@@ -187,6 +187,7 @@ export const minimalConfig = ({
     },
     limits: LIBP2P_DA_TRANSPORT_LIMITS,
     retentionDays: LIBP2P_DA_MIN_RETENTION_DAYS,
+    producerPeerIds: [],
     peers: [
       {
         signerIndex: 0,

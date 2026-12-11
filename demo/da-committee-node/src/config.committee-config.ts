@@ -177,6 +177,11 @@ export type Libp2pDaTransportConfig = {
   readonly limits: Libp2pDaTransportLimits;
   readonly retentionDays: number;
   readonly peers: readonly Libp2pDaPeerConfig[];
+  /**
+   * The producers whose offers and manifests the member accepts: the stack's
+   * own producer and every admitted one.
+   */
+  readonly producerPeerIds: readonly string[];
 };
 
 export type PublicRetainedDaConfig = {

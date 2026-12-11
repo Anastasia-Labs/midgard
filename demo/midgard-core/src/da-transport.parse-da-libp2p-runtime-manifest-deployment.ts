@@ -200,7 +200,13 @@ export const parseDaLibp2pRuntimeTopology = (
   if (topology.target === "committee") {
     exactRecordKeys(
       topology,
-      ["target", "profile", "producer_peer_id", "local_signer_index"],
+      [
+        "target",
+        "profile",
+        "producer_peer_id",
+        "admitted_producer_peer_ids",
+        "local_signer_index",
+      ],
       fieldName,
     );
     return {
@@ -209,6 +215,11 @@ export const parseDaLibp2pRuntimeTopology = (
       producer_peer_id: nonEmptyStringValue(
         topology.producer_peer_id,
         `${fieldName}.producer_peer_id`,
+      ),
+      admitted_producer_peer_ids: stringArrayValue(
+        topology.admitted_producer_peer_ids,
+        `${fieldName}.admitted_producer_peer_ids`,
+        true,
       ),
       local_signer_index: safeIntegerValue(
         topology.local_signer_index,

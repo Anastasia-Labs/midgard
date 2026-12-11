@@ -102,6 +102,7 @@ describe("DA libp2p transport protocol freeze", () => {
       target: "committee",
       profile: "public",
       producer_peer_id: "peer-producer",
+      admitted_producer_peer_ids: ["peer-admitted"],
       local_signer_index: 0,
     };
     (committeeFixture.da_transport as Record<string, unknown>).retention_days =
@@ -111,9 +112,21 @@ describe("DA libp2p transport protocol freeze", () => {
       target: "committee",
       profile: "public",
       producer_peer_id: "peer-producer",
+      admitted_producer_peer_ids: ["peer-admitted"],
       local_signer_index: 0,
     });
     expect(committee.da_transport.retention_days).toBe(16);
+
+    // The admitted producers are required for the committee target, even
+    // when there are none.
+    const { admitted_producer_peer_ids: _admitted, ...withoutAdmitted } =
+      committee.runtime_topology as Record<string, unknown>;
+    expect(() =>
+      parseDaLibp2pRuntimeManifest({
+        ...committeeFixture,
+        runtime_topology: withoutAdmitted,
+      }),
+    ).toThrow(/runtime_topology\.admitted_producer_peer_ids is required/u);
   });
 
   it("rejects every unknown or missing root and nested runtime-manifest key", () => {

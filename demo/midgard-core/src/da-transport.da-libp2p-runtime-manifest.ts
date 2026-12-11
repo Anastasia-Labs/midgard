@@ -87,6 +87,8 @@ export type DaLibp2pRuntimeManifest = {
         readonly target: "committee";
         readonly profile: string;
         readonly producer_peer_id: string;
+        /** Every other producer whose offers and manifests the member accepts. */
+        readonly admitted_producer_peer_ids: readonly string[];
         readonly local_signer_index: number;
       };
   readonly da_transport: {

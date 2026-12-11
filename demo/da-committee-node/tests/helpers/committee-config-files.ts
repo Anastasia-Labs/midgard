@@ -46,6 +46,7 @@ export const libp2pManifest = (
     target: "committee",
     profile: "public",
     producer_peer_id: LIBP2P_PEER_ID_B,
+    admitted_producer_peer_ids: [],
     local_signer_index: 0,
   },
   da_transport: {

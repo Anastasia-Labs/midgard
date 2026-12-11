@@ -13,6 +13,7 @@ import {
 } from "./config.operational-provider-identity.js";
 import {
   parseLibp2pDaCommitteePeers,
+  parseLibp2pDaProducerPeerIds,
   rejectLibp2pDaUrlEnvOverrides,
   rejectUrlShapedLibp2pDaConfig,
   requiredMultiaddrList,
@@ -31,7 +32,8 @@ export const libp2pDaTransportConfig = ({
   readonly deploymentFingerprint: string;
 }): Libp2pDaTransportConfig => {
   rejectLibp2pDaUrlEnvOverrides(env);
-  if (runtimeManifest.runtime_topology.target !== "committee") {
+  const topology = runtimeManifest.runtime_topology;
+  if (topology.target !== "committee") {
     throw new Error("runtime_topology.target must be committee");
   }
   const { da_committee: daCommittee, da_transport: daTransport } =
@@ -71,6 +73,7 @@ export const libp2pDaTransportConfig = ({
     },
     retentionDays: daTransport.retention_days,
     peers,
+    producerPeerIds: parseLibp2pDaProducerPeerIds(topology),
   };
 };
 

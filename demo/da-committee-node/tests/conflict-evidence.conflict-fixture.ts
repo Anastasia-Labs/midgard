@@ -231,6 +231,7 @@ const libp2pConfig = (daVkey: string): Libp2pDaTransportConfig => ({
     requestTimeoutMs: 15_000,
   },
   retentionDays: 15,
+  producerPeerIds: [],
   peers: [
     {
       signerIndex: 0,

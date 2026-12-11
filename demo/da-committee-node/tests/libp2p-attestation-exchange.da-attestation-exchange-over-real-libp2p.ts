@@ -432,6 +432,7 @@ const startMembers = async ({
         requestTimeoutMs: REQUEST_TIMEOUT_MS,
       },
       retentionDays: DA_TRANSPORT_LIMITS.minimumRetentionDays,
+      producerPeerIds: [],
       peers: identities.map((identity, peer) => ({
         signerIndex: peer,
         daVkey: committee.validation.committeeKeys[peer]!,

@@ -149,6 +149,28 @@ export const parseLibp2pDaCommitteePeers = (
   return peers.sort((left, right) => left.signerIndex - right.signerIndex);
 };
 
+/**
+ * The producers a member accepts offers and manifests from: the stack's own
+ * producer and every admitted one, each a valid peer id.
+ */
+export const parseLibp2pDaProducerPeerIds = (
+  topology: Extract<
+    DaLibp2pRuntimeManifest["runtime_topology"],
+    { readonly target: "committee" }
+  >,
+): readonly string[] => [
+  requiredPeerId(
+    topology.producer_peer_id,
+    "runtime_topology.producer_peer_id",
+  ),
+  ...topology.admitted_producer_peer_ids.map((peerId, position) =>
+    requiredPeerId(
+      peerId,
+      `runtime_topology.admitted_producer_peer_ids[${position.toString()}]`,
+    ),
+  ),
+];
+
 const requiredPeerId = (value: string, fieldName: string): string => {
   const peerId = value.trim();
   if (peerId.length === 0 || /^https?:\/\//i.test(peerId)) {

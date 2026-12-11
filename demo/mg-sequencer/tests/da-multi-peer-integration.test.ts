@@ -112,6 +112,7 @@ describe("real multi-peer DA publication", () => {
         },
         retentionDays: DA_TRANSPORT_LIMITS.minimumRetentionDays,
         peers: [...committeePeers, producerPeer],
+        producerPeerIds: [],
       };
       const requestHandlers = new Map(
         createDaLibp2pPayloadRequestHandlers({

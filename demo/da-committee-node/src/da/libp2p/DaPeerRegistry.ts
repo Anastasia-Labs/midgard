@@ -67,6 +67,20 @@ export class DaPeerRegistry {
             },
       );
     }
+    // The producer role comes only from the configured producer ids, never
+    // from being a bootstrap address.
+    for (const peerId of config.producerPeerIds) {
+      const existing = entriesByPeerId.get(peerId);
+      entriesByPeerId.set(
+        peerId,
+        existing === undefined
+          ? { peerId, roles: ["producer"], multiaddrs: [], bootstrap: false }
+          : {
+              ...existing,
+              roles: [...new Set([...existing.roles, "producer" as const])],
+            },
+      );
+    }
     return new DaPeerRegistry([...entriesByPeerId.values()]);
   }
 

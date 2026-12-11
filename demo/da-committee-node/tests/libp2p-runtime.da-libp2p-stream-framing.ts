@@ -217,6 +217,7 @@ export const libp2pConfig = (): Libp2pDaTransportConfig => ({
     requestTimeoutMs: DA_TRANSPORT_LIMITS.requestTimeoutMs,
   },
   retentionDays: DA_TRANSPORT_LIMITS.minimumRetentionDays,
+  producerPeerIds: [],
   peers: [
     {
       signerIndex: 0,

@@ -195,6 +195,7 @@ describe("real separate-process canonical V1 DA publication", () => {
           },
           retentionDays: DA_TRANSPORT_LIMITS.minimumRetentionDays,
           peers: [...committeePeers, producerPeer],
+          producerPeerIds: [],
         };
         const configPath = join(temp, `peer-${index.toString()}.json`);
         const databaseUrl = (await databases.create()).url;

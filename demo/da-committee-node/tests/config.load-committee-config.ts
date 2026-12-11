@@ -421,6 +421,7 @@ describe("loadCommitteeConfig", () => {
           roles: ["committee", "retrieval"],
         },
       ],
+      producerPeerIds: [LIBP2P_PEER_ID_B],
     });
   });
 

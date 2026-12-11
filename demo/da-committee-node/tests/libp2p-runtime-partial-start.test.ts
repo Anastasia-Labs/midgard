@@ -62,6 +62,7 @@ const loopbackConfig = async (
       requestTimeoutMs: DA_TRANSPORT_LIMITS.requestTimeoutMs,
     },
     retentionDays: DA_TRANSPORT_LIMITS.minimumRetentionDays,
+    producerPeerIds: [],
     peers: [
       {
         signerIndex: 0,

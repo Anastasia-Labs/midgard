@@ -98,10 +98,7 @@ export const generateDaLibp2pRuntimeManifest = async (
       const identity = await loadDaLibp2pIdentity(
         member.libp2pPrivateKeySource,
       );
-      return {
-        ...member,
-        peerId: identity.peerId,
-      };
+      return { ...member, peerId: identity.peerId };
     }),
   );
   validateCommittee(members, options.threshold);
@@ -217,9 +214,11 @@ export const generateDaLibp2pRuntimeManifest = async (
       target: options.target,
       profile: options.profile,
       producer_peer_id: producerIdentity.peerId,
-      ...(localMember === undefined
-        ? {}
-        : { local_signer_index: localMember.signerIndex }),
+      // An admitted producer's address ends in its peer id.
+      ...(localMember && {
+        admitted_producer_peer_ids: admitted.map((a) => a.split("/").pop()!),
+        local_signer_index: localMember.signerIndex,
+      }),
     },
     da_transport: {
       kind: "libp2p",

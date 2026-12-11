@@ -58,6 +58,7 @@ const startPair = async (
         requestTimeoutMs: REQUEST_TIMEOUT_MS,
       },
       retentionDays: DA_TRANSPORT_LIMITS.minimumRetentionDays,
+      producerPeerIds: [],
       peers: identities.map((identity, peer) => ({
         signerIndex: peer,
         daVkey: (peer + 1).toString(16).padStart(2, "0").repeat(32),
