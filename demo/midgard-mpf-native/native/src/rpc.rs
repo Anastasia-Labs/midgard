@@ -5,7 +5,7 @@ pub const RPC_SCHEMA: u16 = 2;
 pub const RPC_DIGEST_DOMAIN: &[u8] = b"MIDGARD-MPF-OWNER-RPC-V2";
 pub const RPC_HEADER_BYTES: usize = 36;
 pub const RPC_DIGEST_BYTES: usize = 32;
-pub const RPC_MAX_FRAME_BYTES: usize = 64 * 1024 * 1024;
+pub const RPC_MAX_FRAME_BYTES: usize = 256 * 1024 * 1024;
 pub const RPC_MAX_CHUNK_BYTES: usize = 16 * 1024 * 1024;
 
 #[repr(u16)]
@@ -37,6 +37,25 @@ pub enum RpcKind {
     NodesProvided = 26,
     BuildScratchRoot = 27,
     ScratchRoot = 28,
+    PromoteEpoch = 29,
+    EpochPromoted = 30,
+    RewindToRoot = 31,
+    RootRewound = 32,
+    PruneBeforeEpoch = 33,
+    EpochPruned = 34,
+    RetainRoots = 35,
+    RootsRetained = 36,
+    ApplyIncremental = 37,
+    ProveWitness = 39,
+    WitnessProof = 40,
+    ReadNodes = 41,
+    NodesRead = 42,
+    AdoptRoot = 43,
+    RootAdopted = 44,
+    UtxoOp = 45,
+    UtxoResult = 46,
+    MetaOp = 47,
+    MetaResult = 48,
 }
 
 impl TryFrom<u16> for RpcKind {
@@ -70,6 +89,25 @@ impl TryFrom<u16> for RpcKind {
             26 => Ok(Self::NodesProvided),
             27 => Ok(Self::BuildScratchRoot),
             28 => Ok(Self::ScratchRoot),
+            29 => Ok(Self::PromoteEpoch),
+            30 => Ok(Self::EpochPromoted),
+            31 => Ok(Self::RewindToRoot),
+            32 => Ok(Self::RootRewound),
+            33 => Ok(Self::PruneBeforeEpoch),
+            34 => Ok(Self::EpochPruned),
+            35 => Ok(Self::RetainRoots),
+            36 => Ok(Self::RootsRetained),
+            37 => Ok(Self::ApplyIncremental),
+            39 => Ok(Self::ProveWitness),
+            40 => Ok(Self::WitnessProof),
+            41 => Ok(Self::ReadNodes),
+            42 => Ok(Self::NodesRead),
+            43 => Ok(Self::AdoptRoot),
+            44 => Ok(Self::RootAdopted),
+            45 => Ok(Self::UtxoOp),
+            46 => Ok(Self::UtxoResult),
+            47 => Ok(Self::MetaOp),
+            48 => Ok(Self::MetaResult),
             _ => Err(format!("Unknown native MPF RPC message kind {value}")),
         }
     }

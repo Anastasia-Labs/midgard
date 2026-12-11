@@ -12,16 +12,6 @@ pub(crate) fn digest(parts: &[&[u8]]) -> Hash {
     output
 }
 
-pub(super) fn path_nibbles(key: &[u8]) -> [u8; 64] {
-    let hashed = digest(&[key]);
-    let mut out = [0u8; 64];
-    for (index, byte) in hashed.iter().enumerate() {
-        out[index * 2] = byte >> 4;
-        out[index * 2 + 1] = byte & 0x0f;
-    }
-    out
-}
-
 fn pack_nibbles_into(nibbles: &[u8], out: &mut [u8; 32]) -> Result<usize, String> {
     if nibbles.len() > 64 || nibbles.len() % 2 != 0 || nibbles.iter().any(|nibble| *nibble > 0x0f) {
         return Err("Architecture F leaf tail is not canonical nibbles".to_owned());
@@ -33,7 +23,7 @@ fn pack_nibbles_into(nibbles: &[u8], out: &mut [u8; 32]) -> Result<usize, String
     Ok(len)
 }
 
-pub(super) fn leaf_hash(prefix: &[u8], value: &[u8]) -> Result<Hash, String> {
+pub(crate) fn leaf_hash_from_value_hash(prefix: &[u8], value_hash: &Hash) -> Result<Hash, String> {
     let mut head_buf = [0u8; 2];
     let mut tail_buf = [0u8; 32];
     let (head_len, tail_len) = if prefix.len() % 2 == 1 {
@@ -44,15 +34,19 @@ pub(super) fn leaf_hash(prefix: &[u8], value: &[u8]) -> Result<Hash, String> {
         head_buf[0] = 0xff;
         (1, pack_nibbles_into(prefix, &mut tail_buf)?)
     };
-    let value_hash = digest(&[value]);
     Ok(digest(&[
         &head_buf[..head_len],
         &tail_buf[..tail_len],
-        &value_hash,
+        value_hash,
     ]))
 }
 
-pub(super) fn branch_merkle(children: &[Option<Hash>; 16]) -> [Hash; 15] {
+pub(crate) fn leaf_hash(prefix: &[u8], value: &[u8]) -> Result<Hash, String> {
+    let value_hash = digest(&[value]);
+    leaf_hash_from_value_hash(prefix, &value_hash)
+}
+
+pub(crate) fn branch_merkle(children: &[Option<Hash>; 16]) -> [Hash; 15] {
     let mut nodes = [[0u8; 32]; 31];
     for (index, child) in children.iter().enumerate() {
         nodes[15 + index] = child.unwrap_or(ZERO_HASH);
@@ -63,11 +57,21 @@ pub(super) fn branch_merkle(children: &[Option<Hash>; 16]) -> [Hash; 15] {
     nodes[..15].try_into().unwrap()
 }
 
-pub(super) fn branch_hash(prefix: &[u8], merkle: &[Hash; 15]) -> Hash {
+pub(crate) fn branch_hash(prefix: &[u8], merkle: &[Hash; 15]) -> Hash {
     digest(&[prefix, &merkle[0]])
 }
 
-pub(super) fn common_prefix_length(left: &[u8], right: &[u8]) -> usize {
+pub(crate) fn path_nibbles(key: &[u8]) -> [u8; 64] {
+    let hashed = digest(&[key]);
+    let mut out = [0u8; 64];
+    for (index, byte) in hashed.iter().enumerate() {
+        out[index * 2] = byte >> 4;
+        out[index * 2 + 1] = byte & 0x0f;
+    }
+    out
+}
+
+pub(crate) fn common_prefix_length(left: &[u8], right: &[u8]) -> usize {
     left.iter()
         .zip(right)
         .take_while(|(left, right)| left == right)

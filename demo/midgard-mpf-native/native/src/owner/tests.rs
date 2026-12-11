@@ -437,6 +437,7 @@ fn commit_moves_the_marker_caches_new_nodes_and_drops_generations() {
         RuntimeGeneration {
             base_root: base_hash,
             arena: Some(arena),
+            working_tree: None,
             candidate_root: Some(candidate_hash),
             generated_bytes,
             prepared_ids: None,
@@ -447,6 +448,7 @@ fn commit_moves_the_marker_caches_new_nodes_and_drops_generations() {
         RuntimeGeneration {
             base_root: base_hash,
             arena: None,
+            working_tree: None,
             candidate_root: None,
             generated_bytes: 0,
             prepared_ids: None,

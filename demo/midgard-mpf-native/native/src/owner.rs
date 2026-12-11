@@ -3,6 +3,7 @@ use std::{
     fs::{self, File},
     io::{Read, Write},
     mem::size_of,
+    path::PathBuf,
     time::Instant,
 };
 
@@ -10,6 +11,7 @@ use super::*;
 use crate::rpc::{read_frame, write_frame, RpcFrame, RpcKind, RPC_MAX_CHUNK_BYTES, RPC_SCHEMA};
 
 mod node_cache;
+pub(crate) use node_cache::NodeCache;
 use node_cache::*;
 mod records;
 use records::*;
@@ -43,6 +45,10 @@ pub(super) fn rss_and_hwm_kib() -> (u64, u64) {
 }
 
 pub fn run_owner_rpc() -> Result<(), String> {
+    run_owner_rpc_with_db(None)
+}
+
+pub fn run_owner_rpc_with_db(db_path: Option<PathBuf>) -> Result<(), String> {
     let mut epoch = [0u8; 16];
     File::open("/dev/urandom")
         .and_then(|mut file| file.read_exact(&mut epoch))
@@ -51,7 +57,7 @@ pub fn run_owner_rpc() -> Result<(), String> {
     let stdout = std::io::stdout();
     let mut reader = stdin.lock();
     let mut writer = stdout.lock();
-    let mut owner = RuntimeOwner::new(epoch);
+    let mut owner = RuntimeOwner::new_with_db_path(epoch, db_path);
     let mut last_request_id = 0u64;
     let mut handshaken = false;
     while let Some(frame) = read_frame(&mut reader)? {
@@ -72,7 +78,10 @@ pub fn run_owner_rpc() -> Result<(), String> {
         let request_id = frame.request_id;
         match handle_rpc_frame(&mut owner, &mut writer, frame) {
             Ok(true) => {}
-            Ok(false) => return Ok(()),
+            Ok(false) => {
+                owner.flush_kv();
+                return Ok(());
+            }
             Err(error) => {
                 send_rpc(
                     &mut writer,
@@ -84,6 +93,7 @@ pub fn run_owner_rpc() -> Result<(), String> {
             }
         }
     }
+    owner.flush_kv();
     Ok(())
 }
 
