@@ -307,6 +307,33 @@ export const createHttpRateLimiter = (
     if (state.global !== undefined) state.global.tokens -= client.cost;
   };
 
+  /**
+   * Checks and debits public-class rate tokens for `address` without changing
+   * per-client in-flight concurrency (used for per-tx billing inside a
+   * decoded `/submit/batch`).
+   */
+  const charge = (
+    address: string,
+    kind: HttpPublicRateClass,
+    cost: number,
+    now: number,
+  ): { readonly accepted: true } | HttpRateRefusal => {
+    const checked = checkPublic(httpAddressBytes(address), kind, cost, now);
+    if (!checked.accepted) return checked;
+    if (policy.enabled && checked.client.public) {
+      const state = tiers[checked.client.kind];
+      debit(state.client, checked.client.cells, checked.client.cost);
+      if (
+        state.prefix !== undefined &&
+        checked.client.prefixCells !== undefined
+      )
+        debit(state.prefix, checked.client.prefixCells, checked.client.cost);
+      if (state.global !== undefined)
+        state.global.tokens -= checked.client.cost;
+    }
+    return { accepted: true };
+  };
+
   /** Ends an admitted request's in-flight count. Call once per admit. */
   const release = (client: HttpRateClient): void => {
     if (!client.public) client.entry.active -= 1;
@@ -316,6 +343,7 @@ export const createHttpRateLimiter = (
   return {
     check,
     admit,
+    charge,
     release,
     snapshot: () => ({ livenessPeers: liveness.size }),
   };

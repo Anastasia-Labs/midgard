@@ -44,10 +44,10 @@ export const ingressConfig = Config.all([
       4,
     ),
     /** Threads of the submit check pool (`services/submit-check-pool.ts`),
-     * which checks `/submit` and peer gossip alike: sized for cluster TPS. */
+     * which checks `/submit`, `/submit/batch` and peer gossip alike: sized for cluster TPS. */
     SUBMIT_INGRESS_WORKER_POOL_SIZE: positiveSafeIntegerConfig(
       "SUBMIT_INGRESS_WORKER_POOL_SIZE",
-      Math.max(4, Math.min(8, availableParallelism() - 2)),
+      Math.max(4, Math.min(32, availableParallelism() - 2)),
     ),
     /** `/submit` requests read, queued for or in a submit check worker at
      * once, and the HTTP ingress's in-flight bound for `/submit`; past it a

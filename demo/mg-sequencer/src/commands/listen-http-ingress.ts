@@ -1,5 +1,9 @@
 import { MIDGARD_CONSENSUS_LIMITS } from "@al-ft/midgard-core/consensus-profile";
 import {
+  SUBMIT_BATCH_HTTP_BODY_MAX_BYTES,
+  V1_PROXY_SUBMISSION_BATCH_MEDIA_TYPE,
+} from "@al-ft/midgard-core/submit-batch";
+import {
   HttpIncomingMessage,
   HttpServerRequest,
   HttpServerResponse,
@@ -9,11 +13,6 @@ import { Effect, Option } from "effect";
 
 import { DEFAULT_SUBMIT_INGRESS_WORKER_QUEUE } from "../services/config.ingress.js";
 import { NodeConfig, type NodeConfigDep } from "../services/config.js";
-import {
-  isLoopbackHttpAddress,
-  isTrustedHttpProxy,
-  normalizeHttpIpAddress,
-} from "../services/http-address.js";
 import {
   DEFAULT_HTTP_RATE_LIMITS,
   type HttpRateClass,
@@ -28,10 +27,27 @@ import {
   PUBLIC_CORS_HEADERS,
   publicCorsPreflightHeaders,
 } from "./http/routes.js";
-import { SUBMIT_HTTP_BODY_MAX_BYTES } from "./http/submission-capacity.js";
+import {
+  requestMediaType,
+  SUBMIT_HTTP_BODY_MAX_BYTES,
+} from "./http/submission-capacity.js";
 import { compressHttpJsonResponse } from "./listen-http-compression.js";
-import { createHttpRateLimiter } from "./listen-http-rate-limit.js";
+import {
+  httpClientIdentity,
+  type HttpRequestHeaders,
+  isTrustedProxyRequest,
+} from "./listen-http-ingress.identity.js";
+import {
+  createHttpRateLimiter,
+  type HttpRateRefusal,
+} from "./listen-http-rate-limit.js";
 export { HTTP_RESPONSE_MAX_BYTES } from "../services/http-resource-limits.js";
+export {
+  httpClientIdentity,
+  httpPeerIdentity,
+  type HttpRequestHeaders,
+  isTrustedProxyRequest,
+} from "./listen-http-ingress.identity.js";
 
 export const HTTP_QUERY_MAX_BYTES = 2_048;
 const RETRY_AFTER = { "retry-after": "5", connection: "close" };
@@ -50,103 +66,6 @@ export const keepsConnection = (
   status < 400 ||
   ((status === 409 || status === 429 || status === 503) &&
     declaredBytes <= SUBMIT_HTTP_BODY_MAX_BYTES);
-
-/**
- * The request headers the ingress reads (`content-length`, `content-type`,
- * `x-midgard-client-ip`), each a single string. Node joins a repeated one
- * with ", ", which no check accepts.
- */
-export type HttpRequestHeaders = Readonly<Record<string, string | undefined>>;
-
-const LOOPBACK_PROBE_PATHS = new Set([
-  "/healthz",
-  "/readyz",
-  "/pipeline-status",
-]);
-
-/** Socket identity only. Forwarded headers cannot mint additional quotas. */
-export const httpPeerIdentity = (
-  remoteAddress: Option.Option<string>,
-): string | undefined =>
-  Option.isNone(remoteAddress)
-    ? undefined
-    : normalizeHttpIpAddress(remoteAddress.value);
-
-/**
- * The client a request is charged to. On HTTP_SOCKET_PATH only the local TLS
- * ingress can connect (the socket's directory admits only its users), so its
- * x-midgard-client-ip names the client and a request without one has no
- * identity. Over TCP the socket peer is the client, unless it lies in a
- * configured trusted proxy range, which then names the client instead. Local
- * operational probes (`GET /healthz`, `/readyz`, `/pipeline-status`) from a
- * loopback trusted proxy without `x-midgard-client-ip` fall back to the
- * loopback socket peer so local health checks keep working when loopback is
- * trusted.
- */
-export const httpClientIdentity = (
-  request: {
-    readonly remoteAddress: Option.Option<string>;
-    readonly headers: HttpRequestHeaders;
-    readonly method?: string;
-    readonly url?: string;
-  },
-  config: Pick<NodeConfigDep, "HTTP_TRUSTED_PROXY_PEERS" | "HTTP_SOCKET_PATH">,
-): string | undefined => {
-  const rawHeader = request.headers["x-midgard-client-ip"];
-  const named = () => httpPeerIdentity(Option.fromNullable(rawHeader));
-  if (config.HTTP_SOCKET_PATH !== undefined)
-    return Option.isNone(request.remoteAddress) ? named() : undefined;
-  if (Option.isNone(request.remoteAddress)) return undefined;
-  const peer = socketPeer(
-    request.remoteAddress.value,
-    config.HTTP_TRUSTED_PROXY_PEERS,
-  );
-  if (!peer.trusted) return peer.socket;
-  if (rawHeader !== undefined) return named();
-  if (
-    peer.loopback &&
-    peer.socket !== undefined &&
-    request.method === "GET" &&
-    request.url !== undefined
-  ) {
-    const query = request.url.indexOf("?");
-    const path = query === -1 ? request.url : request.url.slice(0, query);
-    if (LOOPBACK_PROBE_PATHS.has(path)) return peer.socket;
-  }
-  return undefined;
-};
-
-type SocketPeer = {
-  readonly raw: string;
-  readonly socket: string | undefined;
-  readonly trusted: boolean;
-  readonly loopback: boolean;
-};
-
-/** The last socket peer each trusted proxy list judged. */
-const lastSocketPeer = new WeakMap<readonly string[], SocketPeer>();
-
-/**
- * The identity and trust of a socket peer address. Behind a proxy nearly
- * every request comes from the same peer, so the verdict on the previous
- * address is kept, one slot per list: a repeat costs one string compare
- * instead of a parse and a range walk. The verdict is a pure function of the
- * address and the list, so the slot changes no answer, and a stream of
- * different peers only replaces it.
- */
-const socketPeer = (raw: string, peers: readonly string[]): SocketPeer => {
-  const last = lastSocketPeer.get(peers);
-  if (last?.raw === raw) return last;
-  const socket = httpPeerIdentity(Option.some(raw));
-  const peer = {
-    raw,
-    socket,
-    trusted: socket !== undefined && isTrustedHttpProxy(socket, peers),
-    loopback: socket !== undefined && isLoopbackHttpAddress(socket),
-  };
-  lastSocketPeer.set(peers, peer);
-  return peer;
-};
 
 export type IngressReservation =
   | { readonly accepted: true; readonly release: () => void }
@@ -253,8 +172,43 @@ export const createHttpIngress = ({
       },
     };
   };
+  /**
+   * Reserves global submit capacity for an authenticated trusted-proxy batch
+   * without imposing `CLIENT_ACTIVE_MAX` or rate tokens on the proxy peer
+   * itself; each transaction inside the batch is billed individually to its
+   * attributed client IP via `chargeWriteClient`.
+   */
+  const reserveTrustedProxySubmit = (bytes: number): IngressReservation => {
+    if (
+      !Number.isSafeInteger(bytes) ||
+      bytes < 0 ||
+      submitActive >= submitActiveMax ||
+      inFlightBytes + bytes > 2 * MIDGARD_CONSENSUS_LIMITS.maxDaPayloadBytes
+    )
+      return capacityFull;
+    submitActive += 1;
+    inFlightBytes += bytes;
+    let released = false;
+    return {
+      accepted: true,
+      release: () => {
+        if (released) return;
+        released = true;
+        submitActive -= 1;
+        inFlightBytes -= bytes;
+      },
+    };
+  };
+  /** Bills `cost` write-class tokens to `clientIp` (per-IP and per-/24 or /48). */
+  const chargeWriteClient = (
+    clientIp: string,
+    cost = 1,
+  ): { readonly accepted: true } | HttpRateRefusal =>
+    rates.charge(clientIp, "write", cost, now());
   return {
     reserve,
+    reserveTrustedProxySubmit,
+    chargeWriteClient,
     snapshot: () => ({
       ...rates.snapshot(),
       active,
@@ -293,6 +247,7 @@ export type HttpIngressRequest = {
 /** Why the ingress refused a request; refusal counters are keyed on it. */
 export type HttpIngressRefusalReason =
   | "client_identity_unavailable"
+  | "trusted_proxy_required"
   | "target_too_long"
   | "not_found"
   | "method_not_allowed"
@@ -311,6 +266,10 @@ export type HttpIngressDecision =
       /** The bytes the request may send: its declared length, or the
        * route's bound when it declares none. */
       readonly declared: number;
+      /** Resolved client IP for non-proxy-batch requests. */
+      readonly clientIdentity?: string;
+      /** True when a trusted proxy submitted a coalesced per-tx attributed batch. */
+      readonly trustedProxyBatch?: boolean;
       /** Frees the request's slot; idempotent. */
       readonly release: () => void;
     }
@@ -374,8 +333,21 @@ export const admitHttpRequest = (
           : { connection: "close" }),
       },
     );
-  const identity = httpClientIdentity(request, config);
-  if (identity === undefined)
+  const isProxyBatch =
+    request.method === "POST" &&
+    path === "/submit/batch" &&
+    requestMediaType(request.headers["content-type"]) ===
+      V1_PROXY_SUBMISSION_BATCH_MEDIA_TYPE;
+  if (isProxyBatch && !isTrustedProxyRequest(request, config)) {
+    return refuse("trusted_proxy_required", 403, {
+      error: "Proxy batch submissions require a trusted proxy peer",
+      error_code: "E_TRUSTED_PROXY_REQUIRED",
+    });
+  }
+  const identity = isProxyBatch
+    ? undefined
+    : httpClientIdentity(request, config);
+  if (!isProxyBatch && identity === undefined)
     return refuse(
       "client_identity_unavailable",
       503,
@@ -391,7 +363,7 @@ export const admitHttpRequest = (
   if (actions.length === 0)
     return refuse("not_found", 404, "Endpoint not found");
   if (request.method === "OPTIONS" && routeKind === "public") {
-    const reservation = controller.reserve(identity, "read", 0);
+    const reservation = controller.reserve(identity!, "read", 0);
     if (!reservation.accepted) return refuseReservation(reservation, 0);
     reservation.release();
     return {
@@ -407,32 +379,47 @@ export const admitHttpRequest = (
       allow: actions.map((a) => a[0]).join(", "),
     });
   const kind = httpRateClassOf(request.method, path, actions[0]![2]);
-  // Binary bodies: only POST /submit carries a request body; all other POST
-  // routes (/init, /commit, /logGlobals) are empty-body admin mutations.
-  const proofBody = path === "/submit";
-  const maxBody = proofBody ? SUBMIT_HTTP_BODY_MAX_BYTES : 0;
+  // Binary bodies: POST /submit and POST /submit/batch carry bounded bodies;
+  // all other POST routes (/init, /commit, /logGlobals) are empty-body admin mutations.
+  const isSubmitPath = path === "/submit" || path === "/submit/batch";
+  const maxBody =
+    path === "/submit/batch"
+      ? SUBMIT_BATCH_HTTP_BODY_MAX_BYTES
+      : path === "/submit"
+        ? SUBMIT_HTTP_BODY_MAX_BYTES
+        : 0;
   const rawLength = request.headers["content-length"];
   if (rawLength !== undefined && !/^(0|[1-9][0-9]*)$/u.test(rawLength))
     return refuse("invalid_content_length", 400, "Invalid Content-Length");
-  // A submission declares its length, so it holds only the bytes it sends.
-  if (
-    request.method === "POST" &&
-    path === "/submit" &&
-    rawLength === undefined
-  )
+  // Submissions declare their length, so they hold only the bytes they send.
+  if (request.method === "POST" && isSubmitPath && rawLength === undefined)
     return refuse("length_required", 411, "Content-Length is required");
   const declared = rawLength === undefined ? maxBody : Number(rawLength);
   if (!Number.isSafeInteger(declared) || declared > maxBody)
     return refuse("body_too_large", 413, "Request body exceeds endpoint limit");
+  if (isProxyBatch) {
+    const reservation = controller.reserveTrustedProxySubmit(declared);
+    if (!reservation.accepted) return refuseReservation(reservation, declared);
+    return {
+      admitted: true,
+      path,
+      routeKind: routeKind!,
+      declared,
+      trustedProxyBatch: true,
+      release: reservation.release,
+    };
+  }
   // Unknown lengths reserve the full allowance. Declared lengths are enforced by the bounded reader.
-  // A submission carries one transaction, so every request costs one token.
-  const reservation = controller.reserve(identity, kind, declared);
+  // A submission carries at least one transaction, so every request checks one token upfront.
+  const reservation = controller.reserve(identity!, kind, declared);
   if (!reservation.accepted) return refuseReservation(reservation, declared);
   return {
     admitted: true,
     path,
     routeKind: routeKind!,
     declared,
+    clientIdentity: identity,
+    trustedProxyBatch: false,
     release: reservation.release,
   };
 };

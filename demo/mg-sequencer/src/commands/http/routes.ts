@@ -27,6 +27,7 @@ export const HTTP_ROUTE_ACTIONS = [
   ["GET", "/pipeline-status", "public"],
   ["GET", "/protocol-info", "public"],
   ["POST", "/submit", "public"],
+  ["POST", "/submit/batch", "public"],
   ["POST", "/init", "admin"],
   ["POST", "/commit", "admin"],
   ["GET", "/stateQueue", "admin"],
@@ -58,7 +59,10 @@ export const publicCorsPreflightHeaders = (
   return {
     "access-control-allow-origin": "*",
     "access-control-allow-methods": [...methods, "OPTIONS"].join(", "),
-    "access-control-allow-headers": "Content-Type",
+    "access-control-allow-headers":
+      path === "/submit/batch"
+        ? "Content-Type, Content-Encoding"
+        : "Content-Type",
     "access-control-max-age": "86400",
   };
 };
@@ -66,7 +70,7 @@ export const publicCorsPreflightHeaders = (
 /**
  * The rate class the ingress charges a request to an installed route:
  * `health` for `/healthz` and `/readyz`, `admin` by route kind,
- * `write` for `POST /submit`, and `read` otherwise.
+ * `write` for `POST /submit` and `POST /submit/batch`, and `read` otherwise.
  */
 export const httpRateClassOf = (
   method: string,
