@@ -56,8 +56,6 @@ describe("Real fdatasync NVMe group-commit throughput & p99 latency", () => {
       const outputTemplate = new Uint8Array(48).fill(0xa1);
       const cborTemplate = new Uint8Array(320).fill(0x84);
 
-      // Warm up V8 JIT and WAL file page cache with a small initial batch before
-      // measuring steady-state sustained throughput & p99 commit latency.
       const warmupRes = await pool.admitBatch(
         [
           {
@@ -77,8 +75,6 @@ describe("Real fdatasync NVMe group-commit throughput & p99 latency", () => {
       );
       expect(warmupRes.acceptedCount).toBe(1);
 
-      // Pre-build realistic chained batches so we measure pure engine + N-API + fdatasync,
-      // not JS test fixture allocation noise.
       const laneBatches: TxAdmissionInput[][][] = [];
       for (let lane = 0; lane < concurrency; lane += 1) {
         const batches: TxAdmissionInput[][] = [];

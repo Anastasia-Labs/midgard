@@ -24,6 +24,7 @@
     }
   },
   "scripts": {
+    "bench": "vitest run --config vitest.bench.config.ts",
     "build": "node ../../scripts/contrib.mjs build --package @al-ft/midgard-mempool-native",
     "build:contrib-raw": "node ../scripts/package-tasks.mjs build",
     "clean": "rimraf dist",

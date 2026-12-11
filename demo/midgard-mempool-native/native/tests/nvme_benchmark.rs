@@ -48,6 +48,66 @@ fn make_tx(seed: u64, fee: u64, spent: Vec<OutRef>) -> TxInput {
 }
 
 #[test]
+fn group_commit_real_fdatasync_coalescing_functional() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut cfg = EngineConfig::new(dir.path());
+    cfg.wal.sync_mode = SyncMode::Fdatasync;
+    cfg.wal.segment_max_bytes = 16 * 1024 * 1024;
+    cfg.wal.group_commit_window_us = 2_000;
+    cfg.wal.group_commit_max_records = 1_024;
+    cfg.wal.group_commit_max_bytes = 2 * 1024 * 1024;
+
+    let (engine, _) = MempoolEngine::open(cfg.clone()).unwrap();
+
+    let worker_count: u64 = 8;
+    let batches_per_worker: u64 = 12;
+    let txs_per_batch: u64 = 32;
+    let total_txs = worker_count * batches_per_worker * txs_per_batch; // 3,072 durable chained txs
+
+    let mut handles = Vec::new();
+    for worker_id in 0..worker_count {
+        let eng = Arc::clone(&engine);
+        handles.push(thread::spawn(move || {
+            let mut prev_outref = make_outref(800_000_000 + worker_id, 0);
+            for b in 0..batches_per_worker {
+                let mut batch = Vec::with_capacity(txs_per_batch as usize);
+                for i in 0..txs_per_batch {
+                    let seed = (worker_id + 1) * 500_000 + b * txs_per_batch + i + 1;
+                    let tx = make_tx(seed, 250 + i, vec![prev_outref.clone()]);
+                    prev_outref = make_outref(seed, 0);
+                    batch.push(tx);
+                }
+                let outcome = eng.admit_batch_sync(batch, true).unwrap();
+                assert_eq!(outcome.accepted_count as u64, txs_per_batch);
+            }
+        }));
+    }
+
+    for h in handles {
+        h.join().unwrap();
+    }
+
+    let diag = engine.diagnostics().unwrap();
+    assert_eq!(diag.pending_tx_count, total_txs);
+    assert!(diag.total_fsyncs > 0, "must execute real fdatasyncs");
+    let avg_txs_per_fsync = total_txs as f64 / diag.total_fsyncs as f64;
+    assert!(
+        avg_txs_per_fsync > txs_per_batch as f64,
+        "expected concurrent batches to coalesce per fdatasync (avg={avg_txs_per_fsync:.1}, batch={txs_per_batch})"
+    );
+    engine.verify_dag_invariants().unwrap();
+    engine.close();
+
+    // Reopen from disk and confirm 100% of durably acknowledged txs recover.
+    let (reopened, summary) = MempoolEngine::open(cfg).unwrap();
+    assert_eq!(summary.recovered_tx_count, total_txs);
+    assert_eq!(summary.truncated_tail_bytes, 0);
+    reopened.verify_dag_invariants().unwrap();
+    reopened.close();
+}
+
+#[test]
+#[ignore = "Dedicated-NVMe wall-clock latency gate; run with -- --ignored --nocapture"]
 fn nvme_group_commit_real_fdatasync_throughput_and_p99_latency() {
     let dir = tempfile::tempdir().unwrap();
     let mut cfg = EngineConfig::new(dir.path());
