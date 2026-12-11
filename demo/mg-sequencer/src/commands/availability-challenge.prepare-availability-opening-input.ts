@@ -30,19 +30,15 @@ export const prepareAvailabilityOpeningInput = async (input: {
     input.snapshot.queue,
     "the authenticated queue header",
   );
-  const liveQueue = await SDK.fetchSortedStateQueueUTxOs(lucid, {
-    stateQueueAddress: deployment.contracts.stateQueue.spendingScriptAddress,
-    stateQueuePolicyId: deployment.contracts.stateQueue.policyId,
-  });
-  const targetIndex = liveQueue.findIndex(
-    ({ utxo }) =>
-      utxo.txHash === queue.utxo.txHash &&
-      utxo.outputIndex === queue.utxo.outputIndex,
+  const tailWalk = await SDK.walkStateQueueToTailFromNode(
+    lucid,
+    {
+      stateQueueAddress: deployment.contracts.stateQueue.spendingScriptAddress,
+      stateQueuePolicyId: deployment.contracts.stateQueue.policyId,
+    },
+    queue,
+    input.snapshot.descendant,
   );
-  if (targetIndex < 1)
-    throw new Error(
-      "Availability preparation cannot find the current challenged queue header",
-    );
   const protocol = required(
     lucid.config().protocolParameters,
     "live protocol parameters",
@@ -56,7 +52,7 @@ export const prepareAvailabilityOpeningInput = async (input: {
     collateralPercentage: protocol.collateralPercentage,
     coinsPerUtxoByte: protocol.coinsPerUtxoByte,
     walletAddress: await lucid.wallet().address(),
-    remainingRemovalSteps: liveQueue.length - targetIndex,
+    remainingRemovalSteps: tailWalk.nodesFromStartToTail,
     queueTopUpLovelace,
   });
   const result = await SDKDa.runDaAvailabilityOperation(input.context, {

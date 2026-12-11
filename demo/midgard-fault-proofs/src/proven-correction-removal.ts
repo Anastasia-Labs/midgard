@@ -16,6 +16,7 @@ import {
   FRAUD_PROOF_CATALOGUE_CATEGORY_IDS,
   type FraudProofCatalogueCategoryName,
 } from "@al-ft/midgard-sdk/core";
+import { fetchStateQueueNodeByHeaderHashProgram } from "@al-ft/midgard-sdk/state-queue";
 import {
   type LucidEvolution,
   type Network,
@@ -28,7 +29,6 @@ import {
   selectOwnFraudProofRecord,
 } from "./fraud-proof-record-selection.js";
 import { buildRemovalContracts } from "./remove-fraudulent-block.assemble-removal-contracts.js";
-import { loadStateQueueTopology } from "./remove-fraudulent-block.load-state-queue-topology.js";
 import type {
   StateQueueMutationLeaseCoordinator,
   SubmitRemoveFraudulentBlockResult,
@@ -152,13 +152,17 @@ export const driveProvenCorrectionRemoval = async ({
     }),
   );
   if (live.datum === "Idle") {
-    const topology = await loadStateQueueTopology({
-      lucid,
-      stateQueueAddress: contracts.stateQueueAddress,
-      stateQueuePolicyId: contracts.stateQueuePolicyId,
-    });
-    if (!topology.nodeByHeaderHash.has(correction.targetHeaderHash))
-      return Object.freeze({ kind: "finished" });
+    const target = await Effect.runPromise(
+      fetchStateQueueNodeByHeaderHashProgram(
+        lucid,
+        {
+          stateQueueAddress: contracts.stateQueueAddress,
+          stateQueuePolicyId: contracts.stateQueuePolicyId,
+        },
+        correction.targetHeaderHash,
+      ),
+    );
+    if (target === undefined) return Object.freeze({ kind: "finished" });
   } else if (!namesCorrection(live.datum, correction))
     return Object.freeze({ kind: "finished" });
   return Object.freeze({

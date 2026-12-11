@@ -253,21 +253,97 @@ export const daAvailabilityChallengeSnapshotFromUtxos = async (
   };
 };
 
+const dedupeUtxos = (lists: readonly (readonly UTxO[])[]): UTxO[] => {
+  const seen = new Set<string>();
+  const out: UTxO[] = [];
+  for (const list of lists) {
+    for (const u of list) {
+      const key = `${u.txHash}#${u.outputIndex}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      out.push(u);
+    }
+  }
+  return out;
+};
+
 export const fetchDaAvailabilityChallengeSnapshot = async (
-  lucid: Pick<LucidEvolution, "utxosAt">,
+  lucid: Pick<LucidEvolution, "utxosAt" | "utxosAtWithUnit">,
   d: DaAvailabilityDeployment,
   headerHash: string,
 ): Promise<DaAvailabilityChallengeSnapshot> => {
-  const [availabilityUtxos, stateQueueUtxos, correctionLockUtxos, poolUtxos] =
-    await Promise.all([
-      lucid.utxosAt(d.contracts.availabilityChallenge.spendingScriptAddress),
-      lucid.utxosAt(d.contracts.stateQueue.spendingScriptAddress),
-      lucid.utxosAt(d.contracts.correctionLock.spendingScriptAddress),
-      lucid.utxosAt(d.contracts.daBondPool.spendingScriptAddress),
+  const sqAddr = d.contracts.stateQueue.spendingScriptAddress;
+  const sqPolicy = d.contracts.stateQueue.policyId;
+  const rootUnit = sqPolicy + STATE_QUEUE_ROOT_ASSET_NAME;
+  const targetUnit = sqPolicy + STATE_QUEUE_NODE_ASSET_NAME_PREFIX + headerHash;
+
+  const [
+    availabilityUtxos,
+    rootUtxos,
+    targetUtxos,
+    correctionLockUtxos,
+    poolUtxos,
+  ] = await Promise.all([
+    lucid.utxosAt(d.contracts.availabilityChallenge.spendingScriptAddress),
+    lucid.utxosAtWithUnit(sqAddr, rootUnit),
+    lucid.utxosAtWithUnit(sqAddr, targetUnit),
+    lucid.utxosAt(d.contracts.correctionLock.spendingScriptAddress),
+    lucid.utxosAt(d.contracts.daBondPool.spendingScriptAddress),
+  ]);
+
+  let predecessorUtxos: readonly UTxO[] = [];
+  let descendantUtxos: readonly UTxO[] = [];
+  const rootUtxo = rootUtxos.length === 1 ? rootUtxos[0] : undefined;
+  const targetUtxo = targetUtxos.length === 1 ? targetUtxos[0] : undefined;
+  if (rootUtxo !== undefined && targetUtxo !== undefined) {
+    const [parsedRoot, parsedTarget] = await Promise.all([
+      state(rootUtxo, d).catch(() => undefined),
+      state(targetUtxo, d).catch(() => undefined),
     ]);
+    if (parsedTarget !== undefined) {
+      let prevHeaderHash: string | undefined;
+      try {
+        prevHeaderHash = Data.castFrom(parsedTarget.datum.data, StateQueueNode)
+          .header.prevHeaderHash;
+      } catch {
+        prevHeaderHash = undefined;
+      }
+      const needPredecessor =
+        prevHeaderHash !== undefined &&
+        !(
+          parsedRoot !== undefined &&
+          parsedRoot.datum.next !== "Empty" &&
+          parsedRoot.datum.next.Key.key === headerHash
+        );
+      const nextKey =
+        parsedTarget.datum.next === "Empty"
+          ? undefined
+          : parsedTarget.datum.next.Key.key;
+      [predecessorUtxos, descendantUtxos] = await Promise.all([
+        needPredecessor
+          ? lucid.utxosAtWithUnit(
+              sqAddr,
+              sqPolicy + STATE_QUEUE_NODE_ASSET_NAME_PREFIX + prevHeaderHash!,
+            )
+          : Promise.resolve([]),
+        nextKey !== undefined
+          ? lucid.utxosAtWithUnit(
+              sqAddr,
+              sqPolicy + STATE_QUEUE_NODE_ASSET_NAME_PREFIX + nextKey,
+            )
+          : Promise.resolve([]),
+      ]);
+    }
+  }
+
   return daAvailabilityChallengeSnapshotFromUtxos(d, headerHash, {
     availabilityUtxos,
-    stateQueueUtxos,
+    stateQueueUtxos: dedupeUtxos([
+      rootUtxos,
+      targetUtxos,
+      predecessorUtxos,
+      descendantUtxos,
+    ]),
     correctionLockUtxos,
     poolUtxos,
   });

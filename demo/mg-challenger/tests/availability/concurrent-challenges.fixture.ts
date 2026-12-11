@@ -131,7 +131,8 @@ vi.mock("@al-ft/midgard-sdk/state-queue", async (original) => {
   const { Effect } = await import("effect");
   return {
     ...(await original<typeof import("@al-ft/midgard-sdk/state-queue")>()),
-    fetchSortedStateQueueUTxOsProgram: () => Effect.succeed([{ utxo: {} }]),
+    walkStateQueueToTailFromNodeProgram: () =>
+      Effect.succeed({ tail: { utxo: {} }, nodesFromStartToTail: 1 }),
   };
 });
 vi.mock("@lucid-evolution/lucid", async (original) => ({

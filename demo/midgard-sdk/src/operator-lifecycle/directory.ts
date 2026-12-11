@@ -243,15 +243,24 @@ const decodeStateQueueTail = (
     };
   });
 
+export type OperatorDirectoryCoreSnapshot = Omit<
+  OperatorDirectorySnapshot,
+  "stateQueueTail"
+>;
+
 /**
- * Fetches the whole operator directory in one pass.
+ * Fetches the operator directory lists, scheduler, and hub oracle without
+ * scanning `state_queue`. Use when the caller does not need `stateQueueTail`.
  */
-export const fetchOperatorDirectorySnapshotProgram = (
+export const fetchOperatorDirectoryCoreProgram = (
   lucid: LucidEvolution,
-  validators: OperatorDirectoryValidators,
-): Effect.Effect<OperatorDirectorySnapshot, OperatorDirectorySnapshotError> =>
+  validators: Omit<OperatorDirectoryValidators, "stateQueue">,
+): Effect.Effect<
+  OperatorDirectoryCoreSnapshot,
+  OperatorDirectorySnapshotError
+> =>
   Effect.gen(function* () {
-    const [registered, active, retired, scheduler, hubOracle, tail] =
+    const [registered, active, retired, scheduler, hubOracle] =
       yield* Effect.all(
         [
           fetchListNodes(
@@ -280,20 +289,39 @@ export const fetchOperatorDirectorySnapshotProgram = (
             hubOracleAddress: validators.hubOracle.spendingScriptAddress,
             hubOraclePolicyId: validators.hubOracle.policyId,
           }),
-          fetchLatestCommittedBlockProgram(lucid, {
-            stateQueueAddress: validators.stateQueue.spendingScriptAddress,
-            stateQueuePolicyId: validators.stateQueue.policyId,
-          }),
         ],
         { concurrency: "unbounded" },
       );
-    const stateQueueTail = yield* decodeStateQueueTail(tail);
     return {
       registered,
       active,
       retired,
       scheduler,
       hubOracle,
+    };
+  });
+
+/**
+ * Fetches the whole operator directory in one pass.
+ */
+export const fetchOperatorDirectorySnapshotProgram = (
+  lucid: LucidEvolution,
+  validators: OperatorDirectoryValidators,
+): Effect.Effect<OperatorDirectorySnapshot, OperatorDirectorySnapshotError> =>
+  Effect.gen(function* () {
+    const [core, tail] = yield* Effect.all(
+      [
+        fetchOperatorDirectoryCoreProgram(lucid, validators),
+        fetchLatestCommittedBlockProgram(lucid, {
+          stateQueueAddress: validators.stateQueue.spendingScriptAddress,
+          stateQueuePolicyId: validators.stateQueue.policyId,
+        }),
+      ],
+      { concurrency: "unbounded" },
+    );
+    const stateQueueTail = yield* decodeStateQueueTail(tail);
+    return {
+      ...core,
       stateQueueTail,
     };
   });

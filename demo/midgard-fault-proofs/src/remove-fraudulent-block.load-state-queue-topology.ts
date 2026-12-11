@@ -7,10 +7,11 @@ import {
   STATE_QUEUE_NODE_ASSET_NAME_PREFIX,
 } from "@al-ft/midgard-sdk/core";
 import {
+  fetchConfirmedStateUTxOProgram,
+  fetchStateQueueNodeByHeaderHashProgram,
   STATE_QUEUE_ROOT_ASSET_NAME,
   type StateQueueRemoveReferenceScriptUTxOs,
   type StateQueueUTxO,
-  utxoToStateQueueUTxO,
 } from "@al-ft/midgard-sdk/state-queue";
 import {
   Data,
@@ -159,16 +160,83 @@ export const requireStateQueueHeaderHash = async (
   return assetHeaderHash;
 };
 
-const hasStateQueuePolicyAsset = (
-  utxo: UTxO,
-  stateQueuePolicyId: string,
-): boolean =>
-  Object.entries(utxo.assets).some(
-    ([unit, quantity]) =>
-      quantity !== 0n &&
-      unit !== "lovelace" &&
-      unit.startsWith(stateQueuePolicyId),
+export type StateQueueTargetNeighborhood = Readonly<{
+  root: StateQueueUTxO;
+  target: StateQueueUTxO | undefined;
+  predecessor: StateQueueUTxO | undefined;
+  successor: StateQueueUTxO | undefined;
+}>;
+
+/**
+ * Targeted O(1) lookup of the state-queue root, target block node, and its
+ * immediate successor (or predecessor when removing the tail) using
+ * `utxosAtWithUnit`, without scanning `stateQueueAddress`.
+ */
+export const loadStateQueueTargetNeighborhood = async ({
+  lucid,
+  stateQueueAddress,
+  stateQueuePolicyId,
+  headerHash,
+}: {
+  readonly lucid: LucidEvolution;
+  readonly stateQueueAddress: string;
+  readonly stateQueuePolicyId: string;
+  readonly headerHash: string;
+}): Promise<StateQueueTargetNeighborhood> => {
+  const config = { stateQueueAddress, stateQueuePolicyId };
+  const [confirmed, target] = await Promise.all([
+    Effect.runPromise(fetchConfirmedStateUTxOProgram(lucid, config)),
+    Effect.runPromise(
+      fetchStateQueueNodeByHeaderHashProgram(lucid, config, headerHash),
+    ),
+  ]);
+  const root = confirmed.utxo;
+  if (root.assetName !== STATE_QUEUE_ROOT_ASSET_NAME) {
+    throw new Error(
+      `State-queue root ${outRefLabel(root.utxo)} has unexpected asset name ${root.assetName}.`,
+    );
+  }
+  if (target === undefined) {
+    return {
+      root,
+      target: undefined,
+      predecessor: undefined,
+      successor: undefined,
+    };
+  }
+  await requireStateQueueHeaderHash(target);
+  const successorKey = nextKeyValue(target.datum);
+  if (successorKey !== null) {
+    const successor = await Effect.runPromise(
+      fetchStateQueueNodeByHeaderHashProgram(lucid, config, successorKey),
+    );
+    if (successor === undefined) {
+      throw new Error(
+        `State queue block ${headerHash} points to missing block ${successorKey}.`,
+      );
+    }
+    await requireStateQueueHeaderHash(successor);
+    return { root, target, predecessor: undefined, successor };
+  }
+  if (nextKeyValue(root.datum) === headerHash) {
+    return { root, target, predecessor: root, successor: undefined };
+  }
+  const targetHeader = await Effect.runPromise(
+    getHeaderFromStateQueueDatum(target.datum),
   );
+  const candidate = await Effect.runPromise(
+    fetchStateQueueNodeByHeaderHashProgram(
+      lucid,
+      config,
+      targetHeader.prevHeaderHash,
+    ),
+  );
+  if (candidate !== undefined && nextKeyValue(candidate.datum) === headerHash) {
+    await requireStateQueueHeaderHash(candidate);
+    return { root, target, predecessor: candidate, successor: undefined };
+  }
+  return { root, target, predecessor: undefined, successor: undefined };
+};
 
 export const loadStateQueueTopology = async ({
   lucid,
@@ -179,40 +247,19 @@ export const loadStateQueueTopology = async ({
   readonly stateQueueAddress: string;
   readonly stateQueuePolicyId: string;
 }): Promise<StateQueueTopology> => {
-  const allUtxos = await lucid.utxosAt(stateQueueAddress);
-  const stateQueueUtxos = await Promise.all(
-    allUtxos
-      .filter((utxo) => hasStateQueuePolicyAsset(utxo, stateQueuePolicyId))
-      .map((utxo) =>
-        Effect.runPromise(utxoToStateQueueUTxO(utxo, stateQueuePolicyId)),
-      ),
+  const config = { stateQueueAddress, stateQueuePolicyId };
+  const confirmed = await Effect.runPromise(
+    fetchConfirmedStateUTxOProgram(lucid, config),
   );
-  const roots = stateQueueUtxos.filter((entry) => entry.datum.key === "Empty");
-  if (roots.length !== 1) {
-    throw new Error(
-      `Expected exactly one state-queue root UTxO, found ${roots.length.toString()}.`,
-    );
-  }
-
-  const root = roots[0]!;
+  const root = confirmed.utxo;
   if (root.assetName !== STATE_QUEUE_ROOT_ASSET_NAME) {
     throw new Error(
       `State-queue root ${outRefLabel(root.utxo)} has unexpected asset name ${root.assetName}.`,
     );
   }
-  const nodeByHeaderHash = new Map<string, StateQueueUTxO>();
-  for (const entry of stateQueueUtxos) {
-    if (entry.datum.key === "Empty") {
-      continue;
-    }
-    const headerHash = await requireStateQueueHeaderHash(entry);
-    if (nodeByHeaderHash.has(headerHash)) {
-      throw new Error(`State queue contains duplicate block ${headerHash}.`);
-    }
-    nodeByHeaderHash.set(headerHash, entry);
-  }
 
   const ordered: StateQueueUTxO[] = [root];
+  const nodeByHeaderHash = new Map<string, StateQueueUTxO>();
   const predecessorByHeaderHash = new Map<string, StateQueueUTxO>();
   const successorByHeaderHash = new Map<string, StateQueueUTxO>();
   const visited = new Set<string>();
@@ -223,33 +270,24 @@ export const loadStateQueueTopology = async ({
       throw new Error(`State queue contains a cycle at ${currentKey}.`);
     }
     visited.add(currentKey);
-    const current = nodeByHeaderHash.get(currentKey);
+    const current = await Effect.runPromise(
+      fetchStateQueueNodeByHeaderHashProgram(lucid, config, currentKey),
+    );
     if (current === undefined) {
       throw new Error(`State queue points to missing block ${currentKey}.`);
     }
+    const headerHash = await requireStateQueueHeaderHash(current);
+    nodeByHeaderHash.set(headerHash, current);
     ordered.push(current);
     predecessorByHeaderHash.set(currentKey, predecessor);
-    const successorKey = nextKeyValue(current.datum);
-    if (successorKey !== null) {
-      const successor = nodeByHeaderHash.get(successorKey);
-      if (successor === undefined) {
-        throw new Error(
-          `State queue block ${currentKey} points to missing block ${successorKey}.`,
-        );
+    if (predecessor !== root) {
+      const predKey = nodeKeyValue(predecessor.datum.key);
+      if (predKey !== null) {
+        successorByHeaderHash.set(predKey, current);
       }
-      successorByHeaderHash.set(currentKey, successor);
     }
     predecessor = current;
-    currentKey = successorKey;
-  }
-
-  if (visited.size !== nodeByHeaderHash.size) {
-    const unreachable = [...nodeByHeaderHash.keys()].filter(
-      (headerHash) => !visited.has(headerHash),
-    );
-    throw new Error(
-      `State queue contains unreachable block(s): ${unreachable.join(", ")}.`,
-    );
+    currentKey = nextKeyValue(current.datum);
   }
 
   return {

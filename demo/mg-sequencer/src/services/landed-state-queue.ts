@@ -55,6 +55,7 @@ export {
   readConfirmedMmrPeaks,
   readLandedStateQueue,
   readLandedStateQueueBoundary,
+  readLandedStateQueueInspectSummary,
   readLandedStateQueuePacing,
   readLandedStateQueuePage,
   requireLandedStateQueue,

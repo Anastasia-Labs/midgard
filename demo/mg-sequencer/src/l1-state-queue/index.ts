@@ -40,6 +40,7 @@ export {
   readStateQueueBoundaryIn,
   readStateQueueCommitPacingIn,
   readStateQueueHeaderOutRefIn,
+  readStateQueueInspectSummaryIn,
   readStateQueueNodeDatumIn,
   readStateQueueOutlineIn,
   readStateQueuePageIn,
@@ -48,6 +49,7 @@ export {
   type StateQueueHeaderOutRefRead,
   stateQueueHistoryIn,
   type StateQueueHistoryRead,
+  type StateQueueInspectSummaryRead,
   type StateQueuePageRead,
   walkLandedStateQueue,
 } from "./landed.js";

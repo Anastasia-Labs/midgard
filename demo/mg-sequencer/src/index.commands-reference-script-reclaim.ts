@@ -147,28 +147,24 @@ export const registerReferenceScriptReclaimCommands = (
               );
             }
             if (opts.forceLiveTeardown !== true) {
-              const [queueUtxos, directory] = yield* Effect.all([
-                SDKStateQueue.fetchSortedStateQueueUTxOsProgram(
-                  lucidService.api,
-                  {
-                    stateQueueAddress:
-                      contracts.stateQueue.spendingScriptAddress,
-                    stateQueuePolicyId: contracts.stateQueue.policyId,
-                  },
-                ),
-                SDKOperators.fetchOperatorDirectorySnapshotProgram(
+              const [confirmedState, directory] = yield* Effect.all([
+                SDKStateQueue.fetchConfirmedStateUTxOProgram(lucidService.api, {
+                  stateQueueAddress: contracts.stateQueue.spendingScriptAddress,
+                  stateQueuePolicyId: contracts.stateQueue.policyId,
+                }),
+                SDKOperators.fetchOperatorDirectoryCoreProgram(
                   lucidService.api,
                   contracts,
                 ),
               ]);
-              const unmergedBlocks = Math.max(0, queueUtxos.length - 1);
+              const hasQueuedBlocks = confirmedState.link !== "Empty";
               const activeCount = directory.active.filter(
                 (node) => node.datum.key !== "Empty",
               ).length;
-              if (unmergedBlocks > 0 || activeCount > 0) {
+              if (hasQueuedBlocks || activeCount > 0) {
                 return yield* Effect.fail(
                   new Error(
-                    `Refusing live reference-script teardown while deployment still has ${unmergedBlocks.toString()} queued block(s) and ${activeCount.toString()} active operator(s); drain/retire first or pass --force-live-teardown`,
+                    `Refusing live reference-script teardown while deployment still has ${hasQueuedBlocks ? "queued block(s)" : "0 queued block(s)"} and ${activeCount.toString()} active operator(s); drain/retire first or pass --force-live-teardown`,
                   ),
                 );
               }

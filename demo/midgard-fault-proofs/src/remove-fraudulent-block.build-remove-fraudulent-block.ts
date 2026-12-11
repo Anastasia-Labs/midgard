@@ -52,7 +52,7 @@ import {
 } from "./remove-fraudulent-block.assert-exact-fraud-slash-lovelace-conservation.js";
 import { resolveRemovalSlashingPlan } from "./remove-fraudulent-block.build-active-slashing-inputs.js";
 import {
-  loadStateQueueTopology,
+  loadStateQueueTargetNeighborhood,
   referenceScriptOutRefs,
   requireStateQueueHeaderHash,
   resolveReferenceScripts,
@@ -322,12 +322,13 @@ export const buildRemoveFraudulentBlock = async ({
     lovelace: deploymentEconomics.fraudProverRewardLovelace,
   };
 
-  let topology = await loadStateQueueTopology({
+  let neighborhood = await loadStateQueueTargetNeighborhood({
     lucid,
     stateQueueAddress: contracts.stateQueueAddress,
     stateQueuePolicyId: contracts.stateQueuePolicyId,
+    headerHash,
   });
-  const initialTarget = topology.nodeByHeaderHash.get(headerHash);
+  const initialTarget = neighborhood.target;
   if (initialTarget === undefined) {
     throw new Error(
       heldStateQueueMutationLease === undefined
@@ -335,10 +336,9 @@ export const buildRemoveFraudulentBlock = async ({
         : `State queue no longer contains fraud-proved block ${headerHash} before final removal.`,
     );
   }
-  const initialStateQueueRootOutRef = outRefLabel(topology.root.utxo);
+  const initialStateQueueRootOutRef = outRefLabel(neighborhood.root.utxo);
   const initialTargetOutRef = outRefLabel(initialTarget.utxo);
-  const initialTargetHasSuccessor =
-    topology.successorByHeaderHash.has(headerHash);
+  const initialTargetHasSuccessor = neighborhood.successor !== undefined;
   admitTarget?.({ hasSuccessor: initialTargetHasSuccessor });
   let stateQueueMutationLease: StateQueueMutationLease | undefined =
     heldStateQueueMutationLease;
@@ -346,12 +346,13 @@ export const buildRemoveFraudulentBlock = async ({
     stateQueueMutationLease =
       await stateQueueMutationLeaseCoordinator.acquire();
     try {
-      topology = await loadStateQueueTopology({
+      neighborhood = await loadStateQueueTargetNeighborhood({
         lucid,
         stateQueueAddress: contracts.stateQueueAddress,
         stateQueuePolicyId: contracts.stateQueuePolicyId,
+        headerHash,
       });
-      if (!topology.nodeByHeaderHash.has(headerHash)) {
+      if (neighborhood.target === undefined) {
         throw new Error(
           `State queue no longer contains block ${headerHash} after acquiring the mutation lease.`,
         );
@@ -702,17 +703,14 @@ export const buildRemoveFraudulentBlock = async ({
   };
 
   try {
-    const target = topology.nodeByHeaderHash.get(headerHash);
+    const target = neighborhood.target;
     if (target === undefined) {
       throw new Error(
         `State queue no longer contains fraud-proved block ${headerHash}.`,
       );
     }
-    const successor = topology.successorByHeaderHash.get(headerHash);
-    const anchor =
-      successor === undefined
-        ? topology.predecessorByHeaderHash.get(headerHash)
-        : target;
+    const successor = neighborhood.successor;
+    const anchor = successor === undefined ? neighborhood.predecessor : target;
     if (anchor === undefined) {
       throw new Error(
         `State queue block ${headerHash} is not reachable from the confirmed-state root.`,
