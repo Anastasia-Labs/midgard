@@ -1,10 +1,11 @@
 import { NAMED_NETWORK_L1_SLOT_CONFIGS } from "@al-ft/midgard-core/l1-slot-config";
 import { type Header, parseFaultProofBlueprint } from "@al-ft/midgard-sdk/core";
-import { type DaPayload } from "@al-ft/midgard-sdk/da";
+import { type DaBlockView } from "@al-ft/midgard-sdk/da";
 import {
   buildFaultProofContracts,
   buildFieldPreimageLengthMismatchFaultProofContracts,
 } from "@al-ft/midgard-sdk/fraud-proof";
+import { type DaBlock } from "@al-ft/midgard-sdk/test-support/da-block-bytes";
 import { Effect } from "effect";
 import { expect } from "vitest";
 
@@ -151,8 +152,9 @@ export type SetupOptions = Readonly<{
   }) => Promise<{
     readonly header: Header;
     readonly headerHash: string;
-    readonly payload: DaPayload;
+    readonly block: DaBlock;
     readonly payloadEnvelopeCbor: Buffer;
+    readonly view: DaBlockView;
   }>;
   acceptedPreimageBytes?: number;
   /** Commit the honest length vector: the accepted block is not at fault. */

@@ -21,6 +21,7 @@ import {
 } from "@al-ft/midgard-core/codec/forced";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import type * as SDKDa from "@al-ft/midgard-sdk/da";
+import type { DaBlockTransaction } from "@al-ft/midgard-sdk/test-support/da-block-bytes";
 import {
   h28 as byteHex28,
   h32 as byteHex32,
@@ -260,8 +261,7 @@ export type PayloadFixtureInput = {
   readonly utxos?: readonly SDKDa.DaPayloadEntry[];
   readonly withdrawals?: readonly SDKDa.DaPayloadEntry[];
   readonly forcedTransactions?: readonly SDKDa.DaPayloadEntry[];
-  readonly transactions?: readonly SDKDa.DaPayloadEntry[];
-  readonly transactionPreimages?: readonly SDKDa.DaPayloadEntry[];
+  readonly transactions?: readonly DaBlockTransaction[];
   readonly deposits?: readonly SDKDa.DaPayloadEntry[];
   readonly steps?: readonly SDK.TransitionStep[];
   readonly transitionTraceEntries?: readonly SDKDa.DaPayloadEntry[];

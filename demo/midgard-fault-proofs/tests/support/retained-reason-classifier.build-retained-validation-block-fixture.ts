@@ -1,4 +1,3 @@
-import { wrapDaPayload } from "@al-ft/midgard-core/da-payload-envelope";
 import { asLucidSchema } from "@al-ft/midgard-core/lucid-data";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import {
@@ -11,11 +10,11 @@ import {
   ValidationTraceDescriptorSchema,
 } from "@al-ft/midgard-sdk/core";
 import * as SDKDa from "@al-ft/midgard-sdk/da";
+import { type DaPayloadEntry } from "@al-ft/midgard-sdk/da";
 import {
-  type DaPayload,
-  type DaPayloadEntry,
-  encodeDaPayload,
-} from "@al-ft/midgard-sdk/da";
+  type DaBlock,
+  daBlockEnvelope,
+} from "@al-ft/midgard-sdk/test-support/da-block-bytes";
 import { buildCanonicalMidgardLedgerEntryOutputMaterial } from "@al-ft/midgard-validation/ledger-output-descriptor";
 import {
   placeholderValidationTraceDescriptorV1,
@@ -28,7 +27,6 @@ import {
   buildCountedRoot,
   keyValuePhasRootWithCount,
 } from "../../src/transition-trace/phas.js";
-import { fixturePayload } from "./fixture-header.js";
 import { recordFixtureLedger } from "./fixture-ledger.js";
 import { buildDecodingBlockFixture } from "./native-script-decoding-emulator.build-decoding-block-fixture.js";
 
@@ -114,19 +112,12 @@ export const buildRetainedValidationBlockFixture = async ({
     operatorVkey,
     startTime: BigInt(blockStartTimeMs),
   });
-  const basePayload = await fixturePayload(
-    base.reconstruction.payloadEnvelopeCbor,
-  );
   const descriptors =
     descriptorEntries ??
-    basePayload.block_body.validation_traces.map(([key, value]) => ({
+    (base.block.validationTraces ?? []).map(([key, value]) => ({
       key: Buffer.from(key, "hex"),
       value: Buffer.from(value, "hex"),
     }));
-  const root = await buildCountedRoot(
-    ROOT_DOMAINS.validationTraces,
-    descriptors,
-  );
   const postLedger =
     postLedgerEntries === undefined
       ? undefined
@@ -189,27 +180,19 @@ export const buildRetainedValidationBlockFixture = async ({
     [...values]
       .sort((a, b) => Buffer.compare(a.key, b.key))
       .map(({ key, value }) => [key.toString("hex"), value.toString("hex")]);
-  const payload: DaPayload = {
-    ...basePayload,
-    block_body: {
-      ...basePayload.block_body,
-      header,
-      header_hash: headerHash,
-      validation_traces: entries(descriptors),
-      validation_trace_witnesses: [],
-      transition_trace: entries(transitionEntries),
-      counts: {
-        ...basePayload.block_body.counts,
-        validationTraceCount: root.count,
-      },
-    },
+  const block: DaBlock = {
+    ...base.block,
+    header,
+    validationTraces: entries(descriptors),
+    transitionTrace: entries(transitionEntries),
   };
+  const payloadEnvelopeCbor = await daBlockEnvelope(block);
   return {
+    block,
     header,
     headerHash,
-    payloadEnvelopeCbor: await wrapDaPayload(encodeDaPayload(payload), {
-      mode: "identity",
-    }),
+    payloadEnvelopeCbor,
+    view: await SDKDa.decodeDaBlockView(payloadEnvelopeCbor),
   };
 };
 

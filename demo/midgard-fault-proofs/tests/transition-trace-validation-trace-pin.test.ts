@@ -1,4 +1,8 @@
-import { wrapDaPayload } from "@al-ft/midgard-core/da-payload-envelope";
+import {
+  unwrapDaPayload,
+  wrapDaPayload,
+} from "@al-ft/midgard-core/da-payload-envelope";
+import { DA_TRANSPORT_LIMITS } from "@al-ft/midgard-core/da-transport";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKDa from "@al-ft/midgard-sdk/da";
 import { Effect } from "effect";
@@ -14,11 +18,22 @@ import { memoryLedger } from "./support/fixture-ledger.js";
 import { buildL2ReplayBlock } from "./transition-trace-challenger.build-l2-replay-fixture.js";
 
 type Block = {
-  readonly payload: SDKDa.DaPayload;
   readonly payloadEnvelopeCbor: Buffer;
   readonly header: SDK.Header;
   readonly headerHash: string;
 };
+
+/** Today's payload body of `block`, which these tests change. */
+const payloadOf = async (block: Block): Promise<SDKDa.DaPayload> =>
+  SDKDa.decodeDaPayload(
+    Buffer.from(
+      (
+        await unwrapDaPayload(block.payloadEnvelopeCbor, {
+          maxPayloadBytes: DA_TRANSPORT_LIMITS.maxPayloadBytes,
+        })
+      ).innerBytes,
+    ),
+  );
 
 type ValidationTracePair = Pick<
   SDK.Header,
@@ -33,13 +48,14 @@ const pinnedPair: ValidationTracePair = {
 const recommit = async (
   block: Block,
   { fields }: { readonly fields: Partial<SDK.Header> },
-): Promise<Block> => {
+): Promise<Block & { readonly payload: SDKDa.DaPayload }> => {
   const header: SDK.Header = { ...block.header, ...fields };
   const headerHash = await Effect.runPromise(SDK.hashBlockHeader(header));
+  const before = await payloadOf(block);
   const payload: SDKDa.DaPayload = {
-    ...block.payload,
+    ...before,
     block_body: {
-      ...block.payload.block_body,
+      ...before.block_body,
       header_hash: headerHash,
       header,
     },
@@ -71,7 +87,7 @@ const retainedBlock = async (): Promise<Block> => {
 };
 
 const builtPair = async (block: Block): Promise<ValidationTracePair> => {
-  const members = block.payload.block_body.validation_traces;
+  const members = (await payloadOf(block)).block_body.validation_traces;
   const built = await buildCountedRoot(
     SDK.ROOT_DOMAINS.validationTraces,
     members.map(([key, value]) => ({

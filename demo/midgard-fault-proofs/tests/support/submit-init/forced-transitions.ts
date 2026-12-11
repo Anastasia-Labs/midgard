@@ -8,7 +8,6 @@ import {
   encodeMidgardForcedTxCanonical,
   materializeMidgardForcedTxFromCanonical,
 } from "@al-ft/midgard-core/codec/forced";
-import { wrapDaPayload } from "@al-ft/midgard-core/da-payload-envelope";
 import {
   EMPTY_MERKLE_TREE_ROOT,
   EventKeySchema,
@@ -22,8 +21,12 @@ import {
   TransitionStepSchema,
   ValidationTraceDescriptorSchema,
 } from "@al-ft/midgard-sdk/core";
-import { DA_PAYLOAD_VERSION, encodeDaPayload } from "@al-ft/midgard-sdk/da";
+import { decodeDaBlockView } from "@al-ft/midgard-sdk/da";
 import { invalidOneStepTransitionFault } from "@al-ft/midgard-sdk/fraud-proof";
+import {
+  type DaBlock,
+  daBlockEnvelope,
+} from "@al-ft/midgard-sdk/test-support/da-block-bytes";
 import { buildCanonicalMidgardLedgerEntryOutputMaterial } from "@al-ft/midgard-validation/ledger-output-descriptor";
 import { Data } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
@@ -46,7 +49,6 @@ import { makeNativeTx } from "../emulator/native-tx.js";
 import { recordFixtureLedger } from "../fixture-ledger.js";
 import {
   outputReferenceCbor,
-  sortedDaEntries,
   transitionTraceRawEntry,
 } from "./transaction-material.js";
 
@@ -245,12 +247,6 @@ const buildForcedTransitionTraceFixture = async ({
       valueSchema: ForcedInclusionTxV1Schema,
     }),
   ];
-  const forcedPreimageEntries = [
-    transitionTraceRawEntry(
-      forcedEntries[0]![0],
-      forcedCanonicalCbor.toString("hex"),
-    ),
-  ];
   const validationTraceEntries = [
     transitionTraceDaEntry({
       key: eventKey,
@@ -306,15 +302,6 @@ const buildForcedTransitionTraceFixture = async ({
       value: Buffer.from(value, "hex"),
     })),
   );
-  const counts = {
-    withdrawalCount: 0n,
-    forcedTransactionCount: 1n,
-    l2TransactionCount: 0n,
-    depositCount: 0n,
-    totalEventCount: 1n,
-    transitionStepCount: 1n,
-    validationTraceCount: 1n,
-  };
   const header: Header = {
     ...makeHeader(operatorVkey, now),
     ...(headerDurationMs === undefined
@@ -327,41 +314,40 @@ const buildForcedTransitionTraceFixture = async ({
     forcedTransactionsRoot: forcedRoot.root,
     transitionTraceRoot: traceRoot.root,
     eventToStepRoot: eventToStepRoot.root,
-    ...counts,
+    withdrawalCount: 0n,
+    forcedTransactionCount: 1n,
+    l2TransactionCount: 0n,
+    depositCount: 0n,
+    totalEventCount: 1n,
+    transitionStepCount: 1n,
     // The header pins the validation-trace pair; the body keeps its traces.
     validationTracesRoot: EMPTY_MERKLE_TREE_ROOT,
     validationTraceCount: 0n,
   };
   const headerHash = await Effect.runPromise(hashBlockHeader(header));
-  const payloadEnvelopeCbor = await wrapDaPayload(
-    encodeDaPayload({
-      version: DA_PAYLOAD_VERSION,
-      block_body: {
-        header_hash: headerHash,
-        header,
-        withdrawals: [],
-        forced_transactions: sortedDaEntries(forcedEntries),
-        transactions: [],
-        deposits: [],
-        transition_trace: sortedDaEntries(traceEntries),
-        event_to_step: sortedDaEntries(eventToStepEntries),
-        transaction_preimages: [],
-        forced_transaction_preimages: sortedDaEntries(forcedPreimageEntries),
-        validation_traces: sortedDaEntries(validationTraceEntries),
-        validation_trace_witnesses: [],
-        counts,
-      },
-    }),
-    { mode: "identity" },
-  );
+  const block: DaBlock = {
+    header,
+    forcedTransactions: forcedEntries.map(([key, value]) => ({
+      key,
+      value,
+      tx: forcedCanonicalCbor.toString("hex"),
+    })),
+    transitionTrace: traceEntries,
+    eventToStep: eventToStepEntries,
+    validationTraces: validationTraceEntries,
+  };
+  const payloadEnvelopeCbor = await daBlockEnvelope(block);
   const reconstruction = await reconstructDaPayload({
     payloadEnvelopeCbor,
     expectedHeaderHash: headerHash,
     committedHeader: header,
   });
   return {
+    block,
     header,
     headerHash,
+    payloadEnvelopeCbor,
+    view: await decodeDaBlockView(payloadEnvelopeCbor),
     reconstruction,
     eventKey,
     forcedNativeTx,

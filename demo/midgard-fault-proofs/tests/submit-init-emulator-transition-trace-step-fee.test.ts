@@ -159,8 +159,7 @@ const buildWithdrawalFeeBlock = async ({
   const reconstruction = await reconstruct({
     header,
     withdrawals,
-    transactions,
-    transactionPreimages: [[tx.txId, tx.canonicalCbor.toString("hex")]],
+    transactions: [{ id: tx.txId, tx: tx.canonicalCbor.toString("hex") }],
     transitionTrace,
     eventToStep,
   });
@@ -245,8 +244,7 @@ const buildL2TxFeeBlock = async ({
   };
   const reconstruction = await reconstruct({
     header,
-    transactions,
-    transactionPreimages: [[tx.txId, tx.canonicalCbor.toString("hex")]],
+    transactions: [{ id: tx.txId, tx: tx.canonicalCbor.toString("hex") }],
     transitionTrace,
     eventToStep,
   });
@@ -315,10 +313,11 @@ const buildForcedTxFeeBlock = async ({
   };
   const reconstruction = await reconstruct({
     header,
-    forcedTransactions,
-    forcedTransactionPreimages: [
-      [txOrderKeyHex, forcedCanonical.toString("hex")],
-    ],
+    forcedTransactions: forcedTransactions.map(([key, value]) => ({
+      key,
+      value,
+      tx: forcedCanonical.toString("hex"),
+    })),
     transitionTrace,
     eventToStep,
   });

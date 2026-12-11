@@ -1,7 +1,11 @@
 import { computeMidgardForcedTxProofCommitment } from "@al-ft/midgard-core/codec/forced";
-import { wrapDaPayload } from "@al-ft/midgard-core/da-payload-envelope";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKDa from "@al-ft/midgard-sdk/da";
+import {
+  type DaBlock,
+  daBlockEnvelope,
+  daBlockTransactionLeaf,
+} from "@al-ft/midgard-sdk/test-support/da-block-bytes";
 import { Data } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 
@@ -26,17 +30,20 @@ export const buildPayloadFixture = async ({
   withdrawals = [],
   forcedTransactions = [],
   transactions = [],
-  transactionPreimages = [],
   deposits = [],
   steps = [],
   transitionTraceEntries = steps.map(traceEntry),
   eventToStep = [],
 }: PayloadFixtureInput): Promise<{
-  readonly payload: SDKDa.DaPayload;
+  readonly block: DaBlock;
   readonly payloadEnvelopeCbor: Buffer;
+  readonly view: SDKDa.DaBlockView;
   readonly header: SDK.Header;
   readonly headerHash: string;
 }> => {
+  const transactionLeaves = transactions.map(
+    ({ id, tx }): SDKDa.DaPayloadEntry => [id, daBlockTransactionLeaf(tx)],
+  );
   const forcedTransactionPreimages = forcedTransactions.map(
     ([key, value], index): SDKDa.DaPayloadEntry => {
       const forced = Data.from(
@@ -70,8 +77,8 @@ export const buildPayloadFixture = async ({
         tx_order_id: Data.from(key, SDK.OutputReference),
       },
     })),
-    ...transactions.map(([key]) => ({
-      L2TransactionEventKey: { tx_id: key },
+    ...transactions.map(({ id }) => ({
+      L2TransactionEventKey: { tx_id: id },
     })),
   ];
   const validationTraces = validationEventKeys.map(
@@ -110,7 +117,7 @@ export const buildPayloadFixture = async ({
     ),
     transactions: await buildCountedRoot(
       SDK.ROOT_DOMAINS.transactionsV1,
-      transactions.map(([key, value]) => ({
+      transactionLeaves.map(([key, value]) => ({
         key: Buffer.from(key, "hex"),
         value: Buffer.from(value, "hex"),
       })),
@@ -176,29 +183,28 @@ export const buildPayloadFixture = async ({
     protocolVersion: 1n,
   };
   const headerHash = await Effect.runPromise(SDK.hashBlockHeader(header));
-  const payload: SDKDa.DaPayload = {
-    version: SDKDa.DA_PAYLOAD_VERSION,
-    block_body: {
-      header_hash: headerHash,
-      header,
-      withdrawals: sorted(withdrawals),
-      forced_transactions: sorted(forcedTransactions),
-      transactions: sorted(transactions),
-      deposits: sorted(deposits),
-      transition_trace: sorted(transitionTraceEntries),
-      event_to_step: sorted(eventToStep),
-      transaction_preimages: sorted(transactionPreimages),
-      forced_transaction_preimages: sorted(forcedTransactionPreimages),
-      validation_traces: sorted(validationTraces),
-      validation_trace_witnesses: [],
-      counts,
-    },
+  const forcedTx = new Map(forcedTransactionPreimages);
+  const block: DaBlock = {
+    header,
+    transactions: [...transactions].sort(({ id: left }, { id: right }) =>
+      left < right ? -1 : left > right ? 1 : 0,
+    ),
+    withdrawals: sorted(withdrawals),
+    deposits: sorted(deposits),
+    forcedTransactions: sorted(forcedTransactions).map(([key, value]) => ({
+      key,
+      value,
+      tx: forcedTx.get(key)!,
+    })),
+    transitionTrace: sorted(transitionTraceEntries),
+    eventToStep: sorted(eventToStep),
+    validationTraces: sorted(validationTraces),
   };
+  const payloadEnvelopeCbor = await daBlockEnvelope(block);
   return {
-    payload,
-    payloadEnvelopeCbor: await wrapDaPayload(SDKDa.encodeDaPayload(payload), {
-      mode: "identity",
-    }),
+    block,
+    payloadEnvelopeCbor,
+    view: await SDKDa.decodeDaBlockView(payloadEnvelopeCbor),
     header,
     headerHash,
   };

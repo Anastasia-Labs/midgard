@@ -130,7 +130,6 @@ describe("transition trace retained descriptor mutations", () => {
             Data.to(descriptor, SDK.ValidationTraceDescriptor),
           ],
         ],
-        retainedWitnesses: [],
       }),
     );
     const evidence = await deriveTransitionTraceReplayEvidence({

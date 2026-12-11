@@ -7,7 +7,6 @@ import { encodeCbor } from "@al-ft/midgard-core/codec/cbor";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import type * as SDKDa from "@al-ft/midgard-sdk/da";
 import { h32 } from "@al-ft/midgard-test-support/hex";
-import { Data } from "@lucid-evolution/lucid";
 
 import {
   buildPayloadFixture,
@@ -16,7 +15,6 @@ import {
   sdkProof,
 } from "./transition-trace-challenger.build-payload-fixture.js";
 import {
-  entry,
   eventToStepEntry,
   LEDGER_OUTPUT_CBOR,
   ledgerTrieValue,
@@ -85,10 +83,6 @@ export const buildL2ReplayBlock = async ({
   const insertProof = await ledger.prove(producedKey);
   const replayedPostRoot = ledger.hash.toString("hex");
 
-  const source: SDK.L2TransactionSource = {
-    tx_id: material.txId,
-    source: material.source,
-  };
   const eventKey: SDK.EventKey = {
     L2TransactionEventKey: { tx_id: material.txId },
   };
@@ -108,13 +102,7 @@ export const buildL2ReplayBlock = async ({
         : []),
     ],
     transactions: [
-      entry(
-        Buffer.from(material.txId, "hex"),
-        Buffer.from(Data.to(source, SDK.L2TransactionSource), "hex"),
-      ),
-    ],
-    transactionPreimages: [
-      entry(Buffer.from(material.txId, "hex"), material.canonicalCbor),
+      { id: material.txId, tx: material.canonicalCbor.toString("hex") },
     ],
     steps: [
       {

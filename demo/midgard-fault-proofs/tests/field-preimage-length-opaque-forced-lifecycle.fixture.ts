@@ -1,6 +1,6 @@
-import { wrapDaPayload } from "@al-ft/midgard-core/da-payload-envelope";
 import * as SDK from "@al-ft/midgard-sdk/core";
-import * as SDKDa from "@al-ft/midgard-sdk/da";
+import { decodeDaBlockView } from "@al-ft/midgard-sdk/da";
+import { daBlockEnvelope } from "@al-ft/midgard-sdk/test-support/da-block-bytes";
 import { Effect } from "effect";
 
 import { opaqueForcedLengthMismatchFixture } from "./field-preimage-length-evidence.fixture.js";
@@ -27,17 +27,13 @@ export const opaqueForcedLifecycleDaFixture: NonNullable<
     endTime: admission.endTime,
     blockSlot: admission.blockSlot,
   };
-  const headerHash = await Effect.runPromise(SDK.hashBlockHeader(header));
-  const payload = {
-    ...raw.payload,
-    block_body: { ...raw.payload.block_body, header, header_hash: headerHash },
-  };
+  const block = { ...raw.block, header };
+  const payloadEnvelopeCbor = await daBlockEnvelope(block);
   return {
+    block,
     header,
-    headerHash,
-    payload,
-    payloadEnvelopeCbor: await wrapDaPayload(SDKDa.encodeDaPayload(payload), {
-      mode: "identity",
-    }),
+    headerHash: await Effect.runPromise(SDK.hashBlockHeader(header)),
+    payloadEnvelopeCbor,
+    view: await decodeDaBlockView(payloadEnvelopeCbor),
   };
 };

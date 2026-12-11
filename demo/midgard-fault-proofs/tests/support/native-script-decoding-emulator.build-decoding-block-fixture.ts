@@ -1,7 +1,6 @@
 import { MIDGARD_PROTOCOL_VERSION } from "@al-ft/midgard-core";
 import {
   computeMidgardNativeTxId,
-  deriveMidgardNativeTxProofSourceFromCanonicalCbor,
   encodeMidgardNativeTxCanonical,
   encodeMidgardNativeTxCompact,
   type MidgardNativeTxFull,
@@ -12,9 +11,14 @@ import {
   encodeMidgardForcedTxCompact,
   materializeMidgardForcedTxFromCanonical,
 } from "@al-ft/midgard-core/codec/forced";
-import { wrapDaPayload } from "@al-ft/midgard-core/da-payload-envelope";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKDa from "@al-ft/midgard-sdk/da";
+import {
+  daBlockEnvelope,
+  type DaBlockForcedTransaction,
+  type DaBlockTransaction,
+  daBlockTransactionLeaf,
+} from "@al-ft/midgard-sdk/test-support/da-block-bytes";
 import { Data } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 
@@ -107,38 +111,14 @@ export const buildDecodingBlockFixture = async ({
       ? encodeMidgardNativeTxCompact(subject.nativeTx.compact)
       : encodeMidgardForcedTxCompact(submitted.compact);
 
-  let transactions: SDKDa.DaPayloadEntry[] = [];
-  let transactionPreimages: SDKDa.DaPayloadEntry[] = [];
-  let forcedTransactions: SDKDa.DaPayloadEntry[] = [];
-  let forcedTransactionPreimages: SDKDa.DaPayloadEntry[] = [];
+  const transactions: DaBlockTransaction[] = [];
+  const forcedTransactions: DaBlockForcedTransaction[] = [];
   let eventKey: SDK.EventKey;
   const phase: SDK.TransitionPhase =
     subject.kind === "normal" ? "L2Transaction" : "ForcedTransaction";
 
   if (subject.kind === "normal") {
-    // The DA payload and header commit the same exact canonical
-    // `Data(L2TransactionSource)` leaf value.
-    const source =
-      deriveMidgardNativeTxProofSourceFromCanonicalCbor(canonicalCbor);
-    const sourceValue: SDK.L2TransactionSource = {
-      tx_id: nativeTxId,
-      source: {
-        compact_cbor: source.compactCbor.toString("hex"),
-        witness_set_compact_cbor: source.witnessSetCompactCbor.toString("hex"),
-        field_preimage_lengths_cbor:
-          source.fieldPreimageLengthsCbor.toString("hex"),
-      },
-    };
-    transactions = [
-      [
-        nativeTxId,
-        encodeData(
-          sourceValue,
-          SDK.L2TransactionSourceSchema as never,
-        ).toString("hex"),
-      ],
-    ];
-    transactionPreimages = [[nativeTxId, canonicalCbor.toString("hex")]];
+    transactions.push({ id: nativeTxId, tx: canonicalCbor.toString("hex") });
     eventKey = { L2TransactionEventKey: { tx_id: nativeTxId } };
   } else {
     const source = deriveMidgardForcedTxProofSource(submitted);
@@ -152,11 +132,13 @@ export const buildDecodingBlockFixture = async ({
       },
       verdict: subject.verdict,
     };
-    const key = encodeData(subject.orderKey, SDK.OutputReference as never);
-    forcedTransactions = [
-      entry(key, encodeData(leaf, SDK.ForcedInclusionTxV1 as never)),
-    ];
-    forcedTransactionPreimages = [entry(key, canonicalCbor)];
+    forcedTransactions.push({
+      key: encodeData(subject.orderKey, SDK.OutputReference as never).toString(
+        "hex",
+      ),
+      value: encodeData(leaf, SDK.ForcedInclusionTxV1 as never).toString("hex"),
+      tx: canonicalCbor.toString("hex"),
+    });
     eventKey = { ForcedTransactionEventKey: { tx_order_id: subject.orderKey } };
   }
 
@@ -198,31 +180,7 @@ export const buildDecodingBlockFixture = async ({
   for (const decoy of decoys) {
     const decoyCanonical = encodeMidgardNativeTxCanonical(decoy);
     const decoyId = computeMidgardNativeTxId(decoy).toString("hex");
-    const decoySource =
-      deriveMidgardNativeTxProofSourceFromCanonicalCbor(decoyCanonical);
-    transactions = [
-      ...transactions,
-      [
-        decoyId,
-        encodeData(
-          {
-            tx_id: decoyId,
-            source: {
-              compact_cbor: decoySource.compactCbor.toString("hex"),
-              witness_set_compact_cbor:
-                decoySource.witnessSetCompactCbor.toString("hex"),
-              field_preimage_lengths_cbor:
-                decoySource.fieldPreimageLengthsCbor.toString("hex"),
-            },
-          } satisfies SDK.L2TransactionSource,
-          SDK.L2TransactionSourceSchema as never,
-        ).toString("hex"),
-      ],
-    ];
-    transactionPreimages = [
-      ...transactionPreimages,
-      [decoyId, decoyCanonical.toString("hex")],
-    ];
+    transactions.push({ id: decoyId, tx: decoyCanonical.toString("hex") });
     normalTransactionsForInclusion.push(decoy);
     events.push({
       eventKey: { L2TransactionEventKey: { tx_id: decoyId } },
@@ -290,16 +248,19 @@ export const buildDecodingBlockFixture = async ({
   }
 
   const committedEventToStep = commitEventToStep(eventToStep);
+  const transactionLeaves = transactions.map(
+    ({ id, tx }): SDKDa.DaPayloadEntry => [id, daBlockTransactionLeaf(tx)],
+  );
   const utxoRoot = await keyValuePhasRootWithCount([]);
   const roots = {
     withdrawals: await buildCountedRoot(SDK.ROOT_DOMAINS.withdrawals, []),
     forcedTransactions: await buildCountedRoot(
       SDK.ROOT_DOMAINS.forcedTransactionsV1,
-      bufferEntries(forcedTransactions),
+      bufferEntries(forcedTransactions.map(({ key, value }) => [key, value])),
     ),
     transactions: await buildCountedRoot(
       SDK.ROOT_DOMAINS.transactionsV1,
-      bufferEntries(transactions),
+      bufferEntries(transactionLeaves),
     ),
     deposits: await buildCountedRoot(SDK.ROOT_DOMAINS.deposits, []),
     transitionTrace: await buildCountedRoot(
@@ -311,15 +272,6 @@ export const buildDecodingBlockFixture = async ({
       bufferEntries(committedEventToStep),
     ),
   };
-  const counts = {
-    withdrawalCount: 0n,
-    forcedTransactionCount: BigInt(forcedTransactions.length),
-    l2TransactionCount: BigInt(transactions.length),
-    depositCount: 0n,
-    totalEventCount: BigInt(events.length),
-    transitionStepCount: BigInt(events.length),
-    validationTraceCount: BigInt(events.length),
-  };
   const header: SDK.Header = {
     prevUtxosRoot,
     utxosRoot: utxoRoot.root,
@@ -329,7 +281,12 @@ export const buildDecodingBlockFixture = async ({
     depositsRoot: roots.deposits.root,
     transitionTraceRoot: roots.transitionTrace.root,
     eventToStepRoot: roots.eventToStep.root,
-    ...counts,
+    withdrawalCount: 0n,
+    forcedTransactionCount: BigInt(forcedTransactions.length),
+    l2TransactionCount: BigInt(transactions.length),
+    depositCount: 0n,
+    totalEventCount: BigInt(events.length),
+    transitionStepCount: BigInt(events.length),
     // The header pins the validation-trace pair to the empty tree; the body
     // keeps the built members and their count.
     validationTracesRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
@@ -346,28 +303,21 @@ export const buildDecodingBlockFixture = async ({
     protocolVersion: BigInt(MIDGARD_PROTOCOL_VERSION),
   };
   const headerHash = await Effect.runPromise(SDK.hashBlockHeader(header));
-  const payload: SDKDa.DaPayload = {
-    version: SDKDa.DA_PAYLOAD_VERSION,
-    block_body: {
-      header_hash: headerHash,
-      header,
-      withdrawals: [],
-      forced_transactions: sorted(forcedTransactions),
-      transactions: sorted(transactions),
-      deposits: [],
-      transition_trace: sorted(transitionTrace),
-      event_to_step: sorted(committedEventToStep),
-      transaction_preimages: sorted(transactionPreimages),
-      forced_transaction_preimages: sorted(forcedTransactionPreimages),
-      validation_traces: sorted(validationTraces),
-      validation_trace_witnesses: [],
-      counts,
-    },
+  const byKey = (left: string, right: string) =>
+    left < right ? -1 : left > right ? 1 : 0;
+  const block = {
+    header,
+    forcedTransactions: [...forcedTransactions].sort((left, right) =>
+      byKey(left.key, right.key),
+    ),
+    transactions: [...transactions].sort((left, right) =>
+      byKey(left.id, right.id),
+    ),
+    transitionTrace: sorted(transitionTrace),
+    eventToStep: sorted(committedEventToStep),
+    validationTraces: sorted(validationTraces),
   };
-  const payloadEnvelopeCbor = await wrapDaPayload(
-    SDKDa.encodeDaPayload(payload),
-    { mode: "identity" },
-  );
+  const payloadEnvelopeCbor = await daBlockEnvelope(block);
   const reconstruction = await reconstructDaPayload({
     payloadEnvelopeCbor,
     expectedHeaderHash: headerHash,
@@ -378,7 +328,9 @@ export const buildDecodingBlockFixture = async ({
   for (const nativeTx of normalTransactionsForInclusion) {
     const includedId = computeMidgardNativeTxId(nativeTx).toString("hex");
     const includedCompact = encodeMidgardNativeTxCompact(nativeTx.compact);
-    const transactionEntry = transactions.find(([key]) => key === includedId);
+    const transactionEntry = transactionLeaves.find(
+      ([key]) => key === includedId,
+    );
     if (transactionEntry === undefined) {
       throw new Error(`Missing retained transaction source for ${includedId}`);
     }
@@ -403,9 +355,11 @@ export const buildDecodingBlockFixture = async ({
     subject.kind === "normal" ? (txInclusions.get(nativeTxId) ?? null) : null;
 
   return {
+    block,
     header,
     headerHash,
     payloadEnvelopeCbor,
+    view: await SDKDa.decodeDaBlockView(payloadEnvelopeCbor),
     reconstruction,
     nativeTxId,
     nativeTxCompactCbor: compactCbor.toString("hex"),

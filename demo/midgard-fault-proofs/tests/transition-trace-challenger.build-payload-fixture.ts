@@ -1,9 +1,14 @@
 import { Proof as MpfProof } from "@aiken-lang/merkle-patricia-forestry";
 import { computeMidgardForcedTxProofCommitment } from "@al-ft/midgard-core/codec/forced";
-import { wrapDaPayload } from "@al-ft/midgard-core/da-payload-envelope";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKDa from "@al-ft/midgard-sdk/da";
 import * as SDKFraudProof from "@al-ft/midgard-sdk/fraud-proof";
+import {
+  type DaBlock,
+  daBlockEnvelope,
+  type DaBlockTransaction,
+  daBlockTransactionLeaf,
+} from "@al-ft/midgard-sdk/test-support/da-block-bytes";
 import { h28, h32 } from "@al-ft/midgard-test-support/hex";
 import { Data } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
@@ -29,12 +34,10 @@ type PayloadFixtureInput = {
   readonly prevUtxosRoot?: string;
   readonly totalFees?: bigint;
   readonly validationDescriptors?: readonly SDKDa.DaPayloadEntry[];
-  readonly retainedWitnesses?: readonly SDKDa.DaPayloadEntry[];
   readonly utxos?: readonly SDKDa.DaPayloadEntry[];
   readonly withdrawals?: readonly SDKDa.DaPayloadEntry[];
   readonly forcedTransactions?: readonly SDKDa.DaPayloadEntry[];
-  readonly transactions?: readonly SDKDa.DaPayloadEntry[];
-  readonly transactionPreimages?: readonly SDKDa.DaPayloadEntry[];
+  readonly transactions?: readonly DaBlockTransaction[];
   readonly deposits?: readonly SDKDa.DaPayloadEntry[];
   readonly steps?: readonly SDK.TransitionStep[];
   readonly transitionTraceEntries?: readonly SDKDa.DaPayloadEntry[];
@@ -46,22 +49,24 @@ export const buildPayloadFixture = async ({
   prevUtxosRoot = SDK.EMPTY_MERKLE_TREE_ROOT,
   totalFees,
   validationDescriptors,
-  retainedWitnesses = [],
   utxos = [],
   withdrawals = [],
   forcedTransactions = [],
   transactions = [],
-  transactionPreimages = [],
   deposits = [],
   steps = [],
   transitionTraceEntries = steps.map(traceEntry),
   eventToStep = [],
 }: PayloadFixtureInput): Promise<{
-  readonly payload: SDKDa.DaPayload;
+  readonly block: DaBlock;
   readonly payloadEnvelopeCbor: Buffer;
+  readonly view: SDKDa.DaBlockView;
   readonly header: SDK.Header;
   readonly headerHash: string;
 }> => {
+  const transactionLeaves = transactions.map(
+    ({ id, tx }): SDKDa.DaPayloadEntry => [id, daBlockTransactionLeaf(tx)],
+  );
   const forcedTransactionPreimages = forcedTransactions.map(
     ([key, value], index): SDKDa.DaPayloadEntry => {
       const forced = Data.from(
@@ -95,8 +100,8 @@ export const buildPayloadFixture = async ({
         tx_order_id: Data.from(key, SDK.OutputReference),
       },
     })),
-    ...transactions.map(([key]) => ({
-      L2TransactionEventKey: { tx_id: key },
+    ...transactions.map(({ id }) => ({
+      L2TransactionEventKey: { tx_id: id },
     })),
   ];
   const validationTraces =
@@ -137,7 +142,7 @@ export const buildPayloadFixture = async ({
     ),
     transactions: await buildCountedRoot(
       SDK.ROOT_DOMAINS.transactionsV1,
-      transactions.map(([key, value]) => ({
+      transactionLeaves.map(([key, value]) => ({
         key: Buffer.from(key, "hex"),
         value: Buffer.from(value, "hex"),
       })),
@@ -203,36 +208,41 @@ export const buildPayloadFixture = async ({
     protocolVersion: 1n,
   };
   const headerHash = await Effect.runPromise(SDK.hashBlockHeader(header));
-  const payload: SDKDa.DaPayload = {
-    version: SDKDa.DA_PAYLOAD_VERSION,
-    block_body: {
-      header_hash: headerHash,
-      header,
-      withdrawals: sorted(withdrawals),
-      forced_transactions: sorted(forcedTransactions),
-      transactions: sorted(transactions),
-      deposits: sorted(deposits),
-      transition_trace: sorted(transitionTraceEntries),
-      event_to_step: sorted(eventToStep),
-      transaction_preimages: sorted(transactionPreimages),
-      forced_transaction_preimages: sorted(forcedTransactionPreimages),
-      validation_traces: sorted(validationTraces),
-      validation_trace_witnesses: [...retainedWitnesses],
-      counts,
-    },
+  const forcedTx = new Map(forcedTransactionPreimages);
+  const block: DaBlock = {
+    header,
+    transactions: [...transactions].sort(({ id: left }, { id: right }) =>
+      left < right ? -1 : left > right ? 1 : 0,
+    ),
+    withdrawals: sorted(withdrawals),
+    deposits: sorted(deposits),
+    forcedTransactions: sorted(forcedTransactions).map(([key, value]) => ({
+      key,
+      value,
+      tx: forcedTx.get(key)!,
+    })),
+    transitionTrace: sorted(transitionTraceEntries),
+    eventToStep: sorted(eventToStep),
+    validationTraces: sorted(validationTraces),
   };
+  const payloadEnvelopeCbor = await daBlockEnvelope(block);
   return {
-    payload,
-    payloadEnvelopeCbor: await wrapDaPayload(SDKDa.encodeDaPayload(payload), {
-      mode: "identity",
-    }),
+    block,
+    payloadEnvelopeCbor,
+    view: await SDKDa.decodeDaBlockView(payloadEnvelopeCbor),
     header,
     headerHash,
   };
 };
 
+/** What the reading helpers below take of a fixture: its bytes and header. */
+type PayloadFixtureBytes = Pick<
+  Awaited<ReturnType<typeof buildPayloadFixture>>,
+  "payloadEnvelopeCbor" | "header" | "headerHash"
+>;
+
 export const reconstruct = async (
-  fixture: Awaited<ReturnType<typeof buildPayloadFixture>>,
+  fixture: PayloadFixtureBytes,
 ): Promise<TransitionTraceReconstruction> =>
   await reconstructDaPayload({
     payloadEnvelopeCbor: fixture.payloadEnvelopeCbor,
@@ -241,7 +251,7 @@ export const reconstruct = async (
   });
 
 export const authenticatedObservation = (
-  fixture: Awaited<ReturnType<typeof buildPayloadFixture>>,
+  fixture: PayloadFixtureBytes,
 ): SDKFraudProof.AuthenticatedStateQueueHeaderObservation => ({
   schemaVersion: SDKFraudProof.CANONICAL_EVIDENCE_SOURCE_SCHEMA_VERSION,
   sourceMode: "local_node",
@@ -256,9 +266,7 @@ export const authenticatedObservation = (
   header: fixture.header,
 });
 
-export const retainedSource = (
-  fixture: Awaited<ReturnType<typeof buildPayloadFixture>>,
-) => ({
+export const retainedSource = (fixture: PayloadFixtureBytes) => ({
   sourceId: "public-da",
   fetchPayloadByHeaderHash: async () => ({
     ok: true as const,
@@ -276,7 +284,7 @@ export const retainedSource = (
 
 /** Detects the fixture's field-length finding, refusing one outside the layout. */
 export const detectInDomainFieldPreimageLength = async (
-  fixture: Awaited<ReturnType<typeof buildPayloadFixture>>,
+  fixture: PayloadFixtureBytes,
 ) => {
   const evidence = await detectAuthenticatedFieldPreimageLengthEvidence({
     observation: authenticatedObservation(fixture),

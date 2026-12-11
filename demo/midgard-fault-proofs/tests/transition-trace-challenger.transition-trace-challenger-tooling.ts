@@ -3,9 +3,13 @@ import {
   EMPTY_CBOR_LIST,
   encodeMidgardNativeTxProofFieldLengths,
 } from "@al-ft/midgard-core/codec";
-import { wrapDaPayload } from "@al-ft/midgard-core/da-payload-envelope";
+import {
+  unwrapDaPayload,
+  wrapDaPayload,
+} from "@al-ft/midgard-core/da-payload-envelope";
 import {
   computeDaSha256Hash,
+  DA_TRANSPORT_LIMITS,
   DaRequestResponseProtocol,
   decodeDaEventToStepByEventRequestCbor,
   decodeDaPayloadByHeaderRequestCbor,
@@ -20,6 +24,7 @@ import {
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKDa from "@al-ft/midgard-sdk/da";
 import * as SDKFraudProof from "@al-ft/midgard-sdk/fraud-proof";
+import { daBlockEnvelope } from "@al-ft/midgard-sdk/test-support/da-block-bytes";
 import { h28, h32 } from "@al-ft/midgard-test-support/hex";
 import { Data } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
@@ -51,6 +56,7 @@ import {
   buildSourcePhaseMismatchFault,
   buildTraceBoundaryFault,
 } from "../src/transition-trace/witnesses.build-source-non-membership-proof.js";
+import { countedEntriesRoot } from "./helpers/canonical-block-evidence-fixture.js";
 import { buildL2ReplayFixture } from "./transition-trace-challenger.build-l2-replay-fixture.js";
 import {
   authenticatedObservation,
@@ -206,20 +212,12 @@ describe("transition-trace challenger tooling", () => {
     const badHeaderHash = await Effect.runPromise(
       SDK.hashBlockHeader(badHeader),
     );
-    const badPayload: SDKDa.DaPayload = {
-      ...fixture.payload,
-      block_body: {
-        ...fixture.payload.block_body,
-        header_hash: badHeaderHash,
-        header: badHeader,
-      },
-    };
     await expect(
       reconstructDaPayload({
-        payloadEnvelopeCbor: await wrapDaPayload(
-          SDKDa.encodeDaPayload(badPayload),
-          { mode: "identity" },
-        ),
+        payloadEnvelopeCbor: await daBlockEnvelope({
+          ...fixture.block,
+          header: badHeader,
+        }),
         expectedHeaderHash: badHeaderHash,
         committedHeader: badHeader,
       }),
@@ -451,22 +449,12 @@ describe("transition-trace challenger tooling", () => {
 
   it("reconstructs authenticated L2 preimages and builds the tag-4 replay witness", async () => {
     const material = nativeMaterial(70);
-    const source: SDK.L2TransactionSource = {
-      tx_id: material.txId,
-      source: material.source,
-    };
     const eventKey: SDK.EventKey = {
       L2TransactionEventKey: { tx_id: material.txId },
     };
     const fixture = await buildPayloadFixture({
       transactions: [
-        entry(
-          Buffer.from(material.txId, "hex"),
-          Buffer.from(Data.to(source, SDK.L2TransactionSource), "hex"),
-        ),
-      ],
-      transactionPreimages: [
-        entry(Buffer.from(material.txId, "hex"), material.canonicalCbor),
+        { id: material.txId, tx: material.canonicalCbor.toString("hex") },
       ],
       steps: [
         {
@@ -553,10 +541,9 @@ describe("transition-trace challenger tooling", () => {
     const transactions = [
       entry(Buffer.from(material.txId, "hex"), Buffer.from(sourceCbor, "hex")),
     ];
-    const fixture = await buildPayloadFixture({
-      transactions,
-      transactionPreimages: [
-        entry(Buffer.from(material.txId, "hex"), material.canonicalCbor),
+    const honest = await buildPayloadFixture({
+      transactions: [
+        { id: material.txId, tx: material.canonicalCbor.toString("hex") },
       ],
       steps: [
         {
@@ -577,6 +564,35 @@ describe("transition-trace challenger tooling", () => {
         }),
       ],
     });
+    // A leaf its transaction's bytes do not derive: set in today's body.
+    const header = {
+      ...honest.header,
+      transactionsRoot: await countedEntriesRoot(
+        SDK.ROOT_DOMAINS.transactionsV1,
+        transactions,
+      ),
+    };
+    const headerHash = await Effect.runPromise(SDK.hashBlockHeader(header));
+    const { innerBytes } = await unwrapDaPayload(honest.payloadEnvelopeCbor, {
+      maxPayloadBytes: DA_TRANSPORT_LIMITS.maxPayloadBytes,
+    });
+    const payload = SDKDa.decodeDaPayload(Buffer.from(innerBytes));
+    const fixture = {
+      header,
+      headerHash,
+      payloadEnvelopeCbor: await wrapDaPayload(
+        SDKDa.encodeDaPayload({
+          ...payload,
+          block_body: {
+            ...payload.block_body,
+            header,
+            header_hash: headerHash,
+            transactions,
+          },
+        }),
+        { mode: "identity" },
+      ),
+    };
     await expect(reconstruct(fixture)).rejects.toMatchObject({
       code: "malformedPayload",
     });
@@ -1633,21 +1649,9 @@ describe("transition-trace challenger tooling", () => {
   it("builds L2 source membership-mismatch witnesses against raw transaction roots", async () => {
     const material = nativeMaterial(12);
     const txId = material.txId;
-    const source: SDK.L2TransactionSource = {
-      tx_id: txId,
-      source: material.source,
-    };
     const eventKey: SDK.EventKey = { L2TransactionEventKey: { tx_id: txId } };
     const phaseMismatchFixture = await buildPayloadFixture({
-      transactions: [
-        entry(
-          Buffer.from(txId, "hex"),
-          Buffer.from(Data.to(source, SDK.L2TransactionSource), "hex"),
-        ),
-      ],
-      transactionPreimages: [
-        entry(Buffer.from(txId, "hex"), material.canonicalCbor),
-      ],
+      transactions: [{ id: txId, tx: material.canonicalCbor.toString("hex") }],
       steps: [
         {
           schema_version: 1n,
@@ -1731,22 +1735,12 @@ describe("transition-trace challenger tooling", () => {
       ],
     });
     const material = nativeMaterial(14);
-    const normalSource: SDK.L2TransactionSource = {
-      tx_id: material.txId,
-      source: material.source,
-    };
     const normalKey: SDK.EventKey = {
       L2TransactionEventKey: { tx_id: material.txId },
     };
     const normalFixture = await buildPayloadFixture({
       transactions: [
-        entry(
-          Buffer.from(material.txId, "hex"),
-          Buffer.from(Data.to(normalSource, SDK.L2TransactionSource), "hex"),
-        ),
-      ],
-      transactionPreimages: [
-        entry(Buffer.from(material.txId, "hex"), material.canonicalCbor),
+        { id: material.txId, tx: material.canonicalCbor.toString("hex") },
       ],
       steps: [
         {

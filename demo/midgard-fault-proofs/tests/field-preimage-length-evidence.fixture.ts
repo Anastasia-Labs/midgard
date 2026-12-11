@@ -4,9 +4,18 @@ import {
 } from "@al-ft/midgard-core/codec";
 import { decodeSingleCbor, encodeCbor } from "@al-ft/midgard-core/codec/cbor";
 import { deriveMidgardForcedTxFaultEvidenceMaterial } from "@al-ft/midgard-core/codec/forced";
-import { wrapDaPayload } from "@al-ft/midgard-core/da-payload-envelope";
+import {
+  unwrapDaPayload,
+  wrapDaPayload,
+} from "@al-ft/midgard-core/da-payload-envelope";
+import { DA_TRANSPORT_LIMITS } from "@al-ft/midgard-core/da-transport";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKDa from "@al-ft/midgard-sdk/da";
+import {
+  type DaBlock,
+  daBlockEnvelope,
+  daBlockTransactionLeaf,
+} from "@al-ft/midgard-sdk/test-support/da-block-bytes";
 import { Data } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 
@@ -68,9 +77,9 @@ export const fieldLengthForcedFixture = async (multiple = false) => {
 /** Commits a forged vector to L1 while preserving its actual canonical preimage. */
 export const forcedLengthMismatchFixture = async () => {
   const fixture = await fieldLengthForcedFixture();
-  const [key, leafCbor] = fixture.payload.block_body.forced_transactions[0]!;
+  const forced = fixture.block.forcedTransactions![0]!;
   const leaf = Data.from(
-    leafCbor,
+    forced.value,
     SDK.ForcedInclusionTxV1,
   ) as SDK.ForcedInclusionTxV1;
   const lengths = [
@@ -87,52 +96,25 @@ export const forcedLengthMismatchFixture = async () => {
         encodeMidgardNativeTxProofFieldLengths(lengths).toString("hex"),
     },
   };
-  const sources: SDKDa.DaPayloadEntry[] = [
-    [key, Data.to(changed, SDK.ForcedInclusionTxV1)],
-  ];
-  const root = await buildCountedRoot(
-    SDK.ROOT_DOMAINS.forcedTransactionsV1,
-    sources.map(([key, value]) => ({
-      key: Buffer.from(key, "hex"),
-      value: Buffer.from(value, "hex"),
-    })),
-  );
-  const header = { ...fixture.header, forcedTransactionsRoot: root.root };
-  const headerHash = await Effect.runPromise(SDK.hashBlockHeader(header));
-  const payload: SDKDa.DaPayload = {
-    ...fixture.payload,
-    block_body: {
-      ...fixture.payload.block_body,
-      header,
-      header_hash: headerHash,
-      forced_transactions: sources,
-    },
-  };
-  return {
-    ...fixture,
-    header,
-    headerHash,
-    payload,
-    payloadEnvelopeCbor: await wrapDaPayload(SDKDa.encodeDaPayload(payload), {
-      mode: "identity",
-    }),
-  };
+  return recommitFieldLengthFixture(fixture.header, {
+    ...fixture.block,
+    forcedTransactions: [
+      { ...forced, value: Data.to(changed, SDK.ForcedInclusionTxV1) },
+    ],
+  });
 };
 
 /** Keep the full outer envelope canonical, while retaining opaque inner field bytes. */
 export const opaqueForcedLengthMismatchFixture = async (preimage: Buffer) => {
   const fixture = await fieldLengthForcedFixture();
-  const [key, canonicalCbor] =
-    fixture.payload.block_body.forced_transaction_preimages[0]!;
-  const envelope = decodeSingleCbor(
-    Buffer.from(canonicalCbor, "hex"),
-  ) as unknown[];
+  const forced = fixture.block.forcedTransactions![0]!;
+  const envelope = decodeSingleCbor(Buffer.from(forced.tx, "hex")) as unknown[];
   const body = envelope[1] as unknown[];
   body[0] = preimage;
   const changedCbor = encodeCbor(envelope);
   const material = deriveMidgardForcedTxFaultEvidenceMaterial(changedCbor);
   const leaf = Data.from(
-    fixture.payload.block_body.forced_transactions[0]![1],
+    forced.value,
     SDK.ForcedInclusionTxV1,
   ) as SDK.ForcedInclusionTxV1;
   const lengths = [
@@ -152,16 +134,22 @@ export const opaqueForcedLengthMismatchFixture = async (preimage: Buffer) => {
         encodeMidgardNativeTxProofFieldLengths(lengths).toString("hex"),
     },
   };
-  return recommitFieldLengthFixture(fixture, {
-    ...fixture.payload.block_body,
-    forced_transactions: [[key, Data.to(changed, SDK.ForcedInclusionTxV1)]],
-    forced_transaction_preimages: [[key, changedCbor.toString("hex")]],
+  return recommitFieldLengthFixture(fixture.header, {
+    ...fixture.block,
+    forcedTransactions: [
+      {
+        key: forced.key,
+        value: Data.to(changed, SDK.ForcedInclusionTxV1),
+        tx: changedCbor.toString("hex"),
+      },
+    ],
   });
 };
 
+/** `block` under `header` with its forced and transactions roots rebuilt. */
 const recommitFieldLengthFixture = async (
-  fixture: Awaited<ReturnType<typeof fieldLengthForcedFixture>>,
-  body: SDKDa.DaPayload["block_body"],
+  header: SDK.Header,
+  block: DaBlock,
 ) => {
   const root = async (
     domain: SDK.RootDomain,
@@ -176,34 +164,41 @@ const recommitFieldLengthFixture = async (
         })),
       )
     ).root;
-  const header = {
-    ...fixture.header,
-    forcedTransactionsRoot: await root(
-      SDK.ROOT_DOMAINS.forcedTransactionsV1,
-      body.forced_transactions,
-    ),
-    transactionsRoot: await root(
-      SDK.ROOT_DOMAINS.transactionsV1,
-      body.transactions,
-    ),
+  const recommitted: DaBlock = {
+    ...block,
+    header: {
+      ...header,
+      forcedTransactionsRoot: await root(
+        SDK.ROOT_DOMAINS.forcedTransactionsV1,
+        (block.forcedTransactions ?? []).map(({ key, value }) => [key, value]),
+      ),
+      transactionsRoot: await root(
+        SDK.ROOT_DOMAINS.transactionsV1,
+        (block.transactions ?? []).map(({ id, tx }) => [
+          id,
+          daBlockTransactionLeaf(tx),
+        ]),
+      ),
+    },
   };
-  const headerHash = await Effect.runPromise(SDK.hashBlockHeader(header));
-  const payload = {
-    ...fixture.payload,
-    block_body: { ...body, header, header_hash: headerHash },
-  };
+  const payloadEnvelopeCbor = await daBlockEnvelope(recommitted);
   return {
-    ...fixture,
-    header,
-    headerHash,
-    payload,
-    payloadEnvelopeCbor: await wrapDaPayload(SDKDa.encodeDaPayload(payload), {
-      mode: "identity",
-    }),
+    block: recommitted,
+    payloadEnvelopeCbor,
+    view: await SDKDa.decodeDaBlockView(payloadEnvelopeCbor),
+    header: recommitted.header,
+    headerHash: await Effect.runPromise(
+      SDK.hashBlockHeader(recommitted.header),
+    ),
   };
 };
 
-/** Both frontiers are L1 committed; only the normal frontier has a length proof. */
+/**
+ * Both frontiers are L1 committed; only the normal frontier has a length
+ * proof. With `normalMismatch` the committed normal leaf overstates field 0
+ * against the transaction's own bytes: a leaf the bytes do not derive, so
+ * that variant changes today's payload body here.
+ */
 export const normalMismatchWithMalformedForcedFixture = async (
   normalMismatch = true,
 ) => {
@@ -220,54 +215,82 @@ export const normalMismatchWithMalformedForcedFixture = async (
       }),
     ],
     transactions: [
-      [
-        native.txId,
-        Data.to(
-          { tx_id: native.txId, source: native.source },
-          SDK.L2TransactionSource,
-        ),
-      ],
+      { id: native.txId, tx: native.canonicalCbor.toString("hex") },
     ],
-    transactionPreimages: [[native.txId, native.canonicalCbor.toString("hex")]],
   });
+  const malformedForced = await recommitFieldLengthFixture(fixture.header, {
+    ...fixture.block,
+    forcedTransactions: fixture.block.forcedTransactions!.map((entry) => ({
+      ...entry,
+      value: Data.to(
+        {
+          ...forced,
+          submitted_source: {
+            ...forced.submitted_source,
+            field_preimage_lengths_cbor: "00",
+          },
+        },
+        SDK.ForcedInclusionTxV1,
+      ),
+    })),
+  });
+  if (!normalMismatch) return malformedForced;
   const lengths = [
     ...decodeMidgardNativeTxProofFieldLengths(
       Buffer.from(native.source.field_preimage_lengths_cbor, "hex"),
     ),
   ];
-  if (normalMismatch) lengths[0] = lengths[0]! + 1;
-  return recommitFieldLengthFixture(fixture, {
-    ...fixture.payload.block_body,
-    forced_transactions: [
-      [
-        fixture.payload.block_body.forced_transactions[0]![0],
-        Data.to(
-          {
-            ...forced,
-            submitted_source: {
-              ...forced.submitted_source,
-              field_preimage_lengths_cbor: "00",
-            },
+  lengths[0] = lengths[0]! + 1;
+  const transactions: SDKDa.DaPayloadEntry[] = [
+    [
+      native.txId,
+      Data.to(
+        {
+          tx_id: native.txId,
+          source: {
+            ...native.source,
+            field_preimage_lengths_cbor:
+              encodeMidgardNativeTxProofFieldLengths(lengths).toString("hex"),
           },
-          SDK.ForcedInclusionTxV1,
-        ),
-      ],
+        },
+        SDK.L2TransactionSource,
+      ),
     ],
-    transactions: [
-      [
-        native.txId,
-        Data.to(
-          {
-            tx_id: native.txId,
-            source: {
-              ...native.source,
-              field_preimage_lengths_cbor:
-                encodeMidgardNativeTxProofFieldLengths(lengths).toString("hex"),
-            },
-          },
-          SDK.L2TransactionSource,
-        ),
-      ],
-    ],
-  });
+  ];
+  const header = {
+    ...malformedForced.header,
+    transactionsRoot: (
+      await buildCountedRoot(
+        SDK.ROOT_DOMAINS.transactionsV1,
+        transactions.map(([key, value]) => ({
+          key: Buffer.from(key, "hex"),
+          value: Buffer.from(value, "hex"),
+        })),
+      )
+    ).root,
+  };
+  const headerHash = await Effect.runPromise(SDK.hashBlockHeader(header));
+  const { innerBytes } = await unwrapDaPayload(
+    malformedForced.payloadEnvelopeCbor,
+    { maxPayloadBytes: DA_TRANSPORT_LIMITS.maxPayloadBytes },
+  );
+  const payload = SDKDa.decodeDaPayload(Buffer.from(innerBytes));
+  const payloadEnvelopeCbor = await wrapDaPayload(
+    SDKDa.encodeDaPayload({
+      ...payload,
+      block_body: {
+        ...payload.block_body,
+        header,
+        header_hash: headerHash,
+        transactions,
+      },
+    }),
+    { mode: "identity" },
+  );
+  return {
+    payloadEnvelopeCbor,
+    view: await SDKDa.decodeDaBlockView(payloadEnvelopeCbor),
+    header,
+    headerHash,
+  };
 };

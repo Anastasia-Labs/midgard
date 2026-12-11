@@ -84,7 +84,7 @@ it("does not manufacture forced evidence under a different counted root", async 
         ...fixture.header,
         forcedTransactionsRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
       },
-      view: fixture.payload.block_body,
+      view: fixture.view,
     }),
   ).rejects.toThrow("forced source root differs from the L1 header");
 });
@@ -141,7 +141,7 @@ it("proves a normal mismatch independently of a malformed committed forced vecto
     fieldIndex: 0,
   });
   expect(routed.evidence.stageEvidence.acceptedInclusion?.nativeTxId).toBe(
-    fixture.payload.block_body.transactions[0]![0],
+    fixture.view.transactions[0]![0],
   );
 });
 

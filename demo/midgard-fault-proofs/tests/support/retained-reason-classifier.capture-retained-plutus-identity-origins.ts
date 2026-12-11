@@ -35,8 +35,13 @@ import { buildRetainedPlutusIdentityFixture } from "./retained-reason-classifier
 export const captureRetainedPlutusIdentityOrigins = async (
   fixture: Pick<
     Awaited<ReturnType<typeof buildRetainedPlutusIdentityFixture>>,
-    "block" | "transaction" | "orderKey"
-  >,
+    "transaction" | "orderKey"
+  > & {
+    readonly block: Pick<
+      Awaited<ReturnType<typeof buildRetainedPlutusIdentityFixture>>["block"],
+      "header" | "headerHash" | "payloadEnvelopeCbor"
+    >;
+  },
   options: Readonly<{
     omitEvent?: boolean;
     inclusionTime?: bigint;

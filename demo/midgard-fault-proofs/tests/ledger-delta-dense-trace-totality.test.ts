@@ -1,5 +1,4 @@
 import * as SDK from "@al-ft/midgard-sdk";
-import { Data } from "@lucid-evolution/lucid";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -18,7 +17,6 @@ import {
 import {
   depositInfo,
   encodedEntry,
-  entry,
   eventToStepEntry,
   forcedTx,
   h32,
@@ -46,10 +44,6 @@ describe("ledger-delta dense trace totality v1", () => {
       L2TransactionEventKey: { tx_id: material.txId },
     };
     const finalDepositKey = depositEventKey(finalDepositId);
-    const l2Source: SDK.L2TransactionSource = {
-      tx_id: material.txId,
-      source: material.source,
-    };
 
     const r0 = h32(710);
     const r1 = h32(711);
@@ -126,13 +120,7 @@ describe("ledger-delta dense trace totality v1", () => {
         }),
       ],
       transactions: [
-        entry(
-          Buffer.from(material.txId, "hex"),
-          Buffer.from(Data.to(l2Source, SDK.L2TransactionSource), "hex"),
-        ),
-      ],
-      transactionPreimages: [
-        entry(Buffer.from(material.txId, "hex"), material.canonicalCbor),
+        { id: material.txId, tx: material.canonicalCbor.toString("hex") },
       ],
       steps,
       eventToStep: [
@@ -360,10 +348,6 @@ describe("ledger-delta dense trace totality v1", () => {
     const l2Key: SDK.EventKey = {
       L2TransactionEventKey: { tx_id: material.txId },
     };
-    const l2Source: SDK.L2TransactionSource = {
-      tx_id: material.txId,
-      source: material.source,
-    };
 
     const totalFixture = await buildPayloadFixture({
       deposits: [
@@ -391,13 +375,7 @@ describe("ledger-delta dense trace totality v1", () => {
         }),
       ],
       transactions: [
-        entry(
-          Buffer.from(material.txId, "hex"),
-          Buffer.from(Data.to(l2Source, SDK.L2TransactionSource), "hex"),
-        ),
-      ],
-      transactionPreimages: [
-        entry(Buffer.from(material.txId, "hex"), material.canonicalCbor),
+        { id: material.txId, tx: material.canonicalCbor.toString("hex") },
       ],
       steps: [
         {

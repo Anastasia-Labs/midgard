@@ -1,5 +1,4 @@
 import * as SDK from "@al-ft/midgard-sdk/core";
-import { Data } from "@lucid-evolution/lucid";
 
 import type {
   TransitionTraceDetection,
@@ -15,7 +14,6 @@ import {
 import {
   depositInfo,
   encodedEntry,
-  entry,
   eventToStepEntry,
   forcedTx,
   forcedTxInvalidPlutus,
@@ -174,20 +172,10 @@ export const sourceMembershipMismatchProbe = async (): Promise<
   readonly TransitionTraceDetection[]
 > => {
   const material = nativeMaterial(630);
-  const source: SDK.L2TransactionSource = {
-    tx_id: material.txId,
-    source: material.source,
-  };
   const key: SDK.EventKey = { L2TransactionEventKey: { tx_id: material.txId } };
   const fixture = await buildPayloadFixture({
     transactions: [
-      entry(
-        Buffer.from(material.txId, "hex"),
-        Buffer.from(Data.to(source, SDK.L2TransactionSource), "hex"),
-      ),
-    ],
-    transactionPreimages: [
-      entry(Buffer.from(material.txId, "hex"), material.canonicalCbor),
+      { id: material.txId, tx: material.canonicalCbor.toString("hex") },
     ],
     steps: [
       {

@@ -5,7 +5,6 @@ import {
   encodeMidgardForcedTxCanonical,
   materializeMidgardForcedTxFromCanonical,
 } from "@al-ft/midgard-core/codec/forced";
-import { wrapDaPayload } from "@al-ft/midgard-core/da-payload-envelope";
 import {
   EMPTY_MERKLE_TREE_ROOT,
   EventKeySchema,
@@ -18,7 +17,11 @@ import {
   TransitionStepSchema,
   ValidationTraceDescriptorSchema,
 } from "@al-ft/midgard-sdk/core";
-import { DA_PAYLOAD_VERSION, encodeDaPayload } from "@al-ft/midgard-sdk/da";
+import { decodeDaBlockView } from "@al-ft/midgard-sdk/da";
+import {
+  type DaBlock,
+  daBlockEnvelope,
+} from "@al-ft/midgard-sdk/test-support/da-block-bytes";
 import { buildCanonicalMidgardLedgerEntryOutputMaterial } from "@al-ft/midgard-validation/ledger-output-descriptor";
 import { Data, type UTxO } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
@@ -164,6 +167,9 @@ export const commitForcedBlock = async (
       })),
     );
   const forcedEntries = built.map((leaf) => leaf.forcedEntry);
+  const canonicalByKey = new Map(
+    built.map((leaf) => [leaf.forcedEntry[0], leaf.canonicalHex]),
+  );
   const transitionEntries = built.map((leaf) => leaf.transitionEntry);
   const eventEntries = built.map((leaf) => leaf.eventEntry);
   const validationEntries = built.map((leaf) => leaf.validationEntry);
@@ -195,31 +201,18 @@ export const commitForcedBlock = async (
     validationTraceCount: 0n,
   });
   const headerHash = await Effect.runPromise(hashBlockHeader(header));
-  const payloadEnvelopeCbor = await wrapDaPayload(
-    encodeDaPayload({
-      version: DA_PAYLOAD_VERSION,
-      block_body: {
-        header_hash: headerHash,
-        header,
-        withdrawals: [],
-        forced_transactions: sortedDaEntries(forcedEntries),
-        transactions: [],
-        deposits: [],
-        transition_trace: sortedDaEntries(transitionEntries),
-        event_to_step: sortedDaEntries(eventEntries),
-        transaction_preimages: [],
-        forced_transaction_preimages: sortedDaEntries(
-          built.map((leaf) =>
-            transitionTraceRawEntry(leaf.forcedEntry[0], leaf.canonicalHex),
-          ),
-        ),
-        validation_traces: sortedDaEntries(validationEntries),
-        validation_trace_witnesses: [],
-        counts,
-      },
-    }),
-    { mode: "identity" },
-  );
+  const block: DaBlock = {
+    header,
+    forcedTransactions: sortedDaEntries(forcedEntries).map(([key, value]) => ({
+      key,
+      value,
+      tx: canonicalByKey.get(key)!,
+    })),
+    transitionTrace: sortedDaEntries(transitionEntries),
+    eventToStep: sortedDaEntries(eventEntries),
+    validationTraces: sortedDaEntries(validationEntries),
+  };
+  const payloadEnvelopeCbor = await daBlockEnvelope(block);
   const reconstruction = await reconstructDaPayload({
     payloadEnvelopeCbor,
     expectedHeaderHash: headerHash,
@@ -247,7 +240,16 @@ export const commitForcedBlock = async (
       canonicalCbor: Buffer.from(encodeMidgardForcedTxCanonical(leaf.nativeTx)),
     });
   }
-  return { header, headerHash, reconstruction, setup, leaves: forcedLeaves };
+  return {
+    block,
+    header,
+    headerHash,
+    payloadEnvelopeCbor,
+    view: await decodeDaBlockView(payloadEnvelopeCbor),
+    reconstruction,
+    setup,
+    leaves: forcedLeaves,
+  };
 };
 
 export type ForcedLeaf = Awaited<

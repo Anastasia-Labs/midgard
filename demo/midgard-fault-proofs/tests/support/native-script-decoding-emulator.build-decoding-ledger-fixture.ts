@@ -20,6 +20,7 @@ import {
 import { encodeCbor } from "@al-ft/midgard-core/codec/cbor";
 import type * as SDK from "@al-ft/midgard-sdk/core";
 import type * as SDKDa from "@al-ft/midgard-sdk/da";
+import type { DaBlock } from "@al-ft/midgard-sdk/test-support/da-block-bytes";
 import { buildCanonicalMidgardLedgerOutputMaterial } from "@al-ft/midgard-validation/ledger-output-descriptor";
 
 import type { NativeScriptDecodingLedgerTrieHandle } from "../../src/native-script-decoding/evidence.js";
@@ -242,9 +243,11 @@ export type DecodingSubjectSource =
     };
 
 export type DecodingBlockFixture = {
+  readonly block: DaBlock;
   readonly header: SDK.Header;
   readonly headerHash: string;
   readonly payloadEnvelopeCbor: Buffer;
+  readonly view: SDKDa.DaBlockView;
   readonly reconstruction: TransitionTraceReconstruction;
   readonly nativeTxId: string;
   readonly nativeTxCompactCbor: string;

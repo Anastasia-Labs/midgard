@@ -7,7 +7,6 @@ import {
   encodeMidgardForcedTxCanonical,
   materializeMidgardForcedTxFromCanonical,
 } from "@al-ft/midgard-core/codec/forced";
-import { wrapDaPayload } from "@al-ft/midgard-core/da-payload-envelope";
 import {
   EMPTY_MERKLE_TREE_ROOT,
   EventKeySchema,
@@ -20,7 +19,11 @@ import {
   TransitionStepSchema,
   ValidationTraceDescriptorSchema,
 } from "@al-ft/midgard-sdk/core";
-import { DA_PAYLOAD_VERSION, encodeDaPayload } from "@al-ft/midgard-sdk/da";
+import { decodeDaBlockView } from "@al-ft/midgard-sdk/da";
+import {
+  type DaBlock,
+  daBlockEnvelope,
+} from "@al-ft/midgard-sdk/test-support/da-block-bytes";
 import { buildCanonicalMidgardLedgerEntryOutputMaterial } from "@al-ft/midgard-validation/ledger-output-descriptor";
 import { Data } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
@@ -39,7 +42,6 @@ import {
 import { recordFixtureLedger } from "./fixture-ledger.js";
 import {
   outputReferenceCbor,
-  sortedDaEntries,
   transitionTraceRawEntry,
 } from "./submit-init/transaction-material.js";
 
@@ -177,36 +179,24 @@ export const buildWidthForcedFixture = async ({
     validationTraceCount: 0n,
   };
   const headerHash = await Effect.runPromise(hashBlockHeader(header));
-  const payloadEnvelopeCbor = await wrapDaPayload(
-    encodeDaPayload({
-      version: DA_PAYLOAD_VERSION,
-      block_body: {
-        header_hash: headerHash,
-        header,
-        withdrawals: [],
-        forced_transactions: sortedDaEntries(forcedEntries),
-        transactions: [],
-        deposits: [],
-        transition_trace: sortedDaEntries(transitionEntries),
-        event_to_step: sortedDaEntries(eventEntries),
-        transaction_preimages: [],
-        forced_transaction_preimages: sortedDaEntries([
-          transitionTraceRawEntry(
-            forcedEntries[0]![0],
-            encodeMidgardForcedTxCanonical(nativeTx).toString("hex"),
-          ),
-        ]),
-        validation_traces: sortedDaEntries(validationEntries),
-        validation_trace_witnesses: [],
-        counts,
-      },
-    }),
-    { mode: "identity" },
-  );
+  const block: DaBlock = {
+    header,
+    forcedTransactions: forcedEntries.map(([key, value]) => ({
+      key,
+      value,
+      tx: encodeMidgardForcedTxCanonical(nativeTx).toString("hex"),
+    })),
+    transitionTrace: transitionEntries,
+    eventToStep: eventEntries,
+    validationTraces: validationEntries,
+  };
+  const payloadEnvelopeCbor = await daBlockEnvelope(block);
   return {
+    block,
     header,
     headerHash,
     payloadEnvelopeCbor,
+    view: await decodeDaBlockView(payloadEnvelopeCbor),
     reconstruction: await reconstructDaPayload({
       payloadEnvelopeCbor,
       expectedHeaderHash: headerHash,

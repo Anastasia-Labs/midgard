@@ -1,8 +1,12 @@
 import { outRefLabel } from "@al-ft/midgard-core";
-import { wrapDaPayload } from "@al-ft/midgard-core/da-payload-envelope";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKDa from "@al-ft/midgard-sdk/da";
 import * as SDKFraudProof from "@al-ft/midgard-sdk/fraud-proof";
+import {
+  daBlockEnvelope,
+  type DaBlockForcedTransaction,
+  type DaBlockTransaction,
+} from "@al-ft/midgard-sdk/test-support/da-block-bytes";
 import { Data } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 import { expect } from "vitest";
@@ -58,16 +62,6 @@ export const withdrawalInfo = (
   },
   signature: ["74".repeat(32), "75".repeat(64)],
   validity,
-});
-
-const headerCounts = (header: SDK.Header) => ({
-  withdrawalCount: header.withdrawalCount,
-  forcedTransactionCount: header.forcedTransactionCount,
-  l2TransactionCount: header.l2TransactionCount,
-  depositCount: header.depositCount,
-  totalEventCount: header.totalEventCount,
-  transitionStepCount: header.transitionStepCount,
-  validationTraceCount: header.validationTraceCount,
 });
 
 /**
@@ -152,45 +146,30 @@ export const reconstruct = async ({
   header,
   withdrawals = [],
   forcedTransactions = [],
-  forcedTransactionPreimages = [],
   transactions = [],
-  transactionPreimages = [],
   transitionTrace = [],
   eventToStep = [],
 }: {
   readonly header: SDK.Header;
   readonly withdrawals?: readonly SDKDa.DaPayloadEntry[];
-  readonly forcedTransactions?: readonly SDKDa.DaPayloadEntry[];
-  readonly forcedTransactionPreimages?: readonly SDKDa.DaPayloadEntry[];
-  readonly transactions?: readonly SDKDa.DaPayloadEntry[];
-  readonly transactionPreimages?: readonly SDKDa.DaPayloadEntry[];
+  readonly forcedTransactions?: readonly DaBlockForcedTransaction[];
+  readonly transactions?: readonly DaBlockTransaction[];
   readonly transitionTrace?: readonly SDKDa.DaPayloadEntry[];
   readonly eventToStep?: readonly SDKDa.DaPayloadEntry[];
 }) => {
   const headerHash = await Effect.runPromise(SDK.hashBlockHeader(header));
-  const payloadEnvelopeCbor = await wrapDaPayload(
-    SDKDa.encodeDaPayload({
-      version: SDKDa.DA_PAYLOAD_VERSION,
-      block_body: {
-        header_hash: headerHash,
-        header,
-        withdrawals: sortedDaEntries(withdrawals),
-        forced_transactions: sortedDaEntries(forcedTransactions),
-        transactions: sortedDaEntries(transactions),
-        deposits: [],
-        transition_trace: sortedDaEntries(transitionTrace),
-        event_to_step: sortedDaEntries(eventToStep),
-        transaction_preimages: sortedDaEntries(transactionPreimages),
-        forced_transaction_preimages: sortedDaEntries(
-          forcedTransactionPreimages,
-        ),
-        validation_traces: [],
-        validation_trace_witnesses: [],
-        counts: headerCounts(header),
-      },
-    }),
-    { mode: "identity" },
-  );
+  const byKey =
+    <T>(key: (item: T) => string) =>
+    (left: T, right: T) =>
+      key(left) < key(right) ? -1 : key(left) > key(right) ? 1 : 0;
+  const payloadEnvelopeCbor = await daBlockEnvelope({
+    header,
+    withdrawals: sortedDaEntries(withdrawals),
+    forcedTransactions: [...forcedTransactions].sort(byKey(({ key }) => key)),
+    transactions: [...transactions].sort(byKey(({ id }) => id)),
+    transitionTrace: sortedDaEntries(transitionTrace),
+    eventToStep: sortedDaEntries(eventToStep),
+  });
   return await reconstructDaPayload({
     payloadEnvelopeCbor,
     expectedHeaderHash: headerHash,
