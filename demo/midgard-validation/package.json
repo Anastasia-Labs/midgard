@@ -96,6 +96,12 @@
       "import": "./dist/midgard-redeemers.js",
       "require": "./dist/midgard-redeemers.cjs"
     },
+    "./native-validator": {
+      "midgard-source": "./src/native-validator.ts",
+      "types": "./dist/native-validator.d.ts",
+      "import": "./dist/native-validator.js",
+      "require": "./dist/native-validator.cjs"
+    },
     "./phase-a": {
       "midgard-source": "./src/phase-a.ts",
       "types": "./dist/phase-a.d.ts",
@@ -400,6 +406,16 @@
         "require": {
           "types": "./dist/midgard-redeemers.d.cts",
           "default": "./dist/midgard-redeemers.cjs"
+        }
+      },
+      "./native-validator": {
+        "import": {
+          "types": "./dist/native-validator.d.ts",
+          "default": "./dist/native-validator.js"
+        },
+        "require": {
+          "types": "./dist/native-validator.d.cts",
+          "default": "./dist/native-validator.cjs"
         }
       },
       "./phase-a": {
@@ -804,6 +820,7 @@
             "src/ledger-tx/codec.ts",
             "src/ledger-tx/types.ts",
             "src/midgard-redeemers.ts",
+            "src/native-validator.ts",
             "src/phase-a.ts",
             "src/phase-b.ts",
             "src/phas-proof.ts",

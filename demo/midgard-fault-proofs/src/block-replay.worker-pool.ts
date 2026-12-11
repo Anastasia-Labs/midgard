@@ -51,10 +51,10 @@ const configuredWorkerCount = (): number => {
   if (raw !== undefined && raw.trim().length > 0) {
     const parsed = Number.parseInt(raw, 10);
     if (Number.isFinite(parsed) && parsed >= 0) {
-      return Math.min(32, parsed);
+      return parsed;
     }
   }
-  return Math.max(1, Math.min(8, Math.max(1, availableParallelism() - 2)));
+  return Math.max(1, availableParallelism());
 };
 
 type PendingCall = {

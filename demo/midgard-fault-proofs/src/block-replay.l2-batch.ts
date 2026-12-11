@@ -15,6 +15,7 @@
  */
 import type * as SDK from "@al-ft/midgard-sdk/core";
 import type * as SDKDa from "@al-ft/midgard-sdk/da";
+import { hasNativeBatchValidator } from "@al-ft/midgard-validation/native-validator";
 import type { MidgardCommittedScriptRun } from "@al-ft/midgard-validation/types";
 import { replayValidationVerdictEvent } from "@al-ft/midgard-validation/validation-machine";
 import { Effect } from "effect";
@@ -31,6 +32,7 @@ import {
   yieldToEventLoop,
 } from "./block-replay.faults.js";
 import type { BlockReplayContext } from "./block-replay.js";
+import { replayContiguousL2StepsNative } from "./block-replay.l2-native.js";
 import {
   type BlockReplayLedgerChange,
   readOutputs,
@@ -145,69 +147,10 @@ export const replayContiguousL2Steps = (args: {
       });
     }
 
-    const prevalidated = yield* Effect.tryPromise({
-      try: () =>
-        prevalidateL2Transactions(statelessItems, {
-          expectedNetworkId: input.expectedNetworkId,
-          minFeeA: input.minFeeA,
-          minFeeB: input.minFeeB,
-          blockTimeMs: input.blockTimeMs,
-        }),
-      catch: (cause) =>
-        isReplayLocalFault(cause)
-          ? cause
-          : new ReplayLocalFault({
-              message: `parallel L2 pre-validation failed: ${String(cause)}`,
-              cause,
-              held: true,
-            }),
-    }).pipe(Effect.orDie);
-
-    // Pre-fetch every pre-state out-ref touched or referenced across the run
-    // in chunked `ledger.read` batches, eliminating per-tx JS MPF trie walks.
-    const neededOutRefHexes = new Set<string>();
-    const producedEarlier = new Set<string>();
-    for (let idx = 0; idx < prevalidated.length; idx += 1) {
-      const result = prevalidated[idx]!;
-      if (!result.ok) break;
-      const { graph } = result.phaseA;
-      for (const outRef of graph.spentOutRefHexes) {
-        if (!producedEarlier.has(outRef)) neededOutRefHexes.add(outRef);
-      }
-      for (const outRef of graph.referenceOutRefHexes) {
-        if (!producedEarlier.has(outRef)) neededOutRefHexes.add(outRef);
-      }
-      for (const produced of graph.produced) {
-        producedEarlier.add(produced.outref.toString("hex"));
-      }
-    }
-    let lastYieldMs = performance.now();
-    const overlay = new Map<string, Buffer>();
-    const neededBuffers = [...neededOutRefHexes].map((hex) =>
-      Buffer.from(hex, "hex"),
-    );
-    for (
-      let offset = 0;
-      offset < neededBuffers.length;
-      offset += READ_OUTPUTS_CHUNK_SIZE
-    ) {
-      if (offset > 0 && performance.now() - lastYieldMs >= YIELD_BUDGET_MS) {
-        yield* yieldToEventLoop;
-        lastYieldMs = performance.now();
-      }
-      const chunk = yield* readOutputs(
-        args.startLedger,
-        neededBuffers.slice(offset, offset + READ_OUTPUTS_CHUNK_SIZE),
-      );
-      for (const [key, value] of chunk) {
-        if (value !== undefined) overlay.set(key, value);
-      }
-    }
-
     let ledger = args.startLedger;
     let runningFees = args.startFees;
     let pending: PendingStepApply[] = [];
-    lastYieldMs = performance.now();
+    let lastYieldMs = performance.now();
 
     const flushPending = Effect.gen(function* () {
       if (pending.length === 0) return;
@@ -255,6 +198,90 @@ export const replayContiguousL2Steps = (args: {
       }
       ledger = applied.ledger;
     });
+
+    if (
+      input.committedVerdicts === undefined &&
+      statelessItems.length > 0 &&
+      hasNativeBatchValidator()
+    ) {
+      const nativeOutcome = yield* replayContiguousL2StepsNative({
+        input,
+        entries,
+        statelessItems,
+        startLedger: args.startLedger,
+        startFees: args.startFees,
+        descriptors,
+        pushPending: (item) =>
+          Effect.gen(function* () {
+            pending.push(item);
+            if (pending.length >= MPF_STEP_BATCH_SIZE) {
+              yield* flushPending;
+            }
+          }),
+        flushPending,
+      });
+      return { ledger, runningFees: nativeOutcome.runningFees };
+    }
+
+    const prevalidated = yield* Effect.tryPromise({
+      try: () =>
+        prevalidateL2Transactions(statelessItems, {
+          expectedNetworkId: input.expectedNetworkId,
+          minFeeA: input.minFeeA,
+          minFeeB: input.minFeeB,
+          blockTimeMs: input.blockTimeMs,
+        }),
+      catch: (cause) =>
+        isReplayLocalFault(cause)
+          ? cause
+          : new ReplayLocalFault({
+              message: `parallel L2 pre-validation failed: ${String(cause)}`,
+              cause,
+              held: true,
+            }),
+    }).pipe(Effect.orDie);
+
+    // Pre-fetch every pre-state out-ref touched or referenced across the run
+    // in chunked `ledger.read` batches, eliminating per-tx JS MPF trie walks.
+    const neededOutRefHexes = new Set<string>();
+    const producedEarlier = new Set<string>();
+    for (let idx = 0; idx < prevalidated.length; idx += 1) {
+      const result = prevalidated[idx]!;
+      if (!result.ok) break;
+      const { graph } = result.phaseA;
+      for (const outRef of graph.spentOutRefHexes) {
+        if (!producedEarlier.has(outRef)) neededOutRefHexes.add(outRef);
+      }
+      for (const outRef of graph.referenceOutRefHexes) {
+        if (!producedEarlier.has(outRef)) neededOutRefHexes.add(outRef);
+      }
+      for (const produced of graph.produced) {
+        producedEarlier.add(produced.outref.toString("hex"));
+      }
+    }
+    lastYieldMs = performance.now();
+    const overlay = new Map<string, Buffer>();
+    const neededBuffers = [...neededOutRefHexes].map((hex) =>
+      Buffer.from(hex, "hex"),
+    );
+    for (
+      let offset = 0;
+      offset < neededBuffers.length;
+      offset += READ_OUTPUTS_CHUNK_SIZE
+    ) {
+      if (offset > 0 && performance.now() - lastYieldMs >= YIELD_BUDGET_MS) {
+        yield* yieldToEventLoop;
+        lastYieldMs = performance.now();
+      }
+      const chunk = yield* readOutputs(
+        args.startLedger,
+        neededBuffers.slice(offset, offset + READ_OUTPUTS_CHUNK_SIZE),
+      );
+      for (const [key, value] of chunk) {
+        if (value !== undefined) overlay.set(key, value);
+      }
+    }
+    lastYieldMs = performance.now();
 
     for (let idx = 0; idx < entries.length; idx += 1) {
       const entry = entries[idx]!;
