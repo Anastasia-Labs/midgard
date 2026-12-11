@@ -618,3 +618,118 @@ fn torn_tail_truncation_cursor_reads_and_o1_segment_pruning() {
         "unexpected error: {err}"
     );
 }
+
+#[test]
+fn prune_preserves_evict_only_segment_until_evicted_seq_is_committed() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut cfg = EngineConfig::new(dir.path());
+    // Calibrated so 50 txs (385 B/frame) + 64 B header = 19,314 B <= 19,320 B:
+    // Seg 1: AppendTx(1..=50), Seg 2: AppendTx(51..=100),
+    // Seg 3: Evict([75]) + Watermark(50) (zero AppendTx records),
+    // Seg 4: AppendTx(101) replacing tx 75 on the same base input.
+    cfg.wal.segment_max_bytes = 19_320;
+    cfg.wal.group_commit_window_us = 200;
+
+    let (engine, _) = MempoolEngine::open(cfg.clone()).unwrap();
+
+    // Segment 1: seqs 1..=50 (fee = 1_000)
+    let mut seg1_batch = Vec::with_capacity(50);
+    for seed in 1u64..=50 {
+        seg1_batch.push(make_tx(
+            seed,
+            1_000,
+            160,
+            vec![make_outref(20_000 + seed, 0)],
+            1,
+        ));
+    }
+    assert_eq!(
+        engine
+            .admit_batch_sync(seg1_batch, true)
+            .unwrap()
+            .accepted_count,
+        50
+    );
+    assert_eq!(engine.diagnostics().unwrap().segment_count, 1);
+
+    // Segment 2: seqs 51..=100; give seq 75 the lowest fee so eviction targets ONLY seq 75.
+    let mut seg2_batch = Vec::with_capacity(50);
+    for seed in 51u64..=100 {
+        let fee = if seed == 75 { 10 } else { 1_000 };
+        seg2_batch.push(make_tx(
+            seed,
+            fee,
+            160,
+            vec![make_outref(20_000 + seed, 0)],
+            1,
+        ));
+    }
+    assert_eq!(
+        engine
+            .admit_batch_sync(seg2_batch, true)
+            .unwrap()
+            .accepted_count,
+        50
+    );
+    assert_eq!(engine.diagnostics().unwrap().segment_count, 2);
+
+    // Evicting tx 75 overflows Segment 2 (19,114 + 28 > 19,120) -> lands in Segment 3.
+    let ev = engine.evict_lowest_fee_subtree(1, 0).unwrap();
+    assert_eq!(ev.evicted.len(), 1);
+    assert_eq!(ev.evicted[0].0, 75);
+
+    // Watermark(50) flushes Evict([75]) + Watermark(50) into Segment 3 (still zero AppendTx!).
+    let wm50_hash = [0x50u8; 28];
+    engine
+        .advance_committed_watermark_sync(50, wm50_hash)
+        .unwrap();
+    assert_eq!(engine.diagnostics().unwrap().segment_count, 3);
+
+    // Replacement tx 101 spends tx 75's freed base input and rotates to Segment 4.
+    let replacement = make_tx(101, 5_000, 19_200, vec![make_outref(20_075, 0)], 1);
+    let rep_res = engine.admit_batch_sync(vec![replacement], true).unwrap();
+    assert_eq!(rep_res.accepted_count, 1);
+    assert_eq!(rep_res.first_accept_seq, 101);
+    assert_eq!(engine.diagnostics().unwrap().segment_count, 4);
+
+    // Pruning through seq 50 MUST unlink ONLY Segment 1 — never Segment 3 out of order!
+    let prune50 = engine.prune_wal_through(50).unwrap();
+    assert_eq!(prune50.unlinked_segments, 1);
+    assert_eq!(prune50.remaining_segments, 3);
+    assert!(!dir.path().join(segment_filename(1)).exists());
+    assert!(dir.path().join(segment_filename(2)).exists());
+    assert!(dir.path().join(segment_filename(3)).exists());
+    assert!(dir.path().join(segment_filename(4)).exists());
+
+    // Close and reopen: tx 75 MUST stay evicted and replacement tx 101 MUST recover intact!
+    engine.close();
+    let (reopened, summary) = MempoolEngine::open(cfg.clone()).unwrap();
+    assert_eq!(summary.committed_through_seq, 50);
+    assert_eq!(summary.committed_header_hash, wm50_hash);
+    assert!(!reopened.has_tx(&make_tx_id(75)).unwrap());
+    assert!(reopened.has_tx(&make_tx_id(101)).unwrap());
+    // 49 surviving txs from 51..=100 (excluding 75) + replacement tx 101 = 50 pending txs.
+    assert_eq!(summary.recovered_tx_count, 50);
+    reopened.verify_dag_invariants().unwrap();
+
+    // Re-pruning through 50 after reopen must STILL retain Segments 2, 3, and 4.
+    let prune50_again = reopened.prune_wal_through(50).unwrap();
+    assert_eq!(prune50_again.unlinked_segments, 0);
+    assert_eq!(prune50_again.remaining_segments, 3);
+
+    // Once watermark advances through 100 (>= 75), Segments 2 AND 3 prune cleanly together,
+    // leaving Segment 4 (holding AppendTx(101)) and Segment 5 (active Watermark(100)).
+    reopened
+        .advance_committed_watermark_sync(100, [0xA0u8; 28])
+        .unwrap();
+    let prune100 = reopened.prune_wal_through(100).unwrap();
+    assert_eq!(prune100.unlinked_segments, 2);
+    assert_eq!(prune100.remaining_segments, 2);
+    assert!(!dir.path().join(segment_filename(2)).exists());
+    assert!(!dir.path().join(segment_filename(3)).exists());
+    assert!(dir.path().join(segment_filename(4)).exists());
+    assert!(dir.path().join(segment_filename(5)).exists());
+    assert!(reopened.has_tx(&make_tx_id(101)).unwrap());
+    reopened.verify_dag_invariants().unwrap();
+    reopened.close();
+}

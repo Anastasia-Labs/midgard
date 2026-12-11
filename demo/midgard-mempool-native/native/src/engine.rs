@@ -408,6 +408,7 @@ impl MempoolEngine {
         core.total_foreign_conflicted_txs += result.conflicted_evicted.len() as u64;
 
         if !removed_seqs.is_empty() {
+            let max_evicted_seq = removed_seqs.iter().copied().max().unwrap_or(0);
             let mut frames = Vec::with_capacity(32 + removed_seqs.len() * 8);
             encode_evict_frame_into(&mut frames, &removed_seqs);
             let frame_len = frames.len();
@@ -417,7 +418,7 @@ impl MempoolEngine {
                 metas: vec![FrameMeta {
                     offset_in_buf: 0,
                     frame_len,
-                    kind: FrameKind::Evict,
+                    kind: FrameKind::Evict { max_evicted_seq },
                 }],
                 urgent: false,
                 on_complete: None,
@@ -440,6 +441,7 @@ impl MempoolEngine {
 
         if !result.evicted.is_empty() {
             let seqs: Vec<u64> = result.evicted.iter().map(|(seq, _)| *seq).collect();
+            let max_evicted_seq = seqs.iter().copied().max().unwrap_or(0);
             let mut frames = Vec::with_capacity(32 + seqs.len() * 8);
             encode_evict_frame_into(&mut frames, &seqs);
             let frame_len = frames.len();
@@ -448,7 +450,7 @@ impl MempoolEngine {
                 metas: vec![FrameMeta {
                     offset_in_buf: 0,
                     frame_len,
-                    kind: FrameKind::Evict,
+                    kind: FrameKind::Evict { max_evicted_seq },
                 }],
                 urgent: false,
                 on_complete: None,

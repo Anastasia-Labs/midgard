@@ -33,7 +33,9 @@ pub enum FrameKind {
         committed_through_seq: u64,
         header_hash: HeaderHash,
     },
-    Evict,
+    Evict {
+        max_evicted_seq: u64,
+    },
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -56,6 +58,7 @@ pub struct SegmentMeta {
     pub path: PathBuf,
     pub min_accept_seq: Option<u64>,
     pub max_accept_seq: u64,
+    pub max_evicted_seq: u64,
     pub base_committed_seq: u64,
     pub durable_file_size: u64,
     pub record_count: u64,
@@ -212,6 +215,7 @@ fn create_segment_file(
         path,
         min_accept_seq: None,
         max_accept_seq: 0,
+        max_evicted_seq: 0,
         base_committed_seq,
         durable_file_size: WAL_SEGMENT_HEADER_BYTES as u64,
         record_count: 0,
@@ -338,6 +342,7 @@ impl WalHandle {
                 path: path.clone(),
                 min_accept_seq: None,
                 max_accept_seq: 0,
+                max_evicted_seq: 0,
                 base_committed_seq: header.base_committed_seq,
                 durable_file_size: WAL_SEGMENT_HEADER_BYTES as u64,
                 record_count: 0,
@@ -439,7 +444,13 @@ impl WalHandle {
                             committed_header_hash = *header_hash;
                         }
                     }
-                    WalRecord::Evict { .. } => {}
+                    WalRecord::Evict { accept_seqs } => {
+                        if let Some(&max_s) = accept_seqs.iter().max() {
+                            if max_s > meta.max_evicted_seq {
+                                meta.max_evicted_seq = max_s;
+                            }
+                        }
+                    }
                 }
 
                 meta.record_count += 1;
@@ -730,8 +741,10 @@ impl WalHandle {
         })
     }
 
-    /// O(1) segment compaction: unlinks closed WAL segments whose
-    /// `max_accept_seq <= through_seq`. Never unlinks the active segment.
+    /// O(1) segment compaction: unlinks only a contiguous oldest prefix of closed
+    /// WAL segments whose `max_accept_seq <= through_seq` and
+    /// `max_evicted_seq <= through_seq`. Never unlinks the active segment or any
+    /// segment newer than an older retained segment.
     pub fn prune_through_seq(
         &self,
         through_seq: u64,
@@ -762,12 +775,18 @@ impl WalHandle {
             let mut unlink_list: Vec<(PathBuf, u64)> = Vec::new();
             let mut kept: Vec<SegmentMeta> = Vec::with_capacity(guard.segments.len());
             let total = guard.segments.len();
+            let mut pruning_prefix = true;
 
             for (idx, seg) in guard.segments.drain(..).enumerate() {
                 let is_active = idx + 1 == total;
-                if !is_active && seg.max_accept_seq <= through_seq {
+                if pruning_prefix
+                    && !is_active
+                    && seg.max_accept_seq <= through_seq
+                    && seg.max_evicted_seq <= through_seq
+                {
                     unlink_list.push((seg.path, seg.durable_file_size));
                 } else {
+                    pruning_prefix = false;
                     kept.push(seg);
                 }
             }
@@ -852,6 +871,7 @@ impl Drop for WalHandle {
 struct PendingSegDelta {
     min_accept_seq: Option<u64>,
     max_accept_seq: u64,
+    max_evicted_seq: u64,
     added_bytes: u64,
     added_records: u64,
     added_appends: u64,
@@ -863,6 +883,7 @@ impl PendingSegDelta {
         Self {
             min_accept_seq: None,
             max_accept_seq: 0,
+            max_evicted_seq: 0,
             added_bytes: 0,
             added_records: 0,
             added_appends: 0,
@@ -873,6 +894,7 @@ impl PendingSegDelta {
     fn reset(&mut self) {
         self.min_accept_seq = None;
         self.max_accept_seq = 0;
+        self.max_evicted_seq = 0;
         self.added_bytes = 0;
         self.added_records = 0;
         self.added_appends = 0;
@@ -1010,6 +1032,9 @@ fn writer_thread_loop(
                 if delta.max_accept_seq > last.max_accept_seq {
                     last.max_accept_seq = delta.max_accept_seq;
                 }
+                if delta.max_evicted_seq > last.max_evicted_seq {
+                    last.max_evicted_seq = delta.max_evicted_seq;
+                }
                 last.durable_file_size += delta.added_bytes;
                 last.record_count += delta.added_records;
                 last.append_tx_count += delta.added_appends;
@@ -1115,7 +1140,11 @@ fn writer_thread_loop(
                             durable_head = committed_through_seq;
                         }
                     }
-                    FrameKind::Evict => {}
+                    FrameKind::Evict { max_evicted_seq } => {
+                        if max_evicted_seq > seg_delta.max_evicted_seq {
+                            seg_delta.max_evicted_seq = max_evicted_seq;
+                        }
+                    }
                 }
             }
         }
