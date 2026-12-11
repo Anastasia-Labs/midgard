@@ -83,23 +83,8 @@ export const ATTESTATION_COMMITMENT_DOMAIN = Buffer.from(
   "ascii",
 );
 
-export const TRANCHE_START_DOMAIN = Buffer.from(
-  "MidgardDaAvailabilityTrancheStartV1",
-  "ascii",
-);
-
-export const TRANCHE_STEP_DOMAIN = Buffer.from(
-  "MidgardDaAvailabilityTrancheStepV1",
-  "ascii",
-);
-
 export const PUBLISHED_TERMINAL_DOMAIN = Buffer.from(
   "MidgardDaAvailabilityPublishedV1",
-  "ascii",
-);
-
-export const CHUNK_LEAF_DOMAIN = Buffer.from(
-  "MidgardDaAvailabilityChunkLeafV1",
   "ascii",
 );
 
@@ -217,40 +202,11 @@ export const DaAvailabilityCommitment = asDataType<DaAvailabilityCommitment>(
   DaAvailabilityCommitmentSchema,
 );
 
-export const DaAvailabilityTrancheStartSchema = Data.Object({
-  version: Data.Integer(),
-  deployment_identity: Data.Bytes({ minLength: 28, maxLength: 28 }),
-  header_hash: HeaderHashSchema,
-  tranche_index: Data.Integer(),
-  start_offset: Data.Integer(),
-  byte_length: Data.Integer(),
-});
-
-export const DaAvailabilityTrancheStepSchema = Data.Object({
-  version: Data.Integer(),
-  deployment_identity: Data.Bytes({ minLength: 28, maxLength: 28 }),
-  header_hash: HeaderHashSchema,
-  tranche_index: Data.Integer(),
-  chunk_offset: Data.Integer(),
-  chunk_byte_length: Data.Integer(),
-  chunk_hash: Data.Bytes({ minLength: 32, maxLength: 32 }),
-  previous_accumulator: Data.Bytes({ minLength: 32, maxLength: 32 }),
-});
-
 export const DaAvailabilityTerminalAccumulatorStartSchema = Data.Object({
   version: Data.Integer(),
   deployment_identity: Data.Bytes({ minLength: 28, maxLength: 28 }),
   header_hash: HeaderHashSchema,
   challenge_asset_name: Data.Bytes({ minLength: 32, maxLength: 32 }),
-});
-
-export const DaAvailabilityChunkLeafSchema = Data.Object({
-  version: Data.Integer(),
-  tranche_index: Data.Integer(),
-  chunk_index: Data.Integer(),
-  chunk_offset: Data.Integer(),
-  chunk_byte_length: Data.Integer(),
-  chunk_hash: Data.Bytes({ minLength: 32, maxLength: 32 }),
 });
 
 /**

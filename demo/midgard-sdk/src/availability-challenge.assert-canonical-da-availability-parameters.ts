@@ -1,3 +1,4 @@
+import { daCommitmentV1TrancheStartAccumulator } from "@al-ft/midgard-core/da-commitment";
 import { Data } from "@lucid-evolution/lucid";
 
 import {
@@ -21,9 +22,7 @@ import {
   DaAvailabilityParametersSchema,
   DaAvailabilityResponseGeometry,
   DaAvailabilityTerminalAccumulatorStartSchema,
-  DaAvailabilityTrancheStartSchema,
   TERMINAL_ACCUMULATOR_START_DOMAIN,
-  TRANCHE_START_DOMAIN,
 } from "./availability-challenge.da-availability-tranche-datum-schema.js";
 
 export const assertCanonicalDaAvailabilityResponseGeometry = (
@@ -284,18 +283,11 @@ export const daAvailabilityTrancheStartAccumulator = (input: {
       "tranche index and start offset must be canonical non-negative integers",
     );
   }
-  const cbor = Data.to(
-    {
-      version: DA_AVAILABILITY_COMMITMENT_VERSION,
-      deployment_identity: input.deploymentIdentity,
-      header_hash: input.headerHash,
-      tranche_index: BigInt(input.trancheIndex),
-      start_offset: BigInt(input.startOffset),
-      byte_length: BigInt(input.byteLength),
-    } as never,
-    DaAvailabilityTrancheStartSchema as never,
-  );
-  return hashDomainAndData(TRANCHE_START_DOMAIN, cbor);
+  return daCommitmentV1TrancheStartAccumulator({
+    ...input,
+    deploymentIdentity: Buffer.from(input.deploymentIdentity, "hex"),
+    headerHash: Buffer.from(input.headerHash, "hex"),
+  }).toString("hex");
 };
 
 export const daAvailabilityTerminalAccumulatorStart = (input: {

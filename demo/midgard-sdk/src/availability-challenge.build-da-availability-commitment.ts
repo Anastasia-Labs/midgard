@@ -1,35 +1,29 @@
+import { midgardBlake2b256 } from "@al-ft/midgard-core/codec";
 import {
-  buildMidgardValidationMerkleMembershipIndex,
-  commitMidgardValidationMerkleFrontier,
-} from "@al-ft/midgard-core";
-import { Data, toHex } from "@lucid-evolution/lucid";
-import { blake2b } from "@noble/hashes/blake2.js";
+  buildDaCommitmentV1,
+  daCommitmentV1ChunkLeafHash,
+  daCommitmentV1TrancheChunkLeaves,
+  daCommitmentV1TrancheStepAccumulator,
+} from "@al-ft/midgard-core/da-commitment";
+import { Data } from "@lucid-evolution/lucid";
 
-import {
-  assertCanonicalDaAvailabilityResponseGeometry,
-  daAvailabilityTrancheStartAccumulator,
-  deriveDaAvailabilityTrancheLayout,
-} from "./availability-challenge.assert-canonical-da-availability-parameters.js";
+import { assertCanonicalDaAvailabilityResponseGeometry } from "./availability-challenge.assert-canonical-da-availability-parameters.js";
 import {
   DaAvailabilityCommitmentError,
+  daAvailabilityResponseWindowMs,
   type DaAvailabilityTrancheLayout,
   hashDomainAndData,
   requireHash,
   requireSafePositiveInteger,
 } from "./availability-challenge.da-availability-mint-redeemer-schema.js";
 import {
-  CHUNK_LEAF_DOMAIN,
   DA_AVAILABILITY_COMMITMENT_VERSION,
   DA_AVAILABILITY_MAX_TRANCHE_COUNT_SAFETY,
-  DaAvailabilityChunkLeafSchema,
   DaAvailabilityCommitment,
   DaAvailabilityResponseGeometry,
   DaAvailabilityTerminalAccumulatorStepSchema,
-  DaAvailabilityTrancheDescriptor,
-  DaAvailabilityTrancheStepSchema,
   DaAvailabilityTrancheTerminalStatus,
   TERMINAL_ACCUMULATOR_STEP_DOMAIN,
-  TRANCHE_STEP_DOMAIN,
 } from "./availability-challenge.da-availability-tranche-datum-schema.js";
 
 /** Cross-language twin of the bounded per-tranche terminal fold. */
@@ -102,20 +96,15 @@ export const daAvailabilityTrancheStepAccumulator = (input: {
       "tranche index and chunk offset must be canonical non-negative integers",
     );
   }
-  const cbor = Data.to(
-    {
-      version: DA_AVAILABILITY_COMMITMENT_VERSION,
-      deployment_identity: input.deploymentIdentity,
-      header_hash: input.headerHash,
-      tranche_index: BigInt(input.trancheIndex),
-      chunk_offset: BigInt(input.chunkOffset),
-      chunk_byte_length: BigInt(input.chunk.length),
-      chunk_hash: toHex(blake2b(input.chunk, { dkLen: 32 })),
-      previous_accumulator: input.previousAccumulator,
-    } as never,
-    DaAvailabilityTrancheStepSchema as never,
-  );
-  return hashDomainAndData(TRANCHE_STEP_DOMAIN, cbor);
+  return daCommitmentV1TrancheStepAccumulator({
+    deploymentIdentity: Buffer.from(input.deploymentIdentity, "hex"),
+    headerHash: Buffer.from(input.headerHash, "hex"),
+    trancheIndex: input.trancheIndex,
+    chunkOffset: input.chunkOffset,
+    chunkByteLength: input.chunk.length,
+    chunkHash: midgardBlake2b256([input.chunk]),
+    previousAccumulator: Buffer.from(input.previousAccumulator, "hex"),
+  }).toString("hex");
 };
 
 export const daAvailabilityChunkLeafHash = (input: {
@@ -138,84 +127,22 @@ export const daAvailabilityChunkLeafHash = (input: {
   }
   requireSafePositiveInteger(input.chunkByteLength, "chunkByteLength");
   requireHash(input.chunkHash, 32, "chunkHash");
-  const cbor = Data.to(
-    {
-      version: DA_AVAILABILITY_COMMITMENT_VERSION,
-      tranche_index: BigInt(input.trancheIndex),
-      chunk_index: BigInt(input.chunkIndex),
-      chunk_offset: BigInt(input.chunkOffset),
-      chunk_byte_length: BigInt(input.chunkByteLength),
-      chunk_hash: input.chunkHash,
-    } as never,
-    DaAvailabilityChunkLeafSchema as never,
-  );
-  return hashDomainAndData(CHUNK_LEAF_DOMAIN, cbor);
+  return daCommitmentV1ChunkLeafHash({
+    ...input,
+    chunkHash: Buffer.from(input.chunkHash, "hex"),
+  }).toString("hex");
 };
 
 export const trancheChunkLeafHashes = (input: {
   readonly layout: DaAvailabilityTrancheLayout;
   readonly payload: Uint8Array;
   readonly chunkByteLength: number;
-}): readonly Buffer[] => {
-  const leaves: Buffer[] = [];
-  const endOffset = input.layout.startOffset + input.layout.byteLength;
-  let chunkIndex = 0;
-  for (
-    let chunkOffset = input.layout.startOffset;
-    chunkOffset < endOffset;
-    chunkOffset += input.chunkByteLength
-  ) {
-    const chunkEnd = Math.min(chunkOffset + input.chunkByteLength, endOffset);
-    const chunk = input.payload.subarray(chunkOffset, chunkEnd);
-    leaves.push(
-      Buffer.from(
-        daAvailabilityChunkLeafHash({
-          trancheIndex: input.layout.trancheIndex,
-          chunkIndex,
-          chunkOffset,
-          chunkByteLength: chunk.length,
-          chunkHash: toHex(blake2b(chunk, { dkLen: 32 })),
-        }),
-        "hex",
-      ),
-    );
-    chunkIndex += 1;
-  }
-  return leaves;
-};
-
-const terminalAccumulator = (input: {
-  readonly deploymentIdentity: string;
-  readonly headerHash: string;
-  readonly layout: DaAvailabilityTrancheLayout;
-  readonly payload: Uint8Array;
-  readonly chunkByteLength: number;
-}): string => {
-  let accumulator = daAvailabilityTrancheStartAccumulator({
-    deploymentIdentity: input.deploymentIdentity,
-    headerHash: input.headerHash,
-    trancheIndex: input.layout.trancheIndex,
-    startOffset: input.layout.startOffset,
-    byteLength: input.layout.byteLength,
+}): readonly Buffer[] =>
+  daCommitmentV1TrancheChunkLeaves({
+    ...input.layout,
+    blobs: [input.payload],
+    chunkByteLength: input.chunkByteLength,
   });
-  const endOffset = input.layout.startOffset + input.layout.byteLength;
-  for (
-    let chunkOffset = input.layout.startOffset;
-    chunkOffset < endOffset;
-    chunkOffset += input.chunkByteLength
-  ) {
-    const chunkEnd = Math.min(chunkOffset + input.chunkByteLength, endOffset);
-    accumulator = daAvailabilityTrancheStepAccumulator({
-      deploymentIdentity: input.deploymentIdentity,
-      headerHash: input.headerHash,
-      trancheIndex: input.layout.trancheIndex,
-      chunkOffset,
-      chunk: input.payload.subarray(chunkOffset, chunkEnd),
-      previousAccumulator: accumulator,
-    });
-  }
-  return accumulator;
-};
 
 export const buildDaAvailabilityCommitment = (input: {
   readonly deploymentIdentity: string;
@@ -226,43 +153,16 @@ export const buildDaAvailabilityCommitment = (input: {
   requireHash(input.deploymentIdentity, 28, "deploymentIdentity");
   requireHash(input.headerHash, 28, "headerHash");
   assertCanonicalDaAvailabilityResponseGeometry(input.responseGeometry);
-  const chunkByteLength = Number(input.responseGeometry.chunk_byte_length);
-  const layout = deriveDaAvailabilityTrancheLayout(
-    input.payload.length,
-    input.responseGeometry,
-  );
-  const trancheDescriptors = layout.map(
-    (entry): DaAvailabilityTrancheDescriptor => {
-      const leaves = trancheChunkLeafHashes({
-        layout: entry,
-        payload: input.payload,
-        chunkByteLength,
-      });
-      const membership = buildMidgardValidationMerkleMembershipIndex(leaves);
-      return {
-        tranche_index: BigInt(entry.trancheIndex),
-        start_offset: BigInt(entry.startOffset),
-        byte_length: BigInt(entry.byteLength),
-        chunk_count: BigInt(leaves.length),
-        chunk_commitment: toHex(
-          commitMidgardValidationMerkleFrontier(membership.frontier),
-        ),
-        terminal_accumulator: terminalAccumulator({
-          deploymentIdentity: input.deploymentIdentity,
-          headerHash: input.headerHash,
-          layout: entry,
-          payload: input.payload,
-          chunkByteLength,
-        }),
-      };
+  // Refuses an empty payload and one past the 64 MiB class.
+  daAvailabilityResponseWindowMs(input.payload.length);
+  return buildDaCommitmentV1({
+    deploymentIdentity: input.deploymentIdentity,
+    headerHash: input.headerHash,
+    blobs: [input.payload],
+    geometry: {
+      chunkByteLength: Number(input.responseGeometry.chunk_byte_length),
+      trancheByteLength: Number(input.responseGeometry.tranche_byte_length),
+      maxTrancheCount: Number(input.responseGeometry.max_tranche_count),
     },
-  );
-  return {
-    version: DA_AVAILABILITY_COMMITMENT_VERSION,
-    deployment_identity: input.deploymentIdentity,
-    header_hash: input.headerHash,
-    payload_byte_length: BigInt(input.payload.length),
-    response_geometry: input.responseGeometry,
-    tranche_descriptors: trancheDescriptors,
-  };
+  }).commitment;
 };

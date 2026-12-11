@@ -1,11 +1,12 @@
 import {
+  buildDaCommitmentV1,
+  type DaCommitmentV1Build,
+  DaCommitmentV1Error,
+} from "@al-ft/midgard-core/da-commitment";
+import {
   ledgerEd25519SignatureReady,
   verifyLedgerEd25519Signature,
 } from "@al-ft/midgard-core/ed25519-ledger-signature";
-import {
-  buildMidgardValidationMerkleMembershipIndex,
-  commitMidgardValidationMerkleFrontier,
-} from "@al-ft/midgard-core/validation-merkle";
 import { blake2b } from "@noble/hashes/blake2.js";
 
 import { DaError } from "../errors.js";
@@ -13,216 +14,53 @@ import type {
   DaAvailabilityCommitmentData,
   DaChallengeStatus,
   DaResponseGeometry,
-  DaTrancheDescriptorData,
 } from "../types.js";
 import { hexBytes, plutusConstr, serialisePlutusData } from "./plutus-data.js";
 
-const COMMITMENT_VERSION = 1n;
 const ATTESTATION_DOMAIN = Buffer.from(
   "MidgardDaAvailabilityAttestationV1",
-  "ascii",
-);
-const TRANCHE_START_DOMAIN = Buffer.from(
-  "MidgardDaAvailabilityTrancheStartV1",
-  "ascii",
-);
-const TRANCHE_STEP_DOMAIN = Buffer.from(
-  "MidgardDaAvailabilityTrancheStepV1",
   "ascii",
 );
 const PUBLISHED_TERMINAL_DOMAIN = Buffer.from(
   "MidgardDaAvailabilityPublishedV1",
   "ascii",
 );
-const CHUNK_LEAF_DOMAIN = Buffer.from(
-  "MidgardDaAvailabilityChunkLeafV1",
-  "ascii",
-);
 
-const HASH_28 = /^[0-9a-f]{56}$/u;
 const HASH_32 = /^[0-9a-f]{64}$/u;
 
 const hashDomain = (domain: Buffer, dataCbor: Buffer): Buffer =>
   Buffer.from(blake2b(Buffer.concat([domain, dataCbor]), { dkLen: 32 }));
 
-const chunkLeafHash = (input: {
-  readonly trancheIndex: number;
-  readonly chunkIndex: number;
-  readonly chunkOffset: number;
-  readonly chunkByteLength: number;
-  readonly chunkHash: Buffer;
-}): Buffer =>
-  hashDomain(
-    CHUNK_LEAF_DOMAIN,
-    serialisePlutusData(
-      plutusConstr(0, [
-        COMMITMENT_VERSION,
-        BigInt(input.trancheIndex),
-        BigInt(input.chunkIndex),
-        BigInt(input.chunkOffset),
-        BigInt(input.chunkByteLength),
-        input.chunkHash,
-      ]),
-    ),
-  );
-
-const trancheStartAccumulator = (input: {
-  readonly deploymentIdentity: Buffer;
-  readonly headerHash: Buffer;
-  readonly trancheIndex: number;
-  readonly startOffset: number;
-  readonly byteLength: number;
-}): Buffer =>
-  hashDomain(
-    TRANCHE_START_DOMAIN,
-    serialisePlutusData(
-      plutusConstr(0, [
-        COMMITMENT_VERSION,
-        input.deploymentIdentity,
-        input.headerHash,
-        BigInt(input.trancheIndex),
-        BigInt(input.startOffset),
-        BigInt(input.byteLength),
-      ]),
-    ),
-  );
-
-const trancheStepAccumulator = (input: {
-  readonly deploymentIdentity: Buffer;
-  readonly headerHash: Buffer;
-  readonly trancheIndex: number;
-  readonly chunkOffset: number;
-  readonly chunkByteLength: number;
-  readonly chunkHash: Buffer;
-  readonly previousAccumulator: Buffer;
-}): Buffer =>
-  hashDomain(
-    TRANCHE_STEP_DOMAIN,
-    serialisePlutusData(
-      plutusConstr(0, [
-        COMMITMENT_VERSION,
-        input.deploymentIdentity,
-        input.headerHash,
-        BigInt(input.trancheIndex),
-        BigInt(input.chunkOffset),
-        BigInt(input.chunkByteLength),
-        input.chunkHash,
-        input.previousAccumulator,
-      ]),
-    ),
-  );
-
-/** Pure Lucid-free builder for canonical `CommitmentV1` matching Aiken & SDK byte-for-byte. */
-export const buildCommitteeCommitment = (input: {
+type CommitteeCommitmentInput = {
   readonly deploymentIdentity: string;
   readonly headerHash: string;
   readonly payload: Uint8Array;
   readonly responseGeometry: DaResponseGeometry;
-}): DaAvailabilityCommitmentData => {
-  const deploymentId = input.deploymentIdentity.toLowerCase();
-  const headerHash = input.headerHash.toLowerCase();
-  if (!HASH_28.test(deploymentId) || !HASH_28.test(headerHash)) {
-    throw new DaError(
-      "invalid_input",
-      "deploymentIdentity and headerHash must be 28-byte lowercase hex",
-    );
-  }
-  if (input.payload.length === 0) {
-    throw new DaError("invalid_input", "Commitment payload must be non-empty");
-  }
-  const { chunkByteLength, trancheByteLength, maxTrancheCount } =
-    input.responseGeometry;
-  if (
-    chunkByteLength <= 0 ||
-    trancheByteLength <= 0 ||
-    maxTrancheCount <= 0 ||
-    input.payload.length > trancheByteLength * maxTrancheCount
-  ) {
-    throw new DaError(
-      "invalid_input",
-      "Invalid response geometry or payload exceeds max tranche capacity",
-    );
-  }
-
-  const deploymentBuf = hexBytes(deploymentId);
-  const headerBuf = hexBytes(headerHash);
-  const descriptors: DaTrancheDescriptorData[] = [];
-  let trancheIndex = 0;
-
-  for (
-    let startOffset = 0;
-    startOffset < input.payload.length;
-    startOffset += trancheByteLength
-  ) {
-    const byteLength = Math.min(
-      trancheByteLength,
-      input.payload.length - startOffset,
-    );
-    const endOffset = startOffset + byteLength;
-    const leaves: Buffer[] = [];
-    let accumulator = trancheStartAccumulator({
-      deploymentIdentity: deploymentBuf,
-      headerHash: headerBuf,
-      trancheIndex,
-      startOffset,
-      byteLength,
-    });
-    let chunkIndex = 0;
-    for (
-      let chunkOffset = startOffset;
-      chunkOffset < endOffset;
-      chunkOffset += chunkByteLength
-    ) {
-      const chunkEnd = Math.min(chunkOffset + chunkByteLength, endOffset);
-      const chunk = input.payload.subarray(chunkOffset, chunkEnd);
-      const chunkHash = Buffer.from(blake2b(chunk, { dkLen: 32 }));
-      leaves.push(
-        chunkLeafHash({
-          trancheIndex,
-          chunkIndex,
-          chunkOffset,
-          chunkByteLength: chunk.length,
-          chunkHash,
-        }),
-      );
-      accumulator = trancheStepAccumulator({
-        deploymentIdentity: deploymentBuf,
-        headerHash: headerBuf,
-        trancheIndex,
-        chunkOffset,
-        chunkByteLength: chunk.length,
-        chunkHash,
-        previousAccumulator: accumulator,
-      });
-      chunkIndex += 1;
-    }
-    const membership = buildMidgardValidationMerkleMembershipIndex(leaves);
-    descriptors.push({
-      tranche_index: BigInt(trancheIndex),
-      start_offset: BigInt(startOffset),
-      byte_length: BigInt(byteLength),
-      chunk_count: BigInt(leaves.length),
-      chunk_commitment: Buffer.from(
-        commitMidgardValidationMerkleFrontier(membership.frontier),
-      ).toString("hex"),
-      terminal_accumulator: accumulator.toString("hex"),
-    });
-    trancheIndex += 1;
-  }
-
-  return {
-    version: COMMITMENT_VERSION,
-    deployment_identity: deploymentId,
-    header_hash: headerHash,
-    payload_byte_length: BigInt(input.payload.length),
-    response_geometry: {
-      chunk_byte_length: BigInt(chunkByteLength),
-      tranche_byte_length: BigInt(trancheByteLength),
-      max_tranche_count: BigInt(maxTrancheCount),
-    },
-    tranche_descriptors: descriptors,
-  };
 };
+
+/** `CommitmentV1` of `payload` with its CBOR and hash; ids are accepted in either case. */
+const buildCommitment = (
+  input: CommitteeCommitmentInput,
+): DaCommitmentV1Build => {
+  try {
+    return buildDaCommitmentV1({
+      deploymentIdentity: input.deploymentIdentity.toLowerCase(),
+      headerHash: input.headerHash.toLowerCase(),
+      blobs: [input.payload],
+      geometry: input.responseGeometry,
+    });
+  } catch (error) {
+    if (error instanceof DaCommitmentV1Error) {
+      throw new DaError("invalid_input", error.message);
+    }
+    throw error;
+  }
+};
+
+/** Pure Lucid-free builder for canonical `CommitmentV1` matching Aiken & SDK byte-for-byte. */
+export const buildCommitteeCommitment = (
+  input: CommitteeCommitmentInput,
+): DaAvailabilityCommitmentData => buildCommitment(input).commitment;
 
 const commitmentToPlutusData = (commitment: DaAvailabilityCommitmentData) =>
   plutusConstr(0, [
@@ -293,29 +131,18 @@ export const verifyCommitteePayloadBinding = (input: {
   readonly payload: Uint8Array;
 }): boolean => {
   if (input.daCommitment.length !== 32) return false;
-  let commitmentCbor: Buffer;
+  let built: DaCommitmentV1Build;
   try {
-    commitmentCbor = encodeCommitteeCommitmentCbor(
-      buildCommitteeCommitment({
-        deploymentIdentity: input.deploymentIdentity,
-        headerHash: input.headerHash,
-        payload: input.payload,
-        responseGeometry: input.responseGeometry,
-      }),
-    );
+    built = buildCommitment(input);
   } catch {
     return false;
   }
-  const actualHash = committeeCommitmentHashFromCbor(commitmentCbor);
-  if (!actualHash.equals(Buffer.from(input.daCommitment))) return false;
+  if (!built.hash.equals(Buffer.from(input.daCommitment))) return false;
   if (input.challengeStatus?.kind === "Published") {
     const expectedTerminal =
       input.challengeStatus.terminalCommitment.toLowerCase();
     if (!HASH_32.test(expectedTerminal)) return false;
-    const actualTerminal = hashDomain(
-      PUBLISHED_TERMINAL_DOMAIN,
-      commitmentCbor,
-    );
+    const actualTerminal = hashDomain(PUBLISHED_TERMINAL_DOMAIN, built.cbor);
     if (!actualTerminal.equals(hexBytes(expectedTerminal))) return false;
   }
   return true;

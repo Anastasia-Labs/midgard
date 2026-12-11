@@ -196,6 +196,12 @@
       "import": "./dist/da-messages.js",
       "require": "./dist/da-messages.cjs"
     },
+    "./da-commitment": {
+      "midgard-source": "./src/da-commitment.ts",
+      "types": "./dist/da-commitment.d.ts",
+      "import": "./dist/da-commitment.js",
+      "require": "./dist/da-commitment.cjs"
+    },
     "./soft-feed": {
       "midgard-source": "./src/soft-feed.ts",
       "types": "./dist/soft-feed.d.ts",
@@ -677,6 +683,16 @@
           "default": "./dist/da-messages.cjs"
         }
       },
+      "./da-commitment": {
+        "import": {
+          "types": "./dist/da-commitment.d.ts",
+          "default": "./dist/da-commitment.js"
+        },
+        "require": {
+          "types": "./dist/da-commitment.d.cts",
+          "default": "./dist/da-commitment.cjs"
+        }
+      },
       "./soft-feed": {
         "import": {
           "types": "./dist/soft-feed.d.ts",
@@ -1136,6 +1152,7 @@
             "src/da-stream-codec.ts",
             "src/da-blob.ts",
             "src/da-messages.ts",
+            "src/da-commitment.ts",
             "src/soft-feed.ts",
             "src/codec/index.ts",
             "src/codec/address.ts",
