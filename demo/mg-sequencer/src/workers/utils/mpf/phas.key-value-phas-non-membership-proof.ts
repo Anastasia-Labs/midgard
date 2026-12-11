@@ -1,4 +1,4 @@
-import { Trie } from "@aiken-lang/merkle-patricia-forestry";
+import { computeNativePhasRoot } from "@al-ft/midgard-mpf-native";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import { Data as LucidData } from "@lucid-evolution/lucid";
 import { blake2b } from "@noble/hashes/blake2.js";
@@ -93,10 +93,7 @@ export const keyValuePhasRootWithCount = (
     const root =
       getMpfScratchBuild() === "fromlist"
         ? yield* Effect.tryPromise({
-            try: async () => {
-              const trie = await Trie.fromList(entries);
-              return Buffer.from(trie.hash).toString("hex");
-            },
+            try: () => computeNativePhasRoot(entries),
             catch: (cause) => MpfError.phasRoot(cause),
           })
         : yield* Effect.gen(function* () {

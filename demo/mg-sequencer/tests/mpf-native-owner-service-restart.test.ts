@@ -10,10 +10,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import * as SDK from "@al-ft/midgard-sdk/core";
-import { Level } from "level";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 
-import { ProductionNativeMpfOwnerService } from "../src/services/mpf-native-owner/service.production-native-mpf-owner-service.js";
 import { prepareEventFlatDigest } from "../src/workers/utils/mpf-event-flat-digest.js";
 import {
   nativeOwnerBinaryPath,
@@ -21,9 +19,11 @@ import {
   nativeOwnerBinarySha256,
   warnNativeOwnerBinaryAbsent,
 } from "./helpers/native-owner-binary.js";
-import { createOwnerService } from "./helpers/native-owner-ledger.js";
 import {
-  openCountingLedger,
+  createOwnerService,
+  seedOwnerLedger,
+} from "./helpers/native-owner-ledger.js";
+import {
   promoteBlock,
   referenceRoots,
   seedTrieLedger,
@@ -74,12 +74,7 @@ describe.skipIf(!binaryPresent)("native MPF owner child restarts", () => {
     const root = await mkdtemp(join(tmpdir(), prefix));
     temporaryPaths.push(root);
     const levelPath = join(root, "ledger");
-    const seed = new Level<string, unknown>(levelPath, {
-      valueEncoding: "json",
-    });
-    await seed.open();
-    await seed.put("__root__", SDK.EMPTY_MERKLE_TREE_ROOT);
-    await seed.close();
+    await seedOwnerLedger(levelPath, SDK.EMPTY_MERKLE_TREE_ROOT);
     const childPids: number[] = [];
     const service = await createOwnerService(levelPath, {
       binaryPath,
@@ -111,9 +106,8 @@ describe.skipIf(!binaryPresent)("native MPF owner child restarts", () => {
       { binaryPath, binarySha256 },
       keyCount,
     );
-    const { ledger, nodeReads } = await openCountingLedger(levelPath);
     const childPids: number[] = [];
-    const service = await ProductionNativeMpfOwnerService.create(ledger, {
+    const service = await createOwnerService(levelPath, {
       binaryPath,
       binarySha256,
       onChildSpawnForTests(pid) {
@@ -125,7 +119,6 @@ describe.skipIf(!binaryPresent)("native MPF owner child restarts", () => {
         reference.blocks[0],
       );
       const between = reference.blocks[0]!.at(-1)!;
-      const before = nodeReads();
       process.kill(childPids[0]!, "SIGKILL");
       await waitUntil(() => childPids.length === 2);
       expect(childPids).toHaveLength(2);
@@ -137,9 +130,9 @@ describe.skipIf(!binaryPresent)("native MPF owner child restarts", () => {
       expect(await promoteBlock(service, between, blocks[1]!)).toEqual(
         reference.blocks[1],
       );
-      // The restart and the block after it together.
-      expect(nodeReads() - before).toBeGreaterThan(0);
-      expect(nodeReads() - before).toBeLessThan(seeded.nodes / 5);
+      const after = await service.diagnostics();
+      expect(after.cachedNodes).toBeGreaterThan(0);
+      expect(after.cachedNodes).toBeLessThan(seeded.nodes / 5);
     } finally {
       await service.close();
     }

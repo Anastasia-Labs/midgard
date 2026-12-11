@@ -1,4 +1,7 @@
+import { existsSync } from "node:fs";
+
 import { formatUnknownError } from "@al-ft/midgard-core/error-format";
+import { inspectNativeKvRoot } from "@al-ft/midgard-mpf-native";
 import { Effect, Either, Option } from "effect";
 
 import {
@@ -11,7 +14,6 @@ import type { DatabaseError } from "../database/utils/common.js";
 import type * as Ledger from "../database/utils/ledger.js";
 import { setMpfScratchBuild } from "../mpf/engine-config.js";
 import { computeLedgerMpfRootFromLedgerEntries } from "../mpf/ledger-hydration.js";
-import { MidgardMpf } from "../mpf/store.midgard-mpf.js";
 import { Database, NodeConfig } from "../services/index.js";
 import { materializeLedgerDeltaSuffix } from "../transactions/state-queue/confirmed-ledger-snapshot.js";
 import * as AuditLeases from "./mpf-audit-leases.js";
@@ -263,18 +265,22 @@ const skipped = (
   skippedReason,
 });
 
-const readLevelDbLedgerRoot = (path: string) =>
-  MidgardMpf.create("ledger-audit", path).pipe(
-    Effect.flatMap((ledger) =>
-      ledger
-        .rootHex()
-        .pipe(
-          Effect.ensuring(
-            ledger.close().pipe(Effect.catchAll(() => Effect.void)),
-          ),
-        ),
-    ),
-  );
+const readNativeKvLedgerRoot = (path: string, configuredBinaryPath: string) =>
+  Effect.tryPromise({
+    try: async () => {
+      const binaryPath = existsSync(configuredBinaryPath)
+        ? configuredBinaryPath
+        : undefined;
+      const root = await inspectNativeKvRoot(path, binaryPath);
+      if (root === undefined) {
+        throw new Error(
+          `Native MPF KV store at ${path} has no durable root marker`,
+        );
+      }
+      return root;
+    },
+    catch: (cause) => cause,
+  });
 
 /**
  * Audit the persisted ledger MPF root against an independent recomputation of
@@ -307,7 +313,11 @@ export const runMpfAudit = ({
     const startedAt = performance.now();
     const config = yield* NodeConfig;
     const readPersistedRoot: Effect.Effect<string, unknown> =
-      readNativeDurableRoot ?? readLevelDbLedgerRoot(config.LEDGER_MPF_DB_PATH);
+      readNativeDurableRoot ??
+      readNativeKvLedgerRoot(
+        config.LEDGER_MPF_DB_PATH,
+        config.MPF_NATIVE_OWNER_BINARY_PATH,
+      );
 
     const stateQueueResult = yield* StateQueueMutationLeasesDB.tryWithLease(
       AuditLeases.OFFLINE_MPF_AUDIT_LEASES.stateQueueHolder,

@@ -51,11 +51,11 @@ import {
   materializeJournalLedger,
   mergeMaturityWindow,
   MidgardContracts,
-  MidgardMpf,
   NodeConfig,
   runCommitWorkerUntilSubmitted,
   SDK,
 } from "./deposit-flow-emulator-shared.js";
+import { seedKvLedgerOps } from "./helpers/native-owner-ledger.js";
 import { openProductionLifecycle } from "./helpers/production-lifecycle.js";
 
 type LedgerEntries = readonly Ledger.MinimalEntry[];
@@ -278,15 +278,11 @@ it("audits the native MPF root at the committed tip, and merges only under an in
     );
   const levelDbAt = async (name: string, entries: LedgerEntries) => {
     const path = join(scratch, name);
-    const root = await Effect.runPromise(
-      Effect.gen(function* () {
-        const ledger = yield* MidgardMpf.create("ledger", path);
-        return yield* ledger
-          .applyBatch(entries.map(ledgerEntryToInsertBatchOp))
-          .pipe(
-            Effect.zipRight(ledger.rootHex()),
-            Effect.ensuring(ledger.close().pipe(Effect.orDie)),
-          );
+    const root = await seedKvLedgerOps(
+      path,
+      entries.map((entry) => {
+        const op = ledgerEntryToInsertBatchOp(entry);
+        return { type: "insert" as const, key: op.key, value: op.value };
       }),
     );
     return { path, root };

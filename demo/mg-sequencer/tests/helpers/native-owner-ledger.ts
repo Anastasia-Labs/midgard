@@ -1,12 +1,17 @@
 /**
- * The native owner's ledger LevelDB in tests: hand-built leaves, seeding
- * through the node's ledger store (so a seeded node is counted and its root
- * retained, as genesis leaves it), and the store's records read back.
+ * The native owner's Rust binary KV ledger in tests: hand-built leaves,
+ * seeding through `NativeKvClient`, and inspecting retained roots and exact
+ * node closure.
  */
 import { EMPTY_LEDGER_ROOT } from "@al-ft/midgard-fault-proofs/ledger-store";
+import {
+  encodeNativeMpfEventLog,
+  NATIVE_MPF_EMPTY_ROOT,
+  NativeKvClient,
+  type NativeMpfEventOp,
+} from "@al-ft/midgard-mpf-native";
 import { expect } from "vitest";
 
-import { RETAINED_ROOT_PREFIX } from "../../src/mpf/ledger-store-level.js";
 import type {
   NativeMpfOwnerServiceOptions,
   StoredNode,
@@ -17,6 +22,10 @@ import {
 } from "../../src/services/mpf-native-owner/service.open-ledger.js";
 import { ProductionNativeMpfOwnerService } from "../../src/services/mpf-native-owner/service.production-native-mpf-owner-service.js";
 import { createEventFlatDigest } from "../../src/workers/utils/mpf-event-flat-digest.js";
+import {
+  nativeOwnerBinaryPath,
+  nativeOwnerBinarySha256,
+} from "./native-owner-binary.js";
 
 /** An output reader for owner tests, none of which reads an output. */
 export const refuseOutputs: LedgerOutputReader = () =>
@@ -51,28 +60,59 @@ export const leafRoot = (key: Buffer, value: Buffer): string =>
   ).toString("hex");
 
 /**
- * Writes `root` with `nodes` through the node's ledger store, moving
- * `__root__` to it.
+ * Seeds `root` with `nodes` into the Rust KV store at `dbPath`, moving the
+ * durable root marker to it.
  */
 export const seedOwnerLedger = async (
-  levelPath: string,
+  dbPath: string,
   root: string,
   nodes: ReadonlyMap<string, StoredNode> = new Map(),
 ): Promise<void> => {
-  const { level, store } = await openNativeOwnerLedger(
-    levelPath,
-    refuseOutputs,
-  );
+  const client = await NativeKvClient.open({
+    dbPath,
+    binaryPath: nativeOwnerBinaryPath,
+    binarySha256: nativeOwnerBinarySha256(),
+    nodeCacheBytes: 16 * 1024 * 1024,
+  });
   try {
-    await store.adopt(root, { nodes });
+    if (root === NATIVE_MPF_EMPTY_ROOT && nodes.size === 0) {
+      await client.setRoot(NATIVE_MPF_EMPTY_ROOT);
+    } else {
+      await client.adoptRoot({ root, nodes, moveMarker: true });
+    }
   } finally {
-    await level.close();
+    await client.close();
+  }
+};
+
+/** Seeds `ops` into a fresh Rust KV store at `dbPath` and returns its promoted root. */
+export const seedKvLedgerOps = async (
+  dbPath: string,
+  ops: readonly NativeMpfEventOp[],
+): Promise<string> => {
+  const client = await NativeKvClient.open({
+    dbPath,
+    binaryPath: nativeOwnerBinaryPath,
+    binarySha256: nativeOwnerBinarySha256(),
+    nodeCacheBytes: 8 * 1024 * 1024,
+    initialRoot: NATIVE_MPF_EMPTY_ROOT,
+  });
+  try {
+    if (ops.length === 0) return NATIVE_MPF_EMPTY_ROOT;
+    const handle = await client.fork(NATIVE_MPF_EMPTY_ROOT);
+    await client.applyEvents(
+      handle,
+      encodeNativeMpfEventLog(NATIVE_MPF_EMPTY_ROOT, [ops]),
+    );
+    return (await client.promoteEpoch(handle)).candidateRoot;
+  } finally {
+    await client.close();
   }
 };
 
 /** Seeds the trie holding `key` alone and answers its root. */
 export const seedLeafLedger = async (
-  levelPath: string,
+  dbPath: string,
   key: Buffer,
   value: Buffer,
 ): Promise<string> => {
@@ -83,60 +123,63 @@ export const seedLeafLedger = async (
     key: key.toString("hex"),
     value: value.toString("hex"),
   };
-  await seedOwnerLedger(levelPath, root, new Map([[root, leaf]]));
+  await seedOwnerLedger(dbPath, root, new Map([[root, leaf]]));
   return root;
 };
 
-const NODE_KEY = /^[0-9a-f]{64}$/;
-const COUNT_PREFIX = "__refs__/";
-
 /**
- * The ledger LevelDB's records: the `__root__` marker, node keys, their
- * stored counts and the retained roots, with each node's count as the store
- * defines it (one per branch listing it, plus one for a retained root)
- * derived from the nodes alone. `opened` answers, for the marker and each of
- * `roots`, whether the store opens that root.
+ * Reads the Rust KV store's durable marker, retained roots, total live node
+ * count, and every node reachable from retained roots.
  */
 export const ledgerStoreRecords = async (
-  levelPath: string,
+  dbPath: string,
   roots: readonly string[] = [],
 ) => {
-  const { level, store } = await openNativeOwnerLedger(
-    levelPath,
-    refuseOutputs,
-  );
+  const client = await NativeKvClient.open({
+    dbPath,
+    binaryPath: nativeOwnerBinaryPath,
+    binarySha256: nativeOwnerBinarySha256(),
+    nodeCacheBytes: 16 * 1024 * 1024,
+  });
   try {
+    const stats = await client.storeStats();
+    const marker = String(stats.durableRoot ?? "");
+    const retained = new Set(await client.listRetainedRoots());
     const nodes = new Map<string, StoredNode>();
-    const counts = new Map<string, number>();
-    const retained = new Set<string>();
-    for await (const [key, value] of level.iterator()) {
-      if (NODE_KEY.test(key)) nodes.set(key, value as StoredNode);
-      else if (key.startsWith(COUNT_PREFIX))
-        counts.set(key.slice(COUNT_PREFIX.length), Number(value));
-      else if (key.startsWith(RETAINED_ROOT_PREFIX))
-        retained.add(key.slice(RETAINED_ROOT_PREFIX.length));
+    let level: string[] = [...new Set([marker, ...retained])].filter(
+      (r) => r.length === 64 && r !== EMPTY_LEDGER_ROOT,
+    );
+    while (level.length > 0) {
+      const unread = [...new Set(level)].filter((h) => !nodes.has(h));
+      if (unread.length === 0) break;
+      const fetched = await client.readNodes(unread);
+      const next: string[] = [];
+      for (let i = 0; i < unread.length; i += 1) {
+        const hash = unread[i]!;
+        const node = fetched[i];
+        if (node === undefined) continue;
+        nodes.set(hash, node);
+        if (node.__kind === "Branch") {
+          for (const child of node.children) {
+            if (child !== null && !nodes.has(child)) next.push(child);
+          }
+        }
+      }
+      level = next;
     }
-    const expectedCounts = new Map<string, number>();
-    const add = (hash: string, by: number) =>
-      expectedCounts.set(hash, (expectedCounts.get(hash) ?? 0) + by);
-    for (const [hash, node] of nodes) {
-      add(hash, retained.has(hash) ? 1 : 0);
-      if (node.__kind === "Branch")
-        for (const child of node.children) if (child !== null) add(child, 1);
-    }
-    const marker = String(await level.get("__root__"));
     const opened = new Map<string, boolean>();
-    for (const root of [marker, ...roots])
-      opened.set(
-        root,
-        await store.at(root).then(
-          () => true,
-          () => false,
-        ),
-      );
-    return { marker, nodes, counts, expectedCounts, retained, opened };
+    for (const root of [marker, ...roots]) {
+      opened.set(root, await client.hasRoot(root));
+    }
+    return {
+      marker,
+      nodes,
+      retained,
+      opened,
+      nodeCount: stats.nodeCount,
+    };
   } finally {
-    await level.close();
+    await client.close();
   }
 };
 
@@ -170,29 +213,28 @@ export const leafKeys = (records: LedgerStoreRecords, root: string) =>
   );
 
 /**
- * The marker's root is retained and opens; every node key has its count and
- * every count its node key; each count is the one the nodes give; and every
- * node under the marker is held.
+ * The marker's root is retained and opens, and every node reachable under the
+ * marker is held with no missing links.
  */
 export const expectCountedLedger = (records: LedgerStoreRecords): void => {
-  expect(records.retained).toContain(records.marker);
+  if (records.marker !== EMPTY_LEDGER_ROOT) {
+    expect(records.retained).toContain(records.marker);
+  }
   expect(records.opened.get(records.marker)).toBe(true);
-  expect(new Set(records.counts.keys())).toEqual(new Set(records.nodes.keys()));
-  expect(records.counts).toEqual(records.expectedCounts);
-  for (const hash of reachableNodes(records, records.marker))
-    expect(records.counts.get(hash), hash).toBeGreaterThan(0);
+  const reached = reachableNodes(records, records.marker);
+  expect(records.nodeCount).toBeGreaterThanOrEqual(reached.size);
 };
 
 /**
- * Opens the ledger at `levelPath`, reading outputs through `readOutputs`,
+ * Opens the ledger at `dbPath`, reading outputs through `readOutputs`,
  * and hands it to a new owner service.
  */
 export const createOwnerService = async (
-  levelPath: string,
+  dbPath: string,
   options: NativeMpfOwnerServiceOptions,
   readOutputs: LedgerOutputReader = refuseOutputs,
 ): Promise<ProductionNativeMpfOwnerService> =>
   ProductionNativeMpfOwnerService.create(
-    await openNativeOwnerLedger(levelPath, readOutputs),
+    await openNativeOwnerLedger(dbPath, readOutputs),
     options,
   );

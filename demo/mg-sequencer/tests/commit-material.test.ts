@@ -32,7 +32,6 @@ import {
 } from "@al-ft/midgard-validation/uplc";
 import { CML, Data } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
-import { Level } from "level";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import {
@@ -64,7 +63,10 @@ import {
   nativeOwnerBinaryPath,
   nativeOwnerBinarySha256,
 } from "./helpers/native-owner-binary.js";
-import { createOwnerService } from "./helpers/native-owner-ledger.js";
+import {
+  createOwnerService,
+  seedOwnerLedger,
+} from "./helpers/native-owner-ledger.js";
 import {
   makeMidgardTxOutput,
   makeOutRefCbor,
@@ -191,10 +193,7 @@ let directory: string;
 beforeAll(async () => {
   directory = await mkdtemp(join(tmpdir(), "midgard-commit-material-"));
   const levelPath = join(directory, "ledger");
-  const seed = new Level<string, unknown>(levelPath, { valueEncoding: "json" });
-  await seed.open();
-  await seed.put("__root__", SDK.EMPTY_MERKLE_TREE_ROOT);
-  await seed.close();
+  await seedOwnerLedger(levelPath, SDK.EMPTY_MERKLE_TREE_ROOT);
   native = await createOwnerService(levelPath, {
     binaryPath: nativeOwnerBinaryPath,
     binarySha256: nativeOwnerBinarySha256(),

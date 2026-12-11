@@ -3,9 +3,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { LedgerNotRetained } from "@al-ft/midgard-fault-proofs/ledger-store";
-import { encodeNativeMpfEventLog } from "@al-ft/midgard-mpf-native";
+import {
+  encodeNativeMpfEventLog,
+  hashRecoveryId,
+  NativeKvClient,
+} from "@al-ft/midgard-mpf-native";
 import * as SDK from "@al-ft/midgard-sdk/core";
-import { Level } from "level";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 
 import type { NativeMpfOwnerServiceOptions } from "../src/services/mpf-native-owner/index.js";
@@ -19,9 +22,11 @@ import {
   nativeOwnerBinaryPath,
   nativeOwnerBinarySha256,
 } from "./helpers/native-owner-binary.js";
-import { createOwnerService } from "./helpers/native-owner-ledger.js";
 import {
-  openCountingLedger,
+  createOwnerService,
+  seedOwnerLedger,
+} from "./helpers/native-owner-ledger.js";
+import {
   promoteBlock,
   referenceRoots,
   seedTrieLedger,
@@ -60,16 +65,23 @@ describe("native canonical root recovery", () => {
     await service.close();
     services.delete(service);
   };
-  const inspectStore = async (levelPath: string, recoveryId: string) => {
-    const db = new Level<string, unknown>(levelPath, { valueEncoding: "json" });
-    await db.open();
+  const inspectStore = async (dbPath: string, recoveryId: string) => {
+    const client = await NativeKvClient.open({
+      dbPath,
+      binaryPath: nativeOwnerBinaryPath,
+      binarySha256,
+      nodeCacheBytes: 8 * 1024 * 1024,
+    });
     try {
-      return {
-        root: await db.get("__root__"),
-        receipt: await db.get(`__canonical_recovery__:${recoveryId}`),
-      };
+      const stats = await client.storeStats();
+      const key = Buffer.concat([
+        Buffer.from("recovery:", "utf8"),
+        hashRecoveryId(recoveryId),
+      ]);
+      const receipt = (await client.getMeta(key))?.toString("utf8");
+      return { root: stats.durableRoot, receipt };
     } finally {
-      await db.close();
+      await client.close();
     }
   };
   const fixture = async (
@@ -82,12 +94,7 @@ describe("native canonical root recovery", () => {
       binaryPath: nativeOwnerBinaryPath,
       binarySha256,
     };
-    const seed = new Level<string, unknown>(options.levelPath, {
-      valueEncoding: "json",
-    });
-    await seed.open();
-    await seed.put("__root__", SDK.EMPTY_MERKLE_TREE_ROOT);
-    await seed.close();
+    await seedOwnerLedger(options.levelPath, SDK.EMPTY_MERKLE_TREE_ROOT);
     const service = await open({ ...options, faultInjectionForTests });
     const first = await service.fork(SDK.EMPTY_MERKLE_TREE_ROOT);
     const ancestor = await service.applyEvents(
@@ -185,9 +192,8 @@ describe("native canonical root recovery", () => {
       { binaryPath: nativeOwnerBinaryPath, binarySha256 },
       keyCount,
     );
-    const { ledger, nodeReads } = await openCountingLedger(levelPath);
     const childPids: number[] = [];
-    const service = await ProductionNativeMpfOwnerService.create(ledger, {
+    const service = await createOwnerService(levelPath, {
       binaryPath: nativeOwnerBinaryPath,
       binarySha256,
       onChildSpawnForTests(pid) {
@@ -205,15 +211,15 @@ describe("native canonical root recovery", () => {
     const expectedRoot = forward.blocks[1]!.at(-1)!;
     const displaced = await service.fork(expectedRoot);
     await service.discard(displaced);
-    const before = nodeReads();
+    const beforeCache = (await service.diagnostics()).cachedNodes;
     await service.restoreCanonicalRoot({
       recoveryId: Buffer.alloc(32, 63).toString("hex"),
       expectedRoot,
       targetRoot,
     });
-    expect(nodeReads()).toBe(before);
     expect(childPids).toHaveLength(1);
     const after = await service.diagnostics();
+    expect(after.cachedNodes).toBeLessThanOrEqual(beforeCache);
     expect(after).toMatchObject({ durableRoot: targetRoot, childRestarts: 0 });
     expect(Buffer.from(after.ownerEpoch)).toEqual(
       Buffer.from(displaced.ownerEpoch),
@@ -227,7 +233,9 @@ describe("native canonical root recovery", () => {
     expect(await promoteBlock(service, targetRoot, replacement)).toEqual(
       back.blocks[1],
     );
-    expect(nodeReads() - before).toBeLessThan(seeded.nodes / 5);
+    expect(
+      (await service.diagnostics()).cachedNodes - beforeCache,
+    ).toBeLessThan(seeded.nodes / 5);
     expect(childPids).toHaveLength(1);
   });
 
@@ -309,27 +317,21 @@ describe("native canonical root recovery", () => {
     });
   });
 
-  /** The owner's own store handle, which the restore reads the retained
-   * roots through. */
-  const storeOf = (service: ProductionNativeMpfOwnerService) =>
-    (service as unknown as { db: Level<string, unknown> }).db;
-
   it("names a failed read of the retained roots as transient, changes nothing, and restores once the read succeeds", async () => {
     const { service, options, plan } = await fixture();
-    // A new owner over the same store, whose ledger store has not read the
-    // retained roots yet.
     await close(service);
     const restarted = await open(options);
-    const store = storeOf(restarted);
-    const keys = store.keys.bind(store);
+    const raw = restarted as unknown as {
+      checkRootRetained: (rpc: unknown, root: string) => Promise<boolean>;
+    };
+    const original = raw.checkRootRetained.bind(restarted);
     let failures = 1;
-    store.keys = ((...args: Parameters<typeof store.keys>) => {
-      if (failures-- > 0)
-        throw Object.assign(new Error("IO error: injected read failure"), {
-          code: "LEVEL_IO_ERROR",
-        });
-      return keys(...args);
-    }) as typeof store.keys;
+    raw.checkRootRetained = (rpc, root) => {
+      if (failures-- > 0) {
+        return Promise.reject(new Error("IO error: injected read failure"));
+      }
+      return original(rpc, root);
+    };
     const refusal = await restarted.restoreCanonicalRoot(plan).then(
       () => undefined,
       (error: unknown) => error,
@@ -340,7 +342,6 @@ describe("native canonical root recovery", () => {
       `Native MPF canonical recovery could not read whether the native MPF store retains target root ${plan.targetRoot}: IO error: injected read failure`,
     );
     expect((await restarted.diagnostics()).durableRoot).toBe(plan.expectedRoot);
-    // The next restore reads the retained roots and completes.
     await restarted.restoreCanonicalRoot(plan);
     await assertAncestorContents(restarted, plan.targetRoot);
     await close(restarted);

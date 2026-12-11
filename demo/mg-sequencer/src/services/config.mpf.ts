@@ -1,10 +1,11 @@
+import { NATIVE_MPF_OWNER_DEFAULT_CAPS } from "@al-ft/midgard-mpf-native";
 import { Config } from "effect";
 
 import { ledgerSnapshotPeersConfig } from "./config.ledger-snapshot-peers.js";
 import { positiveSafeIntegerConfig, stringConfig } from "./config.parse.js";
 
-const NATIVE_MAX_FRAME_BYTES = 64 * 1024 * 1024;
-const NATIVE_MAX_CHUNK_BYTES = 16 * 1024 * 1024;
+const NATIVE_MAX_FRAME_BYTES = NATIVE_MPF_OWNER_DEFAULT_CAPS.maxFrameBytes;
+const NATIVE_MAX_CHUNK_BYTES = NATIVE_MPF_OWNER_DEFAULT_CAPS.maxChunkBytes;
 
 /**
  * The ledger's Merkle Patricia forests: the root build, the ledger database

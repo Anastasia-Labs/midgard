@@ -4,7 +4,11 @@ import type {
   NodeHash,
   StoredNode,
 } from "@al-ft/midgard-fault-proofs/ledger-store";
-import { encodeScratchRootRequest } from "@al-ft/midgard-mpf-native";
+import {
+  encodeScratchRootRequest,
+  type NativeMpfWitnessMode,
+  type NativeMpfWitnessResult,
+} from "@al-ft/midgard-mpf-native";
 
 import {
   type NativeMpfApplyResult,
@@ -47,6 +51,28 @@ export class NativeMpfWorkerPortClient implements NativeMpfOwnerClient {
       handle,
       eventLog,
     }) as Promise<NativeMpfApplyResult>;
+  }
+
+  public applyIncremental(
+    handle: NativeMpfGenerationHandle,
+    eventLog: Uint8Array,
+  ): Promise<NativeMpfApplyResult> {
+    return this.request("applyIncremental", {
+      handle,
+      eventLog,
+    }) as Promise<NativeMpfApplyResult>;
+  }
+
+  public proveWitness(
+    root: string,
+    key: Buffer,
+    mode: NativeMpfWitnessMode = "auto",
+  ): Promise<NativeMpfWitnessResult> {
+    return this.request("proveWitness", {
+      root,
+      key,
+      mode,
+    }) as Promise<NativeMpfWitnessResult>;
   }
 
   public async discard(handle: NativeMpfGenerationHandle): Promise<void> {

@@ -2,14 +2,16 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import * as SDK from "@al-ft/midgard-sdk/core";
+import {
+  encodeNativeMpfEventLog,
+  NATIVE_MPF_EMPTY_ROOT,
+  NativeKvClient,
+} from "@al-ft/midgard-mpf-native";
 import blake2b from "blake2b";
 import { Effect } from "effect";
-import { Level } from "level";
 
 import { setMpfScratchBuild } from "../mpf/engine-config.js";
 import type { MpfReplayCorpusBlock } from "../mpf/replay-corpus.js";
-import { MidgardMpf } from "../mpf/store.midgard-mpf.js";
 import type { NativeMpfBuildContext } from "../mpf/transition-trace.apply-trace-ledger-ops-to-mpf.js";
 import { buildNativeRootProbe } from "../mpf/transition-trace.build-native-root-probe.js";
 import { openNativeOwnerLedger } from "../services/mpf-native-owner/service.open-ledger.js";
@@ -24,58 +26,38 @@ import {
 
 const seedNativeOwnerFixture = async ({
   block,
-  scratchBuild,
-  levelPath,
+  dbPath,
+  nativeOwner,
 }: {
   readonly block: MpfReplayCorpusBlock;
-  readonly scratchBuild: "insert" | "fromlist";
-  readonly levelPath: string;
+  readonly dbPath: string;
+  readonly nativeOwner: MpfReplaySummary["nativeOwner"];
 }): Promise<string> => {
   const initial = block.initialLedgerEntries.map(decodeEntry);
-  const trieName = `${block.label}-architecture-g-${scratchBuild}-fixture`;
-  const ledger =
-    scratchBuild === "fromlist"
-      ? await Effect.runPromise(
-          MidgardMpf.createLevelFromListForBenchmark(
-            trieName,
-            levelPath,
-            initial,
-            { mode: "direct" },
-          ),
-        )
-      : await (async () => {
-          const empty = new Level<string, unknown>(levelPath, {
-            valueEncoding: "json",
-          });
-          try {
-            await empty.open();
-            await empty.put("__root__", SDK.EMPTY_MERKLE_TREE_ROOT);
-          } finally {
-            await empty.close();
-          }
-          const created = await Effect.runPromise(
-            MidgardMpf.create(trieName, levelPath),
-          );
-          try {
-            await Effect.runPromise(
-              created.applyBatch(
-                initial.map((entry) => ({
-                  type: "insert" as const,
-                  key: entry.key,
-                  value: entry.value,
-                })),
-              ),
-            );
-            return created;
-          } catch (error) {
-            await Effect.runPromise(created.close()).catch(() => undefined);
-            throw error;
-          }
-        })();
+  const client = await NativeKvClient.open({
+    dbPath,
+    binaryPath: nativeOwner.binaryPath,
+    binarySha256: nativeOwner.binarySha256,
+    nodeCacheBytes: 32 * 1024 * 1024,
+    initialRoot: NATIVE_MPF_EMPTY_ROOT,
+  });
   try {
-    return await Effect.runPromise(ledger.rootHex());
+    if (initial.length === 0) return NATIVE_MPF_EMPTY_ROOT;
+    const handle = await client.fork(NATIVE_MPF_EMPTY_ROOT);
+    await client.applyEvents(
+      handle,
+      encodeNativeMpfEventLog(NATIVE_MPF_EMPTY_ROOT, [
+        initial.map((entry) => ({
+          type: "insert" as const,
+          key: entry.key,
+          value: entry.value,
+        })),
+      ]),
+    );
+    const promoted = await client.promoteEpoch(handle);
+    return promoted.candidateRoot;
   } finally {
-    await Effect.runPromise(ledger.close());
+    await client.close();
   }
 };
 
@@ -101,8 +83,8 @@ export const replayArchitectureGOne = (
       try {
         const baseRoot = await seedNativeOwnerFixture({
           block,
-          scratchBuild,
-          levelPath,
+          dbPath: levelPath,
+          nativeOwner,
         });
         service = await ProductionNativeMpfOwnerService.create(
           // The replay builds no ledger that reads outputs.
