@@ -58,7 +58,7 @@ export const committeeQueueDerivation = (
         );
         if (decoded === null) continue;
         await tx.query(
-          `INSERT INTO ${COMMITTEE_QUEUE_TABLE} (tx_hash, output_index, kind, asset_name, node_key, next_key, header_hash, da_status, end_time_ms, block_time_ms, problems, datum, created_slot, created_height, created_tx_index, spent_slot) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)`,
+          `INSERT INTO ${COMMITTEE_QUEUE_TABLE} (tx_hash, output_index, kind, asset_name, node_key, next_key, header_hash, da_commitment, da_status, end_time_ms, block_time_ms, problems, datum, created_slot, created_height, created_tx_index, spent_slot) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)`,
           [
             outRef.txHash,
             outRef.index,
@@ -67,6 +67,7 @@ export const committeeQueueDerivation = (
             decoded.nodeKey,
             decoded.nextKey,
             decoded.headerHash,
+            decoded.daCommitment,
             decoded.daStatus,
             decoded.endTimeMs,
             decoded.blockTimeMs,

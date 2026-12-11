@@ -73,6 +73,7 @@ CREATE TABLE ${COMMITTEE_QUEUE_TABLE} (
   node_key text,
   next_key text,
   header_hash text,
+  da_commitment text,
   da_status text,
   end_time_ms ${int8},
   problems text NOT NULL,
@@ -88,6 +89,9 @@ CREATE INDEX ${COMMITTEE_QUEUE_TABLE}_created ON ${COMMITTEE_QUEUE_TABLE} (creat
 CREATE INDEX ${COMMITTEE_QUEUE_TABLE}_spent ON ${COMMITTEE_QUEUE_TABLE} (spent_slot);
 CREATE INDEX ${COMMITTEE_QUEUE_TABLE}_header ON ${COMMITTEE_QUEUE_TABLE} (header_hash);
 CREATE INDEX ${COMMITTEE_QUEUE_TABLE}_live ON ${COMMITTEE_QUEUE_TABLE} (created_slot) WHERE spent_slot IS NULL;
+-- The root rows and the rows the node could not decode: the responder finds
+-- the root here, and retention asks here whether an undecodable row is stored.
+CREATE INDEX ${COMMITTEE_QUEUE_TABLE}_not_node ON ${COMMITTEE_QUEUE_TABLE} (kind) WHERE kind <> 'node';
 
 -- class: B; retention: the committee deletes a holder's row once no record it holds names the slot
 CREATE TABLE ${COMMITTEE_PINNED_BLOCKS_TABLE} (
