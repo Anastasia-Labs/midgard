@@ -2,8 +2,8 @@
 
 Status: Active
 
-Last reviewed: 2026-11-24 (owner node cache and RPC schema 2; one-shot WASM
-path removed).
+Last reviewed: 2026-12-11 (embedded `fjall` binary KV store, Epoch GC, Rayon
+PHAS roots, native witness generation, incremental staging, and raised bounds).
 
 This Rust crate supplies the native `architecture-g-owner` binary shared across
 `mg-sequencer`, `mg-node`, and `mg-challenger` via
@@ -15,8 +15,31 @@ The mg-sequencer suite replays the adversarial corpus against it:
 `node scripts/contrib.mjs test --package mg-sequencer --file tests/mpf-differential.test.ts`
 from the repository root.
 
-The binary runs only as the node's child, `architecture-g-owner --rpc`, and
-speaks the RPC below on stdin/stdout.
+The binary runs in three CLI modes:
+
+- `architecture-g-owner --rpc` — stateless RPC mode (for `BuildScratchRoot` and
+  external storage adapters).
+- `architecture-g-owner --rpc --db <dir>` — KV-backed RPC mode owning a
+  persistent pure-Rust `fjall` LSM binary KV store at `<dir>`, eliminating
+  `NeedNodes` / `ProvideNodes` / `PromotionChunk` round-trips.
+- `architecture-g-owner --inspect-root <dir>` — offline inspection printing the
+  durable 64-hex root (exits with code 3 if uninitialized).
+
+## Embedded binary KV store & Epoch GC
+
+In `--db <dir>` mode, `KvStore` (`src/storage/`) persists partitioned binary
+keyspaces directly inside `architecture-g-owner` using `fjall` (pure Rust LSM):
+
+- `nodes`: raw 32-byte BLAKE2b hash → `[last_written_epoch:u64 LE | kind:u8 | packed_prefix | payload]`
+- `utxos`: raw out-ref bytes → raw output CBOR bytes
+- `roots`, `epochs`, `created_by_epoch`, `retired_by_epoch`, `side_created`, `meta`
+
+`PromoteEpoch` atomically persists only newly created reachable nodes and records
+replaced nodes under a monotonic epoch ID in one synced `WriteBatch` (zero
+per-child refcounts). `PruneBeforeEpoch` and `RetainRoots` delete retired nodes
+only when `last_written_epoch < retire_epoch`, guaranteeing content-addressed
+node resurrection safety across epochs and arbitrary nested `RewindToRoot`
+rollbacks.
 
 ## Owner node cache
 
@@ -61,7 +84,7 @@ All integers are little-endian. A frame is `length:u32` (bytes after this
 field), then `MGRP`, `schema:u16 = 2`, `kind:u16`, `request_id:u64`,
 `owner_epoch[16]`, `payload_length:u32`, the payload, and a 32-byte
 BLAKE2b-256 digest of `MIDGARD-MPF-OWNER-RPC-V2` followed by every frame byte
-from the magic to the end of the payload. Frames are at most 64 MiB, and
+from the magic to the end of the payload. Frames are at most 256 MiB, and
 `ProvideNodes` and `PromotionChunk` payloads at most 16 MiB. Any request may
 be answered with
 `Error = 23`, whose payload is a UTF-8 message.
@@ -72,10 +95,21 @@ be answered with
 | `SetRoot = 3`             | `Ready = 6`                                        |
 | `Fork = 7`                | `Forked = 8`                                       |
 | `ApplyEvents = 9`         | `NeedNodes = 24` or `Applied = 10`                 |
+| `ApplyIncremental = 37`   | `Applied = 10` (KV mode, atomic per-call rollback) |
 | `ProvideNodes = 25`       | `NodesProvided = 26`                               |
 | `Discard = 11`            | `Discarded = 12`                                   |
 | `PreparePromotion = 13`   | `PromotionChunk = 14`..., then `PromotionEnd = 15` |
 | `PromotionCommitted = 16` | `PromotionCommitted = 16`                          |
+| `PromoteEpoch = 29`       | `EpochPromoted = 30` (KV mode)                     |
+| `RewindToRoot = 31`       | `RootRewound = 32` (KV mode)                       |
+| `PruneBeforeEpoch = 33`   | `EpochPruned = 34` (KV mode)                       |
+| `RetainRoots = 35`        | `RootsRetained = 36` (KV mode)                     |
+| `ProveWitness = 39`       | `WitnessProof = 40` (KV mode, Aiken Plutus CBOR)   |
+| `ReadNodes = 41`          | `NodesRead = 42` (KV mode)                         |
+| `AdoptRoot = 43`          | `RootAdopted = 44` (KV mode)                       |
+| `UtxoOp = 45`             | `UtxoResult = 46` (KV mode)                        |
+| `MetaOp = 47`             | `MetaResult = 48` (KV mode)                        |
+| `BuildScratchRoot = 27`   | `ScratchRoot = 28` (Rayon-parallel PHAS root)      |
 | `Diagnostics = 17`        | `DiagnosticsResult = 18`                           |
 | `Ping = 19`               | `Pong = 20` (payload echoed)                       |
 | `Shutdown = 21`           | `ShutdownAck = 22`                                 |
@@ -135,8 +169,8 @@ an empty value) and delete is kind 2 with a zero value length.
 
 ## Bounds
 
-The event stream's own caps may only tighten the absolute limits: 100,000
-events, 400,000 ops and 512 MiB per stream. An apply's arena holds at most
-1,000,000 nodes. Every length uses checked parsing. Inserting a present key or
-deleting an absent one fails the whole `ApplyEvents`, and the generation stays
-unapplied.
+The event stream's own caps may only tighten the absolute limits: 250,000
+events, 1,000,000 ops and 512 MiB per stream. An apply's arena holds at most
+4,000,000 nodes. Every length uses checked parsing. Inserting a present key or
+deleting an absent one fails the whole `ApplyEvents` (or rolls back the failed
+`ApplyIncremental` batch atomically).

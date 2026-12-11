@@ -1,4 +1,8 @@
-import { type ChildProcessWithoutNullStreams, spawn } from "node:child_process";
+import {
+  type ChildProcessWithoutNullStreams,
+  execFile,
+  spawn,
+} from "node:child_process";
 import { createHash, timingSafeEqual } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
@@ -79,6 +83,44 @@ export const assertPinnedOwnerBinary = async (
   }
 };
 
+export const inspectNativeKvRoot = (
+  dbPath: string,
+  binaryPath = defaultNativeMpfOwnerBinaryPath(),
+): Promise<string | undefined> =>
+  new Promise((resolve, reject) => {
+    execFile(
+      binaryPath,
+      ["--inspect-root", dbPath],
+      { encoding: "utf8", timeout: 15_000 },
+      (error, stdout, stderr) => {
+        if (error !== null) {
+          const code = (error as { code?: unknown }).code;
+          if (code === 3) {
+            resolve(undefined);
+            return;
+          }
+          reject(
+            new Error(
+              `Native MPF KV inspect-root failed: ${stderr.trim() || error.message}`,
+              { cause: error },
+            ),
+          );
+          return;
+        }
+        const trimmed = stdout.trim();
+        if (!/^[0-9a-f]{64}$/.test(trimmed)) {
+          reject(
+            new Error(
+              `Native MPF KV inspect-root returned malformed root: ${trimmed}`,
+            ),
+          );
+          return;
+        }
+        resolve(trimmed);
+      },
+    );
+  });
+
 export class NativeChildRpc {
   private readonly child: ChildProcessWithoutNullStreams;
   private readonly decoder: NativeMpfRpcFrameDecoder;
@@ -96,12 +138,14 @@ export class NativeChildRpc {
     private readonly maxFrameBytes: number,
     private readonly timeoutMs: number,
     onChildSpawnForTests?: (pid: number) => void,
+    dbPath?: string,
   ) {
     this.decoder = new NativeMpfRpcFrameDecoder(
       midgardBlake2b256,
       maxFrameBytes,
     );
-    this.child = spawn(binaryPath, ["--rpc"], {
+    const args = dbPath !== undefined ? ["--rpc", "--db", dbPath] : ["--rpc"];
+    this.child = spawn(binaryPath, args, {
       stdio: ["pipe", "pipe", "pipe"],
     });
     if (this.child.pid !== undefined) onChildSpawnForTests?.(this.child.pid);
@@ -328,6 +372,18 @@ export class NativeChildRpc {
     this.failureHandler?.(error);
   }
 
+  public unref(): void {
+    this.child.unref();
+    for (const stream of [
+      this.child.stdin,
+      this.child.stdout,
+      this.child.stderr,
+    ]) {
+      const candidate = stream as unknown as { unref?: () => void };
+      candidate.unref?.();
+    }
+  }
+
   public async close(): Promise<void> {
     if (this.closed) return;
     await this.request(
@@ -365,9 +421,10 @@ export const startNativeChild = async ({
     readonly maxFrameBytes: number;
     readonly requestTimeoutMs: number;
     readonly nodeCacheBytes: number;
+    readonly dbPath?: string;
     readonly onChildSpawnForTests?: (pid: number) => void;
   };
-  readonly root: string;
+  readonly root?: string;
 }): Promise<NativeChildRpc> => {
   if (options.skipBinaryHashCheck !== true) {
     await assertPinnedOwnerBinary(options.binaryPath, options.binarySha256);
@@ -378,10 +435,13 @@ export const startNativeChild = async ({
     options.maxFrameBytes,
     options.requestTimeoutMs,
     options.onChildSpawnForTests,
+    options.dbPath,
   );
   try {
     await rpc.handshake(options.nodeCacheBytes);
-    await setChildRoot(rpc, root);
+    if (root !== undefined) {
+      await setChildRoot(rpc, root);
+    }
     return rpc;
   } catch (error) {
     await rpc.close().catch(() => undefined);

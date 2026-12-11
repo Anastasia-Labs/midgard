@@ -30,13 +30,15 @@ const assertDigest = (value: Uint8Array): Buffer => {
   return digest;
 };
 
-// Kinds 4 and 5 were schema 1's load messages and are not reused.
+// Kinds 4 and 5 were schema 1's load messages and are not reused; kind 38 is unused.
 const isKnownKind = (value: number): boolean =>
   Number.isSafeInteger(value) &&
   ((value >= Number(NativeMpfRpcKind.Hello) &&
     value <= Number(NativeMpfRpcKind.SetRoot)) ||
     (value >= Number(NativeMpfRpcKind.Ready) &&
-      value <= Number(NativeMpfRpcKind.ScratchRoot)));
+      value <= Number(NativeMpfRpcKind.ApplyIncremental)) ||
+    (value >= Number(NativeMpfRpcKind.ProveWitness) &&
+      value <= Number(NativeMpfRpcKind.MetaResult)));
 
 const assertKind: (value: number) => asserts value is NativeMpfRpcKind = (
   value,

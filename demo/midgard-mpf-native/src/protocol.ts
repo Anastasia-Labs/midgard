@@ -11,16 +11,16 @@ export const NATIVE_MPF_RPC_DIGEST_DOMAIN = "MIDGARD-MPF-OWNER-RPC-V2" as const;
 export const NATIVE_MPF_REPLAY_SCHEMA = 1 as const;
 
 export const NATIVE_MPF_OWNER_DEFAULT_CAPS = {
-  maxFrameBytes: 64 * 1024 * 1024,
+  maxFrameBytes: 256 * 1024 * 1024,
   maxChunkBytes: 16 * 1024 * 1024,
-  maxGeneratedNodes: 1_000_000,
+  maxGeneratedNodes: 4_000_000,
   maxGeneratedBytes: 1024 * 1024 * 1024,
-  maxEvents: 100_000,
-  maxOps: 400_000,
+  maxEvents: 250_000,
+  maxOps: 1_000_000,
   maxActiveGenerations: 2,
   handshakeTimeoutMs: 5_000,
   requestTimeoutMs: 120_000,
-  applyTimeoutMs: 30_000,
+  applyTimeoutMs: 60_000,
   promotionTimeoutMs: 120_000,
   shutdownTimeoutMs: 10_000,
 } as const;
@@ -58,6 +58,25 @@ export const enum NativeMpfRpcKind {
   NodesProvided = 26,
   BuildScratchRoot = 27,
   ScratchRoot = 28,
+  PromoteEpoch = 29,
+  EpochPromoted = 30,
+  RewindToRoot = 31,
+  RootRewound = 32,
+  PruneBeforeEpoch = 33,
+  EpochPruned = 34,
+  RetainRoots = 35,
+  RootsRetained = 36,
+  ApplyIncremental = 37,
+  ProveWitness = 39,
+  WitnessProof = 40,
+  ReadNodes = 41,
+  NodesRead = 42,
+  AdoptRoot = 43,
+  RootAdopted = 44,
+  UtxoOp = 45,
+  UtxoResult = 46,
+  MetaOp = 47,
+  MetaResult = 48,
 }
 
 export type NativeMpfRpcFrame = {
@@ -107,9 +126,21 @@ export type NativeMpfOwnerDiagnostics = {
   readonly childRestarts: number;
 };
 
+export type NativeMpfWitnessMode = "auto" | "membership" | "non-membership";
+
+export type NativeMpfWitnessResult = {
+  readonly found: boolean;
+  readonly value?: Buffer;
+  readonly proofCbor: Buffer;
+};
+
 export interface NativeMpfOwnerClient {
   fork(baseRoot: string): Promise<NativeMpfGenerationHandle>;
   applyEvents(
+    handle: NativeMpfGenerationHandle,
+    eventLog: Uint8Array,
+  ): Promise<NativeMpfApplyResult>;
+  applyIncremental?(
     handle: NativeMpfGenerationHandle,
     eventLog: Uint8Array,
   ): Promise<NativeMpfApplyResult>;
@@ -118,6 +149,12 @@ export interface NativeMpfOwnerClient {
   buildScratchRoot?(
     entries: readonly { readonly key: Buffer; readonly value: Buffer }[],
   ): Promise<string>;
+  /** Native MPF inclusion / non-inclusion proof generation from a retained root. */
+  proveWitness?(
+    root: string,
+    key: Buffer,
+    mode?: NativeMpfWitnessMode,
+  ): Promise<NativeMpfWitnessResult>;
 }
 
 export type NativeMpfCanonicalRootRecovery = Readonly<{
