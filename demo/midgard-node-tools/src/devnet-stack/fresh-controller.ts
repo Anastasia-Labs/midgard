@@ -26,7 +26,7 @@ import {
   runtimeDistTargets,
 } from "./dist-freshness.js";
 import { liveFurtherNodes } from "./further-nodes.js";
-import type { Layout } from "./layout.js";
+import { assertCardanoSocketPathLength, type Layout } from "./layout.js";
 import { acquireLock, lockOwner } from "./lock.js";
 import { supervisorPaths } from "./services.js";
 import {
@@ -321,6 +321,7 @@ export const upDeps = (
   return {
     codeStamp: () => codeStamp(runtimeDistTargets(layout)),
     validateEnvironment: async () => {
+      assertCardanoSocketPathLength(layout);
       preflight?.();
       await validateEnvironment(controllerLogs);
     },

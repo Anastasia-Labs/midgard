@@ -92,6 +92,31 @@ export const makeLayout = (runDir: string) => {
   };
 };
 
+/**
+ * Safe byte cap for `cardano/ipc/node.socket` (Linux `sockaddr_un.sun_path` is
+ * 108 bytes including NUL; matches `HTTP_SOCKET_PATH` in `mg-sequencer`).
+ */
+export const MAX_CARDANO_SOCKET_PATH_BYTES = 100;
+
+/**
+ * Fails fast before building or generating L1 if `--run-dir` yields a Cardano
+ * Unix socket path that exceeds Linux's `sun_path` limit.
+ */
+export const assertCardanoSocketPathLength = (
+  layout: Pick<Layout, "runDir" | "cardanoSocket">,
+): void => {
+  const byteLength = Buffer.byteLength(layout.cardanoSocket, "utf8");
+  if (byteLength <= MAX_CARDANO_SOCKET_PATH_BYTES) return;
+  const suffixBytes = byteLength - Buffer.byteLength(layout.runDir, "utf8");
+  const maxRunDirBytes = Math.max(
+    1,
+    MAX_CARDANO_SOCKET_PATH_BYTES - suffixBytes,
+  );
+  throw new Error(
+    `Cardano Unix socket path ${layout.cardanoSocket} is ${byteLength.toString()} bytes, exceeding the ${MAX_CARDANO_SOCKET_PATH_BYTES.toString()}-byte limit (Linux sun_path max is 108 bytes); pass a shorter --run-dir (at most ${maxRunDirBytes.toString()} UTF-8 bytes)`,
+  );
+};
+
 export const ISOLATED_CHAIN_POSTGRES_TUNING_KEYS = [
   "MIDGARD_ISOLATED_CHAIN_POSTGRES_MAX_CONNECTIONS",
   "MIDGARD_ISOLATED_CHAIN_POSTGRES_SHARED_BUFFERS",

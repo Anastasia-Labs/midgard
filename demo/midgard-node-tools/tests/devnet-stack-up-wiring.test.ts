@@ -15,8 +15,14 @@ import {
   runLockPaths,
   type Spawner,
   type UpDeps,
+  upDeps,
   type UpOptions,
 } from "../src/devnet-stack/fresh-controller.js";
+import {
+  assertCardanoSocketPathLength,
+  makeLayout,
+  MAX_CARDANO_SOCKET_PATH_BYTES,
+} from "../src/devnet-stack/layout.js";
 import { processStartTime } from "../src/devnet-stack/lock.js";
 
 const dirs: string[] = [];
@@ -203,5 +209,47 @@ describe("run locks of journey and drill", () => {
     expect(() => refuseWhileBuilding(buildLock, "drill")).toThrow(
       `drill refuses to start while up (pid ${owner}) may rebuild this run's dists (${buildLock})`,
     );
+  });
+});
+
+describe("devnet-stack Cardano socket sun_path guard", () => {
+  const socketSuffix = "/cardano/ipc/node.socket";
+  const maxRunDirBytes =
+    MAX_CARDANO_SOCKET_PATH_BYTES - Buffer.byteLength(socketSuffix, "utf8");
+
+  it("allows a socket path right at the 100-byte limit and rejects 101+ bytes", () => {
+    const exactRunDir = `/${"a".repeat(maxRunDirBytes - 1)}`;
+    const exactLayout = makeLayout(exactRunDir);
+    expect(Buffer.byteLength(exactLayout.cardanoSocket, "utf8")).toBe(
+      MAX_CARDANO_SOCKET_PATH_BYTES,
+    );
+    expect(() => assertCardanoSocketPathLength(exactLayout)).not.toThrow();
+
+    const tooLongRunDir = `/${"a".repeat(maxRunDirBytes)}`;
+    const tooLongLayout = makeLayout(tooLongRunDir);
+    expect(Buffer.byteLength(tooLongLayout.cardanoSocket, "utf8")).toBe(
+      MAX_CARDANO_SOCKET_PATH_BYTES + 1,
+    );
+    expect(() => assertCardanoSocketPathLength(tooLongLayout)).toThrow(
+      new RegExp(
+        `${(MAX_CARDANO_SOCKET_PATH_BYTES + 1).toString()} bytes, exceeding the ${MAX_CARDANO_SOCKET_PATH_BYTES.toString()}-byte limit.*shorter --run-dir`,
+      ),
+    );
+  });
+
+  it("fails fast in upDeps.validateEnvironment before running preflight or host checks", async () => {
+    let preflightCalled = false;
+    const tooLongLayout = makeLayout(`/${"x".repeat(maxRunDirBytes)}`);
+    const deps = upDeps(
+      tooLongLayout,
+      async () => {},
+      () => {
+        preflightCalled = true;
+      },
+    );
+    await expect(deps.validateEnvironment()).rejects.toThrow(
+      "exceeding the 100-byte limit",
+    );
+    expect(preflightCalled).toBe(false);
   });
 });

@@ -9,7 +9,6 @@ import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 
 import { encodeMidgardProofSubmission } from "@al-ft/midgard-core/cek-proof";
-import { CML } from "@lucid-evolution/lucid";
 
 import { BenchmarkHttpClient } from "./lib/benchmark-http-client.mjs";
 import { runDeadlineBatchedSchedule } from "./lib/deadline-batched-schedule.mjs";
@@ -122,13 +121,17 @@ const submitEndpoint = envValue(
 const submitSocketPath =
   String(envValue("STRESS_SUBMIT_SOCKET_PATH", "")).trim() || null;
 
+const rawClientIpSpread = String(
+  envValue("STRESS_CLIENT_IP_SPREAD", ""),
+).trim();
+
 const clientIpSpread =
-  submitSocketPath === null
-    ? null
-    : Number(envValue("STRESS_CLIENT_IP_SPREAD", ""));
+  submitSocketPath !== null || rawClientIpSpread.length > 0
+    ? Number(rawClientIpSpread)
+    : null;
 
 const clientActiveMax =
-  submitSocketPath === null
+  clientIpSpread === null
     ? null
     : Number(envValue("STRESS_CLIENT_ACTIVE_MAX", ""));
 
@@ -287,7 +290,10 @@ const warmupSec = Number.parseFloat(envValue("STRESS_WARMUP_SEC", "0"));
 
 const cooldownSec = Number.parseFloat(envValue("STRESS_COOLDOWN_SEC", "3"));
 
-const drainTimeoutSec = 60;
+const drainTimeoutSec = parsePositiveFloatSetting(
+  "STRESS_DRAIN_TIMEOUT_SEC",
+  "60",
+);
 
 const waitForCommit =
   String(envValue("STRESS_WAIT_FOR_COMMIT", "false")).trim().toLowerCase() ===
@@ -622,14 +628,20 @@ const benchmarkHttpClient = () =>
     connections: httpConnections,
     pipelining: httpPipelining,
     timeoutMs: httpTimeoutMs,
-    ...(submitSocketPath === null
-      ? {}
-      : {
+    ...(submitSocketPath !== null
+      ? {
           socketPath: submitSocketPath,
           socketOrigin: submitEndpoint,
           clientSpread: clientIpSpread,
           clientActiveMax,
-        }),
+        }
+      : clientIpSpread !== null
+        ? {
+            localAddressOrigin: submitEndpoint,
+            clientSpread: clientIpSpread,
+            clientActiveMax,
+          }
+        : {}),
   });
 
 let httpClient = benchmarkHttpClient();
@@ -1010,9 +1022,7 @@ const ensureFanoutCandidates = async ({ candidates, minFeeA, minFeeB }) => {
         signer: source.signer,
         spendOutRefCbor: output.spendOutRefCbor,
         outputCbor: output.outputCbor,
-        lovelace: CML.TransactionOutput.from_cbor_bytes(output.outputCbor)
-          .amount()
-          .coin(),
+        lovelace: decodeCoin(output.outputCbor),
         outRefHex: output.outRefHex,
       })),
     );
@@ -1071,12 +1081,17 @@ const submitOne = async (
     return false;
   }
   const submittedAtMs = Date.now();
+  const dispatchedPerfMs = performance.now();
+  const scheduleSlipMs =
+    scheduledAtPerfMs === null
+      ? 0
+      : Math.max(0, dispatchedPerfMs - scheduledAtPerfMs);
   const scheduledAtMs =
     scheduledAtPerfMs === null
       ? submittedAtMs
-      : Math.round(submittedAtMs - (performance.now() - scheduledAtPerfMs));
+      : Math.round(submittedAtMs - (dispatchedPerfMs - scheduledAtPerfMs));
   if (scheduledAtPerfMs !== null) {
-    stage.scheduleLagMs.push(performance.now() - scheduledAtPerfMs);
+    stage.scheduleLagMs.push(scheduleSlipMs);
   }
   stage.sentStarts += 1;
   const submittedResult = await submitTxHex(tx.txHex, {
@@ -1088,10 +1103,7 @@ const submitOne = async (
     txHash: tx.txIdHex,
     scheduledAtMs,
     submittedAtMs,
-    scheduleSlipMs:
-      scheduledAtPerfMs === null
-        ? 0
-        : Math.max(0, performance.now() - scheduledAtPerfMs),
+    scheduleSlipMs,
     latencyMs: submittedResult.latencyMs ?? 0,
     statusCode: submittedResult.status ?? null,
     responseTxId: submittedResult.responseTxId ?? null,

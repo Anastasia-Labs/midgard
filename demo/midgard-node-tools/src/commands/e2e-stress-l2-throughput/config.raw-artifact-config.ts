@@ -18,6 +18,18 @@ const rawArtifactConfig = (config: E2EL2StressConfig) => ({
   feeHeadroomLovelace: config.feeHeadroomLovelace.toString(10),
   nodeEndpoint: config.nodeEndpoint,
   readEndpoint: config.readEndpoint,
+  ...(config.metricsEndpoint === undefined
+    ? {}
+    : { metricsEndpoint: config.metricsEndpoint }),
+  ...(config.challengerEndpoint === undefined
+    ? {}
+    : { challengerEndpoint: config.challengerEndpoint }),
+  ...(config.mgNodeProjectionDbPath === undefined
+    ? {}
+    : { mgNodeProjectionDbPath: config.mgNodeProjectionDbPath }),
+  ...(config.verifyMgNodeInclusions === true
+    ? { verifyMgNodeInclusions: true }
+    : {}),
   corpusPath: config.corpusPath ?? null,
   corpusSliceId: config.corpusSliceId,
   targetRateTps: config.targetRateTps,

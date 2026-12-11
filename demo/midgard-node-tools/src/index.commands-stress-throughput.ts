@@ -10,11 +10,9 @@ import {
   ToolMidgardContractServices,
   writeJson,
 } from "mg-sequencer/commands/cli-runtime";
-import {
-  DEFAULT_WALLET_SEED_ENV,
-  defaultMidgardNodeEndpoint,
-} from "mg-sequencer/commands/command-utils";
+import { DEFAULT_WALLET_SEED_ENV } from "mg-sequencer/commands/command-utils";
 import * as SubmitL2Transfer from "mg-sequencer/commands/submit-l2-transfer";
+import { PendingBlockFinalizationsDB } from "mg-sequencer/database/index";
 import * as Services from "mg-sequencer/services/index";
 
 import * as E2EStressL2ThroughputCommand from "./commands/e2e-stress-l2-throughput/index.js";
@@ -37,16 +35,31 @@ export const registerStressThroughputCommand = (program: Command): void => {
     )
     .option(
       "--endpoint <url>",
-      "Sequencer HTTP endpoint the drill submits to",
-      defaultMidgardNodeEndpoint(),
+      "Submission HTTP endpoint (defaults to MIDGARD_NODE_URL / sequencer for non-mg-node routes; required explicitly or via --read-endpoint / MIDGARD_READ_URL for --route mg-node)",
     )
     .option(
       "--read-endpoint <url>",
       "mg-node HTTP endpoint /utxos and /tx-status are read from (default: MIDGARD_READ_URL, then --endpoint)",
     )
     .option(
+      "--metrics-endpoint <url>",
+      "Sequencer Prometheus /metrics URL for the open-loop engine (default: STRESS_METRICS_ENDPOINT)",
+    )
+    .option(
+      "--challenger-endpoint <url>",
+      "Optional mg-challenger operations HTTP endpoint (/readyz, /v1/status) to verify post-run health",
+    )
+    .option(
+      "--mg-node-projection-db <path>",
+      "Optional mg-node projection.sqlite path for exact read-only tx_inclusions reconciliation",
+    )
+    .option(
+      "--verify-mg-node-inclusions",
+      "Verify mg-node tx inclusions via batched POST /tx-status on --read-endpoint when --mg-node-projection-db is not provided",
+    )
+    .option(
       "--route <route>",
-      "Rehearsal drill route: public-ingress (closed-loop functional check through the TLS ingress as one client inside its limits) or node (open-loop node capacity run over the node's socket, rate limits on, load spread over synthetic clients)",
+      "Rehearsal drill route: public-ingress (closed-loop functional check through the TLS ingress as one client inside its limits), node (open-loop sequencer capacity run over its Unix socket), or mg-node (open-loop production-topology capacity run through mg-node over 127.1.x.1 loopback client spread)",
     )
     .option(
       "--node-socket <path>",
@@ -218,6 +231,10 @@ export const registerStressThroughputCommand = (program: Command): void => {
           E2EStressL2ThroughputCommand.parseE2EL2StressConfig({
             endpoint: options.endpoint,
             readEndpoint: options.readEndpoint,
+            metricsEndpoint: options.metricsEndpoint,
+            challengerEndpoint: options.challengerEndpoint,
+            mgNodeProjectionDbPath: options.mgNodeProjectionDb,
+            verifyMgNodeInclusions: options.verifyMgNodeInclusions === true,
             route: options.route,
             nodeSocket: options.nodeSocket,
             loadModel: options.loadModel,
@@ -312,6 +329,38 @@ export const registerStressThroughputCommand = (program: Command): void => {
                         Effect.provideService(SqlClient.SqlClient, sql),
                       ),
                     ),
+                  ...(stressConfig.mgNodeProjectionDbPath !== undefined
+                    ? {
+                        collectMgNodeReconciliation: async ({ txHashes }) =>
+                          E2EStressL2ThroughputCommand.collectMgNodeReconciliationFromSqlite(
+                            {
+                              dbPath: stressConfig.mgNodeProjectionDbPath!,
+                              txHashes,
+                            },
+                          ),
+                      }
+                    : stressConfig.verifyMgNodeInclusions === true
+                      ? {
+                          collectMgNodeReconciliation: async ({ txHashes }) =>
+                            await E2EStressL2ThroughputCommand.collectMgNodeReconciliationFromHttp(
+                              {
+                                readEndpoint: stressConfig.readEndpoint,
+                                txHashes,
+                              },
+                            ),
+                        }
+                      : {}),
+                  ...(stressConfig.challengerEndpoint === undefined
+                    ? {}
+                    : {
+                        collectChallengerReconciliation: async (input) =>
+                          await E2EStressL2ThroughputCommand.probeChallengerHealth(
+                            {
+                              endpoint: stressConfig.challengerEndpoint!,
+                              baseline: input?.baseline,
+                            },
+                          ),
+                      }),
                   collectGroundTruthMetrics: async ({
                     windowStart,
                     windowEnd,
@@ -357,7 +406,7 @@ export const registerStressThroughputCommand = (program: Command): void => {
                               sql<{
                                 readonly status: string;
                                 readonly count: bigint | number | string;
-                              }>`SELECT status, COUNT(*)::bigint AS count FROM pending_block_finalizations GROUP BY status ORDER BY status`,
+                              }>`SELECT status, COUNT(*)::bigint AS count FROM (SELECT ${PendingBlockFinalizationsDB.ownBlockStatusSql(sql, "pending")} AS status FROM pending_block_finalizations AS pending) AS derived GROUP BY status ORDER BY status`,
                             ],
                             { concurrency: "unbounded" },
                           );
@@ -396,9 +445,23 @@ export const registerStressThroughputCommand = (program: Command): void => {
             Effect.provide(stressCliLoggerLayer),
           ),
         );
-        writeJson(result.summary);
+        writeJson(
+          E2EStressL2ThroughputCommand.compactSummaryForStdout(result.summary),
+        );
         if (result.summary.status === "interrupted") {
           process.exitCode = 130;
+        } else if (
+          E2EStressL2ThroughputCommand.hasConfirmedReconciliationFailure(
+            result.summary.reconciliation,
+          ) ||
+          result.summary.classification === "silent_drop_detected" ||
+          result.summary.classification === "challenger_unhealthy" ||
+          result.summary.classification === "mg_node_reconciliation_failed" ||
+          result.summary.classification === "client_overloaded" ||
+          result.summary.classification === "corpus_exhausted" ||
+          result.summary.classification === "duplicate_submission"
+        ) {
+          process.exitCode = 1;
         }
       } catch (error) {
         failCli("e2e-stress-l2-throughput", error);

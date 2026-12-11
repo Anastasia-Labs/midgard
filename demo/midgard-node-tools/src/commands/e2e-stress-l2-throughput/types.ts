@@ -25,6 +25,11 @@ import {
 } from "../stress-stage-metrics.compute-metric-window.js";
 import { E2E_L2_STRESS_SUMMARY_SCHEMA_VERSION } from "./constants.js";
 import {
+  type E2EL2StressChallengerReconciliation,
+  type E2EL2StressMgNodeReconciliation,
+  type E2EL2StressReconciliation,
+} from "./reconciliation.js";
+import {
   type E2EL2StressRoute,
   type E2EL2StressRouteEvidence,
 } from "./route.js";
@@ -45,7 +50,10 @@ export type E2EL2StressClassification =
   | "observer_overloaded"
   | "client_overloaded"
   | "corpus_exhausted"
-  | "duplicate_submission";
+  | "duplicate_submission"
+  | "silent_drop_detected"
+  | "challenger_unhealthy"
+  | "mg_node_reconciliation_failed";
 export type E2EL2StressMeasurementPolicy = {
   readonly loadModel: E2EL2StressLoadModel;
   readonly workloadProfile: OpenLoopWorkloadProfile;
@@ -157,6 +165,7 @@ export type E2EL2StressSummary = {
   readonly submissionDurationMs: number;
   readonly durationMs: number;
   readonly metrics: StressMetrics;
+  readonly reconciliation?: E2EL2StressReconciliation;
   readonly groundTruth?: GroundTruthMetrics;
   readonly fingerprint?: EnvironmentFingerprint;
   readonly latencyMs: {
@@ -224,6 +233,14 @@ export type E2EL2StressConfig = {
    * serves them; the sequencer does not.
    */
   readonly readEndpoint: string;
+  /** Optional sequencer Prometheus `/metrics` URL passed to the open-loop engine. */
+  readonly metricsEndpoint?: string;
+  /** Optional `mg-challenger` operations HTTP endpoint (`/readyz`, `/v1/status`). */
+  readonly challengerEndpoint?: string;
+  /** Optional `mg-node` `projection.sqlite` path for read-only inclusion reconciliation. */
+  readonly mgNodeProjectionDbPath?: string;
+  /** Verify `mg-node` inclusions via `POST /tx-status` when no SQLite path is given. */
+  readonly verifyMgNodeInclusions?: boolean;
   readonly route?: E2EL2StressRoute;
   readonly corpusPath?: string;
   readonly corpusSliceId: string;
@@ -255,6 +272,10 @@ export type E2EL2StressConfig = {
 export type ParseE2EL2StressOptions = {
   readonly endpoint?: string;
   readonly readEndpoint?: string;
+  readonly metricsEndpoint?: string;
+  readonly challengerEndpoint?: string;
+  readonly mgNodeProjectionDbPath?: string;
+  readonly verifyMgNodeInclusions?: boolean;
   readonly route?: string;
   readonly nodeSocket?: string;
   readonly loadModel?: string;
@@ -308,6 +329,12 @@ export type E2EL2StressRuntime = {
   readonly collectStageMetricSources?: (input: {
     readonly txHashes: readonly string[];
   }) => Promise<StressStageMetricDbSources>;
+  readonly collectMgNodeReconciliation?: (input: {
+    readonly txHashes: readonly string[];
+  }) => Promise<E2EL2StressMgNodeReconciliation>;
+  readonly collectChallengerReconciliation?: (input?: {
+    readonly baseline?: E2EL2StressChallengerReconciliation;
+  }) => Promise<E2EL2StressChallengerReconciliation>;
   readonly collectGroundTruthMetrics?: (input: {
     readonly windowStart: string;
     readonly windowEnd: string;

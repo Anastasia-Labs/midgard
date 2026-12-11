@@ -20,22 +20,34 @@ export const canonicalEnginePaths = (
 });
 
 /**
- * The node route's engine settings: submissions go over the node's Unix
- * socket, spread over the synthetic clients the route sized, each with at
- * most the node's per-client requests in flight. The load generator shares
- * the node's host.
+ * Open-loop route settings for the stress engine:
+ * - `node`: submissions go over the sequencer's Unix socket with synthetic
+ *   `x-midgard-client-ip` spread.
+ * - `mg-node`: submissions go over loopback TCP to `mg-node`, bound to
+ *   distinct `127.1.x.1` / `127.2.x.1` source IPs.
  */
-const nodeRouteEngineEnv = (
+export const openLoopRouteEngineEnv = (
   config: E2EL2StressConfig,
-): Record<string, string> =>
-  config.route?.kind !== "node"
-    ? {}
-    : {
-        STRESS_SUBMIT_SOCKET_PATH: config.route.socketPath,
-        STRESS_CLIENT_IP_SPREAD: config.route.clientSpread.toString(),
-        STRESS_CLIENT_ACTIVE_MAX: config.route.clientActiveMax.toString(),
-        STRESS_LOADGEN_COHOSTED: "true",
-      };
+): Record<string, string> => {
+  if (config.route?.kind === "node") {
+    return {
+      STRESS_SUBMIT_SOCKET_PATH: config.route.socketPath,
+      STRESS_CLIENT_IP_SPREAD: config.route.clientSpread.toString(),
+      STRESS_CLIENT_ACTIVE_MAX: config.route.clientActiveMax.toString(),
+      STRESS_LOADGEN_COHOSTED: "true",
+    };
+  }
+  if (config.route?.kind === "mg-node") {
+    return {
+      // Clear any inherited sequencer Unix socket so mg-node runs always use TCP loopback spread.
+      STRESS_SUBMIT_SOCKET_PATH: "",
+      STRESS_CLIENT_IP_SPREAD: config.route.clientSpread.toString(),
+      STRESS_CLIENT_ACTIVE_MAX: config.route.clientActiveMax.toString(),
+      STRESS_LOADGEN_COHOSTED: "true",
+    };
+  }
+  return { STRESS_SUBMIT_SOCKET_PATH: "" };
+};
 
 export const runCanonicalEngineProcess = async ({
   config,
@@ -78,9 +90,12 @@ export const runCanonicalEngineProcess = async ({
           STRESS_CALIBRATION_DURATION_SEC: (
             config.noOpCalibrationDurationMs / 1000
           ).toString(),
+          ...(config.metricsEndpoint === undefined
+            ? {}
+            : { STRESS_METRICS_ENDPOINT: config.metricsEndpoint }),
           STRESS_CLIENT_SELF_CHECK: "false",
           STRESS_REQUIRE_METRIC_PRESENCE: "false",
-          ...nodeRouteEngineEnv(config),
+          ...openLoopRouteEngineEnv(config),
         },
       },
     );

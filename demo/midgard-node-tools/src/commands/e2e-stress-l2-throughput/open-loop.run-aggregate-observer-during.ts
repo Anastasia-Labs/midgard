@@ -5,6 +5,7 @@ import {
 } from "../stress-open-loop.js";
 import { type StressMetrics } from "../stress-stage-metrics.compute-metric-window.js";
 import { appendEvent } from "./artifact-files.js";
+import { type E2EL2StressReconciliation } from "./reconciliation.js";
 import { errorMessage } from "./runtime.js";
 import {
   type E2EL2StressClassification,
@@ -94,23 +95,109 @@ export const runAggregateObserverDuring = async <A>({
   }
 };
 
+const MAX_OPEN_LOOP_MISSED_START_RATIO = 0.001;
+
+export type MeasuredEngineStageStats = {
+  readonly inFlightHighWater?: number;
+  readonly scheduledStarts?: number;
+  readonly missedStarts?: number;
+  readonly missedStartRatio?: number;
+  readonly drainCompleted?: boolean;
+  readonly evaluationPassed?: boolean;
+  readonly evaluationReasons?: readonly string[];
+};
+
+export type EngineStageReportShape = {
+  readonly name?: string;
+  readonly inFlightHighWater?: number;
+  readonly scheduledStarts?: number;
+  readonly missedStarts?: number;
+  readonly missedStartRatio?: number;
+  readonly drain?: { readonly completed?: boolean } | null;
+  readonly evaluation?: {
+    readonly passed?: boolean;
+    readonly reasons?: readonly unknown[];
+  } | null;
+};
+
+export const extractMeasuredEngineStage = (
+  stages: readonly EngineStageReportShape[] | undefined,
+): MeasuredEngineStageStats | undefined => {
+  if (stages === undefined || stages.length === 0) return undefined;
+  const stage =
+    stages.find((entry) => entry.name === "measured-open") ??
+    stages[stages.length - 1];
+  if (stage === undefined) return undefined;
+  const evaluationReasons = Array.isArray(stage.evaluation?.reasons)
+    ? stage.evaluation.reasons.map(String)
+    : undefined;
+  return {
+    ...(typeof stage.inFlightHighWater === "number" &&
+    Number.isSafeInteger(stage.inFlightHighWater) &&
+    stage.inFlightHighWater >= 0
+      ? { inFlightHighWater: stage.inFlightHighWater }
+      : {}),
+    ...(typeof stage.scheduledStarts === "number" &&
+    Number.isSafeInteger(stage.scheduledStarts) &&
+    stage.scheduledStarts >= 0
+      ? { scheduledStarts: stage.scheduledStarts }
+      : {}),
+    ...(typeof stage.missedStarts === "number" &&
+    Number.isSafeInteger(stage.missedStarts) &&
+    stage.missedStarts >= 0
+      ? { missedStarts: stage.missedStarts }
+      : {}),
+    ...(typeof stage.missedStartRatio === "number" &&
+    Number.isFinite(stage.missedStartRatio) &&
+    stage.missedStartRatio >= 0
+      ? { missedStartRatio: stage.missedStartRatio }
+      : {}),
+    ...(typeof stage.drain?.completed === "boolean"
+      ? { drainCompleted: stage.drain.completed }
+      : {}),
+    ...(typeof stage.evaluation?.passed === "boolean"
+      ? { evaluationPassed: stage.evaluation.passed }
+      : {}),
+    ...(evaluationReasons === undefined ? {} : { evaluationReasons }),
+  };
+};
+
 export const classifyOpenLoopRun = ({
   metrics,
   submission,
   calibration,
   placement,
   observer,
+  reconciliation,
+  measuredStage,
 }: {
   readonly metrics: StressMetrics;
   readonly submission: OpenLoopSubmitSummary;
   readonly calibration?: NoOpCalibrationSummary;
   readonly placement: OpenLoopPlacementProof;
   readonly observer: AggregateObserverRunSummary;
+  readonly reconciliation?: E2EL2StressReconciliation;
+  readonly measuredStage?: MeasuredEngineStageStats;
 }): E2EL2StressClassification => {
+  const missedStarts = measuredStage?.missedStarts ?? 0;
+  const scheduledTotal =
+    (measuredStage?.scheduledStarts ?? submission.offeredCount) + missedStarts;
+  const missedStartRatio =
+    measuredStage?.missedStartRatio ??
+    (scheduledTotal > 0 ? missedStarts / scheduledTotal : 0);
+  const clientLagEvaluationFailure =
+    measuredStage?.evaluationPassed === false &&
+    (measuredStage.evaluationReasons ?? []).some(
+      (reason) =>
+        reason.startsWith("schedule_lag_p") ||
+        reason.startsWith("missed_start_ratio"),
+    );
   if (
     !placement.validForUpperBoundClaim ||
     calibration?.passed === false ||
-    submission.submittedOfferedRatio < 0.98
+    submission.submittedOfferedRatio < 0.98 ||
+    missedStartRatio > MAX_OPEN_LOOP_MISSED_START_RATIO ||
+    clientLagEvaluationFailure
   ) {
     return "client_overloaded";
   }
@@ -118,8 +205,28 @@ export const classifyOpenLoopRun = ({
     return "observer_overloaded";
   }
   if (
+    reconciliation !== undefined &&
+    reconciliation.drainCompleted !== false &&
+    reconciliation.silentlyDroppedCount > 0
+  ) {
+    return "silent_drop_detected";
+  }
+  if (
+    reconciliation?.challenger !== undefined &&
+    !reconciliation.challenger.healthy
+  ) {
+    return "challenger_unhealthy";
+  }
+  if (
+    reconciliation?.mgNode !== undefined &&
+    reconciliation.mgNode.notFoundCount > 0
+  ) {
+    return "mg_node_reconciliation_failed";
+  }
+  if (
     metrics.l2Admission.status !== "complete" ||
-    metrics.l2Admission.count < submission.submittedCount
+    metrics.l2Admission.count < submission.submittedCount ||
+    measuredStage?.evaluationPassed === false
   ) {
     return "validation_bottleneck";
   }

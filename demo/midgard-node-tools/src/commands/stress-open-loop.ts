@@ -1,4 +1,4 @@
-import { percentileOfUnsorted as percentile } from "mg-sequencer/percentile";
+import { percentileOfSorted as percentile } from "mg-sequencer/percentile";
 
 import type {
   OpenLoopCorpusRow,
@@ -125,11 +125,17 @@ export const summarizeOpenLoopSubmissions = ({
   readonly finishedAtIso: string;
 }): OpenLoopSubmitSummary => {
   const submittedCount = records.filter(
-    (record) => record.statusCode !== null && record.error === null,
+    (record) =>
+      record.statusCode !== null &&
+      record.statusCode >= 200 &&
+      record.statusCode < 300 &&
+      record.error === null,
   ).length;
   const failedCount = records.length - submittedCount;
   const durationMs = Math.max(1, finishedAtMs - startedAtMs);
-  const scheduleSlips = records.map((record) => record.scheduleSlipMs);
+  const sortedSlips = records
+    .map((record) => record.scheduleSlipMs)
+    .sort((left, right) => left - right);
   return {
     offeredCount,
     submittedCount,
@@ -144,10 +150,10 @@ export const summarizeOpenLoopSubmissions = ({
     submittedOfferedRatio:
       offeredCount === 0 ? 0 : submittedCount / offeredCount,
     scheduleSlipMs: {
-      p50: percentile(scheduleSlips, 0.5),
-      p95: percentile(scheduleSlips, 0.95),
-      p99: percentile(scheduleSlips, 0.99),
-      max: scheduleSlips.length === 0 ? 0 : Math.max(...scheduleSlips),
+      p50: percentile(sortedSlips, 0.5) ?? 0,
+      p95: percentile(sortedSlips, 0.95) ?? 0,
+      p99: percentile(sortedSlips, 0.99) ?? 0,
+      max: sortedSlips.length === 0 ? 0 : sortedSlips[sortedSlips.length - 1]!,
     },
   };
 };

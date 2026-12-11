@@ -13,6 +13,7 @@ import {
 } from "mg-sequencer/artifact-schema";
 
 import { parseLowerHex64 } from "./summary-artifact.assert-environment-fingerprint.js";
+import { type E2EL2StressTransaction } from "./types.js";
 
 const assertCorpusRow = (value: unknown, label: string): void => {
   const input = exactRecord(value, label, [
@@ -119,7 +120,17 @@ const assertOpenLoopSubmitSummary = (
     value,
     label,
     calibration ? [...baseKeys, ...calibrationKeys] : baseKeys,
-    calibration ? ["eventLoopUtilization"] : [],
+    calibration
+      ? [
+          "eventLoopUtilization",
+          "warmupRequestCount",
+          "warmupFailures",
+          "scheduledStarts",
+          "missedStarts",
+          "schedulingDurationMs",
+          "effectiveClientCapacity",
+        ]
+      : [],
   );
   nonNegativeInteger(input.offeredCount, `${label}.offeredCount`);
   nonNegativeInteger(input.submittedCount, `${label}.submittedCount`);
@@ -152,6 +163,55 @@ const assertOpenLoopSubmitSummary = (
       nonNegativeNumber(
         input.eventLoopUtilization,
         `${label}.eventLoopUtilization`,
+      );
+    }
+    if (input.warmupRequestCount !== undefined) {
+      nonNegativeInteger(
+        input.warmupRequestCount,
+        `${label}.warmupRequestCount`,
+      );
+    }
+    if (input.warmupFailures !== undefined) {
+      nonNegativeInteger(input.warmupFailures, `${label}.warmupFailures`);
+    }
+    if (input.scheduledStarts !== undefined) {
+      nonNegativeInteger(input.scheduledStarts, `${label}.scheduledStarts`);
+    }
+    if (input.missedStarts !== undefined) {
+      nonNegativeInteger(input.missedStarts, `${label}.missedStarts`);
+    }
+    if (input.schedulingDurationMs !== undefined) {
+      nonNegativeNumber(
+        input.schedulingDurationMs,
+        `${label}.schedulingDurationMs`,
+      );
+    }
+    if (input.effectiveClientCapacity !== undefined) {
+      const cap = exactRecord(
+        input.effectiveClientCapacity,
+        `${label}.effectiveClientCapacity`,
+        [
+          "observedMaxInFlight",
+          "workloadFloor",
+          "submitConcurrency",
+          "httpConnections",
+        ],
+      );
+      nonNegativeInteger(
+        cap.observedMaxInFlight,
+        `${label}.effectiveClientCapacity.observedMaxInFlight`,
+      );
+      nonNegativeInteger(
+        cap.workloadFloor,
+        `${label}.effectiveClientCapacity.workloadFloor`,
+      );
+      positiveInteger(
+        cap.submitConcurrency,
+        `${label}.effectiveClientCapacity.submitConcurrency`,
+      );
+      positiveInteger(
+        cap.httpConnections,
+        `${label}.effectiveClientCapacity.httpConnections`,
       );
     }
     nonNegativeNumber(input.cpuUserMicros, `${label}.cpuUserMicros`);
@@ -299,4 +359,66 @@ export const assertStressTransaction = (
   }
   nonNegativeInteger(input.workerIndex, `${label}.workerIndex`);
   nonEmptyString(input.walletSeedSource, `${label}.walletSeedSource`);
+};
+
+export const countSummaryTransactions = (
+  transactions: readonly E2EL2StressTransaction[],
+) => {
+  const transactionIndexes: number[] = [];
+  const transactionHashes: string[] = [];
+  let submittedCount = 0;
+  let submissionFailedCount = 0;
+  let acceptedCount = 0;
+  let acceptanceNotObservedCount = 0;
+  let acceptanceTimedOutCount = 0;
+  let finalityTimedOutCount = 0;
+  let observedCommittedCount = 0;
+  let unknownFinalityCount = 0;
+  let rejectedCount = 0;
+  let mismatched2xxCount = 0;
+  for (const transaction of transactions) {
+    transactionIndexes.push(transaction.index);
+    if (transaction.txHash !== null) transactionHashes.push(transaction.txHash);
+    if (transaction.submission.status === "submitted") submittedCount += 1;
+    else {
+      submissionFailedCount += 1;
+      if (
+        transaction.submission.error?.includes(
+          "duplicate_or_mismatched_response",
+        )
+      )
+        mismatched2xxCount += 1;
+    }
+    if (transaction.acceptance.status === "accepted") {
+      acceptedCount += 1;
+      if (transaction.finality.status === "not_observed")
+        unknownFinalityCount += 1;
+    } else if (transaction.acceptance.status === "not_observed") {
+      acceptanceNotObservedCount += 1;
+    } else if (transaction.acceptance.status === "timeout") {
+      acceptanceTimedOutCount += 1;
+    }
+    if (transaction.finality.status === "timeout") finalityTimedOutCount += 1;
+    else if (transaction.finality.status === "committed")
+      observedCommittedCount += 1;
+    if (
+      transaction.acceptance.status === "rejected" ||
+      transaction.finality.status === "rejected"
+    )
+      rejectedCount += 1;
+  }
+  return {
+    transactionIndexes,
+    transactionHashes,
+    submittedCount,
+    submissionFailedCount,
+    acceptedCount,
+    acceptanceNotObservedCount,
+    acceptanceTimedOutCount,
+    finalityTimedOutCount,
+    observedCommittedCount,
+    unknownFinalityCount,
+    rejectedCount,
+    mismatched2xxCount,
+  };
 };

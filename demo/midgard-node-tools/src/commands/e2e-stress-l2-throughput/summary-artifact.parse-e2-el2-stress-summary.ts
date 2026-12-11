@@ -20,10 +20,12 @@ import {
   assertEnvironmentFingerprint,
   assertGroundTruthMetrics,
   assertStressMetrics,
+  assertStressReconciliation,
 } from "./summary-artifact.assert-environment-fingerprint.js";
 import {
   assertOpenLoopSummary,
   assertStressTransaction,
+  countSummaryTransactions,
 } from "./summary-artifact.assert-stress-transaction.js";
 import { type E2EL2StressSummary } from "./types.js";
 
@@ -71,6 +73,7 @@ export function parseE2EL2StressSummary(value: unknown): E2EL2StressSummary {
       "corpusShape",
       "route",
       "openLoop",
+      "reconciliation",
       "groundTruth",
       "fingerprint",
     ],
@@ -113,6 +116,9 @@ export function parseE2EL2StressSummary(value: unknown): E2EL2StressSummary {
     "client_overloaded",
     "corpus_exhausted",
     "duplicate_submission",
+    "silent_drop_detected",
+    "challenger_unhealthy",
+    "mg_node_reconciliation_failed",
   ]);
   oneOf(input.rateSemantics, `${label}.rateSemantics`, [
     "burst_cycle_rate",
@@ -182,6 +188,8 @@ export function parseE2EL2StressSummary(value: unknown): E2EL2StressSummary {
   );
   nonNegativeNumber(input.durationMs, `${label}.durationMs`);
   assertStressMetrics(input.metrics, `${label}.metrics`);
+  if (input.reconciliation !== undefined)
+    assertStressReconciliation(input.reconciliation, `${label}.reconciliation`);
   if (input.groundTruth !== undefined) {
     assertGroundTruthMetrics(input.groundTruth, `${label}.groundTruth`);
   }
@@ -249,43 +257,20 @@ export function parseE2EL2StressSummary(value: unknown): E2EL2StressSummary {
   const finishedAtMs = Date.parse(parsed.finishedAt);
   const expectedSubmissionDurationMs = submissionFinishedAtMs - startedAtMs;
   const expectedDurationMs = finishedAtMs - startedAtMs;
-  const transactionIndexes = parsed.transactions.map(
-    (transaction) => transaction.index,
-  );
-  const transactionHashes = parsed.transactions.flatMap((transaction) =>
-    transaction.txHash === null ? [] : [transaction.txHash],
-  );
-  const expectedSubmittedCount = parsed.transactions.filter(
-    (transaction) => transaction.submission.status === "submitted",
-  ).length;
-  const expectedSubmissionFailedCount = parsed.transactions.filter(
-    (transaction) => transaction.submission.status === "failed",
-  ).length;
-  const expectedAcceptedCount = parsed.transactions.filter(
-    (transaction) => transaction.acceptance.status === "accepted",
-  ).length;
-  const expectedAcceptanceNotObservedCount = parsed.transactions.filter(
-    (transaction) => transaction.acceptance.status === "not_observed",
-  ).length;
-  const expectedAcceptanceTimedOutCount = parsed.transactions.filter(
-    (transaction) => transaction.acceptance.status === "timeout",
-  ).length;
-  const expectedFinalityTimedOutCount = parsed.transactions.filter(
-    (transaction) => transaction.finality.status === "timeout",
-  ).length;
-  const expectedObservedCommittedCount = parsed.transactions.filter(
-    (transaction) => transaction.finality.status === "committed",
-  ).length;
-  const expectedUnknownFinalityCount = parsed.transactions.filter(
-    (transaction) =>
-      transaction.acceptance.status === "accepted" &&
-      transaction.finality.status === "not_observed",
-  ).length;
-  const expectedRejectedCount = parsed.transactions.filter(
-    (transaction) =>
-      transaction.acceptance.status === "rejected" ||
-      transaction.finality.status === "rejected",
-  ).length;
+  const {
+    transactionIndexes,
+    transactionHashes,
+    submittedCount: expectedSubmittedCount,
+    submissionFailedCount: expectedSubmissionFailedCount,
+    acceptedCount: expectedAcceptedCount,
+    acceptanceNotObservedCount: expectedAcceptanceNotObservedCount,
+    acceptanceTimedOutCount: expectedAcceptanceTimedOutCount,
+    finalityTimedOutCount: expectedFinalityTimedOutCount,
+    observedCommittedCount: expectedObservedCommittedCount,
+    unknownFinalityCount: expectedUnknownFinalityCount,
+    rejectedCount: expectedRejectedCount,
+    mismatched2xxCount,
+  } = countSummaryTransactions(parsed.transactions);
   const expectedNotStartedCount =
     parsed.requestedCount - parsed.transactions.length;
   const statusReasonIsCanonical =
@@ -482,7 +467,13 @@ export function parseE2EL2StressSummary(value: unknown): E2EL2StressSummary {
     parsed.metrics.l2Admission.count > parsed.submittedCount ||
     parsed.metrics.l1Commit.l2Transactions.count > parsed.submittedCount ||
     parsed.metrics.immutableObservation.count > parsed.submittedCount ||
-    parsed.metrics.fullFinality.count > parsed.submittedCount
+    parsed.metrics.fullFinality.count > parsed.submittedCount ||
+    (parsed.reconciliation !== undefined &&
+      (parsed.reconciliation.submitted2xxCount !==
+        parsed.submittedCount + mismatched2xxCount ||
+        (parsed.reconciliation.mgNode !== undefined &&
+          parsed.reconciliation.mgNode.checkedCount !==
+            parsed.reconciliation.landedCommitCount)))
   ) {
     throw new Error(`${label} metric windows contradict the run summary`);
   }
@@ -492,6 +483,7 @@ export function parseE2EL2StressSummary(value: unknown): E2EL2StressSummary {
     const corpusInputOutrefs = corpus.rows.map(
       (row) => row.selectedInputOutref,
     );
+    const corpusHashSet = new Set(corpusHashes);
     if (
       parsed.corpusShape !== corpus.corpusShape ||
       parsed.requestedCount !== corpus.selectedTransactionCount ||
@@ -503,9 +495,9 @@ export function parseE2EL2StressSummary(value: unknown): E2EL2StressSummary {
           (corpus.corpusShape !== "mixed" &&
             row.planShape !== corpus.corpusShape),
       ) ||
-      new Set(corpusHashes).size !== corpusHashes.length ||
+      corpusHashSet.size !== corpusHashes.length ||
       new Set(corpusInputOutrefs).size !== corpusInputOutrefs.length ||
-      transactionHashes.some((hash) => !corpusHashes.includes(hash)) ||
+      transactionHashes.some((hash) => !corpusHashSet.has(hash)) ||
       parsed.transactions.length !== submission.offeredCount ||
       parsed.submittedCount !== submission.submittedCount ||
       parsed.submissionFailedCount !== submission.failedCount ||

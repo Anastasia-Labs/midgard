@@ -137,10 +137,14 @@ node "$TOOLS_CLI" e2e-stress-l2-throughput \
   $STRESS_WALLET_ARGS
 ```
 
-The runner submits to the sequencer at `--endpoint` and reads `/utxos` and
-`/tx-status` from the `mg-node` at `--read-endpoint` (default
-`MIDGARD_READ_URL`, then `--endpoint`); the sequencer serves neither. The
-`stress-wallets:*` commands take one `--endpoint`, which is then an `mg-node`:
+By default (and for `--route node` / `--route public-ingress`), the runner submits
+to the endpoint at `--endpoint` (default `MIDGARD_NODE_URL`, typically the sequencer)
+and reads `/utxos` and `/tx-status` from the `mg-node` at `--read-endpoint` (default
+`MIDGARD_READ_URL`, then `--endpoint`); the sequencer serves neither. With
+`--route mg-node`, pass an explicit `mg-node` `--endpoint` (or `--read-endpoint` /
+`MIDGARD_READ_URL`, for example `http://127.0.0.1:3001`) so submissions exercise the
+production `mg-node` -> sequencer forwarding path over the `127.1.x.1` loopback spread.
+The `stress-wallets:*` commands take one `--endpoint`, which is then an `mg-node`:
 it serves the reads and forwards `/submit`.
 
 The corpus generator and verifier are documented next to the throughput

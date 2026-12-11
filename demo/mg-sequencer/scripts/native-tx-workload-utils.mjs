@@ -2,12 +2,16 @@ import fs from "node:fs";
 
 import {
   computeMidgardNativeTxId,
+  decodeMidgardTxOutput,
   deriveMidgardNativeTxCompact,
   EMPTY_CBOR_LIST,
   EMPTY_NULL_ROOT,
-  encodeCbor,
+  encodeMidgardAddressWitnessItem,
+  encodeMidgardFieldPreimage,
+  encodeMidgardHash28Item,
   encodeMidgardNativeTxCanonical,
   encodeMidgardSpendInputItem,
+  encodeMidgardTxOutput,
   MIDGARD_NATIVE_TX_VERSION,
   MIDGARD_POSIX_TIME_NONE,
 } from "@al-ft/midgard-core";
@@ -45,8 +49,10 @@ export const makeWalletsFromEnv = (env) => {
     .filter((wallet) => wallet !== null);
 };
 
-const encodeByteListPreimage = (items) =>
-  encodeCbor(items.map((item) => Buffer.from(item)));
+const toOutputBytes = (outputCbor) =>
+  typeof outputCbor === "string"
+    ? Buffer.from(outputCbor, "hex")
+    : Buffer.from(outputCbor);
 
 // These bytes become a §5.3 field-0/1 spend-input item, so they must be the
 // fixed 38-byte `82 ‖ 58 20 tx_id(32) ‖ 19 index_be16` form — never CML's
@@ -57,35 +63,11 @@ export const toOutRefCbor = (txId, outputIndex) =>
     outputIndex: Number(outputIndex),
   });
 
-export const decodeCoin = (outputHex) => {
-  const output = CML.TransactionOutput.from_cbor_bytes(
-    Buffer.from(outputHex, "hex"),
-  );
-  return output.amount().coin();
-};
+export const decodeCoin = (outputCbor) =>
+  decodeMidgardTxOutput(toOutputBytes(outputCbor)).value.lovelace;
 
 export const outputHasMultiAssets = (outputCbor) =>
-  CML.TransactionOutput.from_cbor_bytes(outputCbor).amount().has_multiassets();
-
-export const withOutputCoin = (outputCbor, coin) => {
-  const output = CML.TransactionOutput.from_cbor_bytes(outputCbor);
-  const currentAmount = output.amount();
-  const nextAmount = currentAmount.has_multiassets()
-    ? CML.Value.new(coin, currentAmount.multi_asset())
-    : CML.Value.from_coin(coin);
-  output.set_amount(nextAmount);
-  return Buffer.from(output.to_cbor_bytes());
-};
-
-export const lovelaceOnlyOutputForTemplate = (templateOutputCbor, coin) => {
-  const template = CML.TransactionOutput.from_cbor_bytes(templateOutputCbor);
-  return Buffer.from(
-    CML.TransactionOutput.new(
-      template.address(),
-      CML.Value.from_coin(coin),
-    ).to_cbor_bytes(),
-  );
-};
+  decodeMidgardTxOutput(toOutputBytes(outputCbor)).value.assets.size > 0;
 
 const buildNativeSignedOutputs = ({
   spendOutRefCbor,
@@ -93,60 +75,72 @@ const buildNativeSignedOutputs = ({
   signer,
   fee,
 }) => {
-  const spendInputsPreimageCbor = encodeByteListPreimage([spendOutRefCbor]);
-  const referenceInputsPreimageCbor = EMPTY_CBOR_LIST;
-  const outputsPreimageCbor = encodeByteListPreimage(outputCbors);
-  const requiredObserversPreimageCbor = EMPTY_CBOR_LIST;
-  const requiredSignersPreimageCbor = encodeByteListPreimage([
-    Buffer.from(signer.to_public().hash().to_raw_bytes()),
-  ]);
-  const mintPreimageCbor = EMPTY_CBOR_LIST;
+  const publicKey = signer.to_public();
+  const keyHash = publicKey.hash();
+  let signature;
+  try {
+    const spendInputsPreimageCbor = encodeMidgardFieldPreimage([
+      Buffer.from(spendOutRefCbor),
+    ]);
+    const referenceInputsPreimageCbor = EMPTY_CBOR_LIST;
+    const outputsPreimageCbor = encodeMidgardFieldPreimage(
+      outputCbors.map((outputCbor) => Buffer.from(outputCbor)),
+    );
+    const requiredObserversPreimageCbor = EMPTY_CBOR_LIST;
+    const requiredSignersPreimageCbor = encodeMidgardFieldPreimage([
+      encodeMidgardHash28Item(keyHash.to_raw_bytes()),
+    ]);
+    const mintPreimageCbor = EMPTY_CBOR_LIST;
 
-  const body = {
-    spendInputsPreimageCbor,
-    referenceInputsPreimageCbor,
-    outputsPreimageCbor,
-    fee,
-    validityIntervalStart: MIDGARD_POSIX_TIME_NONE,
-    validityIntervalEnd: MIDGARD_POSIX_TIME_NONE,
-    requiredObserversPreimageCbor,
-    requiredSignersPreimageCbor,
-    mintPreimageCbor,
-    scriptIntegrityHash: EMPTY_NULL_ROOT,
-    auxiliaryDataHash: EMPTY_NULL_ROOT,
-    networkId: MIDGARD_NETWORK_ID_PREPROD,
-  };
-  const emptyWitnessSet = {
-    addrTxWitsPreimageCbor: EMPTY_CBOR_LIST,
-    scriptTxWitsPreimageCbor: EMPTY_CBOR_LIST,
-    redeemerTxWitsPreimageCbor: EMPTY_CBOR_LIST,
-  };
-  const transactionId = computeMidgardNativeTxId(
-    deriveMidgardNativeTxCompact(body, emptyWitnessSet, "TxIsValid"),
-  );
-  const witness = CML.make_vkey_witness(
-    CML.TransactionHash.from_raw_bytes(transactionId),
-    signer,
-  );
+    const body = {
+      spendInputsPreimageCbor,
+      referenceInputsPreimageCbor,
+      outputsPreimageCbor,
+      fee,
+      validityIntervalStart: MIDGARD_POSIX_TIME_NONE,
+      validityIntervalEnd: MIDGARD_POSIX_TIME_NONE,
+      requiredObserversPreimageCbor,
+      requiredSignersPreimageCbor,
+      mintPreimageCbor,
+      scriptIntegrityHash: EMPTY_NULL_ROOT,
+      auxiliaryDataHash: EMPTY_NULL_ROOT,
+      networkId: MIDGARD_NETWORK_ID_PREPROD,
+    };
+    const emptyWitnessSet = {
+      addrTxWitsPreimageCbor: EMPTY_CBOR_LIST,
+      scriptTxWitsPreimageCbor: EMPTY_CBOR_LIST,
+      redeemerTxWitsPreimageCbor: EMPTY_CBOR_LIST,
+    };
+    const transactionId = computeMidgardNativeTxId(
+      deriveMidgardNativeTxCompact(body, emptyWitnessSet, "TxIsValid"),
+    );
+    signature = signer.sign(transactionId);
+    const witness = encodeMidgardAddressWitnessItem({
+      verificationKey: publicKey.to_raw_bytes(),
+      signature: signature.to_raw_bytes(),
+    });
 
-  const witnessSet = {
-    addrTxWitsPreimageCbor: encodeByteListPreimage([
-      Buffer.from(witness.to_cbor_bytes()),
-    ]),
-    scriptTxWitsPreimageCbor: EMPTY_CBOR_LIST,
-    redeemerTxWitsPreimageCbor: EMPTY_CBOR_LIST,
-  };
-  const txCbor = encodeMidgardNativeTxCanonical({
-    version: MIDGARD_NATIVE_TX_VERSION,
-    body,
-    witnessSet,
-    validity: "TxIsValid",
-  });
+    const witnessSet = {
+      addrTxWitsPreimageCbor: encodeMidgardFieldPreimage([witness]),
+      scriptTxWitsPreimageCbor: EMPTY_CBOR_LIST,
+      redeemerTxWitsPreimageCbor: EMPTY_CBOR_LIST,
+    };
+    const txCbor = encodeMidgardNativeTxCanonical({
+      version: MIDGARD_NATIVE_TX_VERSION,
+      body,
+      witnessSet,
+      validity: "TxIsValid",
+    });
 
-  return {
-    txId: transactionId,
-    txHex: txCbor.toString("hex"),
-  };
+    return {
+      txId: transactionId,
+      txHex: txCbor.toString("hex"),
+    };
+  } finally {
+    signature?.free();
+    keyHash.free();
+    publicKey.free();
+  }
 };
 
 export const buildNativeSignedOneToOneWithFee = ({
@@ -189,11 +183,11 @@ export const buildNativeSignedSplitWithFee = ({
   outputCount,
   fee,
 }) => {
-  const input = CML.TransactionOutput.from_cbor_bytes(inputOutputCbor);
-  if (input.amount().has_multiassets()) {
+  const input = decodeMidgardTxOutput(toOutputBytes(inputOutputCbor));
+  if (input.value.assets.size > 0) {
     throw new Error("fanout setup only supports lovelace-only source UTxOs");
   }
-  const inputCoin = input.amount().coin();
+  const inputCoin = input.value.lovelace;
   if (inputCoin <= fee) {
     throw new Error(
       `fanout source coin ${inputCoin.toString()} cannot cover fee ${fee.toString()}`,
@@ -209,11 +203,15 @@ export const buildNativeSignedSplitWithFee = ({
     );
   }
 
+  const emptyAssets = new Map();
   const outputs = Array.from({ length: outputCount }, (_, index) =>
-    lovelaceOnlyOutputForTemplate(
-      inputOutputCbor,
-      baseCoin + (BigInt(index) < remainder ? 1n : 0n),
-    ),
+    encodeMidgardTxOutput({
+      address: input.address,
+      value: {
+        lovelace: baseCoin + (BigInt(index) < remainder ? 1n : 0n),
+        assets: emptyAssets,
+      },
+    }),
   );
   const tx = buildNativeSignedOutputs({
     spendOutRefCbor,
@@ -254,9 +252,8 @@ export const buildNativeSignedSplit = ({
       outputCount,
       fee,
     });
-    const requiredFee =
-      minFeeA * BigInt(Buffer.from(tx.txHex, "hex").length) + minFeeB;
-    if (requiredFee === fee) {
+    const requiredFee = minFeeA * BigInt(tx.txHex.length / 2) + minFeeB;
+    if (requiredFee <= fee) {
       return tx;
     }
     fee = requiredFee;
@@ -271,26 +268,30 @@ export const buildNativeSignedOneToOneWithMinFee = ({
   minFeeA,
   minFeeB,
 }) => {
+  const input = decodeMidgardTxOutput(toOutputBytes(inputOutputCbor));
+  const inputCoin = input.value.lovelace;
   let fee = minFeeB;
   for (let iteration = 0; iteration < 12; iteration += 1) {
-    const inputCoin = CML.TransactionOutput.from_cbor_bytes(inputOutputCbor)
-      .amount()
-      .coin();
     if (inputCoin <= fee) {
       throw new Error(
         `input coin ${inputCoin.toString()} cannot cover fee ${fee.toString()}`,
       );
     }
-    const outputCbor = withOutputCoin(inputOutputCbor, inputCoin - fee);
+    const outputCbor = encodeMidgardTxOutput({
+      ...input,
+      value: {
+        ...input.value,
+        lovelace: inputCoin - fee,
+      },
+    });
     const tx = buildNativeSignedOneToOneWithFee({
       spendOutRefCbor,
       outputCbor,
       signer,
       fee,
     });
-    const requiredFee =
-      minFeeA * BigInt(Buffer.from(tx.txHex, "hex").length) + minFeeB;
-    if (requiredFee === fee) {
+    const requiredFee = minFeeA * BigInt(tx.txHex.length / 2) + minFeeB;
+    if (requiredFee <= fee) {
       return tx;
     }
     fee = requiredFee;
