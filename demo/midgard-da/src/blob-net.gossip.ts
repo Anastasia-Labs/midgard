@@ -9,7 +9,7 @@ import {
   type GossipsubOpts,
   StrictSign,
 } from "@libp2p/gossipsub";
-import type { Libp2p, StreamMiddleware } from "@libp2p/interface";
+import type { Connection, Libp2p, StreamMiddleware } from "@libp2p/interface";
 
 /** A message over the limit throws: published, `publish` rejects; received,
  * gossipsub drops it as invalid and does not forward it. */
@@ -55,9 +55,17 @@ export const daGossipsubOptions = (
  * one lost to a full buffer or a reset by the peer would silence gossip to
  * the peer for the life of the connection; once hung up, the kept connection
  * redials and gossipsub opens a fresh stream.
+ *
+ * `onOutboundStreamOpen` hears each connection whose outbound gossip stream
+ * gossipsub has taken into use, from then on a publish reaches the peer
+ * through it if the peer's subscription is known. Gossipsub takes the stream
+ * only after this middleware, when `newStream` resolves, and at once writes
+ * the node's subscriptions to it; the first time its write queue empties is
+ * after that. So it is heard only on a node subscribed to some topic.
  */
 export const hangUpOnLostGossipStream = (
   node: Pick<Libp2p<{ pubsub: GossipSub }>, "services" | "use">,
+  onOutboundStreamOpen?: (connection: Connection) => void,
 ): void => {
   for (const protocol of node.services.pubsub.protocols) {
     const middleware: StreamMiddleware = (stream, connection, next) => {
@@ -81,6 +89,15 @@ export const hangUpOnLostGossipStream = (
           },
           { once: true },
         );
+        if (onOutboundStreamOpen !== undefined) {
+          stream.addEventListener(
+            "idle",
+            () => {
+              onOutboundStreamOpen(connection);
+            },
+            { once: true },
+          );
+        }
       }
       next(stream, connection);
     };

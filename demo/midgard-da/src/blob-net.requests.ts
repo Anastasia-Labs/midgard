@@ -22,7 +22,7 @@ import {
   readSingleDaStreamFrame,
   writeDaStreamFrame,
 } from "@al-ft/midgard-core/da-stream-codec";
-import type { Connection, Libp2p } from "@libp2p/interface";
+import type { Connection, Libp2p, PeerId } from "@libp2p/interface";
 
 type Frame = { readonly maxFrameBytes: number; readonly allowEmpty: boolean };
 
@@ -54,20 +54,24 @@ const serve = async <T>(
   request: Frame,
   decodeRequest: (payload: Uint8Array) => T,
   response: Frame,
-  respond: (request: T) => Promise<Uint8Array>,
+  respond: (request: T, peer: PeerId) => Promise<Uint8Array>,
 ): Promise<() => Promise<void>> => {
   // A malformed request throws out of the handler, and libp2p then resets
   // the stream: the requester gets no response.
   await node.handle(
     protocol,
-    async (stream) => {
+    async (stream, connection) => {
       const asked = decodeRequest(
         await readSingleDaStreamFrame(stream, request),
       );
-      await writeDaStreamFrame(stream, await respond(asked), {
-        ...response,
-        close: true,
-      });
+      await writeDaStreamFrame(
+        stream,
+        await respond(asked, connection.remotePeer),
+        {
+          ...response,
+          close: true,
+        },
+      );
     },
     { maxInboundStreams: DA_PEER_MAX_REQUESTS_IN_FLIGHT },
   );
@@ -75,11 +79,12 @@ const serve = async <T>(
 };
 
 /** Answers `blob-by-id`; `lookup` gives the blob's bytes, or `undefined`
- * for `not_found`. Resolves with a function that stops serving. */
+ * for `not_found`, and learns which peer asked. Resolves with a function
+ * that stops serving. */
 export const serveDaBlobById = (
   node: DaProtocolHost,
   deploymentFingerprint: string | Uint8Array,
-  lookup: (blobId: Buffer) => Promise<Uint8Array | undefined>,
+  lookup: (blobId: Buffer, peer: PeerId) => Promise<Uint8Array | undefined>,
 ): Promise<() => Promise<void>> =>
   serve(
     node,
@@ -87,8 +92,8 @@ export const serveDaBlobById = (
     DaBlobProtocolFrames.blobByIdRequest,
     decodeDaBlobByIdRequest,
     DaBlobProtocolFrames.blobByIdResponse,
-    async (blobId) => {
-      const blob = await lookup(blobId);
+    async (blobId, peer) => {
+      const blob = await lookup(blobId, peer);
       return encodeDaBlobByIdResponse(
         blob === undefined
           ? { status: "not_found" }
@@ -98,12 +103,12 @@ export const serveDaBlobById = (
   );
 
 /** Answers `manifest-by-header`; `lookup` gives the encoded manifest held
- * for the header hash, or `undefined` for `not_found`. Resolves with a
- * function that stops serving. */
+ * for the header hash, or `undefined` for `not_found`, and learns which peer
+ * asked. Resolves with a function that stops serving. */
 export const serveDaManifestByHeader = (
   node: DaProtocolHost,
   deploymentFingerprint: string | Uint8Array,
-  lookup: (headerHash: Buffer) => Promise<Uint8Array | undefined>,
+  lookup: (headerHash: Buffer, peer: PeerId) => Promise<Uint8Array | undefined>,
 ): Promise<() => Promise<void>> =>
   serve(
     node,
@@ -111,8 +116,8 @@ export const serveDaManifestByHeader = (
     DaBlobProtocolFrames.manifestByHeaderRequest,
     decodeDaManifestByHeaderRequest,
     DaBlobProtocolFrames.manifestByHeaderResponse,
-    async (headerHash) =>
-      (await lookup(headerHash)) ??
+    async (headerHash, peer) =>
+      (await lookup(headerHash, peer)) ??
       encodeDaManifestByHeaderResponse({ status: "not_found" }),
   );
 

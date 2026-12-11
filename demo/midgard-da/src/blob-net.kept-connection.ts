@@ -6,7 +6,8 @@ import type { Multiaddr } from "@multiformats/multiaddr";
  * it. */
 export type DaTimer = (callback: () => void, delayMs: number) => () => void;
 
-const systemTimer: DaTimer = (callback, delayMs) => {
+/** The timer the process runs on. */
+export const systemTimer: DaTimer = (callback, delayMs) => {
   const timeout = setTimeout(callback, delayMs);
   return () => {
     clearTimeout(timeout);

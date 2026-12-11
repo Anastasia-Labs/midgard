@@ -1,0 +1,88 @@
+import {
+  buildDaCommitmentV1,
+  type DaCommitmentV1Build,
+  DaCommitmentV1Error,
+  type DaCommitmentV1Geometry,
+} from "@al-ft/midgard-core/da-commitment";
+
+import { verifyAndPackCommitteeWitnesses } from "./engine/committee-commitment.js";
+import { DaError } from "./errors.js";
+
+/** `CommitmentV1` of a block's blobs in manifest order. */
+export const daBlockCommitment = (input: {
+  readonly deploymentIdentity: string;
+  readonly headerHash: string;
+  readonly blobs: readonly Uint8Array[];
+  readonly geometry: DaCommitmentV1Geometry;
+}): DaCommitmentV1Build => {
+  try {
+    return buildDaCommitmentV1({
+      ...input,
+      deploymentIdentity: input.deploymentIdentity.toLowerCase(),
+    });
+  } catch (error) {
+    if (error instanceof DaCommitmentV1Error) {
+      throw new DaError("invalid_input", error.message);
+    }
+    throw error;
+  }
+};
+
+export type DaAttestationCollector = {
+  /** Resolves with the packed witnesses once `threshold` signers count;
+   * rejects if a witness cannot be checked at all. */
+  readonly packed: Promise<Buffer>;
+  /** Takes one attestation for this block's header. */
+  offer(signerIndex: number, signature: Uint8Array): void;
+};
+
+/**
+ * Counts attestations for one block. Each is checked against the block's
+ * commitment and the committee keys; a signer counts once, and an index
+ * outside the committee or a bad signature does not count.
+ */
+export const collectDaAttestations = (input: {
+  readonly commitment: DaCommitmentV1Build;
+  readonly committeeVkeysHex: string;
+  readonly threshold: number;
+}): DaAttestationCollector => {
+  const witnesses = new Map<number, Buffer>();
+  let full = false;
+  let resolve!: (packed: Buffer) => void;
+  let reject!: (error: unknown) => void;
+  const packed = new Promise<Buffer>((onPacked, onFailed) => {
+    resolve = onPacked;
+    reject = onFailed;
+  });
+  const check = (candidates: readonly Buffer[]) =>
+    verifyAndPackCommitteeWitnesses({
+      commitment: input.commitment.commitment,
+      commitmentCbor: input.commitment.cbor,
+      committeeVkeysHex: input.committeeVkeysHex,
+      witnesses: candidates,
+    });
+
+  const take = async (signerIndex: number, signature: Uint8Array) => {
+    if (full || witnesses.has(signerIndex)) {
+      return;
+    }
+    const witness = Buffer.concat([Buffer.of(signerIndex), signature]);
+    const { validCount } = await check([witness]);
+    if (validCount !== 1 || full || witnesses.has(signerIndex)) {
+      return;
+    }
+    witnesses.set(signerIndex, witness);
+    if (witnesses.size < input.threshold) {
+      return;
+    }
+    full = true;
+    resolve((await check([...witnesses.values()])).packedWitnesses);
+  };
+
+  return {
+    packed,
+    offer(signerIndex, signature) {
+      take(signerIndex, signature).catch(reject);
+    },
+  };
+};

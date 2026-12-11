@@ -19,6 +19,12 @@
       "import": "./dist/index.js",
       "default": "./dist/index.js"
     },
+    "./blob-client": {
+      "midgard-source": "./src/blob-client.ts",
+      "types": "./dist/blob-client.d.ts",
+      "import": "./dist/blob-client.js",
+      "default": "./dist/blob-client.js"
+    },
     "./blob-net": {
       "midgard-source": "./src/blob-net.ts",
       "types": "./dist/blob-net.d.ts",
@@ -69,6 +75,7 @@
           "command": [
             "tsup",
             "src/index.ts",
+            "src/blob-client.ts",
             "src/blob-net.ts",
             "src/blob-store.ts",
             "src/testing/mock-celestia-server.ts",

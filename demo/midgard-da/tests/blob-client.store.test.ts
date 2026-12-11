@@ -1,0 +1,220 @@
+import { randomBytes } from "node:crypto";
+import { existsSync, readdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+
+import { computeHash28 } from "@al-ft/midgard-core/codec/hash";
+import {
+  DA_SEQUENCER_BACKPRESSURE_BLOBS,
+  daBlobId,
+  decodeDaBlob,
+  encodeDaBlob,
+  encodeDaEntryList,
+} from "@al-ft/midgard-core/da-blob";
+import { encodeDaBlockManifest } from "@al-ft/midgard-core/da-messages";
+import { describe, expect, it } from "vitest";
+
+import { DaBlobStore } from "../src/blob-store.js";
+import {
+  block,
+  daClientRig,
+  FINGERPRINT,
+  hex,
+  memorySealedBlocks,
+  TOPICS,
+  transaction,
+} from "./helpers/da-client-rig.js";
+
+/** A committee every member of which is a first-hop peer. */
+const SMALL = { size: 4, threshold: 3 } as const;
+const BOUND = DA_SEQUENCER_BACKPRESSURE_BLOBS;
+
+const rig = daClientRig();
+
+/** The rig once every member is a ready first-hop peer. */
+const readyRig = async (
+  options: Omit<
+    NonNullable<Parameters<typeof rig.start>[0]>,
+    keyof typeof SMALL
+  > = {},
+) => {
+  const net = await rig.start({ ...SMALL, ...options });
+  await net.untilReady(net.members.map((member) => member.peerId));
+  return net;
+};
+
+const pendingNames = (root: string) => readdirSync(join(root, "pending"));
+
+describe("the DA client's blob files", () => {
+  it("lists a blob made early whose transactions are all in the block without offering it again, and deletes a mixed one and cuts its block transaction again", async () => {
+    const net = await readyRig();
+    const [t1, t2, t3, outside] = Array.from({ length: 4 }, () =>
+      transaction(1_000),
+    );
+    await net.client.accept([t1!]);
+    await net.client.mark();
+    await net.client.accept([t2!, outside!]);
+    await net.client.mark();
+    const [allIn, mixed] = net.offered();
+
+    const proof = await net.client.seal(block([t1!, t2!, t3!]));
+
+    const { blobs } = await net.checkProof(proof);
+    const [listed, cut] = blobs.map((blob) => hex(daBlobId(blob)));
+    expect(blobs).toHaveLength(2);
+    expect(listed).toBe(allIn);
+    expect(net.offered()).toEqual([allIn, mixed, cut]);
+    expect(
+      (await decodeDaBlob(blobs[1]!)).map((entry) =>
+        entry.kind === "transaction" ? hex(entry.tx) : entry.kind,
+      ),
+    ).toEqual([hex(t2!.bytes), hex(t3!.bytes)]);
+    expect(
+      await net.blobStore.read(Buffer.from(mixed!, "hex")),
+    ).toBeUndefined();
+    // The row was written and the block's files moved before anything about
+    // it was published.
+    expect(pendingNames(net.root)).toEqual([]);
+    expect(net.publishedOn(TOPICS.offers)[2]!.pending).toEqual([]);
+    expect(net.publishedOn(TOPICS.manifests)[0]!.pending).toEqual([]);
+    expect(net.client.health().outstandingBlobs).toBe(0);
+  });
+
+  it("stops cutting at the bound and not one below, cuts again once a block reaches threshold, drops the blobs a block of a transaction it skipped passes over, and keeps one cut after it", async () => {
+    const net = await readyRig();
+    const cutOne = async () => {
+      const one = transaction(64);
+      await net.client.accept([one]);
+      await net.client.mark();
+      return one;
+    };
+    const first = await cutOne();
+    for (let made = 1; made < BOUND - 1; made += 1) {
+      await cutOne();
+    }
+    expect(net.client.health()).toMatchObject({
+      outstandingBlobs: BOUND - 1,
+      cuttingStopped: false,
+    });
+
+    await cutOne();
+    expect(net.client.health()).toMatchObject({
+      outstandingBlobs: BOUND,
+      cuttingStopped: true,
+    });
+    await cutOne();
+    expect(net.client.health().outstandingBlobs).toBe(BOUND);
+    expect(net.offered()).toHaveLength(BOUND);
+
+    await net.checkProof(await net.client.seal(block([first])));
+    expect(net.client.health()).toMatchObject({
+      outstandingBlobs: BOUND - 1,
+      cuttingStopped: false,
+    });
+    await cutOne();
+    expect(net.client.health().outstandingBlobs).toBe(BOUND);
+    expect(net.offered()).toHaveLength(BOUND + 1);
+
+    // None of the transactions the client holds is in a block, and a block
+    // holds one it skipped, accepted after all of them.
+    const skipped = await cutOne();
+    const skippedLater = await cutOne();
+    expect(net.offered()).toHaveLength(BOUND + 1);
+    await net.checkProof(await net.client.seal(block([skipped])));
+    expect(net.client.health()).toMatchObject({
+      outstandingBlobs: 0,
+      cuttingStopped: false,
+    });
+    const passedOver = net.offered().slice(1, BOUND + 1);
+    expect(passedOver).toHaveLength(BOUND);
+    for (const blobId of passedOver) {
+      expect(
+        await net.blobStore.read(Buffer.from(blobId, "hex")),
+      ).toBeUndefined();
+    }
+    expect(pendingNames(net.root)).toEqual([]);
+
+    // A blob cut after both skipped transactions outlives a block of the
+    // later one and is listed by the block of its own transaction.
+    const kept = await cutOne();
+    expect(net.client.health().outstandingBlobs).toBe(1);
+    const keptId = net.offered().at(-1)!;
+    await net.checkProof(await net.client.seal(block([skippedLater])));
+    expect(net.client.health().outstandingBlobs).toBe(1);
+    expect(pendingNames(net.root)).toEqual([keptId]);
+    const { blobs } = await net.checkProof(
+      await net.client.seal(block([kept])),
+    );
+    expect(blobs.map((blob) => hex(daBlobId(blob)))).toEqual([keptId]);
+    expect(net.client.health().outstandingBlobs).toBe(0);
+  });
+
+  it("on start moves the pending files a sealed block names, deletes the rest, publishes each unlanded manifest once, and a seal of a sealed header cuts nothing", async () => {
+    const root = await rig.tempDir();
+    const files = new DaBlobStore(root);
+    const [a, b, c, d, e] = await Promise.all(
+      Array.from({ length: 5 }, () =>
+        encodeDaBlob(
+          encodeDaEntryList([{ kind: "transaction", tx: randomBytes(64) }]),
+        ),
+      ),
+    );
+    for (const blob of [a!, b!, c!, d!, e!]) {
+      await files.writePending(daBlobId(blob), blob);
+    }
+    await files.syncPending();
+    await files.move(daBlobId(b!));
+    await files.move(daBlobId(e!));
+    writeFileSync(join(root, "pending", "partial.tmp"), "torn");
+    const sealed = memorySealedBlocks();
+    const row = (blobs: readonly Buffer[]) => {
+      const header = randomBytes(64);
+      const manifest = encodeDaBlockManifest({
+        deploymentFingerprint: FINGERPRINT,
+        header,
+        blobs: blobs.map((blob) => ({
+          blobId: daBlobId(blob),
+          byteLength: blob.length,
+        })),
+      });
+      const key = hex(computeHash28(header));
+      sealed.rows.set(key, manifest);
+      return { header, manifest, key };
+    };
+    // Sealed before the restart: `a` was still in pending/ when it stopped.
+    const unlanded = row([a!, b!]);
+    sealed.landed.add(row([c!]).key);
+    const alsoUnlanded = row([e!]);
+    // `d` no row names: a blob of transactions still pending.
+
+    const net = await readyRig({ root, sealed });
+
+    expect(pendingNames(root)).toEqual([]);
+    for (const blob of [a!, c!]) {
+      const name = hex(daBlobId(blob));
+      expect(existsSync(join(root, name.slice(0, 4), name))).toBe(true);
+    }
+    for (const blob of [a!, b!, c!, e!]) {
+      expect((await net.blobStore.read(daBlobId(blob)))?.equals(blob)).toBe(
+        true,
+      );
+    }
+    expect(await net.blobStore.read(daBlobId(d!))).toBeUndefined();
+    expect(
+      net.publishedOn(TOPICS.manifests).map(({ data }) => hex(data)),
+    ).toEqual([unlanded.manifest, alsoUnlanded.manifest].map(hex));
+
+    const proof = await net.client.seal({
+      header: unlanded.header,
+      transactions: [transaction(1_000)],
+      entries: [],
+    });
+
+    const { blobs } = await net.checkProof(proof);
+    expect(blobs.map(hex)).toEqual([a!, b!].map(hex));
+    expect(net.offered()).toEqual([]);
+    expect(net.sealed.puts).toEqual([]);
+    expect(
+      net.publishedOn(TOPICS.manifests)[2]!.data.equals(unlanded.manifest),
+    ).toBe(true);
+  });
+});

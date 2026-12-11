@@ -69,6 +69,12 @@ export const DA_FIRST_HOP_BEHIND_AFTER_MS = 5_000;
 /** Without threshold, the sequencer republishes a manifest and announces its
  * blobs to every first-hop peer at this interval. */
 export const DA_RECOVERY_REPUBLISH_MS = 5_000;
+/** A seal without threshold this long fails as retryable. The commit worker
+ * seals between a checkpoint that needs three minutes of the commit
+ * transaction's validity left and one that needs two, so the step has at
+ * most a minute; the worst loss case measured reached threshold in 6.4 s,
+ * and this is five recovery rounds. */
+export const DA_SEAL_ATTEMPT_DEADLINE_MS = 30_000;
 /** First-hop peers that are not behind which the sequencer announces each
  * blob to. */
 export const DA_FIRST_HOP_ANNOUNCE_PEERS = 2;
