@@ -214,6 +214,15 @@ impl NodeCache {
         self.young.reserve(additional);
     }
 
+    pub(crate) fn remove(&mut self, hash: &Hash) {
+        if let Some(node) = self.young.remove(hash) {
+            self.young_bytes -= entry_bytes(&node);
+        }
+        if let Some(node) = self.old.remove(hash) {
+            self.old_bytes -= entry_bytes(&node);
+        }
+    }
+
     pub(crate) fn insert_many(&mut self, nodes: Vec<Node>) {
         if nodes.is_empty() {
             return;

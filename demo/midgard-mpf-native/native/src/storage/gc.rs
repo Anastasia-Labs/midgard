@@ -487,6 +487,7 @@ impl KvStore {
             deleted_nodes,
             skipped_resurrected,
             dropped_epochs: dropped_canonical_epochs.len() as u64,
+            deleted_hashes: delete_vec,
         })
     }
 
@@ -515,6 +516,7 @@ impl KvStore {
         not_retained.sort_unstable();
 
         let mut total_deleted = 0u64;
+        let mut deleted_hashes: Vec<Hash> = Vec::new();
 
         // Step 1: Drop unkept side-branch roots and record their candidate nodes.
         let mut dropped_side_roots: Vec<(Hash, u64)> = Vec::new();
@@ -573,6 +575,7 @@ impl KvStore {
         if let Some(&min_kept_epoch) = kept_epoch_ids.iter().min() {
             let prune_stats = self.prune_before_epoch(min_kept_epoch)?;
             total_deleted += prune_stats.deleted_nodes;
+            deleted_hashes.extend(prune_stats.deleted_hashes);
         } else if !canonical_epochs.is_empty() {
             // Every canonical root was dropped (e.g. only EMPTY_ROOT remains).
             let max_epoch = canonical_epochs.last().unwrap().0;
@@ -605,6 +608,7 @@ impl KvStore {
             let mut del_vec: Vec<Hash> = to_delete.into_iter().collect();
             del_vec.sort_unstable();
             total_deleted += self.delete_nodes_batched(&del_vec)?;
+            deleted_hashes.extend(del_vec);
             let mut batch = self.db.batch().durability(Some(PersistMode::SyncData));
             for k in remove_epoch_keys {
                 batch.remove(&self.epochs, k);
@@ -641,8 +645,10 @@ impl KvStore {
             .any(|(epoch, _)| !kept_epoch_ids.contains(epoch));
 
         if has_interior_drops {
-            total_deleted +=
+            let (hole_deleted, hole_hashes) =
                 self.prune_interior_holes(&remaining_canonical, &kept_epoch_ids, &kept_side_roots)?;
+            total_deleted += hole_deleted;
+            deleted_hashes.extend(hole_hashes);
         }
 
         // Step 4: Clean up exclusively-created nodes from dropped side roots.
@@ -681,11 +687,13 @@ impl KvStore {
             to_delete.sort_unstable();
             to_delete.dedup();
             total_deleted += self.delete_nodes_batched(&to_delete)?;
+            deleted_hashes.extend(to_delete);
         }
 
         Ok(RetainStats {
             not_retained,
             deleted_nodes: total_deleted,
+            deleted_hashes,
         })
     }
 
@@ -694,7 +702,7 @@ impl KvStore {
         remaining_canonical: &[(u64, EpochEntry)],
         kept_epoch_ids: &HashSet<u64>,
         kept_side_roots: &[Hash],
-    ) -> Result<u64, String> {
+    ) -> Result<(u64, Vec<Hash>), String> {
         let side_protected = if kept_side_roots.is_empty() {
             HashSet::new()
         } else {
@@ -702,6 +710,7 @@ impl KvStore {
         };
 
         let mut deleted_total = 0u64;
+        let mut deleted_hashes: Vec<Hash> = Vec::new();
         let mut retired_before: HashSet<Hash> = HashSet::new();
         let mut idx = 0usize;
 
@@ -814,6 +823,7 @@ impl KvStore {
             let mut del_vec: Vec<Hash> = to_delete.iter().copied().collect();
             del_vec.sort_unstable();
             deleted_total += self.delete_nodes_batched(&del_vec)?;
+            deleted_hashes.extend(del_vec);
 
             // Merge surviving gap metadata into `right_kept` so future prunes & rewinds stay exact.
             let mut batch = self.db.batch().durability(Some(PersistMode::SyncData));
@@ -894,6 +904,6 @@ impl KvStore {
                 .map_err(|e| fjall_err("prune interior holes", e))?;
         }
 
-        Ok(deleted_total)
+        Ok((deleted_total, deleted_hashes))
     }
 }

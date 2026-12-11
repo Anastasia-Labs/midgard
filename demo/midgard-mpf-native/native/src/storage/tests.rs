@@ -793,3 +793,59 @@ fn retain_roots_handles_interior_holes_and_side_roots_with_exact_gc() {
     let live4 = assert_closure_intact(&kv, r4);
     assert_eq!(kv.list_all_node_hashes().unwrap(), live4);
 }
+
+#[test]
+fn missing_cold_node_reports_unavailable_frontier_and_unaffected_block_applies() {
+    let dir = TempDir::new("missing_node");
+    let mut kv = KvStore::open(dir.path(), 4 * 1024 * 1024).unwrap();
+    kv.ensure_durable_root(EMPTY_ROOT).unwrap();
+    let mut cache = NodeCache::new(4 * 1024 * 1024);
+
+    let init_ops: Vec<Op> = (0..64)
+        .map(|i| Op::Insert {
+            key: key_of(i),
+            value: val_of(i, 1),
+        })
+        .collect();
+    let (base, _, _) = apply_and_promote(&mut kv, &mut cache, &[init_ops]);
+
+    // Find leaf hash of key_of(0), delete it from kv.nodes and evict from cache.
+    let all = kv.list_all_node_hashes().unwrap();
+    let lost_hash = all
+        .into_iter()
+        .find(|h| {
+            matches!(
+                kv.get_node(h).unwrap(),
+                Some(Node::Leaf { ref key, .. }) if *key == key_of(0)
+            )
+        })
+        .expect("leaf for key 0");
+    kv.nodes.remove(lost_hash.as_slice()).unwrap();
+    cache.remove(&lost_hash);
+
+    let mut failing_tree = WorkingTree::new(base);
+    let err = failing_tree
+        .apply_events_kv(
+            &[vec![Op::Delete { key: key_of(0) }]],
+            &mut cache,
+            &kv,
+            false,
+        )
+        .unwrap_err();
+    assert!(
+        err.contains(&crate::hex(&lost_hash)),
+        "expected missing hash in error, got: {err}"
+    );
+    assert_eq!(kv.durable_root(), Some(base));
+
+    // Unaffected keys on different branches still apply and promote cleanly!
+    let (next_root, _, _) = apply_and_promote(
+        &mut kv,
+        &mut cache,
+        &[vec![Op::Insert {
+            key: key_of(5000),
+            value: val_of(5000, 1),
+        }]],
+    );
+    assert_ne!(next_root, base);
+}

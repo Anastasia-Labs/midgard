@@ -371,7 +371,11 @@ impl RuntimeOwner {
         &mut self,
         min_retained_epoch: u64,
     ) -> Result<PruneStats, String> {
-        self.kv_mut()?.prune_before_epoch(min_retained_epoch)
+        let stats = self.kv_mut()?.prune_before_epoch(min_retained_epoch)?;
+        for hash in &stats.deleted_hashes {
+            self.cache.remove(hash);
+        }
+        Ok(stats)
     }
 
     pub(super) fn retain_roots(&mut self, keep: &HashSet<Hash>) -> Result<RetainStats, String> {
@@ -385,7 +389,11 @@ impl RuntimeOwner {
         for gen in self.generations.values() {
             effective.insert(gen.base_root);
         }
-        self.kv_mut()?.retain_roots(&effective)
+        let stats = self.kv_mut()?.retain_roots(&effective)?;
+        for hash in &stats.deleted_hashes {
+            self.cache.remove(hash);
+        }
+        Ok(stats)
     }
 
     pub(super) fn prove_witness(

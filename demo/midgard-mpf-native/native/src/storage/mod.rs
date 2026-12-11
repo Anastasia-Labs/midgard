@@ -43,12 +43,14 @@ pub struct PruneStats {
     pub deleted_nodes: u64,
     pub skipped_resurrected: u64,
     pub dropped_epochs: u64,
+    pub deleted_hashes: Vec<Hash>,
 }
 
 #[derive(Clone, Debug)]
 pub struct RetainStats {
     pub not_retained: Vec<Hash>,
     pub deleted_nodes: u64,
+    pub deleted_hashes: Vec<Hash>,
 }
 
 #[derive(Clone, Debug)]
