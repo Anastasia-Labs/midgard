@@ -61,7 +61,7 @@ export const directSourcePrecedes = (
 /** Build a single source map from the authenticated source and root-checked
  * event ledger. The physical worker must still authenticate every input item;
  * this producer never upgrades a free descriptor into proof authority. */
-export const buildDirectSourceIndexEvidence = async (
+const deriveDirectSourceIndexEvidence = async (
   material: DirectScriptMaterial,
 ) => {
   const resolved = [
@@ -96,6 +96,44 @@ export const buildDirectSourceIndexEvidence = async (
         })),
       ),
   };
+};
+
+type SourceEvidence = Awaited<
+  ReturnType<typeof deriveDirectSourceIndexEvidence>
+>;
+const visiting = new WeakMap<
+  DirectScriptMaterial,
+  SourceEvidence | undefined
+>();
+
+// Only the closed replay visits are sequential and read-only. Retained material
+// can escape in a finding and its buffers can change before proof preparation.
+export const shareDirectSourceIndex = (material: DirectScriptMaterial) => {
+  visiting.set(material, undefined);
+  return () => visiting.delete(material);
+};
+
+export const buildDirectSourceIndexEvidence = async (
+  material: DirectScriptMaterial,
+): Promise<SourceEvidence> => {
+  const known = visiting.get(material);
+  if (known !== undefined) return known;
+  const evidence = await deriveDirectSourceIndexEvidence(material);
+  if (!visiting.has(material)) return evidence;
+
+  // Retain only successfully verified proofs. Failures keep their original
+  // per-member handling and never become answers for a subsequent detector.
+  const proofs = new Map<string, Awaited<ReturnType<typeof evidence.lookup>>>();
+  const lookup = async (hash: string) => {
+    const previous = proofs.get(hash);
+    if (previous !== undefined) return previous;
+    const result = await evidence.lookup(hash);
+    proofs.set(hash, result);
+    return result;
+  };
+  const shared = { ...evidence, lookup };
+  visiting.set(material, shared);
+  return shared;
 };
 
 /** Admit authenticated candidates, in scan order, into the single source map

@@ -9,6 +9,7 @@ import {
   type DirectScriptMaterial,
   prepareDirectScriptMaterial,
 } from "../direct-script-derivation/material.js";
+import { shareDirectSourceIndex } from "../direct-script-derivation/source-index.js";
 import type { CanonicalBlockEvidence } from "../evidence/canonical-block-evidence.js";
 import type { Ledger } from "../ledger-store/index.js";
 import type { TransitionTraceReconstruction } from "../transition-trace/reconstruct.js";
@@ -105,7 +106,21 @@ export async function visitDirectSources(
       sourceKind === 0 ? current.transactions : current.forcedTransactions;
     for (let sourceIndex = 0; sourceIndex < entries.length; sourceIndex++) {
       const source = sourceAt(input, { sourceKind, sourceIndex });
-      if (source !== null) for (const scan of scans) await scan.visit(source);
+      if (source === null) continue;
+      let release: (() => void) | undefined;
+      const visit = {
+        ...source,
+        open: async () => {
+          const material = await source.open();
+          release ??= shareDirectSourceIndex(material);
+          return material;
+        },
+      };
+      try {
+        for (const scan of scans) await scan.visit(visit);
+      } finally {
+        release?.();
+      }
     }
   }
 }
