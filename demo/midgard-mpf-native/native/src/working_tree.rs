@@ -1138,36 +1138,26 @@ impl WorkingTree {
         &mut self,
         ops: &[&Op],
         events: &[Vec<Op>],
-        paths: &[[u8; 64]],
+        paths: &[([u8; 64], bool)],
         cache: &mut NodeCache,
         kv: &KvStore,
     ) -> Result<Option<Vec<Hash>>, String> {
         let Some(RootRef::Cold(root_hash)) = self.root else {
             return Ok(None);
         };
-        let root_node = if let Some(n) = cache.peek_node(&root_hash) {
-            n
-        } else if let Some(n) = kv.get_node(&root_hash)? {
-            cache.insert(n.clone());
-            n
-        } else {
+        let Some(root) = cache.peek(&root_hash) else {
             return Ok(None);
         };
-        let Node::Branch {
-            prefix: root_prefix,
-            children: root_children,
-            ..
-        } = root_node
-        else {
-            return Ok(None);
-        };
-        if !root_prefix.is_empty() {
+        if !root.prefix_slice().is_empty() {
             return Ok(None);
         }
+        let Some(root_children) = root.branch_children() else {
+            return Ok(None);
+        };
 
         // Partition ops by top nibble `path[0]` preserving exact relative order inside each bucket.
         let mut buckets: [Vec<usize>; 16] = std::array::from_fn(|_| Vec::new());
-        for (idx, path) in paths.iter().enumerate() {
+        for (idx, (path, _)) in paths.iter().enumerate() {
             buckets[path[0] as usize].push(idx);
         }
         let non_empty_buckets = buckets.iter().filter(|b| !b.is_empty()).count();
@@ -1189,24 +1179,9 @@ impl WorkingTree {
             Vec::new()
         };
 
-        // Preload any level-1 branch nodes into `cache` when using level-2 parallelism.
+        // The common path walk has already loaded every touched branch.
         let mut l1_branches: [Option<(Hash, [Option<Hash>; 16])>; 16] = [None; 16];
         if use_level2 {
-            let mut l1_missing = Vec::new();
-            for (b, child_opt) in root_children.iter().enumerate() {
-                if buckets[b].len() >= 512 {
-                    if let Some(ch) = *child_opt {
-                        if !cache.contains_hash(&ch) {
-                            l1_missing.push(ch);
-                        }
-                    }
-                }
-            }
-            if !l1_missing.is_empty() {
-                for node in kv.get_nodes_parallel(&l1_missing)?.into_iter().flatten() {
-                    cache.insert(node);
-                }
-            }
             for (b, child_opt) in root_children.iter().enumerate() {
                 if buckets[b].len() >= 512 {
                     if let Some(ch) = *child_opt {
@@ -1238,7 +1213,7 @@ impl WorkingTree {
             if let Some((_, grand_children)) = l1_branches[l0] {
                 let mut sub_buckets: [Vec<usize>; 16] = std::array::from_fn(|_| Vec::new());
                 for &idx in &buckets[l0] {
-                    sub_buckets[paths[idx][1] as usize].push(idx);
+                    sub_buckets[paths[idx].0[1] as usize].push(idx);
                 }
                 for (l1, sub_ops) in sub_buckets.into_iter().enumerate() {
                     if !sub_ops.is_empty() {
@@ -1287,7 +1262,7 @@ impl WorkingTree {
                     history.resize(event_indices[task.op_indices[0]], root_children[task.l0]);
                 }
                 for (position, &idx) in task.op_indices.iter().enumerate() {
-                    let path = &paths[idx];
+                    let path = &paths[idx].0;
                     let res = match &ops[idx] {
                         Op::Insert { key, value } => sub
                             .insert_at(
@@ -1640,34 +1615,27 @@ impl WorkingTree {
         let proof_started = std::time::Instant::now();
         let total_ops: usize = events.iter().map(Vec::len).sum();
         let ops_flat: Vec<&Op> = events.iter().flatten().collect();
-        let all_paths: Vec<[u8; 64]> = if total_ops >= 512 {
-            ops_flat
-                .par_iter()
-                .map(|op| match op {
-                    Op::Insert { key, .. } | Op::Delete { key } => path_nibbles(key),
-                })
-                .collect()
-        } else {
-            ops_flat
-                .iter()
-                .map(|op| match op {
-                    Op::Insert { key, .. } | Op::Delete { key } => path_nibbles(key),
-                })
-                .collect()
+        let path = |op: &&Op| match op {
+            Op::Insert { key, .. } => (path_nibbles(key), false),
+            Op::Delete { key } => (path_nibbles(key), true),
         };
+        let touched: Vec<_> = if total_ops >= 512 {
+            ops_flat.par_iter().map(path).collect()
+        } else {
+            ops_flat.iter().map(path).collect()
+        };
+        self.reattach_parallel_state()?;
+        // Fetch each cold frontier in one sorted batch. Parallel subtree
+        // workers otherwise load the same paths one random read at a time.
+        self.walk_cold_nodes(&touched, cache, kv, |_, _, _, _| Ok(()))?;
 
-        if total_ops >= PAR_SUBTREE_THRESHOLD
-            && !transactional
-            && self.slots.is_empty()
-            && self.detached_children.is_none()
-        {
+        if total_ops >= PAR_SUBTREE_THRESHOLD && !transactional && self.slots.is_empty() {
             let proof_duration_ns =
                 u64::try_from(proof_started.elapsed().as_nanos()).unwrap_or(u64::MAX);
             let mutation_started = std::time::Instant::now();
             // Subtrees can encounter different refusals. On an error replay
             // in stream order to report the first invalid operation.
-            if let Ok(Some(roots)) =
-                self.try_apply_parallel(&ops_flat, events, &all_paths, cache, kv)
+            if let Ok(Some(roots)) = self.try_apply_parallel(&ops_flat, events, &touched, cache, kv)
             {
                 let mutation_duration_ns =
                     u64::try_from(mutation_started.elapsed().as_nanos()).unwrap_or(u64::MAX);
@@ -1675,20 +1643,9 @@ impl WorkingTree {
             }
         }
 
-        if self.detached_children.is_some() {
-            self.reattach_parallel_state()?;
-        }
-
-        let touched: Vec<([u8; 64], bool)> = ops_flat
-            .iter()
-            .zip(all_paths.iter())
-            .map(|(op, path)| (*path, matches!(op, Op::Delete { .. })))
-            .collect();
-
         if self.slots.capacity() < self.slots.len() + total_ops * 2 {
             self.slots.reserve(total_ops * 2);
         }
-        self.walk_cold_nodes(&touched, cache, kv, |_, _, _, _| Ok(()))?;
         let proof_duration_ns =
             u64::try_from(proof_started.elapsed().as_nanos()).unwrap_or(u64::MAX);
 
@@ -1708,7 +1665,7 @@ impl WorkingTree {
 
         for event in events {
             let end = path_offset + event.len();
-            for (op, path) in event.iter().zip(&all_paths[path_offset..end]) {
+            for (op, (path, _)) in event.iter().zip(&touched[path_offset..end]) {
                 let res = match op {
                     Op::Insert { key, value } => self
                         .insert_at(

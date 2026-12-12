@@ -50,10 +50,10 @@ import type {
   LedgerMutation,
 } from "./ledger-store/index.js";
 
-// Limit both the number of steps and raw mutation bytes. Every mutation
-// contributes at least one 38-byte key, even when there is no output.
-const MPF_STEP_BATCH_SIZE = 8_192;
-const MPF_BATCH_BYTES = 4 * 1024 * 1024;
+// Charge the per-event op count (4 bytes) and its returned root (32), even for
+// an empty step. Each op adds a 7-byte header and a 38-byte ledger key.
+// This bounds 8 MiB to 233,016 steps and 186,413 ops before output bytes.
+const MPF_BATCH_BYTES = 8 * 1024 * 1024;
 const YIELD_BUDGET_MS = 8;
 
 export type DecodedReplayStep = Readonly<{
@@ -203,15 +203,14 @@ export const replayContiguousL2Steps = (args: {
 
     const pushPending = (item: PendingStepApply) =>
       Effect.gen(function* () {
-        let bytes = 0;
+        let bytes = 4 + 32;
         for (const mutation of item.mutations) {
-          bytes += mutation.outRef.byteLength;
+          bytes += 7 + mutation.outRef.byteLength;
           if (mutation.type === "insert") bytes += mutation.output.byteLength;
         }
         if (pendingBytes + bytes > MPF_BATCH_BYTES) yield* flushPending;
         pending.push(item);
         pendingBytes += bytes;
-        if (pending.length >= MPF_STEP_BATCH_SIZE) yield* flushPending;
       });
 
     if (
