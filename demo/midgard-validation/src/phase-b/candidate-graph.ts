@@ -57,23 +57,20 @@ export const buildConflictComponents = <T extends ConflictNode>(
     if (rank[leftRoot] === rank[rightRoot]) rank[leftRoot] += 1;
   };
 
+  // Every spender of a key belongs to the same component. Joining each
+  // referencer to one spender suffices even if many transactions spend it.
   const spenderByOutRef = new Map<string, number>();
-  const referencersByOutRef = new Map<string, number[]>();
-  readyNodes.forEach((node, nodeIndex) => {
+  readyNodes.forEach((node, index) => {
     for (const outRef of node.spentOutRefs) {
       const spender = spenderByOutRef.get(outRef);
-      if (spender !== undefined) union(nodeIndex, spender);
-      for (const referencer of referencersByOutRef.get(outRef) ?? []) {
-        union(nodeIndex, referencer);
-      }
-      spenderByOutRef.set(outRef, nodeIndex);
+      if (spender === undefined) spenderByOutRef.set(outRef, index);
+      else union(index, spender);
     }
+  });
+  readyNodes.forEach((node, index) => {
     for (const outRef of node.referenceOutRefs) {
       const spender = spenderByOutRef.get(outRef);
-      if (spender !== undefined) union(nodeIndex, spender);
-      const referencers = referencersByOutRef.get(outRef) ?? [];
-      referencers.push(nodeIndex);
-      referencersByOutRef.set(outRef, referencers);
+      if (spender !== undefined) union(index, spender);
     }
   });
 

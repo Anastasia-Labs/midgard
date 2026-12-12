@@ -100,12 +100,10 @@ describe("phase B validation", () => {
         expected.push(component.sort((left, right) => left - right));
       }
 
-      const actual = buildConflictComponents(nodes)
-        .map((component) =>
-          component.map((node) => node.id).sort((a, b) => a - b),
-        )
-        .sort((left, right) => left[0] - right[0]);
-      expected.sort((left, right) => left[0] - right[0]);
+      // Component order and candidate order within a component both matter.
+      const actual = buildConflictComponents(nodes).map((component) =>
+        component.map((node) => node.id),
+      );
       expect(actual).toStrictEqual(expected);
     }
   });
