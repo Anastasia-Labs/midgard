@@ -173,9 +173,8 @@ const bech32Decode = (
 };
 
 export const decodeMidgardAddressBytes = (
-  address: Uint8Array,
+  bytes: Uint8Array,
 ): DecodedMidgardAddress => {
-  const bytes = Buffer.from(address);
   if (bytes.length !== 57 && bytes.length !== 29) {
     fail(
       "Midgard address must be a base or enterprise Shelley payment address",

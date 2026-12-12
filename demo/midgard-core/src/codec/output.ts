@@ -1,4 +1,8 @@
-import { encodeMidgardAddressBytes, type MidgardAddress } from "./address.js";
+import {
+  decodeMidgardAddressBytes,
+  encodeMidgardAddressBytes,
+  type MidgardAddress,
+} from "./address.js";
 import {
   encodeCborBytes,
   encodeCborMapRaw,
@@ -96,7 +100,8 @@ export const decodeMidgardTxOutput = (bytes: Uint8Array): MidgardTxOutput => {
       case 0n: {
         const decodedAddress = readCborBytes(bytes, cursor, "output.address");
         cursor = decodedAddress.nextOffset;
-        address = encodeMidgardAddressBytes(decodedAddress.value);
+        decodeMidgardAddressBytes(decodedAddress.value);
+        address = decodedAddress.value;
         break;
       }
       case 1n: {
