@@ -1625,11 +1625,20 @@ impl WorkingTree {
             ops_flat.iter().map(path).collect()
         };
         self.reattach_parallel_state()?;
-        // Fetch each cold frontier in one sorted batch. Parallel subtree
-        // workers otherwise load the same paths one random read at a time.
-        self.walk_cold_nodes(&touched, cache, kv, |_, _, _, _| Ok(()))?;
+        let parallel =
+            total_ops >= PAR_SUBTREE_THRESHOLD && !transactional && self.slots.is_empty();
+        // Batch reads when the cache cannot even hold the base leaves. On a
+        // warm trie a second walk costs more than the parallel mutation.
+        // Occupancy only predicts locality. Workers load any misses from KV.
+        let likely_warm = parallel
+            && cache
+                .peek(&self.current_root_hash)
+                .is_some_and(|root| root.subtree_size() <= cache.len() as u64);
+        if !likely_warm {
+            self.walk_cold_nodes(&touched, cache, kv, |_, _, _, _| Ok(()))?;
+        }
 
-        if total_ops >= PAR_SUBTREE_THRESHOLD && !transactional && self.slots.is_empty() {
+        if parallel {
             let proof_duration_ns =
                 u64::try_from(proof_started.elapsed().as_nanos()).unwrap_or(u64::MAX);
             let mutation_started = std::time::Instant::now();

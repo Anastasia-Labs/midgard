@@ -1475,15 +1475,18 @@ fn working_tree_parallel_batch_followed_by_incremental_apply_and_rollback() {
         .map(|ops| reference.apply_event(ops).unwrap())
         .collect();
     let exp_par = *expected.last().unwrap();
+    // The single batch starts cold. The trace starts with one missing branch.
     let mut single = WorkingTree::new(base);
     assert_eq!(
         single
-            .apply_events_kv(&[par_ops], &mut cache, &kv, false)
+            .apply_events_kv(&[par_ops], &mut NodeCache::new(0), &kv, false)
             .unwrap()
             .0,
         vec![exp_par]
     );
 
+    let children = cache.peek(&base).unwrap().branch_children().unwrap();
+    cache.remove(children.iter().flatten().next().unwrap());
     let mut tree = WorkingTree::new(base);
     let (r_par, _, _) = tree
         .apply_events_kv(&events, &mut cache, &kv, false)
