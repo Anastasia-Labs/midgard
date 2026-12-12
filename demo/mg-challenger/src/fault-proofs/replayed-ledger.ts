@@ -41,6 +41,7 @@ import type {
 import { logWatcherReplayUnverified } from "./replay-unverified.js";
 
 export type WatcherReplayedLedger = Readonly<{
+  scratch?: LedgerStore["scratch"];
   ledgerAt(
     sources: readonly RetainedDaPayloadSource[],
     retries?: number,
@@ -219,6 +220,7 @@ export const createWatcherReplayedLedger = (
         asked.delete(headerHash);
   };
   return {
+    scratch: input.store.scratch,
     mayStillFetch: () => asked.values(),
     ledgerAt: (sources, retries) => {
       const operationSource = source(sources, retries);

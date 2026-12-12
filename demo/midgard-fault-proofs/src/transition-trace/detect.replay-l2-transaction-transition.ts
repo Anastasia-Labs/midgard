@@ -1,3 +1,5 @@
+import { setImmediate } from "node:timers/promises";
+
 import { decodeMidgardForcedTxFullFromCanonicalCbor } from "@al-ft/midgard-core";
 import { encodeMidgardSpendInputItem } from "@al-ft/midgard-core/codec";
 import * as SDK from "@al-ft/midgard-sdk/fraud-proof";
@@ -246,7 +248,12 @@ export const detectL2TransactionTransitions = async (
   })[],
 ): Promise<readonly TransitionTraceDetection[]> => {
   const detections: TransitionTraceDetection[] = [];
+  let lastYieldMs = performance.now();
   for (const item of evidence) {
+    if (performance.now() - lastYieldMs >= 8) {
+      await setImmediate();
+      lastYieldMs = performance.now();
+    }
     const trace = requireTraceEntry(reconstruction, item.stepIndex);
     const source = sourceEventOrThrow(reconstruction, trace.value.event_key);
     if (

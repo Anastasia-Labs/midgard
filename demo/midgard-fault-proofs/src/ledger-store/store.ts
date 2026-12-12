@@ -24,6 +24,7 @@ import {
   overlayNode,
   overlayOutput,
 } from "./ledger.js";
+import type { LedgerScratch } from "./scratch.js";
 import type {
   LedgerStorage,
   NodeHash,
@@ -32,6 +33,7 @@ import type {
 } from "./storage.js";
 
 export interface LedgerStore {
+  readonly scratch?: LedgerScratch;
   /**
    * The retained ledger with `root`. Refuses at once with
    * `LedgerNotRetained` when `root` was never persisted or a `retain` dropped

@@ -3,6 +3,7 @@ import * as SDK from "@al-ft/midgard-sdk/core";
 import type * as SDKDa from "@al-ft/midgard-sdk/da";
 import { Data } from "@lucid-evolution/lucid";
 
+import type { LedgerScratch } from "../ledger-store/scratch.js";
 import { transitionTraceError } from "./errors.js";
 import { type CountedRoot } from "./phas.js";
 
@@ -130,6 +131,7 @@ export type TransitionTraceReconstruction = {
 };
 
 export type ReconstructDaPayloadOptions = {
+  readonly scratch?: LedgerScratch | undefined;
   readonly payloadEnvelopeCbor: Uint8Array;
   /** The block's header, from its state-queue node on L1. */
   readonly committedHeader: SDK.Header;

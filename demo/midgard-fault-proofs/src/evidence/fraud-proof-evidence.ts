@@ -11,21 +11,23 @@ import {
   fieldPreimageLengthEvidenceFromVerifiedPayload,
   type RoutedFieldPreimageLengthEvidence,
 } from "../field-preimage-length-mismatch/evidence.js";
+import type { LedgerScratch } from "../ledger-store/scratch.js";
 import {
   detectMintDeclaredAssetLimitAcceptedRawReplay,
+  mintDeclaredAssetLimitFromAcceptedTransactions,
   type MintDeclaredAssetLimitRawBlockEvidence,
-  mintDeclaredAssetLimitRawBlockEvidenceFromVerifiedPayload,
   type MintDeclaredAssetLimitReplayDetection,
 } from "../mint-declared-asset-limit/replay.js";
+import { observersForbiddenFromAcceptedTransactions } from "../observers-forbidden-on-untagged-network/raw-evidence.js";
 import {
   detectObserversForbiddenAcceptedRawReplay,
   type ObserversForbiddenRawBlockEvidence,
-  observersForbiddenRawBlockEvidenceFromVerifiedPayload,
   type ObserversForbiddenReplayDetection,
 } from "../observers-forbidden-on-untagged-network/replay.js";
 import { TransitionTraceChallengerError } from "../transition-trace/errors.js";
 import type { RetainedDaPayloadSource } from "../transition-trace/fetch.admit-retained-da-provenance.js";
 import { fetchRetainedDaPayloadByHeaderHash } from "../transition-trace/fetch.retained-block.js";
+import { acceptedTransactionEvidence } from "./accepted-transactions.js";
 import {
   type CanonicalBlockEvidence,
   canonicalBlockEvidenceFromVerifiedPayload,
@@ -102,12 +104,14 @@ const isAuthenticatedFieldPreimageLengthDefect = (
  * unchanged.
  */
 export const fetchFraudProofEvidence = async ({
+  scratch,
   observation,
   sources,
   retries,
   minimumConfirmationDepth,
 }: {
   readonly observation: AuthenticatedStateQueueHeaderObservation;
+  readonly scratch?: LedgerScratch | undefined;
   readonly sources: readonly RetainedDaPayloadSource[];
   readonly retries?: number;
   readonly minimumConfirmationDepth?: number;
@@ -133,89 +137,62 @@ export const fetchFraudProofEvidence = async ({
   const daProvenance = assertSecurityGradeEvidence(
     admitEvidenceProvenance({ provenance: fetched.provenance }),
   );
-  const acceptedMintLimitRoute = async (): Promise<
-    | Extract<
-        FraudProofEvidence,
-        { readonly kind: "mint_declared_asset_limit" }
-      >
-    | undefined
-  > => {
-    const evidence =
-      await mintDeclaredAssetLimitRawBlockEvidenceFromVerifiedPayload({
-        observation: admittedObservation,
-        payloadEnvelopeCbor: fetched.payloadEnvelopeCbor,
-        daProvenance,
-      });
-    const detections = detectMintDeclaredAssetLimitAcceptedRawReplay(evidence);
-    if (detections.length === 0) return undefined;
-    const selected = [...detections].sort((left, right) =>
-      left.position < right.position
-        ? -1
-        : left.position > right.position
-          ? 1
-          : left.detectionId < right.detectionId
-            ? -1
-            : left.detectionId > right.detectionId
-              ? 1
-              : 0,
-    )[0]!;
-    return Object.freeze({
-      schemaVersion: FRAUD_PROOF_EVIDENCE_ROUTE,
-      kind: "mint_declared_asset_limit",
-      evidence,
-      selected,
-    });
-  };
-  const acceptedObserversRoute = async (): Promise<
-    | Extract<
-        FraudProofEvidence,
-        { readonly kind: "observers_forbidden_on_untagged_network" }
-      >
-    | undefined
-  > => {
-    const evidence =
-      await observersForbiddenRawBlockEvidenceFromVerifiedPayload({
+  let acceptedMintFailure: unknown;
+  let acceptedObserversFailure: unknown;
+  // Release the raw field material before reconstructing a canonical block.
+  const earlyRoute = async (): Promise<FraudProofEvidence | undefined> => {
+    const raw = await acceptedTransactionEvidence(
+      {
         observation: admittedObservation,
         payloadEnvelopeCbor: fetched.payloadEnvelopeCbor,
         daProvenance,
         ...(minimumConfirmationDepth === undefined
           ? {}
           : { minimumConfirmationDepth }),
-      });
-    const selected = [
-      ...detectObserversForbiddenAcceptedRawReplay(evidence),
-    ].sort((left, right) =>
-      left.position < right.position
-        ? -1
-        : left.position > right.position
-          ? 1
-          : left.detectionId.localeCompare(right.detectionId),
-    )[0];
-    if (selected === undefined) return undefined;
-    return Object.freeze({
-      schemaVersion: FRAUD_PROOF_EVIDENCE_ROUTE,
-      kind: "observers_forbidden_on_untagged_network",
-      evidence,
-      selected,
+      },
+      scratch,
+    ).catch((cause: unknown) => {
+      acceptedMintFailure = cause;
+      return undefined;
     });
+    if (raw === undefined) return undefined;
+    try {
+      const evidence = mintDeclaredAssetLimitFromAcceptedTransactions(raw);
+      // Both scans walk the authenticated leaf order and emit at most one
+      // finding per leaf, so their first finding has the lowest position.
+      const selected =
+        detectMintDeclaredAssetLimitAcceptedRawReplay(evidence)[0];
+      if (selected !== undefined)
+        return Object.freeze({
+          schemaVersion: FRAUD_PROOF_EVIDENCE_ROUTE,
+          kind: "mint_declared_asset_limit",
+          evidence,
+          selected,
+        });
+    } catch (cause) {
+      acceptedMintFailure = cause;
+    }
+    try {
+      const evidence = observersForbiddenFromAcceptedTransactions(raw);
+      const selected = detectObserversForbiddenAcceptedRawReplay(evidence)[0];
+      if (selected !== undefined)
+        return Object.freeze({
+          schemaVersion: FRAUD_PROOF_EVIDENCE_ROUTE,
+          kind: "observers_forbidden_on_untagged_network",
+          evidence,
+          selected,
+        });
+    } catch (cause) {
+      acceptedObserversFailure = cause;
+    }
+    return undefined;
   };
-  let acceptedMintFailure: unknown;
-  try {
-    const acceptedMint = await acceptedMintLimitRoute();
-    if (acceptedMint !== undefined) return acceptedMint;
-  } catch (cause) {
-    acceptedMintFailure = cause;
-  }
-  let acceptedObserversFailure: unknown;
-  try {
-    const acceptedObservers = await acceptedObserversRoute();
-    if (acceptedObservers !== undefined) return acceptedObservers;
-  } catch (cause) {
-    acceptedObserversFailure = cause;
-  }
+  const early = await earlyRoute();
+  if (early !== undefined) return early;
   let defectRoute: "canonical_decodability" | "field_preimage_length_mismatch";
   try {
     const evidence = await canonicalBlockEvidenceFromVerifiedPayload({
+      scratch,
       observation: admittedObservation,
       payloadEnvelopeCbor: fetched.payloadEnvelopeCbor,
       daProvenance,

@@ -3,6 +3,7 @@ import * as SDK from "@al-ft/midgard-sdk/core";
 import { Data } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 
+import { LedgerScratch } from "../ledger-store/scratch.js";
 import { transitionTraceError } from "./errors.js";
 
 export type KeyValuePhasEntry = {
@@ -89,6 +90,7 @@ const trieForRoot = (root: KeyValuePhasRoot): Promise<Trie> => {
 
 export const keyValuePhasRootWithCount = async (
   entries: readonly KeyValuePhasEntry[],
+  scratch?: LedgerScratch,
 ): Promise<KeyValuePhasRoot> => {
   const canonical = canonicalizeKeyValuePhasEntries(entries);
   if (canonical.length === 0) {
@@ -97,6 +99,12 @@ export const keyValuePhasRootWithCount = async (
       count: 0n,
       entries: canonical,
     };
+  }
+  if (scratch !== undefined) {
+    // Proof requests build the opening lazily and verify it against this root.
+    const root = await LedgerScratch.root(scratch, canonical);
+    if (root !== undefined)
+      return { root, count: BigInt(canonical.length), entries: canonical };
   }
   const trie = await trieFromEntries(canonical);
   triesByEntries.set(canonical, Promise.resolve(trie));
@@ -135,17 +143,17 @@ export const keyValuePhasProof = async (
   }
   const trie = await trieForRoot(root);
   const proof = await trie.prove(Buffer.from(key));
-  const verifiedRoot = normalizeRoot(proof.verify(true));
+  const verifiedRoot = normalizeRoot(trie.hash);
   if (verifiedRoot !== root.root) {
     throw transitionTraceError(
       "proofConstructionFailed",
       `Generated PHAS membership proof does not open committed root: expected=${root.root},actual=${verifiedRoot}`,
     );
   }
-  const present = root.entries.some(
-    (entry) => entry.key.equals(key) && entry.value.equals(value),
-  );
-  if (!present) {
+  // Check the requested value against this authenticated path. Searching
+  // every entry per opening makes replay quadratic in the block size.
+  proof.setValue(value);
+  if (normalizeRoot(proof.verify(true)) !== root.root) {
     throw transitionTraceError(
       "missingWitnessData",
       `Cannot build a PHAS membership proof for absent key/value ${key.toString(
@@ -198,8 +206,9 @@ export const commitCountedRoot = async ({
 export const buildCountedRoot = async (
   domain: SDK.RootDomain,
   entries: readonly KeyValuePhasEntry[],
+  scratch?: LedgerScratch,
 ): Promise<CountedRoot> => {
-  const phas = await keyValuePhasRootWithCount(entries);
+  const phas = await keyValuePhasRootWithCount(entries, scratch);
   const root = await commitCountedRoot({
     domain,
     phasRoot: phas.root,

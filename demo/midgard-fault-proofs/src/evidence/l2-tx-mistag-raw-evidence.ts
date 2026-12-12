@@ -58,9 +58,9 @@ export type RawNormalLeaves = Readonly<{
  * in committed order: the block has a structural trace fault of its own, and
  * this order is still one every watcher computes alike.
  */
-const decodedTrace = (view: SDKDa.DaBlockView) => {
+const decodedTrace = async (view: SDKDa.DaBlockView) => {
   try {
-    const trace = decodeTypedEntries<bigint, SDK.TransitionStep>({
+    const trace = await decodeTypedEntries<bigint, SDK.TransitionStep>({
       fieldName: "transition_trace",
       entries: view.transition_trace,
       keySchema: Data.Integer() as never,
@@ -113,7 +113,7 @@ export const rawNormalLeavesFromVerifiedPayload = async ({
   const fingerprints = raw.entries.map(([txId]) =>
     eventKeyFingerprint({ L2TransactionEventKey: { tx_id: txId } }),
   );
-  const orders = eventOrdersOver(decodedTrace(view), fingerprints);
+  const orders = eventOrdersOver(await decodedTrace(view), fingerprints);
   const orderOf = (transactionIndex: number): EventOrder => {
     const order = orders.get(fingerprints[transactionIndex] ?? "");
     if (order === undefined)

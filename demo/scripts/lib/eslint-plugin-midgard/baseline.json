@@ -77,10 +77,6 @@
         ".sort((left, right) => left.label.localeCompare(right.label));"
       ]
     },
-    "midgard-fault-proofs/src/evidence/fraud-proof-evidence.ts": {
-      "reason": "Call site in production source that sorts with the host's default collation. Whether the order feeds a digest, hash or on-chain datum is unchecked; moving it to \"en\" (the canonical-JSON collation) or to code-unit order is a per-site owner call, not a lint cleanup.",
-      "sites": [": left.detectionId.localeCompare(right.detectionId),"]
-    },
     "midgard-fault-proofs/src/mint-declared-asset-limit/replay.ts": {
       "reason": "Call site in production source that sorts with the host's default collation. Whether the order feeds a digest, hash or on-chain datum is unchecked; moving it to \"en\" (the canonical-JSON collation) or to code-unit order is a per-site owner call, not a lint cleanup.",
       "sites": ["? left.detectionId.localeCompare(right.detectionId)"]

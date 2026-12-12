@@ -41,6 +41,8 @@ import {
   LedgerNodeMissing,
   LedgerOutputMissing,
 } from "./ledger-store/index.js";
+import { LedgerValue } from "./ledger-store/ledger.js";
+import { LedgerScratch } from "./ledger-store/scratch.js";
 import type { TransitionTraceReconstruction } from "./transition-trace/reconstruct.transition-trace-reconstruction.js";
 
 /**
@@ -70,6 +72,7 @@ export const readingLedger = async <T>(
 };
 
 type LedgerWalk = Readonly<{
+  matchesAll(): Promise<boolean>;
   /** The ledger before the withdrawal or transaction event `eventKey`, the
    * block's step `stepIndex`. */
   before: (eventKey: SDK.EventKey, stepIndex: bigint) => Promise<Ledger>;
@@ -80,6 +83,7 @@ type LedgerPass = {
   readonly ledgers: Ledger[];
   readonly firstAfter: (number | undefined)[];
   priorRank: number;
+  hasOpaqueOutput?: boolean;
   /** The step that failed to apply, and why. */
   failure?: Readonly<{ step: number; error: unknown }>;
 };
@@ -132,6 +136,10 @@ const walkLedgers = ({
         if (held(outRef.toString("hex")))
           throw refused("transaction_output_already_present", index);
       const created = createdLeaves(outputs, index);
+      // A malformed reference script has a ledger descriptor but no
+      // canonical transition-proof opening. Keep the witness route for it.
+      if (created.some(({ entry }) => entry.descriptor !== undefined))
+        walk.hasOpaqueOutput = true;
       const after = await readingLedger(
         `event ledger step ${index}`,
         async () =>
@@ -173,14 +181,31 @@ const walkLedgers = ({
         await apply(walk);
     }));
 
+  const currentPass = (): LedgerPass =>
+    (pass ??= {
+      ledgers: [open()],
+      firstAfter: PHASES.map(() => undefined),
+      priorRank: -1,
+    });
   return Object.freeze({
+    matchesAll: async () => {
+      const walk = currentPass();
+      await advance(walk, Number(stepCount), PHASES.indexOf("L2Transaction"));
+      if (walk.failure === undefined)
+        return (
+          !walk.hasOpaqueOutput && walk.ledgers.length === Number(stepCount) + 1
+        );
+      const { error } = walk.failure;
+      if (
+        error instanceof EventLedgerReplayRefusal ||
+        error instanceof EventLedgerOutputNotCanonical
+      )
+        return false;
+      throw error;
+    },
     before: async (eventKey: SDK.EventKey, stepIndex: bigint) => {
       const rank = requestRank(eventKey, stepIndex, stepCount);
-      const walk = (pass ??= {
-        ledgers: [open()],
-        firstAfter: PHASES.map(() => undefined),
-        priorRank: -1,
-      });
+      const walk = currentPass();
       const target = Number(stepIndex);
       await advance(walk, target, rank);
       requireReached(walk, rank, target);
@@ -227,6 +252,17 @@ const sharedWalk = (
   walks.set(key, walk);
   return walk;
 };
+
+/** Only a local native store can supply the event walk used in place of
+ * materializing a witness for every matching transaction. A custom apply
+ * engine or a caller-provided ledger must still open the original proofs. */
+export const nativeEventRootsMatch = (
+  current: TransitionTraceReconstruction,
+  predecessor: Ledger,
+) =>
+  predecessor instanceof LedgerValue &&
+  predecessor.owner instanceof LedgerScratch &&
+  sharedWalk(current, predecessor).matchesAll();
 
 /** The ledger before the withdrawal or transaction event `eventKey`, the
  * step `stepIndex` of canonical `block`, from its predecessor ledger. */

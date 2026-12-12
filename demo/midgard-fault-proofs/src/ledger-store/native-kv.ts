@@ -37,6 +37,7 @@ import {
   runFastKvApplyLocked,
   type StagedRef,
 } from "./native-kv.helpers.js";
+import { LedgerScratch } from "./scratch.js";
 import type { NodeHash, OutRefHex, StoredNode } from "./storage.js";
 import { exclusive, type LedgerAdoption, type LedgerStore } from "./store.js";
 
@@ -57,7 +58,6 @@ export const openNativeKvLedgerStore = (
   const lease = acquireNativeKvLease(options.path);
   const binaryPath = options.binaryPath ?? defaultNativeMpfOwnerBinaryPath();
   const manageOutputs = options.readOutputs === undefined;
-  const owner = {};
   const lock = exclusive();
 
   let client: NativeKvClient | undefined;
@@ -179,6 +179,7 @@ export const openNativeKvLedgerStore = (
       ensureFallbackEngine().applyEvents(baseRoot, events, readNodes),
   };
 
+  const owner = new LedgerScratch(ensureClient);
   class NativeKvLedger extends LedgerValue {
     public staged: StagedRef | undefined;
     public detached: DetachedStagedOps | undefined;
@@ -297,6 +298,7 @@ export const openNativeKvLedgerStore = (
   }
 
   const store: LedgerStore = {
+    scratch: owner,
     at: async (root) => {
       if (root === EMPTY_LEDGER_ROOT) {
         return new NativeKvLedger(EMPTY_LEDGER_ROOT, undefined);

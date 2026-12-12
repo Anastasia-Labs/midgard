@@ -34,6 +34,7 @@ export const reconstructDaPayload = async ({
   payloadEnvelopeCbor,
   expectedHeaderHash,
   committedHeader: header,
+  scratch,
 }: ReconstructDaPayloadOptions): Promise<TransitionTraceReconstruction> => {
   let view: SDKDa.DaBlockView;
   let payloadSha256: string;
@@ -81,26 +82,32 @@ export const reconstructDaPayload = async ({
     buildCountedRoot(
       SDK.ROOT_DOMAINS.withdrawals,
       rawEntries("withdrawals", view.withdrawals),
+      scratch,
     ),
     buildCountedRoot(
       SDK.ROOT_DOMAINS.forcedTransactionsV1,
       rawEntries("forced_transactions", view.forced_transactions),
+      scratch,
     ),
     buildCountedRoot(
       SDK.ROOT_DOMAINS.transactionsV1,
       rawEntries("transactions", view.transactions),
+      scratch,
     ),
     buildCountedRoot(
       SDK.ROOT_DOMAINS.deposits,
       rawEntries("deposits", view.deposits),
+      scratch,
     ),
     buildCountedRoot(
       SDK.ROOT_DOMAINS.transitionTrace,
       rawEntries("transition_trace", view.transition_trace),
+      scratch,
     ),
     buildCountedRoot(
       SDK.ROOT_DOMAINS.eventToStep,
       rawEntries("event_to_step", view.event_to_step),
+      scratch,
     ),
   ]);
   const rootData = {
@@ -138,12 +145,12 @@ export const reconstructDaPayload = async ({
   }
   const counts = headerCounts(header);
 
-  const transactions = decodeTransactions({
+  const transactions = await decodeTransactions({
     entries: view.transactions,
     preimages: view.transaction_preimages,
   });
 
-  const withdrawals = decodeTypedEntries<
+  const withdrawals = await decodeTypedEntries<
     SDK.OutputReference,
     SDK.WithdrawalInfo
   >({
@@ -156,7 +163,7 @@ export const reconstructDaPayload = async ({
     valueEncoder: (_value, raw) =>
       aikenSerialisedPlutusDataCborPreservingMapOrder(raw),
   });
-  const decodedForcedTransactions = decodeTypedEntries<
+  const decodedForcedTransactions = await decodeTypedEntries<
     SDK.OutputReference,
     SDK.ForcedInclusionTxV1
   >({
@@ -169,7 +176,10 @@ export const reconstructDaPayload = async ({
     decodedForcedTransactions,
     view.forced_transaction_preimages,
   );
-  const deposits = decodeTypedEntries<SDK.OutputReference, SDK.DepositInfo>({
+  const deposits = await decodeTypedEntries<
+    SDK.OutputReference,
+    SDK.DepositInfo
+  >({
     fieldName: "deposits",
     entries: view.deposits,
     keySchema: SDK.OutputReference as never,
@@ -177,14 +187,17 @@ export const reconstructDaPayload = async ({
     valueEncoder: (_value, raw) =>
       aikenSerialisedPlutusDataCborPreservingMapOrder(raw),
   });
-  const transitionTrace = decodeTypedEntries<bigint, SDK.TransitionStep>({
+  const transitionTrace = await decodeTypedEntries<bigint, SDK.TransitionStep>({
     fieldName: "transition_trace",
     entries: view.transition_trace,
     keySchema: Data.Integer() as never,
     valueSchema: SDK.TransitionStepSchema,
   });
   validateDenseTransitionTrace(transitionTrace);
-  const eventToStep = decodeTypedEntries<SDK.EventKey, SDK.EventToStepValue>({
+  const eventToStep = await decodeTypedEntries<
+    SDK.EventKey,
+    SDK.EventToStepValue
+  >({
     fieldName: "event_to_step",
     entries: view.event_to_step,
     keySchema: SDK.EventKeySchema,

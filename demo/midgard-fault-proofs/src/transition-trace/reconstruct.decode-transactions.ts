@@ -1,3 +1,5 @@
+import { setImmediate } from "node:timers/promises";
+
 import {
   decodeMidgardNativeTxFullFromCanonicalCbor,
   deriveMidgardNativeTxFaultEvidenceMaterial,
@@ -76,7 +78,7 @@ export const rawEntries = (
     value: entryBuffer(value, `${fieldName}[${index.toString()}].value`),
   }));
 
-export const decodeTypedEntries = <K, V>({
+export const decodeTypedEntries = async <K, V>({
   fieldName,
   entries,
   keySchema,
@@ -88,11 +90,17 @@ export const decodeTypedEntries = <K, V>({
   readonly keySchema: DataSchema;
   readonly valueSchema: DataSchema;
   readonly valueEncoder?: (value: V, raw: string) => string;
-}): readonly DecodedRootEntry<K, V>[] =>
-  entries.map(([keyHex, valueHex], index) => {
+}): Promise<readonly DecodedRootEntry<K, V>[]> => {
+  const decoded: DecodedRootEntry<K, V>[] = [];
+  let lastYieldMs = performance.now();
+  for (const [index, [keyHex, valueHex]] of entries.entries()) {
+    if (performance.now() - lastYieldMs >= 8) {
+      await setImmediate();
+      lastYieldMs = performance.now();
+    }
     const keyBytes = entryBuffer(keyHex, `${fieldName}[${index}].key`);
     const valueBytes = entryBuffer(valueHex, `${fieldName}[${index}].value`);
-    return {
+    decoded.push({
       key: decodeData<K>(keyHex, keySchema, `${fieldName}[${index}].key`),
       value: decodeData<V>(
         valueHex,
@@ -102,18 +110,25 @@ export const decodeTypedEntries = <K, V>({
       ),
       keyBytes,
       valueBytes,
-    };
-  });
+    });
+  }
+  return decoded;
+};
 
-export const decodeTransactions = ({
+export const decodeTransactions = async ({
   entries,
   preimages,
 }: {
   readonly entries: readonly SDKDa.DaPayloadEntry[];
   readonly preimages: readonly SDKDa.DaPayloadEntry[];
-}): readonly DecodedTransactionEntry[] => {
+}): Promise<readonly DecodedTransactionEntry[]> => {
   const decoded: DecodedTransactionEntry[] = [];
+  let lastYieldMs = performance.now();
   for (const [index, [keyHex, valueHex]] of entries.entries()) {
+    if (performance.now() - lastYieldMs >= 8) {
+      await setImmediate();
+      lastYieldMs = performance.now();
+    }
     const txId = normalizeHex(keyHex, {
       fieldName: `transactions[${index.toString()}].key`,
       byteLength: 32,

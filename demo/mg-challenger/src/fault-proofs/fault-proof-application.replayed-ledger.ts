@@ -118,6 +118,7 @@ export const classifyWatcherReplayedHeader = async ({
           };
     const decision = await classifyProductionHeaderV1({
       classifier: await loadClassifier(input.observation.headerHash),
+      scratch: replayedLedger?.scratch,
       observation: input.observation,
       authenticatedObservationDigest: input.authenticatedObservationDigest,
       ...(predecessorLedgerAt === undefined ? {} : { predecessorLedgerAt }),

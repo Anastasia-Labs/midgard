@@ -7,6 +7,7 @@ import {
 import { fetchFraudProofEvidence } from "../evidence/fraud-proof-evidence.js";
 import { FIELD_PREIMAGE_LENGTH_MISMATCH_VIOLATION_ID } from "../field-preimage-length-mismatch/evidence.js";
 import { type LedgerAt } from "../ledger-at.js";
+import type { LedgerScratch } from "../ledger-store/scratch.js";
 import { type RetainedDaPayloadSource } from "../transition-trace/fetch.js";
 import {
   requireTransitionTraceEventAuthority,
@@ -55,6 +56,7 @@ import {
  */
 export const classifyHeader = async ({
   classifier,
+  scratch,
   observation,
   authenticatedObservationDigest,
   sources,
@@ -63,6 +65,7 @@ export const classifyHeader = async ({
   predecessorLedgerAt,
 }: {
   readonly classifier: HeaderClassifier;
+  readonly scratch?: LedgerScratch | undefined;
   readonly observation: AuthenticatedStateQueueHeaderObservation;
   readonly authenticatedObservationDigest: string;
   readonly sources: readonly RetainedDaPayloadSource[];
@@ -92,6 +95,7 @@ export const classifyHeader = async ({
     );
   }
   const routed = await fetchFraudProofEvidence({
+    scratch,
     observation,
     sources,
     ...(retries === undefined ? {} : { retries }),

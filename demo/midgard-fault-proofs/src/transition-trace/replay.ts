@@ -1,3 +1,5 @@
+import { setImmediate } from "node:timers/promises";
+
 import {
   decodeMidgardFieldPreimage,
   decodeMidgardForcedTxFullFromCanonicalCbor,
@@ -13,11 +15,15 @@ import { deriveCanonicalOriginalDepositTransitionEffect } from "@al-ft/midgard-v
 import { Data, type Network } from "@lucid-evolution/lucid";
 
 import { classifyCommittedFieldShapeFields } from "../committed-field-shape/prepare-committed-field-shape.js";
+import { nativeEventRootsMatch } from "../event-ledger.ledger.js";
 import type { Ledger } from "../ledger-store/index.js";
 import { transactionHasNonCanonicalMintItem } from "../mint-item-non-canonical/replay.js";
 import { replayPrerequisiteFailure } from "../workflow/replay-prerequisite.js";
+import { canonicalNativeOutput } from "./detect.authenticated-l2-transaction-source.js";
 import type { TransitionTraceDetectionEvidence } from "./detect.detect-count-faults.js";
 import { detectTransitionTraceFaults } from "./detect.js";
+import { canonicalNativeSpendInput } from "./detect.mpf-proof-from-witness.js";
+import { TransitionTraceChallengerError } from "./errors.js";
 import {
   reopenTransitionDeposit,
   type TransitionDepositOpening,
@@ -33,6 +39,58 @@ import {
 export type TransitionTraceDepositPreimage = Readonly<{
   history: TransitionDepositOpening;
 }>;
+
+const malformedFields = (tx: Buffer): boolean =>
+  classifyCommittedFieldShapeFields(
+    decodeMidgardNativeTxFullFromCanonicalCbor(tx),
+  ).some(({ evidence: field }) => field.isViolation) ||
+  transactionHasNonCanonicalMintItem(tx);
+
+const invalidOutput = (output: Buffer): boolean =>
+  traceMidgardLedgerOutputScan(output).refusal !== null;
+
+/** After structural and L1 coverage checks, a normal transaction-only block
+ * requires proof material only when the authenticated ledger walk diverges.
+ * A refusal or an unsupported event leaves the full witness route intact. */
+export const matchingNormalTransitions = async (
+  current: TransitionTraceReconstruction,
+  predecessor: Ledger,
+): Promise<boolean> => {
+  if (
+    current.transactions.length === 0 ||
+    current.sourceEvents.length !== current.transactions.length ||
+    current.transactions.length !== current.transitionTrace.length ||
+    current.transactions.some((entry) => entry.validity !== "TxIsValid") ||
+    current.header.transitionStepCount !==
+      BigInt(current.transitionTrace.length)
+  )
+    return false;
+  if (!(await nativeEventRootsMatch(current, predecessor))) return false;
+  let lastYieldMs = performance.now();
+  for (const entry of current.transactions) {
+    if (performance.now() - lastYieldMs >= 8) {
+      await setImmediate();
+      lastYieldMs = performance.now();
+    }
+    if (malformedFields(entry.fullTransactionCbor)) return false;
+    // The retained transaction produced the authenticated compact. Only
+    // exact canonical items reassemble its original committed fields.
+    try {
+      for (const spend of decodeMidgardFieldPreimage(entry.spendInputsPreimage))
+        canonicalNativeSpendInput(spend, "transaction input");
+      for (const output of decodeMidgardFieldPreimage(entry.outputsPreimage))
+        if (
+          invalidOutput(output) ||
+          !canonicalNativeOutput(output, "transaction output").equals(output)
+        )
+          return false;
+    } catch (cause) {
+      if (cause instanceof TransitionTraceChallengerError) return false;
+      throw cause;
+    }
+  }
+  return true;
+};
 
 /** Derives witnesses from the predecessor ledger and retained source
  * bytes. Stops at the first false transition: later operator pre-roots no longer
@@ -72,19 +130,20 @@ export const deriveTransitionTraceReplayEvidence = async ({
   // Structural faults already have complete authenticated evidence in the block.
   if ((await detectTransitionTraceFaults(current)).some((d) => d.buildable))
     return evidence;
+  // The structural checks above do not depend on a mutation witness. A
+  // locally derived ledger witness can only expose a false transition at
+  // the first mismatching post-root. Verify that prefix there, never again
+  // before each subsequent step.
+  let lastYieldMs = performance.now();
   for (
     let index = 0n;
     index < BigInt(current.transitionTrace.length);
     index++
   ) {
-    // Preserve a buildable finding from the already replayed prefix before a
-    // later event can leave the semantic proof's domain.
-    if (
-      (await detectTransitionTraceFaults(current, evidence)).some(
-        (d) => d.buildable,
-      )
-    )
-      return evidence;
+    if (performance.now() - lastYieldMs >= 8) {
+      await setImmediate();
+      lastYieldMs = performance.now();
+    }
     const step = current.traceByStepIndex.get(index)?.value;
     if (step === undefined || step.pre_utxos_root !== ledger.root())
       throw new Error(
@@ -110,12 +169,7 @@ export const deriveTransitionTraceReplayEvidence = async ({
     ) {
       if (
         source.phase === "L2Transaction" &&
-        (classifyCommittedFieldShapeFields(
-          decodeMidgardNativeTxFullFromCanonicalCbor(
-            source.entry.fullTransactionCbor,
-          ),
-        ).some(({ evidence: field }) => field.isViolation) ||
-          transactionHasNonCanonicalMintItem(source.entry.fullTransactionCbor))
+        malformedFields(source.entry.fullTransactionCbor)
       )
         throw replayPrerequisiteFailure(
           current.headerHash,
@@ -140,11 +194,7 @@ export const deriveTransitionTraceReplayEvidence = async ({
         );
         // An output the ledger-output scan refuses has no ledger descriptor;
         // the output canonicality finding at this event proves it.
-        if (
-          outputs.some(
-            (output) => traceMidgardLedgerOutputScan(output).refusal !== null,
-          )
-        )
+        if (outputs.some(invalidOutput))
           throw replayPrerequisiteFailure(
             current.headerHash,
             step.event_key,

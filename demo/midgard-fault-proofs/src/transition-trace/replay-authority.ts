@@ -27,7 +27,10 @@ import {
   type TransitionTraceL1Events,
 } from "./l1-events.js";
 import { eventKeyFingerprint } from "./reconstruct.transition-trace-reconstruction.js";
-import { deriveTransitionTraceReplayEvidence } from "./replay.js";
+import {
+  deriveTransitionTraceReplayEvidence,
+  matchingNormalTransitions,
+} from "./replay.js";
 import type {
   OmittedDueL1EventEvidence,
   OutOfWindowSourceEventEvidence,
@@ -312,12 +315,12 @@ export const detectStructuralTransitionTraceFaults = async ({
   };
   const found = await detectTransitionTraceFaults(coverage.current, timed);
   if (!found.some((item) => item.buildable))
-    return { coverage, timed, detections: [] };
+    return { coverage, timed, detections: [], clean: found.length === 0 };
   if (found.some((item) => !item.buildable))
     throw new Error(
       "Transition replay contains an unbuildable authenticated finding",
     );
-  return { coverage, timed, detections: found };
+  return { coverage, timed, detections: found, clean: false };
 };
 
 /** This entry point requires the classifier-admitted predecessor and the
@@ -367,14 +370,17 @@ export const replayTransitionTraceFromRetainedHistory = async ({
           ).failures[0]!,
       ),
     );
+  const ledger = requireReplayPredecessorLedger({
+    block: evidence,
+    predecessor,
+    label: "Transition replay",
+  });
+  if (structural.clean && (await matchingNormalTransitions(current, ledger)))
+    return result(structural.timed, []);
   const completeEvidence: TransitionTraceDetectionEvidence = {
     ...(await deriveTransitionTraceReplayEvidence({
       current,
-      predecessor: requireReplayPredecessorLedger({
-        block: evidence,
-        predecessor,
-        label: "Transition replay",
-      }),
+      predecessor: ledger,
       deposits: l1.events.flatMap((entry) =>
         entry.kind === "deposit"
           ? [

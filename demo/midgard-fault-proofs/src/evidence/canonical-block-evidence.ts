@@ -17,6 +17,7 @@ import {
   type TransactionsInclusionRootAuthentication,
 } from "@al-ft/midgard-sdk/fraud-proof";
 
+import type { LedgerScratch } from "../ledger-store/scratch.js";
 import type { NodeTransactionPayload } from "../prepare-double-spend.js";
 import type { RetainedDaPayloadSource } from "../transition-trace/fetch.admit-retained-da-provenance.js";
 import { fetchRetainedDaPayloadByHeaderHash } from "../transition-trace/fetch.retained-block.js";
@@ -85,6 +86,7 @@ export const authenticateTransactionsInclusionRoots = async ({
  * both the retained-DA client and offline deterministic replay.
  */
 export const canonicalBlockEvidenceFromVerifiedPayload = async ({
+  scratch,
   observation,
   payloadEnvelopeCbor,
   daProvenance,
@@ -92,6 +94,7 @@ export const canonicalBlockEvidenceFromVerifiedPayload = async ({
 }: {
   readonly observation: AuthenticatedStateQueueHeaderObservation;
   readonly payloadEnvelopeCbor: Uint8Array;
+  readonly scratch?: LedgerScratch | undefined;
   readonly daProvenance: EvidenceProvenance;
   readonly minimumConfirmationDepth?: number;
 }): Promise<CanonicalBlockEvidence> => {
@@ -114,6 +117,7 @@ export const canonicalBlockEvidenceFromVerifiedPayload = async ({
   // equal the L1-committed header, which must hash to the observed header
   // hash.
   const reconstruction = await reconstructDaPayload({
+    scratch,
     payloadEnvelopeCbor,
     expectedHeaderHash: admittedObservation.headerHash,
     committedHeader: admittedObservation.header,
