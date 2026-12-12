@@ -36,7 +36,7 @@ export type LedgerPointState = {
  * node's fault, a `DatabaseError` on `table`, so the build holds.
  */
 export const ledgerPointState = (
-  ledger: Ledger,
+  ledger: Pick<Ledger, "read" | "held">,
   table: string,
 ): LedgerPointState => {
   const changes = new Map<string, Buffer | null>();

@@ -62,8 +62,8 @@ export type CertifiedNormalTxMatch<
  * Verifies the longest contiguous prefix of `entries` whose admission
  * validation certificates still hold against `normalState` and `blockSlot`.
  *
- * Advances `normalState` for every accepted prefix transaction so any
- * remaining suffix falls through directly to full Phase A + Phase B.
+ * If a suffix needs full validation, leave `normalState` at the end of
+ * the accepted prefix for Phase B to read.
  */
 export const acceptCertifiedNormalPrefix = <
   TDecoded extends CertifiedNormalTxDecoded,
@@ -89,6 +89,12 @@ export const acceptCertifiedNormalPrefix = <
     const candidates: CertifiedNormalTxMatch<TDecoded>[] = [];
     const producedInPrefix = new Set<string>();
     const outRefsToRead: string[] = [];
+    // Independent transactions never consult a produced key a second time.
+    let chained = false;
+    const collectInput = (key: string) => {
+      if (producedInPrefix.has(key)) chained = true;
+      else outRefsToRead.push(key);
+    };
     for (const entry of entries) {
       const txIdHex = entry[Tx.Columns.TX_ID].toString("hex");
       const cert = certs.get(txIdHex);
@@ -104,20 +110,15 @@ export const acceptCertifiedNormalPrefix = <
       const decoded = decodedByTxHash.get(txIdHex);
       if (decoded === undefined) break;
       candidates.push({ txIdHex, cert, decoded });
-      for (const hex of cert.spentOutRefHexes) {
-        if (!producedInPrefix.has(hex)) outRefsToRead.push(hex);
-      }
-      for (const hex of cert.referenceOutRefHexes) {
-        if (!producedInPrefix.has(hex)) outRefsToRead.push(hex);
-      }
+      for (const hex of cert.spentOutRefHexes) collectInput(hex);
+      for (const hex of cert.referenceOutRefHexes) collectInput(hex);
       for (const produced of decoded.produced) {
         producedInPrefix.add(produced[Ledger.Columns.OUTREF].toString("hex"));
       }
     }
     if (candidates.length === 0) return [];
 
-    // The membership read returns a private set. Advance it alongside the
-    // ledger so a spent input is absent even if it was present at the base.
+    // The private membership set suffices to validate the entire prefix.
     const state = yield* normalState.held(outRefsToRead);
     const present = (key: string) => state.has(key);
     let accepted = 0;
@@ -127,17 +128,25 @@ export const acceptCertifiedNormalPrefix = <
         !cert.referenceOutRefHexes.every(present)
       )
         break;
-      for (const outRefHex of cert.spentOutRefHexes) {
-        state.delete(outRefHex);
-        normalState.delete(outRefHex);
-      }
-      for (const produced of decoded.produced) {
-        const outRefHex = produced[Ledger.Columns.OUTREF].toString("hex");
-        state.add(outRefHex);
-        normalState.insert(outRefHex, produced[Ledger.Columns.OUTPUT]);
+      for (const key of cert.spentOutRefHexes) state.delete(key);
+      if (chained) {
+        for (const row of decoded.produced)
+          state.add(row[Ledger.Columns.OUTREF].toString("hex"));
       }
       accepted += 1;
     }
     candidates.length = accepted;
+    // Only Phase B reads output bytes. Avoid a second ledger overlay when
+    // the certificates cover the full selection.
+    if (accepted < entries.length) {
+      for (const { cert, decoded } of candidates) {
+        for (const key of cert.spentOutRefHexes) normalState.delete(key);
+        for (const row of decoded.produced)
+          normalState.insert(
+            row[Ledger.Columns.OUTREF].toString("hex"),
+            row[Ledger.Columns.OUTPUT],
+          );
+      }
+    }
     return candidates;
   });

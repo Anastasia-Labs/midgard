@@ -1,3 +1,4 @@
+import type { LedgerRead } from "@al-ft/midgard-fault-proofs/ledger-store";
 import { Effect } from "effect";
 import { describe, expect, it } from "vitest";
 
@@ -17,12 +18,16 @@ const makeLedger = (
   readLog?: string[],
 ) => ({
   read: async (keys: readonly Uint8Array[]) => {
-    const out = new Map<string, { readonly output: Uint8Array }>();
+    const out = new Map<string, LedgerRead>();
     for (const key of keys) {
       const hex = Buffer.from(key).toString("hex");
       readLog?.push(hex);
       const value = entries.get(hex);
-      if (value !== undefined) out.set(hex, { output: value });
+      if (value !== undefined)
+        out.set(hex, {
+          output: value,
+          proof: () => Promise.reject(new Error("Unexpected proof request")),
+        });
     }
     return out;
   },
@@ -106,31 +111,45 @@ const buildFixture = () => {
 };
 
 describe("admission validation certificate fast path", () => {
-  it("accepts a chained certified prefix, skips reading in-block outputs from baseLedger, and advances normalState", async () => {
-    const { preState, certs, entries, decodedByTxHash } = buildFixture();
-    const readLog: string[] = [];
-    const normalState = ledgerPointState(
-      makeLedger(preState, readLog) as never,
-      "mempool",
-    );
-    const accepted = await Effect.runPromise(
-      acceptCertifiedNormalPrefix({
-        entries,
-        decodedByTxHash,
-        certs,
-        rulesKey,
-        blockSlot: 120n,
-        normalState,
-      }),
-    );
-    expect(accepted.map((m) => m.txIdHex)).toEqual([TX1, TX2]);
-    expect(readLog).toEqual([U0, REF0]);
-    const post = await Effect.runPromise(normalState.read([U0, U1, U2, REF0]));
-    expect(post.has(U0)).toBe(false);
-    expect(post.has(U1)).toBe(false);
-    expect(post.get(U2)?.toString("hex")).toBe("c001");
-    expect(post.get(REF0)?.toString("hex")).toBe("d001");
-  });
+  it.each([false, true])(
+    "applies a certified chain to the ledger view only for an uncached suffix (suffix=%s)",
+    async (suffix) => {
+      const { preState, certs, entries, decodedByTxHash } = buildFixture();
+      if (suffix)
+        entries.push({
+          ...entries[0]!,
+          [Tx.Columns.TX_ID]: buf("ff".repeat(32)),
+        });
+      const readLog: string[] = [];
+      const normalState = ledgerPointState(
+        makeLedger(preState, readLog),
+        "mempool",
+      );
+      const accepted = await Effect.runPromise(
+        acceptCertifiedNormalPrefix({
+          entries,
+          decodedByTxHash,
+          certs,
+          rulesKey,
+          blockSlot: 120n,
+          normalState,
+        }),
+      );
+      expect(accepted.map((m) => m.txIdHex)).toEqual([TX1, TX2]);
+      expect(readLog).toEqual([U0, REF0]);
+      const post = await Effect.runPromise(
+        normalState.read([U0, U1, U2, REF0]),
+      );
+      expect(post).toEqual(
+        suffix
+          ? new Map([
+              [U2, buf("c001")],
+              [REF0, buf("d001")],
+            ])
+          : preState,
+      );
+    },
+  );
 
   it.each(["spentOutRefHexes", "referenceOutRefHexes"] as const)(
     "stops when %s uses a key spent earlier in the certified prefix",
@@ -138,10 +157,7 @@ describe("admission validation certificate fast path", () => {
       const { preState, certs, entries, decodedByTxHash } = buildFixture();
       const stale = new Map(certs);
       stale.set(TX2, { ...certs.get(TX2)!, [field]: [U0] });
-      const normalState = ledgerPointState(
-        makeLedger(preState) as never,
-        "mempool",
-      );
+      const normalState = ledgerPointState(makeLedger(preState), "mempool");
       const accepted = await Effect.runPromise(
         acceptCertifiedNormalPrefix({
           entries,
@@ -160,10 +176,7 @@ describe("admission validation certificate fast path", () => {
 
   it("stops the prefix on slot expiry and leaves the suffix for fallback", async () => {
     const { preState, certs, entries, decodedByTxHash } = buildFixture();
-    const normalState = ledgerPointState(
-      makeLedger(preState) as never,
-      "mempool",
-    );
+    const normalState = ledgerPointState(makeLedger(preState), "mempool");
     const accepted = await Effect.runPromise(
       acceptCertifiedNormalPrefix({
         entries,
@@ -190,15 +203,12 @@ describe("admission validation certificate fast path", () => {
         certs,
         rulesKey: `${rulesKey}:changed`,
         blockSlot: 120n,
-        normalState: ledgerPointState(makeLedger(preState) as never, "mempool"),
+        normalState: ledgerPointState(makeLedger(preState), "mempool"),
       }),
     );
     expect(wrongRules).toEqual([]);
 
-    const missingRefState = ledgerPointState(
-      makeLedger(preState) as never,
-      "mempool",
-    );
+    const missingRefState = ledgerPointState(makeLedger(preState), "mempool");
     missingRefState.delete(REF0);
     const missingRef = await Effect.runPromise(
       acceptCertifiedNormalPrefix({
@@ -212,10 +222,7 @@ describe("admission validation certificate fast path", () => {
     );
     expect(missingRef).toEqual([]);
 
-    const spentState = ledgerPointState(
-      makeLedger(preState) as never,
-      "mempool",
-    );
+    const spentState = ledgerPointState(makeLedger(preState), "mempool");
     spentState.delete(U0);
     const missingInput = await Effect.runPromise(
       acceptCertifiedNormalPrefix({
