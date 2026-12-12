@@ -11,54 +11,43 @@ import { describe, expect, it } from "vitest";
 import { MINT_ADMITTED_UNDECODABLE } from "./forced-mint-boundary.fixtures.js";
 import { fixture } from "./foreign-block-import.fixture.js";
 import { normalFixture } from "./foreign-block-import.normal-fixture.js";
-import { rebind, rehash, verdict } from "./helpers/foreign-block.js";
+import {
+  type ForeignBlock,
+  rebind,
+  rehash,
+  verdict,
+} from "./helpers/foreign-block.js";
 import { simDigest, simOutput } from "./helpers/landed-blocks-sim.universe.js";
 import { ledgerOf, ledgerWithoutOutputs } from "./helpers/ledger-of.js";
 import { makeOutRefCbor } from "./midgard-output-helpers.js";
 
+const expectRejectedForcedImport = async (payload: ForeignBlock) => {
+  expect(payload.header.forcedTransactionsRoot).not.toBe(
+    SDK.EMPTY_MERKLE_TREE_ROOT,
+  );
+  const result = await verdict(payload);
+  if (result._tag === "Left") throw result.left;
+  expect(result.right).toEqual({
+    headerHash: payload.headerHash,
+    after: expect.objectContaining({ root: SDK.EMPTY_MERKLE_TREE_ROOT }),
+    spent: [],
+    produced: [],
+    transientOutrefs: [],
+    // Forced transactions are replayed in full and leave no deferred script checks.
+    scriptChecks: expect.objectContaining({ checks: [], outputs: new Map() }),
+  });
+};
+
 describe("complete foreign block import", () => {
-  it("honestly imports a nonempty rejected forced event with unchanged ledger root", async () => {
-    const payload = await fixture();
-    expect(payload.header.forcedTransactionsRoot).not.toBe(
-      SDK.EMPTY_MERKLE_TREE_ROOT,
-    );
-    const result = await verdict(payload);
-    expect(result._tag).toBe("Right");
-    if (result._tag === "Right")
-      expect(result.right).toEqual({
-        headerHash: payload.headerHash,
-        after: expect.objectContaining({ root: SDK.EMPTY_MERKLE_TREE_ROOT }),
-        spent: [],
-        produced: [],
-        // A forced transaction is replayed in full: it leaves no check.
-        scriptChecks: expect.objectContaining({
-          checks: [],
-          outputs: new Map(),
-        }),
-      });
+  it("imports a rejected forced event without changing the ledger", async () => {
+    await expectRejectedForcedImport(await fixture());
   });
   it.each(MINT_ADMITTED_UNDECODABLE)(
     "imports a forced order with %s under its committed rejection",
     async (_name, reason, bytes) => {
-      const payload = await fixture({
-        forced: {
-          cbor: bytes(),
-          reason,
-        },
-      });
-      const result = await verdict(payload);
-      if (result._tag === "Left") throw result.left;
-      expect(result.right).toEqual({
-        headerHash: payload.headerHash,
-        after: expect.objectContaining({ root: SDK.EMPTY_MERKLE_TREE_ROOT }),
-        spent: [],
-        produced: [],
-        // A forced transaction is replayed in full: it leaves no check.
-        scriptChecks: expect.objectContaining({
-          checks: [],
-          outputs: new Map(),
-        }),
-      });
+      await expectRejectedForcedImport(
+        await fixture({ forced: { cbor: bytes(), reason } }),
+      );
     },
   );
   it("imports two forced orders, one whose items do not decode, each at its own step", async () => {
