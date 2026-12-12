@@ -1,12 +1,14 @@
 import {
   bindFraudProofTerminalDeployment,
   bindFraudProofWorkflowDeployment,
+  captureHeaderEventWindows,
   type CompleteCanonicalReplayContext,
   createHeaderClassifier,
   createTransitionTraceEventAuthority,
   FAMILY_APPLICATION_REGISTRY,
   FraudProofL1CheckpointChangedError,
   headerDecisionReplayContext,
+  healthyHeaderEventWindow,
   installWorkflowApplicationRegistry,
   normalizeWorkflowJson,
   resolveFamilyApplicationReferences,
@@ -299,6 +301,14 @@ export function createApplication({
       for (const digest of replayContexts.keys())
         if (digest !== decisionDigest) replayContexts.delete(digest);
     },
+    replayEventWindows: Object.freeze({
+      verified: healthyHeaderEventWindow,
+      capture: async (headerHash: string) =>
+        await captureHeaderEventWindows(
+          await loadClassifier(headerHash),
+          headerHash,
+        ),
+    }),
     classifyHeader: async (input) => {
       const generation = authorityGeneration;
       assertWatcherStateQueueObservation(input.stateQueueObservation);
@@ -329,6 +339,8 @@ export function createApplication({
           "decision authority was invalidated during classification",
         );
       }
+      if (completedDecision.decision !== "fault_detected")
+        return completedDecision;
       const replayContext = headerDecisionReplayContext(completedDecision);
       if (replayContext !== undefined)
         replayContexts.set(completedDecision.decisionDigest, replayContext);

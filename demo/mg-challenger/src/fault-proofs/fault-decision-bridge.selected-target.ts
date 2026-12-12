@@ -93,7 +93,7 @@ export type WatcherFaultDecisionBridge = Readonly<{
 
 export type BridgeApplication = Pick<
   WatcherFaultProofApplication,
-  "classifyHeader" | "hubOraclePolicyId"
+  "classifyHeader" | "hubOraclePolicyId" | "replayEventWindows"
 >;
 
 type WatcherUnverifiedHeaderWarning = Readonly<{
@@ -162,6 +162,7 @@ export type BridgeDependencies = Readonly<{
   ): WatcherFaultProofDeadline;
   resolvePredecessorHeader?(
     header: WatcherStateQueueHeaderObservation,
+    predecessorHash: string,
   ): Promise<WatcherStateQueueHeaderObservation | undefined>;
   operationsSink?: WatcherOperationsSink;
   /** The per-header alerts raised outside the bridge (`fault_detector_failed`,
@@ -460,7 +461,6 @@ export const preservesObservationAuthority = (
     previous.protocolScriptAuthorityDigest ===
       candidate.protocolScriptAuthorityDigest &&
     previous.sourceId === candidate.sourceId &&
-    previous.stateQueuePolicyId === candidate.stateQueuePolicyId &&
-    previous.hubOraclePolicyId === candidate.hubOraclePolicyId
+    previous.stateQueuePolicyId === candidate.stateQueuePolicyId
   );
 };

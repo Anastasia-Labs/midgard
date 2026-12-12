@@ -5,8 +5,7 @@ import {
 import { authenticatedStateQueueObservationDigest } from "@al-ft/midgard-fault-proofs/workflow/header-classifier";
 import type { WatcherQueueHeaderSource } from "@al-ft/midgard-replica/l1-follower";
 import { assertWatcherStateQueueObservation } from "@al-ft/midgard-replica/state-queue";
-import { GENESIS_HEADER_HASH, Header } from "@al-ft/midgard-sdk/core";
-import { Data } from "@lucid-evolution/lucid";
+import { GENESIS_HEADER_HASH } from "@al-ft/midgard-sdk/core";
 
 import type { WatcherOperationsSink } from "../runtime/operations-observability.js";
 import { WATCHER_PACKAGE_NAME } from "../runtime/package-name.js";
@@ -95,13 +94,10 @@ export const createWatcherFaultDecisionBridge = async (input: {
       deadlineForHeader: watcherFaultProofDeadline,
       mergedHeaders: async (observation) =>
         await input.stateQueueSource.resolveMergedHeaders({ observation }),
-      resolvePredecessorHeader: async (header) => {
-        const decoded = Data.from(header.headerCborHex, Header);
-        if (decoded.prevHeaderHash === GENESIS_HEADER_HASH) return undefined;
-        return await input.stateQueueSource.resolveRetainedHeader({
-          headerHash: decoded.prevHeaderHash,
-        });
-      },
+      resolvePredecessorHeader: async (_header, headerHash) =>
+        headerHash === GENESIS_HEADER_HASH
+          ? undefined
+          : await input.stateQueueSource.resolveRetainedHeader({ headerHash }),
       ...(input.operationsSink === undefined
         ? {}
         : { operationsSink: input.operationsSink }),

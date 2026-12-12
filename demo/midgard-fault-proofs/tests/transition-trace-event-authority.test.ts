@@ -5,6 +5,7 @@ import {
   requireTransitionTraceL1Events,
   unsafeCreateTransitionTraceEventAuthorityFromRawForTest,
 } from "../src/transition-trace/l1-events.js";
+import { emptyReplayEventWindow } from "../src/transition-trace/replay-authority.js";
 import { FRAUD_PROOF_RAW_L1_SNAPSHOT_AUTHORITY } from "../src/workflow/raw-l1-snapshot.compute-fraud-proof-raw-l1-snapshot-evidence-digest.js";
 import {
   computeFraudProofReleaseFinalityPolicyDigest,
@@ -17,9 +18,40 @@ import {
   outRefCbor,
 } from "./helpers/canonical-block-evidence-fixture.js";
 import { TRANSITION_HISTORY_FIXTURE_PARAMETERS } from "./helpers/transition-history-fixture.js";
+import { buildRetainedPlutusIdentityFixture } from "./support/retained-reason-classifier.build-retained-plutus-fixture.js";
 import { captureRetainedPlutusIdentityOrigins } from "./support/retained-reason-classifier.capture-retained-plutus-identity-origins.js";
+import {
+  advance,
+  capture,
+  withLaterEvent,
+} from "./support/transition-l1-snapshot.js";
 
 describe("transition event authority raw test transport", () => {
+  it("bounds empty event windows by inclusion time, including a newly due order", async () => {
+    const retained = await buildRetainedPlutusIdentityFixture(
+      { verdict: "accepted" },
+      { sourceKind: "forced" },
+    );
+    const events = await captureRetainedPlutusIdentityOrigins(retained);
+    const seed = requireTransitionTraceL1Events(events).snapshot;
+    const startTime = retained.block.header.endTime;
+    const header = {
+      ...retained.block.header,
+      forcedTransactionCount: 0n,
+      startTime,
+      endTime: startTime + 1n,
+    };
+    const original = emptyReplayEventWindow(events);
+    const updated = emptyReplayEventWindow(
+      await capture(withLaterEvent(advance(seed), header.endTime, "02", 1n)),
+    );
+    expect(original(header)).toBeDefined();
+    expect(updated(header)).toBeUndefined();
+    const continuation = { ...header, startTime: header.endTime };
+    expect(updated(continuation)).toBe(original(header));
+    expect(updated({ ...continuation, depositCount: 1n })).toBeUndefined();
+  });
+
   it("admits raw observations on every capture and rejects malformed hub output bytes", async () => {
     const transaction = buildFixtureTransaction({
       spendInputs: [outRefCbor(0x1d, 0n)],

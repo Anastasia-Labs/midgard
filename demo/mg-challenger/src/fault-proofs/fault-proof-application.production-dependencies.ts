@@ -7,11 +7,13 @@ import {
 } from "@al-ft/midgard-core/narrowing";
 import { PREDECESSOR_LEDGER_PROOF_CATEGORIES } from "@al-ft/midgard-fault-proofs";
 import {
+  type captureHeaderEventWindows,
   createLocalStateQueueMutationLeaseCoordinator,
   FAMILY_APPLICATION_REGISTRY,
   type FraudProofCompletedVerification,
   type FraudProofWorkflowTerminal,
   type HeaderDecision,
+  type healthyHeaderEventWindow,
   parseContractDeploymentInfo,
   type ProvenCorrectionRemoval,
   type ProvenFraudProofCorrection,
@@ -220,6 +222,10 @@ export type WatcherFaultProofApplication = Readonly<{
     Record<WatcherInstalledWorkflowCategory, WorkflowAdapterRunner>
   >;
   applicationRegistry: WorkflowApplicationRegistry;
+  replayEventWindows?: Readonly<{
+    verified: typeof healthyHeaderEventWindow;
+    capture(headerHash: string): ReturnType<typeof captureHeaderEventWindows>;
+  }>;
   classifyHeader(
     input: WatcherFaultProofHeaderClassificationInput,
   ): Promise<HeaderDecision>;

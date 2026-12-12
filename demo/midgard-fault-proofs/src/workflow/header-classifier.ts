@@ -11,9 +11,11 @@ export {
 } from "./header-classifier.authenticated-state-queue-observation-digest.js";
 export { classifyHeader } from "./header-classifier.classify-header.js";
 export {
+  captureHeaderEventWindows,
   createHeaderClassifier,
   headerDecisionCanonicalEvidence,
   headerDecisionReplayContext,
+  healthyHeaderEventWindow,
 } from "./header-classifier.create-header-classifier.js";
 export {
   headerDecisionEnvelope,

@@ -1,4 +1,3 @@
-import { isRetainedDaPayloadUnavailableError } from "@al-ft/midgard-fault-proofs/transition-trace/fetch";
 import type { WorkflowActuationPermitController } from "@al-ft/midgard-fault-proofs/workflow/actuation-permit";
 import type { HeaderDecision } from "@al-ft/midgard-fault-proofs/workflow/header-classifier";
 import { watcherSameCanonicalJson } from "@al-ft/midgard-replica/canonical-json";
@@ -8,6 +7,7 @@ import {
 } from "@al-ft/midgard-replica/state-queue";
 
 import { classificationMissRecorder } from "./fault-decision-bridge.classification-miss.js";
+import { classificationPass } from "./fault-decision-bridge.classification-pass.js";
 import { verificationRecorder } from "./fault-decision-bridge.classification-record.js";
 import { decisionHolds } from "./fault-decision-bridge.decision-holds.js";
 import { skippedHeadersRecorder } from "./fault-decision-bridge.matured-headers.js";
@@ -29,7 +29,6 @@ import {
   WatcherFaultDecisionRetired,
   type WatcherFaultDecisionTarget,
 } from "./fault-decision-bridge.selected-target.js";
-import { WATCHER_INSTALLED_WORKFLOW_CATEGORIES } from "./fault-proof-application.production-dependencies.js";
 import { type WatcherFaultProofDeadline } from "./fault-proof-supervisor.validate-job.js";
 
 export const createBridge = (input: {
@@ -37,7 +36,6 @@ export const createBridge = (input: {
   readonly maximumClassificationConcurrency: number;
   readonly dependencies: BridgeDependencies;
 }): WatcherFaultDecisionBridge => {
-  const scope = WATCHER_INSTALLED_WORKFLOW_CATEGORIES;
   if (
     !Number.isSafeInteger(input.maximumClassificationConcurrency) ||
     input.maximumClassificationConcurrency < 1 ||
@@ -61,8 +59,7 @@ export const createBridge = (input: {
     predecessor: WatcherStateQueueHeaderObservation | undefined;
     deadline: WatcherFaultProofDeadline;
   }>;
-  // Only the selected fault retains private replay/actuation authority. Healthy
-  // decisions can depend on moving settlement/event context and are not reused.
+  let verified: ReturnType<typeof classificationPass>["verified"] | undefined;
   let targetClassification: ClassificationBinding | null = null;
   const misses = classificationMissRecorder(input.dependencies);
   const skippedRecorder = skippedHeadersRecorder(input.dependencies, misses);
@@ -81,6 +78,7 @@ export const createBridge = (input: {
     targetDeadline = null;
     preparedResult = null;
     targetClassification = null;
+    verified = undefined;
     skippedRecorder.reset();
   };
 
@@ -125,19 +123,28 @@ export const createBridge = (input: {
       targetDeadline = null;
       preparedResult = null;
     }
+    const previous = observation;
+    const continuous =
+      previous !== null && preservesObservationAuthority(previous, candidate);
+    const pass = classificationPass(
+      input.application,
+      input.dependencies,
+      continuous ? verified : undefined,
+    );
+    verified = undefined;
     const sameQueueEvidence =
-      observation !== null &&
-      preservesObservationAuthority(observation, candidate) &&
+      target !== null &&
+      continuous &&
       watcherSameCanonicalJson(
-        observation.finalizedHeaders,
+        previous.finalizedHeaders,
         candidate.finalizedHeaders,
       ) &&
       watcherSameCanonicalJson(
-        observation.finalizedQueue,
+        previous.finalizedQueue,
         candidate.finalizedQueue,
       ) &&
       watcherSameCanonicalJson(
-        observation.finalizedCorrectionLock,
+        previous.finalizedCorrectionLock,
         candidate.finalizedCorrectionLock,
       );
     const classifiedBindings = new Map<string, ClassificationBinding>();
@@ -215,15 +222,17 @@ export const createBridge = (input: {
           headerHash,
         );
         let verificationSubjectDigest: string | null = null;
-        let predecessor: WatcherStateQueueHeaderObservation | undefined;
         try {
           const admitted = authenticatedHeaderObservation(candidate, header);
           const authenticatedObservationDigest =
             await input.dependencies.observationDigest(admitted);
           verificationSubjectDigest = authenticatedObservationDigest;
           verification.start();
-          predecessor =
-            await input.dependencies.resolvePredecessorHeader?.(header);
+          const predecessor = await pass.predecessor(
+            candidate,
+            index,
+            admitted.header.prevHeaderHash,
+          );
           if (token !== classificationEpoch) {
             throw new WatcherFaultDecisionRetired(
               "state-queue authority changed before fault classification",
@@ -253,23 +262,17 @@ export const createBridge = (input: {
             continue;
           }
           misses.assertDue(headerHash, token);
-          const decision = await input.application
-            .classifyHeader({
+          const decision = await pass.classify(
+            {
               observation: admitted,
               stateQueueObservation: candidate,
               header,
               authenticatedObservationDigest,
               ...(predecessor === undefined ? {} : { predecessor }),
-            })
-            .catch((error: unknown) => {
-              if (
-                availability === "open_expired" &&
-                isRetainedDaPayloadUnavailableError(error) &&
-                error.headerHash === headerHash
-              )
-                return null;
-              throw error;
-            });
+            },
+            deadline,
+            availability === "open_expired",
+          );
           if (token !== classificationEpoch) {
             throw new WatcherFaultDecisionRetired(
               "state-queue authority changed during fault classification",
@@ -280,23 +283,12 @@ export const createBridge = (input: {
             keepPending(index);
             continue;
           }
-          if (
-            decision.headerHash !== headerHash ||
-            decision.authenticatedObservationDigest !==
-              authenticatedObservationDigest ||
-            decision.launchScope.length !== scope.length ||
-            decision.launchScope.some(
-              (category, scopeIndex) => category !== scope[scopeIndex],
-            )
-          ) {
-            throw new Error(
-              "production classifier changed the authenticated queue identity",
-            );
-          }
+          classifications[index] = decision;
+          if (pass.reused(decision)) continue;
           verification.recordDecision(authenticatedObservationDigest, decision);
           skippedRecorder.decided(headerHash, decision);
-          classifiedBindings.set(headerHash, { predecessor, deadline });
-          classifications[index] = decision;
+          if (decision.decision === "fault_detected")
+            classifiedBindings.set(headerHash, { predecessor, deadline });
           misses.classified(headerHash);
         } catch (error) {
           const miss = misses.resolve({
@@ -304,7 +296,6 @@ export const createBridge = (input: {
             observation: candidate,
             index,
             merged,
-            predecessor,
             verification,
             subjectDigest: verificationSubjectDigest,
           });
@@ -447,6 +438,7 @@ export const createBridge = (input: {
               rollbackGeneration.toString(),
             );
     }
+    verified = pass.verified;
     observation = candidate;
     target = selected;
     targetDecision = selectedDecision;

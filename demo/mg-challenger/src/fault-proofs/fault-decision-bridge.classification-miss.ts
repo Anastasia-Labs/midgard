@@ -174,7 +174,6 @@ type MissInput = Readonly<{
   observation: WatcherAuthenticatedStateQueueObservation;
   index: number;
   merged: ReadonlyMap<string, WatcherReleasedHeaderProof>;
-  predecessor: WatcherStateQueueHeaderObservation | undefined;
   verification: ReturnType<typeof verificationRecorder>;
   subjectDigest: string | null;
 }>;

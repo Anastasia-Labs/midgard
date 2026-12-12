@@ -125,6 +125,32 @@ describe("fault decision bridge durable evidence", () => {
     expect(h.bridge.readiness()).toEqual([]);
   });
 
+  it("requires fresh evidence to displace a durable fault even when the event window remains empty", async () => {
+    const current = observation([headerFixture("01")]);
+    const { headerHash } = current.finalizedHeaders[0]!;
+    const journaled = decision(headerHash, "doubleSpend");
+    const records: WatcherPersistedFaultDecisionRecord[] = [];
+    let healthyOnChain = true;
+    const h = harness({
+      current,
+      records,
+      categoryByHeader: { [headerHash]: "doubleSpend" },
+      replayEventWindows: {
+        verified: () => () => "policies",
+        capture: async () => () => "policies",
+      },
+      classifyOverride: (fresh) =>
+        healthyOnChain ? healthy(headerHash, "31") : fresh,
+    });
+    expect((await h.bridge.prepareForRecovery(current)).target).toBeNull();
+    records.push(record(journaled, 0));
+    healthyOnChain = false;
+    expect(
+      (await h.bridge.prepareForRecovery(current)).target?.decisionDigest,
+    ).toBe(journaled.decisionDigest);
+    expect(h.supersessions).toEqual([]);
+  });
+
   it("supersedes a journaled fault the fresh replay finds healthy and dispatches the other headers", async () => {
     const current = observation([headerFixture("01"), headerFixture("02")]);
     const [first, second] = current.finalizedHeaders;

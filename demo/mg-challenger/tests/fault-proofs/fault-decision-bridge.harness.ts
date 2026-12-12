@@ -10,7 +10,10 @@ import {
 import { vi } from "vitest";
 
 import { unsafeCreateWatcherFaultDecisionBridgeForTest } from "../../src/fault-proofs/fault-decision-bridge.create-watcher-fault-decision-bridge.js";
-import type { BridgeDependencies } from "../../src/fault-proofs/fault-decision-bridge.selected-target.js";
+import type {
+  BridgeApplication,
+  BridgeDependencies,
+} from "../../src/fault-proofs/fault-decision-bridge.selected-target.js";
 import type { WatcherPersistedFaultDecisionRecord } from "../../src/fault-proofs/fault-decision-journal.exact-record.js";
 import { WATCHER_INSTALLED_WORKFLOW_CATEGORIES } from "../../src/fault-proofs/fault-proof-application.production-dependencies.js";
 import type { WatcherFaultProofProgressRequest } from "../../src/fault-proofs/fault-proof-progress-authority.js";
@@ -22,6 +25,7 @@ import {
 
 export const harness = (input: {
   readonly current: WatcherAuthenticatedStateQueueObservation;
+  readonly replayEventWindows?: BridgeApplication["replayEventWindows"];
   readonly categoryByHeader: Readonly<Record<string, string>>;
   readonly records?: readonly WatcherPersistedFaultDecisionRecord[];
   readonly classifyOverride?: (
@@ -82,6 +86,9 @@ export const harness = (input: {
   const retainedDecisionAuthorities: (string | null)[] = [];
   const supersessions: { prior: string; fresh: string }[] = [];
   const application = {
+    ...(input.replayEventWindows === undefined
+      ? {}
+      : { replayEventWindows: input.replayEventWindows }),
     hubOraclePolicyId: input.current.hubOraclePolicyId,
     classifyHeader: vi.fn(async ({ observation: header }) => {
       const category = input.categoryByHeader[header.headerHash];
