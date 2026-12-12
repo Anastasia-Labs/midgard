@@ -59,6 +59,8 @@ export type WatcherFaultDecisionTarget = Readonly<{
 export type WatcherFaultDecisionBridgeResult = Readonly<{
   observationDigest: string;
   decisionDigests: readonly string[];
+  /** A decided prefix is ready. Refresh the observations for the rest. */
+  more?: true;
   target: WatcherFaultDecisionTarget | null;
 }>;
 

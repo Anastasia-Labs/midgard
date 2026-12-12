@@ -304,7 +304,11 @@ export const createWatcherDecisionDriver = (
         }
       }
     }
-    await input.bridge.reconcileAndDispatch(tip.observation);
+    const result = await input.bridge.reconcileAndDispatch(tip.observation);
+    if (result.more) {
+      owed = true;
+      return;
+    }
     const recoveredNow = await input.bridge.recoverExisting();
     current = tip.observation;
     if (recoveredCount === null) {

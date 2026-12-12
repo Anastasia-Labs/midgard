@@ -8,9 +8,11 @@ import type {
   WatcherStateQueueHeaderObservation,
 } from "@al-ft/midgard-replica/state-queue";
 
-import type {
-  BridgeApplication,
-  BridgeDependencies,
+import {
+  type BridgeApplication,
+  type BridgeDependencies,
+  exactLockedFraudProof,
+  type WatcherFaultDecisionTarget,
 } from "./fault-decision-bridge.selected-target.js";
 import {
   WATCHER_INSTALLED_WORKFLOW_CATEGORIES,
@@ -44,14 +46,35 @@ const samePredecessor = (
  * headers. Its caller retires them with the observation on rollback. An entry
  * is copied forward only if visited again, so departures and misses drop it. */
 export const classificationPass = (
-  application: BridgeApplication,
-  dependencies: Pick<
-    BridgeDependencies,
-    "readRecords" | "resolvePredecessorHeader"
-  >,
+  {
+    application,
+    dependencies,
+    maximumClassificationConcurrency: width,
+  }: {
+    readonly application: BridgeApplication;
+    readonly dependencies: Pick<
+      BridgeDependencies,
+      "readRecords" | "resolvePredecessorHeader"
+    >;
+    readonly maximumClassificationConcurrency: number;
+  },
+  candidate: WatcherAuthenticatedStateQueueObservation,
+  target: WatcherFaultDecisionTarget | null,
   previous?: ReadonlyMap<string, Verified>,
 ) => {
   const verified = new Map<string, Verified>();
+  // Only reusable results advance the prefix. Counting attempts could
+  // strand later headers behind the same event-bearing first page forever.
+  const yieldAfter = (previous?.size ?? 0) + width;
+  const lock = candidate.finalizedCorrectionLock;
+  const required =
+    target?.headerHash ?? (lock && exactLockedFraudProof(lock)?.headerHash);
+  const through =
+    required == null
+      ? -1
+      : candidate.finalizedHeaders.findIndex(
+          (header) => header.headerHash === required,
+        );
   const events = application.replayEventWindows;
   const refresh = async (headerHash: string) => ({
     windows: await events!.capture(headerHash),
@@ -143,6 +166,9 @@ export const classificationPass = (
   return {
     classify,
     verified,
+    // Always reach the current target or lock, and finish any short tail.
+    shouldYield: (next: number, end: number) =>
+      verified.size >= yieldAfter && next > through && end - next >= width,
     reused: (decision: HeaderDecision) =>
       previous?.get(decision.headerHash)?.decision === decision,
     // The same authenticated view already supplies the interior links. Only

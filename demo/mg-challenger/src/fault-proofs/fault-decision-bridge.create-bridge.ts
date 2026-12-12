@@ -127,8 +127,9 @@ export const createBridge = (input: {
     const continuous =
       previous !== null && preservesObservationAuthority(previous, candidate);
     const pass = classificationPass(
-      input.application,
-      input.dependencies,
+      input,
+      candidate,
+      target,
       continuous ? verified : undefined,
     );
     verified = undefined;
@@ -203,6 +204,7 @@ export const createBridge = (input: {
     };
     const classifyNext = async (): Promise<void> => {
       while (!classificationFailed) {
+        if (pass.shouldYield(nextHeaderIndex, deferredFromIndex)) return;
         const index = nextHeaderIndex;
         nextHeaderIndex += 1;
         if (index >= deferredFromIndex) return;
@@ -335,6 +337,8 @@ export const createBridge = (input: {
     if (classificationFailed) throw classificationFailure;
     if (unclassifiedTargetIndex(candidate, target, failedIndex) >= 0)
       throw headerFailure;
+    const more = nextHeaderIndex < deferredFromIndex;
+    if (more) deferredFromIndex = nextHeaderIndex;
     classifications.fill(null, deferredFromIndex);
     const held = unclassifiedTargetIndex(candidate, target, deferredFromIndex);
     if (held >= 0) {
@@ -448,6 +452,7 @@ export const createBridge = (input: {
         ? (classifiedBindings.get(selected.headerHash) ?? null)
         : null;
     preparedResult = Object.freeze({
+      ...(more ? { more: true as const } : {}),
       observationDigest: candidate.observationDigest,
       decisionDigests: Object.freeze(
         decisions.map(({ decisionDigest }) => decisionDigest),
@@ -486,7 +491,10 @@ export const createBridge = (input: {
       // the gap between prepare resolution and enqueue.
       if (dispatch) {
         await holds.finishUntargeted();
-        await dispatchPrepared();
+        // A partial negative cannot settle a restored objective whose
+        // classification is still in the suffix.
+        if (!prepared.prepared.more || target !== null)
+          await dispatchPrepared();
       }
       // A failed header is reported once the prefix before it is handled.
       if (prepared.failed !== null) throw prepared.failed.failure;

@@ -56,12 +56,17 @@ const failingBridge = (preparesPrefix: boolean) => {
   return { ...c, bridge, failure };
 };
 
-const run = async (preparesPrefix: boolean, name: string) => {
+const startedStore = async (name: string) => {
   const store = openStore(join(scratch, `${name}.db`));
   opened.push(() => store.close());
   expect((await store.start()).kind).toBe("ready");
   expect((await store.initialize(SIM_ORIGIN)).kind).toBe("initialized");
   await applyAll(store, chainEvents(6));
+  return store;
+};
+
+const run = async (preparesPrefix: boolean, name: string) => {
+  const store = await startedStore(name);
   const c = failingBridge(preparesPrefix);
   const driver = driverOver(store, c, []);
   opened.push(() => driver.close());
@@ -75,6 +80,37 @@ const run = async (preparesPrefix: boolean, name: string) => {
 };
 
 describe("the decision driver after a partial recovery preparation", () => {
+  it("refreshes release availability between prefixes without another wake or premature recovery", async () => {
+    const store = await startedStore("cold");
+    const c = collaborators();
+    const order: string[] = [];
+    const dispatch = c.bridge.reconcileAndDispatch;
+    c.availability.reconcile = async () => {
+      order.push("release");
+    };
+    c.bridge.reconcileAndDispatch = async (observation) => {
+      order.push("dispatch");
+      const result = await dispatch(observation);
+      return { ...result, more: c.seen.dispatched.length === 1 };
+    };
+    c.bridge.recoverExisting = async () => {
+      order.push("recover");
+      return 0;
+    };
+    const driver = driverOver(store, c, []);
+    opened.push(() => driver.close());
+    driver.wake();
+    await driver.idle();
+    expect(order).toEqual([
+      "release",
+      "dispatch",
+      "release",
+      "dispatch",
+      "recover",
+    ]);
+    expect(c.seen.recoveryPreparations).toBe(1);
+  });
+
   it("dispatches the prepared prefix in the same pass and names the failure", async () => {
     const { c, driver, pass } = await run(true, "prefix");
     await pass();
