@@ -83,6 +83,33 @@ export const completeReplayFindings = <T extends CanonicalViolationDetection>(
   return detections;
 };
 
+export const replayCollector = <T extends CanonicalViolationDetection>() => {
+  const detections: T[] = [];
+  const partialDetections: CanonicalViolationDetection[] = [];
+  const failures: ReplayPrerequisiteFailure[] = [];
+  let fatal: { readonly reason: unknown } | undefined;
+  return {
+    add: (finding: T) => {
+      detections.push(finding);
+    },
+    fail: (reason: unknown) => {
+      if (reason instanceof CanonicalReplayPrerequisiteError) {
+        partialDetections.push(...reason.detections);
+        failures.push(...reason.failures);
+      } else fatal ??= { reason };
+    },
+    findings: (): readonly T[] => {
+      if (fatal !== undefined) throw fatal.reason;
+      if (failures.length > 0)
+        throw new CanonicalReplayPrerequisiteError(failures, [
+          ...detections,
+          ...partialDetections,
+        ]);
+      return detections;
+    },
+  };
+};
+
 /**
  * Collect every candidate, while keeping ordinary corruption/acquisition
  * errors fatal: every candidate runs, and the first fatal error in candidate
@@ -97,27 +124,16 @@ export const collectReplayFindingBatches = async <
   candidates: readonly C[],
   detect: (candidate: C, index: number) => Promise<readonly T[]>,
 ): Promise<readonly T[]> => {
-  const detections: T[] = [];
-  const partialDetections: CanonicalViolationDetection[] = [];
-  const failures: ReplayPrerequisiteFailure[] = [];
-  let fatal: { readonly reason: unknown } | undefined;
+  const collector = replayCollector<T>();
   for (const [index, candidate] of candidates.entries()) {
     try {
-      detections.push(...(await detect(candidate, index)));
-    } catch (reason) {
-      if (reason instanceof CanonicalReplayPrerequisiteError) {
-        partialDetections.push(...reason.detections);
-        failures.push(...reason.failures);
-      } else fatal ??= { reason };
+      for (const finding of await detect(candidate, index))
+        collector.add(finding);
+    } catch (error) {
+      collector.fail(error);
     }
   }
-  if (fatal !== undefined) throw fatal.reason;
-  if (failures.length > 0)
-    throw new CanonicalReplayPrerequisiteError(failures, [
-      ...detections,
-      ...partialDetections,
-    ]);
-  return detections;
+  return collector.findings();
 };
 
 export const collectReplayFindings = <C, T extends CanonicalViolationDetection>(

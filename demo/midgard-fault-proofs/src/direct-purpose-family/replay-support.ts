@@ -1,11 +1,6 @@
 /** Replay helpers shared by the direct purpose families: which committed
  * sources a replay may open, which can carry a script purpose, which recorded
  * reasons name none, and the event a committed source coordinate names. */
-import {
-  decodeMidgardFieldPreimage,
-  decodeMidgardNativeTxFullFromCanonicalCbor,
-} from "@al-ft/midgard-core";
-import { decodeMidgardForcedTxFullFromCanonicalCbor } from "@al-ft/midgard-core/codec/forced";
 import type * as SDKCore from "@al-ft/midgard-sdk/core";
 import * as SDK from "@al-ft/midgard-sdk/fraud-proof";
 
@@ -29,24 +24,6 @@ export const DIRECT_PURPOSE_NAMES = [
   "required observer",
   "receive",
 ] as const;
-
-/** Whether the transaction has a spend, output, required observer or mint. */
-export const directPurposeFieldPresent = (
-  fullTransactionCbor: Buffer,
-  forced: boolean,
-): boolean => {
-  const { body } = (
-    forced
-      ? decodeMidgardForcedTxFullFromCanonicalCbor
-      : decodeMidgardNativeTxFullFromCanonicalCbor
-  )(fullTransactionCbor);
-  return [
-    body.spendInputsPreimageCbor,
-    body.outputsPreimageCbor,
-    body.requiredObserversPreimageCbor,
-    body.mintPreimageCbor,
-  ].some((preimage) => decodeMidgardFieldPreimage(preimage).length > 0);
-};
 
 /** A rejection whose reason has the arm `arm`. */
 export const rejectionReasonIs = (
@@ -98,18 +75,6 @@ export const unlessUnopened = async <T>(
  * `l2TxMistag`'s fault. */
 export const opensScriptMaterial = (entry: DecodedTransactionEntry): boolean =>
   entry.validity === "TxIsValid";
-
-/** The committed L2 transactions a script family replays, by index: those
- * whose script material {@link opensScriptMaterial}. */
-export const acceptedScriptSources = (
-  current: TransitionTraceReconstruction,
-): readonly Readonly<{
-  sourceIndex: number;
-  entry: DecodedTransactionEntry;
-}>[] =>
-  current.transactions.flatMap((entry, sourceIndex) =>
-    opensScriptMaterial(entry) ? [{ sourceIndex, entry }] : [],
-  );
 
 /** The event a coordinate names; `null` when the block has no such source,
  * or names an L2 transaction whose script material a replay may not open. */

@@ -6,6 +6,10 @@ import {
   type FraudProofCatalogueCategoryName,
 } from "@al-ft/midgard-sdk/core";
 
+import {
+  type DirectPurposeScan,
+  visitDirectSources,
+} from "../direct-purpose-family/replay.js";
 import { type CanonicalBlockEvidence } from "../evidence/canonical-block-evidence.js";
 import type { Ledger } from "../ledger-store/index.js";
 import { detectMintAuthorizationReplay } from "../mint-authorization/replay.js";
@@ -50,6 +54,7 @@ import {
   type CompleteCanonicalReplayDecision,
   replayContextIdentity,
 } from "./complete-replay.replay-context-identity.js";
+import { directScanFor } from "./complete-replay.resolved-output-non-canonical-complete-canonical-replay.js";
 import { detectionEventOrder, subjectOf } from "./detection-subject.js";
 import {
   assertReplayPrerequisiteCovered,
@@ -114,6 +119,39 @@ export type CompleteCanonicalReplayIsolation = Readonly<{
   withheld: (failure: CompleteCanonicalReplayMemberFailure) => void;
 }>;
 
+/** Share a single event opening across the installed script rules. These
+ * per-call bundles and their results never leave the enclosing union pass. */
+function shareDirectPurposeInputs(
+  members: readonly CompleteCanonicalReplay[],
+  headerHash: string,
+) {
+  const scans = new Map<CompleteCanonicalReplay, DirectPurposeScan>();
+  for (const member of members) {
+    const factory = directScanFor(member);
+    if (factory) scans.set(member, factory(headerHash));
+  }
+  if (scans.size < 2) return members;
+  let run: Promise<void> | undefined;
+  return members.map((member) => {
+    const scan = scans.get(member);
+    if (!scan) return member;
+    return completeReplayer(member.launchScope, async (evidence, context) => {
+      run ??= visitDirectSources(
+        {
+          current: evidence.reconstruction,
+          predecessor: completeCanonicalReplayPredecessorStoreLedger({
+            evidence,
+            context,
+          }),
+        },
+        [...scans.values()],
+      );
+      await run;
+      return scan.findings();
+    });
+  });
+}
+
 /**
  * Builds one closed replay bundle from already-admitted complete family
  * replayers. The application installs this object, rather than a list of
@@ -159,7 +197,10 @@ export const createCompleteCanonicalReplayUnion = (
       const held: ValidationTraceReplayHeldError[] = [];
       const withheld: unknown[] = [];
       let lastYieldMs = performance.now();
-      for (const member of members) {
+      for (const member of shareDirectPurposeInputs(
+        members,
+        evidence.headerHash,
+      )) {
         if (performance.now() - lastYieldMs >= 8) {
           await new Promise<void>((resolve) => setImmediate(resolve));
           lastYieldMs = performance.now();

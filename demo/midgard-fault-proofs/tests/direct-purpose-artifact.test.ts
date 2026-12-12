@@ -129,13 +129,18 @@ const comparable = async ({
   material,
   ...rest
 }: DirectPurposeReplay & Record<string, unknown>) => {
-  const { resolvedInputs, ...fields } = material;
+  const { resolvedInputs, bindings, ...fields } = material;
   const proofs = [];
   for (const key of resolvedInputs.byKey.keys())
     proofs.push(await resolvedInputs.proof(Buffer.from(key, "hex")));
   return {
     ...rest,
-    material: { ...fields, byKey: resolvedInputs.byKey, proofs },
+    material: {
+      ...fields,
+      bindings: await bindings(),
+      byKey: resolvedInputs.byKey,
+      proofs,
+    },
   };
 };
 

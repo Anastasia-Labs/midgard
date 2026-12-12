@@ -1,31 +1,34 @@
+import type { FraudProofCatalogueCategoryName } from "@al-ft/midgard-sdk/core";
 import { encodeProofThreadForcedSourceKey } from "@al-ft/midgard-sdk/fraud-proof";
 import { type VerdictSubject } from "@al-ft/midgard-sdk/fraud-proof";
 
-import { detectDistinctAssetAccumulationLimitReplay } from "../distinct-asset-accumulation-limit/replay.js";
+import type { DirectPurposeScan } from "../direct-purpose-family/replay.js";
+import { distinctAssetAccumulationLimitReplay } from "../distinct-asset-accumulation-limit/replay.js";
 import { type CanonicalBlockEvidence } from "../evidence/canonical-block-evidence.js";
-import { detectExecutionNativeScriptInvalidReplay } from "../execution-native-script-invalid/replay.js";
+import { executionNativeScriptInvalidReplay } from "../execution-native-script-invalid/replay.js";
 import { detectExecutionSourceScriptDecodingReplay } from "../execution-source-script-decoding/replay.js";
 import { detectFieldItemWidthIllegalCompleteReplay } from "../field-item-width-illegal/replay.js";
 import { detectFieldPreimageLengthCompleteReplay } from "../field-preimage-length-mismatch/evidence.js";
 import { detectInvalidSignatureWrongfulRejections } from "../invalid-signature/wrongful-rejection.js";
+import type { Ledger } from "../ledger-store/index.js";
 import { detectMinAdaForcedReplay } from "../min-ada/forced.js";
 import { detectMinFeeForcedReplay } from "../min-fee-forced.js";
 import { detectMintDeclaredAssetLimitForcedReplay } from "../mint-declared-asset-limit/replay.js";
-import { detectMissingRedeemerReplay } from "../missing-redeemer/replay.js";
-import { detectMissingScriptSourceReplay } from "../missing-script-source/replay.js";
+import { missingRedeemerReplay } from "../missing-redeemer/replay.js";
+import { missingScriptSourceReplay } from "../missing-script-source/replay.js";
 import { detectNativeScriptDecodingReplay } from "../native-script-decoding/replay.js";
 import { detectNativeScriptInvalidForcedReplay } from "../native-script-invalid/forced.js";
 import { detectObserversForbiddenForcedReplay } from "../observers-forbidden-on-untagged-network/replay.js";
 import { detectOutputReferenceScriptDecodingCanonicalViolations } from "../output-reference-script-decoding/output-reference-script-decoding.canonical-findings.js";
 import { detectProtectedOutputSignerMissingCompleteReplay } from "../protected-output-signer-missing/protected-output-signer-missing.js";
 import { protectedOutputSignerEvidenceIdentity } from "../protected-output-signer-missing/workflow.js";
-import { detectReceivePurposeLanguageReplay } from "../receive-purpose-language/replay.js";
+import { receivePurposeLanguageReplay } from "../receive-purpose-language/replay.js";
 import {
   detectResolvedOutputNonCanonicalEvent,
   resolvedOutputEvidenceIdentity,
   resolvedOutputReplayEvents,
 } from "../resolved-output-non-canonical/resolved-output-non-canonical.js";
-import { detectScriptIntegrityHashMismatchReplay } from "../script-integrity-hash-mismatch/replay.js";
+import { scriptIntegrityHashMismatchReplay } from "../script-integrity-hash-mismatch/replay.js";
 import { detectScriptIntegrityHashMissingFromCanonicalEvidence } from "../script-integrity-hash-missing/replay.js";
 import {
   detectSpendInputSignerMissingEvent,
@@ -33,9 +36,10 @@ import {
 } from "../spend-input-signer-missing/spend-input-signer-missing.js";
 import { spendInputSignerWorkflowEvidenceIdentity } from "../spend-input-signer-missing/workflow.js";
 import { detectTransactionOutputNonCanonicalCompleteReplay } from "../transaction-output-non-canonical/workflow.detect-transaction-output-non-canonical-complete-replay.js";
-import { detectUnusedRedeemerReplay } from "../unused-redeemer/replay.js";
-import { detectUnusedScriptWitnessReplay } from "../unused-script-witness/replay.js";
+import { unusedRedeemerReplay } from "../unused-redeemer/replay.js";
+import { unusedScriptWitnessReplay } from "../unused-script-witness/replay.js";
 import { detectWitnessScriptDecodingCompleteReplay } from "../witness-script-decoding/workflow.detect-witness-script-decoding-complete-replay.js";
+import type { CanonicalViolationDetection } from "./classification.js";
 import { completeCanonicalReplayPredecessorStoreLedger } from "./complete-replay.admit-complete-canonical-replay-predecessor.js";
 import {
   detectL2TxMistags,
@@ -129,81 +133,73 @@ export const NATIVE_SCRIPT_DECODING_COMPLETE_CANONICAL_REPLAY =
       }),
   );
 
-/** Complete missing-redeemer replay: script purposes of admitted transactions,
- * forced `RedeemerMissing` rejections, and forced rejections whose reason
- * names no purpose. */
-export const MISSING_REDEEMER_COMPLETE_CANONICAL_REPLAY = completeReplayer(
-  ["missingRedeemer"],
-  async (evidence, context) =>
-    await detectMissingRedeemerReplay({
+const scans = new Map<
+  CompleteCanonicalReplay,
+  (headerHash: string) => DirectPurposeScan
+>();
+export const directScanFor = (member: CompleteCanonicalReplay) =>
+  scans.get(member);
+
+const directReplayer = (
+  name: FraudProofCatalogueCategoryName,
+  rule: {
+    scan: (headerHash: string) => DirectPurposeScan;
+    detect: (input: {
+      block: CanonicalBlockEvidence;
+      predecessor?: Ledger;
+    }) => Promise<readonly CanonicalViolationDetection[]>;
+  },
+) => {
+  const member = completeReplayer([name], (evidence, context) =>
+    rule.detect({
       block: evidence,
       predecessor: completeCanonicalReplayPredecessorStoreLedger({
         evidence,
         context,
       }),
     }),
+  );
+  scans.set(member, rule.scan);
+  return member;
+};
+
+/** Complete missing-redeemer replay: script purposes of admitted transactions,
+ * forced `RedeemerMissing` rejections, and forced rejections whose reason
+ * names no purpose. */
+export const MISSING_REDEEMER_COMPLETE_CANONICAL_REPLAY = directReplayer(
+  "missingRedeemer",
+  missingRedeemerReplay,
 );
 
 /** Complete missing-script-source replay: script purposes of admitted
  * transactions, forced `ScriptSourceMissing` and `RedeemerMissing`
  * rejections, and forced rejections whose reason names no purpose. */
-export const MISSING_SCRIPT_SOURCE_COMPLETE_CANONICAL_REPLAY = completeReplayer(
-  ["missingScriptSource"],
-  async (evidence, context) =>
-    await detectMissingScriptSourceReplay({
-      block: evidence,
-      predecessor: completeCanonicalReplayPredecessorStoreLedger({
-        evidence,
-        context,
-      }),
-    }),
+export const MISSING_SCRIPT_SOURCE_COMPLETE_CANONICAL_REPLAY = directReplayer(
+  "missingScriptSource",
+  missingScriptSourceReplay,
 );
 
 /** Complete unused-redeemer replay: admitted transactions with a redeemer,
  * forced `UnusedRedeemer` rejections, and forced rejections with a redeemer
  * recorded at or after the unused audit. */
-export const UNUSED_REDEEMER_COMPLETE_CANONICAL_REPLAY = completeReplayer(
-  ["unusedRedeemer"],
-  async (evidence, context) =>
-    await detectUnusedRedeemerReplay({
-      block: evidence,
-      predecessor: completeCanonicalReplayPredecessorStoreLedger({
-        evidence,
-        context,
-      }),
-    }),
+export const UNUSED_REDEEMER_COMPLETE_CANONICAL_REPLAY = directReplayer(
+  "unusedRedeemer",
+  unusedRedeemerReplay,
 );
 
 /** Complete receive-purpose-language replay: admitted transactions with a
  * redeemer, and forced rejections recording
  * `ReceivePurposePlutusV3Forbidden`. */
 export const RECEIVE_PURPOSE_LANGUAGE_COMPLETE_CANONICAL_REPLAY =
-  completeReplayer(
-    ["receivePurposeLanguage"],
-    async (evidence, context) =>
-      await detectReceivePurposeLanguageReplay({
-        block: evidence,
-        predecessor: completeCanonicalReplayPredecessorStoreLedger({
-          evidence,
-          context,
-        }),
-      }),
-  );
+  directReplayer("receivePurposeLanguage", receivePurposeLanguageReplay);
 
 /** Complete script-integrity-hash-mismatch replay: admitted transactions,
  * forced rejections recording the mismatch, and forced rejections whose
  * reason ranks after the script-integrity phase. */
 export const SCRIPT_INTEGRITY_HASH_MISMATCH_COMPLETE_CANONICAL_REPLAY =
-  completeReplayer(
-    ["scriptIntegrityHashMismatch"],
-    async (evidence, context) =>
-      await detectScriptIntegrityHashMismatchReplay({
-        block: evidence,
-        predecessor: completeCanonicalReplayPredecessorStoreLedger({
-          evidence,
-          context,
-        }),
-      }),
+  directReplayer(
+    "scriptIntegrityHashMismatch",
+    scriptIntegrityHashMismatchReplay,
   );
 
 /** Complete execution-source-script-decoding replay: forced rejections
@@ -225,45 +221,25 @@ export const EXECUTION_SOURCE_SCRIPT_DECODING_COMPLETE_CANONICAL_REPLAY =
  * with a script purpose, forced `ExecutionNativeScriptFalse` rejections, and
  * forced rejections whose reason ranks at or after the execution phase. */
 export const EXECUTION_NATIVE_SCRIPT_INVALID_COMPLETE_CANONICAL_REPLAY =
-  completeReplayer(
-    ["executionNativeScriptInvalid"],
-    async (evidence, context) =>
-      await detectExecutionNativeScriptInvalidReplay({
-        block: evidence,
-        predecessor: completeCanonicalReplayPredecessorStoreLedger({
-          evidence,
-          context,
-        }),
-      }),
+  directReplayer(
+    "executionNativeScriptInvalid",
+    executionNativeScriptInvalidReplay,
   );
 
 /** Complete distinct-asset-accumulation-limit replay: admitted transactions
  * and forced rejections whose reason ranks in or after the value phase. */
 export const DISTINCT_ASSET_ACCUMULATION_LIMIT_COMPLETE_CANONICAL_REPLAY =
-  completeReplayer(
-    ["distinctAssetAccumulationLimit"],
-    async (evidence, context) =>
-      await detectDistinctAssetAccumulationLimitReplay({
-        block: evidence,
-        predecessor: completeCanonicalReplayPredecessorStoreLedger({
-          evidence,
-          context,
-        }),
-      }),
+  directReplayer(
+    "distinctAssetAccumulationLimit",
+    distinctAssetAccumulationLimitReplay,
   );
+
 /** Complete unused-script-witness replay: admitted transactions carrying a
  * script witness, forced rejections recording an unused witness, and forced
  * rejections whose reason ranks at or after the unused audit. */
-export const UNUSED_SCRIPT_WITNESS_COMPLETE_CANONICAL_REPLAY = completeReplayer(
-  ["unusedScriptWitness"],
-  async (evidence, context) =>
-    await detectUnusedScriptWitnessReplay({
-      block: evidence,
-      predecessor: completeCanonicalReplayPredecessorStoreLedger({
-        evidence,
-        context,
-      }),
-    }),
+export const UNUSED_SCRIPT_WITNESS_COMPLETE_CANONICAL_REPLAY = directReplayer(
+  "unusedScriptWitness",
+  unusedScriptWitnessReplay,
 );
 
 export const NATIVE_SCRIPT_INVALID_COMPLETE_CANONICAL_REPLAY = completeReplayer(

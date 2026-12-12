@@ -7,23 +7,14 @@
 import type * as SDK from "@al-ft/midgard-sdk/fraud-proof";
 
 import { directPurposeArtifactFamily } from "../direct-purpose-family/artifact-family.js";
+import { directPurposeRule } from "../direct-purpose-family/replay.js";
 import {
-  acceptedScriptSources,
   DIRECT_PURPOSE_NAMES,
-  directPurposeEventKey,
-  directPurposeFieldPresent,
   type DirectPurposeSourceCoordinate,
   purposelessRejection,
   purposePhaseRejection,
   rejectionReasonIs,
-  unlessUnopened,
 } from "../direct-purpose-family/replay-support.js";
-import { prepareDirectScriptMaterial } from "../direct-script-derivation/material.js";
-import type { CanonicalBlockEvidence } from "../evidence/canonical-block-evidence.js";
-import type { Ledger } from "../ledger-store/index.js";
-import type { TransitionTraceReconstruction } from "../transition-trace/reconstruct.js";
-import { eventSubject } from "../workflow/detection-subject.js";
-import { collectReplayFindings } from "../workflow/replay-prerequisite.js";
 import {
   missingRedeemerDetection,
   requireConvictingMissingRedeemerProof,
@@ -41,89 +32,35 @@ export const missingRedeemerDetectionId = (
 ): string =>
   `${MISSING_REDEEMER_VIOLATION_ID}:${coordinate.sourceKind.toString()}:${coordinate.sourceIndex.toString()}:${observed === null ? "claim" : `${observed.kind.toString()}:${observed.index.toString()}`}`;
 
-/** The planned finding at one coordinate, or `null` when it does not convict
- * on a shape the prover carries. */
-export const prepareMissingRedeemerReplay = async ({
-  current,
-  predecessor,
-  coordinate,
-}: {
-  readonly current: TransitionTraceReconstruction;
-  readonly predecessor?: Ledger;
-  readonly coordinate: MissingRedeemerCoordinate;
-}) => {
-  const eventKey = directPurposeEventKey(current, coordinate);
-  if (eventKey === null) return null;
-  const prepare = async () => {
-    const material = await prepareDirectScriptMaterial({
-      current,
-      eventKey,
-      ...(predecessor === undefined ? {} : { predecessor }),
-    });
+export const missingRedeemerReplay = directPurposeRule({
+  violationId: MISSING_REDEEMER_VIOLATION_ID,
+  candidate: (fields, verdict) =>
+    verdict === undefined || verdict === "ForcedTxValid"
+      ? fields.hasPurpose()
+      : rejectionReasonIs(verdict, "RedeemerMissing") ||
+        purposePhaseRejection(verdict),
+  allowUnopened: purposelessRejection,
+  inspect: async (material, coordinate) => {
     const detection = await missingRedeemerDetection(material);
     return detection === null
       ? null
       : {
-          coordinate,
-          eventKey,
-          material,
           observed: detection.observed,
           detectionId: missingRedeemerDetectionId(
             coordinate,
             detection.observed,
           ),
         };
-  };
-  return coordinate.sourceKind === 1 &&
-    purposelessRejection(
-      current.forcedTransactions[coordinate.sourceIndex]?.value.verdict,
-    )
-    ? await unlessUnopened(prepare)
-    : await prepare();
-};
-
-export const detectMissingRedeemerReplay = async ({
-  block,
-  predecessor,
-}: {
-  readonly block: CanonicalBlockEvidence;
-  readonly predecessor?: Ledger;
-}) => {
-  const current = block.reconstruction;
-  const candidates: MissingRedeemerCoordinate[] = [];
-  for (const { sourceIndex, entry } of acceptedScriptSources(current))
-    if (directPurposeFieldPresent(entry.fullTransactionCbor, false))
-      candidates.push({ sourceKind: 0, sourceIndex });
-  for (const [sourceIndex, entry] of current.forcedTransactions.entries())
-    if (
-      entry.value.verdict === "ForcedTxValid"
-        ? directPurposeFieldPresent(entry.fullTransactionCbor, true)
-        : rejectionReasonIs(entry.value.verdict, "RedeemerMissing") ||
-          purposePhaseRejection(entry.value.verdict)
-    )
-      candidates.push({ sourceKind: 1, sourceIndex });
-  return collectReplayFindings(candidates, async (coordinate) => {
-    const prepared = await prepareMissingRedeemerReplay({
-      current,
-      coordinate,
-      ...(predecessor === undefined ? {} : { predecessor }),
-    });
-    return prepared === null
-      ? null
-      : {
-          ...eventSubject(prepared.eventKey),
-          detectionId: prepared.detectionId,
-          headerHash: block.headerHash,
-          violationId: MISSING_REDEEMER_VIOLATION_ID,
-          position: BigInt(coordinate.sourceIndex),
-          diagnostic:
-            prepared.observed === null
-              ? "the forced rejection claims a missing redeemer the transaction does not lack"
-              : `${DIRECT_PURPOSE_NAMES[Number(prepared.observed.kind)]!} purpose ${prepared.observed.index.toString()} has a redeemer-bearing source and no redeemer`,
-          prepared,
-        };
-  });
-};
+  },
+  diagnostic: (prepared) =>
+    prepared.observed === null
+      ? "the forced rejection claims a missing redeemer the transaction does not lack"
+      : `${DIRECT_PURPOSE_NAMES[Number(prepared.observed.kind)]!} purpose ${prepared.observed.index.toString()} has a redeemer-bearing source and no redeemer`,
+});
+export const {
+  prepare: prepareMissingRedeemerReplay,
+  detect: detectMissingRedeemerReplay,
+} = missingRedeemerReplay;
 
 /** The `missingRedeemer` workflow artifact: the retained payload, the
  * predecessor ledger and the coordinate, re-planned on every admission. */
