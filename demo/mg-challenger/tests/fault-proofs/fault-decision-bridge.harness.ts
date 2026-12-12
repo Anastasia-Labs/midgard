@@ -32,10 +32,7 @@ export const harness = (input: {
   readonly nowMs?: () => bigint;
   readonly monotonicNowMs?: () => number;
   readonly l1TipTimeMs?: BridgeDependencies["l1TipTimeMs"];
-  readonly pendingAvailabilityHeaders?: (
-    observation: WatcherAuthenticatedStateQueueObservation,
-    merged?: ReadonlySet<string>,
-  ) => ReadonlySet<string>;
+  readonly pendingAvailabilityHeaders?: BridgeDependencies["pendingAvailabilityHeaders"];
   readonly mergedHeaders?: BridgeDependencies["mergedHeaders"];
   readonly unprovenFaultMerges?: BridgeDependencies["unprovenFaultMerges"];
   readonly warn?: BridgeDependencies["warn"];

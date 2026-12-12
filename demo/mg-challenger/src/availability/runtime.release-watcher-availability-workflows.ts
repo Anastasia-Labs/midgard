@@ -36,7 +36,7 @@ export const availabilityUndecidable = ({
  * snapshotted, alerted or actuated.
  */
 export const dropReleasedHeaders = async (
-  pending: Set<string>,
+  pending: Map<string, WatcherPendingAvailability>,
   observation: WatcherAuthenticatedStateQueueObservation,
   read: WatcherReleasedHeadersReader | undefined,
 ): Promise<void> => {
@@ -198,16 +198,19 @@ export type WatcherAvailabilityStatusTransition = Readonly<{
   observedAt: string;
 }>;
 
+/** After Open expires the fraud classifier can still verify a served block. */
+export type WatcherPendingAvailability = "pending" | "open_expired";
+
 export type WatcherAvailabilityRuntime = Readonly<{
   reconcile(
     observation: WatcherAuthenticatedStateQueueObservation,
     actuate: boolean,
   ): Promise<void>;
-  /** Headers in `merged` are skipped: L1 already merged them. */
+  /** Skip the public DA probe for released and matured headers. */
   pendingAvailabilityHeaders(
     observation: WatcherAuthenticatedStateQueueObservation,
-    merged?: ReadonlySet<string>,
-  ): Promise<ReadonlySet<string>>;
+    skipped?: ReadonlySet<string>,
+  ): Promise<ReadonlyMap<string, WatcherPendingAvailability>>;
   invalidateForRollback(): void;
   invalidateForShutdown(): void;
   status(): WatcherAvailabilityStatus;

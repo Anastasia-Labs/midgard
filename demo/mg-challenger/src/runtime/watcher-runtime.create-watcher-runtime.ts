@@ -345,7 +345,7 @@ export const startWatcherRuntime = async (
       !hasAvailabilityChallenge
         ? Object.freeze({
             reconcile: async () => undefined,
-            pendingAvailabilityHeaders: async () => new Set<string>(),
+            pendingAvailabilityHeaders: async () => new Map(),
             invalidateForRollback: () => undefined,
             invalidateForShutdown: () => undefined,
             status: () => ({ phase: "ready" as const, pendingHeaders: [] }),

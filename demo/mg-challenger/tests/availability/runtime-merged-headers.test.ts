@@ -208,11 +208,11 @@ describe("availability runtime behind an L1 merge", () => {
     });
     expect(
       await runtime.pendingAvailabilityHeaders(included, new Set(["merged"])),
-    ).toEqual(new Set());
+    ).toEqual(new Map());
     expect(io.payload).not.toHaveBeenCalled();
     // Unmerged, the same pruned payload still defers classification.
     expect(await runtime.pendingAvailabilityHeaders(included)).toEqual(
-      new Set(["merged"]),
+      new Map([["merged", "pending"]]),
     );
     expect(io.payload).toHaveBeenCalledOnce();
     await runtime.close();

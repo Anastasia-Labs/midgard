@@ -72,7 +72,7 @@ describe("fault decision bridge behind an L1 removal", () => {
       mergedHeaders: async () => released,
       pendingAvailabilityHeaders: (_observation, skipped) => {
         pendingArguments.push(skipped);
-        return new Set();
+        return new Map();
       },
     });
     for (let wake = 0; wake < 2; wake += 1)

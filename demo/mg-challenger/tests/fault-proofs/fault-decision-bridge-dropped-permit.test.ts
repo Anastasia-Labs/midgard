@@ -34,7 +34,6 @@ describe("a fault target the bridge stops using", () => {
           [earlier!.headerHash]: "doubleSpend",
           [later!.headerHash]: "doubleSpend",
         },
-        pendingAvailabilityHeaders: () => new Set(),
         classifyOverride: (fresh) =>
           !earlierFault && fresh.headerHash === earlier!.headerHash
             ? { ...fresh, decision: "healthy" }
@@ -110,7 +109,6 @@ describe("a fault target the bridge stops using", () => {
         [earlier!.headerHash]: "doubleSpend",
         [targeted!.headerHash]: "doubleSpend",
       },
-      pendingAvailabilityHeaders: () => new Set(),
       classifyOverride: (fresh) =>
         fresh.headerHash === earlier!.headerHash
           ? { ...fresh, decision: "healthy" }
@@ -179,7 +177,6 @@ describe("a fault target a pass cannot classify", () => {
           [earlier.headerHash]: "invalidRange",
           [targeted.headerHash]: "doubleSpend",
         },
-        pendingAvailabilityHeaders: () => new Set(),
         classifyOverride: (fresh: ReturnType<typeof decision>) => {
           if (
             deferring &&

@@ -56,7 +56,6 @@ describe("production fault decision bridge", () => {
         [healthy!.headerHash]: "doubleSpend",
         [faulty!.headerHash]: "transitionTrace",
       },
-      pendingAvailabilityHeaders: () => new Set(),
       classifyOverride: (fresh) =>
         fresh.headerHash === healthy!.headerHash
           ? { ...fresh, decision: "healthy" }
@@ -115,7 +114,6 @@ describe("production fault decision bridge", () => {
           [healthy!.headerHash]: "doubleSpend",
           [faulty!.headerHash]: "transitionTrace",
         },
-        pendingAvailabilityHeaders: () => new Set(),
         classifyOverride: (fresh) =>
           fresh.headerHash === healthy!.headerHash
             ? { ...fresh, decision: "healthy" }
@@ -198,7 +196,6 @@ describe("production fault decision bridge", () => {
         [healthy!.headerHash]: "doubleSpend",
         [faulty!.headerHash]: "transitionTrace",
       },
-      pendingAvailabilityHeaders: () => new Set(),
       permitAuthority: () => (changed ? "reconciliation" : "submission"),
       classifyOverride: async (fresh) => {
         if (fresh.headerHash === healthy!.headerHash) {
@@ -235,7 +232,6 @@ describe("production fault decision bridge", () => {
         [earlier!.headerHash]: "doubleSpend",
         [later!.headerHash]: "transitionTrace",
       },
-      pendingAvailabilityHeaders: () => new Set(),
       classifyOverride: (fresh) =>
         !changed && fresh.headerHash === earlier!.headerHash
           ? { ...fresh, decision: "healthy" }
@@ -262,7 +258,6 @@ describe("production fault decision bridge", () => {
       categoryByHeader: {
         [current.finalizedHeaders[0]!.headerHash]: "transitionTrace",
       },
-      pendingAvailabilityHeaders: () => new Set(),
       classifyOverride: (fresh) =>
         available
           ? fresh
@@ -287,7 +282,6 @@ describe("production fault decision bridge", () => {
         categoryByHeader: {
           [current.finalizedHeaders[0]!.headerHash]: "transitionTrace",
         },
-        pendingAvailabilityHeaders: () => new Set(),
       });
       await h.bridge.prepareForRecovery(current);
       if (reason === "rollback") h.bridge.invalidateForRollback();
@@ -305,7 +299,6 @@ describe("production fault decision bridge", () => {
       categoryByHeader: {
         [current.finalizedHeaders[0]!.headerHash]: "transitionTrace",
       },
-      pendingAvailabilityHeaders: () => new Set(),
       permitAuthority: "reconciliation",
     });
     await h.bridge.prepareForRecovery(current);
@@ -516,7 +509,7 @@ describe("production fault decision bridge", () => {
         },
       ],
     };
-    let pending = new Set([first.headerHash]);
+    const pending = new Map([[first.headerHash, "pending" as const]]);
     const currentHarness = harness({
       current,
       categoryByHeader: { [first.headerHash]: "doubleSpend" },
@@ -530,7 +523,7 @@ describe("production fault decision bridge", () => {
     expect(currentHarness.enqueued).toEqual([]);
     await currentHarness.bridge.reconcileAndDispatch(current);
     expect(currentHarness.application.classifyHeader).not.toHaveBeenCalled();
-    pending = new Set();
+    pending.clear();
     await currentHarness.bridge.reconcileAndDispatch(current);
     expect(currentHarness.bridge.status().target?.headerHash).toBe(
       first.headerHash,
@@ -556,7 +549,7 @@ describe("production fault decision bridge", () => {
         },
       ],
     };
-    let pending = new Set<string>();
+    const pending = new Map<string, "pending">();
     const h = harness({
       current,
       categoryByHeader: { [header.headerHash]: "transitionTrace" },
@@ -564,7 +557,7 @@ describe("production fault decision bridge", () => {
     });
     const first = await h.bridge.prepareForRecovery(current);
     await h.bridge.recoverExisting();
-    pending = new Set([header.headerHash]);
+    pending.set(header.headerHash, "pending");
     let previous = current;
     for (let index = 1; index <= 45; index += 1) {
       const next = {
@@ -591,7 +584,7 @@ describe("production fault decision bridge", () => {
     expect(h.revocations).toEqual([]);
     expect(h.controllerGenerations).toEqual(["1"]);
     expect(new Set(h.enqueuedGenerations)).toEqual(new Set(["1"]));
-    pending = new Set();
+    pending.clear();
     await h.bridge.reconcileAndDispatch(previous);
     expect(h.application.classifyHeader).toHaveBeenCalledTimes(2);
     expect(h.controllerGenerations).toEqual(["1"]);
@@ -623,7 +616,7 @@ describe("production fault decision bridge", () => {
           },
         ],
       };
-      let pending = new Set<string>();
+      const pending = new Map<string, "pending">();
       const h = harness({
         current,
         categoryByHeader: { [header.headerHash]: "transitionTrace" },
@@ -632,7 +625,7 @@ describe("production fault decision bridge", () => {
           change === "deadline" && pending.size > 0 ? 1 : 0,
       });
       await h.bridge.reconcileAndDispatch(current);
-      pending = new Set([header.headerHash]);
+      pending.set(header.headerHash, "pending");
       const changed: WatcherAuthenticatedStateQueueObservation = {
         ...current,
         observationDigest: "aa".repeat(32),
@@ -712,7 +705,7 @@ describe("production fault decision bridge", () => {
         daCommitment: "44".repeat(32),
       })),
     };
-    let pending = new Set<string>();
+    const pending = new Map<string, "pending">();
     let waitForFirst = false;
     let release!: () => void;
     const waiting = new Promise<void>((resolve) => {
@@ -734,7 +727,7 @@ describe("production fault decision bridge", () => {
       },
     });
     await h.bridge.prepareForRecovery(current);
-    pending = new Set([header.hash]);
+    pending.set(header.hash, "pending");
     waitForFirst = true;
     let finished = false;
     const preparing = h.bridge.prepareForRecovery(current).finally(() => {

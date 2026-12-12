@@ -1,3 +1,4 @@
+import { isRetainedDaPayloadUnavailableError } from "@al-ft/midgard-fault-proofs/transition-trace/fetch";
 import type { WorkflowActuationPermitController } from "@al-ft/midgard-fault-proofs/workflow/actuation-permit";
 import type { HeaderDecision } from "@al-ft/midgard-fault-proofs/workflow/header-classifier";
 import { watcherSameCanonicalJson } from "@al-ft/midgard-replica/canonical-json";
@@ -100,16 +101,13 @@ export const createBridge = (input: {
         "state-queue observation differs from the fault-proof deployment",
       );
     }
-    // Startup and runtime classification share this rule: a header merged on
-    // L1 is resolved before any availability or DA read and never classified.
+    // Exclude released and matured headers before any DA read.
     const merged =
       (await input.dependencies.mergedHeaders?.(candidate)) ?? new Map();
     const skipped = await skippedRecorder.recordAll(candidate, merged);
     const pendingAvailability =
-      (await input.dependencies.pendingAvailabilityHeaders?.(
-        candidate,
-        new Set(merged.keys()),
-      )) ?? new Set<string>();
+      await input.dependencies.pendingAvailabilityHeaders?.(candidate, skipped);
+    const allAvailable = (pendingAvailability?.size ?? 0) === 0;
     const token = ++classificationEpoch;
     assertExactFinalizedHeaderOrder(candidate);
     if (
@@ -171,48 +169,50 @@ export const createBridge = (input: {
     let headerFailure: unknown;
     let classificationFailed = false;
     let classificationFailure: unknown;
+    const keepPending = (index: number) => {
+      const header = candidate.finalizedHeaders[index]!;
+      try {
+        if (
+          observation !== null &&
+          target !== null &&
+          targetDecision?.decision === "fault_detected" &&
+          actuationController !== null &&
+          targetDeadline !== null &&
+          target.headerHash === header.headerHash &&
+          watcherSameCanonicalJson(
+            targetDeadline,
+            input.dependencies.deadlineForHeader(header),
+          ) &&
+          preservesPendingTargetEvidence(observation, candidate, target)
+        ) {
+          assertRetainedTargetAuthority();
+          classifications[index] = targetDecision;
+          retainedPendingDecision = targetDecision;
+        } else classifications[index] = null;
+      } catch (error) {
+        classificationFailed = true;
+        classificationFailure = error;
+      }
+    };
     const classifyNext = async (): Promise<void> => {
       while (!classificationFailed) {
         const index = nextHeaderIndex;
         nextHeaderIndex += 1;
         if (index >= deferredFromIndex) return;
         const header = candidate.finalizedHeaders[index]!;
-        if (
-          skipped.has(header.headerHash) ||
-          misses.skippedPastHorizon(header.headerHash)
-        ) {
+        const { headerHash } = header;
+        if (skipped.has(headerHash) || misses.skippedPastHorizon(headerHash)) {
           classifications[index] = null;
           continue;
         }
-        if (pendingAvailability.has(header.headerHash)) {
-          try {
-            if (
-              observation !== null &&
-              target !== null &&
-              targetDecision?.decision === "fault_detected" &&
-              actuationController !== null &&
-              targetDeadline !== null &&
-              target.headerHash === header.headerHash &&
-              watcherSameCanonicalJson(
-                targetDeadline,
-                input.dependencies.deadlineForHeader(header),
-              ) &&
-              preservesPendingTargetEvidence(observation, candidate, target)
-            ) {
-              assertRetainedTargetAuthority();
-              classifications[index] = targetDecision;
-              retainedPendingDecision = targetDecision;
-            } else classifications[index] = null;
-          } catch (error) {
-            classificationFailed = true;
-            classificationFailure = error;
-            return;
-          }
+        const availability = pendingAvailability?.get(headerHash);
+        if (availability === "pending") {
+          keepPending(index);
           continue;
         }
         const verification = verificationRecorder(
           input.dependencies,
-          header.headerHash,
+          headerHash,
         );
         let verificationSubjectDigest: string | null = null;
         let predecessor: WatcherStateQueueHeaderObservation | undefined;
@@ -231,12 +231,12 @@ export const createBridge = (input: {
           }
           const deadline = input.dependencies.deadlineForHeader(header);
           if (
-            pendingAvailability.size === 0 &&
+            allAvailable &&
             sameQueueEvidence &&
             target !== null &&
             targetDecision !== null &&
             targetClassification !== null &&
-            header.headerHash === target.headerHash &&
+            headerHash === target.headerHash &&
             targetDecision.authenticatedObservationDigest ===
               authenticatedObservationDigest &&
             watcherSameCanonicalJson(
@@ -248,25 +248,40 @@ export const createBridge = (input: {
           ) {
             assertRetainedTargetAuthority();
             classifications[index] = targetDecision;
-            classifiedBindings.set(header.headerHash, targetClassification);
+            classifiedBindings.set(headerHash, targetClassification);
             reusedTargetDecision = targetDecision;
             continue;
           }
-          misses.assertDue(header.headerHash, token);
-          const decision = await input.application.classifyHeader({
-            observation: admitted,
-            stateQueueObservation: candidate,
-            header,
-            authenticatedObservationDigest,
-            ...(predecessor === undefined ? {} : { predecessor }),
-          });
+          misses.assertDue(headerHash, token);
+          const decision = await input.application
+            .classifyHeader({
+              observation: admitted,
+              stateQueueObservation: candidate,
+              header,
+              authenticatedObservationDigest,
+              ...(predecessor === undefined ? {} : { predecessor }),
+            })
+            .catch((error: unknown) => {
+              if (
+                availability === "open_expired" &&
+                isRetainedDaPayloadUnavailableError(error) &&
+                error.headerHash === headerHash
+              )
+                return null;
+              throw error;
+            });
           if (token !== classificationEpoch) {
             throw new WatcherFaultDecisionRetired(
               "state-queue authority changed during fault classification",
             );
           }
+          if (decision === null) {
+            verification.record(authenticatedObservationDigest, "pending_da");
+            keepPending(index);
+            continue;
+          }
           if (
-            decision.headerHash !== header.headerHash ||
+            decision.headerHash !== headerHash ||
             decision.authenticatedObservationDigest !==
               authenticatedObservationDigest ||
             decision.launchScope.length !== scope.length ||
@@ -279,10 +294,10 @@ export const createBridge = (input: {
             );
           }
           verification.recordDecision(authenticatedObservationDigest, decision);
-          skippedRecorder.decided(header.headerHash, decision);
-          classifiedBindings.set(header.headerHash, { predecessor, deadline });
+          skippedRecorder.decided(headerHash, decision);
+          classifiedBindings.set(headerHash, { predecessor, deadline });
           classifications[index] = decision;
-          misses.classified(header.headerHash);
+          misses.classified(headerHash);
         } catch (error) {
           const miss = misses.resolve({
             error,
@@ -437,7 +452,7 @@ export const createBridge = (input: {
     targetDecision = selectedDecision;
     targetDeadline = selectedDeadline;
     targetClassification =
-      pendingAvailability.size === 0 && selected !== null
+      allAvailable && selected !== null
         ? (classifiedBindings.get(selected.headerHash) ?? null)
         : null;
     preparedResult = Object.freeze({

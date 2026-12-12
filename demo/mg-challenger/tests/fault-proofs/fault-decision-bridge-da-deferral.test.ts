@@ -74,24 +74,62 @@ describe("fault decision bridge public-DA fail-closed behavior", () => {
     ]);
   });
 
+  it("classifies a late attestation on its first served copy and keeps an unavailable one pending without blocking its sibling", async () => {
+    const current = observation([headerFixture("01"), headerFixture("02")]);
+    const [late, live] = current.finalizedHeaders;
+    const observability = operations();
+    let served = false;
+    const h = harness({
+      current,
+      categoryByHeader: {
+        [late!.headerHash]: "doubleSpend",
+        [live!.headerHash]: "transitionTrace",
+      },
+      operationsSink: observability.sink,
+      pendingAvailabilityHeaders: () =>
+        new Map([[late!.headerHash, "open_expired"]]),
+      classifyOverride: (fresh) => {
+        if (fresh.headerHash !== late!.headerHash)
+          return { ...fresh, decision: "healthy" };
+        if (!served) throw unavailable(fresh.headerHash);
+        return fresh;
+      },
+    });
+    expect((await h.bridge.reconcileAndDispatch(current)).target).toBeNull();
+    expect(verifications(observability)).toEqual(
+      expect.arrayContaining([
+        { headerHash: late!.headerHash, outcome: "pending_da" },
+        { headerHash: live!.headerHash, outcome: "verified" },
+      ]),
+    );
+    h.bridge.invalidateForRollback();
+    served = true;
+    expect(
+      (await h.bridge.reconcileAndDispatch(current)).target?.headerHash,
+    ).toBe(late!.headerHash);
+  });
+
   it.each([
     {
       label: "the committed header's own payload is unavailable",
+      afterOpen: false,
       error: (headerHash: string) => unavailable(headerHash),
     },
     {
-      label: "the error names another header",
+      label: "the error names another header after Open",
+      afterOpen: true,
       error: () => unavailable("ee".repeat(28)),
     },
     {
-      label: "the failure is a plain fetchFailed",
+      label: "the failure is a plain fetchFailed after Open",
+      afterOpen: true,
       error: () =>
         new TransitionTraceChallengerError(
           "fetchFailed",
           "retained-DA source answered conflict",
         ),
     },
-  ])("fails closed when $label", async ({ error }) => {
+  ])("fails closed when $label", async ({ error, afterOpen }) => {
     const current = observation([headerFixture("01")]);
     const [header] = current.finalizedHeaders;
     const failure = error(header!.headerHash);
@@ -100,6 +138,8 @@ describe("fault decision bridge public-DA fail-closed behavior", () => {
       current,
       categoryByHeader: { [header!.headerHash]: "doubleSpend" },
       operationsSink: observability.sink,
+      pendingAvailabilityHeaders: () =>
+        afterOpen ? new Map([[header!.headerHash, "open_expired"]]) : new Map(),
       classifyOverride: () => {
         throw failure;
       },

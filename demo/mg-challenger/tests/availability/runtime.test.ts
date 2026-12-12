@@ -399,15 +399,17 @@ it("projects pending availability onto current inclusion without changing finali
   io.reconcile.mockRejectedValueOnce(new Error("finalized intake unavailable"));
   await runtime.reconcile(finalized, false);
   const before = runtime.status();
+  const pending = (...hashes: string[]) =>
+    new Map(hashes.map((hash) => [hash, "pending"]));
   expect(await runtime.pendingAvailabilityHeaders(included)).toEqual(
-    new Set(["known", "new-challenge"]),
+    pending("known", "new-challenge"),
   );
   expect(runtime.status()).toEqual(before);
-  expect(io.reconcile).toHaveBeenCalledTimes(1);
   expect(io.reconcile.mock.calls[0]![0].minimumConfirmationDepth).toBe(17);
   expect(await runtime.pendingAvailabilityHeaders(finalized)).toEqual(
-    new Set(["known", "published", "removed"]),
+    pending("known", "published", "removed"),
   );
+  expect(io.reconcile).toHaveBeenCalledOnce();
   await expect(
     runtime.pendingAvailabilityHeaders(observation(3)),
   ).rejects.toThrow("current authenticated observation");
@@ -453,11 +455,9 @@ it.each([
     await runtime.reconcile(observation(1), false);
     io.payload.mockResolvedValueOnce({ ok: false, attempts: [{ status }] });
     expect(await runtime.pendingAvailabilityHeaders(included)).toEqual(
-      new Set(["new"]),
+      new Map([["new", "pending"]]),
     );
-    expect(await runtime.pendingAvailabilityHeaders(included)).toEqual(
-      new Set(),
-    );
+    expect((await runtime.pendingAvailabilityHeaders(included)).size).toBe(0);
     expect(io.reconcile).toHaveBeenCalledTimes(1);
     await runtime.close();
   },

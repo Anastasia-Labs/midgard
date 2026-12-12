@@ -23,6 +23,7 @@ import {
 } from "@al-ft/midgard-sdk/fraud-proof";
 import { Data } from "@lucid-evolution/lucid";
 
+import type { WatcherPendingAvailability } from "../availability/runtime.release-watcher-availability-workflows.js";
 import type { WatcherOperationsSink } from "../runtime/operations-observability.js";
 import type { WatcherClassificationWarning } from "./fault-decision-bridge.classification-miss.js";
 import { type WatcherPersistedFaultDecisionRecord } from "./fault-decision-journal.exact-record.js";
@@ -126,12 +127,14 @@ export type BridgeDependencies = Readonly<{
   ): Promise<ReadonlyMap<string, WatcherReleasedHeaderProof>>;
   /**
    * Availability observations are reconciled before this bridge is invoked.
-   * Merged headers are passed so their public DA is never read.
+   * Skipped headers are released or matured, so their public DA is never read.
    */
   pendingAvailabilityHeaders?(
     observation: WatcherAuthenticatedStateQueueObservation,
-    merged?: ReadonlySet<string>,
-  ): ReadonlySet<string> | Promise<ReadonlySet<string>>;
+    skipped?: ReadonlySet<string>,
+  ):
+    | ReadonlyMap<string, WatcherPendingAvailability>
+    | Promise<ReadonlyMap<string, WatcherPendingAvailability>>;
   assertObservation(
     observation: WatcherAuthenticatedStateQueueObservation,
   ): void;

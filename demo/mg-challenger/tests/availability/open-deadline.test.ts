@@ -20,6 +20,24 @@ import {
 } from "./concurrent-challenges.fixture.js";
 
 describe("Open deadline through actual watcher reconciliation", () => {
+  it("leaves an attestation past Open to the classifier without probing DA or opening late", async () => {
+    const window = SELECTED_DEPLOYMENT_PROFILE.timing.da_challenge_window_ms;
+    const { attested } = fixture("5d", BigInt(Date.now() - window - 1));
+    const state = observation([attested]);
+    const watcher = await runtime();
+    try {
+      await watcher.reconcile(state, true);
+      expect(await watcher.pendingAvailabilityHeaders(state)).toEqual(
+        new Map([[attested.headerHash, "open_expired"]]),
+      );
+      expect(io.publicPayload).not.toHaveBeenCalled();
+      expect(io.snapshot).not.toHaveBeenCalled();
+      expect(io.run).not.toHaveBeenCalled();
+    } finally {
+      await watcher.close();
+    }
+  });
+
   it("still closes a live challenge when commitment discovery consumes another header's Open cutoff", async () => {
     vi.useFakeTimers({
       toFake: ["Date", "performance", "setTimeout", "clearTimeout"],

@@ -62,6 +62,7 @@ import {
   type WatcherAvailabilityStatusTransition,
   type WatcherAvailabilityWorkflowRefusal,
   watcherAvailabilityWorkflowRefusal,
+  type WatcherPendingAvailability,
   type WatcherReleasedHeadersReader,
 } from "./runtime.release-watcher-availability-workflows.js";
 import { buildAdmittedWatcherAvailabilityOperation } from "./runtime.select-watcher-availability-funding.js";
@@ -141,7 +142,7 @@ export const createWatcherAvailabilityRuntime = async (input: {
   const publicDa = await createWatcherRetainedDaRuntime({
     watcherConfig: input.config.watcherConfig,
     deploymentIdentity: input.identity,
-    mayStillFetch: () => pending,
+    mayStillFetch: () => pending.keys(),
   });
   let journal: ReturnType<typeof openAvailabilityOperationJournal>;
   try {
@@ -172,7 +173,7 @@ export const createWatcherAvailabilityRuntime = async (input: {
     deploymentIdentity: input.identity,
     source: l1PayloadSource,
   });
-  let pending = new Set<string>();
+  let pending = new Map<string, WatcherPendingAvailability>();
   let report: WatcherAvailabilityStatus = {
     phase: "waiting",
     pendingHeaders: [],
@@ -296,12 +297,12 @@ export const createWatcherAvailabilityRuntime = async (input: {
       assertWatcherStateQueueObservation(observation);
       const startedAt = performance.now();
       current = observation;
-      pending = new Set(
+      pending = new Map(
         observation.finalizedHeaders
           .filter((header) => !availabilityUndecidable(header))
-          .map(({ headerHash }) => headerHash),
+          .map(({ headerHash }) => [headerHash, "pending"] as const),
       );
-      report = { phase: "waiting", pendingHeaders: [...pending] };
+      report = { phase: "waiting", pendingHeaders: [...pending.keys()] };
       const ownedScopes: SDK.DaAvailabilityReadScope[] = [];
       const trackScope = (scope: SDK.DaAvailabilityReadScope) => {
         if (!activeScopes.has(scope)) {
@@ -347,10 +348,13 @@ export const createWatcherAvailabilityRuntime = async (input: {
               watcherAvailabilityAuthenticatedOpenDeadline(header);
             if (deadline > Date.now())
               opens.set(header.headerHash, attempt(readScope(deadline)));
+            // The fraud classifier may still verify the block after Open.
+            // Its own fetch avoids a separate pass over expired payloads.
+            else pending.set(header.headerHash, "open_expired");
           }
         }
         await dropReleasedHeaders(pending, observation, input.mergedHeaders);
-        report = { phase: "waiting", pendingHeaders: [...pending] };
+        report = { phase: "waiting", pendingHeaders: [...pending.keys()] };
         assertCurrent(epoch);
         // The pool is read on every reconciliation, pending headers or
         // not, and only reported: neither its state nor a failed read changes
@@ -438,7 +442,7 @@ export const createWatcherAvailabilityRuntime = async (input: {
             unresolved.status === "conflict" || unresolved.status === "held"
               ? ("blocked" as const)
               : ("waiting" as const),
-          pendingHeaders: [...pending],
+          pendingHeaders: [...pending.keys()],
           txHash: unresolved.txHash,
           ...(unresolved.detail === undefined
             ? {}
@@ -566,7 +570,7 @@ export const createWatcherAvailabilityRuntime = async (input: {
         assertCurrent(epoch);
         report =
           unresolvedReport === undefined
-            ? { phase: "ready", pendingHeaders: [...pending], ...alerts }
+            ? { phase: "ready", pendingHeaders: [...pending.keys()], ...alerts }
             : { ...unresolvedReport, ...alerts };
         if (!actuate || unresolved !== undefined) return;
         // The journal keeps one workflow per header and admits every header of
@@ -648,7 +652,7 @@ export const createWatcherAvailabilityRuntime = async (input: {
         if (selected === undefined) {
           if (deferredOpenRead !== undefined)
             report = {
-              ...retry.failed(deferredOpenRead, [...pending]),
+              ...retry.failed(deferredOpenRead, [...pending.keys()]),
               ...alerts,
             };
           return;
@@ -688,7 +692,7 @@ export const createWatcherAvailabilityRuntime = async (input: {
             result.status === "conflict" || result.status === "held"
               ? "blocked"
               : "waiting",
-          pendingHeaders: [...pending],
+          pendingHeaders: [...pending.keys()],
           action: operation.action,
           txHash: result.txHash,
           ...(result.detail === undefined ? {} : { detail: result.detail }),
@@ -696,7 +700,7 @@ export const createWatcherAvailabilityRuntime = async (input: {
         };
       } catch (cause) {
         if (epoch !== generation || closed) return;
-        report = retry.failed(cause, [...pending]);
+        report = retry.failed(cause, [...pending.keys()]);
       } finally {
         for (const scope of ownedScopes) {
           scope.close();
@@ -727,7 +731,7 @@ export const createWatcherAvailabilityRuntime = async (input: {
   };
   return {
     reconcile,
-    pendingAvailabilityHeaders: async (observation, merged) => {
+    pendingAvailabilityHeaders: async (observation, skipped) => {
       assertWatcherStateQueueObservation(observation);
       const epoch = generation;
       const assertCurrentClassification = () => {
@@ -747,27 +751,21 @@ export const createWatcherAvailabilityRuntime = async (input: {
       assertCurrentClassification();
       // Classification follows the inclusion overlay; this read never changes
       // the finalized observation or authorizes an availability transaction.
-      const result = new Set<string>();
-      for (const {
-        headerHash,
-        availabilityChallenge,
-      } of observation.finalizedHeaders) {
-        if (
-          (availabilityChallenge !== null &&
-            "Published" in availabilityChallenge) ||
-          merged?.has(headerHash) === true
-        )
+      const result = new Map<string, WatcherPendingAvailability>();
+      const finalized = new Set(
+        current?.finalizedHeaders.map(({ headerHash }) => headerHash),
+      );
+      for (const header of observation.finalizedHeaders) {
+        const { headerHash, availabilityChallenge } = header;
+        if (skipped?.has(headerHash) || availabilityUndecidable(header))
           continue;
-        if (
-          (availabilityChallenge !== null &&
-            "Challenged" in availabilityChallenge) ||
-          pending.has(headerHash)
-        ) {
-          result.add(headerHash);
+        const state =
+          availabilityChallenge === null ? pending.get(headerHash) : "pending";
+        if (state !== undefined) {
+          result.set(headerHash, state);
           continue;
         }
-        if (current?.finalizedHeaders.some((h) => h.headerHash === headerHash))
-          continue;
+        if (finalized.has(headerHash)) continue;
         // A newly included attestation can precede public DA propagation, so
         // classification waits until some source serves a copy. A bad copy
         // decides nothing: the classifier's own fetch verifies what it uses.
@@ -778,7 +776,7 @@ export const createWatcherAvailabilityRuntime = async (input: {
             break;
           }
         }
-        if (!available) result.add(headerHash);
+        if (!available) result.set(headerHash, "pending");
       }
       assertCurrentClassification();
       return result;
@@ -789,7 +787,7 @@ export const createWatcherAvailabilityRuntime = async (input: {
       // the next observation re-derives every intent, and reconciliation
       // rebroadcasts the same bytes of any confirmation the fork dropped.
       current = null;
-      pending = new Set();
+      pending = new Map();
       report = { phase: "waiting", pendingHeaders: [] };
     },
     invalidateForShutdown: () => stop(true),

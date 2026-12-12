@@ -58,7 +58,7 @@ describe("fault decision bridge behind an L1 merge", () => {
       mergedHeaders,
       pendingAvailabilityHeaders: (_observation, skipped) => {
         pendingArguments.push(skipped);
-        return new Set();
+        return new Map();
       },
       classifyOverride: prunedPayload(merged.headerHash),
     });
@@ -136,6 +136,10 @@ describe("fault decision bridge behind an L1 merge", () => {
       operationsSink: observability.sink,
       mergedHeaders: async () => new Map(),
       l1TipTimeMs: async () => tipMs,
+      pendingAvailabilityHeaders: (_observation, skipped) => {
+        expect(skipped).toEqual(new Set([matured!.headerHash]));
+        return new Map();
+      },
       resolvePredecessorOverride: async (header) => {
         predecessorsAskedFor.push(header.headerHash);
         return undefined;
@@ -209,7 +213,8 @@ describe("fault decision bridge behind an L1 merge", () => {
         [live.headerHash]: "transitionTrace",
       },
       mergedHeaders: async () => new Map(),
-      pendingAvailabilityHeaders: () => new Set([merged.headerHash]),
+      pendingAvailabilityHeaders: () =>
+        new Map([[merged.headerHash, "pending"]]),
       classifyOverride: prunedPayload(merged.headerHash),
     });
     expect((await h.bridge.reconcileAndDispatch(current)).target).toBeNull();

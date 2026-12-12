@@ -32,6 +32,7 @@ import { stubRunner } from "./concurrent-challenges.runner.js";
 const io = vi.hoisted(() => ({
   utxos: [] as UTxO[],
   sourceSignals: [] as AbortSignal[],
+  publicPayload: vi.fn(async () => ({ ok: false })),
   lucidInstances: [] as object[],
   pool: vi.fn<(...args: any[]) => any>(),
   snapshot: vi.fn<(...args: any[]) => any>(),
@@ -184,7 +185,7 @@ vi.mock(
       sources: [
         {
           sourceId: "public",
-          fetchPayloadByHeaderHash: async () => ({ ok: false, attempts: [] }),
+          fetchPayloadByHeaderHash: io.publicPayload,
         },
       ],
       async close() {},
