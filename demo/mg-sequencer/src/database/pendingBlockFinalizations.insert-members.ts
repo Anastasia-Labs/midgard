@@ -137,23 +137,19 @@ export const insertPendingTxMembers = (
   sql: SqlClient.SqlClient,
   headerHash: Buffer,
   txs: PrepareInput["mempoolTxs"],
-  appendIds?: Set<string>,
+  appendIds: Set<string>,
 ) => {
   if (txs.length === 0) return Effect.void;
   const pg = sql as PgClient;
   const ids = txs.map((tx) => {
     const id = toPgBytea(tx.tx_id);
-    appendIds?.add(id);
+    appendIds.add(id);
     return id;
   });
   const timestamps = txs.map((tx) => tx.time_stamp_tz.toISOString());
   return sql`
-    INSERT INTO ${sql(txsTableName)} (header_hash, member_id, ordinal, source_time_stamp_tz)
-    SELECT ${headerHash}, id, n - 1, stamp
-    FROM unnest(
-      ${pg.array(ids)}::bytea[],
-      ${pg.array(timestamps)}::timestamptz[]
-    ) WITH ORDINALITY AS u(id, stamp, n)`;
+    INSERT INTO ${sql(txsTableName)} (header_hash, tx_ids, accepted_at)
+    VALUES (${headerHash}, ${pg.array(ids)}::bytea[], ${pg.array(timestamps)}::timestamptz[])`;
 };
 
 export const insertPendingForcedTransactionMembers = (

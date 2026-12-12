@@ -288,7 +288,7 @@ export const tryCleanOwnBlockFastPath = (input: {
                     )))
               ),
               live_ids AS (
-                SELECT header_hash, member_id AS tx_id FROM ${sql(txsTableName)}
+                SELECT header_hash, unnest(tx_ids) AS tx_id FROM ${sql(txsTableName)}
                 WHERE header_hash = ANY(${live}::bytea[])
               ),
               all_ids AS (

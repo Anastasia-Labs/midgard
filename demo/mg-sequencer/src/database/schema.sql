@@ -431,12 +431,20 @@ CREATE TABLE public.pending_block_finalization_forced_transactions (
     CONSTRAINT pending_block_finalization_forced_transactions_ordinal_check CHECK ((ordinal >= 0))
 );
 
-CREATE TABLE public.pending_block_finalization_txs (
-    header_hash bytea NOT NULL,
-    member_id bytea NOT NULL,
-    ordinal integer NOT NULL,
-    source_time_stamp_tz timestamp with time zone NOT NULL
+-- Each journal is written, recovered and pruned a whole header at a time.
+-- Array order is execution order. Readers of per-transaction metrics pair
+-- the acceptance times with that order via the view below.
+CREATE TABLE public.pending_block_finalization_tx_batches (
+    header_hash bytea PRIMARY KEY,
+    tx_ids bytea[] NOT NULL,
+    accepted_at timestamp with time zone[] NOT NULL,
+    CHECK (cardinality(tx_ids) = cardinality(accepted_at))
 );
+
+CREATE VIEW public.pending_block_finalization_txs AS
+    SELECT b.header_hash, t.member_id, (t.n - 1)::integer AS ordinal, t.source_time_stamp_tz
+    FROM public.pending_block_finalization_tx_batches b
+    CROSS JOIN LATERAL unnest(b.tx_ids, b.accepted_at) WITH ORDINALITY AS t(member_id, source_time_stamp_tz, n);
 
 CREATE TABLE public.pending_block_finalization_withdrawals (
     header_hash bytea NOT NULL,
@@ -719,12 +727,6 @@ ALTER TABLE ONLY public.pending_block_finalization_forced_transactions
 ALTER TABLE ONLY public.pending_block_finalization_forced_transactions
     ADD CONSTRAINT pending_block_finalization_forced_transactions_pkey PRIMARY KEY (header_hash, member_id);
 
-ALTER TABLE ONLY public.pending_block_finalization_txs
-    ADD CONSTRAINT pending_block_finalization_txs_header_hash_ordinal_key UNIQUE (header_hash, ordinal);
-
-ALTER TABLE ONLY public.pending_block_finalization_txs
-    ADD CONSTRAINT pending_block_finalization_txs_pkey PRIMARY KEY (member_id, header_hash);
-
 ALTER TABLE ONLY public.pending_block_finalization_withdrawals
     ADD CONSTRAINT pending_block_finalization_withdrawals_header_hash_ordinal_key UNIQUE (header_hash, ordinal);
 
@@ -857,8 +859,8 @@ ALTER TABLE ONLY public.pending_block_finalization_deposits
 ALTER TABLE ONLY public.pending_block_finalization_forced_transactions
     ADD CONSTRAINT pending_block_finalization_forced_transactions_header_hash_fkey FOREIGN KEY (header_hash) REFERENCES public.pending_block_finalizations(header_hash) ON DELETE CASCADE;
 
-ALTER TABLE ONLY public.pending_block_finalization_txs
-    ADD CONSTRAINT pending_block_finalization_txs_header_hash_fkey FOREIGN KEY (header_hash) REFERENCES public.pending_block_finalizations(header_hash) ON DELETE CASCADE;
+ALTER TABLE ONLY public.pending_block_finalization_tx_batches
+    ADD CONSTRAINT pending_block_finalization_tx_batches_header_hash_fkey FOREIGN KEY (header_hash) REFERENCES public.pending_block_finalizations(header_hash) ON DELETE CASCADE;
 
 ALTER TABLE ONLY public.pending_block_finalization_withdrawals
     ADD CONSTRAINT pending_block_finalization_withdrawals_header_hash_fkey FOREIGN KEY (header_hash) REFERENCES public.pending_block_finalizations(header_hash) ON DELETE CASCADE;

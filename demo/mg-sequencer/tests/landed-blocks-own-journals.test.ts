@@ -32,6 +32,7 @@ import { SqlClient } from "@effect/sql";
 import { Effect, Option } from "effect";
 import { describe, expect, it } from "vitest";
 
+import { reconcileTxCommittedProgram } from "../src/commands/reconcile.reconcile-reference-scripts-complete-program.js";
 import type { CommitAnchor } from "../src/database/commit-anchor.js";
 import {
   MempoolInclusionsDB,
@@ -44,7 +45,7 @@ import {
   ownJournalDisposition,
 } from "../src/landed-blocks/own-journals.js";
 import { rebasePlan } from "../src/landed-blocks/rebase-target.js";
-import { Frontier, setState } from "../src/landed-blocks/store.js";
+import { deleteRows, Frontier, setState } from "../src/landed-blocks/store.js";
 import { withFollowerWrite } from "../src/services/follower-write-gate.js";
 import {
   insertOwnJournal,
@@ -70,6 +71,7 @@ const OLD = header("old");
 const REPLACEMENT = header("replacement");
 const C = header("c");
 const bytes = (headerHash: string) => Buffer.from(headerHash, "hex");
+const transactionOf = (hash: string) => simDigest(`own-journals:tx:${hash}`);
 const commitOf = (headerHash: string) =>
   simCommitTxHash(bytes(headerHash)).toString("hex");
 
@@ -92,7 +94,7 @@ const journal = (
       expectedUtxosRoot: ZERO_ROOT,
       spent: [],
       produced: [],
-      txIds: [simDigest(`own-journals:tx:${headerHash}`)],
+      txIds: [transactionOf(headerHash)],
       at: new Date(Date.parse("2026-10-01T00:00:00.000Z") + at * 60_000),
     });
   });
@@ -171,6 +173,32 @@ const writeBlock = (block: ReturnType<typeof followerBlock>) =>
   );
 
 describe("own block journals under whichever-lands-wins", () => {
+  it("reports a committed transaction through the fold that retires its landed index", () =>
+    inNode(
+      Effect.gen(function* () {
+        const txHash = transactionOf(OLD);
+        const status = (id: Buffer) =>
+          reconcileTxCommittedProgram({ txHash: id }).pipe(
+            Effect.map((result) => result.status),
+          );
+        yield* journal(OLD, G);
+        expect(yield* status(txHash)).toBe("ambiguous");
+        yield* land({
+          ...ownLandedRow(OLD, G, { applied: true }),
+          txIds: [txHash],
+        });
+        expect(yield* status(txHash)).toBe("satisfied");
+        yield* withFollowerWrite(
+          Effect.gen(function* () {
+            yield* deleteRows([OLD]);
+            yield* Frontier.upsert({ headerHash: OLD, utxosRoot: ZERO_ROOT });
+          }),
+        );
+        expect(yield* status(txHash)).toBe("satisfied");
+        expect(yield* status(transactionOf(REPLACEMENT))).toBe("ambiguous");
+      }),
+    ));
+
   it("(a) the old commit lands after it died: it derives landed, and its replacement on the same tail is dead and disposed of once", () =>
     inNode(
       Effect.gen(function* () {

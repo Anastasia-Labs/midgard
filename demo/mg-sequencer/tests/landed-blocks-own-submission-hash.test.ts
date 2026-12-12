@@ -166,8 +166,9 @@ const shown = Effect.gen(function* () {
   };
 });
 
-/** Another header's journal: a copy of the own block's, never stamped. */
+/** A different signed commit whose journal must remain unstamped. */
 const OTHER = Buffer.alloc(28, 0xee);
+const OTHER_COMMIT = Buffer.alloc(32, 0xee);
 
 /** Each journal's landed time, by header. */
 const landedTimes = Effect.flatMap(
@@ -292,6 +293,8 @@ describe("the unresolved submission of an own block that lands while its tick ru
         SELECT (jsonb_populate_record(NULL::pending_block_finalizations,
           to_jsonb(p) || jsonb_build_object(
             'header_hash', ${OTHER}::bytea,
+            'prepared_tx_hash', ${OTHER_COMMIT}::bytea,
+            'intended_tx_hash', ${OTHER_COMMIT}::bytea,
             'observed_confirmed_at_ms', NULL))).*
         FROM pending_block_finalizations p WHERE p.header_hash = ${HEADER}`,
     );

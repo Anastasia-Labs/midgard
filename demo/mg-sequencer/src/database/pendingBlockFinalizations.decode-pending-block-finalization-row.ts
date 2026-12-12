@@ -14,6 +14,7 @@ import {
   type RawRow,
   type Row,
   tableName,
+  txsTableName,
   WithdrawalMemberColumns,
   type WithdrawalMemberRecord,
 } from "./pendingBlockFinalizations.columns.js";
@@ -144,10 +145,14 @@ export const retrieveMemberIds = (
   memberTableName: string,
   headerHash: Buffer,
 ) =>
-  sql<{ member_id: Buffer }>`SELECT member_id FROM ${sql(memberTableName)}
-    WHERE header_hash = ${headerHash} ORDER BY ordinal`.pipe(
-    Effect.map((rows) => rows.map((row) => row.member_id)),
-  );
+  (memberTableName === txsTableName
+    ? sql<{
+        member_id: Buffer;
+      }>`SELECT unnest(tx_ids) AS member_id FROM ${sql(txsTableName)}
+        WHERE header_hash = ${headerHash}`
+    : sql<{ member_id: Buffer }>`SELECT member_id FROM ${sql(memberTableName)}
+        WHERE header_hash = ${headerHash} ORDER BY ordinal`
+  ).pipe(Effect.map((rows) => rows.map((row) => row.member_id)));
 
 export const retrieveMembers = <Member extends MemberRecord = MemberRecord>(
   sql: SqlClient.SqlClient,

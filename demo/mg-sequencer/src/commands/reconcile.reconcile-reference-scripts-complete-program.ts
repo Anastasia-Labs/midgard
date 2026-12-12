@@ -267,12 +267,20 @@ export const reconcileTxCommittedProgram = ({
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
     const rejected = yield* TxRejectionsDB.retrieveByTxId(txHash);
+    // The landed index covers applied blocks. Only folded journals outlive
+    // that index. Avoid fetching the arrays of the entire live queue.
     const committedRows = yield* sql<{ readonly present: number }>`
       SELECT 1 AS present
-      FROM pending_block_finalization_txs t
+      FROM pending_block_finalization_tx_batches t
       JOIN pending_block_finalizations f USING (header_hash)
-      WHERE t.member_id = ${txHash}
-        AND ${PendingBlockFinalizationsDB.appliedOrFolded(sql, "f")}
+      WHERE CASE ${PendingBlockFinalizationsDB.ownBlockStatusSql(sql, "f")}
+        WHEN 'applied' THEN EXISTS (
+          SELECT 1 FROM node_landed_transactions l
+          WHERE l.tx_id = ${txHash} AND l.header_hash = t.header_hash
+        )
+        WHEN 'folded' THEN ${txHash} = ANY(t.tx_ids)
+        ELSE FALSE
+      END
       LIMIT 1
     `.pipe(
       sqlErrorToDatabaseError(

@@ -22,7 +22,7 @@ it.effect(
         const input = journalFixture(headerHash);
         const start = new Date(input.blockEndTime.getTime() - MAX_TXS);
         const mempoolTxs = Array.from({ length: MAX_TXS }, (_, index) => {
-          // Deliberately oppose the member-id index order.
+          // Use descending IDs so any accidental sorting changes the order.
           const id = Buffer.alloc(32);
           id.writeUInt32BE(MAX_TXS - index, 28);
           return {

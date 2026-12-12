@@ -18,6 +18,7 @@ import { Effect } from "effect";
 import { describe, expect, it } from "vitest";
 
 import { MempoolInclusionsDB } from "../src/database/index.js";
+import { insertPendingTxMembers } from "../src/database/pendingBlockFinalizations.insert-members.js";
 import { rebasePlan, targetRoot } from "../src/landed-blocks/rebase-target.js";
 import { Frontier } from "../src/landed-blocks/store.js";
 import { readFollowerWriteGate } from "../src/services/follower-write-gate.js";
@@ -252,8 +253,12 @@ describe("clean own-block fast path", () => {
                     state_queue_lease_token: "shared-token",
                   },
                 )}`;
-                yield* sql`INSERT INTO pending_block_finalization_txs (header_hash, member_id, ordinal, source_time_stamp_tz)
-                  VALUES (${row.header_hash}, ${txId}, 0, ${at})`;
+                yield* insertPendingTxMembers(
+                  sql,
+                  row.header_hash,
+                  [{ tx_id: txId, time_stamp_tz: at }],
+                  new Set(),
+                );
                 yield* sql`INSERT INTO mempool (tx_id, tx, time_stamp_tz, submit_source)
                   VALUES (${txId}, ${Buffer.from("80", "hex")}, ${at}, 'native')`;
                 if (index < 2) {

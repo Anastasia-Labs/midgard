@@ -14,6 +14,7 @@ import { SqlClient } from "@effect/sql";
 import { Effect } from "effect";
 
 import type { CommitAnchor } from "../../src/database/commit-anchor.js";
+import { insertPendingTxMembers } from "../../src/database/pendingBlockFinalizations.insert-members.js";
 import { encodeLedgerDelta } from "../../src/database/pendingBlockFinalizations.parse-pending-block-finalization.js";
 import type * as Ledger from "../../src/database/utils/ledger.js";
 import { withFollowerWrite } from "../../src/services/follower-write-gate.js";
@@ -142,14 +143,12 @@ export const insertOwnJournal = (journal: SimOwnJournal) =>
       yield* sql`INSERT INTO pending_block_finalizations ${sql.insert(
         simJournalRow(journal, anchor) as never,
       )}`;
-      for (const [ordinal, txId] of journal.txIds.entries()) {
-        yield* sql`INSERT INTO pending_block_finalization_txs ${sql.insert({
-          header_hash: header,
-          member_id: txId,
-          ordinal,
-          source_time_stamp_tz: journal.at,
-        })}`;
-      }
+      yield* insertPendingTxMembers(
+        sql,
+        header,
+        journal.txIds.map((tx_id) => ({ tx_id, time_stamp_tz: journal.at })),
+        new Set(),
+      );
     }),
   );
 

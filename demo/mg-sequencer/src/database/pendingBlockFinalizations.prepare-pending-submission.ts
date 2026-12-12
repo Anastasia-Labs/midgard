@@ -87,7 +87,7 @@ export const preparePendingSubmission = (
       );
     if (inputs.length > MAX_COMMIT_BLOCKS)
       return yield* refuse("Too many headers in one pending submission");
-    const seen = inputs.length > 1 ? new Set<string>() : undefined;
+    const seen = new Set<string>();
     const rows = yield* Effect.forEach(inputs, (input, appendIndex) =>
       Effect.gen(function* () {
         const { metadata, nativeMpfReplay, ledgerDelta, eventLog } =
@@ -250,7 +250,6 @@ export const preparePendingSubmission = (
       }),
     );
     if (
-      seen !== undefined &&
       seen.size !== inputs.reduce((n, child) => n + child.mempoolTxs.length, 0)
     )
       return yield* refuse(

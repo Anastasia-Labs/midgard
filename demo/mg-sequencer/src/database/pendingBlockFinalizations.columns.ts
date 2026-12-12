@@ -11,7 +11,7 @@ export const forcedTransactionsTableName =
 
 export const withdrawalsTableName = "pending_block_finalization_withdrawals";
 
-export const txsTableName = "pending_block_finalization_txs";
+export const txsTableName = "pending_block_finalization_tx_batches";
 
 export enum Columns {
   HEADER_HASH = "header_hash",
