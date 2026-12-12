@@ -8,6 +8,7 @@ import type { Ledger } from "@al-ft/midgard-fault-proofs/ledger-store";
 import { Effect } from "effect";
 
 import type { EntryWithTimeStamp } from "../database/utils/tx.js";
+import type { Database } from "../services/database.js";
 import type { CommitTxDeltas } from "./commit-tx-deltas.js";
 import type {
   RetainedEventToStepMember,
@@ -33,6 +34,10 @@ export const COMMIT_STREAM_BATCH = 512;
 
 export type ProcessMpfsConfig = {
   readonly stream?: CommitStream;
+  /** Start reading a possible continuation once the accepted prefix is final. */
+  readonly onMempoolPrefix?: (
+    rows: readonly EntryWithTimeStamp[],
+  ) => Effect.Effect<void, never, Database>;
   readonly normalDaBudget?: number;
   readonly maxLedgerOps?: number;
   readonly maxTransitionSteps?: number;

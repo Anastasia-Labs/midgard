@@ -36,7 +36,7 @@ import {
   shouldShortCircuitIdleCommitAttempt,
   workerPreIngestionDueWorkOutputFromPlan,
 } from "./commit-block-header.commit-explicit-block-header-program.js";
-import { continueCommit } from "./commit-block-header.continuations.js";
+import { planCommitContinuations } from "./commit-block-header.continuations.js";
 import { notifyCommitPlanningSelection } from "./commit-block-header.notify-planning-selection.js";
 import {
   type CommitLucidFactory,
@@ -542,10 +542,34 @@ export const buildOnVerifiedCommitBaseProgram = (
       commitEvictions,
       nativeMpf: nativeMpfContext,
     } satisfies Omit<ProcessMpfsConfig, "txDeltas">;
+    const pages =
+      !canBuildOnConfirmedBlock ||
+      page === undefined ||
+      fixedHistoryEndTime.getTime() !== blockTimeMs
+        ? undefined
+        : planCommitContinuations({
+            scope: yield* Effect.scope,
+            stream,
+            candidates:
+              schedulerAwareCommitSelection.candidateSelection.candidateTxs,
+            cursor:
+              schedulerAwareCommitSelection.prunedTxCount === 0
+                ? page.nextCursor
+                : null,
+            pageLimit: mempoolPageLimit,
+            upTo: new Date(workerStartedAtMs),
+            time: fixedHistoryEndTime,
+            limits,
+            daFrameLimitBytes,
+            seal,
+            notifyParent,
+            config,
+          });
     const processed = yield* processMpfs(candidateSelection.candidateTxs, {
       ...config,
       stream,
       normalDaBudget: additivePlan.normalBudget,
+      onMempoolPrefix: pages?.onMempoolPrefix,
       fixedBlockEndTime: fixedHistoryEndTime,
       fixedBlockTime: new Date(blockTimeMs),
       currentBlockStartTime: canBuildOnConfirmedBlock
@@ -746,26 +770,7 @@ export const buildOnVerifiedCommitBaseProgram = (
         return attachNativeMpfPromotion(output);
       } else {
         const continuations =
-          page === undefined || fixedHistoryEndTime.getTime() !== blockTimeMs
-            ? []
-            : yield* continueCommit({
-                first: processed,
-                stream,
-                candidates:
-                  schedulerAwareCommitSelection.candidateSelection.candidateTxs,
-                cursor:
-                  schedulerAwareCommitSelection.prunedTxCount === 0
-                    ? page.nextCursor
-                    : null,
-                pageLimit: mempoolPageLimit,
-                upTo: new Date(workerStartedAtMs),
-                time: fixedHistoryEndTime,
-                limits,
-                daFrameLimitBytes,
-                seal,
-                notifyParent,
-                config,
-              });
+          pages === undefined ? [] : yield* pages.build(processed);
         const output = yield* submitTxBackedCommit({
           continuations,
           ...commonCommitInput,

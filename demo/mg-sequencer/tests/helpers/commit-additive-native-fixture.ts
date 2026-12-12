@@ -212,10 +212,10 @@ export const openNativeFrameFixture = async (
     base: readonly MinimalEntry[],
     root: string,
     stream?: CommitStream,
-    limits: {
-      readonly normalDaBudget?: number;
-      readonly maxLedgerOps?: number;
-    } = {},
+    limits: Pick<
+      ProcessMpfsConfig,
+      "normalDaBudget" | "maxLedgerOps" | "onMempoolPrefix"
+    > = {},
   ) => {
     const handle = await native.fork(root);
     let builds = 0;

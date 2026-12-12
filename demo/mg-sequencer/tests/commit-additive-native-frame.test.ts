@@ -6,15 +6,17 @@ import {
   encodeDaEntryList,
 } from "@al-ft/midgard-core/da-blob";
 import { maxDaBlockEntryBytes } from "@al-ft/midgard-core/da-payload-sizing";
+import { SqlClient } from "@effect/sql";
 import { Effect } from "effect";
 import { expect, it } from "vitest";
 
+import { MempoolDB } from "../src/database/index.js";
 import {
   Columns as LedgerColumns,
   type MinimalEntry,
 } from "../src/database/utils/ledger.js";
 import { fitNormalDa } from "../src/mpf/fit-normal-transactions.js";
-import { continueCommit } from "../src/workers/commit-block-header.continuations.js";
+import { planCommitContinuations } from "../src/workers/commit-block-header.continuations.js";
 import { commitDaSourceContributions } from "../src/workers/commit-block-header.plan-additive-da.js";
 import { verifyAdditiveCommitDaFrame } from "../src/workers/commit-block-header.verify-additive-da.js";
 import { selectAdditiveCommitFrame } from "../src/workers/utils/commit-block-planner.additive-frame.js";
@@ -231,6 +233,7 @@ it("commits one dependency prefix for the measured cut and the same prefix at th
     stale[0]!.tx.fill(0);
     expect(fitNormalDa(stale, limit, [cut])).toEqual({ count: 1, saved: 0 });
     expect(fitNormalDa(rows, limit - 1, [cut])).toEqual({ count: 1, saved: 0 });
+    const prefixes: Buffer[][] = [];
     const built = await h.build(
       chain,
       h.initial,
@@ -240,8 +243,15 @@ it("commits one dependency prefix for the measured cut and the same prefix at th
         trace: () => {},
         transactionCuts: async () => [cut],
       },
-      { normalDaBudget: plan.normalBudget },
+      {
+        normalDaBudget: plan.normalBudget,
+        onMempoolPrefix: (prefix) =>
+          Effect.sync(() => {
+            prefixes.push(prefix.map((tx) => tx.tx_id));
+          }),
+      },
     );
+    expect(prefixes).toEqual([[first.txId, second.txId]]);
     const measured = await runNativeFrameDatabase(
       verifyAdditiveCommitDaFrame({
         processed: built.processed,
@@ -301,22 +311,28 @@ it("chains four signed spends on one fork and leaves the fifth for the next appe
     } = await h.build(chain[0]!, h.initial, h.root);
     const { baseLedger, nativeMpf, forcedValidation } = config;
     const rest = await runNativeFrameDatabase(
-      continueCommit({
-        first,
-        config: { baseLedger, nativeMpf, forcedValidation },
-        candidates: [
-          ...first.processedMempoolTxs,
-          ...chain.slice(1).map(h.entry),
-        ],
-        cursor: null,
-        pageLimit: 5,
-        upTo: new Date(h.time),
-        time: new Date(h.time),
-        limits: { ...DEFAULT_COMMIT_BATCH_BUDGET_LIMITS, maxL2TxCount: 1 },
-        daFrameLimitBytes: 64 * 1024 * 1024,
-        seal: undefined,
-        notifyParent: undefined,
-      }),
+      Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient;
+        for (const tx of chain)
+          yield* sql`INSERT INTO mempool ${sql.insert(h.entry(tx))}`;
+        // Each continuation keeps the unselected row and reads the next.
+        const page = yield* MempoolDB.retrievePage({ limit: 2 });
+        const pages = planCommitContinuations({
+          scope: yield* Effect.scope,
+          config: { baseLedger, nativeMpf, forcedValidation },
+          candidates: [...first.processedMempoolTxs, ...page.entries.slice(1)],
+          cursor: page.nextCursor,
+          pageLimit: 2,
+          upTo: new Date(h.time),
+          time: new Date(h.time),
+          limits: { ...DEFAULT_COMMIT_BATCH_BUDGET_LIMITS, maxL2TxCount: 1 },
+          daFrameLimitBytes: 64 * 1024 * 1024,
+          seal: undefined,
+          notifyParent: undefined,
+        });
+        yield* pages.onMempoolPrefix(first.processedMempoolTxs);
+        return yield* pages.build(first);
+      }).pipe(Effect.scoped),
     );
     expect(rest).toHaveLength(3);
     let base = h.root;

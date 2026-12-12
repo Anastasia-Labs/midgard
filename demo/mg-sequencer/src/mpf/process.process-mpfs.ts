@@ -968,6 +968,13 @@ export const processMpfs = (
       transactionSourceOps.length = fit.count;
       l2TransactionSourceEvents.length = fit.count;
     }
+    // Rejections may have evicted descendants from the unread tail.
+    if (
+      config.onMempoolPrefix &&
+      rejectedTxHashes.length === 0 &&
+      processedMempoolTxs.length > 0
+    )
+      yield* config.onMempoolPrefix(processedMempoolTxs);
     const sourceEvents = [
       ...withdrawalSourceEvents,
       ...forcedTransactionSourceEvents,
