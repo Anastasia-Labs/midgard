@@ -139,6 +139,7 @@ export type NativeValidationAddon = {
       readonly failFastOnNormalReject?: boolean;
     },
   ) => Buffer;
+  readonly prepareCommittedNormalImportAsync?: NativeValidationAddon["replayBlockNativeAsync"];
   readonly replayBlockNativeAsync: (
     orderedEvents: Uint8Array,
     preStateUtxos: Uint8Array,

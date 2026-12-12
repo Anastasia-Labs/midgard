@@ -25,8 +25,8 @@ use rayon::prelude::*;
 
 use crate::reject::Rejection;
 use crate::stateful::{
-    execute_tx_plutus_tasks, prepare_tx_stateful, PreparedPlutusTask, ScriptExUnits,
-    StatefulParams, UtxoEntry,
+    execute_tx_plutus_tasks, prepare_tx_stateful, CommittedSummary, PreparedPlutusTask,
+    ScriptExUnits, StatefulParams, UtxoEntry,
 };
 use crate::stateless::{
     validate_phase_a_single, StatelessParams, StatelessTxInput, ValidatedPhaseATx,
@@ -229,6 +229,64 @@ pub fn replay_block_native(
     params: StatefulParams,
     options: BlockReplayOptions,
 ) -> BlockReplayResult {
+    replay_impl(pool, events, pre_state_utxos, params, options, None)
+}
+
+/// Only a normal inclusion commits an accepted verdict. This result includes
+/// pending work and must never be used to establish script validity.
+pub(crate) fn prepare_committed_normal_import(
+    pool: &rayon::ThreadPool,
+    events: &[BlockReplayEventInput<'_>],
+    pre_state_utxos: &AHashMap<Vec<u8>, UtxoEntry>,
+    params: StatefulParams,
+) -> Result<Vec<u8>, String> {
+    if params.skip_consensus_check
+        || !params.enforce_script_budget
+        || params.coins_per_utxo_byte != crate::tx_v1::DEFAULT_COINS_PER_UTXO_BYTE
+        || events.iter().any(|event| {
+            event.source_kind != SourceKind::Normal
+                || event.expected_tx_id.is_none()
+                || event.expected_l2_source_value.is_none()
+        })
+    {
+        return Err("committed import requires strictly bound normal inclusions".into());
+    }
+    let mut pending = Vec::new();
+    let result = replay_impl(
+        pool,
+        events,
+        pre_state_utxos,
+        params,
+        BlockReplayOptions {
+            include_net_deltas: false,
+            include_step_deltas: true,
+            fail_fast_on_normal_reject: true,
+        },
+        Some(&mut pending),
+    );
+    let mut bytes = b"MGIC".to_vec();
+    bytes.extend_from_slice(&(pending.len() as u32).to_le_bytes());
+    for (index, summary) in pending {
+        bytes.extend_from_slice(&(index as u32).to_le_bytes());
+        bytes.extend_from_slice(&summary.runs.to_le_bytes());
+        bytes.extend_from_slice(&summary.cpu.to_le_bytes());
+        bytes.extend_from_slice(&summary.bytes.to_le_bytes());
+        bytes.extend_from_slice(&(summary.hashes.len() as u32).to_le_bytes());
+        for hash in summary.hashes {
+            bytes.extend_from_slice(&hash);
+        }
+    }
+    Ok(append_replay_result(bytes, &result))
+}
+
+fn replay_impl(
+    pool: &rayon::ThreadPool,
+    events: &[BlockReplayEventInput<'_>],
+    pre_state_utxos: &AHashMap<Vec<u8>, UtxoEntry>,
+    params: StatefulParams,
+    options: BlockReplayOptions,
+    mut pending: Option<&mut Vec<(usize, CommittedSummary)>>,
+) -> BlockReplayResult {
     let n = events.len();
     if n == 0 {
         return BlockReplayResult {
@@ -311,6 +369,7 @@ pub fn replay_block_native(
         };
 
         let tx = &valid.ledger_tx;
+        let mut summary = CommittedSummary::default();
         let prepared = match prepare_tx_stateful(
             idx,
             tx,
@@ -321,6 +380,7 @@ pub fn replay_block_native(
             },
             |_outref| false, // Sequential replay: spent outputs are already removed from `overlay`.
             params,
+            pending.as_ref().map(|_| &mut summary),
         ) {
             Ok(p) => p,
             Err(rej) => {
@@ -376,7 +436,7 @@ pub fn replay_block_native(
             continue;
         }
 
-        // Case B: Normal transaction with no Plutus scripts.
+        // Case B: Normal transaction with no synchronous Plutus work.
         if prepared.plutus_tasks.is_empty() {
             if let Some(vm_fault) = prepared.value_and_mint_fault {
                 verdicts[idx] = Some(EventVerdict::Rejected {
@@ -387,6 +447,12 @@ pub fn replay_block_native(
                     break;
                 }
                 continue;
+            }
+            if summary.runs > 0 {
+                pending
+                    .as_deref_mut()
+                    .expect("committed import summaries")
+                    .push((idx, summary));
             }
             apply_accepted_tx_delta(
                 idx,
@@ -567,7 +633,10 @@ pub fn replay_block_native(
 
 /// Packs `BlockReplayResult` into compact binary wire format.
 pub fn pack_block_replay_result(res: &BlockReplayResult) -> Vec<u8> {
-    let mut out = Vec::with_capacity(64 + res.verdicts.len() * 48);
+    append_replay_result(Vec::with_capacity(64 + res.verdicts.len() * 48), res)
+}
+
+fn append_replay_result(mut out: Vec<u8>, res: &BlockReplayResult) -> Vec<u8> {
     out.push(if res.block_ok { 1 } else { 0 });
     let fault_idx = res
         .first_normal_fault_index

@@ -1,5 +1,3 @@
-import type { MidgardValidationPhaseName } from "@al-ft/midgard-core";
-
 import type {
   NativeBlockEventVerdict,
   NativeBlockReplayResult,
@@ -12,79 +10,12 @@ import type {
   NativeStatelessItemResult,
   NativeUtxoEntry,
 } from "./native-validator.wire-pack.js";
+import {
+  CONSENSUS_PHASE_BY_ID,
+  REJECT_CODE_BY_ID,
+} from "./native-validator.wire-tags.js";
 import type { RejectSubject } from "./reject-subject.js";
-import { type RejectCode, RejectCodes, type RejectedTx } from "./types.js";
-
-const CONSENSUS_PHASE_BY_ID: readonly MidgardValidationPhaseName[] = [
-  "canonicalDecode",
-  "compactBinding",
-  "staticLedgerRules",
-  "inputSets",
-  "signatures",
-  "phaseANativeScripts",
-  "phaseAScriptPreconditions",
-  "resolveInputs",
-  "scriptSources",
-  "nativeScripts",
-  "scriptIntegrity",
-  "cek",
-  "valueAndMint",
-  "terminal",
-];
-
-const REJECT_CODE_BY_ID: readonly (RejectCode | undefined)[] = [
-  undefined,
-  RejectCodes.CborDeserialization,
-  RejectCodes.TxHashMismatch,
-  RejectCodes.UnsupportedFieldNonEmpty,
-  RejectCodes.EmptyInputs,
-  RejectCodes.DuplicateInputInTx,
-  RejectCodes.InvalidOutput,
-  RejectCodes.InvalidFieldType,
-  RejectCodes.InputNotFound,
-  RejectCodes.DoubleSpend,
-  RejectCodes.DependencyCycle,
-  RejectCodes.DependsOnRejectedTx,
-  RejectCodes.InvalidValidityIntervalFormat,
-  RejectCodes.ValidityIntervalMismatch,
-  RejectCodes.MinFee,
-  RejectCodes.MinAda,
-  RejectCodes.ValueNotPreserved,
-  RejectCodes.MissingRequiredWitness,
-  RejectCodes.InvalidSignature,
-  RejectCodes.NativeScriptInvalid,
-  RejectCodes.PlutusScriptInvalid,
-  RejectCodes.PlutusEvaluationUnavailable,
-  RejectCodes.IsValidFalseForbidden,
-  RejectCodes.AuxDataForbidden,
-  RejectCodes.CertificatesForbidden,
-  RejectCodes.NonZeroWithdrawal,
-  RejectCodes.NetworkIdMismatch,
-  RejectCodes.TxVersion,
-  RejectCodes.TxSize,
-  RejectCodes.ValueSize,
-  RejectCodes.InputCount,
-  RejectCodes.ReferenceInputCount,
-  RejectCodes.OutputCount,
-  RejectCodes.AddressWitnessCount,
-  RejectCodes.RequiredSignerCount,
-  RejectCodes.ScriptExecutionCount,
-  RejectCodes.ObserverCount,
-  RejectCodes.FieldPreimageSize,
-  RejectCodes.LedgerOutputSize,
-  RejectCodes.DatumSize,
-  RejectCodes.ScriptProgramSize,
-  RejectCodes.ScriptProgramEncoding,
-  RejectCodes.ScriptProgramAggregateSize,
-  RejectCodes.NativeScriptDepth,
-  RejectCodes.NativeScriptNodeCount,
-  RejectCodes.RedeemerSize,
-  RejectCodes.AssetCount,
-  RejectCodes.MintForbidden,
-  RejectCodes.ReferenceInputForbidden,
-  RejectCodes.ScriptFeatureForbidden,
-  RejectCodes.TxExUnits,
-];
+import { RejectCodes, type RejectedTx } from "./types.js";
 
 class WireReader {
   cursor = 0;
@@ -398,10 +329,67 @@ export const unpackStatefulBatchResult = (
   };
 };
 
-export const unpackBlockReplayResult = (
+export type CommittedScriptSummary = Readonly<{
+  runs: number;
+  cpu: bigint;
+  scriptBytes: number;
+  scriptHashes: readonly Buffer[];
+}>;
+
+export const unpackCommittedNormalImport = (
   buf: Buffer,
-): NativeBlockReplayResult => {
+  eventCount: number,
+) => {
   const r = new WireReader(buf);
+  if (!r.bytes(4).equals(Buffer.from("MGIC")))
+    throw new Error("expected a committed import");
+  const pendingChecks = new Map<number, CommittedScriptSummary>();
+  const pending = r.u32();
+  let last = -1;
+  for (let i = 0; i < pending; i++) {
+    const index = r.u32();
+    const runs = r.u32();
+    const cpu = r.u64();
+    const scriptBytes = Number(r.u64());
+    const hashes = r.u32();
+    if (
+      index <= last ||
+      hashes === 0 ||
+      hashes > runs ||
+      !Number.isSafeInteger(scriptBytes) ||
+      hashes * 32 > buf.length - r.cursor
+    ) {
+      throw new Error("invalid committed script summary");
+    }
+    const scriptHashes = Array.from({ length: hashes }, () => r.bytes(32));
+    pendingChecks.set(index, { runs, cpu, scriptBytes, scriptHashes });
+    last = index;
+  }
+  const { verdicts, stepDeltas, firstNormalFaultIndex } =
+    readBlockReplayResult(r);
+  const accepted = firstNormalFaultIndex ?? eventCount;
+  if (
+    r.cursor !== buf.length ||
+    last >= accepted ||
+    verdicts.length !== accepted + Number(firstNormalFaultIndex !== null) ||
+    verdicts.length > eventCount ||
+    stepDeltas.length !== accepted ||
+    verdicts.some(
+      (v, i) =>
+        v.eventIndex !== i ||
+        v.ok !== i < accepted ||
+        (!v.ok && v.rejection.code === RejectCodes.PlutusEvaluationUnavailable),
+    )
+  ) {
+    throw new Error("incomplete committed normal import");
+  }
+  return { verdicts, stepDeltas, pendingChecks };
+};
+
+export const unpackBlockReplayResult = (buf: Buffer): NativeBlockReplayResult =>
+  readBlockReplayResult(new WireReader(buf));
+
+const readBlockReplayResult = (r: WireReader): NativeBlockReplayResult => {
   const blockOk = r.u8() !== 0;
   const rawFault = r.u32();
   const firstNormalFaultIndex = rawFault === 0xffff_ffff ? null : rawFault;

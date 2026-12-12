@@ -384,6 +384,15 @@ struct SchedItem {
     outref: [u8; 38],
 }
 
+/// Work that the importing operator will check separately after a normal inclusion.
+#[derive(Default)]
+pub(crate) struct CommittedSummary {
+    pub runs: u32,
+    pub cpu: u64,
+    pub bytes: u64,
+    pub hashes: Vec<[u8; 32]>,
+}
+
 /// Validates phases 8–11 + prepares phase 12 Plutus tasks + checks phase 13 ValueAndMint
 /// for one Phase-A-validated transaction against `lookup_utxo`.
 pub fn prepare_tx_stateful<'u, F, S>(
@@ -392,6 +401,7 @@ pub fn prepare_tx_stateful<'u, F, S>(
     lookup_utxo: F,
     is_spent_by_accepted: S,
     params: StatefulParams,
+    committed: Option<&mut CommittedSummary>,
 ) -> Result<PreparedTxStateful, Rejection>
 where
     F: Fn(&[u8; 38]) -> Option<UtxoEntry>,
@@ -884,13 +894,45 @@ where
 
     // --- Phase 12: Prepare PlutusV3 / MidgardV1 CEK execution tasks ---
     let mut plutus_tasks: Vec<PreparedPlutusTask> = Vec::new();
-    if has_v3 || has_mg {
-        // Check `ReceivePurposePlutusV3Forbidden` before running any scripts (in execution order).
-        // Wait: in `script-evaluation.ts`, tasks run in discovered execution order, so an earlier
-        // failing script before a PlutusV3 receive MUST reject before `ReceivePurposePlutusV3Forbidden`!
-        // Wait — let's check `script-evaluation.ts` lines 339-364 and 366-387:
-        // YES! ReceivePurposePlutusV3Forbidden is checked at its exact position in `tasks`!
-        // We check it inline if it's the first task or encode it cleanly as a fault when reached.
+    let receive_forbidden = |exec: &DiscoveredExecution<'_>| {
+        Rejection::new(
+            tx_id,
+            RejectCode::PlutusScriptInvalid,
+            Some("ReceivingScript requires MidgardV1 context".to_string()),
+            ConsensusPhase::Cek,
+            Some(RejectSubject::ReceivePurposePlutusV3Forbidden {
+                purpose_kind: exec.purpose.purpose_kind(),
+                purpose_index: exec.pointer_index,
+            }),
+        )
+    };
+    if let Some(summary) = committed {
+        use sha2::{Digest, Sha256};
+        let mut seen = AHashSet::new();
+        for exec in &executions {
+            if exec.source.language == ScriptLanguage::NativeCardano {
+                continue;
+            }
+            if exec.source.language == ScriptLanguage::PlutusV3
+                && matches!(exec.purpose, ScriptPurpose::Receive { .. })
+            {
+                return Err(receive_forbidden(exec));
+            }
+            summary.runs += 1;
+            // Phase A already bounds the sum of all redeemer steps.
+            summary.cpu += exec
+                .redeemer
+                .expect("non-native execution has redeemer")
+                .steps;
+            summary.bytes += exec.source.script_bytes.len() as u64;
+            if seen.insert(exec.source.script_bytes) {
+                summary
+                    .hashes
+                    .push(Sha256::digest(exec.source.script_bytes).into());
+            }
+        }
+    } else if has_v3 || has_mg {
+        // Full replay executes earlier scripts before a forbidden receive.
         let spent_views: Vec<ResolvedInputView<'_>> = resolved_spent
             .iter()
             .map(|(outref, out)| ResolvedInputView {
@@ -975,16 +1017,7 @@ where
                 if !plutus_tasks.is_empty() {
                     execute_tx_plutus_tasks(&plutus_tasks, tx_id)?;
                 }
-                return Err(Rejection::new(
-                    tx_id,
-                    RejectCode::PlutusScriptInvalid,
-                    Some("ReceivingScript requires MidgardV1 context".to_string()),
-                    ConsensusPhase::Cek,
-                    Some(RejectSubject::ReceivePurposePlutusV3Forbidden {
-                        purpose_kind: exec.purpose.purpose_kind(),
-                        purpose_index: exec.pointer_index,
-                    }),
-                ));
+                return Err(receive_forbidden(exec));
             }
             let redeemer = exec.redeemer.expect("non-native execution has redeemer");
             let decode_outcome =
@@ -1219,7 +1252,14 @@ where
     F: Fn(&[u8; 38]) -> Option<UtxoEntry>,
     S: Fn(&[u8; 38]) -> bool,
 {
-    let prepared = prepare_tx_stateful(tx_index, tx, lookup_utxo, is_spent_by_accepted, params)?;
+    let prepared = prepare_tx_stateful(
+        tx_index,
+        tx,
+        lookup_utxo,
+        is_spent_by_accepted,
+        params,
+        None,
+    )?;
     let ex_units = execute_tx_plutus_tasks(&prepared.plutus_tasks, tx.tx_id)?;
     if let Some(vm_fault) = prepared.value_and_mint_fault {
         return Err(vm_fault);
@@ -1709,6 +1749,7 @@ fn script_context_bytes_match_typescript() {
             |key| utxos.get(key.as_slice()).cloned(),
             |_| false,
             params,
+            None,
         )
         .unwrap();
         for task in &prepared.plutus_tasks {

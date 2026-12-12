@@ -1150,6 +1150,50 @@ pub fn replay_block_native_async(
     params: BlockReplayParamsNapi,
 ) -> NapiResult<JsObject> {
     let (stateful_params, options) = parse_block_replay_params(params)?;
+    dispatch_replay(
+        env,
+        ordered_events,
+        pre_state_utxos,
+        move |pool, events, utxos| {
+            let res =
+                block_replay::replay_block_native(pool, events, utxos, stateful_params, options);
+            Ok(block_replay::pack_block_replay_result(&res))
+        },
+    )
+}
+
+#[cfg(not(test))]
+#[napi(js_name = "prepareCommittedNormalImportAsync")]
+pub fn prepare_committed_normal_import_async(
+    env: Env,
+    ordered_events: Uint8Array,
+    pre_state_utxos: Uint8Array,
+    params: BlockReplayParamsNapi,
+) -> NapiResult<JsObject> {
+    let (stateful_params, _) = parse_block_replay_params(params)?;
+    dispatch_replay(
+        env,
+        ordered_events,
+        pre_state_utxos,
+        move |pool, events, utxos| {
+            block_replay::prepare_committed_normal_import(pool, events, utxos, stateful_params)
+        },
+    )
+}
+
+#[cfg(not(test))]
+fn dispatch_replay(
+    env: Env,
+    ordered_events: Uint8Array,
+    pre_state_utxos: Uint8Array,
+    run: impl FnOnce(
+            &rayon::ThreadPool,
+            &[block_replay::BlockReplayEventInput<'_>],
+            &ahash::AHashMap<Vec<u8>, stateful::UtxoEntry>,
+        ) -> Result<Vec<u8>, String>
+        + Send
+        + 'static,
+) -> NapiResult<JsObject> {
     let pool = pool::validation_pool().map_err(napi::Error::from_reason)?;
     let owned_events = ordered_events.to_vec();
     let owned_utxos = pre_state_utxos.to_vec();
@@ -1158,9 +1202,7 @@ pub fn replay_block_native_async(
         let outcome = catch_unwind(AssertUnwindSafe(|| {
             let events = block_replay::unpack_block_events(&owned_events)?;
             let utxos = stateful::unpack_utxo_snapshot(&owned_utxos)?;
-            let res =
-                block_replay::replay_block_native(pool, &events, &utxos, stateful_params, options);
-            Ok::<Vec<u8>, String>(block_replay::pack_block_replay_result(&res))
+            run(pool, &events, &utxos)
         }))
         .map_err(|_| napi::Error::from_reason("Native block replay engine panicked"))
         .and_then(|res| res.map_err(napi::Error::from_reason));

@@ -23,6 +23,7 @@ import {
 } from "./native-validator.wire-pack.js";
 import {
   unpackBlockReplayResult,
+  unpackCommittedNormalImport,
   unpackExtractedOutRefs,
   unpackStatefulBatchResult,
   unpackStatelessResults,
@@ -53,11 +54,16 @@ export {
   packUtxoSnapshot,
 } from "./native-validator.wire-pack.js";
 export {
+  type CommittedScriptSummary,
   unpackBlockReplayResult,
   unpackExtractedOutRefs,
   unpackStatefulBatchResult,
   unpackStatelessResults,
 } from "./native-validator.wire-unpack.js";
+
+export const hasNativeCommittedImport = (): boolean =>
+  typeof resolveNativeValidationAddon()?.prepareCommittedNormalImportAsync ===
+  "function";
 
 export type NativeValidationBuildInfo = {
   readonly threads: number;
@@ -302,6 +308,33 @@ export const replayBlockNative = (
     toBlockReplayNapiParams(params),
   );
   return unpackBlockReplayResult(raw);
+};
+
+/** Projection of already committed normal inclusions. Every pending script
+ * still requires verification by the operator's durable import checker. */
+export const prepareCommittedNormalImportAsync = async (
+  events: readonly (Required<NativeBlockEventInput> & {
+    sourceKind: "normal";
+  })[],
+  preStateUtxos: Iterable<NativeUtxoEntry>,
+  params: Pick<
+    NativeBlockReplayParams,
+    | "expectedNetworkId"
+    | "minFeeA"
+    | "minFeeB"
+    | "nowCardanoSlotNo"
+    | "l1SlotConfig"
+  >,
+) => {
+  const prepare = requireNativeAddon().prepareCommittedNormalImportAsync;
+  if (prepare === undefined)
+    throw new MidgardUplcCapabilityError("native committed import unavailable");
+  const raw = await prepare(
+    packBlockEvents(events),
+    packUtxoSnapshot(preStateUtxos),
+    toBlockReplayNapiParams(params),
+  );
+  return unpackCommittedNormalImport(raw, events.length);
 };
 
 /**

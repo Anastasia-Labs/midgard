@@ -12,12 +12,16 @@ import {
   encodeMidgardTxOutput,
   hashMidgardVersionedScript,
 } from "@al-ft/midgard-core/codec";
+import { decodeCanonicalTransactionLeaf } from "@al-ft/midgard-sdk/core";
 import { beforeAll, describe, expect, it } from "vitest";
 
 import { MidgardRedeemerTag } from "../src/midgard-redeemers.js";
+import { prepareCommittedNormalImportAsync } from "../src/native-validator.js";
 import {
   ctxMidgardV1Script,
   ctxV3Script,
+  DIFF_L1_SLOT_CONFIG,
+  DIFF_NOW_SLOT,
   failingV3Script,
   makeForcedWithBadSecondOutput,
   nonUnitV3Script,
@@ -263,6 +267,56 @@ describe("native Rust V1 Phase-B stateful batch differential parity", () => {
     expect(natSync.rejected).toHaveLength(5);
     expect(natSync.totalCpu).toBeGreaterThan(0n);
     expect(natSync.totalMem).toBeGreaterThan(0n);
+
+    // A committed spend defers both programs, even the one that fails.
+    // A later forbidden receive is still a rejection and ends this prefix.
+    const twoPrograms = makeNativeTx({
+      spendInputs: [o1!, oFail!],
+      outputs: [makeOutput(FUNDED_OUTPUT_LOVELACE * 2n)],
+      scriptWitnesses: [v3, failS],
+      scriptLanguages: ["PlutusV3"],
+      redeemerTxWitsPreimageCbor: makeRedeemersCbor([
+        { tag: MidgardRedeemerTag.Spend, index: 0n, exUnits: bigBudget },
+        { tag: MidgardRedeemerTag.Spend, index: 1n, exUnits: bigBudget },
+      ]),
+    });
+    const prepared = await prepareCommittedNormalImportAsync(
+      [twoPrograms, txV3Rec, txMg].map(({ txCbor, txId }) => ({
+        sourceKind: "normal",
+        expectedTxId: txId,
+        expectedL2SourceValue: decodeCanonicalTransactionLeaf(txCbor).value,
+        txCbor,
+      })),
+      utxos,
+      {
+        expectedNetworkId: 0n,
+        minFeeA: 0n,
+        minFeeB: 0n,
+        nowCardanoSlotNo: DIFF_NOW_SLOT,
+        l1SlotConfig: DIFF_L1_SLOT_CONFIG,
+      },
+    );
+    expect(prepared.verdicts).toMatchObject([
+      { ok: true },
+      {
+        ok: false,
+        rejection: { subject: { arm: "ReceivePurposePlutusV3Forbidden" } },
+      },
+    ]);
+    expect(prepared.stepDeltas).toHaveLength(1);
+    expect([...prepared.pendingChecks]).toEqual([
+      [
+        0,
+        {
+          runs: 2,
+          cpu: 2n * bigBudget[1],
+          scriptBytes: v3.scriptBytes.length + failS.scriptBytes.length,
+          scriptHashes: [v3, failS].map(({ scriptBytes }) =>
+            createHash("sha256").update(scriptBytes).digest(),
+          ),
+        },
+      ],
+    ]);
   });
 
   it("matches the native CEK context digests for the same PlutusV3 and MidgardV1 transactions", async () => {
