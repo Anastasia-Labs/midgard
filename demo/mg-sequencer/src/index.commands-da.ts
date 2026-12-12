@@ -163,6 +163,10 @@ export const registerDaCommands = (program: Command): void => {
         "Absolute durable SQLite journal shared by this actor",
       )
       .requiredOption("--header-hash <hex>", "28-byte header hash")
+      .option(
+        "--detached-challenge-asset-name <hex>",
+        "32-byte DACH asset name of a challenge detached by queue correction",
+      )
       .requiredOption(
         "--wallet-seed-env <name>",
         "Explicit environment variable containing the dedicated actor mnemonic",

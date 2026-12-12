@@ -185,6 +185,7 @@ export const buildStateQueueValidator = (
             params.activeOperatorsPolicyId,
             params.retiredOperatorsPolicyId,
             params.fraudProofPolicyId,
+            mAvailabilityPolicyId,
           ],
         ),
         merge: yield* buildYield(STATE_QUEUE_SCRIPT_TITLES.mergeYield, [

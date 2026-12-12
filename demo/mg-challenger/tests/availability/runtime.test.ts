@@ -74,6 +74,7 @@ vi.mock("../../src/availability/deployment.js", async () => {
 });
 vi.mock("../../src/availability/observation.js", () => ({
   createWatcherAvailabilityObservation: () => ({
+    detachedSnapshots: async () => [],
     pool: async () => undefined,
     snapshot: io.snapshot,
     confirmationDepth: 17,
@@ -82,7 +83,6 @@ vi.mock("../../src/availability/observation.js", () => ({
 vi.mock("../../src/availability/published-payload.js", () => ({
   createWatcherL1AvailabilityPayloadSource: () => ({}),
 }));
-
 const observation = (slot: number) =>
   ({
     observationDigest: String(slot),

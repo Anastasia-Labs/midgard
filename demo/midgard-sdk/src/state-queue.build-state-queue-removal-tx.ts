@@ -24,6 +24,7 @@ import {
   removeSlashingFraudProverReward,
   removeSlashingReferenceInputs,
 } from "./state-queue.collect-remove-slashing-inputs.js";
+import { detachTerminal } from "./state-queue.detach-terminal.js";
 import {
   type EmulatorStateQueueRemoveSlashingParams,
   type StateQueueRemoveReferenceScriptUTxOs,
@@ -31,13 +32,16 @@ import {
 import {
   applyStateQueueZeroYield,
   STATE_QUEUE_LINKED_LIST_MUTATION_REDEEMER,
+  type StateQueueUTxO,
   type StateQueueYieldWitness,
 } from "./state-queue.state-queue-redeemer-schema.js";
 import { requireReferenceInputIndex } from "./tx-context-redeemer.js";
 import { dedupeAndSortUtxos } from "./tx-out-ref-order.js";
 
 type StateQueueRemovalTxAssemblyParams = {
-  readonly collectedStateQueueInputs: readonly UTxO[];
+  readonly continuedInput: UTxO;
+  readonly removed: StateQueueUTxO;
+  readonly removedTerminal?: UTxO;
   readonly continuedOutput: {
     readonly datum: string;
     readonly assets: Assets;
@@ -89,7 +93,7 @@ export const buildStateQueueRemovalTx = (
   }
   tx = tx
     .collectFrom(
-      [...params.collectedStateQueueInputs],
+      [params.continuedInput, params.removed.utxo],
       STATE_QUEUE_LINKED_LIST_MUTATION_REDEEMER,
     )
     .collectFrom([params.correctionLockInput.utxo], ((ctx) =>
@@ -141,11 +145,23 @@ export const buildStateQueueRemovalTx = (
     tx = tx.attach.Script(params.correctionLockSpendingScript);
   }
 
-  const withSlashing = collectRemoveSlashingInputs(
+  let withSlashing = collectRemoveSlashingInputs(
     tx,
     params.slashing,
     params.referenceScripts,
   );
+  const detach = detachTerminal(
+    params.removed,
+    params.hubOracleRefInput,
+    params.removedTerminal,
+    params.referenceScripts?.availabilityChallengeSpend,
+  );
+  if (detach) {
+    const { address, datum, assets } = detach.output;
+    withSlashing = withSlashing
+      .collectFrom([detach.input], detach.redeemer)
+      .pay.ToContract(address, { kind: "inline", value: datum }, assets);
+  }
   return applyStateQueueZeroYield(lucid, withSlashing, params.yieldWitness);
 };
 

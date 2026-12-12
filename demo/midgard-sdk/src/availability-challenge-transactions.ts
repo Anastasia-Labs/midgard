@@ -42,6 +42,7 @@ export {
   createDaAvailabilityChallengeSnapshotReader,
   daAvailabilityChallengeSnapshotFromUtxos,
   fetchDaAvailabilityChallengeSnapshot,
+  listDaAvailabilityDetachedChallenges,
 } from "./availability-challenge-transactions.da-availability-challenge-snapshot-from-utxos.js";
 export {
   daAvailabilityLargestWorkflowFeeLovelace,

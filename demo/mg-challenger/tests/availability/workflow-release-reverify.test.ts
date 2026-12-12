@@ -61,6 +61,33 @@ const liveHeaders = () =>
   journal.workflows("actor").map((row) => row.headerHash);
 
 describe("a workflow released on a foreign terminal before it is final", () => {
+  it("does not release a re-opened header on the earlier queue burn", async () => {
+    const original = journal.get("open")!.intent;
+    const lease = journal.acquire("actor", "reopen", Date.now(), 60_000);
+    journal.persist(
+      lease,
+      {
+        ...original,
+        id: "later",
+        txHash: "later",
+        signedCbor: "later",
+        spentOutRefs: ["other#1"],
+        expectedOutRefs: ["later#0"],
+      },
+      Date.now(),
+    );
+    journal.transition(lease, "later", "confirmed", "8:ab", null, Date.now());
+    journal.release(lease);
+    const find = vi.fn(async ({ intent }) =>
+      intent.id === original.id
+        ? { ...CLOSE, reason: "header-node-burned" }
+        : undefined,
+    );
+    expect(await pass(find)).toEqual({ released: [], deferred: [] });
+    expect(liveHeaders()).toEqual(["header"]);
+    expect(find).toHaveBeenCalledTimes(1);
+  });
+
   it("is re-walked each pass and live again once that terminal is no longer canonical", async () => {
     const findRelease = vi.fn().mockResolvedValue(CLOSE);
     await expect(pass(findRelease)).resolves.toMatchObject({

@@ -6,11 +6,10 @@ import type { FraudProofRawL1Point } from "@al-ft/midgard-fault-proofs/workflow/
 import {
   assertWatcherStateQueueObservation,
   type WatcherAuthenticatedStateQueueObservation,
-  type WatcherStateQueueHeaderObservation,
 } from "@al-ft/midgard-replica/state-queue";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKDa from "@al-ft/midgard-sdk/da";
-import { CML, coreToTxOutput, type UTxO } from "@lucid-evolution/lucid";
+import { CML, type UTxO } from "@lucid-evolution/lucid";
 
 import { required } from "../l1-follower/fault-proof-l1-source.chain.js";
 import type { VerifiedWatcherDeploymentIdentity } from "../runtime/deployment-identity.parse-trust-roots.js";
@@ -23,6 +22,8 @@ import {
   observationPoint,
   rawTransactionAt,
   readAtPoint,
+  readAvailabilityAddress,
+  readAvailabilitySnapshots,
   settleAll,
   unitHistoryTransactions,
   type WatcherAvailabilityL1,
@@ -39,10 +40,7 @@ import {
  * are shared. Each attempt retains its own cancellation and point checks. */
 export type WatcherAvailabilitySnapshotPass = WeakMap<
   WatcherAuthenticatedStateQueueObservation,
-  Promise<{
-    read: ReturnType<typeof SDKDa.createDaAvailabilityChallengeSnapshotReader>;
-    headers: ReadonlyMap<string, WatcherStateQueueHeaderObservation>;
-  }>
+  ReturnType<typeof readAvailabilitySnapshots>
 >;
 
 const outRef = (utxo: Pick<UTxO, "txHash" | "outputIndex">): string =>
@@ -88,64 +86,20 @@ export const createWatcherAvailabilityObservation = (input: {
   // An Attested node's commitment never changes, so each verified recovery is
   // kept for the node's lifetime in the finalized queue.
   const commitments = new Map<string, SDKDa.DaAvailabilityCommitment>();
-  const readAddress = async (
+  const snapshots = (
     observation: WatcherAuthenticatedStateQueueObservation,
-    address: string,
-  ): Promise<UTxO[]> => {
-    const point = pointOf(observation);
-    const raw = required(await reads.addressUtxosAtPoint(address, point));
-    return raw.map((output) => {
-      const [txHash, index] = output.outRef.split("#");
-      return {
-        ...coreToTxOutput(
-          CML.TransactionOutput.from_cbor_hex(output.outputCbor),
-        ),
-        txHash: txHash!,
-        outputIndex: Number(index),
-      };
-    });
-  };
-  const loadSnapshots = async (
-    observation: WatcherAuthenticatedStateQueueObservation,
+    pass: WatcherAvailabilitySnapshotPass,
   ) => {
-    const [availabilityUtxos, stateQueueUtxos, correctionLockUtxos, poolUtxos] =
-      await settleAll([
-        readAddress(
-          observation,
-          input.deployment.contracts.availabilityChallenge
-            .spendingScriptAddress,
-        ),
-        readAddress(
-          observation,
-          input.deployment.contracts.stateQueue.spendingScriptAddress,
-        ),
-        readAddress(
-          observation,
-          input.deployment.contracts.correctionLock.spendingScriptAddress,
-        ),
-        // The pooled DA bond a Timeout slashes, at the same finalized point.
-        readAddress(
-          observation,
-          input.deployment.contracts.daBondPool.spendingScriptAddress,
-        ),
-      ]);
-    return {
-      read: SDKDa.createDaAvailabilityChallengeSnapshotReader(
+    let captured = pass.get(observation);
+    if (captured === undefined) {
+      captured = readAvailabilitySnapshots(
+        reads,
         input.deployment,
-        {
-          availabilityUtxos,
-          stateQueueUtxos,
-          correctionLockUtxos,
-          poolUtxos,
-        },
-      ),
-      headers: new Map(
-        observation.finalizedHeaders.map((header) => [
-          header.headerHash,
-          header,
-        ]),
-      ),
-    };
+        observation,
+      );
+      pass.set(observation, captured);
+    }
+    return captured;
   };
   return {
     confirmationDepth,
@@ -161,10 +115,36 @@ export const createWatcherAvailabilityObservation = (input: {
         const { policyId, spendingScriptAddress } =
           input.deployment.contracts.daBondPool;
         return authenticWatcherDaBondPool({
-          utxos: await readAddress(observation, spendingScriptAddress),
+          utxos: await readAvailabilityAddress(
+            reads,
+            observation,
+            spendingScriptAddress,
+          ),
           policyId,
           address: spendingScriptAddress,
         });
+      });
+    },
+    // A removed header no longer appears in finalizedHeaders. Use the
+    // authenticated challenge identity, even if its hash was re-appended.
+    async detachedSnapshots(
+      observation: WatcherAuthenticatedStateQueueObservation,
+      pass: WatcherAvailabilitySnapshotPass,
+    ): Promise<readonly SDKDa.DaAvailabilityChallengeSnapshot[]> {
+      return capture(observation, async () => {
+        const batch = snapshots(observation, pass);
+        const detached = SDKDa.listDaAvailabilityDetachedChallenges(
+          input.deployment,
+          await batch.availability,
+        );
+        if (detached.length === 0) return [];
+        const { read } = await batch.load();
+        input.scope?.assertCurrent();
+        return settleAll(
+          detached.map(({ headerHash, challengeAssetName }) =>
+            read(headerHash, challengeAssetName),
+          ),
+        );
       });
     },
     async snapshot(
@@ -173,12 +153,7 @@ export const createWatcherAvailabilityObservation = (input: {
       pass: WatcherAvailabilitySnapshotPass = new WeakMap(),
     ): Promise<SDKDa.DaAvailabilityChallengeSnapshot> {
       return await capture(observation, async () => {
-        let captured = pass.get(observation);
-        if (captured === undefined) {
-          captured = loadSnapshots(observation);
-          pass.set(observation, captured);
-        }
-        const { read, headers } = await captured;
+        const { read, headers } = await snapshots(observation, pass).load();
         input.scope?.assertCurrent();
         const snapshot = await read(headerHash);
         const admittedHeader = headers.get(headerHash);

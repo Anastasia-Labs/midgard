@@ -421,6 +421,36 @@ pub fn availability_status_update_is_authorized_v1(
   }
 }
 
+/// The unique terminal NFT must survive correction of a challenged
+/// node. Its own spend validates the burn, datum update and value.
+fn preserves_open_challenge(
+  node: StateQueueNode,
+  outputs: List<Output>,
+  m_availability_policy_id: Option<PolicyId>,
+) -> Bool {
+  when node.availability_challenge is {
+    Some(availability.Challenged { challenge_asset_name }) -> {
+      expect Some(policy) = m_availability_policy_id
+      let unit = availability.terminal_accumulator_asset_name_v1(
+        challenge_asset_name,
+      )
+      list.any(
+        outputs,
+        fn(output) {
+          if quantity_of(output.value, policy, unit) == 1 {
+            expect InlineDatum(data) = output.datum
+            expect terminal: availability.TerminalAccumulatorDatumV1 = data
+            terminal.detached
+          } else {
+            False
+          }
+        },
+      )
+    }
+    _ -> True
+  }
+}
+
 /// Remove the node currently linked from the fraud-proved anchor.
 ///
 /// `linked_list.remove` authenticates both list inputs and proves that the
@@ -432,6 +462,7 @@ pub fn availability_status_update_is_authorized_v1(
 /// after scheduler rotation; the fraud proof remains bound to the anchor.
 pub fn remove_fraudulent_blocks_link_v1(
   state_queue_policy_id: PolicyId,
+  m_availability_policy_id: Option<PolicyId>,
   inputs: List<Input>,
   outputs: List<Output>,
   mint: assets.Value,
@@ -461,8 +492,9 @@ pub fn remove_fraudulent_blocks_link_v1(
       tx_mint: mint,
     )
     expect Some(fraudulent_blocks_header_hash) == m_fraudulent_header_hash
-    expect StateQueueNode { header: removed_node_header, .. }: StateQueueNode = removed_node_header_data
-    expect removed_node_header.operator_vkey == fraudulent_operator
+    expect removed: StateQueueNode = removed_node_header_data
+    expect removed.header.operator_vkey == fraudulent_operator
+    expect preserves_open_challenge(removed, outputs, m_availability_policy_id)
     True
   }
     |> finalize_linked_list(state_queue_policy_id)
@@ -474,6 +506,7 @@ pub fn remove_fraudulent_blocks_link_v1(
 /// Here the removed node is the fraud-proved target itself.
 pub fn remove_last_fraudulent_block_v1(
   state_queue_policy_id: PolicyId,
+  m_availability_policy_id: Option<PolicyId>,
   inputs: List<Input>,
   outputs: List<Output>,
   mint: assets.Value,
@@ -503,8 +536,9 @@ pub fn remove_last_fraudulent_block_v1(
       tx_mint: mint,
     )
     expect fraudulent_blocks_header_hash == removed_node_header_hash
-    expect StateQueueNode { header: removed_node_header, .. }: StateQueueNode = removed_node_header_data
-    expect removed_node_header.operator_vkey == fraudulent_operator
+    expect removed: StateQueueNode = removed_node_header_data
+    expect removed.header.operator_vkey == fraudulent_operator
+    expect preserves_open_challenge(removed, outputs, m_availability_policy_id)
     removed_node_link == None
   }
     |> finalize_linked_list(state_queue_policy_id)
@@ -533,6 +567,7 @@ fn unavailable_target_matches_v1(
 /// removing the target node itself.
 pub fn prune_unavailable_block_descendant_v1(
   state_queue_policy_id: PolicyId,
+  m_availability_policy_id: Option<PolicyId>,
   inputs: List<Input>,
   outputs: List<Output>,
   mint: assets.Value,
@@ -553,7 +588,7 @@ pub fn prune_unavailable_block_descendant_v1(
         _removed_input,
         _removed_lovelace,
         _removed_header_hash,
-        _removed_node_data,
+        removed_node_data,
         _removed_link
       <- linked_list.remove(
       anchor_input_outref: unavailable_node_input_outref,
@@ -570,7 +605,8 @@ pub fn prune_unavailable_block_descendant_v1(
         challenge_asset_name,
         anchor_node,
       )
-    True
+    expect removed: StateQueueNode = removed_node_data
+    preserves_open_challenge(removed, outputs, m_availability_policy_id)
   }
     |> finalize_linked_list(state_queue_policy_id)
 }
@@ -846,6 +882,7 @@ pub fn validate_remove_unavailable_v1(
     } ->
       prune_unavailable_block_descendant_v1(
         own_policy_id,
+        m_availability_policy_id,
         inputs,
         outputs,
         mint,
@@ -877,6 +914,7 @@ pub fn validate_remove_fraudulent_v1(
   active_operators_script_hash: PolicyId,
   retired_operators_script_hash: PolicyId,
   fraud_proof_script_hash: PolicyId,
+  m_availability_policy_id: Option<PolicyId>,
   own_policy_id: PolicyId,
   self: Transaction,
   fraudulent_operator: VerificationKeyHash,
@@ -1071,6 +1109,7 @@ pub fn validate_remove_fraudulent_v1(
         //     > header identifies its culpable operator after rotation.
         remove_fraudulent_blocks_link_v1(
           own_policy_id,
+          m_availability_policy_id,
           inputs: inputs,
           outputs: outputs,
           mint: mint,
@@ -1087,6 +1126,7 @@ pub fn validate_remove_fraudulent_v1(
         //     from the very end of the state queue.
         remove_last_fraudulent_block_v1(
           own_policy_id,
+          m_availability_policy_id,
           inputs: inputs,
           outputs: outputs,
           mint: mint,

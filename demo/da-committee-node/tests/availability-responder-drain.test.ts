@@ -123,3 +123,39 @@ describe("availability responder draining every open challenge", () => {
     expect(execute).not.toHaveBeenCalled();
   });
 });
+
+it("does not publish discarded data, settles at expiry and closes even after timeout", async () => {
+  const { challenge } = challengeFixture();
+  const terminal = { ...challenge.terminal.datum, detached: true };
+  let current: AvailabilityResponderChallenge = {
+    ...challenge,
+    queue: undefined,
+    terminal: { ...challenge.terminal, datum: terminal },
+  };
+  let now = Number(challenge.record.datum.response_deadline) - 1;
+  const fetch = vi.fn(async () => payload);
+  const responder = new AvailabilityResponder({
+    discover: async () => [current],
+    reconcile: async () => "ready",
+    payload: fetch,
+    now: () => now,
+    execute: async () => "confirmed",
+  });
+  expect(await responder.tick()).toMatchObject({ status: "idle" });
+  now += 1;
+  expect(await responder.tick()).toMatchObject({ action: "settle" });
+  current = {
+    ...current,
+    terminal: {
+      ...current.terminal,
+      datum: {
+        ...terminal,
+        next_tranche_index: 1n,
+        has_timed_out_tranche: true,
+      },
+    },
+    tranches: [],
+  };
+  expect(await responder.tick()).toMatchObject({ action: "close" });
+  expect(fetch).not.toHaveBeenCalled();
+});

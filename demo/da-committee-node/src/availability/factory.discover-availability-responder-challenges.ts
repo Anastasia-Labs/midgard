@@ -32,12 +32,9 @@ const message = (error: unknown): string =>
  * terminal accumulator and every unsettled tranche. Ordered by response
  * deadline, then header hash.
  *
- * A record is judged on its own: one that cannot be answered is reported to
- * `onSkipped` and left out, and never stops discovery of the others. A record
- * whose state-queue node is gone, or is not `Challenged` by it, is stranded
- * (a timeout or fraud removal pruned its node while it was challenged; nothing
- * can spend it again), so there is nothing to answer. A read that fails is
- * not the record's: it fails discovery.
+ * The authenticated terminal can instead name a challenge detached by
+ * correction. Its tranches still settle and the challenger gets a refund.
+ * Report malformed or missing state per record. Read failures fail discovery.
  */
 export const discoverAvailabilityResponderChallenges = async (
   lucid: LucidEvolution,
@@ -63,6 +60,11 @@ export const discoverAvailabilityResponderChallenges = async (
   const recordUnitPrefix =
     deployment.contracts.availabilityChallenge.policyId +
     SDK.DA_AVAILABILITY_CHALLENGE_ASSET_NAME_PREFIX;
+  const detached = new Set(
+    SDK.listDaAvailabilityDetachedChallenges(deployment, availabilityUtxos).map(
+      ({ challengeAssetName }) => challengeAssetName,
+    ),
+  );
   const result: AvailabilityResponderChallenge[] = [];
   for (const utxo of availabilityUtxos) {
     const recordUnit = Object.keys(utxo.assets).find(
@@ -108,9 +110,10 @@ export const discoverAvailabilityResponderChallenges = async (
           stateQueueUtxos,
           correctionLockUtxos,
         },
+        detached.has(challengeAssetName) ? challengeAssetName : undefined,
       );
       if (
-        !snapshot.queue ||
+        (!snapshot.queue && !snapshot.terminalDatum?.detached) ||
         !snapshot.record ||
         !snapshot.recordDatum ||
         snapshot.record.txHash !== utxo.txHash ||
@@ -131,7 +134,7 @@ export const discoverAvailabilityResponderChallenges = async (
       result.push({
         record: { utxo: snapshot.record, datum: snapshot.recordDatum },
         terminal: { utxo: snapshot.terminal, datum: snapshot.terminalDatum },
-        queue: snapshot.queue.utxo,
+        ...(snapshot.queue ? { queue: snapshot.queue.utxo } : {}),
         tranches: snapshot.tranches,
       });
     } catch (error) {
@@ -323,7 +326,7 @@ export const buildAvailabilityResponderTransaction = async (
           ...resources,
           record: action.challenge.record.utxo,
           terminal: action.challenge.terminal.utxo,
-          queue: action.challenge.queue,
+          ...(action.challenge.queue ? { queue: action.challenge.queue } : {}),
         }),
         { signal },
       );

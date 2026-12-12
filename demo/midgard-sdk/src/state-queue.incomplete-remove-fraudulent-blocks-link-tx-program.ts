@@ -117,10 +117,9 @@ export const incompleteRemoveLastFraudulentBlockHeaderTxProgram = (
   }) satisfies BuildTxWithRedeemer;
 
   return buildStateQueueRemovalTx(lucid, config.stateQueueAddress, {
-    collectedStateQueueInputs: [
-      params.anchorUTxO.utxo,
-      params.fraudulentBlockUTxO.utxo,
-    ],
+    continuedInput: params.anchorUTxO.utxo,
+    removed: params.fraudulentBlockUTxO,
+    removedTerminal: params.removedTerminal,
     continuedOutput: {
       datum: continuedAnchorDatumCbor,
       // Keep the removed node's state-queue rent inside the authenticated
@@ -251,10 +250,9 @@ export const incompleteRemoveFraudulentBlocksLinkTxProgram = (
   }) satisfies BuildTxWithRedeemer;
 
   return buildStateQueueRemovalTx(lucid, config.stateQueueAddress, {
-    collectedStateQueueInputs: [
-      params.fraudulentBlockUTxO.utxo,
-      params.removedBlockUTxO.utxo,
-    ],
+    continuedInput: params.fraudulentBlockUTxO.utxo,
+    removed: params.removedBlockUTxO,
+    removedTerminal: params.removedTerminal,
     continuedOutput: {
       datum: continuedFraudulentNodeDatumCbor,
       // Preserve the pruned node's state-queue rent in its authenticated

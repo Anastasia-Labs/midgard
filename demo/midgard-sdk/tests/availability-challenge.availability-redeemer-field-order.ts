@@ -233,6 +233,13 @@ describe("availability redeemer field order", () => {
       [],
     ],
     [DaAvailabilitySpendRedeemer, 2, "Coordinate", ["mint_redeemer_index"], []],
+    [
+      DaAvailabilitySpendRedeemer,
+      3,
+      "DetachTerminal",
+      ["hub_oracle_ref_input_index", "terminal_output_index"],
+      [],
+    ],
   ] as const;
   it.each(
     redeemerArms.map(([schema, tag, arm, integerFields, trailing]) => ({

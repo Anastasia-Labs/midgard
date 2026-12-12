@@ -99,6 +99,7 @@ validator remove_fraudulent(
   active_operators_script_hash: PolicyId,
   retired_operators_script_hash: PolicyId,
   fraud_proof_script_hash: PolicyId,
+  m_availability_policy_id: Option<PolicyId>,
 ) {
   withdraw(
     _yield_redeemer: YieldRedeemerV1,
@@ -121,6 +122,7 @@ validator remove_fraudulent(
       active_operators_script_hash,
       retired_operators_script_hash,
       fraud_proof_script_hash,
+      m_availability_policy_id,
       state_queue_policy_id,
       tx,
       fraudulent_operator,

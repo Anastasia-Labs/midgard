@@ -70,6 +70,11 @@ export const submitRemoveFraudulentBlock = async ({
       });
       lease = stateQueueMutationLease ?? lease;
       context ??= built;
+      if (built.referenceScriptOutRefs.availabilityChallengeSpend !== null)
+        context = {
+          ...context,
+          referenceScriptOutRefs: built.referenceScriptOutRefs,
+        };
       await beforeSubmit?.(transaction);
       // The slash must reach the network exactly as it was evaluated.
       readFraudSlashFundingAuthority(transaction.signed);

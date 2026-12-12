@@ -18,7 +18,6 @@ import {
   keyAddress,
   refKey,
   state,
-  terminalDatum,
 } from "./availability-challenge-transactions.at.js";
 import {
   authenticPool,
@@ -33,6 +32,7 @@ import {
   complete,
 } from "./availability-challenge-transactions.complete.js";
 import {
+  baseRefs,
   hub,
   mint,
   mintRefs,
@@ -54,6 +54,7 @@ import {
   encodeLinkedListNodeView,
   STATE_QUEUE_NODE_ASSET_NAME_PREFIX,
 } from "./linked-list.js";
+import { detachTerminal } from "./state-queue.detach-terminal.js";
 import { StateQueueRedeemer, StateQueueSpendRedeemer } from "./state-queue.js";
 import {
   requireInputIndex,
@@ -190,11 +191,15 @@ export const removal = async (
       );
     }) satisfies BuildTxWithRedeemer);
   if (initial) {
-    const r = challenged(d, initial.record, initial.terminal),
-      terminal = terminalDatum(initial.terminal);
+    const { record: r, terminal } = challenged(
+      d,
+      initial.record,
+      initial.terminal,
+    );
     if (
       r.challenge_asset_name !== p.challengeAssetName ||
       r.commitment.header_hash !== p.headerHash ||
+      terminal.detached ||
       !terminal.has_timed_out_tranche ||
       terminal.next_tranche_index !==
         BigInt(r.commitment.tranche_descriptors.length) ||
@@ -341,6 +346,24 @@ export const removal = async (
     address: p.rentRefundAddress,
     assets: { lovelace: removed.utxo.assets.lovelace },
   });
+  if (!desc && p.descendantTerminal)
+    fail("Only a pruned descendant can require a terminal continuation");
+  if (desc) {
+    const spending = p.descendantTerminal ? baseRefs(d)[0] : undefined;
+    const detach = detachTerminal(
+      desc,
+      d.hubOracleRefInput,
+      p.descendantTerminal,
+      spending,
+    );
+    if (detach) {
+      // The initial timeout already reads the same spending script.
+      if (!initial) refs.push(spending!);
+      inputs.push(detach.input);
+      outputs.push(detach.output);
+      tx = tx.collectFrom([detach.input], detach.redeemer);
+    }
+  }
   tx = tx
     .readFrom(refs)
     .mintAssets({ [qp + removed.assetName]: -1n }, ((ctx) => {

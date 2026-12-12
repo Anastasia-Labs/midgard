@@ -1387,6 +1387,7 @@ describe("canonical DA availability commitment V1", () => {
       response_deadline: plan.responseDeadline,
       challenger: OWNER,
       remaining_challenger_lovelace: 1_200_000n,
+      detached: false,
     });
     expect(
       plan.trancheThreads.map((thread) =>
@@ -1677,6 +1678,7 @@ describe("canonical DA availability commitment V1", () => {
     expect(published.nextTerminalAccumulator).toMatchObject({
       next_tranche_index: 1n,
       has_timed_out_tranche: false,
+      detached: false,
       remaining_challenger_lovelace: published.nextTerminalLovelace,
     });
     expect(
@@ -1685,7 +1687,7 @@ describe("canonical DA availability commitment V1", () => {
 
     const timedOut = planDaAvailabilitySettlement({
       commitment,
-      terminalAccumulator: challenge.terminalAccumulator,
+      terminalAccumulator: { ...challenge.terminalAccumulator, detached: true },
       tranche: challenge.trancheThreads[0]!,
       threadLovelace: challenge.trancheFunding[0]!.initialLovelace,
       carrierLovelace: 0n,
@@ -1699,6 +1701,7 @@ describe("canonical DA availability commitment V1", () => {
       },
     });
     expect(timedOut.nextTerminalAccumulator.has_timed_out_tranche).toBe(true);
+    expect(timedOut.nextTerminalAccumulator.detached).toBe(true);
     expect(() =>
       planDaAvailabilitySettlement({
         commitment,

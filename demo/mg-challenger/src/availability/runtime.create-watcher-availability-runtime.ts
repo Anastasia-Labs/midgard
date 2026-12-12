@@ -221,33 +221,6 @@ export const createWatcherAvailabilityRuntime = async (input: {
     if (closed || epoch !== generation || current === null)
       throw new Error("Availability actuation generation was revoked");
   };
-  const commitmentOf = async (
-    observation: WatcherAuthenticatedStateQueueObservation,
-    snapshot: SDK.DaAvailabilityChallengeSnapshot,
-    reader = intake,
-  ): Promise<SDK.DaAvailabilityCommitment | undefined> => {
-    const binding = watcherAvailabilityNodeBinding(snapshot);
-    if (
-      binding === undefined ||
-      (binding.availabilityChallenge !== null &&
-        "Published" in binding.availabilityChallenge)
-    )
-      return undefined;
-    // The snapshot authenticated the record against the Challenged status.
-    if (
-      binding.availabilityChallenge !== null &&
-      "Challenged" in binding.availabilityChallenge
-    )
-      return snapshot.recordDatum?.commitment;
-    // An unchallenged node carries only the 32-byte da_commitment hash; the
-    // preimage is in its CommitBlockHeader da_verifier withdrawal redeemer,
-    // recovered and checked against that hash.
-    return await reader.attestedCommitment(
-      observation,
-      snapshot.headerHash,
-      binding.daCommitment,
-    );
-  };
   const publicPayloadAvailable = async (
     headerHash: string,
     commitment: SDK.DaAvailabilityCommitment,
@@ -497,9 +470,17 @@ export const createWatcherAvailabilityRuntime = async (input: {
             if (read.status === "rejected") throw read.reason;
             if (read.value === undefined) continue;
             const { snapshot, reader } = read.value;
-            const commitment = await reader.read(() =>
-              commitmentOf(observation, snapshot, reader.intake),
-            );
+            const binding = watcherAvailabilityNodeBinding(snapshot);
+            const commitment =
+              attested && binding?.availabilityChallenge === null
+                ? await reader.read(() =>
+                    reader.intake.attestedCommitment(
+                      observation,
+                      snapshot.headerHash,
+                      binding.daCommitment,
+                    ),
+                  )
+                : undefined;
             if (commitment !== undefined)
               commitments.set(snapshot.headerHash, commitment);
             const available =
@@ -530,6 +511,14 @@ export const createWatcherAvailabilityRuntime = async (input: {
             else deferredOpenRead = cause;
           }
         }
+        // Queue corrections release removal reserves, but the record and
+        // terminal can outlive every queue row and this wallet's journal.
+        const detachedReader = attempt(readScope());
+        const detached = await detachedReader.read(() =>
+          detachedReader.intake.detachedSnapshots(observation, pass),
+        );
+        for (const snapshot of detached)
+          candidates.push({ snapshot, publiclyAvailable: false });
         // Every header is selected independently; no live challenge
         // suppresses another header's Open, including a withheld descendant of
         // a Challenged header (if that ancestor settles, the descendant would

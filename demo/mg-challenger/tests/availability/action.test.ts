@@ -397,7 +397,7 @@ describe("watcher availability funding", () => {
     expect(selection.collateral.map(({ outputIndex }) => outputIndex)).toEqual([
       0,
     ]);
-    expect(selection.funding.outputIndex).toBe(2);
+    expect(selection.spending.at(-1)?.outputIndex).toBe(2);
     expect(selection.openFunding).toBeUndefined();
     expect(() =>
       selectWatcherAvailabilityFunding({

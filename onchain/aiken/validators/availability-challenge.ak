@@ -77,6 +77,22 @@ validator availability_challenge(
           thread_spend_redeemer_index,
           tx,
         )
+      availability.DetachTerminal {
+        hub_oracle_ref_input_index,
+        terminal_output_index,
+      } -> {
+        expect Some(raw) = datum
+        expect terminal: availability.TerminalAccumulatorDatumV1 = raw
+        expect Some(own_input) = find_input(tx.inputs, own_ref)
+        validation.validate_detach_terminal(
+          script_hash(own_input.output.address),
+          terminal,
+          own_input.output,
+          tx,
+          hub_oracle_ref_input_index,
+          terminal_output_index,
+        )
+      }
       availability.Coordinate { mint_redeemer_index } -> {
         expect Some(own_input) = find_input(tx.inputs, own_ref)
         validation.validate_coordinate_spend(

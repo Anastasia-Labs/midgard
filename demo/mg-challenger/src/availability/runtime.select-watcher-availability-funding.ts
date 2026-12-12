@@ -141,7 +141,6 @@ export const selectWatcherAvailabilityFunding = (input: {
   reservedOutRefs?: ReadonlySet<string>;
 }): Readonly<{
   collateral: readonly UTxO[];
-  funding: UTxO;
   spending: readonly UTxO[];
   openFunding?: UTxO;
 }> => {
@@ -206,14 +205,6 @@ export const selectWatcherAvailabilityFunding = (input: {
       "working-capital",
     );
   }
-  const funding = spending.at(-1);
-  if (funding === undefined)
-    throw new WatcherAvailabilityCapitalShortfall(
-      "Availability wallet has no independent fee funding: it needs one unreserved ADA-only coin with no datum beside its collateral",
-      input.requiredWorkingLovelace,
-      0n,
-      "working-capital",
-    );
   const minimumChangeLovelace = input.minimumChangeLovelace ?? 0n;
   // Prefer an exact coin first; otherwise pick the smallest coin that covers
   // the Open plus valid change so larger coins remain free for concurrent Opens.
@@ -225,7 +216,6 @@ export const selectWatcherAvailabilityFunding = (input: {
     );
   return {
     collateral,
-    funding,
     spending,
     ...(openFunding === undefined ? {} : { openFunding }),
   };

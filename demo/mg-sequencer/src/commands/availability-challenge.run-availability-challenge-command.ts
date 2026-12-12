@@ -44,6 +44,21 @@ export const runAvailabilityChallengeCommand = async (
     throw new Error(
       "Availability --header-hash must be exactly 28 lowercase hex bytes",
     );
+  if (options.detachedChallengeAssetName !== undefined) {
+    if (action === "open" || action === "prepare" || action === "recover")
+      throw new Error(
+        `Availability ${action} cannot target a detached challenge`,
+      );
+    if (
+      !options.detachedChallengeAssetName.startsWith(
+        SDKDa.DA_AVAILABILITY_CHALLENGE_ASSET_NAME_PREFIX,
+      ) ||
+      !/^[0-9a-f]{64}$/u.test(options.detachedChallengeAssetName)
+    )
+      throw new Error(
+        "Availability --detached-challenge-asset-name requires a 32-byte DACH asset name",
+      );
+  }
   if (
     !isAbsolute(options.journal) ||
     normalize(options.journal) !== options.journal
@@ -160,6 +175,7 @@ const runAvailabilityOnAccess = async (
       lucid,
       deployment,
       options.headerHash,
+      options.detachedChallengeAssetName,
     );
     const after = await source.readBoundary();
     if (before.pointId !== after.pointId)
@@ -212,6 +228,7 @@ const runAvailabilityOnAccess = async (
             : null,
         nextTrancheIndex:
           snapshot.terminalDatum?.next_tranche_index.toString() ?? null,
+        detached: snapshot.terminalDatum?.detached ?? false,
         hasTimedOutTranche:
           snapshot.terminalDatum?.has_timed_out_tranche ?? false,
         queueAvailability: snapshot.queue

@@ -230,26 +230,23 @@ describe("operational availability commands", () => {
         has_timed_out_tranche: true,
       },
     };
-    expect(
-      planAvailabilityCommandAction(
-        "timeout",
-        terminal,
-        Number(challenge.responseDeadline) + 1,
-      ),
-    ).toBe("timeout");
-    expect(() =>
+    const advance = (detached: boolean, timedOut: boolean) =>
       planAvailabilityCommandAction(
         "timeout",
         {
           ...terminal,
           terminalDatum: {
             ...terminal.terminalDatum,
-            has_timed_out_tranche: false,
+            detached,
+            has_timed_out_tranche: timedOut,
           },
         },
         Number(challenge.responseDeadline) + 1,
-      ),
-    ).toThrow(/Fully answered/);
+      );
+    expect(advance(false, true)).toBe("timeout");
+    expect(() => advance(false, false)).toThrow(/Fully answered/);
+    expect(advance(true, true)).toBe("close");
+    expect(advance(true, false)).toBe("close");
   });
 
   it("resumes descendant pruning and head removal only under the matching availability lock", () => {

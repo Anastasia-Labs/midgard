@@ -140,6 +140,8 @@ pub type SpendRedeemerV1 {
   }
   ConsumeCarrier { thread_input_index: Int, thread_spend_redeemer_index: Int }
   Coordinate { mint_redeemer_index: Int }
+  /// Queue correction preserves the challenge funds and settlement cursor.
+  DetachTerminal { hub_oracle_ref_input_index: Int, terminal_output_index: Int }
 }
 
 /// The record an opened challenge leaves at the availability address, holding
@@ -208,6 +210,8 @@ pub type TerminalAccumulatorDatumV1 {
   response_deadline: Int,
   challenger: VerificationKeyHash,
   remaining_challenger_lovelace: Int,
+  /// The header has been removed by a different correction.
+  detached: Bool,
 }
 
 pub const challenge_asset_name_prefix_v1: AssetName = "DACH"

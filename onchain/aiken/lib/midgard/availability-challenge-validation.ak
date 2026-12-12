@@ -190,6 +190,7 @@ fn validate_initial_terminal_accumulator_output(
     response_deadline,
     challenger,
     remaining_challenger_lovelace: initial_lovelace,
+    detached: False,
   }
   let expected_datum_data: Data = expected_datum
   exact_script_output(
@@ -578,6 +579,43 @@ pub fn validate_settle_tranche(
   }
 }
 
+/// The terminal NFT authenticates the deployment and header. A correction
+/// burns that header and returns the same terminal with all balances,
+/// deadlines and progress intact. A later Close needs no queue input.
+pub fn validate_detach_terminal(
+  own_policy_id: PolicyId,
+  terminal: availability.TerminalAccumulatorDatumV1,
+  input: Output,
+  tx: Transaction,
+  hub_oracle_ref_input_index: Int,
+  terminal_output_index: Int,
+) -> Bool {
+  let unit = availability.terminal_accumulator_asset_name_v1(
+    terminal.challenge_asset_name,
+  )
+  expect quantity_of(input.value, own_policy_id, unit) == 1
+  expect !terminal.detached
+  let hub_datum = hub.get_datum(
+    tx.reference_inputs,
+    terminal.deployment_identity,
+    hub_oracle_ref_input_index,
+  )
+  let header = bytearray.concat(
+    state_queue.block_asset_name_prefix,
+    terminal.header_hash,
+  )
+  let output = output_at(tx.outputs, terminal_output_index)
+  let expected: Data = availability.TerminalAccumulatorDatumV1 {
+    ..terminal,
+    detached: True,
+  }
+  and {
+    quantity_of(tx.mint, hub_datum.state_queue, header) == -1,
+    exact_script_output(output, input.address, input.value),
+    inline_datum(output) == expected,
+  }
+}
+
 pub fn validate_close_challenge(
   hub_oracle_policy_id: PolicyId,
   parameters: availability.ParametersV1,
@@ -624,12 +662,7 @@ pub fn validate_close_challenge(
     commitment.deployment_identity == hub_oracle_policy_id,
     tx.fee > 0,
     tx.fee <= parameters.max_close_fee_lovelace,
-    list.length(tx.inputs) == 3,
-    list.length(tx.outputs) == 2,
-    record_input_index != state_queue_input_index,
     record_input_index != terminal_accumulator_input_index,
-    state_queue_input_index != terminal_accumulator_input_index,
-    challenger_refund_output_index != state_queue_output_index,
     terminal_input.output.address == from_script(own_policy_id),
     terminal_input.output.value == (
       assets.from_lovelace(terminal_datum.remaining_challenger_lovelace)
@@ -642,26 +675,42 @@ pub fn validate_close_challenge(
     terminal_datum.next_tranche_index == list.length(
       commitment.tranche_descriptors,
     ),
-    terminal_datum.has_timed_out_tranche == False,
     terminal_datum.challenger == challenger,
     mint_pairs(tx.mint, own_policy_id) == expected_burn_pairs,
-    state_queue.validate_da_availability_status_transition(
-      tx.inputs,
-      tx.outputs,
-      hub_datum.state_queue,
-      state_queue_input_index,
-      state_queue_output_index,
-      commitment.header_hash,
-      availability.commitment_hash_v1(commitment),
-      Some(availability.Challenged { challenge_asset_name }),
-      Some(
-        availability.Published {
-          terminal_commitment: availability.published_terminal_commitment_v1(
-            commitment,
+    if terminal_datum.detached {
+      // Every tranche has settled. There is no queue status to publish
+      // and the correction did not authorize a second pool debit.
+      and {
+        list.length(tx.inputs) == 2,
+        list.length(tx.outputs) == 1,
+      }
+    } else {
+      and {
+        !terminal_datum.has_timed_out_tranche,
+        list.length(tx.inputs) == 3,
+        list.length(tx.outputs) == 2,
+        record_input_index != state_queue_input_index,
+        state_queue_input_index != terminal_accumulator_input_index,
+        challenger_refund_output_index != state_queue_output_index,
+        state_queue.validate_da_availability_status_transition(
+          tx.inputs,
+          tx.outputs,
+          hub_datum.state_queue,
+          state_queue_input_index,
+          state_queue_output_index,
+          commitment.header_hash,
+          availability.commitment_hash_v1(commitment),
+          Some(availability.Challenged { challenge_asset_name }),
+          Some(
+            availability.Published {
+              terminal_commitment: availability.published_terminal_commitment_v1(
+                commitment,
+              ),
+            },
           ),
-        },
-      ),
-    ),
+        ),
+      }
+    },
     // The challenger recovers the unspent bond and the record's lovelace in
     // one output. The committee holds no per-block bond to refund.
     exact_enterprise_ada_output(

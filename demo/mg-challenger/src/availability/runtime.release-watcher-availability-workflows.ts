@@ -32,8 +32,8 @@ export const availabilityUndecidable = ({
 
 /**
  * Deletes from `pending` every header `read` proves merged or removed: it can
- * no longer be challenged and its DA may be pruned, so it is never pending,
- * snapshotted, alerted or actuated.
+ * no longer be challenged or require a DA probe. Detached records still
+ * settle independently from the finalized availability script outputs.
  */
 export const dropReleasedHeaders = async (
   pending: Map<string, WatcherPendingAvailability>,
@@ -120,10 +120,9 @@ export type WatcherAvailabilityWorkflowRefusal = Readonly<{
 }>;
 
 /**
- * A workflow row released this reconciliation: this actor's challenge
- * of `headerHash` in `deployment` ended in a terminal step someone else
- * landed, a finalized, verified transaction `txHash` that burned the header's
- * queue node or closed its challenge. Reported, never blocking.
+ * Release the reserve for queue removal when someone else burns the node
+ * or closes its challenge. A detached record still pays its own settlement
+ * and close fees on chain. Its closer supplies only collateral.
  */
 export type WatcherAvailabilityWorkflowRelease = Readonly<{
   deployment: string;
@@ -429,26 +428,18 @@ export const releaseWatcherAvailabilityWorkflows = async (
       headerHash: row.headerHash,
     };
     const defer = (cause: unknown) => deferred.push(deferral(where, cause));
-    let found:
-      | Readonly<{
-          openIntentId: string;
-          release: SDK.DaAvailabilityWorkflowRelease;
-        }>
-      | undefined;
+    // A header can be re-appended after removal. A burn from its first
+    // incarnation cannot release the new Open's removal reserve.
+    const open = row.confirmedOpens.at(-1);
+    if (open === undefined) continue;
+    let release: SDK.DaAvailabilityWorkflowRelease | undefined;
     try {
-      for (const open of row.confirmedOpens) {
-        const release = await findRelease(open, row.headerHash);
-        if (release !== undefined) {
-          found = { openIntentId: open.intent.id, release };
-          break;
-        }
-      }
+      release = await findRelease(open, row.headerHash);
     } catch (cause) {
       defer(cause);
       continue;
     }
-    if (found === undefined) continue;
-    const { openIntentId, release } = found;
+    if (release === undefined) continue;
     assertCurrent();
     try {
       // Pinned before it is recorded: the row settles only past the
@@ -460,7 +451,7 @@ export const releaseWatcherAvailabilityWorkflows = async (
           lease,
           row.hubOraclePolicyId,
           row.headerHash,
-          { openIntentId, ...release, recoveryDepth },
+          { openIntentId: open.intent.id, ...release, recoveryDepth },
           nowMs,
         ),
       );
@@ -470,9 +461,9 @@ export const releaseWatcherAvailabilityWorkflows = async (
     }
     released.push({
       ...where,
-      reason: found.release.reason,
-      txHash: found.release.txHash,
-      spendPoint: found.release.spendPoint,
+      reason: release.reason,
+      txHash: release.txHash,
+      spendPoint: release.spendPoint,
     });
   }
   return { released, deferred };

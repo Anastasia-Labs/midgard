@@ -149,6 +149,7 @@ export const DaAvailabilityTerminalAccumulatorDatumSchema = Data.Object({
   response_deadline: Data.Integer(),
   challenger: Data.Bytes({ minLength: 28, maxLength: 28 }),
   remaining_challenger_lovelace: Data.Integer(),
+  detached: Data.Boolean(),
 });
 
 export type DaAvailabilityTerminalAccumulatorDatum = Data.Static<
@@ -268,6 +269,12 @@ export const DaAvailabilitySpendRedeemerSchema = Data.Enum([
   }),
   Data.Object({
     Coordinate: Data.Object({ mint_redeemer_index: Data.Integer() }),
+  }),
+  Data.Object({
+    DetachTerminal: Data.Object({
+      hub_oracle_ref_input_index: Data.Integer(),
+      terminal_output_index: Data.Integer(),
+    }),
   }),
 ]);
 

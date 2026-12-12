@@ -9,13 +9,17 @@ import {
 import {
   fetchConfirmedStateUTxOProgram,
   fetchStateQueueNodeByHeaderHashProgram,
+  removedDaAvailabilityTerminalUnit,
   STATE_QUEUE_ROOT_ASSET_NAME,
   type StateQueueRemoveReferenceScriptUTxOs,
   type StateQueueUTxO,
 } from "@al-ft/midgard-sdk/state-queue";
 import {
+  credentialToAddress,
   Data,
   type LucidEvolution,
+  type Network,
+  scriptHashToCredential,
   toUnit,
   type UTxO,
 } from "@lucid-evolution/lucid";
@@ -28,7 +32,11 @@ import {
   REMOVE_FRAUDULENT_BLOCK_REFERENCE_SCRIPT_NAMES,
   STATE_QUEUE_REMOVE_REFERENCE_SCRIPT_NAMES,
 } from "./remove-fraudulent-block.assert-exact-fraud-slash-lovelace-conservation.js";
-import { outRefLabel } from "./runtime.js";
+import {
+  outRefLabel,
+  requireDeploymentScriptHash,
+  requireSingletonUtxo,
+} from "./runtime.js";
 
 export const resolveReferenceScripts = async ({
   lucid,
@@ -80,6 +88,43 @@ export const resolveReferenceScripts = async ({
   };
 };
 
+/** Resolve the terminal of the node being burned, which can be a
+ * successor of the fraud-proved node. Its witness is conditional because
+ * Celestia deployments have no availability challenge contracts. */
+export const resolveRemovedTerminal = async ({
+  lucid,
+  deploymentInfo,
+  network,
+  removed,
+}: {
+  readonly lucid: LucidEvolution;
+  readonly deploymentInfo: ContractDeploymentInfo;
+  readonly network: Network;
+  readonly removed: StateQueueUTxO;
+}) => {
+  const unit = removedDaAvailabilityTerminalUnit(
+    removed,
+    deploymentInfo.availabilityChallengeMint?.scriptHash,
+  );
+  if (unit === undefined) return undefined;
+  const name = "availabilityChallengeSpend";
+  const [terminal, reference] = await Promise.all([
+    requireSingletonUtxo({
+      lucid,
+      address: credentialToAddress(
+        network,
+        scriptHashToCredential(
+          requireDeploymentScriptHash(deploymentInfo, name),
+        ),
+      ),
+      unit,
+      label: "availability challenge terminal",
+    }),
+    requireDeploymentReferenceScript({ lucid, deploymentInfo, name }),
+  ]);
+  return { terminal, reference };
+};
+
 export const referenceScriptOutRefs = (
   referenceScripts:
     | (StateQueueRemoveReferenceScriptUTxOs & {
@@ -88,7 +133,12 @@ export const referenceScriptOutRefs = (
     | undefined,
 ): Readonly<Record<ReferenceScriptName, string | null>> =>
   Object.fromEntries(
-    REMOVE_FRAUDULENT_BLOCK_REFERENCE_SCRIPT_NAMES.map((name) => {
+    (
+      [
+        ...REMOVE_FRAUDULENT_BLOCK_REFERENCE_SCRIPT_NAMES,
+        "availabilityChallengeSpend",
+      ] as const
+    ).map((name) => {
       const utxo = referenceScripts?.[name];
       return [name, utxo === undefined ? null : outRefLabel(utxo)] as const;
     }),

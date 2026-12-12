@@ -8,7 +8,6 @@ import {
   datum,
   fail,
   state,
-  terminalDatum,
   trancheDatum,
 } from "./availability-challenge-transactions.at.js";
 import { authenticPool } from "./availability-challenge-transactions.build-close-da-availability-challenge-tx-program.js";
@@ -22,6 +21,7 @@ import { CorrectionLockDatum, correctionLockUnit } from "./correction-lock.js";
 import { daBondPoolUnit } from "./da-bond-pool.js";
 import { StateQueueNode } from "./ledger-state.js";
 import { STATE_QUEUE_NODE_ASSET_NAME_PREFIX } from "./linked-list.js";
+import { removedDaAvailabilityTerminalUnit } from "./state-queue.detach-terminal.js";
 import {
   STATE_QUEUE_ROOT_ASSET_NAME,
   type StateQueueUTxO,
@@ -29,12 +29,9 @@ import {
 
 /** Bind lookups to one immutable set of address reads. Keep duplicates and
  * invalid quantities distinct from an absent unit until that unit is asked for. */
-export const createDaAvailabilityChallengeSnapshotReader = (
-  d: DaAvailabilityDeployment,
-  utxos: DaAvailabilitySnapshotUtxos,
-) => {
+const unitLookup = () => {
   const indexes = new Map<readonly UTxO[], Map<string, UTxO | null>>();
-  const byUnit = (
+  return (
     list: readonly UTxO[],
     unit: string,
     required = false,
@@ -55,33 +52,83 @@ export const createDaAvailabilityChallengeSnapshotReader = (
       fail(`Nonunique authenticated unit ${unit}`);
     return match ?? undefined;
   };
-  return (headerHash: string) => snapshot(d, headerHash, utxos, byUnit);
+};
+
+/** Discover detached challenges by their surviving authenticated record and
+ * terminal. One malformed output must not hide another challenge. */
+export const listDaAvailabilityDetachedChallenges = (
+  d: DaAvailabilityDeployment,
+  availabilityUtxos: readonly UTxO[],
+): readonly { headerHash: string; challengeAssetName: string }[] => {
+  const policy = d.contracts.availabilityChallenge.policyId;
+  const prefix =
+    policy +
+    Availability.DA_AVAILABILITY_TERMINAL_ACCUMULATOR_ASSET_NAME_PREFIX;
+  const byUnit = unitLookup();
+  const found = [];
+  for (const output of availabilityUtxos) {
+    const unit = Object.keys(output.assets).find((name) =>
+      name.startsWith(prefix),
+    );
+    if (!unit) continue;
+    try {
+      const name =
+        Availability.DA_AVAILABILITY_CHALLENGE_ASSET_NAME_PREFIX +
+        unit.slice(prefix.length);
+      const record = byUnit(availabilityUtxos, policy + name);
+      if (!record || byUnit(availabilityUtxos, unit) !== output) continue;
+      const { terminal } = challenged(d, record, output);
+      if (terminal.detached)
+        found.push({
+          headerHash: terminal.header_hash,
+          challengeAssetName: terminal.challenge_asset_name,
+        });
+    } catch {
+      continue;
+    }
+  }
+  return found;
+};
+
+/** Explicit detached reads use the challenge NFT identity. A later append
+ * may reuse the same header hash, even while the old challenge is open. */
+export const createDaAvailabilityChallengeSnapshotReader = (
+  d: DaAvailabilityDeployment,
+  utxos: DaAvailabilitySnapshotUtxos,
+) => {
+  const byUnit = unitLookup();
+  return (headerHash: string, detachedChallengeAssetName?: string) =>
+    snapshot(d, headerHash, utxos, byUnit, detachedChallengeAssetName);
 };
 
 export const daAvailabilityChallengeSnapshotFromUtxos = (
   d: DaAvailabilityDeployment,
   headerHash: string,
   utxos: DaAvailabilitySnapshotUtxos,
+  detachedChallengeAssetName?: string,
 ): Promise<DaAvailabilityChallengeSnapshot> =>
-  createDaAvailabilityChallengeSnapshotReader(d, utxos)(headerHash);
+  createDaAvailabilityChallengeSnapshotReader(d, utxos)(
+    headerHash,
+    detachedChallengeAssetName,
+  );
 
 const snapshot = async (
   d: DaAvailabilityDeployment,
   headerHash: string,
   utxos: DaAvailabilitySnapshotUtxos,
-  byUnit: (
-    list: readonly UTxO[],
-    unit: string,
-    required?: boolean,
-  ) => UTxO | undefined,
+  byUnit: ReturnType<typeof unitLookup>,
+  detachedChallengeAssetName?: string,
 ): Promise<DaAvailabilityChallengeSnapshot> => {
   const policy = d.contracts.availabilityChallenge.policyId;
-  const queueU = byUnit(
-    utxos.stateQueueUtxos,
-    d.contracts.stateQueue.policyId +
-      STATE_QUEUE_NODE_ASSET_NAME_PREFIX +
-      headerHash,
-  );
+  const queueU =
+    detachedChallengeAssetName === undefined
+      ? byUnit(
+          utxos.stateQueueUtxos,
+          d.contracts.stateQueue.policyId +
+            STATE_QUEUE_NODE_ASSET_NAME_PREFIX +
+            headerHash,
+        )
+      : undefined;
   const root = await state(
     byUnit(
       utxos.stateQueueUtxos,
@@ -173,95 +220,98 @@ const snapshot = async (
     terminal: UTxO | undefined,
     td: Availability.DaAvailabilityTerminalAccumulatorDatum | undefined;
   const tranches: DaAvailabilityChallengeSnapshot["tranches"][number][] = [];
-  if (queue && queueNode) {
-    const status = queueNode.availability_challenge;
-    // Only a Challenged node has a record; an unchallenged one has nothing to read.
-    if (status !== null && "Challenged" in status) {
-      const name = status.Challenged.challenge_asset_name;
-      record = byUnit(utxos.availabilityUtxos, policy + name);
-      // A locked removal legitimately outlives the burned record.
-      if (!record) {
-        const lock = correctionLockDatum;
-        if (
-          typeof lock !== "object" ||
+  const descendantUnit =
+    descendant && removedDaAvailabilityTerminalUnit(descendant, policy);
+  const descendantTerminal =
+    descendantUnit && byUnit(utxos.availabilityUtxos, descendantUnit);
+  const status = queueNode?.availability_challenge;
+  const name =
+    detachedChallengeAssetName ??
+    (status && "Challenged" in status
+      ? status.Challenged.challenge_asset_name
+      : undefined);
+  if (name !== undefined) {
+    record = byUnit(utxos.availabilityUtxos, policy + name);
+    // A locked removal legitimately outlives the burned record.
+    if (!record) {
+      const lock = correctionLockDatum;
+      if (
+        detachedChallengeAssetName === undefined &&
+        (typeof lock !== "object" ||
           lock.Locked.target_header_hash !== headerHash ||
           typeof lock.Locked.correction_identity !== "object" ||
           !("AvailabilityChallenge" in lock.Locked.correction_identity) ||
           lock.Locked.correction_identity.AvailabilityChallenge
-            .challenge_asset_name !== name
-        )
-          fail("Authenticated challenge record is missing");
-      } else {
-        terminal = byUnit(
+            .challenge_asset_name !== name)
+      )
+        fail("Authenticated challenge record is missing");
+    } else {
+      terminal = byUnit(
+        utxos.availabilityUtxos,
+        policy + Availability.daAvailabilityTerminalAccumulatorAssetName(name),
+        true,
+      )!;
+      ({ record: r, terminal: td } = challenged(d, record, terminal));
+      if (
+        r.commitment.header_hash !== headerHash ||
+        r.challenge_asset_name !== name ||
+        td.detached !== (detachedChallengeAssetName !== undefined)
+      )
+        fail("Challenge record deployment/header or detachment mismatch");
+      if (queue) assertChallengedNode(queue, r);
+      if (
+        td.next_tranche_index > BigInt(r.commitment.tranche_descriptors.length)
+      )
+        fail("Terminal tranche cursor exceeds commitment");
+      for (
+        let i = Number(td.next_tranche_index);
+        i < r.commitment.tranche_descriptors.length;
+        i++
+      ) {
+        const u = byUnit(
           utxos.availabilityUtxos,
           policy +
-            Availability.daAvailabilityTerminalAccumulatorAssetName(name),
+            Availability.daAvailabilityTrancheAssetName({
+              challengeAssetName: name,
+              trancheIndex: i,
+            }),
           true,
         )!;
-        r = challenged(d, record, terminal);
-        if (r.commitment.header_hash !== headerHash)
-          fail("Challenge record deployment/header mismatch");
-        assertChallengedNode(queue, r);
-        td = terminalDatum(terminal);
+        const t = trancheDatum(u),
+          tv = "Active" in t ? t.Active : t.Receipt;
         if (
-          td.next_tranche_index >
-          BigInt(r.commitment.tranche_descriptors.length)
-        )
-          fail("Terminal tranche cursor exceeds commitment");
-        for (
-          let i = Number(td.next_tranche_index);
-          i < r.commitment.tranche_descriptors.length;
-          i++
-        ) {
-          const u = byUnit(
-            utxos.availabilityUtxos,
-            policy +
-              Availability.daAvailabilityTrancheAssetName({
-                challengeAssetName: name,
-                trancheIndex: i,
-              }),
-            true,
-          )!;
-          const t = trancheDatum(u),
-            tv = "Active" in t ? t.Active : t.Receipt;
-          if (
-            tv.header_hash !== headerHash ||
-            tv.deployment_identity !== d.hubOraclePolicyId ||
-            tv.descriptor.tranche_index !== BigInt(i) ||
-            tv.challenger !== r.challenger ||
-            ("Active" in t &&
-              t.Active.response_deadline !== r.response_deadline) ||
+          tv.header_hash !== headerHash ||
+          tv.deployment_identity !== d.hubOraclePolicyId ||
+          tv.descriptor.tranche_index !== BigInt(i) ||
+          tv.challenger !== r.challenger ||
+          ("Active" in t &&
+            t.Active.response_deadline !== r.response_deadline) ||
+          Data.to(
+            tv.descriptor,
+            Availability.DaAvailabilityTrancheDescriptor,
+          ) !==
             Data.to(
-              tv.descriptor,
+              r.commitment.tranche_descriptors[i]!,
               Availability.DaAvailabilityTrancheDescriptor,
-            ) !==
-              Data.to(
-                r.commitment.tranche_descriptors[i]!,
-                Availability.DaAvailabilityTrancheDescriptor,
-              )
-          )
-            fail("Tranche commitment mismatch");
-          const index =
-            "Active" in t
-              ? t.Active.latest_carrier_output_index
-              : t.Receipt.terminal_carrier_output_index;
-          const carrier =
-            index === null
-              ? undefined
-              : [
-                  ...utxos.availabilityUtxos,
-                  ...(utxos.carrierUtxos ?? []),
-                ].find(
-                  (c) =>
-                    c.txHash === u.txHash && BigInt(c.outputIndex) === index,
-                );
-          authenticateCarrier(d, u, t, carrier);
-          tranches.push({
-            utxo: u,
-            datum: t,
-            ...(carrier ? { carrier } : {}),
-          });
-        }
+            )
+        )
+          fail("Tranche commitment mismatch");
+        const index =
+          "Active" in t
+            ? t.Active.latest_carrier_output_index
+            : t.Receipt.terminal_carrier_output_index;
+        const carrier =
+          index === null
+            ? undefined
+            : [...utxos.availabilityUtxos, ...(utxos.carrierUtxos ?? [])].find(
+                (c) => c.txHash === u.txHash && BigInt(c.outputIndex) === index,
+              );
+        authenticateCarrier(d, u, t, carrier);
+        tranches.push({
+          utxo: u,
+          datum: t,
+          ...(carrier ? { carrier } : {}),
+        });
       }
     }
   }
@@ -273,6 +323,7 @@ const snapshot = async (
     ...(queue ? { queue } : {}),
     ...(predecessor ? { predecessor } : {}),
     ...(descendant ? { descendant } : {}),
+    ...(descendantTerminal ? { descendantTerminal } : {}),
     ...(record ? { record } : {}),
     ...(r ? { recordDatum: r } : {}),
     ...(pool ? { pool } : {}),
@@ -300,6 +351,7 @@ export const fetchDaAvailabilityChallengeSnapshot = async (
   lucid: Pick<LucidEvolution, "utxosAt" | "utxosAtWithUnit">,
   d: DaAvailabilityDeployment,
   headerHash: string,
+  detachedChallengeAssetName?: string,
 ): Promise<DaAvailabilityChallengeSnapshot> => {
   const sqAddr = d.contracts.stateQueue.spendingScriptAddress;
   const sqPolicy = d.contracts.stateQueue.policyId;
@@ -315,7 +367,9 @@ export const fetchDaAvailabilityChallengeSnapshot = async (
   ] = await Promise.all([
     lucid.utxosAt(d.contracts.availabilityChallenge.spendingScriptAddress),
     lucid.utxosAtWithUnit(sqAddr, rootUnit),
-    lucid.utxosAtWithUnit(sqAddr, targetUnit),
+    detachedChallengeAssetName === undefined
+      ? lucid.utxosAtWithUnit(sqAddr, targetUnit)
+      : [],
     lucid.utxosAt(d.contracts.correctionLock.spendingScriptAddress),
     lucid.utxosAt(d.contracts.daBondPool.spendingScriptAddress),
   ]);
@@ -365,15 +419,20 @@ export const fetchDaAvailabilityChallengeSnapshot = async (
     }
   }
 
-  return daAvailabilityChallengeSnapshotFromUtxos(d, headerHash, {
-    availabilityUtxos,
-    stateQueueUtxos: dedupeUtxos([
-      rootUtxos,
-      targetUtxos,
-      predecessorUtxos,
-      descendantUtxos,
-    ]),
-    correctionLockUtxos,
-    poolUtxos,
-  });
+  return daAvailabilityChallengeSnapshotFromUtxos(
+    d,
+    headerHash,
+    {
+      availabilityUtxos,
+      stateQueueUtxos: dedupeUtxos([
+        rootUtxos,
+        targetUtxos,
+        predecessorUtxos,
+        descendantUtxos,
+      ]),
+      correctionLockUtxos,
+      poolUtxos,
+    },
+    detachedChallengeAssetName,
+  );
 };

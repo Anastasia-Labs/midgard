@@ -1,6 +1,6 @@
 # Modular Data Availability Backend (`@al-ft/midgard-da`) and Publish-Before-Commit
 
-Accepted on 2026-12-02. Updated for committee blobs on 2026-12-11.
+Accepted on 2026-12-02. Updated for committee blobs on 2026-12-11. The local Preprod candidate below groups proofs for an ordered append.
 
 Related:
 - [One pooled bond backs the whole DA committee](da-committee-bond-pool.md) *(amended: `RemoveUnavailableBlockAfterTimeout` + `DA slash` may execute on any challenged node in the state queue, not only the queue head)*
@@ -48,7 +48,9 @@ pub type StateQueueNode {
 
 ### 2. Parameterized withdraw-zero `da_verifier` in `state_queue_yields.commit`
 
-`state_queue_yields.commit` is parameterized by `da_verifier_script_hash: ScriptHash` and requires a zero-valued withdrawal from `Script(da_verifier_script_hash)` whose redeemer matches the shared envelope:
+`state_queue_yields.commit` is parameterized by `da_verifier_script_hash: ScriptHash` and requires a zero-valued withdrawal from `Script(da_verifier_script_hash)` whose redeemer is a list of one through four proof envelopes. A single header still requires a one-element list. This changes the withdrawal data for both DA schemes. Rebuild and publish the deployment and its reference scripts together before sending these transactions.
+
+Each item has this shape.
 
 ```aiken
 pub type DaVerifierRedeemer {
@@ -58,7 +60,9 @@ pub type DaVerifierRedeemer {
 }
 ```
 
-`state_queue_yields.commit` pins `redeemer.header_hash == new_header_hash` and `redeemer.da_commitment == new_node.da_commitment`, keeping the parameter DAG strictly acyclic (`da_verifier` needs no `state_queue_policy_id`):
+`state_queue_yields.commit` starts at `new_block_output_index`. It matches each proof's header hash and commitment to that queue node in order, follows the links and accounts for every minted node token. The last link is empty. The verifier needs no queue policy ID.
+
+Only the first node takes due user events. When its interval reaches the commit time T, the same operator may append ordinary L2 successors at that slot. These cover (T, T], each with a nonempty transaction set and its own parent hash, state transition, DA commitment, fees and challenge rights. They share a Cardano transaction and may have equal timestamps. Identify a node by its header hash and outref. A later correction can preserve part of the append. Merges still process one header at a time.
 
 - **`committee_da_verifier`**: decodes `proof` as `(CommitmentV1, da_params_ref_input_index, pool_ref_input_index, signatures)`, verifies canonical `CommitmentV1` bound to `hub_oracle_policy_id` and `header_hash`, pins `commitment_hash_v1(commitment) == da_commitment`, verifies strictly-ascending packed 65-byte Ed25519 witnesses (`>= da_threshold`) against `DaParamsDatum.committee`, and requires `DA bond pool` to be `Bonded` with `backing >= da_bond_lovelace` — all in one L1 transaction.
 - **`celestia_da_verifier` (Phase 1)**: parameterized by `celestia_authority: VerificationKeyHash`, verifies structural validity (`bytearray.length(header_hash) == 28`, `bytearray.length(da_commitment) == 40`, and big-endian `celestia_height > 0`) and requires `celestia_authority` in `tx.extra_signatories` (`required_signers`), with no `DA bond pool` and no `Availability challenge`. A future Phase 2 Blobstream/ZK light-client verifier swaps in solely by changing `da_verifier_script_hash` at deployment time with zero changes to `state-queue.ak`.
@@ -66,6 +70,14 @@ pub type DaVerifierRedeemer {
 ### 3. Amendment to `da-committee-bond-pool.md`: non-head `RemoveUnavailableBlockAfterTimeout`
 
 `RemoveUnavailableBlockAfterTimeout` + `DA slash` may execute on **any** challenged node in the state queue (pruning its descendants first, then removing the target node against its predecessor — root or prior block node — matching `RemoveFraudulentBlockHeader`), rather than stalling up to 7 days until the withheld block reaches the queue head.
+
+#### An open challenge on a removed node
+
+A correction may remove a descendant with its own pending challenge. A fraud correction can also remove a challenged node directly. In both cases the queue burn and the challenge terminal update form one Cardano transaction. The terminal retains the same NFT, assets, challenger, response deadline and settlement cursor. Its `detached` field changes from false to true. The availability spending validator authenticates the queue policy through the terminal's deployment Hub and requires the corresponding header burn. The queue validator requires the detached terminal output whenever it removes a node with a live challenge, except for the unavailable target settled by its own timeout.
+
+The record and tranches stay live. Tranches settle in order under their original deadlines. After the last settlement, Close consumes only the record and terminal, burns both NFTs and pays the original challenger the remaining reserve plus record rent less the bounded close fee. The detached close never spends the DA pool. A separate queue entry with the same header hash has its own challenge asset name. Clients select the original detached challenge by both identifiers.
+
+This candidate changes the terminal datum, the availability spending redeemer and the fraud-removal yield's parameters. Use a fresh deployment with matching scripts, manifest and clients. Existing deployments retain the contract version they published.
 
 ### 4. Publishing and reading block data
 

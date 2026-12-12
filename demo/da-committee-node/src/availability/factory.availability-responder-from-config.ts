@@ -159,7 +159,7 @@ export const availabilityResponderFromConfig = async (
           (headerHash) =>
             readChallengeQueueOutputs(facts, provider, headerHash),
           (skipped) => {
-            // A stranded record stays on L1 for good; report it once.
+            // Report a skipped record only once while its outref persists.
             const key = `${skipped.outRef}:${skipped.reason}`;
             if (reportedSkips.has(key)) return;
             reportedSkips.add(key);

@@ -56,6 +56,10 @@ export const selectWatcherAvailabilityAction = (
     snapshot.correctionLock.datum,
     SDK.CorrectionLockDatum,
   );
+  // The authenticated detached pair settles independently of the queue
+  // and of any further correction. It can never start another removal.
+  if (snapshot.terminalDatum?.detached)
+    return settleOrClose(snapshot, inclusiveValidityLower);
   if (lock !== "Idle") {
     // A live removal prunes every later queue node, so no other header needs
     // (or can safely take) an availability step until it finishes.
@@ -91,13 +95,25 @@ export const selectWatcherAvailabilityAction = (
     if (openDeadlinePassedAt(binding.blockTime, openWindow)) return null;
     return { action: "open" };
   }
+  return settleOrClose(snapshot, inclusiveValidityLower, {
+    name: challenge.Challenged.challenge_asset_name,
+    commitment: binding.daCommitment,
+  });
+};
+
+const settleOrClose = (
+  snapshot: SDKDa.DaAvailabilityChallengeSnapshot,
+  inclusiveValidityLower: bigint,
+  attached?: { name: string; commitment: string },
+): WatcherAvailabilityAction | null => {
   const record = snapshot.recordDatum;
   if (record === undefined || snapshot.record === undefined)
     throw new Error("Challenged availability header has no challenge record");
   if (
-    record.challenge_asset_name !== challenge.Challenged.challenge_asset_name ||
-    SDKDa.daAvailabilityCommitmentHash(record.commitment) !==
-      binding.daCommitment
+    attached !== undefined &&
+    (record.challenge_asset_name !== attached.name ||
+      SDKDa.daAvailabilityCommitmentHash(record.commitment) !==
+        attached.commitment)
   )
     throw new Error(
       "Challenge record differs from the queue node's Challenged status",
@@ -110,7 +126,10 @@ export const selectWatcherAvailabilityAction = (
     BigInt(record.commitment.tranche_descriptors.length)
   ) {
     return {
-      action: terminal.has_timed_out_tranche ? "timeout" : "close",
+      action:
+        terminal.has_timed_out_tranche && !terminal.detached
+          ? "timeout"
+          : "close",
       challengeAssetName: record.challenge_asset_name,
     };
   }

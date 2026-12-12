@@ -37,7 +37,9 @@ export const stubRunner = async (
         collateralOutRefs: [],
         expectedOutRefs: [],
         validUntilSlot: 1,
-        completesWorkflow: operation.completesWorkflow ?? false,
+        completesWorkflow:
+          operation.completesWorkflow ??
+          (operation.action === "close" || operation.action === "remove"),
       },
       now,
     );

@@ -317,7 +317,9 @@ export const buildWatcherAvailabilityOperation = async (
                 ...resources,
                 record: required(snapshot.record, "challenge record"),
                 terminal: required(snapshot.terminal, "terminal accumulator"),
-                queue: required(snapshot.queue, "queue").utxo,
+                ...(snapshot.terminalDatum?.detached
+                  ? {}
+                  : { queue: required(snapshot.queue, "queue").utxo }),
               },
             ),
           )
@@ -332,6 +334,9 @@ export const buildWatcherAvailabilityOperation = async (
         ...(snapshot.descendant === undefined
           ? {}
           : { descendant: snapshot.descendant.utxo }),
+        ...(snapshot.descendantTerminal === undefined
+          ? {}
+          : { descendantTerminal: snapshot.descendantTerminal }),
         challengeAssetName: required(
           action.challengeAssetName,
           "challenge identity",
@@ -370,7 +375,7 @@ export const buildWatcherAvailabilityOperation = async (
       const removal = {
         ...removalTarget,
         feeLovelace,
-        feeFunding: funds.funding,
+        feeFunding: required(funds.spending.at(-1), "removal fee funding"),
       };
       return (
         await Effect.runPromise(

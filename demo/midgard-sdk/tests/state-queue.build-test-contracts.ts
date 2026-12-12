@@ -176,6 +176,7 @@ export const buildTestContracts = async (
         base.activeOperators.policyId,
         base.retiredOperators.policyId,
         base.fraudProof.policyId,
+        someAvailabilityPolicy,
       ],
     ),
   );

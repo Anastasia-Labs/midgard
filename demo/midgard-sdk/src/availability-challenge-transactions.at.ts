@@ -112,6 +112,8 @@ export type DaAvailabilityChallengeSnapshot = {
   /** The queue element (root or block node) whose `next` points to `headerHash`. */
   readonly predecessor?: StateQueueUTxO;
   readonly descendant?: StateQueueUTxO;
+  /** The immediate descendant’s terminal, when it has an open challenge. */
+  readonly descendantTerminal?: UTxO;
   readonly correctionLock: UTxO;
   readonly terminal?: UTxO;
   readonly terminalDatum?: Availability.DaAvailabilityTerminalAccumulatorDatum;
@@ -161,7 +163,8 @@ export type CloseDaAvailabilityChallengeParams =
   DaAvailabilityTransactionResources & {
     readonly record: UTxO;
     readonly terminal: UTxO;
-    readonly queue: UTxO;
+    /** Omit exactly when the terminal has been detached by queue removal. */
+    readonly queue?: UTxO;
   };
 
 export type DaAvailabilityRemovalParams = DaAvailabilityTransactionResources & {
@@ -173,6 +176,8 @@ export type DaAvailabilityRemovalParams = DaAvailabilityTransactionResources & {
    */
   readonly predecessor?: UTxO;
   readonly descendant?: UTxO;
+  /** Required only when pruning a descendant with an open challenge. */
+  readonly descendantTerminal?: UTxO;
   readonly correctionLock: UTxO;
   readonly challengeAssetName: string;
   readonly headerHash: string;

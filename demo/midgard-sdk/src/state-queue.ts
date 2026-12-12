@@ -11,6 +11,7 @@ export {
   type StateQueueOutputProblem,
   type StateQueueOutputValue,
 } from "./state-queue.decode-state-queue-output.js";
+export { removedDaAvailabilityTerminalUnit } from "./state-queue.detach-terminal.js";
 export {
   type EmulatorStateQueueCommitBlockHeaderParams,
   type EmulatorStateQueueRemoveFraudulentBlocksLinkHeaderParams,

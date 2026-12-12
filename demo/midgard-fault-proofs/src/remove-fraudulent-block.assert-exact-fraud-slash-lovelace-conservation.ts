@@ -306,7 +306,9 @@ export const STATE_QUEUE_REMOVE_REFERENCE_SCRIPT_NAMES = [
 export type RemoveFraudulentBlockReferenceScriptName =
   (typeof REMOVE_FRAUDULENT_BLOCK_REFERENCE_SCRIPT_NAMES)[number];
 
-export type ReferenceScriptName = RemoveFraudulentBlockReferenceScriptName;
+export type ReferenceScriptName =
+  | RemoveFraudulentBlockReferenceScriptName
+  | "availabilityChallengeSpend";
 
 export type DeploymentScriptName =
   | ReferenceScriptName

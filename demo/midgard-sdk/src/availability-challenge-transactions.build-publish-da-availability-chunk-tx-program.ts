@@ -138,13 +138,13 @@ export const buildPublishDaAvailabilityChunkTxProgram = (
 /**
  * Authenticates a challenge record (the DACH token and exactly
  * `challenge_record_lovelace` at the availability address, with a canonical
- * record datum for this deployment) and, when given, the terminal accumulator
+ * record datum for this deployment) and the terminal accumulator
  * it binds.
  */
 export const challenged = (
   d: DaAvailabilityDeployment,
   record: UTxO,
-  terminal?: UTxO,
+  terminal: UTxO,
 ) => {
   const r = recordDatum(record, d);
   if (r.commitment.deployment_identity !== d.hubOraclePolicyId)
@@ -154,25 +154,23 @@ export const challenged = (
   ]);
   if (record.assets.lovelace !== d.parameters.challenge_record_lovelace)
     fail("Challenge record must hold exactly challenge_record_lovelace");
-  if (terminal) {
-    const t = terminalDatum(terminal);
-    auth(terminal, record.address, [
-      d.contracts.availabilityChallenge.policyId +
-        Availability.daAvailabilityTerminalAccumulatorAssetName(
-          r.challenge_asset_name,
-        ),
-    ]);
-    if (
-      t.challenge_asset_name !== r.challenge_asset_name ||
-      t.header_hash !== r.commitment.header_hash ||
-      t.deployment_identity !== r.commitment.deployment_identity ||
-      t.challenger !== r.challenger ||
-      t.response_deadline !== r.response_deadline ||
-      t.remaining_challenger_lovelace !== terminal.assets.lovelace
-    )
-      fail("Terminal accumulator does not authenticate the challenge record");
-  }
-  return r;
+  const t = terminalDatum(terminal);
+  auth(terminal, record.address, [
+    d.contracts.availabilityChallenge.policyId +
+      Availability.daAvailabilityTerminalAccumulatorAssetName(
+        r.challenge_asset_name,
+      ),
+  ]);
+  if (
+    t.challenge_asset_name !== r.challenge_asset_name ||
+    t.header_hash !== r.commitment.header_hash ||
+    t.deployment_identity !== r.commitment.deployment_identity ||
+    t.challenger !== r.challenger ||
+    t.response_deadline !== r.response_deadline ||
+    t.remaining_challenger_lovelace !== terminal.assets.lovelace
+  )
+    fail("Terminal accumulator does not authenticate the challenge record");
+  return { record: r, terminal: t };
 };
 
 /** The queue node's challenge marker is exactly the `Challenged` the record implies. */
@@ -202,10 +200,9 @@ export const buildSettleDaAvailabilityTrancheTxProgram = (
 ) =>
   effect(async () => {
     p = alignResources(lucid, p);
-    const r = challenged(d, p.record, p.terminal),
+    const { record: r, terminal: term } = challenged(d, p.record, p.terminal),
       t = trancheDatum(p.thread);
     authenticateCarrier(d, p.thread, t, p.carrier);
-    const term = terminalDatum(p.terminal);
     const plan = Availability.planDaAvailabilitySettlement({
       commitment: r.commitment,
       terminalAccumulator: term,

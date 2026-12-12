@@ -86,6 +86,26 @@ reserve. The check excludes collateral and reservations from every deployment in
 the shared journal; a longer queue can require additional funds before timeout
 proceeds.
 
+## Settling after queue removal
+
+An earlier timeout or a fraud correction can remove a challenged header
+before its own response deadline. The removal transaction marks the
+challenge terminal as detached and preserves its balance. Retain the
+original challenge asset name from the Open transaction.
+
+Pass both `--header-hash` and `--detached-challenge-asset-name` to
+`status` to inspect the detached record. The asset name is the 32-byte
+DACH token name in lowercase hexadecimal, without the policy ID.
+The same header hash alone can identify a later queue entry.
+
+Use those same two identifiers for `settle` and `close`. Finish each
+tranche in order, respecting the existing response deadline. Once all
+tranches settle, `close` returns the remaining reserve and record rent
+less the close fee to the original challenger, including when a tranche
+expired. The detached workflow needs collateral and no removal funding.
+It never debits the pool. The `timeout` command also chooses `close`
+for a fully settled detached challenge.
+
 ## Challenging from any wallet
 
 `open` needs a challenger-owned funding input (covering bond, record, fee, and

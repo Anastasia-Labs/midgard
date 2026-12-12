@@ -56,6 +56,7 @@ import {
   referenceScriptOutRefs,
   requireStateQueueHeaderHash,
   resolveReferenceScripts,
+  resolveRemovedTerminal,
 } from "./remove-fraudulent-block.load-state-queue-topology.js";
 import { makeStateQueueRemoveMintRedeemer } from "./remove-fraudulent-block.make-state-queue-remove-mint-redeemer.js";
 import {
@@ -237,11 +238,13 @@ export const buildRemoveFraudulentBlock = async ({
     );
   }
 
-  const referenceScripts = await resolveReferenceScripts({
-    lucid,
-    deploymentInfo: parsedDeploymentInfo,
-    requireReferenceScripts,
-  });
+  const referenceScripts = {
+    ...(await resolveReferenceScripts({
+      lucid,
+      deploymentInfo: parsedDeploymentInfo,
+      requireReferenceScripts,
+    })),
+  };
   signer.selectWallet(lucid);
 
   const fraudProofAssetName = contracts.fraudCategoryId + headerHash;
@@ -391,6 +394,14 @@ export const buildRemoveFraudulentBlock = async ({
       }),
     );
     const removedHeaderHash = await requireStateQueueHeaderHash(removed);
+    const witness = await resolveRemovedTerminal({
+      lucid,
+      network,
+      deploymentInfo: parsedDeploymentInfo,
+      removed,
+    });
+    if (witness !== undefined)
+      referenceScripts.availabilityChallengeSpend = witness.reference;
     const removedHeader = await Effect.runPromise(
       getHeaderFromStateQueueDatum(removed.datum),
     );
@@ -485,64 +496,47 @@ export const buildRemoveFraudulentBlock = async ({
         txLayout = layout;
       },
     });
+    const removal = {
+      additionalInputs,
+      validFrom: txValidFrom,
+      validTo: txValidTo,
+      fraudulentOperator,
+      fraudulentBlocksHeaderHash: headerHash,
+      fraudProofRefInput: fraudProofUtxo,
+      fraudProofPolicyId: contracts.fraudProofPolicyId,
+      hubOracleRefInput: hubOracleUtxo,
+      correctionLockInput,
+      correctionLockSpendingScript: contracts.correctionLockSpendingScript,
+      additionalRefInputs: slashingPlan.additionalRefInputs,
+      slashing,
+      stateQueueSpendingScript: contracts.stateQueueSpendingScript,
+      stateQueueMintingScript: contracts.stateQueueMintingScript,
+      referenceScripts,
+      removedTerminal: witness?.terminal,
+      yieldWitness: {
+        referenceInput: referenceScripts.stateQueueFraudRemovalWithdraw,
+        script: contracts.stateQueueFraudRemovalWithdrawalScript,
+      },
+      stateQueueMintRedeemer,
+    };
     const tx =
       kind === "remove-successor"
         ? incompleteRemoveFraudulentBlocksLinkTxProgram(
             lucid,
             stateQueueConfig,
             {
+              ...removal,
               fraudulentBlockUTxO: anchor,
               removedBlockUTxO: removed,
-              additionalInputs,
-              validFrom: txValidFrom,
-              validTo: txValidTo,
-              fraudulentOperator,
-              fraudulentBlocksHeaderHash: headerHash,
-              fraudProofRefInput: fraudProofUtxo,
-              fraudProofPolicyId: contracts.fraudProofPolicyId,
-              hubOracleRefInput: hubOracleUtxo,
-              correctionLockInput,
-              correctionLockSpendingScript:
-                contracts.correctionLockSpendingScript,
-              additionalRefInputs: slashingPlan.additionalRefInputs,
-              slashing,
-              stateQueueSpendingScript: contracts.stateQueueSpendingScript,
-              stateQueueMintingScript: contracts.stateQueueMintingScript,
-              referenceScripts,
-              yieldWitness: {
-                referenceInput: referenceScripts.stateQueueFraudRemovalWithdraw,
-                script: contracts.stateQueueFraudRemovalWithdrawalScript,
-              },
-              stateQueueMintRedeemer,
             },
           )
         : incompleteRemoveLastFraudulentBlockHeaderTxProgram(
             lucid,
             stateQueueConfig,
             {
+              ...removal,
               anchorUTxO: anchor,
               fraudulentBlockUTxO: removed,
-              additionalInputs,
-              validFrom: txValidFrom,
-              validTo: txValidTo,
-              fraudulentOperator,
-              fraudulentBlocksHeaderHash: headerHash,
-              fraudProofRefInput: fraudProofUtxo,
-              fraudProofPolicyId: contracts.fraudProofPolicyId,
-              hubOracleRefInput: hubOracleUtxo,
-              correctionLockInput,
-              correctionLockSpendingScript:
-                contracts.correctionLockSpendingScript,
-              additionalRefInputs: slashingPlan.additionalRefInputs,
-              slashing,
-              stateQueueSpendingScript: contracts.stateQueueSpendingScript,
-              stateQueueMintingScript: contracts.stateQueueMintingScript,
-              referenceScripts,
-              yieldWitness: {
-                referenceInput: referenceScripts.stateQueueFraudRemovalWithdraw,
-                script: contracts.stateQueueFraudRemovalWithdrawalScript,
-              },
-              stateQueueMintRedeemer,
             },
           );
     const feeBoundTx =
@@ -648,6 +642,10 @@ export const buildRemoveFraudulentBlock = async ({
     return {
       transaction: finishStep(signed, {
         referenceScriptCandidates: [
+          {
+            role: "availability-challenge-spend",
+            utxo: referenceScripts.availabilityChallengeSpend,
+          },
           {
             role: "correction-lock-spend",
             utxo: referenceScripts?.correctionLockSpend,

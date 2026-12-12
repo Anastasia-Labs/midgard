@@ -1035,9 +1035,19 @@ list of blob hashes and lengths in a block manifest. PostgreSQL holds the
 manifest. The files live under `DA_BLOB_STORE_PATH`. Keep both stores when
 moving a node. A database backup alone cannot restore the block bytes.
 
-For a committee deployment the sequencer verifies member attestations
-against the block commitment and collects the configured threshold before
-submitting the commit. The L1 DA verifier checks the proof.
+A single commit can append up to four consecutive headers. The first
+covers the L1 event interval. Later headers contain ordinary L2 transactions
+at the same slot and start from the preceding state root. The sequencer
+measures each selection against its own DA and execution limits. The
+128-blob early network allowance is shared across the append. A closed
+cut earns compression credit only when the final bytes match its digest.
+
+Each header needs its own committee threshold before submission. The L1
+verifier consumes the proofs in output order, including the one-element
+case. A single signed transaction identifies the pending group. Journal
+entries retain each child index and parent output so a restart can resume
+at a partially applied prefix. Challenge and merge remain per header.
+See the [wire and timing rules](../../docs/midgard/decisions/modular-da-backend.md).
 
 A reader asks for `manifest-by-header`, then `blob-by-id` for each missing
 blob. The SHA-256 of each encoded blob identifies it. Replay uses the

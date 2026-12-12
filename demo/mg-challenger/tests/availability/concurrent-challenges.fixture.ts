@@ -36,6 +36,8 @@ const io = vi.hoisted(() => ({
   lucidInstances: [] as object[],
   pool: vi.fn<(...args: any[]) => any>(),
   snapshot: vi.fn<(...args: any[]) => any>(),
+  detachedSnapshots:
+    vi.fn<() => Promise<readonly SDKDa.DaAvailabilityChallengeSnapshot[]>>(),
   attestedCommitment: vi.fn<(...args: any[]) => any>(),
   run: vi.fn<(...args: any[]) => any>(),
   opens: [] as { validFrom: bigint; validTo: bigint }[],
@@ -223,6 +225,7 @@ vi.mock("../../src/availability/observation.js", () => ({
     return {
       pool: io.pool,
       snapshot: io.snapshot,
+      detachedSnapshots: io.detachedSnapshots,
       attestedCommitment: io.attestedCommitment,
       workflowRelease: io.workflowRelease,
       operation: io.operation,
@@ -256,6 +259,7 @@ beforeEach(() => {
   journalPath = join(directory, "journal.sqlite");
   io.pool.mockReset().mockResolvedValue(undefined);
   io.snapshot.mockReset();
+  io.detachedSnapshots.mockReset().mockResolvedValue([]);
   io.attestedCommitment.mockReset();
   io.utxos = [];
   io.sourceSignals = [];

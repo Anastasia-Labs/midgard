@@ -192,6 +192,8 @@ type EmulatorStateQueueRemoveLastFraudulentBlockHeaderCommonParams = {
   hubOracleRefInput: UTxO;
   correctionLockInput: CorrectionLockUTxO;
   correctionLockSpendingScript: Script;
+  /** Required when the node whose NFT burns still has an open DA challenge. */
+  removedTerminal?: UTxO;
   additionalRefInputs?: readonly UTxO[];
   stateQueueSpendingScript: Script;
   stateQueueMintingScript: Script;
@@ -217,6 +219,8 @@ type EmulatorStateQueueRemoveFraudulentBlocksLinkParams = {
   hubOracleRefInput: UTxO;
   correctionLockInput: CorrectionLockUTxO;
   correctionLockSpendingScript: Script;
+  /** Required when the node whose NFT burns still has an open DA challenge. */
+  removedTerminal?: UTxO;
   additionalRefInputs?: readonly UTxO[];
   stateQueueSpendingScript: Script;
   stateQueueMintingScript: Script;
@@ -231,6 +235,7 @@ export type EmulatorStateQueueRemoveFraudulentBlocksLinkHeaderParams =
 
 export type StateQueueRemoveReferenceScriptUTxOs = {
   readonly correctionLockSpend?: UTxO;
+  readonly availabilityChallengeSpend?: UTxO;
   readonly stateQueueSpend?: UTxO;
   readonly stateQueueMint?: UTxO;
   readonly activeOperatorsSpend?: UTxO;

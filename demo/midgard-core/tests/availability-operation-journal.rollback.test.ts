@@ -275,6 +275,53 @@ describe("a foreign terminal's release stays reversible until it is final", () =
 });
 
 describe("a rewound Open or terminal step restores its header's workflow", () => {
+  it("binds a Close and its undo to the Open it actually spent", () => {
+    const journal = openAvailabilityOperationJournal(path());
+    try {
+      const lease = journal.acquire("actor", "owner", 0, 1_000);
+      const confirm = (step: AvailabilityOperationIntent) => {
+        journal.persist(lease, step, 1);
+        journal.transition(lease, step.id, "confirmed", "10:aa", null, 2);
+      };
+      const close = (open: string) =>
+        intent(`close-${open}`, {
+          action: "close",
+          completesWorkflow: true,
+          spentOutRefs: [`${open}#1`, `terminal-${open}#0`],
+        });
+
+      confirm(intent("old"));
+      confirm(intent("new"));
+      confirm(close("old"));
+      expect(journal.workflows("actor")).toHaveLength(1);
+      confirm(close("new"));
+      expect(journal.workflows("actor")).toEqual([]);
+      journal.rewind(lease, "close-old", "rolled back", 3);
+      expect(journal.workflows("actor")).toEqual([]);
+      journal.rewind(lease, "close-new", "rolled back", 4);
+      expect(journal.workflows("actor")).toHaveLength(1);
+    } finally {
+      journal.close();
+    }
+  });
+
+  it("does not create a workflow when a helper's Close rewinds", () => {
+    const journal = openAvailabilityOperationJournal(path());
+    try {
+      const lease = journal.acquire("actor", "owner", 0, 1_000);
+      journal.persist(
+        lease,
+        intent("close", { action: "close", completesWorkflow: true }),
+        1,
+      );
+      journal.transition(lease, "close", "confirmed", "10:aa", null, 2);
+      journal.rewind(lease, "close", "rolled back", 3);
+      expect(journal.workflows("actor")).toEqual([]);
+    } finally {
+      journal.close();
+    }
+  });
+
   it.each([
     ["terminal Remove", "remove"],
     ["Open", "open"],

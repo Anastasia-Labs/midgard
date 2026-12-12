@@ -41,6 +41,7 @@ const parameters = SDK.daAvailabilityParameters({
 });
 
 const deployment = {
+  hubOraclePolicyId: "11".repeat(28),
   contracts: {
     availabilityChallenge: {
       policyId: AVAILABILITY_POLICY,
@@ -53,7 +54,7 @@ const deployment = {
 } as unknown as SDK.DaAvailabilityDeployment;
 
 /** A challenge record over `headerByte`'s header, opened at `openedAt`. */
-const challengeRecord = (headerByte: string, openedAt: bigint) =>
+const challengePlan = (headerByte: string, openedAt: bigint) =>
   SDK.buildDaAvailabilityChallengeDatumPlan({
     commitment: SDK.buildDaAvailabilityCommitment({
       deploymentIdentity: "11".repeat(28),
@@ -68,7 +69,10 @@ const challengeRecord = (headerByte: string, openedAt: bigint) =>
     challenger: "aa".repeat(28),
     openedAt,
     parameters,
-  }).record;
+  });
+
+const challengeRecord = (headerByte: string, openedAt: bigint) =>
+  challengePlan(headerByte, openedAt).record;
 
 const recordUtxo = (
   record: SDK.DaAvailabilityChallengeRecord,
@@ -263,8 +267,40 @@ describe("availability responder challenge discovery", () => {
     expect(snapshotMock).not.toHaveBeenCalled();
   });
 
-  // A timeout or fraud removal can prune a Challenged descendant; its record
-  // then stays at the availability address for good with no node to answer.
+  it("selects an authenticated detached pair by its challenge asset without a queue", async () => {
+    const { record, terminalAccumulator } = challengePlan("41", 1_000n);
+    const opened = recordUtxo(record, "31");
+    const terminalDatum = { ...terminalAccumulator, detached: true };
+    const unit =
+      AVAILABILITY_POLICY +
+      SDK.daAvailabilityTerminalAccumulatorAssetName(
+        record.challenge_asset_name,
+      );
+    const terminal = {
+      ...opened,
+      outputIndex: 1,
+      assets: {
+        lovelace: terminalDatum.remaining_challenger_lovelace,
+        [unit]: 1n,
+      },
+      datum: SDK.encodeDaAvailabilityTerminalAccumulatorDatum(terminalDatum),
+    };
+    snapshotMock.mockResolvedValue({
+      ...snapshotOf(opened, record),
+      queue: undefined,
+      terminal,
+      terminalDatum,
+    });
+    const { challenges, skipped } = await discover([opened, terminal]);
+    expect(skipped).toEqual([]);
+    expect(challenges).toMatchObject([
+      { record: { utxo: opened }, terminal: { datum: terminalDatum } },
+    ]);
+    expect(challenges[0]!.queue).toBeUndefined();
+    expect(snapshotMock.mock.calls[0]![3]).toBe(record.challenge_asset_name);
+  });
+
+  // Absence of the queue alone cannot authorize detached settlement.
   it("skips a stranded record whose state-queue node is gone and still finds the live challenge", async () => {
     const stranded = challengeRecord("41", 1_000n);
     const live = challengeRecord("42", 9_000n);

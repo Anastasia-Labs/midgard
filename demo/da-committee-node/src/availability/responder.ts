@@ -18,7 +18,7 @@ export type AvailabilityResponderChallenge = Readonly<{
     readonly utxo: UTxO;
     readonly datum: SDK.DaAvailabilityTerminalAccumulatorDatum;
   };
-  queue: UTxO;
+  queue?: UTxO;
   tranches: readonly {
     readonly utxo: UTxO;
     readonly datum: SDK.DaAvailabilityTrancheDatum;
@@ -180,11 +180,15 @@ export class AvailabilityResponder {
     if (reconciled !== "ready")
       return { challenges: 0, status: "held", detail: reconciled.held };
     const challenges = [...(await this.deps.discover())].sort((a, b) =>
-      a.record.datum.response_deadline < b.record.datum.response_deadline
-        ? -1
-        : a.record.datum.response_deadline > b.record.datum.response_deadline
+      a.terminal.datum.detached !== b.terminal.datum.detached
+        ? a.terminal.datum.detached
           ? 1
-          : 0,
+          : -1
+        : a.record.datum.response_deadline < b.record.datum.response_deadline
+          ? -1
+          : a.record.datum.response_deadline > b.record.datum.response_deadline
+            ? 1
+            : 0,
     );
     const missedDeadlines: AvailabilityResponderMissedDeadline[] = [];
     const withMissed = (
@@ -219,6 +223,7 @@ export class AvailabilityResponder {
           continue;
         }
         if (action === undefined) {
+          if (challenge.terminal.datum.detached) continue;
           deferred ??= {
             ...base,
             status: "unavailable",
@@ -270,7 +275,7 @@ export class AvailabilityResponder {
       terminal.next_tranche_index ===
       BigInt(record.commitment.tranche_descriptors.length)
     ) {
-      return terminal.has_timed_out_tranche
+      return terminal.has_timed_out_tranche && !terminal.detached
         ? undefined
         : { kind: "close", challenge };
     }
@@ -287,6 +292,12 @@ export class AvailabilityResponder {
       return { kind: "settle", challenge, tranche: nextTranche };
     }
     const now = BigInt(this.deps.now());
+    // A discarded block needs no publication. Wait for its active
+    // tranche to expire, then recover the unspent publication budget.
+    if (terminal.detached)
+      return now >= record.response_deadline
+        ? { kind: "settle", challenge, tranche: nextTranche }
+        : undefined;
     if (now >= record.response_deadline) return "deadline_passed";
     const payload = await this.deps.payload(record.commitment);
     if (payload === undefined) return undefined;

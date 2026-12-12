@@ -7,7 +7,8 @@ import {
 import type { FactStore } from "@al-ft/midgard-l1-follower";
 import type { FollowerRawReads } from "@al-ft/midgard-replica/l1-follower";
 import type { WatcherAuthenticatedStateQueueObservation } from "@al-ft/midgard-replica/state-queue";
-import type { DaAvailabilityReadScope } from "@al-ft/midgard-sdk/da";
+import * as SDKDa from "@al-ft/midgard-sdk/da";
+import { CML, coreToTxOutput, type UTxO } from "@lucid-evolution/lucid";
 
 import { required } from "../l1-follower/fault-proof-l1-source.chain.js";
 
@@ -54,7 +55,7 @@ export const settleAll = async <T>(
 export const readAtPoint = async <T>(
   l1: WatcherAvailabilityL1,
   point: FraudProofRawL1Point,
-  scope: DaAvailabilityReadScope | undefined,
+  scope: SDKDa.DaAvailabilityReadScope | undefined,
   read: () => Promise<T>,
 ): Promise<T> => {
   scope?.assertCurrent();
@@ -105,4 +106,60 @@ export const unitHistoryTransactions = async (
       rawTransactionAt(reads, txHash, inclusionPoint, minimumConfirmationDepth),
     ),
   );
+};
+
+export const readAvailabilityAddress = async (
+  reads: FollowerRawReads,
+  observation: WatcherAuthenticatedStateQueueObservation,
+  address: string,
+): Promise<UTxO[]> => {
+  const point = observationPoint(observation);
+  const raw = required(await reads.addressUtxosAtPoint(address, point));
+  return raw.map((output) => {
+    const [txHash, index] = output.outRef.split("#");
+    return {
+      ...coreToTxOutput(CML.TransactionOutput.from_cbor_hex(output.outputCbor)),
+      txHash: txHash!,
+      outputIndex: Number(index),
+    };
+  });
+};
+
+export const readAvailabilitySnapshots = (
+  reads: FollowerRawReads,
+  deployment: SDKDa.DaAvailabilityDeployment,
+  observation: WatcherAuthenticatedStateQueueObservation,
+) => {
+  const { contracts } = deployment;
+  const address = (value: string) =>
+    readAvailabilityAddress(reads, observation, value);
+  const availability = address(
+    contracts.availabilityChallenge.spendingScriptAddress,
+  );
+  // An empty detached scan on a quiet queue needs only the availability address.
+  const load = async () => {
+    const [availabilityUtxos, stateQueueUtxos, correctionLockUtxos, poolUtxos] =
+      await settleAll([
+        availability,
+        address(contracts.stateQueue.spendingScriptAddress),
+        address(contracts.correctionLock.spendingScriptAddress),
+        address(contracts.daBondPool.spendingScriptAddress),
+      ]);
+    return {
+      read: SDKDa.createDaAvailabilityChallengeSnapshotReader(deployment, {
+        availabilityUtxos,
+        stateQueueUtxos,
+        correctionLockUtxos,
+        poolUtxos,
+      }),
+      headers: new Map(
+        observation.finalizedHeaders.map((header) => [
+          header.headerHash,
+          header,
+        ]),
+      ),
+    };
+  };
+  let indexed: ReturnType<typeof load> | undefined;
+  return { availability, load: () => (indexed ??= load()) };
 };

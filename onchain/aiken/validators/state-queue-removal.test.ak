@@ -347,6 +347,7 @@ test state_queue_removal_prunes_transitive_descendant_from_rotated_operator() {
   )
   state_queue_validator.remove_fraudulent_blocks_link_v1(
     state_queue_policy,
+    Some(availability_policy),
     inputs: [fraudulent_anchor, transitive_descendant],
     outputs: [continue_node(fraudulent_anchor, None)],
     mint: burn_node(descendant_header_hash),
@@ -373,6 +374,7 @@ test state_queue_removal_rejects_wrong_descendant_operator() fail {
   )
   state_queue_validator.remove_fraudulent_blocks_link_v1(
     state_queue_policy,
+    Some(availability_policy),
     inputs: [fraudulent_anchor, transitive_descendant],
     outputs: [continue_node(fraudulent_anchor, None)],
     mint: burn_node(descendant_header_hash),
@@ -400,6 +402,7 @@ test state_queue_removal_rejects_wrong_fraud_proved_anchor() fail {
   )
   state_queue_validator.remove_fraudulent_blocks_link_v1(
     state_queue_policy,
+    Some(availability_policy),
     inputs: [fraudulent_anchor, descendant],
     outputs: [continue_node(fraudulent_anchor, None)],
     mint: burn_node(descendant_header_hash),
@@ -428,6 +431,7 @@ test state_queue_removal_removes_terminal_fraud_proved_block() {
   )
   state_queue_validator.remove_last_fraudulent_block_v1(
     state_queue_policy,
+    Some(availability_policy),
     inputs: [parent, fraudulent_tail],
     outputs: [continue_node(parent, None)],
     mint: burn_node(faulty_header_hash),
@@ -455,6 +459,7 @@ test state_queue_removal_rejects_wrong_target_operator() fail {
   )
   state_queue_validator.remove_last_fraudulent_block_v1(
     state_queue_policy,
+    Some(availability_policy),
     inputs: [parent, fraudulent_tail],
     outputs: [continue_node(parent, None)],
     mint: burn_node(faulty_header_hash),
@@ -482,6 +487,7 @@ test state_queue_removal_rejects_non_terminal_target() fail {
   )
   state_queue_validator.remove_last_fraudulent_block_v1(
     state_queue_policy,
+    Some(availability_policy),
     inputs: [parent, fraudulent_non_tail],
     outputs: [continue_node(parent, Some(descendant_header_hash))],
     mint: burn_node(faulty_header_hash),
@@ -518,6 +524,7 @@ test availability_timeout_prunes_descendant_from_exact_challenged_node() {
   )
   state_queue_validator.prune_unavailable_block_descendant_v1(
     state_queue_policy,
+    Some(availability_policy),
     inputs: [unavailable_node, descendant],
     outputs: [continue_node(unavailable_node, None)],
     mint: burn_node(descendant_header_hash),
@@ -718,6 +725,7 @@ fn prune_unavailable_suffix_child(fixture: UnavailableSuffixFixture) -> Bool {
   let removed_hash = crypto.blake2b_224(builtin.serialise_data(node.header))
   state_queue_validator.prune_unavailable_block_descendant_v1(
     state_queue_policy,
+    Some(availability_policy),
     inputs: [fixture.target, fixture.descendant],
     outputs: [continue_node(fixture.target, None)],
     mint: burn_node(removed_hash),
@@ -1487,6 +1495,7 @@ fn fraud_link_removal(rewrite: fn(Output) -> Output) -> Bool {
   )
   state_queue_validator.remove_fraudulent_blocks_link_v1(
     state_queue_policy,
+    Some(availability_policy),
     inputs: [fraudulent_anchor, transitive_descendant],
     outputs: [rewrite(continue_node(fraudulent_anchor, None))],
     mint: burn_node(descendant_header_hash),
@@ -1525,6 +1534,7 @@ fn fraud_last_removal(rewrite: fn(Output) -> Output) -> Bool {
   )
   state_queue_validator.remove_last_fraudulent_block_v1(
     state_queue_policy,
+    Some(availability_policy),
     inputs: [parent, fraudulent_tail],
     outputs: [rewrite(continue_node(parent, None))],
     mint: burn_node(faulty_header_hash),
@@ -1566,6 +1576,7 @@ fn unavailable_prune(rewrite: fn(Output) -> Output) -> Bool {
   )
   state_queue_validator.prune_unavailable_block_descendant_v1(
     state_queue_policy,
+    Some(availability_policy),
     inputs: [unavailable_node, descendant],
     outputs: [rewrite(continue_node(unavailable_node, None))],
     mint: burn_node(descendant_header_hash),
@@ -2028,6 +2039,7 @@ fn bad_state_removal(
     removal_active_operators_policy,
     removal_retired_operators_policy,
     completed_fraud_policy,
+    Some(availability_policy),
     state_queue_policy,
     transaction.Transaction {
       ..transaction.placeholder,

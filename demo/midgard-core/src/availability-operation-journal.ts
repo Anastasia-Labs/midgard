@@ -30,6 +30,7 @@ export const openAvailabilityOperationJournal = (
     workflows,
     unsettledReleases,
     restoreWorkflow,
+    completeWorkflow,
     assertRetirementEvidence,
   } = availabilityJournalStorage(db);
   const assertLease = (
@@ -392,9 +393,7 @@ export const openAvailabilityOperationJournal = (
           ).run(id);
         const { actor, hubOraclePolicyId, headerHash } = record.intent;
         if (state === "confirmed" && record.intent.completesWorkflow)
-          db.prepare(
-            "UPDATE availability_operation_workflows SET retired_by = ?, release = NULL WHERE actor = ? AND deployment = ? AND header_hash = ? AND (retired_by IS NULL OR release IS NOT NULL)",
-          ).run(id, actor, hubOraclePolicyId, headerHash);
+          completeWorkflow(record.intent);
         // Re-opening cleared an earlier confirmed Open's retirement, so its row
         // stays live for the release walk to re-derive, and that Open stays.
         if (state === "expired" && record.intent.action === "open")

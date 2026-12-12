@@ -369,7 +369,9 @@ describe("30,000-UTxO StateQueue targeted lookups", () => {
       captured,
     );
     const snapshots = await Promise.all(
-      [headerHashes[1]!, targetHash, headerHashes[QUEUE_LEN]!].map(read),
+      [headerHashes[1]!, targetHash, headerHashes[QUEUE_LEN]!].map((hash) =>
+        read(hash),
+      ),
     );
     expect(assetReads).toBeLessThan(QUEUE_LEN + 128);
     expect(snapshots).toEqual([snapHead, snapInterior, snapTail]);

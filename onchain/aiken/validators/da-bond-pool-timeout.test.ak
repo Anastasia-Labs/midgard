@@ -339,6 +339,7 @@ fn terminal_input(has_timed_out_tranche: Bool) -> Input {
     response_deadline: response_deadline(),
     challenger,
     remaining_challenger_lovelace: remaining,
+    detached: False,
   }
   Input {
     output_reference: outref(1),

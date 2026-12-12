@@ -260,7 +260,41 @@ export const availabilityJournalStorage = (db: DatabaseSync) => {
         ) as AvailabilityOperationUnsettledRelease["release"],
       }));
   };
+  const completeWorkflow = (intent: AvailabilityOperationIntent): void => {
+    const { actor, hubOraclePolicyId, headerHash } = intent;
+    if (intent.action === "close") {
+      // A detached Close can land after a later Open for the same header.
+      // Every Close spends its Open's immutable record. Its only other
+      // inputs are that challenge's terminal and, while attached, its node.
+      const [open] = records(
+        `SELECT record FROM availability_operation_intents
+         WHERE actor = ? AND deployment = ? AND state != 'expired'
+           AND json_extract(record, '$.intent.action') = 'open'
+           AND json_extract(record, '$.intent.headerHash') = ?
+         ORDER BY rowid DESC LIMIT 1`,
+        actor,
+        hubOraclePolicyId,
+        headerHash,
+      );
+      if (
+        !open?.intent.expectedOutRefs.some((ref) =>
+          intent.spentOutRefs.includes(ref),
+        )
+      )
+        return;
+    }
+    db.prepare(
+      "UPDATE availability_operation_workflows SET retired_by = ?, release = NULL WHERE actor = ? AND deployment = ? AND header_hash = ? AND (retired_by IS NULL OR release IS NOT NULL)",
+    ).run(intent.id, actor, hubOraclePolicyId, headerHash);
+  };
   const restoreWorkflow = (intent: AvailabilityOperationIntent): void => {
+    if (intent.action === "close") {
+      // A permissionless Close only revives a reserve it actually released.
+      db.prepare(
+        "UPDATE availability_operation_workflows SET retired_by = NULL WHERE retired_by = ? AND release IS NULL",
+      ).run(intent.id);
+      return;
+    }
     db.prepare(
       `INSERT INTO availability_operation_workflows VALUES (?, ?, ?, NULL, NULL)
       ON CONFLICT(actor, deployment, header_hash) DO UPDATE SET retired_by = NULL, release = NULL`,
@@ -304,6 +338,7 @@ export const availabilityJournalStorage = (db: DatabaseSync) => {
     workflows,
     unsettledReleases,
     restoreWorkflow,
+    completeWorkflow,
     assertRetirementEvidence,
   };
 };

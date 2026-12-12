@@ -275,7 +275,7 @@ export const buildAvailabilityCommandTransaction = async (
         ...resources,
         record: challengeRecord(),
         terminal: terminal(),
-        queue: queue(),
+        ...(snapshot.terminalDatum?.detached ? {} : { queue: queue() }),
       }),
     );
   const lock = snapshot.correctionLock.datum
@@ -297,6 +297,7 @@ export const buildAvailabilityCommandTransaction = async (
     queue: queue(),
     predecessor: snapshot.predecessor?.utxo ?? snapshot.confirmedState.utxo,
     descendant: snapshot.descendant?.utxo,
+    descendantTerminal: snapshot.descendantTerminal,
     correctionLock: snapshot.correctionLock,
     challengeAssetName: required(
       record?.challenge_asset_name ?? lockChallenge,

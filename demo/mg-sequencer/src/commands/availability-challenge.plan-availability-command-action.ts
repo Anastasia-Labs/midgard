@@ -30,6 +30,7 @@ export type AvailabilityCommandOptions = Readonly<{
   fundingOutRef?: string;
   payloadFile?: string;
   trancheIndex?: number;
+  detachedChallengeAssetName?: string;
 }>;
 
 export const parseAvailabilityOutRef = (
@@ -73,6 +74,7 @@ export const planAvailabilityCommandAction = (
       BigInt(record.commitment.tranche_descriptors.length)
     )
       return "settle";
+    if (snapshot.terminalDatum.detached) return "close";
     if (!snapshot.terminalDatum.has_timed_out_tranche)
       throw new Error(
         "Fully answered availability challenges must close instead of timing out",

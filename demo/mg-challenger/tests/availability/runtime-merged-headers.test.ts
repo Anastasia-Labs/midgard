@@ -19,6 +19,7 @@ const follower = availabilityFollowerIo();
 const io = vi.hoisted(() => ({
   reconcile: vi.fn(),
   snapshot: vi.fn(),
+  detached: vi.fn(),
   payload: vi.fn(),
 }));
 vi.mock("@al-ft/midgard-core/availability-operation-journal", () => ({
@@ -34,6 +35,7 @@ vi.mock("@al-ft/midgard-sdk/da", async (original) => ({
   ...(await original<typeof import("@al-ft/midgard-sdk/da")>()),
   daAvailabilityOperationLimits: () => ({}),
   reconcileDaAvailabilityOperations: io.reconcile,
+  listDaAvailabilityDetachedChallenges: io.detached,
   createDaAvailabilityChallengeSnapshotReader: () => io.snapshot,
 }));
 vi.mock("@lucid-evolution/lucid", async (original) => ({
@@ -168,6 +170,7 @@ const fixture = (
 beforeEach(() => {
   follower.address.mockReset().mockResolvedValue([]);
   io.reconcile.mockReset().mockResolvedValue([]);
+  io.detached.mockReset().mockReturnValue([]);
   io.payload.mockReset().mockResolvedValue({ ok: true });
   // Stop reconciliation at the snapshot read: which headers reach it is the
   // subject, and a failed read reports the pending set as blocked.
@@ -207,6 +210,31 @@ describe("availability runtime behind an L1 merge", () => {
       ).toHaveLength(pass);
     }
     await runtime.close();
+  });
+
+  it("finds detached records without a pending header and scans the queue only when needed", async () => {
+    const watcher = await fixture(["removed"]);
+    try {
+      await watcher.reconcile(observation(1, []), false);
+      const calls = (name: string) =>
+        follower.address.mock.calls.filter(([{ address }]) => address === name);
+      expect(calls("availability")).toHaveLength(1);
+      expect(calls("queue")).toHaveLength(0);
+      io.detached.mockReturnValueOnce([
+        { headerHash: "removed", challengeAssetName: "first" },
+        { headerHash: "removed", challengeAssetName: "second" },
+      ]);
+      await watcher.reconcile(observation(2, []), false);
+      expect(io.snapshot.mock.calls).toEqual([
+        ["removed", "first"],
+        ["removed", "second"],
+      ]);
+      expect(calls("availability")).toHaveLength(2);
+      expect(calls("queue")).toHaveLength(1);
+      expect(io.payload).not.toHaveBeenCalled();
+    } finally {
+      await watcher.close();
+    }
   });
 
   it("does not defer classification or fetch public DA for a merged inclusion header", async () => {

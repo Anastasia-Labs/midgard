@@ -225,6 +225,7 @@ export const buildDaAvailabilityChallengeDatumPlan = (input: {
     response_deadline: responseDeadline,
     challenger: input.challenger,
     remaining_challenger_lovelace: terminalAccumulatorFundingLovelace,
+    detached: false,
   };
   assertCanonicalDaAvailabilityTerminalAccumulatorDatum(terminalAccumulator);
   return {

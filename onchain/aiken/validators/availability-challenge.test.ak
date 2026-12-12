@@ -390,6 +390,7 @@ fn initial_terminal_accumulator_output(
     response_deadline: opened_at + availability.small_response_window_ms_v1,
     challenger: claimant,
     remaining_challenger_lovelace: lovelace,
+    detached: False,
   }
   Output {
     address: address.from_script(availability_policy),
@@ -560,6 +561,7 @@ fn terminal_accumulator_input(
     response_deadline,
     challenger,
     remaining_challenger_lovelace: remaining_lovelace,
+    detached: False,
   }
   Input {
     output_reference: outref(output_reference_index),
@@ -591,6 +593,7 @@ fn terminal_accumulator_output(
     response_deadline,
     challenger,
     remaining_challenger_lovelace: remaining_lovelace,
+    detached: False,
   }
   Output {
     address: address.from_script(availability_policy),
@@ -1961,12 +1964,77 @@ test close_accepts_exact_distinct_terminal_outputs() {
   }
 }
 
-/// The refund index names the published node output. Refused first by
-/// `challenger_refund_output_index != state_queue_output_index`, but that check
-/// is defence in depth, not the sole guard: the refund must be an exact
-/// enterprise ADA output to the challenger, and the node output sits at the
-/// state-queue script with its block NFT, so no output can fill both roles.
-/// With the index check removed the transaction is still refused.
+/// A tranche has already expired when the queue corrects an ancestor.
+/// The correction carries the existing balance into the final refund.
+test removed_header_releases_its_settled_terminal_without_a_second_slash() {
+  let remaining = 10_000_000_000
+  let old = terminal_accumulator_input(
+    commitment(),
+    1,
+    True,
+    remaining,
+    availability.small_response_window_ms_v1,
+    3,
+  )
+  expect InlineDatum(raw) = old.output.datum
+  expect terminal_datum: availability.TerminalAccumulatorDatumV1 = raw
+  let updated: Data = availability.TerminalAccumulatorDatumV1 {
+    ..terminal_datum,
+    detached: True,
+  }
+  let carry = Output { ..old.output, datum: InlineDatum(updated) }
+  let correction = Transaction {
+    ..transaction.placeholder,
+    inputs: [old, state_queue_input_for(commitment())],
+    reference_inputs: [hub_reference_input()],
+    outputs: [carry],
+    mint: assets.from_asset(
+      state_queue_policy,
+      bytearray.concat(state_queue.block_asset_name_prefix, header_hash()),
+      -1,
+    ),
+  }
+  let close = availability.CloseChallenge {
+    yield_to_ref_input_index: 0,
+    hub_oracle_ref_input_index: 0,
+    record_input_index: 0,
+    terminal_accumulator_input_index: 1,
+    state_queue_input_index: -1,
+    state_queue_output_index: -1,
+    challenger_refund_output_index: 0,
+  }
+  let redeemer_data: Data = close
+  let refund = Transaction {
+    ..close_transaction(challenger, remaining, 0, 1),
+    inputs: [
+      record_input(challenger),
+      Input { output_reference: outref(4), output: carry },
+    ],
+    outputs: [
+      enterprise_output(
+        challenger,
+        remaining - close_fee + parameters().challenge_record_lovelace,
+      ),
+    ],
+    redeemers: [Pair(Mint(availability_policy), redeemer_data)],
+  }
+  and {
+    availability_validator.availability_challenge.spend(
+      miscellaneous_policy,
+      parameters(),
+      Some(raw),
+      availability.DetachTerminal {
+        hub_oracle_ref_input_index: 0,
+        terminal_output_index: 0,
+      },
+      old.output_reference,
+      correction,
+    ),
+    validates_close(refund, close),
+    validates_coordinate_inputs(refund, [0, 1], 0),
+  }
+}
+
 test close_rejects_challenger_refund_aliased_with_state_queue_output() fail {
   validates_close(
     close_transaction(challenger, 6_000_000_000, 4_000_000_000, 0),
