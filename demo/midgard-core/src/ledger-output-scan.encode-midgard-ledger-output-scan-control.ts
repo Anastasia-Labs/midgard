@@ -110,9 +110,7 @@ const assertSafeControlInteger = ({
   }
 };
 
-export const encodeMidgardLedgerOutputScanControl = (
-  control: MidgardLedgerOutputScanControl,
-): Buffer => {
+const validateScanControl = (control: MidgardLedgerOutputScanControl): void => {
   if (control.version !== MIDGARD_LEDGER_OUTPUT_SCAN_VERSION) {
     throw new Error("Invalid V1 ledger output scan version");
   }
@@ -207,6 +205,12 @@ export const encodeMidgardLedgerOutputScanControl = (
   ) {
     throw new Error("Invalid V1 ledger output scan reference span");
   }
+};
+
+export const encodeMidgardLedgerOutputScanControl = (
+  control: MidgardLedgerOutputScanControl,
+): Buffer => {
+  validateScanControl(control);
   return encodeCbor([
     1n,
     BigInt(control.stage),
@@ -241,8 +245,10 @@ export const isWellFormedMidgardLedgerOutputScanControl = (
   control: MidgardLedgerOutputScanControl,
 ): boolean => {
   try {
-    encodeMidgardLedgerOutputScanControl(control);
-    return true;
+    validateScanControl(control);
+    // The encoder's only additional integer bound is on lovelace. Every
+    // other integer is a safe control field or a validated frontier value.
+    return control.lovelace <= 0xffff_ffff_ffff_ffffn;
   } catch {
     return false;
   }

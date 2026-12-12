@@ -1,8 +1,8 @@
 import {
-  buildMidgardLedgerOutputProofTrace,
   decodeMidgardFieldPreimage,
   decodeMidgardInputFieldPreimage,
   decodeMidgardSpendInputItem,
+  midgardLedgerOutputProofAccepts,
 } from "@al-ft/midgard-core";
 import { deriveMidgardForcedTxFaultEvidenceMaterial } from "@al-ft/midgard-core/codec/forced";
 import {
@@ -151,9 +151,11 @@ export const resolvedOutputReplayEvents = (
  * `prepareResolvedOutputNonCanonicalEvidence` applies. */
 const outputIsCanonical = (outputIndex: number, outputCbor: Buffer) => {
   try {
-    buildCanonicalMidgardLedgerOutputMaterial({ outputIndex, outputCbor });
-    buildMidgardLedgerOutputProofTrace({ outputIndex, outputCbor });
-    return true;
+    const { item } = buildCanonicalMidgardLedgerOutputMaterial({
+      outputIndex,
+      outputCbor,
+    });
+    return midgardLedgerOutputProofAccepts(item);
   } catch {
     return false;
   }

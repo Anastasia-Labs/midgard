@@ -7,6 +7,7 @@ import {
   buildMidgardBoundedItem,
   commitMidgardBoundedItem,
   MIDGARD_BOUNDED_ITEM_CHUNK_BYTES,
+  type MidgardBoundedItem,
   midgardBoundedItemChunkCount,
   midgardBoundedItemExpectedChunkLength,
 } from "./bounded-item.js";
@@ -111,12 +112,27 @@ export const traceMidgardLedgerOutputProof = ({
   readonly outputIndex: number;
   readonly outputCbor: Uint8Array;
 }): MidgardLedgerOutputProofOutcome => {
-  const bytes = Buffer.from(outputCbor);
   const item = buildMidgardBoundedItem({
     fieldIndex: MIDGARD_LEDGER_OUTPUT_PROOF_FIELD_INDEX,
     itemIndex: outputIndex,
-    bytes,
+    bytes: outputCbor,
   });
+  return runOutputProof(item, true);
+};
+
+/**
+ * Decide canonicality for the field-2 item just built from a resolved output.
+ * The caller owns its bytes and index. This checks no ledger membership.
+ */
+export const midgardLedgerOutputProofAccepts = (
+  item: MidgardBoundedItem,
+): boolean => runOutputProof(item, false).kind === "accepted";
+
+const runOutputProof = (
+  item: MidgardBoundedItem,
+  recordSteps: boolean,
+): MidgardLedgerOutputProofOutcome => {
+  const { bytes, itemIndex: outputIndex } = item;
   const initial = initialMidgardLedgerOutputProofControl({
     outputIndex,
     totalLength: bytes.length,
@@ -136,7 +152,7 @@ export const traceMidgardLedgerOutputProof = ({
     if (result.kind !== MidgardLedgerOutputProofResultKinds.Advanced) {
       throw new Refused(result.kind, control, witness);
     }
-    steps.push({ control, witness, next: result.control });
+    if (recordSteps) steps.push({ control, witness, next: result.control });
     control = result.control;
   };
   const run = (): MidgardLedgerOutputProofTrace => {
@@ -194,11 +210,12 @@ export const traceMidgardLedgerOutputProof = ({
     // The scan and Value traces already run their machines over these
     // bytes. Record each derived step with its honest witness, checking
     // the enclosing proof control without replaying the step a second time.
-    // The proof machine still decides refusals and stage transitions.
+    // Derived successes consume no witness. Materialize those paths only
+    // for a trace. Refusals and stage transitions still run the proof step.
     const outputScanTrace = traceMidgardLedgerOutputScan(bytes);
     for (const scanStep of outputScanTrace.steps) {
       append(
-        scanStep.chunkIndex === null
+        !recordSteps || scanStep.chunkIndex === null
           ? null
           : chunkWitness({
               item,
@@ -240,7 +257,7 @@ export const traceMidgardLedgerOutputProof = ({
     }
     for (const valueStep of valueTrace.steps) {
       append(
-        valueStep.witness === null
+        !recordSteps || valueStep.witness === null
           ? null
           : {
               kind: "value",

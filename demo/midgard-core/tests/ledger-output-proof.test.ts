@@ -14,6 +14,7 @@ import {
   encodeMidgardVersionedScript,
   hashMidgardVersionedScript,
   MIDGARD_LEDGER_OUTPUT_PROOF_FIELD_INDEX,
+  midgardLedgerOutputProofAccepts,
   MidgardLedgerOutputProofResultKinds,
   MidgardLedgerOutputProofStages,
   type MidgardNativeScript,
@@ -50,6 +51,7 @@ describe("bounded ledger output proof V1", () => {
         value: { lovelace: 8_000_000n, assets: new Map() },
       }),
     });
+    expect(midgardLedgerOutputProofAccepts(trace.item)).toBe(true);
     let control = trace.initial;
     for (const { witness, next } of trace.steps) {
       const step = advanceMidgardLedgerOutputProof({ control, witness });
@@ -125,6 +127,7 @@ describe("bounded ledger output proof V1", () => {
       outputCbor: encodeMidgardTxOutput(baseOutput(script)),
     });
 
+    expect(midgardLedgerOutputProofAccepts(trace.item)).toBe(true);
     expect(trace.terminal.nativeScript!.nodeCount).toBe(41);
     expect(
       digestMidgardLedgerOutputReferenceScript(trace.terminal)!.toString("hex"),
@@ -187,6 +190,15 @@ describe("bounded ledger output proof V1", () => {
         outputCbor: malformedOutput,
       }),
     ).toThrow(/invalidReferenceScript/u);
+    expect(
+      midgardLedgerOutputProofAccepts(
+        buildMidgardBoundedItem({
+          fieldIndex: MIDGARD_LEDGER_OUTPUT_PROOF_FIELD_INDEX,
+          itemIndex: 0,
+          bytes: malformedOutput,
+        }),
+      ),
+    ).toBe(false);
 
     const validTrace = buildMidgardLedgerOutputProofTrace({
       outputIndex: 0,

@@ -7,6 +7,7 @@ export {
 } from "./ledger-output-proof.authenticated-output-span.js";
 export {
   buildMidgardLedgerOutputProofTrace,
+  midgardLedgerOutputProofAccepts,
   type MidgardLedgerOutputProofRefusalKind,
   traceMidgardLedgerOutputProof,
 } from "./ledger-output-proof.build-midgard-ledger-output-proof-trace.js";

@@ -15,6 +15,7 @@ import {
   commitMidgardValidationMerkleFrontier,
   encodeMidgardLedgerOutputScanControl,
   initialMidgardLedgerOutputScanControl,
+  isWellFormedMidgardLedgerOutputScanControl,
   MidgardLedgerOutputScanStages,
   traceMidgardLedgerOutputScan,
 } from "../src/index.js";
@@ -114,6 +115,13 @@ describe("ledger output scan V1", () => {
         Buffer.concat([Buffer.from([0xb8, 0x04]), fixture.cbor.subarray(1)]),
       ),
     ).toThrow(/failed closed/);
+
+    const control = initialMidgardLedgerOutputScanControl();
+    const last = { ...control, lovelace: (1n << 64n) - 1n };
+    const oversized = { ...control, lovelace: 1n << 64n };
+    expect(isWellFormedMidgardLedgerOutputScanControl(last)).toBe(true);
+    expect(isWellFormedMidgardLedgerOutputScanControl(oversized)).toBe(false);
+    expect(() => encodeMidgardLedgerOutputScanControl(oversized)).toThrow();
 
     const malformed = {
       ...initialMidgardLedgerOutputScanControl(),
