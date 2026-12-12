@@ -334,6 +334,10 @@ describe("NativeKvClient, Epoch GC, Witnesses, and Rayon PHAS", () => {
     const e2 = await promote(e1.candidateRoot, [
       { type: "delete", key: kvKey(2) },
     ]);
+    // Only the surviving leaf stays cached. Epoch 1 is still provable.
+    expect((await client.diagnostics()).cachedNodes).toBe(1);
+    const prior = await client.proveWitness(e1.candidateRoot, kvKey(2));
+    expect(prior.value).toEqual(kvVal(2));
     // Resurrect identical key 2 in epoch 3
     const e3 = await promote(e2.candidateRoot, [
       { type: "insert", key: kvKey(2), value: kvVal(2) },

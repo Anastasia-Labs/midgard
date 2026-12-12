@@ -343,6 +343,10 @@ impl RuntimeOwner {
             requested_epoch,
         )?;
 
+        // Retained roots can still load their retired nodes from the KV store.
+        for hash in &retired_hashes {
+            self.cache.remove(hash);
+        }
         self.cache.insert_parts(new_nodes);
         self.marker = Some(candidate);
         self.generations.clear();
