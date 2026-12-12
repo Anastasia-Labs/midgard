@@ -27,7 +27,6 @@ import {
   deriveMidgardNativeTxWitnessSetCompact,
   EMPTY_CBOR_LIST,
   EMPTY_CBOR_NULL,
-  EMPTY_NULL_ROOT,
   encodeCbor,
   encodeCborArrayRaw,
   encodeMidgardFieldPreimage,
@@ -48,34 +47,12 @@ import {
   verifyMidgardNativeScript,
   verifyMidgardNativeTxProofSource,
 } from "../src/index.js";
+import { makeCanonical } from "./fixtures/empty-native-tx.js";
 import {
   deriveNativeTxVectorV1,
   nativeTxVectorCanonicalV1,
+  nativeTxVectorOrderedLengthCanonicalV1,
 } from "./fixtures/native-tx-vector-v1.vectors.mjs";
-
-const makeCanonical = (): MidgardNativeTxCanonical => ({
-  version: MIDGARD_NATIVE_TX_VERSION,
-  validity: "TxIsValid",
-  body: {
-    spendInputsPreimageCbor: EMPTY_CBOR_LIST,
-    referenceInputsPreimageCbor: EMPTY_CBOR_LIST,
-    outputsPreimageCbor: EMPTY_CBOR_LIST,
-    fee: 0n,
-    validityIntervalStart: MIDGARD_POSIX_TIME_NONE,
-    validityIntervalEnd: MIDGARD_POSIX_TIME_NONE,
-    requiredObserversPreimageCbor: EMPTY_CBOR_LIST,
-    requiredSignersPreimageCbor: EMPTY_CBOR_LIST,
-    mintPreimageCbor: EMPTY_CBOR_LIST,
-    scriptIntegrityHash: EMPTY_NULL_ROOT,
-    auxiliaryDataHash: EMPTY_NULL_ROOT,
-    networkId: MIDGARD_NATIVE_NETWORK_ID_NONE,
-  },
-  witnessSet: {
-    addrTxWitsPreimageCbor: EMPTY_CBOR_LIST,
-    scriptTxWitsPreimageCbor: EMPTY_CBOR_LIST,
-    redeemerTxWitsPreimageCbor: EMPTY_CBOR_LIST,
-  },
-});
 
 /**
  * The `n01`–`n09` golden, defined once in
@@ -127,6 +104,26 @@ describe("Midgard native v1 codec", () => {
 
     expect(decoded).toEqual(canonical);
     expect("compact" in decoded).toBe(false);
+  });
+
+  it("projects the exact redeemer preimage from admitted transaction bytes", () => {
+    for (const tx of [
+      makeCanonical(),
+      nativeTxVectorOrderedLengthCanonicalV1(codec),
+    ]) {
+      const bytes = encodeMidgardNativeTxCanonical(tx);
+      expect(codec.readMidgardNativeTxRedeemerPreimage(bytes)).toEqual(
+        tx.witnessSet.redeemerTxWitsPreimageCbor,
+      );
+      expect(() =>
+        codec.readMidgardNativeTxRedeemerPreimage(bytes.subarray(0, -1)),
+      ).toThrow();
+      expect(() =>
+        codec.readMidgardNativeTxRedeemerPreimage(
+          Buffer.concat([bytes, Buffer.of(0)]),
+        ),
+      ).toThrow();
+    }
   });
 
   it("derives fault evidence from an outer-canonical transaction with an opaque malformed field", () => {

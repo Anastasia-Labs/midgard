@@ -55,6 +55,12 @@ describe("commit planner per-block ex-units budget", () => {
     });
   });
 
+  it("charges a redeemer whose final bytes also encode an empty list field", () => {
+    const bytes = scriptTx(1n, 0x4180n)[TxColumns.TX];
+    expect(bytes.subarray(-3, -1)).toEqual(Buffer.from("4180", "hex"));
+    expect(declaredTxExUnits(bytes)).toEqual({ memory: 1n, steps: 0x4180n });
+  });
+
   it("fills the memory budget exactly and stops before exceeding it", () => {
     const planned = plan([
       ...Array.from({ length: 100 }, () => scriptTx(16_500_000n, 1n)),

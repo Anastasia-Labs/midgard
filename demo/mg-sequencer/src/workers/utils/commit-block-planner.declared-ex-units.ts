@@ -1,6 +1,6 @@
 import {
-  decodeMidgardNativeTxCanonicalEnvelopeForFaultEvidence,
   decodeMidgardRedeemerWitnessFieldPreimage,
+  readMidgardNativeTxRedeemerPreimage,
 } from "@al-ft/midgard-core/codec";
 
 import type { ExUnitsBudget } from "./commit-block-planner.commit-scheduler-evidence-key.js";
@@ -8,16 +8,14 @@ import type { ExUnitsBudget } from "./commit-block-planner.commit-scheduler-evid
 const NO_EX_UNITS: ExUnitsBudget = { memory: 0n, steps: 0n };
 
 /**
- * The sum of a normal transaction's declared redeemer ex-units. Bytes that do
- * not decode count as none: Phase A refuses them when the block is built.
+ * Budget admitted transactions from the exact redeemer bytes. A field
+ * that cannot be read counts as none. Phase A owns transaction validity.
  */
 export const declaredTxExUnits = (txCbor: Uint8Array): ExUnitsBudget => {
   let redeemers;
   try {
-    // Only the redeemer field is read, so the other eight stay undecoded.
     redeemers = decodeMidgardRedeemerWitnessFieldPreimage(
-      decodeMidgardNativeTxCanonicalEnvelopeForFaultEvidence(txCbor).witnessSet
-        .redeemerTxWitsPreimageCbor,
+      readMidgardNativeTxRedeemerPreimage(txCbor),
     );
   } catch {
     return NO_EX_UNITS;

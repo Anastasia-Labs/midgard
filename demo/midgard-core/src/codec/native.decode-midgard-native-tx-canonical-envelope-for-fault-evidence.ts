@@ -1,5 +1,12 @@
 import { midgardBlake2b256 } from "./blake2b.js";
-import { decodeSingleCbor, encodeCbor } from "./cbor.js";
+import {
+  decodeSingleCbor,
+  encodeCbor,
+  readCborBytes,
+  readCborBytesHeader,
+  readCborUnsigned,
+  skipCborItem,
+} from "./cbor.js";
 import { MidgardTxCodecError, MidgardTxCodecErrorCodes } from "./errors.js";
 import { computeHash32 } from "./hash.js";
 import {
@@ -21,6 +28,10 @@ import {
 } from "./native-body.js";
 import { verifyMidgardNativeTxFullConsistency } from "./native-consistency.js";
 import { MIDGARD_NATIVE_TX_VERSION } from "./native-constants.js";
+import {
+  expectByte,
+  expectFullyConsumed,
+} from "./native-tx-field-item-decoders.decode-midgard-mint-policy-item.js";
 import {
   asFixedArray,
   asUnsigned,
@@ -68,6 +79,31 @@ export const decodeMidgardNativeTxCanonicalEnvelopeForFaultEvidence = (
     ),
     validity: decodeValidityCode(value[3], "transaction[3]"),
   };
+};
+
+/** Read the redeemer field of an admitted V1 transaction. Checks the envelope boundaries
+ * but skips body contents, which remain the admission decoder's responsibility. */
+export const readMidgardNativeTxRedeemerPreimage = (
+  bytes: Uint8Array,
+): Buffer => {
+  const version = readCborUnsigned(
+    bytes,
+    expectByte(bytes, 0, 0x84, "transaction"),
+  );
+  requireNativeTxVersion(version.value, "transaction[0]");
+  expectByte(bytes, version.nextOffset, 0x8c, "transaction body");
+  const body = skipCborItem(bytes, version.nextOffset);
+  const start = expectByte(bytes, body.end, 0x83, "transaction witnesses");
+  const addresses = readCborBytesHeader(bytes, start);
+  const scripts = readCborBytesHeader(
+    bytes,
+    addresses.nextOffset + addresses.length,
+  );
+  const redeemers = readCborBytes(bytes, scripts.nextOffset + scripts.length);
+  const validity = readCborUnsigned(bytes, redeemers.nextOffset);
+  decodeValidityCode(validity.value, "transaction[3]");
+  expectFullyConsumed(validity.nextOffset, bytes, "transaction");
+  return redeemers.value;
 };
 
 export const decodeMidgardNativeTxCanonical = (
