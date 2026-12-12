@@ -17,7 +17,7 @@ import {
   HASH_32,
 } from "./availability-challenge.da-availability-tranche-datum-schema.js";
 import { type OutputReference, OutputReferenceSchema } from "./common.js";
-import { FrontierPeakSchema } from "./fraud-proof/validation-auxiliary-witness.js";
+import { FrontierPeakSchema } from "./ledger-state.confirmed-state-next-header-protocol-version.js";
 import { HeaderHashSchema } from "./ledger-state.js";
 
 export const requireHash = (

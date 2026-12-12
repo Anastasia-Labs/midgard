@@ -1,22 +1,16 @@
 import { asDataType } from "@al-ft/midgard-core/lucid-data";
 import { Data } from "@lucid-evolution/lucid";
 
+import { FrontierPeakSchema } from "../ledger-state.confirmed-state-next-header-protocol-version.js";
+
+export {
+  FrontierPeak,
+  FrontierPeakSchema,
+} from "../ledger-state.confirmed-state-next-header-protocol-version.js";
+
 type PlutusDataSchema = Parameters<typeof Data.Nullable>[0];
 
 export const ByteArrayListSchema = Data.Array(Data.Bytes());
-
-/**
- * `validation_merkle_v1.FrontierPeak` with any hash length, so decoding chain
- * data never refuses a peak; `BoundedBlobFrontierPeakSchema` is the strict twin.
- */
-export const FrontierPeakSchema = Data.Object({
-  height: Data.Integer(),
-  hash: Data.Bytes(),
-});
-
-export type FrontierPeak = Data.Static<typeof FrontierPeakSchema>;
-
-export const FrontierPeak = asDataType<FrontierPeak>(FrontierPeakSchema);
 
 export const FrontierSchema = Data.Array(FrontierPeakSchema);
 

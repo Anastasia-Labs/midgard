@@ -155,6 +155,19 @@ export const NativeTxProofSourceSchema = Data.Object({
 });
 
 /**
+ * `validation_merkle_v1.FrontierPeak` with any hash length, so decoding chain
+ * data never refuses a peak; `BoundedBlobFrontierPeakSchema` is the strict twin.
+ */
+export const FrontierPeakSchema = Data.Object({
+  height: Data.Integer(),
+  hash: Data.Bytes(),
+});
+
+export type FrontierPeak = Data.Static<typeof FrontierPeakSchema>;
+
+export const FrontierPeak = asDataType<FrontierPeak>(FrontierPeakSchema);
+
+/**
  * `validation_merkle_v1.FrontierPeak` with a 32-byte hash, for peaks this
  * side builds; `FrontierPeakSchema` is the loose twin for decoding chain data.
  */
