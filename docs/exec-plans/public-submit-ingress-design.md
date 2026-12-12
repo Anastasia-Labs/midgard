@@ -1,10 +1,9 @@
 # Public submit ingress and the pending pool
 
-**Status:** Active. The design below is implemented except the option
-marked "not built" (D8); the P1–P3 release gates are outstanding.
+The sequencer implements this design through durable admission. Ingress-only
+processes (D8) remain optional future work. The P1–P3 release gates are open.
 
-**Last reviewed:** 2026-11-30 (against `demo/mg-sequencer` after the pending
-pool moved into memory, tracking issue #966).
+Reviewed December 12, 2026 against `demo/mg-sequencer` and tracking issue #966.
 
 **Related:**
 
@@ -225,15 +224,16 @@ choice and its reason.
 - **Fail fast before holding.** Every stateless refusal is Phase A's own
   verdict, answered 400 with its code, so ingress and validation cannot
   disagree. The stateful input check is the pool's claim check above.
-- **Blocks fill to the consensus transaction count.** The block planner no
-  longer stops at an estimate of the L1 commit transaction's size: that
-  transaction carries the header and roots, not an entry per L2 transaction,
-  and measures the same at 1,000 and 10,000 transactions.
-- **The DA payload is built once.** The commit worker has every section of
-  the block's DA payload in memory, so it encodes the stored payload and the
-  block's journal keeps it until the block lands; the landing stores it with
-  one statement. The journal's members can rebuild the same payload, which
-  is what a landing does when the journal keeps none.
+- **Selection stops at the first binding limit.** The planner accounts for
+  declared execution units, transaction and step counts, ledger operations
+  and the DA payload. Mandatory events consume part of the block budget.
+  The L1 commitment carries roots and a header regardless of transaction count.
+- **Seal once per header.** The worker offers transactions and trace entries
+  as it builds. Closed transaction blobs give the planner measured sizes.
+  Losing the worker discards unfinished offers. Sealing checks the final
+  bytes and stores the blobs and manifest before L1 submission. Landing
+  uses that retained data and the journal's ordered membership and ledger
+  delta. It does not rebuild the payload.
 - **Transport.** TLS ends at the nginx edge, which talks plain HTTP to the
   node over a Unix socket with reused connections. nginx rate-limits only
   liveness routes and connection count; the node's fixed-memory limiter does
@@ -249,6 +249,8 @@ per byte, `MIN_FEE_B` = 2,000 lovelace) is set in
 every block header and must match across operators.
 
 ## Measurements
+
+### Earlier admission measurements at the 10,000 transaction cap
 
 One 32-thread development machine, the emulator provider, Postgres and the
 load client on the same host over loopback, 414-byte transactions with one
@@ -271,9 +273,28 @@ admission tables is on #966.
 - **One own block of 10,000 transactions:** commit 4.9 to 5.1 s, landing
   2.3 to 2.4 s, and the commit finds the material of every transaction.
 
-A full block's commit and landing fit in one 20 s L1 block interval, so the
-node's bound is the cadence of one own block per L1 block: about 500
-transactions per second (#979). `/submit` admits about eleven times that.
+The previous 10,000 transaction limit implied about 500 tx/s at one
+commitment every 20 seconds (#979). These measurements predate atomic
+admission and the current block limits.
+
+### Capacity at the current limits
+
+A full 150,000 transaction block has a 30 second service budget at 5,000
+tx/s. Waiting 20 seconds for L1 inclusion leaves 10 seconds on average for
+all work that cannot overlap that wait, before shift changes and retries.
+A 60% transfer, 20% multiasset, 20% script mix with two spent and two
+produced outputs per transaction uses the entire 600,000 operation limit.
+At 105 million declared steps per script the default one trillion step
+budget fits 9,523 scripts, so this mix reaches its execution limit far
+earlier. The example rehearsal override needs separate replay and foreign
+import measurements before deployment.
+
+Count each transaction once when measuring throughput. Report time to
+HTTP acceptance, durable settlement on every operator, L1 inclusion and
+replica catch-up separately. Include queue drain, checkpoints and operator
+handoffs. Record PostgreSQL WAL volume, buffer stalls and sync latency on
+each operator's own disk. A single shared database cluster can stall all
+four operators at once.
 
 ## Outstanding gates and follow-ups
 
