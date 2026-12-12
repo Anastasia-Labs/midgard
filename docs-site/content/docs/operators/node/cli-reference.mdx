@@ -41,7 +41,6 @@ and [Server HTTP API](/docs/operators/node/server-http-api).
 
 ## Operator database, user events and settlement
 
-- `db:backfill-da-payloads`
 - `submit-l2-transfer --endpoint <mg-node URL>`: a key-signed L2 transfer
   through an mg-node's public HTTP API (required; the sequencer serves only
   `/submit`) · `withdrawal-status`
@@ -56,8 +55,12 @@ and [Server HTTP API](/docs/operators/node/server-http-api).
 - `availability-journal holds`: a read-only inventory of an availability journal file.
 - `da-bond`: read, top up or withdraw from the pooled DA committee bond; see [DA bond pool](#da-bond-pool).
 
-`commit-explicit-block-header` is a separately acknowledged drill command for
-caller-supplied roots, not the ordinary mempool commitment command.
+`commit-explicit-block-header` is a separately acknowledged drill command.
+Supply the roots and `--da-entries <file>`, a binary CBOR list produced by
+`encodeDaEntryList` from `@al-ft/midgard-core/da-blob`. Include the events,
+transactions, trace steps and event mappings that give those roots. The
+committee checks the entries before signing. The producer cuts and compresses
+the list for publication.
 `attest-state-queue-once` uses locally held committee keys; it does not replace
 independent committee acceptance. Ordinary operation uses the background fibers.
 

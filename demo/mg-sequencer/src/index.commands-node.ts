@@ -1,3 +1,6 @@
+import { readFile } from "node:fs/promises";
+
+import { decodeDaEntryList } from "@al-ft/midgard-core/da-blob";
 import { SELECTED_DEPLOYMENT_PROFILE } from "@al-ft/midgard-core/deployment-profile";
 import { normalizeHex } from "@al-ft/midgard-core/hex";
 import { Command } from "commander";
@@ -207,6 +210,10 @@ export const registerNodeCommands = (program: Command): void => {
     .description(
       "Commit a state_queue block header with caller-supplied roots using the live operator path; the block must carry at least one event",
     )
+    .requiredOption(
+      "--da-entries <file>",
+      "Canonical CBOR list of DA entries for the supplied roots",
+    )
     .requiredOption("--utxos-root <hex>", "Committed UTxO MPF root")
     .requiredOption(
       "--transactions-root <hex>",
@@ -251,6 +258,7 @@ export const registerNodeCommands = (program: Command): void => {
     )
     .action(async (opts) => {
       const params = {
+        daEntries: decodeDaEntryList(await readFile(opts.daEntries)),
         utxosRoot: parseMerkleRootOption(opts.utxosRoot, "--utxos-root"),
         transactionsRoot: parseMerkleRootOption(
           opts.transactionsRoot,

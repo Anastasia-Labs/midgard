@@ -1,10 +1,12 @@
 import * as SDK from "@al-ft/midgard-sdk/core";
-import type * as SDKDa from "@al-ft/midgard-sdk/da";
 import * as SDKFraudProof from "@al-ft/midgard-sdk/fraud-proof";
 import { Data } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 
-import { buildAuthenticatedRootFromEncodedEntries } from "../../src/workers/commit-block-header/transition-roots.js";
+import {
+  buildAuthenticatedRootFromEncodedEntries,
+  type EncodedRootEntry,
+} from "../../src/workers/commit-block-header/transition-roots.js";
 
 const CHILD_WITHDRAWAL_ID: SDK.OutputReference = {
   transactionId: "d5".repeat(32),
@@ -32,71 +34,55 @@ const CHILD_WITHDRAWAL_INFO: SDK.WithdrawalInfo = {
  * at least one event), whose single trace step keeps the ledger at
  * `utxosRoot`.
  */
-export const signedIntentContinuationChildEvents = (utxosRoot: string) => {
+export const signedIntentContinuationChild = (utxosRoot: string) => {
   const eventKey: SDK.EventKey = {
     WithdrawalEventKey: { withdrawal_id: CHILD_WITHDRAWAL_ID },
   };
-  return {
-    withdrawals: [
-      [
-        Data.to(CHILD_WITHDRAWAL_ID, SDK.OutputReference),
-        SDKFraudProof.committedWithdrawalValueBytes(CHILD_WITHDRAWAL_INFO),
-      ],
-    ] as SDKDa.DaPayloadEntry[],
-    event_to_step: [
-      [
-        Data.to(eventKey, SDK.EventKey),
-        Data.to({ step_index: 0n, phase: "Withdrawal" }, SDK.EventToStepValue),
-      ],
-    ] as SDKDa.DaPayloadEntry[],
-    transition_trace: [
-      [
-        Data.to(0n),
-        Data.to(
-          {
-            schema_version: 1n,
-            step_index: 0n,
-            event_key: eventKey,
-            phase: "Withdrawal",
-            pre_utxos_root: utxosRoot,
-            post_utxos_root: utxosRoot,
-            pre_fees_collected: 0n,
-            post_fees_collected: 0n,
-          },
-          SDK.TransitionStep,
-        ),
-      ],
-    ] as SDKDa.DaPayloadEntry[],
-  };
+  const withdrawal = {
+    kind: "withdrawal",
+    key: Buffer.from(Data.to(CHILD_WITHDRAWAL_ID, SDK.OutputReference), "hex"),
+    value: Buffer.from(
+      SDKFraudProof.committedWithdrawalValueBytes(CHILD_WITHDRAWAL_INFO),
+      "hex",
+    ),
+  } as const;
+  const step = {
+    kind: "transitionStep",
+    key: Buffer.from(Data.to(0n), "hex"),
+    value: Buffer.from(
+      Data.to(
+        {
+          schema_version: 1n,
+          step_index: 0n,
+          event_key: eventKey,
+          phase: "Withdrawal",
+          pre_utxos_root: utxosRoot,
+          post_utxos_root: utxosRoot,
+          pre_fees_collected: 0n,
+          post_fees_collected: 0n,
+        },
+        SDK.TransitionStep,
+      ),
+      "hex",
+    ),
+  } as const;
+  const mapping = {
+    kind: "eventToStep",
+    key: Buffer.from(Data.to(eventKey, SDK.EventKey), "hex"),
+    value: Buffer.from(
+      Data.to({ step_index: 0n, phase: "Withdrawal" }, SDK.EventToStepValue),
+      "hex",
+    ),
+  } as const;
+  const rootOf = (domain: SDK.RootDomain, entry: EncodedRootEntry) =>
+    buildAuthenticatedRootFromEncodedEntries(domain, [entry]).pipe(
+      Effect.map(({ root }) => root),
+    );
+  return Effect.all({
+    withdrawalsRoot: rootOf(SDK.ROOT_DOMAINS.withdrawals, withdrawal),
+    transitionTraceRoot: rootOf(SDK.ROOT_DOMAINS.transitionTrace, step),
+    eventToStepRoot: rootOf(SDK.ROOT_DOMAINS.eventToStep, mapping),
+  }).pipe(
+    Effect.map((roots) => ({ roots, daEntries: [withdrawal, step, mapping] })),
+  );
 };
-
-const entriesRoot = (
-  domain: SDK.RootDomain,
-  entries: readonly SDKDa.DaPayloadEntry[],
-) =>
-  buildAuthenticatedRootFromEncodedEntries(
-    domain,
-    entries.map(([key, value]) => ({
-      key: Buffer.from(key, "hex"),
-      value: Buffer.from(value, "hex"),
-    })),
-  ).pipe(Effect.map(({ root }) => root));
-
-/** The header roots of `signedIntentContinuationChildEvents`. */
-export const signedIntentContinuationChildRoots = (
-  events: ReturnType<typeof signedIntentContinuationChildEvents>,
-) =>
-  Effect.all({
-    withdrawalsRoot: entriesRoot(
-      SDK.ROOT_DOMAINS.withdrawals,
-      events.withdrawals,
-    ),
-    eventToStepRoot: entriesRoot(
-      SDK.ROOT_DOMAINS.eventToStep,
-      events.event_to_step,
-    ),
-    transitionTraceRoot: entriesRoot(
-      SDK.ROOT_DOMAINS.transitionTrace,
-      events.transition_trace,
-    ),
-  });

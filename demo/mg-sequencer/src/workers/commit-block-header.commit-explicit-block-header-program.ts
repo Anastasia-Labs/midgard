@@ -1,9 +1,11 @@
+import type { DaEntry } from "@al-ft/midgard-core/da-blob";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKStateQueue from "@al-ft/midgard-sdk/state-queue";
 import { SqlClient } from "@effect/sql";
 import { type LucidEvolution } from "@lucid-evolution/lucid";
 import { Effect, Option, Schedule } from "effect";
 
+import { needsCommitteeSealPort } from "../da/da-backend.js";
 import { makeDaThreadHost } from "../da/da-thread.host.js";
 import { daSealClient } from "../da/da-thread.seal-client.js";
 import { NodeConfig } from "../services/config.make-config.js";
@@ -80,6 +82,7 @@ export const shouldShortCircuitIdleCommitAttempt = ({
   pendingUserEventCount === 0;
 
 export type ExplicitBlockHeaderCommitParams = {
+  readonly daEntries: readonly DaEntry[];
   readonly utxosRoot: string;
   readonly transactionsRoot: string;
   readonly depositsRoot: string;
@@ -87,8 +90,7 @@ export type ExplicitBlockHeaderCommitParams = {
   // A committed block carries at least one event, so a caller names one: a
   // non-empty transactions, deposits or withdrawals root with its matching
   // count (> 0) and, because total_event_count > 0, non-empty transition
-  // roots. The transition roots are not checked by the CommitBlockHeader
-  // validator, so drills may supply arbitrary non-empty values.
+  // roots. The committee checks those roots against the supplied entries.
   readonly l2TransactionCount?: bigint;
   readonly depositCount?: bigint;
   readonly withdrawalCount?: bigint;
@@ -177,8 +179,8 @@ export const commitExplicitBlockHeaderProgram = (
   Effect.gen(function* () {
     const lucidService = yield* Lucid;
     const contracts = yield* MidgardContracts;
-    const deploymentIdentity = yield* Effect.serviceOption(
-      ContractDeploymentIdentity,
+    const deploymentIdentity = Option.getOrUndefined(
+      yield* Effect.serviceOption(ContractDeploymentIdentity),
     );
     const lucid = lucidService.api;
     const fetchConfig: SDKStateQueue.StateQueueFetchConfig = {
@@ -207,11 +209,9 @@ export const commitExplicitBlockHeaderProgram = (
         depositCount: params.depositCount ?? 0n,
       },
     );
-    const host =
-      Option.isSome(deploymentIdentity) &&
-      deploymentIdentity.value.manifest?.da.scheme === "committee-v1"
-        ? makeDaThreadHost()
-        : undefined;
+    const host = needsCommitteeSealPort(deploymentIdentity)
+      ? makeDaThreadHost()
+      : undefined;
     const explicitBuildResult = yield* buildUnsignedCommitTx(
       contracts,
       latestBlock,
@@ -228,14 +228,12 @@ export const commitExplicitBlockHeaderProgram = (
           const port = host?.sealPort();
           return yield* publishCommitDaPayload({
             contracts,
-            ...(Option.isSome(deploymentIdentity)
-              ? { deploymentIdentity: deploymentIdentity.value }
-              : {}),
+            deploymentIdentity,
             hubOraclePolicyId: contracts.hubOracle.policyId,
             headerHash,
             header,
             blockTimeMs,
-            content: { transactions: [], entries: [] },
+            content: { transactions: [], entries: params.daEntries },
             seal: port === undefined ? undefined : daSealClient(port),
           }).pipe(Effect.ensuring(Effect.sync(() => port?.close())));
         }).pipe(

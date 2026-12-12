@@ -9,6 +9,7 @@ import {
   resolveHistoryCommitBlockTime,
 } from "../src/workers/utils/commit-end-time.js";
 import { resolveCurrentOperatorSchedulerWindow } from "../src/workers/utils/scheduler-refresh.fetch-fresh-active-operator-input-for-commit.js";
+import { expectDaCommitteeAcceptsPersistedPayload } from "./deposit-flow-emulator-shared.chain-helpers.js";
 import {
   advanceEmulatorPastLatestBlockEndTime,
   advanceEmulatorPastUnixTime,
@@ -31,10 +32,7 @@ import {
   expectSignedCommit,
   readSignedCommitJournal,
 } from "./helpers/signed-commit-journal.js";
-import {
-  signedIntentContinuationChildEvents,
-  signedIntentContinuationChildRoots,
-} from "./helpers/signed-intent-continuation-child-da.js";
+import { signedIntentContinuationChild } from "./helpers/signed-intent-continuation-child-da.js";
 
 /** Real accepted commitment with a lost provider response, applied when it
  * lands, then an authorized event-only child recreating the parent outref.
@@ -282,15 +280,14 @@ it("retains the original signed intent through landing and an accepted queue poi
     expect(childEndTime.status).toBe("fits");
     // The child preserves the actual parent ledger without repeating its
     // deposit; its one event is a placeholder withdrawal.
-    const childRoots = await h.command(
-      signedIntentContinuationChildRoots(
-        signedIntentContinuationChildEvents(accepted.header.utxosRoot),
-      ),
+    const { roots: childRoots, daEntries } = await h.command(
+      signedIntentContinuationChild(accepted.header.utxosRoot),
     );
     const beforeChildReceiptCount = h.receipts.length;
     expect(Object.keys(fixture.emulator.mempool)).toHaveLength(0);
     const child = await h.command(
       commitExplicitBlockHeaderProgram({
+        daEntries,
         utxosRoot: accepted.header.utxosRoot,
         transactionsRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
         depositsRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
@@ -389,6 +386,10 @@ it("retains the original signed intent through landing and an accepted queue poi
       totalEventCount: 1n,
       transitionStepCount: 1n,
       validationTraceCount: 0n,
+    });
+    await expectDaCommitteeAcceptsPersistedPayload({
+      headerHash: child.headerHash,
+      l1Header: childHeader,
     });
     expect(childHeader.endTime).toBeGreaterThan(accepted.header.endTime);
     expect(childNode.datum.next).toBe("Empty");

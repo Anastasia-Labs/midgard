@@ -30,6 +30,14 @@ export const setSequencerDaPublisherOverride = (
   publisherOverride = publisher;
 };
 
+/** An injected publisher owns the whole block, including on a committee
+ * deployment in the emulator. Only a live committee needs a seal port. */
+export const needsCommitteeSealPort = (
+  identity?: ContractDeploymentIdentityValue,
+): boolean =>
+  publisherOverride === undefined &&
+  identity?.manifest?.da.scheme === "committee-v1";
+
 /**
  * Resolves the active deployment's maximum DA envelope byte limit.
  *

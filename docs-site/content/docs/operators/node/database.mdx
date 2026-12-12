@@ -46,9 +46,6 @@ valid. Until a peer serves the ledger, `/readyz` reports
 `ledger_snapshot_pending` and the node asks again on its retry. A peer that
 served a wrong ledger is not asked again until the node restarts.
 
-`db:backfill-da-payloads` reconstructs missing DA payload rows from finalized
-block journals. See the [CLI Reference](/docs/operators/node/cli-reference).
-
 ## Related
 
 - [Compatibility &amp; State-Reset Rules](/docs/operators/node/compatibility-rules)
