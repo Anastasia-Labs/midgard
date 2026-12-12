@@ -225,14 +225,13 @@ export class MgNodeProjectionStore {
   }
 
   applyBlock(block: ProjectionBlock): void {
-    const prepared = prepareBlockWriteData(block, this.indexHistory);
+    const prepared = prepareBlockWriteData(block);
     const {
       headerHashBuf,
       producedRows,
       producedOutRefsBlob,
       spentOutRefs,
       txRows,
-      sortedTxRows,
     } = prepared;
 
     let newAnchor: ProjectionTip | undefined;
@@ -249,7 +248,6 @@ export class MgNodeProjectionStore {
         : undefined;
       const spentRows = bulkDeleteSpentUtxos(
         this.bulkStmts,
-        this.stmts.deleteUtxoReturning,
         spentOutRefs,
         spentAddrByOutRef,
       );
@@ -266,7 +264,7 @@ export class MgNodeProjectionStore {
       bulkInsertTxInclusions(
         this.bulkStmts,
         this.stmts.insertTx,
-        sortedTxRows,
+        txRows,
         headerHashBuf,
         seq,
       );
@@ -327,7 +325,7 @@ export class MgNodeProjectionStore {
         const producedToDrop = decodeOutRefList(undoRow.produced_outrefs);
         const spentToRestore = decodeUndoRows(undoRow.spent_utxos);
         rolledBackRows += producedToDrop.length + spentToRestore.length;
-        bulkDeleteUtxos(this.bulkStmts, this.stmts.deleteUtxo, producedToDrop);
+        bulkDeleteUtxos(this.bulkStmts, producedToDrop);
         bulkUpsertUtxos(this.bulkStmts, this.stmts.upsertUtxo, spentToRestore);
         this.stmts.deleteUndo.run(headerHashBuf);
         this.stmts.deleteBlock.run(headerHashBuf);

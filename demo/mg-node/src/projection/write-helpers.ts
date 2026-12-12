@@ -11,8 +11,6 @@ import {
 export type ProjectionWriteStmts = Readonly<{
   setMeta: StatementSync;
   upsertUtxo: StatementSync;
-  deleteUtxo: StatementSync;
-  deleteUtxoReturning: StatementSync;
   insertUndo: StatementSync;
   selectUndo: StatementSync;
   deleteUndo: StatementSync;
@@ -46,10 +44,6 @@ export const prepareWriteStmts = (
   ),
   upsertUtxo: db.prepare(
     "INSERT OR REPLACE INTO live_utxos (outref, address, output_cbor) VALUES (?, ?, ?)",
-  ),
-  deleteUtxo: db.prepare("DELETE FROM live_utxos WHERE outref = ?"),
-  deleteUtxoReturning: db.prepare(
-    "DELETE FROM live_utxos WHERE outref = ? RETURNING outref, address, output_cbor",
   ),
   insertUndo: db.prepare(
     "INSERT OR REPLACE INTO block_undo (header_hash, seq, spent_utxos, produced_outrefs) VALUES (?, ?, ?, ?)",

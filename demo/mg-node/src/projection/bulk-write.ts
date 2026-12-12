@@ -51,20 +51,24 @@ const repeatedPlaceholders = (count: number): string =>
 
 export const prepareBulkWriteStmts = (
   db: DatabaseSync,
-): ProjectionBulkStmts => ({
-  upsertUtxoBatch: db.prepare(
-    `INSERT OR REPLACE INTO live_utxos (outref, address, output_cbor) VALUES ${repeatedTuple("(?, ?, ?)", PROJECTION_BULK_CHUNK_ROWS)}`,
-  ),
-  deleteUtxoBatch: db.prepare(
-    `DELETE FROM live_utxos WHERE outref IN (${repeatedPlaceholders(PROJECTION_BULK_CHUNK_ROWS)})`,
-  ),
-  deleteUtxoReturningBatch: db.prepare(
+): ProjectionBulkStmts => {
+  const deleteUtxoReturningBatch = db.prepare(
     `DELETE FROM live_utxos WHERE outref IN (${repeatedPlaceholders(PROJECTION_BULK_CHUNK_ROWS)}) RETURNING outref, address, output_cbor`,
-  ),
-  insertTxBatch: db.prepare(
-    `INSERT OR REPLACE INTO tx_inclusions (tx_id, header_hash, tx_cbor, seq) VALUES ${repeatedTuple("(?, ?, ?, ?)", PROJECTION_BULK_CHUNK_ROWS)}`,
-  ),
-});
+  );
+  deleteUtxoReturningBatch.setReturnArrays(true);
+  return {
+    upsertUtxoBatch: db.prepare(
+      `INSERT OR REPLACE INTO live_utxos (outref, address, output_cbor) VALUES ${repeatedTuple("(?, ?, ?)", PROJECTION_BULK_CHUNK_ROWS)}`,
+    ),
+    deleteUtxoBatch: db.prepare(
+      `DELETE FROM live_utxos WHERE outref IN (${repeatedPlaceholders(PROJECTION_BULK_CHUNK_ROWS)})`,
+    ),
+    deleteUtxoReturningBatch,
+    insertTxBatch: db.prepare(
+      `INSERT OR REPLACE INTO tx_inclusions (tx_id, header_hash, tx_cbor, seq) VALUES ${repeatedTuple("(?, ?, ?, ?)", PROJECTION_BULK_CHUNK_ROWS)}`,
+    ),
+  };
+};
 
 /**
  * Extracts the bech32/hex address from canonical Midgard output CBOR without
@@ -125,55 +129,18 @@ export const decodeProducedRowsSorted = (
 
 export const bulkDeleteSpentUtxos = (
   bulk: ProjectionBulkStmts,
-  single: StatementSync,
   spentOutRefs: readonly Buffer[],
   trackAddressMap: Map<string, string> | undefined,
-): LiveUtxoRow[] => {
-  const spentRows: LiveUtxoRow[] = [];
-  const total = spentOutRefs.length;
-  let offset = 0;
-  if (total >= PROJECTION_BULK_CHUNK_ROWS) {
-    const params = new Array<SQLInputValue>(PROJECTION_BULK_CHUNK_ROWS);
-    while (offset + PROJECTION_BULK_CHUNK_ROWS <= total) {
-      for (let i = 0; i < PROJECTION_BULK_CHUNK_ROWS; i += 1) {
-        params[i] = spentOutRefs[offset + i]!;
-      }
-      const returned = bulk.deleteUtxoReturningBatch.all(...params) as {
-        outref: Uint8Array;
-        address: string;
-        output_cbor: Uint8Array;
-      }[];
-      for (let i = 0; i < returned.length; i += 1) {
-        const existing = returned[i]!;
-        const outref = toBuffer(existing.outref);
-        const address = String(existing.address);
-        spentRows.push({
-          outref,
-          address,
-          outputCbor: toBuffer(existing.output_cbor),
-        });
-        if (trackAddressMap !== undefined) {
-          trackAddressMap.set(outref.toString("hex"), address);
-        }
-      }
-      offset += PROJECTION_BULK_CHUNK_ROWS;
-    }
-  }
-  for (; offset < total; offset += 1) {
-    const existing = single.get(spentOutRefs[offset]!) as
-      | { outref: Uint8Array; address: string; output_cbor: Uint8Array }
-      | undefined;
-    if (existing !== undefined) {
-      const outref = toBuffer(existing.outref);
-      const address = String(existing.address);
-      spentRows.push({
-        outref,
-        address,
-        outputCbor: toBuffer(existing.output_cbor),
-      });
-      if (trackAddressMap !== undefined) {
-        trackAddressMap.set(outref.toString("hex"), address);
-      }
+): LiveUtxoRow<Uint8Array>[] => {
+  const spentRows: LiveUtxoRow<Uint8Array>[] = [];
+  // Unbound parameters in the final IN list are NULL and match no outref.
+  for (let i = 0; i < spentOutRefs.length; i += PROJECTION_BULK_CHUNK_ROWS) {
+    const params = spentOutRefs.slice(i, i + PROJECTION_BULK_CHUNK_ROWS);
+    for (const row of bulk.deleteUtxoReturningBatch.all(...params)) {
+      const outref = row[0] as Uint8Array;
+      const address = row[1] as string;
+      spentRows.push({ outref, address, outputCbor: row[2] as Uint8Array });
+      trackAddressMap?.set(toBuffer(outref).toString("hex"), address);
     }
   }
   return spentRows;
@@ -181,23 +148,12 @@ export const bulkDeleteSpentUtxos = (
 
 export const bulkDeleteUtxos = (
   bulk: ProjectionBulkStmts,
-  single: StatementSync,
   outRefs: readonly Buffer[],
 ): void => {
-  const total = outRefs.length;
-  let offset = 0;
-  if (total >= PROJECTION_BULK_CHUNK_ROWS) {
-    const params = new Array<SQLInputValue>(PROJECTION_BULK_CHUNK_ROWS);
-    while (offset + PROJECTION_BULK_CHUNK_ROWS <= total) {
-      for (let i = 0; i < PROJECTION_BULK_CHUNK_ROWS; i += 1) {
-        params[i] = outRefs[offset + i]!;
-      }
-      bulk.deleteUtxoBatch.run(...params);
-      offset += PROJECTION_BULK_CHUNK_ROWS;
-    }
-  }
-  for (; offset < total; offset += 1) {
-    single.run(outRefs[offset]!);
+  for (let i = 0; i < outRefs.length; i += PROJECTION_BULK_CHUNK_ROWS) {
+    bulk.deleteUtxoBatch.run(
+      ...outRefs.slice(i, i + PROJECTION_BULK_CHUNK_ROWS),
+    );
   }
 };
 
@@ -249,7 +205,6 @@ export type PreparedBlockWriteData = Readonly<{
   producedOutRefsBlob: Buffer;
   spentOutRefs: readonly Buffer[];
   txRows: readonly PreparedTxRow[];
-  sortedTxRows: readonly PreparedTxRow[];
   headerCbor: Buffer;
   blobs: readonly Readonly<{ blob: Buffer; blobId: Buffer }>[];
 }>;
@@ -260,7 +215,6 @@ export type PreparedBlockWriteData = Readonly<{
  */
 export const prepareBlockWriteData = (
   block: ProjectionBlock,
-  indexHistory: boolean,
 ): PreparedBlockWriteData => {
   const { rows: producedRows, outRefs: producedOutRefs } =
     decodeProducedRowsSorted(block.produced);
@@ -271,6 +225,7 @@ export const prepareBlockWriteData = (
   );
   spentOutRefs.sort(Buffer.compare);
 
+  // The DA view already orders transaction preimages by transaction id.
   const txRows = new Array<PreparedTxRow>(block.transactions.length);
   for (let i = 0; i < block.transactions.length; i += 1) {
     const [txIdHex, txCborHex] = block.transactions[i]!;
@@ -279,8 +234,6 @@ export const prepareBlockWriteData = (
       txCborBuf: Buffer.from(txCborHex, "hex"),
     };
   }
-  const sortedTxRows = indexHistory ? [...txRows] : txRows;
-  sortedTxRows.sort((a, b) => Buffer.compare(a.txIdBuf, b.txIdBuf));
 
   const blobs = splitDaBlockBytes(block.payloadEnvelopeCbor).map((blob) => ({
     blob,
@@ -301,7 +254,6 @@ export const prepareBlockWriteData = (
     producedOutRefsBlob,
     spentOutRefs,
     txRows,
-    sortedTxRows,
     headerCbor: encodeHeaderCbor(block.header),
     blobs,
   };

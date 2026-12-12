@@ -201,10 +201,10 @@ CREATE INDEX IF NOT EXISTS idx_retained_da_blobs_id ON retained_da_blobs (blob_i
 CREATE INDEX IF NOT EXISTS idx_retained_da_blobs_seq ON retained_da_blobs (seq);
 `;
 
-export type LiveUtxoRow = Readonly<{
-  outref: Buffer;
+export type LiveUtxoRow<Bytes extends Uint8Array = Buffer> = Readonly<{
+  outref: Bytes;
   address: string;
-  outputCbor: Buffer;
+  outputCbor: Bytes;
 }>;
 
 /**
@@ -212,7 +212,9 @@ export type LiveUtxoRow = Readonly<{
  * Format: u32 count, then per row:
  *   u32 outrefLen | outref | u32 addrLen | addrUtf8 | u32 outputLen | outputCbor
  */
-export const encodeUndoRows = (rows: readonly LiveUtxoRow[]): Buffer => {
+export const encodeUndoRows = (
+  rows: readonly LiveUtxoRow<Uint8Array>[],
+): Buffer => {
   const addrLens = new Uint32Array(rows.length);
   let totalBytes = 4;
   for (let i = 0; i < rows.length; i += 1) {
@@ -229,7 +231,7 @@ export const encodeUndoRows = (rows: readonly LiveUtxoRow[]): Buffer => {
     const row = rows[i]!;
     out.writeUInt32BE(row.outref.length, offset);
     offset += 4;
-    row.outref.copy(out, offset);
+    out.set(row.outref, offset);
     offset += row.outref.length;
     const addrLen = addrLens[i]!;
     out.writeUInt32BE(addrLen, offset);
@@ -238,7 +240,7 @@ export const encodeUndoRows = (rows: readonly LiveUtxoRow[]): Buffer => {
     offset += addrLen;
     out.writeUInt32BE(row.outputCbor.length, offset);
     offset += 4;
-    row.outputCbor.copy(out, offset);
+    out.set(row.outputCbor, offset);
     offset += row.outputCbor.length;
   }
   return out;
