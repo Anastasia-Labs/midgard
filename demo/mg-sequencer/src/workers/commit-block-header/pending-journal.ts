@@ -219,9 +219,6 @@ export const assertPendingJournalCompleteness = ({
   transitionTraceMemberCount,
   eventToStepRoot,
   eventToStepMemberCount,
-  validationTracesRoot = SDK.EMPTY_MERKLE_TREE_ROOT,
-  validationTraceMemberCount = 0,
-  expectedValidationTraceCount = 0,
 }: {
   readonly txRoot: string;
   readonly emptyTxRoot: string;
@@ -236,9 +233,6 @@ export const assertPendingJournalCompleteness = ({
   readonly transitionTraceMemberCount: number;
   readonly eventToStepRoot: string;
   readonly eventToStepMemberCount: number;
-  readonly validationTracesRoot?: string;
-  readonly validationTraceMemberCount?: number;
-  readonly expectedValidationTraceCount?: number;
 }): Effect.Effect<void, DatabaseError> =>
   Effect.gen(function* () {
     if (txRoot !== emptyTxRoot && txMemberCount <= 0) {
@@ -298,7 +292,7 @@ export const assertPendingJournalCompleteness = ({
         new DatabaseError({
           table: PendingBlockFinalizationsDB.tableName,
           message:
-            "Refusing to submit commit because a non-empty transition trace root would have no pending journal trace members",
+            "Refusing to submit commit because a non-empty transition trace root would have no DA transition steps",
           cause: `transition_trace_root=${transitionTraceRoot}`,
         }),
       );
@@ -311,31 +305,8 @@ export const assertPendingJournalCompleteness = ({
         new DatabaseError({
           table: PendingBlockFinalizationsDB.tableName,
           message:
-            "Refusing to submit commit because a non-empty event-to-step root would have no pending journal event-to-step members",
+            "Refusing to submit commit because a non-empty event-to-step root would have no DA event-to-step entries",
           cause: `event_to_step_root=${eventToStepRoot}`,
-        }),
-      );
-    }
-    if (
-      validationTracesRoot !== SDK.EMPTY_MERKLE_TREE_ROOT &&
-      validationTraceMemberCount <= 0
-    ) {
-      return yield* Effect.fail(
-        new DatabaseError({
-          table: PendingBlockFinalizationsDB.tableName,
-          message:
-            "Refusing to submit commit because a non-empty validation traces root would have no pending journal validation descriptors",
-          cause: `validation_traces_root=${validationTracesRoot}`,
-        }),
-      );
-    }
-    if (validationTraceMemberCount !== expectedValidationTraceCount) {
-      return yield* Effect.fail(
-        new DatabaseError({
-          table: PendingBlockFinalizationsDB.tableName,
-          message:
-            "Refusing to submit commit because validation trace descriptor membership does not match the header count",
-          cause: `validation_trace_members=${validationTraceMemberCount.toString()},expected_validation_trace_count=${expectedValidationTraceCount.toString()}`,
         }),
       );
     }

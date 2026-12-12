@@ -18,6 +18,10 @@ export type LedgerPointState = {
   readonly read: (
     outRefHexes: Iterable<string>,
   ) => Effect.Effect<Map<string, Buffer>, DatabaseError>;
+  /** Held keys only, for certificates that already bind the immutable outputs. */
+  readonly held: (
+    outRefHexes: Iterable<string>,
+  ) => Effect.Effect<Set<string>, DatabaseError>;
   /** Records the block deleting `outRefHex`. */
   readonly delete: (outRefHex: string) => void;
   /** Records the block inserting `output` at `outRefHex`. */
@@ -36,33 +40,54 @@ export const ledgerPointState = (
   table: string,
 ): LedgerPointState => {
   const changes = new Map<string, Buffer | null>();
+  const readBase = <T>(query: () => Promise<T>) =>
+    Effect.tryPromise({
+      try: query,
+      catch: (cause) =>
+        new DatabaseError({
+          table,
+          message: "Failed to read the block's base ledger by key",
+          cause,
+        }),
+    });
+  const read = (outRefHexes: Iterable<string>) =>
+    Effect.gen(function* () {
+      const keys = [...new Set(outRefHexes)];
+      const unchanged = keys.filter((key) => !changes.has(key));
+      const read =
+        unchanged.length === 0
+          ? new Map()
+          : yield* readBase(() =>
+              ledger.read(unchanged.map((key) => Buffer.from(key, "hex"))),
+            );
+      const state = new Map<string, Buffer>();
+      for (const key of keys) {
+        const output = changes.has(key)
+          ? changes.get(key)
+          : read.get(key)?.output;
+        if (output !== undefined && output !== null)
+          state.set(key, Buffer.from(output));
+      }
+      return state;
+    });
   return {
-    read: (outRefHexes) =>
+    read,
+    held: (outRefHexes) =>
       Effect.gen(function* () {
-        const keys = [...new Set(outRefHexes)];
-        const unchanged = keys.filter((key) => !changes.has(key));
-        const read =
-          unchanged.length === 0
-            ? new Map()
-            : yield* Effect.tryPromise({
-                try: () =>
-                  ledger.read(unchanged.map((key) => Buffer.from(key, "hex"))),
-                catch: (cause) =>
-                  new DatabaseError({
-                    table,
-                    message: "Failed to read the block's base ledger by key",
-                    cause,
-                  }),
-              });
-        const state = new Map<string, Buffer>();
-        for (const key of keys) {
-          const output = changes.has(key)
-            ? changes.get(key)
-            : read.get(key)?.output;
-          if (output !== undefined && output !== null)
-            state.set(key, Buffer.from(output));
+        if (ledger.held === undefined)
+          return new Set((yield* read(outRefHexes)).keys());
+        const held = new Set<string>();
+        const unchanged = new Set<string>();
+        for (const key of outRefHexes) {
+          const change = changes.get(key);
+          if (change === undefined) unchanged.add(key);
+          else if (change !== null) held.add(key);
         }
-        return state;
+        if (unchanged.size > 0) {
+          const keys = yield* readBase(() => ledger.held!([...unchanged]));
+          for (const key of keys) held.add(key);
+        }
+        return held;
       }),
     delete: (outRefHex) => {
       changes.set(outRefHex, null);

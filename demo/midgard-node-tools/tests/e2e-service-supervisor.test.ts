@@ -219,8 +219,7 @@ describe("e2e host process supervisor", () => {
 
   it("externally SIGKILLs a service when its output marker spans output chunks", async () => {
     const dir = await makeTempDir();
-    const marker =
-      "accept_committed_before_write_behind service=checkpoint-node";
+    const marker = "accept_committed service=checkpoint-node";
     const script = await writeScript(
       dir,
       "checkpoint-service.mjs",

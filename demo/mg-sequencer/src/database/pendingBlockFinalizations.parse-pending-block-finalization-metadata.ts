@@ -12,7 +12,10 @@ import {
 } from "./pendingBlockFinalizations.parse-ledger-delta.js";
 import { exactRecord } from "./utils/exact-record.js";
 
-export const parseNativeMpfReplay = (value: unknown): NativeMpfReplayInput => {
+export const parseNativeMpfReplay = (
+  value: unknown,
+  metadata: PendingBlockFinalizationMetadata,
+): NativeMpfReplayInput => {
   const candidate = exactRecord(
     value,
     [
@@ -74,6 +77,14 @@ export const parseNativeMpfReplay = (value: unknown): NativeMpfReplayInput => {
     eventCount: candidate.eventCount,
   };
   assertNativeMpfReplay(replay);
+  if (
+    replay.baseRoot.toString("hex") !== metadata.baseRoots.utxosRoot ||
+    replay.candidateRoot.toString("hex") !== metadata.expectedRoots.utxosRoot
+  ) {
+    throw new Error(
+      "PendingBlockFinalizationV1 native MPF replay roots do not match metadata",
+    );
+  }
   return replay;
 };
 
@@ -118,7 +129,6 @@ export const parsePendingBlockFinalizationMetadata = (
       "withdrawalsRoot",
       "transitionTraceRoot",
       "eventToStepRoot",
-      "validationTracesRoot",
     ],
     "PendingBlockFinalizationV1 metadata.expectedRoots",
   );
@@ -131,7 +141,6 @@ export const parsePendingBlockFinalizationMetadata = (
       "depositCount",
       "totalEventCount",
       "transitionStepCount",
-      "validationTraceCount",
     ],
     "PendingBlockFinalizationV1 metadata.expectedCounts",
   );
@@ -170,10 +179,6 @@ export const parsePendingBlockFinalizationMetadata = (
       expectedCounts.transitionStepCount,
       "PendingBlockFinalizationV1 metadata.expectedCounts.transitionStepCount",
     ),
-    validationTraceCount: exactNonNegativeBigInt(
-      expectedCounts.validationTraceCount,
-      "PendingBlockFinalizationV1 metadata.expectedCounts.validationTraceCount",
-    ),
   };
   if (
     counts.totalEventCount !==
@@ -181,9 +186,7 @@ export const parsePendingBlockFinalizationMetadata = (
         counts.forcedTransactionCount +
         counts.l2TransactionCount +
         counts.depositCount ||
-    counts.transitionStepCount !== counts.totalEventCount ||
-    counts.validationTraceCount !==
-      counts.forcedTransactionCount + counts.l2TransactionCount
+    counts.transitionStepCount !== counts.totalEventCount
   ) {
     throw new Error(
       "PendingBlockFinalizationV1 metadata expected counts are inconsistent",
@@ -279,11 +282,6 @@ export const parsePendingBlockFinalizationMetadata = (
         expectedRoots.eventToStepRoot,
         32,
         "PendingBlockFinalizationV1 metadata.expectedRoots.eventToStepRoot",
-      ),
-      validationTracesRoot: exactHex(
-        expectedRoots.validationTracesRoot,
-        32,
-        "PendingBlockFinalizationV1 metadata.expectedRoots.validationTracesRoot",
       ),
     },
     expectedCounts: counts,

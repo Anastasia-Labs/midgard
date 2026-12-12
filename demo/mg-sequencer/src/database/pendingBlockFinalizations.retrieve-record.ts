@@ -6,20 +6,18 @@ import { sha256 } from "../sha256.js";
 import {
   Columns,
   depositsTableName,
-  eventToStepTableName,
   forcedTransactionsTableName,
   MemberColumns,
   type RawRow,
   tableName,
-  transitionTraceTableName,
   txsTableName,
-  validationTracesTableName,
   WithdrawalMemberColumns,
   type WithdrawalMemberRecord,
   withdrawalsTableName,
 } from "./pendingBlockFinalizations.columns.js";
 import {
   decodePendingBlockFinalizationRow,
+  retrieveMemberIds,
   retrieveMembers,
   validateForcedTransactionJournalMembers,
   withdrawalClassificationDigest,
@@ -49,9 +47,6 @@ export const retrieveRecord = (
       forcedTransactionEventIds,
       withdrawalEventIds,
       mempoolTxIds,
-      transitionTraceMembers,
-      eventToStepMembers,
-      validationTraceMembers,
     ] = yield* Effect.all(
       [
         retrieveMembers(
@@ -69,21 +64,15 @@ export const retrieveRecord = (
           withdrawalsTableName,
           normalizedRow[Columns.HEADER_HASH],
         ),
-        retrieveMembers(sql, txsTableName, normalizedRow[Columns.HEADER_HASH]),
-        retrieveMembers(
+        retrieveMemberIds(
           sql,
-          transitionTraceTableName,
+          txsTableName,
           normalizedRow[Columns.HEADER_HASH],
-        ),
-        retrieveMembers(
-          sql,
-          eventToStepTableName,
-          normalizedRow[Columns.HEADER_HASH],
-        ),
-        retrieveMembers(
-          sql,
-          validationTracesTableName,
-          normalizedRow[Columns.HEADER_HASH],
+        ).pipe(
+          sqlErrorToDatabaseError(
+            txsTableName,
+            "Failed to read journal transaction ids",
+          ),
         ),
       ],
       { concurrency: 1 },
@@ -139,16 +128,10 @@ export const retrieveRecord = (
       withdrawalEventIds: withdrawalEventIds.map(
         (member) => member[MemberColumns.MEMBER_ID],
       ),
-      mempoolTxIds: mempoolTxIds.map(
-        (member) => member[MemberColumns.MEMBER_ID],
-      ),
+      mempoolTxIds,
       depositMembers: depositEventIds,
       forcedTransactionMembers: forcedTransactionEventIds,
       withdrawalMembers: withdrawalEventIds,
-      txMembers: mempoolTxIds,
-      transitionTraceMembers,
-      eventToStepMembers,
-      validationTraceMembers,
     };
   });
 
@@ -177,16 +160,19 @@ export const retrieveLive = (): Effect.Effect<
     Effect.flatMap((dead) => retrieveLiveOver(deadHeadersOf(dead))),
   );
 
-export const hasLive: Effect.Effect<boolean, DatabaseError, Database> =
-  Effect.gen(function* () {
-    const dead = deadHeadersOf(yield* deadJournals);
-    const sql = yield* SqlClient.SqlClient;
-    const rows = yield* sql<{ header_hash: Buffer }>`SELECT header_hash
+export const liveHeaderHash: Effect.Effect<
+  Buffer | undefined,
+  DatabaseError,
+  Database
+> = Effect.gen(function* () {
+  const dead = deadHeadersOf(yield* deadJournals);
+  const sql = yield* SqlClient.SqlClient;
+  const rows = yield* sql<{ header_hash: Buffer }>`SELECT header_hash
       FROM (${liveJournalSql(sql, dead)}) live_journal`;
-    return rows.length > 0;
-  }).pipe(
-    sqlErrorToDatabaseError(tableName, "Failed to check for a live journal"),
-  );
+  return rows[0]?.header_hash;
+}).pipe(
+  sqlErrorToDatabaseError(tableName, "Failed to check for a live journal"),
+);
 
 export const retrieveByHeaderHash = (
   headerHash: Buffer,

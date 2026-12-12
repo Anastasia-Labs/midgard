@@ -4,20 +4,17 @@ import { Database } from "../services/database.js";
 import {
   Columns,
   depositsTableName,
-  eventToStepTableName,
   forcedTransactionsTableName,
   MemberColumns,
   type MemberRecord,
   tableName,
-  transitionTraceTableName,
   txsTableName,
-  validationTracesTableName,
   withdrawalsTableName,
 } from "./pendingBlockFinalizations.columns.js";
 import { retrieveLive } from "./pendingBlockFinalizations.retrieve-record.js";
 import { clearTable, DatabaseError } from "./utils/common.js";
 
-/** The live journal, if any, holds every payload its block needs. */
+/** The live journal retains transaction ids and the L1 event payloads. */
 export const assertLiveJournalPayloadsComplete: Effect.Effect<
   void,
   DatabaseError,
@@ -37,16 +34,14 @@ export const assertLiveJournalPayloadsComplete: Effect.Effect<
   if (
     record[Columns.HEADER_CBOR].length <= 0 ||
     [
-      record.txMembers,
       record.depositMembers,
       record.forcedTransactionMembers,
       record.withdrawalMembers,
-      record.transitionTraceMembers,
-      record.eventToStepMembers,
-      record.validationTraceMembers,
     ].some(hasIncompletePayload) ||
-    BigInt(record.validationTraceMembers.length) !==
-      record[Columns.EXPECTED_VALIDATION_TRACE_COUNT]
+    BigInt(record.mempoolTxIds.length) !==
+      record[Columns.EXPECTED_L2_TRANSACTION_COUNT] ||
+    BigInt(record.forcedTransactionMembers.length) !==
+      record[Columns.EXPECTED_FORCED_TRANSACTION_COUNT]
   ) {
     return yield* Effect.fail(
       new DatabaseError({
@@ -65,9 +60,6 @@ export const clear = Effect.all(
     clearTable(forcedTransactionsTableName),
     clearTable(withdrawalsTableName),
     clearTable(txsTableName),
-    clearTable(transitionTraceTableName),
-    clearTable(eventToStepTableName),
-    clearTable(validationTracesTableName),
     clearTable(tableName),
   ],
   { discard: true },

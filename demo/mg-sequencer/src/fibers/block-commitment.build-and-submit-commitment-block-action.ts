@@ -131,7 +131,6 @@ export const buildAndSubmitCommitmentBlockAction = (
           baseSnapshotId: snapshot.snapshotId,
           stateQueueHasUnmergedTail:
             snapshot.root.outRef !== snapshot.tailCommitBase.outRef,
-          admittedValidationCerts: globals.ADMISSION_VALIDATION_CERTS,
         },
       } as WorkerInput,
       transferList:
@@ -190,11 +189,6 @@ export const buildAndSubmitCommitmentBlockAction = (
 
     switch (workerOutput.type) {
       case "SuccessfulSubmissionOutput": {
-        if (workerOutput.settledTxIdHexes !== undefined) {
-          for (const txIdHex of workerOutput.settledTxIdHexes) {
-            globals.ADMISSION_VALIDATION_CERTS.delete(txIdHex);
-          }
-        }
         yield* Ref.update(globals.BLOCKS_IN_QUEUE, (n) => n + 1);
         yield* Ref.set(globals.AVAILABLE_CONFIRMED_BLOCK, "");
         yield* Ref.set(
@@ -226,11 +220,6 @@ export const buildAndSubmitCommitmentBlockAction = (
         break;
       }
       case "SubmittedAwaitingConfirmationOutput": {
-        if (workerOutput.settledTxIdHexes !== undefined) {
-          for (const txIdHex of workerOutput.settledTxIdHexes) {
-            globals.ADMISSION_VALIDATION_CERTS.delete(txIdHex);
-          }
-        }
         yield* Ref.update(globals.BLOCKS_IN_QUEUE, (n) => n + 1);
         yield* Ref.set(globals.AVAILABLE_CONFIRMED_BLOCK, "");
         yield* Ref.set(

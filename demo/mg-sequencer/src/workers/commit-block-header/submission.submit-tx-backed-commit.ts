@@ -8,7 +8,6 @@ import {
   ProcessedMempoolDB,
 } from "../../database/index.js";
 import { DatabaseError } from "../../database/utils/common.js";
-import { Columns as TxColumns } from "../../database/utils/tx.js";
 import { emptyRootHexProgram } from "../../mpf/store.empty-root-hex-program.js";
 import { Database } from "../../services/database.js";
 import { configuredCommitAnchorClock } from "../../services/history-commit-window.js";
@@ -68,6 +67,7 @@ type BlockCommitCoreInput = SubmitTxBackedCommitInput & {
  */
 const submitBlockCommit = ({
   seal,
+  measuredDa,
   mode,
   contracts,
   deploymentIdentity,
@@ -85,12 +85,9 @@ const submitBlockCommit = ({
   txRoot,
   transitionTraceRoot,
   eventToStepRoot,
-  validationTracesRoot,
   transitionTraceMembers,
   eventToStepMembers,
-  validationTraceMembers,
   transitionStepCount,
-  validationTraceCount,
   totalFees,
   ledgerDelta,
   selectedBaseUtxosRoot,
@@ -169,9 +166,6 @@ const submitBlockCommit = ({
       transitionTraceMemberCount: transitionTraceMembers.length,
       eventToStepRoot,
       eventToStepMemberCount: eventToStepMembers.length,
-      validationTracesRoot,
-      validationTraceMemberCount: validationTraceMembers.length,
-      expectedValidationTraceCount: validationTraceCount,
     });
     const transitionCommitments = yield* makeEventCommitments(
       {
@@ -282,7 +276,6 @@ const submitBlockCommit = ({
       depositCount: transitionCommitments.depositCount,
       totalEventCount: transitionCommitments.totalEventCount,
       transitionStepCount: transitionCommitments.transitionStepCount,
-      validationTraceCount: BigInt(validationTraceCount),
     };
 
     return yield* revalidateStateQueueLease(workerInput).pipe(
@@ -292,7 +285,8 @@ const submitBlockCommit = ({
       Effect.andThen(resolveLiveTailCommitBase(contracts, latestBlock)),
       Effect.flatMap((commitBaseTail) =>
         Effect.gen(function* () {
-          const content = yield* commitDaEntries(daContent);
+          const content =
+            measuredDa?.entries ?? (yield* commitDaEntries(daContent));
           return yield* buildUnsignedCommitTx(
             contracts,
             commitBaseTail,
@@ -313,6 +307,7 @@ const submitBlockCommit = ({
               deploymentIdentity,
               hubOraclePolicyId,
               content,
+              measuredBytes: measuredDa?.bytes,
               seal,
               ...(isTxBacked ? { processedMempoolTxs } : {}),
               includedDepositEntries,
@@ -370,7 +365,6 @@ const submitBlockCommit = ({
                   transitionTraceRoot:
                     transitionCommitments.transitionTraceRoot,
                   eventToStepRoot: transitionCommitments.eventToStepRoot,
-                  validationTracesRoot,
                 },
                 expectedCounts,
                 hubOraclePolicyId,
@@ -406,18 +400,7 @@ const submitBlockCommit = ({
                     forcedTransactionEntries: includedForcedTransactionEntries,
                     withdrawalEventIds: includedWithdrawalEventIds,
                     withdrawalEntries: includedWithdrawalEntries,
-                    mempoolTxIds: isTxBacked
-                      ? processedMempoolTxs.map(
-                          (entry) => entry[TxColumns.TX_ID],
-                        )
-                      : [],
                     mempoolTxs: isTxBacked ? processedMempoolTxs : [],
-                    mempoolTxSourceTable: isTxBacked
-                      ? mempoolTxSourceTable
-                      : "none",
-                    transitionTraceMembers,
-                    eventToStepMembers,
-                    validationTraceMembers,
                     ledgerDelta: {
                       spent: journalLedgerState.ledgerDelta.spent,
                       produced: journalUtxoEntries(

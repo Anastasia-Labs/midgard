@@ -25,10 +25,11 @@ import { canonicalSlotConfigForLucid } from "../lucid-time.js";
 import {
   admissionCertRulesKey,
   admissionRulesKey,
-  buildAdmittedTxValidationCerts,
-  putAdmittedValidationCerts,
 } from "../mpf/admission-validation-cert.js";
-import { candidateOfEncodedMaterial } from "../mpf/commit-material.js";
+import {
+  candidateOfEncodedMaterial,
+  encodeAcceptedMaterial,
+} from "../mpf/commit-material.js";
 import {
   isFollowerWriteHeld,
   runAtFollowerView,
@@ -41,7 +42,6 @@ import {
   ValidationPipelineEpochError,
 } from "../services/mempool-ledger-cache.mempool-ledger-cache-service.js";
 import { PendingPool, type PendingTx } from "../services/pending-pool.js";
-import { WriteBehind } from "../services/write-behind.service.js";
 import {
   decideAdmissionBatch,
   summarizeRejections,
@@ -114,13 +114,7 @@ const isImmediateGiveBackCause = (cause: Cause.Cause<unknown>): boolean => {
 export const txQueueProcessorAction: Effect.Effect<
   TxQueueProcessorActionResult,
   DatabaseError | Error,
-  | SqlClient
-  | NodeConfig
-  | Globals
-  | Lucid
-  | WriteBehind
-  | MempoolLedgerCache
-  | PendingPool
+  SqlClient | NodeConfig | Globals | Lucid | MempoolLedgerCache | PendingPool
 > = Effect.gen(function* () {
   const globals = yield* Globals;
   const { api: lucid } = yield* Lucid;
@@ -233,46 +227,39 @@ export const txQueueProcessorAction: Effect.Effect<
           }),
           l1SlotConfig,
         );
-        const { phaseB, allRejected, admissionCerts } =
-          yield* phaseBSequence.runDecision(
-            Effect.gen(function* () {
-              const cachedState = yield* ledgerCache.currentState;
-              const phaseBStart = Date.now();
-              const { phaseB, allRejected } = yield* decideAdmissionBatch({
-                candidates,
-                pendingWithdrawalOutRefHexes,
-                ledgerState: cachedState,
-                phaseBConfig: {
-                  nowCardanoSlotNo: BigInt(nowSlot.right),
-                  l1SlotConfig,
-                  bucketConcurrency:
-                    nodeConfig.VALIDATION_G4_BUCKET_CONCURRENCY,
-                  enforceScriptBudget: true,
-                  evaluateCekVerdict: evaluateMidgardCekVerdictAsync,
-                },
-              });
-              yield* validationPhaseBLatencyGauge(
-                Effect.succeed(Date.now() - phaseBStart),
-              );
-              yield* validationPhaseBDurationTimer(
-                Effect.succeed(Duration.millis(Date.now() - phaseBStart)),
-              );
+        const { phaseB, allRejected } = yield* phaseBSequence.runDecision(
+          Effect.gen(function* () {
+            const cachedState = yield* ledgerCache.currentState;
+            const phaseBStart = Date.now();
+            const { phaseB, allRejected } = yield* decideAdmissionBatch({
+              candidates,
+              pendingWithdrawalOutRefHexes,
+              ledgerState: cachedState,
+              phaseBConfig: {
+                nowCardanoSlotNo: BigInt(nowSlot.right),
+                l1SlotConfig,
+                bucketConcurrency: nodeConfig.VALIDATION_G4_BUCKET_CONCURRENCY,
+                enforceScriptBudget: true,
+                evaluateCekVerdict: evaluateMidgardCekVerdictAsync,
+              },
+            });
+            yield* validationPhaseBLatencyGauge(
+              Effect.succeed(Date.now() - phaseBStart),
+            );
+            yield* validationPhaseBDurationTimer(
+              Effect.succeed(Duration.millis(Date.now() - phaseBStart)),
+            );
 
-              const admissionCerts = buildAdmittedTxValidationCerts(
-                phaseB.accepted,
-                certRulesKey,
-              );
-              yield* ledgerCache.applySpeculativePatch(
-                phaseBSequence.sequence,
-                phaseB.statePatch,
-              );
-              return {
-                phaseB,
-                allRejected,
-                admissionCerts,
-              };
-            }),
-          );
+            yield* ledgerCache.applySpeculativePatch(
+              phaseBSequence.sequence,
+              phaseB.statePatch,
+            );
+            return {
+              phaseB,
+              allRejected,
+            };
+          }),
+        );
 
         yield* phaseBSequence.runPersistence(
           Effect.gen(function* () {
@@ -333,18 +320,19 @@ export const txQueueProcessorAction: Effect.Effect<
                 pendingOf(validated.ledgerTx.txId).map((pending) => ({
                   pending,
                   tx: processedTxFromValidatedTx(validated),
+                  material: encodeAcceptedMaterial(
+                    pending,
+                    validated,
+                    certRulesKey,
+                  ),
                 })),
               );
               yield* MempoolAcceptDB.acceptTxs(
-                accepted.map(({ pending, tx }) => ({
+                accepted.map(({ pending, tx, material }) => ({
                   tx,
                   submitSource: pending.submitSource,
-                  material: pending.material,
+                  material,
                 })),
-              );
-              putAdmittedValidationCerts(
-                globals.ADMISSION_VALIDATION_CERTS,
-                admissionCerts,
               );
               pool.settle(
                 accepted.map(({ pending }) => pending),

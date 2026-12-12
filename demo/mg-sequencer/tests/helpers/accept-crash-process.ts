@@ -5,10 +5,6 @@ import type * as Ledger from "../../src/database/utils/ledger.js";
 import { NodeConfig } from "../../src/services/config.make-config.js";
 import { Database } from "../../src/services/database.js";
 import { FollowerWriteFixture } from "../../src/services/follower-write-gate.js";
-import {
-  WriteBehind,
-  type WriteBehindService,
-} from "../../src/services/write-behind.service.js";
 import type { ProcessedTx } from "../../src/utils.js";
 
 type CrashInput = {
@@ -23,9 +19,9 @@ type CrashInput = {
   }[];
 };
 
-const rawInput = process.env.WRITE_BEHIND_CRASH_INPUT;
+const rawInput = process.env.ACCEPT_CRASH_INPUT;
 if (rawInput === undefined || rawInput === "") {
-  throw new Error("WRITE_BEHIND_CRASH_INPUT is required");
+  throw new Error("ACCEPT_CRASH_INPUT is required");
 }
 const input = JSON.parse(rawInput) as CrashInput;
 const txId = Buffer.from(input.txIdHex, "hex");
@@ -43,19 +39,14 @@ const processedTx: ProcessedTx = {
   ),
 };
 
-const crashBoundaryWriteBehind: WriteBehindService = {
-  enqueueTxDeltas: () =>
-    Effect.sync(() => {
-      process.stdout.write("accept_committed_before_write_behind\n");
-    }).pipe(Effect.zipRight(Effect.never)),
-  flushNow: Effect.void,
-  depths: Effect.succeed({ queueDepth: 0, pendingDepth: 0, totalDepth: 0 }),
-  run: Effect.never,
-};
-
 Effect.runPromise(
   MempoolAcceptDB.acceptTxs([{ tx: processedTx, submitSource: "native" }]).pipe(
-    Effect.provideService(WriteBehind, crashBoundaryWriteBehind),
+    Effect.tap(() =>
+      Effect.sync(() => {
+        process.stdout.write("accept_committed\n");
+      }),
+    ),
+    Effect.zipRight(Effect.never),
     Effect.provideService(FollowerWriteFixture, true),
     Effect.provide(Database.layer),
     Effect.provide(NodeConfig.layer),

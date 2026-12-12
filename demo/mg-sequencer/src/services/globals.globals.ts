@@ -13,7 +13,6 @@ import {
 } from "../fibers/operator-watchdog-policy.js";
 import type { OperatorMembershipState } from "../l1-operator-set/membership.js";
 import type { PublishedOperatorSet } from "../l1-operator-set/snapshot.js";
-import type { AdmittedTxValidationCert } from "../mpf/admission-validation-cert.js";
 import type { SoftFeedPublisher } from "../soft-feed/publisher.js";
 import {
   initialValidationTraceDefenseHealth,
@@ -332,7 +331,6 @@ export class Globals extends Effect.Service<Globals>()("Globals", {
       L1_HEAD_SEQUENCE,
       L2_PEER_FORWARD_GENERATION,
       L2_PEER_HELD_TXS,
-      ADMISSION_VALIDATION_CERTS: new Map<string, AdmittedTxValidationCert>(),
       PENDING_WITHDRAWAL_OUTREFS,
       HEARTBEAT_BLOCK_COMMITMENT,
       HEARTBEAT_MERGE,

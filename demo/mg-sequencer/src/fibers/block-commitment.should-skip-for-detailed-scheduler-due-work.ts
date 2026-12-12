@@ -19,7 +19,6 @@ import {
   logOnStateChange,
 } from "../services/globals.liveness-reasons.js";
 import { markMempoolLedgerStale } from "../services/globals.with-l1-control-plane-held.js";
-import { HISTORY_COMMIT_LANDING_MARGIN_MS } from "../services/history-commit-window.js";
 import { Database } from "../services/index.js";
 import type { IntentJournal } from "../services/intent-journal.js";
 import {
@@ -34,7 +33,10 @@ import {
 } from "../services/midgard-contracts.make-midgard-contract-runtime.js";
 import { WorkerOutput } from "../workers/utils/commit-block-header.js";
 import type { CommitSchedulerStateQueueEvidence } from "../workers/utils/commit-block-planner.js";
-import { COMMIT_MINIMUM_FUTURE_BUFFER_MS } from "../workers/utils/commit-end-time.js";
+import {
+  COMMIT_MINIMUM_FUTURE_BUFFER_MS,
+  HISTORY_COMMIT_LANDING_MARGIN_MS,
+} from "../workers/utils/commit-end-time.js";
 import {
   fetchRealStateQueueWitnessContext,
   resolveEarliestCommitSchedulerDueWorkPlan,
@@ -125,7 +127,7 @@ export type CommitPipelineDecisionInput = Readonly<{
   pendingUserEventCount: number;
   /** True when any live queue node carries a completed fraud proof. */
   hasProvenFraud?: boolean;
-  /** Elapsed ms since the tail block's `block_time`; `Infinity` when queue is empty or unreadable. */
+  /** Elapsed ms since the tail landed; `Infinity` when queue is empty or unreadable. */
   elapsedMs?: number;
   /** Per-block L2 tx cap (`COMMIT_MAX_L2_TX_COUNT`). */
   maxL2TxCount?: number;
@@ -209,7 +211,9 @@ export const shouldSkipIdleCommitPipelineBeforeSchedulerAlignment = Effect.gen(
       globals.PROCESSED_UNSUBMITTED_TXS_COUNT,
     );
     const { count: mempoolTxCount, totalBytes: pendingMempoolBytes } =
-      yield* MempoolDB.retrievePendingSummary;
+      yield* MempoolDB.retrievePendingSummary(
+        nodeConfig.COMMIT_MAX_L2_TX_COUNT,
+      );
     const pendingUserEventCount = yield* pendingUserEventCountUpTo(
       new Date(Date.now() + COMMIT_MINIMUM_FUTURE_BUFFER_MS),
     );
@@ -222,7 +226,6 @@ export const shouldSkipIdleCommitPipelineBeforeSchedulerAlignment = Effect.gen(
       processedUnsubmittedTxCount > 0 ||
       pendingUserEventCount > 0;
     if (!hasPendingWork) {
-      globals.ADMISSION_VALIDATION_CERTS.clear();
       yield* Ref.set(globals.COMMIT_PIPELINE_IDLE, true);
       yield* clearCommitWorkerFailure(globals);
       yield* Ref.update(globals.COMMIT_BUILD_ALARMS, idleCommitBuildAlarms);
@@ -251,10 +254,14 @@ export const shouldSkipIdleCommitPipelineBeforeSchedulerAlignment = Effect.gen(
       pacingRead.right.healthy
     ) {
       hasProvenFraud = pacingRead.right.hasProvenFraud;
-      if (pacingRead.right.tailBlockTimeMs !== null) {
+      const { tail } = pacingRead.right;
+      if (tail !== null) {
+        // block_time is the commit TTL, often minutes after inclusion.
+        // Only use it to cap a later re-output (e.g. a DA status update).
+        const landedAt = (yield* Lucid).api.slotToUnixTime(tail.fromSlot);
         elapsedMs = Math.max(
           0,
-          Date.now() - Number(pacingRead.right.tailBlockTimeMs),
+          Date.now() - Math.min(landedAt, tail.blockTimeMs),
         );
       }
     }

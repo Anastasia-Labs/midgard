@@ -15,6 +15,9 @@ export type AdditiveCommitFramePlan =
       window: Extract<CommitEventWindow, { endTimeMs: number }>;
       candidateCount: number;
       upperBoundBytes: bigint;
+      /** When raw bytes would truncate a committee block, finish normal
+       * selection after the DA thread has closed the validated cuts. */
+      normalBudget?: number;
       rescue?: "whole_instant" | "ordinary";
     }>;
 
@@ -26,12 +29,14 @@ export const selectAdditiveCommitFrame = ({
   initialWindow,
   events,
   ordinaryBytes,
+  streamedTraceBytes,
   fixedBytes,
   maxInnerBytes,
 }: {
   readonly initialWindow: Extract<CommitEventWindow, { endTimeMs: number }>;
   readonly events: readonly CommitFrameEventContribution[];
   readonly ordinaryBytes: readonly bigint[];
+  readonly streamedTraceBytes?: bigint;
   readonly fixedBytes: bigint;
   readonly maxInnerBytes: number;
 }): AdditiveCommitFramePlan => {
@@ -126,6 +131,7 @@ export const selectAdditiveCommitFrame = ({
       reason: "fixed DA frame budget excludes every eligible source",
     };
   }
+  const eventBytes = bytes;
   let candidateCount = 0;
   if (initialWindow.mode === "normal")
     for (const contribution of ordinaryBytes) {
@@ -143,6 +149,27 @@ export const selectAdditiveCommitFrame = ({
       upperBoundBytes: fixedBytes + ordinaryBytes[0]!,
       rescue: "ordinary",
     };
+  if (
+    initialWindow.mode === "normal" &&
+    streamedTraceBytes !== undefined &&
+    candidateCount < ordinaryBytes.length
+  ) {
+    // Even perfect transaction compression must leave room for the paired
+    // trace. Never let normal work displace a complete event instant.
+    const normalBudget = limit - eventBytes;
+    const possible = Math.min(
+      ordinaryBytes.length,
+      Number(normalBudget / streamedTraceBytes),
+    );
+    if (possible > candidateCount)
+      return {
+        kind: "selected",
+        window: initialWindow,
+        candidateCount: possible,
+        normalBudget: Number(normalBudget),
+        upperBoundBytes: limit,
+      };
+  }
   return {
     kind: "selected",
     window: initialWindow,

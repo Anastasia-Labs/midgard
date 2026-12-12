@@ -51,7 +51,6 @@ export const registerFinalizationTests = () => {
         ...emptyRoots,
         transitionTraceRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
         eventToStepRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
-        validationTracesRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
       };
       const emptyExpectedCounts = {
         withdrawalCount: 0n,
@@ -60,9 +59,10 @@ export const registerFinalizationTests = () => {
         depositCount: 0n,
         totalEventCount: 0n,
         transitionStepCount: 0n,
-        validationTraceCount: 0n,
       };
       const header: SDK.Header = {
+        validationTracesRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
+        validationTraceCount: 0n,
         prevUtxosRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
         ...emptyExpectedRoots,
         ...emptyExpectedCounts,
@@ -104,12 +104,7 @@ export const registerFinalizationTests = () => {
         forcedTransactionEntries: [],
         withdrawalEventIds: [],
         withdrawalEntries: [],
-        mempoolTxIds: [],
         mempoolTxs: [],
-        mempoolTxSourceTable: "none",
-        transitionTraceMembers: [],
-        eventToStepMembers: [],
-        validationTraceMembers: [],
         ledgerDelta: {
           spent: [],
           produced: [],
@@ -309,12 +304,12 @@ export const registerFinalizationTests = () => {
     );
 
     it.effect(
-      "rejects startup recovery when the live journal omits committed validation traces",
+      "rejects startup recovery when the live journal omits a committed transaction",
       () =>
         isolatedDb(
           Effect.gen(function* () {
             const headerHash = databaseFixtureBytes(
-              "missing-validation-trace-header",
+              "missing-transaction-header",
               28,
             );
             yield* prepareUnderTestLease(
@@ -325,11 +320,7 @@ export const registerFinalizationTests = () => {
             yield* sql`UPDATE ${sql(Journals.tableName)}
             SET ${sql(Journals.Columns.EXPECTED_L2_TRANSACTION_COUNT)} = 1,
             ${sql(Journals.Columns.EXPECTED_TOTAL_EVENT_COUNT)} = 1,
-            ${sql(Journals.Columns.EXPECTED_TRANSITION_STEP_COUNT)} = 1,
-            ${sql(
-              Journals.Columns.EXPECTED_VALIDATION_TRACES_ROOT,
-            )} = ${"11".repeat(32)},
-            ${sql(Journals.Columns.EXPECTED_VALIDATION_TRACE_COUNT)} = 1
+            ${sql(Journals.Columns.EXPECTED_TRANSITION_STEP_COUNT)} = 1
             WHERE ${sql(Journals.Columns.HEADER_HASH)} = ${headerHash}`;
 
             const exit = yield* Effect.exit(

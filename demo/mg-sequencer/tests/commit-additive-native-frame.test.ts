@@ -1,5 +1,10 @@
 import { encodeMidgardSpendInputItem } from "@al-ft/midgard-core/codec";
-import type { DaEntry } from "@al-ft/midgard-core/da-blob";
+import {
+  daBlobId,
+  type DaEntry,
+  encodeDaBlob,
+  encodeDaEntryList,
+} from "@al-ft/midgard-core/da-blob";
 import { maxDaBlockEntryBytes } from "@al-ft/midgard-core/da-payload-sizing";
 import { Effect } from "effect";
 import { expect, it } from "vitest";
@@ -8,6 +13,7 @@ import {
   Columns as LedgerColumns,
   type MinimalEntry,
 } from "../src/database/utils/ledger.js";
+import { fitNormalDa } from "../src/mpf/fit-normal-transactions.js";
 import { commitDaSourceContributions } from "../src/workers/commit-block-header.plan-additive-da.js";
 import { verifyAdditiveCommitDaFrame } from "../src/workers/commit-block-header.verify-additive-da.js";
 import { selectAdditiveCommitFrame } from "../src/workers/utils/commit-block-planner.additive-frame.js";
@@ -15,6 +21,7 @@ import {
   commitDaEntries,
   pairedTraceEntries,
 } from "../src/workers/utils/commit-da-entries.js";
+import { L2_EVENT_TRACE_BYTES } from "../src/workers/utils/commit-da-material.encoding.js";
 import {
   delayProgram,
   openNativeFrameFixture,
@@ -157,6 +164,119 @@ it("accounts for repeated script references without republishing their program b
     ]);
     expect(await h.exact(built.processed)).toBeLessThanOrEqual(maxInnerBytes);
     await h.native.discard(built.handle);
+  } finally {
+    await h.close();
+  }
+}, 180_000);
+
+it("commits one dependency prefix for the measured cut and the same prefix at the ledger cap", async () => {
+  const h = await openNativeFrameFixture();
+  try {
+    const output = h.output(50_000_000_000n);
+    const first = h.signed(h.inputRef, [], [output]);
+    const second = h.signed(
+      encodeMidgardSpendInputItem({ txId: first.txId, outputIndex: 0 }),
+      [],
+      [output],
+    );
+    const third = h.signed(
+      encodeMidgardSpendInputItem({ txId: second.txId, outputIndex: 0 }),
+      [],
+      [output],
+    );
+    const chain = [first, second, third];
+    const rows = chain.map(h.entry);
+    const inner = encodeDaEntryList(
+      [first, second].map(({ txCbor }) => ({
+        kind: "transaction",
+        tx: txCbor,
+      })),
+    );
+    const cut = {
+      count: 2,
+      digest: daBlobId(inner),
+      byteLength: (await encodeDaBlob(inner)).length,
+    };
+    const limit = cut.byteLength + 2 * Number(L2_EVENT_TRACE_BYTES);
+    const config = {
+      ...commitDaSourceContributions({
+        deposits: [],
+        withdrawals: [],
+        forced: [],
+        candidates: rows,
+      }),
+      initialWindow: {
+        mode: "normal",
+        endTimeMs: 100,
+        includedInstantCount: 0,
+        counts: { deposits: 0, withdrawals: 0, forcedTransactions: 0 },
+      },
+      maxInnerBytes: limit,
+    } as const;
+    expect(selectAdditiveCommitFrame(config)).toMatchObject({
+      candidateCount: 1,
+    });
+    const plan = selectAdditiveCommitFrame({
+      ...config,
+      streamedTraceBytes: L2_EVENT_TRACE_BYTES,
+    });
+    if (plan.kind !== "selected") throw new Error(plan.reason);
+    expect(plan.candidateCount).toBe(3);
+    const stale = [
+      { ...rows[0]!, tx: Buffer.from(rows[0]!.tx) },
+      ...rows.slice(1),
+    ];
+    stale[0]!.tx.fill(0);
+    expect(fitNormalDa(stale, limit, [cut])).toEqual({ count: 1, saved: 0 });
+    expect(fitNormalDa(rows, limit - 1, [cut])).toEqual({ count: 1, saved: 0 });
+    const built = await h.build(
+      chain,
+      h.initial,
+      h.root,
+      {
+        selected: () => {},
+        trace: () => {},
+        transactionCuts: async () => [cut],
+      },
+      { normalDaBudget: plan.normalBudget },
+    );
+    const measured = await runNativeFrameDatabase(
+      verifyAdditiveCommitDaFrame({
+        processed: built.processed,
+        additivePlan: plan,
+        daFrameInnerLimit: limit,
+        notifyParent: undefined,
+      }),
+    );
+    expect(measured.bytes).toBeLessThanOrEqual(limit);
+    expect(built.processed.mempoolTxHashes).toEqual([first.txId, second.txId]);
+    expect(built.processed.rejectedMempoolTxHashes).toEqual([]);
+    expect(built.processed.sizeOfProcessedTxs).toBe(
+      first.txCbor.length + second.txCbor.length,
+    );
+    expect(built.builds).toBe(1);
+    await h.native.discard(built.handle);
+    const capped = await h.build(chain, h.initial, h.root, undefined, {
+      maxLedgerOps: 4,
+    });
+    const {
+      utxoRoot,
+      txRoot,
+      transitionTraceRoot,
+      eventToStepRoot,
+      ledgerDelta,
+      totalFees,
+    } = built.processed;
+    expect(capped.processed).toMatchObject({
+      utxoRoot,
+      txRoot,
+      transitionTraceRoot,
+      eventToStepRoot,
+      ledgerDelta,
+      totalFees,
+      processedMempoolTxs: rows.slice(0, 2),
+    });
+    await h.native.discard(capped.handle);
   } finally {
     await h.close();
   }

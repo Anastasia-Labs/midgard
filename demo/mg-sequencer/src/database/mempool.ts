@@ -16,17 +16,6 @@ import * as Tx from "./utils/tx.js";
 
 export const tableName = "mempool";
 
-export const toTxDelta = (
-  processedTx: ProcessedTx,
-): MempoolTxDeltasDB.TxDelta => ({
-  txId: processedTx.txId,
-  spent: processedTx.spent.map((outRef) => Buffer.from(outRef)),
-  produced: processedTx.produced.map((entry) => ({
-    [Ledger.Columns.OUTREF]: Buffer.from(entry[Ledger.Columns.OUTREF]),
-    [Ledger.Columns.OUTPUT]: Buffer.from(entry[Ledger.Columns.OUTPUT]),
-  })),
-});
-
 export const compactLedgerEffects = (
   processedTxs: readonly ProcessedTx[],
 ): {
@@ -146,12 +135,30 @@ export const retrievePage = ({
 export const retrieveTxCount: Effect.Effect<bigint, DatabaseError, Database> =
   MempoolInclusionsDB.countPending(tableName);
 
-/** Pending (unmarked) mempool row count and total raw CBOR byte size in one scan. */
-export const retrievePendingSummary: Effect.Effect<
+/**
+ * Both pacing and the build hold saturate at a single block. Bound the
+ * once-per-second scan to that many live rows on the pending-only index.
+ * Below that threshold the count and payload bytes are exact.
+ */
+export const retrievePendingSummary = (
+  maxL2TxCount: number,
+): Effect.Effect<
   Readonly<{ count: bigint; totalBytes: number }>,
   DatabaseError,
   Database
-> = MempoolInclusionsDB.pendingSummary(tableName);
+> =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    const [row] = yield* sql<{ count: string; total_bytes: string }>`
+      SELECT COUNT(*) AS count, COALESCE(SUM(octet_length(tx)), 0) AS total_bytes
+      FROM (
+        SELECT tx FROM mempool WHERE included_by IS NULL
+        ORDER BY accept_seq LIMIT ${maxL2TxCount}
+      ) pending`;
+    return { count: BigInt(row!.count), totalBytes: Number(row!.total_bytes) };
+  }).pipe(
+    sqlErrorToDatabaseError(tableName, "Failed to summarize pending rows"),
+  );
 
 export const clearTxs = (
   txHashes: Buffer[],

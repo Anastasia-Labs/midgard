@@ -3,11 +3,11 @@
  */
 
 import { type L1SlotConfig } from "@al-ft/midgard-core/l1-slot-config";
+import type { DaTransactionCut } from "@al-ft/midgard-da/blob-client";
 import type { Ledger } from "@al-ft/midgard-fault-proofs/ledger-store";
 import { Effect } from "effect";
 
 import type { EntryWithTimeStamp } from "../database/utils/tx.js";
-import type { AdmittedTxValidationCert } from "./admission-validation-cert.js";
 import type { CommitTxDeltas } from "./commit-tx-deltas.js";
 import type {
   RetainedEventToStepMember,
@@ -17,6 +17,7 @@ import { type NativeMpfBuildContext } from "./transition-trace.js";
 
 /** Stream only ordered, selected transactions and assembled trace members. */
 export type CommitStream = {
+  readonly transactionCuts?: () => Promise<readonly DaTransactionCut[]>;
   readonly selected: (
     transactions: readonly EntryWithTimeStamp[],
     final: boolean,
@@ -32,6 +33,9 @@ export const COMMIT_STREAM_BATCH = 512;
 
 export type ProcessMpfsConfig = {
   readonly stream?: CommitStream;
+  readonly normalDaBudget?: number;
+  readonly maxLedgerOps?: number;
+  readonly maxTransitionSteps?: number;
   readonly forcedValidation?: {
     readonly expectedNetworkId: bigint;
     readonly minFeeA: bigint;
@@ -80,9 +84,4 @@ export type ProcessMpfsConfig = {
   readonly baseLedger: Ledger;
   /** The native owner generation every commit builds its ledger root on. */
   readonly nativeMpf: NativeMpfBuildContext;
-  /** Admission-time validation certificates keyed by tx id hex. */
-  readonly admittedValidationCerts?: ReadonlyMap<
-    string,
-    AdmittedTxValidationCert
-  >;
 };

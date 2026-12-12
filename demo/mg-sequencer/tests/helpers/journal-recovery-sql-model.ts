@@ -5,6 +5,7 @@ import { CML, Data } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 
 import type { CommitAnchor } from "../../src/database/commit-anchor.js";
+import { encodeLedgerDelta } from "../../src/database/pendingBlockFinalizations.parse-pending-block-finalization.js";
 import * as NodeSchema from "../../src/database/schema.js";
 import {
   deterministicFixtureBytes,
@@ -27,8 +28,6 @@ export const BASE_HEADER = bytes("base-header", 28);
 export const UTXOS_ROOT = hex("utxos-root");
 const TTL = 1_000;
 const ZERO_ROOT = "00".repeat(32);
-const EMPTY_MERKLE_ROOT =
-  "0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8";
 
 /** A signed commit spending `spent` with validity upper bound `ttl`. */
 const signedCommit = (spent: string, ttl: number) => {
@@ -174,13 +173,10 @@ export const insertJournal = (input: {
       expected_total_event_count: 0n,
       expected_transition_step_count: 0n,
       consensus_profile_id: MIDGARD_CONSENSUS_PROFILE_ID,
-      expected_validation_traces_root: EMPTY_MERKLE_ROOT,
-      expected_validation_trace_count: 0n,
       commit_anchor_hash: input.anchor.hash,
       commit_anchor_height: input.anchor.height,
       commit_anchor_slot: input.anchor.slot,
-      ledger_delta_spent: "[]",
-      ledger_delta_produced: "[]",
+      ledger_delta: encodeLedgerDelta({ spent: [], produced: [] }),
     } as never)}`;
   });
 

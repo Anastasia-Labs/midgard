@@ -112,6 +112,7 @@ export const buildOnVerifiedCommitBaseProgram = (
 > =>
   Effect.gen(function* () {
     // Observe a DA thread exit during the build, before posting the seal.
+    const offers = daBlockStream(workerInput.daSealPort);
     const seal =
       workerInput.daSealPort === undefined
         ? undefined
@@ -330,7 +331,10 @@ export const buildOnVerifiedCommitBaseProgram = (
       nodeConfig,
     );
     const daFrameInnerLimit = maxDaBlockEntryBytes(daFrameLimitBytes);
+    const stream = canBuildOnConfirmedBlock ? offers : undefined;
+    const streamed = stream?.transactionCuts !== undefined;
     const budgetedCommitSelection = planCommitBatchBudgets({
+      streamed,
       candidateSelection: schedulerAwareCommitSelection.candidateSelection,
       limits: {
         ...DEFAULT_COMMIT_BATCH_BUDGET_LIMITS,
@@ -461,6 +465,7 @@ export const buildOnVerifiedCommitBaseProgram = (
     const proofValidationSlotConfig =
       workerInput.data.forcedValidationSlotConfig;
     const additivePlan = yield* planAdditiveCommitDa({
+      streamed,
       window: eventPlan.window,
       candidates: candidateSelection.candidateTxs,
       maxInnerBytes: daFrameInnerLimit,
@@ -509,9 +514,10 @@ export const buildOnVerifiedCommitBaseProgram = (
     const mpfProcessingStartedAtMs = Date.now();
     const txDeltas = yield* readCommitTxDeltas(candidateSelection.candidateTxs);
     const processed = yield* processMpfs(candidateSelection.candidateTxs, {
-      stream: canBuildOnConfirmedBlock
-        ? daBlockStream(workerInput.daSealPort)
-        : undefined,
+      stream,
+      normalDaBudget: additivePlan.normalBudget,
+      maxLedgerOps: nodeConfig.COMMIT_MAX_LEDGER_OP_COUNT,
+      maxTransitionSteps: nodeConfig.COMMIT_MAX_TRANSITION_STEP_COUNT,
       fixedBlockEndTime: fixedHistoryEndTime,
       fixedBlockTime: new Date(blockTimeMs),
       currentBlockStartTime: canBuildOnConfirmedBlock
@@ -556,9 +562,8 @@ export const buildOnVerifiedCommitBaseProgram = (
         Effect.void,
       commitEvictions,
       nativeMpf: nativeMpfContext,
-      admittedValidationCerts: workerInput.data.admittedValidationCerts,
     });
-    yield* verifyAdditiveCommitDaFrame({
+    const measuredDa = yield* verifyAdditiveCommitDaFrame({
       processed,
       additivePlan,
       daFrameInnerLimit,
@@ -575,12 +580,9 @@ export const buildOnVerifiedCommitBaseProgram = (
       txRoot,
       transitionTraceRoot,
       eventToStepRoot,
-      validationTracesRoot,
       transitionTraceMembers,
       eventToStepMembers,
-      validationTraceMembers,
       transitionStepCount,
-      validationTraceCount,
       totalFees,
       ledgerDelta,
       includedDepositEntries,
@@ -602,14 +604,9 @@ export const buildOnVerifiedCommitBaseProgram = (
         return output;
       }
       if (nativeMpfState !== undefined) nativeMpfState.preserve = true;
-      const settledTxIdHexes = [
-        ...processed.mempoolTxHashes,
-        ...processed.rejectedMempoolTxHashes,
-      ].map((hash) => hash.toString("hex"));
       return {
         ...output,
         nativeMpfPromotion: { handle: nativeMpfHandle },
-        settledTxIdHexes,
       };
     };
 
@@ -699,6 +696,7 @@ export const buildOnVerifiedCommitBaseProgram = (
       );
 
       const commonCommitInput = {
+        measuredDa,
         seal,
         contracts: submissionContracts,
         deploymentIdentity,
@@ -719,12 +717,9 @@ export const buildOnVerifiedCommitBaseProgram = (
         txRoot,
         transitionTraceRoot,
         eventToStepRoot,
-        validationTracesRoot,
         transitionTraceMembers,
         eventToStepMembers,
-        validationTraceMembers,
         transitionStepCount,
-        validationTraceCount,
         totalFees,
         ledgerDelta,
         selectedBaseUtxosRoot: commitBase.root,

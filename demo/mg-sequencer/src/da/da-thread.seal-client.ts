@@ -10,6 +10,7 @@ import {
   pairedTraceEntries,
   selectedDaTransactions,
 } from "../workers/utils/commit-da-entries.js";
+import { packSealBlock } from "./da-thread.block.js";
 import type { DaSealReply, DaSealRequest } from "./da-thread.messages.js";
 
 type PendingSeal = {
@@ -29,10 +30,8 @@ export const daSealClient = (port: MessagePort): DaBlobClient["seal"] => {
   const pending = new Map<number, PendingSeal>();
   let nextRequestId = 0;
   let closed = false;
-  const request = (message: DaSealRequest): void => {
-    port.postMessage(message);
-  };
   port.on("message", (reply: DaSealReply) => {
+    if (reply.type === "transaction_cuts") return;
     const seal = pending.get(reply.requestId);
     // A seal its caller aborted is no longer waiting.
     if (seal === undefined) {
@@ -68,7 +67,10 @@ export const daSealClient = (port: MessagePort): DaBlobClient["seal"] => {
     return new Promise<DaBlobClientProof>((resolve, reject) => {
       const onAbort = (): void => {
         if (pending.delete(requestId)) {
-          request({ type: "cancel", requestId });
+          port.postMessage({
+            type: "cancel",
+            requestId,
+          } satisfies DaSealRequest);
           reject(sealAborted());
         }
       };
@@ -83,7 +85,11 @@ export const daSealClient = (port: MessagePort): DaBlobClient["seal"] => {
         reject: settle(reject),
       });
       signal?.addEventListener("abort", onAbort, { once: true });
-      request({ type: "seal", requestId, block });
+      const packed = packSealBlock(block);
+      port.postMessage(
+        { type: "seal", requestId, block: packed } satisfies DaSealRequest,
+        [packed.bytes.buffer, packed.ends.buffer],
+      );
     });
   };
 };
@@ -99,20 +105,43 @@ const sealAborted = (): DaError =>
 /** The same port orders both streams before the seal of this round. */
 export const daBlockStream = (
   port: MessagePort | undefined,
-): CommitStream | undefined =>
-  port === undefined
-    ? undefined
-    : {
-        selected: (rows, final) =>
-          port.postMessage({
-            type: "selected",
-            transactions: selectedDaTransactions(rows),
-            final,
-          } satisfies DaSealRequest),
-        trace: (steps, events, final) =>
-          port.postMessage({
-            type: "trace",
-            entries: pairedTraceEntries(steps, events),
-            final,
-          } satisfies DaSealRequest),
-      };
+): CommitStream | undefined => {
+  if (port === undefined) return undefined;
+  // One stream per commit round. A lost offer or port earns no compression
+  // credit. The seal itself still reports a closed port as a transport error.
+  let closed = false;
+  let report:
+    | ((cuts: ReturnType<DaBlobClient["transactionCuts"]>) => void)
+    | undefined;
+  port.once("close", () => {
+    closed = true;
+    report?.([]);
+  });
+  return {
+    transactionCuts: () =>
+      closed
+        ? Promise.resolve([])
+        : new Promise((resolve) => {
+            report = resolve;
+            port.once("message", (reply: DaSealReply) => {
+              resolve(reply.type === "transaction_cuts" ? reply.cuts : []);
+              report = undefined;
+            });
+            port.postMessage({
+              type: "transaction_cuts",
+            } satisfies DaSealRequest);
+          }),
+    selected: (rows, final) =>
+      port.postMessage({
+        type: "selected",
+        transactions: selectedDaTransactions(rows),
+        final,
+      } satisfies DaSealRequest),
+    trace: (steps, events, final) =>
+      port.postMessage({
+        type: "trace",
+        entries: pairedTraceEntries(steps, events),
+        final,
+      } satisfies DaSealRequest),
+  };
+};

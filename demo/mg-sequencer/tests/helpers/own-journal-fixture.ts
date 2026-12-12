@@ -40,7 +40,6 @@ export const journalFixture = (
     ...emptyRoots,
     transitionTraceRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
     eventToStepRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
-    validationTracesRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
   };
   const expectedCounts = {
     withdrawalCount: 0n,
@@ -49,9 +48,10 @@ export const journalFixture = (
     depositCount: 0n,
     totalEventCount: 0n,
     transitionStepCount: 0n,
-    validationTraceCount: 0n,
   };
   const blockHeader: SDK.Header = {
+    validationTracesRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
+    validationTraceCount: 0n,
     prevUtxosRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
     ...expectedRoots,
     ...expectedCounts,
@@ -93,12 +93,7 @@ export const journalFixture = (
     forcedTransactionEntries: [],
     withdrawalEventIds: [],
     withdrawalEntries: [],
-    mempoolTxIds: [],
     mempoolTxs: [],
-    mempoolTxSourceTable: "none",
-    transitionTraceMembers: [],
-    eventToStepMembers: [],
-    validationTraceMembers: [],
     ledgerDelta: { spent: [], produced: [] },
   };
 };

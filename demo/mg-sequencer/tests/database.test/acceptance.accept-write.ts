@@ -9,10 +9,12 @@ import { describe, expect } from "vitest";
 
 import {
   LedgerUtils,
+  MempoolAcceptDB,
   MempoolDB,
   MempoolLedgerDB,
+  MempoolTxDeltasDB,
 } from "../../src/database/index.js";
-import { WriteBehind } from "../../src/services/write-behind.service.js";
+import { seedTxDeltas } from "../helpers/tx-deltas.js";
 import { accept } from "./acceptance.fixtures.js";
 import {
   databaseFixtureBytes,
@@ -65,34 +67,49 @@ export const registerAcceptWriteTests = () => {
             return { txId, txCanonicalCbor, source, produced };
           });
           yield* MempoolLedgerDB.insert(txs.map(({ source }) => source));
-          yield* accept(
-            txs.map(({ txId, txCanonicalCbor, source, produced }) => ({
-              txId,
-              txCbor: txCanonicalCbor,
-              spent: [source[LedgerUtils.Columns.OUTREF]],
-              produced: [produced],
-            })),
+          // A previous admission may have left a cached delta. An admission
+          // without material must replace it, including clearing the bytes.
+          yield* seedTxDeltas([
+            {
+              txId: txs[0]!.txId,
+              spent: [],
+              produced: [],
+              material: Buffer.from([1]),
+            },
+          ]);
+          yield* MempoolAcceptDB.acceptTxs(
+            txs.map<MempoolAcceptDB.AcceptedTx>(
+              ({ txId, txCanonicalCbor, source, produced }, index) => ({
+                tx: {
+                  txId,
+                  txCbor: txCanonicalCbor,
+                  spent: [source.outref],
+                  produced: [produced],
+                },
+                submitSource: index % 2 === 0 ? "native" : "peer",
+                ...(index % 2 === 0 ? {} : { material: txId }),
+              }),
+            ),
           );
 
           expect(yield* MempoolDB.retrieveTxCount).toBe(BigInt(rowCount));
           const inlinePayloads = yield* sql<{
             readonly tx_id: Buffer;
             readonly tx: Buffer;
-          }>`SELECT tx_id, tx FROM mempool`;
+            readonly submit_source: string;
+          }>`SELECT tx_id, tx, submit_source FROM mempool ORDER BY accept_seq`;
           expect(
-            new Map(
-              inlinePayloads.map((entry) => [
-                entry.tx_id.toString("hex"),
-                entry.tx.toString("hex"),
-              ]),
-            ),
+            inlinePayloads.map(({ tx_id, tx, submit_source }) => [
+              tx_id.toString("hex"),
+              tx.toString("hex"),
+              submit_source,
+            ]),
           ).toEqual(
-            new Map(
-              txs.map((entry) => [
-                entry.txId.toString("hex"),
-                entry.txCanonicalCbor.toString("hex"),
-              ]),
-            ),
+            txs.map(({ txId, txCanonicalCbor }, index) => [
+              txId.toString("hex"),
+              txCanonicalCbor.toString("hex"),
+              index % 2 === 0 ? "native" : "peer",
+            ]),
           );
           const ledger = yield* MempoolLedgerDB.retrieveSpendable;
           expect(ledger).toHaveLength(rowCount);
@@ -105,9 +122,19 @@ export const registerAcceptWriteTests = () => {
               ),
             ),
           );
-          expect((yield* (yield* WriteBehind).depths).totalDepth).toBe(
-            rowCount,
+          const deltas = yield* MempoolTxDeltasDB.retrieveWithMaterial(
+            txs.map(({ txId }) => txId),
           );
+          expect(deltas.size).toBe(rowCount);
+          for (const index of [0, 1, rowCount - 1]) {
+            const { txId, source, produced } = txs[index]!;
+            expect(deltas.get(txId.toString("hex"))).toStrictEqual({
+              txId,
+              spent: [source.outref],
+              produced: [{ outref: produced.outref, output: produced.output }],
+              ...(index % 2 === 0 ? {} : { material: txId }),
+            });
+          }
         }),
       ),
     );
@@ -241,7 +268,9 @@ export const registerAcceptWriteTests = () => {
             ).toStrictEqual([
               source[LedgerUtils.Columns.OUTREF].toString("hex"),
             ]);
-            expect((yield* (yield* WriteBehind).depths).totalDepth).toBe(0);
+            expect(
+              (yield* MempoolTxDeltasDB.retrieveByTxIds([txId])).size,
+            ).toBe(0);
           }),
         ),
     );

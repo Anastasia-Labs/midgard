@@ -79,6 +79,8 @@ export const recordingClient = (
     }
   };
   const client: DaBlobClient = {
+    discardSelection: async () => record("discarded"),
+    transactionCuts: () => [],
     accept: async (batch) => {
       batches.push(batch);
       record(`accept ${batchLabel(batch)}`);

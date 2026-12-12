@@ -218,8 +218,8 @@ export const pruneFoldedBeyondChallengeability = ({
   challengeableCutoff,
   view,
   hubOraclePolicyId,
-  // Each batch cascades into the journal's tx, trace and witness rows while
-  // holding the history write lock, so batches stay small.
+  // Batches stay small because deleting a journal also deletes its
+  // transaction and event rows while holding the history write lock.
   batchLimit = 50,
   maxBatches = 100,
   deadlineMs,

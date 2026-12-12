@@ -11,7 +11,10 @@ import type { DaBlobClientProof } from "@al-ft/midgard-da/blob-client";
 import { afterEach, describe, expect, it } from "vitest";
 
 import type { DaFetchReply } from "../src/da/da-thread.messages.js";
-import { daSealClient } from "../src/da/da-thread.seal-client.js";
+import {
+  daBlockStream,
+  daSealClient,
+} from "../src/da/da-thread.seal-client.js";
 import {
   block,
   closeOpenPorts,
@@ -65,13 +68,19 @@ describe("the DA thread requests", () => {
       mark: () => turns(4),
       seal: () => Promise.resolve(proof(3)),
     });
-    const served = serveOverChannel(client);
+    const cut = { count: 2, byteLength: 101, digest: new Uint8Array(32) };
+    const served = serveOverChannel({
+      ...client,
+      transactionCuts: () => (events.at(-1) === "marked" ? [cut] : []),
+    });
     const port = served.sealPort();
     const sent = block(3);
+    const seal = daSealClient(port);
     port.postMessage({ type: "selected", transactions: [a], final: false });
     port.postMessage({ type: "selected", transactions: [b], final: true });
+    expect(await daBlockStream(port)!.transactionCuts!()).toEqual([cut]);
     port.postMessage({ type: "trace", entries: [], final: true });
-    await daSealClient(port)(sent);
+    await seal(sent);
     expect(events).toEqual([
       `accept ${hex(a.id)}`,
       `accepted ${hex(a.id)}`,
@@ -83,6 +92,16 @@ describe("the DA thread requests", () => {
       `seal ${hex(sent.header)}`,
     ]);
   });
+  it("abandons offers when a worker closes before seal", async () => {
+    const { client, recorded } = recordingClient();
+    const port = serveOverChannel(client).sealPort();
+    const tx = transaction(1);
+    port.postMessage({ type: "selected", transactions: [tx], final: false });
+    await recorded(`accepted ${hex(tx.id)}`);
+    port.close();
+    await recorded("discarded");
+  });
+
   it("keeps offering ordered groups after a refusal", async () => {
     const [bad, good] = [transaction(4), transaction(5)];
     const { client, events, batches, recorded } = recordingClient({
@@ -167,9 +186,21 @@ describe("a seal over a commit worker's seal port", () => {
     });
     const served = serveOverChannel(client);
     await served.served;
-    const sent = block(7);
-
+    const sample = block(7);
+    const { id: key, bytes: value } = sample.transactions[0]!;
+    const sent = {
+      ...sample,
+      entries: [
+        ...sample.entries,
+        { kind: "deposit", key, value },
+        { kind: "forcedTransaction", key, value, tx: value.subarray(3) },
+        { kind: "transitionStep", key, value },
+        { kind: "eventToStep", key: value, value: key },
+      ] as const,
+    };
+    const expected = structuredClone(sent);
     expectSameProof(await daSealClient(served.sealPort())(sent), sealed);
+    expect(sent).toStrictEqual(expected);
 
     const [received] = seals;
     expect(Buffer.compare(received!.block.header, sent.header)).toBe(0);

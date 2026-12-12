@@ -296,7 +296,6 @@
     "tests/mempool-ledger-cache.test.ts": 2,
     "tests/mempool-ledger-effects.test.ts": 1.6,
     "tests/mempool-retrieve-page-order.test.ts": 2,
-    "tests/merge-error-codes.test.ts": 1.8,
     "tests/merge-foreign-block-finalization.test.ts": 3.1,
     "tests/merge-landed-finalization-emulator.test.ts": 171.6,
     "tests/merge-maturity-builder.test.ts": 6.6,
@@ -507,7 +506,6 @@
     "tests/withdrawal-classification-semantics.test.ts": 1.9,
     "tests/withdrawal-cli-utils.test.ts": 1.7,
     "tests/withdrawal-deep-datum-ingestion.test.ts": 28.8,
-    "tests/working-ledger-rebuild-order.test.ts": 10.5,
-    "tests/write-behind.test.ts": 1.9
+    "tests/working-ledger-rebuild-order.test.ts": 10.5
   }
 }

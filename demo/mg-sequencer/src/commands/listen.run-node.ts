@@ -58,7 +58,6 @@ import {
   type StartupStepFailedError,
 } from "../services/startup-waiting.js";
 import { acquireSubmitCheckPool } from "../services/submit-check-pool.acquire-submit-check-pool.js";
-import { WriteBehind } from "../services/write-behind.service.js";
 import { createSoftFeedPublisher } from "../soft-feed/publisher.js";
 import {
   type SoftFeedRelayPublisherTransport,
@@ -106,7 +105,6 @@ export const runNode = (
   | import("../services/midgard-contracts.js").ContractDeploymentIdentity
   | MidgardContracts
   | Lucid
-  | WriteBehind
   | Globals
 > =>
   Effect.gen(function* () {
@@ -324,7 +322,6 @@ export const runNode = (
       | MidgardContracts
       | Globals
       | PendingPool
-      | WriteBehind
       | Lucid
       | import("../services/mempool-ledger-cache.mempool-ledger-cache-service.js").MempoolLedgerCache
       | import("../services/validation-pool.bundled-worker-exec-argv.js").ValidationPool

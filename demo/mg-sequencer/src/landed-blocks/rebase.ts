@@ -237,7 +237,7 @@ export const rebaseSql = (target: RebaseTarget) =>
     yield* assignChainEvents(chained);
     // A processed (landed) row marks the transactions it includes in the
     // pending tables; the live own block has not landed.
-    yield* markRows(chained);
+    yield* markRows(chained.filter((row) => row.txIds.length > 0));
     const rebuilt = yield* rebuildWorkingLedger({
       steps: target.steps,
       keys,

@@ -3,10 +3,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { NodeConfig } from "../src/services/config.make-config.js";
 import { Globals } from "../src/services/globals.globals.js";
-import { HISTORY_COMMIT_LANDING_MARGIN_MS } from "../src/services/history-commit-window.js";
 import type { StateQueueSnapshot } from "../src/services/landed-state-queue.js";
 import { Lucid as LucidService } from "../src/services/lucid.js";
 import { MidgardContracts } from "../src/services/midgard-contracts.make-midgard-contract-runtime.js";
+import { HISTORY_COMMIT_LANDING_MARGIN_MS } from "../src/workers/utils/commit-end-time.js";
 import { lucidServiceStub } from "./helpers/lucid-service-stub.js";
 
 const mempoolState = vi.hoisted(() => ({ txCount: 1n }));
@@ -31,10 +31,6 @@ vi.mock("../src/workers/utils/scheduler-refresh.js", () => ({
     resolveEarliestCommitSchedulerDueWorkPlanMock,
 }));
 
-vi.mock("../src/workers/utils/commit-end-time.js", () => ({
-  COMMIT_MINIMUM_FUTURE_BUFFER_MS: 1_000,
-}));
-
 vi.mock("../src/database/index.js", async () => {
   const { Effect: EffectModule } = await import("effect");
   return {
@@ -45,9 +41,8 @@ vi.mock("../src/database/index.js", async () => {
       retrievePendingHeaderCountUpTo: () => EffectModule.succeed(0),
     },
     MempoolDB: {
-      retrievePendingSummary: EffectModule.suspend(() =>
+      retrievePendingSummary: () =>
         EffectModule.succeed({ count: mempoolState.txCount, totalBytes: 0 }),
-      ),
       retrieveTxCount: EffectModule.suspend(() =>
         EffectModule.succeed(mempoolState.txCount),
       ),

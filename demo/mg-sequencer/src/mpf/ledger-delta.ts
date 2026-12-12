@@ -66,10 +66,10 @@ export const collapseLedgerDelta = (
     }
     if (inBase) spent.push(Buffer.from(op.key));
     else if (inFinal) {
-      const output = insertedValues.get(op.key.toString("hex"));
+      const output = insertedValues.get(outrefHex);
       if (output === undefined) {
         throw new Error(
-          `Missing full output bytes for ledger delta insertion ${op.key.toString("hex")}`,
+          `Missing full output bytes for ledger delta insertion ${outrefHex}`,
         );
       }
       produced.push({

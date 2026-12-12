@@ -8,7 +8,8 @@
  *   already-disposed dead journal (`dead.length > 0`, `dispose.length === 0`)
  *   is retained;
  * - falls back cleanly to full recompute when an unincluded mempool tx
- *   precedes the block's last included tx by `accept_seq`.
+ *   precedes the block's last included tx by `accept_seq`, an extra row
+ *   is marked by the block, or a dependent rejection needs cleanup.
  */
 import { createHash } from "node:crypto";
 
@@ -16,10 +17,7 @@ import { SqlClient } from "@effect/sql";
 import { Effect } from "effect";
 import { describe, expect, it } from "vitest";
 
-import {
-  MempoolInclusionsDB,
-  MempoolTxDeltasDB,
-} from "../src/database/index.js";
+import { MempoolInclusionsDB } from "../src/database/index.js";
 import { Frontier } from "../src/landed-blocks/store.js";
 import { readFollowerWriteGate } from "../src/services/follower-write-gate.js";
 import { mempoolLedgerCacheLayer } from "../src/services/mempool-ledger-cache.make-mempool-ledger-cache.js";
@@ -32,6 +30,7 @@ import {
 import { writeFollowerView } from "./helpers/follower-view.js";
 import { insertOwnJournal } from "./helpers/landed-blocks-sim.own.js";
 import { land, ownLandedRow } from "./helpers/own-block-facts.js";
+import { seedTxDeltas } from "./helpers/tx-deltas.js";
 import {
   E1,
   freshNative,
@@ -52,10 +51,9 @@ describe("clean own-block fast path", () => {
   const txHash = (label: string) =>
     createHash("sha256").update(`fast-path:${label}`).digest();
 
-  const arrangeOwnTip = async (input: {
-    readonly unincludedBeforeIncluded: boolean;
-    readonly withDisposedDeadJournal: boolean;
-  }) => {
+  const arrangeOwnTip = async (
+    scenario: "clean" | "skipped" | "stray" | "traced",
+  ) => {
     const globals = await processOf({
       ...freshNative(),
       durableRoot: R1,
@@ -63,6 +61,7 @@ describe("clean own-block fast path", () => {
     const plan = writeFollowerView(DRIVER_TEST_SLOT, []);
     const txIncluded = txHash("included");
     const txUnincluded = txHash("unincluded");
+    const dependent = txHash("dependent");
     const sharedTimestamp = new Date("2026-12-10T12:00:00.000Z");
 
     await run(
@@ -84,7 +83,7 @@ describe("clean own-block fast path", () => {
         yield* testWrite(
           Effect.gen(function* () {
             yield* Frontier.upsert({ headerHash: FRONTIER, utxosRoot: R0 });
-            if (input.withDisposedDeadJournal) {
+            if (scenario === "clean") {
               // A dead journal whose effects are already disposed (`dead.length > 0`, `dispose.length === 0`).
               yield* insertOwnJournal({
                 headerHash: OLD_DEAD,
@@ -109,17 +108,15 @@ describe("clean own-block fast path", () => {
             });
             // Insert both txs with the EXACT SAME `time_stamp_tz` (simulating a
             // single validation batch split across a block boundary), ordered by `accept_seq`.
-            const first = input.unincludedBeforeIncluded
-              ? txUnincluded
-              : txIncluded;
-            const second = input.unincludedBeforeIncluded
-              ? txIncluded
-              : txUnincluded;
+            const [first, second] =
+              scenario === "skipped"
+                ? [txUnincluded, txIncluded]
+                : [txIncluded, txUnincluded];
             yield* sql`INSERT INTO mempool (tx_id, tx, time_stamp_tz, submit_source)
               VALUES (${first}, ${Buffer.from("80", "hex")}, ${sharedTimestamp}, 'native')`;
             yield* sql`INSERT INTO mempool (tx_id, tx, time_stamp_tz, submit_source)
               VALUES (${second}, ${Buffer.from("80", "hex")}, ${sharedTimestamp}, 'native')`;
-            yield* MempoolTxDeltasDB.upsertMany([
+            yield* seedTxDeltas([
               { txId: first, spent: [], produced: [] },
               { txId: second, spent: [], produced: [] },
             ]);
@@ -129,7 +126,16 @@ describe("clean own-block fast path", () => {
               utxosRoot: R1,
               txIds: [txIncluded],
             });
-            yield* MempoolInclusionsDB.markIncluded(OWN_TIP, [txIncluded]);
+            yield* MempoolInclusionsDB.markIncluded(OWN_TIP);
+            if (scenario === "stray")
+              yield* sql`UPDATE mempool SET included_by = ${Buffer.from(OWN_TIP, "hex")}
+                         WHERE tx_id = ${txUnincluded}`;
+            if (scenario === "traced") {
+              // The included tx's rejection expired before this dependent's.
+              yield* sql`INSERT INTO tx_rejections (tx_id, reject_code) VALUES (${dependent}, 'test')`;
+              yield* sql`INSERT INTO tx_rejection_causes (tx_id, cause_tx_id)
+                         VALUES (${dependent}, ${txIncluded})`;
+            }
           }),
         );
 
@@ -144,8 +150,15 @@ describe("clean own-block fast path", () => {
           SELECT applied FROM node_landed_blocks
           WHERE header_hash = ${Buffer.from(OWN_TIP, "hex")}`;
         expect(landedRow?.applied).toBe(true);
-        if (input.unincludedBeforeIncluded) {
-          // Skipped earlier tx must fall back to full recompute (bumping gate & cache epochs).
+        if (scenario === "traced") {
+          expect(
+            yield* sql`SELECT 1 FROM tx_rejections WHERE tx_id = ${dependent}`,
+          ).toEqual([]);
+          expect(
+            yield* sql`SELECT 1 FROM tx_rejection_causes WHERE tx_id = ${dependent}`,
+          ).toEqual([]);
+        }
+        if (scenario !== "clean") {
           expect(afterGate.epoch).not.toBe(beforeGate.epoch);
           expect(seqAfter.epoch).toBeGreaterThan(seqBefore.epoch);
         } else {
@@ -158,17 +171,19 @@ describe("clean own-block fast path", () => {
   };
 
   it("takes the fast path without retiring the cache epoch when a mid-batch split shares time_stamp_tz and a disposed dead journal exists", async () => {
-    await arrangeOwnTip({
-      unincludedBeforeIncluded: false,
-      withDisposedDeadJournal: true,
-    });
+    await arrangeOwnTip("clean");
   });
 
-  it("falls back to full recompute when an unincluded mempool tx precedes the block's last included tx by accept_seq", async () => {
-    await arrangeOwnTip({
-      unincludedBeforeIncluded: true,
-      withDisposedDeadJournal: false,
-    });
+  it("falls back when an unincluded mempool tx precedes the block's last included tx by accept_seq", async () => {
+    await arrangeOwnTip("skipped");
+  });
+
+  it("falls back when the block marks a transaction it did not include", async () => {
+    await arrangeOwnTip("stray");
+  });
+
+  it("clears a dependent rejection even when the included transaction's rejection expired", async () => {
+    await arrangeOwnTip("traced");
   });
 
   const arrangePipelinedLiveChild = async (opts: {
@@ -247,7 +262,7 @@ describe("clean own-block fast path", () => {
             }
             yield* sql`INSERT INTO mempool (tx_id, tx, time_stamp_tz, submit_source)
               VALUES (${txAfterB2}, ${Buffer.from("80", "hex")}, ${sharedTimestamp}, 'native')`;
-            yield* MempoolTxDeltasDB.upsertMany([
+            yield* seedTxDeltas([
               { txId: txB1, spent: [], produced: [] },
               ...(opts.gapBetweenBlockAndLive
                 ? [{ txId: txGap, spent: [], produced: [] }]
@@ -263,7 +278,7 @@ describe("clean own-block fast path", () => {
               utxosRoot: R1,
               txIds: [txB1],
             });
-            yield* MempoolInclusionsDB.markIncluded(OWN_TIP, [txB1]);
+            yield* MempoolInclusionsDB.markIncluded(OWN_TIP);
           }),
         );
 

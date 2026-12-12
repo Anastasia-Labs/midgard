@@ -135,7 +135,6 @@ export const registerStressWalletConsolidateCommand = (
               | Services.Lucid
               | SqlClient.SqlClient
               | Services.BatchSql
-              | Services.WriteBehind
               | Services.NodeConfig
               | Services.ContractDeploymentIdentity
             >((runShared) =>
@@ -308,7 +307,6 @@ export const registerStressWalletConsolidateCommand = (
                 },
               ),
             ).pipe(
-              Effect.provide(Services.WriteBehindLive),
               Effect.provide(ToolLucidLive),
               Effect.provide(Services.Database.layer),
               Effect.provide(Services.NodeConfig.layer),

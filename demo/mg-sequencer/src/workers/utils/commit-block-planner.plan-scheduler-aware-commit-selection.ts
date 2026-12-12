@@ -1,8 +1,5 @@
 import { Columns as TxColumns } from "../../database/utils/tx.js";
-import {
-  HISTORY_COMMIT_LANDING_MARGIN_MS,
-  HISTORY_COMMIT_MINIMUM_FUTURE_BUFFER_MS,
-} from "../../services/history-commit-window.js";
+import { HISTORY_COMMIT_MINIMUM_FUTURE_BUFFER_MS } from "../../services/history-commit-window.js";
 import {
   type CommitTxCandidateSelection,
   type CurrentOperatorSchedulerWindow,
@@ -13,6 +10,7 @@ import {
   COMMIT_MIN_PRE_WITNESS_BUDGET_MS,
   COMMIT_MINIMUM_FUTURE_BUFFER_MS,
   type CommitEndTimeFit,
+  HISTORY_COMMIT_LANDING_MARGIN_MS,
 } from "./commit-end-time.js";
 
 /** The budgets `planSchedulerAwareCommitSelection` applies. A source-owned

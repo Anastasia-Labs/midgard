@@ -81,12 +81,6 @@ export const persistCommitStageRejectedTransactions = ({
   readonly resolveInputPostState: CommitStageInputPostState;
   readonly blockTxIds?: readonly Buffer[];
 }): Effect.Effect<CommitStageRejectionOutcome, DatabaseError, Database> => {
-  if (rejectionEntries.length === 0)
-    return Effect.succeed({
-      _tag: "Persisted",
-      recorded: [],
-      ledgerReverted: [],
-    });
   const direct = new Map(
     rejectionEntries.map((entry) => [entryId(entry), entry] as const),
   );
@@ -222,6 +216,10 @@ export const settleCommitStageRejections = <
         candidates.length === 0 || input.evaluate === undefined
           ? { accepted: [] as readonly C[], rejected: [] }
           : yield* input.evaluate(candidates);
+      // Only a rejection needs the post-state overlay and dependency closure.
+      if (input.rejectionEntries.length === 0 && phaseB.rejected.length === 0)
+        return { accepted: phaseB.accepted, rejectionEntries: [] };
+
       const phaseBEntries: RejectionEntry[] = phaseB.rejected.map(
         (rejected) => ({
           [TxRejectionsDB.Columns.TX_ID]: Buffer.from(rejected.txId),

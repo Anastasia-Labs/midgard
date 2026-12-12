@@ -287,7 +287,7 @@ describe.each(["sqlite", "postgres"] as const)(
       if (pacingFraud.kind === "ok") {
         expect(pacingFraud.healthy).toBe(true);
         expect(pacingFraud.hasProvenFraud).toBe(true);
-        expect(pacingFraud.tailBlockTimeMs).toBe(headers[9]!.endTime);
+        expect(pacingFraud.tail?.blockTimeMs).toBe(Number(headers[9]!.endTime));
       }
       await chain.backward(1);
       const afterFraudRollback = await readTx(store, (tx) =>

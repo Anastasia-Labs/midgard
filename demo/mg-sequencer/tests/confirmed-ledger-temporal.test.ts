@@ -77,16 +77,11 @@ const depositStatus = (id: Buffer) =>
     ),
   );
 
-/** Every mempool row (with its delta) as `id@marking header`, or `id@-` when pending. */
+/** Every mempool row as `id@marking header`, or `id@-` when pending. */
 const mempoolMarks = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
   const rows = yield* sql<{ tx_id: Buffer; included_by: Buffer | null }>`
-    SELECT m.tx_id, m.included_by FROM mempool m
-    JOIN mempool_tx_deltas d ON d.tx_id = m.tx_id
-    ORDER BY m.tx_id`;
-  const deltas = yield* sql<{ count: string }>`
-    SELECT COUNT(*) AS count FROM mempool_tx_deltas`;
-  expect(Number(deltas[0]!.count)).toBe(rows.length);
+    SELECT tx_id, included_by FROM mempool ORDER BY tx_id`;
   return rows.map(
     (row) =>
       `${hex(row.tx_id)}@${row.included_by === null ? "-" : hex(row.included_by)}`,
@@ -473,7 +468,7 @@ describe("temporal confirmed_ledger on an own merged block", () => {
         expect(yield* prune(6)).toEqual([]);
         expect(yield* mempoolMarks).toEqual(both);
 
-        // `a`'s merge is final: its rows (and deltas) are deleted, `f`'s stay.
+        // `a`'s merge is final: its rows are deleted, `f`'s stay.
         expect(yield* prune(7)).toEqual([a.hash]);
         expect(yield* mempoolMarks).toEqual([marked(f.hash)(txF)]);
 

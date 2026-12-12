@@ -8,6 +8,8 @@ import {
   FIBER_HALT_SOURCES,
   raiseLivenessIncident,
 } from "../src/services/liveness-halt.js";
+import { Lucid } from "../src/services/lucid.js";
+import { modelSlotLucid } from "./helpers/driver-recompute.js";
 import { provideDatabaseLayers, resetApplicationTables } from "./utils.js";
 
 const backlog = vi.hoisted(() => ({
@@ -24,10 +26,11 @@ vi.mock("../src/database/index.js", async (importOriginal) => {
     ...actual,
     MempoolDB: {
       ...actual.MempoolDB,
-      retrievePendingSummary: Effect.sync(() => ({
-        count: backlog.mempool,
-        totalBytes: 0,
-      })),
+      retrievePendingSummary: () =>
+        Effect.succeed({
+          count: backlog.mempool,
+          totalBytes: 0,
+        }),
     },
     DepositsDB: {
       ...actual.DepositsDB,
@@ -89,7 +92,11 @@ describe("failed commit worker readiness at the canonical idle preflight", () =>
               ({ reason }) => reason,
             ),
           };
-        }).pipe(Effect.provide(Globals.Default), provideDatabaseLayers),
+        }).pipe(
+          Effect.provide(Globals.Default),
+          Effect.provideService(Lucid, modelSlotLucid),
+          provideDatabaseLayers,
+        ),
       );
       expect(result.skipped).toBe(expectedSkip);
       expect(result.reasons).toEqual(expectedReasons);

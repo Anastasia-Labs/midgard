@@ -61,7 +61,6 @@ const program = Effect.gen(function* () {
         ...emptyRoots,
         transitionTraceRoot: EMPTY_MERKLE_TREE_ROOT,
         eventToStepRoot: EMPTY_MERKLE_TREE_ROOT,
-        validationTracesRoot: EMPTY_MERKLE_TREE_ROOT,
       },
       expectedCounts: {
         withdrawalCount: 0n,
@@ -70,7 +69,6 @@ const program = Effect.gen(function* () {
         depositCount: 1n,
         totalEventCount: 1n,
         transitionStepCount: 1n,
-        validationTraceCount: 0n,
       },
     },
     blockEndTime: new Date("2026-04-13T18:01:00.000Z"),
@@ -81,12 +79,7 @@ const program = Effect.gen(function* () {
     forcedTransactionEntries: [],
     withdrawalEventIds: [],
     withdrawalEntries: [],
-    mempoolTxIds: [],
     mempoolTxs: [],
-    mempoolTxSourceTable: "none",
-    transitionTraceMembers: [],
-    eventToStepMembers: [],
-    validationTraceMembers: [],
     ledgerDelta: {
       spent: [],
       produced: [],

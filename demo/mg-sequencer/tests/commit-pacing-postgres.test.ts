@@ -10,6 +10,9 @@ import { resolveMaxDaEnvelopeBytes } from "../src/da/da-backend.js";
 import { shouldSkipIdleCommitPipelineBeforeSchedulerAlignment } from "../src/fibers/block-commitment.should-skip-for-detailed-scheduler-due-work.js";
 import { NodeConfig } from "../src/services/config.make-config.js";
 import { Globals } from "../src/services/globals.globals.js";
+import { Lucid } from "../src/services/lucid.js";
+import { modelSlotLucid } from "./helpers/driver-recompute.js";
+import { modelSlotTime } from "./helpers/follower-view.js";
 import { seedLandedStateQueue } from "./helpers/landed-state-queue.js";
 import { makeTestNodeConfig } from "./helpers/test-node-config.js";
 import { provideDatabaseLayers, resetApplicationTables } from "./utils.js";
@@ -41,7 +44,7 @@ const makeQueueUtxos = async (
     validationTraceCount: 0n,
     startTime: blockTimeMs - 1_000n,
     endTime: blockTimeMs,
-    blockSlot: 100n,
+    blockSlot: blockTimeMs / 1_000n,
     expectedNetworkId: 0n,
     minFeeA: 0n,
     minFeeB: 0n,
@@ -115,7 +118,10 @@ describe("shouldSkipIdleCommitPipelineBeforeSchedulerAlignment (real Postgres)",
   });
 
   it("enforces 15-min pacing, full-by-bytes bypass, 10-min L1 event clamp, and proven_fraud hold", async () => {
-    const tailBlockTimeMs = 1_700_000_000_000;
+    const landedSlot = 1_700_000_000;
+    const landedAt = modelSlotTime(landedSlot);
+    // The commit TTL may be minutes after L1 inclusion. Pacing starts on landing.
+    const tailBlockTimeMs = landedAt + 240_000;
     const config = makeTestNodeConfig({
       WAIT_BETWEEN_BLOCK_COMMITMENT: 900_000,
       COMMIT_MAX_L2_TX_COUNT: 500,
@@ -144,7 +150,7 @@ describe("shouldSkipIdleCommitPipelineBeforeSchedulerAlignment (real Postgres)",
             yield* seedLandedStateQueue(
               { spendingScriptAddress: ADDRESS, policyId: POLICY },
               options.fraud ? fraudUtxos : cleanUtxos,
-              100,
+              landedSlot,
             );
             if (options.mempoolBytes > 0) {
               yield* sql`INSERT INTO mempool (tx_id, tx, time_stamp_tz)
@@ -170,6 +176,7 @@ describe("shouldSkipIdleCommitPipelineBeforeSchedulerAlignment (real Postgres)",
             Effect.ensuring(Effect.orDie(resetApplicationTables)),
             Effect.provide(Globals.Default),
             Effect.provideService(NodeConfig, config),
+            Effect.provideService(Lucid, modelSlotLucid),
           ),
         ),
       );
@@ -177,13 +184,17 @@ describe("shouldSkipIdleCommitPipelineBeforeSchedulerAlignment (real Postgres)",
 
     // 1. Light mempool tx before 15 min -> pacing_wait (skips, but stays non-idle).
     expect(
-      await runCase({ nowMs: tailBlockTimeMs + 300_000, mempoolBytes: 512 }),
+      await runCase({ nowMs: landedAt + 300_000, mempoolBytes: 512 }),
     ).toEqual({ skipped: true, idle: false });
+
+    expect(
+      await runCase({ nowMs: landedAt + 900_000, mempoolBytes: 512 }),
+    ).toEqual({ skipped: false, idle: false });
 
     // 2. Full-by-DA-bytes mempool payload -> attempts immediately even at elapsed=1s.
     expect(
       await runCase({
-        nowMs: tailBlockTimeMs + 1_000,
+        nowMs: landedAt + 1_000,
         mempoolBytes: targetBytes,
       }),
     ).toEqual({ skipped: false, idle: false });
@@ -191,7 +202,7 @@ describe("shouldSkipIdleCommitPipelineBeforeSchedulerAlignment (real Postgres)",
     // 3. Pending L1 deposit at 10-min clamp (600_000 ms < 900_000 ms) -> attempts!
     expect(
       await runCase({
-        nowMs: tailBlockTimeMs + 600_000,
+        nowMs: landedAt + 600_000,
         mempoolBytes: 0,
         withDeposit: true,
       }),
@@ -200,7 +211,7 @@ describe("shouldSkipIdleCommitPipelineBeforeSchedulerAlignment (real Postgres)",
     // 4. Live node carrying proven_fraud -> holds even after full 15-min interval.
     expect(
       await runCase({
-        nowMs: tailBlockTimeMs + 950_000,
+        nowMs: landedAt + 950_000,
         mempoolBytes: 512,
         fraud: true,
       }),

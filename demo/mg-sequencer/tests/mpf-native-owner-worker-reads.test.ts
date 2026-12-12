@@ -12,6 +12,7 @@ import { join } from "node:path";
 
 import {
   EMPTY_LEDGER_ROOT,
+  LedgerOutputMissing,
   type StoredNode,
 } from "@al-ft/midgard-fault-proofs/ledger-store";
 import { encodeNativeMpfEventLog } from "@al-ft/midgard-mpf-native";
@@ -86,12 +87,20 @@ describe.skipIf(!binaryPresent)("worker reads through the owner port", () => {
   it("reads outputs and proofs, and applies to the roots, the owner's ledger gives", async () => {
     const client = new NativeMpfWorkerPortClient(service.createWorkerPort());
     try {
-      const worker = workerLedger(client, root, outputs);
+      const readOutputs = vi.fn(outputs);
+      const worker = workerLedger(client, root, readOutputs);
       const owner = await service.ledger(root);
-      const asked = [keys[1]!, absent];
+      const nodeReads = vi.spyOn(client, "readNodes");
+      const asked = [keys[1]!, absent, keys[0]!, keys[1]!];
+      const [first, second] = keys.map((key) => key.toString("hex"));
+      expect(
+        await worker.held!([second!, absent.toString("hex"), first!]),
+      ).toEqual([second, first]);
+      expect(readOutputs).not.toHaveBeenCalled();
       const [fromWorker, fromOwner] = await Promise.all(
         [worker, owner].map((ledger) => ledger.read(asked)),
       );
+      expect(nodeReads).not.toHaveBeenCalled();
       for (const key of asked) {
         const outRef = key.toString("hex");
         const read = fromWorker!.get(outRef)!;
@@ -105,9 +114,16 @@ describe.skipIf(!binaryPresent)("worker reads through the owner port", () => {
       );
       expect(fromWorker!.get(absent.toString("hex"))!.output).toBeUndefined();
       const deleted = [{ type: "delete" as const, outRef: keys[0]! }];
-      expect((await worker.apply(deleted)).root).toBe(
-        (await owner.apply(deleted)).root,
+      const after = await worker.apply(deleted);
+      expect(after.root).toBe((await owner.apply(deleted)).root);
+      const reread = await after.read([keys[0]!, keys[1]!]);
+      expect(reread.get(keys[0]!.toString("hex"))!.output).toBeUndefined();
+      expect(reread.get(keys[1]!.toString("hex"))!.output).toEqual(
+        outputOf(keys[1]!),
       );
+      await expect(
+        workerLedger(client, root, async () => []).read([keys[0]!]),
+      ).rejects.toBeInstanceOf(LedgerOutputMissing);
     } finally {
       client.close();
     }

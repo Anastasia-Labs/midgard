@@ -15,13 +15,9 @@
  * (a startup-seeded fold is released once processing has recorded its merge
  * point). A block whose fold a rollback unfolds never reaches here.
  *
- * Released here, for each block:
- * - the pending-table rows it marked included (`included_by`) and their
- *   deltas (`MempoolInclusionsDB.deleteIncluded`).
- * They stay from the fold until here, never deleted at the fold, so an
- * unfold restores nothing for them: the rows
- * are still marked by the block it reopens, and a rollback that takes that
- * block off the landed chain clears the marks.
+ * Release the pending-table rows the block marked included (`included_by`).
+ * An unfold still needs those bytes if a rollback makes them pending again.
+ * The retention sweeper can release cached transaction deltas earlier.
  */
 import { Effect } from "effect";
 

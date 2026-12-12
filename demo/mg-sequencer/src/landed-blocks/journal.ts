@@ -12,6 +12,7 @@ import {
   txsTableName,
   withdrawalsTableName,
 } from "../database/pendingBlockFinalizations.columns.js";
+import { retrieveMemberIds } from "../database/pendingBlockFinalizations.decode-pending-block-finalization-row.js";
 import { liveJournalSql } from "../database/pendingBlockFinalizations.derived-status.js";
 import { decodeLedgerDelta } from "../database/pendingBlockFinalizations.parse-pending-block-finalization.js";
 import {
@@ -31,31 +32,20 @@ type JournalHead = Pick<
   | typeof C.BASE_TAIL_HEADER_HASH
   | typeof C.BASE_UTXOS_ROOT
   | typeof C.EXPECTED_UTXOS_ROOT
-  | typeof C.LEDGER_DELTA_SPENT
-  | typeof C.LEDGER_DELTA_PRODUCED
+  | typeof C.LEDGER_DELTA
 >;
 
 const journalHead = (sql: SqlClient.SqlClient) =>
   sql`${sql(C.HEADER_HASH)}, ${sql(C.BASE_TAIL_HEADER_HASH)},
     ${sql(C.BASE_UTXOS_ROOT)}, ${sql(C.EXPECTED_UTXOS_ROOT)},
-    ${sql(C.LEDGER_DELTA_SPENT)}, ${sql(C.LEDGER_DELTA_PRODUCED)}`;
+    ${sql(C.LEDGER_DELTA)}`;
 
 /** The journal `row` heads, with the member ids and withdrawals it names. */
 const journalOf = (sql: SqlClient.SqlClient, row: JournalHead | undefined) =>
   Effect.gen(function* () {
     if (row === undefined) return undefined;
     const header = row[C.HEADER_HASH];
-    const ids = (table: string) =>
-      sql<
-        Pick<PendingBlockFinalizationsDB.MemberRecord, typeof Member.MEMBER_ID>
-      >`
-        SELECT ${sql(Member.MEMBER_ID)} FROM ${sql(table)}
-        WHERE ${sql(Member.HEADER_HASH)} = ${header}
-        ORDER BY ${sql(Member.ORDINAL)}`.pipe(
-        Effect.map((members) =>
-          members.map((member) => member[Member.MEMBER_ID]),
-        ),
-      );
+    const ids = (table: string) => retrieveMemberIds(sql, table, header);
     const delta = yield* Effect.try({
       try: () => decodeLedgerDelta(row),
       catch: (cause) =>

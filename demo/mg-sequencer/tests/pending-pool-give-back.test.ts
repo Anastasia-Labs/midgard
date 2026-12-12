@@ -9,6 +9,8 @@ import { Emulator, generateSeedPhrase, Lucid } from "@lucid-evolution/lucid";
 import { Deferred, Effect, Exit, Fiber } from "effect";
 import { afterEach, beforeAll, expect, it } from "vitest";
 
+import { MempoolLedgerDB, MempoolTxDeltasDB } from "../src/database/index.js";
+import { formatDatabaseError } from "../src/database/utils/common.js";
 import {
   drainPendingPoolOnStop,
   txQueueProcessorDrainOnce,
@@ -36,19 +38,22 @@ beforeAll(async () => {
   lucid = await Lucid(new Emulator([]), "Custom");
 });
 
-/** Makes every insert into the mempool table fail, or succeed again. */
-const refuseMempoolInserts = (refuse: boolean) =>
+const admissionTables = ["mempool", "mempool_tx_deltas"] as const;
+const refuseMempoolInserts = (
+  refuse: boolean,
+  table: (typeof admissionTables)[number] = "mempool",
+) =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
     if (!refuse) {
-      yield* sql`DROP TRIGGER IF EXISTS refuse_mempool_insert ON mempool`;
+      yield* sql`DROP TRIGGER IF EXISTS refuse_mempool_insert ON ${sql(table)}`;
       return;
     }
     yield* sql.unsafe(`
       CREATE OR REPLACE FUNCTION refuse_mempool_insert() RETURNS trigger
       LANGUAGE plpgsql AS $$
-      BEGIN RAISE EXCEPTION 'injected mempool write failure'; END $$`);
-    yield* sql`CREATE TRIGGER refuse_mempool_insert BEFORE INSERT ON mempool
+      BEGIN RAISE EXCEPTION 'injected % write failure', TG_TABLE_NAME; END $$`);
+    yield* sql`CREATE TRIGGER refuse_mempool_insert BEFORE INSERT ON ${sql(table)}
       FOR EACH ROW EXECUTE FUNCTION refuse_mempool_insert()`;
   });
 
@@ -57,40 +62,57 @@ afterEach(async () => {
   node = undefined;
 });
 
-it("gives a failed batch back to the pool, and the next drain accepts it", async () => {
-  node = await startShardNode({
-    operator,
-    activeOperators: [operator.keyHash],
-    lucid,
-    config: {
-      VALIDATION_RETRY_BACKOFF_BASE_MS: 1,
-      VALIDATION_RETRY_BACKOFF_MAX_MS: 1,
-    },
-  });
-  await node.seedLedger([funding]);
-  const transfer = await buildTransfer(
-    user,
-    [funding],
-    10_000_000n,
-    node.config,
-  );
-  expect((await submitTx(node.url, transfer.txCbor)).status).toBe(202);
+it.each(admissionTables)(
+  "gives the batch back when %s refuses a write and accepts it on retry",
+  async (table) => {
+    node = await startShardNode({
+      operator,
+      activeOperators: [operator.keyHash],
+      lucid,
+      config: {
+        VALIDATION_RETRY_BACKOFF_BASE_MS: 1,
+        VALIDATION_RETRY_BACKOFF_MAX_MS: 1,
+      },
+    });
+    await node.seedLedger([funding]);
+    const transfer = await buildTransfer(
+      user,
+      [funding],
+      10_000_000n,
+      node.config,
+    );
+    expect((await submitTx(node.url, transfer.txCbor)).status).toBe(202);
 
-  await node.run(refuseMempoolInserts(true));
-  const failed = await node.run(Effect.exit(txQueueProcessorDrainOnce()));
-  expect(Exit.isFailure(failed)).toBe(true);
-  // Unjudged: still pending, with no verdict stored.
-  expect(await node.admissions()).toMatchObject([
-    { tx_id: transfer.txId, status: "queued", submit_source: "native" },
-  ]);
-  expect(await node.mempool()).toEqual([]);
+    const deltas = MempoolTxDeltasDB.retrieveWithMaterial([transfer.txId]);
+    await node.run(refuseMempoolInserts(true, table));
+    try {
+      const error = await node.run(Effect.flip(txQueueProcessorDrainOnce()));
+      expect(formatDatabaseError(error)).toContain(
+        `injected ${table} write failure`,
+      );
+      expect(await node.admissions()).toMatchObject([
+        { tx_id: transfer.txId, status: "queued", submit_source: "native" },
+      ]);
+      expect(await node.mempool()).toEqual([]);
+      expect((await node.run(deltas)).size).toBe(0);
+      expect(
+        (await node.run(MempoolLedgerDB.retrieveSpendable)).map(
+          (entry) => entry.outref,
+        ),
+      ).toEqual([funding.outrefCbor]);
+    } finally {
+      await node.run(refuseMempoolInserts(false, table));
+    }
 
-  await node.run(refuseMempoolInserts(false));
-  await node.drain();
-  expect(await node.admissions()).toMatchObject([
-    { tx_id: transfer.txId, status: "accepted", submit_source: "native" },
-  ]);
-});
+    await node.drain();
+    expect(await node.admissions()).toMatchObject([
+      { tx_id: transfer.txId, status: "accepted", submit_source: "native" },
+    ]);
+    expect(
+      (await node.run(deltas)).get(transfer.txIdHex)?.material,
+    ).toBeDefined();
+  },
+);
 
 const buildFundedChain = () =>
   buildChain(

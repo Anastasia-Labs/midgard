@@ -403,19 +403,6 @@ CREATE TABLE public.pending_block_finalization_deposits (
     CONSTRAINT pending_block_finalization_deposits_payload_sha256_check CHECK ((octet_length(payload_sha256) = 32))
 );
 
-CREATE TABLE public.pending_block_finalization_event_to_step (
-    header_hash bytea NOT NULL,
-    member_id bytea NOT NULL,
-    ordinal integer NOT NULL,
-    payload_cbor bytea NOT NULL,
-    payload_sha256 bytea NOT NULL,
-    source_table text NOT NULL,
-    source_id bytea NOT NULL,
-    source_time_stamp_tz timestamp with time zone NOT NULL,
-    CONSTRAINT pending_block_finalization_event_to_step_ordinal_check CHECK ((ordinal >= 0)),
-    CONSTRAINT pending_block_finalization_event_to_step_payload_sha256_check CHECK ((octet_length(payload_sha256) = 32))
-);
-
 CREATE TABLE public.pending_block_finalization_forced_transactions (
     header_hash bytea NOT NULL,
     member_id bytea NOT NULL,
@@ -429,43 +416,11 @@ CREATE TABLE public.pending_block_finalization_forced_transactions (
     CONSTRAINT pending_block_finalization_forced_transactions_ordinal_check CHECK ((ordinal >= 0))
 );
 
-CREATE TABLE public.pending_block_finalization_transition_trace (
-    header_hash bytea NOT NULL,
-    member_id bytea NOT NULL,
-    ordinal integer NOT NULL,
-    payload_cbor bytea NOT NULL,
-    payload_sha256 bytea NOT NULL,
-    source_table text NOT NULL,
-    source_id bytea NOT NULL,
-    source_time_stamp_tz timestamp with time zone NOT NULL,
-    CONSTRAINT pending_block_finalization_transition_trac_payload_sha256_check CHECK ((octet_length(payload_sha256) = 32)),
-    CONSTRAINT pending_block_finalization_transition_trace_ordinal_check CHECK ((ordinal >= 0))
-);
-
 CREATE TABLE public.pending_block_finalization_txs (
     header_hash bytea NOT NULL,
     member_id bytea NOT NULL,
     ordinal integer NOT NULL,
-    payload_cbor bytea NOT NULL,
-    payload_sha256 bytea NOT NULL,
-    source_table text NOT NULL,
-    source_id bytea NOT NULL,
-    source_time_stamp_tz timestamp with time zone NOT NULL,
-    CONSTRAINT pending_block_finalization_txs_payload_sha256_check CHECK ((octet_length(payload_sha256) = 32))
-);
-
-CREATE TABLE public.pending_block_finalization_validation_traces (
-    header_hash bytea NOT NULL,
-    member_id bytea NOT NULL,
-    ordinal integer NOT NULL,
-    payload_cbor bytea NOT NULL,
-    payload_sha256 bytea NOT NULL,
-    source_table text NOT NULL,
-    source_id bytea NOT NULL,
-    source_time_stamp_tz timestamp with time zone NOT NULL,
-    CONSTRAINT pending_block_finalization_validation_traces_ordinal_check CHECK ((ordinal >= 0)),
-    CONSTRAINT pending_block_finalization_validation_traces_payload_check CHECK ((octet_length(payload_cbor) > 0)),
-    CONSTRAINT pending_block_finalization_validation_traces_sha256_check CHECK ((octet_length(payload_sha256) = 32))
+    source_time_stamp_tz timestamp with time zone NOT NULL
 );
 
 CREATE TABLE public.pending_block_finalization_withdrawals (
@@ -526,10 +481,7 @@ CREATE TABLE public.pending_block_finalizations (
     expected_total_event_count bigint NOT NULL,
     expected_transition_step_count bigint NOT NULL,
     consensus_profile_id text NOT NULL,
-    expected_validation_traces_root text NOT NULL,
-    expected_validation_trace_count bigint NOT NULL,
-    ledger_delta_spent jsonb NOT NULL,
-    ledger_delta_produced jsonb NOT NULL,
+    ledger_delta bytea NOT NULL,
     mpf_owner_schema smallint,
     mpf_owner_binary_sha256 bytea,
     mpf_replay_base_root bytea,
@@ -560,12 +512,9 @@ CREATE TABLE public.pending_block_finalizations (
     CONSTRAINT pending_block_finalizations_expected_withdrawal_count_check CHECK ((expected_withdrawal_count >= 0)),
     CONSTRAINT pending_block_finalizations_format_version_check CHECK ((format_version = 1)),
     CONSTRAINT pending_block_finalizations_header_cbor_check CHECK ((octet_length(header_cbor) > 0)),
-    CONSTRAINT pending_block_finalizations_mpf_replay_all_or_none_check CHECK ((((replay_kind = 'ledger_delta_v1'::text) AND (mpf_owner_schema IS NULL) AND (mpf_owner_binary_sha256 IS NULL) AND (mpf_replay_base_root IS NULL) AND (mpf_replay_candidate_root IS NULL) AND (mpf_replay_event_log IS NULL) AND (mpf_replay_event_log_digest IS NULL) AND (mpf_replay_event_roots IS NULL) AND (mpf_replay_event_count IS NULL)) OR ((replay_kind = 'ledger_delta_native_mpf_v1'::text) AND (mpf_owner_schema = 1) AND (octet_length(mpf_owner_binary_sha256) = 32) AND (octet_length(mpf_replay_base_root) = 32) AND (encode(mpf_replay_base_root, 'hex'::text) = base_utxos_root) AND (octet_length(mpf_replay_candidate_root) = 32) AND (encode(mpf_replay_candidate_root, 'hex'::text) = expected_utxos_root) AND (octet_length(mpf_replay_event_log) >= 92) AND (octet_length(mpf_replay_event_log_digest) = 32) AND (mpf_replay_event_count >= 0) AND (octet_length(mpf_replay_event_roots) = (mpf_replay_event_count * 32))))),
+    CONSTRAINT pending_block_finalizations_mpf_replay_all_or_none_check CHECK ((((replay_kind = 'ledger_delta_v1'::text) AND (mpf_owner_schema IS NULL) AND (mpf_owner_binary_sha256 IS NULL) AND (mpf_replay_base_root IS NULL) AND (mpf_replay_candidate_root IS NULL) AND (mpf_replay_event_log IS NULL) AND (mpf_replay_event_log_digest IS NULL) AND (mpf_replay_event_roots IS NULL) AND (mpf_replay_event_count IS NULL)) OR ((replay_kind = 'ledger_delta_native_mpf_v1'::text) AND (mpf_owner_schema = 1) AND (octet_length(mpf_owner_binary_sha256) = 32) AND (octet_length(mpf_replay_base_root) = 32) AND (encode(mpf_replay_base_root, 'hex'::text) = base_utxos_root) AND (octet_length(mpf_replay_candidate_root) = 32) AND (encode(mpf_replay_candidate_root, 'hex'::text) = expected_utxos_root) AND (mpf_replay_event_log IS NOT NULL) AND (octet_length(mpf_replay_event_log_digest) = 32) AND (mpf_replay_event_count >= 0) AND (octet_length(mpf_replay_event_roots) = (mpf_replay_event_count * 32))))),
     CONSTRAINT pending_block_finalizations_prepared_tx_hash_check CHECK (((prepared_tx_hash IS NULL) OR (octet_length(prepared_tx_hash) = 32))),
-    CONSTRAINT pending_block_finalizations_profile_validation_check CHECK (((expected_validation_trace_count = (expected_forced_transaction_count + expected_l2_transaction_count)) AND (((expected_validation_trace_count = 0) AND (expected_validation_traces_root = '0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8'::text)) OR ((expected_validation_trace_count > 0) AND (expected_validation_traces_root <> '0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8'::text))))),
     CONSTRAINT pending_block_finalizations_replay_kind_check CHECK ((replay_kind = ANY (ARRAY['ledger_delta_v1'::text, 'ledger_delta_native_mpf_v1'::text]))),
-    CONSTRAINT pending_block_finalizations_validation_count_check CHECK ((expected_validation_trace_count >= 0)),
-    CONSTRAINT pending_block_finalizations_validation_root_check CHECK ((expected_validation_traces_root ~ '^[0-9a-f]{64}$'::text)),
     CONSTRAINT pending_signed_intent_matches_prepared CHECK (((intended_tx_hash IS NULL) OR (prepared_tx_hash IS NULL) OR (intended_tx_hash = prepared_tx_hash)))
 );
 
@@ -741,35 +690,17 @@ ALTER TABLE ONLY public.pending_block_finalization_deposits
 ALTER TABLE ONLY public.pending_block_finalization_deposits
     ADD CONSTRAINT pending_block_finalization_deposits_pkey PRIMARY KEY (header_hash, member_id);
 
-ALTER TABLE ONLY public.pending_block_finalization_event_to_step
-    ADD CONSTRAINT pending_block_finalization_event_to_ste_header_hash_ordinal_key UNIQUE (header_hash, ordinal);
-
-ALTER TABLE ONLY public.pending_block_finalization_event_to_step
-    ADD CONSTRAINT pending_block_finalization_event_to_step_pkey PRIMARY KEY (header_hash, member_id);
-
 ALTER TABLE ONLY public.pending_block_finalization_forced_transactions
     ADD CONSTRAINT pending_block_finalization_forced_trans_header_hash_ordinal_key UNIQUE (header_hash, ordinal);
 
 ALTER TABLE ONLY public.pending_block_finalization_forced_transactions
     ADD CONSTRAINT pending_block_finalization_forced_transactions_pkey PRIMARY KEY (header_hash, member_id);
 
-ALTER TABLE ONLY public.pending_block_finalization_transition_trace
-    ADD CONSTRAINT pending_block_finalization_transition_t_header_hash_ordinal_key UNIQUE (header_hash, ordinal);
-
-ALTER TABLE ONLY public.pending_block_finalization_transition_trace
-    ADD CONSTRAINT pending_block_finalization_transition_trace_pkey PRIMARY KEY (header_hash, member_id);
-
 ALTER TABLE ONLY public.pending_block_finalization_txs
     ADD CONSTRAINT pending_block_finalization_txs_header_hash_ordinal_key UNIQUE (header_hash, ordinal);
 
 ALTER TABLE ONLY public.pending_block_finalization_txs
-    ADD CONSTRAINT pending_block_finalization_txs_pkey PRIMARY KEY (header_hash, member_id);
-
-ALTER TABLE ONLY public.pending_block_finalization_validation_traces
-    ADD CONSTRAINT pending_block_finalization_validation_traces_ordinal_key UNIQUE (header_hash, ordinal);
-
-ALTER TABLE ONLY public.pending_block_finalization_validation_traces
-    ADD CONSTRAINT pending_block_finalization_validation_traces_pkey PRIMARY KEY (header_hash, member_id);
+    ADD CONSTRAINT pending_block_finalization_txs_pkey PRIMARY KEY (member_id, header_hash);
 
 ALTER TABLE ONLY public.pending_block_finalization_withdrawals
     ADD CONSTRAINT pending_block_finalization_withdrawals_header_hash_ordinal_key UNIQUE (header_hash, ordinal);
@@ -811,7 +742,7 @@ CREATE INDEX idx_forced_transaction_utxos_status_inclusion_time_tx_order_id ON p
 
 CREATE INDEX idx_forced_transaction_utxos_tx_id ON public.forced_transaction_utxos USING btree (tx_id);
 
-CREATE INDEX idx_mempool_accept_seq ON public.mempool USING btree (accept_seq);
+CREATE INDEX idx_mempool_accept_seq ON public.mempool USING btree (accept_seq) WHERE (included_by IS NULL);
 
 CREATE INDEX idx_mempool_included_by ON public.mempool USING btree (included_by) WHERE (included_by IS NOT NULL);
 
@@ -890,20 +821,11 @@ ALTER TABLE ONLY public.node_import_checks
 ALTER TABLE ONLY public.pending_block_finalization_deposits
     ADD CONSTRAINT pending_block_finalization_deposits_header_hash_fkey FOREIGN KEY (header_hash) REFERENCES public.pending_block_finalizations(header_hash) ON DELETE CASCADE;
 
-ALTER TABLE ONLY public.pending_block_finalization_event_to_step
-    ADD CONSTRAINT pending_block_finalization_event_to_step_header_hash_fkey FOREIGN KEY (header_hash) REFERENCES public.pending_block_finalizations(header_hash) ON DELETE CASCADE;
-
 ALTER TABLE ONLY public.pending_block_finalization_forced_transactions
     ADD CONSTRAINT pending_block_finalization_forced_transactions_header_hash_fkey FOREIGN KEY (header_hash) REFERENCES public.pending_block_finalizations(header_hash) ON DELETE CASCADE;
 
-ALTER TABLE ONLY public.pending_block_finalization_transition_trace
-    ADD CONSTRAINT pending_block_finalization_transition_trace_header_hash_fkey FOREIGN KEY (header_hash) REFERENCES public.pending_block_finalizations(header_hash) ON DELETE CASCADE;
-
 ALTER TABLE ONLY public.pending_block_finalization_txs
     ADD CONSTRAINT pending_block_finalization_txs_header_hash_fkey FOREIGN KEY (header_hash) REFERENCES public.pending_block_finalizations(header_hash) ON DELETE CASCADE;
-
-ALTER TABLE ONLY public.pending_block_finalization_validation_traces
-    ADD CONSTRAINT pending_block_finalization_validation_traces_header_hash_fkey FOREIGN KEY (header_hash) REFERENCES public.pending_block_finalizations(header_hash) ON DELETE CASCADE;
 
 ALTER TABLE ONLY public.pending_block_finalization_withdrawals
     ADD CONSTRAINT pending_block_finalization_withdrawals_header_hash_fkey FOREIGN KEY (header_hash) REFERENCES public.pending_block_finalizations(header_hash) ON DELETE CASCADE;

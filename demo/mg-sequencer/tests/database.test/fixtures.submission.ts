@@ -20,10 +20,7 @@ import { expect } from "vitest";
 
 import { submissionCheckConfig } from "../../src/commands/http/submission-check.js";
 import { makeSubmitRequestHandler } from "../../src/commands/http/submit.js";
-import {
-  type SubmittedTxRules,
-  submittedTxRules,
-} from "../../src/commands/http/transaction-admission.js";
+import type { SubmittedTxRules } from "../../src/commands/http/transaction-admission.js";
 import { createHttpIngress } from "../../src/commands/listen-http-ingress.js";
 import { MempoolDB } from "../../src/database/index.js";
 import type { NodeConfigDep } from "../../src/services/config.js";
@@ -34,12 +31,12 @@ import { DEFAULT_HTTP_RATE_LIMITS } from "../../src/services/http-rate-limits.js
 import { Lucid } from "../../src/services/lucid.js";
 import { MempoolLedgerCache } from "../../src/services/mempool-ledger-cache.mempool-ledger-cache-service.js";
 import { PendingPool } from "../../src/services/pending-pool.js";
+import { submittedTxRules } from "../../src/services/submit-check-pool.acquire-submit-check-pool.js";
 import {
   createSubmitCheckPool,
   type SubmitCheckPool,
 } from "../../src/services/submit-check-pool.js";
 import { ValidationPool } from "../../src/services/validation-pool.bundled-worker-exec-argv.js";
-import { WriteBehind } from "../../src/services/write-behind.service.js";
 import { makeCardanoSignedMapOutputTxBytes } from "../helpers/cardano-native-fixtures.js";
 
 type SubmitHttpResult = {
@@ -53,7 +50,6 @@ export type TxQueueWakeRequirements =
   | NodeConfig
   | Globals
   | Lucid
-  | WriteBehind
   | ValidationPool
   | MempoolLedgerCache;
 

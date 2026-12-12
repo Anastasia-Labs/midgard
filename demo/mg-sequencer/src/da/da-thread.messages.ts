@@ -13,12 +13,14 @@
 import type { DaEntry } from "@al-ft/midgard-core/da-blob";
 import type { DaError } from "@al-ft/midgard-da";
 import type {
-  DaBlobClientBlock,
   DaBlobClientHealth,
   DaBlobClientProof,
   DaBlobClientTransaction,
+  DaTransactionCut,
 } from "@al-ft/midgard-da/blob-client";
 import type { MessagePort } from "worker_threads";
+
+import type { PackedSealBlock } from "./da-thread.block.js";
 
 /** The main thread to the DA thread. */
 export type DaThreadRequest =
@@ -41,6 +43,7 @@ export type DaThreadEnvelope =
 
 /** A commit worker to the DA thread, on a seal port. */
 export type DaSealRequest =
+  | { readonly type: "transaction_cuts" }
   | {
       readonly type: "selected";
       readonly transactions: readonly DaBlobClientTransaction[];
@@ -54,7 +57,7 @@ export type DaSealRequest =
   | {
       readonly type: "seal";
       readonly requestId: number;
-      readonly block: DaBlobClientBlock;
+      readonly block: PackedSealBlock;
     }
   /** The caller gave up on the seal `requestId`. */
   | { readonly type: "cancel"; readonly requestId: number };
@@ -64,6 +67,10 @@ export type DaSealFailure = Pick<DaError, "code" | "message" | "retryable">;
 
 /** The DA thread to a commit worker, on a seal port. */
 export type DaSealReply =
+  | {
+      readonly type: "transaction_cuts";
+      readonly cuts: readonly DaTransactionCut[];
+    }
   | {
       readonly type: "sealed";
       readonly requestId: number;

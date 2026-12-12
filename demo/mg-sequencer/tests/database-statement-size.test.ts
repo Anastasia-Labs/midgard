@@ -7,6 +7,7 @@ import { it } from "@effect/vitest";
 import { Effect } from "effect";
 import { expect } from "vitest";
 
+import * as MempoolAcceptDB from "../src/database/mempool-accept.js";
 import * as MempoolLedgerDB from "../src/database/mempoolLedger.js";
 import * as MempoolTxDeltasDB from "../src/database/mempoolTxDeltas.js";
 import { isolatedDb } from "./helpers/own-journal-fixture.js";
@@ -54,15 +55,34 @@ it.effect(
         const txIds = Array.from({ length: COUNT }, (_, index) =>
           id(index, 32),
         );
-        yield* MempoolTxDeltasDB.upsertMany(
+        // Only the final output survives ledger compaction. Each individual
+        // delta must still be available to commit the chain in order.
+        const output = (txId: Buffer, index: number) => ({
+          tx_id: txId,
+          outref: id(index, 36),
+          output: id(index, 8),
+          address: "addr_test1statementsize",
+        });
+        yield* MempoolLedgerDB.insert([output(id(COUNT, 32), 0)]);
+        yield* MempoolAcceptDB.acceptTxs(
           txIds.map((txId, index) => ({
-            txId,
-            spent: [id(index, 36)],
-            produced: [],
+            submitSource: "native" as const,
+            tx: {
+              txId,
+              txCbor: Buffer.from([0x80]),
+              spent: [id(index, 36)],
+              produced: [output(txId, index + 1)],
+            },
           })),
         );
+        expect(
+          (yield* MempoolLedgerDB.retrieve).map((entry) => entry.outref),
+        ).toEqual([id(COUNT, 36)]);
         const read = yield* MempoolTxDeltasDB.retrieveByTxIds(txIds);
         expect(read.size).toBe(COUNT);
+        expect(read.get(txIds[0]!.toString("hex"))?.produced).toEqual([
+          { outref: id(1, 36), output: id(1, 8) },
+        ]);
         expect(read.get(txIds[COUNT - 1]!.toString("hex"))?.spent).toEqual([
           id(COUNT - 1, 36),
         ]);

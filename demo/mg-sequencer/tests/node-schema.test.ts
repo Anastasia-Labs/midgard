@@ -73,7 +73,7 @@ describe("node schema", () => {
       fragments: [
         "mpf_owner_schema = 1",
         "octet_length(mpf_owner_binary_sha256) = 32",
-        "octet_length(mpf_replay_event_log) >= 92",
+        "mpf_replay_event_log IS NOT NULL",
         "octet_length(mpf_replay_event_roots) = (mpf_replay_event_count * 32)",
         "encode(mpf_replay_base_root, 'hex'::text) = base_utxos_root",
         "encode(mpf_replay_candidate_root, 'hex'::text) = expected_utxos_root",

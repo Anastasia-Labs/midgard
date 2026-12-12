@@ -285,7 +285,6 @@ export const registerStressThroughputCommand = (program: Command): void => {
           const lucidService = yield* Services.Lucid;
           const sql = yield* SqlClient.SqlClient;
           const nodeConfig = yield* Services.NodeConfig;
-          const writeBehind = yield* Services.WriteBehind;
           const deploymentIdentity = yield* Services.ContractDeploymentIdentity;
           return yield* Effect.tryPromise({
             try: () =>
@@ -313,10 +312,6 @@ export const registerStressThroughputCommand = (program: Command): void => {
                         Effect.provideService(Services.Lucid, lucidService),
                         Effect.provideService(SqlClient.SqlClient, sql),
                         Effect.provideService(Services.NodeConfig, nodeConfig),
-                        Effect.provideService(
-                          Services.WriteBehind,
-                          writeBehind,
-                        ),
                         Effect.provideService(
                           Services.ContractDeploymentIdentity,
                           deploymentIdentity,
@@ -437,7 +432,6 @@ export const registerStressThroughputCommand = (program: Command): void => {
         const result = await Effect.runPromise(
           pipe(
             stressProgram,
-            Effect.provide(Services.WriteBehindLive),
             Effect.provide(Services.NodeConfig.layer),
             Effect.provide(Services.Database.layer),
             Effect.provide(ToolLucidLive),

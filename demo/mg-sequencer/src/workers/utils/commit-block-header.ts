@@ -13,7 +13,6 @@ import { Effect } from "effect";
 
 import type { CommitSubmitRefusalCode } from "../../fibers/block-commitment.worker-readiness.js";
 import type { SlotAwareDueWork } from "../../fibers/slot-aware-due-work.js";
-import type { AdmittedTxValidationCert } from "../../mpf/admission-validation-cert.js";
 import type { UnwrittenHold } from "../../services/intent-journal.holds.js";
 
 export type WorkerInput = {
@@ -45,7 +44,6 @@ export type WorkerInput = {
     stateQueueLeaseToken?: string;
     baseSnapshotId?: string;
     stateQueueHasUnmergedTail?: boolean;
-    admittedValidationCerts?: ReadonlyMap<string, AdmittedTxValidationCert>;
   };
 };
 
@@ -65,7 +63,6 @@ export type SuccessfulSubmissionOutput = {
   sizeOfBlocksTxs: number;
   blockEndTimeMs: number;
   nativeMpfPromotion?: NativeMpfPromotion;
-  settledTxIdHexes?: readonly string[];
 };
 
 export type CommitCandidateRoots = {
@@ -181,7 +178,6 @@ export type SubmittedAwaitingConfirmationOutput = {
   submittedHeaderHash: string;
   submittedUtxosRoot: string;
   nativeMpfPromotion?: NativeMpfPromotion;
-  settledTxIdHexes?: readonly string[];
 };
 
 export type WorkerOutput =

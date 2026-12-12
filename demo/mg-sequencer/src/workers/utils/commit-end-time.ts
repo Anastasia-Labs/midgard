@@ -19,6 +19,8 @@ export const COMMIT_MINIMUM_FUTURE_BUFFER_MS =
   SDK.COMMIT_MAX_VALIDITY_RANGE_MS -
   COMMIT_VALIDITY_BACKDATE_MS -
   COMMIT_SLOT_ALIGNMENT_MARGIN_MS;
+// Only target the current shift if the commit has several L1 intervals to land.
+export const HISTORY_COMMIT_LANDING_MARGIN_MS = 120_000;
 export const COMMIT_MIN_PRE_WITNESS_BUDGET_MS = 6 * 60 * 1_000;
 export const COMMIT_MIN_PRE_BUILD_BUDGET_MS = 3 * 60 * 1_000;
 export const COMMIT_MIN_PRE_SUBMIT_BUDGET_MS = 2 * 60 * 1_000;
@@ -325,7 +327,28 @@ export const resolveHistoryCommitBlockTime = ({
     });
   if (coverageHorizonMs !== undefined) {
     const normalFit = fitAt(Math.min(currentCapMs, coverageHorizonMs));
-    if (normalFit.status === "fits") return normalFit;
+    if (normalFit.status === "fits") {
+      if (schedulerWindowEndTimeMs === undefined) return normalFit;
+      // A normal header consumes its inclusive TTL. Always using the latest
+      // possible TTL can consume the end of an hour-long shift seven minutes
+      // early. Split the time beyond the landing margin with the next commit.
+      const landing = nowMs + HISTORY_COMMIT_LANDING_MARGIN_MS;
+      const target = alignUnixTimeToSlotBoundary(
+        lucid,
+        landing + Math.floor((schedulerWindowEndTimeMs + 1 - landing) / 2),
+      );
+      return {
+        ...normalFit,
+        resolvedEndTime: Math.min(
+          normalFit.resolvedEndTime,
+          Math.max(
+            target,
+            normalFit.minimumMonotonicEndTime,
+            normalFit.minimumCurrentTimeEndTime,
+          ),
+        ),
+      };
+    }
   }
   return fitAt(currentCapMs);
 };

@@ -4,8 +4,8 @@
  * `plan` writes and returns (a follower view, e.g. `writeFollowerView`), or
  * what `planCurrent` reads from a follower store;
  * slots are model time (`modelSlotTime`); the validation cache is the
- * production one, and the caller provides the write-behind; the native MPF
- * owner is the one the test placed in `globals` (none is started). The
+ * production one. The native MPF owner is the one the test placed in
+ * `globals` (none is started). The
  * recompute lives in the run that made it; each `run` or `rebaseIfDue` is
  * one driver run.
  */

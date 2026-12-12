@@ -180,9 +180,8 @@ describe("the DA client's first hop", () => {
 
     await net.checkProof(proof);
     expect(net.client.health().recoveryRounds).toBe(0);
-    // The sealed blob is already in the manifest. Only the later blob
-    // still needs an offer, even though the batch was repeated offline.
-    expect(net.offered()).toHaveLength(1);
+    // The sealed blob is in the manifest. The unused offers expired at seal.
+    expect(net.offered()).toEqual([]);
     expect(net.clock.now).toBe(firstDelay);
   });
 

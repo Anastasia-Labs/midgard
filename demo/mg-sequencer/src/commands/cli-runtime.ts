@@ -276,7 +276,6 @@ export const provideNodeRuntimeServices = <A, E>(
     | Services.NodeConfig
     | Services.Database
     | Services.BatchSql
-    | Services.WriteBehind
     | Services.ContractDeploymentIdentity
     | Services.MidgardContracts
     | Services.Lucid
@@ -292,7 +291,6 @@ export const provideNodeRuntimeServices = <A, E>(
     effect,
     // A CLI process runs no follower; `runNode` provides its own journal.
     Effect.provide(IntentJournalWithoutFollower),
-    Effect.provide(Services.WriteBehindLive),
     Effect.provide(Services.NodeConfig.layer),
     Effect.provide(Services.Database.layer),
     Effect.provide(operatorLucid()),
@@ -306,7 +304,6 @@ export const provideDatabaseTxServices = <A, E>(
     E,
     | Services.NodeConfig
     | Services.Database
-    | Services.WriteBehind
     | Services.ContractDeploymentIdentity
     | Services.MidgardContracts
     | Services.Lucid
@@ -320,7 +317,6 @@ export const provideDatabaseTxServices = <A, E>(
   pipe(
     effect,
     Effect.provide(IntentJournalWithoutFollower),
-    Effect.provide(Services.WriteBehindLive),
     Effect.provide(Services.NodeConfig.layer),
     Effect.provide(Services.Database.layer),
     Effect.provide(operatorLucid()),

@@ -1,3 +1,4 @@
+import { encodeTransitionEventKeyCbor } from "@al-ft/midgard-fault-proofs/block-replay";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import { Data as LucidData } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
@@ -5,7 +6,6 @@ import { expect } from "vitest";
 
 import { MidgardMpf } from "../src/mpf/store.midgard-mpf.js";
 import {
-  eventKeyCbor,
   type RetainedEventToStepMember,
   type RetainedTransitionTraceMember,
   type TransitionTraceSourceEvent,
@@ -185,7 +185,7 @@ const snapshotTraceOracle = ({
       };
       eventToStepMembers.push({
         eventKey: step.event_key,
-        keyCbor: yield* eventKeyCbor(step.event_key),
+        keyCbor: encodeTransitionEventKeyCbor(step.event_key),
         valueCbor: encodePlutusData(value, SDK.EventToStepValueSchema),
         value,
       });

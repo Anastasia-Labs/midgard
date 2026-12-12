@@ -34,7 +34,6 @@ import {
   pausedWhileHalted,
   restartedAcrossHalts,
 } from "../services/liveness-halt.js";
-import { writeBehindFiber } from "../services/write-behind.write-behind-fiber.js";
 
 /**
  * Builds a fixed Effect schedule from a millisecond interval.
@@ -117,7 +116,6 @@ export const nodeFibers = ({
   );
   return {
     settlement: heldRestart("settlement", settlementFiber),
-    writeBehind: writeBehindFiber,
     blockCommitment: heldOnHeadChange(
       "blockCommitment",
       commitWakeupMs,

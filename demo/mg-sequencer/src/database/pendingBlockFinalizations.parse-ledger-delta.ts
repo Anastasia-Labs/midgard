@@ -6,14 +6,13 @@ import {
   type MemberRecord,
   PENDING_BLOCK_FINALIZATION_VERSION,
   PendingBlockFinalizationReplayKind,
-  type RetainedRootMemberInput,
   type Row,
   UtxoColumns,
   type UtxoInput,
   type WithdrawalMemberRecord,
 } from "./pendingBlockFinalizations.columns.js";
 import { exactRecord } from "./utils/exact-record.js";
-import * as TxTable from "./utils/tx.js";
+import type * as TxTable from "./utils/tx.js";
 import * as WithdrawalsDB from "./withdrawals.js";
 
 export type Record = Row & {
@@ -24,10 +23,6 @@ export type Record = Row & {
   readonly depositMembers: readonly MemberRecord[];
   readonly forcedTransactionMembers: readonly MemberRecord[];
   readonly withdrawalMembers: readonly WithdrawalMemberRecord[];
-  readonly txMembers: readonly MemberRecord[];
-  readonly transitionTraceMembers: readonly MemberRecord[];
-  readonly eventToStepMembers: readonly MemberRecord[];
-  readonly validationTraceMembers: readonly MemberRecord[];
   readonly ledgerDelta: LedgerDeltaInput;
   readonly nativeMpfReplay?: NativeMpfReplayInput;
 };
@@ -73,7 +68,6 @@ export type PendingBlockFinalizationMetadata = {
     readonly withdrawalsRoot: string;
     readonly transitionTraceRoot: string;
     readonly eventToStepRoot: string;
-    readonly validationTracesRoot: string;
   };
   readonly expectedCounts: {
     readonly withdrawalCount: bigint;
@@ -82,7 +76,6 @@ export type PendingBlockFinalizationMetadata = {
     readonly depositCount: bigint;
     readonly totalEventCount: bigint;
     readonly transitionStepCount: bigint;
-    readonly validationTraceCount: bigint;
   };
 };
 
@@ -127,12 +120,10 @@ export type PrepareInput = {
   readonly forcedTransactionEntries: readonly ForcedTransactionsDB.Entry[];
   readonly withdrawalEventIds: readonly Buffer[];
   readonly withdrawalEntries: readonly WithdrawalsDB.Entry[];
-  readonly mempoolTxIds: readonly Buffer[];
-  readonly mempoolTxs: readonly TxTable.EntryWithTimeStamp[];
-  readonly mempoolTxSourceTable: string;
-  readonly transitionTraceMembers: readonly RetainedRootMemberInput[];
-  readonly eventToStepMembers: readonly RetainedRootMemberInput[];
-  readonly validationTraceMembers: readonly RetainedRootMemberInput[];
+  readonly mempoolTxs: readonly Pick<
+    TxTable.EntryWithTimeStamp,
+    TxTable.Columns.TX_ID | TxTable.Columns.TIMESTAMPTZ
+  >[];
   readonly ledgerDelta: LedgerDeltaInput;
   readonly nativeMpfReplay?: NativeMpfReplayInput;
 };

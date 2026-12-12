@@ -56,6 +56,7 @@ export const assertPreSubmitDaPayloadSize = (block: {
   readonly content: CommitDaEntries;
   readonly deploymentIdentity?: ContractDeploymentIdentityValue;
   readonly maxFrameBytes?: number;
+  readonly measuredBytes?: number;
 }): Effect.Effect<number, DatabaseError, NodeConfig> =>
   Effect.gen(function* () {
     const config = yield* NodeConfig;
@@ -63,7 +64,7 @@ export const assertPreSubmitDaPayloadSize = (block: {
       block.maxFrameBytes ??
         resolveMaxDaEnvelopeBytes(block.deploymentIdentity, config),
     );
-    const bytes = commitDaEntryBytes(block.content);
+    const bytes = block.measuredBytes ?? commitDaEntryBytes(block.content);
     if (bytes > limit) {
       return yield* Effect.fail(daFrameRefusal(bytes, limit, block.headerHash));
     }
@@ -74,10 +75,14 @@ export const assertPreSubmitDaPayloadSize = (block: {
  * and contributes no entry bytes. */
 export const measureCommitDaPayloadUpperBound = (
   content: DaPayloadBlockContent,
-): Effect.Effect<CommitDaFrameMeasurement | undefined> =>
+  normalDaSavings = 0,
+): Effect.Effect<
+  (CommitDaFrameMeasurement & { readonly entries: CommitDaEntries }) | undefined
+> =>
   commitDaEntries(content).pipe(
     Effect.map((entries) => ({
-      innerBytesUpperBound: commitDaEntryBytes(entries),
+      entries,
+      innerBytesUpperBound: commitDaEntryBytes(entries) - normalDaSavings,
       acceptedTxCount: entries.transactions.length,
     })),
     Effect.catchAll((cause) =>
@@ -252,6 +257,7 @@ export const makePrepareDaCommitProof =
     readonly deploymentIdentity?: ContractDeploymentIdentityValue;
     readonly hubOraclePolicyId?: string;
     readonly content: CommitDaEntries;
+    readonly measuredBytes?: number;
     readonly seal?: DaBlobClient["seal"];
     readonly processedMempoolTxs?: readonly TxTable.EntryWithTimeStamp[];
     readonly includedDepositEntries: readonly DepositsDB.Entry[];
@@ -270,6 +276,7 @@ export const makePrepareDaCommitProof =
       const frameCheck = assertPreSubmitDaPayloadSize({
         headerHash,
         content: input.content,
+        measuredBytes: input.measuredBytes,
         deploymentIdentity: input.deploymentIdentity,
       });
       yield* input.onDaFrameRefusal === undefined

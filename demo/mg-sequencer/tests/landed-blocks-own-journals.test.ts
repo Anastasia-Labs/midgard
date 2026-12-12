@@ -258,7 +258,7 @@ describe("own block journals under whichever-lands-wins", () => {
           new Map([[C, "its commit anchor left the chain"]]),
         );
         // No live journal: the commit path builds a replacement.
-        expect(yield* Journals.hasLive).toBe(false);
+        expect(yield* Journals.liveHeaderHash).toBeUndefined();
       }),
     ));
 
@@ -289,7 +289,7 @@ describe("own block journals under whichever-lands-wins", () => {
         expect((yield* Journals.deadJournals).causes).toEqual(
           new Map([[C, `its base ${B} left the landed chain`]]),
         );
-        expect(yield* Journals.hasLive).toBe(false);
+        expect(yield* Journals.liveHeaderHash).toBeUndefined();
         // A commit on a base that is still the landed tip is live.
         yield* journal(REPLACEMENT, G, 1);
         expect(yield* liveHeader).toEqual(Option.some(REPLACEMENT));
@@ -307,8 +307,8 @@ describe("own block journals under whichever-lands-wins", () => {
         yield* land(ownLandedRow(OLD, G, { applied: true }));
         yield* withFollowerWrite(
           Effect.gen(function* () {
-            yield* sql`INSERT INTO mempool (tx_id, tx) VALUES (${txId}, ${Buffer.from([0x84])})`;
-            yield* MempoolInclusionsDB.markIncluded(bytes(OLD), [txId]);
+            yield* sql`INSERT INTO mempool (tx_id, tx, included_by)
+              VALUES (${txId}, ${Buffer.from([0x84])}, ${bytes(OLD)})`;
           }),
         );
         expect(yield* statusOf(OLD)).toBe(S.Applied);

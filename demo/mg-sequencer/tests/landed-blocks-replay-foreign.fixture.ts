@@ -8,6 +8,7 @@
 import { outRefToCbor } from "@al-ft/lucid-midgard";
 import {
   encodeEventToStepValueCbor,
+  encodeTransitionEventKeyCbor,
   encodeTransitionIntegerCbor,
   encodeTransitionStepCbor,
 } from "@al-ft/midgard-fault-proofs/block-replay";
@@ -44,7 +45,6 @@ import { readUserEvent } from "../src/l1-events/entries.js";
 import type { ReplayInput } from "../src/landed-blocks/replay.js";
 import { replayForeignBlock } from "../src/landed-blocks/replay-foreign.js";
 import { computeLedgerMpfRootFromLedgerEntries } from "../src/mpf/ledger-hydration.js";
-import { eventKeyCbor } from "../src/mpf/trace-events.js";
 import { NodeConfig } from "../src/services/config.make-config.js";
 import type { Database } from "../src/services/database.js";
 import { withFollowerWrite } from "../src/services/follower-write-gate.js";
@@ -300,9 +300,7 @@ export const depositBlock = async (entry: {
     computeLedgerMpfRootFromLedgerEntries([{ outref: key, output }]),
   );
   const eventKey: SDK.EventKey = { DepositEventKey: { deposit_id: id } };
-  const eventCbor = (await Effect.runPromise(eventKeyCbor(eventKey))).toString(
-    "hex",
-  );
+  const eventCbor = encodeTransitionEventKeyCbor(eventKey).toString("hex");
   const counts = countsFromLengths({ deposits: 1 });
   return rebind({
     header: { ...emptyHeader(), ...counts, utxosRoot: root },

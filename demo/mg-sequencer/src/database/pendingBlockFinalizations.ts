@@ -12,7 +12,6 @@ export {
   type MemberRecord,
   PENDING_BLOCK_FINALIZATION_VERSION,
   PendingBlockFinalizationReplayKind,
-  type RetainedRootMemberInput,
   type Row,
   tableName,
   UtxoColumns,
@@ -49,7 +48,7 @@ export {
 export { parsePendingBlockFinalization } from "./pendingBlockFinalizations.parse-pending-block-finalization.js";
 export { preparePendingSubmission } from "./pendingBlockFinalizations.prepare-pending-submission.js";
 export {
-  hasLive,
+  liveHeaderHash,
   retrieveAppliedByHeaderHash,
   retrieveByHeaderHash,
   retrieveLive,
@@ -67,4 +66,3 @@ export {
   OwnBlockStatus,
   ownBlockStatusSql,
 } from "./pendingBlockFinalizations.status-sql.js";
-export { txMemberToEntry } from "./pendingBlockFinalizations.tx-member-to-entry.js";

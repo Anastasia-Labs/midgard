@@ -16,16 +16,12 @@ import {
   RejectCodes,
 } from "@al-ft/midgard-validation/types";
 import type { SlotConfig } from "@lucid-evolution/lucid";
-import { Effect } from "effect";
 
-import { canonicalSlotConfigForLucid } from "../../lucid-time.js";
 import {
   deriveCommitMaterial,
   encodeCommitMaterial,
 } from "../../mpf/commit-material.js";
-import { NodeConfig } from "../../services/index.js";
 import { wallSlotAt } from "../../services/l1-ledger-tip.js";
-import { Lucid } from "../../services/lucid.js";
 import { publicSubmissionDiagnostic } from "../listen-public-error-presentation.js";
 import {
   decodeSubmitTxCanonicalCbor,
@@ -89,18 +85,6 @@ export type SubmittedTxRules = {
  * last tip it saw: a tx inside the margin is admitted and Phase B rules on it.
  */
 export const SUBMIT_EXPIRY_CLOCK_MARGIN_MS = 60_000;
-
-/** The rules from this node's config and L1 slot mapping. */
-export const submittedTxRules = Effect.gen(function* () {
-  const nodeConfig = yield* NodeConfig;
-  const lucid = yield* Lucid;
-  return {
-    expectedNetworkId: nodeConfig.NETWORK === "Mainnet" ? 1n : 0n,
-    minFeeA: nodeConfig.MIN_FEE_A,
-    minFeeB: nodeConfig.MIN_FEE_B,
-    slotConfig: canonicalSlotConfigForLucid(lucid.api),
-  } satisfies SubmittedTxRules;
-});
 
 /**
  * Phase A, then expiry. Phase A runs on the check's own decode of the bytes

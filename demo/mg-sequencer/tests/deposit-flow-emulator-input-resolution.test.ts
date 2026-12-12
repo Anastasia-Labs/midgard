@@ -162,15 +162,14 @@ describe(
         const independent = await build({ spend: [d!], outputs: 1 });
         await admitAndAcceptL2Tx(h, independent, new Date(admittedAt));
 
-        // Validation applies Q after its reference's producer P, so I, which
-        // depends on nothing in the block, is applied before Q; the block
-        // commits exactly the order validation applied.
+        // Each admission was validated separately. The commit reuses the
+        // certified prefix in order, so Q reads P's output before the independent I.
         const committedOrder = [
           referencer,
           spender,
           producer,
-          independent,
           producedReferencer,
+          independent,
         ];
         const shapesBlock = await commitLandAndMerge({
           ...context,

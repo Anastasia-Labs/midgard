@@ -1,4 +1,7 @@
-export type { DaBlobClientTransaction } from "./blob-client.book.js";
+export type {
+  DaBlobClientTransaction,
+  DaTransactionCut,
+} from "./blob-client.book.js";
 export type { DaBlobClientMember } from "./blob-client.connections.js";
 export {
   daBlobClientCommitProof,

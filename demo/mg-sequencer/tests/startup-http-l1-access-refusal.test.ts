@@ -76,7 +76,6 @@ vi.mock("../src/services/index.js", async (importOriginal) => {
   return {
     ...original,
     Database: { ...original.Database, layer: Layer.empty },
-    WriteBehindLive: Layer.empty,
   };
 });
 vi.mock("../src/commands/cli-runtime.js", async (importOriginal) => {

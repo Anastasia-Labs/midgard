@@ -28,7 +28,6 @@ import { peekSlotAwareDueWork } from "../../src/fibers/slot-aware-due-work.js";
 import { NodeConfig } from "../../src/services/config.make-config.js";
 import { Globals } from "../../src/services/globals.globals.js";
 import { livenessReasonAgeGauge } from "../../src/services/globals.liveness-reasons.js";
-import { HISTORY_COMMIT_LANDING_MARGIN_MS } from "../../src/services/history-commit-window.js";
 import {
   IntentJournalWithoutFollower,
   openPlan,
@@ -43,6 +42,7 @@ import {
   fetchReferenceScriptUtxosProgram,
   referenceScriptByName,
 } from "../../src/transactions/reference-scripts.js";
+import { HISTORY_COMMIT_LANDING_MARGIN_MS } from "../../src/workers/utils/commit-end-time.js";
 import { ensureSchedulerAlignedForCommit } from "../../src/workers/utils/scheduler-refresh.ensure-scheduler-aligned-for-commit.js";
 import { schedulerStateCoversCommitTarget } from "../../src/workers/utils/scheduler-refresh.scheduler-refresh-due-work-from-no-inline-submit-defer.js";
 import { accept } from "../database.test/acceptance.fixtures.js";

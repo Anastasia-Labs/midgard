@@ -146,6 +146,12 @@ MPF_NATIVE_OWNER_BINARY_SHA256: "<64 hex characters>"
 MIN_FEE_A: "1"
 MIN_FEE_B: "2000"
 
+# Optional load rehearsal with 150,000 normal transactions, of which 30,000
+# declare 105,000,000 CPU steps each. The default 1,000,000,000,000 steps
+# fits only 9,523 such scripts. Keep the default memory bound and measure
+# downstream replay and import before using this setting on a public node.
+# BLOCK_EX_UNITS_BUDGET_STEPS: "3150000000000"
+
 # --- Fresh deployment only (required before reference-script publication) ------
 # Read when deriving and publishing the scripts and at init; afterwards the
 # finalized manifest carries them and a changed value is refused.

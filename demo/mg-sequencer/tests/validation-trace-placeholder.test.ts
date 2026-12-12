@@ -22,8 +22,8 @@ const eventKeys: readonly SDK.EventKey[] = [
   },
 ];
 
-describe("node validation-trace members", () => {
-  it("commits the shared placeholder descriptor and retains no witnesses", async () => {
+describe("placeholder validation descriptor fixtures", () => {
+  it("matches the normal and forced validation descriptor vectors", async () => {
     const members = await Effect.runPromise(
       buildPlaceholderValidationTraceMembers({
         transactions: [normal, forced].map((vector, index) => ({

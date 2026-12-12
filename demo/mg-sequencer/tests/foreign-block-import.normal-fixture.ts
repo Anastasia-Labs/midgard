@@ -66,7 +66,7 @@ const signedTransfer = () => {
  * A PlutusV3 spend of a script-locked output under an accepting program; the
  * program returns Unit, as a PlutusV3 script must to succeed.
  */
-const plutusSpend = () => {
+export const plutusSpendFixture = () => {
   const scriptBytes = encodeCbor(
     encodeMidgardCekCardanoFlatProgram(
       new UPLCProgram(
@@ -118,7 +118,7 @@ export const normalFixture = async (
   kind: "native" | "plutus" = "native",
 ) => {
   const { spent, output, tx } =
-    kind === "plutus" ? plutusSpend() : signedTransfer();
+    kind === "plutus" ? plutusSpendFixture() : signedTransfer();
   const sourceKey = alias ? "a7".repeat(32) : tx.txId.toString("hex");
   const event: SDK.EventKey = { L2TransactionEventKey: { tx_id: sourceKey } };
   const eventCbor = Data.to(event, SDK.EventKey);

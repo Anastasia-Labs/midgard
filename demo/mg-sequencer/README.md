@@ -60,14 +60,12 @@ It is responsible for:
 - `ADMIN_API_KEY` gates the admin-only HTTP surface; keep it set in any shared
   or remotely reachable environment. Left empty, every admin route answers
   `403 Admin endpoints are disabled`; a wrong `x-midgard-admin-key` answers `401`.
-- Accepted `mempool` and `mempool_ledger` rows, spent-input deletion and
-  consumed deposit tracking commit atomically.
-  `mempool_tx_deltas` is an auxiliary projection flushed by a bounded
-  write-behind writer after that commit.
-- A crash can lose the unflushed auxiliary window. Missing tx deltas are safe:
-  the commit worker re-decodes transaction CBOR. The writer never drops
-  live-process rows: queue overflow falls back to an inline write, and graceful
-  shutdown drains the queue.
+- Admission writes each `mempool` row, its `mempool_tx_deltas` cache entry,
+  net changes to `mempool_ledger` and consumed deposit tracking in one
+  transaction. A failed write leaves the batch pending for retry.
+- PostgreSQL can discard the unlogged `mempool_tx_deltas` on a crash. The
+  commit worker reconstructs missing deltas from the canonical transaction
+  bytes in `mempool`. Node startup clears process-local validation material.
 - The retention sweeper runs every `WAIT_BETWEEN_RETENTION_SWEEPS` ms. The
   default is 150000 ms. With an L1 view, the sweeper keeps landed DA
   payloads through both the challengeability horizon and the signed history

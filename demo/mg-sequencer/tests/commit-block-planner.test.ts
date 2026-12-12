@@ -3,7 +3,6 @@ import { describe, expect, it } from "vitest";
 
 import { Columns as TxColumns } from "../src/database/utils/tx.js";
 import { establishEffectiveEndTimeFromDecodedMempool } from "../src/mpf/mempool-order.js";
-import { HISTORY_COMMIT_LANDING_MARGIN_MS } from "../src/services/history-commit-window.js";
 import { shouldShortCircuitIdleCommitAttempt } from "../src/workers/commit-block-header.commit-explicit-block-header-program.js";
 import { DEFAULT_BLOCK_EX_UNITS_BUDGET } from "../src/workers/utils/commit-block-planner.commit-scheduler-evidence-key.js";
 import {
@@ -19,6 +18,7 @@ import {
   planCommitBatchBudgets,
   selectCommitTxCandidates,
 } from "../src/workers/utils/commit-block-planner.select-commit-tx-candidates.js";
+import { HISTORY_COMMIT_LANDING_MARGIN_MS } from "../src/workers/utils/commit-end-time.js";
 import { registerCatchUpEventWindowCases } from "./commit-block-planner.catch-up-cases.js";
 import {
   fitExceedingSchedulerWindow,

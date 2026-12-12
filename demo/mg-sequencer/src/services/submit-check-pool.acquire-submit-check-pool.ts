@@ -1,7 +1,8 @@
 import { Effect, Runtime, type Scope } from "effect";
 
 import { submissionCheckConfig } from "../commands/http/submission-check.js";
-import { submittedTxRules } from "../commands/http/transaction-admission.js";
+import type { SubmittedTxRules } from "../commands/http/transaction-admission.js";
+import { canonicalSlotConfigForLucid } from "../lucid-time.js";
 import { NodeConfig } from "./config.js";
 import { Lucid } from "./lucid.js";
 import {
@@ -9,6 +10,18 @@ import {
   DEFAULT_START_TIMEOUT_MS,
   type SubmitCheckPool,
 } from "./submit-check-pool.js";
+
+/** The rules from this node's config and L1 slot mapping. */
+export const submittedTxRules = Effect.gen(function* () {
+  const nodeConfig = yield* NodeConfig;
+  const lucid = yield* Lucid;
+  return {
+    expectedNetworkId: nodeConfig.NETWORK === "Mainnet" ? 1n : 0n,
+    minFeeA: nodeConfig.MIN_FEE_A,
+    minFeeB: nodeConfig.MIN_FEE_B,
+    slotConfig: canonicalSlotConfigForLucid(lucid.api),
+  } satisfies SubmittedTxRules;
+});
 
 /**
  * The node's submit check pool for the enclosing scope, sized by

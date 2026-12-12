@@ -1,6 +1,7 @@
-import { SELECTED_DEPLOYMENT_PROFILE } from "@al-ft/midgard-core/deployment-profile";
-
-import { isPublicDeploymentProfile } from "./listen-public-http.js";
+import {
+  isProductionDeploymentProfileName,
+  SELECTED_DEPLOYMENT_PROFILE,
+} from "@al-ft/midgard-core/deployment-profile";
 
 export type PublicSubmissionDiagnosticCode =
   | "E_INVALID_CANONICAL_TX"
@@ -11,4 +12,4 @@ export const publicSubmissionDiagnostic = (
   detail: string,
   code: PublicSubmissionDiagnosticCode,
   profileName: string = SELECTED_DEPLOYMENT_PROFILE.name,
-): string => (isPublicDeploymentProfile(profileName) ? code : detail);
+): string => (isProductionDeploymentProfileName(profileName) ? code : detail);

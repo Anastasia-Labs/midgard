@@ -257,9 +257,8 @@ export const startDaBlobClient = async (
       blobs = await readBlobs(blobIds);
       // Retrying a round can re-offer its selection with different cuts.
       // Reuse the stored bytes and retire pending offers for this block.
-      const { retired } = book.retire(block.transactions);
       const storedIds = new Set(blobIds.map(hex));
-      for (const blob of retired) {
+      for (const blob of book.retire()) {
         if (storedIds.has(hex(blob.id))) await blobStore.move(blob.id);
         else blobStore.removePendingSync(blob.id);
       }
@@ -321,12 +320,14 @@ export const startDaBlobClient = async (
     }, DA_SEAL_ATTEMPT_DEADLINE_MS);
     let cancelRecovery: (() => void) | undefined;
     try {
-      const context = await init.readCommitContext(attempt.signal);
-      attempt.signal.throwIfAborted();
-      checkPool(context);
-      const sealed = await exclusive(() => {
+      // Reserve the selection before a later block can start offering.
+      // Only cutting is ordered here. Collection runs independently.
+      const { context, sealed } = await exclusive(async () => {
         attempt.signal.throwIfAborted();
-        return cut(block, headerHash, context);
+        const context = await init.readCommitContext(attempt.signal);
+        attempt.signal.throwIfAborted();
+        checkPool(context);
+        return { context, sealed: await cut(block, headerHash, context) };
       });
       attempt.signal.throwIfAborted();
       if (sealed.fresh.length > 0) {
@@ -427,19 +428,18 @@ export const startDaBlobClient = async (
   );
 
   return {
+    discardSelection: () =>
+      exclusive(async () => {
+        for (const blob of book.retire()) blobStore.removePendingSync(blob.id);
+      }),
     accept: (transactions) =>
       exclusive(async () => {
-        // Only closing a blob or yielding can change the count.
-        let paused = atLimit();
+        if (atLimit()) return;
         for (const tx of transactions) {
-          if (paused) {
-            book.skip(tx);
-            continue;
-          }
           const closed = book.append(tx);
           if (closed === undefined) continue;
           await closeBlob(closed);
-          paused = atLimit();
+          if (atLimit()) return;
         }
       }),
     trace: (entries, final) =>
@@ -456,6 +456,7 @@ export const startDaBlobClient = async (
         const closed = book.close();
         if (closed !== undefined) await closeBlob(closed);
       }),
+    transactionCuts: () => book.transactionCuts(),
     seal,
     health: () => {
       const outstandingBlobs = outstanding();

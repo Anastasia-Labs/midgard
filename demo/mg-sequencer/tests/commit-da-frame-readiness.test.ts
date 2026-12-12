@@ -277,12 +277,7 @@ describe("commit DA frame readiness", () => {
             : SDK.EMPTY_MERKLE_TREE_ROOT,
         transitionTraceRoot: header.transitionTraceRoot,
         eventToStepRoot: header.eventToStepRoot,
-        validationTracesRoot:
-          source === "transactions"
-            ? header.validationTracesRoot
-            : SDK.EMPTY_MERKLE_TREE_ROOT,
         transitionStepCount: source === "transactions" ? 2 : 1,
-        validationTraceCount: source === "transactions" ? 1 : 0,
         ledgerDelta: { spent: [], produced: [] },
         selectedBaseUtxosRoot: header.prevUtxosRoot,
         nativeMpfReplay: {},

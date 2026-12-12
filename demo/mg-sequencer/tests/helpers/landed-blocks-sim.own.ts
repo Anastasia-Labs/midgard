@@ -14,7 +14,7 @@ import { SqlClient } from "@effect/sql";
 import { Effect } from "effect";
 
 import type { CommitAnchor } from "../../src/database/commit-anchor.js";
-import { MempoolDB } from "../../src/database/index.js";
+import { encodeLedgerDelta } from "../../src/database/pendingBlockFinalizations.parse-pending-block-finalization.js";
 import type * as Ledger from "../../src/database/utils/ledger.js";
 import { withFollowerWrite } from "../../src/services/follower-write-gate.js";
 import type { SimPendingTx } from "./landed-blocks-sim.mempool.js";
@@ -27,8 +27,6 @@ import type { SimUniverse } from "./landed-blocks-sim.universe.js";
 import { insertCommitIntent } from "./own-block-facts.js";
 
 const ZERO_ROOT = "00".repeat(32);
-const EMPTY_MERKLE_ROOT =
-  "0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8";
 
 const hex = (value: Uint8Array) => Buffer.from(value).toString("hex");
 const sha256 = (value: Buffer) => createHash("sha256").update(value).digest();
@@ -121,18 +119,10 @@ export const simJournalRow = (journal: SimOwnJournal, anchor: CommitAnchor) => {
     expected_total_event_count: 0n,
     expected_transition_step_count: 0n,
     consensus_profile_id: "midgard-consensus-v1",
-    expected_validation_traces_root: EMPTY_MERKLE_ROOT,
-    expected_validation_trace_count: 0n,
     commit_anchor_hash: anchor.hash,
     commit_anchor_height: anchor.height,
     commit_anchor_slot: anchor.slot,
-    ledger_delta_spent: JSON.stringify(journal.spent.map(hex)),
-    ledger_delta_produced: JSON.stringify(
-      journal.produced.map((entry) => ({
-        outref: hex(entry.outref),
-        output: hex(entry.output),
-      })),
-    ),
+    ledger_delta: encodeLedgerDelta(journal),
   };
 };
 
@@ -153,17 +143,12 @@ export const insertOwnJournal = (journal: SimOwnJournal) =>
         simJournalRow(journal, anchor) as never,
       )}`;
       for (const [ordinal, txId] of journal.txIds.entries()) {
-        const payload = Buffer.concat([Buffer.from("landed-sim-tx:"), txId]);
         yield* sql`INSERT INTO pending_block_finalization_txs ${sql.insert({
           header_hash: header,
           member_id: txId,
           ordinal,
-          payload_cbor: payload,
-          payload_sha256: sha256(payload),
-          source_table: MempoolDB.tableName,
-          source_id: txId,
           source_time_stamp_tz: journal.at,
-        } as never)}`;
+        })}`;
       }
     }),
   );

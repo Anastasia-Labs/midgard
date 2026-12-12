@@ -1,34 +1,27 @@
 /**
- * Commit material: a checked normal transaction's Phase A candidate and what
- * a block commit derives from the transaction's own bytes. The submit check
- * makes it once (`deriveCommitMaterial`); the pending pool carries it to
- * Phase B, which reads the candidate, and an accepted transaction's delta
- * keeps it so the commit reads it instead of validating and deriving again.
- *
- * Every input to it (the code, the consensus profile, the network id and the
- * fee parameters) is fixed for one node process, so material is valid only
- * for the process that wrote it: node start clears it
- * (`MempoolTxDeltasDB.clearMaterial`).
+ * Submit checking prepares the Phase A candidate and the independent root
+ * leaves once. After Phase B the pending pool no longer needs the candidate.
+ * Only the leaves and a certificate for the accepted bytes go to the delta
+ * cache, which startup clears before any commit reads it.
  */
+import { deserialize, serialize } from "node:v8";
+
 import type { MidgardNativeTxFull } from "@al-ft/midgard-core/codec";
-import { encodeTransitionEventKeyCbor } from "@al-ft/midgard-fault-proofs/block-replay";
+import { computeMidgardNativeTxFullHashFromCanonicalCbor } from "@al-ft/midgard-core/codec";
 import { encodeValidatedTransactionRootValue } from "@al-ft/midgard-sdk/core";
+import { LedgerColumns } from "@al-ft/midgard-validation/ledger";
+import { buildCanonicalMidgardLedgerEntryOutputMaterial } from "@al-ft/midgard-validation/ledger-output-descriptor";
 import type { PhaseAValidatedTx } from "@al-ft/midgard-validation/types";
 
-import * as Ledger from "../database/utils/ledger.js";
+import type { AdmittedTxValidationCert } from "./admission-validation-cert.js";
 import {
   decodeCheckedCandidate,
   encodeCheckedCandidate,
 } from "./checked-candidate.js";
-import { ledgerOutputToInsertBatchOp } from "./ledger-delta.js";
-import { l2TransactionTraceEventKey } from "./trace-events.js";
-import { validationTraceValueCbor } from "./validation-trace.js";
 
 export type CommitMaterial = {
   /** The transaction's value in the block's transaction root. */
   readonly rootValue: Buffer;
-  /** Its validation-trace value as an accepted normal transaction. */
-  readonly traceValue: Buffer;
   /** Its Phase A candidate, encoded by `encodeCheckedCandidate`. */
   readonly candidate: Buffer;
   /** The UTxO-trie leaf value of each produced output, by output index. */
@@ -42,42 +35,25 @@ export type CommitMaterial = {
 export const deriveCommitMaterial = (
   candidate: PhaseAValidatedTx,
   nativeTx: MidgardNativeTxFull,
-): CommitMaterial => {
-  const txCbor = candidate.submission.txCbor;
-  return {
-    rootValue: encodeValidatedTransactionRootValue(nativeTx),
-    traceValue: validationTraceValueCbor({
-      eventKeyCbor: encodeTransitionEventKeyCbor(
-        l2TransactionTraceEventKey(candidate.ledgerTx.txId),
-      ),
-      canonicalTransactionCbor: txCbor,
-      sourceKind: "normal",
-      verdict: "accepted",
-      rejectionReason: null,
-    }),
-    candidate: encodeCheckedCandidate(candidate),
-    leaves: candidate.graph.produced.map(
-      (row) =>
-        ledgerOutputToInsertBatchOp({
-          outRef: row[Ledger.Columns.OUTREF],
-          outputCbor: row[Ledger.Columns.OUTPUT],
-        }).value,
-    ),
-  };
-};
+): CommitMaterial => ({
+  rootValue: encodeValidatedTransactionRootValue(nativeTx),
+  candidate: encodeCheckedCandidate(candidate),
+  leaves: candidate.graph.produced.map(
+    (row) =>
+      buildCanonicalMidgardLedgerEntryOutputMaterial({
+        outRef: row[LedgerColumns.OUTREF],
+        outputCbor: row[LedgerColumns.OUTPUT],
+      }).descriptorCbor,
+  ),
+});
 
 /**
- * `[u32 length][rootValue][u32 length][traceValue][u32 length][candidate]`,
+ * `[u32 length][rootValue][u32 length][candidate]`,
  * then each leaf as `[u32 length][bytes]` to the end. Lengths are
  * little-endian.
  */
 export const encodeCommitMaterial = (material: CommitMaterial): Buffer => {
-  const parts = [
-    material.rootValue,
-    material.traceValue,
-    material.candidate,
-    ...material.leaves,
-  ];
+  const parts = [material.rootValue, material.candidate, ...material.leaves];
   const out = Buffer.allocUnsafe(
     parts.reduce((size, part) => size + 4 + part.length, 0),
   );
@@ -98,10 +74,9 @@ export const decodeCommitMaterial = (bytes: Buffer): CommitMaterial => {
     parts.push(bytes.subarray(at + 4, end));
     at = end;
   }
-  const [rootValue, traceValue, candidate, ...leaves] = parts;
+  const [rootValue, candidate, ...leaves] = parts;
   return {
     rootValue: rootValue!,
-    traceValue: traceValue!,
     candidate: candidate!,
     leaves,
   };
@@ -114,11 +89,60 @@ export const candidateOfEncodedMaterial = (
   tx: Parameters<typeof decodeCheckedCandidate>[1],
 ): PhaseAValidatedTx => {
   const buffer = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  let at = 0;
-  for (let skipped = 0; skipped < 2; skipped += 1)
-    at += 4 + buffer.readUInt32LE(at);
+  const at = 4 + buffer.readUInt32LE(0);
   return decodeCheckedCandidate(
     buffer.subarray(at + 4, at + 4 + buffer.readUInt32LE(at)),
     tx,
   );
+};
+
+export type AcceptedCommitMaterial = Pick<
+  CommitMaterial,
+  "rootValue" | "leaves"
+> &
+  AdmittedTxValidationCert;
+
+type CachedMaterial = Omit<AcceptedCommitMaterial, "spentOutRefHexes"> & {
+  readonly txFullHash: Buffer;
+};
+
+/** Only the Phase B acceptance path creates this record. Spent references
+ * already travel in the same delta. The cache is local to this process. */
+export const encodeAcceptedMaterial = (
+  pending: { readonly material: Buffer; readonly txFullHash: Buffer },
+  accepted: PhaseAValidatedTx,
+  rulesKey: string,
+): Buffer => {
+  const { rootValue, leaves } = decodeCommitMaterial(pending.material);
+  const { validityIntervalStart, validityIntervalEnd, fee } = accepted.ledgerTx;
+  return serialize({
+    rootValue,
+    leaves,
+    txFullHash: pending.txFullHash,
+    rulesKey,
+    validityIntervalStart,
+    validityIntervalEnd,
+    fee,
+    referenceOutRefHexes: accepted.graph.referenceOutRefHexes,
+  } satisfies CachedMaterial);
+};
+
+/** A body id does not bind its witnesses. Only reuse a certificate and
+ * transaction leaf for the exact bytes that passed admission. */
+export const decodeAcceptedMaterial = (
+  bytes: Buffer,
+  txCbor: Buffer,
+  spent: readonly Buffer[],
+): AcceptedCommitMaterial | undefined => {
+  const cached = deserialize(bytes) as CachedMaterial;
+  if (
+    !cached.txFullHash.equals(
+      computeMidgardNativeTxFullHashFromCanonicalCbor(txCbor),
+    )
+  )
+    return undefined;
+  return {
+    ...cached,
+    spentOutRefHexes: spent.map((ref) => ref.toString("hex")),
+  };
 };

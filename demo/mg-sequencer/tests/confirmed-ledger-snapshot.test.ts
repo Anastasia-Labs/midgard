@@ -4,6 +4,7 @@ import { Effect, Option } from "effect";
 import { describe, expect, it } from "vitest";
 
 import { PendingBlockFinalizationsDB } from "../src/database/index.js";
+import { encodeLedgerDelta } from "../src/database/pendingBlockFinalizations.parse-pending-block-finalization.js";
 import * as Ledger from "../src/database/utils/ledger.js";
 import { computeLedgerMpfRootFromLedgerEntries } from "../src/mpf/ledger-hydration.js";
 import {
@@ -106,26 +107,16 @@ const record = ({
   [PendingBlockFinalizationsDB.Columns.EXPECTED_TRANSITION_TRACE_ROOT]:
     EMPTY_ROOT,
   [PendingBlockFinalizationsDB.Columns.EXPECTED_EVENT_TO_STEP_ROOT]: EMPTY_ROOT,
-  [PendingBlockFinalizationsDB.Columns.EXPECTED_VALIDATION_TRACES_ROOT]:
-    EMPTY_ROOT,
   [PendingBlockFinalizationsDB.Columns.EXPECTED_WITHDRAWAL_COUNT]: 0n,
   [PendingBlockFinalizationsDB.Columns.EXPECTED_FORCED_TRANSACTION_COUNT]: 0n,
   [PendingBlockFinalizationsDB.Columns.EXPECTED_L2_TRANSACTION_COUNT]: 0n,
   [PendingBlockFinalizationsDB.Columns.EXPECTED_DEPOSIT_COUNT]: 0n,
   [PendingBlockFinalizationsDB.Columns.EXPECTED_TOTAL_EVENT_COUNT]: 0n,
   [PendingBlockFinalizationsDB.Columns.EXPECTED_TRANSITION_STEP_COUNT]: 0n,
-  [PendingBlockFinalizationsDB.Columns.EXPECTED_VALIDATION_TRACE_COUNT]: 0n,
-  [PendingBlockFinalizationsDB.Columns.LEDGER_DELTA_SPENT]: spent.map((item) =>
-    item.toString("hex"),
-  ),
-  [PendingBlockFinalizationsDB.Columns.LEDGER_DELTA_PRODUCED]: produced.map(
-    (item) => ({
-      outref:
-        item[PendingBlockFinalizationsDB.UtxoColumns.OUTREF].toString("hex"),
-      output:
-        item[PendingBlockFinalizationsDB.UtxoColumns.OUTPUT].toString("hex"),
-    }),
-  ),
+  [PendingBlockFinalizationsDB.Columns.LEDGER_DELTA]: encodeLedgerDelta({
+    spent,
+    produced,
+  }),
   [PendingBlockFinalizationsDB.Columns.CREATED_AT]: BLOCK_START,
   [PendingBlockFinalizationsDB.Columns.UPDATED_AT]: BLOCK_END,
   depositEventIds: [],
@@ -135,10 +126,6 @@ const record = ({
   depositMembers: [],
   forcedTransactionMembers: [],
   withdrawalMembers: [],
-  txMembers: [],
-  transitionTraceMembers: [],
-  eventToStepMembers: [],
-  validationTraceMembers: [],
   ledgerDelta: { spent, produced },
 });
 

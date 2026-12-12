@@ -86,7 +86,7 @@ export const readLandedStateQueueBoundary = (
 > => readSnapshot((tx) => readStateQueueBoundaryIn(tx, postgresDialect));
 
 /**
- * O(1) metadata-only read (`healthy`, `hasProvenFraud`, `tailBlockTimeMs`) for
+ * O(1) metadata-only read (`healthy`, `hasProvenFraud`, tail slot and time) for
  * the 1s commit-pacing tick without touching `l1_outputs` or decoding CBOR.
  */
 export const readLandedStateQueuePacing = (): Effect.Effect<

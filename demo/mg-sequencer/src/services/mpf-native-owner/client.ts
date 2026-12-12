@@ -5,7 +5,9 @@ import type {
   StoredNode,
 } from "@al-ft/midgard-fault-proofs/ledger-store";
 import {
+  encodeReadMembership,
   encodeScratchRootRequest,
+  NATIVE_MPF_OWNER_DEFAULT_CAPS,
   type NativeMpfWitnessMode,
   type NativeMpfWitnessResult,
 } from "@al-ft/midgard-mpf-native";
@@ -94,6 +96,27 @@ export class NativeMpfWorkerPortClient implements NativeMpfOwnerClient {
     return this.request("readNodes", { hashes }) as Promise<
       (StoredNode | undefined)[]
     >;
+  }
+
+  public async readMembership(
+    root: NodeHash,
+    keys: readonly Buffer[],
+  ): Promise<Uint8Array> {
+    const { maxOps } = NATIVE_MPF_OWNER_DEFAULT_CAPS;
+    if (keys.length > maxOps) {
+      const flags = new Uint8Array(keys.length);
+      for (let i = 0; i < keys.length; i += maxOps) {
+        flags.set(
+          await this.readMembership(root, keys.slice(i, i + maxOps)),
+          i,
+        );
+      }
+      return flags;
+    }
+    const payload = encodeReadMembership(root, keys);
+    return this.request("readMembership", { payload }, [
+      payload.buffer,
+    ]) as Promise<Uint8Array>;
   }
 
   public buildScratchRoot(

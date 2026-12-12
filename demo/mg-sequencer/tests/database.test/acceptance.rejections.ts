@@ -13,7 +13,6 @@ import {
   LedgerUtils,
   MempoolDB,
   MempoolLedgerDB,
-  MempoolTxDeltasDB,
   ProcessedMempoolDB,
   TxRejectionsDB,
   TxUtils,
@@ -261,13 +260,6 @@ export const registerRejectionTests = () => {
             yield* accept([rejected, unrelated]);
             yield* accept([child]);
             yield* ProcessedMempoolDB.moveFromMempool([child.txId]);
-            yield* MempoolTxDeltasDB.upsertMany(
-              [rejected, child, unrelated].map(({ txId, spent, produced }) => ({
-                txId,
-                spent,
-                produced,
-              })),
-            );
             const depositStatus = (id: Buffer) =>
               DepositsDB.retrieveByEventId(id).pipe(
                 Effect.map((row) =>

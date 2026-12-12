@@ -66,7 +66,15 @@ export type RebaseTarget = Readonly<{
 /** The blocked detail while a block the target does not hold marks rows. */
 export const AWAITING_MARKING_BLOCK = "awaiting landed-block processing";
 
-export type RebasePlan =
+/** Placement before loading landed deltas and members for a full rebase. */
+export type RebaseHeads = Pick<
+  RebaseTarget,
+  "rows" | "journals" | "tip" | "live"
+> & {
+  readonly landed: LandedChain;
+};
+
+export type RebasePlan<Target = RebaseTarget> =
   | Readonly<{ kind: "none" }>
   | Readonly<{
       kind: "blocked";
@@ -74,7 +82,7 @@ export type RebasePlan =
     }>
   | Readonly<{
       kind: "ready";
-      target: RebaseTarget;
+      target: Target;
       /** Set when the native MPF's root is the only reason it is due. */
       drift?: NativeRootDrift;
     }>;
@@ -239,7 +247,7 @@ export const rebaseTargetOf = (
  * over the landed chain; it reads no `confirmed_ledger` row. Without
  * `owner`, the native root is not read.
  */
-export const rebasePlanOf = (
+const rebaseHeadsOf = (
   journals: OwnJournalDisposition,
   owner?: NativeMpfOwnerService,
 ) =>
@@ -256,20 +264,33 @@ export const rebasePlanOf = (
         ? undefined
         : yield* nativeRootDrift(owner, placed);
     if (!due && drift === undefined) return NOT_DUE;
-    const ready: RebasePlan = {
+    return {
       kind: "ready",
-      target: yield* targetOn(rows, landed, journals, placed),
+      target: { rows, landed, journals, tip: placed.tip, live: placed.live },
       drift,
-    };
-    return ready;
+    } satisfies RebasePlan<RebaseHeads>;
   });
 
-/** Whether a rebase is due and can run (`rebasePlanOf`), over the
- * own-journal disposition it reads first. */
+/** Check whether the driver must rebase, without reading landed bodies. */
 export const rebasePlan = (owner?: NativeMpfOwnerService) =>
   Effect.flatMap(ownJournalDisposition, (journals) =>
-    rebasePlanOf(journals, owner),
+    rebaseHeadsOf(journals, owner),
   );
+
+/** Load landed bodies only for a full rebase in its transaction. */
+export const rebasePlanOf = (
+  journals: OwnJournalDisposition,
+  owner?: NativeMpfOwnerService,
+) =>
+  Effect.gen(function* () {
+    const plan = yield* rebaseHeadsOf(journals, owner);
+    if (plan.kind !== "ready") return plan;
+    const { rows, landed } = plan.target;
+    return {
+      ...plan,
+      target: yield* targetOn(rows, landed, journals, plan.target),
+    } satisfies RebasePlan;
+  });
 
 /**
  * The dead own journals, read again in the repair's transaction: the

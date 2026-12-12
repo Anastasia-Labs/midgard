@@ -11,12 +11,11 @@ import { Data } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 
 import type { CommitAnchor } from "../../src/database/commit-anchor.js";
+import { encodeLedgerDelta } from "../../src/database/pendingBlockFinalizations.parse-pending-block-finalization.js";
 import { db } from "./forced-orders-node-store.js";
 import type { PredicateScenario } from "./intent-predicates-scenario.js";
 
 const ZERO_ROOT = "00".repeat(32);
-const EMPTY_MERKLE_ROOT =
-  "0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8";
 export const BLOCK = Buffer.alloc(28, 0x7e);
 
 /** A block journal row for `BLOCK`, with its commit anchor. */
@@ -58,10 +57,7 @@ export const journalRow = (anchor: CommitAnchor | null) =>
         expected_total_event_count: 0n,
         expected_transition_step_count: 0n,
         consensus_profile_id: "midgard-consensus-v1",
-        expected_validation_traces_root: EMPTY_MERKLE_ROOT,
-        expected_validation_trace_count: 0n,
-        ledger_delta_spent: "[]",
-        ledger_delta_produced: "[]",
+        ledger_delta: encodeLedgerDelta({ spent: [], produced: [] }),
         commit_anchor_hash: anchor?.hash ?? null,
         commit_anchor_height: anchor?.height ?? null,
         commit_anchor_slot: anchor?.slot ?? null,

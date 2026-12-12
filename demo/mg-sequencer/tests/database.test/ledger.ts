@@ -1,7 +1,7 @@
 import { SqlClient } from "@effect/sql";
 import { it } from "@effect/vitest";
 import { toHex } from "@lucid-evolution/lucid";
-import { Duration, Effect, Fiber, Option, TestClock } from "effect";
+import { Duration, Effect } from "effect";
 import { describe, expect } from "vitest";
 
 import {
@@ -19,12 +19,9 @@ import {
   StateQueueMutationLeasesDB,
   TxUtils,
 } from "../../src/database/index.js";
-import { NodeConfig } from "../../src/services/config.make-config.js";
-import { BatchSql } from "../../src/services/database.js";
-import { makeWriteBehind } from "../../src/services/write-behind.make-write-behind.js";
-import { WriteBehind } from "../../src/services/write-behind.service.js";
 import { ProcessedTx } from "../../src/utils.js";
-import { resetApplicationTables } from ".././utils.js";
+import { seedTxDeltas } from "../helpers/tx-deltas.js";
+import { resetApplicationTables } from "../utils.js";
 import { accept } from "./acceptance.fixtures.js";
 import { databaseFixtureBytes, databaseTxHash } from "./fixtures.bytes.js";
 import { isolatedDb } from "./fixtures.environment.js";
@@ -348,267 +345,12 @@ export const registerLedgerTests = () => {
     );
   });
 
-  describe("WriteBehind", () => {
-    it.effect("flushes deferred delta and produced-address rows", () =>
-      isolatedDb(
-        Effect.gen(function* () {
-          const txId = databaseTxHash("write-behind.flush");
-          const processedTx: ProcessedTx = {
-            txId,
-            txCbor: databaseFixtureBytes("write-behind.flush-cbor", 64),
-            spent: [],
-            produced: [
-              {
-                ...ledgerEntry1,
-                [LedgerUtils.Columns.TX_ID]: txId,
-              },
-            ],
-          };
-          const writeBehind = yield* WriteBehind;
-          yield* accept([processedTx]);
-          expect((yield* writeBehind.depths).totalDepth).toBeGreaterThan(0);
-
-          yield* writeBehind.flushNow;
-          expect((yield* writeBehind.depths).totalDepth).toBe(0);
-          const deltas = yield* MempoolTxDeltasDB.retrieveByTxIds([txId]);
-          expect(deltas.has(txId.toString("hex"))).toBe(true);
-        }),
-      ),
-    );
-
-    it.effect("keeps relaxed derived-flush durability transaction-local", () =>
-      isolatedDb(
-        Effect.gen(function* () {
-          const writeBehind = yield* WriteBehind;
-          const sql = yield* SqlClient.SqlClient;
-          const batchSql = yield* BatchSql;
-          const readSetting = (client: SqlClient.SqlClient) =>
-            client<{ readonly synchronous_commit: string }>`
-            SHOW synchronous_commit`.pipe(
-              Effect.map((rows) => rows[0]?.synchronous_commit),
-            );
-          expect(yield* readSetting(sql)).toBe("on");
-          expect(yield* readSetting(batchSql)).toBe("on");
-          yield* writeBehind.enqueueTxDeltas([
-            {
-              txId: databaseTxHash("write-behind.local-sync-setting"),
-              spent: [],
-              produced: [],
-            },
-          ]);
-          yield* writeBehind.flushNow;
-          expect(yield* readSetting(sql)).toBe("on");
-          expect(yield* readSetting(batchSql)).toBe("on");
-        }),
-      ),
-    );
-
-    it.effect("flushes a non-empty queue on the configured interval", () =>
-      isolatedDb(
-        Effect.gen(function* () {
-          const txId = databaseTxHash("write-behind.interval");
-          const writeBehind = yield* WriteBehind;
-          const writer = yield* Effect.fork(writeBehind.run);
-          yield* writeBehind.enqueueTxDeltas([
-            {
-              txId,
-              spent: [],
-              produced: [],
-            },
-          ]);
-          yield* Effect.yieldNow();
-          yield* TestClock.adjust(Duration.millis(250));
-          yield* Effect.yieldNow();
-          // TestClock releases the writer's interval sleep, but the PostgreSQL
-          // promise completes on real I/O time rather than simulated time.
-          yield* Effect.promise(
-            () => new Promise<void>((resolve) => setTimeout(resolve, 100)),
-          );
-          const deltas = yield* MempoolTxDeltasDB.retrieveByTxIds([txId]);
-          expect(deltas.has(txId.toString("hex"))).toBe(true);
-          yield* Fiber.interrupt(writer);
-        }),
-      ),
-    );
-
-    it.effect("flushes immediately when the configured row batch is full", () =>
-      isolatedDb(
-        Effect.gen(function* () {
-          const baseConfig = yield* NodeConfig;
-          const batchSql = yield* BatchSql;
-          yield* Effect.scoped(
-            Effect.gen(function* () {
-              const writeBehind = yield* makeWriteBehind;
-              const writer = yield* Effect.fork(writeBehind.run);
-              const txIds = [
-                databaseTxHash("write-behind.size-1"),
-                databaseTxHash("write-behind.size-2"),
-              ];
-              yield* writeBehind.enqueueTxDeltas(
-                txIds.map((txId) => ({ txId, spent: [], produced: [] })),
-              );
-              yield* Effect.promise(
-                () => new Promise<void>((resolve) => setTimeout(resolve, 100)),
-              );
-              const deltas = yield* MempoolTxDeltasDB.retrieveByTxIds(txIds);
-              expect(deltas.size).toBe(2);
-              yield* Fiber.interrupt(writer);
-            }).pipe(
-              Effect.provideService(NodeConfig, {
-                ...baseConfig,
-                WRITE_BEHIND_MAX_BATCH: 2,
-                WRITE_BEHIND_FLUSH_INTERVAL_MS: 10_000,
-                WRITE_BEHIND_QUEUE_CAPACITY: 10,
-              }),
-              Effect.provideService(BatchSql, batchSql),
-            ),
-          );
-        }),
-      ),
-    );
-
-    it.effect("retains a failed flush batch and retries it without loss", () =>
-      isolatedDb(
-        Effect.gen(function* () {
-          const baseConfig = yield* NodeConfig;
-          const batchSql = yield* BatchSql;
-          const sql = yield* SqlClient.SqlClient;
-          yield* Effect.scoped(
-            Effect.gen(function* () {
-              const writeBehind = yield* makeWriteBehind;
-              const txId = databaseTxHash("write-behind.retry-retained");
-              yield* writeBehind.enqueueTxDeltas([
-                { txId, spent: [], produced: [] },
-              ]);
-              // Renaming the schema-built table away makes the flush fail and
-              // retain the queued row; renaming it back restores the table.
-              yield* sql`ALTER TABLE mempool_tx_deltas RENAME TO mempool_tx_deltas_withheld`;
-              const failed = yield* Effect.either(writeBehind.flushNow);
-              expect(failed._tag).toBe("Left");
-              expect((yield* writeBehind.depths).totalDepth).toBe(1);
-
-              yield* sql`ALTER TABLE mempool_tx_deltas_withheld RENAME TO mempool_tx_deltas`;
-              yield* writeBehind.flushNow;
-              expect((yield* writeBehind.depths).totalDepth).toBe(0);
-              const deltas = yield* MempoolTxDeltasDB.retrieveByTxIds([txId]);
-              expect(deltas.has(txId.toString("hex"))).toBe(true);
-            }).pipe(
-              Effect.provideService(NodeConfig, baseConfig),
-              Effect.provideService(BatchSql, batchSql),
-            ),
-          );
-        }),
-      ),
-    );
-
-    it.effect(
-      "falls back to an inline write when the bounded queue is full",
-      () =>
-        isolatedDb(
-          Effect.gen(function* () {
-            const baseConfig = yield* NodeConfig;
-            const batchSql = yield* BatchSql;
-            yield* Effect.scoped(
-              Effect.gen(function* () {
-                const writeBehind = yield* makeWriteBehind;
-                const first = databaseTxHash("write-behind.overflow-1");
-                const second = databaseTxHash("write-behind.overflow-2");
-                yield* writeBehind.enqueueTxDeltas([
-                  { txId: first, spent: [], produced: [] },
-                  { txId: second, spent: [], produced: [] },
-                ]);
-
-                const inline = yield* MempoolTxDeltasDB.retrieveByTxIds([
-                  first,
-                  second,
-                ]);
-                expect(inline.has(first.toString("hex"))).toBe(false);
-                expect(inline.has(second.toString("hex"))).toBe(true);
-                yield* writeBehind.flushNow;
-                const complete = yield* MempoolTxDeltasDB.retrieveByTxIds([
-                  first,
-                  second,
-                ]);
-                expect(complete.size).toBe(2);
-              }).pipe(
-                Effect.provideService(NodeConfig, {
-                  ...baseConfig,
-                  WRITE_BEHIND_MAX_BATCH: 1_000,
-                  WRITE_BEHIND_FLUSH_INTERVAL_MS: 10_000,
-                  WRITE_BEHIND_QUEUE_CAPACITY: 1,
-                }),
-                Effect.provideService(BatchSql, batchSql),
-              ),
-            );
-          }),
-        ),
-    );
-
-    it.effect("retains failed inline overflow until persistence recovers", () =>
-      isolatedDb(
-        Effect.gen(function* () {
-          const baseConfig = yield* NodeConfig;
-          const batchSql = yield* BatchSql;
-          const sql = yield* SqlClient.SqlClient;
-          yield* Effect.scoped(
-            Effect.gen(function* () {
-              const writeBehind = yield* makeWriteBehind;
-              const first = databaseTxHash("write-behind.retry-overflow-1");
-              const second = databaseTxHash("write-behind.retry-overflow-2");
-              // Withhold the schema-built table so the inline write fails;
-              // renaming it back restores exactly that table.
-              yield* sql`ALTER TABLE mempool_tx_deltas RENAME TO mempool_tx_deltas_withheld`;
-              const enqueueFiber = yield* Effect.fork(
-                writeBehind.enqueueTxDeltas([
-                  { txId: first, spent: [], produced: [] },
-                  { txId: second, spent: [], produced: [] },
-                ]),
-              );
-
-              // PostgreSQL I/O runs on the live clock; allow the first inline
-              // attempt to fail, then prove enqueue has not falsely completed.
-              yield* Effect.promise(
-                () => new Promise<void>((resolve) => setTimeout(resolve, 100)),
-              );
-              expect(Option.isNone(yield* Fiber.poll(enqueueFiber))).toBe(true);
-              expect((yield* writeBehind.depths).totalDepth).toBe(1);
-
-              yield* sql`ALTER TABLE mempool_tx_deltas_withheld RENAME TO mempool_tx_deltas`;
-              yield* TestClock.adjust(Duration.millis(10));
-              yield* Fiber.join(enqueueFiber);
-              const inline = yield* MempoolTxDeltasDB.retrieveByTxIds([
-                first,
-                second,
-              ]);
-              expect(inline.has(first.toString("hex"))).toBe(false);
-              expect(inline.has(second.toString("hex"))).toBe(true);
-
-              yield* writeBehind.flushNow;
-              expect(
-                (yield* MempoolTxDeltasDB.retrieveByTxIds([first, second]))
-                  .size,
-              ).toBe(2);
-            }).pipe(
-              Effect.provideService(NodeConfig, {
-                ...baseConfig,
-                WRITE_BEHIND_MAX_BATCH: 1_000,
-                WRITE_BEHIND_FLUSH_INTERVAL_MS: 10,
-                WRITE_BEHIND_QUEUE_CAPACITY: 1,
-              }),
-              Effect.provideService(BatchSql, batchSql),
-            ),
-          );
-        }),
-      ),
-    );
-
+  describe("MempoolTxDeltasDB", () => {
     it.effect("removes delta rows whose mempool transaction was cleared", () =>
       isolatedDb(
         Effect.gen(function* () {
-          const txId = databaseTxHash("write-behind.orphan");
-          yield* MempoolTxDeltasDB.upsertMany([
-            { txId, spent: [], produced: [] },
-          ]);
+          const txId = databaseTxHash("mempool-delta.orphan");
+          yield* seedTxDeltas([{ txId, spent: [], produced: [] }]);
           expect(yield* MempoolTxDeltasDB.deleteOrphans).toBe(1);
           expect((yield* MempoolTxDeltasDB.retrieveByTxIds([txId])).size).toBe(
             0,

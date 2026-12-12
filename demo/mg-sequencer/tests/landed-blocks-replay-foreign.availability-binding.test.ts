@@ -254,9 +254,13 @@ describe("binding retained foreign copies", () => {
   it("drops a retained copy the on-chain commitment does not bind", async () => {
     const { bind } = await setup();
     const honest = await forcedBlock();
-    await retain(await retainedRow(recompressed(honest)));
+    const previous = recompressed(honest);
+    await retain(await retainedRow(previous));
     await landed(honest);
     serveDa(() => undefined, 2);
+    await bind(queueOf(honest, await attested(previous)));
+    expect(await retainedBytes(honest)).toEqual(await envelope(previous));
+    // A rollback can replace the commitment under the same header hash.
     await bind(queueOf(honest, await attested(honest)));
     expect(await retainedBytes(honest)).toBeUndefined();
     serveDa(() => honest, 2);

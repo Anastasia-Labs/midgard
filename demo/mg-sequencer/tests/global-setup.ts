@@ -6,10 +6,7 @@
  * needs three things before a worker can use it:
  *
  *   1. the database itself;
- *   2. `synchronous_commit = on` as a per-database setting — CI runs `on`, and
- *      `database.test.ts` / `tx-admissions-claim-load.test.ts` assert the
- *      session value is `on` to prove the write-behind's
- *      `SET LOCAL synchronous_commit = off` relaxation stays transaction-local.
+ *   2. `synchronous_commit = on` so each shard exercises durable admission.
  *      `scripts/start-test-postgres.sh` starts the local server with `on`
  *      server-wide, but a server started some other way may default to `off`.
  *      Per-database settings are NOT inherited through

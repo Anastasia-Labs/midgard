@@ -8,7 +8,6 @@ import {
   ForcedTransactionsDB,
   MempoolDB,
   MempoolLedgerDB,
-  MempoolTxDeltasDB,
 } from "../src/database/index.js";
 import { DatabaseError } from "../src/database/utils/common.js";
 import * as LedgerUtils from "../src/database/utils/ledger.js";
@@ -216,7 +215,6 @@ const seed = (
     if (forced.length > 0) yield* ForcedTransactionsDB.insertEntries(forced);
     for (const tx of [...TXS, ...extra]) {
       yield* accept([tx]);
-      yield* MempoolTxDeltasDB.upsertMany([tx]);
       yield* sql`UPDATE mempool SET time_stamp_tz = ${at(tx.seconds)} WHERE tx_id = ${tx.txId}`;
     }
   });

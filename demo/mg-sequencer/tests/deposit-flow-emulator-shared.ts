@@ -103,7 +103,6 @@ import {
 import type { NativeMpfOwnerService } from "../src/services/mpf-native-owner/index.js";
 import { initializeArchitectureGOwner } from "../src/services/native-mpf-startup.js";
 import { PendingPool, PendingPoolLive } from "../src/services/pending-pool.js";
-import { WriteBehindLive } from "../src/services/write-behind.make-write-behind.js";
 import {
   createFraudProofCatalogueMpf,
   fraudProofsToIndexedValidators,
@@ -1116,13 +1115,7 @@ export const commitLandAndMerge = async ({
     ),
   );
   expect(
-    queuedJournal._tag === "Some"
-      ? queuedJournal.value.txMembers.map((member) =>
-          Buffer.from(
-            member[PendingBlockFinalizationsDB.MemberColumns.MEMBER_ID],
-          ),
-        )
-      : [],
+    queuedJournal._tag === "Some" ? queuedJournal.value.mempoolTxIds : [],
   ).toEqual(expectedL2TxIds);
 
   await attestQueuedStateQueueHeader({
@@ -1414,7 +1407,6 @@ export {
   walletFromSeed,
   WithdrawalsDB,
   withdrawalStatusProgram,
-  WriteBehindLive,
 };
 
 export type { NodeConfigDep, NodeUtxo, QueuedTx };

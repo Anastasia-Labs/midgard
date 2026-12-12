@@ -16,16 +16,6 @@
  *   mempool with the marks they hold at the move, not at the selection.
  */
 
-import {
-  computeHash32,
-  deriveMidgardNativeTxCompact,
-  encodeMidgardNativeTxCanonical,
-  MIDGARD_NATIVE_TX_VERSION,
-  MIDGARD_POSIX_TIME_NONE,
-  type MidgardNativeTxBodyCanonical,
-  type MidgardNativeTxWitnessSetCanonical,
-} from "@al-ft/midgard-core/codec";
-import { computeMidgardTxIdFromCanonicalCbor } from "@al-ft/midgard-validation/ledger-tx/codec";
 import { SqlClient } from "@effect/sql";
 import { Effect } from "effect";
 import { describe, expect, it } from "vitest";
@@ -33,7 +23,7 @@ import { describe, expect, it } from "vitest";
 import {
   ConfirmedLedgerDB,
   MempoolDB,
-  MempoolInclusionsDB,
+  MempoolTxDeltasDB,
   ProcessedMempoolDB,
   TxUtils,
 } from "../src/database/index.js";
@@ -75,6 +65,7 @@ import {
   sqlRun,
 } from "./landed-blocks-rebase.fixture.js";
 import { makeOutRefCbor } from "./midgard-output-helpers.js";
+import { buildNativeTx } from "./native-transaction-integration.build-native-tx.js";
 import { resetApplicationTables } from "./utils.js";
 
 type Globals = Awaited<ReturnType<typeof processOf>>;
@@ -88,8 +79,6 @@ const E3 = entry("e3", 5_000_000n);
 const R2 = root(0x12);
 const R3 = root(0x13);
 
-const emptyList = Buffer.from([0x80]);
-
 /**
  * A pending transaction whose id is its Midgard-native payload's (the
  * immutable store checks it); its ledger effect is the delta `spent` →
@@ -100,44 +89,16 @@ const nativeTx = (
   spent: readonly Buffer[],
   at: number,
 ): SimPendingTx => {
-  const body: MidgardNativeTxBodyCanonical = {
-    spendInputsPreimageCbor: emptyList,
-    referenceInputsPreimageCbor: emptyList,
-    outputsPreimageCbor: emptyList,
-    fee: BigInt(label),
-    validityIntervalStart: MIDGARD_POSIX_TIME_NONE,
-    validityIntervalEnd: MIDGARD_POSIX_TIME_NONE,
-    requiredObserversPreimageCbor: emptyList,
-    requiredSignersPreimageCbor: emptyList,
-    mintPreimageCbor: emptyList,
-    scriptIntegrityHash: computeHash32(Buffer.from([0xf6])),
-    auxiliaryDataHash: computeHash32(Buffer.from([0xf6])),
-    networkId: 0n,
-  };
-  const witnessSet: MidgardNativeTxWitnessSetCanonical = {
-    addrTxWitsPreimageCbor: emptyList,
-    scriptTxWitsPreimageCbor: emptyList,
-    redeemerTxWitsPreimageCbor: emptyList,
-  };
-  const cbor = Buffer.from(
-    encodeMidgardNativeTxCanonical({
-      version: MIDGARD_NATIVE_TX_VERSION,
-      validity: "TxIsValid",
-      body,
-      witnessSet,
-      compact: deriveMidgardNativeTxCompact(body, witnessSet, "TxIsValid"),
-    }),
-  );
-  const id = Buffer.from(computeMidgardTxIdFromCanonicalCbor(cbor));
+  const output = simOutput(6_000_000n + BigInt(label));
+  const { txId: id, txCbor: cbor } = buildNativeTx({
+    spendInputOutRefs: spent,
+    referenceInputOutRefs: [],
+    outputCbors: [output],
+  });
   return {
     id,
     spent,
-    produced: [
-      {
-        outref: makeOutRefCbor(id, 0),
-        output: simOutput(6_000_000n + BigInt(label)),
-      },
-    ],
+    produced: [{ outref: makeOutRefCbor(id, 0), output }],
     at: new Date(Date.parse("2026-10-01T00:00:00.000Z") + at * 1_000),
     cbor,
   };
@@ -193,12 +154,12 @@ const sortedRejections = (pairs: (readonly [Buffer, string])[]) =>
     .sort(([x], [y]) => (x! < y! ? -1 : 1));
 
 describe("inclusion marks on the pending tables", { concurrent: false }, () => {
-  it("rebuilds the members of a rolled-back own block as pending", async () => {
+  it("rebuilds rolled-back transactions from their bytes after a delta sweep", async () => {
     // frontier (E0) -> own block O (E0 -> E1, includes b and d); a spends
     // E1. O is rolled back; foreign Z (E0 -> E3) lands on the frontier
     // instead.
     const b = nativeTx(1, [], 1);
-    const d = nativeTx(2, [], 2);
+    const d = nativeTx(2, [b.produced[0]!.outref], 2);
     const a = nativeTx(3, [E1.outref], 3);
     const native: Native = freshNative();
     const globals = await processOf(native);
@@ -214,6 +175,16 @@ describe("inclusion marks on the pending tables", { concurrent: false }, () => {
     const first = await attempt(globals);
     expect(first.failure).toBeUndefined();
     expect(await rejections(globals)).toEqual([]);
+
+    expect(await run(globals, MempoolTxDeltasDB.deleteOrphans)).toBe(2);
+    // A skipped submission moves a to processed_mempool. It is still pending.
+    await sqlRun(globals, () => ProcessedMempoolDB.moveFromMempool([a.id]));
+    expect(await run(globals, MempoolTxDeltasDB.deleteOrphans)).toBe(0);
+    const cached = await run(
+      globals,
+      MempoolTxDeltasDB.retrieveByTxIds([a.id, b.id, d.id]),
+    );
+    expect([...cached.keys()]).toEqual([hex(a.id)]);
 
     // The production rollback of O, then the processing insert of Z.
     const left = await run(globals, retrieveRows);
@@ -232,16 +203,12 @@ describe("inclusion marks on the pending tables", { concurrent: false }, () => {
     expect(await rejections(globals)).toEqual(
       sortedRejections([[a.id, REBASE_REJECTIONS.direct.code]]),
     );
-    // b and d are pending again and apply on Z.
+    // Both reopen on Z. Replaying d consumes b's output.
     expect((await pendingPage(globals)).sort()).toEqual(
       [hex(b.id), hex(d.id)].sort(),
     );
     expect(shown.working.sort()).toEqual(
-      [
-        hex(E3.outref),
-        hex(b.produced[0]!.outref),
-        hex(d.produced[0]!.outref),
-      ].sort(),
+      [hex(E3.outref), hex(d.produced[0]!.outref)].sort(),
     );
   });
 
@@ -421,7 +388,11 @@ describe("inclusion marks on the pending tables", { concurrent: false }, () => {
       selected.map((row) => hex(row[TxUtils.Columns.TX_ID])).sort(),
     ).toEqual([x!, y!].map((tx) => hex(tx.id)).sort());
     // A block includes x after the selection.
-    await sqlRun(globals, () => MempoolInclusionsDB.markIncluded(OWN, [x!.id]));
+    await processLanded(globals, {
+      headerHash: OWN,
+      kind: "own",
+      txIds: [x!.id],
+    });
     await run(
       globals,
       skippedSubmissionProgram(

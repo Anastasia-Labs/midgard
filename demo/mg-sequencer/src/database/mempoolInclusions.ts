@@ -1,14 +1,15 @@
 /**
- * Inclusion marks on the pending tables (`mempool`, `processed_mempool`). A row a block includes keeps its bytes and
- * its delta, marked by that block's header hash (`included_by`), until the
- * block's fold into `confirmed_ledger` is final; the rollback that takes the
- * block off the landed chain clears the mark, and the row is pending again.
+ * Inclusion marks on the pending tables (`mempool`, `processed_mempool`).
+ * A block's included transactions keep their bytes and inclusion mark
+ * (`included_by`) until the block's fold into `confirmed_ledger` is final.
+ * A rollback clears the mark. Replay can then recover the delta from the
+ * bytes if the retention sweeper already released it.
  *
  * - Marked: landed-block processing of any block, this node's own included
  *   (the processing insert, a reland, the rebase).
  * - Cleared: the rollback of a processed block, and the disposal of a dead
  *   own journal (`landed-blocks/own-journals.ts`).
- * - Deleted (rows and deltas): once the block's fold is final, by the prune
+ * - Deleted: once the block's fold is final, by the prune
  *   that releases it (`landed-blocks/final-folds.ts`), never at the fold
  *   itself, so an unfold has nothing to restore. Historical tx-inclusion
  *   queries across all operators live on `mg-node`, not the sequencer.
@@ -21,7 +22,6 @@ import type { PgClient } from "@effect/sql-pg/PgClient";
 import { Effect } from "effect";
 
 import { Database } from "../services/database.js";
-import * as MempoolTxDeltasDB from "./mempoolTxDeltas.js";
 import { DatabaseError, sqlErrorToDatabaseError } from "./utils/common.js";
 import { byteaArray } from "./utils/statement-size.js";
 import * as Tx from "./utils/tx.js";
@@ -105,42 +105,18 @@ export const countPending = (
     sqlErrorToDatabaseError(tableName, "Failed to count the pending rows"),
   );
 
-/** Pending (unmarked) row count and total raw CBOR byte size in one scan. */
-export const pendingSummary = (
-  tableName: PendingTable,
-): Effect.Effect<
-  Readonly<{ count: bigint; totalBytes: number }>,
-  DatabaseError,
-  Database
-> =>
-  Effect.gen(function* () {
-    const sql = yield* SqlClient.SqlClient;
-    const rows = yield* sql<{ count: string; total_bytes: string }>`
-      SELECT COUNT(*) AS count,
-        COALESCE(SUM(octet_length(${sql(Tx.Columns.TX)})), 0) AS total_bytes
-      FROM ${sql(tableName)}
-      WHERE ${sql(INCLUDED_BY)} IS NULL`;
-    return {
-      count: BigInt(rows[0]!.count),
-      totalBytes: Number(rows[0]!.total_bytes),
-    };
-  }).pipe(
-    sqlErrorToDatabaseError(tableName, "Failed to summarize pending rows"),
-  );
-
-/** Marks the rows `txIds` (in either table) as included by `headerHash`. */
+/** Mark the members of this landed block, retaining pending bytes for rollback. */
 export const markIncluded = (
-  headerHash: string | Buffer,
-  txIds: readonly Buffer[],
+  headerHash: string,
 ): Effect.Effect<void, DatabaseError, Database> =>
   Effect.gen(function* () {
-    if (txIds.length === 0) return;
     const sql = yield* SqlClient.SqlClient;
-    const pg = sql as PgClient;
     const header = headerBuffer(headerHash);
     for (const table of PENDING_TABLES)
-      yield* sql`UPDATE ${sql(table)} SET ${sql(INCLUDED_BY)} = ${header}
-        WHERE ${sql(Tx.Columns.TX_ID)} = ANY(${pg.array(bytea(txIds))}::bytea[])`;
+      yield* sql`UPDATE ${sql(table)} p SET included_by = ${header}
+        FROM (SELECT unnest(tx_ids) AS tx_id FROM node_landed_blocks
+              WHERE header_hash = ${header}) b
+        WHERE p.tx_id = b.tx_id AND p.included_by IS DISTINCT FROM ${header}`;
   }).pipe(
     sqlErrorToDatabaseError(
       "mempool",
@@ -167,23 +143,15 @@ export const clearMarks = (
     ),
   );
 
-/** Deletes the rows `headerHash` marked, and their deltas: the block's fold
- * is final. */
+/** Releases the rows marked by a final fold. */
 export const deleteIncluded = (
   headerHash: string | Buffer,
-): Effect.Effect<readonly Buffer[], DatabaseError, Database> =>
+): Effect.Effect<void, DatabaseError, Database> =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
     const header = headerBuffer(headerHash);
-    const deleted: Buffer[] = [];
-    for (const table of PENDING_TABLES) {
-      const rows = yield* sql<{ tx_id: Buffer }>`
-        DELETE FROM ${sql(table)} WHERE ${sql(INCLUDED_BY)} = ${header}
-        RETURNING ${sql(Tx.Columns.TX_ID)}`;
-      deleted.push(...rows.map((row) => row.tx_id));
-    }
-    yield* MempoolTxDeltasDB.clearTxs(deleted);
-    return deleted;
+    for (const table of PENDING_TABLES)
+      yield* sql`DELETE FROM ${sql(table)} WHERE ${sql(INCLUDED_BY)} = ${header}`;
   }).pipe(
     sqlErrorToDatabaseError(
       "mempool",
@@ -198,11 +166,24 @@ export const markingHeaders: Effect.Effect<
   Database
 > = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
+  // Seek past each header's transactions using the inclusion index.
+  // PostgreSQL 17 rescans rows if the walk runs over the union.
+  const marks = (table: PendingTable) => sql`
+    (WITH RECURSIVE headers AS (
+        (SELECT included_by FROM ${sql(table)}
+         WHERE included_by IS NOT NULL ORDER BY included_by LIMIT 1)
+        UNION ALL
+        SELECT n.included_by FROM headers h
+        CROSS JOIN LATERAL (
+          SELECT included_by FROM ${sql(table)}
+          WHERE included_by > h.included_by
+          ORDER BY included_by LIMIT 1
+        ) n
+      )
+      SELECT included_by FROM headers)`;
+  const [first, second] = PENDING_TABLES;
   const rows = yield* sql<{ included_by: Buffer }>`
-    SELECT DISTINCT included_by FROM mempool WHERE included_by IS NOT NULL
-    UNION
-    SELECT DISTINCT included_by FROM processed_mempool
-    WHERE included_by IS NOT NULL`;
+    ${marks(first)} UNION ${marks(second)}`;
   return rows.map((row) => Buffer.from(row.included_by).toString("hex"));
 }).pipe(
   sqlErrorToDatabaseError("mempool", "Failed to read the inclusion marks"),

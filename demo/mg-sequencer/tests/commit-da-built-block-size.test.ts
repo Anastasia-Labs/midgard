@@ -124,6 +124,7 @@ describe("the DA size of a built block", () => {
       expect(
         await Effect.runPromise(measureCommitDaPayloadUpperBound(content)),
       ).toEqual({
+        entries,
         innerBytesUpperBound: actualBytes,
         acceptedTxCount: txs,
       });

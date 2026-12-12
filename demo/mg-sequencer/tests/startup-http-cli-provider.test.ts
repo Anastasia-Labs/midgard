@@ -106,7 +106,6 @@ vi.mock("../src/services/index.js", async (importOriginal) => {
         }),
       ),
     },
-    WriteBehindLive: Layer.empty,
   };
 });
 vi.mock("../src/commands/cli-runtime.js", async (importOriginal) => {

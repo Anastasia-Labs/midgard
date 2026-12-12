@@ -67,8 +67,19 @@ describe("the DA client's blob files", () => {
     await net.client.accept([offered]);
     await net.client.mark();
 
+    const inner = encodeDaEntryList([
+      { kind: "transaction", tx: offered.bytes },
+    ]);
+    expect(net.client.transactionCuts()).toEqual([
+      {
+        count: 1,
+        digest: daBlobId(inner),
+        byteLength: (await encodeDaBlob(inner)).length,
+      },
+    ]);
     const replacement = { id: offered.id, bytes: randomBytes(64) };
     const proof = await net.client.seal(block([replacement]));
+    expect(net.client.transactionCuts()).toEqual([]);
     const { blobs } = await net.checkProof(proof);
     expect(await decodeDaBlob(blobs[0]!)).toEqual([
       { kind: "transaction", tx: replacement.bytes },
@@ -205,6 +216,31 @@ describe("the DA client's blob files", () => {
     expect(net.client.health().outstandingBlobs).toBe(0);
   });
 
+  it("starts the next block at the first transaction left by a partial cut", async () => {
+    const net = await readyRig();
+    const [a, b, c, d, e] = Array.from({ length: 5 }, () => transaction(200));
+    for (const batch of [[a!], [b!, c!], [d!]]) {
+      await net.client.accept(batch);
+      await net.client.mark();
+    }
+    await net.checkProof(await net.client.seal(block([a!, b!])));
+    const next = [c!, d!, e!];
+    await net.client.accept(next);
+    await net.client.mark();
+    const digest = daBlobId(
+      encodeDaEntryList(
+        next.map(({ bytes }) => ({ kind: "transaction" as const, tx: bytes })),
+      ),
+    );
+    expect(net.client.transactionCuts()).toEqual([
+      expect.objectContaining({ count: 3, digest }),
+    ]);
+    const offered = net.offered().at(-1);
+    const { blobs } = await net.checkProof(await net.client.seal(block(next)));
+    expect(blobs.map((blob) => hex(daBlobId(blob)))).toEqual([offered]);
+    expect(pendingNames(net.root)).toEqual([]);
+  });
+
   it("keeps a sealed blob when a later block splits a fresh offer of the same transactions", async () => {
     const net = await readyRig();
     const first = transaction(64);
@@ -223,7 +259,7 @@ describe("the DA client's blob files", () => {
     expect((await net.blobStore.read(id))?.equals(blobs[0]!)).toBe(true);
   });
 
-  it("stops cutting at the bound and not one below, cuts again once a block reaches threshold, drops the blobs a block of a transaction it skipped passes over, and keeps one cut after it", async () => {
+  it("stops cutting at the bound and releases unused offers at seal", async () => {
     const net = await readyRig();
     const cutOne = async () => {
       const one = transaction(64);
@@ -252,47 +288,31 @@ describe("the DA client's blob files", () => {
     expect(net.client.health().outstandingBlobs).toBe(BOUND);
     expect(net.offered()).toHaveLength(BOUND);
 
+    const stale = net.offered().slice(1);
     await net.checkProof(await net.client.seal(block([first])));
-    expect(net.client.health()).toMatchObject({
-      outstandingBlobs: BOUND - 1,
-      cuttingStopped: false,
-    });
-    await cutOne();
-    expect(net.client.health().outstandingBlobs).toBe(BOUND);
-    expect(net.offered()).toHaveLength(BOUND + 1);
-
-    // None of the transactions the client holds is in a block, and a block
-    // holds one it skipped, accepted after all of them.
-    const skipped = await cutOne();
-    const skippedLater = await cutOne();
-    expect(net.offered()).toHaveLength(BOUND + 1);
-    await net.checkProof(await net.client.seal(block([skipped])));
     expect(net.client.health()).toMatchObject({
       outstandingBlobs: 0,
       cuttingStopped: false,
     });
-    const passedOver = net.offered().slice(1, BOUND + 1);
-    expect(passedOver).toHaveLength(BOUND);
-    for (const blobId of passedOver) {
+    expect(pendingNames(net.root)).toEqual([]);
+    for (const blobId of stale)
       expect(
         await net.blobStore.read(Buffer.from(blobId, "hex")),
       ).toBeUndefined();
-    }
-    expect(pendingNames(net.root)).toEqual([]);
+    await cutOne();
+    expect(net.client.health().outstandingBlobs).toBe(1);
+    expect(net.offered()).toHaveLength(BOUND + 1);
+  });
 
-    // A blob cut after both skipped transactions outlives a block of the
-    // later one and is listed by the block of its own transaction.
-    const kept = await cutOne();
-    expect(net.client.health().outstandingBlobs).toBe(1);
-    const keptId = net.offered().at(-1)!;
-    await net.checkProof(await net.client.seal(block([skippedLater])));
-    expect(net.client.health().outstandingBlobs).toBe(1);
-    expect(pendingNames(net.root)).toEqual([keptId]);
-    const { blobs } = await net.checkProof(
-      await net.client.seal(block([kept])),
-    );
-    expect(blobs.map((blob) => hex(daBlobId(blob)))).toEqual([keptId]);
-    expect(net.client.health().outstandingBlobs).toBe(0);
+  it("discards open and closed offers when a commit ends before seal", async () => {
+    const net = await readyRig();
+    await net.client.accept([transaction(64)]);
+    await net.client.mark();
+    await net.client.accept([transaction(64)]);
+    await net.client.discardSelection();
+    await net.client.mark();
+    expect(net.client.transactionCuts()).toEqual([]);
+    expect(pendingNames(net.root)).toEqual([]);
   });
 
   it("on start moves the pending files a sealed block names, deletes the rest, publishes each unlanded manifest once, and a seal of a sealed header cuts nothing", async () => {

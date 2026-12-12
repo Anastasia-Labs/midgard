@@ -69,9 +69,11 @@ const firstExceededBudget = (
 export const planCommitBatchBudgets = ({
   candidateSelection,
   limits = DEFAULT_COMMIT_BATCH_BUDGET_LIMITS,
+  streamed = false,
 }: {
   readonly candidateSelection: CommitTxCandidateSelection;
   readonly limits?: CommitBatchBudgetLimits;
+  readonly streamed?: boolean;
 }): PlannedCommitBatchSelection => {
   const selected: EntryWithTimeStamp[] = [];
   let stopReason: CommitBatchStopReason = "mempool_exhausted";
@@ -98,7 +100,11 @@ export const planCommitBatchBudgets = ({
     // The DA estimate never keeps out the first transaction: whether one
     // transaction fits is for the exact post-build measurement to decide, so
     // an allowance alone can never hold the head of the queue out of a block.
-    const exceeded = firstExceededBudget(nextPlan, limits, selectedTxCount > 1);
+    const exceeded = firstExceededBudget(
+      nextPlan,
+      limits,
+      !streamed && selectedTxCount > 1,
+    );
     if (exceeded !== null) {
       stopReason = exceeded;
       break;

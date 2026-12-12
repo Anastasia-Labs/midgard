@@ -1,6 +1,6 @@
 /**
- * The accept write's effects outside the mempool tables: the write-behind
- * delta after a crash, and deposit consumption.
+ * Admission across a process crash, loss of the unlogged delta cache,
+ * and deposit consumption.
  */
 import { default as path } from "node:path";
 
@@ -17,7 +17,6 @@ import {
   MempoolTxDeltasDB,
 } from "../../src/database/index.js";
 import { resolveTxDeltaForCommit } from "../../src/mpf/commit-rejection.js";
-import { WriteBehind } from "../../src/services/write-behind.service.js";
 import { breakDownTx } from "../../src/utils.js";
 import { insertDeposits } from "../helpers/event-rows.js";
 import { accept } from "./acceptance.fixtures.js";
@@ -39,7 +38,7 @@ import { makeNativeSubmitTx } from "./fixtures.submission.js";
 export const registerAcceptEffectsTests = () => {
   describe("the accept write and the stores beside it", () => {
     it.effect(
-      "survives SIGKILL after accept commit and positively decodes the lost write-behind delta after restart",
+      "keeps the accepted delta across SIGKILL and can rebuild it after cache loss",
       () =>
         isolatedDb(
           Effect.gen(function* () {
@@ -55,7 +54,7 @@ export const registerAcceptEffectsTests = () => {
             yield* MempoolLedgerDB.insert([source]);
 
             const helper = bundleChildProcessHelper(
-              "./helpers/write-behind-crash-process.ts",
+              "./helpers/accept-crash-process.ts",
             );
             const crashInput = JSON.stringify({
               txIdHex: tx.txIdHex,
@@ -70,16 +69,16 @@ export const registerAcceptEffectsTests = () => {
                 address: entry[LedgerUtils.Columns.ADDRESS],
               })),
             });
-            const crashMarker = "accept_committed_before_write_behind";
+            const crashMarker = "accept_committed";
             const supervised = yield* Effect.promise(() =>
               superviseHostProcess({
-                service: "write-behind-crash",
+                service: "accept-crash",
                 command: process.execPath,
                 args: [helper],
                 cwd: path.resolve(databaseTestDirectory, ".."),
                 env: {
                   ...databaseChildProcessEnv(),
-                  WRITE_BEHIND_CRASH_INPUT: crashInput,
+                  ACCEPT_CRASH_INPUT: crashInput,
                 },
                 envInheritance: "none",
                 rawLogPath: `${helper}.log`,
@@ -98,11 +97,14 @@ export const registerAcceptEffectsTests = () => {
             expect(yield* MempoolDB.retrieveTxCount).toBe(1n);
             expect(
               (yield* MempoolTxDeltasDB.retrieveByTxIds([tx.txId])).size,
-            ).toBe(0);
+            ).toBe(1);
 
-            // A new runtime has no in-memory write-behind queue. The mempool
-            // row carries the canonical CBOR, so the commit fallback
-            // reconstructs the exact delta from it.
+            // A PostgreSQL crash can also discard the unlogged cache. Simulate
+            // that loss separately and reconstruct from the durable row.
+            yield* MempoolTxDeltasDB.clearTxs([tx.txId]);
+            expect(
+              (yield* MempoolTxDeltasDB.retrieveByTxIds([tx.txId])).size,
+            ).toBe(0);
             const page = yield* MempoolDB.retrievePage({ limit: 1 });
             expect(page.entries).toHaveLength(1);
             const restarted = yield* resolveTxDeltaForCommit(
@@ -290,7 +292,11 @@ export const registerAcceptEffectsTests = () => {
                 ),
               ),
             );
-            expect((yield* (yield* WriteBehind).depths).totalDepth).toBe(0);
+            expect(
+              (yield* MempoolTxDeltasDB.retrieveByTxIds(
+                inputs.map(({ txId }) => txId),
+              )).size,
+            ).toBe(0);
           }),
         ),
     );

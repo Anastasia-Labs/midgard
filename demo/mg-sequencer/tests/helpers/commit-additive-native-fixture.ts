@@ -205,10 +205,14 @@ export const openNativeFrameFixture = async (
     return result;
   };
   const build = async (
-    tx: ReturnType<typeof signed>,
+    tx: ReturnType<typeof signed> | ReturnType<typeof signed>[],
     base: readonly MinimalEntry[],
     root: string,
     stream?: CommitStream,
+    limits: {
+      readonly normalDaBudget?: number;
+      readonly maxLedgerOps?: number;
+    } = {},
   ) => {
     const handle = await native.fork(root);
     const client = {
@@ -226,7 +230,8 @@ export const openNativeFrameFixture = async (
       },
     };
     const processed = await runNativeFrameDatabase(
-      processMpfs([entry(tx)], {
+      processMpfs((Array.isArray(tx) ? tx : [tx]).map(entry), {
+        ...limits,
         stream,
         txDeltas: { deltas: new Map(), material: new Map() },
         currentBlockStartTime: new Date(time - 1_000),

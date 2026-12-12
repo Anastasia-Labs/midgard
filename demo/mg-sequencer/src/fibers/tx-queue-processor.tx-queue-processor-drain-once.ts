@@ -11,7 +11,6 @@ import {
   PENDING_POOL_STOP_DRAIN_MS,
   PendingPool,
 } from "../services/pending-pool.js";
-import { WriteBehind } from "../services/write-behind.service.js";
 import { repeatScheduledWithCauseLogging } from "./tx-queue-processor.run-phase-afor-batch.js";
 import { txQueueProcessorAction } from "./tx-queue-processor.tx-queue-processor-action.js";
 
@@ -20,7 +19,6 @@ type DrainEnv =
   | NodeConfig
   | Globals
   | Lucid
-  | WriteBehind
   | MempoolLedgerCache
   | PendingPool;
 

@@ -41,8 +41,8 @@ export type StateQueueCommitPacingRead =
       view: View;
       healthy: boolean;
       hasProvenFraud: boolean;
-      /** `block_time_ms` of the tail block node, or `null` when empty/unhealthy. */
-      tailBlockTimeMs: bigint | null;
+      /** L1 creation slot of the current tail output and its commit TTL. */
+      tail: Readonly<{ fromSlot: number; blockTimeMs: number }> | null;
     }>
   | LandedStateQueueRefusal;
 
@@ -156,7 +156,7 @@ export const readStateQueueBoundaryIn = async (
 
 /**
  * O(1) metadata-only read for the 1s commit-pacing tick: reads health,
- * tail `block_time_ms` (if non-empty), and `hasProvenFraud` from partial
+ * tail slot and time (if non-empty), and `hasProvenFraud` from partial
  * indexes without touching `l1_outputs` or decoding CBOR.
  */
 export const readStateQueueCommitPacingIn = async (
@@ -173,11 +173,11 @@ export const readStateQueueCommitPacingIn = async (
       view,
       healthy: false,
       hasProvenFraud: false,
-      tailBlockTimeMs: null,
+      tail: null,
     };
   }
   const tailRows = await tx.query(
-    `SELECT block_time_ms
+    `SELECT from_slot, block_time_ms
      FROM ${STATE_QUEUE_OUTPUTS_TABLE}
      WHERE to_slot IS NULL AND kind = 'node' AND next_key IS NULL
      LIMIT 1`,
@@ -188,16 +188,19 @@ export const readStateQueueCommitPacingIn = async (
      WHERE to_slot IS NULL AND proven_fraud IS NOT NULL
      LIMIT 1`,
   );
-  const rawBlockTime = tailRows[0]?.block_time_ms;
+  const tail = tailRows[0];
   return {
     kind: "ok",
     view,
     healthy: true,
     hasProvenFraud: fraudRows.length > 0,
-    tailBlockTimeMs:
-      rawBlockTime == null
+    tail:
+      tail === undefined
         ? null
-        : BigInt(rawBlockTime as string | number | bigint),
+        : {
+            fromSlot: Number(tail.from_slot),
+            blockTimeMs: Number(tail.block_time_ms),
+          },
   };
 };
 

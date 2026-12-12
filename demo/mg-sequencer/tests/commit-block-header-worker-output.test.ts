@@ -21,10 +21,7 @@ import {
   tryAcquireCommitSchedulerAlignmentPhase,
 } from "../src/fibers/block-commitment.should-skip-for-registered-commit-due-work.js";
 import { Globals } from "../src/services/globals.globals.js";
-import {
-  HISTORY_COMMIT_LANDING_MARGIN_MS,
-  HISTORY_COMMIT_MINIMUM_FUTURE_BUFFER_MS,
-} from "../src/services/history-commit-window.js";
+import { HISTORY_COMMIT_MINIMUM_FUTURE_BUFFER_MS } from "../src/services/history-commit-window.js";
 import {
   shouldPreserveCommitMpfRoots,
   shouldShortCircuitIdleCommitAttempt,
@@ -33,6 +30,7 @@ import {
 import type { WorkerOutput } from "../src/workers/utils/commit-block-header.js";
 import {
   COMMIT_MINIMUM_FUTURE_BUFFER_MS,
+  HISTORY_COMMIT_LANDING_MARGIN_MS,
   resolveHistoryCommitBlockTime,
   resolveLatestFeasibleCommitEndTime,
 } from "../src/workers/utils/commit-end-time.js";

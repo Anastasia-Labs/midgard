@@ -3,6 +3,7 @@ import { expect, it } from "vitest";
 
 import {
   COMMIT_MINIMUM_FUTURE_BUFFER_MS,
+  HISTORY_COMMIT_LANDING_MARGIN_MS,
   resolveHistoryCommitBlockTime,
 } from "../src/workers/utils/commit-end-time.js";
 export const registerCatchUpCommitClockCase = (
@@ -25,6 +26,34 @@ export const registerCatchUpCommitClockCase = (
       slotStartMs + COMMIT_MINIMUM_FUTURE_BUFFER_MS - 1,
     );
   });
+  it("can keep landing normal blocks every 20 seconds through the final eligible shift slot", async () => {
+    const lucid = await makeLucid();
+    const start = lucid.currentSlot();
+    const shiftEnd = lucid.slotToUnixTime(start + 420);
+    let latestEndTime = lucid.slotToUnixTime(start) - 1;
+    for (let slot = start; slot <= start + 300; slot += 20) {
+      const nowMs = lucid.slotToUnixTime(slot);
+      const fit = resolveHistoryCommitBlockTime({
+        lucid,
+        currentSlot: slot,
+        latestEndTime,
+        nowMs,
+        minimumFutureBufferMs: HISTORY_BUFFER_MS,
+        schedulerWindowEndTimeMs: shiftEnd,
+        coverageHorizonMs: shiftEnd,
+      });
+      expect(fit.status).toBe("fits");
+      const end = fit.resolvedEndTime - 1;
+      expect(end).toBeGreaterThan(latestEndTime);
+      expect(end).toBeLessThanOrEqual(shiftEnd);
+      expect(fit.resolvedEndTime - nowMs).toBeGreaterThanOrEqual(
+        HISTORY_COMMIT_LANDING_MARGIN_MS,
+      );
+      latestEndTime = end;
+    }
+    expect(latestEndTime).toBe(shiftEnd - 1);
+  });
+
   it("preserves normal L2 progress when the safe preprod horizon clears the submission floor", async () => {
     const lucid = await makeLucid();
     const currentSlot = lucid.currentSlot();

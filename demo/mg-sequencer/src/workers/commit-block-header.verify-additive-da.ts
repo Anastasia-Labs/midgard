@@ -22,12 +22,16 @@ export const verifyAdditiveCommitDaFrame = (input: {
 }) =>
   Effect.gen(function* () {
     const { processed, additivePlan, daFrameInnerLimit, notifyParent } = input;
-    const measurement = yield* measureCommitDaPayloadUpperBound(processed);
+    const measurement = yield* measureCommitDaPayloadUpperBound(
+      processed,
+      processed.normalDaSavings,
+    );
     const actualUpperBound = measurement?.innerBytesUpperBound;
     const hasCompleteBound =
       actualUpperBound !== undefined &&
       BigInt(actualUpperBound) <= additivePlan.upperBoundBytes;
     if (
+      measurement === undefined ||
       !hasCompleteBound ||
       (additivePlan.rescue === undefined &&
         actualUpperBound > daFrameInnerLimit)
@@ -87,4 +91,5 @@ export const verifyAdditiveCommitDaFrame = (input: {
       maxInnerBytes: daFrameInnerLimit,
     });
     if (notifyParent !== undefined) yield* notifyParent(notice);
+    return { entries: measurement.entries, bytes: actualUpperBound };
   });

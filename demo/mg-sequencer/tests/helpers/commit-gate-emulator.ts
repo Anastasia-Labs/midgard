@@ -63,7 +63,6 @@ export const preparePendingBlock = async (
     ...roots,
     transitionTraceRoot: EMPTY_ROOT,
     eventToStepRoot: EMPTY_ROOT,
-    validationTracesRoot: EMPTY_ROOT,
   };
   const counts = {
     withdrawalCount: 0n,
@@ -72,10 +71,11 @@ export const preparePendingBlock = async (
     depositCount: 0n,
     totalEventCount: 0n,
     transitionStepCount: 0n,
-    validationTraceCount: 0n,
   };
   const time = new Date(1_000_000);
   const header: SDK.Header = {
+    validationTracesRoot: EMPTY_ROOT,
+    validationTraceCount: 0n,
     ...expectedRoots,
     ...counts,
     prevUtxosRoot: EMPTY_ROOT,
@@ -121,12 +121,7 @@ export const preparePendingBlock = async (
         forcedTransactionEntries: [],
         withdrawalEventIds: [],
         withdrawalEntries: [],
-        mempoolTxIds: [],
         mempoolTxs: [],
-        mempoolTxSourceTable: "none",
-        transitionTraceMembers: [],
-        eventToStepMembers: [],
-        validationTraceMembers: [],
         ledgerDelta: { spent: [], produced: [] },
       },
       { beforeJournalInsert: Effect.orDie(simCommitAnchor) },

@@ -16,10 +16,7 @@ import {
   type EntryWithTimeStamp,
 } from "../../src/database/utils/tx.js";
 import * as WithdrawalsDB from "../../src/database/withdrawals.js";
-import type {
-  RetainedTransitionTraceMember,
-  RetainedValidationTraceMember,
-} from "../../src/mpf/index.js";
+import type { RetainedTransitionTraceMember } from "../../src/mpf/index.js";
 import {
   NodeConfig,
   type NodeConfigDep,
@@ -51,9 +48,6 @@ export const CANONICAL_TX = Buffer.from(
   ).transactions[0]!.canonicalTransactionCborHex,
   "hex",
 );
-
-// The value bytes of a placeholder validation descriptor.
-export const PLACEHOLDER_DESCRIPTOR_BYTES = 146;
 
 // An inflated transition value models unusual per-transaction weight.
 export const SYNTHETIC_TX_DA_BYTES = 164_640;
@@ -98,19 +92,6 @@ export const mkCandidate = (seed: number): EntryWithTimeStamp => ({
   [TxColumns.TX]: CANONICAL_TX,
   [TxColumns.TIMESTAMPTZ]: new Date(1_780_000_000_000 + seed),
 });
-
-/** One transaction's validation descriptor, `descriptorBytes` long. */
-export const traceFor = (
-  seed: number,
-  descriptorBytes: number,
-): RetainedValidationTraceMember =>
-  ({
-    eventKey: {
-      L2TransactionEventKey: { tx_id: seed.toString(16).padStart(64, "0") },
-    },
-    keyCbor: Buffer.from(seed.toString(16).padStart(80, "0"), "hex"),
-    valueCbor: Buffer.alloc(descriptorBytes, 7),
-  }) as unknown as RetainedValidationTraceMember;
 
 /** A transition-trace member of `valueBytes`, standing in for event content. */
 export const eventContentOf = (
@@ -204,12 +185,6 @@ export const blockContentFor = (
         value,
       };
     }),
-    validationTraceMembers: txs.map((tx) =>
-      traceFor(
-        Number.parseInt(tx[TxColumns.TX_ID].toString("hex"), 16),
-        PLACEHOLDER_DESCRIPTOR_BYTES,
-      ),
-    ),
   } as const;
 };
 

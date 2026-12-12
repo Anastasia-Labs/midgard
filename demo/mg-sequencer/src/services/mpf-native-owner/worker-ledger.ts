@@ -21,13 +21,15 @@ type QueuedRead = {
 };
 
 /**
- * The read-only ledger with `root`, its nodes read from the owner through
+ * Read membership at the persisted root in one batch. Proofs and overlays
+ * still walk trie nodes read from the owner through
  * `client` and its outputs through `outputs`. A node is asked for once per
  * ledger and its applies: a hash names its node's content, and concurrent
  * misses in the same turn coalesce into one `readNodes` call.
  */
 export const workerLedger = (
-  client: Pick<NativeMpfWorkerPortClient, "readNodes">,
+  client: Pick<NativeMpfWorkerPortClient, "readNodes"> &
+    Pick<LedgerSource, "readMembership">,
   root: string,
   outputs: LedgerSource["outputs"],
 ): Ledger => {
@@ -87,6 +89,7 @@ export const workerLedger = (
       }
       return pending;
     },
+    readMembership: client.readMembership?.bind(client),
     outputs,
   });
 };

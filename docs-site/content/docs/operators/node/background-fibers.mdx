@@ -8,8 +8,8 @@ protocol forward. The worker modules are defined in `src/fibers/`, and
 `src/commands/listen.node-fibers.ts` lists every fiber `listen` runs.
 
 The table below covers the fibers that drive protocol work. The listener also
-starts the L1 follower and its follower-change driver, the write-behind
-service, the HTTP server, the configured retained-payload server and smaller
+starts the L1 follower and its follower-change driver, the HTTP server,
+the configured retained-payload server and smaller
 helpers (the L1 provider readiness refresher, the import
 checker); this table is not a count of every running fiber.
 `monitor-mempool` and `alert-signals` run only when the node is started with

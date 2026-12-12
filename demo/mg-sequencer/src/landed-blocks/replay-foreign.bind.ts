@@ -22,7 +22,7 @@ import type {
 } from "../l1-state-queue/index.js";
 import { withFollowerWrite } from "../services/follower-write-gate.js";
 import type { FetchDa } from "./replay-foreign.payload.js";
-import { retrieveHeads } from "./store.js";
+import { processedHeaderHashes } from "./store.js";
 
 export type ReadNodeDatum = (
   outRef: OutRef,
@@ -39,7 +39,7 @@ export const bindRetainedForeignPayloads = (deps: {
   readonly authority: ForeignDaBinding["authority"];
   readonly readNodeDatum?: ReadNodeDatum;
 }) => {
-  const checked = new Set<string>();
+  let checked = new Map<string, string | null>();
   const bindOne = (
     headerHash: string,
     node: SDK.StateQueueNode,
@@ -93,21 +93,21 @@ export const bindRetainedForeignPayloads = (deps: {
     });
   return (queue: LandedStateQueue | LandedStateQueueOutline) =>
     Effect.gen(function* () {
-      const processed = new Set(
-        (yield* retrieveHeads)
-          .filter((row) => row.state === "processed")
-          .map((row) => row.headerHash),
-      );
-      const live = new Set(
-        queue.nodes.map(
-          ({ headerHash, daStatus }) => `${headerHash}/${daStatus ?? ""}`,
-        ),
-      );
-      for (const key of checked) if (!live.has(key)) checked.delete(key);
+      const retained = new Map<string, string | null>();
+      const pending = [];
       for (const entry of queue.nodes) {
+        if (checked.get(entry.headerHash) === entry.daStatus)
+          retained.set(entry.headerHash, entry.daStatus);
+        else pending.push(entry);
+      }
+      checked = retained;
+      if (pending.length === 0) return;
+      const processed = yield* processedHeaderHashes(
+        pending.map((entry) => entry.headerHash),
+      );
+      for (const entry of pending) {
         const { headerHash, daStatus } = entry;
-        const key = `${headerHash}/${daStatus ?? ""}`;
-        if (checked.has(key) || !processed.has(headerHash)) continue;
+        if (!processed.has(headerHash)) continue;
         const node =
           "element" in entry
             ? yield* Effect.either(
@@ -143,7 +143,7 @@ export const bindRetainedForeignPayloads = (deps: {
             ),
           ),
         );
-        if (done) checked.add(key);
+        if (done) checked.set(headerHash, daStatus);
       }
     }).pipe(
       Effect.catchAllCause((cause) =>

@@ -123,6 +123,7 @@ export const planAdditiveCommitDa = (input: {
   readonly window: Extract<CommitEventWindow, { endTimeMs: number }>;
   readonly candidates: readonly EntryWithTimeStamp[];
   readonly maxInnerBytes: number;
+  readonly streamed?: boolean;
 }) =>
   Effect.gen(function* () {
     const end = new Date(input.window.endTimeMs);
@@ -159,6 +160,7 @@ export const planAdditiveCommitDa = (input: {
     return selectAdditiveCommitFrame({
       ...contributions,
       initialWindow: input.window,
+      streamedTraceBytes: input.streamed ? L2_EVENT_TRACE_BYTES : undefined,
       maxInnerBytes: input.maxInnerBytes,
     });
   });

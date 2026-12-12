@@ -8,9 +8,8 @@
  * 1. The validation cache retires its epoch, and the write gate takes a new
  *    epoch marked pending (`beginDriverRecompute`): every producer permit
  *    taken before is refused from then on, as a named hold.
- * 2. The producers this process registered drain (bounded; one still
- *    running leaves the recompute pending, retried), and deferred
- *    persistence flushes.
+ * 2. The producers this process registered drain. If one is still running
+ *    after the deadline, the recompute stays pending for retry.
  * 3. Once per process, the startup preparation runs (a failure is the
  *    named hold `startup_preparation_failed`; startup fails on one that is
  *    not transient, `awaitFollowerViewOnStartup`).
@@ -122,7 +121,6 @@ import { MempoolLedgerCache } from "./mempool-ledger-cache.mempool-ledger-cache-
 import type { MidgardContracts } from "./midgard-contracts.js";
 import { initializeArchitectureGOwner } from "./native-mpf-startup.js";
 import { PendingPool } from "./pending-pool.js";
-import { WriteBehind } from "./write-behind.service.js";
 
 /** The startup preparation failed; the next recompute runs it again. */
 export const STARTUP_PREPARATION_FAILED = "startup_preparation_failed";
@@ -168,8 +166,7 @@ type RecomputeContext =
   | NodeConfig
   | Lucid
   | MidgardContracts
-  | MempoolLedgerCache
-  | WriteBehind;
+  | MempoolLedgerCache;
 
 /**
  * The node's recompute. `planCurrent` reads the projection at the
@@ -210,7 +207,6 @@ export const makeDriverRecompute = <R = never>(options: {
         const config = yield* NodeConfig;
         const lucid = yield* Lucid;
         const cache = yield* MempoolLedgerCache;
-        const writeBehind = yield* WriteBehind;
         let plan = given;
         if (plan === undefined) {
           const read = yield* Effect.tryPromise(() => options.planCurrent());
@@ -250,7 +246,6 @@ export const makeDriverRecompute = <R = never>(options: {
             detail:
               "a producer registered before the recompute is still running",
           });
-        yield* writeBehind.flushNow;
         const asDriver = <A, E, R2>(work: Effect.Effect<A, E, R2>) =>
           Effect.provideService(work, FollowerDriverWrite, { view, epoch });
         if (!prepared) {

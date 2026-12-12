@@ -8,7 +8,6 @@ import { decodeDaBlockView } from "@al-ft/midgard-sdk/da";
 import { describe, expect, it, vi } from "vitest";
 
 import { readRetainedBlock } from "../src/da/retained-block.js";
-import { WriteBehind } from "../src/services/write-behind.service.js";
 import { admitAndAcceptL2Tx } from "./deposit-flow-emulator-merge-payout.admit-l2-tx.js";
 import {
   advanceEmulatorPastLatestBlockEndTime,
@@ -443,12 +442,6 @@ describe("deposit flow emulator", { concurrent: false }, () => {
         // order, every row dated at the same instant.
         for (const tx of built)
           await admitAndAcceptL2Tx(h, tx, new Date(oldestBacklogTimeMs));
-        // Admission records each transaction's ledger delta behind its own
-        // write; the commit reads the deltas once they are durable.
-        await h.runWithoutSynchronizing(
-          Effect.flatMap(WriteBehind, (writeBehind) => writeBehind.flushNow),
-        );
-
         const cacheHitsBefore = await Effect.runPromise(
           Metric.value(commitTxDeltaCacheHitCounter),
         );

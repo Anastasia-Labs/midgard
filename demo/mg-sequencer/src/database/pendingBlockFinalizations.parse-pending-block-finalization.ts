@@ -1,3 +1,11 @@
+import { constants, zstdCompressSync, zstdDecompressSync } from "node:zlib";
+
+import {
+  asArray,
+  decodeSingleCbor,
+  encodeCbor,
+} from "@al-ft/midgard-core/codec";
+import { EVENT_LOG_MAX_BYTES } from "@al-ft/midgard-mpf-native";
 import { Effect } from "effect";
 
 import { sha256 } from "../sha256.js";
@@ -9,7 +17,6 @@ import {
   PENDING_BLOCK_FINALIZATION_VERSION,
   PendingBlockFinalizationReplayKind,
   type Row,
-  UtxoColumns,
 } from "./pendingBlockFinalizations.columns.js";
 import {
   type LedgerDeltaInput,
@@ -24,7 +31,6 @@ import {
 } from "./pendingBlockFinalizations.parse-pending-block-finalization-metadata.js";
 import { DatabaseError } from "./utils/common.js";
 import { exactRecord } from "./utils/exact-record.js";
-import * as TxTable from "./utils/tx.js";
 
 export const parsePendingBlockFinalization = (
   value: unknown,
@@ -67,16 +73,10 @@ export const parsePendingBlockFinalization = (
       "PendingBlockFinalizationV1 replay kind must be an exact V1 discriminator",
     );
   }
-  const nativeMpfReplay = parseNativeMpfReplay(replayCandidate.nativeMpfReplay);
-  if (
-    nativeMpfReplay.baseRoot.toString("hex") !== metadata.baseRoots.utxosRoot ||
-    nativeMpfReplay.candidateRoot.toString("hex") !==
-      metadata.expectedRoots.utxosRoot
-  ) {
-    throw new Error(
-      "PendingBlockFinalizationV1 native MPF replay roots do not match metadata",
-    );
-  }
+  const nativeMpfReplay = parseNativeMpfReplay(
+    replayCandidate.nativeMpfReplay,
+    metadata,
+  );
   return {
     version: PENDING_BLOCK_FINALIZATION_VERSION,
     metadata,
@@ -90,6 +90,7 @@ export const parsePendingBlockFinalization = (
 
 export const decodeNativeMpfReplay = (
   row: Row,
+  metadata: PendingBlockFinalizationMetadata,
 ): NativeMpfReplayInput | undefined => {
   const values = [
     row[Columns.MPF_OWNER_SCHEMA],
@@ -129,72 +130,48 @@ export const decodeNativeMpfReplay = (
     ownerBinarySha256: Buffer.from(row[Columns.MPF_OWNER_BINARY_SHA256]!),
     baseRoot: Buffer.from(row[Columns.MPF_REPLAY_BASE_ROOT]!),
     candidateRoot: Buffer.from(row[Columns.MPF_REPLAY_CANDIDATE_ROOT]!),
-    eventLog: Buffer.from(row[Columns.MPF_REPLAY_EVENT_LOG]!),
+    eventLog: zstdDecompressSync(row[Columns.MPF_REPLAY_EVENT_LOG]!, {
+      maxOutputLength: EVENT_LOG_MAX_BYTES,
+    }),
     eventLogDigest: Buffer.from(row[Columns.MPF_REPLAY_EVENT_LOG_DIGEST]!),
     eventRoots: Buffer.from(row[Columns.MPF_REPLAY_EVENT_ROOTS]!),
     eventCount: row[Columns.MPF_REPLAY_EVENT_COUNT]!,
   };
-  return parseNativeMpfReplay(replay);
+  return parseNativeMpfReplay(replay, metadata);
 };
 
-const decodeHexArray = (value: unknown, label: string): readonly Buffer[] => {
-  if (!Array.isArray(value)) {
-    throw new Error(`${label} must be an array of exact lowercase hex strings`);
-  }
-  return value.map((item, index) =>
-    Buffer.from(
-      exactNonEmptyCanonicalHex(item, `${label}[${index.toString()}]`),
-      "hex",
-    ),
+// Store the two streams separately. Landing reads the delta without fetching
+// the native replay log. Replay digests always cover the original bytes.
+export const compressJournalBytes = (bytes: Buffer): Buffer =>
+  zstdCompressSync(bytes, {
+    params: { [constants.ZSTD_c_compressionLevel]: 1 },
+  });
+
+export const encodeLedgerDelta = ({
+  spent,
+  produced,
+}: LedgerDeltaInput): Buffer =>
+  compressJournalBytes(
+    encodeCbor([spent, produced.map(({ outref, output }) => [outref, output])]),
   );
-};
 
-const exactNonEmptyCanonicalHex = (value: unknown, label: string): string => {
-  if (
-    typeof value !== "string" ||
-    value.length === 0 ||
-    value.length % 2 !== 0 ||
-    !/^[0-9a-f]+$/u.test(value)
-  ) {
-    throw new Error(`${label} must be non-empty even-length lowercase hex`);
-  }
-  return value;
+const pair = (value: unknown): readonly unknown[] => {
+  const fields = asArray(value, "ledger_delta");
+  if (fields.length !== 2) throw new Error("Expected a pair in ledger_delta");
+  return fields;
 };
 
 export const decodeLedgerDelta = (
-  row: Pick<Row, Columns.LEDGER_DELTA_SPENT | Columns.LEDGER_DELTA_PRODUCED>,
+  row: Pick<Row, Columns.LEDGER_DELTA>,
 ): LedgerDeltaInput => {
-  const parseJson = (value: unknown): unknown =>
-    typeof value === "string" ? JSON.parse(value) : value;
-  const spent = parseJson(row[Columns.LEDGER_DELTA_SPENT]);
-  const produced = parseJson(row[Columns.LEDGER_DELTA_PRODUCED]);
-  if (!Array.isArray(produced)) {
-    throw new Error("ledger_delta_produced must be an array");
-  }
+  const [spent, produced] = pair(
+    decodeSingleCbor(zstdDecompressSync(row[Columns.LEDGER_DELTA])),
+  );
   return parseLedgerDelta({
-    spent: decodeHexArray(spent, "ledger_delta_spent"),
-    produced: produced.map((entry) => {
-      const candidate = exactRecord(
-        entry,
-        ["outref", "output"],
-        "ledger_delta_produced entry",
-      );
-      return {
-        [UtxoColumns.OUTREF]: Buffer.from(
-          exactNonEmptyCanonicalHex(
-            candidate.outref,
-            "ledger_delta_produced.outref",
-          ),
-          "hex",
-        ),
-        [UtxoColumns.OUTPUT]: Buffer.from(
-          exactNonEmptyCanonicalHex(
-            candidate.output,
-            "ledger_delta_produced.output",
-          ),
-          "hex",
-        ),
-      };
+    spent,
+    produced: asArray(produced, "ledger_delta.produced").map((entry) => {
+      const [outref, output] = pair(entry);
+      return { outref, output };
     }),
   });
 };
@@ -225,7 +202,6 @@ export const pendingBlockFinalizationMetadataFromRow = (
     withdrawalsRoot: row[Columns.EXPECTED_WITHDRAWALS_ROOT],
     transitionTraceRoot: row[Columns.EXPECTED_TRANSITION_TRACE_ROOT],
     eventToStepRoot: row[Columns.EXPECTED_EVENT_TO_STEP_ROOT],
-    validationTracesRoot: row[Columns.EXPECTED_VALIDATION_TRACES_ROOT],
   },
   expectedCounts: {
     withdrawalCount: row[Columns.EXPECTED_WITHDRAWAL_COUNT],
@@ -234,7 +210,6 @@ export const pendingBlockFinalizationMetadataFromRow = (
     depositCount: row[Columns.EXPECTED_DEPOSIT_COUNT],
     totalEventCount: row[Columns.EXPECTED_TOTAL_EVENT_COUNT],
     transitionStepCount: row[Columns.EXPECTED_TRANSITION_STEP_COUNT],
-    validationTraceCount: row[Columns.EXPECTED_VALIDATION_TRACE_COUNT],
   },
 });
 
@@ -262,26 +237,6 @@ export const assertSameIdSet = (
       );
     }
   });
-
-export const txMemberEntry = (
-  headerHash: Buffer,
-  entry: TxTable.EntryWithTimeStamp,
-  ordinal: number,
-  sourceTable: string,
-): MemberRecord => {
-  const payload = Buffer.from(entry[TxTable.Columns.TX]);
-  const memberId = Buffer.from(entry[TxTable.Columns.TX_ID]);
-  return {
-    [MemberColumns.HEADER_HASH]: headerHash,
-    [MemberColumns.MEMBER_ID]: memberId,
-    [MemberColumns.ORDINAL]: ordinal,
-    [MemberColumns.PAYLOAD_CBOR]: payload,
-    [MemberColumns.PAYLOAD_SHA256]: sha256(payload),
-    [MemberColumns.SOURCE_TABLE]: sourceTable,
-    [MemberColumns.SOURCE_ID]: memberId,
-    [MemberColumns.SOURCE_TIMESTAMP]: entry[TxTable.Columns.TIMESTAMPTZ],
-  };
-};
 
 export const depositMemberEntry = (
   headerHash: Buffer,

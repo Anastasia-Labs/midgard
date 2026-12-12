@@ -2,7 +2,7 @@
  * The services one generation of the production lifecycle
  * (`production-lifecycle.ts`) runs under: the node's config, globals, Lucid
  * service, contracts, deployment identity and database, with the mempool
- * ledger cache, write-behind and intent journal over them, as `runNode`
+ * ledger cache and intent journal over them, as `runNode`
  * composes them; and, when given, the snapshot peers a node started
  * without a ledger asks in place of the configured ones.
  */
@@ -23,7 +23,6 @@ import {
   MidgardContracts,
 } from "../../src/services/midgard-contracts.make-midgard-contract-runtime.js";
 import { PendingPoolLive } from "../../src/services/pending-pool.js";
-import { WriteBehindLive } from "../../src/services/write-behind.make-write-behind.js";
 
 export const productionServices = (input: {
   readonly nodeConfig: Context.Tag.Service<typeof NodeConfig>;
@@ -35,7 +34,6 @@ export const productionServices = (input: {
 }) =>
   Layer.mergeAll(
     mempoolLedgerCacheLayer,
-    WriteBehindLive,
     IntentJournalLive,
     PendingPoolLive,
   ).pipe(

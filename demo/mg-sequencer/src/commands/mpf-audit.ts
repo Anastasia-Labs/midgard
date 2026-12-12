@@ -323,7 +323,9 @@ export const runMpfAudit = ({
       AuditLeases.OFFLINE_MPF_AUDIT_LEASES.stateQueueHolder,
       (stateQueueLeaseToken) =>
         Effect.gen(function* () {
-          if (yield* PendingBlockFinalizationsDB.hasLive) {
+          if (
+            (yield* PendingBlockFinalizationsDB.liveHeaderHash) !== undefined
+          ) {
             return skipped(startedAt, "live_journal");
           }
 

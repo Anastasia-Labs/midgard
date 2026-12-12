@@ -12,10 +12,13 @@ import {
 } from "./l1-admission-identity.js";
 import {
   depositsTableName,
+  forcedTransactionsTableName,
   MemberColumns,
+  txsTableName,
   WithdrawalMemberColumns,
   withdrawalsTableName,
 } from "./pendingBlockFinalizations.columns.js";
+import type { PrepareInput } from "./pendingBlockFinalizations.parse-ledger-delta.js";
 import { DatabaseError } from "./utils/common.js";
 import * as WithdrawalsDB from "./withdrawals.js";
 
@@ -125,8 +128,30 @@ const batchMemberHistoryColumns = (
     return { eventKeys, originOutrefs };
   });
 
-export const insertPendingStandardMembers = (
-  targetTable: string,
+/**
+ * Prepare the arrays before entering the follower write gate. The sealed
+ * DA block holds the bytes. The journal keeps the transaction ids in
+ * execution order and their acceptance times.
+ */
+export const insertPendingTxMembers = (
+  sql: SqlClient.SqlClient,
+  headerHash: Buffer,
+  txs: PrepareInput["mempoolTxs"],
+) => {
+  if (txs.length === 0) return Effect.void;
+  const pg = sql as PgClient;
+  const ids = txs.map((tx) => toPgBytea(tx.tx_id));
+  const timestamps = txs.map((tx) => tx.time_stamp_tz.toISOString());
+  return sql`
+    INSERT INTO ${sql(txsTableName)} (header_hash, member_id, ordinal, source_time_stamp_tz)
+    SELECT ${headerHash}, id, n - 1, stamp
+    FROM unnest(
+      ${pg.array(ids)}::bytea[],
+      ${pg.array(timestamps)}::timestamptz[]
+    ) WITH ORDINALITY AS u(id, stamp, n)`;
+};
+
+export const insertPendingForcedTransactionMembers = (
   members: readonly StandardPendingMemberRow[],
 ): Effect.Effect<void, DatabaseError | SqlError.SqlError, Database> =>
   Effect.gen(function* () {
@@ -135,7 +160,7 @@ export const insertPendingStandardMembers = (
     const pg = sql as unknown as PgClient;
     const cols = packStandardColumns(members);
     yield* sql`
-      INSERT INTO ${sql(targetTable)} (
+      INSERT INTO ${sql(forcedTransactionsTableName)} (
         ${sql(MemberColumns.HEADER_HASH)},
         ${sql(MemberColumns.MEMBER_ID)},
         ${sql(MemberColumns.ORDINAL)},

@@ -94,104 +94,20 @@ describe("DaCutBook", () => {
     expect(book.closedCount).toBe(0);
   });
 
-  it("drops nothing on account of a block transaction it never numbered", () => {
+  it("retires unused closed and open offers when only events make the block", () => {
     const book = new DaCutBook();
-    const kept = [early(book, [tx()]), early(book, [tx()])];
-    const unseen = tx();
-
-    const cut = book.cutForSeal([unseen], []);
-
-    expect(cut.listed).toEqual([]);
-    expect(cut.dropped).toEqual([]);
-    expect(cut.lists.map(contents)).toEqual([txHex([unseen])]);
-    expect(kept.every((blob) => book.holds(blob.id))).toBe(true);
-  });
-
-  it("drops the untouched blobs cut before a skipped transaction the block holds and keeps those cut after it", () => {
-    const book = new DaCutBook();
-    const passed = [early(book, [tx()]), early(book, [tx()])];
-    const skipped = tx();
-    book.skip(skipped);
-    const [u1, u2] = [tx(), tx()];
-    const later = [early(book, [u1]), early(book, [u2])];
-
-    const first = book.cutForSeal([skipped], []);
-
-    expect(first.listed).toEqual([]);
-    expect(first.dropped).toEqual(passed);
-    expect(first.lists.map(contents)).toEqual([txHex([skipped])]);
-    expect(book.closedCount).toBe(2);
-
-    const second = book.cutForSeal([u1, u2], []);
-
-    expect(second.listed).toEqual(later);
-    expect(second.dropped).toEqual([]);
-    expect(second.lists).toEqual([]);
-    expect(book.closedCount).toBe(0);
-  });
-
-  it("drops nothing for a block whose transactions an earlier seal reached", () => {
-    const book = new DaCutBook();
-    const [held, reached, newest] = [tx(), tx(), tx()];
-    book.append(held);
-    book.skip(reached);
-    book.skip(newest);
-    book.cutForSeal([newest], []);
-    const blob = early(book, []);
-
-    // `held` was accepted before `reached`; only forgetting the number the
-    // first seal reached keeps its blob.
-    const cut = book.cutForSeal([reached], []);
-
-    expect(blob.txIds).toEqual([hex(held.id)]);
-    expect(cut.dropped).toEqual([]);
-    expect(book.holds(blob.id)).toBe(true);
-  });
-
-  it("drops an untouched blob cut before the last blob the block touches and keeps one cut after it", () => {
-    const book = new DaCutBook();
-    const [t1, t2, t3] = [tx(), tx(), tx()];
-    const before = early(book, [t1]);
-    const touched = early(book, [t2]);
-    const after = early(book, [t3]);
-
-    const cut = book.cutForSeal([t2], []);
-
-    expect(cut.listed).toEqual([touched]);
-    expect(cut.dropped).toEqual([before]);
-    expect(cut.lists).toEqual([]);
-    expect(book.closedCount).toBe(1);
-    expect(book.holds(after.id)).toBe(true);
-  });
-
-  it("drops every untouched blob when the block holds a transaction of the open list", () => {
-    const book = new DaCutBook();
-    const passed = [early(book, [tx()]), early(book, [tx()])];
-    const open = tx();
-    book.append(open);
-
-    const cut = book.cutForSeal([open], []);
-
-    expect(cut.dropped).toEqual(passed);
-    expect(cut.lists.map(contents)).toEqual([txHex([open])]);
-    expect(book.closedCount).toBe(0);
-  });
-
-  it("drops nothing for a block of no transactions while blobs are closed", () => {
-    const book = new DaCutBook();
-    const kept = early(book, [tx()]);
-    const open = tx();
-    book.append(open);
+    const closed = early(book, [tx()]);
+    book.append(tx());
 
     const cut = book.cutForSeal([], [withdrawal]);
 
     expect(cut.listed).toEqual([]);
-    expect(cut.dropped).toEqual([]);
+    expect(cut.dropped).toEqual([closed]);
     expect(cut.lists.map(contents)).toEqual([
       [`withdrawal:${hex(withdrawal.key)}`],
     ]);
-    expect(book.holds(kept.id)).toBe(true);
-    expect(book.close()!.txIds).toEqual([hex(open.id)]);
+    expect(book.closedCount).toBe(0);
+    expect(book.close()).toBeUndefined();
   });
 
   it("cuts a transaction it never saw", () => {
@@ -234,16 +150,6 @@ describe("DaCutBook", () => {
 
     expect(cut.lists.map(contents)).toEqual([txHex([t1, t2])]);
     expect(book.close()).toBeUndefined();
-  });
-
-  it("leaves the open list open when it holds no transaction of the block", () => {
-    const book = new DaCutBook();
-    const [t1, later] = [tx(), tx()];
-    book.append(later);
-
-    book.cutForSeal([t1], []);
-
-    expect(book.close()!.txIds).toEqual([hex(later.id)]);
   });
 
   it.each([

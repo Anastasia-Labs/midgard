@@ -9,6 +9,7 @@ import {
 } from "@al-ft/midgard-core/plutus-data-cbor";
 import {
   encodeEventToStepValueCbor,
+  encodeTransitionEventKeyCbor,
   encodeTransitionIntegerCbor,
   encodeTransitionStepCbor,
 } from "@al-ft/midgard-fault-proofs/block-replay";
@@ -18,7 +19,6 @@ import * as SDK from "@al-ft/midgard-sdk/core";
 import { Effect } from "effect";
 
 import { WithdrawalsDB } from "../src/database/index.js";
-import { eventKeyCbor } from "../src/mpf/trace-events.js";
 import { countsFromLengths } from "./da-payload.record.js";
 import { rebind } from "./helpers/foreign-block.js";
 import { listOf } from "./helpers/l1-events-chain.js";
@@ -86,7 +86,7 @@ export const withdrawalBlock = async (store: FactStore, nonce: OutRef) => {
     ],
     eventToStep: [
       [
-        (await Effect.runPromise(eventKeyCbor(eventKey))).toString("hex"),
+        encodeTransitionEventKeyCbor(eventKey).toString("hex"),
         encodeEventToStepValueCbor({
           step_index: 0n,
           phase: "Withdrawal",

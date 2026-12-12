@@ -16,6 +16,7 @@ import {
   type NativeOwnerRestartHealth,
   NativeOwnerRestartPolicy,
   requestScratchRoot,
+  rpcReadMembership,
   startNativeChild,
   validateEventLog,
 } from "@al-ft/midgard-mpf-native";
@@ -740,6 +741,11 @@ export class ProductionNativeMpfOwnerService implements NativeMpfOwnerService {
           port,
           request.handle as NativeMpfGenerationHandle,
         ).journalOwned = true;
+      } else if (request.method === "readMembership") {
+        value = await rpcReadMembership(
+          await this.ensureRpc(),
+          request.payload as Uint8Array,
+        );
       } else if (request.method === "readNodes") {
         value = await readWorkerNodes(await this.ensureRpc(), request.hashes);
       } else if (request.method === "proveWitness") {

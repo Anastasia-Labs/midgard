@@ -45,11 +45,27 @@ import {
 } from "./holds.js";
 import { processedChain } from "./ledger.js";
 import { type LandedBlockPorts, viewChecked } from "./ports.js";
-import { Frontier, type HeaderRoot, retrieveHeads, rowsOf } from "./store.js";
+import {
+  Frontier,
+  type HeaderRoot,
+  processedChild,
+  retrieveHeads,
+  rowsOf,
+} from "./store.js";
 
 /** A verdict on the view: the next follower change re-reads it, no timer. */
 const behind = (detail: string): DriverHold =>
   notRetried({ reason: CONFIRMED_LEDGER_BEHIND, detail });
+
+/** On a direct advance the unique processed-parent link is the entire path.
+ * Rewinds and multi-merge catch-up still need the processed chain. */
+const chainToRoot = (frontier: HeaderRoot, root: HeaderRoot) =>
+  Effect.gen(function* () {
+    const child = yield* processedChild(frontier.headerHash, root.headerHash);
+    return child === undefined
+      ? processedChain(yield* retrieveHeads, frontier.headerHash)
+      : [child];
+  });
 
 /** The frontier, which the install set. */
 const installedFrontier = Frontier.retrieve.pipe(
@@ -123,7 +139,7 @@ export const foldToRoot = <R>(
           } satisfies FoldOutcome;
         return { kind: "at_root" } satisfies FoldOutcome;
       }
-      const chain = processedChain(yield* retrieveHeads, frontier.headerHash);
+      const chain = yield* chainToRoot(frontier, root);
       if (!chain.some((row) => row.headerHash === root.headerHash))
         return { kind: "off_chain", frontier } satisfies FoldOutcome;
       const next = chain[0]!;
@@ -153,7 +169,7 @@ export const rewindToRoot = <R>(
   Effect.gen(function* () {
     const frontier = yield* installedFrontier;
     if (frontier.headerHash === root.headerHash) return undefined;
-    const chain = processedChain(yield* retrieveHeads, frontier.headerHash);
+    const chain = yield* chainToRoot(frontier, root);
     if (chain.some((row) => row.headerHash === root.headerHash))
       return undefined;
     const ancestors = retainedAncestors(frontier, yield* retrieveMergeLinks);

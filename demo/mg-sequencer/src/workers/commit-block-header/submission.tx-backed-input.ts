@@ -14,15 +14,19 @@ import type {
   NativeMpfReplayBuild,
   RetainedEventToStepMember,
   RetainedTransitionTraceMember,
-  RetainedValidationTraceMember,
 } from "../../mpf/index.js";
 import type { ContractDeploymentIdentityValue } from "../../services/midgard-contracts.load-reference-script-auth-validator.js";
 import type { WorkerInput } from "../utils/commit-block-header.js";
+import type { CommitDaEntries } from "../utils/commit-da-entries.js";
 import type { CommitSubmissionHooks } from "./submission-hooks.js";
 
 /** The user-event-only submission boundary, including separate coverage and commit clocks. */
 export type SubmitDepositOnlyCommitInput = CommitSubmissionHooks & {
   readonly seal?: DaBlobClient["seal"];
+  readonly measuredDa?: {
+    readonly entries: CommitDaEntries;
+    readonly bytes: number;
+  };
   readonly contracts: SDK.MidgardValidators;
   readonly deploymentIdentity?: ContractDeploymentIdentityValue;
   readonly hubOraclePolicyId: string;
@@ -39,12 +43,9 @@ export type SubmitDepositOnlyCommitInput = CommitSubmissionHooks & {
   readonly txRoot: string;
   readonly transitionTraceRoot: string;
   readonly eventToStepRoot: string;
-  readonly validationTracesRoot: string;
   readonly transitionTraceMembers: readonly RetainedTransitionTraceMember[];
   readonly eventToStepMembers: readonly RetainedEventToStepMember[];
-  readonly validationTraceMembers: readonly RetainedValidationTraceMember[];
   readonly transitionStepCount: number;
-  readonly validationTraceCount: number;
   readonly totalFees: bigint;
   readonly ledgerDelta: LedgerDelta;
   readonly selectedBaseUtxosRoot: string;

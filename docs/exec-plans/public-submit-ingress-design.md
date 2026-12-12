@@ -52,19 +52,17 @@ the pool, and hostile traffic refused at line rate.
 
 ## The pipeline
 
-| #   | Stage               | Runs on            | Does                                                                                                                                                                                                                                                                                                | Holds the tx in                   |
-| --- | ------------------- | ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------- |
-| 1   | HTTP                | main thread        | Media type, body size, a check-pool slot. Neither decodes nor hashes the body.                                                                                                                                                                                                                      | the request                       |
-| 2   | Submit check        | check worker pool  | Decode, the consensus profile, the stateless checks (Phase A), then the transaction's commit material.                                                                                                                                                                                              | one transferred buffer            |
-| 3   | Pending pool        | main thread        | Duplicate, bounds, input claims, queue. Answers 202.                                                                                                                                                                                                                                                | process memory                    |
-| 4   | Stateful validation | main thread        | Takes the oldest transactions, reads each checked candidate out of its material, runs Phase B on the working ledger, stores the verdict, and keeps in memory a certificate of each accepted transaction: its validity interval and the out-refs it spends and reads.                                | `mempool` or `tx_rejections`      |
-| 5   | Write-behind        | main thread, async | Stores each accepted transaction's ledger delta and commit material.                                                                                                                                                                                                                                | `mempool_tx_deltas`               |
-| 6   | Commit              | commit worker      | Selects up to the consensus transaction count, reads deltas and material, takes as validated the leading transactions whose certificate still holds (block slot inside the interval, every out-ref still unspent), re-runs Phase B in block order on the rest, builds the roots and the DA payload. | the block's journal               |
-| 7   | Landing             | main thread        | When the block lands on L1: marks its transactions included and stores the DA payload the commit built.                                                                                                                                                                                             | the pending tables, `da_payloads` |
+| #   | Stage               | Runs on           | Does                                                                                                                            | Holds the tx in                                      |
+| --- | ------------------- | ----------------- | ------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------- |
+| 1   | HTTP                | main thread       | Media type, body size, a check-pool slot. Neither decodes nor hashes the body.                                                  | the request                                          |
+| 2   | Submit check        | check worker pool | Decode, the consensus profile, the stateless checks (Phase A), then the transaction's commit material.                          | one transferred buffer                               |
+| 3   | Pending pool        | main thread       | Duplicate, bounds, input claims, queue. Answers 202.                                                                            | process memory                                       |
+| 4   | Stateful validation | main thread       | Runs Phase B in queue order. Writes each accepted batch, its net ledger effects, deltas and commit material in one transaction. | `mempool` and `mempool_tx_deltas` or `tx_rejections` |
+| 5   | Commit              | commit worker     | Reuses the certified prefix, validates the remaining transactions in block order, and builds the roots and DA payload.          | the block's journal                                  |
+| 6   | Landing             | main thread       | Marks transactions included and stores the DA payload when the block lands on L1.                                               | the pending tables, `da_payloads`                    |
 
-Phase A runs once per transaction, in stage 2. Before this design it ran at
-ingress (result discarded), again in the validation pool on bytes re-read
-from Postgres, and a third time in the commit.
+The submit worker runs Phase A in stage 2. A commit repeats Phase A only
+for the suffix that requires validation against the block's ledger.
 
 ## The pending pool
 
@@ -132,12 +130,11 @@ The submit check produces, for a transaction that passes, its **commit
 material**: everything later stages need that depends on the transaction's
 bytes alone.
 
-| Part        | What it is                                                               | Read by                                |
-| ----------- | ------------------------------------------------------------------------ | -------------------------------------- |
-| Root value  | The transaction's value in the block's transactions root                 | commit (transactions root, DA payload) |
-| Trace value | Its validation-trace entry for an accepted, normally sourced transaction | commit (DA payload descriptors)        |
-| Candidate   | The checked form Phase B reads (decoded fields, signers, references)     | stateful validation, commit            |
-| Leaves      | The ledger leaf of each output                                           | commit (UTxO root)                     |
+| Part       | What it is                                                           | Read by                                |
+| ---------- | -------------------------------------------------------------------- | -------------------------------------- |
+| Root value | The transaction's value in the block's transactions root             | commit (transactions root, DA payload) |
+| Candidate  | The checked form Phase B reads (decoded fields, signers, references) | stateful validation                    |
+| Leaves     | The ledger leaf of each output                                       | commit (UTxO root)                     |
 
 It travels as one byte string of length-prefixed parts:
 
@@ -147,21 +144,19 @@ It travels as one byte string of length-prefixed parts:
 2. **Pool:** held with the transaction and counted against the byte bound.
 3. **Stateful validation:** decodes only the candidate. Phase A does not run
    again.
-4. **Accept:** the verdict's transaction writes the `mempool` row; the
-   write-behind fiber then stores the ledger delta and the material in
-   `mempool_tx_deltas` (unlogged, asynchronous commit).
-5. **Commit:** reads each selected transaction's delta and material before
-   planning the block, and uses the candidate, the root value, the trace
-   value and the leaves as they are. It still re-runs Phase B in block
-   order, because that depends on the block's ledger.
+4. **Admission** stores each `mempool` row, its full ledger delta and
+   accepted material in the same transaction as the batch's net ledger
+   effects. The unlogged `mempool_tx_deltas` row holds the delta, root
+   value, leaves and acceptance certificate. The candidate leaves the pool.
+5. **Commit** reads the selected transactions' deltas and material. It
+   checks each certificate against the exact bytes, validation rules,
+   validity interval and available inputs. A missing or stale certificate
+   ends the certified prefix. The worker runs Phase A and Phase B on the
+   remaining transactions in block order.
 
-The material is a cache with a full fallback, never an input the node
-trusts without being able to rebuild it. It is valid only for the process
-that wrote it: node start clears the stored column, and a transaction whose
-delta is not flushed yet when a commit selects it has none. On such a miss
-the commit runs Phase A and derives every part from the bytes, as before.
-The commit logs hits and misses (`material_hit_count`,
-`material_miss_count`).
+Node startup clears the cached material. A PostgreSQL crash may also
+discard the unlogged deltas. The worker can reconstruct both from the
+canonical bytes stored with the transaction.
 
 ## Where the stateless checks still run in full
 

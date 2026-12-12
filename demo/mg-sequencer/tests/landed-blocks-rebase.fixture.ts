@@ -30,7 +30,6 @@ import {
   type NativeMpfOwnerService,
   NativeMpfRootNotRetained,
 } from "../src/services/mpf-native-owner/protocol.js";
-import type { WriteBehind } from "../src/services/write-behind.js";
 import { testDriverRecompute, testWrite } from "./helpers/driver-recompute.js";
 import { simDigest, simOutput } from "./helpers/landed-blocks-sim.universe.js";
 import { ledgerOf } from "./helpers/ledger-of.js";
@@ -106,7 +105,7 @@ export const processOf = async (native: Native) => {
 
 export const run = <A, E>(
   globals: Globals,
-  effect: Effect.Effect<A, E, Database | NodeConfig | Globals | WriteBehind>,
+  effect: Effect.Effect<A, E, Database | NodeConfig | Globals>,
 ) =>
   Effect.runPromise(
     provideDatabaseLayers(effect.pipe(Effect.provideService(Globals, globals))),

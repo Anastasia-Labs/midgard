@@ -22,7 +22,6 @@ import {
   isSubmitRequest,
   makeSubmitRequestHandler,
 } from "../../src/commands/http/submit.js";
-import { submittedTxRules } from "../../src/commands/http/transaction-admission.js";
 import {
   createHttpIngress,
   withHttpIngress,
@@ -57,8 +56,8 @@ import {
   PendingPool,
   PendingPoolLive,
 } from "../../src/services/pending-pool.js";
+import { submittedTxRules } from "../../src/services/submit-check-pool.acquire-submit-check-pool.js";
 import { createSubmitCheckPool } from "../../src/services/submit-check-pool.js";
-import { WriteBehindLive } from "../../src/services/write-behind.js";
 import { provideDatabaseLayers, resetApplicationTables } from "../utils.js";
 import { testDriverRecompute, testWrite } from "./driver-recompute.js";
 import {
@@ -137,7 +136,6 @@ export const startPeerNode = async (options: PeerNodeOptions) => {
   ).pipe(Layer.provide(NodeConfig.layer));
   const base = Layer.mergeAll(configLayer, Database.layer, Globals.Default);
   const layer = Layer.mergeAll(
-    WriteBehindLive,
     PendingPoolLive,
     mempoolLedgerCacheLayer,
     Layer.succeed(ValidationPool, inlineValidationPool),

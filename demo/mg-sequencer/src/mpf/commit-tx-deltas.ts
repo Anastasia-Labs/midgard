@@ -1,7 +1,6 @@
 /**
- * What the mempool stored with a block's candidate transactions: their ledger
- * deltas and, for the ones the submit check derived it for, commit material.
- * Only the prefix selected by the DA frame needs a material read.
+ * Optional deltas and certificates for normal transactions. Missing cache
+ * rows are rebuilt from the canonical bytes by the commit worker.
  */
 
 import { Effect } from "effect";
@@ -11,15 +10,15 @@ import type { DatabaseError } from "../database/utils/common.js";
 import * as Tx from "../database/utils/tx.js";
 import type { Database } from "../services/index.js";
 import {
-  type CommitMaterial,
-  decodeCommitMaterial,
+  type AcceptedCommitMaterial,
+  decodeAcceptedMaterial,
 } from "./commit-material.js";
 
 export type CommitTxDeltas = {
   /** Stored deltas by transaction id hex. */
   readonly deltas: ReadonlyMap<string, MempoolTxDeltasDB.TxDelta>;
   /** Stored material by transaction id hex. */
-  readonly material: ReadonlyMap<string, CommitMaterial>;
+  readonly material: ReadonlyMap<string, AcceptedCommitMaterial>;
 };
 
 /** Reads the stored deltas and material of `candidates`. */
@@ -30,10 +29,17 @@ export const readCommitTxDeltas = (
     const deltas = yield* MempoolTxDeltasDB.retrieveWithMaterial(
       candidates.map((entry) => entry[Tx.Columns.TX_ID]),
     );
-    const material = new Map<string, CommitMaterial>();
-    for (const [txIdHex, delta] of deltas) {
-      if (delta.material !== undefined)
-        material.set(txIdHex, decodeCommitMaterial(delta.material));
+    const material = new Map<string, AcceptedCommitMaterial>();
+    for (const entry of candidates) {
+      const txIdHex = entry[Tx.Columns.TX_ID].toString("hex");
+      const delta = deltas.get(txIdHex);
+      if (delta?.material === undefined) continue;
+      const accepted = decodeAcceptedMaterial(
+        delta.material,
+        entry[Tx.Columns.TX],
+        delta.spent,
+      );
+      if (accepted !== undefined) material.set(txIdHex, accepted);
     }
     return { deltas, material };
   });

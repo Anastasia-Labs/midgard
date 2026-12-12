@@ -1,11 +1,11 @@
 import {
-  asArray,
-  asBytes,
-  decodeSingleCbor,
   encodeCborArrayRaw,
   encodeCborBytes,
+  readCborArrayHeader,
+  readCborBytes,
 } from "@al-ft/midgard-core/codec";
 import { SqlClient } from "@effect/sql";
+import type { Fragment } from "@effect/sql/Statement";
 import { Effect } from "effect";
 
 import { Database } from "../services/database.js";
@@ -16,7 +16,7 @@ import {
   sqlErrorToDatabaseError,
 } from "./utils/common.js";
 import * as Ledger from "./utils/ledger.js";
-import { byteaArray, insertableParts } from "./utils/statement-size.js";
+import { byteaArray } from "./utils/statement-size.js";
 
 export const tableName = "mempool_tx_deltas";
 
@@ -39,84 +39,65 @@ export type TxDelta = {
   readonly spent: readonly Buffer[];
   readonly produced: readonly Ledger.MinimalEntry[];
   /** Commit material (`mpf/commit-material.ts`), held only by a transaction
-   * that passed Phase A in this node process. */
+   * that passed Phase A and Phase B in this node process. */
   readonly material?: Buffer;
 };
 
-const encodeSpentCbor = (spent: readonly Buffer[]): Buffer =>
+export const encodeSpentCbor = (spent: readonly Buffer[]): Buffer =>
   encodeCborArrayRaw(spent.map(encodeCborBytes));
 
-const decodeSpentCbor = (bytes: Uint8Array): Buffer[] => {
-  const decoded = decodeSingleCbor(bytes);
-  const arr = asArray(decoded, "spent_cbor");
-  return arr.map((item, index) => asBytes(item, `spent_cbor[${index}]`));
+const decodeSpentCbor = (bytes: Buffer): Buffer[] => {
+  const array = readCborArrayHeader(bytes, 0, "spent_cbor");
+  const spent: Buffer[] = [];
+  let at = array.nextOffset;
+  for (let i = 0; i < array.length; i++) {
+    const item = readCborBytes(bytes, at);
+    spent.push(item.value);
+    at = item.nextOffset;
+  }
+  if (at !== bytes.length) throw new Error("Invalid spent_cbor length");
+  return spent;
 };
 
-const encodeProducedCbor = (produced: readonly Ledger.MinimalEntry[]): Buffer =>
+export const encodeProducedCbor = (
+  produced: readonly Ledger.MinimalEntry[],
+): Buffer =>
   encodeCborArrayRaw(
-    produced
-      .map((entry) => [
+    produced.map((entry) =>
+      encodeCborArrayRaw([
         encodeCborBytes(entry[Ledger.Columns.OUTREF]),
         encodeCborBytes(entry[Ledger.Columns.OUTPUT]),
-      ])
-      .map(encodeCborArrayRaw),
+      ]),
+    ),
   );
 
-const decodeProducedCbor = (
-  bytes: Uint8Array,
-): readonly Ledger.MinimalEntry[] => {
-  const decoded = decodeSingleCbor(bytes);
-  const arr = asArray(decoded, "produced_cbor");
-  return arr.map((item, index) => {
-    const pair = asArray(item, `produced_cbor[${index}]`);
-    if (pair.length !== 2) {
-      throw new Error(`produced_cbor[${index}] must be [outref, output]`);
-    }
-    return {
-      [Ledger.Columns.OUTREF]: asBytes(pair[0], `produced_cbor[${index}][0]`),
-      [Ledger.Columns.OUTPUT]: asBytes(pair[1], `produced_cbor[${index}][1]`),
-    };
-  });
+const decodeProducedCbor = (bytes: Buffer): readonly Ledger.MinimalEntry[] => {
+  const array = readCborArrayHeader(bytes, 0, "produced_cbor");
+  const produced: Ledger.MinimalEntry[] = [];
+  let at = array.nextOffset;
+  for (let i = 0; i < array.length; i++) {
+    const pair = readCborArrayHeader(bytes, at, "produced_cbor item");
+    if (pair.length !== 2) throw new Error("Expected [outref, output]");
+    const outref = readCborBytes(bytes, pair.nextOffset);
+    const output = readCborBytes(bytes, outref.nextOffset);
+    produced.push({
+      [Ledger.Columns.OUTREF]: outref.value,
+      [Ledger.Columns.OUTPUT]: output.value,
+    });
+    at = output.nextOffset;
+  }
+  if (at !== bytes.length) throw new Error("Invalid produced_cbor length");
+  return produced;
 };
 
-const toEntry = (delta: TxDelta): Entry => ({
-  [Columns.TX_ID]: Buffer.from(delta.txId),
-  [Columns.SPENT_CBOR]: encodeSpentCbor(delta.spent),
-  [Columns.PRODUCED_CBOR]: encodeProducedCbor(delta.produced),
-  [Columns.MATERIAL]: delta.material ?? null,
-});
-
 const fromEntry = (entry: Entry): TxDelta => ({
-  txId: Buffer.from(entry[Columns.TX_ID]),
+  txId: entry[Columns.TX_ID],
   spent: decodeSpentCbor(entry[Columns.SPENT_CBOR]),
   produced: decodeProducedCbor(entry[Columns.PRODUCED_CBOR]),
   ...(entry[Columns.MATERIAL] === null
     ? {}
     : { material: entry[Columns.MATERIAL] }),
 });
-
-export const upsertMany = (
-  deltas: readonly TxDelta[],
-): Effect.Effect<void, DatabaseError, Database> =>
-  Effect.gen(function* () {
-    if (deltas.length === 0) {
-      return;
-    }
-    const sql = yield* SqlClient.SqlClient;
-    const entries = deltas.map(toEntry);
-    for (const part of insertableParts(entries))
-      yield* sql`INSERT INTO ${sql(tableName)} ${sql.insert(part)}
-      ON CONFLICT (${sql(Columns.TX_ID)}) DO UPDATE SET
-        ${sql(Columns.SPENT_CBOR)} = EXCLUDED.${sql(Columns.SPENT_CBOR)},
-        ${sql(Columns.PRODUCED_CBOR)} = EXCLUDED.${sql(Columns.PRODUCED_CBOR)},
-        ${sql(Columns.MATERIAL)} = EXCLUDED.${sql(Columns.MATERIAL)}`;
-  }).pipe(
-    Effect.withLogSpan(`upsertMany ${tableName}`),
-    Effect.tapErrorTag("SqlError", (e) =>
-      logDatabaseError(tableName, "upsertMany", e),
-    ),
-    sqlErrorToDatabaseError(tableName, "Failed to upsert tx deltas"),
-  );
 
 const retrieve = (
   txIds: readonly Buffer[],
@@ -188,18 +169,50 @@ export const clearTxs = (
     sqlErrorToDatabaseError(tableName, "Failed to clear tx deltas"),
   );
 
+const SWEEP_PAGE_SIZE = 50_000;
+
+/**
+ * Release deltas of included and deleted transactions. After a rollback,
+ * replay can decode reopened transactions from the bytes retained until
+ * the final fold.
+ *
+ * Walk primary-key ranges in separate statements. The last, short page
+ * ends at the highest id visible to its statement.
+ */
 export const deleteOrphans: Effect.Effect<number, DatabaseError, Database> =
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
-    const deleted = yield* sql<Pick<Entry, Columns.TX_ID>>`
-      DELETE FROM ${sql(tableName)} AS delta
-      WHERE NOT EXISTS (
-        SELECT 1
-        FROM ${sql("mempool")} AS mempool_tx
-        WHERE mempool_tx.${sql(Columns.TX_ID)} = delta.${sql(Columns.TX_ID)}
-      )
-      RETURNING delta.${sql(Columns.TX_ID)}`;
-    return deleted.length;
+    let after: Buffer | null = null;
+    let count = 0;
+    do {
+      const remaining: Fragment =
+        after === null ? sql`TRUE` : sql`tx_id > ${after}`;
+      const [page] = yield* sql<{ next_id: Buffer | null; removed: number }>`
+        WITH boundary AS (
+          SELECT tx_id FROM mempool_tx_deltas WHERE ${remaining}
+          ORDER BY tx_id LIMIT 1 OFFSET ${SWEEP_PAGE_SIZE - 1}
+        ), deleted AS (
+          DELETE FROM mempool_tx_deltas AS delta
+          WHERE ${remaining} AND tx_id <= COALESCE(
+            (SELECT tx_id FROM boundary),
+            (SELECT tx_id FROM mempool_tx_deltas ORDER BY tx_id DESC LIMIT 1)
+          )
+          AND NOT EXISTS (
+            SELECT 1 FROM mempool
+            WHERE tx_id = delta.tx_id AND included_by IS NULL
+          )
+          AND NOT EXISTS (
+            SELECT 1 FROM processed_mempool
+            WHERE tx_id = delta.tx_id AND included_by IS NULL
+          )
+          RETURNING 1
+        )
+        SELECT (SELECT tx_id FROM boundary) AS next_id,
+               COUNT(*)::int AS removed FROM deleted`;
+      after = page!.next_id;
+      count += page!.removed;
+    } while (after !== null);
+    return count;
   }).pipe(
     Effect.withLogSpan(`deleteOrphans ${tableName}`),
     sqlErrorToDatabaseError(tableName, "Failed to delete orphan tx deltas"),

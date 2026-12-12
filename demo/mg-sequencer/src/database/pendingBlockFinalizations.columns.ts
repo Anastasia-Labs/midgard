@@ -13,14 +13,6 @@ export const withdrawalsTableName = "pending_block_finalization_withdrawals";
 
 export const txsTableName = "pending_block_finalization_txs";
 
-export const transitionTraceTableName =
-  "pending_block_finalization_transition_trace";
-
-export const eventToStepTableName = "pending_block_finalization_event_to_step";
-
-export const validationTracesTableName =
-  "pending_block_finalization_validation_traces";
-
 export enum Columns {
   HEADER_HASH = "header_hash",
   HEADER_CBOR = "header_cbor",
@@ -50,16 +42,13 @@ export enum Columns {
   EXPECTED_WITHDRAWALS_ROOT = "expected_withdrawals_root",
   EXPECTED_TRANSITION_TRACE_ROOT = "expected_transition_trace_root",
   EXPECTED_EVENT_TO_STEP_ROOT = "expected_event_to_step_root",
-  EXPECTED_VALIDATION_TRACES_ROOT = "expected_validation_traces_root",
   EXPECTED_WITHDRAWAL_COUNT = "expected_withdrawal_count",
   EXPECTED_FORCED_TRANSACTION_COUNT = "expected_forced_transaction_count",
   EXPECTED_L2_TRANSACTION_COUNT = "expected_l2_transaction_count",
   EXPECTED_DEPOSIT_COUNT = "expected_deposit_count",
   EXPECTED_TOTAL_EVENT_COUNT = "expected_total_event_count",
   EXPECTED_TRANSITION_STEP_COUNT = "expected_transition_step_count",
-  EXPECTED_VALIDATION_TRACE_COUNT = "expected_validation_trace_count",
-  LEDGER_DELTA_SPENT = "ledger_delta_spent",
-  LEDGER_DELTA_PRODUCED = "ledger_delta_produced",
+  LEDGER_DELTA = "ledger_delta",
   MPF_OWNER_SCHEMA = "mpf_owner_schema",
   MPF_OWNER_BINARY_SHA256 = "mpf_owner_binary_sha256",
   MPF_REPLAY_BASE_ROOT = "mpf_replay_base_root",
@@ -128,16 +117,13 @@ export type Row = {
   [Columns.EXPECTED_WITHDRAWALS_ROOT]: string;
   [Columns.EXPECTED_TRANSITION_TRACE_ROOT]: string;
   [Columns.EXPECTED_EVENT_TO_STEP_ROOT]: string;
-  [Columns.EXPECTED_VALIDATION_TRACES_ROOT]: string;
   [Columns.EXPECTED_WITHDRAWAL_COUNT]: bigint;
   [Columns.EXPECTED_FORCED_TRANSACTION_COUNT]: bigint;
   [Columns.EXPECTED_L2_TRANSACTION_COUNT]: bigint;
   [Columns.EXPECTED_DEPOSIT_COUNT]: bigint;
   [Columns.EXPECTED_TOTAL_EVENT_COUNT]: bigint;
   [Columns.EXPECTED_TRANSITION_STEP_COUNT]: bigint;
-  [Columns.EXPECTED_VALIDATION_TRACE_COUNT]: bigint;
-  [Columns.LEDGER_DELTA_SPENT]: unknown;
-  [Columns.LEDGER_DELTA_PRODUCED]: unknown;
+  [Columns.LEDGER_DELTA]: Buffer;
   [Columns.MPF_OWNER_SCHEMA]?: number | null;
   [Columns.MPF_OWNER_BINARY_SHA256]?: Buffer | null;
   [Columns.MPF_REPLAY_BASE_ROOT]?: Buffer | null;
@@ -167,7 +153,6 @@ export type RawRow = Omit<
   | Columns.EXPECTED_DEPOSIT_COUNT
   | Columns.EXPECTED_TOTAL_EVENT_COUNT
   | Columns.EXPECTED_TRANSITION_STEP_COUNT
-  | Columns.EXPECTED_VALIDATION_TRACE_COUNT
   | Columns.MPF_OWNER_SCHEMA
   | Columns.MPF_REPLAY_EVENT_COUNT
 > & {
@@ -177,7 +162,6 @@ export type RawRow = Omit<
   [Columns.EXPECTED_DEPOSIT_COUNT]: PgBigInt;
   [Columns.EXPECTED_TOTAL_EVENT_COUNT]: PgBigInt;
   [Columns.EXPECTED_TRANSITION_STEP_COUNT]: PgBigInt;
-  [Columns.EXPECTED_VALIDATION_TRACE_COUNT]: PgBigInt;
   [Columns.MPF_OWNER_SCHEMA]?: PgBigInt | null;
   [Columns.MPF_REPLAY_EVENT_COUNT]?: PgBigInt | null;
 };
@@ -206,11 +190,6 @@ export type WithdrawalMemberRecord = MemberRecord & {
 export type UtxoInput = {
   [UtxoColumns.OUTREF]: Buffer;
   [UtxoColumns.OUTPUT]: Buffer;
-};
-
-export type RetainedRootMemberInput = {
-  readonly keyCbor: Buffer;
-  readonly valueCbor: Buffer;
 };
 
 const toBigInt = (value: PgBigInt): bigint =>
@@ -246,9 +225,6 @@ export const normalizeRow = (row: RawRow): Row => ({
   ),
   [Columns.EXPECTED_TRANSITION_STEP_COUNT]: toBigInt(
     row[Columns.EXPECTED_TRANSITION_STEP_COUNT],
-  ),
-  [Columns.EXPECTED_VALIDATION_TRACE_COUNT]: toBigInt(
-    row[Columns.EXPECTED_VALIDATION_TRACE_COUNT],
   ),
   [Columns.MPF_OWNER_SCHEMA]: toSafeNumber(row[Columns.MPF_OWNER_SCHEMA]),
   [Columns.MPF_REPLAY_EVENT_COUNT]: toSafeNumber(

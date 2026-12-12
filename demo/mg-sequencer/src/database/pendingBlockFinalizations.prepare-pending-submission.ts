@@ -11,20 +11,13 @@ import * as DepositsDB from "./deposits.js";
 import * as ForcedTransactionsDB from "./forcedTransactions.js";
 import {
   Columns,
-  eventToStepTableName,
-  forcedTransactionsTableName,
   PENDING_BLOCK_FINALIZATION_VERSION,
   PendingBlockFinalizationReplayKind,
   type Row,
   tableName,
-  transitionTraceTableName,
-  txsTableName,
-  UtxoColumns,
-  validationTracesTableName,
 } from "./pendingBlockFinalizations.columns.js";
 import {
   forcedTransactionMemberEntry,
-  retainedRootMemberEntry,
   withdrawalMemberEntry,
 } from "./pendingBlockFinalizations.decode-pending-block-finalization-row.js";
 import {
@@ -36,7 +29,8 @@ import { holdMutationLease } from "./pendingBlockFinalizations.hold-mutation-lea
 import { withdrawalMemberToAssignment } from "./pendingBlockFinalizations.housekeeping.js";
 import {
   insertPendingDepositMembers,
-  insertPendingStandardMembers,
+  insertPendingForcedTransactionMembers,
+  insertPendingTxMembers,
   insertPendingWithdrawalMembers,
 } from "./pendingBlockFinalizations.insert-members.js";
 import {
@@ -47,16 +41,16 @@ import {
 } from "./pendingBlockFinalizations.parse-ledger-delta.js";
 import {
   assertSameIdSet,
+  compressJournalBytes,
   depositMemberEntry,
+  encodeLedgerDelta,
   parsePendingBlockFinalization,
-  txMemberEntry,
 } from "./pendingBlockFinalizations.parse-pending-block-finalization.js";
 import {
   deadHeader,
   notAppliedOrFolded,
 } from "./pendingBlockFinalizations.status-sql.js";
 import { DatabaseError, sqlErrorToDatabaseError } from "./utils/common.js";
-import * as TxTable from "./utils/tx.js";
 import * as WithdrawalsDB from "./withdrawals.js";
 
 export const preparePendingSubmission = (
@@ -79,66 +73,74 @@ export const preparePendingSubmission = (
 ): Effect.Effect<PreparedPendingSubmission, DatabaseError, Database> =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
-    const pendingV1 = yield* Effect.try({
-      try: () => {
-        const pending = parsePendingBlockFinalization({
-          version: PENDING_BLOCK_FINALIZATION_VERSION,
-          metadata: input.metadata,
-          replay:
-            input.nativeMpfReplay === undefined
-              ? {
-                  kind: PendingBlockFinalizationReplayKind.LedgerDelta,
-                  ledgerDelta: input.ledgerDelta,
-                }
-              : {
-                  kind: PendingBlockFinalizationReplayKind.LedgerDeltaWithNativeMpf,
-                  ledgerDelta: input.ledgerDelta,
-                  nativeMpfReplay: input.nativeMpfReplay,
-                },
-        });
-        exactBytes(
-          input.headerHash,
-          "PendingBlockFinalizationV1 headerHash",
-          28,
-        );
-        exactBytes(input.headerCbor, "PendingBlockFinalizationV1 headerCbor");
-        const blockEndTime = exactDate(
-          input.blockEndTime,
-          "PendingBlockFinalizationV1 blockEndTime",
-        );
-        if (
-          blockEndTime.getTime() <= pending.metadata.blockStartTime.getTime()
-        ) {
-          throw new Error(
-            "PendingBlockFinalizationV1 block window must be increasing",
+    const { metadata, nativeMpfReplay, ledgerDelta, eventLog } =
+      yield* Effect.try({
+        try: () => {
+          const pending = parsePendingBlockFinalization({
+            version: PENDING_BLOCK_FINALIZATION_VERSION,
+            metadata: input.metadata,
+            replay:
+              input.nativeMpfReplay === undefined
+                ? {
+                    kind: PendingBlockFinalizationReplayKind.LedgerDelta,
+                    ledgerDelta: input.ledgerDelta,
+                  }
+                : {
+                    kind: PendingBlockFinalizationReplayKind.LedgerDeltaWithNativeMpf,
+                    ledgerDelta: input.ledgerDelta,
+                    nativeMpfReplay: input.nativeMpfReplay,
+                  },
+          });
+          exactBytes(
+            input.headerHash,
+            "PendingBlockFinalizationV1 headerHash",
+            28,
           );
-        }
-        const blockTime = exactDate(
-          input.blockTime,
-          "PendingBlockFinalizationV1 blockTime",
-        );
-        if (blockTime.getTime() < blockEndTime.getTime()) {
-          throw new Error(
-            "PendingBlockFinalizationV1 block time must not precede the block end",
+          exactBytes(input.headerCbor, "PendingBlockFinalizationV1 headerCbor");
+          const blockEndTime = exactDate(
+            input.blockEndTime,
+            "PendingBlockFinalizationV1 blockEndTime",
           );
-        }
-        return pending;
-      },
-      catch: (cause) =>
-        new DatabaseError({
-          table: tableName,
-          message:
-            "Refusing to prepare a non-canonical PendingBlockFinalizationV1",
-          cause,
-        }),
-    });
-    const metadata = pendingV1.metadata;
-    const ledgerDelta = pendingV1.replay.ledgerDelta;
-    const nativeMpfReplay =
-      pendingV1.replay.kind ===
-      PendingBlockFinalizationReplayKind.LedgerDeltaWithNativeMpf
-        ? pendingV1.replay.nativeMpfReplay
-        : undefined;
+          if (
+            blockEndTime.getTime() <= pending.metadata.blockStartTime.getTime()
+          ) {
+            throw new Error(
+              "PendingBlockFinalizationV1 block window must be increasing",
+            );
+          }
+          const blockTime = exactDate(
+            input.blockTime,
+            "PendingBlockFinalizationV1 blockTime",
+          );
+          if (blockTime.getTime() < blockEndTime.getTime()) {
+            throw new Error(
+              "PendingBlockFinalizationV1 block time must not precede the block end",
+            );
+          }
+          // Serialize before acquiring the follower write gate.
+          const nativeMpfReplay =
+            pending.replay.kind ===
+            PendingBlockFinalizationReplayKind.LedgerDeltaWithNativeMpf
+              ? pending.replay.nativeMpfReplay
+              : undefined;
+          return {
+            metadata: pending.metadata,
+            nativeMpfReplay,
+            ledgerDelta: encodeLedgerDelta(pending.replay.ledgerDelta),
+            eventLog:
+              nativeMpfReplay === undefined
+                ? null
+                : compressJournalBytes(nativeMpfReplay.eventLog),
+          };
+        },
+        catch: (cause) =>
+          new DatabaseError({
+            table: tableName,
+            message:
+              "Refusing to prepare a non-canonical PendingBlockFinalizationV1",
+            cause,
+          }),
+      });
     yield* assertSameIdSet(
       tableName,
       "deposit",
@@ -159,12 +161,6 @@ export const preparePendingSubmission = (
       input.withdrawalEventIds,
       input.withdrawalEntries.map((entry) => entry[WithdrawalsDB.Columns.ID]),
     );
-    yield* assertSameIdSet(
-      tableName,
-      "mempool tx",
-      input.mempoolTxIds,
-      input.mempoolTxs.map((entry) => entry[TxTable.Columns.TX_ID]),
-    );
     const depositMembers = input.depositEntries.map((entry, ordinal) =>
       depositMemberEntry(input.headerHash, entry, ordinal),
     );
@@ -178,42 +174,10 @@ export const preparePendingSubmission = (
       (entry, ordinal) =>
         withdrawalMemberEntry(input.headerHash, entry, ordinal),
     );
-    const txMembers = input.mempoolTxs.map((entry, ordinal) =>
-      txMemberEntry(
-        input.headerHash,
-        entry,
-        ordinal,
-        input.mempoolTxSourceTable,
-      ),
-    );
-    const transitionTraceMembers = input.transitionTraceMembers.map(
-      (entry, ordinal) =>
-        retainedRootMemberEntry({
-          headerHash: input.headerHash,
-          entry,
-          ordinal,
-          sourceTable: transitionTraceTableName,
-          blockEndTime: input.blockEndTime,
-        }),
-    );
-    const eventToStepMembers = input.eventToStepMembers.map((entry, ordinal) =>
-      retainedRootMemberEntry({
-        headerHash: input.headerHash,
-        entry,
-        ordinal,
-        sourceTable: eventToStepTableName,
-        blockEndTime: input.blockEndTime,
-      }),
-    );
-    const validationTraceMembers = input.validationTraceMembers.map(
-      (entry, ordinal) =>
-        retainedRootMemberEntry({
-          headerHash: input.headerHash,
-          entry,
-          ordinal,
-          sourceTable: validationTracesTableName,
-          blockEndTime: input.blockEndTime,
-        }),
+    const insertTxs = insertPendingTxMembers(
+      sql,
+      input.headerHash,
+      input.mempoolTxs,
     );
     return yield* withFollowerWrite(
       Effect.gen(function* () {
@@ -290,8 +254,11 @@ export const preparePendingSubmission = (
         yield* sql`INSERT INTO ${sql(tableName)} ${sql.insert({
           [Columns.HEADER_HASH]: input.headerHash,
           [Columns.HEADER_CBOR]: input.headerCbor,
-          [Columns.FORMAT_VERSION]: pendingV1.version,
-          [Columns.REPLAY_KIND]: pendingV1.replay.kind,
+          [Columns.FORMAT_VERSION]: PENDING_BLOCK_FINALIZATION_VERSION,
+          [Columns.REPLAY_KIND]:
+            nativeMpfReplay === undefined
+              ? PendingBlockFinalizationReplayKind.LedgerDelta
+              : PendingBlockFinalizationReplayKind.LedgerDeltaWithNativeMpf,
           [Columns.HUB_ORACLE_POLICY_ID]: metadata.hubOraclePolicyId,
           [Columns.CONSENSUS_PROFILE_ID]: metadata.consensusProfileId,
           [Columns.PREPARED_TX_HASH]: input.preparedTxHash ?? null,
@@ -324,8 +291,6 @@ export const preparePendingSubmission = (
             metadata.expectedRoots.transitionTraceRoot,
           [Columns.EXPECTED_EVENT_TO_STEP_ROOT]:
             metadata.expectedRoots.eventToStepRoot,
-          [Columns.EXPECTED_VALIDATION_TRACES_ROOT]:
-            metadata.expectedRoots.validationTracesRoot,
           [Columns.EXPECTED_WITHDRAWAL_COUNT]:
             metadata.expectedCounts.withdrawalCount,
           [Columns.EXPECTED_FORCED_TRANSACTION_COUNT]:
@@ -338,51 +303,26 @@ export const preparePendingSubmission = (
             metadata.expectedCounts.totalEventCount,
           [Columns.EXPECTED_TRANSITION_STEP_COUNT]:
             metadata.expectedCounts.transitionStepCount,
-          [Columns.EXPECTED_VALIDATION_TRACE_COUNT]:
-            metadata.expectedCounts.validationTraceCount,
-          [Columns.LEDGER_DELTA_SPENT]: JSON.stringify(
-            input.ledgerDelta.spent.map((outref) => outref.toString("hex")),
-          ),
-          [Columns.LEDGER_DELTA_PRODUCED]: JSON.stringify(
-            ledgerDelta.produced.map((entry) => ({
-              outref: entry[UtxoColumns.OUTREF].toString("hex"),
-              output: entry[UtxoColumns.OUTPUT].toString("hex"),
-            })),
-          ),
+          [Columns.LEDGER_DELTA]: ledgerDelta,
           [Columns.MPF_OWNER_SCHEMA]: nativeMpfReplay?.schema ?? null,
           [Columns.MPF_OWNER_BINARY_SHA256]:
             nativeMpfReplay?.ownerBinarySha256 ?? null,
           [Columns.MPF_REPLAY_BASE_ROOT]: nativeMpfReplay?.baseRoot ?? null,
           [Columns.MPF_REPLAY_CANDIDATE_ROOT]:
             nativeMpfReplay?.candidateRoot ?? null,
-          [Columns.MPF_REPLAY_EVENT_LOG]: nativeMpfReplay?.eventLog ?? null,
+          [Columns.MPF_REPLAY_EVENT_LOG]: eventLog,
           [Columns.MPF_REPLAY_EVENT_LOG_DIGEST]:
             nativeMpfReplay?.eventLogDigest ?? null,
           [Columns.MPF_REPLAY_EVENT_ROOTS]: nativeMpfReplay?.eventRoots ?? null,
           [Columns.MPF_REPLAY_EVENT_COUNT]: nativeMpfReplay?.eventCount ?? null,
         })}`;
         yield* insertPendingDepositMembers(depositMembers, candidateHistory);
-        yield* insertPendingStandardMembers(
-          forcedTransactionsTableName,
-          forcedTransactionMembers,
-        );
+        yield* insertPendingForcedTransactionMembers(forcedTransactionMembers);
         yield* insertPendingWithdrawalMembers(
           withdrawalMembers,
           candidateHistory,
         );
-        yield* insertPendingStandardMembers(txsTableName, txMembers);
-        yield* insertPendingStandardMembers(
-          transitionTraceTableName,
-          transitionTraceMembers,
-        );
-        yield* insertPendingStandardMembers(
-          eventToStepTableName,
-          eventToStepMembers,
-        );
-        yield* insertPendingStandardMembers(
-          validationTracesTableName,
-          validationTraceMembers,
-        );
+        yield* insertTxs;
         return { kind: "prepared" as const };
       }),
     );

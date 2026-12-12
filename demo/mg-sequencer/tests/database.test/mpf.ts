@@ -237,7 +237,6 @@ export const registerMpfTests = () => {
                       withdrawalsRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
                       transitionTraceRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
                       eventToStepRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
-                      validationTracesRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
                     },
                     expectedCounts: {
                       withdrawalCount: 0n,
@@ -246,7 +245,6 @@ export const registerMpfTests = () => {
                       depositCount: 0n,
                       totalEventCount: 0n,
                       transitionStepCount: 0n,
-                      validationTraceCount: 0n,
                     },
                   },
                   blockEndTime: new Date(index * 2_000 + 1_000),
@@ -257,12 +255,7 @@ export const registerMpfTests = () => {
                   forcedTransactionEntries: [],
                   withdrawalEventIds: [],
                   withdrawalEntries: [],
-                  mempoolTxIds: [],
                   mempoolTxs: [],
-                  mempoolTxSourceTable: "none",
-                  transitionTraceMembers: [],
-                  eventToStepMembers: [],
-                  validationTraceMembers: [],
                   ledgerDelta: {
                     spent,
                     produced: produced.map((item) => ({

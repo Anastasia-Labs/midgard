@@ -77,24 +77,6 @@ against the tree on 2026-11-23. Mistakes that make a test _wrong_ rather than in
   `vitest run` still shares the checkout's family; nothing detects two raw
   runs sharing a shard.
 
-### `synchronous_commit` is an environment difference, not a flake
-
-- **Symptom:** a `SHOW synchronous_commit` assertion reads `off`
-  (`demo/mg-sequencer/tests/database.test/ledger.ts`). It is red on
-  every run on one server and green in CI.
-- **Mechanism:** the assertion proves the write-behind's
-  `SET LOCAL synchronous_commit = off`
-  (`demo/mg-sequencer/src/services/write-behind.make-write-behind.ts`)
-  stays transaction-local. It needs the session default to be `on`. Global
-  setup sets it per shard (`createShard` in
-  `demo/mg-sequencer/tests/global-setup.ts`) and
-  `scripts/start-test-postgres.sh` starts the server with it on; a database
-  that skipped global setup takes the server's default.
-- **Fix:** run through global setup, or start the server with
-  `scripts/start-test-postgres.sh`, which leaves an existing server on the
-  port untouched (the script's header). Do not change the
-  assertion. `[runtime: createShard in demo/mg-sequencer/tests/global-setup.ts]`
-
 ## Resources
 
 ### wasm linear memory

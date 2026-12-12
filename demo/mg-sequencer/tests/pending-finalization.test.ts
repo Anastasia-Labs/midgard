@@ -33,7 +33,6 @@ const metadata =
       withdrawalsRoot: ROOT,
       transitionTraceRoot: ROOT,
       eventToStepRoot: ROOT,
-      validationTracesRoot: ROOT,
     },
     expectedCounts: {
       withdrawalCount: 0n,
@@ -42,7 +41,6 @@ const metadata =
       depositCount: 0n,
       totalEventCount: 0n,
       transitionStepCount: 0n,
-      validationTraceCount: 0n,
     },
   });
 

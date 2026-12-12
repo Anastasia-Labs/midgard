@@ -101,6 +101,7 @@ import {
 } from "./replay-outcome-hold.js";
 import { processRow, rollBackRows } from "./settlements.js";
 import {
+  hasPendingRebase,
   type LandedBlockHead,
   type LandedBlockRow,
   retrieveHeads,
@@ -436,7 +437,7 @@ const run = <R>(
       if (refolded.kind === "held") holds.push(refolded.hold);
     }
     yield* settleMerges(ports, queue.view, root, point, history, options);
-    if (rebaseNeeded(yield* retrieveHeads)) {
+    if (yield* hasPendingRebase) {
       const held = yield* ports.rebase(
         "Landed blocks changed what the working ledger must hold",
       );

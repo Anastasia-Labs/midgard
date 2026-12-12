@@ -1,6 +1,6 @@
 /**
- * The write that makes a validated transaction accepted: its `mempool` row
- * and its ledger effects, in one transaction.
+ * Admission writes the mempool row, ledger effects and cached delta
+ * together in one transaction.
  */
 import { SqlClient } from "@effect/sql";
 import type { PgClient } from "@effect/sql-pg/PgClient";
@@ -8,11 +8,11 @@ import { Effect } from "effect";
 
 import { Database } from "../services/database.js";
 import { withFollowerWrite } from "../services/follower-write-gate.js";
-import { WriteBehind } from "../services/write-behind.service.js";
 import { ProcessedTx } from "../utils.js";
 import * as DepositsDB from "./deposits.js";
 import * as MempoolDB from "./mempool.js";
 import * as MempoolLedgerDB from "./mempoolLedger.js";
+import * as MempoolTxDeltasDB from "./mempoolTxDeltas.js";
 import { DatabaseError, sqlErrorToDatabaseError } from "./utils/common.js";
 import { byteaArray } from "./utils/statement-size.js";
 
@@ -20,8 +20,7 @@ export type AcceptedTx = {
   readonly tx: ProcessedTx;
   /** `peer` for a tx another operator forwarded. */
   readonly submitSource: "native" | "peer";
-  /** The tx's commit material (`mpf/commit-material.ts`), kept with its
-   * delta for the block commit. */
+  /** The accepted material (`mpf/commit-material.ts`) for block commit. */
   readonly material?: Buffer;
 };
 
@@ -40,31 +39,60 @@ type AcceptCounts = {
  */
 export const acceptTxs = (
   accepted: readonly AcceptedTx[],
-): Effect.Effect<void, DatabaseError, Database | WriteBehind> =>
+): Effect.Effect<void, DatabaseError, Database> =>
   Effect.gen(function* () {
     if (accepted.length === 0) return;
     const processedTxs = accepted.map(({ tx }) => tx);
     const sql = yield* SqlClient.SqlClient;
     const pg = sql as PgClient;
     const { produced, spent } = MempoolDB.compactLedgerEffects(processedTxs);
+    // Keep each transaction's full delta even when the batch spends one
+    // of its own outputs. Only the ledger write uses the net effects.
+    const ids = byteaArray(
+      sql,
+      processedTxs.map((tx) => tx.txId),
+    );
+    const bodies = byteaArray(
+      sql,
+      processedTxs.map((tx) => tx.txCbor),
+    );
+    const sources = pg.array(accepted.map((entry) => entry.submitSource));
+    const spentCbor = byteaArray(
+      sql,
+      processedTxs.map((tx) => MempoolTxDeltasDB.encodeSpentCbor(tx.spent)),
+    );
+    const producedCbor = byteaArray(
+      sql,
+      processedTxs.map((tx) =>
+        MempoolTxDeltasDB.encodeProducedCbor(tx.produced),
+      ),
+    );
+    const material = byteaArray(
+      sql,
+      accepted.map((entry) => entry.material ?? null),
+    );
     yield* withFollowerWrite(
       Effect.gen(function* () {
         const [counts] = yield* sql<AcceptCounts>`
           WITH mempool_insert AS (
             INSERT INTO ${sql(MempoolDB.tableName)} (tx_id, tx, submit_source)
-            SELECT accepted.tx_id, accepted.tx, accepted.submit_source
+            SELECT tx_id, tx, submit_source
             FROM unnest(
-              ${byteaArray(
-                sql,
-                processedTxs.map((tx) => tx.txId),
-              )}::bytea[],
-              ${byteaArray(
-                sql,
-                processedTxs.map((tx) => tx.txCbor),
-              )}::bytea[],
-              ${pg.array(accepted.map(({ submitSource }) => submitSource))}::text[]
-            ) WITH ORDINALITY AS accepted(tx_id, tx, submit_source, ordinal)
-            ORDER BY accepted.ordinal
+              ${ids}::bytea[], ${bodies}::bytea[], ${sources}::text[]
+            ) WITH ORDINALITY AS batch(tx_id, tx, submit_source, ordinal)
+            ORDER BY ordinal
+          ),
+          delta_upsert AS (
+            INSERT INTO ${sql(MempoolTxDeltasDB.tableName)}
+              (tx_id, spent_cbor, produced_cbor, material)
+            SELECT * FROM unnest(
+              ${ids}::bytea[], ${spentCbor}::bytea[],
+              ${producedCbor}::bytea[], ${material}::bytea[]
+            )
+            ON CONFLICT (tx_id) DO UPDATE SET
+              spent_cbor = EXCLUDED.spent_cbor,
+              produced_cbor = EXCLUDED.produced_cbor,
+              material = EXCLUDED.material
           ),
           produced_insert AS (
             INSERT INTO ${sql(MempoolLedgerDB.tableName)} (
@@ -134,13 +162,6 @@ export const acceptTxs = (
             }),
           );
       }),
-    );
-    const writeBehind = yield* WriteBehind;
-    yield* writeBehind.enqueueTxDeltas(
-      accepted.map(({ tx, material }) => ({
-        ...MempoolDB.toTxDelta(tx),
-        material,
-      })),
     );
   }).pipe(
     sqlErrorToDatabaseError(

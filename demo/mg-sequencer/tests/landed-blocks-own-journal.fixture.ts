@@ -1,9 +1,8 @@
 /**
  * An own block's journal as commit submission prepares it: one
  * Midgard-native transaction from the mempool and, if given, one classified
- * withdrawal and one deposit, with a transition step per event and the transaction's
- * validation trace, under the hash of a header whose roots and counts
- * commit them, so the block's DA payload builds.
+ * withdrawal and one deposit, with one transition and event index per event.
+ * The journal's header commits to the members used to build the DA payload.
  */
 import {
   computeHash32,
@@ -22,7 +21,6 @@ import { Effect } from "effect";
 
 import {
   DepositsDB,
-  MempoolDB,
   type PendingBlockFinalizationsDB,
   WithdrawalsDB,
 } from "../src/database/index.js";
@@ -109,7 +107,6 @@ export const ownJournal = async (
   const events = 1 + withdrawals.length + deposits.length;
   const transitionTraceMembers = retained(0x01, events);
   const eventToStepMembers = retained(0x02, events);
-  const validationTraceMembers = retained(0x03, 1);
   const roots = {
     transactionsRoot: await rootOf(SDK.ROOT_DOMAINS.transactionsV1, [
       [tx.id, encodeTransactionRootValue(tx.cbor)],
@@ -144,14 +141,6 @@ export const ownJournal = async (
     totalEventCount: BigInt(events),
     transitionStepCount: BigInt(events),
   };
-  // The header pins the validation-trace pair to the empty tree; the
-  // journal keeps the built members.
-  const validation = {
-    validationTracesRoot: await rootOf(
-      SDK.ROOT_DOMAINS.validationTraces,
-      pairs(validationTraceMembers),
-    ),
-  };
   const header = {
     ...(LucidData.from(
       draft.headerCbor.toString("hex"),
@@ -178,12 +167,10 @@ export const ownJournal = async (
         expectedRoots: {
           ...draft.metadata.expectedRoots,
           ...roots,
-          ...validation,
         },
         expectedCounts: {
           ...draft.metadata.expectedCounts,
           ...counts,
-          validationTraceCount: 1n,
         },
       },
       withdrawalEventIds: withdrawals.map(
@@ -192,18 +179,12 @@ export const ownJournal = async (
       withdrawalEntries: withdrawals,
       depositEventIds: deposits.map((entry) => entry[DepositsDB.Columns.ID]),
       depositEntries: deposits,
-      mempoolTxIds: [tx.id],
       mempoolTxs: [
         {
           [TxColumns.TX_ID]: tx.id,
-          [TxColumns.TX]: tx.cbor,
           [TxColumns.TIMESTAMPTZ]: draft.blockEndTime,
         },
       ],
-      mempoolTxSourceTable: MempoolDB.tableName,
-      transitionTraceMembers,
-      eventToStepMembers,
-      validationTraceMembers,
     },
   };
 };

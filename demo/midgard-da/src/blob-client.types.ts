@@ -2,7 +2,10 @@ import type { DaEntry } from "@al-ft/midgard-core/da-blob";
 import type { GossipSub } from "@libp2p/gossipsub";
 import type { Libp2p } from "@libp2p/interface";
 
-import type { DaBlobClientTransaction } from "./blob-client.book.js";
+import type {
+  DaBlobClientTransaction,
+  DaTransactionCut,
+} from "./blob-client.book.js";
 import type { DaBlobClientMember } from "./blob-client.connections.js";
 import type { DaBlobClientProof } from "./blob-client.proof.js";
 import type { DaTimer } from "./blob-net.kept-connection.js";
@@ -71,10 +74,14 @@ export type DaBlobClientHealth = {
 };
 
 export type DaBlobClient = {
+  /** Abandon the unsealed offers of a terminated commit worker. */
+  discardSelection(): Promise<void>;
   /** Selected transactions, in block construction order. */
   accept(transactions: readonly DaBlobClientTransaction[]): Promise<void>;
   /** Closes the open blob where a block is expected to end. */
   mark(): Promise<void>;
+  /** Reads the closed transaction cuts without retiring the selection. */
+  transactionCuts(): readonly DaTransactionCut[];
   /** Stable transition steps paired with their event-to-step entries, in
    * the order used at seal. The last batch closes the partial trace blob. */
   trace(entries: readonly DaEntry[], final: boolean): Promise<void>;

@@ -2,7 +2,6 @@
  * Transition-trace source events and their event keys.
  */
 
-import { encodeTransitionEventKeyCbor } from "@al-ft/midgard-fault-proofs/block-replay";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import { Data as LucidData } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
@@ -32,15 +31,6 @@ export type RetainedEventToStepMember = {
   readonly keyCbor: Buffer;
   readonly valueCbor: Buffer;
   readonly value: SDK.EventToStepValue;
-};
-
-export type ValidationTraceTransactionInput = {
-  readonly eventKey: SDK.EventKey;
-  readonly canonicalTransactionCbor: Buffer;
-  readonly sourceKind: "normal" | "forced";
-  readonly verdict: "accepted" | "rejected";
-  /** The exact reason the transaction's verdict records; null when accepted. */
-  readonly rejectionReason: SDK.RejectionReason | null;
 };
 
 const outputReferenceFromCbor = (
@@ -101,15 +91,3 @@ export const depositTraceEventKey = (
 export const l2TransactionTraceEventKey = (txHash: Buffer): SDK.EventKey => ({
   L2TransactionEventKey: { tx_id: txHash.toString("hex") },
 });
-
-export const eventKeyCbor = (
-  eventKey: SDK.EventKey,
-): Effect.Effect<Buffer, MpfError> =>
-  Effect.try({
-    try: () => encodeTransitionEventKeyCbor(eventKey),
-    catch: (cause) =>
-      MpfError.rootBuild(
-        "transition trace",
-        new Error("Failed to encode transition event key", { cause }),
-      ),
-  });

@@ -23,17 +23,14 @@ import {
   insertRow,
   type LandedBlockHead,
   type LandedBlockRow,
-  rowsOf,
   setState,
 } from "./store.js";
 
 /** Marks the pending-table rows each block in `rows` includes. */
-export const markRows = (
-  rows: readonly Pick<LandedBlockRow, "headerHash" | "txIds">[],
-) =>
+export const markRows = (rows: readonly LandedBlockHead[]) =>
   Effect.forEach(
     rows,
-    (row) => MempoolInclusionsDB.markIncluded(row.headerHash, row.txIds),
+    (row) => MempoolInclusionsDB.markIncluded(row.headerHash),
     { discard: true },
   );
 
@@ -50,7 +47,8 @@ export const processRow = (
   Effect.gen(function* () {
     yield* insertRow(row);
     if (named !== undefined) yield* recordNamedEvents(named, divergences);
-    yield* markRows([row]);
+    if (row.txIds.length > 0)
+      yield* MempoolInclusionsDB.markIncluded(row.headerHash);
     if (checks !== undefined)
       yield* ImportChecksDB.recordChecks(
         row.headerHash,
@@ -86,5 +84,5 @@ export const rollBackRows = (
       relands.map((row) => row.headerHash),
       "processed",
     );
-    yield* markRows(yield* rowsOf(relands));
+    yield* markRows(relands);
   });

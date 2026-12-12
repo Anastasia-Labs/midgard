@@ -1,11 +1,9 @@
 import { MIDGARD_CONSENSUS_LIMITS } from "@al-ft/midgard-core/consensus-profile";
+import { encodeTransitionEventKeyCbor } from "@al-ft/midgard-fault-proofs/block-replay";
 import { Effect } from "effect";
 
 import { MpfError } from "./errors.js";
-import {
-  eventKeyCbor,
-  type TransitionTraceSourceEvent,
-} from "./trace-events.js";
+import type { TransitionTraceSourceEvent } from "./trace-events.js";
 import { assertCanonicalTransitionPhaseOrder } from "./transition-trace.apply-trace-ledger-ops-to-mpf.js";
 
 export const validateTransitionTraceSourceEvents = ({
@@ -117,24 +115,22 @@ export const validateTransitionTraceSourceEvents = ({
         ),
       );
     }
-    const eventKeyCbors: Buffer[] = [];
-    const seenEventKeys = new Set<string>();
-    for (const [index, event] of sourceEvents.entries()) {
-      const keyCbor = yield* eventKeyCbor(event.eventKey);
-      const fingerprint = keyCbor.toString("hex");
-      if (seenEventKeys.has(fingerprint)) {
-        return yield* Effect.fail(
-          MpfError.rootBuild(
-            "transition trace",
-            new Error(
+    const eventKeyCbors = yield* Effect.try({
+      try: () => {
+        const seen = new Set<string>();
+        return sourceEvents.map(({ eventKey }, index) => {
+          const key = encodeTransitionEventKeyCbor(eventKey);
+          const fingerprint = key.toString("hex");
+          if (seen.has(fingerprint))
+            throw new Error(
               `Duplicate source event key at source index ${index.toString()}: ${fingerprint}`,
-            ),
-          ),
-        );
-      }
-      seenEventKeys.add(fingerprint);
-      eventKeyCbors.push(keyCbor);
-    }
+            );
+          seen.add(fingerprint);
+          return key;
+        });
+      },
+      catch: (cause) => MpfError.rootBuild("transition trace", cause),
+    });
     yield* assertCanonicalTransitionPhaseOrder(sourceEvents);
     return { totalEventCount, eventKeyCbors };
   });

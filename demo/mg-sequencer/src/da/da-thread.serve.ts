@@ -3,6 +3,7 @@ import type { DaBlobClient } from "@al-ft/midgard-da/blob-client";
 import { Effect } from "effect";
 import { isMarkedAsUntransferable, type MessagePort } from "worker_threads";
 
+import { unpackSealBlock } from "./da-thread.block.js";
 import type {
   DaFetchBlock,
   DaFetchReply,
@@ -41,30 +42,53 @@ const daSealFailure = (error: unknown): DaSealFailure =>
 const serveSealPort = (
   port: MessagePort,
   client: DaBlobClient,
+  selection: { owner?: MessagePort },
   fetchBlock?: DaFetchBlock,
 ): void => {
   // A seal always has the complete block. A missed early offer costs an
   // upload and must not fail the round or let later batches overtake it.
   let offered = Promise.resolve();
+  let started = false;
+  const discard = () => {
+    delete selection.owner;
+    void client
+      .discardSelection()
+      .catch((error: unknown) =>
+        logWarning(`DA thread: discarding offers failed: ${String(error)}`),
+      );
+  };
   const inFlight = new Map<number, AbortController>();
   const reply = (message: DaSealReply): void => {
     port.postMessage(message);
   };
   port.on("message", (request: DaSealRequest | DaFetchRequest) => {
     if (request.type === "selected" || request.type === "trace") {
+      if (!started) {
+        // A replacement port can start before the old close event arrives.
+        if (selection.owner !== undefined) discard();
+        selection.owner = port;
+        started = true;
+      }
       offered = offered
         .then(async () => {
+          if (selection.owner !== port) return;
           if (request.type === "trace")
             return client.trace(request.entries, request.final);
           if (request.transactions.length > 0)
             await client.accept(request.transactions);
-          if (request.final) await client.mark();
+          if (selection.owner === port && request.final) await client.mark();
         })
         .catch((error: unknown) =>
           logWarning(
             `DA thread: ${request.type} offer failed: ${String(error)}`,
           ),
         );
+      return;
+    }
+    if (request.type === "transaction_cuts") {
+      void offered.then(() =>
+        reply({ type: "transaction_cuts", cuts: client.transactionCuts() }),
+      );
       return;
     }
     if (request.type === "fetch") {
@@ -102,7 +126,9 @@ const serveSealPort = (
     const controller = new AbortController();
     inFlight.set(requestId, controller);
     void offered
-      .then(() => client.seal(request.block, controller.signal))
+      .then(() =>
+        client.seal(unpackSealBlock(request.block), controller.signal),
+      )
       .then(
         (proof) => reply({ type: "sealed", requestId, proof }),
         (error: unknown) =>
@@ -115,6 +141,7 @@ const serveSealPort = (
       .finally(() => inFlight.delete(requestId));
   });
   port.once("close", () => {
+    if (selection.owner === port) discard();
     for (const controller of inFlight.values()) {
       controller.abort();
     }
@@ -128,6 +155,7 @@ export const serveDaThread = async (
   fetchBlock?: DaFetchBlock,
 ): Promise<void> => {
   let shuttingDown = false;
+  const selection: { owner?: MessagePort } = {};
   const post = (envelope: DaThreadEnvelope): void => {
     port.postMessage(envelope);
   };
@@ -151,7 +179,7 @@ export const serveDaThread = async (
     }
     switch (request.type) {
       case "seal-port":
-        serveSealPort(request.port, client, fetchBlock);
+        serveSealPort(request.port, client, selection, fetchBlock);
         return;
       case "health":
         post({

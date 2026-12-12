@@ -25,13 +25,10 @@ import {
 import { SqlClient } from "@effect/sql";
 import { Effect } from "effect";
 
-import {
-  MempoolDB,
-  MempoolTxDeltasDB,
-  TxUtils,
-} from "../../src/database/index.js";
+import { MempoolDB, TxUtils } from "../../src/database/index.js";
 import type * as Ledger from "../../src/database/utils/ledger.js";
 import { withFollowerWrite } from "../../src/services/follower-write-gate.js";
+import { seedTxDeltas } from "./tx-deltas.js";
 
 const hex = (value: Uint8Array) => Buffer.from(value).toString("hex");
 
@@ -213,7 +210,7 @@ export const admitPending = (txs: readonly SimPendingTx[]) =>
               source_event_id: null,
             })}`;
         }
-        yield* MempoolTxDeltasDB.upsertMany(
+        yield* seedTxDeltas(
           txs.map((tx) => ({
             txId: tx.id,
             spent: tx.spent,

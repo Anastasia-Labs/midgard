@@ -69,7 +69,7 @@ vi.mock("mg-sequencer/services/index", async (importOriginal) => {
     ),
   });
   Object.defineProperty(actual.Database, "layer", { value: Layer.empty });
-  return { ...actual, WriteBehindLive: Layer.empty };
+  return actual;
 });
 
 const SEED_ENV = "MIDGARD_TEST_VERIFIER_TREASURY_SEED";

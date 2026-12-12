@@ -1,19 +1,14 @@
 /**
  * The commit material of a submitted tx, on a real database through
  * `/submit` and the production queue processor: once the tx is accepted, its
- * stored delta holds the material its submit check derived.
+ * stored delta holds the accepted certificate and the precomputed leaves.
  */
 import { Emulator, generateSeedPhrase, Lucid } from "@lucid-evolution/lucid";
-import { Effect } from "effect";
 import { afterEach, expect, it } from "vitest";
 
 import { MempoolTxDeltasDB } from "../src/database/index.js";
-import {
-  candidateOfEncodedMaterial,
-  decodeCommitMaterial,
-} from "../src/mpf/commit-material.js";
+import { decodeAcceptedMaterial } from "../src/mpf/commit-material.js";
 import { encodeTransactionRootValue } from "../src/mpf/ledger-hydration.js";
-import { WriteBehind } from "../src/services/write-behind.service.js";
 import {
   buildTransfer,
   l2Output,
@@ -50,24 +45,20 @@ it("stores a submitted tx's commit material with its delta once it is accepted",
   expect((await submitTx(node.url, transfer.txCbor)).status).toBe(202);
   await node.drain();
 
-  const stored = await node.run(
-    Effect.gen(function* () {
-      yield* Effect.flatMap(WriteBehind, (writeBehind) => writeBehind.flushNow);
-      return (yield* MempoolTxDeltasDB.retrieveWithMaterial([
-        transfer.txId,
-      ])).get(transfer.txIdHex);
-    }),
-  );
-  const material = decodeCommitMaterial(stored!.material!);
+  const stored = (
+    await node.run(MempoolTxDeltasDB.retrieveWithMaterial([transfer.txId]))
+  ).get(transfer.txIdHex);
+  const material = decodeAcceptedMaterial(
+    stored!.material!,
+    transfer.txCbor,
+    stored!.spent,
+  )!;
   expect(material.rootValue).toEqual(
     encodeTransactionRootValue(transfer.txCbor),
   );
-  expect(
-    candidateOfEncodedMaterial(stored!.material!, {
-      txCbor: transfer.txCbor,
-      arrivalSeq: 0n,
-      createdAt: new Date(0),
-    }).ledgerTx.txId,
-  ).toEqual(transfer.txId);
+  expect(material.spentOutRefHexes).toEqual(
+    stored!.spent.map((ref) => ref.toString("hex")),
+  );
+  expect(material.fee).toBe(transfer.fee);
   expect(material.leaves).toHaveLength(stored!.produced.length);
 });

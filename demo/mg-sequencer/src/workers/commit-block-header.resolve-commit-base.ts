@@ -4,7 +4,7 @@ import type {
 } from "@al-ft/midgard-fault-proofs/ledger-store";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKStateQueue from "@al-ft/midgard-sdk/state-queue";
-import { Effect, Option, Runtime } from "effect";
+import { Effect, Runtime } from "effect";
 
 import { PendingBlockFinalizationsDB } from "../database/index.js";
 import { landedStart, onOneSnapshot } from "../landed-blocks/ledger.js";
@@ -70,13 +70,8 @@ export const resolveCommitBase = ({
     // is not one either while it is in flight: the next block waits for it
     // to land and be applied. This holds when it leaves the root unchanged,
     // too, where the tail checks below would pass.
-    const inFlight = yield* PendingBlockFinalizationsDB.retrieveLive();
-    if (Option.isSome(inFlight))
-      return yield* pending(
-        inFlight.value[
-          PendingBlockFinalizationsDB.Columns.HEADER_HASH
-        ].toString("hex"),
-      );
+    const inFlight = yield* PendingBlockFinalizationsDB.liveHeaderHash;
+    if (inFlight !== undefined) return yield* pending(inFlight.toString("hex"));
     const runtime = yield* Effect.runtime<Database>();
     const base = (source: string): ResolvedCommitBase => ({
       source,

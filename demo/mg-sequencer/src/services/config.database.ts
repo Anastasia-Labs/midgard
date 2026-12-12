@@ -11,8 +11,7 @@ import {
 } from "./config.parse.js";
 
 /**
- * The node's Postgres database: the connection and its pools, the
- * write-behind queue, the mempool page size and housekeeping retention.
+ * Postgres connections, pool sizes, mempool page size and housekeeping retention.
  */
 export const databaseConfig = Config.all({
   POSTGRES_HOST: stringConfig("POSTGRES_HOST", "postgres"), // service name
@@ -31,18 +30,6 @@ export const databaseConfig = Config.all({
   MEMPOOL_RETRIEVE_PAGE_SIZE: positiveSafeIntegerConfig(
     "MEMPOOL_RETRIEVE_PAGE_SIZE",
     150_000,
-  ),
-  WRITE_BEHIND_FLUSH_INTERVAL_MS: positiveSafeIntegerConfig(
-    "WRITE_BEHIND_FLUSH_INTERVAL_MS",
-    100,
-  ),
-  WRITE_BEHIND_MAX_BATCH: positiveSafeIntegerConfig(
-    "WRITE_BEHIND_MAX_BATCH",
-    1_000,
-  ),
-  WRITE_BEHIND_QUEUE_CAPACITY: positiveSafeIntegerConfig(
-    "WRITE_BEHIND_QUEUE_CAPACITY",
-    50_000,
   ),
   /** Unset uses the housekeeping default. Zero disables SQL housekeeping. */
   RETENTION_DAYS: Config.option(Config.integer("RETENTION_DAYS")).pipe(

@@ -71,7 +71,6 @@ export {
   type RetainedEventToStepMember,
   type RetainedTransitionTraceMember,
   type TransitionTraceSourceEvent,
-  type ValidationTraceTransactionInput,
 } from "./trace-events.js";
 export {
   applyTraceLedgerOpsToMpf,
@@ -90,10 +89,6 @@ export {
   type MpfProof,
   type UtxoPayloadEntry,
 } from "./types.js";
-export {
-  type RetainedValidationTraceMember,
-  type ValidationTraceBuildResult,
-} from "./validation-trace.js";
 export {
   encodeEventToStepValueCbor,
   encodeTransitionEventKeyCbor,

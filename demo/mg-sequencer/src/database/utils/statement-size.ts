@@ -16,13 +16,16 @@ const MAX_STATEMENT_PARAMETERS = 65_533;
  */
 export const byteaArray = (
   sql: SqlClient.SqlClient,
-  values: readonly Uint8Array[],
+  values: readonly (Uint8Array | null)[],
 ) =>
   (sql as PgClient).array(
-    values.map(
-      (value) =>
-        `\\x${Buffer.from(value.buffer, value.byteOffset, value.byteLength).toString("hex")}`,
-    ),
+    values.map((value) => {
+      if (value === null) return null;
+      const bytes = Buffer.isBuffer(value)
+        ? value
+        : Buffer.from(value.buffer, value.byteOffset, value.byteLength);
+      return `\\x${bytes.toString("hex")}`;
+    }),
   );
 
 /**

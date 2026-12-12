@@ -21,6 +21,7 @@ import {
   ForcedTransactionsDB,
   PendingBlockFinalizationsDB,
 } from "../src/database/index.js";
+import { encodeLedgerDelta } from "../src/database/pendingBlockFinalizations.parse-pending-block-finalization.js";
 import { Frontier } from "../src/landed-blocks/store.js";
 import { FORCED_CONFIG } from "./helpers/forced-orders-chain.js";
 import {
@@ -43,8 +44,6 @@ import { simCommitAnchor } from "./helpers/landed-blocks-sim.own.js";
 const follow = nodeFollowerLifecycle();
 
 const ZERO_ROOT = "00".repeat(32);
-const EMPTY_MERKLE_ROOT =
-  "0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8";
 const HEADER = Buffer.alloc(28, 0x7e);
 
 const BASE = Buffer.alloc(28, 0xbb);
@@ -97,13 +96,10 @@ const journal = (txOrderId: Buffer) =>
         expected_total_event_count: 0n,
         expected_transition_step_count: 0n,
         consensus_profile_id: "midgard-consensus-v1",
-        expected_validation_traces_root: EMPTY_MERKLE_ROOT,
-        expected_validation_trace_count: 0n,
         commit_anchor_hash: anchor.hash,
         commit_anchor_height: anchor.height,
         commit_anchor_slot: anchor.slot,
-        ledger_delta_spent: "[]",
-        ledger_delta_produced: "[]",
+        ledger_delta: encodeLedgerDelta({ spent: [], produced: [] }),
       } as never)}`;
       const payload = ForcedTransactionsDB.encodeForcedTransactionJournalMember(
         {

@@ -39,7 +39,6 @@ import {
   MempoolLedgerDB,
   mergeMaturityWindow,
   paymentCredentialOf,
-  PendingBlockFinalizationsDB,
   reserveUtxosProgram,
   resolveEventSettlementProofProgram,
   runMergeUntilMerged,
@@ -483,25 +482,15 @@ describe("deposit flow emulator", { concurrent: false }, () => {
       expect(l2TransactionBlock.queuedHeader.transactionsRoot).not.toEqual(
         emptyProtocolRoot,
       );
-      const l2TransferJournal = await runNodeDatabaseEffect(
-        PendingBlockFinalizationsDB.retrieveByHeaderHash(
-          Buffer.from(l2TransactionBlock.queuedHeaderHash, "hex"),
-          true,
-        ),
-      );
-      expect(
-        l2TransferJournal._tag === "Some"
-          ? l2TransferJournal.value.txMembers.map((member) => ({
-              txId: Buffer.from(
-                member[PendingBlockFinalizationsDB.MemberColumns.MEMBER_ID],
-              ),
-              txCbor: Buffer.from(
-                member[PendingBlockFinalizationsDB.MemberColumns.PAYLOAD_CBOR],
-              ),
-            }))
-          : [],
-      ).toEqual([
-        { txId: builtL2Transfer.txId, txCbor: builtL2Transfer.txCbor },
+      const verified = await expectDaCommitteeAcceptsPersistedPayload({
+        headerHash: l2TransactionBlock.queuedHeaderHash,
+        l1Header: l2TransactionBlock.queuedHeader,
+      });
+      expect(verified.transaction_preimages).toEqual([
+        [
+          builtL2Transfer.txId.toString("hex"),
+          builtL2Transfer.txCbor.toString("hex"),
+        ],
       ]);
       expect(await runNodeDatabaseEffect(MempoolDB.retrieveTxCount)).toBe(0n);
 

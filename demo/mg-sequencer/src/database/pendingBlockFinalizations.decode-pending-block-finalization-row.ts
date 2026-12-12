@@ -11,9 +11,7 @@ import {
   type MemberRecord,
   normalizeRow,
   PENDING_BLOCK_FINALIZATION_VERSION,
-  PendingBlockFinalizationReplayKind,
   type RawRow,
-  type RetainedRootMemberInput,
   type Row,
   tableName,
   WithdrawalMemberColumns,
@@ -26,9 +24,9 @@ import {
 import {
   decodeLedgerDelta,
   decodeNativeMpfReplay,
-  parsePendingBlockFinalization,
   pendingBlockFinalizationMetadataFromRow,
 } from "./pendingBlockFinalizations.parse-pending-block-finalization.js";
+import { parsePendingBlockFinalizationMetadata } from "./pendingBlockFinalizations.parse-pending-block-finalization-metadata.js";
 import { DatabaseError } from "./utils/common.js";
 import * as WithdrawalsDB from "./withdrawals.js";
 
@@ -141,32 +139,15 @@ export const withdrawalMemberEntry = (
     };
   });
 
-export const retainedRootMemberEntry = ({
-  headerHash,
-  entry,
-  ordinal,
-  sourceTable,
-  blockEndTime,
-}: {
-  readonly headerHash: Buffer;
-  readonly entry: RetainedRootMemberInput;
-  readonly ordinal: number;
-  readonly sourceTable: string;
-  readonly blockEndTime: Date;
-}): MemberRecord => {
-  const memberId = Buffer.from(entry.keyCbor);
-  const payload = Buffer.from(entry.valueCbor);
-  return {
-    [MemberColumns.HEADER_HASH]: headerHash,
-    [MemberColumns.MEMBER_ID]: memberId,
-    [MemberColumns.ORDINAL]: ordinal,
-    [MemberColumns.PAYLOAD_CBOR]: payload,
-    [MemberColumns.PAYLOAD_SHA256]: sha256(payload),
-    [MemberColumns.SOURCE_TABLE]: sourceTable,
-    [MemberColumns.SOURCE_ID]: memberId,
-    [MemberColumns.SOURCE_TIMESTAMP]: blockEndTime,
-  };
-};
+export const retrieveMemberIds = (
+  sql: SqlClient.SqlClient,
+  memberTableName: string,
+  headerHash: Buffer,
+) =>
+  sql<{ member_id: Buffer }>`SELECT member_id FROM ${sql(memberTableName)}
+    WHERE header_hash = ${headerHash} ORDER BY ordinal`.pipe(
+    Effect.map((rows) => rows.map((row) => row.member_id)),
+  );
 
 export const retrieveMembers = <Member extends MemberRecord = MemberRecord>(
   sql: SqlClient.SqlClient,
@@ -243,39 +224,21 @@ export const decodePendingBlockFinalizationRow = (
         throw new Error(
           "Signed intent does not match prepared transaction body hash",
         );
-      const ledgerDelta = decodeLedgerDelta(normalizedRow);
-      const nativeMpfReplay = decodeNativeMpfReplay(normalizedRow);
-      const pending = parsePendingBlockFinalization({
-        version: normalizedRow[Columns.FORMAT_VERSION],
-        metadata: pendingBlockFinalizationMetadataFromRow(normalizedRow),
-        replay:
-          nativeMpfReplay === undefined
-            ? {
-                kind: normalizedRow[Columns.REPLAY_KIND],
-                ledgerDelta,
-              }
-            : {
-                kind: normalizedRow[Columns.REPLAY_KIND],
-                ledgerDelta,
-                nativeMpfReplay,
-              },
-      });
+      const metadata = parsePendingBlockFinalizationMetadata(
+        pendingBlockFinalizationMetadataFromRow(normalizedRow),
+      );
       if (
         normalizedRow[Columns.HEADER_HASH].length !== 28 ||
         normalizedRow[Columns.HEADER_CBOR].length === 0 ||
         normalizedRow[Columns.BLOCK_END_TIME].getTime() <=
-          pending.metadata.blockStartTime.getTime()
+          metadata.blockStartTime.getTime()
       ) {
         throw new Error("persisted header or block window is invalid");
       }
       return {
         normalizedRow,
-        ledgerDelta: pending.replay.ledgerDelta,
-        nativeMpfReplay:
-          pending.replay.kind ===
-          PendingBlockFinalizationReplayKind.LedgerDeltaWithNativeMpf
-            ? pending.replay.nativeMpfReplay
-            : undefined,
+        ledgerDelta: decodeLedgerDelta(normalizedRow),
+        nativeMpfReplay: decodeNativeMpfReplay(normalizedRow, metadata),
       };
     },
     catch: (cause) =>

@@ -17,6 +17,10 @@ import {
   MpfEngineStateDB,
   PendingBlockFinalizationsDB,
 } from "../src/database/index.js";
+import {
+  decodeLedgerDelta,
+  encodeLedgerDelta,
+} from "../src/database/pendingBlockFinalizations.parse-pending-block-finalization.js";
 import type * as Ledger from "../src/database/utils/ledger.js";
 import {
   mergeAction,
@@ -302,14 +306,14 @@ it("audits the native MPF root at the committed tip, and merges only under an in
     readonly base_tail_header_hash: Buffer;
     readonly base_utxos_root: string;
     readonly mpf_replay_base_root: Buffer | null;
-    readonly ledger_delta_produced: string;
+    readonly ledger_delta: Buffer;
   };
   const journalFields = async (headerHash: string) =>
     (
       await sqlRun(
         (sql) => sql<JournalFields>`SELECT base_tail_header_hash,
           base_utxos_root, mpf_replay_base_root,
-          ledger_delta_produced::text AS ledger_delta_produced
+          ledger_delta
           FROM pending_block_finalizations
           WHERE header_hash = ${Buffer.from(headerHash, "hex")}`,
       )
@@ -320,7 +324,7 @@ it("audits the native MPF root at the committed tip, and merges only under an in
         base_tail_header_hash = ${fields.base_tail_header_hash},
         base_utxos_root = ${fields.base_utxos_root},
         mpf_replay_base_root = ${fields.mpf_replay_base_root},
-        ledger_delta_produced = ${fields.ledger_delta_produced}::text::jsonb
+        ledger_delta = ${fields.ledger_delta}
         WHERE header_hash = ${Buffer.from(headerHash, "hex")}`,
     );
   /** Sets whether the working ledger took in `headerHash`'s landed block.
@@ -470,32 +474,12 @@ it("audits the native MPF root at the committed tip, and merges only under an in
     await acknowledgeCleanAudit();
 
     // A tampered ledger delta does not fold to its journal's root.
-    // The writer stores the delta as a JSON-encoded jsonb string; keep that
-    // encoding so only the one outref differs.
-    const storedProduced: unknown = JSON.parse(
-      secondFields.ledger_delta_produced,
-    );
-    const tamperedProduced = (
-      typeof storedProduced === "string"
-        ? JSON.parse(storedProduced)
-        : storedProduced
-    ) as { outref: string; output: string }[];
-    expect(tamperedProduced.length).toBeGreaterThan(0);
-    const flipped = (
-      Number.parseInt(tamperedProduced[0]!.outref.slice(16, 18), 16) ^ 0xff
-    )
-      .toString(16)
-      .padStart(2, "0");
-    tamperedProduced[0] = {
-      ...tamperedProduced[0]!,
-      outref: `${tamperedProduced[0]!.outref.slice(0, 16)}${flipped}${tamperedProduced[0]!.outref.slice(18)}`,
-    };
+    const tamperedDelta = decodeLedgerDelta(secondFields);
+    const outref = tamperedDelta.produced[0]!.outref;
+    outref[8] = outref[8]! ^ 0xff;
     await writeJournalFields(second.headerHash, {
       ...secondFields,
-      ledger_delta_produced:
-        typeof storedProduced === "string"
-          ? JSON.stringify(JSON.stringify(tamperedProduced))
-          : JSON.stringify(tamperedProduced),
+      ledger_delta: encodeLedgerDelta(tamperedDelta),
     });
     const tampered = await auditWithNativeRoot(twoBlockTip);
     expect(tampered).toMatchObject({ diverged: true });

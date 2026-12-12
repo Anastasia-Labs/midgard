@@ -3,33 +3,15 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import {
+  computeMidgardNativeTxFullHashFromCanonicalCbor,
   decodeMidgardNativeTxFullFromCanonicalCbor,
-  encodeCbor,
+  encodeMidgardForcedTxCanonical,
+  submittedForcedTransactionFromNative,
 } from "@al-ft/midgard-core/codec";
-import { MIDGARD_CONSENSUS_PROFILE } from "@al-ft/midgard-core/consensus-profile";
 import { NAMED_NETWORK_L1_SLOT_CONFIGS } from "@al-ft/midgard-core/l1-slot-config";
 import { encodeNativeMpfEventLog } from "@al-ft/midgard-mpf-native";
 import * as SDK from "@al-ft/midgard-sdk/core";
-import { encodeMidgardCekCardanoFlatProgram } from "@al-ft/midgard-validation/cek-program";
-import { MidgardRedeemerTag } from "@al-ft/midgard-validation/midgard-redeemers";
 import { validatePhaseASingle } from "@al-ft/midgard-validation/phase-a";
-import {
-  FUNDED_OUTPUT_LOVELACE,
-  hashScriptWitness,
-  makeNativeTx,
-  makeOutput,
-  makeProtectedScriptOutput,
-  makeRedeemersCbor,
-  outRefFromByte,
-  plutusV3ScriptWitness,
-} from "@al-ft/midgard-validation/tests/validation-fixtures";
-import {
-  Application,
-  Lambda,
-  UPLCConst,
-  UPLCProgram,
-  UPLCVar,
-} from "@al-ft/midgard-validation/uplc";
 import { CML, Data } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -37,26 +19,30 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   DepositsDB,
   ForcedTransactionsDB,
-  MempoolTxDeltasDB,
+  MempoolAcceptDB,
+  MempoolLedgerDB,
+  TxRejectionsDB,
 } from "../src/database/index.js";
 import * as Ledger from "../src/database/utils/ledger.js";
 import * as Tx from "../src/database/utils/tx.js";
 import {
   admissionCertRulesKey,
   admissionRulesKey,
-  buildAdmittedTxValidationCerts,
 } from "../src/mpf/admission-validation-cert.js";
 import {
   type CommitMaterial,
   decodeCommitMaterial,
   deriveCommitMaterial,
+  encodeAcceptedMaterial,
   encodeCommitMaterial,
 } from "../src/mpf/commit-material.js";
 import { readCommitTxDeltas } from "../src/mpf/commit-tx-deltas.js";
 import { ledgerOutputToInsertBatchOp } from "../src/mpf/ledger-delta.js";
 import { processMpfs } from "../src/mpf/process.process-mpfs.js";
 import type { CommitStream } from "../src/mpf/process-config.js";
-import { findSpentAndProducedUTxOs } from "../src/utils.js";
+import { breakDownTx } from "../src/utils.js";
+import { forcedEntry } from "./forced-transactions.make-signed-effectful-transaction.js";
+import { plutusSpendFixture } from "./foreign-block-import.normal-fixture.js";
 import { forcedProjectionEntry } from "./helpers/commit-da-frame-forced-projection.js";
 import { insertDeposits, insertWithdrawals } from "./helpers/event-rows.js";
 import { ledgerOf } from "./helpers/ledger-of.js";
@@ -68,6 +54,7 @@ import {
   createOwnerService,
   seedOwnerLedger,
 } from "./helpers/native-owner-ledger.js";
+import { seedTxDeltas } from "./helpers/tx-deltas.js";
 import {
   makeMidgardTxOutput,
   makeOutRefCbor,
@@ -78,7 +65,7 @@ import { resetApplicationTables } from "./utils.js";
 
 /**
  * A block built from transactions whose deltas carry commit material, their
- * Phase A candidates in it, is the block built from the same transactions
+ * admission certificates in it, is the block built from the same transactions
  * without it. Real Phase A/B over Postgres and the production native MPF
  * owner.
  */
@@ -107,43 +94,7 @@ const transfer = (spent: Buffer, outputs: readonly bigint[], valid = true) =>
     witnessSignerPrivateKey: signer,
   });
 
-/** A PlutusV3 spend of a script-locked output under an accepting program. */
-const plutusScript = plutusV3ScriptWitness(
-  encodeCbor(
-    encodeMidgardCekCardanoFlatProgram(
-      new UPLCProgram(
-        [1, 1, 0],
-        new Lambda(new Application(new Lambda(UPLCConst.unit), new UPLCVar(0))),
-      ),
-    ),
-  ),
-);
-const plutusInput = outRefFromByte(0x1d);
-const plutusSpend = makeNativeTx({
-  spendInputs: [plutusInput],
-  outputs: [
-    makeOutput(
-      FUNDED_OUTPUT_LOVELACE,
-      Buffer.concat([Buffer.from([0x60]), Buffer.alloc(28, 0x4d)]),
-    ),
-  ],
-  omitVkeyWitness: true,
-  scriptWitnesses: [plutusScript],
-  scriptLanguages: ["PlutusV3"],
-  redeemerTxWitsPreimageCbor: makeRedeemersCbor([
-    {
-      tag: MidgardRedeemerTag.Spend,
-      index: 0n,
-      exUnits: [
-        BigInt(
-          MIDGARD_CONSENSUS_PROFILE.limits
-            .minSupportedTransactionExecutionMemoryUnits,
-        ),
-        1_000_000_000n,
-      ],
-    },
-  ]),
-});
+const plutus = plutusSpendFixture();
 
 const funded = (byte: number): Ledger.MinimalEntry => ({
   [Ledger.Columns.OUTREF]: makeOutRefCbor(byte),
@@ -153,11 +104,8 @@ const K = [0x31, 0x32, 0x33, 0x34, 0x35, 0x36].map(funded);
 const BASE: readonly Ledger.MinimalEntry[] = [
   ...K,
   {
-    [Ledger.Columns.OUTREF]: plutusInput,
-    [Ledger.Columns.OUTPUT]: makeProtectedScriptOutput(
-      hashScriptWitness(plutusScript),
-      FUNDED_OUTPUT_LOVELACE,
-    ),
+    [Ledger.Columns.OUTREF]: plutus.spent,
+    [Ledger.Columns.OUTPUT]: plutus.output,
   },
   U,
   V,
@@ -233,42 +181,72 @@ const checked = (tx: Signed) => {
   return verdict;
 };
 
-/** The block `rows` build, every output in hex, with each row's delta
- * stored as `carry` says and the first `certified` rows carrying the
- * certificate the accept step makes of them. */
 const block = (
-  rows: readonly { readonly tx: Signed; readonly carry: Carry }[],
-  events: boolean,
-  certified = 0,
+  rows: readonly {
+    readonly tx: Signed;
+    readonly carry: Carry;
+    readonly certifiedTx?: Signed;
+  }[],
+  events: boolean | ForcedTransactionsDB.Entry,
   stream?: CommitStream,
 ) =>
   run(
     Effect.gen(function* () {
       yield* resetApplicationTables;
-      if (events) {
+      if (typeof events === "object") {
+        yield* ForcedTransactionsDB.insertEntries([events]);
+        yield* MempoolLedgerDB.insert([
+          {
+            ...K[0]!,
+            [Ledger.Columns.TX_ID]: Buffer.alloc(32, 0x31),
+            [Ledger.Columns.ADDRESS]: signerAddress.to_bech32(),
+          },
+        ]);
+      } else if (events) {
         yield* insertDeposits([DEPOSIT]);
         yield* insertWithdrawals([yield* Effect.promise(() => order(0x5))]);
         yield* ForcedTransactionsDB.insertEntries([
           yield* forcedProjectionEntry(3, at(3)),
         ]);
       }
-      const deltas = yield* Effect.forEach(rows, ({ tx, carry }) =>
-        Effect.map(findSpentAndProducedUTxOs(tx.txCbor, tx.txId), (delta) => ({
-          txId: tx.txId,
-          ...delta,
-          ...(carry === "none"
-            ? {}
-            : {
-                material: encodeCommitMaterial(
-                  deriveCommitMaterial(
-                    checked(tx),
-                    decodeMidgardNativeTxFullFromCanonicalCbor(tx.txCbor),
+      const batch = yield* Effect.forEach(
+        rows,
+        ({ tx, carry, certifiedTx = tx }) =>
+          Effect.map(
+            breakDownTx(tx.txCbor),
+            (processed): MempoolAcceptDB.AcceptedTx => {
+              const entry = { tx: processed, submitSource: "native" as const };
+              if (carry === "none") return entry;
+              const accepted = checked(certifiedTx);
+              const material = encodeCommitMaterial(
+                deriveCommitMaterial(
+                  accepted,
+                  decodeMidgardNativeTxFullFromCanonicalCbor(
+                    certifiedTx.txCbor,
                   ),
                 ),
-              }),
-        })),
+              );
+              return {
+                ...entry,
+                material: encodeAcceptedMaterial(
+                  {
+                    txFullHash: computeMidgardNativeTxFullHashFromCanonicalCbor(
+                      certifiedTx.txCbor,
+                    ),
+                    material,
+                  },
+                  accepted,
+                  admissionCertRulesKey(admissionRulesKey(RULES), slotConfig),
+                ),
+              };
+            },
+          ),
       );
-      yield* MempoolTxDeltasDB.upsertMany(deltas);
+      if (typeof events === "object") yield* MempoolAcceptDB.acceptTxs(batch);
+      else
+        yield* seedTxDeltas(
+          batch.map(({ tx, material }) => ({ ...tx, material })),
+        );
       const handle = yield* Effect.promise(() => native.fork(baseRoot));
       const candidates = rows.map(({ tx }) => ({
         [Tx.Columns.TX_ID]: tx.txId,
@@ -279,10 +257,6 @@ const block = (
       const processed = yield* processMpfs(candidates, {
         stream,
         txDeltas,
-        admittedValidationCerts: buildAdmittedTxValidationCerts(
-          rows.slice(0, certified).map(({ tx }) => checked(tx)),
-          admissionCertRulesKey(admissionRulesKey(RULES), slotConfig),
-        ),
         currentBlockStartTime: at(0),
         fixedBlockEndTime: at(10),
         fixedBlockTime: at(10),
@@ -313,10 +287,8 @@ const block = (
         txRoot: processed.txRoot,
         transitionTraceRoot: processed.transitionTraceRoot,
         eventToStepRoot: processed.eventToStepRoot,
-        validationTracesRoot: processed.validationTracesRoot,
         transitionTraceMembers: processed.transitionTraceMembers,
         eventToStepMembers: processed.eventToStepMembers,
-        validationTraceMembers: processed.validationTraceMembers,
         ledgerDelta: processed.ledgerDelta,
         included: processed.mempoolTxHashes.map(hex),
         rejected: processed.rejectedMempoolTxHashes.map(hex),
@@ -369,7 +341,7 @@ describe("commit material", () => {
 
   it("builds the same block when a transaction is rejected at commit", async () => {
     const accepted = transfer(outRef(3), [10_000_000n]);
-    // It passed Phase A, so it may carry material; its input does not exist.
+    // A formerly accepted input is missing from this commit base.
     const unfunded = transfer(makeOutRefCbor(0x99), [10_000_000n]);
     const built = await expectSameBlock(
       [accepted, unfunded],
@@ -380,7 +352,7 @@ describe("commit material", () => {
   }, 180_000);
 
   it("builds the same block around a deposit, a withdrawal and a forced transaction", async () => {
-    const txs = [transfer(outRef(4), [5_000_000n, 5_000_000n]), plutusSpend];
+    const txs = [transfer(outRef(4), [5_000_000n, 5_000_000n]), plutus.tx];
     const built = await expectSameBlock(txs, [every("material", 2)], true);
     expect(built.events).toEqual([1, 1, 1]);
     expect(built.included).toEqual(txs.map((tx) => hex(tx.txId)));
@@ -392,7 +364,7 @@ describe("commit material", () => {
       // No material: Phase A rejects its signature.
       transfer(outRef(1), [10_000_000n], false),
       transfer(outRef(5), [2_000_000n, 8_000_000n]),
-      plutusSpend,
+      plutus.tx,
     ];
     const built = await expectSameBlock(txs, [
       ["material", "none", "none", "material"],
@@ -409,22 +381,52 @@ describe("commit material", () => {
     ]);
     // In the order Phase B applies them: a block keeps certified
     // transactions in the order it was handed them.
-    const txs = [parent, plutusSpend, child];
+    const txs = [parent, plutus.tx, child];
     const plain = await block(
       txs.map((tx) => ({ tx, carry: "none" })),
       true,
     );
     expect(plain.included).toEqual(txs.map((tx) => hex(tx.txId)));
-    // Every transaction certified, then the first two, then the first.
-    for (const certified of [3, 2, 1])
-      for (const carry of ["material", "none"] as const)
-        expect(
-          await block(
-            txs.map((tx) => ({ tx, carry })),
-            true,
-            certified,
-          ),
-        ).toEqual(plain);
+    for (const prefix of [3, 2, 1])
+      expect(
+        await block(
+          txs.map((tx, index) => ({
+            tx,
+            carry: index < prefix ? "material" : "none",
+          })),
+          true,
+        ),
+      ).toEqual(plain);
+  }, 180_000);
+
+  it("excludes a pending child reached by rejection of a forced duplicate", async () => {
+    const parent = transfer(outRef(0), [10_000_000n]);
+    const child = transfer(makeOutRefCbor(parent.txId, 0), [10_000_000n]);
+    const forced = await forcedEntry({
+      label: 3,
+      transaction: {
+        transaction: parent.tx,
+        transactionId: parent.txId,
+        canonicalCbor: encodeMidgardForcedTxCanonical(
+          submittedForcedTransactionFromNative(parent.tx),
+        ),
+      },
+    });
+    for (const carry of ["none", "material"] as const) {
+      const built = await block(
+        [
+          { tx: parent, carry },
+          { tx: child, carry },
+        ],
+        { ...forced, inclusion_time: at(3) },
+      );
+      expect(built.events).toEqual([0, 0, 1]);
+      expect(await run(TxRejectionsDB.rejectedAmong([child.txId]))).toEqual([
+        child.txId,
+      ]);
+      expect(built.included).toEqual([]);
+      expect(built.rejected).toEqual([hex(parent.txId), hex(child.txId)]);
+    }
   }, 180_000);
 
   it("streams a certified prefix once and excludes a rejected tail entry", async () => {
@@ -439,7 +441,6 @@ describe("commit material", () => {
         { tx: child, carry: "none" },
       ],
       false,
-      1,
       {
         selected: (rows, final) => {
           batches.push({
@@ -458,21 +459,20 @@ describe("commit material", () => {
     ]);
   }, 180_000);
 
-  it("takes a certified transaction as validated", async () => {
-    // Phase B rejects it for creating value; only its certificate includes it.
-    const inflating = transfer(outRef(1), [20_000_000n]);
-    const rows = [{ tx: inflating, carry: "material" as const }];
-    expect((await block(rows, false)).rejected).toEqual([hex(inflating.txId)]);
-    expect((await block(rows, false, 1)).included).toEqual([
-      hex(inflating.txId),
-    ]);
+  it("ignores a certificate for a different witness of the same body", async () => {
+    const certifiedTx = transfer(outRef(1), [10_000_000n]);
+    const tx = transfer(outRef(1), [10_000_000n], false);
+    expect(tx.txId).toEqual(certifiedTx.txId);
+    expect(tx.txCbor).not.toEqual(certifiedTx.txCbor);
+    const built = await block([{ tx, carry: "material", certifiedTx }], false);
+    expect(built.included).toEqual([]);
+    expect(built.rejected).toEqual([hex(tx.txId)]);
   }, 180_000);
 });
 
 describe("commit material bytes", () => {
   const material: CommitMaterial = {
     rootValue: Buffer.from("a1b2", "hex"),
-    traceValue: Buffer.alloc(300, 7),
     candidate: Buffer.alloc(40, 9),
     leaves: [Buffer.from("c3", "hex"), Buffer.alloc(0)],
   };

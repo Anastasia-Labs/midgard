@@ -157,19 +157,18 @@ export const landedStart = (
   rows: readonly LandedBlockHead[],
   headerHash: string,
 ) =>
-  landedChain(rows).pipe(
-    Effect.map((landed) => {
-      if (landed === undefined) return undefined;
-      if (landed.frontier.headerHash === headerHash)
-        return { root: landed.frontier.utxosRoot, through: [] };
-      const index = landed.chain.findIndex(
-        (row) => row.headerHash === headerHash,
-      );
+  Frontier.retrieve.pipe(
+    Effect.map((frontier) => {
+      if (frontier === undefined) return undefined;
+      if (frontier.headerHash === headerHash)
+        return { root: frontier.utxosRoot, through: [] };
+      const chain = processedChain(rows, frontier.headerHash);
+      const index = chain.findIndex((row) => row.headerHash === headerHash);
       return index < 0
         ? undefined
         : {
-            root: landed.chain[index]!.utxosRoot,
-            through: landed.chain.slice(0, index + 1),
+            root: chain[index]!.utxosRoot,
+            through: chain.slice(0, index + 1),
           };
     }),
   );

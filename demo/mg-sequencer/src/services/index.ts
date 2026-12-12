@@ -10,4 +10,3 @@ export * from "./mempool-ledger-cache.js";
 export * from "./midgard-contracts.js";
 export * from "./mpf-native-owner/index.js";
 export * from "./validation-pool.js";
-export * from "./write-behind.js";
