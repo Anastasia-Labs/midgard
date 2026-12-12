@@ -32,7 +32,12 @@ import { stubRunner } from "./concurrent-challenges.runner.js";
 const io = vi.hoisted(() => ({
   utxos: [] as UTxO[],
   sourceSignals: [] as AbortSignal[],
-  publicPayload: vi.fn(async () => ({ ok: false })),
+  publicPayload:
+    vi.fn<
+      (
+        headerHash: string,
+      ) => Promise<{ ok: false } | { ok: true; payloadEnvelopeCbor: Buffer }>
+    >(),
   lucidInstances: [] as object[],
   pool: vi.fn<(...args: any[]) => any>(),
   snapshot: vi.fn<(...args: any[]) => any>(),
@@ -259,6 +264,7 @@ beforeEach(() => {
   journalPath = join(directory, "journal.sqlite");
   io.pool.mockReset().mockResolvedValue(undefined);
   io.snapshot.mockReset();
+  io.publicPayload.mockReset().mockResolvedValue({ ok: false });
   io.detachedSnapshots.mockReset().mockResolvedValue([]);
   io.attestedCommitment.mockReset();
   io.utxos = [];

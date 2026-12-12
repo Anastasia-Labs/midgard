@@ -1,3 +1,4 @@
+import { MAX_COMMIT_BLOCKS } from "@al-ft/midgard-core/da-blob";
 import type {
   WatcherAuthenticatedStateQueueObservation,
   WatcherMergedHeaderProof,
@@ -237,6 +238,66 @@ describe("availability runtime behind an L1 merge", () => {
     }
   });
 
+  it("rotates inclusion probes while keeping unseen headers pending through cold catch-up", async () => {
+    const template = observation(2, ["new"], "1");
+    const headers = Array.from(
+      { length: MAX_COMMIT_BLOCKS * 3 },
+      (_, index) => ({
+        ...template.finalizedHeaders[0]!,
+        headerHash: String(index),
+      }),
+    );
+    const included = { ...template, finalizedHeaders: headers };
+    const watcher = await fixture([], () => included);
+    try {
+      await watcher.reconcile(observation(1, []), false);
+      const unseen = headers.slice(MAX_COMMIT_BLOCKS, 2 * MAX_COMMIT_BLOCKS);
+      expect(await watcher.pendingAvailabilityHeaders(included)).toEqual(
+        new Map(unseen.map(({ headerHash }) => [headerHash, "pending"])),
+      );
+      expect((await watcher.pendingAvailabilityHeaders(included)).size).toBe(0);
+      io.payload.mockClear();
+      expect((await watcher.pendingAvailabilityHeaders(included)).size).toBe(0);
+      expect(io.payload).toHaveBeenCalledTimes(MAX_COMMIT_BLOCKS);
+    } finally {
+      await watcher.close();
+    }
+  });
+
+  it("never carries a public read across a changed DA commitment", async () => {
+    const template = observation(2, ["new"], "1");
+    const headers = Array.from(
+      { length: 2 * MAX_COMMIT_BLOCKS },
+      (_, index) => ({
+        ...template.finalizedHeaders[0]!,
+        headerHash: String(index),
+      }),
+    );
+    let included = { ...template, finalizedHeaders: headers };
+    const watcher = await fixture([], () => included);
+    try {
+      await watcher.reconcile(observation(1, []), false);
+      expect((await watcher.pendingAvailabilityHeaders(included)).size).toBe(0);
+      const tail = headers.at(-1)!;
+      included = {
+        ...included,
+        finalizedHeaders: [
+          ...headers.slice(0, -1),
+          { ...tail, daCommitment: "changed" },
+        ],
+      };
+      io.payload.mockImplementation(async (hash) => ({
+        ok: hash !== tail.headerHash,
+      }));
+      expect(await watcher.pendingAvailabilityHeaders(included)).toEqual(
+        new Map([[tail.headerHash, "pending"]]),
+      );
+      io.payload.mockResolvedValue({ ok: true });
+      expect((await watcher.pendingAvailabilityHeaders(included)).size).toBe(0);
+    } finally {
+      await watcher.close();
+    }
+  });
   it("does not defer classification or fetch public DA for a merged inclusion header", async () => {
     const included = observation(2, ["merged"], "1");
     const runtime = await fixture([], () => included);

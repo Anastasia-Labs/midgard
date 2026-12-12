@@ -1,3 +1,4 @@
+import { MAX_COMMIT_BLOCKS } from "@al-ft/midgard-core/da-blob";
 import { SELECTED_DEPLOYMENT_PROFILE } from "@al-ft/midgard-core/deployment-profile";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKDa from "@al-ft/midgard-sdk/da";
@@ -166,4 +167,124 @@ describe("Open deadline through actual watcher reconciliation", () => {
       await watcher.close();
     }
   });
+});
+
+it("drains cold attestations and a new append independently, then rotates fresh public reads", async () => {
+  const n = MAX_COMMIT_BLOCKS;
+  const all = Array.from({ length: 6 * n }, (_, index) =>
+    fixture((0x60 + index).toString(16), BigInt(Date.now())),
+  );
+  const entries = all.map(({ attested }) => attested);
+  const hashes = entries.map(({ headerHash }) => headerHash);
+  io.attestedCommitment.mockImplementation(
+    async (_, hash) => all[hashes.indexOf(hash)]!.commitment,
+  );
+  let active = 0;
+  let peak = 0;
+  io.publicPayload.mockImplementation(async (hash) => {
+    peak = Math.max(peak, ++active);
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    active--;
+    return {
+      ok: true,
+      payloadEnvelopeCbor: Buffer.from(all[hashes.indexOf(hash)]!.bytes),
+    };
+  });
+  const watcher = await runtime();
+  const pass = async (count = entries.length) => {
+    io.publicPayload.mockClear();
+    await watcher.reconcile(observation(entries.slice(0, count)), false);
+    expect(watcher.status().phase).toBe("ready");
+    return io.publicPayload.mock.calls.map(([hash]) => hash).sort();
+  };
+  try {
+    const cold = await pass(5 * n);
+    expect(peak).toBe(n);
+    expect(cold).toEqual([
+      ...hashes.slice(0, n),
+      ...hashes.slice(4 * n, 5 * n),
+    ]);
+    expect(watcher.status().pendingHeaders).toEqual(hashes.slice(n, 4 * n));
+    const arrival = await pass();
+    expect(arrival).toEqual(
+      expect.arrayContaining([
+        ...hashes.slice(n, 2 * n),
+        ...hashes.slice(5 * n),
+      ]),
+    );
+    await pass();
+    expect(watcher.status().pendingHeaders).toEqual([]);
+    const repeated = new Set<string>();
+    for (let i = 0; i < 6; i++) {
+      const next = await pass();
+      expect(next).toHaveLength(n);
+      next.forEach((hash) => repeated.add(hash));
+      expect(watcher.status().pendingHeaders).toEqual([]);
+    }
+    expect(repeated).toEqual(new Set(hashes));
+    watcher.invalidateForRollback();
+    expect(await pass(5 * n)).toEqual(cold);
+    expect(watcher.status().pendingHeaders).toEqual(hashes.slice(n, 4 * n));
+  } finally {
+    await watcher.close();
+  }
+});
+
+it("rechecks a previously served attestation before Open expires and refuses a wrong copy", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  const now = 1_800_000_000_000;
+  vi.setSystemTime(now);
+  const window = SELECTED_DEPLOYMENT_PROFILE.timing.da_challenge_window_ms;
+  const first = fixture("40", BigInt(now - window + 240_000));
+  const entries = [
+    first,
+    ...Array.from({ length: 2 * MAX_COMMIT_BLOCKS - 1 }, (_, i) =>
+      fixture((0x41 + i).toString(16), BigInt(now)),
+    ),
+  ];
+  const state = observation(entries.map(({ attested }) => attested));
+  const { headerHash } = first.attested;
+  io.attestedCommitment.mockImplementation(
+    async (_, hash) =>
+      entries.find((x) => x.attested.headerHash === hash)!.commitment,
+  );
+  io.publicPayload.mockResolvedValue({
+    ok: true,
+    payloadEnvelopeCbor: Buffer.from(first.bytes),
+  });
+  io.utxos = [
+    utxo(0, TIMEOUT_COLLATERAL, "f1"),
+    utxo(1, OPENING + 100n * ADA, "f2"),
+  ];
+  const watcher = await runtime();
+  try {
+    await watcher.reconcile(state, true);
+    await watcher.reconcile(state, true);
+    expect(watcher.status().pendingHeaders).toEqual([]);
+    expect(actions()).toEqual([]);
+    // The first append has just rotated to the back. Only the approaching
+    // cutoff forces it ahead of the next batch on this pass.
+    vi.setSystemTime(now + 120_000);
+    io.publicPayload.mockImplementation(async (hash) => ({
+      ok: true,
+      payloadEnvelopeCbor:
+        hash === headerHash ? Buffer.from([0]) : Buffer.from(first.bytes),
+    }));
+    await watcher.reconcile(state, true);
+    expect(actions()).toEqual([[headerHash, "open"]]);
+    expect(watcher.status().pendingHeaders).toEqual([headerHash]);
+    vi.setSystemTime(now + 240_000);
+    io.publicPayload.mockClear();
+    await watcher.reconcile(state, false);
+    expect(watcher.status().missedOpenDeadlines).toEqual([headerHash]);
+    expect(
+      io.publicPayload.mock.calls.some(([hash]) => hash === headerHash),
+    ).toBe(false);
+    expect(
+      (await watcher.pendingAvailabilityHeaders(state)).get(headerHash),
+    ).toBe("open_expired");
+  } finally {
+    await watcher.close();
+    vi.useRealTimers();
+  }
 });

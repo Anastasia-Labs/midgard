@@ -1,8 +1,5 @@
 import { openAvailabilityOperationJournal } from "@al-ft/midgard-core/availability-operation-journal";
-import {
-  rememberingRetainedDaPayloadVerifier,
-  retainedDaPayloadCommitmentVerifier,
-} from "@al-ft/midgard-fault-proofs/transition-trace/fetch";
+import { retainedDaPayloadCommitmentVerifier } from "@al-ft/midgard-fault-proofs/transition-trace/fetch";
 import {
   assertWatcherStateQueueObservation,
   type WatcherAuthenticatedStateQueueObservation,
@@ -46,9 +43,11 @@ import { watcherAvailabilityAttemptOperation } from "./runtime.build-attempt.js"
 import { buildWatcherAvailabilityOperation } from "./runtime.build-operation.js";
 import { watcherAvailabilityExecutionLimits } from "./runtime.execution-limits.js";
 import {
-  createWatcherAvailabilityReadAttempt,
-  watcherAvailabilityAuthenticatedOpenDeadline,
-} from "./runtime.read-attempt.js";
+  openProbePlan,
+  publicDaProbes,
+  readProbes,
+} from "./runtime.public-probes.js";
+import { createWatcherAvailabilityReadAttempt } from "./runtime.read-attempt.js";
 import {
   createWatcherAvailabilityReconcileRetry,
   watcherAvailabilityStatusDetail,
@@ -159,6 +158,9 @@ export const createWatcherAvailabilityRuntime = async (input: {
     for (const scope of activeScopes) scope.close();
     activeScopes.clear();
   };
+  // A read at inclusion never authorizes release-time availability.
+  const atRelease = publicDaProbes();
+  const atInclusion = publicDaProbes();
   let generation = 0;
   let closed = false;
   let current: WatcherAuthenticatedStateQueueObservation | null = null;
@@ -225,9 +227,7 @@ export const createWatcherAvailabilityRuntime = async (input: {
     headerHash: string,
     commitment: SDK.DaAvailabilityCommitment,
   ): Promise<boolean> => {
-    const verifyPayload = rememberingRetainedDaPayloadVerifier(
-      retainedDaPayloadCommitmentVerifier(commitment),
-    );
+    const verifyPayload = retainedDaPayloadCommitmentVerifier(commitment);
     for (const source of publicDa.sources) {
       const result = await source.fetchPayloadByHeaderHash(headerHash, {
         verifyPayload,
@@ -318,20 +318,20 @@ export const createWatcherAvailabilityRuntime = async (input: {
       let poolRead: WatcherDaBondPoolObservation | undefined;
       let poolReadFailure: string | undefined;
       try {
-        for (const header of observation.finalizedHeaders) {
-          if (header.availabilityChallenge === null) {
-            const deadline =
-              watcherAvailabilityAuthenticatedOpenDeadline(header);
-            if (deadline > Date.now())
-              opens.set(header.headerHash, attempt(readScope(deadline)));
-            // The fraud classifier may still verify the block after Open.
-            // Its own fetch avoids a separate pass over expired payloads.
-            else pending.set(header.headerHash, "open_expired");
-          }
-        }
         await dropReleasedHeaders(pending, observation, input.mergedHeaders);
-        report = { phase: "waiting", pendingHeaders: [...pending.keys()] };
         assertCurrent(epoch);
+        const { deadlines, selectedProbes } = openProbePlan(
+          atRelease,
+          observation.finalizedHeaders,
+          pending,
+          input.config.watcherConfig.l1.requestTimeoutMs,
+        );
+        for (const hash of selectedProbes.keys()) {
+          const deadline = deadlines.get(hash)!;
+          if (deadline <= Date.now()) pending.set(hash, "open_expired");
+          else opens.set(hash, attempt(readScope(deadline)));
+        }
+        report = { phase: "waiting", pendingHeaders: [...pending.keys()] };
         // The pool is read on every reconciliation, pending headers or
         // not, and only reported: neither its state nor a failed read changes
         // the phase or holds back an Open, Settle, Close, Timeout or prune.
@@ -439,40 +439,31 @@ export const createWatcherAvailabilityRuntime = async (input: {
         let deferredOpenRead:
           | SDK.DaAvailabilityReadScopeExpiredError
           | undefined;
-        const headers = observation.finalizedHeaders.filter(({ headerHash }) =>
-          pending.has(headerHash),
+        const headers = observation.finalizedHeaders.filter(
+          ({ headerHash, availabilityChallenge }) => {
+            if (pending.get(headerHash) === "open_expired") {
+              missedOpenDeadlines.push(headerHash);
+              return false;
+            }
+            return (
+              pending.has(headerHash) &&
+              (availabilityChallenge !== null || opens.has(headerHash))
+            );
+          },
         );
         const pass: WatcherAvailabilitySnapshotPass = new WeakMap();
-        const snapshotReads = await Promise.allSettled(
-          headers.map(async (header) => {
-            const open = opens.get(header.headerHash);
-            const attested = header.availabilityChallenge === null;
-            if (attested && open === undefined) return undefined;
+        const snapshotReads = await readProbes(
+          headers.map(({ headerHash }) => headerHash),
+          selectedProbes,
+          async (headerHash) => {
+            const open = opens.get(headerHash);
             const reader = open ?? attempt(readScope());
-            return {
-              reader,
-              snapshot: await reader.read(() =>
-                reader.intake.snapshot(observation, header.headerHash, pass),
-              ),
-            };
-          }),
-        );
-        for (let index = 0; index < headers.length; index += 1) {
-          const header = headers[index]!;
-          const open = opens.get(header.headerHash);
-          const attested = header.availabilityChallenge === null;
-          if (attested && open === undefined) {
-            missedOpenDeadlines.push(header.headerHash);
-            continue;
-          }
-          try {
-            const read = snapshotReads[index]!;
-            if (read.status === "rejected") throw read.reason;
-            if (read.value === undefined) continue;
-            const { snapshot, reader } = read.value;
+            const snapshot = await reader.read(() =>
+              reader.intake.snapshot(observation, headerHash, pass),
+            );
             const binding = watcherAvailabilityNodeBinding(snapshot);
             const commitment =
-              attested && binding?.availabilityChallenge === null
+              open !== undefined && binding?.availabilityChallenge === null
                 ? await reader.read(() =>
                     reader.intake.attestedCommitment(
                       observation,
@@ -484,32 +475,41 @@ export const createWatcherAvailabilityRuntime = async (input: {
             if (commitment !== undefined)
               commitments.set(snapshot.headerHash, commitment);
             const available =
-              attested &&
               commitment !== undefined &&
               (await reader.publicRead(() =>
                 publicPayloadAvailable(snapshot.headerHash, commitment),
               ));
-            if (attested && available) pending.delete(snapshot.headerHash);
+            return { snapshot, available };
+          },
+        );
+        assertCurrent(epoch);
+        for (const [index, read] of snapshotReads.entries()) {
+          const { headerHash } = headers[index]!;
+          if (read.status === "rejected") {
+            const deadline = deadlines.get(headerHash);
             if (
-              watcherAvailabilityOpenDeadlineMissed(
-                snapshot,
-                available,
-                openWindow,
-              )
+              deadline === undefined ||
+              !(read.reason instanceof SDK.DaAvailabilityReadScopeExpiredError)
             )
-              missedOpenDeadlines.push(snapshot.headerHash);
-            candidates.push({ snapshot, publiclyAvailable: available });
-          } catch (cause) {
-            assertCurrent(epoch);
-            if (
-              open === undefined ||
-              !(cause instanceof SDK.DaAvailabilityReadScopeExpiredError)
-            )
-              throw cause;
-            if (Date.now() >= (open.scope.deadlineEpochMs ?? Infinity))
-              missedOpenDeadlines.push(header.headerHash);
-            else deferredOpenRead = cause;
+              throw read.reason;
+            if (Date.now() >= deadline) missedOpenDeadlines.push(headerHash);
+            else deferredOpenRead = read.reason;
+            continue;
           }
+          const { snapshot, available } = read.value;
+          if (available) {
+            selectedProbes.get(headerHash)!.served = true;
+            pending.delete(headerHash);
+          }
+          if (
+            watcherAvailabilityOpenDeadlineMissed(
+              snapshot,
+              available,
+              openWindow,
+            )
+          )
+            missedOpenDeadlines.push(headerHash);
+          candidates.push({ snapshot, publiclyAvailable: available });
         }
         // Queue corrections release removal reserves, but the record and
         // terminal can outlive every queue row and this wallet's journal.
@@ -718,6 +718,8 @@ export const createWatcherAvailabilityRuntime = async (input: {
   };
   const stop = (markClosed: boolean) => {
     generation += 1;
+    atRelease.clear();
+    atInclusion.clear();
     closeScopes();
     if (markClosed) closed = true;
     retry.cancel();
@@ -748,6 +750,7 @@ export const createWatcherAvailabilityRuntime = async (input: {
       const finalized = new Set(
         current?.finalizedHeaders.map(({ headerHash }) => headerHash),
       );
+      const included = [];
       for (const header of observation.finalizedHeaders) {
         const { headerHash, availabilityChallenge } = header;
         if (skipped?.has(headerHash) || availabilityUndecidable(header))
@@ -759,19 +762,29 @@ export const createWatcherAvailabilityRuntime = async (input: {
           continue;
         }
         if (finalized.has(headerHash)) continue;
-        // A newly included attestation can precede public DA propagation, so
-        // classification waits until some source serves a copy. A bad copy
-        // decides nothing: the classifier's own fetch verifies what it uses.
-        let available = false;
-        for (const source of publicDa.sources) {
-          if ((await source.fetchPayloadByHeaderHash(headerHash)).ok) {
-            available = true;
-            break;
-          }
-        }
-        if (!available) result.set(headerHash, "pending");
+        included.push(header);
+        result.set(headerHash, "pending");
       }
+      // Inclusion can precede propagation. The classifier verifies its own
+      // copy, and release always recovers the commitment independently.
+      const probes = atInclusion.select(included, result);
+      const answers = await readProbes(
+        [...probes.keys()],
+        probes,
+        async (headerHash) => {
+          for (const source of publicDa.sources) {
+            assertCurrentClassification();
+            if ((await source.fetchPayloadByHeaderHash(headerHash)).ok) {
+              probes.get(headerHash)!.served = true;
+              result.delete(headerHash);
+              break;
+            }
+          }
+        },
+      );
       assertCurrentClassification();
+      for (const answer of answers)
+        if (answer.status === "rejected") throw answer.reason;
       return result;
     },
     invalidateForRollback: () => {
