@@ -280,6 +280,14 @@ correction lock.
 The timeout references that queue's tail, so a concurrent append invalidates the
 quoted removal budget.
 
+The watcher rotates public reads across attested headers until their Open
+deadline. Each pass checks the newest and oldest unseen headers, retries misses,
+revisits earlier successes and prioritizes approaching deadlines. A new or
+failed read keeps classification pending until a copy is served or the Open
+window ends. An inclusion probe and a release probe have separate histories.
+Only a fresh release probe can lead to an Open. See the
+[probe limits](../../docs/fault-proofs/availability-challenge-operations.md#public-probes).
+
 Public retrieval failure for a committed header schedules an availability
 challenge before fault classification. The commitment an Open needs is recovered
 from the header's `CommitBlockHeader` transaction and must hash to the queue
@@ -451,12 +459,17 @@ genesis, which succeeds only while every payload since genesis is still
 retained; otherwise it reports `replayed_ledger_checkpoint_pending` and asks
 again on each pass. From the
 confirmed state it replays the DA payloads of every header still live in the
-L1 queue and classifies to the tip. The
-committee and the node never prune those payloads: their retention is exactly
-the L1 confirmed head, the headers live in the L1 queue, and payloads still
-inside the challengeability horizon. Merged blocks older than the horizon can no
-longer be challenged, so a late watcher needs nothing from before the confirmed
-state.
+L1 queue and classifies to the tip. The confirmed head, live headers and
+challengeable payloads stay available even when a deployment's minimum storage
+period has elapsed.
+
+Within one process, the watcher can reuse a healthy finding for a header
+without user events. The authenticated header, predecessor, availability
+commitment, deadline and deployment must still match. A fresh L1 capture checks
+the event policies and excludes newly due events in each header's interval.
+The watcher reruns the classifier for event-bearing blocks and for any
+conflicting journaled fault. Rollback clears the findings. They contain no
+payload bytes, proof authority or evidence of current public availability.
 
 A watcher that loses its whole data directory in the middle of a proof
 thread, and restarts with the same keys, detects the fault again and continues

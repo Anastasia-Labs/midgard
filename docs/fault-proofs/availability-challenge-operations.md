@@ -122,6 +122,29 @@ and aggregate execution units with a 20% execution reserve. The separate
 512-byte publication reserve remains enforced on reference-script publication;
 it is not subtracted again from a fully signed response transaction.
 
+## Public probes
+
+The watcher checks up to four attested headers concurrently. Each release
+pass takes up to one append each from the oldest unseen headers, the newest
+unseen headers, earlier failures and earlier successes. It also takes up to
+two appends close to the Open deadline. At four headers per append these
+limits give at most 24 distinct release probes. The priority interval covers
+one request timeout and three transaction validity lookaheads. Inclusion-only
+reads have their own rotation and no Open authority. Ongoing challenges and
+detached workflows remain eligible on every pass.
+
+A previous success lets the classifier attempt its own verified retrieval.
+It cannot authorize a challenge. An unseen, failed or timed-out probe leaves
+the header pending. A changed commitment, departure or rollback discards
+the earlier result. A restart begins with empty queues of probe results.
+
+Size the public links for repeat traffic as well as arrivals. With 2,880 live
+attestations and four successful revisits per pass, one complete rotation can
+take 720 passes, about four hours at 20 seconds per pass. Slow peers and
+classification delays extend this interval. Monitor pending headers, the time
+between reconciliations and `missedOpenDeadlines`. A successful earlier probe
+cannot establish that a payload remains available until the deadline.
+
 ## Verification
 
 Primary emulator checks, from the repository root with the declared toolchain:
