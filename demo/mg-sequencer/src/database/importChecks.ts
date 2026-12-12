@@ -56,10 +56,11 @@ export type ImportCheckKey = Readonly<{
   transactionId: Buffer;
 }>;
 
-/** An entry without its material: what a pass schedules by. */
+/** One page holds transaction bytes. Only running entries load their inputs. */
 export type ImportCheckEntry = ImportCheckKey &
   Readonly<{
     position: number;
+    transactionCbor: Buffer;
     deadlineMs: number;
     state: ImportCheckState;
     /** How many times its check was killed. */
@@ -172,28 +173,35 @@ export const deleteChecksOfBlocks = (headerHashes: readonly string[]) =>
       WHERE header_hash = ANY(${pg.array(hashBytes(headerHashes))}::bytea[])`;
   }).pipe(sqlErrorToDatabaseError(tableName, "Failed to delete import checks"));
 
-/** Removes the rows of the blocks `headers` that have no entry left. */
-const deleteEmptyBlocks = (headers: readonly Buffer[]) =>
+/** Removes shared inputs when the last check of a block leaves. */
+const deleteEmptyBlocks = (entries: readonly ImportCheckKey[]) =>
   Effect.gen(function* () {
-    if (headers.length === 0) return;
+    if (entries.length === 0) return;
+    const headers = [...new Set(entries.map((entry) => entry.headerHash))];
     const sql = yield* SqlClient.SqlClient;
     const pg = sql as PgClient;
     yield* sql`DELETE FROM node_import_check_blocks b
-      WHERE b.header_hash = ANY(${pg.array(hashBytes(headers.map(hexOf)))}::bytea[])
+      WHERE b.header_hash = ANY(${pg.array(hashBytes(headers))}::bytea[])
         AND NOT EXISTS (SELECT 1 FROM node_import_checks c
           WHERE c.header_hash = b.header_hash)`;
   });
 
-/** Removes one entry (its local verdict). */
-export const deleteCheck = (key: ImportCheckKey) =>
+/** A page's accepted entries. The block and its shared inputs leave with
+ * the last entry, after concurrent deletions are visible. */
+export const deleteAcceptedChecks = (keys: readonly ImportCheckKey[]) =>
   Effect.gen(function* () {
+    if (keys.length === 0) return;
     const sql = yield* SqlClient.SqlClient;
-    const header = Buffer.from(key.headerHash, "hex");
-    yield* sql`DELETE FROM node_import_checks
-      WHERE header_hash = ${header} AND tx_id = ${key.transactionId}`;
-    yield* deleteEmptyBlocks([header]);
+    const accepted = keyArrays(sql as PgClient, keys);
+    yield* sql`DELETE FROM node_import_checks c
+      USING unnest(${accepted.headers}::bytea[], ${accepted.txIds}::bytea[]) AS k(header_hash, tx_id)
+      WHERE c.header_hash = k.header_hash AND c.tx_id = k.tx_id`;
+    yield* deleteEmptyBlocks(keys);
   }).pipe(
-    sqlErrorToDatabaseError(tableName, "Failed to delete an import check"),
+    sqlErrorToDatabaseError(
+      tableName,
+      "Failed to delete accepted import checks",
+    ),
   );
 
 export const setCheckState = (key: ImportCheckKey, state: ImportCheckState) =>
@@ -229,6 +237,18 @@ const keyArrays = (pg: PgClient, keys: readonly ImportCheckKey[]) => ({
   txIds: pg.array(hashBytes(keys.map((key) => hexOf(key.transactionId)))),
 });
 
+/** Exclude these keys from a query over `node_import_checks c`. */
+export const excludingChecks = (
+  sql: SqlClient.SqlClient,
+  keys: readonly ImportCheckKey[] = [],
+) => {
+  if (keys.length === 0) return sql``;
+  const k = keyArrays(sql as PgClient, keys);
+  return sql`AND NOT EXISTS (SELECT 1 FROM unnest(${k.headers}::bytea[],
+      ${k.txIds}::bytea[]) AS k(header_hash, tx_id)
+    WHERE k.header_hash = c.header_hash AND k.tx_id = c.tx_id)`;
+};
+
 /**
  * Removes and returns every entry whose deadline is at or before `nowMs`,
  * except those in `keep` (an entry a pass is running stays until its
@@ -241,7 +261,6 @@ export const expireChecks = (
 ) =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
-    const kept = keyArrays(sql as PgClient, keep);
     const rows = yield* sql<{
       header_hash: Buffer;
       tx_id: Buffer;
@@ -250,27 +269,22 @@ export const expireChecks = (
       removed: boolean;
     }>`WITH expired AS (
         DELETE FROM node_import_checks c WHERE c.deadline_ms <= ${nowMs}
-          AND NOT EXISTS (SELECT 1 FROM unnest(${kept.headers}::bytea[],
-              ${kept.txIds}::bytea[]) AS k(header_hash, tx_id)
-            WHERE k.header_hash = c.header_hash AND k.tx_id = c.tx_id)
+          ${excludingChecks(sql, keep)}
         RETURNING header_hash, tx_id, deadline_ms, state, block_position)
       SELECT e.header_hash, e.tx_id, e.deadline_ms, e.state,
         COALESCE(b.state = 'removed', FALSE) AS removed
       FROM expired e
       LEFT JOIN node_landed_blocks b ON b.header_hash = e.header_hash
       ORDER BY e.deadline_ms, e.header_hash, e.block_position`;
-    yield* deleteEmptyBlocks([
-      ...new Map(
-        rows.map((row) => [hexOf(row.header_hash), row.header_hash]),
-      ).values(),
-    ]);
-    return rows.map((row) => ({
+    const expired = rows.map((row) => ({
       headerHash: hexOf(row.header_hash),
       transactionId: Buffer.from(row.tx_id),
       deadlineMs: Number(row.deadline_ms),
       state: row.state,
       removed: row.removed,
     }));
+    yield* deleteEmptyBlocks(expired);
+    return expired;
   }).pipe(sqlErrorToDatabaseError(tableName, "Failed to expire import checks"));
 
 /** The most entries, and stored bytes, one read of the set returns. */
@@ -292,7 +306,7 @@ export type RetrieveChecksOptions = Readonly<{
 
 /**
  * A page of the entries in `states`, earliest deadline first, then by
- * block and position, without their material: at most `limit` entries, and
+ * block and position, without resolved outputs: at most `limit` entries, and
  * stopped once the entries' stored bytes pass `READ_PAGE_BYTES` (at least
  * one entry). An entry whose block left the landed chain (a `removed` row
  * the rebase has not yet taken out) is not returned.
@@ -304,7 +318,10 @@ export const retrieveChecks = (
   Effect.gen(function* () {
     if (states.length === 0) return [];
     const sql = yield* SqlClient.SqlClient;
-    const excluded = keyArrays(sql as PgClient, options.excluding ?? []);
+    const limit = options.limit ?? READ_PAGE_ROWS;
+    const requestedStates = (sql as PgClient).array([...new Set(states)]);
+    // The state-leading index supplies each ordered prefix. Only those
+    // prefixes can contribute to the first `limit` rows across states.
     const entries = yield* sql<{
       header_hash: Buffer;
       tx_id: Buffer;
@@ -313,34 +330,40 @@ export const retrieveChecks = (
       state: ImportCheckState;
       timeouts: number;
       script_hashes: Buffer;
-      preceding_bytes: string;
+      tx_cbor: Buffer;
     }>`
-      SELECT * FROM (
-        SELECT c.header_hash, c.tx_id, c.block_position, c.deadline_ms,
-          c.state, c.timeouts, c.script_hashes,
-          SUM(octet_length(c.tx_cbor))
-            OVER (ORDER BY c.deadline_ms, c.header_hash, c.block_position
-              ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING)
-            AS preceding_bytes
-        FROM node_import_checks c
-        LEFT JOIN node_landed_blocks b ON b.header_hash = c.header_hash
-        WHERE c.state IN ${sql.in(states)}
-          AND (b.state IS NULL OR b.state <> 'removed')
-          ${options.headerHash === undefined ? sql`` : sql`AND c.header_hash = ${Buffer.from(options.headerHash, "hex")}`}
-          ${options.dueAfterMs === undefined ? sql`` : sql`AND c.deadline_ms > ${options.dueAfterMs}`}
-          ${options.retryDueByMs === undefined ? sql`` : sql`AND c.retry_at_ms <= ${options.retryDueByMs}`}
-          AND NOT EXISTS (SELECT 1 FROM unnest(${excluded.headers}::bytea[],
-              ${excluded.txIds}::bytea[]) AS k(header_hash, tx_id)
-            WHERE k.header_hash = c.header_hash AND k.tx_id = c.tx_id)
+      SELECT page.*, tx.tx_cbor FROM (
+        SELECT c.*, SUM(c.cbor_bytes)
+          OVER (ORDER BY c.deadline_ms, c.header_hash, c.block_position
+            ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING)
+          AS preceding_bytes
+        FROM unnest(${requestedStates}::text[]) AS s(state)
+        CROSS JOIN LATERAL (
+          SELECT c.header_hash, c.tx_id, c.block_position, c.deadline_ms,
+            c.state, c.timeouts, c.script_hashes, octet_length(c.tx_cbor) AS cbor_bytes
+          FROM node_import_checks c
+          LEFT JOIN node_landed_blocks b ON b.header_hash = c.header_hash
+          WHERE c.state = s.state
+            AND (b.state IS NULL OR b.state <> 'removed')
+            ${options.headerHash === undefined ? sql`` : sql`AND c.header_hash = ${Buffer.from(options.headerHash, "hex")}`}
+            ${options.dueAfterMs === undefined ? sql`` : sql`AND c.deadline_ms > ${options.dueAfterMs}`}
+            ${options.retryDueByMs === undefined ? sql`` : sql`AND c.retry_at_ms <= ${options.retryDueByMs}`}
+            ${excludingChecks(sql, options.excluding)}
+          ORDER BY c.deadline_ms, c.header_hash, c.block_position
+          LIMIT ${limit}
+        ) c
         ORDER BY c.deadline_ms, c.header_hash, c.block_position
-        LIMIT ${options.limit ?? READ_PAGE_ROWS}) page
+        LIMIT ${limit}) page
+      JOIN node_import_checks tx
+        ON tx.header_hash = page.header_hash AND tx.tx_id = page.tx_id
       WHERE COALESCE(preceding_bytes, 0) < ${READ_PAGE_BYTES}
-      ORDER BY deadline_ms, header_hash, block_position`;
+      ORDER BY page.deadline_ms, page.header_hash, page.block_position`;
     return entries.map(
       (entry): ImportCheckEntry => ({
         headerHash: hexOf(entry.header_hash),
         transactionId: Buffer.from(entry.tx_id),
         position: entry.block_position,
+        transactionCbor: Buffer.from(entry.tx_cbor),
         deadlineMs: Number(entry.deadline_ms),
         state: entry.state,
         timeouts: entry.timeouts,
@@ -365,15 +388,12 @@ export const retrieveNextPendingBlock = (
 ) =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
-    const excluded = keyArrays(sql as PgClient, excluding);
     const rows = yield* sql<{ header_hash: Buffer }>`
       SELECT c.header_hash FROM node_import_checks c
       LEFT JOIN node_landed_blocks b ON b.header_hash = c.header_hash
       WHERE c.state = 'pending' AND c.deadline_ms > ${nowMs}
         AND (b.state IS NULL OR b.state <> 'removed')
-        AND NOT EXISTS (SELECT 1 FROM unnest(${excluded.headers}::bytea[],
-            ${excluded.txIds}::bytea[]) AS k(header_hash, tx_id)
-          WHERE k.header_hash = c.header_hash AND k.tx_id = c.tx_id)
+        ${excludingChecks(sql, excluding)}
       ORDER BY c.deadline_ms, c.header_hash
       LIMIT 1`;
     return rows[0] === undefined ? undefined : hexOf(rows[0].header_hash);
@@ -402,32 +422,29 @@ export const skipPendingChecks = (
 ) =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
-    const excluded = keyArrays(sql as PgClient, excluding);
     const rows = yield* sql<{ tx_id: Buffer }>`
       UPDATE node_import_checks c SET state = 'cap_skipped'
       WHERE c.header_hash = ${Buffer.from(headerHash, "hex")}
         AND c.state = 'pending'
-        AND NOT EXISTS (SELECT 1 FROM unnest(${excluded.headers}::bytea[],
-            ${excluded.txIds}::bytea[]) AS k(header_hash, tx_id)
-          WHERE k.header_hash = c.header_hash AND k.tx_id = c.tx_id)
+        ${excludingChecks(sql, excluding)}
       RETURNING c.tx_id`;
     return rows.length;
   }).pipe(sqlErrorToDatabaseError(tableName, "Failed to update import checks"));
 
 /**
- * What `key`'s runs are rebuilt from, or undefined when the entry has left
- * the set. Outputs the entry's transaction does not name are not read.
+ * Recheck that the entry is still present when its turn comes. The left
+ * join distinguishes missing inputs from a check that left the set.
  */
 export const retrieveCheckMaterial = (
-  key: ImportCheckKey,
-  outRefs: (transactionCbor: Buffer) => readonly Buffer[],
+  entry: ImportCheckEntry,
+  outRefs: readonly string[],
 ) =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
     const pg = sql as PgClient;
-    const header = Buffer.from(key.headerHash, "hex");
-    const [row] = yield* sql<{
-      tx_cbor: Buffer;
+    const rows = yield* sql<{
+      out_ref: Buffer | null;
+      output: Buffer | null;
       block_time_ms: string;
       block_slot: string;
       network_id: string;
@@ -437,24 +454,20 @@ export const retrieveCheckMaterial = (
       slot_zero_slot: string;
       slot_length: string;
     }>`
-      SELECT c.tx_cbor, b.block_time_ms,
+      SELECT o.out_ref, o.output, b.block_time_ms,
         b.block_slot, b.network_id, b.min_fee_a, b.min_fee_b,
         b.slot_zero_time, b.slot_zero_slot, b.slot_length
       FROM node_import_checks c
       JOIN node_import_check_blocks b ON b.header_hash = c.header_hash
-      WHERE c.header_hash = ${header} AND c.tx_id = ${key.transactionId}`;
+      LEFT JOIN node_import_check_outputs o
+        ON o.header_hash = c.header_hash
+        AND o.out_ref = ANY(${pg.array(hashBytes(outRefs))}::bytea[])
+      WHERE c.header_hash = ${Buffer.from(entry.headerHash, "hex")}
+        AND c.tx_id = ${entry.transactionId}`;
+    const row = rows[0];
     if (row === undefined) return undefined;
-    const transactionCbor = Buffer.from(row.tx_cbor);
-    const wanted = outRefs(transactionCbor);
-    const outputs =
-      wanted.length === 0
-        ? []
-        : yield* sql<{ out_ref: Buffer; output: Buffer }>`
-          SELECT out_ref, output FROM node_import_check_outputs
-          WHERE header_hash = ${header}
-            AND out_ref = ANY(${pg.array(hashBytes(wanted.map(hexOf)))}::bytea[])`;
     return {
-      transactionCbor,
+      transactionCbor: entry.transactionCbor,
       context: {
         blockTimeMs: Number(row.block_time_ms),
         blockSlot: BigInt(row.block_slot),
@@ -467,9 +480,10 @@ export const retrieveCheckMaterial = (
           slotLength: Number(row.slot_length),
         },
       },
-      outputs: outputs.map((output) => ({
-        outRef: Buffer.from(output.out_ref),
-        output: Buffer.from(output.output),
-      })),
+      outputs: rows.flatMap(({ out_ref, output }) =>
+        out_ref === null || output === null
+          ? []
+          : [{ outRef: out_ref, output }],
+      ),
     } satisfies ImportCheckMaterial;
   }).pipe(sqlErrorToDatabaseError(tableName, "Failed to read an import check"));

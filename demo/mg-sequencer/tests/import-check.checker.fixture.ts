@@ -19,7 +19,6 @@ import {
 import { type ImportCheckAlarm } from "../src/import-check/alarms.js";
 import {
   type ImportCheckPassInput,
-  makeImportCheckRuns,
   runBacklogPass,
   runImportCheckPass,
   runUnverifiedSweep,
@@ -30,6 +29,7 @@ import {
   poolImportCheckEvaluator,
 } from "../src/import-check/evaluator.js";
 import { makeNegativeCache } from "../src/import-check/negative-cache.js";
+import { makeImportCheckRuns } from "../src/import-check/runs.js";
 import { processRow } from "../src/landed-blocks/settlements.js";
 import { type ImportCheckConfig } from "../src/services/config.import-check.js";
 import { Globals } from "../src/services/globals.globals.js";

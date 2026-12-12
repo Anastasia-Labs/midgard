@@ -4,13 +4,13 @@ import { Database, NodeConfig } from "../services/index.js";
 import { ValidationPool } from "../services/validation-pool.bundled-worker-exec-argv.js";
 import { logImportCheckAlarm } from "./alarms.js";
 import {
-  makeImportCheckRuns,
   runBacklogPass,
   runImportCheckPass,
   runUnverifiedSweep,
 } from "./checker.js";
 import { poolImportCheckEvaluator } from "./evaluator.js";
 import { makeNegativeCache } from "./negative-cache.js";
+import { makeImportCheckRuns } from "./runs.js";
 
 /** How often each checker loop looks for new and expired entries. */
 export const IMPORT_CHECK_INTERVAL_MS = 1_000;

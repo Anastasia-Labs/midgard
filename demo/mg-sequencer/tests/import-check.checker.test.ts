@@ -20,6 +20,7 @@ import {
 } from "../src/landed-blocks/store.js";
 import { testWrite } from "./helpers/driver-recompute.js";
 import {
+  ACCEPTED,
   CANCELLED,
   checker,
   closePools,
@@ -235,6 +236,47 @@ describe("import checker", () => {
     expect((await running).length).toBeGreaterThan(0);
   }, 60_000);
 
+  it("keeps an on-time verdict out of the backlog and both deadline alarms while its page finishes", async () => {
+    const t0 = Date.now();
+    // Only one of two checks fits before the deadline at the configured
+    // kill bound. The first has its verdict when the second starts.
+    const deadlineMs = t0 + 15_000;
+    const block = await landBlock(["accept", "accept"], { deadlineMs });
+    let started!: () => void;
+    const second = new Promise<void>((resolve) => (started = resolve));
+    let release!: () => void;
+    const released = new Promise<void>((resolve) => (release = resolve));
+    const scripted = scriptedEvaluator(() => ACCEPTED, {
+      during: async (call) => {
+        if (
+          call.lane !== "import" ||
+          call.context !== hex(block.runs[1]![0]!.contextCbor)
+        )
+          return;
+        started();
+        await released;
+      },
+    });
+    const check = checker(scripted.evaluator);
+    const running = check.importPass(t0);
+    await second;
+    try {
+      expect(await check.backlog(t0)).toEqual([]);
+      expect(scripted.calls).toHaveLength(2);
+      expect(await check.sweep(t0)).toEqual([]);
+      expect(await check.sweep(deadlineMs)).toEqual([
+        expect.objectContaining({
+          alarm: "unverified_deadline_missed",
+          transactionId: hex(block.txIds[1]!),
+        }),
+      ]);
+    } finally {
+      release();
+    }
+    expect(await running).toEqual([]);
+    expect(await entries()).toEqual([]);
+  }, 60_000);
+
   it("keeps every entry and its material across a restart", async () => {
     const block = await landBlock(["reject"]);
     const before = await entries(["pending"]);
@@ -307,6 +349,21 @@ describe("import checker", () => {
         state: "pending",
       },
     ]);
+    expect(await entries()).toEqual([]);
+  }, 60_000);
+
+  it("stops checking a page when the block rolls back during the first run", async () => {
+    await landBlock(["accept", "accept"]);
+    const rows = await db(retrieveRows);
+    const scripted = scriptedEvaluator(() => REJECTED, {
+      during: async () => {
+        await db(testWrite(rollBackRows(rows, [])));
+      },
+    });
+    const check = checker(scripted.evaluator);
+    expect(await check.importPass()).toEqual([]);
+    expect(scripted.calls).toHaveLength(1);
+    expect(check.input.runs.inFlight.size).toBe(0);
     expect(await entries()).toEqual([]);
   }, 60_000);
 

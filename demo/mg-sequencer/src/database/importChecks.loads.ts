@@ -6,7 +6,12 @@
 import { SqlClient } from "@effect/sql";
 import { Effect } from "effect";
 
-import { type ImportCheckState, tableName } from "./importChecks.js";
+import {
+  excludingChecks,
+  type ImportCheckKey,
+  type ImportCheckState,
+  tableName,
+} from "./importChecks.js";
 import { sqlErrorToDatabaseError } from "./utils/common.js";
 
 /** What the entries due at one deadline cost the checker: their count,
@@ -27,7 +32,10 @@ export type ImportCheckLoad = Readonly<{
  * deadline), summed per deadline, earliest first (one row per deadline,
  * whatever the entries' number).
  */
-export const retrieveCheckLoads = (states: readonly ImportCheckState[]) =>
+export const retrieveCheckLoads = (
+  states: readonly ImportCheckState[],
+  accepted: readonly ImportCheckKey[],
+) =>
   Effect.gen(function* () {
     if (states.length === 0) return [];
     const sql = yield* SqlClient.SqlClient;
@@ -47,6 +55,7 @@ export const retrieveCheckLoads = (states: readonly ImportCheckState[]) =>
       WHERE c.state IN ${sql.in(states)}
         AND (c.state <> 'timed_out' OR c.retry_at_ms < c.deadline_ms)
         AND (b.state IS NULL OR b.state <> 'removed')
+        ${excludingChecks(sql, accepted)}
       GROUP BY c.deadline_ms
       ORDER BY c.deadline_ms`;
     return rows.map(

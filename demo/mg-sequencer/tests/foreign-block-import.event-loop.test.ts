@@ -7,7 +7,7 @@ import { Effect } from "effect";
 import { describe, expect, it, vi } from "vitest";
 
 import {
-  importCheckOutRefs,
+  decodeImportCheck,
   rebuildAndEvaluate,
 } from "../src/import-check/rebuild.js";
 import { ledgerOf } from "./helpers/ledger-of.js";
@@ -133,12 +133,16 @@ describe("foreign import and import checks keep the event loop turning", () => {
     const { context, checks, outputs } = imported.right.scriptChecks;
     const [check] = checks;
     expect(check!.runs).toBe(UNITS);
+    const { preDecodedNormalTx, outRefs } = decodeImportCheck(
+      check!.transactionCbor,
+    );
     const material = {
+      preDecodedNormalTx,
       transactionCbor: check!.transactionCbor,
       context,
-      outputs: importCheckOutRefs(check!.transactionCbor).map((outRef) => ({
-        outRef,
-        output: outputs.get(outRef.toString("hex"))!,
+      outputs: outRefs.map((hex) => ({
+        outRef: Buffer.from(hex, "hex"),
+        output: outputs.get(hex)!,
       })),
     };
     const rebuilt = () =>

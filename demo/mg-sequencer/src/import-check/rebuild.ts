@@ -11,7 +11,7 @@ import { createHash } from "node:crypto";
 
 import { formatUnknownError } from "@al-ft/midgard-core/error-format";
 import { yieldToEventLoop } from "@al-ft/midgard-fault-proofs/block-replay";
-import { decodeMidgardLedgerTxFromCanonicalCbor } from "@al-ft/midgard-validation/ledger-tx/codec";
+import { decodeMidgardSubmittedNativeTxFromCanonicalCbor } from "@al-ft/midgard-validation/ledger-tx/codec";
 import {
   type MidgardCekVerdictRequest,
   ScriptEvaluationIndeterminateError,
@@ -42,16 +42,22 @@ export type ImportCheckVerdict =
   | Readonly<{ kind: "timeout"; detail: string }>
   | Readonly<{ kind: "cancelled" }>;
 
-/** The out-refs (CBOR) a transaction spends or references; none when it
- * does not decode (its rebuild then fails). */
-export const importCheckOutRefs = (transactionCbor: Buffer): Buffer[] => {
+/** Use one canonical decode for lookup and replay. If decoding fails,
+ * replay the original bytes so the normal failure path names the fault. */
+export const decodeImportCheck = (transactionCbor: Buffer) => {
   try {
-    const transaction = decodeMidgardLedgerTxFromCanonicalCbor(transactionCbor);
-    return [...transaction.spendInputs, ...transaction.referenceInputs].map(
-      (outRef) => Buffer.from(midgardOutRefToCborHex(outRef), "hex"),
-    );
+    const preDecodedNormalTx =
+      decodeMidgardSubmittedNativeTxFromCanonicalCbor(transactionCbor);
+    const { spendInputs, referenceInputs } =
+      preDecodedNormalTx.submittedTx.ledgerTx;
+    return {
+      preDecodedNormalTx,
+      outRefs: [...spendInputs, ...referenceInputs].map((ref) =>
+        midgardOutRefToCborHex(ref),
+      ),
+    };
   } catch {
-    return [];
+    return { preDecodedNormalTx: undefined, outRefs: [] };
   }
 };
 
@@ -65,7 +71,8 @@ class ImportCheckRunStopped extends Error {
 /** Rebuilds `material`'s runs and evaluates them through `evaluate`. */
 export const rebuildAndEvaluate = (
   transactionId: Buffer,
-  material: ImportCheckMaterial,
+  material: ImportCheckMaterial &
+    Pick<ReturnType<typeof decodeImportCheck>, "preDecodedNormalTx">,
   evaluate: (
     run: MidgardCekVerdictRequest,
   ) => Effect.Effect<ImportCheckOutcome>,
@@ -74,6 +81,7 @@ export const rebuildAndEvaluate = (
   Effect.gen(function* () {
     const replay = yield* replayValidationVerdictEvent({
       canonicalTransactionCbor: material.transactionCbor,
+      preDecodedNormalTx: material.preDecodedNormalTx,
       ledgerWitnessEntries: material.outputs,
       ...material.context,
       sourceKind: "normal",

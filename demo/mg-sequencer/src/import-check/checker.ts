@@ -53,7 +53,6 @@ import { Clock, Effect } from "effect";
 
 import {
   deferCheck,
-  deleteCheck,
   expireChecks,
   type ImportCheckEntry,
   type ImportCheckKey,
@@ -76,27 +75,8 @@ import { type ImportCheckAlarmSink } from "./alarms.js";
 import { type ImportCheckEvaluator } from "./evaluator.js";
 import { importCheckKillMs, importCheckLoadKillMs } from "./kill.js";
 import { type NegativeCache } from "./negative-cache.js";
-import { importCheckOutRefs, rebuildAndEvaluate } from "./rebuild.js";
-
-/**
- * The passes' shared state: the entries being checked now (no other pass
- * runs them, and the sweep leaves them in the set), and the entries
- * `unverified_deadline_missed` was raised for, by deadline.
- */
-export type ImportCheckRuns = Readonly<{
-  inFlight: Map<string, ImportCheckEntry>;
-  /**
-   * In memory only: after a restart, an entry alarmed while it was still
-   * being checked past its deadline is alarmed once more when the sweep
-   * drops it. Known and accepted: one duplicate alarm per such entry.
-   */
-  missed: Map<string, number>;
-}>;
-
-export const makeImportCheckRuns = (): ImportCheckRuns => ({
-  inFlight: new Map(),
-  missed: new Map(),
-});
+import { decodeImportCheck, rebuildAndEvaluate } from "./rebuild.js";
+import { checkPage, type ImportCheckRuns, keyOf } from "./runs.js";
 
 export type ImportCheckPassInput = Readonly<{
   evaluator: ImportCheckEvaluator | undefined;
@@ -114,9 +94,6 @@ export const BACKLOG_BATCH = 64;
  * `IMPORT_CHECK_TIMEOUT_RETRY_CAP_MS`. */
 export const IMPORT_CHECK_TIMEOUT_RETRY_MS = 5_000;
 export const IMPORT_CHECK_TIMEOUT_RETRY_CAP_MS = 600_000;
-
-const keyOf = (key: ImportCheckKey) =>
-  `${key.headerHash}:${key.transactionId.toString("hex")}`;
 
 const inFlight = (input: ImportCheckPassInput) => [
   ...input.runs.inFlight.values(),
@@ -171,6 +148,7 @@ const raiseMissed = (
   });
 
 type EntryRunOptions = Readonly<{
+  accepted: Set<ImportCheckEntry>;
   lane: ImportCheckLane;
   startBy?: number;
   scriptConcurrency: number;
@@ -183,11 +161,14 @@ const runEntry = (
   opts: EntryRunOptions,
 ) =>
   Effect.gen(function* () {
-    const material = yield* retrieveCheckMaterial(entry, importCheckOutRefs);
+    const { preDecodedNormalTx, outRefs } = decodeImportCheck(
+      entry.transactionCbor,
+    );
+    const material = yield* retrieveCheckMaterial(entry, outRefs);
     if (material === undefined) return "done" as const;
     const verdict = yield* rebuildAndEvaluate(
       entry.transactionId,
-      material,
+      { ...material, preDecodedNormalTx },
       (run) =>
         Effect.gen(function* () {
           const options = {
@@ -213,8 +194,10 @@ const runEntry = (
     if ((yield* Clock.currentTimeMillis) >= entry.deadlineMs)
       yield* raiseMissed(input, entry, entry.state);
     const transactionId = entry.transactionId.toString("hex");
-    if (verdict.kind === "accepted") yield* deleteCheck(entry);
-    else if (verdict.kind === "rejected") {
+    if (verdict.kind === "accepted") {
+      opts.accepted.add(entry);
+      input.runs.inFlight.set(keyOf(entry), { ...entry, accepted: true });
+    } else if (verdict.kind === "rejected") {
       // The alarm comes first: a stop between the two re-runs the entry
       // (still unrun) and alarms again, where the other order would lose
       // it. An entry that left the set or the landed chain is not alarmed.
@@ -255,7 +238,11 @@ const checkEntry = (
     if (input.runs.inFlight.has(key)) return Effect.succeed("busy" as const);
     input.runs.inFlight.set(key, entry);
     return runEntry(input, evaluator, entry, opts).pipe(
-      Effect.ensuring(Effect.sync(() => input.runs.inFlight.delete(key))),
+      Effect.ensuring(
+        Effect.sync(() => {
+          if (!opts.accepted.has(entry)) input.runs.inFlight.delete(key);
+        }),
+      ),
     );
   });
 
@@ -285,28 +272,31 @@ const checkBlock = (
         concurrency,
         page.length,
       );
-      yield* Effect.forEach(
-        page,
-        (entry) =>
-          Effect.gen(function* () {
-            if (capped || (yield* Clock.currentTimeMillis) >= capEnd) {
-              capped = true;
-              return;
-            }
-            if (yield* runsCachedScript(input.cache, entry)) {
-              yield* setCheckState(entry, "cache_skipped");
-              progressed = true;
-              return;
-            }
-            const res = yield* checkEntry(input, evaluator, entry, {
-              lane: "import",
-              startBy: capEnd,
-              scriptConcurrency,
-            });
-            if (res === "cancelled") capped = true;
-            else if (res === "done" || res === "deferred") progressed = true;
-          }),
-        { concurrency, discard: true },
+      yield* checkPage(input.runs, (accepted) =>
+        Effect.forEach(
+          page,
+          (entry) =>
+            Effect.gen(function* () {
+              if (capped || (yield* Clock.currentTimeMillis) >= capEnd) {
+                capped = true;
+                return;
+              }
+              if (yield* runsCachedScript(input.cache, entry)) {
+                yield* setCheckState(entry, "cache_skipped");
+                progressed = true;
+                return;
+              }
+              const res = yield* checkEntry(input, evaluator, entry, {
+                accepted,
+                lane: "import",
+                startBy: capEnd,
+                scriptConcurrency,
+              });
+              if (res === "cancelled") capped = true;
+              else if (res === "done" || res === "deferred") progressed = true;
+            }),
+          { concurrency, discard: true },
+        ),
       );
     }
     if (!capped) return;
@@ -359,15 +349,18 @@ export const runBacklogPass = (input: ImportCheckPassInput) =>
             retryDueByMs: now,
           });
     const scriptConcurrency = adaptiveScriptConcurrency(share, entries.length);
-    yield* Effect.forEach(
-      entries,
-      (entry) =>
-        checkEntry(input, evaluator, entry, {
-          lane: "backlog",
-          startBy: entry.deadlineMs,
-          scriptConcurrency,
-        }),
-      { concurrency: share, discard: true },
+    yield* checkPage(input.runs, (accepted) =>
+      Effect.forEach(
+        entries,
+        (entry) =>
+          checkEntry(input, evaluator, entry, {
+            accepted,
+            lane: "backlog",
+            startBy: entry.deadlineMs,
+            scriptConcurrency,
+          }),
+        { concurrency: share, discard: true },
+      ),
     );
     return entries.length;
   });
@@ -466,7 +459,7 @@ export const runUnverifiedSweep = (
       });
     }
     for (const entry of running)
-      if (entry.deadlineMs <= now)
+      if (!entry.accepted && entry.deadlineMs <= now)
         yield* raiseMissed(input, entry, entry.state);
     // An entry neither running nor kept at this sweep's expiry has left the
     // set, so no later pass or sweep reaches it again.
@@ -477,9 +470,10 @@ export const runUnverifiedSweep = (
       if (deadlineMs <= now) alarmed.delete(deadlineMs);
     const evaluator = input.evaluator;
     if (evaluator === undefined) return;
+    const accepted = inFlight(input).filter((entry) => entry.accepted);
     for (const risk of projectUnverified(
-      yield* retrieveCheckLoads(UNRUN_STATES),
-      yield* retrieveCheckLoads(["timed_out"]),
+      yield* retrieveCheckLoads(UNRUN_STATES, accepted),
+      yield* retrieveCheckLoads(["timed_out"], accepted),
       input.config,
       now,
       evaluator.backlogShare,
