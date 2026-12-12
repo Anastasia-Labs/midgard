@@ -16,11 +16,6 @@ import {
   slotNumber,
 } from "./utils.parse-structured-outside-validity-interval-details.js";
 
-export type BlockTxPayload = {
-  readonly txId: Buffer;
-  readonly txCbor: Buffer;
-};
-
 export type SubmitRecoveryInlineOptions = {
   /** Signed output indexes needed by the next operation; unrelated outputs are not gated. */
   readonly requiredOutputIndexes?: readonly number[];

@@ -4,6 +4,7 @@ import { Duration, Effect, Metric, Ref } from "effect";
 
 import { DatabaseError } from "../../database/utils/common.js";
 import { emitQueueStateMetrics } from "../../fibers/queue-metrics.js";
+import { isAppliedLandedBlock } from "../../landed-blocks/store.js";
 import { Globals } from "../../services/globals.globals.js";
 import { Database, NodeConfig } from "../../services/index.js";
 import {
@@ -23,7 +24,6 @@ import {
 } from "../utils.await-required-output-visibility.js";
 import {
   awaitSubmittedTransactionConfirmation,
-  fetchFirstBlockTxs,
   signSubmitTransaction,
 } from "../utils.js";
 import { TxExpiredError } from "../utils.tx-expiry.js";
@@ -41,14 +41,11 @@ import {
 } from "./merge-to-confirmed-state.fee-credit.js";
 import {
   type CanonicalMergeCandidateReadiness,
-  failMergeWithCode,
   fetchCanonicalMergeCandidateReadiness,
   mergeSemanticSkipResult,
   type MergeTxResult,
-  preflightDecodeBlockTxs,
 } from "./merge-to-confirmed-state.fetch-canonical-merge-candidate-readiness.js";
 import {
-  diagnoseMissingBlockTxs,
   mergeDurationTimer,
   mergeFailureCounter,
   type MergeOptions,
@@ -153,52 +150,17 @@ export const buildAndSubmitMergeTx = (
       };
       const recomputedHeaderHash = oldestBlockReadiness.headerHash;
       const headerHash = Buffer.from(recomputedHeaderHash, "hex");
-      // Fetch transactions from the first block's retained DA payload
-      yield* Effect.logInfo(
-        "🔸 Looking up its transactions from the retained DA blobs...",
-      );
-      const { txs: firstBlockTxs, txHashes: firstBlockTxHashes } =
-        yield* fetchFirstBlockTxs(headerHash).pipe(
-          Effect.withSpan("fetchFirstBlockTxs"),
-        );
-      const missingBlockTxsDiagnosis = diagnoseMissingBlockTxs(
-        firstBlockTxHashes.length,
-        firstBlockTxs.length,
-      );
-      if (missingBlockTxsDiagnosis !== undefined) {
-        return yield* failMergeWithCode(
-          "E_MERGE_MISSING_BLOCK_TXS",
-          "Failed to merge block into confirmed state",
-          {
-            headerHash: headerHash.toString("hex"),
-            ...missingBlockTxsDiagnosis,
-          },
-        );
+      // Replay checks the complete block and commits its delta before marking it
+      // applied. A local DA file alone neither proves replay nor supplies the fold.
+      if (!(yield* isAppliedLandedBlock(headerHash))) {
+        return {
+          status: "skipped_oldest_block_local_ledger_not_ready",
+          headerHash: recomputedHeaderHash,
+          reason: "oldest block has not been applied to the working ledger",
+          readyAfterUnixTime: mergeMaturity.readyAfterUnixTime,
+          nowUnixTime: oldestBlockReadiness.nowUnixTime,
+        } satisfies MergeTxResult;
       }
-      if (firstBlockTxHashes.length === 0) {
-        yield* Effect.logInfo(
-          `🔸 No native block tx payloads indexed for header=${headerHash.toString("hex")}; treating merge replay as a no-op for immutable txs.`,
-        );
-      }
-      const preflightDecodedBlockTxsResult = yield* Effect.either(
-        preflightDecodeBlockTxs(firstBlockTxs),
-      );
-      if (preflightDecodedBlockTxsResult._tag === "Left") {
-        return yield* failMergeWithCode(
-          "E_MERGE_BLOCK_TX_DECODE_FAILED",
-          "Failed preflight decode of block transactions before merge submission",
-          {
-            headerHash: headerHash.toString("hex"),
-            failingTx: preflightDecodedBlockTxsResult.left,
-            txCount: firstBlockTxs.length,
-          },
-        );
-      }
-      const preflightDecodedBlockTxs = preflightDecodedBlockTxsResult.right;
-      yield* Effect.logInfo(
-        `🔸 Preflight decoded ${preflightDecodedBlockTxs.length} block tx(s) successfully (header=${headerHash.toString("hex")}).`,
-      );
-      yield* Effect.logInfo("🔸 Building merge transaction...");
 
       if (options?.localLedgerGateReady !== true) {
         const localLedgerGate = yield* captureMergeLocalLedgerGate({
@@ -399,7 +361,7 @@ export const buildAndSubmitMergeTx = (
         txBuilder,
         journaledIntent(
           "merge",
-          `merge:head=${headerHash.toString("hex")}`,
+          `merge:head=${recomputedHeaderHash}`,
           plan,
           headerHash,
         ),
@@ -454,7 +416,7 @@ export const buildAndSubmitMergeTx = (
       yield* Effect.logInfo("🔸 ☑️  Merge transaction confirmed on L1.");
       return {
         status: "merged",
-        headerHash: headerHash.toString("hex"),
+        headerHash: recomputedHeaderHash,
         txHash,
       } satisfies MergeTxResult;
     } else {

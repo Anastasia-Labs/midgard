@@ -1,16 +1,13 @@
-import { formatUnknownError } from "@al-ft/midgard-core/error-format";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKStateQueue from "@al-ft/midgard-sdk/state-queue";
 import type { SqlClient } from "@effect/sql";
 import { LucidEvolution } from "@lucid-evolution/lucid";
-import { Effect, Metric, Ref } from "effect";
+import { Effect, Ref } from "effect";
 
-import { jsonReplacer } from "../../commands/command-utils.js";
 import {
   poisonedHeaderHold,
   readPoisonedOwnHeaders,
 } from "../../database/poisoned-own-headers.js";
-import { Entry as LedgerEntry } from "../../database/utils/ledger.js";
 import { emitQueueStateMetrics } from "../../fibers/queue-metrics.js";
 import { l1NowUnixTimeMs } from "../../l1-heads.js";
 import { Globals } from "../../services/globals.globals.js";
@@ -18,8 +15,6 @@ import {
   requireLandedStateQueueBoundary,
   stateQueueContractOf,
 } from "../../services/landed-state-queue.js";
-import { breakDownTx } from "../../utils.js";
-import { BlockTxPayload } from "../utils.submit-recovery-options.js";
 import { canSignForPaymentKeyHash } from "../utils.wallet-view.js";
 import {
   classifyOldestQueuedBlockCandidateReadiness,
@@ -27,11 +22,6 @@ import {
   type MergeReadinessStatus,
   type OldestQueuedBlockCandidateReadiness,
 } from "./merge-readiness.js";
-import {
-  type MergeErrorCode,
-  mergeFailureCounter,
-} from "./merge-to-confirmed-state.merge-options.js";
-
 export type CanonicalMergeCandidateReadiness =
   | {
       readonly status: "candidate";
@@ -61,39 +51,6 @@ export type MergeTxResult =
       readonly readyAfterUnixTime?: number;
       readonly nowUnixTime?: number;
     };
-
-const makeJsonSafe = (value: unknown): unknown => {
-  try {
-    return JSON.parse(JSON.stringify(value, jsonReplacer)) as unknown;
-  } catch {
-    return formatUnknownError(value);
-  }
-};
-
-const makeMergeStateQueueError = (
-  errorCode: MergeErrorCode,
-  message: string,
-  cause: unknown,
-): SDKStateQueue.StateQueueError =>
-  new SDKStateQueue.StateQueueError({
-    message: `${errorCode}: ${message}`,
-    cause: {
-      error_code: errorCode,
-      details: makeJsonSafe(cause),
-    },
-  });
-
-export const failMergeWithCode = (
-  errorCode: MergeErrorCode,
-  message: string,
-  cause: unknown,
-): Effect.Effect<never, SDKStateQueue.StateQueueError> =>
-  Effect.gen(function* () {
-    yield* Metric.increment(mergeFailureCounter);
-    return yield* Effect.fail(
-      makeMergeStateQueueError(errorCode, message, cause),
-    );
-  });
 
 const firstBlockOutRef = (
   firstBlockUTxO: SDKStateQueue.StateQueueUTxO,
@@ -221,57 +178,6 @@ export const mergeSemanticSkipResult = (
   readyAfterUnixTime: readiness.readyAfterUnixTime,
   nowUnixTime: readiness.nowUnixTime,
 });
-
-type MergeDecodedBlockTx = {
-  readonly txId: Buffer;
-  readonly spent: readonly Buffer[];
-  readonly produced: readonly LedgerEntry[];
-};
-
-type MergeBlockTxPreflightError = {
-  readonly index: number;
-  readonly txIdHex: string;
-  readonly reason: "DECODE_FAILED" | "TX_ID_MISMATCH";
-  readonly details: string;
-  readonly decodedTxIdHex?: string;
-};
-
-export const preflightDecodeBlockTxs = (
-  blockTxs: readonly BlockTxPayload[],
-): Effect.Effect<readonly MergeDecodedBlockTx[], MergeBlockTxPreflightError> =>
-  Effect.forEach(
-    blockTxs,
-    (blockTx, index) =>
-      Effect.gen(function* () {
-        const txIdHex = blockTx.txId.toString("hex");
-        const decoded = yield* breakDownTx(blockTx.txCbor).pipe(
-          Effect.mapError(
-            (cause): MergeBlockTxPreflightError => ({
-              index,
-              txIdHex,
-              reason: "DECODE_FAILED",
-              details: formatUnknownError(cause),
-            }),
-          ),
-        );
-        if (!decoded.txId.equals(blockTx.txId)) {
-          return yield* Effect.fail<MergeBlockTxPreflightError>({
-            index,
-            txIdHex,
-            reason: "TX_ID_MISMATCH",
-            decodedTxIdHex: decoded.txId.toString("hex"),
-            details:
-              "Computed tx_id from payload does not match retained DA payload tx_id",
-          });
-        }
-        return {
-          txId: blockTx.txId,
-          spent: decoded.spent,
-          produced: decoded.produced,
-        } satisfies MergeDecodedBlockTx;
-      }),
-    { concurrency: "unbounded" },
-  );
 
 /** Blocks in the healthy landed queue, published to the queue gauges (O(1)). */
 export const getStateQueueLength = (

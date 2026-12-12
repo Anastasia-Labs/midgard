@@ -165,6 +165,60 @@ export const unrecordedNamedEvents = (kind: keyof typeof NAMED_EVENT_TABLES) =>
     ),
   );
 
+/** Only the exact header whose replay has reached the working ledger is
+ * eligible for a local merge. A removed fork can still have an applied row. */
+export const isAppliedLandedBlock = (headerHash: Buffer) =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    const rows = yield* sql`SELECT 1 FROM node_landed_blocks
+      WHERE header_hash = ${headerHash} AND state = 'processed' AND applied`;
+    return rows.length !== 0;
+  }).pipe(
+    sqlErrorToDatabaseError(
+      tableName,
+      "Failed to read landed block application",
+    ),
+  );
+
+/** Recheck after queue writes. A removed row or an unapplied processed row needs a rebase. */
+export const hasPendingRebase = Effect.gen(function* () {
+  const sql = yield* SqlClient.SqlClient;
+  const rows = yield* sql`SELECT 1 FROM node_landed_blocks
+    WHERE state = 'removed' OR NOT applied LIMIT 1`;
+  return rows.length !== 0;
+}).pipe(
+  sqlErrorToDatabaseError(
+    tableName,
+    "Failed to check landed block application",
+  ),
+);
+
+/** Only unchecked DA bindings need a fresh processed-row lookup. */
+export const processedHeaderHashes = (hashes: readonly string[]) =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    const pg = sql as PgClient;
+    const rows = yield* sql<{ header_hash: Buffer }>`SELECT header_hash
+      FROM node_landed_blocks WHERE state = 'processed'
+        AND header_hash = ANY(${pg.array(byHashes(hashes))}::bytea[])`;
+    return new Set(
+      rows.map((row) => Buffer.from(row.header_hash).toString("hex")),
+    );
+  }).pipe(
+    sqlErrorToDatabaseError(tableName, "Failed to read processed headers"),
+  );
+
+/** A single new merge advances the frontier by its direct processed child. */
+export const processedChild = (parent: string, child: string) =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    const [row] = yield* sql<RawHead>`SELECT header_hash, parent_header_hash,
+        parent_utxos_root, utxos_root, kind, state, applied
+      FROM node_landed_blocks WHERE header_hash = ${Buffer.from(child, "hex")}
+        AND parent_header_hash = ${Buffer.from(parent, "hex")} AND state = 'processed'`;
+    return row === undefined ? undefined : decodeHead(row);
+  }).pipe(sqlErrorToDatabaseError(tableName, "Failed to read processed child"));
+
 /** Every row's head, processed and removed. */
 export const retrieveHeads = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;

@@ -17,8 +17,7 @@ const requireLandedStateQueueBoundaryMock = vi.hoisted(() => vi.fn());
 const getStateQueueNodeFromStateQueueDatumMock = vi.hoisted(() => vi.fn());
 const getHeaderFromStateQueueDatumMock = vi.hoisted(() => vi.fn());
 const hashBlockHeaderMock = vi.hoisted(() => vi.fn());
-const fetchFirstBlockTxsMock = vi.hoisted(() => vi.fn());
-const breakDownTxMock = vi.hoisted(() => vi.fn());
+const appliedMock = vi.hoisted(() => vi.fn());
 const localSlotSnapshotProviderMock = vi.hoisted(() => vi.fn());
 const buildMergeTxMock = vi.hoisted(() => vi.fn());
 // The poisoned own headers the readiness read returns (none by default).
@@ -80,14 +79,10 @@ vi.mock("../src/database/poisoned-own-headers.js", async (importOriginal) => {
   };
 });
 
-vi.mock("../src/transactions/utils.js", async (importOriginal) => {
-  const actual =
-    await importOriginal<typeof import("../src/transactions/utils.js")>();
-  return {
-    ...actual,
-    fetchFirstBlockTxs: fetchFirstBlockTxsMock,
-  };
-});
+vi.mock("../src/landed-blocks/store.js", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../src/landed-blocks/store.js")>()),
+  isAppliedLandedBlock: appliedMock,
+}));
 
 // The merge withdrawal's reference script a ready merge resolves.
 vi.mock("../src/transactions/reference-scripts.js", async (importOriginal) => {
@@ -98,14 +93,6 @@ vi.mock("../src/transactions/reference-scripts.js", async (importOriginal) => {
   return {
     ...actual,
     referenceScriptByName: () => ({ txHash: "ab".repeat(32), outputIndex: 0 }),
-  };
-});
-
-vi.mock("../src/utils.js", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("../src/utils.js")>();
-  return {
-    ...actual,
-    breakDownTx: breakDownTxMock,
   };
 });
 
@@ -241,8 +228,7 @@ describe("merge builder maturity preflight", () => {
     getStateQueueNodeFromStateQueueDatumMock.mockReset();
     getHeaderFromStateQueueDatumMock.mockReset();
     hashBlockHeaderMock.mockReset();
-    fetchFirstBlockTxsMock.mockReset();
-    breakDownTxMock.mockReset();
+    appliedMock.mockReset();
     localSlotSnapshotProviderMock.mockReset();
     buildMergeTxMock.mockReset();
     slotAwareDueWorkRegistry.clearAll();
@@ -254,9 +240,7 @@ describe("merge builder maturity preflight", () => {
       daChallenge: null,
       endTime: 500_000n,
     });
-    fetchFirstBlockTxsMock.mockImplementation(() =>
-      Effect.succeed({ txs: [], txHashes: [] }),
-    );
+    appliedMock.mockImplementation(() => Effect.succeed(true));
     localSlotSnapshotProviderMock.mockImplementation(() =>
       Effect.succeed({
         source: "test",
@@ -331,6 +315,18 @@ describe("merge builder maturity preflight", () => {
       readyAfterUnixTime,
       nowUnixTime: readyAfterUnixTime - 1_000,
     });
+  });
+
+  it("waits for the exact mature header to be applied before building a merge", async () => {
+    setNow(readyAfterUnixTime + 10_000);
+    appliedMock.mockReturnValueOnce(Effect.succeed(false));
+    expect(await runBuilder()).toMatchObject({
+      status: "skipped_oldest_block_local_ledger_not_ready",
+      headerHash,
+      reason: expect.stringContaining("not been applied"),
+    });
+    expect(appliedMock).toHaveBeenCalledWith(Buffer.from(headerHash, "hex"));
+    expect(buildMergeTxMock).not.toHaveBeenCalled();
   });
 
   it("lets a semantically ready candidate proceed to the local submit-ledger gate", async () => {

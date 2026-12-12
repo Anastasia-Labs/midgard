@@ -106,8 +106,6 @@ const knownCodes: ReadonlySet<string> = new Set([
   "E_STATE_QUEUE_UNAVAILABLE",
   "E_TX_EVALUATION_FAILED",
   "E_TX_EVALUATION_UNAVAILABLE",
-  "E_MERGE_BLOCK_TX_DECODE_FAILED",
-  "E_MERGE_MISSING_BLOCK_TXS",
   "E_MERGE_UPLC_EVAL_FAILED",
 ]);
 const knownFields: ReadonlySet<string> = new Set([

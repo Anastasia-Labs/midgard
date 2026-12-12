@@ -2,13 +2,6 @@
  * An own block's merge is folded by landed-block processing alone:
  * the merge confirming on L1 writes no local ledger, so a driver
  * run at the pre-merge view that follows it never moves the ledger back.
- *
- * Its bodies (its `blocks` rows over the `immutable` payloads) live until
- * its fold is final. The fold releases nothing: a
- * rollback of the merge unfolds it and the block has to merge again, and
- * that merge reads the bodies. They are released (`releaseFinalFolds`) in
- * the prune transaction that makes the fold final, and nothing of the block
- * is left behind then.
  */
 import fs from "node:fs";
 import path from "node:path";
@@ -19,12 +12,10 @@ import {
   decodeMidgardNativeTxFullFromCanonicalCbor,
 } from "@al-ft/midgard-core/codec";
 import * as SDK from "@al-ft/midgard-sdk/core";
-import { daBlockEnvelope } from "@al-ft/midgard-sdk/test-support/da-block-bytes";
 import { SqlClient } from "@effect/sql";
 import { Effect, Either } from "effect";
 import { describe, expect, it } from "vitest";
 
-import { fetchedBlock, storeSealedBlock } from "../src/da/retained-block.js";
 import {
   ConfirmedLedgerDB,
   DepositsDB,
@@ -38,11 +29,12 @@ import {
 } from "../src/landed-blocks/confirmed-merges.js";
 import type { OwnJournal } from "../src/landed-blocks/ports.js";
 import { processLandedQueue } from "../src/landed-blocks/process.js";
-import { Frontier, markApplied } from "../src/landed-blocks/store.js";
+import {
+  Frontier,
+  isAppliedLandedBlock,
+  markApplied,
+} from "../src/landed-blocks/store.js";
 import { computeLedgerMpfRootFromLedgerEntries } from "../src/mpf/ledger-hydration.js";
-import { preflightDecodeBlockTxs } from "../src/transactions/state-queue/merge-to-confirmed-state.fetch-canonical-merge-candidate-readiness.js";
-import { diagnoseMissingBlockTxs } from "../src/transactions/state-queue/merge-to-confirmed-state.merge-options.js";
-import { fetchFirstBlockTxs } from "../src/transactions/utils.fetch-first-block-txs.js";
 import { databaseFixtureBytes } from "./database.test/fixtures.bytes.js";
 import {
   makeDepositEntry,
@@ -58,7 +50,6 @@ import {
   fixture,
   GENESIS,
   harness,
-  hex,
   inInstalledNode,
   ports,
   queueOf,
@@ -150,7 +141,7 @@ const pruneIn = (slot: number) =>
     sql.withTransaction(pruneMerges(slot)),
   );
 
-/** `a`, its journal and its committed bodies, over the own-block fixture. */
+/** `a`, its journal and its inclusion marks, over the own-block fixture. */
 const setUp = async () => {
   const { a, genesisState, journalA } = await fixture();
   const tx = nativeTx();
@@ -166,29 +157,15 @@ const setUp = async () => {
     unmerged,
     // The merge created the root at slot 7.
     mergedAt7: { ...merged, root: createdAt(merged.root!, 7) },
-    // Its journal, and what applying the block when it landed stored for
-    // it.
-    commitBodies: Effect.gen(function* () {
-      yield* insertOwnJournal({
-        headerHash: a.hash,
-        baseHeaderHash: journal.baseTailHeaderHash,
-        baseUtxosRoot: journal.baseUtxosRoot,
-        expectedUtxosRoot: journal.expectedUtxosRoot,
-        spent: journal.spent,
-        produced: journal.produced,
-        txIds: journal.txIds,
-        at: new Date("2026-10-01T00:00:00.000Z"),
-      });
-      const bytes = yield* Effect.promise(() =>
-        daBlockEnvelope({
-          header: a.header,
-          transactions: [{ id: hex(tx.txId), tx: hex(tx.tx) }],
-        }),
-      );
-      yield* storeSealedBlock({
-        ...fetchedBlock(a.hash, a.header, a.header.endTime, bytes),
-        deploymentFingerprint: Buffer.alloc(28, 1),
-      });
+    insertJournal: insertOwnJournal({
+      headerHash: a.hash,
+      baseHeaderHash: journal.baseTailHeaderHash,
+      baseUtxosRoot: journal.baseUtxosRoot,
+      expectedUtxosRoot: journal.expectedUtxosRoot,
+      spent: journal.spent,
+      produced: journal.produced,
+      txIds: journal.txIds,
+      at: new Date("2026-10-01T00:00:00.000Z"),
     }),
   };
 };
@@ -223,7 +200,7 @@ describe("an own block's merge folds forward only", () => {
           withdrawal[WithdrawalsDB.Columns.ID],
         );
         const steps: [string, MergeProgress][] = [];
-        yield* s.commitBodies;
+        yield* s.insertJournal;
         yield* insertDeposits([deposit]);
         yield* insertWithdrawals([withdrawal]);
         yield* processLandedQueue(ports(s.state), s.unmerged);
@@ -256,13 +233,16 @@ describe("an own block's merge folds forward only", () => {
   }, 120_000);
 });
 
-describe("an own block's bodies live until its fold is final", () => {
-  it("merges again after a rollback of its folded merge, reading the bodies, onto the replayed ledger", async () => {
+describe("an own block's merge and rollback", () => {
+  it("reapplies and folds a rolled-back merge without reloading DA bodies", async () => {
     const s = await setUp();
     await inInstalledNode(s.state)(
       Effect.gen(function* () {
-        yield* s.commitBodies;
+        yield* s.insertJournal;
         yield* processLandedQueue(ports(s.state), s.unmerged);
+        expect(yield* isAppliedLandedBlock(Buffer.from(s.a.hash, "hex"))).toBe(
+          false,
+        );
         // The rebase applied `a` (its own suites cover the rebase).
         yield* markApplied([s.a.hash]);
 
@@ -279,16 +259,9 @@ describe("an own block's bodies live until its fold is final", () => {
         // The rebase applies `a` again.
         yield* markApplied([s.a.hash]);
 
-        // The merge again reads the oldest block's bodies and decodes them.
-        const read = yield* fetchFirstBlockTxs(Buffer.from(s.a.hash, "hex"));
-        expect(read.txHashes.map(hex)).toEqual([hex(s.tx.txId)]);
-        expect(
-          diagnoseMissingBlockTxs(read.txHashes.length, read.txs.length),
-        ).toBeUndefined();
-        const decoded = yield* preflightDecodeBlockTxs(read.txs);
-        expect(decoded.map((entry) => hex(entry.txId))).toEqual([
-          hex(s.tx.txId),
-        ]);
+        expect(yield* isAppliedLandedBlock(Buffer.from(s.a.hash, "hex"))).toBe(
+          true,
+        );
 
         // It lands and folds: the ledger is the fresh replay's.
         yield* processLandedQueue(ports(s.state), s.mergedAt7);
@@ -312,16 +285,11 @@ describe("an own block's bodies live until its fold is final", () => {
     await inInstalledNode(s.state)(
       Effect.gen(function* () {
         const sql = yield* SqlClient.SqlClient;
-        yield* s.commitBodies;
+        yield* s.insertJournal;
         // Mark `s.tx` under `s.a` and another block's tx under `other`, which no release touches.
-        yield* sql`INSERT INTO mempool (tx_id, tx) VALUES
-          (${s.tx.txId}, ${s.tx.tx}), (${otherTx}, ${Buffer.from([0x84])})`;
-        yield* MempoolInclusionsDB.markIncluded(Buffer.from(s.a.hash, "hex"), [
-          s.tx.txId,
-        ]);
-        yield* MempoolInclusionsDB.markIncluded(Buffer.from(other, "hex"), [
-          otherTx,
-        ]);
+        yield* sql`INSERT INTO mempool (tx_id, tx, included_by) VALUES
+          (${s.tx.txId}, ${s.tx.tx}, ${Buffer.from(s.a.hash, "hex")}),
+          (${otherTx}, ${Buffer.from([0x84])}, ${Buffer.from(other, "hex")})`;
         yield* processLandedQueue(ports(s.state), s.unmerged);
         // The rebase applied `a` (its own suites cover the rebase).
         yield* markApplied([s.a.hash]);

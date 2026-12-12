@@ -8,7 +8,7 @@
  *
  * 1. Fetches the confirmed state and the block it points to (i.e. the oldest
  *    block in the queue).
- * 2. Fetches the block's transactions from its retained DA blobs.
+ * 2. Checks that the working ledger has applied that header.
  * 3. Builds, signs and submits the merge transaction, and waits for its L1
  *    confirmation.
  *
@@ -27,10 +27,6 @@ export {
   fetchCanonicalMergeCandidateReadiness,
   mergeSemanticSkipResult,
   type MergeTxResult,
-  preflightDecodeBlockTxs,
   slotFromUnixTime,
 } from "./merge-to-confirmed-state.fetch-canonical-merge-candidate-readiness.js";
-export {
-  diagnoseMissingBlockTxs,
-  MERGE_CONFIRMATION_PROVIDER_RETRIES,
-} from "./merge-to-confirmed-state.merge-options.js";
+export { MERGE_CONFIRMATION_PROVIDER_RETRIES } from "./merge-to-confirmed-state.merge-options.js";

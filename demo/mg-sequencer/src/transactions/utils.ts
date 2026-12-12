@@ -15,7 +15,6 @@ export {
   handleSignSubmitNoConfirmation,
   signSubmitTransaction,
 } from "./utils.await-submitted-transaction-confirmation.js";
-export { fetchFirstBlockTxs } from "./utils.fetch-first-block-txs.js";
 export {
   EARLY_VALIDITY_RETRY_SLOT_BUFFER,
   type OutsideValidityIntervalDetails,
@@ -24,7 +23,6 @@ export {
   type SignedTxValidityInterval,
 } from "./utils.parse-structured-outside-validity-interval-details.js";
 export {
-  type BlockTxPayload,
   type IntendedStateProbe,
   isNoInlineSubmitDefer,
   type NoInlineSubmitDeferEvidence,
