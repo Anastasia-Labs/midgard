@@ -56,7 +56,8 @@ export const retrieveTxCborsByHashes = (
 ) => MempoolInclusionsDB.retrievePendingValues(tableName, txHashes);
 
 export type MempoolCursor = {
-  readonly timeStampTz: Date;
+  /** PostgreSQL's full timestamp. A JS Date loses sub-millisecond order. */
+  readonly timeStampTz: string;
   /** The row's `accept_seq`, as decimal text. */
   readonly acceptSeq: string;
   readonly txId: Buffer;
@@ -89,27 +90,30 @@ export const retrievePage = ({
     yield* Effect.logDebug(`${tableName} db: attempt to retrieve page`);
     const sql = yield* SqlClient.SqlClient;
     const pageLimit = Math.max(1, Math.floor(limit));
+    // Bind as text too. The driver rounds timestamptz parameters to a JS Date.
     const afterTime = after?.timeStampTz ?? null;
     const afterSeq = after?.acceptSeq ?? null;
     const afterTxId = after?.txId ?? null;
     const upperTime = upTo ?? null;
-    const rows = yield* sql<Tx.EntryWithTimeStamp & { accept_seq: string }>`
+    const rows = yield* sql<
+      Tx.EntryNoTimeStamp & { stamp: string; accept_seq: string }
+    >`
       SELECT ${sql(Tx.Columns.TX_ID)}, ${sql(Tx.Columns.TX)},
-        ${sql(Tx.Columns.TIMESTAMPTZ)}, accept_seq
+        ${sql(Tx.Columns.TIMESTAMPTZ)}::text AS stamp, accept_seq
       FROM ${sql(tableName)}
       WHERE ${sql(MempoolInclusionsDB.INCLUDED_BY)} IS NULL
         AND (${upperTime}::timestamptz IS NULL
           OR ${sql(Tx.Columns.TIMESTAMPTZ)} <= ${upperTime}::timestamptz)
-        AND (${afterTime}::timestamptz IS NULL
+        AND (${afterTime}::text IS NULL
           OR (${sql(Tx.Columns.TIMESTAMPTZ)}, accept_seq, ${sql(Tx.Columns.TX_ID)}) >
-            (${afterTime}::timestamptz, ${afterSeq}::bigint, ${afterTxId}::bytea))
+            (${afterTime}::text::timestamptz, ${afterSeq}::bigint, ${afterTxId}::bytea))
       ORDER BY ${sql(Tx.Columns.TIMESTAMPTZ)} ASC, accept_seq ASC,
         ${sql(Tx.Columns.TX_ID)} ASC
       LIMIT ${pageLimit}`;
     const entries: readonly Tx.EntryWithTimeStamp[] = rows.map((row) => ({
       [Tx.Columns.TX_ID]: row[Tx.Columns.TX_ID],
       [Tx.Columns.TX]: row[Tx.Columns.TX],
-      [Tx.Columns.TIMESTAMPTZ]: row[Tx.Columns.TIMESTAMPTZ],
+      [Tx.Columns.TIMESTAMPTZ]: new Date(row.stamp),
     }));
     const last = rows.at(-1);
     return {
@@ -117,7 +121,7 @@ export const retrievePage = ({
       nextCursor:
         rows.length === pageLimit && last !== undefined
           ? {
-              timeStampTz: last[Tx.Columns.TIMESTAMPTZ],
+              timeStampTz: last.stamp,
               acceptSeq: String(last.accept_seq),
               txId: last[Tx.Columns.TX_ID],
             }

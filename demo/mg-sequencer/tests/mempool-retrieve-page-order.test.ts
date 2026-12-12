@@ -26,7 +26,6 @@ beforeAll(async () => {
   await Effect.runPromise(provideDatabaseLayers(NodeSchema.ensure));
 });
 
-const BATCH = new Date("2026-10-09T12:00:00.000Z");
 // The child's tx id sorts before its parent's.
 const PARENT = Buffer.alloc(32, 0xf0);
 const CHILD = Buffer.alloc(32, 0x10);
@@ -35,12 +34,11 @@ const LAST = Buffer.alloc(32, 0x01);
 // Inserted in accept order: each row takes the next `accept_seq`.
 const seed = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
-  for (const tx_id of [PARENT, CHILD, LAST])
-    yield* sql`INSERT INTO mempool ${sql.insert({
-      tx_id,
-      tx: Buffer.concat([tx_id, Buffer.from("tx")]),
-      time_stamp_tz: BATCH,
-    })}`;
+  // A literal preserves the microseconds a Date parameter would discard.
+  for (const id of [PARENT, CHILD, LAST])
+    yield* sql`INSERT INTO mempool (tx_id, tx, time_stamp_tz)
+      VALUES (${id}, ${Buffer.concat([id, Buffer.from("tx")])},
+              TIMESTAMPTZ '2026-10-09T12:00:00.000685Z')`;
 });
 
 const ids = (entries: readonly Tx.EntryWithTimeStamp[]) =>
@@ -62,7 +60,8 @@ describe("the mempool page", () => {
             const page = yield* MempoolDB.retrievePage({ after, limit: 1 });
             walked.push(...page.entries);
             after = page.nextCursor ?? undefined;
-          } while (after !== undefined);
+          } while (after !== undefined && walked.length <= 3);
+          expect(after).toBeUndefined();
           expect(ids(walked)).toEqual(
             [PARENT, CHILD, LAST].map((id) => id.toString("hex")),
           );
