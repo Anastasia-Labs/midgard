@@ -117,6 +117,26 @@ describe("blob-have", () => {
     );
   });
 
+  it("flushes an announcement queued just after the previous write finishes", async () => {
+    const { receiver, connection } = await connectedPair();
+    const log = haveLog();
+    await serveDaBlobHave(receiver, FINGERPRINT, log.onHave);
+    const have = openDaBlobHaveSender(connection, FINGERPRINT);
+    have.announce(ids(1, 0));
+    await log.until(1);
+
+    const stream = blobHaveStreams(connection)[0]!;
+    const send = stream.send.bind(stream);
+    vi.spyOn(stream, "send").mockImplementationOnce((bytes) => {
+      const accepted = send(bytes);
+      // Run after the await of the write, before any chained cleanup.
+      queueMicrotask(() => queueMicrotask(() => have.announce(ids(1, 2))));
+      return accepted;
+    });
+    have.announce(ids(1, 1));
+    await vi.waitFor(() => expect(log.received()).toEqual([0, 1, 2]));
+  });
+
   it("delivers more than 2,048 ids in frames of at most 2,048, keeping the newest of those waiting", async () => {
     const { receiver, connection } = await connectedPair();
     const log = haveLog();
@@ -231,6 +251,21 @@ describe("blob-have", () => {
     have.announce(ids(1, 1));
     await log.until(2);
     expect(log.received()).toEqual([0, 1]);
+  });
+
+  it("opens a new stream for a recovery announcement after a reset", async () => {
+    const { receiver, connection, inbound } = await connectedPair();
+    const log = haveLog();
+    await serveDaBlobHave(receiver, FINGERPRINT, log.onHave);
+    const have = openDaBlobHaveSender(connection, FINGERPRINT);
+    have.announce(ids(1, 0));
+    await log.until(1);
+    const [first] = blobHaveStreams(connection);
+    blobHaveStreams(inbound)[0]!.abort(new Error("stream reset"));
+    await streamClosed(first!);
+    expect(connection.status).toBe("open");
+    have.announce(ids(1, 1));
+    await vi.waitFor(() => expect(log.received()).toEqual([0, 1]));
   });
 
   it("keeps one stream for the life of the connection, and both ends close with it", async () => {

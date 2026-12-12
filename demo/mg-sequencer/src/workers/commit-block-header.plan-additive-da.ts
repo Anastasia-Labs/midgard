@@ -12,7 +12,6 @@ import {
   Columns as TxColumns,
   type EntryWithTimeStamp,
 } from "../database/utils/tx.js";
-import { encodeTransactionRootValue } from "../mpf/ledger-hydration.js";
 import { CommitWorkerInvariantError } from "./commit-block-header.pending-user-event-counts-up-to.js";
 import {
   type CommitFrameEventContribution,
@@ -27,6 +26,7 @@ import {
 import {
   additiveEventTraceBytes,
   forcedInclusionValueBytesUpperBound,
+  L2_EVENT_TRACE_BYTES,
   withdrawalValueBytesUpperBound,
 } from "./utils/commit-da-material.encoding.js";
 
@@ -51,14 +51,7 @@ export const commitDaSourceContributions = (input: {
   readonly withdrawals: readonly WithdrawalsDB.Entry[];
   readonly forced: readonly ForcedTransactionsDB.Entry[];
   readonly candidates: readonly EntryWithTimeStamp[];
-  /** Stored transaction root values, by transaction id hex. */
-  readonly material: ReadonlyMap<string, { readonly rootValue: Buffer }>;
 }) => {
-  const forced = input.forced.map((row) =>
-    decodeMidgardForcedTxFullFromCanonicalCbor(
-      row[ForcedTransactionsDB.Columns.NATIVE_TX_CBOR],
-    ),
-  );
   const events: CommitFrameEventContribution[] = [];
   for (const row of input.deposits) {
     const id = row[DepositsDB.Columns.ID];
@@ -87,14 +80,16 @@ export const commitDaSourceContributions = (input: {
             id.length,
             withdrawalValueBytesUpperBound(
               row[WithdrawalsDB.Columns.RAW_EVENT_INFO],
-            ).length,
+            ),
           ),
         ) + additiveEventTraceBytes(eventKey(id, "withdrawals"), "Withdrawal"),
     });
   }
-  for (const [index, row] of input.forced.entries()) {
+  for (const row of input.forced) {
     const id = row[ForcedTransactionsDB.Columns.TX_ORDER_ID];
-    const transaction = forced[index]!;
+    const transaction = decodeMidgardForcedTxFullFromCanonicalCbor(
+      row[ForcedTransactionsDB.Columns.NATIVE_TX_CBOR],
+    );
     events.push({
       kind: "forcedTransactions",
       inclusionTimeMs:
@@ -103,7 +98,7 @@ export const commitDaSourceContributions = (input: {
         BigInt(
           daForcedTransactionEntryBytes(
             id.length,
-            forcedInclusionValueBytesUpperBound(transaction).length,
+            forcedInclusionValueBytesUpperBound(transaction),
             row[ForcedTransactionsDB.Columns.NATIVE_TX_CBOR].length,
           ),
         ) +
@@ -113,40 +108,20 @@ export const commitDaSourceContributions = (input: {
         ),
     });
   }
-  // An L2 transaction's trace entries are sized by the length of its id alone.
-  const traceBytesByIdLength = new Map<number, bigint>();
-  const transactionRootValues = new Map<string, Buffer>();
-  const ordinaryBytes = input.candidates.map((row) => {
-    const id = row[TxColumns.TX_ID];
-    const idHex = id.toString("hex");
-    let traceBytes = traceBytesByIdLength.get(id.length);
-    if (traceBytes === undefined) {
-      traceBytes = additiveEventTraceBytes(
-        { L2TransactionEventKey: { tx_id: idHex } },
-        "L2Transaction",
-      );
-      traceBytesByIdLength.set(id.length, traceBytes);
-    }
-    const rootValue =
-      input.material.get(idHex)?.rootValue ??
-      encodeTransactionRootValue(row[TxColumns.TX]);
-    transactionRootValues.set(idHex, rootValue);
-    return (
-      BigInt(daTransactionEntryBytes(row[TxColumns.TX].length)) + traceBytes
-    );
-  });
-  return {
-    events,
-    ordinaryBytes,
-    fixedBytes: 0n,
-    transactionRootValues,
-  };
+  // The wire carries the transaction bytes and two trace entries. All
+  // normal transaction ids have the same width. Derive the root leaves
+  // only for the prefix the frame admits, in processMpfs.
+  const ordinaryBytes = input.candidates.map(
+    (row) =>
+      BigInt(daTransactionEntryBytes(row[TxColumns.TX].length)) +
+      L2_EVENT_TRACE_BYTES,
+  );
+  return { events, ordinaryBytes, fixedBytes: 0n };
 };
 
 export const planAdditiveCommitDa = (input: {
   readonly window: Extract<CommitEventWindow, { endTimeMs: number }>;
   readonly candidates: readonly EntryWithTimeStamp[];
-  readonly material: ReadonlyMap<string, { readonly rootValue: Buffer }>;
   readonly maxInnerBytes: number;
 }) =>
   Effect.gen(function* () {
@@ -181,15 +156,9 @@ export const planAdditiveCommitDa = (input: {
           message: `Cannot derive conservative DA source budget: ${String(cause)}`,
         }),
     });
-    const selected = selectAdditiveCommitFrame({
+    return selectAdditiveCommitFrame({
       ...contributions,
       initialWindow: input.window,
       maxInnerBytes: input.maxInnerBytes,
     });
-    return selected.kind === "selected"
-      ? {
-          ...selected,
-          transactionRootValues: contributions.transactionRootValues,
-        }
-      : selected;
   });

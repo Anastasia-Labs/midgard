@@ -1,6 +1,6 @@
 # Modular Data Availability Backend (`@al-ft/midgard-da`) and Publish-Before-Commit
 
-Status: Accepted (2026-12-02).
+Accepted on 2026-12-02. Updated for committee blobs on 2026-12-11.
 
 Related:
 - [One pooled bond backs the whole DA committee](da-committee-bond-pool.md) *(amended: `RemoveUnavailableBlockAfterTimeout` + `DA slash` may execute on any challenged node in the state queue, not only the queue head)*
@@ -22,7 +22,9 @@ To allow deployments to choose their own DA backend (e.g., Midgard's bonded DA c
 
 ### 1. Publish-before-L1-commit and removal of `Unattested`
 
-Following the OP Stack Alt-DA model, **`mg-sequencer` always publishes a block's `DaPayloadEnvelopeV1` to the configured DA backend before submitting `CommitBlockHeader` to Cardano L1**. Every `StateQueueNode` is committed with an immutable `da_commitment: ByteArray` upfront:
+The sequencer obtains the configured backend's proof before submitting
+`CommitBlockHeader` on Cardano. Each state queue node carries an immutable
+`da_commitment` from its first appearance on chain.
 
 ```aiken
 pub type AvailabilityChallengeStatus {
@@ -65,27 +67,37 @@ pub type DaVerifierRedeemer {
 
 `RemoveUnavailableBlockAfterTimeout` + `DA slash` may execute on **any** challenged node in the state queue (pruning its descendants first, then removing the target node against its predecessor — root or prior block node — matching `RemoveFraudulentBlockHeader`), rather than stalling up to 7 days until the withheld block reaches the queue head.
 
-### 4. `@al-ft/midgard-da` off-chain seam (Hybrid Caller-First + Ports & Adapters)
+### 4. Publishing and reading block data
 
-`@al-ft/midgard-da` (`demo/midgard-da`) owns **block DA payloads only** (`ledgerSnapshot`, validation-trace defense, `soft-feed`, and operator mempool gossip remain on Midgard's node-to-node libp2p plane):
+The [DA package](../../../demo/midgard-da) carries block data. Ledger
+snapshots, validation-trace defense, soft feeds and mempool gossip use
+the node network independently.
 
-- **Keyless `DaReader`**: `scheme`, `deploymentIdentity`, `maxEnvelopeBytes`, `availabilityChallenge?: AvailabilityChallengeCapability` (read-only metadata + `recoverAttestedCommitment` — no wallets or L1 tx submission inside `@al-ft/midgard-da`), `fetch(ref: DaBlockRef, opts?) => Promise<VerifiedDaBlock>`, `preflight(opts?) => Promise<DaPreflightReport>`, and per-pass memoizer `createDaReadSnapshot(reader)`.
-- **`DaPublisher extends DaReader`**: adds `maxPayloadInnerBytes(mode?)` and `publish(input: { headerHash, payloadEnvelopeCbor }, opts?) => Promise<DaCommitProof>`. `DaCommitProof` is Lucid-free (`{ scheme, daCommitment, verifierScriptHash, extraRefInputs: readonly OutRef[], encodeVerifierRedeemer(layout) }`) where `layout` maps any `OutRef` to its sorted reference-input index.
-- **Pure in-process protocol engine + 3 tiny internal I/O ports**: `CommitteeLibp2pPort`, `CelestiaRpcPort`, and `CommitteeL1ReadPort`. All verification (`DaPayloadEnvelopeV1` unwrap, `DaPayload` decode, `HeaderV1` hash binding, Committee `CommitmentV1` + Ed25519 verification, Celestia 512B share/NMT/RFC-6962 share commitment verification, and `EvidenceProvenance` admission) executes inside one fail-closed funnel.
-- **Concrete adapters**:
-  1. `CommitteeDaBackend`: libp2p pre-commit submit (returning inline 65-byte Ed25519 witnesses from `da-committee-node`), peer failover + L1 `Published` carrier fallback, and `AvailabilityChallengeCapability`.
-  2. `CelestiaDaBackend`: native `celestia-node` JSON-RPC client (`blob.Submit`, `blob.Get`, `header.NetworkHead`, optional multi-endpoint sticky `readRpcs` failover, `0600` token-file auth via `resolveCelestiaEnvConfig` / `createCelestiaDaBackendFromEnv`, validated 29B v0 namespace) with pure-TS share commitment verification, plus an OpenRPC v0.34.4 `MockCelestiaServer` test harness (with optional disk persistence, fault injection, and standalone `midgard-celestia-mock` CLI).
-  3. `InMemoryDaBackend`: deterministic in-process adapter exercising the real verification pipeline for fast tests.
+- For `committee-v1`, the sequencer streams selected transactions and
+  adjacent transition-step and event-to-step pairs to its DA thread.
+  [The client](../../../demo/midgard-da/src/blob-client.start.ts) cuts
+  compressed blobs, offers them to first hops and seals the final
+  selection. A retry of a sealed header uses its stored manifest.
+- Each [member](../../../demo/da-committee-node/src/member/committee-member.ts)
+  checks the blobs, reconstructs six roots and builds the commitment over
+  the exact bytes in manifest order. It persists its hold before publishing
+  the attestation. The producer verifies distinct witnesses and packs
+  them in signer order for the verifier withdrawal.
+- Readers request a manifest by header hash and fetch blobs by id.
+  [Reconstruction](../../../demo/midgard-fault-proofs/src/transition-trace/fetch.da-blob-block-fetch.ts)
+  passes the ordered bytes to the caller for verification. A challenge response
+  must preserve the committed bytes, including compression and boundaries.
+- For `celestia-v1`, `CelestiaDaBackend` uses `DaPublisher` and `DaReader`
+  with the Celestia RPC and share-commitment verification. The in-memory
+  adapter supports deterministic tests.
 
-### 5. Stateless `mg-sequencer` and conditional `mg-challenger`
+### 5. Deployment and challenge selection
 
-- `da-committee-node` verifies, persists, and returns its 65-byte Ed25519 signature witness directly in `handlePayloadSubmit`; its L1 `OnChainLifecycleCoordinator` is deleted.
-- `mg-sequencer` publishes to `DaPublisher` before building `CommitBlockHeader` (using the existing validity-budget stabilization loop); `da_payload_publications`, `da_payload_announcements`, `da-publication-reconciler`, and `attestation-timeout-correction` are deleted (while `reconcile da-attested` remains as a read-only on-chain commitment diagnostic).
 - `DeploymentManifest` discriminates by `da.scheme` (`"committee-v1" | "celestia-v1"`) with top-level `availabilityChallenge` (`null` for `celestia-v1`, where `validationDispute.disputeBondLovelace` carries the validation-dispute bond instead), and `DeploymentReleaseBindings` discriminates by `da.mode`, allowing `celestia-v1` deployments to omit committee/bond/challenge contracts and deploy without `MIDGARD_DA_AVAILABILITY_*` (configuring `MIDGARD_DA_SCHEME`, `MIDGARD_CELESTIA_NAMESPACE`, `MIDGARD_CELESTIA_MAX_BLOB_BYTES`, and `MIDGARD_DISPUTE_BOND_LOVELACE` instead), and allowing `mg-challenger` to mount its `Availability challenge` reconciler only when `da.availabilityChallenge !== undefined`.
 
 ## Consequences
 
 - **Net deletion across the stack**: removes `Unattested`, the 3-tx `DAAT` ceremony, `da-publication-reconciler`, two Postgres outbox tables, `da-committee-node`'s L1 attestation coordinator, and `midgard-fault-proofs`'s `unbound` / `RetainedPayloadReleases` state machine.
 - **Faster Committee DA finality**: blocks land already attested in a single Cardano L1 transaction instead of four transactions across multiple L1 blocks.
-- **Pluggable DA without core churn**: adding Celestia Phase-2 Blobstream/ZK or another DA layer requires a new `da_verifier` Aiken script and an adapter inside `@al-ft/midgard-da`, with zero changes to `state-queue.ak`, `midgard-replica`, `mg-node`, or `mg-sequencer`.
+- The state queue checks the deployment's verifier. A new DA scheme must also provide publication, retrieval and verification to its off-chain callers.
 - **Breaking pre-launch schema change**: replaces `StateQueueNode`, `CorrectionLock`, and `mg-sequencer` DB schema in place under [prelaunch format replacement](prelaunch-format-replacement.md).

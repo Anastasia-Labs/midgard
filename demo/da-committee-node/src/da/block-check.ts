@@ -167,6 +167,16 @@ export const checkBlock = async (
       const request =
         root === "transition_trace" ? transitionTrace : joinRoot(root);
       const { domain, field } = COMMITTED_ROOTS[root];
+      const count = requestCount(request);
+      // The counted root of the empty trie is the SDK's empty root for
+      // every domain. Compare it with the header without an owner RPC.
+      if (count === 0) {
+        return {
+          root,
+          built: SDK.EMPTY_MERKLE_TREE_ROOT,
+          committed: header[field],
+        };
+      }
       const phasRoot = await buildRoot(request).catch((error: unknown) => {
         if (!(error instanceof NativeMpfRequestRefused)) throw error;
         throw new BlockCheckRefusal(
@@ -178,7 +188,7 @@ export const checkBlock = async (
         SDK.commitCountedRootProgram({
           domain,
           phasRoot,
-          count: BigInt(requestCount(request)),
+          count: BigInt(count),
         }),
       );
       return { root, built, committed: header[field] };

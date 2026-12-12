@@ -12,17 +12,11 @@ import {
   toUnit,
   type UTxO,
 } from "@lucid-evolution/lucid";
-import { Effect } from "effect";
 import {
   type PublishedDaAttestationOutcome,
-  type PublishedDaAttestOptions,
   PublishedTransactionExpiredError,
   PublishedTransactionSubmissionError,
 } from "mg-challenger/tests/support/published-block-actor";
-import type {
-  PublishedDaTargetCorrection,
-  PublishedDaTransactionRecord,
-} from "mg-challenger/tests/support/published-da-target-consumption";
 import { afterEach, expect, it, vi } from "vitest";
 
 import { readJourneyArtifact, writeJourneyArtifact } from "./artifacts.js";
@@ -83,13 +77,7 @@ const openStage = async (funded = false) => {
     commitTxHash,
   });
   const committedDa = "cd".repeat(32);
-  const uncommittedDa = "00".repeat(32);
   const removalTxHash = "55".repeat(32);
-  const initRecord: PublishedDaTransactionRecord = {
-    step: "init",
-    txHash: "44".repeat(32),
-    signedCbor: "80",
-  };
   const outputs = new Map<string, UTxO>([
     [unit(predecessor.headerHash), queueOutput(predecessor, committedDa)],
   ]);
@@ -105,20 +93,15 @@ const openStage = async (funded = false) => {
       data: 0n,
     }),
   });
-  let removeAfterTargetRead = false;
   let removeWhenRetained = false;
   let inputsLive = false;
   const readOutputs = vi.fn(async (_address: string, requestedUnit: string) => {
     const output = outputs.get(requestedUnit);
-    if (requestedUnit === unit(current.headerHash) && removeAfterTargetRead) {
-      outputs.delete(requestedUnit);
-      removeAfterTargetRead = false;
-    }
     return output === undefined ? [] : [output];
   });
   const retain = vi.fn(async (block: JourneyBlock) => {
     if (removeWhenRetained && block.headerHash === current.headerHash)
-      removeAfterTargetRead = true;
+      outputs.delete(unit(current.headerHash));
   });
   const actions: string[] = [];
   const actor = {
@@ -137,58 +120,25 @@ const openStage = async (funded = false) => {
         }) => Promise<void>,
       ) => {
         actions.push("commit");
-        outputs.set(unit(block.headerHash), queueOutput(block, uncommittedDa));
+        outputs.set(unit(block.headerHash), queueOutput(block, committedDa));
         return commitTxHash;
       },
     ),
-    // Mirrors the real actor's shape: an initial target lookup, DA
-    // transactions recorded before submission, and a final target lookup
-    // before apply that reconciles an authenticated correction when the
-    // running watcher consumed the header in between.
     attest: vi.fn(
-      async (
-        block: JourneyBlock,
-        options: PublishedDaAttestOptions = {},
-      ): Promise<PublishedDaAttestationOutcome> => {
-        const submitted = [...(options.submitted ?? [])];
-        const corrected = (
-          removedTxHash: string,
-        ): PublishedDaTargetCorrection => ({
+      async (block: JourneyBlock): Promise<PublishedDaAttestationOutcome> => {
+        const [output] = await readOutputs(
+          account.address,
+          unit(block.headerHash),
+        );
+        if (output !== undefined)
+          return { kind: "attested", txHash: output.txHash };
+        return {
           kind: "corrected",
           headerHash: block.headerHash,
           removalTxHash,
-          removedStateQueueOutRef: `${removedTxHash}#0`,
+          removedStateQueueOutRef: `${commitTxHash}#0`,
           fraudProofOutRef: `${"66".repeat(32)}#0`,
-          submittedDaTransactions: submitted.map((record) => ({
-            ...record,
-            disposition: "absent",
-            reason: `removal ${removalTxHash} spent its state queue input`,
-          })),
-          orphanedAttestationOutRef: null,
-        });
-        const [initial] = await readOutputs(
-          account.address,
-          unit(block.headerHash),
-        );
-        if (initial === undefined) return corrected(commitTxHash);
-        const node = await Effect.runPromise(
-          SDK.getLinkedListNodeViewFromUTxO(initial).pipe(
-            Effect.flatMap(SDK.getStateQueueNodeFromStateQueueDatum),
-          ),
-        );
-        if (node.da_commitment !== uncommittedDa)
-          return { kind: "attested", txHash: initial.txHash };
-        actions.push("da-init");
-        submitted.push(initRecord);
-        await options.onSubmitted?.(initRecord);
-        const [final] = await readOutputs(
-          account.address,
-          unit(block.headerHash),
-        );
-        if (final === undefined) return corrected(initial.txHash);
-        actions.push("da-apply");
-        outputs.set(unit(block.headerHash), queueOutput(block, committedDa));
-        return { kind: "attested", txHash: commitTxHash };
+        };
       },
     ),
   };
@@ -311,26 +261,21 @@ const openStage = async (funded = false) => {
     context,
     stage,
     removalTxHash,
-    initRecord,
-    publishTarget: (
-      txHash = commitTxHash,
-      daCommitment: SDK.StateQueueNode["da_commitment"] = committedDa,
-    ) =>
+    publishTarget: (txHash = commitTxHash) =>
       outputs.set(
         unit(current.headerHash),
-        queueOutput(current, daCommitment, txHash),
+        queueOutput(current, committedDa, txHash),
       ),
-    removeDuringLastTargetRead: () => {
+    removeOnRetention: () => {
       removeWhenRetained = true;
     },
   };
 };
 
-it("resumes an attested committed target removed during staging without rebonding", async () => {
+it("resumes a committed target without rebuilding the commit", async () => {
   const fixture = await openStage();
   await writeJourneyArtifact(fixture.checkpointPath, fixture.checkpoint);
   fixture.publishTarget();
-  fixture.removeDuringLastTargetRead();
 
   const staged = await fixture.stage();
   expect(staged.current.headerHash).toBe(fixture.current.headerHash);
@@ -362,41 +307,29 @@ it("starts observation after retaining healthy history and before preparing the 
   expect(onHealthyPredecessor).toHaveBeenCalledOnce();
 });
 
-it("finishes staging through the corrected target when correction consumes the header between the initial lookup and DA's final target lookup", async () => {
+it("authenticates a correction between the commit and the queue lookup", async () => {
   const fixture = await openStage();
   await writeJourneyArtifact(fixture.checkpointPath, fixture.checkpoint);
-  fixture.publishTarget(fixture.checkpoint.commitTxHash, "00".repeat(32));
-  fixture.removeDuringLastTargetRead();
+  fixture.publishTarget();
+  fixture.removeOnRetention();
 
   const staged = await fixture.stage();
   expect(staged.current.headerHash).toBe(fixture.current.headerHash);
-  // The journey continues with an explicit outcome instead of throwing on
-  // the missing header; the init already sent is preserved and reconciled.
   expect(staged.target).toEqual({
     kind: "corrected",
     headerHash: fixture.current.headerHash,
     removalTxHash: fixture.removalTxHash,
     removedStateQueueOutRef: `${fixture.checkpoint.commitTxHash}#0`,
     fraudProofOutRef: `${"66".repeat(32)}#0`,
-    submittedDaTransactions: [
-      {
-        ...fixture.initRecord,
-        disposition: "absent",
-        reason: `removal ${fixture.removalTxHash} spent its state queue input`,
-      },
-    ],
-    orphanedAttestationOutRef: null,
   });
-  expect(fixture.actions).toEqual(["da-init"]);
+  expect(fixture.actions).toEqual([]);
   expect(fixture.actor.onboardOperator).not.toHaveBeenCalled();
   expect(fixture.actor.commit).not.toHaveBeenCalled();
   expect(fixture.actor.attest).toHaveBeenCalledWith(
     expect.objectContaining({ headerHash: fixture.current.headerHash }),
-    expect.objectContaining({ submitted: [] }),
   );
   const persisted = {
     ...fixture.checkpoint,
-    daTransactions: [fixture.initRecord],
     target: staged.target,
   };
   expect(await readJourneyArtifact(fixture.checkpointPath)).toEqual(persisted);
@@ -406,33 +339,6 @@ it("finishes staging through the corrected target when correction consumes the h
   expect(resumed.target).toEqual(staged.target);
   expect(fixture.actor.attest).toHaveBeenCalledTimes(2);
   expect(await readJourneyArtifact(fixture.checkpointPath)).toEqual(persisted);
-});
-
-it("hands persisted DA transactions of an interrupted attempt to the reconciliation of an already corrected target", async () => {
-  const fixture = await openStage();
-  const interrupted = {
-    ...fixture.checkpoint,
-    daTransactions: [fixture.initRecord],
-  };
-  await writeJourneyArtifact(fixture.checkpointPath, interrupted);
-
-  const staged = await fixture.stage();
-  expect(fixture.actor.attest).toHaveBeenCalledWith(
-    expect.objectContaining({ headerHash: fixture.current.headerHash }),
-    expect.objectContaining({ submitted: [fixture.initRecord] }),
-  );
-  expect(staged.target).toMatchObject({
-    kind: "corrected",
-    removalTxHash: fixture.removalTxHash,
-    submittedDaTransactions: [
-      expect.objectContaining({ ...fixture.initRecord, disposition: "absent" }),
-    ],
-  });
-  expect(fixture.actions).toEqual([]);
-  expect(await readJourneyArtifact(fixture.checkpointPath)).toEqual({
-    ...interrupted,
-    target: staged.target,
-  });
 });
 
 it("onboards an unsigned uncommitted target before committing and attesting it", async () => {
@@ -446,19 +352,16 @@ it("onboards an unsigned uncommitted target before committing and attesting it",
     kind: "attested",
     txHash: fixture.checkpoint.commitTxHash,
   });
-  expect(fixture.actions).toEqual(["onboard", "commit", "da-init", "da-apply"]);
+  expect(fixture.actions).toEqual(["onboard", "commit"]);
   expect(fixture.actor.attest).toHaveBeenCalledTimes(1);
-  // Every DA transaction is recorded before submission and kept afterwards.
-  expect(await readJourneyArtifact(fixture.checkpointPath)).toEqual({
-    ...fixture.checkpoint,
-    daTransactions: [fixture.initRecord],
-  });
-  // Our node's hold watch starts at the fault's commit, before its DA, and
-  // again on resume.
+  expect(await readJourneyArtifact(fixture.checkpointPath)).toEqual(
+    fixture.checkpoint,
+  );
+  // Our node's hold watch starts at the fault's commit and again on resume.
   await fixture.stage();
   expect(fixture.faultCommits).toEqual([
     ["onboard", "commit"],
-    ["onboard", "commit", "da-init", "da-apply"],
+    ["onboard", "commit"],
   ]);
 });
 
@@ -552,7 +455,7 @@ it("retires a persisted signed commit that expired unsubmitted and completes the
     kind: "attested",
     txHash: fixture.checkpoint.commitTxHash,
   });
-  expect(fixture.actions).toEqual(["onboard", "commit", "da-init", "da-apply"]);
+  expect(fixture.actions).toEqual(["onboard", "commit"]);
   expect(fixture.onStage).toHaveBeenCalledWith(
     expect.stringContaining(
       `fault commit ${signedCommit.txHash} retired: its inputs are unspent past validity slot ${expiresAtSlot}`,
@@ -561,7 +464,6 @@ it("retires a persisted signed commit that expired unsubmitted and completes the
   expect(await readJourneyArtifact(fixture.checkpointPath)).toEqual({
     ...unsigned,
     commitTxHash: fixture.checkpoint.commitTxHash,
-    daTransactions: [fixture.initRecord],
   });
 
   // A further restart finds the completed commit and never sees the retired bytes.
@@ -570,25 +472,20 @@ it("retires a persisted signed commit that expired unsubmitted and completes the
   expect(fixture.actor.onboardOperator).toHaveBeenCalledTimes(1);
 });
 
-it("reauthenticates a saved correction after rollback and preserves the signed DA records", async () => {
+it("reauthenticates a saved correction after rollback", async () => {
   const fixture = await openStage();
   const saved = {
     ...fixture.checkpoint,
-    daTransactions: [fixture.initRecord],
     target: { kind: "corrected", removalTxHash: fixture.removalTxHash },
   };
   await writeJourneyArtifact(fixture.checkpointPath, saved);
   fixture.publishTarget();
   const staged = await fixture.stage();
   expect(staged.target.kind).toBe("attested");
-  expect(fixture.actor.attest).toHaveBeenCalledWith(
-    expect.anything(),
-    expect.objectContaining({ submitted: [fixture.initRecord] }),
+  expect(fixture.actor.attest).toHaveBeenCalledWith(expect.anything());
+  expect(await readJourneyArtifact(fixture.checkpointPath)).toEqual(
+    fixture.checkpoint,
   );
-  expect(await readJourneyArtifact(fixture.checkpointPath)).toEqual({
-    ...fixture.checkpoint,
-    daTransactions: [fixture.initRecord],
-  });
   expect(fixture.actor.commit).not.toHaveBeenCalled();
   expect(fixture.actions).toEqual([]);
 });

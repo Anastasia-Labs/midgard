@@ -392,7 +392,11 @@ export async function stageJourney(
         await writeJourneyArtifact(historyPath, history);
       }
       await retain(history.block, history.commitTxHash);
-      const historyAttested = await daPath.attestHistory(actor, history.block);
+      const historyAttested = await daPath.outcome(
+        actor,
+        history.block,
+        "history",
+      );
       if (historyAttested.kind !== "attested")
         throw new Error(
           `History block ${history.block.headerHash} was corrected by ${historyAttested.removalTxHash} during staging`,
@@ -527,19 +531,7 @@ export async function stageJourney(
   // A watcher can consume the committed fault before staging observes
   // its queue output. Authenticate the correction against the exact header.
   // A saved correction is provenance, not authority after a possible rollback.
-  const target = await daPath.settleFault({
-    actor,
-    block: current,
-    checkpoint,
-    checkpointPath,
-    reconcileSubmitted: async (record) => ({
-      kind:
-        (await reconcileCommit(maliciousLucid, `DA ${record.step}`, record)) ===
-        undefined
-          ? "retired"
-          : "included",
-    }),
-  });
+  const target = await daPath.outcome(actor, current, "fault");
   if (target.kind !== "attested") {
     checkpoint.target = target;
     await writeJourneyArtifact(checkpointPath, checkpoint);

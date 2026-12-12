@@ -386,7 +386,7 @@ describe("inclusion marks on the pending tables", { concurrent: false }, () => {
       return selectCommitTxCandidates({
         mempoolTxs: page.entries,
         processedMempoolTxs: processed,
-      }).candidateTxHashes.map(hex);
+      }).candidateTxs.map((row) => hex(row.tx_id));
     };
     expect(await select()).toEqual([hex(p2!.id)]);
     await sqlRun(globals, () => ProcessedMempoolDB.clearTxs([p2!.id]));

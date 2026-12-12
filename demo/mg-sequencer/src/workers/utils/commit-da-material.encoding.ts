@@ -21,20 +21,10 @@ const HASH32 = "ff".repeat(32);
 const TRANSITION_INDEX_MAX_BYTES =
   encodeTransitionIntegerCbor(UINT64_MAX).byteLength;
 
-const l2EventTraceBytesCache = new Map<string, bigint>();
-
 export const additiveEventTraceBytes = (
   eventKey: SDK.EventKey,
   phase: SDK.TransitionPhase,
 ): bigint => {
-  const isFixedWidthL2Tx =
-    "L2TransactionEventKey" in eventKey &&
-    eventKey.L2TransactionEventKey.tx_id.length === 64;
-  const cacheKey = phase;
-  if (isFixedWidthL2Tx) {
-    const cached = l2EventTraceBytesCache.get(cacheKey);
-    if (cached !== undefined) return cached;
-  }
   const keyBytes = encodeTransitionEventKeyCbor(eventKey).byteLength;
   const stepBytes = encodeTransitionStepCbor({
     schema_version: SDK.TRANSITION_STEP_SCHEMA_VERSION,
@@ -50,15 +40,16 @@ export const additiveEventTraceBytes = (
     step_index: UINT64_MAX,
     phase,
   }).byteLength;
-  const bytes = BigInt(
+  return BigInt(
     daKeyedEntryBytes("transitionStep", TRANSITION_INDEX_MAX_BYTES, stepBytes) +
       daKeyedEntryBytes("eventToStep", keyBytes, eventToStepBytes),
   );
-  if (isFixedWidthL2Tx) {
-    l2EventTraceBytesCache.set(cacheKey, bytes);
-  }
-  return bytes;
 };
+
+export const L2_EVENT_TRACE_BYTES = additiveEventTraceBytes(
+  { L2TransactionEventKey: { tx_id: HASH32 } },
+  "L2Transaction",
+);
 
 /** Every reachable rejection arm carries at most four ordinal integers. Their
  * magnitudes are bounded by admitted field/collection counts, below uint64.
@@ -66,7 +57,7 @@ export const additiveEventTraceBytes = (
  * tag above the short-tag range. No hash/string/expected value is a payload. */
 export const forcedInclusionValueBytesUpperBound = (
   transaction: MidgardForcedTxFull,
-): Buffer => {
+): number => {
   const source = deriveMidgardForcedTxProofSource(transaction);
   const value: SDK.ForcedInclusionTxV1 = {
     tx_id: computeMidgardNativeTxId(transaction.compact).toString("hex"),
@@ -89,22 +80,21 @@ export const forcedInclusionValueBytesUpperBound = (
       },
     },
   };
-  const encoded = Buffer.from(
-    aikenSerialisedPlutusDataCbor(LucidData.to(value, SDK.ForcedInclusionTxV1)),
-    "hex",
+  const encoded = aikenSerialisedPlutusDataCbor(
+    LucidData.to(value, SDK.ForcedInclusionTxV1),
   );
-  return Buffer.alloc(encoded.length + 1);
+  return encoded.length / 2 + 1;
 };
 
-export const withdrawalValueBytesUpperBound = (raw: Buffer): Buffer => {
+export const withdrawalValueBytesUpperBound = (raw: Buffer): number => {
   const info = LucidData.from(raw.toString("hex"), SDK.WithdrawalInfo);
   // Every other current validity arm is empty; the spent arm adds a tx id.
   const widest: SDK.WithdrawalInfo = {
     ...info,
     validity: { SpentWithdrawalUtxo: { l2_tx_id: HASH32 } },
   };
-  return Buffer.from(
-    aikenSerialisedPlutusDataCbor(LucidData.to(widest, SDK.WithdrawalInfo)),
-    "hex",
+  const encoded = aikenSerialisedPlutusDataCbor(
+    LucidData.to(widest, SDK.WithdrawalInfo),
   );
+  return encoded.length / 2;
 };

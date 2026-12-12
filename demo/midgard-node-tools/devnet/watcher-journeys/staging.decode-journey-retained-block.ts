@@ -4,10 +4,7 @@ import {
   type LedgerAt,
 } from "@al-ft/midgard-fault-proofs/ledger-at";
 import * as SDK from "@al-ft/midgard-sdk/da";
-import type {
-  PublishedDaTargetCorrection,
-  PublishedDaTransactionRecord,
-} from "mg-challenger/tests/support/published-da-target-consumption";
+import type { PublishedDaTargetCorrection } from "mg-challenger/tests/support/published-da-target-consumption";
 
 import type {
   JourneyBlock,
@@ -64,9 +61,7 @@ export type StagingCheckpoint = {
   current: JourneyBlock;
   commitTxHash?: string;
   signedCommit?: { txHash: string; signedCbor: string };
-  /** DA transactions signed for the fault, recorded before each submission. */
-  daTransactions?: PublishedDaTransactionRecord[];
-  /** The authenticated correction if the target was consumed before DA apply. */
+  /** The authenticated correction if staging raced a watcher. */
   target?: PublishedDaTargetCorrection;
 };
 

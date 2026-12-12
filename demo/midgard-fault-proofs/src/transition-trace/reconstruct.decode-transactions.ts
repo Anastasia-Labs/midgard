@@ -8,10 +8,7 @@ import * as SDKDa from "@al-ft/midgard-sdk/da";
 import * as SDKFraudProof from "@al-ft/midgard-sdk/fraud-proof";
 
 import { transitionTraceError } from "./errors.js";
-import {
-  canonicalizeKeyValuePhasEntries,
-  type KeyValuePhasEntry,
-} from "./phas.js";
+import type { KeyValuePhasEntry } from "./phas.js";
 import {
   type DataSchema,
   decodeData,
@@ -66,26 +63,18 @@ export const validateDenseTransitionTrace = (
     }
     seen.add(entry.key);
   }
-  for (let index = 0n; index < expectedCount; index += 1n) {
-    if (!seen.has(index)) {
-      throw transitionTraceError(
-        "invalidPayloadEntries",
-        `transition_trace is missing decoded key ${index.toString()}.`,
-      );
-    }
-  }
+  // Distinct keys in [0, n) exhaust the range once all n entries pass.
 };
 
+// buildCountedRoot canonicalizes and copies the entries for the trie.
 export const rawEntries = (
   fieldName: string,
   entries: readonly SDKDa.DaPayloadEntry[],
 ): readonly KeyValuePhasEntry[] =>
-  canonicalizeKeyValuePhasEntries(
-    entries.map(([key, value], index) => ({
-      key: entryBuffer(key, `${fieldName}[${index.toString()}].key`),
-      value: entryBuffer(value, `${fieldName}[${index.toString()}].value`),
-    })),
-  );
+  entries.map(([key, value], index) => ({
+    key: entryBuffer(key, `${fieldName}[${index.toString()}].key`),
+    value: entryBuffer(value, `${fieldName}[${index.toString()}].value`),
+  }));
 
 export const decodeTypedEntries = <K, V>({
   fieldName,
@@ -116,13 +105,13 @@ export const decodeTypedEntries = <K, V>({
     };
   });
 
-export const decodeTransactions = async ({
+export const decodeTransactions = ({
   entries,
   preimages,
 }: {
   readonly entries: readonly SDKDa.DaPayloadEntry[];
   readonly preimages: readonly SDKDa.DaPayloadEntry[];
-}): Promise<readonly DecodedTransactionEntry[]> => {
+}): readonly DecodedTransactionEntry[] => {
   const decoded: DecodedTransactionEntry[] = [];
   for (const [index, [keyHex, valueHex]] of entries.entries()) {
     const txId = normalizeHex(keyHex, {

@@ -9,10 +9,7 @@ import {
 } from "@lucid-evolution/lucid";
 import { vi } from "vitest";
 
-import {
-  NativeTransactionNotIncludedError,
-  type PublishedDaTransactionRecord,
-} from "./support/published-da-target-consumption.js";
+import { NativeTransactionNotIncludedError } from "./support/published-da-target-consumption.js";
 
 export const headerHash = "11".repeat(28);
 
@@ -112,7 +109,6 @@ export const transaction = (body: {
   referenceInputs?: readonly { txHash: string; outputIndex: number }[];
   burn?: bigint;
   valid?: boolean;
-  validFromSlot?: bigint;
 }) => {
   const outputs = CML.TransactionOutputList.new();
   for (const output of body.outputs ?? [])
@@ -124,8 +120,6 @@ export const transaction = (body: {
   );
   if (body.referenceInputs !== undefined)
     core.set_reference_inputs(inputList(body.referenceInputs));
-  if (body.validFromSlot !== undefined)
-    core.set_validity_interval_start(body.validFromSlot);
   if (body.burn !== undefined) {
     const mint = CML.Mint.new();
     mint.set(
@@ -180,8 +174,6 @@ export const scenario = (proofAssets = { [fraudProofUnit]: 1n }) => {
         spentAtSlot: 50,
       },
     ],
-    attestationOutputs: [] as UTxO[],
-    submitted: [] as PublishedDaTransactionRecord[],
     readConfirmedTransaction: vi.fn(async (txHash: string) => {
       const cbor = chain.get(txHash);
       if (cbor === undefined)

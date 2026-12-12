@@ -11,10 +11,7 @@ export const stateQueueNodeOf = (
   datumHex: string,
 ): SDK.StateQueueNode | null => {
   try {
-    const datum = Data.from(
-      Buffer.from(datumHex, "hex").toString("hex"),
-      SDK.LinkedListDatum,
-    );
+    const datum = Data.from(datumHex, SDK.LinkedListDatum);
     return "Node" in datum.data
       ? Effect.runSync(
           SDK.getStateQueueNodeFromStateQueueDatum(datum.data.Node),

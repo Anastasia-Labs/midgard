@@ -167,7 +167,7 @@ export const buildOnVerifiedCommitBaseProgram = (
         : (yield* MempoolDB.retrievePage({
             limit: mempoolPageLimit,
             upTo: new Date(workerStartedAtMs),
-          })).entries.slice(0, mempoolPageLimit);
+          })).entries;
     const currentBlockStartTime = new Date(
       workerInput.data.currentBlockStartTimeMs,
     );
@@ -456,18 +456,13 @@ export const buildOnVerifiedCommitBaseProgram = (
         Date.now() - baseHydrationStartedAtMs,
       ).toString()},source=${commitBase.source}`,
     );
-    let mpfProcessingStartedAtMs = Date.now();
     // The slot mapping is plain node-selected data, which keeps candidate
     // construction provider-free.
     const proofValidationSlotConfig =
       workerInput.data.forcedValidationSlotConfig;
-    // Read before planning: planning sizes every candidate by its transaction
-    // root value, which stored material carries.
-    const txDeltas = yield* readCommitTxDeltas(candidateSelection.candidateTxs);
     const additivePlan = yield* planAdditiveCommitDa({
       window: eventPlan.window,
       candidates: candidateSelection.candidateTxs,
-      material: txDeltas.material,
       maxInnerBytes: daFrameInnerLimit,
     });
     if (additivePlan.kind === "frame_hold") {
@@ -503,13 +498,16 @@ export const buildOnVerifiedCommitBaseProgram = (
       plan: additivePlan,
     });
     fixedHistoryEndTime = new Date(additivePlan.window.endTimeMs);
-    candidateSelection = buildCommitTxCandidateSelection(
-      candidateSelection.candidateTxs.slice(0, additivePlan.candidateCount),
-      candidateSelection.sourceTable,
-    );
+    if (additivePlan.candidateCount < candidateSelection.candidateTxs.length) {
+      candidateSelection = buildCommitTxCandidateSelection(
+        candidateSelection.candidateTxs.slice(0, additivePlan.candidateCount),
+        candidateSelection.sourceTable,
+      );
+    }
     // Exactly one native build. No failed frame can restart a descending replay
     // against this fixed commit clock; an underestimate is a visible bound defect.
-    mpfProcessingStartedAtMs = Date.now();
+    const mpfProcessingStartedAtMs = Date.now();
+    const txDeltas = yield* readCommitTxDeltas(candidateSelection.candidateTxs);
     const processed = yield* processMpfs(candidateSelection.candidateTxs, {
       stream: canBuildOnConfirmedBlock
         ? daBlockStream(workerInput.daSealPort)
@@ -558,7 +556,6 @@ export const buildOnVerifiedCommitBaseProgram = (
         Effect.void,
       commitEvictions,
       nativeMpf: nativeMpfContext,
-      precomputedTransactionRootValues: additivePlan.transactionRootValues,
       admittedValidationCerts: workerInput.data.admittedValidationCerts,
     });
     yield* verifyAdditiveCommitDaFrame({

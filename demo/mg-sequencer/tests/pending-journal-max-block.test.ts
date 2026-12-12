@@ -52,12 +52,20 @@ it.effect(
         const stored = yield* sql<{ members: string; count: string }>`
           SELECT 'txs' AS members, COUNT(*)::text AS count
             FROM pending_block_finalization_txs WHERE header_hash = ${headerHash}
+              AND source_id = member_id AND source_table = 'mempool'
+              AND encode(member_id, 'hex') = lpad(to_hex(ordinal), 64, '0')
           UNION ALL SELECT 'transition trace', COUNT(*)::text
             FROM pending_block_finalization_transition_trace WHERE header_hash = ${headerHash}
+              AND source_id = member_id AND source_table = 'pending_block_finalization_transition_trace'
+              AND encode(member_id, 'hex') = lpad(to_hex(ordinal), 16, '0')
           UNION ALL SELECT 'event to step', COUNT(*)::text
             FROM pending_block_finalization_event_to_step WHERE header_hash = ${headerHash}
+              AND source_id = member_id AND source_table = 'pending_block_finalization_event_to_step'
+              AND encode(member_id, 'hex') = lpad(to_hex(ordinal), 16, '0')
           UNION ALL SELECT 'validation traces', COUNT(*)::text
-            FROM pending_block_finalization_validation_traces WHERE header_hash = ${headerHash}`;
+            FROM pending_block_finalization_validation_traces WHERE header_hash = ${headerHash}
+              AND source_id = member_id AND source_table = 'pending_block_finalization_validation_traces'
+              AND encode(member_id, 'hex') = lpad(to_hex(ordinal), 16, '0')`;
         expect(
           Object.fromEntries(stored.map((row) => [row.members, row.count])),
         ).toEqual({

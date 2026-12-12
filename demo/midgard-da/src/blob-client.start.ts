@@ -18,7 +18,11 @@ import {
 } from "@al-ft/midgard-core/da-messages";
 import type { Message } from "@libp2p/gossipsub";
 
-import { type DaBookList, DaCutBook } from "./blob-client.book.js";
+import {
+  type DaBookBlob,
+  type DaBookList,
+  DaCutBook,
+} from "./blob-client.book.js";
 import {
   collectDaAttestations,
   type DaAttestationCollector,
@@ -57,6 +61,11 @@ const refOf = (blob: Buffer): Ref => ({
   byteLength: blob.length,
 });
 
+const bookRef = (blob: DaBookBlob): Ref => ({
+  blobId: blob.id,
+  byteLength: blob.byteLength,
+});
+
 const manifestBlobIds = (manifest: Uint8Array): Buffer[] =>
   decodeDaBlockManifest(manifest).blobs.map((ref) => Buffer.from(ref.blobId));
 
@@ -67,9 +76,6 @@ const untilAborted = (signal: AbortSignal): Promise<never> =>
     const fail = () => {
       reject(signal.reason as Error);
     };
-    if (signal.aborted) {
-      fail();
-    }
     signal.addEventListener("abort", fail, { once: true });
   });
 
@@ -108,11 +114,9 @@ export const startDaBlobClient = async (
   );
 
   const book = new DaCutBook();
-  const sealing = new Set<string>();
   const collecting = new Map<string, Collecting>();
-  const attempts = new Set<AbortController>();
-  let unsent: DaBlobRef[] = [];
-  let restored: { manifest: Buffer; blobIds: Buffer[] }[] | undefined;
+  const attempts = new Map<string, AbortController>();
+  let restored: { manifest: Buffer; blobIds: Buffer[] }[] = [];
   let recoveryRounds = 0;
   let uploadedBlobBytes = 0;
   let stopped = false;
@@ -134,31 +138,28 @@ export const startDaBlobClient = async (
     return run;
   };
 
-  const outstanding = () =>
-    [...collecting.values()].reduce(
-      (count, block) => count + block.blobIds.length,
-      book.closedCount,
-    );
+  const outstanding = () => {
+    let count = book.closedCount;
+    for (const block of collecting.values()) count += block.blobIds.length;
+    return count;
+  };
+  const atLimit = () => outstanding() >= DA_SEQUENCER_BACKPRESSURE_BLOBS;
 
   /** A first-hop peer has become ready: publish to it what a recovery
    * round would. Restored manifests go out once, at the first. */
   const onReady = (peer: string) => {
-    if (restored !== undefined) {
-      const blocks = restored;
-      restored = undefined;
-      for (const block of blocks) {
-        void net.publishManifest(block.manifest);
-        net.announceTo(net.peers, block.blobIds);
-      }
+    for (const block of restored) {
+      void net.publishManifest(block.manifest);
+      net.announceTo([peer], block.blobIds);
     }
+    restored = [];
     for (const block of collecting.values()) {
       void net.publishManifest(block.manifest);
       net.announceTo([peer], block.blobIds);
     }
-    const waiting = unsent.filter((ref) => book.holds(ref.blobId));
-    unsent = [];
+    const waiting = book.takeWaiting();
     if (waiting.length > 0) {
-      void net.offerAndAnnounce(waiting);
+      void net.offerAndAnnounce(waiting.map(bookRef));
     }
   };
   const net = daFirstHopNet({
@@ -191,19 +192,13 @@ export const startDaBlobClient = async (
   const closeBlob = async (list: DaBookList) => {
     const blob = await encodeDaBlob(list.inner);
     const ref = refOf(blob);
+    if (book.holds(ref.blobId)) return;
+    // writePending syncs the file. The seal syncs the directory once for
+    // all of its files, before committing the first durable reference.
     await blobStore.writePending(ref.blobId, blob);
-    await blobStore.syncPending();
-    book.add({
-      id: ref.blobId,
-      byteLength: blob.length,
-      txIds: list.txIds,
-      last: list.last,
-      trace: list.trace,
-    });
-    if (net.peers.length === 0) {
-      unsent.push(ref);
-      return;
-    }
+    const offline = net.peers.length === 0;
+    book.add(list, ref.blobId, ref.byteLength, offline);
+    if (offline) return;
     await net.offerAndAnnounce([ref]);
   };
 
@@ -247,12 +242,10 @@ export const startDaBlobClient = async (
         await blobStore.writePending(fresh[index]!.blobId, blob);
       }
       await blobStore.syncPending();
-      const refs = [
-        ...plan.listed.map((b) => ({ blobId: b.id, byteLength: b.byteLength })),
-        ...fresh,
-      ];
+      const refs = [...plan.listed.map(bookRef), ...fresh];
       blobIds = refs.map((ref) => ref.blobId);
-      blobs = [...(await readBlobs(plan.listed.map((b) => b.id))), ...made];
+      blobs = await readBlobs(blobIds.slice(0, plan.listed.length));
+      blobs.push(...made);
       manifest = encodeDaBlockManifest({
         deploymentFingerprint: fingerprint,
         header: block.header,
@@ -264,12 +257,11 @@ export const startDaBlobClient = async (
       blobs = await readBlobs(blobIds);
       // Retrying a round can re-offer its selection with different cuts.
       // Reuse the stored bytes and retire pending offers for this block.
-      if (book.closedCount > 0) {
-        const plan = book.cutForSeal(block.transactions, []);
-        for (const id of blobIds) await blobStore.move(id);
-        for (const blob of [...plan.dropped, ...plan.listed]) {
-          blobStore.removePendingSync(blob.id);
-        }
+      const { retired } = book.retire(block.transactions);
+      const storedIds = new Set(blobIds.map(hex));
+      for (const blob of retired) {
+        if (storedIds.has(hex(blob.id))) await blobStore.move(blob.id);
+        else blobStore.removePendingSync(blob.id);
       }
     }
     const commitment = daBlockCommitment({
@@ -306,15 +298,14 @@ export const startDaBlobClient = async (
     }
     const headerHash = computeHash28(block.header);
     const key = hex(headerHash);
-    if (sealing.has(key)) {
+    if (attempts.has(key)) {
       throw new DaError(
         "invalid_input",
         `a seal of header ${key} is already in flight`,
       );
     }
-    sealing.add(key);
     const attempt = new AbortController();
-    attempts.add(attempt);
+    attempts.set(key, attempt);
     const onCallerAbort = () => {
       attempt.abort(asAbortError(signal));
     };
@@ -333,7 +324,11 @@ export const startDaBlobClient = async (
       const context = await init.readCommitContext(attempt.signal);
       attempt.signal.throwIfAborted();
       checkPool(context);
-      const sealed = await exclusive(() => cut(block, headerHash, context));
+      const sealed = await exclusive(() => {
+        attempt.signal.throwIfAborted();
+        return cut(block, headerHash, context);
+      });
+      attempt.signal.throwIfAborted();
       if (sealed.fresh.length > 0) {
         await net.offerAndAnnounce(sealed.fresh);
       }
@@ -366,9 +361,8 @@ export const startDaBlobClient = async (
       cancelDeadline();
       cancelRecovery?.();
       signal?.removeEventListener("abort", onCallerAbort);
-      attempts.delete(attempt);
+      attempts.delete(key);
       collecting.delete(key);
-      sealing.delete(key);
     }
   };
 
@@ -435,30 +429,32 @@ export const startDaBlobClient = async (
   return {
     accept: (transactions) =>
       exclusive(async () => {
+        // Only closing a blob or yielding can change the count.
+        let paused = atLimit();
         for (const tx of transactions) {
-          if (outstanding() >= DA_SEQUENCER_BACKPRESSURE_BLOBS) {
+          if (paused) {
             book.skip(tx);
             continue;
           }
           const closed = book.append(tx);
-          if (closed !== undefined) {
-            await closeBlob(closed);
-          }
+          if (closed === undefined) continue;
+          await closeBlob(closed);
+          paused = atLimit();
         }
       }),
     trace: (entries, final) =>
       exclusive(async () => {
+        if (atLimit()) return;
         for (const closed of book.trace(entries, final)) {
-          if (outstanding() >= DA_SEQUENCER_BACKPRESSURE_BLOBS) break;
           await closeBlob(closed);
+          if (atLimit()) break;
         }
       }),
     mark: () =>
       exclusive(async () => {
+        if (atLimit()) return;
         const closed = book.close();
-        if (closed !== undefined) {
-          await closeBlob(closed);
-        }
+        if (closed !== undefined) await closeBlob(closed);
       }),
     seal,
     health: () => {
@@ -477,7 +473,7 @@ export const startDaBlobClient = async (
       }
       stopped = true;
       listening.abort();
-      for (const attempt of attempts) {
+      for (const attempt of attempts.values()) {
         attempt.abort(stoppedError());
       }
       net.stop();

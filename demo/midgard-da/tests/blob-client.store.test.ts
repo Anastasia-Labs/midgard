@@ -61,6 +61,20 @@ describe("the DA client's blob files", () => {
     ).toEqual(selected.map((tx) => hex(tx.bytes)));
   });
 
+  it("recuts a stale witness even when the body id is unchanged", async () => {
+    const net = await readyRig();
+    const offered = transaction(64);
+    await net.client.accept([offered]);
+    await net.client.mark();
+
+    const replacement = { id: offered.id, bytes: randomBytes(64) };
+    const proof = await net.client.seal(block([replacement]));
+    const { blobs } = await net.checkProof(proof);
+    expect(await decodeDaBlob(blobs[0]!)).toEqual([
+      { kind: "transaction", tx: replacement.bytes },
+    ]);
+  });
+
   it("clears early offers when a restarted round reuses a sealed manifest", async () => {
     const net = await readyRig();
     const selected = [transaction(64)];
@@ -73,15 +87,49 @@ describe("the DA client's blob files", () => {
     ];
     const final = block(selected, entries);
     const original = await net.client.seal(final);
+
+    // A restarted port can replay just a prefix without closing any list.
+    // Sealing the stored header must discard those open lists too.
     await net.client.accept(selected);
+    await net.client.trace(entries, false);
+    await net.client.seal(final);
     await net.client.mark();
-    await net.client.trace(entries, true);
+    await net.client.trace([], true);
+    expect(net.client.health().outstandingBlobs).toBe(0);
+
+    const before = net.offered().length;
+    for (let round = 0; round < 2; round += 1) {
+      await net.client.accept(selected);
+      await net.client.mark();
+      await net.client.trace(entries, true);
+    }
+    expect(net.offered()).toHaveLength(before + 2);
     expect(net.client.health().outstandingBlobs).toBe(2);
     const retry = await net.client.seal(final);
     expect(retry.daCommitment).toEqual(original.daCommitment);
     expect(net.client.health().outstandingBlobs).toBe(0);
     expect(pendingNames(net.root)).toEqual([]);
     await net.checkProof(retry);
+  });
+
+  it("keeps a durable cut but publishes nothing if cancelled during the write", async () => {
+    const cancelled = new AbortController();
+    const sealed = memorySealedBlocks();
+    const put = sealed.store.put;
+    sealed.store.put = async (key, manifest) => {
+      await put(key, manifest);
+      cancelled.abort();
+    };
+    const net = await readyRig({ sealed });
+    const selected = block([transaction(64)]);
+    await expect(
+      net.client.seal(selected, cancelled.signal),
+    ).rejects.toMatchObject({ code: "aborted" });
+    expect(net.offered()).toEqual([]);
+    expect(net.publishedOn(TOPICS.manifests)).toEqual([]);
+    expect(net.client.health().outstandingBlobs).toBe(0);
+    expect(pendingNames(net.root)).toEqual([]);
+    expect(sealed.puts).toHaveLength(1);
   });
 
   it("offers stable trace entries before seal and only reuses an exact match", async () => {
@@ -192,7 +240,10 @@ describe("the DA client's blob files", () => {
       cuttingStopped: false,
     });
 
-    await cutOne();
+    // The second transaction closes the first blob at the limit. A mark
+    // must not close the open tail too and take us one over.
+    await net.client.accept([transaction(600_000), transaction(600_000)]);
+    await net.client.mark();
     expect(net.client.health()).toMatchObject({
       outstandingBlobs: BOUND,
       cuttingStopped: true,

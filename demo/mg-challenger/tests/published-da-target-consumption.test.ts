@@ -7,12 +7,10 @@ import {
   credentialToAddress,
   type LucidEvolution,
   toUnit,
-  type UTxO,
 } from "@lucid-evolution/lucid";
 import { expect, it, vi } from "vitest";
 
 import {
-  fraudProofAddress,
   fraudProofPolicyId,
   fraudProofUnit,
   header,
@@ -27,10 +25,7 @@ import {
 } from "./published-da-target-consumption.scenario.js";
 import { createPublishedWatcherBlockActor } from "./support/published-block-actor.create-published-watcher-block-actor.js";
 import type { PublishedWatcherDeployment } from "./support/published-block-actor.is-unanswered-submission.js";
-import {
-  type PublishedDaTransactionRecord,
-  reconcilePublishedDaTargetConsumption,
-} from "./support/published-da-target-consumption.js";
+import { reconcilePublishedDaTargetConsumption } from "./support/published-da-target-consumption.js";
 
 it("accepts the authenticated fraud correction of the exact header", async () => {
   const { creating, removal, proof, input } = scenario();
@@ -40,62 +35,7 @@ it("accepts the authenticated fraud correction of the exact header", async () =>
     removalTxHash: removal.txHash,
     removedStateQueueOutRef: outRef(creating.txHash, 0),
     fraudProofOutRef: outRef(proof.txHash, proof.outputIndex),
-    submittedDaTransactions: [],
-    orphanedAttestationOutRef: null,
   });
-});
-
-it("reconciles every submitted DA transaction and the orphaned attestation bond", async () => {
-  const { creating, removal, chain, input } = scenario();
-  const init = transaction({
-    inputs: [{ txHash: "bb".repeat(32), outputIndex: 0 }],
-    referenceInputs: [{ txHash: creating.txHash, outputIndex: 0 }],
-  });
-  const signatures = transaction({
-    inputs: [{ txHash: init.txHash, outputIndex: 0 }],
-  });
-  const apply = transaction({
-    inputs: [
-      { txHash: signatures.txHash, outputIndex: 0 },
-      { txHash: creating.txHash, outputIndex: 0 },
-    ],
-  });
-  chain.set(init.txHash, init.tx.to_cbor_hex());
-  const record = (
-    step: PublishedDaTransactionRecord["step"],
-    { tx, txHash }: { tx: CML.Transaction; txHash: string },
-  ) => ({ step, txHash, signedCbor: tx.to_cbor_hex() });
-  const attestation: UTxO = {
-    txHash: init.txHash,
-    outputIndex: 0,
-    address: fraudProofAddress,
-    assets: { lovelace: 10_000_000n },
-  };
-  const outcome = await reconcilePublishedDaTargetConsumption({
-    ...input,
-    attestationOutputs: [attestation],
-    submitted: [
-      record("init", init),
-      record("signatures", signatures),
-      record("apply", apply),
-    ],
-  });
-  expect(outcome.orphanedAttestationOutRef).toBe(outRef(init.txHash, 0));
-  expect(outcome.submittedDaTransactions).toEqual([
-    { ...record("init", init), disposition: "included" },
-    {
-      ...record("signatures", signatures),
-      disposition: "pending",
-      reason: `Native node did not include transaction ${signatures.txHash}`,
-    },
-    {
-      ...record("apply", apply),
-      disposition: "absent",
-      reason: `removal ${removal.txHash} spent its state queue input ${outRef(creating.txHash, 0)}`,
-    },
-  ]);
-  // Check collateral-only inclusion before attributing the valid-input loss.
-  expect(input.readConfirmedTransaction).toHaveBeenCalledWith(apply.txHash);
 });
 
 it("reconciles the latest indexed consumption when the node moved before removal", async () => {
@@ -217,49 +157,6 @@ it("fails closed when the authenticated reader is unavailable", async () => {
   );
 });
 
-it("keeps a currently absent DA attempt pending and preserves hard receipt errors", async () => {
-  const { input } = scenario();
-  const pending = transaction({
-    inputs: [{ txHash: "bb".repeat(32), outputIndex: 0 }],
-  });
-  const record = {
-    step: "signatures" as const,
-    txHash: pending.txHash,
-    signedCbor: pending.tx.to_cbor_hex(),
-  };
-  const originalRead = input.readConfirmedTransaction.getMockImplementation()!;
-  input.submitted = [record];
-  const result = await reconcilePublishedDaTargetConsumption(input);
-  expect(result.submittedDaTransactions[0]).toMatchObject({
-    ...record,
-    disposition: "pending",
-  });
-  const failure = new Error("native recorder failed during rollback");
-  input.readConfirmedTransaction.mockImplementation(async (hash) => {
-    if (hash === pending.txHash) throw failure;
-    return originalRead(hash);
-  });
-  await expect(reconcilePublishedDaTargetConsumption(input)).rejects.toBe(
-    failure,
-  );
-  for (const cbor of [
-    "invalid-cbor",
-    transaction({}).tx.to_cbor_hex(),
-    CML.Transaction.new(
-      pending.tx.body(),
-      CML.TransactionWitnessSet.new(),
-      false,
-    ).to_cbor_hex(),
-  ]) {
-    input.readConfirmedTransaction.mockImplementation(async (hash) =>
-      hash === pending.txHash ? { cbor } : originalRead(hash),
-    );
-    await expect(
-      reconcilePublishedDaTargetConsumption(input),
-    ).rejects.toThrow();
-  }
-});
-
 it("requires the exact native referenced proof output, quantity and four-byte category", async () => {
   for (const assets of [
     { [fraudProofUnit]: 2n },
@@ -276,37 +173,14 @@ it("requires the exact native referenced proof output, quantity and four-byte ca
   );
 });
 
-it("does not conceal a collateral-only DA apply behind the valid competing removal", async () => {
-  const { creating, input, chain } = scenario();
-  const apply = transaction({
-    inputs: [{ txHash: creating.txHash, outputIndex: 0 }],
-  });
-  input.submitted = [
-    { step: "apply", txHash: apply.txHash, signedCbor: apply.tx.to_cbor_hex() },
-  ];
-  chain.set(
-    apply.txHash,
-    CML.Transaction.new(
-      apply.tx.body(),
-      CML.TransactionWitnessSet.new(),
-      false,
-    ).to_cbor_hex(),
-  );
-  await expect(reconcilePublishedDaTargetConsumption(input)).rejects.toThrow(
-    "is not the exact valid included body",
-  );
-});
-
-it("waits for exact retained DA reconciliation before inspecting the state-queue node", async () => {
+it("reads the state queue once for a committee-backed commit", async () => {
   const walletAddress = credentialToAddress("Preprod", {
     type: "Key",
     hash: "dd".repeat(28),
   });
-  const read = vi.fn(async (_address: string, unit: string) =>
-    unit === stateQueueUnit
-      ? [nodeOutput("ee".repeat(32))]
-      : [{ ...nodeOutput(), assets: { lovelace: 2_000_000n } }],
-  );
+  const read = vi
+    .fn<LucidEvolution["utxosAtWithUnit"]>()
+    .mockResolvedValue([nodeOutput()]);
   const lucid = {
     wallet: () => ({ address: async () => walletAddress }),
     utxosAtWithUnit: read,
@@ -329,41 +203,19 @@ it("waits for exact retained DA reconciliation before inspecting the state-queue
     lucid,
     daSignerConfig: {} as never,
   });
-  const pending = transaction({
-    inputs: [{ txHash: "ab".repeat(32), outputIndex: 0 }],
-  });
-  const record = {
-    step: "init" as const,
-    txHash: pending.txHash,
-    signedCbor: pending.tx.to_cbor_hex(),
-  };
   const block = { header, headerHash, payloadEnvelopeCbor: Buffer.alloc(0) };
-  await expect(actor.attest(block, { submitted: [record] })).rejects.toThrow(
-    "require exact signed transaction reconciliation",
+  await expect(actor.attest(block)).resolves.toEqual({
+    kind: "attested",
+    txHash: nodeOutput().txHash,
+  });
+  expect(read).toHaveBeenCalledTimes(1);
+  expect(read).toHaveBeenCalledWith(stateQueueAddress, stateQueueUnit);
+  read.mockResolvedValueOnce([nodeOutput(), nodeOutput()]);
+  await expect(actor.attest(block)).rejects.toThrow(
+    "Ambiguous published state",
   );
-  let finish!: () => void;
-  const waiting = new Promise<void>((resolve) => {
-    finish = resolve;
-  });
-  let entered!: () => void;
-  const enteredPromise = new Promise<void>((resolve) => {
-    entered = resolve;
-  });
-  const reconcileSubmitted = vi.fn(async () => {
-    entered();
-    await waiting;
-    return { kind: "included" as const };
-  });
-  const outcome = actor.attest(block, {
-    submitted: [record],
-    reconcileSubmitted,
-  });
-  await enteredPromise;
-  expect(reconcileSubmitted).toHaveBeenCalledWith(record);
-  expect(read).not.toHaveBeenCalled();
-  finish();
-  await expect(outcome).resolves.toMatchObject({ kind: "attested" });
-  expect(
-    read.mock.calls.filter(([, unit]) => unit === stateQueueUnit),
-  ).toHaveLength(1);
+  read.mockResolvedValueOnce([]);
+  await expect(actor.attest(block)).rejects.toThrow(
+    "Expected one actual published state",
+  );
 });

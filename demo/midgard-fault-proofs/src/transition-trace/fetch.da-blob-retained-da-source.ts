@@ -24,6 +24,11 @@ import {
 } from "./fetch.admit-retained-da-provenance.js";
 import { fetchDaBlobBlock } from "./fetch.da-blob-block-fetch.js";
 
+const bufferView = (bytes: Uint8Array): Buffer =>
+  Buffer.isBuffer(bytes)
+    ? bytes
+    : Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+
 const systemTimer: DaTimer = (callback, delayMs) => {
   const handle = setTimeout(callback, delayMs);
   return () => {
@@ -77,14 +82,7 @@ export class DaBlobRetainedDaSource implements RetainedDaPayloadSource {
           payload: encodeDaManifestByHeaderRequest(headerHashBytes),
           timeoutMs: source.timeoutMs ?? DA_READER_REQUEST_LIMIT_MS,
         });
-        return verifyDaManifestResponse(
-          Buffer.from(
-            response.buffer,
-            response.byteOffset,
-            response.byteLength,
-          ),
-          headerHashBytes,
-        );
+        return verifyDaManifestResponse(bufferView(response), headerHashBytes);
       },
       requestBlob: async (peer, blobId, signal) => {
         if ("connect" in source)
@@ -102,14 +100,7 @@ export class DaBlobRetainedDaSource implements RetainedDaPayloadSource {
           payload: encodeDaBlobByIdRequest(blobId),
           timeoutMs: source.timeoutMs ?? DA_READER_REQUEST_LIMIT_MS,
         });
-        return verifyDaBlobResponse(
-          Buffer.from(
-            response.buffer,
-            response.byteOffset,
-            response.byteLength,
-          ),
-          blobId,
-        );
+        return verifyDaBlobResponse(bufferView(response), blobId);
       },
       timer: this.options.timer ?? systemTimer,
       verifyPayload: options.verifyPayload,

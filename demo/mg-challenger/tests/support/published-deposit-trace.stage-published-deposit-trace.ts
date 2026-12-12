@@ -463,7 +463,7 @@ export const stagePublishedDepositTrace = async (
     const outcome = await actor.attest(block);
     if (outcome.kind !== "attested")
       throw new Error(
-        `Deposit trace block ${block.headerHash} was corrected before its DA attestation applied`,
+        `Deposit trace block ${block.headerHash} was corrected during staging`,
       );
   };
   if (!checkpoint.attestationsComplete) {
@@ -498,9 +498,6 @@ export const stagePublishedDepositTrace = async (
       await onCheckpoint(checkpoint);
     }
     if (commits.length === 1) {
-      // The event wait can outlast an unattested head's append deadline, so
-      // attest the predecessor first and continue from its queue output.
-      await attest(empty);
       await chain.awaitLedgerTime(depositMetadata.inclusionTime);
       for (;;) {
         try {

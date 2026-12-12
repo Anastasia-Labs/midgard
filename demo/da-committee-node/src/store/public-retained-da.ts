@@ -4,7 +4,12 @@ import { join } from "node:path";
 import { DaBlobStore } from "@al-ft/midgard-da/blob-store";
 import { Pool } from "pg";
 
-import { heldBlockManifest } from "./held-block-manifest.js";
+import {
+  HELD_BLOCK_BY_HEADER,
+  heldBlockManifest,
+  type HeldManifestRow,
+  manifestOf,
+} from "./held-block-manifest.js";
 
 /** The complete storage authority of the standalone public listener. */
 export type PublicRetainedDaStore = {
@@ -32,12 +37,6 @@ export type PublicRetainedDaPool = {
 export type PublicRetainedDaPoolFactory = (options: {
   readonly databaseUrl: string;
 }) => PublicRetainedDaPool;
-
-type HeldBlockRow = {
-  readonly header: Buffer;
-  readonly blob_id: Buffer | null;
-  readonly byte_length: number | null;
-};
 
 /**
  * A database-only, read-only adapter. It never initializes schema or shares
@@ -88,30 +87,17 @@ export class PostgresPublicRetainedDaStore implements PublicRetainedDaStore {
   }
 
   async getBlockManifest(headerHash: Uint8Array): Promise<Buffer | undefined> {
-    const rows = await this.withReadOnlyTransaction(
-      async (client) =>
-        (
-          await client.query<HeldBlockRow>(
-            `SELECT b.header, l.blob_id, l.byte_length
-               FROM committee_blocks b
-               LEFT JOIN committee_block_blobs l ON l.header_hash = b.header_hash
-              WHERE b.header_hash = $1
-              ORDER BY l.position`,
-            [headerHash],
-          )
-        ).rows,
+    const {
+      rows: [row],
+    } = await this.withReadOnlyTransaction((client) =>
+      client.query<HeldManifestRow>(
+        `SELECT b.header, refs.* ${HELD_BLOCK_BY_HEADER}`,
+        [headerHash],
+      ),
     );
-    const first = rows[0];
-    return first === undefined
+    return row === undefined
       ? undefined
-      : heldBlockManifest(this.deploymentFingerprint, {
-          header: first.header,
-          blobs: rows.flatMap((row) =>
-            row.blob_id === null || row.byte_length === null
-              ? []
-              : [{ blobId: row.blob_id, byteLength: row.byte_length }],
-          ),
-        });
+      : heldBlockManifest(this.deploymentFingerprint, manifestOf(row));
   }
 
   async isHeldBlob(blobId: Uint8Array): Promise<boolean> {

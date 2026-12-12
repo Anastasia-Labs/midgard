@@ -19,9 +19,7 @@ import type * as LedgerRows from "../database/utils/ledger.js";
 import { importCheckCommittedRunBytes } from "../import-check/kill.js";
 import {
   computeDaPayloadRoots,
-  headerCounts,
-  headerRoots,
-  type PayloadCountSet,
+  countMismatches,
   type PayloadRootSet,
   rootMismatches,
 } from "../workers/commit-block-header/da-payload.compute-da-payload-roots.js";
@@ -342,28 +340,13 @@ export const verifyAndImportBlock = (
       (yield* computeDaPayloadRoots(view, input.header.utxosRoot).pipe(
         Effect.mapError((cause) => new LocalFailure("payload roots", cause)),
       ));
-    const mismatches = [...rootMismatches(headerRoots(input.header), roots)];
-    const memberCounts: PayloadCountSet = {
-      depositCount: BigInt(view.deposits.length),
-      withdrawalCount: BigInt(view.withdrawals.length),
-      forcedTransactionCount: BigInt(view.forced_transactions.length),
-      l2TransactionCount: BigInt(view.transactions.length),
-      totalEventCount: BigInt(
-        view.deposits.length +
-          view.withdrawals.length +
-          view.forced_transactions.length +
-          view.transactions.length,
-      ),
-      transitionStepCount: BigInt(view.transition_trace.length),
-      validationTraceCount: 0n,
-    };
-    const committedCounts = headerCounts(input.header);
-    for (const key of Object.keys(memberCounts) as (keyof PayloadCountSet)[]) {
-      if (memberCounts[key] !== committedCounts[key]) mismatches.push(key);
-    }
+    const mismatches = [
+      ...rootMismatches(input.header, roots),
+      ...countMismatches(input.header, view),
+    ];
     if (view.event_to_step.length !== view.transition_trace.length)
       mismatches.push("event_to_step_count");
-    if (view.transition_trace.length !== Number(memberCounts.totalEventCount))
+    if (BigInt(view.transition_trace.length) !== input.header.totalEventCount)
       mismatches.push("transition_step_count");
     if (mismatches.length > 0)
       return yield* fail(

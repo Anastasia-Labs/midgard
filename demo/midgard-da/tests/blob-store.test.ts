@@ -16,6 +16,7 @@ import { DaBlobStore } from "../src/blob-store.js";
 const fsCalls = vi.hoisted(() => ({
   synced: [] as string[],
   made: [] as string[],
+  afterOpen: undefined as (() => Promise<void>) | undefined,
   afterRead: undefined as (() => Promise<void>) | undefined,
   afterMkdir: undefined as (() => Promise<void>) | undefined,
 }));
@@ -26,6 +27,9 @@ vi.mock("node:fs/promises", async (importOriginal) => {
     ...actual,
     open: async (...args: Parameters<typeof actual.open>) => {
       const handle = await actual.open(...args);
+      const step = fsCalls.afterOpen;
+      fsCalls.afterOpen = undefined;
+      await step?.();
       const sync = handle.sync.bind(handle);
       handle.sync = () => {
         fsCalls.synced.push(String(args[0]));
@@ -136,13 +140,30 @@ describe("DaBlobStore", () => {
   it("fsyncs the pending file on write and the pending directory on sync", async () => {
     const item = blob();
     await store.writePending(item.id, item.bytes);
-    expect(fsCalls.synced).toEqual([pendingPath(root, item.id)]);
+    expect(fsCalls.synced).toHaveLength(1);
+    const [temporary] = fsCalls.synced;
+    expect(temporary?.startsWith(`${pendingPath(root, item.id)}.`)).toBe(true);
+    expect(existsSync(temporary!)).toBe(false);
 
     await store.syncPending();
-    expect(fsCalls.synced).toEqual([
-      pendingPath(root, item.id),
-      join(root, "pending"),
-    ]);
+    expect(fsCalls.synced).toEqual([temporary, join(root, "pending")]);
+  });
+
+  it("keeps the first copy readable when a hold moves it during a duplicate write", async () => {
+    const item = blob();
+    await store.writePending(item.id, item.bytes);
+    let moved: Buffer | undefined;
+    fsCalls.afterOpen = async () => {
+      await store.move(item.id);
+      moved = await readFile(storePath(root, item.id));
+    };
+
+    await store.writePending(item.id, item.bytes);
+
+    expect(moved).toEqual(item.bytes);
+    await store.move(item.id);
+    expect(await store.listPending()).toEqual([]);
+    await expectHeld(store, item);
   });
 
   it("lists a pending blob to a second store after a stop before the move, which then moves it", async () => {

@@ -56,6 +56,7 @@ import {
 import { readCommitTxDeltas } from "../src/mpf/commit-tx-deltas.js";
 import { ledgerOutputToInsertBatchOp } from "../src/mpf/ledger-delta.js";
 import { processMpfs } from "../src/mpf/process.process-mpfs.js";
+import type { CommitStream } from "../src/mpf/process-config.js";
 import { findSpentAndProducedUTxOs } from "../src/utils.js";
 import { forcedProjectionEntry } from "./helpers/commit-da-frame-forced-projection.js";
 import { insertDeposits, insertWithdrawals } from "./helpers/event-rows.js";
@@ -240,6 +241,7 @@ const block = (
   rows: readonly { readonly tx: Signed; readonly carry: Carry }[],
   events: boolean,
   certified = 0,
+  stream?: CommitStream,
 ) =>
   run(
     Effect.gen(function* () {
@@ -276,14 +278,8 @@ const block = (
       }));
       const txDeltas = yield* readCommitTxDeltas(candidates);
       const processed = yield* processMpfs(candidates, {
+        stream,
         txDeltas,
-        // As the planner hands them on: the stored value where there is one.
-        precomputedTransactionRootValues: new Map(
-          [...txDeltas.material].map(([txIdHex, material]) => [
-            txIdHex,
-            material.rootValue,
-          ]),
-        ),
         admittedValidationCerts: buildAdmittedTxValidationCerts(
           rows.slice(0, certified).map(({ tx }) => checked(tx)),
           admissionCertRulesKey(admissionRulesKey(RULES), slotConfig),
@@ -430,6 +426,37 @@ describe("commit material", () => {
             certified,
           ),
         ).toEqual(plain);
+  }, 180_000);
+
+  it("streams a certified prefix once and excludes a rejected tail entry", async () => {
+    const parent = transfer(outRef(2), [10_000_000n]);
+    const invalid = transfer(outRef(1), [10_000_000n], false);
+    const child = transfer(makeOutRefCbor(parent.txId, 0), [10_000_000n]);
+    const batches: { ids: string[]; final: boolean }[] = [];
+    const built = await block(
+      [
+        { tx: parent, carry: "material" },
+        { tx: invalid, carry: "none" },
+        { tx: child, carry: "none" },
+      ],
+      false,
+      1,
+      {
+        selected: (rows, final) => {
+          batches.push({
+            ids: rows.map((row) => hex(row[Tx.Columns.TX_ID])),
+            final,
+          });
+        },
+        trace: () => undefined,
+      },
+    );
+    expect(built.rejected).toEqual([hex(invalid.txId)]);
+    expect(built.included).toEqual([hex(parent.txId), hex(child.txId)]);
+    expect(batches).toEqual([
+      { ids: [hex(parent.txId)], final: false },
+      { ids: [hex(child.txId)], final: true },
+    ]);
   }, 180_000);
 
   it("takes a certified transaction as validated", async () => {

@@ -1,143 +1,109 @@
-import { readCborBytes, readCborInteger } from "@al-ft/midgard-core/codec/cbor";
-import type * as SDK from "@al-ft/midgard-sdk/core";
+import {
+  readCborBytesHeader,
+  readCborInteger,
+} from "@al-ft/midgard-core/codec/cbor";
 
-export const L2_EVENT_KEY_PREFIX = "d87b9f5820";
+const RECORD = Buffer.from("d8799f", "hex");
+const L2_PHASE = Buffer.from("d87b80", "hex");
+// Constructor 2, indefinite list, canonical 32-byte transaction id, break.
+const L2_EVENT_PREFIX = Buffer.from("d87b9f5820", "hex");
+const L2_EVENT_BYTES = L2_EVENT_PREFIX.length + 32 + 1;
 
-export const L2_EVENT_KEY_SUFFIX = "ff";
-
-export const L2_PHASE_CBOR = Buffer.from("d87b80", "hex");
-
-const parseCanonicalL2EventKey = (
-  keyHex: string,
-):
-  | { readonly fingerprint: string; readonly phase: SDK.TransitionPhase }
-  | undefined =>
-  keyHex.length === 76 &&
-  keyHex.startsWith(L2_EVENT_KEY_PREFIX) &&
-  keyHex.endsWith(L2_EVENT_KEY_SUFFIX)
-    ? { fingerprint: keyHex, phase: "L2Transaction" }
-    : undefined;
-
-const bufferStartsWith = (
-  bytes: Buffer,
-  offset: number,
-  expected: Uint8Array,
-): boolean =>
-  offset + expected.length <= bytes.length &&
-  expected.every((value, index) => bytes[offset + index] === value);
-
-const parseCanonicalInteger = (bytes: Buffer): bigint | undefined => {
-  try {
-    const decoded = readCborInteger(bytes, 0, "transition integer");
-    return decoded.nextOffset === bytes.length ? decoded.value : undefined;
-  } catch {
-    return undefined;
+const startsAt = (bytes: Buffer, offset: number, prefix: Buffer): boolean => {
+  for (let i = 0; i < prefix.length; i++) {
+    if (bytes[offset + i] !== prefix[i]) return false;
   }
+  return true;
 };
 
+const l2EventAt = (bytes: Buffer, offset: number): boolean =>
+  startsAt(bytes, offset, L2_EVENT_PREFIX) &&
+  bytes[offset + L2_EVENT_BYTES - 1] === 0xff;
+
+/** Validate directly on the leaf buffers. Other phases and encodings go
+ * through the full schema decoder and canonical round trip. */
 export const parseCanonicalL2TransitionStep = (
-  keyHex: string,
-  valueHex: string,
+  key: Buffer,
+  bytes: Buffer,
 ):
-  | {
-      readonly stepIndex: bigint;
-      readonly schemaVersion: bigint;
-      readonly eventKey: string;
-      readonly phase: SDK.TransitionPhase;
-      readonly preFeesCollected: bigint;
-      readonly postFeesCollected: bigint;
-    }
+  | { readonly stepIndex: bigint; readonly schemaVersion: bigint }
   | undefined => {
-  const key = parseCanonicalInteger(Buffer.from(keyHex, "hex"));
-  if (key === undefined) return undefined;
+  if (!startsAt(bytes, 0, RECORD)) return undefined;
   try {
-    const bytes = Buffer.from(valueHex, "hex");
-    if (!bufferStartsWith(bytes, 0, Buffer.from("d8799f", "hex"))) {
+    const index = readCborInteger(key, 0, "transition integer");
+    if (index.nextOffset !== key.length) return undefined;
+    const schema = readCborInteger(
+      bytes,
+      RECORD.length,
+      "transition schema_version",
+    );
+    const step = readCborInteger(
+      bytes,
+      schema.nextOffset,
+      "transition step_index",
+    );
+    if (index.value !== step.value || !l2EventAt(bytes, step.nextOffset)) {
       return undefined;
     }
-    let offset = 3;
-    const schema = readCborInteger(bytes, offset, "transition schema_version");
-    offset = schema.nextOffset;
-    const step = readCborInteger(bytes, offset, "transition step_index");
-    offset = step.nextOffset;
-    const eventStart = offset;
-    if (!bufferStartsWith(bytes, offset, Buffer.from("d87b9f", "hex"))) {
-      return undefined;
-    }
-    offset += 3;
-    const txId = readCborBytes(bytes, offset, "transition event tx_id");
-    if (txId.value.length !== 32) return undefined;
-    offset = txId.nextOffset;
-    if (bytes[offset] !== 0xff) return undefined;
-    offset += 1;
-    const eventKey = bytes.toString("hex", eventStart, offset);
-    if (parseCanonicalL2EventKey(eventKey) === undefined) return undefined;
-    if (!bufferStartsWith(bytes, offset, L2_PHASE_CBOR)) return undefined;
-    offset += L2_PHASE_CBOR.length;
-    const preRoot = readCborBytes(bytes, offset, "transition pre root");
-    if (preRoot.value.length !== 32) return undefined;
-    offset = preRoot.nextOffset;
-    const postRoot = readCborBytes(bytes, offset, "transition post root");
-    if (postRoot.value.length !== 32) return undefined;
-    offset = postRoot.nextOffset;
+    let offset = step.nextOffset + L2_EVENT_BYTES;
+    if (!startsAt(bytes, offset, L2_PHASE)) return undefined;
+    offset += L2_PHASE.length;
+    // Only the root lengths are needed. The next field must start after
+    // all 32 bytes, so a truncated root also fails the following read.
+    const preRoot = readCborBytesHeader(bytes, offset, "transition pre root");
+    if (preRoot.length !== 32) return undefined;
+    const postRoot = readCborBytesHeader(
+      bytes,
+      preRoot.nextOffset + preRoot.length,
+      "transition post root",
+    );
+    if (postRoot.length !== 32) return undefined;
     const preFees = readCborInteger(
       bytes,
-      offset,
+      postRoot.nextOffset + postRoot.length,
       "transition pre_fees_collected",
     );
-    offset = preFees.nextOffset;
     const postFees = readCborInteger(
       bytes,
-      offset,
+      preFees.nextOffset,
       "transition post_fees_collected",
     );
-    offset = postFees.nextOffset;
-    if (bytes[offset] !== 0xff || offset + 1 !== bytes.length) {
+    if (
+      bytes[postFees.nextOffset] !== 0xff ||
+      postFees.nextOffset + 1 !== bytes.length
+    ) {
       return undefined;
     }
-    if (key !== step.value) return undefined;
-    return {
-      stepIndex: step.value,
-      schemaVersion: schema.value,
-      eventKey,
-      phase: "L2Transaction",
-      preFeesCollected: preFees.value,
-      postFeesCollected: postFees.value,
-    };
+    return { stepIndex: step.value, schemaVersion: schema.value };
   } catch {
     return undefined;
   }
 };
 
-export const parseCanonicalL2EventToStep = (
-  keyHex: string,
-  valueHex: string,
-):
-  | {
-      readonly eventKey: string;
-      readonly stepIndex: bigint;
-      readonly phase: SDK.TransitionPhase;
-    }
-  | undefined => {
-  const event = parseCanonicalL2EventKey(keyHex);
-  if (event === undefined) return undefined;
+export const isCanonicalL2EventToStep = (
+  key: Buffer,
+  bytes: Buffer,
+): boolean => {
+  if (
+    key.length !== L2_EVENT_BYTES ||
+    !l2EventAt(key, 0) ||
+    !startsAt(bytes, 0, RECORD)
+  ) {
+    return false;
+  }
   try {
-    const bytes = Buffer.from(valueHex, "hex");
-    if (!bufferStartsWith(bytes, 0, Buffer.from("d8799f", "hex"))) {
-      return undefined;
-    }
-    const step = readCborInteger(bytes, 3, "event_to_step step_index");
-    if (!bufferStartsWith(bytes, step.nextOffset, L2_PHASE_CBOR)) {
-      return undefined;
-    }
-    const end = step.nextOffset + L2_PHASE_CBOR.length;
-    if (bytes[end] !== 0xff || end + 1 !== bytes.length) return undefined;
-    return {
-      eventKey: event.fingerprint,
-      stepIndex: step.value,
-      phase: event.phase,
-    };
+    const step = readCborInteger(
+      bytes,
+      RECORD.length,
+      "event_to_step step_index",
+    );
+    const end = step.nextOffset + L2_PHASE.length;
+    return (
+      startsAt(bytes, step.nextOffset, L2_PHASE) &&
+      bytes[end] === 0xff &&
+      end + 1 === bytes.length
+    );
   } catch {
-    return undefined;
+    return false;
   }
 };

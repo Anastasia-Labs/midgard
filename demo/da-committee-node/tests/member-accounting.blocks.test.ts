@@ -53,6 +53,12 @@ describe("BlobAccounting blocks", () => {
     expect(t.asks(bad!)).toBe(asks);
     expect(t.isWanted(bad!)).toBe(false);
     expect(t.arrive([bad!])).toEqual([false]);
+
+    // The first rejection already released the other, unheld blob. Pruning
+    // must only forget the rejected manifest, without releasing it twice.
+    t.accounting.prunedThrough(LATE_SLOT);
+    expect(first.state).toBe("gone");
+    expect(t.released).toEqual([hex(bad!), hex(other!)]);
   });
 
   it("counts a bad blob against the quota until it is evicted like a blob no block names", () => {

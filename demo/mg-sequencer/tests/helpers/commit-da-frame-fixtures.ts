@@ -34,8 +34,7 @@ import {
 import { commitDaEntries } from "../../src/workers/utils/commit-da-entries.js";
 import { makeTestNodeConfig } from "./test-node-config.js";
 
-// A canonical V1 transaction: the pre-submit check re-derives its source
-// value, so the bytes must decode.
+// Use real V1 bytes for the planner and the encoded-entry size checks.
 export const CANONICAL_TX = Buffer.from(
   (
     JSON.parse(

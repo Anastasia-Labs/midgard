@@ -12,7 +12,6 @@ import {
   toUnit,
   type UTxO,
 } from "@lucid-evolution/lucid";
-import { Effect } from "effect";
 import { afterEach, expect, it } from "vitest";
 
 import { writeJourneyArtifact } from "./artifacts.js";
@@ -57,7 +56,6 @@ const openStage = async () => {
     commitTxHash,
   });
   const committedDa = "cd".repeat(32);
-  const uncommittedDa = "00".repeat(32);
   const outputs = new Map<string, UTxO>([
     [unit(predecessor.headerHash), queueOutput(predecessor, committedDa)],
   ]);
@@ -78,7 +76,6 @@ const openStage = async () => {
     return output === undefined ? [] : [output];
   };
   const actions: string[] = [];
-  // The block actor staging creates: L1 commits and attestations, scripted.
   const actor = {
     operatorVkey,
     operatorActive: async () => false,
@@ -87,25 +84,13 @@ const openStage = async () => {
     },
     commit: async (block: JourneyBlock) => {
       actions.push("commit");
-      outputs.set(unit(block.headerHash), queueOutput(block, uncommittedDa));
+      outputs.set(unit(block.headerHash), queueOutput(block, committedDa));
       return commitTxHash;
     },
-    // Attests a fault committed unattested; an attested one is left as is.
     attest: async (block: JourneyBlock) => {
-      const [output] = await readOutputs(
-        account.address,
-        unit(block.headerHash),
-      );
-      const node = await Effect.runPromise(
-        SDK.getLinkedListNodeViewFromUTxO(output!).pipe(
-          Effect.flatMap(SDK.getStateQueueNodeFromStateQueueDatum),
-        ),
-      );
-      if (node.da_commitment === uncommittedDa) {
-        actions.push("attest");
-        outputs.set(unit(block.headerHash), queueOutput(block, committedDa));
-      }
-      return { kind: "attested", txHash: commitTxHash };
+      const output = outputs.get(unit(block.headerHash));
+      if (output === undefined) throw new Error("Missing committed header");
+      return { kind: "attested", txHash: output.txHash };
     },
   } as unknown as JourneyBlockActor;
   const { commitTxHash: _, ...draft } = {
@@ -185,21 +170,9 @@ it("readies our node's work once before the fault's commit, and not again when a
 
   await fixture.stage(beforeFaultCommit);
   expect(readied).toEqual([fixture.predecessor.headerHash]);
-  expect(fixture.actions).toEqual([
-    "onboard",
-    "ready",
-    "hand over",
-    "commit",
-    "attest",
-  ]);
+  expect(fixture.actions).toEqual(["onboard", "ready", "hand over", "commit"]);
 
   await fixture.stage(beforeFaultCommit);
   expect(readied).toEqual([fixture.predecessor.headerHash]);
-  expect(fixture.actions).toEqual([
-    "onboard",
-    "ready",
-    "hand over",
-    "commit",
-    "attest",
-  ]);
+  expect(fixture.actions).toEqual(["onboard", "ready", "hand over", "commit"]);
 });

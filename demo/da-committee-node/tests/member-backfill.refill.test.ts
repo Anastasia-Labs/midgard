@@ -17,7 +17,7 @@ import { hex } from "./helpers/member-networks.js";
 
 // Stop the member between block steps. A real commitment is built and
 // checked on each step, but no disk or network timing decides the order.
-const recovery = () => {
+const recovery = (missing = 1) => {
   const blocks = new Map(
     Array.from({ length: DA_BACKFILL_MAX_IN_FLIGHT + 2 }, (_, i) => {
       const block = randomLandingBlock(i + 1);
@@ -25,6 +25,7 @@ const recovery = () => {
     }),
   );
   const headers = [...blocks.keys()];
+  const unavailable = new Set(headers.slice(0, missing));
   const files = new Map(
     [...blocks.values()].flatMap(({ blobs }) =>
       blobs.map((blob) => [hex(daBlobId(blob)), blob] as const),
@@ -72,7 +73,8 @@ const recovery = () => {
         if (full) return undefined;
         const key = hex(id);
         asked.push(key);
-        if (key === headers[0]) return Promise.resolve({ status: "not_found" });
+        if (unavailable.has(key))
+          return Promise.resolve({ status: "not_found" });
         const block = blocks.get(key)!;
         const manifest = {
           deploymentFingerprint: Buffer.from(FINGERPRINT, "hex"),
@@ -104,6 +106,8 @@ const recovery = () => {
   return {
     backfill,
     headers,
+    unavailable,
+    blocks,
     asked,
     turns,
     holdNext,
@@ -129,6 +133,29 @@ describe("backfill between polls", () => {
     await backfill.stop();
   });
 
+  it("gets past a full window of unavailable headers and retries them on later polls", async () => {
+    const { backfill, headers, asked, unavailable, blocks, holdNext } =
+      recovery(DA_BACKFILL_MAX_IN_FLIGHT);
+    await backfill.step();
+    await setImmediate();
+    expect(asked).toEqual([...unavailable]);
+
+    await backfill.step();
+    await setImmediate();
+    const next = headers[DA_BACKFILL_MAX_IN_FLIGHT]!;
+    expect(asked).toContain(next);
+    await holdNext();
+    expect(blocks.has(next)).toBe(false);
+
+    unavailable.clear();
+    await backfill.step();
+    await setImmediate();
+    const remaining = blocks.size;
+    for (let i = 0; i < remaining; i += 1) await holdNext();
+    expect(blocks.size).toBe(0);
+    await backfill.stop();
+  });
+
   it("leaves the member free to sign between successive recovery holds", async () => {
     const { backfill, turns, holdNext } = recovery();
     await backfill.step();
@@ -148,6 +175,7 @@ describe("backfill between polls", () => {
   it("wakes the unsent manifests when live traffic frees a peer place", async () => {
     const { backfill, headers, asked, setFull, blobFinished } = recovery();
     setFull(true);
+    await backfill.step();
     await backfill.step();
     expect(asked).toEqual([]);
     setFull(false);

@@ -15,7 +15,6 @@ import {
 it("the additive full source budget covers real canonical DA encoding", async () => {
   const candidates = [mkCandidate(1), mkCandidate(2), mkCandidate(3)];
   const budget = commitDaSourceContributions({
-    material: new Map(),
     deposits: [],
     withdrawals: [],
     forced: [],
@@ -26,6 +25,18 @@ it("the additive full source budget covers real canonical DA encoding", async ()
   expect(
     budget.fixedBytes + budget.ordinaryBytes.reduce((a, b) => a + b, 0n),
   ).toBeGreaterThanOrEqual(BigInt(commitDaEntryBytes(actual)));
+});
+
+it("sizes an unselected tail without deriving its transaction root", () => {
+  const first = mkCandidate(1);
+  const tail = { ...mkCandidate(2), tx: Buffer.alloc(first.tx.length, 0xff) };
+  const { ordinaryBytes } = commitDaSourceContributions({
+    deposits: [],
+    withdrawals: [],
+    forced: [],
+    candidates: [first, tail],
+  });
+  expect(ordinaryBytes[1]).toBe(ordinaryBytes[0]);
 });
 
 const counts = { deposits: 3, withdrawals: 0, forcedTransactions: 0 };

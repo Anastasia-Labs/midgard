@@ -20,41 +20,16 @@ export const selectCommitTxCandidates = ({
 }: {
   readonly mempoolTxs: readonly EntryWithTimeStamp[];
   readonly processedMempoolTxs: readonly EntryWithTimeStamp[];
-}): CommitTxCandidateSelection => {
-  const candidateTxs =
-    processedMempoolTxs.length > 0 ? processedMempoolTxs : mempoolTxs;
-  const sourceTable =
-    processedMempoolTxs.length > 0
-      ? "processed_mempool"
-      : mempoolTxs.length > 0
-        ? "mempool"
-        : "none";
-
-  return {
-    candidateTxs,
-    candidateTxHashes: candidateTxs.map((entry) =>
-      Buffer.from(entry[TxColumns.TX_ID]),
-    ),
-    candidateTxsSize: candidateTxs.reduce(
-      (total, entry) => total + entry[TxColumns.TX].length,
-      0,
-    ),
-    sourceTable,
-  };
-};
+}): CommitTxCandidateSelection =>
+  processedMempoolTxs.length > 0
+    ? buildCommitTxCandidateSelection(processedMempoolTxs, "processed_mempool")
+    : buildCommitTxCandidateSelection(mempoolTxs, "mempool");
 
 export const buildCommitTxCandidateSelection = (
   candidateTxs: readonly EntryWithTimeStamp[],
   sourceTable: CommitTxSourceTable,
 ): CommitTxCandidateSelection => ({
   candidateTxs,
-  candidateTxHashes: candidateTxs.map((entry) =>
-    Buffer.from(entry[TxColumns.TX_ID]),
-  ),
-  candidateTxsSize: candidateTxs.reduce(
-    (total, entry) => total + entry[TxColumns.TX].length,
-    0,
-  ),
   sourceTable: candidateTxs.length > 0 ? sourceTable : "none",
 });
 

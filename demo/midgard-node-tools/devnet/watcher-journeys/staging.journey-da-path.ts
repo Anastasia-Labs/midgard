@@ -9,7 +9,6 @@ import type {
   PublishedDaAttestationOutcome,
 } from "mg-challenger/tests/support/published-block-actor";
 import { sharedShiftWork } from "mg-challenger/tests/support/published-block-actor.operator-shift";
-import type { PublishedDaTransactionRecord } from "mg-challenger/tests/support/published-da-target-consumption";
 import {
   type PublishedDepositTraceCheckpoint,
   stagePublishedDepositTrace,
@@ -34,7 +33,6 @@ import { requireStackLedgerOwnerFunded } from "./stack-ledger-owner.js";
 import type {
   FaultPreparation,
   JourneyRetainedBlock,
-  StagingCheckpoint,
 } from "./staging.decode-journey-retained-block.js";
 
 export type JourneyBlockActor = Awaited<
@@ -78,26 +76,11 @@ export type JourneyDaPath = Readonly<{
     actor: JourneyBlockActor,
     tailEndTimeMs: bigint,
   ): Promise<void>;
-  /** A history block's DA, which the committee must attest. */
-  attestHistory(
+  /** Read the committed header or authenticate its correction. */
+  outcome(
     actor: JourneyBlockActor,
     block: JourneyBlock,
-  ): Promise<PublishedDaAttestationOutcome>;
-  /**
-   * The fault's DA outcome. Every DA transaction a devnet signs is saved in
-   * the checkpoint before submission, so a resumed run reconciles the same
-   * set. An attached stack reads the committee proof with the commit.
-   */
-  settleFault(
-    input: Readonly<{
-      actor: JourneyBlockActor;
-      block: JourneyBlock;
-      checkpoint: StagingCheckpoint;
-      checkpointPath: string;
-      reconcileSubmitted(
-        record: PublishedDaTransactionRecord,
-      ): Promise<{ kind: "included" | "retired" }>;
-    }>,
+    role: "history" | "fault",
   ): Promise<PublishedDaAttestationOutcome>;
 }>;
 
@@ -187,8 +170,7 @@ export const journeyDaPath = async (
       beforeFaultCommit: (actor) => lateShift(actor.operatorVkey),
       beforeUserEvent: (actor, tailEndTimeMs) =>
         userEvents.beforeEvent(actor.operatorVkey, tailEndTimeMs),
-      attestHistory: (_actor, block) => da.outcome(block, "history"),
-      settleFault: ({ block }) => da.outcome(block, "fault"),
+      outcome: (_actor, block, role) => da.outcome(block, role),
     };
   }
   const { deployment, accounts } = context;
@@ -234,30 +216,6 @@ export const journeyDaPath = async (
       await retain(initial.current, initial.commits[1]!);
       return { ...initial.current, commitTxHash: initial.commits[1]! };
     },
-    attestHistory: (actor, block) => attestedBy(actor, block),
-    settleFault: ({
-      actor,
-      block,
-      checkpoint,
-      checkpointPath,
-      reconcileSubmitted,
-    }) =>
-      actor.attest(
-        {
-          ...block,
-          payloadEnvelopeCbor: Buffer.from(block.payloadEnvelopeCbor),
-        },
-        {
-          submitted: checkpoint.daTransactions ?? [],
-          reconcileSubmitted,
-          onSubmitted: async (record) => {
-            checkpoint.daTransactions = [
-              ...(checkpoint.daTransactions ?? []),
-              record,
-            ];
-            await writeJourneyArtifact(checkpointPath, checkpoint);
-          },
-        },
-      ),
+    outcome: attestedBy,
   };
 };

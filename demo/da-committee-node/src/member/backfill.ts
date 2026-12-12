@@ -5,31 +5,28 @@ import {
 } from "@al-ft/midgard-core/da-blob";
 
 import type { ManifestRequestResult } from "../net/member-network.js";
-import type { Attempt, BackfillOptions, Fetch } from "./backfill.state.js";
+import type {
+  Attempt,
+  BackfillOptions,
+  Fetch,
+  ManifestHistory,
+} from "./backfill.state.js";
 import type { CheckPool } from "./check-pool.js";
 import { blockSlotOf, hex } from "./committee-member.options.js";
 
 export type { BackfillOptions };
 
+const needsManifest = ({ attempt }: Fetch) =>
+  attempt === undefined || attempt.failed !== undefined;
+
 /**
- * Backfill holds the oldest unspent headers from the landing comparison's
- * wanted list, up to `DA_BACKFILL_MAX_IN_FLIGHT` at once. A poll retries
- * failures, drops headers with no row and skips spent ones. Each successful
- * hold admits the next header without waiting for a poll.
+ * Backfill admits wanted headers oldest first, up to `DA_BACKFILL_MAX_IN_FLIGHT`.
+ * Each hold frees a place immediately. A poll retries failed headers at
+ * the next peer, drops headers with no row and skips spent ones.
  *
- * A header with no manifest in use asks one connected peer for it, the next
- * in a fixed order on each step. The blobs of the manifest with no file are
- * wanted; each that arrives is written to `pending/`. Once each has a file,
- * the commitment over them in manifest order is built on the member's chain
- * of block steps and, if its hash is the row's `da_commitment`, the block is
- * held. A manifest fails when a blob's length is not the one it says, its
- * commitment does not match, or no peer is left to ask for one of its
- * blobs; slow is not failed. A header the member holds under another
- * commitment is replaced once its row is final.
- *
- * Backfill names every blob of the manifests it took, until the hold returns
- * or another manifest or the end of the fetch replaces it; then the files of
- * the blobs nothing else names are deleted.
+ * Backfill names the manifest's blobs until the hold ends or the manifest
+ * is replaced or abandoned. Files no longer named are deleted. A conflicting
+ * signed commitment is replaced only after the landed row is final.
  */
 export class Backfill {
   readonly #options: BackfillOptions;
@@ -38,7 +35,7 @@ export class Backfill {
   readonly #named = new Map<string, number>();
   readonly #tasks = new Set<Promise<void>>();
   readonly #waiting = new Set<Fetch>();
-  #pending: string[] = [];
+  readonly #pending = new Map<string, ManifestHistory | undefined>();
   #scan = Promise.resolve();
   #committing: Attempt | undefined;
   #failure: Error | undefined;
@@ -48,15 +45,9 @@ export class Backfill {
     this.#options = options;
     options.network.receiveLanded({
       onRequestPlace: () => this.#drain(),
-      onBlob: (blobId, blob) => {
-        this.#arrived(blobId, blob);
-      },
-      onFile: (blobId) => {
-        this.#present(hex(blobId));
-      },
-      onOutOfPeers: (blobId) => {
-        this.#outOfPeers(hex(blobId));
-      },
+      onBlob: (blobId, blob) => this.#arrived(blobId, blob),
+      onFile: (blobId) => this.#present(hex(blobId)),
+      onOutOfPeers: (blobId) => this.#outOfPeers(hex(blobId)),
     });
   }
 
@@ -78,25 +69,39 @@ export class Backfill {
   async #fill(poll: boolean): Promise<void> {
     if (this.#failure !== undefined) throw this.#failure;
     if (poll) {
-      const active = new Set(this.#fetches.keys());
-      this.#pending = this.#options.landing
-        .oldestWanted(DA_WANTED_HEADERS_MAX)
-        .map(({ headerHash }) => headerHash)
-        .filter((key) => !active.has(key))
-        .reverse();
+      const { landing } = this.#options;
+      for (const { headerHash: key } of landing.oldestWanted(
+        DA_WANTED_HEADERS_MAX,
+      )) {
+        if (!this.#fetches.has(key) && !this.#pending.has(key))
+          this.#pending.set(key, undefined);
+      }
       this.#waiting.clear();
-      for (const key of active) {
-        if (this.#fetches.has(key) && !this.#stopped) await this.#work(key);
+      for (const fetch of [...this.#fetches.values()]) {
+        if (fetch.ended || this.#stopped) continue;
+        // A full window of failures must not starve later headers. Keep
+        // slow transfers in place and put retries behind untried headers.
+        if (
+          this.#pending.size > 0 &&
+          fetch.lastPeer !== undefined &&
+          fetch.awaiting === 0 &&
+          needsManifest(fetch)
+        ) {
+          const { key, daCommitment, lastPeer, lies } = fetch;
+          this.#end(fetch);
+          this.#pending.set(key, { daCommitment, lastPeer, lies });
+        } else {
+          await this.#work(fetch.key);
+        }
       }
     } else {
       this.#drain();
     }
-    while (
-      !this.#stopped &&
-      this.#fetches.size < DA_BACKFILL_MAX_IN_FLIGHT &&
-      this.#pending.length
-    ) {
-      await this.#work(this.#pending.pop()!);
+    for (const [key, prior] of this.#pending) {
+      if (this.#stopped || this.#fetches.size >= DA_BACKFILL_MAX_IN_FLIGHT)
+        break;
+      this.#pending.delete(key);
+      await this.#work(key, prior);
     }
   }
 
@@ -108,7 +113,7 @@ export class Backfill {
     }
   }
 
-  async #work(key: string): Promise<void> {
+  async #work(key: string, prior?: ManifestHistory): Promise<void> {
     let fetch = this.#fetches.get(key);
     const { landing, held } = this.#options;
     const row = await landing.queueRow(key);
@@ -128,20 +133,19 @@ export class Backfill {
         key,
         daCommitment: row.daCommitment,
         replace: false,
-        lastPeer: undefined,
+        lastPeer: prior?.lastPeer,
+        awaiting: 0,
         attempt: undefined,
-        lies: new Map(),
+        lies: prior?.daCommitment.equals(row.daCommitment)
+          ? prior.lies
+          : new Map(),
         ended: false,
       };
       this.#fetches.set(key, fetch);
     }
-    if (fetch.attempt !== undefined && fetch.attempt.failed === undefined) {
-      return;
-    }
+    if (!needsManifest(fetch)) return;
     const standing = await held.lookup(fetch.headerHash);
-    if (fetch.ended || this.#stopped) {
-      return;
-    }
+    if (fetch.ended || this.#stopped || !needsManifest(fetch)) return;
     fetch.replace = standing !== undefined;
     if (standing !== undefined) {
       if (midgardBlake2b256([standing.commitment]).equals(fetch.daCommitment)) {
@@ -173,21 +177,20 @@ export class Backfill {
   #askNext(fetch: Fetch): boolean {
     const { network } = this.#options;
     const peers = network.connectedPeers();
-    const last = fetch.lastPeer;
-    const first =
-      last === undefined
-        ? 0
-        : Math.max(
-            0,
-            peers.findIndex((peer) => peer > last),
-          );
+    const last = fetch.lastPeer ?? "";
+    const first = Math.max(
+      0,
+      peers.findIndex((peer) => peer > last),
+    );
     for (let offset = 0; offset < peers.length; offset += 1) {
       const peer = peers[(first + offset) % peers.length]!;
       const answer = network.requestManifest(peer, fetch.headerHash);
       if (answer !== undefined) {
         fetch.lastPeer = peer;
+        fetch.awaiting += 1;
         this.#run(
           answer.then((result) => {
+            fetch.awaiting -= 1;
             this.#answered(fetch, peer, result);
             this.#drain();
           }),

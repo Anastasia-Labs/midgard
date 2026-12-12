@@ -1,14 +1,17 @@
 import type { DaBlobStore } from "@al-ft/midgard-da/blob-store";
 import type { SqlRow } from "@al-ft/midgard-l1-follower";
 
-// The blobs of the blocks being deleted that no row of another block names.
-const UNSHARED_BLOBS = `SELECT DISTINCT l.blob_id
-  FROM committee_block_blobs l
- WHERE l.header_hash = ANY($1::bytea[])
-   AND NOT EXISTS (
-     SELECT 1 FROM committee_block_blobs o
-      WHERE o.blob_id = l.blob_id AND o.header_hash <> ALL($1::bytea[])
-   )`;
+// Check each distinct blob only once, even when a page of expired blocks
+// shares it. One reference outside this page suffices to keep its file.
+const UNSHARED_BLOBS = `SELECT candidate.blob_id
+  FROM (
+    SELECT DISTINCT blob_id FROM committee_block_blobs
+     WHERE header_hash = ANY($1::bytea[])
+  ) candidate
+ WHERE NOT EXISTS (
+   SELECT 1 FROM committee_block_blobs held
+    WHERE held.blob_id = candidate.blob_id AND held.header_hash <> ALL($1::bytea[])
+ )`;
 
 // The blob list goes with its block (`ON DELETE CASCADE`).
 const DELETE_BLOCKS =

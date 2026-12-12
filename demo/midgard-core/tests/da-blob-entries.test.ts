@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { encodeCbor } from "../src/codec/cbor.js";
 import {
   type DaEntry,
   decodeDaEntryList,
@@ -59,6 +60,7 @@ describe("DA entry codec", () => {
     for (const length of [0, 23, 24, 255, 256, 65_535, 65_536]) {
       const entry: DaEntry = { kind: "transaction", tx: Buffer.alloc(length) };
       const inner = encodeDaEntryList([entry]);
+      expect(inner.equals(encodeCbor([[0, entry.tx]]))).toBe(true);
       expectEntriesEqual(decodeDaEntryList(inner), [entry]);
     }
   });

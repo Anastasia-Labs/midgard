@@ -21,18 +21,15 @@ in the state queue.
   must be `Idle` (`:205`). The remaining branches are TopUp, which anyone can
   submit, and Begin/Cancel/CompleteWithdraw, which need the owner quorum.
   None of them reads a committee signature.
-<!-- doc-links:historical -->
-- **Attestations exist per header.** Historically the attestation asset was
-  `"DAAT" ++ header_hash` (`onchain/aiken/validators/da-attestation.ak:30-33`),
-  checking `attestation_message_v1` per header before `ApplyToStateQueue`.
-  Under the pre-commit DA verifier (`onchain/aiken/validators/da-verifier.ak`),
-  inline quorum witnesses are likewise verified strictly against the single
-  committed header's `attestation_message_v1` during `CommitBlockHeader`.
+- **Attestations bind one header.** The pre-commit verifier
+  (`onchain/aiken/validators/da-verifier.ak`) verifies inline quorum
+  witnesses against the committed header's `attestation_message_v1`
+  during `CommitBlockHeader`.
 - **Challenges target landed, attested headers.** `TimeoutChallenge`
   (`onchain/aiken/lib/midgard/availability-challenge.ak:123`) is keyed by
   header hash. `validate_open_challenge`
   (`lib/midgard/availability-challenge-validation.ak:211`, `:262`) requires a
-  state-queue node in status `Attested{commitment_hash}` for that header
+  state-queue node with the matching `da_commitment` for that header
   (`lib/midgard/state-queue.ak`, `validate_da_challenge_open_transition_v1`).
   A sibling that never landed has no node, so nothing can challenge it.
 - **Members have no standing that evidence can remove.** The committee lives
@@ -50,72 +47,35 @@ in the state queue.
 not equivocation. Equivocation means one signer, one header hash and two
 different availability commitments.
 
-**Before the ruling**, off-chain code treated a sibling pair as equivocation.
-The builder returned `undefined` only for identical `headerHash ||
-commitmentDigest` identities. Gossip ingest and the shared codec accepted a
-cross-header pair, and the core golden vector used two header hashes. No
-honest local caller produced such a pair, but a peer could relay one. The
-stored record then blocked the recovery CLI
-(`prior_da_conflict_evidence_requires_reconciliation`,
-`demo/da-committee-node/src/l1/recovery-incident.ts:58`, since deleted with
-the recovery CLI in ticket C1, #793). It also blocked bounded retention when
-the pair straddled the retired set. <!-- doc-links:historical -->
+## Current committee implementation
 
-**The change:**
+The original evidence codec, peer signature store and retirement pins were
+removed with signature gossip. The ruling still applies to signing and
+retention.
 
-- The shared codec refuses a cross-header pair on encode and on decode, with
-  "conflicting signature/commitment evidence must name one header hash"
-  (`demo/midgard-core/src/da-transport.validate-conflicting-signature-header-evidence.ts:211-216`).
-  The gossip CBOR shape is unchanged; this is a validation rule only.
-- `buildDaSignatureConflictEvidence`
-  (`demo/da-committee-node/src/peer/signatures.ts:111`) returns `undefined`
-  when the header hashes differ (`:136`). Equal headers with different
-  digests still produce equivocation evidence. The guard that requires one
-  deployment and one signer is kept.
-- Gossip ingest
-  (`demo/da-committee-node/src/committee-service.ingest-da-conflict-evidence.ts:286`)
-  decodes through that codec. A cross-header pair is therefore refused with
-  the same error before anything is stored.
-- Retirement pinning is single-header
-  (`demo/da-committee-node/src/store/retirement-transition.ts`). A stored
-  record is retired with its one header. The cross-header pin expansion and
-  the straddle refusal are deleted.
-- Recovery gating is unchanged. Only records that can reach it are narrower.
-- Stores written before the ruling may hold a relayed cross-header record.
-  The codec refuses such a record on read. The launch deployment starts with
-  a fresh committee store, so no such store is opened. The schema upgrade that
-  once removed these records on open was deleted with the other pre-launch
-  store upgrades, and the drop-on-open module that C4 used for this was
-  deleted in C2 along with the JSON backend.
+- [HeldBlocks](../../../demo/da-committee-node/src/store/held-blocks.ts)
+  serializes writes. Two headers sharing a parent can both be held and
+  signed. A second hold for the same header returns the stored signature
+  for an identical commitment and refuses a different commitment.
+- [Backfill](../../../demo/da-committee-node/src/member/backfill.ts)
+  can replace a conflicting hold once the landed commitment is final.
+  Restoring the landed data produces no new signature.
+- [Retention](../../../demo/da-committee-node/src/l1/block-retention.ts)
+  settles each header independently. A signed sibling stays available
+  until it can no longer land. A landed header stays available through
+  its retention horizon and while a live queue row still needs it.
+  Withholding its bytes through an availability timeout can cost the
+  committee its pooled bond.
 
-## Consequence for C1
+## Evidence
 
-Signing siblings is not equivocation. It does carry a retention duty. Suppose
-a signed sibling lands and its bytes are not served before the response window
-closes. The availability timeout then slashes the pooled bond.
-
-**Requirement on C1:** retain the payload of every header the member signed
-until that header is final (k) or provably unable to land.
-
-## Tests
-
-- `demo/mg-sequencer/tests/da-sibling-signature-emulator.test.ts` runs on the
-  availability-challenge emulator harness. One member signs siblings A and B,
-  and only A lands.
-  - Honest polarity: every use of the B signature is refused by the validator
-    that owns the check. Init for B against A's node is refused by the
-    `da-attestation` mint. AddSignatures with the B signature on A is refused
-    by the `da-attestation` spend. Opening a challenge on A's node with B's
-    commitment is refused by the open-challenge withdrawal. Each refusal sits
-    beside an accepted control transaction. A then merges, and the pool and
-    the committee are unchanged.
-  - Adversarial polarity: when A's data is withheld, the timeout slash takes
-    exactly `da_bond` from the pool and removes A's node.
-- `demo/da-committee-node/tests/conflict-evidence.test.ts` covers the builder
-  and gossip ingest. Siblings return `undefined`, and ingest refuses them with
-  nothing stored. One header with two digests still yields evidence and is
-  stored.
-- `demo/midgard-core/tests/da-transport-conflict-evidence.test.ts` checks that
-  the codec refuses a cross-header pair on both encode and decode. The golden
-  vector in `da-transport-vectors.test.ts` now uses one header hash with two
-  commitments.
+- [Concurrent and repeated holds](../../../demo/da-committee-node/tests/held-blocks.hold.test.ts)
+  exercise signing once, a conflicting commitment, restart and recovery
+  without signing.
+- [The fork simulation](../../../demo/da-committee-node/tests/l1-follower/fork-sim.sqlite.test.ts)
+  signs siblings on different forks and exercises rollbacks and finality.
+- [The sibling emulator](../../../demo/mg-sequencer/tests/da-sibling-signature-emulator.test.ts)
+  checks that a signature for B fails local verification against A.
+  The challenge validator rejects B's commitment on A's landed node.
+  A can merge with the bond intact, while withholding A's data through
+  the deadline triggers the timeout slash.

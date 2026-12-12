@@ -7,7 +7,6 @@ export {
   isLateSubmission,
   isUnansweredSubmission,
   type PublishedDaAttestationOutcome,
-  type PublishedDaAttestOptions,
   PublishedTransactionExpiredError,
   PublishedTransactionSubmissionError,
   type PublishedWatcherBlock,

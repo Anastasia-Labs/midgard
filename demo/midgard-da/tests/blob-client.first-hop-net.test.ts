@@ -161,7 +161,16 @@ describe("the DA client's first hop", () => {
     });
     const [firstDelay] = DA_REDIAL_DELAYS_MS;
 
-    const sealing = net.client.seal(block([transaction(1_000)]));
+    const selected = transaction(1_000);
+    await net.client.accept([selected]);
+    await net.client.mark();
+    const later = transaction(1_000);
+    for (let round = 0; round < 2; round += 1) {
+      await net.client.accept([later]);
+      await net.client.mark();
+    }
+    expect(net.offered()).toEqual([]);
+    const sealing = net.client.seal(block([selected]));
     await net.untilPublished(TOPICS.manifests, 1);
     await net.clock.untilWaiting(firstDelay, SMALL.size);
     expect(net.clientNode.getConnections()).toEqual([]);
@@ -171,6 +180,9 @@ describe("the DA client's first hop", () => {
 
     await net.checkProof(proof);
     expect(net.client.health().recoveryRounds).toBe(0);
+    // The sealed blob is already in the manifest. Only the later blob
+    // still needs an offer, even though the batch was repeated offline.
+    expect(net.offered()).toHaveLength(1);
     expect(net.clock.now).toBe(firstDelay);
   });
 

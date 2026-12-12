@@ -65,6 +65,24 @@ it("leaves the exported Cardano configuration readable to container users", asyn
     expect((await stat(path)).mode & 0o777).toBe(mode);
 });
 
+const loadGeneratedMember = async (
+  directory: string,
+  index: number,
+  manifest: string,
+) => {
+  const prefix = join(directory, `committee-${index}`);
+  const serviceEnv = parse(await readFile(`${prefix}.env`));
+  const loaded = await loadCommitteeConfig({
+    ...serviceEnv,
+    // Supplied by the committee image's default command.
+    MPF_NATIVE_OWNER_BINARY_SHA256: "c".repeat(64),
+    MPF_NATIVE_OWNER_BINARY_PATH: "/app/native/architecture-g-owner",
+    MIDGARD_DEPLOYMENT_MANIFEST_PATH: `${prefix}.json`,
+    MIDGARD_CONTRACT_DEPLOYMENT_INFO_PATH: manifest,
+  });
+  return { serviceEnv, loaded };
+};
+
 it("generates committee configurations accepted by the real loader: the run's L1 origin and local node, no chain index", async () => {
   const directory = await mkdtemp(join(tmpdir(), "midgard-stack-services-"));
   try {
@@ -175,22 +193,11 @@ it("generates committee configurations accepted by the real loader: the run's L1
       ),
     ).toEqual(committee.map((member) => member.signerIndex));
     for (const member of committee) {
-      const serviceEnv = parse(
-        await readFile(
-          join(generated.directory, `committee-${member.signerIndex}.env`),
-        ),
+      const { serviceEnv, loaded } = await loadGeneratedMember(
+        generated.directory,
+        member.signerIndex,
+        manifest,
       );
-      const loaded = await loadCommitteeConfig({
-        ...serviceEnv,
-        // Supplied by the committee image's default command.
-        MPF_NATIVE_OWNER_BINARY_SHA256: "c".repeat(64),
-        MPF_NATIVE_OWNER_BINARY_PATH: "/app/native/architecture-g-owner",
-        MIDGARD_DEPLOYMENT_MANIFEST_PATH: join(
-          generated.directory,
-          `committee-${member.signerIndex}.json`,
-        ),
-        MIDGARD_CONTRACT_DEPLOYMENT_INFO_PATH: manifest,
-      });
       expect(loaded.l1Origin).toEqual({
         slot: 100,
         blockHash: "ab".repeat(32),
@@ -314,18 +321,11 @@ it("admits a second operator's producer to every committee member by its address
   for (const producer of producers)
     expect(producer.runtime_topology.producer_peer_id).not.toBe(peerId);
   for (const member of committee) {
-    const loaded = await loadCommitteeConfig({
-      ...parse(
-        await readFile(
-          join(generated.directory, `committee-${member.signerIndex}.env`),
-        ),
-      ),
-      MIDGARD_DEPLOYMENT_MANIFEST_PATH: join(
-        generated.directory,
-        `committee-${member.signerIndex}.json`,
-      ),
-      MIDGARD_CONTRACT_DEPLOYMENT_INFO_PATH: manifest,
-    });
+    const { loaded } = await loadGeneratedMember(
+      generated.directory,
+      member.signerIndex,
+      manifest,
+    );
     // The stack's own producer, as the committee reaches it, then operator-2's.
     expect(loaded.daTransport.bootstrapMultiaddrs).toEqual([
       producers[1]!.da_transport.announce_multiaddrs[0],

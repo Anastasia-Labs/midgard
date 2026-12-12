@@ -1,4 +1,8 @@
 import { createHash } from "node:crypto";
+import { readFile, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
+import { deserialize, Serializer } from "node:v8";
 
 import { encodeCborInteger } from "@al-ft/midgard-core/codec/cbor";
 import { computeHash28 } from "@al-ft/midgard-core/codec/hash";
@@ -19,13 +23,13 @@ type Leaf = { key: Buffer; value: Buffer };
 /** Prepare distinct signed transactions and their two canonical trace entries
  * before the timed run. Only the six roots checked by DA are constructed.
  * The UTxO roots stand in for sequencer execution. */
-export const mixedBlocks = async (
+export const prepareMixedBlocks = async (
+  directory: string,
   rpc: NativeChildRpc,
   blockCount: number,
   size: number,
   redeemerBytes: number,
-): Promise<DaBlobClientBlock[]> => {
-  const blocks: DaBlobClientBlock[] = [];
+) => {
   const root = async (domain: SDK.RootDomain, leaves: Leaf[]) =>
     Effect.runPromise(
       SDK.commitCountedRootProgram({
@@ -39,63 +43,89 @@ export const mixedBlocks = async (
     );
   let prevHeaderHash = "00".repeat(28);
   let state = SDK.EMPTY_MERKLE_TREE_ROOT;
-  const unique = new Set<string>();
-  for (let round = 0; round < blockCount; round++) {
-    const prevUtxosRoot = state;
-    const {
-      transactions,
-      leaves,
-      steps,
-      events,
-      totalFees,
-      finalRoot,
-      entries,
-    } = mixedEntries(size, redeemerBytes, round * size, prevUtxosRoot);
-    state = finalRoot;
-    for (const { id } of transactions) unique.add(id.toString("hex"));
-    if (unique.size !== (round + 1) * size)
-      throw new Error("repeated transaction id");
-    const blockSlot = BigInt(1001 + round);
-    const fields = {
-      prevUtxosRoot,
-      utxosRoot: state,
-      transactionsRoot: await root(SDK.ROOT_DOMAINS.transactionsV1, leaves),
-      transitionTraceRoot: await root(SDK.ROOT_DOMAINS.transitionTrace, steps),
-      eventToStepRoot: await root(SDK.ROOT_DOMAINS.eventToStep, events),
-      depositsRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
-      withdrawalsRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
-      forcedTransactionsRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
-      validationTracesRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
-      l2TransactionCount: BigInt(size),
-      transitionStepCount: BigInt(size),
-      totalEventCount: BigInt(size),
-      validationTraceCount: 0n,
-      withdrawalCount: 0n,
-      forcedTransactionCount: 0n,
-      depositCount: 0n,
-      startTime: blockSlot * 1000n - 1n,
-      endTime: blockSlot * 1000n + 999n,
-      blockSlot,
-      expectedNetworkId: 0n,
-      minFeeA: 1n,
-      minFeeB: 2000n,
-      totalFees,
-      prevHeaderHash,
-      operatorVkey: "01".repeat(28),
-      protocolVersion: 1n,
-    };
-    await Effect.runPromise(
-      SDK.validateHeaderTransitionCommitmentsProgram(fields),
-    );
-    const header = SDK.encodeHeaderCbor(fields);
-    prevHeaderHash = computeHash28(header).toString("hex");
-    blocks.push({
-      header,
-      transactions,
-      entries,
-    });
+  // Uniqueness includes warm-up. Store ids on disk, since a two-hour
+  // run has more entries than a JS Set supports. Only read our own files.
+  const unique = new DatabaseSync(join(directory, "ids.sqlite"));
+  const file = (index: number) => join(directory, String(index));
+  try {
+    unique.exec("CREATE TABLE ids(id BLOB PRIMARY KEY) WITHOUT ROWID");
+    const insert = unique.prepare("INSERT INTO ids VALUES (?)");
+    for (let round = 0; round < blockCount; round++) {
+      const prevUtxosRoot = state;
+      const {
+        transactions,
+        leaves,
+        steps,
+        events,
+        totalFees,
+        finalRoot,
+        entries,
+      } = mixedEntries(size, redeemerBytes, round * size, prevUtxosRoot);
+      state = finalRoot;
+      unique.exec("BEGIN");
+      for (const { id } of transactions) insert.run(id);
+      unique.exec("COMMIT");
+      const blockSlot = BigInt(1001 + round);
+      const fields = {
+        prevUtxosRoot,
+        utxosRoot: state,
+        transactionsRoot: await root(SDK.ROOT_DOMAINS.transactionsV1, leaves),
+        transitionTraceRoot: await root(
+          SDK.ROOT_DOMAINS.transitionTrace,
+          steps,
+        ),
+        eventToStepRoot: await root(SDK.ROOT_DOMAINS.eventToStep, events),
+        depositsRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
+        withdrawalsRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
+        forcedTransactionsRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
+        validationTracesRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
+        l2TransactionCount: BigInt(size),
+        transitionStepCount: BigInt(size),
+        totalEventCount: BigInt(size),
+        validationTraceCount: 0n,
+        withdrawalCount: 0n,
+        forcedTransactionCount: 0n,
+        depositCount: 0n,
+        startTime: blockSlot * 1000n - 1n,
+        endTime: blockSlot * 1000n + 999n,
+        blockSlot,
+        expectedNetworkId: 0n,
+        minFeeA: 1n,
+        minFeeB: 2000n,
+        totalFees,
+        prevHeaderHash,
+        operatorVkey: "01".repeat(28),
+        protocolVersion: 1n,
+      };
+      await Effect.runPromise(
+        SDK.validateHeaderTransitionCommitmentsProgram(fields),
+      );
+      const header = SDK.encodeHeaderCbor(fields);
+      prevHeaderHash = computeHash28(header).toString("hex");
+      // Repack the generator's sparse views into filled Buffer pools.
+      // Serializer preserves each pool across the disk round trip. With
+      // serialize() a single MessagePort batch would clone a whole block.
+      const encoder = new Serializer();
+      encoder.writeHeader();
+      encoder.writeValue({
+        header: Buffer.from(header),
+        transactions: transactions.map(({ id, bytes }) => ({
+          id: Buffer.from(id),
+          bytes: Buffer.from(bytes),
+        })),
+        entries: entries.map(({ kind, key, value }) => ({
+          kind,
+          key: Buffer.from(key),
+          value: Buffer.from(value),
+        })),
+      } satisfies DaBlobClientBlock);
+      await writeFile(file(round), encoder.releaseBuffer());
+    }
+  } finally {
+    unique.close();
   }
-  return blocks;
+  return async (index: number): Promise<DaBlobClientBlock> =>
+    deserialize(await readFile(file(index))) as DaBlobClientBlock;
 };
 
 export function mixedEntries(

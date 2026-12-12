@@ -2,6 +2,7 @@ import { REGISTRATION_DURATION_MS } from "@al-ft/midgard-sdk/core";
 import { USER_EVENT_TX_TTL_MS } from "@al-ft/midgard-sdk/users";
 import { protectedPredecessorHoldMs } from "mg-challenger/tests/support/history-predecessor-hold";
 
+import { lateShiftMinimumLeadMs } from "./honest-successor.observables.js";
 import { stackUserEventFloorOffsetMs } from "./stack-user-event-floor.js";
 
 /**
@@ -303,11 +304,11 @@ export type JourneyTiming = ReturnType<typeof journeyTimingForPlan>;
 
 /**
  * How long an attached stack's staging holds operator-2's shift, from the
- * stack tail it reads to its fault's commit: for each block it commits, the
- * commit and the stack coordinator's attestation of it, an init and then an
- * apply. Each is one dependent transaction at the journey's action depth.
- * The fault's own attestation falls outside the shift, but it is counted as
- * a block like the others. The staging publishes its user events one after
+ * stack tail it reads to its fault's commit. Each committee proof travels
+ * in the commit itself. A history block therefore takes one transaction,
+ * and a stack reserves the minimum late-shift lead for the fault. A devnet
+ * has no shift gate and budgets one transaction for that commit too.
+ * The staging publishes its user events one after
  * another, then waits once, until the fault may include the last of them and
  * before our node would. It holds each event transaction's validity; each
  * later event's build may first hold until the event before it leaves its
@@ -332,6 +333,7 @@ export const stackStagingShiftWorkMs = (
     eventWaitMs: 0,
     protectionMs: 0,
   },
+  faultCommitMs = timing.transactionAllowanceMs,
 ): number => {
   if (!Number.isSafeInteger(blocks) || blocks < 1)
     throw new Error(
@@ -346,15 +348,13 @@ export const stackStagingShiftWorkMs = (
     throw new Error(
       `A user event floor is a whole number of milliseconds, not ${floorMs.toString()}`,
     );
-  const commitMs = timing.transactionAllowanceMs;
-  const attestationMs = 2 * timing.transactionAllowanceMs;
-  const blockMs = attestationMs + commitMs;
-  if (events.count === 0) return blocks * blockMs;
+  const historyMs = (blocks - 1) * timing.transactionAllowanceMs;
+  if (events.count === 0) return historyMs + faultCommitMs;
   const eventsMs =
     events.count * USER_EVENT_TX_TTL_MS +
     (events.count - 1) * protectedPredecessorHoldMs(events.protectionMs) +
     events.eventWaitMs;
-  return Math.max((blocks - 1) * blockMs, floorMs) + eventsMs + blockMs;
+  return Math.max(historyMs, floorMs) + eventsMs + faultCommitMs;
 };
 
 /**
@@ -395,6 +395,7 @@ export const stackStagingShiftCover = (
       protectionMs: input.eventHistoryProtectionMs,
       floorMs,
     },
+    lateShiftMinimumLeadMs(input.timing.transactionAllowanceMs),
   );
   if (coverMs > profile.operator_shift_ms)
     throw new Error(

@@ -12,6 +12,7 @@ import {
   type BlobRequestStep,
   type Candidate,
   type HandedCopy,
+  hasHealthyRequest,
   inFlight,
   isBefore,
   keyOf,
@@ -422,10 +423,12 @@ export class BlobRequestRules {
     // in flight at a peer that is not suspect. A blob in flight only at
     // suspects is not counted and may be asked again.
     let holding = this.copies.size;
+    if (holding >= DA_HOLD_BACK_BLOBS) return;
     const waiting: WantedBlob[] = [];
     for (const blob of this.wanted.values()) {
-      if ([...blob.open.keys()].some((peer) => !this.peer(peer).suspect)) {
+      if (hasHealthyRequest(blob, this.peers)) {
         holding += 1;
+        if (holding >= DA_HOLD_BACK_BLOBS) return;
       } else if (!this.copies.has(blob.key)) {
         waiting.push(blob);
       }
@@ -437,9 +440,6 @@ export class BlobRequestRules {
         left.wantedAt - right.wantedAt,
     );
     for (const blob of waiting) {
-      if (holding >= DA_HOLD_BACK_BLOBS) {
-        return;
-      }
       const peer = this.choosePeer(blob);
       if (peer === undefined) {
         continue;
@@ -456,6 +456,7 @@ export class BlobRequestRules {
       actions.push({ kind: "start", request, peer, blobId: blob.id });
       if (!this.peer(peer).suspect) {
         holding += 1;
+        if (holding >= DA_HOLD_BACK_BLOBS) return;
       }
     }
   }

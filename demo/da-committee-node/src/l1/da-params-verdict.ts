@@ -33,11 +33,6 @@ export type DaParamsVerdict =
   | Readonly<{ kind: "mismatch"; reason: string }>
   | Readonly<{ kind: "unread"; reason: string }>;
 
-const outRefOf = (label: string): OutRef => {
-  const [txHash = "", index = ""] = label.split("#");
-  return { txHash: Buffer.from(txHash, "hex"), index: Number(index) };
-};
-
 const failure = (error: unknown): string =>
   error instanceof Error ? error.message : String(error);
 
@@ -93,7 +88,7 @@ export class DaParamsCheck {
     const before = this.#verdict.kind;
     try {
       const onChain = await this.#reader.fetchDaParams();
-      this.#outRef = outRefOf(onChain.outRef);
+      this.#outRef = onChain.outRef;
       const reason = daParamsMismatch(onChain, this.#configured);
       this.#verdict =
         reason === undefined ? { kind: "match" } : { kind: "mismatch", reason };

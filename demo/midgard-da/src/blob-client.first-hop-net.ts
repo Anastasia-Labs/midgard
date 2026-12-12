@@ -107,11 +107,13 @@ export const daFirstHopNet = (input: {
       const byPeer = new Map<string, Uint8Array[]>();
       for (const ref of refs) {
         for (const peer of firstHop.announce()) {
-          byPeer.set(peer, [...(byPeer.get(peer) ?? []), ref.blobId]);
+          const ids = byPeer.get(peer);
+          if (ids === undefined) byPeer.set(peer, [ref.blobId]);
+          else ids.push(ref.blobId);
         }
       }
       for (const [peer, blobIds] of byPeer) {
-        announceTo([peer], blobIds);
+        senders.get(peer)!.announce(blobIds);
       }
     },
     /** The peer requested something from the client. */

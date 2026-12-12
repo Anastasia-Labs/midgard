@@ -6,7 +6,7 @@
 import {
   computeMidgardNativeTxId,
   decodeMidgardNativeTxWithProofSource,
-  deriveMidgardNativeTxFaultEvidenceMaterial,
+  deriveMidgardNativeTxFaultEvidenceIdentity,
   deriveMidgardNativeTxProofSource,
   type MidgardNativeTxFull,
   type MidgardNativeTxProofSource,
@@ -42,10 +42,9 @@ const encodeSource = (
 export const transactionLeafForEvidence = (
   bytes: Uint8Array,
 ): [txId: string, value: string] => {
-  const material = deriveMidgardNativeTxFaultEvidenceMaterial(bytes);
-  const id = material.transactionId.toString("hex");
+  const material = deriveMidgardNativeTxFaultEvidenceIdentity(bytes);
   return [
-    id,
+    material.transactionId.toString("hex"),
     encodeSource(material.transactionId, material.proofSource).toString("hex"),
   ];
 };

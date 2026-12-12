@@ -48,6 +48,20 @@ describe("retention pins for journalled availability intents", () => {
     expect(await f.pins()).toEqual([]);
   });
 
+  it("remembers the journal snapshot written under the lock when it changed during sync", async () => {
+    const f = await fixture();
+    const before = "02".repeat(32);
+    const during = "03".repeat(32);
+    const retention = f.follower.retention;
+    let reads = 0;
+    // The journal changes while waiting for the cursor lock, then reverts.
+    retention.bind(() => [++reads === 2 ? during : before]);
+    await retention.sync();
+    expect(await f.pins()).toEqual([during]);
+    await retention.sync();
+    expect(await f.pins()).toEqual([before]);
+  });
+
   it("holds the prune back with a named reason while its pins cannot be written", async () => {
     const f = await fixture();
     const block = await f.follower.forward();

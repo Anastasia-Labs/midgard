@@ -1,22 +1,8 @@
 /**
- * A committee member who signs two sibling headers is not
- * slashable for it.
- *
- * One member signs the availability commitments of two sibling headers, A and
- * B: same parent, different header hashes, as on two L1 forks. On this chain
- * A landed in the state queue and B did not. The member's signatures commit
- * to content (deployment, header hash, payload framing), never to a chain
- * position, and every DA path on chain is keyed by the header hash of a node
- * already in the queue. So:
- *
- * - honest polarity: no slash path is constructible from the B signature.
- *   Each attempt is refused by the validator that owns it, beside a control
- *   that lands, and A still merges with the pooled bond untouched;
- * - adversarial polarity, on the same harness: the real slash path, an
- *   unanswered availability challenge on a block that did land, still takes
- *   one DA bond from the pool.
- *
- * The finding this pins is docs/midgard/decisions/da-sibling-signatures-not-slashable.md.
+ * One member signs two headers sharing a parent. Only A landed. Check
+ * local signature binding, then evaluate the challenge against A with
+ * each commitment. A can merge normally or time out if data is withheld.
+ * See docs/midgard/decisions/da-sibling-signatures-not-slashable.md.
  */
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKDa from "@al-ft/midgard-sdk/da";
@@ -88,16 +74,7 @@ const siblingOf = async (f: AvailabilityFixture) => {
   };
 };
 
-/**
- * The member signs both siblings; A is then attested through Init, threshold
- * signatures and Apply against the pooled bond. With `refuseSiblingPaths`,
- * the two attestation-side uses of the B signature are attempted first and
- * must be refused on chain beside their landing controls.
- */
-const attestLandedSiblingA = async (
-  f: AvailabilityFixture,
-  _options: { refuseSiblingPaths: boolean },
-) => {
+const signedSiblings = async (f: AvailabilityFixture) => {
   const { lucid, contracts } = f;
   const sibling = await siblingOf(f);
   const landedHeader = f.target.stateQueueNode.header;
@@ -143,16 +120,11 @@ const daParamsNow = async (f: AvailabilityFixture): Promise<UTxO> => {
 };
 
 describe("a committee member signing sibling headers", () => {
-  it("gives no slash path: every use of the sibling signature is refused and the landed block merges", async () => {
+  it("rejects the sibling commitment on the landed node and lets the landed block merge", async () => {
     const f = await createAvailabilityFixture(1);
     const poolBefore = await f.getPool();
-    const { queue, sibling } = await attestLandedSiblingA(f, {
-      refuseSiblingPaths: true,
-    });
+    const { queue, sibling } = await signedSiblings(f);
 
-    // The only node a challenge can open against is A's. Recording B's
-    // commitment there is refused by the open yield: the node is
-    // `Attested{hash(A)}` under header A, not B.
     const open = await openAvailability(f, {
       queue,
       commitment: f.commitment,
@@ -204,9 +176,7 @@ describe("a committee member signing sibling headers", () => {
   it("still slashes the pool when the landed sibling's data is withheld", async () => {
     const f = await createAvailabilityFixture(1);
     const d = availabilityDeployment(f);
-    const { queue, sibling } = await attestLandedSiblingA(f, {
-      refuseSiblingPaths: false,
-    });
+    const { queue, sibling } = await signedSiblings(f);
     await openAvailability(f, { queue, commitment: f.commitment }).then(
       (open) => open.submit(),
     );

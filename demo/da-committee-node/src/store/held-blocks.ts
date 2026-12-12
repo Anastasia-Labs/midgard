@@ -3,6 +3,11 @@ import type { DaBlobStore } from "@al-ft/midgard-da/blob-store";
 import type { Pool, PoolClient } from "pg";
 
 import { deleteHeldBlocksIn } from "./delete-blocks.js";
+import {
+  HELD_BLOCK_BY_HEADER,
+  type HeldManifestRow,
+  manifestOf,
+} from "./held-block-manifest.js";
 import type { PostgresStoreInstanceLock } from "./postgres.instance-lock.js";
 import { fencedTransaction } from "./postgres.schema.js";
 
@@ -47,12 +52,6 @@ export type HoldResult =
 
 type StoredBlock = Pick<HeldBlock, "commitment" | "signature">;
 
-type HeldBlockRow = StoredBlock & {
-  readonly header: Buffer;
-  readonly blob_id: Buffer | null;
-  readonly byte_length: number | null;
-};
-
 /**
  * The blocks the member holds: one `committee_blocks` row each, its blob
  * list in `committee_block_blobs`, and the blob files in a `DaBlobStore`.
@@ -79,28 +78,19 @@ export class HeldBlocks {
 
   /** The held block with this header hash, or `undefined`. */
   async lookup(headerHash: Uint8Array): Promise<HeldBlock | undefined> {
-    const { rows } = await this.#pool.query<HeldBlockRow>(
-      `SELECT b.header, b.commitment, b.signature, l.blob_id, l.byte_length
-         FROM committee_blocks b
-         LEFT JOIN committee_block_blobs l ON l.header_hash = b.header_hash
-        WHERE b.header_hash = $1
-        ORDER BY l.position`,
+    const {
+      rows: [row],
+    } = await this.#pool.query<StoredBlock & HeldManifestRow>(
+      `SELECT b.header, b.commitment, b.signature, refs.* ${HELD_BLOCK_BY_HEADER}`,
       [headerHash],
     );
-    const first = rows[0];
-    if (first === undefined) {
-      return undefined;
-    }
-    return {
-      header: first.header,
-      commitment: first.commitment,
-      signature: first.signature,
-      blobs: rows.flatMap((row) =>
-        row.blob_id === null || row.byte_length === null
-          ? []
-          : [{ blobId: row.blob_id, byteLength: row.byte_length }],
-      ),
-    };
+    return row === undefined
+      ? undefined
+      : {
+          ...manifestOf(row),
+          commitment: row.commitment,
+          signature: row.signature,
+        };
   }
 
   /**
@@ -201,8 +191,9 @@ export class HeldBlocks {
       return new Set();
     }
     const { rows } = await client.query<{ blob_id: Buffer }>(
-      `SELECT DISTINCT blob_id FROM committee_block_blobs
-        WHERE blob_id = ANY($1::bytea[])`,
+      `SELECT asked.blob_id FROM unnest($1::bytea[]) AS asked(blob_id)
+        WHERE EXISTS (SELECT 1 FROM committee_block_blobs held
+                       WHERE held.blob_id = asked.blob_id)`,
       [blobIds],
     );
     return new Set(rows.map((row) => row.blob_id.toString("hex")));

@@ -1,7 +1,7 @@
 /**
  * What the mempool stored with a block's candidate transactions: their ledger
  * deltas and, for the ones the submit check derived it for, commit material.
- * A block commit reads it once, before it plans the block.
+ * Only the prefix selected by the DA frame needs a material read.
  */
 
 import { Effect } from "effect";
@@ -31,11 +31,9 @@ export const readCommitTxDeltas = (
       candidates.map((entry) => entry[Tx.Columns.TX_ID]),
     );
     const material = new Map<string, CommitMaterial>();
-    for (const entry of candidates) {
-      const txIdHex = entry[Tx.Columns.TX_ID].toString("hex");
-      const stored = deltas.get(txIdHex)?.material;
-      if (stored !== undefined)
-        material.set(txIdHex, decodeCommitMaterial(stored));
+    for (const [txIdHex, delta] of deltas) {
+      if (delta.material !== undefined)
+        material.set(txIdHex, decodeCommitMaterial(delta.material));
     }
     return { deltas, material };
   });

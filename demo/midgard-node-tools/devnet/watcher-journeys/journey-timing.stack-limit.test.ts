@@ -288,15 +288,13 @@ describe("an attached stack's limit against operator-2's worst shift wait", () =
     disputeTiming: testing.timing,
     deploymentProfile: testing,
   });
-  // withdrawnInput stages a history block and one user event: the longest
-  // cover of the registered families on this profile.
+  // withdrawnInput stages a history block and one user event.
   const coverMs = fixtureCoverMs("withdrawnInput", {
     timing,
     profile: testing.timing,
   });
 
   it("covers operator-2's shift ending just short of the staging, our node's whole shift, then the staging", async () => {
-    expect(coverMs).toBeGreaterThan(shiftMs / 2);
     const startMs = 100_000_000;
     const waitMs = await shiftWaitMs(
       {

@@ -263,24 +263,20 @@ export class CommitteeMember {
     }
     // A file gone since (retention unlinks one no row and no block names)
     // is a blob the member does not hold: it is wanted from peers.
-    const files = new Map<string, Buffer>();
+    const files: (DaBlobRef & { bytes: Buffer })[] = [];
     for (const blobId of this.#accounting.unheldOf(block)) {
       const bytes = await blobs.read(blobId);
       if (bytes !== undefined) {
-        files.set(hex(blobId), bytes);
+        files.push({ blobId, byteLength: bytes.length, bytes });
       }
     }
     if (this.#stopping !== undefined) {
       return;
     }
-    const onFile = [...files].map(([key, bytes]) => ({
-      blobId: Buffer.from(key, "hex"),
-      byteLength: bytes.length,
-    }));
     await Promise.all(
       this.#accounting
-        .collect(block, onFile)
-        .map((ref) => this.#check(ref.blobId, files.get(hex(ref.blobId))!)),
+        .collect(block, files)
+        .map(({ blobId, bytes }) => this.#check(blobId, bytes)),
     );
   }
 
@@ -311,21 +307,20 @@ export class CommitteeMember {
     }
   }
 
-  /** Every blob of the block passed: the per-header check, the commitment
-   * over the files in manifest order, then the hold once the DA parameters
-   * match. */
+  /** The native trie builder uses the checked leaves while a worker builds
+   * the commitment from the files. Wait for both before releasing the turn,
+   * even on a refused header. Only a successful pair can reach the signer. */
   async #complete(block: AccountedBlock): Promise<void> {
-    const { builder, blobs, commitment } = this.#options;
-    try {
-      await checkBlock(
-        block.header,
-        this.#accounting.leavesOf(block),
-        (payload) => requestScratchRoot(builder, payload),
-      );
-    } catch (error) {
-      if (!(error instanceof BlockCheckRefusal)) {
-        throw error;
-      }
+    const [roots, made] = await Promise.allSettled([
+      checkBlock(block.header, this.#accounting.leavesOf(block), (payload) =>
+        requestScratchRoot(this.#options.builder, payload),
+      ),
+      this.#buildCommitment(block),
+    ]);
+    if (made.status === "rejected") throw made.reason;
+    if (roots.status === "rejected") {
+      const error: unknown = roots.reason;
+      if (!(error instanceof BlockCheckRefusal)) throw error;
       this.#rejections = {
         count: this.#rejections.count + 1,
         lastReason: error.reasonCode,
@@ -333,27 +328,29 @@ export class CommitteeMember {
       this.#accounting.reject(block);
       return;
     }
+    if (this.#stopping !== undefined || made.value === undefined) return;
+    if (this.#options.daParamsVerdict().kind !== "match") {
+      this.#commitments.set(block, made.value);
+      this.#accounting.wait(block);
+      return;
+    }
+    await this.#hold(block, made.value);
+  }
+
+  async #buildCommitment(
+    block: AccountedBlock,
+  ): Promise<Commitment | undefined> {
+    const { blobs, commitment } = this.#options;
     const files = await Promise.all(
       block.blobs.map((ref) => this.#file(blobs, ref)),
     );
-    if (this.#stopping !== undefined) {
-      return;
-    }
-    const made = await this.#pool!.commitment({
+    if (this.#stopping !== undefined) return undefined;
+    return this.#pool!.commitment({
       deploymentIdentity: commitment.deploymentIdentity,
       headerHash: hex(block.headerHash),
       blobs: files,
       geometry: commitment.responseGeometry,
     });
-    if (this.#stopping !== undefined) {
-      return;
-    }
-    if (this.#options.daParamsVerdict().kind !== "match") {
-      this.#commitments.set(block, made);
-      this.#accounting.wait(block);
-      return;
-    }
-    await this.#hold(block, made);
   }
 
   /** A complete block's blob file. Its blocks name it until they leave, so

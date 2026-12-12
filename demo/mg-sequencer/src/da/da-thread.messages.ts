@@ -7,8 +7,8 @@
  * - a commit worker posts `DaSealRequest` on its round's seal port and hears
  *   `DaSealReply` back.
  *
- * Every field but the seal port (transferred) is plain data a structured
- * clone copies; transaction bytes are copied, so the sender keeps its own.
+ * The seal port and fetched blocks transfer ownership. Streamed transactions
+ * and traces are copied because the commit worker still needs its own bytes.
  */
 import type { DaEntry } from "@al-ft/midgard-core/da-blob";
 import type { DaError } from "@al-ft/midgard-da";
@@ -88,4 +88,5 @@ export type DaFetchRequest = Readonly<{
 export type DaFetchReply =
   | { readonly type: "fetched"; readonly bytes: Uint8Array }
   | { readonly type: "fetch_failed"; readonly message: string };
+/** The caller takes ownership of the returned block bytes. */
 export type DaFetchBlock = (request: DaFetchRequest) => Promise<Buffer>;

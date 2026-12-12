@@ -123,7 +123,6 @@ export const processMpfs = (
     effectiveBlockTime: Date | undefined;
     utxoRoot: string;
     txRoot: string;
-    transactionRootValues: ReadonlyMap<string, Buffer>;
     transitionTraceRoot: string;
     eventToStepRoot: string;
     validationTracesRoot: string;
@@ -490,7 +489,8 @@ export const processMpfs = (
           traceUnavailableRejection(txId, stage, causeError(reproduced)),
         );
       });
-    const transactionRootValues = new Map<string, Buffer>();
+    type Candidate = DecodedMempoolTxForCommit & { readonly rootValue: Buffer };
+    const decodedByTxHash = new Map<string, Candidate>();
 
     yield* Effect.forEach(decodedMempoolTxs, (decoded) =>
       Effect.gen(function* () {
@@ -560,28 +560,23 @@ export const processMpfs = (
         // here. Its validation descriptor commits to the transaction's
         // hashes only, so it fails only on a node fault, which holds the
         // build where the block derives it.
-        const precomputedRootValue =
-          config.precomputedTransactionRootValues?.get(txHashHex);
-        if (precomputedRootValue !== undefined) {
-          transactionRootValues.set(txHashHex, precomputedRootValue);
-        } else {
-          const rootValue = () =>
+        let rootValue = materialByTxHash.get(txHashHex)?.rootValue;
+        if (rootValue === undefined) {
+          const derive = () =>
             Effect.try(() => encodeTransactionRootValue(decoded.txCbor));
-          const committable = yield* attempt(rootValue());
+          const committable = yield* attempt(derive());
           if (!committable.ok) {
             return yield* rejectOwnFailure(
               decoded.txHash,
               "Transaction root derivation",
               committable.cause,
-              rootValue(),
+              derive(),
             );
           }
-          transactionRootValues.set(txHashHex, committable.value);
+          rootValue = committable.value;
         }
-
-        mempoolTxHashes.push(decoded.txHash);
+        decodedByTxHash.set(txHashHex, { ...decoded, rootValue });
         processedMempoolTxs.push(decoded.entry);
-        sizeOfProcessedTxs += decoded.txCbor.length;
       }),
     );
 
@@ -618,12 +613,6 @@ export const processMpfs = (
       });
     let commitStageRejectionsSettled = false;
     let offered = 0;
-    const decodedByTxHash = new Map(
-      decodedMempoolTxs.map((decoded) => [
-        decoded.txHash.toString("hex"),
-        decoded,
-      ]),
-    );
     if (processedMempoolTxs.length > 0) {
       const validation = config!.forcedValidation!;
       const blockSlot = validation.slotForUnixTime(
@@ -817,12 +806,9 @@ export const processMpfs = (
       }
 
       processedMempoolTxs.length = 0;
-      mempoolTxHashes.length = 0;
-      transactionSourceOps.length = 0;
-      sizeOfProcessedTxs = 0;
       const emitAcceptedNormalTx = (
         txIdHex: string,
-        decoded: DecodedMempoolTxForCommit,
+        decoded: Candidate,
         spentOutRefHexes: readonly string[],
         produced: readonly Ledger.MinimalEntry[],
         fee: bigint,
@@ -872,7 +858,7 @@ export const processMpfs = (
         transactionSourceOps.push({
           type: "insert",
           key: decoded.txHash,
-          value: transactionRootValues.get(txIdHex)!,
+          value: decoded.rootValue,
         });
       };
       for (const { txIdHex, cert, decoded } of fastAccepted) {
@@ -1218,7 +1204,6 @@ export const processMpfs = (
       effectiveBlockTime,
       utxoRoot,
       txRoot,
-      transactionRootValues,
       transitionTraceRoot: transitionTraceBuild.transitionTraceRoot,
       eventToStepRoot: transitionTraceBuild.eventToStepRoot,
       validationTracesRoot: validationTraceBuild.validationTracesRoot,

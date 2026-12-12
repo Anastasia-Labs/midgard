@@ -29,7 +29,6 @@ import {
   isLateSubmission,
   isUnansweredSubmission,
   type PublishedDaAttestationOutcome,
-  type PublishedDaAttestOptions,
   PublishedTransactionExpiredError,
   PublishedTransactionSubmissionError,
   type PublishedWatcherActorDeployment,
@@ -42,8 +41,6 @@ import {
   publisherOperatorFunding,
 } from "./published-block-actor.operator-shift.js";
 import {
-  type PublishedDaTargetCorrection,
-  type PublishedDaTransactionRecord,
   type PublishedHeaderConsumption,
   reconcilePublishedDaTargetConsumption,
 } from "./published-da-target-consumption.js";
@@ -473,59 +470,40 @@ export const createPublishedWatcherBlockActor = async ({
   };
   const attest = async (
     block: PublishedWatcherBlock,
-    { submitted = [], reconcileSubmitted }: PublishedDaAttestOptions = {},
   ): Promise<PublishedDaAttestationOutcome> => {
-    const records: PublishedDaTransactionRecord[] = [...submitted];
     const stateQueueUnit = toUnit(
       contracts.stateQueue.policyId,
       SDK.STATE_QUEUE_NODE_ASSET_NAME_PREFIX + block.headerHash,
     );
-    const targetOutputs = async () => {
-      const outputs = await lucid.utxosAtWithUnit(
-        contracts.stateQueue.spendingScriptAddress,
-        stateQueueUnit,
-      );
-      if (outputs.length > 1)
-        throw new Error(`Ambiguous published state: ${stateQueueUnit}`);
-      return outputs;
-    };
-    const reconcile = async (): Promise<PublishedDaTargetCorrection> => {
-      if (
-        readHeaderConsumptions === undefined ||
-        readConfirmedTransaction === undefined
-      )
-        throw new Error(
-          `Expected one actual published state: ${stateQueueUnit}`,
-        );
-      onStage(`DA target ${block.headerHash} consumed; reconciling correction`);
-      const deadline = chain.now() + CONSUMPTION_INDEX_GRACE_MS;
-      let consumptions = await readHeaderConsumptions(stateQueueUnit);
-      while (consumptions.length === 0 && chain.now() <= deadline) {
-        await chain.delaySlots(1);
-        consumptions = await readHeaderConsumptions(stateQueueUnit);
-      }
-      return reconcilePublishedDaTargetConsumption({
-        headerHash: block.headerHash,
-        stateQueueAddress: contracts.stateQueue.spendingScriptAddress,
-        stateQueuePolicyId: contracts.stateQueue.policyId,
-        fraudProofPolicyId: contracts.fraudProof.policyId,
-        consumptions,
-        attestationOutputs: [],
-        submitted: records,
-        readConfirmedTransaction,
-      });
-    };
-    if (submitted.length > 0) {
-      if (reconcileSubmitted === undefined)
-        throw new Error(
-          "Retained DA attempts require exact signed transaction reconciliation",
-        );
-      for (const record of submitted) await reconcileSubmitted(record);
+    const outputs = await lucid.utxosAtWithUnit(
+      contracts.stateQueue.spendingScriptAddress,
+      stateQueueUnit,
+    );
+    if (outputs.length > 1)
+      throw new Error(`Ambiguous published state: ${stateQueueUnit}`);
+    // The committee proof was part of the commit. Read its queue output once.
+    if (outputs[0] !== undefined)
+      return { kind: "attested", txHash: outputs[0].txHash };
+    if (
+      readHeaderConsumptions === undefined ||
+      readConfirmedTransaction === undefined
+    )
+      throw new Error(`Expected one actual published state: ${stateQueueUnit}`);
+    onStage(`DA target ${block.headerHash} consumed; reconciling correction`);
+    const deadline = chain.now() + CONSUMPTION_INDEX_GRACE_MS;
+    let consumptions = await readHeaderConsumptions(stateQueueUnit);
+    while (consumptions.length === 0 && chain.now() <= deadline) {
+      await chain.delaySlots(1);
+      consumptions = await readHeaderConsumptions(stateQueueUnit);
     }
-    const [output] = await targetOutputs();
-    if (output === undefined) return reconcile();
-    // Under pre-commit DA, CommitBlockHeader already attached da_commitment.
-    return { kind: "attested", txHash: output.txHash };
+    return reconcilePublishedDaTargetConsumption({
+      headerHash: block.headerHash,
+      stateQueueAddress: contracts.stateQueue.spendingScriptAddress,
+      stateQueuePolicyId: contracts.stateQueue.policyId,
+      fraudProofPolicyId: contracts.fraudProof.policyId,
+      consumptions,
+      readConfirmedTransaction,
+    });
   };
   /** The DA params and bond pool outputs a commit proof is checked against. */
   const readDaReferences = () => {

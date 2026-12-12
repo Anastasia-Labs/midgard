@@ -1,5 +1,7 @@
 import {
+  decodeMidgardNativeTxCanonical,
   decodeMidgardNativeTxFullFromCanonicalCbor,
+  encodeMidgardFieldPreimage,
   encodeMidgardNativeTxCanonical,
   materializeMidgardNativeTxFromCanonical,
 } from "@al-ft/midgard-core/codec";
@@ -90,6 +92,21 @@ describe("checkBlob", () => {
   it("refuses transaction bytes that do not decode", async () => {
     await expectRefusal(
       [{ kind: "transaction", tx: transfers[0]!.subarray(0, -1) }],
+      "transaction_not_canonical",
+    );
+  });
+
+  it("refuses a malformed output inside a canonical transaction without failing the worker", async () => {
+    const tx = decodeMidgardNativeTxCanonical(transfers[0]!);
+    const invalid = encodeMidgardNativeTxCanonical({
+      ...tx,
+      body: {
+        ...tx.body,
+        outputsPreimageCbor: encodeMidgardFieldPreimage([bytes("00")]),
+      },
+    });
+    await expectRefusal(
+      [{ kind: "transaction", tx: invalid }],
       "transaction_not_canonical",
     );
   });

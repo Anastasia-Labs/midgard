@@ -157,6 +157,32 @@ describe("admission validation certificate fast path", () => {
     expect(post.get(REF0)?.toString("hex")).toBe("d001");
   });
 
+  it.each(["spentOutRefHexes", "referenceOutRefHexes"] as const)(
+    "stops when %s uses a key spent earlier in the certified prefix",
+    async (field) => {
+      const { preState, certs, entries, decodedByTxHash } = buildFixture();
+      const stale = new Map(certs);
+      stale.set(TX2, { ...certs.get(TX2)!, [field]: [U0] });
+      const normalState = ledgerPointState(
+        makeLedger(preState) as never,
+        "mempool",
+      );
+      const accepted = await Effect.runPromise(
+        acceptCertifiedNormalPrefix({
+          entries,
+          decodedByTxHash,
+          certs: stale,
+          rulesKey,
+          blockSlot: 120n,
+          normalState,
+        }),
+      );
+      expect(accepted.map((match) => match.txIdHex)).toEqual([TX1]);
+      const post = await Effect.runPromise(normalState.read([U0, U1, U2]));
+      expect([...post.keys()]).toEqual([U1]);
+    },
+  );
+
   it("stops the prefix on slot expiry and leaves the suffix for fallback", async () => {
     const { preState, certs, entries, decodedByTxHash } = buildFixture();
     const normalState = ledgerPointState(

@@ -4,8 +4,8 @@ import { MidgardTxCodecError, MidgardTxCodecErrorCodes } from "./errors.js";
 import { computeHash32 } from "./hash.js";
 import {
   computeMidgardNativeTxId,
+  decodeMidgardNativeTxCanonical,
   decodeMidgardNativeTxCanonicalEnvelopeForFaultEvidence,
-  decodeMidgardNativeTxFullFromCanonicalCbor,
   decodeMidgardNativeTxProofFieldLengths,
   encodeMidgardNativeTxCanonical,
   encodeMidgardNativeTxProofFieldLengths,
@@ -13,7 +13,7 @@ import {
 } from "./native.decode-midgard-native-tx-canonical-envelope-for-fault-evidence.js";
 import {
   decodeMidgardNativeTxCompact,
-  deriveMidgardNativeTxCompact,
+  deriveNativeTxCommitments,
   encodeMidgardNativeTxCompact,
   materializeMidgardNativeTxFromCanonical,
   type MidgardNativeTxCanonical,
@@ -22,7 +22,7 @@ import {
   type MidgardNativeTxProofSource,
 } from "./native.validate-midgard-native-tx-canonical.js";
 import { cardanoTxBytesToMidgardNativeTxCanonical } from "./native-cardano-conversion.js";
-import { verifyMidgardNativeTxFullConsistency } from "./native-consistency.js";
+import { verifiedNativeTxWitnessSetCbor } from "./native-consistency.js";
 import {
   MIDGARD_NATIVE_NETWORK_ID_NONE,
   MIDGARD_NATIVE_TX_VERSION,
@@ -31,18 +31,16 @@ import {
 import { decodeMidgardFieldPreimage } from "./native-tx-field-access.js";
 import {
   decodeMidgardNativeTxWitnessSetCompact,
-  deriveMidgardNativeTxWitnessSetCompact,
   encodeMidgardNativeTxWitnessSetCompact,
 } from "./native-witness.js";
 
 const proofSourceFromMaterial = (
   tx: Pick<MidgardNativeTxCanonical, "body" | "witnessSet">,
   compact: MidgardNativeTxCompact,
+  witnessSetCompactCbor: Buffer,
 ): MidgardNativeTxProofSource => ({
   compactCbor: encodeMidgardNativeTxCompact(compact),
-  witnessSetCompactCbor: encodeMidgardNativeTxWitnessSetCompact(
-    deriveMidgardNativeTxWitnessSetCompact(tx.witnessSet),
-  ),
+  witnessSetCompactCbor,
   fieldPreimageLengthsCbor: encodeMidgardNativeTxProofFieldLengths(
     midgardNativeTxProofFieldPreimageLengths(tx),
   ),
@@ -58,8 +56,21 @@ export const deriveMidgardNativeTxProofSource = (
       `actual=${tx.version.toString()}`,
     );
   }
-  verifyMidgardNativeTxFullConsistency(tx);
-  return proofSourceFromMaterial(tx, tx.compact);
+  const witnessSetCompactCbor = verifiedNativeTxWitnessSetCbor(tx);
+  return proofSourceFromMaterial(tx, tx.compact, witnessSetCompactCbor);
+};
+
+const deriveProof = (tx: MidgardNativeTxCanonical) => {
+  const { compact, witnessSetCompactCbor } = deriveNativeTxCommitments(
+    tx.body,
+    tx.witnessSet,
+    tx.validity,
+    tx.version,
+  );
+  return {
+    compact,
+    proofSource: proofSourceFromMaterial(tx, compact, witnessSetCompactCbor),
+  };
 };
 
 /** Compute both results from a single strict decode. The compact comes
@@ -71,8 +82,9 @@ export const decodeMidgardNativeTxWithProofSource = (
   readonly tx: MidgardNativeTxFull;
   readonly proofSource: MidgardNativeTxProofSource;
 } => {
-  const tx = decodeMidgardNativeTxFullFromCanonicalCbor(bytes);
-  return { tx, proofSource: proofSourceFromMaterial(tx, tx.compact) };
+  const canonical = decodeMidgardNativeTxCanonical(bytes);
+  const { compact, proofSource } = deriveProof(canonical);
+  return { tx: { ...canonical, compact }, proofSource };
 };
 
 export const deriveMidgardNativeTxProofSourceFromCanonicalCbor = (
@@ -92,24 +104,31 @@ export type MidgardNativeTxFaultEvidenceMaterial = Readonly<{
  * Derives the one canonical compact/source identity from a raw fault-evidence
  * envelope without first accepting the nine inner field grammars.
  */
-export const deriveMidgardNativeTxFaultEvidenceMaterial = (
+export const deriveMidgardNativeTxFaultEvidenceIdentity = (
   canonicalTransactionCbor: Uint8Array,
-): MidgardNativeTxFaultEvidenceMaterial => {
+): Omit<MidgardNativeTxFaultEvidenceMaterial, "fieldPreimages"> => {
   const canonical = decodeMidgardNativeTxCanonicalEnvelopeForFaultEvidence(
     canonicalTransactionCbor,
   );
-  const compact = deriveMidgardNativeTxCompact(
-    canonical.body,
-    canonical.witnessSet,
-    canonical.validity,
-    canonical.version,
-  );
-  const proofSource = proofSourceFromMaterial(canonical, compact);
-  return Object.freeze({
+  const { compact, proofSource } = deriveProof(canonical);
+  return {
     canonical,
     compact,
     transactionId: computeMidgardNativeTxId(compact),
     proofSource,
+  };
+};
+
+/** Only evidence builders need independent copies of all nine preimages. */
+export const deriveMidgardNativeTxFaultEvidenceMaterial = (
+  canonicalTransactionCbor: Uint8Array,
+): MidgardNativeTxFaultEvidenceMaterial => {
+  const identity = deriveMidgardNativeTxFaultEvidenceIdentity(
+    canonicalTransactionCbor,
+  );
+  const { canonical } = identity;
+  return Object.freeze({
+    ...identity,
     fieldPreimages: Object.freeze([
       Buffer.from(canonical.body.spendInputsPreimageCbor),
       Buffer.from(canonical.body.referenceInputsPreimageCbor),

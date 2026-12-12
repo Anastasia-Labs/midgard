@@ -47,6 +47,18 @@ describe("deleting files and rows", () => {
     expect(member.file(neverLanded)).toBe(false);
   });
 
+  it("keeps a shared file when only some of its blocks expire in one page", async () => {
+    const member = await openRetentionChain({ periods: SHORT_PERIODS });
+    const expired = [landingHeader(1, "shared"), landingHeader(2, "shared")];
+    const young = landingHeader(member.chain.nextSlot(), "shared");
+    for (const header of [...expired, young]) await member.hold(header);
+    await member.forwardEmpty(1 + SIM_K);
+
+    expect((await member.prune()).deleted.committee_blocks).toBe(2);
+    expect(await member.blobRows(young)).toBe(1);
+    expect(member.file(young)).toBe(true);
+  });
+
   it("keeps the file of a blob a hold committed during the step names", async () => {
     let duringStep = async (): Promise<void> => undefined;
     const member = await openRetentionChain({

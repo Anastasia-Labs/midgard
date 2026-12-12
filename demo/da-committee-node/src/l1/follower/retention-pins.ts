@@ -1,4 +1,4 @@
-import { type FactStore, pinRetainedIn } from "@al-ft/midgard-l1-follower";
+import type { FactStore } from "@al-ft/midgard-l1-follower";
 
 import { COMMITTEE_PINNED_TXS_TABLE } from "./queue-table.js";
 
@@ -17,44 +17,48 @@ export type CommitteeL1Retention = Readonly<{
  * the responder has opened its journal, which names all live intents.
  */
 export const committeeL1Retention = (
-  store: Pick<FactStore, "transaction" | "dialect">,
+  store: Pick<FactStore, "pinRetained">,
 ): CommitteeL1Retention => {
   let retained: (() => readonly string[]) | undefined;
   let written: string | undefined;
   let failure: string | undefined;
 
-  const write = (added?: string) =>
-    store.transaction("write", async (tx) => {
-      // Read the journal under the writer lock so a concurrent add cannot
-      // be lost to an older snapshot of the journal.
-      const targets = new Set(added === undefined ? retained!() : [added]);
-      const held = new Set(
-        (
-          await tx.query(`SELECT tx_hash FROM ${COMMITTEE_PINNED_TXS_TABLE}`)
-        ).map((row) => Buffer.from(row.tx_hash as Uint8Array).toString("hex")),
-      );
-      for (const hash of targets) {
-        if (held.has(hash)) continue;
-        await pinRetainedIn(tx, store.dialect, {
-          retained: async () => true,
-          insert: async () => {
-            await tx.query(
-              `INSERT INTO ${COMMITTEE_PINNED_TXS_TABLE} (tx_hash) VALUES (?)`,
-              [Buffer.from(hash, "hex")],
-            );
-          },
-        });
-      }
-      if (added === undefined) {
-        for (const hash of held) {
-          if (targets.has(hash)) continue;
-          await tx.query(
-            `DELETE FROM ${COMMITTEE_PINNED_TXS_TABLE} WHERE tx_hash = ?`,
+  const write = async (added?: string) => {
+    let key: string | undefined;
+    await store.pinRetained({
+      retained: async () => true,
+      insert: async (tx) => {
+        const insert = (hash: string) =>
+          tx.query(
+            `INSERT INTO ${COMMITTEE_PINNED_TXS_TABLE} (tx_hash) VALUES (?) ON CONFLICT (tx_hash) DO NOTHING`,
             [Buffer.from(hash, "hex")],
           );
+        if (added !== undefined) {
+          await insert(added);
+          return;
         }
-      }
+        // Snapshot both the journal and the pins under the cursor lock.
+        // A concurrent add can change the journal while sync waits for it.
+        const hashes = retained!();
+        key = hashes.join(",");
+        const targets = new Set(hashes);
+        const held = await tx.query(
+          `SELECT tx_hash FROM ${COMMITTEE_PINNED_TXS_TABLE}`,
+        );
+        for (const row of held) {
+          const hash = Buffer.from(row.tx_hash as Uint8Array);
+          if (!targets.delete(hash.toString("hex"))) {
+            await tx.query(
+              `DELETE FROM ${COMMITTEE_PINNED_TXS_TABLE} WHERE tx_hash = ?`,
+              [hash],
+            );
+          }
+        }
+        for (const hash of targets) await insert(hash);
+      },
     });
+    written = key;
+  };
 
   return {
     bind: (source) => {
@@ -64,21 +68,14 @@ export const committeeL1Retention = (
     sync: async () => {
       if (retained === undefined) return;
       try {
-        const key = retained().join(",");
-        if (key !== written) {
-          await write();
-          written = key;
-        }
+        if (retained().join(",") !== written) await write();
         failure = undefined;
       } catch (error) {
         failure = error instanceof Error ? error.message : String(error);
         throw error;
       }
     },
-    add: async (hash) => {
-      await write(hash);
-      written = undefined;
-    },
+    add: write,
     reasons: () =>
       failure === undefined
         ? []

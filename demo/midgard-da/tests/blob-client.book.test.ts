@@ -30,14 +30,7 @@ const early = (
     expect(book.append(one)).toBeUndefined();
   }
   const list = book.close()!;
-  const blob = {
-    id: randomBytes(32),
-    byteLength: list.inner.length,
-    txIds: list.txIds,
-    last: list.last,
-  };
-  book.add(blob);
-  return blob;
+  return book.add(list, randomBytes(32), list.inner.length);
 };
 
 /** The transaction bytes and entries a list holds, as hex, in order. */

@@ -135,13 +135,20 @@ describe("checkBlock with the native owner as its root builder", () => {
       transitionTraceRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
       eventToStepRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
     };
+    const results = await checkBlobs(await cutBlobs([], ENTRIES_PER_BLOB));
+    const builder = vi.fn(buildRoot);
     await expect(
-      checkBlock(
-        encodeHeader(header),
-        await checkBlobs(await cutBlobs([], ENTRIES_PER_BLOB)),
-        buildRoot,
-      ),
+      checkBlock(encodeHeader(header), results, builder),
     ).resolves.toBe(SDKStateQueue.stateQueueHeaderHash(header));
+    await expectBlockRefusal(
+      checkBlock(
+        encodeHeader({ ...header, depositsRoot: "ab".repeat(32) }),
+        results,
+        builder,
+      ),
+      "root_mismatch",
+    );
+    expect(builder).not.toHaveBeenCalled();
   });
 
   it.each(["transaction", "transitionStep"] as const)(

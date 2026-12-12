@@ -27,8 +27,8 @@ const CATEGORY = "transitionTrace";
  * history before it, and the empty block may close only once that deposit
  * is due. The trace's own deposit holds out the predecessor deposit's
  * protection; the fault's commit then waits for the trace deposit's
- * admission and for the empty block's commit and attestation (an init and
- * an apply). The commit itself starts no later than the shortest late-shift
+ * admission and for the empty block's commit with its committee proof.
+ * The fault commit starts no later than the shortest late-shift
  * lead before the shift ends. Refuses, before any L1 work, when one shift of
  * the profile cannot hold it.
  */
@@ -54,7 +54,8 @@ export const stackTraceShiftWorkMs = (
       admissionMs - EMPTY_PREDECESSOR_INTERVAL_MS + 1_000,
       validityMs + holdMs,
     );
-  const faultCommitAfterMs = Math.max(4 * txMs, admissionMs);
+  // One deposit publication and one empty predecessor commit.
+  const faultCommitAfterMs = Math.max(2 * txMs, admissionMs);
   const workMs =
     traceDepositAfterMs + faultCommitAfterMs + lateShiftMinimumLeadMs(txMs);
   if (workMs > input.operatorShiftMs)

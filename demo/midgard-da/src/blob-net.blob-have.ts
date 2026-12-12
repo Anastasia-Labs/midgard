@@ -52,10 +52,9 @@ export type DaBlobHaveSender = {
   announce(blobIds: readonly Uint8Array[]): void;
 };
 
-/** Sends `blob-have` on one connection over one stream, opened on the first
- * announcement, for the life of the connection. Once the stream fails,
- * announcements are dropped: the connection is closing or the peer reset the
- * stream. */
+/** One outbound `blob-have` stream at a time. A reset drops the queued
+ * announcements. The next announcement can open a fresh stream on the same
+ * connection, so recovery rounds still reach a peer after a reset. */
 export const openDaBlobHaveSender = (
   connection: Connection,
   deploymentFingerprint: string | Uint8Array,
@@ -65,18 +64,27 @@ export const openDaBlobHaveSender = (
     DaBlobProtocol.blobHave,
   );
   const queue: Uint8Array[] = [];
-  let stream: Promise<Stream> | undefined;
+  let stream: Stream | undefined;
   let sending = false;
 
   const send = async () => {
-    stream ??= connection.newStream(protocol);
-    const open = await stream;
-    while (queue.length > 0) {
-      await writeDaStreamFrame(
-        open,
-        encodeDaBlobHave(queue.splice(0, DA_BLOB_HAVE_MAX_IDS)),
-        DaBlobProtocolFrames.blobHave,
-      );
+    try {
+      if (stream?.status !== "open") {
+        stream = await connection.newStream(protocol);
+      }
+      while (queue.length > 0) {
+        await writeDaStreamFrame(
+          stream,
+          encodeDaBlobHave(queue.splice(0, DA_BLOB_HAVE_MAX_IDS)),
+          DaBlobProtocolFrames.blobHave,
+        );
+      }
+    } catch {
+      queue.length = 0;
+    } finally {
+      // Clear in the same turn as the empty check. An announcement queued
+      // between a resolved send and a later .finally would be stranded.
+      sending = false;
     }
   };
 
@@ -84,17 +92,10 @@ export const openDaBlobHaveSender = (
     announce(blobIds) {
       queue.push(...blobIds);
       queue.splice(0, queue.length - DA_PEER_REMEMBERED_BLOB_IDS);
-      if (sending) {
-        return;
-      }
+      if (sending) return;
       sending = true;
-      void send()
-        .catch(() => {
-          queue.length = 0;
-        })
-        .finally(() => {
-          sending = false;
-        });
+      // Batch ids announced in the same turn, including on an open stream.
+      queueMicrotask(() => void send());
     },
   };
 };

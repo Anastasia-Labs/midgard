@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { mkdirSync, rmSync } from "node:fs";
 import {
   access,
@@ -31,18 +32,16 @@ const exists = (path: string): Promise<boolean> =>
  * and `pending/`. */
 export class DaBlobStore {
   readonly #root: string;
+  readonly #pendingDir: string;
 
   constructor(root: string) {
     this.#root = root;
-    mkdirSync(this.#pendingDir(), { recursive: true });
-  }
-
-  #pendingDir(): string {
-    return join(this.#root, PENDING);
+    this.#pendingDir = join(root, PENDING);
+    mkdirSync(this.#pendingDir, { recursive: true });
   }
 
   #pendingPath(blobId: Uint8Array): string {
-    return join(this.#pendingDir(), Buffer.from(blobId).toString("hex"));
+    return join(this.#pendingDir, Buffer.from(blobId).toString("hex"));
   }
 
   #storePath(blobId: Uint8Array): string {
@@ -50,22 +49,31 @@ export class DaBlobStore {
     return join(this.#root, name.slice(0, 4), name);
   }
 
-  /** Writes and fsyncs `pending/<id>`. The bytes are not hashed here; the
-   * caller has checked them. */
+  /** A backfill and a new block can receive the same blob concurrently.
+   * Publish a synced file by rename so a duplicate write cannot truncate
+   * the copy a hold is moving into the store. The caller checked the id. */
   async writePending(blobId: Uint8Array, bytes: Uint8Array): Promise<void> {
-    const handle = await open(this.#pendingPath(blobId), "w");
+    const path = this.#pendingPath(blobId);
+    const temporary = `${path}.${randomUUID()}`;
+    const handle = await open(temporary, "wx");
     try {
-      await handle.writeFile(bytes);
-      await handle.sync();
-    } finally {
-      await handle.close();
+      try {
+        await handle.writeFile(bytes);
+        await handle.sync();
+      } finally {
+        await handle.close();
+      }
+      await rename(temporary, path);
+    } catch (error) {
+      await rm(temporary, { force: true });
+      throw error;
     }
   }
 
   /** Fsyncs the `pending/` directory, making the names of the files written
    * to it durable. */
   async syncPending(): Promise<void> {
-    const handle = await open(this.#pendingDir(), "r");
+    const handle = await open(this.#pendingDir, "r");
     try {
       await handle.sync();
     } finally {
@@ -145,11 +153,11 @@ export class DaBlobStore {
     await Promise.all(
       names
         .filter((name) => !BLOB_ID_NAME.test(name))
-        .map((name) => rm(join(this.#pendingDir(), name), { force: true })),
+        .map((name) => rm(join(this.#pendingDir, name), { force: true })),
     );
   }
 
   #pendingNames(): Promise<string[]> {
-    return readdir(this.#pendingDir());
+    return readdir(this.#pendingDir);
   }
 }

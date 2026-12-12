@@ -18,8 +18,9 @@ export type DaBlobClientTransaction = {
 export type DaBookBlob = {
   readonly id: Buffer;
   readonly byteLength: number;
-  /** The digest covers the exact entry encodings, including both roots. */
-  readonly trace?: { readonly count: number; readonly digest: Buffer };
+  /** SHA-256 of the uncompressed canonical list, including witness bytes. */
+  readonly digest: Buffer;
+  readonly traceCount?: number;
   /** Hex ids of its transactions. */
   readonly txIds: readonly string[];
   /** The largest acceptance number of its transactions. */
@@ -30,7 +31,7 @@ export type DaBookBlob = {
  * the largest acceptance number among them. */
 export type DaBookList = {
   readonly inner: Buffer;
-  readonly trace?: DaBookBlob["trace"];
+  readonly traceCount?: number;
   readonly txIds: readonly string[];
   readonly last: number;
 };
@@ -51,20 +52,6 @@ const hex = (bytes: Uint8Array): string => Buffer.from(bytes).toString("hex");
 const transactionEntry = (tx: DaBlobClientTransaction): Uint8Array =>
   encodeDaEntry({ kind: "transaction", tx: tx.bytes });
 
-/** Cuts encoded entries into lists, closing the last one. */
-const cutAll = (entries: Iterable<Uint8Array>): Buffer[] => {
-  const cutter = new DaBlobCutter();
-  const lists: Buffer[] = [];
-  for (const entry of entries) {
-    const closed = cutter.append(entry);
-    if (closed !== undefined) {
-      lists.push(closed.inner);
-    }
-  }
-  const last = cutter.close();
-  return last === undefined ? lists : [...lists, last.inner];
-};
-
 /**
  * The sequencer's blobs before seal: the open entry list that accepted
  * transactions are appended to, and the closed blobs no sealed block lists.
@@ -76,6 +63,7 @@ export class DaCutBook {
   #openTxIds: string[] = [];
   #openLast = -1;
   readonly #closed = new Map<string, DaBookBlob>();
+  readonly #waiting = new Set<DaBookBlob>();
   /** Acceptance numbers by hex transaction id, in acceptance order, of the
    * transactions no sealed block has reached. */
   readonly #numbers = new Map<string, number>();
@@ -140,7 +128,7 @@ export class DaCutBook {
       inner,
       txIds: [],
       last: -1,
-      trace: { count: cut.length, digest: daBlobId(inner) },
+      traceCount: cut.length,
     });
     for (const entry of entries) {
       const closed = this.#trace.append(encodeDaEntry(entry));
@@ -153,8 +141,62 @@ export class DaCutBook {
   }
 
   /** Records a closed list once its blob is written. */
-  add(blob: DaBookBlob): void {
-    this.#closed.set(hex(blob.id), blob);
+  add(
+    { inner, ...selection }: DaBookList,
+    id: Buffer,
+    byteLength: number,
+    waitForPeer = false,
+  ): DaBookBlob {
+    const blob = { ...selection, id, byteLength, digest: daBlobId(inner) };
+    this.#closed.set(hex(id), blob);
+    if (waitForPeer) this.#waiting.add(blob);
+    return blob;
+  }
+
+  /** Offers that closed offline and still belong to the book. */
+  takeWaiting(): DaBookBlob[] {
+    const waiting = [...this.#waiting];
+    this.#waiting.clear();
+    return waiting;
+  }
+
+  /** Both a first seal and a retry retire the selection. A retry already
+   * has a manifest, so it never needs to encode or cut these entries. */
+  retire(transactions: readonly DaBlobClientTransaction[]) {
+    const inBlock = new Map<string, Uint8Array>();
+    let newest = -1;
+    const txIds = transactions.map((tx) => {
+      const id = hex(tx.id);
+      inBlock.set(id, tx.bytes);
+      newest = Math.max(newest, this.#numbers.get(id) ?? -1);
+      return id;
+    });
+    const retired: DaBookBlob[] = [];
+    for (const [id, blob] of this.#closed) {
+      if (
+        blob.traceCount === undefined &&
+        blob.last >= newest &&
+        !blob.txIds.some((txId) => inBlock.has(txId))
+      ) {
+        continue;
+      }
+      this.#closed.delete(id);
+      this.#waiting.delete(blob);
+      retired.push(blob);
+    }
+
+    this.#trace = new DaBlobCutter();
+    if (this.#openTxIds.some((id) => inBlock.has(id))) {
+      this.#open = new DaBlobCutter();
+      this.#openTxIds = [];
+      this.#openLast = -1;
+    }
+    // Numbers are in acceptance order, so those up to `newest` lead.
+    for (const [id, number] of this.#numbers) {
+      if (number > newest) break;
+      this.#numbers.delete(id);
+    }
+    return { txIds, inBlock, retired };
   }
 
   /**
@@ -162,7 +204,7 @@ export class DaCutBook {
    * drops out of the book.
    *
    * A closed blob is listed when every transaction in it is in the block
-   * and no blob listed before it holds one of them; one holding a
+   * byte for byte and no blob listed before it holds one of them; one holding a
    * transaction of the block that is not listed is dropped.
    *
    * A closed blob holding none of the block's transactions is dropped too
@@ -186,42 +228,37 @@ export class DaCutBook {
     transactions: readonly DaBlobClientTransaction[],
     entries: readonly DaEntry[],
   ): DaSealCut {
-    const inBlock = new Set(transactions.map((tx) => hex(tx.id)));
-    let newest = -1;
-    for (const id of inBlock) {
-      newest = Math.max(newest, this.#numbers.get(id) ?? -1);
-    }
+    const { txIds, inBlock, retired } = this.retire(transactions);
     const covered = new Set<string>();
-    const listable = (txIds: readonly string[]) =>
-      txIds.every((id) => inBlock.has(id) && !covered.has(id)) &&
-      // A port can close after posting half a selection, before mark().
-      // A restarted round may append that prefix again to the same list.
-      new Set(txIds).size === txIds.length;
-    const cover = (txIds: readonly string[]) => {
-      for (const id of txIds) {
-        covered.add(id);
-      }
+    const listable = ({ txIds: ids, digest }: DaBookBlob) => {
+      if (ids.some((id) => !inBlock.has(id) || covered.has(id))) return false;
+      // A restarted port can append an already offered prefix again.
+      if (new Set(ids).size !== ids.length) return false;
+      // A transaction id commits to the body alone. Bind the witnesses
+      // too, in offer order even if the final selection was reordered.
+      const inner = encodeDaEntryList(
+        ids.map((id) => ({ kind: "transaction", tx: inBlock.get(id)! })),
+      );
+      return daBlobId(inner).equals(digest);
     };
-
     let listed: DaBookBlob[] = [];
     const dropped: DaBookBlob[] = [];
     // A replacement parent can change a trace without changing any tx id.
     // Only consume a contiguous prefix of the final paired trace. An open
     // tail, skipped batch or stale offer is recut from the seal itself.
-    this.#trace = new DaBlobCutter();
     const first = entries.findIndex(
       (entry) =>
         entry.kind === "transitionStep" || entry.kind === "eventToStep",
     );
     let cursor = first;
-    for (const blob of this.#closed.values()) {
-      if (blob.trace !== undefined) {
-        const end = cursor + blob.trace.count;
+    for (const blob of retired) {
+      if (blob.traceCount !== undefined) {
+        const end = cursor + blob.traceCount;
         if (
           cursor >= 0 &&
           end <= entries.length &&
           daBlobId(encodeDaEntryList(entries.slice(cursor, end))).equals(
-            blob.trace.digest,
+            blob.digest,
           )
         ) {
           listed.push(blob);
@@ -231,58 +268,45 @@ export class DaCutBook {
         }
         continue;
       }
-      if (!blob.txIds.some((id) => inBlock.has(id))) {
-        if (blob.last < newest) {
-          dropped.push(blob);
-        }
-        continue;
-      }
-      if (listable(blob.txIds)) {
+      if (listable(blob)) {
         listed.push(blob);
-        cover(blob.txIds);
+        for (const id of blob.txIds) covered.add(id);
       } else {
         dropped.push(blob);
       }
     }
-    for (const blob of [...listed, ...dropped]) {
-      this.#closed.delete(hex(blob.id));
-    }
 
-    // The open list was never sent: its transactions in the block are cut
-    // with the rest, and any others wait for their own seal.
-    if (this.#openTxIds.some((id) => inBlock.has(id))) {
-      this.close();
-    }
-
-    const rest = (skip: ReadonlySet<string>, remaining: readonly DaEntry[]) =>
-      cutAll([
-        ...transactions
-          .filter((tx) => !skip.has(hex(tx.id)))
-          .map(transactionEntry),
-        ...remaining.map(encodeDaEntry),
-      ]);
-    let lists = rest(
-      covered,
-      first === cursor
-        ? entries
-        : [...entries.slice(0, first), ...entries.slice(cursor)],
-    );
+    // Feed the cutter directly. A block can contain many thousands of
+    // entries. Keep only the open list's individual encodings in memory.
+    const rest = () => {
+      const cutter = new DaBlobCutter();
+      const lists: Buffer[] = [];
+      const append = (entry: Uint8Array) => {
+        const closed = cutter.append(entry);
+        if (closed !== undefined) lists.push(closed.inner);
+      };
+      for (const [index, tx] of transactions.entries()) {
+        if (!covered.has(txIds[index]!)) append(transactionEntry(tx));
+      }
+      for (const [index, entry] of entries.entries()) {
+        if (index < first || index >= cursor) append(encodeDaEntry(entry));
+      }
+      const last = cutter.close();
+      if (last !== undefined) lists.push(last.inner);
+      return lists;
+    };
+    let lists = rest();
     if (listed.length + lists.length > DA_BLOCK_MAX_BLOBS) {
       dropped.push(...listed);
       listed = [];
-      lists = rest(new Set(), entries);
+      covered.clear();
+      cursor = first;
+      lists = rest();
     }
     if (listed.length + lists.length === 0) {
       lists.push(new DaBlobCutter().closeOrEmpty().inner);
     }
 
-    // Numbers are in acceptance order, so those up to `newest` lead.
-    for (const [id, number] of this.#numbers) {
-      if (number > newest) {
-        break;
-      }
-      this.#numbers.delete(id);
-    }
     return { listed, dropped, lists };
   }
 }

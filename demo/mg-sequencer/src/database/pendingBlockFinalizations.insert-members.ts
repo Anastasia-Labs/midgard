@@ -42,39 +42,32 @@ const toPgBytea = (value: Buffer): string => `\\x${value.toString("hex")}`;
 const toNullablePgBytea = (value: Buffer | null): string | null =>
   value === null ? null : toPgBytea(value);
 
-/** Single-pass columnar packing of the 7 per-row standard columns (header_hash is bound once as a scalar). */
+/**
+ * Each insert holds one source table within one block. The journal builders
+ * assign the array index as ordinal and use the member id as source id.
+ * SQL reconstructs both from the ordered rows.
+ */
 const packStandardColumns = (members: readonly StandardPendingMemberRow[]) => {
   const count = members.length;
   const headerHash = members[0]![MemberColumns.HEADER_HASH];
-  const memberIdHexes = new Array<string>(count);
+  const sourceTable = members[0]![MemberColumns.SOURCE_TABLE];
   const memberIds = new Array<string>(count);
-  const ordinals = new Array<number>(count);
   const payloadCbors = new Array<string>(count);
   const payloadSha256s = new Array<string>(count);
-  const sourceTables = new Array<string>(count);
-  const sourceIds = new Array<string>(count);
   const sourceTimestamps = new Array<string>(count);
   for (let i = 0; i < count; i += 1) {
     const m = members[i]!;
-    const memberIdHex = m[MemberColumns.MEMBER_ID].toString("hex");
-    memberIdHexes[i] = memberIdHex;
-    memberIds[i] = `\\x${memberIdHex}`;
-    ordinals[i] = m[MemberColumns.ORDINAL];
+    memberIds[i] = toPgBytea(m[MemberColumns.MEMBER_ID]);
     payloadCbors[i] = toPgBytea(m[MemberColumns.PAYLOAD_CBOR]);
     payloadSha256s[i] = toPgBytea(m[MemberColumns.PAYLOAD_SHA256]);
-    sourceTables[i] = m[MemberColumns.SOURCE_TABLE];
-    sourceIds[i] = toPgBytea(m[MemberColumns.SOURCE_ID]);
     sourceTimestamps[i] = m[MemberColumns.SOURCE_TIMESTAMP].toISOString();
   }
   return {
     headerHash,
-    memberIdHexes,
+    sourceTable,
     memberIds,
-    ordinals,
     payloadCbors,
     payloadSha256s,
-    sourceTables,
-    sourceIds,
     sourceTimestamps,
   };
 };
@@ -84,11 +77,10 @@ const batchMemberHistoryColumns = (
   pg: PgClient,
   permit: Option.Option<FollowerWritePermit>,
   eventTable: string,
-  memberIdHexes: readonly string[],
   memberIdsPg: readonly string[],
 ) =>
   Effect.gen(function* () {
-    const count = memberIdHexes.length;
+    const count = memberIdsPg.length;
     const eventKeys = new Array<string | null>(count);
     const originOutrefs = new Array<string | null>(count);
     if (Option.isNone(permit)) {
@@ -107,21 +99,21 @@ const batchMemberHistoryColumns = (
       JOIN l1_event_keys k ON k.kind = ${kind} AND k.key = e.l1_event_key AND k.origin_outref = e.l1_origin_outref
       WHERE e.event_id = ANY(${pg.array(memberIdsPg)}::bytea[])
       FOR UPDATE OF e FOR SHARE OF k`;
-    const byHex = new Map<string, AdmissionIdentity>();
+    const byId = new Map<string, AdmissionIdentity>();
     for (let i = 0; i < rows.length; i += 1) {
       const row = rows[i]!;
-      byHex.set(row.event_id.toString("hex"), row);
+      byId.set(toPgBytea(row.event_id), row);
     }
     for (let i = 0; i < count; i += 1) {
-      const hex = memberIdHexes[i]!;
-      const identity = byHex.get(hex);
+      const id = memberIdsPg[i]!;
+      const identity = byId.get(id);
       if (identity === undefined) {
         return yield* Effect.fail(
           new DatabaseError({
             table: eventTable,
             message:
               "Pending member has no exact canonical history incarnation",
-            cause: hex,
+            cause: id.slice(2),
           }),
         );
       }
@@ -153,15 +145,14 @@ export const insertPendingStandardMembers = (
         ${sql(MemberColumns.SOURCE_ID)},
         ${sql(MemberColumns.SOURCE_TIMESTAMP)}
       )
-      SELECT ${cols.headerHash}, u.* FROM unnest(
+      SELECT ${cols.headerHash}, u.id, u.n - 1, u.payload, u.digest,
+        ${cols.sourceTable}, u.id, u.stamp
+      FROM unnest(
         ${pg.array(cols.memberIds)}::bytea[],
-        ${pg.array(cols.ordinals)}::integer[],
         ${pg.array(cols.payloadCbors)}::bytea[],
         ${pg.array(cols.payloadSha256s)}::bytea[],
-        ${pg.array(cols.sourceTables)}::text[],
-        ${pg.array(cols.sourceIds)}::bytea[],
         ${pg.array(cols.sourceTimestamps)}::timestamptz[]
-      ) AS u`;
+      ) WITH ORDINALITY AS u(id, payload, digest, stamp, n)`;
   });
 
 export const insertPendingDepositMembers = (
@@ -178,7 +169,6 @@ export const insertPendingDepositMembers = (
       pg,
       permit,
       DepositsDB.tableName,
-      cols.memberIdHexes,
       cols.memberIds,
     );
     yield* sql`
@@ -194,17 +184,16 @@ export const insertPendingDepositMembers = (
         ${sql(IdentityColumns.EVENT_KEY)},
         ${sql(IdentityColumns.ORIGIN_OUTREF)}
       )
-      SELECT ${cols.headerHash}, u.* FROM unnest(
+      SELECT ${cols.headerHash}, u.id, u.n - 1, u.payload, u.digest,
+        ${cols.sourceTable}, u.id, u.stamp, u.event_key, u.origin
+      FROM unnest(
         ${pg.array(cols.memberIds)}::bytea[],
-        ${pg.array(cols.ordinals)}::integer[],
         ${pg.array(cols.payloadCbors)}::bytea[],
         ${pg.array(cols.payloadSha256s)}::bytea[],
-        ${pg.array(cols.sourceTables)}::text[],
-        ${pg.array(cols.sourceIds)}::bytea[],
         ${pg.array(cols.sourceTimestamps)}::timestamptz[],
         ${pg.array(ids.eventKeys)}::bytea[],
         ${pg.array(ids.originOutrefs)}::bytea[]
-      ) AS u`;
+      ) WITH ORDINALITY AS u(id, payload, digest, stamp, event_key, origin, n)`;
   });
 
 export const insertPendingWithdrawalMembers = (
@@ -221,7 +210,6 @@ export const insertPendingWithdrawalMembers = (
       pg,
       permit,
       WithdrawalsDB.tableName,
-      cols.memberIdHexes,
       cols.memberIds,
     );
     const count = withdrawalMembers.length;
@@ -257,13 +245,13 @@ export const insertPendingWithdrawalMembers = (
         ${sql(IdentityColumns.EVENT_KEY)},
         ${sql(IdentityColumns.ORIGIN_OUTREF)}
       )
-      SELECT ${cols.headerHash}, u.* FROM unnest(
+      SELECT ${cols.headerHash}, u.id, u.n - 1, u.payload, u.digest,
+        ${cols.sourceTable}, u.id, u.stamp,
+        u.revision, u.validity, u.detail, u.classification, u.event_key, u.origin
+      FROM unnest(
         ${pg.array(cols.memberIds)}::bytea[],
-        ${pg.array(cols.ordinals)}::integer[],
         ${pg.array(cols.payloadCbors)}::bytea[],
         ${pg.array(cols.payloadSha256s)}::bytea[],
-        ${pg.array(cols.sourceTables)}::text[],
-        ${pg.array(cols.sourceIds)}::bytea[],
         ${pg.array(cols.sourceTimestamps)}::timestamptz[],
         ${pg.array(revisions)}::integer[],
         ${pg.array(validities)}::text[],
@@ -271,5 +259,6 @@ export const insertPendingWithdrawalMembers = (
         ${pg.array(classificationSha256s)}::bytea[],
         ${pg.array(ids.eventKeys)}::bytea[],
         ${pg.array(ids.originOutrefs)}::bytea[]
-      ) AS u`;
+      ) WITH ORDINALITY AS u(id, payload, digest, stamp,
+        revision, validity, detail, classification, event_key, origin, n)`;
   });

@@ -135,8 +135,15 @@ const retrieve = (
       FROM ${sql(tableName)}
       WHERE ${sql(Columns.TX_ID)} = ANY(${byteaArray(sql, txIds)}::bytea[])`;
 
-    const decodedRows = yield* Effect.try({
-      try: () => rows.map(fromEntry),
+    return yield* Effect.try({
+      try: () => {
+        const deltas = new Map<string, TxDelta>();
+        for (const row of rows) {
+          const delta = fromEntry(row);
+          deltas.set(delta.txId.toString("hex"), delta);
+        }
+        return deltas;
+      },
       catch: (cause) =>
         new DatabaseError({
           message: "Failed to decode tx deltas",
@@ -144,10 +151,6 @@ const retrieve = (
           cause,
         }),
     });
-
-    return new Map(
-      decodedRows.map((decoded) => [decoded.txId.toString("hex"), decoded]),
-    );
   }).pipe(
     Effect.withLogSpan(`retrieveByTxIds ${tableName}`),
     Effect.tapErrorTag("SqlError", (e) =>

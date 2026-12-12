@@ -272,8 +272,8 @@ const fixtureCoverMs = (category: string, name: ProfileName) => {
 
 describe("an attached family's staging cover with its events built from the floor", () => {
   it.each([
-    ["preprod-testing", 1_170_000, 1_411_000, 1_500_000],
-    ["preprod-rehearsal", 2_430_000, 2_671_000, 3_000_000],
+    ["preprod-testing", 850_000, 1_091_000, 850_000],
+    ["preprod-rehearsal", 2_110_000, 2_351_000, 2_300_000],
   ] as const)(
     "counts the floor in each family's cover on %s",
     (name, oneEventMs, twoEventsMs, historyBlockMs) => {
@@ -284,7 +284,7 @@ describe("an attached family's staging cover with its events built from the floo
       expect(fixtureCoverMs("minAda", name)).toBe(oneEventMs);
       expect(fixtureCoverMs("doubleWithdraw", name)).toBe(twoEventsMs);
       expect(fixtureCoverMs("withdrawnInput", name)).toBe(historyBlockMs);
-      expect(fixtureCoverMs("zeroInput", name)).toBe(570_000);
+      expect(fixtureCoverMs("zeroInput", name)).toBe(250_000);
     },
   );
 
@@ -299,18 +299,23 @@ describe("an attached family's staging cover with its events built from the floo
         name,
       );
       expect(cover).toBe(
-        stackStagingShiftWorkMs({ transactionAllowanceMs }, 1, {
-          count: 1,
-          eventWaitMs: profile.event_wait_ms,
-          protectionMs: 120_000,
-          floorMs: stackUserEventFloorOffsetMs(timing),
-        }),
+        stackStagingShiftWorkMs(
+          { transactionAllowanceMs },
+          1,
+          {
+            count: 1,
+            eventWaitMs: profile.event_wait_ms,
+            protectionMs: 120_000,
+            floorMs: stackUserEventFloorOffsetMs(timing),
+          },
+          lateShiftMinimumLeadMs(transactionAllowanceMs),
+        ),
       );
       expect(cover).toBe(
         stackUserEventFloorOffsetMs(timing) +
           SDK.USER_EVENT_TX_TTL_MS +
           profile.event_wait_ms +
-          3 * transactionAllowanceMs,
+          lateShiftMinimumLeadMs(transactionAllowanceMs),
       );
       expect(cover).toBeLessThanOrEqual(profile.operator_shift_ms);
     },
@@ -371,9 +376,7 @@ describe("twin4's fault commit at a 360,000 ms late-shift lead", () => {
         strikeThreshold(timing, SHIFT_START_MS, soonestDueMs(timing, builtMs))
           .kind,
       ).toBe("unsatisfiable");
-      // The fault's block takes a commit and an attestation's two steps
-      // after the event is due; the cover leaves at least those.
-      ledger.nowMs = Math.max(dueMs, shiftEndMs - 3 * transactionAllowanceMs);
+      ledger.nowMs = dueMs;
       const commits: StackLateShiftCommit[] = [];
       await stackLateShiftFaultCommit({
         category: "fabricatedDeposit",
@@ -401,9 +404,8 @@ describe("twin4's fault commit at a 360,000 ms late-shift lead", () => {
     },
   );
 
-  // No cover depends on the lead: each leaves the fault's own block (a
-  // commit and its attestation) at the end of operator-2's shift, which is
-  // longer than the lead, so staging finishes before the window opens.
+  // Every cover reserves the minimum lead for the fault commit. The
+  // operator's configured lead opens the window earlier.
   it("plans every family's commit inside [end - 360,000, end - 249,999]", () => {
     for (const { category } of JOURNEY_FIXTURE_CANDIDATES) {
       if (leftOut(name, category)) continue;
@@ -421,10 +423,9 @@ describe("twin4's fault commit at a 360,000 ms late-shift lead", () => {
         notBeforeMs: shiftEndMs - 360_000,
         notAfterMs: shiftEndMs - 250_000 + 1,
       });
-      // The trace's cover leaves the shortest lead for its commit instead,
-      // so its commit starts by the window's end.
-      if (category !== "transitionTrace")
-        expect(3 * allowanceMs).toBeGreaterThanOrEqual(360_000);
+      expect(fixtureCoverMs(category, name)).toBeGreaterThanOrEqual(
+        lateShiftMinimumLeadMs(allowanceMs),
+      );
     }
   });
 });

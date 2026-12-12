@@ -13,6 +13,7 @@ import type {
 } from "@al-ft/midgard-da/blob-client";
 
 import type {
+  DaFetchBlock,
   DaThreadEnvelope,
   DaThreadRequest,
 } from "../src/da/da-thread.messages.js";
@@ -141,6 +142,7 @@ export const closeOpenPorts = (): void => {
 export const serveOverChannel = (
   client: DaBlobClient,
   onShutdown: () => Promise<void> = () => Promise.resolve(),
+  fetchBlock?: DaFetchBlock,
 ) => {
   const { port1: main, port2: thread } = new MessageChannel();
   openPorts.push(main, thread);
@@ -156,7 +158,7 @@ export const serveOverChannel = (
       waiter.resolve(envelope);
     }
   });
-  const served = serveDaThread(thread, client, onShutdown);
+  const served = serveDaThread(thread, client, onShutdown, fetchBlock);
   const request = (message: DaThreadRequest): void => {
     main.postMessage(message);
   };

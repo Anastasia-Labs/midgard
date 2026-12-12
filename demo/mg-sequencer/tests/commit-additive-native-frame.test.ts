@@ -111,7 +111,6 @@ it("accounts for repeated script references without republishing their program b
     await h.validate(consumer, base);
     const maxInnerBytes = maxDaBlockEntryBytes();
     const contributions = commitDaSourceContributions({
-      material: new Map(),
       deposits: [],
       withdrawals: [],
       forced: [],

@@ -70,7 +70,6 @@ export const reconstructDaPayload = async ({
     );
   }
 
-  const rawTransactions = rawEntries("transactions", view.transactions);
   const [
     withdrawalsRootData,
     forcedTransactionsRootData,
@@ -87,7 +86,10 @@ export const reconstructDaPayload = async ({
       SDK.ROOT_DOMAINS.forcedTransactionsV1,
       rawEntries("forced_transactions", view.forced_transactions),
     ),
-    buildCountedRoot(SDK.ROOT_DOMAINS.transactionsV1, rawTransactions),
+    buildCountedRoot(
+      SDK.ROOT_DOMAINS.transactionsV1,
+      rawEntries("transactions", view.transactions),
+    ),
     buildCountedRoot(
       SDK.ROOT_DOMAINS.deposits,
       rawEntries("deposits", view.deposits),
@@ -136,7 +138,7 @@ export const reconstructDaPayload = async ({
   }
   const counts = headerCounts(header);
 
-  const transactions = await decodeTransactions({
+  const transactions = decodeTransactions({
     entries: view.transactions,
     preimages: view.transaction_preimages,
   });

@@ -11,6 +11,7 @@
 import { existsSync } from "node:fs";
 import { availableParallelism } from "node:os";
 import { dirname, resolve } from "node:path";
+import { setImmediate } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { Worker } from "node:worker_threads";
 
@@ -54,7 +55,7 @@ const configuredWorkerCount = (): number => {
       return Math.min(32, parsed);
     }
   }
-  return Math.max(1, Math.min(8, Math.max(1, availableParallelism() - 2)));
+  return Math.max(1, Math.min(8, availableParallelism() - 2));
 };
 
 type PendingCall = {
@@ -139,9 +140,9 @@ class PooledWorker {
     const id = this.nextId++;
     return await new Promise<readonly StatelessL2Result[]>(
       (resolveCall, rejectCall) => {
-        this.pending.set(id, { resolve: resolveCall, reject: rejectCall });
         const req: BlockReplayWorkerRequest = { id, params, items };
         this.worker.postMessage(req);
+        this.pending.set(id, { resolve: resolveCall, reject: rejectCall });
       },
     );
   }
@@ -189,7 +190,7 @@ const runInProcessWithYields = async (
       index > 0 &&
       performance.now() - lastYieldMs >= IN_PROCESS_YIELD_BUDGET_MS
     ) {
-      await new Promise<void>((resolveYield) => setImmediate(resolveYield));
+      await setImmediate();
       lastYieldMs = performance.now();
     }
     results[index] = validateStatelessL2Tx(items[index]!, params);
@@ -223,35 +224,36 @@ export const prevalidateL2Transactions = async (
   );
   const workers = ensureWorkers(entry, activeCount);
   const maxChunk = Math.min(256, Math.ceil(items.length / activeCount));
-  const chunks: {
-    readonly offset: number;
-    readonly slice: readonly StatelessL2TxItem[];
-  }[] = [];
-  for (let offset = 0; offset < items.length; offset += maxChunk) {
-    chunks.push({ offset, slice: items.slice(offset, offset + maxChunk) });
-  }
   const combined: StatelessL2Result[] = new Array(items.length);
-  let nextChunk = 0;
+  let nextOffset = 0;
   try {
     await Promise.all(
       workers.map(async (worker) => {
-        while (nextChunk < chunks.length) {
-          const current = chunks[nextChunk]!;
-          nextChunk += 1;
-          const batch = await worker.run(params, current.slice);
+        while (nextOffset < items.length) {
+          // Claim the next slice before yielding to another worker.
+          const offset = nextOffset;
+          nextOffset += maxChunk;
+          const batch = await worker.run(
+            params,
+            items.slice(offset, nextOffset),
+          );
           for (let i = 0; i < batch.length; i += 1) {
             const entryResult = batch[i]!;
-            combined[current.offset + i] = entryResult.ok
+            combined[offset + i] = entryResult.ok
               ? { ...entryResult, phaseA: rehydrateBuffers(entryResult.phaseA) }
               : entryResult;
           }
           // Yield between 256-tx waves so main-thread HTTP handlers never
           // starve behind back-to-back structured-clone deserializations.
-          await new Promise<void>((resolveYield) => setImmediate(resolveYield));
+          if (nextOffset < items.length) {
+            await setImmediate();
+          }
         }
       }),
     );
   } catch (cause) {
+    // Let in-flight calls finish, but don't dispatch more of this failed block.
+    nextOffset = items.length;
     throw new ReplayLocalFault({
       message: `parallel L2 block replay worker failed: ${cause instanceof Error ? cause.message : String(cause)}`,
       cause,

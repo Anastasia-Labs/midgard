@@ -10,6 +10,7 @@ import { DaError } from "@al-ft/midgard-da";
 import type { DaBlobClientProof } from "@al-ft/midgard-da/blob-client";
 import { afterEach, describe, expect, it } from "vitest";
 
+import type { DaFetchReply } from "../src/da/da-thread.messages.js";
 import { daSealClient } from "../src/da/da-thread.seal-client.js";
 import {
   block,
@@ -104,6 +105,26 @@ describe("the DA thread requests", () => {
       "marked",
     ]);
     expect(Buffer.compare(batches[1]![0]!.bytes, good.bytes)).toBe(0);
+  });
+
+  it("transfers a fetched block but leaves shared slabs attached", async () => {
+    const full = Buffer.alloc(16_384, 0x44);
+    const slab = Buffer.alloc(32, 0x22);
+    const shared = slab.subarray(3, 9);
+    const { client } = recordingClient();
+    for (const bytes of [full, shared]) {
+      const expected = Buffer.from(bytes);
+      const served = serveOverChannel(client, undefined, async () => bytes);
+      const port = served.sealPort();
+      const reply = once(port, "message");
+      port.postMessage({ type: "fetch" });
+      const [result] = (await reply) as [DaFetchReply];
+      if (result.type !== "fetched") throw new Error(result.message);
+      expect(Buffer.from(result.bytes)).toEqual(expected);
+      expect(result.bytes.buffer.byteLength).toBe(expected.length);
+    }
+    expect(full.byteLength).toBe(0);
+    expect(slab).toEqual(Buffer.alloc(32, 0x22));
   });
 
   it("answers a health request with the client's health, by request id", async () => {

@@ -21,7 +21,6 @@ import {
   type RetainedDaPayloadSourceResult,
   type RetainedDaPayloadVerifier,
 } from "./fetch.admit-retained-da-provenance.js";
-import { statusFromError } from "./fetch.retained-da-response-errors.js";
 
 /** One block fetch, with the two requests it makes passed in. */
 export type DaBlobBlockFetch = {
@@ -56,6 +55,7 @@ type Job = {
   readonly protocol: Protocol;
   readonly subject: string;
   readonly tried: Set<Peer>;
+  readonly open: Set<Request>;
 };
 
 /** Live until it ends, slow once it has been open for the suspect limit.
@@ -79,13 +79,6 @@ type FoundManifest = {
   readonly bytes: Buffer;
 };
 
-type Item = {
-  readonly blobId: Uint8Array;
-  readonly byteLength: number;
-  readonly job: Job;
-  blob?: Buffer;
-};
-
 const failure = (
   subject: string,
   outcome: Missing | Failed,
@@ -97,7 +90,9 @@ const failure = (
       return ["invalid_content", `${subject}: wrong bytes`];
     case "failed":
       return [
-        statusFromError(outcome.error),
+        outcome.error instanceof Error && outcome.error.name === "TimeoutError"
+          ? "timeout"
+          : "transport_error",
         `${subject}: ${
           outcome.error instanceof Error
             ? outcome.error.message
@@ -126,7 +121,6 @@ export const fetchDaBlobBlock = async (
     suspect: false,
   }));
   const attempts: RetainedDaFetchAttempt[] = [];
-  const open = new Set<Request>();
   let wakeLoop: (() => void) | undefined;
   const wake = () => {
     wakeLoop?.();
@@ -155,9 +149,10 @@ export const fetchDaBlobBlock = async (
     protocol,
     subject,
     tried: new Set(),
+    open: new Set(),
   });
   const end = (request: Request) => {
-    open.delete(request);
+    request.job.open.delete(request);
     request.peer.open -= 1;
     for (const cancel of request.cancelTimers) {
       cancel();
@@ -167,15 +162,15 @@ export const fetchDaBlobBlock = async (
     end(request);
     request.controller.abort();
   };
-  const requestsFor = (job: Job) =>
-    [...open].filter((request) => request.job === job);
   const endJob = (job: Job) => {
-    for (const request of requestsFor(job)) {
-      abort(request);
-    }
+    for (const request of job.open) abort(request);
   };
-  const isLive = (job: Job) =>
-    requestsFor(job).some((request) => request.state === "live");
+  const isLive = (job: Job): boolean => {
+    for (const request of job.open) {
+      if (request.state === "live") return true;
+    }
+    return false;
+  };
 
   /** Asks `peer`. A request that fails, or is still open after the suspect
    * limit, makes the peer suspect and reports one attempt; one that finds
@@ -195,7 +190,7 @@ export const fetchDaBlobBlock = async (
       cancelTimers: [],
     };
     job.tried.add(peer);
-    open.add(request);
+    job.open.add(request);
     peer.open += 1;
     request.cancelTimers = [
       timer(() => {
@@ -217,7 +212,7 @@ export const fetchDaBlobBlock = async (
     const settle = (outcome: Found | Missing | Failed) => {
       // Aborted by the fetch, its job over or its limit passed: nothing to
       // report.
-      if (!open.has(request)) {
+      if (!job.open.has(request)) {
         return;
       }
       end(request);
@@ -244,21 +239,20 @@ export const fetchDaBlobBlock = async (
    * left, then the fewest open requests, then the earliest listed. A job
    * tried everywhere waits while a request for it is open. */
   const pick = (job: Job): Peer | "wait" | "exhausted" => {
-    const untried = peers.filter((peer) => !job.tried.has(peer));
-    if (untried.length === 0) {
-      return requestsFor(job).length > 0 ? "wait" : "exhausted";
-    }
-    const trusted = untried.filter((peer) => !peer.suspect);
     let best: Peer | undefined;
-    for (const peer of trusted.length > 0 ? trusted : untried) {
+    for (const peer of peers) {
+      if (job.tried.has(peer)) continue;
       if (
-        peer.open < DA_PEER_MAX_REQUESTS_IN_FLIGHT &&
-        (best === undefined || peer.open < best.open)
+        best === undefined ||
+        (best.suspect && !peer.suspect) ||
+        (best.suspect === peer.suspect && peer.open < best.open)
       ) {
         best = peer;
       }
     }
-    return best ?? "wait";
+    if (best === undefined) return job.open.size > 0 ? "wait" : "exhausted";
+    // Wait for a free slot before falling back to a suspect peer.
+    return best.open < DA_PEER_MAX_REQUESTS_IN_FLIGHT ? best : "wait";
   };
 
   const manifests: FoundManifest[] = [];
@@ -274,7 +268,7 @@ export const fetchDaBlobBlock = async (
         }
         continue;
       }
-      if (requestsFor(manifestJob).length === 0) {
+      if (manifestJob.open.size === 0) {
         return undefined;
       }
       await changed();
@@ -286,14 +280,18 @@ export const fetchDaBlobBlock = async (
   const fetchBlobs = async (
     from: FoundManifest,
   ): Promise<Buffer | undefined> => {
-    const items: Item[] = from.manifest.blobs.map((ref) => ({
-      blobId: ref.blobId,
-      byteLength: ref.byteLength,
-      job: newJob(
-        DaBlobProtocol.blobById,
-        `blob ${Buffer.from(ref.blobId).toString("hex")}`,
-      ),
-    }));
+    const blobs = new Array<Buffer>(from.manifest.blobs.length);
+    const pending = new Set(
+      from.manifest.blobs.map(({ blobId, byteLength }, index) => ({
+        index,
+        blobId,
+        byteLength,
+        job: newJob(
+          DaBlobProtocol.blobById,
+          `blob ${Buffer.from(blobId).toString("hex")}`,
+        ),
+      })),
+    );
     let refused: string | undefined;
     const refuse = (detail: string) => {
       report(
@@ -309,8 +307,7 @@ export const fetchDaBlobBlock = async (
         if (refused !== undefined) {
           return refuse(refused);
         }
-        const blobs = items.map((item) => item.blob);
-        if (blobs.every((blob): blob is Buffer => blob !== undefined)) {
+        if (pending.size === 0) {
           try {
             return concatDaBlobs(blobs);
           } catch (error) {
@@ -320,10 +317,8 @@ export const fetchDaBlobBlock = async (
             return refuse(`blobs do not make block bytes: ${error.message}`);
           }
         }
-        for (const item of items) {
-          if (item.blob !== undefined || isLive(item.job)) {
-            continue;
-          }
+        for (const item of pending) {
+          if (isLive(item.job)) continue;
           const peer = pick(item.job);
           if (peer === "exhausted") {
             return undefined;
@@ -343,7 +338,8 @@ export const fetchDaBlobBlock = async (
                 refused ??= `${item.job.subject} is ${blob.length.toString()} bytes, the manifest says ${item.byteLength.toString()}`;
                 return;
               }
-              item.blob = blob;
+              blobs[item.index] = blob;
+              pending.delete(item);
             },
           );
         }
@@ -353,7 +349,7 @@ export const fetchDaBlobBlock = async (
         await changed();
       }
     } finally {
-      for (const item of items) {
+      for (const item of pending) {
         endJob(item.job);
       }
     }

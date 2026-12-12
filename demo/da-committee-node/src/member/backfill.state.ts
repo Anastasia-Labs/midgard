@@ -53,19 +53,25 @@ export type Attempt = {
   failed: "out_of_peers" | "lie" | undefined;
 };
 
-export type Fetch = {
+/** All that survives when a failed fetch yields its place. */
+export type ManifestHistory = {
+  /** `commitment_hash_v1` of the commitment that landed. */
+  readonly daCommitment: Buffer;
+  /** The peer asked last for the manifest. */
+  lastPeer: string | undefined;
+  /** Only the last rejected manifest digest per registered peer. */
+  readonly lies: Map<string, string>;
+};
+
+export type Fetch = ManifestHistory & {
   readonly headerHash: Buffer;
   /** Lowercase hex, as the wanted list keys it. */
   readonly key: string;
-  /** `commitment_hash_v1` of the commitment that landed. */
-  readonly daCommitment: Buffer;
   /** The member holds the header under another commitment: that row goes,
    * once the landed row is final, before the hold. */
   replace: boolean;
-  /** The peer asked last for the manifest. */
-  lastPeer: string | undefined;
+  /** Slow manifest requests still in flight across polls. */
+  awaiting: number;
   attempt: Attempt | undefined;
-  /** Only the last rejected manifest digest per registered peer. */
-  readonly lies: Map<string, string>;
   ended: boolean;
 };

@@ -47,36 +47,33 @@ export const collectDaAttestations = (input: {
   readonly threshold: number;
 }): DaAttestationCollector => {
   const witnesses = new Map<number, Buffer>();
-  let full = false;
   let resolve!: (packed: Buffer) => void;
   let reject!: (error: unknown) => void;
   const packed = new Promise<Buffer>((onPacked, onFailed) => {
     resolve = onPacked;
     reject = onFailed;
   });
-  const check = (candidates: readonly Buffer[]) =>
+  const check = (witness: Buffer) =>
     verifyAndPackCommitteeWitnesses({
       commitment: input.commitment.commitment,
       commitmentCbor: input.commitment.cbor,
       committeeVkeysHex: input.committeeVkeysHex,
-      witnesses: candidates,
+      witnesses: [witness],
     });
 
   const take = async (signerIndex: number, signature: Uint8Array) => {
-    if (full || witnesses.has(signerIndex)) {
-      return;
-    }
+    const needed = () =>
+      witnesses.size < input.threshold && !witnesses.has(signerIndex);
+    if (!needed()) return;
     const witness = Buffer.concat([Buffer.of(signerIndex), signature]);
-    const { validCount } = await check([witness]);
-    if (validCount !== 1 || full || witnesses.has(signerIndex)) {
-      return;
+    const { validCount, packedWitnesses } = await check(witness);
+    // Another verification may have completed while this one awaited.
+    if (validCount !== 1 || !needed()) return;
+    witnesses.set(signerIndex, packedWitnesses);
+    if (witnesses.size === input.threshold) {
+      // Each verified witness starts with its unique one-byte signer index.
+      resolve(Buffer.concat([...witnesses.values()].sort(Buffer.compare)));
     }
-    witnesses.set(signerIndex, witness);
-    if (witnesses.size < input.threshold) {
-      return;
-    }
-    full = true;
-    resolve((await check([...witnesses.values()])).packedWitnesses);
   };
 
   return {

@@ -52,10 +52,6 @@ describe("commit block planner", () => {
 
     expect(selection.sourceTable).toBe("processed_mempool");
     expect(selection.candidateTxs).toStrictEqual(processed);
-    expect(selection.candidateTxHashes.map((h) => h.toString("hex"))).toEqual([
-      processed[0][TxColumns.TX_ID].toString("hex"),
-    ]);
-    expect(selection.candidateTxsSize).toBe(processed[0][TxColumns.TX].length);
   });
 
   it("selects mempool transactions when there is no deferred processed payload", () => {
@@ -68,9 +64,6 @@ describe("commit block planner", () => {
 
     expect(selection.sourceTable).toBe("mempool");
     expect(selection.candidateTxs).toStrictEqual(mempool);
-    expect(selection.candidateTxHashes.map((h) => h.toString("hex"))).toEqual(
-      mempool.map((entry) => entry[TxColumns.TX_ID].toString("hex")),
-    );
   });
 
   it("selects no tx source when both pending queues are empty", () => {
@@ -81,8 +74,6 @@ describe("commit block planner", () => {
 
     expect(selection).toMatchObject({
       candidateTxs: [],
-      candidateTxHashes: [],
-      candidateTxsSize: 0,
       sourceTable: "none",
     });
   });
@@ -111,7 +102,9 @@ describe("commit block planner", () => {
     expect(planned.plan.stopReason).toBe("tx_count_budget");
     expect(planned.plan.selectedTxCount).toBe(2);
     expect(planned.prunedTxCount).toBe(1);
-    expect(planned.candidateSelection.candidateTxHashes).toHaveLength(2);
+    expect(planned.candidateSelection.candidateTxs).toEqual(
+      selection.candidateTxs.slice(0, 2),
+    );
   });
 
   it("selects a 5,000-tx mempool in full under default limits", () => {
@@ -212,8 +205,6 @@ describe("commit block planner", () => {
     const afterCap = mkTxEntry(2, new Date("2026-01-01T00:05:01.000Z"));
     const selection = {
       candidateTxs: [beforeCap, afterCap],
-      candidateTxHashes: [beforeCap.tx_id, afterCap.tx_id],
-      candidateTxsSize: afterCap.tx.length + beforeCap.tx.length,
       sourceTable: "mempool" as const,
     };
 
@@ -240,9 +231,6 @@ describe("commit block planner", () => {
     expect(plan.prunedTxCount).toBe(1);
     expect(plan.userEventOnlyEndTime.getTime()).toBe(cap);
     expect(plan.candidateSelection.candidateTxs).toEqual([beforeCap]);
-    expect(plan.candidateSelection.candidateTxHashes).toEqual([
-      beforeCap.tx_id,
-    ]);
   });
 
   it("accepts a validTo one millisecond beyond the inclusive scheduler cap", () => {
@@ -389,8 +377,6 @@ describe("commit block planner", () => {
     const afterCap = mkTxEntry(2, new Date("2026-01-01T00:05:01.000Z"));
     const selection = {
       candidateTxs: [afterCap, beforeCap],
-      candidateTxHashes: [afterCap.tx_id, beforeCap.tx_id],
-      candidateTxsSize: afterCap.tx.length + beforeCap.tx.length,
       sourceTable: "mempool" as const,
     };
 

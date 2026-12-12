@@ -14,13 +14,13 @@ const preprod = {
 /**
  * A devnet family's staging as it runs on a chain that produces a block
  * every `blockGapMs`: each staging transaction is included `actionDepth`
- * blocks after it is sent. It commits each history block and has it
- * attested (an init, then an apply); publishes its user events one after
+ * blocks after it is sent. It commits each history block with its committee
+ * proof and publishes its user events one after
  * another, each built with the SDK's validity (from a minute behind the
  * clock to `USER_EVENT_TX_TTL_MS` ahead) and never below its predecessor's
  * protection, which runs `protectionMs` past the predecessor's validity;
- * waits the event wait once after the last of them; and then commits and
- * attests its fault. Returns when the fault's attestation is included.
+ * and waits the event wait once after the last of them. Returns when the
+ * fault's commit is included.
  */
 const simulatedStagingMs = ({
   blockGapMs,
@@ -41,10 +41,7 @@ const simulatedStagingMs = ({
   const included = () => {
     now = (Math.floor(now / blockGapMs) + actionDepth) * blockGapMs;
   };
-  const committedAndAttested = () => {
-    ["commit", "init", "apply"].forEach(() => included());
-  };
-  for (let block = 0; block < historyBlocks; block += 1) committedAndAttested();
+  for (let block = 0; block < historyBlocks; block += 1) included();
   let predecessorValidToMs: number | undefined;
   for (let event = 0; event < userEvents; event += 1) {
     if (predecessorValidToMs !== undefined)
@@ -53,7 +50,7 @@ const simulatedStagingMs = ({
     included();
   }
   if (userEvents > 0) now += eventWaitMs;
-  committedAndAttested();
+  included();
   return now;
 };
 

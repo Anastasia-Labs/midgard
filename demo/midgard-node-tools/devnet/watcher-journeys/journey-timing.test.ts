@@ -8,6 +8,7 @@ import { USER_EVENT_TX_TTL_MS } from "@al-ft/midgard-sdk/users";
 import { describe, expect, it } from "vitest";
 
 import { DEPLOYMENT_PARAMETERS } from "../../src/devnet-stack/node-env.js";
+import { lateShiftMinimumLeadMs } from "./honest-successor.observables.js";
 import {
   GENERIC_JOURNEY_PLAN,
   genericJourneyTiming,
@@ -321,9 +322,9 @@ describe("an attached stack's staging work in operator-2's shift", () => {
     DEPLOYMENT_PARAMETERS.MIDGARD_EVENT_HISTORY_PROTECTION_DURATION_MS,
   );
 
-  it("covers each block's commit and its attestation's init and apply, one dependent transaction each", () => {
+  it("budgets one L1 transaction per block including its committee proof", () => {
     const oneBlock = stackStagingShiftWorkMs(inclusion, 1);
-    expect(oneBlock).toBe(3 * inclusion.transactionAllowanceMs);
+    expect(oneBlock).toBe(inclusion.transactionAllowanceMs);
     expect(stackStagingShiftWorkMs(inclusion, 2)).toBe(2 * oneBlock);
   });
 
@@ -405,11 +406,16 @@ describe("an attached stack's staging work in operator-2's shift", () => {
       eventHistoryProtectionMs: stackProtectionMs,
     } as const;
     const rehearsal = DEPLOYMENT_PROFILES["preprod-rehearsal"].timing;
-    const coverMs = stackStagingShiftWorkMs(inclusion, 1, {
-      count: 2,
-      eventWaitMs: rehearsal.event_wait_ms,
-      protectionMs: stackProtectionMs,
-    });
+    const coverMs = stackStagingShiftWorkMs(
+      inclusion,
+      1,
+      {
+        count: 2,
+        eventWaitMs: rehearsal.event_wait_ms,
+        protectionMs: stackProtectionMs,
+      },
+      lateShiftMinimumLeadMs(inclusion.transactionAllowanceMs),
+    );
     expect(
       stackStagingShiftCover({
         ...work,

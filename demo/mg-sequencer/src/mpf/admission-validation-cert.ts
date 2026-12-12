@@ -155,42 +155,28 @@ export const acceptCertifiedNormalPrefix = <
     }
     if (candidates.length === 0) return [];
 
+    // The point read returns a private map. Advance it alongside the
+    // ledger so a spent input is absent even if it was present at the base.
     const state = yield* normalState.read(outRefsToRead);
-    const presence = new Map<string, boolean>();
-    const isPresent = (outRefHex: string): boolean => {
-      const override = presence.get(outRefHex);
-      return override !== undefined ? override : state.has(outRefHex);
-    };
-
-    const accepted: CertifiedNormalTxMatch<TDecoded>[] = [];
-    for (const match of candidates) {
-      const { cert, decoded } = match;
-      let allPresent = true;
+    const present = (key: string) => state.has(key);
+    let accepted = 0;
+    for (const { cert, decoded } of candidates) {
+      if (
+        !cert.spentOutRefHexes.every(present) ||
+        !cert.referenceOutRefHexes.every(present)
+      )
+        break;
       for (const outRefHex of cert.spentOutRefHexes) {
-        if (!isPresent(outRefHex)) {
-          allPresent = false;
-          break;
-        }
-      }
-      if (allPresent) {
-        for (const outRefHex of cert.referenceOutRefHexes) {
-          if (!isPresent(outRefHex)) {
-            allPresent = false;
-            break;
-          }
-        }
-      }
-      if (!allPresent) break;
-      for (const outRefHex of cert.spentOutRefHexes) {
-        presence.set(outRefHex, false);
+        state.delete(outRefHex);
         normalState.delete(outRefHex);
       }
       for (const produced of decoded.produced) {
         const outRefHex = produced[Ledger.Columns.OUTREF].toString("hex");
-        presence.set(outRefHex, true);
+        state.set(outRefHex, produced[Ledger.Columns.OUTPUT]);
         normalState.insert(outRefHex, produced[Ledger.Columns.OUTPUT]);
       }
-      accepted.push(match);
+      accepted += 1;
     }
-    return accepted;
+    candidates.length = accepted;
+    return candidates;
   });

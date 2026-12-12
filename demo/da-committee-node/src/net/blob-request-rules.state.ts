@@ -114,6 +114,16 @@ export const keyOf = (blobId: Uint8Array): string =>
 export const inFlight = (peer: Peer): number =>
   peer.requests.size + peer.manifestPlaces;
 
+export const hasHealthyRequest = (
+  blob: WantedBlob,
+  peers: ReadonlyMap<string, Peer>,
+): boolean => {
+  for (const peer of blob.open.keys()) {
+    if (!peers.get(peer)!.suspect) return true;
+  }
+  return false;
+};
+
 /** Peers that are not suspect first, then the fewest requests in flight,
  * then the earliest announcement. */
 export const isBefore = (left: Candidate, right: Candidate): boolean =>
@@ -127,17 +137,20 @@ export const isBefore = (left: Candidate, right: Candidate): boolean =>
  * is open only at a connected peer that is neither, so none is open for
  * them. Each is told once until backfill says to try again.
  */
-export const outOfPeers = (
+export function* outOfPeers(
   peers: ReadonlyMap<string, Peer>,
   wanted: Iterable<WantedBlob>,
-): WantedBlob[] => {
-  const connected = [...peers]
-    .filter(([, state]) => state.connected)
-    .map(([peer]) => peer);
-  return [...wanted].filter(
-    (blob) =>
-      blob.landed &&
-      !blob.outOfPeers &&
-      connected.every((peer) => blob.refused.has(peer) || blob.spent.has(peer)),
-  );
-};
+): Generator<WantedBlob> {
+  let connected: string[] | undefined;
+  for (const blob of wanted) {
+    if (!blob.landed || blob.outOfPeers) continue;
+    connected ??= [...peers]
+      .filter(([, state]) => state.connected)
+      .map(([peer]) => peer);
+    if (
+      connected.every((peer) => blob.refused.has(peer) || blob.spent.has(peer))
+    ) {
+      yield blob;
+    }
+  }
+}

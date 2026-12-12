@@ -8,8 +8,6 @@ export type CommitTxSourceTable = "mempool" | "processed_mempool" | "none";
 
 export type CommitTxCandidateSelection = {
   readonly candidateTxs: readonly EntryWithTimeStamp[];
-  readonly candidateTxHashes: readonly Buffer[];
-  readonly candidateTxsSize: number;
   readonly sourceTable: CommitTxSourceTable;
 };
 

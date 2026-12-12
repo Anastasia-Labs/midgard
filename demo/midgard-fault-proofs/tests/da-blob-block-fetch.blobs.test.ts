@@ -26,9 +26,9 @@ describe("fetching a block's blobs", () => {
       2, 2, 2,
     ]);
     expect(new Set(net.held().map((entry) => entry.index)).size).toBe(6);
-    releaseAll(net);
+    // Responses arrive out of order. The verifier expects manifest order.
+    for (const request of net.held().reverse()) request.release?.(true);
     const fetched = await result;
-    // The verifier accepts only the block's bytes.
     expect(fetched.ok).toBe(true);
     expect(fetched.attempts).toEqual([]);
     expectEnded(net);

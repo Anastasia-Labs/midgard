@@ -2,7 +2,6 @@ import * as SDK from "@al-ft/midgard-sdk/core";
 import type * as SDKDa from "@al-ft/midgard-sdk/da";
 import { Effect } from "effect";
 
-import { DatabaseError } from "../../database/utils/common.js";
 import { type MpfError } from "../../mpf/index.js";
 import { buildAuthenticatedRootFromEncodedEntries } from "./transition-roots.js";
 
@@ -17,40 +16,14 @@ export type PayloadRootSet = {
   readonly validationTracesRoot: string;
 };
 
-export type PayloadCountSet = {
-  readonly withdrawalCount: bigint;
-  readonly forcedTransactionCount: bigint;
-  readonly l2TransactionCount: bigint;
-  readonly depositCount: bigint;
-  readonly totalEventCount: bigint;
-  readonly transitionStepCount: bigint;
-  readonly validationTraceCount: bigint;
-};
-
-export const bufferEntry = (
-  key: Buffer,
-  value: Buffer,
-): SDKDa.DaPayloadEntry => [key.toString("hex"), value.toString("hex")];
-
-export const sortedEntries = (
-  entries: readonly SDKDa.DaPayloadEntry[],
-): SDKDa.DaPayloadEntry[] =>
-  [...entries].sort(([left], [right]) =>
-    left < right ? -1 : left > right ? 1 : 0,
-  );
-
 /**
- * The roots `lists` and `validationTraces` build. The payload carries no UTxO
- * set: the post-state root is the header's `utxosRoot`, and transition-trace
- * replay convicts a wrong one. A reader passes no validation traces, as a view
- * carries none: that root is then the empty tree's, the value every header
- * pins.
+ * Six roots are reconstructed from the blobs. Replay checks the post-state
+ * root, and the header pins the validation-trace root to the empty tree.
  */
 export const computeDaPayloadRoots = (
   lists: SDKDa.DaBlockView,
   utxosRoot: string,
-  validationTraces?: readonly SDKDa.DaPayloadEntry[],
-): Effect.Effect<PayloadRootSet, DatabaseError | MpfError> =>
+): Effect.Effect<PayloadRootSet, MpfError> =>
   Effect.gen(function* () {
     const [
       withdrawalsRoot,
@@ -59,7 +32,6 @@ export const computeDaPayloadRoots = (
       depositsRoot,
       transitionTraceRoot,
       eventToStepRoot,
-      validationTracesRoot,
     ] = yield* Effect.all(
       [
         authenticatedPayloadRoot(
@@ -83,12 +55,6 @@ export const computeDaPayloadRoots = (
           SDK.ROOT_DOMAINS.eventToStep,
           lists.event_to_step,
         ),
-        validationTraces === undefined
-          ? Effect.succeed(SDK.EMPTY_MERKLE_TREE_ROOT)
-          : authenticatedPayloadRoot(
-              SDK.ROOT_DOMAINS.validationTraces,
-              validationTraces,
-            ),
       ],
       { concurrency: "unbounded" },
     );
@@ -100,11 +66,11 @@ export const computeDaPayloadRoots = (
       depositsRoot,
       transitionTraceRoot,
       eventToStepRoot,
-      validationTracesRoot,
+      validationTracesRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
     };
   });
 
-export const authenticatedPayloadRoot = (
+const authenticatedPayloadRoot = (
   domain: SDK.RootDomain,
   entries: readonly SDKDa.DaPayloadEntry[],
 ): Effect.Effect<string, MpfError> =>
@@ -116,39 +82,29 @@ export const authenticatedPayloadRoot = (
     })),
   ).pipe(Effect.map((root) => root.root));
 
-export const headerRoots = (header: SDK.Header): PayloadRootSet => ({
-  utxosRoot: header.utxosRoot,
-  withdrawalsRoot: header.withdrawalsRoot,
-  forcedTransactionsRoot: header.forcedTransactionsRoot,
-  transactionsRoot: header.transactionsRoot,
-  depositsRoot: header.depositsRoot,
-  transitionTraceRoot: header.transitionTraceRoot,
-  eventToStepRoot: header.eventToStepRoot,
-  validationTracesRoot: header.validationTracesRoot,
-});
-
-export const headerCounts = (header: SDK.Header): PayloadCountSet => ({
-  withdrawalCount: header.withdrawalCount,
-  forcedTransactionCount: header.forcedTransactionCount,
-  l2TransactionCount: header.l2TransactionCount,
-  depositCount: header.depositCount,
-  totalEventCount: header.totalEventCount,
-  transitionStepCount: header.transitionStepCount,
-  validationTraceCount: header.validationTraceCount,
-});
-
-// A header commits the body's roots and counts except the validation-trace
-// pair, which it pins to the empty tree while the body keeps the built members.
-export const headerCommittedRoots = (
-  roots: PayloadRootSet,
-): PayloadRootSet => ({
-  ...roots,
-  validationTracesRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
-});
-
-export const headerCommittedCounts = <Counts extends PayloadCountSet>(
-  counts: Counts,
-): Counts => ({ ...counts, validationTraceCount: 0n });
+/** The header commits to counts computed from the same lists as the roots. */
+export const countMismatches = (
+  header: SDK.Header,
+  view: SDKDa.DaBlockView,
+): readonly string[] => {
+  const total =
+    view.deposits.length +
+    view.withdrawals.length +
+    view.forced_transactions.length +
+    view.transactions.length;
+  const counts = {
+    depositCount: BigInt(view.deposits.length),
+    withdrawalCount: BigInt(view.withdrawals.length),
+    forcedTransactionCount: BigInt(view.forced_transactions.length),
+    l2TransactionCount: BigInt(view.transactions.length),
+    totalEventCount: BigInt(total),
+    transitionStepCount: BigInt(view.transition_trace.length),
+    validationTraceCount: 0n,
+  };
+  return (Object.keys(counts) as (keyof typeof counts)[]).filter(
+    (key) => counts[key] !== header[key],
+  );
+};
 
 export const rootMismatches = (
   expected: PayloadRootSet,

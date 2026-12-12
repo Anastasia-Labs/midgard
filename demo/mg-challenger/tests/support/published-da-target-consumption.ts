@@ -1,5 +1,5 @@
 import * as SDK from "@al-ft/midgard-sdk/core";
-import { CML, coreToTxOutput, type UTxO } from "@lucid-evolution/lucid";
+import { CML, coreToTxOutput } from "@lucid-evolution/lucid";
 
 /** Current caught-up native coverage contains no transaction with this hash.
  * This is an observation of absence, not proof that signed bytes cannot land. */
@@ -9,20 +9,6 @@ export class NativeTransactionNotIncludedError extends Error {
     this.name = "NativeTransactionNotIncludedError";
   }
 }
-
-export type PublishedDaTransactionStep = "init" | "signatures" | "apply";
-
-/** A DA transaction the actor signed and submitted, recorded before submission. */
-export type PublishedDaTransactionRecord = {
-  readonly step: PublishedDaTransactionStep;
-  readonly txHash: string;
-  readonly signedCbor: string;
-};
-
-export type PublishedDaTransactionOutcome = PublishedDaTransactionRecord & {
-  readonly disposition: "included" | "absent" | "pending";
-  readonly reason?: string;
-};
 
 /**
  * An indexed spend of an output that carried the header's state queue unit.
@@ -36,16 +22,13 @@ export type PublishedHeaderConsumption = {
   readonly spentAtSlot: number;
 };
 
-/** The staged fault header was removed by its own fraud correction before DA apply. */
+/** The staged fault header was removed by its own fraud correction during staging. */
 export type PublishedDaTargetCorrection = {
   readonly kind: "corrected";
   readonly headerHash: string;
   readonly removalTxHash: string;
   readonly removedStateQueueOutRef: string;
   readonly fraudProofOutRef: string;
-  readonly submittedDaTransactions: readonly PublishedDaTransactionOutcome[];
-  /** The bonded attestation output left behind when init landed but apply never could. */
-  readonly orphanedAttestationOutRef: string | null;
 };
 
 const outRefLabel = (outRef: {
@@ -87,33 +70,18 @@ const authenticatedTransaction = (
   return transaction;
 };
 
-/** The authenticated removal of a header's state queue node. */
-export type PublishedHeaderRemoval = {
-  readonly removalTxHash: string;
-  readonly removedStateQueueOutRef: string;
-  /** The consumed node output, as the transaction that created it carried it. */
-  readonly removedOutput: UTxO;
-  /** The removing transaction's validity lower bound slot, when it has one. */
-  readonly validFromSlot: bigint | undefined;
-  /** The referenced fraud-proof output for this header, when it is a fraud correction. */
-  readonly fraudProof: UTxO | undefined;
-};
-
 /**
- * Authenticate the latest indexed consumption of a header's state queue node
- * as its removal: the consumed output carried this header, and the spender
- * burns its unit and continues no output carrying it. Whether the removal
- * references a fraud-proof token minted for this header is reported, not
- * required, because an unattested header's timeout removal never does.
+ * Authenticate the exact state queue output, its removal and the referenced
+ * fraud-proof token. A vanished header alone cannot establish a correction.
  */
-export const authenticatePublishedHeaderRemoval = async (input: {
+export const reconcilePublishedDaTargetConsumption = async (input: {
   readonly headerHash: string;
   readonly stateQueueAddress: string;
   readonly stateQueuePolicyId: string;
   readonly fraudProofPolicyId: string;
   readonly consumptions: readonly PublishedHeaderConsumption[];
   readConfirmedTransaction(txHash: string): Promise<{ cbor: string }>;
-}): Promise<PublishedHeaderRemoval> => {
+}): Promise<PublishedDaTargetCorrection> => {
   const stateQueueAssetName =
     SDK.STATE_QUEUE_NODE_ASSET_NAME_PREFIX + input.headerHash;
   const stateQueueUnit = input.stateQueuePolicyId + stateQueueAssetName;
@@ -202,103 +170,15 @@ export const authenticatePublishedHeaderRemoval = async (input: {
           ),
       ),
   );
-  return {
-    removalTxHash: latest.spentByTxHash,
-    removedStateQueueOutRef: removedOutRef,
-    removedOutput,
-    validFromSlot: removal.body().validity_interval_start(),
-    fraudProof,
-  };
-};
-
-/**
- * Reconcile a state queue target that disappeared while its DA attestation
- * was in progress. The only acceptable consumption is a fraud correction of
- * this exact header: the authenticated spender burns the header unit,
- * references a fraud-proof token for this header, and consumed an output
- * that actually carried this header. Every DA transaction already submitted
- * is preserved with its authenticated disposition so the orphaned bond and
- * the lost apply are visible rather than silently forgotten.
- */
-export const reconcilePublishedDaTargetConsumption = async (input: {
-  readonly headerHash: string;
-  readonly stateQueueAddress: string;
-  readonly stateQueuePolicyId: string;
-  readonly fraudProofPolicyId: string;
-  readonly consumptions: readonly PublishedHeaderConsumption[];
-  readonly attestationOutputs: readonly UTxO[];
-  readonly submitted: readonly PublishedDaTransactionRecord[];
-  readConfirmedTransaction(txHash: string): Promise<{ cbor: string }>;
-}): Promise<PublishedDaTargetCorrection> => {
-  const {
-    removalTxHash,
-    removedStateQueueOutRef: removedOutRef,
-    fraudProof,
-  } = await authenticatePublishedHeaderRemoval(input);
   if (fraudProof === undefined)
     throw new Error(
-      `Removal ${removalTxHash} of header ${input.headerHash} referenced no fraud proof for it`,
+      `Removal ${latest.spentByTxHash} of header ${input.headerHash} referenced no fraud proof for it`,
     );
-
-  if (input.attestationOutputs.length > 1)
-    throw new Error(
-      `Ambiguous DA attestation output for header ${input.headerHash}`,
-    );
-  const orphanedAttestation = input.attestationOutputs[0];
-
-  const submittedDaTransactions = await Promise.all(
-    input.submitted.map(
-      async (record): Promise<PublishedDaTransactionOutcome> => {
-        const signed = CML.Transaction.from_cbor_hex(record.signedCbor);
-        if (CML.hash_transaction(signed.body()).to_hex() !== record.txHash)
-          throw new Error(
-            `Recorded DA ${record.step} transaction bytes changed their hash`,
-          );
-        try {
-          authenticatedTransaction(
-            record.txHash,
-            (await input.readConfirmedTransaction(record.txHash)).cbor,
-            `DA ${record.step}`,
-          );
-          return { ...record, disposition: "included" };
-        } catch (cause) {
-          if (
-            !(cause instanceof NativeTransactionNotIncludedError) ||
-            cause.txHash !== record.txHash
-          )
-            throw cause;
-          // Only native absence permits the competing valid spend to prove
-          // this body lost. A phase-two-invalid inclusion still spent collateral.
-          if (
-            inputLabels(signed.body().inputs()).some(
-              (ref) => outRefLabel(ref) === removedOutRef,
-            )
-          )
-            return {
-              ...record,
-              disposition: "absent",
-              reason: `removal ${removalTxHash} spent its state queue input ${removedOutRef}`,
-            };
-          return {
-            ...record,
-            disposition: "pending",
-            reason: cause.message,
-          };
-        }
-      },
-    ),
-  );
-
   return {
     kind: "corrected",
     headerHash: input.headerHash,
-    removalTxHash,
+    removalTxHash: latest.spentByTxHash,
     removedStateQueueOutRef: removedOutRef,
     fraudProofOutRef: outRefLabel(fraudProof),
-    submittedDaTransactions,
-    orphanedAttestationOutRef:
-      orphanedAttestation === undefined
-        ? null
-        : outRefLabel(orphanedAttestation),
   };
 };

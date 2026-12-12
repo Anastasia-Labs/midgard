@@ -95,11 +95,17 @@ export const encodeCborUnsigned = (value: bigint): Buffer =>
 export const encodeCborInteger = (value: bigint): Buffer =>
   value >= 0n ? encodeArgument(0, value) : encodeArgument(1, -1n - value);
 
+export const encodeCborBytesHeader = (value: Uint8Array): Buffer =>
+  encodeArgument(2, BigInt(value.length));
+
+export const encodeCborArrayHeader = (length: number): Buffer =>
+  encodeArgument(4, BigInt(length));
+
 export const encodeCborBytes = (value: Uint8Array): Buffer =>
-  Buffer.concat([encodeArgument(2, BigInt(value.length)), value]);
+  Buffer.concat([encodeCborBytesHeader(value), value]);
 
 export const encodeCborArrayRaw = (items: readonly Uint8Array[]): Buffer =>
-  Buffer.concat([encodeArgument(4, BigInt(items.length)), ...items]);
+  Buffer.concat([encodeCborArrayHeader(items.length), ...items]);
 
 export const encodeCborMapRaw = (
   entries: readonly (readonly [Uint8Array, Uint8Array])[],

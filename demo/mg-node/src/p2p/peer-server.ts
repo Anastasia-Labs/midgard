@@ -95,6 +95,7 @@ export const startMgNodePeerServer = async (
 
   const gossipTopics = options.gossipsubTopics ?? [];
   const baseHostConfig = {
+    start: false,
     addresses: { listen: [...options.listenMultiaddrs] },
     transports: [tcp()],
     connectionEncrypters: [noise()],
@@ -124,31 +125,6 @@ export const startMgNodePeerServer = async (
           services: { ping: ping() },
         });
 
-  const register = (
-    protocol: DaRequestResponseProtocol,
-    handle: (requestCbor: Uint8Array) => Promise<Buffer>,
-  ): void => {
-    const protocolId = daRequestResponseProtocolId(
-      options.deploymentFingerprint,
-      protocol,
-    );
-    void node.handle(protocolId, async (stream) => {
-      try {
-        const requestCbor = await withTimeout(
-          readSingleDaStreamFrame(stream, { maxFrameBytes: maxPayloadBytes }),
-          requestTimeoutMs,
-        );
-        const responseCbor = await handle(requestCbor);
-        await writeDaStreamFrame(stream, responseCbor, {
-          maxFrameBytes: maxPayloadBytes,
-          close: true,
-        });
-      } catch (error) {
-        stream.abort(error instanceof Error ? error : new Error(String(error)));
-      }
-    });
-  };
-
   await serveDaManifestByHeader(
     node,
     deploymentFingerprint,
@@ -163,7 +139,7 @@ export const startMgNodePeerServer = async (
     options.projection.queryRetainedBlob(blobId),
   );
 
-  register(DaRequestResponseProtocol.ledgerSnapshot, async (requestCbor) => {
+  const snapshot = async (requestCbor: Uint8Array): Promise<Buffer> => {
     const request = decodeDaLedgerSnapshotRequestCbor(requestCbor);
     if (!request.deploymentFingerprint.equals(deploymentFingerprint)) {
       return encodeDaLedgerSnapshotResponseCbor({ status: "rejected" });
@@ -189,7 +165,27 @@ export const startMgNodePeerServer = async (
       }
       throw error;
     }
-  });
+  };
+  await node.handle(
+    daRequestResponseProtocolId(
+      options.deploymentFingerprint,
+      DaRequestResponseProtocol.ledgerSnapshot,
+    ),
+    async (stream) => {
+      try {
+        const requestCbor = await withTimeout(
+          readSingleDaStreamFrame(stream, { maxFrameBytes: maxPayloadBytes }),
+          requestTimeoutMs,
+        );
+        await writeDaStreamFrame(stream, await snapshot(requestCbor), {
+          maxFrameBytes: maxPayloadBytes,
+          close: true,
+        });
+      } catch (error) {
+        stream.abort(error instanceof Error ? error : new Error(String(error)));
+      }
+    },
+  );
 
   await node.start();
   return Object.freeze({

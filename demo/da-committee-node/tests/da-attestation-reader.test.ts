@@ -107,7 +107,7 @@ describe("the DA parameters, read from the follower's facts", () => {
     await expect(
       followerDaAttestationReader(store, config).fetchDaParams(),
     ).resolves.toMatchObject({
-      outRef: `${"aa".repeat(32)}#0`,
+      outRef: { txHash: Buffer.alloc(32, 0xaa), index: 0 },
       committeeHex,
       committeeSignersHash: paramsDatum.committee_signers_hash,
       threshold: 2,
@@ -134,6 +134,18 @@ describe("the DA parameters, read from the follower's facts", () => {
       ).rejects.toThrow(/expected exactly one DA params UTxO/u);
     },
   );
+
+  it("rejects a governor output without its inline datum", async () => {
+    const row = paramsOutput("aa");
+    await expect(
+      followerDaAttestationReader(
+        facts([{ ...row, output: { ...row.output, datum: null } }]),
+        config,
+      ).fetchDaParams(),
+    ).rejects.toThrow(
+      `DA params UTxO ${"aa".repeat(32)}#0 has no inline datum`,
+    );
+  });
 
   it("passes on a refused read rather than reading nothing", async () => {
     await expect(

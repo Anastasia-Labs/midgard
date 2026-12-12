@@ -6,6 +6,7 @@ import { describe, expect, it, vi } from "vitest";
 import { TxUtils as TxTable } from "../src/database/index.js";
 import { DatabaseError } from "../src/database/utils/common.js";
 import type { EntryWithTimeStamp } from "../src/database/utils/tx.js";
+import { readCommitTxDeltas } from "../src/mpf/commit-tx-deltas.js";
 import { processMpfs } from "../src/mpf/index.js";
 import type { NativeMpfBuildContext } from "../src/mpf/transition-trace.apply-trace-ledger-ops-to-mpf.js";
 import { NodeConfig } from "../src/services/config.make-config.js";
@@ -154,6 +155,11 @@ vi.mock("../src/workers/commit-block-header/event-roots.js", () => ({
   resolveForcedTransactionsRoot: vi.fn(() => Effect.succeed(Option.none())),
   resolveWithdrawalsRoot: vi.fn(() => Effect.succeed(Option.none())),
 }));
+vi.mock("../src/mpf/commit-tx-deltas.js", async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import("../src/mpf/commit-tx-deltas.js")>();
+  return { ...actual, readCommitTxDeltas: vi.fn(actual.readCommitTxDeltas) };
+});
 vi.mock("../src/mpf/index.js", async () => {
   const actual = await vi.importActual<typeof import("../src/mpf/index.js")>(
     "../src/mpf/index.js",
@@ -218,6 +224,7 @@ const runWorker = async (
   const builds: string[][] = [];
   const sourceWindows: (number | undefined)[] = [];
   const commitClocks: (number | undefined)[] = [];
+  vi.mocked(readCommitTxDeltas).mockClear();
   vi.mocked(processMpfs).mockReset();
   vi.mocked(processMpfs).mockImplementation(((
     txs: readonly EntryWithTimeStamp[],
@@ -313,6 +320,7 @@ describe("commit worker DA frame step-down", () => {
   it("keeps the commit clock current when catch-up removes normal transactions", async () => {
     const run = await runWorker(3, { eventBytes: 100 }, false, true);
     expect(run.builds).toEqual([[]]);
+    expect(vi.mocked(readCommitTxDeltas).mock.calls).toEqual([[[]]]);
     expect(run.sourceWindows).toEqual([BLOCK_TIME - 299_000]);
     expect(run.commitClocks).toEqual([BLOCK_TIME + 1_000]);
     expect(run.commitClocks[0]).toBeGreaterThan(run.sourceWindows[0]!);
@@ -338,6 +346,9 @@ describe("commit worker DA frame step-down", () => {
       "fork:1",
     ]);
     expect(run.deferredTxCounts).toEqual([3]);
+    expect(vi.mocked(readCommitTxDeltas).mock.calls).toEqual([
+      [seams.candidates],
+    ]);
   });
 });
 

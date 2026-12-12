@@ -88,6 +88,9 @@ export const decodeMidgardNativeTxFullFromCanonicalCbor = (
   );
 };
 
+const NATIVE_TX_VERSION_CBOR = encodeCbor(MIDGARD_NATIVE_TX_VERSION);
+const NATIVE_TX_BODY_DOMAIN = Buffer.from("MidgardNativeTxBodyV1", "ascii");
+
 export const computeMidgardNativeTxId = (
   tx:
     | MidgardNativeTxFull
@@ -101,14 +104,11 @@ export const computeMidgardNativeTxId = (
       },
 ): Buffer => {
   const compact = "compact" in tx ? tx.compact : tx;
-  const version = requireNativeTxVersion(
-    compact.version,
-    "transaction_compact.version",
-  );
+  requireNativeTxVersion(compact.version, "transaction_compact.version");
   const bodyCbor = encodeMidgardNativeTxBodyCompact(compact.transactionBody);
   return midgardBlake2b256([
-    Buffer.from("MidgardNativeTxBodyV1", "ascii"),
-    encodeCbor(version),
+    NATIVE_TX_BODY_DOMAIN,
+    NATIVE_TX_VERSION_CBOR,
     bodyCbor,
   ]);
 };
@@ -128,7 +128,7 @@ export const computeMidgardNativeTxFullHashFromCanonicalCbor = (
 ): Buffer =>
   midgardBlake2b256([
     MIDGARD_NATIVE_TX_FULL_HASH_DOMAIN,
-    encodeCbor(MIDGARD_NATIVE_TX_VERSION),
+    NATIVE_TX_VERSION_CBOR,
     canonicalTransactionCbor,
   ]);
 

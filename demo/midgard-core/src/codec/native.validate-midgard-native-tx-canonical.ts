@@ -143,24 +143,35 @@ const decodeNativeTxCompactValue = (
   };
 };
 
+/** Keep the exact witness bytes whose hash goes into the compact transaction.
+ * A proof source needs those same bytes, including the wire field order. */
+export const deriveNativeTxCommitments = (
+  body: MidgardNativeTxBodyCanonical,
+  witnessSet: MidgardNativeTxWitnessSetCanonical,
+  validity: MidgardTxValidity,
+  version = MIDGARD_NATIVE_TX_VERSION,
+) => {
+  requireNativeTxVersion(version, "transaction_compact.version");
+  const transactionBody = deriveMidgardNativeTxBodyCompact(body);
+  const witnessSetCompactCbor = encodeMidgardNativeTxWitnessSetCompact(
+    deriveMidgardNativeTxWitnessSetCompact(witnessSet),
+  );
+  const compact: MidgardNativeTxCompact = {
+    version,
+    transactionBody,
+    transactionWitnessSetHash: computeHash32(witnessSetCompactCbor),
+    validity,
+  };
+  return { compact, witnessSetCompactCbor };
+};
+
 export const deriveMidgardNativeTxCompact = (
   body: MidgardNativeTxBodyCanonical,
   witnessSet: MidgardNativeTxWitnessSetCanonical,
   validity: MidgardTxValidity,
   version = MIDGARD_NATIVE_TX_VERSION,
-): MidgardNativeTxCompact => {
-  requireNativeTxVersion(version, "transaction_compact.version");
-  const bodyCompact = deriveMidgardNativeTxBodyCompact(body);
-  const witnessCompact = deriveMidgardNativeTxWitnessSetCompact(witnessSet);
-  return {
-    version,
-    transactionBody: bodyCompact,
-    transactionWitnessSetHash: computeHash32(
-      encodeMidgardNativeTxWitnessSetCompact(witnessCompact),
-    ),
-    validity,
-  };
-};
+): MidgardNativeTxCompact =>
+  deriveNativeTxCommitments(body, witnessSet, validity, version).compact;
 
 export const materializeMidgardNativeTxFromCanonical = (
   canonical: MidgardNativeTxCanonical,

@@ -1,7 +1,7 @@
 import { isDaError } from "@al-ft/midgard-da";
 import type { DaBlobClient } from "@al-ft/midgard-da/blob-client";
 import { Effect } from "effect";
-import type { MessagePort } from "worker_threads";
+import { isMarkedAsUntransferable, type MessagePort } from "worker_threads";
 
 import type {
   DaFetchBlock,
@@ -73,7 +73,22 @@ const serveSealPort = (
         send({ type: "fetch_failed", message: "reader unavailable" });
       else
         void fetchBlock(request).then(
-          (bytes) => send({ type: "fetched", bytes }),
+          (bytes) => {
+            // The reader concatenates a fresh block. Hand it to the caller
+            // without cloning a full block. Never detach a pooled slab.
+            const buffer = bytes.buffer;
+            const owned =
+              buffer instanceof ArrayBuffer &&
+              bytes.length === buffer.byteLength &&
+              !isMarkedAsUntransferable(buffer)
+                ? buffer
+                : new Uint8Array(bytes).buffer;
+            const fetched: DaFetchReply = {
+              type: "fetched",
+              bytes: new Uint8Array(owned),
+            };
+            port.postMessage(fetched, [owned]);
+          },
           (error: unknown) =>
             send({ type: "fetch_failed", message: String(error) }),
         );

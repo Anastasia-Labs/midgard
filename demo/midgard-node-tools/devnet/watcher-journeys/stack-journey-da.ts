@@ -113,8 +113,6 @@ export const stackJourneyDa = (
       fraudProofPolicyId: contracts.fraudProof.policyId,
       consumptions,
       readConfirmedTransaction,
-      attestationOutputs: [],
-      submitted: [],
     });
   };
   const readAttestedTail = async (): Promise<JourneySuccessor> => {

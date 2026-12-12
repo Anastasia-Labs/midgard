@@ -3,10 +3,7 @@ import { Cause, Runtime } from "effect";
 import type { DaLocalSignerConfig } from "mg-sequencer/da/local-signers";
 import type { publishWorkflowDeploymentOnChain } from "mg-sequencer/tests/helpers/published-workflow-deployment";
 
-import {
-  type PublishedDaTargetCorrection,
-  type PublishedDaTransactionRecord,
-} from "./published-da-target-consumption.js";
+import type { PublishedDaTargetCorrection } from "./published-da-target-consumption.js";
 
 export type PublishedWatcherDeployment = Awaited<
   ReturnType<typeof publishWorkflowDeploymentOnChain>
@@ -41,11 +38,7 @@ export type PublishedWatcherBlock = {
   payloadEnvelopeCbor: Buffer;
 };
 
-/**
- * How a DA attestation finished: the apply receipt is authenticated, or the
- * target header's own fraud correction consumed it first and that correction
- * is authenticated instead. A target that vanished for any other reason throws.
- */
+/** A committed header or its authenticated correction during staging. */
 export type PublishedDaAttestationOutcome =
   | {
       kind: "attested";
@@ -53,17 +46,6 @@ export type PublishedDaAttestationOutcome =
       txHash: string;
     }
   | PublishedDaTargetCorrection;
-
-export type PublishedDaAttestOptions = {
-  /** DA transactions an earlier attempt already submitted for this header. */
-  submitted?: readonly PublishedDaTransactionRecord[];
-  /** Settles the exact retained bytes before any replacement DA construction. */
-  reconcileSubmitted?(
-    record: PublishedDaTransactionRecord,
-  ): Promise<{ kind: "included" | "retired" }>;
-  /** Called with each DA transaction after signing and before submission. */
-  onSubmitted?(record: PublishedDaTransactionRecord): Promise<void>;
-};
 
 /**
  * The expected output was not observed before the local validity wait elapsed.

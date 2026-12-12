@@ -11,9 +11,7 @@ import { ForeignBlockVerificationError } from "../mpf/verified-block-import.js";
 import { ContractDeploymentIdentity } from "../services/midgard-contracts.make-midgard-contract-runtime.js";
 import {
   computeDaPayloadRoots,
-  headerCounts,
-  headerRoots,
-  type PayloadCountSet,
+  countMismatches,
   rootMismatches,
 } from "../workers/commit-block-header/da-payload.compute-da-payload-roots.js";
 import { resolveCelestiaDaReader } from "./da-backend.js";
@@ -101,34 +99,17 @@ export const fetchForeignRetainedDa = (
         const view = yield* Effect.tryPromise(() =>
           SDKDa.decodeDaBlockView(payloadBytes),
         );
+        if (countMismatches(header, view).length !== 0)
+          return yield* Effect.fail(
+            missing(
+              "foreign peer counts are not bound to canonical commitments",
+            ),
+          );
         const roots = yield* computeDaPayloadRoots(view, header.utxosRoot);
-        if (rootMismatches(headerRoots(header), roots).length !== 0)
+        if (rootMismatches(header, roots).length !== 0)
           return yield* Effect.fail(
             missing("foreign peer body is not bound to canonical commitments"),
           );
-        const counts: PayloadCountSet = {
-          depositCount: BigInt(view.deposits.length),
-          withdrawalCount: BigInt(view.withdrawals.length),
-          forcedTransactionCount: BigInt(view.forced_transactions.length),
-          l2TransactionCount: BigInt(view.transactions.length),
-          totalEventCount: BigInt(
-            view.deposits.length +
-              view.withdrawals.length +
-              view.forced_transactions.length +
-              view.transactions.length,
-          ),
-          transitionStepCount: BigInt(view.transition_trace.length),
-          validationTraceCount: 0n,
-        };
-        const expectedHeaderCounts = headerCounts(header);
-        for (const key of Object.keys(counts) as (keyof PayloadCountSet)[]) {
-          if (counts[key] !== expectedHeaderCounts[key])
-            return yield* Effect.fail(
-              missing(
-                "foreign peer counts are not bound to canonical commitments",
-              ),
-            );
-        }
         return { payloadBytes, view, roots, bound: true };
       });
 

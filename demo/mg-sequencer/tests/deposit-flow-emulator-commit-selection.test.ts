@@ -49,6 +49,14 @@ import {
 import { insertForcedEntriesWithOrders } from "./helpers/emulator-l1-follower.forced-orders.js";
 import { openProductionLifecycle } from "./helpers/production-lifecycle.js";
 
+const retainedView = async (headerHash: string) => {
+  const block = await runNodeDatabaseEffect(
+    readRetainedBlock(Buffer.from(headerHash, "hex")),
+  );
+  if (block._tag !== "Some") throw new Error("missing sealed DA block");
+  return decodeDaBlockView(block.value);
+};
+
 describe("deposit flow emulator", { concurrent: false }, () => {
   // 900s leaves headroom for the full real-contract workflow. Protocol
   // bring-up publishes the 153-target reference-script roster in 39 planned
@@ -103,10 +111,15 @@ describe("deposit flow emulator", { concurrent: false }, () => {
           Buffer.from(baseCommit.submittedHeaderHash, "hex"),
         ),
       );
-      expect(Option.isSome(baseJournal)).toBe(true);
       if (Option.isNone(baseJournal)) {
         throw new Error("Expected the authenticated base journal");
       }
+      const base = await retainedView(baseCommit.submittedHeaderHash);
+      expect(base.deposits.map(([id]) => id)).toEqual(
+        baseJournal.value.depositEventIds
+          .map((id) => id.toString("hex"))
+          .sort(),
+      );
       const baseSnapshot = await runNodeDatabaseEffect(
         materializeJournalLedger(baseJournal.value),
       );
@@ -196,11 +209,12 @@ describe("deposit flow emulator", { concurrent: false }, () => {
 
       await admitAndAcceptL2Tx(h, normalTransfer, eventTime);
 
+      const forcedCbor = encodeMidgardForcedTxCanonical(
+        decodeMidgardNativeTxFullFromCanonicalCbor(forcedTransfer.txCbor),
+      );
       const forcedEncoding = await Effect.runPromise(
         ForcedTransactionsDB.encodeForcedInclusionValueV1({
-          nativeTxCbor: encodeMidgardForcedTxCanonical(
-            decodeMidgardNativeTxFullFromCanonicalCbor(forcedTransfer.txCbor),
-          ),
+          nativeTxCbor: forcedCbor,
           verdict: "ForcedTxValid",
         }),
       );
@@ -229,10 +243,7 @@ describe("deposit flow emulator", { concurrent: false }, () => {
           forcedEncoding.value,
         [ForcedTransactionsDB.Columns.CONSENSUS_PROFILE_ID]:
           MIDGARD_CONSENSUS_PROFILE.profileId,
-        [ForcedTransactionsDB.Columns.NATIVE_TX_CBOR]:
-          encodeMidgardForcedTxCanonical(
-            decodeMidgardNativeTxFullFromCanonicalCbor(forcedTransfer.txCbor),
-          ),
+        [ForcedTransactionsDB.Columns.NATIVE_TX_CBOR]: forcedCbor,
         [ForcedTransactionsDB.Columns.TRANSACTION_COMMITMENT]:
           forcedEncoding.transactionCommitment,
         [ForcedTransactionsDB.Columns.INCLUSION_TIME]: eventTime,
@@ -273,7 +284,6 @@ describe("deposit flow emulator", { concurrent: false }, () => {
           Buffer.from(stateful.submittedHeaderHash, "hex"),
         ),
       );
-      expect(Option.isSome(active)).toBe(true);
       if (Option.isNone(active)) {
         throw new Error("Expected the stateful candidate journal");
       }
@@ -304,17 +314,22 @@ describe("deposit flow emulator", { concurrent: false }, () => {
       );
       expect(forcedSource.verdict).toBe("ForcedTxValid");
 
-      const stored = await runNodeDatabaseEffect(
-        readRetainedBlock(Buffer.from(stateful.submittedHeaderHash, "hex")),
-      );
-      if (stored._tag !== "Some") throw new Error("missing sealed DA block");
-      const committed = await decodeDaBlockView(stored.value);
-      expect(committed.forced_transactions).toHaveLength(
-        active.value.forcedTransactionMembers.length,
-      );
-      expect(committed.deposits.length).toBeGreaterThan(0);
-      expect(committed.withdrawals.length).toBeGreaterThan(0);
-      expect(committed.transactions.length).toBeGreaterThan(0);
+      // The deposits funded this block in its parent. Repeating them
+      // in the child would duplicate the events during replay.
+      const committed = await retainedView(stateful.submittedHeaderHash);
+      expect(committed.deposits).toEqual([]);
+      expect(committed.withdrawals.map(([id]) => id)).toEqual([
+        withdrawalEventId.toString("hex"),
+      ]);
+      expect(committed.forced_transactions).toEqual([
+        [forcedEventId.toString("hex"), forcedEncoding.value.toString("hex")],
+      ]);
+      expect(committed.transaction_preimages).toEqual([
+        [
+          normalTransfer.txId.toString("hex"),
+          normalTransfer.txCbor.toString("hex"),
+        ],
+      ]);
 
       const postState = await runNodeDatabaseEffect(
         materializeJournalLedger(active.value),

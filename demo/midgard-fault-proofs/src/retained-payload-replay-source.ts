@@ -4,12 +4,8 @@
  * operation boundary; failed reads are not captured, so the fetch owner's
  * retries still apply.
  *
- * Supports both:
- * - a modular `@al-ft/midgard-da` `DaReader` (keyless `CommitteeDaBackend`,
- *   native `CelestiaDaBackend`, or `InMemoryDaBackend`) via `createDaReadSnapshot`,
- * - legacy `RetainedDaPayloadSource[]` verified against the block's immutable
- *   on-chain `da_commitment` + optional `availability_challenge`
- *   (`SDK.daPayloadAvailabilityBinding`).
+ * Committee peers serve manifests and blobs through RetainedDaPayloadSource.
+ * A configured DaReader performs its own retrieval and commitment checks.
  */
 import { DaRequestResponseProtocol } from "@al-ft/midgard-core/da-transport";
 import {
@@ -21,6 +17,7 @@ import type * as SDKCore from "@al-ft/midgard-sdk/core";
 import * as SDK from "@al-ft/midgard-sdk/da";
 
 import type {
+  RetainedDaPayloadFetchOptions,
   RetainedDaPayloadFetchResult,
   RetainedDaPayloadSource,
   RetainedDaPayloadVerifier,
@@ -110,13 +107,10 @@ export const retainedPayloadReplaySource = ({
 }): {
   readonly sources: readonly RetainedDaPayloadSource[];
   readonly payloadAt: (headerHash: string) => Promise<SDK.DaBlockView>;
-  /** Exact wire-format DA payload envelope bytes captured by the last `payloadAt` for `headerHash`. */
+  /** Exact block bytes captured for `headerHash`, in manifest order. */
   readonly envelopeAt: (headerHash: string) => Buffer | undefined;
 } => {
-  const captured = new Map<
-    string,
-    RetainedDaPayloadFetchResult & { readonly payloadEnvelopeCbor: Buffer }
-  >();
+  const captured = new Map<string, RetainedDaPayloadFetchResult>();
 
   const readerSourceId =
     daReader === undefined
@@ -125,7 +119,7 @@ export const retainedPayloadReplaySource = ({
 
   const ensureCaptured = async (
     headerHash: string,
-    options?: Readonly<{ verifyPayload?: RetainedDaPayloadVerifier }>,
+    options?: RetainedDaPayloadFetchOptions,
   ) => {
     let payload = captured.get(headerHash);
     if (

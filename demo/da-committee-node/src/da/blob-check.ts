@@ -1,4 +1,8 @@
-import { decodeMidgardNativeByteListPreimage } from "@al-ft/midgard-core/codec";
+import {
+  decodeMidgardFieldArrayHeader,
+  decodeMidgardNativeByteListPreimage,
+  MidgardTxCodecError,
+} from "@al-ft/midgard-core/codec";
 import { deriveMidgardForcedTxFaultEvidenceMaterial } from "@al-ft/midgard-core/codec/forced";
 import { MIDGARD_TRANSITION_STEP_SCHEMA_VERSION } from "@al-ft/midgard-core/consensus-profile";
 import { validateMidgardConsensusTx } from "@al-ft/midgard-core/consensus-validation";
@@ -8,7 +12,7 @@ import * as SDK from "@al-ft/midgard-sdk/core";
 import { Data as LucidData } from "@lucid-evolution/lucid";
 
 import {
-  parseCanonicalL2EventToStep,
+  isCanonicalL2EventToStep,
   parseCanonicalL2TransitionStep,
 } from "./trace-entry-parsers.js";
 
@@ -113,7 +117,9 @@ const decodeCanonical = <A>(hex: string, schema: DataSchema): A | undefined => {
 };
 
 const view = (bytes: Uint8Array): Buffer =>
-  Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  Buffer.isBuffer(bytes)
+    ? bytes
+    : Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
 
 const checkOutputReferenceKey = (index: number, key: Buffer): void => {
   if (
@@ -126,14 +132,6 @@ const checkOutputReferenceKey = (index: number, key: Buffer): void => {
   }
 };
 
-/** Ledger operations of a transaction body: its spent inputs and outputs. */
-const itemOperations = (body: {
-  readonly spendInputsPreimageCbor: Buffer;
-  readonly outputsPreimageCbor: Buffer;
-}): number =>
-  decodeMidgardNativeByteListPreimage(body.spendInputsPreimageCbor).length +
-  decodeMidgardNativeByteListPreimage(body.outputsPreimageCbor).length;
-
 const transactionLeaf = (index: number, bytes: Buffer) => {
   let leaf;
   try {
@@ -143,7 +141,20 @@ const transactionLeaf = (index: number, bytes: Buffer) => {
     return refuse("transaction_not_canonical", index, "does not decode", cause);
   }
   const { tx, key, value } = leaf;
-  const violation = validateMidgardConsensusTx(tx, bytes.length);
+  let violation;
+  try {
+    // The envelope has canonical byte lists. The consensus check also
+    // decodes their items, including transaction outputs and scripts.
+    violation = validateMidgardConsensusTx(tx, bytes.length);
+  } catch (cause) {
+    if (!(cause instanceof MidgardTxCodecError)) throw cause;
+    return refuse(
+      "transaction_not_canonical",
+      index,
+      "malformed field item",
+      cause,
+    );
+  }
   if (violation !== null) {
     return refuse(
       "transaction_outside_profile",
@@ -154,7 +165,11 @@ const transactionLeaf = (index: number, bytes: Buffer) => {
   return {
     key,
     value,
-    ledgerOperations: itemOperations(tx.body),
+    // Both lists have passed the strict decoder. Count them without
+    // materialising the input and output bytes again.
+    ledgerOperations:
+      decodeMidgardFieldArrayHeader(tx.body.spendInputsPreimageCbor).count +
+      decodeMidgardFieldArrayHeader(tx.body.outputsPreimageCbor).count,
   };
 };
 
@@ -199,7 +214,11 @@ const forcedLedgerOperations = (
   // and add no ledger operation.
   if (forced.verdict !== "ForcedTxValid") return 0;
   try {
-    return itemOperations(material.canonical.body);
+    const { body } = material.canonical;
+    return (
+      decodeMidgardNativeByteListPreimage(body.spendInputsPreimageCbor).length +
+      decodeMidgardNativeByteListPreimage(body.outputsPreimageCbor).length
+    );
   } catch (cause) {
     return refuse("forced_items_malformed", index, "items", cause);
   }
@@ -209,21 +228,21 @@ const forcedLedgerOperations = (
  * step index. */
 const canonicalStep = (
   index: number,
-  keyHex: string,
-  valueHex: string,
+  key: Buffer,
+  value: Buffer,
 ): { readonly schemaVersion: bigint; readonly stepIndex: bigint } => {
   // The fast reader takes only canonical L2 steps whose key is their index.
-  const fast = parseCanonicalL2TransitionStep(keyHex, valueHex);
+  const fast = parseCanonicalL2TransitionStep(key, value);
   if (fast !== undefined) return fast;
   const step = decodeCanonical<SDK.TransitionStep>(
-    valueHex,
+    value.toString("hex"),
     SDK.TransitionStepSchema as never,
   );
   if (step === undefined) {
     return refuse("step_not_canonical", index, "value");
   }
   if (
-    keyHex !==
+    key.toString("hex") !==
     LucidData.to(step.step_index as never, LucidData.Integer() as never)
   ) {
     return refuse("step_key_not_index", index, "key");
@@ -237,7 +256,7 @@ const transitionStepIndex = (
   key: Buffer,
   value: Buffer,
 ): bigint => {
-  const step = canonicalStep(index, key.toString("hex"), value.toString("hex"));
+  const step = canonicalStep(index, key, value);
   if (step.schemaVersion !== BigInt(MIDGARD_TRANSITION_STEP_SCHEMA_VERSION)) {
     return refuse("step_wrong_schema_version", index, "schema version");
   }
@@ -249,18 +268,18 @@ const transitionStepIndex = (
 };
 
 const checkEventToStep = (index: number, key: Buffer, value: Buffer): void => {
-  const keyHex = key.toString("hex");
-  const valueHex = value.toString("hex");
-  if (parseCanonicalL2EventToStep(keyHex, valueHex) !== undefined) return;
+  if (isCanonicalL2EventToStep(key, value)) return;
   if (
-    decodeCanonical<SDK.EventKey>(keyHex, SDK.EventKeySchema as never) ===
-    undefined
+    decodeCanonical<SDK.EventKey>(
+      key.toString("hex"),
+      SDK.EventKeySchema as never,
+    ) === undefined
   ) {
     refuse("event_key_not_canonical", index, "key");
   }
   if (
     decodeCanonical<SDK.EventToStepValue>(
-      valueHex,
+      value.toString("hex"),
       SDK.EventToStepValueSchema as never,
     ) === undefined
   ) {

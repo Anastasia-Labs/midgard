@@ -1,11 +1,14 @@
 import {
   encodeCborArrayRaw,
-  encodeCborBytes,
   encodeCborUnsigned,
   readCborArrayHeader,
   readCborBytes,
   readCborUnsigned,
 } from "./codec/cbor.js";
+import {
+  encodeCborArrayHeader,
+  encodeCborBytesHeader,
+} from "./codec/cbor.skip-cbor-item.js";
 import { failDaWire, readDaWire } from "./da-blob.errors.js";
 
 /** Kind code that opens each entry's CBOR array. */
@@ -48,23 +51,34 @@ const KIND_BY_CODE: readonly DaEntryKind[] = [
   "eventToStep",
 ];
 
-const entryFields = (entry: DaEntry): readonly Uint8Array[] =>
-  entry.kind === "transaction"
-    ? [entry.tx]
-    : entry.kind === "forcedTransaction"
-      ? [entry.key, entry.value, entry.tx]
-      : [entry.key, entry.value];
-
 /** Fields after the kind code, per kind. */
 const fieldCount = (kind: DaEntryKind): number =>
   kind === "transaction" ? 1 : kind === "forcedTransaction" ? 3 : 2;
 
-/** Canonical CBOR `[kind, field, ...]` for one entry. */
-export const encodeDaEntry = (entry: DaEntry): Buffer =>
-  encodeCborArrayRaw([
-    encodeCborUnsigned(BigInt(DaEntryKind[entry.kind])),
-    ...entryFields(entry).map(encodeCborBytes),
-  ]);
+// Each kind fixes both its array length and its first item.
+const ENTRY_HEADS = KIND_BY_CODE.map((kind) =>
+  Buffer.concat([
+    encodeCborArrayHeader(1 + fieldCount(kind)),
+    encodeCborUnsigned(BigInt(DaEntryKind[kind])),
+  ]),
+);
+
+/** Write each field only once into the final canonical [kind, field, ...]. */
+export const encodeDaEntry = (entry: DaEntry): Buffer => {
+  const parts: Uint8Array[] = [ENTRY_HEADS[DaEntryKind[entry.kind]]!];
+  if (entry.kind !== "transaction") {
+    parts.push(
+      encodeCborBytesHeader(entry.key),
+      entry.key,
+      encodeCborBytesHeader(entry.value),
+      entry.value,
+    );
+  }
+  if (entry.kind === "transaction" || entry.kind === "forcedTransaction") {
+    parts.push(encodeCborBytesHeader(entry.tx), entry.tx);
+  }
+  return Buffer.concat(parts);
+};
 
 /** Canonical CBOR list of entries: the inner bytes of a blob. */
 export const encodeDaEntryList = (entries: readonly DaEntry[]): Buffer =>
@@ -84,27 +98,29 @@ const readEntry = (
       `entry kind ${code.value.toString()} at offset ${offset.toString()} is not known`,
     );
   }
-  if (head.length !== 1 + fieldCount(kind)) {
+  const expected = 1 + fieldCount(kind);
+  if (head.length !== expected) {
     return failDaWire(
       "wrong_item_count",
-      `${kind} entry at offset ${offset.toString()} has ${head.length.toString()} items, expected ${(1 + fieldCount(kind)).toString()}`,
+      `${kind} entry at offset ${offset.toString()} has ${head.length.toString()} items, expected ${expected.toString()}`,
     );
   }
-  const fields: Buffer[] = [];
-  let next = code.nextOffset;
-  for (let i = 0; i < fieldCount(kind); i += 1) {
-    const field = readCborBytes(bytes, next, `${kind} field`);
-    fields.push(field.value);
-    next = field.nextOffset;
+  const field = `${kind} field`;
+  const first = readCborBytes(bytes, code.nextOffset, field);
+  if (kind === "transaction") {
+    return { entry: { kind, tx: first.value }, nextOffset: first.nextOffset };
   }
-  const [first, second, third] = fields as [Buffer, Buffer, Buffer];
-  const entry: DaEntry =
-    kind === "transaction"
-      ? { kind, tx: first }
-      : kind === "forcedTransaction"
-        ? { kind, key: first, value: second, tx: third }
-        : { kind, key: first, value: second };
-  return { entry, nextOffset: next };
+  const second = readCborBytes(bytes, first.nextOffset, field);
+  const key = first.value;
+  const value = second.value;
+  if (kind === "forcedTransaction") {
+    const third = readCborBytes(bytes, second.nextOffset, field);
+    return {
+      entry: { kind, key, value, tx: third.value },
+      nextOffset: third.nextOffset,
+    };
+  }
+  return { entry: { kind, key, value }, nextOffset: second.nextOffset };
 };
 
 /**

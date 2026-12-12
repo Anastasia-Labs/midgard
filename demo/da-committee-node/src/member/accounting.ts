@@ -5,7 +5,6 @@ import {
   type AccountedBlock,
   type Block,
   type Entry,
-  isUnsigned,
   ProducerAccount,
   type Room,
 } from "./producer-account.js";
@@ -136,16 +135,16 @@ export class BlobAccounting {
    * like blobs that arrive; returns those taken, whose checks the caller
    * runs. Nothing for a block no longer opening.
    */
-  collect(
+  collect<Ref extends DaBlobRef>(
     block: AccountedBlock,
-    onFile: readonly DaBlobRef[],
-  ): readonly DaBlobRef[] {
+    onFile: readonly Ref[],
+  ): readonly Ref[] {
     const collected = this.#blocks.get(keyOf(block.headerHash));
     if (collected?.state !== "opening") {
       return [];
     }
     collected.state = "collecting";
-    let taken: DaBlobRef[] = [];
+    let taken: Ref[] = [];
     if (this.#entriesOf(collected).some((entry) => entry.state === "bad")) {
       this.#reject(collected, "blob_refused");
     } else {
@@ -337,13 +336,13 @@ export class BlobAccounting {
     if (block.state !== "collecting") {
       return;
     }
-    const entries = this.#entriesOf(block);
-    if (entries.some((entry) => entry.state !== "passed")) {
-      return;
+    let lengthsMatch = true;
+    for (const ref of block.blobs) {
+      const entry = this.#entries.get(keyOf(ref.blobId))!;
+      if (entry.state !== "passed") return;
+      if (ref.byteLength !== entry.byteLength) lengthsMatch = false;
     }
-    if (
-      block.blobs.some((ref, i) => ref.byteLength !== entries[i]!.byteLength)
-    ) {
+    if (!lengthsMatch) {
       this.#reject(block, "blob_length_mismatch");
       return;
     }
@@ -354,17 +353,20 @@ export class BlobAccounting {
   /** `refusal`: the accounting's own reason, reported to `rejected`. */
   #reject(block: Block, refusal?: AccountingRefusal): void {
     block.state = "rejected";
-    for (const entry of this.#entriesOf(block)) {
-      entry.blocks.delete(block);
-      this.#unnamed(entry);
-    }
+    this.#detach(block);
     if (refusal !== undefined) {
       this.#effects.rejected(block, refusal);
     }
   }
 
   #drop(block: Block): void {
+    // A rejected block counts against the manifest quota, but has already
+    // released its entries. Some may no longer be in the table at prune.
+    if (block.state !== "rejected") this.#detach(block);
     this.#forgetBlock(block);
+  }
+
+  #detach(block: Block): void {
     for (const entry of this.#entriesOf(block)) {
       entry.blocks.delete(block);
       this.#unnamed(entry);
@@ -460,7 +462,8 @@ export class BlobAccounting {
       }
     };
     for (const block of this.#blocks.values()) {
-      if (isUnsigned(block)) {
+      // A completing or waiting block already has every blob.
+      if (block.state === "collecting") {
         for (const entry of this.#entriesOf(block)) {
           consider(entry, block.order);
         }

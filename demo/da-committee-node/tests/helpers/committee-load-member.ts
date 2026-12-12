@@ -1,5 +1,6 @@
 import { parentPort, workerData } from "node:worker_threads";
 
+import { midgardBlake2b256 } from "@al-ft/midgard-core/codec/hash";
 import { identityFromSeedHex } from "@al-ft/midgard-core/da-libp2p-identity";
 import { DaBlobStore } from "@al-ft/midgard-da/blob-store";
 import {
@@ -13,6 +14,7 @@ import {
   DaPeerRegistry,
   type DaPeerRegistryEntry,
 } from "../../src/da/libp2p/DaPeerRegistry.js";
+import { Backfill } from "../../src/member/backfill.js";
 import {
   CommitteeMember,
   type CommitteeMemberOptions,
@@ -49,6 +51,8 @@ const builder = await startNativeChild({
   },
   root: NATIVE_MPF_EMPTY_ROOT,
 });
+const held = store.heldBlocks(blobs);
+let backfill: Backfill | undefined;
 const member = new CommitteeMember({
   network: {
     privateKey: (await identityFromSeedHex(input.seed)).privateKey,
@@ -57,7 +61,8 @@ const member = new CommitteeMember({
     announceMultiaddrs: self.multiaddrs,
   },
   deploymentFingerprint: input.fingerprint,
-  held: store.heldBlocks(blobs),
+  held,
+  alsoNamed: (id) => backfill?.isNamed(id) ?? false,
   blobs,
   signer,
   signerIndex: input.signerIndex,
@@ -71,10 +76,66 @@ const member = new CommitteeMember({
   },
 });
 await member.start();
-port.once("message", () => {
+type Landed = { headerHash: string; daCommitment: Uint8Array };
+
+// Only the follower's queue rows are simulated. The returning member must
+// fetch actual manifests and blobs from peers and hold each commitment.
+let tick: NodeJS.Timeout | undefined;
+const recover = async (landed: readonly Landed[]) => {
+  const missing = new Map(
+    landed.map(({ headerHash, daCommitment }) => [
+      headerHash,
+      Buffer.from(daCommitment),
+    ]),
+  );
+  const verify = async () => {
+    let downloaded = 0;
+    for (const { headerHash, daCommitment } of landed) {
+      const row = await held.lookup(Buffer.from(headerHash, "hex"));
+      if (!row || !midgardBlake2b256([row.commitment]).equals(daCommitment))
+        throw new Error("recovery did not hold the landed commitment");
+      if (row.signature === null) downloaded++;
+    }
+    port.postMessage(downloaded);
+  };
+  backfill = new Backfill({
+    held,
+    blobs,
+    network: member.network!,
+    member,
+    commitment: input.commitment,
+    landing: {
+      oldestWanted: (count) =>
+        Array.from(missing.keys())
+          .slice(0, count)
+          .map((headerHash, createdSlot) => ({ headerHash, createdSlot })),
+      queueRow: async (key) => ({
+        kind: "unspent",
+        daCommitment: missing.get(key)!,
+        final: true,
+      }),
+      removeWanted: (key) => {
+        missing.delete(key);
+        if (!missing.size) {
+          clearInterval(tick);
+          void verify();
+        }
+      },
+    },
+  });
+  tick = setInterval(() => void backfill!.step(), 15_000);
+  await backfill.step();
+};
+port.on("message", (message: "stop" | readonly Landed[]) => {
+  if (message !== "stop") {
+    void recover(message);
+    return;
+  }
+  clearInterval(tick);
   void (async () => {
     try {
       await member.stop();
+      await backfill?.stop();
     } finally {
       await Promise.all([store.close(), builder.close()]);
       port.close();

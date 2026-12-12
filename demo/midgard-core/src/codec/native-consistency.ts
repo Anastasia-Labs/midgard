@@ -9,7 +9,7 @@ import {
 import { MIDGARD_NATIVE_TX_VERSION } from "./native-constants.js";
 import {
   deriveMidgardNativeTxWitnessSetCompact,
-  encodeNativeTxWitnessSetCompactValue,
+  encodeMidgardNativeTxWitnessSetCompact,
 } from "./native-witness.js";
 
 const schemaMismatch = (message: string, detail: string): never => {
@@ -20,9 +20,10 @@ const schemaMismatch = (message: string, detail: string): never => {
   );
 };
 
-export const verifyMidgardNativeTxFullConsistency = (
+/** Verify all supplied commitments and return the checked witness bytes. */
+export const verifiedNativeTxWitnessSetCbor = (
   tx: MidgardNativeTxFull,
-): void => {
+): Buffer => {
   if (tx.version !== MIDGARD_NATIVE_TX_VERSION) {
     schemaMismatch("Unsupported Midgard native tx version", `${tx.version}`);
   }
@@ -53,13 +54,19 @@ export const verifyMidgardNativeTxFullConsistency = (
     );
   }
 
+  const witnessSetCompactCbor = encodeMidgardNativeTxWitnessSetCompact(
+    deriveMidgardNativeTxWitnessSetCompact(tx.witnessSet),
+  );
   ensureHashMatch(
     tx.compact.transactionWitnessSetHash,
-    encodeCbor(
-      encodeNativeTxWitnessSetCompactValue(
-        deriveMidgardNativeTxWitnessSetCompact(tx.witnessSet),
-      ),
-    ),
+    witnessSetCompactCbor,
     "transaction_compact.transaction_witness_set_hash",
   );
+  return witnessSetCompactCbor;
+};
+
+export const verifyMidgardNativeTxFullConsistency = (
+  tx: MidgardNativeTxFull,
+): void => {
+  verifiedNativeTxWitnessSetCbor(tx);
 };

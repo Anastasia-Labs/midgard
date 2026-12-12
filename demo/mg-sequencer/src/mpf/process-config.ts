@@ -80,8 +80,6 @@ export type ProcessMpfsConfig = {
   readonly baseLedger: Ledger;
   /** The native owner generation every commit builds its ledger root on. */
   readonly nativeMpf: NativeMpfBuildContext;
-  /** Transaction root values the planner already holds, by tx id hex. */
-  readonly precomputedTransactionRootValues?: ReadonlyMap<string, Buffer>;
   /** Admission-time validation certificates keyed by tx id hex. */
   readonly admittedValidationCerts?: ReadonlyMap<
     string,

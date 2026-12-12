@@ -27,7 +27,11 @@ export type DaBlockView = {
 const decoded = new WeakMap<Uint8Array, Promise<DaBlockView>>();
 
 const hex = (bytes: Uint8Array): string =>
-  Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString("hex");
+  Buffer.isBuffer(bytes)
+    ? bytes.toString("hex")
+    : Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString(
+        "hex",
+      );
 
 const lists = {
   withdrawal: "withdrawals",
