@@ -163,13 +163,43 @@ export const l2TxPeerForwarderFiber = Effect.gen(function* () {
     return fallbackClientPromise;
   };
 
+  // A signed frame names this deployment and protocol, not a destination.
+  // Lanes reading the same delta can share the encoding, compression and signature.
+  const prepareRequest = (protocolId: string, items: readonly Buffer[]) =>
+    Effect.tryPromise({
+      try: async () => {
+        const rawBody = encodePeerList(items);
+        let body: Buffer = rawBody;
+        let encoding:
+          | typeof PEER_ENCODING_IDENTITY
+          | typeof PEER_ENCODING_ZSTD = PEER_ENCODING_IDENTITY;
+        if (rawBody.length >= PEER_ZSTD_MIN_BYTES) {
+          const compressed = await zstdCompressAsync(rawBody);
+          if (compressed.length < rawBody.length) {
+            body = compressed;
+            encoding = PEER_ENCODING_ZSTD;
+          }
+        }
+        const requestFrame = encodeSignedPeerRequest(
+          signer,
+          protocolId,
+          deployment,
+          body,
+          encoding,
+        );
+        return { body, requestFrame };
+      },
+      catch: (cause) =>
+        new PeerRequestError(`${protocolId} encoding failed: ${String(cause)}`),
+    });
+
   const sendRequest = (
     lane: PeerLane,
     protocolId: string,
-    items: readonly Buffer[],
-    verifyAnswer: boolean,
+    request: ReturnType<typeof prepareRequest>,
   ) =>
     Effect.gen(function* () {
+      const { body, requestFrame } = yield* request;
       const sharedTransport = yield* Ref.get(globals.LIBP2P_NODE_TRANSPORT);
       if (
         sharedTransport !== undefined &&
@@ -179,25 +209,6 @@ export const l2TxPeerForwarderFiber = Effect.gen(function* () {
       }
       return yield* Effect.tryPromise({
         try: async () => {
-          const rawBody = encodePeerList(items);
-          let body: Buffer = rawBody;
-          let encoding:
-            | typeof PEER_ENCODING_IDENTITY
-            | typeof PEER_ENCODING_ZSTD = PEER_ENCODING_IDENTITY;
-          if (rawBody.length >= PEER_ZSTD_MIN_BYTES) {
-            const compressed = await zstdCompressAsync(rawBody);
-            if (compressed.length < rawBody.length) {
-              body = compressed;
-              encoding = PEER_ENCODING_ZSTD;
-            }
-          }
-          const requestFrame = encodeSignedPeerRequest(
-            signer,
-            protocolId,
-            deployment,
-            body,
-            encoding,
-          );
           const rawResponse =
             sharedTransport !== undefined
               ? await sharedTransport.request(
@@ -224,9 +235,15 @@ export const l2TxPeerForwarderFiber = Effect.gen(function* () {
           }
           return {
             answer: response.body,
-            answeredBy: verifyAnswer
-              ? verifyPeerAnswerEnvelope(response, protocolId, deployment, body)
-              : null,
+            answeredBy:
+              protocolId === inventoryProtocolId
+                ? verifyPeerAnswerEnvelope(
+                    response,
+                    protocolId,
+                    deployment,
+                    body,
+                  )
+                : null,
           };
         },
         catch: (cause) =>
@@ -236,12 +253,36 @@ export const l2TxPeerForwarderFiber = Effect.gen(function* () {
       });
     });
 
-  const sendTxs = (lane: PeerLane, txs: readonly Buffer[]) =>
-    Effect.forEach(
-      packBodies(txs),
-      (body) => sendRequest(lane, txsProtocolId, body, false),
-      { discard: true },
-    );
+  const readPage = (afterSeq: bigint) =>
+    Effect.gen(function* () {
+      const { txs, through } = yield* L2PeerShareDB.nativePendingAfter(
+        afterSeq,
+        pageSize,
+      );
+      const frames = yield* Effect.forEach(packBodies(txs), (body) =>
+        Effect.cached(prepareRequest(txsProtocolId, body)),
+      );
+      return { through, frames, full: txs.length === pageSize };
+    });
+
+  // Join only a read already in flight at this cursor and wake. A new
+  // admission or L1 advance must be able to observe a newer SQL snapshot.
+  const reads = new Map<string, ReturnType<typeof readPage>>();
+  const pageAfter = (wake: string, afterSeq: bigint) =>
+    Effect.gen(function* () {
+      const key = `${wake}:${afterSeq.toString()}`;
+      const existing = reads.get(key);
+      if (existing !== undefined) return yield* existing;
+      const read = yield* Effect.cached(readPage(afterSeq));
+      reads.set(key, read);
+      return yield* read.pipe(
+        Effect.ensuring(
+          Effect.sync(() => {
+            reads.delete(key);
+          }),
+        ),
+      );
+    });
 
   /** Records which operator the lane reaches and what it holds, or nothing. */
   const recordHeld = (
@@ -268,8 +309,7 @@ export const l2TxPeerForwarderFiber = Effect.gen(function* () {
         const { answer, answeredBy } = yield* sendRequest(
           lane,
           inventoryProtocolId,
-          page,
-          true,
+          prepareRequest(inventoryProtocolId, page),
         );
         const missing = yield* Effect.try({
           try: () => decodePeerList(answer, PEER_INVENTORY_MAX_IDS),
@@ -278,48 +318,45 @@ export const l2TxPeerForwarderFiber = Effect.gen(function* () {
         operator =
           operator === undefined || operator === answeredBy ? answeredBy : null;
         const missingHex = new Set(missing.map((id) => id.toString("hex")));
+        // The answer selects a subset. Local admission order determines
+        // which bodies to send so a child never overtakes its parent.
+        const requested: Buffer[] = [];
         for (const id of page) {
           const hex = id.toString("hex");
-          if (!missingHex.has(hex)) held.add(hex);
+          if (missingHex.has(hex)) requested.push(id);
+          else if (operator !== null) held.add(hex);
         }
-        const bytes = yield* L2PeerShareDB.pendingBytes(missing);
-        yield* sendTxs(
-          lane,
-          missing.flatMap((id) => bytes.get(id.toString("hex")) ?? []),
-        );
+        if (requested.length === 0) continue;
+        const bytes = yield* L2PeerShareDB.pendingBytes(requested);
+        for (const body of packBodies(bytes)) {
+          yield* sendRequest(
+            lane,
+            txsProtocolId,
+            prepareRequest(txsProtocolId, body),
+          );
+        }
       }
       lane.needsCatchUp = false;
       if (mark !== null && mark > lane.afterSeq) lane.afterSeq = mark;
       yield* recordHeld(lane, operator ?? undefined, held);
     });
 
-  const delta = (lane: PeerLane) =>
+  const attempt = (lane: PeerLane, wake: string) =>
     Effect.gen(function* () {
-      for (;;) {
-        const rows = yield* L2PeerShareDB.nativePendingAfter(
-          lane.afterSeq,
-          pageSize,
-        );
-        yield* sendTxs(
-          lane,
-          rows.map((row) => row.tx),
-        );
-        const last = rows.at(-1);
-        if (last !== undefined) lane.afterSeq = last.acceptSeq;
-        if (rows.length < pageSize) return;
-      }
-    });
-
-  const attempt = (lane: PeerLane) =>
-    Effect.gen(function* () {
-      if (!(yield* L2PeerShareDB.hasPending)) {
+      if (lane.needsCatchUp && !(yield* L2PeerShareDB.hasPending)) {
         lane.needsCatchUp = false;
         lane.failures = 0;
         yield* recordHeld(lane, lane.operator, undefined);
         return;
       }
       if (lane.needsCatchUp) yield* catchUp(lane);
-      yield* delta(lane);
+      for (;;) {
+        const page = yield* pageAfter(wake, lane.afterSeq);
+        for (const frame of page.frames)
+          yield* sendRequest(lane, txsProtocolId, frame);
+        lane.afterSeq = page.through;
+        if (!page.full) break;
+      }
       lane.failures = 0;
       if (lane.refused) {
         lane.refused = false;
@@ -371,7 +408,11 @@ export const l2TxPeerForwarderFiber = Effect.gen(function* () {
         const seenGeneration = yield* SubscriptionRef.get(
           globals.L2_PEER_FORWARD_GENERATION,
         );
-        if (lane.retryAt <= Date.now()) yield* attempt(lane);
+        if (lane.retryAt <= Date.now())
+          yield* attempt(
+            lane,
+            `${seenHead.toString()}:${seenGeneration.toString()}`,
+          );
         const wake = Stream.merge(
           globals.L1_HEAD_SEQUENCE.changes.pipe(
             Stream.filter((head) => head !== seenHead),

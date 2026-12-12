@@ -11,12 +11,6 @@ import { DatabaseError, sqlErrorToDatabaseError } from "./utils/common.js";
 import { byteaArray } from "./utils/statement-size.js";
 import * as Tx from "./utils/tx.js";
 
-export type PendingTx = {
-  readonly acceptSeq: bigint;
-  readonly txId: Buffer;
-  readonly tx: Buffer;
-};
-
 /**
  * Pending mempool txs this node accepted from its own users, after accept
  * sequence `afterSeq`, in accept order. A child always follows its parent,
@@ -25,22 +19,26 @@ export type PendingTx = {
 export const nativePendingAfter = (
   afterSeq: bigint,
   limit: number,
-): Effect.Effect<readonly PendingTx[], DatabaseError, Database> =>
+): Effect.Effect<
+  { readonly txs: readonly Buffer[]; readonly through: bigint },
+  DatabaseError,
+  Database
+> =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
-    const rows = yield* sql<{ seq: string; tx_id: Buffer; tx: Buffer }>`
-      SELECT accept_seq AS seq, ${sql(Tx.Columns.TX_ID)}, ${sql(Tx.Columns.TX)}
+    const rows = yield* sql<{ seq: string; tx: Buffer }>`
+      SELECT accept_seq AS seq, ${sql(Tx.Columns.TX)}
       FROM mempool
       WHERE submit_source = 'native'
         AND accept_seq > ${afterSeq.toString()}::bigint
         AND ${sql(INCLUDED_BY)} IS NULL
       ORDER BY accept_seq ASC
       LIMIT ${Math.max(1, Math.floor(limit))}`;
-    return rows.map((row) => ({
-      acceptSeq: BigInt(row.seq),
-      txId: row.tx_id,
-      tx: row.tx,
-    }));
+    const last = rows.at(-1);
+    return {
+      txs: rows.map((row) => row.tx),
+      through: last === undefined ? afterSeq : BigInt(last.seq),
+    };
   }).pipe(sqlErrorToDatabaseError("mempool", "Failed to read native txs"));
 
 /**
@@ -100,21 +98,30 @@ export const pendingIds: Effect.Effect<
   return rows.map((row) => row.tx_id);
 }).pipe(sqlErrorToDatabaseError("mempool", "Failed to read pending ids"));
 
-/** The bytes of the still-pending txs among `txIds`, by hex id. */
+/** Still-pending bodies in local offer order, including across table moves. */
 export const pendingBytes = (
   txIds: readonly Buffer[],
-): Effect.Effect<ReadonlyMap<string, Buffer>, DatabaseError, Database> =>
+): Effect.Effect<readonly Buffer[], DatabaseError, Database> =>
   Effect.gen(function* () {
-    if (txIds.length === 0) return new Map();
+    if (txIds.length === 0) return [];
     const sql = yield* SqlClient.SqlClient;
     const [first, second] = PENDING_TABLES;
+    // Bind the page once. PostgreSQL can push the filter into both tables.
     const rows = yield* sql<{ tx_id: Buffer; tx: Buffer }>`
-      SELECT ${sql(Tx.Columns.TX_ID)}, ${sql(Tx.Columns.TX)} FROM ${sql(first)}
-      WHERE ${sql(Tx.Columns.TX_ID)} = ANY(${byteaArray(sql, [...txIds])}::bytea[]) AND ${sql(INCLUDED_BY)} IS NULL
-      UNION ALL
-      SELECT ${sql(Tx.Columns.TX_ID)}, ${sql(Tx.Columns.TX)} FROM ${sql(second)}
-      WHERE ${sql(Tx.Columns.TX_ID)} = ANY(${byteaArray(sql, [...txIds])}::bytea[]) AND ${sql(INCLUDED_BY)} IS NULL`;
-    return new Map(rows.map((row) => [row.tx_id.toString("hex"), row.tx]));
+      SELECT tx_id, tx FROM (
+        SELECT tx_id, tx FROM ${sql(first)} WHERE ${sql(INCLUDED_BY)} IS NULL
+        UNION ALL
+        SELECT tx_id, tx FROM ${sql(second)} WHERE ${sql(INCLUDED_BY)} IS NULL
+      ) AS pending
+      WHERE tx_id = ANY(${byteaArray(sql, txIds)}::bytea[])`;
+    const byId = new Map<string, Buffer>();
+    for (const row of rows) byId.set(row.tx_id.toString("hex"), row.tx);
+    const bodies: Buffer[] = [];
+    for (const id of txIds) {
+      const tx = byId.get(id.toString("hex"));
+      if (tx !== undefined) bodies.push(tx);
+    }
+    return bodies;
   }).pipe(sqlErrorToDatabaseError("mempool", "Failed to read pending bytes"));
 
 type NonPendingOffer = { readonly tx_id: Buffer; readonly judged: boolean };

@@ -9,11 +9,22 @@
  * and with nothing pending no request is ever sent.
  */
 
+import { zstdDecompressSync } from "node:zlib";
+
 import { SqlClient } from "@effect/sql";
 import { Emulator, generateSeedPhrase, Lucid } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 
+import { createL2PeerStreamHandlers } from "../src/l2-peer/libp2p-handlers.js";
+import {
+  decodePeerList,
+  decodePeerRequestEnvelope,
+  encodePeerList,
+  encodePeerResponse,
+  PEER_ENCODING_ZSTD,
+  PEER_INVENTORY_MAX_IDS,
+} from "../src/l2-peer/protocol.js";
 import { successorHoldsAllPending } from "../src/l2-peer/successor-holds-pending.js";
 import { publishL1HeadChange } from "../src/services/l1-head-trigger.js";
 import { createPeerDatabase } from "./helpers/l2-peer-database.js";
@@ -22,6 +33,7 @@ import {
   buildTransfer,
   l2Output,
   operatorFromSeed,
+  PEER_TEST_DEPLOYMENT,
   PEER_TEST_INVENTORY_PROTOCOL,
   PEER_TEST_TXS_PROTOCOL,
   type PeerNode,
@@ -61,7 +73,7 @@ const startOp2 = async () => {
   return node;
 };
 
-const startOp1 = async (peer: PeerNode) => {
+const startOp1 = async (peer: Pick<PeerNode, "peerMultiaddr">) => {
   const node = await startShardNode({
     operator: op1,
     activeOperators: active,
@@ -84,6 +96,20 @@ const eventually = async (check: () => Promise<boolean>, what: string) => {
 
 const holds = async (node: PeerNode, txId: Buffer) =>
   (await node.admissions()).some((row) => row.tx_id.equals(txId));
+
+const submitChain = async (node: PeerNode) => {
+  const first = await buildTransfer(user, [funding], 10_000_000n, node.config);
+
+  expect((await submitTx(node.url, first.txCbor)).status).toBe(202);
+  await node.drain();
+  const [change] = (await node.spendable(user.address)).filter(
+    (utxo) => utxo.txHash === first.txIdHex,
+  );
+  const second = await buildTransfer(user, [change!], 5_000_000n, node.config);
+  expect((await submitTx(node.url, second.txCbor)).status).toBe(202);
+  await node.drain();
+  return { first, second };
+};
 
 describe("L2 transaction sharing between operators over libp2p", () => {
   it("sends nothing while nothing is pending", async () => {
@@ -137,30 +163,58 @@ describe("L2 transaction sharing between operators over libp2p", () => {
     expect(peer.received(PEER_TEST_TXS_PROTOCOL)).toBe(1);
   });
 
+  it("repairs a reordered inventory answer once per tx, parent first", async () => {
+    const repaired: Buffer[] = [];
+    let repairing = false;
+    const server = await startStandaloneL2PeerLibp2pServer({
+      handlers: createL2PeerStreamHandlers({
+        deploymentPolicyIdHex: PEER_TEST_DEPLOYMENT,
+        handleInventoryFrame: async (raw) => {
+          const ids = decodePeerList(
+            decodePeerRequestEnvelope(raw).body,
+            PEER_INVENTORY_MAX_IDS,
+          );
+          repairing = true;
+          return encodePeerResponse({
+            status: 200,
+            body: encodePeerList([ids[1]!, ids[0]!, ids[1]!]),
+          });
+        },
+        handleTxsFrame: async (raw) => {
+          if (repairing) {
+            const { body, encoding } = decodePeerRequestEnvelope(raw);
+            repaired.push(
+              ...decodePeerList(
+                encoding === PEER_ENCODING_ZSTD
+                  ? zstdDecompressSync(body)
+                  : body,
+                PEER_INVENTORY_MAX_IDS,
+              ),
+            );
+          }
+          return encodePeerResponse({ status: 200, body: Buffer.alloc(0) });
+        },
+      }),
+    });
+    cleanups.push(server.close);
+    const node = await startOp1({ peerMultiaddr: server.multiaddr });
+    const { first, second } = await submitChain(node);
+    await node.run(publishL1HeadChange(node.globals));
+    await eventually(async () => repaired.length >= 2, "the catch-up batch");
+    expect(repaired).toEqual([
+      Buffer.from(first.txCbor),
+      Buffer.from(second.txCbor),
+    ]);
+    expect(
+      await node.run(successorHoldsAllPending(node.globals, op2.keyHash)),
+    ).toBe(false);
+  });
+
   it("keeps admitting while the peer is down and delivers once it is back", async () => {
     const peer = await startOp2();
     const node = await startOp1(peer);
     await peer.stopServing();
-    const first = await buildTransfer(
-      user,
-      [funding],
-      10_000_000n,
-      node.config,
-    );
-
-    expect((await submitTx(node.url, first.txCbor)).status).toBe(202);
-    await node.drain();
-    const [change] = (await node.spendable(user.address)).filter(
-      (utxo) => utxo.txHash === first.txIdHex,
-    );
-    const second = await buildTransfer(
-      user,
-      [change!],
-      5_000_000n,
-      node.config,
-    );
-    expect((await submitTx(node.url, second.txCbor)).status).toBe(202);
-    await node.drain();
+    const { first, second } = await submitChain(node);
     expect(
       (await node.admissions()).map(({ tx_id, status }) => [tx_id, status]),
     ).toEqual([
