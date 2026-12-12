@@ -122,14 +122,20 @@ describe("connections", () => {
   });
 
   it("falls back to an older open connection when the newest closes, and announces again on it", async () => {
-    const [member, producer] = [await newPeer(), await newPeer()];
+    const [member, relay, producer] = [
+      await newPeer(),
+      await newPeer(),
+      await newPeer(),
+    ];
     const [m0] = await startCommittee(
       [member],
-      registryOf([member], [producer]),
+      registryOf([relay, member], [producer]),
     );
     const held = newBlob();
     m0.blobs.set(hex(held.id), held.bytes);
-    const p = await startTestPeer(producer, serves([]));
+    const source = await startTestPeer(producer, serves([]));
+    await source.connect(m0);
+    const p = await startTestPeer(relay, serves([]));
     await p.connect(m0);
     const second = await p.node.dial(multiaddr(m0.peer.address), {
       force: true,
@@ -140,5 +146,7 @@ describe("connections", () => {
     // It falls back to the first, and tells the peer again on it.
     await second.close();
     await until(() => p.haves.length === 3);
+    // A producer supplies blobs but has no inbound announcement protocol.
+    expect(source.haves).toEqual([]);
   });
 });

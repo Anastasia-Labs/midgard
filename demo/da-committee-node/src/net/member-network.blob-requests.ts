@@ -15,6 +15,7 @@ import {
 } from "@al-ft/midgard-da/blob-net";
 import type { Connection, Libp2p } from "@libp2p/interface";
 
+import type { DaPeerRegistry } from "../da/libp2p/DaPeerRegistry.js";
 import {
   type BlobCopyOwner,
   BlobRequestRules,
@@ -102,23 +103,19 @@ export type MemberBlobs = {
 
 /**
  * Serves `blob-have`, `blob-by-id` and `manifest-by-header` on every
- * connection. To each peer it announces, and makes the `blob-by-id` requests
- * the rules call for and backfill's `manifest-by-header` requests, on one
- * connection: the newest open one. Register before the node starts, so
- * that no connection opens without it.
+ * connection. Requests to each peer use its newest open connection.
+ * Only other members consume announcements. The producer only sends them.
+ * Register before the node starts so every connection is covered.
  */
 export const exchangeMemberBlobs = async (
   node: Libp2p,
   deploymentFingerprint: string,
   clock: MemberNetworkClock,
-  options: MemberBlobOptions,
+  options: MemberBlobOptions & { readonly registry: DaPeerRegistry },
 ): Promise<MemberBlobs & { stop(): void }> => {
   const rules = new BlobRequestRules();
   // The connection in use to each peer, for `blob-have` and requests.
-  const current = new Map<
-    string,
-    { readonly connection: Connection; readonly sender: DaBlobHaveSender }
-  >();
+  const current = new Map<string, Connection>();
   // Each connection keeps its `blob-have` sender for its life: the peer
   // resets a second `blob-have` stream on a connection, and a connection is
   // in use again when a newer one closes before it.
@@ -133,7 +130,7 @@ export const exchangeMemberBlobs = async (
     const controller = new AbortController();
     requests.set(request, controller);
     void requestDaBlob(
-      current.get(peer)!.connection,
+      current.get(peer)!,
       deploymentFingerprint,
       blobId,
       controller.signal,
@@ -176,7 +173,7 @@ export const exchangeMemberBlobs = async (
         requests.get(action.request)!.abort();
         requests.delete(action.request);
       } else if (action.kind === "announce") {
-        current.get(action.peer)!.sender.announce(action.blobIds);
+        senders.get(current.get(action.peer)!)?.announce(action.blobIds);
       } else if (action.kind === "landed_file") {
         tell.push(() => {
           landed!.onFile(Buffer.from(action.blobId));
@@ -211,12 +208,18 @@ export const exchangeMemberBlobs = async (
 
   const adopt = (connection: Connection) => {
     const peer = connection.remotePeer.toString();
-    const sender =
-      senders.get(connection) ??
-      openDaBlobHaveSender(connection, deploymentFingerprint);
-    senders.set(connection, sender);
-    current.set(peer, { connection, sender });
-    apply(rules.connected(peer, options.heldBlobIds(), clock.now()));
+    current.set(peer, connection);
+    const member =
+      options.registry.getByPeerId(peer)?.signerIndex !== undefined;
+    if (member && !senders.has(connection)) {
+      senders.set(
+        connection,
+        openDaBlobHaveSender(connection, deploymentFingerprint),
+      );
+    }
+    apply(
+      rules.connected(peer, member ? options.heldBlobIds() : [], clock.now()),
+    );
   };
   node.addEventListener("connection:open", ({ detail: connection }) => {
     if (stopped) {
@@ -234,7 +237,7 @@ export const exchangeMemberBlobs = async (
   });
   node.addEventListener("connection:close", ({ detail: connection }) => {
     const peer = connection.remotePeer.toString();
-    if (stopped || current.get(peer)?.connection !== connection) {
+    if (stopped || current.get(peer) !== connection) {
       return;
     }
     current.delete(peer);
@@ -305,7 +308,7 @@ export const exchangeMemberBlobs = async (
         controller.abort();
       }, DA_READER_REQUEST_LIMIT_MS);
       return requestDaManifest(
-        open.connection,
+        open,
         deploymentFingerprint,
         headerHash,
         controller.signal,

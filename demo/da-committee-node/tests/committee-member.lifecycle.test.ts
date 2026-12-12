@@ -33,7 +33,12 @@ import {
   storePath,
 } from "./helpers/held-blocks.js";
 import { notify, topic, until } from "./helpers/member-network-waits.js";
-import { hex, newPeer, registryOf } from "./helpers/member-networks.js";
+import {
+  hex,
+  newPeer,
+  type Peer,
+  registryOf,
+} from "./helpers/member-networks.js";
 import { startTestProducer } from "./helpers/test-producer.js";
 
 /** A member on real libp2p with its own database, check workers and
@@ -50,8 +55,7 @@ const ENTRIES_PER_BLOB = 3;
  * reads of every block at once would pass one block's files. */
 const SAME_BLOBS_BLOCKS = 8;
 
-/** Producers a seat's registry admits: each start of its member, or a later
- * connection, takes one not used before. */
+/** Each start of a seat uses a fresh producer connection. */
 const PRODUCERS_PER_SEAT = 2;
 
 let stops: (() => Promise<unknown>)[] = [];
@@ -68,17 +72,17 @@ beforeAll(() => ledgerEd25519SignatureReady());
 
 /** A seat, a way to start a member on it that a producer not used before
  * then reaches, so that no connection outlives a member's stop, and a way to
- * connect another such producer to a running member. */
-const oneSeat = async () => {
+ * connect a peer to the running member. */
+const oneSeat = async (...otherMembers: Peer[]) => {
   const seat = await newSeat(await newPeer(), 0);
   stops.push(() => closeBuilder(seat.builder));
   const producerPeers = await Promise.all(
     Array.from({ length: PRODUCERS_PER_SEAT }, () => newPeer()),
   );
-  const registry = registryOf([seat.peer], producerPeers);
+  const registry = registryOf([seat.peer, ...otherMembers], producerPeers);
   let used = 0;
-  const connect = async (running: RunningMember) => {
-    const producer = await startTestProducer(producerPeers[used++]!);
+  const connect = async (running: RunningMember, peer: Peer) => {
+    const producer = await startTestProducer(peer);
     stops.push(() => producer.stop());
     await producer.connect([reachable(running)]);
     return producer;
@@ -86,7 +90,10 @@ const oneSeat = async () => {
   const start = async (options: Parameters<typeof startMember>[2] = {}) => {
     const running = await startMember(seat, registry, options);
     stops.push(() => running.member.stop());
-    return { ...running, producer: await connect(running) };
+    return {
+      ...running,
+      producer: await connect(running, producerPeers[used++]!),
+    };
   };
   return { seat, start, connect };
 };
@@ -321,7 +328,8 @@ describe("a committee member", () => {
   it(
     "still tells a new connection of a held block's blobs after that block's manifest arrives again",
     async () => {
-      const { start, connect } = await oneSeat();
+      const returningMember = await newPeer();
+      const { start, connect } = await oneSeat(returningMember);
       const running = await start();
       const { held, producer } = running;
       const again = (await oneBlobHeader())(2_000n);
@@ -336,7 +344,7 @@ describe("a committee member", () => {
       await producer.manifest(again.header, again.blobs);
       await untilAttested(producer, again, 2);
       await until(() => held.unheld.includes(ids[0]!));
-      const later = await connect(running);
+      const later = await connect(running, returningMember);
       const told = () => later.haves.flat().map(hex);
       await until(() => told().includes(ids[1]!));
 
