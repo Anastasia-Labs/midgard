@@ -208,7 +208,7 @@ describe("mg-node soft-feed partial prefix rebase, memory budget, and conflict c
     expect(prom).toContain("soft_feed_lag_ms ");
   });
 
-  it("enforces maxSoftBytes budget atomically and clears on partial-rebase withdrawal conflicts", async () => {
+  const fixture = () => {
     const op = makeOperatorSigner();
     const out = encodeMidgardTxOutput({
       address: BOB_ADDR_BYTES,
@@ -228,90 +228,99 @@ describe("mg-node soft-feed partial prefix rebase, memory budget, and conflict c
       };
     };
 
-    const tightOverlay = new MgNodeSoftOverlay({ maxSoftBytes: 2_500 });
     const ctx = {
       hubOraclePolicyId: HUB_ORACLE_POLICY_ID,
       landedTipHeaderHash: PARENT_1_HEX,
       activeOperatorKey: op.operatorKeyHash,
     };
-    const b1 = await signAndEncodeSoftFeedBatch(
-      {
-        hubOraclePolicyId: POLICY_BUF,
-        parentHeaderHash: Buffer.from(PARENT_1_HEX, "hex"),
-        seq: 1n,
-        publishedAtMs: BigInt(Date.now()),
-        txs: [mkTx(1)],
-      },
-      op.signer,
-    );
-    const v1 = await verifyAndDecodeSoftFeedBatch(b1.wire, {
-      expectedHubOraclePolicyId: HUB_ORACLE_POLICY_ID,
-    });
-    expect(v1.ok).toBe(true);
-    if (v1.ok) {
-      expect(tightOverlay.applyVerifiedBatch(v1, ctx).accepted).toBe(true);
-    }
-
-    const b2 = await signAndEncodeSoftFeedBatch(
-      {
-        hubOraclePolicyId: POLICY_BUF,
-        parentHeaderHash: Buffer.from(PARENT_1_HEX, "hex"),
-        seq: 2n,
-        publishedAtMs: BigInt(Date.now()),
-        txs: [mkTx(2), mkTx(3)],
-      },
-      op.signer,
-    );
-    const v2 = await verifyAndDecodeSoftFeedBatch(b2.wire, {
-      expectedHubOraclePolicyId: HUB_ORACLE_POLICY_ID,
-    });
-    expect(v2.ok).toBe(true);
-    if (v2.ok) {
-      expect(tightOverlay.applyVerifiedBatch(v2, ctx)).toEqual({
-        accepted: false,
-        reason: "overlay_memory_budget_exceeded",
+    const apply = async (
+      overlay: MgNodeSoftOverlay,
+      seq: bigint,
+      txs: SoftFeedTxDelta[],
+    ) => {
+      const { wire } = await signAndEncodeSoftFeedBatch(
+        {
+          hubOraclePolicyId: POLICY_BUF,
+          parentHeaderHash: Buffer.from(PARENT_1_HEX, "hex"),
+          seq,
+          publishedAtMs: BigInt(Date.now()),
+          txs,
+        },
+        op.signer,
+      );
+      const batch = await verifyAndDecodeSoftFeedBatch(wire, {
+        expectedHubOraclePolicyId: ctx.hubOraclePolicyId,
+        expectedActiveOperatorKey: ctx.activeOperatorKey,
+        expectedParentHeaderHash: ctx.landedTipHeaderHash,
       });
-    }
-    expect(tightOverlay.stats().overlayTxs).toBe(1);
-    expect(tightOverlay.stats().droppedBatches).toBe(1);
+      if (!batch.ok) throw new Error(batch.reason);
+      return overlay.applyVerifiedBatch(batch, ctx);
+    };
+    return { apply, mkTx };
+  };
 
-    const conflictOverlay = new MgNodeSoftOverlay();
-    const tx1 = mkTx(10);
-    const conflictingInput = makeOutRef(makeTxId(99_999).toString("hex"), 0);
-    const tx2 = mkTx(11, conflictingInput);
-    const cBatch = await signAndEncodeSoftFeedBatch(
-      {
-        hubOraclePolicyId: POLICY_BUF,
-        parentHeaderHash: Buffer.from(PARENT_1_HEX, "hex"),
-        seq: 1n,
-        publishedAtMs: BigInt(Date.now()),
-        txs: [tx1, tx2],
-      },
-      op.signer,
-    );
-    const cv = await verifyAndDecodeSoftFeedBatch(cBatch.wire, {
-      expectedHubOraclePolicyId: HUB_ORACLE_POLICY_ID,
+  it("refuses a whole batch when it would exceed maxSoftBytes", async () => {
+    const { apply, mkTx } = fixture();
+    const overlay = new MgNodeSoftOverlay({ maxSoftBytes: 2_500 });
+    expect((await apply(overlay, 1n, [mkTx(1)])).accepted).toBe(true);
+    expect(await apply(overlay, 2n, [mkTx(2), mkTx(3)])).toEqual({
+      accepted: false,
+      reason: "overlay_memory_budget_exceeded",
     });
-    expect(cv.ok).toBe(true);
-    if (cv.ok) {
-      expect(conflictOverlay.applyVerifiedBatch(cv, ctx).accepted).toBe(true);
+    expect(overlay.stats()).toMatchObject({ overlayTxs: 1, droppedBatches: 1 });
+  });
+
+  it("preserves only a complete prefix with no conflicting spend and a live output for the suffix", async () => {
+    const { apply, mkTx } = fixture();
+    const first = mkTx(10);
+    const child = mkTx(11, first.producedOutputs[0]!.outRef);
+    const other = mkTx(12);
+    const cross = child.producedOutputs[0]!.outRef;
+    const suffix = mkTx(13, cross);
+    const conflict = makeOutRef(makeTxId(99_999).toString("hex"), 0);
+    const txs = [
+      first,
+      child,
+      other,
+      { ...suffix, spentOutRefs: [cross, conflict] },
+    ];
+    const id = (tx: SoftFeedTxDelta) => tx.txId.toString("hex");
+    const block = {
+      headerHash: PARENT_2_HEX,
+      prevHeaderHash: PARENT_1_HEX,
+      txIds: [first, other, child].map(id),
+      spent: [first, other].map((tx) => tx.spentOutRefs[0]!.toString("hex")),
+      producedOutRefs: [other, child].map((tx) =>
+        tx.producedOutputs[0]!.outRef.toString("hex"),
+      ),
+    };
+    const rebase = async (changes: Partial<typeof block>) => {
+      const overlay = new MgNodeSoftOverlay();
+      expect((await apply(overlay, 1n, txs)).accepted).toBe(true);
+      const result = overlay.rebaseOnLandedBlock({ ...block, ...changes });
+      return { overlay, result };
+    };
+    const { overlay, result } = await rebase({});
+    expect(result).toEqual({
+      action: "rebased_partial",
+      evictedTxs: 3,
+      remainingTxs: 1,
+    });
+    expect(overlay.isSpent(cross.toString("hex"))).toBe(true);
+    expect(overlay.stats().overlaySpentOutRefs).toBe(2);
+    for (const changes of [
+      { txIds: [first, other, other].map(id) },
+      { txIds: [first, suffix, child].map(id) },
+      { producedOutRefs: [block.producedOutRefs[0]!] },
+      { spent: [...block.spent, conflict.toString("hex")] },
+    ]) {
+      const cleared = await rebase(changes);
+      expect(cleared.result).toEqual({
+        action: "cleared",
+        evictedTxs: 4,
+        remainingTxs: 0,
+      });
+      expect(cleared.overlay.active).toBe(false);
     }
-    expect(
-      conflictOverlay.rebaseOnLandedBlock({
-        headerHash: PARENT_2_HEX,
-        prevHeaderHash: PARENT_1_HEX,
-        txIds: [tx1.txId.toString("hex")],
-        spent: [
-          tx1.spentOutRefs[0]!.toString("hex"),
-          conflictingInput.toString("hex"),
-        ],
-        producedOutRefs: [tx1.producedOutputs[0]!.outRef.toString("hex")],
-      }),
-    ).toEqual({
-      action: "cleared",
-      evictedTxs: 2,
-      remainingTxs: 0,
-    });
-    expect(conflictOverlay.active).toBe(false);
   });
 });

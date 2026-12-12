@@ -13,9 +13,10 @@ import {
   DEFAULT_MAX_SOFT_TXS,
   formatSoftOverlayPrometheusMetrics,
   type LandedBlockRebaseInput,
+  landedOutputsCover,
+  matchesSoftPrefix,
   type MgNodeSoftOverlayOptions,
   type OrderedSoftTxRecord,
-  planLandedBlockRebase,
   producedRowBytes,
   type SoftFeedApplyResult,
   type SoftFeedRejectReason,
@@ -195,62 +196,66 @@ export class MgNodeSoftOverlay {
     if (block.headerHash === this.parentHeaderHash) {
       return { action: "noop", evictedTxs: 0, remainingTxs: prevCount };
     }
+    this.rebasedBlocks += 1;
+    const prefixLen = block.txIds.length;
+    const discard = (): SoftOverlayRebaseResult => {
+      this.clear();
+      return { action: "cleared", evictedTxs: prevCount, remainingTxs: 0 };
+    };
     if (
       block.prevHeaderHash !== this.parentHeaderHash ||
-      block.txIds.length === 0
-    ) {
-      this.rebasedBlocks += 1;
-      this.clear();
-      return { action: "cleared", evictedTxs: prevCount, remainingTxs: 0 };
-    }
+      prefixLen === 0 ||
+      prefixLen >= prevCount ||
+      !matchesSoftPrefix(block.txIds, this.txOrder, this.txOrderHead)
+    )
+      return discard();
 
-    const plan = planLandedBlockRebase({
-      block,
-      txOrder: this.txOrder,
-      txOrderHead: this.txOrderHead,
-      softTxCount: prevCount,
-      spent: this.spent,
-      produced: this.produced,
-    });
-    if (plan.kind === "clear") {
-      this.rebasedBlocks += 1;
-      this.clear();
-      return { action: "cleared", evictedTxs: prevCount, remainingTxs: 0 };
-    }
-
-    const { prefixLen, producedLookup } = plan;
-    for (let i = 0; i < prefixLen; i += 1) {
-      const idx = this.txOrderHead + i;
-      const rec = this.txOrder[idx]!;
-      this.txOrder[idx] = undefined;
-      if (this.softTxs.delete(rec.txIdHex)) {
-        this.overlayBytes -= rec.txBytes;
-      }
-      for (const refHex of rec.spentHexes) {
-        if (this.spent.delete(refHex)) {
+    // Eviction is synchronous. Any conflict discards the entire overlay,
+    // so check the surviving spends directly instead of indexing the prefix.
+    const end = this.txOrderHead + prefixLen;
+    const consumed = new Set<string>();
+    for (let i = this.txOrderHead; i < end; i++) {
+      const rec = this.txOrder[i]!;
+      this.softTxs.delete(rec.txIdHex);
+      this.overlayBytes -= rec.txBytes;
+      for (const ref of rec.spentHexes) {
+        if (this.spent.delete(ref))
           this.overlayBytes -= SPENT_OUTREF_OVERHEAD_BYTES;
-        }
       }
-      for (const refHex of rec.producedHexes) {
-        const prevRow = this.produced.get(refHex);
-        if (prevRow !== undefined) {
-          this.deleteProducedRow(refHex, prevRow);
-        } else if (producedLookup.has(refHex) && !this.spent.has(refHex)) {
-          this.spent.add(refHex);
-          this.overlayBytes += SPENT_OUTREF_OVERHEAD_BYTES;
-        }
+      for (const ref of rec.producedHexes) {
+        const row = this.produced.get(ref);
+        if (row === undefined) consumed.add(ref);
+        else this.deleteProducedRow(ref, row);
       }
     }
+    for (const ref of block.spent) {
+      if (this.spent.has(ref)) return discard();
+    }
 
-    this.txOrderHead += prefixLen;
-    if (this.txOrderHead * 2 >= this.txOrder.length) {
-      this.txOrder = this.txOrder.slice(this.txOrderHead);
+    // Remove intra-prefix spends. Every remaining consumed output must
+    // now be live on chain and hidden by a spend in the soft suffix.
+    for (let i = this.txOrderHead; consumed.size > 0 && i < end; i++) {
+      for (const ref of this.txOrder[i]!.spentHexes) consumed.delete(ref);
+    }
+    if (consumed.size > 0) {
+      if (!landedOutputsCover(block.producedOutRefs, consumed))
+        return discard();
+      const before = this.spent.size;
+      for (const ref of consumed) this.spent.add(ref);
+      this.overlayBytes +=
+        (this.spent.size - before) * SPENT_OUTREF_OVERHEAD_BYTES;
+    }
+
+    if (end * 2 >= this.txOrder.length) {
+      this.txOrder = this.txOrder.slice(end);
       this.txOrderHead = 0;
+    } else {
+      this.txOrder.fill(undefined, this.txOrderHead, end);
+      this.txOrderHead = end;
     }
     this.parentHeaderHash = block.headerHash;
     this.lastSeq = 0n;
     this.overlayBytes = Math.max(0, this.overlayBytes);
-    this.rebasedBlocks += 1;
     this.partialRebases += 1;
     this.emitMetrics();
     return {

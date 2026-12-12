@@ -270,73 +270,36 @@ export const formatSoftOverlayPrometheusMetrics = (
     "",
   ].join("\n");
 
-export type PartialRebasePlan =
-  | Readonly<{ kind: "clear" }>
-  | Readonly<{
-      kind: "partial";
-      prefixLen: number;
-      producedLookup: ReadonlyMap<string, unknown> | ReadonlySet<string>;
-    }>;
-
-/**
- * Determines whether a landed block cleanly covers a strict non-empty prefix of
- * `txOrder` with zero conflicts against remaining soft txs.
- */
-export const planLandedBlockRebase = (
-  input: Readonly<{
-    block: LandedBlockRebaseInput;
-    txOrder: readonly (OrderedSoftTxRecord | undefined)[];
-    txOrderHead: number;
-    softTxCount: number;
-    spent: ReadonlySet<string>;
-    produced: ReadonlyMap<string, LiveUtxoRow>;
-  }>,
-): PartialRebasePlan => {
-  const { block, txOrder, txOrderHead, softTxCount, spent, produced } = input;
-  if (block.txIds.length >= softTxCount) return { kind: "clear" };
-  const landedTxSet = new Set(block.txIds);
-  let prefixLen = 0;
-  while (txOrderHead + prefixLen < txOrder.length) {
-    const rec = txOrder[txOrderHead + prefixLen]!;
-    if (!landedTxSet.has(rec.txIdHex)) break;
-    prefixLen += 1;
-  }
-  if (
-    prefixLen === 0 ||
-    prefixLen !== landedTxSet.size ||
-    prefixLen !== block.txIds.length
-  ) {
-    return { kind: "clear" };
-  }
-
-  const evictedSpent = new Set<string>();
-  for (let i = 0; i < prefixLen; i += 1) {
-    for (const refHex of txOrder[txOrderHead + i]!.spentHexes) {
-      evictedSpent.add(refHex);
+/** A landed block can permute a prefix, but cannot skip or repeat a soft tx. */
+export const matchesSoftPrefix = (
+  ids: readonly string[],
+  order: readonly (OrderedSoftTxRecord | undefined)[],
+  head: number,
+): boolean => {
+  // The overlay records each tx id once. Ordered landings need no index.
+  for (let i = 0; i < ids.length; i++) {
+    if (ids[i] === order[head + i]!.txIdHex) continue;
+    const remaining = new Set(ids.slice(i));
+    for (let j = i; j < ids.length; j++) {
+      if (!remaining.delete(order[head + j]!.txIdHex)) return false;
     }
+    return true;
   }
-  for (const refHex of block.spent) {
-    if (spent.has(refHex) && !evictedSpent.has(refHex)) {
-      return { kind: "clear" };
-    }
-  }
+  return true;
+};
 
-  const producedLookup: ReadonlyMap<string, unknown> | ReadonlySet<string> =
-    Array.isArray(block.producedOutRefs)
-      ? new Set(block.producedOutRefs)
-      : (block.producedOutRefs as
-          | ReadonlyMap<string, unknown>
-          | ReadonlySet<string>);
-  for (let i = 0; i < prefixLen; i += 1) {
-    for (const refHex of txOrder[txOrderHead + i]!.producedHexes) {
-      if (
-        !produced.has(refHex) &&
-        !evictedSpent.has(refHex) &&
-        !producedLookup.has(refHex)
-      ) {
-        return { kind: "clear" };
-      }
-    }
+/** The sync worker transfers an array. Index only the cross-boundary spends. */
+export const landedOutputsCover = (
+  outputs: LandedBlockRebaseInput["producedOutRefs"],
+  refs: ReadonlySet<string>,
+): boolean => {
+  if ("has" in outputs) {
+    for (const ref of refs) if (!outputs.has(ref)) return false;
+    return true;
   }
-  return { kind: "partial", prefixLen, producedLookup };
+  const missing = new Set(refs);
+  for (const output of outputs) {
+    if (missing.delete(output) && missing.size === 0) return true;
+  }
+  return missing.size === 0;
 };
