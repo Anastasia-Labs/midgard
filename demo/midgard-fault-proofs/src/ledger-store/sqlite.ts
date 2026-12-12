@@ -131,14 +131,14 @@ export const resolveSqliteCachePragmas = (
   };
 };
 
-/** Builds the SQLite `PRAGMA` statements for cache size, temp store, and mmap. */
+/** Builds the SQLite `PRAGMA` statements for cache size and mmap. */
 export const buildSqliteCachePragmaSql = (
   options: SqliteCachePragmaOptions = {},
 ): string => {
   const { cacheSizeKib, mmapSizeBytes } = resolveSqliteCachePragmas(options);
   return mmapSizeBytes > 0
-    ? `PRAGMA cache_size = ${cacheSizeKib}; PRAGMA temp_store = MEMORY; PRAGMA mmap_size = ${mmapSizeBytes};`
-    : `PRAGMA cache_size = ${cacheSizeKib}; PRAGMA temp_store = MEMORY;`;
+    ? `PRAGMA cache_size = ${cacheSizeKib}; PRAGMA mmap_size = ${mmapSizeBytes};`
+    : `PRAGMA cache_size = ${cacheSizeKib};`;
 };
 
 export type OpenSqliteLedgerStorageOptions = Readonly<{
@@ -175,6 +175,7 @@ export const openSqliteLedgerStorage = (
       PRAGMA journal_mode = WAL;
       PRAGMA synchronous = FULL;
       PRAGMA busy_timeout = 5000;
+      PRAGMA temp_store = MEMORY;
       ${cachePragmas}
       ${SCHEMA}
     `);

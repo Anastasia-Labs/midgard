@@ -34,7 +34,8 @@ import {
   ensureProjectionSchemaUpgrades,
   HEAD_LEVEL_RANK,
   isReplicaHeadLevel,
-  type LiveUtxoRow,
+  LIVE_UTXO_COLUMNS,
+  LIVE_UTXO_INDEX,
   PROJECTION_CORE_DDL,
   PROJECTION_SCHEMA_VERSION,
   RETAINED_DA_BLOBS_DDL,
@@ -47,7 +48,6 @@ import {
   type ProjectedTxStatusRow,
   type ProjectedWithdrawalRow,
   type ProjectionTip,
-  toBuffer,
 } from "./types.js";
 import {
   prepareWriteStmts,
@@ -112,12 +112,14 @@ export class MgNodeProjectionStore {
       mmapSizeBytes: options.mmapSizeBytes,
       inMemory: this.isMemory,
     });
+    // Building a snapshot's address index may sort millions of outrefs.
+    const tempStore = this.isMemory ? "MEMORY" : "FILE";
     const walPragmas = this.isMemory
       ? ""
       : `PRAGMA wal_autocheckpoint = 0; PRAGMA journal_size_limit = ${PROJECTION_WAL_JOURNAL_SIZE_LIMIT_BYTES};`;
     this.db = new DatabaseSync(options.path);
     this.db.exec(
-      `PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA busy_timeout = 5000; ${walPragmas} ${cachePragmas}`,
+      `PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA busy_timeout = 5000; PRAGMA temp_store = ${tempStore}; ${walPragmas} ${cachePragmas}`,
     );
     this.db.exec(PROJECTION_CORE_DDL);
     ensureProjectionSchemaUpgrades(this.db);
@@ -135,7 +137,7 @@ export class MgNodeProjectionStore {
     this.db.close();
   }
 
-  private inTransaction<T>(fn: () => T): T {
+  private beginWrite(): void {
     // Checkpoint before the next write. A maintenance failure after COMMIT
     // would cause the replay driver to retry an already durable delta.
     if (
@@ -146,6 +148,10 @@ export class MgNodeProjectionStore {
       this.walDirtyRows = 0;
     }
     this.db.exec("BEGIN IMMEDIATE");
+  }
+
+  private inTransaction<T>(fn: () => T): T {
+    this.beginWrite();
     try {
       const result = fn();
       this.db.exec("COMMIT");
@@ -177,38 +183,45 @@ export class MgNodeProjectionStore {
   async applySnapshotBootstrap(
     event: ReplicaSnapshotBootstrapEvent,
   ): Promise<void> {
-    const entries: LiveUtxoRow[] = [];
-    const addrCache = new Map<string, string>();
-    for await (const entry of event.ledger.entries()) {
-      const outputCbor = toBuffer(entry.output);
-      entries.push({
-        outref: toBuffer(entry.outRef),
-        address: extractOutputAddressFast(outputCbor, addrCache),
-        outputCbor,
-      });
-    }
-    entries.sort((a, b) => Buffer.compare(a.outref, b.outref));
     const anchor: ProjectionTip = {
       headerHash: event.headerHash,
       utxosRoot: event.utxosRoot,
       headLevel: event.headLevel,
       seq: 0,
     };
-    this.inTransaction(() => {
+    // Keep the live projection readable until the entire stream succeeds.
+    // Stage on disk with the writer so a snapshot cannot exhaust the JS heap.
+    let rows = 0;
+    this.beginWrite();
+    try {
+      this.db.exec(`CREATE TABLE snapshot_utxos ${LIVE_UTXO_COLUMNS}`);
+      const insert = this.db.prepare(
+        "INSERT INTO snapshot_utxos VALUES (?, ?, ?)",
+      );
+      const addrCache = new Map<string, string>();
+      for await (const { outRef, output } of event.ledger.entries()) {
+        insert.run(outRef, extractOutputAddressFast(output, addrCache), output);
+        rows += 1;
+      }
       this.db.exec(
-        "DELETE FROM live_utxos; DELETE FROM block_undo; DELETE FROM landed_blocks; DELETE FROM tx_inclusions; DELETE FROM block_deposits; DELETE FROM block_withdrawals; DELETE FROM retained_da_blobs;",
+        "DROP TABLE live_utxos; DELETE FROM block_undo; DELETE FROM landed_blocks; DELETE FROM tx_inclusions; DELETE FROM block_deposits; DELETE FROM block_withdrawals; DELETE FROM retained_da_blobs;",
       );
       if (this.indexHistory) this.db.exec("DELETE FROM address_history;");
-      bulkUpsertUtxos(this.bulkStmts, this.stmts.upsertUtxo, entries);
+      this.db.exec(`ALTER TABLE snapshot_utxos RENAME TO live_utxos;
+        ${LIVE_UTXO_INDEX}`);
       this.stmts.setMeta.run("anchor_header_hash", anchor.headerHash);
       this.stmts.setMeta.run("anchor_utxos_root", anchor.utxosRoot);
       this.stmts.setMeta.run("anchor_head_level", anchor.headLevel);
       this.setTipMeta(anchor);
-    });
+      this.db.exec("COMMIT");
+    } catch (error) {
+      this.db.exec("ROLLBACK");
+      throw error;
+    }
     this.queries.setCachedAnchor(anchor);
     this.queries.setCachedTip(anchor);
     this.queries.invalidateMergedMmrCache();
-    this.walDirtyRows += entries.length;
+    this.walDirtyRows += rows;
   }
 
   applyBlock(block: ProjectionBlock): void {

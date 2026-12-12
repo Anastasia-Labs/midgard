@@ -447,7 +447,7 @@ describe("SQLite WAL projection reader under concurrent worker writes", () => {
       store.db.prepare("PRAGMA mmap_size").get() as { mmap_size: number }
     ).mmap_size;
     expect(cacheSize).toBe(-131_072);
-    expect(tempStore).toBe(2); // MEMORY
+    expect(tempStore).toBe(1); // Disk-backed snapshot index sort
     expect(mmapSize).toBe(256 * 1024 * 1024);
 
     // Invalid SQLite cache env fails before creating/leaking handles.

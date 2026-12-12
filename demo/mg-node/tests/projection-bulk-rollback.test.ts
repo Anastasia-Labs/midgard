@@ -17,6 +17,7 @@ import { encodeHeaderCbor } from "@al-ft/midgard-sdk/core";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { PROJECTION_BULK_CHUNK_ROWS } from "../src/projection/bulk-write.js";
+import { MgNodeProjectionReader } from "../src/projection/reader.js";
 import {
   decodeUndoRows,
   encodeUndoRows,
@@ -93,22 +94,58 @@ describe("MgNodeProjectionStore multi-chunk bulk write & rollback integrity", ()
       seedEntries.push({ outRef, output });
     }
 
-    // Bootstrap >64 live UTxOs via extractOutputAddressFast + bulkUpsertUtxos.
+    // A long import can fail after another process has started serving the old tip.
     const anchorHash = "aa".repeat(28);
     const anchorRoot = "11".repeat(32);
-    await store.applySnapshotBootstrap({
-      headerHash: anchorHash,
-      utxosRoot: anchorRoot,
-      headLevel: "final",
-      ledger: {
-        root: anchorRoot,
-        entries: async function* () {
-          for (const entry of seedEntries) yield entry;
-        },
-      } as unknown as Parameters<
-        MgNodeProjectionStore["applySnapshotBootstrap"]
-      >[0]["ledger"],
+    const reader = new MgNodeProjectionReader({
+      path: join(dir, "projection.sqlite"),
     });
+    cleanups.push(() => reader.close());
+    const aliceRows = () =>
+      reader.querySpendableUtxosByAddress({ address: ALICE_ADDR, limit: 200 })
+        .rows;
+    const bootstrap = (
+      headerHash: string,
+      utxosRoot: string,
+      entries: () => AsyncIterable<(typeof seedEntries)[number]>,
+    ) =>
+      store.applySnapshotBootstrap({
+        headerHash,
+        utxosRoot,
+        headLevel: "final",
+        ledger: { root: utxosRoot, entries } as Parameters<
+          MgNodeProjectionStore["applySnapshotBootstrap"]
+        >[0]["ledger"],
+      });
+    const oldHash = "bb".repeat(28);
+    await bootstrap(oldHash, "22".repeat(32), async function* () {
+      yield seedEntries[0]!;
+    });
+    reader.refreshMeta();
+    expect(aliceRows()).toHaveLength(1);
+    await expect(
+      bootstrap(anchorHash, anchorRoot, async function* () {
+        yield* seedEntries;
+        expect(aliceRows()).toHaveLength(1);
+        throw new Error("snapshot stream interrupted");
+      }),
+    ).rejects.toThrow("snapshot stream interrupted");
+    expect(store.tip()?.headerHash).toBe(oldHash);
+    expect(
+      store.querySpendableUtxosByAddress({ address: ALICE_ADDR, limit: 200 })
+        .rows,
+    ).toHaveLength(1);
+    await bootstrap(anchorHash, anchorRoot, async function* () {
+      yield* seedEntries;
+    });
+    reader.refreshMeta();
+    expect(reader.tip()?.headerHash).toBe(anchorHash);
+    expect(aliceRows().map(({ outref }) => outref)).toEqual(
+      seedEntries
+        .filter(({ output }) => output.equals(aliceOut))
+        .map(({ outRef }) => outRef)
+        .sort(Buffer.compare),
+    );
 
     const dumpLiveUtxos = () =>
       (

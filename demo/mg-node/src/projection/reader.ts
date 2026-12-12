@@ -86,7 +86,7 @@ export class MgNodeProjectionReader implements MgNodeProjectionReadView {
     });
     this.db = new DatabaseSync(options.path);
     this.db.exec(
-      `PRAGMA busy_timeout = 5000; PRAGMA query_only = ON; ${cachePragmas}`,
+      `PRAGMA busy_timeout = 5000; PRAGMA query_only = ON; PRAGMA temp_store = MEMORY; ${cachePragmas}`,
     );
     this.queries = new MgNodeProjectionQueries(this.db, {
       indexHistory: this.indexHistory,

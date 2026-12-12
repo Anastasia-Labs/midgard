@@ -51,19 +51,22 @@ export const decodeRecentBlockCursor = (
   };
 };
 
+export const LIVE_UTXO_COLUMNS = `(
+  outref BLOB PRIMARY KEY,
+  address TEXT NOT NULL,
+  output_cbor BLOB NOT NULL
+)`;
+export const LIVE_UTXO_INDEX = `CREATE INDEX IF NOT EXISTS idx_live_utxos_address_outref
+  ON live_utxos (address, outref);`;
+
 export const PROJECTION_CORE_DDL = `
 CREATE TABLE IF NOT EXISTS projection_meta (
   key TEXT PRIMARY KEY,
   value TEXT NOT NULL
 );
 
-CREATE TABLE IF NOT EXISTS live_utxos (
-  outref BLOB PRIMARY KEY,
-  address TEXT NOT NULL,
-  output_cbor BLOB NOT NULL
-);
-CREATE INDEX IF NOT EXISTS idx_live_utxos_address_outref
-  ON live_utxos (address, outref);
+CREATE TABLE IF NOT EXISTS live_utxos ${LIVE_UTXO_COLUMNS};
+${LIVE_UTXO_INDEX}
 
 CREATE TABLE IF NOT EXISTS block_undo (
   header_hash BLOB PRIMARY KEY,
