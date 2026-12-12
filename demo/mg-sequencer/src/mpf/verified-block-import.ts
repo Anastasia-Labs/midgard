@@ -36,6 +36,8 @@ export type ImportedBlockReplayContext = Omit<
  * carries it), so a touched out-ref the parent holds is either spent or
  * unchanged, and in neither set. The two never share an out-ref. */
 export type LedgerDelta = Readonly<{
+  /** Outrefs touched by replay but absent from the net delta. */
+  transientOutrefs?: readonly Buffer[];
   spent: readonly Buffer[];
   produced: readonly LedgerRows.MinimalEntry[];
 }>;
@@ -342,13 +344,17 @@ export const verifyAndImportBlock = (
       l1SlotConfig: input.l1SlotConfig,
     });
     const changes = new Map<string, Buffer | null>();
+    const transient = new Set<string>();
     const replayed = yield* replayBlockEvents({
       ...input,
       view,
       replayUserEvent: (event) => passThrough(input.replayUserEvent(event)),
       verifyForcedSource: (source) =>
         passThrough(input.verifyForcedSource(source)),
-      committedVerdicts: collector.committedVerdicts,
+      committedVerdicts: {
+        ...collector.committedVerdicts,
+        onUnchangedOutRef: (key) => transient.add(key),
+      },
       onReplayedEvent: ({ mutations }) => {
         for (const { key, output, wasPresent } of mutations) {
           // An outstanding removal came from the parent. An outstanding
@@ -356,8 +362,10 @@ export const verifyAndImportBlock = (
           const previous = changes.get(key);
           const inParent =
             previous === undefined ? wasPresent : previous === null;
-          if (inParent === (output !== null)) changes.delete(key);
-          else changes.set(key, output);
+          if (inParent === (output !== null)) {
+            changes.delete(key);
+            transient.add(key);
+          } else changes.set(key, output);
         }
       },
     });
@@ -369,6 +377,7 @@ export const verifyAndImportBlock = (
       headerHash: input.headerHash,
       after: replayed,
       ...ledgerDelta(changes),
+      transientOutrefs: [...transient].map((key) => Buffer.from(key, "hex")),
       scriptChecks: collector.result(),
     };
   }).pipe(

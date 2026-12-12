@@ -334,6 +334,7 @@ CREATE TABLE public.node_landed_blocks (
     deposit_ids bytea[] NOT NULL,
     withdrawals jsonb NOT NULL,
     forced_ids bytea[] NOT NULL,
+    transient_outrefs bytea[],
     processed_at timestamp with time zone DEFAULT now() NOT NULL,
     CONSTRAINT node_landed_blocks_header_hash_check CHECK ((octet_length(header_hash) = 28)),
     CONSTRAINT node_landed_blocks_kind_check CHECK ((kind = ANY (ARRAY['own'::text, 'foreign'::text]))),

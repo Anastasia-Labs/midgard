@@ -110,6 +110,7 @@ describe("foreign landed blocks on the node's ledger store", () => {
         // exactly what the kept ledger after it holds.
         const [row] = yield* retrieveRows;
         expect(row!.spent.map(hexOf)).toEqual([hexOf(block.spent.outref)]);
+        expect(row!.transientOutrefs).toEqual([]);
         const kept = yield* Effect.promise(async () => {
           const after = await store.at(block.header.utxosRoot);
           const entries: string[] = [];

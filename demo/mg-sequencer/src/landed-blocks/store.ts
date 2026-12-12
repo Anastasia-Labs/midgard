@@ -48,6 +48,8 @@ export type LandedBlockHead = Readonly<{
 export type LandedBlockRow = LandedBlockHead &
   Readonly<{
     spent: readonly Buffer[];
+    /** Verified foreign replay also covers these outrefs outside the net delta. */
+    transientOutrefs?: readonly Buffer[];
     produced: readonly Ledger.MinimalEntry[];
     depositIds: readonly Buffer[];
     withdrawals: readonly WithdrawalMembership[];
@@ -82,6 +84,7 @@ type RawHead = {
 
 type RawArrays = {
   spent: unknown;
+  transient_outrefs?: unknown;
   produced_outrefs: unknown;
   produced_outputs: unknown;
   deposit_ids: unknown;
@@ -124,6 +127,9 @@ const decodeArrays = (row: RawArrays) => {
   const outputs = buffers(row.produced_outputs);
   return {
     spent: buffers(row.spent),
+    ...(row.transient_outrefs == null
+      ? {}
+      : { transientOutrefs: buffers(row.transient_outrefs) }),
     produced: outRefs.map((outref, index) => ({
       outref,
       output: outputs[index]!,
@@ -281,7 +287,7 @@ export const rowsOf = <Head extends LandedBlockHead>(heads: readonly Head[]) =>
         (SELECT string_agg(encode(ref, 'hex'), ',' ORDER BY n)
           FROM unnest(b.spent) WITH ORDINALITY AS inputs(ref, n)) AS spent,
         produced_outrefs, produced_outputs,
-        deposit_ids, withdrawals, forced_ids, tx_ids
+        deposit_ids, withdrawals, forced_ids, tx_ids, transient_outrefs
       FROM node_landed_blocks b
       CROSS JOIN LATERAL (
         SELECT string_agg(encode(o.outref, 'hex'), ',' ORDER BY o.ordinal) AS produced_outrefs,
@@ -316,14 +322,15 @@ export const insertRow = (row: LandedBlockRow) =>
       INSERT INTO node_landed_blocks (header_hash, parent_header_hash,
         parent_utxos_root, utxos_root, kind, state, applied, spent,
         deposit_ids, withdrawals,
-        forced_ids)
+        forced_ids, transient_outrefs)
       VALUES (${Buffer.from(row.headerHash, "hex")},
         ${Buffer.from(row.parentHeaderHash, "hex")}, ${row.parentUtxosRoot},
         ${row.utxosRoot}, ${row.kind}, ${row.state}, ${row.applied},
         ${byteaArrayLiteral(row.spent)}::bytea[],
         ${byteaArrayLiteral(row.depositIds)}::bytea[],
         CAST(${JSON.stringify(row.withdrawals)} AS TEXT)::jsonb,
-        ${byteaArrayLiteral(row.forcedIds)}::bytea[])
+        ${byteaArrayLiteral(row.forcedIds)}::bytea[],
+        ${row.transientOutrefs === undefined ? null : byteaArrayLiteral(row.transientOutrefs)}::bytea[])
       ON CONFLICT (header_hash) DO NOTHING
       RETURNING header_hash
       ), members AS (

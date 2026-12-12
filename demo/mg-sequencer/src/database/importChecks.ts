@@ -30,6 +30,7 @@ import type {
   ImportBlockChecks,
   ImportCheckContext,
 } from "../mpf/verified-block-import.js";
+import { byteaArrayLiteral } from "./follower-schema.js";
 import { sqlErrorToDatabaseError } from "./utils/common.js";
 
 export const tableName = "node_import_checks";
@@ -133,29 +134,32 @@ export const recordChecks = (
       slot_zero_slot: context.l1SlotConfig.zeroSlot,
       slot_length: context.l1SlotConfig.slotLength,
     })} ON CONFLICT (header_hash) DO NOTHING`;
-    const rows = block.checks.map((check) => ({
-      header_hash: header,
-      tx_id: check.transactionId,
-      block_position: check.position,
-      deadline_ms: deadlineMs,
-      state: "pending",
-      tx_cbor: check.transactionCbor,
-      runs: check.runs,
-      budget_cpu: check.cpu.toString(),
-      run_bytes: check.runBytes,
-      script_hashes: Buffer.concat(check.scriptHashes),
-    }));
-    for (const batch of batches(rows, (row) => row.tx_cbor.byteLength))
-      yield* sql`INSERT INTO node_import_checks ${sql.insert(batch)}
-        ON CONFLICT (header_hash, tx_id) DO NOTHING`;
-    const outputs = [...block.outputs].map(([outRef, output]) => ({
-      header_hash: header,
-      out_ref: Buffer.from(outRef, "hex"),
-      output,
-    }));
-    for (const batch of batches(outputs, (row) => row.output.byteLength))
-      yield* sql`INSERT INTO node_import_check_outputs ${sql.insert(batch)}
-        ON CONFLICT (header_hash, out_ref) DO NOTHING`;
+    const pg = sql as PgClient;
+    for (const batch of batches(
+      block.checks,
+      (check) => check.transactionCbor.byteLength,
+    ))
+      yield* sql`INSERT INTO node_import_checks
+        (header_hash, deadline_ms, state, tx_id, block_position, tx_cbor,
+          runs, budget_cpu, run_bytes, script_hashes)
+        SELECT ${header}, ${deadlineMs}, 'pending', * FROM unnest(
+          ${byteaArrayLiteral(batch.map((check) => check.transactionId))}::bytea[],
+          ${pg.array(batch.map((check) => check.position))}::int[],
+          ${byteaArrayLiteral(batch.map((check) => check.transactionCbor))}::bytea[],
+          ${pg.array(batch.map((check) => check.runs))}::int[],
+          ${pg.array(batch.map((check) => check.cpu.toString()))}::numeric[],
+          ${pg.array(batch.map((check) => check.runBytes))}::bigint[],
+          ${byteaArrayLiteral(batch.map((check) => Buffer.concat(check.scriptHashes)))}::bytea[]
+        ) ON CONFLICT (header_hash, tx_id) DO NOTHING`;
+    for (const batch of batches(
+      [...block.outputs],
+      ([, output]) => output.byteLength,
+    ))
+      yield* sql`INSERT INTO node_import_check_outputs (header_hash, out_ref, output)
+        SELECT ${header}, * FROM unnest(
+          ${byteaArrayLiteral(batch.map(([ref]) => Buffer.from(ref, "hex")))}::bytea[],
+          ${byteaArrayLiteral(batch.map(([, output]) => output))}::bytea[]
+        ) ON CONFLICT (header_hash, out_ref) DO NOTHING`;
   }).pipe(sqlErrorToDatabaseError(tableName, "Failed to record import checks"));
 
 /** Removes every entry of the blocks `headerHashes` (their removal). */

@@ -179,6 +179,34 @@ describe("inclusion marks on the pending tables", { concurrent: false }, () => {
     expect(await run(globals, rowsOf(heads.reverse()))).toEqual([empty, first]);
   });
 
+  it("removes an admitted output spent inside a foreign block and restores it on rollback", async () => {
+    const native = freshNative();
+    const globals = await processOf(native);
+    await seedFrontier(globals);
+    const parent = nativeTx(51, [E0.outref], 1);
+    const transient = parent.produced[0]!.outref;
+    const child = nativeTx(52, [transient], 2);
+    await run(globals, admitPending([parent]));
+    await processLanded(globals, {
+      headerHash: FOREIGN,
+      txIds: [parent.id, child.id],
+      transientOutrefs: [transient],
+      produced: child.produced,
+    });
+    const [block] = await run(globals, retrieveRows);
+    expect(block!.transientOutrefs).toEqual([transient]);
+    expect(await run(globals, MempoolTxDeltasDB.deleteOrphans)).toBe(1);
+    const applied = await attempt(globals);
+    expect(applied.hold).toBeUndefined();
+    expect(applied.working).toEqual([hex(child.produced[0]!.outref)]);
+    const left = await run(globals, retrieveRows);
+    await sqlRun(globals, () => rollBackRows(left, []));
+    const reopened = await attempt(globals);
+    expect(reopened.hold).toBeUndefined();
+    expect(reopened.working).toEqual([hex(transient)]);
+    expect(await pendingPage(globals)).toEqual([hex(parent.id)]);
+  });
+
   it("rebuilds rolled-back transactions from their bytes after a delta sweep", async () => {
     // frontier (E0) -> own block O (E0 -> E1, includes b and d); a spends
     // E1. O is rolled back; foreign Z (E0 -> E3) lands on the frontier

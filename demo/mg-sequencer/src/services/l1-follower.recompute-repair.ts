@@ -72,7 +72,7 @@ export const followerRepair =
   (on: RebaseTarget | undefined) =>
     Effect.gen(function* () {
       const { plan, found } = input;
-      const keys = new Set<string>();
+      const reread = new Set<string>();
       let keyed = input.keyed;
       const ingest = (dead: PendingBlockFinalizationsDB.DeadHeaders) =>
         Effect.gen(function* () {
@@ -90,7 +90,7 @@ export const followerRepair =
               ),
             );
           for (const outRef of outcome.ingestion.spendableRestored)
-            keys.add(outRef.toString("hex"));
+            reread.add(outRef.toString("hex"));
           if (outcome.ingestion.orphans > 0) keyed = false;
           return outcome.ingestion;
         });
@@ -115,8 +115,7 @@ export const followerRepair =
         yield* describeHeld;
         return { outcome: undefined, changes: undefined };
       }
-      const rebased = yield* rebaseSql(on);
-      for (const key of rebased.keys) keys.add(key);
+      const { ledger, keys, depositOutRefs, ...outcome } = yield* rebaseSql(on);
       if ((yield* deleteUnheldOrphans(dead)) > 0) {
         keyed = false;
         yield* ingest(dead);
@@ -133,14 +132,20 @@ export const followerRepair =
       // ones are projected again at once, for the next block to carry.
       found.heldOrphans = (yield* ingest(dead)).orphans;
       yield* describeHeld;
+      if (!keyed) return { outcome, changes: undefined };
+      // The rebuild owns these maps and wrote the exact ordinary outputs.
+      // Only deposits can change visibility during settlement or ingestion.
+      // Check their final spendability together with any restored outrefs.
+      for (const key of depositOutRefs) reread.add(key);
+      for (const key of reread) {
+        keys.add(key);
+        ledger.delete(key);
+      }
+      for (const [key, output] of yield* MempoolLedgerDB.spendableAt(reread))
+        ledger.set(key, output);
       return {
-        outcome: rebased,
-        changes: keyed
-          ? ({
-              keys,
-              spendable: yield* MempoolLedgerDB.spendableAt(keys),
-            } satisfies DurableChanges)
-          : undefined,
+        outcome,
+        changes: { keys, spendable: ledger } satisfies DurableChanges,
       };
     });
 

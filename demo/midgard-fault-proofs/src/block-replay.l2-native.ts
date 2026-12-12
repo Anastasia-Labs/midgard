@@ -95,6 +95,7 @@ export const applyOverlayStepDelta = (
   overlay: Map<string, Buffer>,
   deletedOutRefs: Iterable<string | Buffer>,
   insertedEntries: Iterable<readonly [string | Uint8Array, Uint8Array]>,
+  onUnchangedOutRef?: (key: string) => void,
 ): {
   readonly mutations: readonly LedgerMutation[];
   readonly applied: readonly AppliedLedgerChange[];
@@ -115,6 +116,7 @@ export const applyOverlayStepDelta = (
   for (const [outRef, { ref, output: now }] of after) {
     const was = overlay.get(outRef);
     if (now === undefined ? was === undefined : was?.equals(now) === true) {
+      onUnchangedOutRef?.(outRef);
       continue;
     }
     const key = typeof ref === "string" ? Buffer.from(ref, "hex") : ref;
@@ -359,6 +361,7 @@ export const replayContiguousL2StepsNative = (args: {
           overlay,
           stepDelta.deletedOutRefs,
           stepDelta.insertedUtxos,
+          input.committedVerdicts?.onUnchangedOutRef,
         );
         const priorFees = runningFees;
         runningFees = priorFees + verdict.fee;

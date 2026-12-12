@@ -9,6 +9,7 @@ import { Cause, Effect, Exit } from "effect";
 import { beforeAll, describe, expect, it } from "vitest";
 
 import { isReplayLocalFault, replayBlockEvents } from "../src/block-replay.js";
+import { applyOverlayStepDelta } from "../src/block-replay.l2-native.js";
 import {
   createLedgerStore,
   createMemoryLedgerStorage,
@@ -35,6 +36,23 @@ const parent = Array.from({ length: 8 }, (_, index) =>
   fundedEntry(0x21 + index),
 );
 const p = (index: number) => parent[index]!.outRef;
+
+it("reports a normal transaction’s unchanged outref without editing the authenticated ledger", () => {
+  const { outRef, output } = parent[0]!;
+  const key = outRef.toString("hex");
+  const overlay = new Map([[key, output]]);
+  const touched: string[] = [];
+  const result = applyOverlayStepDelta(
+    overlay,
+    [outRef],
+    [[Buffer.from(outRef), Buffer.from(output)]],
+    (ref) => touched.push(ref),
+  );
+  expect(touched).toEqual([key]);
+  expect(result.mutations).toEqual([]);
+  expect(result.applied).toEqual([]);
+  expect(overlay.get(key)).toEqual(output);
+});
 
 const admitted = (entries: readonly LedgerEntry[], root: string) =>
   createLedgerStore(createMemoryLedgerStorage()).admit(entries, root);

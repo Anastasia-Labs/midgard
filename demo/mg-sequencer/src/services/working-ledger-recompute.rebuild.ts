@@ -163,14 +163,18 @@ const ledgerRow = (
 
 export type WorkingLedgerRebuild = Readonly<{
   /** The rebuilt working ledger at the keys it read, by hex outref. */
-  ledger: ReadonlyMap<string, Buffer>;
+  ledger: Map<string, Buffer>;
+  /** Surviving outrefs whose spendability still depends on the deposit. */
+  depositOutRefs: readonly string[];
   /** The keys it read and wrote (hex outrefs): `K`. */
-  keys: ReadonlySet<string>;
+  keys: Set<string>;
   rejectedTxIds: readonly Buffer[];
 }>;
 
 /** A step's delta: the outputs it spends and the ones it produces. */
 export type StepDelta = Readonly<{
+  /** A landed step has its immutable, ordered outputs in SQL. */
+  row?: { readonly headerHash: string };
   spent: readonly Buffer[];
   produced: readonly Ledger.MinimalEntry[];
 }>;
@@ -220,6 +224,12 @@ export const rebuildWorkingLedger = (input: {
     // A step settles every key it edits. Only keys unchanged by the steps
     // need a point read at the preceding root.
     const prior = new Set(keys);
+    const landed = input.steps.flatMap((step) =>
+      step.row === undefined ? [] : [Buffer.from(step.row.headerHash, "hex")],
+    );
+    // Deposits, pending suffix, removed rows and live journal outputs can
+    // override a landed value. Keep their full provenance comparison.
+    const compare = new Set(keys);
     const ledger = new Map<string, Buffer>();
     for (const step of input.steps) {
       for (const outRef of step.spent) {
@@ -232,6 +242,7 @@ export const rebuildWorkingLedger = (input: {
         const key = hex(entry.outref);
         prior.delete(key);
         keys.add(key);
+        if (step.row === undefined) compare.add(key);
         ledger.set(key, entry.output);
       }
     }
@@ -262,11 +273,22 @@ export const rebuildWorkingLedger = (input: {
     }
     for (const [key, output] of outsideOutputs) ledger.set(key, output);
     const rejected = replayPending(ledger, pending);
+    // A surviving landed output needs no write when its working value
+    // already matches and has no event provenance. Any disagreement
+    // across steps puts the key on the normal path with its final value.
+    if (landed.length > 0) {
+      const differences = yield* sql<{ outref: Buffer }>`
+        SELECT o.outref FROM node_landed_outputs o
+        LEFT JOIN mempool_ledger w USING (outref)
+        WHERE o.header_hash = ANY(${byteaArrayLiteral(landed)}::bytea[])
+          AND (w.output IS DISTINCT FROM o.output OR w.source_event_id IS NOT NULL)`;
+      for (const { outref } of differences) compare.add(hex(outref));
+    }
     const working = yield* rowsAt(
       (outRefs) => sql<WorkingRow>`
         SELECT outref, tx_id, output, source_event_id
         FROM mempool_ledger WHERE outref = ANY(${byteaArrayLiteral(outRefs)}::bytea[])`,
-      ledger.keys(),
+      [...compare].filter((key) => ledger.has(key)),
     );
     // An output's ledger ids: its deposit's, else its pending producer's,
     // else the working row's it keeps, else the confirmed row's.
@@ -283,11 +305,12 @@ export const rebuildWorkingLedger = (input: {
         });
     for (const [key, value] of deposits) known.set(key, value);
     const changed: LedgerRow[] = [];
-    const present = new Set<string>();
+    const present = new Map<string, string>();
     for (const [outRef, output] of ledger) {
+      if (!compare.has(outRef)) continue;
       const provenance = known.get(outRef);
       if (provenance?.sourceEventId != null)
-        present.add(hex(provenance.sourceEventId));
+        present.set(hex(provenance.sourceEventId), outRef);
       const current = working.get(outRef);
       if (
         current !== undefined &&
@@ -324,5 +347,10 @@ export const rebuildWorkingLedger = (input: {
     yield* DepositsDB.markConsumedByEventIds(
       outside.filter((id) => !present.has(hex(id))),
     );
-    return { ledger, keys, rejectedTxIds } satisfies WorkingLedgerRebuild;
+    return {
+      ledger,
+      keys,
+      depositOutRefs: [...present.values()],
+      rejectedTxIds,
+    } satisfies WorkingLedgerRebuild;
   });

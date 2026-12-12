@@ -365,6 +365,7 @@ export const replayContiguousL2Steps = (args: {
         overlay,
         replay.statePatch.deletedOutRefs,
         replay.statePatch.upsertedOutRefs,
+        committed?.onUnchangedOutRef,
       );
       const priorFees = runningFees;
       runningFees = priorFees + fee;

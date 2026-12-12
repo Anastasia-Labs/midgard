@@ -150,6 +150,8 @@ export type BlockReplayContext = {
     onScriptSummary?: (summary: CommittedScriptSummary) => void;
     onScriptRun: (run: MidgardCommittedScriptRun) => void;
     onTransaction: (transaction: CommittedTransaction) => void;
+    /** A normal transaction touched this outref without changing its value. */
+    onUnchangedOutRef?: (key: string) => void;
   }>;
   readonly verifyForcedSource: (input: {
     readonly source: SDKDa.DaPayloadEntry;

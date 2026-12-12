@@ -424,6 +424,7 @@ export const foreignBlockReplayer = (deps: {
         after: imported.after,
         spent: imported.spent,
         produced: imported.produced,
+        transientOutrefs: imported.transientOutrefs,
         depositIds: block.deposits.map(([key]) => Buffer.from(key, "hex")),
         withdrawals: memberships,
         forcedIds: block.forced_transactions.map(([key]) =>

@@ -280,6 +280,7 @@ const newRow = <R>(
         applied: false,
         spent: replayed.spent,
         produced: replayed.produced,
+        transientOutrefs: replayed.transientOutrefs,
         depositIds: replayed.depositIds,
         withdrawals: replayed.withdrawals,
         forcedIds: replayed.forcedIds,

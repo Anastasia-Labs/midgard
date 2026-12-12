@@ -247,10 +247,19 @@ export const rebaseSql = (target: RebaseTarget) =>
         : yield* markLateArrivals(
             target.prefix.headers.map((row) => row.headerHash),
           );
+    // A verified normal tx's ID binds both the spent and produced keys.
+    // Replay retains the keys missing from its net edits, including outputs
+    // consumed inside the block. Own journals and late prefix admissions
+    // still need the admission delta.
     const included = yield* admittedTxKeys(
       chained
-        .filter((row) => !row.applied)
-        .flatMap((row) => row.txIds)
+        .flatMap((row) => {
+          if (row.applied) return [];
+          if (row.kind !== "foreign" || row.transientOutrefs === undefined)
+            return row.txIds;
+          for (const ref of row.transientOutrefs) keys.add(ref.toString("hex"));
+          return [];
+        })
         .concat(late),
     );
     for (const key of included) keys.add(key);
