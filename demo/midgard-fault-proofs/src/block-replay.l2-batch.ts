@@ -4,14 +4,10 @@
  *
  * 1. Parallel stateless pre-validation (CBOR decode, consensus limits,
  *    committed source leaf, Phase A + libsodium Ed25519)
- *    with the native validator or worker threads (`prevalidateL2Transactions`).
- * 2. One batched `ledger.read(...)` of every pre-state out-ref referenced or
- *    touched by the run, followed by sequential Phase B over an O(1) in-memory
- *    overlay (eliminating per-tx JS MPF trie walks).
- * 3. Batched `ledger.applySteps(...)` (up to 8,192
- *    steps) verifying every intermediate `post_utxos_root`, transition CBOR,
- *    and event-to-step mapping in exact step order, with time-budgeted event
- *    loop yields so HTTP servers never starve.
+ *    with the native validator or worker threads.
+ * 2. Batched pre-state reads and ordered validation on a ledger overlay.
+ * 3. Apply the mutations in bounded batches. Verify every intermediate root,
+ *    transition and event-to-step mapping in order, yielding between checks.
  */
 import type * as SDK from "@al-ft/midgard-sdk/core";
 import type * as SDKDa from "@al-ft/midgard-sdk/da";
@@ -50,10 +46,11 @@ import type {
   LedgerMutation,
 } from "./ledger-store/index.js";
 
-// Charge the per-event op count (4 bytes) and its returned root (32), even for
-// an empty step. Each op adds a 7-byte header and a 38-byte ledger key.
-// This bounds 8 MiB to 233,016 steps and 186,413 ops before output bytes.
-const MPF_BATCH_BYTES = 8 * 1024 * 1024;
+// The initial native apply partitions independent subtrees. Incremental
+// applies are serial. Keep a typical 150k block (44 MiB of mutations) in
+// that first apply. Bound larger runs by buffered bytes. The ledger engines
+// chunk native requests independently at their event and operation limits.
+const MPF_BATCH_BYTES = 64 * 1024 * 1024;
 const YIELD_BUDGET_MS = 8;
 
 export type DecodedReplayStep = Readonly<{
