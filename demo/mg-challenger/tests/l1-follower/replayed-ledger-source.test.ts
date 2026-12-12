@@ -152,7 +152,20 @@ it("reads the historical confirmed state at depth k+1 while a newer merge is rev
   try {
     await forward(genesisInitTx());
     await forward(commitTx(queueState(chain, D)!, D));
-    await forward(commitTx(queueState(chain, D)!, D));
+    const landed = await source.readCanonicalState();
+    expect(landed?.queue[0]?.headLevel).toBe("landed");
+    expect(await source.readCanonicalState()).toBe(landed);
+    expect(Object.isFrozen(landed?.queue[0]?.header)).toBe(true);
+
+    const parent = chain.tip.point;
+    const append = chain.forward([commitTx(queueState(chain, D)!, D)]).event;
+    await applyAll(store, [append]);
+    const promoted = await source.readCanonicalState();
+    expect(promoted?.queue[0]?.headLevel).toBe("safe");
+    // The same block after a rewind belongs to a new generation.
+    expect((await store.rewind(parent)).kind).toBe("rewound");
+    await applyAll(store, [append]);
+    expect(await source.readCanonicalState()).not.toBe(promoted);
     const first = await merge();
     const second = await merge();
     for (let i = 0; i < K - 2; i++) await forward();
@@ -162,8 +175,10 @@ it("reads the historical confirmed state at depth k+1 while a newer merge is rev
       GENESIS.headerHash,
     );
     await forward();
+    const beforePrune = await source.readCanonicalState();
     await store.prune();
     const atBoundary = await source.readCanonicalState();
+    expect(atBoundary).not.toBe(beforePrune);
     expect(atBoundary?.finalAnchor).toEqual(first);
     expect(atBoundary?.confirmed.headerHash).toBe(second.headerHash);
     expect(atBoundary?.confirmed.isFinal).toBe(false);

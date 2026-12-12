@@ -1,20 +1,25 @@
+import { isDeepStrictEqual } from "node:util";
+
 import { type L1SlotConfig } from "@al-ft/midgard-core/l1-slot-config";
 import type { DaChallengeStatus, DaReader } from "@al-ft/midgard-da";
 import { retainedPayloadReplaySource } from "@al-ft/midgard-fault-proofs/retained-payload-replay-source";
 import type { RetainedDaPayloadSource } from "@al-ft/midgard-fault-proofs/transition-trace/fetch";
 import {
   depth as blockDepth,
+  type Cursor,
   type FactStore,
   heightAtDepth,
   isFinal as isFinalDepth,
   isSafe as isSafeDepth,
   type SqlTx,
+  tipIn,
 } from "@al-ft/midgard-l1-follower";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKDa from "@al-ft/midgard-sdk/da";
 import { Data } from "@lucid-evolution/lucid";
 
 import type { WatcherLedgerSnapshotPeer } from "./da/ledger-snapshot-fetch.js";
+import { deepFreeze } from "./l1-follower/observation.memo.js";
 import type { WatcherFollowerReplaySource } from "./l1-follower/replay-source.js";
 import { WATCHER_QUEUE_OUTPUTS_TABLE } from "./l1-follower/tables.js";
 import { readWatcherQueueView } from "./l1-follower/view.js";
@@ -115,16 +120,22 @@ export const createFollowerReplicaChainSource = (
     return retained.envelopeAt(headerHash)!;
   };
 
+  // DA retries can poll the same cursor many times. Only reuse the decoded
+  // queue at that exact point, rewind generation and prune boundary.
+  let last: { cursor: Cursor; state: ReplicaCanonicalChainState } | undefined;
   const readCanonicalState = async (): Promise<
     ReplicaCanonicalChainState | undefined
   > =>
     await input.store.transaction("read", async (tx) => {
-      const cursor = (
-        await tx.query("SELECT slot, height FROM l1_follower_cursor")
-      )[0];
-      if (cursor === undefined) return undefined;
-      const tipSlot = Number(cursor.slot as number | string);
-      const tipHeight = Number(cursor.height as number | string);
+      const cursor = await tipIn(tx, input.store.dialect);
+      if (last !== undefined && isDeepStrictEqual(last.cursor, cursor))
+        return last.state;
+      last = undefined;
+      if (cursor === null) return undefined;
+      const {
+        height: tipHeight,
+        point: { slot: tipSlot },
+      } = cursor;
 
       const view = await readWatcherQueueView(tx, tipSlot);
       if (!view.healthy) return undefined;
@@ -165,7 +176,7 @@ export const createFollowerReplicaChainSource = (
         };
       });
 
-      return {
+      const state = deepFreeze({
         tipHeight,
         tipSlot,
         confirmed: {
@@ -176,7 +187,9 @@ export const createFollowerReplicaChainSource = (
         },
         ...(finalAnchor === undefined ? {} : { finalAnchor }),
         queue,
-      };
+      });
+      last = { cursor, state };
+      return state;
     });
 
   return Object.freeze({

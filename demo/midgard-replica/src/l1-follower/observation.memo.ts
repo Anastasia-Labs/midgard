@@ -52,7 +52,7 @@ export const anchoredDepth = (
 ): string =>
   (tipHeight - anchorHeight + 1 >= releaseDepth ? releaseDepth : 1).toString();
 
-const deepFreeze = <T>(value: T): T => {
+export const deepFreeze = <T>(value: T): T => {
   if (value === null || typeof value !== "object") return value;
   if (!Object.isFrozen(value)) {
     if (Array.isArray(value)) {
