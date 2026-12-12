@@ -9,7 +9,7 @@ use super::{
     META_DURABLE_ROOT, META_MIN_RETAINED_EPOCH, META_NEXT_EPOCH, META_RECOVERY_PREFIX,
     META_TIP_EPOCH, ROOT_FLAG_CANONICAL, ROOT_FLAG_STAGED,
 };
-use crate::{hashing::path_nibbles, Hash, Node, EMPTY_ROOT};
+use crate::{Hash, Node, EMPTY_ROOT};
 
 const DELETE_BATCH_LIMIT: usize = 50_000;
 
@@ -48,58 +48,10 @@ impl KvStore {
         Ok(reachable)
     }
 
-    /// Looks up `key` across `roots` and returns the highest `last_written_epoch`
-    /// of any surviving leaf matching `key` (used only by rare non-monotonic UTxO
-    /// GC paths such as rewinds, side-root drops, and interior holes).
-    fn find_leaf_epoch_in_roots(&self, roots: &[Hash], key: &[u8]) -> Result<Option<u64>, String> {
-        let path = path_nibbles(key);
-        let mut max_epoch: Option<u64> = None;
-        for &root in roots {
-            if root == EMPTY_ROOT {
-                continue;
-            }
-            let mut cur = root;
-            let mut cursor = 0usize;
-            loop {
-                let Some(bytes) = self
-                    .nodes
-                    .get(cur.as_slice())
-                    .map_err(|e| fjall_err("utxo gc root lookup", e))?
-                else {
-                    break;
-                };
-                let (ep, node) = decode_stored_node(cur, bytes.as_ref(), false)?;
-                match node {
-                    Node::Leaf { key: leaf_key, .. } => {
-                        if leaf_key.as_slice() == key {
-                            max_epoch = Some(max_epoch.map_or(ep, |m| m.max(ep)));
-                        }
-                        break;
-                    }
-                    Node::Branch {
-                        prefix, children, ..
-                    } => {
-                        if cursor + prefix.len() >= 64 || !path[cursor..].starts_with(&prefix) {
-                            break;
-                        }
-                        let nibble = path[cursor + prefix.len()] as usize;
-                        if let Some(child) = children[nibble] {
-                            cur = child;
-                            cursor += prefix.len() + 1;
-                        } else {
-                            break;
-                        }
-                    }
-                }
-            }
-        }
-        Ok(max_epoch)
-    }
-
     fn delete_nodes_batched(
         &self,
         to_delete: &[(Hash, u64)],
-        exact_surviving_roots: Option<&[Hash]>,
+        surviving_epochs: Option<&HashMap<Vec<u8>, Option<u64>>>,
     ) -> Result<u64, String> {
         let track_utxos = self.has_utxos.load(Ordering::Relaxed);
         let mut deleted = 0u64;
@@ -116,7 +68,7 @@ impl KvStore {
                     };
                     if let Some((_, key)) = decode_leaf_epoch_and_key(bytes.as_ref())? {
                         utxo_candidates
-                            .entry(key)
+                            .entry(key.to_vec())
                             .and_modify(|e| *e = (*e).max(retire_epoch))
                             .or_insert(retire_epoch);
                     }
@@ -139,12 +91,12 @@ impl KvStore {
                 // Re-inserting the same out-ref may refresh the output
                 // without changing its leaf. Only an output written at or
                 // after the leaf's retirement can belong to a later version.
-                if exact_surviving_roots.is_some() || utxo_epoch < retired_at {
-                    match exact_surviving_roots {
+                if surviving_epochs.is_some() || utxo_epoch < retired_at {
+                    match surviving_epochs {
                         None => {
                             batch.remove(&self.utxos, key.as_slice());
                         }
-                        Some(roots) => match self.find_leaf_epoch_in_roots(roots, &key)? {
+                        Some(epochs) => match epochs.get(&key).copied().flatten() {
                             None => {
                                 batch.remove(&self.utxos, key.as_slice());
                             }
@@ -446,15 +398,42 @@ impl KvStore {
             || (requested.is_some() && first.is_none());
         let mut skipped_resurrected = 0u64;
         let mut deleted_hashes = Vec::new();
+        let mut surviving_epochs = HashMap::<Vec<u8>, Option<u64>>::new();
         if exact {
             // A node can outlive its creation epoch through several overlapping
             // roots. Compare against the actual stored keys, not a birth index.
             let live = self.reachable_from_roots(&survivors)?;
+            let check_outputs = !live.is_empty() && self.has_utxos.load(Ordering::Relaxed);
             for item in self.nodes.iter() {
-                let key = item.key().map_err(|e| fjall_err("prune node keys", e))?;
+                let (key, raw) = item.into_inner().map_err(|e| fjall_err("prune nodes", e))?;
                 let hash: Hash = key.as_ref().try_into().map_err(|_| "Invalid node key")?;
                 if !live.contains(&hash) {
                     deleted_hashes.push((hash, 0));
+                    if check_outputs {
+                        if let Some((_, key)) = decode_leaf_epoch_and_key(raw.as_ref())? {
+                            surviving_epochs.insert(key.to_vec(), None);
+                        }
+                    }
+                }
+            }
+            // A sibling change can rewrite a leaf under a different hash.
+            // Scan the authenticated closure once for the newest surviving
+            // copy of each affected key, instead of walking every root for
+            // every deletion. Only keys from the discarded nodes need space.
+            if !surviving_epochs.is_empty() {
+                for item in self.nodes.iter() {
+                    let (key, raw) = item
+                        .into_inner()
+                        .map_err(|e| fjall_err("prune leaf epochs", e))?;
+                    let hash: Hash = key.as_ref().try_into().map_err(|_| "Invalid node key")?;
+                    if !live.contains(&hash) {
+                        continue;
+                    }
+                    if let Some((epoch, key)) = decode_leaf_epoch_and_key(raw.as_ref())? {
+                        if let Some(latest) = surviving_epochs.get_mut(key) {
+                            *latest = Some(latest.map_or(epoch, |e| e.max(epoch)));
+                        }
+                    }
                 }
             }
         } else {
@@ -501,7 +480,7 @@ impl KvStore {
         // A crash during batched deletion may strand bytes, but must never
         // leave a published root pointing at a partially deleted trie.
         let deleted_nodes =
-            self.delete_nodes_batched(&deleted_hashes, exact.then_some(survivors.as_slice()))?;
+            self.delete_nodes_batched(&deleted_hashes, exact.then_some(&surviving_epochs))?;
         Ok((
             PruneStats {
                 deleted_nodes,

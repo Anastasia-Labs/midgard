@@ -30,7 +30,7 @@ pub(crate) fn decode_stored_utxo(bytes: &[u8]) -> Result<(u64, &[u8]), String> {
 
 /// Fast-path inspection of a stored node record: returns `Ok(Some((epoch, key)))`
 /// for leaves without decoding or hashing values, and `Ok(None)` for branches.
-pub(crate) fn decode_leaf_epoch_and_key(bytes: &[u8]) -> Result<Option<(u64, Vec<u8>)>, String> {
+pub(crate) fn decode_leaf_epoch_and_key(bytes: &[u8]) -> Result<Option<(u64, &[u8])>, String> {
     let mut reader = Reader::new(bytes);
     let epoch = reader.u64()?;
     let kind = reader.u8()?;
@@ -44,7 +44,7 @@ pub(crate) fn decode_leaf_epoch_and_key(bytes: &[u8]) -> Result<Option<(u64, Vec
     let _ = reader.take(prefix_len.div_ceil(2))?;
     let key_len = reader.u16()? as usize;
     let _value_len = reader.u32()?;
-    let key = reader.take(key_len)?.to_vec();
+    let key = reader.take(key_len)?;
     Ok(Some((epoch, key)))
 }
 
