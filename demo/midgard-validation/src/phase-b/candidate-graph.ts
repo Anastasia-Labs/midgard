@@ -137,40 +137,30 @@ export const buildNodes = (
   return nodes;
 };
 
-export const findCycleNodes = (
-  nodes: readonly CandidateNode[],
-): Set<number> => {
-  const indegree = new Map<number, number>(
-    nodes.map((node) => [node.index, node.parents.size]),
-  );
-  const queue: number[] = nodes
-    .filter((node) => node.parents.size === 0)
-    .map((node) => node.index);
-  let head = 0;
-
-  while (head < queue.length) {
-    const index = queue[head++]!;
-    for (const child of nodes[index].children) {
-      const next = (indegree.get(child) ?? 0) - 1;
-      indegree.set(child, next);
-      if (next === 0) {
-        queue.push(child);
+/**
+ * One pass assigns each node to its earliest dependency round. Kahn's
+ * residual includes cycles and all their descendants.
+ * Conflicts within a round are resolved in candidate order.
+ */
+export const orderCandidateRounds = (nodes: readonly CandidateNode[]) => {
+  const indegree = nodes.map((node) => node.parents.size);
+  const rounds: CandidateNode[][] = [];
+  let ready = nodes.filter((node) => node.parents.size === 0);
+  while (ready.length > 0) {
+    rounds.push(ready);
+    const next: CandidateNode[] = [];
+    for (const node of ready) {
+      for (const child of node.children) {
+        indegree[child] -= 1;
+        if (indegree[child] === 0) next.push(nodes[child]);
       }
     }
+    ready = next.sort((left, right) => left.index - right.index);
   }
-
-  if (head === nodes.length) {
-    return new Set<number>();
-  }
-
-  const cycleNodes = new Set<number>();
-  for (const node of nodes) {
-    if ((indegree.get(node.index) ?? 0) > 0) {
-      cycleNodes.add(node.index);
-    }
-  }
-
-  return cycleNodes;
+  return {
+    rounds,
+    cycleNodes: nodes.filter((node) => indegree[node.index] > 0),
+  };
 };
 
 export const cascadeRejectDescendants = (
@@ -198,6 +188,6 @@ export const cascadeRejectDescendants = (
       ),
     );
 
-    queue.push(...nodes[child].children);
+    for (const descendant of nodes[child].children) queue.push(descendant);
   }
 };

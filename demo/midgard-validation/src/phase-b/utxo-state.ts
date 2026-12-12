@@ -60,10 +60,8 @@ export const materializeStatePatch = (
   patch: MutableStatePatch,
 ): UTxOStatePatch => ({
   deletedOutRefs: Array.from(patch.deletedOutRefs),
-  upsertedOutRefs: Array.from(patch.upsertedOutRefs.entries()).map(
-    ([outRefHex, output]) =>
-      [outRefHex, Buffer.from(output)] as readonly [string, Buffer],
-  ),
+  // The overlay already owns a copy of each output. It is consumed here.
+  upsertedOutRefs: Array.from(patch.upsertedOutRefs),
 });
 
 export const applyUTxOStatePatch = (

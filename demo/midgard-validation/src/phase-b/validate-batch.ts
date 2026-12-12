@@ -15,7 +15,7 @@ import {
   type CandidateNode,
   type CandidateStatus,
   cascadeRejectDescendants,
-  findCycleNodes,
+  orderCandidateRounds,
 } from "./candidate-graph.js";
 import {
   buildState,
@@ -58,7 +58,7 @@ export const runPhaseBValidationWithPatch = (
     }
 
     const nodes = buildNodes(phaseACandidates);
-    const cycleNodes = findCycleNodes(nodes);
+    const { rounds, cycleNodes } = orderCandidateRounds(nodes);
 
     const statusByIndex: CandidateStatus[] = Array.from(
       { length: nodes.length },
@@ -66,10 +66,10 @@ export const runPhaseBValidationWithPatch = (
     );
 
     for (const cycleNode of cycleNodes) {
-      statusByIndex[cycleNode] = "rejected";
+      statusByIndex[cycleNode.index] = "rejected";
       rejected.push(
         reject(
-          nodes[cycleNode].candidate.ledgerTx.txId,
+          cycleNode.candidate.ledgerTx.txId,
           RejectCodes.DependencyCycle,
           "transaction is part of a dependency cycle",
           "resolveInputs",
@@ -77,40 +77,24 @@ export const runPhaseBValidationWithPatch = (
       );
     }
 
-    const indegree = nodes.map(
-      (node) =>
-        Array.from(node.parents).filter(
-          (parent) => statusByIndex[parent] === "pending",
-        ).length,
-    );
-
+    const decisionByIndex = new Array<CandidateDecision>(nodes.length);
     const baseState = buildState(preStateEntries);
     const spentByAccepted = new Set<string>();
     const stateValue = (outRefHex: string): Buffer | undefined =>
       getStateValue(baseState, statePatch, outRefHex);
 
-    const readyQueue: number[] = nodes
-      .filter(
-        (node) =>
-          statusByIndex[node.index] === "pending" && indegree[node.index] === 0,
-      )
-      .map((node) => node.index);
-
-    while (readyQueue.length > 0) {
-      const readyIndices = readyQueue
-        .splice(0, readyQueue.length)
-        .sort((left, right) => left - right);
-      const readyNodes = readyIndices
-        .map((index) => nodes[index])
-        .filter((node) => statusByIndex[node.index] === "pending");
+    for (const round of rounds) {
+      // Rejection can retire descendants before their round.
+      const readyNodes =
+        rejected.length === 0
+          ? round
+          : round.filter((node) => statusByIndex[node.index] === "pending");
 
       if (readyNodes.length === 0) {
         continue;
       }
 
       const components = buildConflictComponents(readyNodes);
-      const nextReady: number[] = [];
-      const plainDecisions: CandidateDecision[][] = [];
       const effectfulComponents: CandidateNode[][] = [];
       for (const component of components) {
         const decisions = validatePlainComponentAgainstState(
@@ -120,10 +104,14 @@ export const runPhaseBValidationWithPatch = (
           statusByIndex,
           config,
         );
-        if (decisions === undefined) effectfulComponents.push(component);
-        else plainDecisions.push([...decisions]);
+        if (decisions === undefined) {
+          effectfulComponents.push(component);
+        } else {
+          for (const decision of decisions)
+            decisionByIndex[decision.index] = decision;
+        }
       }
-      const decisionsByComponent = yield* Effect.forEach(
+      yield* Effect.forEach(
         effectfulComponents,
         (component) =>
           Effect.gen(function* () {
@@ -136,7 +124,6 @@ export const runPhaseBValidationWithPatch = (
               outRefHex: string,
             ): Buffer | undefined =>
               spent.has(outRefHex) ? undefined : stateValue(outRefHex);
-            const decisions: CandidateDecision[] = [];
             for (const node of component) {
               if (statusByIndex[node.index] !== "pending") continue;
               const decision = yield* validateCandidateAgainstState(
@@ -145,28 +132,26 @@ export const runPhaseBValidationWithPatch = (
                 spent,
                 config,
               );
-              decisions.push(decision);
+              decisionByIndex[node.index] = decision;
               if (decision.accepted) {
                 for (const outRef of node.spentOutRefs) {
                   componentSpent.add(outRef);
                 }
               }
             }
-            return decisions;
           }),
         {
+          discard: true,
           concurrency:
             config.bucketConcurrency <= 0
               ? "unbounded"
               : config.bucketConcurrency,
         },
       );
-      const decisions = [...plainDecisions, ...decisionsByComponent]
-        .flat()
-        .sort((left, right) => left.index - right.index);
-
-      for (const decision of decisions) {
-        const node = nodes[decision.index];
+      // The ready nodes are already in candidate order, regardless of
+      // which component or evaluator finished first.
+      for (const node of readyNodes) {
+        const decision = decisionByIndex[node.index];
         if (statusByIndex[node.index] !== "pending") {
           continue;
         }
@@ -196,20 +181,6 @@ export const runPhaseBValidationWithPatch = (
           );
           statePatch.deletedOutRefs.delete(outRefHex);
         }
-
-        for (const child of node.children) {
-          if (statusByIndex[child] !== "pending") {
-            continue;
-          }
-          indegree[child] = Math.max(indegree[child] - 1, 0);
-          if (indegree[child] === 0) {
-            nextReady.push(child);
-          }
-        }
-      }
-
-      if (nextReady.length > 0) {
-        readyQueue.push(...nextReady);
       }
     }
 
