@@ -98,6 +98,14 @@ impl CachedNode {
     }
 
     #[inline]
+    pub(crate) fn leaf_key(&self) -> Option<&[u8]> {
+        match &self.body {
+            CachedBody::Leaf { key, .. } => Some(key),
+            CachedBody::Branch(_) => None,
+        }
+    }
+
+    #[inline]
     pub(crate) fn branch_children(&self) -> Option<[Option<Hash>; 16]> {
         match &self.body {
             CachedBody::Leaf { .. } => None,

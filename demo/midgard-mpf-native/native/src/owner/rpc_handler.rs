@@ -369,6 +369,30 @@ pub(super) fn handle_rpc_frame(
                 payload,
             )?;
         }
+        RpcKind::ReadMembership => {
+            let mut reader = Reader::new(&frame.payload);
+            let root = reader.hash()?;
+            let count = reader.u32()? as usize;
+            if count > ABSOLUTE_MAX_OPS || count > reader.remaining() / 4 {
+                return Err("Architecture G ReadMembership invalid key count".to_owned());
+            }
+            let mut keys = Vec::with_capacity(count);
+            for _ in 0..count {
+                let length = reader.u32()? as usize;
+                keys.push(reader.take(length)?);
+            }
+            if reader.remaining() != 0 {
+                return Err("Architecture G ReadMembership has trailing bytes".to_owned());
+            }
+            let held = owner.read_membership(root, &keys)?;
+            send_rpc(
+                writer,
+                owner.epoch,
+                frame.request_id,
+                RpcKind::Membership,
+                held,
+            )?;
+        }
         RpcKind::ReadNodes => {
             let mut reader = Reader::new(&frame.payload);
             let count = reader.u32()? as usize;

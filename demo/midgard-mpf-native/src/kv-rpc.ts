@@ -1,4 +1,5 @@
 import type { NativeChildRpc } from "./child-rpc.js";
+import { toBufferView } from "./codec.js";
 import {
   type AdoptRootOptions,
   type AdoptRootResult,
@@ -128,6 +129,24 @@ export const rpcProveWitness = async (
   } catch (error) {
     throw classifyNativeMpfError(error, root);
   }
+};
+
+/** One flag per requested key, in request order, at the root in the payload. */
+export const rpcReadMembership = async (
+  rpc: NativeChildRpc,
+  payload: Uint8Array,
+): Promise<Uint8Array> => {
+  const count = toBufferView(payload).readUInt32LE(HASH_BYTES);
+  const response = await rpc.request(
+    NativeMpfRpcKind.ReadMembership,
+    payload,
+    NativeMpfRpcKind.Membership,
+  );
+  const held = response.payload;
+  if (held.length !== count || held.some((flag) => flag > 1)) {
+    throw new Error("Native MPF membership response is invalid");
+  }
+  return held;
 };
 
 export const rpcReadNodes = async (

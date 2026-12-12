@@ -16,22 +16,34 @@ export type NativeKvStoreStats = {
   readonly utxoCount: number;
 };
 
-export const encodeUtxoGetMany = (keys: readonly Uint8Array[]): Buffer => {
-  let total = 5;
-  for (const k of keys) total += 4 + k.byteLength;
-  const payload = Buffer.allocUnsafe(total);
-  payload[0] = 1;
-  payload.writeUInt32LE(keys.length, 1);
-  let offset = 5;
-  for (const k of keys) {
-    const kb = toBufferView(k);
-    payload.writeUInt32LE(kb.byteLength, offset);
-    offset += 4;
-    kb.copy(payload, offset);
-    offset += kb.byteLength;
+/** The worker can transfer this buffer to the owner without cloning keys. */
+const encodeKeyBatch = (
+  prefix: Buffer,
+  keys: readonly Uint8Array[],
+): Buffer => {
+  let total = prefix.length + 4;
+  for (const key of keys) total += 4 + key.byteLength;
+  const payload = Buffer.from(new ArrayBuffer(total));
+  prefix.copy(payload);
+  let offset = payload.writeUInt32LE(keys.length, prefix.length);
+  for (const key of keys) {
+    offset = payload.writeUInt32LE(key.byteLength, offset);
+    payload.set(key, offset);
+    offset += key.byteLength;
   }
   return payload;
 };
+
+export const encodeReadMembership = (
+  root: NodeHash,
+  keys: readonly Uint8Array[],
+): Buffer => {
+  assertNativeMpfHashHex(root, "membership root");
+  return encodeKeyBatch(Buffer.from(root, "hex"), keys);
+};
+
+export const encodeUtxoGetMany = (keys: readonly Uint8Array[]): Buffer =>
+  encodeKeyBatch(Buffer.of(1), keys);
 
 export const decodeUtxoGetMany = (
   response: Uint8Array,
@@ -97,22 +109,8 @@ export const encodeUtxoPutMany = (
   return payload;
 };
 
-export const encodeUtxoDeleteMany = (keys: readonly Uint8Array[]): Buffer => {
-  let total = 5;
-  for (const k of keys) total += 4 + k.byteLength;
-  const payload = Buffer.allocUnsafe(total);
-  payload[0] = 3;
-  payload.writeUInt32LE(keys.length, 1);
-  let offset = 5;
-  for (const k of keys) {
-    const kb = toBufferView(k);
-    payload.writeUInt32LE(kb.byteLength, offset);
-    offset += 4;
-    kb.copy(payload, offset);
-    offset += kb.byteLength;
-  }
-  return payload;
-};
+export const encodeUtxoDeleteMany = (keys: readonly Uint8Array[]): Buffer =>
+  encodeKeyBatch(Buffer.of(3), keys);
 
 export const decodeUtxoCountResult = (response: Uint8Array): number => {
   const payload = toBufferView(response);

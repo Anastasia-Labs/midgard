@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import {
   encodeNativeMpfEventLog,
+  encodeReadMembership,
   hashRecoveryId,
   inspectNativeKvRoot,
   NATIVE_MPF_EMPTY_ROOT,
@@ -13,6 +14,7 @@ import {
   type NativeMpfEventOp,
   NativeMpfMutationRefused,
   NativeMpfRootNotRetained,
+  rpcReadMembership,
   type StoredNode,
 } from "../src/index.js";
 
@@ -134,6 +136,11 @@ describe("NativeKvClient, Epoch GC, Witnesses, and Rayon PHAS", () => {
     });
     expect(await client.hasRoot(root)).toBe(false);
     expect(await client.listRetainedRoots()).toEqual([]);
+    const keys = [kvKey(31), kvKey(33), kvKey(0), kvKey(31)];
+    const membership = encodeReadMembership(root, keys);
+    await expect(rpcReadMembership(client.rpc, membership)).rejects.toThrow(
+      /RootNotRetained/,
+    );
     await expect(client.rewindToRoot({ targetRoot: root })).rejects.toThrow(
       /RootNotRetained|not retained/,
     );
@@ -144,6 +151,21 @@ describe("NativeKvClient, Epoch GC, Witnesses, and Rayon PHAS", () => {
     await client.adoptRoot({ root, nodes, moveMarker: false, utxos: outputs });
     expect(await client.hasRoot(root)).toBe(true);
     expect(await client.durableRoot()).toBe(NATIVE_MPF_EMPTY_ROOT);
+    expect([...(await rpcReadMembership(client.rpc, membership))]).toEqual([
+      1, 0, 1, 1,
+    ]);
+    expect([
+      ...(await rpcReadMembership(
+        client.rpc,
+        encodeReadMembership(NATIVE_MPF_EMPTY_ROOT, keys),
+      )),
+    ]).toEqual([0, 0, 0, 0]);
+    await expect(
+      rpcReadMembership(client.rpc, membership.subarray(0, -1)),
+    ).rejects.toThrow(/truncated/);
+    await expect(
+      rpcReadMembership(client.rpc, Buffer.concat([membership, Buffer.of(0)])),
+    ).rejects.toThrow(/trailing bytes/);
   });
 
   it("promotes epochs, reopens cold, inspects root offline, and matches Rayon PHAS", async () => {

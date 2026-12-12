@@ -401,14 +401,41 @@ impl WorkingTree {
         }
     }
 
-    /// Zero-allocation radix-partitioned BFS cold-node prefetch: walks touched
-    /// paths level by level using a single flat `indices` Vec, fetching only
-    /// cache-missing hashes from `kv` in parallel via Rayon.
-    fn prefetch_cold_nodes(
+    /// Membership in a persisted root. The fresh tree has no mutation slots,
+    /// so the same frontier used to prepare an apply visits all candidate leaves.
+    pub(crate) fn read_membership(
+        root: Hash,
+        keys: &[&[u8]],
+        cache: &mut NodeCache,
+        kv: &KvStore,
+    ) -> Result<Vec<u8>, String> {
+        let touched: Vec<_> = keys
+            .par_iter()
+            .map(|key| (path_nibbles(key), false))
+            .collect();
+        let mut held = vec![0; keys.len()];
+        Self::new(root).walk_cold_nodes(&touched, cache, kv, |cursor, indices, key, prefix| {
+            for &i in indices {
+                if touched[i].0[cursor..] == *prefix {
+                    if key != keys[i] {
+                        return Err("KV stored MPF leaf key differs from its path".to_owned());
+                    }
+                    held[i] = 1;
+                }
+            }
+            Ok(())
+        })?;
+        Ok(held)
+    }
+
+    /// Walk touched paths level by level, fetching missing nodes in parallel.
+    /// The visitor receives original key indices for every reached cold leaf.
+    fn walk_cold_nodes(
         &self,
         touched: &[([u8; 64], bool)],
         cache: &mut NodeCache,
         kv: &KvStore,
+        mut visit_leaf: impl FnMut(usize, &[usize], &[u8], &[u8]) -> Result<(), String>,
     ) -> Result<(), String> {
         let Some(root_ref) = self.root else {
             return Ok(());
@@ -480,10 +507,12 @@ impl WorkingTree {
                         }
                     }
                     RootRef::Cold(hash) => {
-                        let Some(cached) = cache.peek(&hash) else {
-                            continue;
-                        };
+                        let cached = cache.peek(&hash).ok_or_else(|| {
+                            format!("Missing prefetched MPF node {}", crate::hex(&hash))
+                        })?;
                         let Some(children) = cached.branch_children() else {
+                            let key = cached.leaf_key().expect("a non-branch is a leaf");
+                            visit_leaf(cursor, &indices[start..end], key, cached.prefix_slice())?;
                             continue;
                         };
                         let prefix = cached.prefix_slice();
@@ -1659,7 +1688,7 @@ impl WorkingTree {
         if self.slots.capacity() < self.slots.len() + total_ops * 2 {
             self.slots.reserve(total_ops * 2);
         }
-        self.prefetch_cold_nodes(&touched, cache, kv)?;
+        self.walk_cold_nodes(&touched, cache, kv, |_, _, _, _| Ok(()))?;
         let proof_duration_ns =
             u64::try_from(proof_started.elapsed().as_nanos()).unwrap_or(u64::MAX);
 

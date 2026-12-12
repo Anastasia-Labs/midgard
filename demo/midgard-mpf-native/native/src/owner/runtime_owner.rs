@@ -426,6 +426,26 @@ impl RuntimeOwner {
         Ok(result)
     }
 
+    pub(super) fn read_membership(
+        &mut self,
+        root: Hash,
+        keys: &[&[u8]],
+    ) -> Result<Vec<u8>, String> {
+        let kv = self
+            .kv
+            .as_ref()
+            .ok_or("ReadMembership requires KV storage")?;
+        if !kv.has_root(&root)? {
+            return Err(format!(
+                "RootNotRetained: membership root {} is not retained",
+                hex(&root)
+            ));
+        }
+        let result = WorkingTree::read_membership(root, keys, &mut self.cache, kv);
+        self.cache.trim();
+        result
+    }
+
     pub(super) fn read_nodes(&mut self, hashes: &[Hash]) -> Result<Vec<Option<Node>>, String> {
         let kv = self
             .kv

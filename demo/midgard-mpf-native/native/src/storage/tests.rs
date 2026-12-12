@@ -1455,3 +1455,30 @@ fn working_tree_parallel_batch_followed_by_incremental_apply_and_rollback() {
     let live = assert_closure_intact(&kv, exp_inc);
     assert_eq!(kv.list_all_node_hashes().unwrap(), live);
 }
+
+#[test]
+fn batch_membership_authenticates_cold_nodes_and_rejects_missing_frontiers() {
+    let dir = TempDir::new("membership");
+    let mut kv = KvStore::open(dir.path(), 4 * 1024 * 1024).unwrap();
+    kv.ensure_durable_root(EMPTY_ROOT).unwrap();
+    let key = key_of(1);
+    let absent = key_of(2);
+    let (root, _, _) = apply_and_promote(
+        &mut kv,
+        &mut NodeCache::new(0),
+        &[vec![Op::Insert {
+            key: key.clone(),
+            value: val_of(1, 0),
+        }]],
+    );
+    let ask = |kv: &KvStore| {
+        WorkingTree::read_membership(root, &[&key, &absent, &key], &mut NodeCache::new(0), kv)
+    };
+    assert_eq!(ask(&kv).unwrap(), [1, 0, 1]);
+    let mut record = kv.nodes.get(root).unwrap().unwrap().to_vec();
+    *record.last_mut().unwrap() ^= 1;
+    kv.nodes.insert(root, record).unwrap();
+    assert!(ask(&kv).unwrap_err().contains("leaf content hash mismatch"));
+    kv.nodes.remove(root).unwrap();
+    assert!(ask(&kv).unwrap_err().contains("unavailable frontier"));
+}

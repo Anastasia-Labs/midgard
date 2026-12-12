@@ -81,12 +81,14 @@ export {
   rpcProveWitness,
   rpcPruneBeforeEpoch,
   rpcPutUtxos,
+  rpcReadMembership,
   rpcReadNodes,
   rpcRetainRoots,
   rpcRewindToRoot,
   rpcSetMeta,
   rpcStoreStats,
 } from "./kv-rpc.js";
+export { encodeReadMembership } from "./kv-store-payloads.js";
 export {
   NATIVE_OWNER_MIN_RUNTIME_HEADROOM_BYTES,
   type NativeOwnerCgroupMemoryBudget,
