@@ -39,13 +39,11 @@ export {
 export {
   type LedgerDeltaInput,
   type NativeMpfReplayInput,
-  type PendingBlockFinalization,
   type PendingBlockFinalizationMetadata,
   type PreparedPendingSubmission,
   type PrepareInput,
   type Record,
 } from "./pendingBlockFinalizations.parse-ledger-delta.js";
-export { parsePendingBlockFinalization } from "./pendingBlockFinalizations.parse-pending-block-finalization.js";
 export { preparePendingSubmission } from "./pendingBlockFinalizations.prepare-pending-submission.js";
 export {
   liveHeaderHash,

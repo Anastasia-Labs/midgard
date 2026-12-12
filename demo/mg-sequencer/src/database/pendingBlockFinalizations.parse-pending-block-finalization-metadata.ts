@@ -1,7 +1,10 @@
 import { MIDGARD_CONSENSUS_PROFILE_ID } from "@al-ft/midgard-core/consensus-profile";
+import {
+  EVENT_LOG_HEADER_BYTES,
+  EVENT_LOG_MAX_BYTES,
+} from "@al-ft/midgard-mpf-native";
 
 import {
-  assertNativeMpfReplay,
   exactBytes,
   exactDate,
   exactHex,
@@ -37,11 +40,20 @@ export const parseNativeMpfReplay = (
   }
   if (
     typeof candidate.eventCount !== "number" ||
-    !Number.isSafeInteger(candidate.eventCount)
+    !Number.isSafeInteger(candidate.eventCount) ||
+    candidate.eventCount < 0
   ) {
     throw new Error(
-      "PendingBlockFinalizationV1 nativeMpfReplay.eventCount must be a safe integer",
+      "PendingBlockFinalizationV1 nativeMpfReplay.eventCount must be a non-negative safe integer",
     );
+  }
+  const { eventLog } = candidate;
+  if (
+    !(eventLog instanceof Uint8Array) ||
+    eventLog.length < EVENT_LOG_HEADER_BYTES ||
+    eventLog.length > EVENT_LOG_MAX_BYTES
+  ) {
+    throw new Error("Invalid MPF replay event log length");
   }
   const replay: NativeMpfReplayInput = {
     schema: 1,
@@ -60,10 +72,8 @@ export const parseNativeMpfReplay = (
       "PendingBlockFinalizationV1 nativeMpfReplay.candidateRoot",
       32,
     ),
-    eventLog: exactBytes(
-      candidate.eventLog,
-      "PendingBlockFinalizationV1 nativeMpfReplay.eventLog",
-    ),
+    // The writer compresses this synchronously. Recovery owns the decompressed bytes.
+    eventLog: Buffer.isBuffer(eventLog) ? eventLog : Buffer.from(eventLog),
     eventLogDigest: exactBytes(
       candidate.eventLogDigest,
       "PendingBlockFinalizationV1 nativeMpfReplay.eventLogDigest",
@@ -76,7 +86,6 @@ export const parseNativeMpfReplay = (
     ),
     eventCount: candidate.eventCount,
   };
-  assertNativeMpfReplay(replay);
   if (
     replay.baseRoot.toString("hex") !== metadata.baseRoots.utxosRoot ||
     replay.candidateRoot.toString("hex") !== metadata.expectedRoots.utxosRoot

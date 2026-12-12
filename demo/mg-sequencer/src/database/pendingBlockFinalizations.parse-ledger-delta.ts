@@ -4,14 +4,10 @@ import * as DepositsDB from "./deposits.js";
 import * as ForcedTransactionsDB from "./forcedTransactions.js";
 import {
   type MemberRecord,
-  PENDING_BLOCK_FINALIZATION_VERSION,
-  PendingBlockFinalizationReplayKind,
   type Row,
-  UtxoColumns,
   type UtxoInput,
   type WithdrawalMemberRecord,
 } from "./pendingBlockFinalizations.columns.js";
-import { exactRecord } from "./utils/exact-record.js";
 import type * as TxTable from "./utils/tx.js";
 import * as WithdrawalsDB from "./withdrawals.js";
 
@@ -77,21 +73,6 @@ export type PendingBlockFinalizationMetadata = {
     readonly totalEventCount: bigint;
     readonly transitionStepCount: bigint;
   };
-};
-
-export type PendingBlockFinalization = {
-  readonly version: typeof PENDING_BLOCK_FINALIZATION_VERSION;
-  readonly metadata: PendingBlockFinalizationMetadata;
-  readonly replay:
-    | {
-        readonly kind: typeof PendingBlockFinalizationReplayKind.LedgerDelta;
-        readonly ledgerDelta: LedgerDeltaInput;
-      }
-    | {
-        readonly kind: typeof PendingBlockFinalizationReplayKind.LedgerDeltaWithNativeMpf;
-        readonly ledgerDelta: LedgerDeltaInput;
-        readonly nativeMpfReplay: NativeMpfReplayInput;
-      };
 };
 
 /**
@@ -184,86 +165,4 @@ export const exactNonNegativeBigInt = (
     throw new Error(`${label} must be a non-negative bigint`);
   }
   return value;
-};
-
-export const parseLedgerDelta = (value: unknown): LedgerDeltaInput => {
-  const candidate = exactRecord(
-    value,
-    ["spent", "produced"],
-    "PendingBlockFinalizationV1 ledgerDelta",
-  );
-  if (!Array.isArray(candidate.spent)) {
-    throw new Error(
-      "PendingBlockFinalizationV1 ledgerDelta.spent must be an array",
-    );
-  }
-  if (!Array.isArray(candidate.produced)) {
-    throw new Error(
-      "PendingBlockFinalizationV1 ledgerDelta.produced must be an array",
-    );
-  }
-  const spent = candidate.spent.map((outref, index) =>
-    exactBytes(
-      outref,
-      `PendingBlockFinalizationV1 ledgerDelta.spent[${index.toString()}]`,
-    ),
-  );
-  const produced = candidate.produced.map((entry, index) => {
-    const item = exactRecord(
-      entry,
-      [UtxoColumns.OUTREF, UtxoColumns.OUTPUT],
-      `PendingBlockFinalizationV1 ledgerDelta.produced[${index.toString()}]`,
-    );
-    return {
-      [UtxoColumns.OUTREF]: exactBytes(
-        item[UtxoColumns.OUTREF],
-        `PendingBlockFinalizationV1 ledgerDelta.produced[${index.toString()}].outref`,
-      ),
-      [UtxoColumns.OUTPUT]: exactBytes(
-        item[UtxoColumns.OUTPUT],
-        `PendingBlockFinalizationV1 ledgerDelta.produced[${index.toString()}].output`,
-      ),
-    };
-  });
-  return checkDeltaOutrefs({ spent, produced });
-};
-
-export const checkDeltaOutrefs = (
-  delta: LedgerDeltaInput,
-): LedgerDeltaInput => {
-  const { spent, produced } = delta;
-  const outrefs = new Set<string>();
-  for (const outref of spent) outrefs.add(outref.toString("hex"));
-  for (const { outref } of produced) outrefs.add(outref.toString("hex"));
-  if (outrefs.size !== spent.length + produced.length) {
-    throw new Error(
-      "PendingBlockFinalizationV1 ledgerDelta outrefs must be unique and disjoint",
-    );
-  }
-  return delta;
-};
-
-export const assertNativeMpfReplay = (replay: NativeMpfReplayInput): void => {
-  const exact = (value: Buffer, bytes: number, field: string): void => {
-    if (value.byteLength !== bytes) {
-      throw new Error(
-        `${field} must contain exactly ${bytes.toString()} bytes`,
-      );
-    }
-  };
-  if (replay.schema !== 1) throw new Error("mpf_owner_schema must equal 1");
-  exact(replay.ownerBinarySha256, 32, "mpf_owner_binary_sha256");
-  exact(replay.baseRoot, 32, "mpf_replay_base_root");
-  exact(replay.candidateRoot, 32, "mpf_replay_candidate_root");
-  exact(replay.eventLogDigest, 32, "mpf_replay_event_log_digest");
-  if (replay.eventLog.byteLength < 92) {
-    throw new Error("mpf_replay_event_log is truncated");
-  }
-  if (
-    !Number.isSafeInteger(replay.eventCount) ||
-    replay.eventCount < 0 ||
-    replay.eventRoots.byteLength !== replay.eventCount * 32
-  ) {
-    throw new Error("mpf_replay_event_roots/count mismatch");
-  }
 };

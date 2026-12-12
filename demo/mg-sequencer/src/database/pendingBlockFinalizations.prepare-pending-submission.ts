@@ -46,8 +46,11 @@ import {
   compressJournalBytes,
   depositMemberEntry,
   encodeLedgerDelta,
-  parsePendingBlockFinalization,
 } from "./pendingBlockFinalizations.parse-pending-block-finalization.js";
+import {
+  parseNativeMpfReplay,
+  parsePendingBlockFinalizationMetadata,
+} from "./pendingBlockFinalizations.parse-pending-block-finalization-metadata.js";
 import {
   deadHeader,
   notAppliedOrFolded,
@@ -93,21 +96,9 @@ export const preparePendingSubmission = (
         const { metadata, nativeMpfReplay, ledgerDelta, eventLog } =
           yield* Effect.try({
             try: () => {
-              const pending = parsePendingBlockFinalization({
-                version: PENDING_BLOCK_FINALIZATION_VERSION,
-                metadata: input.metadata,
-                replay:
-                  input.nativeMpfReplay === undefined
-                    ? {
-                        kind: PendingBlockFinalizationReplayKind.LedgerDelta,
-                        ledgerDelta: input.ledgerDelta,
-                      }
-                    : {
-                        kind: PendingBlockFinalizationReplayKind.LedgerDeltaWithNativeMpf,
-                        ledgerDelta: input.ledgerDelta,
-                        nativeMpfReplay: input.nativeMpfReplay,
-                      },
-              });
+              const metadata = parsePendingBlockFinalizationMetadata(
+                input.metadata,
+              );
               exactBytes(
                 input.headerHash,
                 "PendingBlockFinalizationV1 headerHash",
@@ -123,8 +114,7 @@ export const preparePendingSubmission = (
               );
               if (
                 appendIndex === 0 &&
-                blockEndTime.getTime() <=
-                  pending.metadata.blockStartTime.getTime()
+                blockEndTime.getTime() <= metadata.blockStartTime.getTime()
               ) {
                 throw new Error(
                   "PendingBlockFinalizationV1 block window must be increasing",
@@ -141,14 +131,13 @@ export const preparePendingSubmission = (
               }
               // Serialize before acquiring the follower write gate.
               const nativeMpfReplay =
-                pending.replay.kind ===
-                PendingBlockFinalizationReplayKind.LedgerDeltaWithNativeMpf
-                  ? pending.replay.nativeMpfReplay
-                  : undefined;
+                input.nativeMpfReplay === undefined
+                  ? undefined
+                  : parseNativeMpfReplay(input.nativeMpfReplay, metadata);
               return {
-                metadata: pending.metadata,
+                metadata,
                 nativeMpfReplay,
-                ledgerDelta: encodeLedgerDelta(pending.replay.ledgerDelta),
+                ledgerDelta: encodeLedgerDelta(input.ledgerDelta),
                 eventLog:
                   nativeMpfReplay === undefined
                     ? null

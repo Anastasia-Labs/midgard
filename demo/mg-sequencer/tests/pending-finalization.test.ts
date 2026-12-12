@@ -8,6 +8,10 @@ import {
   decodeLedgerDelta,
   encodeLedgerDelta,
 } from "../src/database/pendingBlockFinalizations.parse-pending-block-finalization.js";
+import {
+  parseNativeMpfReplay,
+  parsePendingBlockFinalizationMetadata,
+} from "../src/database/pendingBlockFinalizations.parse-pending-block-finalization-metadata.js";
 
 const ROOT = SDK.EMPTY_MERKLE_TREE_ROOT;
 const CANDIDATE_ROOT = "11".repeat(32);
@@ -65,222 +69,42 @@ const ledgerDelta = (): PendingBlockFinalizationsDB.LedgerDeltaInput => ({
   ],
 });
 
-const deltaEnvelope =
-  (): PendingBlockFinalizationsDB.PendingBlockFinalization => ({
-    version: PendingBlockFinalizationsDB.PENDING_BLOCK_FINALIZATION_VERSION,
-    metadata: metadata(),
-    replay: {
-      kind: PendingBlockFinalizationsDB.PendingBlockFinalizationReplayKind
-        .LedgerDelta,
-      ledgerDelta: ledgerDelta(),
-    },
+describe("pending journal metadata", () => {
+  it("binds the consensus profile, roots, and event counts to the journal", () => {
+    const valid = metadata();
+    expect(parsePendingBlockFinalizationMetadata(valid)).toEqual(valid);
+    const { consensusProfileId: _profile, ...missing } = valid;
+    for (const invalid of [
+      missing,
+      { ...valid, consensusProfileId: "midgard-consensus-v0" },
+      { ...valid, unknownSnapshot: [] },
+      { ...valid, baseRoots: { ...valid.baseRoots, utxoRoot: ROOT } },
+      {
+        ...valid,
+        expectedCounts: { ...valid.expectedCounts, depositCount: 1n },
+      },
+    ])
+      expect(() => parsePendingBlockFinalizationMetadata(invalid)).toThrow();
   });
 
-const nativeEnvelope =
-  (): PendingBlockFinalizationsDB.PendingBlockFinalization => ({
-    version: PendingBlockFinalizationsDB.PENDING_BLOCK_FINALIZATION_VERSION,
-    metadata: metadata(),
-    replay: {
-      kind: PendingBlockFinalizationsDB.PendingBlockFinalizationReplayKind
-        .LedgerDeltaWithNativeMpf,
-      ledgerDelta: ledgerDelta(),
-      nativeMpfReplay: {
-        schema: 1,
-        ownerBinarySha256: Buffer.alloc(32, 0x21),
-        baseRoot: Buffer.from(ROOT, "hex"),
-        candidateRoot: Buffer.from(CANDIDATE_ROOT, "hex"),
-        eventLog: Buffer.alloc(92, 0x22),
-        eventLogDigest: Buffer.alloc(32, 0x23),
-        eventRoots: Buffer.alloc(0),
-        eventCount: 0,
-      },
-    },
-  });
-
-describe("PendingBlockFinalizationV1 exact envelope", () => {
-  it("accepts the sole delta-only V1 replay shape", () => {
-    const parsed =
-      PendingBlockFinalizationsDB.parsePendingBlockFinalization(
-        deltaEnvelope(),
-      );
-
-    expect(parsed.version).toBe(1);
-    expect(parsed.replay.kind).toBe("ledger_delta_v1");
-    expect(parsed.metadata.hubOraclePolicyId).toBe(HUB_ORACLE_POLICY_ID);
-    expect(parsed.replay.ledgerDelta.spent[0]?.toString("hex")).toBe("0102");
-  });
-
-  it("accepts the sole native-MPF V1 replay shape bound to metadata roots", () => {
-    const parsed =
-      PendingBlockFinalizationsDB.parsePendingBlockFinalization(
-        nativeEnvelope(),
-      );
-
-    expect(parsed.replay.kind).toBe("ledger_delta_native_mpf_v1");
-    if (parsed.replay.kind !== "ledger_delta_native_mpf_v1") {
-      throw new Error("expected native replay");
-    }
-    expect(parsed.replay.nativeMpfReplay.baseRoot.toString("hex")).toBe(ROOT);
-    expect(parsed.replay.nativeMpfReplay.candidateRoot.toString("hex")).toBe(
-      CANDIDATE_ROOT,
-    );
-  });
-
-  it.each([
-    ["unknown version", () => ({ ...deltaEnvelope(), version: 2 })],
-    [
-      "missing version",
-      () => {
-        const { version: _version, ...withoutVersion } = deltaEnvelope();
-        return withoutVersion;
-      },
-    ],
-    [
-      "formatVersion alias",
-      () => {
-        const { version: _version, ...rest } = deltaEnvelope();
-        return { ...rest, formatVersion: 1 };
-      },
-    ],
-    ["top-level extension", () => ({ ...deltaEnvelope(), extension: true })],
-    [
-      "metadata extension",
-      () => {
-        const envelope = deltaEnvelope();
-        return {
-          ...envelope,
-          metadata: { ...envelope.metadata, unknownSnapshot: [] },
-        };
-      },
-    ],
-    [
-      "nested root alias",
-      () => {
-        const envelope = deltaEnvelope();
-        return {
-          ...envelope,
-          metadata: {
-            ...envelope.metadata,
-            baseRoots: {
-              ...envelope.metadata.baseRoots,
-              utxoRoot: envelope.metadata.baseRoots.utxosRoot,
-            },
-          },
-        };
-      },
-    ],
-    [
-      "implicit profile default",
-      () => {
-        const envelope = deltaEnvelope();
-        const { consensusProfileId: _profile, ...rest } = envelope.metadata;
-        return { ...envelope, metadata: rest };
-      },
-    ],
-    [
-      "profile substitution",
-      () => {
-        const envelope = deltaEnvelope();
-        return {
-          ...envelope,
-          metadata: {
-            ...envelope.metadata,
-            consensusProfileId: "midgard-consensus-v0",
-          },
-        };
-      },
-    ],
-    [
-      "unknown replay discriminator",
-      () => {
-        const envelope = deltaEnvelope();
-        return {
-          ...envelope,
-          replay: { ...envelope.replay, kind: "ledger_delta" },
-        };
-      },
-    ],
-    [
-      "native replay hidden under delta discriminator",
-      () => {
-        const native = nativeEnvelope();
-        if (native.replay.kind !== "ledger_delta_native_mpf_v1") {
-          throw new Error("expected native replay");
-        }
-        return {
-          ...native,
-          replay: {
-            ...native.replay,
-            kind: "ledger_delta_v1",
-          },
-        };
-      },
-    ],
-    [
-      "native replay omitted under native discriminator",
-      () => ({
-        ...deltaEnvelope(),
-        replay: {
-          ...deltaEnvelope().replay,
-          kind: "ledger_delta_native_mpf_v1",
-        },
-      }),
-    ],
-    [
-      "native candidate-root mismatch",
-      () => {
-        const envelope = nativeEnvelope();
-        if (envelope.replay.kind !== "ledger_delta_native_mpf_v1") {
-          throw new Error("expected native replay");
-        }
-        return {
-          ...envelope,
-          replay: {
-            ...envelope.replay,
-            nativeMpfReplay: {
-              ...envelope.replay.nativeMpfReplay,
-              candidateRoot: Buffer.alloc(32, 0xff),
-            },
-          },
-        };
-      },
-    ],
-    [
-      "count mismatch",
-      () => {
-        const envelope = deltaEnvelope();
-        return {
-          ...envelope,
-          metadata: {
-            ...envelope.metadata,
-            expectedCounts: {
-              ...envelope.metadata.expectedCounts,
-              depositCount: 1n,
-            },
-          },
-        };
-      },
-    ],
-    [
-      "duplicate spent outref",
-      () => {
-        const envelope = deltaEnvelope();
-        return {
-          ...envelope,
-          replay: {
-            ...envelope.replay,
-            ledgerDelta: {
-              ...envelope.replay.ledgerDelta,
-              spent: [Buffer.from("01", "hex"), Buffer.from("01", "hex")],
-            },
-          },
-        };
-      },
-    ],
-  ])("rejects %s", (_label, candidate) => {
-    expect(() =>
-      PendingBlockFinalizationsDB.parsePendingBlockFinalization(candidate()),
-    ).toThrow();
+  it("binds replay roots to the journal and the event count to the replay", () => {
+    const replay = {
+      schema: 1,
+      ownerBinarySha256: Buffer.alloc(32, 0x21),
+      baseRoot: Buffer.from(ROOT, "hex"),
+      candidateRoot: Buffer.from(CANDIDATE_ROOT, "hex"),
+      eventLog: Buffer.alloc(92, 0x22),
+      eventLogDigest: Buffer.alloc(32, 0x23),
+      eventRoots: Buffer.alloc(0),
+      eventCount: 0,
+    };
+    expect(parseNativeMpfReplay(replay, metadata())).toEqual(replay);
+    for (const invalid of [
+      { ...replay, candidateRoot: replay.baseRoot },
+      { ...replay, eventLog: replay.eventLog.subarray(1) },
+      { ...replay, eventCount: 1 },
+    ])
+      expect(() => parseNativeMpfReplay(invalid, metadata())).toThrow();
   });
 });
 

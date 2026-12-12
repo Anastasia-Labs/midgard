@@ -20,7 +20,6 @@ import {
   sqlErrorToDatabaseError,
 } from "../../database/utils/common.js";
 import { forcedOrderHorizon } from "../../forced-orders/horizon.js";
-import { type UtxoPayloadEntry } from "../../mpf/index.js";
 import { Database } from "../../services/database.js";
 import { requireCandidateView } from "../../services/follower-write-gate.js";
 
@@ -220,14 +219,6 @@ export const assertCommitUserEventSourceCompleteness = ({
       "Failed to revalidate commit user-event source completeness",
     ),
   );
-
-export const journalUtxoEntries = (
-  entries: readonly UtxoPayloadEntry[],
-): readonly PendingBlockFinalizationsDB.UtxoInput[] =>
-  entries.map((entry) => ({
-    [PendingBlockFinalizationsDB.UtxoColumns.OUTREF]: entry.outref,
-    [PendingBlockFinalizationsDB.UtxoColumns.OUTPUT]: entry.output,
-  }));
 
 export const isStaleCommitBaseError = (error: unknown): boolean =>
   error instanceof SDK.StateQueueError &&

@@ -41,10 +41,7 @@ import {
 } from "./pending-journal.js";
 import { makePrepareDaCommitProof } from "./submission.assert-pre-submit-da-payload-size.js";
 import { commitSubmitFailureOutput } from "./submission.classify-submit-failure.js";
-import {
-  assertCommitUserEventSourceCompleteness,
-  journalUtxoEntries,
-} from "./submission.commit-event-sources.js";
+import { assertCommitUserEventSourceCompleteness } from "./submission.commit-event-sources.js";
 import {
   awaitNextCommitWindow,
   submitWithDurableIntent,
@@ -355,10 +352,7 @@ const submitBlockCommit = (input: BlockCommitCoreInput) =>
             withdrawalEventIds: block.includedWithdrawalEventIds,
             withdrawalEntries: block.includedWithdrawalEntries,
             mempoolTxs: block.processedMempoolTxs,
-            ledgerDelta: {
-              spent: ledgerDelta.spent,
-              produced: journalUtxoEntries(ledgerDelta.produced),
-            },
+            ledgerDelta,
             nativeMpfReplay: block.nativeMpfReplay,
           } satisfies PendingBlockFinalizationsDB.PrepareInput;
         }),
