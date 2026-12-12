@@ -191,7 +191,10 @@ type Departure = Readonly<{
   txIndex: number;
 }>;
 
-const releaseOf = async (departures: readonly Departure[]) => {
+const releaseOf = async (
+  departures: readonly Departure[],
+  queued = departures.map(({ header }) => header),
+) => {
   const store = openSqliteFactStore({
     ...simStoreOptions([watcherProjection(D)], 6, "sqlite"),
     path: ":memory:",
@@ -230,7 +233,7 @@ const releaseOf = async (departures: readonly Departure[]) => {
   });
   const observation = {
     nativePoint: { slot: "0" },
-    finalizedHeaders: departures.map(({ header }) => ({ headerHash: header })),
+    finalizedHeaders: queued.map((headerHash) => ({ headerHash })),
   } as unknown as WatcherAuthenticatedStateQueueObservation;
   const released = await createWatcherQueueHeaderSource(store, {
     releaseDepth: R,
@@ -239,6 +242,20 @@ const releaseOf = async (departures: readonly Departure[]) => {
 };
 
 describe("resolveMergedHeaders", () => {
+  it("ignores other queues and preserves observed order inside one transaction", async () => {
+    const queued = [h28("03"), h28("02")];
+    expect(
+      await releaseOf(
+        [
+          { header: h28("01"), kind: "other", slot: 20, txIndex: 0 },
+          { header: h28("02"), kind: "merged", slot: 30, txIndex: 0 },
+          { header: h28("03"), kind: "merged", slot: 30, txIndex: 0 },
+        ],
+        queued,
+      ),
+    ).toEqual(queued);
+  });
+
   it("releases merges and removals in chain order and stops at the first other", async () => {
     expect(
       await releaseOf([

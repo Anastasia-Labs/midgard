@@ -444,16 +444,12 @@ export const createWatcherQueueHeaderSource = (
       if (boundary === null) return released;
       const departures = await readDepartures(
         tx,
-        observation.finalizedHeaders.map(({ headerHash }) => headerHash),
+        observation.finalizedHeaders,
         Number(observation.nativePoint.slot),
         boundary.slot,
       );
-      // Chain order, by tx within a block; a transition the watcher does
-      // not prove ends the walk.
-      const ordered = [...departures].sort(
-        (left, right) => left.slot - right.slot || left.txIndex - right.txIndex,
-      );
-      for (const departure of ordered) {
+      // The first transition we cannot prove ends the walk.
+      for (const departure of departures) {
         const confirmationDepth = (
           cursor.height -
           departure.height +

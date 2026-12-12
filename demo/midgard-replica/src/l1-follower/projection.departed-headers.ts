@@ -333,29 +333,41 @@ export type WatcherDeparture = Readonly<{
   height: number;
 }>;
 
-/** The departures of `headers` with a departure slot in `(afterSlot, throughSlot]`. */
+/** Read the indexed interval once, including when a stale queue is caught up
+ * across many blocks. An unobserved departure cannot stop the release walk. */
 export const readDepartures = async (
   tx: SqlTx,
-  headers: readonly string[],
+  headers: readonly { readonly headerHash: string }[],
   afterSlot: number,
   throughSlot: number,
 ): Promise<readonly WatcherDeparture[]> => {
+  if (throughSlot <= afterSlot || headers.length === 0) return [];
+  const rows = await tx.query(
+    `SELECT header_hash, kind, departure_tx_hash, departure_tx_index, departure_block_hash, departure_height, from_slot FROM ${WATCHER_DEPARTED_HEADERS_TABLE} WHERE from_slot > ? AND from_slot <= ?`,
+    [afterSlot, throughSlot],
+  );
+  if (rows.length === 0) return [];
+  const order = new Map(
+    headers.map(({ headerHash }, index) => [headerHash, index]),
+  );
   const result: WatcherDeparture[] = [];
-  for (const header of headers) {
-    const rows = await tx.query(
-      `SELECT kind, departure_tx_hash, departure_tx_index, departure_block_hash, departure_height, from_slot FROM ${WATCHER_DEPARTED_HEADERS_TABLE} WHERE header_hash = ? AND from_slot > ? AND from_slot <= ? ORDER BY from_slot, departure_tx_index`,
-      [Buffer.from(header, "hex"), afterSlot, throughSlot],
-    );
-    for (const row of rows)
-      result.push({
-        headerHash: header,
-        kind: row.kind as WatcherDepartureKind,
-        transactionHash: hex(row.departure_tx_hash),
-        txIndex: Number(row.departure_tx_index as number | string),
-        blockHash: hex(row.departure_block_hash),
-        slot: Number(row.from_slot as number | string),
-        height: Number(row.departure_height as number | string),
-      });
+  for (const row of rows) {
+    const headerHash = hex(row.header_hash);
+    if (!order.has(headerHash)) continue;
+    result.push({
+      headerHash,
+      kind: row.kind as WatcherDepartureKind,
+      transactionHash: hex(row.departure_tx_hash),
+      txIndex: Number(row.departure_tx_index as number | string),
+      blockHash: hex(row.departure_block_hash),
+      slot: Number(row.from_slot as number | string),
+      height: Number(row.departure_height as number | string),
+    });
   }
-  return result;
+  return result.sort(
+    (left, right) =>
+      left.slot - right.slot ||
+      left.txIndex - right.txIndex ||
+      order.get(left.headerHash)! - order.get(right.headerHash)!,
+  );
 };
