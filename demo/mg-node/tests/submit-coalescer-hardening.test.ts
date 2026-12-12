@@ -175,6 +175,86 @@ describe("mg-node submit coalescer & unbatched router hardening", () => {
     });
   });
 
+  const forwardPair = async (status: number, response: unknown) => {
+    const coalescer = createSubmitBatchCoalescer({
+      forwardClientIp: true,
+      batching: { maxBatchTxs: 2, compressZstd: false },
+      retryAfterSeconds: 5,
+      sendUpstreamBatch: async () => ({
+        status,
+        bodyText: JSON.stringify(response),
+        contentType: "application/json",
+      }),
+    });
+    cleanups.push(() => coalescer.close());
+    return Promise.all([
+      coalescer.enqueue(Buffer.from([1]), "198.51.100.1"),
+      coalescer.enqueue(Buffer.from([2]), "203.0.113.2"),
+    ]);
+  };
+
+  const accepted = {
+    index: 0,
+    status: 202,
+    txId: "aa".repeat(32),
+    body: { txId: "aa".repeat(32), duplicate: false },
+  };
+  const refused = {
+    index: 1,
+    status: 429,
+    body: { error: "Request rate exceeded" },
+    retryAfter: "1",
+  };
+
+  const mixed = {
+    results: [refused, accepted],
+    acceptedCount: 1,
+    rejectedCount: 1,
+  } satisfies SubmitBatchResponse;
+
+  it("routes a mixed batch by item index even if results arrive in reverse order", async () => {
+    expect(await forwardPair(207, mixed)).toMatchObject([
+      { status: 202, bodyObject: accepted.body },
+      { status: 429, bodyObject: refused.body, retryAfter: "1" },
+    ]);
+  });
+
+  it.each([
+    ["missing results", 200, {}],
+    [
+      "duplicate index",
+      207,
+      { ...mixed, results: [accepted, { ...refused, index: 0 }] },
+    ],
+    [
+      "missing acknowledgement ID",
+      207,
+      { ...mixed, results: [{ ...accepted, body: {} }, refused] },
+    ],
+    [
+      "truncated retry response",
+      503,
+      {
+        results: [{ ...refused, status: 503 }],
+        acceptedCount: 0,
+        rejectedCount: 1,
+      },
+    ],
+  ] as const)(
+    "does not broadcast a malformed upstream response (%s)",
+    async (_label, status, response) => {
+      const results = await forwardPair(status, response);
+      for (const item of results) {
+        expect(item.status).toBe(503);
+        expect(item.retryAfter).toBe("5");
+        expect(item.bodyObject).toEqual({
+          error: "Invalid sequencer batch response",
+        });
+        expect(item.bodyText).toBeUndefined();
+      }
+    },
+  );
+
   it("validates zstdLevel at construction, catches compression errors without hanging, and passes bodyObject without JSON.stringify on batches", async () => {
     for (const badLevel of [0, 20, -1, 1.5, Number.NaN]) {
       expect(() =>

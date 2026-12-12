@@ -7,6 +7,7 @@ import {
   SUBMIT_BATCH_MAX_TXS,
   SUBMIT_BATCH_MAX_UNCOMPRESSED_BYTES,
   SUBMIT_PROXY_BATCH_MAX_UNCOMPRESSED_BYTES,
+  type SubmitBatchItemResult,
   type SubmitBatchResponse,
   V1_PROXY_SUBMISSION_BATCH_MEDIA_TYPE,
   V1_SUBMISSION_BATCH_MEDIA_TYPE,
@@ -76,33 +77,70 @@ export const MISSING_CLIENT_IP_RESULT: CoalescedForwardResult = Object.freeze({
   retryAfter: "5",
 });
 
+// Validate the complete response before handing any client a result.
+// A generic 503 applies to the request, a batch 503 to individual items.
 const parseBatchResponse = (
-  bodyText: string,
+  { status, bodyText }: UpstreamBatchTransportResult,
   expectedLength: number,
-): SubmitBatchResponse | undefined => {
+): readonly SubmitBatchItemResult[] | "refused" | undefined => {
+  if (status >= 400 && status !== 503) return "refused";
   try {
     const parsed = JSON.parse(bodyText) as Partial<SubmitBatchResponse>;
+    if (parsed === null || typeof parsed !== "object") return undefined;
     if (
-      parsed === null ||
-      typeof parsed !== "object" ||
+      status === 503 &&
+      parsed.results === undefined &&
+      "error" in parsed &&
+      typeof parsed.error === "string"
+    )
+      return "refused";
+    if (
       !Array.isArray(parsed.results) ||
       parsed.results.length !== expectedLength
-    ) {
+    )
       return undefined;
-    }
+    const results = new Array<SubmitBatchItemResult>(expectedLength);
+    let accepted = 0;
+    let allRetryable = true;
     for (const item of parsed.results) {
       if (
         item === null ||
         typeof item !== "object" ||
-        typeof item.status !== "number" ||
+        !Number.isInteger(item.index) ||
+        item.index < 0 ||
+        item.index >= expectedLength ||
+        results[item.index] !== undefined ||
         item.body === null ||
         typeof item.body !== "object" ||
-        Array.isArray(item.body)
+        Array.isArray(item.body) ||
+        (item.retryAfter !== undefined && typeof item.retryAfter !== "string")
+      )
+        return undefined;
+      if (item.status === 200 || item.status === 202) {
+        const id = item.body.txId;
+        if (
+          typeof id !== "string" ||
+          !/^[0-9a-f]{64}$/u.test(id) ||
+          (item.txId !== undefined && item.txId !== id)
+        )
+          return undefined;
+        accepted += 1;
+      } else if (
+        !Number.isInteger(item.status) ||
+        item.status < 400 ||
+        item.status > 599
       ) {
         return undefined;
       }
+      if (item.status !== 503) allRetryable = false;
+      results[item.index] = item;
     }
-    return parsed as SubmitBatchResponse;
+    return status ===
+      (accepted === expectedLength ? 200 : allRetryable ? 503 : 207) &&
+      parsed.acceptedCount === accepted &&
+      parsed.rejectedCount === expectedLength - accepted
+      ? results
+      : undefined;
   } catch {
     return undefined;
   }
@@ -256,37 +294,29 @@ export const createSubmitBatchCoalescer = (
         return;
       }
 
-      if (
-        upstream.status === 200 ||
-        upstream.status === 207 ||
-        upstream.status === 503
-      ) {
-        const parsed = parseBatchResponse(upstream.bodyText, chunk.length);
-        if (parsed !== undefined) {
-          for (let i = 0; i < chunk.length; i += 1) {
-            const itemResult = parsed.results[i]!;
-            chunk[i]!.resolve({
-              status: itemResult.status,
-              bodyObject: itemResult.body,
-              contentType: "application/json",
-              ...(itemResult.retryAfter === undefined
-                ? {}
-                : { retryAfter: itemResult.retryAfter }),
-            });
-          }
-          return;
+      const results = parseBatchResponse(upstream, chunk.length);
+      if (results === undefined) {
+        const failure: CoalescedForwardResult = {
+          status: 503,
+          bodyObject: { error: "Invalid sequencer batch response" },
+          contentType: "application/json",
+          retryAfter: options.retryAfterSeconds.toString(),
+        };
+        for (const item of chunk) item.resolve(failure);
+      } else if (results === "refused") {
+        for (const item of chunk) item.resolve(upstream);
+      } else {
+        for (const [index, result] of results.entries()) {
+          chunk[index]!.resolve({
+            status: result.status,
+            bodyObject: result.body,
+            contentType: "application/json",
+            ...(result.retryAfter === undefined
+              ? {}
+              : { retryAfter: result.retryAfter }),
+          });
         }
       }
-
-      const fallback: CoalescedForwardResult = {
-        status: upstream.status,
-        bodyText: upstream.bodyText,
-        contentType: upstream.contentType,
-        ...(upstream.retryAfter === undefined
-          ? {}
-          : { retryAfter: upstream.retryAfter }),
-      };
-      for (const item of chunk) item.resolve(fallback);
     })();
 
     inFlight.add(task);
