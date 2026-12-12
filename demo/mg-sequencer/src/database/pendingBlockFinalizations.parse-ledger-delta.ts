@@ -225,20 +225,22 @@ export const parseLedgerDelta = (value: unknown): LedgerDeltaInput => {
       ),
     };
   });
-  const spentIds = new Set(spent.map((outref) => outref.toString("hex")));
-  const producedIds = new Set(
-    produced.map((entry) => entry[UtxoColumns.OUTREF].toString("hex")),
-  );
-  if (
-    spentIds.size !== spent.length ||
-    producedIds.size !== produced.length ||
-    [...spentIds].some((outref) => producedIds.has(outref))
-  ) {
+  return checkDeltaOutrefs({ spent, produced });
+};
+
+export const checkDeltaOutrefs = (
+  delta: LedgerDeltaInput,
+): LedgerDeltaInput => {
+  const { spent, produced } = delta;
+  const outrefs = new Set<string>();
+  for (const outref of spent) outrefs.add(outref.toString("hex"));
+  for (const { outref } of produced) outrefs.add(outref.toString("hex"));
+  if (outrefs.size !== spent.length + produced.length) {
     throw new Error(
       "PendingBlockFinalizationV1 ledgerDelta outrefs must be unique and disjoint",
     );
   }
-  return { spent, produced };
+  return delta;
 };
 
 export const assertNativeMpfReplay = (replay: NativeMpfReplayInput): void => {

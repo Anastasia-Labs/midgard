@@ -8,9 +8,10 @@
  * (`ledgerAt`). A parent this node cannot give is its own fault: the rebase
  * fails and holds, and the native MPF does not move past the step.
  */
+import { createCanonicalMidgardLedgerDescriptorResolver } from "@al-ft/midgard-validation/ledger-output-descriptor";
 import { Effect } from "effect";
 
-import { ledgerOutputToInsertBatchOp } from "../mpf/ledger-delta.js";
+import { ledgerPointState } from "../mpf/ledger-point-state.js";
 import type { NativeMpfOwnerService } from "../services/mpf-native-owner/protocol.js";
 import type { NativeMpfEventOp } from "../services/mpf-native-owner/service.normalize-owner-options.js";
 import { ledgerAt } from "./parent-ledger.js";
@@ -64,32 +65,25 @@ export const stepEvents = (
 ) =>
   Effect.gen(function* () {
     const step = target.steps[index]!;
-    const replaced: string[] = [];
+    const removed = new Set(step.spent.map((outRef) => outRef.toString("hex")));
     if (step.produced.length > 0) {
       const parent = yield* ledgerAfter(owner, target, index);
-      const read = yield* promise(() =>
-        parent.read(step.produced.map((entry) => entry.outref)),
-      );
-      for (const [outRef, { output }] of read)
-        if (output !== undefined) replaced.push(outRef);
+      const replaced = yield* ledgerPointState(
+        parent,
+        "node_landed_blocks",
+      ).held(step.produced.map(({ outref }) => outref.toString("hex")));
+      for (const key of replaced) removed.add(key);
     }
-    const deletes = [
-      ...new Set([
-        ...step.spent.map((outRef) => outRef.toString("hex")),
-        ...replaced,
-      ]),
-    ]
-      .sort()
-      .map((key) => ({
-        type: "delete" as const,
-        key: Buffer.from(key, "hex"),
-      }));
-    const inserts = step.produced.map((entry) =>
-      ledgerOutputToInsertBatchOp({
-        outRef: entry.outref,
-        outputCbor: entry.output,
-      }),
-    );
+    const deletes = [...removed].sort().map((key) => ({
+      type: "delete" as const,
+      key: Buffer.from(key, "hex"),
+    }));
+    const descriptor = createCanonicalMidgardLedgerDescriptorResolver();
+    const inserts = step.produced.map(({ outref, output }) => ({
+      type: "insert" as const,
+      key: Buffer.from(outref),
+      value: descriptor({ outRef: outref, outputCbor: output }),
+    }));
     return [deletes, inserts].filter(
       (event) => event.length > 0,
     ) satisfies StepEvents;

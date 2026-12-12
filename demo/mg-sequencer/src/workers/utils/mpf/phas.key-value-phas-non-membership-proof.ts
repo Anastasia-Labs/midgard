@@ -89,11 +89,11 @@ export const keyValuePhasRootWithCount = (
         entries,
       };
     }
-    const { owner } = yield* currentScratchRuntime;
+    const { build } = yield* currentScratchRuntime;
     const root =
-      owner !== undefined
+      build !== undefined
         ? yield* Effect.tryPromise({
-            try: () => owner.buildScratchRoot(entries),
+            try: () => build(entries),
             catch: (cause) => MpfError.phasRoot(cause),
           })
         : yield* Effect.gen(function* () {

@@ -23,6 +23,8 @@ import {
   retainedQueueLedgerRootsIn,
   type StateQueueProjectionConfig,
 } from "../l1-state-queue/index.js";
+import { configureMpfScratch } from "../mpf/engine-config.js";
+import { NodeConfig } from "../services/config.js";
 import { withFollowerWrite } from "../services/follower-write-gate.js";
 import type { Globals } from "../services/globals.js";
 import { readQueueHistory } from "./history.js";
@@ -111,23 +113,33 @@ export const nodeLandedBlockPorts = (
       return read.roots;
     });
   const ledgerOwner = startedOwner(globals.NATIVE_MPF_OWNER);
+  const withScratch = <A, E, R>(action: Effect.Effect<A, E, R>) =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        yield* configureMpfScratch(
+          yield* NodeConfig,
+          yield* Ref.get(globals.NATIVE_MPF_OWNER),
+        );
+        return yield* action;
+      }),
+    );
   return {
     confirmView,
     queueHistory,
     readNodeDatum,
     write: (work) => withFollowerWrite(work),
-    replay: heldReplays(replayer.replay),
-    bindRetained: replayer.bind,
+    replay: heldReplays((input) => withScratch(replayer.replay(input))),
+    bindRetained: (queue) => withScratch(replayer.bind(queue)),
     retainLedgers: retainLandedLedgers(
       queueHistory,
       Ref.get(globals.NATIVE_MPF_OWNER),
       retainedQueueRoots,
     ),
     retainedLedger: ownerRetainedLedger(globals.NATIVE_MPF_OWNER),
-    persistLedger: (ledger) =>
+    persistLedger: (ledger, replay) =>
       Effect.flatMap(ledgerOwner, (owner) =>
         Effect.tryPromise({
-          try: () => owner.persistLedger(ledger),
+          try: () => owner.persistLedger(ledger, replay),
           catch: (cause) => cause,
         }),
       ),

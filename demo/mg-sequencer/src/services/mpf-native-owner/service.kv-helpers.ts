@@ -1,7 +1,6 @@
 import {
   EMPTY_LEDGER_ROOT,
   type Ledger,
-  ledgerAt,
   LedgerNodeMissing,
   LedgerNotRetained,
   ledgerReads,
@@ -10,6 +9,7 @@ import {
   type StoredNode,
 } from "@al-ft/midgard-fault-proofs/ledger-store";
 import {
+  encodeReadMembership,
   hashRecoveryId,
   type NativeChildRpc,
   NativeMpfClosureIncomplete,
@@ -24,6 +24,7 @@ import {
   rpcListRetainedRoots,
   rpcPromoteEpoch,
   rpcProveWitness,
+  rpcReadMembership,
   rpcReadNodes,
   rpcRetainRoots,
   rpcRewindToRoot,
@@ -124,6 +125,8 @@ export const createOwnerLedgerSource = (
   node: async (hash) => (await rpcReadNodes(await getRpc(), [hash]))[0],
   nodes: async (hashes) => await rpcReadNodes(await getRpc(), hashes),
   outputs: readOutputs,
+  readMembership: async (root, keys) =>
+    rpcReadMembership(await getRpc(), encodeReadMembership(root, keys)),
   proveWitness: async (root, key, mode) => {
     try {
       return (await rpcProveWitness(await getRpc(), root, key, mode)).proofCbor;
@@ -138,13 +141,13 @@ export const createOwnerLedgerSource = (
 
 export const openOwnerLedgerAt = async (
   getRpc: () => Promise<NativeChildRpc>,
-  source: LedgerSource,
+  at: (root: NodeHash) => Ledger,
   root: NodeHash,
 ): Promise<Ledger> => {
   if (root !== EMPTY_LEDGER_ROOT && !(await kvHasRoot(await getRpc(), root))) {
     throw new LedgerNotRetained(root);
   }
-  return ledgerAt(root, source);
+  return at(root);
 };
 
 export const persistOwnerLedgerView = async (

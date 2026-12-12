@@ -34,7 +34,7 @@ export {
   settleCommitStageRejections,
 } from "./commit-rejection.persist-commit-stage-rejected-transactions.js";
 export {
-  configureCommitMpfRuntime,
+  configureMpfScratch,
   getMpfScratchBuild,
   type MpfScratchBuild,
   setMpfScratchBuild,

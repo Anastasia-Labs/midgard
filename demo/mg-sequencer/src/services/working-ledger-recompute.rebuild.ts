@@ -22,8 +22,7 @@
  * a dead journal's, a transaction a processed block included), each step's
  * delta, the base deposits, every loaded pending transaction's spends,
  * reads and outputs, and the deposits projected outside any block. Outside
- * `K`, `mempool_ledger` equals `confirmed_ledger` before the rebuild and
- * after it, so the rows there stay as they are.
+ * `K`, the working ledger already matches the applied prefix.
  *
  * Runs inside the caller's transaction.
  */
@@ -32,12 +31,17 @@ import {
   decodeMidgardTxOutput,
   encodeMidgardAddressText,
 } from "@al-ft/midgard-core/codec";
+import {
+  type Ledger as NativeLedger,
+  LedgerOutputMissing,
+} from "@al-ft/midgard-fault-proofs/ledger-store";
 import { SqlClient } from "@effect/sql";
 import { Effect } from "effect";
 
+import { byteaArrayLiteral } from "../database/follower-schema.js";
 import { DepositsDB, MempoolLedgerDB } from "../database/index.js";
 import type * as Ledger from "../database/utils/ledger.js";
-import { byteaArray } from "../database/utils/statement-size.js";
+import { readLedgerOutputs } from "../landed-blocks/ledger-outputs.js";
 import {
   failure,
   hex,
@@ -47,11 +51,9 @@ import {
   readsOf,
 } from "./working-ledger-recompute.pending-txs.js";
 import {
-  closeRejections,
   recordRejections,
-  type Reject,
+  type Rejection,
   type RejectionCodes,
-  type Rejections,
   txIdHex,
 } from "./working-ledger-recompute.reject-closure.js";
 
@@ -59,82 +61,79 @@ const Columns = MempoolLedgerDB.Columns;
 
 type Provenance = Readonly<{ txId: Buffer; sourceEventId: Buffer | null }>;
 
-/** Replays `pending` on `base`, skipping `rejected`; rejects what cannot
- * apply: a transaction an output it spends or reads by reference is not in
- * the ledger before it. */
-const simulate = (
-  base: ReadonlyMap<string, Buffer>,
+/** Pending producers precede their consumers in replay order. Only a
+ * surviving transaction changes the ledger, so a single pass propagates
+ * rejection to all dependent spends and reference reads. */
+const replayPending = (
+  ledger: Map<string, Buffer>,
   pending: readonly PendingTx[],
-  rejected: Rejections,
-  reject?: Reject,
 ) => {
-  const ledger = new Map(base);
-  const producer = new Map<string, string>();
-  for (const tx of pending)
-    for (const row of tx.produced)
-      producer.set(hex(row[Columns.OUTREF]), txIdHex(tx));
-  const out = new Set(rejected.keys());
-  let changed = false;
+  const rejected = new Map<string, Rejection>();
+  const rejectedOutputs = new Map<string, string>();
   for (const tx of pending) {
-    const id = txIdHex(tx);
-    if (out.has(id)) continue;
     const missing = readsOf(tx)
       .map(hex)
       .filter((key) => !ledger.has(key));
     if (missing.length > 0) {
-      out.add(id);
-      changed = true;
+      const id = txIdHex(tx);
       const causes = [
         ...new Set(
           missing
-            .map((key) => producer.get(key))
-            .filter((id): id is string => id !== undefined && out.has(id)),
+            .map((key) => rejectedOutputs.get(key))
+            .filter((producer): producer is string => producer !== undefined),
         ),
       ];
-      reject?.(tx, causes.length > 0 ? "dependent" : "direct", causes);
+      rejected.set(
+        id,
+        causes.length === 0
+          ? { tx, reason: "direct" }
+          : { tx, reason: "dependent", causes },
+      );
+      for (const row of tx.produced)
+        rejectedOutputs.set(hex(row[Columns.OUTREF]), id);
       continue;
     }
-    for (const key of tx.spent.map(hex)) ledger.delete(key);
+    for (const key of tx.spent) ledger.delete(hex(key));
     for (const row of tx.produced)
-      ledger.set(hex(row[Columns.OUTREF]), Buffer.from(row[Columns.OUTPUT]));
+      ledger.set(hex(row[Columns.OUTREF]), row[Columns.OUTPUT]);
   }
-  return { ledger, changed };
+  return rejected;
 };
 
 type WorkingRow = Readonly<{
   outref: Buffer;
   tx_id: Buffer;
   output: Buffer;
-  address: string;
   source_event_id: Buffer | null;
 }>;
 
 /** The rows `read` returns at the hex outrefs `keys`, by hex outref. */
 const rowsAt = <A extends { readonly outref: Buffer }>(
   read: (outRefs: readonly Buffer[]) => Effect.Effect<readonly A[], unknown>,
-  keys: ReadonlySet<string>,
+  keys: Iterable<string>,
 ) =>
   Effect.gen(function* () {
-    const outRefs = [...keys].map((key) => Buffer.from(key, "hex"));
+    const outRefs = [...keys];
     const rows = new Map<string, A>();
     for (let start = 0; start < outRefs.length; start += 1_000)
-      for (const row of yield* read(outRefs.slice(start, start + 1_000)))
+      for (const row of yield* read(
+        outRefs
+          .slice(start, start + 1_000)
+          .map((key) => Buffer.from(key, "hex")),
+      ))
         rows.set(hex(row.outref), row);
     return rows;
   });
 
-const sameRow = (left: LedgerRow, right: WorkingRow | undefined) => {
-  const source = left[Columns.SOURCE_EVENT_ID];
-  return (
-    right !== undefined &&
-    left[Columns.TX_ID].equals(right.tx_id) &&
-    left[Columns.OUTPUT].equals(right.output) &&
-    left[Columns.ADDRESS] === right.address &&
-    (source === null
-      ? right.source_event_id === null
-      : right.source_event_id !== null && source.equals(right.source_event_id))
-  );
-};
+// Address text is a pure projection of the output. A kept row already
+// had its canonical address decoded when it entered the working ledger.
+const unchanged = (row: WorkingRow, output: Buffer, known: Provenance) =>
+  output.equals(row.output) &&
+  known.txId.equals(row.tx_id) &&
+  (known.sourceEventId === null
+    ? row.source_event_id === null
+    : row.source_event_id !== null &&
+      known.sourceEventId.equals(row.source_event_id));
 
 const ledgerRow = (
   outRef: string,
@@ -185,25 +184,17 @@ export const rebuildWorkingLedger = (input: {
   readonly keys: ReadonlySet<string>;
   /** Deposit outputs the steps hold, with their ledger ids and event ids. */
   readonly baseDeposits: ReadonlyMap<string, Provenance>;
-  /** Pending transactions a foreign base block included (hex ids). */
-  readonly includedByForeign: ReadonlySet<string>;
-  /** Pending transactions this node's own base blocks included (hex ids). */
-  readonly includedByOwn: ReadonlySet<string>;
+  /** Membership of the applied prefix, when the rebuild extends it. */
+  readonly held?: NativeLedger["held"];
+  /** Landed members are marked in SQL. Only live journal members are pending. */
+  readonly liveTxIds: ReadonlySet<string>;
   readonly codes: RejectionCodes;
 }) =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
     const all = yield* loadPendingTxs;
-    const pending = all.filter(
-      (tx) =>
-        !input.includedByForeign.has(txIdHex(tx)) &&
-        !input.includedByOwn.has(txIdHex(tx)),
-    );
+    const pending = all.filter((tx) => !input.liveTxIds.has(txIdHex(tx)));
     const keys = new Set(input.keys);
-    for (const step of input.steps) {
-      for (const outRef of step.spent) keys.add(hex(outRef));
-      for (const entry of step.produced) keys.add(hex(entry.outref));
-    }
     for (const key of input.baseDeposits.keys()) keys.add(key);
     for (const tx of all) {
       for (const outRef of readsOf(tx)) keys.add(hex(outRef));
@@ -226,41 +217,64 @@ export const rebuildWorkingLedger = (input: {
       });
       outside.push(entry.source_event_id);
     }
+    // A step settles every key it edits. Only keys unchanged by the steps
+    // need a point read at the preceding root.
+    const prior = new Set(keys);
+    const ledger = new Map<string, Buffer>();
+    for (const step of input.steps) {
+      for (const outRef of step.spent) {
+        const key = hex(outRef);
+        prior.delete(key);
+        keys.add(key);
+        ledger.delete(key);
+      }
+      for (const entry of step.produced) {
+        const key = hex(entry.outref);
+        prior.delete(key);
+        keys.add(key);
+        ledger.set(key, entry.output);
+      }
+    }
+    const held = input.held;
+    const priorKeys =
+      held === undefined || prior.size === 0
+        ? prior
+        : new Set(yield* Effect.tryPromise(() => held([...prior])));
     const confirmed = yield* rowsAt(
       (outRefs) => sql<{ outref: Buffer; output: Buffer; tx_id: Buffer }>`
         SELECT outref, output, tx_id FROM confirmed_ledger
-        WHERE outref = ANY(${byteaArray(sql, outRefs)}::bytea[])`,
-      keys,
+        WHERE outref = ANY(${byteaArrayLiteral(outRefs)}::bytea[])`,
+      priorKeys,
     );
-    const base = new Map<string, Buffer>();
-    for (const [key, row] of confirmed) base.set(key, row.output);
-    for (const step of input.steps) {
-      for (const outRef of step.spent) base.delete(hex(outRef));
-      for (const entry of step.produced)
-        base.set(hex(entry.outref), Buffer.from(entry.output));
+    for (const [key, row] of confirmed) ledger.set(key, row.output);
+    if (held !== undefined && priorKeys.size > confirmed.size) {
+      const missing = [...priorKeys].filter((key) => !confirmed.has(key));
+      for (let start = 0; start < missing.length; start += 2048) {
+        const part = missing.slice(start, start + 2048);
+        const outputs = yield* readLedgerOutputs(part);
+        for (const [i, key] of part.entries()) {
+          const output = outputs[i];
+          if (output === undefined)
+            return yield* Effect.fail(new LedgerOutputMissing(key));
+          ledger.set(key, output);
+        }
+      }
     }
-    for (const [key, output] of outsideOutputs) base.set(key, output);
-    const rejected = yield* closeRejections({
-      pending,
-      spread: (reject, done) => simulate(base, pending, done, reject).changed,
-    });
-    const { ledger } = simulate(base, pending, rejected);
+    for (const [key, output] of outsideOutputs) ledger.set(key, output);
+    const rejected = replayPending(ledger, pending);
     const working = yield* rowsAt(
       (outRefs) => sql<WorkingRow>`
-        SELECT outref, tx_id, output, address, source_event_id
-        FROM mempool_ledger WHERE outref = ANY(${byteaArray(sql, outRefs)}::bytea[])`,
-      keys,
+        SELECT outref, tx_id, output, source_event_id
+        FROM mempool_ledger WHERE outref = ANY(${byteaArrayLiteral(outRefs)}::bytea[])`,
+      ledger.keys(),
     );
     // An output's ledger ids: its deposit's, else its pending producer's,
     // else the working row's it keeps, else the confirmed row's.
     const known = new Map<string, Provenance>();
     for (const [key, row] of confirmed)
       known.set(key, { txId: row.tx_id, sourceEventId: null });
-    const dropped: Buffer[] = [];
     for (const [key, row] of working)
-      if (ledger.has(key))
-        known.set(key, { txId: row.tx_id, sourceEventId: row.source_event_id });
-      else dropped.push(row.outref);
+      known.set(key, { txId: row.tx_id, sourceEventId: row.source_event_id });
     for (const tx of pending)
       for (const row of tx.produced)
         known.set(hex(row[Columns.OUTREF]), {
@@ -268,18 +282,34 @@ export const rebuildWorkingLedger = (input: {
           sourceEventId: null,
         });
     for (const [key, value] of deposits) known.set(key, value);
-    const rows: LedgerRow[] = [];
-    for (const [outRef, output] of ledger)
-      rows.push(yield* ledgerRow(outRef, output, known.get(outRef)));
+    const changed: LedgerRow[] = [];
+    const present = new Set<string>();
+    for (const [outRef, output] of ledger) {
+      const provenance = known.get(outRef);
+      if (provenance?.sourceEventId != null)
+        present.add(hex(provenance.sourceEventId));
+      const current = working.get(outRef);
+      if (
+        current !== undefined &&
+        provenance !== undefined &&
+        unchanged(current, output, provenance)
+      )
+        continue;
+      changed.push(yield* ledgerRow(outRef, output, provenance));
+    }
+    // A key absent after replay is deleted whether or not the working
+    // ledger still holds it. Avoid fetching spent payloads just to drop them.
+    const dropped = [...keys].filter((key) => !ledger.has(key));
+    for (let start = 0; start < dropped.length; start += 50_000) {
+      const refs = dropped
+        .slice(start, start + 50_000)
+        .map((key) => Buffer.from(key, "hex"));
+      yield* sql`DELETE FROM mempool_ledger
+        WHERE outref = ANY(${byteaArrayLiteral(refs)}::bytea[])`;
+    }
     // A row the rebuild keeps unchanged is not written, and a changed one is
     // updated in place: both keep their time_stamp_tz; a row new to the
     // ledger takes the column default.
-    const changed = rows.filter(
-      (row) => !sameRow(row, working.get(hex(row[Columns.OUTREF]))),
-    );
-    for (let start = 0; start < dropped.length; start += 1_000)
-      yield* sql`DELETE FROM mempool_ledger
-        WHERE outref = ANY(${byteaArray(sql, dropped.slice(start, start + 1_000))}::bytea[])`;
     for (let start = 0; start < changed.length; start += 1_000)
       yield* sql`INSERT INTO mempool_ledger ${sql.insert(changed.slice(start, start + 1_000))}
         ON CONFLICT (outref) DO UPDATE SET tx_id = EXCLUDED.tx_id,
@@ -288,12 +318,6 @@ export const rebuildWorkingLedger = (input: {
     const rejectedTxIds = yield* recordRejections(rejected, input.codes);
     // A deposit outside any block is consumed exactly when a surviving
     // transaction spent its output.
-    const present = new Set(
-      rows
-        .map((row) => row[Columns.SOURCE_EVENT_ID])
-        .filter((id): id is Buffer => id !== null)
-        .map(hex),
-    );
     yield* DepositsDB.unconsumeByEventIds(
       outside.filter((id) => present.has(hex(id))),
     );

@@ -76,7 +76,7 @@ export type ImportCheckMaterial = Readonly<{
 }>;
 
 /** The most rows, and bytes, one insert of a block's checks carries. */
-export const RECORD_BATCH_ROWS = 256;
+export const RECORD_BATCH_ROWS = 2_048;
 export const RECORD_BATCH_BYTES = 4 * 1024 * 1024;
 
 /** Splits `rows` into batches of at most `RECORD_BATCH_ROWS` rows and

@@ -1,16 +1,18 @@
 import { timingSafeEqual } from "node:crypto";
 import { MessageChannel, type MessagePort } from "node:worker_threads";
 
-import type {
-  Ledger,
-  LedgerSource,
+import {
+  createRetainedReplay,
+  type Ledger,
 } from "@al-ft/midgard-fault-proofs/ledger-store";
 import {
   assertPinnedOwnerBinary,
+  decodeAppliedResponse,
   decodeDiagnostics,
   encodeScratchRootRequest,
   hashRecoveryId,
   NativeChildRpc,
+  NativeMpfRequestRefused,
   type NativeMpfWitnessMode,
   type NativeMpfWitnessResult,
   type NativeOwnerRestartHealth,
@@ -34,6 +36,7 @@ import {
   type NativeMpfOwnerService,
   NativeMpfRpcKind,
   type PersistedNativeMpfReplay,
+  type ReplayDelta,
 } from "./protocol.js";
 import {
   assertRetainedForRestore,
@@ -57,7 +60,6 @@ import {
   assertStoredHash,
   digest,
   EVENT_LOG_DIGEST_DOMAIN,
-  HASH_BYTES,
   type NativeMpfOwnerServiceOptions,
   type NormalizedNativeMpfOwnerServiceOptions,
   prepareNativeOwnerOptions,
@@ -73,13 +75,8 @@ import {
   workerGenerationKey,
 } from "./service.read-worker-nodes.js";
 
-const readDurationNs = (buf: Buffer, offset: number, field: string): number => {
-  const value = buf.readBigUInt64LE(offset);
-  if (value > BigInt(Number.MAX_SAFE_INTEGER)) {
-    throw new Error(`Native MPF Applied ${field} exceeds safe integer`);
-  }
-  return Number(value);
-};
+// Match the native owner's bounded queue of reserved side epochs.
+const MAX_RETAINED_PROMOTIONS = 4;
 
 export class ProductionNativeMpfOwnerService implements NativeMpfOwnerService {
   private readonly workerPorts = new Set<MessagePort>();
@@ -98,7 +95,12 @@ export class ProductionNativeMpfOwnerService implements NativeMpfOwnerService {
   private lastChildError: Error | undefined;
   private applyTail: Promise<unknown> = Promise.resolve();
   private readonly ledgerLock = createOwnerLedgerLock();
-  private readonly ledgerSource: LedgerSource;
+  private readonly replay: ReturnType<typeof createRetainedReplay>;
+  private readonly retained: {
+    handle: NativeMpfGenerationHandle;
+    epoch: number;
+    digest: string;
+  }[] = [];
 
   private constructor(
     private readonly dbPath: string,
@@ -109,9 +111,16 @@ export class ProductionNativeMpfOwnerService implements NativeMpfOwnerService {
     private readonly options: NormalizedNativeMpfOwnerServiceOptions,
   ) {
     this.restartPolicy = new NativeOwnerRestartPolicy(options);
-    this.ledgerSource = createOwnerLedgerSource(
-      () => this.ensureRpc(),
-      readOutputs,
+    const getRpc = () => this.ensureRpc();
+    this.replay = createRetainedReplay(
+      createOwnerLedgerSource(getRpc, readOutputs),
+      {
+        fork: (root) => this.forkRoot(root, NativeMpfRpcKind.ForkRetained),
+        applyEvents: this.applyEvents.bind(this),
+        applyIncremental: this.applyIncremental.bind(this),
+        discard: this.discard.bind(this),
+      },
+      getRpc,
     );
   }
 
@@ -152,17 +161,24 @@ export class ProductionNativeMpfOwnerService implements NativeMpfOwnerService {
     return this.durableRoot;
   };
 
-  public async fork(baseRoot: string): Promise<NativeMpfGenerationHandle> {
+  public fork(baseRoot: string): Promise<NativeMpfGenerationHandle> {
+    return this.forkRoot(baseRoot, NativeMpfRpcKind.Fork);
+  }
+
+  private forkRoot(
+    baseRoot: string,
+    kind: NativeMpfRpcKind.Fork | NativeMpfRpcKind.ForkRetained,
+  ): Promise<NativeMpfGenerationHandle> {
     return this.runOperation(async () => {
       const rpc = await this.ensureRpc();
       assertNativeMpfHashHex(baseRoot, "baseRoot");
-      if (baseRoot !== this.durableRoot) {
+      if (kind === NativeMpfRpcKind.Fork && baseRoot !== this.durableRoot) {
         throw new Error(
           `Native MPF fork base is stale: requested=${baseRoot},durable=${this.durableRoot}`,
         );
       }
       const response = await rpc.request(
-        NativeMpfRpcKind.Fork,
+        kind,
         Buffer.from(baseRoot, "hex"),
         NativeMpfRpcKind.Forked,
       );
@@ -189,14 +205,14 @@ export class ProductionNativeMpfOwnerService implements NativeMpfOwnerService {
     return this.runOperation(async () => {
       const rpc = await this.ensureRpc();
       this.assertOwnedHandle(handle, rpc);
-      const log = Buffer.from(eventLog);
+      const request = Buffer.concat([handle.generationId, eventLog]);
+      const log = request.subarray(handle.generationId.byteLength);
       const eventCount =
         kind === NativeMpfRpcKind.ApplyEvents
           ? validateEventLog(handle.baseRoot, log)
           : log.length >= 12
             ? log.readUInt32LE(8)
             : 0;
-      const request = Buffer.concat([Buffer.from(handle.generationId), log]);
       const applied = this.applyTail.then(() =>
         rpc
           .request(
@@ -211,44 +227,15 @@ export class ProductionNativeMpfOwnerService implements NativeMpfOwnerService {
           }),
       );
       this.applyTail = applied.catch(() => undefined);
-      const payload = Buffer.from((await applied).payload);
-      const rootsEnd = 84 + eventCount * HASH_BYTES;
+      const result = decodeAppliedResponse((await applied).payload, handle);
+      if (result.eventRoots.length !== eventCount)
+        throw new Error("Native MPF Applied event count mismatch");
       if (
-        payload.length !== rootsEnd + 16 ||
-        !timingSafeEqual(
-          payload.subarray(0, 16),
-          Buffer.from(handle.generationId),
-        ) ||
-        payload.readUInt32LE(80) !== eventCount
-      ) {
-        throw new Error("Native MPF Applied payload count/handle is invalid");
-      }
-      const candidateRoot = payload.subarray(16, 48).toString("hex");
-      assertNativeMpfHashHex(candidateRoot, "candidateRoot");
-      const expectedDigest = digest(EVENT_LOG_DIGEST_DOMAIN, log);
-      if (!timingSafeEqual(payload.subarray(48, 80), expectedDigest)) {
+        result.eventLogDigest !==
+        digest(EVENT_LOG_DIGEST_DOMAIN, log).toString("hex")
+      )
         throw new Error("Native MPF Applied event-log digest mismatch");
-      }
-      return {
-        handle,
-        candidateRoot,
-        eventLogDigest: expectedDigest.toString("hex"),
-        eventRoots: Array.from({ length: eventCount }, (_, i) =>
-          payload
-            .subarray(84 + i * HASH_BYTES, 84 + (i + 1) * HASH_BYTES)
-            .toString("hex"),
-        ),
-        proofArenaDurationNs: readDurationNs(
-          payload,
-          rootsEnd,
-          "proofArenaDurationNs",
-        ),
-        mutationDurationNs: readDurationNs(
-          payload,
-          rootsEnd + 8,
-          "mutationDurationNs",
-        ),
-      };
+      return result;
     });
   }
 
@@ -310,22 +297,59 @@ export class ProductionNativeMpfOwnerService implements NativeMpfOwnerService {
   }
 
   public async promote(handle: NativeMpfGenerationHandle): Promise<void> {
-    return this.runOperation(async () => {
-      const rpc = await this.ensureRpc();
-      this.assertOwnedHandle(handle, rpc);
-      if (handle.baseRoot !== this.durableRoot) {
-        throw new Error("Native MPF promotion base is stale");
-      }
-      await this.ledgerLock.run(async () => {
+    await this.commitGeneration(handle);
+  }
+
+  public async promoteRetained(digest: string): Promise<boolean> {
+    const saved = this.retained[0];
+    if (saved?.digest !== digest) return false;
+    return this.commitGeneration(saved.handle, saved.epoch);
+  }
+
+  private commitGeneration(
+    handle: NativeMpfGenerationHandle,
+    epoch?: number,
+  ): Promise<boolean> {
+    return this.runOperation(() =>
+      this.ledgerLock.run(async () => {
+        const rpc = await this.ensureRpc();
+        if (epoch !== undefined && this.retained[0]?.handle !== handle)
+          return false;
+        try {
+          this.assertOwnedHandle(handle, rpc);
+          if (handle.baseRoot !== this.durableRoot)
+            throw new Error("Native MPF promotion base is stale");
+        } catch (error) {
+          if (epoch === undefined) throw error;
+          return false;
+        }
         await this.options.faultInjectionForTests?.("before_promotion_batch");
-        const promoted = await kvPromoteEpoch(rpc, handle.generationId, 0);
+        const promoted = await kvPromoteEpoch(
+          rpc,
+          handle.generationId,
+          epoch ?? 0,
+        ).catch((error: unknown) => {
+          if (
+            epoch !== undefined &&
+            error instanceof NativeMpfRequestRefused &&
+            (error.message === "Retained replay is stale" ||
+              error.message === "Architecture G generation handle is stale")
+          )
+            return undefined;
+          throw error;
+        });
+        if (epoch === undefined || promoted === undefined)
+          this.retained.length = 0;
+        else this.retained.shift();
+        if (promoted === undefined) return false;
         await this.options.faultInjectionForTests?.(
           "after_promotion_batch_before_ack",
         );
         this.durableRoot = promoted.candidateRoot;
         this.workerGenerationLeases.delete(workerGenerationKey(handle));
-      });
-    });
+        return true;
+      }),
+    );
   }
 
   public retain(roots: ReadonlySet<string>): Promise<LedgerRetention> {
@@ -342,11 +366,39 @@ export class ProductionNativeMpfOwnerService implements NativeMpfOwnerService {
   }
 
   public ledger(root: string): Promise<Ledger> {
-    return openOwnerLedgerAt(() => this.ensureRpc(), this.ledgerSource, root);
+    return openOwnerLedgerAt(() => this.ensureRpc(), this.replay.at, root);
   }
 
-  public async persistLedger(ledger: Ledger): Promise<void> {
-    await persistOwnerLedgerView(await this.ensureRpc(), ledger);
+  public async persistLedger(
+    ledger: Ledger,
+    replay?: ReplayDelta,
+  ): Promise<void> {
+    await this.runOperation(() =>
+      this.ledgerLock.run(async () => {
+        const saved = await this.replay.persist(ledger);
+        if (saved === undefined) {
+          await persistOwnerLedgerView(await this.ensureRpc(), ledger);
+          return;
+        }
+        // A net delta omits cancelled outputs and can hide a replacement.
+        // Require canonical inserts and every distinct inserted key in SQL.
+        if (saved.handle.baseRoot === this.durableRoot)
+          this.retained.length = 0;
+        if (
+          replay === undefined ||
+          replay.produced !== saved.inserts ||
+          this.retained.length === MAX_RETAINED_PROMOTIONS
+        ) {
+          this.retained.length = 0;
+          return;
+        }
+        this.retained.push({
+          handle: saved.handle,
+          epoch: saved.epoch,
+          digest: replay.digest,
+        });
+      }),
+    );
   }
 
   public async recover(replay: PersistedNativeMpfReplay): Promise<void> {

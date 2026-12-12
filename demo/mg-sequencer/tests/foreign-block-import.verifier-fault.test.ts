@@ -33,6 +33,17 @@ import { withdrawalFixture } from "./foreign-block-import.withdrawal-fixture.js"
 
 const injected = vi.hoisted(() => ({ fault: undefined as Error | undefined }));
 
+// This suite injects faults in the TypeScript replay path.
+vi.mock(
+  "@al-ft/midgard-validation/native-validator",
+  async (importOriginal) => ({
+    ...(await importOriginal<
+      typeof import("@al-ft/midgard-validation/native-validator")
+    >()),
+    hasNativeCommittedImport: () => false,
+  }),
+);
+
 vi.mock(
   "../../midgard-core/node_modules/sodium-native",
   async (importOriginal) => {

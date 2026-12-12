@@ -166,7 +166,7 @@ vi.mock("../src/mpf/index.js", async () => {
   );
   return {
     ...actual,
-    configureCommitMpfRuntime: vi.fn(() => Effect.void),
+    configureMpfScratch: vi.fn(() => Effect.void),
     processMpfs: vi.fn(),
   };
 });

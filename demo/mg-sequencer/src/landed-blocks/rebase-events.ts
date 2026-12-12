@@ -17,7 +17,7 @@ import { Effect } from "effect";
 
 import { DatabaseError } from "../database/utils/common.js";
 import type { RebaseTarget } from "./rebase-target.js";
-import type { LandedBlockRow } from "./store.js";
+import type { EventRow } from "./store.js";
 
 const failure = (message: string, cause?: unknown) =>
   new DatabaseError({ table: "node_landed_blocks", message, cause });
@@ -87,7 +87,7 @@ const requireAll = (table: (typeof TABLES)[number], ids: readonly Buffer[]) =>
  * already `finalized` stays so: an own block applied before this release
  * keeps the forced transactions it finalized then.
  */
-export const assignChainEvents = (rows: readonly LandedBlockRow[]) =>
+export const assignChainEvents = (rows: readonly EventRow[]) =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
     const pg = sql as PgClient;
@@ -131,7 +131,7 @@ export const assignChainEvents = (rows: readonly LandedBlockRow[]) =>
  * working ledger `ledger`, `projected` while it is there.
  */
 export const settleChainDeposits = (
-  rows: readonly LandedBlockRow[],
+  rows: readonly EventRow[],
   ledger: ReadonlyMap<string, Buffer>,
   outputs: ReadonlyMap<string, { readonly eventId: Buffer }>,
 ) =>

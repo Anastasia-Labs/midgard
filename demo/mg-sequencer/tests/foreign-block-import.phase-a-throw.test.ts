@@ -28,9 +28,27 @@ const inject = vi.hoisted(() => ({
   phaseA: undefined as (() => unknown) | undefined,
   phaseB: undefined as (() => unknown) | undefined,
   thrown: 0,
+  nativeReject: false,
 }));
 // Replay enters Phase A through either entry: on the transaction's bytes, or
 // on the decode it already holds.
+// Existing phase injections run in TypeScript. Only the attribution case
+// injects a rejection at the native boundary to force a Phase A recheck.
+vi.mock(
+  "@al-ft/midgard-validation/native-validator",
+  async (importOriginal) => ({
+    ...(await importOriginal<
+      typeof import("@al-ft/midgard-validation/native-validator")
+    >()),
+    hasNativeCommittedImport: () => inject.nativeReject,
+    prepareCommittedNormalImportAsync: async () => ({
+      verdicts: [{ ok: false, eventIndex: 0 }],
+      pendingChecks: new Map(),
+      stepDeltas: [],
+    }),
+  }),
+);
+
 vi.mock("@al-ft/midgard-validation/phase-a", async (importOriginal) => {
   const actual =
     await importOriginal<typeof import("@al-ft/midgard-validation/phase-a")>();
@@ -125,6 +143,18 @@ const holdOf = (block: Block, error: ForeignBlockVerificationError) =>
 const phaseAFault = () => new Error("Phase A fault injected by the test");
 
 describe("foreign import when Phase A throws", () => {
+  it("keeps an attribution failure incomplete when rechecking a native rejection", async () => {
+    const block = await oneSpend(0x53);
+    inject.nativeReject = true;
+    inject.phaseA = phaseAFault;
+    const error = await failedImport(block).finally(() => {
+      inject.nativeReject = false;
+      inject.phaseA = undefined;
+    });
+    expect(error.reason).toBe("incomplete");
+    expect(error.detail).toContain("Phase A fault injected by the test");
+  });
+
   it("holds the block as incomplete on a retried hold that raises the local-fault alarm", async () => {
     const block = await oneSpend(0x51);
 

@@ -114,14 +114,40 @@ export const markIncluded = (
     const header = headerBuffer(headerHash);
     for (const table of PENDING_TABLES)
       yield* sql`UPDATE ${sql(table)} p SET included_by = ${header}
-        FROM (SELECT unnest(tx_ids) AS tx_id FROM node_landed_blocks
-              WHERE header_hash = ${header}) b
-        WHERE p.tx_id = b.tx_id AND p.included_by IS DISTINCT FROM ${header}`;
+        FROM node_landed_transactions b
+        WHERE b.header_hash = ${header} AND p.tx_id = b.tx_id AND p.included_by IS DISTINCT FROM ${header}`;
   }).pipe(
     sqlErrorToDatabaseError(
       "mempool",
       "Failed to mark the transactions a block includes",
     ),
+  );
+
+/** The admission of a transaction an earlier block already included can
+ * arrive after its landing. Take those transactions out of pending replay
+ * and tell the rebuild to repair the keys their admission wrote. */
+export const markLateArrivals = (prefix: readonly string[]) =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    const headers = byteaArray(sql, prefix.map(headerBuffer));
+    const ids: Buffer[] = [];
+    for (const table of PENDING_TABLES) {
+      const updated = yield* sql<{ tx_id: Buffer }>`
+        WITH late AS (
+          SELECT p.tx_id, last.header_hash FROM ${sql(table)} p
+          CROSS JOIN LATERAL (
+            SELECT header_hash FROM node_landed_transactions b
+            WHERE b.tx_id = p.tx_id AND b.header_hash = ANY(${headers}::bytea[])
+            ORDER BY array_position(${headers}::bytea[], header_hash) DESC LIMIT 1
+          ) last WHERE p.included_by IS NULL
+        )
+        UPDATE ${sql(table)} p SET included_by = late.header_hash
+        FROM late WHERE p.tx_id = late.tx_id RETURNING p.tx_id`;
+      for (const row of updated) ids.push(row.tx_id);
+    }
+    return ids;
+  }).pipe(
+    sqlErrorToDatabaseError("mempool", "Failed to settle late admissions"),
   );
 
 /** Clears the marks the blocks `headerHashes` set: their rows are pending again. */

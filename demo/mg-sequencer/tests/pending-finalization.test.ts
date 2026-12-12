@@ -3,6 +3,11 @@ import * as SDK from "@al-ft/midgard-sdk/core";
 import { describe, expect, it } from "vitest";
 
 import { PendingBlockFinalizationsDB } from "../src/database/index.js";
+import {
+  compressJournalBytes,
+  decodeLedgerDelta,
+  encodeLedgerDelta,
+} from "../src/database/pendingBlockFinalizations.parse-pending-block-finalization.js";
 
 const ROOT = SDK.EMPTY_MERKLE_TREE_ROOT;
 const CANDIDATE_ROOT = "11".repeat(32);
@@ -276,5 +281,33 @@ describe("PendingBlockFinalizationV1 exact envelope", () => {
     expect(() =>
       PendingBlockFinalizationsDB.parsePendingBlockFinalization(candidate()),
     ).toThrow();
+  });
+});
+
+describe("persisted ledger delta", () => {
+  it("round trips spent references and output bytes, including an empty delta", () => {
+    for (const delta of [ledgerDelta(), { spent: [], produced: [] }]) {
+      expect(
+        decodeLedgerDelta({ ledger_delta: encodeLedgerDelta(delta) }),
+      ).toEqual(delta);
+    }
+  });
+
+  it.each([
+    ["wrong envelope length", "8180"],
+    ["non-minimal array length", "82980080"],
+    ["missing output", "828081814101"],
+    ["truncated output", "82808182410141"],
+    ["trailing data", "82808000"],
+    ["non-byte spent reference", "82810080"],
+    ["empty spent reference", "82814080"],
+    ["empty produced reference", "82808182404101"],
+    ["empty output", "82808182410140"],
+    ["duplicate spent reference", "82824101410180"],
+    ["duplicate produced reference", "82808282410141028241014103"],
+    ["spent and produced overlap", "82814101818241014102"],
+  ])("rejects %s", (_reason, hex) => {
+    const bytes = compressJournalBytes(Buffer.from(hex, "hex"));
+    expect(() => decodeLedgerDelta({ ledger_delta: bytes })).toThrow();
   });
 });

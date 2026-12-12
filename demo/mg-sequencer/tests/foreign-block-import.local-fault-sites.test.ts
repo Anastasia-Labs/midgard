@@ -30,6 +30,17 @@ const armed = (site: (() => unknown) | undefined) => {
   inject.thrown += 1;
   throw site();
 };
+// This suite injects faults in the TypeScript replay path.
+vi.mock(
+  "@al-ft/midgard-validation/native-validator",
+  async (importOriginal) => ({
+    ...(await importOriginal<
+      typeof import("@al-ft/midgard-validation/native-validator")
+    >()),
+    hasNativeCommittedImport: () => false,
+  }),
+);
+
 vi.mock("@al-ft/midgard-validation/phase-b", async (importOriginal) => {
   const actual =
     await importOriginal<typeof import("@al-ft/midgard-validation/phase-b")>();

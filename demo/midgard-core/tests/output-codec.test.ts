@@ -21,6 +21,7 @@ import {
   midgardAddressFromText,
   type MidgardTxOutput,
   protectMidgardAddress,
+  validateMidgardAddressTextNetwork,
 } from "../src/codec/index.js";
 
 const unprotectedAddress =
@@ -56,6 +57,7 @@ describe("Midgard output codec", () => {
     const protectedAddress = protectMidgardAddress(unprotectedBytes);
     const protectedText = encodeMidgardAddressText(protectedAddress);
 
+    expect(validateMidgardAddressTextNetwork(protectedAddress)).toBe("addr");
     expect(protectedText).toBe(
       "addr1p9ynxme7c0tcmmvgk2tjuv63aw7zk9tk6yqkaqd48ulhkyl5f6v47dp5rc7286z5f57339d0c79khw4y3lwxzm8ywkzsuegces",
     );
@@ -89,6 +91,9 @@ describe("Midgard output codec", () => {
       protected: false,
       networkId: 2,
     });
+    expect(() => validateMidgardAddressTextNetwork(network2)).toThrow(
+      /Unsupported Midgard address network id/,
+    );
     expect(() => encodeMidgardAddressText(network2)).toThrow(
       /Unsupported Midgard address network id/,
     );

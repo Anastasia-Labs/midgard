@@ -33,6 +33,8 @@ export {
   type PersistedNativeMpfReplay,
 } from "@al-ft/midgard-mpf-native";
 
+export type ReplayDelta = Readonly<{ digest: string; produced: number }>;
+
 export interface NativeMpfOwnerService extends NativeMpfOwnerClient {
   createWorkerPort(): MessagePort;
   promote(handle: NativeMpfGenerationHandle): Promise<void>;
@@ -42,7 +44,8 @@ export interface NativeMpfOwnerService extends NativeMpfOwnerClient {
     roots: ReadonlySet<string>,
   ): Promise<{ readonly notRetained: ReadonlySet<string> }>;
   ledger(root: string): Promise<Ledger>;
-  persistLedger(ledger: Ledger): Promise<void>;
+  persistLedger(ledger: Ledger, replay?: ReplayDelta): Promise<void>;
+  promoteRetained?(digest: string): Promise<boolean>;
   currentDurableRoot(): string;
   diagnostics(): Promise<NativeMpfOwnerDiagnostics>;
   terminalFailure(): Error | undefined;

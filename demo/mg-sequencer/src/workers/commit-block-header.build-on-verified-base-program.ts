@@ -13,7 +13,7 @@ import {
 import { Columns as TxColumns } from "../database/utils/tx.js";
 import { unixTimeToSlotForConfig } from "../lucid-time.js";
 import { readCommitTxDeltas } from "../mpf/commit-tx-deltas.js";
-import { configureCommitMpfRuntime, processMpfs } from "../mpf/index.js";
+import { configureMpfScratch, processMpfs } from "../mpf/index.js";
 import type { NativeMpfBuildContext } from "../mpf/transition-trace.apply-trace-ledger-ops-to-mpf.js";
 import { NodeConfig } from "../services/config.make-config.js";
 import { Database } from "../services/database.js";
@@ -152,7 +152,7 @@ export const buildOnVerifiedCommitBaseProgram = (
         }),
       );
     }
-    yield* configureCommitMpfRuntime(nodeConfig, nativeMpfClient);
+    yield* configureMpfScratch(nodeConfig, nativeMpfClient);
     yield* MpfEngineStateDB.assertLedgerAuditHealthy;
     yield* Effect.logInfo(
       `pipeline_trace phase=commit_worker_started at_ms=${workerStartedAtMs.toString()}`,

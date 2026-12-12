@@ -64,7 +64,7 @@ export type TransitionTraceBuildResult = {
 export const countedRootFromEncodedEntries = (
   domain: SDK.RootDomain,
   entries: readonly { readonly key: Buffer; readonly value: Buffer }[],
-  nativeClient?: NativeMpfOwnerClient,
+  nativeClient?: Pick<NativeMpfOwnerClient, "buildScratchRoot">,
 ): Effect.Effect<string, MpfError> =>
   Effect.gen(function* () {
     let phasRoot: string;

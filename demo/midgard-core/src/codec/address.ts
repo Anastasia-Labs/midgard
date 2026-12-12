@@ -53,7 +53,12 @@ const validateNetworkForHrp = (hrp: string, networkId: number): void => {
   fail("Unsupported Midgard address HRP", hrp);
 };
 
-const validateHrpForNetwork = (networkId: number): string => {
+/** Check that an address can be written as ledger text and return its Bech32 prefix.
+ * Raw address decoding also permits foreign networks for fraud proofs. */
+export const validateMidgardAddressTextNetwork = (
+  address: Uint8Array,
+): string => {
+  const { networkId } = decodeMidgardAddressBytes(address);
   if (networkId === MIDGARD_ADDRESS_MAINNET_NETWORK_ID) {
     return MIDGARD_ADDRESS_MAINNET_HRP;
   }
@@ -253,10 +258,8 @@ export const midgardAddressFromText = (text: string): Buffer => {
   return decoded.payload;
 };
 
-export const encodeMidgardAddressText = (address: Uint8Array): string => {
-  const decoded = decodeMidgardAddressBytes(address);
-  return bech32Encode(validateHrpForNetwork(decoded.networkId), address);
-};
+export const encodeMidgardAddressText = (address: Uint8Array): string =>
+  bech32Encode(validateMidgardAddressTextNetwork(address), address);
 
 export const decodeMidgardAddressText = (text: string): DecodedMidgardAddress =>
   decodeMidgardAddressBytes(midgardAddressFromText(text));

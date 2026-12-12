@@ -66,6 +66,18 @@ It is responsible for:
 - PostgreSQL can discard the unlogged `mempool_tx_deltas` on a crash. The
   commit worker reconstructs missing deltas from the canonical transaction
   bytes in `mempool`. Node startup clears process-local validation material.
+- Foreign replay verifies the header and DA commitments against the parent
+  ledger. It records deferred execution checks for normal transactions in
+  the same transaction as the landed block. Forced transactions keep their
+  full replay checks. The native owner can retain a replayed side root
+  without advancing the operator's durable ledger.
+- PostgreSQL keeps the outputs and transaction IDs of unmerged blocks in
+  `node_landed_outputs` and `node_landed_transactions`, indexed by out-ref
+  and ID respectively. A forward rebase reads the new deltas and looks up
+  pending inputs at the applied prefix. It also marks late arrivals already
+  included in that prefix. A rollback can require the earlier deltas.
+  Both tables share the landed row's lifetime. Use a fresh database for
+  this development schema.
 - The retention sweeper runs every `WAIT_BETWEEN_RETENTION_SWEEPS` ms. The
   default is 150000 ms. With an L1 view, the sweeper keeps landed DA
   payloads through both the challengeability horizon and the signed history

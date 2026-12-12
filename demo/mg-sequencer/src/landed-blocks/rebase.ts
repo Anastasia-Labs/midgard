@@ -43,6 +43,7 @@ import { Effect, Ref } from "effect";
 
 import * as ImportChecksDB from "../database/importChecks.js";
 import { MpfEngineStateDB } from "../database/index.js";
+import { markLateArrivals } from "../database/mempoolInclusions.js";
 import type { Globals } from "../services/globals.globals.js";
 import {
   type NativeMpfOwnerService,
@@ -71,12 +72,13 @@ import {
   targetRoot,
   targetRoots,
 } from "./rebase-target.js";
+import { replayDelta } from "./replay-delta.js";
 import {
   LandedChainRootNotRetained,
   restoreRefusalHold,
 } from "./restore-holds.js";
 import { markRows } from "./settlements.js";
-import { deleteRows, markApplied } from "./store.js";
+import { deleteRows, markApplied, prefixEvents } from "./store.js";
 
 export const REBASE_RECOVERY_DOMAIN = "midgard/landed-block-rebase/v1";
 
@@ -146,6 +148,19 @@ export const moveNativeRoot = (
     for (let index = from + 1; index < roots.length; index++) {
       const base = roots[index - 1]!;
       const expected = roots[index]!;
+      // The SQL target decides what can move. A lost or displaced native
+      // delta, or a different row, still takes the full checked apply below.
+      const step = target.steps[index - 1]!;
+      if (step.kind === "foreign" && owner.promoteRetained !== undefined) {
+        const { digest } = yield* replayDelta(base, step);
+        yield* preparation.assertCurrent;
+        if (
+          yield* Effect.uninterruptible(
+            promise(() => owner.promoteRetained!(digest)),
+          )
+        )
+          continue;
+      }
       // The step's events, from point reads of its parent's ledger.
       const events = yield* stepEvents(owner, target, index - 1);
       if (events.length === 0) {
@@ -195,16 +210,12 @@ export const rebaseSql = (target: RebaseTarget) =>
     const chained = target.steps.flatMap((step) =>
       step.row === undefined ? [] : [step.row],
     );
-    const foreign = chained.filter((row) => row.kind === "foreign");
-    const ownTxIds = target.steps.flatMap((step) =>
-      step.kind === "own" && step.row !== undefined
-        ? step.row.txIds
-        : step.kind === "live"
-          ? (target.live?.txIds ?? [])
-          : [],
-    );
+    const events =
+      target.prefix === undefined
+        ? chained
+        : [...(yield* prefixEvents(target.prefix.headers)), ...chained];
     const depositIds = [
-      ...target.steps.flatMap((step) => step.row?.depositIds ?? []),
+      ...events.flatMap((row) => row.depositIds),
       ...(target.live?.depositIds ?? []),
     ];
     const deposits = yield* depositOutputs(depositIds);
@@ -230,11 +241,20 @@ export const rebaseSql = (target: RebaseTarget) =>
     // A transaction an unapplied processed row includes was marked when
     // the row was processed: its admission's outputs are in the working
     // ledger, and the block's net delta need not name them.
+    const late =
+      target.prefix === undefined
+        ? []
+        : yield* markLateArrivals(
+            target.prefix.headers.map((row) => row.headerHash),
+          );
     const included = yield* admittedTxKeys(
-      chained.filter((row) => !row.applied).flatMap((row) => row.txIds),
+      chained
+        .filter((row) => !row.applied)
+        .flatMap((row) => row.txIds)
+        .concat(late),
     );
     for (const key of included) keys.add(key);
-    yield* assignChainEvents(chained);
+    yield* assignChainEvents(events);
     // A processed (landed) row marks the transactions it includes in the
     // pending tables; the live own block has not landed.
     yield* markRows(chained.filter((row) => row.txIds.length > 0));
@@ -247,13 +267,11 @@ export const rebaseSql = (target: RebaseTarget) =>
           { txId, sourceEventId: eventId },
         ]),
       ),
-      includedByForeign: new Set(
-        foreign.flatMap((row) => row.txIds.map((id) => id.toString("hex"))),
-      ),
-      includedByOwn: new Set(ownTxIds.map((id) => id.toString("hex"))),
+      held: target.prefix?.held,
+      liveTxIds: new Set(target.live?.txIds.map((id) => id.toString("hex"))),
       codes: REBASE_REJECTIONS,
     });
-    yield* settleChainDeposits(chained, rebuilt.ledger, deposits);
+    yield* settleChainDeposits(events, rebuilt.ledger, deposits);
     const landedCommits = yield* applyOwnBlocks(
       chained.filter((row) => !row.applied),
     );

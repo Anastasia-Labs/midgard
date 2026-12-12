@@ -8,10 +8,13 @@
  * 3. One Rayon-parallel `replayBlockNativeAsync` call runs Phase A (including
  *    Ed25519 and committed `L2TransactionSourceV1` preimage verification),
  *    runs Phase B over an in-memory overlay, and evaluates all Plutus V3 /
- *    Midgard V1 scripts in-process with zero per-tx JS↔Rust round-trips.
+ *    Midgard V1 scripts in-process. A normal inclusion imported by its
+ *    committed verdict uses the native import projection instead. It
+ *    collects the deferred script check against the pre-step overlay.
  */
 import {
   extractBatchOutRefsAsync,
+  prepareCommittedNormalImportAsync,
   replayBlockNativeAsync,
 } from "@al-ft/midgard-validation/native-validator";
 import { Effect } from "effect";
@@ -26,7 +29,7 @@ import {
 import type { BlockReplayContext } from "./block-replay.js";
 import type { DecodedReplayStep } from "./block-replay.l2-batch.js";
 import {
-  type BlockReplayLedgerChange,
+  type AppliedLedgerChange,
   readLedgerEntries,
 } from "./block-replay.ledger.js";
 import {
@@ -53,6 +56,7 @@ const encodeFixedOutRefHex = (txIdHex: string, outputIndex: number): string =>
 export const prefetchLedgerOutputs = (
   startLedger: Ledger,
   needed: ReadonlySet<string> | ReadonlyMap<string, Buffer>,
+  preState?: [Buffer, Buffer][],
 ) =>
   Effect.gen(function* () {
     const overlay = new Map<string, Buffer>();
@@ -72,10 +76,13 @@ export const prefetchLedgerOutputs = (
         lastYieldMs = performance.now();
       }
       const chunk = keys.slice(offset, offset + READ_OUTPUTS_CHUNK_SIZE);
-      const read = yield* readLedgerEntries(startLedger, chunk.map(bytes));
-      for (const key of chunk) {
+      const refs = chunk.map(bytes);
+      const read = yield* readLedgerEntries(startLedger, refs);
+      for (const [i, key] of chunk.entries()) {
         const output = read.get(key)?.output;
-        if (output !== undefined) overlay.set(key, output);
+        if (output === undefined) continue;
+        overlay.set(key, output);
+        preState?.push([refs[i]!, output]);
       }
     }
     return overlay;
@@ -90,7 +97,7 @@ export const applyOverlayStepDelta = (
   insertedEntries: Iterable<readonly [string | Uint8Array, Uint8Array]>,
 ): {
   readonly mutations: readonly LedgerMutation[];
-  readonly applied: readonly BlockReplayLedgerChange[];
+  readonly applied: readonly AppliedLedgerChange[];
 } => {
   // Equal bytes can arrive in distinct buffers. Keep the first position
   // and last value for a key touched repeatedly in one transaction.
@@ -104,7 +111,7 @@ export const applyOverlayStepDelta = (
     after.set(hex, { ref, output: asBuffer(value) });
   }
   const mutations: LedgerMutation[] = [];
-  const appliedChanges: BlockReplayLedgerChange[] = [];
+  const appliedChanges: AppliedLedgerChange[] = [];
   for (const [outRef, { ref, output: now }] of after) {
     const was = overlay.get(outRef);
     if (now === undefined ? was === undefined : was?.equals(now) === true) {
@@ -117,7 +124,11 @@ export const applyOverlayStepDelta = (
     }
     if (now === undefined) overlay.delete(outRef);
     else overlay.set(outRef, now);
-    appliedChanges.push({ key: outRef, output: now ?? null });
+    appliedChanges.push({
+      key: outRef,
+      wasPresent: was !== undefined,
+      output: now ?? null,
+    });
   }
   return { mutations, applied: Object.freeze(appliedChanges) };
 };
@@ -127,15 +138,15 @@ export type NativeStepPendingPush = (item: {
   readonly priorFees: bigint;
   readonly postFees: bigint;
   readonly mutations: readonly LedgerMutation[];
-  readonly applied: readonly BlockReplayLedgerChange[];
+  readonly applied: readonly AppliedLedgerChange[];
 }) => Effect.Effect<void, LedgerEntryNotCanonical>;
 
 // Check only the rejected event again to distinguish a bad transaction
 // source from a ledger rejection or a failure of the local verifier.
-const throwNativeRejection = (
+const rejectNativeEvent = (
   item: StatelessL2TxItem,
   input: BlockReplayContext,
-): never => {
+): Effect.Effect<never, Error> => {
   const result = validateStatelessL2Tx(item, {
     expectedNetworkId: input.expectedNetworkId,
     minFeeA: input.minFeeA,
@@ -143,6 +154,10 @@ const throwNativeRejection = (
     blockTimeMs: input.blockTimeMs,
   });
   if (!result.ok) {
+    // Committed replay reports a Phase A exception through its typed channel.
+    if (input.committedVerdicts !== undefined && result.kind === "incomplete") {
+      return Effect.fail(new Error(result.message));
+    }
     // A reader unable to reproduce the check has no verdict on the block.
     if (result.kind === "incomplete" || result.kind === "verifier") {
       return locally("L2 rejection attribution", () =>
@@ -173,15 +188,18 @@ export const replayContiguousL2StepsNative = (args: {
       flushPending,
     } = args;
 
-    const txBuffers = statelessItems.map((item) =>
-      Buffer.from(item.preimageHex, "hex"),
-    );
+    const transactions: { txCbor: Buffer }[] = [];
+    let lastYieldMs = performance.now();
+    for (const item of statelessItems) {
+      if (performance.now() - lastYieldMs >= YIELD_BUDGET_MS) {
+        yield* yieldToEventLoop;
+        lastYieldMs = performance.now();
+      }
+      transactions.push({ txCbor: Buffer.from(item.preimageHex, "hex") });
+    }
 
     const extractedOutRefs = yield* Effect.tryPromise({
-      try: () =>
-        extractBatchOutRefsAsync(
-          txBuffers.map((txCbor) => ({ sourceKind: "normal", txCbor })),
-        ),
+      try: () => extractBatchOutRefsAsync(transactions),
       catch: (cause) =>
         isReplayLocalFault(cause)
           ? cause
@@ -192,10 +210,15 @@ export const replayContiguousL2StepsNative = (args: {
             }),
     }).pipe(Effect.orDie);
 
-    let firstPrefixFault: number | undefined;
+    const replayEvents: {
+      sourceKind: "normal";
+      expectedTxId: Buffer;
+      expectedL2SourceValue: Buffer;
+      txCbor: Buffer;
+    }[] = [];
     const needed = new Map<string, Buffer>();
     const producedEarlier = new Set<string>();
-    let lastYieldMs = performance.now();
+    lastYieldMs = performance.now();
 
     for (let idx = 0; idx < statelessItems.length; idx += 1) {
       if (idx > 0 && performance.now() - lastYieldMs >= YIELD_BUDGET_MS) {
@@ -209,9 +232,15 @@ export const replayContiguousL2StepsNative = (args: {
         !LOWER_HEX_32_RE.test(item.sourceKeyHex) ||
         !LOWER_HEX_EVEN_RE.test(item.sourceValueHex)
       ) {
-        firstPrefixFault = idx;
         break;
       }
+      // Bind both the transaction ID and its SDK-derived source leaf.
+      replayEvents.push({
+        sourceKind: "normal",
+        expectedTxId: Buffer.from(item.sourceKeyHex, "hex"),
+        expectedL2SourceValue: Buffer.from(item.sourceValueHex, "hex"),
+        txCbor: transactions[idx]!.txCbor,
+      });
       for (const outRef of extracted.spendOutRefs) {
         const hex = outRef.toString("hex");
         if (!producedEarlier.has(hex)) needed.set(hex, outRef);
@@ -226,46 +255,42 @@ export const replayContiguousL2StepsNative = (args: {
       }
     }
 
-    const validPrefixLen = firstPrefixFault ?? statelessItems.length;
-    const overlay = yield* prefetchLedgerOutputs(startLedger, needed);
-
+    const preStateEntries: [Buffer, Buffer][] = [];
+    const overlay = yield* prefetchLedgerOutputs(
+      startLedger,
+      needed,
+      preStateEntries,
+    );
     let runningFees = args.startFees;
-
-    if (validPrefixLen > 0) {
-      const preStateEntries: [Buffer, Buffer][] = [];
-      for (const [hex, value] of overlay) {
-        preStateEntries.push([needed.get(hex)!, value]);
-      }
-      // Normal inclusion commits acceptance. Bind both the transaction ID
-      // and its SDK-derived source leaf, including the witness commitment.
-      const replayEvents = new Array<{
-        readonly sourceKind: "normal";
-        readonly expectedTxId: Buffer;
-        readonly expectedL2SourceValue: Buffer;
-        readonly txCbor: Buffer;
-      }>(validPrefixLen);
-      for (let i = 0; i < validPrefixLen; i += 1) {
-        const item = statelessItems[i]!;
-        replayEvents[i] = {
-          sourceKind: "normal" as const,
-          expectedTxId: Buffer.from(item.sourceKeyHex, "hex"),
-          expectedL2SourceValue: Buffer.from(item.sourceValueHex, "hex"),
-          txCbor: txBuffers[i]!,
-        };
-      }
-
+    if (replayEvents.length > 0) {
       const replayRes = yield* Effect.tryPromise({
-        try: () =>
-          replayBlockNativeAsync(replayEvents, preStateEntries, {
+        try: async () => {
+          const params = {
             expectedNetworkId: input.expectedNetworkId,
             minFeeA: input.minFeeA,
             minFeeB: input.minFeeB,
             nowCardanoSlotNo: input.blockSlot,
             l1SlotConfig: input.l1SlotConfig,
-            includeNetDeltas: false,
-            includeStepDeltas: true,
-            failFastOnNormalReject: true,
-          }),
+          };
+          if (input.committedVerdicts !== undefined) {
+            return prepareCommittedNormalImportAsync(
+              replayEvents,
+              preStateEntries,
+              params,
+            );
+          }
+          const full = await replayBlockNativeAsync(
+            replayEvents,
+            preStateEntries,
+            {
+              ...params,
+              includeNetDeltas: false,
+              includeStepDeltas: true,
+              failFastOnNormalReject: true,
+            },
+          );
+          return { ...full, pendingChecks: undefined };
+        },
         catch: (cause) =>
           isReplayLocalFault(cause)
             ? cause
@@ -285,7 +310,7 @@ export const replayContiguousL2StepsNative = (args: {
         const verdict = replayRes.verdicts[i]!;
         if (!verdict.ok) {
           yield* flushPending;
-          return throwNativeRejection(
+          return yield* rejectNativeEvent(
             statelessItems[verdict.eventIndex]!,
             input,
           );
@@ -304,6 +329,32 @@ export const replayContiguousL2StepsNative = (args: {
           });
         }
 
+        if (replayRes.pendingChecks !== undefined) {
+          const committed = input.committedVerdicts!;
+          const resolvedOutputs = locally("committed replay inputs", () => {
+            const refs = extractedOutRefs[verdict.eventIndex]!;
+            if (!refs.ok) throw new Error("missing committed inputs");
+            const outputs = new Map<string, Buffer>();
+            for (const key of [
+              ...refs.spendOutRefs,
+              ...refs.referenceOutRefs,
+            ]) {
+              const hex = key.toString("hex");
+              const output = overlay.get(hex);
+              if (output === undefined)
+                throw new Error("unresolved committed input");
+              outputs.set(hex, output);
+            }
+            return outputs;
+          });
+          const summary = replayRes.pendingChecks.get(verdict.eventIndex);
+          if (summary !== undefined) committed.onScriptSummary!(summary);
+          committed.onTransaction({
+            transactionId: verdict.txId,
+            canonicalTransactionCbor: replayEvents[verdict.eventIndex]!.txCbor,
+            resolvedOutputs,
+          });
+        }
         const { mutations, applied } = applyOverlayStepDelta(
           overlay,
           stepDelta.deletedOutRefs,
@@ -321,9 +372,12 @@ export const replayContiguousL2StepsNative = (args: {
       }
     }
 
-    if (firstPrefixFault !== undefined) {
+    if (replayEvents.length < statelessItems.length) {
       yield* flushPending;
-      return throwNativeRejection(statelessItems[firstPrefixFault]!, input);
+      return yield* rejectNativeEvent(
+        statelessItems[replayEvents.length]!,
+        input,
+      );
     }
 
     if (statelessItems.length < entries.length) {

@@ -20,7 +20,7 @@ beforeEach(async () => {
   await run(resetApplicationTables);
 });
 
-/** Waits until another connection waits for a lock on `node_landed_blocks`
+/** Waits until another connection waits for a lock on `node_landed_outputs`
  * in this database. */
 const untilAReadWaits = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
@@ -30,13 +30,13 @@ const untilAReadWaits = Effect.gen(function* () {
       FROM pg_locks l
       JOIN pg_class c ON c.oid = l.relation
       JOIN pg_database d ON d.oid = l.database
-      WHERE c.relname = 'node_landed_blocks'
+      WHERE c.relname = 'node_landed_outputs'
         AND d.datname = current_database()
         AND NOT l.granted`;
     if (waiting > 0) return;
     yield* Effect.sleep("10 millis");
   }
-  return yield* Effect.die("no read waited on node_landed_blocks");
+  return yield* Effect.die("no read waited on node_landed_outputs");
 });
 
 describe("ledger outputs read during a fold", { concurrent: false }, () => {
@@ -54,7 +54,7 @@ describe("ledger outputs read during a fold", { concurrent: false }, () => {
               // The fold holds the landed rows until the read is waiting on
               // them, then commits: the read's look at the landed rows
               // comes after the fold.
-              yield* sql`LOCK TABLE node_landed_blocks IN ACCESS EXCLUSIVE MODE`;
+              yield* sql`LOCK TABLE node_landed_outputs IN ACCESS EXCLUSIVE MODE`;
               read = run(readLedgerOutputs([produced]));
               yield* untilAReadWaits;
               yield* foldMerge(row!, null);

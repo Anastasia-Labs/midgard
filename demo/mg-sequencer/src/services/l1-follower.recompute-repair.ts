@@ -254,16 +254,18 @@ export const tryCleanOwnBlockFastPath = (input: {
             readonly prefix_ok: boolean;
           }>`
             WITH
+              block_ids AS (
+                SELECT DISTINCT tx_id FROM node_landed_transactions WHERE header_hash = ${headerBuf}
+              ),
               clean_block AS (
-                SELECT tx_ids FROM node_landed_blocks
+                SELECT 1 FROM node_landed_blocks
                 WHERE header_hash = ${headerBuf}
                   AND cardinality(deposit_ids) = 0 AND cardinality(forced_ids) = 0
                   AND withdrawals = '[]'::jsonb
-                  AND CASE WHEN cardinality(tx_ids) > 0 THEN true
-                           ELSE cardinality(spent) = 0 AND cardinality(produced_outrefs) = 0 END
-              ),
-              block_ids AS (
-                SELECT DISTINCT unnest(tx_ids) AS tx_id FROM clean_block
+                  AND (EXISTS (SELECT 1 FROM block_ids)
+                    OR (cardinality(spent) = 0 AND NOT EXISTS (
+                      SELECT 1 FROM node_landed_outputs WHERE header_hash = ${headerBuf}
+                    )))
               ),
               live_ids AS (
                 SELECT member_id AS tx_id FROM ${sql(txsTableName)}

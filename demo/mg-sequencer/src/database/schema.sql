@@ -331,14 +331,10 @@ CREATE TABLE public.node_landed_blocks (
     state text NOT NULL,
     applied boolean NOT NULL,
     spent bytea[] NOT NULL,
-    produced_outrefs bytea[] NOT NULL,
-    produced_outputs bytea[] NOT NULL,
     deposit_ids bytea[] NOT NULL,
     withdrawals jsonb NOT NULL,
     forced_ids bytea[] NOT NULL,
-    tx_ids bytea[] NOT NULL,
     processed_at timestamp with time zone DEFAULT now() NOT NULL,
-    CONSTRAINT node_landed_blocks_check CHECK ((cardinality(produced_outrefs) = cardinality(produced_outputs))),
     CONSTRAINT node_landed_blocks_header_hash_check CHECK ((octet_length(header_hash) = 28)),
     CONSTRAINT node_landed_blocks_kind_check CHECK ((kind = ANY (ARRAY['own'::text, 'foreign'::text]))),
     CONSTRAINT node_landed_blocks_parent_header_hash_check CHECK ((octet_length(parent_header_hash) = 28)),
@@ -347,6 +343,24 @@ CREATE TABLE public.node_landed_blocks (
     CONSTRAINT node_landed_blocks_state_check CHECK ((state = ANY (ARRAY['processed'::text, 'removed'::text]))),
     CONSTRAINT node_landed_blocks_utxos_root_check CHECK ((utxos_root ~ '^[0-9a-f]{64}$'::text)),
     CONSTRAINT node_landed_blocks_withdrawals_check CHECK ((jsonb_typeof(withdrawals) = 'array'::text))
+);
+
+-- class: D-x; retention: deleted with the landed block on fold or rollback
+-- A read by out-ref must not unpack every output of every matching block.
+-- The same output can occur on different branches. Preserve the delta order.
+CREATE TABLE public.node_landed_outputs (
+    header_hash bytea NOT NULL,
+    ordinal integer NOT NULL,
+    outref bytea NOT NULL,
+    output bytea NOT NULL
+);
+
+-- class: D-x; retention: deleted with the landed block on fold or rollback
+-- Index late admissions by ID without expanding the applied chain.
+CREATE TABLE public.node_landed_transactions (
+    header_hash bytea NOT NULL,
+    ordinal integer NOT NULL,
+    tx_id bytea NOT NULL
 );
 
 -- class: D-x; retention: one row, written once by the install of the node's ledger, in the transaction that stamps it
@@ -675,6 +689,12 @@ ALTER TABLE ONLY public.node_import_checks
 ALTER TABLE ONLY public.node_landed_blocks
     ADD CONSTRAINT node_landed_blocks_pkey PRIMARY KEY (header_hash);
 
+ALTER TABLE ONLY public.node_landed_outputs
+    ADD CONSTRAINT node_landed_outputs_pkey PRIMARY KEY (header_hash, ordinal);
+
+ALTER TABLE ONLY public.node_landed_transactions
+    ADD CONSTRAINT node_landed_transactions_pkey PRIMARY KEY (header_hash, ordinal);
+
 ALTER TABLE ONLY public.node_ledger_snapshot_anchor
     ADD CONSTRAINT node_ledger_snapshot_anchor_pkey PRIMARY KEY (id);
 
@@ -769,7 +789,9 @@ CREATE INDEX idx_node_import_checks_state_deadline ON public.node_import_checks 
 -- The output at an out-ref a landed block produced and `confirmed_ledger`
 -- does not hold yet (a replay on a ledger the unfolded rows lead to): one
 -- index probe per out-ref.
-CREATE INDEX idx_node_landed_blocks_produced_outrefs ON public.node_landed_blocks USING gin (produced_outrefs);
+CREATE INDEX idx_node_landed_outputs_outref ON public.node_landed_outputs USING btree (outref);
+
+CREATE INDEX idx_node_landed_transactions_tx_id ON public.node_landed_transactions USING btree (tx_id);
 
 CREATE INDEX idx_processed_mempool_included_by ON public.processed_mempool USING btree (included_by) WHERE (included_by IS NOT NULL);
 
@@ -817,6 +839,12 @@ ALTER TABLE ONLY public.node_import_check_outputs
 
 ALTER TABLE ONLY public.node_import_checks
     ADD CONSTRAINT node_import_checks_header_hash_fkey FOREIGN KEY (header_hash) REFERENCES public.node_import_check_blocks(header_hash) ON DELETE CASCADE;
+
+ALTER TABLE ONLY public.node_landed_outputs
+    ADD CONSTRAINT node_landed_outputs_header_hash_fkey FOREIGN KEY (header_hash) REFERENCES public.node_landed_blocks(header_hash) ON DELETE CASCADE;
+
+ALTER TABLE ONLY public.node_landed_transactions
+    ADD CONSTRAINT node_landed_transactions_header_hash_fkey FOREIGN KEY (header_hash) REFERENCES public.node_landed_blocks(header_hash) ON DELETE CASCADE;
 
 ALTER TABLE ONLY public.pending_block_finalization_deposits
     ADD CONSTRAINT pending_block_finalization_deposits_header_hash_fkey FOREIGN KEY (header_hash) REFERENCES public.pending_block_finalizations(header_hash) ON DELETE CASCADE;

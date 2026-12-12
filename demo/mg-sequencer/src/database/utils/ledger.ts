@@ -1,3 +1,4 @@
+import { readCborArrayHeader, readCborBytes } from "@al-ft/midgard-core/codec";
 import { SqlClient } from "@effect/sql";
 import { Address } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
@@ -41,6 +42,38 @@ export type Entry = EntryNoTimeStamp | EntryWithTimeStamp;
 export type MinimalEntry = {
   [Columns.OUTREF]: Buffer;
   [Columns.OUTPUT]: Buffer;
+};
+
+// The mempool stores these arrays in separate columns. The pending journal
+// packs them into one pair. Each caller checks its own column boundaries.
+export const readSpentCbor = (bytes: Buffer, offset: number) => {
+  const array = readCborArrayHeader(bytes, offset, "spent_cbor");
+  const spent: Buffer[] = [];
+  let at = array.nextOffset;
+  for (let i = 0; i < array.length; i++) {
+    const item = readCborBytes(bytes, at);
+    spent.push(item.value);
+    at = item.nextOffset;
+  }
+  return { spent, nextOffset: at };
+};
+
+export const readProducedCbor = (bytes: Buffer, offset: number) => {
+  const array = readCborArrayHeader(bytes, offset, "produced_cbor");
+  const produced: MinimalEntry[] = [];
+  let at = array.nextOffset;
+  for (let i = 0; i < array.length; i++) {
+    const pair = readCborArrayHeader(bytes, at, "produced_cbor item");
+    if (pair.length !== 2) throw new Error("Expected [outref, output]");
+    const outref = readCborBytes(bytes, pair.nextOffset);
+    const output = readCborBytes(bytes, outref.nextOffset);
+    produced.push({
+      [Columns.OUTREF]: outref.value,
+      [Columns.OUTPUT]: output.value,
+    });
+    at = output.nextOffset;
+  }
+  return { produced, nextOffset: at };
 };
 
 /**

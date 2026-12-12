@@ -1,9 +1,4 @@
-import {
-  encodeCborArrayRaw,
-  encodeCborBytes,
-  readCborArrayHeader,
-  readCborBytes,
-} from "@al-ft/midgard-core/codec";
+import { encodeCborArrayRaw, encodeCborBytes } from "@al-ft/midgard-core/codec";
 import { SqlClient } from "@effect/sql";
 import type { Fragment } from "@effect/sql/Statement";
 import { Effect } from "effect";
@@ -31,7 +26,7 @@ type Entry = {
   [Columns.TX_ID]: Buffer;
   [Columns.SPENT_CBOR]: Buffer;
   [Columns.PRODUCED_CBOR]: Buffer;
-  [Columns.MATERIAL]: Buffer | null;
+  [Columns.MATERIAL]?: Buffer | null;
 };
 
 export type TxDelta = {
@@ -46,19 +41,6 @@ export type TxDelta = {
 export const encodeSpentCbor = (spent: readonly Buffer[]): Buffer =>
   encodeCborArrayRaw(spent.map(encodeCborBytes));
 
-const decodeSpentCbor = (bytes: Buffer): Buffer[] => {
-  const array = readCborArrayHeader(bytes, 0, "spent_cbor");
-  const spent: Buffer[] = [];
-  let at = array.nextOffset;
-  for (let i = 0; i < array.length; i++) {
-    const item = readCborBytes(bytes, at);
-    spent.push(item.value);
-    at = item.nextOffset;
-  }
-  if (at !== bytes.length) throw new Error("Invalid spent_cbor length");
-  return spent;
-};
-
 export const encodeProducedCbor = (
   produced: readonly Ledger.MinimalEntry[],
 ): Buffer =>
@@ -71,33 +53,27 @@ export const encodeProducedCbor = (
     ),
   );
 
-const decodeProducedCbor = (bytes: Buffer): readonly Ledger.MinimalEntry[] => {
-  const array = readCborArrayHeader(bytes, 0, "produced_cbor");
-  const produced: Ledger.MinimalEntry[] = [];
-  let at = array.nextOffset;
-  for (let i = 0; i < array.length; i++) {
-    const pair = readCborArrayHeader(bytes, at, "produced_cbor item");
-    if (pair.length !== 2) throw new Error("Expected [outref, output]");
-    const outref = readCborBytes(bytes, pair.nextOffset);
-    const output = readCborBytes(bytes, outref.nextOffset);
-    produced.push({
-      [Ledger.Columns.OUTREF]: outref.value,
-      [Ledger.Columns.OUTPUT]: output.value,
-    });
-    at = output.nextOffset;
-  }
-  if (at !== bytes.length) throw new Error("Invalid produced_cbor length");
-  return produced;
+export const decodeTxDelta = (entry: Entry): TxDelta => {
+  const { spent, nextOffset: spentEnd } = Ledger.readSpentCbor(
+    entry[Columns.SPENT_CBOR],
+    0,
+  );
+  const { produced, nextOffset: producedEnd } = Ledger.readProducedCbor(
+    entry[Columns.PRODUCED_CBOR],
+    0,
+  );
+  if (
+    spentEnd !== entry[Columns.SPENT_CBOR].length ||
+    producedEnd !== entry[Columns.PRODUCED_CBOR].length
+  )
+    throw new Error("Trailing bytes in mempool delta");
+  return {
+    txId: entry[Columns.TX_ID],
+    spent,
+    produced,
+    ...(entry[Columns.MATERIAL] ? { material: entry[Columns.MATERIAL] } : {}),
+  };
 };
-
-const fromEntry = (entry: Entry): TxDelta => ({
-  txId: entry[Columns.TX_ID],
-  spent: decodeSpentCbor(entry[Columns.SPENT_CBOR]),
-  produced: decodeProducedCbor(entry[Columns.PRODUCED_CBOR]),
-  ...(entry[Columns.MATERIAL] === null
-    ? {}
-    : { material: entry[Columns.MATERIAL] }),
-});
 
 const retrieve = (
   txIds: readonly Buffer[],
@@ -120,7 +96,7 @@ const retrieve = (
       try: () => {
         const deltas = new Map<string, TxDelta>();
         for (const row of rows) {
-          const delta = fromEntry(row);
+          const delta = decodeTxDelta(row);
           deltas.set(delta.txId.toString("hex"), delta);
         }
         return deltas;

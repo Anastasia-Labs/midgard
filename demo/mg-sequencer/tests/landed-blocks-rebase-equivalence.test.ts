@@ -82,6 +82,7 @@ const STATS = [
   "depositSpentInBlock",
   "releasedDeposit",
   "consumedDeposit",
+  "appliedPrefix",
 ] as const;
 const stats = Object.fromEntries(STATS.map((name) => [name, 0])) as Record<
   (typeof STATS)[number],
@@ -131,7 +132,8 @@ const runCase = async (seed: number) => {
     output(`c${n}`, 2_000_000n + BigInt(n)),
   );
   const frontier = { headerHash: header("frontier"), utxosRoot: root(0x20) };
-  const globals = await processOf(freshNative());
+  const native = freshNative();
+  const globals = await processOf(native);
   await seedCase(globals, frontier, confirmed);
 
   const chain: LandedBlockRow[] = [];
@@ -145,10 +147,12 @@ const runCase = async (seed: number) => {
   let txCount = 0;
   let rootCount = 0x21;
   const tipLedger = () => {
-    const ledger = new Set(confirmed.map((entry) => hex(entry.outref)));
+    const ledger = new Map(
+      confirmed.map((entry) => [hex(entry.outref), entry]),
+    );
     for (const row of chain) {
       for (const key of row.spent) ledger.delete(hex(key));
-      for (const entry of row.produced) ledger.add(hex(entry.outref));
+      for (const entry of row.produced) ledger.set(hex(entry.outref), entry);
     }
     return ledger;
   };
@@ -213,7 +217,10 @@ const runCase = async (seed: number) => {
     }
 
     // A processed foreign block on the tip.
-    const base = tipLedger();
+    const parent = tipLedger();
+    native.durableRoot = tip().utxosRoot;
+    native.ledgers[native.durableRoot] = [...parent.values()];
+    const base = new Set(parent.keys());
     const spentByPending = pending
       .filter((tx) => !marked.has(hex(tx.id)))
       .flatMap((tx) => tx.spent.map(hex))
@@ -297,7 +304,7 @@ const runCase = async (seed: number) => {
         deposit === undefined
           ? includable(
               pending.filter((tx) => !marked.has(hex(tx.id))),
-              tipLedger(),
+              new Set(tipLedger().keys()),
               next,
               0.5,
             )
@@ -348,7 +355,8 @@ const runCase = async (seed: number) => {
       held: [...held.values()],
       pending: replayed,
     });
-    const order = await rebaseOnce(globals);
+    const { order, extended } = await rebaseOnce(globals);
+    if (extended) stats.appliedPrefix += 1;
     const after = await shownCase(globals);
     expect(after.rows).toEqual(expected.rows);
     expect(order).toEqual(expected.rejected.map((rejection) => rejection.id));

@@ -16,6 +16,7 @@ import type {
   LandedStateQueueOutline,
 } from "../l1-state-queue/index.js";
 import type { Database } from "../services/database.js";
+import type { ReplayDelta } from "../services/mpf-native-owner/protocol.js";
 import type { ReplayInput, ReplayOutcome } from "./replay.js";
 import type { WithdrawalMembership } from "./store.js";
 
@@ -88,6 +89,7 @@ export type LandedBlockPorts<R> = Readonly<{
    */
   persistLedger: (
     ledger: RetainedLedger,
+    replay?: ReplayDelta,
   ) => Effect.Effect<void, unknown, R | Database>;
   /** This node's journal of `headerHash`, if it committed that block. */
   ownJournal: (

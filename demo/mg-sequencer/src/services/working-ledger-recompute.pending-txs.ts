@@ -1,12 +1,15 @@
 import {
+  decodeMidgardNativeTxCanonicalEnvelopeForFaultEvidence,
   decodeMidgardTxOutput,
-  encodeMidgardAddressText,
+  EMPTY_CBOR_LIST,
+  validateMidgardAddressTextNetwork,
 } from "@al-ft/midgard-core/codec";
 import { decodeMidgardSubmittedTxFromCanonicalCbor } from "@al-ft/midgard-validation/ledger-tx/codec";
 import { midgardOutRefToCbor } from "@al-ft/midgard-validation/validation-candidate";
 import { SqlClient } from "@effect/sql";
 import { Effect } from "effect";
 
+import { byteaArrayLiteral } from "../database/follower-schema.js";
 import {
   MempoolDB,
   MempoolInclusionsDB,
@@ -16,7 +19,6 @@ import {
 } from "../database/index.js";
 import { DatabaseError } from "../database/utils/common.js";
 import * as Ledger from "../database/utils/ledger.js";
-import { byteaArray } from "../database/utils/statement-size.js";
 import * as Tx from "../database/utils/tx.js";
 import { resolveTxDeltaForCommit } from "../mpf/commit-rejection.js";
 
@@ -37,21 +39,22 @@ export const hex = (value: Buffer) => value.toString("hex");
 
 export type LedgerRow = MempoolLedgerDB.EntryNoTimeStamp;
 
+type PendingOutput = Ledger.MinimalEntry & { tx_id: Buffer };
+
 export type PendingTx = Readonly<{
   entry: Tx.EntryWithTimeStamp;
   source: "mempool" | "processed";
+  acceptSeq?: bigint;
   spent: readonly Buffer[];
   /** The outputs it reads by reference without spending them (outref CBOR). */
   referenced: readonly Buffer[];
-  produced: readonly LedgerRow[];
+  produced: readonly PendingOutput[];
 }>;
 
 /** What `tx` needs in the ledger to apply: what it spends and what it reads
  * by reference. */
-export const readsOf = (tx: PendingTx): readonly Buffer[] => [
-  ...tx.spent,
-  ...tx.referenced,
-];
+export const readsOf = (tx: PendingTx): readonly Buffer[] =>
+  tx.referenced.length === 0 ? tx.spent : [...tx.spent, ...tx.referenced];
 
 /** The reference inputs of a pending transaction's bytes (outref CBOR). The
  * spends and outputs come from its cached delta (`mempool_tx_deltas`); the
@@ -59,6 +62,11 @@ export const readsOf = (tx: PendingTx): readonly Buffer[] => [
  * name none. */
 export const referencedOutRefs = (txCbor: Buffer): readonly Buffer[] => {
   try {
+    // An empty list cannot name dependencies. Keep the full decode for
+    // nonempty lists so malformed transactions still name none.
+    const { body } =
+      decodeMidgardNativeTxCanonicalEnvelopeForFaultEvidence(txCbor);
+    if (body.referenceInputsPreimageCbor.equals(EMPTY_CBOR_LIST)) return [];
     return decodeMidgardSubmittedTxFromCanonicalCbor(
       txCbor,
     ).ledgerTx.referenceInputs.map((outRef) => midgardOutRefToCbor(outRef));
@@ -67,50 +75,24 @@ export const referencedOutRefs = (txCbor: Buffer): readonly Buffer[] => {
   }
 };
 
-const producedRow = (
+const producedRows = (
   txId: Buffer,
-  entry: Ledger.MinimalEntry,
-): Effect.Effect<LedgerRow, DatabaseError> =>
+  entries: readonly Ledger.MinimalEntry[],
+): Effect.Effect<readonly PendingOutput[], DatabaseError> =>
   Effect.try({
-    try: () => ({
-      [MempoolLedgerDB.Columns.TX_ID]: Buffer.from(txId),
-      [MempoolLedgerDB.Columns.OUTREF]: Buffer.from(
-        entry[Ledger.Columns.OUTREF],
-      ),
-      [MempoolLedgerDB.Columns.OUTPUT]: Buffer.from(
-        entry[Ledger.Columns.OUTPUT],
-      ),
-      [MempoolLedgerDB.Columns.ADDRESS]: encodeMidgardAddressText(
-        decodeMidgardTxOutput(entry[Ledger.Columns.OUTPUT]).address,
-      ),
-      [MempoolLedgerDB.Columns.SOURCE_EVENT_ID]: null,
-    }),
+    // Validate every output now. Only the rebuilt ledger needs address text.
+    try: () =>
+      entries.map(({ outref, output }) => {
+        validateMidgardAddressTextNetwork(
+          decodeMidgardTxOutput(output).address,
+        );
+        return { tx_id: txId, outref, output };
+      }),
     catch: (cause) =>
       failure("Pending transaction output is not a canonical ledger output", {
         txId: hex(txId),
         cause,
       }),
-  });
-
-/** Each pending transaction's accept order (`accept_seq`, taken from a
- * sequence as the node accepts it), by tx id. */
-const acceptSeqs = (txIds: readonly Buffer[]) =>
-  Effect.gen(function* () {
-    if (txIds.length === 0) return new Map<string, bigint>();
-    const sql = yield* SqlClient.SqlClient;
-    const rows = yield* sql<{ tx_id: Buffer; accept_seq: string | bigint }>`
-      SELECT tx_id, accept_seq FROM ${sql(MempoolDB.tableName)}
-      WHERE tx_id = ANY(${byteaArray(sql, txIds)}::bytea[])
-      UNION ALL
-      SELECT tx_id, accept_seq FROM ${sql(ProcessedMempoolDB.tableName)}
-      WHERE tx_id = ANY(${byteaArray(sql, txIds)}::bytea[])`.pipe(
-      Effect.mapError((cause) =>
-        failure("Pending transactions' accept order cannot be read", cause),
-      ),
-    );
-    return new Map(
-      rows.map((row) => [hex(row.tx_id), BigInt(row.accept_seq)] as const),
-    );
   });
 
 /**
@@ -121,18 +103,14 @@ const acceptSeqs = (txIds: readonly Buffer[]) =>
  * is placed after every pending producer of an output it spends or reads
  * that is not placed yet.
  */
-export const replayOrder = (
-  pending: readonly PendingTx[],
-  arrival: ReadonlyMap<string, bigint>,
-): PendingTx[] => {
-  const seqOf = (tx: PendingTx) => arrival.get(hex(tx.entry[Tx.Columns.TX_ID]));
+export const replayOrder = (pending: readonly PendingTx[]): PendingTx[] => {
   const base = [...pending].sort((left, right) => {
     const byTime =
       left.entry[Tx.Columns.TIMESTAMPTZ].getTime() -
       right.entry[Tx.Columns.TIMESTAMPTZ].getTime();
     if (byTime !== 0) return byTime;
-    const l = seqOf(left);
-    const r = seqOf(right);
+    const l = left.acceptSeq;
+    const r = right.acceptSeq;
     if (l !== r) {
       if (l === undefined) return 1;
       if (r === undefined) return -1;
@@ -183,43 +161,66 @@ export const replayOrder = (
   return ordered;
 };
 
+type Admission =
+  | { tx_id: Buffer; spent_cbor: Buffer; produced_cbor: Buffer }
+  | (Tx.EntryWithTimeStamp & { spent_cbor: null });
+
+const admissionDelta = (row: Admission) =>
+  row.spent_cbor === null
+    ? resolveTxDeltaForCommit(row, undefined).pipe(
+        Effect.map((resolved) =>
+          resolved._tag === "Rejected" ? undefined : resolved,
+        ),
+      )
+    : Effect.try({
+        try: () => MempoolTxDeltasDB.decodeTxDelta(row),
+        catch: (cause) => failure("Failed to decode tx deltas", cause),
+      });
+
+type PendingRow = Admission &
+  Tx.EntryWithTimeStamp & {
+    source: PendingTx["source"];
+    accept_seq: string | bigint;
+  };
+
 const loadPending = (undecodable: "fail" | "inert") =>
   Effect.gen(function* () {
-    const mempool = yield* MempoolInclusionsDB.retrievePendingEntries(
-      MempoolDB.tableName,
+    const sql = yield* SqlClient.SqlClient;
+    // When both tables carry an id, prefer the pending mempool bytes
+    // and the processed accept order. replayOrder sorts the result.
+    const rows = yield* sql<PendingRow>`
+      SELECT a.*, d.spent_cbor, d.produced_cbor
+      FROM (
+        SELECT m.tx_id, m.tx, m.time_stamp_tz, 'mempool' AS source,
+               COALESCE(p.accept_seq, m.accept_seq) AS accept_seq
+        FROM ${sql(MempoolDB.tableName)} m
+        LEFT JOIN ${sql(ProcessedMempoolDB.tableName)} p USING (tx_id)
+        WHERE m.included_by IS NULL
+        UNION ALL
+        SELECT p.tx_id, p.tx, p.time_stamp_tz, 'processed', p.accept_seq
+        FROM ${sql(ProcessedMempoolDB.tableName)} p
+        WHERE p.included_by IS NULL AND NOT EXISTS (
+          SELECT 1 FROM ${sql(MempoolDB.tableName)} m
+          WHERE m.tx_id = p.tx_id AND m.included_by IS NULL
+        )
+      ) a LEFT JOIN ${sql(MempoolTxDeltasDB.tableName)} d USING (tx_id)
+    `.pipe(
+      Effect.mapError((cause) =>
+        failure("Pending transactions cannot be read", cause),
+      ),
     );
-    const processed = yield* MempoolInclusionsDB.retrievePendingEntries(
-      ProcessedMempoolDB.tableName,
-    );
-    const seen = new Set<string>();
-    const entries: {
-      entry: Tx.EntryWithTimeStamp;
-      source: PendingTx["source"];
-    }[] = [];
-    for (const [rows, source] of [
-      [mempool, "mempool"],
-      [processed, "processed"],
-    ] as const)
-      for (const entry of rows) {
-        const id = hex(entry[Tx.Columns.TX_ID]);
-        if (seen.has(id)) continue;
-        seen.add(id);
-        entries.push({ entry, source });
-      }
-    const txIds = entries.map(({ entry }) => entry[Tx.Columns.TX_ID]);
-    const deltas = yield* MempoolTxDeltasDB.retrieveByTxIds(txIds);
     const pending: PendingTx[] = [];
-    for (const { entry, source } of entries) {
-      const txId = entry[Tx.Columns.TX_ID];
-      const resolved = yield* resolveTxDeltaForCommit(
-        entry,
-        deltas.get(hex(txId)),
-      );
-      if (resolved._tag === "Rejected") {
+    for (const row of rows) {
+      const { tx_id: txId, tx, time_stamp_tz, source } = row;
+      const entry = { tx_id: txId, tx, time_stamp_tz };
+      const acceptSeq = BigInt(row.accept_seq);
+      const resolved = yield* admissionDelta(row);
+      if (resolved === undefined) {
         if (undecodable === "inert") {
           pending.push({
             entry,
             source,
+            acceptSeq,
             spent: [],
             referenced: [],
             produced: [],
@@ -233,18 +234,16 @@ const loadPending = (undecodable: "fail" | "inert") =>
           ),
         );
       }
-      const produced: LedgerRow[] = [];
-      for (const output of resolved.produced)
-        produced.push(yield* producedRow(txId, output));
       pending.push({
         entry,
         source,
+        acceptSeq,
         spent: resolved.spent,
         referenced: referencedOutRefs(entry[Tx.Columns.TX]),
-        produced,
+        produced: yield* producedRows(txId, resolved.produced),
       });
     }
-    return replayOrder(pending, yield* acceptSeqs(txIds));
+    return replayOrder(pending);
   });
 
 /** Every pending (unmarked) transaction whose ledger effects are in
@@ -258,6 +257,8 @@ export const loadPendingTxs = loadPending("fail");
  * that spends and produces nothing. */
 export const loadPendingTxsKeepingUndecodable = loadPending("inert");
 
+const KEY_BATCH_SIZE = 50_000;
+
 /** The outrefs (hex) the transactions `txIds` of the pending tables, marked
  * or not, spend and produce: the working-ledger keys their admission wrote.
  * A transaction that cannot be decoded names none. */
@@ -266,27 +267,25 @@ export const admittedTxKeys = (txIds: readonly Buffer[]) =>
     const keys = new Set<string>();
     if (txIds.length === 0) return keys;
     const sql = yield* SqlClient.SqlClient;
-    const entries: Tx.EntryWithTimeStamp[] = [];
-    for (const table of MempoolInclusionsDB.PENDING_TABLES)
-      for (let start = 0; start < txIds.length; start += 1_000)
-        entries.push(
-          ...(yield* sql<Tx.EntryWithTimeStamp>`SELECT ${sql(Tx.Columns.TX_ID)},
-              ${sql(Tx.Columns.TX)}, ${sql(Tx.Columns.TIMESTAMPTZ)}
-            FROM ${sql(table)}
-            WHERE ${sql(Tx.Columns.TX_ID)} = ANY(${byteaArray(sql, txIds.slice(start, start + 1_000))}::bytea[])`),
-        );
-    const deltas = yield* MempoolTxDeltasDB.retrieveByTxIds(
-      entries.map((entry) => entry[Tx.Columns.TX_ID]),
-    );
-    for (const entry of entries) {
-      const resolved = yield* resolveTxDeltaForCommit(
-        entry,
-        deltas.get(hex(entry[Tx.Columns.TX_ID])),
-      );
-      if (resolved._tag === "Rejected") continue;
-      for (const outRef of resolved.spent) keys.add(hex(outRef));
-      for (const output of resolved.produced)
-        keys.add(hex(Buffer.from(output[Ledger.Columns.OUTREF])));
+    // A delta can outlive its admission row. Drive the join from the
+    // admissions, reading transaction bytes only when the delta is gone.
+    for (let start = 0; start < txIds.length; start += KEY_BATCH_SIZE) {
+      const ids = byteaArrayLiteral(txIds.slice(start, start + KEY_BATCH_SIZE));
+      for (const table of MempoolInclusionsDB.PENDING_TABLES) {
+        const rows = yield* sql<Admission>`SELECT p.tx_id, p.time_stamp_tz,
+            CASE WHEN d.tx_id IS NULL THEN p.tx END AS tx,
+            d.spent_cbor, d.produced_cbor
+          FROM ${sql(table)} p
+          LEFT JOIN ${sql(MempoolTxDeltasDB.tableName)} d USING (tx_id)
+          WHERE p.tx_id = ANY(${ids}::bytea[])`;
+        for (const row of rows) {
+          const delta = yield* admissionDelta(row);
+          if (delta === undefined) continue;
+          for (const outRef of delta.spent) keys.add(hex(outRef));
+          for (const output of delta.produced)
+            keys.add(hex(output[Ledger.Columns.OUTREF]));
+        }
+      }
     }
     return keys;
   }).pipe(

@@ -15,97 +15,46 @@
  * truthfully; the trie, not this reader, decides whether a ledger holds the
  * out-ref.
  *
- * An out-ref `confirmed_ledger` does not have is looked up in all three
- * again in one statement, so on one snapshot: a fold moves a landed block's
- * outputs into `confirmed_ledger` and deletes its landed row in one
- * transaction, and a read that looked at the two tables on either side of
- * that commit would find the output in neither.
+ * Query the three indexes on one snapshot. A fold can move outputs
+ * between these tables while a peer reads a ledger snapshot.
  */
 import type { OutRefHex } from "@al-ft/midgard-fault-proofs/ledger-store";
 import { SqlClient } from "@effect/sql";
-import type { PgClient } from "@effect/sql-pg/PgClient";
 import { Effect } from "effect";
 
-import * as ConfirmedLedger from "../database/confirmedLedger.js";
 import {
   type DatabaseError,
   sqlErrorToDatabaseError,
 } from "../database/utils/common.js";
-import * as Ledger from "../database/utils/ledger.js";
+import { byteaArray } from "../database/utils/statement-size.js";
 import type { Database } from "../services/database.js";
-import { bytea, tableName } from "./store.js";
 
-const spentTableName = "node_confirmed_ledger_spent";
+type OutputRow = { outref: Buffer; output: Buffer };
 
-type OutputRow = { outref: Uint8Array; output: Uint8Array };
-
-/**
- * The outputs of `outRefs`, in order; `undefined` where no table has one.
- * One indexed query of `confirmed_ledger`; then, only for the out-refs it
- * missed, one statement over all three tables (`unconfirmedOutputs`).
- */
+/** Outputs in request order, with `undefined` where no table has the key. */
 export const readLedgerOutputs = (
   outRefs: readonly OutRefHex[],
 ): Effect.Effect<(Buffer | undefined)[], DatabaseError, Database> =>
   Effect.gen(function* () {
     if (outRefs.length === 0) return [];
-    const found = new Map<OutRefHex, Buffer>();
-    const record = (rows: readonly OutputRow[]) => {
-      for (const row of rows)
-        found.set(
-          Buffer.from(row.outref).toString("hex"),
-          Buffer.from(row.output),
-        );
-    };
-    record(
-      yield* Ledger.retrieveEntriesByOutRefs(
-        ConfirmedLedger.tableName,
-        outRefKeys(outRefs),
-      ),
-    );
-    const missed = outRefs.filter((outRef) => !found.has(outRef));
-    if (missed.length > 0) record(yield* unconfirmedOutputs(missed));
-    return outRefs.map((outRef) => found.get(outRef));
-  });
-
-const outRefKeys = (outRefs: readonly OutRefHex[]) =>
-  outRefs.map((outRef) => Buffer.from(outRef, "hex"));
-
-/**
- * The outputs of out-refs a read of `confirmed_ledger` missed, from one
- * snapshot of all three tables: the `confirmed_ledger` out-ref index again
- * (a fold may have moved the output there since), the landed blocks the
- * `node_landed_blocks.produced_outrefs` GIN index says produced any of them,
- * and the `node_confirmed_ledger_spent` out-ref index. Each such block's
- * outputs are unnested once and joined to the out-refs, so the cost grows
- * with the out-refs asked for plus the outputs of those blocks, not with
- * their product. An out-ref two of the tables hold has the same bytes in
- * both.
- */
-const unconfirmedOutputs = (outRefs: readonly OutRefHex[]) =>
-  Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
-    const keys = () => (sql as PgClient).array(bytea(outRefKeys(outRefs)));
-    return yield* sql<OutputRow>`
-      SELECT outref, output
-      FROM ${sql(ConfirmedLedger.tableName)}
-      WHERE outref = ANY(${keys()}::bytea[])
+    const keys = byteaArray(
+      sql,
+      outRefs.map((hex) => Buffer.from(hex, "hex")),
+    );
+    const rows = yield* sql<OutputRow>`
+      WITH requested AS (SELECT unnest(${keys}::bytea[]) AS outref)
+      SELECT outref, output FROM requested JOIN confirmed_ledger USING (outref)
       UNION ALL
-      SELECT u.outref, u.output
-      FROM unnest(${keys()}::bytea[]) AS k(outref)
-      JOIN (
-        SELECT p.outref, p.output
-        FROM ${sql(tableName)} b,
-          unnest(b.produced_outrefs, b.produced_outputs) AS p(outref, output)
-        WHERE b.produced_outrefs && ${keys()}::bytea[]
-      ) u ON u.outref = k.outref
+      SELECT outref, output FROM requested JOIN node_landed_outputs USING (outref)
       UNION ALL
-      SELECT outref, output
-      FROM ${sql(spentTableName)}
-      WHERE outref = ANY(${keys()}::bytea[])`;
+      SELECT outref, output FROM requested JOIN node_confirmed_ledger_spent USING (outref)`;
+    const found = new Map<string, Buffer>();
+    for (const row of rows) found.set(row.outref.toString("hex"), row.output);
+    return outRefs.map((key) => found.get(key));
   }).pipe(
     sqlErrorToDatabaseError(
-      tableName,
-      "Failed to read by out-ref the outputs confirmed_ledger does not hold",
+      "node_landed_outputs",
+      "Failed to read ledger outputs",
     ),
   );

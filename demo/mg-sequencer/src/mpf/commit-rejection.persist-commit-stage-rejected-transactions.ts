@@ -91,7 +91,6 @@ export const persistCommitStageRejectedTransactions = ({
     );
     const dependentDetail = new Map<string, string>();
     const rejected = yield* closeRejections({
-      pending,
       spread: (reject, done) => {
         let changed = false;
         for (const id of direct.keys()) {

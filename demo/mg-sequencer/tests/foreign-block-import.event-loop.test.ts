@@ -1,17 +1,16 @@
-/**
- * A foreign block's import, and an import check's rebuild, give the event
- * loop a turn between their transactions and between their runs. The turns
- * are counted: an immediate queued while the work runs is run once per
- * turn, so at least once per transaction, and once per run.
- */
+/** A replay yields as its time budget expires. An independent checker
+ * gives the event loop a turn before each run. */
+import { NAMED_NETWORK_L1_SLOT_CONFIGS } from "@al-ft/midgard-core/l1-slot-config";
+import { replayBlockEvents } from "@al-ft/midgard-fault-proofs/block-replay";
 import { evaluateMidgardCekVerdict } from "@al-ft/midgard-validation/phase-b";
 import { Effect } from "effect";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import {
   importCheckOutRefs,
   rebuildAndEvaluate,
 } from "../src/import-check/rebuild.js";
+import { ledgerOf } from "./helpers/ledger-of.js";
 import {
   committedBlock,
   fundedBy,
@@ -50,7 +49,7 @@ const references = referenced.map((entry) => entry.outRef);
 const UNITS = 16;
 
 describe("foreign import and import checks keep the event loop turning", () => {
-  it("gives the event loop a turn between a block's transactions", async () => {
+  it("yields during the verdict fold when an 8 ms slice is spent", async () => {
     const spent = funded(0x10, UNITS);
     const block = await committedBlock(
       [...spent, ...referenced],
@@ -61,9 +60,56 @@ describe("foreign import and import checks keep the event loop turning", () => {
         next: "accept" as const,
       })),
     );
-    const run = await turnsDuring(() => block.imported());
-    expect(run.value._tag).toBe("Right");
-    expect(run.turns).toBeGreaterThanOrEqual(UNITS);
+    const parent = await ledgerOf(
+      [...spent, ...referenced].map(({ outRef, output }) => ({
+        outref: outRef,
+        output,
+      })),
+    );
+    // Advance the observed clock only when the operator handles a verdict.
+    // Waiting for Rust or reading the ledger gives no credit for this loop.
+    let now = performance.now();
+    const clock = vi.spyOn(performance, "now").mockImplementation(() => now);
+    let burst = 0,
+      longest = 0,
+      recorded = 0;
+    let pending: NodeJS.Immediate | undefined;
+    try {
+      await Effect.runPromise(
+        replayBlockEvents({
+          header: block.header,
+          view: block.view,
+          parent,
+          expectedNetworkId: 0n,
+          minFeeA: 0n,
+          minFeeB: 0n,
+          blockSlot: 0n,
+          blockTimeMs: 2,
+          l1SlotConfig: NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod,
+          replayUserEvent: () => Effect.die("unexpected user event"),
+          verifyForcedSource: () => Effect.die("unexpected forced event"),
+          committedVerdicts: {
+            onScriptRun: () => undefined,
+            onScriptSummary: () => undefined,
+            onTransaction: () => {
+              if (burst === 0)
+                pending = setImmediate(() => {
+                  burst = 0;
+                });
+              recorded += 1;
+              burst += 1;
+              longest = Math.max(longest, burst);
+              now += 4;
+            },
+          },
+        }),
+      );
+    } finally {
+      clock.mockRestore();
+      if (pending !== undefined) clearImmediate(pending);
+    }
+    expect(recorded).toBe(UNITS);
+    expect(longest).toBeLessThanOrEqual(2);
   });
 
   it("gives the event loop a turn between a check's runs, with an evaluator that answers at once", async () => {

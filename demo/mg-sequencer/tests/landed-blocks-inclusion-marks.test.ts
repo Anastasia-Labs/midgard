@@ -35,7 +35,9 @@ import { processRow, rollBackRows } from "../src/landed-blocks/settlements.js";
 import {
   Frontier,
   type LandedBlockRow,
+  retrieveHeads,
   retrieveRows,
+  rowsOf,
 } from "../src/landed-blocks/store.js";
 import { selectCommitTxCandidates } from "../src/workers/utils/commit-block-planner.select-commit-tx-candidates.js";
 import { skippedSubmissionProgram } from "../src/workers/utils/commit-submission.js";
@@ -154,6 +156,29 @@ const sortedRejections = (pairs: (readonly [Buffer, string])[]) =>
     .sort(([x], [y]) => (x! < y! ? -1 : 1));
 
 describe("inclusion marks on the pending tables", { concurrent: false }, () => {
+  it("returns landed spends, outputs and members in ordinal order across empty blocks", async () => {
+    const globals = await processOf(freshNative());
+    await seedFrontier(globals);
+    const first = landedRow({
+      headerHash: FOREIGN,
+      spent: [E2.outref, E0.outref],
+      produced: [E3, E1],
+      txIds: [Buffer.alloc(32, 0xff), Buffer.alloc(32, 0x2c)],
+    });
+    const empty = landedRow({
+      headerHash: NEXT,
+      parentHeaderHash: first.headerHash,
+      parentUtxosRoot: first.utxosRoot,
+      spent: [],
+      produced: [],
+      txIds: [],
+    });
+    await processLanded(globals, first);
+    await processLanded(globals, empty);
+    const heads = await run(globals, retrieveHeads);
+    expect(await run(globals, rowsOf(heads.reverse()))).toEqual([empty, first]);
+  });
+
   it("rebuilds rolled-back transactions from their bytes after a delta sweep", async () => {
     // frontier (E0) -> own block O (E0 -> E1, includes b and d); a spends
     // E1. O is rolled back; foreign Z (E0 -> E3) lands on the frontier

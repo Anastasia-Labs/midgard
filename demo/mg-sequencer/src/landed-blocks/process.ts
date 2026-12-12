@@ -95,6 +95,7 @@ import {
   materializeNode,
   type SequenceItem,
 } from "./process.node-materialize.js";
+import { replayDelta } from "./replay-delta.js";
 import {
   replayOutcomeAlarm,
   replayOutcomeHold,
@@ -417,7 +418,11 @@ const run = <R>(
       // replay reads it by the row's root. A crash between the two leaves a
       // root no row names, which the next `retain` drops once no window
       // keeps it, and the restart processes the block again.
-      yield* ports.persistLedger(step.after);
+      const replay =
+        step.row.kind === "foreign"
+          ? yield* replayDelta(step.row.parentUtxosRoot, step.row)
+          : undefined;
+      yield* ports.persistLedger(step.after, replay);
       yield* viewChecked(
         ports,
         queue.view,

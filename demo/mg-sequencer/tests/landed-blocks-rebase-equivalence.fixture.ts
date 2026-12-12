@@ -12,7 +12,7 @@ import { createHash } from "node:crypto";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import { SqlClient } from "@effect/sql";
 import { Data } from "@lucid-evolution/lucid";
-import { Effect } from "effect";
+import { Effect, Ref } from "effect";
 
 import { ConfirmedLedgerDB, DepositsDB } from "../src/database/index.js";
 import { pruneFoldedBeyondChallengeability } from "../src/database/pendingBlockFinalizations.housekeeping.js";
@@ -204,15 +204,22 @@ export const rebaseOnce = (globals: Globals) =>
     globals,
     testWrite(
       Effect.gen(function* () {
-        const plan = yield* rebasePlanOf(yield* ownJournalDisposition);
+        const plan = yield* rebasePlanOf(
+          yield* ownJournalDisposition,
+          yield* Ref.get(globals.NATIVE_MPF_OWNER),
+        );
         if (plan.kind !== "ready")
           return yield* Effect.fail(
             new Error(`the rebase is not ready: ${JSON.stringify(plan)}`),
           );
-        return yield* rebaseSql(plan.target);
+        const outcome = yield* rebaseSql(plan.target);
+        return {
+          order: outcome.rejectedTxIds.map(hex),
+          extended: plan.target.prefix !== undefined,
+        };
       }),
     ),
-  ).then((outcome) => outcome.rejectedTxIds.map(hex));
+  );
 
 /** What the node shows: its working ledger, stamps and event statuses. */
 export const shownCase = (globals: Globals) =>

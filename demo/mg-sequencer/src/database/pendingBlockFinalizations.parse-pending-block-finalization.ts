@@ -1,10 +1,6 @@
 import { constants, zstdCompressSync, zstdDecompressSync } from "node:zlib";
 
-import {
-  asArray,
-  decodeSingleCbor,
-  encodeCbor,
-} from "@al-ft/midgard-core/codec";
+import { encodeCbor, readCborArrayHeader } from "@al-ft/midgard-core/codec";
 import { EVENT_LOG_MAX_BYTES } from "@al-ft/midgard-mpf-native";
 import { Effect } from "effect";
 
@@ -19,6 +15,7 @@ import {
   type Row,
 } from "./pendingBlockFinalizations.columns.js";
 import {
+  checkDeltaOutrefs,
   type LedgerDeltaInput,
   type NativeMpfReplayInput,
   parseLedgerDelta,
@@ -31,6 +28,7 @@ import {
 } from "./pendingBlockFinalizations.parse-pending-block-finalization-metadata.js";
 import { DatabaseError } from "./utils/common.js";
 import { exactRecord } from "./utils/exact-record.js";
+import { readProducedCbor, readSpentCbor } from "./utils/ledger.js";
 
 export const parsePendingBlockFinalization = (
   value: unknown,
@@ -155,25 +153,25 @@ export const encodeLedgerDelta = ({
     encodeCbor([spent, produced.map(({ outref, output }) => [outref, output])]),
   );
 
-const pair = (value: unknown): readonly unknown[] => {
-  const fields = asArray(value, "ledger_delta");
-  if (fields.length !== 2) throw new Error("Expected a pair in ledger_delta");
-  return fields;
-};
-
 export const decodeLedgerDelta = (
   row: Pick<Row, Columns.LEDGER_DELTA>,
 ): LedgerDeltaInput => {
-  const [spent, produced] = pair(
-    decodeSingleCbor(zstdDecompressSync(row[Columns.LEDGER_DELTA])),
-  );
-  return parseLedgerDelta({
-    spent,
-    produced: asArray(produced, "ledger_delta.produced").map((entry) => {
-      const [outref, output] = pair(entry);
-      return { outref, output };
-    }),
-  });
+  const bytes = zstdDecompressSync(row[Columns.LEDGER_DELTA]);
+  const pair = readCborArrayHeader(bytes, 0, "ledger_delta");
+  if (pair.length !== 2) throw new Error("Expected a pair in ledger_delta");
+  const { spent, nextOffset } = readSpentCbor(bytes, pair.nextOffset);
+  const { produced, nextOffset: end } = readProducedCbor(bytes, nextOffset);
+  if (end !== bytes.length) throw new Error("Trailing bytes in ledger_delta");
+  if (
+    spent.some((outref) => outref.length === 0) ||
+    produced.some(
+      ({ outref, output }) => outref.length === 0 || output.length === 0,
+    )
+  )
+    throw new Error(
+      "PendingBlockFinalizationV1 ledgerDelta fields must be non-empty bytes",
+    );
+  return checkDeltaOutrefs({ spent, produced });
 };
 
 export const pendingBlockFinalizationMetadataFromRow = (

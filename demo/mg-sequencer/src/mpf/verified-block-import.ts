@@ -9,9 +9,9 @@ import {
   locally,
   replayBlockEvents,
 } from "@al-ft/midgard-fault-proofs/block-replay";
-import type { Ledger } from "@al-ft/midgard-fault-proofs/ledger-store";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKDa from "@al-ft/midgard-sdk/da";
+import type { CommittedScriptSummary } from "@al-ft/midgard-validation/native-validator";
 import type { MidgardCommittedScriptRun } from "@al-ft/midgard-validation/types";
 import { Data, Effect } from "effect";
 
@@ -125,6 +125,14 @@ const blockChecksCollector = (context: ImportCheckContext) => {
   return {
     committedVerdicts: {
       // The bookkeeping is this node's own: a throw from it is local.
+      onScriptSummary: (summary: CommittedScriptSummary) =>
+        locally("import check bookkeeping", () => {
+          runs = summary.runs;
+          cpu = summary.cpu;
+          runBytes = summary.scriptBytes;
+          for (const hash of summary.scriptHashes)
+            scripts.set(hash.toString("hex"), hash);
+        }),
       onScriptRun: (run: MidgardCommittedScriptRun) =>
         locally("import check bookkeeping", () => {
           runs += 1;
@@ -213,49 +221,21 @@ const verifierUnavailable = (foreignHeaderHash: string, cause: unknown) => {
       });
 };
 
-const byHex = (left: string, right: string) =>
-  left < right ? -1 : left > right ? 1 : 0;
-
-/**
- * The block's net delta on `parent` from each touched out-ref's first change
- * (`firstRemoved`: whether it removed the out-ref) and last output
- * (`null`: removed). A first removal names an out-ref `parent` held, so one
- * removed first and last is spent unread; every other touched out-ref is
- * read from `parent`, for whether it held it. Nothing
- * the block did not touch is read.
- */
-const netDelta = (
-  parent: Ledger,
-  firstRemoved: ReadonlyMap<string, boolean>,
-  last: ReadonlyMap<string, Buffer | null>,
-) =>
-  Effect.gen(function* () {
-    const toRead = [...firstRemoved]
-      .filter(([key, removed]) => !removed || last.get(key) !== null)
-      .map(([key]) => Buffer.from(key, "hex"));
-    const held = yield* Effect.tryPromise({
-      try: () => parent.read(toRead),
-      catch: (cause) => new LocalFailure("parent ledger read", cause),
-    });
-    const spent: string[] = [];
-    const produced: [string, Buffer][] = [];
-    for (const [key, removed] of firstRemoved) {
-      const output = last.get(key) ?? null;
-      const before = held.get(key)?.output;
-      if (output === null) {
-        if (removed || before !== undefined) spent.push(key);
-      } else if (before === undefined) produced.push([key, output]);
-    }
-    return {
-      spent: spent.sort(byHex).map((key) => Buffer.from(key, "hex")),
-      produced: produced
-        .sort(([left], [right]) => byHex(left, right))
-        .map(([key, output]) => ({
-          outref: Buffer.from(key, "hex"),
-          output: Buffer.from(output),
-        })),
-    } satisfies LedgerDelta;
-  });
+/** Out-refs identify immutable outputs. Only differences in membership
+ * between the parent and the final root belong in the landed delta. */
+const ledgerDelta = (
+  changes: ReadonlyMap<string, Buffer | null>,
+): LedgerDelta => {
+  const spent: Buffer[] = [];
+  const produced: LedgerRows.MinimalEntry[] = [];
+  for (const key of [...changes.keys()].sort()) {
+    const outref = Buffer.from(key, "hex");
+    const output = changes.get(key)!;
+    if (output === null) spent.push(outref);
+    else produced.push({ outref, output });
+  }
+  return { spent, produced };
+};
 
 /** Full import authentication. A caller must supply the exact canonical parent
  * and deployment observation; matching ledger roots or DA signatures do not
@@ -361,10 +341,7 @@ export const verifyAndImportBlock = (
       minFeeB: input.minFeeB,
       l1SlotConfig: input.l1SlotConfig,
     });
-    // Each touched out-ref's first change (a removal names an out-ref the
-    // parent held) and its last output (`null`: removed).
-    const firstRemoved = new Map<string, boolean>();
-    const last = new Map<string, Buffer | null>();
+    const changes = new Map<string, Buffer | null>();
     const replayed = yield* replayBlockEvents({
       ...input,
       view,
@@ -373,21 +350,25 @@ export const verifyAndImportBlock = (
         passThrough(input.verifyForcedSource(source)),
       committedVerdicts: collector.committedVerdicts,
       onReplayedEvent: ({ mutations }) => {
-        for (const { key, output } of mutations) {
-          if (!firstRemoved.has(key)) firstRemoved.set(key, output === null);
-          last.set(key, output);
+        for (const { key, output, wasPresent } of mutations) {
+          // An outstanding removal came from the parent. An outstanding
+          // insertion came from this block. Opposing changes cancel.
+          const previous = changes.get(key);
+          const inParent =
+            previous === undefined ? wasPresent : previous === null;
+          if (inParent === (output !== null)) changes.delete(key);
+          else changes.set(key, output);
         }
       },
     });
     if (replayed.root !== input.header.utxosRoot)
       return yield* fail("invalid", "foreign replay UTxO root mismatch");
-    const delta = yield* netDelta(input.parent, firstRemoved, last);
     // Replay compares every transition and mapping by its canonical bytes,
     // independently of the payload's internally consistent roots.
     return {
       headerHash: input.headerHash,
       after: replayed,
-      ...delta,
+      ...ledgerDelta(changes),
       scriptChecks: collector.result(),
     };
   }).pipe(

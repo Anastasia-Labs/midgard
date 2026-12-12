@@ -12,6 +12,7 @@
  * folded block's rows stay marked until its fold is final (`final-folds.ts`);
  * they are in the base, so they never block.
  */
+import type { Ledger } from "@al-ft/midgard-fault-proofs/ledger-store";
 import { Effect } from "effect";
 
 import { PendingBlockFinalizationsDB } from "../database/index.js";
@@ -27,6 +28,7 @@ import {
   type OwnJournalDisposition,
   ownJournalDisposition,
 } from "./own-journals.js";
+import { retained } from "./parent-ledger.js";
 import type { OwnJournal } from "./ports.js";
 import { rebaseNeeded } from "./process.js";
 import {
@@ -52,7 +54,13 @@ export type RebaseTarget = Readonly<{
   rows: readonly LandedBlockHead[];
   /** The removed rows. */
   removed: readonly LandedBlockRow[];
-  /** The landed chain the target is over. */
+  /** For a forward extension, the working ledger already reflects this prefix.
+   * Its events still need settlement, and pending reads need its membership. */
+  prefix?: {
+    held: NonNullable<Ledger["held"]>;
+    headers: readonly LandedBlockHead[];
+  };
+  /** The remaining landed chain, starting at the applied prefix if any. */
   landed: LandedChain<LandedBlockRow>;
   /** The processed chain then the live own block, in order. */
   steps: readonly TargetStep[];
@@ -189,6 +197,7 @@ const targetOn = (
   landed: LandedChain,
   journals: OwnJournalDisposition,
   { tip, live }: Pick<RebaseTarget, "tip" | "live">,
+  prefix?: RebaseTarget["prefix"],
 ) =>
   Effect.gen(function* () {
     const chain = yield* rowsOf(landed.chain);
@@ -212,6 +221,7 @@ const targetOn = (
       rows,
       removed: yield* rowsOf(rows.filter((row) => row.state === "removed")),
       landed: { frontier: landed.frontier, chain },
+      prefix,
       steps,
       tip,
       live,
@@ -286,6 +296,44 @@ export const rebasePlanOf = (
     const plan = yield* rebaseHeadsOf(journals, owner);
     if (plan.kind !== "ready") return plan;
     const { rows, landed } = plan.target;
+    const start = landed.chain.findIndex((row) => !row.applied);
+    const anchor = landed.chain[start - 1];
+    // On a simple extension both stores already hold the applied prefix.
+    // A rollback, orphan repair or drift can need its deltas to restore keys.
+    if (
+      anchor !== undefined &&
+      owner !== undefined &&
+      owner.currentDurableRoot() === anchor.utxosRoot &&
+      journals.dispose.length === 0 &&
+      !rows.some((row) => row.state === "removed")
+    ) {
+      const ledger = yield* retained(
+        {
+          retainedLedger: (root) =>
+            Effect.tryPromise({
+              try: () => owner.ledger(root),
+              catch: (cause) => cause,
+            }),
+        },
+        anchor.utxosRoot,
+      );
+      if (ledger?.held !== undefined) {
+        const target = yield* targetOn(
+          rows,
+          {
+            frontier: anchor,
+            chain: landed.chain.slice(start),
+          },
+          journals,
+          plan.target,
+          {
+            held: ledger.held.bind(ledger),
+            headers: landed.chain.slice(0, start),
+          },
+        );
+        return { ...plan, target } satisfies RebasePlan;
+      }
+    }
     return {
       ...plan,
       target: yield* targetOn(rows, landed, journals, plan.target),

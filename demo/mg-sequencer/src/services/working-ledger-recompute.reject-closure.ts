@@ -57,13 +57,9 @@ export const txIdHex = (tx: PendingTx) => hex(tx.entry[Tx.Columns.TX_ID]);
  * Each pending transaction carries its own ledger effects (its per-transaction
  * delta), so a transaction that spends a rejected one's output is found as a
  * dependent whichever acceptance batch either came in.
- *
- * `onReject` observes every rejection, in order.
  */
 export const closeRejections = (input: {
-  readonly pending: readonly PendingTx[];
   readonly spread: (reject: Reject, rejected: Rejections) => boolean;
-  readonly onReject?: (tx: PendingTx) => void;
 }) =>
   Effect.sync(() => {
     const rejected = new Map<string, Rejection>();
@@ -74,7 +70,6 @@ export const closeRejections = (input: {
           ? { tx, reason }
           : { tx, reason, causes },
       );
-      input.onReject?.(tx);
     };
     while (input.spread(reject, rejected));
     return rejected as Rejections;

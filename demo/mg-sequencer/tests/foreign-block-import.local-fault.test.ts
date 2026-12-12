@@ -17,6 +17,17 @@ const fault = vi.hoisted(() => ({
   bookkeeping: false,
 }));
 
+// This suite injects faults in the TypeScript replay path.
+vi.mock(
+  "@al-ft/midgard-validation/native-validator",
+  async (importOriginal) => ({
+    ...(await importOriginal<
+      typeof import("@al-ft/midgard-validation/native-validator")
+    >()),
+    hasNativeCommittedImport: () => false,
+  }),
+);
+
 vi.mock(
   "../src/workers/commit-block-header/da-payload.compute-da-payload-roots.js",
   async (importOriginal) => {

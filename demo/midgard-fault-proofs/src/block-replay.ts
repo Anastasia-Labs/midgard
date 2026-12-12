@@ -27,6 +27,7 @@ import { decodeMidgardForcedTxCanonicalEnvelopeForFaultEvidence } from "@al-ft/m
 import { type L1SlotConfig } from "@al-ft/midgard-core/l1-slot-config";
 import type * as SDK from "@al-ft/midgard-sdk/core";
 import type * as SDKDa from "@al-ft/midgard-sdk/da";
+import type { CommittedScriptSummary } from "@al-ft/midgard-validation/native-validator";
 import type {
   MidgardCommittedScriptRun,
   RejectedTx,
@@ -55,6 +56,7 @@ import {
   replayContiguousL2Steps,
 } from "./block-replay.l2-batch.js";
 import {
+  type AppliedLedgerChange,
   applyChanges,
   type BlockReplayLedgerChange,
   readOutputs,
@@ -118,7 +120,7 @@ export type BlockReplayContext = {
    * with the out-refs whose output the event changed (`null`: removed).
    * The caller keeps it private until the entire block and prefix validate. */
   readonly onReplayedEvent?: (input: {
-    readonly mutations: readonly BlockReplayLedgerChange[];
+    readonly mutations: readonly AppliedLedgerChange[];
     readonly root: string;
   }) => void;
   /** Emitted once after the entire block (including all parallel L2 script
@@ -144,6 +146,8 @@ export type BlockReplayContext = {
    * always replay in full.
    */
   readonly committedVerdicts?: Readonly<{
+    /** Native committed import can aggregate all pending runs in one transaction. */
+    onScriptSummary?: (summary: CommittedScriptSummary) => void;
     onScriptRun: (run: MidgardCommittedScriptRun) => void;
     onTransaction: (transaction: CommittedTransaction) => void;
   }>;
@@ -266,6 +270,7 @@ export const replayBlockEvents = (
             cursor < steps.length &&
             steps[cursor]!.step.phase === "L2Transaction"
           ) {
+            yield* yieldIfDue;
             const { step, value } = steps[cursor]!;
             l2Run.push(consumeExpectedStep(cursor, step, value));
             cursor += 1;

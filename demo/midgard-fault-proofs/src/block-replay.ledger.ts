@@ -32,6 +32,11 @@ export type BlockReplayLedgerChange = {
   readonly output: Buffer | null;
 };
 
+/** Membership immediately before the event, already known during replay. */
+export type AppliedLedgerChange = BlockReplayLedgerChange & {
+  readonly wasPresent: boolean;
+};
+
 const localFault = (what: string, cause: unknown) =>
   isReplayLocalFault(cause)
     ? cause
@@ -178,7 +183,7 @@ export const applyChanges = (
       }
     }
     const mutations: LedgerMutation[] = [];
-    const applied: BlockReplayLedgerChange[] = [];
+    const applied: AppliedLedgerChange[] = [];
     for (const outRef of touched) {
       const was = before.get(outRef);
       const now = after.get(outRef);
@@ -190,6 +195,7 @@ export const applyChanges = (
         mutations.push({ type: "insert", outRef: key, output: now });
       applied.push({
         key: outRef,
+        wasPresent: was !== undefined,
         output: now === undefined ? null : Buffer.from(now),
       });
     }

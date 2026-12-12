@@ -2,7 +2,7 @@ import { Effect } from "effect";
 import { describe, expect, it } from "vitest";
 
 import {
-  configureCommitMpfRuntime,
+  configureMpfScratch,
   currentScratchRuntime,
 } from "../src/mpf/engine-config.js";
 import { assertNativeOwnerRuntimeMemoryBudget } from "../src/services/mpf-native-owner/index.js";
@@ -17,7 +17,7 @@ describe("commit MPF runtime configuration", () => {
     const runtime = await Effect.runPromise(
       Effect.scoped(
         Effect.gen(function* () {
-          yield* configureCommitMpfRuntime(
+          yield* configureMpfScratch(
             { MPF_SCRATCH_BUILD: "insert" },
             {
               buildScratchRoot: async () => {
@@ -47,7 +47,7 @@ describe("commit MPF runtime configuration", () => {
     const built = await Effect.runPromise(
       Effect.scoped(
         Effect.gen(function* () {
-          yield* configureCommitMpfRuntime(
+          yield* configureMpfScratch(
             { MPF_SCRATCH_BUILD: "fromlist" },
             {
               buildScratchRoot: async (items) => {

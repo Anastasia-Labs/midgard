@@ -10,6 +10,7 @@ import { SqlClient } from "@effect/sql";
 import type { PgClient } from "@effect/sql-pg/PgClient";
 import { Effect } from "effect";
 
+import { byteaArrayLiteral } from "../database/follower-schema.js";
 import {
   DatabaseError,
   sqlErrorToDatabaseError,
@@ -65,7 +66,9 @@ export const bytea = (values: readonly Buffer[]) =>
   values.map((value) => `\\x${value.toString("hex")}`);
 
 const buffers = (value: unknown): Buffer[] =>
-  ((value ?? []) as Uint8Array[]).map((item) => Buffer.from(item));
+  typeof value === "string"
+    ? value.split(",").map((item) => Buffer.from(item, "hex"))
+    : ((value ?? []) as Uint8Array[]).map((item) => Buffer.from(item));
 
 type RawHead = {
   header_hash: Buffer;
@@ -100,6 +103,22 @@ const decodeHead = (row: RawHead): LandedBlockHead => ({
   applied: row.applied,
 });
 
+export type EventRow = Pick<
+  LandedBlockRow,
+  "headerHash" | "depositIds" | "withdrawals" | "forcedIds"
+>;
+
+type RawEvents = Pick<RawArrays, "deposit_ids" | "forced_ids" | "withdrawals">;
+
+const decodeEvents = (row: RawEvents) => ({
+  depositIds: buffers(row.deposit_ids),
+  withdrawals:
+    typeof row.withdrawals === "string"
+      ? (JSON.parse(row.withdrawals) as WithdrawalMembership[])
+      : (row.withdrawals as WithdrawalMembership[]),
+  forcedIds: buffers(row.forced_ids),
+});
+
 const decodeArrays = (row: RawArrays) => {
   const outRefs = buffers(row.produced_outrefs);
   const outputs = buffers(row.produced_outputs);
@@ -109,12 +128,7 @@ const decodeArrays = (row: RawArrays) => {
       outref,
       output: outputs[index]!,
     })),
-    depositIds: buffers(row.deposit_ids),
-    withdrawals:
-      typeof row.withdrawals === "string"
-        ? (JSON.parse(row.withdrawals) as WithdrawalMembership[])
-        : (row.withdrawals as WithdrawalMembership[]),
-    forcedIds: buffers(row.forced_ids),
+    ...decodeEvents(row),
     txIds: buffers(row.tx_ids),
   };
 };
@@ -126,6 +140,28 @@ export const decodeRow = (row: RawRow): LandedBlockRow => ({
 
 const byHashes = (hashes: readonly string[]) =>
   bytea(hashes.map((hash) => Buffer.from(hash, "hex")));
+
+/** Reassign the applied prefix's events in chain order, without loading its transactions or ledger edits. */
+export const prefixEvents = (prefix: readonly LandedBlockHead[]) =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    const pg = sql as PgClient;
+    const rows = yield* sql<RawEvents & { header_hash: Buffer }>`
+      SELECT header_hash, deposit_ids, forced_ids, withdrawals
+      FROM unnest(${pg.array(byHashes(prefix.map((row) => row.headerHash)))}::bytea[])
+          WITH ORDINALITY AS chain(header_hash, position)
+      JOIN node_landed_blocks USING (header_hash)
+      WHERE cardinality(deposit_ids) > 0 OR cardinality(forced_ids) > 0 OR withdrawals <> '[]'::jsonb
+      ORDER BY position`;
+    return rows.map(
+      (row): EventRow => ({
+        headerHash: row.header_hash.toString("hex"),
+        ...decodeEvents(row),
+      }),
+    );
+  }).pipe(
+    sqlErrorToDatabaseError(tableName, "Failed to read applied block events"),
+  );
 
 const NAMED_EVENT_TABLES = {
   deposit: { table: "deposits_utxos", id: "event_id", ids: "deposit_ids" },
@@ -237,11 +273,26 @@ export const rowsOf = <Head extends LandedBlockHead>(heads: readonly Head[]) =>
     if (heads.length === 0) return [];
     const sql = yield* SqlClient.SqlClient;
     const pg = sql as PgClient;
+    // Hex cannot contain a comma. A single text field per ordered column
+    // avoids the driver's per-byte parser for large escaped bytea arrays.
+    // An empty aggregate is NULL, distinct from a single empty buffer.
     const rows = yield* sql<RawArrays & { header_hash: Buffer }>`
-      SELECT header_hash, spent, produced_outrefs, produced_outputs,
+      SELECT header_hash,
+        (SELECT string_agg(encode(ref, 'hex'), ',' ORDER BY n)
+          FROM unnest(b.spent) WITH ORDINALITY AS inputs(ref, n)) AS spent,
+        produced_outrefs, produced_outputs,
         deposit_ids, withdrawals, forced_ids, tx_ids
-      FROM node_landed_blocks
-      WHERE header_hash = ANY(${pg.array(byHashes(heads.map((head) => head.headerHash)))}::bytea[])`;
+      FROM node_landed_blocks b
+      CROSS JOIN LATERAL (
+        SELECT string_agg(encode(o.outref, 'hex'), ',' ORDER BY o.ordinal) AS produced_outrefs,
+          string_agg(encode(o.output, 'hex'), ',' ORDER BY o.ordinal) AS produced_outputs
+        FROM node_landed_outputs o WHERE o.header_hash = b.header_hash
+      ) outputs
+      CROSS JOIN LATERAL (
+        SELECT string_agg(encode(t.tx_id, 'hex'), ',' ORDER BY t.ordinal) AS tx_ids
+        FROM node_landed_transactions t WHERE t.header_hash = b.header_hash
+      ) members
+      WHERE b.header_hash = ANY(${pg.array(byHashes(heads.map((head) => head.headerHash)))}::bytea[])`;
     const arrays = new Map(
       rows.map((row) => [
         Buffer.from(row.header_hash).toString("hex"),
@@ -260,24 +311,35 @@ export const retrieveRows = Effect.flatMap(retrieveHeads, rowsOf);
 export const insertRow = (row: LandedBlockRow) =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
-    const pg = sql as PgClient;
     const inserted = yield* sql<{ header_hash: Buffer }>`
+      WITH inserted AS (
       INSERT INTO node_landed_blocks (header_hash, parent_header_hash,
         parent_utxos_root, utxos_root, kind, state, applied, spent,
-        produced_outrefs, produced_outputs, deposit_ids, withdrawals,
-        forced_ids, tx_ids)
+        deposit_ids, withdrawals,
+        forced_ids)
       VALUES (${Buffer.from(row.headerHash, "hex")},
         ${Buffer.from(row.parentHeaderHash, "hex")}, ${row.parentUtxosRoot},
         ${row.utxosRoot}, ${row.kind}, ${row.state}, ${row.applied},
-        ${pg.array(bytea(row.spent))}::bytea[],
-        ${pg.array(bytea(row.produced.map((entry) => entry.outref)))}::bytea[],
-        ${pg.array(bytea(row.produced.map((entry) => entry.output)))}::bytea[],
-        ${pg.array(bytea(row.depositIds))}::bytea[],
+        ${byteaArrayLiteral(row.spent)}::bytea[],
+        ${byteaArrayLiteral(row.depositIds)}::bytea[],
         CAST(${JSON.stringify(row.withdrawals)} AS TEXT)::jsonb,
-        ${pg.array(bytea(row.forcedIds))}::bytea[],
-        ${pg.array(bytea(row.txIds))}::bytea[])
+        ${byteaArrayLiteral(row.forcedIds)}::bytea[])
       ON CONFLICT (header_hash) DO NOTHING
-      RETURNING header_hash`;
+      RETURNING header_hash
+      ), members AS (
+        INSERT INTO node_landed_transactions (header_hash, ordinal, tx_id)
+        SELECT header_hash, n, tx_id FROM inserted
+        CROSS JOIN unnest(${byteaArrayLiteral(row.txIds)}::bytea[])
+          WITH ORDINALITY AS members(tx_id, n)
+      ), outputs AS (
+        INSERT INTO node_landed_outputs (header_hash, ordinal, outref, output)
+        SELECT header_hash, n, outref, output FROM inserted
+        CROSS JOIN unnest(
+          ${byteaArrayLiteral(row.produced.map((entry) => entry.outref))}::bytea[],
+          ${byteaArrayLiteral(row.produced.map((entry) => entry.output))}::bytea[]
+        ) WITH ORDINALITY AS produced(outref, output, n)
+      )
+      SELECT header_hash FROM inserted`;
     if (inserted.length !== 1)
       return yield* Effect.fail(
         failure("A landed block was processed twice", row.headerHash),

@@ -25,6 +25,8 @@ import { describe, expect, it } from "vitest";
 import type * as Tx from "../src/database/utils/tx.js";
 import { REBASE_REJECTIONS } from "../src/landed-blocks/rebase.js";
 import {
+  admittedTxKeys,
+  loadPendingTxs,
   referencedOutRefs,
   replayOrder,
 } from "../src/services/working-ledger-recompute.pending-txs.js";
@@ -44,6 +46,7 @@ import {
   seed,
   sqlRun,
 } from "./landed-blocks-rebase.fixture.js";
+import { makeOutRefCbor } from "./midgard-output-helpers.js";
 import { buildNativeTx } from "./native-transaction-integration.build-native-tx.js";
 
 /** A pending transaction's bytes reading `referenced` by reference. */
@@ -68,6 +71,52 @@ const expectRebuilt = (shown: Awaited<ReturnType<typeof attempt>>) => {
 };
 
 describe("the rebuild's replay order", { concurrent: false }, () => {
+  it("reads the keys of marked and uncached admissions and ignores orphan deltas", async () => {
+    const globals = await processOf(freshNative());
+    await seed(globals);
+    const marked = pendingTx("marked", [E1.outref], 1);
+    const orphan = pendingTx("orphan", [E0.outref], 2);
+    const cold = buildNativeTx();
+    await run(globals, admitPending([marked, orphan]));
+    await sqlRun(globals, (sql) =>
+      Effect.gen(function* () {
+        yield* sql`UPDATE mempool SET included_by = ${Buffer.alloc(28, 1)}
+        WHERE tx_id = ${marked.id}`;
+        yield* sql`DELETE FROM mempool WHERE tx_id = ${orphan.id}`;
+        yield* sql`INSERT INTO processed_mempool (tx_id, tx)
+        VALUES (${cold.txId}, ${cold.txCbor})`;
+      }),
+    );
+    expect(
+      await run(globals, admittedTxKeys([marked.id, orphan.id, cold.txId])),
+    ).toEqual(
+      new Set([
+        hex(E1.outref),
+        hex(marked.produced[0]!.outref),
+        hex(cold.inputOutRef),
+        hex(makeOutRefCbor(cold.txId, 0)),
+      ]),
+    );
+  });
+
+  it("uses the pending mempool bytes and the processed accept order for an id in both tables", async () => {
+    const globals = await processOf(freshNative());
+    await seed(globals);
+    const first = { ...pendingTx("first", [], 1), cbor: reading([E0.outref]) };
+    const second = pendingTx("second", [], 1);
+    await run(globals, admitPending([first, second]));
+    await sqlRun(
+      globals,
+      (sql) => sql`
+      INSERT INTO processed_mempool (tx_id, tx, time_stamp_tz)
+      VALUES (${first.id}, ${reading([])}, ${first.at})`,
+    );
+    const rows = await run(globals, loadPendingTxs);
+    expect(rows.map((tx) => tx.entry.tx_id)).toEqual([second.id, first.id]);
+    expect(rows[1]!.source).toBe("mempool");
+    expect(rows[1]!.referenced).toEqual([E0.outref]);
+  });
+
   it("keeps a child admitted at its parent's time stamp whose id sorts first", async () => {
     // The foreign block spends E0 for E1; the parent spends E1.
     const { parent, child } = chain([E1.outref], 1);
@@ -165,7 +214,7 @@ describe("replayOrder", () => {
         tx_id: tx.id,
         tx: Buffer.alloc(0),
         time_stamp_tz: tx.at,
-      } as unknown as Tx.EntryWithTimeStamp,
+      },
       source: "mempool" as const,
       spent,
       referenced,
@@ -173,8 +222,6 @@ describe("replayOrder", () => {
         tx_id: tx.id,
         outref: output.outref,
         output: output.output,
-        address: "",
-        source_event_id: null,
       })),
     };
   };
@@ -186,11 +233,11 @@ describe("replayOrder", () => {
     const b = pending("y", [], 1);
     const c = pending("kept", [], 1);
     const d = pending("first", [], 0);
-    const arrival = new Map([
-      [hex(b.entry.tx_id), 1n],
-      [hex(a.entry.tx_id), 2n],
-    ]);
-    expect(ids(replayOrder([a, b, c, d], arrival))).toEqual(ids([d, b, a, c]));
+    expect(
+      ids(
+        replayOrder([{ ...a, acceptSeq: 2n }, { ...b, acceptSeq: 1n }, c, d]),
+      ),
+    ).toEqual(ids([d, b, a, c]));
   });
 
   it("places every pending producer before its spender, across time stamps and admission order", () => {
@@ -198,20 +245,22 @@ describe("replayOrder", () => {
     const child = pending("child", [parent.produced[0]!.outref], 1);
     const grandchild = pending("dependent", [child.produced[0]!.outref], 0);
     const other = pending("second", [], 1);
-    const arrival = new Map([
-      [hex(grandchild.entry.tx_id), 1n],
-      [hex(child.entry.tx_id), 2n],
-      [hex(parent.entry.tx_id), 3n],
-    ]);
     expect(
-      ids(replayOrder([grandchild, other, child, parent], arrival)),
+      ids(
+        replayOrder([
+          { ...grandchild, acceptSeq: 1n },
+          other,
+          { ...child, acceptSeq: 2n },
+          { ...parent, acceptSeq: 3n },
+        ]),
+      ),
     ).toEqual(ids([parent, child, grandchild, other]));
   });
 
   it("places a pending producer before a transaction reading its output by reference", () => {
     const producer = pending("parent", [], 1);
     const reader = pending("child", [], 0, [producer.produced[0]!.outref]);
-    expect(ids(replayOrder([reader, producer], new Map()))).toEqual(
+    expect(ids(replayOrder([reader, producer]))).toEqual(
       ids([producer, reader]),
     );
   });
@@ -219,6 +268,7 @@ describe("replayOrder", () => {
   it("reads a pending transaction's reference inputs from its bytes, and none from bytes that do not decode", () => {
     // The transaction carries field 1 ascending, whatever order it was given.
     const referenced = [E0.outref, E1.outref];
+    expect(referencedOutRefs(reading([]))).toEqual([]);
     expect(referencedOutRefs(reading(referenced))).toEqual(
       [...referenced].sort(Buffer.compare),
     );

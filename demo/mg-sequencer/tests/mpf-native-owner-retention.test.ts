@@ -13,11 +13,13 @@ import { join } from "node:path";
 import { LedgerNotRetained } from "@al-ft/midgard-fault-proofs/ledger-store";
 import {
   encodeNativeMpfEventLog,
+  NATIVE_MPF_OWNER_DEFAULT_CAPS,
   type NativeChildRpc,
+  NativeMpfRpcKind,
   rpcStoreStats,
 } from "@al-ft/midgard-mpf-native";
 import * as SDK from "@al-ft/midgard-sdk/core";
-import { afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { NativeMpfWorkerPortClient } from "../src/services/mpf-native-owner/client.js";
 import { NativeMpfRootNotRetained } from "../src/services/mpf-native-owner/protocol.js";
@@ -306,6 +308,108 @@ describe.skipIf(!binaryPresent)("native MPF owner retention", () => {
     const held = await records();
     expect(held.retained).toEqual(new Set([tip]));
     expectExact(held);
+  });
+
+  it("restores unpersisted replay after child replacement and preserves earlier ledger reads", async () => {
+    const { service, records } = await openOwner();
+    const root = service.currentDurableRoot();
+    const insert = (index: number) => ({
+      type: "insert" as const,
+      outRef: makeOutRefCbor(simDigest("restore-replay"), index),
+      output: simOutput(3_000_000n),
+    });
+    const first = await (await service.ledger(root)).apply([insert(0)]);
+    const { maxEvents } = NATIVE_MPF_OWNER_DEFAULT_CAPS;
+    const { ledger: second, roots } = await first.applySteps!([
+      ...Array.from({ length: maxEvents }, () => []),
+      [insert(1)],
+    ]);
+    expect(roots).toHaveLength(maxEvents + 1);
+    expect(roots[maxEvents - 1]).toBe(first.root);
+    expect(roots[maxEvents]).toBe(second.root);
+    const [a, b] = [insert(0).outRef, insert(1).outRef];
+    const prior = await first.read([a, b]);
+    expect(prior.get(a.toString("hex"))?.output).toEqual(insert(0).output);
+    expect(prior.get(b.toString("hex"))?.output).toBeUndefined();
+    await rpcOf(service).close();
+    await service.persistLedger(second);
+    expect((await service.diagnostics()).childRestarts).toBe(1);
+    const requests = vi.spyOn(rpcOf(service), "request");
+    try {
+      const read = await second.read([a, b]);
+      expect(read.get(a.toString("hex"))?.output).toEqual(insert(0).output);
+      expect(read.get(b.toString("hex"))?.output).toEqual(insert(1).output);
+      await read.get(b.toString("hex"))!.proof();
+      expect(requests.mock.calls.map(([kind]) => kind)).toEqual([
+        NativeMpfRpcKind.ReadMembership,
+        NativeMpfRpcKind.ProveWitness,
+      ]);
+    } finally {
+      requests.mockRestore();
+    }
+    const held = await records();
+    expect(held.durableRoot).toBe(root);
+    expect(held.retained).toEqual(new Set([second.root]));
+    expectExact(held);
+  });
+
+  it("persists a retained branch before a later retain while both worker forks are leased", async () => {
+    const { service, promote, records } = await openOwner();
+    const parent = await promote(inserts(0, 8));
+    const tip = await promote(rewrite(1, 1));
+    const worker = new NativeMpfWorkerPortClient(service.createWorkerPort());
+    try {
+      const a = await worker.fork(tip);
+      const b = await worker.fork(tip);
+      const ledger = await service.ledger(parent);
+      const spend = (index: number) => ({
+        type: "delete" as const,
+        outRef: keyOf(index),
+      });
+      await expect(
+        ledger.applySteps!([[spend(2)], [spend(2)]]),
+      ).rejects.toMatchObject({
+        name: "LedgerMutationRefused",
+        reason: "absent",
+      });
+      const [batch, sibling] = await Promise.all([
+        ledger.applySteps!([[spend(2)], [spend(3)]]),
+        ledger.apply([spend(3)]),
+      ]);
+      const child = await sibling.apply([spend(2)]);
+      expect(batch.roots).toEqual([
+        (await ledger.apply([spend(2)])).root,
+        child.root,
+      ]);
+      await expect(service.ledger(child.root)).rejects.toBeInstanceOf(
+        LedgerNotRetained,
+      );
+      const [, retained] = await Promise.all([
+        service.persistLedger(child),
+        service.retain(new Set([parent, child.root])),
+        worker.applyEvents(a, encodeNativeMpfEventLog(tip, [rewrite(4, 1)])),
+      ]);
+      expect(retained.notRetained).toEqual(new Set());
+      const old = await service.proveWitness(child.root, keyOf(1));
+      expect(old.value).toEqual(valueOf(1, 0));
+      expect((await service.proveWitness(child.root, keyOf(2))).found).toBe(
+        false,
+      );
+      const held = await records();
+      expect(held.durableRoot).toBe(tip);
+      expect(held.retained).toEqual(new Set([parent, tip, child.root]));
+      expectExact(held);
+      await worker.discard(a);
+      await worker.discard(b);
+      await service.retain(new Set([child.root]));
+      const tail = await child.apply([spend(4)]);
+      await service.persistLedger(tail);
+      expect((await service.proveWitness(tail.root, keyOf(4))).found).toBe(
+        false,
+      );
+    } finally {
+      worker.close();
+    }
   });
 
   it("keeps a ledger it is handed to persist, without moving its durable root, until a retain leaves it out", async () => {

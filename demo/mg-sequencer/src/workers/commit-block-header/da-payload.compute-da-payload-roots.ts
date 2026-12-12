@@ -1,9 +1,12 @@
+import { setImmediate } from "node:timers/promises";
+
 import * as SDK from "@al-ft/midgard-sdk/core";
 import type * as SDKDa from "@al-ft/midgard-sdk/da";
 import { Effect } from "effect";
 
+import { currentScratchRuntime } from "../../mpf/engine-config.js";
 import { type MpfError } from "../../mpf/index.js";
-import { buildAuthenticatedRootFromEncodedEntries } from "./transition-roots.js";
+import { countedRootFromEncodedEntries } from "../../mpf/transition-trace.apply-trace-ledger-ops-to-mpf.js";
 
 export type PayloadRootSet = {
   readonly utxosRoot: string;
@@ -74,13 +77,26 @@ const authenticatedPayloadRoot = (
   domain: SDK.RootDomain,
   entries: readonly SDKDa.DaPayloadEntry[],
 ): Effect.Effect<string, MpfError> =>
-  buildAuthenticatedRootFromEncodedEntries(
-    domain,
-    entries.map(([key, value]) => ({
-      key: Buffer.from(key, "hex"),
-      value: Buffer.from(value, "hex"),
-    })),
-  ).pipe(Effect.map((root) => root.root));
+  Effect.gen(function* () {
+    const { build } = yield* currentScratchRuntime;
+    const encoded: { key: Buffer; value: Buffer }[] = [];
+    let lastYieldMs = performance.now();
+    for (const [key, value] of entries) {
+      if (performance.now() - lastYieldMs >= 8) {
+        yield* Effect.promise(() => setImmediate());
+        lastYieldMs = performance.now();
+      }
+      encoded.push({
+        key: Buffer.from(key, "hex"),
+        value: Buffer.from(value, "hex"),
+      });
+    }
+    return yield* countedRootFromEncodedEntries(
+      domain,
+      encoded,
+      build === undefined ? undefined : { buildScratchRoot: build },
+    );
+  });
 
 /** The header commits to counts computed from the same lists as the roots. */
 export const countMismatches = (

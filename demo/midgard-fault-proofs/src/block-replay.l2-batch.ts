@@ -11,7 +11,10 @@
  */
 import type * as SDK from "@al-ft/midgard-sdk/core";
 import type * as SDKDa from "@al-ft/midgard-sdk/da";
-import { hasNativeBatchValidator } from "@al-ft/midgard-validation/native-validator";
+import {
+  hasNativeBatchValidator,
+  hasNativeCommittedImport,
+} from "@al-ft/midgard-validation/native-validator";
 import type { MidgardCommittedScriptRun } from "@al-ft/midgard-validation/types";
 import { replayValidationVerdictEvent } from "@al-ft/midgard-validation/validation-machine";
 import { Effect } from "effect";
@@ -33,7 +36,10 @@ import {
   prefetchLedgerOutputs,
   replayContiguousL2StepsNative,
 } from "./block-replay.l2-native.js";
-import type { BlockReplayLedgerChange } from "./block-replay.ledger.js";
+import type {
+  AppliedLedgerChange,
+  BlockReplayLedgerChange,
+} from "./block-replay.ledger.js";
 import type { ParallelScriptReplay } from "./block-replay.parallel-scripts.js";
 import {
   type StatelessL2TxItem,
@@ -66,7 +72,7 @@ type PendingStepApply = Readonly<{
   priorFees: bigint;
   postFees: bigint;
   mutations: readonly LedgerMutation[];
-  applied: readonly BlockReplayLedgerChange[];
+  applied: readonly AppliedLedgerChange[];
 }>;
 
 const isEntryNotCanonical = (
@@ -211,9 +217,11 @@ export const replayContiguousL2Steps = (args: {
       });
 
     if (
-      input.committedVerdicts === undefined &&
       statelessItems.length > 0 &&
-      locally("native replay capability", hasNativeBatchValidator)
+      (input.committedVerdicts === undefined
+        ? locally("native replay capability", hasNativeBatchValidator)
+        : input.committedVerdicts.onScriptSummary !== undefined &&
+          locally("native import capability", hasNativeCommittedImport))
     ) {
       const nativeOutcome = yield* replayContiguousL2StepsNative({
         input,
