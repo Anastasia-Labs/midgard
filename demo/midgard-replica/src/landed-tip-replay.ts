@@ -7,9 +7,7 @@ import {
   ReplayLocalFault,
 } from "@al-ft/midgard-fault-proofs/block-replay";
 import {
-  EMPTY_LEDGER_ROOT,
   type Ledger,
-  LedgerNotRetained,
   type LedgerStore,
 } from "@al-ft/midgard-fault-proofs/ledger-store";
 import type {
@@ -36,7 +34,7 @@ export type ReplicaConfirmedAnchor = Readonly<{
   headerHash: string;
   utxosRoot: string;
   endTimeMs: bigint;
-  /** True when confirmed root is deep enough (>= automaticRecoveryMaxDepth) to be final. */
+  /** True when confirmed root is deeper than the maximum L1 rollback. */
   isFinal: boolean;
 }>;
 
@@ -54,6 +52,8 @@ export type ReplicaCanonicalChainState = Readonly<{
   tipHeight: number;
   tipSlot: number;
   confirmed: ReplicaConfirmedAnchor;
+  /** The root at L1 depth k+1 while the latest merge is still reversible. */
+  finalAnchor?: Pick<ReplicaConfirmedAnchor, "headerHash" | "utxosRoot">;
   /** Canonical state-queue headers in linked-list order from confirmed root to tail. */
   queue: readonly ReplicaQueuedBlock[];
 }>;
@@ -132,6 +132,7 @@ export type ReplicaTrackedTip = Readonly<{
   headLevel: ReplicaHeadLevel;
 }>;
 
+/** Each state change takes effect on handler success. A rejection must leave it retryable. */
 export type EagerLandedTipHandlers = Readonly<{
   onSnapshotBootstrapped?: (
     event: ReplicaSnapshotBootstrapEvent,
@@ -172,13 +173,6 @@ export type EagerLandedTipDriver = Readonly<{
   /** Tracked chain from latest final/anchor block through current tip (ordered oldest to newest). */
   chain(): readonly ReplicaTrackedTip[];
 }>;
-
-export const HEAD_RANK: Readonly<Record<ReplicaHeadLevel, number>> = {
-  landed: 0,
-  safe: 1,
-  merged: 2,
-  final: 3,
-};
 
 export type ReplayOneBlockOutcome =
   | { readonly kind: "applied"; readonly applied: ReplicaAppliedBlock }
@@ -221,20 +215,6 @@ export const reduceBlockDelta = (
     }
   }
   return { spent: [...spent], produced };
-};
-
-export const hasRetainedRoot = async (
-  store: LedgerStore,
-  root: string,
-): Promise<boolean> => {
-  if (root === EMPTY_LEDGER_ROOT) return true;
-  try {
-    await store.at(root);
-    return true;
-  } catch (error) {
-    if (error instanceof LedgerNotRetained) return false;
-    throw error;
-  }
 };
 
 const noopOptimisticVerdicts = Object.freeze({
@@ -342,7 +322,7 @@ export const replayCanonicalBlock = async (
     };
   }
   if (source.epoch() !== startEpoch) return { kind: "rewound" };
-  await store.persist(postLedger);
+  await store.persist(postLedger, { current: true });
   const { spent, produced } = reduceBlockDelta(blockMutations);
   return {
     kind: "applied",

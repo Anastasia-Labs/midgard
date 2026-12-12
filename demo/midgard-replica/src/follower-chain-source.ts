@@ -5,8 +5,10 @@ import type { RetainedDaPayloadSource } from "@al-ft/midgard-fault-proofs/transi
 import {
   depth as blockDepth,
   type FactStore,
+  heightAtDepth,
   isFinal as isFinalDepth,
   isSafe as isSafeDepth,
+  type SqlTx,
 } from "@al-ft/midgard-l1-follower";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKDa from "@al-ft/midgard-sdk/da";
@@ -14,12 +16,43 @@ import { Data } from "@lucid-evolution/lucid";
 
 import type { WatcherLedgerSnapshotPeer } from "./da/ledger-snapshot-fetch.js";
 import type { WatcherFollowerReplaySource } from "./l1-follower/replay-source.js";
+import { WATCHER_QUEUE_OUTPUTS_TABLE } from "./l1-follower/tables.js";
 import { readWatcherQueueView } from "./l1-follower/view.js";
 import type {
   ReplicaCanonicalChainState,
   ReplicaChainSource,
   ReplicaQueuedBlock,
 } from "./landed-tip-replay.js";
+
+const decodeRoot = (hex: string) => {
+  const datum = Data.from(hex, SDK.LinkedListDatum);
+  return "Root" in datum.data
+    ? Data.castFrom(datum.data.Root.data, SDK.ConfirmedState)
+    : undefined;
+};
+
+// Merges can replace the root faster than it reaches final depth. Read only
+// the root live at the rollback boundary on the same snapshot as the tip.
+// A queued header's mint height says nothing about when its merge landed.
+const finalAnchorAt = async (tx: SqlTx, height: number) => {
+  const roots = await tx.query(
+    `SELECT r.datum_cbor FROM l1_blocks b
+     JOIN ${WATCHER_QUEUE_OUTPUTS_TABLE} r
+       ON r.from_slot <= b.slot AND (r.to_slot IS NULL OR r.to_slot > b.slot)
+     WHERE b.height = ? AND r.kind = 'root'`,
+    [height],
+  );
+  if (roots.length !== 1) return undefined;
+  const state = decodeRoot(
+    Buffer.from(roots[0]!.datum_cbor as Uint8Array).toString("hex"),
+  );
+  return state === undefined
+    ? undefined
+    : {
+        headerHash: state.headerHash,
+        utxosRoot: state.utxoRoot,
+      };
+};
 
 /**
  * Concrete `ReplicaChainSource` backed by the shared keyless L1 follower
@@ -97,21 +130,21 @@ export const createFollowerReplicaChainSource = (
       if (!view.healthy) return undefined;
       if (view.queue.length === 0 || view.root === null) return undefined;
 
-      const linkedDatum = Data.from(
-        view.root.datumCborHex,
-        SDK.LinkedListDatum,
-      );
-      if (!("Root" in linkedDatum.data)) return undefined;
-      const confirmed = Data.castFrom(
-        linkedDatum.data.Root.data,
-        SDK.ConfirmedState,
-      );
+      const confirmed = decodeRoot(view.root.datumCborHex);
+      if (confirmed === undefined) return undefined;
       const rootHeight = view.root.anchorHeight;
       const isFinal =
         confirmed.headerHash === SDK.GENESIS_HEADER_HASH ||
         isFinalDepth(blockDepth(tipHeight, rootHeight), {
           securityParameter: input.securityParameter,
         });
+
+      const finalAnchor = isFinal
+        ? undefined
+        : await finalAnchorAt(
+            tx,
+            heightAtDepth(tipHeight, input.securityParameter + 1),
+          );
 
       const queue: ReplicaQueuedBlock[] = view.headers.map((entry) => {
         const node = Data.from(entry.stateQueueNodeCborHex, SDK.StateQueueNode);
@@ -141,6 +174,7 @@ export const createFollowerReplicaChainSource = (
           endTimeMs: confirmed.endTime,
           isFinal,
         },
+        ...(finalAnchor === undefined ? {} : { finalAnchor }),
         queue,
       };
     });

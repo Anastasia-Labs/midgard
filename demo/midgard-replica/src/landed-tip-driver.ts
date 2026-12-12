@@ -11,9 +11,8 @@ import {
   type EagerLandedTipHandlers,
   type EagerLandedTipSyncResult,
   hashBlockHeader,
-  hasRetainedRoot,
-  HEAD_RANK,
   replayCanonicalBlock,
+  type ReplicaAppliedBlock,
   type ReplicaCanonicalChainState,
   type ReplicaChainSource,
   type ReplicaConfirmedAnchor,
@@ -72,11 +71,20 @@ export const createEagerLandedTipDriver = (
     return tail === undefined ? undefined : { ...tail };
   };
 
-  const retainActiveRoots = async (extraRoot?: string): Promise<void> => {
+  const retainActiveRoots = async (): Promise<void> => {
     const roots = new Set<string>();
     for (const entry of applied) roots.add(entry.utxosRoot);
-    if (extraRoot !== undefined) roots.add(extraRoot);
     await input.store.retain(roots);
+  };
+
+  const recordApplied = async (block: ReplicaAppliedBlock): Promise<void> => {
+    await handlers.onBlockApplied?.(block);
+    applied.push({
+      headerHash: block.headerHash,
+      prevHeaderHash: block.prevHeaderHash,
+      utxosRoot: block.header.utxosRoot,
+      headLevel: block.headLevel,
+    });
   };
 
   const rollbackTo = async (
@@ -88,38 +96,33 @@ export const createEagerLandedTipDriver = (
       .slice(keepIndex + 1)
       .reverse()
       .map((b) => b.headerHash);
-    applied = applied.slice(0, keepIndex + 1);
-    const to = applied[applied.length - 1]!;
+    const to = applied[keepIndex]!;
     await handlers.onRollback?.({
       toHeaderHash: to.headerHash,
       toUtxosRoot: to.utxosRoot,
       rolledBackHeaders: rolledBack,
       reason: startEpoch !== lastSyncedEpoch ? "reorg" : "header_removed",
     });
+    applied.length = keepIndex + 1;
+    // Rewind the native owner before replay opens a replacement fork.
+    await retainActiveRoots();
     return rolledBack.length;
   };
 
-  const adoptConfirmedAnchor = async (
-    confirmed: ReplicaConfirmedAnchor,
-    confirmedLevel: "merged" | "final",
-    existingLedger?: Awaited<ReturnType<LedgerStore["at"]>>,
-  ): Promise<void> => {
-    const ledger =
-      existingLedger ?? (await input.store.at(confirmed.utxosRoot));
-    applied = [
-      {
-        headerHash: confirmed.headerHash,
-        prevHeaderHash: SDK.GENESIS_HEADER_HASH,
-        utxosRoot: confirmed.utxosRoot,
-        headLevel: confirmedLevel,
-      },
-    ];
-    await handlers.onSnapshotBootstrapped?.({
-      headerHash: confirmed.headerHash,
-      utxosRoot: confirmed.utxosRoot,
-      headLevel: confirmedLevel,
-      ledger,
+  const adoptRetainedAnchor = async (
+    headerHash: string,
+    utxosRoot: string,
+    headLevel: "merged" | "final",
+  ): Promise<boolean> => {
+    const ledger = await input.store.at(utxosRoot).catch((error: unknown) => {
+      if (error instanceof LedgerNotRetained) return undefined;
+      throw error;
     });
+    if (ledger === undefined) return false;
+    const anchor = { headerHash, utxosRoot, headLevel };
+    await handlers.onSnapshotBootstrapped?.({ ...anchor, ledger });
+    applied = [{ ...anchor, prevHeaderHash: SDK.GENESIS_HEADER_HASH }];
+    return true;
   };
 
   /**
@@ -130,56 +133,55 @@ export const createEagerLandedTipDriver = (
   const deriveConfirmedByReplay = async (
     confirmed: ReplicaConfirmedAnchor,
     startEpoch: number,
+    from: "tracked" | "retained",
   ): Promise<
     | { readonly kind: "ok"; readonly rolledBackCount: number }
     | { readonly kind: "rewound" }
     | { readonly kind: "unavailable" }
   > => {
-    const appliedIndexByHash = new Map(
-      applied.map((entry, idx) => [entry.headerHash, idx]),
-    );
+    const tracked =
+      from === "tracked"
+        ? new Map(applied.map((entry, idx) => [entry.headerHash, idx]))
+        : undefined;
     const chain: { headerHash: string; header: SDK.Header }[] = [];
-    let cursorHash = confirmed.headerHash;
-    let ancestorIdx: number | undefined;
-
-    while (cursorHash !== SDK.GENESIS_HEADER_HASH) {
-      const existingIdx = appliedIndexByHash.get(cursorHash);
-      if (existingIdx !== undefined) {
-        ancestorIdx = existingIdx;
-        break;
-      }
-      const header = await input.source.headerAt(cursorHash);
-      if (header === undefined) return { kind: "unavailable" };
-      if ((await hashBlockHeader(header)) !== cursorHash) {
-        throw new Error(`header served for ${cursorHash} hash mismatch`);
-      }
-      chain.push({ headerHash: cursorHash, header });
-      const prevIdx = appliedIndexByHash.get(header.prevHeaderHash);
-      if (
-        prevIdx !== undefined &&
-        applied[prevIdx]!.utxosRoot === header.prevUtxosRoot
-      ) {
-        ancestorIdx = prevIdx;
-        break;
-      }
-      if (
-        applied.length === 0 &&
-        (await hasRetainedRoot(input.store, header.prevUtxosRoot))
-      ) {
-        break;
-      }
-      cursorHash = header.prevHeaderHash;
-    }
-
+    let { headerHash, utxosRoot } = confirmed;
     let rolledBackCount = 0;
-    if (applied.length > 0) {
-      if (ancestorIdx === undefined) return { kind: "unavailable" };
-      rolledBackCount = await rollbackTo(ancestorIdx, startEpoch);
+    for (;;) {
+      const genesis = headerHash === SDK.GENESIS_HEADER_HASH;
+      if (tracked) {
+        const idx = tracked.get(headerHash);
+        if (idx !== undefined && applied[idx]!.utxosRoot === utxosRoot) {
+          rolledBackCount = await rollbackTo(idx, startEpoch);
+          break;
+        }
+      } else {
+        // Seed both stores from the same ancestor. Applying only the later
+        // deltas would omit any of its outputs that remain unspent.
+        const level =
+          genesis || (chain.length === 0 && confirmed.isFinal)
+            ? "final"
+            : "merged";
+        if (
+          await adoptRetainedAnchor(
+            headerHash,
+            genesis ? EMPTY_LEDGER_ROOT : utxosRoot,
+            level,
+          )
+        )
+          break;
+      }
+      if (genesis) return { kind: "unavailable" };
+      const header = await input.source.headerAt(headerHash);
+      if (header === undefined) return { kind: "unavailable" };
+      if ((await hashBlockHeader(header)) !== headerHash) {
+        throw new Error(`header served for ${headerHash} hash mismatch`);
+      }
+      if (header.utxosRoot !== utxosRoot) return { kind: "unavailable" };
+      chain.push({ headerHash, header });
+      headerHash = header.prevHeaderHash;
+      utxosRoot = header.prevUtxosRoot;
     }
 
-    const confirmedLevel: "merged" | "final" = confirmed.isFinal
-      ? "final"
-      : "merged";
     for (const { headerHash, header } of chain.reverse()) {
       const step = await replayCanonicalBlock({
         store: input.store,
@@ -203,16 +205,9 @@ export const createEagerLandedTipDriver = (
         await handlers.onBlockRefused?.(step.refusal);
         return { kind: "unavailable" };
       }
-      applied.push({
-        headerHash,
-        prevHeaderHash: header.prevHeaderHash,
-        utxosRoot: header.utxosRoot,
-        headLevel: confirmedLevel,
-      });
-      await handlers.onBlockApplied?.({
-        ...step.applied,
-        headLevel: confirmedLevel,
-      });
+      // Reconcile finality after replay so the projection prunes undo even
+      // when a cold start catches up directly to an already-final block.
+      await recordApplied({ ...step.applied, headLevel: "merged" });
     }
     return { kind: "ok", rolledBackCount };
   };
@@ -222,83 +217,76 @@ export const createEagerLandedTipDriver = (
     startEpoch: number,
   ): Promise<"ready" | "pending" | "rewound"> => {
     const { confirmed } = canonical;
-    const confirmedLevel: "merged" | "final" = confirmed.isFinal
-      ? "final"
-      : "merged";
-    if (confirmed.headerHash === SDK.GENESIS_HEADER_HASH) {
-      await adoptConfirmedAnchor(
-        {
-          ...confirmed,
-          headerHash: SDK.GENESIS_HEADER_HASH,
-          utxosRoot: EMPTY_LEDGER_ROOT,
-        },
-        "final",
-      );
-      return "ready";
-    }
-    try {
-      const existingLedger = await input.store.at(confirmed.utxosRoot);
-      await adoptConfirmedAnchor(confirmed, confirmedLevel, existingLedger);
-      return "ready";
-    } catch (error) {
-      if (!(error instanceof LedgerNotRetained)) throw error;
-    }
-    const replayed = await deriveConfirmedByReplay(confirmed, startEpoch);
+    const replayed = await deriveConfirmedByReplay(
+      confirmed,
+      startEpoch,
+      "retained",
+    );
     if (replayed.kind === "rewound") return "rewound";
-    if (replayed.kind === "ok") return "ready";
+    if (replayed.kind === "ok") {
+      await reconcileLevelsAndTrim(applied.length - 1, canonical);
+      return "ready";
+    }
 
     const peers = input.source.snapshotPeers?.() ?? [];
     if (peers.length > 0) {
       const bootstrapped = await snapshotBootstrap(peers, confirmed.utxosRoot);
       if (input.source.epoch() !== startEpoch) return "rewound";
-      if (bootstrapped) {
-        await adoptConfirmedAnchor(confirmed, confirmedLevel);
+      if (
+        bootstrapped &&
+        (await adoptRetainedAnchor(
+          confirmed.headerHash,
+          confirmed.utxosRoot,
+          confirmed.isFinal ? "final" : "merged",
+        ))
+      )
         return "ready";
-      }
     }
     return "pending";
   };
 
-  const promoteAndTrim = async (
+  const reconcileLevelsAndTrim = async (
     confirmedIdx: number,
     canonical: ReplicaCanonicalChainState,
   ): Promise<boolean> => {
-    const confirmedLevel: "merged" | "final" = canonical.confirmed.isFinal
-      ? "final"
-      : "merged";
+    const { confirmed, finalAnchor, queue } = canonical;
+    const finalIdx = confirmed.isFinal
+      ? confirmedIdx
+      : finalAnchor === undefined
+        ? -1
+        : applied.findIndex(
+            (entry, i) =>
+              i <= confirmedIdx &&
+              entry.headerHash === finalAnchor.headerHash &&
+              entry.utxosRoot === finalAnchor.utxosRoot,
+          );
     const levelChanges: ReplicaHeadLevelChange[] = [];
-    for (let i = 0; i <= confirmedIdx; i += 1) {
+    const changed: MutableTrackedBlock[] = [];
+    for (let i = 0; i < applied.length; i += 1) {
       const entry = applied[i]!;
-      if (HEAD_RANK[confirmedLevel] > HEAD_RANK[entry.headLevel]) {
-        entry.headLevel = confirmedLevel;
-        levelChanges.push({
-          headerHash: entry.headerHash,
-          headLevel: confirmedLevel,
-        });
-      }
-    }
-    for (
-      let offset = 0;
-      confirmedIdx + 1 + offset < applied.length;
-      offset += 1
-    ) {
-      const entry = applied[confirmedIdx + 1 + offset]!;
-      const targetLevel = canonical.queue[offset]!.headLevel;
-      if (HEAD_RANK[targetLevel] > HEAD_RANK[entry.headLevel]) {
-        entry.headLevel = targetLevel;
-        levelChanges.push({
-          headerHash: entry.headerHash,
-          headLevel: targetLevel,
-        });
+      const headLevel =
+        i <= finalIdx
+          ? "final"
+          : i <= confirmedIdx
+            ? "merged"
+            : queue[i - confirmedIdx - 1]!.headLevel;
+      // A rollback can undo a merge or safe depth without removing the
+      // header from the queue. Only finality survives every admitted rewind.
+      if (entry.headLevel !== "final" && entry.headLevel !== headLevel) {
+        changed.push(entry);
+        levelChanges.push({ headerHash: entry.headerHash, headLevel });
       }
     }
     if (levelChanges.length > 0) {
       await handlers.onHeadLevelsChanged?.(levelChanges);
+      changed.forEach((entry, i) => {
+        entry.headLevel = levelChanges[i]!.headLevel;
+      });
     }
     // Trim finalized history strictly below the latest final anchor so memory
     // and LedgerStore stay bounded.
-    if (canonical.confirmed.isFinal && confirmedIdx > 0) {
-      applied = applied.slice(confirmedIdx);
+    if (finalIdx > 0) {
+      applied = applied.slice(finalIdx);
       return true;
     }
     return false;
@@ -341,11 +329,11 @@ export const createEagerLandedTipDriver = (
         keepIndex = confirmedIdx + 1 + offset;
       }
       const rolledBackCount = await rollbackTo(keepIndex, startEpoch);
-      const trimmed = await promoteAndTrim(confirmedIdx, canonical);
+      const trimmed = await reconcileLevelsAndTrim(confirmedIdx, canonical);
       return {
         kind: "ok",
         rolledBackCount,
-        pruned: trimmed || rolledBackCount > 0,
+        pruned: trimmed,
       };
     }
 
@@ -354,20 +342,20 @@ export const createEagerLandedTipDriver = (
     const derived = await deriveConfirmedByReplay(
       canonical.confirmed,
       startEpoch,
+      "tracked",
     );
     if (derived.kind === "rewound") return { kind: "rewound" };
     if (derived.kind === "ok") {
       const newConfirmedIdx = applied.length - 1;
-      const trimmed = await promoteAndTrim(newConfirmedIdx, canonical);
+      const trimmed = await reconcileLevelsAndTrim(newConfirmedIdx, canonical);
       return {
         kind: "ok",
         rolledBackCount: derived.rolledBackCount,
-        pruned: trimmed || derived.rolledBackCount > 0,
+        pruned: trimmed,
       };
     }
 
     // Completely disjoint or past DA retention: reset and re-bootstrap at confirmed.
-    applied = [];
     const init = await initializeAtConfirmed(canonical, startEpoch);
     if (init === "rewound") return { kind: "rewound" };
     if (init === "pending") return { kind: "pending" };
@@ -435,8 +423,7 @@ export const createEagerLandedTipDriver = (
       });
       if (step.kind === "rewound") return { status: "rewound" };
       if (step.kind === "pending") {
-        if (shouldRetain)
-          await retainActiveRoots(canonical.confirmed.utxosRoot);
+        if (shouldRetain) await retainActiveRoots();
         lastSyncedEpoch = startEpoch;
         return {
           status: "pending",
@@ -446,8 +433,7 @@ export const createEagerLandedTipDriver = (
       }
       if (step.kind === "refused") {
         await handlers.onBlockRefused?.(step.refusal);
-        if (shouldRetain)
-          await retainActiveRoots(canonical.confirmed.utxosRoot);
+        if (shouldRetain) await retainActiveRoots();
         lastSyncedEpoch = startEpoch;
         return {
           status: "refused",
@@ -455,17 +441,11 @@ export const createEagerLandedTipDriver = (
           tip: currentTip(),
         };
       }
-      applied.push({
-        headerHash: block.headerHash,
-        prevHeaderHash: block.prevHeaderHash,
-        utxosRoot: block.header.utxosRoot,
-        headLevel: block.headLevel,
-      });
+      await recordApplied(step.applied);
       appliedCount += 1;
-      await handlers.onBlockApplied?.(step.applied);
     }
 
-    if (shouldRetain) await retainActiveRoots(canonical.confirmed.utxosRoot);
+    if (shouldRetain) await retainActiveRoots();
     lastSyncedEpoch = startEpoch;
     return {
       status: "synced",

@@ -94,7 +94,6 @@ export class MgNodeProjectionStore {
   private readonly bulkStmts: ProjectionBulkStmts;
   private readonly isMemory: boolean;
   private walDirtyRows = 0;
-  private nextSeq = 0;
 
   constructor(options: MgNodeProjectionOptions) {
     this.archive = options.archive === true;
@@ -130,10 +129,6 @@ export class MgNodeProjectionStore {
     this.stmts = prepareWriteStmts(this.db, flags);
     this.bulkStmts = prepareBulkWriteStmts(this.db);
     this.stmts.setMeta.run("schema_version", PROJECTION_SCHEMA_VERSION);
-    const maxRow = this.db
-      .prepare("SELECT COALESCE(MAX(seq), 0) AS max_seq FROM landed_blocks")
-      .get() as { max_seq: number } | undefined;
-    this.nextSeq = Number(maxRow?.max_seq ?? 0);
   }
 
   close(): void {
@@ -141,6 +136,15 @@ export class MgNodeProjectionStore {
   }
 
   private inTransaction<T>(fn: () => T): T {
+    // Checkpoint before the next write. A maintenance failure after COMMIT
+    // would cause the replay driver to retry an already durable delta.
+    if (
+      !this.isMemory &&
+      this.walDirtyRows >= WAL_PASSIVE_CHECKPOINT_ROW_THRESHOLD
+    ) {
+      this.db.exec("PRAGMA wal_checkpoint(PASSIVE);");
+      this.walDirtyRows = 0;
+    }
     this.db.exec("BEGIN IMMEDIATE");
     try {
       const result = fn();
@@ -150,15 +154,6 @@ export class MgNodeProjectionStore {
       this.db.exec("ROLLBACK");
       throw error;
     }
-  }
-
-  private maybePassiveWalCheckpoint(mutatedRows: number): void {
-    if (this.isMemory) return;
-    this.walDirtyRows += mutatedRows;
-    if (this.walDirtyRows < WAL_PASSIVE_CHECKPOINT_ROW_THRESHOLD) return;
-    this.walDirtyRows = 0;
-    // PASSIVE never blocks concurrent WAL readers on the HTTP thread.
-    this.db.exec("PRAGMA wal_checkpoint(PASSIVE);");
   }
 
   private setTipMeta(tip: ProjectionTip): void {
@@ -205,7 +200,6 @@ export class MgNodeProjectionStore {
       );
       if (this.indexHistory) this.db.exec("DELETE FROM address_history;");
       bulkUpsertUtxos(this.bulkStmts, this.stmts.upsertUtxo, entries);
-      this.nextSeq = 0;
       this.stmts.setMeta.run("anchor_header_hash", anchor.headerHash);
       this.stmts.setMeta.run("anchor_utxos_root", anchor.utxosRoot);
       this.stmts.setMeta.run("anchor_head_level", anchor.headLevel);
@@ -214,7 +208,7 @@ export class MgNodeProjectionStore {
     this.queries.setCachedAnchor(anchor);
     this.queries.setCachedTip(anchor);
     this.queries.invalidateMergedMmrCache();
-    this.maybePassiveWalCheckpoint(entries.length);
+    this.walDirtyRows += entries.length;
   }
 
   applyBlock(block: ProjectionBlock): void {
@@ -229,9 +223,14 @@ export class MgNodeProjectionStore {
     } = prepared;
 
     let newAnchor: ProjectionTip | undefined;
-    let newTip: ProjectionTip | undefined;
+    const seq = (this.tip()?.seq ?? 0) + 1;
+    const newTip: ProjectionTip = {
+      headerHash: block.headerHash,
+      utxosRoot: block.header.utxosRoot,
+      headLevel: block.headLevel,
+      seq,
+    };
     this.inTransaction(() => {
-      const seq = this.nextSeq + 1;
       const spentAddrByOutRef = this.indexHistory
         ? new Map<string, string>()
         : undefined;
@@ -273,7 +272,7 @@ export class MgNodeProjectionStore {
         },
       );
 
-      if (seq === 1 && this.queries.anchorHeadLevel() === undefined) {
+      if (seq === 1 && this.queries.anchor() === undefined) {
         newAnchor = {
           headerHash: block.prevHeaderHash,
           utxosRoot: block.header.prevUtxosRoot,
@@ -285,32 +284,23 @@ export class MgNodeProjectionStore {
         this.stmts.setMeta.run("anchor_head_level", newAnchor.headLevel);
       }
 
-      this.nextSeq = seq;
-      newTip = {
-        headerHash: block.headerHash,
-        utxosRoot: block.header.utxosRoot,
-        headLevel: block.headLevel,
-        seq,
-      };
       this.setTipMeta(newTip);
     });
     if (newAnchor !== undefined) this.queries.setCachedAnchor(newAnchor);
-    if (newTip !== undefined) this.queries.setCachedTip(newTip);
+    this.queries.setCachedTip(newTip);
     if (HEAD_LEVEL_RANK[block.headLevel] >= 2) {
       this.queries.invalidateMergedMmrCache();
     }
-    this.maybePassiveWalCheckpoint(
+    this.walDirtyRows +=
       spentOutRefs.length +
-        producedRows.length +
-        txRows.length +
-        prepared.blobs.length,
-    );
+      producedRows.length +
+      txRows.length +
+      prepared.blobs.length;
   }
 
   applyRollback(event: ReplicaRollbackEvent): void {
-    let newTip: ProjectionTip | undefined;
     let rolledBackRows = 0;
-    this.inTransaction(() => {
+    const newTip = this.inTransaction(() => {
       for (const headerHashHex of event.rolledBackHeaders) {
         const headerHashBuf = Buffer.from(headerHashHex, "hex");
         const undoRow = this.stmts.selectUndo.get(headerHashBuf) as
@@ -341,33 +331,40 @@ export class MgNodeProjectionStore {
       const targetHead: ReplicaHeadLevel =
         targetRow !== undefined && isReplicaHeadLevel(targetRow.head_level)
           ? targetRow.head_level
-          : (this.queries.anchorHeadLevel() ?? "merged");
-      this.nextSeq = targetSeq;
-      newTip = {
+          : (this.queries.anchor()?.headLevel ?? "merged");
+      const tip = {
         headerHash: event.toHeaderHash,
         utxosRoot: event.toUtxosRoot,
         headLevel: targetHead,
         seq: targetSeq,
       };
-      this.setTipMeta(newTip);
+      this.setTipMeta(tip);
+      return tip;
     });
-    if (newTip !== undefined) this.queries.setCachedTip(newTip);
+    this.queries.setCachedTip(newTip);
     this.queries.invalidateMergedMmrCache();
-    this.maybePassiveWalCheckpoint(rolledBackRows);
+    this.walDirtyRows += rolledBackRows;
   }
 
   applyHeadLevelChanges(changes: readonly ReplicaHeadLevelChange[]): void {
     if (changes.length === 0) return;
     let updatedTip: ProjectionTip | undefined;
-    let mergedChanged = false;
+    let updatedAnchor: ProjectionTip | undefined;
     this.inTransaction(() => {
       let maxFinalSeq = 0;
       const currentTip = this.tip();
+      const anchor = this.queries.anchor();
       for (const change of changes) {
         const hashBuf = Buffer.from(change.headerHash, "hex");
         const rank = HEAD_LEVEL_RANK[change.headLevel];
-        if (rank >= 2) mergedChanged = true;
-        this.stmts.updateBlockHead.run(change.headLevel, rank, hashBuf);
+        // A snapshot anchor has no landed_blocks row. Its level lives in
+        // metadata even after a new block replaces it as the tip.
+        if (anchor?.headerHash === change.headerHash) {
+          this.stmts.setMeta.run("anchor_head_level", change.headLevel);
+          updatedAnchor = { ...anchor, headLevel: change.headLevel };
+        } else {
+          this.stmts.updateBlockHead.run(change.headLevel, rank, hashBuf);
+        }
         if (change.headLevel === "final") {
           const row = this.stmts.selectBlockSeq.get(hashBuf) as
             | { seq: number }
@@ -386,8 +383,10 @@ export class MgNodeProjectionStore {
       }
       if (maxFinalSeq > 0) this.stmts.pruneUndoBelowSeq.run(maxFinalSeq);
     });
+    if (updatedAnchor !== undefined)
+      this.queries.setCachedAnchor(updatedAnchor);
     if (updatedTip !== undefined) this.queries.setCachedTip(updatedTip);
-    if (mergedChanged) this.queries.invalidateMergedMmrCache();
+    this.queries.invalidateMergedMmrCache();
   }
 
   tip = () => this.queries.tip();

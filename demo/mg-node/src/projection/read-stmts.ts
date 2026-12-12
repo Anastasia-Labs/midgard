@@ -46,7 +46,12 @@ export const prepareReadStmts = (
     "SELECT * FROM landed_blocks WHERE head_rank >= ? ORDER BY seq DESC LIMIT 1",
   ),
   selectTrackedBlocksAsc: db.prepare(
-    "SELECT header_hash, parent_hash, utxos_root, head_level FROM landed_blocks ORDER BY seq ASC",
+    // Replay resumes at the most recent final block. Its ancestors no
+    // longer have rollback data and do not belong in the tracked chain.
+    `SELECT header_hash, parent_hash, utxos_root, head_level FROM landed_blocks
+     WHERE seq >= COALESCE((SELECT seq FROM landed_blocks WHERE head_level = 'final'
+                             ORDER BY seq DESC LIMIT 1), 0)
+     ORDER BY seq ASC`,
   ),
   selectMergedMmrCandidateBlocksAsc: db.prepare(
     `SELECT header_hash, withdrawals_root, forced_transactions_root, forced_transaction_count

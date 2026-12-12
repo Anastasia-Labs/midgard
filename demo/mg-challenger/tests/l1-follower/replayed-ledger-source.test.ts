@@ -1,20 +1,28 @@
+import { NAMED_NETWORK_L1_SLOT_CONFIGS } from "@al-ft/midgard-core/l1-slot-config";
 import {
   SIM_ORIGIN,
   SimChain,
+  type SimTx,
   simUniverse,
 } from "@al-ft/midgard-l1-follower/testing";
+import { createFollowerReplicaChainSource } from "@al-ft/midgard-replica";
 import { readWatcherObservation } from "@al-ft/midgard-replica/l1-follower";
+import * as SDK from "@al-ft/midgard-sdk/core";
+import { Data } from "@lucid-evolution/lucid";
 import { expect, it } from "vitest";
 
 import {
   commitTx,
   initTx,
+  linkOf,
+  mergeTx,
   queueState,
 } from "../support/l1-follower-state-queue-traffic.js";
 import {
   applyAll,
   AUTHORITY,
   D,
+  K,
   openStore,
   RELEASE_DEPTH,
   SOURCE_ID,
@@ -92,6 +100,85 @@ it("reads a header's availability status from its latest queue node", async () =
     );
   } finally {
     source.close();
+    await store.close();
+  }
+});
+
+it("reads the historical confirmed state at depth k+1 while a newer merge is reversible", async () => {
+  const store = openStore(":memory:");
+  await store.start();
+  await store.initialize(SIM_ORIGIN);
+  const replay = replaySource(store);
+  const source = createFollowerReplicaChainSource({
+    store,
+    replaySource: replay,
+    releaseDepth: RELEASE_DEPTH,
+    securityParameter: K,
+    l1SlotConfig: NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod,
+  });
+  const chain = new SimChain(simUniverse(), SIM_ORIGIN);
+  const forward = async (...txs: SimTx[]) =>
+    applyAll(store, [chain.forward(txs).event]);
+
+  // The simulator's merge changes the root link but leaves its data alone.
+  // Put the actual oldest queued header in the new confirmed-state datum.
+  const merge = async () => {
+    const live = queueState(chain, D)!;
+    const tx = mergeTx(live, D);
+    const first = (await source.readCanonicalState())!.queue[0]!;
+    const state = {
+      ...GENESIS,
+      headerHash: first.headerHash,
+      prevHeaderHash: first.header.prevHeaderHash,
+      utxoRoot: first.header.utxosRoot,
+      startTime: first.header.startTime,
+      endTime: first.header.endTime,
+      protocolVersion: first.header.protocolVersion,
+    };
+    const datum = Data.to(
+      {
+        data: { Root: { data: Data.castTo(state, SDK.ConfirmedState) } },
+        link: linkOf(live.ordered[1]!),
+      },
+      SDK.LinkedListDatum,
+    );
+    await forward({
+      ...tx,
+      outputs: [{ ...tx.outputs[0]!, datum: Buffer.from(datum, "hex") }],
+    });
+    return { headerHash: first.headerHash, utxosRoot: state.utxoRoot };
+  };
+
+  try {
+    await forward(genesisInitTx());
+    await forward(commitTx(queueState(chain, D)!, D));
+    await forward(commitTx(queueState(chain, D)!, D));
+    const first = await merge();
+    const second = await merge();
+    for (let i = 0; i < K - 2; i++) await forward();
+
+    // At depth k the first header has long been queued but its merge is reversible.
+    expect((await source.readCanonicalState())?.finalAnchor?.headerHash).toBe(
+      GENESIS.headerHash,
+    );
+    await forward();
+    await store.prune();
+    const atBoundary = await source.readCanonicalState();
+    expect(atBoundary?.finalAnchor).toEqual(first);
+    expect(atBoundary?.confirmed.headerHash).toBe(second.headerHash);
+    expect(atBoundary?.confirmed.isFinal).toBe(false);
+
+    // Undo precisely k blocks. The first merge survives and the second
+    // header is queued again, so the second merge must never become final.
+    chain.backward(K);
+    expect((await store.rewind(chain.tip.point)).kind).toBe("rewound");
+    for (let i = 0; i < K; i++) await forward();
+    const afterFork = await source.readCanonicalState();
+    expect(afterFork?.confirmed.headerHash).toBe(first.headerHash);
+    expect(afterFork?.confirmed.isFinal).toBe(true);
+    expect(afterFork?.queue[0]?.headerHash).toBe(second.headerHash);
+  } finally {
+    replay.close();
     await store.close();
   }
 });

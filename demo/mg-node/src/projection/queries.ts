@@ -107,27 +107,28 @@ export class MgNodeProjectionQueries {
     return this.cachedTip;
   }
 
-  anchorHeadLevel(): ReplicaHeadLevel | undefined {
-    return this.cachedAnchor?.headLevel;
+  anchor(): ProjectionTip | undefined {
+    return this.cachedAnchor;
   }
 
   persistedChain(): readonly ReplicaTrackedTip[] {
     const anchor = this.cachedAnchor;
     if (anchor === undefined) return [];
-    const chain: ReplicaTrackedTip[] = [
-      {
-        headerHash: anchor.headerHash,
-        prevHeaderHash: "",
-        utxosRoot: anchor.utxosRoot,
-        headLevel: anchor.headLevel,
-      },
-    ];
     const rows = this.stmts.selectTrackedBlocksAsc.all() as {
       header_hash: Uint8Array;
       parent_hash: Uint8Array;
       utxos_root: Uint8Array;
       head_level: string;
     }[];
+    const chain: ReplicaTrackedTip[] = [];
+    if (rows[0]?.head_level !== "final") {
+      chain.push({
+        headerHash: anchor.headerHash,
+        prevHeaderHash: "",
+        utxosRoot: anchor.utxosRoot,
+        headLevel: anchor.headLevel,
+      });
+    }
     for (const row of rows) {
       const headerHash = toBuffer(row.header_hash).toString("hex");
       if (chain.length === 1 && headerHash === anchor.headerHash) continue;

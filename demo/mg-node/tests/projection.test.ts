@@ -11,6 +11,7 @@ import {
 import {
   ALICE_ADDR_BYTES,
   buildTestBlock,
+  type BuiltTestBlock,
   queuedFrom,
 } from "@al-ft/midgard-replica/tests/test-block-builder";
 import * as SDK from "@al-ft/midgard-sdk/core";
@@ -25,6 +26,30 @@ import {
   makeOutRef,
   MutableTestChainSource,
 } from "./support/chain-fixture.js";
+
+// A failed SQLite write must leave the driver able to retry that same delta.
+const abortProjectionWrite = async (
+  projection: MgNodeProjectionStore,
+  driver: ReturnType<typeof createEagerLandedTipDriver>,
+  operation: "INSERT" | "UPDATE OF head_level" | "DELETE",
+) => {
+  projection.db
+    .exec(`CREATE TEMP TRIGGER fail_write BEFORE ${operation} ON landed_blocks
+    BEGIN SELECT RAISE(ABORT, 'projection write failed'); END`);
+  try {
+    await expect(driver.sync()).rejects.toThrow("projection write failed");
+  } finally {
+    projection.db.exec("DROP TRIGGER fail_write");
+  }
+};
+
+const deposit = (txHashHex: string, prev?: BuiltTestBlock) =>
+  buildTestBlock({
+    prevHeaderHash: prev?.headerHash ?? SDK.GENESIS_HEADER_HASH,
+    preLedger: prev?.postLedger ?? new Map(),
+    endTime: (prev?.header.endTime ?? 0n) + 10_000n,
+    actions: [{ kind: "deposit", outRef: makeOutRef(txHashHex), txHashHex }],
+  });
 
 const snapshotTables = (store: MgNodeProjectionStore) => {
   const dump = (sql: string) =>
@@ -76,20 +101,7 @@ describe("MgNodeProjectionStore (#1003)", () => {
     const dep3Ref = makeOutRef(dep3Tx, 0);
 
     // Common ancestor block B1: deposit to Alice
-    const b1 = await buildTestBlock({
-      prevHeaderHash: SDK.GENESIS_HEADER_HASH,
-      preLedger: new Map(),
-      endTime: 10_000n,
-      actions: [
-        {
-          kind: "deposit",
-          outRef: dep1Ref,
-          txHashHex: dep1Tx,
-          outputIndex: 0,
-          addressBytes: ALICE_ADDR_BYTES,
-        },
-      ],
-    });
+    const b1 = await deposit(dep1Tx);
     // Original branch B2: Alice -> Bob, plus deposit 2 to Alice
     const b2 = await buildTestBlock({
       prevHeaderHash: b1.headerHash,
@@ -176,6 +188,7 @@ describe("MgNodeProjectionStore (#1003)", () => {
           queuedFrom(b3, "landed", 990, 99),
         ],
       });
+      await abortProjectionWrite(projection, driver, "INSERT");
       const r1 = await driver.sync();
       expect(r1.status).toBe("synced");
 
@@ -225,6 +238,7 @@ describe("MgNodeProjectionStore (#1003)", () => {
         },
         true,
       );
+      await abortProjectionWrite(projection, driver, "DELETE");
       const r2 = await driver.sync();
       expect(r2.status).toBe("synced");
       if (r2.status === "synced") {
@@ -261,22 +275,73 @@ describe("MgNodeProjectionStore (#1003)", () => {
     }
   });
 
+  it.each([false, true])(
+    "projects the retained predecessor before cold replay (final=%s)",
+    async (isFinal) => {
+      const b1 = await deposit("01".repeat(32));
+      const b2 = await deposit("02".repeat(32), b1);
+      const b3 = await deposit("03".repeat(32), b2);
+      // Only B1's ledger is retained. Both later deposits leave B1's output live.
+      const chain = new MutableTestChainSource();
+      chain.addBlock(b2);
+      chain.addBlock(b3);
+      chain.setCanonical({
+        tipHeight: 100,
+        tipSlot: 1_000,
+        confirmed: {
+          headerHash: b3.headerHash,
+          utxosRoot: b3.header.utxosRoot,
+          endTimeMs: b3.header.endTime,
+          isFinal,
+        },
+        queue: [],
+      });
+      const dir = mkdtempSync(join(tmpdir(), "mg-node-cold-"));
+      const ledger = openReplicaLedgerStore({
+        path: join(dir, "ledger.sqlite"),
+      });
+      const projection = new MgNodeProjectionStore({ path: ":memory:" });
+      try {
+        await ledger.store.admit(
+          [...b1.postLedger].map(([key, output]) => ({
+            outRef: Buffer.from(key, "hex"),
+            output,
+          })),
+          b1.header.utxosRoot,
+        );
+        const driver = createEagerLandedTipDriver({
+          store: ledger.store,
+          source: chain.source(),
+          handlers: projection.handlers(),
+        });
+        expect((await driver.sync()).status).toBe("synced");
+        const { rows } = projection.querySpendableUtxosByAddress({
+          address: ALICE_ADDR,
+          limit: 3,
+        });
+        expect(rows.map((row) => row.outref.toString("hex"))).toEqual([
+          ...b3.postLedger.keys(),
+        ]);
+        expect(projection.headAt("final")?.headerHash).toBe(
+          isFinal ? b3.headerHash : undefined,
+        );
+        expect(
+          projection.db
+            .prepare("SELECT seq FROM block_undo ORDER BY seq")
+            .all(),
+        ).toEqual(isFinal ? [{ seq: 2 }] : [{ seq: 1 }, { seq: 2 }]);
+      } finally {
+        projection.close();
+        await ledger.close();
+        rmSync(dir, { recursive: true, force: true });
+      }
+    },
+  );
+
   it("bounds tx_inclusions, retained_da_blobs, and block_undo past retention/finality", async () => {
     const dep1Tx = "b1".repeat(32);
     const dep1Ref = makeOutRef(dep1Tx, 0);
-    const b1 = await buildTestBlock({
-      prevHeaderHash: SDK.GENESIS_HEADER_HASH,
-      preLedger: new Map(),
-      endTime: 10_000n,
-      actions: [
-        {
-          kind: "deposit",
-          outRef: dep1Ref,
-          txHashHex: dep1Tx,
-          outputIndex: 0,
-        },
-      ],
-    });
+    const b1 = await deposit(dep1Tx);
     const b2 = await buildTestBlock({
       prevHeaderHash: b1.headerHash,
       preLedger: b1.postLedger,
@@ -364,29 +429,62 @@ describe("MgNodeProjectionStore (#1003)", () => {
         });
         expect(mergedOnlyProj.headAt("merged")?.headerHash).toBe(b1.headerHash);
         expect(mergedOnlyProj.headAt("final")).toBeUndefined();
+        mergedOnlyProj.applyHeadLevelChanges([
+          { headerHash: b1.headerHash, headLevel: "final" },
+        ]);
+        expect(mergedOnlyProj.persistedChain()[0]?.headLevel).toBe("final");
       } finally {
         mergedOnlyProj.close();
       }
 
-      // Promote B2 to final -> B1's block_undo is pruned
+      // B3 is merged but remains reversible. Only B2 and earlier are final.
       chain.setCanonical({
         tipHeight: 5_000,
         tipSlot: 50_000,
         confirmed: {
+          headerHash: b3.headerHash,
+          utxosRoot: b3.header.utxosRoot,
+          endTimeMs: b3.header.endTime,
+          isFinal: false,
+        },
+        finalAnchor: {
           headerHash: b2.headerHash,
           utxosRoot: b2.header.utxosRoot,
-          endTimeMs: b2.header.endTime,
-          isFinal: true,
         },
-        queue: [queuedFrom(b3, "safe", 990, 99)],
+        queue: [],
       });
+      await abortProjectionWrite(projection, driver, "UPDATE OF head_level");
       await driver.sync();
+      expect(projection.headAt("final")?.headerHash).toBe(b2.headerHash);
+      expect(projection.headAt("merged")?.headerHash).toBe(b3.headerHash);
+      expect(projection.persistedChain()).toEqual(driver.chain());
       const undoCount = (
         projection.db.prepare("SELECT COUNT(*) AS c FROM block_undo").get() as {
           c: number;
         }
       ).c;
       expect(undoCount).toBe(2); // only B2 (final anchor) + B3 remain; B1 pruned
+
+      // The merge of B3 rolls back without removing B3 from the live queue.
+      // Its transactions remain visible, but the merged head must return to B2.
+      chain.setCanonical(
+        {
+          tipHeight: 4_999,
+          tipSlot: 49_990,
+          confirmed: {
+            headerHash: b2.headerHash,
+            utxosRoot: b2.header.utxosRoot,
+            endTimeMs: b2.header.endTime,
+            isFinal: true,
+          },
+          queue: [queuedFrom(b3, "safe", 990, 99)],
+        },
+        true,
+      );
+      await driver.sync();
+      expect(projection.headAt("merged")?.headerHash).toBe(b2.headerHash);
+      expect(projection.headAt("safe")?.headerHash).toBe(b3.headerHash);
+      expect(projection.tip()?.headLevel).toBe("safe");
     } finally {
       projection.close();
       await ledger.close();

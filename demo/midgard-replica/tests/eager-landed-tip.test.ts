@@ -31,6 +31,7 @@ import {
   createProjectedState,
   retainedPreprodPayloads,
   sortedHexMap,
+  testChainSource,
 } from "./support/replica-test-chain.js";
 import {
   ALICE_ADDR_BYTES,
@@ -39,6 +40,13 @@ import {
   type BuiltTestBlock,
   queuedFrom,
 } from "./support/test-block-builder.js";
+
+const genesis = {
+  headerHash: SDK.GENESIS_HEADER_HASH,
+  utxosRoot: EMPTY_LEDGER_ROOT,
+  endTimeMs: 0n,
+  isFinal: true,
+};
 
 const tempDirs: string[] = [];
 const freshDb = async (): Promise<string> => {
@@ -94,23 +102,11 @@ describe("createEagerLandedTipDriver + openReplicaLedgerStore", () => {
     let canonical: ReplicaCanonicalChainState = {
       tipHeight: 10,
       tipSlot: 200,
-      confirmed: {
-        headerHash: SDK.GENESIS_HEADER_HASH,
-        utxosRoot: EMPTY_LEDGER_ROOT,
-        endTimeMs: 0n,
-        isFinal: true,
-      },
+      confirmed: genesis,
       queue: [queuedFrom(b1, "landed", 200, 10)],
     };
 
-    const source: ReplicaChainSource = {
-      epoch: () => 0,
-      readCanonicalState: async () => canonical,
-      headerAt: async (hash) => blocks.get(hash)?.header,
-      payloadAt: async (hash) => blocks.get(hash)?.payloadEnvelopeCbor,
-      materialFor: async ({ headerHash }) => blocks.get(headerHash)!.material,
-      l1SlotConfig: NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod,
-    };
+    const source = testChainSource(blocks, () => canonical);
 
     const fullStore = openReplicaLedgerStore({ path: await freshDb() });
     const optStore = openReplicaLedgerStore({ path: await freshDb() });
@@ -186,9 +182,17 @@ describe("createEagerLandedTipDriver + openReplicaLedgerStore", () => {
       };
       await fullDriver.sync();
       canonical = {
-        ...canonical,
         tipHeight: 2500,
-        confirmed: { ...canonical.confirmed, isFinal: true },
+        tipSlot: 50000,
+        // B2 merged before B1 reached final depth. Only B1 can be pruned to.
+        finalAnchor: canonical.confirmed,
+        confirmed: {
+          headerHash: b2.headerHash,
+          utxosRoot: b2.header.utxosRoot,
+          endTimeMs: b2.header.endTime,
+          isFinal: false,
+        },
+        queue: [],
       };
       await fullDriver.sync();
 
@@ -197,7 +201,10 @@ describe("createEagerLandedTipDriver + openReplicaLedgerStore", () => {
           { headerHash: b1.headerHash, headLevel: "merged" },
           { headerHash: b2.headerHash, headLevel: "safe" },
         ],
-        [{ headerHash: b1.headerHash, headLevel: "final" }],
+        [
+          { headerHash: b1.headerHash, headLevel: "final" },
+          { headerHash: b2.headerHash, headLevel: "merged" },
+        ],
       ]);
       // Once B1 reaches final, tracked history trims below B1 and LedgerStore
       // retains only active roots (B1 + B2).
@@ -207,14 +214,14 @@ describe("createEagerLandedTipDriver + openReplicaLedgerStore", () => {
       ]);
       expect((await fullStore.storage.counts()).roots).toBe(2);
 
-      // Optimistic mode syncing directly to the same final state matches byte-for-byte
-      // (including catch-up replay through merged B1 -> queued B2).
+      // Cold replay through both merges must observe the same boundary
+      // in its first sync, even without another L1 tip.
       const optRes = await optDriver.sync();
       expect(optRes.status).toBe("synced");
       if (optRes.status === "synced") {
         expect(optRes.rolledBackCount).toBe(0);
       }
-      expect(optDriver.tip()?.utxosRoot).toBe(fullDriver.tip()?.utxosRoot);
+      expect(optDriver.chain()).toEqual(fullDriver.chain());
       expect(sortedHexMap(optProj.liveUtxos)).toEqual(
         sortedHexMap(fullProj.liveUtxos),
       );
@@ -279,12 +286,7 @@ describe("createEagerLandedTipDriver + openReplicaLedgerStore", () => {
     let canonical: ReplicaCanonicalChainState = {
       tipHeight: 30,
       tipSlot: 600,
-      confirmed: {
-        headerHash: SDK.GENESIS_HEADER_HASH,
-        utxosRoot: EMPTY_LEDGER_ROOT,
-        endTimeMs: 0n,
-        isFinal: true,
-      },
+      confirmed: genesis,
       queue: [
         queuedFrom(b1, "safe", 200, 10),
         queuedFrom(b2, "landed", 400, 20),
@@ -292,14 +294,11 @@ describe("createEagerLandedTipDriver + openReplicaLedgerStore", () => {
       ],
     };
 
-    const source: ReplicaChainSource = {
-      epoch: () => epoch,
-      readCanonicalState: async () => canonical,
-      headerAt: async (hash) => blocks.get(hash)?.header,
-      payloadAt: async (hash) => blocks.get(hash)?.payloadEnvelopeCbor,
-      materialFor: async ({ headerHash }) => blocks.get(headerHash)!.material,
-      l1SlotConfig: NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod,
-    };
+    const source = testChainSource(
+      blocks,
+      () => canonical,
+      () => epoch,
+    );
 
     const mainStore = openReplicaLedgerStore({ path: await freshDb() });
     const freshStore = openReplicaLedgerStore({ path: await freshDb() });

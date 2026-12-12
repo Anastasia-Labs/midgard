@@ -1,5 +1,6 @@
 import { deploymentDaRetentionDays } from "@al-ft/midgard-core/da-transport";
 import { DEPLOYMENT_PROFILES } from "@al-ft/midgard-core/deployment-profile";
+import { NAMED_NETWORK_L1_SLOT_CONFIGS } from "@al-ft/midgard-core/l1-slot-config";
 import {
   daRetentionPruneDecision,
   type RetentionQueueReference,
@@ -7,6 +8,8 @@ import {
 
 import type {
   ReplicaAppliedBlock,
+  ReplicaCanonicalChainState,
+  ReplicaChainSource,
   ReplicaRollbackEvent,
   ReplicaSnapshotBootstrapEvent,
 } from "../../src/landed-tip-replay.js";
@@ -87,3 +90,16 @@ export const sortedHexMap = (map: ReadonlyMap<string, Buffer>) =>
   [...map.entries()]
     .map(([key, value]): [string, string] => [key, value.toString("hex")])
     .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+
+export const testChainSource = (
+  blocks: ReadonlyMap<string, BuiltTestBlock>,
+  getState: () => ReplicaCanonicalChainState,
+  epoch: () => number = () => 0,
+): ReplicaChainSource => ({
+  epoch,
+  readCanonicalState: async () => getState(),
+  headerAt: async (hash) => blocks.get(hash)?.header,
+  payloadAt: async (hash) => blocks.get(hash)?.payloadEnvelopeCbor,
+  materialFor: async ({ headerHash }) => blocks.get(headerHash)!.material,
+  l1SlotConfig: NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod,
+});
