@@ -16,6 +16,7 @@ import { Store, Trie } from "@aiken-lang/merkle-patricia-forestry";
 import { midgardBlake2b } from "@al-ft/midgard-core/codec/hash";
 import type { NativeMpfEventOp } from "@al-ft/midgard-mpf-native";
 import { EMPTY_MERKLE_TREE_ROOT } from "@al-ft/midgard-sdk/core";
+import { createCanonicalMidgardLedgerDescriptorResolver } from "@al-ft/midgard-validation/ledger-output-descriptor";
 
 import { type LedgerEntry, ledgerEntryLeaf } from "../ledger-at.js";
 import { LedgerEntryNotCanonical, LedgerNodeMissing } from "./errors.js";
@@ -115,9 +116,10 @@ export const rootOf = (trie: Trie): string => {
 /** `entry` and its trie leaf; refused with `LedgerEntryNotCanonical` when it has none. */
 export const storedEntryLeaf = (
   entry: LedgerEntry,
+  resolve?: ReturnType<typeof createCanonicalMidgardLedgerDescriptorResolver>,
 ): { entry: LedgerEntry; leaf: Buffer } => {
   try {
-    return ledgerEntryLeaf(entry, "ledger store");
+    return ledgerEntryLeaf(entry, "ledger store", resolve);
   } catch (cause) {
     throw new LedgerEntryNotCanonical(Buffer.from(entry.outRef), cause);
   }
@@ -132,6 +134,7 @@ export const encodeStepOps = (
   readonly eventOps: NativeMpfEventOp[][];
   readonly outputs: Map<OutRefHex, Buffer>;
 } => {
+  const resolve = createCanonicalMidgardLedgerDescriptorResolver();
   const eventOps: NativeMpfEventOp[][] = [];
   const outputs = new Map<OutRefHex, Buffer>();
   for (const mutations of steps) {
@@ -141,9 +144,9 @@ export const encodeStepOps = (
         ops.push({ type: "delete", key: mutation.outRef });
         continue;
       }
-      const { entry, leaf } = storedEntryLeaf(mutation);
+      const { entry, leaf } = storedEntryLeaf(mutation, resolve);
       ops.push({ type: "insert", key: mutation.outRef, value: leaf });
-      outputs.set(mutation.outRef.toString("hex"), Buffer.from(entry.output));
+      outputs.set(mutation.outRef.toString("hex"), entry.output);
     }
     eventOps.push(ops);
   }

@@ -17,7 +17,10 @@ import {
   EMPTY_MERKLE_TREE_ROOT,
   GENESIS_HEADER_HASH,
 } from "@al-ft/midgard-sdk/core";
-import { buildCanonicalMidgardLedgerEntryOutputMaterial } from "@al-ft/midgard-validation/ledger-output-descriptor";
+import {
+  buildCanonicalMidgardLedgerEntryOutputMaterial,
+  type createCanonicalMidgardLedgerDescriptorResolver,
+} from "@al-ft/midgard-validation/ledger-output-descriptor";
 
 import { undecodableNativeOutputDescriptor } from "./evidence/retained-ledger-output.js";
 import {
@@ -56,6 +59,12 @@ export class LedgerRootMismatchError extends Error {
   }
 }
 
+type DescriptorResolver = ReturnType<
+  typeof createCanonicalMidgardLedgerDescriptorResolver
+>;
+const canonicalDescriptor: DescriptorResolver = (input) =>
+  buildCanonicalMidgardLedgerEntryOutputMaterial(input).descriptorCbor;
+
 /**
  * The entry with the descriptor its trie leaf holds. An output whose native
  * script_ref does not decode has no canonical descriptor; then its descriptor
@@ -63,17 +72,16 @@ export class LedgerRootMismatchError extends Error {
  * and the root check authenticates it. A canonical descriptor is not kept on
  * the entry.
  */
-const withDescriptor = ({
-  outRef,
-  output,
-  descriptor,
-}: LedgerEntry): { entry: LedgerEntry; leaf: Buffer } => {
+const withDescriptor = (
+  { outRef, output, descriptor }: LedgerEntry,
+  resolve: DescriptorResolver,
+): { entry: LedgerEntry; leaf: Buffer } => {
   const entry = { outRef: Buffer.from(outRef), output: Buffer.from(output) };
   try {
-    const leaf = buildCanonicalMidgardLedgerEntryOutputMaterial({
+    const leaf = resolve({
       outRef: entry.outRef,
       outputCbor: entry.output,
-    }).descriptorCbor;
+    });
     return { entry, leaf };
   } catch (cause) {
     let leaf: Buffer;
@@ -102,9 +110,10 @@ const notCanonical = (label: string, cause: unknown) =>
 export const ledgerEntryLeaf = (
   entry: LedgerEntry,
   label: string,
+  resolve: DescriptorResolver = canonicalDescriptor,
 ): { entry: LedgerEntry; leaf: Buffer } => {
   try {
-    return withDescriptor(entry);
+    return withDescriptor(entry, resolve);
   } catch (cause) {
     throw notCanonical(label, cause);
   }

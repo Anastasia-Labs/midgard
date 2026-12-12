@@ -1,11 +1,13 @@
 import {
   createNativeMpfBatchEngine,
   defaultNativeMpfOwnerBinaryPath,
+  encodeReadMembership,
   NATIVE_MPF_OWNER_DEFAULT_CAPS,
   NativeKvClient,
   type NativeMpfBatchEngine,
   NativeMpfRootNotRetained,
   parsePromotionRecordsMap,
+  rpcReadMembership,
 } from "@al-ft/midgard-mpf-native";
 
 import { EMPTY_LEDGER_ROOT, encodeStepOps } from "./engine.js";
@@ -152,6 +154,11 @@ export const openNativeKvLedgerStore = (
     node: async (hash) => (await readStoredNodes([hash]))[0],
     nodes: readStoredNodes,
     outputs: readStoredOutputs,
+    readMembership: async (root, keys) =>
+      rpcReadMembership(
+        (await ensureClient()).rpc,
+        encodeReadMembership(root, keys),
+      ),
     proveWitness: async (root, key, mode) => {
       const kv = await ensureClient();
       try {

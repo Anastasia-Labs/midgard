@@ -30,7 +30,7 @@ import {
   overlayOutput,
   overlayOver,
 } from "./overlay.js";
-import type { NodeHash, OutRefHex, StoredNode } from "./storage.js";
+import type { NodeHash, OutRefHex, StoredLeaf, StoredNode } from "./storage.js";
 
 export { type Overlay, overlayNode, overlayOutput, storedEntryLeaf };
 
@@ -53,6 +53,8 @@ export type LedgerRead = {
 
 export interface Ledger {
   readonly root: string;
+  /** Membership alone, without loading the SQL output bytes or building proofs. */
+  held?(outRefs: readonly OutRefHex[]): Promise<readonly OutRefHex[]>;
   /** Reads `outRefs`, keyed by out-ref hex. */
   read(outRefs: readonly Buffer[]): Promise<ReadonlyMap<OutRefHex, LedgerRead>>;
   /**
@@ -93,6 +95,11 @@ export type LedgerSource = {
   readonly outputs: (
     outRefs: readonly OutRefHex[],
   ) => Promise<(Buffer | undefined)[]>;
+  /** One byte per key (0 absent, 1 held) at a persisted root. */
+  readonly readMembership?: (
+    root: NodeHash,
+    keys: readonly Buffer[],
+  ) => Promise<Uint8Array>;
   /** Optional native witness proof generator for persisted roots. */
   readonly proveWitness?: (
     root: NodeHash,
@@ -198,24 +205,7 @@ export class LedgerValue implements Ledger {
       if (!uniqueByHex.has(hex)) uniqueByHex.set(hex, Buffer.from(outRef));
     }
     const uniqueEntries = [...uniqueByHex.entries()];
-    const inflight = new Map<NodeHash, Promise<StoredNode | undefined>>();
-    const readNodeDedup = (hash: NodeHash): Promise<StoredNode | undefined> => {
-      let pending = inflight.get(hash);
-      if (pending === undefined) {
-        pending = this.readNode(hash);
-        inflight.set(hash, pending);
-      }
-      return pending;
-    };
-    const store = new LedgerTrieStore(readNodeDedup);
-    const trie = await loadTrie(store, this.root);
-    const leaves = await Promise.all(
-      uniqueEntries.map(([, key]) => trie.get(key)),
-    );
-    const held: OutRefHex[] = [];
-    for (let index = 0; index < uniqueEntries.length; index += 1) {
-      if (leaves[index] !== undefined) held.push(uniqueEntries[index]![0]);
-    }
+    const held = await this.heldKeys(uniqueEntries);
     const outputs = await this.readOutputs(held);
     const byOutRef = new Map<OutRefHex, Buffer>();
     held.forEach((outRef, index) => {
@@ -248,6 +238,47 @@ export class LedgerValue implements Ledger {
       });
     }
     return result;
+  }
+
+  held(outRefs: readonly OutRefHex[]): Promise<readonly OutRefHex[]> {
+    return this.heldKeys(outRefs.map((hex) => [hex, Buffer.from(hex, "hex")]));
+  }
+
+  private async heldKeys(
+    uniqueEntries: readonly [OutRefHex, Buffer][],
+  ): Promise<OutRefHex[]> {
+    // A staged native ledger can materialize an overlay during access.
+    // Only roots still backed by the store can use its membership reader.
+    if (this.source.readMembership !== undefined) await this.beforeAccess();
+    if (
+      this.overlay === undefined &&
+      this.source.readMembership !== undefined
+    ) {
+      const flags = await this.source.readMembership(
+        this.root,
+        uniqueEntries.map(([, key]) => key),
+      );
+      return uniqueEntries.filter((_, i) => flags[i] === 1).map(([hex]) => hex);
+    }
+    const inflight = new Map<NodeHash, Promise<StoredNode | undefined>>();
+    const readNodeDedup = (hash: NodeHash): Promise<StoredNode | undefined> => {
+      let pending = inflight.get(hash);
+      if (pending === undefined) {
+        pending = this.readNode(hash);
+        inflight.set(hash, pending);
+      }
+      return pending;
+    };
+    const store = new LedgerTrieStore(readNodeDedup);
+    const trie = await loadTrie(store, this.root);
+    const leaves = await Promise.all(
+      uniqueEntries.map(([, key]) => trie.get(key)),
+    );
+    const held: OutRefHex[] = [];
+    for (let index = 0; index < uniqueEntries.length; index += 1) {
+      if (leaves[index] !== undefined) held.push(uniqueEntries[index]![0]);
+    }
+    return held;
   }
 
   protected async findRefusedIndex(
@@ -408,7 +439,7 @@ export class LedgerValue implements Ledger {
     readonly output: Buffer;
   }> {
     if (this.root === EMPTY_LEDGER_ROOT) return;
-    const pending: NodeHash[] =
+    const pending: (NodeHash | StoredLeaf)[] =
       options.after === undefined
         ? [this.root]
         : await this.subtreesAfter(keyPath(options.after));
@@ -425,20 +456,37 @@ export class LedgerValue implements Ledger {
       }
     };
     while (pending.length > 0) {
-      const hash = pending.pop()!;
-      const node = await this.readNode(hash);
-      if (node === undefined) throw new LedgerNodeMissing(hash);
-      if (node.__kind === "Leaf") {
-        leaves.push(node.key);
-        if (leaves.length >= ENTRY_BATCH) {
+      // Expand one page in stack order. Only emit leaves above every
+      // unresolved subtree so a resumed snapshot keeps the same trie order.
+      const page = pending.splice(-ENTRY_BATCH);
+      const nodes = await this.readNodes(
+        page.filter((item) => typeof item === "string"),
+      );
+      let cursor = 0;
+      for (const item of page) {
+        if (typeof item !== "string") {
+          pending.push(item);
+          continue;
+        }
+        const node = nodes[cursor++];
+        if (node === undefined) throw new LedgerNodeMissing(item);
+        if (node.__kind === "Leaf") pending.push(node);
+        else {
+          for (let index = node.children.length - 1; index >= 0; index -= 1) {
+            const child = node.children[index];
+            if (child !== null && child !== undefined) pending.push(child);
+          }
+        }
+      }
+      while (pending.length > 0) {
+        const leaf = pending[pending.length - 1]!;
+        if (typeof leaf === "string") break;
+        pending.pop();
+        leaves.push(leaf.key);
+        if (leaves.length === ENTRY_BATCH) {
           yield* flush(this, leaves);
           leaves = [];
         }
-        continue;
-      }
-      for (let index = node.children.length - 1; index >= 0; index -= 1) {
-        const child = node.children[index];
-        if (child !== null && child !== undefined) pending.push(child);
       }
     }
     if (leaves.length > 0) yield* flush(this, leaves);

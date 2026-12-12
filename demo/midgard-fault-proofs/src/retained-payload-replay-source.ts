@@ -186,16 +186,12 @@ export const retainedPayloadReplaySource = ({
                 const verdict = await own(bytes);
                 return verdict.ok ? further(bytes) : verdict;
               };
-        const fetched = await fetchRetainedDaPayloadByHeaderHash({
+        payload = await fetchRetainedDaPayloadByHeaderHash({
           headerHash,
           sources,
           ...(retries === undefined ? {} : { retries }),
           ...(verifyPayload === undefined ? {} : { verifyPayload }),
         });
-        payload = {
-          ...fetched,
-          payloadEnvelopeCbor: Buffer.from(fetched.payloadEnvelopeCbor),
-        };
       }
       captured.set(headerHash, payload);
     }

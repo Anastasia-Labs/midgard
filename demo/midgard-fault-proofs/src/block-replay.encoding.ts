@@ -38,15 +38,18 @@ export const encodeTransitionIntegerCbor = (value: bigint): Buffer => {
   );
 };
 
+const constructorHeads = [0, 1, 2, 3].map((alternative) =>
+  Buffer.from([0xd8, 0x79 + alternative, 0x9f]),
+);
+const endOfFields = Buffer.from([0xff]);
+
 const encodeTransitionConstr = (
   alternative: 0 | 1 | 2 | 3,
   fields: readonly Buffer[],
-): Buffer => {
-  const tag = Buffer.from([0xd8, 0x79 + alternative]);
-  return fields.length === 0
-    ? Buffer.concat([tag, Buffer.from([0x80])])
-    : Buffer.concat([tag, Buffer.from([0x9f]), ...fields, Buffer.from([0xff])]);
-};
+): Buffer =>
+  fields.length === 0
+    ? Buffer.from([0xd8, 0x79 + alternative, 0x80])
+    : Buffer.concat([constructorHeads[alternative]!, ...fields, endOfFields]);
 
 const encodeTransitionFixedBytes = (value: string, fieldName: string): Buffer =>
   encodeCborBytes(

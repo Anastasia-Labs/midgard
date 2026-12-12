@@ -74,12 +74,15 @@ const applyMutations = (
     ),
   );
 
+export const readLedgerEntries = (ledger: Ledger, outRefs: readonly Buffer[]) =>
+  onLedger("ledger read", () => ledger.read(outRefs));
+
 /** The outputs `ledger` holds at `outRefs`, keyed by out-ref hex; an
  * out-ref it does not hold maps to `undefined`. */
 export const readOutputs = (ledger: Ledger, outRefs: readonly Buffer[]) =>
   outRefs.length === 0
     ? Effect.succeed(new Map<string, Buffer | undefined>())
-    : onLedger("ledger read", () => ledger.read(outRefs)).pipe(
+    : readLedgerEntries(ledger, outRefs).pipe(
         Effect.map(
           (read) =>
             new Map(

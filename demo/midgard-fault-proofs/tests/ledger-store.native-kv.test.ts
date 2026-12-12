@@ -24,6 +24,7 @@ import {
   event,
   expectLedgerMatches,
   testLedgerEntries,
+  testLedgerEntry,
   testOutRef,
 } from "./support/ledger-store-conformance.js";
 
@@ -306,6 +307,15 @@ describe("NativeKvLedgerStore (Rust fjall KV + Epoch GC + Native Witnesses)", ()
       const m2 = event([2, 3], [400, 401]);
       const branch1 = await a.apply(m1);
       const branch2 = await a.apply(m2);
+      // A read materializes this staged branch. Its root has never been
+      // persisted, so membership must consult the new overlay.
+      const deleted = testOutRef(2);
+      const added = testLedgerEntry(400);
+      const stagedRead = await branch2.read([deleted, added.outRef]);
+      expect(stagedRead.get(deleted.toString("hex"))?.output).toBeUndefined();
+      expect(stagedRead.get(added.outRef.toString("hex"))?.output).toEqual(
+        added.output,
+      );
       const b1Entries = appliedEntries(base, m1);
       const b2Entries = appliedEntries(base, m2);
 

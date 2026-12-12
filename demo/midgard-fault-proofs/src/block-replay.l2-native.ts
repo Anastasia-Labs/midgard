@@ -27,7 +27,7 @@ import type { BlockReplayContext } from "./block-replay.js";
 import type { DecodedReplayStep } from "./block-replay.l2-batch.js";
 import {
   type BlockReplayLedgerChange,
-  readOutputs,
+  readLedgerEntries,
 } from "./block-replay.ledger.js";
 import {
   type StatelessL2TxItem,
@@ -40,7 +40,9 @@ import type {
   LedgerMutation,
 } from "./ledger-store/index.js";
 
-const READ_OUTPUTS_CHUNK_SIZE = 256;
+// At 16 KiB per output the largest batch carries 32 MiB of output bytes,
+// well inside the native owner's 256 MiB frame cap.
+const READ_OUTPUTS_CHUNK_SIZE = 2_048;
 const YIELD_BUDGET_MS = 8;
 const LOWER_HEX_32_RE = /^[0-9a-f]{64}$/;
 const LOWER_HEX_EVEN_RE = /^(?:[0-9a-f]{2})*$/;
@@ -50,57 +52,65 @@ const encodeFixedOutRefHex = (txIdHex: string, outputIndex: number): string =>
 
 export const prefetchLedgerOutputs = (
   startLedger: Ledger,
-  neededOutRefHexes: ReadonlySet<string>,
+  needed: ReadonlySet<string> | ReadonlyMap<string, Buffer>,
 ) =>
   Effect.gen(function* () {
     const overlay = new Map<string, Buffer>();
-    const neededBuffers = [...neededOutRefHexes].map((hex) =>
-      Buffer.from(hex, "hex"),
-    );
+    const keys = [...needed.keys()];
+    const bytes =
+      "get" in needed
+        ? (key: string) => needed.get(key)!
+        : (key: string) => Buffer.from(key, "hex");
     let lastYieldMs = performance.now();
     for (
       let offset = 0;
-      offset < neededBuffers.length;
+      offset < keys.length;
       offset += READ_OUTPUTS_CHUNK_SIZE
     ) {
       if (offset > 0 && performance.now() - lastYieldMs >= YIELD_BUDGET_MS) {
         yield* yieldToEventLoop;
         lastYieldMs = performance.now();
       }
-      const chunk = yield* readOutputs(
-        startLedger,
-        neededBuffers.slice(offset, offset + READ_OUTPUTS_CHUNK_SIZE),
-      );
-      for (const [key, value] of chunk) {
-        if (value !== undefined) overlay.set(key, value);
+      const chunk = keys.slice(offset, offset + READ_OUTPUTS_CHUNK_SIZE);
+      const read = yield* readLedgerEntries(startLedger, chunk.map(bytes));
+      for (const key of chunk) {
+        const output = read.get(key)?.output;
+        if (output !== undefined) overlay.set(key, output);
       }
     }
     return overlay;
   });
 
+const asBuffer = (value: Uint8Array): Buffer =>
+  Buffer.isBuffer(value) ? value : Buffer.from(value);
+
 export const applyOverlayStepDelta = (
   overlay: Map<string, Buffer>,
-  deletedOutRefHexes: Iterable<string>,
-  insertedEntries: Iterable<readonly [string, Buffer]>,
+  deletedOutRefs: Iterable<string | Buffer>,
+  insertedEntries: Iterable<readonly [string | Uint8Array, Uint8Array]>,
 ): {
   readonly mutations: readonly LedgerMutation[];
   readonly applied: readonly BlockReplayLedgerChange[];
 } => {
-  const after = new Map<string, Buffer | undefined>();
-  for (const outRef of deletedOutRefHexes) {
-    after.set(outRef, undefined);
+  // Equal bytes can arrive in distinct buffers. Keep the first position
+  // and last value for a key touched repeatedly in one transaction.
+  const after = new Map<string, { ref: string | Buffer; output?: Buffer }>();
+  for (const ref of deletedOutRefs) {
+    after.set(typeof ref === "string" ? ref : ref.toString("hex"), { ref });
   }
-  for (const [outRef, output] of insertedEntries) {
-    after.set(outRef, output);
+  for (const [key, value] of insertedEntries) {
+    const ref = typeof key === "string" ? key : asBuffer(key);
+    const hex = typeof ref === "string" ? ref : ref.toString("hex");
+    after.set(hex, { ref, output: asBuffer(value) });
   }
   const mutations: LedgerMutation[] = [];
   const appliedChanges: BlockReplayLedgerChange[] = [];
-  for (const [outRef, now] of after) {
+  for (const [outRef, { ref, output: now }] of after) {
     const was = overlay.get(outRef);
     if (now === undefined ? was === undefined : was?.equals(now) === true) {
       continue;
     }
-    const key = Buffer.from(outRef, "hex");
+    const key = typeof ref === "string" ? Buffer.from(ref, "hex") : ref;
     if (was !== undefined) mutations.push({ type: "delete", outRef: key });
     if (now !== undefined) {
       mutations.push({ type: "insert", outRef: key, output: now });
@@ -183,7 +193,7 @@ export const replayContiguousL2StepsNative = (args: {
     }).pipe(Effect.orDie);
 
     let firstPrefixFault: number | undefined;
-    const neededOutRefHexes = new Set<string>();
+    const needed = new Map<string, Buffer>();
     const producedEarlier = new Set<string>();
     let lastYieldMs = performance.now();
 
@@ -204,11 +214,11 @@ export const replayContiguousL2StepsNative = (args: {
       }
       for (const outRef of extracted.spendOutRefs) {
         const hex = outRef.toString("hex");
-        if (!producedEarlier.has(hex)) neededOutRefHexes.add(hex);
+        if (!producedEarlier.has(hex)) needed.set(hex, outRef);
       }
       for (const outRef of extracted.referenceOutRefs) {
         const hex = outRef.toString("hex");
-        if (!producedEarlier.has(hex)) neededOutRefHexes.add(hex);
+        if (!producedEarlier.has(hex)) needed.set(hex, outRef);
       }
       const cappedOutputs = Math.min(extracted.outputCount, 0x1_0000);
       for (let outIdx = 0; outIdx < cappedOutputs; outIdx += 1) {
@@ -217,17 +227,14 @@ export const replayContiguousL2StepsNative = (args: {
     }
 
     const validPrefixLen = firstPrefixFault ?? statelessItems.length;
-    const overlay = yield* prefetchLedgerOutputs(
-      startLedger,
-      neededOutRefHexes,
-    );
+    const overlay = yield* prefetchLedgerOutputs(startLedger, needed);
 
     let runningFees = args.startFees;
 
     if (validPrefixLen > 0) {
       const preStateEntries: [Buffer, Buffer][] = [];
       for (const [hex, value] of overlay) {
-        preStateEntries.push([Buffer.from(hex, "hex"), value]);
+        preStateEntries.push([needed.get(hex)!, value]);
       }
       // Normal inclusion commits acceptance. Bind both the transaction ID
       // and its SDK-derived source leaf, including the witness commitment.
@@ -299,13 +306,8 @@ export const replayContiguousL2StepsNative = (args: {
 
         const { mutations, applied } = applyOverlayStepDelta(
           overlay,
-          stepDelta.deletedOutRefs.map((outRef) => outRef.toString("hex")),
-          stepDelta.insertedUtxos.map(([outRef, output]) => [
-            (Buffer.isBuffer(outRef) ? outRef : Buffer.from(outRef)).toString(
-              "hex",
-            ),
-            Buffer.isBuffer(output) ? output : Buffer.from(output),
-          ]),
+          stepDelta.deletedOutRefs,
+          stepDelta.insertedUtxos,
         );
         const priorFees = runningFees;
         runningFees = priorFees + verdict.fee;

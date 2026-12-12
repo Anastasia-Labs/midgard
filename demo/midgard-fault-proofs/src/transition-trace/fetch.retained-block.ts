@@ -11,16 +11,14 @@ import {
   normalizeHeaderHash,
   type RetainedDaFetchAttempt,
   type RetainedDaPayloadFetchResult,
+  type RetainedDaPayloadVerifier,
 } from "./fetch.admit-retained-da-provenance.js";
 import {
   retainedDaAttemptsAvailability,
   retainedDaAttemptsRetryable,
   RetainedDaPayloadUnavailableError,
 } from "./fetch.retained-da-payload-unavailable.js";
-import {
-  rememberingRetainedDaPayloadVerifier,
-  retainedDaBlockViewVerifier,
-} from "./fetch.verify-retained-da-payload.js";
+import { retainedDaBlockViewVerifier } from "./fetch.verify-retained-da-payload.js";
 
 /**
  * Returns the first served copy of `headerHash` that decodes into a block
@@ -38,16 +36,21 @@ export const fetchRetainedDaPayloadByHeaderHash = async ({
 }: FetchRetainedDaPayloadOptions): Promise<RetainedDaPayloadFetchResult> => {
   const normalizedHeaderHash = normalizeHeaderHash(headerHash);
   const attempts: RetainedDaFetchAttempt[] = [];
-  // Sources that ignore the verifier still have their copy checked below.
-  const verifyPayload = rememberingRetainedDaPayloadVerifier(
-    further === undefined
-      ? retainedDaBlockViewVerifier
-      : async (payloadEnvelopeCbor) => {
-          const verdict =
-            await retainedDaBlockViewVerifier(payloadEnvelopeCbor);
-          return verdict.ok ? further(payloadEnvelopeCbor) : verdict;
-        },
-  );
+  // The decoder caches by buffer identity. Take ownership before verification
+  // so replay sees the exact bytes that passed, even if a source reuses its buffer.
+  const verified = new WeakMap<Buffer, Buffer>();
+  const verifyPayload: RetainedDaPayloadVerifier = async (served) => {
+    if (verified.has(served)) return { ok: true };
+    const copy = Buffer.from(served);
+    const decoded = await retainedDaBlockViewVerifier(copy);
+    if (!decoded.ok) return decoded;
+    if (further !== undefined) {
+      const verdict = await further(copy);
+      if (!verdict.ok) return verdict;
+    }
+    verified.set(served, copy);
+    return { ok: true };
+  };
 
   for (const source of sources) {
     for (let attempt = 0; ; attempt += 1) {
@@ -75,7 +78,7 @@ export const fetchRetainedDaPayloadByHeaderHash = async ({
             provenance,
             sourceId: result.sourceId,
             sourcePeerId: result.sourcePeerId,
-            payloadEnvelopeCbor: result.payloadEnvelopeCbor,
+            payloadEnvelopeCbor: verified.get(result.payloadEnvelopeCbor)!,
             metadata: result.metadata,
             attempts,
           };

@@ -8,7 +8,7 @@
  * 2. One batched `ledger.read(...)` of every pre-state out-ref referenced or
  *    touched by the run, followed by sequential Phase B over an O(1) in-memory
  *    overlay (eliminating per-tx JS MPF trie walks).
- * 3. Batched `ledger.applySteps(...)` (one Rust `ApplyEvents` RPC per 2,048
+ * 3. Batched `ledger.applySteps(...)` (up to 8,192
  *    steps) verifying every intermediate `post_utxos_root`, transition CBOR,
  *    and event-to-step mapping in exact step order, with time-budgeted event
  *    loop yields so HTTP servers never starve.
@@ -50,7 +50,10 @@ import type {
   LedgerMutation,
 } from "./ledger-store/index.js";
 
-const MPF_STEP_BATCH_SIZE = 2_048;
+// Limit both the number of steps and raw mutation bytes. Every mutation
+// contributes at least one 38-byte key, even when there is no output.
+const MPF_STEP_BATCH_SIZE = 8_192;
+const MPF_BATCH_BYTES = 4 * 1024 * 1024;
 const YIELD_BUDGET_MS = 8;
 
 export type DecodedReplayStep = Readonly<{
@@ -147,12 +150,14 @@ export const replayContiguousL2Steps = (args: {
     let ledger = args.startLedger;
     let runningFees = args.startFees;
     let pending: PendingStepApply[] = [];
+    let pendingBytes = 0;
     let lastYieldMs = performance.now();
 
     const flushPending = Effect.gen(function* () {
       if (pending.length === 0) return;
       const batch = pending;
       pending = [];
+      pendingBytes = 0;
       let priorRoot = ledger.root;
       const applied = yield* applyStepBatch(
         ledger,
@@ -196,6 +201,19 @@ export const replayContiguousL2Steps = (args: {
       ledger = applied.ledger;
     });
 
+    const pushPending = (item: PendingStepApply) =>
+      Effect.gen(function* () {
+        let bytes = 0;
+        for (const mutation of item.mutations) {
+          bytes += mutation.outRef.byteLength;
+          if (mutation.type === "insert") bytes += mutation.output.byteLength;
+        }
+        if (pendingBytes + bytes > MPF_BATCH_BYTES) yield* flushPending;
+        pending.push(item);
+        pendingBytes += bytes;
+        if (pending.length >= MPF_STEP_BATCH_SIZE) yield* flushPending;
+      });
+
     if (
       input.committedVerdicts === undefined &&
       statelessItems.length > 0 &&
@@ -207,13 +225,7 @@ export const replayContiguousL2Steps = (args: {
         statelessItems,
         startLedger: args.startLedger,
         startFees: args.startFees,
-        pushPending: (item) =>
-          Effect.gen(function* () {
-            pending.push(item);
-            if (pending.length >= MPF_STEP_BATCH_SIZE) {
-              yield* flushPending;
-            }
-          }),
+        pushPending,
         flushPending,
       });
       return { ledger, runningFees: nativeOutcome.runningFees };
@@ -352,16 +364,13 @@ export const replayContiguousL2Steps = (args: {
       );
       const priorFees = runningFees;
       runningFees = priorFees + fee;
-      pending.push({
+      yield* pushPending({
         entry,
         priorFees,
         postFees: runningFees,
         mutations,
         applied,
       });
-      if (pending.length >= MPF_STEP_BATCH_SIZE) {
-        yield* flushPending;
-      }
     }
     yield* flushPending;
     return { ledger, runningFees };

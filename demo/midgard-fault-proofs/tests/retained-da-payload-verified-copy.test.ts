@@ -179,6 +179,30 @@ describe("retained-DA payload fetch keeps trying until a copy verifies", () => {
     expect(unused.calls()).toBe(0);
   });
 
+  it("returns the verified snapshot when a source reuses its response buffer", async () => {
+    const source = servingSource("public", () => requested.payloadEnvelopeCbor);
+    const fetched = await fetchFrom(
+      [
+        {
+          sourceId: source.sourceId,
+          fetchPayloadByHeaderHash: async (hash, options) => {
+            const response = await source.fetchPayloadByHeaderHash(
+              hash,
+              options,
+            );
+            if (response.ok) {
+              await options!.verifyPayload!(response.payloadEnvelopeCbor);
+              response.payloadEnvelopeCbor.fill(0);
+            }
+            return response;
+          },
+        },
+      ],
+      refusesOther,
+    );
+    expect(fetched.payloadEnvelopeCbor).toEqual(requested.payloadEnvelopeCbor);
+  });
+
   it("moves past a peer whose copy the verifier refuses inside one libp2p source", async () => {
     const { source, payloadRequests } = libp2pSource({
       "peer-wrong": { bytes: () => other.payloadEnvelopeCbor },
