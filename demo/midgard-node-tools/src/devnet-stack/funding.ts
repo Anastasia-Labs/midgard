@@ -31,7 +31,7 @@ export const lowBalanceFloorLovelace = (role: WalletRole): bigint =>
 export const lowBalanceReasons = (
   balances: Partial<Record<WalletRole, bigint>>,
 ): readonly string[] =>
-  WALLET_ROLES.flatMap((role) => {
+  (Object.keys(balances) as WalletRole[]).flatMap((role) => {
     const lovelace = balances[role];
     const floor = lowBalanceFloorLovelace(role);
     return lovelace === undefined || lovelace >= floor
@@ -54,7 +54,7 @@ export const initialFundingOutputs = (
 ): string[] => {
   const outputs: string[] = [];
   for (const role of roles) {
-    const address = wallets[role].address;
+    const address = wallets[role]!.address;
     const budget = roleBudgetLovelace(role);
     if ((USER_ROLES as readonly string[]).includes(role)) {
       const share = budget / USER_OUTPUTS;

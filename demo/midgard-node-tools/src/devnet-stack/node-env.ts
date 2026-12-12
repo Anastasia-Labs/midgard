@@ -16,7 +16,11 @@ import {
 } from "./da-backend.js";
 import type { DeployContext } from "./deploy.js";
 import { PREFLIGHT_L1_ORIGIN } from "./deployment-origin.js";
-import type { Identities } from "./identities.js";
+import {
+  committeeMembers,
+  committeeThreshold,
+  type Identities,
+} from "./identities.js";
 import {
   furtherNodePorts,
   type Layout,
@@ -52,8 +56,6 @@ export const DEPLOYMENT_PARAMETERS = {
   ...EVENT_HISTORY_PARAMETERS,
   ...COMMITTEE_AVAILABILITY_PARAMETERS,
 } as const;
-
-export const DA_THRESHOLD = 2;
 
 /**
  * Dedicated loopback address `mg-node` binds when forwarding `POST /submit` to
@@ -101,7 +103,7 @@ export const nodeEnvironment = (input: {
   readonly referenceScriptDeployAddress?: string;
   /** libp2p addresses of the nodes a node without a ledger asks for it. */
   readonly snapshotPeers?: readonly string[];
-  /** Base URLs of the other operators' nodes, sent the transactions held here. */
+  /** libp2p multiaddrs of the other operators' nodes for transaction gossip. */
   readonly txPeers?: readonly string[];
 }): Record<string, string> => {
   const { layout, run, identities, artifacts, oneShot, l1Origin, role } = input;
@@ -180,10 +182,18 @@ export const nodeEnvironment = (input: {
           ),
         }
       : {
-          ...(input.furtherNode === undefined
+          ...(input.furtherNode === undefined &&
+          (role === "command" || identities.daSigners === undefined)
             ? { DA_COSIGNER_SEED_PHRASE: identities.seeds.daCosigner }
             : {}),
-          DA_THRESHOLD: String(DA_THRESHOLD),
+          ...(identities.daSigners === undefined
+            ? {}
+            : {
+                DA_COMMITTEE_HEX: committeeMembers(identities)
+                  .map(({ vkey }) => vkey)
+                  .join(""),
+              }),
+          DA_THRESHOLD: String(committeeThreshold(identities)),
           DA_LIBP2P_PRIVATE_KEY_SOURCE: `seed:${identities.libp2p.producer}`,
           ...COMMITTEE_AVAILABILITY_PARAMETERS,
         }),

@@ -5,11 +5,7 @@ import { join } from "node:path";
 import { readDevnetDaBackend } from "./da-backend.js";
 import type { DeployContext } from "./deploy.js";
 import { readJsonIfPresent } from "./durable.js";
-import {
-  type Identities,
-  LIBP2P_IDENTITIES,
-  WALLET_ROLES,
-} from "./identities.js";
+import { type Identities, requireCompleteIdentities } from "./identities.js";
 import { type Layout, readRunEnv } from "./layout.js";
 
 /** Existing-run recovery cannot reconstruct deployment evidence or identities. */
@@ -37,23 +33,10 @@ export const readServiceRecoveryContext = (layout: Layout): DeployContext => {
       );
   }
   const identities = readJsonIfPresent<Identities>(layout.identities);
-  const nonempty = (value: unknown) =>
-    typeof value === "string" && value.length > 0;
-  if (
-    identities === undefined ||
-    identities.schemaVersion !== "midgard-devnet-identities-v1" ||
-    !WALLET_ROLES.every((role) => nonempty(identities.seeds?.[role])) ||
-    !LIBP2P_IDENTITIES.every((role) => nonempty(identities.libp2p?.[role])) ||
-    !nonempty(identities.adminApiKey) ||
-    !nonempty(identities.publicReaderPassword)
-  )
-    throw new Error(
-      "existing deployment identities are incomplete; recovery never generates replacements",
-    );
   return {
     layout,
     run: readRunEnv(layout),
-    identities,
+    identities: requireCompleteIdentities(identities),
     artifacts: {
       nativeOwnerBinary,
       nativeOwnerSha256: createHash("sha256")

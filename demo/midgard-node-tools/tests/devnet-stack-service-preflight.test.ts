@@ -24,6 +24,7 @@ afterEach(() => {
 /** A generated run with nothing but its identities: no chain, no deployment. */
 const generatedRun = (
   change: (identities: Identities) => Identities = (identities) => identities,
+  committeeSize?: 2 | 7,
 ) => {
   const dir = mkdtempSync(join(tmpdir(), "devnet-stack-preflight-"));
   dirs.push(dir);
@@ -44,7 +45,7 @@ const generatedRun = (
       postgresImage: "postgres",
       portOffset: 0,
     } satisfies RunEnv,
-    identities: change(loadIdentities(layout)),
+    identities: change(loadIdentities(layout, committeeSize)),
     artifacts: {
       nativeOwnerBinary: join(layout.bin, "architecture-g-owner"),
       nativeOwnerSha256: "00".repeat(32),
@@ -87,11 +88,14 @@ describe("devnet node and DA configuration preflight", () => {
   });
 
   it("refuses a run whose committee configuration a member's parser rejects", () => {
-    const context = generatedRun((identities) => ({
-      ...identities,
-      libp2p: { ...identities.libp2p, committee1: "ab" },
-    }));
-    // The committee's own key-source check refuses member 1's libp2p seed.
+    const context = generatedRun(
+      (identities) => ({
+        ...identities,
+        libp2p: { ...identities.libp2p, committee6: "ab" },
+      }),
+      7,
+    );
+    // The committee's own key-source check refuses member 6's libp2p seed.
     expect(() => preflightCommitteeConfigs(context, committeeConfig)).toThrow(
       "DA_LIBP2P_PRIVATE_KEY_SOURCE seed must be 32 bytes",
     );

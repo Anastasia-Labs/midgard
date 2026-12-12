@@ -152,6 +152,33 @@ describe("the up command", () => {
     expect(parsed.exits).toEqual([5]);
   });
 
+  it("preserves the initial operator and committee sizes on re-exec", async () => {
+    const args = [
+      "up",
+      "--run-dir",
+      "/runs/four",
+      "--further-nodes",
+      "3",
+      "--committee-size",
+      "7",
+    ];
+    const parsed = await parseUp(args);
+    expect(parsed.wired[0]).toMatchObject({
+      furtherNodes: 3,
+      committeeSize: 7,
+      daBackend: { scheme: "committee-v1" },
+    });
+    expect(parsed.spawned).toEqual([
+      ["/repo/dist/devnet-stack.js", ...args, "--no-build"],
+    ]);
+    await expect(
+      parseUp([...args, "--da-backend", "celestia"]),
+    ).rejects.toThrow("--committee-size requires committee DA");
+    await expect(parseUp([...args.slice(0, -1), "4"])).rejects.toThrow(
+      "--committee-size must be 2 or 7",
+    );
+  });
+
   it("wires --da-backend celestia options through registerUp and preserves them across re-exec", async () => {
     const args = [
       "up",

@@ -15,7 +15,7 @@ import {
   roleBudgetLovelace,
   totalRoleFundingLovelace,
 } from "./funding-budget.js";
-import { walletInfo } from "./identities.js";
+import { walletInfo, type WalletRole } from "./identities.js";
 import {
   furtherNodePorts,
   type Layout,
@@ -74,21 +74,25 @@ const recordPath = (layout: Layout) => join(layout.state, "further-nodes.json");
  * The run's further nodes. `up --further-nodes` fixes their number on the
  * run's first start: the funding transaction pays their wallets and the
  * committee's manifests admit their libp2p identities, and neither is ever
- * rewritten. Without `requested` this reads what the run recorded.
+ * rewritten. Without a requested count this reads what the run recorded.
  */
 export const loadFurtherNodes = (
   layout: Layout,
-  requested?: { readonly count: number; readonly runFunded: boolean },
+  requested?: {
+    readonly count?: number;
+    readonly runFunded: boolean;
+    readonly roles?: readonly WalletRole[];
+  },
 ): readonly FurtherNode[] => {
   let record = readJsonIfPresent<FurtherNodesRecord>(recordPath(layout));
   const recorded = record?.nodes.length ?? 0;
-  if (requested !== undefined && requested.count !== recorded) {
+  if (requested?.count !== undefined && requested.count !== recorded) {
     if (record !== undefined || requested.runFunded)
       throw new Error(
         `${layout.runDir} was created with ${recorded} further node(s); a run's further nodes are fixed when it is created`,
       );
     const affordable =
-      (GENESIS_SPENDABLE_LOVELACE - totalRoleFundingLovelace()) /
+      (GENESIS_SPENDABLE_LOVELACE - totalRoleFundingLovelace(requested.roles)) /
       FURTHER_NODE_FUNDING_LOVELACE;
     if (BigInt(requested.count) > affordable)
       throw new Error(
@@ -143,8 +147,8 @@ export const furtherNodeLayout = (layout: Layout, node: number): Layout => {
 
 /**
  * The run as node `further.node` sees it: its wallets, libp2p identity,
- * database and paths in place of the stack node's. Never derive the committee
- * from it: the committee's first member is the stack node's operator key.
+ * database and paths in place of the stack node's. The default committee
+ * includes the original operator, so derive its roster on the stack only.
  */
 export const furtherNodeContext = (
   context: DeployContext,
@@ -206,6 +210,18 @@ export const furtherNodeMultiaddr = (
 
 const nodeHttpUrl = (run: RunEnv, node: number) =>
   `http://127.0.0.1:${node === 1 ? servicePorts(run).nodeHttp : furtherNodePorts(run, node).http}`;
+
+/** Key each upstream by its scheduled operator so the replica can follow shifts. */
+export const sequencerUrls = (
+  context: Pick<DeployContext, "layout" | "run" | "identities">,
+): string[] => {
+  const further = loadFurtherNodes(context.layout);
+  if (further.length === 0) return [nodeHttpUrl(context.run, 1)];
+  return [{ node: 1, seeds: context.identities.seeds }, ...further].map(
+    ({ node, seeds }) =>
+      `${walletInfo(seeds.operator).paymentKeyHash}=${nodeHttpUrl(context.run, node)}`,
+  );
+};
 
 /** The libp2p multiaddrs of every node of the run but `node`. */
 export const otherNodeMultiaddrs = (

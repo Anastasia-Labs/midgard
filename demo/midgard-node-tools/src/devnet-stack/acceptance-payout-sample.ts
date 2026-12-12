@@ -73,8 +73,9 @@ export const sampleAcceptancePayouts = async (
       ? ["node", "watcher"]
       : [
           "node",
-          "da-committee-0",
-          "da-committee-1",
+          ...manifest.da.committeeVkeys.map(
+            (_, index) => `da-committee-${index}`,
+          ),
           "public-retained-da",
           "watcher",
         ];

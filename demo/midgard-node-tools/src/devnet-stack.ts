@@ -52,8 +52,7 @@ import {
   upDeps,
   type UpOptions,
 } from "./devnet-stack/fresh-controller.js";
-import type { FundingRecord } from "./devnet-stack/funding.js";
-import { ensureFunded } from "./devnet-stack/funding.js";
+import { ensureFunded, type FundingRecord } from "./devnet-stack/funding.js";
 import {
   furtherNodeFundingOutputs,
   furtherNodeLayout,
@@ -66,7 +65,11 @@ import {
   registerJoinNode,
   stopFurtherNodes,
 } from "./devnet-stack/further-nodes-cli.js";
-import { loadIdentities, walletInfos } from "./devnet-stack/identities.js";
+import {
+  committeeSize,
+  loadIdentities,
+  walletInfos,
+} from "./devnet-stack/identities.js";
 import { Journal } from "./devnet-stack/journal.js";
 import { Journey, runScenario } from "./devnet-stack/journey.js";
 import { type Layout, makeLayout, readRunEnv } from "./devnet-stack/layout.js";
@@ -129,16 +132,13 @@ const resumeUp = async (
   holdRunForResume(layout, code);
   const daBackend = loadDevnetDaBackend(layout, options.daBackend);
   const journal = new Journal(layout.journal);
-  const further = loadFurtherNodes(
-    layout,
-    options.furtherNodes === undefined
-      ? undefined
-      : {
-          count: options.furtherNodes,
-          runFunded: journal.get("funding") !== undefined,
-        },
-  );
-  const identities = loadIdentities(layout);
+  const identities = loadIdentities(layout, options.committeeSize);
+  const roles = activeWalletRoles(daBackend.scheme, committeeSize(identities));
+  const further = loadFurtherNodes(layout, {
+    count: options.furtherNodes,
+    roles,
+    runFunded: journal.get("funding") !== undefined,
+  });
   const context: DeployContext = {
     layout,
     run,
@@ -172,7 +172,7 @@ const resumeUp = async (
     journal,
     walletInfos(identities),
     furtherNodeFundingOutputs(further),
-    activeWalletRoles(daBackend.scheme),
+    roles,
   );
   console.log(`funding: confirmed ${funding.txId}`);
   const oneShot = await ensureDeployed(context);
@@ -392,7 +392,8 @@ registerUp(program, (options) => {
     deps: upDeps(
       layout,
       (code) => resumeUp(layout, options, code),
-      () => preflightUpDaBackend(layout, options.daBackend),
+      () =>
+        preflightUpDaBackend(layout, options.daBackend, options.committeeSize),
     ),
     launch: {
       execPath: process.execPath,

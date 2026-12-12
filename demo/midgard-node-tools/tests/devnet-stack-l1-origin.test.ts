@@ -21,6 +21,7 @@ import {
   recordedL1Origin,
 } from "../src/devnet-stack/deployment-origin.js";
 import {
+  committeeMembers,
   type Identities,
   LIBP2P_IDENTITIES,
   WALLET_ROLES,
@@ -299,13 +300,13 @@ describe("the devnet committee environment", () => {
         daCosigner: entropyToMnemonic("02".repeat(16)),
       },
     } as Identities;
-    for (const index of [0, 1]) {
+    for (const member of committeeMembers(members)) {
+      const { index } = member;
       const env = committeeEnvironment({
         layout,
         run,
-        identities: members,
+        member,
         artifacts,
-        index,
         l1Origin: recordedL1Origin(layout, oneShot),
       });
       expect(env.L1_ORIGIN).toBe(`41.${"cd".repeat(32)}`);

@@ -5,10 +5,21 @@ import { join } from "node:path";
 import { SELECTED_DEPLOYMENT_PROFILE } from "@al-ft/midgard-core/deployment-profile";
 import { ConfigProvider, Effect } from "effect";
 import { ledgerSnapshotPeersConfig } from "mg-sequencer/services/config.ledger-snapshot-peers";
+import { deriveOperatorDaParams } from "mg-sequencer/transactions/initialization.derive-operator-da-params";
 import { afterEach, describe, expect, it } from "vitest";
 
+import { acceptanceDrillPlan } from "../src/devnet-stack/acceptance.js";
 import { DEPLOYMENT_PROFILE } from "../src/devnet-stack/build.js";
+import { drillCatalogue } from "../src/devnet-stack/chaos.js";
+import {
+  activeWalletRoles,
+  preflightUpDaBackend,
+} from "../src/devnet-stack/da-backend.js";
 import { PREFLIGHT_L1_ORIGIN } from "../src/devnet-stack/deployment-origin.js";
+import {
+  initialFundingOutputs,
+  lowBalanceReasons,
+} from "../src/devnet-stack/funding.js";
 import {
   FUNDING_POLICY,
   totalRoleFundingLovelace,
@@ -22,13 +33,18 @@ import {
   otherNodeMultiaddrs,
   preflightFurtherNodeConfigs,
 } from "../src/devnet-stack/further-nodes.js";
-import { loadIdentities, walletInfo } from "../src/devnet-stack/identities.js";
+import {
+  loadIdentities,
+  walletInfo,
+  walletInfos,
+} from "../src/devnet-stack/identities.js";
+import { Journal } from "../src/devnet-stack/journal.js";
 import { makeLayout, type RunEnv } from "../src/devnet-stack/layout.js";
 import {
   nodeEnvironment,
   PREFLIGHT_ONE_SHOT,
 } from "../src/devnet-stack/node-env.js";
-import { supervisorPaths } from "../src/devnet-stack/services.js";
+import { serviceSpecs, supervisorPaths } from "../src/devnet-stack/services.js";
 
 const dirs: string[] = [];
 afterEach(() => {
@@ -52,11 +68,11 @@ const run: RunEnv = {
 };
 
 /** A generated run with its identities and nothing else. */
-const generatedRun = (furtherNodes?: number) => {
+const generatedRun = (furtherNodes?: number, committeeSize?: 2 | 7) => {
   const dir = mkdtempSync(join(tmpdir(), "devnet-stack-further-"));
   dirs.push(dir);
   const layout = makeLayout(dir);
-  const identities = loadIdentities(layout);
+  const identities = loadIdentities(layout, committeeSize);
   if (furtherNodes !== undefined)
     loadFurtherNodes(layout, { count: furtherNodes, runFunded: false });
   return {
@@ -126,6 +142,96 @@ describe("a run's further nodes", () => {
     ).toThrow("the genesis allocation funds at most");
     expect(loadFurtherNodes(layout)).toEqual([]);
   });
+});
+
+it("wires seven funded members and four scheduled operators to the same 5-of-7 committee", async () => {
+  const context = generatedRun(undefined, 7);
+  const { layout, identities } = context;
+  new Journal(layout.journal).set("l1Origin", {
+    nonceTxHash: deployment.oneShot.txHash,
+    origin: deployment.l1Origin,
+    recordedAt: new Date().toISOString(),
+  });
+  const roles = activeWalletRoles("committee-v1", 7);
+  expect(() =>
+    loadFurtherNodes(layout, {
+      count: 9,
+      runFunded: false,
+      roles,
+    }),
+  ).toThrow("at most 8 further node(s)");
+  const further = loadFurtherNodes(layout, {
+    count: 3,
+    runFunded: false,
+    roles,
+  });
+  const specs = serviceSpecs(context, deployment.oneShot);
+  const seats = specs.filter(({ name }) => name.startsWith("da-committee-"));
+  expect(seats).toHaveLength(7);
+  const drills = acceptanceDrillPlan(drillCatalogue(specs.map((s) => s.name)));
+  expect(
+    drills.last.filter((name) => name.startsWith("kill-da-member-")),
+  ).toHaveLength(7);
+  const keys = seats.map(
+    ({ env }) =>
+      walletInfo(env.DA_SIGNER_KEY_SOURCE!.slice("cardano-seed:".length))
+        .paymentVkey,
+  );
+  expect(keys).toEqual([...new Set(keys)].sort());
+  const command = nodeEnvironment({ ...context, role: "command" });
+  const params = await Effect.runPromise(
+    deriveOperatorDaParams({
+      NETWORK: "Custom",
+      L1_OPERATOR_SEED_PHRASE: command.L1_OPERATOR_SEED_PHRASE!,
+      DA_COMMITTEE_HEX: command.DA_COMMITTEE_HEX!,
+      DA_COSIGNER_SEED_PHRASE: command.DA_COSIGNER_SEED_PHRASE!,
+      DA_THRESHOLD: BigInt(command.DA_THRESHOLD!),
+    }),
+  );
+  expect(params).toMatchObject({ committee: keys.join(""), da_threshold: 5n });
+  for (const field of [
+    "DA_BLOB_STORE_PATH",
+    "DA_COMMITTEE_DATABASE_URL",
+    "DA_AVAILABILITY_SUBMITTER_KEY_SOURCE",
+    "DA_LIBP2P_PRIVATE_KEY_SOURCE",
+  ]) {
+    expect(new Set(seats.map(({ env }) => env[field])).size).toBe(7);
+  }
+  const outputs = initialFundingOutputs(
+    walletInfos(identities),
+    "1 asset",
+    roles,
+  );
+  for (const { env } of seats) {
+    const address = walletInfo(
+      env.DA_AVAILABILITY_SUBMITTER_KEY_SOURCE!.slice("seed:".length),
+    ).address;
+    expect(outputs.filter((v) => v.startsWith(address + "+"))).toHaveLength(2);
+  }
+  const replica = specs.find((s) => s.name === "mg-node")!;
+  const operators = [
+    specs.find((s) => s.name === "node")!.env,
+    ...further.map((f) => furtherNodeListenEnvironment(context, f, deployment)),
+  ];
+  expect(operators).toHaveLength(4);
+  for (const env of operators) {
+    expect(env).toMatchObject({
+      DA_COMMITTEE_HEX: keys.join(""),
+      DA_THRESHOLD: "5",
+    });
+    expect(env.DA_COSIGNER_SEED_PHRASE).toBeUndefined();
+    expect(env.L2_TX_PEERS!.split(",")).toHaveLength(3);
+    expect(replica.args).toContain(
+      walletInfo(env.L1_OPERATOR_SEED_PHRASE!).paymentKeyHash +
+        "=" +
+        env.MIDGARD_NODE_URL,
+    );
+  }
+  expect(loadIdentities(layout)).toEqual(identities);
+  expect(() => preflightUpDaBackend(layout, undefined, 2)).toThrow(
+    "fixed at 7",
+  );
+  expect(lowBalanceReasons({ daAvailability6: 0n })).toHaveLength(1);
 });
 
 describe("a further node's environment", () => {

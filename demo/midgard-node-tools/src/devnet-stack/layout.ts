@@ -187,14 +187,27 @@ export const readRunEnv = (layout: Layout): RunEnv => {
   };
 };
 
-/** Host ports of the Midgard services, shifted like the L1 ports. */
-export const servicePorts = (run: RunEnv) => {
+/** Node 1 uses 3000 and its mg-node replica uses 3001. */
+export const furtherNodePorts = (run: RunEnv, node: number) => ({
+  http: 3000 + run.portOffset + node,
+  metrics: 9464 + run.portOffset + node - 1,
+  libp2p: 39004 + run.portOffset + node,
+});
+
+/** Validate the complete listener set at preflight, including nodes joining later. */
+export const servicePorts = (
+  run: RunEnv,
+  committeeSize = 2,
+  furtherNodes = 0,
+) => {
   const ports = {
     nodeHttp: 3000 + run.portOffset,
     mgNodeHttp: 3001 + run.portOffset,
     nodeMetrics: 9464 + run.portOffset,
     committeeApi: (index: number) => 8787 + run.portOffset + index,
-    committeeLibp2p: (index: number) => 39001 + run.portOffset + 3 * index,
+    // Preserve the original pair at 39001/39004. Further operators start at 39006.
+    committeeLibp2p: (index: number) =>
+      (index < 2 ? 39001 + 3 * index : 39020 + index) + run.portOffset,
     producerLibp2p: 39002 + run.portOffset,
     retainedLibp2p: 39003 + run.portOffset,
     watcherOperations: 7402 + run.portOffset,
@@ -207,10 +220,13 @@ export const servicePorts = (run: RunEnv) => {
     ports.nodeHttp,
     ports.mgNodeHttp,
     ports.nodeMetrics,
-    ports.committeeApi(0),
-    ports.committeeApi(1),
-    ports.committeeLibp2p(0),
-    ports.committeeLibp2p(1),
+    ...Array.from({ length: committeeSize }, (_, index) => [
+      ports.committeeApi(index),
+      ports.committeeLibp2p(index),
+    ]).flat(),
+    ...Array.from({ length: furtherNodes }, (_, index) =>
+      Object.values(furtherNodePorts(run, index + 2)),
+    ).flat(),
     ports.producerLibp2p,
     ports.retainedLibp2p,
     ports.watcherOperations,
@@ -231,18 +247,4 @@ export const servicePorts = (run: RunEnv) => {
   if (new Set(allocated).size !== allocated.length)
     throw new Error("devnet service ports must not overlap");
   return ports;
-};
-
-/**
- * Host ports of a further node (further-nodes.ts), beside the stack's own
- * node's; further nodes count from 2.
- */
-export const furtherNodePorts = (run: RunEnv, node: number) => {
-  const ports = servicePorts(run);
-  return {
-    http: ports.nodeHttp + node - 1,
-    metrics: ports.nodeMetrics + node - 1,
-    // 39001 to 39004 are the committee's, the stack node's and the reader's.
-    libp2p: 39004 + run.portOffset + node,
-  };
 };

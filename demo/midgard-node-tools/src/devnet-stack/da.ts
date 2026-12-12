@@ -13,20 +13,20 @@ import {
   furtherNodeMultiaddr,
   loadFurtherNodes,
 } from "./further-nodes.js";
-import { type Identities, walletInfo } from "./identities.js";
+import {
+  committeeMembers,
+  committeeSize,
+  committeeThreshold,
+  type Identities,
+} from "./identities.js";
 import {
   furtherNodePorts,
   type Layout,
   type RunEnv,
   servicePorts,
 } from "./layout.js";
-import {
-  type Artifacts,
-  DA_THRESHOLD,
-  type HubOracleOneShot,
-} from "./node-env.js";
+import type { Artifacts, HubOracleOneShot } from "./node-env.js";
 
-export const COMMITTEE_SIZE = 2;
 export const PUBLIC_READER_ROLE = "midgard_public_retained_da";
 /** Member roles: every member attests, may submit to L1 and serves retrieval. */
 const MEMBER_ROLES = "committee+retrieval";
@@ -34,27 +34,6 @@ const MEMBER_ROLES = "committee+retrieval";
 export const LOCAL_AUTHORITY_ID = "local-cardano-node";
 
 const committeeDatabase = (index: number) => `da_committee_${index}`;
-
-/**
- * The deployed committee is the operator key and the cosigner key, emitted
- * sorted by verification key (`deriveOperatorDaParams`); a member's signer
- * index is its position in that order.
- */
-const committeeMembers = (identities: Identities) =>
-  [identities.seeds.operator, identities.seeds.daCosigner]
-    .map((seed) => ({ seed, vkey: walletInfo(seed).paymentVkey }))
-    .sort((left, right) => (left.vkey < right.vkey ? -1 : 1))
-    .map((member, index) => ({
-      ...member,
-      index,
-      availabilitySeed: [
-        identities.seeds.daAvailability0,
-        identities.seeds.daAvailability1,
-      ][index]!,
-      libp2pSeed: [identities.libp2p.committee0, identities.libp2p.committee1][
-        index
-      ]!,
-    }));
 
 const databaseUrl = (
   run: RunEnv,
@@ -65,8 +44,12 @@ const databaseUrl = (
   `postgres://${encodeURIComponent(user)}:${encodeURIComponent(password)}@127.0.0.1:${run.postgresPort}/${database}`;
 
 /** One database per committee member; created once, never recreated. */
-export const ensureCommitteeDatabases = async (layout: Layout, run: RunEnv) => {
-  for (let index = 0; index < COMMITTEE_SIZE; index += 1) {
+export const ensureCommitteeDatabases = async ({
+  layout,
+  run,
+  identities,
+}: DeployContext) => {
+  for (let index = 0; index < committeeSize(identities); index += 1) {
     const name = committeeDatabase(index);
     await psql(
       layout,
@@ -126,9 +109,9 @@ export const ensureDaManifests = async (
   oneShot: HubOracleOneShot,
 ) => {
   const { layout, run, identities } = context;
-  const ports = servicePorts(run);
   const members = committeeMembers(identities);
   const further = loadFurtherNodes(layout);
+  const ports = servicePorts(run, members.length, further.length);
   const admitted = further.flatMap((node) => [
     "--admitted-producer",
     furtherNodeMultiaddr(run, node),
@@ -141,7 +124,7 @@ export const ensureDaManifests = async (
     "--public-retained-da-libp2p-key-source",
     `seed:${identities.libp2p.retained}`,
     "--threshold",
-    String(DA_THRESHOLD),
+    String(committeeThreshold(identities)),
     "--network",
     "Custom",
     "--public-retained-da-port",
@@ -210,9 +193,8 @@ export const ensureDaManifests = async (
 type CommitteeEnvironmentInput = {
   readonly layout: Layout;
   readonly run: RunEnv;
-  readonly identities: Identities;
+  readonly member: ReturnType<typeof committeeMembers>[number];
   readonly artifacts: Artifacts;
-  readonly index: number;
   readonly l1Origin: L1Origin;
 };
 
@@ -224,9 +206,8 @@ const blobDirectory = (layout: Layout, index: number): string =>
 const memberEnvironment = (
   input: CommitteeEnvironmentInput,
 ): Record<string, string> => {
-  const { layout, run, identities, artifacts, index, l1Origin } = input;
-  const member = committeeMembers(identities)[index];
-  if (member === undefined) throw new Error(`no committee member ${index}`);
+  const { layout, run, member, artifacts, l1Origin } = input;
+  const { index } = member;
   const data = layout.committeeData(index);
   return {
     MIDGARD_CONFIG_MODE: "disabled",
@@ -263,7 +244,7 @@ const memberEnvironment = (
 export const committeeEnvironment = (
   input: CommitteeEnvironmentInput,
 ): Record<string, string> => {
-  mkdirSync(blobDirectory(input.layout, input.index), {
+  mkdirSync(blobDirectory(input.layout, input.member.index), {
     recursive: true,
     mode: 0o700,
   });
@@ -339,15 +320,14 @@ export const preflightCommitteeConfigs = (
   committee: CommitteeConfigModule,
 ): void => {
   const { layout, run, identities, artifacts } = context;
-  for (let index = 0; index < COMMITTEE_SIZE; index += 1)
-    parsedBy(`da-committee-${index}`, () =>
+  for (const member of committeeMembers(identities))
+    parsedBy(`da-committee-${member.index}`, () =>
       committee.parseCommitteeEnvironment(
         memberEnvironment({
           layout,
           run,
-          identities,
+          member,
           artifacts,
-          index,
           l1Origin: PREFLIGHT_L1_ORIGIN,
         }),
       ),

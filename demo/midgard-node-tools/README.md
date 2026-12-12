@@ -194,7 +194,7 @@ absolute run directory. Every verb takes `--run-dir`.
 
 ## Devnet wallet fee runway
 
-Fresh `devnet-stack` runs fund all fourteen roles once from the generated
+A default `devnet-stack` run funds twelve roles once from the generated
 chain's genesis UTxO. There is no role-wallet refill loop. The private chain
 has 4 billion ADA total supply, with 1 billion delegated and 3 billion in the
 bootstrap UTxO. This is an isolated-chain funding difference, not a change to
@@ -209,17 +209,17 @@ rate or 180 days at five times the rate. Startup protocol capital is additional.
 Each wallet also receives a separate 50 ADA pure-ADA collateral output, above
 150% of the 20 ADA planning fee. Users retain five independent spending outputs.
 
-| Role                             |         Planned tx/day | Main funding, ADA |
-| -------------------------------- | ---------------------: | ----------------: |
-| operator                         |                  4,320 |        77,960,000 |
-| merge                            |                  4,320 |        77,810,000 |
-| settlement                       |                  4,320 |        77,810,000 |
-| daAvailability0, daAvailability1 |             4,320 each |   77,780,000 each |
-| watcherProver                    |                  4,320 |        77,810,000 |
-| watcherAvailability              |                  4,320 |        77,780,000 |
-| referenceScript                  |           startup only |           100,000 |
-| daCosigner                       | off-chain signing only |             1,000 |
-| userA, userB, userC              |                24 each |      482,000 each |
+| Role                             | Planned tx/day | Main funding, ADA |
+| -------------------------------- | -------------: | ----------------: |
+| operator                         |          4,320 |        77,960,000 |
+| merge                            |          4,320 |        77,810,000 |
+| settlement                       |          4,320 |        77,810,000 |
+| daAvailability0, daAvailability1 |     4,320 each |   77,780,000 each |
+| watcherProver                    |          4,320 |        77,810,000 |
+| watcherAvailability              |          4,320 |        77,780,000 |
+| referenceScript                  |   startup only |           100,000 |
+| daCosigner                       |   startup only |             1,000 |
+| userA, userB, userC              |        24 each |      482,000 each |
 
 Total bootstrap role funding including collateral is **546,277,600 ADA**,
 leaving 2,453,722,400 ADA before bootstrap fees, existing reserve-float costs
@@ -257,6 +257,33 @@ or `celestia-appd` + `celestia bridge`) under `stack/celestia`, wires
 `watcher`, reports Celestia status under `status`, and stops local Celestia on
 `down`.
 
+## Devnet DA committee
+
+The default committee has two members and requires both signatures.
+Set `--committee-size 7` on the first `up` to require five of seven signatures.
+Each member has its own signing key, libp2p identity, database, blob store and
+availability wallet. The five additional availability wallets cost 77,780,050 ADA
+each including collateral. The cosigner funds the initial bond pool top-up.
+Committee size and operator count are fixed for the run. This remains a private
+chain with the local testing profile.
+
+To start four operators with the seven-member committee, choose a fresh run
+directory and run these commands from `demo/midgard-node-tools`.
+
+```sh
+run=/absolute/new-run
+node dist/devnet-stack.js up --run-dir "$run" --further-nodes 3 --committee-size 7
+for n in 2 3 4; do
+  node dist/devnet-stack.js join-node --run-dir "$run" --node "$n"
+done
+node dist/devnet-stack.js status --run-dir "$run"
+```
+
+The replica routes submissions using each operator's payment key hash.
+`status` reports committee size and threshold alongside the DA bond and
+service readiness. Use `node dist/devnet-stack.js down --run-dir "$run"` to
+stop the run.
+
 ## Devnet further nodes
 
 A `devnet-stack` run has one node, the stack's own (node 1). `up
@@ -279,8 +306,9 @@ node dist/devnet-stack.js join-node --run-dir /absolute/run --node 2
 supervisor, waits until `/readyz` answers ready, and registers the node's
 operator (`--no-register` skips that). A further node has its own wallets,
 database (`<run database>_node_<k>`), ledger store and logs
-(`stack/node-<k>`), and listens on the stack node's HTTP and metrics ports
-plus `k - 1`. It holds no DA committee key. Its `LEDGER_SNAPSHOT_PEERS` are
+(`stack/node-<k>`). Node `k` uses the stack node's HTTP port plus `k` and
+metrics port plus `k - 1`. The replica uses the intervening HTTP port.
+A further node holds no DA committee key. Its `LEDGER_SNAPSHOT_PEERS` are
 the run's other nodes, so a node started after blocks have merged takes the
 confirmed ledger from them, and every node lists the others in `L2_TX_PEERS`.
 

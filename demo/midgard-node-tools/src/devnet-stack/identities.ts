@@ -1,5 +1,6 @@
 import { randomBytes } from "node:crypto";
 
+import { governedThresholdFloor } from "@al-ft/midgard-sdk/da";
 import { CML, walletFromSeed } from "@lucid-evolution/lucid";
 import { generateMnemonic } from "bip39";
 
@@ -25,7 +26,17 @@ export const WALLET_ROLES = [
   "userB",
   "userC",
 ] as const;
-export type WalletRole = (typeof WALLET_ROLES)[number];
+export type CommitteeSize = 2 | 7;
+export type WalletRole =
+  | (typeof WALLET_ROLES)[number]
+  | `daAvailability${number}`;
+export const walletRoles = (size: CommitteeSize): readonly WalletRole[] => [
+  ...WALLET_ROLES,
+  ...Array.from(
+    { length: size - 2 },
+    (_, i) => `daAvailability${i + 2}` as const,
+  ),
+];
 export const USER_ROLES = ["userA", "userB", "userC"] as const;
 export type UserRole = (typeof USER_ROLES)[number];
 
@@ -36,11 +47,19 @@ export const LIBP2P_IDENTITIES = [
   "retained",
 ] as const;
 
+type Libp2pRole = (typeof LIBP2P_IDENTITIES)[number] | `committee${number}`;
+const libp2pRoles = (size: CommitteeSize): readonly Libp2pRole[] => [
+  ...LIBP2P_IDENTITIES,
+  ...Array.from({ length: size - 2 }, (_, i) => `committee${i + 2}` as const),
+];
+
 export type Identities = {
   readonly schemaVersion: "midgard-devnet-identities-v1";
   readonly seeds: Record<WalletRole, string>;
   /** 32-byte hex seeds for `seed:` libp2p key sources. */
-  readonly libp2p: Record<(typeof LIBP2P_IDENTITIES)[number], string>;
+  readonly libp2p: Record<Libp2pRole, string>;
+  /** Dedicated signers alongside the bond-paying cosigner in a seven-seat run. */
+  readonly daSigners?: readonly string[];
   readonly adminApiKey: string;
   readonly publicReaderPassword: string;
 };
@@ -50,20 +69,61 @@ const hex32 = () => randomBytes(32).toString("hex");
 const record = <K extends string, V>(keys: readonly K[], make: () => V) =>
   Object.fromEntries(keys.map((key) => [key, make()])) as Record<K, V>;
 
-export const loadIdentities = (layout: Layout): Identities => {
+export const committeeSize = (identities: Identities): CommitteeSize =>
+  identities.daSigners === undefined &&
+  identities.libp2p?.committee2 === undefined
+    ? 2
+    : 7;
+
+export const committeeThreshold = (identities: Identities) =>
+  governedThresholdFloor(committeeSize(identities));
+
+export const requireCompleteIdentities = (
+  identities: Identities | undefined,
+  requested?: CommitteeSize,
+): Identities => {
+  const incomplete =
+    "existing deployment identities are incomplete; recovery never generates replacements";
+  if (!identities) throw new Error(incomplete);
+  const size = committeeSize(identities);
+  const nonempty = (value: unknown) =>
+    typeof value === "string" && value.length > 0;
+  if (
+    identities.schemaVersion !== "midgard-devnet-identities-v1" ||
+    !walletRoles(size).every((role) => nonempty(identities.seeds?.[role])) ||
+    !libp2pRoles(size).every((role) => nonempty(identities.libp2p?.[role])) ||
+    (size === 7 &&
+      (!Array.isArray(identities.daSigners) ||
+        identities.daSigners.length !== size - 1 ||
+        !identities.daSigners.every(nonempty))) ||
+    !nonempty(identities.adminApiKey) ||
+    !nonempty(identities.publicReaderPassword)
+  )
+    throw new Error(incomplete);
+  if (requested !== undefined && requested !== size)
+    throw new Error(
+      `this run's committee size is fixed at ${size}; use a new --run-dir to change it`,
+    );
+  return identities;
+};
+
+export const loadIdentities = (
+  layout: Layout,
+  requested?: CommitteeSize,
+): Identities => {
+  const size = requested ?? 2;
+  const seed = () => generateMnemonic(256);
   const identities = createOnce<Identities>(layout.identities, () => ({
     schemaVersion: "midgard-devnet-identities-v1",
-    seeds: record(WALLET_ROLES, () => generateMnemonic(256)),
-    libp2p: record(LIBP2P_IDENTITIES, hex32),
+    seeds: record(walletRoles(size), seed),
+    libp2p: record(libp2pRoles(size), hex32),
+    ...(size === 7
+      ? { daSigners: Array.from({ length: size - 1 }, seed) }
+      : {}),
     adminApiKey: hex32(),
     publicReaderPassword: hex32(),
   }));
-  const missing = WALLET_ROLES.filter((role) => !identities.seeds[role]);
-  if (missing.length > 0)
-    throw new Error(
-      `${layout.identities} predates roles ${missing.join(", ")}; it is never rewritten, so this run cannot gain them`,
-    );
-  return identities;
+  return requireCompleteIdentities(identities, requested);
 };
 
 export type WalletInfo = {
@@ -86,5 +146,23 @@ export const walletInfo = (seed: string): WalletInfo => {
 
 export const walletInfos = (identities: Identities) =>
   Object.fromEntries(
-    WALLET_ROLES.map((role) => [role, walletInfo(identities.seeds[role])]),
+    walletRoles(committeeSize(identities)).map((role) => [
+      role,
+      walletInfo(identities.seeds[role]!),
+    ]),
   ) as Record<WalletRole, WalletInfo>;
+
+/** Match the verification-key ordering used by initialization and the DA governor. */
+export const committeeMembers = (identities: Identities) =>
+  [
+    identities.seeds.daCosigner,
+    ...(identities.daSigners ?? [identities.seeds.operator]),
+  ]
+    .map((seed) => ({ seed, vkey: walletInfo(seed).paymentVkey }))
+    .sort((a, b) => (a.vkey < b.vkey ? -1 : a.vkey > b.vkey ? 1 : 0))
+    .map((member, index) => ({
+      ...member,
+      index,
+      availabilitySeed: identities.seeds[`daAvailability${index}`]!,
+      libp2pSeed: identities.libp2p[`committee${index}`]!,
+    }));

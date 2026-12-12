@@ -15,7 +15,16 @@ import { resolveCelestiaBinary, TOKEN_FILE } from "./celestia-local-node.js";
 import { ensureCommitteeDatabases, ensureDaManifests } from "./da.js";
 import type { DeployContext } from "./deploy.js";
 import { readJsonIfPresent, writeDurableJson } from "./durable.js";
-import { WALLET_ROLES, type WalletRole } from "./identities.js";
+import {
+  type CommitteeSize,
+  committeeSize,
+  committeeThreshold,
+  type Identities,
+  requireCompleteIdentities,
+  WALLET_ROLES,
+  type WalletRole,
+  walletRoles,
+} from "./identities.js";
 import type { Journal } from "./journal.js";
 import { type Layout, servicePorts } from "./layout.js";
 import type { HubOracleOneShot } from "./node-env.js";
@@ -60,10 +69,11 @@ export const daBackendOf = (context: {
 /** Wallet roles actually used by a run for funding and endurance balance checks. */
 export const activeWalletRoles = (
   scheme: DevnetDaBackend["scheme"],
+  size: CommitteeSize = 2,
 ): readonly WalletRole[] =>
   scheme === "celestia-v1"
     ? WALLET_ROLES.filter((role) => !COMMITTEE_ONLY_WALLET_ROLES.has(role))
-    : WALLET_ROLES;
+    : walletRoles(size);
 
 /** Normalizes a 58-hex Celestia v0 namespace or 1..10-byte UTF-8 id to canonical 58-hex. */
 export const normalizeCelestiaNamespace = (raw: string): string => {
@@ -273,10 +283,13 @@ const resolveUpDaBackend = (
 
 /** Read-only pre-build/pre-chain validation: checks drift and `local-node` binaries. */
 export const preflightUpDaBackend = (
-  layout: Pick<Layout, "daBackendConfig" | "contractManifest">,
+  layout: Pick<Layout, "daBackendConfig" | "contractManifest" | "identities">,
   requested?: UpDaBackendRequest,
+  size?: CommitteeSize,
 ): DevnetDaBackend => {
   const { backend } = resolveUpDaBackend(layout, requested);
+  const identities = readJsonIfPresent<Identities>(layout.identities);
+  if (identities !== undefined) requireCompleteIdentities(identities, size);
   preflightCelestiaBackend(backend);
   return backend;
 };
@@ -321,7 +334,7 @@ export const prepareDaAndWatcherForUp = async (
   const { layout, run } = context;
   const daBackend = daBackendOf(context);
   if (daBackend.scheme === "committee-v1") {
-    await ensureCommitteeDatabases(layout, run);
+    await ensureCommitteeDatabases(context);
     await ensureDaManifests(context, oneShot);
   }
   await ensureWatcherRelease(context, oneShot);
@@ -361,7 +374,7 @@ export const prepareDaAndWatcherForUp = async (
   );
 };
 
-/** DA status fields for `devnet-stack status` (`celestia` or `daBond`). */
+/** DA status fields for `devnet-stack status` (`celestia` or `committee` and `daBond`). */
 export const daStatusFields = async (
   context: DeployContext,
   oneShot: HubOracleOneShot,
@@ -373,6 +386,10 @@ export const daStatusFields = async (
         ),
       }
     : {
+        committee: {
+          size: committeeSize(context.identities),
+          threshold: committeeThreshold(context.identities),
+        },
         daBond: await bondStatus(context, oneShot).catch((error: unknown) =>
           String(error),
         ),

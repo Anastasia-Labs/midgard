@@ -361,6 +361,7 @@ export type UpOptions = {
   readonly readyTimeoutMs: number;
   /** `--further-nodes`; absent, the run keeps what it recorded. */
   readonly furtherNodes?: number;
+  readonly committeeSize?: 2 | 7;
   /** `--da-backend` / `--celestia-*`; absent, the run keeps what it recorded (default: committee-v1). */
   readonly daBackend?: UpDaBackendRequest;
 };
@@ -396,6 +397,10 @@ export const registerUp = (
       "Further operators' nodes the run can start with join-node; fixed when the run is created",
     )
     .option(
+      "--committee-size <count>",
+      "DA seats fixed at creation: 2 (default, both sign) or 7 (five sign)",
+    )
+    .option(
       "--da-backend <backend>",
       "DA backend: committee (default) or celestia; fixed when the run is created",
     )
@@ -417,6 +422,7 @@ export const registerUp = (
         build: boolean;
         readyTimeout: string;
         furtherNodes?: string;
+        committeeSize?: string;
         daBackend?: string;
         celestiaMode?: string;
         celestiaNamespace?: string;
@@ -431,12 +437,30 @@ export const registerUp = (
           (!Number.isSafeInteger(furtherNodes) || furtherNodes < 0)
         )
           throw new Error("--further-nodes must be a whole number");
-        const daBackend = parseUpDaBackendOptions(options);
+        const committeeSize =
+          options.committeeSize === undefined
+            ? undefined
+            : Number(options.committeeSize);
+        if (
+          committeeSize !== undefined &&
+          committeeSize !== 2 &&
+          committeeSize !== 7
+        )
+          throw new Error("--committee-size must be 2 or 7");
+        const daBackend = parseUpDaBackendOptions({
+          ...options,
+          daBackend:
+            options.daBackend ??
+            (committeeSize === undefined ? undefined : "committee"),
+        });
+        if (committeeSize !== undefined && daBackend?.scheme === "celestia-v1")
+          throw new Error("--committee-size requires committee DA");
         const up: UpOptions = {
           runDir: options.runDir,
           build: options.build,
           readyTimeoutMs: Number(options.readyTimeout) * 1000,
           ...(furtherNodes === undefined ? {} : { furtherNodes }),
+          ...(committeeSize === undefined ? {} : { committeeSize }),
           ...(daBackend === undefined ? {} : { daBackend }),
         };
         const { deps, launch } = wire(up);

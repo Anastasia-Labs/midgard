@@ -4,7 +4,10 @@ import { setImmediate as turn } from "node:timers/promises";
 
 import { afterEach, describe, expect, it } from "vitest";
 
-import { runAcceptanceSequence } from "../src/devnet-stack/acceptance.js";
+import {
+  acceptanceDrillPlan,
+  runAcceptanceSequence,
+} from "../src/devnet-stack/acceptance.js";
 import {
   AcceptanceJourney,
   type AcceptanceObservation,
@@ -186,6 +189,7 @@ describe("finite acceptance phase gates", () => {
         seen.push(...names);
         return summary.records;
       },
+      acceptanceDrillPlan(catalogue),
       async () => {
         expect(seen).toEqual([
           "restart-cardano-node",

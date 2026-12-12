@@ -33,19 +33,19 @@ export const ACCEPTANCE_FIRST_DRILLS = [
   "stop-ogmios",
   "kill-public-retained-da",
 ] as const;
-export const ACCEPTANCE_LAST_DRILLS = [
-  "kill-node",
-  "kill-da-member-0",
-  "kill-da-member-1",
-  "kill-watcher",
-  "pause-postgres",
-] as const;
 
-/** Filters the fixed acceptance drill plan to drills offered by `catalogue` (omits committee drills under `celestia-v1`). */
+/** Exercise every configured member once, in signer order. */
 export const acceptanceDrillPlan = (catalogue: readonly Drill[]) => {
-  const offered = new Set(catalogue.map((drill) => drill.name));
-  const first = ACCEPTANCE_FIRST_DRILLS.filter((name) => offered.has(name));
-  const last = ACCEPTANCE_LAST_DRILLS.filter((name) => offered.has(name));
+  const offered = catalogue.map((drill) => drill.name);
+  const first = ACCEPTANCE_FIRST_DRILLS.filter((name) =>
+    offered.includes(name),
+  );
+  const last = [
+    "kill-node",
+    ...offered.filter((name) => name.startsWith("kill-da-member-")),
+    "kill-watcher",
+    "pause-postgres",
+  ].filter((name) => offered.includes(name));
   const expected = selectDrills(catalogue, [
     ...first,
     ...Object.values(ACCEPTANCE_PHASE_DRILLS),
@@ -57,12 +57,9 @@ export const acceptanceDrillPlan = (catalogue: readonly Drill[]) => {
 export const runAcceptanceSequence = async (
   journey: AcceptanceJourney,
   batch: (names: readonly string[]) => Promise<readonly DrillRecord[]>,
+  batches: ReturnType<typeof acceptanceDrillPlan>,
   scenario: () => Promise<void> = () =>
     runScenario(journey, { idleMs: 300_000 }),
-  batches: {
-    readonly first: readonly string[];
-    readonly last: readonly string[];
-  } = { first: ACCEPTANCE_FIRST_DRILLS, last: ACCEPTANCE_LAST_DRILLS },
 ) => {
   const records = [...(await batch(batches.first))];
   await scenario();
@@ -152,10 +149,7 @@ export const runFinalAcceptance = async (
       );
     // Validate the full catalogue before the first injection (committee drills apply only when present).
     const plan = acceptanceDrillPlan(catalogue);
-    const records = await runAcceptanceSequence(journey, batch, undefined, {
-      first: plan.first,
-      last: plan.last,
-    });
+    const records = await runAcceptanceSequence(journey, batch, plan);
     requireInjectedDrills(plan.expected, records);
     if (journey.journal.get("phase:holdings") !== "done")
       throw new Error("final acceptance full journey did not complete");

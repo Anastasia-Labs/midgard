@@ -5,7 +5,6 @@ import { join } from "node:path";
 import { assertRoleL1Env } from "@al-ft/midgard-l1-follower";
 
 import {
-  COMMITTEE_SIZE,
   type CommitteeConfigModule,
   committeeEnvironment,
   grantPublicReader,
@@ -22,10 +21,12 @@ import type { DeployContext } from "./deploy.js";
 import { recordedL1Origin } from "./deployment-origin.js";
 import { codeStamp, runtimeDistTargets } from "./dist-freshness.js";
 import {
+  loadFurtherNodes,
   otherNodeMultiaddrs,
   preflightFurtherNodeConfigs,
+  sequencerUrls,
 } from "./further-nodes.js";
-import { walletInfos } from "./identities.js";
+import { committeeMembers, committeeSize, walletInfos } from "./identities.js";
 import { servicePorts } from "./layout.js";
 import {
   DEVNET_MG_NODE_PROXY_IP,
@@ -81,7 +82,11 @@ export const serviceSpecs = (
   oneShot: HubOracleOneShot,
 ): ServiceSpec[] => {
   const { layout, run, identities, artifacts } = context;
-  const ports = servicePorts(run);
+  const ports = servicePorts(
+    run,
+    committeeSize(identities),
+    loadFurtherNodes(layout).length,
+  );
   const celestia = daBackendOf(context).scheme === "celestia-v1";
   // Every committee follower and the node start from the run's recorded
   // origin; without one no service is specified.
@@ -89,7 +94,8 @@ export const serviceSpecs = (
   const committeeServices: ServiceSpec[] = celestia
     ? []
     : [
-        ...Array.from({ length: COMMITTEE_SIZE }, (_, index) => {
+        ...committeeMembers(identities).map((member) => {
+          const { index } = member;
           const base = `http://127.0.0.1:${ports.committeeApi(index)}`;
           return {
             name: `da-committee-${index}`,
@@ -99,9 +105,8 @@ export const serviceSpecs = (
             env: committeeEnvironment({
               layout,
               run,
-              identities,
+              member,
               artifacts,
-              index,
               l1Origin,
             }),
             healthUrl: `${base}/healthz`,
@@ -153,8 +158,7 @@ export const serviceSpecs = (
         "127.0.0.1",
         "--http-port",
         String(ports.mgNodeHttp),
-        "--sequencer-url",
-        node,
+        ...sequencerUrls(context).flatMap((url) => ["--sequencer-url", url]),
         "--forward-client-ip",
         ...(process.platform === "linux"
           ? ["--submit-local-address", DEVNET_MG_NODE_PROXY_IP]
@@ -194,6 +198,11 @@ export const preflightServiceConfigs = async (
   },
 ): Promise<void> => {
   const daBackend = daBackendOf(context);
+  servicePorts(
+    context.run,
+    committeeSize(context.identities),
+    loadFurtherNodes(context.layout).length,
+  );
   preflightCelestiaBackend(daBackend);
   preflightWatcherConfigs(context, parsers.watcher);
   await preflightNodeConfig(context);
@@ -224,10 +233,10 @@ export const roleProcessesFailClosed = (
 const enduranceInputs = (context: DeployContext) => {
   const all = walletInfos(context.identities);
   const wallets = Object.fromEntries(
-    activeWalletRoles(daBackendOf(context).scheme).map((role) => [
-      role,
-      all[role],
-    ]),
+    activeWalletRoles(
+      daBackendOf(context).scheme,
+      committeeSize(context.identities),
+    ).map((role) => [role, all[role]]),
   );
   return { layout: context.layout, run: context.run, wallets };
 };
