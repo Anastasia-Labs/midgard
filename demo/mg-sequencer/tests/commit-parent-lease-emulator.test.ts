@@ -2,7 +2,6 @@ import { randomUUID } from "node:crypto";
 import { inspect } from "node:util";
 
 import { SqlClient } from "@effect/sql";
-import { coreToTxOutput } from "@lucid-evolution/lucid";
 import { Effect, Ref } from "effect";
 import { expect, it, vi } from "vitest";
 
@@ -15,37 +14,23 @@ import {
   runAtFollowerView,
 } from "../src/services/follower-write-gate.js";
 import { Globals } from "../src/services/globals.globals.js";
-import { HISTORY_COMMIT_MINIMUM_FUTURE_BUFFER_MS } from "../src/services/history-commit-window.js";
 import { IntentJournal } from "../src/services/intent-journal.js";
 import { MempoolLedgerCache } from "../src/services/mempool-ledger-cache.mempool-ledger-cache-service.js";
 import { captureCommitWorkerFailure } from "../src/workers/commit-block-header.run-commit-block-header-worker-program.js";
 import type { WorkerOutput } from "../src/workers/utils/commit-block-header.js";
 import {
-  advanceEmulatorPastLatestBlockEndTime,
-  advanceEmulatorPastUnixTime,
-  advanceHistoryAdmissionClock,
-  alignCommitSchedulerBeforeTestWorker,
-  attestQueuedStateQueueHeader,
   canonicalSlotConfigForLucid,
-  CML,
   commitWorkerProgram,
   ContractDeploymentIdentity,
-  Data,
-  ensureSeparateCollateralUtxo,
-  expectedAuthenticatedEventRoot,
-  fetchLatestCommittedBlock,
   getStateQueueDatumEndTime,
-  mergeMaturityWindow,
-  runMergeUntilMerged,
   SDK,
   serializeStateQueueUTxO,
-  utxosProgram,
 } from "./deposit-flow-emulator-shared.js";
-import { openProductionLifecycle } from "./helpers/production-lifecycle.js";
 import {
-  expectSignedCommit,
-  readSignedCommitJournal,
-} from "./helpers/signed-commit-journal.js";
+  landAndMergeLostCommit,
+  prepareCommitResponseLoss,
+} from "./helpers/commit-response-loss.js";
+import { openProductionLifecycle } from "./helpers/production-lifecycle.js";
 
 /** The real worker, follower-change driver, parent failure classifier and SQL
  * mutation lease, in process; provider acceptance and response loss are real
@@ -54,21 +39,7 @@ it("fails the parent operation lease after accepted response loss while a later 
   const h = await openProductionLifecycle();
   const { fixture, lucidService, globals, production } = h;
   const lucid = fixture.operatorLucid;
-  const wallet = fixture.depositorLucid;
-  const address = await wallet.wallet().address();
   const observingSubmit = fixture.emulator.submitTx;
-  const responseLoss =
-    "fixture response lost after emulator accepted signed commitment";
-  let providerCalls = 0;
-  let accepted:
-    | {
-        txHash: string;
-        signedCbor: string;
-        header: SDK.Header;
-        headerHash: string;
-      }
-    | undefined;
-
   const attempts: { token: string; output?: WorkerOutput }[] = [];
   const runParentComposedAttempt = async (latestBlock: SDK.StateQueueUTxO) => {
     const availableConfirmedBlock = await Effect.runPromise(
@@ -177,100 +148,9 @@ it("fails the parent operation lease after accepted response loss while a later 
     );
 
   try {
-    await advanceEmulatorPastLatestBlockEndTime(fixture);
-    await ensureSeparateCollateralUtxo(wallet);
-    await advanceHistoryAdmissionClock(fixture, "deposit");
-    await alignCommitSchedulerBeforeTestWorker({
-      fixture,
-      lucidService,
-      targetEndTimeMs:
-        fixture.emulator.now() + HISTORY_COMMIT_MINIMUM_FUTURE_BUFFER_MS,
-    });
-    await h.synchronize();
-    const built = await Effect.runPromise(
-      SDK.buildUnsignedDepositTxWithMetadataProgram(wallet, fixture.contracts, {
-        l2Address: address,
-        l2Datum: null,
-        lovelace: 12_000_000n,
-        additionalAssets: {},
-        referenceScripts: fixture.referenceScripts.deposit,
-      }),
-    );
-    const signedDeposit = await built.tx.sign.withWallet().complete();
-    const depositHash = await signedDeposit.submit();
-    expect(await wallet.awaitTx(depositHash)).toBe(true);
-    await h.synchronize();
-    const deposits = await Effect.runPromise(
-      SDK.fetchDepositUTxOsProgram(
-        lucid,
-        SDK.eventHistoryDeploymentFromContracts(
-          SDK.requireEventHistoryContracts(fixture.contracts).deposit,
-        ),
-      ),
-    );
-    expect(deposits).toHaveLength(1);
-    const deposit = deposits[0]!;
-    expect(deposit.originalAssets).toEqual({ lovelace: 12_000_000n });
-    await h.deployment.chain.awaitLedgerTime(
-      Number(deposit.facts.inclusion_time) + 1000,
-    );
-    vi.setSystemTime(fixture.emulator.now());
-    await h.synchronize();
-    const latestBefore = await fetchLatestCommittedBlock(
-      lucid,
-      fixture.contracts,
-    );
+    const loss = await prepareCommitResponseLoss(h);
+    const { latestBefore } = loss;
     const receiptsBefore = h.receipts.length;
-
-    fixture.emulator.submitTx = async (signedCbor) => {
-      const transaction = CML.Transaction.from_cbor_hex(signedCbor);
-      const body = transaction.body();
-      const mint = body.mint();
-      const policy = CML.ScriptHash.from_hex(
-        fixture.contracts.stateQueue.policyId,
-      );
-      const assets = mint?.get_assets(policy);
-      if (assets === undefined)
-        return observingSubmit.call(fixture.emulator, signedCbor);
-      providerCalls += 1;
-      expect(providerCalls).toBe(1);
-      const txHash = CML.hash_transaction(body).to_hex();
-      const journal = await readSignedCommitJournal(txHash);
-      expectSignedCommit(journal, txHash, signedCbor);
-      expect(journal.status).toBe(Pending.OwnBlockStatus.Unlanded);
-      const { row } = journal;
-      const headerHash = row[Pending.Columns.HEADER_HASH].toString("hex");
-      const unit =
-        fixture.contracts.stateQueue.policyId +
-        SDK.STATE_QUEUE_NODE_ASSET_NAME_PREFIX +
-        headerHash;
-      const outputs = Array.from({ length: body.outputs().len() }, (_, index) =>
-        coreToTxOutput(body.outputs().get(index)),
-      ).filter((output) => output.assets[unit] === 1n);
-      expect(outputs).toHaveLength(1);
-      const header = await Effect.runPromise(
-        SDK.getHeaderFromStateQueueDatum(
-          SDK.linkedListDatumToNodeView(
-            Data.from(outputs[0]!.datum!, SDK.LinkedListDatum),
-            SDK.STATE_QUEUE_NODE_ASSET_NAME_PREFIX + headerHash,
-          ),
-        ),
-      );
-      expect(await Effect.runPromise(SDK.hashBlockHeader(header))).toBe(
-        headerHash,
-      );
-      expect(
-        Data.from(row[Pending.Columns.HEADER_CBOR].toString("hex"), SDK.Header),
-      ).toEqual(header);
-      const returnedHash = await observingSubmit.call(
-        fixture.emulator,
-        signedCbor,
-      );
-      expect(returnedHash).toBe(txHash);
-      accepted = { txHash, signedCbor, header, headerHash };
-      throw new Error(responseLoss);
-    };
-
     // The node's journal records the commit's signed bytes before they
     // reach the provider, over the wallet view the node signs with.
     const firstAttempt = await runParentComposedAttempt(latestBefore);
@@ -290,26 +170,8 @@ it("fails the parent operation lease after accepted response loss while a later 
     const output = attempts[0]!.output;
     if (output === undefined)
       throw new Error("Worker did not return typed failure");
-    expect(providerCalls).toBe(1);
-    expect(accepted).toBeDefined();
-    if (accepted === undefined)
-      throw new Error("Commitment did not reach actual provider acceptance");
-    expect(output.type).toBe("FailureOutput");
-    if (output.type !== "FailureOutput")
-      throw new Error("Lost response must remain unacknowledged");
-    expect(output.error).toContain(
-      "Signed commit intent retained for canonical reconciliation",
-    );
-    expect(output.error).toContain(responseLoss);
-    const pending = await readSignedCommitJournal(accepted.txHash);
-    expectSignedCommit(pending, accepted.txHash, accepted.signedCbor);
-    expect(pending.status).toBe(Pending.OwnBlockStatus.Unlanded);
-    expect(h.receipts).toHaveLength(receiptsBefore);
-    expect(h.observer.pendingCount()).toBe(1);
-    expect((await lucid.transactionStatus(accepted.txHash)).status).toBe(
-      "pending",
-    );
-
+    const commit = await loss.expectUnlanded(output, receiptsBefore);
+    const { pending, accepted } = commit;
     expect(pending.row[Pending.Columns.STATE_QUEUE_LEASE_TOKEN]).toBe(
       attempts[0]!.token,
     );
@@ -332,7 +194,7 @@ it("fails the parent operation lease after accepted response loss while a later 
       Pending.LIVE_JOURNAL_REFUSAL,
     );
     expect(attempts[1]!.output?.type).toBe("FailureOutput");
-    expect(providerCalls).toBe(1);
+    expect(loss.calls).toBe(1);
     const afterSecondJournal = await readJournalSnapshot();
     expect(afterSecondJournal).toEqual(retainedJournal);
     const secondLease = await readLease(attempts[1]!.token);
@@ -342,73 +204,9 @@ it("fails the parent operation lease after accepted response loss while a later 
       "pending",
     );
     expect(h.receipts).toHaveLength(receiptsBefore);
-    fixture.emulator.submitTx = observingSubmit;
-
-    expect(await lucid.awaitTx(accepted.txHash)).toBe(true);
-    await h.applyLanded(accepted.headerHash);
-    const confirmedReceipts = h.receipts.filter(
-      ({ transaction }) => transaction.txHash === accepted!.txHash,
-    );
-    expect(confirmedReceipts).toHaveLength(1);
-    expect(confirmedReceipts[0]!.signedCbor).toBe(accepted.signedCbor);
-    const canonical = await fetchLatestCommittedBlock(lucid, fixture.contracts);
-    expect(
-      await Effect.runPromise(
-        SDK.getHeaderFromStateQueueDatum(canonical.datum),
-      ),
-    ).toEqual(accepted.header);
-    expect(accepted.header.depositsRoot).toBe(
-      await expectedAuthenticatedEventRoot(SDK.ROOT_DOMAINS.deposits, [
-        { key: deposit.idCbor, value: deposit.infoCbor },
-      ]),
-    );
-    // The lost response never recorded the submission: the journal keeps
-    // its signed intent, and landing applied it.
-    const applied = await readSignedCommitJournal(accepted.txHash);
-    expectSignedCommit(applied, accepted.txHash, accepted.signedCbor);
-    expect(applied.status).toBe(Pending.OwnBlockStatus.Applied);
-    const native = await Effect.runPromise(Ref.get(globals.NATIVE_MPF_OWNER));
-    expect(native).toBeDefined();
-    expect((await native!.diagnostics()).durableRoot).toBe(
-      accepted.header.utxosRoot,
-    );
-    const l2 = await h.command(utxosProgram(address));
-    expect(l2.utxoCount).toBe(1);
-    expect(l2.totals.lovelace).toBe(12_000_000n);
-
-    await attestQueuedStateQueueHeader({
-      fixture,
-      lucidService,
-      globals,
-      headerHash: accepted.headerHash,
-    });
-    await advanceEmulatorPastUnixTime(
-      fixture,
-      mergeMaturityWindow(lucid, Number(accepted.header.endTime))
-        .readyAfterUnixTime,
-    );
-    vi.setSystemTime(fixture.emulator.now());
-    const merged = await runMergeUntilMerged({
-      fixture,
-      lucidService,
-      globals,
-      production,
-    });
-    expect(merged.postMergeSnapshot.blockCount).toBe(0);
-    expect(merged.status).toBe("merged");
-    if (merged.status === "merged") {
-      expect(merged.headerHash).toBe(accepted.headerHash);
-    }
-    const finalRow = await readSignedCommitJournal(accepted.txHash);
-    expectSignedCommit(finalRow, accepted.txHash, accepted.signedCbor);
-    expect(finalRow.status).toBe(Pending.OwnBlockStatus.Folded);
-    expect(
-      h.receipts.filter(
-        ({ transaction }) => transaction.txHash === accepted!.txHash,
-      ),
-    ).toHaveLength(1);
-    expect(providerCalls).toBe(1);
-    expect(h.observer.pendingCount()).toBe(0);
+    loss.restore();
+    await landAndMergeLostCommit(h, commit);
+    expect(loss.calls).toBe(1);
   } finally {
     fixture.emulator.submitTx = observingSubmit;
     try {

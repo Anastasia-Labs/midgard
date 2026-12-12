@@ -4,29 +4,23 @@ import { expect, it, vi } from "vitest";
 
 import * as Pending from "../src/database/pendingBlockFinalizations.js";
 import { HISTORY_COMMIT_MINIMUM_FUTURE_BUFFER_MS } from "../src/services/history-commit-window.js";
-import {
-  COMMIT_MINIMUM_FUTURE_BUFFER_MS,
-  resolveHistoryCommitBlockTime,
-} from "../src/workers/utils/commit-end-time.js";
+import { resolveHistoryCommitBlockTime } from "../src/workers/utils/commit-end-time.js";
 import { resolveCurrentOperatorSchedulerWindow } from "../src/workers/utils/scheduler-refresh.fetch-fresh-active-operator-input-for-commit.js";
 import { expectDaCommitteeAcceptsPersistedPayload } from "./deposit-flow-emulator-shared.chain-helpers.js";
 import {
-  advanceEmulatorPastLatestBlockEndTime,
   advanceEmulatorPastUnixTime,
-  advanceEmulatorToDueWork,
-  advanceHistoryAdmissionClock,
   alignCommitSchedulerBeforeTestWorker,
   CML,
   commitExplicitBlockHeaderProgram,
   Data,
-  ensureSeparateCollateralUtxo,
-  expectedAuthenticatedEventRoot,
   fetchLatestCommittedBlock,
-  runCommitWorker,
   SDK,
   utxosProgram,
 } from "./deposit-flow-emulator-shared.js";
-import { openNodeServices } from "./helpers/commit-replacement-state-queue.js";
+import {
+  landLostCommit,
+  submitWithLostResponse,
+} from "./helpers/commit-response-loss.js";
 import { openProductionLifecycle } from "./helpers/production-lifecycle.js";
 import {
   expectSignedCommit,
@@ -40,209 +34,17 @@ import { signedIntentContinuationChild } from "./helpers/signed-intent-continuat
  * it. */
 it("retains the original signed intent through landing and an accepted queue pointer continuation", async () => {
   const h = await openProductionLifecycle();
-  const { fixture, lucidService, globals, production } = h;
+  const { fixture, lucidService, globals } = h;
   const lucid = fixture.operatorLucid;
-  const wallet = fixture.depositorLucid;
-  const address = await wallet.wallet().address();
-  const observingSubmit = fixture.emulator.submitTx;
-  const responseLoss =
-    "fixture response lost after emulator accepted signed commitment";
-  let providerCalls = 0;
-  let accepted:
-    | {
-        txHash: string;
-        signedCbor: string;
-        header: SDK.Header;
-        headerHash: string;
-      }
-    | undefined;
-
   try {
-    await advanceEmulatorPastLatestBlockEndTime(fixture);
-    await ensureSeparateCollateralUtxo(wallet);
-    await advanceHistoryAdmissionClock(fixture, "deposit");
-    await alignCommitSchedulerBeforeTestWorker({
-      fixture,
-      lucidService,
-      targetEndTimeMs:
-        fixture.emulator.now() + HISTORY_COMMIT_MINIMUM_FUTURE_BUFFER_MS,
-    });
-    await h.synchronize();
-    const built = await Effect.runPromise(
-      SDK.buildUnsignedDepositTxWithMetadataProgram(wallet, fixture.contracts, {
-        l2Address: address,
-        l2Datum: null,
-        lovelace: 12_000_000n,
-        additionalAssets: {},
-        referenceScripts: fixture.referenceScripts.deposit,
-      }),
-    );
-    const signedDeposit = await built.tx.sign.withWallet().complete();
-    const depositHash = await signedDeposit.submit();
-    expect(await wallet.awaitTx(depositHash)).toBe(true);
-    await h.synchronize();
-    const deposits = await Effect.runPromise(
-      SDK.fetchDepositUTxOsProgram(
-        lucid,
-        SDK.eventHistoryDeploymentFromContracts(
-          SDK.requireEventHistoryContracts(fixture.contracts).deposit,
-        ),
-      ),
-    );
-    expect(deposits).toHaveLength(1);
-    const deposit = deposits[0]!;
-    expect(deposit.originalAssets).toEqual({ lovelace: 12_000_000n });
-    await h.deployment.chain.awaitLedgerTime(
-      Number(deposit.facts.inclusion_time) + 1000,
-    );
-    vi.setSystemTime(fixture.emulator.now());
-    await h.synchronize();
-    const latestBefore = await fetchLatestCommittedBlock(
-      lucid,
-      fixture.contracts,
-    );
-    let receiptsBefore = h.receipts.length;
-
-    fixture.emulator.submitTx = async (signedCbor) => {
-      const transaction = CML.Transaction.from_cbor_hex(signedCbor);
-      const body = transaction.body();
-      const mint = body.mint();
-      const policy = CML.ScriptHash.from_hex(
-        fixture.contracts.stateQueue.policyId,
-      );
-      const assets = mint?.get_assets(policy);
-      if (assets === undefined)
-        return observingSubmit.call(fixture.emulator, signedCbor);
-      providerCalls += 1;
-      expect(providerCalls).toBe(1);
-      const txHash = CML.hash_transaction(body).to_hex();
-      const journal = await readSignedCommitJournal(txHash);
-      expectSignedCommit(journal, txHash, signedCbor);
-      expect(journal.status).toBe(Pending.OwnBlockStatus.Unlanded);
-      const { row } = journal;
-      const headerHash = row[Pending.Columns.HEADER_HASH].toString("hex");
-      const unit =
-        fixture.contracts.stateQueue.policyId +
-        SDK.STATE_QUEUE_NODE_ASSET_NAME_PREFIX +
-        headerHash;
-      const outputs = Array.from({ length: body.outputs().len() }, (_, index) =>
-        coreToTxOutput(body.outputs().get(index)),
-      ).filter((output) => output.assets[unit] === 1n);
-      expect(outputs).toHaveLength(1);
-      const header = await Effect.runPromise(
-        SDK.getHeaderFromStateQueueDatum(
-          SDK.linkedListDatumToNodeView(
-            Data.from(outputs[0]!.datum!, SDK.LinkedListDatum),
-            SDK.STATE_QUEUE_NODE_ASSET_NAME_PREFIX + headerHash,
-          ),
-        ),
-      );
-      expect(await Effect.runPromise(SDK.hashBlockHeader(header))).toBe(
-        headerHash,
-      );
-      expect(
-        Data.from(row[Pending.Columns.HEADER_CBOR].toString("hex"), SDK.Header),
-      ).toEqual(header);
-      const returnedHash = await observingSubmit.call(
-        fixture.emulator,
-        signedCbor,
-      );
-      expect(returnedHash).toBe(txHash);
-      accepted = { txHash, signedCbor, header, headerHash };
-      throw new Error(responseLoss);
-    };
-
-    // Due scheduler work is aligned before the next owned worker attempt;
-    // no state-queue mint reaches the provider before that re-run.
-    // The node's services as `runNode` provides them: the follower's
-    // journal records the commit's signed bytes before they reach the
-    // provider, over the wallet view the node signs with.
-    const node = await openNodeServices(h);
-    let output: Awaited<ReturnType<typeof runCommitWorker>>;
-    try {
-      for (let attempt = 1; ; attempt += 1) {
-        // Scheduler refreshes are L1 receipts of their own; the worker run
-        // that reaches the provider must add none.
-        receiptsBefore = h.receipts.length;
-        output = await runCommitWorker(
-          fixture.contracts,
-          lucidService,
-          latestBefore,
-          production.nodeConfig,
-          fixture.runtimeOverrides!.deploymentIdentity,
-          { ...production, globals },
-        );
-        if (output.type !== "RegisteredDueWorkOutput") break;
-        expect(providerCalls).toBe(0);
-        expect(attempt).toBeLessThan(4);
-        await advanceEmulatorToDueWork(fixture, output.dueWork);
-        await alignCommitSchedulerBeforeTestWorker({
-          fixture,
-          lucidService,
-          targetEndTimeMs:
-            fixture.emulator.now() + COMMIT_MINIMUM_FUTURE_BUFFER_MS,
-        });
-        await h.synchronize();
-      }
-    } finally {
-      fixture.emulator.submitTx = observingSubmit;
-      await node.close();
-    }
-    expect(providerCalls).toBe(1);
-    expect(accepted).toBeDefined();
-    if (accepted === undefined)
-      throw new Error("Commitment did not reach actual provider acceptance");
-    expect(output.type).toBe("FailureOutput");
-    if (output.type !== "FailureOutput")
-      throw new Error("Lost response must remain unacknowledged");
-    expect(output.error).toContain(
-      "Signed commit intent retained for canonical reconciliation",
-    );
-    expect(output.error).toContain(responseLoss);
-    const pending = await readSignedCommitJournal(accepted.txHash);
-    expectSignedCommit(pending, accepted.txHash, accepted.signedCbor);
-    expect(pending.status).toBe(Pending.OwnBlockStatus.Unlanded);
-    expect(h.receipts).toHaveLength(receiptsBefore);
-    expect(h.observer.pendingCount()).toBe(1);
-    expect((await lucid.transactionStatus(accepted.txHash)).status).toBe(
-      "pending",
-    );
-
-    expect(await lucid.awaitTx(accepted.txHash)).toBe(true);
-    await h.applyLanded(accepted.headerHash);
-    const confirmedReceipts = h.receipts.filter(
-      ({ transaction }) => transaction.txHash === accepted!.txHash,
-    );
-    expect(confirmedReceipts).toHaveLength(1);
-    expect(confirmedReceipts[0]!.signedCbor).toBe(accepted.signedCbor);
-    const canonical = await fetchLatestCommittedBlock(lucid, fixture.contracts);
-    expect(
-      await Effect.runPromise(
-        SDK.getHeaderFromStateQueueDatum(canonical.datum),
-      ),
-    ).toEqual(accepted.header);
-    expect(accepted.header.depositsRoot).toBe(
-      await expectedAuthenticatedEventRoot(SDK.ROOT_DOMAINS.deposits, [
-        { key: deposit.idCbor, value: deposit.infoCbor },
-      ]),
-    );
-    // The lost response never recorded the submission: the journal keeps
-    // its signed intent, and landing applied it.
-    const priorToContinuation = await readSignedCommitJournal(accepted.txHash);
-    expectSignedCommit(
+    const commit = await submitWithLostResponse(h);
+    const { address, accepted } = commit;
+    const {
+      canonical,
       priorToContinuation,
-      accepted.txHash,
-      accepted.signedCbor,
-    );
-    expect(priorToContinuation.status).toBe(Pending.OwnBlockStatus.Applied);
-    const nativeBefore = await Effect.runPromise(
-      Ref.get(globals.NATIVE_MPF_OWNER),
-    );
-    expect(nativeBefore).toBeDefined();
-    const nativeBeforeContinuation = await nativeBefore!.diagnostics();
-    expect(nativeBeforeContinuation.durableRoot).toBe(
-      accepted.header.utxosRoot,
-    );
+      nativeBefore,
+      nativeBeforeContinuation,
+    } = await landLostCommit(h, commit);
     expect(canonical.utxo.txHash).toBe(accepted.txHash);
     expect(canonical.datum.next).toBe("Empty");
 
@@ -421,13 +223,11 @@ it("retains the original signed intent through landing and an accepted queue poi
     expect(finalRow.status).toBe(Pending.OwnBlockStatus.Applied);
     expect(
       h.receipts.filter(
-        ({ transaction }) => transaction.txHash === accepted!.txHash,
+        ({ transaction }) => transaction.txHash === accepted.txHash,
       ),
     ).toHaveLength(1);
-    expect(providerCalls).toBe(1);
     expect(h.observer.pendingCount()).toBe(0);
   } finally {
-    fixture.emulator.submitTx = observingSubmit;
     try {
       await h.close();
     } finally {
