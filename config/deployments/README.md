@@ -79,7 +79,7 @@ part of the profile digest, so a deployment prepared before the key existed
 needs its manifest prepared again.
 
 `da_transport.retention_days` sets the public Preprod and rehearsal DA
-retention window to 120 days. The profile digest commits that off-chain
+retention window to 15 days. The profile digest commits that off-chain
 minimum. Changing it changes the profile digest, so prepare and sign a new
 manifest for a new deployment. A finalized manifest may promise longer
 retention. Keep the agreed window for existing deployments. A fresh node

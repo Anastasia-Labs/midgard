@@ -89,9 +89,12 @@ off the signing hosts. Record clock offsets, operator and block ids, profile
 digest, build revision and resource limits.
 
 1. Seed the actual retained history, including full blob files, manifests,
-   queue rows and indexes. Cover the 120-day horizon and enough expired
+   queue rows and indexes. Cover the 15-day horizon and enough expired
    history to prune concurrently. Verify a new node can bootstrap. Keep
    live queue entries and any longer existing retention promises.
+   At 5,000 tx/s, 15 days at 150,000 tx per full header requires 43,200
+   headers. At 97 blobs per header that is 4,190,400 references. Use the
+   actual measured file sizes and counts for the trial mix.
 2. Warm up separately. For a two-hour observation at 6,000 tx/s require
    at least 43,200,000 distinct transactions to reach quorum **inside**
    the window. Offer slightly above the target to cover normal variation.
@@ -101,15 +104,17 @@ digest, build revision and resource limits.
    signing with five, then restore both. Measure catch-up to zero missing
    eligible headers while new blocks continue to sign. Exclude historical
    downloads from live throughput. Exercise rate-limited TLS reads and
-   pruning throughout. Retain failure logs and the queue and latency series.
+   pruning throughout. Verify that no live or promised file expires,
+   that the oldest eligible backlog shrinks under load, and that recovery
+   still succeeds after restart. Record the queue and latency series.
 4. Test 10,000 mixed tx/s separately. Look for one new independently
    attested 10,000-transaction block per second with bounded backlog.
    Repeat with larger redeemers. Report the highest sustained rate, queue
    growth and the limiting resource even if the target is missed.
 
 For initial sizing use 1 Gbps full duplex per member and operator. At
-625 compressed bytes per transaction, each full copy of 120 days of payloads
-needs 32.4 TB at 5,000 tx/s, 38.88 TB at 6,000 tx/s or 64.8 TB at 10,000 tx/s.
+625 compressed bytes per transaction, each full copy of 15 days of payloads
+needs 4.05 TB at 5,000 tx/s, 4.86 TB at 6,000 tx/s or 8.10 TB at 10,000 tx/s.
 Budget separately for WAL, indexes, pending data, delayed expiry and free
 space. One payload copy needs 25, 30 or 50 Mbps respectively. Producer upload
 at two copies is 50, 60 or 100 Mbps before relay, recovery and reader traffic.

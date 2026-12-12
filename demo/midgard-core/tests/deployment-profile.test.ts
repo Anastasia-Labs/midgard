@@ -343,7 +343,7 @@ describe("preprod-rehearsal", () => {
     expect(rehearsal.timing).toEqual(publicProfile.timing);
     expect(rehearsal.limits).toEqual(publicProfile.limits);
     expect(rehearsal.allow_lists).toEqual(publicProfile.allow_lists);
-    expect(deploymentDaRetentionDays(publicProfile)).toBe(120);
+    expect(deploymentDaRetentionDays(publicProfile)).toBe(15);
     expect(rehearsal.da_transport).toEqual(publicProfile.da_transport);
     expect(deploymentFraudProofCatalogueCategories(rehearsal)).toEqual(
       deploymentFraudProofCatalogueCategories(publicProfile),

@@ -381,7 +381,7 @@ describe("createEagerLandedTipDriver + openReplicaLedgerStore", () => {
     }
   });
 
-  it("bootstraps from a verified snapshot after 120 days of public Preprod retention", async () => {
+  it("bootstraps from a verified snapshot after 15 days of public Preprod retention", async () => {
     const b1 = await buildTestBlock({
       prevHeaderHash: SDK.GENESIS_HEADER_HASH,
       preLedger: new Map(),
@@ -445,7 +445,7 @@ describe("createEagerLandedTipDriver + openReplicaLedgerStore", () => {
     };
 
     const payloads = retainedPreprodPayloads(
-      Number(b3.header.endTime) + 120 * RETENTION_MS_PER_DAY + 1,
+      Number(b3.header.endTime) + 15 * RETENTION_MS_PER_DAY + 1,
       [b1, "none"],
       [b2, "confirmed_head"],
       [b3, "live_in_queue"],

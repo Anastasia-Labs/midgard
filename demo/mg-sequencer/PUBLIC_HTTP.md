@@ -40,7 +40,7 @@ configuration strings alone do not establish binary correspondence. Mounted inpu
 have separate byte bounds: finalized manifest and contract deployment info 16 MiB,
 parameter registry and signed authority 32 MiB, classification 128 KiB, external
 trust roots 16 KiB, provenance 64 KiB. Private runtime configuration, secrets and
-certificates retain 64 KiB bounds. With the earlier 120-day public profile, the
+certificates retain 64 KiB bounds. With an extended 120-day test profile, the
 525-contract fixture produced a 10,057,128 B manifest and a 20,226,934 B
 registry. Its 620 explicit unused-validator classifications occupied 72,078 B.
 These measurements calibrate framing; fixture publication outpoints and unused

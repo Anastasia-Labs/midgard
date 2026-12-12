@@ -82,7 +82,7 @@ It is responsible for:
   default is 150000 ms. With an L1 view, the sweeper keeps landed DA
   payloads through both the challengeability horizon and the signed history
   window from commit time (`block_time`), including after queue removal.
-  Public Preprod and rehearsal require at least 120 days. The confirmed
+  Public Preprod and rehearsal require at least 15 days. The confirmed
   head, live queue, finality and recovery holds can extend retention. A local
   seal that never landed can expire once its landing slot is final.
 - `RETENTION_DAYS` controls separate SQL housekeeping. With a verified

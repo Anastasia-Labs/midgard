@@ -11,18 +11,18 @@ const profiles = readProfiles();
 for (const name of ["preprod-public", "preprod-rehearsal"]) {
   const profile = profiles[name];
 
-  test(`${name} binds 120 days of DA retention into the deployment identity`, () => {
-    assert.equal(profile.da_transport.retention_days, 120);
+  test(`${name} binds 15 days of DA retention into the deployment identity`, () => {
+    assert.equal(profile.da_transport.retention_days, 15);
     const retentionMs = profile.da_transport.retention_days * 86_400_000;
     assert.ok(retentionMs > profile.timing.da_bond_withdraw_delay_ms);
     assert.ok(retentionMs > 1.5 * profile.timing.block_maturity_ms);
-    const previous = structuredClone(profile);
-    previous.da_transport.retention_days = 15;
-    validateProfile(previous, name);
-    assert.notEqual(profileDigest(profile), profileDigest(previous));
+    const longer = structuredClone(profile);
+    longer.da_transport.retention_days = 120;
+    validateProfile(longer, name);
+    assert.notEqual(profileDigest(profile), profileDigest(longer));
   });
 
-  test(`${name} refuses DA retention below the transport floor or malformed values`, () => {
+  test(`${name} refuses shorter or malformed DA retention`, () => {
     for (const days of [0, 14, 15.5, "15", Number.MAX_SAFE_INTEGER]) {
       const changed = structuredClone(profile);
       changed.da_transport = { retention_days: days };

@@ -148,7 +148,7 @@ describe("sign-deployment-release for a public profile", () => {
     expect(fixture.manifest.deploymentProfile.name).toBe("preprod-public");
     expect(fixture.manifest.da).toMatchObject({
       scheme: "committee-v1",
-      transportProfile: { retentionDays: 120 },
+      transportProfile: { retentionDays: 15 },
     });
     const { output, result } = await sign("accepted", provenance());
     const env = publicListenEnv(output, result.hubOraclePolicyId);

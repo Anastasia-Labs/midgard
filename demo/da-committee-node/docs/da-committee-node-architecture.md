@@ -85,7 +85,7 @@ the same transaction as the queue history it uses. Once the final boundary
 passes a block's last possible landing slot, a block that never landed can
 be removed. For a landed block, the member waits for the longer of the
 deployment's retention period and 1.5 times the maturity period. Public
-Preprod and rehearsal require at least 120 days. The runtime and finalized
+Preprod and rehearsal require at least 15 days. The runtime and finalized
 deployment must agree on the period.
 
 A queue row whose lifetime crosses the final boundary keeps its block,
