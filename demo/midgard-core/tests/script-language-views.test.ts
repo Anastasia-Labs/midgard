@@ -85,6 +85,27 @@ describe("script language views", () => {
     ).toBe("ceab70e09654e1f35ddf1566b15861055566fda429e056107de070c58c8b3991");
   });
 
+  it("reuses only the canonical views, preserving the exact redeemer and tag set", () => {
+    const languages = [
+      "MidgardV1",
+      ScriptLanguageTags.PlutusV3,
+      "PlutusV3",
+    ] as const;
+    const views = buildScriptLanguageViews(languages);
+    for (const hash of [REDEEMER_TX_WITS_HASH, AIKEN_REDEEMER_TX_WITS_HASH]) {
+      const expected = computeHash32(encodeCbor([hash, views]));
+      expect(computeScriptIntegrityHashForLanguages(hash, languages)).toEqual(
+        expected,
+      );
+      expect(
+        computeScriptIntegrityHash(hash, new Map([...views].reverse())),
+      ).toEqual(expected);
+    }
+    expect(() =>
+      computeScriptIntegrityHashForLanguages(Buffer.alloc(31), languages),
+    ).toThrow(/redeemer_tx_wits_hash/);
+  });
+
   it("changes when redeemer witness hash changes", () => {
     const changedHash = computeHash32(Buffer.from("changed-redeemer-hash"));
 

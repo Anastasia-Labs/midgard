@@ -1,4 +1,4 @@
-import { encodeCbor } from "./cbor.js";
+import { encodeCbor, encodeCborArrayRaw, encodeCborBytes } from "./cbor.js";
 import { computeHash32, ensureHash32, type Hash32 } from "./hash.js";
 import { EMPTY_NULL_ROOT } from "./native-constants.js";
 
@@ -131,30 +131,46 @@ export const buildScriptLanguageViews = (
   return result;
 };
 
+const hashWithViews = (
+  redeemerTxWitsHash: Uint8Array,
+  encodedViews: Buffer,
+): Hash32 =>
+  computeHash32(
+    encodeCborArrayRaw([
+      encodeCborBytes(
+        ensureHash32(redeemerTxWitsHash, "redeemer_tx_wits_hash"),
+      ),
+      encodedViews,
+    ]),
+  );
+
 export const computeScriptIntegrityHash = (
   redeemerTxWitsHash: Uint8Array,
   scriptLanguageViews: ScriptLanguageViewMap,
 ): Hash32 => {
-  if (scriptLanguageViews.size === 0) {
-    return Buffer.from(EMPTY_NULL_ROOT);
-  }
-  return computeHash32(
-    encodeCbor([
-      ensureHash32(redeemerTxWitsHash, "redeemer_tx_wits_hash"),
-      new Map(
-        [...scriptLanguageViews.entries()].sort(
-          ([left], [right]) => left - right,
-        ),
-      ),
-    ]),
+  if (scriptLanguageViews.size === 0) return Buffer.from(EMPTY_NULL_ROOT);
+  return hashWithViews(
+    redeemerTxWitsHash,
+    encodeCbor(new Map(scriptLanguageViews.entries())),
   );
 };
+
+// buildScriptLanguageViews rejects unknown tags and sorts and deduplicates
+// the rest. Only three nonempty sets of frozen protocol views exist today.
+// Explicit caller-supplied cost models above can change and are never cached.
+const encodedLanguageViews = new Map<string, Buffer>();
 
 export const computeScriptIntegrityHashForLanguages = (
   redeemerTxWitsHash: Uint8Array,
   languages: readonly (ScriptLanguageTag | ScriptLanguageName)[],
-): Hash32 =>
-  computeScriptIntegrityHash(
-    redeemerTxWitsHash,
-    buildScriptLanguageViews(languages),
-  );
+): Hash32 => {
+  const views = buildScriptLanguageViews(languages);
+  if (views.size === 0) return Buffer.from(EMPTY_NULL_ROOT);
+  const key = [...views.keys()].join(",");
+  let encoded = encodedLanguageViews.get(key);
+  if (encoded === undefined) {
+    encoded = encodeCbor(views);
+    encodedLanguageViews.set(key, encoded);
+  }
+  return hashWithViews(redeemerTxWitsHash, encoded);
+};
