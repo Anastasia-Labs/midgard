@@ -2,6 +2,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::atomic::Ordering;
 
 use fjall::PersistMode;
+use rayon::prelude::*;
 
 use super::{
     codec::*, decode_root_value, encode_epoch_value, encode_root_value, fjall_err, EpochEntry,
@@ -12,6 +13,13 @@ use super::{
 use crate::{Hash, Node, EMPTY_ROOT};
 
 const DELETE_BATCH_LIMIT: usize = 50_000;
+
+// A contiguous prune only retires old writes. Forks instead require the
+// newest surviving leaf epoch for each output, if any.
+enum OutputGc {
+    Retired(u64),
+    Exact(Option<u64>),
+}
 
 fn recovery_meta_key(recovery_id: &Hash) -> Vec<u8> {
     let mut key = Vec::with_capacity(META_RECOVERY_PREFIX.len() + 32);
@@ -48,77 +56,60 @@ impl KvStore {
         Ok(reachable)
     }
 
-    fn delete_nodes_batched(
+    fn delete_batched(
         &self,
-        to_delete: &[(Hash, u64)],
-        surviving_epochs: Option<&HashMap<Vec<u8>, Option<u64>>>,
-    ) -> Result<u64, String> {
-        let track_utxos = self.has_utxos.load(Ordering::Relaxed);
-        let mut deleted = 0u64;
-        for chunk in to_delete.chunks(DELETE_BATCH_LIMIT) {
-            let mut utxo_candidates: HashMap<Vec<u8>, u64> = HashMap::new();
-            if track_utxos {
-                for &(hash, retire_epoch) in chunk {
-                    let Some(bytes) = self
-                        .nodes
-                        .get(hash.as_slice())
-                        .map_err(|e| fjall_err("utxo gc node read", e))?
-                    else {
-                        continue;
-                    };
-                    if let Some((_, key)) = decode_leaf_epoch_and_key(bytes.as_ref())? {
-                        utxo_candidates
-                            .entry(key.to_vec())
-                            .and_modify(|e| *e = (*e).max(retire_epoch))
-                            .or_insert(retire_epoch);
-                    }
-                }
-            }
-
+        hashes: &[Hash],
+        outputs: HashMap<Vec<u8>, OutputGc>,
+    ) -> Result<(), String> {
+        for chunk in hashes.chunks(DELETE_BATCH_LIMIT) {
             let mut batch = self.db.batch().durability(Some(PersistMode::SyncData));
-            for (hash, _) in chunk {
+            for hash in chunk {
                 batch.remove(&self.nodes, hash.as_slice());
-            }
-            for (key, retired_at) in utxo_candidates {
-                let Some(raw) = self
-                    .utxos
-                    .get(key.as_slice())
-                    .map_err(|e| fjall_err("utxo gc read", e))?
-                else {
-                    continue;
-                };
-                let (utxo_epoch, payload) = decode_stored_utxo(raw.as_ref())?;
-                // Re-inserting the same out-ref may refresh the output
-                // without changing its leaf. Only an output written at or
-                // after the leaf's retirement can belong to a later version.
-                if surviving_epochs.is_some() || utxo_epoch < retired_at {
-                    match surviving_epochs {
-                        None => {
-                            batch.remove(&self.utxos, key.as_slice());
-                        }
-                        Some(epochs) => match epochs.get(&key).copied().flatten() {
-                            None => {
-                                batch.remove(&self.utxos, key.as_slice());
-                            }
-                            Some(live_epoch) => {
-                                if live_epoch < utxo_epoch {
-                                    batch.insert(
-                                        &self.utxos,
-                                        key.as_slice(),
-                                        encode_stored_utxo(live_epoch, payload),
-                                    );
-                                }
-                            }
-                        },
-                    }
-                }
             }
             batch
                 .commit()
                 .map_err(|e| fjall_err("batched node delete", e))?;
-            deleted += chunk.len() as u64;
         }
-        Ok(deleted)
+        let mut entries = outputs.into_iter().collect::<Vec<_>>();
+        entries.par_sort_unstable_by(|a, b| a.0.cmp(&b.0));
+        for chunk in entries.chunks(DELETE_BATCH_LIMIT) {
+            let changes = chunk
+                .par_iter()
+                .map(|(key, action)| -> Result<_, String> {
+                    if let OutputGc::Exact(None) = action {
+                        return Ok(Some((key, None)));
+                    }
+                    let Some(raw) = self
+                        .utxos
+                        .get(key)
+                        .map_err(|e| fjall_err("utxo gc read", e))?
+                    else {
+                        return Ok(None);
+                    };
+                    let (epoch, payload) = decode_stored_utxo(&raw)?;
+                    // A later insertion can refresh the UTxO without changing its leaf.
+                    Ok(match *action {
+                        OutputGc::Retired(at) if epoch < at => Some((key, None)),
+                        OutputGc::Exact(Some(live)) if live < epoch => {
+                            Some((key, Some(encode_stored_utxo(live, payload))))
+                        }
+                        _ => None,
+                    })
+                })
+                .collect::<Result<Vec<_>, _>>()?;
+            let mut batch = self.db.batch().durability(Some(PersistMode::SyncData));
+            for (key, value) in changes.into_iter().flatten() {
+                if let Some(replacement) = value {
+                    batch.insert(&self.utxos, key.as_slice(), replacement);
+                } else {
+                    batch.remove(&self.utxos, key.as_slice());
+                }
+            }
+            batch
+                .commit()
+                .map_err(|e| fjall_err("batched output delete", e))?;
+        }
+        Ok(())
     }
 
     /// Rewinds `durable_root` to any retained `target_root` (canonical or side).
@@ -398,20 +389,20 @@ impl KvStore {
             || (requested.is_some() && first.is_none());
         let mut skipped_resurrected = 0u64;
         let mut deleted_hashes = Vec::new();
-        let mut surviving_epochs = HashMap::<Vec<u8>, Option<u64>>::new();
+        let track_outputs = self.has_utxos.load(Ordering::Relaxed);
+        let mut outputs = HashMap::new();
         if exact {
             // A node can outlive its creation epoch through several overlapping
             // roots. Compare against the actual stored keys, not a birth index.
             let live = self.reachable_from_roots(&survivors)?;
-            let check_outputs = !live.is_empty() && self.has_utxos.load(Ordering::Relaxed);
             for item in self.nodes.iter() {
                 let (key, raw) = item.into_inner().map_err(|e| fjall_err("prune nodes", e))?;
                 let hash: Hash = key.as_ref().try_into().map_err(|_| "Invalid node key")?;
                 if !live.contains(&hash) {
-                    deleted_hashes.push((hash, 0));
-                    if check_outputs {
+                    deleted_hashes.push(hash);
+                    if track_outputs {
                         if let Some((_, key)) = decode_leaf_epoch_and_key(raw.as_ref())? {
-                            surviving_epochs.insert(key.to_vec(), None);
+                            outputs.insert(key.to_vec(), OutputGc::Exact(None));
                         }
                     }
                 }
@@ -420,7 +411,7 @@ impl KvStore {
             // Scan the authenticated closure once for the newest surviving
             // copy of each affected key, instead of walking every root for
             // every deletion. Only keys from the discarded nodes need space.
-            if !surviving_epochs.is_empty() {
+            if !live.is_empty() && !outputs.is_empty() {
                 for item in self.nodes.iter() {
                     let (key, raw) = item
                         .into_inner()
@@ -430,37 +421,52 @@ impl KvStore {
                         continue;
                     }
                     if let Some((epoch, key)) = decode_leaf_epoch_and_key(raw.as_ref())? {
-                        if let Some(latest) = surviving_epochs.get_mut(key) {
+                        if let Some(OutputGc::Exact(latest)) = outputs.get_mut(key) {
                             *latest = Some(latest.map_or(epoch, |e| e.max(epoch)));
                         }
                     }
                 }
             }
         } else {
-            use rayon::prelude::*;
             for (epoch, hashes) in retirements {
-                let check =
-                    |hash: &Hash| -> Result<Option<(Hash, u64)>, String> {
-                        let Some(bytes) = self
-                            .nodes
-                            .get(hash.as_slice())
-                            .map_err(|e| fjall_err("prune node header read", e))?
-                        else {
-                            return Ok(None);
-                        };
-                        Ok((read_last_written_epoch(bytes.as_ref())? < epoch)
-                            .then_some((*hash, epoch)))
+                // Inspect each retiring node once while it is resident. Only
+                // leaf keys outlive the read, never values or branch children.
+                let check = |hash: &Hash| -> Result<_, String> {
+                    let Some(bytes) = self
+                        .nodes
+                        .get(hash.as_slice())
+                        .map_err(|e| fjall_err("prune node header read", e))?
+                    else {
+                        return Ok(None);
                     };
-                let candidates = if hashes.len() >= 256 {
-                    hashes
-                        .par_iter()
-                        .map(check)
-                        .collect::<Result<Vec<_>, _>>()?
-                } else {
-                    hashes.iter().map(check).collect::<Result<Vec<_>, _>>()?
+                    if read_last_written_epoch(&bytes)? >= epoch {
+                        return Ok(None);
+                    }
+                    let key = if track_outputs {
+                        decode_leaf_epoch_and_key(&bytes)?.map(|(_, key)| key.to_vec())
+                    } else {
+                        None
+                    };
+                    Ok(Some((*hash, key)))
                 };
-                skipped_resurrected += candidates.iter().filter(|h| h.is_none()).count() as u64;
-                deleted_hashes.extend(candidates.into_iter().flatten());
+                for chunk in hashes.chunks(DELETE_BATCH_LIMIT) {
+                    let candidates = if chunk.len() >= 256 {
+                        chunk.par_iter().map(check).collect::<Result<Vec<_>, _>>()?
+                    } else {
+                        chunk.iter().map(check).collect::<Result<Vec<_>, _>>()?
+                    };
+                    for item in candidates {
+                        let Some((hash, key)) = item else {
+                            skipped_resurrected += 1;
+                            continue;
+                        };
+                        deleted_hashes.push(hash);
+                        if let Some(key) = key {
+                            // Retirements are processed in increasing epoch order.
+                            outputs.insert(key, OutputGc::Retired(epoch));
+                        }
+                    }
+                }
             }
             deleted_hashes.sort_unstable();
             deleted_hashes.dedup();
@@ -479,14 +485,13 @@ impl KvStore {
         self.min_retained_epoch = new_min;
         // A crash during batched deletion may strand bytes, but must never
         // leave a published root pointing at a partially deleted trie.
-        let deleted_nodes =
-            self.delete_nodes_batched(&deleted_hashes, exact.then_some(&surviving_epochs))?;
+        self.delete_batched(&deleted_hashes, outputs)?;
         Ok((
             PruneStats {
-                deleted_nodes,
+                deleted_nodes: deleted_hashes.len() as u64,
                 skipped_resurrected,
                 dropped_epochs: dropped,
-                deleted_hashes: deleted_hashes.into_iter().map(|(hash, _)| hash).collect(),
+                deleted_hashes,
             },
             missing,
         ))
