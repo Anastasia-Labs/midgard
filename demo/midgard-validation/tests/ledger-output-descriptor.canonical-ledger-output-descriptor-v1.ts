@@ -25,6 +25,7 @@ import { describe, expect, it } from "vitest";
 import {
   buildCanonicalMidgardLedgerEntryOutputMaterial,
   buildCanonicalMidgardLedgerOutputMaterial,
+  createCanonicalMidgardLedgerDescriptorResolver,
 } from "../src/ledger-output-descriptor.js";
 import {
   outputFixture,
@@ -52,6 +53,34 @@ describe("canonical ledger output descriptor V1", () => {
 
     expect(fromEntry.descriptorCbor).toStrictEqual(fromCreation.descriptorCbor);
     expect(fromEntry.descriptor.outputIndex).toBe(7);
+  });
+
+  it("keeps address, value and index independent across one replay", () => {
+    const resolve = createCanonicalMidgardLedgerDescriptorResolver();
+    const { output } = outputFixture();
+    const ordinary = Buffer.from(output.address);
+    ordinary[0] = 0x70;
+    const coin = { lovelace: output.value.lovelace, assets: new Map() };
+    const outputs = [
+      { address: ordinary, value: coin },
+      { address: output.address, value: coin },
+      { address: ordinary, value: output.value },
+      { address: ordinary, value: { ...coin, lovelace: coin.lovelace + 1n } },
+      output,
+      { address: ordinary, value: coin },
+    ];
+    for (const [outputIndex, entry] of outputs.entries()) {
+      const outputCbor = encodeMidgardTxOutput(entry);
+      const outRef = encodeMidgardSpendInputItem({
+        txId: Buffer.alloc(32, 1),
+        outputIndex,
+      });
+      const expected = buildCanonicalMidgardLedgerOutputMaterial({
+        outputIndex,
+        outputCbor,
+      }).descriptorCbor;
+      expect(resolve({ outRef, outputCbor })).toStrictEqual(expected);
+    }
   });
 
   it("fails closed for non-canonical or out-of-domain ledger out-refs", () => {

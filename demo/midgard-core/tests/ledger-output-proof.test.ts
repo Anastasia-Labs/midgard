@@ -42,6 +42,27 @@ const baseOutput = (
 });
 
 describe("bounded ledger output proof V1", () => {
+  it("replays a coin-only output from the initial control through the Value fold", () => {
+    const trace = buildMidgardLedgerOutputProofTrace({
+      outputIndex: 65_535,
+      outputCbor: encodeMidgardTxOutput({
+        address: Buffer.concat([Buffer.from([0x78]), Buffer.alloc(28, 0x11)]),
+        value: { lovelace: 8_000_000n, assets: new Map() },
+      }),
+    });
+    let control = trace.initial;
+    for (const { witness, next } of trace.steps) {
+      const step = advanceMidgardLedgerOutputProof({ control, witness });
+      expect(step).toStrictEqual({
+        kind: MidgardLedgerOutputProofResultKinds.Advanced,
+        control: next,
+      });
+      control = next;
+    }
+    expect(control).toStrictEqual(trace.terminal);
+    expect(control.stage).toBe(MidgardLedgerOutputProofStages.Terminal);
+  });
+
   it("authenticates and hashes a real multi-chunk reference script", () => {
     const script = {
       language: "PlutusV3",

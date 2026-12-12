@@ -20,6 +20,7 @@ import {
 } from "./cek-data-traverse.js";
 import { advanceMidgardLedgerOutputProof } from "./ledger-output-proof.advance-midgard-ledger-output-proof.js";
 import {
+  advancedOutputProof,
   midgardLedgerOutputAttachWindowLength,
   midgardLedgerOutputWindowCovers,
 } from "./ledger-output-proof.authenticated-output-span.js";
@@ -39,14 +40,8 @@ import {
   isExactMidgardLedgerOutputProofTerminal,
   spanChunkWitness,
 } from "./ledger-output-proof.span-chunk-witness.js";
-import {
-  encodeMidgardLedgerOutputScanControl,
-  traceMidgardLedgerOutputScan,
-} from "./ledger-output-scan.js";
-import {
-  buildMidgardLedgerOutputValueTrace,
-  encodeMidgardLedgerOutputValueControl,
-} from "./ledger-output-value.js";
+import { traceMidgardLedgerOutputScan } from "./ledger-output-scan.js";
+import { buildMidgardLedgerOutputValueTrace } from "./ledger-output-value.js";
 import {
   encodeMidgardNativeScriptStructureControl,
   type MidgardNativeScriptScanFrame,
@@ -129,11 +124,10 @@ export const traceMidgardLedgerOutputProof = ({
   });
   const steps: MidgardLedgerOutputProofTraceStep[] = [];
   let control = initial;
-  const append = (witness: MidgardLedgerOutputProofWitness): void => {
-    const result = advanceMidgardLedgerOutputProof({
-      control,
-      witness,
-    });
+  const append = (
+    witness: MidgardLedgerOutputProofWitness,
+    result = advanceMidgardLedgerOutputProof({ control, witness }),
+  ): void => {
     if (result === null) {
       throw new Error(
         "Canonical V1 ledger output proof failed: malformed evidence",
@@ -197,6 +191,10 @@ export const traceMidgardLedgerOutputProof = ({
       );
     };
 
+    // The scan and Value traces already run their machines over these
+    // bytes. Record each derived step with its honest witness, checking
+    // the enclosing proof control without replaying the step a second time.
+    // The proof machine still decides refusals and stage transitions.
     const outputScanTrace = traceMidgardLedgerOutputScan(bytes);
     for (const scanStep of outputScanTrace.steps) {
       append(
@@ -207,14 +205,8 @@ export const traceMidgardLedgerOutputProof = ({
               chunkIndex: scanStep.chunkIndex,
               nextChunkIndex: scanStep.nextChunkIndex,
             }),
+        advancedOutputProof({ ...control, outputScan: scanStep.next }),
       );
-      if (
-        !encodeMidgardLedgerOutputScanControl(control.outputScan).equals(
-          encodeMidgardLedgerOutputScanControl(scanStep.next),
-        )
-      ) {
-        throw new Error("V1 output proof diverged from output scan");
-      }
     }
     if (outputScanTrace.refusal !== null) {
       append(chunkWitness({ item, ...outputScanTrace.refusal }));
@@ -257,15 +249,8 @@ export const traceMidgardLedgerOutputProof = ({
               quantity: valueStep.witness.quantity,
               siblings: valueStep.witness.siblings,
             },
+        advancedOutputProof({ ...control, value: valueStep.next }),
       );
-      if (
-        control.value === null ||
-        !encodeMidgardLedgerOutputValueControl(control.value).equals(
-          encodeMidgardLedgerOutputValueControl(valueStep.next),
-        )
-      ) {
-        throw new Error("V1 output proof diverged from Value fold");
-      }
     }
     append(null);
     if (isExactMidgardLedgerOutputProofTerminal(control)) {

@@ -11,6 +11,7 @@ import {
   type MidgardLedgerOutputReferenceScriptLanguage,
 } from "@al-ft/midgard-core";
 import {
+  decodeMidgardSpendInputItem,
   decodeMidgardTxOutput,
   decodeMidgardVersionedScriptEnvelope,
   encodeMidgardVersionedScript,
@@ -23,10 +24,10 @@ import {
 } from "@al-ft/midgard-core/codec";
 
 import {
+  type MidgardCekDataNodeSummary,
   type MidgardCekDataSummaryMemo,
   summarizeMidgardCekDataTree,
 } from "./cek-data-tree.js";
-import { decodeMidgardOutRefBytes } from "./ledger-tx/codec.js";
 import { plutusDataFromCborIterative } from "./plutus-data-iterative.decode.js";
 import { scriptContextTxOutDataByEncoding } from "./script-context.tx-out.js";
 import { type Data, DataConstr } from "./uplc-data.js";
@@ -34,7 +35,7 @@ import { type Data, DataConstr } from "./uplc-data.js";
 const MAX_LEDGER_OUTPUT_INDEX = 65_535n;
 
 // §5.3's out-ref item spells the output index as a fixed CBOR uint16, and
-// `decodeMidgardOutRefBytes` is the only door onto those bytes, so a decoded
+// `decodeMidgardSpendInputItem` is the only door onto those bytes, so a decoded
 // index is already inside this descriptor's domain — a per-call range check
 // would be a gate that cannot fail. What can still go wrong is the two domains
 // drifting apart, so that is what is asserted, once, at load time.
@@ -58,6 +59,8 @@ const exactSummary = ({
   memory,
 });
 
+type SharedSummaries = Map<string | bigint, MidgardCekDataNodeSummary>;
+
 /**
  * The three Data summaries the descriptor carries. The two `TxOut` trees and
  * the spend datum share their Data objects and one memo, so value, datum and
@@ -66,6 +69,7 @@ const exactSummary = ({
 const dataSummaries = (
   output: MidgardTxOutput,
   referenceScriptHash: string | undefined,
+  shared?: SharedSummaries,
 ): Pick<
   MidgardLedgerOutputMaterial["descriptor"],
   "cardanoTxOut" | "midgardTxOut" | "cardanoSpendDatum"
@@ -80,6 +84,20 @@ const dataSummaries = (
     datum,
   );
   const memo: MidgardCekDataSummaryMemo = new Map();
+  // The address and coin-only value repeat independently, including across
+  // different output indices. Reuse only these children's semantic summaries.
+  // The protected Midgard address has its own Data object and is folded as usual.
+  if (shared !== undefined) {
+    const reuse = (key: string | bigint, field: Data) => {
+      const hit = shared.get(key);
+      if (hit !== undefined) memo.set(field, hit);
+      else if (shared.size < MAX_CACHED_OUTPUTS)
+        shared.set(key, summarizeMidgardCekDataTree(field, memo));
+    };
+    const [address, value] = txOut.cardano.fields;
+    reuse(Buffer.from(output.address).toString("hex"), address!);
+    if (output.value.assets.size === 0) reuse(output.value.lovelace, value!);
+  }
   const summary = (value: Data) =>
     exactSummary(summarizeMidgardCekDataTree(value, memo));
   return {
@@ -114,7 +132,9 @@ const ledgerOutputMaterial = ({
   outputCbor,
   output,
   referenceScript,
+  shared,
 }: {
+  readonly shared?: SharedSummaries | undefined;
   readonly outputIndex: number;
   readonly outputCbor: Uint8Array;
   /** Address, value and datum; any `script_ref` is ignored for `referenceScript`. */
@@ -143,7 +163,7 @@ const ledgerOutputMaterial = ({
       referenceScriptHash: Buffer.from(referenceScript?.hash ?? "", "hex"),
       referenceScriptTotalLength: scriptItem?.bytes.length ?? 0,
       referenceScriptItemCommitment: scriptItem?.commitment ?? Buffer.alloc(0),
-      ...dataSummaries(output, referenceScript?.hash),
+      ...dataSummaries(output, referenceScript?.hash, shared),
     },
   });
 };
@@ -160,13 +180,20 @@ export const buildCanonicalMidgardLedgerOutputMaterial = ({
 }: {
   readonly outputIndex: number;
   readonly outputCbor: Uint8Array;
-}): MidgardLedgerOutputMaterial => {
+}): MidgardLedgerOutputMaterial => canonicalMaterial(outputIndex, outputCbor);
+
+const canonicalMaterial = (
+  outputIndex: number,
+  outputCbor: Uint8Array,
+  shared?: SharedSummaries,
+): MidgardLedgerOutputMaterial => {
   const output = decodeMidgardTxOutput(outputCbor);
   const script = output.script_ref;
   return ledgerOutputMaterial({
     outputIndex,
     outputCbor,
     output,
+    shared,
     referenceScript:
       script === undefined
         ? undefined
@@ -249,7 +276,7 @@ export const buildOpaqueNativeReferenceScriptLedgerOutputMaterial = ({
  * Converts persisted full output material into its compact consensus-ledger
  * value.
  *
- * `decodeMidgardOutRefBytes` is the exact-form gate: it accepts only §5.3's
+ * `decodeMidgardSpendInputItem` is the exact-form gate: it accepts only §5.3's
  * 38-byte fixed-index item and throws on every other shape, which is what these
  * bytes have to be — they are ledger trie keys, the same value on-chain
  * `ledger_outref_key` derives — and the decoded output index is what selects the
@@ -262,9 +289,9 @@ export const buildCanonicalMidgardLedgerEntryOutputMaterial = ({
   readonly outRef: Uint8Array;
   readonly outputCbor: Uint8Array;
 }): MidgardLedgerOutputMaterial => {
-  const decoded = decodeMidgardOutRefBytes(outRef);
+  const decoded = decodeMidgardSpendInputItem(outRef);
   return buildCanonicalMidgardLedgerOutputMaterial({
-    outputIndex: Number(decoded.index),
+    outputIndex: decoded.outputIndex,
     outputCbor,
   });
 };
@@ -277,6 +304,7 @@ const MAX_CACHED_OUTPUT_BYTES = 256;
 /** Reuse pure descriptor construction within one reconstruction or replay batch. */
 export const createCanonicalMidgardLedgerDescriptorResolver = () => {
   const descriptors = new Map<string, Buffer>();
+  const shared: SharedSummaries = new Map();
   let reused = false;
   return ({
     outRef,
@@ -285,7 +313,7 @@ export const createCanonicalMidgardLedgerDescriptorResolver = () => {
     readonly outRef: Uint8Array;
     readonly outputCbor: Uint8Array;
   }): Buffer => {
-    const outputIndex = Number(decodeMidgardOutRefBytes(outRef).index);
+    const { outputIndex } = decodeMidgardSpendInputItem(outRef);
     // Stop allocating keys if a full batch of distinct outputs had no hits.
     const key =
       outputCbor.byteLength <= MAX_CACHED_OUTPUT_BYTES &&
@@ -299,10 +327,11 @@ export const createCanonicalMidgardLedgerDescriptorResolver = () => {
         return Buffer.from(hit);
       }
     }
-    const descriptor = buildCanonicalMidgardLedgerOutputMaterial({
+    const descriptor = canonicalMaterial(
       outputIndex,
       outputCbor,
-    }).descriptorCbor;
+      shared,
+    ).descriptorCbor;
     if (key !== undefined && descriptors.size < MAX_CACHED_OUTPUTS)
       descriptors.set(key, Buffer.from(descriptor));
     return descriptor;
