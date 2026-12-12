@@ -51,7 +51,7 @@ const isKnownKind = (value: number): boolean =>
     (value >= Number(NativeMpfRpcKind.Ready) &&
       value <= Number(NativeMpfRpcKind.ApplyIncremental)) ||
     (value >= Number(NativeMpfRpcKind.ProveWitness) &&
-      value <= Number(NativeMpfRpcKind.Membership)));
+      value <= Number(NativeMpfRpcKind.AdoptRetained)));
 
 const assertKind: (value: number) => asserts value is NativeMpfRpcKind = (
   value,

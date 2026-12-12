@@ -35,11 +35,27 @@ pub(super) struct OwnerDiagnostics {
     pub(super) generated_bytes: u64,
 }
 
+// One ordinary landed-queue pass can persist four successive foreign roots
+// before rebase. Bound all saved retirement buffers to one arena's node cap.
+const MAX_RETAINED_PROMOTIONS: usize = 4;
+
+struct RetainedPromotion {
+    id: [u8; 16],
+    base: Hash,
+    root: Hash,
+    epoch: u64,
+    retired: Vec<Hash>,
+}
+
 pub(super) struct RuntimeOwner {
     pub(super) epoch: [u8; 16],
     pub(super) marker: Option<Hash>,
     pub(super) cache: NodeCache,
     pub(super) generations: HashMap<[u8; 16], RuntimeGeneration>,
+    // One replaceable branch for local replay, outside the canonical worker
+    // generations. It can only be adopted as a side root.
+    pub(super) replay: Option<([u8; 16], RuntimeGeneration)>,
+    retained: Vec<RetainedPromotion>,
     pub(super) next_generation: u64,
     pub(super) pending_db_path: Option<PathBuf>,
     pub(super) kv: Option<KvStore>,
@@ -62,6 +78,8 @@ impl RuntimeOwner {
             marker: None,
             cache: NodeCache::new(0),
             generations: HashMap::new(),
+            replay: None,
+            retained: Vec::new(),
             next_generation: 1,
             pending_db_path: db_path,
             kv: None,
@@ -137,23 +155,88 @@ impl RuntimeOwner {
             return Err("Architecture G fork base root is stale".to_owned());
         }
         let id = self.generation_id()?;
+        let generation = self.generation(base_root);
+        self.generations.insert(id, generation);
+        Ok(id)
+    }
+
+    fn generation(&self, base_root: Hash) -> RuntimeGeneration {
         let working_tree = if self.kv.is_some() {
             Some(WorkingTree::new(base_root))
         } else {
             None
         };
-        self.generations.insert(
-            id,
-            RuntimeGeneration {
-                base_root,
-                arena: None,
-                working_tree,
-                candidate_root: None,
-                generated_bytes: 0,
-                prepared_ids: None,
-            },
-        );
+        RuntimeGeneration {
+            base_root,
+            arena: None,
+            working_tree,
+            candidate_root: None,
+            generated_bytes: 0,
+            prepared_ids: None,
+        }
+    }
+
+    pub(super) fn fork_retained(&mut self, root: Hash) -> Result<[u8; 16], String> {
+        if !self.kv_ref()?.has_root(&root)? {
+            return Err(format!(
+                "RootNotRetained: replay root {} is not retained",
+                hex(&root)
+            ));
+        }
+        let id = self.generation_id()?;
+        self.replay = Some((id, self.generation(root)));
         Ok(id)
+    }
+
+    pub(super) fn adopt_retained(&mut self, id: [u8; 16], root: Hash) -> Result<u64, String> {
+        let Some((active, generation)) = self.replay.as_ref() else {
+            return Err("No retained replay".to_owned());
+        };
+        if id != *active || generation.candidate_root != Some(root) {
+            return Err("Retained replay handle or root is stale".to_owned());
+        }
+        let generation = self.replay.take().unwrap().1;
+        let (parts, retired) = generation.working_tree.unwrap().into_delta()?;
+        let epoch = self.kv_mut()?.retain_delta(
+            generation.base_root,
+            root,
+            &parts.iter().flatten().collect::<Vec<_>>(),
+        )?;
+        // retain_delta returns the current tip for an already-published root.
+        // Only fresh, consecutive reservations extending the marker are usable.
+        let base = generation.base_root;
+        if self.marker == Some(base) {
+            self.retained.clear();
+        }
+        let extends = self
+            .retained
+            .last()
+            .map_or(self.marker == Some(base), |tail| {
+                tail.root == base && tail.epoch + 1 == epoch
+            });
+        let saved = self
+            .retained
+            .iter()
+            .map(|r| r.retired.capacity())
+            .sum::<usize>();
+        if extends
+            && epoch > self.kv_ref()?.tip_epoch()
+            && self.retained.len() < MAX_RETAINED_PROMOTIONS
+            && saved + retired.capacity() <= ABSOLUTE_MAX_ARENA_NODES
+        {
+            self.retained.push(RetainedPromotion {
+                id,
+                base,
+                root,
+                epoch,
+                retired,
+            });
+        } else {
+            self.retained.clear();
+        }
+        self.cache.insert_parts(parts);
+        self.cache.trim();
+        Ok(epoch)
     }
 
     /// Single-shot apply on a freshly forked generation. In KV-backed mode, cold
@@ -255,14 +338,20 @@ impl RuntimeOwner {
     ) -> Result<ApplyOutcome, String> {
         let marker = self.ready_marker()?;
         let stream = parse_event_stream(event_bytes)?;
-        {
-            let generation = self
-                .generations
-                .get(&id)
-                .ok_or_else(|| "Architecture G generation handle is stale".to_owned())?;
-            if marker != generation.base_root {
-                return Err("Architecture G replay log base root is stale".to_owned());
+        let generation = match &mut self.replay {
+            Some((active, generation)) if *active == id => generation,
+            _ => {
+                let generation = self
+                    .generations
+                    .get_mut(&id)
+                    .ok_or_else(|| "Architecture G generation handle is stale".to_owned())?;
+                if marker != generation.base_root {
+                    return Err("Architecture G replay log base root is stale".to_owned());
+                }
+                generation
             }
+        };
+        {
             if !incremental && generation.candidate_root.is_some() {
                 return Err("Architecture G generation has already been applied".to_owned());
             }
@@ -273,8 +362,7 @@ impl RuntimeOwner {
         }
 
         let kv = self.kv.as_ref().unwrap();
-        let base_root = self.generations.get(&id).unwrap().base_root;
-        let generation = self.generations.get_mut(&id).unwrap();
+        let base_root = generation.base_root;
         let apply_res = {
             let tree = generation
                 .working_tree
@@ -314,6 +402,26 @@ impl RuntimeOwner {
         if self.kv.is_none() {
             return Err("Architecture G PromoteEpoch requires KV-backed storage mode".to_owned());
         }
+        if self
+            .retained
+            .first()
+            .is_some_and(|s| s.id == id && s.epoch == requested_epoch)
+        {
+            let last_epoch = self.retained.last().unwrap().epoch;
+            let saved = self.retained.remove(0);
+            let stats = self
+                .kv_mut()?
+                .promote_retained(
+                    saved.base,
+                    saved.root,
+                    saved.epoch,
+                    last_epoch,
+                    &saved.retired,
+                )
+                .inspect_err(|_| self.retained.clear())?;
+            self.finish_promotion(saved.root, &saved.retired, Vec::new());
+            return Ok((saved.root, stats));
+        }
         {
             let generation = self
                 .generations
@@ -343,15 +451,20 @@ impl RuntimeOwner {
             requested_epoch,
         )?;
 
+        self.retained.clear();
+        self.finish_promotion(candidate, &retired_hashes, new_nodes);
+        Ok((candidate, stats))
+    }
+
+    fn finish_promotion(&mut self, candidate: Hash, retired: &[Hash], new_nodes: Vec<Vec<Node>>) {
         // Retained roots can still load their retired nodes from the KV store.
-        for hash in &retired_hashes {
+        for hash in retired {
             self.cache.remove(hash);
         }
         self.cache.insert_parts(new_nodes);
         self.marker = Some(candidate);
         self.generations.clear();
         self.cache.trim();
-        Ok((candidate, stats))
     }
 
     pub(super) fn rewind_to_root(
@@ -366,6 +479,7 @@ impl RuntimeOwner {
         let tip_epoch = self
             .kv_mut()?
             .rewind_to_root(target_root, expected_root, recovery)?;
+        self.retained.clear();
         self.marker = Some(target_root);
         self.cache.trim();
         Ok(tip_epoch)
@@ -500,6 +614,7 @@ impl RuntimeOwner {
             self.cache.insert(node);
         }
         if move_marker {
+            self.retained.clear();
             self.marker = Some(root);
         }
         self.cache.trim();
@@ -515,10 +630,13 @@ impl RuntimeOwner {
         id: [u8; 16],
     ) -> Result<(Hash, Hash, Vec<Vec<u8>>), String> {
         self.ready_marker()?;
-        let generation = self
-            .generations
-            .get_mut(&id)
-            .ok_or_else(|| "Architecture G generation handle is stale".to_owned())?;
+        let generation = match &mut self.replay {
+            Some((active, generation)) if *active == id => generation,
+            _ => self
+                .generations
+                .get_mut(&id)
+                .ok_or_else(|| "Architecture G generation handle is stale".to_owned())?,
+        };
         let candidate = generation
             .candidate_root
             .ok_or_else(|| "Architecture G generation has not been applied".to_owned())?;

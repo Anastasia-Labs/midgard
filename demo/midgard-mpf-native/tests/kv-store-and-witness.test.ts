@@ -2,7 +2,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
   encodeNativeMpfEventLog,
@@ -10,10 +10,12 @@ import {
   hashRecoveryId,
   inspectNativeKvRoot,
   NATIVE_MPF_EMPTY_ROOT,
+  NATIVE_MPF_OWNER_DEFAULT_CAPS,
   NativeKvClient,
   type NativeMpfEventOp,
   NativeMpfMutationRefused,
   NativeMpfRootNotRetained,
+  NativeMpfRpcKind as Kind,
   rpcReadMembership,
   type StoredNode,
 } from "../src/index.js";
@@ -70,6 +72,29 @@ describe("NativeKvClient, Epoch GC, Witnesses, and Rayon PHAS", () => {
     const reopened = await NativeKvClient.open({ dbPath });
     clients.push(reopened);
     expect(await reopened.durableRoot()).toBe(NATIVE_MPF_EMPTY_ROOT);
+  });
+
+  it("allows database recovery to use the request timeout before HelloAck", async () => {
+    const dbPath = await makeTempDir();
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      const client = await NativeKvClient.open({
+        dbPath,
+        initialRoot: NATIVE_MPF_EMPTY_ROOT,
+        onChildSpawnForTests: () => {
+          // Cross the ordinary worker handshake deadline before the first reply.
+          queueMicrotask(() => {
+            vi.advanceTimersByTime(
+              NATIVE_MPF_OWNER_DEFAULT_CAPS.handshakeTimeoutMs + 1,
+            );
+          });
+        },
+      });
+      clients.push(client);
+      expect(await client.durableRoot()).toBe(NATIVE_MPF_EMPTY_ROOT);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("splits snapshot outputs and adoption across frames without publishing an incomplete root", async () => {
@@ -309,6 +334,76 @@ describe("NativeKvClient, Epoch GC, Witnesses, and Rayon PHAS", () => {
         { key: kvKey(3), value: kvVal(3) },
       ]),
     );
+  });
+
+  it("refuses stale or malformed side adoption and never promotes a replay handle", async () => {
+    const base = NATIVE_MPF_EMPTY_ROOT;
+    const client = await NativeKvClient.open({
+      dbPath: await makeTempDir(),
+      initialRoot: base,
+    });
+    clients.push(client);
+    const { rpc } = client;
+    const fork = async (baseRoot: string = base) => {
+      const frame = await rpc.request(
+        Kind.ForkRetained,
+        Buffer.from(baseRoot, "hex"),
+        Kind.Forked,
+      );
+      return {
+        baseRoot,
+        ownerEpoch: rpc.epoch,
+        generationId: frame.payload.subarray(0, 16),
+      };
+    };
+    const adopt = (payload: Uint8Array) =>
+      rpc.request(Kind.AdoptRetained, payload, Kind.RootAdopted);
+    await expect(
+      rpc.request(Kind.ForkRetained, Buffer.alloc(32, 1), Kind.Forked),
+    ).rejects.toThrow(/RootNotRetained/);
+    const stale = await fork();
+    const handle = await fork();
+    const log = encodeNativeMpfEventLog(base, [
+      [{ type: "insert", key: kvKey(1), value: kvVal(1) }],
+    ]);
+    await expect(client.applyEvents(stale, log)).rejects.toThrow(/stale/);
+    const { candidateRoot } = await client.applyEvents(handle, log);
+    const root = Buffer.from(candidateRoot, "hex");
+    await expect(client.promoteEpoch(handle)).rejects.toThrow(/stale/);
+    await expect(adopt(handle.generationId)).rejects.toThrow(
+      /Invalid retained/,
+    );
+    await expect(
+      adopt(Buffer.concat([stale.generationId, root])),
+    ).rejects.toThrow(/stale/);
+    await expect(
+      adopt(Buffer.concat([handle.generationId, Buffer.alloc(32)])),
+    ).rejects.toThrow(/stale/);
+    expect(await client.hasRoot(candidateRoot)).toBe(false);
+    await adopt(Buffer.concat([handle.generationId, root]));
+    expect(await client.hasRoot(candidateRoot)).toBe(true);
+    await expect(client.promoteEpoch(handle)).rejects.toThrow(/stale/);
+    expect(await client.durableRoot()).toBe(base);
+
+    // Collection can drop a detached base between apply and adoption.
+    const child = await fork(candidateRoot);
+    const next = await client.applyEvents(
+      child,
+      encodeNativeMpfEventLog(candidateRoot, [
+        [{ type: "insert", key: kvKey(2), value: kvVal(2) }],
+      ]),
+    );
+    await client.retainRoots([base]);
+    await expect(
+      adopt(
+        Buffer.concat([
+          child.generationId,
+          Buffer.from(next.candidateRoot, "hex"),
+        ]),
+      ),
+    ).rejects.toThrow(/RootNotRetained/);
+    expect(await client.hasRoot(next.candidateRoot)).toBe(false);
+    expect(await client.durableRoot()).toBe(base);
   });
 
   it("handles Epoch GC resurrection, rewind receipts, and retainRoots", async () => {

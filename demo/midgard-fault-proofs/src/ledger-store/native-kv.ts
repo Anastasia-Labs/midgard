@@ -221,7 +221,7 @@ export const openNativeKvLedgerStore = (
       steps: readonly (readonly LedgerMutation[])[],
     ): Promise<{ readonly ledger: Ledger; readonly roots: readonly string[] }> {
       if (steps.length === 0) return { ledger: this, roots: [] };
-      const { eventOps, outputs } = encodeStepOps(steps);
+      const { eventOps, outputs } = await encodeStepOps(steps);
       let totalOps = 0;
       for (const ops of eventOps) totalOps += ops.length;
       if (totalOps === 0) {

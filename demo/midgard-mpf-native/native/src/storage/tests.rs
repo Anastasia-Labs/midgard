@@ -531,6 +531,73 @@ fn incremental_apply_rolls_back_failed_chunk_and_promotes_exact_delta() {
 }
 
 #[test]
+fn completing_a_retained_delta_reuses_the_reserved_epoch_and_preserves_linear_gc() {
+    let dir = TempDir::new("promote-retained");
+    let mut kv = KvStore::open(dir.path(), 4 * 1024 * 1024).unwrap();
+    kv.ensure_durable_root(EMPTY_ROOT).unwrap();
+    let mut cache = NodeCache::new(4 * 1024 * 1024);
+    let insert = |i| Op::Insert {
+        key: key_of(i),
+        value: val_of(i, 1),
+    };
+    let delete = |i| Op::Delete { key: key_of(i) };
+    apply_and_promote(&mut kv, &mut cache, &[(0..30).map(insert).collect()]);
+    let (base, _, _) = apply_and_promote(&mut kv, &mut cache, &[vec![delete(0), delete(1)]]);
+    // Key 0 reuses a hash which the previous canonical epoch retired.
+    let mut tree = WorkingTree::new(base);
+    let (roots, _, _) = tree
+        .apply_events_kv(&[vec![insert(0)]], &mut cache, &kv, false)
+        .unwrap();
+    let root = roots[0];
+    let (nodes, retired) = tree.extract_delta().unwrap();
+    let epoch = kv.retain_delta(base, root, &nodes).unwrap();
+    let mut tree = WorkingTree::new(root);
+    // A later reservation also resurrects a retired key. It must stay readable
+    // when the first promotion commits and the owner restarts mid-prefix.
+    let (roots, _, _) = tree
+        .apply_events_kv(&[vec![insert(1), insert(31)]], &mut cache, &kv, false)
+        .unwrap();
+    let next_root = roots[0];
+    let (nodes, next_retired) = tree.extract_delta().unwrap();
+    let last = kv.retain_delta(root, next_root, &nodes).unwrap();
+    assert_eq!(last, epoch + 1);
+    assert!(kv
+        .promote_retained(root, next_root, last, last, &next_retired)
+        .is_err());
+    assert!(kv
+        .promote_retained(base, root, epoch, epoch, &retired)
+        .is_err());
+    assert!(kv
+        .promote_retained(base, root, epoch - 1, last, &retired)
+        .is_err());
+    assert!(kv
+        .promote_retained(EMPTY_ROOT, root, epoch, last, &retired)
+        .is_err());
+    assert_eq!(kv.durable_root(), Some(base));
+    let stats = kv
+        .promote_retained(base, root, epoch, last, &retired)
+        .unwrap();
+    assert_eq!(stats.written_nodes, 0);
+    assert_eq!(stats.retired_nodes as usize, retired.len());
+    assert_eq!(kv.tip_epoch(), epoch);
+    assert_eq!(kv.next_epoch(), last + 1);
+    assert_eq!(
+        kv.read_all_epochs().unwrap()[&epoch].kind,
+        super::EPOCH_KIND_PROMOTED
+    );
+    drop(kv);
+    let mut kv = KvStore::open(dir.path(), 4 * 1024 * 1024).unwrap();
+    assert_eq!(kv.durable_root(), Some(root));
+    assert_eq!(kv.next_epoch(), last + 1);
+    assert_closure_intact(&kv, next_root);
+    kv.promote_retained(root, next_root, last, last, &next_retired)
+        .unwrap();
+    kv.prune_before_epoch(last).unwrap();
+    let live = assert_closure_intact(&kv, next_root);
+    assert_eq!(kv.stats().unwrap().node_count as usize, live.len());
+}
+
+#[test]
 fn epoch_gc_protects_resurrected_content_addressed_nodes_and_reclaims_truly_dead_ones() {
     let dir = TempDir::new("resurrect");
     let mut kv = KvStore::open(dir.path(), 4 * 1024 * 1024).unwrap();
@@ -1092,7 +1159,9 @@ fn a_resurrection_on_a_rolled_back_fork_does_not_pin_the_original_forever() {
     let mut kv = KvStore::open(dir.path(), 4 * 1024 * 1024).unwrap();
     kv.ensure_durable_root(EMPTY_ROOT).unwrap();
     let mut cache = NodeCache::new(0);
-    let (a, _, _) = apply_and_promote(
+    let key = fixture_key(1);
+    kv.put_utxos(&[(key.clone(), vec![11])]).unwrap();
+    let (a, _, epoch_a) = apply_and_promote(
         &mut kv,
         &mut cache,
         &[vec![fixture_insert(0), fixture_insert(1)]],
@@ -1104,6 +1173,7 @@ fn a_resurrection_on_a_rolled_back_fork_does_not_pin_the_original_forever() {
             key: fixture_key(1),
         }]],
     );
+    kv.put_utxos(&[(key.clone(), vec![11])]).unwrap();
     apply_and_promote(
         &mut kv,
         &mut cache,
@@ -1112,7 +1182,17 @@ fn a_resurrection_on_a_rolled_back_fork_does_not_pin_the_original_forever() {
     kv.rewind_to_root(b, None, None).unwrap();
     kv.retain_roots(&HashSet::from([a, b])).unwrap();
     assert_closure_intact(&kv, a);
+    // The key only survives in A. A later stamp would make the ordinary
+    // prefix collector treat it as a live resurrection when A ages out.
+    let raw = kv.utxos.get(&key).unwrap().unwrap();
+    assert_eq!(
+        decode_stored_utxo(&raw).unwrap(),
+        (epoch_a, [11].as_slice())
+    );
+    drop(kv);
+    let mut kv = KvStore::open(dir.path(), 4 * 1024 * 1024).unwrap();
     kv.retain_roots(&HashSet::from([b])).unwrap();
+    assert!(!kv.utxos.contains_key(&key).unwrap());
     assert_eq!(
         kv.list_all_node_hashes().unwrap(),
         assert_closure_intact(&kv, b)

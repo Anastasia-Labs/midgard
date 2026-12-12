@@ -26,6 +26,7 @@ export type {
 } from "./ledger.js";
 export { createMemoryLedgerStorage } from "./memory.js";
 export { ledgerAt, ledgerProof, ledgerReads, ledgerTrie } from "./read.js";
+export { createRetainedReplay } from "./retained-replay.js";
 export type {
   LedgerStorage,
   LedgerStorageChange,

@@ -29,16 +29,19 @@ fn recovery_meta_key(recovery_id: &Hash) -> Vec<u8> {
 }
 
 impl KvStore {
-    /// Collects all node hashes reachable from `roots` by traversing the KV store.
-    /// Used only in rare discontinuity / side-root GC paths (never on the normal
-    /// linear-epoch hot path).
-    pub(crate) fn reachable_from_roots(&self, roots: &[Hash]) -> Result<HashSet<Hash>, String> {
-        let mut reachable = HashSet::new();
-        let mut pending: Vec<Hash> = roots.iter().copied().filter(|r| *r != EMPTY_ROOT).collect();
-        while let Some(hash) = pending.pop() {
-            if !reachable.insert(hash) {
+    /// Visit the newest surviving root first. The first visit to a node
+    /// supplies the last epoch in which it is known to be live.
+    fn reachable_epochs(
+        &self,
+        mut pending: Vec<(u64, Hash)>,
+    ) -> Result<HashMap<Hash, u64>, String> {
+        pending.sort_unstable();
+        let mut live = HashMap::new();
+        while let Some((epoch, hash)) = pending.pop() {
+            if hash == EMPTY_ROOT || live.contains_key(&hash) {
                 continue;
             }
+            live.insert(hash, epoch);
             let node = self.get_node(&hash)?.ok_or_else(|| {
                 format!(
                     "LedgerNodeMissing: missing node {} under retained root",
@@ -46,14 +49,10 @@ impl KvStore {
                 )
             })?;
             if let Node::Branch { children, .. } = node {
-                for child in children.iter().flatten() {
-                    if !reachable.contains(child) {
-                        pending.push(*child);
-                    }
-                }
+                pending.extend(children.iter().flatten().map(|child| (epoch, *child)));
             }
         }
-        Ok(reachable)
+        Ok(live)
     }
 
     fn delete_batched(
@@ -183,7 +182,6 @@ impl KvStore {
                 encode_epoch_value(EpochEntry {
                     kind: EPOCH_KIND_ADOPTED,
                     root: target_root,
-                    rewind_target_epoch: 0,
                 }),
             );
             batch.insert(
@@ -263,7 +261,6 @@ impl KvStore {
                 encode_epoch_value(EpochEntry {
                     kind: EPOCH_KIND_REWIND,
                     root: target_root,
-                    rewind_target_epoch: target_epoch,
                 }),
             );
         }
@@ -313,7 +310,7 @@ impl KvStore {
                 && (!canonical || entry.latest_epoch >= min_epoch)
                 && requested.is_none_or(|set| set.contains(&root));
             if keep {
-                survivors.push(root);
+                survivors.push((entry.latest_epoch, root));
                 has_side |= !canonical;
             } else {
                 dropped_roots.push(root);
@@ -326,14 +323,6 @@ impl KvStore {
             .values()
             .skip(1)
             .any(|e| e.kind == EPOCH_KIND_ADOPTED);
-        // A surviving hash may carry the write epoch of a rolled-back
-        // promotion. Until the retention window passes that fork, a later
-        // prefix prune cannot use its timestamp to infer resurrection.
-        let rewind_target = epochs
-            .values()
-            .filter(|e| e.kind == EPOCH_KIND_REWIND)
-            .map(|e| e.rewind_target_epoch)
-            .max();
         let mut first = None;
         let mut gap = false;
         let mut dropped = 0;
@@ -358,7 +347,7 @@ impl KvStore {
                 batch.remove(&self.epochs, encode_epoch_key(epoch));
             } else if first.is_none() {
                 first = Some(epoch);
-            } else if gap || Some(epoch) == rewind_target {
+            } else if gap {
                 // Mark the discontinuity for future prefix prunes.
                 exact = true;
                 batch.insert(
@@ -394,16 +383,26 @@ impl KvStore {
         if exact {
             // A node can outlive its creation epoch through several overlapping
             // roots. Compare against the actual stored keys, not a birth index.
-            let live = self.reachable_from_roots(&survivors)?;
+            let live = self.reachable_epochs(survivors)?;
             for item in self.nodes.iter() {
                 let (key, raw) = item.into_inner().map_err(|e| fjall_err("prune nodes", e))?;
                 let hash: Hash = key.as_ref().try_into().map_err(|_| "Invalid node key")?;
-                if !live.contains(&hash) {
+                if let Some(&latest) = live.get(&hash) {
+                    if read_last_written_epoch(&raw)? <= latest {
+                        continue;
+                    }
+                    // An abandoned fork rewrote this hash. Restore the stamp
+                    // with the metadata so the next prefix collection can
+                    // use ordinary retirements, even after a crash.
+                    let mut repaired = raw.to_vec();
+                    repaired[..8].copy_from_slice(&latest.to_le_bytes());
+                    batch.insert(&self.nodes, hash, repaired);
+                } else {
                     deleted_hashes.push(hash);
-                    if track_outputs {
-                        if let Some((_, key)) = decode_leaf_epoch_and_key(raw.as_ref())? {
-                            outputs.insert(key.to_vec(), OutputGc::Exact(None));
-                        }
+                }
+                if track_outputs {
+                    if let Some((_, key)) = decode_leaf_epoch_and_key(&raw)? {
+                        outputs.insert(key.to_vec(), OutputGc::Exact(None));
                     }
                 }
             }
@@ -417,10 +416,10 @@ impl KvStore {
                         .into_inner()
                         .map_err(|e| fjall_err("prune leaf epochs", e))?;
                     let hash: Hash = key.as_ref().try_into().map_err(|_| "Invalid node key")?;
-                    if !live.contains(&hash) {
+                    let Some(&epoch) = live.get(&hash) else {
                         continue;
-                    }
-                    if let Some((epoch, key)) = decode_leaf_epoch_and_key(raw.as_ref())? {
+                    };
+                    if let Some((_, key)) = decode_leaf_epoch_and_key(raw.as_ref())? {
                         if let Some(OutputGc::Exact(latest)) = outputs.get_mut(key) {
                             *latest = Some(latest.map_or(epoch, |e| e.max(epoch)));
                         }

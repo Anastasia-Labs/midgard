@@ -4,6 +4,7 @@
  * and outputs stay in memory (an overlay) until `LedgerStore.persist`.
  */
 import {
+  NATIVE_MPF_OWNER_DEFAULT_CAPS,
   NativeMpfClosureIncomplete,
   type NativeMpfEventOp,
   NativeMpfMutationRefused,
@@ -13,6 +14,7 @@ import { type LedgerEntry } from "../ledger-at.js";
 import {
   EMPTY_LEDGER_ROOT,
   encodeStepOps,
+  heldInTrie,
   keyPath,
   LedgerTrieStore,
   loadTrie,
@@ -178,12 +180,19 @@ export class LedgerValue implements Ledger {
     return found.map((node) => node ?? fetched[next++]);
   };
 
+  /** The owner stores nodes before SQL publishes the replay's outputs. */
+  protected get outputOverlay(): Overlay | undefined {
+    return this.overlay;
+  }
+
   /** Outputs of this ledger's lineage: overlay first, then the source. */
   readonly readOutputs = async (
     outRefs: readonly OutRefHex[],
   ): Promise<(Buffer | undefined)[]> => {
     await this.beforeAccess();
-    const found = outRefs.map((outRef) => overlayOutput(this.overlay, outRef));
+    const found = outRefs.map((outRef) =>
+      overlayOutput(this.outputOverlay, outRef),
+    );
     const missing = outRefs.filter((_, index) => found[index] === undefined);
     if (missing.length === 0) return found;
     const fetched = await this.source.outputs(missing);
@@ -254,31 +263,25 @@ export class LedgerValue implements Ledger {
       this.overlay === undefined &&
       this.source.readMembership !== undefined
     ) {
-      const flags = await this.source.readMembership(
-        this.root,
-        uniqueEntries.map(([, key]) => key),
-      );
-      return uniqueEntries.filter((_, i) => flags[i] === 1).map(([hex]) => hex);
-    }
-    const inflight = new Map<NodeHash, Promise<StoredNode | undefined>>();
-    const readNodeDedup = (hash: NodeHash): Promise<StoredNode | undefined> => {
-      let pending = inflight.get(hash);
-      if (pending === undefined) {
-        pending = this.readNode(hash);
-        inflight.set(hash, pending);
+      // A rebase can ask about the combined outputs of several blocks.
+      const held: OutRefHex[] = [];
+      const limit = NATIVE_MPF_OWNER_DEFAULT_CAPS.maxOps;
+      for (let i = 0; i < uniqueEntries.length; i += limit) {
+        const chunk =
+          uniqueEntries.length <= limit
+            ? uniqueEntries
+            : uniqueEntries.slice(i, i + limit);
+        const flags = await this.source.readMembership(
+          this.root,
+          chunk.map(([, key]) => key),
+        );
+        for (let j = 0; j < chunk.length; j++) {
+          if (flags[j] === 1) held.push(chunk[j]![0]);
+        }
       }
-      return pending;
-    };
-    const store = new LedgerTrieStore(readNodeDedup);
-    const trie = await loadTrie(store, this.root);
-    const leaves = await Promise.all(
-      uniqueEntries.map(([, key]) => trie.get(key)),
-    );
-    const held: OutRefHex[] = [];
-    for (let index = 0; index < uniqueEntries.length; index += 1) {
-      if (leaves[index] !== undefined) held.push(uniqueEntries[index]![0]);
+      return held;
     }
-    return held;
+    return heldInTrie(this.root, this.readNode, uniqueEntries);
   }
 
   protected async findRefusedIndex(
@@ -316,7 +319,7 @@ export class LedgerValue implements Ledger {
     );
   }
 
-  private async mapNativeApplyError(
+  protected async mapNativeApplyError(
     error: unknown,
     mutations: readonly LedgerMutation[],
   ): Promise<never> {
@@ -337,7 +340,7 @@ export class LedgerValue implements Ledger {
   ): Promise<{ readonly ledger: Ledger; readonly roots: readonly string[] }> {
     if (steps.length === 0) return { ledger: this, roots: [] };
     if (this.engine?.applyEvents !== undefined) {
-      const { eventOps, outputs } = encodeStepOps(steps);
+      const { eventOps, outputs } = await encodeStepOps(steps);
       try {
         const result = await this.engine.applyEvents(
           this.root,
@@ -365,7 +368,7 @@ export class LedgerValue implements Ledger {
   async apply(mutations: readonly LedgerMutation[]): Promise<Ledger> {
     if (this.engine !== undefined) {
       if (mutations.length === 0) return this;
-      const { eventOps, outputs } = encodeStepOps([mutations]);
+      const { eventOps, outputs } = await encodeStepOps([mutations]);
       try {
         const result = await this.engine.apply(
           this.root,

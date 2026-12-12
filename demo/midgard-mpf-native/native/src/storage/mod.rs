@@ -75,8 +75,6 @@ pub struct StoreStats {
 pub(crate) struct EpochEntry {
     pub(crate) kind: u8,
     pub(crate) root: Hash,
-    /// For `EPOCH_KIND_REWIND`: the epoch of the target root that was rewound to.
-    pub(crate) rewind_target_epoch: u64,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -105,42 +103,20 @@ fn fjall_err(context: &str, error: impl std::fmt::Display) -> String {
     format!("Native MPF KV {context} failed: {error}")
 }
 
-fn encode_epoch_value(entry: EpochEntry) -> Vec<u8> {
-    if entry.kind == EPOCH_KIND_REWIND {
-        let mut out = Vec::with_capacity(41);
-        out.push(entry.kind);
-        out.extend_from_slice(&entry.root);
-        out.extend_from_slice(&entry.rewind_target_epoch.to_le_bytes());
-        out
-    } else {
-        let mut out = Vec::with_capacity(33);
-        out.push(entry.kind);
-        out.extend_from_slice(&entry.root);
-        out
-    }
+fn encode_epoch_value(entry: EpochEntry) -> [u8; 33] {
+    let mut out = [0; 33];
+    out[0] = entry.kind;
+    out[1..].copy_from_slice(&entry.root);
+    out
 }
 
 fn decode_epoch_value(bytes: &[u8]) -> Result<EpochEntry, String> {
-    if bytes.len() < 33 {
-        return Err("KV epoch entry is truncated".to_owned());
+    if bytes.len() != 33 {
+        return Err("KV epoch entry length is invalid".to_owned());
     }
-    let kind = bytes[0];
-    let root: Hash = bytes[1..33].try_into().unwrap();
-    let rewind_target_epoch = if kind == EPOCH_KIND_REWIND {
-        if bytes.len() != 41 {
-            return Err("KV rewind epoch entry length is invalid".to_owned());
-        }
-        u64::from_le_bytes(bytes[33..41].try_into().unwrap())
-    } else {
-        if bytes.len() != 33 {
-            return Err("KV epoch entry length is invalid".to_owned());
-        }
-        0
-    };
     Ok(EpochEntry {
-        kind,
-        root,
-        rewind_target_epoch,
+        kind: bytes[0],
+        root: bytes[1..].try_into().unwrap(),
     })
 }
 
@@ -444,7 +420,6 @@ impl KvStore {
         retired_hashes: &[Hash],
         requested_epoch: u64,
     ) -> Result<PromoteStats, String> {
-        let started_at = Instant::now();
         if let Some(current) = self.durable_root {
             if current != base_root {
                 return Err(format!(
@@ -465,10 +440,157 @@ impl KvStore {
             }
             requested_epoch
         };
+        self.commit_generated(candidate_root, new_nodes, retired_hashes, epoch)
+    }
+
+    /// Finish the oldest retained delta at its reserved epoch. Its nodes and
+    /// any resurrected leaves already carry this epoch from generated_batch.
+    pub(crate) fn promote_retained(
+        &mut self,
+        base: Hash,
+        root: Hash,
+        epoch: u64,
+        last_epoch: u64,
+        retired: &[Hash],
+    ) -> Result<PromoteStats, String> {
+        if self.durable_root != Some(base)
+            || epoch <= self.tip_epoch
+            || self.next_epoch != last_epoch + 1
+            || !self
+                .root_entry(&root)?
+                .is_some_and(|entry| entry.flags == ROOT_FLAG_SIDE && entry.latest_epoch == epoch)
+        {
+            return Err("Retained replay is stale".to_owned());
+        }
+        self.commit_generated(root, &[] as &[Node], retired, epoch)
+    }
+
+    fn commit_generated(
+        &mut self,
+        candidate_root: Hash,
+        new_nodes: &[impl std::borrow::Borrow<Node> + Sync],
+        retired_hashes: &[Hash],
+        epoch: u64,
+    ) -> Result<PromoteStats, String> {
+        let started_at = Instant::now();
+        // A later side root may already have reserved the next epoch.
+        let next_epoch = epoch
+            .checked_add(1)
+            .ok_or_else(|| "KV epoch counter overflow".to_owned())?
+            .max(self.next_epoch);
+
+        let retired_chunks: Vec<([u8; 12], fjall::UserValue)> =
+            if retired_hashes.len() >= HASH_CHUNK_LEN {
+                retired_hashes
+                    .par_chunks(HASH_CHUNK_LEN)
+                    .enumerate()
+                    .map(|(chunk_idx, chunk)| {
+                        (
+                            encode_epoch_chunk_key(epoch, chunk_idx as u32),
+                            fjall::UserValue::from(encode_hash_chunk(chunk)),
+                        )
+                    })
+                    .collect()
+            } else {
+                retired_hashes
+                    .chunks(HASH_CHUNK_LEN)
+                    .enumerate()
+                    .map(|(chunk_idx, chunk)| {
+                        (
+                            encode_epoch_chunk_key(epoch, chunk_idx as u32),
+                            fjall::UserValue::from(encode_hash_chunk(chunk)),
+                        )
+                    })
+                    .collect()
+            };
+
+        let written_nodes = u32::try_from(new_nodes.len())
+            .map_err(|_| "KV promote_epoch written node count overflow".to_owned())?;
+        let retired_nodes = u32::try_from(retired_hashes.len())
+            .map_err(|_| "KV promote_epoch retired node count overflow".to_owned())?;
+
+        let mut batch = self.generated_batch(new_nodes, epoch, retired_chunks.len())?;
+        for (key, val) in retired_chunks {
+            batch.insert(&self.retired_by_epoch, key, val);
+        }
+        batch.insert(
+            &self.epochs,
+            encode_epoch_key(epoch),
+            encode_epoch_value(EpochEntry {
+                kind: EPOCH_KIND_PROMOTED,
+                root: candidate_root,
+            }),
+        );
+        if candidate_root != EMPTY_ROOT {
+            batch.insert(
+                &self.roots,
+                candidate_root.as_slice(),
+                encode_root_value(RootEntry {
+                    flags: ROOT_FLAG_CANONICAL,
+                    latest_epoch: epoch,
+                }),
+            );
+        }
+        batch.insert(&self.meta, META_DURABLE_ROOT, candidate_root);
+        batch.insert(&self.meta, META_TIP_EPOCH, epoch.to_le_bytes());
+        batch.insert(&self.meta, META_NEXT_EPOCH, next_epoch.to_le_bytes());
+        batch.commit().map_err(|e| fjall_err("promote_epoch", e))?;
+
+        self.durable_root = Some(candidate_root);
+        self.tip_epoch = epoch;
+        self.next_epoch = next_epoch;
+
+        let duration_ns = u64::try_from(started_at.elapsed().as_nanos()).unwrap_or(u64::MAX);
+        Ok(PromoteStats {
+            epoch,
+            written_nodes,
+            retired_nodes,
+            duration_ns,
+        })
+    }
+
+    /// WorkingTree emits every newly reachable node. Unlike a snapshot page,
+    /// this delta needs no store-wide closure check while its base is retained.
+    pub(crate) fn retain_delta(
+        &mut self,
+        base: Hash,
+        root: Hash,
+        nodes: &[impl std::borrow::Borrow<Node> + Sync],
+    ) -> Result<u64, String> {
+        if self.has_root(&root)? {
+            return Ok(self.tip_epoch);
+        }
+        if !self.has_root(&base)? {
+            return Err(format!(
+                "RootNotRetained: replay base {} was dropped",
+                crate::hex(&base)
+            ));
+        }
+        let epoch = self.next_epoch;
         let next_epoch = epoch
             .checked_add(1)
             .ok_or_else(|| "KV epoch counter overflow".to_owned())?;
+        let mut batch = self.generated_batch(nodes, epoch, 0)?;
+        batch.insert(
+            &self.roots,
+            root.as_slice(),
+            encode_root_value(RootEntry {
+                flags: ROOT_FLAG_SIDE,
+                latest_epoch: epoch,
+            }),
+        );
+        batch.insert(&self.meta, META_NEXT_EPOCH, next_epoch.to_le_bytes());
+        batch.commit().map_err(|e| fjall_err("retain_delta", e))?;
+        self.next_epoch = next_epoch;
+        Ok(epoch)
+    }
 
+    fn generated_batch(
+        &self,
+        new_nodes: &[impl std::borrow::Borrow<Node> + Sync],
+        epoch: u64,
+        extra: usize,
+    ) -> Result<fjall::OwnedWriteBatch, String> {
         // Parallel binary encoding straight into zero-copy fjall::Slice values,
         // sorted by hash for cache-friendly sequential skiplist insertion.
         let mut encoded: Vec<(fjall::UserKey, fjall::UserValue)> = if new_nodes.len() >= 128 {
@@ -497,36 +619,6 @@ impl KvStore {
         if encoded.len() >= 128 {
             encoded.par_sort_unstable_by(|a, b| a.0.cmp(&b.0));
         }
-
-        let retired_chunks: Vec<([u8; 12], fjall::UserValue)> =
-            if retired_hashes.len() >= HASH_CHUNK_LEN {
-                retired_hashes
-                    .par_chunks(HASH_CHUNK_LEN)
-                    .enumerate()
-                    .map(|(chunk_idx, chunk)| {
-                        (
-                            encode_epoch_chunk_key(epoch, chunk_idx as u32),
-                            fjall::UserValue::from(encode_hash_chunk(chunk)),
-                        )
-                    })
-                    .collect()
-            } else {
-                retired_hashes
-                    .chunks(HASH_CHUNK_LEN)
-                    .enumerate()
-                    .map(|(chunk_idx, chunk)| {
-                        (
-                            encode_epoch_chunk_key(epoch, chunk_idx as u32),
-                            fjall::UserValue::from(encode_hash_chunk(chunk)),
-                        )
-                    })
-                    .collect()
-            };
-
-        let written_nodes = u32::try_from(encoded.len())
-            .map_err(|_| "KV promote_epoch written node count overflow".to_owned())?;
-        let retired_nodes = u32::try_from(retired_hashes.len())
-            .map_err(|_| "KV promote_epoch retired node count overflow".to_owned())?;
 
         // When UTxO payloads are managed inside `self.utxos`, advance the
         // epoch header on any surviving UTxO whose leaf was rewritten at `epoch`
@@ -577,7 +669,7 @@ impl KvStore {
                 Vec::new()
             };
 
-        let batch_cap = encoded.len() + retired_chunks.len() + utxo_epoch_bumps.len() + 8;
+        let batch_cap = encoded.len() + extra + utxo_epoch_bumps.len() + 8;
         let mut batch = fjall::OwnedWriteBatch::with_capacity(self.db.clone(), batch_cap)
             .durability(Some(PersistMode::SyncData));
         for (key, val) in encoded {
@@ -586,44 +678,7 @@ impl KvStore {
         for (key, val) in utxo_epoch_bumps {
             batch.insert(&self.utxos, key, val);
         }
-        for (key, val) in retired_chunks {
-            batch.insert(&self.retired_by_epoch, key, val);
-        }
-        batch.insert(
-            &self.epochs,
-            encode_epoch_key(epoch),
-            encode_epoch_value(EpochEntry {
-                kind: EPOCH_KIND_PROMOTED,
-                root: candidate_root,
-                rewind_target_epoch: 0,
-            }),
-        );
-        if candidate_root != EMPTY_ROOT {
-            batch.insert(
-                &self.roots,
-                candidate_root.as_slice(),
-                encode_root_value(RootEntry {
-                    flags: ROOT_FLAG_CANONICAL,
-                    latest_epoch: epoch,
-                }),
-            );
-        }
-        batch.insert(&self.meta, META_DURABLE_ROOT, candidate_root);
-        batch.insert(&self.meta, META_TIP_EPOCH, epoch.to_le_bytes());
-        batch.insert(&self.meta, META_NEXT_EPOCH, next_epoch.to_le_bytes());
-        batch.commit().map_err(|e| fjall_err("promote_epoch", e))?;
-
-        self.durable_root = Some(candidate_root);
-        self.tip_epoch = epoch;
-        self.next_epoch = next_epoch;
-
-        let duration_ns = u64::try_from(started_at.elapsed().as_nanos()).unwrap_or(u64::MAX);
-        Ok(PromoteStats {
-            epoch,
-            written_nodes,
-            retired_nodes,
-            duration_ns,
-        })
+        Ok(batch)
     }
 
     /// Persists a root from caller-supplied binary nodes (and optional UTxO
@@ -758,7 +813,6 @@ impl KvStore {
                 encode_epoch_value(EpochEntry {
                     kind: EPOCH_KIND_ADOPTED,
                     root,
-                    rewind_target_epoch: 0,
                 }),
             );
             if root != EMPTY_ROOT {

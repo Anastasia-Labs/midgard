@@ -80,6 +80,8 @@ export const enum NativeMpfRpcKind {
   AdoptRootChunk = 49,
   ReadMembership = 50,
   Membership = 51,
+  ForkRetained = 52,
+  AdoptRetained = 53,
 }
 
 export type NativeMpfRpcFrame = {

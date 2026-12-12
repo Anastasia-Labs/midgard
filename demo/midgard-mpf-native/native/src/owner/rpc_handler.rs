@@ -106,9 +106,30 @@ pub(super) fn handle_rpc_frame(
                 count.to_le_bytes().to_vec(),
             )?;
         }
-        RpcKind::Fork => {
+        RpcKind::AdoptRetained => {
+            if frame.payload.len() != 48 {
+                return Err("Invalid retained adoption".to_owned());
+            }
+            let id = read_id(&frame.payload[..16], "replay id")?;
+            let root = read_hash(&frame.payload[16..], "replay root")?;
+            let epoch = owner.adopt_retained(id, root)?;
+            let mut payload = root.to_vec();
+            payload.extend_from_slice(&epoch.to_le_bytes());
+            send_rpc(
+                writer,
+                owner.epoch,
+                frame.request_id,
+                RpcKind::RootAdopted,
+                payload,
+            )?;
+        }
+        RpcKind::Fork | RpcKind::ForkRetained => {
             let base_root = read_hash(&frame.payload, "fork base root")?;
-            let id = owner.fork(base_root)?;
+            let id = if frame.kind == RpcKind::ForkRetained {
+                owner.fork_retained(base_root)?
+            } else {
+                owner.fork(base_root)?
+            };
             let mut payload = Vec::with_capacity(48);
             payload.extend_from_slice(&id);
             payload.extend_from_slice(&base_root);
@@ -173,10 +194,18 @@ pub(super) fn handle_rpc_frame(
         }
         RpcKind::Discard => {
             let id = read_id(&frame.payload, "generation id")?;
-            owner
-                .generations
-                .remove(&id)
-                .ok_or_else(|| "Architecture G generation handle is stale".to_owned())?;
+            if owner
+                .replay
+                .as_ref()
+                .is_some_and(|(active, _)| *active == id)
+            {
+                owner.replay = None;
+            } else {
+                owner
+                    .generations
+                    .remove(&id)
+                    .ok_or_else(|| "Architecture G generation handle is stale".to_owned())?;
+            }
             send_rpc(
                 writer,
                 owner.epoch,

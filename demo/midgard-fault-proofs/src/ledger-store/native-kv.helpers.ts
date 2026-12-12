@@ -102,15 +102,15 @@ const mergeStagedOutputs = (
 };
 
 export const applyEventOpsChunksOnKv = async (args: {
-  readonly kv: NativeKvClient;
+  readonly kv: Pick<NativeKvClient, "applyEvents" | "applyIncremental">;
   readonly handle: NativeMpfGenerationHandle;
   readonly startRoot: NodeHash;
   readonly eventOps: readonly (readonly NativeMpfEventOp[])[];
   readonly transactional: boolean;
-  readonly onMutated?: () => void;
+  readonly onMutated?: (log: Buffer) => void;
 }): Promise<{
   readonly candidateRoot: NodeHash;
-  readonly eventRoots: NodeHash[];
+  readonly eventRoots: readonly NodeHash[];
 }> => {
   const { kv, handle, eventOps, transactional, onMutated } = args;
   const maxEvents = NATIVE_MPF_OWNER_DEFAULT_CAPS.maxEvents;
@@ -118,31 +118,27 @@ export const applyEventOpsChunksOnKv = async (args: {
   let totalOps = 0;
   for (const ops of eventOps) totalOps += ops.length;
 
-  if (eventOps.length <= maxEvents && totalOps <= maxOps) {
-    const log = encodeNativeMpfEventLog(args.startRoot, eventOps);
-    const applied = transactional
+  let curRoot = args.startRoot;
+  const apply = async (chunk: typeof eventOps, incremental = true) => {
+    const log = encodeNativeMpfEventLog(curRoot, chunk);
+    const applied = incremental
       ? await kv.applyIncremental(handle, log)
       : await kv.applyEvents(handle, log);
-    onMutated?.();
-    return {
-      candidateRoot: applied.candidateRoot,
-      eventRoots: [...applied.eventRoots],
-    };
+    onMutated?.(log);
+    curRoot = applied.candidateRoot;
+    return applied;
+  };
+  if (eventOps.length <= maxEvents && totalOps <= maxOps) {
+    return apply(eventOps, transactional);
   }
 
-  let curRoot = args.startRoot;
   const allRoots: NodeHash[] = [];
   let chunk: (readonly NativeMpfEventOp[])[] = [];
   let chunkOps = 0;
   const flush = async () => {
     if (chunk.length === 0) return;
-    const applied = await kv.applyIncremental(
-      handle,
-      encodeNativeMpfEventLog(curRoot, chunk),
-    );
-    onMutated?.();
-    curRoot = applied.candidateRoot;
-    allRoots.push(...applied.eventRoots);
+    const applied = await apply(chunk);
+    for (const root of applied.eventRoots) allRoots.push(root);
     chunk = [];
     chunkOps = 0;
   };
@@ -150,12 +146,7 @@ export const applyEventOpsChunksOnKv = async (args: {
     if (ops.length > maxOps) {
       await flush();
       for (let start = 0; start < ops.length; start += maxOps) {
-        const applied = await kv.applyIncremental(
-          handle,
-          encodeNativeMpfEventLog(curRoot, [ops.slice(start, start + maxOps)]),
-        );
-        onMutated?.();
-        curRoot = applied.candidateRoot;
+        await apply([ops.slice(start, start + maxOps)]);
       }
       allRoots.push(curRoot);
       continue;

@@ -63,10 +63,11 @@ import type { NodeHash, StoredNode } from "./types.js";
 
 const EMPTY_BUFFER = Buffer.alloc(0);
 
-const decodeAppliedResponse = (
-  payload: Buffer,
+export const decodeAppliedResponse = (
+  bytes: Uint8Array,
   handle: NativeMpfGenerationHandle,
 ): NativeMpfApplyResult => {
+  const payload = toBufferView(bytes);
   if (
     payload.byteLength < 84 + 16 ||
     !timingSafeEqual(payload.subarray(0, 16), handle.generationId)
@@ -74,8 +75,8 @@ const decodeAppliedResponse = (
     throw new Error("Native MPF Applied payload header is invalid");
   }
   const eventCount = payload.readUInt32LE(80);
-  const expectedBytes = 84 + eventCount * HASH_BYTES + 16;
-  if (payload.byteLength !== expectedBytes) {
+  const timingOffset = 84 + eventCount * HASH_BYTES;
+  if (payload.byteLength !== timingOffset + 16) {
     throw new Error("Native MPF Applied payload length is invalid");
   }
   const candidateRoot = payload.subarray(16, 48).toString("hex");
@@ -85,7 +86,6 @@ const decodeAppliedResponse = (
     const start = 84 + i * HASH_BYTES;
     eventRoots[i] = payload.subarray(start, start + HASH_BYTES).toString("hex");
   }
-  const timingOffset = 84 + eventCount * HASH_BYTES;
   const proofArenaDurationNs = readSafeU64(
     payload,
     timingOffset,
@@ -243,7 +243,7 @@ export class NativeKvClient implements NativeMpfOwnerClient {
         false,
         this.applyTimeoutMs,
       );
-      return decodeAppliedResponse(toBufferView(response.payload), handle);
+      return decodeAppliedResponse(response.payload, handle);
     } catch (error) {
       throw classifyNativeMpfError(error);
     }

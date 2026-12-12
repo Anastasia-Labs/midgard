@@ -28,7 +28,11 @@ export {
   PROMOTION_DIGEST_DOMAIN,
   validateEventLog,
 } from "./event-log.js";
-export { NativeKvClient, type NativeKvClientOptions } from "./kv-client.js";
+export {
+  decodeAppliedResponse,
+  NativeKvClient,
+  type NativeKvClientOptions,
+} from "./kv-client.js";
 export {
   type AdoptRootOptions,
   type AdoptRootResult,

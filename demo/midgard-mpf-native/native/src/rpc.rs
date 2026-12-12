@@ -59,6 +59,8 @@ pub enum RpcKind {
     AdoptRootChunk = 49,
     ReadMembership = 50,
     Membership = 51,
+    ForkRetained = 52,
+    AdoptRetained = 53,
 }
 
 impl TryFrom<u16> for RpcKind {
@@ -114,6 +116,8 @@ impl TryFrom<u16> for RpcKind {
             49 => Ok(Self::AdoptRootChunk),
             50 => Ok(Self::ReadMembership),
             51 => Ok(Self::Membership),
+            52 => Ok(Self::ForkRetained),
+            53 => Ok(Self::AdoptRetained),
             _ => Err(format!("Unknown native MPF RPC message kind {value}")),
         }
     }

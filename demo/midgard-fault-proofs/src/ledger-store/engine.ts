@@ -12,6 +12,8 @@
  * The library's retained-write and hydration store flags are left unset, so
  * the library runs exactly its upstream algorithm.
  */
+import { setImmediate } from "node:timers/promises";
+
 import { Store, Trie } from "@aiken-lang/merkle-patricia-forestry";
 import { midgardBlake2b } from "@al-ft/midgard-core/codec/hash";
 import type { NativeMpfEventOp } from "@al-ft/midgard-mpf-native";
@@ -125,30 +127,67 @@ export const storedEntryLeaf = (
   }
 };
 
-export const encodeStepOps = (
+/** Yield during descriptor construction, retaining one resolver and one
+ * parallel native apply for the entire run. */
+export const encodeStepOps = async (
   steps: readonly (readonly (
     | { readonly type: "delete"; readonly outRef: Buffer }
     | ({ readonly type: "insert" } & LedgerEntry)
   )[])[],
-): {
+): Promise<{
   readonly eventOps: NativeMpfEventOp[][];
   readonly outputs: Map<OutRefHex, Buffer>;
-} => {
+  readonly canonical: boolean;
+}> => {
+  let canonical = true;
+  let lastYieldMs = performance.now();
   const resolve = createCanonicalMidgardLedgerDescriptorResolver();
   const eventOps: NativeMpfEventOp[][] = [];
   const outputs = new Map<OutRefHex, Buffer>();
   for (const mutations of steps) {
     const ops: NativeMpfEventOp[] = [];
     for (const mutation of mutations) {
+      if (performance.now() - lastYieldMs >= 8) {
+        await setImmediate();
+        lastYieldMs = performance.now();
+      }
       if (mutation.type === "delete") {
         ops.push({ type: "delete", key: mutation.outRef });
         continue;
       }
       const { entry, leaf } = storedEntryLeaf(mutation, resolve);
+      if (entry.descriptor !== undefined) canonical = false;
       ops.push({ type: "insert", key: mutation.outRef, value: leaf });
       outputs.set(mutation.outRef.toString("hex"), entry.output);
     }
     eventOps.push(ops);
   }
-  return { eventOps, outputs };
+  return { eventOps, outputs, canonical };
+};
+
+/** Look up a batch in one trie, sharing reads of common path prefixes. */
+export const heldInTrie = async (
+  root: NodeHash,
+  readNode: NodeReader,
+  uniqueEntries: readonly [OutRefHex, Buffer][],
+): Promise<OutRefHex[]> => {
+  const inflight = new Map<NodeHash, Promise<StoredNode | undefined>>();
+  const readNodeDedup = (hash: NodeHash): Promise<StoredNode | undefined> => {
+    let pending = inflight.get(hash);
+    if (pending === undefined) {
+      pending = readNode(hash);
+      inflight.set(hash, pending);
+    }
+    return pending;
+  };
+  const store = new LedgerTrieStore(readNodeDedup);
+  const trie = await loadTrie(store, root);
+  const leaves = await Promise.all(
+    uniqueEntries.map(([, key]) => trie.get(key)),
+  );
+  const held: OutRefHex[] = [];
+  for (let index = 0; index < uniqueEntries.length; index += 1) {
+    if (leaves[index] !== undefined) held.push(uniqueEntries[index]![0]);
+  }
+  return held;
 };

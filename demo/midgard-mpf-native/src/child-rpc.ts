@@ -21,7 +21,7 @@ import {
 import {
   assertBufferLength,
   assertNativeMpfHashHex,
-  NATIVE_MPF_OWNER_DEFAULT_CAPS,
+  NATIVE_MPF_OWNER_DEFAULT_CAPS as caps,
   NATIVE_MPF_RPC_SCHEMA,
   NativeMpfRequestRefused,
   type NativeMpfRpcFrame,
@@ -113,6 +113,7 @@ export const inspectNativeKvRoot = async (
 export class NativeChildRpc {
   private readonly child: ChildProcessWithoutNullStreams;
   private readonly decoder: NativeMpfRpcFrameDecoder;
+  private readonly handshakeTimeoutMs: number;
   private readonly pending = new Map<bigint, PendingRequest>();
   private readonly promotions = new Map<bigint, PendingPromotion>();
   private requestId = 0n;
@@ -133,6 +134,9 @@ export class NativeChildRpc {
       midgardBlake2b256,
       maxFrameBytes,
     );
+    // A KV owner opens its database and recovers the journal before HelloAck.
+    this.handshakeTimeoutMs =
+      dbPath === undefined ? caps.handshakeTimeoutMs : timeoutMs;
     const args = dbPath !== undefined ? ["--rpc", "--db", dbPath] : ["--rpc"];
     this.child = spawn(binaryPath, args, {
       stdio: ["pipe", "pipe", "pipe"],
@@ -188,7 +192,7 @@ export class NativeChildRpc {
       encodeHello(this.binarySha256, cacheBytes),
       NativeMpfRpcKind.HelloAck,
       true,
-      NATIVE_MPF_OWNER_DEFAULT_CAPS.handshakeTimeoutMs,
+      this.handshakeTimeoutMs,
     );
     this.ownerEpoch = assertBufferLength(response.ownerEpoch, 16, "ownerEpoch");
     assertHelloAck(response.payload, this.binarySha256, cacheBytes);
@@ -250,14 +254,8 @@ export class NativeChildRpc {
           kind === NativeMpfRpcKind.AdoptRoot &&
           payload.byteLength > this.maxPayloadBytes
         ) {
-          const size = Math.min(
-            this.maxPayloadBytes,
-            NATIVE_MPF_OWNER_DEFAULT_CAPS.maxChunkBytes,
-          );
-          if (
-            size <= 0 ||
-            payload.byteLength > NATIVE_MPF_OWNER_DEFAULT_CAPS.maxGeneratedBytes
-          )
+          const size = Math.min(this.maxPayloadBytes, caps.maxChunkBytes);
+          if (size <= 0 || payload.byteLength > caps.maxGeneratedBytes)
             throw new Error("Native MPF adoption exceeds owner limits");
           while (payload.byteLength > size) {
             send(NativeMpfRpcKind.AdoptRootChunk, payload.subarray(0, size));
@@ -339,7 +337,7 @@ export class NativeChildRpc {
     if (promotion !== undefined) {
       if (frame.kind === NativeMpfRpcKind.PromotionChunk) {
         const nextTotal = promotion.totalBytes + frame.payload.byteLength;
-        if (nextTotal > NATIVE_MPF_OWNER_DEFAULT_CAPS.maxGeneratedBytes) {
+        if (nextTotal > caps.maxGeneratedBytes) {
           throw new Error(
             "Native MPF promotion stream exceeds generated-byte cap",
           );
@@ -433,7 +431,7 @@ export class NativeChildRpc {
       EMPTY_BUFFER,
       NativeMpfRpcKind.ShutdownAck,
       false,
-      NATIVE_MPF_OWNER_DEFAULT_CAPS.shutdownTimeoutMs,
+      caps.shutdownTimeoutMs,
     );
     this.closed = true;
     this.child.stdin.end();

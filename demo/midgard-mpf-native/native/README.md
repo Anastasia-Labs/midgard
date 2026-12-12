@@ -41,14 +41,26 @@ only when `last_written_epoch < retire_epoch`. Rewinds, snapshot jumps, dropped
 side roots and holes in the retained history can leave a node shared without
 a matching retirement. Those cuts trace the surviving roots once and scan
 stored keys during collection. A rewind moves the marker immediately and
-leaves reclamation to the next collection.
+leaves reclamation to the next collection. That collection walks surviving
+roots newest first. It repairs node and output epochs overwritten by an
+abandoned fork in the same batch as the cut, so the next linear prefix
+prune can use retirements again. The epoch record is now a one-byte kind
+followed by the 32-byte root, including rewind records. A store with a
+pending 41-byte rewind record from the earlier development schema needs
+the previous binary to finish collection before switching.
 
 ## Owner node cache
 
 The child holds the durable root (the marker), a bounded cache of trie nodes
-keyed by content hash, and at most two open generations. It never holds the
-whole trie and reads nothing at start; the parent sends the root with
-`SetRoot`.
+keyed by content hash, and up to two canonical worker generations.
+In KV mode one separate slot supports replay from a retained root. A new
+replay fork replaces that slot. Its owner can reconstruct a displaced branch
+from the retained parent and the branch's immutable event logs. Persisting
+it as a side root releases those logs and leaves the durable root unchanged.
+
+Opening a KV store can replay the database journal before the child handles
+`Hello`. Its handshake uses the storage request deadline. Stateless owners
+use the shorter handshake deadline and receive their root via `SetRoot`.
 
 An apply walks the stream's keys from the marker through the cache, selecting
 the nodes on the touched paths plus, where deletes could leave a branch with
@@ -111,6 +123,10 @@ be answered with
 | `AdoptRoot = 43`          | `RootAdopted = 44` (KV mode)                       |
 | `UtxoOp = 45`             | `UtxoResult = 46` (KV mode)                        |
 | `MetaOp = 47`             | `MetaResult = 48` (KV mode)                        |
+| `AdoptRootChunk = 49`     | `RootAdopted = 44` (KV staging)                    |
+| `ReadMembership = 50`     | `Membership = 51` (KV mode)                        |
+| `ForkRetained = 52`       | `Forked = 8` (KV replay slot)                      |
+| `AdoptRetained = 53`      | `RootAdopted = 44` (KV side root)                  |
 | `BuildScratchRoot = 27`   | `ScratchRoot = 28` (Rayon-parallel PHAS root)      |
 | `Diagnostics = 17`        | `DiagnosticsResult = 18`                           |
 | `Ping = 19`               | `Pong = 20` (payload echoed)                       |
@@ -130,6 +146,21 @@ Payloads (offset: field):
   "Architecture G owner is not ready".
 - `Ready` (32 bytes): `root[32]`.
 - `Fork` (32 bytes): `base_root[32]`. `Forked` (48): `id[16]`, `base_root[32]`.
+- `ForkRetained` uses the `Fork` layout. The base must be retained.
+  An open replay generation cannot move the marker.
+- `AdoptRetained` carries `id[16]` followed by `candidate_root[32]`. On a
+  match the owner verifies the reachable delta and returns the adopted
+  root and its 64-bit epoch. For a chain of up to four fresh side roots
+  starting at the durable tip, the child remembers the retirement hashes.
+  Together these buffers are limited to one arena's node count. After
+  checking each verified delta against the processed SQL row, the owner
+  can finish the oldest reservation with `PromoteEpoch` using the same ID
+  and exact returned epoch. The marker and retirement chunks commit
+  atomically without releasing later reservations. A stale ID, a dropped
+  root or an intervening write requires a fresh checked apply.
+- `ReadMembership` takes `root[32]`, a 32-bit count and that many 32-bit
+  length-prefixed keys. `Membership` returns one presence byte per key
+  in request order.
 - `ApplyEvents`: `id[16]`, then the `MEGO` event stream.
 - `NeedNodes` (20 + 32n bytes): 0 `id[16]`, 16 `count:u32 = n`, 20 `n`
   hashes, sorted and unique, none of them cached. The generation is
