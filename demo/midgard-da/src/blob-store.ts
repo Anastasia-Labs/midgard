@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { mkdirSync, rmSync } from "node:fs";
+import { mkdirSync, unlinkSync } from "node:fs";
 import {
   access,
   mkdir,
@@ -18,6 +18,16 @@ const BLOB_ID_NAME = /^[0-9a-f]{64}$/;
 
 const isMissing = (error: unknown): boolean =>
   (error as NodeJS.ErrnoException | undefined)?.code === "ENOENT";
+
+// Files have known paths and may already be gone. unlink avoids the
+// extra metadata checks of general-purpose removal under the signing lock.
+const unlinkIfPresent = (path: string): void => {
+  try {
+    unlinkSync(path);
+  } catch (error) {
+    if (!isMissing(error)) throw error;
+  }
+};
 
 const exists = (path: string): Promise<boolean> =>
   access(path).then(
@@ -131,12 +141,12 @@ export class DaBlobStore {
 
   /** Forgetting an offer must not unlink a sealed block's copy of the same bytes. */
   removePendingSync(blobId: Uint8Array): void {
-    rmSync(this.#pendingPath(blobId), { force: true });
+    unlinkIfPresent(this.#pendingPath(blobId));
   }
 
   /** Retention only owns the sealed copy. There may be a fresh offer in flight. */
   removeStoredSync(blobId: Uint8Array): void {
-    rmSync(this.#storePath(blobId), { force: true });
+    unlinkIfPresent(this.#storePath(blobId));
   }
 
   /** Ids of the files in `pending/` whose names are blob ids. */
