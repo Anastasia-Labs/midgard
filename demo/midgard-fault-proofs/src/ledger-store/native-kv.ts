@@ -1,4 +1,5 @@
 import {
+  classifyNativeMpfError,
   createNativeMpfBatchEngine,
   defaultNativeMpfOwnerBinaryPath,
   encodeReadMembership,
@@ -154,11 +155,21 @@ export const openNativeKvLedgerStore = (
     node: async (hash) => (await readStoredNodes([hash]))[0],
     nodes: readStoredNodes,
     outputs: readStoredOutputs,
-    readMembership: async (root, keys) =>
-      rpcReadMembership(
-        (await ensureClient()).rpc,
-        encodeReadMembership(root, keys),
-      ),
+    readMembership: async (root, keys) => {
+      try {
+        return await rpcReadMembership(
+          (await ensureClient()).rpc,
+          encodeReadMembership(root, keys),
+        );
+      } catch (cause) {
+        if (
+          classifyNativeMpfError(cause, root) instanceof
+          NativeMpfRootNotRetained
+        )
+          throw new LedgerNodeMissing(root);
+        throw cause;
+      }
+    },
     proveWitness: async (root, key, mode) => {
       const kv = await ensureClient();
       try {
@@ -179,7 +190,7 @@ export const openNativeKvLedgerStore = (
       ensureFallbackEngine().applyEvents(baseRoot, events, readNodes),
   };
 
-  const owner = new LedgerScratch(ensureClient);
+  const owner = new LedgerScratch(ensureClient, lock, manageOutputs);
   class NativeKvLedger extends LedgerValue {
     public staged: StagedRef | undefined;
     public detached: DetachedStagedOps | undefined;
@@ -422,6 +433,7 @@ export const openNativeKvLedgerStore = (
       return await lock(async () => {
         const kv = await ensureClient();
         await materializeStagedLocked();
+        owner.revision++;
         if (durableRoot !== EMPTY_LEDGER_ROOT && !requested.has(durableRoot)) {
           // A canonical rewind discards newer roots. Use the owner's epoch
           // order, independent of the caller's order and any pinned side roots.
@@ -441,6 +453,7 @@ export const openNativeKvLedgerStore = (
   const close = async (): Promise<void> => {
     if (closed) return;
     closed = true;
+    owner.revision++;
     try {
       await lock(async () => {
         const active = client ?? (await opening?.catch(() => undefined));

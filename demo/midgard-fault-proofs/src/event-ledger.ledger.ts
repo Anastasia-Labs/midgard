@@ -1,7 +1,7 @@
 /**
  * The ledger before each event of a block as a ledger store `Ledger`: the
- * predecessor ledger with the block's committed earlier steps applied, each
- * step one `apply`, and every intermediate root checked. Step ledgers are
+ * predecessor ledger with the block's committed earlier steps applied and
+ * every intermediate root checked. Step ledgers are
  * in-memory overlays over the predecessor, never persisted.
  *
  * It makes the checks of `event-ledger.steps.ts` and refuses for their
@@ -19,6 +19,7 @@
 import type * as SDK from "@al-ft/midgard-sdk/core";
 
 import { ReplayLocalFault } from "./block-replay.faults.js";
+import { normalEventLedgers } from "./event-ledger.native.js";
 import {
   createdLeaves,
   EventLedgerOutputNotCanonical,
@@ -187,9 +188,18 @@ const walkLedgers = ({
       firstAfter: PHASES.map(() => undefined),
       priorRank: -1,
     });
+  let prepared: ReturnType<typeof normalEventLedgers> | undefined;
+  const ordinary = (walk: LedgerPass) =>
+    (prepared ??= readingLedger("normal event ledger", () =>
+      normalEventLedgers(reconstruction, walk.ledgers[0]!),
+    ).catch((error: unknown) => {
+      evict();
+      throw error;
+    }));
   return Object.freeze({
     matchesAll: async () => {
       const walk = currentPass();
+      if ((await ordinary(walk))?.fresh()) return true;
       await advance(walk, Number(stepCount), PHASES.indexOf("L2Transaction"));
       if (walk.failure === undefined)
         return (
@@ -207,9 +217,18 @@ const walkLedgers = ({
       const rank = requestRank(eventKey, stepIndex, stepCount);
       const walk = currentPass();
       const target = Number(stepIndex);
-      await advance(walk, target, rank);
-      requireReached(walk, rank, target);
-      const ledger = walk.ledgers[target]!;
+      const materialize = async () => {
+        await advance(walk, target, rank);
+        requireReached(walk, rank, target);
+        return walk.ledgers[target]!;
+      };
+      const points =
+        target > 0 && PHASES[rank] === "L2Transaction"
+          ? await ordinary(walk)
+          : undefined;
+      const ledger = points?.fresh()
+        ? await points.before(target, materialize)
+        : await materialize();
       requireSelectedStep(reconstruction, eventKey, stepIndex, ledger.root);
       return ledger;
     },

@@ -186,15 +186,15 @@ export const prepareUnusedRedeemerProof = async ({
       "no redeemer is unused before the leaf's reason",
     );
   const source = [
-    ...directPurposeBindTransitions(material, prover),
-    ...directPurposeSourceTransitions({
+    ...(await directPurposeBindTransitions(material, prover)),
+    ...(await directPurposeSourceTransitions({
       material,
       evidence,
       prover,
       plan,
       resolvedScriptHash: roles.sourceResolved.spendingScriptHash,
       witnessesScriptHash: roles.sourceWitnesses.spendingScriptHash,
-    }),
+    })),
   ];
   const walk = unusedRedeemerWalk(inputs, chosen);
   const claim =

@@ -228,15 +228,15 @@ describe("missing-script-source consensus-maximum observer shape", () => {
           lookup: route.transitions[at]!,
           // The thread is driven up to the lookup.
           transitions: [
-            ...directPurposeBindTransitions(material, prover),
-            ...directPurposeSourceTransitions({
+            ...(await directPurposeBindTransitions(material, prover)),
+            ...(await directPurposeSourceTransitions({
               material,
               evidence,
               prover,
               plan,
               resolvedScriptHash: roles.sourceResolved.spendingScriptHash,
               witnessesScriptHash: roles.sourceWitnesses.spendingScriptHash,
-            }),
+            })),
             ...route.transitions.slice(0, at),
           ],
         };

@@ -40,10 +40,11 @@ export const membershipRedeemer = (
   ]);
 
 /** Event and transition bindings: each rides one PHAS membership withdrawal. */
-export const directPurposeBindTransitions = (
+export const directPurposeBindTransitions = async (
   material: DirectScriptMaterial,
   prover: string,
-): readonly DirectPurposeTransition[] => {
+): Promise<readonly DirectPurposeTransition[]> => {
+  const { eventMembership, transitionMembership } = await material.bindings();
   const states = directBindingStates(material);
   return [
     {
@@ -58,13 +59,14 @@ export const directPurposeBindTransitions = (
       fields: [],
       membership: {
         redeemer: membershipRedeemer(
-          material.eventMembership,
-          Data.to(material.eventMembership.key, SDK.EventKey),
-          Data.to(material.eventMembership.value, SDK.EventToStepValue),
+          eventMembership,
+          Data.to(eventMembership.key, SDK.EventKey),
+          Data.to(eventMembership.value, SDK.EventToStepValue),
         ),
       },
       redeemer: ({ ctx, thread, unit, nextAddress }) =>
         directBindEventRedeemer({
+          eventMembership,
           material,
           fraudProver: prover,
           ctx,
@@ -85,13 +87,14 @@ export const directPurposeBindTransitions = (
       fields: [],
       membership: {
         redeemer: membershipRedeemer(
-          material.transitionMembership,
-          Data.to(material.transitionMembership.key),
-          Data.to(material.transitionMembership.value, SDK.TransitionStep),
+          transitionMembership,
+          Data.to(transitionMembership.key),
+          Data.to(transitionMembership.value, SDK.TransitionStep),
         ),
       },
       redeemer: ({ ctx, thread, unit, nextAddress }) =>
         directBindPreStateRedeemer({
+          transitionMembership,
           material,
           fraudProver: prover,
           ctx,
@@ -105,7 +108,7 @@ export const directPurposeBindTransitions = (
 
 /** The input fields' resolved/authenticated/mapped pages, then the witness
  * field's grammar and source admissions, ending at the family entry. */
-export const directPurposeSourceTransitions = ({
+export const directPurposeSourceTransitions = async ({
   material,
   evidence,
   prover,
@@ -121,12 +124,12 @@ export const directPurposeSourceTransitions = ({
   readonly resolvedScriptHash: string;
   readonly witnessesScriptHash: string;
   readonly batch?: number;
-}): readonly DirectPurposeTransition[] => {
+}): Promise<readonly DirectPurposeTransition[]> => {
   const out: DirectPurposeTransition[] = [];
   const scan = (data: SDKFraudProof.DirectSourceScanState) =>
     stepDatum(prover, data, SDKFraudProof.DirectSourceScanDatum);
   const steps = [...evidence.steps];
-  const inputs = evidence.inputs.map((entry) => ({
+  const inputs = (await evidence.openInputs()).map((entry) => ({
     ...entry,
     step: entry.source === null ? null : steps.shift()!,
   }));

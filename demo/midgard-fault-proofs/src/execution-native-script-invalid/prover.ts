@@ -236,15 +236,15 @@ export const prepareExecutionNativeScriptInvalidProof = async ({
   const inputs: RouteInputs = { material, evidence, prover, plan };
   const route = await executionNativeScriptInvalidRoute(inputs, chosen, batch);
   const source = [
-    ...directPurposeBindTransitions(material, prover),
-    ...directPurposeSourceTransitions({
+    ...(await directPurposeBindTransitions(material, prover)),
+    ...(await directPurposeSourceTransitions({
       material,
       evidence,
       prover,
       plan,
       resolvedScriptHash: roles.sourceResolved.spendingScriptHash,
       witnessesScriptHash: roles.sourceWitnesses.spendingScriptHash,
-    }),
+    })),
     ...route.shared,
   ];
   return {

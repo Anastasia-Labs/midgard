@@ -45,23 +45,20 @@ export const directWitnessSource = (
   };
 };
 
-export const directResolvedSources = async (
+export const directResolvedSources = (
   material: DirectScriptMaterial,
   fieldIndex: 0 | 1,
 ) => {
   const { byKey, proof } = material.resolvedInputs;
-  const openings = material.fields[fieldIndex]!.map((key) => {
+  return material.fields[fieldIndex]!.map((key, index) => {
     const input = byKey.get(key.toString("hex"));
     if (input === undefined)
       throw new Error("direct script derivation: resolved descriptor absent");
-    return { key, ...input };
-  });
-  const proofs = await Promise.all(openings.map(({ key }) => proof(key)));
-  return openings.map(({ key, leaf, output }, index) => {
-    const witness: SDK.DirectResolvedSourceWitness = {
+    const { leaf, output } = input;
+    const witness = async (): Promise<SDK.DirectResolvedSourceWitness> => ({
       descriptor_cbor: leaf.toString("hex"),
-      proof: proofs[index]!,
-    };
+      proof: await proof(key),
+    });
     const descriptor = decodeMidgardLedgerOutputCommitment(leaf);
     const outref = decodeMidgardSpendInputItem(key);
     if (descriptor.outputIndex !== outref.outputIndex)

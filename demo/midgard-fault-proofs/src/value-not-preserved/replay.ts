@@ -22,6 +22,7 @@ import {
   buildEventToStepMembershipProof,
   buildForcedTransactionLeafMembershipProof,
   buildIndexedTraceProof,
+  requireEventToStepEntry,
 } from "../transition-trace/witnesses.build-source-membership-proof.js";
 import {
   acceptedTransactionSubject,
@@ -130,17 +131,13 @@ export const prepareValueConservationArtifact = async ({
       eventKey,
       "representable_field_shape",
     );
-  const event = await buildEventToStepMembershipProof({
-    reconstruction: block.reconstruction,
+  const { step_index: stepIndex } = requireEventToStepEntry(
+    block.reconstruction,
     eventKey,
-  });
-  const transition = await buildIndexedTraceProof({
-    reconstruction: block.reconstruction,
-    stepIndex: event.value.step_index,
-  });
+  ).value;
   const ledger = await ledgerBeforeTraceStep(
     block.reconstruction,
-    event.value.step_index,
+    stepIndex,
     predecessor,
   );
   const inputItems = decodeMidgardFieldPreimage(
@@ -185,6 +182,14 @@ export const prepareValueConservationArtifact = async ({
   });
   if (forced ? finding.kind !== "balanced" : finding.kind !== "fault")
     return null;
+  const event = await buildEventToStepMembershipProof({
+    reconstruction: block.reconstruction,
+    eventKey,
+  });
+  const transition = await buildIndexedTraceProof({
+    reconstruction: block.reconstruction,
+    stepIndex: event.value.step_index,
+  });
   const claim: ConservationClaim = forced
     ? "ForcedConservation"
     : finding.kind === "fault"

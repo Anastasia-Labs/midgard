@@ -64,10 +64,10 @@ export const directSourcePrecedes = (
 export const buildDirectSourceIndexEvidence = async (
   material: DirectScriptMaterial,
 ) => {
-  const resolved = await Promise.all([
+  const resolved = [
     directResolvedSources(material, 0),
     directResolvedSources(material, 1),
-  ]);
+  ];
   const inputs = resolved.flatMap((entries, fieldIndex) =>
     entries.map((entry, itemIndex) => ({
       fieldIndex,
@@ -84,7 +84,18 @@ export const buildDirectSourceIndexEvidence = async (
       directWitnessSource(item, index),
     ),
   ];
-  return { inputs, ...(await buildDirectSourceIndex(candidates)) };
+  return {
+    ...(await buildDirectSourceIndex(candidates)),
+    // The source scan consumes descriptors. Its transaction plan also
+    // needs a ledger opening for each resolved input.
+    openInputs: () =>
+      Promise.all(
+        inputs.map(async ({ witness, ...entry }) => ({
+          ...entry,
+          witness: await witness(),
+        })),
+      ),
+  };
 };
 
 /** Admit authenticated candidates, in scan order, into the single source map

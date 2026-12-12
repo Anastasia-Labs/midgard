@@ -95,7 +95,7 @@ export const directSourceBatchFixture = async (
   });
   const evidence = await buildDirectSourceIndexEvidence(material);
   const steps = [...evidence.steps];
-  const inputs = evidence.inputs.map((entry) => ({
+  const inputs = (await evidence.openInputs()).map((entry) => ({
     ...entry,
     step: entry.source === null ? null : steps.shift()!,
   }));

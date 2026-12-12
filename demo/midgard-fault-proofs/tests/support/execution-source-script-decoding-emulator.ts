@@ -7,14 +7,14 @@ import {
 } from "../../src/execution-source-script-decoding/index.js";
 
 /** The family's plan with the kit's field plans, for the kit driver. */
-export const prepareExecutionSourceScriptDecodingPlan = ({
+export const prepareExecutionSourceScriptDecodingPlan = async ({
   material,
   prover,
-}: Parameters<
-  typeof prepareExecutionSourceScriptDecodingProof
->[0]): ExecutionSourceScriptDecodingProofPlan & {
-  readonly plan: ReturnType<typeof directPurposeFieldPlans>;
-} => ({
-  ...prepareExecutionSourceScriptDecodingProof({ material, prover }),
+}: Parameters<typeof prepareExecutionSourceScriptDecodingProof>[0]): Promise<
+  ExecutionSourceScriptDecodingProofPlan & {
+    readonly plan: ReturnType<typeof directPurposeFieldPlans>;
+  }
+> => ({
+  ...(await prepareExecutionSourceScriptDecodingProof({ material, prover })),
   plan: directPurposeFieldPlans(material, prover),
 });

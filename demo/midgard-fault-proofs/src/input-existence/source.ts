@@ -65,13 +65,14 @@ const requireSourceBytes = (
     );
 };
 
-export const openProofThreadSubjectFromCanonicalEvidence = async ({
-  block,
-  eventKey,
-}: {
-  readonly block: CanonicalBlockEvidence;
-  readonly eventKey: SDK.EventKey;
-}): Promise<OpenedProofThreadSource> => {
+type SourceSelection = Readonly<{
+  block: CanonicalBlockEvidence;
+  eventKey: SDK.EventKey;
+}>;
+
+/** Reconstruction has already authenticated the counted tree. A replay
+ * scan needs the committed field bytes, while a proof also needs the path. */
+export const readInputSource = ({ block, eventKey }: SourceSelection) => {
   blockTransactionsFromCanonicalEvidence(block);
   SDKFraudProof.assertTransactionSourceInclusionRootAuthenticated(
     block.inclusionRootAuthentication,
@@ -87,11 +88,6 @@ export const openProofThreadSubjectFromCanonicalEvidence = async ({
       "input-existence: selected source event is absent or substituted",
     );
   }
-  const common = {
-    headerHash: block.headerHash,
-    header: block.header,
-    eventKey,
-  };
   if (event.phase === "L2Transaction") {
     const material = deriveMidgardNativeTxFaultEvidenceMaterial(
       event.entry.fullTransactionCbor,
@@ -103,9 +99,66 @@ export const openProofThreadSubjectFromCanonicalEvidence = async ({
       throw new Error("input-existence: normal source is not an acceptance");
     }
     requireSourceBytes(material, event.entry.txId, event.entry.value.source);
+    return {
+      kind: "accepted" as const,
+      subject: SDKFraudProof.acceptedVerdictSubject(event.entry.txId),
+      material,
+      fullTransactionCbor: event.entry.fullTransactionCbor,
+    };
+  }
+  if (event.phase !== "ForcedTransaction") {
+    throw new Error(
+      "input-existence: selected source is not a transaction event",
+    );
+  }
+  const material = deriveMidgardForcedTxFaultEvidenceMaterial(
+    event.entry.fullTransactionCbor,
+  );
+  requireSourceBytes(
+    material,
+    event.entry.value.tx_id,
+    event.entry.value.submitted_source,
+  );
+  return {
+    kind: "forced" as const,
+    subject: SDKFraudProof.forcedVerdictSubject({
+      transactionId: event.entry.value.tx_id,
+      sourceKey: event.entry.key,
+      rejectionReason:
+        event.entry.value.verdict === "ForcedTxValid"
+          ? null
+          : event.entry.value.verdict.ForcedTxInvalid.reason,
+    }),
+    material,
+    fullTransactionCbor: event.entry.fullTransactionCbor,
+  };
+};
+
+export const openProofThreadSubjectFromCanonicalEvidence = async ({
+  block,
+  eventKey,
+}: SourceSelection): Promise<OpenedProofThreadSource> => {
+  const { kind, subject, material, fullTransactionCbor } = readInputSource({
+    block,
+    eventKey,
+  });
+  const common = {
+    headerHash: block.headerHash,
+    header: block.header,
+    eventKey,
+    subject,
+    compactCbor: material.proofSource.compactCbor.toString("hex"),
+    witnessSetCompactCbor:
+      material.proofSource.witnessSetCompactCbor.toString("hex"),
+    fieldPreimageLengthsCbor:
+      material.proofSource.fieldPreimageLengthsCbor.toString("hex"),
+    fullTransactionCbor: fullTransactionCbor.toString("hex"),
+    fieldPreimages: material.fieldPreimages,
+  };
+  if (kind === "accepted") {
     const membership = await buildRawL2TransactionSourceMembershipProof({
       reconstruction: block.reconstruction,
-      txId: event.entry.txId,
+      txId: subject.transaction_id,
     });
     if (
       membership.domain !== SDK.ROOT_DOMAINS.transactionsV1 ||
@@ -122,37 +175,16 @@ export const openProofThreadSubjectFromCanonicalEvidence = async ({
     }
     return {
       ...common,
-      kind: "accepted",
-      subject: SDKFraudProof.acceptedVerdictSubject(event.entry.txId),
-      compactCbor: material.proofSource.compactCbor.toString("hex"),
-      witnessSetCompactCbor:
-        material.proofSource.witnessSetCompactCbor.toString("hex"),
-      fieldPreimageLengthsCbor:
-        material.proofSource.fieldPreimageLengthsCbor.toString("hex"),
-      fullTransactionCbor: event.entry.fullTransactionCbor.toString("hex"),
-      fieldPreimages: material.fieldPreimages,
+      kind,
       inclusion: {
-        nativeTxId: event.entry.txId,
-        nativeTxCompactCbor: material.proofSource.compactCbor.toString("hex"),
+        nativeTxId: subject.transaction_id,
+        nativeTxCompactCbor: common.compactCbor,
         l2TransactionSourceCbor: membership.value,
         transactionsPhasRoot: membership.phas_root,
         txMembershipProofCbor: Data.to(membership.proof, SDK.Proof),
       },
     };
   }
-  if (event.phase !== "ForcedTransaction") {
-    throw new Error(
-      "input-existence: selected source is not a transaction event",
-    );
-  }
-  const material = deriveMidgardForcedTxFaultEvidenceMaterial(
-    event.entry.fullTransactionCbor,
-  );
-  requireSourceBytes(
-    material,
-    event.entry.value.tx_id,
-    event.entry.value.submitted_source,
-  );
   const membership = await buildForcedTransactionLeafMembershipProof({
     reconstruction: block.reconstruction,
     eventKey,
@@ -170,24 +202,5 @@ export const openProofThreadSubjectFromCanonicalEvidence = async ({
   ) {
     throw new Error("input-existence: forced counted source root changed");
   }
-  return {
-    ...common,
-    kind: "forced",
-    membership,
-    subject: SDKFraudProof.forcedVerdictSubject({
-      transactionId: event.entry.value.tx_id,
-      sourceKey: event.entry.key,
-      rejectionReason:
-        event.entry.value.verdict === "ForcedTxValid"
-          ? null
-          : event.entry.value.verdict.ForcedTxInvalid.reason,
-    }),
-    compactCbor: material.proofSource.compactCbor.toString("hex"),
-    witnessSetCompactCbor:
-      material.proofSource.witnessSetCompactCbor.toString("hex"),
-    fieldPreimageLengthsCbor:
-      material.proofSource.fieldPreimageLengthsCbor.toString("hex"),
-    fullTransactionCbor: event.entry.fullTransactionCbor.toString("hex"),
-    fieldPreimages: material.fieldPreimages,
-  };
+  return { ...common, kind, membership };
 };

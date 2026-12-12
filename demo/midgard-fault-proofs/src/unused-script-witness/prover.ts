@@ -178,15 +178,15 @@ export const prepareUnusedScriptWitnessProof = async ({
       "no witness is unused before the leaf's reason",
     );
   const source = [
-    ...directPurposeBindTransitions(material, prover),
-    ...directPurposeSourceTransitions({
+    ...(await directPurposeBindTransitions(material, prover)),
+    ...(await directPurposeSourceTransitions({
       material,
       evidence,
       prover,
       plan,
       resolvedScriptHash: roles.sourceResolved.spendingScriptHash,
       witnessesScriptHash: roles.sourceWitnesses.spendingScriptHash,
-    }),
+    })),
   ];
   const hash = unusedScriptWitnessHashAt(material.fields[6]!, chosen);
   const probe = hash ?? "";

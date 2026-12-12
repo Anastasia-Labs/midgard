@@ -204,10 +204,15 @@ export class NativeKvClient implements NativeMpfOwnerClient {
     }
   }
 
-  public async fork(baseRoot: NodeHash): Promise<NativeMpfGenerationHandle> {
+  public async fork(
+    baseRoot: NodeHash,
+    kind:
+      | NativeMpfRpcKind.Fork
+      | NativeMpfRpcKind.ForkRetained = NativeMpfRpcKind.Fork,
+  ): Promise<NativeMpfGenerationHandle> {
     assertNativeMpfHashHex(baseRoot, "baseRoot");
     const response = await this.rpc.request(
-      NativeMpfRpcKind.Fork,
+      kind,
       Buffer.from(baseRoot, "hex"),
       NativeMpfRpcKind.Forked,
     );

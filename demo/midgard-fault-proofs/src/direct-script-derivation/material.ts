@@ -21,6 +21,8 @@ import {
 import {
   buildEventToStepMembershipProof,
   buildIndexedTraceProof,
+  requireEventToStepEntry,
+  requireTraceEntry,
 } from "../transition-trace/witnesses.build-source-membership-proof.js";
 
 /** A spent or referenced input as the ledger before its transaction holds
@@ -92,18 +94,11 @@ export const prepareDirectScriptMaterial = async ({
     (source.phase !== "L2Transaction" && source.phase !== "ForcedTransaction")
   )
     throw new Error("direct script derivation: transaction event absent");
-  const eventMembership = await buildEventToStepMembershipProof({
-    reconstruction: current,
-    eventKey,
-  });
-  const transitionMembership = await buildIndexedTraceProof({
-    reconstruction: current,
-    stepIndex: eventMembership.value.step_index,
-  });
-  const step = transitionMembership.value;
+  const event = requireEventToStepEntry(current, eventKey);
+  const step = requireTraceEntry(current, event.value.step_index).value;
   if (
     step.schema_version !== 1n ||
-    step.step_index !== eventMembership.value.step_index ||
+    step.step_index !== event.value.step_index ||
     eventKeyFingerprint(step.event_key) !== fingerprint ||
     step.phase !== source.phase
   )
@@ -190,8 +185,18 @@ export const prepareDirectScriptMaterial = async ({
       ...fields[1]!,
     ]),
     eventKey,
-    eventMembership,
-    transitionMembership,
+    stepIndex: step.step_index,
+    // Only a proof plan spends the two membership withdrawals.
+    bindings: async () => ({
+      eventMembership: await buildEventToStepMembershipProof({
+        reconstruction: current,
+        eventKey,
+      }),
+      transitionMembership: await buildIndexedTraceProof({
+        reconstruction: current,
+        stepIndex: step.step_index,
+      }),
+    }),
     fields,
     eventKeyCbor: Data.to(eventKey, SDK.EventKey),
   };

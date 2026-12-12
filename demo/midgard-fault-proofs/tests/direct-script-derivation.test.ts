@@ -185,7 +185,8 @@ describe("direct script preparation", () => {
       expect(prepared.bound.subject.direction).toBe(BigInt(direction));
       expect(prepared.bound.subject.source_kind).toBe(1n);
       expect(prepared.bound.event_pre_root).toBe(fixture.ledger.root);
-      const resolved = await directResolvedSources(prepared, 1);
+      const resolved = directResolvedSources(prepared, 1);
+      const witness = await resolved[0]!.witness();
       expect(resolved).toHaveLength(1);
       expect(resolved[0]!.source!.item).toEqual(fixture.item);
       expect(resolved[0]!.source!.descriptor.source_key).toBe(
@@ -193,13 +194,10 @@ describe("direct script preparation", () => {
       );
       expect(
         Data.from(
-          Data.to(
-            resolved[0]!.witness,
-            SDKFraudProof.DirectResolvedSourceWitness,
-          ),
+          Data.to(witness, SDKFraudProof.DirectResolvedSourceWitness),
           SDKFraudProof.DirectResolvedSourceWitness,
         ),
-      ).toEqual(resolved[0]!.witness);
+      ).toEqual(witness);
     },
   );
 
@@ -383,7 +381,7 @@ describe("direct script preparation", () => {
     });
     const indexed = await buildDirectSourceIndexEvidence(material);
     const hash = directWitnessSource(item, 0).descriptor.script_hash;
-    expect(indexed.inputs).toHaveLength(2);
+    expect(await indexed.openInputs()).toHaveLength(2);
     expect(indexed.steps).toHaveLength(5);
     expect(indexed.index.count).toBe(2n);
     expect(indexed.selected.get(hash)!.descriptor).toMatchObject({

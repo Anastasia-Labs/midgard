@@ -81,7 +81,7 @@ export const prepareDistinctAssetAccumulationLimitProof = async ({
 }): Promise<DistinctAssetAccumulationLimitProofPlan> => {
   const roles = distinctAssetAccumulationLimitContractRoles(contracts);
   const plan = distinctAssetAccumulationLimitFieldPlans(material, prover);
-  const bind = directPurposeBindTransitions(material, prover).map(
+  const bind = (await directPurposeBindTransitions(material, prover)).map(
     sharedBindTransition,
   );
   const walk = await distinctAssetAccumulationLimitWalkTransitions({

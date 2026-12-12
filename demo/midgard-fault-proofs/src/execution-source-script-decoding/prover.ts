@@ -27,14 +27,14 @@ export type ExecutionSourceScriptDecodingProofPlan = {
   readonly convicts: boolean;
 };
 
-export const prepareExecutionSourceScriptDecodingProof = ({
+export const prepareExecutionSourceScriptDecodingProof = async ({
   material,
   prover,
 }: {
   readonly material: DirectScriptMaterial;
   readonly prover: string;
-}): ExecutionSourceScriptDecodingProofPlan => {
-  const [bindEvent] = directPurposeBindTransitions(material, prover);
+}): Promise<ExecutionSourceScriptDecodingProofPlan> => {
+  const [bindEvent] = await directPurposeBindTransitions(material, prover);
   const final = directBindingStates(material).selected;
   return {
     transitions: [{ ...bindEvent!, next: "terminal" }],
@@ -44,10 +44,10 @@ export const prepareExecutionSourceScriptDecodingProof = ({
 };
 
 /** The plan, refused before spending when the terminal cannot convict. */
-export const requireConvictingExecutionSourceScriptDecodingProof = (
+export const requireConvictingExecutionSourceScriptDecodingProof = async (
   params: Parameters<typeof prepareExecutionSourceScriptDecodingProof>[0],
-): ExecutionSourceScriptDecodingProofPlan => {
-  const prepared = prepareExecutionSourceScriptDecodingProof(params);
+): Promise<ExecutionSourceScriptDecodingProofPlan> => {
+  const prepared = await prepareExecutionSourceScriptDecodingProof(params);
   if (!prepared.convicts)
     throw new ExecutionSourceScriptDecodingHonestLeaf(
       "the leaf records no native script decoding reason",

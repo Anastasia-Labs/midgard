@@ -7,7 +7,7 @@ import { EMPTY_MERKLE_TREE_ROOT } from "@al-ft/midgard-sdk/core";
 import { ledgerBeforeStep, readingLedger } from "../event-ledger.ledger.js";
 import { EventLedgerReplayRefusal } from "../event-ledger.steps.js";
 import { type CanonicalBlockEvidence } from "../evidence/canonical-block-evidence.js";
-import { openProofThreadSubjectFromCanonicalEvidence } from "../input-existence/source.js";
+import { readInputSource } from "../input-existence/source.js";
 import { type LedgerAt, predecessorLedger } from "../ledger-at.js";
 import type { Ledger } from "../ledger-store/index.js";
 import { detectNetworkIdAcceptedForced } from "../network-id/accepted-forced.js";
@@ -213,11 +213,13 @@ export const detectLedgerRelativeMissingInputs = async ({
         : event.entry.validity !== "TxIsValid"
     )
       return [];
-    const source = await openProofThreadSubjectFromCanonicalEvidence({
+    const source = readInputSource({
       block: evidence,
       eventKey: event.eventKey,
     });
-    const items = decodeMidgardFieldPreimage(source.fieldPreimages[field]!);
+    const items = decodeMidgardFieldPreimage(
+      source.material.fieldPreimages[field]!,
+    );
     if (items.length === 0) return [];
     const subject = sourceEventSubject(event);
     const gap = (id: string, diagnostic: string) => [

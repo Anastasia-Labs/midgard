@@ -167,15 +167,15 @@ export const prepareScriptIntegrityHashMismatchProof = async ({
     prover,
   );
   const source = [
-    ...directPurposeBindTransitions(material, prover),
-    ...directPurposeSourceTransitions({
+    ...(await directPurposeBindTransitions(material, prover)),
+    ...(await directPurposeSourceTransitions({
       material,
       evidence,
       prover,
       plan,
       resolvedScriptHash: roles.sourceResolved.spendingScriptHash,
       witnessesScriptHash: roles.sourceWitnesses.spendingScriptHash,
-    }),
+    })),
   ];
   const walk = await allPurposesWalkTransitions({
     label: SCRIPT_INTEGRITY_HASH_MISMATCH_CATEGORY_LABEL,

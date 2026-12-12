@@ -95,6 +95,7 @@ it.each(["A-N", "A-F", "R-F"] as const)(
   "executes separate direct event and pre-state custody steps for %s",
   async (direction) => {
     const material = await materialFor(direction);
+    const { eventMembership, transitionMembership } = await material.bindings();
     const states = directBindingStates(material);
     const blueprint = readBlueprint(realBlueprintPath);
     const policy = "cc".repeat(28),
@@ -169,16 +170,15 @@ it.each(["A-N", "A-F", "R-F"] as const)(
               { fraud_prover: prover, data: states.bound },
               SDKFraudProof.DirectScriptBoundDatum,
             );
-      const proof =
-        stage === 0 ? material.eventMembership : material.transitionMembership;
+      const proof = stage === 0 ? eventMembership : transitionMembership;
       const key =
         stage === 0
-          ? Data.to(material.eventMembership.key, SDK.EventKey)
-          : Data.to(material.transitionMembership.key);
+          ? Data.to(eventMembership.key, SDK.EventKey)
+          : Data.to(transitionMembership.key);
       const value =
         stage === 0
-          ? Data.to(material.eventMembership.value, SDK.EventToStepValue)
-          : Data.to(material.transitionMembership.value, SDK.TransitionStep);
+          ? Data.to(eventMembership.value, SDK.EventToStepValue)
+          : Data.to(transitionMembership.value, SDK.TransitionStep);
       const membership = Data.to([
         proof.phas_root,
         key,
@@ -187,6 +187,8 @@ it.each(["A-N", "A-F", "R-F"] as const)(
       ]);
       const spend = ((ctx) =>
         (stage === 0 ? directBindEventRedeemer : directBindPreStateRedeemer)({
+          eventMembership,
+          transitionMembership,
           material,
           fraudProver: prover,
           ctx,
@@ -220,7 +222,7 @@ it.each(["A-N", "A-F", "R-F"] as const)(
                   {
                     ...indices,
                     event_opening: carriedCountedMembership({
-                      witness: material.eventMembership,
+                      witness: eventMembership,
                       ctx,
                       label: "event adversary",
                     }),
@@ -235,7 +237,7 @@ it.each(["A-N", "A-F", "R-F"] as const)(
                   {
                     ...indices,
                     transition_opening: carriedCountedMembership({
-                      witness: material.transitionMembership,
+                      witness: transitionMembership,
                       ctx,
                       label: "transition adversary",
                     }),

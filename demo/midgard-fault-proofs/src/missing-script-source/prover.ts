@@ -208,15 +208,15 @@ export const prepareMissingScriptSourceProof = async ({
   const plan = directPurposeFieldPlans(material, prover);
   const inputs = { material, evidence, prover, plan };
   const source = [
-    ...directPurposeBindTransitions(material, prover),
-    ...directPurposeSourceTransitions({
+    ...(await directPurposeBindTransitions(material, prover)),
+    ...(await directPurposeSourceTransitions({
       material,
       evidence,
       prover,
       plan,
       resolvedScriptHash: roles.sourceResolved.spendingScriptHash,
       witnessesScriptHash: roles.sourceWitnesses.spendingScriptHash,
-    }),
+    })),
   ];
   const reason = material.bound.subject.rejection_reason;
   const choice =

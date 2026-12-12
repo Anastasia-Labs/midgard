@@ -117,8 +117,10 @@ describe("readers of a direct script derivation's resolved inputs", () => {
     });
     for (const fieldIndex of [0, 1] as const)
       expect(
-        (await directResolvedSources(material, fieldIndex)).map(
-          ({ witness }) => witness,
+        await Promise.all(
+          directResolvedSources(material, fieldIndex).map(({ witness }) =>
+            witness(),
+          ),
         ),
       ).toEqual(
         await Promise.all(

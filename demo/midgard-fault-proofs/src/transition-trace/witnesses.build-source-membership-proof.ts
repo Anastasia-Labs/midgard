@@ -128,13 +128,10 @@ const eventToStepEntry = (
 ): DecodedRootEntry<SDK.EventKey, SDK.EventToStepValue> | undefined =>
   reconstruction.eventToStepByFingerprint.get(eventKeyFingerprint(eventKey));
 
-export const buildEventToStepMembershipProof = async ({
-  reconstruction,
-  eventKey,
-}: {
-  readonly reconstruction: TransitionTraceReconstruction;
-  readonly eventKey: SDK.EventKey;
-}): Promise<SDK.EventToStepMembershipProof> => {
+export const requireEventToStepEntry = (
+  reconstruction: TransitionTraceReconstruction,
+  eventKey: SDK.EventKey,
+) => {
   const entry = eventToStepEntry(reconstruction, eventKey);
   if (entry === undefined) {
     throw transitionTraceError(
@@ -144,9 +141,19 @@ export const buildEventToStepMembershipProof = async ({
       )} is absent.`,
     );
   }
+  return entry;
+};
+
+export const buildEventToStepMembershipProof = async ({
+  reconstruction,
+  eventKey,
+}: {
+  readonly reconstruction: TransitionTraceReconstruction;
+  readonly eventKey: SDK.EventKey;
+}): Promise<SDK.EventToStepMembershipProof> => {
   return await membershipProof({
     root: reconstruction.rootData.eventToStep,
-    entry,
+    entry: requireEventToStepEntry(reconstruction, eventKey),
   });
 };
 

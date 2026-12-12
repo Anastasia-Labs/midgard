@@ -183,12 +183,12 @@ describe("execution-source-script-decoding genuine-Init verticals", () => {
         shape: SHAPE,
         source: await row.source(),
       });
-      expect(() =>
+      await expect(
         requireConvictingExecutionSourceScriptDecodingProof({
           material: scenario.material,
           prover: harness.proverSigner.paymentKeyHash,
         }),
-      ).toThrow(ExecutionSourceScriptDecodingHonestLeaf);
+      ).rejects.toThrow(ExecutionSourceScriptDecodingHonestLeaf);
       const references = await publishDirectWalkRoles(
         harness,
         EXECUTION_SOURCE_SCRIPT_DECODING_DIRECT_WALK,

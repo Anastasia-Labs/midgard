@@ -76,9 +76,10 @@ export const prepareDirectSourceResourceFixture = async () => {
   expect(material.fields[0]!.map((item) => item.toString("hex"))).toEqual(
     entries.map((entry) => entry.outRef.toString("hex")),
   );
-  expect(evidence.inputs).toHaveLength(count);
+  const resolved = await evidence.openInputs();
+  expect(resolved).toHaveLength(count);
   expect(evidence.steps).toHaveLength(count);
-  const inputs = evidence.inputs.map((entry, index) => {
+  const inputs = resolved.map((entry, index) => {
     if (entry.source === null) throw new Error("F2 fixture script absent");
     expect(entry.fieldIndex).toBe(0);
     expect(entry.itemIndex).toBe(index);

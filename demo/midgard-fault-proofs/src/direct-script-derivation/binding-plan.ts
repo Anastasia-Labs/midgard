@@ -12,7 +12,7 @@ import type { DirectScriptMaterial } from "./material.js";
 export const directBindingStates = (material: DirectScriptMaterial) => {
   const selected: SDKFraudProof.DirectEventSelected = {
     ...material.sourceBound,
-    step_index: material.eventMembership.value.step_index,
+    step_index: material.stepIndex,
   };
   return { source: material.sourceBound, selected, bound: material.bound };
 };
@@ -55,6 +55,7 @@ const layout = ({
 /** The callback runs against Lucid's completed layout. It never invents a
  * withdrawal/reference position or accepts a different source datum. */
 export const directBindEventRedeemer = ({
+  eventMembership,
   material,
   fraudProver,
   ctx,
@@ -62,6 +63,7 @@ export const directBindEventRedeemer = ({
   unit,
   nextAddress,
 }: {
+  readonly eventMembership: SDK.EventToStepMembershipProof;
   readonly material: DirectScriptMaterial;
   readonly fraudProver: string;
   readonly ctx: RedeemerContext;
@@ -95,7 +97,7 @@ export const directBindEventRedeemer = ({
             label: "direct event output",
           }),
           event_opening: carriedCountedMembership({
-            witness: material.eventMembership,
+            witness: eventMembership,
             ctx,
             label: "direct event membership",
           }),
@@ -107,6 +109,7 @@ export const directBindEventRedeemer = ({
 };
 
 export const directBindPreStateRedeemer = ({
+  transitionMembership,
   material,
   fraudProver,
   ctx,
@@ -114,6 +117,7 @@ export const directBindPreStateRedeemer = ({
   unit,
   nextAddress,
 }: {
+  readonly transitionMembership: SDK.IndexedTraceProof;
   readonly material: DirectScriptMaterial;
   readonly fraudProver: string;
   readonly ctx: RedeemerContext;
@@ -147,7 +151,7 @@ export const directBindPreStateRedeemer = ({
             label: "direct transition output",
           }),
           transition_opening: carriedCountedMembership({
-            witness: material.transitionMembership,
+            witness: transitionMembership,
             ctx,
             label: "direct transition membership",
           }),

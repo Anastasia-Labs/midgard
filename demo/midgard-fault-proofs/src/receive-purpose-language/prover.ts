@@ -189,15 +189,15 @@ export const prepareReceivePurposeLanguageProof = async ({
     evidence,
     plan,
     transitions: [
-      ...directPurposeBindTransitions(material, prover),
-      ...directPurposeSourceTransitions({
+      ...(await directPurposeBindTransitions(material, prover)),
+      ...(await directPurposeSourceTransitions({
         material,
         evidence,
         prover,
         plan,
         resolvedScriptHash: roles.sourceResolved.spendingScriptHash,
         witnessesScriptHash: roles.sourceWitnesses.spendingScriptHash,
-      }),
+      })),
       ...route.transitions,
     ],
     final: route.final,
