@@ -345,6 +345,12 @@ export const startDaBlobClient = async (
         sealed.collector.packed,
         untilAborted(attempt.signal),
       ]);
+      // Release these slots in finally before counting room on the queue.
+      // A missed offer is covered by the next manifest.
+      if (!attempt.signal.aborted && books.closedCount > 0)
+        void exclusive(async () => {
+          if (!signal?.aborted) await offerWaiting();
+        });
       return {
         headerHash: key,
         daCommitment: sealed.commitment.hash,

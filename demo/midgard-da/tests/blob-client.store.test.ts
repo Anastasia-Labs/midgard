@@ -135,6 +135,7 @@ describe("the DA client's blob files", () => {
     expect(net.client.transactionCuts().map((c) => c.count)).toEqual([1, 1]);
     expect(net.offered()).toHaveLength(BOUND);
     await net.checkProof(await net.client.seal(block([first])));
+    expect(net.offered()).toHaveLength(BOUND + 2);
     const { blobs } = await net.checkProof(await net.client.seal(block(later)));
     expect(blobs).toHaveLength(2);
     expect(net.offered()).toHaveLength(BOUND + 2);
