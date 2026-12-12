@@ -35,6 +35,9 @@ export const DA_PUBLIC_RETAINED_DA_PROTOCOLS = [
   DaRequestResponseProtocol.blobById,
 ] as const;
 
+/** Shared by the generated public listener and its readers across all protocols. */
+export const DA_PUBLIC_RETAINED_DA_REQUESTS_PER_PEER = 2;
+
 export const DA_TRANSPORT_LIMITS = {
   maxPayloadBytes: MIDGARD_CONSENSUS_LIMITS.maxDaPayloadBytes,
   maxInlineResponseBytes: 1_048_576,

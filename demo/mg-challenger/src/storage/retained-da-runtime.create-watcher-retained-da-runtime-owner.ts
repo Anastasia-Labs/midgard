@@ -12,7 +12,10 @@ import {
   WORKFLOW_RUNTIME_CONFIG,
   type WorkflowRuntimeLoader,
 } from "@al-ft/midgard-fault-proofs/workflow/runtime";
-import { WatcherRetainedDaTransportUnavailableError } from "@al-ft/midgard-replica/da";
+import {
+  RetainedDaRequestPermits,
+  WatcherRetainedDaTransportUnavailableError,
+} from "@al-ft/midgard-replica/da";
 
 import type { WatcherConfig } from "../runtime/config.watcher-config.js";
 import {
@@ -22,7 +25,6 @@ import {
 import {
   admitRuntimeOptions,
   registerWatcherDaFetcher,
-  RetainedDaRequestPermits,
   runtimeOwnerIdentities,
   type WatcherRetainedDaRuntime,
   type WatcherRetainedDaRuntimeOptions,

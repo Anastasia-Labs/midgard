@@ -10,7 +10,10 @@ import {
   type RetainedDaPayloadSource,
 } from "@al-ft/midgard-fault-proofs/transition-trace/fetch";
 import type { WatcherPublicDaRequest } from "@al-ft/midgard-replica/da";
-import { watcherLedgerSnapshotPeers } from "@al-ft/midgard-replica/da";
+import {
+  RetainedDaRequestPermits,
+  watcherLedgerSnapshotPeers,
+} from "@al-ft/midgard-replica/da";
 
 import { type WatcherConfig } from "../runtime/config.watcher-config.js";
 import { assertVerifiedWatcherDeploymentIdentity } from "../runtime/deployment-identity.verify-watcher-user-event-script-binding.js";
@@ -25,7 +28,6 @@ import {
   type AdmittedRuntimeOptions,
   l1AvailabilitySourceByDeploymentIdentity,
   operationsByDeploymentIdentity,
-  RetainedDaRequestPermits,
   type RetainedDaTransportScope,
   WATCHER_RETAINED_DA_RUNTIME,
   type WatcherRetainedDaOperations,

@@ -431,6 +431,10 @@ protocol violation fails every open stream and in-flight query, and the
 transport restarts it.
 Authenticated rollback recovery protects durable replay.
 DA retrieval authenticates the configured peer and payload commitments.
+For the committee backend, `da.maxConcurrency` limits all public requests
+from the watcher. The reader also shares two active requests per peer across
+manifest, blob and snapshot reads to match the generated listener profile.
+Waiting for a slot counts toward the original request deadline.
 Acceptance of a generic nested configuration does not establish support by the
 installed process launcher.
 

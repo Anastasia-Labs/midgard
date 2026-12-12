@@ -8,6 +8,7 @@ import {
 } from "@al-ft/midgard-core/da-stream-codec";
 import {
   DA_PUBLIC_RETAINED_DA_PROTOCOLS,
+  DA_PUBLIC_RETAINED_DA_REQUESTS_PER_PEER,
   DA_TRANSPORT_LIMITS,
   daRequestResponseProtocolId,
 } from "@al-ft/midgard-core/da-transport";
@@ -24,6 +25,7 @@ import type {
   WatcherPublicDaLibp2pTransportV1,
   WatcherPublicDaRequest,
 } from "./public-da-client.js";
+import { RetainedDaRequestPermits } from "./request-permits.js";
 
 type PublicDaStream = AsyncIterable<DaStreamChunk> & {
   readonly writeStatus?: string;
@@ -68,6 +70,7 @@ export class WatcherPublicDaLibp2pTransport
     identity: ReplicaPublicDaAdmission["deploymentIdentity"],
   ) => void;
   private node?: PublicDaRuntimeNode;
+  private readonly byPeer = new Map<string, RetainedDaRequestPermits>();
 
   constructor(options: WatcherPublicDaLibp2pTransportOptions = {}) {
     this.maxFrameBytes =
@@ -128,6 +131,7 @@ export class WatcherPublicDaLibp2pTransport
   async stop(): Promise<void> {
     const node = this.node;
     this.node = undefined;
+    this.byPeer.clear();
     await node?.stop();
   }
 
@@ -160,16 +164,26 @@ export class WatcherPublicDaLibp2pTransport
         : request.protocol === DaBlobProtocol.blobById
           ? DaBlobProtocolFrames.blobByIdResponse
           : undefined;
+    // Sibling headers and snapshot downloads share one remote listener
+    // allowance, even when they come from different reader leases.
+    let permits = this.byPeer.get(expectedPeerId);
+    if (permits === undefined) {
+      permits = new RetainedDaRequestPermits(
+        DA_PUBLIC_RETAINED_DA_REQUESTS_PER_PEER,
+      );
+      this.byPeer.set(expectedPeerId, permits);
+    }
     for (let attempt = 1; ; attempt += 1) {
-      signal.throwIfAborted();
-      if (this.node !== node)
-        throw new Error(
-          "watcher public DA libp2p transport stopped during request",
-        );
+      const release = await permits.acquire(signal);
       let stream: PublicDaStream | undefined;
       let onAbort: (() => void) | undefined;
       let phase = "dial";
       try {
+        signal.throwIfAborted();
+        if (this.node !== node)
+          throw new Error(
+            "watcher public DA libp2p transport stopped during request",
+          );
         stream = await node.dialProtocol(address, protocolId, {
           signal,
           negotiateFully: false,
@@ -228,6 +242,7 @@ export class WatcherPublicDaLibp2pTransport
           { cause },
         );
       } finally {
+        release();
         if (onAbort !== undefined) {
           signal.removeEventListener("abort", onAbort);
         }
