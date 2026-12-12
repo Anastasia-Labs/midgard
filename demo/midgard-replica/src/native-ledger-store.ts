@@ -6,17 +6,17 @@ import {
   type LedgerStore,
 } from "@al-ft/midgard-fault-proofs/ledger-store";
 import {
+  type NativeKvLedgerStorageHandle,
+  openNativeKvLedgerStore,
+} from "@al-ft/midgard-fault-proofs/ledger-store/native-kv";
+import {
   openSqliteLedgerStorage,
   type SqliteLedgerStorage,
 } from "@al-ft/midgard-fault-proofs/ledger-store/sqlite";
-import {
-  createNativeMpfBatchEngine,
-  defaultNativeMpfOwnerBinaryPath,
-  type NativeMpfBatchEngine,
-} from "@al-ft/midgard-mpf-native";
+import { defaultNativeMpfOwnerBinaryPath } from "@al-ft/midgard-mpf-native";
 
 export type OpenReplicaLedgerStoreOptions = Readonly<{
-  /** SQLite ledger database path (or `:memory:`). */
+  /** Ledger database path (or `:memory:` for in-memory SQLite tests). */
   path: string;
   /** Optional externally owned apply engine; `close()` will not close it. */
   engine?: LedgerApplyEngine;
@@ -28,80 +28,86 @@ export type OpenReplicaLedgerStoreOptions = Readonly<{
   nodeCacheBytes?: number;
 }>;
 
+export type ReplicaLedgerStorage =
+  | NativeKvLedgerStorageHandle
+  | SqliteLedgerStorage;
+
 export type ReplicaLedgerStore = Readonly<{
-  storage: SqliteLedgerStorage;
+  storage: ReplicaLedgerStorage;
   store: LedgerStore;
   nativeEnabled: boolean;
   close(): Promise<void>;
 }>;
 
 /**
- * Opens the compact binary SQLite `LedgerStorage` paired with the shared
- * Rust `architecture-g-owner` batch engine (`@al-ft/midgard-mpf-native`).
+ * Opens a replica `LedgerStore` for `mg-node` and `mg-challenger`.
  *
- * Used by both `mg-node` and `mg-challenger` so MPF verification runs off the
- * JS event loop. When `nativeBinaryPath` is explicitly supplied and missing,
- * this fails closed; when omitted and no compiled default binary exists on disk
- * (e.g. a pure-JS unit test environment), it falls back to the JS trie engine.
+ * When backed by disk (`path !== ":memory:"`) and no custom `engine` is passed,
+ * opens the Rust-owned binary KV store (`architecture-g-owner --rpc --db <path>.mpf-kv`)
+ * with Epoch GC and native witness generation. Falls back to SQLite for
+ * `:memory:` tests, custom engines, or environments without a compiled default
+ * native binary (failing closed when `nativeBinaryPath` is explicitly set).
  */
 export const openReplicaLedgerStore = (
   options: OpenReplicaLedgerStoreOptions,
 ): ReplicaLedgerStore => {
-  let ownedEngine: NativeMpfBatchEngine | undefined;
-  let activeEngine: LedgerApplyEngine | undefined = options.engine;
+  const envBinaryPath = process.env.MPF_NATIVE_OWNER_BINARY_PATH?.trim();
+  const explicitBinaryPath =
+    options.nativeBinaryPath ??
+    (envBinaryPath !== undefined && envBinaryPath.length > 0
+      ? envBinaryPath
+      : undefined);
+  const binaryPath = explicitBinaryPath ?? defaultNativeMpfOwnerBinaryPath();
+  const binaryExists = existsSync(binaryPath);
 
-  if (activeEngine === undefined) {
-    const envBinaryPath = process.env.MPF_NATIVE_OWNER_BINARY_PATH?.trim();
-    const explicitBinaryPath =
-      options.nativeBinaryPath ??
-      (envBinaryPath !== undefined && envBinaryPath.length > 0
-        ? envBinaryPath
-        : undefined);
-    const binaryPath = explicitBinaryPath ?? defaultNativeMpfOwnerBinaryPath();
-    if (existsSync(binaryPath)) {
-      ownedEngine = createNativeMpfBatchEngine({
-        binaryPath,
-        ...(options.nativeBinarySha256 === undefined
-          ? {}
-          : { binarySha256: options.nativeBinarySha256 }),
-        ...(options.nodeCacheBytes === undefined
-          ? {}
-          : { nodeCacheBytes: options.nodeCacheBytes }),
-      });
-      activeEngine = ownedEngine;
-    } else if (explicitBinaryPath !== undefined) {
-      throw new Error(
-        `Configured native MPF owner binary does not exist at ${binaryPath}`,
-      );
-    }
+  if (
+    options.engine === undefined &&
+    !binaryExists &&
+    explicitBinaryPath !== undefined
+  ) {
+    throw new Error(
+      `Configured native MPF owner binary does not exist at ${binaryPath}`,
+    );
   }
 
-  let storage: SqliteLedgerStorage;
-  try {
-    storage = openSqliteLedgerStorage(options.path);
-  } catch (error) {
-    void ownedEngine?.close().catch(() => undefined);
-    throw error;
+  if (
+    options.engine === undefined &&
+    options.path !== ":memory:" &&
+    binaryExists
+  ) {
+    const kv = openNativeKvLedgerStore({
+      path: `${options.path}.mpf-kv`,
+      binaryPath,
+      ...(options.nativeBinarySha256 === undefined
+        ? {}
+        : { binarySha256: options.nativeBinarySha256 }),
+      ...(options.nodeCacheBytes === undefined
+        ? {}
+        : { nodeCacheBytes: options.nodeCacheBytes }),
+    });
+    return Object.freeze({
+      storage: kv.storage,
+      store: kv.store,
+      nativeEnabled: true,
+      close: () => kv.close(),
+    });
   }
 
+  const storage = openSqliteLedgerStorage(options.path);
   const store = createLedgerStore(
     storage,
-    activeEngine === undefined ? undefined : { engine: activeEngine },
+    options.engine === undefined ? undefined : { engine: options.engine },
   );
 
   let closed = false;
   return Object.freeze({
     storage,
     store,
-    nativeEnabled: activeEngine !== undefined,
+    nativeEnabled: options.engine !== undefined,
     close: async () => {
       if (closed) return;
       closed = true;
-      try {
-        await ownedEngine?.close();
-      } finally {
-        storage.close();
-      }
+      storage.close();
     },
   });
 };

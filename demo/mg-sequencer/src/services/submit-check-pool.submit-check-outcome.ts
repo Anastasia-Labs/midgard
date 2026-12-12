@@ -15,6 +15,51 @@ export type SubmitCheckOutcome =
   /** The check threw on it. */
   | { readonly kind: "failed"; readonly detail: string };
 
+/** One request's slot in the pool. */
+export type SubmitCheckTicket = {
+  /** Posts `body`; `onOutcome` runs once after the slot is freed. Transfers `body`. */
+  readonly check: (
+    body: Buffer,
+    onOutcome: (outcome: SubmitCheckOutcome) => void,
+  ) => void;
+  /** Frees a slot never posted; idempotent and a no-op once posted. */
+  readonly release: () => void;
+};
+
+/** A batch request's reserved slots and bytes in the pool. */
+export type SubmitCheckBatchTicket = {
+  /** Posts bare `txs`; resolves outcomes after all reserved slots/bytes are freed. */
+  readonly checkBatch: (
+    txs: readonly Uint8Array[],
+  ) => Promise<readonly SubmitCheckOutcome[]>;
+  /** Frees slots never posted; idempotent and a no-op once posted. */
+  readonly release: () => void;
+};
+
+export type SubmitCheckPoolStats = {
+  readonly workers: number;
+  readonly liveWorkers: number;
+  readonly readyWorkers: number;
+  readonly held: number;
+  readonly heldBytes: number;
+  readonly restarts: number;
+};
+
+export type SubmitCheckPool = {
+  readonly reserve: (bytes: number) => SubmitCheckTicket | undefined;
+  readonly reserveBatch: (
+    count: number,
+    bytes: number,
+  ) => SubmitCheckBatchTicket | undefined;
+  /** Checks bare txs (peer gossip) without taking a slot; copies bytes. */
+  readonly checkTransactions: (
+    txs: readonly Uint8Array[],
+  ) => Promise<readonly SubmitCheckOutcome[]>;
+  readonly stats: () => SubmitCheckPoolStats;
+  readonly whenReady: (timeoutMs: number) => Promise<boolean>;
+  readonly close: () => Promise<void>;
+};
+
 /** The canonical bytes and material of a result, viewed without a copy. */
 const checkedTx = (
   result: Extract<SubmitCheckWireResult, { readonly ok: true }>,

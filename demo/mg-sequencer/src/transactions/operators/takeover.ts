@@ -32,6 +32,7 @@ import { readSelectedWalletViewInputs } from "../utils.wallet-view.js";
 import {
   OPERATOR_TX_VALIDITY_WINDOW_MS,
   type OperatorExitError,
+  resolveOperatorDirectorySnapshotProgram,
   resolveOperatorScriptRefsProgram,
 } from "./exit.resolve-operator-script-refs-program.js";
 import {
@@ -148,7 +149,9 @@ export const planTakeoverProgram = (
   lucid: LucidEvolution,
   contracts: SDKOperators.OperatorDirectoryValidators &
     Pick<SDK.MidgardValidators, "eventHistory" | "txOrder">,
-  options: Omit<Parameters<typeof planTakeoverFrom>[3], "neglectedEvent"> = {},
+  options: Omit<Parameters<typeof planTakeoverFrom>[3], "neglectedEvent"> & {
+    readonly stateQueueTail?: SDKOperators.StateQueueTail;
+  } = {},
 ): Effect.Effect<
   TakeoverPlanning,
   | SDKOperators.OperatorDirectorySnapshotError
@@ -159,9 +162,10 @@ export const planTakeoverProgram = (
   Effect.gen(function* () {
     // The plan opens before the directory read.
     const intentPlan = yield* openPlan;
-    const snapshot = yield* SDKOperators.fetchOperatorDirectorySnapshotProgram(
+    const snapshot = yield* resolveOperatorDirectorySnapshotProgram(
       lucid,
       contracts,
+      options.stateQueueTail,
     );
     const neglectedEvent = yield* SDKOperators.fetchNeglectedUserEventProgram(
       lucid,

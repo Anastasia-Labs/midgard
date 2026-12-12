@@ -69,9 +69,16 @@ export type MgNodeConfigFile = Readonly<{
   p2pListen?: readonly string[];
   softFeed?: boolean;
   softFeedPeers?: readonly string[];
+  softFeedMaxTxs?: number;
+  softFeedMaxOutputs?: number;
+  softFeedMaxBytes?: number;
+  softFeedRelayAllowedOperators?: readonly string[];
   forwardClientIp?: boolean;
   trustedProxyPeers?: readonly string[];
   submitLocalAddress?: string;
+  submitBatchEnabled?: boolean;
+  submitBatchWindowMs?: number;
+  submitBatchMaxTxs?: number;
 }>;
 
 export type MgNodeManifestOverrides = Readonly<{

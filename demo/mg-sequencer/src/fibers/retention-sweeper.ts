@@ -277,6 +277,9 @@ export const retentionSweepAction = (
       ),
       Effect.orElseSucceed(() => 0),
     );
+    // Keep UTC daily partitions provisioned ahead of sweptAt even if
+    // housekeeping pruning is disabled.
+    yield* TxRejectionsDB.ensurePartitionsForWindow(sweptAt);
     if (!shouldPruneRetention(retentionDays)) {
       yield* Effect.logInfo(
         `🧹 Retention sweep done (challengeableCutoff=${challengeableCutoff.toISOString()}, housekeeping disabled: no verified manifest window and RETENTION_DAYS unset, or RETENTION_DAYS=0): node_block_manifests=${prunedDaPayloads}, queue_terminals=${prunedQueueTerminals}, mempool_tx_deltas=${prunedOrphanDeltas}`,
@@ -307,7 +310,7 @@ export const retentionSweepAction = (
           );
 
     yield* Effect.logInfo(
-      `🧹 Retention sweep done (retentionDays=${retentionDays.toString()}, cutoff=${cutoff.toISOString()}, challengeableCutoff=${challengeableCutoff.toISOString()}): node_block_manifests=${prunedDaPayloads}, queue_terminals=${prunedQueueTerminals}, tx_rejections=${prunedTxRejections}, state_queue_mutation_leases=${prunedLeases}, pending_block_finalizations=${prunedJournals ?? "skipped"}, mempool_tx_deltas=${prunedOrphanDeltas}`,
+      `🧹 Retention sweep done (retentionDays=${retentionDays.toString()}, cutoff=${cutoff.toISOString()}, challengeableCutoff=${challengeableCutoff.toISOString()}): node_block_manifests=${prunedDaPayloads}, queue_terminals=${prunedQueueTerminals}, tx_rejection_partitions=${prunedTxRejections.droppedRejectionPartitions.length}, tx_rejection_cause_partitions=${prunedTxRejections.droppedCausePartitions.length}, tx_rejections_default_rows=${prunedTxRejections.prunedDefaultRows}, state_queue_mutation_leases=${prunedLeases}, pending_block_finalizations=${prunedJournals ?? "skipped"}, mempool_tx_deltas=${prunedOrphanDeltas}`,
     );
   });
 

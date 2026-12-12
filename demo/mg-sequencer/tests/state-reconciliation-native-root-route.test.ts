@@ -6,12 +6,10 @@ import { join } from "node:path";
 
 import { HttpServerRequest, HttpServerResponse } from "@effect/platform";
 import { Effect, Ref } from "effect";
-import { Level } from "level";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { buildListenRouter } from "../src/commands/http/router.js";
 import { readNativeRoot } from "../src/commands/state-reconciliation.state-reconciliation-program.js";
-import { ROOT_KEY } from "../src/mpf/store-primitives.js";
 import { NodeConfig } from "../src/services/config.make-config.js";
 import { Globals } from "../src/services/globals.globals.js";
 import { nextL1ProviderHealthEvidence } from "../src/services/globals.next-l1-provider-health-evidence.js";
@@ -23,19 +21,20 @@ import {
 import type { NativeMpfOwnerService } from "../src/services/mpf-native-owner/index.js";
 import type { NativeMpfOwnerDiagnostics } from "../src/services/mpf-native-owner/protocol.js";
 import { ValidationPool } from "../src/services/validation-pool.bundled-worker-exec-argv.js";
+import { prepareEventFlatDigest } from "../src/workers/utils/mpf-event-flat-digest.js";
+import { seedLeafLedger } from "./helpers/native-owner-ledger.js";
 import { makeTestNodeConfig } from "./helpers/test-node-config.js";
 import { provideDatabaseLayers } from "./utils.js";
 
 /**
  * The reconciler's Architecture-G native-root source against the node's real
  * router served over HTTP: it must read the owner from `GET /readyz`, report an
- * owner the node calls unhealthy, and copy the LevelDB only when no node URL
+ * owner the node calls unhealthy, and copy the KV store only when no node URL
  * was given and the node gave no owner answer.
  */
 
 const DURABLE_ROOT = "5d".repeat(32);
-/** The root a copy of LEDGER_MPF_DB_PATH would report instead. */
-const COPY_ROOT = "c0".repeat(32);
+let copyRoot = "";
 
 const diagnostics: NativeMpfOwnerDiagnostics = {
   ownerEpoch: new Uint8Array(16).fill(7),
@@ -156,11 +155,13 @@ beforeAll(async () => {
   const probe = createServer();
   closedPort = await listen(probe);
   await close(probe);
+  await prepareEventFlatDigest();
   levelPath = await mkdtemp(join(tmpdir(), "midgard-native-root-route-"));
-  const db = new Level<string, unknown>(levelPath, { valueEncoding: "json" });
-  await db.open();
-  await db.put(ROOT_KEY, COPY_ROOT);
-  await db.close();
+  copyRoot = await seedLeafLedger(
+    levelPath,
+    Buffer.alloc(32, 0xc0),
+    Buffer.alloc(64, 0xc1),
+  );
 });
 
 afterAll(async () => {
@@ -206,7 +207,7 @@ describe("reconcile-state native root from the node's /readyz", () => {
     expect(explicit.kind).toBe("unavailable");
     expect(await observe(closedPort)).toEqual({
       kind: "observed",
-      root: COPY_ROOT,
+      root: copyRoot,
       source: "leveldb-copy",
     });
   });

@@ -72,13 +72,9 @@ export const putAdmittedValidationCerts = (
   maxEntries = ADMISSION_VALIDATION_CERT_CACHE_MAX_ENTRIES,
 ): void => {
   for (const [txIdHex, cert] of certs) {
-    if (cache.has(txIdHex)) {
-      cache.delete(txIdHex);
-    } else if (cache.size >= maxEntries) {
-      const oldest = cache.keys().next().value;
-      if (oldest !== undefined) cache.delete(oldest);
-    }
-    cache.set(txIdHex, cert);
+    // The commit worker consumes the oldest contiguous prefix. Evicting
+    // its head on overflow would invalidate the entire fast path.
+    if (cache.size < maxEntries || cache.has(txIdHex)) cache.set(txIdHex, cert);
   }
 };
 

@@ -103,6 +103,7 @@ describe("mg-node persistent undici.Pool submit router", () => {
       },
       activeOperatorCacheTtlMs: 5_000,
       forwardClientIp: true,
+      batching: false,
       poolConnections: 8,
       ...(process.platform === "linux" ? { localAddress: "127.0.0.2" } : {}),
     });
@@ -220,6 +221,7 @@ describe("mg-node trusted-proxy client IP resolution", () => {
     const submitRouter = createMultiOperatorSubmitRouter({
       endpoints: [{ url: upstream.url }],
       forwardClientIp: true,
+      batching: false,
     });
     cleanups.push(() => submitRouter.close());
 
@@ -236,6 +238,7 @@ describe("mg-node trusted-proxy client IP resolution", () => {
       },
       submitRouter,
       trustedProxyPeers: ["127.0.0.1"],
+      edgePreCheck: false,
     });
     const addr = await httpServer.listen(0, "127.0.0.1");
     cleanups.push(() => httpServer.close());
@@ -298,6 +301,7 @@ describe("SQLite WAL projection reader under concurrent worker writes", () => {
     });
     const submitRouter = createMultiOperatorSubmitRouter({
       endpoints: [{ url: upstream.url }],
+      batching: false,
     });
     cleanups.push(() => submitRouter.close());
 
@@ -313,6 +317,7 @@ describe("SQLite WAL projection reader under concurrent worker writes", () => {
         currentSlot: () => 200,
       },
       submitRouter,
+      edgePreCheck: false,
     });
     const addr = await httpServer.listen(0, "127.0.0.1");
     cleanups.push(() => httpServer.close());

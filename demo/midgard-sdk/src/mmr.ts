@@ -1,10 +1,12 @@
 import { asDataType } from "@al-ft/midgard-core/lucid-data";
 import {
+  advanceMmrPeaks,
   buildEventBlockProof,
   buildEventBlockProofs,
   buildMmrAppendWitness,
-  buildMmrAppendWitnessWithRoot,
+  buildMmrAppendWitnessFromPeaks,
   computeMmrRoot,
+  EMPTY_MMR_PEAK_STATE,
   type EventBlockProof,
   type EventBlockProofJson,
   eventBlockProofToJson,
@@ -13,6 +15,8 @@ import {
   mmrAppendRoot,
   type MmrAppendWitness,
   type MmrLeafInput,
+  type MmrPeakAdvance,
+  type MmrPeakState,
   mmrVerifyEventBlockProof,
   parseEventBlockProofJson,
 } from "@al-ft/midgard-core/mmr";
@@ -21,11 +25,13 @@ import { Data } from "@lucid-evolution/lucid";
 import { H32Schema } from "./common.js";
 
 export {
+  advanceMmrPeaks,
   buildEventBlockProof,
   buildEventBlockProofs,
   buildMmrAppendWitness,
-  buildMmrAppendWitnessWithRoot,
+  buildMmrAppendWitnessFromPeaks,
   computeMmrRoot,
+  EMPTY_MMR_PEAK_STATE,
   type EventBlockProof,
   type EventBlockProofJson,
   eventBlockProofToJson,
@@ -34,6 +40,8 @@ export {
   mmrAppendRoot,
   type MmrAppendWitness,
   type MmrLeafInput,
+  type MmrPeakAdvance,
+  type MmrPeakState,
   mmrVerifyEventBlockProof,
   parseEventBlockProofJson,
 };

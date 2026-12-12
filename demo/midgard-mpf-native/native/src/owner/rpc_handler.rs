@@ -1,4 +1,7 @@
+use std::collections::HashSet;
+
 use super::*;
+use crate::{phas::build_scratch_root_from_payload, witness::WitnessMode};
 
 pub(super) fn send_rpc(
     writer: &mut impl Write,
@@ -18,59 +21,26 @@ pub(super) fn send_rpc(
     )
 }
 
-fn read_le_u32(payload: &[u8], cursor: &mut usize, label: &str) -> Result<u32, String> {
-    let end = cursor
-        .checked_add(4)
-        .filter(|&end| end <= payload.len())
-        .ok_or_else(|| format!("Architecture G BuildScratchRoot truncated {label}"))?;
-    let value = u32::from_le_bytes(payload[*cursor..end].try_into().unwrap());
-    *cursor = end;
-    Ok(value)
-}
-
-fn read_slice<'a>(
-    payload: &'a [u8],
-    cursor: &mut usize,
-    len: usize,
-    label: &str,
-) -> Result<&'a [u8], String> {
-    let end = cursor
-        .checked_add(len)
-        .filter(|&end| end <= payload.len())
-        .ok_or_else(|| format!("Architecture G BuildScratchRoot truncated {label}"))?;
-    let slice = &payload[*cursor..end];
-    *cursor = end;
-    Ok(slice)
-}
-
-fn build_scratch_root(payload: &[u8]) -> Result<Hash, String> {
-    let mut cursor = 0usize;
-    let count = read_le_u32(payload, &mut cursor, "entry count")? as usize;
-    if count > ABSOLUTE_MAX_OPS {
-        return Err(format!(
-            "Architecture G scratch entry count {count} exceeds cap {ABSOLUTE_MAX_OPS}"
-        ));
+fn encode_applied_reply(
+    id: [u8; 16],
+    candidate: Hash,
+    event_bytes: &[u8],
+    roots: Vec<Hash>,
+    proof_duration_ns: u64,
+    mutation_duration_ns: u64,
+) -> Vec<u8> {
+    let event_digest = digest(&[b"MIDGARD-MPF-ARCH-G-EVENT-LOG-V1", event_bytes]);
+    let mut payload = Vec::with_capacity(100 + roots.len() * 32);
+    payload.extend_from_slice(&id);
+    payload.extend_from_slice(&candidate);
+    payload.extend_from_slice(&event_digest);
+    payload.extend_from_slice(&(roots.len() as u32).to_le_bytes());
+    for root in roots {
+        payload.extend_from_slice(&root);
     }
-    if count == 0 {
-        if cursor != payload.len() {
-            return Err("Architecture G BuildScratchRoot has trailing bytes".to_owned());
-        }
-        return Ok(EMPTY_ROOT);
-    }
-    let mut arena = Arena::new();
-    let mut root = None;
-    for _ in 0..count {
-        let key_len = read_le_u32(payload, &mut cursor, "key length")? as usize;
-        let key = read_slice(payload, &mut cursor, key_len, "key")?;
-        let val_len = read_le_u32(payload, &mut cursor, "value length")? as usize;
-        let value = read_slice(payload, &mut cursor, val_len, "value")?;
-        let path = path_nibbles(key);
-        root = Some(arena.insert_at(root, 0, &path, key, value)?);
-    }
-    if cursor != payload.len() {
-        return Err("Architecture G BuildScratchRoot has trailing bytes".to_owned());
-    }
-    Ok(root.map(|id| arena.nodes[id].hash()).unwrap_or(EMPTY_ROOT))
+    payload.extend_from_slice(&proof_duration_ns.to_le_bytes());
+    payload.extend_from_slice(&mutation_duration_ns.to_le_bytes());
+    payload
 }
 
 pub(super) fn handle_rpc_frame(
@@ -90,6 +60,7 @@ pub(super) fn handle_rpc_frame(
             owner
                 .cache
                 .set_budget(usize::try_from(budget).unwrap_or(usize::MAX));
+            owner.open_kv_if_configured(budget)?;
             let mut payload = Vec::with_capacity(86);
             payload.extend_from_slice(&RPC_SCHEMA.to_le_bytes());
             payload.extend_from_slice(&frame.payload[..32]);
@@ -149,55 +120,56 @@ pub(super) fn handle_rpc_frame(
                 payload,
             )?;
         }
-        RpcKind::ApplyEvents => {
+        RpcKind::ApplyEvents | RpcKind::ApplyIncremental => {
             if frame.payload.len() <= 16 {
                 return Err("Architecture G ApplyEvents payload is truncated".to_owned());
             }
             let id = read_id(&frame.payload[..16], "generation id")?;
             let event_bytes = &frame.payload[16..];
-            let (candidate, roots, proof_duration_ns, mutation_duration_ns) =
-                match owner.apply(id, event_bytes)? {
-                    ApplyOutcome::NeedNodes(hashes) => {
-                        let mut payload = Vec::with_capacity(20 + hashes.len() * 32);
-                        payload.extend_from_slice(&id);
-                        payload.extend_from_slice(&(hashes.len() as u32).to_le_bytes());
-                        for hash in hashes {
-                            payload.extend_from_slice(&hash);
-                        }
-                        send_rpc(
-                            writer,
-                            owner.epoch,
-                            frame.request_id,
-                            RpcKind::NeedNodes,
-                            payload,
-                        )?;
-                        return Ok(true);
+            let outcome = if frame.kind == RpcKind::ApplyIncremental {
+                owner.apply_incremental(id, event_bytes)?
+            } else {
+                owner.apply(id, event_bytes)?
+            };
+            match outcome {
+                ApplyOutcome::NeedNodes(hashes) => {
+                    let mut payload = Vec::with_capacity(20 + hashes.len() * 32);
+                    payload.extend_from_slice(&id);
+                    payload.extend_from_slice(&(hashes.len() as u32).to_le_bytes());
+                    for hash in hashes {
+                        payload.extend_from_slice(&hash);
                     }
-                    ApplyOutcome::Applied {
+                    send_rpc(
+                        writer,
+                        owner.epoch,
+                        frame.request_id,
+                        RpcKind::NeedNodes,
+                        payload,
+                    )?;
+                }
+                ApplyOutcome::Applied {
+                    candidate,
+                    roots,
+                    proof_duration_ns,
+                    mutation_duration_ns,
+                } => {
+                    let payload = encode_applied_reply(
+                        id,
                         candidate,
+                        event_bytes,
                         roots,
                         proof_duration_ns,
                         mutation_duration_ns,
-                    } => (candidate, roots, proof_duration_ns, mutation_duration_ns),
-                };
-            let event_digest = digest(&[b"MIDGARD-MPF-ARCH-G-EVENT-LOG-V1", event_bytes]);
-            let mut payload = Vec::with_capacity(100 + roots.len() * 32);
-            payload.extend_from_slice(&id);
-            payload.extend_from_slice(&candidate);
-            payload.extend_from_slice(&event_digest);
-            payload.extend_from_slice(&(roots.len() as u32).to_le_bytes());
-            for root in roots {
-                payload.extend_from_slice(&root);
+                    );
+                    send_rpc(
+                        writer,
+                        owner.epoch,
+                        frame.request_id,
+                        RpcKind::Applied,
+                        payload,
+                    )?;
+                }
             }
-            payload.extend_from_slice(&proof_duration_ns.to_le_bytes());
-            payload.extend_from_slice(&mutation_duration_ns.to_le_bytes());
-            send_rpc(
-                writer,
-                owner.epoch,
-                frame.request_id,
-                RpcKind::Applied,
-                payload,
-            )?;
         }
         RpcKind::Discard => {
             let id = read_id(&frame.payload, "generation id")?;
@@ -275,6 +247,377 @@ pub(super) fn handle_rpc_frame(
                 candidate.to_vec(),
             )?;
         }
+        RpcKind::PromoteEpoch => {
+            if frame.payload.len() != 24 {
+                return Err("Architecture G PromoteEpoch payload must be 24 bytes".to_owned());
+            }
+            let id = read_id(&frame.payload[..16], "generation id")?;
+            let requested_epoch = u64::from_le_bytes(frame.payload[16..24].try_into().unwrap());
+            let (candidate, stats) = owner.promote_epoch(id, requested_epoch)?;
+            let mut payload = Vec::with_capacity(56);
+            payload.extend_from_slice(&candidate);
+            payload.extend_from_slice(&stats.epoch.to_le_bytes());
+            payload.extend_from_slice(&stats.written_nodes.to_le_bytes());
+            payload.extend_from_slice(&stats.retired_nodes.to_le_bytes());
+            payload.extend_from_slice(&stats.duration_ns.to_le_bytes());
+            send_rpc(
+                writer,
+                owner.epoch,
+                frame.request_id,
+                RpcKind::EpochPromoted,
+                payload,
+            )?;
+        }
+        RpcKind::RewindToRoot => {
+            let mut reader = Reader::new(&frame.payload);
+            let target_root = reader.hash()?;
+            let flags = reader.u8()?;
+            let expected_root = if flags & 1 != 0 {
+                Some(reader.hash()?)
+            } else {
+                None
+            };
+            let recovery = if flags & 2 != 0 {
+                let recovery_id = reader.hash()?;
+                let receipt_len = reader.u32()? as usize;
+                let receipt = reader.take(receipt_len)?.to_vec();
+                Some((recovery_id, receipt))
+            } else {
+                None
+            };
+            if reader.remaining() != 0 {
+                return Err("Architecture G RewindToRoot has trailing bytes".to_owned());
+            }
+            let tip_epoch = owner.rewind_to_root(target_root, expected_root, recovery)?;
+            let mut payload = Vec::with_capacity(40);
+            payload.extend_from_slice(&target_root);
+            payload.extend_from_slice(&tip_epoch.to_le_bytes());
+            send_rpc(
+                writer,
+                owner.epoch,
+                frame.request_id,
+                RpcKind::RootRewound,
+                payload,
+            )?;
+        }
+        RpcKind::PruneBeforeEpoch => {
+            if frame.payload.len() != 8 {
+                return Err("Architecture G PruneBeforeEpoch payload must be 8 bytes".to_owned());
+            }
+            let min_retained_epoch =
+                u64::from_le_bytes(frame.payload.as_slice().try_into().unwrap());
+            let stats = owner.prune_before_epoch(min_retained_epoch)?;
+            let mut payload = Vec::with_capacity(24);
+            payload.extend_from_slice(&stats.deleted_nodes.to_le_bytes());
+            payload.extend_from_slice(&stats.skipped_resurrected.to_le_bytes());
+            payload.extend_from_slice(&stats.dropped_epochs.to_le_bytes());
+            send_rpc(
+                writer,
+                owner.epoch,
+                frame.request_id,
+                RpcKind::EpochPruned,
+                payload,
+            )?;
+        }
+        RpcKind::RetainRoots => {
+            let mut reader = Reader::new(&frame.payload);
+            let count = reader.u32()? as usize;
+            let mut keep = HashSet::with_capacity(count);
+            for _ in 0..count {
+                keep.insert(reader.hash()?);
+            }
+            if reader.remaining() != 0 {
+                return Err("Architecture G RetainRoots has trailing bytes".to_owned());
+            }
+            let stats = owner.retain_roots(&keep)?;
+            let mut payload = Vec::with_capacity(12 + stats.not_retained.len() * 32);
+            payload.extend_from_slice(&(stats.not_retained.len() as u32).to_le_bytes());
+            for hash in stats.not_retained {
+                payload.extend_from_slice(&hash);
+            }
+            payload.extend_from_slice(&stats.deleted_nodes.to_le_bytes());
+            send_rpc(
+                writer,
+                owner.epoch,
+                frame.request_id,
+                RpcKind::RootsRetained,
+                payload,
+            )?;
+        }
+        RpcKind::ProveWitness => {
+            let mut reader = Reader::new(&frame.payload);
+            let root = reader.hash()?;
+            let mode = WitnessMode::try_from(reader.u8()?)?;
+            let key_len = reader.u32()? as usize;
+            let key = reader.take(key_len)?;
+            if reader.remaining() != 0 {
+                return Err("Architecture G ProveWitness has trailing bytes".to_owned());
+            }
+            let witness = owner.prove_witness(root, key, mode)?;
+            let value_bytes = witness.value.as_deref().unwrap_or(&[]);
+            let mut payload = Vec::with_capacity(9 + value_bytes.len() + witness.proof_cbor.len());
+            payload.push(u8::from(witness.found));
+            payload.extend_from_slice(&(value_bytes.len() as u32).to_le_bytes());
+            payload.extend_from_slice(value_bytes);
+            payload.extend_from_slice(&(witness.proof_cbor.len() as u32).to_le_bytes());
+            payload.extend_from_slice(&witness.proof_cbor);
+            send_rpc(
+                writer,
+                owner.epoch,
+                frame.request_id,
+                RpcKind::WitnessProof,
+                payload,
+            )?;
+        }
+        RpcKind::ReadNodes => {
+            let mut reader = Reader::new(&frame.payload);
+            let count = reader.u32()? as usize;
+            let mut hashes = Vec::with_capacity(count);
+            for _ in 0..count {
+                hashes.push(reader.hash()?);
+            }
+            if reader.remaining() != 0 {
+                return Err("Architecture G ReadNodes has trailing bytes".to_owned());
+            }
+            let nodes = owner.read_nodes(&hashes)?;
+            let mut payload = Vec::with_capacity(4 + count * 16);
+            payload.extend_from_slice(&(nodes.len() as u32).to_le_bytes());
+            for opt in nodes {
+                match opt {
+                    None => payload.push(0),
+                    Some(node) => {
+                        let encoded = encode_node_record(&node)?;
+                        payload.push(1);
+                        payload.extend_from_slice(&(encoded.len() as u32).to_le_bytes());
+                        payload.extend_from_slice(&encoded);
+                    }
+                }
+            }
+            send_rpc(
+                writer,
+                owner.epoch,
+                frame.request_id,
+                RpcKind::NodesRead,
+                payload,
+            )?;
+        }
+        RpcKind::AdoptRoot => {
+            let mut reader = Reader::new(&frame.payload);
+            let root = reader.hash()?;
+            let flags = reader.u8()?;
+            let move_marker = (flags & 1) != 0;
+            let has_utxos = (flags & 2) != 0;
+            let node_count = reader.u32()? as usize;
+            let mut nodes = Vec::with_capacity(node_count);
+            for _ in 0..node_count {
+                nodes.push(
+                    parse_node(&mut reader)
+                        .map_err(|e| format!("Architecture G AdoptRoot node invalid: {e}"))?,
+                );
+            }
+            let mut utxos = Vec::new();
+            if has_utxos {
+                let utxo_count = reader.u32()? as usize;
+                utxos.reserve(utxo_count);
+                for _ in 0..utxo_count {
+                    let klen = reader.u32()? as usize;
+                    let key = reader.take(klen)?.to_vec();
+                    let vlen = reader.u32()? as usize;
+                    let val = reader.take(vlen)?.to_vec();
+                    utxos.push((key, val));
+                }
+            }
+            if reader.remaining() != 0 {
+                return Err("Architecture G AdoptRoot has trailing bytes".to_owned());
+            }
+            let assigned_epoch =
+                owner.adopt_root(root, nodes, utxos, move_marker, flags & 4 != 0)?;
+            let mut payload = Vec::with_capacity(40);
+            payload.extend_from_slice(&root);
+            payload.extend_from_slice(&assigned_epoch.to_le_bytes());
+            send_rpc(
+                writer,
+                owner.epoch,
+                frame.request_id,
+                RpcKind::RootAdopted,
+                payload,
+            )?;
+        }
+        RpcKind::UtxoOp => {
+            let mut reader = Reader::new(&frame.payload);
+            let op = reader.u8()?;
+            let count = reader.u32()? as usize;
+            let reply_payload = match op {
+                1 => {
+                    // GetMany
+                    let mut keys = Vec::with_capacity(count);
+                    for _ in 0..count {
+                        let klen = reader.u32()? as usize;
+                        keys.push(reader.take(klen)?.to_vec());
+                    }
+                    if reader.remaining() != 0 {
+                        return Err("Architecture G UtxoOp GetMany has trailing bytes".to_owned());
+                    }
+                    let values = owner.kv_ref()?.get_utxos(&keys)?;
+                    let mut out = Vec::with_capacity(4 + count * 8);
+                    out.extend_from_slice(&(values.len() as u32).to_le_bytes());
+                    for opt in values {
+                        match opt {
+                            None => out.push(0),
+                            Some(val) => {
+                                out.push(1);
+                                out.extend_from_slice(&(val.len() as u32).to_le_bytes());
+                                out.extend_from_slice(&val);
+                            }
+                        }
+                    }
+                    out
+                }
+                2 => {
+                    // PutMany
+                    let mut entries = Vec::with_capacity(count);
+                    for _ in 0..count {
+                        let klen = reader.u32()? as usize;
+                        let key = reader.take(klen)?.to_vec();
+                        let vlen = reader.u32()? as usize;
+                        let val = reader.take(vlen)?.to_vec();
+                        entries.push((key, val));
+                    }
+                    if reader.remaining() != 0 {
+                        return Err("Architecture G UtxoOp PutMany has trailing bytes".to_owned());
+                    }
+                    owner.kv_ref()?.put_utxos(&entries)?;
+                    (entries.len() as u32).to_le_bytes().to_vec()
+                }
+                3 => {
+                    // DeleteMany
+                    let mut keys = Vec::with_capacity(count);
+                    for _ in 0..count {
+                        let klen = reader.u32()? as usize;
+                        keys.push(reader.take(klen)?.to_vec());
+                    }
+                    if reader.remaining() != 0 {
+                        return Err(
+                            "Architecture G UtxoOp DeleteMany has trailing bytes".to_owned()
+                        );
+                    }
+                    owner.kv_ref()?.delete_utxos(&keys)?;
+                    (keys.len() as u32).to_le_bytes().to_vec()
+                }
+                _ => return Err(format!("Unknown Architecture G UtxoOp sub-op {op}")),
+            };
+            send_rpc(
+                writer,
+                owner.epoch,
+                frame.request_id,
+                RpcKind::UtxoResult,
+                reply_payload,
+            )?;
+        }
+        RpcKind::MetaOp => {
+            let mut reader = Reader::new(&frame.payload);
+            let op = reader.u8()?;
+            let reply_payload = match op {
+                1 => {
+                    // GetMeta
+                    let klen = reader.u32()? as usize;
+                    let key = reader.take(klen)?;
+                    if reader.remaining() != 0 {
+                        return Err("Architecture G MetaOp GetMeta has trailing bytes".to_owned());
+                    }
+                    match owner.kv_ref()?.get_meta(key)? {
+                        None => vec![0u8],
+                        Some(val) => {
+                            let mut out = Vec::with_capacity(5 + val.len());
+                            out.push(1);
+                            out.extend_from_slice(&(val.len() as u32).to_le_bytes());
+                            out.extend_from_slice(&val);
+                            out
+                        }
+                    }
+                }
+                2 => {
+                    // SetMeta
+                    let klen = reader.u32()? as usize;
+                    let key = reader.take(klen)?;
+                    let vlen = reader.u32()? as usize;
+                    let val = reader.take(vlen)?;
+                    if reader.remaining() != 0 {
+                        return Err("Architecture G MetaOp SetMeta has trailing bytes".to_owned());
+                    }
+                    owner.kv_ref()?.set_meta(key, val)?;
+                    vec![1u8]
+                }
+                3 => {
+                    // HasRoot
+                    let root = reader.hash()?;
+                    if reader.remaining() != 0 {
+                        return Err("Architecture G MetaOp HasRoot has trailing bytes".to_owned());
+                    }
+                    vec![u8::from(owner.kv_ref()?.has_root(&root)?)]
+                }
+                4 => {
+                    // ListRetainedRoots
+                    if reader.remaining() != 0 {
+                        return Err(
+                            "Architecture G MetaOp ListRetainedRoots has trailing bytes".to_owned()
+                        );
+                    }
+                    let roots = owner.kv_ref()?.list_retained_roots()?;
+                    let mut out = Vec::with_capacity(4 + roots.len() * 32);
+                    out.extend_from_slice(&(roots.len() as u32).to_le_bytes());
+                    for root in roots {
+                        out.extend_from_slice(&root);
+                    }
+                    out
+                }
+                5 => {
+                    // StoreStats
+                    if reader.remaining() != 0 {
+                        return Err(
+                            "Architecture G MetaOp StoreStats has trailing bytes".to_owned()
+                        );
+                    }
+                    let stats = owner.store_stats()?;
+                    let mut out = Vec::with_capacity(1 + 32 + 7 * 8);
+                    match stats.durable_root {
+                        Some(root) => {
+                            out.push(1);
+                            out.extend_from_slice(&root);
+                        }
+                        None => {
+                            out.push(0);
+                            out.extend_from_slice(&[0u8; 32]);
+                        }
+                    }
+                    for value in [
+                        stats.tip_epoch,
+                        stats.next_epoch,
+                        stats.min_retained_epoch,
+                        stats.retained_root_count,
+                        stats.disk_space_bytes,
+                        stats.node_count,
+                        stats.utxo_count,
+                    ] {
+                        out.extend_from_slice(&value.to_le_bytes());
+                    }
+                    out
+                }
+                6 if reader.remaining() == 0 => owner
+                    .kv_ref()?
+                    .durable_root()
+                    .map(Vec::from)
+                    .unwrap_or_default(),
+                _ => return Err(format!("Unknown Architecture G MetaOp sub-op {op}")),
+            };
+            send_rpc(
+                writer,
+                owner.epoch,
+                frame.request_id,
+                RpcKind::MetaResult,
+                reply_payload,
+            )?;
+        }
         RpcKind::Diagnostics => {
             if !frame.payload.is_empty() {
                 return Err("Architecture G Diagnostics payload must be empty".to_owned());
@@ -303,7 +646,7 @@ pub(super) fn handle_rpc_frame(
             )?;
         }
         RpcKind::BuildScratchRoot => {
-            let root = build_scratch_root(&frame.payload)?;
+            let root = build_scratch_root_from_payload(&frame.payload)?;
             send_rpc(
                 writer,
                 owner.epoch,
@@ -323,6 +666,7 @@ pub(super) fn handle_rpc_frame(
             if !frame.payload.is_empty() {
                 return Err("Architecture G Shutdown payload must be empty".to_owned());
             }
+            owner.flush_kv();
             send_rpc(
                 writer,
                 owner.epoch,

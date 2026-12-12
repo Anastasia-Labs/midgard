@@ -7,7 +7,6 @@ import {
   type NativeMpfOwnerClient,
 } from "../services/mpf-native-owner/index.js";
 import { keyValuePhasRootWithCount } from "../workers/utils/mpf/phas.key-value-phas-non-membership-proof.js";
-import { type MpfPathHydrationDiagnostics } from "./engine-config.js";
 import { MpfError } from "./errors.js";
 import { MidgardMpf } from "./store.js";
 import {
@@ -51,7 +50,6 @@ export type TransitionTraceBuildResult = {
   readonly totalEventCount: number;
   readonly transitionStepCount: number;
   readonly totalFees: bigint;
-  readonly pathHydration?: MpfPathHydrationDiagnostics;
   readonly nativePhaseMs?: {
     readonly validation: number;
     readonly eventLogEncode: number;
@@ -136,22 +134,6 @@ export const applyTraceLedgerOpsToMpf = (
   eventKeyDescription: string,
 ): Effect.Effect<void, MpfError> =>
   Effect.gen(function* () {
-    if (ledgerMpf.usesStrictOverlayMutations()) {
-      yield* ledgerMpf
-        .applyBatch(ops)
-        .pipe(
-          Effect.mapError((cause) =>
-            MpfError.rootBuild(
-              "transition trace",
-              new Error(
-                `Transition event ${eventKeyDescription} failed strict ledger mutation`,
-                { cause },
-              ),
-            ),
-          ),
-        );
-      return;
-    }
     const eventPresenceOverlay = new Map<string, boolean>();
     const isPresent = (key: Buffer): Effect.Effect<boolean, MpfError> => {
       const keyHex = key.toString("hex");

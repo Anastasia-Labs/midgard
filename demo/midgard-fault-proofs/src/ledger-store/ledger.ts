@@ -24,9 +24,15 @@ import {
   LedgerNodeMissing,
   LedgerOutputMissing,
 } from "./errors.js";
+import {
+  type Overlay,
+  overlayNode,
+  overlayOutput,
+  overlayOver,
+} from "./overlay.js";
 import type { NodeHash, OutRefHex, StoredNode } from "./storage.js";
 
-export { storedEntryLeaf };
+export { type Overlay, overlayNode, overlayOutput, storedEntryLeaf };
 
 /** One edit: delete a held out-ref, or insert an entry not held. */
 export type LedgerMutation =
@@ -77,60 +83,6 @@ export interface Ledger {
   }>;
 }
 
-/**
- * Nodes and outputs created in memory by `apply` or `admit`, one layer over
- * the layers of the ledgers before. A layer is never changed once built:
- * several ledgers may share it.
- */
-export type Overlay = {
-  readonly nodes: ReadonlyMap<NodeHash, StoredNode>;
-  readonly outputs: ReadonlyMap<OutRefHex, Buffer>;
-  readonly parent: Overlay | undefined;
-  /** The layer's records: its nodes plus its outputs. */
-  readonly size: number;
-};
-
-/**
- * The overlay of a ledger `apply` derives: `nodes` and `outputs` as a layer
- * over `parent`. A lookup reads one layer after another from the top, so a
- * block replayed one `apply` per step would otherwise read one layer per
- * earlier step, quadratic in the block's steps. Instead the new layer is
- * merged into a new copy of each layer below it that is not at least twice
- * its size (the binary-counter rule): layer sizes then at least double going
- * down, so a lookup reads at most log2 of the lineage's records plus one
- * layers, and each record is copied a logarithmic number of times. A merged
- * layer takes the upper layer's record where both hold a key, which is what
- * the lookup through both would find, so every lookup answers as before.
- * `parent` and every layer below it stay as they are. An `apply` that
- * created nothing adds no layer.
- */
-const overlayOver = (
-  parent: Overlay | undefined,
-  nodes: ReadonlyMap<NodeHash, StoredNode>,
-  outputs: ReadonlyMap<OutRefHex, Buffer>,
-): Overlay | undefined => {
-  if (nodes.size === 0 && outputs.size === 0) return parent;
-  let layer: Overlay = {
-    nodes,
-    outputs,
-    parent,
-    size: nodes.size + outputs.size,
-  };
-  while (layer.parent !== undefined && layer.parent.size < 2 * layer.size) {
-    const below: Overlay = layer.parent;
-    const merged = {
-      nodes: new Map([...below.nodes, ...layer.nodes]),
-      outputs: new Map([...below.outputs, ...layer.outputs]),
-    };
-    layer = {
-      ...merged,
-      parent: below.parent,
-      size: merged.nodes.size + merged.outputs.size,
-    };
-  }
-  return layer;
-};
-
 /** Where a ledger's nodes and outputs come from below its overlay. */
 export type LedgerSource = {
   readonly node: (hash: NodeHash) => Promise<StoredNode | undefined>;
@@ -141,6 +93,12 @@ export type LedgerSource = {
   readonly outputs: (
     outRefs: readonly OutRefHex[],
   ) => Promise<(Buffer | undefined)[]>;
+  /** Optional native witness proof generator for persisted roots. */
+  readonly proveWitness?: (
+    root: NodeHash,
+    key: Buffer,
+    mode: "auto" | "membership" | "non-membership",
+  ) => Promise<Buffer | undefined>;
 };
 
 type NodeBatchReader = (
@@ -173,28 +131,6 @@ export type LedgerStoreOptions = {
   readonly engine?: LedgerApplyEngine;
 };
 
-export const overlayNode = (
-  overlay: Overlay | undefined,
-  hash: NodeHash,
-): StoredNode | undefined => {
-  for (let layer = overlay; layer !== undefined; layer = layer.parent) {
-    const node = layer.nodes.get(hash);
-    if (node !== undefined) return node;
-  }
-  return undefined;
-};
-
-export const overlayOutput = (
-  overlay: Overlay | undefined,
-  outRef: OutRefHex,
-): Buffer | undefined => {
-  for (let layer = overlay; layer !== undefined; layer = layer.parent) {
-    const output = layer.outputs.get(outRef);
-    if (output !== undefined) return output;
-  }
-  return undefined;
-};
-
 const ENTRY_BATCH = 256;
 
 export class LedgerValue implements Ledger {
@@ -202,19 +138,28 @@ export class LedgerValue implements Ledger {
     readonly root: string,
     /** The store that may persist this ledger; `undefined` for none. */
     readonly owner: object | undefined,
-    readonly overlay: Overlay | undefined,
+    public overlay: Overlay | undefined,
     readonly source: LedgerSource,
     readonly engine?: LedgerApplyEngine,
   ) {}
 
+  public beforeAccess(): Promise<void> {
+    return Promise.resolve();
+  }
+
   /** A node of this ledger's lineage: overlay first, then the source. */
-  readonly readNode = async (hash: NodeHash): Promise<StoredNode | undefined> =>
-    overlayNode(this.overlay, hash) ?? (await this.source.node(hash));
+  readonly readNode = async (
+    hash: NodeHash,
+  ): Promise<StoredNode | undefined> => {
+    await this.beforeAccess();
+    return overlayNode(this.overlay, hash) ?? (await this.source.node(hash));
+  };
 
   /** Batched node lookup across this ledger's lineage: overlay first, then source. */
   readonly readNodes = async (
     hashes: readonly NodeHash[],
   ): Promise<(StoredNode | undefined)[]> => {
+    await this.beforeAccess();
     const found = hashes.map((hash) => overlayNode(this.overlay, hash));
     const missing = hashes.filter((_, index) => found[index] === undefined);
     if (missing.length === 0) return found;
@@ -230,6 +175,7 @@ export class LedgerValue implements Ledger {
   readonly readOutputs = async (
     outRefs: readonly OutRefHex[],
   ): Promise<(Buffer | undefined)[]> => {
+    await this.beforeAccess();
     const found = outRefs.map((outRef) => overlayOutput(this.overlay, outRef));
     const missing = outRefs.filter((_, index) => found[index] === undefined);
     if (missing.length === 0) return found;
@@ -283,6 +229,18 @@ export class LedgerValue implements Ledger {
       result.set(outRef, {
         ...(output === undefined ? {} : { output }),
         proof: async () => {
+          await this.beforeAccess();
+          if (
+            this.overlay === undefined &&
+            this.source.proveWitness !== undefined
+          ) {
+            const native = await this.source.proveWitness(
+              this.root,
+              key,
+              output === undefined ? "non-membership" : "membership",
+            );
+            if (native !== undefined) return native;
+          }
           const fresh = await this.trie();
           const proof = await fresh.trie.prove(key, output === undefined);
           return Buffer.from(proof.toCBOR());
@@ -292,7 +250,7 @@ export class LedgerValue implements Ledger {
     return result;
   }
 
-  private async findRefusedIndex(
+  protected async findRefusedIndex(
     mutations: readonly LedgerMutation[],
     keyHex: string,
   ): Promise<number> {

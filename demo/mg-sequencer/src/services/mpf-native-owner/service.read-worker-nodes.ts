@@ -1,36 +1,32 @@
 /**
  * The owner's side of a worker's `readNodes` request: trie nodes by hash
- * from the ledger LevelDB, which only the owner's thread has open. A worker
- * reads the commit base's ledger through it (`worker-ledger.ts`).
+ * from the Rust-owned binary KV store. A worker reads the commit base's
+ * ledger through it (`worker-ledger.ts`).
  */
-import type { Level } from "level";
+import type { NativeChildRpc } from "@al-ft/midgard-mpf-native";
 
 import {
   assertNativeMpfGenerationHandle,
   assertNativeMpfHashHex,
   type NativeMpfGenerationHandle,
 } from "./protocol.js";
-import type {
-  StoredNode,
-  StoredValue,
-} from "./service.normalize-owner-options.js";
+import { kvReadNodes } from "./service.kv-helpers.js";
+import type { StoredNode } from "./service.normalize-owner-options.js";
 
 /**
- * The nodes with `hashes`, in order; `undefined` for a hash the LevelDB does
- * not hold. Refuses anything but node hashes: the LevelDB also holds the
- * `__root__` marker and prefixed bookkeeping keys, which are not nodes.
+ * The nodes with `hashes`, in order; `undefined` for a hash the store does
+ * not hold. Refuses anything but canonical 32-byte lowercase hex node hashes.
  */
 export const readWorkerNodes = async (
-  db: Level<string, StoredValue>,
+  rpc: NativeChildRpc,
   hashes: unknown,
 ): Promise<(StoredNode | undefined)[]> => {
   const asked = hashes as string[];
-  // Anything but an array of node hashes throws here: a number is not
-  // iterable, and a string yields characters, which are not hashes.
-  for (const hash of asked)
+  for (const hash of asked) {
     assertNativeMpfHashHex(String(hash), "readNodes hash");
+  }
   if (asked.length === 0) return [];
-  return (await db.getMany(asked)) as (StoredNode | undefined)[];
+  return await kvReadNodes(rpc, asked);
 };
 
 export const parseWorkerRequest = (

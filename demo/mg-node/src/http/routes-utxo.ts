@@ -40,9 +40,28 @@ const mergeExcludes = (
 ): ReadonlySet<string> => {
   if (a.size === 0) return b;
   if (b.size === 0) return a;
-  const merged = new Set<string>(a);
-  for (const item of b) merged.add(item);
-  return merged;
+  // O(1) union view avoids copying 300k+ soft-spent outrefs per HTTP request.
+  const iterate = function* (): SetIterator<string> {
+    yield* a;
+    for (const item of b) {
+      if (!a.has(item)) yield item;
+    }
+  };
+  return {
+    get size() {
+      return a.size + b.size;
+    },
+    has: (value: string) => a.has(value) || b.has(value),
+    forEach: (cb, thisArg) => {
+      for (const v of iterate()) cb.call(thisArg, v, v, b);
+    },
+    entries: function* (): SetIterator<[string, string]> {
+      for (const v of iterate()) yield [v, v];
+    },
+    keys: iterate,
+    values: iterate,
+    [Symbol.iterator]: iterate,
+  };
 };
 
 /** Handles `GET /utxos`, `GET /utxo`, and `POST /utxos?by-outrefs`. */

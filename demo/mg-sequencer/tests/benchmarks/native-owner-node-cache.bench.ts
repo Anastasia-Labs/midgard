@@ -40,7 +40,6 @@ const mode = process.env.BENCH_OWNER_MODE ?? "measure";
 
 const OPS_PER_EVENT = 4;
 const BUILD_BLOCK_OPS = 40_000;
-const NODE_KEY = /^[0-9a-f]{64}$/;
 
 const keyOf = (index: number) =>
   createHash("sha256").update(`bench-key-${index.toString()}`).digest();
@@ -75,34 +74,18 @@ const random = (seed: number) => () => {
   return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
 };
 
-type Reads = { calls: number; nodes: number };
-
 const openOwner = async (
   levelPath: string,
   options: { readonly nodeCacheBytes?: number } = {},
 ) => {
   const ledger = await openNativeOwnerLedger(levelPath, refuseOutputs);
-  const reads: Reads = { calls: 0, nodes: 0 };
-  const { level } = ledger;
-  const getMany = level.getMany.bind(level);
-  (level as unknown as { getMany: typeof getMany }).getMany = ((
-    keys: string[],
-    ...rest: []
-  ) => {
-    const nodes = keys.filter((key) => NODE_KEY.test(key)).length;
-    if (nodes > 0) {
-      reads.calls += 1;
-      reads.nodes += nodes;
-    }
-    return getMany(keys, ...rest);
-  }) as typeof getMany;
   const started = performance.now();
   const service = await ProductionNativeMpfOwnerService.create(ledger, {
     binaryPath: nativeOwnerBinaryPath,
     binarySha256: nativeOwnerBinarySha256(),
     ...options,
   });
-  return { service, reads, startMs: performance.now() - started };
+  return { service, startMs: performance.now() - started };
 };
 
 type Owner = Awaited<ReturnType<typeof openOwner>>;
@@ -122,10 +105,8 @@ const runBlock = async (
   label: string,
   ops: readonly NativeMpfEventOp[],
 ) => {
-  const { service, reads } = owner;
+  const { service } = owner;
   const base = (await service.diagnostics()).durableRoot;
-  reads.calls = 0;
-  reads.nodes = 0;
   const started = performance.now();
   const handle = await service.fork(base);
   const applied = await service.applyEvents(
@@ -133,7 +114,6 @@ const runBlock = async (
     encodeNativeMpfEventLog(base, events(ops)),
   );
   const appliedAt = performance.now();
-  const { calls, nodes } = reads;
   await service.promote(handle);
   const promotedAt = performance.now();
   return {
@@ -142,8 +122,6 @@ const runBlock = async (
     applyMs: Math.round(appliedAt - started),
     childSelectMs: Math.round(applied.proofArenaDurationNs / 1e6),
     childMutateMs: Math.round(applied.mutationDurationNs / 1e6),
-    nodeReadRounds: calls,
-    nodesRead: nodes,
     promoteMs: Math.round(promotedAt - appliedAt),
     ...(await childState(owner)),
   };

@@ -85,7 +85,13 @@ users are not collapsed into one proxy IP rate bucket:
 ## Installed actions
 
 Public reads are `GET /healthz`, `/readyz`, `/pipeline-status` and
-`/protocol-info`. `POST /submit` has its declared bounded request envelope.
+`/protocol-info`. `POST /submit` has its declared bounded request envelope, and
+`POST /submit/batch` accepts canonical CBOR V1 batches (up to 512 transactions,
+1 MiB uncompressed for direct public callers with `Content-Type:
+application/vnd.midgard.v1.batch+cbor`, or up to 2 MiB uncompressed for
+authenticated trusted `mg-node` proxies with per-transaction client IP
+attribution via `application/vnd.midgard.v1.proxy-batch+cbor`, optionally
+`Content-Encoding: zstd` with strict native decompression bounds).
 UTxO, tx-status and evaluate queries are served by mg-node (`demo/mg-node`,
 default port 3002). Other CLI operations have no HTTP dispatcher.
 
@@ -134,7 +140,7 @@ sampled to the first refusal of each reason per second, which also says how many
 went unlogged since the previous line. The envelope decode and the submission
 check run on a pool of worker threads apart from the validation workers
 (`SUBMIT_INGRESS_WORKER_POOL_SIZE`, default the machine's cores less two,
-between 4 and 8); the main thread only reads the
+between 4 and 32); the main thread only reads the
 body and hands it over. A `/submit` request holds a slot of that pool's queue
 from the body read to the verdict: `SUBMIT_INGRESS_WORKER_QUEUE` slots
 (default 512) and `SUBMIT_INGRESS_MAX_IN_FLIGHT_BYTES` bytes. The node's
@@ -160,10 +166,9 @@ shape (inputs/outputs; the stateless checks and the commit material):
 
 Eight workers check about 11,000 4-in/4-out txs a second. Give the pool one
 more worker than cluster TPS ÷ per-worker rate, on cores the validation
-workers do not need. Auto-sizing intentionally caps `SUBMIT_INGRESS_WORKER_POOL_SIZE`
-at 8 and `VALIDATION_WORKER_POOL_SIZE` at 4 so each V8 worker isolate's baseline
-RSS stays safe inside 8 GiB containers; dedicated high-core/high-RAM hosts
-targeting 5,000–10,000+ TPS bursts should override those two variables explicitly.
+workers do not need. Auto-sizing clamps `SUBMIT_INGRESS_WORKER_POOL_SIZE` to `[4, 32]` (cores less
+two) and `VALIDATION_WORKER_POOL_SIZE` to 4; dedicated hosts targeting higher
+concurrency can still override both variables explicitly.
 
 The pending pool holds, in the node's memory, every transaction the node
 acknowledged and has not judged yet. `/submit` answers from it
@@ -266,16 +271,22 @@ a `public` section. The operator steps are in the docs-site page
   files to sign when it does not verify yet.
 
 The stack always runs the TLS ingress, configured by
-`scripts/public-ingress.mjs`: a digest-pinned nginx that holds the TLS
-certificate and key and forwards plain HTTP, over keepalive connections, to the
-node's socket. The socket lives in a run-directory folder of mode 0700, owned
-by the host user both containers run as, and mounted only into those two. The
-ingress has a Docker network of its own and no route to the node over TCP; the
-node publishes no API port. The ingress caps `/submit` bodies at the node's
-submission limit (295,048 bytes), caps each address at 4
-requests in flight, and rate limits only the health, readiness and admin
-routes; the node's limiter decides submit and read routes. On `/submit` it
-reads the whole body (spooling past its memory
+`scripts/public-ingress.mjs`: a digest-pinned nginx with HTTP/2 enabled
+(`listen 8443 ssl; http2 on;`, `worker_processes auto;`, upstream `keepalive 256`)
+that holds the TLS certificate and key and forwards plain HTTP, over keepalive
+connections, to the node's socket. The socket lives in a run-directory folder of
+mode 0700, owned by the host user both containers run as, and mounted only into
+those two. The ingress has a Docker network of its own and no route to the node
+over TCP; the node publishes no API port. The ingress caps `/submit` bodies at
+the node's submission limit (295,048 bytes) and `/submit/batch` bodies at 2 MiB,
+caps each untrusted address at `CLIENT_ACTIVE_MAX` (16) requests in flight while
+exempting explicitly configured `trustedProxyCidrs` (`MIDGARD_PUBLIC_INGRESS_TRUSTED_PROXY_CIDRS`)
+from `limit_conn` so `mg-node` edge fleets can multiplex coalesced batches,
+samples 2xx/3xx `/submit` and `/submit/batch` stdout access logs by default
+(configurable via `MIDGARD_PUBLIC_INGRESS_ACCESS_LOG` while retaining all 4xx/5xx
+logs and stderr warnings), and rate limits only the health, readiness and admin
+routes; the node's limiter decides submit and read routes. On `/submit` and
+`/submit/batch` it reads the whole body (spooling past its 256 KiB memory
 buffer to a temp file) before it passes the request on, so a slow upload holds
 no node slot and the node always gets the body's `Content-Length`; a chunked
 body over the cap gets 413 from the ingress. Its own refusals are

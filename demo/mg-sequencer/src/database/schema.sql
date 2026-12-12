@@ -594,7 +594,7 @@ CREATE TABLE public.state_queue_mutation_leases (
     CONSTRAINT state_queue_mutation_leases_status_check CHECK ((status = ANY (ARRAY['active'::text, 'released'::text, 'failed'::text])))
 );
 
--- class: D-x; retention: a row lives while its rejection does (it cascades with the `tx_rejections` row)
+-- class: D-x; retention: a row lives while its rejection does (dropped with its UTC daily partition or deleted with its `tx_rejections` row)
 -- One row per rejected transaction a "dependent" or "batch" rejection
 -- follows from: the producer of a rejected output the transaction spends,
 -- or a rejected member of the batch it was accepted in. A rejection with no
@@ -603,15 +603,22 @@ CREATE TABLE public.state_queue_mutation_leases (
 -- rejection whose causes are all deleted ones, transitively.
 CREATE TABLE public.tx_rejection_causes (
     tx_id bytea NOT NULL,
-    cause_tx_id bytea NOT NULL
-);
+    cause_tx_id bytea NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL
+) PARTITION BY RANGE (created_at);
+
+CREATE TABLE public.tx_rejection_causes_default
+    PARTITION OF public.tx_rejection_causes DEFAULT;
 
 CREATE TABLE public.tx_rejections (
     tx_id bytea NOT NULL,
     reject_code text NOT NULL,
     reject_detail text,
     created_at timestamp with time zone DEFAULT now() NOT NULL
-);
+) PARTITION BY RANGE (created_at);
+
+CREATE TABLE public.tx_rejections_default
+    PARTITION OF public.tx_rejections DEFAULT;
 
 CREATE TABLE public.withdrawal_utxos (
     classification_revision integer DEFAULT 0 NOT NULL,
@@ -780,7 +787,7 @@ ALTER TABLE ONLY public.state_queue_mutation_leases
     ADD CONSTRAINT state_queue_mutation_leases_pkey PRIMARY KEY (token);
 
 ALTER TABLE ONLY public.tx_rejection_causes
-    ADD CONSTRAINT tx_rejection_causes_pkey PRIMARY KEY (tx_id, cause_tx_id);
+    ADD CONSTRAINT tx_rejection_causes_pkey PRIMARY KEY (tx_id, cause_tx_id, created_at);
 
 ALTER TABLE ONLY public.withdrawal_utxos
     ADD CONSTRAINT withdrawal_utxos_pkey PRIMARY KEY (event_id);
@@ -841,7 +848,9 @@ CREATE INDEX idx_state_queue_mutation_leases_status_updated ON public.state_queu
 
 CREATE INDEX idx_tx_rejection_causes_cause ON public.tx_rejection_causes USING btree (cause_tx_id);
 
-CREATE INDEX idx_tx_rejections_created_at ON public.tx_rejections USING btree (created_at);
+CREATE INDEX idx_tx_rejection_causes_created_at ON public.tx_rejection_causes_default USING btree (created_at);
+
+CREATE INDEX idx_tx_rejections_created_at ON public.tx_rejections_default USING btree (created_at);
 
 CREATE INDEX idx_withdrawal_ledger_outref_pending ON public.withdrawal_utxos USING btree (l2_ledger_outref) WHERE ((l2_ledger_outref_state = 'decoded'::text) AND (status = ANY (ARRAY['awaiting'::text, 'projected'::text])) AND ((validity IS NULL) OR (validity = 'WithdrawalIsValid'::text)));
 
@@ -861,7 +870,7 @@ CREATE UNIQUE INDEX uniq_node_landed_blocks_processed_parent ON public.node_land
 
 CREATE UNIQUE INDEX uniq_state_queue_mutation_leases_active_scope ON public.state_queue_mutation_leases USING btree (scope) WHERE (status = 'active'::text);
 
-CREATE UNIQUE INDEX uniq_tx_rejections_tx_id ON public.tx_rejections USING btree (tx_id);
+CREATE UNIQUE INDEX uniq_tx_rejections_tx_id_created_at ON public.tx_rejections USING btree (tx_id, created_at);
 
 ALTER TABLE ONLY public.mempool_ledger
     ADD CONSTRAINT mempool_ledger_source_event_id_fkey FOREIGN KEY (source_event_id) REFERENCES public.deposits_utxos(event_id) ON DELETE RESTRICT;
@@ -898,9 +907,6 @@ ALTER TABLE ONLY public.pending_block_finalization_validation_traces
 
 ALTER TABLE ONLY public.pending_block_finalization_withdrawals
     ADD CONSTRAINT pending_block_finalization_withdrawals_header_hash_fkey FOREIGN KEY (header_hash) REFERENCES public.pending_block_finalizations(header_hash) ON DELETE CASCADE;
-
-ALTER TABLE ONLY public.tx_rejection_causes
-    ADD CONSTRAINT tx_rejection_causes_tx_id_fkey FOREIGN KEY (tx_id) REFERENCES public.tx_rejections(tx_id) ON DELETE CASCADE;
 
 -- Singleton seed rows.
 INSERT INTO public.node_follower_write_gate (singleton) VALUES (true);

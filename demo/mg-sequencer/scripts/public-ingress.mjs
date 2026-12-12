@@ -1,3 +1,5 @@
+import { isIP } from "node:net";
+
 /**
  * The TLS ingress in front of a preprod-public node. The full-stack command
  * (`e2e-stack`) renders it into its run directory and runs it beside the
@@ -30,6 +32,145 @@ export const publicApiHostname = (env) => {
 };
 const UNIX_SOCKET_PATH = /^\/[A-Za-z0-9._/-]{1,99}$/u;
 
+export const DEFAULT_SUBMIT_BATCH_BODY_BYTES = 2 * 1024 * 1024;
+export const DEFAULT_UPSTREAM_KEEPALIVE = 256;
+export const DEFAULT_ACCESS_LOG_MODE = "sampled";
+export const DEFAULT_SUBMIT_ACCESS_LOG_SAMPLE_PERCENT = 1;
+const TRUSTED_PROXY_MAX_ENTRIES = 64;
+
+const ipv6Words = (part) =>
+  part === ""
+    ? []
+    : part.split(":").flatMap((group) => {
+        if (!group.includes(".")) return [Number.parseInt(group, 16)];
+        const [a = 0, b = 0, c = 0, d = 0] = group.split(".").map(Number);
+        return [a * 256 + b, c * 256 + d];
+      });
+
+const ipBytes = (address) => {
+  const family = isIP(address);
+  if (family === 4) return Uint8Array.from(address.split(".").map(Number));
+  if (family !== 6) return undefined;
+  const [head = "", tail] = address.split("::");
+  const left = ipv6Words(head);
+  const right = tail === undefined ? [] : ipv6Words(tail);
+  const words = [
+    ...left,
+    ...Array(8 - left.length - right.length).fill(0),
+    ...right,
+  ];
+  const bytes = new Uint8Array(16);
+  for (let i = 0; i < words.length; i += 1) {
+    bytes[2 * i] = words[i] >> 8;
+    bytes[2 * i + 1] = words[i] & 0xff;
+  }
+  const mapped =
+    bytes.subarray(0, 10).every((b) => b === 0) &&
+    bytes[10] === 0xff &&
+    bytes[11] === 0xff;
+  return mapped ? undefined : bytes;
+};
+
+const isValidTrustedProxyCidr = (entry) => {
+  if (typeof entry !== "string" || entry.length === 0 || /\s|;/u.test(entry))
+    return false;
+  const parts = entry.split("/");
+  if (parts.length > 2) return false;
+  const [address = "", prefixText] = parts;
+  if (address.includes("%")) return false;
+  const bytes = ipBytes(address);
+  if (bytes === undefined) return false;
+  const width = bytes.length * 8;
+  const minPrefix = bytes.length === 4 ? 8 : 24;
+  const bits =
+    prefixText === undefined
+      ? width
+      : /^[0-9]{1,3}$/u.test(prefixText)
+        ? Number(prefixText)
+        : Number.NaN;
+  if (!(bits >= minPrefix && bits <= width)) return false;
+  const masked = new Uint8Array(bytes.length);
+  masked.set(bytes.subarray(0, bits >> 3));
+  if (bits & 7)
+    masked[bits >> 3] = bytes[bits >> 3] & ((0xff << (8 - (bits & 7))) & 0xff);
+  return masked.every((byte, idx) => byte === bytes[idx]);
+};
+
+const parseTrustedProxyCidrs = (optionValue, envValue) => {
+  const source = optionValue ?? envValue;
+  if (source === undefined || source === "") return [];
+  const rawList = Array.isArray(source)
+    ? source
+    : typeof source === "string"
+      ? source.split(",")
+      : null;
+  if (rawList === null) throw new Error("E_PUBLIC_INGRESS_TRUSTED_PROXY");
+  const normalized = rawList
+    .map((entry) =>
+      typeof entry === "string" ? entry.trim().toLowerCase() : null,
+    )
+    .filter((entry) => entry !== "");
+  if (
+    normalized.length > TRUSTED_PROXY_MAX_ENTRIES ||
+    new Set(normalized).size !== normalized.length ||
+    normalized.some((entry) => !isValidTrustedProxyCidr(entry))
+  )
+    throw new Error("E_PUBLIC_INGRESS_TRUSTED_PROXY");
+  return normalized;
+};
+
+const parseWorkerProcesses = (optionValue, envValue) => {
+  const raw = optionValue ?? envValue ?? "auto";
+  if (raw === "auto") return "auto";
+  const parsed =
+    typeof raw === "number"
+      ? raw
+      : typeof raw === "string" && /^[1-9][0-9]*$/u.test(raw.trim())
+        ? Number(raw.trim())
+        : Number.NaN;
+  if (!Number.isSafeInteger(parsed) || parsed < 1 || parsed > 128)
+    throw new Error("E_PUBLIC_INGRESS_WORKERS");
+  return parsed.toString();
+};
+
+const parseUpstreamKeepalive = (optionValue, envValue) => {
+  const raw = optionValue ?? envValue ?? DEFAULT_UPSTREAM_KEEPALIVE;
+  const parsed =
+    typeof raw === "number"
+      ? raw
+      : typeof raw === "string" && /^[1-9][0-9]*$/u.test(raw.trim())
+        ? Number(raw.trim())
+        : Number.NaN;
+  if (!Number.isSafeInteger(parsed) || parsed < 1 || parsed > 4_096)
+    throw new Error("E_PUBLIC_INGRESS_KEEPALIVE");
+  return parsed;
+};
+
+const parseAccessLogConfig = (modeOption, sampleOption, envMode, envSample) => {
+  const mode = (modeOption ?? envMode ?? DEFAULT_ACCESS_LOG_MODE)
+    .toString()
+    .trim()
+    .toLowerCase();
+  if (mode !== "sampled" && mode !== "off" && mode !== "all")
+    throw new Error("E_PUBLIC_INGRESS_ACCESS_LOG");
+  if (mode !== "sampled") return { mode, samplePercent: 0 };
+  const rawSample =
+    sampleOption ?? envSample ?? DEFAULT_SUBMIT_ACCESS_LOG_SAMPLE_PERCENT;
+  const samplePercent =
+    typeof rawSample === "number"
+      ? rawSample
+      : typeof rawSample === "string" && /^[1-9][0-9]*$/u.test(rawSample.trim())
+        ? Number(rawSample.trim())
+        : Number.NaN;
+  if (
+    !Number.isSafeInteger(samplePercent) ||
+    samplePercent < 1 ||
+    samplePercent > 99
+  )
+    throw new Error("E_PUBLIC_INGRESS_ACCESS_LOG");
+  return { mode, samplePercent };
+};
+
 /**
  * Renders the nginx configuration. `socketPath` is the node's socket as
  * mounted in the ingress container; `submitBodyBytes` is the node's largest
@@ -38,21 +179,34 @@ const UNIX_SOCKET_PATH = /^\/[A-Za-z0-9._/-]{1,99}$/u;
  * caller passes from the node's source.
  *
  * The node's own limiter sets the request rates, so nginx refuses no submit
- * or read request for rate. nginx caps concurrent requests per address at
- * `clientActiveMax` and keeps a per-address rate on health, readiness and
- * admin routes, which no public flood can drain. The refusals
- * nginx makes itself answer in the node's JSON shape with Retry-After;
- * responses from the node pass through untouched.
+ * or read request for rate. nginx caps concurrent requests per untrusted
+ * address at `clientActiveMax`, exempts explicitly configured trusted proxy
+ * CIDRs (`trustedProxyCidrs`) from `limit_conn` so `mg-node` edge fleets can
+ * multiplex high-RPS traffic without hitting the 16-connection proxy cap, and
+ * keeps a per-address rate on health, readiness and admin routes, which no
+ * public flood can drain. The refusals nginx makes itself answer in the
+ * node's JSON shape with Retry-After; responses from the node pass through
+ * untouched.
  *
- * nginx reads a whole `/submit` body before it opens the request to the
- * node: a slow upload holds an nginx buffer (a temp file past
+ * nginx reads a whole `/submit` or `/submit/batch` body before it opens the
+ * request to the node: a slow upload holds an nginx buffer (a temp file past
  * `client_body_buffer_size`), never a node ingress or check slot, and the
  * node always sees the body's Content-Length. A body over the route cap gets
  * 413 from nginx and never reaches the node.
  */
 export const renderPublicIngress = (
   env,
-  { socketPath, submitBodyBytes, clientActiveMax },
+  {
+    socketPath,
+    submitBodyBytes,
+    clientActiveMax,
+    submitBatchBodyBytes = DEFAULT_SUBMIT_BATCH_BODY_BYTES,
+    trustedProxyCidrs,
+    workerProcesses,
+    upstreamKeepalive,
+    accessLogMode,
+    submitAccessLogSamplePercent,
+  },
 ) => {
   const hostname = publicApiHostname(env);
   if (
@@ -65,6 +219,29 @@ export const renderPublicIngress = (
     throw new Error("E_PUBLIC_INGRESS_BODY");
   if (!Number.isSafeInteger(clientActiveMax) || clientActiveMax <= 0)
     throw new Error("E_PUBLIC_INGRESS_CLIENT_ACTIVE");
+  if (
+    !Number.isSafeInteger(submitBatchBodyBytes) ||
+    submitBatchBodyBytes < submitBodyBytes
+  )
+    throw new Error("E_PUBLIC_INGRESS_BATCH_BODY");
+  const trustedCidrs = parseTrustedProxyCidrs(
+    trustedProxyCidrs,
+    env.MIDGARD_PUBLIC_INGRESS_TRUSTED_PROXY_CIDRS,
+  );
+  const workers = parseWorkerProcesses(
+    workerProcesses,
+    env.MIDGARD_PUBLIC_INGRESS_WORKER_PROCESSES,
+  );
+  const keepalive = parseUpstreamKeepalive(
+    upstreamKeepalive,
+    env.MIDGARD_PUBLIC_INGRESS_UPSTREAM_KEEPALIVE,
+  );
+  const accessLog = parseAccessLogConfig(
+    accessLogMode,
+    submitAccessLogSamplePercent,
+    env.MIDGARD_PUBLIC_INGRESS_ACCESS_LOG,
+    env.MIDGARD_PUBLIC_INGRESS_ACCESS_LOG_SAMPLE_PERCENT,
+  );
   const busy = JSON.stringify({
     error: "HTTP ingress capacity is full",
     errorCode: "E_HTTP_INGRESS_CAPACITY",
@@ -80,43 +257,71 @@ export const renderPublicIngress = (
   const tooLarge = JSON.stringify({
     error: "Request body exceeds endpoint limit",
   });
+  const trustedGeoEntries =
+    trustedCidrs.length === 0
+      ? ""
+      : `\n${trustedCidrs.map((cidr) => `    ${cidr} 1;`).join("\n")}`;
+  const accessLogBlock =
+    accessLog.mode === "all"
+      ? "  access_log /dev/stdout public;"
+      : accessLog.mode === "off"
+        ? `  map $status $log_error_status { default 0; ~^[45] 1; }
+  map "$log_route:$log_error_status" $access_log_enabled { default 1; ~^submit(_batch)?:0$ 0; }
+  access_log /dev/stdout public if=$access_log_enabled;`
+        : `  split_clients "$request_id" $submit_log_sample { ${accessLog.samplePercent.toString()}% 1; * 0; }
+  map $status $log_error_status { default 0; ~^[45] 1; }
+  map "$log_route:$log_error_status:$submit_log_sample" $access_log_enabled { default 1; ~^submit(_batch)?:0:0$ 0; }
+  access_log /dev/stdout public if=$access_log_enabled;`;
   return `pid /tmp/nginx.pid;
 error_log /dev/stderr warn;
-worker_processes 4;
-events { worker_connections 4096; }
+worker_processes ${workers};
+events { worker_connections 8192; }
 http {
   server_tokens off;
   client_header_buffer_size 1k;
   large_client_header_buffers 2 4k;
+  client_body_buffer_size 256k;
   client_header_timeout 10s;
   client_body_timeout 10s;
   send_timeout 10s;
   keepalive_timeout 5s;
-  keepalive_requests 1000;
+  keepalive_requests 10000;
   client_body_temp_path /tmp/client-body;
   proxy_temp_path /tmp/proxy;
   fastcgi_temp_path /tmp/fastcgi;
   uwsgi_temp_path /tmp/uwsgi;
   scgi_temp_path /tmp/scgi;
   map $request_method $log_method { default other; GET GET; POST POST; OPTIONS OPTIONS; }
-  map $uri $log_route { default unknown; /healthz healthz; /readyz readyz; /submit submit; /init init; /commit commit; }
-  map $uri $cors_origin { default ""; /healthz "*"; /readyz "*"; /pipeline-status "*"; /protocol-info "*"; /submit "*"; }
+  map $uri $log_route { default unknown; /healthz healthz; /readyz readyz; /submit submit; /submit/batch submit_batch; /init init; /commit commit; }
+  map $uri $cors_origin { default ""; /healthz "*"; /readyz "*"; /pipeline-status "*"; /protocol-info "*"; /submit "*"; /submit/batch "*"; }
   map $cors_origin $cors_expose { default ""; "*" "Retry-After"; }
   log_format public escape=json '{"method":"$log_method","route":"$log_route","status":$status,"bytes":$body_bytes_sent,"seconds":$request_time}';
-  access_log /dev/stdout public;
+${accessLogBlock}
+  geo $remote_addr $is_trusted_proxy {
+    default 0;${trustedGeoEntries}
+  }
+  map $is_trusted_proxy $limit_conn_key {
+    1 "";
+    default $binary_remote_addr;
+  }
+  map "$is_trusted_proxy:$http_x_midgard_client_ip" $forwarded_client_ip {
+    default $remote_addr;
+    ~^1:(.+)$ $1;
+  }
   limit_req_zone $binary_remote_addr zone=liveness_ip:1m rate=10r/s;
-  limit_conn_zone $binary_remote_addr zone=connections:1m;
+  limit_conn_zone $limit_conn_key zone=connections:1m;
   # Plain HTTP to the node over its socket. Idle connections stay open for
   # reuse; the node keeps them 65 s, longer than nginx does, so nginx closes
   # first and never sends on a connection the node is closing.
   upstream midgard_node {
     server unix:${socketPath};
-    keepalive 64;
-    keepalive_requests 10000;
+    keepalive ${keepalive.toString()};
+    keepalive_requests 100000;
     keepalive_timeout 60s;
   }
   server {
     listen 8443 ssl;
+    http2 on;
     server_name ${hostname};
     ssl_certificate /run/public/tls-cert.pem;
     ssl_certificate_key /run/secrets/tls-key.pem;
@@ -135,12 +340,14 @@ http {
     proxy_set_header Host ${hostname};
     proxy_set_header Connection "";
     proxy_set_header Content-Type $http_content_type;
+    proxy_set_header Content-Encoding $http_content_encoding;
     proxy_set_header Origin $http_origin;
     proxy_set_header Access-Control-Request-Method $http_access_control_request_method;
     proxy_set_header Access-Control-Request-Headers $http_access_control_request_headers;
     proxy_set_header Authorization $http_authorization;
     proxy_set_header X-Midgard-Admin-Key $http_x_midgard_admin_key;
-    proxy_set_header X-Midgard-Client-IP $remote_addr;
+    proxy_set_header X-Midgard-Client-IP $forwarded_client_ip;
+    proxy_set_header X-Midgard-Trusted-Proxy $is_trusted_proxy;
     proxy_set_header X-Midgard-Admin-Session $http_x_midgard_admin_session;
     proxy_set_header X-Midgard-Admin-Timestamp $http_x_midgard_admin_timestamp;
     proxy_set_header X-Midgard-Admin-Nonce $http_x_midgard_admin_nonce;
@@ -156,6 +363,7 @@ http {
     proxy_read_timeout 30s;
     proxy_send_timeout 10s;
     location = /submit { client_max_body_size ${submitBodyBytes.toString()}; proxy_request_buffering on; proxy_pass http://midgard_node; }
+    location = /submit/batch { client_max_body_size ${submitBatchBodyBytes.toString()}; proxy_request_buffering on; proxy_pass http://midgard_node; }
     location ~ ^/(healthz|readyz|init|commit|stateQueue|logGlobals|operator/status|admin/session)$ { limit_req zone=liveness_ip burst=30 nodelay; proxy_pass http://midgard_node; }
     location / { proxy_pass http://midgard_node; }
     location @busy { default_type application/json; add_header Retry-After 5 always; add_header Access-Control-Allow-Origin $cors_origin always; add_header Access-Control-Expose-Headers $cors_expose always; return 503 '${busy}'; }

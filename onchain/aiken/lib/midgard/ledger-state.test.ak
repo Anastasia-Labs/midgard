@@ -224,3 +224,62 @@ test l06_header_v1_validation_trace_pair_is_the_empty_tree() {
     ),
   }
 }
+
+test l07_header_v1_l2_transaction_count_and_user_event_bounds() {
+  let base = sample_header_v1()
+  let non_empty_root = #"0909090909090909090909090909090909090909090909090909090909090909"
+  let max_l2 = ledger_state.HeaderV1 {
+    ..base,
+    l2_transaction_count: 150_000,
+    total_event_count: 150_000,
+    transition_step_count: 150_000,
+  }
+  let over_max_l2 = ledger_state.HeaderV1 {
+    ..base,
+    l2_transaction_count: 150_001,
+    total_event_count: 150_001,
+    transition_step_count: 150_001,
+  }
+  let max_combined = ledger_state.HeaderV1 {
+    ..base,
+    withdrawals_root: non_empty_root,
+    forced_transactions_root: non_empty_root,
+    deposits_root: non_empty_root,
+    withdrawal_count: 10_000,
+    forced_transaction_count: 10_000,
+    l2_transaction_count: 150_000,
+    deposit_count: 10_000,
+    total_event_count: 180_000,
+    transition_step_count: 180_000,
+  }
+  let over_max_withdrawal = ledger_state.HeaderV1 {
+    ..max_combined,
+    withdrawal_count: 10_001,
+    total_event_count: 180_001,
+    transition_step_count: 180_001,
+  }
+  let over_max_forced = ledger_state.HeaderV1 {
+    ..max_combined,
+    forced_transaction_count: 10_001,
+    total_event_count: 180_001,
+    transition_step_count: 180_001,
+  }
+  let over_max_deposit = ledger_state.HeaderV1 {
+    ..max_combined,
+    deposit_count: 10_001,
+    total_event_count: 180_001,
+    transition_step_count: 180_001,
+  }
+  and {
+    ledger_state.max_l2_transaction_count_v1 == 150_000,
+    ledger_state.max_withdrawal_count_v1 == 10_000,
+    ledger_state.max_forced_transaction_count_v1 == 10_000,
+    ledger_state.max_deposit_count_v1 == 10_000,
+    ledger_state.header_v1_is_valid(max_l2),
+    !ledger_state.header_v1_is_valid(over_max_l2),
+    ledger_state.header_v1_is_valid(max_combined),
+    !ledger_state.header_v1_is_valid(over_max_withdrawal),
+    !ledger_state.header_v1_is_valid(over_max_forced),
+    !ledger_state.header_v1_is_valid(over_max_deposit),
+  }
+}

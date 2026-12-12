@@ -687,7 +687,15 @@ jobs:
           blueprint: "true"
           aiken-exports: "true"
           prebuild: lucid-midgard midgard-core midgard-sdk
+      - name: Install the native test toolchain
+        run: rustup toolchain install 1.94.1 --profile minimal
+      - name: Cache the native test dependency
+        uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
+        with:
+          workspaces: demo/midgard-validation/native/uplc-evaluator
       - name: Build, typecheck, and test Midgard validation
+        env:
+          RUSTUP_TOOLCHAIN: 1.94.1
         run: pnpm --dir demo/midgard-validation run build && pnpm --dir demo/midgard-validation run typecheck && pnpm --dir demo/midgard-validation test
       # The transaction differential again with its reference leg on: each
       # generated spend is also evaluated by the pinned aiken (`uplc eval`).
@@ -763,6 +771,7 @@ jobs:
     # Bound evaluator parallelism on the standard hosted runner.
     env:
       MIDGARD_FAULT_PROOF_FORKS: "2"
+      RUSTUP_TOOLCHAIN: 1.94.1
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -781,6 +790,12 @@ jobs:
           blueprint: "true"
           interactive-blueprint: "true"
           traced-blueprints: ${{ steps.traced.outputs.run == 'true' }}
+      - name: Install the native test toolchain
+        run: rustup toolchain install 1.94.1 --profile minimal
+      - name: Cache the native test dependency
+        uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
+        with:
+          workspaces: demo/midgard-mpf-native/native
       # The test run records each file's seconds (durationShards in
       # midgard-test-support); `test-durations` merges the shards' records into
       # the refreshed shard table. Step-scoped so the traced-refusal rerun below
@@ -941,9 +956,8 @@ jobs:
           path: ${{ runner.temp }}/ci-file-durations
           if-no-files-found: warn
 
-  # The native MPF owner crate.
   native-mpf:
-    name: Native MPF owner
+    name: Native MPF, validation and mempool
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -957,6 +971,7 @@ jobs:
           workspaces: |
             demo/midgard-mpf-native/native
             demo/midgard-validation/native/uplc-evaluator
+            demo/midgard-mempool-native/native
       - name: Check and build native MPF owner
         env:
           RUSTUP_TOOLCHAIN: 1.94.1
@@ -969,6 +984,15 @@ jobs:
         run: |
           pnpm --dir demo/midgard-validation run native:uplc:check
           pnpm --dir demo/midgard-validation run native:uplc:build
+
+      - name: Build, typecheck and test native mempool
+        env:
+          RUSTUP_TOOLCHAIN: 1.94.1
+        run: |
+          pnpm --dir demo/midgard-mempool-native run native:test
+          pnpm --dir demo/midgard-mempool-native run build
+          pnpm --dir demo/midgard-mempool-native run typecheck
+          pnpm --dir demo/midgard-mempool-native test
 
   # Shared native MPF library, keyless replica library, and mg-node RPC/replica process.
   mg-node-and-replica:

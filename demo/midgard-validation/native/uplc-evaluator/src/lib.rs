@@ -1,19 +1,27 @@
+mod block_replay;
+mod cbor;
+mod ed25519;
+mod hash;
+mod native_script;
+mod plutus_decode;
+mod pool;
+mod reject;
+mod script_context;
+mod stateful;
+mod stateless;
+mod tx_v1;
+
 use std::panic::{catch_unwind, AssertUnwindSafe};
-#[cfg(not(test))]
-use std::sync::atomic::{AtomicUsize, Ordering};
-#[cfg(not(test))]
-use std::sync::OnceLock;
 use std::{
     cell::RefCell,
-    collections::{HashMap, VecDeque},
+    collections::HashMap,
     rc::Rc,
-    sync::{Arc, Condvar, Mutex, RwLock},
-    thread,
+    sync::{Arc, RwLock},
 };
 
 #[cfg(not(test))]
 use napi::{
-    bindgen_prelude::{BigInt, BigInt64Array, Result as NapiResult, Uint8Array},
+    bindgen_prelude::{BigInt, BigInt64Array, Buffer, Result as NapiResult, Uint8Array},
     Env, JsObject,
 };
 #[cfg(not(test))]
@@ -38,119 +46,6 @@ const SCRIPT_CACHE_MAX_SCRIPT_BYTES: usize = 256 * 1024;
 
 /// Ledger slippage: budget is checked every 200 CEK steps unless strict_budget is set.
 const LEDGER_SLIPPAGE: u32 = 200;
-
-/// Match the default main-thread stack size so deep Plutus Data / UPLC ASTs
-/// decode identically on async pool worker threads.
-const ASYNC_WORKER_STACK_BYTES: usize = 8 * 1024 * 1024;
-const MAX_ASYNC_POOL_THREADS: usize = 64;
-
-type EvalJob = Box<dyn FnOnce() + Send + 'static>;
-
-struct PoolQueue {
-    jobs: VecDeque<EvalJob>,
-    closed: bool,
-}
-
-struct EvalPool {
-    queue: Arc<(Mutex<PoolQueue>, Condvar)>,
-    threads: usize,
-}
-
-impl EvalPool {
-    fn spawn(threads: usize) -> Result<Self, String> {
-        let queue = Arc::new((
-            Mutex::new(PoolQueue {
-                jobs: VecDeque::new(),
-                closed: false,
-            }),
-            Condvar::new(),
-        ));
-        let pool = Self { queue, threads };
-        for index in 0..threads {
-            let shared = Arc::clone(&pool.queue);
-            thread::Builder::new()
-                .name(format!("midgard-uplc-{index}"))
-                .stack_size(ASYNC_WORKER_STACK_BYTES)
-                .spawn(move || loop {
-                    let job = {
-                        let (lock, cvar) = &*shared;
-                        let mut state = lock.lock().unwrap_or_else(|e| e.into_inner());
-                        while state.jobs.is_empty() && !state.closed {
-                            state = cvar.wait(state).unwrap_or_else(|e| e.into_inner());
-                        }
-                        match state.jobs.pop_front() {
-                            Some(job) => job,
-                            None => break,
-                        }
-                    };
-                    let _ = catch_unwind(AssertUnwindSafe(job));
-                })
-                .map_err(|e| format!("Failed to spawn UPLC worker thread {index}: {e}"))?;
-        }
-        Ok(pool)
-    }
-
-    fn execute(&self, job: EvalJob) {
-        let (lock, cvar) = &*self.queue;
-        let mut state = lock.lock().unwrap_or_else(|e| e.into_inner());
-        if !state.closed {
-            state.jobs.push_back(job);
-            cvar.notify_one();
-        }
-    }
-}
-
-impl Drop for EvalPool {
-    fn drop(&mut self) {
-        let (lock, cvar) = &*self.queue;
-        let mut state = lock.lock().unwrap_or_else(|e| e.into_inner());
-        state.closed = true;
-        cvar.notify_all();
-    }
-}
-
-fn resolve_async_pool_threads(
-    configured: Option<&str>,
-    available_cpus: usize,
-) -> Result<usize, String> {
-    if let Some(raw) = configured.map(str::trim).filter(|s| !s.is_empty()) {
-        let parsed = raw
-            .parse::<usize>()
-            .map_err(|_| format!("MIDGARD_UPLC_NATIVE_THREADS must be an integer between 1 and {MAX_ASYNC_POOL_THREADS}"))?;
-        if parsed == 0 || parsed > MAX_ASYNC_POOL_THREADS {
-            return Err(format!(
-                "MIDGARD_UPLC_NATIVE_THREADS must be between 1 and {MAX_ASYNC_POOL_THREADS}"
-            ));
-        }
-        return Ok(parsed);
-    }
-    Ok(available_cpus.saturating_sub(2).clamp(1, 32))
-}
-
-#[cfg(not(test))]
-static EVAL_POOL: OnceLock<EvalPool> = OnceLock::new();
-
-#[cfg(not(test))]
-static EVAL_POOL_INIT: Mutex<()> = Mutex::new(());
-
-#[cfg(not(test))]
-fn eval_pool() -> Result<&'static EvalPool, String> {
-    if let Some(pool) = EVAL_POOL.get() {
-        return Ok(pool);
-    }
-    let _guard = EVAL_POOL_INIT.lock().unwrap_or_else(|e| e.into_inner());
-    if let Some(pool) = EVAL_POOL.get() {
-        return Ok(pool);
-    }
-    let configured = std::env::var("MIDGARD_UPLC_NATIVE_THREADS").ok();
-    let cpus = thread::available_parallelism()
-        .map(usize::from)
-        .unwrap_or(4);
-    let threads = resolve_async_pool_threads(configured.as_deref(), cpus)?;
-    let pool = EvalPool::spawn(threads)?;
-    let _ = EVAL_POOL.set(pool);
-    Ok(EVAL_POOL.get().expect("EVAL_POOL initialized under lock"))
-}
 
 /// The program succeeded.
 pub const EVAL_OK: u32 = 0;
@@ -268,12 +163,12 @@ fn with_program_cache<T>(f: impl Fn(&mut ProgramCache) -> T) -> T {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-struct CoreEvalResult {
-    ok: bool,
-    cpu: u64,
-    mem: u64,
-    error_kind: u32,
-    logs: Vec<String>,
+pub(crate) struct CoreEvalResult {
+    pub(crate) ok: bool,
+    pub(crate) cpu: u64,
+    pub(crate) mem: u64,
+    pub(crate) error_kind: u32,
+    pub(crate) logs: Vec<String>,
 }
 
 /// Plain JS object returned by `eval_program_raw`, matching the fields of
@@ -290,7 +185,7 @@ pub struct EvalProgramResult {
 }
 
 #[allow(clippy::too_many_arguments)]
-fn eval_program_with_data(
+pub(crate) fn eval_program_with_data(
     program_flat: &[u8],
     args: Vec<Data>,
     language: u8,
@@ -580,14 +475,14 @@ pub fn eval_program_raw_async(
 ) -> NapiResult<JsObject> {
     let (lang_u8, pv_u16, cpu_u64, mem_u64) =
         parse_eval_scalars(language, protocol_major_version, budget_cpu, budget_mem)?;
-    let pool = eval_pool().map_err(napi::Error::from_reason)?;
+    let pool = pool::validation_pool().map_err(napi::Error::from_reason)?;
 
     let program_flat = program_flat.to_vec();
     let args_cbor: Vec<Vec<u8>> = args_cbor.iter().map(|arg| arg.to_vec()).collect();
     let cost_model = shared_cost_model(lang_u8, cost_model.as_ref());
 
     let (deferred, promise) = env.create_deferred::<EvalProgramResult, _>()?;
-    pool.execute(Box::new(move || {
+    pool.spawn(move || {
         let outcome = catch_unwind(AssertUnwindSafe(|| {
             eval_program_core(
                 &program_flat,
@@ -609,7 +504,7 @@ pub fn eval_program_raw_async(
             Ok(result) => deferred.resolve(|_| Ok(result)),
             Err(err) => deferred.reject(err),
         }
-    }));
+    });
 
     Ok(promise)
 }
@@ -657,7 +552,8 @@ pub fn eval_tx_redeemers_async(
         .map_err(|_| napi::Error::from_reason(format!("Unsupported Plutus version {language}")))?;
     let pv_u16 = u16::try_from(protocol_major_version)
         .map_err(|_| napi::Error::from_reason("Unsupported protocol major version"))?;
-    let pool = eval_pool().map_err(napi::Error::from_reason)?;
+    let pool = pool::validation_pool().map_err(napi::Error::from_reason)?;
+    let pool_threads = pool::native_thread_count().map_err(napi::Error::from_reason)?;
 
     let (deferred, promise): (BatchDeferred, JsObject) = env.create_deferred()?;
     if tasks.is_empty() {
@@ -692,14 +588,15 @@ pub fn eval_tx_redeemers_async(
     }
     let tx_info_cbor = tx_info_cbor.to_vec();
     let cost_model = shared_cost_model(lang_u8, cost_model.as_ref());
-    let pool_threads = pool.threads;
 
-    pool.execute(Box::new(move || {
+    pool.spawn(move || {
+        use rayon::prelude::*;
+
         let decoded_tx_info = match catch_unwind(AssertUnwindSafe(|| {
             PlutusData::decode_fragment(&tx_info_cbor)
                 .map_err(|e| format!("Invalid txInfo Data argument: {e}"))
         })) {
-            Ok(Ok(data)) => Arc::new(data),
+            Ok(Ok(data)) => data,
             Ok(Err(err)) => {
                 deferred.reject(napi::Error::from_reason(err));
                 return;
@@ -711,128 +608,65 @@ pub fn eval_tx_redeemers_async(
         };
 
         let task_count = owned_tasks.len();
-        if task_count == 1 || pool_threads <= 1 {
-            let indexed: Vec<(usize, OwnedTxRedeemerTask)> =
-                owned_tasks.into_iter().enumerate().collect();
-            let outcomes = eval_tx_redeemer_chunk(
-                &decoded_tx_info,
-                &owned_scripts,
-                &indexed,
-                lang_u8,
-                pv_u16,
-                &cost_model,
-                strict_budget,
-            );
-            let mut results = Vec::with_capacity(task_count);
-            for (_, outcome) in outcomes {
-                match outcome {
-                    Ok(res) => results.push(EvalProgramResult::from(res)),
-                    Err(err) => {
-                        deferred.reject(napi::Error::from_reason(err));
-                        return;
-                    }
-                }
-            }
-            resolve_batch(deferred, results);
-            return;
-        }
-
-        let chunk_count = task_count.min(pool_threads);
-        let mut chunks: Vec<Vec<(usize, OwnedTxRedeemerTask)>> =
-            (0..chunk_count).map(|_| Vec::new()).collect();
-        for (idx, task) in owned_tasks.into_iter().enumerate() {
-            chunks[idx % chunk_count].push((idx, task));
-        }
-        let shared_results: Arc<Mutex<Vec<Option<Result<CoreEvalResult, String>>>>> =
-            Arc::new(Mutex::new((0..task_count).map(|_| None).collect()));
-        let remaining = Arc::new(AtomicUsize::new(chunk_count));
-        let shared_deferred: Arc<Mutex<Option<BatchDeferred>>> =
-            Arc::new(Mutex::new(Some(deferred)));
-
-        let run_chunk =
-            move |chunk: Vec<(usize, OwnedTxRedeemerTask)>,
-                  tx_info: Arc<PlutusData>,
-                  scripts: Arc<[Arc<[u8]>]>,
-                  cost_model: Arc<[i64]>,
-                  shared_results: Arc<Mutex<Vec<Option<Result<CoreEvalResult, String>>>>>,
-                  remaining: Arc<AtomicUsize>,
-                  shared_deferred: Arc<Mutex<Option<BatchDeferred>>>| {
-                let outcomes = eval_tx_redeemer_chunk(
-                    &tx_info,
-                    &scripts,
-                    &chunk,
+        let outcomes: Vec<(usize, Result<CoreEvalResult, String>)> =
+            if task_count == 1 || pool_threads <= 1 {
+                let indexed: Vec<(usize, OwnedTxRedeemerTask)> =
+                    owned_tasks.into_iter().enumerate().collect();
+                eval_tx_redeemer_chunk(
+                    &decoded_tx_info,
+                    &owned_scripts,
+                    &indexed,
                     lang_u8,
                     pv_u16,
                     &cost_model,
                     strict_budget,
-                );
-                {
-                    let mut slots = shared_results.lock().unwrap_or_else(|e| e.into_inner());
-                    for (idx, outcome) in outcomes {
-                        slots[idx] = Some(outcome);
-                    }
+                )
+            } else {
+                let chunk_count = task_count.min(pool_threads);
+                let mut chunks: Vec<Vec<(usize, OwnedTxRedeemerTask)>> =
+                    (0..chunk_count).map(|_| Vec::new()).collect();
+                for (idx, task) in owned_tasks.into_iter().enumerate() {
+                    chunks[idx % chunk_count].push((idx, task));
                 }
-                if remaining.fetch_sub(1, Ordering::AcqRel) == 1 {
-                    let Some(deferred) = shared_deferred
-                        .lock()
-                        .unwrap_or_else(|e| e.into_inner())
-                        .take()
-                    else {
-                        return;
-                    };
-                    let mut slots = shared_results.lock().unwrap_or_else(|e| e.into_inner());
-                    let mut results = Vec::with_capacity(slots.len());
-                    for slot in slots.drain(..) {
-                        match slot {
-                            Some(Ok(res)) => results.push(EvalProgramResult::from(res)),
-                            Some(Err(err)) => {
-                                deferred.reject(napi::Error::from_reason(err));
-                                return;
-                            }
-                            None => {
-                                deferred.reject(napi::Error::from_reason(
-                                    "UPLC batch worker exited without producing a result",
-                                ));
-                                return;
-                            }
-                        }
-                    }
-                    resolve_batch(deferred, results);
-                }
+                chunks
+                    .into_par_iter()
+                    .flat_map_iter(|chunk| {
+                        eval_tx_redeemer_chunk(
+                            &decoded_tx_info,
+                            &owned_scripts,
+                            &chunk,
+                            lang_u8,
+                            pv_u16,
+                            &cost_model,
+                            strict_budget,
+                        )
+                    })
+                    .collect()
             };
 
-        // Run the first chunk inline on this worker thread and fan out the rest.
-        let mut iter = chunks.into_iter();
-        let first_chunk = iter.next().expect("chunk_count >= 2");
-        for chunk in iter {
-            let tx_info = Arc::clone(&decoded_tx_info);
-            let scripts = Arc::clone(&owned_scripts);
-            let cost_model = Arc::clone(&cost_model);
-            let shared_results = Arc::clone(&shared_results);
-            let remaining = Arc::clone(&remaining);
-            let shared_deferred = Arc::clone(&shared_deferred);
-            pool.execute(Box::new(move || {
-                run_chunk(
-                    chunk,
-                    tx_info,
-                    scripts,
-                    cost_model,
-                    shared_results,
-                    remaining,
-                    shared_deferred,
-                );
-            }));
+        let mut ordered: Vec<Option<Result<CoreEvalResult, String>>> =
+            (0..task_count).map(|_| None).collect();
+        for (idx, outcome) in outcomes {
+            ordered[idx] = Some(outcome);
         }
-        run_chunk(
-            first_chunk,
-            decoded_tx_info,
-            owned_scripts,
-            cost_model,
-            shared_results,
-            remaining,
-            shared_deferred,
-        );
-    }));
+        let mut results = Vec::with_capacity(task_count);
+        for slot in ordered {
+            match slot {
+                Some(Ok(res)) => results.push(EvalProgramResult::from(res)),
+                Some(Err(err)) => {
+                    deferred.reject(napi::Error::from_reason(err));
+                    return;
+                }
+                None => {
+                    deferred.reject(napi::Error::from_reason(
+                        "UPLC batch worker exited without producing a result",
+                    ));
+                    return;
+                }
+            }
+        }
+        resolve_batch(deferred, results);
+    });
 
     Ok(promise)
 }
@@ -964,6 +798,378 @@ pub fn uplc_build_info() -> String {
             format!(r#"{{"failed":["{}"]}}"#, failures.join(r#"",""#))
         },
     )
+}
+
+#[cfg(not(test))]
+#[napi(object)]
+pub struct StatelessBatchParamsNapi {
+    #[napi(js_name = "expectedNetworkId")]
+    pub expected_network_id: u32,
+    #[napi(js_name = "minFeeA")]
+    pub min_fee_a: BigInt,
+    #[napi(js_name = "minFeeB")]
+    pub min_fee_b: BigInt,
+    #[napi(js_name = "skipConsensusCheck")]
+    pub skip_consensus_check: Option<bool>,
+    #[napi(js_name = "includeOutrefs")]
+    pub include_outrefs: Option<bool>,
+}
+
+#[cfg(not(test))]
+#[napi(object)]
+pub struct StatefulBatchParamsNapi {
+    #[napi(js_name = "expectedNetworkId")]
+    pub expected_network_id: u32,
+    #[napi(js_name = "minFeeA")]
+    pub min_fee_a: BigInt,
+    #[napi(js_name = "minFeeB")]
+    pub min_fee_b: BigInt,
+    #[napi(js_name = "nowCardanoSlotNo")]
+    pub now_cardano_slot_no: BigInt,
+    #[napi(js_name = "zeroTime")]
+    pub zero_time: BigInt,
+    #[napi(js_name = "zeroSlot")]
+    pub zero_slot: BigInt,
+    #[napi(js_name = "slotLength")]
+    pub slot_length: BigInt,
+    #[napi(js_name = "coinsPerUtxoByte")]
+    pub coins_per_utxo_byte: Option<BigInt>,
+    #[napi(js_name = "enforceScriptBudget")]
+    pub enforce_script_budget: Option<bool>,
+    #[napi(js_name = "skipConsensusCheck")]
+    pub skip_consensus_check: Option<bool>,
+    #[napi(js_name = "includeDeltas")]
+    pub include_deltas: Option<bool>,
+}
+
+#[cfg(not(test))]
+#[napi(object)]
+pub struct BlockReplayParamsNapi {
+    #[napi(js_name = "expectedNetworkId")]
+    pub expected_network_id: u32,
+    #[napi(js_name = "minFeeA")]
+    pub min_fee_a: BigInt,
+    #[napi(js_name = "minFeeB")]
+    pub min_fee_b: BigInt,
+    #[napi(js_name = "nowCardanoSlotNo")]
+    pub now_cardano_slot_no: BigInt,
+    #[napi(js_name = "zeroTime")]
+    pub zero_time: BigInt,
+    #[napi(js_name = "zeroSlot")]
+    pub zero_slot: BigInt,
+    #[napi(js_name = "slotLength")]
+    pub slot_length: BigInt,
+    #[napi(js_name = "coinsPerUtxoByte")]
+    pub coins_per_utxo_byte: Option<BigInt>,
+    #[napi(js_name = "enforceScriptBudget")]
+    pub enforce_script_budget: Option<bool>,
+    #[napi(js_name = "skipConsensusCheck")]
+    pub skip_consensus_check: Option<bool>,
+    #[napi(js_name = "includeNetDeltas")]
+    pub include_net_deltas: Option<bool>,
+    #[napi(js_name = "includeStepDeltas")]
+    pub include_step_deltas: Option<bool>,
+    #[napi(js_name = "failFastOnNormalReject")]
+    pub fail_fast_on_normal_reject: Option<bool>,
+}
+
+#[cfg(not(test))]
+fn parse_stateless_params(
+    params: StatelessBatchParamsNapi,
+) -> NapiResult<(stateless::StatelessParams, bool)> {
+    let min_fee_a = bigint_to_u64(params.min_fee_a, "minFeeA").map_err(napi::Error::from_reason)?;
+    let min_fee_b = bigint_to_u64(params.min_fee_b, "minFeeB").map_err(napi::Error::from_reason)?;
+    Ok((
+        stateless::StatelessParams {
+            expected_network_id: u64::from(params.expected_network_id),
+            min_fee_a,
+            min_fee_b,
+            skip_consensus_check: params.skip_consensus_check.unwrap_or(false),
+        },
+        params.include_outrefs.unwrap_or(false),
+    ))
+}
+
+#[cfg(not(test))]
+fn parse_stateful_params(
+    params: StatefulBatchParamsNapi,
+) -> NapiResult<(stateful::StatefulParams, bool)> {
+    let min_fee_a = bigint_to_u64(params.min_fee_a, "minFeeA").map_err(napi::Error::from_reason)?;
+    let min_fee_b = bigint_to_u64(params.min_fee_b, "minFeeB").map_err(napi::Error::from_reason)?;
+    let now_cardano_slot_no = bigint_to_u64(params.now_cardano_slot_no, "nowCardanoSlotNo")
+        .map_err(napi::Error::from_reason)?;
+    let zero_time =
+        bigint_to_u64(params.zero_time, "zeroTime").map_err(napi::Error::from_reason)?;
+    let zero_slot =
+        bigint_to_u64(params.zero_slot, "zeroSlot").map_err(napi::Error::from_reason)?;
+    let slot_length =
+        bigint_to_u64(params.slot_length, "slotLength").map_err(napi::Error::from_reason)?;
+    let coins_per_utxo_byte = match params.coins_per_utxo_byte {
+        Some(v) => bigint_to_u64(v, "coinsPerUtxoByte").map_err(napi::Error::from_reason)?,
+        None => tx_v1::DEFAULT_COINS_PER_UTXO_BYTE,
+    };
+    Ok((
+        stateful::StatefulParams {
+            expected_network_id: u64::from(params.expected_network_id),
+            min_fee_a,
+            min_fee_b,
+            now_cardano_slot_no,
+            l1_slot_config: script_context::L1SlotConfig {
+                zero_time,
+                zero_slot,
+                slot_length,
+            },
+            coins_per_utxo_byte,
+            enforce_script_budget: params.enforce_script_budget.unwrap_or(true),
+            skip_consensus_check: params.skip_consensus_check.unwrap_or(false),
+        },
+        params.include_deltas.unwrap_or(true),
+    ))
+}
+
+#[cfg(not(test))]
+fn parse_block_replay_params(
+    params: BlockReplayParamsNapi,
+) -> NapiResult<(stateful::StatefulParams, block_replay::BlockReplayOptions)> {
+    let min_fee_a = bigint_to_u64(params.min_fee_a, "minFeeA").map_err(napi::Error::from_reason)?;
+    let min_fee_b = bigint_to_u64(params.min_fee_b, "minFeeB").map_err(napi::Error::from_reason)?;
+    let now_cardano_slot_no = bigint_to_u64(params.now_cardano_slot_no, "nowCardanoSlotNo")
+        .map_err(napi::Error::from_reason)?;
+    let zero_time =
+        bigint_to_u64(params.zero_time, "zeroTime").map_err(napi::Error::from_reason)?;
+    let zero_slot =
+        bigint_to_u64(params.zero_slot, "zeroSlot").map_err(napi::Error::from_reason)?;
+    let slot_length =
+        bigint_to_u64(params.slot_length, "slotLength").map_err(napi::Error::from_reason)?;
+    let coins_per_utxo_byte = match params.coins_per_utxo_byte {
+        Some(v) => bigint_to_u64(v, "coinsPerUtxoByte").map_err(napi::Error::from_reason)?,
+        None => tx_v1::DEFAULT_COINS_PER_UTXO_BYTE,
+    };
+    Ok((
+        stateful::StatefulParams {
+            expected_network_id: u64::from(params.expected_network_id),
+            min_fee_a,
+            min_fee_b,
+            now_cardano_slot_no,
+            l1_slot_config: script_context::L1SlotConfig {
+                zero_time,
+                zero_slot,
+                slot_length,
+            },
+            coins_per_utxo_byte,
+            enforce_script_budget: params.enforce_script_budget.unwrap_or(true),
+            skip_consensus_check: params.skip_consensus_check.unwrap_or(false),
+        },
+        block_replay::BlockReplayOptions {
+            include_net_deltas: params.include_net_deltas.unwrap_or(true),
+            include_step_deltas: params.include_step_deltas.unwrap_or(false),
+            fail_fast_on_normal_reject: params.fail_fast_on_normal_reject.unwrap_or(true),
+        },
+    ))
+}
+
+#[cfg(not(test))]
+#[napi(js_name = "nativeValidationInfo")]
+pub fn native_validation_info() -> NapiResult<String> {
+    let threads = pool::native_thread_count().map_err(napi::Error::from_reason)?;
+    Ok(format!(
+        r#"{{"threads":{threads},"version":"v1","features":["stateless","stateful","block_replay","extract_outrefs","ed25519","plutus_v3","midgard_v1"]}}"#
+    ))
+}
+
+#[cfg(not(test))]
+#[napi(js_name = "extractBatchOutRefs")]
+pub fn extract_batch_outrefs(packed_txs: Uint8Array) -> NapiResult<Buffer> {
+    let pool = pool::validation_pool().map_err(napi::Error::from_reason)?;
+    let encoded = catch_unwind(AssertUnwindSafe(|| {
+        let inputs = stateless::unpack_tx_batch(packed_txs.as_ref())?;
+        Ok::<Vec<u8>, String>(stateless::extract_batch_outrefs(pool, &inputs))
+    }))
+    .map_err(|_| napi::Error::from_reason("Native outref extractor panicked"))?
+    .map_err(napi::Error::from_reason)?;
+    Ok(Buffer::from(encoded))
+}
+
+#[cfg(not(test))]
+#[napi(js_name = "extractBatchOutRefsAsync")]
+pub fn extract_batch_outrefs_async(env: Env, packed_txs: Uint8Array) -> NapiResult<JsObject> {
+    let pool = pool::validation_pool().map_err(napi::Error::from_reason)?;
+    let owned_txs = packed_txs.to_vec();
+    let (deferred, promise) = env.create_deferred::<Buffer, _>()?;
+    pool.spawn(move || {
+        let outcome = catch_unwind(AssertUnwindSafe(|| {
+            let inputs = stateless::unpack_tx_batch(&owned_txs)?;
+            Ok::<Vec<u8>, String>(stateless::extract_batch_outrefs(pool, &inputs))
+        }))
+        .map_err(|_| napi::Error::from_reason("Native outref extractor panicked"))
+        .and_then(|res| res.map_err(napi::Error::from_reason));
+        match outcome {
+            Ok(bytes) => deferred.resolve(|_| Ok(Buffer::from(bytes))),
+            Err(err) => deferred.reject(err),
+        }
+    });
+    Ok(promise)
+}
+
+#[cfg(not(test))]
+#[napi(js_name = "verifyEd25519Native")]
+pub fn verify_ed25519_native(vkey: Uint8Array, message: Uint8Array, signature: Uint8Array) -> bool {
+    let vkey_arr: [u8; 32] = match vkey.as_ref().try_into() {
+        Ok(a) => a,
+        Err(_) => return false,
+    };
+    let sig_arr: [u8; 64] = match signature.as_ref().try_into() {
+        Ok(a) => a,
+        Err(_) => return false,
+    };
+    ed25519::verify_ledger_ed25519(&vkey_arr, message.as_ref(), &sig_arr)
+}
+
+#[cfg(not(test))]
+#[napi(js_name = "checkBatchStateless")]
+pub fn check_batch_stateless(
+    packed_txs: Uint8Array,
+    params: StatelessBatchParamsNapi,
+) -> NapiResult<Buffer> {
+    let (stateless_params, include_outrefs) = parse_stateless_params(params)?;
+    let pool = pool::validation_pool().map_err(napi::Error::from_reason)?;
+    let encoded = catch_unwind(AssertUnwindSafe(|| {
+        let inputs = stateless::unpack_tx_batch(packed_txs.as_ref())?;
+        let results = stateless::validate_batch_stateless(pool, &inputs, stateless_params);
+        Ok::<Vec<u8>, String>(stateless::pack_stateless_results(&results, include_outrefs))
+    }))
+    .map_err(|_| napi::Error::from_reason("Native stateless batch validator panicked"))?
+    .map_err(napi::Error::from_reason)?;
+    Ok(Buffer::from(encoded))
+}
+
+#[cfg(not(test))]
+#[napi(js_name = "checkBatchStatelessAsync")]
+pub fn check_batch_stateless_async(
+    env: Env,
+    packed_txs: Uint8Array,
+    params: StatelessBatchParamsNapi,
+) -> NapiResult<JsObject> {
+    let (stateless_params, include_outrefs) = parse_stateless_params(params)?;
+    let pool = pool::validation_pool().map_err(napi::Error::from_reason)?;
+    let owned_txs = packed_txs.to_vec();
+    let (deferred, promise) = env.create_deferred::<Buffer, _>()?;
+    pool.spawn(move || {
+        let outcome = catch_unwind(AssertUnwindSafe(|| {
+            let inputs = stateless::unpack_tx_batch(&owned_txs)?;
+            let results = stateless::validate_batch_stateless(pool, &inputs, stateless_params);
+            Ok::<Vec<u8>, String>(stateless::pack_stateless_results(&results, include_outrefs))
+        }))
+        .map_err(|_| napi::Error::from_reason("Native stateless batch validator panicked"))
+        .and_then(|res| res.map_err(napi::Error::from_reason));
+        match outcome {
+            Ok(bytes) => deferred.resolve(|_| Ok(Buffer::from(bytes))),
+            Err(err) => deferred.reject(err),
+        }
+    });
+    Ok(promise)
+}
+
+#[cfg(not(test))]
+#[napi(js_name = "validateBatchStateful")]
+pub fn validate_batch_stateful(
+    packed_txs: Uint8Array,
+    utxo_snapshot: Uint8Array,
+    params: StatefulBatchParamsNapi,
+) -> NapiResult<Buffer> {
+    let (stateful_params, include_deltas) = parse_stateful_params(params)?;
+    let pool = pool::validation_pool().map_err(napi::Error::from_reason)?;
+    let encoded = catch_unwind(AssertUnwindSafe(|| {
+        let inputs = stateless::unpack_tx_batch(packed_txs.as_ref())?;
+        let utxos = stateful::unpack_utxo_snapshot(utxo_snapshot.as_ref())?;
+        let res = stateful::validate_batch_stateful(pool, &inputs, &utxos, stateful_params);
+        Ok::<Vec<u8>, String>(stateful::pack_stateful_batch_result(&res, include_deltas))
+    }))
+    .map_err(|_| napi::Error::from_reason("Native stateful batch validator panicked"))?
+    .map_err(napi::Error::from_reason)?;
+    Ok(Buffer::from(encoded))
+}
+
+#[cfg(not(test))]
+#[napi(js_name = "validateBatchStatefulAsync")]
+pub fn validate_batch_stateful_async(
+    env: Env,
+    packed_txs: Uint8Array,
+    utxo_snapshot: Uint8Array,
+    params: StatefulBatchParamsNapi,
+) -> NapiResult<JsObject> {
+    let (stateful_params, include_deltas) = parse_stateful_params(params)?;
+    let pool = pool::validation_pool().map_err(napi::Error::from_reason)?;
+    let owned_txs = packed_txs.to_vec();
+    let owned_utxos = utxo_snapshot.to_vec();
+    let (deferred, promise) = env.create_deferred::<Buffer, _>()?;
+    pool.spawn(move || {
+        let outcome = catch_unwind(AssertUnwindSafe(|| {
+            let inputs = stateless::unpack_tx_batch(&owned_txs)?;
+            let utxos = stateful::unpack_utxo_snapshot(&owned_utxos)?;
+            let res = stateful::validate_batch_stateful(pool, &inputs, &utxos, stateful_params);
+            Ok::<Vec<u8>, String>(stateful::pack_stateful_batch_result(&res, include_deltas))
+        }))
+        .map_err(|_| napi::Error::from_reason("Native stateful batch validator panicked"))
+        .and_then(|res| res.map_err(napi::Error::from_reason));
+        match outcome {
+            Ok(bytes) => deferred.resolve(|_| Ok(Buffer::from(bytes))),
+            Err(err) => deferred.reject(err),
+        }
+    });
+    Ok(promise)
+}
+
+#[cfg(not(test))]
+#[napi(js_name = "replayBlockNative")]
+pub fn replay_block_native(
+    ordered_events: Uint8Array,
+    pre_state_utxos: Uint8Array,
+    params: BlockReplayParamsNapi,
+) -> NapiResult<Buffer> {
+    let (stateful_params, options) = parse_block_replay_params(params)?;
+    let pool = pool::validation_pool().map_err(napi::Error::from_reason)?;
+    let encoded = catch_unwind(AssertUnwindSafe(|| {
+        let events = block_replay::unpack_block_events(ordered_events.as_ref())?;
+        let utxos = stateful::unpack_utxo_snapshot(pre_state_utxos.as_ref())?;
+        let res =
+            block_replay::replay_block_native(pool, &events, &utxos, stateful_params, options);
+        Ok::<Vec<u8>, String>(block_replay::pack_block_replay_result(&res))
+    }))
+    .map_err(|_| napi::Error::from_reason("Native block replay engine panicked"))?
+    .map_err(napi::Error::from_reason)?;
+    Ok(Buffer::from(encoded))
+}
+
+#[cfg(not(test))]
+#[napi(js_name = "replayBlockNativeAsync")]
+pub fn replay_block_native_async(
+    env: Env,
+    ordered_events: Uint8Array,
+    pre_state_utxos: Uint8Array,
+    params: BlockReplayParamsNapi,
+) -> NapiResult<JsObject> {
+    let (stateful_params, options) = parse_block_replay_params(params)?;
+    let pool = pool::validation_pool().map_err(napi::Error::from_reason)?;
+    let owned_events = ordered_events.to_vec();
+    let owned_utxos = pre_state_utxos.to_vec();
+    let (deferred, promise) = env.create_deferred::<Buffer, _>()?;
+    pool.spawn(move || {
+        let outcome = catch_unwind(AssertUnwindSafe(|| {
+            let events = block_replay::unpack_block_events(&owned_events)?;
+            let utxos = stateful::unpack_utxo_snapshot(&owned_utxos)?;
+            let res =
+                block_replay::replay_block_native(pool, &events, &utxos, stateful_params, options);
+            Ok::<Vec<u8>, String>(block_replay::pack_block_replay_result(&res))
+        }))
+        .map_err(|_| napi::Error::from_reason("Native block replay engine panicked"))
+        .and_then(|res| res.map_err(napi::Error::from_reason));
+        match outcome {
+            Ok(bytes) => deferred.resolve(|_| Ok(Buffer::from(bytes))),
+            Err(err) => deferred.reject(err),
+        }
+    });
+    Ok(promise)
 }
 
 #[cfg(test)]
@@ -1110,17 +1316,8 @@ mod tests {
     }
 
     #[test]
-    fn async_pool_scales_and_executes_concurrently_with_deep_data() {
-        assert_eq!(resolve_async_pool_threads(None, 16).unwrap(), 14);
-        assert_eq!(resolve_async_pool_threads(None, 2).unwrap(), 1);
-        assert_eq!(resolve_async_pool_threads(None, 64).unwrap(), 32);
-        assert_eq!(resolve_async_pool_threads(Some("6"), 16).unwrap(), 6);
-        assert!(resolve_async_pool_threads(Some("0"), 16).is_err());
-        assert!(resolve_async_pool_threads(Some("65"), 16).is_err());
-        assert!(resolve_async_pool_threads(Some("abc"), 16).is_err());
-
-        let pool = EvalPool::spawn(2).unwrap();
-        assert_eq!(pool.threads, 2);
+    fn shared_pool_scales_and_executes_concurrently_with_deep_data() {
+        let pool = pool::build_validation_pool(2).unwrap();
         let barrier = Arc::new(std::sync::Barrier::new(2));
         let (tx, rx) = std::sync::mpsc::channel();
         let costs = Arc::new(v3_default_params());
@@ -1133,7 +1330,7 @@ mod tests {
             let costs = Arc::clone(&costs);
             let prog = Arc::clone(&prog);
             let deep = Arc::clone(&deep);
-            pool.execute(Box::new(move || {
+            pool.spawn(move || {
                 // Both jobs must reach the barrier concurrently, proving 2 OS threads run in parallel.
                 barrier.wait();
                 let res = eval_program_core(
@@ -1148,23 +1345,13 @@ mod tests {
                 )
                 .unwrap();
                 tx.send(res).unwrap();
-            }));
+            });
         }
 
         let first = rx.recv_timeout(std::time::Duration::from_secs(5)).unwrap();
         let second = rx.recv_timeout(std::time::Duration::from_secs(5)).unwrap();
         assert_eq!(first.error_kind, EVAL_OK);
         assert_eq!(second, first);
-
-        // A panicking job must not kill its worker thread.
-        pool.execute(Box::new(|| panic!("injected worker panic")));
-        let (done_tx, done_rx) = std::sync::mpsc::channel();
-        pool.execute(Box::new(move || {
-            done_tx.send(true).unwrap();
-        }));
-        assert!(done_rx
-            .recv_timeout(std::time::Duration::from_secs(5))
-            .unwrap());
 
         // Identical cost models share the same Arc allocation per language slot.
         let cm_a = shared_cost_model(3, &v3_default_params());

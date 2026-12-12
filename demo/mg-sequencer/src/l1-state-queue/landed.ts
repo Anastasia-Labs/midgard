@@ -15,6 +15,7 @@
  *   reads cannot observe torn state across concurrent blocks or rewinds.
  */
 import {
+  type Dialect,
   type LinkedQueueEntry,
   type LinkedQueueUnhealthyReason,
   type SqlTx,
@@ -31,11 +32,21 @@ import type { StateQueueProjectionConfig } from "./config.js";
 import {
   asBuffer,
   type ConfirmedMmrLeafRow,
+  hydrateProjectedRowsIn,
   type LandedStateQueue,
   type LandedStateQueueElement,
+  type LandedStateQueueRefusal,
   outRefText,
+  parseProjectedRow,
+  PROJECTED_COLUMNS,
+  readHealthRowIn,
+  resolveViewIn,
 } from "./landed.core.js";
-import { CONFIRMED_MMR_LEAVES_TABLE } from "./schema.js";
+import {
+  CONFIRMED_MMR_LEAVES_TABLE,
+  CONFIRMED_MMR_PEAKS_TABLE,
+  STATE_QUEUE_OUTPUTS_TABLE,
+} from "./schema.js";
 
 export {
   type ConfirmedMmrLeafRow,
@@ -239,4 +250,98 @@ export const readConfirmedMmrLeafByHeaderIn = async (
     [Buffer.from(headerHashHex, "hex")],
   );
   return rows.length === 0 ? undefined : parseConfirmedMmrLeafRow(rows[0]!);
+};
+
+/**
+ * Reads the current live confirmed MMR peaks ($\le 64$ rows) in ascending
+ * `peak_height` (LSB-first) order inside a snapshot transaction.
+ */
+export const readConfirmedMmrPeaksIn = async (
+  tx: SqlTx,
+): Promise<SDK.MmrPeakState> => {
+  const rows = await tx.query(
+    `SELECT peak_height, peak_hash
+     FROM ${CONFIRMED_MMR_PEAKS_TABLE}
+     WHERE to_slot IS NULL
+     ORDER BY peak_height ASC`,
+    [],
+  );
+  let eventBlocksCount = 0n;
+  const peaks: string[] = [];
+  for (const row of rows) {
+    const height = Number(row.peak_height);
+    eventBlocksCount |= 1n << BigInt(height);
+    peaks.push(row.peak_hash as string);
+  }
+  return { eventBlocksCount, peaks };
+};
+
+export type StateQueueInspectSummaryRead =
+  | Readonly<{
+      kind: "ok";
+      view: View;
+      healthy: boolean;
+      rootLovelace: bigint;
+      totalNodes: number;
+      unmergedBlockCount: number;
+      challengedBlockCount: number;
+      fraudulentBlockCount: number;
+    }>
+  | LandedStateQueueRefusal;
+
+/**
+ * O(1) indexed inspection summary over `node_l1_state_queue_health` and
+ * `node_l1_state_queue_outputs`, avoiding full L1 `utxosAt(stateQueueAddress)`
+ * scans even with 30,000+ unmerged blocks.
+ */
+export const readStateQueueInspectSummaryIn = async (
+  tx: SqlTx,
+  dialect: Dialect,
+): Promise<StateQueueInspectSummaryRead> => {
+  const resolved = await resolveViewIn(tx, dialect);
+  if (resolved.kind !== "ok") return resolved;
+  const { view } = resolved;
+  const health = await readHealthRowIn(tx, dialect, true, view.point.slot);
+  const rootRows = await tx.query(
+    `SELECT ${PROJECTED_COLUMNS}
+     FROM ${STATE_QUEUE_OUTPUTS_TABLE}
+     WHERE to_slot IS NULL AND kind = 'root'
+     LIMIT 1`,
+    [],
+  );
+  const challengedRows = await tx.query(
+    `SELECT COUNT(*) AS count
+     FROM ${STATE_QUEUE_OUTPUTS_TABLE}
+     WHERE to_slot IS NULL AND kind = 'node' AND da_status LIKE 'Challenged:%'`,
+    [],
+  );
+  const fraudulentRows = await tx.query(
+    `SELECT COUNT(*) AS count
+     FROM ${STATE_QUEUE_OUTPUTS_TABLE}
+     WHERE to_slot IS NULL AND kind = 'node' AND proven_fraud IS NOT NULL`,
+    [],
+  );
+  let rootLovelace = 0n;
+  let hasRoot = false;
+  if (rootRows[0] !== undefined) {
+    const parsedRoot = parseProjectedRow(rootRows[0]);
+    const hydrated = await hydrateProjectedRowsIn(tx, dialect, [parsedRoot]);
+    const rootElement = hydrated.get(parsedRoot.outRef);
+    if (rootElement !== undefined) {
+      hasRoot = true;
+      rootLovelace = rootElement.element.utxo.assets.lovelace ?? 0n;
+    }
+  }
+  const unmergedBlockCount = health.blockCount;
+  const totalNodes = hasRoot ? 1 + unmergedBlockCount : unmergedBlockCount;
+  return {
+    kind: "ok",
+    view,
+    healthy: health.healthy,
+    rootLovelace,
+    totalNodes,
+    unmergedBlockCount,
+    challengedBlockCount: Number(challengedRows[0]?.count ?? 0),
+    fraudulentBlockCount: Number(fraudulentRows[0]?.count ?? 0),
+  };
 };

@@ -355,8 +355,9 @@ export const txQueueProcessorAction: Effect.Effect<
                 globals.LATEST_LANDED_HEADER_HASH,
               );
               if (softFeed !== undefined && landedHeaderHash !== undefined) {
-                for (const { tx } of accepted) {
-                  softFeed.enqueue(landedHeaderHash, {
+                softFeed.enqueueBatch(
+                  landedHeaderHash,
+                  accepted.map(({ tx }) => ({
                     txId: tx.txId,
                     txCbor: tx.txCbor,
                     spentOutRefs: tx.spent,
@@ -364,8 +365,8 @@ export const txQueueProcessorAction: Effect.Effect<
                       outRef: entry.outref,
                       outputCbor: entry.output,
                     })),
-                  });
-                }
+                  })),
+                );
               }
               yield* SubscriptionRef.update(
                 globals.L2_PEER_FORWARD_GENERATION,

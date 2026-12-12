@@ -1,64 +1,63 @@
 /**
- * Canonical wire format, Ed25519 signing, and verification for the push-only
- * Midgard sequencer soft-confirmation feed (`/midgard/<hubOraclePolicyId>/soft-feed/v1`).
+ * Canonical wire format, Ed25519 signing, and pre-decompression verification
+ * for the push-only Midgard sequencer soft-confirmation feed
+ * (`/midgard/<hubOraclePolicyId>/soft-feed/v1`).
  *
- * `mg-sequencer` publishes batched (50-100 ms) signed soft-accepted tx deltas;
- * `mg-node` verifies signature, deployment binding, scheduled active operator,
- * and `parentHeaderHash === landedTipHeaderHash`, applying them strictly in an
- * ephemeral in-memory overlay. `mg-challenger` never imports or consumes this.
+ * Wire v2 signs the framed payload (identity or zstd-compressed `txs` CBOR)
+ * so relays and `mg-node` subscribers verify deployment binding, Ed25519
+ * signature, active operator, and parent header BEFORE decompressing untrusted
+ * bytes. Legacy wire v1 (uncompressed 8-element CBOR) remains readable.
  */
+import { verify } from "node:crypto";
+
+import { encodeCbor, encodeCborArrayRaw } from "./codec/cbor.js";
 import {
-  createHash,
-  createPublicKey,
-  type KeyObject,
-  verify,
-} from "node:crypto";
-
+  decodeSoftFeedTxsCbor,
+  decompressSoftFeedPayload,
+  decompressSoftFeedPayloadSync,
+  encodeSoftFeedTxsCbor,
+  normalizeMaxUncompressedBytes,
+  prepareSoftFeedTxsPayload,
+  requireLength,
+} from "./soft-feed.codec.js";
 import {
-  encodeCbor,
-  encodeCborArrayRaw,
-  readCborArrayHeader,
-  readCborBytes,
-  readCborUnsigned,
-} from "./codec/cbor.js";
-import { computeHash28 } from "./codec/hash.js";
+  type BatchSigningHeader,
+  decodeSoftFeedEnvelope,
+  getCachedEd25519Key,
+  parseSignerVkey,
+  signDigest,
+  signingDigestV1,
+  signingDigestV2,
+  signPreEncodedSoftFeedBatch,
+  verifySoftFeedEnvelope,
+} from "./soft-feed.envelope.js";
+import {
+  SOFT_FEED_SCHEMA_VERSION_V1,
+  SOFT_FEED_SCHEMA_VERSION_V2,
+  type SoftFeedBatch,
+  type SoftFeedBatchSignInput,
+  SoftFeedContentEncoding,
+  type SoftFeedContentEncodingValue,
+  type SoftFeedDecodeOptions,
+  SoftFeedDecompressionError,
+  SoftFeedDecompressionLimitError,
+  type SoftFeedEncodedBatch,
+  type SoftFeedEncodeOptions,
+  type SoftFeedEnvelope,
+  SoftFeedMessageTooLargeError,
+  type SoftFeedSigner,
+  type SoftFeedWireRejectReason,
+  type VerifyAndDecodeSoftFeedOptions,
+  type VerifyAndDecodeSoftFeedResult,
+} from "./soft-feed.types.js";
 
-const SOFT_FEED_SCHEMA_VERSION = 1;
-export const SOFT_FEED_MAX_MESSAGE_BYTES = 1_048_576;
-export const SOFT_FEED_MAX_TXS_PER_BATCH = 512;
-const SOFT_FEED_MAX_INPUTS_PER_TX = 1_024;
-const SOFT_FEED_MAX_OUTPUTS_PER_TX = 1_024;
-
-const SOFT_FEED_SIGNING_DOMAIN = Buffer.from("midgard/soft-feed/v1\0", "utf8");
-const ED25519_SPKI_PREFIX = Buffer.from("302a300506032b6570032100", "hex");
-const VKEY_CACHE_MAX = 64;
-const verifiedKeyCache = new Map<
-  string,
-  Readonly<{ keyObject: KeyObject; keyHashHex: string }>
->();
-
-const getCachedEd25519Key = (
-  rawVkey: Uint8Array,
-): Readonly<{ keyObject: KeyObject; keyHashHex: string }> => {
-  const hex = Buffer.from(rawVkey).toString("hex");
-  const cached = verifiedKeyCache.get(hex);
-  if (cached !== undefined) return cached;
-  const keyObject = createPublicKey({
-    key: Buffer.concat([ED25519_SPKI_PREFIX, rawVkey]),
-    format: "der",
-    type: "spki",
-  });
-  const entry = {
-    keyObject,
-    keyHashHex: computeHash28(rawVkey).toString("hex"),
-  };
-  if (verifiedKeyCache.size >= VKEY_CACHE_MAX) {
-    const oldest = verifiedKeyCache.keys().next().value;
-    if (oldest !== undefined) verifiedKeyCache.delete(oldest);
-  }
-  verifiedKeyCache.set(hex, entry);
-  return entry;
-};
+export { prepareSoftFeedTxsPayload } from "./soft-feed.codec.js";
+export {
+  decodeSoftFeedEnvelope,
+  signPreEncodedSoftFeedBatch,
+  verifySoftFeedEnvelope,
+} from "./soft-feed.envelope.js";
+export * from "./soft-feed.types.js";
 
 export const softFeedGossipTopic = (hubOraclePolicyIdHex: string): string => {
   const normalized = hubOraclePolicyIdHex.trim().toLowerCase();
@@ -68,313 +67,220 @@ export const softFeedGossipTopic = (hubOraclePolicyIdHex: string): string => {
   return `/midgard/${normalized}/soft-feed/v1`;
 };
 
-type SoftFeedProducedOutput = Readonly<{
-  /** Canonical 38-byte ledger outref CBOR. */
-  outRef: Buffer;
-  /** Canonical Midgard tx output CBOR. */
-  outputCbor: Buffer;
-}>;
-
-export type SoftFeedTxDelta = Readonly<{
-  /** 32-byte L2 transaction id. */
-  txId: Buffer;
-  /** Canonical L2 transaction CBOR bytes. */
-  txCbor: Buffer;
-  /** Canonical 38-byte ledger outrefs spent by this tx. */
-  spentOutRefs: readonly Buffer[];
-  /** Outputs produced by this tx. */
-  producedOutputs: readonly SoftFeedProducedOutput[];
-}>;
-
-type SoftFeedBatchUnsigned = Readonly<{
-  version: typeof SOFT_FEED_SCHEMA_VERSION;
-  /** 28-byte hub-oracle policy id binding this message to one deployment. */
-  hubOraclePolicyId: Buffer;
-  /** 28-byte landed tip header hash this soft delta builds on. */
-  parentHeaderHash: Buffer;
-  /** Strictly increasing sequence number under `(parentHeaderHash, operatorVkey)`. */
-  seq: bigint;
-  /** Publisher wall-clock POSIX ms (informational). */
-  publishedAtMs: bigint;
-  /** 32-byte Ed25519 verification key of the active operator. */
-  operatorVkey: Buffer;
-  /** Non-empty list of soft-accepted tx deltas in execution order. */
-  txs: readonly SoftFeedTxDelta[];
-}>;
-
-export type SoftFeedBatch = SoftFeedBatchUnsigned &
-  Readonly<{
-    /** 64-byte Ed25519 signature over `softFeedSigningDigest(batch)`. */
-    signature: Buffer;
-  }>;
-
-export type SoftFeedSigner = Readonly<{
-  /** 32-byte Ed25519 verification key hex (64 lowercase hex chars). */
-  verificationKeyHex: string;
-  /** Signs `message` with Ed25519, returning 64-byte signature hex (128 hex chars). */
-  sign: (message: Uint8Array) => string;
-}>;
-
-const encodeTxDeltaTuple = (tx: SoftFeedTxDelta): readonly unknown[] => [
-  tx.txId,
-  tx.txCbor,
-  tx.spentOutRefs,
-  tx.producedOutputs.map((out) => [out.outRef, out.outputCbor]),
-];
-
-const encodeTxsCbor = (txs: readonly SoftFeedTxDelta[]): Buffer =>
-  encodeCbor(txs.map(encodeTxDeltaTuple));
-
-const unsignedPayloadCborWithEncodedTxs = (
-  batch: SoftFeedBatchUnsigned,
-  txsCbor: Buffer,
-): Buffer =>
-  encodeCborArrayRaw([
-    encodeCbor(batch.version),
-    encodeCbor(batch.hubOraclePolicyId),
-    encodeCbor(batch.parentHeaderHash),
-    encodeCbor(batch.seq),
-    encodeCbor(batch.publishedAtMs),
-    encodeCbor(batch.operatorVkey),
-    txsCbor,
-  ]);
-
-const signingDigestFromEncodedTxs = (
-  batch: SoftFeedBatchUnsigned,
-  txsCbor: Buffer,
-): Buffer =>
-  createHash("sha256")
-    .update(SOFT_FEED_SIGNING_DOMAIN)
-    .update(unsignedPayloadCborWithEncodedTxs(batch, txsCbor))
-    .digest();
-
-/** SHA-256 domain-separated digest signed by the operator's Ed25519 key. */
-const softFeedSigningDigest = (batch: SoftFeedBatchUnsigned): Buffer =>
-  signingDigestFromEncodedTxs(batch, encodeTxsCbor(batch.txs));
+/**
+ * Asynchronously encodes, optionally zstd-compresses, and signs a v2 soft-feed
+ * batch (default `compression: "auto"`). Signature covers the compressed frame.
+ */
+export const signAndEncodeSoftFeedBatch = async (
+  batch: SoftFeedBatchSignInput,
+  signer: SoftFeedSigner,
+  options: SoftFeedEncodeOptions = {},
+): Promise<SoftFeedEncodedBatch> => {
+  const encodedPayload = await prepareSoftFeedTxsPayload(batch.txs, options);
+  return signPreEncodedSoftFeedBatch(batch, encodedPayload, signer);
+};
 
 /**
- * Signs and encodes a soft-feed batch in one CBOR pass over `txs` (avoids
- * serializing large tx payloads twice on the sequencer hot path).
+ * Signs and encodes a legacy v1 uncompressed soft-feed batch in one CBOR pass.
  */
 export const signAndEncodeSoftFeedBatchCbor = (
-  batch: Omit<SoftFeedBatchUnsigned, "version" | "operatorVkey">,
+  batch: SoftFeedBatchSignInput,
   signer: SoftFeedSigner,
 ): Buffer => {
-  const operatorVkey = Buffer.from(signer.verificationKeyHex, "hex");
-  if (operatorVkey.length !== 32) {
-    throw new Error("SoftFeedSigner verificationKeyHex must be 32 bytes");
-  }
-  const unsigned: SoftFeedBatchUnsigned = {
-    version: SOFT_FEED_SCHEMA_VERSION,
-    hubOraclePolicyId: batch.hubOraclePolicyId,
-    parentHeaderHash: batch.parentHeaderHash,
+  const operatorVkey = parseSignerVkey(signer);
+  const header: BatchSigningHeader = {
+    hubOraclePolicyId: requireLength(
+      batch.hubOraclePolicyId,
+      28,
+      "soft_feed.policy_id",
+    ),
+    parentHeaderHash: requireLength(
+      batch.parentHeaderHash,
+      28,
+      "soft_feed.parent_header",
+    ),
     seq: batch.seq,
     publishedAtMs: batch.publishedAtMs,
     operatorVkey,
-    txs: batch.txs,
   };
-  const txsCbor = encodeTxsCbor(batch.txs);
-  const signature = Buffer.from(
-    signer.sign(signingDigestFromEncodedTxs(unsigned, txsCbor)),
-    "hex",
-  );
-  if (signature.length !== 64) {
-    throw new Error("SoftFeedSigner signature must be 64 bytes");
-  }
+  const txsCbor = encodeSoftFeedTxsCbor(batch.txs);
+  const signature = signDigest(signer, signingDigestV1(header, txsCbor));
   return encodeCborArrayRaw([
-    encodeCbor(unsigned.version),
-    encodeCbor(unsigned.hubOraclePolicyId),
-    encodeCbor(unsigned.parentHeaderHash),
-    encodeCbor(unsigned.seq),
-    encodeCbor(unsigned.publishedAtMs),
-    encodeCbor(unsigned.operatorVkey),
+    encodeCbor(SOFT_FEED_SCHEMA_VERSION_V1),
+    encodeCbor(header.hubOraclePolicyId),
+    encodeCbor(header.parentHeaderHash),
+    encodeCbor(header.seq),
+    encodeCbor(header.publishedAtMs),
+    encodeCbor(header.operatorVkey),
     encodeCbor(signature),
     txsCbor,
   ]);
 };
 
-const requireLength = (
-  bytes: Buffer,
-  expected: number,
-  field: string,
-): Buffer => {
-  if (bytes.length !== expected) {
-    throw new Error(`${field} must be ${expected.toString()} bytes`);
-  }
-  return bytes;
-};
+type CachedDecodedFrame = Readonly<{
+  version: 1 | 2;
+  contentEncoding: SoftFeedContentEncodingValue;
+  txsPayloadBytes: Buffer;
+}>;
+const decodedFrameCache = new WeakMap<SoftFeedBatch, CachedDecodedFrame>();
 
-const decodedTxsCborCache = new WeakMap<SoftFeedBatch, Buffer>();
-
-/** Strictly decodes a canonical CBOR `SoftFeedBatch`. Throws on malformed input. */
-export const decodeSoftFeedBatchCbor = (bytes: Uint8Array): SoftFeedBatch => {
-  if (bytes.length > SOFT_FEED_MAX_MESSAGE_BYTES) {
-    throw new Error("soft-feed message exceeds max bytes");
-  }
-  const top = readCborArrayHeader(bytes, 0, "soft_feed");
-  if (top.length !== 8) {
-    throw new Error("soft_feed must be an 8-element CBOR array");
-  }
-  let offset = top.nextOffset;
-  const versionField = readCborUnsigned(bytes, offset, "soft_feed.version");
-  if (versionField.value !== BigInt(SOFT_FEED_SCHEMA_VERSION)) {
-    throw new Error(
-      `unsupported soft_feed version ${versionField.value.toString()}`,
-    );
-  }
-  offset = versionField.nextOffset;
-
-  const policyField = readCborBytes(bytes, offset, "soft_feed.policy_id");
-  const hubOraclePolicyId = requireLength(
-    policyField.value,
-    28,
-    "soft_feed.policy_id",
-  );
-  offset = policyField.nextOffset;
-
-  const parentField = readCborBytes(bytes, offset, "soft_feed.parent_header");
-  const parentHeaderHash = requireLength(
-    parentField.value,
-    28,
-    "soft_feed.parent_header",
-  );
-  offset = parentField.nextOffset;
-
-  const seqField = readCborUnsigned(bytes, offset, "soft_feed.seq");
-  if (seqField.value <= 0n) throw new Error("soft_feed.seq must be positive");
-  offset = seqField.nextOffset;
-
-  const timeField = readCborUnsigned(
-    bytes,
-    offset,
-    "soft_feed.published_at_ms",
-  );
-  offset = timeField.nextOffset;
-
-  const vkeyField = readCborBytes(bytes, offset, "soft_feed.operator_vkey");
-  const operatorVkey = requireLength(
-    vkeyField.value,
-    32,
-    "soft_feed.operator_vkey",
-  );
-  offset = vkeyField.nextOffset;
-
-  const sigField = readCborBytes(bytes, offset, "soft_feed.signature");
-  const signature = requireLength(sigField.value, 64, "soft_feed.signature");
-  offset = sigField.nextOffset;
-
-  const txsStartOffset = offset;
-  const txsHeader = readCborArrayHeader(bytes, offset, "soft_feed.txs");
-  if (
-    txsHeader.length === 0 ||
-    txsHeader.length > SOFT_FEED_MAX_TXS_PER_BATCH
-  ) {
-    throw new Error("soft_feed.txs count out of range");
-  }
-  offset = txsHeader.nextOffset;
-
-  const txs: SoftFeedTxDelta[] = [];
-  for (let i = 0; i < txsHeader.length; i += 1) {
-    const txArr = readCborArrayHeader(bytes, offset, "soft_feed.tx");
-    if (txArr.length !== 4) throw new Error("soft_feed.tx must have 4 fields");
-    offset = txArr.nextOffset;
-
-    const txIdField = readCborBytes(bytes, offset, "soft_feed.tx.tx_id");
-    const txId = requireLength(txIdField.value, 32, "soft_feed.tx.tx_id");
-    offset = txIdField.nextOffset;
-
-    const txCborField = readCborBytes(bytes, offset, "soft_feed.tx.tx_cbor");
-    offset = txCborField.nextOffset;
-
-    const spentHeader = readCborArrayHeader(
-      bytes,
-      offset,
-      "soft_feed.tx.spent",
-    );
-    if (spentHeader.length > SOFT_FEED_MAX_INPUTS_PER_TX) {
-      throw new Error("soft_feed.tx.spent exceeds limit");
-    }
-    offset = spentHeader.nextOffset;
-    const spentOutRefs: Buffer[] = [];
-    for (let s = 0; s < spentHeader.length; s += 1) {
-      const refField = readCborBytes(bytes, offset, "soft_feed.tx.spent.item");
-      spentOutRefs.push(
-        requireLength(refField.value, 38, "soft_feed.tx.spent.item"),
-      );
-      offset = refField.nextOffset;
-    }
-
-    const prodHeader = readCborArrayHeader(
-      bytes,
-      offset,
-      "soft_feed.tx.produced",
-    );
-    if (prodHeader.length > SOFT_FEED_MAX_OUTPUTS_PER_TX) {
-      throw new Error("soft_feed.tx.produced exceeds limit");
-    }
-    offset = prodHeader.nextOffset;
-    const producedOutputs: SoftFeedProducedOutput[] = [];
-    for (let p = 0; p < prodHeader.length; p += 1) {
-      const pair = readCborArrayHeader(
-        bytes,
-        offset,
-        "soft_feed.tx.produced.item",
-      );
-      if (pair.length !== 2) {
-        throw new Error("soft_feed.tx.produced.item must have 2 fields");
-      }
-      offset = pair.nextOffset;
-      const refField = readCborBytes(
-        bytes,
-        offset,
-        "soft_feed.tx.produced.ref",
-      );
-      const outRef = requireLength(
-        refField.value,
-        38,
-        "soft_feed.tx.produced.ref",
-      );
-      offset = refField.nextOffset;
-      const outField = readCborBytes(
-        bytes,
-        offset,
-        "soft_feed.tx.produced.output",
-      );
-      offset = outField.nextOffset;
-      producedOutputs.push({ outRef, outputCbor: outField.value });
-    }
-
-    txs.push({
-      txId,
-      txCbor: txCborField.value,
-      spentOutRefs,
-      producedOutputs,
-    });
-  }
-
-  if (offset !== bytes.length) {
-    throw new Error("soft_feed has trailing bytes");
-  }
-
+const finalizeBatchFromTxsCbor = (
+  envelope: SoftFeedEnvelope,
+  txsCbor: Uint8Array,
+): Readonly<{ batch: SoftFeedBatch; uncompressedBytes: number }> => {
+  const txs = decodeSoftFeedTxsCbor(txsCbor);
   const batch: SoftFeedBatch = {
-    version: SOFT_FEED_SCHEMA_VERSION,
-    hubOraclePolicyId,
-    parentHeaderHash,
-    seq: seqField.value,
-    publishedAtMs: timeField.value,
-    operatorVkey,
-    signature,
+    version: envelope.version,
+    hubOraclePolicyId: envelope.hubOraclePolicyId,
+    parentHeaderHash: envelope.parentHeaderHash,
+    seq: envelope.seq,
+    publishedAtMs: envelope.publishedAtMs,
+    operatorVkey: envelope.operatorVkey,
+    signature: envelope.signature,
     txs,
   };
-  decodedTxsCborCache.set(
-    batch,
-    Buffer.from(
-      bytes.buffer,
-      bytes.byteOffset + txsStartOffset,
-      bytes.byteLength - txsStartOffset,
-    ),
+  decodedFrameCache.set(batch, {
+    version: envelope.version,
+    contentEncoding: envelope.contentEncoding,
+    txsPayloadBytes: envelope.txsPayloadBytes,
+  });
+  return { batch, uncompressedBytes: txsCbor.byteLength };
+};
+
+/** Asynchronously decompresses (bounded by `maxUncompressedBytes`) and decodes `envelope`. */
+export const decodeSoftFeedBatchFromEnvelope = async (
+  envelope: SoftFeedEnvelope,
+  options: SoftFeedDecodeOptions = {},
+): Promise<Readonly<{ batch: SoftFeedBatch; uncompressedBytes: number }>> => {
+  const maxOutputLength = normalizeMaxUncompressedBytes(
+    options.maxUncompressedBytes,
   );
-  return batch;
+  let txsCbor: Uint8Array;
+  if (envelope.contentEncoding === SoftFeedContentEncoding.zstd) {
+    txsCbor = await decompressSoftFeedPayload(
+      envelope.txsPayloadBytes,
+      maxOutputLength,
+    );
+  } else {
+    if (envelope.txsPayloadBytes.length > maxOutputLength) {
+      throw new SoftFeedDecompressionLimitError(maxOutputLength);
+    }
+    txsCbor = envelope.txsPayloadBytes;
+  }
+  return finalizeBatchFromTxsCbor(envelope, txsCbor);
+};
+
+const decodeSoftFeedBatchFromEnvelopeSync = (
+  envelope: SoftFeedEnvelope,
+  options: SoftFeedDecodeOptions = {},
+): Readonly<{ batch: SoftFeedBatch; uncompressedBytes: number }> => {
+  const maxOutputLength = normalizeMaxUncompressedBytes(
+    options.maxUncompressedBytes,
+  );
+  let txsCbor: Uint8Array;
+  if (envelope.contentEncoding === SoftFeedContentEncoding.zstd) {
+    txsCbor = decompressSoftFeedPayloadSync(
+      envelope.txsPayloadBytes,
+      maxOutputLength,
+    );
+  } else {
+    if (envelope.txsPayloadBytes.length > maxOutputLength) {
+      throw new SoftFeedDecompressionLimitError(maxOutputLength);
+    }
+    txsCbor = envelope.txsPayloadBytes;
+  }
+  return finalizeBatchFromTxsCbor(envelope, txsCbor);
+};
+
+const preVerifyEnvelope = (
+  bytes: Uint8Array,
+  options: VerifyAndDecodeSoftFeedOptions,
+):
+  | Readonly<{ ok: true; envelope: SoftFeedEnvelope; signerKeyHash: string }>
+  | Readonly<{ ok: false; reason: SoftFeedWireRejectReason }> => {
+  let envelope: SoftFeedEnvelope;
+  try {
+    envelope = decodeSoftFeedEnvelope(bytes);
+  } catch (error) {
+    return {
+      ok: false,
+      reason:
+        error instanceof SoftFeedMessageTooLargeError
+          ? "message_too_large"
+          : "malformed_envelope",
+    };
+  }
+  const signerKeyHash = verifySoftFeedEnvelope(
+    envelope,
+    options.expectedHubOraclePolicyId,
+  );
+  if (signerKeyHash === null) {
+    return { ok: false, reason: "invalid_signature_or_deployment" };
+  }
+  if (options.expectedActiveOperatorKey !== undefined) {
+    if (
+      signerKeyHash !== options.expectedActiveOperatorKey.trim().toLowerCase()
+    ) {
+      return { ok: false, reason: "not_active_operator" };
+    }
+  }
+  if (options.expectedParentHeaderHash !== undefined) {
+    if (
+      envelope.parentHeaderHash.toString("hex") !==
+      options.expectedParentHeaderHash.trim().toLowerCase()
+    ) {
+      return { ok: false, reason: "parent_header_mismatch" };
+    }
+  }
+  return { ok: true, envelope, signerKeyHash };
+};
+
+const classifyDecodeFailure = (error: unknown): SoftFeedWireRejectReason => {
+  if (error instanceof SoftFeedDecompressionLimitError) {
+    return "decompression_limit_exceeded";
+  }
+  if (error instanceof SoftFeedDecompressionError) {
+    return "decompression_failed";
+  }
+  return "invalid_tx_delta";
+};
+
+/**
+ * Verifies deployment binding, Ed25519 signature over the wire frame, optional
+ * active operator, and optional parent header BEFORE running bounded async zstd
+ * decompression and CBOR tx decoding.
+ */
+export const verifyAndDecodeSoftFeedBatch = async (
+  bytes: Uint8Array,
+  options: VerifyAndDecodeSoftFeedOptions,
+): Promise<VerifyAndDecodeSoftFeedResult> => {
+  const checked = preVerifyEnvelope(bytes, options);
+  if (!checked.ok) return checked;
+  try {
+    const decoded = await decodeSoftFeedBatchFromEnvelope(checked.envelope, {
+      maxUncompressedBytes: options.maxUncompressedBytes,
+    });
+    return {
+      ok: true,
+      batch: decoded.batch,
+      signerKeyHash: checked.signerKeyHash,
+      hubOraclePolicyId: checked.envelope.hubOraclePolicyId.toString("hex"),
+      contentEncoding: checked.envelope.contentEncoding,
+      wireBytes: checked.envelope.wireBytes,
+      uncompressedBytes: decoded.uncompressedBytes,
+    };
+  } catch (error) {
+    return { ok: false, reason: classifyDecodeFailure(error) };
+  }
+};
+
+/** Strictly decodes a canonical CBOR `SoftFeedBatch` (v1 or v2, identity or zstd). */
+export const decodeSoftFeedBatchCbor = (
+  bytes: Uint8Array,
+  options?: SoftFeedDecodeOptions,
+): SoftFeedBatch => {
+  const envelope = decodeSoftFeedEnvelope(bytes);
+  return decodeSoftFeedBatchFromEnvelopeSync(envelope, options).batch;
 };
 
 /**
@@ -394,11 +300,26 @@ export const verifySoftFeedBatch = (
   }
   try {
     const { keyObject, keyHashHex } = getCachedEd25519Key(batch.operatorVkey);
-    const cachedTxsCbor = decodedTxsCborCache.get(batch);
-    const digest =
-      cachedTxsCbor !== undefined
-        ? signingDigestFromEncodedTxs(batch, cachedTxsCbor)
-        : softFeedSigningDigest(batch);
+    const cached = decodedFrameCache.get(batch);
+    let digest: Buffer;
+    if (cached !== undefined) {
+      digest =
+        cached.version === SOFT_FEED_SCHEMA_VERSION_V2
+          ? signingDigestV2(
+              batch,
+              cached.contentEncoding,
+              cached.txsPayloadBytes,
+            )
+          : signingDigestV1(batch, cached.txsPayloadBytes);
+    } else if (batch.version === SOFT_FEED_SCHEMA_VERSION_V2) {
+      digest = signingDigestV2(
+        batch,
+        SoftFeedContentEncoding.identity,
+        encodeSoftFeedTxsCbor(batch.txs),
+      );
+    } else {
+      digest = signingDigestV1(batch, encodeSoftFeedTxsCbor(batch.txs));
+    }
     const ok = verify(null, digest, keyObject, batch.signature);
     return ok ? keyHashHex : null;
   } catch {

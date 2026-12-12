@@ -4,7 +4,7 @@
  *
  * 1. Parallel stateless pre-validation (CBOR decode, consensus limits,
  *    committed source leaf, Phase A + libsodium Ed25519)
- *    across worker threads (`prevalidateL2Transactions`).
+ *    with the native validator or worker threads (`prevalidateL2Transactions`).
  * 2. One batched `ledger.read(...)` of every pre-state out-ref referenced or
  *    touched by the run, followed by sequential Phase B over an O(1) in-memory
  *    overlay (eliminating per-tx JS MPF trie walks).
@@ -15,6 +15,7 @@
  */
 import type * as SDK from "@al-ft/midgard-sdk/core";
 import type * as SDKDa from "@al-ft/midgard-sdk/da";
+import { hasNativeBatchValidator } from "@al-ft/midgard-validation/native-validator";
 import type { MidgardCommittedScriptRun } from "@al-ft/midgard-validation/types";
 import { replayValidationVerdictEvent } from "@al-ft/midgard-validation/validation-machine";
 import { Effect } from "effect";
@@ -32,9 +33,11 @@ import {
 } from "./block-replay.faults.js";
 import type { BlockReplayContext } from "./block-replay.js";
 import {
-  type BlockReplayLedgerChange,
-  readOutputs,
-} from "./block-replay.ledger.js";
+  applyOverlayStepDelta,
+  prefetchLedgerOutputs,
+  replayContiguousL2StepsNative,
+} from "./block-replay.l2-native.js";
+import type { BlockReplayLedgerChange } from "./block-replay.ledger.js";
 import type { ParallelScriptReplay } from "./block-replay.parallel-scripts.js";
 import {
   type StatelessL2TxItem,
@@ -48,7 +51,6 @@ import type {
 } from "./ledger-store/index.js";
 
 const MPF_STEP_BATCH_SIZE = 2_048;
-const READ_OUTPUTS_CHUNK_SIZE = 256;
 const YIELD_BUDGET_MS = 8;
 
 export type DecodedReplayStep = Readonly<{
@@ -142,69 +144,10 @@ export const replayContiguousL2Steps = (args: {
       });
     }
 
-    const prevalidated = yield* Effect.tryPromise({
-      try: () =>
-        prevalidateL2Transactions(statelessItems, {
-          expectedNetworkId: input.expectedNetworkId,
-          minFeeA: input.minFeeA,
-          minFeeB: input.minFeeB,
-          blockTimeMs: input.blockTimeMs,
-        }),
-      catch: (cause) =>
-        isReplayLocalFault(cause)
-          ? cause
-          : new ReplayLocalFault({
-              message: `parallel L2 pre-validation failed: ${String(cause)}`,
-              cause,
-              held: true,
-            }),
-    }).pipe(Effect.orDie);
-
-    // Pre-fetch every pre-state out-ref touched or referenced across the run
-    // in chunked `ledger.read` batches, eliminating per-tx JS MPF trie walks.
-    const neededOutRefHexes = new Set<string>();
-    const producedEarlier = new Set<string>();
-    for (let idx = 0; idx < prevalidated.length; idx += 1) {
-      const result = prevalidated[idx]!;
-      if (!result.ok) break;
-      const { graph } = result.phaseA;
-      for (const outRef of graph.spentOutRefHexes) {
-        if (!producedEarlier.has(outRef)) neededOutRefHexes.add(outRef);
-      }
-      for (const outRef of graph.referenceOutRefHexes) {
-        if (!producedEarlier.has(outRef)) neededOutRefHexes.add(outRef);
-      }
-      for (const produced of graph.produced) {
-        producedEarlier.add(produced.outref.toString("hex"));
-      }
-    }
-    let lastYieldMs = performance.now();
-    const overlay = new Map<string, Buffer>();
-    const neededBuffers = [...neededOutRefHexes].map((hex) =>
-      Buffer.from(hex, "hex"),
-    );
-    for (
-      let offset = 0;
-      offset < neededBuffers.length;
-      offset += READ_OUTPUTS_CHUNK_SIZE
-    ) {
-      if (offset > 0 && performance.now() - lastYieldMs >= YIELD_BUDGET_MS) {
-        yield* yieldToEventLoop;
-        lastYieldMs = performance.now();
-      }
-      const chunk = yield* readOutputs(
-        args.startLedger,
-        neededBuffers.slice(offset, offset + READ_OUTPUTS_CHUNK_SIZE),
-      );
-      for (const [key, value] of chunk) {
-        if (value !== undefined) overlay.set(key, value);
-      }
-    }
-
     let ledger = args.startLedger;
     let runningFees = args.startFees;
     let pending: PendingStepApply[] = [];
-    lastYieldMs = performance.now();
+    let lastYieldMs = performance.now();
 
     const flushPending = Effect.gen(function* () {
       if (pending.length === 0) return;
@@ -252,6 +195,71 @@ export const replayContiguousL2Steps = (args: {
       }
       ledger = applied.ledger;
     });
+
+    if (
+      input.committedVerdicts === undefined &&
+      statelessItems.length > 0 &&
+      locally("native replay capability", hasNativeBatchValidator)
+    ) {
+      const nativeOutcome = yield* replayContiguousL2StepsNative({
+        input,
+        entries,
+        statelessItems,
+        startLedger: args.startLedger,
+        startFees: args.startFees,
+        pushPending: (item) =>
+          Effect.gen(function* () {
+            pending.push(item);
+            if (pending.length >= MPF_STEP_BATCH_SIZE) {
+              yield* flushPending;
+            }
+          }),
+        flushPending,
+      });
+      return { ledger, runningFees: nativeOutcome.runningFees };
+    }
+
+    const prevalidated = yield* Effect.tryPromise({
+      try: () =>
+        prevalidateL2Transactions(statelessItems, {
+          expectedNetworkId: input.expectedNetworkId,
+          minFeeA: input.minFeeA,
+          minFeeB: input.minFeeB,
+          blockTimeMs: input.blockTimeMs,
+        }),
+      catch: (cause) =>
+        isReplayLocalFault(cause)
+          ? cause
+          : new ReplayLocalFault({
+              message: `parallel L2 pre-validation failed: ${String(cause)}`,
+              cause,
+              held: true,
+            }),
+    }).pipe(Effect.orDie);
+
+    // Pre-fetch every pre-state out-ref touched or referenced across the run
+    // in chunked `ledger.read` batches, eliminating per-tx JS MPF trie walks.
+    const neededOutRefHexes = new Set<string>();
+    const producedEarlier = new Set<string>();
+    for (let idx = 0; idx < prevalidated.length; idx += 1) {
+      const result = prevalidated[idx]!;
+      if (!result.ok) break;
+      const { graph } = result.phaseA;
+      for (const outRef of graph.spentOutRefHexes) {
+        if (!producedEarlier.has(outRef)) neededOutRefHexes.add(outRef);
+      }
+      for (const outRef of graph.referenceOutRefHexes) {
+        if (!producedEarlier.has(outRef)) neededOutRefHexes.add(outRef);
+      }
+      for (const produced of graph.produced) {
+        producedEarlier.add(produced.outref.toString("hex"));
+      }
+    }
+    const overlay = yield* prefetchLedgerOutputs(
+      args.startLedger,
+      neededOutRefHexes,
+    );
+    lastYieldMs = performance.now();
 
     for (let idx = 0; idx < entries.length; idx += 1) {
       const entry = entries[idx]!;
@@ -337,27 +345,11 @@ export const replayContiguousL2Steps = (args: {
         resolvedOutputs,
       });
 
-      const after = new Map<string, Buffer | undefined>();
-      for (const outRef of replay.statePatch.deletedOutRefs) {
-        after.set(outRef, undefined);
-      }
-      for (const [outRef, output] of replay.statePatch.upsertedOutRefs) {
-        after.set(outRef, output);
-      }
-      const mutations: LedgerMutation[] = [];
-      const appliedChanges: BlockReplayLedgerChange[] = [];
-      for (const [outRef, now] of after) {
-        const was = overlay.get(outRef);
-        if (now === undefined ? was === undefined : was?.equals(now) === true)
-          continue;
-        const key = Buffer.from(outRef, "hex");
-        if (was !== undefined) mutations.push({ type: "delete", outRef: key });
-        if (now !== undefined)
-          mutations.push({ type: "insert", outRef: key, output: now });
-        if (now === undefined) overlay.delete(outRef);
-        else overlay.set(outRef, now);
-        appliedChanges.push({ key: outRef, output: now ?? null });
-      }
+      const { mutations, applied } = applyOverlayStepDelta(
+        overlay,
+        replay.statePatch.deletedOutRefs,
+        replay.statePatch.upsertedOutRefs,
+      );
       const priorFees = runningFees;
       runningFees = priorFees + fee;
       pending.push({
@@ -365,7 +357,7 @@ export const replayContiguousL2Steps = (args: {
         priorFees,
         postFees: runningFees,
         mutations,
-        applied: Object.freeze(appliedChanges),
+        applied,
       });
       if (pending.length >= MPF_STEP_BATCH_SIZE) {
         yield* flushPending;

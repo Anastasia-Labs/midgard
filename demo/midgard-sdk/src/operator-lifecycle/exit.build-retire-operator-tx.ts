@@ -14,7 +14,7 @@ import {
 import {
   findTailNode,
   nodeKeyHex,
-  type OperatorDirectorySnapshot,
+  type OperatorDirectoryCoreSnapshot,
   registeredNodeKeyToPosixTime,
 } from "./directory.js";
 import { exactFeeCompleteOptions } from "./exact-fee.js";
@@ -260,7 +260,7 @@ export const rewindSchedulerSync = ({
   validTo,
   schedulerSpendingScriptRef,
 }: {
-  readonly snapshot: OperatorDirectorySnapshot;
+  readonly snapshot: OperatorDirectoryCoreSnapshot;
   readonly operatorKeyHash: string;
   readonly isLastMember: boolean;
   readonly validTo: bigint;

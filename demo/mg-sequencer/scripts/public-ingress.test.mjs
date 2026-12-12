@@ -19,6 +19,9 @@ import { join } from "node:path";
 import { after, before, describe, test } from "node:test";
 
 import { publicApiHostname, renderPublicIngress } from "./public-ingress.mjs";
+import { registerPublicIngressTuningTests } from "./public-ingress.tuning-cases.mjs";
+
+registerPublicIngressTuningTests();
 
 const HOST = "api.example.org";
 const ENV = { MIDGARD_PUBLIC_API_ORIGIN: `https://${HOST}` };

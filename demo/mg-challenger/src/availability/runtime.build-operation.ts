@@ -114,14 +114,20 @@ export const buildWatcherAvailabilityOperation = async (
     buildLucid.config().protocolParameters,
     "live protocol parameters",
   );
-  const liveQueue =
-    action.action === "timeout"
+  const tailWalk =
+    action.action === "timeout" && snapshot.queue !== undefined
       ? await Effect.runPromise(
-          SDKStateQueue.fetchSortedStateQueueUTxOsProgram(buildLucid, {
-            stateQueueAddress:
-              deployment.contracts.stateQueue.spendingScriptAddress,
-            stateQueuePolicyId: deployment.contracts.stateQueue.policyId,
-          }),
+          SDKStateQueue.walkStateQueueToTailFromNodeProgram(
+            buildLucid,
+            {
+              stateQueueAddress:
+                deployment.contracts.stateQueue.spendingScriptAddress,
+              stateQueuePolicyId: deployment.contracts.stateQueue.policyId,
+            },
+            snapshot.queue,
+            snapshot.descendant,
+            observation.finalizedHeaders,
+          ),
         )
       : undefined;
   // Anyone may TopUp the one shared pool and every Timeout spends it, so a
@@ -143,7 +149,9 @@ export const buildWatcherAvailabilityOperation = async (
   }
   const minChange = minimumWatcherAvailabilityChange(protocol, walletAddress);
   const removalReserve =
-    BigInt(liveQueue?.length ?? observation.finalizedHeaders.length + 1) *
+    BigInt(
+      tailWalk?.nodesFromStartToTail ?? observation.finalizedHeaders.length + 1,
+    ) *
       parameters.max_timeout_fee_lovelace +
     minChange;
   const configured = BigInt(config.availability?.minimumFundingLovelace ?? "0");
@@ -342,7 +350,7 @@ export const buildWatcherAvailabilityOperation = async (
             {
               ...removalTarget,
               fundingQueueTailRefInput: required(
-                liveQueue?.at(-1),
+                tailWalk?.tail,
                 "live funding queue tail",
               ).utxo,
               record: required(snapshot.record, "challenge record"),

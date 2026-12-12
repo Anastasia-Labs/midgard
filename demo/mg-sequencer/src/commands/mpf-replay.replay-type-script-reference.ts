@@ -3,8 +3,7 @@ import { Data as LucidData } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 
 import {
-  configureMpfPathHydration,
-  getMpfPathHydrationConfig,
+  getMpfScratchBuild,
   setMpfScratchBuild,
 } from "../mpf/engine-config.js";
 import type { MpfReplayCorpusBlock } from "../mpf/replay-corpus.js";
@@ -156,14 +155,9 @@ export const replayTypeScriptReference = (
   { readonly roots: ReplayRoots; readonly proofChecks: number },
   unknown
 > => {
-  const previousPathHydration = getMpfPathHydrationConfig();
+  const previousBuild = getMpfScratchBuild();
   return Effect.gen(function* () {
     setMpfScratchBuild(scratchBuild);
-    configureMpfPathHydration({
-      mode: "whole_block",
-      chunkOps: 512,
-      retainDepth: 2,
-    });
     const initial = block.initialLedgerEntries.map(decodeEntry);
     const ledger = yield* MidgardMpf.createScratch(
       `${block.label}-reference-${scratchBuild}-ledger`,
@@ -274,8 +268,6 @@ export const replayTypeScriptReference = (
       proofChecks,
     };
   }).pipe(
-    Effect.ensuring(
-      Effect.sync(() => configureMpfPathHydration(previousPathHydration)),
-    ),
+    Effect.ensuring(Effect.sync(() => setMpfScratchBuild(previousBuild))),
   );
 };

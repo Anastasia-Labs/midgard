@@ -15,17 +15,13 @@ import type {
   NativeMpfEventOp,
   NativeMpfOwnerServiceOptions,
 } from "../../src/services/mpf-native-owner/service.normalize-owner-options.js";
-import { openNativeOwnerLedger } from "../../src/services/mpf-native-owner/service.open-ledger.js";
 import type { ProductionNativeMpfOwnerService } from "../../src/services/mpf-native-owner/service.production-native-mpf-owner-service.js";
 import {
   createOwnerService,
   ledgerStoreRecords,
   reachableNodes,
-  refuseOutputs,
   seedOwnerLedger,
 } from "./native-owner-ledger.js";
-
-const NODE_KEY = /^[0-9a-f]{64}$/;
 
 const filled = (label: string, index: number, length: number): Buffer => {
   const bytes = Buffer.alloc(length);
@@ -165,28 +161,6 @@ export const seedTrieLedger = async (
     root,
     nodes: reachableNodes(await ledgerStoreRecords(levelPath), root).size,
   };
-};
-
-/**
- * Opens the ledger at `levelPath` for an owner, counting the trie node keys
- * read through its LevelDB handle (`get` and `getMany`), which every reader
- * in the owner and its ledger store goes through.
- */
-export const openCountingLedger = async (levelPath: string) => {
-  const ledger = await openNativeOwnerLedger(levelPath, refuseOutputs);
-  const { level } = ledger;
-  let reads = 0;
-  const get = level.get.bind(level);
-  const getMany = level.getMany.bind(level);
-  level.get = ((key: string, ...rest: unknown[]) => {
-    if (NODE_KEY.test(key)) reads += 1;
-    return (get as (...args: unknown[]) => unknown)(key, ...rest);
-  }) as typeof level.get;
-  level.getMany = ((keys: string[], ...rest: unknown[]) => {
-    reads += keys.filter((key) => NODE_KEY.test(key)).length;
-    return (getMany as (...args: unknown[]) => unknown)(keys, ...rest);
-  }) as typeof level.getMany;
-  return { ledger, nodeReads: () => reads };
 };
 
 /** Forks `from`, applies `block` and promotes it; answers the roots after

@@ -134,7 +134,7 @@ const READ_BATCH = 1024;
 const DRAIN_BATCH = 1024;
 
 /** A one-at-a-time async lock. */
-const exclusive = () => {
+export const exclusive = () => {
   let tail: Promise<unknown> = Promise.resolve();
   return <T>(task: () => Promise<T>): Promise<T> => {
     const run = tail.then(task, task);

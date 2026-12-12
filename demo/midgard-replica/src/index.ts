@@ -53,6 +53,7 @@ export type {
 export {
   openReplicaLedgerStore,
   type OpenReplicaLedgerStoreOptions,
+  type ReplicaLedgerStorage,
   type ReplicaLedgerStore,
 } from "./native-ledger-store.js";
 export {

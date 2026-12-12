@@ -5,11 +5,13 @@ import {
   collectStringOption,
   failCli,
   parseL1AddressOption,
+  provideDatabaseTxServices,
   provideOperatorTxServices,
   runCliEffect,
   tapJson,
 } from "./commands/cli-runtime.js";
 import { inspectDeploymentProgram } from "./commands/inspect.js";
+import { selectToolL1Access } from "./commands/l1-command-access.js";
 import { teardownDeploymentProgram } from "./commands/teardown.js";
 import * as Services from "./services/index.js";
 
@@ -68,20 +70,25 @@ export const registerTeardownCommands = (program: Command): void => {
         failCli("inspect", error);
         return;
       }
-      const mainEffect = provideOperatorTxServices(
-        inspectDeploymentProgram({
-          ...(opts.manifest === undefined
-            ? {}
-            : { manifestPath: opts.manifest }),
-          ...(opts.proverSeedEnv === undefined
-            ? {}
-            : { proverSeedEnv: opts.proverSeedEnv }),
-          ...(opts.proverAddress === undefined
-            ? {}
-            : { proverAddress: opts.proverAddress }),
-          extraWalletSeedEnvs,
-        }).pipe(tapJson()),
-      );
+      const inspectEffect = inspectDeploymentProgram({
+        ...(opts.manifest === undefined ? {} : { manifestPath: opts.manifest }),
+        ...(opts.proverSeedEnv === undefined
+          ? {}
+          : { proverSeedEnv: opts.proverSeedEnv }),
+        ...(opts.proverAddress === undefined
+          ? {}
+          : { proverAddress: opts.proverAddress }),
+        extraWalletSeedEnvs,
+      }).pipe(tapJson());
+      let useNodeDb = false;
+      try {
+        useNodeDb = selectToolL1Access(process.env) === "node";
+      } catch {
+        useNodeDb = false;
+      }
+      const mainEffect = useNodeDb
+        ? provideDatabaseTxServices(inspectEffect)
+        : provideOperatorTxServices(inspectEffect);
       runCliEffect(mainEffect);
     });
 

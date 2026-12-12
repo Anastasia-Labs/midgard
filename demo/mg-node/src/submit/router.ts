@@ -1,5 +1,23 @@
+import { decodeMidgardProofSubmission } from "@al-ft/midgard-core/cek-proof";
 import { normalizeHttpIpAddress } from "@al-ft/midgard-core/http-address";
 import { buildConnector, Pool } from "undici";
+
+import {
+  type CoalescedForwardResult,
+  type CoalescerStats,
+  createSubmitBatchCoalescer,
+  MISSING_CLIENT_IP_RESULT,
+  type SubmitBatchingOptions,
+} from "./batch-coalescer.js";
+
+export {
+  type CoalescedForwardResult,
+  type CoalescerStats,
+  DEFAULT_SUBMIT_BATCH_COMPRESS_THRESHOLD_BYTES,
+  DEFAULT_SUBMIT_BATCH_FLUSH_WINDOW_MS,
+  DEFAULT_SUBMIT_BATCH_MAX_TXS,
+  type SubmitBatchingOptions,
+} from "./batch-coalescer.js";
 
 export const V1_SUBMISSION_MEDIA_TYPE = "application/vnd.midgard.v1+cbor";
 export const SUBMIT_RETRY_AFTER_SECONDS = 5;
@@ -32,6 +50,8 @@ export type SubmitRouterOptions = Readonly<{
   activeOperatorCacheTtlMs?: number;
   /** Per-upstream request timeout in milliseconds. Default: 10_000. */
   requestTimeoutMs?: number;
+  /** Coalescing micro-batch forwarding to upstream `/submit/batch`. Default: true unless custom `fetch` is passed. */
+  batching?: boolean | SubmitBatchingOptions;
   fetch?: SubmitFetch;
 }>;
 
@@ -77,6 +97,7 @@ type ParsedEndpoint = Readonly<{
   url: string;
   origin: string;
   submitPath: string;
+  batchPath: string;
   operatorKey?: string;
 }>;
 
@@ -88,6 +109,7 @@ const parseEndpointTarget = (entry: SequencerEndpoint): ParsedEndpoint => {
     url,
     origin: parsed.origin,
     submitPath: `${basePath}/submit`,
+    batchPath: `${basePath}/submit/batch`,
     operatorKey: entry.operatorKey?.toLowerCase(),
   };
 };
@@ -210,6 +232,7 @@ export const createMultiOperatorSubmitRouter = (
   const sendViaFetch = async (
     fetchFn: SubmitFetch,
     candidate: ParsedEndpoint,
+    path: "submit" | "batch",
     headers: Record<string, string>,
     body: Buffer,
   ): Promise<ForwardedSubmitResult> => {
@@ -217,7 +240,11 @@ export const createMultiOperatorSubmitRouter = (
     const timer = setTimeout(() => controller.abort(), timeoutMs);
     timer.unref?.();
     try {
-      const response = await fetchFn(`${candidate.url}/submit`, {
+      const targetUrl =
+        path === "batch"
+          ? `${candidate.url}/submit/batch`
+          : `${candidate.url}/submit`;
+      const response = await fetchFn(targetUrl, {
         method: "POST",
         headers,
         body,
@@ -237,6 +264,7 @@ export const createMultiOperatorSubmitRouter = (
 
   const sendViaPool = async (
     candidate: ParsedEndpoint,
+    path: "submit" | "batch",
     headers: Record<string, string>,
     body: Buffer,
   ): Promise<ForwardedSubmitResult> => {
@@ -245,7 +273,7 @@ export const createMultiOperatorSubmitRouter = (
     timer.unref?.();
     try {
       const response = await getPool(candidate.origin).request({
-        path: candidate.submitPath,
+        path: path === "batch" ? candidate.batchPath : candidate.submitPath,
         method: "POST",
         headers,
         body,
@@ -267,10 +295,85 @@ export const createMultiOperatorSubmitRouter = (
     }
   };
 
+  const sendWithFailover = async (
+    path: "submit" | "batch",
+    headers: Record<string, string>,
+    body: Buffer,
+  ): Promise<ForwardedSubmitResult> => {
+    if (endpoints.length === 0) {
+      return {
+        status: 503,
+        bodyText: JSON.stringify({
+          error: "No sequencer submit endpoints are configured",
+        }),
+        contentType: "application/json",
+        retryAfter: SUBMIT_RETRY_AFTER_SECONDS.toString(),
+      };
+    }
+    const candidates = await orderedEndpoints();
+    let lastRetryable: ForwardedSubmitResult | undefined;
+    for (const candidate of candidates) {
+      try {
+        const result =
+          fetchImpl !== undefined
+            ? await sendViaFetch(fetchImpl, candidate, path, headers, body)
+            : await sendViaPool(candidate, path, headers, body);
+        if (RETRYABLE_UPSTREAM_STATUSES.has(result.status)) {
+          lastRetryable = result;
+          continue;
+        }
+        return result;
+      } catch {
+        // Transport / timeout failure: fail over to next configured sequencer.
+        continue;
+      }
+    }
+    if (lastRetryable !== undefined) {
+      return {
+        ...lastRetryable,
+        retryAfter:
+          lastRetryable.retryAfter ?? SUBMIT_RETRY_AFTER_SECONDS.toString(),
+      };
+    }
+    return {
+      status: 503,
+      bodyText: JSON.stringify({
+        error: "All configured sequencer submit endpoints are unreachable",
+      }),
+      contentType: "application/json",
+      retryAfter: SUBMIT_RETRY_AFTER_SECONDS.toString(),
+    };
+  };
+
+  const batchingOption = options.batching;
+  const batchingEnabled =
+    batchingOption === false
+      ? false
+      : batchingOption === true
+        ? true
+        : batchingOption !== undefined
+          ? batchingOption.enabled !== false
+          : fetchImpl === undefined;
+  const batchingConfig =
+    typeof batchingOption === "object" ? batchingOption : undefined;
+  const coalescer = createSubmitBatchCoalescer({
+    forwardClientIp,
+    batching: batchingConfig,
+    retryAfterSeconds: SUBMIT_RETRY_AFTER_SECONDS,
+    sendUpstreamBatch: (headers, body) =>
+      sendWithFailover("batch", headers, body),
+  });
+
+  const toBuf = (bytes: Uint8Array): Buffer =>
+    Buffer.isBuffer(bytes)
+      ? bytes
+      : Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+
   return Object.freeze({
     async forward(
       input: Readonly<{
         body: Uint8Array;
+        txCbor?: Uint8Array;
         contentType: string;
         clientIp?: string;
       }>,
@@ -285,59 +388,87 @@ export const createMultiOperatorSubmitRouter = (
           retryAfter: SUBMIT_RETRY_AFTER_SECONDS.toString(),
         };
       }
-
-      const body = Buffer.isBuffer(input.body)
-        ? input.body
-        : Buffer.from(
-            input.body.buffer,
-            input.body.byteOffset,
-            input.body.byteLength,
-          );
-      const candidates = await orderedEndpoints();
-      let lastRetryable: ForwardedSubmitResult | undefined;
-
-      for (const candidate of candidates) {
-        const headers: Record<string, string> = {
-          "content-type": input.contentType,
-          "content-length": body.byteLength.toString(),
-        };
-        if (forwardClientIp && input.clientIp !== undefined) {
-          headers["x-midgard-client-ip"] = input.clientIp;
-        }
-        try {
-          const result =
-            fetchImpl !== undefined
-              ? await sendViaFetch(fetchImpl, candidate, headers, body)
-              : await sendViaPool(candidate, headers, body);
-          if (RETRYABLE_UPSTREAM_STATUSES.has(result.status)) {
-            lastRetryable = result;
-            continue;
+      if (batchingEnabled) {
+        let txCbor: Buffer;
+        if (input.txCbor !== undefined) {
+          txCbor = toBuf(input.txCbor);
+        } else {
+          try {
+            txCbor = decodeMidgardProofSubmission(input.body).transactionCbor;
+          } catch {
+            return {
+              status: 400,
+              bodyText: JSON.stringify({
+                error: "Invalid canonical V1 submission envelope",
+              }),
+              contentType: "application/json",
+            };
           }
-          return result;
-        } catch {
-          // Transport / timeout failure: fail over to next configured sequencer.
-          continue;
         }
-      }
-
-      if (lastRetryable !== undefined) {
+        const coalesced = await coalescer.enqueue(txCbor, input.clientIp);
         return {
-          ...lastRetryable,
-          retryAfter:
-            lastRetryable.retryAfter ?? SUBMIT_RETRY_AFTER_SECONDS.toString(),
+          status: coalesced.status,
+          bodyText:
+            coalesced.bodyText ?? JSON.stringify(coalesced.bodyObject ?? {}),
+          contentType: coalesced.contentType,
+          ...(coalesced.retryAfter === undefined
+            ? {}
+            : { retryAfter: coalesced.retryAfter }),
         };
       }
-      return {
-        status: 503,
-        bodyText: JSON.stringify({
-          error: "All configured sequencer submit endpoints are unreachable",
-        }),
-        contentType: "application/json",
-        retryAfter: SUBMIT_RETRY_AFTER_SECONDS.toString(),
+
+      if (forwardClientIp && input.clientIp === undefined) {
+        return {
+          status: MISSING_CLIENT_IP_RESULT.status,
+          bodyText: MISSING_CLIENT_IP_RESULT.bodyText!,
+          contentType: MISSING_CLIENT_IP_RESULT.contentType,
+          retryAfter: SUBMIT_RETRY_AFTER_SECONDS.toString(),
+        };
+      }
+
+      const body = toBuf(input.body);
+      const headers: Record<string, string> = {
+        "content-type": input.contentType,
+        "content-length": body.byteLength.toString(),
       };
+      if (forwardClientIp && input.clientIp !== undefined) {
+        headers["x-midgard-client-ip"] = input.clientIp;
+      }
+      return sendWithFailover("submit", headers, body);
+    },
+
+    async forwardBatch(
+      input: Readonly<{
+        transactions: readonly Uint8Array[];
+        clientIp?: string;
+      }>,
+    ): Promise<readonly CoalescedForwardResult[]> {
+      if (input.transactions.length === 0) return [];
+      if (endpoints.length === 0) {
+        const bodyObject = {
+          error: "No sequencer submit endpoints are configured",
+        };
+        const empty: CoalescedForwardResult = {
+          status: 503,
+          bodyObject,
+          bodyText: JSON.stringify(bodyObject),
+          contentType: "application/json",
+          retryAfter: SUBMIT_RETRY_AFTER_SECONDS.toString(),
+        };
+        return input.transactions.map(() => empty);
+      }
+      return coalescer.enqueueMany(
+        input.transactions.map(toBuf),
+        input.clientIp,
+      );
+    },
+
+    batchStats(): CoalescerStats {
+      return coalescer.stats();
     },
 
     async close(): Promise<void> {
+      await coalescer.close();
       const active = [...pools.values()];
       pools.clear();
       await Promise.all(

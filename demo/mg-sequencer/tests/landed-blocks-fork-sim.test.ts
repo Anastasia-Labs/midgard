@@ -61,7 +61,6 @@ import { encodeNativeMpfEventLog } from "@al-ft/midgard-mpf-native";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import { Effect, Metric, Runtime } from "effect";
 import fc from "fast-check";
-import { Level } from "level";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { fullScanCounter } from "../src/database/confirmedLedger.js";
@@ -91,7 +90,10 @@ import {
   nativeOwnerBinaryPath,
   nativeOwnerBinarySha256,
 } from "./helpers/native-owner-binary.js";
-import { createOwnerService } from "./helpers/native-owner-ledger.js";
+import {
+  createOwnerService,
+  seedOwnerLedger,
+} from "./helpers/native-owner-ledger.js";
 import { SIM_QUEUE_CONFIG } from "./helpers/state-queue-sim.fixtures.js";
 import { provideDatabaseLayers, resetApplicationTables } from "./utils.js";
 
@@ -131,12 +133,7 @@ const openOwner = async (
     binaryPath: nativeOwnerBinaryPath,
     binarySha256,
   };
-  const seed = new Level<string, unknown>(options.levelPath, {
-    valueEncoding: "json",
-  });
-  await seed.open();
-  await seed.put("__root__", SDK.EMPTY_MERKLE_TREE_ROOT);
-  await seed.close();
+  await seedOwnerLedger(options.levelPath, SDK.EMPTY_MERKLE_TREE_ROOT);
   const first = await createOwnerService(
     options.levelPath,
     options,

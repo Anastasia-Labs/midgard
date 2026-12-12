@@ -11,6 +11,7 @@
     "dist"
   ],
   "scripts": {
+    "bench": "vitest run --config vitest.bench.config.ts",
     "build": "node ../../scripts/contrib.mjs build --package @al-ft/mg-node",
     "build:contrib-raw": "node ../scripts/package-tasks.mjs build",
     "clean": "rimraf dist",

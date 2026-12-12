@@ -22,12 +22,15 @@ import {
   type LandedStateQueueRead,
   readConfirmedMmrLeafByHeaderIn,
   readConfirmedMmrLeavesIn,
+  readConfirmedMmrPeaksIn,
   readStateQueueBoundaryIn,
   readStateQueueCommitPacingIn,
   readStateQueueHeaderOutRefIn,
+  readStateQueueInspectSummaryIn,
   readStateQueuePageIn,
   type StateQueueCommitPacingRead,
   type StateQueueHeaderOutRefRead,
+  type StateQueueInspectSummaryRead,
   type StateQueuePageRead,
 } from "../l1-state-queue/landed.js";
 
@@ -93,6 +96,16 @@ export const readLandedStateQueuePacing = (): Effect.Effect<
 > => readSnapshot((tx) => readStateQueueCommitPacingIn(tx, postgresDialect));
 
 /**
+ * O(1) indexed inspection summary over `node_l1_state_queue_health` and
+ * `node_l1_state_queue_outputs` for operational `inspect`.
+ */
+export const readLandedStateQueueInspectSummary = (): Effect.Effect<
+  StateQueueInspectSummaryRead,
+  SDKStateQueue.StateQueueError,
+  SqlClient.SqlClient
+> => readSnapshot((tx) => readStateQueueInspectSummaryIn(tx, postgresDialect));
+
+/**
  * O(pageSize) paginated header read for `GET /stateQueue`.
  */
 export const readLandedStateQueuePage = (
@@ -124,6 +137,16 @@ export const readConfirmedMmrLeafByHeader = (
   SDKStateQueue.StateQueueError,
   SqlClient.SqlClient
 > => readSnapshot((tx) => readConfirmedMmrLeafByHeaderIn(tx, headerHashHex));
+
+/**
+ * Reads the current live confirmed MMR peaks ($\le 64$ rows) in $O(\log N)$
+ * from `node_l1_confirmed_mmr_peaks` without scanning historical leaves.
+ */
+export const readConfirmedMmrPeaks = (): Effect.Effect<
+  SDK.MmrPeakState,
+  SDKStateQueue.StateQueueError,
+  SqlClient.SqlClient
+> => readSnapshot((tx) => readConfirmedMmrPeaksIn(tx));
 
 /** Why a read gave no healthy queue, as the error a proposal stops on. */
 export const unhealthyQueueError = (

@@ -16,92 +16,46 @@ import type {
 import {
   outcomeOf,
   selectDispatchTargets,
+  type SubmitCheckBatchTicket,
   type SubmitCheckOutcome,
+  type SubmitCheckPool,
+  type SubmitCheckTicket,
 } from "./submit-check-pool.submit-check-outcome.js";
 import { BUNDLED_WORKER_EXEC_ARGV } from "./validation-pool.bundled-worker-exec-argv.js";
 
-export type { SubmitCheckOutcome } from "./submit-check-pool.submit-check-outcome.js";
-
-/** One request's slot in the pool. */
-export type SubmitCheckTicket = {
-  /**
-   * Posts `body` for checking; `onOutcome` runs once, after the slot is
-   * freed. The body's buffer is transferred to the worker, so `body` is
-   * unusable afterwards. At most once per ticket.
-   */
-  readonly check: (
-    body: Buffer,
-    onOutcome: (outcome: SubmitCheckOutcome) => void,
-  ) => void;
-  /**
-   * Frees the slot of a body never posted (the client went away). A posted
-   * body keeps its slot until its verdict. Idempotent.
-   */
-  readonly release: () => void;
-};
-
-export type SubmitCheckPoolStats = {
-  readonly workers: number;
-  /** Workers running, loaded or not. */
-  readonly liveWorkers: number;
-  /** Workers that have loaded the check and take bodies. */
-  readonly readyWorkers: number;
-  /** Slots held: bodies being read, waiting for a worker or in one. */
-  readonly held: number;
-  readonly heldBytes: number;
-  readonly restarts: number;
-};
-
-export type SubmitCheckPool = {
-  /** A slot for a body of `bytes` bytes; `undefined` when the pool is full. */
-  readonly reserve: (bytes: number) => SubmitCheckTicket | undefined;
-  /**
-   * Checks bare transactions, as peer gossip carries them, and resolves
-   * their outcomes in order. Takes no slot and copies the bytes.
-   */
-  readonly checkTransactions: (
-    txs: readonly Uint8Array[],
-  ) => Promise<readonly SubmitCheckOutcome[]>;
-  readonly stats: () => SubmitCheckPoolStats;
-  /**
-   * Resolves `true` once a worker has loaded the check, or `false` if none
-   * has within `timeoutMs` or the pool closes first.
-   */
-  readonly whenReady: (timeoutMs: number) => Promise<boolean>;
-  /** Terminates the workers; every body still held is `unavailable`. */
-  readonly close: () => Promise<void>;
-};
+export type {
+  SubmitCheckBatchTicket,
+  SubmitCheckOutcome,
+  SubmitCheckPool,
+  SubmitCheckPoolStats,
+  SubmitCheckTicket,
+} from "./submit-check-pool.submit-check-outcome.js";
 
 export type SubmitCheckPoolOptions = {
   readonly size: number;
   readonly maxQueued: number;
   readonly maxQueuedBytes: number;
   readonly config: SubmissionCheckConfig;
-  /** The worker module; by default the built `submit-check.js`. */
   readonly entry?: URL;
-  /** A batch its worker has not answered by then stops the worker. */
   readonly batchTimeoutMs?: number;
-  /** A worker not loaded by then is stopped. */
   readonly startTimeoutMs?: number;
-  /** Called when a worker stops, before it is replaced. */
   readonly onWorkerStopped?: (workerIndex: number, detail: string) => void;
 };
 
-/** Bodies waiting that are sent at once, without the delay below. */
 const FLUSH_AT_ONCE_BODIES = 32;
-/** The longest a posted body waits for others to share its message. */
 const FLUSH_DELAY_MS = 1;
-/** The fewest bodies a group is split into per worker when bodies are small. */
 const MIN_CHUNK_BODIES = 8;
-/** Total payload bytes at which a burst splits across workers even below 2 * MIN_CHUNK_BODIES. */
 const MIN_CHUNK_BYTES = 16_384;
 const DEFAULT_BATCH_TIMEOUT_MS = 10_000;
 export const DEFAULT_START_TIMEOUT_MS = 30_000;
 const RESPAWN_BASE_DELAY_MS = 50;
 const RESPAWN_MAX_DELAY_MS = 5_000;
+const CLOSED_OUTCOME: SubmitCheckOutcome = {
+  kind: "unavailable",
+  detail: "submit check pool closed",
+};
 
 type Posted = {
-  /** Whether `buffer` is a bare transaction, not a `/submit` body. */
   readonly raw: boolean;
   readonly buffer: ArrayBuffer;
   readonly settle: (outcome: SubmitCheckOutcome) => void;
@@ -116,12 +70,9 @@ type InFlight = {
 type Slot = {
   readonly index: number;
   worker: Worker | null;
-  /** Whether `worker` has loaded the check. */
   ready: boolean;
   startTimer: NodeJS.Timeout | null;
-  /** Bodies sent to this worker and not yet answered. */
   inFlightBodies: number;
-  /** Payload bytes sent to this worker and not yet answered. */
   inFlightBytes: number;
   readonly batches: Map<number, InFlight>;
   failures: number;
@@ -153,9 +104,7 @@ export const createSubmitCheckPool = ({
     failures: 0,
   }));
   let pending: Posted[] = [];
-  /** The delayed flush of the bodies waiting, while it is pending. */
   let flushTimer: NodeJS.Timeout | null = null;
-  /** Whether a flush is queued to run once the current task ends. */
   let flushQueued = false;
   let nextBatch = 0;
   let held = 0;
@@ -220,13 +169,14 @@ export const createSubmitCheckPool = ({
     });
     worker.unref();
     slot.worker = worker;
+    const stopWorker = (reason: string) =>
+      stop(
+        slot,
+        worker,
+        `submit check worker ${slot.index.toString()} ${reason}`,
+      );
     slot.startTimer = setTimeout(
-      () =>
-        stop(
-          slot,
-          worker,
-          `submit check worker ${slot.index.toString()} did not load within ${startTimeoutMs.toString()} ms`,
-        ),
+      () => stopWorker(`did not load within ${startTimeoutMs.toString()} ms`),
       startTimeoutMs,
     );
     slot.startTimer.unref();
@@ -258,18 +208,10 @@ export const createSubmitCheckPool = ({
       });
     });
     worker.once("error", (error) =>
-      stop(
-        slot,
-        worker,
-        `submit check worker ${slot.index.toString()} stopped on an error it did not handle: ${error.message}`,
-      ),
+      stopWorker(`stopped on an error it did not handle: ${error.message}`),
     );
     worker.once("exit", (code) =>
-      stop(
-        slot,
-        worker,
-        `submit check worker ${slot.index.toString()} exited with code ${code.toString()}`,
-      ),
+      stopWorker(`exited with code ${code.toString()}`),
     );
   };
 
@@ -329,18 +271,16 @@ export const createSubmitCheckPool = ({
     pending = [];
     if (items.length === 0) return;
     const live = slots.filter((slot) => slot.worker !== null && slot.ready);
+    const unavail: SubmitCheckOutcome = {
+      kind: "unavailable",
+      detail: "no submit check worker is running",
+    };
     if (live.length === 0) {
       if (slots.some((slot) => slot.worker !== null)) {
-        // A worker is still loading: the bodies wait for it, bounded by
-        // its start timeout.
         pending = [...items, ...pending];
         return;
       }
-      for (const item of items)
-        item.settle({
-          kind: "unavailable",
-          detail: "no submit check worker is running",
-        });
+      for (const item of items) item.settle(unavail);
       return;
     }
     dispatch(
@@ -355,37 +295,92 @@ export const createSubmitCheckPool = ({
     );
   };
 
-  const reserve = (bytes: number): SubmitCheckTicket | undefined => {
-    if (closed || held >= maxQueued || heldBytes + bytes > maxQueuedBytes)
+  const claimSlots = (count: number, bytes: number) => {
+    if (
+      closed ||
+      !Number.isSafeInteger(count) ||
+      count <= 0 ||
+      !Number.isSafeInteger(bytes) ||
+      bytes < 0 ||
+      held + count > maxQueued ||
+      heldBytes + bytes > maxQueuedBytes
+    )
       return undefined;
-    held += 1;
+    held += count;
     heldBytes += bytes;
     let state: "reserved" | "posted" | "done" = "reserved";
     const free = () => {
-      held -= 1;
+      held -= count;
       heldBytes -= bytes;
     };
     return {
+      post: () => {
+        if (state !== "reserved") return false;
+        state = "posted";
+        return true;
+      },
+      finishPosted: () => {
+        if (state !== "posted") return false;
+        state = "done";
+        free();
+        return true;
+      },
       release: () => {
         if (state !== "reserved") return;
         state = "done";
         free();
       },
-      check: (body, onOutcome) => {
-        if (state !== "reserved") return;
-        state = "posted";
+    };
+  };
+
+  const postRawTransactions = (
+    txs: readonly Uint8Array[],
+    onDone?: () => void,
+  ): Promise<readonly SubmitCheckOutcome[]> =>
+    new Promise((resolve) => {
+      const outcomes: SubmitCheckOutcome[] = [];
+      let left = txs.length;
+      if (left === 0) {
+        onDone?.();
+        resolve(outcomes);
+        return;
+      }
+      txs.forEach((tx, index) => {
+        let settled = false;
         const settle = (outcome: SubmitCheckOutcome) => {
-          if (state !== "posted") return;
-          state = "done";
-          free();
-          onOutcome(outcome);
+          if (settled) return;
+          settled = true;
+          outcomes[index] = outcome;
+          if (--left === 0) {
+            onDone?.();
+            resolve(outcomes);
+          }
+        };
+        if (closed) settle(CLOSED_OUTCOME);
+        else
+          pending.push({
+            raw: true,
+            buffer: new Uint8Array(tx).buffer,
+            settle,
+          });
+      });
+      scheduleFlush();
+    });
+
+  const reserve = (bytes: number): SubmitCheckTicket | undefined => {
+    const claim = claimSlots(1, bytes);
+    if (claim === undefined) return undefined;
+    return {
+      release: claim.release,
+      check: (body, onOutcome) => {
+        if (!claim.post()) return;
+        const settle = (outcome: SubmitCheckOutcome) => {
+          if (claim.finishPosted()) onOutcome(outcome);
         };
         if (closed) {
-          settle({ kind: "unavailable", detail: "submit check pool closed" });
+          settle(CLOSED_OUTCOME);
           return;
         }
-        // A body that shares its buffer is copied, so only its own bytes
-        // are transferred.
         const buffer =
           body.byteOffset === 0 && body.byteLength === body.buffer.byteLength
             ? (body.buffer as ArrayBuffer)
@@ -396,34 +391,34 @@ export const createSubmitCheckPool = ({
     };
   };
 
-  const checkTransactions = (
-    txs: readonly Uint8Array[],
-  ): Promise<readonly SubmitCheckOutcome[]> =>
-    new Promise((resolve) => {
-      const outcomes: SubmitCheckOutcome[] = [];
-      let left = txs.length;
-      if (left === 0) resolve(outcomes);
-      txs.forEach((tx, index) => {
-        let settled = false;
-        const settle = (outcome: SubmitCheckOutcome) => {
-          if (settled) return;
-          settled = true;
-          outcomes[index] = outcome;
-          left -= 1;
-          if (left === 0) resolve(outcomes);
-        };
-        if (closed)
-          settle({ kind: "unavailable", detail: "submit check pool closed" });
-        // A copy, so the caller's bytes stay readable.
-        else
-          pending.push({
-            raw: true,
-            buffer: new Uint8Array(tx).buffer,
-            settle,
-          });
-      });
-      scheduleFlush();
-    });
+  const reserveBatch = (
+    count: number,
+    bytes: number,
+  ): SubmitCheckBatchTicket | undefined => {
+    const claim = claimSlots(count, bytes);
+    if (claim === undefined) return undefined;
+    return {
+      release: claim.release,
+      checkBatch: (txs) => {
+        if (txs.length !== count) {
+          claim.release();
+          return Promise.reject(
+            new RangeError(
+              `Batch ticket reserved ${count.toString()} slots, got ${txs.length.toString()} txs`,
+            ),
+          );
+        }
+        if (!claim.post()) {
+          const used: SubmitCheckOutcome = {
+            kind: "unavailable",
+            detail: "submit check batch ticket already used",
+          };
+          return Promise.resolve(txs.map(() => used));
+        }
+        return postRawTransactions(txs, claim.finishPosted);
+      },
+    };
+  };
 
   const whenReady = (timeoutMs: number): Promise<boolean> => {
     if (slots.some((slot) => slot.worker !== null && slot.ready))
@@ -444,7 +439,8 @@ export const createSubmitCheckPool = ({
 
   return {
     reserve,
-    checkTransactions,
+    reserveBatch,
+    checkTransactions: (txs) => postRawTransactions(txs),
     whenReady,
     stats: () => ({
       workers: size,
@@ -462,11 +458,7 @@ export const createSubmitCheckPool = ({
       wakeReadyWaiters(false);
       const items = pending;
       pending = [];
-      for (const item of items)
-        item.settle({
-          kind: "unavailable",
-          detail: "submit check pool closed",
-        });
+      for (const item of items) item.settle(CLOSED_OUTCOME);
       const workers = slots.flatMap((slot) =>
         slot.worker === null ? [] : [slot.worker],
       );

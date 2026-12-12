@@ -25,7 +25,6 @@ import {
   Lucid as makeLucid,
 } from "@lucid-evolution/lucid";
 import { Effect, Logger } from "effect";
-import { Level } from "level";
 
 import {
   Columns as LedgerColumns,
@@ -53,7 +52,7 @@ import {
   nativeOwnerBinaryPath,
   nativeOwnerBinarySha256,
 } from "./native-owner-binary.js";
-import { createOwnerService } from "./native-owner-ledger.js";
+import { createOwnerService, seedOwnerLedger } from "./native-owner-ledger.js";
 
 /** Exact stored script bytes: one CBOR wrapper around a generated Flat term. */
 export const delayProgram = (nodes: number): Buffer => {
@@ -131,10 +130,7 @@ export const openNativeFrameFixture = async (
   ];
   const directory = await mkdtemp(join(tmpdir(), "midgard-c2b-native-frame-"));
   const levelPath = join(directory, "ledger");
-  const seed = new Level<string, unknown>(levelPath, { valueEncoding: "json" });
-  await seed.open();
-  await seed.put("__root__", SDK.EMPTY_MERKLE_TREE_ROOT);
-  await seed.close();
+  await seedOwnerLedger(levelPath, SDK.EMPTY_MERKLE_TREE_ROOT);
   const native = await createOwnerService(levelPath, {
     binaryPath: nativeOwnerBinaryPath,
     binarySha256: nativeOwnerBinarySha256(),

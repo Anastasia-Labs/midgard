@@ -35,19 +35,8 @@ export {
 } from "./commit-rejection.persist-commit-stage-rejected-transactions.js";
 export {
   configureCommitMpfRuntime,
-  configureMpfArenaLimits,
-  configureMpfPathHydration,
-  getMpfPathHydrationConfig,
   getMpfScratchBuild,
-  type MpfArenaCheckpointDiagnostics,
-  type MpfArenaLimits,
-  type MpfPathHydrationConfig,
-  type MpfPathHydrationDiagnostics,
-  type MpfPathHydrationMode,
   type MpfScratchBuild,
-  type MpfStoreDiagnostics,
-  type MpfStoreMode,
-  resetMpfArenaLimits,
   setMpfScratchBuild,
 } from "./engine-config.js";
 export { MpfError } from "./errors.js";

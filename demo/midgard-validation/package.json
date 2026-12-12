@@ -96,6 +96,12 @@
       "import": "./dist/midgard-redeemers.js",
       "require": "./dist/midgard-redeemers.cjs"
     },
+    "./native-validator": {
+      "midgard-source": "./src/native-validator.ts",
+      "types": "./dist/native-validator.d.ts",
+      "import": "./dist/native-validator.js",
+      "require": "./dist/native-validator.cjs"
+    },
     "./phase-a": {
       "midgard-source": "./src/phase-a.ts",
       "types": "./dist/phase-a.d.ts",
@@ -400,6 +406,16 @@
         "require": {
           "types": "./dist/midgard-redeemers.d.cts",
           "default": "./dist/midgard-redeemers.cjs"
+        }
+      },
+      "./native-validator": {
+        "import": {
+          "types": "./dist/native-validator.d.ts",
+          "default": "./dist/native-validator.js"
+        },
+        "require": {
+          "types": "./dist/native-validator.d.cts",
+          "default": "./dist/native-validator.cjs"
         }
       },
       "./phase-a": {
@@ -737,7 +753,8 @@
     "test": "node ../scripts/package-test.mjs",
     "bench": "vitest run --config vitest.bench.config.ts",
     "native:uplc:check": "cargo fmt --check --manifest-path native/uplc-evaluator/Cargo.toml && cargo test --release --locked --manifest-path native/uplc-evaluator/Cargo.toml",
-    "native:uplc:build": "node scripts/build-native-uplc.mjs",
+    "native:uplc:build": "node ../../scripts/contrib.mjs native --package @al-ft/midgard-validation",
+    "native:uplc:build:contrib-raw": "node scripts/build-native-uplc.mjs",
     "build:contrib-raw": "node ../scripts/package-tasks.mjs build",
     "prepack": "node ../../scripts/release/pack-files.mjs copy",
     "postpack": "node ../../scripts/release/pack-files.mjs remove"
@@ -804,6 +821,7 @@
             "src/ledger-tx/codec.ts",
             "src/ledger-tx/types.ts",
             "src/midgard-redeemers.ts",
+            "src/native-validator.ts",
             "src/phase-a.ts",
             "src/phase-b.ts",
             "src/phas-proof.ts",
@@ -861,6 +879,10 @@
         {
           "kind": "build",
           "package": "@al-ft/midgard-core"
+        },
+        {
+          "kind": "native",
+          "package": "@al-ft/midgard-validation"
         },
         {
           "kind": "blueprint"

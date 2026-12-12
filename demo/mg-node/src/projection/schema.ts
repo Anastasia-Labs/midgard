@@ -210,28 +210,33 @@ export type LiveUtxoRow = Readonly<{
  *   u32 outrefLen | outref | u32 addrLen | addrUtf8 | u32 outputLen | outputCbor
  */
 export const encodeUndoRows = (rows: readonly LiveUtxoRow[]): Buffer => {
-  const addrBufs = rows.map((row) => Buffer.from(row.address, "utf8"));
+  const addrLens = new Uint32Array(rows.length);
   let totalBytes = 4;
   for (let i = 0; i < rows.length; i += 1) {
     const row = rows[i]!;
-    totalBytes +=
-      12 + row.outref.length + addrBufs[i]!.length + row.outputCbor.length;
+    const addrLen = Buffer.byteLength(row.address, "utf8");
+    addrLens[i] = addrLen;
+    totalBytes += 12 + row.outref.length + addrLen + row.outputCbor.length;
   }
   const out = Buffer.allocUnsafe(totalBytes);
   let offset = 0;
   out.writeUInt32BE(rows.length, offset);
   offset += 4;
-  const writeChunk = (chunk: Buffer): void => {
-    out.writeUInt32BE(chunk.length, offset);
-    offset += 4;
-    chunk.copy(out, offset);
-    offset += chunk.length;
-  };
   for (let i = 0; i < rows.length; i += 1) {
     const row = rows[i]!;
-    writeChunk(row.outref);
-    writeChunk(addrBufs[i]!);
-    writeChunk(row.outputCbor);
+    out.writeUInt32BE(row.outref.length, offset);
+    offset += 4;
+    row.outref.copy(out, offset);
+    offset += row.outref.length;
+    const addrLen = addrLens[i]!;
+    out.writeUInt32BE(addrLen, offset);
+    offset += 4;
+    out.write(row.address, offset, addrLen, "utf8");
+    offset += addrLen;
+    out.writeUInt32BE(row.outputCbor.length, offset);
+    offset += 4;
+    row.outputCbor.copy(out, offset);
+    offset += row.outputCbor.length;
   }
   return out;
 };

@@ -18,6 +18,7 @@ import type {
 export const STATE_QUEUE_OUTPUTS_TABLE = "node_l1_state_queue_outputs";
 export const STATE_QUEUE_HEALTH_TABLE = "node_l1_state_queue_health";
 export const CONFIRMED_MMR_LEAVES_TABLE = "node_l1_confirmed_mmr_leaves";
+export const CONFIRMED_MMR_PEAKS_TABLE = "node_l1_confirmed_mmr_peaks";
 
 export const STATE_QUEUE_TABLES: readonly TemporalTableSpec[] = [
   {
@@ -41,8 +42,15 @@ export const STATE_QUEUE_TABLES: readonly TemporalTableSpec[] = [
     retention: {
       kind: "owner",
       description:
-        "retained forever so merges build MmrAppendWitness and settlements prove EventBlockProof against ConfirmedState.mmr_root",
+        "retained forever so on-demand user settlement queries prove EventBlockProof against ConfirmedState.mmr_root",
     },
+  },
+  {
+    name: CONFIRMED_MMR_PEAKS_TABLE,
+    shape: "versioned",
+    startColumn: "from_slot",
+    endColumn: "to_slot",
+    retention: { kind: "closed_k_deep" },
   },
 ];
 
@@ -82,6 +90,7 @@ CREATE INDEX ${STATE_QUEUE_OUTPUTS_TABLE}_live_kind ON ${STATE_QUEUE_OUTPUTS_TAB
 CREATE INDEX ${STATE_QUEUE_OUTPUTS_TABLE}_live_key ON ${STATE_QUEUE_OUTPUTS_TABLE} (node_key) WHERE to_slot IS NULL;
 CREATE INDEX ${STATE_QUEUE_OUTPUTS_TABLE}_live_tail ON ${STATE_QUEUE_OUTPUTS_TABLE} (kind) WHERE to_slot IS NULL AND next_key IS NULL;
 CREATE INDEX ${STATE_QUEUE_OUTPUTS_TABLE}_live_fraud ON ${STATE_QUEUE_OUTPUTS_TABLE} (kind) WHERE to_slot IS NULL AND proven_fraud IS NOT NULL;
+CREATE INDEX ${STATE_QUEUE_OUTPUTS_TABLE}_live_challenged ON ${STATE_QUEUE_OUTPUTS_TABLE} (kind) WHERE to_slot IS NULL AND da_status LIKE 'Challenged:%';
 CREATE INDEX ${STATE_QUEUE_OUTPUTS_TABLE}_header ON ${STATE_QUEUE_OUTPUTS_TABLE} (header_hash);
 CREATE INDEX ${STATE_QUEUE_OUTPUTS_TABLE}_block_time ON ${STATE_QUEUE_OUTPUTS_TABLE} (block_time_ms) WHERE kind = 'node';
 
@@ -107,6 +116,19 @@ CREATE TABLE ${CONFIRMED_MMR_LEAVES_TABLE} (
 );
 CREATE INDEX ${CONFIRMED_MMR_LEAVES_TABLE}_from ON ${CONFIRMED_MMR_LEAVES_TABLE} (from_slot);
 CREATE INDEX ${CONFIRMED_MMR_LEAVES_TABLE}_header ON ${CONFIRMED_MMR_LEAVES_TABLE} (header_hash);
+
+-- class: D-t; retention: current rows forever; closed rows once to_slot is k deep
+CREATE TABLE ${CONFIRMED_MMR_PEAKS_TABLE} (
+  peak_height integer NOT NULL,
+  peak_hash text NOT NULL,
+  event_blocks_count ${int8} NOT NULL,
+  from_slot ${int8} NOT NULL,
+  to_slot ${int8},
+  PRIMARY KEY (peak_height, event_blocks_count)
+);
+CREATE UNIQUE INDEX ${CONFIRMED_MMR_PEAKS_TABLE}_live_height ON ${CONFIRMED_MMR_PEAKS_TABLE} (peak_height) WHERE to_slot IS NULL;
+CREATE INDEX ${CONFIRMED_MMR_PEAKS_TABLE}_from ON ${CONFIRMED_MMR_PEAKS_TABLE} (from_slot);
+CREATE INDEX ${CONFIRMED_MMR_PEAKS_TABLE}_to ON ${CONFIRMED_MMR_PEAKS_TABLE} (to_slot);
 `;
 };
 

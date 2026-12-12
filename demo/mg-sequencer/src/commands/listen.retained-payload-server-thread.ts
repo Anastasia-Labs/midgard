@@ -108,7 +108,7 @@ export const retainedPayloadServerThread = (
       yield* Effect.sleep(Duration.millis(retryInMs));
     }
   }).pipe(
-    Effect.tap((server) => {
+    Effect.flatMap((server) => {
       status = server.configured
         ? { state: "serving", since: new Date().toISOString() }
         : {
@@ -126,29 +126,28 @@ export const retainedPayloadServerThread = (
         : Effect.logInfo(
             `Node libp2p server skipped: ${server.reason ?? "not configured"}`,
           );
-      return server.configured && options.onStarted !== undefined
-        ? log.pipe(Effect.zipRight(options.onStarted(server)))
-        : log;
-    }),
-    Effect.flatMap((server) =>
-      server.configured
-        ? Effect.never.pipe(
-            Effect.ensuring(
-              (options.onStopped ?? (() => Effect.void))().pipe(
-                Effect.zipRight(
-                  server.close === undefined
-                    ? Effect.void
-                    : Effect.promise(() => server.close!()).pipe(
-                        Effect.catchAll((error) =>
-                          Effect.logWarning(
-                            `DA libp2p retained-payload server stop failed: ${formatUnknownError(error)}`,
-                          ),
-                        ),
-                      ),
+      if (!server.configured) return log;
+      const stopAll = (options.onStopped ?? (() => Effect.void))().pipe(
+        Effect.zipRight(
+          server.close === undefined
+            ? Effect.void
+            : Effect.promise(() => server.close!()).pipe(
+                Effect.catchAll((error) =>
+                  Effect.logWarning(
+                    `DA libp2p retained-payload server stop failed: ${formatUnknownError(error)}`,
+                  ),
                 ),
               ),
-            ),
-          )
-        : Effect.void,
-    ),
+        ),
+      );
+      return log.pipe(
+        Effect.zipRight(
+          options.onStarted !== undefined
+            ? options.onStarted(server)
+            : Effect.void,
+        ),
+        Effect.zipRight(Effect.never),
+        Effect.ensuring(stopAll),
+      );
+    }),
   );

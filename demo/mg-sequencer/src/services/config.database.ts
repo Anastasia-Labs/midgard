@@ -27,7 +27,7 @@ export const databaseConfig = Config.all({
   ),
   MEMPOOL_RETRIEVE_PAGE_SIZE: positiveSafeIntegerConfig(
     "MEMPOOL_RETRIEVE_PAGE_SIZE",
-    20_000,
+    150_000,
   ),
   WRITE_BEHIND_FLUSH_INTERVAL_MS: positiveSafeIntegerConfig(
     "WRITE_BEHIND_FLUSH_INTERVAL_MS",

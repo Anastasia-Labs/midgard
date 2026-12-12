@@ -128,7 +128,7 @@ pub const max_withdrawal_count_v1: Int = 10_000
 
 pub const max_forced_transaction_count_v1: Int = 10_000
 
-pub const max_l2_transaction_count_v1: Int = 10_000
+pub const max_l2_transaction_count_v1: Int = 150_000
 
 pub const max_deposit_count_v1: Int = 10_000
 

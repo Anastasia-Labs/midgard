@@ -7,14 +7,16 @@ import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKDa from "@al-ft/midgard-sdk/da";
 import * as SDKOperators from "@al-ft/midgard-sdk/operators";
 import * as SDKStateQueue from "@al-ft/midgard-sdk/state-queue";
+import { SqlClient } from "@effect/sql";
 import {
   Data,
   getAddressDetails,
   walletFromSeed,
 } from "@lucid-evolution/lucid";
-import { Effect } from "effect";
+import { Effect, Option } from "effect";
 
 import * as Services from "../services/index.js";
+import { readLandedStateQueueInspectSummary } from "../services/landed-state-queue.js";
 import {
   decodeFieldPreimageCertificateOwner,
   type DeploymentInspectReport,
@@ -64,13 +66,41 @@ export const inspectDeploymentProgram = (
     }
     const authPolicyLower = manifestRefAuthPolicy.toLowerCase();
 
-    const [queueUtxos, directory, feeAccountNodes] = yield* Effect.all(
-      [
-        SDKStateQueue.fetchSortedStateQueueUTxOsProgram(lucid, {
+    const readStateQueueSummary = Effect.gen(function* () {
+      const maybeSql = yield* Effect.serviceOption(SqlClient.SqlClient);
+      if (Option.isSome(maybeSql)) {
+        const dbRead = yield* readLandedStateQueueInspectSummary().pipe(
+          Effect.provideService(SqlClient.SqlClient, maybeSql.value),
+          Effect.option,
+        );
+        if (Option.isSome(dbRead) && dbRead.value.kind === "ok") {
+          return {
+            rootLovelace: dbRead.value.rootLovelace,
+            totalNodes: dbRead.value.totalNodes,
+            unmergedBlockCount: dbRead.value.unmergedBlockCount,
+            challengedBlockCount: dbRead.value.challengedBlockCount,
+            fraudulentBlockCount: dbRead.value.fraudulentBlockCount,
+          };
+        }
+      }
+      const targeted =
+        yield* SDKStateQueue.fetchStateQueueTargetedSummaryProgram(lucid, {
           stateQueueAddress: contracts.stateQueue.spendingScriptAddress,
           stateQueuePolicyId: contracts.stateQueue.policyId,
-        }),
-        SDKOperators.fetchOperatorDirectorySnapshotProgram(lucid, contracts),
+        });
+      return {
+        rootLovelace: targeted.rootUtxo.assets.lovelace ?? 0n,
+        totalNodes: targeted.totalNodes,
+        unmergedBlockCount: targeted.unmergedBlockCount,
+        challengedBlockCount: targeted.challengedBlockCount,
+        fraudulentBlockCount: targeted.fraudulentBlockCount,
+      };
+    });
+
+    const [stateQueueSummary, directory, feeAccountNodes] = yield* Effect.all(
+      [
+        readStateQueueSummary,
+        SDKOperators.fetchOperatorDirectoryCoreProgram(lucid, contracts),
         SDK.fetchFeeAccountNodesProgram(lucid, {
           feeAccountsAddress: contracts.feeAccounts.spendingScriptAddress,
           feeAccountsPolicyId: contracts.feeAccounts.policyId,
@@ -171,20 +201,8 @@ export const inspectDeploymentProgram = (
         new Error(`Failed reading role wallet balances: ${String(cause)}`),
     });
 
-    let challengedBlockCount = 0;
-    let fraudulentBlockCount = 0;
-    for (const node of queueUtxos) {
-      if (node.datum.key === "Empty") continue;
-      const inner = Data.castFrom(node.datum.data as never, SDK.StateQueueNode);
-      if (
-        inner.availability_challenge !== null &&
-        typeof inner.availability_challenge === "object" &&
-        "Challenged" in inner.availability_challenge
-      ) {
-        challengedBlockCount += 1;
-      }
-      if (inner.proven_fraud !== null) fraudulentBlockCount += 1;
-    }
+    const challengedBlockCount = stateQueueSummary.challengedBlockCount;
+    const fraudulentBlockCount = stateQueueSummary.fraudulentBlockCount;
 
     const registered = directory.registered
       .filter((n) => n.datum.key !== "Empty")
@@ -308,20 +326,21 @@ export const inspectDeploymentProgram = (
     );
 
     const hubOracleLovelace = directory.hubOracle.utxo.assets.lovelace ?? 0n;
-    const linkedListRootsLovelace = sumLovelace([
-      ...queueUtxos.filter((n) => n.datum.key === "Empty").map((n) => n.utxo),
-      ...directory.registered
-        .filter((n) => n.datum.key === "Empty")
-        .map((n) => n.utxo),
-      ...directory.active
-        .filter((n) => n.datum.key === "Empty")
-        .map((n) => n.utxo),
-      ...directory.retired
-        .filter((n) => n.datum.key === "Empty")
-        .map((n) => n.utxo),
-      ...feeAccountRoots.map((n) => n.utxo),
-      directory.scheduler.utxo,
-    ]);
+    const linkedListRootsLovelace =
+      stateQueueSummary.rootLovelace +
+      sumLovelace([
+        ...directory.registered
+          .filter((n) => n.datum.key === "Empty")
+          .map((n) => n.utxo),
+        ...directory.active
+          .filter((n) => n.datum.key === "Empty")
+          .map((n) => n.utxo),
+        ...directory.retired
+          .filter((n) => n.datum.key === "Empty")
+          .map((n) => n.utxo),
+        ...feeAccountRoots.map((n) => n.utxo),
+        directory.scheduler.utxo,
+      ]);
     const daParamsGovernorLovelace = sumLovelace(daParamsUtxos);
     const fraudProofCatalogueLovelace = sumLovelace(catalogueUtxos);
     // Script stake registrations (~20-30 withdrawal scripts x 2 ADA each) cannot
@@ -363,8 +382,8 @@ export const inspectDeploymentProgram = (
       hubOraclePolicyId: contracts.hubOracle.policyId,
       daScheme: manifestDaScheme,
       stateQueue: {
-        totalNodes: queueUtxos.length,
-        unmergedBlockCount: Math.max(0, queueUtxos.length - 1),
+        totalNodes: stateQueueSummary.totalNodes,
+        unmergedBlockCount: stateQueueSummary.unmergedBlockCount,
         challengedBlockCount,
         fraudulentBlockCount,
       },

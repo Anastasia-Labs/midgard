@@ -62,9 +62,6 @@ export const SYNTHETIC_TX_DA_BYTES = 164_640;
 export const PROGRAM_LIMITS = (): CommitBatchBudgetLimits => ({
   ...DEFAULT_COMMIT_BATCH_BUDGET_LIMITS,
   maxDaPayloadBytes: maxDaBlockEntryBytes(),
-  maxL2TxCount: 10_000,
-  maxLedgerOpCount: 40_000,
-  maxTransitionStepCount: 40_000,
 });
 
 export const header: SDK.Header = {

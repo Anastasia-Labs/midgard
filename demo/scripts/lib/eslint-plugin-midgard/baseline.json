@@ -250,10 +250,6 @@
       "reason": "Call site in test, devnet or script code that sorts with the host's default collation. Some of these orders are compared against production digests, so a collation change is checked site by site, not rewritten here.",
       "sites": ["left.keyHash.localeCompare(right.keyHash),"]
     },
-    "mg-sequencer/tests/mpf.test.ts": {
-      "reason": "Call site in test, devnet or script code that sorts with the host's default collation. Some of these orders are compared against production digests, so a collation change is checked site by site, not rewritten here.",
-      "sites": [".sort(([left], [right]) => left.localeCompare(right))"]
-    },
     "mg-sequencer/tests/native-transaction-integration.test.ts": {
       "reason": "Call site in test, devnet or script code that sorts with the host's default collation. Some of these orders are compared against production digests, so a collation change is checked site by site, not rewritten here.",
       "sites": ["(a, b) => a.localeCompare(b),"]

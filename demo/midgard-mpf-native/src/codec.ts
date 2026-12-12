@@ -13,7 +13,7 @@ import {
 const LENGTH_BYTES = 4;
 const HEADER_BYTES = 36;
 const DIGEST_BYTES = 32;
-const MIN_FRAME_BYTES = HEADER_BYTES + DIGEST_BYTES;
+export const MIN_FRAME_BYTES = HEADER_BYTES + DIGEST_BYTES;
 const RPC_DIGEST_DOMAIN_BYTES = Buffer.from(NATIVE_MPF_RPC_DIGEST_DOMAIN);
 
 export type NativeMpfRpcDigest = (chunks: readonly Uint8Array[]) => Uint8Array;
@@ -23,6 +23,18 @@ export const toBufferView = (value: Uint8Array): Buffer =>
     ? value
     : Buffer.from(value.buffer, value.byteOffset, value.byteLength);
 
+export const readSafeU64 = (
+  payload: Buffer,
+  offset: number,
+  field: string,
+): number => {
+  const value = payload.readBigUInt64LE(offset);
+  if (value > BigInt(Number.MAX_SAFE_INTEGER)) {
+    throw new Error(`Native MPF ${field} exceeds safe integer`);
+  }
+  return Number(value);
+};
+
 const assertDigest = (value: Uint8Array): Buffer => {
   const digest = toBufferView(value);
   if (digest.byteLength !== DIGEST_BYTES) {
@@ -31,13 +43,15 @@ const assertDigest = (value: Uint8Array): Buffer => {
   return digest;
 };
 
-// Kinds 4 and 5 were schema 1's load messages and are not reused.
+// Kinds 4 and 5 were schema 1's load messages and are not reused; kind 38 is unused.
 const isKnownKind = (value: number): boolean =>
   Number.isSafeInteger(value) &&
   ((value >= Number(NativeMpfRpcKind.Hello) &&
     value <= Number(NativeMpfRpcKind.SetRoot)) ||
     (value >= Number(NativeMpfRpcKind.Ready) &&
-      value <= Number(NativeMpfRpcKind.ScratchRoot)));
+      value <= Number(NativeMpfRpcKind.ApplyIncremental)) ||
+    (value >= Number(NativeMpfRpcKind.ProveWitness) &&
+      value <= Number(NativeMpfRpcKind.AdoptRootChunk)));
 
 const assertKind: (value: number) => asserts value is NativeMpfRpcKind = (
   value,

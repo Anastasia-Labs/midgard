@@ -12,7 +12,7 @@ import {
   decodeDaLedgerSnapshotRequestCbor,
   encodeDaLedgerSnapshotResponseCbor,
 } from "@al-ft/midgard-core/da-transport";
-import { SOFT_FEED_MAX_MESSAGE_BYTES } from "@al-ft/midgard-core/soft-feed";
+import { SOFT_FEED_GOSSIP_MAX_INBOUND_BYTES } from "@al-ft/midgard-core/soft-feed";
 import {
   serveDaBlobById,
   serveDaManifestByHeader,
@@ -101,7 +101,10 @@ export const startMgNodePeerServer = async (
     connectionEncrypters: [noise()],
     streamMuxers: [
       yamux({
-        maxMessageSize: Math.max(maxPayloadBytes, SOFT_FEED_MAX_MESSAGE_BYTES),
+        maxMessageSize: Math.max(
+          maxPayloadBytes,
+          SOFT_FEED_GOSSIP_MAX_INBOUND_BYTES,
+        ),
       }),
     ],
   };
@@ -116,7 +119,7 @@ export const startMgNodePeerServer = async (
               globalSignaturePolicy: StrictSign,
               allowPublishToZeroTopicPeers: true,
               allowedTopics: new Set(gossipTopics),
-              maxInboundDataLength: SOFT_FEED_MAX_MESSAGE_BYTES,
+              maxInboundDataLength: SOFT_FEED_GOSSIP_MAX_INBOUND_BYTES,
             }),
           },
         })

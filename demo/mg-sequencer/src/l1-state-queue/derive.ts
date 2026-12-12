@@ -20,6 +20,7 @@ import {
   type SqlTx,
   type SqlValue,
 } from "@al-ft/midgard-l1-follower";
+import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKStateQueue from "@al-ft/midgard-sdk/state-queue";
 
 import type { StateQueueProjectionConfig } from "./config.js";
@@ -32,8 +33,10 @@ import {
   tryIncrementalHealthIn,
   writeHealthIn,
 } from "./derive.health.js";
+import { readConfirmedMmrPeaksIn } from "./landed.js";
 import {
   CONFIRMED_MMR_LEAVES_TABLE,
+  CONFIRMED_MMR_PEAKS_TABLE,
   STATE_QUEUE_HEALTH_TABLE,
   STATE_QUEUE_OUTPUTS_TABLE,
 } from "./schema.js";
@@ -292,6 +295,42 @@ const insertConfirmedMmrLeafIn = async (
   );
 };
 
+const appendConfirmedMmrPeakIn = async (
+  tx: SqlTx,
+  leaf: Readonly<{
+    expectedCount: bigint;
+    withdrawalsRoot: string;
+    forcedTransactionsRoot: string;
+    fromSlot: number;
+  }>,
+): Promise<void> => {
+  const current = await readConfirmedMmrPeaksIn(tx);
+  if (current.eventBlocksCount !== leaf.expectedCount) return;
+  const advanced = SDK.advanceMmrPeaks(current, {
+    withdrawalsRoot: leaf.withdrawalsRoot,
+    forcedTransactionsRoot: leaf.forcedTransactionsRoot,
+  });
+  if (advanced.carryCount > 0) {
+    await tx.query(
+      `UPDATE ${CONFIRMED_MMR_PEAKS_TABLE}
+       SET to_slot = ?
+       WHERE to_slot IS NULL AND peak_height < ?`,
+      [leaf.fromSlot, advanced.carryCount],
+    );
+  }
+  await tx.query(
+    `INSERT INTO ${CONFIRMED_MMR_PEAKS_TABLE} (
+      peak_height, peak_hash, event_blocks_count, from_slot, to_slot
+    ) VALUES (?, ?, ?, ?, NULL)`,
+    [
+      advanced.newPeakHeight,
+      advanced.newPeakHash,
+      advanced.nextState.eventBlocksCount.toString(),
+      leaf.fromSlot,
+    ],
+  );
+};
+
 /**
  * Replaces the state-queue projection tables directly from seeded outputs.
  * Used by test helpers that bypass `FactStore` to seed stub state-queue facts.
@@ -307,6 +346,7 @@ export const replaceSeededStateQueueOutputsIn = async (
   await tx.query(`DELETE FROM ${STATE_QUEUE_OUTPUTS_TABLE}`);
   await tx.query(`DELETE FROM ${STATE_QUEUE_HEALTH_TABLE}`);
   await tx.query(`DELETE FROM ${CONFIRMED_MMR_LEAVES_TABLE}`);
+  await tx.query(`DELETE FROM ${CONFIRMED_MMR_PEAKS_TABLE}`);
   const rows: DecodedQueueRow[] = [];
   for (const { outRef, output } of outputs) {
     const decoded = decodeQueueRow(
@@ -335,6 +375,7 @@ export const stateQueueDerivation = (
       STATE_QUEUE_OUTPUTS_TABLE,
       STATE_QUEUE_HEALTH_TABLE,
       CONFIRMED_MMR_LEAVES_TABLE,
+      CONFIRMED_MMR_PEAKS_TABLE,
     ],
     apply: async (context) => {
       const slot = context.block.point.slot;
@@ -401,6 +442,12 @@ export const stateQueueDerivation = (
             await insertConfirmedMmrLeafIn(context.tx, {
               leafIndex: Number(spentRoot.eventBlocksCount),
               headerHash: createdRoot.headerHash,
+              withdrawalsRoot: mergedNode.withdrawalsRoot,
+              forcedTransactionsRoot: mergedNode.forcedTransactionsRoot,
+              fromSlot: slot,
+            });
+            await appendConfirmedMmrPeakIn(context.tx, {
+              expectedCount: spentRoot.eventBlocksCount,
               withdrawalsRoot: mergedNode.withdrawalsRoot,
               forcedTransactionsRoot: mergedNode.forcedTransactionsRoot,
               fromSlot: slot,

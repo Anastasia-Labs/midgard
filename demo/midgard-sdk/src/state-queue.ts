@@ -50,6 +50,16 @@ export {
   UnavailableRemovalApproachSchema,
 } from "./state-queue.state-queue-redeemer-schema.js";
 export {
+  fetchStateQueueNodeByHeaderHash,
+  fetchStateQueueNodeByHeaderHashProgram,
+  fetchStateQueueTailTargetedProgram,
+  fetchStateQueueTargetedSummaryProgram,
+  type StateQueueTailWalkResult,
+  type StateQueueTargetedSummary,
+  walkStateQueueToTailFromNode,
+  walkStateQueueToTailFromNodeProgram,
+} from "./state-queue.targeted.js";
+export {
   type ConfirmedStateFetchResult,
   fetchConfirmedStateAndItsLinkProgram,
   fetchConfirmedStateUTxOProgram,

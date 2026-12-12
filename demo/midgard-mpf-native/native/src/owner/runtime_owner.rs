@@ -1,8 +1,16 @@
+use std::{collections::HashSet, path::PathBuf};
+
 use super::*;
+use crate::{
+    storage::{KvStore, PromoteStats, PruneStats, RetainStats, StoreStats},
+    witness::{prove_witness, WitnessMode, WitnessResult},
+    working_tree::WorkingTree,
+};
 
 pub(super) struct RuntimeGeneration {
     pub(super) base_root: Hash,
     pub(super) arena: Option<Arena>,
+    pub(super) working_tree: Option<WorkingTree>,
     pub(super) candidate_root: Option<Hash>,
     pub(super) generated_bytes: usize,
     pub(super) prepared_ids: Option<Vec<usize>>,
@@ -33,6 +41,8 @@ pub(super) struct RuntimeOwner {
     pub(super) cache: NodeCache,
     pub(super) generations: HashMap<[u8; 16], RuntimeGeneration>,
     pub(super) next_generation: u64,
+    pub(super) pending_db_path: Option<PathBuf>,
+    pub(super) kv: Option<KvStore>,
 }
 
 fn elapsed_ns(started_at: Instant, what: &str) -> Result<u64, String> {
@@ -41,14 +51,49 @@ fn elapsed_ns(started_at: Instant, what: &str) -> Result<u64, String> {
 }
 
 impl RuntimeOwner {
+    #[cfg(test)]
     pub(super) fn new(epoch: [u8; 16]) -> Self {
+        Self::new_with_db_path(epoch, None)
+    }
+
+    pub(super) fn new_with_db_path(epoch: [u8; 16], db_path: Option<PathBuf>) -> Self {
         Self {
             epoch,
             marker: None,
             cache: NodeCache::new(0),
             generations: HashMap::new(),
             next_generation: 1,
+            pending_db_path: db_path,
+            kv: None,
         }
+    }
+
+    pub(super) fn open_kv_if_configured(&mut self, cache_budget_bytes: u64) -> Result<(), String> {
+        let Some(path) = self.pending_db_path.take() else {
+            return Ok(());
+        };
+        let store = KvStore::open(path, cache_budget_bytes)?;
+        self.marker = store.durable_root();
+        self.kv = Some(store);
+        Ok(())
+    }
+
+    pub(super) fn flush_kv(&self) {
+        if let Some(kv) = &self.kv {
+            let _ = kv.flush();
+        }
+    }
+
+    pub(super) fn kv_ref(&self) -> Result<&KvStore, String> {
+        self.kv
+            .as_ref()
+            .ok_or_else(|| "Architecture G owner is not running in KV-backed mode".to_owned())
+    }
+
+    pub(super) fn kv_mut(&mut self) -> Result<&mut KvStore, String> {
+        self.kv
+            .as_mut()
+            .ok_or_else(|| "Architecture G owner is not running in KV-backed mode".to_owned())
     }
 
     pub(super) fn ready_marker(&self) -> Result<Hash, String> {
@@ -61,6 +106,9 @@ impl RuntimeOwner {
             return Err(
                 "Architecture G cannot set the root while a generation is active".to_owned(),
             );
+        }
+        if let Some(kv) = self.kv.as_mut() {
+            kv.ensure_durable_root(root)?;
         }
         self.marker = Some(root);
         self.cache.trim();
@@ -89,11 +137,17 @@ impl RuntimeOwner {
             return Err("Architecture G fork base root is stale".to_owned());
         }
         let id = self.generation_id()?;
+        let working_tree = if self.kv.is_some() {
+            Some(WorkingTree::new(base_root))
+        } else {
+            None
+        };
         self.generations.insert(
             id,
             RuntimeGeneration {
                 base_root,
                 arena: None,
+                working_tree,
                 candidate_root: None,
                 generated_bytes: 0,
                 prepared_ids: None,
@@ -102,11 +156,17 @@ impl RuntimeOwner {
         Ok(id)
     }
 
+    /// Single-shot apply on a freshly forked generation. In KV-backed mode, cold
+    /// nodes are loaded directly from the embedded `fjall` store (zero
+    /// `NeedNodes`/`ProvideNodes` round-trips).
     pub(super) fn apply(
         &mut self,
         id: [u8; 16],
         event_bytes: &[u8],
     ) -> Result<ApplyOutcome, String> {
+        if self.kv.is_some() {
+            return self.apply_kv(id, event_bytes, false);
+        }
         let marker = self.ready_marker()?;
         let stream = parse_event_stream(event_bytes)?;
         let generation = self
@@ -171,6 +231,261 @@ impl RuntimeOwner {
         })
     }
 
+    /// Incremental streaming apply on an open generation (Task 04 seam). Can be
+    /// called multiple times sequentially on the same generation; rolls back
+    /// atomically on failure so the generation stays at its previous root.
+    pub(super) fn apply_incremental(
+        &mut self,
+        id: [u8; 16],
+        event_bytes: &[u8],
+    ) -> Result<ApplyOutcome, String> {
+        if self.kv.is_none() {
+            return Err(
+                "Architecture G ApplyIncremental requires KV-backed storage mode".to_owned(),
+            );
+        }
+        self.apply_kv(id, event_bytes, true)
+    }
+
+    fn apply_kv(
+        &mut self,
+        id: [u8; 16],
+        event_bytes: &[u8],
+        incremental: bool,
+    ) -> Result<ApplyOutcome, String> {
+        let marker = self.ready_marker()?;
+        let stream = parse_event_stream(event_bytes)?;
+        {
+            let generation = self
+                .generations
+                .get(&id)
+                .ok_or_else(|| "Architecture G generation handle is stale".to_owned())?;
+            if marker != generation.base_root {
+                return Err("Architecture G replay log base root is stale".to_owned());
+            }
+            if !incremental && generation.candidate_root.is_some() {
+                return Err("Architecture G generation has already been applied".to_owned());
+            }
+            let expected_stream_base = generation.candidate_root.unwrap_or(generation.base_root);
+            if stream.base_root != expected_stream_base {
+                return Err("Architecture G replay log base root is stale".to_owned());
+            }
+        }
+
+        let kv = self.kv.as_ref().unwrap();
+        let base_root = self.generations.get(&id).unwrap().base_root;
+        let generation = self.generations.get_mut(&id).unwrap();
+        let apply_res = {
+            let tree = generation
+                .working_tree
+                .as_mut()
+                .ok_or_else(|| "Architecture G generation working tree is missing".to_owned())?;
+            tree.apply_events_kv(&stream.events, &mut self.cache, kv, incremental)
+        };
+        if apply_res.is_err() && !incremental {
+            generation.working_tree = Some(WorkingTree::new(base_root));
+        }
+        self.cache.trim();
+        let (roots, proof_duration_ns, mutation_duration_ns) = apply_res?;
+        let tree_root = generation.working_tree.as_ref().unwrap().current_root();
+        let candidate = roots.last().copied().unwrap_or(tree_root);
+        generation.candidate_root = Some(candidate);
+        generation.generated_bytes = generation
+            .working_tree
+            .as_ref()
+            .unwrap()
+            .estimated_generated_bytes();
+        Ok(ApplyOutcome::Applied {
+            candidate,
+            roots,
+            proof_duration_ns,
+            mutation_duration_ns,
+        })
+    }
+
+    /// Promotes an applied generation directly into the embedded KV store with
+    /// Epoch GC (zero `PreparePromotion` / `PromotionChunk` round-trips).
+    pub(super) fn promote_epoch(
+        &mut self,
+        id: [u8; 16],
+        requested_epoch: u64,
+    ) -> Result<(Hash, PromoteStats), String> {
+        let marker = self.ready_marker()?;
+        if self.kv.is_none() {
+            return Err("Architecture G PromoteEpoch requires KV-backed storage mode".to_owned());
+        }
+        {
+            let generation = self
+                .generations
+                .get(&id)
+                .ok_or_else(|| "Architecture G generation handle is stale".to_owned())?;
+            if generation.candidate_root.is_none() {
+                return Err("Architecture G generation has not been applied".to_owned());
+            }
+            if marker != generation.base_root {
+                return Err("Architecture G promotion marker is stale".to_owned());
+            }
+        }
+        let mut generation = self.generations.remove(&id).unwrap();
+        let base_root = generation.base_root;
+        let candidate = generation.candidate_root.unwrap();
+        let tree = generation
+            .working_tree
+            .take()
+            .ok_or_else(|| "Architecture G generation working tree is missing".to_owned())?;
+
+        let (new_nodes, retired_hashes) = tree.into_delta()?;
+        let stats = self.kv.as_mut().unwrap().promote_epoch(
+            base_root,
+            candidate,
+            &new_nodes.iter().flatten().collect::<Vec<_>>(),
+            &retired_hashes,
+            requested_epoch,
+        )?;
+
+        self.cache.insert_parts(new_nodes);
+        self.marker = Some(candidate);
+        self.generations.clear();
+        self.cache.trim();
+        Ok((candidate, stats))
+    }
+
+    pub(super) fn rewind_to_root(
+        &mut self,
+        target_root: Hash,
+        expected_root: Option<Hash>,
+        recovery: Option<(Hash, Vec<u8>)>,
+    ) -> Result<u64, String> {
+        if !self.generations.is_empty() {
+            return Err("Architecture G cannot rewind while a generation is active".to_owned());
+        }
+        let tip_epoch = self
+            .kv_mut()?
+            .rewind_to_root(target_root, expected_root, recovery)?;
+        self.marker = Some(target_root);
+        self.cache.trim();
+        Ok(tip_epoch)
+    }
+
+    pub(super) fn prune_before_epoch(
+        &mut self,
+        min_retained_epoch: u64,
+    ) -> Result<PruneStats, String> {
+        let stats = self.kv_mut()?.prune_before_epoch(min_retained_epoch)?;
+        for hash in &stats.deleted_hashes {
+            self.cache.remove(hash);
+        }
+        Ok(stats)
+    }
+
+    pub(super) fn retain_roots(&mut self, keep: &HashSet<Hash>) -> Result<RetainStats, String> {
+        let mut effective = keep.clone();
+        if let Some(marker) = self.marker {
+            effective.insert(marker);
+        }
+        if let Some(durable) = self.kv_ref()?.durable_root() {
+            effective.insert(durable);
+        }
+        for gen in self.generations.values() {
+            effective.insert(gen.base_root);
+        }
+        let stats = self.kv_mut()?.retain_roots(&effective)?;
+        for hash in &stats.deleted_hashes {
+            self.cache.remove(hash);
+        }
+        Ok(stats)
+    }
+
+    pub(super) fn prove_witness(
+        &mut self,
+        root: Hash,
+        key: &[u8],
+        mode: WitnessMode,
+    ) -> Result<WitnessResult, String> {
+        let kv = self.kv.as_ref().ok_or_else(|| {
+            "Architecture G ProveWitness requires KV-backed storage mode".to_owned()
+        })?;
+        if !kv.has_root(&root)? {
+            return Err(format!(
+                "RootNotRetained: witness root {} is not retained",
+                hex(&root)
+            ));
+        }
+        let cache = &mut self.cache;
+        let result = prove_witness(root, key, mode, |hash| {
+            if let Some(node) = cache.get_node(hash) {
+                return Ok(Some(node));
+            }
+            let Some(node) = kv.get_node(hash)? else {
+                return Ok(None);
+            };
+            cache.insert(node.clone());
+            Ok(Some(node))
+        })?;
+        self.cache.trim();
+        Ok(result)
+    }
+
+    pub(super) fn read_nodes(&mut self, hashes: &[Hash]) -> Result<Vec<Option<Node>>, String> {
+        let kv = self
+            .kv
+            .as_ref()
+            .ok_or_else(|| "Architecture G ReadNodes requires KV-backed storage mode".to_owned())?;
+        let mut results: Vec<Option<Node>> = Vec::with_capacity(hashes.len());
+        let mut missing_indices: Vec<usize> = Vec::new();
+        let mut missing_hashes: Vec<Hash> = Vec::new();
+        for (index, hash) in hashes.iter().enumerate() {
+            if let Some(node) = self.cache.get_node(hash) {
+                results.push(Some(node));
+            } else {
+                results.push(None);
+                missing_indices.push(index);
+                missing_hashes.push(*hash);
+            }
+        }
+        if !missing_hashes.is_empty() {
+            let fetched = kv.get_nodes_parallel(&missing_hashes)?;
+            for (pos, opt) in missing_indices.into_iter().zip(fetched) {
+                if let Some(node) = opt {
+                    self.cache.insert(node.clone());
+                    results[pos] = Some(node);
+                }
+            }
+            self.cache.trim();
+        }
+        Ok(results)
+    }
+
+    pub(super) fn adopt_root(
+        &mut self,
+        root: Hash,
+        nodes: Vec<Node>,
+        utxos: Vec<(Vec<u8>, Vec<u8>)>,
+        move_marker: bool,
+        staging: bool,
+    ) -> Result<u64, String> {
+        if move_marker && !self.generations.is_empty() {
+            return Err(
+                "Architecture G cannot move durable root while a generation is active".to_owned(),
+            );
+        }
+        let epoch = self
+            .kv_mut()?
+            .adopt_page(root, &nodes, &utxos, move_marker, staging)?;
+        for node in nodes {
+            self.cache.insert(node);
+        }
+        if move_marker {
+            self.marker = Some(root);
+        }
+        self.cache.trim();
+        Ok(epoch)
+    }
+
+    pub(super) fn store_stats(&self) -> Result<StoreStats, String> {
+        self.kv_ref()?.stats()
+    }
+
     pub(super) fn generated_records(
         &mut self,
         id: [u8; 16],
@@ -183,6 +498,16 @@ impl RuntimeOwner {
         let candidate = generation
             .candidate_root
             .ok_or_else(|| "Architecture G generation has not been applied".to_owned())?;
+        if let Some(tree) = generation.working_tree.as_ref() {
+            let (mut new_nodes, _) = tree.extract_delta()?;
+            new_nodes.sort_unstable_by_key(|n| n.hash());
+            let records = new_nodes
+                .iter()
+                .map(encode_node_record)
+                .collect::<Result<Vec<_>, _>>()?;
+            generation.prepared_ids = Some(Vec::new());
+            return Ok((generation.base_root, candidate, records));
+        }
         let arena = generation
             .arena
             .as_ref()
@@ -213,6 +538,10 @@ impl RuntimeOwner {
                 return Err("Architecture G promotion marker is stale".to_owned());
             }
         }
+        if self.kv.is_some() {
+            let (candidate, _) = self.promote_epoch(id, 0)?;
+            return Ok(candidate);
+        }
         let generation = self.generations.remove(&id).unwrap();
         let candidate = generation
             .candidate_root
@@ -240,8 +569,15 @@ impl RuntimeOwner {
         let generated_nodes = self
             .generations
             .values()
-            .filter_map(|generation| generation.arena.as_ref())
-            .map(|arena| arena.nodes.len().saturating_sub(arena.base_count))
+            .map(|generation| {
+                if let Some(arena) = generation.arena.as_ref() {
+                    arena.nodes.len().saturating_sub(arena.base_count)
+                } else if let Some(tree) = generation.working_tree.as_ref() {
+                    tree.slot_count()
+                } else {
+                    0
+                }
+            })
             .sum::<usize>();
         let generated_bytes = self
             .generations

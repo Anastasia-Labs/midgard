@@ -1,17 +1,26 @@
-import { type ChildProcessWithoutNullStreams, spawn } from "node:child_process";
+import {
+  type ChildProcessWithoutNullStreams,
+  execFile,
+  type ExecFileException,
+  spawn,
+} from "node:child_process";
 import { createHash, timingSafeEqual } from "node:crypto";
+import { once } from "node:events";
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
 
 import { midgardBlake2b256 } from "@al-ft/midgard-core/codec/hash";
 
 import {
   encodeNativeMpfRpcFrame,
+  MIN_FRAME_BYTES,
   NativeMpfRpcFrameDecoder,
   toBufferView,
 } from "./codec.js";
 import {
   assertBufferLength,
+  assertNativeMpfHashHex,
   NATIVE_MPF_OWNER_DEFAULT_CAPS,
   NATIVE_MPF_RPC_SCHEMA,
   NativeMpfRequestRefused,
@@ -80,6 +89,27 @@ export const assertPinnedOwnerBinary = async (
   }
 };
 
+const runOwner = promisify(execFile);
+
+export const inspectNativeKvRoot = async (
+  dbPath: string,
+  binaryPath = defaultNativeMpfOwnerBinaryPath(),
+): Promise<string | undefined> => {
+  const result = await runOwner(binaryPath, ["--inspect-root", dbPath], {
+    timeout: 15_000,
+  }).catch((error: ExecFileException) => {
+    if (error.code === 3) return undefined;
+    throw new Error(
+      `Native MPF KV inspect-root failed: ${error.stderr?.trim() || error.message}`,
+      { cause: error },
+    );
+  });
+  if (result === undefined) return undefined;
+  const root = result.stdout.trim();
+  assertNativeMpfHashHex(root, "Native MPF KV inspect-root result");
+  return root;
+};
+
 export class NativeChildRpc {
   private readonly child: ChildProcessWithoutNullStreams;
   private readonly decoder: NativeMpfRpcFrameDecoder;
@@ -97,12 +127,14 @@ export class NativeChildRpc {
     private readonly maxFrameBytes: number,
     private readonly timeoutMs: number,
     onChildSpawnForTests?: (pid: number) => void,
+    dbPath?: string,
   ) {
     this.decoder = new NativeMpfRpcFrameDecoder(
       midgardBlake2b256,
       maxFrameBytes,
     );
-    this.child = spawn(binaryPath, ["--rpc"], {
+    const args = dbPath !== undefined ? ["--rpc", "--db", dbPath] : ["--rpc"];
+    this.child = spawn(binaryPath, args, {
       stdio: ["pipe", "pipe", "pipe"],
     });
     if (this.child.pid !== undefined) onChildSpawnForTests?.(this.child.pid);
@@ -128,12 +160,8 @@ export class NativeChildRpc {
     });
   }
 
-  /**
-   * The child exited cleanly while a Shutdown was pending: it shut down as
-   * asked, and Node may report the exit before it reads the answer. The exit
-   * answers the Shutdown, anything else pending fails, and no failure is
-   * reported. False when no Shutdown is pending.
-   */
+  // Node can deliver a clean exit before ShutdownAck. Resolve that shutdown
+  // and fail other pending requests without reporting a crash.
   private exitedOnShutdown(error: Error): boolean {
     const shutdown = [...this.pending].find(
       ([, pending]) => pending.expected === NativeMpfRpcKind.ShutdownAck,
@@ -178,6 +206,10 @@ export class NativeChildRpc {
     this.failureHandler = handler;
   }
 
+  public get maxPayloadBytes(): number {
+    return this.maxFrameBytes - MIN_FRAME_BYTES;
+  }
+
   public request(
     kind: NativeMpfRpcKind,
     payload: Uint8Array,
@@ -198,19 +230,41 @@ export class NativeChildRpc {
       }, timeoutMs);
       this.pending.set(requestId, { expected, resolve, reject, timer });
       try {
-        this.child.stdin.write(
-          encodeNativeMpfRpcFrame(
-            {
-              schema: NATIVE_MPF_RPC_SCHEMA,
-              kind,
-              requestId,
-              ownerEpoch: zeroEpoch ? ZERO_EPOCH : this.ownerEpoch,
-              payload,
-            },
-            midgardBlake2b256,
-            this.maxFrameBytes,
-          ),
-        );
+        const send = (part: NativeMpfRpcKind, bytes: Uint8Array) =>
+          this.child.stdin.write(
+            encodeNativeMpfRpcFrame(
+              {
+                schema: NATIVE_MPF_RPC_SCHEMA,
+                kind: part,
+                requestId,
+                ownerEpoch: zeroEpoch ? ZERO_EPOCH : this.ownerEpoch,
+                payload: bytes,
+              },
+              midgardBlake2b256,
+              this.maxFrameBytes,
+            ),
+          );
+        // One request and one reply. Enqueue all parts synchronously so another
+        // caller cannot interleave a write before the final AdoptRoot frame.
+        if (
+          kind === NativeMpfRpcKind.AdoptRoot &&
+          payload.byteLength > this.maxPayloadBytes
+        ) {
+          const size = Math.min(
+            this.maxPayloadBytes,
+            NATIVE_MPF_OWNER_DEFAULT_CAPS.maxChunkBytes,
+          );
+          if (
+            size <= 0 ||
+            payload.byteLength > NATIVE_MPF_OWNER_DEFAULT_CAPS.maxGeneratedBytes
+          )
+            throw new Error("Native MPF adoption exceeds owner limits");
+          while (payload.byteLength > size) {
+            send(NativeMpfRpcKind.AdoptRootChunk, payload.subarray(0, size));
+            payload = payload.subarray(size);
+          }
+        }
+        send(kind, payload);
       } catch (error) {
         clearTimeout(timer);
         this.pending.delete(requestId);
@@ -360,6 +414,18 @@ export class NativeChildRpc {
     this.failureHandler?.(error);
   }
 
+  public unref(): void {
+    this.child.unref();
+    for (const stream of [
+      this.child.stdin,
+      this.child.stdout,
+      this.child.stderr,
+    ]) {
+      const candidate = stream as unknown as { unref?: () => void };
+      candidate.unref?.();
+    }
+  }
+
   public async close(): Promise<void> {
     if (this.closed) return;
     await this.request(
@@ -371,6 +437,11 @@ export class NativeChildRpc {
     );
     this.closed = true;
     this.child.stdin.end();
+    // ShutdownAck precedes the final flush and release of the database lock.
+    if (this.child.exitCode === null && this.child.signalCode === null) {
+      this.child.ref();
+      await once(this.child, "exit");
+    }
   }
 }
 
@@ -397,9 +468,10 @@ export const startNativeChild = async ({
     readonly maxFrameBytes: number;
     readonly requestTimeoutMs: number;
     readonly nodeCacheBytes: number;
+    readonly dbPath?: string;
     readonly onChildSpawnForTests?: (pid: number) => void;
   };
-  readonly root: string;
+  readonly root?: string;
 }): Promise<NativeChildRpc> => {
   if (options.skipBinaryHashCheck !== true) {
     await assertPinnedOwnerBinary(options.binaryPath, options.binarySha256);
@@ -410,10 +482,13 @@ export const startNativeChild = async ({
     options.maxFrameBytes,
     options.requestTimeoutMs,
     options.onChildSpawnForTests,
+    options.dbPath,
   );
   try {
     await rpc.handshake(options.nodeCacheBytes);
-    await setChildRoot(rpc, root);
+    if (root !== undefined) {
+      await setChildRoot(rpc, root);
+    }
     return rpc;
   } catch (error) {
     await rpc.close().catch(() => undefined);

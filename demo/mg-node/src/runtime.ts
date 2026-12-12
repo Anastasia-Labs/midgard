@@ -34,10 +34,12 @@ import {
   type SoftFeedSubscriber,
   startMgNodeSoftFeedSubscriber,
 } from "./soft-feed/subscriber.js";
+import type { EdgeStatelessPreCheck } from "./submit/edge-precheck.js";
 import {
   createMultiOperatorSubmitRouter,
   type MultiOperatorSubmitRouter,
   type SequencerEndpoint,
+  type SubmitBatchingOptions,
   type SubmitFetch,
 } from "./submit/router.js";
 
@@ -58,6 +60,7 @@ export type MgNodeRuntimeOptions = Readonly<{
     host?: string;
     port: number;
     trustedProxyPeers?: readonly string[];
+    edgePreCheck?: EdgeStatelessPreCheck | false;
   }>;
   p2p?: Readonly<{
     deploymentFingerprint: string;
@@ -67,12 +70,19 @@ export type MgNodeRuntimeOptions = Readonly<{
     enabled: boolean;
     peers?: readonly string[];
     activeOperatorKey?: () => Promise<string | undefined>;
+    activeOperatorKeySync?: () => string | undefined;
+    activeOperatorKeyTtlMs?: number;
+    maxSoftTxs?: number;
+    maxSoftOutputs?: number;
+    maxSoftBytes?: number;
+    maxQueuedMessages?: number;
   }>;
   submit?: Readonly<{
     endpoints: readonly SequencerEndpoint[];
     activeOperatorKey?: () => Promise<string | undefined>;
     forwardClientIp?: boolean;
     localAddress?: string;
+    batching?: boolean | SubmitBatchingOptions;
     fetch?: SubmitFetch;
   }>;
   /** Optional polling interval in ms (default: 0 = manual `sync()` / event-driven only). */
@@ -104,7 +114,13 @@ const wrapHandlersWithSoftOverlay = (
     },
     onBlockApplied: async (block) => {
       await base.onBlockApplied?.(block);
-      softOverlay.onLandedTipChanged(block.headerHash);
+      softOverlay.rebaseOnLandedBlock({
+        headerHash: block.headerHash,
+        prevHeaderHash: block.prevHeaderHash,
+        txIds: block.txIds,
+        spent: block.spent,
+        producedOutRefs: block.produced,
+      });
     },
     onRollback: async (event) => {
       await base.onRollback?.(event);
@@ -134,6 +150,7 @@ export const startMgNodeRuntime = async (
 
   const ledger = openReplicaLedgerStore({ path: ledgerPath });
   let projection: MgNodeProjectionStore | undefined;
+  let submitRouter: MultiOperatorSubmitRouter | undefined;
   let softOverlay: MgNodeSoftOverlay | undefined;
   let softFeedSubscriber: SoftFeedSubscriber | undefined;
   let httpServer: MgNodeHttpServer | undefined;
@@ -151,7 +168,11 @@ export const startMgNodeRuntime = async (
 
     const softFeedEnabled = options.softFeed?.enabled === true;
     if (softFeedEnabled) {
-      softOverlay = new MgNodeSoftOverlay();
+      softOverlay = new MgNodeSoftOverlay({
+        maxSoftTxs: options.softFeed?.maxSoftTxs,
+        maxSoftOutputs: options.softFeed?.maxSoftOutputs,
+        maxSoftBytes: options.softFeed?.maxSoftBytes,
+      });
     }
 
     const activeOperatorKey =
@@ -189,22 +210,31 @@ export const startMgNodeRuntime = async (
       handlers,
     });
 
-    const submitRouter = createMultiOperatorSubmitRouter({
+    const activeSubmitRouter = createMultiOperatorSubmitRouter({
       endpoints: options.submit?.endpoints ?? [],
       activeOperatorKey: options.submit?.activeOperatorKey,
       forwardClientIp: options.submit?.forwardClientIp,
       localAddress: options.submit?.localAddress,
+      batching: options.submit?.batching,
       fetch: options.submit?.fetch,
     });
+    submitRouter = activeSubmitRouter;
 
     const sync = (): Promise<EagerLandedTipSyncResult> => {
       if (inFlightSync !== undefined) return inFlightSync;
       inFlightSync = driver
         .sync()
         .then(async (result) => {
-          if (softOverlay !== undefined && softOverlay.active) {
-            const opKey = await activeOperatorKey().catch(() => undefined);
-            softOverlay.onOperatorShiftChanged(opKey);
+          if (softOverlay !== undefined) {
+            const opKey =
+              options.softFeed?.activeOperatorKeySync !== undefined
+                ? options.softFeed.activeOperatorKeySync()
+                : await activeOperatorKey().catch(() => undefined);
+            if (softFeedSubscriber !== undefined) {
+              softFeedSubscriber.setActiveOperatorKey(opKey);
+            } else {
+              softOverlay.onOperatorShiftChanged(opKey);
+            }
           }
           return result;
         })
@@ -223,8 +253,9 @@ export const startMgNodeRuntime = async (
         l1Events: options.l1Events,
         l1SlotConfig: options.l1SlotConfig,
         protocolInfo: options.protocolInfo,
-        submitRouter,
+        submitRouter: activeSubmitRouter,
         trustedProxyPeers: options.http.trustedProxyPeers,
+        edgePreCheck: options.http.edgePreCheck,
         readiness: options.readiness,
       });
       httpAddress = await httpServer.listen(
@@ -256,6 +287,9 @@ export const startMgNodeRuntime = async (
         overlay: softOverlay,
         landedTipHeaderHash: () => projection?.tip()?.headerHash,
         activeOperatorKey,
+        activeOperatorKeySync: options.softFeed?.activeOperatorKeySync,
+        activeOperatorKeyTtlMs: options.softFeed?.activeOperatorKeyTtlMs,
+        maxQueuedMessages: options.softFeed?.maxQueuedMessages,
         existingHost: peerServer?.libp2p,
       });
     }
@@ -272,7 +306,7 @@ export const startMgNodeRuntime = async (
       ledger,
       projection,
       driver,
-      submitRouter,
+      submitRouter: activeSubmitRouter,
       ...(softOverlay === undefined ? {} : { softOverlay }),
       ...(softFeedSubscriber === undefined ? {} : { softFeedSubscriber }),
       ...(httpServer === undefined ? {} : { httpServer }),
@@ -287,7 +321,7 @@ export const startMgNodeRuntime = async (
         await softFeedSubscriber?.close();
         softOverlay?.clear();
         await httpServer?.close();
-        await submitRouter.close();
+        await activeSubmitRouter.close();
         await peerServer?.close();
         projection?.close();
         await ledger.close();
@@ -299,6 +333,7 @@ export const startMgNodeRuntime = async (
     await softFeedSubscriber?.close().catch(() => undefined);
     softOverlay?.clear();
     await httpServer?.close().catch(() => undefined);
+    await submitRouter?.close().catch(() => undefined);
     await peerServer?.close().catch(() => undefined);
     projection?.close();
     await ledger.close().catch(() => undefined);

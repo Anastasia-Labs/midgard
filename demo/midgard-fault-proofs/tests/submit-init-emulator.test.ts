@@ -667,8 +667,7 @@ describe("fault-proof emulator integration", () => {
     const events: RemovalEvent[] = [];
     const removeResult = await submitRemovalForFixture(fixture, {
       lucid: instrumentLucidForRemoval({
-        lucid: fixture.proverLucid,
-        contracts: fixture.contracts,
+        fixture,
         events,
       }),
     });
@@ -687,7 +686,7 @@ describe("fault-proof emulator integration", () => {
     expect(eventIndexes(events, "lease.renew")).toHaveLength(0);
     expect(eventIndexes(events, "lease.release")).toHaveLength(0);
     expect(eventIndexes(events, "lease.fail")).toHaveLength(0);
-    expect(eventIndexes(events, "stateQueue.utxosAt")).toHaveLength(1);
+    expect(eventIndexes(events, "stateQueue.root")).toHaveLength(1);
     expect(eventIndexes(events, "awaitTx")).toHaveLength(1);
 
     await expectRemovedFraudProofState(fixture);
@@ -698,8 +697,7 @@ describe("fault-proof emulator integration", () => {
     const events: RemovalEvent[] = [];
     const removeResult = await submitRemovalForFixture(fixture, {
       lucid: instrumentLucidForRemoval({
-        lucid: fixture.proverLucid,
-        contracts: fixture.contracts,
+        fixture,
         events,
       }),
       stateQueueMutationLeaseCoordinator:
@@ -729,7 +727,7 @@ describe("fault-proof emulator integration", () => {
       "OperatorAlreadySlashed",
     ]);
 
-    expect(eventIndexes(events, "stateQueue.utxosAt")).toHaveLength(4);
+    expect(eventIndexes(events, "stateQueue.root")).toHaveLength(4);
     expect(eventIndexes(events, "lease.renew")).toHaveLength(6);
     expect(eventIndexes(events, "awaitTx")).toHaveLength(3);
     expect(eventIndexes(events, "lease.release")).toHaveLength(1);

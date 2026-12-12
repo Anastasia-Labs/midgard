@@ -30,6 +30,7 @@ import {
   findAnchorNodeForKey,
   findNodeByKey,
   nodeKeyHex,
+  type OperatorDirectoryCoreSnapshot,
   type OperatorDirectorySnapshot,
   schedulerCurrentOperator,
 } from "./directory.js";
@@ -85,7 +86,7 @@ export const deriveRetireOperatorWitnesses = ({
   validTo,
   schedulerSpendingScriptRef,
 }: {
-  readonly snapshot: OperatorDirectorySnapshot;
+  readonly snapshot: OperatorDirectoryCoreSnapshot;
   readonly contracts: Pick<
     MidgardValidators,
     "activeOperators" | "retiredOperators"

@@ -36,9 +36,11 @@ export {
   queueElementOf,
   readConfirmedMmrLeafByHeaderIn,
   readConfirmedMmrLeavesIn,
+  readConfirmedMmrPeaksIn,
   readStateQueueBoundaryIn,
   readStateQueueCommitPacingIn,
   readStateQueueHeaderOutRefIn,
+  readStateQueueInspectSummaryIn,
   readStateQueueNodeDatumIn,
   readStateQueueOutlineIn,
   readStateQueuePageIn,
@@ -47,12 +49,14 @@ export {
   type StateQueueHeaderOutRefRead,
   stateQueueHistoryIn,
   type StateQueueHistoryRead,
+  type StateQueueInspectSummaryRead,
   type StateQueuePageRead,
   walkLandedStateQueue,
 } from "./landed.js";
 export { stateQueueProjection } from "./projection.js";
 export {
   CONFIRMED_MMR_LEAVES_TABLE,
+  CONFIRMED_MMR_PEAKS_TABLE,
   STATE_QUEUE_HEALTH_TABLE,
   STATE_QUEUE_OUTPUTS_TABLE,
   STATE_QUEUE_TABLES,

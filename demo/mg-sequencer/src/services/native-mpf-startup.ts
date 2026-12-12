@@ -1,9 +1,12 @@
+import { existsSync } from "node:fs";
+
+import { openNativeKvLedgerStore } from "@al-ft/midgard-fault-proofs/ledger-store/native-kv";
+import { assertPinnedOwnerBinary } from "@al-ft/midgard-mpf-native";
 import { SqlClient } from "@effect/sql";
 import { Effect, Exit, Option, Ref } from "effect";
 
 import { PendingBlockFinalizationsDB } from "../database/index.js";
 import { readLedgerOutputs } from "../landed-blocks/ledger-outputs.js";
-import { ROOT_KEY } from "../mpf/store-primitives.js";
 import type { NodeConfigDep } from "./config.js";
 import type { Database } from "./database.js";
 import { withFollowerWrite } from "./follower-write-gate.js";
@@ -76,6 +79,14 @@ export const initializeArchitectureGOwner = <R = never>(
 > =>
   Effect.gen(function* () {
     yield* requirePinnedNativeOwnerBinary(nodeConfig);
+    yield* Effect.tryPromise({
+      try: () =>
+        assertPinnedOwnerBinary(
+          nodeConfig.MPF_NATIVE_OWNER_BINARY_PATH,
+          nodeConfig.MPF_NATIVE_OWNER_BINARY_SHA256,
+        ),
+      catch: (cause) => cause,
+    });
 
     const writeSql = <A, E, R>(work: Effect.Effect<A, E, R>) =>
       withFollowerWrite(
@@ -91,19 +102,18 @@ export const initializeArchitectureGOwner = <R = never>(
       SELECT root_hex FROM mpf_engine_state
       WHERE store_name = 'ledger' AND root_hex IS NOT NULL`;
     const alreadyInitialized = initializedStores.length === 1;
-    const initializeLedger = ({ level, store }: NativeOwnerLedger) =>
+    const initializeLedger = (ledger: NativeOwnerLedger) =>
       Effect.gen(function* () {
         if (alreadyInitialized) {
-          const marker = yield* Effect.tryPromise({
-            try: () => level.get(ROOT_KEY),
-            catch: (cause) => cause,
-          });
-          if (marker === undefined)
+          if (!existsSync(ledger.dbPath)) {
             return yield* Effect.fail(
               new Error(
                 "Initialized native ledger is missing its durable root marker; recovery is required",
               ),
             );
+          }
+          // `ProductionNativeMpfOwnerService.create` opens the KV store once
+          // and enforces that `stats.durableRoot` is present and valid.
           return;
         }
         // No stamp: the ledger at the landed queue's confirmed header is
@@ -113,25 +123,42 @@ export const initializeArchitectureGOwner = <R = never>(
           contracts.stateQueue,
           "the ledger take-in",
         );
-        yield* takeInLedger({
-          store,
-          anchor: yield* ledgerAnchorOf(queue),
-          peers: Effect.flatMap(
-            Effect.serviceOption(LedgerSnapshotPeers),
-            (given) =>
-              Option.isSome(given)
-                ? Effect.succeed(given.value)
-                : configuredLedgerSnapshotPeers(nodeConfig, {
-                    deploymentFingerprint: contracts.hubOracle.policyId,
-                  }),
-          ),
-          write: writeSql,
-        });
+        const anchor = yield* ledgerAnchorOf(queue);
+        const peers = Effect.flatMap(
+          Effect.serviceOption(LedgerSnapshotPeers),
+          (given) =>
+            Option.isSome(given)
+              ? Effect.succeed(given.value)
+              : configuredLedgerSnapshotPeers(nodeConfig, {
+                  deploymentFingerprint: contracts.hubOracle.policyId,
+                }),
+        );
+        yield* Effect.acquireUseRelease(
+          Effect.try({
+            try: () =>
+              openNativeKvLedgerStore({
+                path: ledger.dbPath,
+                readOutputs: ledger.readOutputs,
+                binaryPath: nodeConfig.MPF_NATIVE_OWNER_BINARY_PATH,
+                binarySha256: nodeConfig.MPF_NATIVE_OWNER_BINARY_SHA256,
+              }),
+            catch: (cause) => cause,
+          }),
+          (handle) =>
+            takeInLedger({
+              store: handle.store,
+              anchor,
+              peers,
+              write: writeSql,
+            }),
+          (handle) =>
+            Effect.promise(() => handle.close().catch(() => undefined)),
+        );
       });
 
     return yield* Effect.uninterruptibleMask((restore) =>
       Effect.gen(function* () {
-        // The ledger's one LevelDB handle and store; the owner takes them over.
+        // The ledger's Rust binary KV store; the owner takes it over.
         const ledger = yield* Effect.tryPromise({
           try: () =>
             openNativeOwnerLedger(nodeConfig.LEDGER_MPF_DB_PATH, (outRefs) =>
@@ -147,15 +174,7 @@ export const initializeArchitectureGOwner = <R = never>(
             ),
           catch: (cause) => cause,
         });
-        yield* restore(initializeLedger(ledger)).pipe(
-          Effect.onExit((exit) =>
-            Exit.isFailure(exit)
-              ? Effect.promise(() =>
-                  ledger.level.close().catch(() => undefined),
-                )
-              : Effect.void,
-          ),
-        );
+        yield* restore(initializeLedger(ledger));
         const owner = yield* Effect.tryPromise({
           try: () =>
             ProductionNativeMpfOwnerService.create(ledger, {

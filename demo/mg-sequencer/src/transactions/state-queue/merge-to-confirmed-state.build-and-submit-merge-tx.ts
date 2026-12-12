@@ -11,7 +11,7 @@ import {
   journaledIntent,
   openPlan,
 } from "../../services/intent-journal.js";
-import { readConfirmedMmrLeaves } from "../../services/landed-state-queue.js";
+import { readConfirmedMmrPeaks } from "../../services/landed-state-queue.js";
 import {
   fetchReferenceScriptUtxosProgram,
   referenceScriptByName,
@@ -233,23 +233,23 @@ export const buildAndSubmitMergeTx = (
           firstHeader.forcedTransactionsRoot,
         )
       ) {
-        const mmrLeaves =
+        const mmrPeakState =
           confirmedState.eventBlocksCount === 0n
-            ? []
-            : yield* readConfirmedMmrLeaves();
+            ? SDK.EMPTY_MMR_PEAK_STATE
+            : yield* readConfirmedMmrPeaks();
         const { witness, currentRoot: localMmrRoot } =
-          SDK.buildMmrAppendWitnessWithRoot(mmrLeaves);
+          SDK.buildMmrAppendWitnessFromPeaks(mmrPeakState);
         if (
-          BigInt(mmrLeaves.length) !== confirmedState.eventBlocksCount ||
+          mmrPeakState.eventBlocksCount !== confirmedState.eventBlocksCount ||
           localMmrRoot !== confirmedState.mmrRoot.toLowerCase()
         ) {
           return yield* Effect.fail(
             new SDK.StateQueueError({
               message:
-                "Local confirmed MMR leaf history does not match on-chain ConfirmedState",
+                "Local confirmed MMR peak state does not match on-chain ConfirmedState",
               cause: {
                 expectedCount: confirmedState.eventBlocksCount.toString(),
-                localCount: mmrLeaves.length,
+                localCount: mmrPeakState.eventBlocksCount.toString(),
                 expectedRoot: confirmedState.mmrRoot,
                 localRoot: localMmrRoot,
               },

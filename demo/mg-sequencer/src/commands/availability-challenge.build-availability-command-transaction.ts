@@ -67,34 +67,24 @@ export const buildAvailabilityCommandTransaction = async (
       collateralPercentage: protocol.collateralPercentage,
       collateral,
     });
-  const liveQueue =
+  let tailWalk: SDKStateQueue.StateQueueTailWalkResult | undefined;
+  if (
     action === "open" ||
     action === "timeout" ||
     action === "prune" ||
     action === "remove"
-      ? await SDKStateQueue.fetchSortedStateQueueUTxOs(lucid, {
-          stateQueueAddress:
-            deployment.contracts.stateQueue.spendingScriptAddress,
-          stateQueuePolicyId: deployment.contracts.stateQueue.policyId,
-        })
-      : undefined;
-  if (
-    liveQueue !== undefined &&
-    (action === "open" ||
-      action === "timeout" ||
-      action === "prune" ||
-      action === "remove")
   ) {
     const queue = required(snapshot.queue, "the authenticated queue header");
-    const targetIndex = liveQueue.findIndex(
-      ({ utxo }) =>
-        utxo.txHash === queue.utxo.txHash &&
-        utxo.outputIndex === queue.utxo.outputIndex,
+    tailWalk = await SDKStateQueue.walkStateQueueToTailFromNode(
+      lucid,
+      {
+        stateQueueAddress:
+          deployment.contracts.stateQueue.spendingScriptAddress,
+        stateQueuePolicyId: deployment.contracts.stateQueue.policyId,
+      },
+      queue,
+      snapshot.descendant,
     );
-    if (targetIndex < 1)
-      throw new Error(
-        "Availability capital check cannot find the current challenged queue header",
-      );
     const walletAddress = await lucid.wallet().address();
     const queueTopUpLovelace =
       action === "open"
@@ -103,7 +93,7 @@ export const buildAvailabilityCommandTransaction = async (
     assertAvailabilityCommandRemovalCapital({
       action,
       parameters: p,
-      remainingRemovalSteps: liveQueue.length - targetIndex,
+      remainingRemovalSteps: tailWalk.nodesFromStartToTail,
       minimumChangeLovelace: availabilityCommandMinimumChangeLovelace(
         protocol.coinsPerUtxoByte,
         walletAddress,
@@ -324,7 +314,7 @@ export const buildAvailabilityCommandTransaction = async (
           required(lucid.config().network, "the Lucid network"),
           actor,
         ),
-        fundingQueueTailRefInput: liveQueue?.at(-1)?.utxo,
+        fundingQueueTailRefInput: tailWalk?.tail.utxo,
         record: challengeRecord(),
         terminal: terminal(),
         pool: required(snapshot.pool, "the authenticated DA bond pool"),

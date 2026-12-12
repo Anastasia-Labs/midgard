@@ -1,7 +1,7 @@
 /**
  * Keeping a statement under the bind-parameter limit. postgres.js refuses a
  * statement with 65,534 or more parameters, and one block holds more ids and
- * rows than that: up to 10,000 transactions and 40,000 ledger operations.
+ * rows than that: up to 150,000 transactions and 600,000 ledger operations.
  */
 import type { SqlClient } from "@effect/sql";
 import type { PgClient } from "@effect/sql-pg/PgClient";

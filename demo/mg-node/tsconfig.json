@@ -24,6 +24,12 @@
     "rootDir": ".",
     "baseUrl": "."
   },
-  "include": ["src", "tests", "vitest.config.ts"],
+  "include": [
+    "src",
+    "tests",
+    "bench",
+    "vitest.config.ts",
+    "vitest.bench.config.ts"
+  ],
   "exclude": ["node_modules", "dist"]
 }

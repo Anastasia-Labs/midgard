@@ -73,6 +73,10 @@
       "midgard-source": "./src/ledger-store/index.ts",
       "import": "./dist/ledger-store/index.js"
     },
+    "./ledger-store/native-kv": {
+      "midgard-source": "./src/ledger-store/native-kv.ts",
+      "import": "./dist/ledger-store/native-kv.js"
+    },
     "./ledger-store/sqlite": {
       "midgard-source": "./src/ledger-store/sqlite.ts",
       "import": "./dist/ledger-store/sqlite.js"
@@ -578,6 +582,7 @@
             "src/l2-tx-mistag/index.ts",
             "src/ledger-at.ts",
             "src/ledger-store/index.ts",
+            "src/ledger-store/native-kv.ts",
             "src/ledger-store/sqlite.ts",
             "src/ledger-output-proof-plan.ts",
             "src/local-fault-bound.ts",
@@ -690,6 +695,10 @@
         {
           "kind": "build",
           "package": "@al-ft/midgard-core"
+        },
+        {
+          "kind": "native",
+          "package": "@al-ft/midgard-mpf-native"
         },
         {
           "kind": "blueprint"

@@ -1,6 +1,6 @@
 import "./helpers/follower-emulator-installed.js";
 
-import { Level } from "level";
+import { NativeKvClient } from "@al-ft/midgard-mpf-native";
 import { describe, expect, it, vi } from "vitest";
 
 import {
@@ -8,7 +8,6 @@ import {
   STATE_RECONCILIATION_CHECK_IDS,
 } from "../src/commands/state-reconciliation.compares.js";
 import { stateReconciliationProgram } from "../src/commands/state-reconciliation.state-reconciliation-program.js";
-import { ROOT_KEY } from "../src/mpf/store-primitives.js";
 import {
   advanceEmulatorPastLatestBlockEndTime,
   advanceEmulatorPastUnixTime,
@@ -110,25 +109,23 @@ const withNativeRootMarker = async <A>(
   run: () => Promise<A>,
 ): Promise<A> => {
   const path = process.env.LEDGER_MPF_DB_PATH!;
-  const open = async () => {
-    const db = new Level<string, unknown>(path, {
-      valueEncoding: "json",
-      createIfMissing: false,
+  const open = () =>
+    NativeKvClient.open({
+      dbPath: path,
+      nodeCacheBytes: 4 * 1024 * 1024,
     });
-    await db.open();
-    return db;
-  };
-  const db = await open();
-  const original = await db.get(ROOT_KEY);
-  await db.put(ROOT_KEY, root);
-  await db.close();
+  const kv = await open();
+  const original = await kv.getMeta("durable_root");
+  await kv.setMeta("durable_root", Buffer.from(root, "hex"));
+  await kv.close();
   try {
     return await run();
   } finally {
-    const restoreDb = await open();
-    if (original === undefined) await restoreDb.del(ROOT_KEY);
-    else await restoreDb.put(ROOT_KEY, original);
-    await restoreDb.close();
+    const restoreKv = await open();
+    if (original !== undefined) {
+      await restoreKv.setMeta("durable_root", original);
+    }
+    await restoreKv.close();
   }
 };
 

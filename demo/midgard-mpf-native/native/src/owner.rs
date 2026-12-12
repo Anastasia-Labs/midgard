@@ -3,6 +3,7 @@ use std::{
     fs::{self, File},
     io::{Read, Write},
     mem::size_of,
+    path::PathBuf,
     time::Instant,
 };
 
@@ -10,6 +11,7 @@ use super::*;
 use crate::rpc::{read_frame, write_frame, RpcFrame, RpcKind, RPC_MAX_CHUNK_BYTES, RPC_SCHEMA};
 
 mod node_cache;
+pub(crate) use node_cache::NodeCache;
 use node_cache::*;
 mod records;
 use records::*;
@@ -42,7 +44,33 @@ pub(super) fn rss_and_hwm_kib() -> (u64, u64) {
     (rss, hwm)
 }
 
+// Reassemble one authenticated request before dispatch. No partial adoption
+// reaches the store, including when the caller disconnects between frames.
+fn read_adoption(reader: &mut impl Read, mut request: RpcFrame) -> Result<RpcFrame, String> {
+    // Same generation byte budget as the native client.
+    const MAX_GENERATED_BYTES: usize = 1024 * 1024 * 1024;
+    loop {
+        let next = read_frame(reader)?.ok_or("Truncated MPF adoption")?;
+        if next.request_id != request.request_id
+            || next.owner_epoch != request.owner_epoch
+            || !matches!(next.kind, RpcKind::AdoptRootChunk | RpcKind::AdoptRoot)
+            || request.payload.len() + next.payload.len() > MAX_GENERATED_BYTES
+        {
+            return Err("Invalid MPF adoption continuation".into());
+        }
+        request.payload.extend_from_slice(&next.payload);
+        if next.kind == RpcKind::AdoptRoot {
+            request.kind = next.kind;
+            return Ok(request);
+        }
+    }
+}
+
 pub fn run_owner_rpc() -> Result<(), String> {
+    run_owner_rpc_with_db(None)
+}
+
+pub fn run_owner_rpc_with_db(db_path: Option<PathBuf>) -> Result<(), String> {
     let mut epoch = [0u8; 16];
     File::open("/dev/urandom")
         .and_then(|mut file| file.read_exact(&mut epoch))
@@ -51,7 +79,7 @@ pub fn run_owner_rpc() -> Result<(), String> {
     let stdout = std::io::stdout();
     let mut reader = stdin.lock();
     let mut writer = stdout.lock();
-    let mut owner = RuntimeOwner::new(epoch);
+    let mut owner = RuntimeOwner::new_with_db_path(epoch, db_path);
     let mut last_request_id = 0u64;
     let mut handshaken = false;
     while let Some(frame) = read_frame(&mut reader)? {
@@ -69,14 +97,25 @@ pub fn run_owner_rpc() -> Result<(), String> {
         } else if frame.owner_epoch != owner.epoch {
             return Err("Native MPF RPC owner epoch mismatch".to_owned());
         }
+        let frame = if frame.kind == RpcKind::AdoptRootChunk {
+            read_adoption(&mut reader, frame)?
+        } else {
+            frame
+        };
         let request_id = frame.request_id;
+        // Until HelloAck the client only knows the zero epoch. Report open
+        // errors on the request epoch so the caller sees the storage error.
+        let request_epoch = frame.owner_epoch;
         match handle_rpc_frame(&mut owner, &mut writer, frame) {
             Ok(true) => {}
-            Ok(false) => return Ok(()),
+            Ok(false) => {
+                owner.flush_kv();
+                return Ok(());
+            }
             Err(error) => {
                 send_rpc(
                     &mut writer,
-                    owner.epoch,
+                    request_epoch,
                     request_id,
                     RpcKind::Error,
                     error.as_bytes().to_vec(),
@@ -84,6 +123,7 @@ pub fn run_owner_rpc() -> Result<(), String> {
             }
         }
     }
+    owner.flush_kv();
     Ok(())
 }
 

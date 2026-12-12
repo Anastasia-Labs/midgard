@@ -1,8 +1,9 @@
 use std::collections::hash_map::Entry;
 
 use super::*;
+use crate::fast_hash::FastHashMap;
 
-pub(super) struct CachedNode {
+pub(crate) struct CachedNode {
     prefix: Box<[u8]>,
     body: CachedBody,
 }
@@ -72,7 +73,7 @@ impl CachedNode {
         }
     }
 
-    fn to_node(&self, hash: Hash) -> Node {
+    pub(crate) fn to_node(&self, hash: Hash) -> Node {
         let prefix = self.prefix.to_vec();
         match &self.body {
             CachedBody::Leaf { key, value } => Node::Leaf {
@@ -91,9 +92,22 @@ impl CachedNode {
         }
     }
 
+    #[inline]
+    pub(crate) fn prefix_slice(&self) -> &[u8] {
+        &self.prefix
+    }
+
+    #[inline]
+    pub(crate) fn branch_children(&self) -> Option<[Option<Hash>; 16]> {
+        match &self.body {
+            CachedBody::Leaf { .. } => None,
+            CachedBody::Branch(branch) => Some(branch.children()),
+        }
+    }
+
     // A branch's size comes from the store and is not bound by its hash. A
     // wrong size can only stop the arena at a node it was not given.
-    fn subtree_size(&self) -> u64 {
+    pub(crate) fn subtree_size(&self) -> u64 {
         match &self.body {
             CachedBody::Leaf { .. } => 1,
             CachedBody::Branch(branch) => branch.size,
@@ -140,40 +154,116 @@ struct Walk<'a> {
 // Trie nodes keyed by content hash, so an entry is never stale whatever the
 // durable root. Two generations approximate least-recently-used: a hit in
 // `old` moves to `young`, and a trim over budget drops `old`.
-pub(super) struct NodeCache {
-    young: HashMap<Hash, CachedNode>,
-    old: HashMap<Hash, CachedNode>,
+pub(crate) struct NodeCache {
+    young: FastHashMap<Hash, CachedNode>,
+    old: FastHashMap<Hash, CachedNode>,
     young_bytes: usize,
     old_bytes: usize,
     budget: usize,
 }
 
 impl NodeCache {
-    pub(super) fn new(budget: usize) -> Self {
+    pub(crate) fn new(budget: usize) -> Self {
         Self {
-            young: HashMap::new(),
-            old: HashMap::new(),
+            young: FastHashMap::default(),
+            old: FastHashMap::default(),
             young_bytes: 0,
             old_bytes: 0,
             budget,
         }
     }
 
-    pub(super) fn set_budget(&mut self, budget: usize) {
+    pub(crate) fn set_budget(&mut self, budget: usize) {
         self.budget = budget;
     }
 
-    pub(super) fn len(&self) -> usize {
+    pub(crate) fn len(&self) -> usize {
         self.young.len() + self.old.len()
     }
 
-    pub(super) fn bytes(&self) -> usize {
+    pub(crate) fn bytes(&self) -> usize {
         self.young_bytes + self.old_bytes
+    }
+
+    #[inline]
+    pub(crate) fn contains_hash(&self, hash: &Hash) -> bool {
+        self.young.contains_key(hash) || self.old.contains_key(hash)
     }
 
     #[cfg(test)]
     pub(super) fn contains(&self, hash: &Hash) -> bool {
-        self.young.contains_key(hash) || self.old.contains_key(hash)
+        self.contains_hash(hash)
+    }
+
+    /// Lock-free read-only lookup for parallel Rayon workers.
+    #[inline]
+    pub(crate) fn peek(&self, hash: &Hash) -> Option<&CachedNode> {
+        self.young.get(hash).or_else(|| self.old.get(hash))
+    }
+
+    #[inline]
+    pub(crate) fn peek_node(&self, hash: &Hash) -> Option<Node> {
+        self.peek(hash).map(|cached| cached.to_node(*hash))
+    }
+
+    pub(crate) fn get_node(&mut self, hash: &Hash) -> Option<Node> {
+        self.touch(hash).map(|cached| cached.to_node(*hash))
+    }
+
+    pub(crate) fn reserve_young(&mut self, additional: usize) {
+        self.young.reserve(additional);
+    }
+
+    pub(crate) fn remove(&mut self, hash: &Hash) {
+        if let Some(node) = self.young.remove(hash) {
+            self.young_bytes -= entry_bytes(&node);
+        }
+        if let Some(node) = self.old.remove(hash) {
+            self.old_bytes -= entry_bytes(&node);
+        }
+    }
+
+    pub(crate) fn insert_many(&mut self, nodes: Vec<Node>) {
+        if nodes.is_empty() {
+            return;
+        }
+        self.insert_parts(vec![nodes]);
+    }
+
+    pub(crate) fn insert_parts(&mut self, parts: Vec<Vec<Node>>) {
+        let count = parts.iter().map(Vec::len).sum::<usize>();
+        if count >= 512 {
+            use rayon::prelude::*;
+            let built: Vec<(Hash, CachedNode, usize)> = parts
+                .into_par_iter()
+                .flatten()
+                .map(|node| {
+                    let hash = node.hash();
+                    let cached = CachedNode::from_node(node);
+                    let bytes = entry_bytes(&cached);
+                    (hash, cached, bytes)
+                })
+                .collect();
+            self.young.reserve(built.len());
+            let has_old = !self.old.is_empty();
+            for (hash, cached, bytes) in built {
+                let Entry::Vacant(slot) = self.young.entry(hash) else {
+                    continue;
+                };
+                if has_old {
+                    if let Some(old_node) = self.old.remove(&hash) {
+                        self.old_bytes -= entry_bytes(&old_node);
+                    }
+                }
+                self.young_bytes += bytes;
+                slot.insert(cached);
+            }
+            return;
+        }
+        self.young.reserve(count);
+        for node in parts.into_iter().flatten() {
+            self.insert(node);
+        }
     }
 
     fn touch(&mut self, hash: &Hash) -> Option<&CachedNode> {
@@ -190,7 +280,7 @@ impl NodeCache {
     }
 
     // The caller has authenticated the node against its hash.
-    pub(super) fn insert(&mut self, node: Node) {
+    pub(crate) fn insert(&mut self, node: Node) {
         let hash = node.hash();
         if self.touch(&hash).is_some() {
             return;
@@ -202,11 +292,14 @@ impl NodeCache {
 
     // Never call this between the NeedNodes rounds of one apply: with a
     // small budget it would drop what the last round fetched, forever.
-    pub(super) fn trim(&mut self) {
+    pub(crate) fn trim(&mut self) {
         if self.bytes() <= self.budget {
             return;
         }
-        self.old = std::mem::take(&mut self.young);
+        let dropped_old = std::mem::replace(&mut self.old, std::mem::take(&mut self.young));
+        if !dropped_old.is_empty() {
+            rayon::spawn(move || drop(dropped_old));
+        }
         self.old_bytes = std::mem::take(&mut self.young_bytes);
         // One generation alone over budget loses arbitrary entries.
         let mut excess = self.old_bytes.saturating_sub(self.budget);
@@ -221,10 +314,10 @@ impl NodeCache {
             false
         });
         if removed > 0 {
-            // The table keeps its capacity otherwise, which the estimate
-            // does not count.
-            self.old.shrink_to_fit();
             self.old_bytes -= removed;
+            if self.old.capacity() > self.old.len().saturating_mul(2).max(1024) {
+                self.old.shrink_to_fit();
+            }
         }
     }
 

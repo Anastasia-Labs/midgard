@@ -57,17 +57,131 @@ const nodeHostBuiltins = (): NodeHostBuiltins | undefined => {
 export const PINNED_UPLC_SEMANTICS_DIGEST =
   "4bb8c1b89842447eeeec7886667322a0b673ee21dedebe43ab686688bc9aaecf";
 
+export type NativeValidationAddon = {
+  readonly nativeValidationInfo: () => string;
+  readonly verifyEd25519Native: (
+    vkey: Uint8Array,
+    message: Uint8Array,
+    signature: Uint8Array,
+  ) => boolean;
+  readonly extractBatchOutRefs: (packedTxs: Uint8Array) => Buffer;
+  readonly extractBatchOutRefsAsync: (packedTxs: Uint8Array) => Promise<Buffer>;
+  readonly checkBatchStateless: (
+    packedTxs: Uint8Array,
+    params: {
+      readonly expectedNetworkId: number;
+      readonly minFeeA: bigint;
+      readonly minFeeB: bigint;
+      readonly skipConsensusCheck?: boolean;
+      readonly includeOutrefs?: boolean;
+    },
+  ) => Buffer;
+  readonly checkBatchStatelessAsync: (
+    packedTxs: Uint8Array,
+    params: {
+      readonly expectedNetworkId: number;
+      readonly minFeeA: bigint;
+      readonly minFeeB: bigint;
+      readonly skipConsensusCheck?: boolean;
+      readonly includeOutrefs?: boolean;
+    },
+  ) => Promise<Buffer>;
+  readonly validateBatchStateful: (
+    packedTxs: Uint8Array,
+    utxoSnapshot: Uint8Array,
+    params: {
+      readonly expectedNetworkId: number;
+      readonly minFeeA: bigint;
+      readonly minFeeB: bigint;
+      readonly nowCardanoSlotNo: bigint;
+      readonly zeroTime: bigint;
+      readonly zeroSlot: bigint;
+      readonly slotLength: bigint;
+      readonly coinsPerUtxoByte?: bigint;
+      readonly enforceScriptBudget?: boolean;
+      readonly skipConsensusCheck?: boolean;
+      readonly includeDeltas?: boolean;
+    },
+  ) => Buffer;
+  readonly validateBatchStatefulAsync: (
+    packedTxs: Uint8Array,
+    utxoSnapshot: Uint8Array,
+    params: {
+      readonly expectedNetworkId: number;
+      readonly minFeeA: bigint;
+      readonly minFeeB: bigint;
+      readonly nowCardanoSlotNo: bigint;
+      readonly zeroTime: bigint;
+      readonly zeroSlot: bigint;
+      readonly slotLength: bigint;
+      readonly coinsPerUtxoByte?: bigint;
+      readonly enforceScriptBudget?: boolean;
+      readonly skipConsensusCheck?: boolean;
+      readonly includeDeltas?: boolean;
+    },
+  ) => Promise<Buffer>;
+  readonly replayBlockNative: (
+    orderedEvents: Uint8Array,
+    preStateUtxos: Uint8Array,
+    params: {
+      readonly expectedNetworkId: number;
+      readonly minFeeA: bigint;
+      readonly minFeeB: bigint;
+      readonly nowCardanoSlotNo: bigint;
+      readonly zeroTime: bigint;
+      readonly zeroSlot: bigint;
+      readonly slotLength: bigint;
+      readonly coinsPerUtxoByte?: bigint;
+      readonly enforceScriptBudget?: boolean;
+      readonly skipConsensusCheck?: boolean;
+      readonly includeNetDeltas?: boolean;
+      readonly includeStepDeltas?: boolean;
+      readonly failFastOnNormalReject?: boolean;
+    },
+  ) => Buffer;
+  readonly replayBlockNativeAsync: (
+    orderedEvents: Uint8Array,
+    preStateUtxos: Uint8Array,
+    params: {
+      readonly expectedNetworkId: number;
+      readonly minFeeA: bigint;
+      readonly minFeeB: bigint;
+      readonly nowCardanoSlotNo: bigint;
+      readonly zeroTime: bigint;
+      readonly zeroSlot: bigint;
+      readonly slotLength: bigint;
+      readonly coinsPerUtxoByte?: bigint;
+      readonly enforceScriptBudget?: boolean;
+      readonly skipConsensusCheck?: boolean;
+      readonly includeNetDeltas?: boolean;
+      readonly includeStepDeltas?: boolean;
+      readonly failFastOnNormalReject?: boolean;
+    },
+  ) => Promise<Buffer>;
+};
+
 type NativeUplcAddon = {
   readonly eval_program_raw?: unknown;
   readonly eval_program_raw_async?: unknown;
   readonly eval_tx_redeemers_async?: unknown;
   readonly uplc_build_info?: unknown;
+  readonly nativeValidationInfo?: unknown;
+  readonly verifyEd25519Native?: unknown;
+  readonly extractBatchOutRefs?: unknown;
+  readonly extractBatchOutRefsAsync?: unknown;
+  readonly checkBatchStateless?: unknown;
+  readonly checkBatchStatelessAsync?: unknown;
+  readonly validateBatchStateful?: unknown;
+  readonly validateBatchStatefulAsync?: unknown;
+  readonly replayBlockNative?: unknown;
+  readonly replayBlockNativeAsync?: unknown;
 };
 
 type VerifiedNativeUplcAddon = {
   readonly sync: MidgardUplcEvalProgram;
   readonly async: MidgardUplcEvalProgramAsync;
   readonly batchAsync: MidgardUplcEvalTxRedeemersAsync;
+  readonly batchValidator?: NativeValidationAddon;
 };
 
 type UplcBuildInfo = {
@@ -135,11 +249,25 @@ const verifyAddon = (
       `Native UPLC addon at ${addonPath} failed PV11 semantics verification (digest=${String(info.semanticsDigest)}, selfTest=${JSON.stringify(info.selfTest)})`,
     );
   }
+  const hasBatchValidator =
+    typeof addon.nativeValidationInfo === "function" &&
+    typeof addon.verifyEd25519Native === "function" &&
+    typeof addon.extractBatchOutRefs === "function" &&
+    typeof addon.extractBatchOutRefsAsync === "function" &&
+    typeof addon.checkBatchStateless === "function" &&
+    typeof addon.checkBatchStatelessAsync === "function" &&
+    typeof addon.validateBatchStateful === "function" &&
+    typeof addon.validateBatchStatefulAsync === "function" &&
+    typeof addon.replayBlockNative === "function" &&
+    typeof addon.replayBlockNativeAsync === "function";
   return {
     sync: addon.eval_program_raw as MidgardUplcEvalProgram,
     async: addon.eval_program_raw_async as MidgardUplcEvalProgramAsync,
     batchAsync:
       addon.eval_tx_redeemers_async as MidgardUplcEvalTxRedeemersAsync,
+    batchValidator: hasBatchValidator
+      ? (addon as unknown as NativeValidationAddon)
+      : undefined,
   };
 };
 
@@ -235,6 +363,10 @@ export const resolveNativeUplcAsyncEvaluator = ():
 export const resolveNativeUplcTxBatchEvaluator = ():
   | MidgardUplcEvalTxRedeemersAsync
   | undefined => resolveConfiguredNativeAddon()?.batchAsync;
+
+export const resolveNativeValidationAddon = ():
+  | NativeValidationAddon
+  | undefined => resolveConfiguredNativeAddon()?.batchValidator;
 
 /**
  * Resolves the active `eval_program_raw` backend according to

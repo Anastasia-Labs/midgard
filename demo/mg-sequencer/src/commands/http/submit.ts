@@ -46,7 +46,13 @@ import {
   recordSubmitLatency,
   recordSubmitRefusal,
 } from "./submission-metrics.js";
+import {
+  createSubmitBatchHandler,
+  isSubmitBatchRequest,
+} from "./submit-batch.js";
 import type { CheckedSubmittedTx } from "./transaction-admission.js";
+
+export { isSubmitBatchRequest } from "./submit-batch.js";
 
 /**
  * A full submission queue answers 503 with this Retry-After, about one
@@ -73,10 +79,12 @@ export type SubmitRequestHandler = (
   response: ServerResponse,
 ) => void;
 
-/** Whether the raw handler answers `request`. */
+/** Whether the raw handler answers `request` (`/submit` or `/submit/batch`). */
 export const isSubmitRequest = (request: IncomingMessage): boolean =>
-  request.method === "POST" &&
-  (request.url === "/submit" || request.url?.startsWith("/submit?") === true);
+  (request.method === "POST" &&
+    (request.url === "/submit" ||
+      request.url?.startsWith("/submit?") === true)) ||
+  isSubmitBatchRequest(request);
 
 type Answer = {
   readonly status: number;
@@ -206,8 +214,22 @@ export const makeSubmitRequestHandler = <R>({
     const logFailure = createRefusalLogSampler((line) =>
       runSync(Effect.logError(line)),
     );
+    const batchHandler = createSubmitBatchHandler({
+      config,
+      controller,
+      checkPool,
+      admitChecked,
+      admissionRefusal,
+      retryAfterSeconds: SUBMIT_RETRY_AFTER_SECONDS,
+      logRefusal,
+      logFailure,
+    });
 
     return (request, response) => {
+      if (isSubmitBatchRequest(request)) {
+        batchHandler(request, response);
+        return;
+      }
       const startedAt = performance.now();
       const releases: (() => void)[] = [];
       const releaseAll = () => {

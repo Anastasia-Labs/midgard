@@ -9,6 +9,7 @@ import {
 } from "./child-rpc.js";
 import { toBufferView } from "./codec.js";
 import { encodeNativeMpfEventLog } from "./event-log.js";
+import { classifyNativeMpfError } from "./kv-payloads.js";
 import {
   readCgroupMemoryBudget,
   resolveNativeMpfReplicaNodeCacheBytes,
@@ -23,7 +24,6 @@ import {
   NATIVE_MPF_EMPTY_ROOT,
   NATIVE_MPF_OWNER_DEFAULT_CAPS,
   NativeMpfClosureIncomplete,
-  NativeMpfMutationRefused,
   NativeMpfRpcKind,
 } from "./protocol.js";
 import {
@@ -33,8 +33,6 @@ import {
 } from "./rpc-payloads.js";
 import type { NativeMpfEventOp, NodeHash, StoredNode } from "./types.js";
 
-const KEY_EXISTS_PREFIX = "Architecture F key already exists: ";
-const KEY_ABSENT_PREFIX = "Architecture F key is absent: ";
 const EXPECTED_APPLIED_OR_NEED_NODES: ReadonlySet<NativeMpfRpcKind> = new Set([
   NativeMpfRpcKind.Applied,
   NativeMpfRpcKind.NeedNodes,
@@ -90,25 +88,6 @@ export type NativeMpfBatchEngine = {
     ) => Promise<(StoredNode | undefined)[]>,
   ) => Promise<NativeMpfBatchApplyEventsResult>;
   readonly close: () => Promise<void>;
-};
-
-const classifyApplyError = (error: unknown): unknown => {
-  if (!(error instanceof Error)) return error;
-  if (error.message.startsWith(KEY_EXISTS_PREFIX)) {
-    return new NativeMpfMutationRefused(
-      "present",
-      error.message.slice(KEY_EXISTS_PREFIX.length).trim(),
-      { cause: error },
-    );
-  }
-  if (error.message.startsWith(KEY_ABSENT_PREFIX)) {
-    return new NativeMpfMutationRefused(
-      "absent",
-      error.message.slice(KEY_ABSENT_PREFIX.length).trim(),
-      { cause: error },
-    );
-  }
-  return error;
 };
 
 const assertPromotionEndMetadata = (
@@ -323,7 +302,7 @@ export const createNativeMpfBatchEngine = (
           )
           .catch(() => undefined);
       }
-      throw classifyApplyError(error);
+      throw classifyNativeMpfError(error);
     }
   };
 

@@ -2,7 +2,6 @@ import { outRefLabel } from "@al-ft/midgard-core";
 import {
   EMPTY_MERKLE_TREE_ROOT,
   type Header,
-  type MidgardValidators,
   SCHEDULER_ASSET_NAME,
   SchedulerDatum,
 } from "@al-ft/midgard-sdk/core";
@@ -44,7 +43,7 @@ import {
 import { countedTransactionsRoot } from "./transaction-material.js";
 
 export type RemovalEvent =
-  | { readonly kind: "stateQueue.utxosAt"; readonly call: number }
+  | { readonly kind: "stateQueue.root"; readonly call: number }
   | { readonly kind: "scheduler.utxosAtWithUnit"; readonly call: number }
   | { readonly kind: "awaitTx"; readonly txHash: string }
   | { readonly kind: "lease.acquire" }
@@ -84,43 +83,46 @@ export const createRecordingLeaseCoordinator = (
 };
 
 export const instrumentLucidForRemoval = ({
-  lucid,
-  contracts,
+  fixture,
   events,
-  failStateQueueUtxosAtCall,
+  failRootRead,
   failSchedulerUtxosAtWithUnitCall,
 }: {
-  readonly lucid: Awaited<ReturnType<typeof Lucid>>;
-  readonly contracts: MidgardValidators;
+  readonly fixture: ProvedDoubleSpendFixture;
   readonly events: RemovalEvent[];
-  readonly failStateQueueUtxosAtCall?: number;
+  readonly failRootRead?: number;
   readonly failSchedulerUtxosAtWithUnitCall?: number;
 }): Awaited<ReturnType<typeof Lucid>> => {
-  let stateQueueUtxosAtCalls = 0;
+  let rootReads = 0;
   let schedulerUtxosAtWithUnitCalls = 0;
+  const { contracts, proverLucid, setup } = fixture;
   const schedulerUnit = toUnit(
     contracts.scheduler.policyId,
     SCHEDULER_ASSET_NAME,
   );
-  return new Proxy(lucid, {
+  return new Proxy(proverLucid, {
     get(target, property, receiver) {
       if (property === "utxosAt") {
         return async (address: string, ...rest: unknown[]) => {
           if (address === contracts.stateQueue.spendingScriptAddress) {
-            stateQueueUtxosAtCalls += 1;
-            events.push({
-              kind: "stateQueue.utxosAt",
-              call: stateQueueUtxosAtCalls,
-            });
-            if (stateQueueUtxosAtCalls === failStateQueueUtxosAtCall) {
-              throw new Error("instrumented state-queue topology load failure");
-            }
+            throw new Error("Removal scanned the full state queue");
           }
           return await target.utxosAt(address, ...(rest as []));
         };
       }
       if (property === "utxosAtWithUnit") {
         return async (address: string, unit: string, ...rest: unknown[]) => {
+          // Each neighborhood load reads the root once, alongside the target.
+          if (
+            address === contracts.stateQueue.spendingScriptAddress &&
+            unit === setup.stateQueueRootUnit
+          ) {
+            rootReads += 1;
+            events.push({ kind: "stateQueue.root", call: rootReads });
+            if (rootReads === failRootRead) {
+              throw new Error("instrumented state-queue topology load failure");
+            }
+          }
           if (
             address === contracts.scheduler.spendingScriptAddress &&
             unit === schedulerUnit

@@ -6,20 +6,24 @@ import {
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKOperators from "@al-ft/midgard-sdk/operators";
 import * as SDKStateQueue from "@al-ft/midgard-sdk/state-queue";
+import { SqlClient } from "@effect/sql";
 import { type LucidEvolution, type UTxO } from "@lucid-evolution/lucid";
-import { Effect } from "effect";
+import { Effect, Either, Option, Ref } from "effect";
 
 import {
   configuredContractDeploymentInfoPath,
   readFinalizedDeploymentIdentity,
   verifyConfiguredDeploymentManifestProgram,
 } from "../../commands/contract-deployment-info.build-deployment-manifest.js";
+import { stateQueueTailOf } from "../../l1-operator-set/snapshot.js";
+import { Globals } from "../../services/globals.globals.js";
 import { type NodeConfig } from "../../services/index.js";
 import {
   type IntentJournal,
   type IntentPlan,
   openPlan,
 } from "../../services/intent-journal.js";
+import { readLandedStateQueueBoundary } from "../../services/landed-state-queue.reads.js";
 import { observedLedgerTip } from "../ledger-tip-lower-bound.js";
 import {
   fetchReferenceScriptUtxosProgram,
@@ -245,23 +249,24 @@ export const deriveWitnesses = <A>(derive: () => A): Effect.Effect<A, Error> =>
 /**
  * Where an exit's directory snapshot comes from: the caller's,
  * with the plan opened before the caller read it, or none, and the program
- * opens a plan and then reads its own.
+ * opens a plan and then reads its own core directory (without scanning
+ * `state_queue`, which exit flows never use).
  */
 export type PlannedSnapshot =
   | Readonly<{ snapshot?: undefined; intentPlan?: undefined }>
   | Readonly<{
-      snapshot: SDKOperators.OperatorDirectorySnapshot;
+      snapshot: SDKOperators.OperatorDirectoryCoreSnapshot;
       intentPlan: IntentPlan;
     }>;
 
-/** The directory snapshot an exit plans from, and the plan it records under. */
+/** The core directory snapshot an exit plans from, and the plan it records under. */
 export const plannedSnapshotProgram = (
   lucid: LucidEvolution,
-  contracts: SDKOperators.OperatorDirectoryValidators,
+  contracts: Omit<SDKOperators.OperatorDirectoryValidators, "stateQueue">,
   input: PlannedSnapshot,
 ): Effect.Effect<
   Readonly<{
-    snapshot: SDKOperators.OperatorDirectorySnapshot;
+    snapshot: SDKOperators.OperatorDirectoryCoreSnapshot;
     intentPlan: IntentPlan;
   }>,
   SDKOperators.OperatorDirectorySnapshotError,
@@ -270,17 +275,66 @@ export const plannedSnapshotProgram = (
   input.snapshot === undefined
     ? Effect.gen(function* () {
         const intentPlan = yield* openPlan;
-        const snapshot =
-          yield* SDKOperators.fetchOperatorDirectorySnapshotProgram(
-            lucid,
-            contracts,
-          );
+        const snapshot = yield* SDKOperators.fetchOperatorDirectoryCoreProgram(
+          lucid,
+          contracts,
+        );
         return { snapshot, intentPlan };
       })
     : Effect.succeed({
         snapshot: input.snapshot,
         intentPlan: input.intentPlan,
       });
+
+/**
+ * Resolves a full `OperatorDirectorySnapshot` without performing an unbounded
+ * `state_queue` L1 scan. Prefers an explicit `stateQueueTail`, then the live
+ * `Globals.OPERATOR_SET` tail, then an O(1) indexed follower DB boundary read
+ * when `SqlClient` is available, and finally falls back to targeted
+ * `utxosAtWithUnit` traversal from the confirmed root.
+ */
+export const resolveOperatorDirectorySnapshotProgram = (
+  lucid: LucidEvolution,
+  contracts: SDKOperators.OperatorDirectoryValidators,
+  explicitTail?: SDKOperators.StateQueueTail,
+): Effect.Effect<
+  SDKOperators.OperatorDirectorySnapshot,
+  SDKOperators.OperatorDirectorySnapshotError
+> =>
+  Effect.gen(function* () {
+    let tail: SDKOperators.StateQueueTail | null = explicitTail ?? null;
+    if (tail === null) {
+      const globals = yield* Effect.serviceOption(Globals);
+      if (Option.isSome(globals)) {
+        const published = yield* Ref.get(globals.value.OPERATOR_SET);
+        tail = published?.stateQueueTail ?? null;
+      }
+    }
+    if (tail === null) {
+      const sqlOpt = yield* Effect.serviceOption(SqlClient.SqlClient);
+      if (Option.isSome(sqlOpt)) {
+        const read = yield* readLandedStateQueueBoundary(
+          contracts.stateQueue,
+        ).pipe(
+          Effect.provideService(SqlClient.SqlClient, sqlOpt.value),
+          Effect.either,
+        );
+        if (Either.isRight(read) && read.right.kind === "ok") {
+          tail = stateQueueTailOf(read.right.queue);
+        }
+      }
+    }
+    return tail !== null
+      ? yield* SDKOperators.fetchOperatorDirectoryWithTailProgram(
+          lucid,
+          contracts,
+          tail,
+        )
+      : yield* SDKOperators.fetchOperatorDirectoryTargetedProgram(
+          lucid,
+          contracts,
+        );
+  });
 
 // ---------------------------------------------------------------------------
 // Retirement

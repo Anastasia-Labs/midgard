@@ -46,8 +46,8 @@ import {
   type SchedulerUTxO,
 } from "../scheduler.js";
 import {
-  fetchLatestCommittedBlockProgram,
-  type StateQueueError,
+  fetchStateQueueTailTargetedProgram,
+  StateQueueError,
   type StateQueueUTxO,
 } from "../state-queue.js";
 import { castDatum } from "./datum.js";
@@ -214,7 +214,7 @@ const fetchListNodes = <TNode>(
     );
   });
 
-const decodeStateQueueTail = (
+export const decodeStateQueueTail = (
   tail: StateQueueUTxO,
 ): Effect.Effect<StateQueueTail, DataCoercionError> =>
   Effect.gen(function* () {
@@ -243,15 +243,24 @@ const decodeStateQueueTail = (
     };
   });
 
+export type OperatorDirectoryCoreSnapshot = Omit<
+  OperatorDirectorySnapshot,
+  "stateQueueTail"
+>;
+
 /**
- * Fetches the whole operator directory in one pass.
+ * Fetches the operator directory lists, scheduler, and hub oracle without
+ * scanning `state_queue`. Use when the caller does not need `stateQueueTail`.
  */
-export const fetchOperatorDirectorySnapshotProgram = (
+export const fetchOperatorDirectoryCoreProgram = (
   lucid: LucidEvolution,
-  validators: OperatorDirectoryValidators,
-): Effect.Effect<OperatorDirectorySnapshot, OperatorDirectorySnapshotError> =>
+  validators: Omit<OperatorDirectoryValidators, "stateQueue">,
+): Effect.Effect<
+  OperatorDirectoryCoreSnapshot,
+  OperatorDirectorySnapshotError
+> =>
   Effect.gen(function* () {
-    const [registered, active, retired, scheduler, hubOracle, tail] =
+    const [registered, active, retired, scheduler, hubOracle] =
       yield* Effect.all(
         [
           fetchListNodes(
@@ -280,23 +289,85 @@ export const fetchOperatorDirectorySnapshotProgram = (
             hubOracleAddress: validators.hubOracle.spendingScriptAddress,
             hubOraclePolicyId: validators.hubOracle.policyId,
           }),
-          fetchLatestCommittedBlockProgram(lucid, {
-            stateQueueAddress: validators.stateQueue.spendingScriptAddress,
-            stateQueuePolicyId: validators.stateQueue.policyId,
-          }),
         ],
         { concurrency: "unbounded" },
       );
-    const stateQueueTail = yield* decodeStateQueueTail(tail);
     return {
       registered,
       active,
       retired,
       scheduler,
       hubOracle,
+    };
+  });
+
+/**
+ * Fetches the operator directory lists, scheduler, and hub oracle, pairing
+ * them with an already-resolved `stateQueueTail` (for example from the O(1)
+ * indexed follower DB) without querying `state_queue` on L1.
+ */
+export const fetchOperatorDirectoryWithTailProgram = (
+  lucid: LucidEvolution,
+  validators: Omit<OperatorDirectoryValidators, "stateQueue">,
+  stateQueueTail: StateQueueTail,
+): Effect.Effect<OperatorDirectorySnapshot, OperatorDirectorySnapshotError> =>
+  Effect.map(fetchOperatorDirectoryCoreProgram(lucid, validators), (core) => ({
+    ...core,
+    stateQueueTail,
+  }));
+
+/**
+ * Fetches the operator directory core together with the live `stateQueueTail`
+ * via targeted `utxosAtWithUnit` traversal from the confirmed root, never
+ * calling `utxosAt(stateQueueAddress)` or `utxosAtByNFTPolicyId(stateQueue)`.
+ *
+ * Prefer `fetchOperatorDirectoryWithTailProgram` with the indexed follower DB
+ * tail whenever a node database is available.
+ */
+export const fetchOperatorDirectoryTargetedProgram = (
+  lucid: LucidEvolution,
+  validators: OperatorDirectoryValidators,
+): Effect.Effect<OperatorDirectorySnapshot, OperatorDirectorySnapshotError> =>
+  Effect.gen(function* () {
+    const [core, tail] = yield* Effect.all(
+      [
+        fetchOperatorDirectoryCoreProgram(lucid, validators),
+        fetchStateQueueTailTargetedProgram(lucid, {
+          stateQueueAddress: validators.stateQueue.spendingScriptAddress,
+          stateQueuePolicyId: validators.stateQueue.policyId,
+        }).pipe(
+          Effect.mapError((cause) =>
+            cause._tag === "LinkedListError"
+              ? new StateQueueError({
+                  message: "Failed to resolve state-queue tail",
+                  cause,
+                })
+              : cause,
+          ),
+        ),
+      ],
+      { concurrency: "unbounded" },
+    );
+    const stateQueueTail = yield* decodeStateQueueTail(tail);
+    return {
+      ...core,
       stateQueueTail,
     };
   });
+
+/**
+ * Fetches the whole operator directory in one pass.
+ *
+ * Legacy alias retained for test callers; production callers should use
+ * `fetchOperatorDirectoryCoreProgram` (when `stateQueueTail` is unused),
+ * `fetchOperatorDirectoryWithTailProgram` (with an O(1) follower DB tail), or
+ * `fetchOperatorDirectoryTargetedProgram`.
+ */
+export const fetchOperatorDirectorySnapshotProgram = (
+  lucid: LucidEvolution,
+  validators: OperatorDirectoryValidators,
+): Effect.Effect<OperatorDirectorySnapshot, OperatorDirectorySnapshotError> =>
+  fetchOperatorDirectoryTargetedProgram(lucid, validators);
 
 // Node-key helpers
 

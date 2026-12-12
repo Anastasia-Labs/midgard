@@ -3,7 +3,7 @@ import { timingSafeEqual } from "node:crypto";
 import { midgardBlake2b256 } from "@al-ft/midgard-core/codec/hash";
 
 import type { NativeChildRpc } from "./child-rpc.js";
-import { toBufferView } from "./codec.js";
+import { readSafeU64, toBufferView } from "./codec.js";
 import {
   HASH_BYTES,
   NATIVE_MPF_OWNER_DEFAULT_CAPS,
@@ -16,14 +16,6 @@ export const SELF_TEST_DOMAIN = Buffer.from(
 );
 
 const GENERATION_ID_BYTES = 16;
-
-const readSafeU64 = (payload: Buffer, offset: number, field: string) => {
-  const value = payload.readBigUInt64LE(offset);
-  if (value > BigInt(Number.MAX_SAFE_INTEGER)) {
-    throw new Error(`Native MPF ${field} exceeds safe integer`);
-  }
-  return Number(value);
-};
 
 export const encodeHello = (binarySha256: string, cacheBytes: number) => {
   const payload = Buffer.allocUnsafe(HASH_BYTES + 8);

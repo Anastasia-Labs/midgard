@@ -5,28 +5,34 @@ use blake2::{
     Blake2bVar,
 };
 
+mod fast_hash;
 mod owner;
+pub mod phas;
 mod rpc;
+pub mod storage;
+pub mod witness;
+mod working_tree;
 
-pub use owner::run_owner_rpc;
+pub use owner::{run_owner_rpc, run_owner_rpc_with_db};
+pub use storage::inspect_db_root;
 
-type Hash = [u8; 32];
+pub type Hash = [u8; 32];
 
 const EVENT_STREAM_MAGIC: &[u8; 4] = b"MEGO";
 const ABI_VERSION: u16 = 1;
-const EMPTY_ROOT: Hash = [
+pub const EMPTY_ROOT: Hash = [
     0x0e, 0x57, 0x51, 0xc0, 0x26, 0xe5, 0x43, 0xb2, 0xe8, 0xab, 0x2e, 0xb0, 0x60, 0x99, 0xda, 0xa1,
     0xd1, 0xe5, 0xdf, 0x47, 0x77, 0x8f, 0x77, 0x87, 0xfa, 0xab, 0x45, 0xcd, 0xf1, 0x2f, 0xe3, 0xa8,
 ];
 const ZERO_HASH: Hash = [0; 32];
-const ABSOLUTE_MAX_EVENTS: usize = 100_000;
-const ABSOLUTE_MAX_OPS: usize = 400_000;
+pub const ABSOLUTE_MAX_EVENTS: usize = 250_000;
+pub const ABSOLUTE_MAX_OPS: usize = 1_000_000;
 const ABSOLUTE_MAX_INPUT_BYTES: usize = 536_870_912;
-const ABSOLUTE_MAX_ARENA_NODES: usize = 1_000_000;
+pub const ABSOLUTE_MAX_ARENA_NODES: usize = 4_000_000;
 const MAX_SAFE_TRIE_SIZE: u64 = 9_007_199_254_740_991;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-enum Node {
+pub enum Node {
     Leaf {
         hash: Hash,
         prefix: Vec<u8>,

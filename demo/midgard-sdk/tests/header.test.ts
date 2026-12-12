@@ -127,6 +127,53 @@ describe("HeaderV1", () => {
       ),
     ).rejects.toThrow(/compiled consensus bound/u);
 
+    const maxL2CommitmentInput = {
+      ...commitmentInput,
+      l2TransactionCount: 150_000n,
+      totalEventCount: 150_000n,
+      transitionStepCount: 150_000n,
+    };
+    await expect(
+      Effect.runPromise(
+        validateHeaderTransitionCommitmentsProgram(maxL2CommitmentInput),
+      ),
+    ).resolves.toMatchObject({
+      l2TransactionCount: 150_000n,
+      totalEventCount: 150_000n,
+      transitionStepCount: 150_000n,
+    });
+    await expect(
+      Effect.runPromise(
+        validateHeaderTransitionCommitmentsProgram({
+          ...maxL2CommitmentInput,
+          l2TransactionCount: 150_001n,
+          totalEventCount: 150_001n,
+          transitionStepCount: 150_001n,
+        }),
+      ),
+    ).rejects.toThrow(/compiled consensus bound/u);
+    await expect(
+      Effect.runPromise(
+        validateHeaderTransitionCommitmentsProgram({
+          ...commitmentInput,
+          withdrawalsRoot: h32(9),
+          forcedTransactionsRoot: h32(10),
+          transactionsRoot: h32(3),
+          depositsRoot: h32(11),
+          withdrawalCount: 10_000n,
+          forcedTransactionCount: 10_000n,
+          l2TransactionCount: 150_000n,
+          depositCount: 10_000n,
+          totalEventCount: 180_000n,
+          transitionStepCount: 180_000n,
+        }),
+      ),
+    ).resolves.toMatchObject({
+      l2TransactionCount: 150_000n,
+      totalEventCount: 180_000n,
+      transitionStepCount: 180_000n,
+    });
+
     const nonEmptyCommitments = {
       ...commitments,
       withdrawalCount: 1n,

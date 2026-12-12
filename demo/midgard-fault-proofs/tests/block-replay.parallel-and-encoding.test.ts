@@ -1,6 +1,6 @@
 /**
  * Verifies pure-JS block-replay codec parity against LucidData, batched native
- * MPF `applySteps` root parity, parallel worker-thread L2 replay + exact
+ * MPF `applySteps` root parity, parallel L2 replay + exact
  * first-fault attribution, and event-loop HTTP responsiveness during replay.
  */
 import { once } from "node:events";
@@ -20,14 +20,15 @@ import { decodeDaBlockView } from "@al-ft/midgard-sdk/da";
 import { daBlockEnvelope } from "@al-ft/midgard-sdk/test-support/da-block-bytes";
 import { makeNativeTx } from "@al-ft/midgard-validation/tests/validation-fixtures";
 import { Data as LucidData } from "@lucid-evolution/lucid";
-import { Effect, Exit } from "effect";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { Cause, Effect, Exit } from "effect";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import {
   closeBlockReplayWorkerPool,
   decodeOutputReferenceCbor,
   decodeTransitionStepCbor,
   encodeTransitionStepCbor,
+  isReplayLocalFault,
   replayBlockEvents,
 } from "../src/block-replay.js";
 import {
@@ -125,7 +126,8 @@ describe("pure-JS block-replay codec parity", () => {
 });
 
 describe("parallel L2 replay, batched native MPF applySteps, and event-loop responsiveness", () => {
-  const txCount = 80; // Exceeds PARALLEL_REPLAY_MIN_TXS (64) to exercise worker pool.
+  // Exceeds the worker threshold when native replay is unavailable.
+  const txCount = 80;
 
   const buildParentAndEvents = (): {
     readonly entries: LedgerEntry[];
@@ -140,6 +142,34 @@ describe("parallel L2 replay, batched native MPF applySteps, and event-loop resp
     }
     return { entries, events };
   };
+
+  it("attributes a native validator setup failure to the reader", async () => {
+    const entries = [fundedEntry(0x31)];
+    const block = await fixtureBlock(entries, [
+      { phase: "L2Transaction", spend: [entries[0]!.outRef] },
+    ]);
+    const parent = await createLedgerStore(createMemoryLedgerStorage()).admit(
+      entries,
+      block.header.prevUtxosRoot,
+    );
+    vi.stubEnv("MIDGARD_UPLC_EVALUATOR", "unsupported");
+    try {
+      const exit = await Effect.runPromiseExit(
+        replayBlockEvents({
+          header: block.header,
+          view: block.view,
+          parent,
+          ...FIXTURE_REPLAY_SETTINGS,
+          ...block.material,
+        }),
+      );
+      if (Exit.isSuccess(exit)) throw new Error("the replay succeeded");
+      const fault = [...Cause.defects(exit.cause)].find(isReplayLocalFault);
+      expect(fault?.message).toContain("MIDGARD_UPLC_EVALUATOR");
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
 
   it("replays 80 L2 transactions in parallel with native MPF applySteps while keeping an HTTP server responsive", async () => {
     const { entries, events } = buildParentAndEvents();
@@ -216,11 +246,27 @@ describe("parallel L2 replay, batched native MPF applySteps, and event-loop resp
           tx.id === id ? { id, tx: bad.txCbor.toString("hex") } : tx,
         ),
       });
+      const badView = await decodeDaBlockView(badBytes);
+      // A matching transaction ID alone cannot bind the witness. Pair the
+      // original signed bytes with the changed transaction leaf.
+      const mismatched = await Effect.runPromiseExit(
+        replayBlockEvents({
+          header: block.header,
+          view: { ...view, transactions: badView.transactions },
+          parent: parentLedger,
+          ...FIXTURE_REPLAY_SETTINGS,
+          ...block.material,
+        }),
+      );
+      expect(blockFaultOf(mismatched)).toBe(
+        "foreign transaction preimage source mismatch",
+      );
+
       const replayed: string[] = [];
       const badExit = await Effect.runPromiseExit(
         replayBlockEvents({
           header: block.header,
-          view: await decodeDaBlockView(badBytes),
+          view: badView,
           parent: parentLedger,
           ...FIXTURE_REPLAY_SETTINGS,
           ...block.material,

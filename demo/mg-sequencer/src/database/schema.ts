@@ -12,6 +12,7 @@ import type { Database } from "../services/database.js";
 import { sha256Hex } from "../sha256.js";
 import { installFollowerSchema } from "./follower-schema.js";
 import schemaSql from "./schema.sql";
+import { ensurePartitionsForWindowInTx } from "./txRejections.partitions.js";
 
 export const SCHEMA_CHECKSUM = sha256Hex(schemaSql);
 
@@ -59,6 +60,9 @@ export const ensure: Effect.Effect<void, unknown, Database> = Effect.gen(
         // The node's SQL joins the follower's admission identity, so its
         // tables are part of every node database.
         yield* installFollowerSchema;
+        // Proactively provision daily range partitions around today so live
+        // rejection writes route into per-day partitions immediately.
+        yield* ensurePartitionsForWindowInTx(sql);
       }),
     );
   },
