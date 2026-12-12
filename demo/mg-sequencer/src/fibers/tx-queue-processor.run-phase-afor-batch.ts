@@ -1,0 +1,90 @@
+import { Cause, Chunk, Effect, Ref, Schedule } from "effect";
+
+import { isFollowerWriteHeld } from "../services/follower-write-gate.js";
+
+/** True when every failure in `cause` is a write the follower write gate
+ * held, with no defect: the concurrent drains of one iteration fail (and
+ * interrupt each other) together while the driver recomputes. */
+export const isFollowerWriteHeldCause = (cause: Cause.Cause<unknown>) => {
+  const failures = Chunk.toReadonlyArray(Cause.failures(cause));
+  return (
+    failures.length > 0 &&
+    Chunk.isEmpty(Cause.defects(cause)) &&
+    failures.every(isFollowerWriteHeld)
+  );
+};
+
+export const FOLLOWER_WRITE_HELD_MESSAGE =
+  "Transaction queue paused while the follower-change driver recomputes; admission resumes when its gate reopens.";
+
+/**
+ * Repeats a scheduled background action while logging and swallowing per-iteration
+ * failures so the loop survives transient outages. A follower write gate held
+ * for a driver recompute is expected: it is logged once per closure at info,
+ * without a stack, and then at debug until an iteration succeeds. Every other
+ * failure keeps its full cause at WARN.
+ */
+export const repeatScheduledWithCauseLogging = <R>(
+  action: Effect.Effect<void, unknown, R>,
+  schedule: Schedule.Schedule<number>,
+): Effect.Effect<void, never, R> =>
+  Effect.gen(function* () {
+    const gateClosedReported = yield* Ref.make(false);
+    yield* Effect.repeat(
+      action.pipe(
+        Effect.zipRight(Ref.set(gateClosedReported, false)),
+        Effect.catchAllCause((cause) =>
+          isFollowerWriteHeldCause(cause)
+            ? Ref.getAndSet(gateClosedReported, true).pipe(
+                Effect.flatMap((reported) =>
+                  reported
+                    ? Effect.logDebug(FOLLOWER_WRITE_HELD_MESSAGE)
+                    : Effect.logInfo(FOLLOWER_WRITE_HELD_MESSAGE),
+                ),
+              )
+            : Effect.logWarning(cause),
+        ),
+      ),
+      schedule,
+    );
+  });
+
+/**
+ * Clamps a numeric value into an inclusive range.
+ */
+const clamp = (value: number, min: number, max: number): number =>
+  Math.min(max, Math.max(min, value));
+
+/**
+ * Chooses an effective validation batch size based on configured limits and
+ * current queue depth.
+ */
+export const selectValidationBatchSize = (
+  configuredBatchSize: number,
+  queueDepth: number,
+  hardCap: number,
+  configuredMinimum: number,
+): number => {
+  const maxBatchSize = clamp(configuredBatchSize, 1, hardCap);
+  const minBatchSize = Math.min(maxBatchSize, configuredMinimum);
+  if (queueDepth <= 0) {
+    return maxBatchSize;
+  }
+  if (queueDepth <= minBatchSize) {
+    return minBatchSize;
+  }
+  if (queueDepth <= maxBatchSize) {
+    return clamp(Math.ceil(queueDepth / 2), minBatchSize, maxBatchSize);
+  }
+  return maxBatchSize;
+};
+
+/**
+ * Runs one queue-processing tick, draining queued payloads and validating an
+ * effective batch against the current mempool-ledger pre-state.
+ */
+export type TxQueueProcessorActionResult = {
+  readonly processed: boolean;
+  readonly claimedCount: number;
+  readonly batchSize: number;
+};

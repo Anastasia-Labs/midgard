@@ -26,7 +26,7 @@ nodeAssetNamePrefixLen :: Int
 nodeAssetNamePrefixLen = BS8.length nodeAssetNamePrefix
 
 newtype NodeData = NodeData
-  { bondUnlockTime :: Maybe POSIXTime
+  { bondUnlockTime :: POSIXTime
   }
   deriving stock (Eq, Show, Generic)
   deriving anyclass (HasBlueprintDefinition)
@@ -44,7 +44,7 @@ data MintRedeemer
   | Deinit
   | RetireOperator
       { newRetiredOperatorKey :: PubKeyHash
-      , bondUnlockTime :: Maybe POSIXTime
+      , bondUnlockTime :: POSIXTime
       , hubOracleRefInputIndex :: Integer
       , retiredOperatorAnchorElementOutputIndex :: Integer
       , retiredOperatorInsertedNodeOutputIndex :: Integer

@@ -3,13 +3,13 @@ import { MidgardTxCodecError, MidgardTxCodecErrorCodes } from "./errors.js";
 import { ensureHashMatch } from "./hash.js";
 import type { MidgardNativeTxFull } from "./native.js";
 import {
-  deriveNativeTxBodyCompact,
+  deriveMidgardNativeTxBodyCompact,
   encodeNativeTxBodyCompactValue,
 } from "./native-body.js";
 import { MIDGARD_NATIVE_TX_VERSION } from "./native-constants.js";
 import {
-  deriveNativeTxWitnessSetCompact,
-  encodeNativeTxWitnessSetCompactValue,
+  deriveMidgardNativeTxWitnessSetCompact,
+  encodeMidgardNativeTxWitnessSetCompact,
 } from "./native-witness.js";
 
 const schemaMismatch = (message: string, detail: string): never => {
@@ -20,9 +20,10 @@ const schemaMismatch = (message: string, detail: string): never => {
   );
 };
 
-export const verifyNativeTxFullConsistency = (
+/** Verify all supplied commitments and return the checked witness bytes. */
+export const verifiedNativeTxWitnessSetCbor = (
   tx: MidgardNativeTxFull,
-): void => {
+): Buffer => {
   if (tx.version !== MIDGARD_NATIVE_TX_VERSION) {
     schemaMismatch("Unsupported Midgard native tx version", `${tx.version}`);
   }
@@ -40,7 +41,7 @@ export const verifyNativeTxFullConsistency = (
   }
 
   const encodedBodyCompact = encodeCbor(
-    encodeNativeTxBodyCompactValue(deriveNativeTxBodyCompact(tx.body)),
+    encodeNativeTxBodyCompactValue(deriveMidgardNativeTxBodyCompact(tx.body)),
   );
   const encodedCompactBody = encodeCbor(
     encodeNativeTxBodyCompactValue(tx.compact.transactionBody),
@@ -53,13 +54,19 @@ export const verifyNativeTxFullConsistency = (
     );
   }
 
+  const witnessSetCompactCbor = encodeMidgardNativeTxWitnessSetCompact(
+    deriveMidgardNativeTxWitnessSetCompact(tx.witnessSet),
+  );
   ensureHashMatch(
     tx.compact.transactionWitnessSetHash,
-    encodeCbor(
-      encodeNativeTxWitnessSetCompactValue(
-        deriveNativeTxWitnessSetCompact(tx.witnessSet),
-      ),
-    ),
+    witnessSetCompactCbor,
     "transaction_compact.transaction_witness_set_hash",
   );
+  return witnessSetCompactCbor;
+};
+
+export const verifyMidgardNativeTxFullConsistency = (
+  tx: MidgardNativeTxFull,
+): void => {
+  verifiedNativeTxWitnessSetCbor(tx);
 };

@@ -1,14 +1,9 @@
-import type { LocalStateConfig } from "../config.js";
-import { JsonFileWatcherStore, type WatcherStore } from "../store.js";
-import { PostgresWatcherStore } from "./postgres.js";
+import type { LocalStateConfig } from "../config.committee-config.js";
+import { type PostgresStoreInstanceLockEvents } from "./postgres.instance-lock.js";
+import { PostgresCommitteeStore } from "./postgres.postgres-committee-store.js";
 
-export const openWatcherStore = async (
+export const openCommitteeStore = async (
   localState: LocalStateConfig,
-): Promise<WatcherStore> => {
-  switch (localState.kind) {
-    case "file":
-      return JsonFileWatcherStore.open(localState.path);
-    case "database":
-      return PostgresWatcherStore.open(localState.url);
-  }
-};
+  options: PostgresStoreInstanceLockEvents = {},
+): Promise<PostgresCommitteeStore> =>
+  PostgresCommitteeStore.open(localState.url, options);

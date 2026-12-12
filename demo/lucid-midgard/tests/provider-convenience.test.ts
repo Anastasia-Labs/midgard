@@ -1,4 +1,5 @@
 import { MIDGARD_SUPPORTED_SCRIPT_LANGUAGES } from "@al-ft/midgard-core/codec";
+import { MIDGARD_CONSENSUS_PROFILE } from "@al-ft/midgard-core/consensus-profile";
 import { CML } from "@lucid-evolution/lucid";
 import { describe, expect, it } from "vitest";
 
@@ -20,24 +21,25 @@ import {
   ProviderPayloadError,
   type TxStatus,
 } from "../src/index.js";
+import { makeOutRef } from "./finalization.fake-provider.js";
 
 const address =
   "addr_test1wzylc3gg4h37gt69yx057gkn4egefs5t9rsycmryecpsenswtdp58";
 const unit = `${"ab".repeat(28)}${"cd".repeat(2)}`;
-
-const makeOutRef = (byte: number, outputIndex = 0): OutRef => ({
-  txHash: byte.toString(16).padStart(2, "0").repeat(32),
-  outputIndex,
-});
 
 const protocolInfo: MidgardProtocolInfo = {
   apiVersion: 1,
   network: "Preview",
   midgardNativeTxVersion: 1,
   currentSlot: 123n,
+  consensusProfile: MIDGARD_CONSENSUS_PROFILE,
+  hubOraclePolicyId: "ab".repeat(28),
   supportedScriptLanguages: MIDGARD_SUPPORTED_SCRIPT_LANGUAGES,
   protocolFeeParameters: { minFeeA: 0n, minFeeB: 0n },
-  submissionLimits: { maxSubmitTxCborBytes: 32768 },
+  submissionLimits: {
+    maxSubmitTxCborBytes:
+      MIDGARD_CONSENSUS_PROFILE.limits.maxTxCanonicalCborBytes,
+  },
   validation: {
     strictnessProfile: "phase1_midgard",
     localValidationIsAuthoritative: false,

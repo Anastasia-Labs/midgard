@@ -53,7 +53,7 @@ export const compareOutRefs = (left: OutRefLike, right: OutRefLike): number => {
   return normalizedLeft.outputIndex - normalizedRight.outputIndex;
 };
 
-export const outRefsEqual = (left: OutRefLike, right: OutRefLike): boolean => {
+const outRefsEqual = (left: OutRefLike, right: OutRefLike): boolean => {
   return outRefLabel(left) === outRefLabel(right);
 };
 

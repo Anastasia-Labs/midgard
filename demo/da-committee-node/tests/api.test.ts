@@ -2,76 +2,23 @@ import { AddressInfo } from "node:net";
 
 import { describe, expect, it } from "vitest";
 
-import { createWatcherApiServer } from "../src/api/server.js";
-import { JsonFileWatcherStore } from "../src/store.js";
-import type { WatcherReadinessSnapshot } from "../src/watcher.js";
-import { tempDir } from "./helpers.js";
+import { createCommitteeApiServer } from "../src/api/server.js";
 
 const readinessSnapshot = (
   ready: boolean,
   reasons: readonly string[] = [],
-): WatcherReadinessSnapshot => ({
+) => ({
   ready,
   deployment: {
-    configuredFingerprint: "dep",
-    storeFingerprint: "dep",
-    storeMatchesConfigured: true,
-    manifestSha256: "aa".repeat(32),
-    storeManifestSha256: "aa".repeat(32),
-    contractDeploymentInfoSha256: "bb".repeat(32),
-    storeContractDeploymentInfoSha256: "bb".repeat(32),
+    hubOraclePolicyId: "dep",
   },
-  contracts: {
-    stateQueuePolicyId: "policy-state",
-    stateQueueAddress: "addr-state",
-    daAttestationPolicyId: "policy-da",
-    daAttestationAddress: "addr-da",
-    daParamsGovernorPolicyId: "policy-gov",
-    daParamsGovernorAddress: "addr-gov",
-    committeeSignersHash: "cc".repeat(32),
-    threshold: 1,
-  },
-  peer: {
-    localPeerId: "watcher-peer",
-    signerIndex: 0,
-    producerPeerIds: ["producer-peer"],
-    configuredPeerCount: 2,
-    producerTargetCount: 1,
-    localPeerIsProducer: false,
-    l1SubmissionEnabled: false,
-    l1SubmitterIds: [],
-    l1SubmitterSignerIndexes: [],
-    l1SubmitterPreflight: { status: "not_required" },
-  },
-  scanner: {
-    status: ready ? "ok" : "failed",
-    lastStartedAt: "2026-01-01T00:00:00.000Z",
-    lastFinishedAt: "2026-01-01T00:00:01.000Z",
-    scannedHeaders: 1,
-    signedHeaders: 1,
-    reconciledHeaders: 0,
-    skippedHeaders: 0,
-    errors: reasons,
-  },
-  counts: {
-    discoveredHeaders: 1,
-    missingPayloads: 0,
-    verifiedPayloads: 1,
-    verifiedPayloadsMissingL1Attestation: 0,
-    signatures: 1,
-    l1AttestationSubmissions: 0,
-    submittedOrConfirmedL1Attestations: 0,
-  },
+  peer: { localPeerId: "committee-peer", signerIndex: 0 },
   reasons,
 });
 
-describe("watcher API", () => {
+describe("committee node API", () => {
   it("serves process health, readiness, and manifest only", async () => {
-    const store = await JsonFileWatcherStore.open(await tempDir());
-    const api = createWatcherApiServer({
-      deploymentFingerprint: "dep",
-      signerIndex: 0,
-      store,
+    const api = createCommitteeApiServer({
       readiness: () => readinessSnapshot(true),
       manifest: { deployment: { fingerprint: "dep" } },
     });
@@ -87,11 +34,9 @@ describe("watcher API", () => {
       await expect(ready.json()).resolves.toMatchObject({
         ready: true,
         deployment: {
-          configuredFingerprint: "dep",
-          storeFingerprint: "dep",
+          hubOraclePolicyId: "dep",
         },
-        scanner: { status: "ok", scannedHeaders: 1 },
-        counts: { discoveredHeaders: 1, verifiedPayloads: 1 },
+        peer: { localPeerId: "committee-peer", signerIndex: 0 },
         reasons: [],
       });
 
@@ -108,13 +53,8 @@ describe("watcher API", () => {
   });
 
   it("returns 503 readiness with reasons when the snapshot is not ready", async () => {
-    const store = await JsonFileWatcherStore.open(await tempDir());
-    const api = createWatcherApiServer({
-      deploymentFingerprint: "dep",
-      signerIndex: 0,
-      store,
-      readiness: () =>
-        readinessSnapshot(false, ["last state queue scanner tick failed"]),
+    const api = createCommitteeApiServer({
+      readiness: () => readinessSnapshot(false, ["follower unavailable"]),
     });
     await api.listen(0, "127.0.0.1");
     try {
@@ -123,8 +63,7 @@ describe("watcher API", () => {
       expect(ready.status).toBe(503);
       await expect(ready.json()).resolves.toMatchObject({
         ready: false,
-        scanner: { status: "failed" },
-        reasons: ["last state queue scanner tick failed"],
+        reasons: ["follower unavailable"],
       });
     } finally {
       await api.close();
@@ -132,11 +71,7 @@ describe("watcher API", () => {
   });
 
   it("does not expose DA payload, status, or signature routes over HTTP", async () => {
-    const store = await JsonFileWatcherStore.open(await tempDir());
-    const api = createWatcherApiServer({
-      deploymentFingerprint: "dep",
-      signerIndex: 0,
-      store,
+    const api = createCommitteeApiServer({
       readiness: () => readinessSnapshot(true),
     });
     await api.listen(0, "127.0.0.1");

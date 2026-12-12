@@ -1,0 +1,34 @@
+/**
+ * `fabricated-deposit` family — evidence builder, L1 witness
+ * authentication and submit-side re-derivation.
+ *
+ * The family is reached by **direct module import**: the `fabricatedDeposit`
+ * catalogue category and its CLI wiring are parent-owned integration surfaces
+ * that land with catalogue registration, so nothing here goes through
+ * `src/index.js`, `fraud-proof/catalogue.ts` or `bin.ts`.
+ *
+ * Every committed-leaf, commitment, nonce and handoff constant below is the
+ * value **measured out of the Aiken family modules**
+ * `onchain/aiken/lib/midgard/fraud-proofs/fabricated-deposit/step-0{1,2,3,4}.ak`
+ * and pinned in `demo/midgard-sdk/tests/fabricated-deposit.test.ts`. The
+ * committed `deposits_root`s and the step-04 handoff bytes asserted here are
+ * therefore Aiken-measured absolutes, not one TypeScript derivation compared
+ * against another.
+ *
+ * The two challenged blocks are the Aiken fixtures' own scenarios:
+ *
+ * - **FI** (`fabricated_identity_block_v1`) commits `(FABRICATED_DEPOSIT_ID ->
+ *   AUTHENTIC_DEPOSIT_INFO)`, an identity no deposit event ever had; and
+ * - **MM** (`mismatched_content_block_v1`) commits `(AUTHENTIC_DEPOSIT_ID ->
+ *   DIVERTED_DEPOSIT_INFO)`, the authentic identity with diverted content.
+ *
+ * Both are re-committed into DA blobs here, because
+ * `tests/helpers/canonical-block-evidence-fixture.ts` hard-wires an empty
+ * deposit source set.
+ */
+
+import "./fabricated-deposit.build-deposits-block-fixture.js";
+import "./fabricated-deposit.fabricated-deposit-evidence-admission.js";
+import "./fabricated-deposit.fabricated-deposit-proof-plan.js";
+import "./fabricated-deposit.fabricated-deposit-production-evidence-authority.js";
+import "./fabricated-deposit.fabricated-deposit-submit-side-re-derivation.js";

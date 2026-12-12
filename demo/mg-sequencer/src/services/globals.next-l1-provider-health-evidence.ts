@@ -1,0 +1,132 @@
+import type { SubmitSlotSnapshot } from "@al-ft/midgard-core/ogmios-slot";
+
+export type CommitPipelinePhase =
+  | "idle"
+  | "scheduler_alignment"
+  | "mutation_worker";
+
+/**
+ * What the validation cache must read again from `mempool_ledger`: every key
+ * (`all`), or the hex outrefs in `keys`.
+ */
+export type MempoolLedgerStale = {
+  readonly all: boolean;
+  readonly keys: ReadonlySet<string>;
+};
+
+export type L1ProviderHealthEvidence = {
+  readonly evidenceRevision: number;
+  readonly lastObservationKind:
+    | "exact_success"
+    | "exact_failure"
+    | "direct_success"
+    | "direct_failure"
+    | null;
+  readonly lastExactEvidenceRevision: number;
+  readonly lastExactObservationKind: "exact_success" | "exact_failure" | null;
+  readonly lastSuccessAtMs: number;
+  /** Last success from the exact HubOracle + local-ledger readiness query. */
+  readonly lastExactSuccessAtMs: number;
+  readonly lastExactFailureAtMs: number;
+  readonly lastExactFailure: string | null;
+  readonly lastSuccessKind: "exact" | "direct" | null;
+  readonly lastFailureAtMs: number;
+  readonly lastFailure: string | null;
+  readonly lastLedgerSlot: SubmitSlotSnapshot | null;
+};
+
+export const nextL1ProviderHealthEvidence = ({
+  current,
+  healthy,
+  error,
+  observedAtMs,
+  ledgerSlot,
+  successKind,
+}: {
+  readonly current: L1ProviderHealthEvidence;
+  readonly healthy: boolean;
+  readonly error?: string;
+  readonly observedAtMs: number;
+  readonly ledgerSlot?: SubmitSlotSnapshot;
+  readonly successKind: "exact" | "direct";
+}): L1ProviderHealthEvidence => {
+  const evidenceRevision = current.evidenceRevision + 1;
+  const lastObservationKind =
+    successKind === "exact"
+      ? healthy
+        ? ("exact_success" as const)
+        : ("exact_failure" as const)
+      : healthy
+        ? ("direct_success" as const)
+        : ("direct_failure" as const);
+
+  return healthy
+    ? (() => {
+        const exactFailureIsUnrecovered =
+          successKind === "direct" &&
+          current.lastExactObservationKind === "exact_failure";
+        return {
+          evidenceRevision,
+          lastObservationKind,
+          lastExactEvidenceRevision:
+            successKind === "exact"
+              ? evidenceRevision
+              : current.lastExactEvidenceRevision,
+          lastExactObservationKind:
+            successKind === "exact"
+              ? "exact_success"
+              : current.lastExactObservationKind,
+          lastSuccessAtMs: observedAtMs,
+          lastExactSuccessAtMs:
+            successKind === "exact"
+              ? observedAtMs
+              : current.lastExactSuccessAtMs,
+          lastExactFailureAtMs: current.lastExactFailureAtMs,
+          lastExactFailure: current.lastExactFailure,
+          lastSuccessKind: successKind,
+          lastFailureAtMs: current.lastFailureAtMs,
+          lastFailure: exactFailureIsUnrecovered
+            ? current.lastExactFailure
+            : null,
+          lastLedgerSlot: ledgerSlot ?? current.lastLedgerSlot,
+        };
+      })()
+    : (() => {
+        const failure = error ?? "L1 provider probe failed";
+        return {
+          ...current,
+          evidenceRevision,
+          lastObservationKind,
+          lastExactEvidenceRevision:
+            successKind === "exact"
+              ? evidenceRevision
+              : current.lastExactEvidenceRevision,
+          lastExactObservationKind:
+            successKind === "exact"
+              ? "exact_failure"
+              : current.lastExactObservationKind,
+          lastExactFailureAtMs:
+            successKind === "exact"
+              ? observedAtMs
+              : current.lastExactFailureAtMs,
+          lastExactFailure:
+            successKind === "exact" ? failure : current.lastExactFailure,
+          lastFailureAtMs: observedAtMs,
+          lastFailure: failure,
+        };
+      })();
+};
+
+export const DEFAULT_L1_CONTROL_PLANE_MAX_HOLD_MS = 180_000;
+
+export class L1ControlPlaneTimeoutError extends Error {
+  readonly scope: string;
+  readonly maxHoldMs: number;
+
+  constructor(scope: string, maxHoldMs: number) {
+    super(`L1 control-plane scope ${scope} exceeded ${maxHoldMs.toString()}ms`);
+    this.name = "L1ControlPlaneTimeoutError";
+    this.scope = scope;
+    this.maxHoldMs = maxHoldMs;
+  }
+}

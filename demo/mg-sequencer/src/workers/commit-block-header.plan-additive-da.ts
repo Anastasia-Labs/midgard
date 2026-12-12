@@ -1,0 +1,164 @@
+import { decodeMidgardForcedTxFullFromCanonicalCbor } from "@al-ft/midgard-core/codec";
+import * as SDK from "@al-ft/midgard-sdk/core";
+import { Data as LucidData } from "@lucid-evolution/lucid";
+import { Effect } from "effect";
+
+import {
+  DepositsDB,
+  ForcedTransactionsDB,
+  WithdrawalsDB,
+} from "../database/index.js";
+import {
+  Columns as TxColumns,
+  type EntryWithTimeStamp,
+} from "../database/utils/tx.js";
+import { CommitWorkerInvariantError } from "./commit-block-header.pending-user-event-counts-up-to.js";
+import {
+  type CommitFrameEventContribution,
+  selectAdditiveCommitFrame,
+} from "./utils/commit-block-planner.additive-frame.js";
+import type { CommitEventWindow } from "./utils/commit-block-planner.event-window.js";
+import {
+  daForcedTransactionEntryBytes,
+  daKeyedEntryBytes,
+  daTransactionEntryBytes,
+} from "./utils/commit-da-entries.js";
+import {
+  additiveEventTraceBytes,
+  forcedInclusionValueBytesUpperBound,
+  L2_EVENT_TRACE_BYTES,
+  withdrawalValueBytesUpperBound,
+} from "./utils/commit-da-material.encoding.js";
+
+const eventKey = (
+  id: Buffer,
+  kind: "deposits" | "withdrawals" | "forcedTransactions",
+): SDK.EventKey => {
+  const ref = LucidData.from(id.toString("hex"), SDK.OutputReference);
+  switch (kind) {
+    case "deposits":
+      return { DepositEventKey: { deposit_id: ref } };
+    case "withdrawals":
+      return { WithdrawalEventKey: { withdrawal_id: ref } };
+    case "forcedTransactions":
+      return { ForcedTransactionEventKey: { tx_order_id: ref } };
+  }
+};
+
+/** Source/encoding-only budget from the transaction preimages and event traces. */
+export const commitDaSourceContributions = (input: {
+  readonly deposits: readonly DepositsDB.Entry[];
+  readonly withdrawals: readonly WithdrawalsDB.Entry[];
+  readonly forced: readonly ForcedTransactionsDB.Entry[];
+  readonly candidates: readonly EntryWithTimeStamp[];
+}) => {
+  const events: CommitFrameEventContribution[] = [];
+  for (const row of input.deposits) {
+    const id = row[DepositsDB.Columns.ID];
+    events.push({
+      kind: "deposits",
+      inclusionTimeMs: row[DepositsDB.Columns.INCLUSION_TIME].getTime(),
+      bytes:
+        BigInt(
+          daKeyedEntryBytes(
+            "deposit",
+            id.length,
+            row[DepositsDB.Columns.INFO].length,
+          ),
+        ) + additiveEventTraceBytes(eventKey(id, "deposits"), "Deposit"),
+    });
+  }
+  for (const row of input.withdrawals) {
+    const id = row[WithdrawalsDB.Columns.ID];
+    events.push({
+      kind: "withdrawals",
+      inclusionTimeMs: row[WithdrawalsDB.Columns.INCLUSION_TIME].getTime(),
+      bytes:
+        BigInt(
+          daKeyedEntryBytes(
+            "withdrawal",
+            id.length,
+            withdrawalValueBytesUpperBound(
+              row[WithdrawalsDB.Columns.RAW_EVENT_INFO],
+            ),
+          ),
+        ) + additiveEventTraceBytes(eventKey(id, "withdrawals"), "Withdrawal"),
+    });
+  }
+  for (const row of input.forced) {
+    const id = row[ForcedTransactionsDB.Columns.TX_ORDER_ID];
+    const transaction = decodeMidgardForcedTxFullFromCanonicalCbor(
+      row[ForcedTransactionsDB.Columns.NATIVE_TX_CBOR],
+    );
+    events.push({
+      kind: "forcedTransactions",
+      inclusionTimeMs:
+        row[ForcedTransactionsDB.Columns.INCLUSION_TIME].getTime(),
+      bytes:
+        BigInt(
+          daForcedTransactionEntryBytes(
+            id.length,
+            forcedInclusionValueBytesUpperBound(transaction),
+            row[ForcedTransactionsDB.Columns.NATIVE_TX_CBOR].length,
+          ),
+        ) +
+        additiveEventTraceBytes(
+          eventKey(id, "forcedTransactions"),
+          "ForcedTransaction",
+        ),
+    });
+  }
+  // The wire carries the transaction bytes and two trace entries. All
+  // normal transaction ids have the same width. Derive the root leaves
+  // only for the prefix the frame admits, in processMpfs.
+  const ordinaryBytes = input.candidates.map(
+    (row) =>
+      BigInt(daTransactionEntryBytes(row[TxColumns.TX].length)) +
+      L2_EVENT_TRACE_BYTES,
+  );
+  return { events, ordinaryBytes, fixedBytes: 0n };
+};
+
+export const planAdditiveCommitDa = (input: {
+  readonly window: Extract<CommitEventWindow, { endTimeMs: number }>;
+  readonly candidates: readonly EntryWithTimeStamp[];
+  readonly maxInnerBytes: number;
+}) =>
+  Effect.gen(function* () {
+    const end = new Date(input.window.endTimeMs);
+    const deposits = yield* DepositsDB.retrievePendingHeaderEntriesUpTo(end);
+    const withdrawals =
+      yield* WithdrawalsDB.retrievePendingHeaderEntriesUpTo(end);
+    const forced =
+      yield* ForcedTransactionsDB.retrievePendingHeaderEntriesUpTo(end);
+    if (
+      deposits.length !== input.window.counts.deposits ||
+      withdrawals.length !== input.window.counts.withdrawals ||
+      forced.length !== input.window.counts.forcedTransactions
+    ) {
+      return yield* Effect.fail(
+        new CommitWorkerInvariantError({
+          message:
+            "DA source set differs from the complete-instant count authority",
+        }),
+      );
+    }
+    const contributions = yield* Effect.try({
+      try: () =>
+        commitDaSourceContributions({
+          ...input,
+          deposits,
+          withdrawals,
+          forced,
+        }),
+      catch: (cause) =>
+        new CommitWorkerInvariantError({
+          message: `Cannot derive conservative DA source budget: ${String(cause)}`,
+        }),
+    });
+    return selectAdditiveCommitFrame({
+      ...contributions,
+      initialWindow: input.window,
+      maxInnerBytes: input.maxInnerBytes,
+    });
+  });

@@ -1,0 +1,193 @@
+import { describe, expect, it } from "vitest";
+
+import {
+  buildDaBondPoolCommitteeEnv,
+  DaBondPoolCommitteeEnvError,
+  redactDaBondPoolEnv,
+  worktreeDerivedPort,
+} from "./da-bond-pool-committee-process.js";
+
+export const T0 = Date.parse("2026-09-28T12:00:00.000Z");
+
+const iso = (ms: number) => new Date(ms).toISOString();
+
+export const shortReason = (backing: bigint, at: number) =>
+  `da_bond_pool_backing_short: backing=${backing}, required=100, checkedAt=${iso(at)}`;
+
+export const withdrawingReason = (unlockAt: bigint, at: number) =>
+  `da_bond_pool_withdrawing: unlockAt=${unlockAt}, checkedAt=${iso(at)}`;
+
+export type L1Source = readonly { reason: string; detail: string }[];
+
+const body = (
+  reasons: readonly string[],
+  lastStartedAt?: number,
+  l1Source?: L1Source,
+) =>
+  JSON.stringify({
+    ready: reasons.length === 0,
+    reasons,
+    ...(lastStartedAt === undefined
+      ? {}
+      : { poolReadStartedAt: iso(lastStartedAt) }),
+    ...(l1Source === undefined ? {} : { l1Source }),
+  });
+
+export const answer = (
+  reasons: readonly string[],
+  lastStartedAt?: number,
+  l1Source?: L1Source,
+) => ({
+  httpStatus: reasons.length === 0 ? 200 : 503,
+  body: body(reasons, lastStartedAt, l1Source),
+});
+
+export const ROLLBACK_BEYOND_K =
+  "rollback_beyond_k: the node rolled back 2161 blocks";
+
+export const intervention: L1Source = [
+  { reason: "rollback_beyond_k", detail: "the node rolled back 2161 blocks" },
+];
+
+/** A clock that `sleep` advances. */
+export const fakeClock = (start = T0) => {
+  let t = start;
+  return {
+    now: () => t,
+    sleep: async (ms: number) => {
+      t += ms;
+    },
+    advance: (ms: number) => {
+      t += ms;
+    },
+  };
+};
+
+describe("the journey committee node's environment", () => {
+  const base = {
+    settings: {
+      CARDANO_NETWORK_MAGIC: "42",
+    },
+    signerIndex: 1,
+    signerKeySource: "cardano-seed:test",
+    blobDirectory: "/run/blobs",
+    nativeOwner: { path: "/run/bin/owner", sha256: "cc".repeat(32) },
+    availabilitySubmitter: {
+      source: "file:/run/secrets/availability.key",
+      keyHash: "bb",
+    },
+    operationalKeyHashes: { operator: "cc", challenger: "dd" },
+    libp2pKeySource: "file:/run/secrets/libp2p.key",
+    journalPath: "/run/committee/journal.jsonl",
+    databaseUrl: "postgres://user:secret@127.0.0.1:5433/committee",
+    apiHost: "127.0.0.1",
+    apiPort: 23_456,
+    pollIntervalMs: 1_000,
+    inherited: {
+      PATH: "/usr/bin",
+      HOME: "/home/journey",
+      DA_SIGNER_INDEX: "0",
+      SECRET_TOKEN: "leak",
+    },
+  } as const;
+
+  it("pins the configured signer and native owner while keeping their secrets out of the record", () => {
+    const { env, recorded } = buildDaBondPoolCommitteeEnv(base);
+    expect(env).toMatchObject({
+      DA_SIGNER_INDEX: "1",
+      DA_SIGNER_KEY_SOURCE: "cardano-seed:test",
+      DA_BLOB_STORE_PATH: "/run/blobs",
+      MPF_NATIVE_OWNER_BINARY_PATH: "/run/bin/owner",
+      MPF_NATIVE_OWNER_BINARY_SHA256: "cc".repeat(32),
+      DA_AVAILABILITY_SUBMITTER_KEY_SOURCE:
+        "file:/run/secrets/availability.key",
+      DA_AVAILABILITY_JOURNAL_PATH: "/run/committee/journal.jsonl",
+      DA_COMMITTEE_API_PORT: "23456",
+      DA_COMMITTEE_POLL_INTERVAL_MS: "1000",
+      MIDGARD_CONFIG_MODE: "disabled",
+      MIDGARD_DOTENV_MODE: "disabled",
+      PATH: "/usr/bin",
+      HOME: "/home/journey",
+      CARDANO_NETWORK_MAGIC: "42",
+    });
+    expect(
+      Object.keys(env).filter((name) => /AUTO_FUND|SECRET_TOKEN/u.test(name)),
+    ).toEqual([]);
+    expect(recorded.DA_COMMITTEE_DATABASE_URL).toBe("<redacted>");
+    expect(recorded.DA_SIGNER_KEY_SOURCE).toBe("<redacted>");
+    expect(recorded.PATH).toBeUndefined();
+  });
+
+  it.each([
+    [
+      "a signer index",
+      { settings: { DA_SIGNER_INDEX: "0" } },
+      /DA_SIGNER_INDEX is set/u,
+    ],
+    [
+      "a signer key source",
+      { settings: { DA_SIGNER_KEY_SOURCE_0: "file:/k" } },
+      /DA_SIGNER_KEY_SOURCE_0 is set/u,
+    ],
+    [
+      "an auto-fund key",
+      { settings: { DA_L1_AUTO_FUND_KEY_SOURCE: "file:/k" } },
+      /DA_L1_AUTO_FUND_KEY_SOURCE is set/u,
+    ],
+    [
+      "a port-owned variable in settings",
+      { settings: { DA_BLOB_STORE_PATH: "false" } },
+      /DA_BLOB_STORE_PATH is set by the port/u,
+    ],
+    [
+      "a submitter key that is an operational key",
+      {
+        availabilitySubmitter: {
+          source: "file:/run/secrets/availability.key",
+          keyHash: "cc",
+        },
+      },
+      /the availability submitter key is the operator key/u,
+    ],
+    [
+      "a relative journal path",
+      { journalPath: "journal.jsonl" },
+      /is not absolute/u,
+    ],
+  ] as const)("refuses %s", (_label, override, message) => {
+    expect(() => buildDaBondPoolCommitteeEnv({ ...base, ...override })).toThrow(
+      DaBondPoolCommitteeEnvError,
+    );
+    expect(() => buildDaBondPoolCommitteeEnv({ ...base, ...override })).toThrow(
+      message,
+    );
+  });
+
+  it("redacts inline key sources and named secrets, and keeps file sources", () => {
+    expect(
+      redactDaBondPoolEnv({
+        A: "seed:abandon abandon",
+        B: "file:/k",
+        DA_COMMITTEE_DATABASE_URL: "postgres://x",
+      }),
+    ).toEqual({
+      A: "<redacted>",
+      B: "file:/k",
+      DA_COMMITTEE_DATABASE_URL: "<redacted>",
+    });
+  });
+
+  it("derives a stable port per worktree and purpose", () => {
+    const a = worktreeDerivedPort("/w/one", "committee-api");
+    expect(a).toBe(worktreeDerivedPort("/w/one", "committee-api"));
+    expect(a).toBeGreaterThanOrEqual(20_000);
+    expect(a).toBeLessThan(40_000);
+    expect(
+      new Set([
+        a,
+        worktreeDerivedPort("/w/two", "committee-api"),
+        worktreeDerivedPort("/w/one", "other"),
+      ]).size,
+    ).toBe(3);
+  });
+});

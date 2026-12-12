@@ -4,11 +4,13 @@ import Control.Monad (when)
 import Control.Monad.Except (MonadError (throwError))
 import Control.Monad.Reader (runReaderT)
 import Data.Coerce (coerce)
+import Data.Time (addUTCTime)
 
 import Cardano.Api qualified as C
 import Convex.BuildTx (
   MonadBuildTx,
   TxBuilder,
+  addBtx,
   addReference,
   addRequiredSignature,
   assetValue,
@@ -19,13 +21,21 @@ import Convex.BuildTx (
   setMinAdaDepositAll,
   spendPlutusInlineDatum,
  )
-import Convex.Class (MonadBlockchain (queryNetworkId, queryProtocolParameters), MonadUtxoQuery, utxosByPaymentCredential)
+import Convex.Class (MonadBlockchain (queryNetworkId, queryProtocolParameters, querySlotNo), MonadUtxoQuery, utxosByPaymentCredential)
 import Convex.PlutusLedger.V1 (transPubKeyHash)
 import Convex.PlutusLedger.V3 (transTxOutRef)
+import Convex.Utils (utcTimeToPosixTime)
 import Convex.Utxos (toTxOut)
 import PlutusLedgerApi.V3 (PubKeyHash (PubKeyHash))
 
-import Midgard.Constants (hubOracleAssetName, hubOracleMintingPolicyId, hubOracleScriptHash, operatorRequiredBond)
+import Midgard.Constants (
+  blockMaturityDuration,
+  hubOracleAssetName,
+  hubOracleMintingPolicyId,
+  hubOracleScriptHash,
+  maxValidityRangeLength,
+  operatorRequiredBond,
+ )
 import Midgard.Contracts.Scheduler (currentScheduleInfo)
 import Midgard.Contracts.Utils (
   LinkedListInfo (..),
@@ -38,6 +48,7 @@ import Midgard.Contracts.Utils (
   listAssetNameFromUTxO,
   mintPlutusRefWithRedeemerFinal,
   nextOutIx,
+  slotToEndUTCTime,
  )
 import Midgard.ScriptUtils (mintingPolicyId, mintingPolicyId', plutusVersion, toValidator, validatorHash)
 import Midgard.Scripts (
@@ -121,6 +132,13 @@ retireOperator
         allPolicies = [activePolicyId, retiredPolicyId]
     params <- queryProtocolParameters
     netId <- queryNetworkId
+    (currentSlot, _, _) <- querySlotNo
+    -- Short closed validity range bounded within `max_validity_range_length`.
+    let validityUpperBoundExclusive = currentSlot + 300
+    validityUpperBoundEndUtc <- slotToEndUTCTime $ validityUpperBoundExclusive - 1
+    let bondUnlockTime =
+          utcTimeToPosixTime $
+            addUTCTime (blockMaturityDuration + maxValidityRangeLength) validityUpperBoundEndUtc
     hubOracleUtxos <- utxosByPaymentCredential $ C.PaymentCredentialByScript hubOracleScriptHash
     (hubOracleTxIn, _) <-
       maybe (throwError "No hub oracle found") pure $
@@ -170,10 +188,9 @@ retireOperator
     retiredAnchorDatum <-
       maybe (throwError "Invalid retired operator anchor datum") pure $
         inlineDatumFromUTxO @RetiredOperators.Datum retiredAnchorTxOut
-    bondUnlockTime <-
-      case LinkedList.elementData removalActiveDatum of
-        LinkedList.Node ActiveOperators.NodeData {bondUnlockTime} -> pure bondUnlockTime
-        LinkedList.Root _ -> throwError "Active operator removal target cannot be root"
+    case LinkedList.elementData removalActiveDatum of
+      LinkedList.Node _ -> pure ()
+      LinkedList.Root _ -> throwError "Active operator removal target cannot be root"
     let updatedActiveAnchorDatum =
           anchorActiveDatum {LinkedList.elementLink = LinkedList.elementLink removalActiveDatum}
         updatedRetiredAnchorDatum =
@@ -233,8 +250,7 @@ retireOperator
         updatedRetiredAnchorDatum
         C.NoStakeAddress
         (txOutValue retiredAnchorTxOut)
-      -- Insert the retired operator node, preserving the operator bond and the bond unlock time captured from the
-      -- active-set node.
+      -- Insert the retired operator node with the bond unlock time computed from the retirement validity range.
       payToScriptInlineDatum
         netId
         (validatorHash retiredOperatorsValidator)
@@ -283,6 +299,11 @@ retireOperator
             , activeOperatorsRedeemerIndex =
                 toInteger $ findMintRedeemerIndex allPolicies txBody activePolicyId
             }
+      addBtx $ \txBody ->
+        txBody
+          { C.txValidityLowerBound = C.TxValidityLowerBound (C.allegraBasedEra @era) currentSlot
+          , C.txValidityUpperBound = C.TxValidityUpperBound (C.shelleyBasedEra @era) $ Just validityUpperBoundExclusive
+          }
       -- Ensure all script outputs meet min-ADA requirements after balancing.
       setMinAdaDepositAll params
     where

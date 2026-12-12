@@ -1,0 +1,270 @@
+import { asDataType } from "@al-ft/midgard-core/lucid-data";
+import {
+  type BuildTxWithRedeemer,
+  Data,
+  fromText,
+  LucidEvolution,
+  Script,
+  TxBuilder,
+  UTxO,
+} from "@lucid-evolution/lucid";
+
+import { ActiveOperatorSpendRedeemer } from "./active-operators.js";
+import { scriptRewardAddress } from "./cardano-addresses.js";
+import { OutputReferenceSchema } from "./common.js";
+import { HeaderHashSchema } from "./ledger-state.js";
+import { LinkedListNodeView } from "./linked-list.js";
+import { MmrAppendWitnessDataSchema } from "./mmr.js";
+
+/** A terminal history proof must protect its pending header from merge. */
+export const CompletedFraudWitnessSchema = Data.Enum([
+  Data.Object({
+    RecordedOutput: Data.Object({ output_index: Data.Integer() }),
+  }),
+  Data.Object({
+    PreviouslyRecorded: Data.Object({ reference_input_index: Data.Integer() }),
+  }),
+]);
+
+export type CompletedFraudWitness = Data.Static<
+  typeof CompletedFraudWitnessSchema
+>;
+
+export const CompletedFraudWitness = asDataType<CompletedFraudWitness>(
+  CompletedFraudWitnessSchema,
+);
+
+export const STATE_QUEUE_ROOT_ASSET_NAME = fromText("MIDGARD_CONFIRMED_STATE");
+
+/**
+ * Producer-exclusive merge priority window after `block_maturity_duration_v1`
+ * (5 minutes); twin of Aiken's `producer_merge_priority_duration_v1`.
+ */
+export const PRODUCER_MERGE_PRIORITY_DURATION_MS = 300_000n;
+
+export type ActiveOperatorSpendTxRedeemer =
+  | "ListStateTransition"
+  | BuildTxWithRedeemer;
+
+export const encodeActiveOperatorSpendRedeemer = (
+  redeemer: ActiveOperatorSpendTxRedeemer,
+): string | BuildTxWithRedeemer =>
+  typeof redeemer === "function"
+    ? redeemer
+    : Data.to(redeemer as never, ActiveOperatorSpendRedeemer as never);
+
+/**
+ * Mirrors `midgard/state_queue.SlashingApproach`.
+ *
+ * The two bond-consuming constructors pay the fraud prover exactly
+ * `env.fraud_prover_reward` (decision record 0002 §2.3): the validator finds
+ * the one output to the prover's enterprise address itself, so the redeemer
+ * names no output index. `OperatorAlreadySlashed` consumes no bond, and the
+ * validator refuses any exact reward output on that path.
+ *
+ * `DescendantOfValidationTraceConviction` (constructor 3, no fields) is the
+ * mandatory arm for removing a descendant (`RemoveFraudulentBlocksLink`) of a
+ * block convicted under the validation-trace category `00000006`: the
+ * descendant's operator is not slashed, and the validator refuses any exact
+ * reward output on that path too.
+ */
+export const SlashingApproachSchema = Data.Enum([
+  Data.Object({
+    SlashActiveOperator: Data.Object({
+      active_operators_redeemer_index: Data.Integer(),
+    }),
+  }),
+  Data.Object({
+    SlashRetiredOperator: Data.Object({
+      retired_operators_redeemer_index: Data.Integer(),
+    }),
+  }),
+  Data.Object({
+    OperatorAlreadySlashed: Data.Object({
+      active_operators_element_ref_input_index: Data.Integer(),
+      retired_operators_element_ref_input_index: Data.Integer(),
+    }),
+  }),
+  Data.Literal("DescendantOfValidationTraceConviction"),
+]);
+
+export type SlashingApproach = Data.Static<typeof SlashingApproachSchema>;
+
+export const SlashingApproach = asDataType<SlashingApproach>(
+  SlashingApproachSchema,
+);
+
+export const BlockRemovalApproachSchema = Data.Enum([
+  Data.Object({
+    RemoveLastFraudulentBlock: Data.Object({
+      anchor_element_input_outref: OutputReferenceSchema,
+      anchor_element_output_index: Data.Integer(),
+    }),
+  }),
+  Data.Object({
+    RemoveFraudulentBlocksLink: Data.Object({
+      fraudulent_node_input_outref: OutputReferenceSchema,
+      fraudulent_node_output_index: Data.Integer(),
+    }),
+  }),
+]);
+
+export type BlockRemovalApproach = Data.Static<
+  typeof BlockRemovalApproachSchema
+>;
+
+export const BlockRemovalApproach = asDataType<BlockRemovalApproach>(
+  BlockRemovalApproachSchema,
+);
+
+export const UnavailableRemovalApproachSchema = Data.Enum([
+  Data.Object({
+    PruneUnavailableBlockDescendant: Data.Object({
+      unavailable_node_input_outref: OutputReferenceSchema,
+      unavailable_node_output_index: Data.Integer(),
+    }),
+  }),
+  Data.Object({
+    RemoveLastUnavailableBlock: Data.Object({
+      predecessor_input_outref: OutputReferenceSchema,
+      predecessor_output_index: Data.Integer(),
+    }),
+  }),
+]);
+
+export const FeeCreditApproachSchema = Data.Enum([
+  Data.Object({
+    CreditExistingFeeAccount: Data.Object({
+      fee_account_input_index: Data.Integer(),
+      fee_account_redeemer_index: Data.Integer(),
+    }),
+  }),
+  Data.Object({
+    CreateAndCreditFeeAccount: Data.Object({
+      fee_accounts_mint_redeemer_index: Data.Integer(),
+    }),
+  }),
+]);
+
+export type FeeCreditApproach = Data.Static<typeof FeeCreditApproachSchema>;
+
+export const FeeCreditApproach = asDataType<FeeCreditApproach>(
+  FeeCreditApproachSchema,
+);
+
+export const StateQueueRedeemerSchema = Data.Enum([
+  Data.Object({
+    InitV1: Data.Object({
+      output_index: Data.Integer(),
+    }),
+  }),
+  Data.Literal("Deinit"),
+  Data.Object({
+    CommitBlockHeader: Data.Object({
+      yield_to_ref_input_index: Data.Integer(),
+      new_block_output_index: Data.Integer(),
+      continued_latest_block_output_index: Data.Integer(),
+      operator: Data.Bytes({ minLength: 28, maxLength: 28 }),
+      scheduler_ref_input_index: Data.Integer(),
+      active_operator_ref_input_index: Data.Integer(),
+    }),
+  }),
+  Data.Object({
+    RemoveFraudulentBlockHeader: Data.Object({
+      yield_to_ref_input_index: Data.Integer(),
+      fraudulent_operator: Data.Bytes({ minLength: 28, maxLength: 28 }),
+      fraudulent_blocks_header_hash: HeaderHashSchema,
+      slashing_approach: SlashingApproachSchema,
+      fraud_proof_ref_input_index: Data.Integer(),
+      block_removal_approach: BlockRemovalApproachSchema,
+    }),
+  }),
+  Data.Object({
+    RemoveUnavailableBlockAfterTimeout: Data.Object({
+      yield_to_ref_input_index: Data.Integer(),
+      unavailable_header_hash: HeaderHashSchema,
+      challenge_asset_name: Data.Bytes({ minLength: 32, maxLength: 32 }),
+      removal_approach: UnavailableRemovalApproachSchema,
+    }),
+  }),
+  Data.Object({
+    MergeToConfirmedStateV1: Data.Object({
+      yield_to_ref_input_index: Data.Integer(),
+      header_node_key: Data.Bytes(),
+      confirmed_state_input_outref: OutputReferenceSchema,
+      confirmed_state_output_index: Data.Integer(),
+      mmr_append_witness: Data.Nullable(MmrAppendWitnessDataSchema),
+      fee_credit: Data.Nullable(FeeCreditApproachSchema),
+    }),
+  }),
+]);
+
+export type StateQueueRedeemer = Data.Static<typeof StateQueueRedeemerSchema>;
+
+export const StateQueueRedeemer = asDataType<StateQueueRedeemer>(
+  StateQueueRedeemerSchema,
+);
+
+/** Encode Aiken's sole fieldless `YieldStateQueueV1` constructor. */
+export const encodeStateQueueYieldRedeemer = (): string => Data.void();
+
+export type StateQueueYieldWitness = {
+  /** Authenticated deployment output carrying the arm-specific reference script. */
+  readonly referenceInput: UTxO;
+  /** The same rewarding script, used to derive its network reward address. */
+  readonly script: Script;
+};
+
+export const applyStateQueueZeroYield = (
+  lucid: LucidEvolution,
+  tx: TxBuilder,
+  witness: StateQueueYieldWitness,
+): TxBuilder => {
+  const network = lucid.config().network;
+  if (network === undefined) {
+    throw new Error(
+      "Cannot build a state-queue yield without a configured Lucid network",
+    );
+  }
+  return tx.withdraw(scriptRewardAddress(network, witness.script), 0n, (() =>
+    encodeStateQueueYieldRedeemer()) satisfies BuildTxWithRedeemer);
+};
+
+export const StateQueueSpendRedeemerSchema = Data.Enum([
+  Data.Literal("LinkedListMutation"),
+  Data.Object({
+    AvailabilityStatusUpdate: Data.Object({
+      state_queue_input_index: Data.Integer(),
+      state_queue_output_index: Data.Integer(),
+      availability_mint_redeemer_index: Data.Integer(),
+    }),
+  }),
+  Data.Object({
+    RecordCompletedFraud: Data.Object({
+      state_queue_input_index: Data.Integer(),
+      state_queue_output_index: Data.Integer(),
+      fraud_proof_asset_name: Data.Bytes({ minLength: 32, maxLength: 32 }),
+      /** `null`: minted in this tx; else the reference-input index holding it. */
+      m_fraud_proof_ref_input_index: Data.Nullable(Data.Integer()),
+    }),
+  }),
+]);
+
+export type StateQueueSpendRedeemer = Data.Static<
+  typeof StateQueueSpendRedeemerSchema
+>;
+
+export const StateQueueSpendRedeemer = asDataType<StateQueueSpendRedeemer>(
+  StateQueueSpendRedeemerSchema,
+);
+
+export const STATE_QUEUE_LINKED_LIST_MUTATION_REDEEMER = Data.to(
+  "LinkedListMutation" as never,
+  StateQueueSpendRedeemer as never,
+);
+
+export type StateQueueUTxO = {
+  utxo: UTxO;
+  datum: LinkedListNodeView;
+  assetName: string;
+};

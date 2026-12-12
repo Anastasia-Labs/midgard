@@ -6,20 +6,18 @@ import type { OutRef } from "./out-ref.js";
 import type { PlutusDataLike, ScriptRefLike } from "./output.js";
 
 export type ScriptLanguage = "NativeCardano" | ScriptLanguageName;
-export type ScriptPurpose = "spend" | "mint" | "observe" | "receive";
-export type SupportedValidatorLanguage = "PlutusV3" | "MidgardV1";
 
 export type PlutusV3Validator = {
   readonly language: "PlutusV3";
   readonly script: ScriptRefLike;
 };
 
-export type MidgardV1Validator = {
+export type MidgardValidator = {
   readonly language: "MidgardV1";
   readonly script: Uint8Array | string;
 };
 
-export type SupportedValidator = PlutusV3Validator | MidgardV1Validator;
+export type SupportedValidator = PlutusV3Validator | MidgardValidator;
 export type SpendingValidator = SupportedValidator;
 export type MintingPolicy = SupportedValidator;
 export type ObserverValidator = SupportedValidator;
@@ -69,10 +67,6 @@ export type DatumWitness = {
 
 export type SpendInputIntent = OutRef & {
   readonly redeemer?: Redeemer;
-};
-
-export type ReferenceInputIntent = OutRef & {
-  readonly script?: ScriptSource;
 };
 
 export type MintIntent = {

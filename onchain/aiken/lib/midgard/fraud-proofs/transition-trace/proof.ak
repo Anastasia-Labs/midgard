@@ -1,35 +1,36 @@
-use aiken/builtin
 use aiken/cbor
-use aiken/collection/list
-use aiken/crypto.{blake2b_256}
 use aiken/merkle_patricia_forestry as mpf
 use aiken/primitive/bytearray
-use aiken_design_patterns/validity_range_normalization as vrn
 use cardano/address.{
   Address, Credential, Inline, Pointer, Script, StakeCredential, VerificationKey,
 }
 use cardano/assets.{AssetName, Value}
 use cardano/transaction.{
-  InlineDatum, Input, Output, OutputReference, ValidityRange,
+  InlineDatum, Input, Output, OutputReference, Transaction,
 }
 use env
+use midgard/bridged_asset_v1
+use midgard/cbor_deserialise
 use midgard/common/types.{Proof}
 use midgard/common/utils
+use midgard/event_history/proof_evidence
 use midgard/fraud_proof_catalogue
 use midgard/fraud_proofs/native_tx/compact as native_compact
 use midgard/fraud_proofs/native_tx/components as native_components
-use midgard/fraud_proofs/native_tx/preimages as native_preimages
 use midgard/fraud_proofs/native_tx/types as native_types
+use midgard/fraud_proofs/transition_trace/timed_history
 use midgard/hub_oracle as hub
 use midgard/ledger_state
+use midgard/mpf_prefix_fixture as prefix_fixture
+use midgard/mpf_proof_v1 as canonical_mpf
+use midgard/rejection_reason_v1
 use midgard/transition_trace
 use midgard/user_events
-use midgard/user_events/tx_order
-use midgard/user_events/withdrawal
+use midgard/user_events/tx_order_v1 as tx_order
 
 pub type TransitionFaultProof {
   challenged_header_hash: ledger_state.HeaderHash,
-  header: ledger_state.Header,
+  header: ledger_state.HeaderV1,
   fault: TransitionFault,
 }
 
@@ -57,29 +58,59 @@ pub type TransitionFault {
   }
   OutOfWindowSourceEvent { witness: OutOfWindowSourceEventWitness }
   CountFault { witness: CountFaultWitness }
+  /// Tag 9 (appended to preserve hardcoded tags 4/5/7 in route/l1-event yields).
+  /// O(1) non-interactive proof that a step's `post_fees_collected` disagrees
+  /// with `pre_fees_collected + expected_step_fee`.
+  StepFeeFault { witness: StepFeeFaultWitness }
 }
 
-pub type SourceMembershipProof {
-  WithdrawalSourceMembership {
-    membership: transition_trace.RootMembershipProof<
-      ledger_state.WithdrawalId,
-      ledger_state.WithdrawalInfo,
+pub type StepFeeFaultWitness {
+  /// Any Withdrawal or Deposit step whose `post_fees_collected != pre_fees_collected`.
+  NonFeeStepFeeDelta { trace_proof: transition_trace.IndexedTraceProof }
+  /// Any L2Transaction step whose `post_fees_collected != pre_fees_collected + body.fee`.
+  AcceptedL2TxFeeFault {
+    trace_proof: transition_trace.IndexedTraceProof,
+    source_membership: transition_trace.RootMembershipProof<
+      ByteArray,
+      ledger_state.L2TransactionSourceV1,
     >,
   }
-  ForcedTransactionSourceMembership {
-    membership: transition_trace.RootMembershipProof<
+  /// Any ForcedTxValid step whose `post_fees_collected != pre_fees_collected + body.fee`.
+  AcceptedForcedTxFeeFault {
+    trace_proof: transition_trace.IndexedTraceProof,
+    source_membership: transition_trace.RootMembershipProof<
       ledger_state.TxOrderId,
-      ledger_state.ForcedInclusionTx,
+      ledger_state.ForcedInclusionTxV1,
     >,
   }
-  L2TransactionSourceMembership {
-    membership: transition_trace.RootMembershipProof<ByteArray, ByteArray>,
+}
+
+/// Tag-3 source membership opens only the key and its value digest. The
+/// source domain, count and counted root are derived from the challenged header.
+pub type SourceKeyOpening {
+  WithdrawalKeyOpening {
+    withdrawal_id: ledger_state.WithdrawalId,
+    value_hash: ByteArray,
+    phas_root: ByteArray,
+    proof: Proof,
   }
-  DepositSourceMembership {
-    membership: transition_trace.RootMembershipProof<
-      ledger_state.DepositId,
-      ledger_state.DepositInfo,
-    >,
+  ForcedKeyOpening {
+    tx_order_id: ledger_state.TxOrderId,
+    value_hash: ByteArray,
+    phas_root: ByteArray,
+    proof: Proof,
+  }
+  L2KeyOpening {
+    tx_id: ByteArray,
+    value_hash: ByteArray,
+    phas_root: ByteArray,
+    proof: Proof,
+  }
+  DepositKeyOpening {
+    deposit_id: ledger_state.DepositId,
+    value_hash: ByteArray,
+    phas_root: ByteArray,
+    proof: Proof,
   }
 }
 
@@ -114,28 +145,34 @@ pub type SourceMembershipMismatchWitness {
     source_non_membership: SourceNonMembershipProof,
   }
   SourceEventMissingTrace {
-    source_membership: SourceMembershipProof,
+    source_membership: SourceKeyOpening,
     event_to_step_non_membership: transition_trace.RootNonMembershipProof<
       ledger_state.EventKey,
     >,
   }
   SourcePhaseMismatch {
     trace_proof: transition_trace.IndexedTraceProof,
-    source_membership: SourceMembershipProof,
+    source_membership: SourceKeyOpening,
   }
 }
 
+/// `delete_proof` authenticates `(key, value)` against the pre-root and derives
+/// the post-root in one fold. `opening` opens a lone neighbour group of a
+/// terminal `Branch` step (`mpf_proof_v1.terminal_branch_keeps_two_children`)
+/// and is empty when the proof needs none.
 pub type LedgerDeleteWitness {
   key: ByteArray,
   value: ByteArray,
-  membership_proof: Proof,
+  opening: ByteArray,
   delete_proof: Proof,
 }
 
+/// One ledger insert: the key and value it adds and the single proof whose
+/// paired fold authenticates the key's absence from the predecessor root and
+/// derives the successor root.
 pub type LedgerInsertWitness {
   key: ByteArray,
   value: ByteArray,
-  non_membership_proof: Proof,
   insert_proof: Proof,
 }
 
@@ -171,18 +208,7 @@ pub type InvalidOneStepTransitionWitness {
     >,
     source_membership: transition_trace.RootMembershipProof<
       ledger_state.TxOrderId,
-      ledger_state.ForcedInclusionTx,
-    >,
-  }
-  ValidForcedTransactionUnsupported {
-    trace_proof: transition_trace.IndexedTraceProof,
-    event_to_step: transition_trace.RootMembershipProof<
-      ledger_state.EventKey,
-      ledger_state.EventToStepValue,
-    >,
-    source_membership: transition_trace.RootMembershipProof<
-      ledger_state.TxOrderId,
-      ledger_state.ForcedInclusionTx,
+      ledger_state.ForcedInclusionTxV1,
     >,
   }
   ValidDepositTransition {
@@ -193,10 +219,8 @@ pub type InvalidOneStepTransitionWitness {
     >,
     source_membership: transition_trace.RootMembershipProof<
       ledger_state.DepositId,
-      ledger_state.DepositInfo,
+      ByteArray,
     >,
-    event_ref_input_index: Int,
-    event_asset_name: AssetName,
     projected_utxo: LedgerInsertWitness,
   }
   L2TransactionTransition {
@@ -209,24 +233,30 @@ pub type InvalidOneStepTransitionWitness {
       ByteArray,
       ByteArray,
     >,
-    spend_inputs_preimage: ByteArray,
-    outputs_preimage: ByteArray,
-    spent_utxos: List<LedgerDeleteWitness>,
-    produced_utxos: List<LedgerInsertWitness>,
+  }
+  /// An accepted forced transaction, replayed by the streamed
+  /// accepted-transaction final exactly as `L2TransactionTransition` is. The
+  /// forced leaf is opened over its raw key and value bytes.
+  ValidForcedTransactionTransition {
+    trace_proof: transition_trace.IndexedTraceProof,
+    event_to_step: transition_trace.RootMembershipProof<
+      ledger_state.EventKey,
+      ledger_state.EventToStepValue,
+    >,
+    source_membership: transition_trace.RootMembershipProof<
+      ByteArray,
+      ByteArray,
+    >,
   }
 }
 
 pub type OmittedDueL1EventWitness {
   OmittedDueDeposit {
-    event_ref_input_index: Int,
-    event_asset_name: AssetName,
     source_non_membership: transition_trace.RootNonMembershipProof<
       ledger_state.DepositId,
     >,
   }
   OmittedDueWithdrawal {
-    event_ref_input_index: Int,
-    event_asset_name: AssetName,
     source_non_membership: transition_trace.RootNonMembershipProof<
       ledger_state.WithdrawalId,
     >,
@@ -234,7 +264,7 @@ pub type OmittedDueL1EventWitness {
   OmittedDueForcedTransaction {
     event_ref_input_index: Int,
     event_asset_name: AssetName,
-    validity_override: ledger_state.MidgardTxValidity,
+    validity_override: rejection_reason_v1.OperatorVerdictV1,
     source_non_membership: transition_trace.RootNonMembershipProof<
       ledger_state.TxOrderId,
     >,
@@ -243,17 +273,12 @@ pub type OmittedDueL1EventWitness {
 
 pub type OutOfWindowSourceEventWitness {
   OutOfWindowDeposit {
-    event_ref_input_index: Int,
-    event_asset_name: AssetName,
     source_membership: transition_trace.RootMembershipProof<
       ledger_state.DepositId,
-      ledger_state.DepositInfo,
+      ByteArray,
     >,
   }
   OutOfWindowWithdrawal {
-    event_ref_input_index: Int,
-    event_asset_name: AssetName,
-    validity_override: ledger_state.WithdrawalValidity,
     source_membership: transition_trace.RootMembershipProof<
       ledger_state.WithdrawalId,
       ledger_state.WithdrawalInfo,
@@ -262,10 +287,10 @@ pub type OutOfWindowSourceEventWitness {
   OutOfWindowForcedTransaction {
     event_ref_input_index: Int,
     event_asset_name: AssetName,
-    validity_override: ledger_state.MidgardTxValidity,
+    validity_override: rejection_reason_v1.OperatorVerdictV1,
     source_membership: transition_trace.RootMembershipProof<
       ledger_state.TxOrderId,
-      ledger_state.ForcedInclusionTx,
+      ledger_state.ForcedInclusionTxV1,
     >,
   }
 }
@@ -278,20 +303,16 @@ pub type CountFaultWitness {
   TransitionTraceRootCountMismatch { proof: transition_trace.RootCountProof }
 }
 
-type TimedDepositEvent {
-  event: ledger_state.DepositEvent,
-  inclusion_time: Int,
-}
-
-type AuthenticatedDepositReference {
-  event: ledger_state.DepositEvent,
-  inclusion_time: Int,
-  value: Value,
+/// Transaction-local history evidence, separate from the immutable semantic proof.
+pub type L1EventEvidence {
+  transaction: Transaction,
+  history_data: proof_evidence.Parameters,
+  reference: timed_history.Reference,
 }
 
 const transition_trace_fraud_category_id = #"00000004"
 
-fn header_counts_are_non_negative(header: ledger_state.Header) -> Bool {
+fn header_counts_are_non_negative(header: ledger_state.HeaderV1) -> Bool {
   and {
     header.withdrawal_count >= 0,
     header.forced_transaction_count >= 0,
@@ -302,12 +323,12 @@ fn header_counts_are_non_negative(header: ledger_state.Header) -> Bool {
   }
 }
 
-fn source_count_sum(header: ledger_state.Header) -> Int {
+fn source_count_sum(header: ledger_state.HeaderV1) -> Int {
   header.withdrawal_count + header.forced_transaction_count + header.l2_transaction_count + header.deposit_count
 }
 
 pub fn phase_for_step_index(
-  header: ledger_state.Header,
+  header: ledger_state.HeaderV1,
   step_index: Int,
 ) -> ledger_state.TransitionPhase {
   expect header_counts_are_non_negative(header)
@@ -343,22 +364,21 @@ pub fn event_key_phase(
 }
 
 fn event_key_from_source_membership(
-  source_membership: SourceMembershipProof,
+  source_membership: SourceKeyOpening,
 ) -> ledger_state.EventKey {
   when source_membership is {
-    WithdrawalSourceMembership { membership } ->
-      ledger_state.WithdrawalEventKey { withdrawal_id: membership.key }
-    ForcedTransactionSourceMembership { membership } ->
-      ledger_state.ForcedTransactionEventKey { tx_order_id: membership.key }
-    L2TransactionSourceMembership { membership } ->
-      ledger_state.L2TransactionEventKey { tx_id: membership.key }
-    DepositSourceMembership { membership } ->
-      ledger_state.DepositEventKey { deposit_id: membership.key }
+    WithdrawalKeyOpening { withdrawal_id, .. } ->
+      ledger_state.WithdrawalEventKey { withdrawal_id }
+    ForcedKeyOpening { tx_order_id, .. } ->
+      ledger_state.ForcedTransactionEventKey { tx_order_id }
+    L2KeyOpening { tx_id, .. } -> ledger_state.L2TransactionEventKey { tx_id }
+    DepositKeyOpening { deposit_id, .. } ->
+      ledger_state.DepositEventKey { deposit_id }
   }
 }
 
 fn source_membership_phase(
-  source_membership: SourceMembershipProof,
+  source_membership: SourceKeyOpening,
 ) -> ledger_state.TransitionPhase {
   event_key_from_source_membership(source_membership) |> event_key_phase
 }
@@ -379,7 +399,7 @@ fn source_non_membership_event_key(
 }
 
 fn verify_event_to_step_membership(
-  header: ledger_state.Header,
+  header: ledger_state.HeaderV1,
   membership: transition_trace.RootMembershipProof<
     ledger_state.EventKey,
     ledger_state.EventToStepValue,
@@ -396,7 +416,7 @@ fn verify_event_to_step_membership(
 }
 
 fn verify_event_to_step_non_membership(
-  header: ledger_state.Header,
+  header: ledger_state.HeaderV1,
   non_membership: transition_trace.RootNonMembershipProof<ledger_state.EventKey>,
 ) -> Bool {
   transition_trace.verify_root_non_membership_with_key_bytes(
@@ -408,52 +428,72 @@ fn verify_event_to_step_non_membership(
   )
 }
 
+fn verify_key_opening(
+  domain: transition_trace.RootDomain,
+  root: ByteArray,
+  count: Int,
+  phas_root: ByteArray,
+  key: ByteArray,
+  value_hash: ByteArray,
+  proof: Proof,
+) -> Bool {
+  and {
+    count > 0,
+    root == transition_trace.commit_counted_root(domain, phas_root, count),
+    canonical_mpf.has_value_hash(phas_root, key, value_hash, proof),
+  }
+}
+
 fn verify_source_membership(
-  header: ledger_state.Header,
-  source_membership: SourceMembershipProof,
+  header: ledger_state.HeaderV1,
+  source_membership: SourceKeyOpening,
 ) -> Bool {
   when source_membership is {
-    WithdrawalSourceMembership { membership } ->
-      transition_trace.verify_root_membership_with_bytes(
-        membership,
+    WithdrawalKeyOpening { withdrawal_id, value_hash, phas_root, proof } ->
+      verify_key_opening(
         transition_trace.WithdrawalsRootDomain,
         header.withdrawals_root,
         header.withdrawal_count,
-        cbor.serialise(membership.key),
-        cbor.serialise(membership.value),
+        phas_root,
+        cbor.serialise(withdrawal_id),
+        value_hash,
+        proof,
       )
-    ForcedTransactionSourceMembership { membership } ->
-      transition_trace.verify_root_membership_with_bytes(
-        membership,
-        transition_trace.ForcedTransactionsRootDomain,
+    ForcedKeyOpening { tx_order_id, value_hash, phas_root, proof } ->
+      verify_key_opening(
+        transition_trace.ForcedTransactionsV1RootDomain,
         header.forced_transactions_root,
         header.forced_transaction_count,
-        cbor.serialise(membership.key),
-        cbor.serialise(membership.value),
+        phas_root,
+        cbor.serialise(tx_order_id),
+        value_hash,
+        proof,
       )
-    L2TransactionSourceMembership { membership } ->
-      transition_trace.verify_root_membership_with_bytes(
-        membership,
-        transition_trace.TransactionsRootDomain,
+    L2KeyOpening { tx_id, value_hash, phas_root, proof } ->
+      verify_key_opening(
+        transition_trace.TransactionsV1RootDomain,
         header.transactions_root,
         header.l2_transaction_count,
-        membership.key,
-        membership.value,
+        phas_root,
+        tx_id,
+        value_hash,
+        proof,
       )
-    DepositSourceMembership { membership } ->
-      transition_trace.verify_root_membership_with_bytes(
-        membership,
+    DepositKeyOpening { deposit_id, value_hash, phas_root, proof } ->
+      verify_key_opening(
         transition_trace.DepositsRootDomain,
         header.deposits_root,
         header.deposit_count,
-        cbor.serialise(membership.key),
-        cbor.serialise(membership.value),
+        phas_root,
+        cbor.serialise(deposit_id),
+        value_hash,
+        proof,
       )
   }
 }
 
 fn verify_source_non_membership(
-  header: ledger_state.Header,
+  header: ledger_state.HeaderV1,
   source_non_membership: SourceNonMembershipProof,
 ) -> Bool {
   when source_non_membership is {
@@ -468,7 +508,7 @@ fn verify_source_non_membership(
     ForcedTransactionSourceNonMembership { non_membership } ->
       transition_trace.verify_root_non_membership_with_key_bytes(
         non_membership,
-        transition_trace.ForcedTransactionsRootDomain,
+        transition_trace.ForcedTransactionsV1RootDomain,
         header.forced_transactions_root,
         header.forced_transaction_count,
         cbor.serialise(non_membership.key),
@@ -476,7 +516,7 @@ fn verify_source_non_membership(
     L2TransactionSourceNonMembership { non_membership } ->
       transition_trace.verify_root_non_membership_with_key_bytes(
         non_membership,
-        transition_trace.TransactionsRootDomain,
+        transition_trace.TransactionsV1RootDomain,
         header.transactions_root,
         header.l2_transaction_count,
         non_membership.key,
@@ -493,7 +533,7 @@ fn verify_source_non_membership(
 }
 
 fn verify_trace_binding_to_event_to_step(
-  header: ledger_state.Header,
+  header: ledger_state.HeaderV1,
   trace_proof: transition_trace.IndexedTraceProof,
   event_to_step: transition_trace.RootMembershipProof<
     ledger_state.EventKey,
@@ -514,7 +554,7 @@ fn verify_trace_binding_to_event_to_step(
 }
 
 fn validate_trace_boundary(
-  header: ledger_state.Header,
+  header: ledger_state.HeaderV1,
   side: TraceBoundarySide,
   trace_proof: transition_trace.IndexedTraceProof,
 ) -> Bool {
@@ -529,17 +569,23 @@ fn validate_trace_boundary(
   when side is {
     TraceStart -> and {
         trace_proof.key == 0,
-        trace_proof.value.pre_utxos_root != header.prev_utxos_root,
+        or {
+          trace_proof.value.pre_utxos_root != header.prev_utxos_root,
+          trace_proof.value.pre_fees_collected != 0,
+        },
       }
     TraceEnd -> and {
         trace_proof.key == header.transition_step_count - 1,
-        trace_proof.value.post_utxos_root != header.utxos_root,
+        or {
+          trace_proof.value.post_utxos_root != header.utxos_root,
+          trace_proof.value.post_fees_collected != header.total_fees,
+        },
       }
   }
 }
 
 fn validate_trace_link(
-  header: ledger_state.Header,
+  header: ledger_state.HeaderV1,
   adjacent: transition_trace.AdjacentTraceProof,
 ) -> Bool {
   and {
@@ -548,12 +594,15 @@ fn validate_trace_link(
       header.transition_trace_root,
       header.transition_step_count,
     ),
-    adjacent.lower.value.post_utxos_root != adjacent.upper.value.pre_utxos_root,
+    or {
+      adjacent.lower.value.post_utxos_root != adjacent.upper.value.pre_utxos_root,
+      adjacent.lower.value.post_fees_collected != adjacent.upper.value.pre_fees_collected,
+    },
   }
 }
 
 fn trace_has_bad_phase(
-  header: ledger_state.Header,
+  header: ledger_state.HeaderV1,
   trace_proof: transition_trace.IndexedTraceProof,
 ) -> Bool {
   or {
@@ -566,7 +615,7 @@ fn trace_has_bad_phase(
 }
 
 fn validate_event_to_step_mismatch(
-  header: ledger_state.Header,
+  header: ledger_state.HeaderV1,
   trace_proof: transition_trace.IndexedTraceProof,
   event_to_step: transition_trace.EventToStepProof,
 ) -> Bool {
@@ -597,7 +646,7 @@ fn validate_event_to_step_mismatch(
 }
 
 fn validate_source_membership_mismatch(
-  header: ledger_state.Header,
+  header: ledger_state.HeaderV1,
   witness: SourceMembershipMismatchWitness,
 ) -> Bool {
   when witness is {
@@ -641,7 +690,11 @@ fn validate_source_membership_mismatch(
   }
 }
 
-fn ledger_trie(root: ByteArray) {
+/// The ledger MPF at `root`. `pub` because it is *the* protocol reading of a
+/// ledger root: the value-not-preserved family authenticates spent-input
+/// descriptors against `header.prev_utxos_root` through this same trie
+/// constructor rather than growing a second one.
+pub fn ledger_trie(root: ByteArray) {
   if root == env.empty_merkle_tree_root {
     mpf.empty
   } else {
@@ -649,7 +702,16 @@ fn ledger_trie(root: ByteArray) {
   }
 }
 
-fn ledger_outref_key(outref: OutputReference) -> ByteArray {
+/// The ledger MPF trie key for an out-ref: spec §5.3's field-0/1 item,
+/// `82 ‖ 58 20 tx_id ‖ 19 index_be16`, a fixed 38 bytes.
+///
+/// This is deliberately the *same* encoder the field-0/1 preimage items use, so
+/// a trie key and a spend-input item are the identical bytes and there is only
+/// one out-ref spelling in the protocol. `pub` so the cross-language golden
+/// channel can pin it directly against the TypeScript producers
+/// (`outRefToCbor`, `midgardOutRefToCbor`) rather than pinning
+/// `encode_midgard_tx_input` and arguing the rest by inspection.
+pub fn ledger_outref_key(outref: OutputReference) -> ByteArray {
   native_components.encode_midgard_tx_input(
     native_types.MidgardTxInput {
       tx_id: outref.transaction_id,
@@ -658,7 +720,13 @@ fn ledger_outref_key(outref: OutputReference) -> ByteArray {
   )
 }
 
-fn verify_ledger_membership(
+/// Membership of `(key, value)` in the ledger MPF at `root`. `pub` for the
+/// same reason as [`ledger_trie`](#ledger_trie): the value-not-preserved
+/// family fetches spent-input descriptors through it rather than through a
+/// second binding path. A delete witness does not call it: its paired fold
+/// already requires the including root to equal `root`
+/// (`apply_delete_witness`).
+pub fn verify_ledger_membership(
   root: ByteArray,
   key: ByteArray,
   value: ByteArray,
@@ -667,44 +735,34 @@ fn verify_ledger_membership(
   mpf.has(ledger_trie(root), key, value, proof)
 }
 
-fn verify_ledger_non_membership(
-  root: ByteArray,
-  key: ByteArray,
-  proof: Proof,
-) -> Bool {
-  expect _inserted = mpf.insert(ledger_trie(root), key, env.empty, proof)
-  True
-}
-
-fn apply_delete_witness(
+/// The paired fold in `delete_root` proves `(key, value)` is in `root` (its
+/// including root must equal `root`) and derives the successor, so no
+/// separate membership proof is taken.
+pub fn apply_delete_witness(
   root: ByteArray,
   witness: LedgerDeleteWitness,
 ) -> ByteArray {
-  expect
-    verify_ledger_membership(
-      root,
-      witness.key,
-      witness.value,
-      witness.membership_proof,
-    )
-  delete_root(root, witness.key, witness.value, witness.delete_proof)
+  delete_root(
+    root,
+    witness.key,
+    witness.value,
+    witness.delete_proof,
+    witness.opening,
+  )
 }
 
-fn apply_insert_witness(
+/// The paired fold in `insert_root` proves `key` is absent from `root` (its
+/// predecessor root must equal `root`) and derives the successor, so no
+/// separate non-membership proof is taken.
+pub fn apply_insert_witness(
   root: ByteArray,
   witness: LedgerInsertWitness,
 ) -> ByteArray {
-  expect
-    verify_ledger_non_membership(
-      root,
-      witness.key,
-      witness.non_membership_proof,
-    )
   insert_root(root, witness.key, witness.value, witness.insert_proof)
 }
 
 fn validate_withdrawal_one_step_binding(
-  header: ledger_state.Header,
+  header: ledger_state.HeaderV1,
   trace_proof: transition_trace.IndexedTraceProof,
   event_to_step: transition_trace.RootMembershipProof<
     ledger_state.EventKey,
@@ -717,9 +775,13 @@ fn validate_withdrawal_one_step_binding(
 ) -> Bool {
   and {
     verify_trace_binding_to_event_to_step(header, trace_proof, event_to_step),
-    verify_source_membership(
-      header,
-      WithdrawalSourceMembership { membership: source_membership },
+    transition_trace.verify_root_membership_with_bytes(
+      source_membership,
+      transition_trace.WithdrawalsRootDomain,
+      header.withdrawals_root,
+      header.withdrawal_count,
+      cbor.serialise(source_membership.key),
+      cbor.serialise(source_membership.value),
     ),
     trace_proof.value.event_key == ledger_state.WithdrawalEventKey {
       withdrawal_id: source_membership.key,
@@ -729,7 +791,7 @@ fn validate_withdrawal_one_step_binding(
 }
 
 fn validate_forced_transaction_one_step_binding(
-  header: ledger_state.Header,
+  header: ledger_state.HeaderV1,
   trace_proof: transition_trace.IndexedTraceProof,
   event_to_step: transition_trace.RootMembershipProof<
     ledger_state.EventKey,
@@ -737,14 +799,18 @@ fn validate_forced_transaction_one_step_binding(
   >,
   source_membership: transition_trace.RootMembershipProof<
     ledger_state.TxOrderId,
-    ledger_state.ForcedInclusionTx,
+    ledger_state.ForcedInclusionTxV1,
   >,
 ) -> Bool {
   and {
     verify_trace_binding_to_event_to_step(header, trace_proof, event_to_step),
-    verify_source_membership(
-      header,
-      ForcedTransactionSourceMembership { membership: source_membership },
+    transition_trace.verify_root_membership_with_bytes(
+      source_membership,
+      transition_trace.ForcedTransactionsV1RootDomain,
+      header.forced_transactions_root,
+      header.forced_transaction_count,
+      cbor.serialise(source_membership.key),
+      cbor.serialise(source_membership.value),
     ),
     trace_proof.value.event_key == ledger_state.ForcedTransactionEventKey {
       tx_order_id: source_membership.key,
@@ -753,8 +819,8 @@ fn validate_forced_transaction_one_step_binding(
   }
 }
 
-fn validate_deposit_one_step_binding(
-  header: ledger_state.Header,
+pub fn validate_deposit_one_step_binding(
+  header: ledger_state.HeaderV1,
   trace_proof: transition_trace.IndexedTraceProof,
   event_to_step: transition_trace.RootMembershipProof<
     ledger_state.EventKey,
@@ -762,14 +828,18 @@ fn validate_deposit_one_step_binding(
   >,
   source_membership: transition_trace.RootMembershipProof<
     ledger_state.DepositId,
-    ledger_state.DepositInfo,
+    ByteArray,
   >,
 ) -> Bool {
   and {
     verify_trace_binding_to_event_to_step(header, trace_proof, event_to_step),
-    verify_source_membership(
-      header,
-      DepositSourceMembership { membership: source_membership },
+    transition_trace.verify_root_membership_with_bytes(
+      source_membership,
+      transition_trace.DepositsRootDomain,
+      header.deposits_root,
+      header.deposit_count,
+      cbor.serialise(source_membership.key),
+      source_membership.value,
     ),
     trace_proof.value.event_key == ledger_state.DepositEventKey {
       deposit_id: source_membership.key,
@@ -796,14 +866,11 @@ fn cardano_stake_credential_to_midgard(
   }
 }
 
-fn deposit_address_to_midgard(
+pub fn deposit_address_to_midgard(
   address: Address,
   network_id: Int,
 ) -> native_types.MidgardAddress {
-  expect or {
-      network_id == 0,
-      network_id == 1,
-    }
+  // Event-history admission bounds `network_id` to Midgard's L2 ids.
   native_types.MidgardAddress {
     protected: False,
     network_id,
@@ -818,44 +885,30 @@ fn deposit_address_to_midgard(
   }
 }
 
-fn cardano_asset_pairs_to_midgard(
-  flattened: List<(ByteArray, ByteArray, Int)>,
+fn prepend_bridged_tokens(
+  policy_id: assets.PolicyId,
+  tokens: Pairs<AssetName, Int>,
+  rest_policies: Pairs<assets.PolicyId, Pairs<AssetName, Int>>,
 ) -> List<Pair<ByteArray, Int>> {
-  when flattened is {
-    [] -> []
-    [asset, ..rest] -> {
-      let (policy_id, asset_name, quantity) = asset
-      if and {
-        policy_id == assets.ada_policy_id,
-        asset_name == assets.ada_asset_name,
-      } {
-        cardano_asset_pairs_to_midgard(rest)
-      } else {
-        expect quantity > 0
-        [
-          Pair(policy_id |> bytearray.concat(asset_name), quantity),
-          ..cardano_asset_pairs_to_midgard(rest)
-        ]
-      }
+  when tokens is {
+    [] -> bridged_asset_pairs_to_midgard(rest_policies)
+    [Pair(asset_name, quantity), ..more_tokens] -> {
+      expect quantity > 0
+      [
+        Pair(policy_id |> bytearray.concat(asset_name), quantity),
+        ..prepend_bridged_tokens(policy_id, more_tokens, rest_policies)
+      ]
     }
   }
 }
 
-fn projected_deposit_value(
-  value: Value,
-  deposit_policy_id: ByteArray,
-  event_asset_name: AssetName,
-) -> native_types.MidgardValue {
-  expect assets.quantity_of(value, deposit_policy_id, event_asset_name) == 1
-  let projected_value =
-    value |> assets.add(deposit_policy_id, event_asset_name, -1)
-  let lovelace = assets.lovelace_of(projected_value)
-  expect lovelace >= 0
-  native_types.MidgardValue {
-    lovelace,
-    assets: projected_value
-      |> assets.flatten
-      |> cardano_asset_pairs_to_midgard,
+fn bridged_asset_pairs_to_midgard(
+  policies: Pairs<assets.PolicyId, Pairs<AssetName, Int>>,
+) -> List<Pair<ByteArray, Int>> {
+  when policies is {
+    [] -> []
+    [Pair(policy_id, tokens), ..rest] ->
+      prepend_bridged_tokens(policy_id, tokens, rest)
   }
 }
 
@@ -866,36 +919,39 @@ fn deposit_datum_cbor(datum: Option<Data>) -> Option<ByteArray> {
   }
 }
 
-fn projected_deposit_output_cbor(
+/// Project the original admitted assets retained by the history commitment.
+/// Neither structural ADA nor the history NFT is present in this Value.
+/// Non-ADA L1 policy IDs are mapped into the domain-separated bridged L2
+/// namespace while asset names are preserved verbatim.
+pub fn projected_original_deposit_output(
   deposit_info: ledger_state.DepositInfo,
-  deposit_value: Value,
-  deposit_policy_id: ByteArray,
-  event_asset_name: AssetName,
-) -> ByteArray {
-  native_components.encode_midgard_tx_output(
-    native_types.MidgardTxOutput {
-      address: deposit_address_to_midgard(
-        deposit_info.l2_address,
-        deposit_info.l2_network_id,
-      ),
-      value: projected_deposit_value(
-        deposit_value,
-        deposit_policy_id,
-        event_asset_name,
-      ),
-      datum_cbor: deposit_datum_cbor(deposit_info.l2_datum),
-      script_ref: None,
+  original_assets: Value,
+) -> native_types.MidgardTxOutput {
+  let lovelace = assets.lovelace_of(original_assets)
+  expect lovelace >= 0
+  native_types.MidgardTxOutput {
+    address: deposit_address_to_midgard(
+      deposit_info.l2_address,
+      deposit_info.l2_network_id,
+    ),
+    value: native_types.MidgardValue {
+      lovelace,
+      assets: original_assets
+        |> bridged_asset_v1.project_l1_non_ada_policies
+        |> bridged_asset_pairs_to_midgard,
     },
-  )
+    datum_cbor: deposit_datum_cbor(deposit_info.l2_datum),
+    script_ref: None,
+  }
 }
 
 fn verify_l2_source_membership(
-  header: ledger_state.Header,
+  header: ledger_state.HeaderV1,
   membership: transition_trace.RootMembershipProof<ByteArray, ByteArray>,
 ) -> Bool {
   transition_trace.verify_root_membership_with_bytes(
     membership,
-    transition_trace.TransactionsRootDomain,
+    transition_trace.TransactionsV1RootDomain,
     header.transactions_root,
     header.l2_transaction_count,
     membership.key,
@@ -903,8 +959,8 @@ fn verify_l2_source_membership(
   )
 }
 
-fn validate_l2_one_step_binding(
-  header: ledger_state.Header,
+pub fn validate_l2_one_step_binding(
+  header: ledger_state.HeaderV1,
   trace_proof: transition_trace.IndexedTraceProof,
   event_to_step: transition_trace.RootMembershipProof<
     ledger_state.EventKey,
@@ -912,8 +968,7 @@ fn validate_l2_one_step_binding(
   >,
   source_membership: transition_trace.RootMembershipProof<ByteArray, ByteArray>,
 ) -> Bool {
-  expect ledger_state.L2TransactionEventKey { tx_id } =
-    trace_proof.value.event_key
+  expect ledger_state.L2TransactionEventKey { tx_id } = trace_proof.value.event_key
   and {
     verify_trace_binding_to_event_to_step(header, trace_proof, event_to_step),
     verify_l2_source_membership(header, source_membership),
@@ -922,63 +977,64 @@ fn validate_l2_one_step_binding(
   }
 }
 
-fn apply_l2_spends(
-  root: ByteArray,
-  spend_inputs: List<native_types.MidgardTxInput>,
-  witnesses: List<LedgerDeleteWitness>,
-) -> ByteArray {
-  when spend_inputs is {
-    [] -> {
-      expect witnesses == []
-      root
-    }
-    [spend_input, ..rest] -> {
-      expect [witness, ..remaining_witnesses] = witnesses
-      let expected_key = native_components.encode_midgard_tx_input(spend_input)
-      expect witness.key == expected_key
-      apply_l2_spends(
-        apply_delete_witness(root, witness),
-        rest,
-        remaining_witnesses,
-      )
-    }
+/// The accepted forced transaction's binding: its step is the forced phase
+/// under its own event key, and the raw leaf is committed under the counted
+/// forced-transactions root at that key. The leaf's verdict is read by phase 0
+/// of the replay, through `accepted_forced_leaf`.
+pub fn validate_forced_valid_one_step_binding(
+  header: ledger_state.HeaderV1,
+  trace_proof: transition_trace.IndexedTraceProof,
+  event_to_step: transition_trace.RootMembershipProof<
+    ledger_state.EventKey,
+    ledger_state.EventToStepValue,
+  >,
+  source_membership: transition_trace.RootMembershipProof<ByteArray, ByteArray>,
+) -> Bool {
+  expect ledger_state.ForcedTransactionEventKey { tx_order_id } = trace_proof.value.event_key
+  and {
+    verify_trace_binding_to_event_to_step(header, trace_proof, event_to_step),
+    transition_trace.verify_root_membership_with_bytes(
+      source_membership,
+      transition_trace.ForcedTransactionsV1RootDomain,
+      header.forced_transactions_root,
+      header.forced_transaction_count,
+      source_membership.key,
+      source_membership.value,
+    ),
+    source_membership.key == cbor.serialise(tx_order_id),
+    trace_proof.value.phase == ledger_state.ForcedTransaction,
   }
 }
 
-fn apply_l2_outputs(
-  root: ByteArray,
-  tx_id: ByteArray,
-  output_index: Int,
-  outputs: List<native_types.MidgardTxOutput>,
-  witnesses: List<LedgerInsertWitness>,
-) -> ByteArray {
-  when outputs is {
-    [] -> {
-      expect witnesses == []
-      root
-    }
-    [output, ..rest] -> {
-      expect [witness, ..remaining_witnesses] = witnesses
-      let expected_key =
-        native_components.encode_midgard_tx_input(
-          native_types.MidgardTxInput { tx_id, output_index },
-        )
-      let expected_value = native_components.encode_midgard_tx_output(output)
-      expect witness.key == expected_key
-      expect witness.value == expected_value
-      apply_l2_outputs(
-        apply_insert_witness(root, witness),
-        tx_id,
-        output_index + 1,
-        rest,
-        remaining_witnesses,
-      )
-    }
-  }
+/// Decode a committed L2 transaction leaf. Fails unless the bytes are the
+/// leaf's exact canonical serialisation and `leaf.tx_id == key`.
+pub fn accepted_l2_leaf(
+  key: ByteArray,
+  value: ByteArray,
+) -> ledger_state.L2TransactionSourceV1 {
+  let source_data <- cbor_deserialise.expect_deserialise(value)
+  expect leaf: ledger_state.L2TransactionSourceV1 = source_data
+  expect cbor.serialise(leaf) == value
+  expect leaf.tx_id == key
+  leaf
+}
+
+/// Decode a committed forced leaf that the operator accepted. Fails unless the
+/// bytes are the leaf's exact serialisation and its verdict is `ForcedTxValid`:
+/// a forced transaction the operator rejected is a no-op, and its step is
+/// checked by `InvalidForcedTransactionNoOpTransition` instead.
+pub fn accepted_forced_leaf(
+  value: ByteArray,
+) -> ledger_state.ForcedInclusionTxV1 {
+  let data <- cbor_deserialise.expect_deserialise(value)
+  expect leaf: ledger_state.ForcedInclusionTxV1 = data
+  expect rejection_reason_v1.ForcedTxValid = leaf.verdict
+  expect cbor.serialise(leaf) == value
+  leaf
 }
 
 fn validate_valid_withdrawal_transition(
-  header: ledger_state.Header,
+  header: ledger_state.HeaderV1,
   trace_proof: transition_trace.IndexedTraceProof,
   event_to_step: transition_trace.RootMembershipProof<
     ledger_state.EventKey,
@@ -993,8 +1049,10 @@ fn validate_valid_withdrawal_transition(
   expect source_membership.value.validity == ledger_state.WithdrawalIsValid
   let expected_key = ledger_outref_key(source_membership.value.body.l2_outref)
   expect spent_utxo.key == expected_key
-  let expected_post_root =
-    apply_delete_witness(trace_proof.value.pre_utxos_root, spent_utxo)
+  let expected_post_root = apply_delete_witness(
+    trace_proof.value.pre_utxos_root,
+    spent_utxo,
+  )
   and {
     validate_withdrawal_one_step_binding(
       header,
@@ -1007,7 +1065,7 @@ fn validate_valid_withdrawal_transition(
 }
 
 fn validate_invalid_withdrawal_no_op_transition(
-  header: ledger_state.Header,
+  header: ledger_state.HeaderV1,
   trace_proof: transition_trace.IndexedTraceProof,
   event_to_step: transition_trace.RootMembershipProof<
     ledger_state.EventKey,
@@ -1031,7 +1089,7 @@ fn validate_invalid_withdrawal_no_op_transition(
 }
 
 fn validate_invalid_forced_transaction_no_op_transition(
-  header: ledger_state.Header,
+  header: ledger_state.HeaderV1,
   trace_proof: transition_trace.IndexedTraceProof,
   event_to_step: transition_trace.RootMembershipProof<
     ledger_state.EventKey,
@@ -1039,10 +1097,10 @@ fn validate_invalid_forced_transaction_no_op_transition(
   >,
   source_membership: transition_trace.RootMembershipProof<
     ledger_state.TxOrderId,
-    ledger_state.ForcedInclusionTx,
+    ledger_state.ForcedInclusionTxV1,
   >,
 ) -> Bool {
-  expect source_membership.value.operator_validity != ledger_state.TxIsValid
+  expect rejection_reason_v1.ForcedTxInvalid { .. } = source_membership.value.verdict
   and {
     validate_forced_transaction_one_step_binding(
       header,
@@ -1050,279 +1108,86 @@ fn validate_invalid_forced_transaction_no_op_transition(
       event_to_step,
       source_membership,
     ),
-    trace_proof.value.pre_utxos_root != trace_proof.value.post_utxos_root,
+    or {
+      trace_proof.value.pre_utxos_root != trace_proof.value.post_utxos_root,
+      trace_proof.value.pre_fees_collected != trace_proof.value.post_fees_collected,
+    },
   }
 }
 
-fn validate_valid_deposit_transition(
-  header: ledger_state.Header,
-  hub_datum: hub.Datum,
-  reference_inputs: List<Input>,
-  trace_proof: transition_trace.IndexedTraceProof,
-  event_to_step: transition_trace.RootMembershipProof<
-    ledger_state.EventKey,
-    ledger_state.EventToStepValue,
-  >,
-  source_membership: transition_trace.RootMembershipProof<
-    ledger_state.DepositId,
-    ledger_state.DepositInfo,
-  >,
-  event_ref_input_index: Int,
-  event_asset_name: AssetName,
-  projected_utxo: LedgerInsertWitness,
-) -> Bool {
-  let AuthenticatedDepositReference { event, value, .. } =
-    get_authenticated_deposit_reference(
-      reference_inputs,
-      hub_datum.deposit,
-      event_asset_name,
-      event_ref_input_index,
-    )
-  let expected_key = ledger_outref_key(source_membership.key)
-  let expected_value =
-    projected_deposit_output_cbor(
-      source_membership.value,
-      value,
-      hub_datum.deposit,
-      event_asset_name,
-    )
-  let checked_projected_utxo =
-    LedgerInsertWitness {
-      key: expected_key,
-      value: expected_value,
-      non_membership_proof: projected_utxo.non_membership_proof,
-      insert_proof: projected_utxo.insert_proof,
-    }
-  let expected_post_root =
-    apply_insert_witness(
-      trace_proof.value.pre_utxos_root,
-      checked_projected_utxo,
-    )
-  and {
-    validate_deposit_one_step_binding(
-      header,
-      trace_proof,
-      event_to_step,
-      source_membership,
-    ),
-    event.id == source_membership.key,
-    event.info == source_membership.value,
-    projected_utxo.key == expected_key,
-    projected_utxo.value == expected_value,
-    expected_post_root != trace_proof.value.post_utxos_root,
-  }
-}
-
-fn validate_l2_transaction_transition(
-  header: ledger_state.Header,
-  trace_proof: transition_trace.IndexedTraceProof,
-  event_to_step: transition_trace.RootMembershipProof<
-    ledger_state.EventKey,
-    ledger_state.EventToStepValue,
-  >,
-  source_membership: transition_trace.RootMembershipProof<ByteArray, ByteArray>,
-  spend_inputs_preimage: ByteArray,
-  outputs_preimage: ByteArray,
-  spent_utxos: List<LedgerDeleteWitness>,
-  produced_utxos: List<LedgerInsertWitness>,
-) -> Bool {
-  let compact = native_compact.decode_native_tx_compact(source_membership.value)
-  expect compact.validity_code == 0
-  expect blake2b_256(spend_inputs_preimage) == compact.body.spend_inputs_hash
-  expect blake2b_256(outputs_preimage) == compact.body.outputs_hash
-  let spend_inputs =
-    native_preimages.decode_midgard_tx_inputs_preimage_cbor(
-      spend_inputs_preimage,
-    )
-  let outputs =
-    native_preimages.decode_midgard_tx_outputs_preimage_cbor(outputs_preimage)
-  let after_spends =
-    apply_l2_spends(trace_proof.value.pre_utxos_root, spend_inputs, spent_utxos)
-  let expected_post_root =
-    apply_l2_outputs(
-      after_spends,
-      source_membership.key,
-      0,
-      outputs,
-      produced_utxos,
-    )
-  and {
-    validate_l2_one_step_binding(
-      header,
-      trace_proof,
-      event_to_step,
-      source_membership,
-    ),
-    expected_post_root != trace_proof.value.post_utxos_root,
-  }
-}
-
-fn validate_invalid_one_step_transition(
-  header: ledger_state.Header,
-  hub_datum: hub.Datum,
-  reference_inputs: List<Input>,
-  witness: InvalidOneStepTransitionWitness,
+fn validate_step_fee_fault(
+  header: ledger_state.HeaderV1,
+  witness: StepFeeFaultWitness,
 ) -> Bool {
   when witness is {
-    ValidWithdrawalTransition {
-      trace_proof,
-      event_to_step,
-      source_membership,
-      spent_utxo,
-    } ->
-      validate_valid_withdrawal_transition(
-        header,
-        trace_proof,
-        event_to_step,
-        source_membership,
-        spent_utxo,
-      )
-    InvalidWithdrawalNoOpTransition {
-      trace_proof,
-      event_to_step,
-      source_membership,
-    } ->
-      validate_invalid_withdrawal_no_op_transition(
-        header,
-        trace_proof,
-        event_to_step,
-        source_membership,
-      )
-    InvalidForcedTransactionNoOpTransition {
-      trace_proof,
-      event_to_step,
-      source_membership,
-    } ->
-      validate_invalid_forced_transaction_no_op_transition(
-        header,
-        trace_proof,
-        event_to_step,
-        source_membership,
-      )
-    ValidForcedTransactionUnsupported { .. } -> False
-    ValidDepositTransition {
-      trace_proof,
-      event_to_step,
-      source_membership,
-      event_ref_input_index,
-      event_asset_name,
-      projected_utxo,
-    } ->
-      validate_valid_deposit_transition(
-        header,
-        hub_datum,
-        reference_inputs,
-        trace_proof,
-        event_to_step,
-        source_membership,
-        event_ref_input_index,
-        event_asset_name,
-        projected_utxo,
-      )
-    L2TransactionTransition {
-      trace_proof,
-      event_to_step,
-      source_membership,
-      spend_inputs_preimage,
-      outputs_preimage,
-      spent_utxos,
-      produced_utxos,
-    } ->
-      validate_l2_transaction_transition(
-        header,
-        trace_proof,
-        event_to_step,
-        source_membership,
-        spend_inputs_preimage,
-        outputs_preimage,
-        spent_utxos,
-        produced_utxos,
-      )
-  }
-}
-
-fn timed_l1_event_is_due(
-  header: ledger_state.Header,
-  inclusion_time: Int,
-) -> Bool {
-  and {
-    header.start_time < inclusion_time,
-    inclusion_time <= header.end_time,
-  }
-}
-
-fn forced_tx_is_due(
-  header: ledger_state.Header,
-  validity_range: ValidityRange,
-) -> Bool {
-  when vrn.normalize_time_range(validity_range) is {
-    vrn.ClosedRange { lower, upper } -> and {
-        lower <= header.end_time,
-        header.start_time <= upper,
+    NonFeeStepFeeDelta { trace_proof } -> and {
+        transition_trace.verify_indexed_trace_proof(
+          trace_proof,
+          header.transition_trace_root,
+          header.transition_step_count,
+        ),
+        or {
+          trace_proof.value.phase == ledger_state.Withdrawal,
+          trace_proof.value.phase == ledger_state.Deposit,
+        },
+        trace_proof.value.post_fees_collected != trace_proof.value.pre_fees_collected,
       }
-    vrn.FromNegInf { upper } -> header.start_time <= upper
-    vrn.ToPosInf { lower } -> lower <= header.end_time
-    vrn.Always -> True
-    vrn.InvalidRange -> False
+    AcceptedL2TxFeeFault { trace_proof, source_membership } -> {
+      expect ledger_state.L2TransactionEventKey { tx_id } = trace_proof.value.event_key
+      let leaf = source_membership.value
+      expect and {
+          transition_trace.verify_indexed_trace_proof(
+            trace_proof,
+            header.transition_trace_root,
+            header.transition_step_count,
+          ),
+          transition_trace.verify_root_membership_with_bytes(
+            source_membership,
+            transition_trace.TransactionsV1RootDomain,
+            header.transactions_root,
+            header.l2_transaction_count,
+            source_membership.key,
+            cbor.serialise(leaf),
+          ),
+          source_membership.key == tx_id,
+          leaf.tx_id == tx_id,
+          trace_proof.value.phase == ledger_state.L2Transaction,
+        }
+      let verified = native_compact.verify_native_tx_compact_cbor_v1(
+        leaf.tx_id,
+        leaf.source.compact_cbor,
+      )
+      expect Some(0) = verified.tx_compact.validity_code
+      trace_proof.value.post_fees_collected != trace_proof.value.pre_fees_collected + verified.tx_compact.body.fee
+    }
+    AcceptedForcedTxFeeFault { trace_proof, source_membership } -> {
+      expect ledger_state.ForcedTransactionEventKey { tx_order_id } = trace_proof.value.event_key
+      let leaf = source_membership.value
+      expect rejection_reason_v1.ForcedTxValid = leaf.verdict
+      expect and {
+          transition_trace.verify_indexed_trace_proof(
+            trace_proof,
+            header.transition_trace_root,
+            header.transition_step_count,
+          ),
+          transition_trace.verify_root_membership_with_bytes(
+            source_membership,
+            transition_trace.ForcedTransactionsV1RootDomain,
+            header.forced_transactions_root,
+            header.forced_transaction_count,
+            cbor.serialise(source_membership.key),
+            cbor.serialise(leaf),
+          ),
+          source_membership.key == tx_order_id,
+          trace_proof.value.phase == ledger_state.ForcedTransaction,
+        }
+      let verified = native_compact.verify_forced_tx_compact_cbor_v1(
+        leaf.tx_id,
+        leaf.submitted_source.compact_cbor,
+      )
+      trace_proof.value.post_fees_collected != trace_proof.value.pre_fees_collected + verified.tx_compact.body.fee
+    }
   }
-}
-
-fn get_authenticated_deposit_reference(
-  reference_inputs: List<Input>,
-  deposit_policy_id: ByteArray,
-  event_asset_name: AssetName,
-  event_ref_input_index: Int,
-) -> AuthenticatedDepositReference {
-  expect Some(Input {
-    output: Output { datum: InlineDatum(datum_data), value, .. },
-    ..
-  }) = list.at(reference_inputs, event_ref_input_index)
-  expect assets.quantity_of(value, deposit_policy_id, event_asset_name) == 1
-  expect [event_data,
-    inclusion_time_data, ..] = builtin.unconstr_fields(datum_data)
-  let Pair(deposit_id_data, deposit_info_data) =
-    ledger_state.unsafe_event_to_key_value_pair(event_data)
-  expect deposit_id: ledger_state.DepositId = deposit_id_data
-  expect deposit_info: ledger_state.DepositInfo = deposit_info_data
-
-  AuthenticatedDepositReference {
-    event: ledger_state.DepositEvent { id: deposit_id, info: deposit_info },
-    inclusion_time: builtin.un_i_data(inclusion_time_data),
-    value,
-  }
-}
-
-fn get_deposit_event_with_nft(
-  reference_inputs: List<Input>,
-  deposit_policy_id: ByteArray,
-  event_asset_name: AssetName,
-  event_ref_input_index: Int,
-) -> TimedDepositEvent {
-  let AuthenticatedDepositReference { event, inclusion_time, .. } =
-    get_authenticated_deposit_reference(
-      reference_inputs,
-      deposit_policy_id,
-      event_asset_name,
-      event_ref_input_index,
-    )
-  TimedDepositEvent { event, inclusion_time }
-}
-
-fn get_withdrawal_datum_with_nft(
-  reference_inputs: List<Input>,
-  withdrawal_policy_id: ByteArray,
-  event_asset_name: AssetName,
-  event_ref_input_index: Int,
-) -> withdrawal.Datum {
-  expect Input { output: Output { datum: InlineDatum(datum_data), .. }, .. } =
-    utils.get_authentic_input_with_nft_at(
-      reference_inputs,
-      withdrawal_policy_id,
-      event_asset_name,
-      event_ref_input_index,
-    )
-  expect datum: withdrawal.Datum = datum_data
-  datum
 }
 
 fn get_tx_order_datum_with_nft(
@@ -1331,199 +1196,18 @@ fn get_tx_order_datum_with_nft(
   event_asset_name: AssetName,
   event_ref_input_index: Int,
 ) -> tx_order.Datum {
-  expect Input { output: Output { datum: InlineDatum(datum_data), .. }, .. } =
-    utils.get_authentic_input_with_nft_at(
-      reference_inputs,
-      tx_order_policy_id,
-      event_asset_name,
-      event_ref_input_index,
-    )
+  expect Input { output: Output { datum: InlineDatum(datum_data), .. }, .. } = utils.get_authentic_input_with_nft_at(
+    reference_inputs,
+    tx_order_policy_id,
+    event_asset_name,
+    event_ref_input_index,
+  )
   expect datum: tx_order.Datum = datum_data
   datum
 }
 
-fn validate_omitted_due_l1_event(
-  header: ledger_state.Header,
-  hub_datum: hub.Datum,
-  reference_inputs: List<Input>,
-  witness: OmittedDueL1EventWitness,
-) -> Bool {
-  when witness is {
-    OmittedDueDeposit {
-      event_ref_input_index,
-      event_asset_name,
-      source_non_membership,
-    } -> {
-      let TimedDepositEvent { event, inclusion_time } =
-        get_deposit_event_with_nft(
-          reference_inputs,
-          hub_datum.deposit,
-          event_asset_name,
-          event_ref_input_index,
-        )
-      and {
-        timed_l1_event_is_due(header, inclusion_time),
-        source_non_membership.key == event.id,
-        transition_trace.verify_root_non_membership_with_key_bytes(
-          source_non_membership,
-          transition_trace.DepositsRootDomain,
-          header.deposits_root,
-          header.deposit_count,
-          cbor.serialise(source_non_membership.key),
-        ),
-      }
-    }
-    OmittedDueWithdrawal {
-      event_ref_input_index,
-      event_asset_name,
-      source_non_membership,
-    } -> {
-      let withdrawal_datum =
-        get_withdrawal_datum_with_nft(
-          reference_inputs,
-          hub_datum.withdrawal,
-          event_asset_name,
-          event_ref_input_index,
-        )
-      let user_events.OptimisticDatum { event, inclusion_time, .. } =
-        withdrawal_datum
-      and {
-        timed_l1_event_is_due(header, inclusion_time),
-        source_non_membership.key == event.id,
-        transition_trace.verify_root_non_membership_with_key_bytes(
-          source_non_membership,
-          transition_trace.WithdrawalsRootDomain,
-          header.withdrawals_root,
-          header.withdrawal_count,
-          cbor.serialise(source_non_membership.key),
-        ),
-      }
-    }
-    OmittedDueForcedTransaction {
-      event_ref_input_index,
-      event_asset_name,
-      validity_override: _validity_override,
-      source_non_membership,
-    } -> {
-      let tx_order_datum =
-        get_tx_order_datum_with_nft(
-          reference_inputs,
-          hub_datum.tx_order,
-          event_asset_name,
-          event_ref_input_index,
-        )
-      let user_events.OptimisticDatum { event, .. } = tx_order_datum
-      and {
-        forced_tx_is_due(header, event.tx.body.validity_interval),
-        source_non_membership.key == event.id,
-        transition_trace.verify_root_non_membership_with_key_bytes(
-          source_non_membership,
-          transition_trace.ForcedTransactionsRootDomain,
-          header.forced_transactions_root,
-          header.forced_transaction_count,
-          cbor.serialise(source_non_membership.key),
-        ),
-      }
-    }
-  }
-}
-
-fn validate_out_of_window_source_event(
-  header: ledger_state.Header,
-  hub_datum: hub.Datum,
-  reference_inputs: List<Input>,
-  witness: OutOfWindowSourceEventWitness,
-) -> Bool {
-  when witness is {
-    OutOfWindowDeposit {
-      event_ref_input_index,
-      event_asset_name,
-      source_membership,
-    } -> {
-      let TimedDepositEvent { event, inclusion_time } =
-        get_deposit_event_with_nft(
-          reference_inputs,
-          hub_datum.deposit,
-          event_asset_name,
-          event_ref_input_index,
-        )
-      and {
-        !timed_l1_event_is_due(header, inclusion_time),
-        source_membership.key == event.id,
-        source_membership.value == event.info,
-        verify_source_membership(
-          header,
-          DepositSourceMembership { membership: source_membership },
-        ),
-      }
-    }
-    OutOfWindowWithdrawal {
-      event_ref_input_index,
-      event_asset_name,
-      validity_override,
-      source_membership,
-    } -> {
-      let withdrawal_datum =
-        get_withdrawal_datum_with_nft(
-          reference_inputs,
-          hub_datum.withdrawal,
-          event_asset_name,
-          event_ref_input_index,
-        )
-      let user_events.OptimisticDatum { event, inclusion_time, .. } =
-        withdrawal_datum
-      let expected_info =
-        ledger_state.WithdrawalInfo {
-          ..event.info,
-          validity: validity_override,
-        }
-      and {
-        !timed_l1_event_is_due(header, inclusion_time),
-        source_membership.key == event.id,
-        source_membership.value == expected_info,
-        verify_source_membership(
-          header,
-          WithdrawalSourceMembership { membership: source_membership },
-        ),
-      }
-    }
-    OutOfWindowForcedTransaction {
-      event_ref_input_index,
-      event_asset_name,
-      validity_override,
-      source_membership,
-    } -> {
-      let tx_order_datum =
-        get_tx_order_datum_with_nft(
-          reference_inputs,
-          hub_datum.tx_order,
-          event_asset_name,
-          event_ref_input_index,
-        )
-      let user_events.OptimisticDatum { event, .. } = tx_order_datum
-      let expected_source_value =
-        ledger_state.ForcedInclusionTx {
-          tx_compact: ledger_state.MidgardTxCompactWithoutValidity {
-            body: event.tx.body,
-            wits: event.tx.wits,
-          },
-          operator_validity: validity_override,
-        }
-      and {
-        !forced_tx_is_due(header, event.tx.body.validity_interval),
-        source_membership.key == event.id,
-        source_membership.value == expected_source_value,
-        verify_source_membership(
-          header,
-          ForcedTransactionSourceMembership { membership: source_membership },
-        ),
-      }
-    }
-  }
-}
-
 fn validate_duplicate_trace_event(
-  header: ledger_state.Header,
+  header: ledger_state.HeaderV1,
   left: transition_trace.IndexedTraceProof,
   right: transition_trace.IndexedTraceProof,
 ) -> Bool {
@@ -1544,7 +1228,7 @@ fn validate_duplicate_trace_event(
 }
 
 fn validate_count_fault(
-  header: ledger_state.Header,
+  header: ledger_state.HeaderV1,
   witness: CountFaultWitness,
 ) -> Bool {
   when witness is {
@@ -1563,19 +1247,19 @@ fn validate_count_fault(
             ),
             proof.count != header.withdrawal_count,
           }
-        transition_trace.ForcedTransactionsRootDomain -> and {
+        transition_trace.ForcedTransactionsV1RootDomain -> and {
             transition_trace.verify_root_count_proof(
               proof,
-              transition_trace.ForcedTransactionsRootDomain,
+              transition_trace.ForcedTransactionsV1RootDomain,
               header.forced_transactions_root,
               proof.count,
             ),
             proof.count != header.forced_transaction_count,
           }
-        transition_trace.TransactionsRootDomain -> and {
+        transition_trace.TransactionsV1RootDomain -> and {
             transition_trace.verify_root_count_proof(
               proof,
-              transition_trace.TransactionsRootDomain,
+              transition_trace.TransactionsV1RootDomain,
               header.transactions_root,
               proof.count,
             ),
@@ -1613,54 +1297,23 @@ fn validate_count_fault(
   }
 }
 
-fn validate_transition_fault(
-  header: ledger_state.Header,
-  fault: TransitionFault,
-  hub_datum: hub.Datum,
-  reference_inputs: List<Input>,
-) -> Bool {
-  when fault is {
-    TraceBoundaryFault { side, trace_proof } ->
-      validate_trace_boundary(header, side, trace_proof)
-    TraceLinkFault { adjacent } -> validate_trace_link(header, adjacent)
-    EventToStepMismatch { trace_proof, event_to_step } ->
-      validate_event_to_step_mismatch(header, trace_proof, event_to_step)
-    SourceMembershipMismatch { witness } ->
-      validate_source_membership_mismatch(header, witness)
-    InvalidOneStepTransition { witness } ->
-      validate_invalid_one_step_transition(
-        header,
-        hub_datum,
-        reference_inputs,
-        witness,
-      )
-    OmittedDueL1Event { witness } ->
-      validate_omitted_due_l1_event(
-        header,
-        hub_datum,
-        reference_inputs,
-        witness,
-      )
-    DuplicateTraceEvent { left_trace, right_trace } ->
-      validate_duplicate_trace_event(header, left_trace, right_trace)
-    OutOfWindowSourceEvent { witness } ->
-      validate_out_of_window_source_event(
-        header,
-        hub_datum,
-        reference_inputs,
-        witness,
-      )
-    CountFault { witness } -> validate_count_fault(header, witness)
-  }
-}
-
-pub fn validate_transition_fault_proof(
+pub fn validate_transition_fault_proof_envelope(
   proof: TransitionFaultProof,
   computation_thread_token_asset_name: AssetName,
-  hub_datum: hub.Datum,
-  reference_inputs: List<Input>,
 ) -> Bool {
-  let TransitionFaultProof { challenged_header_hash, header, fault } = proof
+  let TransitionFaultProof { challenged_header_hash, header, .. } = proof
+  validate_transition_header_envelope(
+    challenged_header_hash,
+    header,
+    computation_thread_token_asset_name,
+  )
+}
+
+pub fn validate_transition_header_envelope(
+  challenged_header_hash: ByteArray,
+  header: ledger_state.HeaderV1,
+  computation_thread_token_asset_name: AssetName,
+) -> Bool {
   let header_data: Data = header
   and {
     utils.verify_hash_28(header_data, challenged_header_hash),
@@ -1673,7 +1326,142 @@ pub fn validate_transition_fault_proof(
       computation_thread_token_asset_name,
       fraud_proof_catalogue.id_byte_count,
     ) == challenged_header_hash,
-    validate_transition_fault(header, fault, hub_datum, reference_inputs),
+  }
+}
+
+pub fn validate_control_fault_proof(
+  proof: TransitionFaultProof,
+  computation_thread_token_asset_name: AssetName,
+) -> Bool {
+  and {
+    validate_transition_fault_proof_envelope(
+      proof,
+      computation_thread_token_asset_name,
+    ),
+    when proof.fault is {
+      TraceBoundaryFault { side, trace_proof } ->
+        validate_trace_boundary(proof.header, side, trace_proof)
+      TraceLinkFault { adjacent } -> validate_trace_link(proof.header, adjacent)
+      EventToStepMismatch { trace_proof, event_to_step } ->
+        validate_event_to_step_mismatch(
+          proof.header,
+          trace_proof,
+          event_to_step,
+        )
+      CountFault { witness } -> validate_count_fault(proof.header, witness)
+      _ -> False
+    },
+  }
+}
+
+pub fn validate_source_fault_proof(
+  proof: TransitionFaultProof,
+  computation_thread_token_asset_name: AssetName,
+) -> Bool {
+  and {
+    validate_transition_fault_proof_envelope(
+      proof,
+      computation_thread_token_asset_name,
+    ),
+    when proof.fault is {
+      SourceMembershipMismatch { witness } ->
+        validate_source_membership_mismatch(proof.header, witness)
+      _ -> False
+    },
+  }
+}
+
+pub fn validate_withdrawal_fault_proof(
+  proof: TransitionFaultProof,
+  computation_thread_token_asset_name: AssetName,
+) -> Bool {
+  and {
+    validate_transition_fault_proof_envelope(
+      proof,
+      computation_thread_token_asset_name,
+    ),
+    when proof.fault is {
+      InvalidOneStepTransition { witness } ->
+        when witness is {
+          ValidWithdrawalTransition {
+            trace_proof,
+            event_to_step,
+            source_membership,
+            spent_utxo,
+          } ->
+            validate_valid_withdrawal_transition(
+              proof.header,
+              trace_proof,
+              event_to_step,
+              source_membership,
+              spent_utxo,
+            )
+          InvalidWithdrawalNoOpTransition {
+            trace_proof,
+            event_to_step,
+            source_membership,
+          } ->
+            validate_invalid_withdrawal_no_op_transition(
+              proof.header,
+              trace_proof,
+              event_to_step,
+              source_membership,
+            )
+          _ -> False
+        }
+      _ -> False
+    },
+  }
+}
+
+/// Adjudicates forced-transaction transition-trace faults and all O(1)
+/// `StepFeeFault` proofs (covering withdrawal/deposit/L2/forced fee deltas;
+/// routed to final index 3 by `route-v1.ak`).
+pub fn validate_forced_fault_proof(
+  proof: TransitionFaultProof,
+  computation_thread_token_asset_name: AssetName,
+) -> Bool {
+  and {
+    validate_transition_fault_proof_envelope(
+      proof,
+      computation_thread_token_asset_name,
+    ),
+    when proof.fault is {
+      InvalidOneStepTransition { witness } ->
+        when witness is {
+          InvalidForcedTransactionNoOpTransition {
+            trace_proof,
+            event_to_step,
+            source_membership,
+          } ->
+            validate_invalid_forced_transaction_no_op_transition(
+              proof.header,
+              trace_proof,
+              event_to_step,
+              source_membership,
+            )
+          _ -> False
+        }
+      StepFeeFault { witness } -> validate_step_fee_fault(proof.header, witness)
+      _ -> False
+    },
+  }
+}
+
+pub fn validate_duplicate_fault_proof(
+  proof: TransitionFaultProof,
+  computation_thread_token_asset_name: AssetName,
+) -> Bool {
+  and {
+    validate_transition_fault_proof_envelope(
+      proof,
+      computation_thread_token_asset_name,
+    ),
+    when proof.fault is {
+      DuplicateTraceEvent { left_trace, right_trace } ->
+        validate_duplicate_trace_event(proof.header, left_trace, right_trace)
+      _ -> False
+    },
   }
 }
 
@@ -1683,26 +1471,178 @@ pub fn insert_root(
   value: ByteArray,
   proof: Proof,
 ) -> ByteArray {
-  let trie =
-    if root == env.empty_merkle_tree_root {
-      mpf.empty
-    } else {
-      mpf.from_root(root)
-    }
-  mpf.root(mpf.insert(trie, key, value, proof))
+  let trie = if root == env.empty_merkle_tree_root {
+    mpf.empty
+  } else {
+    mpf.from_root(root)
+  }
+  expect Some(next_root) = canonical_mpf.insert_root_paired_fold(
+    mpf.root(trie),
+    key,
+    value,
+    proof,
+  )
+  next_root
 }
 
+/// Deleting the last entry leaves the library's empty trie, whose root is
+/// `null_hash`; a Midgard ledger commits an empty ledger as
+/// `env.empty_merkle_tree_root`, so the successor is read back into that
+/// encoding through `canonical_mpf.committed_root`, the output twin of the
+/// translation on the way in.
 pub fn delete_root(
   root: ByteArray,
   key: ByteArray,
   value: ByteArray,
   proof: Proof,
+  opening: ByteArray,
 ) -> ByteArray {
-  let trie =
-    if root == env.empty_merkle_tree_root {
-      mpf.empty
-    } else {
-      mpf.from_root(root)
-    }
-  mpf.root(mpf.delete(trie, key, value, proof))
+  let trie = if root == env.empty_merkle_tree_root {
+    mpf.empty
+  } else {
+    mpf.from_root(root)
+  }
+  expect Some(next_root) = canonical_mpf.delete_root_paired_fold(
+    mpf.root(trie),
+    key,
+    value,
+    proof,
+    opening,
+  )
+  canonical_mpf.committed_root(next_root)
+}
+
+test canonical_fork_insertion() {
+  let v = prefix_fixture.fork()
+  insert_root(v.after, v.key, v.value, v.proof) == v.before
+}
+
+test canonical_fork_deletion() {
+  let v = prefix_fixture.fork()
+  delete_root(v.before, v.key, v.value, v.proof, #"") == v.after
+}
+
+test canonical_fork_membership() {
+  let v = prefix_fixture.fork()
+  verify_ledger_membership(v.before, v.key, v.value, v.proof) && !verify_ledger_membership(
+    v.after,
+    v.key,
+    v.value,
+    v.proof,
+  )
+}
+
+test canonical_leaf_insertion() {
+  let v = prefix_fixture.leaf()
+  insert_root(v.after, v.key, v.value, v.proof) == v.before
+}
+
+test canonical_leaf_deletion() {
+  let v = prefix_fixture.leaf()
+  delete_root(v.before, v.key, v.value, v.proof, #"") == v.after
+}
+
+test canonical_leaf_membership() {
+  let v = prefix_fixture.leaf()
+  verify_ledger_membership(v.before, v.key, v.value, v.proof) && !verify_ledger_membership(
+    v.after,
+    v.key,
+    v.value,
+    v.proof,
+  )
+}
+
+test canonical_insertion_rejects_dropped_prefix_root() fail {
+  let v = prefix_fixture.fork()
+  insert_root(prefix_fixture.dropped_fork_prefix_root, v.key, v.value, v.proof) == v.before
+}
+
+/// Forced-event timing uses its submission domain. This entry lets the
+/// production history final reach the forced-event branches without carrying
+/// the deposit/withdrawal decoders.
+pub fn validate_forced_l1_event_fault(
+  header: ledger_state.HeaderV1,
+  fault: TransitionFault,
+  hub_datum: hub.Datum,
+  reference_inputs: List<Input>,
+  current_event_reference_index: Int,
+) -> Bool {
+  when fault is {
+    OmittedDueL1Event { witness } ->
+      when witness is {
+        OmittedDueForcedTransaction {
+          event_ref_input_index: _,
+          event_asset_name,
+          validity_override: _validity_override,
+          source_non_membership,
+        } -> {
+          let tx_order_datum = get_tx_order_datum_with_nft(
+            reference_inputs,
+            hub_datum.tx_order,
+            event_asset_name,
+            current_event_reference_index,
+          )
+          let user_events.OptimisticDatum { event, inclusion_time, .. } = tx_order_datum
+          // A forced order is due in the block whose event window holds its
+          // inclusion time, and in no other. Its validity interval plays no
+          // part: the validation machine checks it against `block_slot` and
+          // records an exact rejection verdict when the slot falls outside, so
+          // every order is included exactly once and its settlement close-out
+          // stays reachable. The out-of-window arm below tests the complement.
+          and {
+            header.start_time < inclusion_time,
+            inclusion_time <= header.end_time,
+            source_non_membership.key == event.id,
+            transition_trace.verify_root_non_membership_with_key_bytes(
+              source_non_membership,
+              transition_trace.ForcedTransactionsV1RootDomain,
+              header.forced_transactions_root,
+              header.forced_transaction_count,
+              cbor.serialise(source_non_membership.key),
+            ),
+          }
+        }
+        _ -> False
+      }
+    OutOfWindowSourceEvent { witness } ->
+      when witness is {
+        OutOfWindowForcedTransaction {
+          event_ref_input_index: _,
+          event_asset_name,
+          validity_override,
+          source_membership,
+        } -> {
+          let tx_order_datum = get_tx_order_datum_with_nft(
+            reference_inputs,
+            hub_datum.tx_order,
+            event_asset_name,
+            current_event_reference_index,
+          )
+          let user_events.OptimisticDatum { event, inclusion_time, .. } = tx_order_datum
+          let expected_source_value = ledger_state.ForcedInclusionTxV1 {
+            tx_id: event.tx.tx_id,
+            submitted_source: event.tx.submitted_source,
+            verdict: validity_override,
+          }
+          and {
+            or {
+              inclusion_time <= header.start_time,
+              header.end_time < inclusion_time,
+            },
+            source_membership.key == event.id,
+            source_membership.value == expected_source_value,
+            transition_trace.verify_root_membership_with_bytes(
+              source_membership,
+              transition_trace.ForcedTransactionsV1RootDomain,
+              header.forced_transactions_root,
+              header.forced_transaction_count,
+              cbor.serialise(source_membership.key),
+              cbor.serialise(source_membership.value),
+            ),
+          }
+        }
+        _ -> False
+      }
+    _ -> False
+  }
 }

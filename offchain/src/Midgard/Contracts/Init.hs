@@ -72,8 +72,6 @@ initProtocol
             , deposit = scriptCurrencySymbol registeredOperatorsPolicy
             , withdrawal = scriptCurrencySymbol registeredOperatorsPolicy
             , txOrder = scriptCurrencySymbol registeredOperatorsPolicy
-            , settlement = scriptCurrencySymbol registeredOperatorsPolicy
-            , payout = scriptCurrencySymbol registeredOperatorsPolicy
             , registeredOperatorsAddr = scriptHashAddress (scriptHash registeredOperatorsValidator)
             , activeOperatorsAddr = scriptHashAddress (scriptHash activeOperatorsValidator)
             , retiredOperatorsAddr = scriptHashAddress (scriptHash retiredOperatorsValidator)
@@ -84,10 +82,10 @@ initProtocol
             , depositAddr = scriptHashAddress (scriptHash registeredOperatorsValidator)
             , withdrawalAddr = scriptHashAddress (scriptHash registeredOperatorsValidator)
             , txOrderAddr = scriptHashAddress (scriptHash registeredOperatorsValidator)
-            , settlementAddr = scriptHashAddress (scriptHash registeredOperatorsValidator)
             , reserveAddr = scriptHashAddress (scriptHash registeredOperatorsValidator)
-            , payoutAddr = scriptHashAddress (scriptHash registeredOperatorsValidator)
             , reserveObserver = scriptHash registeredOperatorsValidator
+            , feeAccounts = scriptCurrencySymbol registeredOperatorsPolicy
+            , feeAccountsAddr = scriptHashAddress (scriptHash registeredOperatorsValidator)
             }
           C.NoStakeAddress
           -- For some reason, sc-tools can't balance min-ada. Even 'setMinAdaDepositAll' doesn't work.

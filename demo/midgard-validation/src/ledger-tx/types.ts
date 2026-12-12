@@ -2,8 +2,6 @@ import type {
   Hash32,
   MidgardAddress,
   MidgardDatum,
-  MidgardNativeTxCompact,
-  MidgardNativeTxWitnessSetCompact,
   MidgardTxValidity,
   MidgardValue,
   MidgardVersionedScript,
@@ -152,9 +150,10 @@ export type MidgardLedgerScriptWitness = {
 /**
  * Decoded script redeemer and execution budget.
  *
- * `tag` and `index` identify the script purpose pointer. `data` is decoded
- * Plutus data, not CBOR or hex, so script-context builders can consume it
- * without re-decoding witness bytes.
+ * `tag` and `index` identify the script purpose pointer. `dataCbor` is the
+ * redeemer's Plutus data exactly as the witness carries it: decoding it
+ * through Lucid would sort its maps and merge duplicate keys, and the script
+ * must see the data the transaction commits.
  */
 export type MidgardLedgerRedeemer = {
   /** Cardano redeemer tag, plus Midgard's receiving-script tag. */
@@ -163,8 +162,8 @@ export type MidgardLedgerRedeemer = {
   /** Purpose index within the tag-specific redeemer namespace. */
   readonly index: bigint;
 
-  /** Decoded Plutus data supplied to the script. */
-  readonly data: unknown;
+  /** CBOR of the Plutus data supplied to the script. */
+  readonly dataCbor: Buffer;
 
   /** Execution units declared by the transaction for this redeemer. */
   readonly exUnits: {
@@ -216,7 +215,7 @@ export type MidgardLedgerTx = {
   readonly txId: MidgardTxId;
 
   /** Submitted validity flag; Phase A currently admits only TxIsValid. */
-  readonly validity: MidgardTxValidity;
+  readonly validity?: MidgardTxValidity;
 
   /** Fee paid by the transaction in lovelace. */
   readonly fee: bigint;
@@ -280,29 +279,25 @@ export type MidgardLedgerTx = {
  * Normal validation-facing decode result for submitted transaction CBOR.
  *
  * `ledgerTx` is the semantic transaction that ledger rules consume.
- * `commitments` is the proof/hash evidence derived from the canonical
- * submitted preimages: transaction body compact for tx-id commitments, and
- * witness-set compact for witness roots such as the redeemer root used by
- * script integrity checks.
+ * `commitments` holds the hash evidence derived from the canonical submitted
+ * preimages: the redeemer witness root used by script integrity checks.
  *
  * This keeps `MidgardLedgerTx` pure while avoiding Phase A having to traffic in
  * the lower-level canonical preimage object on its happy path.
  */
 export type MidgardSubmittedTx = {
+  readonly sourceKind?: "normal" | "forced";
   /** Canonical submitted transaction CBOR bytes retained for persistence. */
   readonly txCbor: Buffer;
 
   /** Fully decoded ledger transaction. */
   readonly ledgerTx: MidgardLedgerTx;
 
+  /** Canonical raw output CBOR slices corresponding 1:1 with `ledgerTx.outputs`. */
+  readonly outputCbors?: readonly Buffer[];
+
   /** Hash commitments derived from the submitted canonical transaction. */
   readonly commitments: {
-    /** Compact transaction commitment whose body hash is the transaction id. */
-    readonly transactionCompact: MidgardNativeTxCompact;
-
-    /** Compact witness-set roots derived from submitted witness preimages. */
-    readonly witnessSetCompact: MidgardNativeTxWitnessSetCompact;
-
     /** Redeemer witness root committed by script-integrity validation. */
     readonly redeemerWitnessHash: Blake2b256Hash;
   };

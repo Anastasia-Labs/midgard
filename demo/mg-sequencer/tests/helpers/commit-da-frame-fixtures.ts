@@ -1,0 +1,261 @@
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+
+import { maxDaBlockEntryBytes } from "@al-ft/midgard-core/da-payload-sizing";
+import {
+  encodeEventToStepValueCbor,
+  encodeTransitionEventKeyCbor,
+  encodeTransitionIntegerCbor,
+  encodeTransitionStepCbor,
+} from "@al-ft/midgard-fault-proofs/block-replay";
+import * as SDK from "@al-ft/midgard-sdk/core";
+import { Effect, Either, Logger } from "effect";
+
+import {
+  Columns as TxColumns,
+  type EntryWithTimeStamp,
+} from "../../src/database/utils/tx.js";
+import * as WithdrawalsDB from "../../src/database/withdrawals.js";
+import type {
+  RetainedTransitionTraceMember,
+  RetainedValidationTraceMember,
+} from "../../src/mpf/index.js";
+import {
+  NodeConfig,
+  type NodeConfigDep,
+} from "../../src/services/config.make-config.js";
+import { Lucid } from "../../src/services/lucid.js";
+import { ContractDeploymentIdentity } from "../../src/services/midgard-contracts.make-midgard-contract-runtime.js";
+import { assertPreSubmitDaPayloadSize } from "../../src/workers/commit-block-header/submission.assert-pre-submit-da-payload-size.js";
+import {
+  type CommitBatchBudgetLimits,
+  DEFAULT_COMMIT_BATCH_BUDGET_LIMITS,
+} from "../../src/workers/utils/commit-block-planner.commit-scheduler-evidence-key.js";
+import { commitDaEntries } from "../../src/workers/utils/commit-da-entries.js";
+import { makeTestNodeConfig } from "./test-node-config.js";
+
+// Use real V1 bytes for the planner and the encoded-entry size checks.
+export const CANONICAL_TX = Buffer.from(
+  (
+    JSON.parse(
+      readFileSync(
+        fileURLToPath(
+          new URL(
+            "../fixtures/transaction-root-v1.generated.json",
+            import.meta.url,
+          ),
+        ),
+        "utf8",
+      ),
+    ) as { transactions: { canonicalTransactionCborHex: string }[] }
+  ).transactions[0]!.canonicalTransactionCborHex,
+  "hex",
+);
+
+// The value bytes of a placeholder validation descriptor.
+export const PLACEHOLDER_DESCRIPTOR_BYTES = 146;
+
+// An inflated transition value models unusual per-transaction weight.
+export const SYNTHETIC_TX_DA_BYTES = 164_640;
+
+// Every limit the commit program passes, at its configured default.
+export const PROGRAM_LIMITS = (): CommitBatchBudgetLimits => ({
+  ...DEFAULT_COMMIT_BATCH_BUDGET_LIMITS,
+  maxDaPayloadBytes: maxDaBlockEntryBytes(),
+});
+
+export const header: SDK.Header = {
+  prevUtxosRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
+  utxosRoot: "aa".repeat(32),
+  withdrawalsRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
+  forcedTransactionsRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
+  transactionsRoot: "bb".repeat(32),
+  depositsRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
+  transitionTraceRoot: "cc".repeat(32),
+  eventToStepRoot: "dd".repeat(32),
+  validationTracesRoot: "ee".repeat(32),
+  withdrawalCount: 0n,
+  forcedTransactionCount: 0n,
+  l2TransactionCount: 0n,
+  depositCount: 0n,
+  totalEventCount: 0n,
+  transitionStepCount: 0n,
+  validationTraceCount: 0n,
+  startTime: 1_780_000_000_000n,
+  endTime: 1_780_000_060_000n,
+  blockSlot: 120_000_000n,
+  expectedNetworkId: 0n,
+  minFeeA: 44n,
+  minFeeB: 155_381n,
+  totalFees: 0n,
+  prevHeaderHash: "11".repeat(28),
+  operatorVkey: "22".repeat(28),
+  protocolVersion: 1n,
+};
+
+export const mkCandidate = (seed: number): EntryWithTimeStamp => ({
+  [TxColumns.TX_ID]: Buffer.from(seed.toString(16).padStart(64, "0"), "hex"),
+  [TxColumns.TX]: CANONICAL_TX,
+  [TxColumns.TIMESTAMPTZ]: new Date(1_780_000_000_000 + seed),
+});
+
+/** One transaction's validation descriptor, `descriptorBytes` long. */
+export const traceFor = (
+  seed: number,
+  descriptorBytes: number,
+): RetainedValidationTraceMember =>
+  ({
+    eventKey: {
+      L2TransactionEventKey: { tx_id: seed.toString(16).padStart(64, "0") },
+    },
+    keyCbor: Buffer.from(seed.toString(16).padStart(80, "0"), "hex"),
+    valueCbor: Buffer.alloc(descriptorBytes, 7),
+  }) as unknown as RetainedValidationTraceMember;
+
+/** A transition-trace member of `valueBytes`, standing in for event content. */
+export const eventContentOf = (
+  valueBytes: number,
+): RetainedTransitionTraceMember =>
+  ({
+    stepIndex: 0n,
+    value: {
+      schema_version: 1n,
+      step_index: 0n,
+      phase: "Withdrawal",
+      event_key: {
+        WithdrawalEventKey: {
+          withdrawal_id: { transactionId: "fe".repeat(32), outputIndex: 0n },
+        },
+      },
+      pre_utxos_root: "aa".repeat(32),
+      post_utxos_root: "aa".repeat(32),
+      pre_fees_collected: 0n,
+      post_fees_collected: 0n,
+    },
+    keyCbor: Buffer.alloc(8, 1),
+    valueCbor: Buffer.alloc(valueBytes, 2),
+  }) as unknown as RetainedTransitionTraceMember;
+
+export type BlockShape = {
+  /** Each transaction's transition step bytes (see SYNTHETIC_TX_DA_BYTES). */
+  readonly stepBytes?: number;
+  readonly eventBytes?: number;
+};
+
+/**
+ * The DA content of the block the node builds from `txs`: every transaction
+ * carries a descriptor.
+ */
+export const blockContentFor = (
+  txs: readonly EntryWithTimeStamp[],
+  { stepBytes, eventBytes = 0 }: BlockShape = {},
+) => {
+  const before = eventBytes > 0 ? 1 : 0;
+  const normal = txs.map((tx, index): RetainedTransitionTraceMember => {
+    const value: SDK.TransitionStep = {
+      schema_version: 1n,
+      step_index: BigInt(before + index),
+      event_key: {
+        L2TransactionEventKey: { tx_id: tx[TxColumns.TX_ID].toString("hex") },
+      },
+      phase: "L2Transaction",
+      pre_utxos_root: "aa".repeat(32),
+      post_utxos_root: "aa".repeat(32),
+      pre_fees_collected: 0n,
+      post_fees_collected: 0n,
+    };
+    return {
+      stepIndex: value.step_index,
+      value,
+      keyCbor: encodeTransitionIntegerCbor(value.step_index),
+      valueCbor:
+        stepBytes === undefined
+          ? encodeTransitionStepCbor(value)
+          : Buffer.alloc(stepBytes, 7),
+    };
+  });
+  const transitionTraceMembers = [
+    ...(before > 0 ? [eventContentOf(eventBytes)] : []),
+    ...normal,
+  ];
+  return {
+    includedDepositEntries: [],
+    includedForcedTransactionEntries: [],
+    includedWithdrawalEntries:
+      before > 0
+        ? [
+            {
+              [WithdrawalsDB.Columns.ID]: Buffer.from("fe".repeat(32), "hex"),
+              [WithdrawalsDB.Columns.SETTLEMENT_EVENT_INFO]: Buffer.from([1]),
+            } as unknown as WithdrawalsDB.Entry,
+          ]
+        : [],
+    processedMempoolTxs: txs,
+    transitionTraceMembers,
+    eventToStepMembers: transitionTraceMembers.map((member) => {
+      const value: SDK.EventToStepValue = {
+        step_index: member.stepIndex,
+        phase: member.value.phase,
+      };
+      return {
+        eventKey: member.value.event_key,
+        keyCbor: encodeTransitionEventKeyCbor(member.value.event_key),
+        valueCbor: encodeEventToStepValueCbor(value),
+        value,
+      };
+    }),
+    validationTraceMembers: txs.map((tx) =>
+      traceFor(
+        Number.parseInt(tx[TxColumns.TX_ID].toString("hex"), 16),
+        PLACEHOLDER_DESCRIPTOR_BYTES,
+      ),
+    ),
+  } as const;
+};
+
+/** The block the node builds from `txs`, sized by the real pre-submit check. */
+export const preSubmit = (
+  txs: readonly EntryWithTimeStamp[],
+  shape: BlockShape = {},
+) =>
+  Effect.runPromise(
+    Effect.either(
+      commitDaEntries(blockContentFor(txs, shape)).pipe(
+        Effect.flatMap((sections) =>
+          assertPreSubmitDaPayloadSize({
+            headerHash: "33".repeat(28),
+            content: sections,
+          }),
+        ),
+        Effect.provide(Logger.remove(Logger.defaultLogger)),
+        Effect.provideService(NodeConfig, makeTestNodeConfig()),
+      ),
+    ),
+  );
+
+/**
+ * A commit submission run without logs, at commit-event depth d = 0 (a
+ * fixture without a write permit: the final recheck stores its anchor as given),
+ * with `settings` laid over the test node configuration.
+ */
+export const runQuietSubmission = (
+  program: Effect.Effect<unknown, unknown, unknown>,
+  settings: Partial<NodeConfigDep> = {},
+) =>
+  Effect.runPromise(
+    Effect.either(program).pipe(
+      Effect.provide(Logger.remove(Logger.defaultLogger)),
+      Effect.provideService(
+        NodeConfig,
+        makeTestNodeConfig({
+          COMMIT_EVENT_DEPTH: 0,
+          ...settings,
+        }),
+      ),
+      Effect.provideService(Lucid, { api: {} } as never),
+      Effect.provideService(ContractDeploymentIdentity, {} as never),
+    ) as Effect.Effect<Either.Either<unknown, unknown>>,
+  );
+
+export const REFUSAL =
+  "Refusing to prepare or submit a block whose DA entries cannot fit the block limit";

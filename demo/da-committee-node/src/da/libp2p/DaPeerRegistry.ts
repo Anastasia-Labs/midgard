@@ -4,7 +4,7 @@ import type {
   Libp2pDaPeerConfig,
   Libp2pDaRole,
   Libp2pDaTransportConfig,
-} from "../../config.js";
+} from "../../config.committee-config.js";
 
 export type DaPeerRegistryEntry = {
   readonly peerId: string;
@@ -64,6 +64,20 @@ export class DaPeerRegistry {
               ...existing,
               multiaddrs: Object.freeze([...existing.multiaddrs, addr]),
               bootstrap: true,
+            },
+      );
+    }
+    // The producer role comes only from the configured producer ids, never
+    // from being a bootstrap address.
+    for (const peerId of config.producerPeerIds) {
+      const existing = entriesByPeerId.get(peerId);
+      entriesByPeerId.set(
+        peerId,
+        existing === undefined
+          ? { peerId, roles: ["producer"], multiaddrs: [], bootstrap: false }
+          : {
+              ...existing,
+              roles: [...new Set([...existing.roles, "producer" as const])],
             },
       );
     }

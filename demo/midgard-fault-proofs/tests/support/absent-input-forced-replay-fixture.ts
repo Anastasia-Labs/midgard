@@ -1,0 +1,236 @@
+/** The installed forced-replay scene of an absent-input family: a forced
+ * leaf whose one input is absent from the predecessor ledger, placed as a
+ * spend (`source_kind` 0) or as a reference input (`source_kind` 1). */
+import {
+  computeHash28,
+  computeMidgardNativeTxId,
+  encodeMidgardSpendInputItem,
+} from "@al-ft/midgard-core";
+import {
+  deriveMidgardForcedTxProofSource,
+  encodeMidgardForcedTxCanonical,
+  materializeMidgardForcedTxFromCanonical,
+} from "@al-ft/midgard-core/codec/forced";
+import * as SDK from "@al-ft/midgard-sdk/core";
+import {
+  type DaBlockEntry,
+  daBlockEnvelope,
+  type DaBlockForcedTransaction,
+} from "@al-ft/midgard-sdk/test-support/da-block-bytes";
+import { Data } from "@lucid-evolution/lucid";
+
+import { canonicalBlockEvidenceFromVerifiedPayload } from "../../src/evidence/canonical-block-evidence.js";
+import { buildCountedRoot } from "../../src/transition-trace/phas.js";
+import { admitCompleteCanonicalReplayPredecessor } from "../../src/workflow/complete-replay.admit-complete-canonical-replay-predecessor.js";
+import {
+  authenticatedHeaderObservation,
+  buildCanonicalBlockFixture,
+} from "../helpers/canonical-block-evidence-fixture.js";
+import { makeReferenceNativeTx } from "./no-reference-input-native.js";
+import { ledgerAfter, ledgerAtAfter } from "./predecessor-ledger.js";
+import { buildInvalidForcedTransitionTraceFixture } from "./submit-init/forced-transitions.js";
+
+export const absentInputForcedReplayFixture =
+  ({
+    placement,
+    sourceId,
+  }: {
+    readonly placement: "spend" | "reference";
+    readonly sourceId: string;
+  }) =>
+  async (present: boolean, index: bigint, consumed = false) => {
+    const provenance = {
+      trustClass: "public_or_permissionless_da",
+      sourceId,
+      grade: "security",
+    } as const;
+    const base = await buildInvalidForcedTransitionTraceFixture({
+      operatorVkey: "aa".repeat(28),
+      now: 1_000_000,
+    });
+    const key = encodeMidgardSpendInputItem({
+      txId: Buffer.alloc(32, 0x55),
+      outputIndex: 0,
+    });
+    const output = Buffer.from(
+      "a200581d70aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa018200a0",
+      "hex",
+    );
+    const predecessorFixture = await buildCanonicalBlockFixture({
+      transactions: [],
+      utxos: present ? [{ key, value: output }] : [],
+    });
+    const native = materializeMidgardForcedTxFromCanonical(
+      makeReferenceNativeTx(
+        placement === "reference"
+          ? { spendInputCbors: [], referenceInputCbors: [key], fee: 0n }
+          : { spendInputCbors: [key], fee: 0n },
+      ),
+    );
+    const proofSource = deriveMidgardForcedTxProofSource(native);
+    const leaf = {
+      tx_id: computeMidgardNativeTxId(native).toString("hex"),
+      submitted_source: {
+        compact_cbor: proofSource.compactCbor.toString("hex"),
+        witness_set_compact_cbor:
+          proofSource.witnessSetCompactCbor.toString("hex"),
+        field_preimage_lengths_cbor:
+          proofSource.fieldPreimageLengthsCbor.toString("hex"),
+      },
+      verdict: {
+        ForcedTxInvalid: {
+          reason: {
+            InputNotFound: {
+              source_kind: placement === "reference" ? 1n : 0n,
+              input_index: index,
+            },
+          },
+        },
+      },
+    } as const;
+    const sourceKey = Data.to(
+      base.eventKey.ForcedTransactionEventKey.tx_order_id,
+      SDK.OutputReference,
+    );
+    const forcedTransactions: DaBlockForcedTransaction[] = [
+      {
+        key: sourceKey,
+        value: Data.to(leaf, SDK.ForcedInclusionTxV1),
+        tx: encodeMidgardForcedTxCanonical(native).toString("hex"),
+      },
+    ];
+    const finalRoot = consumed
+      ? SDK.EMPTY_MERKLE_TREE_ROOT
+      : predecessorFixture.header.utxosRoot;
+    const targetIndex = consumed ? 1n : 0n;
+    const step = {
+      ...base.reconstruction.transitionTrace[0]!.value,
+      step_index: targetIndex,
+      pre_utxos_root: finalRoot,
+      post_utxos_root: finalRoot,
+    };
+    const traces: DaBlockEntry[] = [
+      [Data.to(targetIndex), Data.to(step, SDK.TransitionStep)],
+    ];
+    const events: DaBlockEntry[] = [
+      [
+        Data.to(base.eventKey, SDK.EventKey),
+        Data.to(
+          { step_index: targetIndex, phase: "ForcedTransaction" },
+          SDK.EventToStepValue,
+        ),
+      ],
+    ];
+    if (consumed) {
+      const priorNative = makeReferenceNativeTx({
+        spendInputCbors: [key],
+        fee: 1n,
+      });
+      const priorSource = deriveMidgardForcedTxProofSource(
+        materializeMidgardForcedTxFromCanonical(priorNative),
+      );
+      const priorKey = { transactionId: "aa".repeat(32), outputIndex: 0n };
+      const priorEvent: SDK.EventKey = {
+        ForcedTransactionEventKey: { tx_order_id: priorKey },
+      };
+      forcedTransactions.unshift({
+        key: Data.to(priorKey, SDK.OutputReference),
+        value: Data.to(
+          {
+            tx_id: computeMidgardNativeTxId(priorNative).toString("hex"),
+            submitted_source: {
+              compact_cbor: priorSource.compactCbor.toString("hex"),
+              witness_set_compact_cbor:
+                priorSource.witnessSetCompactCbor.toString("hex"),
+              field_preimage_lengths_cbor:
+                priorSource.fieldPreimageLengthsCbor.toString("hex"),
+            },
+            verdict: "ForcedTxValid",
+          },
+          SDK.ForcedInclusionTxV1,
+        ),
+        tx: encodeMidgardForcedTxCanonical(priorNative).toString("hex"),
+      });
+      traces.unshift([
+        Data.to(0n),
+        Data.to(
+          {
+            ...step,
+            step_index: 0n,
+            event_key: priorEvent,
+            pre_utxos_root: predecessorFixture.header.utxosRoot,
+          },
+          SDK.TransitionStep,
+        ),
+      ]);
+      events.unshift([
+        Data.to(priorEvent, SDK.EventKey),
+        Data.to(
+          { step_index: 0n, phase: "ForcedTransaction" },
+          SDK.EventToStepValue,
+        ),
+      ]);
+    }
+    const rootFor = async (domain: SDK.RootDomain, rows: DaBlockEntry[]) =>
+      buildCountedRoot(
+        domain,
+        rows.map(([key, value]) => ({
+          key: Buffer.from(key, "hex"),
+          value: Buffer.from(value, "hex"),
+        })),
+      );
+    const root = await rootFor(
+      SDK.ROOT_DOMAINS.forcedTransactionsV1,
+      forcedTransactions.map(({ key, value }) => [key, value]),
+    );
+    const traceRoot = await rootFor(SDK.ROOT_DOMAINS.transitionTrace, traces);
+    const eventRoot = await rootFor(SDK.ROOT_DOMAINS.eventToStep, events);
+    const count = BigInt(forcedTransactions.length);
+    const header = {
+      ...base.header,
+      forcedTransactionCount: count,
+      totalEventCount: count,
+      transitionStepCount: count,
+      prevHeaderHash: predecessorFixture.headerHash,
+      prevUtxosRoot: predecessorFixture.header.utxosRoot,
+      utxosRoot: finalRoot,
+      forcedTransactionsRoot: root.root,
+      transitionTraceRoot: traceRoot.root,
+      eventToStepRoot: eventRoot.root,
+      // The header pins the validation-trace pair to the empty tree.
+      validationTracesRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
+      validationTraceCount: 0n,
+    };
+    const headerHash = computeHash28(SDK.encodeHeaderCbor(header)).toString(
+      "hex",
+    );
+    const evidence = await canonicalBlockEvidenceFromVerifiedPayload({
+      observation: authenticatedHeaderObservation(predecessorFixture, {
+        header,
+        headerHash,
+      }),
+      payloadEnvelopeCbor: await daBlockEnvelope({
+        ...base.block,
+        header,
+        forcedTransactions,
+        transitionTrace: traces,
+        eventToStep: events,
+      }),
+      daProvenance: provenance,
+    });
+    const predecessorEvidence = await canonicalBlockEvidenceFromVerifiedPayload(
+      {
+        observation: authenticatedHeaderObservation(predecessorFixture),
+        payloadEnvelopeCbor: predecessorFixture.payloadEnvelopeCbor,
+        daProvenance: provenance,
+      },
+    );
+    const context = {
+      predecessor: await admitCompleteCanonicalReplayPredecessor({
+        ledgerAt: ledgerAtAfter(predecessorEvidence),
+        currentEvidence: evidence,
+      }),
+    };
+    const predecessor = await ledgerAfter(predecessorEvidence);
+    return { evidence, context, predecessor };
+  };

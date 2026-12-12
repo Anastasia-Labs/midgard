@@ -1,0 +1,297 @@
+/**
+ * The foreign replayer against the availability commitment its block's node
+ * carries (`SDK.daPayloadAvailabilityBinding`). The header does not commit
+ * the envelope's bytes (a body can be served recompressed, or tampered), so
+ * a peer can serve the canonical header over other bytes. Once the node carries a commitment, a fetched or retained body that
+ * does not rebuild it is the next peer's to serve, within the same fetch.
+ * While the node is Unattested no replay refusal is final: it is `missing`,
+ * and the next fetch asks the next peer. A copy imported then is retained
+ * only once a pass has checked it against the commitment the node carries
+ * later; the block's verdict stays as it was.
+ */
+import type { FactStore } from "@al-ft/midgard-l1-follower";
+import * as SDK from "@al-ft/midgard-sdk/core";
+import { Data } from "@lucid-evolution/lucid";
+import { Clock, Effect, Option } from "effect";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { FOREIGN_DA_RETRY_MAX_MS } from "../src/da/foreign-retained-da.js";
+import type { LandedStateQueue } from "../src/l1-state-queue/index.js";
+import { landedBlockHook } from "../src/landed-blocks/hook.js";
+import type { LandedBlockPorts } from "../src/landed-blocks/ports.js";
+import { foreignBlockReplayer } from "../src/landed-blocks/replay-foreign.js";
+import { insertRow } from "../src/landed-blocks/store.js";
+import {
+  FORCED_CONFIG,
+  nativeTransactionCbor,
+} from "./helpers/forced-orders-chain.js";
+import { db } from "./helpers/forced-orders-node-store.js";
+import { type ForeignBlock, rehash } from "./helpers/foreign-block.js";
+import { EVENTS_CONFIG } from "./helpers/l1-events-chain.js";
+import { installEmptyLedger } from "./helpers/ledger-install.js";
+import { SIM_QUEUE_CONFIG } from "./helpers/state-queue-sim.fixtures.js";
+import {
+  attested,
+  AVAILABILITY,
+  published,
+  recompressed,
+} from "./landed-blocks-replay-foreign.availability.js";
+import {
+  clock,
+  envelope,
+  FIXTURE_ORDER_ID,
+  fixtureOrderTx,
+  followChain,
+  forcedBlock,
+  inNode,
+  inputFor,
+  retain,
+  retained,
+  retainedRow,
+} from "./landed-blocks-replay-foreign.fixture.js";
+import { serveDa } from "./landed-blocks-replay-foreign.transport.js";
+import { resetApplicationTables } from "./utils.js";
+
+const opened: FactStore[] = [];
+const time = { ms: 1_000_000 };
+const clockAt: Clock.Clock = {
+  [Clock.ClockTypeId]: Clock.ClockTypeId,
+  unsafeCurrentTimeMillis: () => time.ms,
+  currentTimeMillis: Effect.sync(() => time.ms),
+  unsafeCurrentTimeNanos: () => BigInt(time.ms) * 1_000_000n,
+  currentTimeNanos: Effect.sync(() => BigInt(time.ms) * 1_000_000n),
+  sleep: () => Effect.void,
+};
+
+beforeEach(async () => {
+  clock.offsetMs = 0;
+  time.ms = 1_000_000;
+  await db(resetApplicationTables);
+  await db(installEmptyLedger());
+});
+afterEach(async () => {
+  vi.restoreAllMocks();
+  await Promise.all(opened.splice(0).map((store) => store.close()));
+});
+
+/**
+ * A followed chain (with the forced fixture's order admitted unless told
+ * otherwise) and one replayer over it, kept across runs as the follower
+ * keeps one.
+ */
+const setup = async (options: { forcedOrder?: boolean } = {}) => {
+  const followed = await followChain();
+  opened.push(followed.store);
+  if (options.forcedOrder !== false)
+    await followed.chain.forward([
+      await fixtureOrderTx(followed.chain, FIXTURE_ORDER_ID),
+    ]);
+  const replayer = foreignBlockReplayer({
+    store: followed.store,
+    events: EVENTS_CONFIG,
+    forcedOrders: FORCED_CONFIG,
+    availability: () => AVAILABILITY,
+  });
+  const run = async (
+    block: ForeignBlock,
+    daState: {
+      readonly daCommitment: string;
+      readonly availabilityChallenge: SDK.DaAvailabilityChallengeStatus | null;
+    },
+  ) =>
+    inNode(
+      replayer
+        .replay(await inputFor(followed.store, block, daState))
+        .pipe(Effect.withClock(clockAt)),
+    );
+  const bind = (queue: LandedStateQueue) =>
+    inNode(replayer.bind(queue).pipe(Effect.withClock(clockAt)));
+  return { ...followed, run, bind };
+};
+
+/** The forced block's committed entry over another transaction's preimage,
+ * under its own header. */
+const otherPreimage = (block: ForeignBlock) => {
+  const [forced] = block.block.forcedTransactions!;
+  return rehash({
+    ...block.block,
+    forcedTransactions: [
+      { ...forced!, tx: nativeTransactionCbor([0x21]).toString("hex") },
+    ],
+  });
+};
+
+const retainedBytes = async (block: ForeignBlock) => {
+  const row = await retained(block);
+  return Option.isSome(row) ? row.value : undefined;
+};
+
+/** The landed queue at one node: `block`'s, carrying `status`. */
+const queueOf = (
+  block: ForeignBlock,
+  daState: {
+    readonly daCommitment: string;
+    readonly availabilityChallenge: SDK.DaAvailabilityChallengeStatus | null;
+  },
+) => {
+  const { header, headerHash } = block;
+  const data = Data.castTo(
+    {
+      header,
+      block_time: header.endTime,
+      da_commitment: daState.daCommitment,
+      availability_challenge: daState.availabilityChallenge,
+      proven_fraud: null,
+    },
+    SDK.StateQueueNode,
+  );
+  // Only the fields the binding pass reads.
+  return {
+    nodes: [
+      {
+        headerHash,
+        daStatus: JSON.stringify(daState),
+        element: { datum: { data } },
+      },
+    ],
+  } as unknown as LandedStateQueue;
+};
+
+/** Records `block` as a processed foreign landed block. */
+const landed = (block: ForeignBlock) => {
+  const { header, headerHash } = block;
+  return inNode(
+    insertRow({
+      headerHash,
+      parentHeaderHash: header.prevHeaderHash,
+      parentUtxosRoot: header.prevUtxosRoot,
+      utxosRoot: header.utxosRoot,
+      kind: "foreign",
+      state: "processed",
+      applied: false,
+      spent: [],
+      produced: [],
+      depositIds: [],
+      withdrawals: [],
+      forcedIds: [],
+      txIds: [],
+    }),
+  );
+};
+
+describe("foreign replay against a node carrying a commitment", () => {
+  it("fetches past a peer whose body differs from the attested commitment, in the same fetch", async () => {
+    const { run } = await setup();
+    const honest = await forcedBlock();
+    const other = recompressed(honest);
+    const requests = serveDa((peer) => (peer === 0 ? other : honest), 2);
+    expect(await run(honest, await attested(honest))).toMatchObject({
+      kind: "replayed",
+    });
+    expect(requests).toEqual([0, 1]);
+    expect(await retainedBytes(honest)).toEqual(await envelope(honest));
+  });
+
+  it("checks a Published node against its terminal commitment", async () => {
+    const { run } = await setup();
+    const honest = await forcedBlock();
+    const other = recompressed(honest);
+    const requests = serveDa((peer) => (peer === 0 ? other : honest), 2);
+    expect(await run(honest, await published(honest))).toMatchObject({
+      kind: "replayed",
+    });
+    expect(requests).toEqual([0, 1]);
+    expect(await retainedBytes(honest)).toEqual(await envelope(honest));
+  });
+
+  it("refuses a body the commitment binds that does not replay", async () => {
+    const { run } = await setup();
+    const honest = await forcedBlock();
+    const variant = await otherPreimage(honest);
+    serveDa(() => variant, 2);
+    expect(await run(honest, await attested(variant))).toMatchObject({
+      kind: "invalid",
+      detail: expect.stringMatching(
+        /forced transaction differs from its order/u,
+      ),
+    });
+  });
+
+  it("drops a retained copy that differs from the commitment and fetches a bound one", async () => {
+    const { run } = await setup();
+    const honest = await forcedBlock();
+    await retain(await retainedRow(await otherPreimage(honest)));
+    serveDa(() => honest);
+    expect(await run(honest, await attested(honest))).toMatchObject({
+      kind: "replayed",
+    });
+    expect(await retainedBytes(honest)).toEqual(await envelope(honest));
+  });
+
+  it("stays missing while every peer serves other bytes, backs off, and imports once one serves the bound body", async () => {
+    const { run } = await setup();
+    const honest = await forcedBlock();
+    const status = await attested(honest);
+    const other = recompressed(honest);
+    const requests = serveDa(() => other, 2);
+    expect(await run(honest, status)).toMatchObject({
+      kind: "missing",
+      detail: expect.stringContaining("unavailable or unauthenticated"),
+    });
+    expect(requests).toEqual([0, 1]);
+    expect(await run(honest, status)).toMatchObject({
+      kind: "missing",
+      detail: expect.stringContaining("backs off"),
+    });
+    expect(requests).toEqual([0, 1]);
+    time.ms += FOREIGN_DA_RETRY_MAX_MS;
+    serveDa((peer) => (peer === 0 ? other : honest), 2);
+    expect(await run(honest, status)).toMatchObject({ kind: "replayed" });
+  });
+});
+
+describe("binding retained foreign copies", () => {
+  it("drops a retained copy the on-chain commitment does not bind", async () => {
+    const { bind } = await setup();
+    const honest = await forcedBlock();
+    await retain(await retainedRow(recompressed(honest)));
+    await landed(honest);
+    serveDa(() => undefined, 2);
+    await bind(queueOf(honest, await attested(honest)));
+    expect(await retainedBytes(honest)).toBeUndefined();
+    serveDa(() => honest, 2);
+    time.ms += FOREIGN_DA_RETRY_MAX_MS;
+    await bind(queueOf(honest, await attested(honest)));
+    expect(await retainedBytes(honest)).toEqual(await envelope(honest));
+  });
+});
+
+describe("the node's binding pass in the driver run", () => {
+  it("runs after the landed hook processed the queue it read", async () => {
+    const block = await forcedBlock();
+    const queue = {
+      ...queueOf(block, await attested(block)),
+      healthy: true,
+      root: null,
+    } as LandedStateQueue;
+    const bound: LandedStateQueue[] = [];
+    const hook = landedBlockHook({
+      store: {
+        dialect: "postgres",
+        transaction: async () => ({ kind: "ok", queue }),
+        cursor: async () => null,
+      } as never,
+      config: SIM_QUEUE_CONFIG,
+      // A queue without a root is processed without a port.
+      ports: {
+        bindRetained: (read: LandedStateQueue) =>
+          Effect.sync(() => void bound.push(read)),
+      } as unknown as LandedBlockPorts<never>,
+      run: (effect) => db(effect as Effect.Effect<never, never, never>),
+    });
+    expect(
+      await hook({ kind: "unchanged", view: queue.view } as never),
+    ).toBeUndefined();
+    expect(bound).toEqual([queue]);
+  });
+});

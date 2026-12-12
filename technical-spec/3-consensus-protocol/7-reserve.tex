@@ -2,117 +2,84 @@
 \graphicspath{{\subfix{../images/}}}
 \begin{document}
 
-\section{Reserve and payout}
+\section{Reserve and direct withdrawal settlement}
 \label{h:reserve-and-payout}
 
-Midgard's reserve safeguards funds absorbed from confirmed deposits until Midgard's payout accumulator utxos collect them.
-Midgard's payout accumulators collect funds from Midgard's reserve in order to pay out confirmed withdrawal orders in full.
+Midgard's reserve safeguards funds absorbed from confirmed deposits until finalized withdrawal orders draw from it in a single atomic direct-settlement transaction.
+There is no intermediate payout accumulator contract: a finalized valid withdrawal order is settled directly from \code{withdrawal\_addr} plus zero or more reserve inputs to the user's \code{(l1\_address, l1\_datum, l2\_value)} destination output in one L1 transaction.
 
-When a deposit is absorbed into Midgard's reserve, its funds (excluding the deposit ID token) are sent to a single utxo at the reserve address without a datum, without a reference script attached, and without being merged with the funds from any other deposits (see \cref{h:deposit-spending-validator}).
-In other words, the deposit utxo is reproduced one-to-one at the reserve address after removing the datum and ID token that identified the deposit.
+When confirmed deposits are absorbed into Midgard's reserve via the batched \code{AbsorbDeposits} retirement redeemer, one or more finalized deposit orders (across arbitrary sorted multi-segment removals from the deposit history list) are retired in a single transaction and the sum of their \code{original\_assets} is consolidated into one datumless, scriptless utxo at \code{reserve\_addr} (see \cref{h:deposit-spending-validator}).
 Because reserve utxos are datumless and do not carry a reserve NFT, arbitrary users can also send funds to \code{reserve\_addr}.
 Unsolicited reserve-address utxos are usable donated liquidity only when they have the same datumless and scriptless shape as protocol-created reserve utxos.
-They are not evidence that a deposit has been processed, they have no special reclaim path, and they can only leave the reserve by satisfying the reserve and payout validators.
+They are not evidence that a deposit has been processed, they have no special reclaim path, and they can only leave the reserve by satisfying the reserve observer validator.
 
-Each payout accumulator utxo is initialized by proving that its corresponding withdrawal order is present in a settlement utxo's withdrawals tree (marked as valid), burning the withdrawal order's ID token, and minting the corresponding payout ID token (see \cref{h:withdrawal-order-spending-validator}).
-This settlement proof is provided once, when the payout accumulator is initialized.
-Subsequent reserve-collection and payout-completion transactions authenticate the withdrawal target by preserving and reading the payout datum, not by re-proving settlement membership.
-The payout accumulator's datum is:
-\begin{equation*}
-  \T{PayoutDatum} \coloneq \left\{
-  \begin{array}{ll}
-    \T{l1\_address}: & \T{Address} \\
-    \T{l1\_datum}: & \T{Option}(\T{Data}) \\
-    \T{l2\_value}: & \T{Value}
-  \end{array}\right\}
-\end{equation*}
-
-The payout accumulator collects funds from the reserve until it contains exactly the funds required for the withdrawal's payout, sending any excess reserve input back to the reserve.
-When the payout accumulator contains exactly the required funds, it sends the funds to the withdrawal's destination address and datum.
-Transaction fees for reserve collection and payout completion must be paid by non-reserve, non-payout inputs.
+Transaction fees for deposit absorption, direct withdrawal settlement, invalid-withdrawal refunds, reserve consolidation, and operator L2 fee claims must be paid by non-reserve, non-order inputs.
 
 \subsection{Reserve spending validator}%
 \label{h:reserve-spending-validator}%
 
-The spending validator of \code{reserve\_addr} implements the logic of Midgard's reserve.
+The spending validator of \code{reserve\_addr} is a minimal withdraw-zero delegator statically parametrized on \code{reserve\_observer} (the script hash of the reserve withdrawal validator).
+\begin{description}
+  \item[Spend.] Delegate every spend of a \code{reserve\_addr} utxo to \code{reserve\_observer}.
+    \begin{enumerate}
+      \item The transaction must include a zero-lovelace withdrawal for \code{Script(reserve\_observer)} in \code{tx.withdrawals}.
+    \end{enumerate}
+\end{description}
+
+\subsection{Reserve withdrawal validator (\code{reserve\_observer})}%
+\label{h:reserve-withdrawal-validator}%
+
+The withdraw-zero script at \code{hub.reserve\_observer} is statically parametrized on \code{hub\_oracle} and \code{withdrawal\_retirement\_observer}.
+It validates all \code{reserve\_addr} inputs and outputs once per transaction regardless of how many reserve utxos are spent.
+Every spent input from \code{reserve\_addr} and every produced output at \code{reserve\_addr} must have \code{NoDatum} and no reference script attached.
+
 Redeemers:
 \begin{description}
-  \item[Spend.] Spend a reserve utxo to transfer some of its funds into a payout accumulator.
+  \item[DirectWithdrawal.] Draw the exact aggregate reserve deficit required by a batched \code{SettleWithdrawals} retirement transaction.
+    Conditions:
     \begin{enumerate}
-      \item The transaction must spend an input from the \code{payout\_addr} via the \code{Collect\_Reserve\_Funds} redeemer.
-      \item The payout redeemer must identify this exact reserve input.
-      \item The spent reserve input must not have a datum or reference script attached.
+      \item The transaction must reference the Midgard hub oracle NFT (\code{hub\_ref\_index}) to obtain \code{reserve\_addr}.
+      \item The transaction must invoke \code{Script(withdrawal\_retirement\_observer)} via \code{tx.withdrawals} with a \code{SettleWithdrawals} redeemer.
+      \item Let \code{total\_deficit} be the exact summed reserve deficit verified by \code{withdrawal\_retirement\_observer} across all \code{DirectPayout} items in the batch (verified by matching the \code{reserve\_observer} redeemer's deficit against the retirement observer's computed total).
+      \item Every input from \code{reserve\_addr} and every output to \code{reserve\_addr} must carry \code{NoDatum} and no reference script.
+      \item Let \code{reserve\_in} be the summed value of all inputs from \code{reserve\_addr} and \code{reserve\_out} be the summed value of all outputs to \code{reserve\_addr}.
+      \item \code{reserve\_out} must be greater than or equal to \code{reserve\_in - total\_deficit} per asset (allowing voluntary fee-wallet lovelace top-ups to satisfy min-UTxO on reserve change).
+    \end{enumerate}
+  \item[ConsolidateReserve.] Permissionlessly compact fragmented reserve utxos or split an over-packed multi-asset reserve utxo without moving funds out of the reserve.
+    Conditions:
+    \begin{enumerate}
+      \item The transaction must reference the Midgard hub oracle NFT to obtain \code{reserve\_addr}.
       \item The transaction must not mint or burn any tokens.
-    \end{enumerate}
-\end{description}
-
-\subsection{Payout minting policy}%
-\label{h:payout-minting-policy}%
-
-The \code{payout} minting policy ensures that only a single payout accumulator can be initialized or payout can be completed per transaction.
-Redeemers:
-\begin{description}
-  \item[Mint.] Mint a single payout token.
-    Conditions:
-    \begin{enumerate}
-      \item The transaction must mint exactly one token of \code{payout}.
-      \item The transaction must burn exactly one token of \code{withdrawal}.
-      \item The minted and burned tokens must match on token name.
-      \item The transaction must not mint or burn any other tokens.
-    \end{enumerate}
-  \item[Burn.] Burn a single payout token.
-    Conditions:
-    \begin{enumerate}
-      \item The transaction must burn exactly one token of \code{payout}.
-      \item The transaction must not mint or burn any other tokens.
-    \end{enumerate}
-\end{description}
-
-\subsection{Payout spending validator}%
-\label{h:payout-spending-validator}%
-
-The spending validator of \code{payout\_addr} is responsible for collecting funds from the Midgard reserve until a complete payout can be sent to its destination.
-\begin{description}
-  \item[Collect Reserve Funds.] Collect funds from the Midgard reserve.
-    Conditions:
-    \begin{enumerate}
-      \item Let \code{payout\_input} be the transaction input being spent.
-        Let \code{payout\_datum} be its datum.
-      \item Let \code{reserve\_input} be the sole transaction input from \code{reserve\_addr}.
-        It must not have a datum or reference script attached.
-      \item Let \code{payout\_output} be a transaction output.
-      \item \code{payout\_input} and \code{payout\_output} must each hold exactly one \code{payout} token and it must match between them.
-      \item \code{payout\_output.address} must be \code{payout\_addr}.
-      \item \code{payout\_output.datum} must exactly match \code{payout\_datum}.
-      \item \code{payout\_output} must not have a reference script attached.
-      \item Let \code{current} be the value of \code{payout\_input}, excluding the \code{payout} token.
-      \item Let \code{needed = payout\_datum.l2\_value - current}, calculated per asset.
-      \item \code{current} must not exceed \code{payout\_datum.l2\_value} for any asset.
-      \item Let \code{taken = min(reserve\_input.value, needed)}, calculated per asset.
-      \item \code{taken} must be positive for at least one still-needed asset.
-      \item The value of \code{payout\_output}, excluding the \code{payout} token, must equal \code{current + taken}.
-      \item If \code{reserve\_input.value - taken} is non-zero:
+      \item Every input from \code{reserve\_addr} and every output to \code{reserve\_addr} must carry \code{NoDatum} and no reference script.
+      \item Let $N$ be the number of reserve inputs and $M$ be the number of reserve outputs. Either:
         \begin{itemize}
-          \item The transaction must send a change output to \code{reserve\_addr} with value exactly equal to \code{reserve\_input.value - taken}.
-          \item The change output must have no datum and no reference script.
+          \item \emph{Strict compaction:} $1 \le M < N$, or
+          \item \emph{Over-packed split:} $N = 1$, $M = 2$, the single input's serialized \code{Value} CBOR length exceeds $2{,}400$ bytes, and both output \code{Value} CBOR lengths are strictly smaller than the input's.
         \end{itemize}
-      \item Otherwise, no reserve-change output for \code{reserve\_input} may be produced.
-      \item The transaction must not mint or burn any tokens.
+      \item \code{reserve\_out} must be greater than or equal to \code{reserve\_in} per asset.
     \end{enumerate}
-  \item[Complete Payout.] When the payout accumulator contains sufficient funds, complete the payout to the destination address and datum.
+  \item[ClaimL2Fees.] Sweep 100\% of an operator's accrued L2 transaction fees (\code{accrued\_lovelace > 0}) from L1 \code{reserve\_addr} in pure ADA while preserving 100\% of native tokens.
     Conditions:
     \begin{enumerate}
-      \item Let \code{payout\_input} be the transaction input being spent.
-        Let \code{payout\_datum} be its datum.
-      \item \code{payout\_input} must hold exactly one token of \code{payout}, which must be the only \code{payout} burned in the transaction.
-      \item Let \code{payout\_output} be a transaction output.
-      \item \code{payout\_output.address} must match \code{payout\_datum.l1\_address}.
-      \item \code{payout\_output.datum} must match \code{payout\_datum.l1\_datum}.
-      \item The value of \code{payout\_input}, excluding the burned \code{payout} token, must exactly equal \code{payout\_datum.l2\_value}.
-      \item \code{payout\_output.value} must exactly equal \code{payout\_datum.l2\_value}.
-      \item The transaction must not produce a continuing payout accumulator for the same payout token or datum.
-      \item The transaction must not mint or burn any other tokens.
+      \item The transaction must reference the Midgard hub oracle NFT (\code{hub\_ref\_input\_index}) to obtain \code{reserve\_addr} and the \code{fee\_accounts} policy ID.
+      \item The transaction must not mint or burn any tokens, and \code{authorized\_fee\_lovelace > 0}.
+      \item The input at \code{fee\_account\_input\_index} must carry a \code{fee\_accounts} policy token and be spent with a \code{fee\_accounts.ClaimFees} redeemer (which authenticates the non-root operator node, verifies the operator's signature, binds \code{fee\_account\_input\_index} and \code{authorized\_fee\_lovelace == old\_accrued > 0}, and zeroes \code{accrued\_lovelace}).
+      \item Every input from \code{reserve\_addr} and every output to \code{reserve\_addr} must carry \code{NoDatum} and no reference script, with \code{out\_count <= in\_count} and distinct output indices.
+      \item \code{out\_ada + authorized\_fee\_lovelace >= in\_ada} and \code{out\_tokens >= in\_tokens} per native asset.
     \end{enumerate}
 \end{description}
+
+Its \code{publish} handler permits registering the \code{reserve\_observer} staking credential (\code{RegisterCredential}).
+
+\subsection{Operator L2 fee accounts (\code{fee\_accounts})}%
+\label{h:operator-fee-accounts}%
+
+Each operator's cumulative unpaid L2 transaction fees are tracked in an on-chain ascending linked list (\code{fee\_accounts}, keyed by 28-byte operator payment key hash with datum \code{\{ accrued\_lovelace: Int \}}):
+\begin{itemize}
+  \item \code{Init} / \code{Deinit}: Mints or burns the empty list root atomically with the hub oracle NFT; \code{Init} enforces an enterprise script address (\code{stake\_credential == None}) and no reference script, closing the address induction for all inserted operator nodes.
+  \item \code{CreateAndCredit} / \code{CreditFees}: Driven exclusively by \code{state\_queue} \code{MergeToConfirmedStateV1} when a matured block header carries \code{total\_fees > 0}. \code{CreateAndCredit} lazily inserts the operator's node in sorted order with initial balance \code{total\_fees} (preserving the anchor's enterprise script address and no reference script); \code{CreditFees} increments an existing operator node's \code{accrued\_lovelace} by \code{total\_fees} without reducing its lovelace.
+  \item \code{ClaimFees}: Operator-signed full sweep (\code{accrued\_lovelace -> 0}) paired with \code{reserve\_observer / ClaimL2Fees}, binding \code{fee\_account\_input\_index} and \code{authorized\_fee\_lovelace == old\_accrued > 0}.
+  \item \code{CloseEmptyAccount}: Operator-signed burn of a zero-balance (\code{accrued\_lovelace == 0}) operator node NFT, relinking its predecessor anchor and returning the node's min-ADA to the operator.
+\end{itemize}
 
 \end{document}

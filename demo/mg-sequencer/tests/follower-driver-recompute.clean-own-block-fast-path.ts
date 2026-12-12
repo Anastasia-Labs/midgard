@@ -1,0 +1,328 @@
+/**
+ * The follower-change driver's clean own-block fast path
+ * (`tryCleanOwnBlockFastPath`, invoked by `rebaseIfDue`):
+ *
+ * - takes the fast path without retiring the validation cache or bumping the
+ *   write-gate epoch when a mid-batch split shares `time_stamp_tz` across
+ *   included/unincluded mempool txs (ordered by `accept_seq`) and an
+ *   already-disposed dead journal (`dead.length > 0`, `dispose.length === 0`)
+ *   is retained;
+ * - falls back cleanly to full recompute when an unincluded mempool tx
+ *   precedes the block's last included tx by `accept_seq`.
+ */
+import { createHash } from "node:crypto";
+
+import { SqlClient } from "@effect/sql";
+import { Effect } from "effect";
+import { describe, expect, it } from "vitest";
+
+import {
+  MempoolInclusionsDB,
+  MempoolTxDeltasDB,
+} from "../src/database/index.js";
+import { Frontier } from "../src/landed-blocks/store.js";
+import { readFollowerWriteGate } from "../src/services/follower-write-gate.js";
+import { mempoolLedgerCacheLayer } from "../src/services/mempool-ledger-cache.make-mempool-ledger-cache.js";
+import { MempoolLedgerCache } from "../src/services/mempool-ledger-cache.mempool-ledger-cache-service.js";
+import {
+  DRIVER_TEST_SLOT,
+  testDriverRecomputeOverCache,
+  testWrite,
+} from "./helpers/driver-recompute.js";
+import { writeFollowerView } from "./helpers/follower-view.js";
+import { insertOwnJournal } from "./helpers/landed-blocks-sim.own.js";
+import { land, ownLandedRow } from "./helpers/own-block-facts.js";
+import {
+  E1,
+  freshNative,
+  FRONTIER,
+  processOf,
+  R0,
+  R1,
+  root,
+  run,
+} from "./landed-blocks-rebase.fixture.js";
+import { resetApplicationTables } from "./utils.js";
+
+describe("clean own-block fast path", () => {
+  const OWN_TIP = "e1".repeat(28);
+  const LIVE_CHILD = "e3".repeat(28);
+  const OLD_DEAD = "e2".repeat(28);
+  const R2 = root(0x12);
+  const txHash = (label: string) =>
+    createHash("sha256").update(`fast-path:${label}`).digest();
+
+  const arrangeOwnTip = async (input: {
+    readonly unincludedBeforeIncluded: boolean;
+    readonly withDisposedDeadJournal: boolean;
+  }) => {
+    const globals = await processOf({
+      ...freshNative(),
+      durableRoot: R1,
+    });
+    const plan = writeFollowerView(DRIVER_TEST_SLOT, []);
+    const txIncluded = txHash("included");
+    const txUnincluded = txHash("unincluded");
+    const sharedTimestamp = new Date("2026-12-10T12:00:00.000Z");
+
+    await run(
+      globals,
+      Effect.gen(function* () {
+        yield* resetApplicationTables;
+        const recompute = yield* testDriverRecomputeOverCache({ plan });
+        // Initial recompute establishes prepared=true, gate epoch, and loaded cache.
+        expect((yield* recompute.run("first view")).published).toBe(true);
+        const sql = yield* SqlClient.SqlClient;
+        const cache = yield* MempoolLedgerCache;
+        const beforeGate = yield* readFollowerWriteGate;
+        // Register a sequence to verify whether the cache epoch was retired.
+        const seqBefore = yield* cache.withClaimLock(
+          cache.registerPhaseBSequence,
+        );
+        yield* seqBefore.cancel;
+
+        yield* testWrite(
+          Effect.gen(function* () {
+            yield* Frontier.upsert({ headerHash: FRONTIER, utxosRoot: R0 });
+            if (input.withDisposedDeadJournal) {
+              // A dead journal whose effects are already disposed (`dead.length > 0`, `dispose.length === 0`).
+              yield* insertOwnJournal({
+                headerHash: OLD_DEAD,
+                baseHeaderHash: "ff".repeat(28),
+                baseUtxosRoot: root(0xee),
+                expectedUtxosRoot: root(0xef),
+                spent: [],
+                produced: [],
+                txIds: [],
+                at: new Date(500),
+              });
+            }
+            yield* insertOwnJournal({
+              headerHash: OWN_TIP,
+              baseHeaderHash: FRONTIER,
+              baseUtxosRoot: R0,
+              expectedUtxosRoot: R1,
+              spent: [],
+              produced: [],
+              txIds: [txIncluded],
+              at: new Date(1_000),
+            });
+            // Insert both txs with the EXACT SAME `time_stamp_tz` (simulating a
+            // single validation batch split across a block boundary), ordered by `accept_seq`.
+            const first = input.unincludedBeforeIncluded
+              ? txUnincluded
+              : txIncluded;
+            const second = input.unincludedBeforeIncluded
+              ? txIncluded
+              : txUnincluded;
+            yield* sql`INSERT INTO mempool (tx_id, tx, time_stamp_tz, submit_source)
+              VALUES (${first}, ${Buffer.from("80", "hex")}, ${sharedTimestamp}, 'native')`;
+            yield* sql`INSERT INTO mempool (tx_id, tx, time_stamp_tz, submit_source)
+              VALUES (${second}, ${Buffer.from("80", "hex")}, ${sharedTimestamp}, 'native')`;
+            yield* MempoolTxDeltasDB.upsertMany([
+              { txId: first, spent: [], produced: [] },
+              { txId: second, spent: [], produced: [] },
+            ]);
+            yield* land({
+              ...ownLandedRow(OWN_TIP, FRONTIER, { applied: false }),
+              parentUtxosRoot: R0,
+              utxosRoot: R1,
+              txIds: [txIncluded],
+            });
+            yield* MempoolInclusionsDB.markIncluded(OWN_TIP, [txIncluded]);
+          }),
+        );
+
+        const hold = yield* recompute.rebaseIfDue("own block landed");
+        expect(hold).toBeUndefined();
+        const afterGate = yield* readFollowerWriteGate;
+        const seqAfter = yield* cache.withClaimLock(
+          cache.registerPhaseBSequence,
+        );
+        yield* seqAfter.cancel;
+        const [landedRow] = yield* sql<{ applied: boolean }>`
+          SELECT applied FROM node_landed_blocks
+          WHERE header_hash = ${Buffer.from(OWN_TIP, "hex")}`;
+        expect(landedRow?.applied).toBe(true);
+        if (input.unincludedBeforeIncluded) {
+          // Skipped earlier tx must fall back to full recompute (bumping gate & cache epochs).
+          expect(afterGate.epoch).not.toBe(beforeGate.epoch);
+          expect(seqAfter.epoch).toBeGreaterThan(seqBefore.epoch);
+        } else {
+          // Mid-batch same-timestamp split + already-disposed dead journal must take fast path!
+          expect(afterGate.epoch).toBe(beforeGate.epoch);
+          expect(seqAfter.epoch).toBe(seqBefore.epoch);
+        }
+      }).pipe(Effect.provide(mempoolLedgerCacheLayer)),
+    );
+  };
+
+  it("takes the fast path without retiring the cache epoch when a mid-batch split shares time_stamp_tz and a disposed dead journal exists", async () => {
+    await arrangeOwnTip({
+      unincludedBeforeIncluded: false,
+      withDisposedDeadJournal: true,
+    });
+  });
+
+  it("falls back to full recompute when an unincluded mempool tx precedes the block's last included tx by accept_seq", async () => {
+    await arrangeOwnTip({
+      unincludedBeforeIncluded: true,
+      withDisposedDeadJournal: false,
+    });
+  });
+
+  const arrangePipelinedLiveChild = async (opts: {
+    readonly durableRoot: string;
+    readonly liveSigned: boolean;
+    readonly gapBetweenBlockAndLive?: boolean;
+    readonly liveHasSyntheticDelta?: boolean;
+    readonly liveInProcessedMempool?: boolean;
+    readonly expectFastPath: boolean;
+  }) => {
+    const globals = await processOf({
+      ...freshNative(),
+      durableRoot: opts.durableRoot,
+      next: { [R1]: R2 },
+      ledgers: { [R0]: [], [R1]: [] },
+    });
+    const plan = writeFollowerView(DRIVER_TEST_SLOT, []);
+    const txB1 = txHash("pipelined-b1");
+    const txGap = txHash("pipelined-gap");
+    const txB2 = txHash("pipelined-b2");
+    const txAfterB2 = txHash("pipelined-after-b2");
+    const sharedTimestamp = new Date("2026-12-10T12:00:00.000Z");
+
+    await run(
+      globals,
+      Effect.gen(function* () {
+        yield* resetApplicationTables;
+        const recompute = yield* testDriverRecomputeOverCache({ plan });
+        expect((yield* recompute.run("first view")).published).toBe(true);
+        const sql = yield* SqlClient.SqlClient;
+        const cache = yield* MempoolLedgerCache;
+        const beforeGate = yield* readFollowerWriteGate;
+        const seqBefore = yield* cache.withClaimLock(
+          cache.registerPhaseBSequence,
+        );
+        yield* seqBefore.cancel;
+
+        yield* testWrite(
+          Effect.gen(function* () {
+            yield* Frontier.upsert({ headerHash: FRONTIER, utxosRoot: R0 });
+            yield* insertOwnJournal({
+              headerHash: OWN_TIP,
+              baseHeaderHash: FRONTIER,
+              baseUtxosRoot: R0,
+              expectedUtxosRoot: R1,
+              spent: [],
+              produced: [],
+              txIds: [txB1],
+              at: new Date(1_000),
+            });
+            yield* insertOwnJournal({
+              headerHash: LIVE_CHILD,
+              baseHeaderHash: OWN_TIP,
+              baseUtxosRoot: R1,
+              expectedUtxosRoot: R2,
+              spent: [],
+              produced: [E1],
+              txIds: opts.liveHasSyntheticDelta ? [] : [txB2],
+              at: new Date(2_000),
+              signed: opts.liveSigned,
+            });
+            yield* sql`INSERT INTO mempool (tx_id, tx, time_stamp_tz, submit_source)
+              VALUES (${txB1}, ${Buffer.from("80", "hex")}, ${sharedTimestamp}, 'native')`;
+            if (opts.gapBetweenBlockAndLive) {
+              yield* sql`INSERT INTO mempool (tx_id, tx, time_stamp_tz, submit_source)
+                VALUES (${txGap}, ${Buffer.from("80", "hex")}, ${sharedTimestamp}, 'native')`;
+            }
+            if (!opts.liveHasSyntheticDelta) {
+              if (opts.liveInProcessedMempool) {
+                yield* sql`INSERT INTO processed_mempool (tx_id, tx, time_stamp_tz, submit_source)
+                  VALUES (${txB2}, ${Buffer.from("80", "hex")}, ${sharedTimestamp}, 'native')`;
+              } else {
+                yield* sql`INSERT INTO mempool (tx_id, tx, time_stamp_tz, submit_source)
+                  VALUES (${txB2}, ${Buffer.from("80", "hex")}, ${sharedTimestamp}, 'native')`;
+              }
+            }
+            yield* sql`INSERT INTO mempool (tx_id, tx, time_stamp_tz, submit_source)
+              VALUES (${txAfterB2}, ${Buffer.from("80", "hex")}, ${sharedTimestamp}, 'native')`;
+            yield* MempoolTxDeltasDB.upsertMany([
+              { txId: txB1, spent: [], produced: [] },
+              ...(opts.gapBetweenBlockAndLive
+                ? [{ txId: txGap, spent: [], produced: [] }]
+                : []),
+              ...(opts.liveHasSyntheticDelta
+                ? []
+                : [{ txId: txB2, spent: [], produced: [E1] }]),
+              { txId: txAfterB2, spent: [], produced: [] },
+            ]);
+            yield* land({
+              ...ownLandedRow(OWN_TIP, FRONTIER, { applied: false }),
+              parentUtxosRoot: R0,
+              utxosRoot: R1,
+              txIds: [txB1],
+            });
+            yield* MempoolInclusionsDB.markIncluded(OWN_TIP, [txB1]);
+          }),
+        );
+
+        const hold = yield* recompute.rebaseIfDue("pipelined own block landed");
+        expect(hold).toBeUndefined();
+        const afterGate = yield* readFollowerWriteGate;
+        const seqAfter = yield* cache.withClaimLock(
+          cache.registerPhaseBSequence,
+        );
+        yield* seqAfter.cancel;
+        const [landedRow] = yield* sql<{ applied: boolean }>`
+          SELECT applied FROM node_landed_blocks
+          WHERE header_hash = ${Buffer.from(OWN_TIP, "hex")}`;
+        expect(landedRow?.applied).toBe(true);
+        const [stamped] = yield* sql<{ root_hex: string }>`
+          SELECT root_hex FROM mpf_engine_state WHERE store_name = 'ledger'`;
+        expect(stamped?.root_hex).toBe(R2);
+        if (opts.expectFastPath) {
+          expect(afterGate.epoch).toBe(beforeGate.epoch);
+          expect(seqAfter.epoch).toBe(seqBefore.epoch);
+        } else {
+          expect(afterGate.epoch).not.toBe(beforeGate.epoch);
+          expect(seqAfter.epoch).toBeGreaterThan(seqBefore.epoch);
+        }
+      }).pipe(Effect.provide(mempoolLedgerCacheLayer)),
+    );
+  };
+
+  it("takes the fast path when a clean signed pipelined live child commit is already promoted on top of the landing own block", async () => {
+    await arrangePipelinedLiveChild({
+      durableRoot: R2,
+      liveSigned: true,
+      liveInProcessedMempool: true,
+      expectFastPath: true,
+    });
+  });
+
+  it("falls back when the pipelined live child is unsigned, unpromoted, has a skipped earlier mempool tx, or carries a synthetic empty-tx delta", async () => {
+    await arrangePipelinedLiveChild({
+      durableRoot: R2,
+      liveSigned: false,
+      expectFastPath: false,
+    });
+    await arrangePipelinedLiveChild({
+      durableRoot: R1,
+      liveSigned: true,
+      expectFastPath: false,
+    });
+    await arrangePipelinedLiveChild({
+      durableRoot: R2,
+      liveSigned: true,
+      gapBetweenBlockAndLive: true,
+      expectFastPath: false,
+    });
+    await arrangePipelinedLiveChild({
+      durableRoot: R2,
+      liveSigned: true,
+      liveHasSyntheticDelta: true,
+      expectFastPath: false,
+    });
+  });
+});

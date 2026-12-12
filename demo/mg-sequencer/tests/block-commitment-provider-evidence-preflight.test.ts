@@ -1,0 +1,313 @@
+import { Effect, Ref } from "effect";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import { NodeConfig } from "../src/services/config.make-config.js";
+import { Globals } from "../src/services/globals.globals.js";
+import { HISTORY_COMMIT_LANDING_MARGIN_MS } from "../src/services/history-commit-window.js";
+import type { StateQueueSnapshot } from "../src/services/landed-state-queue.js";
+import { Lucid as LucidService } from "../src/services/lucid.js";
+import { MidgardContracts } from "../src/services/midgard-contracts.make-midgard-contract-runtime.js";
+import { lucidServiceStub } from "./helpers/lucid-service-stub.js";
+
+const mempoolState = vi.hoisted(() => ({ txCount: 1n }));
+const landedStateQueueSnapshotMock = vi.hoisted(() => vi.fn());
+const resolveEarliestCommitSchedulerDueWorkPlanMock = vi.hoisted(() => vi.fn());
+const fetchRealStateQueueWitnessContextMock = vi.hoisted(() => vi.fn());
+const tryWithLeaseMock = vi.hoisted(() => vi.fn());
+
+vi.mock("../src/services/landed-state-queue.js", async (importOriginal) => ({
+  ...(await importOriginal<
+    typeof import("../src/services/landed-state-queue.js")
+  >()),
+  landedStateQueueSnapshot: landedStateQueueSnapshotMock,
+  readLandedStateQueuePacing: () =>
+    Effect.succeed({ kind: "not_initialized" as const, detail: "test" }),
+  refreshStateQueueGlobalsFromSnapshot: () => Effect.void,
+}));
+
+vi.mock("../src/workers/utils/scheduler-refresh.js", () => ({
+  fetchRealStateQueueWitnessContext: fetchRealStateQueueWitnessContextMock,
+  resolveEarliestCommitSchedulerDueWorkPlan:
+    resolveEarliestCommitSchedulerDueWorkPlanMock,
+}));
+
+vi.mock("../src/workers/utils/commit-end-time.js", () => ({
+  COMMIT_MINIMUM_FUTURE_BUFFER_MS: 1_000,
+}));
+
+vi.mock("../src/database/index.js", async () => {
+  const { Effect: EffectModule } = await import("effect");
+  return {
+    DepositsDB: {
+      retrievePendingHeaderCountUpTo: () => EffectModule.succeed(0),
+    },
+    ForcedTransactionsDB: {
+      retrievePendingHeaderCountUpTo: () => EffectModule.succeed(0),
+    },
+    MempoolDB: {
+      retrievePendingSummary: EffectModule.suspend(() =>
+        EffectModule.succeed({ count: mempoolState.txCount, totalBytes: 0 }),
+      ),
+      retrieveTxCount: EffectModule.suspend(() =>
+        EffectModule.succeed(mempoolState.txCount),
+      ),
+    },
+    // Read at module load by working-ledger-recompute.pending-txs.ts.
+    MempoolLedgerDB: {
+      tableName: "mempool_ledger",
+    },
+    PendingBlockFinalizationsDB: {
+      Columns: {
+        HEADER_HASH: "header_hash",
+      },
+      retrieveLive: () => EffectModule.die("unexpected journal lookup"),
+    },
+    StateQueueMutationLeasesDB: {
+      describeActiveLease: () => "holder=test,status=active",
+      tryWithLease: tryWithLeaseMock,
+    },
+    WithdrawalsDB: {
+      retrievePendingHeaderCountUpTo: () => EffectModule.succeed(0),
+    },
+  };
+});
+
+// No signed commit intent awaits reconciliation.
+vi.mock(
+  "../src/database/pendingBlockFinalizations.housekeeping.js",
+  async (importOriginal) => {
+    const { Effect: EffectModule } = await import("effect");
+    return {
+      ...(await importOriginal<
+        typeof import("../src/database/pendingBlockFinalizations.housekeeping.js")
+      >()),
+      retrieveUnreconciledSignedSubmission: EffectModule.succeed(undefined),
+    };
+  },
+);
+
+// No commit anchor hold and no orphaned own-block event: the tick plans.
+vi.mock(
+  "../src/fibers/block-commitment.commit-anchor-readiness.js",
+  async (importOriginal) => {
+    const { Effect: EffectModule } = await import("effect");
+    return {
+      ...(await importOriginal<
+        typeof import("../src/fibers/block-commitment.commit-anchor-readiness.js")
+      >()),
+      publishCommitAnchorReadiness: EffectModule.void,
+    };
+  },
+);
+vi.mock(
+  "../src/fibers/block-commitment.own-block-event-orphaned.js",
+  async (importOriginal) => {
+    const { Effect: EffectModule } = await import("effect");
+    return {
+      ...(await importOriginal<
+        typeof import("../src/fibers/block-commitment.own-block-event-orphaned.js")
+      >()),
+      refuseCommitForOrphanedOwnBlockEvent: EffectModule.succeed(false),
+    };
+  },
+);
+
+import { blockCommitmentAction } from "../src/fibers/block-commitment.block-commitment-action.js";
+import { slotAwareDueWorkRegistry } from "../src/fibers/slot-aware-due-work.js";
+import { makeTestNodeConfig } from "./helpers/test-node-config.js";
+
+const snapshot = {
+  snapshotId: "commit-preflight:root#0:tail#0",
+  root: {
+    outRef: "root#0",
+  },
+  tailCommitBase: {
+    outRef: "tail#0",
+    blockEndTimeMs: 0,
+  },
+} as StateQueueSnapshot;
+
+const alignmentRequiredPlan = {
+  status: "proceed" as const,
+  reason: "current_operator_already_active",
+  dependencyKey: "scheduler=scheduler#0,current_operator=operator",
+  invalidationKey: "scheduler=scheduler#0,current_operator=operator",
+};
+
+const fakeConfig = makeTestNodeConfig({
+  STATE_QUEUE_MUTATION_LEASE_TTL_MS: 120_000,
+  STATE_QUEUE_MUTATION_LEASE_RENEW_INTERVAL_MS: 30_000,
+  COMMIT_EVENT_DEPTH: 0,
+});
+
+const switchToOperatorsMainWalletMock = vi.fn();
+const fakeLucid = lucidServiceStub({
+  switchToOperatorsMainWallet: Effect.sync(() => {
+    switchToOperatorsMainWalletMock();
+  }),
+});
+
+const fakeContracts = {
+  stateQueue: {
+    policyId: "00".repeat(28),
+    spendingScriptAddress: "addr_test1statequeue",
+  },
+};
+
+const runAction = (
+  prepareGlobals: (globals: Globals) => Effect.Effect<void> = () => Effect.void,
+) =>
+  Effect.runPromise(
+    Effect.gen(function* () {
+      const globals = yield* Globals;
+      yield* prepareGlobals(globals);
+      yield* blockCommitmentAction;
+      return {
+        commitWorkerActive: yield* globals.COMMIT_WORKER_ACTIVE,
+        pipelinePhase: yield* globals.COMMIT_PIPELINE_PHASE,
+      };
+    }).pipe(
+      Effect.provideService(NodeConfig, fakeConfig),
+      Effect.provideService(LucidService, fakeLucid),
+      Effect.provideService(MidgardContracts, fakeContracts as never),
+      Effect.provide(Globals.Default),
+    ) as Effect.Effect<
+      {
+        readonly commitWorkerActive: boolean;
+        readonly pipelinePhase: string;
+      },
+      unknown,
+      never
+    >,
+  );
+
+describe("block commitment provider-evidence preflight", () => {
+  beforeEach(() => {
+    slotAwareDueWorkRegistry.clearAll();
+    landedStateQueueSnapshotMock.mockReset();
+    resolveEarliestCommitSchedulerDueWorkPlanMock.mockReset();
+    fetchRealStateQueueWitnessContextMock.mockReset();
+    tryWithLeaseMock.mockReset();
+    mempoolState.txCount = 1n;
+    switchToOperatorsMainWalletMock.mockReset();
+
+    landedStateQueueSnapshotMock.mockReturnValue(Effect.succeed(snapshot));
+    resolveEarliestCommitSchedulerDueWorkPlanMock.mockReturnValue(
+      Effect.succeed(alignmentRequiredPlan),
+    );
+    fetchRealStateQueueWitnessContextMock.mockReturnValue(Effect.succeed({}));
+    tryWithLeaseMock.mockReturnValue(
+      Effect.succeed({ _tag: "Ran", value: undefined }),
+    );
+  });
+
+  it("skips before the mutation lease when the earliest scheduler preflight provider evidence fails", async () => {
+    landedStateQueueSnapshotMock.mockReturnValue(
+      Effect.fail(new Error("state-queue preflight provider unavailable")),
+    );
+
+    const result = await runAction();
+
+    expect(tryWithLeaseMock).not.toHaveBeenCalled();
+    expect(result).toStrictEqual({
+      commitWorkerActive: false,
+      pipelinePhase: "idle",
+    });
+  });
+
+  it("skips before the mutation lease when the scheduler alignment probe provider evidence fails", async () => {
+    resolveEarliestCommitSchedulerDueWorkPlanMock.mockReturnValueOnce(
+      Effect.fail(new Error("scheduler alignment probe unavailable")),
+    );
+
+    const result = await runAction();
+
+    expect(tryWithLeaseMock).not.toHaveBeenCalled();
+    expect(result).toStrictEqual({
+      commitWorkerActive: false,
+      pipelinePhase: "idle",
+    });
+  });
+
+  it("skips before the mutation lease when detailed scheduler alignment provider evidence fails", async () => {
+    fetchRealStateQueueWitnessContextMock.mockReturnValue(
+      Effect.fail(new Error("detailed scheduler alignment unavailable")),
+    );
+
+    const result = await runAction();
+
+    expect(tryWithLeaseMock).not.toHaveBeenCalled();
+    expect(result).toStrictEqual({
+      commitWorkerActive: false,
+      pipelinePhase: "idle",
+    });
+  });
+
+  it("never reaches the mutation lease when no commit work exists at all", async () => {
+    const result = await runAction((globals) =>
+      Effect.gen(function* () {
+        mempoolState.txCount = 0n;
+        yield* Ref.set(globals.PROCESSED_UNSUBMITTED_TXS_COUNT, 0);
+      }),
+    );
+
+    expect(tryWithLeaseMock).not.toHaveBeenCalled();
+    expect(result).toStrictEqual({
+      commitWorkerActive: false,
+      pipelinePhase: "idle",
+    });
+  });
+
+  // The worker caps a source-owned commit to the current shift, so the
+  // pre-lease alignment and the recheck of its due work must ask only for the
+  // landing margin. Asking for the long-window buffer idled the worker for the
+  // last 419 s of every shift and started an appointed first shift after the
+  // ends the worker builds.
+  it("aims pre-lease scheduler alignment and its due-work recheck at the history landing margin", async () => {
+    const nowMs = 1_800_000_000_000;
+    slotAwareDueWorkRegistry.register({
+      kind: "commit_scheduler_refresh",
+      key: "block_commitment",
+      callerLabel: "test",
+      reason: "test",
+      observedSlot: 0,
+      dueSlot: 1,
+      dueAtMs: nowMs,
+      waitMs: 0,
+      slotSource: "test",
+      dependencyKey: "scheduler=scheduler#0",
+      invalidationKey: "scheduler=scheduler#0",
+    });
+    const now = vi.spyOn(Date, "now").mockReturnValue(nowMs);
+    try {
+      await runAction();
+    } finally {
+      now.mockRestore();
+    }
+
+    // [target commit end, scheduler refresh allowed]: the due-work recheck
+    // first, then the alignment that may refresh.
+    expect(
+      fetchRealStateQueueWitnessContextMock.mock.calls.map((call) => [
+        call[2],
+        call[5],
+      ]),
+    ).toStrictEqual([
+      [nowMs + HISTORY_COMMIT_LANDING_MARGIN_MS, false],
+      [nowMs + HISTORY_COMMIT_LANDING_MARGIN_MS, true],
+    ]);
+    expect(tryWithLeaseMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("reaches the mutation lease after successful provider evidence and detailed alignment", async () => {
+    const result = await runAction();
+
+    // Exactly once: the lease is the single mutation entry point, and taking
+    // it twice in one tick would run two commit workers against one tail.
+    expect(tryWithLeaseMock).toHaveBeenCalledTimes(1);
+    expect(result).toStrictEqual({
+      commitWorkerActive: false,
+      pipelinePhase: "idle",
+    });
+  });
+});

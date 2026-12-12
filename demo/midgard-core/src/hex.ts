@@ -1,4 +1,4 @@
-export type NormalizeHexOptions = {
+type NormalizeHexOptions = {
   readonly fieldName?: string;
   readonly byteLength?: number;
   readonly allowEmpty?: boolean;

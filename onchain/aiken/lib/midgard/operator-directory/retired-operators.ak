@@ -6,7 +6,6 @@ use cardano/transaction.{OutputReference}
 use midgard/common/types.{PosixTime}
 use midgard/operator_directory.{SlashingArguments}
 
-/// TODO: Refer to state queue's library module.
 pub const root_asset_name: AssetName = "MIDGARD_RETIRED_OPERATORS"
 
 /// Short for "Midgard Retired". In hex it will be: #"4d524554"
@@ -21,7 +20,7 @@ pub const node_asset_name_prefix_length: Int =
   bytearray.length(node_asset_name_prefix)
 
 pub type NodeData {
-  bond_unlock_time: Option<PosixTime>,
+  bond_unlock_time: PosixTime,
 }
 
 pub type Datum =
@@ -32,7 +31,7 @@ pub type MintRedeemer {
   Deinit
   RetireOperator {
     new_retired_operator_key: VerificationKeyHash,
-    bond_unlock_time: Option<PosixTime>,
+    bond_unlock_time: PosixTime,
     hub_oracle_ref_input_index: Int,
     retired_operator_anchor_element_output_index: Int,
     retired_operator_inserted_node_output_index: Int,

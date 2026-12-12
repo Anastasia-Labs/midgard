@@ -30,7 +30,7 @@ import {
 import { cloneOutput, cloneUtxo } from "./state.js";
 import {
   buildCanonicalUnsignedTx,
-  type ScriptMaterialization,
+  type ScriptWitnesses,
 } from "./unsigned-tx.js";
 import { estimatedSignedTxByteLength } from "./witness-bundle.js";
 
@@ -182,24 +182,29 @@ const assetCoverageScore = (
 ): {
   readonly tokenKinds: number;
   readonly tokenQuantity: bigint;
+  readonly extraTokenKinds: number;
   readonly lovelace: bigint;
 } => {
   let tokenKinds = 0;
   let tokenQuantity = 0n;
-  for (const [unit, requiredQuantity] of Object.entries(required)) {
-    if (unit === "lovelace") {
+  let extraTokenKinds = 0;
+  for (const [unit, available] of Object.entries(assets)) {
+    if (unit === "lovelace" || available <= 0n) {
       continue;
     }
-    const available = assets[unit] ?? 0n;
-    if (available > 0n) {
+    const requiredQuantity = required[unit] ?? 0n;
+    if (requiredQuantity > 0n) {
       tokenKinds += 1;
       tokenQuantity +=
         available < requiredQuantity ? available : requiredQuantity;
+    } else {
+      extraTokenKinds += 1;
     }
   }
   return {
     tokenKinds,
     tokenQuantity,
+    extraTokenKinds,
     lovelace: assets.lovelace ?? 0n,
   };
 };
@@ -216,6 +221,9 @@ const compareUtxosByCoverage = (
   }
   if (leftScore.tokenQuantity !== rightScore.tokenQuantity) {
     return leftScore.tokenQuantity > rightScore.tokenQuantity ? -1 : 1;
+  }
+  if (leftScore.extraTokenKinds !== rightScore.extraTokenKinds) {
+    return leftScore.extraTokenKinds - rightScore.extraTokenKinds;
   }
   if (leftScore.lovelace !== rightScore.lovelace) {
     return leftScore.lovelace > rightScore.lovelace ? -1 : 1;
@@ -296,15 +304,15 @@ export const buildBalancedCompletion = ({
   resolved,
   initialFee,
   maxFeeIterations,
-  deriveScriptMaterialization,
+  nativeTxVersion,
+  deriveScriptWitnesses,
 }: {
   readonly state: BuilderState;
   readonly resolved: BalancedCompletionInputs;
   readonly initialFee: bigint;
   readonly maxFeeIterations: number;
-  readonly deriveScriptMaterialization: (
-    state: BuilderState,
-  ) => ScriptMaterialization;
+  readonly nativeTxVersion: bigint;
+  readonly deriveScriptWitnesses: (state: BuilderState) => ScriptWitnesses;
 }): {
   readonly tx: MidgardNativeTxFull;
   readonly metadata: Omit<CompleteTxMetadata, "localValidation">;
@@ -355,7 +363,8 @@ export const buildBalancedCompletion = ({
       buildCanonicalUnsignedTx(
         candidateState,
         fee,
-        deriveScriptMaterialization(candidateState),
+        deriveScriptWitnesses(candidateState),
+        nativeTxVersion,
       ),
     );
     const expectedWitnessKeyHashes =

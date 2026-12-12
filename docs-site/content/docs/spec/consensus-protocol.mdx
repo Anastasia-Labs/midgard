@@ -17,9 +17,12 @@ representation.
 - **Scheduler**: how block-production duty rotates between operators.
 - **Operator directory**: the registry of operators (active, registered, retired)
   maintained as an on-chain linked list.
-- **Reserve and payout**: the **reserve spending validator**, **payout minting
-  policy**, and **payout spending validator** that hold protocol funds and disburse
-  withdrawals.
+- **Reserve, direct settlement, and operator L2 fee accounts**: the withdraw-zero
+  **reserve spending validator** and **reserve observer rewarding validator** that hold
+  protocol funds, fund atomic 1-tx withdrawals (`DirectWithdrawal`), allow permissionless
+  compaction/splitting (`ConsolidateReserve`), and pay out operator-signed L2 fee sweeps
+  (`ClaimL2Fees`) backed by the per-operator **`fee_accounts`** linked list credited on
+  block merge.
 - **Midgard hub oracle**: the central config/nonce authority, with its own minting
   policy and spending validator.
 - **Escape hatch**: a target liveness mechanism that lowers the bond for
@@ -28,9 +31,12 @@ representation.
 
 ## In the codebase
 
-These map directly to the on-chain
+These are the design counterparts of the on-chain
 [consensus validators](/docs/onchain/consensus-validators) and
 [operator directory](/docs/onchain/operator-directory), to the operator-facing
 builders in [`midgard-sdk`](/docs/sdk/midgard-sdk/blocks-and-scheduling), and to the
 node's [background fibers](/docs/operators/node/background-fibers) that run the
-commit/confirm/merge lifecycle.
+commit/confirm/merge lifecycle. The current hub implementation authenticates
+a singleton configuration datum and a coupled correction-lock NFT through its
+mint policy; do not infer a separate hub spending handler from the chapter's
+older spending-validator section.

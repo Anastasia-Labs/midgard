@@ -1,61 +1,18 @@
 import { describe, expect, it } from "vitest";
 
+import { decodeSingleCbor } from "../src/codec/cbor.js";
 import {
-  decodeSingleCbor,
-  encodeCborMapRaw,
-  encodeCborUnsigned,
-} from "../src/codec/cbor.js";
-import {
-  DA_ON_CHAIN_ATTESTATION_V1_DOMAIN,
-  DA_TRANSPORT_LIMITS_V1,
+  DA_TRANSPORT_LIMITS,
   DA_TRANSPORT_PROTOCOL_VERSION,
-  type DaAttestationGossipV1,
-  type DaCapabilitiesResponseV1,
-  DaConflictEvidenceKind,
-  type DaConflictEvidenceV1,
-  DaGossipTopic,
-  daGossipTopic,
-  DaLocalPayloadStatus,
-  type DaMetadataByHeaderResponseV1,
-  DaMetadataStatus,
-  type DaPayloadByHeaderResponseV1,
-  DaPayloadByHeaderStatus,
-  type DaPayloadChunkManifestV1,
-  DaPayloadSubmitMode,
-  type DaPayloadSubmitRequestV1,
   DaRequestResponseProtocol,
   daRequestResponseProtocolId,
-  decodeDaAttestationGossipV1Cbor,
-  decodeDaCapabilitiesRequestV1Cbor,
-  decodeDaCapabilitiesResponseV1Cbor,
-  decodeDaConflictEvidenceV1Cbor,
-  decodeDaMetadataByHeaderResponseV1Cbor,
-  decodeDaPayloadByHeaderResponseV1Cbor,
-  decodeDaPayloadChunkManifestCbor,
-  decodeDaPayloadSubmitRequestV1Cbor,
-  encodeDaAttestationGossipV1Cbor,
-  encodeDaCapabilitiesRequestV1Cbor,
-  encodeDaCapabilitiesResponseV1Cbor,
-  encodeDaConflictEvidenceV1Cbor,
-  encodeDaMetadataByHeaderResponseV1Cbor,
-  encodeDaPayloadByHeaderResponseV1Cbor,
-  encodeDaPayloadChunkManifestCbor,
-  encodeDaPayloadSubmitRequestV1Cbor,
   normalizeDaDeploymentFingerprintHex,
+  parseDaLibp2pRuntimeManifest,
 } from "../src/da-transport.js";
-
-const h = (byte: string, count: number): string => byte.repeat(count);
-const b = (byte: number, count: number): Buffer => Buffer.alloc(count, byte);
-const deployment = b(0x01, 32);
-const header = b(0x02, 28);
-const payload = b(0x03, 32);
-
-const chunkManifest: DaPayloadChunkManifestV1 = {
-  payloadHash: payload,
-  totalBytes: 5,
-  chunkSize: 2,
-  chunkHashes: [b(0x04, 32), b(0x05, 32)],
-};
+import {
+  h,
+  runtimeManifestFixture,
+} from "./da-transport.runtime-manifest-fixture.js";
 
 describe("DA libp2p transport protocol freeze", () => {
   it("rejects malformed UTF-8 and decoder-stripped BOMs structurally", () => {
@@ -70,10 +27,9 @@ describe("DA libp2p transport protocol freeze", () => {
     );
   });
 
-  it("freezes protocol IDs, topics, domains, limits, and enum codes", () => {
+  it("pins the read protocol names, limits and normalized deployment", () => {
     expect(DA_TRANSPORT_PROTOCOL_VERSION).toBe(1);
-    expect(DA_ON_CHAIN_ATTESTATION_V1_DOMAIN).toBe("MidgardDAAttestationV1");
-    expect(DA_TRANSPORT_LIMITS_V1).toEqual({
+    expect(DA_TRANSPORT_LIMITS).toEqual({
       maxPayloadBytes: 67_108_864,
       maxInlineResponseBytes: 1_048_576,
       maxChunkBytes: 1_048_576,
@@ -82,312 +38,150 @@ describe("DA libp2p transport protocol freeze", () => {
       requestTimeoutMs: 15_000,
       minimumRetentionDays: 15,
     });
-    expect(DaPayloadSubmitMode).toEqual({ inline: 0, chunked: 1 });
-    expect(DaPayloadByHeaderStatus).toEqual({
-      found_inline: 0,
-      found_chunked: 1,
-      not_found: 2,
-      conflict: 3,
-      rejected: 4,
+    expect(DaRequestResponseProtocol).toEqual({
+      manifestByHeader: "manifest-by-header",
+      blobById: "blob-by-id",
+      ledgerSnapshot: "ledger-snapshot",
     });
-    expect(DaMetadataStatus.found).toBe(0);
-    expect(DaLocalPayloadStatus.verified).toBe(1);
-    expect(DaConflictEvidenceKind.equivocation).toBe(4);
-    expect(daGossipTopic(deployment, DaGossipTopic.payloadAnnouncements)).toBe(
-      `/midgard/${h("01", 32)}/da/payload-announcements/1`,
-    );
-    expect(
-      daRequestResponseProtocolId(
-        h("01", 32).toUpperCase(),
-        DaRequestResponseProtocol.payloadSubmit,
-      ),
-    ).toBe(`/midgard/${h("01", 32)}/da/payload-submit/1`);
-    expect(normalizeDaDeploymentFingerprintHex(h("AB", 32))).toBe(h("ab", 32));
+    expect(normalizeDaDeploymentFingerprintHex(h("AB", 28))).toBe(h("ab", 28));
+    for (const protocol of Object.values(DaRequestResponseProtocol)) {
+      expect(daRequestResponseProtocolId(h("AB", 28), protocol)).toBe(
+        `/midgard/${h("ab", 28)}/da/${protocol}/1`,
+      );
+    }
   });
 
-  it("matches frozen CBOR vectors for the Phase 0/1 message schemas", () => {
-    assertVector(
-      "PayloadChunkManifestV1",
-      encodeDaPayloadChunkManifestCbor,
-      decodeDaPayloadChunkManifestCbor,
-      chunkManifest,
-      [
-        "84",
-        `5820${h("03", 32)}`,
-        "05",
-        "02",
-        "82",
-        `5820${h("04", 32)}`,
-        `5820${h("05", 32)}`,
-      ].join(""),
-    );
+  it.each([
+    ["manifest-by-header"],
+    ["manifest-by-header", "ledger-snapshot"],
+    ["manifest-by-header", "blob-by-id", "blob-have"],
+  ])(
+    "rejects a public manifest with a different read protocol list (%#)",
+    (...protocols) => {
+      const manifest = runtimeManifestFixture();
+      (manifest.public_retained_da as Record<string, unknown>).protocols =
+        protocols;
+      expect(() => parseDaLibp2pRuntimeManifest(manifest)).toThrow(
+        /protocols must equal the public retained DA protocol allowlist/u,
+      );
+    },
+  );
 
-    assertVector(
-      "PayloadSubmitRequestV1",
-      encodeDaPayloadSubmitRequestV1Cbor,
-      decodeDaPayloadSubmitRequestV1Cbor,
-      {
-        deploymentFingerprint: deployment,
-        headerHash: header,
-        payloadHash: payload,
-        payloadSchemaVersion: 2,
-        mode: "chunked",
-        payloadBytes: null,
-        chunkManifest,
-      } satisfies DaPayloadSubmitRequestV1,
-      [
-        "87",
-        `5820${h("01", 32)}`,
-        `581c${h("02", 28)}`,
-        `5820${h("03", 32)}`,
-        "02",
-        "01",
-        "f6",
-        "84",
-        `5820${h("03", 32)}`,
-        "05",
-        "02",
-        "82",
-        `5820${h("04", 32)}`,
-        `5820${h("05", 32)}`,
-      ].join(""),
-    );
-
-    assertVector(
-      "PayloadByHeaderResponseV1",
-      encodeDaPayloadByHeaderResponseV1Cbor,
-      decodeDaPayloadByHeaderResponseV1Cbor,
-      {
-        status: "not_found",
-        headerHash: header,
-        payloadHash: null,
-        payloadBytes: null,
-        chunkManifest: null,
-        reasonCode: "missing",
-      } satisfies DaPayloadByHeaderResponseV1,
-      [
-        "86",
-        "02",
-        `581c${h("02", 28)}`,
-        "f6",
-        "f6",
-        "f6",
-        "676d697373696e67",
-      ].join(""),
-    );
-
-    assertVector(
-      "MetadataByHeaderResponseV1",
-      encodeDaMetadataByHeaderResponseV1Cbor,
-      decodeDaMetadataByHeaderResponseV1Cbor,
-      {
-        status: "found",
-        headerHash: header,
-        payloadHash: payload,
-        payloadSchemaVersion: 2,
-        payloadBytes: 5,
-        rootSummaryHash: b(0x06, 32),
-        proofBundleHash: b(0x07, 32),
-        transitionTraceRoot: Buffer.from("0809", "hex"),
-        eventToStepRoot: Buffer.from("0a0b", "hex"),
-        retainedUntilSlot: 42,
-        localStatus: "verified",
-      } satisfies DaMetadataByHeaderResponseV1,
-      [
-        "8b",
-        "00",
-        `581c${h("02", 28)}`,
-        `5820${h("03", 32)}`,
-        "02",
-        "05",
-        `5820${h("06", 32)}`,
-        `5820${h("07", 32)}`,
-        "420809",
-        "420a0b",
-        "182a",
-        "01",
-      ].join(""),
-    );
-
-    assertVector(
-      "DaAttestationGossipV1",
-      encodeDaAttestationGossipV1Cbor,
-      decodeDaAttestationGossipV1Cbor,
-      {
-        deploymentFingerprint: deployment,
-        headerHash: header,
-        payloadHash: payload,
-        signerIndex: 4,
-        daVkey: b(0x0c, 32),
-        onChainWitness: b(0x0d, 65),
-        retentionUntilSlot: 42,
-        announcedByPeerId: "peer-a",
-      } satisfies DaAttestationGossipV1,
-      [
-        "88",
-        `5820${h("01", 32)}`,
-        `581c${h("02", 28)}`,
-        `5820${h("03", 32)}`,
-        "04",
-        `5820${h("0c", 32)}`,
-        `5841${h("0d", 65)}`,
-        "182a",
-        "66706565722d61",
-      ].join(""),
-    );
-
-    assertVector(
-      "ConflictEvidenceV1",
-      encodeDaConflictEvidenceV1Cbor,
-      decodeDaConflictEvidenceV1Cbor,
-      {
-        deploymentFingerprint: deployment,
-        headerHash: header,
-        evidenceKind: "equivocation",
-        evidenceHash: b(0x0e, 32),
-        compactEvidence: Buffer.from("0f10", "hex"),
-      } satisfies DaConflictEvidenceV1,
-      [
-        "85",
-        `5820${h("01", 32)}`,
-        `581c${h("02", 28)}`,
-        "04",
-        `5820${h("0e", 32)}`,
-        "420f10",
-      ].join(""),
-    );
-  });
-
-  it("rejects non-tuple, trailing, and unsupported enum CBOR", () => {
-    expect(() =>
-      decodeDaPayloadSubmitRequestV1Cbor(
-        encodeCborMapRaw([[encodeCborUnsigned(0n), encodeCborUnsigned(1n)]]),
-      ),
-    ).toThrow(/PayloadSubmitRequestV1/);
-
-    const encoded = encodeDaPayloadSubmitRequestV1Cbor({
-      deploymentFingerprint: deployment,
-      headerHash: header,
-      payloadHash: payload,
-      payloadSchemaVersion: 2,
-      mode: "chunked",
-      payloadBytes: null,
-      chunkManifest,
-    });
-    expect(() =>
-      decodeDaPayloadSubmitRequestV1Cbor(
-        Buffer.concat([encoded, Buffer.from([0xf6])]),
-      ),
-    ).toThrow(/trailing bytes/);
-
-    const unsupportedStatus = Buffer.concat([
-      Buffer.from("86", "hex"),
-      Buffer.from("09", "hex"),
-      Buffer.from(`581c${h("02", 28)}`, "hex"),
-      Buffer.from("f6f6f6", "hex"),
-      Buffer.from("676d697373696e67", "hex"),
-    ]);
-    expect(() =>
-      decodeDaPayloadByHeaderResponseV1Cbor(unsupportedStatus),
-    ).toThrow(/unsupported enum code/);
-
-    const malformedUtf8Reason = Buffer.concat([
-      Buffer.from("86", "hex"),
-      Buffer.from("02", "hex"),
-      Buffer.from(`581c${h("02", 28)}`, "hex"),
-      Buffer.from("f6f6f6", "hex"),
-      Buffer.from("6780697373696e67", "hex"),
-    ]);
-    expect(() =>
-      decodeDaPayloadByHeaderResponseV1Cbor(malformedUtf8Reason),
-    ).toThrow(/valid UTF-8/u);
-  });
-
-  it("reports submit-request decode timing without changing canonical bytes", () => {
-    const stages: Array<{
-      readonly stage: string;
-      readonly durationMs: number;
-    }> = [];
-    let now = 10;
-    const encoded = encodeDaPayloadSubmitRequestV1Cbor({
-      deploymentFingerprint: deployment,
-      headerHash: header,
-      payloadHash: payload,
-      payloadSchemaVersion: 2,
-      mode: "chunked",
-      payloadBytes: null,
-      chunkManifest,
-    });
-    const decoded = decodeDaPayloadSubmitRequestV1Cbor(encoded, {
-      monotonicNow: () => {
-        now += 5;
-        return now;
+  it("parses the exact canonical producer and committee runtime manifests", () => {
+    const producer = parseDaLibp2pRuntimeManifest(runtimeManifestFixture());
+    expect(producer).toMatchObject({
+      network: "Preview",
+      deployment: {
+        fingerprint: h("ab", 28),
       },
-      onStageTiming: (stage, durationMs) => stages.push({ stage, durationMs }),
+      runtime_topology: { target: "producer" },
     });
 
-    expect(encodeDaPayloadSubmitRequestV1Cbor(decoded)).toEqual(encoded);
-    expect(stages).toEqual([{ stage: "submit_request_decode", durationMs: 5 }]);
-    expect(() =>
-      decodeDaPayloadSubmitRequestV1Cbor(encoded, {
-        monotonicNow: () => {
-          throw new Error("clock unavailable");
-        },
-        onStageTiming: () => {
-          throw new Error("sink unavailable");
-        },
-      }),
-    ).not.toThrow();
+    const committeeFixture = runtimeManifestFixture();
+    committeeFixture.runtime_topology = {
+      target: "committee",
+      profile: "public",
+      producer_peer_id: "peer-producer",
+      admitted_producer_peer_ids: ["peer-admitted"],
+      local_signer_index: 0,
+    };
+    (committeeFixture.da_transport as Record<string, unknown>).retention_days =
+      DA_TRANSPORT_LIMITS.minimumRetentionDays + 1;
+    const committee = parseDaLibp2pRuntimeManifest(committeeFixture);
+    expect(committee.runtime_topology).toEqual({
+      target: "committee",
+      profile: "public",
+      producer_peer_id: "peer-producer",
+      admitted_producer_peer_ids: ["peer-admitted"],
+      local_signer_index: 0,
+    });
+    expect(committee.da_transport.retention_days).toBe(16);
 
-    const nonMinimalArray = Buffer.concat([
-      Buffer.from([0x98, 0x07]),
-      encoded.subarray(1),
-    ]);
-    expect(() => decodeDaPayloadSubmitRequestV1Cbor(nonMinimalArray)).toThrow(
-      /Non-minimal/u,
-    );
+    // The admitted producers are required for the committee target, even
+    // when there are none.
+    const { admitted_producer_peer_ids: _admitted, ...withoutAdmitted } =
+      committee.runtime_topology as Record<string, unknown>;
+    expect(() =>
+      parseDaLibp2pRuntimeManifest({
+        ...committeeFixture,
+        runtime_topology: withoutAdmitted,
+      }),
+    ).toThrow(/runtime_topology\.admitted_producer_peer_ids is required/u);
   });
 
-  it("round-trips deployment-scoped decoder capabilities canonically", () => {
-    const request = { deploymentFingerprint: deployment };
-    expect(
-      decodeDaCapabilitiesRequestV1Cbor(
-        encodeDaCapabilitiesRequestV1Cbor(request),
-      ),
-    ).toEqual(request);
-    const response: DaCapabilitiesResponseV1 = {
-      deploymentFingerprint: deployment,
-      transportProtocolVersion: DA_TRANSPORT_PROTOCOL_VERSION,
-      payloadSchemaVersions: [2, 3],
-      envelopeContentEncodings: [0, 1],
-      maxPayloadBytes: DA_TRANSPORT_LIMITS_V1.maxPayloadBytes,
-      maxInlineResponseBytes: DA_TRANSPORT_LIMITS_V1.maxInlineResponseBytes,
-      maxChunkBytes: DA_TRANSPORT_LIMITS_V1.maxChunkBytes,
-      maxStreamsPerPeer: DA_TRANSPORT_LIMITS_V1.maxStreamsPerPeer,
-      requestTimeoutMs: DA_TRANSPORT_LIMITS_V1.requestTimeoutMs,
-    };
-    expect(
-      decodeDaCapabilitiesResponseV1Cbor(
-        encodeDaCapabilitiesResponseV1Cbor(response),
-      ),
-    ).toEqual(response);
-    expect(() =>
-      encodeDaCapabilitiesResponseV1Cbor({
-        ...response,
-        payloadSchemaVersions: [3, 2],
-      }),
-    ).toThrow(/strictly increasing/);
+  it("rejects every unknown or missing root and nested runtime-manifest key", () => {
+    const setDeployment =
+      (key: string, value: string) => (manifest: Record<string, unknown>) => {
+        (manifest.deployment as Record<string, unknown>)[key] = value;
+      };
+    const cases: readonly {
+      readonly mutate: (manifest: Record<string, unknown>) => void;
+      readonly error: RegExp;
+    }[] = [
+      {
+        mutate: (manifest) => {
+          manifest.unknown_root = true;
+        },
+        error: /unknown_root is unexpected/u,
+      },
+      {
+        mutate: (manifest) => {
+          delete manifest.network;
+        },
+        error: /network is required/u,
+      },
+      {
+        mutate: setDeployment("fingerprint", h("ab", 32)),
+        error: /deployment_fingerprint must be 28-byte hex/u,
+      },
+      {
+        mutate: setDeployment("contract_deployment_manifest_id", h("ab", 32)),
+        error: /deployment\.contract_deployment_manifest_id is unexpected/u,
+      },
+      {
+        mutate: (manifest) => {
+          const gossip = (
+            manifest.da_transport as Record<string, Record<string, unknown>>
+          ).gossip;
+          gossip.unknown_nested = true;
+        },
+        error: /gossip\.unknown_nested is unexpected/u,
+      },
+      {
+        mutate: (manifest) => {
+          const limits = (
+            manifest.da_transport as Record<string, Record<string, unknown>>
+          ).limits;
+          delete limits.request_timeout_ms;
+        },
+        error: /limits\.request_timeout_ms is required/u,
+      },
+      {
+        mutate: (manifest) => {
+          const committee = manifest.da_committee as {
+            members: Record<string, unknown>[];
+          };
+          committee.members[0]!.unknown_member = true;
+        },
+        error: /members\[0\]\.unknown_member is unexpected/u,
+      },
+      {
+        mutate: (manifest) => {
+          const committee = manifest.da_committee as {
+            members: Record<string, unknown>[];
+          };
+          delete committee.members[0]!.roles;
+        },
+        error: /members\[0\]\.roles is required/u,
+      },
+    ];
+
+    for (const testCase of cases) {
+      const manifest = runtimeManifestFixture();
+      testCase.mutate(manifest);
+      expect(() => parseDaLibp2pRuntimeManifest(manifest)).toThrow(
+        testCase.error,
+      );
+    }
   });
 });
-
-const assertVector = <T>(
-  label: string,
-  encode: (value: T) => Buffer,
-  decode: (bytes: Uint8Array) => T,
-  value: T,
-  hex: string,
-): void => {
-  const encoded = encode(value);
-  expect(encoded.toString("hex"), label).toBe(hex);
-  expect(decode(encoded)).toEqual(value);
-};

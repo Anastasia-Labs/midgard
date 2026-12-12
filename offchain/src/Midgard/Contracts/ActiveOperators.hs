@@ -220,7 +220,7 @@ activateOperator
           LinkedList.Element
             { elementData =
                 LinkedList.Node $
-                  ActiveOperators.NodeData {bondUnlockTime = Nothing, inactivityStrikes = 0}
+                  ActiveOperators.NodeData {inactivityStrikes = 0}
             , elementLink = LinkedList.elementLink activeOperatorsAnchorDatum
             }
     registeredOperatorsAnchorAssetName <-

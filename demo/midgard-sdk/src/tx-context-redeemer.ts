@@ -63,7 +63,7 @@ export const requireInputIndex = (
 
 export const requireReferenceInputIndex = (
   ctx: RedeemerContext,
-  input: UTxO,
+  input: Pick<UTxO, "txHash" | "outputIndex">,
   label: string,
 ): bigint => {
   const index = findOutRefIndex(

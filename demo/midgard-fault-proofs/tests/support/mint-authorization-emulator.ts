@@ -1,0 +1,42 @@
+/**
+ * Shared real-contract emulator fixtures for the `mint-authorization` family.
+ *
+ * The family convicts an operator-ACCEPTED committed transaction that mints
+ * under a policy whose native script is either absent from the transaction's
+ * machine-consulted source surface (direction A) or present-but-unsatisfied
+ * against the committed signer set and validity interval (direction B).
+ *
+ * What every scenario needs and no existing helper produces is a committed
+ * transaction with caller-chosen §2.5 field-5 (mint), field-6 (script
+ * witnesses), field-7 (address witnesses) and field-1 (reference inputs)
+ * preimages, materialised directly from canonical bytes so the §8.8 field
+ * doors the five steps open reproduce the committed commitments exactly.
+ *
+ * The subject preimages of the four doors the steps consume are always spelt
+ * with {@link encodeMidgardFieldPreimage} — byte-for-byte what the planner
+ * re-envelopes — so a door's carriage tier is only ever selected by the
+ * preimage's own length, never forced.
+ */
+
+export { expectOnchainRefusal } from "./emulator/expect-onchain-refusal.js";
+export {
+  buildMintAuthorizationLedgerFixture,
+  buildMintAuthorizationSubject,
+  makeMintAuthorizationEmulatorHarness,
+  type MintAuthorizationHarness,
+  publishMintAuthorizationReferenceScripts,
+  setupMintAuthorizationScenario,
+  tamperFieldPreimageBytes,
+} from "./mint-authorization-emulator.build-mint-authorization-subject.js";
+export {
+  addressWitnessItemCbors,
+  directionAPresentScript,
+  directionBNativeScript,
+  directionBSatisfiedNativeScript,
+  largeAddressWitnessItemCbors,
+  largeMintItemCbors,
+  mintItemCborV1,
+  referenceInputItemCbor,
+  smallMintItemCbors,
+} from "./mint-authorization-emulator.large-mint-item-cbors.js";
+export { submitRawMintAuthorizationStep02TamperedMint } from "./mint-authorization-emulator.submit-raw-mint-authorization-step02-tampered-mint.js";
