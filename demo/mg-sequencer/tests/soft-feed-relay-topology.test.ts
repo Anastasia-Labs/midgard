@@ -363,6 +363,10 @@ describe("sequencer zstd soft-feed publisher & 2-tier relay transport", () => {
   it("runs onStopped and closes the retained-payload server even if onStarted throws or is interrupted", async () => {
     let stoppedCount = 0;
     let closedCount = 0;
+    const lookups = {
+      retrieveByHeaderHash: async () => undefined,
+      readBlob: async () => undefined,
+    };
     const baseServer = () => ({
       configured: true as const,
       deploymentFingerprint: POLICY_ID,
@@ -376,17 +380,14 @@ describe("sequencer zstd soft-feed publisher & 2-tier relay transport", () => {
 
     await expect(
       Effect.runPromise(
-        retainedPayloadServerThread(
-          { retrieveByHeaderHash: async () => undefined },
-          {
-            start: async () => baseServer(),
-            onStarted: () => Effect.die(new Error("onStarted boom")),
-            onStopped: () =>
-              Effect.sync(() => {
-                stoppedCount += 1;
-              }),
-          },
-        ),
+        retainedPayloadServerThread(lookups, {
+          start: async () => baseServer(),
+          onStarted: () => Effect.die(new Error("onStarted boom")),
+          onStopped: () =>
+            Effect.sync(() => {
+              stoppedCount += 1;
+            }),
+        }),
       ),
     ).rejects.toThrow(/onStarted boom/u);
     expect(stoppedCount).toBe(1);
@@ -394,20 +395,17 @@ describe("sequencer zstd soft-feed publisher & 2-tier relay transport", () => {
 
     let enteredOnStarted = false;
     const fiber = Effect.runFork(
-      retainedPayloadServerThread(
-        { retrieveByHeaderHash: async () => undefined },
-        {
-          start: async () => baseServer(),
-          onStarted: () =>
-            Effect.sync(() => {
-              enteredOnStarted = true;
-            }).pipe(Effect.zipRight(Effect.never)),
-          onStopped: () =>
-            Effect.sync(() => {
-              stoppedCount += 1;
-            }),
-        },
-      ),
+      retainedPayloadServerThread(lookups, {
+        start: async () => baseServer(),
+        onStarted: () =>
+          Effect.sync(() => {
+            enteredOnStarted = true;
+          }).pipe(Effect.zipRight(Effect.never)),
+        onStopped: () =>
+          Effect.sync(() => {
+            stoppedCount += 1;
+          }),
+      }),
     );
     await waitFor(() => enteredOnStarted, 5_000);
     await Effect.runPromise(Fiber.interrupt(fiber));
