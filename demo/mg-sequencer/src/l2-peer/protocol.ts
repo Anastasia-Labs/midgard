@@ -11,8 +11,9 @@
  * signed over {@link peerRequestDigest} BEFORE decompression.
  * Each response frame is a canonical CBOR 5-tuple:
  *   `[status (uint), retryAfterSec (uint), body, operatorVkey (0B|32B), signature (0B|64B)]`
- * Inventory answers carry the answering operator's key + Ed25519 signature over
- * {@link peerAnswerDigest}, binding the answer to the exact request and deployment.
+ * A signed inventory answer attests that every offered id absent from the
+ * missing list is pending in PostgreSQL. {@link peerAnswerDigest} binds the
+ * answer to the request and deployment. Unsigned answers only guide resends.
  */
 import {
   createHash,
@@ -268,7 +269,7 @@ export type PeerResponseEnvelope = Readonly<{
   signature: Buffer;
 }>;
 
-/** Encodes a canonical CBOR response frame (unsigned for status/txs/errors). */
+/** Encodes a canonical CBOR response frame with an optional signature. */
 export const encodePeerResponse = (
   response: Readonly<{
     status: number;

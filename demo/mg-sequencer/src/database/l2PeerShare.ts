@@ -117,23 +117,29 @@ export const pendingBytes = (
     return new Map(rows.map((row) => [row.tx_id.toString("hex"), row.tx]));
   }).pipe(sqlErrorToDatabaseError("mempool", "Failed to read pending bytes"));
 
+type NonPendingOffer = { readonly tx_id: Buffer; readonly judged: boolean };
+
 /**
- * The ids among `txIds` this node has not judged, in order: those with no
- * row in the pending tables (which keep a transaction a block includes until
- * that block's fold is final) or the rejections.
+ * Offered ids with no pending row, in offer order. Included and rejected
+ * transactions still suppress a resend. A fully pending page returns no rows.
  */
-export const unjudgedIds = (
+export const nonPendingOffers = (
   txIds: readonly Buffer[],
-): Effect.Effect<readonly Buffer[], DatabaseError, Database> =>
+): Effect.Effect<readonly NonPendingOffer[], DatabaseError, Database> =>
   Effect.gen(function* () {
     if (txIds.length === 0) return [];
     const sql = yield* SqlClient.SqlClient;
     const [first, second] = PENDING_TABLES;
-    const rows = yield* sql<{ tx_id: Buffer }>`
-      SELECT offered.tx_id FROM unnest(${byteaArray(sql, txIds)}::bytea[]) AS offered(tx_id)
-      WHERE EXISTS (SELECT 1 FROM ${sql(first)} t WHERE t.tx_id = offered.tx_id)
-        OR EXISTS (SELECT 1 FROM ${sql(second)} t WHERE t.tx_id = offered.tx_id)
-        OR EXISTS (SELECT 1 FROM tx_rejections t WHERE t.tx_id = offered.tx_id)`;
-    const judged = new Set(rows.map((row) => row.tx_id.toString("hex")));
-    return txIds.filter((id) => !judged.has(id.toString("hex")));
-  }).pipe(sqlErrorToDatabaseError("mempool", "Failed to read judged ids"));
+    return yield* sql<NonPendingOffer>`
+      SELECT offered.tx_id,
+        (m.tx_id IS NOT NULL OR p.tx_id IS NOT NULL OR
+          EXISTS (SELECT 1 FROM tx_rejections t WHERE t.tx_id = offered.tx_id)
+        ) AS judged
+      FROM unnest(${byteaArray(sql, txIds)}::bytea[])
+        WITH ORDINALITY AS offered(tx_id, ordinal)
+      LEFT JOIN ${sql(first)} m ON m.tx_id = offered.tx_id
+      LEFT JOIN ${sql(second)} p ON p.tx_id = offered.tx_id
+      WHERE (m.tx_id IS NULL OR m.${sql(INCLUDED_BY)} IS NOT NULL)
+        AND (p.tx_id IS NULL OR p.${sql(INCLUDED_BY)} IS NOT NULL)
+      ORDER BY offered.ordinal`;
+  }).pipe(sqlErrorToDatabaseError("mempool", "Failed to read peer inventory"));

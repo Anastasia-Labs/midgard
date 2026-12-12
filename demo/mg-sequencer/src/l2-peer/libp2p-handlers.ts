@@ -313,13 +313,17 @@ export const handleL2PeerInventoryFrame = (rawFrame: Uint8Array) =>
     if (ids.some((id) => id.length !== 32)) {
       return jsonErrorFrame(400, "Every id must be 32 bytes");
     }
-    // A tx the pending pool holds has no row yet but is not missing: leave
-    // it out so the peer does not push it again.
+    const nonPending = yield* L2PeerShareDB.nonPendingOffers(ids);
     const pool = yield* PendingPool;
-    const missing = yield* L2PeerShareDB.unjudgedIds(
-      ids.filter((id) => !pool.knows(id)),
-    );
+    const missing: Buffer[] = [];
+    for (const { tx_id, judged } of nonPending) {
+      if (!judged && !pool.knows(tx_id)) missing.push(tx_id);
+    }
     const answer = encodePeerList(missing);
+    // A signature tells the scheduler every omitted id is pending in
+    // PostgreSQL. Suppressing even one other duplicate makes this repair only.
+    if (missing.length !== nonPending.length)
+      return encodePeerResponse({ status: 200, body: answer });
     return encodeSignedPeerAnswer(
       answerSigner(yield* NodeConfig),
       protocolId,

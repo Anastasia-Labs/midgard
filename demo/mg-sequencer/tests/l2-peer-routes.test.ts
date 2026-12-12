@@ -2,7 +2,7 @@
  * The operator-to-operator mempool gossip protocols over libp2p (`Noise` +
  * `Yamux`), on a real database: a signed batch from an active operator is
  * admitted and validated in order (with optional zstd compression); the
- * inventory names exactly the ids the node has never seen and signs its answer;
+ * inventory suppresses duplicates and signs only for pending database rows;
  * every forged, misdirected, unauthorized, or oversized frame is refused before
  * any row is written; HTTP `/peer/txs` and `/peer/inventory` are gone (404);
  * and user `/submit` permits stay isolated from libp2p peer admission.
@@ -20,6 +20,7 @@ import {
   loadOutRef,
   makeLoadKey,
 } from "../scripts/submit-ingress-load.tx.mjs";
+import { TxRejectionsDB } from "../src/database/index.js";
 import {
   decodePeerList,
   encodePeerList,
@@ -220,7 +221,7 @@ describe("libp2p l2-peer/txs/v1 and l2-peer/inventory/v1", () => {
     expect(await node.admissions()).toEqual([]);
   });
 
-  it("answers a signed inventory with exactly the ids it has never seen", async () => {
+  it("suppresses queued and rejected ids without signing for them as pending", async () => {
     const { parent, child } = await buildChain();
     const node = await startReceiver();
     await signedPeerRequest(
@@ -238,21 +239,36 @@ describe("libp2p l2-peer/txs/v1 and l2-peer/inventory/v1", () => {
       reqBody,
     );
 
-    const reply = await peerRawRequest(
-      node.peerMultiaddr,
-      PEER_TEST_INVENTORY_PROTOCOL,
-      reqFrame,
-    );
-    expect(reply.status).toBe(200);
-    expect(decodePeerList(reply.body, 3)).toEqual([child.txId, unknown]);
-    expect(
-      verifyPeerAnswerEnvelope(
+    const inventory = async () => {
+      const reply = await peerRawRequest(
+        node.peerMultiaddr,
+        PEER_TEST_INVENTORY_PROTOCOL,
+        reqFrame,
+      );
+      expect(reply.status).toBe(200);
+      const signer = verifyPeerAnswerEnvelope(
         reply,
         PEER_TEST_INVENTORY_PROTOCOL,
         PEER_TEST_DEPLOYMENT,
         reqBody,
-      ),
-    ).toBe(receiver.keyHash);
+      );
+      return { signer, missing: decodePeerList(reply.body, 3) };
+    };
+
+    const missing = [child.txId, unknown];
+    expect(await inventory()).toEqual({ signer: null, missing });
+    await node.drain();
+    expect(await inventory()).toEqual({ signer: receiver.keyHash, missing });
+
+    // A rejection that survives a restart has no in-memory duplicate entry.
+    await node.run(
+      TxRejectionsDB.insert({
+        tx_id: child.txId,
+        reject_code: "E_MISSING_REQUIRED_WITNESS",
+        reject_detail: null,
+      }),
+    );
+    expect(await inventory()).toEqual({ signer: null, missing: [unknown] });
   });
 
   it("refuses unsigned, forged, outside, replayed, foreign and oversized frames and writes nothing", async () => {

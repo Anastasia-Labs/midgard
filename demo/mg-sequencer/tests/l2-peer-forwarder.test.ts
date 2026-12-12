@@ -9,9 +9,12 @@
  * and with nothing pending no request is ever sent.
  */
 
+import { SqlClient } from "@effect/sql";
 import { Emulator, generateSeedPhrase, Lucid } from "@lucid-evolution/lucid";
+import { Effect } from "effect";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 
+import { successorHoldsAllPending } from "../src/l2-peer/successor-holds-pending.js";
 import { publishL1HeadChange } from "../src/services/l1-head-trigger.js";
 import { createPeerDatabase } from "./helpers/l2-peer-database.js";
 import { startStandaloneL2PeerLibp2pServer } from "./helpers/l2-peer-libp2p-server.js";
@@ -96,7 +99,7 @@ describe("L2 transaction sharing between operators over libp2p", () => {
     expect(peer.received(PEER_TEST_INVENTORY_PROTOCOL)).toBe(0);
   });
 
-  it("pushes a user's transfer to the peer with the same id and bytes", async () => {
+  it("pushes the same bytes and withdraws handoff evidence when the peer includes the transfer", async () => {
     const peer = await startOp2();
     const node = await startOp1(peer);
     const tx = await buildTransfer(user, [funding], 10_000_000n, node.config);
@@ -113,6 +116,25 @@ describe("L2 transaction sharing between operators over libp2p", () => {
     const [sent] = await node.mempool();
     expect(await peer.mempool()).toEqual([{ tx_id: tx.txId, tx: sent!.tx }]);
     expect(sent!.tx.equals(Buffer.from(tx.txCbor))).toBe(true);
+
+    const successorHolds = () =>
+      node.run(successorHoldsAllPending(node.globals, op2.keyHash));
+    await node.run(publishL1HeadChange(node.globals));
+    await eventually(successorHolds, "signed receipt of the pending transfer");
+
+    await peer.run(
+      Effect.flatMap(
+        SqlClient.SqlClient,
+        (sql) =>
+          sql`UPDATE mempool SET included_by = ${Buffer.alloc(28, 1)} WHERE tx_id = ${tx.txId}`,
+      ),
+    );
+    await node.run(publishL1HeadChange(node.globals));
+    await eventually(
+      async () => !(await successorHolds()),
+      "the next inventory to clear the successor's receipt",
+    );
+    expect(peer.received(PEER_TEST_TXS_PROTOCOL)).toBe(1);
   });
 
   it("keeps admitting while the peer is down and delivers once it is back", async () => {
