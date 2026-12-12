@@ -4,6 +4,7 @@ import * as SDKUsers from "@al-ft/midgard-sdk/users";
 import { Effect } from "effect";
 import { vi } from "vitest";
 
+import { preLeaseCommitSchedulerTargetMs } from "../src/fibers/block-commitment.should-skip-for-detailed-scheduler-due-work.js";
 import { type SlotAwareDueWork } from "../src/fibers/slot-aware-due-work.js";
 import type { NodeConfigDep } from "../src/services/config.js";
 import { NodeConfig } from "../src/services/config.make-config.js";
@@ -152,7 +153,7 @@ export const alignCommitSchedulerBeforeTestWorker = async ({
 }: {
   readonly fixture: EmulatorFixture;
   readonly lucidService: Awaited<ReturnType<typeof makeLucidRuntimeService>>;
-  readonly targetEndTimeMs: number;
+  readonly targetEndTimeMs?: number;
   readonly maxAttempts?: number;
 }) => {
   let lastDueWork: SlotAwareDueWork | undefined;
@@ -164,7 +165,8 @@ export const alignCommitSchedulerBeforeTestWorker = async ({
       fetchRealStateQueueWitnessContext(
         lucidService.api,
         fixture.contracts,
-        targetEndTimeMs,
+        targetEndTimeMs ??
+          preLeaseCommitSchedulerTargetMs(fixture.emulator.now()),
         lucidService.referenceScriptsAddress,
         lucidService.submitSlotSnapshot,
         true,

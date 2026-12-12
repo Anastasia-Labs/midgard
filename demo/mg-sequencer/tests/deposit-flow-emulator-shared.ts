@@ -91,7 +91,6 @@ import { NodeConfig } from "../src/services/config.make-config.js";
 import { Database } from "../src/services/database.js";
 import { FollowerWriteFixture } from "../src/services/follower-write-gate.js";
 import { Globals } from "../src/services/globals.globals.js";
-import { HISTORY_COMMIT_MINIMUM_FUTURE_BUFFER_MS } from "../src/services/history-commit-window.js";
 import { IntentJournal } from "../src/services/intent-journal.js";
 import { Lucid as LucidService } from "../src/services/lucid.js";
 import { MempoolLedgerCache } from "../src/services/mempool-ledger-cache.mempool-ledger-cache-service.js";
@@ -735,7 +734,6 @@ export const runCommitWorkerUntilSubmitted = async ({
       await alignCommitSchedulerBeforeTestWorker({
         fixture,
         lucidService,
-        targetEndTimeMs: Date.now() + HISTORY_COMMIT_MINIMUM_FUTURE_BUFFER_MS,
       });
     await production?.synchronize();
     // Without an owner, the driver's ingestion runs under the fixture gate;

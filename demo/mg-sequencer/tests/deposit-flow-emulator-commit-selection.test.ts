@@ -57,9 +57,6 @@ const retainedView = async (headerHash: string) => {
 };
 
 describe("deposit flow emulator", { concurrent: false }, () => {
-  // 900s leaves headroom for the full real-contract workflow. Protocol
-  // bring-up publishes the 153-target reference-script roster in 39 planned
-  // batches (with size-driven splits where required).
   it("commits candidates when stateful work is selected", async () => {
     const h = await openProductionLifecycle();
     const { fixture, lucidService, globals, production } = h;
@@ -343,10 +340,7 @@ describe("deposit flow emulator", { concurrent: false }, () => {
     }
   }, 900_000);
 
-  // 900s leaves headroom for the full real-contract workflow. Protocol
-  // bring-up publishes the 153-target reference-script roster in 39 planned
-  // batches (with size-driven splits where required).
-  it("commits the globally oldest transactions from a backlog deeper than three retrieval pages and anchors max endTime", async () => {
+  it("commits the oldest four of five tied pages in one ordered append", async () => {
     const previousPageSize = process.env.MEMPOOL_RETRIEVE_PAGE_SIZE;
     process.env.MEMPOOL_RETRIEVE_PAGE_SIZE = "2";
     try {
@@ -355,10 +349,9 @@ describe("deposit flow emulator", { concurrent: false }, () => {
       try {
         await advanceEmulatorPastLatestBlockEndTime(fixture);
 
-        // Eight real deposits give the backlog eight independent L2 UTxOs in the
-        // committed ledger.
+        // One independent spend per deposit leaves a fifth page for the next append.
         let inclusionTime = 0;
-        for (let index = 0; index < 8; index += 1) {
+        for (let index = 0; index < 10; index += 1) {
           inclusionTime = await submitDeposit(h, 10_000_000n);
         }
         await h.deployment.chain.awaitLedgerTime(inclusionTime + 1000);
@@ -410,7 +403,7 @@ describe("deposit flow emulator", { concurrent: false }, () => {
               outputCbor: entry[Ledger.Columns.OUTPUT].toString("hex"),
             }),
           );
-        expect(sourceUtxos).toHaveLength(8);
+        expect(sourceUtxos).toHaveLength(10);
         const built = await Promise.all(
           sourceUtxos.map((source) =>
             buildTransferTx({
@@ -461,20 +454,25 @@ describe("deposit flow emulator", { concurrent: false }, () => {
         const fallbackAfter = await Effect.runPromise(
           Metric.value(commitTxDeltaFallbackDecodedCounter),
         );
-        expect(output.mempoolTxsCount).toBe(2);
-        expect(cacheHitsAfter.count - cacheHitsBefore.count).toBe(2n);
+        expect(output.mempoolTxsCount).toBe(8);
+        expect(cacheHitsAfter.count - cacheHitsBefore.count).toBe(8n);
         expect(fallbackAfter.count - fallbackBefore.count).toBe(0n);
-        const active = await runNodeDatabaseEffect(
-          PendingBlockFinalizationsDB.retrieveByHeaderHash(
-            Buffer.from(output.submittedHeaderHash, "hex"),
+        const chain = await runNodeDatabaseEffect(
+          PendingBlockFinalizationsDB.retrieveLiveChain(),
+        );
+        expect(chain.map((block) => block.mempoolTxIds)).toStrictEqual(
+          [0, 2, 4, 6].map((start) =>
+            built.slice(start, start + 2).map((tx) => tx.txId),
           ),
         );
-        expect(Option.isSome(active)).toBe(true);
-        if (Option.isSome(active)) {
-          expect(active.value.mempoolTxIds).toStrictEqual(
-            built.slice(0, 2).map((tx) => tx.txId),
-          );
-        }
+        const { HEADER_HASH, BLOCK_END_TIME } =
+          PendingBlockFinalizationsDB.Columns;
+        expect(chain.at(-1)![HEADER_HASH].toString("hex")).toBe(
+          output.submittedHeaderHash,
+        );
+        expect(chain.map((block) => block[BLOCK_END_TIME].getTime())).toEqual(
+          Array(4).fill(output.blockEndTimeMs),
+        );
         expect(output.blockEndTimeMs).toBeGreaterThanOrEqual(
           oldestBacklogTimeMs,
         );
