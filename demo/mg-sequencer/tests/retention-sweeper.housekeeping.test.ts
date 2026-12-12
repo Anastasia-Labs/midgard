@@ -2,10 +2,6 @@ import { SqlClient } from "@effect/sql";
 import { Effect, Ref } from "effect";
 import { describe, expect, it } from "vitest";
 
-import {
-  computeHousekeepingCutoff,
-  computeRetentionCutoff,
-} from "../src/database/retention-policy.js";
 import { retentionSweepAction } from "../src/fibers/retention-sweeper.js";
 import { NodeConfig } from "../src/services/config.make-config.js";
 import { Globals } from "../src/services/globals.globals.js";
@@ -22,9 +18,7 @@ import {
 } from "./history-retention-prune.fixtures.js";
 import { provideDatabaseLayers, resetApplicationTables } from "./utils.js";
 
-/** A manifest window other than the compiled profile's 15 days, so a sweep
- * pruning by it shows the window came from the manifest. */
-const MANIFEST_DAYS = 21;
+const HOUSEKEEPING_DAYS = 15;
 
 const VIEW = {
   confirmedHeadHash: header("not-journaled"),
@@ -34,20 +28,20 @@ const VIEW = {
 const ago = (sql: SqlClient.SqlClient, days: number) =>
   sql`NOW() - make_interval(secs => ${(days * DAY_MS) / 1000})`;
 
-/** Rows on each side of the manifest window, and records the window must not
+/** Rows on each side of the housekeeping window, and records the window must not
  * reach whatever their age. */
 const seed = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
   const tx = (label: string) => header(`tx:${label}`);
   for (const [label, days] of [
-    ["rejected-inside", MANIFEST_DAYS - 1],
-    ["rejected-outside", MANIFEST_DAYS + 1],
+    ["rejected-inside", HOUSEKEEPING_DAYS - 1],
+    ["rejected-outside", HOUSEKEEPING_DAYS + 1],
   ] as const)
     yield* sql`INSERT INTO tx_rejections (tx_id, reject_code, created_at)
       VALUES (${tx(label)}, 'test', ${ago(sql, days)})`;
   for (const [token, days] of [
-    ["ended-inside", MANIFEST_DAYS - 1],
-    ["ended-outside", MANIFEST_DAYS + 1],
+    ["ended-inside", HOUSEKEEPING_DAYS - 1],
+    ["ended-outside", HOUSEKEEPING_DAYS + 1],
   ] as const)
     yield* insertLease({
       token,
@@ -172,7 +166,7 @@ const sweep = (setup: { readonly driverRecomputing?: boolean } = {}) =>
           manifest: {
             da: {
               scheme: "committee-v1",
-              transportProfile: { retentionDays: MANIFEST_DAYS },
+              transportProfile: { retentionDays: 120 },
             },
           },
         } as never),
@@ -184,16 +178,9 @@ const sweep = (setup: { readonly driverRecomputing?: boolean } = {}) =>
 const hex = (label: string) => header(`tx:${label}`).toString("hex");
 
 describe("a retention sweep with RETENTION_DAYS unset", () => {
-  it("prunes housekeeping by the verified manifest's window and keeps what is still needed", async () => {
-    const now = new Date();
-    // Precondition: the DA challenge horizon is shorter than the window, so
-    // the manifest window alone decides these rows.
-    expect(computeHousekeepingCutoff(now, MANIFEST_DAYS)).toEqual(
-      computeRetentionCutoff(now, MANIFEST_DAYS),
-    );
+  it("prunes 15-day housekeeping records under a 120-day DA manifest while retaining recovery data", async () => {
     const result = await sweep();
     expect(result.rejections).toEqual([hex("rejected-inside")]);
-    // The window is the manifest's, not a 7-day placeholder.
     expect(result.leases).toContain("ended-inside");
     expect(result.leases).not.toContain("ended-outside");
     expect(result.leases).toHaveLength(101);

@@ -31,7 +31,6 @@ import {
   computeHousekeepingCutoff,
   computeRetentionCutoff,
   resolveHousekeepingRetentionDays,
-  shouldPruneRetention,
 } from "../database/retention-policy.js";
 import { DatabaseError } from "../database/utils/common.js";
 import { l1NowUnixTimeMs, L1SlotUnknownError } from "../l1-heads.js";
@@ -203,20 +202,13 @@ export const fetchRetentionL1View: Effect.Effect<
 /**
  * One retention sweep.
  *
- * DA payloads are kept through the verified deployment's DA history window,
- * the consensus-derived challengeability horizon, and
- * the L1 exemption sets whenever an L1 view is available, regardless of
- * RETENTION_DAYS; then the final queue-terminal rows that name no retained
- * payload or journal (`pruneFinalQueueTerminals`). Housekeeping runs only while the window
- * `resolveHousekeepingRetentionDays` derives from the verified manifest (or
- * an explicit longer RETENTION_DAYS) is non-zero, never inside the DA
- * challenge horizon (`computeHousekeepingCutoff`):
- *  - tx rejections and address history past the window (address history of a
- *    transaction still in the mempool is kept);
- *  - ended state-queue mutation leases past the window;
- *  - with an L1 view and a verified deployment, finalized journals past the
- *    window, under the follower write gate
- *    (`withRetentionHistoryProducer`), each kept while challenge-relevant.
+ * With an L1 view, prune blocks beyond the signed DA window and challenge
+ * horizon under the queue and finality holds. Keep the queue terminal while
+ * either the block manifest or journal still needs it.
+ *
+ * SQL housekeeping uses its own window for rejections and ended leases.
+ * With a verified deployment and an L1 view, it also prunes finalized
+ * journals under the follower write gate, protecting recovery dependencies.
  * Deposit and withdrawal rows are retained: settlement proofs recompute the
  * whole header's root, and a completed job records confirmation, without the
  * block identity/depth needed to prove payout finality. Local consumed/finalized
@@ -263,24 +255,14 @@ export const retentionSweepAction = (
       view?.finalThroughHeight === undefined
         ? 0
         : yield* pruneFinalQueueTerminals(view.finalThroughHeight);
-    // Startup already refused a window shorter than the manifest's
-    // (assertDeploymentManifestMatchesConfig); should it still not resolve,
-    // nothing is pruned.
-    const retentionDays = yield* Effect.try(() =>
-      resolveHousekeepingRetentionDays({
-        configured: nodeConfig.RETENTION_DAYS,
-        manifestRetentionDays,
-      }),
-    ).pipe(
-      Effect.tapError((error) =>
-        Effect.logWarning(`retention_housekeeping_skipped: ${error.message}`),
-      ),
-      Effect.orElseSucceed(() => 0),
-    );
+    const retentionDays = resolveHousekeepingRetentionDays({
+      configured: nodeConfig.RETENTION_DAYS,
+      hasCommitteeManifest: manifestRetentionDays !== undefined,
+    });
     // Keep UTC daily partitions provisioned ahead of sweptAt even if
     // housekeeping pruning is disabled.
     yield* TxRejectionsDB.ensurePartitionsForWindow(sweptAt);
-    if (!shouldPruneRetention(retentionDays)) {
+    if (retentionDays === 0) {
       yield* Effect.logInfo(
         `🧹 Retention sweep done (challengeableCutoff=${challengeableCutoff.toISOString()}, housekeeping disabled: no verified manifest window and RETENTION_DAYS unset, or RETENTION_DAYS=0): node_block_manifests=${prunedDaPayloads}, queue_terminals=${prunedQueueTerminals}, mempool_tx_deltas=${prunedOrphanDeltas}`,
       );

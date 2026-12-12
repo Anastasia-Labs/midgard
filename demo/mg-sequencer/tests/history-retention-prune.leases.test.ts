@@ -10,8 +10,7 @@ import {
   run,
 } from "./history-retention-prune.fixtures.js";
 
-/** The manifest-derived housekeeping window (15 days today). */
-const MANIFEST_WINDOW_MS = 15 * DAY_MS;
+const HOUSEKEEPING_WINDOW_MS = 15 * DAY_MS;
 
 describe("pruning ended state-queue mutation leases", () => {
   const seed = Effect.gen(function* () {
@@ -51,7 +50,7 @@ describe("pruning ended state-queue mutation leases", () => {
       Effect.gen(function* () {
         yield* seed;
         const removed = yield* StateQueueMutationLeasesDB.pruneSettledLeases({
-          olderThanMs: MANIFEST_WINDOW_MS,
+          olderThanMs: HOUSEKEEPING_WINDOW_MS,
           batchLimit: 2,
         });
         return { removed, tokens: yield* leaseTokens };
@@ -99,7 +98,7 @@ describe("pruning ended state-queue mutation leases", () => {
         });
         yield* seed;
         const removed = yield* StateQueueMutationLeasesDB.pruneSettledLeases({
-          olderThanMs: MANIFEST_WINDOW_MS,
+          olderThanMs: HOUSEKEEPING_WINDOW_MS,
         });
         return { removed, tokens: yield* leaseTokens };
       }),

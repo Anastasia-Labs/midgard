@@ -76,7 +76,7 @@ describe.skipIf(!dbEnabled)("challengeability-aware DA payload pruning", () => {
       ) as Effect.Effect<A, never, never>,
     );
 
-  it("the real sweep preserves 119-day merged history promised for 120 days", async () => {
+  it("honours 120-day DA expiry with housekeeping disabled or set to 21 days", async () => {
     const changed = {
       ...deploymentManifest,
       da:
@@ -102,35 +102,47 @@ describe.skipIf(!dbEnabled)("challengeability-aware DA payload pruning", () => {
           2,
         );
         const latest = yield* seedPublished(NOW, 3);
-        yield* withSweepServices(
-          retentionSweepAction(
-            {
-              confirmedHeadHash: latest.headerHash,
-              liveQueueHeaderHashes: [],
-              finalThroughHeight: 1000,
-            },
-            NOW,
-          ),
-          undefined,
-          manifest,
-        );
+        const sql = yield* SqlClient.SqlClient;
+        const rejected = new Date(NOW.getTime() - 40 * RETENTION_MS_PER_DAY);
+        const txId = deterministicFixtureBytes("split-rejection", 32);
+        yield* sql`INSERT INTO tx_rejections (tx_id, reject_code, created_at) VALUES (${txId}, 'test', ${rejected})`;
+        const rejections = sql`SELECT tx_id FROM tx_rejections WHERE tx_id = ${txId}`;
+        const sweep = (days: number) =>
+          withSweepServices(
+            retentionSweepAction(
+              {
+                confirmedHeadHash: latest.headerHash,
+                liveQueueHeaderHashes: [],
+                finalThroughHeight: FINAL_THROUGH,
+              },
+              NOW,
+            ),
+            days,
+            manifest,
+          );
+        yield* sweep(0);
+        const disabled = {
+          hashes: yield* remainingHashes,
+          rejections: yield* rejections,
+        };
+        yield* sweep(21);
         return {
-          expired,
-          retained,
-          latest,
-          remaining: yield* remainingHashes,
+          expired: expired.headerHash.toString("hex"),
+          retained: retained.headerHash.toString("hex"),
+          latest: latest.headerHash.toString("hex"),
+          disabled,
+          enabled: {
+            hashes: yield* remainingHashes,
+            rejections: yield* rejections,
+          },
         };
       }),
     );
-    expect(outcome.remaining).not.toContain(
-      outcome.expired.headerHash.toString("hex"),
-    );
-    expect(outcome.remaining).toContain(
-      outcome.retained.headerHash.toString("hex"),
-    );
-    expect(outcome.remaining).toContain(
-      outcome.latest.headerHash.toString("hex"),
-    );
+    expect(outcome.disabled.hashes).not.toContain(outcome.expired);
+    expect(outcome.disabled.rejections).toHaveLength(1);
+    expect(outcome.enabled.hashes).toContain(outcome.retained);
+    expect(outcome.enabled.hashes).toContain(outcome.latest);
+    expect(outcome.enabled.rejections).toHaveLength(0);
   });
 
   it("releases a superseded merged header once a later merge is final, holding the newest", async () => {
@@ -371,43 +383,6 @@ describe.skipIf(!dbEnabled)("challengeability-aware DA payload pruning", () => {
       }),
     );
     expect(outcome._tag).toBe("Left");
-  });
-
-  it("prunes DA payloads with RETENTION_DAYS=0 but leaves the wall-clock tables alone", async () => {
-    const old = new Date(NOW.getTime() - 40 * RETENTION_MS_PER_DAY);
-    const sweep = (retentionDays: number | undefined) =>
-      run(
-        Effect.gen(function* () {
-          const sql = yield* SqlClient.SqlClient;
-          yield* sql`DELETE FROM tx_rejections`;
-          yield* seedPayload("split", old);
-          yield* sql`INSERT INTO tx_rejections (tx_id, reject_code, created_at) VALUES (${deterministicFixtureBytes("split-rejection", 32)}, 'test', ${old})`;
-          yield* withSweepServices(
-            retentionSweepAction(
-              {
-                confirmedHeadHash: deterministicFixtureBytes("head", 28),
-                liveQueueHeaderHashes: [],
-              },
-              NOW,
-            ),
-            retentionDays,
-          );
-          const rejections = yield* sql<{
-            readonly count: string;
-          }>`SELECT COUNT(*)::text AS count FROM tx_rejections`;
-          return {
-            daPayloads: yield* countRows,
-            txRejections: Number(rejections[0]?.count ?? "0"),
-          };
-        }),
-      );
-    expect(await sweep(0)).toEqual({ daPayloads: 0, txRejections: 1 });
-    expect(await sweep(15)).toEqual({ daPayloads: 0, txRejections: 0 });
-    // Unset: the verified manifest's 15-day window applies.
-    expect(await sweep(undefined)).toEqual({
-      daPayloads: 0,
-      txRejections: 0,
-    });
   });
 
   it("dates the sweep at L1 now: a wall clock 10 minutes fast prunes no still-challengeable payload", async () => {

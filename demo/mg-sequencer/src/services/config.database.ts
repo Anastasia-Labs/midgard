@@ -1,6 +1,9 @@
+import {
+  MIDGARD_RETENTION_WINDOW,
+  requireRetentionDays,
+} from "@al-ft/midgard-core";
 import { Config, Option } from "effect";
 
-import { validateRetentionDays } from "../database/retention-policy.js";
 import {
   integerConfig,
   positiveSafeIntegerConfig,
@@ -41,15 +44,19 @@ export const databaseConfig = Config.all({
     "WRITE_BEHIND_QUEUE_CAPACITY",
     50_000,
   ),
-  /** Explicit housekeeping window in days; undefined when unset, which means
-   * the verified deployment manifest's window
-   * (`resolveHousekeepingRetentionDays`). A shorter explicit value refuses
-   * startup in assertDeploymentManifestMatchesConfig. DA payload
-   * pruning ignores it. */
+  /** Unset uses the housekeeping default. Zero disables SQL housekeeping. */
   RETENTION_DAYS: Config.option(Config.integer("RETENTION_DAYS")).pipe(
-    Config.mapAttempt((value) =>
-      Option.isNone(value) ? undefined : validateRetentionDays(value.value),
-    ),
+    Config.mapAttempt((value) => {
+      if (Option.isNone(value)) return undefined;
+      const days = requireRetentionDays(value.value, "RETENTION_DAYS");
+      const minimum = MIDGARD_RETENTION_WINDOW.retentionDays;
+      if (days !== 0 && days < minimum) {
+        throw new Error(
+          `RETENTION_DAYS must be 0 or at least ${minimum.toString()} days for housekeeping.`,
+        );
+      }
+      return days;
+    }),
   ),
   WAIT_BETWEEN_RETENTION_SWEEPS: integerConfig(
     "WAIT_BETWEEN_RETENTION_SWEEPS",

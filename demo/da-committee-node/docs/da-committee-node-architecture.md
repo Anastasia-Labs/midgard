@@ -85,8 +85,8 @@ the same transaction as the queue history it uses. Once the final boundary
 passes a block's last possible landing slot, a block that never landed can
 be removed. For a landed block, the member waits for the longer of the
 deployment's retention period and 1.5 times the maturity period. Public
-deployments target 15 days. A longer configured period still applies. The
-runtime and finalized deployment must agree on the period.
+Preprod and rehearsal require at least 120 days. The runtime and finalized
+deployment must agree on the period.
 
 A queue row whose lifetime crosses the final boundary keeps its block,
 including the root carrying the confirmed header. An undecodable queue

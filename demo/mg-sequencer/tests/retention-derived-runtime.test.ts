@@ -2,7 +2,6 @@ import { NAMED_NETWORK_L1_SLOT_CONFIGS } from "@al-ft/midgard-core/l1-slot-confi
 import { Effect, Layer } from "effect";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { MIN_DA_PAYLOAD_RETENTION_DAYS } from "../src/database/retention-policy.js";
 import { L1ChainParameters } from "../src/services/l1-adapter.js";
 import {
   ContractDeploymentIdentity,
@@ -64,23 +63,19 @@ afterEach(() => {
 });
 
 describe("derived runtime startup retention window", () => {
-  it.each([1, MIN_DA_PAYLOAD_RETENTION_DAYS - 1])(
+  it.each([-1, 1, 14, 2 ** 53])(
     "refuses an explicit %s-day window before deriving contracts",
     async (days) => {
-      await expect(start(days)).rejects.toThrow(
-        /shorter than the derived deployment's retention window/u,
-      );
+      await expect(start(days)).rejects.toThrow(/RETENTION_DAYS/u);
       expect(deriveContracts).not.toHaveBeenCalled();
     },
   );
 
-  it.each([
-    undefined,
-    0,
-    MIN_DA_PAYLOAD_RETENTION_DAYS,
-    MIN_DA_PAYLOAD_RETENTION_DAYS + 1,
-  ])("starts with the supported window %s", async (days) => {
-    await expect(start(days)).resolves.toMatchObject({ kind: "derived" });
-    expect(deriveContracts).toHaveBeenCalledOnce();
-  });
+  it.each([undefined, 0, 15, 21])(
+    "starts with the supported window %s",
+    async (days) => {
+      await expect(start(days)).resolves.toMatchObject({ kind: "derived" });
+      expect(deriveContracts).toHaveBeenCalledOnce();
+    },
+  );
 });

@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 
 import { canonicalJson } from "../src/canonical-json.js";
+import { deploymentDaRetentionDays } from "../src/da-transport.js";
 import {
   DEPLOYMENT_MANIFEST_FRAUD_PROOF_CATALOGUE_CATEGORY_ORDER,
   verifyDeploymentManifestIdentity,
@@ -342,6 +343,7 @@ describe("preprod-rehearsal", () => {
     expect(rehearsal.timing).toEqual(publicProfile.timing);
     expect(rehearsal.limits).toEqual(publicProfile.limits);
     expect(rehearsal.allow_lists).toEqual(publicProfile.allow_lists);
+    expect(deploymentDaRetentionDays(publicProfile)).toBe(120);
     expect(rehearsal.da_transport).toEqual(publicProfile.da_transport);
     expect(deploymentFraudProofCatalogueCategories(rehearsal)).toEqual(
       deploymentFraudProofCatalogueCategories(publicProfile),

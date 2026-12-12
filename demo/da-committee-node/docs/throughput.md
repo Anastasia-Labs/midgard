@@ -89,7 +89,7 @@ off the signing hosts. Record clock offsets, operator and block ids, profile
 digest, build revision and resource limits.
 
 1. Seed the actual retained history, including full blob files, manifests,
-   queue rows and indexes. Cover the 15-day horizon and enough expired
+   queue rows and indexes. Cover the 120-day horizon and enough expired
    history to prune concurrently. Verify a new node can bootstrap. Keep
    live queue entries and any longer existing retention promises.
 2. Warm up separately. For a two-hour observation at 6,000 tx/s require
@@ -108,10 +108,9 @@ digest, build revision and resource limits.
    growth and the limiting resource even if the target is missed.
 
 For initial sizing use 1 Gbps full duplex per member and operator. At
-625 compressed bytes per transaction the 15-day payload alone is 4.86 TB
-per member at 6,000 tx/s or 8.10 TB at 10,000 tx/s. Allow 8 TB usable
-NVMe per member for the first run, 12–16 TB for a full 10,000 tx/s history.
+625 compressed bytes per transaction, each full copy of 120 days of payloads
+needs 32.4 TB at 5,000 tx/s, 38.88 TB at 6,000 tx/s or 64.8 TB at 10,000 tx/s.
 Budget separately for WAL, indexes, pending data, delayed expiry and free
-space. One payload copy needs 30 or 50 Mbps respectively. Producer upload
-at two copies is 60 or 100 Mbps before relay, recovery and reader traffic.
+space. One payload copy needs 25, 30 or 50 Mbps respectively. Producer upload
+at two copies is 50, 60 or 100 Mbps before relay, recovery and reader traffic.
 Record actual bytes and disk latency to size the next run.

@@ -69,23 +69,19 @@ It is responsible for:
   live-process rows: queue overflow falls back to an inline write, and graceful
   shutdown drains the queue.
 - The retention sweeper runs every `WAIT_BETWEEN_RETENTION_SWEEPS` ms. The
-  default is a quarter of the profile's DA attestation timeout, capped at 15
-  minutes: 900000 on the public profiles and 150000 on the testing profiles.
-  DA pruning always runs, whatever `RETENTION_DAYS` says. A payload is
-  deleted once its block's commit time (`block_time`) is past both the
-  challengeability horizon (10.5 days) and the retention window, or its header
-  was removed from the state queue under this deployment.
-  The payload of the L1 confirmed head and the payload of every header live in
-  the L1 state queue are never deleted. Housekeeping follows a window derived
-  from the verified deployment manifest's `da.transportProfile.retentionDays`
-  when `RETENTION_DAYS` is unset. The public Preprod and rehearsal profiles
-  set a 15-day minimum. Longer manifest commitments still apply. An explicit
-  `RETENTION_DAYS` shorter than that window refuses startup, a longer one is
-  honoured, and `0` keeps the housekeeping tables forever. The window never
-  reaches inside the DA challengeability horizon. It prunes `tx_rejections`, ended
-  `state_queue_mutation_leases` that no retained journal
-  names, and locally applied `pending_block_finalizations` journals whose confirmed
-  merge completed locally. A journal is kept while its header is the L1
+  default is 150000 ms. With an L1 view, the sweeper keeps landed DA
+  payloads through both the challengeability horizon and the signed history
+  window from commit time (`block_time`), including after queue removal.
+  Public Preprod and rehearsal require at least 120 days. The confirmed
+  head, live queue, finality and recovery holds can extend retention. A local
+  seal that never landed can expire once its landing slot is final.
+- `RETENTION_DAYS` controls separate SQL housekeeping. With a verified
+  committee manifest the default is 15 days. Otherwise housekeeping is
+  disabled by default. Set `0` to disable it or use at least `15` days.
+  This setting leaves DA expiry unchanged. Housekeeping prunes
+  `tx_rejections`, ended `state_queue_mutation_leases` that no retained
+  journal names, and locally applied `pending_block_finalizations` journals
+  whose confirmed merge completed locally. A journal is kept while its header is the L1
   confirmed head, live in the L1 state queue (in the caller's view or in the
   follower's facts), or held for finality (a landed tx merged or removed it
   and that tx is not final yet, or it is the newest merge that is final), and
@@ -107,10 +103,9 @@ It is responsible for:
   sweeper logs `retention_pass_skipped` and deletes no DA payload. Once the last
   successful read is older than `L1_VIEW_FATAL_MS`, the sweeper stops sweeping
   and raises `retention_l1_view_stale` on `/readyz`; it keeps reading L1 and
-  clears the reason on the first good view. The process stays up. The default is the DA attestation timeout, four default sweep intervals: one
-  hour on the public profiles and ten minutes on the testing profiles. The value
-  must be at least three sweep intervals and at most the retention margin (4.5
-  days).
+  clears the reason on the first good view. The process stays up. The default
+  is ten minutes, four default sweep intervals. The value must be at least
+  three sweep intervals and at most the canonical retention margin (4.5 days).
 
 ## Transaction Preparation Checks
 

@@ -4,7 +4,6 @@ import type {
 } from "@al-ft/midgard-core/deployment-manifest-identity";
 import { requireManifestString } from "@al-ft/midgard-sdk/core";
 
-import { resolveHousekeepingRetentionDays } from "../database/retention-policy.js";
 import { type NodeConfigDep } from "./config.js";
 
 /** Collects DA scheme, Celestia namespace, and authority mismatches against `manifest`. */
@@ -74,7 +73,6 @@ export const assertDeploymentManifestMatchesConfig = (
     Partial<
       Pick<
         NodeConfigDep,
-        | "RETENTION_DAYS"
         | "MIDGARD_DA_SCHEME"
         | "MIDGARD_CELESTIA_NAMESPACE"
         | "MIDGARD_CELESTIA_AUTHORITY_KEY_HASH"
@@ -156,20 +154,6 @@ export const assertDeploymentManifestMatchesConfig = (
       celestiaAuthorityKeyHash: nodeConfig.MIDGARD_CELESTIA_AUTHORITY_KEY_HASH,
     }),
   );
-  // A housekeeping window shorter than the manifest's declared retention
-  // is a config fault, refused here at startup rather than pruned against.
-  if (manifest.da.scheme === "committee-v1") {
-    try {
-      resolveHousekeepingRetentionDays({
-        configured: nodeConfig.RETENTION_DAYS,
-        manifestRetentionDays: manifest.da.transportProfile.retentionDays,
-      });
-    } catch (cause) {
-      mismatches.push(
-        `da.transportProfile.retentionDays: ${cause instanceof Error ? cause.message : String(cause)}`,
-      );
-    }
-  }
   if (mismatches.length > 0) {
     throw new Error(
       `Deployment manifest at "${sourcePath}" does not match node config: ${mismatches.join(
