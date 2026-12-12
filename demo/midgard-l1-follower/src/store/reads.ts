@@ -124,9 +124,11 @@ const filterSql = (
     case "payment_credential":
       return { where: "o.payment_cred = ?", params: [filter.hash] };
     case "unit":
+      // A correlated EXISTS scans every live output on SQLite. Look up
+      // matching outrefs through the policy_id, asset_name index first.
       return {
-        where: `EXISTS (SELECT 1 FROM l1_output_assets a WHERE a.tx_hash = o.tx_hash
-          AND a.output_index = o.output_index AND a.policy_id = ?${filter.assetName === undefined ? "" : " AND a.asset_name = ?"})`,
+        where: `(o.tx_hash, o.output_index) IN (SELECT a.tx_hash, a.output_index FROM l1_output_assets a
+          WHERE a.policy_id = ?${filter.assetName === undefined ? "" : " AND a.asset_name = ?"})`,
         params:
           filter.assetName === undefined
             ? [filter.policyId]

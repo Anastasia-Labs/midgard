@@ -126,6 +126,7 @@ export const buildWatcherAvailabilityOperation = async (
             },
             snapshot.queue,
             snapshot.descendant,
+            observation.finalizedHeaders,
           ),
         )
       : undefined;

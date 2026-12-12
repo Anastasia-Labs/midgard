@@ -83,18 +83,58 @@ export type StateQueueTailWalkResult = Readonly<{
  *
  * When `startNode` is already the tail, performs zero L1 reads. When
  * `knownDescendant` is provided from an existing snapshot, skips fetching the
- * immediate successor.
+ * immediate successor. Only a follower's authenticated, ordered queue for
+ * the same snapshot may supply `finalizedHeaders` to skip its known links.
  */
 export const walkStateQueueToTailFromNodeProgram = (
   lucid: Pick<LucidEvolution, "utxosAtWithUnit">,
   config: StateQueueFetchConfig,
   startNode: StateQueueUTxO,
   knownDescendant?: StateQueueUTxO,
+  finalizedHeaders?: readonly { readonly headerHash: string }[],
 ): Effect.Effect<
   StateQueueTailWalkResult,
   LucidError | StateQueueError | LinkedListError
 > =>
   Effect.gen(function* () {
+    // The follower has already authenticated the linked prefix in queue order.
+    // Re-read its tail at the live tip to include subsequent appends.
+    const start = startNode.datum.key;
+    if (finalizedHeaders?.length && start !== "Empty") {
+      const index = finalizedHeaders.findIndex(
+        (h) => h.headerHash === start.Key.key,
+      );
+      if (index < 0)
+        return yield* Effect.fail(
+          new LinkedListError({
+            message: "Challenge node missing from finalized queue",
+            cause: start.Key.key,
+          }),
+        );
+      const last = finalizedHeaders[finalizedHeaders.length - 1]!;
+      const live = yield* fetchStateQueueNodeByHeaderHashProgram(
+        lucid,
+        config,
+        last.headerHash,
+      );
+      if (live === undefined)
+        return yield* Effect.fail(
+          new LinkedListError({
+            message: "Finalized queue tail no longer live",
+            cause: last.headerHash,
+          }),
+        );
+      const suffix = yield* walkStateQueueToTailFromNodeProgram(
+        lucid,
+        config,
+        live,
+      );
+      return {
+        tail: suffix.tail,
+        nodesFromStartToTail:
+          finalizedHeaders.length - 1 - index + suffix.nodesFromStartToTail,
+      };
+    }
     const visited = new Set<string>();
     if (startNode.datum.key !== "Empty") {
       visited.add(startNode.datum.key.Key.key);
@@ -145,6 +185,7 @@ export const walkStateQueueToTailFromNode = (
   config: StateQueueFetchConfig,
   startNode: StateQueueUTxO,
   knownDescendant?: StateQueueUTxO,
+  finalizedHeaders?: readonly { readonly headerHash: string }[],
 ) =>
   makeReturn(
     walkStateQueueToTailFromNodeProgram(
@@ -152,6 +193,7 @@ export const walkStateQueueToTailFromNode = (
       config,
       startNode,
       knownDescendant,
+      finalizedHeaders,
     ),
   ).unsafeRun();
 

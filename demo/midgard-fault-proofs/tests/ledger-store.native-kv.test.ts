@@ -2,8 +2,8 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { inspectNativeKvRoot } from "@al-ft/midgard-mpf-native";
-import { afterEach, describe, expect, it } from "vitest";
+import { inspectNativeKvRoot, NativeKvClient } from "@al-ft/midgard-mpf-native";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { LedgerRootMismatchError } from "../src/ledger-at.js";
 import {
@@ -41,6 +41,166 @@ afterEach(async () => {
 });
 
 describe("NativeKvLedgerStore (Rust fjall KV + Epoch GC + Native Witnesses)", () => {
+  it("imports snapshots in bounded pages and publishes only the checked root", async () => {
+    const path = await freshDir();
+    const handle = openNativeKvLedgerStore({ path });
+    const page = vi.spyOn(NativeKvClient.prototype, "adoptRoot");
+    try {
+      const entries = testLedgerEntries(0, 2300);
+      const root = await oracleLedgerRoot(entries);
+      await expect(
+        handle.store.admit(entries, "11".repeat(32)),
+      ).rejects.toBeInstanceOf(LedgerRootMismatchError);
+      expect(page).not.toHaveBeenCalled();
+      await handle.store.admit(entries, root);
+      expect(page.mock.calls.length).toBeGreaterThan(2);
+      expect(await handle.storage.retainedRoots()).toEqual([root]);
+      page.mockClear();
+      const other = testLedgerEntries(5000, 2300);
+      const branch = await oracleLedgerRoot(other);
+      await handle.store.admit(other, branch, { current: false });
+      expect(page.mock.calls.length).toBeGreaterThan(2);
+      for (const [request] of page.mock.calls) {
+        expect(request.nodes.size).toBeLessThanOrEqual(1024);
+      }
+      expect(new Set(await handle.storage.retainedRoots())).toEqual(
+        new Set([root, branch]),
+      );
+      await handle.store.retain(new Set([branch]));
+      expect((await handle.storage.counts()).outputs).toBe(other.length);
+      const ledger = await handle.store.at(branch);
+      const last = other.at(-1)!;
+      expect(
+        (await ledger.read([last.outRef])).get(last.outRef.toString("hex"))
+          ?.output,
+      ).toEqual(last.output);
+      await handle.store.retain(new Set());
+      expect((await handle.storage.counts()).nodes).toBe(0);
+    } finally {
+      page.mockRestore();
+      await handle.close();
+    }
+  }, 60000);
+
+  it("reclaims shared outputs when the last overlapping snapshot is spent", async () => {
+    const path = await freshDir();
+    const handle = openNativeKvLedgerStore({ path });
+    try {
+      const a = testLedgerEntries(0, 40);
+      const b = [...a.slice(1), ...testLedgerEntries(50, 1)];
+      await handle.store.admit(a, await oracleLedgerRoot(a));
+      const branch = await handle.store.admit(b, await oracleLedgerRoot(b), {
+        current: false,
+      });
+      await handle.store.retain(new Set([branch.root]));
+      const tip = await branch.apply(event([1, 2, 3, 4, 5], [60]));
+      await handle.store.persist(tip);
+      await handle.store.retain(new Set([tip.root]));
+      expect((await handle.storage.counts()).outputs).toBe(36);
+      await handle.store.retain(new Set());
+      expect((await handle.storage.counts()).outputs).toBe(0);
+    } finally {
+      await handle.close();
+    }
+  });
+
+  it("moves the current marker without discarding newer retained roots", async () => {
+    const path = await freshDir();
+    const handle = openNativeKvLedgerStore({ path });
+    try {
+      const entries = testLedgerEntries(0, 8);
+      const a = await handle.store.admit(
+        entries,
+        await oracleLedgerRoot(entries),
+      );
+      const b = await a.apply(event([0], [10]));
+      await handle.store.persist(b);
+      await handle.store.admit(entries, a.root, { current: true });
+      await handle.store.persist(await handle.store.at(b.root), {
+        current: true,
+      });
+      await handle.store.adopt(a.root, { nodes: new Map() });
+      await handle.store.at(b.root);
+      const staged = await a.apply(event([1], [11]));
+      await handle.store.persist(await handle.store.at(EMPTY_LEDGER_ROOT), {
+        current: true,
+      });
+      await handle.store.at(a.root);
+      await handle.store.at(b.root);
+      await handle.store.persist(staged, { current: false });
+      await handle.store.at(staged.root);
+    } finally {
+      await handle.close();
+    }
+    expect(await inspectNativeKvRoot(path)).toBe(EMPTY_LEDGER_ROOT);
+  });
+
+  it("reclaims an unchanged reinserted output after it is spent", async () => {
+    const path = await freshDir();
+    const handle = openNativeKvLedgerStore({ path });
+    try {
+      const entries = testLedgerEntries(0, 8);
+      const a = await handle.store.admit(
+        entries,
+        await oracleLedgerRoot(entries),
+      );
+      const b = await a.apply(event([1], [1, 10]));
+      await handle.store.persist(b);
+      await handle.store.retain(new Set([b.root]));
+      const c = await b.apply(event([1], []));
+      await handle.store.persist(c);
+      await handle.store.retain(new Set([c.root]));
+      expect((await handle.storage.counts()).outputs).toBe(8);
+    } finally {
+      await handle.close();
+    }
+  });
+
+  it("retains the newest requested canonical root across rollback and reopen", async () => {
+    const path = await freshDir();
+    const base = testLedgerEntries(0, 8);
+    const aRoot = await oracleLedgerRoot(base);
+    const bStep = event([0], [10]);
+    const bEntries = appliedEntries(base, bStep);
+    const bRoot = await oracleLedgerRoot(bEntries);
+    const first = openNativeKvLedgerStore({ path });
+    try {
+      const a = await first.store.admit(base, aRoot);
+      const b = await a.apply(bStep);
+      await first.store.persist(b);
+      const c = await b.apply(event([1], [11]));
+      await first.store.persist(c);
+      const side = await a.apply(event([2], [12]));
+      await first.store.persist(side, { current: false });
+      const kept = await first.store.retain(new Set([aRoot, bRoot, side.root]));
+      expect(kept.notRetained.size).toBe(0);
+      await expect(first.store.at(c.root)).rejects.toBeInstanceOf(
+        LedgerNotRetained,
+      );
+      await expectLedgerMatches(
+        await first.store.at(side.root),
+        appliedEntries(base, event([2], [12])),
+      );
+    } finally {
+      await first.close();
+    }
+    expect(await inspectNativeKvRoot(path)).toBe(bRoot);
+    const second = openNativeKvLedgerStore({ path });
+    try {
+      await expectLedgerMatches(await second.store.at(aRoot), base);
+      const b = await second.store.at(bRoot);
+      const step = event([10], [13]);
+      const d = await b.apply(step);
+      await second.store.persist(d);
+      await expectLedgerMatches(
+        await second.store.at(d.root),
+        appliedEntries(bEntries, step),
+      );
+    } finally {
+      await second.close();
+    }
+  });
+
   it("matches JS/Aiken oracle roots & proofs bit-for-bit across promote, reopen, and retain", async () => {
     const dbPath = await freshDir();
     const base = testLedgerEntries(0, 80);

@@ -24,7 +24,6 @@ import type {
 import type { LedgerStore } from "./store.js";
 
 const VERIFIED_HEAD_META_KEY = "verified_head";
-const EMPTY_OUTPUTS: ReadonlyMap<OutRefHex, Buffer> = new Map();
 
 export type OpenNativeKvLedgerStoreOptions = Readonly<{
   /** Directory path for the Rust binary KV store. */
@@ -60,7 +59,7 @@ export type StagedRef = {
   readonly handle: NativeMpfGenerationHandle;
   readonly baseRoot: NodeHash;
   readonly candidateRoot: NodeHash;
-  readonly outputs: ReadonlyMap<OutRefHex, Buffer>;
+  readonly outputs: Map<OutRefHex, Buffer>;
 };
 
 export type DetachedStagedOps = {
@@ -81,12 +80,13 @@ export const acquireNativeKvLease = (path: string): SqliteProcessMutex => {
   }
 };
 
-export const mergeStagedOutputs = (
-  base: ReadonlyMap<OutRefHex, Buffer>,
+// Only the active generation owns this map. Detached ledgers keep their
+// individual step outputs and can still materialize earlier states.
+const mergeStagedOutputs = (
+  merged: Map<OutRefHex, Buffer>,
   steps: readonly (readonly LedgerMutation[])[],
   stepOutputs: ReadonlyMap<OutRefHex, Buffer>,
 ): Map<OutRefHex, Buffer> => {
-  const merged = new Map(base);
   for (const mutations of steps) {
     for (const mutation of mutations) {
       const hex = mutation.outRef.toString("hex");
@@ -259,7 +259,7 @@ export const runFastKvApplyLocked = async (args: {
         handle,
         baseRoot: args.durableRoot,
         candidateRoot: applied.candidateRoot,
-        outputs: mergeStagedOutputs(EMPTY_OUTPUTS, steps, outputs),
+        outputs: mergeStagedOutputs(new Map(), steps, outputs),
       },
       eventRoots: applied.eventRoots,
     };

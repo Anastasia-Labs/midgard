@@ -696,6 +696,10 @@
           "package": "@al-ft/midgard-core"
         },
         {
+          "kind": "native",
+          "package": "@al-ft/midgard-mpf-native"
+        },
+        {
           "kind": "blueprint"
         }
       ]

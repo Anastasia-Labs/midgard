@@ -1,10 +1,9 @@
-import { computeNativePhasRoot } from "@al-ft/midgard-mpf-native";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import { Data as LucidData } from "@lucid-evolution/lucid";
 import { blake2b } from "@noble/hashes/blake2.js";
 import { Effect } from "effect";
 
-import { getMpfScratchBuild } from "../../../mpf/engine-config.js";
+import { currentScratchRuntime } from "../../../mpf/engine-config.js";
 import { MpfError } from "../../../mpf/errors.js";
 import { MidgardMpf } from "../../../mpf/store.midgard-mpf.js";
 
@@ -31,19 +30,19 @@ const createPhasScratch = (
   trieName: string,
   entries: readonly KeyValuePhasEntry[],
 ): Effect.Effect<MidgardMpf, MpfError> =>
-  getMpfScratchBuild() === "fromlist"
-    ? MidgardMpf.createScratchFromList(trieName, entries)
-    : Effect.gen(function* () {
-        const mpf = yield* MidgardMpf.createScratch(trieName);
-        yield* mpf.applyBatch(
-          entries.map((item) => ({
-            type: "insert" as const,
-            key: item.key,
-            value: item.value,
-          })),
-        );
-        return mpf;
-      });
+  Effect.gen(function* () {
+    if ((yield* currentScratchRuntime).mode === "fromlist")
+      return yield* MidgardMpf.createScratchFromList(trieName, entries);
+    const mpf = yield* MidgardMpf.createScratch(trieName);
+    yield* mpf.applyBatch(
+      entries.map(({ key, value }) => ({
+        type: "insert" as const,
+        key,
+        value,
+      })),
+    );
+    return mpf;
+  });
 
 const canonicalizeKeyValuePhasEntriesSync = (
   keys: readonly Buffer[],
@@ -90,10 +89,11 @@ export const keyValuePhasRootWithCount = (
         entries,
       };
     }
+    const { owner } = yield* currentScratchRuntime;
     const root =
-      getMpfScratchBuild() === "fromlist"
+      owner !== undefined
         ? yield* Effect.tryPromise({
-            try: () => computeNativePhasRoot(entries),
+            try: () => owner.buildScratchRoot(entries),
             catch: (cause) => MpfError.phasRoot(cause),
           })
         : yield* Effect.gen(function* () {

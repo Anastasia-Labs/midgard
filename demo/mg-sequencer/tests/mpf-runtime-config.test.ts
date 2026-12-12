@@ -1,29 +1,71 @@
 import { Effect } from "effect";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 
 import {
   configureCommitMpfRuntime,
-  getMpfScratchBuild,
-  setMpfScratchBuild,
+  currentScratchRuntime,
 } from "../src/mpf/engine-config.js";
 import { assertNativeOwnerRuntimeMemoryBudget } from "../src/services/mpf-native-owner/index.js";
 import {
   NATIVE_OWNER_PIN_REMEDY,
   requirePinnedNativeOwnerBinary,
 } from "../src/services/native-mpf-startup.js";
+import { buildAuthenticatedRootFromEncodedEntries } from "../src/workers/commit-block-header/transition-roots.js";
 
 describe("commit MPF runtime configuration", () => {
-  afterEach(() => {
-    setMpfScratchBuild("fromlist");
+  it("keeps insert mode local to the commit", async () => {
+    const runtime = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          yield* configureCommitMpfRuntime(
+            { MPF_SCRATCH_BUILD: "insert" },
+            {
+              buildScratchRoot: async () => {
+                throw new Error("unexpected native root");
+              },
+            },
+          );
+          return yield* currentScratchRuntime;
+        }),
+      ),
+    );
+    expect(runtime).toEqual({ mode: "insert" });
+    expect(await Effect.runPromise(currentScratchRuntime)).toEqual({
+      mode: "fromlist",
+    });
   });
 
-  it("applies the scratch build configuration", async () => {
-    await Effect.runPromise(
-      configureCommitMpfRuntime({
-        MPF_SCRATCH_BUILD: "insert",
-      }),
+  it("routes nonempty deposit roots through the configured worker owner", async () => {
+    const entries = [{ key: Buffer.from("a"), value: Buffer.from("b") }];
+    const seen: unknown[] = [];
+    const root =
+      "f40d3057d68369de2c0856d0538432390785f323b1a262bdbe31d5a2bcaa4d49";
+    const build = buildAuthenticatedRootFromEncodedEntries(
+      "DepositsRootDomain",
+      entries,
     );
-    expect(getMpfScratchBuild()).toBe("insert");
+    const built = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          yield* configureCommitMpfRuntime(
+            { MPF_SCRATCH_BUILD: "fromlist" },
+            {
+              buildScratchRoot: async (items) => {
+                seen.push(items);
+                return root;
+              },
+            },
+          );
+          return yield* build;
+        }),
+      ),
+    );
+    // Landing verifies the same data after the worker port has closed.
+    const landed = await Effect.runPromise(build);
+    expect(landed).toEqual(built);
+    expect(seen).toEqual([entries]);
+    expect(built.phasRoot).toBe(root);
+    expect(built.count).toBe(1n);
   });
 
   const pinned = {

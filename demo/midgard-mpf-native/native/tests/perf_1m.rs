@@ -154,6 +154,8 @@ fn bench_1m_utxo_400k_ops_and_3x_150k_phas_roots() {
     let (k, p) = client.request(9, &req);
     assert_eq!(k, 10);
     let apply2_ms = t_apply2.elapsed().as_millis();
+    assert_eq!(u32::from_le_bytes(p[80..84].try_into().unwrap()), 100_000);
+    assert_eq!(&p[16..48], &p[84 + 99_999 * 32..84 + 100_000 * 32]);
     let proof2_ms =
         u64::from_le_bytes(p[p.len() - 16..p.len() - 8].try_into().unwrap()) / 1_000_000;
     let mut2_ms = u64::from_le_bytes(p[p.len() - 8..].try_into().unwrap()) / 1_000_000;
@@ -193,6 +195,10 @@ fn bench_1m_utxo_400k_ops_and_3x_150k_phas_roots() {
     client.shutdown();
     let _ = std::fs::remove_dir_all(&dir);
 
+    assert!(
+        total_100k_ms < 2000,
+        "1M UTxO + 100k four-operation events took {total_100k_ms} ms >= 2000 ms"
+    );
     assert!(
         total_single_ms < 2000,
         "1M UTxO + 400k ops single-batch took {total_single_ms} ms >= 2000 ms"

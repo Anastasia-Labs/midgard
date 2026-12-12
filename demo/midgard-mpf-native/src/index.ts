@@ -72,6 +72,7 @@ export {
 export {
   rpcAdoptRoot,
   rpcDeleteUtxos,
+  rpcDurableRoot,
   rpcGetMeta,
   rpcGetUtxos,
   rpcHasRoot,
@@ -102,12 +103,6 @@ export {
   parsePromotionRecords,
   parsePromotionRecordsMap,
 } from "./node-codec.js";
-export {
-  closeNativePhasClient,
-  computeNativePhasRoot,
-  type NativePhasClientOptions,
-  type NativePhasEntry,
-} from "./phas-client.js";
 export {
   assertBufferLength,
   assertNativeMpfGenerationHandle,

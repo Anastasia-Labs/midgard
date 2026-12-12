@@ -56,6 +56,7 @@ pub enum RpcKind {
     UtxoResult = 46,
     MetaOp = 47,
     MetaResult = 48,
+    AdoptRootChunk = 49,
 }
 
 impl TryFrom<u16> for RpcKind {
@@ -108,6 +109,7 @@ impl TryFrom<u16> for RpcKind {
             46 => Ok(Self::UtxoResult),
             47 => Ok(Self::MetaOp),
             48 => Ok(Self::MetaResult),
+            49 => Ok(Self::AdoptRootChunk),
             _ => Err(format!("Unknown native MPF RPC message kind {value}")),
         }
     }

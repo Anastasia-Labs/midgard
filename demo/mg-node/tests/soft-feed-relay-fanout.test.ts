@@ -74,6 +74,67 @@ const createOutboundPublisherHost = async (topic: string) =>
   });
 
 describe("mg-node reactive operator-key cache & 2-tier libp2p relay fanout", () => {
+  it.each(["rollback", "rotation"])(
+    "drops a batch when %s happens during zstd decode",
+    async (change) => {
+      const op = makeOperatorSigner();
+      const overlay = new MgNodeSoftOverlay();
+      let parent = PARENT_1_HEX;
+      const topic = softFeedGossipTopic(HUB_ORACLE_POLICY_ID);
+      const host = await createOutboundPublisherHost(topic);
+      const sub = await startMgNodeSoftFeedSubscriber({
+        hubOraclePolicyId: HUB_ORACLE_POLICY_ID,
+        overlay,
+        existingHost: host,
+        peers: [],
+        landedTipHeaderHash: () => parent,
+      });
+      try {
+        sub.setActiveOperatorKey(op.operatorKeyHash);
+        const { wire } = await signAndEncodeSoftFeedBatch(
+          {
+            hubOraclePolicyId: POLICY_BUF,
+            parentHeaderHash: Buffer.from(parent, "hex"),
+            seq: 1n,
+            publishedAtMs: BigInt(Date.now()),
+            txs: [
+              {
+                txId: makeTxId(0),
+                txCbor: Buffer.alloc(2000, 8),
+                spentOutRefs: [makeOutRef("55".repeat(32), 0)],
+                producedOutputs: [],
+              },
+            ],
+          },
+          op.signer,
+          { compression: "zstd" },
+        );
+        host.services.pubsub.dispatchEvent(
+          new CustomEvent("message", { detail: { topic, data: wire } }),
+        );
+        // The subscriber has entered the async decoder on the next microtask.
+        await Promise.resolve();
+        expect(sub.stats().queuedCount).toBe(1);
+        if (change === "rollback") {
+          parent = "22".repeat(28);
+          overlay.clear();
+        } else sub.setActiveOperatorKey(makeOperatorSigner().operatorKeyHash);
+        await waitFor(() => sub.stats().queuedCount === 0);
+        expect(overlay.stats().overlayTxs).toBe(0);
+        expect(
+          sub.stats().droppedByReason[
+            change === "rollback"
+              ? "parent_header_mismatch"
+              : "not_active_operator"
+          ],
+        ).toBe(1);
+      } finally {
+        await sub.close();
+        await host.stop();
+      }
+    },
+  );
+
   it("caches activeOperatorKey reactively (zero per-message async lookups) and rejects old operator immediately on shift rotation", async () => {
     const op1 = makeOperatorSigner();
     const op2 = makeOperatorSigner();

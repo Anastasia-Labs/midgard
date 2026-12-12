@@ -59,6 +59,8 @@ export type AdoptRootOptions = {
   readonly nodes: ReadonlyMap<NodeHash, StoredNode>;
   readonly utxos?: readonly (readonly [Uint8Array, Uint8Array])[];
   readonly moveMarker?: boolean;
+  /** Store a verified snapshot page without publishing its root. */
+  readonly staging?: boolean;
 };
 
 export type AdoptRootResult = {
@@ -378,7 +380,10 @@ export const encodeAdoptRoot = (options: AdoptRootOptions): Buffer => {
   for (const [k, v] of utxos) {
     utxosBytes += 8 + k.byteLength + v.byteLength;
   }
-  const flags = (options.moveMarker ? 1 : 0) | (hasUtxos ? 2 : 0);
+  const flags =
+    (options.moveMarker ? 1 : 0) |
+    (hasUtxos ? 2 : 0) |
+    (options.staging ? 4 : 0);
   const payload = Buffer.allocUnsafe(
     HASH_BYTES + 1 + 4 + nodesBytes + utxosBytes,
   );

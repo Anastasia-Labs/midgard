@@ -316,6 +316,25 @@ describe("30,000-UTxO StateQueue targeted lookups", () => {
       Key: { key: headerHashes[2]! },
     });
 
+    // The follower authenticated this ordered prefix at finality.
+    // Only its last node and a new live suffix should be fetched.
+    const finalized = headerHashes
+      .slice(1, QUEUE_LEN - 1)
+      .map((headerHash) => ({ headerHash }));
+    stateQueueUnitLookups = 0;
+    const live = await walkStateQueueToTailFromNode(
+      lucidStub,
+      { stateQueueAddress: SQ_ADDRESS, stateQueuePolicyId: SQ_POLICY },
+      snapHead.queue!,
+      snapHead.descendant,
+      finalized,
+    );
+    expect(live.nodesFromStartToTail).toBe(QUEUE_LEN);
+    expect(live.tail.datum.key).toEqual({
+      Key: { key: headerHashes[QUEUE_LEN]! },
+    });
+    expect(stateQueueUnitLookups).toBe(3);
+
     // 4. Tail header (index 30,000 -> descendant undefined, walk does 0 lookups!).
     stateQueueUnitLookups = 0;
     const snapTail = await fetchDaAvailabilityChallengeSnapshot(

@@ -18,6 +18,7 @@ import {
   type RewindToRootOptions,
   type RewindToRootResult,
   rpcAdoptRoot,
+  rpcDurableRoot,
   rpcGetMeta,
   rpcHasRoot,
   rpcListRetainedRoots,
@@ -26,7 +27,6 @@ import {
   rpcReadNodes,
   rpcRetainRoots,
   rpcRewindToRoot,
-  rpcStoreStats,
 } from "@al-ft/midgard-mpf-native";
 
 import type { LedgerOutputReader } from "./service.open-ledger.js";
@@ -56,7 +56,7 @@ export const classifyKvApplyError = (
   return error;
 };
 
-export const kvStoreStats = rpcStoreStats;
+export const kvDurableRoot = rpcDurableRoot;
 
 export const kvHasRoot = async (
   rpc: NativeChildRpc,

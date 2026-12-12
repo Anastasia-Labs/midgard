@@ -138,11 +138,17 @@ const FLAT_CLASSES = [
   [/is not allowed before version/u, 7],
   [/Failed to decode builtin tag/u, 8],
   [/is not available in language/u, 8],
-  [/constr with \d+ fields exceeds the maximum/u, 9],
+  // SerialisedScript.checkConstr and checkConstant in plutus-ledger-api
+  // 1.71 report the constructor and type-header bounds as PV11 availability.
+  [
+    /constr with \d+ fields (?:exceeds the maximum|is not available in protocol version 11)/u,
+    9,
+  ],
   [/Unexpected extra byte in unsigned integer/u, 10],
   [/Failed to decode a universe/u, 12],
   [/A non-star type can't have a value to decode/u, 12],
   [/exceeds the maximum type header size/u, 13],
+  [/Constant of type .+ is not available in protocol version 11/u, 13],
   [/Flat decoding is not supported for objects of type bls/u, 14],
   [/invalid UTF-8/u, 15],
   [/DeserialiseFailure/u, 16],

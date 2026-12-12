@@ -14,6 +14,7 @@ import { LedgerNotRetained } from "@al-ft/midgard-fault-proofs/ledger-store";
 import {
   encodeNativeMpfEventLog,
   type NativeChildRpc,
+  rpcStoreStats,
 } from "@al-ft/midgard-mpf-native";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
@@ -23,7 +24,6 @@ import { NativeMpfRootNotRetained } from "../src/services/mpf-native-owner/proto
 import {
   kvListRetainedRoots,
   kvReadNodes,
-  kvStoreStats,
 } from "../src/services/mpf-native-owner/service.kv-helpers.js";
 import type {
   NativeMpfEventOp,
@@ -127,7 +127,7 @@ describe.skipIf(!binaryPresent)("native MPF owner retention", () => {
 
     const records = async (): Promise<Held> => {
       const rpc = rpcOf(service);
-      const stats = await kvStoreStats(rpc);
+      const stats = await rpcStoreStats(rpc);
       const retained = new Set(await kvListRetainedRoots(rpc));
       const reachable = new Set<string>();
       let level: string[] = [...retained].filter(

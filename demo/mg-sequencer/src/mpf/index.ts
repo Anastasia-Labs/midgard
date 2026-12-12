@@ -35,11 +35,7 @@ export {
 } from "./commit-rejection.persist-commit-stage-rejected-transactions.js";
 export {
   configureCommitMpfRuntime,
-  configureMpfPathHydration,
-  getMpfPathHydrationConfig,
   getMpfScratchBuild,
-  type MpfPathHydrationConfig,
-  type MpfPathHydrationMode,
   type MpfScratchBuild,
   setMpfScratchBuild,
 } from "./engine-config.js";

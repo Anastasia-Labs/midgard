@@ -38,13 +38,13 @@ import {
   assertRetainedForRestore,
   classifyKvApplyError,
   createOwnerLedgerSource,
+  kvDurableRoot,
   kvGetRecoveryReceipt,
   kvHasRoot,
   kvPromoteEpoch,
   kvProveWitness,
   kvRetainRoots,
   kvRewindToRoot,
-  kvStoreStats,
   openOwnerLedgerAt,
   persistOwnerLedgerView,
 } from "./service.kv-helpers.js";
@@ -129,8 +129,7 @@ export class ProductionNativeMpfOwnerService implements NativeMpfOwnerService {
       rpc = await startNativeChild({
         options: { ...normalized, dbPath: ledger.dbPath },
       });
-      const stats = await kvStoreStats(rpc);
-      const marker = assertStoredHash(stats.durableRoot, "durableRoot");
+      const marker = assertStoredHash(await kvDurableRoot(rpc), "durableRoot");
       const service = new ProductionNativeMpfOwnerService(
         ledger.dbPath,
         ledger.readOutputs,
@@ -460,8 +459,7 @@ export class ProductionNativeMpfOwnerService implements NativeMpfOwnerService {
       targetRoot: plan.targetRoot,
     });
     const rpc = await this.ensureRpc();
-    const stats = await kvStoreStats(rpc);
-    const marker = assertStoredHash(stats.durableRoot, "durableRoot");
+    const marker = assertStoredHash(await kvDurableRoot(rpc), "durableRoot");
     const previous = await kvGetRecoveryReceipt(rpc, plan.recoveryId);
     if (previous !== undefined && previous !== record) {
       throw new Error(
@@ -663,8 +661,7 @@ export class ProductionNativeMpfOwnerService implements NativeMpfOwnerService {
       await rpc.close().catch(() => undefined);
       throw new Error("Native MPF owner service closed during child restart");
     }
-    const stats = await kvStoreStats(rpc);
-    const marker = assertStoredHash(stats.durableRoot, "durableRoot");
+    const marker = assertStoredHash(await kvDurableRoot(rpc), "durableRoot");
     this.rpc = rpc;
     this.durableRoot = marker;
     this.workerGenerationLeases.clear();

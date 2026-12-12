@@ -314,9 +314,11 @@ describe.each(providerAdapters(databases, scratch))(
       await expect(provider.getUtxoByUnit(unit("04"))).rejects.toMatchObject({
         found: 0,
       });
-      expect(
-        refs(await provider.getUtxosWithUnit(scriptAddress, unit("03"))).sort(),
-      ).toEqual([ref(A[6]!), ref(B[1]!)].sort());
+      const read = vi.spyOn(store, "transaction");
+      const rows = await provider.getUtxosWithUnit(scriptAddress, unit("03"));
+      expect(await read.mock.results.at(-1)!.value).toHaveLength(2);
+      read.mockRestore();
+      expect(refs(rows).sort()).toEqual([ref(A[6]!), ref(B[1]!)].sort());
       expect(
         refs(await provider.getUtxosWithPolicy(scriptAddress, POLICY)).length,
       ).toBe(4);

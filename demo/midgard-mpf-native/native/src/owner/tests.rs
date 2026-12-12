@@ -1,5 +1,38 @@
 use super::*;
 
+#[test]
+fn snapshot_adoption_requires_one_complete_request() {
+    let frame = |kind, request_id, epoch, byte| RpcFrame {
+        kind,
+        request_id,
+        owner_epoch: [epoch; 16],
+        payload: vec![byte],
+    };
+    let start = || frame(RpcKind::AdoptRootChunk, 7, 2, 1);
+    assert!(read_adoption(&mut std::io::empty(), start())
+        .err()
+        .unwrap()
+        .contains("Truncated"));
+    for invalid in [
+        frame(RpcKind::AdoptRoot, 8, 2, 2),
+        frame(RpcKind::AdoptRoot, 7, 3, 2),
+        frame(RpcKind::SetRoot, 7, 2, 2),
+    ] {
+        let mut buf = Vec::new();
+        write_frame(&mut buf, &invalid).unwrap();
+        assert!(read_adoption(&mut &buf[..], start())
+            .err()
+            .unwrap()
+            .contains("Invalid MPF adoption continuation"));
+    }
+    let mut buf = Vec::new();
+    write_frame(&mut buf, &frame(RpcKind::AdoptRootChunk, 7, 2, 2)).unwrap();
+    write_frame(&mut buf, &frame(RpcKind::AdoptRoot, 7, 2, 3)).unwrap();
+    let request = read_adoption(&mut &buf[..], start()).unwrap();
+    assert_eq!(request.kind, RpcKind::AdoptRoot);
+    assert_eq!(request.payload, [1, 2, 3]);
+}
+
 // splitmix64: deterministic and dependency-free.
 #[derive(Clone)]
 struct Rng(u64);

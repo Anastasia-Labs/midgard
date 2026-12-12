@@ -137,7 +137,6 @@ export const buildOnVerifiedCommitBaseProgram = (
         }),
       );
     }
-    yield* configureCommitMpfRuntime(nodeConfig);
     if (nativeMpfClient === undefined || workerInput.nativeMpf === undefined) {
       return yield* Effect.fail(
         new CommitWorkerInvariantError({
@@ -146,6 +145,7 @@ export const buildOnVerifiedCommitBaseProgram = (
         }),
       );
     }
+    yield* configureCommitMpfRuntime(nodeConfig, nativeMpfClient);
     yield* MpfEngineStateDB.assertLedgerAuditHealthy;
     yield* Effect.logInfo(
       `pipeline_trace phase=commit_worker_started at_ms=${workerStartedAtMs.toString()}`,
@@ -754,4 +754,4 @@ export const buildOnVerifiedCommitBaseProgram = (
         return attachNativeMpfPromotion(output);
       }
     }
-  });
+  }).pipe(Effect.scoped);

@@ -153,9 +153,10 @@ export const startMgNodeSoftFeedSubscriber = async (
     if (options.activeOperatorKey === undefined) return cachedOperatorKey;
     if (inFlightOperatorRefresh !== undefined) return inFlightOperatorRefresh;
     operatorKeyLookups += 1;
-    inFlightOperatorRefresh = options
+    const refresh = options
       .activeOperatorKey()
       .then((key) => {
+        if (inFlightOperatorRefresh !== refresh) return cachedOperatorKey;
         const normalized = key?.toLowerCase();
         cachedOperatorKey = normalized;
         cachePopulated = true;
@@ -165,9 +166,11 @@ export const startMgNodeSoftFeedSubscriber = async (
       })
       .catch(() => cachedOperatorKey)
       .finally(() => {
-        inFlightOperatorRefresh = undefined;
+        if (inFlightOperatorRefresh === refresh)
+          inFlightOperatorRefresh = undefined;
       });
-    return inFlightOperatorRefresh;
+    inFlightOperatorRefresh = refresh;
+    return refresh;
   };
 
   const resolveActiveOperatorKey = ():
@@ -260,8 +263,13 @@ export const startMgNodeSoftFeedSubscriber = async (
         totalUncompressedBytes += decoded.uncompressedBytes;
         const applied = options.overlay.applyVerifiedBatch(decoded, {
           hubOraclePolicyId: options.hubOraclePolicyId,
-          landedTipHeaderHash,
-          activeOperatorKey,
+          // Rollback and operator rotation can run while zstd is in flight.
+          // Let the overlay apply its existing checks to the current view.
+          landedTipHeaderHash: options.landedTipHeaderHash(),
+          activeOperatorKey:
+            options.activeOperatorKeySync === undefined
+              ? cachedOperatorKey
+              : options.activeOperatorKeySync(),
         });
         if (applied.accepted) {
           appliedMessages += 1;
@@ -298,6 +306,7 @@ export const startMgNodeSoftFeedSubscriber = async (
     peerId: node.peerId.toString(),
     multiaddrs: node.getMultiaddrs().map((ma) => ma.toString()),
     setActiveOperatorKey(operatorKey: string | undefined): void {
+      inFlightOperatorRefresh = undefined;
       const normalized = operatorKey?.toLowerCase();
       cachedOperatorKey = normalized;
       cachePopulated = true;
@@ -305,6 +314,8 @@ export const startMgNodeSoftFeedSubscriber = async (
       options.overlay.onOperatorShiftChanged(normalized);
     },
     invalidateActiveOperatorKey(): void {
+      inFlightOperatorRefresh = undefined;
+      cachedOperatorKey = undefined;
       cachePopulated = false;
       cacheUpdatedAtMs = 0;
     },

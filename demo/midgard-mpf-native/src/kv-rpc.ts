@@ -39,6 +39,7 @@ import {
   type RewindToRootResult,
 } from "./kv-payloads.js";
 import {
+  HASH_BYTES,
   NATIVE_MPF_OWNER_DEFAULT_CAPS,
   NativeMpfRpcKind,
   type NativeMpfWitnessMode,
@@ -174,13 +175,32 @@ export const rpcPutUtxos = async (
   rpc: NativeChildRpc,
   entries: readonly (readonly [Uint8Array, Uint8Array])[],
 ): Promise<number> => {
-  if (entries.length === 0) return 0;
-  const response = await rpc.request(
-    NativeMpfRpcKind.UtxoOp,
-    encodeUtxoPutMany(entries),
-    NativeMpfRpcKind.UtxoResult,
+  // Split at row boundaries. The ledger's root is published only after all
+  // batches succeed. Each frame includes a sub-op byte and a u32 count.
+  const limit = Math.min(
+    rpc.maxPayloadBytes,
+    NATIVE_MPF_OWNER_DEFAULT_CAPS.maxChunkBytes,
   );
-  return decodeUtxoCountResult(response.payload);
+  let written = 0;
+  for (let start = 0; start < entries.length; ) {
+    let end = start;
+    let size = 5;
+    while (end < entries.length) {
+      const [key, value] = entries[end]!;
+      const next = size + 8 + key.byteLength + value.byteLength;
+      if (next > limit && end > start) break;
+      size = next;
+      end++;
+    }
+    const response = await rpc.request(
+      NativeMpfRpcKind.UtxoOp,
+      encodeUtxoPutMany(entries.slice(start, end)),
+      NativeMpfRpcKind.UtxoResult,
+    );
+    written += decodeUtxoCountResult(response.payload);
+    start = end;
+  }
+  return written;
 };
 
 export const rpcDeleteUtxos = async (
@@ -241,6 +261,20 @@ export const rpcListRetainedRoots = async (
     NativeMpfRpcKind.MetaResult,
   );
   return decodeMetaListRetainedRoots(response.payload);
+};
+
+export const rpcDurableRoot = async (
+  rpc: NativeChildRpc,
+): Promise<NodeHash | undefined> => {
+  const { payload } = await rpc.request(
+    NativeMpfRpcKind.MetaOp,
+    Buffer.from([6]),
+    NativeMpfRpcKind.MetaResult,
+  );
+  if (payload.byteLength === 0) return undefined;
+  if (payload.byteLength !== HASH_BYTES)
+    throw new Error("Native MPF durable root has invalid length");
+  return Buffer.from(payload).toString("hex");
 };
 
 export const rpcStoreStats = async (

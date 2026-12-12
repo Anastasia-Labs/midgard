@@ -12,7 +12,7 @@ import {
 const LENGTH_BYTES = 4;
 const HEADER_BYTES = 36;
 const DIGEST_BYTES = 32;
-const MIN_FRAME_BYTES = HEADER_BYTES + DIGEST_BYTES;
+export const MIN_FRAME_BYTES = HEADER_BYTES + DIGEST_BYTES;
 const RPC_DIGEST_DOMAIN_BYTES = Buffer.from(NATIVE_MPF_RPC_DIGEST_DOMAIN);
 
 export type NativeMpfRpcDigest = (chunks: readonly Uint8Array[]) => Uint8Array;
@@ -50,7 +50,7 @@ const isKnownKind = (value: number): boolean =>
     (value >= Number(NativeMpfRpcKind.Ready) &&
       value <= Number(NativeMpfRpcKind.ApplyIncremental)) ||
     (value >= Number(NativeMpfRpcKind.ProveWitness) &&
-      value <= Number(NativeMpfRpcKind.MetaResult)));
+      value <= Number(NativeMpfRpcKind.AdoptRootChunk)));
 
 const assertKind: (value: number) => asserts value is NativeMpfRpcKind = (
   value,

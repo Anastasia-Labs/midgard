@@ -26,6 +26,9 @@ pub(crate) const EPOCH_KIND_ADOPTED: u8 = 3;
 
 pub(crate) const ROOT_FLAG_CANONICAL: u8 = 1;
 pub(crate) const ROOT_FLAG_SIDE: u8 = 2;
+// A paged snapshot is collectible like a side root, but cannot be selected
+// or opened until the final batch has installed the root itself.
+pub(crate) const ROOT_FLAG_STAGED: u8 = 4;
 
 const META_DURABLE_ROOT: &[u8] = b"durable_root";
 const META_NEXT_EPOCH: &[u8] = b"next_epoch";
@@ -89,9 +92,7 @@ pub struct KvStore {
     pub(crate) utxos: Keyspace,
     pub(crate) epochs: Keyspace,
     pub(crate) roots: Keyspace,
-    pub(crate) created_by_epoch: Keyspace,
     pub(crate) retired_by_epoch: Keyspace,
-    pub(crate) side_created: Keyspace,
     pub(crate) meta: Keyspace,
     pub(crate) durable_root: Option<Hash>,
     pub(crate) next_epoch: u64,
@@ -180,12 +181,13 @@ impl KvStore {
         } else {
             (cache_budget_bytes / 8).clamp(8 * 1024 * 1024, 128 * 1024 * 1024)
         };
-        let write_buffer = if cache_budget_bytes == 0 {
+        let node_memtable = if cache_budget_bytes == 0 {
             32 * 1024 * 1024
         } else {
-            (cache_budget_bytes / 4).clamp(32 * 1024 * 1024, 256 * 1024 * 1024)
+            // Rotate before another large promotion would have to insert
+            // hundreds of thousands of keys into an already full skiplist.
+            (cache_budget_bytes / 4).clamp(32 * 1024 * 1024, 64 * 1024 * 1024)
         };
-        let node_memtable = write_buffer.min(256 * 1024 * 1024);
         let worker_threads = std::thread::available_parallelism()
             .map(|n| n.get().clamp(2, 4))
             .unwrap_or(2);
@@ -219,19 +221,11 @@ impl KvStore {
         let roots = db
             .keyspace("roots", KeyspaceCreateOptions::default)
             .map_err(|e| fjall_err("open roots keyspace", e))?;
-        let created_by_epoch = db
-            .keyspace("created_by_epoch", || {
-                KeyspaceCreateOptions::default().max_memtable_size(64 * 1024 * 1024)
-            })
-            .map_err(|e| fjall_err("open created_by_epoch keyspace", e))?;
         let retired_by_epoch = db
             .keyspace("retired_by_epoch", || {
                 KeyspaceCreateOptions::default().max_memtable_size(64 * 1024 * 1024)
             })
             .map_err(|e| fjall_err("open retired_by_epoch keyspace", e))?;
-        let side_created = db
-            .keyspace("side_created", KeyspaceCreateOptions::default)
-            .map_err(|e| fjall_err("open side_created keyspace", e))?;
         let meta = db
             .keyspace("meta", KeyspaceCreateOptions::default)
             .map_err(|e| fjall_err("open meta keyspace", e))?;
@@ -261,9 +255,7 @@ impl KvStore {
             utxos,
             epochs,
             roots,
-            created_by_epoch,
             retired_by_epoch,
-            side_created,
             meta,
             durable_root,
             next_epoch,
@@ -318,21 +310,41 @@ impl KvStore {
         if *root == EMPTY_ROOT {
             return Ok(true);
         }
-        self.roots
-            .contains_key(root)
-            .map_err(|e| fjall_err("root check", e))
+        Ok(self
+            .root_entry(root)?
+            .is_some_and(|entry| entry.flags != ROOT_FLAG_STAGED))
     }
 
+    fn root_entry(&self, root: &Hash) -> Result<Option<RootEntry>, String> {
+        self.roots
+            .get(root)
+            .map_err(|e| fjall_err("root check", e))?
+            .map(|value| decode_root_value(value.as_ref()))
+            .transpose()
+    }
+
+    /// Canonical roots newest first, then side roots. A caller dropping the
+    /// tip must rewind to the newest kept ancestor before pruning older roots.
     pub fn list_retained_roots(&self) -> Result<Vec<Hash>, String> {
         let mut out = Vec::new();
         for item in self.roots.iter() {
-            let key = item.key().map_err(|e| fjall_err("list roots", e))?;
-            if key.len() != 32 {
-                return Err("KV root key length is invalid".to_owned());
+            let (key, value) = item.into_inner().map_err(|e| fjall_err("list roots", e))?;
+            let root: Hash = key
+                .as_ref()
+                .try_into()
+                .map_err(|_| "KV root key length is invalid")?;
+            let entry = decode_root_value(value.as_ref())?;
+            if entry.flags == ROOT_FLAG_STAGED {
+                continue;
             }
-            out.push(key.as_ref().try_into().unwrap());
+            out.push((
+                entry.flags & ROOT_FLAG_CANONICAL != 0,
+                entry.latest_epoch,
+                root,
+            ));
         }
-        Ok(out)
+        out.sort_unstable_by(|a, b| b.cmp(a));
+        Ok(out.into_iter().map(|(_, _, root)| root).collect())
     }
 
     pub fn get_meta(&self, key: &[u8]) -> Result<Option<Vec<u8>>, String> {
@@ -422,13 +434,13 @@ impl KvStore {
     }
 
     /// Atomically persists a promoted generation's newly created reachable nodes,
-    /// records its created/retired epoch indices, retains `candidate_root`, and
+    /// records its retirement index, retains `candidate_root`, and
     /// advances `durable_root` in one synced journal batch. Zero per-child refcounts.
     pub fn promote_epoch(
         &mut self,
         base_root: Hash,
         candidate_root: Hash,
-        new_nodes: &[Node],
+        new_nodes: &[impl std::borrow::Borrow<Node> + Sync],
         retired_hashes: &[Hash],
         requested_epoch: u64,
     ) -> Result<PromoteStats, String> {
@@ -459,62 +471,32 @@ impl KvStore {
 
         // Parallel binary encoding straight into zero-copy fjall::Slice values,
         // sorted by hash for cache-friendly sequential skiplist insertion.
-        let mut encoded: Vec<(Hash, fjall::UserKey, fjall::UserValue)> = if new_nodes.len() >= 128 {
+        let mut encoded: Vec<(fjall::UserKey, fjall::UserValue)> = if new_nodes.len() >= 128 {
             new_nodes
                 .par_iter()
                 .map(|node| {
+                    let node = node.borrow();
                     let h = node.hash();
                     let k = fjall::UserKey::from(h.as_slice());
                     let v = fjall::UserValue::from(encode_stored_node(node, epoch)?);
-                    Ok((h, k, v))
+                    Ok((k, v))
                 })
                 .collect::<Result<Vec<_>, String>>()?
         } else {
             new_nodes
                 .iter()
                 .map(|node| {
+                    let node = node.borrow();
                     let h = node.hash();
                     let k = fjall::UserKey::from(h.as_slice());
                     let v = fjall::UserValue::from(encode_stored_node(node, epoch)?);
-                    Ok((h, k, v))
+                    Ok((k, v))
                 })
                 .collect::<Result<Vec<_>, String>>()?
         };
         if encoded.len() >= 128 {
             encoded.par_sort_unstable_by(|a, b| a.0.cmp(&b.0));
         }
-
-        let created_chunks: Vec<([u8; 12], fjall::UserValue)> = if encoded.len() >= HASH_CHUNK_LEN {
-            encoded
-                .par_chunks(HASH_CHUNK_LEN)
-                .enumerate()
-                .map(|(chunk_idx, chunk)| {
-                    let mut buf = Vec::with_capacity(chunk.len() * 32);
-                    for (h, _, _) in chunk {
-                        buf.extend_from_slice(h);
-                    }
-                    (
-                        encode_epoch_chunk_key(epoch, chunk_idx as u32),
-                        fjall::UserValue::from(buf),
-                    )
-                })
-                .collect()
-        } else {
-            encoded
-                .chunks(HASH_CHUNK_LEN)
-                .enumerate()
-                .map(|(chunk_idx, chunk)| {
-                    let mut buf = Vec::with_capacity(chunk.len() * 32);
-                    for (h, _, _) in chunk {
-                        buf.extend_from_slice(h);
-                    }
-                    (
-                        encode_epoch_chunk_key(epoch, chunk_idx as u32),
-                        fjall::UserValue::from(buf),
-                    )
-                })
-                .collect()
-        };
 
         let retired_chunks: Vec<([u8; 12], fjall::UserValue)> =
             if retired_hashes.len() >= HASH_CHUNK_LEN {
@@ -545,12 +527,6 @@ impl KvStore {
             .map_err(|_| "KV promote_epoch written node count overflow".to_owned())?;
         let retired_nodes = u32::try_from(retired_hashes.len())
             .map_err(|_| "KV promote_epoch retired node count overflow".to_owned())?;
-
-        let existing_side_keys = if candidate_root != EMPTY_ROOT {
-            self.collect_side_chunk_keys(&candidate_root)?
-        } else {
-            Vec::new()
-        };
 
         // When UTxO payloads are managed inside `self.utxos`, advance the
         // epoch header on any surviving UTxO whose leaf was rewritten at `epoch`
@@ -583,7 +559,7 @@ impl KvStore {
                 if new_nodes.len() >= 128 {
                     new_nodes
                         .par_iter()
-                        .map(check_leaf)
+                        .map(|node| check_leaf(node.borrow()))
                         .collect::<Result<Vec<_>, String>>()?
                         .into_iter()
                         .flatten()
@@ -591,7 +567,7 @@ impl KvStore {
                 } else {
                     new_nodes
                         .iter()
-                        .map(check_leaf)
+                        .map(|node| check_leaf(node.borrow()))
                         .collect::<Result<Vec<_>, String>>()?
                         .into_iter()
                         .flatten()
@@ -601,22 +577,14 @@ impl KvStore {
                 Vec::new()
             };
 
-        let batch_cap = encoded.len()
-            + created_chunks.len()
-            + retired_chunks.len()
-            + existing_side_keys.len()
-            + utxo_epoch_bumps.len()
-            + 8;
+        let batch_cap = encoded.len() + retired_chunks.len() + utxo_epoch_bumps.len() + 8;
         let mut batch = fjall::OwnedWriteBatch::with_capacity(self.db.clone(), batch_cap)
             .durability(Some(PersistMode::SyncData));
-        for (_, key, val) in encoded {
+        for (key, val) in encoded {
             batch.insert(&self.nodes, key, val);
         }
         for (key, val) in utxo_epoch_bumps {
             batch.insert(&self.utxos, key, val);
-        }
-        for (key, val) in created_chunks {
-            batch.insert(&self.created_by_epoch, key, val);
         }
         for (key, val) in retired_chunks {
             batch.insert(&self.retired_by_epoch, key, val);
@@ -639,9 +607,6 @@ impl KvStore {
                     latest_epoch: epoch,
                 }),
             );
-            for side_key in existing_side_keys {
-                batch.remove(&self.side_created, side_key);
-            }
         }
         batch.insert(&self.meta, META_DURABLE_ROOT, candidate_root);
         batch.insert(&self.meta, META_TIP_EPOCH, epoch.to_le_bytes());
@@ -672,7 +637,23 @@ impl KvStore {
         utxos: &[(Vec<u8>, Vec<u8>)],
         move_marker: bool,
     ) -> Result<u64, String> {
-        let already_retained = self.has_root(&root)?;
+        self.adopt_page(root, supplied_nodes, utxos, move_marker, false)
+    }
+
+    pub(crate) fn adopt_page(
+        &mut self,
+        root: Hash,
+        supplied_nodes: &[Node],
+        utxos: &[(Vec<u8>, Vec<u8>)],
+        move_marker: bool,
+        staging: bool,
+    ) -> Result<u64, String> {
+        let entry = self.root_entry(&root)?;
+        let staged = entry.filter(|entry| entry.flags == ROOT_FLAG_STAGED);
+        let already_retained = root == EMPTY_ROOT || (entry.is_some() && staged.is_none());
+        if staging && (move_marker || already_retained) {
+            return Err("Cannot stage over a retained root or move the marker".into());
+        }
         if already_retained && !move_marker && utxos.is_empty() {
             return Ok(self.tip_epoch);
         }
@@ -689,7 +670,13 @@ impl KvStore {
         let mut to_write: Vec<&Node> = Vec::new();
         if root != EMPTY_ROOT && !already_retained {
             let mut visited: HashSet<Hash> = HashSet::new();
-            let mut pending = vec![root];
+            // Snapshot pages arrive children first. For intermediate pages
+            // verify each supplied subtree, allowing edges into prior pages.
+            let mut pending = if staging {
+                supplied_by_hash.keys().copied().collect()
+            } else {
+                vec![root]
+            };
             while let Some(hash) = pending.pop() {
                 if !visited.insert(hash) {
                     continue;
@@ -718,7 +705,8 @@ impl KvStore {
         }
 
         let epoch = self.next_epoch;
-        let next_epoch = epoch
+        let next_epoch = self
+            .next_epoch
             .checked_add(1)
             .ok_or_else(|| "KV epoch counter overflow".to_owned())?;
 
@@ -727,8 +715,6 @@ impl KvStore {
             .map(|node| Ok((node.hash(), encode_stored_node(node, epoch)?)))
             .collect::<Result<Vec<_>, String>>()?;
         encoded.sort_unstable_by(|a, b| a.0.cmp(&b.0));
-        let created_hashes: Vec<Hash> = encoded.iter().map(|(h, _)| *h).collect();
-
         let mut batch = self.db.batch().durability(Some(PersistMode::SyncData));
         for (hash, bytes) in &encoded {
             batch.insert(&self.nodes, hash.as_slice(), bytes.as_slice());
@@ -763,49 +749,41 @@ impl KvStore {
             batch.insert(&self.utxos, k.as_slice(), encode_stored_utxo(epoch, v));
         }
 
-        let mut new_tip_epoch = self.tip_epoch;
         if move_marker {
-            if !created_hashes.is_empty() {
-                for (chunk_idx, chunk) in created_hashes.chunks(HASH_CHUNK_LEN).enumerate() {
-                    let key = encode_epoch_chunk_key(epoch, chunk_idx as u32);
-                    batch.insert(&self.created_by_epoch, key, encode_hash_chunk(chunk));
-                }
-            }
-            if root != EMPTY_ROOT || !already_retained {
+            // Moving the marker, including to an earlier retained root or the
+            // empty ledger, preserves every other published root.
+            batch.insert(
+                &self.epochs,
+                encode_epoch_key(epoch),
+                encode_epoch_value(EpochEntry {
+                    kind: EPOCH_KIND_ADOPTED,
+                    root,
+                    rewind_target_epoch: 0,
+                }),
+            );
+            if root != EMPTY_ROOT {
                 batch.insert(
-                    &self.epochs,
-                    encode_epoch_key(epoch),
-                    encode_epoch_value(EpochEntry {
-                        kind: EPOCH_KIND_ADOPTED,
-                        root,
-                        rewind_target_epoch: 0,
+                    &self.roots,
+                    root.as_slice(),
+                    encode_root_value(RootEntry {
+                        flags: ROOT_FLAG_CANONICAL,
+                        latest_epoch: epoch,
                     }),
                 );
-                if root != EMPTY_ROOT {
-                    batch.insert(
-                        &self.roots,
-                        root.as_slice(),
-                        encode_root_value(RootEntry {
-                            flags: ROOT_FLAG_CANONICAL,
-                            latest_epoch: epoch,
-                        }),
-                    );
-                }
-                new_tip_epoch = epoch;
             }
             batch.insert(&self.meta, META_DURABLE_ROOT, root);
-            batch.insert(&self.meta, META_TIP_EPOCH, new_tip_epoch.to_le_bytes());
+            batch.insert(&self.meta, META_TIP_EPOCH, epoch.to_le_bytes());
             batch.insert(&self.meta, META_NEXT_EPOCH, next_epoch.to_le_bytes());
         } else if root != EMPTY_ROOT && !already_retained {
-            for (chunk_idx, chunk) in created_hashes.chunks(HASH_CHUNK_LEN).enumerate() {
-                let key = encode_side_chunk_key(&root, chunk_idx as u32);
-                batch.insert(&self.side_created, key, encode_hash_chunk(chunk));
-            }
             batch.insert(
                 &self.roots,
                 root.as_slice(),
                 encode_root_value(RootEntry {
-                    flags: ROOT_FLAG_SIDE,
+                    flags: if staging {
+                        ROOT_FLAG_STAGED
+                    } else {
+                        ROOT_FLAG_SIDE
+                    },
                     latest_epoch: epoch,
                 }),
             );
@@ -818,16 +796,16 @@ impl KvStore {
         }
         if move_marker {
             self.durable_root = Some(root);
-            self.tip_epoch = new_tip_epoch;
+            self.tip_epoch = epoch;
             self.next_epoch = next_epoch;
         } else if root != EMPTY_ROOT && !already_retained {
             self.next_epoch = next_epoch;
         }
-        Ok(if move_marker { new_tip_epoch } else { epoch })
+        Ok(epoch)
     }
 
     pub fn stats(&self) -> Result<StoreStats, String> {
-        let retained_root_count = self.roots.len().map_err(|e| fjall_err("roots len", e))? as u64;
+        let retained_root_count = self.list_retained_roots()?.len() as u64;
         let node_count = self.nodes.len().map_err(|e| fjall_err("nodes len", e))? as u64;
         let utxo_count = self.utxos.len().map_err(|e| fjall_err("utxos len", e))? as u64;
         let disk_space_bytes = self
@@ -889,37 +867,6 @@ impl KvStore {
                 .into_inner()
                 .map_err(|e| fjall_err("iter epoch chunks", e))?;
             if k.len() == 12 {
-                keys.push(k.as_ref().try_into().unwrap());
-            }
-            hashes.extend(decode_hash_chunk(v.as_ref())?);
-        }
-        Ok((keys, hashes))
-    }
-
-    pub(crate) fn collect_side_chunk_keys(&self, root: &Hash) -> Result<Vec<[u8; 36]>, String> {
-        let mut keys = Vec::new();
-        for item in self.side_created.prefix(root.as_slice()) {
-            let k = item
-                .key()
-                .map_err(|e| fjall_err("iter side chunk keys", e))?;
-            if k.len() == 36 {
-                keys.push(k.as_ref().try_into().unwrap());
-            }
-        }
-        Ok(keys)
-    }
-
-    pub(crate) fn read_side_hashes(
-        &self,
-        root: &Hash,
-    ) -> Result<(Vec<[u8; 36]>, Vec<Hash>), String> {
-        let mut keys = Vec::new();
-        let mut hashes = Vec::new();
-        for item in self.side_created.prefix(root.as_slice()) {
-            let (k, v) = item
-                .into_inner()
-                .map_err(|e| fjall_err("iter side chunks", e))?;
-            if k.len() == 36 {
                 keys.push(k.as_ref().try_into().unwrap());
             }
             hashes.extend(decode_hash_chunk(v.as_ref())?);

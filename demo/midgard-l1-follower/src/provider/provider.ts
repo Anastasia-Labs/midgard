@@ -121,7 +121,22 @@ export class L1FollowerProvider extends LedgerProvider {
   ): Promise<UTxO[]> {
     return await this.#atSubject(
       addressOrCredential,
-      async () => await super.getUtxosWithUnit(addressOrCredential, unit),
+      async () => {
+        const subject = this.#trackedSubject(
+          addressOrCredential,
+          "getUtxosWithUnit",
+        );
+        const rows = await this.#factsUtxos({
+          by: "unit",
+          ...splitUnit(unit),
+        });
+        // Keep the address predicate out of SQL so SQLite starts with the
+        // asset index even before it has collected table statistics.
+        return rows
+          .filter((row) => holdsUnit(row.output, unit))
+          .map(lucidUtxo)
+          .filter(atSubject(subject));
+      },
       (utxo) => lucidHoldsUnit(utxo, unit),
     );
   }
@@ -283,6 +298,12 @@ export class L1FollowerProvider extends LedgerProvider {
     addressOrCredential: Address | Credential,
     query: string,
   ): Promise<readonly Readonly<{ outRef: OutRef; output: OutputSummary }>[]> {
+    return await this.#factsUtxos(
+      this.#trackedSubject(addressOrCredential, query),
+    );
+  }
+
+  #trackedSubject(addressOrCredential: Address | Credential, query: string) {
     const subject = utxoSubject(addressOrCredential);
     if (subject.by === "payment_credential") {
       if (
@@ -294,9 +315,9 @@ export class L1FollowerProvider extends LedgerProvider {
           query,
           `payment credential ${subject.hash.toString("hex")} is not tracked`,
         );
-      return await this.#factsUtxos(subject);
+      return subject;
     }
-    return await this.#factsUtxos(this.#trackedAddress(subject.address, query));
+    return this.#trackedAddress(subject.address, query);
   }
 
   /**

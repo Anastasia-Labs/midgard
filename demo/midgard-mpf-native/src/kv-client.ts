@@ -22,6 +22,7 @@ import {
 import {
   rpcAdoptRoot,
   rpcDeleteUtxos,
+  rpcDurableRoot,
   rpcGetMeta,
   rpcGetUtxos,
   rpcHasRoot,
@@ -350,8 +351,13 @@ export class NativeKvClient implements NativeMpfOwnerClient {
     return rpcHasRoot(this.rpc, root);
   }
 
+  /** Canonical roots in descending epoch order, then side roots. */
   public listRetainedRoots(): Promise<NodeHash[]> {
     return rpcListRetainedRoots(this.rpc);
+  }
+
+  public durableRoot(): Promise<NodeHash | undefined> {
+    return rpcDurableRoot(this.rpc);
   }
 
   public storeStats(): Promise<NativeKvStoreStats> {

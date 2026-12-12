@@ -1102,20 +1102,17 @@ impl WorkingTree {
         }
     }
 
-    /// Runs a single large batch event (`ops.len() >= PAR_SUBTREE_THRESHOLD`)
-    /// directly on a clean `WorkingTree` (`slots.is_empty()` and root is a
-    /// zero-prefix `Branch`) by partitioning into 16 (or 256) completely
-    /// disjoint subtrees across Rayon CPU cores!
-    fn try_apply_single_event_parallel(
+    /// Disjoint children of a zero-prefix root can advance independently.
+    /// Keep the child hash at each event boundary so stitching also produces
+    /// every intermediate root used by the transition trace.
+    fn try_apply_parallel(
         &mut self,
-        ops: &[Op],
+        ops: &[&Op],
+        events: &[Vec<Op>],
         paths: &[[u8; 64]],
         cache: &mut NodeCache,
         kv: &KvStore,
-    ) -> Result<Option<Hash>, String> {
-        if !self.slots.is_empty() || self.detached_children.is_some() {
-            return Ok(None);
-        }
+    ) -> Result<Option<Vec<Hash>>, String> {
         let Some(RootRef::Cold(root_hash)) = self.root else {
             return Ok(None);
         };
@@ -1150,7 +1147,18 @@ impl WorkingTree {
         }
 
         // Determine if we can split 2 levels deep (up to 256 independent tasks!).
-        let use_level2 = ops.len() >= PAR_LEVEL2_THRESHOLD;
+        // A second split only pays for a single final root. For traces we
+        // stitch 16 child histories in parallel over event indices.
+        let use_level2 = events.len() == 1 && ops.len() >= PAR_LEVEL2_THRESHOLD;
+        let event_indices: Vec<usize> = if events.len() > 1 {
+            events
+                .iter()
+                .enumerate()
+                .flat_map(|(index, event)| std::iter::repeat_n(index, event.len()))
+                .collect()
+        } else {
+            Vec::new()
+        };
 
         // Preload any level-1 branch nodes into `cache` when using level-2 parallelism.
         let mut l1_branches: [Option<(Hash, [Option<Hash>; 16])>; 16] = [None; 16];
@@ -1232,6 +1240,7 @@ impl WorkingTree {
             tree: WorkingTree,
             new_hash: Option<Hash>,
             new_size: u64,
+            history: Vec<Option<Hash>>,
             fetched_cold: Vec<Node>,
         }
 
@@ -1243,7 +1252,12 @@ impl WorkingTree {
                 sub.slots.reserve(task.op_indices.len() * 2);
                 let mut fetched_cold = Vec::new();
                 let mut no_undo = None;
-                for idx in task.op_indices {
+                let mut history = Vec::new();
+                if events.len() > 1 {
+                    history.reserve(events.len());
+                    history.resize(event_indices[task.op_indices[0]], root_children[task.l0]);
+                }
+                for (position, &idx) in task.op_indices.iter().enumerate() {
                     let path = &paths[idx];
                     let res = match &ops[idx] {
                         Op::Insert { key, value } => sub
@@ -1278,6 +1292,16 @@ impl WorkingTree {
                         }
                     };
                     sub.root = res?;
+                    if events.len() > 1 {
+                        let next = task
+                            .op_indices
+                            .get(position + 1)
+                            .map_or(events.len(), |&i| event_indices[i]);
+                        if next != event_indices[idx] {
+                            let hash = sub.flush_root(false)?;
+                            history.resize(next, sub.root.map(|_| hash));
+                        }
+                    }
                 }
                 let flushed = sub.flush_root(false)?;
                 let (new_hash, new_size) = if sub.root.is_none() {
@@ -1291,10 +1315,37 @@ impl WorkingTree {
                     tree: sub,
                     new_hash,
                     new_size,
+                    history,
                     fetched_cold,
                 })
             })
             .collect::<Result<Vec<_>, String>>()?;
+
+        let mut roots = Vec::new();
+        if events.len() > 1 {
+            let mut histories = [None; 16];
+            for out in &outcomes {
+                histories[out.l0] = Some(out.history.as_slice());
+            }
+            let stitched: Option<Vec<_>> = (0..events.len())
+                .into_par_iter()
+                .map(|event| {
+                    let children = std::array::from_fn(|i| {
+                        histories[i].map_or(root_children[i], |h| h[event])
+                    });
+                    // A collapsed branch changes the compressed prefix, so the
+                    // independent child representation is no longer valid.
+                    if children.iter().flatten().nth(1).is_none() {
+                        return None;
+                    }
+                    Some(branch_hash(&[], &branch_merkle(&children)))
+                })
+                .collect();
+            let Some(stitched) = stitched else {
+                return Ok(None);
+            };
+            roots = stitched;
+        }
 
         // Check if any level-1 or root branch collapsed to < 2 children; if so,
         // bail cleanly to the sequential path (happens only when deleting almost
@@ -1439,7 +1490,10 @@ impl WorkingTree {
             generated_bytes,
             generated_slots,
         });
-        Ok(Some(new_root_hash))
+        if roots.is_empty() {
+            roots.push(new_root_hash);
+        }
+        Ok(Some(roots))
     }
 
     /// Merges detached parallel batch subtrees back into `self.slots` so a
@@ -1573,9 +1627,7 @@ impl WorkingTree {
                 .collect()
         };
 
-        // Fast parallel path for single large batch events (e.g. 400k-op batch on 1M-UTxO trie)!
-        if events.len() == 1
-            && events[0].len() >= PAR_SUBTREE_THRESHOLD
+        if total_ops >= PAR_SUBTREE_THRESHOLD
             && !transactional
             && self.slots.is_empty()
             && self.detached_children.is_none()
@@ -1583,12 +1635,14 @@ impl WorkingTree {
             let proof_duration_ns =
                 u64::try_from(proof_started.elapsed().as_nanos()).unwrap_or(u64::MAX);
             let mutation_started = std::time::Instant::now();
-            if let Some(root_hash) =
-                self.try_apply_single_event_parallel(&events[0], &all_paths, cache, kv)?
+            // Subtrees can encounter different refusals. On an error replay
+            // in stream order to report the first invalid operation.
+            if let Ok(Some(roots)) =
+                self.try_apply_parallel(&ops_flat, events, &all_paths, cache, kv)
             {
                 let mutation_duration_ns =
                     u64::try_from(mutation_started.elapsed().as_nanos()).unwrap_or(u64::MAX);
-                return Ok((vec![root_hash], proof_duration_ns, mutation_duration_ns));
+                return Ok((roots, proof_duration_ns, mutation_duration_ns));
             }
         }
 
@@ -1703,28 +1757,27 @@ impl WorkingTree {
     /// Consumes this `WorkingTree` to extract `(new_reachable_nodes, retired_hashes)`
     /// with ZERO node clones (and in parallel across subtrees when parallel batch
     /// mode was used!).
-    pub(crate) fn into_delta(self) -> Result<(Vec<Node>, Vec<Hash>), String> {
+    pub(crate) fn into_delta(self) -> Result<(Vec<Vec<Node>>, Vec<Hash>), String> {
         if let Some(par) = self.detached_children {
             let sub_deltas: Vec<(Vec<Node>, Vec<Hash>)> = self
                 .parallel_subtrees
                 .into_par_iter()
                 .map(WorkingTree::into_delta_single)
                 .collect::<Result<Vec<_>, String>>()?;
-            let total_new =
-                par.top_new_nodes.len() + sub_deltas.iter().map(|(n, _)| n.len()).sum::<usize>();
-            let total_ret = par.top_retired_hashes.len()
-                + sub_deltas.iter().map(|(_, r)| r.len()).sum::<usize>();
-            let mut new_nodes = Vec::with_capacity(total_new);
-            let mut retired = Vec::with_capacity(total_ret);
-            new_nodes.extend(par.top_new_nodes);
-            retired.extend(par.top_retired_hashes);
-            for (n, r) in sub_deltas {
-                new_nodes.extend(n);
-                retired.extend(r);
+            // Keep each worker's allocation. Flattening hundreds of thousands
+            // of inline branch nodes copies hundreds of MiB on the owner thread.
+            let mut parts = Vec::with_capacity(sub_deltas.len() + 1);
+            parts.push(par.top_new_nodes);
+            let mut retired = par.top_retired_hashes;
+            retired.reserve(sub_deltas.iter().map(|(_, r)| r.len()).sum());
+            for (nodes, hashes) in sub_deltas {
+                parts.push(nodes);
+                retired.extend(hashes);
             }
-            return Ok((new_nodes, retired));
+            return Ok((parts, retired));
         }
-        self.into_delta_single()
+        let (nodes, retired) = self.into_delta_single()?;
+        Ok((vec![nodes], retired))
     }
 
     fn into_delta_single(self) -> Result<(Vec<Node>, Vec<Hash>), String> {
@@ -1739,7 +1792,8 @@ impl WorkingTree {
         let mut live_hashes: FastHashSet<Hash> = FastHashSet::default();
         live_hashes.reserve(self.slots.len());
         let mut visited_slots = vec![false; self.slots.len()];
-        let mut new_slot_ids: Vec<u32> = Vec::with_capacity(self.slots.len() / 2);
+        let mut new_slots = vec![false; self.slots.len()];
+        let mut new_count = 0;
 
         if let Some(root_ref) = self.root {
             let mut pending = vec![root_ref];
@@ -1760,7 +1814,8 @@ impl WorkingTree {
                         })?;
                         let is_first = live_hashes.insert(hash);
                         if is_first && !base_hashes.contains(&hash) {
-                            new_slot_ids.push(slot_id);
+                            new_slots[idx] = true;
+                            new_count += 1;
                         }
                         if let WorkingNode::Branch(branch) = &slot.node {
                             let mut mask = branch.present_mask;
@@ -1775,10 +1830,9 @@ impl WorkingTree {
             }
         }
 
-        let mut slots_opt: Vec<Option<Slot>> = self.slots.into_iter().map(Some).collect();
-        let mut new_nodes = Vec::with_capacity(new_slot_ids.len());
-        for slot_id in new_slot_ids {
-            if let Some(slot) = slots_opt[slot_id as usize].take() {
+        let mut new_nodes = Vec::with_capacity(new_count);
+        for (slot, is_new) in self.slots.into_iter().zip(new_slots) {
+            if is_new {
                 new_nodes.push(slot.node.into_node()?);
             }
         }

@@ -4,6 +4,9 @@
  * the TypeScript `ValidationMachineV1` reference (`runPhaseBValidationWithPatch`),
  * including ScriptContext bit-parity on PlutusV3 and MidgardV1 scripts.
  */
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+
 import { ledgerEd25519SignatureReady } from "@al-ft/midgard-core";
 import {
   encodeMidgardTxOutput,
@@ -13,7 +16,6 @@ import { beforeAll, describe, expect, it } from "vitest";
 
 import { MidgardRedeemerTag } from "../src/midgard-redeemers.js";
 import {
-  ctxAssertExactCborProgram,
   ctxMidgardV1Script,
   ctxV3Script,
   failingV3Script,
@@ -32,7 +34,6 @@ import {
   nativeScriptWitness,
   outRefFromByte,
   outRefFromTxId,
-  plutusV3ScriptWitness,
   TEST_ADDRESS_BYTES,
   TEST_SIGNER_HASH,
 } from "./validation-fixtures.js";
@@ -243,7 +244,7 @@ describe("native Rust V1 Phase-B stateful batch differential parity", () => {
       fee: 0n,
     });
 
-    const { natSync, tsEvals } = await runDiffStateful({
+    const { natSync } = await runDiffStateful({
       label: "plutus-v3-midgard-v1-native",
       txs: [
         txV3Full,
@@ -262,47 +263,42 @@ describe("native Rust V1 Phase-B stateful batch differential parity", () => {
     expect(natSync.rejected).toHaveLength(5);
     expect(natSync.totalCpu).toBeGreaterThan(0n);
     expect(natSync.totalMem).toBeGreaterThan(0n);
+  });
 
-    // Confirm a validator checking `serialiseData(ctx) === expectedCbor` rejects on mismatch
-    const tsV3Ctx = tsEvals.get(txV3Ref.txId.toString("hex"))![0]!.contextCbor;
-    expect(tsV3Ctx.length).toBeGreaterThan(64);
-    const exactProg = plutusV3ScriptWitness(ctxAssertExactCborProgram(tsV3Ctx));
-    const exactOut = outRefFromByte(0x2f);
-    const exactProbeTx = makeNativeTx({
-      spendInputs: [exactOut],
-      referenceInputs: [oRef!],
-      outputs: [makeOutput(FUNDED_OUTPUT_LOVELACE)],
-      omitVkeyWitness: true,
-      scriptLanguages: ["PlutusV3"],
-      redeemerTxWitsPreimageCbor: makeRedeemersCbor([
-        { tag: MidgardRedeemerTag.Spend, index: 0n, exUnits: bigBudget },
-      ]),
+  it("matches the native CEK context digests for the same PlutusV3 and MidgardV1 transactions", async () => {
+    // Three sections hold transaction ID and CBOR, out-ref and output CBOR,
+    // then SHA-256 of each script context in transaction and purpose order.
+    const [transactions, inputs, expected] = readFileSync(
+      new URL(
+        "../native/uplc-evaluator/src/context-cases.txt",
+        import.meta.url,
+      ),
+      "utf8",
+    )
+      .trim()
+      .split("\n\n");
+    const pairs = (section: string) =>
+      section.split("\n").map((line): [Buffer, Buffer] => {
+        const [key, value] = line.split(" ");
+        return [Buffer.from(key!, "hex"), Buffer.from(value!, "hex")];
+      });
+    const txs = pairs(transactions!).map(([txId, txCbor]) => ({
+      txId,
+      txCbor,
+    }));
+    const { tsEvals } = await runDiffStateful({
+      label: "context-digests",
+      txs,
+      utxos: pairs(inputs!),
     });
-    const { natSync: mismatchCheck } = await runDiffStateful({
-      label: "script-context-mismatch-probe",
-      txs: [exactProbeTx],
-      utxos: [
-        [
-          exactOut,
-          makeProtectedScriptOutput(
-            hashScriptWitness(exactProg),
-            FUNDED_OUTPUT_LOVELACE,
-          ),
-        ],
-        [
-          oRef!,
-          encodeMidgardTxOutput({
-            address: TEST_ADDRESS_BYTES,
-            value: { lovelace: FUNDED_OUTPUT_LOVELACE, assets: new Map() },
-            script_ref: exactProg,
-          }),
-        ],
-      ],
-    });
-    expect(mismatchCheck.rejected).toHaveLength(1);
-    expect(mismatchCheck.rejected[0]!.rejection.code).toBe(
-      "E_PLUTUS_SCRIPT_INVALID",
+    const digests = txs.flatMap(({ txId }) =>
+      tsEvals
+        .get(txId.toString("hex"))!
+        .map(({ contextCbor }) =>
+          createHash("sha256").update(contextCbor).digest("hex"),
+        ),
     );
+    expect(digests).toEqual(expected!.split("\n"));
   });
 
   it("matches TS on Phase-B rejections: slot, non-canonical UTxO, signer, unused wit/redeemer, SIH, min-ADA, forced held output", async () => {

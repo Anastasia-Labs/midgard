@@ -293,6 +293,7 @@ export const planLandedBlockRebase = (
   }>,
 ): PartialRebasePlan => {
   const { block, txOrder, txOrderHead, softTxCount, spent, produced } = input;
+  if (block.txIds.length >= softTxCount) return { kind: "clear" };
   const landedTxSet = new Set(block.txIds);
   let prefixLen = 0;
   while (txOrderHead + prefixLen < txOrder.length) {
@@ -303,8 +304,7 @@ export const planLandedBlockRebase = (
   if (
     prefixLen === 0 ||
     prefixLen !== landedTxSet.size ||
-    prefixLen !== block.txIds.length ||
-    prefixLen === softTxCount
+    prefixLen !== block.txIds.length
   ) {
     return { kind: "clear" };
   }

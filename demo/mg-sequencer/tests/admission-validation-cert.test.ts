@@ -7,7 +7,9 @@ import * as Tx from "../src/database/utils/tx.js";
 import {
   acceptCertifiedNormalPrefix,
   admissionCertRulesKey,
+  type AdmittedTxValidationCert,
   buildAdmittedTxValidationCerts,
+  putAdmittedValidationCerts,
 } from "../src/mpf/admission-validation-cert.js";
 import { ledgerPointState } from "../src/mpf/ledger-point-state.js";
 
@@ -131,6 +133,16 @@ const buildFixture = () => {
 };
 
 describe("admission validation certificate fast path", () => {
+  it("retains the oldest pending prefix on overflow and reuses released slots", () => {
+    const { certs } = buildFixture();
+    const cache = new Map<string, AdmittedTxValidationCert>();
+    putAdmittedValidationCerts(cache, certs, 1);
+    expect([...cache.keys()]).toEqual([TX1]);
+    cache.delete(TX1);
+    putAdmittedValidationCerts(cache, new Map([[TX2, certs.get(TX2)!]]), 1);
+    expect([...cache.keys()]).toEqual([TX2]);
+  });
+
   it("accepts a chained certified prefix, skips reading in-block outputs from baseLedger, and advances normalState", async () => {
     const { preState, certs, entries, decodedByTxHash } = buildFixture();
     const readLog: string[] = [];

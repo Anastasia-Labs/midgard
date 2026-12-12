@@ -2,11 +2,9 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { afterAll, afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 
 import {
-  closeNativePhasClient,
-  computeNativePhasRoot,
   encodeNativeMpfEventLog,
   hashRecoveryId,
   inspectNativeKvRoot,
@@ -15,6 +13,7 @@ import {
   type NativeMpfEventOp,
   NativeMpfMutationRefused,
   NativeMpfRootNotRetained,
+  type StoredNode,
 } from "../src/index.js";
 
 const kvKey = (n: number): Buffer => {
@@ -49,8 +48,102 @@ describe("NativeKvClient, Epoch GC, Witnesses, and Rayon PHAS", () => {
     }
   });
 
-  afterAll(async () => {
-    await closeNativePhasClient();
+  it("reports a busy store and releases the lock before close resolves", async () => {
+    const dbPath = await makeTempDir();
+    let ownerPid = 0;
+    const client = await NativeKvClient.open({
+      dbPath,
+      initialRoot: NATIVE_MPF_EMPTY_ROOT,
+      onChildSpawnForTests: (pid) => {
+        ownerPid = pid;
+      },
+    });
+    clients.push(client);
+    await expect(NativeKvClient.open({ dbPath })).rejects.toThrow(
+      /open.*(lock|use)/i,
+    );
+    await client.close();
+    expect(ownerPid).toBeGreaterThan(0);
+    expect(() => process.kill(ownerPid, 0)).toThrow();
+    const reopened = await NativeKvClient.open({ dbPath });
+    clients.push(reopened);
+    expect(await reopened.durableRoot()).toBe(NATIVE_MPF_EMPTY_ROOT);
+  });
+
+  it("splits snapshot outputs and adoption across frames without publishing an incomplete root", async () => {
+    const client = await NativeKvClient.open({
+      dbPath: await makeTempDir(),
+      maxFrameBytes: 1024,
+      nodeCacheBytes: 0,
+      initialRoot: NATIVE_MPF_EMPTY_ROOT,
+    });
+    clients.push(client);
+    const outputs = Array.from(
+      { length: 32 },
+      (_, i) => [kvKey(i), Buffer.alloc(256, i)] as const,
+    );
+    expect(await client.putUtxos(outputs)).toBe(outputs.length);
+    for (const [key, value] of outputs)
+      expect(await client.getUtxos([key])).toEqual([value]);
+    expect(await client.durableRoot()).toBe(NATIVE_MPF_EMPTY_ROOT);
+    const source = await NativeKvClient.open({
+      dbPath: await makeTempDir(),
+      nodeCacheBytes: 0,
+      initialRoot: NATIVE_MPF_EMPTY_ROOT,
+    });
+    clients.push(source);
+    const handle = await source.fork(NATIVE_MPF_EMPTY_ROOT);
+    const applied = await source.applyEvents(
+      handle,
+      encodeNativeMpfEventLog(NATIVE_MPF_EMPTY_ROOT, [
+        outputs.map(([key, value]) => ({
+          type: "insert" as const,
+          key,
+          value,
+        })),
+      ]),
+    );
+    await source.promoteEpoch(handle);
+    const root = applied.candidateRoot;
+    const nodes = new Map<string, StoredNode>();
+    const pending = [root];
+    while (pending.length > 0) {
+      const hash = pending.pop()!;
+      const [node] = await source.readNodes([hash]);
+      nodes.set(hash, node!);
+      if (node!.__kind === "Branch")
+        for (const child of node!.children) if (child) pending.push(child);
+    }
+    const incomplete = new Map(nodes);
+    incomplete.delete(root);
+    await expect(
+      client.adoptRoot({
+        root,
+        nodes: incomplete,
+        moveMarker: true,
+        utxos: outputs,
+      }),
+    ).rejects.toThrow(/LedgerNodeMissing/);
+    expect(await client.hasRoot(root)).toBe(false);
+    expect(await client.durableRoot()).toBe(NATIVE_MPF_EMPTY_ROOT);
+    await client.adoptRoot({
+      root,
+      nodes: incomplete,
+      staging: true,
+      utxos: outputs,
+    });
+    expect(await client.hasRoot(root)).toBe(false);
+    expect(await client.listRetainedRoots()).toEqual([]);
+    await expect(client.rewindToRoot({ targetRoot: root })).rejects.toThrow(
+      /RootNotRetained|not retained/,
+    );
+    expect((await client.retainRoots(new Set([root]))).notRetained).toContain(
+      root,
+    );
+    expect((await client.storeStats()).nodeCount).toBe(0);
+    await client.adoptRoot({ root, nodes, moveMarker: false, utxos: outputs });
+    expect(await client.hasRoot(root)).toBe(true);
+    expect(await client.durableRoot()).toBe(NATIVE_MPF_EMPTY_ROOT);
   });
 
   it("promotes epochs, reopens cold, inspects root offline, and matches Rayon PHAS", async () => {
@@ -83,9 +176,9 @@ describe("NativeKvClient, Epoch GC, Witnesses, and Rayon PHAS", () => {
     expect(promoted.epoch).toBe(1);
     expect(promoted.writtenNodes).toBeGreaterThan(200);
 
-    const phasRoot = await computeNativePhasRoot(phasEntries);
+    const phasRoot = await client.buildScratchRoot(phasEntries);
     expect(phasRoot).toBe(promoted.candidateRoot);
-    expect(await computeNativePhasRoot([])).toBe(NATIVE_MPF_EMPTY_ROOT);
+    expect(await client.buildScratchRoot([])).toBe(NATIVE_MPF_EMPTY_ROOT);
 
     await client.putUtxos([[kvKey(0), kvVal(0)]]);
     expect(await client.getUtxos([kvKey(0), kvKey(999)])).toEqual([
@@ -188,7 +281,7 @@ describe("NativeKvClient, Epoch GC, Witnesses, and Rayon PHAS", () => {
     const promoted = await client.promoteEpoch(handle);
     expect(promoted.candidateRoot).toBe(step2.candidateRoot);
     expect(promoted.candidateRoot).toBe(
-      await computeNativePhasRoot([
+      await client.buildScratchRoot([
         { key: kvKey(1), value: kvVal(1) },
         { key: kvKey(2), value: kvVal(2) },
         { key: kvKey(3), value: kvVal(3) },

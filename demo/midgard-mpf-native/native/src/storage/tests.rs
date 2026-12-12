@@ -984,6 +984,223 @@ fn adopt_root_discontinuity_reusing_retired_node_survives_prune() {
     }
 }
 
+// Paths 1 and 5 share a first nibble, while 0 and 2 diverge from 1.
+fn fixture_key(i: u8) -> Vec<u8> {
+    [vec![0x82, 0x58, 0x20], vec![i; 32], vec![0x19, 0, 0]].concat()
+}
+
+fn fixture_insert(i: u8) -> Op {
+    Op::Insert {
+        key: fixture_key(i),
+        value: vec![i],
+    }
+}
+
+#[test]
+fn rewind_over_adoption_keeps_resurrected_leaf() {
+    for interior in [false, true] {
+        let dir = TempDir::new("rewind-adopted");
+        let mut kv = KvStore::open(dir.path(), 4 * 1024 * 1024).unwrap();
+        kv.ensure_durable_root(EMPTY_ROOT).unwrap();
+        let mut cache = NodeCache::new(0);
+        let (a, _, _) = apply_and_promote(
+            &mut kv,
+            &mut cache,
+            &[vec![fixture_insert(1), fixture_insert(0)]],
+        );
+        // In B the first two paths share a nibble. Removing 5 from B
+        // regenerates A's original leaf, without a retirement at adoption.
+        let mut branch = Arena::new();
+        let b = branch
+            .apply_event(&[fixture_insert(1), fixture_insert(5)])
+            .unwrap();
+        kv.adopt_root(b, &branch.nodes, &[], false).unwrap();
+        kv.rewind_to_root(b, None, None).unwrap();
+        apply_and_promote(
+            &mut kv,
+            &mut cache,
+            &[vec![
+                Op::Delete {
+                    key: fixture_key(5),
+                },
+                fixture_insert(2),
+            ]],
+        );
+        if interior {
+            let (e, _, _) = apply_and_promote(
+                &mut kv,
+                &mut cache,
+                &[vec![
+                    Op::Delete {
+                        key: fixture_key(2),
+                    },
+                    fixture_insert(12),
+                ]],
+            );
+            kv.retain_roots(&HashSet::from([a, b, e])).unwrap();
+            assert_closure_intact(&kv, b);
+            assert_closure_intact(&kv, e);
+        } else {
+            kv.rewind_to_root(a, None, None).unwrap();
+            kv.retain_roots(&HashSet::from([a])).unwrap();
+        }
+        assert_closure_intact(&kv, a);
+    }
+}
+
+#[test]
+fn removing_a_gap_after_an_adoption_does_not_recreate_shared_leaves() {
+    let dir = TempDir::new("gap-after-adoption");
+    let mut kv = KvStore::open(dir.path(), 4 * 1024 * 1024).unwrap();
+    kv.ensure_durable_root(EMPTY_ROOT).unwrap();
+    let mut cache = NodeCache::new(0);
+    let (a, _, _) = apply_and_promote(&mut kv, &mut cache, &[vec![fixture_insert(8)]]);
+    let mut branch = Arena::new();
+    let b = branch
+        .apply_event(&[fixture_insert(1), fixture_insert(0)])
+        .unwrap();
+    kv.adopt_root(b, &branch.nodes, &[], true).unwrap();
+    apply_and_promote(&mut kv, &mut cache, &[vec![fixture_insert(5)]]);
+    let (d, _, _) = apply_and_promote(
+        &mut kv,
+        &mut cache,
+        &[vec![
+            Op::Delete {
+                key: fixture_key(5),
+            },
+            fixture_insert(2),
+        ]],
+    );
+    kv.retain_roots(&HashSet::from([a, b, d])).unwrap();
+    kv.retain_roots(&HashSet::from([b, d])).unwrap();
+    kv.rewind_to_root(b, None, None).unwrap();
+    kv.retain_roots(&HashSet::from([b])).unwrap();
+    assert_closure_intact(&kv, b);
+}
+
+fn adopt_fixture(kv: &mut KvStore, indices: &[u8], current: bool) -> Hash {
+    let mut branch = Arena::new();
+    let ops: Vec<_> = indices.iter().copied().map(fixture_insert).collect();
+    let root = branch.apply_event(&ops).unwrap();
+    kv.adopt_root(root, &branch.nodes, &[], current).unwrap();
+    root
+}
+
+#[test]
+fn a_resurrection_on_a_rolled_back_fork_does_not_pin_the_original_forever() {
+    let dir = TempDir::new("drop-rewound");
+    let mut kv = KvStore::open(dir.path(), 4 * 1024 * 1024).unwrap();
+    kv.ensure_durable_root(EMPTY_ROOT).unwrap();
+    let mut cache = NodeCache::new(0);
+    let (a, _, _) = apply_and_promote(
+        &mut kv,
+        &mut cache,
+        &[vec![fixture_insert(0), fixture_insert(1)]],
+    );
+    let (b, _, _) = apply_and_promote(
+        &mut kv,
+        &mut cache,
+        &[vec![Op::Delete {
+            key: fixture_key(1),
+        }]],
+    );
+    apply_and_promote(
+        &mut kv,
+        &mut cache,
+        &[vec![fixture_insert(1), fixture_insert(2)]],
+    );
+    kv.rewind_to_root(b, None, None).unwrap();
+    kv.retain_roots(&HashSet::from([a, b])).unwrap();
+    assert_closure_intact(&kv, a);
+    kv.retain_roots(&HashSet::from([b])).unwrap();
+    assert_eq!(
+        kv.list_all_node_hashes().unwrap(),
+        assert_closure_intact(&kv, b)
+    );
+}
+
+#[test]
+fn an_adopted_leaf_survives_dropping_a_side_pin_after_a_gap() {
+    let dir = TempDir::new("drop-pin");
+    let mut kv = KvStore::open(dir.path(), 4 * 1024 * 1024).unwrap();
+    kv.ensure_durable_root(EMPTY_ROOT).unwrap();
+    let a = adopt_fixture(&mut kv, &[0, 1], true);
+    apply_and_promote(
+        &mut kv,
+        &mut NodeCache::new(0),
+        &[vec![Op::Delete {
+            key: fixture_key(1),
+        }]],
+    );
+    let c = adopt_fixture(&mut kv, &[1, 2], true);
+    let d = adopt_fixture(&mut kv, &[1, 3], false);
+    for keep in [vec![a, c, d], vec![c, d], vec![c]] {
+        kv.retain_roots(&keep.into_iter().collect()).unwrap();
+        assert_closure_intact(&kv, c);
+    }
+    assert_eq!(
+        kv.list_all_node_hashes().unwrap(),
+        assert_closure_intact(&kv, c)
+    );
+}
+
+#[test]
+fn successive_drops_of_overlapping_snapshots_reclaim_shared_leaves() {
+    for side in [false, true] {
+        let dir = TempDir::new("drop-shared");
+        let mut kv = KvStore::open(dir.path(), 4 * 1024 * 1024).unwrap();
+        kv.ensure_durable_root(EMPTY_ROOT).unwrap();
+        adopt_fixture(&mut kv, &[0, 1], !side);
+        let b = adopt_fixture(&mut kv, &[2, 1], !side);
+        let c = adopt_fixture(&mut kv, &[8], true);
+        kv.retain_roots(&HashSet::from([b, c])).unwrap();
+        assert_closure_intact(&kv, b);
+        kv.retain_roots(&HashSet::from([c])).unwrap();
+        assert_eq!(
+            kv.list_all_node_hashes().unwrap(),
+            assert_closure_intact(&kv, c)
+        );
+    }
+}
+
+#[test]
+fn dropping_the_last_side_root_reclaims_shared_nodes() {
+    let dir = TempDir::new("drop-side-only");
+    let mut kv = KvStore::open(dir.path(), 4 * 1024 * 1024).unwrap();
+    kv.ensure_durable_root(EMPTY_ROOT).unwrap();
+    adopt_fixture(&mut kv, &[1, 0], false);
+    let last = adopt_fixture(&mut kv, &[1, 2], false);
+    kv.retain_roots(&HashSet::from([last])).unwrap();
+    assert_closure_intact(&kv, last);
+    kv.retain_roots(&HashSet::new()).unwrap();
+    assert!(kv.list_all_node_hashes().unwrap().is_empty());
+}
+
+#[test]
+fn rewind_to_empty_reclaims_nodes_created_before_the_retained_window() {
+    for noop in [false, true] {
+        let dir = TempDir::new("rewind-all");
+        let mut kv = KvStore::open(dir.path(), 4 * 1024 * 1024).unwrap();
+        kv.ensure_durable_root(EMPTY_ROOT).unwrap();
+        let mut cache = NodeCache::new(0);
+        let insert = |i| Op::Insert {
+            key: key_of(i),
+            value: val_of(i, 1),
+        };
+        let ops: Vec<Op> = (0..32).map(insert).collect();
+        apply_and_promote(&mut kv, &mut cache, &[ops]);
+        let (tip, _, _) = apply_and_promote(
+            &mut kv,
+            &mut cache,
+            &[if noop { vec![] } else { vec![insert(42)] }],
+        );
+        kv.retain_roots(&HashSet::from([tip])).unwrap();
+        kv.rewind_to_root(EMPTY_ROOT, None, None).unwrap();
+        kv.retain_roots(&HashSet::new()).unwrap();
+        assert!(kv.list_all_node_hashes().unwrap().is_empty());
+    }
+}
+
 #[test]
 fn dropped_side_root_preserves_nodes_shared_with_adopted_or_rewound_canonical_root() {
     let dir = TempDir::new("side-shared");
@@ -1160,7 +1377,7 @@ fn working_tree_parallel_batch_followed_by_incremental_apply_and_rollback() {
     let mut reference = Arena::new();
     assert_eq!(reference.apply_event(&seed_ops).unwrap(), base);
 
-    // Step 1: Large single event (>= 1,024 ops, transactional=false) triggers `try_apply_single_event_parallel`!
+    // Exercise both batch shapes with the same final state.
     let mut par_ops: Vec<Op> = (0..200).map(|i| Op::Delete { key: key_of(i) }).collect();
     for i in 1_000..2_200 {
         par_ops.push(Op::Insert {
@@ -1168,13 +1385,30 @@ fn working_tree_parallel_batch_followed_by_incremental_apply_and_rollback() {
             value: val_of(i, 1),
         });
     }
-    let exp_par = reference.apply_event(&par_ops).unwrap();
+    let mut events = vec![Vec::new()];
+    for chunk in par_ops.chunks(4) {
+        events.push(chunk.to_vec());
+    }
+    events.push(Vec::new());
+    let expected: Vec<_> = events
+        .iter()
+        .map(|ops| reference.apply_event(ops).unwrap())
+        .collect();
+    let exp_par = *expected.last().unwrap();
+    let mut single = WorkingTree::new(base);
+    assert_eq!(
+        single
+            .apply_events_kv(&[par_ops], &mut cache, &kv, false)
+            .unwrap()
+            .0,
+        vec![exp_par]
+    );
 
     let mut tree = WorkingTree::new(base);
     let (r_par, _, _) = tree
-        .apply_events_kv(&[par_ops], &mut cache, &kv, false)
+        .apply_events_kv(&events, &mut cache, &kv, false)
         .unwrap();
-    assert_eq!(r_par, vec![exp_par]);
+    assert_eq!(r_par, expected);
 
     // Step 2: Subsequent `ApplyIncremental` (transactional=true) that fails halfway must roll back cleanly!
     let failing_inc = vec![
@@ -1206,7 +1440,13 @@ fn working_tree_parallel_batch_followed_by_incremental_apply_and_rollback() {
     // Step 4: Promote and verify exact closure & GC!
     let (new_nodes, retired) = tree.into_delta().unwrap();
     let stats = kv
-        .promote_epoch(base, exp_inc, &new_nodes, &retired, 0)
+        .promote_epoch(
+            base,
+            exp_inc,
+            &new_nodes.iter().flatten().collect::<Vec<_>>(),
+            &retired,
+            0,
+        )
         .unwrap();
     assert_closure_intact(&kv, exp_inc);
     assert_closure_intact(&kv, base);

@@ -24,11 +24,7 @@ import {
   overlayNode,
   overlayOutput,
 } from "./ledger.js";
-import {
-  admitFromEmptyKv,
-  admitOffTipKv,
-  collectUnheldReachable,
-} from "./native-kv.admit.js";
+import { admitSnapshot, collectUnheldReachable } from "./native-kv.admit.js";
 import {
   acquireNativeKvLease,
   createNativeKvStorageHandle,
@@ -84,12 +80,12 @@ export const openNativeKvLedgerStore = (
           ? {}
           : { nodeCacheBytes: options.nodeCacheBytes }),
       });
-      const stats = await opened.storeStats();
-      if (stats.durableRoot === undefined) {
+      const root = await opened.durableRoot();
+      if (root === undefined) {
         await opened.setRoot(EMPTY_LEDGER_ROOT);
         durableRoot = EMPTY_LEDGER_ROOT;
       } else {
-        durableRoot = stats.durableRoot;
+        durableRoot = root;
       }
       client = opened;
       return opened;
@@ -307,29 +303,18 @@ export const openNativeKvLedgerStore = (
       lock(async () => {
         const kv = await ensureClient();
         await materializeStagedLocked();
-        if (durableRoot === EMPTY_LEDGER_ROOT && opts?.current !== false) {
-          const root = await admitFromEmptyKv(
-            kv,
-            entries,
-            expectedRoot,
-            manageOutputs,
-          );
-          durableRoot = root;
-          return new NativeKvLedger(root, undefined);
-        }
-        const res = await admitOffTipKv({
+        const moveMarker = opts?.current ?? durableRoot === EMPTY_LEDGER_ROOT;
+        await admitSnapshot({
           kv,
-          engine: ensureFallbackEngine(),
+          engine: lazyEngine,
           entries,
           expectedRoot,
           durableRoot,
-          moveMarker: opts?.current === true,
+          moveMarker,
           manageOutputs,
-          readStoredNodes,
-          readStoredOutputs,
         });
-        durableRoot = res.durableRoot;
-        return new NativeKvLedger(res.root, undefined);
+        if (moveMarker) durableRoot = expectedRoot;
+        return new NativeKvLedger(expectedRoot, undefined);
       }),
 
     persist: async (ledger, opts) => {
@@ -366,7 +351,10 @@ export const openNativeKvLedgerStore = (
           durableRoot = staged.candidateRoot;
           return;
         }
-        if (ledger instanceof NativeKvLedger && ledger.staged !== undefined) {
+        if (
+          (moveMarker && durableRoot !== ledger.root) ||
+          (ledger instanceof NativeKvLedger && ledger.staged !== undefined)
+        ) {
           await materializeStagedLocked();
         }
         if (
@@ -374,7 +362,11 @@ export const openNativeKvLedgerStore = (
           (await kv.hasRoot(ledger.root))
         ) {
           if (moveMarker && durableRoot !== ledger.root) {
-            await kv.rewindToRoot({ targetRoot: ledger.root });
+            await kv.adoptRoot({
+              root: ledger.root,
+              nodes: new Map(),
+              moveMarker: true,
+            });
             durableRoot = ledger.root;
           }
           return;
@@ -398,7 +390,7 @@ export const openNativeKvLedgerStore = (
         await materializeStagedLocked();
         if (root === EMPTY_LEDGER_ROOT || (await kv.hasRoot(root))) {
           if (durableRoot !== root) {
-            await kv.rewindToRoot({ targetRoot: root });
+            await kv.adoptRoot({ root, nodes: new Map(), moveMarker: true });
             durableRoot = root;
           }
           return;
@@ -422,16 +414,12 @@ export const openNativeKvLedgerStore = (
         const kv = await ensureClient();
         await materializeStagedLocked();
         if (durableRoot !== EMPTY_LEDGER_ROOT && !requested.has(durableRoot)) {
-          let newTip: NodeHash = EMPTY_LEDGER_ROOT;
-          for (const candidate of requested) {
-            if (
-              candidate !== EMPTY_LEDGER_ROOT &&
-              (await kv.hasRoot(candidate))
-            ) {
-              newTip = candidate;
-              break;
-            }
-          }
+          // A canonical rewind discards newer roots. Use the owner's epoch
+          // order, independent of the caller's order and any pinned side roots.
+          const newTip =
+            (await kv.listRetainedRoots()).find((root) =>
+              requested.has(root),
+            ) ?? EMPTY_LEDGER_ROOT;
           await kv.rewindToRoot({ targetRoot: newTip });
           durableRoot = newTip;
         }

@@ -4,6 +4,7 @@ import {
   spawn,
 } from "node:child_process";
 import { createHash, timingSafeEqual } from "node:crypto";
+import { once } from "node:events";
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 
@@ -11,6 +12,7 @@ import { midgardBlake2b256 } from "@al-ft/midgard-core/codec/hash";
 
 import {
   encodeNativeMpfRpcFrame,
+  MIN_FRAME_BYTES,
   NativeMpfRpcFrameDecoder,
   toBufferView,
 } from "./codec.js";
@@ -196,6 +198,10 @@ export class NativeChildRpc {
     this.failureHandler = handler;
   }
 
+  public get maxPayloadBytes(): number {
+    return this.maxFrameBytes - MIN_FRAME_BYTES;
+  }
+
   public request(
     kind: NativeMpfRpcKind,
     payload: Uint8Array,
@@ -216,19 +222,41 @@ export class NativeChildRpc {
       }, timeoutMs);
       this.pending.set(requestId, { expected, resolve, reject, timer });
       try {
-        this.child.stdin.write(
-          encodeNativeMpfRpcFrame(
-            {
-              schema: NATIVE_MPF_RPC_SCHEMA,
-              kind,
-              requestId,
-              ownerEpoch: zeroEpoch ? ZERO_EPOCH : this.ownerEpoch,
-              payload,
-            },
-            midgardBlake2b256,
-            this.maxFrameBytes,
-          ),
-        );
+        const send = (part: NativeMpfRpcKind, bytes: Uint8Array) =>
+          this.child.stdin.write(
+            encodeNativeMpfRpcFrame(
+              {
+                schema: NATIVE_MPF_RPC_SCHEMA,
+                kind: part,
+                requestId,
+                ownerEpoch: zeroEpoch ? ZERO_EPOCH : this.ownerEpoch,
+                payload: bytes,
+              },
+              midgardBlake2b256,
+              this.maxFrameBytes,
+            ),
+          );
+        // One request and one reply. Enqueue all parts synchronously so another
+        // caller cannot interleave a write before the final AdoptRoot frame.
+        if (
+          kind === NativeMpfRpcKind.AdoptRoot &&
+          payload.byteLength > this.maxPayloadBytes
+        ) {
+          const size = Math.min(
+            this.maxPayloadBytes,
+            NATIVE_MPF_OWNER_DEFAULT_CAPS.maxChunkBytes,
+          );
+          if (
+            size <= 0 ||
+            payload.byteLength > NATIVE_MPF_OWNER_DEFAULT_CAPS.maxGeneratedBytes
+          )
+            throw new Error("Native MPF adoption exceeds owner limits");
+          while (payload.byteLength > size) {
+            send(NativeMpfRpcKind.AdoptRootChunk, payload.subarray(0, size));
+            payload = payload.subarray(size);
+          }
+        }
+        send(kind, payload);
       } catch (error) {
         clearTimeout(timer);
         this.pending.delete(requestId);
@@ -395,6 +423,11 @@ export class NativeChildRpc {
     );
     this.closed = true;
     this.child.stdin.end();
+    // ShutdownAck precedes the final flush and release of the database lock.
+    if (this.child.exitCode === null && this.child.signalCode === null) {
+      this.child.ref();
+      await once(this.child, "exit");
+    }
   }
 }
 

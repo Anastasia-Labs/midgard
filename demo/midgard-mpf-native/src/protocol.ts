@@ -77,6 +77,7 @@ export const enum NativeMpfRpcKind {
   UtxoResult = 46,
   MetaOp = 47,
   MetaResult = 48,
+  AdoptRootChunk = 49,
 }
 
 export type NativeMpfRpcFrame = {

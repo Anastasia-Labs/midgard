@@ -5,9 +5,9 @@ use fjall::PersistMode;
 
 use super::{
     codec::*, decode_root_value, encode_epoch_value, encode_root_value, fjall_err, EpochEntry,
-    KvStore, PruneStats, RetainStats, RootEntry, EPOCH_KIND_ADOPTED, EPOCH_KIND_PROMOTED,
-    EPOCH_KIND_REWIND, HASH_CHUNK_LEN, META_DURABLE_ROOT, META_MIN_RETAINED_EPOCH, META_NEXT_EPOCH,
-    META_RECOVERY_PREFIX, META_TIP_EPOCH, ROOT_FLAG_CANONICAL, ROOT_FLAG_SIDE,
+    KvStore, PruneStats, RetainStats, RootEntry, EPOCH_KIND_ADOPTED, EPOCH_KIND_REWIND,
+    META_DURABLE_ROOT, META_MIN_RETAINED_EPOCH, META_NEXT_EPOCH, META_RECOVERY_PREFIX,
+    META_TIP_EPOCH, ROOT_FLAG_CANONICAL, ROOT_FLAG_STAGED,
 };
 use crate::{hashing::path_nibbles, Hash, Node, EMPTY_ROOT};
 
@@ -31,7 +31,13 @@ impl KvStore {
             if !reachable.insert(hash) {
                 continue;
             }
-            if let Some(Node::Branch { children, .. }) = self.get_node(&hash)? {
+            let node = self.get_node(&hash)?.ok_or_else(|| {
+                format!(
+                    "LedgerNodeMissing: missing node {} under retained root",
+                    crate::hex(&hash)
+                )
+            })?;
+            if let Node::Branch { children, .. } = node {
                 for child in children.iter().flatten() {
                     if !reachable.contains(child) {
                         pending.push(*child);
@@ -92,7 +98,7 @@ impl KvStore {
 
     fn delete_nodes_batched(
         &self,
-        to_delete: &[Hash],
+        to_delete: &[(Hash, u64)],
         exact_surviving_roots: Option<&[Hash]>,
     ) -> Result<u64, String> {
         let track_utxos = self.has_utxos.load(Ordering::Relaxed);
@@ -100,7 +106,7 @@ impl KvStore {
         for chunk in to_delete.chunks(DELETE_BATCH_LIMIT) {
             let mut utxo_candidates: HashMap<Vec<u8>, u64> = HashMap::new();
             if track_utxos {
-                for hash in chunk {
+                for &(hash, retire_epoch) in chunk {
                     let Some(bytes) = self
                         .nodes
                         .get(hash.as_slice())
@@ -108,20 +114,20 @@ impl KvStore {
                     else {
                         continue;
                     };
-                    if let Some((leaf_epoch, key)) = decode_leaf_epoch_and_key(bytes.as_ref())? {
+                    if let Some((_, key)) = decode_leaf_epoch_and_key(bytes.as_ref())? {
                         utxo_candidates
                             .entry(key)
-                            .and_modify(|e| *e = (*e).max(leaf_epoch))
-                            .or_insert(leaf_epoch);
+                            .and_modify(|e| *e = (*e).max(retire_epoch))
+                            .or_insert(retire_epoch);
                     }
                 }
             }
 
             let mut batch = self.db.batch().durability(Some(PersistMode::SyncData));
-            for hash in chunk {
+            for (hash, _) in chunk {
                 batch.remove(&self.nodes, hash.as_slice());
             }
-            for (key, leaf_epoch) in utxo_candidates {
+            for (key, retired_at) in utxo_candidates {
                 let Some(raw) = self
                     .utxos
                     .get(key.as_slice())
@@ -130,7 +136,10 @@ impl KvStore {
                     continue;
                 };
                 let (utxo_epoch, payload) = decode_stored_utxo(raw.as_ref())?;
-                if leaf_epoch >= utxo_epoch {
+                // Re-inserting the same out-ref may refresh the output
+                // without changing its leaf. Only an output written at or
+                // after the leaf's retirement can belong to a later version.
+                if exact_surviving_roots.is_some() || utxo_epoch < retired_at {
                     match exact_surviving_roots {
                         None => {
                             batch.remove(&self.utxos, key.as_slice());
@@ -162,15 +171,8 @@ impl KvStore {
 
     /// Rewinds `durable_root` to any retained `target_root` (canonical or side).
     ///
-    /// Preserves resurrection safety across arbitrary nested rewinds:
-    /// - Walks orphaned epochs `> target_epoch` in ascending order, separating
-    ///   `live_before_target` (nodes retired after `target_epoch` that are live
-    ///   again in `target_root`) from `born_after_target` (nodes created after
-    ///   `target_epoch` that are disjoint from `target_root`).
-    /// - Deletes all orphaned epoch metadata `> target_epoch` and records
-    ///   `born_after_target` under a new monotonic `EPOCH_KIND_REWIND` tombstone
-    ///   so earlier retained roots `< target_epoch` remain 100% protected until
-    ///   `min_retained_epoch >= target_epoch`.
+    /// Remove orphaned root metadata now and defer reclamation to the
+    /// next prune. A rollback can reuse any node of an earlier snapshot.
     pub fn rewind_to_root(
         &mut self,
         target_root: Hash,
@@ -212,6 +214,12 @@ impl KvStore {
                 ));
             };
             let entry = decode_root_value(raw.as_ref())?;
+            if entry.flags == ROOT_FLAG_STAGED {
+                return Err(format!(
+                    "RootNotRetained: target root {} is not retained",
+                    crate::hex(&target_root)
+                ));
+            }
             if entry.flags & ROOT_FLAG_CANONICAL != 0 {
                 (entry.latest_epoch, false)
             } else {
@@ -225,18 +233,7 @@ impl KvStore {
             let next_epoch = new_epoch
                 .checked_add(1)
                 .ok_or_else(|| "KV epoch counter overflow".to_owned())?;
-            let (side_keys, side_hashes) = self.read_side_hashes(&target_root)?;
             let mut batch = self.db.batch().durability(Some(PersistMode::SyncData));
-            for key in side_keys {
-                batch.remove(&self.side_created, key);
-            }
-            for (chunk_idx, chunk) in side_hashes.chunks(HASH_CHUNK_LEN).enumerate() {
-                batch.insert(
-                    &self.created_by_epoch,
-                    encode_epoch_chunk_key(new_epoch, chunk_idx as u32),
-                    encode_hash_chunk(chunk),
-                );
-            }
             batch.insert(
                 &self.epochs,
                 encode_epoch_key(new_epoch),
@@ -271,48 +268,18 @@ impl KvStore {
 
         // Canonical rewind: walk all epochs strictly > target_epoch in ascending order.
         let all_epochs = self.read_all_epochs()?;
-        let mut live_before_target: HashSet<Hash> = HashSet::new();
-        let mut born_after_target: HashSet<Hash> = HashSet::new();
-        let mut orphaned_epoch_keys: Vec<[u8; 8]> = Vec::new();
-        let mut orphaned_created_keys: Vec<[u8; 12]> = Vec::new();
-        let mut orphaned_retired_keys: Vec<[u8; 12]> = Vec::new();
-        let mut orphaned_roots: HashSet<Hash> = HashSet::new();
-
+        let mut batch = self.db.batch().durability(Some(PersistMode::SyncData));
+        let mut orphaned_roots = HashSet::new();
         for (&epoch, entry) in all_epochs.range((target_epoch + 1)..) {
-            orphaned_epoch_keys.push(encode_epoch_key(epoch));
-            match entry.kind {
-                EPOCH_KIND_PROMOTED | EPOCH_KIND_ADOPTED => {
-                    let (ret_keys, ret_hashes) =
-                        self.read_epoch_hashes(&self.retired_by_epoch, epoch)?;
-                    orphaned_retired_keys.extend(ret_keys);
-                    for hash in ret_hashes {
-                        if !born_after_target.contains(&hash) {
-                            live_before_target.insert(hash);
-                        }
-                    }
-                    let (cre_keys, cre_hashes) =
-                        self.read_epoch_hashes(&self.created_by_epoch, epoch)?;
-                    orphaned_created_keys.extend(cre_keys);
-                    for hash in cre_hashes {
-                        if !live_before_target.contains(&hash) {
-                            born_after_target.insert(hash);
-                        }
-                    }
-                    if entry.root != EMPTY_ROOT {
-                        orphaned_roots.insert(entry.root);
-                    }
-                }
-                EPOCH_KIND_REWIND => {
-                    let (ret_keys, ret_hashes) =
-                        self.read_epoch_hashes(&self.retired_by_epoch, epoch)?;
-                    orphaned_retired_keys.extend(ret_keys);
-                    for hash in ret_hashes {
-                        if !live_before_target.contains(&hash) {
-                            born_after_target.insert(hash);
-                        }
-                    }
-                }
-                _ => {}
+            batch.remove(&self.epochs, encode_epoch_key(epoch));
+            for item in self.retired_by_epoch.prefix(encode_epoch_key(epoch)) {
+                let key = item
+                    .key()
+                    .map_err(|e| fjall_err("rewind retirement keys", e))?;
+                batch.remove(&self.retired_by_epoch, key);
+            }
+            if entry.kind != EPOCH_KIND_REWIND && entry.root != EMPTY_ROOT {
+                orphaned_roots.insert(entry.root);
             }
         }
 
@@ -325,16 +292,6 @@ impl KvStore {
         }
 
         let mut next_epoch = self.next_epoch;
-        let mut batch = self.db.batch().durability(Some(PersistMode::SyncData));
-        for key in orphaned_epoch_keys {
-            batch.remove(&self.epochs, key);
-        }
-        for key in orphaned_created_keys {
-            batch.remove(&self.created_by_epoch, key);
-        }
-        for key in orphaned_retired_keys {
-            batch.remove(&self.retired_by_epoch, key);
-        }
         for root in orphaned_roots {
             if root == target_root {
                 continue;
@@ -352,20 +309,11 @@ impl KvStore {
                 batch.remove(&self.roots, root.as_slice());
             }
         }
-        if !born_after_target.is_empty() {
+        if all_epochs.range((target_epoch + 1)..).next().is_some() {
             let rewind_epoch = next_epoch;
             next_epoch = rewind_epoch
                 .checked_add(1)
                 .ok_or_else(|| "KV epoch counter overflow".to_owned())?;
-            let mut born_vec: Vec<Hash> = born_after_target.into_iter().collect();
-            born_vec.sort_unstable();
-            for (chunk_idx, chunk) in born_vec.chunks(HASH_CHUNK_LEN).enumerate() {
-                batch.insert(
-                    &self.retired_by_epoch,
-                    encode_epoch_chunk_key(rewind_epoch, chunk_idx as u32),
-                    encode_hash_chunk(chunk),
-                );
-            }
             batch.insert(
                 &self.epochs,
                 encode_epoch_key(rewind_epoch),
@@ -390,9 +338,181 @@ impl KvStore {
         Ok(target_epoch)
     }
 
-    /// Epoch-watermark GC: drops every canonical epoch `< min_retained_epoch`
-    /// and deletes retired nodes whose `last_written_epoch < retire_epoch`
-    /// (preventing deletion of any resurrected content-addressed node).
+    /// Linear history has a retirement delta for each step. A rewind,
+    /// a removed interior epoch, a side fork or a snapshot jump can share
+    /// nodes without a matching delta. Only those cuts need a full walk.
+    fn prune(
+        &mut self,
+        min_epoch: u64,
+        requested: Option<&HashSet<Hash>>,
+    ) -> Result<(PruneStats, Vec<Hash>), String> {
+        let epochs = self.read_all_epochs()?;
+        let mut roots = HashMap::new();
+        for item in self.roots.iter() {
+            let (key, value) = item.into_inner().map_err(|e| fjall_err("prune roots", e))?;
+            let root: Hash = key.as_ref().try_into().map_err(|_| "Invalid root key")?;
+            roots.insert(root, decode_root_value(value.as_ref())?);
+        }
+        let mut missing = Vec::new();
+        if let Some(keep) = requested {
+            missing.extend(keep.iter().copied().filter(|r| {
+                *r != EMPTY_ROOT && roots.get(r).is_none_or(|e| e.flags == ROOT_FLAG_STAGED)
+            }));
+            missing.sort_unstable();
+        }
+        let mut survivors = Vec::new();
+        let mut dropped_roots = Vec::new();
+        let mut has_side = false;
+        let mut exact = false;
+        for (&root, entry) in &roots {
+            let canonical = entry.flags == ROOT_FLAG_CANONICAL;
+            let keep = entry.flags != ROOT_FLAG_STAGED
+                && (!canonical || entry.latest_epoch >= min_epoch)
+                && requested.is_none_or(|set| set.contains(&root));
+            if keep {
+                survivors.push(root);
+                has_side |= !canonical;
+            } else {
+                dropped_roots.push(root);
+                exact |= !canonical;
+            }
+        }
+
+        let mut batch = self.db.batch().durability(Some(PersistMode::SyncData));
+        let has_jump = epochs
+            .values()
+            .skip(1)
+            .any(|e| e.kind == EPOCH_KIND_ADOPTED);
+        // A surviving hash may carry the write epoch of a rolled-back
+        // promotion. Until the retention window passes that fork, a later
+        // prefix prune cannot use its timestamp to infer resurrection.
+        let rewind_target = epochs
+            .values()
+            .filter(|e| e.kind == EPOCH_KIND_REWIND)
+            .map(|e| e.rewind_target_epoch)
+            .max();
+        let mut first = None;
+        let mut gap = false;
+        let mut dropped = 0;
+        let mut retirements = Vec::new();
+        for (&epoch, entry) in &epochs {
+            if entry.kind == EPOCH_KIND_REWIND {
+                exact = true;
+                batch.remove(&self.epochs, encode_epoch_key(epoch));
+                continue;
+            }
+            let keep = epoch >= min_epoch
+                && requested.is_none_or(|set| {
+                    (entry.root == EMPTY_ROOT && self.tip_epoch == epoch)
+                        || (set.contains(&entry.root)
+                            && roots
+                                .get(&entry.root)
+                                .is_some_and(|e| e.latest_epoch == epoch))
+                });
+            if !keep {
+                dropped += 1;
+                gap |= first.is_some();
+                batch.remove(&self.epochs, encode_epoch_key(epoch));
+            } else if first.is_none() {
+                first = Some(epoch);
+            } else if gap || Some(epoch) == rewind_target {
+                // Mark the discontinuity for future prefix prunes.
+                exact = true;
+                batch.insert(
+                    &self.epochs,
+                    encode_epoch_key(epoch),
+                    encode_epoch_value(EpochEntry {
+                        kind: EPOCH_KIND_ADOPTED,
+                        ..*entry
+                    }),
+                );
+            } else {
+                continue;
+            }
+            if keep {
+                gap = false;
+            }
+            let (keys, hashes) = self.read_epoch_hashes(&self.retired_by_epoch, epoch)?;
+            for key in keys {
+                batch.remove(&self.retired_by_epoch, key);
+            }
+            if !exact && !hashes.is_empty() {
+                retirements.push((epoch, hashes));
+            }
+        }
+        // A later adoption can reuse a retired leaf without rewriting it.
+        exact |= gap
+            || ((dropped > 0 || !retirements.is_empty()) && (has_side || has_jump))
+            || (requested.is_some() && first.is_none());
+        let mut skipped_resurrected = 0u64;
+        let mut deleted_hashes = Vec::new();
+        if exact {
+            // A node can outlive its creation epoch through several overlapping
+            // roots. Compare against the actual stored keys, not a birth index.
+            let live = self.reachable_from_roots(&survivors)?;
+            for item in self.nodes.iter() {
+                let key = item.key().map_err(|e| fjall_err("prune node keys", e))?;
+                let hash: Hash = key.as_ref().try_into().map_err(|_| "Invalid node key")?;
+                if !live.contains(&hash) {
+                    deleted_hashes.push((hash, 0));
+                }
+            }
+        } else {
+            use rayon::prelude::*;
+            for (epoch, hashes) in retirements {
+                let check =
+                    |hash: &Hash| -> Result<Option<(Hash, u64)>, String> {
+                        let Some(bytes) = self
+                            .nodes
+                            .get(hash.as_slice())
+                            .map_err(|e| fjall_err("prune node header read", e))?
+                        else {
+                            return Ok(None);
+                        };
+                        Ok((read_last_written_epoch(bytes.as_ref())? < epoch)
+                            .then_some((*hash, epoch)))
+                    };
+                let candidates = if hashes.len() >= 256 {
+                    hashes
+                        .par_iter()
+                        .map(check)
+                        .collect::<Result<Vec<_>, _>>()?
+                } else {
+                    hashes.iter().map(check).collect::<Result<Vec<_>, _>>()?
+                };
+                skipped_resurrected += candidates.iter().filter(|h| h.is_none()).count() as u64;
+                deleted_hashes.extend(candidates.into_iter().flatten());
+            }
+            deleted_hashes.sort_unstable();
+            deleted_hashes.dedup();
+        }
+        for root in dropped_roots {
+            batch.remove(&self.roots, root.as_slice());
+        }
+        let watermark = if requested.is_some() {
+            first.unwrap_or(self.next_epoch)
+        } else {
+            min_epoch
+        };
+        let new_min = self.min_retained_epoch.max(watermark);
+        batch.insert(&self.meta, META_MIN_RETAINED_EPOCH, new_min.to_le_bytes());
+        batch.commit().map_err(|e| fjall_err("prune metadata", e))?;
+        self.min_retained_epoch = new_min;
+        // A crash during batched deletion may strand bytes, but must never
+        // leave a published root pointing at a partially deleted trie.
+        let deleted_nodes =
+            self.delete_nodes_batched(&deleted_hashes, exact.then_some(survivors.as_slice()))?;
+        Ok((
+            PruneStats {
+                deleted_nodes,
+                skipped_resurrected,
+                dropped_epochs: dropped,
+                deleted_hashes: deleted_hashes.into_iter().map(|(hash, _)| hash).collect(),
+            },
+            missing,
+        ))
+    }
+
     pub fn prune_before_epoch(&mut self, min_retained_epoch: u64) -> Result<PruneStats, String> {
         if self.tip_epoch > 0 && min_retained_epoch > self.tip_epoch {
             return Err(format!(
@@ -400,670 +520,15 @@ impl KvStore {
                 self.tip_epoch
             ));
         }
-
-        let all_epochs = self.read_all_epochs()?;
-        let mut side_roots: Vec<Hash> = Vec::new();
-        for item in self.roots.iter() {
-            let (k, v) = item
-                .into_inner()
-                .map_err(|e| fjall_err("prune iter roots", e))?;
-            if k.len() == 32 {
-                let entry = decode_root_value(v.as_ref())?;
-                if entry.flags == ROOT_FLAG_SIDE {
-                    side_roots.push(k.as_ref().try_into().unwrap());
-                }
-            }
-        }
-        let side_protected = if side_roots.is_empty() {
-            HashSet::new()
-        } else {
-            self.reachable_from_roots(&side_roots)?
-        };
-
-        let mut dropped_canonical_epochs: Vec<(u64, Hash)> = Vec::new();
-        let mut prunable_retire_epochs: Vec<(u64, bool)> = Vec::new(); // (epoch, is_rewind)
-        let mut kept_canonical_latest: HashMap<Hash, u64> = HashMap::new();
-
-        for (&epoch, entry) in &all_epochs {
-            if entry.kind == EPOCH_KIND_REWIND {
-                if entry.rewind_target_epoch <= min_retained_epoch {
-                    prunable_retire_epochs.push((epoch, true));
-                }
-            } else if epoch < min_retained_epoch {
-                dropped_canonical_epochs.push((epoch, entry.root));
-                prunable_retire_epochs.push((epoch, false));
-            } else {
-                if entry.root != EMPTY_ROOT {
-                    kept_canonical_latest.insert(entry.root, epoch);
-                }
-                if epoch == min_retained_epoch {
-                    prunable_retire_epochs.push((epoch, false));
-                }
-            }
-        }
-
-        // Check if any `EPOCH_KIND_ADOPTED` jump sits after a dropped/pruned epoch
-        // (including adopted roots above `min_retained_epoch`, since `adopt_root`
-        // reuses existing nodes without bumping `last_written_epoch`).
-        let has_adopted_discontinuity = all_epochs.iter().any(|(&ep, entry)| {
-            entry.kind == EPOCH_KIND_ADOPTED
-                && (dropped_canonical_epochs
-                    .iter()
-                    .any(|&(e_drop, _)| ep > e_drop)
-                    || prunable_retire_epochs.iter().any(|&(e_ret, _)| ep > e_ret))
-        });
-
-        let mut to_delete: HashSet<Hash> = HashSet::new();
-        let mut skipped_resurrected = 0u64;
-        let mut keys_to_remove_retired: Vec<[u8; 12]> = Vec::new();
-        let mut rewind_epochs_to_remove: Vec<[u8; 8]> = Vec::new();
-        let mut kept_side_tombstones: Vec<(u64, Vec<Hash>)> = Vec::new();
-
-        for (retire_epoch, is_rewind) in &prunable_retire_epochs {
-            let (keys, hashes) = self.read_epoch_hashes(&self.retired_by_epoch, *retire_epoch)?;
-            keys_to_remove_retired.extend(keys);
-            let mut deferred = Vec::new();
-            let mut candidates = Vec::with_capacity(hashes.len());
-            for hash in hashes {
-                if side_protected.contains(&hash) {
-                    deferred.push(hash);
-                    skipped_resurrected += 1;
-                } else {
-                    candidates.push(hash);
-                }
-            }
-            let retire_ep = *retire_epoch;
-            #[derive(Clone, Copy)]
-            enum PruneAction {
-                Delete,
-                Resurrected,
-                Absent,
-            }
-            let check_one = |hash: Hash| -> Result<(Hash, PruneAction), String> {
-                let Some(bytes) = self
-                    .nodes
-                    .get(hash.as_slice())
-                    .map_err(|e| fjall_err("prune node header read", e))?
-                else {
-                    return Ok((hash, PruneAction::Absent));
-                };
-                let last_written = read_last_written_epoch(bytes.as_ref())?;
-                if last_written < retire_ep {
-                    Ok((hash, PruneAction::Delete))
-                } else {
-                    Ok((hash, PruneAction::Resurrected))
-                }
-            };
-            let checks: Vec<(Hash, PruneAction)> = if candidates.len() >= 256 {
-                use rayon::prelude::*;
-                candidates
-                    .par_iter()
-                    .map(|&hash| check_one(hash))
-                    .collect::<Result<Vec<_>, String>>()?
-            } else {
-                candidates
-                    .iter()
-                    .map(|&hash| check_one(hash))
-                    .collect::<Result<Vec<_>, String>>()?
-            };
-            for (hash, action) in checks {
-                match action {
-                    PruneAction::Delete => {
-                        to_delete.insert(hash);
-                    }
-                    PruneAction::Resurrected => {
-                        skipped_resurrected += 1;
-                    }
-                    PruneAction::Absent => {}
-                }
-            }
-            if *is_rewind && deferred.is_empty() {
-                rewind_epochs_to_remove.push(encode_epoch_key(*retire_epoch));
-            }
-            if !deferred.is_empty() {
-                kept_side_tombstones.push((*retire_epoch, deferred));
-            }
-        }
-
-        // Collect created_by_epoch keys to delete for dropped epochs.
-        let mut keys_to_remove_created: Vec<[u8; 12]> = Vec::new();
-        let mut discontinuity_candidates: Vec<Hash> = Vec::new();
-        for &(epoch, _) in &dropped_canonical_epochs {
-            let (keys, hashes) = self.read_epoch_hashes(&self.created_by_epoch, epoch)?;
-            keys_to_remove_created.extend(keys);
-            if has_adopted_discontinuity {
-                discontinuity_candidates.extend(hashes);
-            }
-        }
-
-        let mut surviving_roots: Vec<Hash> = kept_canonical_latest.keys().copied().collect();
-        surviving_roots.extend(side_roots.iter().copied());
-        surviving_roots.sort_unstable();
-        surviving_roots.dedup();
-
-        if has_adopted_discontinuity
-            && (!discontinuity_candidates.is_empty() || !to_delete.is_empty())
-        {
-            let live_set = self.reachable_from_roots(&surviving_roots)?;
-            let before_len = to_delete.len();
-            to_delete.retain(|h| !live_set.contains(h));
-            skipped_resurrected += (before_len - to_delete.len()) as u64;
-            for hash in discontinuity_candidates {
-                if !live_set.contains(&hash) {
-                    to_delete.insert(hash);
-                }
-            }
-        }
-
-        let needs_exact_utxo_check = has_adopted_discontinuity
-            || !side_roots.is_empty()
-            || prunable_retire_epochs
-                .iter()
-                .any(|&(_, is_rewind)| is_rewind);
-        let mut delete_vec: Vec<Hash> = to_delete.into_iter().collect();
-        delete_vec.sort_unstable();
-        let deleted_nodes = self.delete_nodes_batched(
-            &delete_vec,
-            needs_exact_utxo_check.then_some(surviving_roots.as_slice()),
-        )?;
-
-        // Atomically commit metadata cleanup.
-        let new_min_retained = self.min_retained_epoch.max(min_retained_epoch);
-        let mut batch = self.db.batch().durability(Some(PersistMode::SyncData));
-        for &(epoch, root) in &dropped_canonical_epochs {
-            batch.remove(&self.epochs, encode_epoch_key(epoch));
-            if root != EMPTY_ROOT
-                && !kept_canonical_latest.contains_key(&root)
-                && !side_roots.contains(&root)
-            {
-                batch.remove(&self.roots, root.as_slice());
-            }
-        }
-        for key in rewind_epochs_to_remove {
-            batch.remove(&self.epochs, key);
-        }
-        for key in keys_to_remove_created {
-            batch.remove(&self.created_by_epoch, key);
-        }
-        for key in keys_to_remove_retired {
-            batch.remove(&self.retired_by_epoch, key);
-        }
-        for (epoch, deferred) in kept_side_tombstones {
-            for (chunk_idx, chunk) in deferred.chunks(HASH_CHUNK_LEN).enumerate() {
-                batch.insert(
-                    &self.retired_by_epoch,
-                    encode_epoch_chunk_key(epoch, chunk_idx as u32),
-                    encode_hash_chunk(chunk),
-                );
-            }
-        }
-        batch.insert(
-            &self.meta,
-            META_MIN_RETAINED_EPOCH,
-            new_min_retained.to_le_bytes(),
-        );
-        batch
-            .commit()
-            .map_err(|e| fjall_err("prune_before_epoch meta", e))?;
-        self.min_retained_epoch = new_min_retained;
-
-        Ok(PruneStats {
-            deleted_nodes,
-            skipped_resurrected,
-            dropped_epochs: dropped_canonical_epochs.len() as u64,
-            deleted_hashes: delete_vec,
-        })
+        self.prune(min_retained_epoch, None).map(|(stats, _)| stats)
     }
 
-    /// Retains exactly the intersection of currently retained roots with `keep`
-    /// (plus `EMPTY_ROOT`), deleting every unreferenced node across dropped
-    /// prefixes, interior holes, and dropped side roots.
     pub fn retain_roots(&mut self, keep: &HashSet<Hash>) -> Result<RetainStats, String> {
-        let mut current_roots: HashMap<Hash, RootEntry> = HashMap::new();
-        for item in self.roots.iter() {
-            let (k, v) = item
-                .into_inner()
-                .map_err(|e| fjall_err("retain iter roots", e))?;
-            if k.len() == 32 {
-                current_roots.insert(
-                    k.as_ref().try_into().unwrap(),
-                    decode_root_value(v.as_ref())?,
-                );
-            }
-        }
-
-        let mut not_retained: Vec<Hash> = keep
-            .iter()
-            .copied()
-            .filter(|r| *r != EMPTY_ROOT && !current_roots.contains_key(r))
-            .collect();
-        not_retained.sort_unstable();
-
-        let mut total_deleted = 0u64;
-        let mut deleted_hashes: Vec<Hash> = Vec::new();
-
-        // Step 1: Drop unkept side-branch roots and record their candidate nodes.
-        let mut dropped_side_roots: Vec<(Hash, u64)> = Vec::new();
-        let mut kept_side_roots: Vec<Hash> = Vec::new();
-        for (&root, entry) in &current_roots {
-            if entry.flags == ROOT_FLAG_SIDE {
-                if keep.contains(&root) {
-                    kept_side_roots.push(root);
-                } else {
-                    dropped_side_roots.push((root, entry.latest_epoch));
-                }
-            }
-        }
-
-        let mut side_delete_candidates: Vec<(Hash, u64)> = Vec::new();
-        let mut side_keys_to_remove: Vec<[u8; 36]> = Vec::new();
-        for &(root, side_epoch) in &dropped_side_roots {
-            let (keys, hashes) = self.read_side_hashes(&root)?;
-            side_keys_to_remove.extend(keys);
-            for hash in hashes {
-                side_delete_candidates.push((hash, side_epoch));
-            }
-        }
-        if !dropped_side_roots.is_empty() {
-            let mut batch = self.db.batch().durability(Some(PersistMode::SyncData));
-            for &(root, _) in &dropped_side_roots {
-                batch.remove(&self.roots, root.as_slice());
-            }
-            for key in side_keys_to_remove {
-                batch.remove(&self.side_created, key);
-            }
-            batch
-                .commit()
-                .map_err(|e| fjall_err("retain drop side roots", e))?;
-        }
-
-        // Step 2: Canonical prefix prune up to oldest kept canonical epoch.
-        let all_epochs = self.read_all_epochs()?;
-        let canonical_epochs: Vec<(u64, EpochEntry)> = all_epochs
-            .iter()
-            .filter(|(_, e)| e.kind != EPOCH_KIND_REWIND)
-            .map(|(&k, &v)| (k, v))
-            .collect();
-
-        // For each root hash that appears in canonical_epochs and is in `keep`,
-        // we only need to keep its latest canonical epoch (earlier duplicates
-        // can be dropped).
-        let mut latest_kept_epoch_by_root: HashMap<Hash, u64> = HashMap::new();
-        for &(epoch, entry) in &canonical_epochs {
-            if entry.root != EMPTY_ROOT && keep.contains(&entry.root) {
-                latest_kept_epoch_by_root.insert(entry.root, epoch);
-            }
-        }
-        let kept_epoch_ids: HashSet<u64> = latest_kept_epoch_by_root.values().copied().collect();
-
-        if let Some(&min_kept_epoch) = kept_epoch_ids.iter().min() {
-            let prune_stats = self.prune_before_epoch(min_kept_epoch)?;
-            total_deleted += prune_stats.deleted_nodes;
-            deleted_hashes.extend(prune_stats.deleted_hashes);
-        } else if !canonical_epochs.is_empty() {
-            // Every canonical root was dropped (e.g. only EMPTY_ROOT remains).
-            let max_epoch = canonical_epochs.last().unwrap().0;
-            let mut to_delete: HashSet<Hash> = HashSet::new();
-            let mut remove_epoch_keys = Vec::new();
-            let mut remove_created_keys = Vec::new();
-            let mut remove_retired_keys = Vec::new();
-            let side_protected = if kept_side_roots.is_empty() {
-                HashSet::new()
-            } else {
-                self.reachable_from_roots(&kept_side_roots)?
-            };
-            for (&epoch, _) in &all_epochs {
-                remove_epoch_keys.push(encode_epoch_key(epoch));
-                let (ck, ch) = self.read_epoch_hashes(&self.created_by_epoch, epoch)?;
-                remove_created_keys.extend(ck);
-                for h in ch {
-                    if !side_protected.contains(&h) {
-                        to_delete.insert(h);
-                    }
-                }
-                let (rk, rh) = self.read_epoch_hashes(&self.retired_by_epoch, epoch)?;
-                remove_retired_keys.extend(rk);
-                for h in rh {
-                    if !side_protected.contains(&h) {
-                        to_delete.insert(h);
-                    }
-                }
-            }
-            let mut del_vec: Vec<Hash> = to_delete.into_iter().collect();
-            del_vec.sort_unstable();
-            total_deleted += self.delete_nodes_batched(&del_vec, Some(&kept_side_roots))?;
-            deleted_hashes.extend(del_vec);
-            let mut batch = self.db.batch().durability(Some(PersistMode::SyncData));
-            for k in remove_epoch_keys {
-                batch.remove(&self.epochs, k);
-            }
-            for k in remove_created_keys {
-                batch.remove(&self.created_by_epoch, k);
-            }
-            for k in remove_retired_keys {
-                batch.remove(&self.retired_by_epoch, k);
-            }
-            for (_, entry) in &canonical_epochs {
-                if entry.root != EMPTY_ROOT && !kept_side_roots.contains(&entry.root) {
-                    batch.remove(&self.roots, entry.root.as_slice());
-                }
-            }
-            let new_min = self.min_retained_epoch.max(max_epoch + 1);
-            batch.insert(&self.meta, META_MIN_RETAINED_EPOCH, new_min.to_le_bytes());
-            batch
-                .commit()
-                .map_err(|e| fjall_err("retain drop all canonical", e))?;
-            self.min_retained_epoch = new_min;
-        }
-
-        // Step 3: Clean up any interior dropped canonical holes (e.g. E1 kept, E2 dropped, E3 kept).
-        let remaining_epochs = self.read_all_epochs()?;
-        let remaining_canonical: Vec<(u64, EpochEntry)> = remaining_epochs
-            .iter()
-            .filter(|(_, e)| e.kind != EPOCH_KIND_REWIND)
-            .map(|(&k, &v)| (k, v))
-            .collect();
-
-        let has_interior_drops = remaining_canonical
-            .iter()
-            .any(|(epoch, _)| !kept_epoch_ids.contains(epoch));
-
-        if has_interior_drops {
-            let (hole_deleted, hole_hashes) =
-                self.prune_interior_holes(&remaining_canonical, &kept_epoch_ids, &kept_side_roots)?;
-            total_deleted += hole_deleted;
-            deleted_hashes.extend(hole_hashes);
-        }
-
-        // Step 4: Clean up exclusively-created nodes from dropped side roots.
-        if !side_delete_candidates.is_empty() {
-            let mut remaining_roots: Vec<Hash> = self.list_retained_roots()?;
-            remaining_roots.retain(|r| *r != EMPTY_ROOT);
-            let mut to_delete: Vec<Hash> = Vec::new();
-            let mut ambiguous: Vec<Hash> = Vec::new();
-            for (hash, side_epoch) in side_delete_candidates {
-                let Some(bytes) = self
-                    .nodes
-                    .get(hash.as_slice())
-                    .map_err(|e| fjall_err("retain side node read", e))?
-                else {
-                    continue;
-                };
-                let last_written = read_last_written_epoch(bytes.as_ref())?;
-                if last_written == side_epoch {
-                    if remaining_roots.is_empty() {
-                        to_delete.push(hash);
-                    } else {
-                        ambiguous.push(hash);
-                    }
-                }
-            }
-            if !ambiguous.is_empty() {
-                let live = self.reachable_from_roots(&remaining_roots)?;
-                for hash in ambiguous {
-                    if !live.contains(&hash) {
-                        to_delete.push(hash);
-                    }
-                }
-            }
-            to_delete.sort_unstable();
-            to_delete.dedup();
-            total_deleted += self.delete_nodes_batched(&to_delete, Some(&remaining_roots))?;
-            deleted_hashes.extend(to_delete);
-        }
-
+        let (stats, not_retained) = self.prune(0, Some(keep))?;
         Ok(RetainStats {
             not_retained,
-            deleted_nodes: total_deleted,
-            deleted_hashes,
+            deleted_nodes: stats.deleted_nodes,
+            deleted_hashes: stats.deleted_hashes,
         })
-    }
-
-    fn prune_interior_holes(
-        &self,
-        remaining_canonical: &[(u64, EpochEntry)],
-        kept_epoch_ids: &HashSet<u64>,
-        kept_side_roots: &[Hash],
-    ) -> Result<(u64, Vec<Hash>), String> {
-        let side_protected = if kept_side_roots.is_empty() {
-            HashSet::new()
-        } else {
-            self.reachable_from_roots(kept_side_roots)?
-        };
-
-        let mut deleted_total = 0u64;
-        let mut deleted_hashes: Vec<Hash> = Vec::new();
-        let mut retired_before: HashSet<Hash> = HashSet::new();
-        let mut idx = 0usize;
-
-        while idx < remaining_canonical.len() {
-            let (epoch, entry) = remaining_canonical[idx];
-            if kept_epoch_ids.contains(&epoch) {
-                let (_, ret) = self.read_epoch_hashes(&self.retired_by_epoch, epoch)?;
-                retired_before.extend(ret);
-                idx += 1;
-                continue;
-            }
-            // Collect a contiguous run of dropped canonical epochs `remaining_canonical[idx..end]`.
-            let gap_start = idx;
-            while idx < remaining_canonical.len()
-                && !kept_epoch_ids.contains(&remaining_canonical[idx].0)
-            {
-                idx += 1;
-            }
-            let gap_end = idx;
-            let dropped_slice = &remaining_canonical[gap_start..gap_end];
-            let right_kept = remaining_canonical.get(gap_end).copied();
-
-            // Check if any epoch in the gap, `right_kept`, or any later surviving
-            // canonical epoch is `EPOCH_KIND_ADOPTED` (since `adopt_root` reuses
-            // existing nodes without bumping `last_written_epoch`).
-            let gap_has_adopted = dropped_slice
-                .iter()
-                .any(|(_, e)| e.kind == EPOCH_KIND_ADOPTED);
-            let has_adopted = remaining_canonical[gap_start..]
-                .iter()
-                .any(|(_, e)| e.kind == EPOCH_KIND_ADOPTED);
-
-            let mut first_created_in_gap: HashMap<Hash, u64> = HashMap::new();
-            let mut last_created_in_gap: HashMap<Hash, u64> = HashMap::new();
-            let mut first_retired_in_gap: HashMap<Hash, u64> = HashMap::new();
-            let mut last_retired_in_gap: HashMap<Hash, u64> = HashMap::new();
-            let mut created_in_dropped: HashSet<Hash> = HashSet::new();
-            let mut remove_epoch_keys: Vec<[u8; 8]> = Vec::new();
-            let mut remove_created_keys: Vec<[u8; 12]> = Vec::new();
-            let mut remove_retired_keys: Vec<[u8; 12]> = Vec::new();
-            let mut dropped_roots: Vec<Hash> = Vec::new();
-
-            for &(e_d, e_entry) in dropped_slice {
-                remove_epoch_keys.push(encode_epoch_key(e_d));
-                if e_entry.root != EMPTY_ROOT && !kept_side_roots.contains(&e_entry.root) {
-                    dropped_roots.push(e_entry.root);
-                }
-                let (ck, ch) = self.read_epoch_hashes(&self.created_by_epoch, e_d)?;
-                remove_created_keys.extend(ck);
-                for h in ch {
-                    created_in_dropped.insert(h);
-                    first_created_in_gap.entry(h).or_insert(e_d);
-                    last_created_in_gap.insert(h, e_d);
-                }
-                let (rk, rh) = self.read_epoch_hashes(&self.retired_by_epoch, e_d)?;
-                remove_retired_keys.extend(rk);
-                for h in rh {
-                    first_retired_in_gap.entry(h).or_insert(e_d);
-                    last_retired_in_gap.insert(h, e_d);
-                }
-            }
-
-            let mut right_created_keys = Vec::new();
-            let mut right_retired_keys = Vec::new();
-            if let Some((e_right, _)) = right_kept {
-                let (ck, ch) = self.read_epoch_hashes(&self.created_by_epoch, e_right)?;
-                right_created_keys = ck;
-                for h in ch {
-                    first_created_in_gap.entry(h).or_insert(e_right);
-                    last_created_in_gap.insert(h, e_right);
-                }
-                let (rk, rh) = self.read_epoch_hashes(&self.retired_by_epoch, e_right)?;
-                right_retired_keys = rk;
-                for h in rh {
-                    first_retired_in_gap.entry(h).or_insert(e_right);
-                    last_retired_in_gap.insert(h, e_right);
-                }
-            }
-
-            let is_live_at_left = |h: &Hash| -> bool {
-                match (first_retired_in_gap.get(h), first_created_in_gap.get(h)) {
-                    (Some(_), None) => true,
-                    (Some(&fr), Some(&fc)) => fr < fc,
-                    _ => false,
-                }
-            };
-            let is_live_at_right = |h: &Hash| -> bool {
-                match (last_created_in_gap.get(h), last_retired_in_gap.get(h)) {
-                    (Some(_), None) => true,
-                    (Some(&lc), Some(&lr)) => lc > lr,
-                    _ => false,
-                }
-            };
-
-            let mut surviving_roots: Vec<Hash> = remaining_canonical
-                .iter()
-                .filter(|(e, _)| kept_epoch_ids.contains(e))
-                .map(|(_, entry)| entry.root)
-                .filter(|r| *r != EMPTY_ROOT)
-                .collect();
-            surviving_roots.extend(kept_side_roots.iter().copied());
-            surviving_roots.sort_unstable();
-            surviving_roots.dedup();
-
-            let mut to_delete: HashSet<Hash> = HashSet::new();
-            if has_adopted || right_kept.is_none() {
-                // Rare discontinuity or dropped suffix: exact reachability against remaining kept roots.
-                let live_set = self.reachable_from_roots(&surviving_roots)?;
-                for &h in &created_in_dropped {
-                    if !live_set.contains(&h) {
-                        to_delete.insert(h);
-                    }
-                }
-            } else {
-                // Fast O(gap) interior hole deletion without full trie scan!
-                // A node can be deleted iff it was NOT live at `left_kept` (i.e. not
-                // retired before its first creation in the gap), NOT live at
-                // `right_kept`, NOT live in any earlier kept epoch (`retired_before`),
-                // NOT pinned by a kept side root, and NOT resurrected after the gap.
-                for &h in &created_in_dropped {
-                    if side_protected.contains(&h)
-                        || retired_before.contains(&h)
-                        || is_live_at_left(&h)
-                        || is_live_at_right(&h)
-                    {
-                        continue;
-                    }
-                    let Some(&e_c) = last_created_in_gap.get(&h) else {
-                        continue;
-                    };
-                    let Some(bytes) = self
-                        .nodes
-                        .get(h.as_slice())
-                        .map_err(|e| fjall_err("hole node read", e))?
-                    else {
-                        continue;
-                    };
-                    let last_written = read_last_written_epoch(bytes.as_ref())?;
-                    if last_written == e_c {
-                        to_delete.insert(h);
-                    }
-                }
-            }
-
-            let mut del_vec: Vec<Hash> = to_delete.iter().copied().collect();
-            del_vec.sort_unstable();
-            deleted_total += self.delete_nodes_batched(&del_vec, Some(&surviving_roots))?;
-            deleted_hashes.extend(del_vec);
-
-            // Merge surviving gap metadata into `right_kept` so future prunes & rewinds stay exact.
-            let mut batch = self.db.batch().durability(Some(PersistMode::SyncData));
-            for k in remove_epoch_keys {
-                batch.remove(&self.epochs, k);
-            }
-            for k in remove_created_keys {
-                batch.remove(&self.created_by_epoch, k);
-            }
-            for k in remove_retired_keys {
-                batch.remove(&self.retired_by_epoch, k);
-            }
-            for r in dropped_roots {
-                if !remaining_canonical
-                    .iter()
-                    .any(|(e, en)| kept_epoch_ids.contains(e) && en.root == r)
-                {
-                    batch.remove(&self.roots, r.as_slice());
-                }
-            }
-
-            if let Some((e_right, right_entry)) = right_kept {
-                if gap_has_adopted && right_entry.kind != EPOCH_KIND_ADOPTED {
-                    batch.insert(
-                        &self.epochs,
-                        encode_epoch_key(e_right),
-                        encode_epoch_value(EpochEntry {
-                            kind: EPOCH_KIND_ADOPTED,
-                            root: right_entry.root,
-                            rewind_target_epoch: 0,
-                        }),
-                    );
-                }
-                for k in right_created_keys {
-                    batch.remove(&self.created_by_epoch, k);
-                }
-                for k in right_retired_keys {
-                    batch.remove(&self.retired_by_epoch, k);
-                }
-                let mut all_touched: HashSet<Hash> =
-                    HashSet::with_capacity(first_created_in_gap.len() + first_retired_in_gap.len());
-                all_touched.extend(first_created_in_gap.keys().copied());
-                all_touched.extend(first_retired_in_gap.keys().copied());
-
-                let mut merged_created: Vec<Hash> = Vec::new();
-                let mut merged_retired: Vec<Hash> = Vec::new();
-                for h in all_touched {
-                    if to_delete.contains(&h) {
-                        continue;
-                    }
-                    let live_left = is_live_at_left(&h);
-                    let live_right = is_live_at_right(&h);
-                    if live_right && (has_adopted || !live_left) {
-                        merged_created.push(h);
-                    } else if !live_right {
-                        merged_retired.push(h);
-                    }
-                }
-                merged_created.sort_unstable();
-                for (chunk_idx, chunk) in merged_created.chunks(HASH_CHUNK_LEN).enumerate() {
-                    batch.insert(
-                        &self.created_by_epoch,
-                        encode_epoch_chunk_key(e_right, chunk_idx as u32),
-                        encode_hash_chunk(chunk),
-                    );
-                }
-
-                merged_retired.sort_unstable();
-                for (chunk_idx, chunk) in merged_retired.chunks(HASH_CHUNK_LEN).enumerate() {
-                    batch.insert(
-                        &self.retired_by_epoch,
-                        encode_epoch_chunk_key(e_right, chunk_idx as u32),
-                        encode_hash_chunk(chunk),
-                    );
-                }
-                retired_before.extend(merged_retired);
-            }
-            let _ = entry;
-            batch
-                .commit()
-                .map_err(|e| fjall_err("prune interior holes", e))?;
-        }
-
-        Ok((deleted_total, deleted_hashes))
     }
 }

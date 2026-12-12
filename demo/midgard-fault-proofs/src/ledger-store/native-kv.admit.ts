@@ -1,21 +1,20 @@
-import {
-  encodeNativeMpfEventLog,
-  type NativeKvClient,
-  type NativeMpfBatchEngine,
-  type NativeMpfGenerationHandle,
-  NativeMpfMutationRefused,
-} from "@al-ft/midgard-mpf-native";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
-import { type LedgerEntry, LedgerRootMismatchError } from "../ledger-at.js";
-import { snapshotBatches } from "./batches.js";
-import { EMPTY_LEDGER_ROOT, encodeStepOps } from "./engine.js";
-import {
-  LedgerNodeMissing,
-  LedgerOutputMissing,
-  LedgerSnapshotRefused,
-} from "./errors.js";
-import type { LedgerMutation } from "./ledger.js";
-import type { NodeHash, OutRefHex, StoredNode } from "./storage.js";
+import type { NativeKvClient } from "@al-ft/midgard-mpf-native";
+
+import type { LedgerEntry } from "../ledger-at.js";
+import { EMPTY_LEDGER_ROOT } from "./engine.js";
+import { LedgerNodeMissing, LedgerOutputMissing } from "./errors.js";
+import type { LedgerApplyEngine } from "./ledger.js";
+import type {
+  LedgerStorage,
+  NodeHash,
+  OutRefHex,
+  StoredNode,
+} from "./storage.js";
+import { createLedgerStore } from "./store.js";
 
 const READ_BATCH = 1024;
 
@@ -85,133 +84,90 @@ export const collectUnheldReachable = async (
   return { nodes, utxos };
 };
 
-export const admitFromEmptyKv = async (
+// Walk the verified trie in postorder. A page may refer only to nodes in
+// that page or earlier pages. The final page alone can publish the root.
+const copySnapshot = async (
   kv: NativeKvClient,
-  entries: Iterable<LedgerEntry> | AsyncIterable<LedgerEntry>,
-  expectedRoot: string,
+  source: LedgerStorage,
+  root: NodeHash,
+  moveMarker: boolean,
   manageOutputs: boolean,
-): Promise<NodeHash> => {
-  let handle: NativeMpfGenerationHandle | undefined;
-  let curRoot: NodeHash = EMPTY_LEDGER_ROOT;
-  const utxos: [Buffer, Buffer][] = [];
-  try {
-    for await (const batch of snapshotBatches(entries)) {
-      if (batch.entries.length > 0) {
-        const mutations: LedgerMutation[] = batch.entries.map((entry) => ({
-          type: "insert",
-          ...entry,
-        }));
-        const { eventOps, outputs } = encodeStepOps([mutations]);
-        handle ??= await kv.fork(EMPTY_LEDGER_ROOT);
-        const applied = await kv
-          .applyIncremental(handle, encodeNativeMpfEventLog(curRoot, eventOps))
-          .catch((error: unknown) => {
-            if (error instanceof NativeMpfMutationRefused) {
-              throw new LedgerSnapshotRefused(Buffer.from(error.keyHex, "hex"));
-            }
-            throw error;
-          });
-        curRoot = applied.candidateRoot;
-        if (manageOutputs) {
-          for (const [k, v] of outputs) {
-            utxos.push([Buffer.from(k, "hex"), v]);
-          }
-        }
-      }
-      if (batch.last && curRoot !== expectedRoot) {
-        throw new LedgerRootMismatchError(
-          "ledger snapshot",
-          expectedRoot,
-          curRoot,
-        );
+) => {
+  let nodes = new Map<NodeHash, StoredNode>();
+  const flush = async (staging: boolean) => {
+    const keys: OutRefHex[] = [];
+    if (manageOutputs) {
+      for (const node of nodes.values()) {
+        if (node.__kind === "Leaf") keys.push(node.key);
       }
     }
-    if (handle !== undefined && curRoot !== EMPTY_LEDGER_ROOT) {
-      if (manageOutputs && utxos.length > 0) await kv.putUtxos(utxos);
-      await kv.promoteEpoch(handle);
-      handle = undefined;
-    } else if (handle !== undefined) {
-      await kv.discard(handle).catch(() => undefined);
-      handle = undefined;
+    // An unchanged leaf keeps its original epoch. Rewriting its output
+    // alone would give that output a newer epoch and prevent reclamation.
+    const held = await kv.getUtxos(keys.map((key) => Buffer.from(key, "hex")));
+    const missing = keys.filter((_, i) => held[i] === undefined);
+    const outputs = await source.readOutputs(missing);
+    const utxos = missing.map((key, i) => {
+      const value = outputs[i];
+      if (value === undefined) throw new LedgerOutputMissing(key);
+      return [Buffer.from(key, "hex"), value] as const;
+    });
+    await kv.adoptRoot({
+      root,
+      nodes,
+      utxos,
+      staging,
+      moveMarker: !staging && moveMarker,
+    });
+    nodes = new Map();
+  };
+  const visit = async (hash: NodeHash): Promise<void> => {
+    const [node] = await source.readNodes([hash]);
+    if (node === undefined) throw new LedgerNodeMissing(hash);
+    if (node.__kind === "Branch") {
+      for (const child of node.children) if (child !== null) await visit(child);
     }
-    return curRoot;
-  } catch (error) {
-    if (handle !== undefined) {
-      await kv.discard(handle).catch(() => undefined);
-    }
-    throw error;
-  }
+    if (nodes.size === READ_BATCH) await flush(true);
+    nodes.set(hash, node);
+  };
+  await visit(root);
+  await flush(false);
 };
 
-export const admitOffTipKv = async (args: {
+export const admitSnapshot = async (args: {
   readonly kv: NativeKvClient;
-  readonly engine: NativeMpfBatchEngine;
+  readonly engine: LedgerApplyEngine;
   readonly entries: Iterable<LedgerEntry> | AsyncIterable<LedgerEntry>;
   readonly expectedRoot: string;
   readonly durableRoot: NodeHash;
   readonly moveMarker: boolean;
   readonly manageOutputs: boolean;
-  readonly readStoredNodes: (
-    hashes: readonly NodeHash[],
-  ) => Promise<(StoredNode | undefined)[]>;
-  readonly readStoredOutputs: (
-    outRefs: readonly OutRefHex[],
-  ) => Promise<(Buffer | undefined)[]>;
-}): Promise<{ readonly root: NodeHash; readonly durableRoot: NodeHash }> => {
-  const builtNodes = new Map<NodeHash, StoredNode>();
-  const builtOutputs = new Map<OutRefHex, Buffer>();
-  let curRoot: NodeHash = EMPTY_LEDGER_ROOT;
-  for await (const batch of snapshotBatches(args.entries)) {
-    if (batch.entries.length > 0) {
-      const mutations: LedgerMutation[] = batch.entries.map((entry) => ({
-        type: "insert",
-        ...entry,
-      }));
-      const { eventOps, outputs } = encodeStepOps([mutations]);
-      const res = await args.engine
-        .apply(curRoot, eventOps[0]!, async (hashes) =>
-          hashes.map((h) => builtNodes.get(h)),
-        )
-        .catch((error: unknown) => {
-          if (error instanceof NativeMpfMutationRefused) {
-            throw new LedgerSnapshotRefused(Buffer.from(error.keyHex, "hex"));
-          }
-          throw error;
-        });
-      curRoot = res.root;
-      for (const [h, n] of res.nodes) builtNodes.set(h, n);
-      for (const [k, v] of outputs) builtOutputs.set(k, v);
-    }
-    if (batch.last && curRoot !== args.expectedRoot) {
-      throw new LedgerRootMismatchError(
-        "ledger snapshot",
-        args.expectedRoot,
-        curRoot,
+}): Promise<void> => {
+  // Use the ledger store's bounded admission and duplicate checks. No bytes
+  // from an unchecked snapshot enter the live owner's output table.
+  const { openSqliteLedgerStorage } = await import("./sqlite.js");
+  const dir = await mkdtemp(join(tmpdir(), "midgard-snapshot-"));
+  try {
+    const scratch = openSqliteLedgerStorage(join(dir, "ledger.sqlite"));
+    try {
+      const { root } = await createLedgerStore(scratch, {
+        engine: args.engine,
+      }).admit(args.entries, args.expectedRoot);
+      if (root === EMPTY_LEDGER_ROOT || (await args.kv.hasRoot(root))) {
+        if (args.moveMarker && args.durableRoot !== root)
+          await args.kv.adoptRoot({ root, nodes: new Map(), moveMarker: true });
+        return;
+      }
+      await copySnapshot(
+        args.kv,
+        scratch,
+        root,
+        args.moveMarker,
+        args.manageOutputs,
       );
+    } finally {
+      scratch.close();
     }
+  } finally {
+    await rm(dir, { recursive: true, force: true });
   }
-  let nextDurable = args.durableRoot;
-  if (curRoot === EMPTY_LEDGER_ROOT || (await args.kv.hasRoot(curRoot))) {
-    if (args.moveMarker && nextDurable !== curRoot) {
-      await args.kv.rewindToRoot({ targetRoot: curRoot });
-      nextDurable = curRoot;
-    }
-  } else {
-    const { nodes, utxos } = await collectUnheldReachable(
-      curRoot,
-      args.readStoredNodes,
-      args.readStoredOutputs,
-      (h) => builtNodes.get(h),
-      (o) => builtOutputs.get(o),
-      args.manageOutputs,
-    );
-    await args.kv.adoptRoot({
-      root: curRoot,
-      nodes,
-      utxos,
-      moveMarker: args.moveMarker,
-    });
-    if (args.moveMarker) nextDurable = curRoot;
-  }
-  return { root: curRoot, durableRoot: nextDurable };
 };

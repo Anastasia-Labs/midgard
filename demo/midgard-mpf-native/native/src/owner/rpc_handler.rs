@@ -430,7 +430,8 @@ pub(super) fn handle_rpc_frame(
             if reader.remaining() != 0 {
                 return Err("Architecture G AdoptRoot has trailing bytes".to_owned());
             }
-            let assigned_epoch = owner.adopt_root(root, nodes, utxos, move_marker)?;
+            let assigned_epoch =
+                owner.adopt_root(root, nodes, utxos, move_marker, flags & 4 != 0)?;
             let mut payload = Vec::with_capacity(40);
             payload.extend_from_slice(&root);
             payload.extend_from_slice(&assigned_epoch.to_le_bytes());
@@ -602,6 +603,11 @@ pub(super) fn handle_rpc_frame(
                     }
                     out
                 }
+                6 if reader.remaining() == 0 => owner
+                    .kv_ref()?
+                    .durable_root()
+                    .map(Vec::from)
+                    .unwrap_or_default(),
                 _ => return Err(format!("Unknown Architecture G MetaOp sub-op {op}")),
             };
             send_rpc(

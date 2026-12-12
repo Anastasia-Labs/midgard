@@ -37,9 +37,7 @@ import { UPLCConst } from "../src/uplc-constant.js";
 import {
   Application,
   Builtin,
-  Delay,
   ErrorUPLC,
-  Force,
   Lambda,
   UPLCProgram,
   UPLCVar,
@@ -78,7 +76,7 @@ export const normRej = (r: RejectedTx) => ({
 export const flatProgramCbor = (program: UPLCProgram): Buffer =>
   encodeCbor(Buffer.from(encodeMidgardCekCardanoFlatProgram(program)));
 
-/** Runs `blake2b_256(serialiseData(ctx))` so any ScriptContext byte drift changes ExUnits. */
+/** Exercise context serialization and hashing in the cost differential. */
 export const ctxHashingProgram = (): Buffer =>
   flatProgramCbor(
     new UPLCProgram(
@@ -89,34 +87,6 @@ export const ctxHashingProgram = (): Buffer =>
           new Application(
             new Builtin(20), // blake2b_256
             new Application(new Builtin(51), new UPLCVar(0)), // serialiseData
-          ),
-        ),
-      ),
-    ),
-  );
-
-/** Asserts `serialiseData(ctx) === expectedCbor` (exact byte-for-byte ScriptContext check). */
-export const ctxAssertExactCborProgram = (expectedCbor: Buffer): Buffer =>
-  flatProgramCbor(
-    new UPLCProgram(
-      [1, 1, 0],
-      new Lambda(
-        new Force(
-          new Application(
-            new Application(
-              new Application(
-                new Force(new Builtin(26)), // ifThenElse
-                new Application(
-                  new Application(
-                    new Builtin(15), // equalsByteString
-                    new Application(new Builtin(51), new UPLCVar(0)),
-                  ),
-                  UPLCConst.byteString(expectedCbor),
-                ),
-              ),
-              new Delay(UPLCConst.unit),
-            ),
-            new Delay(new ErrorUPLC()),
           ),
         ),
       ),

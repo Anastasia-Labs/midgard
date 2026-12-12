@@ -338,12 +338,12 @@ impl RuntimeOwner {
         let stats = self.kv.as_mut().unwrap().promote_epoch(
             base_root,
             candidate,
-            &new_nodes,
+            &new_nodes.iter().flatten().collect::<Vec<_>>(),
             &retired_hashes,
             requested_epoch,
         )?;
 
-        self.cache.insert_many(new_nodes);
+        self.cache.insert_parts(new_nodes);
         self.marker = Some(candidate);
         self.generations.clear();
         self.cache.trim();
@@ -462,6 +462,7 @@ impl RuntimeOwner {
         nodes: Vec<Node>,
         utxos: Vec<(Vec<u8>, Vec<u8>)>,
         move_marker: bool,
+        staging: bool,
     ) -> Result<u64, String> {
         if move_marker && !self.generations.is_empty() {
             return Err(
@@ -470,7 +471,7 @@ impl RuntimeOwner {
         }
         let epoch = self
             .kv_mut()?
-            .adopt_root(root, &nodes, &utxos, move_marker)?;
+            .adopt_page(root, &nodes, &utxos, move_marker, staging)?;
         for node in nodes {
             self.cache.insert(node);
         }

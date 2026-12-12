@@ -1,62 +1,38 @@
-/**
- * Process-wide MPF configuration for scratch trie construction.
- */
-
-import { Effect } from "effect";
+import { Effect, FiberRef } from "effect";
 
 import { type NodeConfigDep } from "../services/index.js";
-import { type MpfError } from "./errors.js";
+import type { NativeMpfWorkerPortClient } from "../services/mpf-native-owner/client.js";
 
 export type MpfScratchBuild = "insert" | "fromlist";
-
-export type MpfPathHydrationMode = "whole_block" | "chunked" | "chunked_arena";
-
-export type MpfPathHydrationConfig = {
-  readonly mode: MpfPathHydrationMode;
-  readonly chunkOps: number;
-  readonly retainDepth: number;
+type ScratchOwner = Pick<NativeMpfWorkerPortClient, "buildScratchRoot">;
+type ScratchRuntime = {
+  readonly mode: MpfScratchBuild;
+  readonly owner?: ScratchOwner;
 };
 
-let configuredMpfScratchBuild: MpfScratchBuild = "fromlist";
-
-let configuredMpfPathHydration: MpfPathHydrationConfig = {
-  mode: "whole_block",
-  chunkOps: 512,
-  retainDepth: 2,
-};
-
+let defaultBuild: MpfScratchBuild = "fromlist";
 export const setMpfScratchBuild = (mode: MpfScratchBuild): void => {
-  configuredMpfScratchBuild = mode;
+  defaultBuild = mode;
 };
+export const getMpfScratchBuild = (): MpfScratchBuild => defaultBuild;
 
-export const getMpfScratchBuild = (): MpfScratchBuild =>
-  configuredMpfScratchBuild;
-
-export const configureMpfPathHydration = ({
-  mode,
-  chunkOps,
-  retainDepth,
-}: MpfPathHydrationConfig): void => {
-  if (!Number.isSafeInteger(chunkOps) || chunkOps <= 0) {
-    throw new Error("MPF hydration chunk ops must be a positive safe integer");
-  }
-  if (
-    !Number.isSafeInteger(retainDepth) ||
-    retainDepth < 0 ||
-    retainDepth > 8
-  ) {
-    throw new Error("MPF retained hydration depth must be between 0 and 8");
-  }
-  configuredMpfPathHydration = { mode, chunkOps, retainDepth };
-};
-
-export const getMpfPathHydrationConfig = (): MpfPathHydrationConfig => ({
-  ...configuredMpfPathHydration,
-});
+// A commit's parallel root builders share its port. Landing and replay can
+// run in the same process, including after that port has been closed.
+const commitRuntime = FiberRef.unsafeMake<ScratchRuntime | undefined>(
+  undefined,
+);
+export const currentScratchRuntime: Effect.Effect<ScratchRuntime> = Effect.map(
+  FiberRef.get(commitRuntime),
+  (runtime) => runtime ?? { mode: defaultBuild },
+);
 
 export const configureCommitMpfRuntime = (
   nodeConfig: Pick<NodeConfigDep, "MPF_SCRATCH_BUILD">,
-): Effect.Effect<void, MpfError> =>
-  Effect.sync(() => {
-    setMpfScratchBuild(nodeConfig.MPF_SCRATCH_BUILD);
-  });
+  owner: ScratchOwner,
+) =>
+  Effect.locallyScoped(
+    commitRuntime,
+    nodeConfig.MPF_SCRATCH_BUILD === "fromlist"
+      ? { mode: "fromlist", owner }
+      : { mode: "insert" },
+  );

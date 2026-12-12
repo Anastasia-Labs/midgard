@@ -32,14 +32,16 @@ keyspaces directly inside `architecture-g-owner` using `fjall` (pure Rust LSM):
 
 - `nodes`: raw 32-byte BLAKE2b hash → `[last_written_epoch:u64 LE | kind:u8 | packed_prefix | payload]`
 - `utxos`: raw out-ref bytes → raw output CBOR bytes
-- `roots`, `epochs`, `created_by_epoch`, `retired_by_epoch`, `side_created`, `meta`
+- `roots`, `epochs`, `retired_by_epoch`, `meta`
 
 `PromoteEpoch` atomically persists only newly created reachable nodes and records
 replaced nodes under a monotonic epoch ID in one synced `WriteBatch` (zero
-per-child refcounts). `PruneBeforeEpoch` and `RetainRoots` delete retired nodes
-only when `last_written_epoch < retire_epoch`, guaranteeing content-addressed
-node resurrection safety across epochs and arbitrary nested `RewindToRoot`
-rollbacks.
+per-child refcounts). On a linear prefix prune the owner deletes retired nodes
+only when `last_written_epoch < retire_epoch`. Rewinds, snapshot jumps, dropped
+side roots and holes in the retained history can leave a node shared without
+a matching retirement. Those cuts trace the surviving roots once and scan
+stored keys during collection. A rewind moves the marker immediately and
+leaves reclamation to the next collection.
 
 ## Owner node cache
 

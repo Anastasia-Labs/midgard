@@ -227,10 +227,16 @@ impl NodeCache {
         if nodes.is_empty() {
             return;
         }
-        if nodes.len() >= 512 {
+        self.insert_parts(vec![nodes]);
+    }
+
+    pub(crate) fn insert_parts(&mut self, parts: Vec<Vec<Node>>) {
+        let count = parts.iter().map(Vec::len).sum::<usize>();
+        if count >= 512 {
             use rayon::prelude::*;
-            let built: Vec<(Hash, CachedNode, usize)> = nodes
+            let built: Vec<(Hash, CachedNode, usize)> = parts
                 .into_par_iter()
+                .flatten()
                 .map(|node| {
                     let hash = node.hash();
                     let cached = CachedNode::from_node(node);
@@ -241,21 +247,21 @@ impl NodeCache {
             self.young.reserve(built.len());
             let has_old = !self.old.is_empty();
             for (hash, cached, bytes) in built {
-                if self.young.contains_key(&hash) {
+                let Entry::Vacant(slot) = self.young.entry(hash) else {
                     continue;
-                }
+                };
                 if has_old {
                     if let Some(old_node) = self.old.remove(&hash) {
                         self.old_bytes -= entry_bytes(&old_node);
                     }
                 }
                 self.young_bytes += bytes;
-                self.young.insert(hash, cached);
+                slot.insert(cached);
             }
             return;
         }
-        self.young.reserve(nodes.len());
-        for node in nodes {
+        self.young.reserve(count);
+        for node in parts.into_iter().flatten() {
             self.insert(node);
         }
     }

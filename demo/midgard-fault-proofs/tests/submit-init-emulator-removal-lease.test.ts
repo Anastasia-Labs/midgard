@@ -55,13 +55,13 @@ describe("fault-proof emulator integration", () => {
   it.each([
     // The first build's post-acquire refetch: the builder that acquired the
     // lease fails it.
-    { pass: "first", failStateQueueUtxosAtCall: 2, submitted: 0 },
+    { pass: "first", failRootRead: 2, submitted: 0 },
     // The second build's topology load, after the successor removal is
     // confirmed: the driver holding the lease fails it.
-    { pass: "second", failStateQueueUtxosAtCall: 3, submitted: 1 },
+    { pass: "second", failRootRead: 3, submitted: 1 },
   ])(
     "fails the held lease exactly once, and never releases it, when the $pass build of a non-tail removal throws",
-    async ({ failStateQueueUtxosAtCall, submitted }) => {
+    async ({ failRootRead, submitted }) => {
       const fixture = await buildProvedDoubleSpendFixture({
         successorCount: 1,
       });
@@ -70,14 +70,16 @@ describe("fault-proof emulator integration", () => {
       await expect(
         submitRemovalForFixture(fixture, {
           lucid: instrumentLucidForRemoval({
-            lucid: fixture.proverLucid,
-            contracts: fixture.contracts,
+            fixture,
             events,
-            failStateQueueUtxosAtCall,
+            failRootRead,
           }),
           stateQueueMutationLeaseCoordinator: coordinator,
         }),
-      ).rejects.toThrow("instrumented state-queue topology load failure");
+      ).rejects.toThrow("Failed to fetch state queue root UTxO");
+      expect(eventIndexes(events, "stateQueue.root")).toHaveLength(
+        failRootRead,
+      );
       expect(eventIndexes(events, "awaitTx")).toHaveLength(submitted);
       expect(calls.filter((call) => call === "acquire")).toHaveLength(1);
       expect(calls.filter((call) => call === "fail")).toHaveLength(1);
@@ -92,8 +94,7 @@ describe("fault-proof emulator integration", () => {
     const events: RemovalEvent[] = [];
     const removeResult = await submitRemovalForFixture(fixture, {
       lucid: instrumentLucidForRemoval({
-        lucid: fixture.proverLucid,
-        contracts: fixture.contracts,
+        fixture,
         events,
       }),
       stateQueueMutationLeaseCoordinator:
@@ -117,7 +118,7 @@ describe("fault-proof emulator integration", () => {
 
     // Initial load, post-acquire refetch, then one refetch after the first
     // peel is confirmed and before the second is built.
-    const stateQueueLoadIndexes = eventIndexes(events, "stateQueue.utxosAt");
+    const stateQueueLoadIndexes = eventIndexes(events, "stateQueue.root");
     const awaitTxIndexes = eventIndexes(events, "awaitTx");
     expect(stateQueueLoadIndexes).toHaveLength(3);
     expect(awaitTxIndexes).toHaveLength(2);
@@ -134,16 +135,15 @@ describe("fault-proof emulator integration", () => {
     await expect(
       submitRemovalForFixture(fixture, {
         lucid: instrumentLucidForRemoval({
-          lucid: fixture.proverLucid,
-          contracts: fixture.contracts,
+          fixture,
           events,
-          failStateQueueUtxosAtCall: 2,
+          failRootRead: 2,
         }),
         stateQueueMutationLeaseCoordinator:
           createLocalStateQueueMutationLeaseCoordinator(),
       }),
-    ).rejects.toThrow("instrumented state-queue topology load failure");
-    expect(eventIndexes(events, "stateQueue.utxosAt")).toHaveLength(2);
+    ).rejects.toThrow("Failed to fetch state queue root UTxO");
+    expect(eventIndexes(events, "stateQueue.root")).toHaveLength(2);
     expect(eventIndexes(events, "awaitTx")).toHaveLength(0);
     await expectStateQueueHeaderOrder({
       lucid: fixture.funderLucid,
@@ -174,8 +174,7 @@ describe("fault-proof emulator integration", () => {
     await expect(
       submitRemovalForFixture(fixture, {
         lucid: instrumentLucidForRemoval({
-          lucid: fixture.proverLucid,
-          contracts: fixture.contracts,
+          fixture,
           events,
           failSchedulerUtxosAtWithUnitCall: 2,
         }),
@@ -217,8 +216,7 @@ describe("fault-proof emulator integration", () => {
     const events: RemovalEvent[] = [];
     const removeResult = await submitRemovalForFixture(fixture, {
       lucid: instrumentLucidForRemoval({
-        lucid: fixture.proverLucid,
-        contracts: fixture.contracts,
+        fixture,
         events,
       }),
       stateQueueMutationLeaseCoordinator:
@@ -242,7 +240,7 @@ describe("fault-proof emulator integration", () => {
     // Initial load and post-acquire refetch before the first peel is built;
     // then each peel is confirmed before the next refetch, and the next peel
     // is built only after that refetch.
-    const stateQueueLoadIndexes = eventIndexes(events, "stateQueue.utxosAt");
+    const stateQueueLoadIndexes = eventIndexes(events, "stateQueue.root");
     const awaitTxIndexes = eventIndexes(events, "awaitTx");
     expect(stateQueueLoadIndexes).toHaveLength(4);
     expect(awaitTxIndexes).toHaveLength(3);

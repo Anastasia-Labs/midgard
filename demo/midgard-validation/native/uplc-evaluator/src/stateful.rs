@@ -159,30 +159,11 @@ pub struct PreparedPlutusTask {
     pub enforce_budget: bool,
 }
 
-/// Evaluates one `PreparedPlutusTask` directly in-process via the pinned PV11 UPLC CEK machine.
-pub fn execute_plutus_task(
+fn task_context(
     task: &PreparedPlutusTask,
     tx_id: [u8; 32],
     shared_tx_info: Option<&PlutusData>,
-) -> Result<ScriptExUnits, Rejection> {
-    if task.phase2_class != 0 {
-        return Err(Rejection::new(
-            tx_id,
-            RejectCode::PlutusScriptInvalid,
-            Some(format!(
-                "{} {}: UPLC PV11 phase-two class {}",
-                task.purpose_label,
-                hex::encode(task.script_hash),
-                task.phase2_class
-            )),
-            ConsensusPhase::Cek,
-            Some(RejectSubject::PlutusExecutionFailed {
-                purpose_kind: task.purpose_kind,
-                purpose_index: task.purpose_index,
-            }),
-        ));
-    }
-
+) -> Result<Data, Rejection> {
     let tx_info_data = match shared_tx_info {
         Some(pd) => Data::from(pd),
         None => Data::decode_fragment(&task.tx_info_cbor).map_err(|e| {
@@ -217,7 +198,37 @@ pub fn execute_plutus_task(
         )
     })?;
 
-    let context = Data::constr(0, vec![tx_info_data, redeemer_data, script_info_data]);
+    Ok(Data::constr(
+        0,
+        vec![tx_info_data, redeemer_data, script_info_data],
+    ))
+}
+
+/// Evaluates one `PreparedPlutusTask` directly in-process via the pinned PV11 UPLC CEK machine.
+pub fn execute_plutus_task(
+    task: &PreparedPlutusTask,
+    tx_id: [u8; 32],
+    shared_tx_info: Option<&PlutusData>,
+) -> Result<ScriptExUnits, Rejection> {
+    if task.phase2_class != 0 {
+        return Err(Rejection::new(
+            tx_id,
+            RejectCode::PlutusScriptInvalid,
+            Some(format!(
+                "{} {}: UPLC PV11 phase-two class {}",
+                task.purpose_label,
+                hex::encode(task.script_hash),
+                task.phase2_class
+            )),
+            ConsensusPhase::Cek,
+            Some(RejectSubject::PlutusExecutionFailed {
+                purpose_kind: task.purpose_kind,
+                purpose_index: task.purpose_index,
+            }),
+        ));
+    }
+
+    let context = task_context(task, tx_id, shared_tx_info)?;
     let (budget_cpu, budget_mem) = if task.enforce_budget {
         (task.declared_cpu, task.declared_mem)
     } else {
@@ -1643,4 +1654,68 @@ pub fn pack_stateful_batch_result(res: &StatefulBatchResult, include_deltas: boo
     }
 
     out
+}
+
+// The TypeScript differential pins the same transactions, input snapshot
+// and SHA-256 digests. A same-sized context change need not affect ExUnits.
+#[test]
+fn script_context_bytes_match_typescript() {
+    use crate::{stateless::validate_phase_a_single, tx_v1::SourceKind};
+    use sha2::{Digest, Sha256};
+    let mut cases = include_str!("context-cases.txt").split("\n\n");
+    let pair = |line: &str| {
+        let (key, value) = line.split_once(' ').unwrap();
+        (hex::decode(key).unwrap(), hex::decode(value).unwrap())
+    };
+    let txs = cases.next().unwrap().lines().map(pair);
+    let utxos: AHashMap<_, _> = cases
+        .next()
+        .unwrap()
+        .lines()
+        .map(pair)
+        .map(|(key, output)| (key, UtxoEntry::Raw(output.into())))
+        .collect();
+    let params = StatefulParams {
+        now_cardano_slot_no: 100,
+        l1_slot_config: L1SlotConfig {
+            zero_time: 1_655_769_600_000,
+            zero_slot: 86_400,
+            slot_length: 1000,
+        },
+        ..Default::default()
+    };
+    let mut actual = Vec::new();
+    for (i, (id, cbor)) in txs.enumerate() {
+        let input = StatelessTxInput {
+            source_kind: SourceKind::Normal,
+            expected_tx_id: Some(id.try_into().unwrap()),
+            expected_l2_source_value: None,
+            tx_cbor: &cbor,
+        };
+        let tx = validate_phase_a_single(
+            input,
+            StatelessParams {
+                expected_network_id: 0,
+                min_fee_a: 0,
+                min_fee_b: 0,
+                skip_consensus_check: false,
+            },
+        )
+        .unwrap()
+        .ledger_tx;
+        let prepared = prepare_tx_stateful(
+            i,
+            &tx,
+            |key| utxos.get(key.as_slice()).cloned(),
+            |_| false,
+            params,
+        )
+        .unwrap();
+        for task in &prepared.plutus_tasks {
+            let context = task_context(task, tx.tx_id, None).unwrap();
+            let bytes = context.encode_fragment().unwrap();
+            actual.push(hex::encode(Sha256::digest(bytes)));
+        }
+    }
+    assert_eq!(actual, cases.next().unwrap().lines().collect::<Vec<_>>());
 }

@@ -222,13 +222,6 @@ pub(crate) fn encode_epoch_chunk_key(epoch: u64, chunk_idx: u32) -> [u8; 12] {
     key
 }
 
-pub(crate) fn encode_side_chunk_key(root: &Hash, chunk_idx: u32) -> [u8; 36] {
-    let mut key = [0u8; 36];
-    key[0..32].copy_from_slice(root);
-    key[32..36].copy_from_slice(&chunk_idx.to_be_bytes());
-    key
-}
-
 pub(crate) fn encode_hash_chunk(hashes: &[Hash]) -> Vec<u8> {
     let mut out = Vec::with_capacity(hashes.len() * 32);
     for hash in hashes {

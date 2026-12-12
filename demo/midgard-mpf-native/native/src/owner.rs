@@ -44,6 +44,28 @@ pub(super) fn rss_and_hwm_kib() -> (u64, u64) {
     (rss, hwm)
 }
 
+// Reassemble one authenticated request before dispatch. No partial adoption
+// reaches the store, including when the caller disconnects between frames.
+fn read_adoption(reader: &mut impl Read, mut request: RpcFrame) -> Result<RpcFrame, String> {
+    // Same generation byte budget as the native client.
+    const MAX_GENERATED_BYTES: usize = 1024 * 1024 * 1024;
+    loop {
+        let next = read_frame(reader)?.ok_or("Truncated MPF adoption")?;
+        if next.request_id != request.request_id
+            || next.owner_epoch != request.owner_epoch
+            || !matches!(next.kind, RpcKind::AdoptRootChunk | RpcKind::AdoptRoot)
+            || request.payload.len() + next.payload.len() > MAX_GENERATED_BYTES
+        {
+            return Err("Invalid MPF adoption continuation".into());
+        }
+        request.payload.extend_from_slice(&next.payload);
+        if next.kind == RpcKind::AdoptRoot {
+            request.kind = next.kind;
+            return Ok(request);
+        }
+    }
+}
+
 pub fn run_owner_rpc() -> Result<(), String> {
     run_owner_rpc_with_db(None)
 }
@@ -75,7 +97,15 @@ pub fn run_owner_rpc_with_db(db_path: Option<PathBuf>) -> Result<(), String> {
         } else if frame.owner_epoch != owner.epoch {
             return Err("Native MPF RPC owner epoch mismatch".to_owned());
         }
+        let frame = if frame.kind == RpcKind::AdoptRootChunk {
+            read_adoption(&mut reader, frame)?
+        } else {
+            frame
+        };
         let request_id = frame.request_id;
+        // Until HelloAck the client only knows the zero epoch. Report open
+        // errors on the request epoch so the caller sees the storage error.
+        let request_epoch = frame.owner_epoch;
         match handle_rpc_frame(&mut owner, &mut writer, frame) {
             Ok(true) => {}
             Ok(false) => {
@@ -85,7 +115,7 @@ pub fn run_owner_rpc_with_db(db_path: Option<PathBuf>) -> Result<(), String> {
             Err(error) => {
                 send_rpc(
                     &mut writer,
-                    owner.epoch,
+                    request_epoch,
                     request_id,
                     RpcKind::Error,
                     error.as_bytes().to_vec(),
