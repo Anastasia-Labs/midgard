@@ -14,8 +14,6 @@ export type MpfStoredValue = string | Record<string, unknown>;
 
 export type MpfSerializableValue = { readonly serialise: () => MpfStoredValue };
 
-export type MpfReadableValue = MpfStoredValue | MpfSerializableValue;
-
 export type UtxoPayloadEntry = {
   readonly outref: Buffer;
   readonly output: Buffer;

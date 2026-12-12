@@ -1,5 +1,3 @@
-import { Data as LucidData } from "@lucid-evolution/lucid";
-
 import { DepositsDB, WithdrawalsDB } from "../database/index.js";
 import {
   describeHeaderPlacement,
@@ -207,6 +205,3 @@ export const checkWithdrawals = (
     `${plural(ctx.l1.withdrawals.length, "L1 withdrawal order")} match SQL (payload and l2_value); ${plural(assigned, "SQL withdrawal")} with a header assignment point at on-chain or merged headers`,
   );
 };
-
-export const canonicalDataCbor = (hex: string, schema: unknown): string =>
-  LucidData.to(LucidData.from(hex, schema as never), schema as never);

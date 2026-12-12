@@ -55,7 +55,7 @@ proof coverage are separate assurance boundaries; see the current
 | --------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
 | Shared transition types and encodings         | [`transition-trace.ts`](../../midgard-sdk/src/transition-trace.ts)                                                                 |
 | Node root construction and consistency checks | [`mpf/transition-trace.ts`](../src/mpf/transition-trace.ts)                                                                        |
-| Producer payload assembly                     | [`da-payload.ts`](../src/workers/commit-block-header/da-payload.ts)                                                                |
+| Producer payload assembly                     | [`computeDaPayloadRoots`](../src/workers/commit-block-header/da-payload.compute-da-payload-roots.ts)                               |
 | Payload envelope                              | [`da-payload-envelope.ts`](../../midgard-core/src/da-payload-envelope.ts)                                                          |
 | Public retained-DA service                    | [`public-retained-da-runtime.ts`](../../da-committee-node/src/public-retained-da-runtime.ts)                                       |
 | SDK proof types and helpers                   | [`fraud-proof/transition-trace.ts`](../../midgard-sdk/src/fraud-proof/transition-trace.ts)                                         |

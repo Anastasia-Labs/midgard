@@ -258,9 +258,6 @@ importers:
       '@chainsafe/libp2p-yamux':
         specifier: 8.0.1
         version: 8.0.1
-      '@libp2p/peer-id':
-        specifier: 6.0.11
-        version: 6.0.11
       '@libp2p/ping':
         specifier: 3.1.7
         version: 3.1.7
@@ -273,12 +270,6 @@ importers:
       '@lucid-evolution/scalus-uplc':
         specifier: 0.2.2
         version: 0.2.2
-      '@multiformats/multiaddr':
-        specifier: 13.0.3
-        version: 13.0.3
-      '@noble/hashes':
-        specifier: ^2.0.1
-        version: 2.2.0
       effect:
         specifier: ^3.14.22
         version: 3.21.2
@@ -521,9 +512,6 @@ importers:
       effect:
         specifier: ^3.14.22
         version: 3.21.2
-      json-bigint:
-        specifier: npm:@cardanosolutions/json-bigint@1.1.0
-        version: '@cardanosolutions/json-bigint@1.1.0'
       libp2p:
         specifier: 3.3.4
         version: 3.3.4
@@ -540,9 +528,6 @@ importers:
       '@effect/vitest':
         specifier: ^0.22.0
         version: 0.22.5(effect@3.21.2)(vitest@5.0.3(@opentelemetry/api@1.9.0)(@types/node@22.19.17)(vite@6.4.2(@types/node@22.19.17)(yaml@2.9.0)))
-      '@types/json-bigint':
-        specifier: 1.0.4
-        version: 1.0.4
       '@types/node':
         specifier: ^22.17.0
         version: 22.19.17
@@ -711,9 +696,6 @@ importers:
       effect:
         specifier: ^3.14.22
         version: 3.21.2
-      json-bigint:
-        specifier: npm:@cardanosolutions/json-bigint@1.1.0
-        version: '@cardanosolutions/json-bigint@1.1.0'
     devDependencies:
       '@al-ft/midgard-test-support':
         specifier: workspace:*
@@ -724,9 +706,6 @@ importers:
       '@lucid-evolution/uplc':
         specifier: 0.5.3
         version: 0.5.3
-      '@types/json-bigint':
-        specifier: 1.0.4
-        version: 1.0.4
       '@types/node':
         specifier: ^22.17.0
         version: 22.19.17
@@ -788,24 +767,6 @@ importers:
       typescript:
         specifier: ^5.7.3
         version: 5.7.3
-      vitest:
-        specifier: ^5.0.3
-        version: 5.0.3(@opentelemetry/api@1.9.0)(@types/node@22.19.17)(vite@6.4.2(@types/node@22.19.17)(yaml@2.9.0))
-
-  midgard-mempool-native:
-    devDependencies:
-      '@types/node':
-        specifier: ^22.17.0
-        version: 22.19.17
-      rimraf:
-        specifier: ^6.0.1
-        version: 6.1.3
-      tsup:
-        specifier: ^8.4.0
-        version: 8.4.0(postcss@8.5.3)(supports-color@10.2.2)(typescript@5.8.3)(yaml@2.9.0)
-      typescript:
-        specifier: ^5.7.3
-        version: 5.8.3
       vitest:
         specifier: ^5.0.3
         version: 5.0.3(@opentelemetry/api@1.9.0)(@types/node@22.19.17)(vite@6.4.2(@types/node@22.19.17)(yaml@2.9.0))
@@ -948,9 +909,6 @@ importers:
       bip39:
         specifier: ^3.1.0
         version: 3.1.0
-      blake2b:
-        specifier: 2.1.4
-        version: 2.1.4(patch_hash=60bf56e2de63ded86d3f87168a61edeabc0fed189a9d3d020a4f334fd2bf2686)
       chalk:
         specifier: ^5.4.1
         version: 5.4.1
@@ -966,9 +924,6 @@ importers:
       json-bigint:
         specifier: npm:@cardanosolutions/json-bigint@1.1.0
         version: '@cardanosolutions/json-bigint@1.1.0'
-      level:
-        specifier: ^10.0.0
-        version: 10.0.0
       libp2p:
         specifier: 3.3.4
         version: 3.3.4
@@ -2322,10 +2277,6 @@ packages:
     resolution: {integrity: sha512-eUP/6pbXBkMbXFdx4IH2fVgvB7M0JvR7/lIL33zcs0IBcwjdzSSl31TOJsaCzmKSSDF9h8QYSOJux4Nd4YJqFg==}
     engines: {node: '>=12'}
 
-  abstract-level@3.1.1:
-    resolution: {integrity: sha512-CW2gKbJFTuX1feMvOrvsVMmijAOgI9kg2Ie9Dq3gOcMt/dVVoVmqNlLcEUCT13NxHFMEajcUcVBIplbyDroDiw==}
-    engines: {node: '>=18'}
-
   acorn-jsx@5.3.2:
     resolution: {integrity: sha512-rq9s+JNhf0IChjtDXxllJ7g41oZk5SlXtp0LHwyA5cejwn7vKmKp4pPri6YEePv2PU65sAsegbXtIinmDFDXgQ==}
     peerDependencies:
@@ -2479,9 +2430,6 @@ packages:
   browser-level@1.0.1:
     resolution: {integrity: sha512-XECYKJ+Dbzw0lbydyQuJzwNXtOpbMSq737qxJN11sIRTErOMShvDpbzTlgju7orJKvx4epULolZAuJGLzCmWRQ==}
 
-  browser-level@3.0.0:
-    resolution: {integrity: sha512-kGXtLh29jMwqKaskz5xeDLtCtN1KBz/DbQSqmvH7QdJiyGRC7RAM8PPg6gvUiNMa+wVnaxS9eSmEtP/f5ajOVw==}
-
   buffer@6.0.3:
     resolution: {integrity: sha512-FTiCpNxtwiZZHEZbcbTIcZjERVICn9yq/pDFkTl95/AxzD1naBctN7YO68riM/gLSDY7sdrMby8hofADYuuqOA==}
 
@@ -2537,10 +2485,6 @@ packages:
   classic-level@1.4.1:
     resolution: {integrity: sha512-qGx/KJl3bvtOHrGau2WklEZuXhS3zme+jf+fsu6Ej7W7IP/C49v7KNlWIsT1jZu0YnfzSIYDGcEWpCa1wKGWXQ==}
     engines: {node: '>=12'}
-
-  classic-level@3.0.0:
-    resolution: {integrity: sha512-yGy8j8LjPbN0Bh3+ygmyYvrmskVita92pD/zCoalfcC9XxZj6iDtZTAnz+ot7GG8p9KLTG+MZ84tSA4AhkgVZQ==}
-    engines: {node: '>=18'}
 
   color-convert@2.0.1:
     resolution: {integrity: sha512-RRECPsj7iu/xb5oKYcsFHSppFNnsj/52OVTRKb4zP5onXwVF3zVmmToNcOfGC+CRDpfK/U584fMg38ZHCaElKQ==}
@@ -2917,17 +2861,9 @@ packages:
     resolution: {integrity: sha512-PbXpve8rKeNcZ9C1mUicC9auIYFyGpkV9/i6g76tLgANwWhtG2v7I4xNBUlkn3lE2/dZF3Pi0ygYGtLc4RXXdA==}
     engines: {node: '>=12'}
 
-  level-supports@6.2.0:
-    resolution: {integrity: sha512-QNxVXP0IRnBmMsJIh+sb2kwNCYcKciQZJEt+L1hPCHrKNELllXhvrlClVHXBYZVT+a7aTSM6StgNXdAldoab3w==}
-    engines: {node: '>=16'}
-
   level-transcoder@1.0.1:
     resolution: {integrity: sha512-t7bFwFtsQeD8cl8NIoQ2iwxA0CL/9IFw7/9gAjOonH0PWTTiRfY7Hq+Ejbsxh86tXobDQ6IOiddjNYIfOBs06w==}
     engines: {node: '>=12'}
-
-  level@10.0.0:
-    resolution: {integrity: sha512-aZJvdfRr/f0VBbSRF5C81FHON47ZsC2TkGxbBezXpGGXAUEL/s6+GP73nnhAYRSCIqUNsmJjfeOF4lzRDKbUig==}
-    engines: {node: '>=18'}
 
   level@8.0.1:
     resolution: {integrity: sha512-oPBGkheysuw7DmzFQYyFe8NAia5jFLAgEnkgWnK3OXAuJr8qFT+xBQIwokAZPME2bhPFzS8hlYcL16m8UZrtwQ==}
@@ -2982,10 +2918,6 @@ packages:
 
   main-event@1.0.4:
     resolution: {integrity: sha512-sKazUjIy2Jalv5lkQ446iOcrx8Q7TkaCuk6xfnzg5uUqMusMLDMPmRDmSNE2kjSVpSTJo4j1bQZusS+Ib7Bvrg==}
-
-  maybe-combine-errors@1.0.0:
-    resolution: {integrity: sha512-eefp6IduNPT6fVdwPp+1NgD0PML1NU5P6j1Mj5nz1nidX8/sWY7119WL8vTAHgqfsY74TzW0w1XPgdYEKkGZ5A==}
-    engines: {node: '>=10'}
 
   merge2@1.4.1:
     resolution: {integrity: sha512-8q7VEgMJW4J8tcfVPy8g09NcQwZdbwFEqhe/WZkoIzjn/3TGDwtOCYtXGxA3O8tPzpczCCDgv+P2P5y00ZJOOg==}
@@ -4783,15 +4715,6 @@ snapshots:
       module-error: 1.0.2
       queue-microtask: 1.2.3
 
-  abstract-level@3.1.1:
-    dependencies:
-      buffer: 6.0.3
-      is-buffer: 2.0.5
-      level-supports: 6.2.0
-      level-transcoder: 1.0.1
-      maybe-combine-errors: 1.0.0
-      module-error: 1.0.2
-
   acorn-jsx@5.3.2(acorn@8.14.0):
     dependencies:
       acorn: 8.14.0
@@ -4938,10 +4861,6 @@ snapshots:
       module-error: 1.0.2
       run-parallel-limit: 1.1.0
 
-  browser-level@3.0.0:
-    dependencies:
-      abstract-level: 3.1.1
-
   buffer@6.0.3:
     dependencies:
       base64-js: 1.5.1
@@ -4995,13 +4914,6 @@ snapshots:
     dependencies:
       abstract-level: 1.0.4
       catering: 2.1.1
-      module-error: 1.0.2
-      napi-macros: 2.2.2
-      node-gyp-build: 4.8.4
-
-  classic-level@3.0.0:
-    dependencies:
-      abstract-level: 3.1.1
       module-error: 1.0.2
       napi-macros: 2.2.2
       node-gyp-build: 4.8.4
@@ -5415,18 +5327,10 @@ snapshots:
 
   level-supports@4.0.1: {}
 
-  level-supports@6.2.0: {}
-
   level-transcoder@1.0.1:
     dependencies:
       buffer: 6.0.3
       module-error: 1.0.2
-
-  level@10.0.0:
-    dependencies:
-      abstract-level: 3.1.1
-      browser-level: 3.0.0
-      classic-level: 3.0.0
 
   level@8.0.1:
     dependencies:
@@ -5500,8 +5404,6 @@ snapshots:
       '@jridgewell/sourcemap-codec': 1.6.0
 
   main-event@1.0.4: {}
-
-  maybe-combine-errors@1.0.0: {}
 
   merge2@1.4.1: {}
 

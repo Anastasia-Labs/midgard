@@ -83,7 +83,6 @@ export const kvProveWitness = rpcProveWitness;
 export const kvPromoteEpoch = rpcPromoteEpoch;
 export const kvRetainRoots = rpcRetainRoots;
 export const kvListRetainedRoots = rpcListRetainedRoots;
-export const kvAdoptRoot = rpcAdoptRoot;
 
 export const kvRewindToRoot = async (
   rpc: NativeChildRpc,

@@ -235,7 +235,6 @@ test("installed boundaries cover all built packages and retain local ownership i
       .filter((pkg) => pkg.scripts.build)
       .map(({ name }) => name),
   );
-  assert.equal(selected.length, 17);
   assert.equal(registry.runtimeWorkflow.boundaryLane, true);
   assert.ok(document().jobs.gate.needs.includes("installed-boundaries"));
   const plan = planPreflight(

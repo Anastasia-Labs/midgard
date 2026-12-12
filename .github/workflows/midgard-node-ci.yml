@@ -957,7 +957,7 @@ jobs:
           if-no-files-found: warn
 
   native-mpf:
-    name: Native MPF, validation and mempool
+    name: Native MPF and validation
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -971,7 +971,6 @@ jobs:
           workspaces: |
             demo/midgard-mpf-native/native
             demo/midgard-validation/native/uplc-evaluator
-            demo/midgard-mempool-native/native
       - name: Check and build native MPF owner
         env:
           RUSTUP_TOOLCHAIN: 1.94.1
@@ -984,15 +983,6 @@ jobs:
         run: |
           pnpm --dir demo/midgard-validation run native:uplc:check
           pnpm --dir demo/midgard-validation run native:uplc:build
-
-      - name: Build, typecheck and test native mempool
-        env:
-          RUSTUP_TOOLCHAIN: 1.94.1
-        run: |
-          pnpm --dir demo/midgard-mempool-native run native:test
-          pnpm --dir demo/midgard-mempool-native run build
-          pnpm --dir demo/midgard-mempool-native run typecheck
-          pnpm --dir demo/midgard-mempool-native test
 
   # Shared native MPF library, keyless replica library, and mg-node RPC/replica process.
   mg-node-and-replica:

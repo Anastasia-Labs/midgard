@@ -366,5 +366,3 @@ export const createLocalTxEvaluator = (options: EvaluateServiceOptions) => {
     },
   });
 };
-
-export type LocalTxEvaluator = ReturnType<typeof createLocalTxEvaluator>;

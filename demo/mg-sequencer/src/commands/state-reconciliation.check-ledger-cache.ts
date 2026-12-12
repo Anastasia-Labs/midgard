@@ -225,14 +225,6 @@ export const formatStateReconciliationReport = (
 export const outRefOf = (utxo: UTxO): string =>
   `${utxo.txHash}#${utxo.outputIndex.toString()}`;
 
-export const policyTokens = (utxo: UTxO, policyId: string) =>
-  Object.entries(utxo.assets)
-    .filter(([unit]) => unit !== "lovelace" && unit.startsWith(policyId))
-    .map(([unit, quantity]) => ({
-      assetName: unit.slice(policyId.length),
-      quantity: quantity.toString(),
-    }));
-
 export const depositPayloadOf = (
   entry: Omit<DepositsDB.Entry, DepositsDB.Columns.DEPOSIT_L1_TX_HASH>,
 ): DepositPayload => ({

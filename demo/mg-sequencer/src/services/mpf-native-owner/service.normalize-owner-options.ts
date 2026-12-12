@@ -13,7 +13,6 @@ import {
   parseNativeOwnerCgroupMemoryLimit,
   readCgroupMemoryBudget,
   resolveNativeMpfSequencerNodeCacheBytes,
-  type StoredNode,
 } from "@al-ft/midgard-mpf-native";
 
 import { positiveSafeInteger } from "../../artifact-schema.js";
@@ -39,8 +38,6 @@ export {
   parseNativeOwnerCgroupMemoryLimit,
   readCgroupMemoryBudget,
 };
-
-export type StoredValue = StoredNode | string;
 
 export type WorkerGenerationLease = {
   readonly port: MessagePort;
