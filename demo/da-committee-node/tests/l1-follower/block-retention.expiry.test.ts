@@ -1,7 +1,4 @@
-import {
-  DA_EXPIRY_MAX_PAGES_PER_STEP,
-  DA_L1_READ_PAGE_ROWS,
-} from "@al-ft/midgard-core/da-blob";
+import { DA_EXPIRY_MAX_BLOCKS_PER_STEP } from "@al-ft/midgard-core/da-blob";
 import * as SDKStateQueue from "@al-ft/midgard-sdk/state-queue";
 import { describe, expect, it } from "vitest";
 
@@ -155,9 +152,9 @@ describe("expiry", () => {
     expect(await member.block(behind!)).toBe("gone");
   });
 
-  it("deletes at most four pages of blocks past the horizon a step", async () => {
+  it("expires one bounded page of blocks per step", async () => {
     const member = await openRetentionChain({ periods: SHORT_PERIODS });
-    const most = DA_EXPIRY_MAX_PAGES_PER_STEP * DA_L1_READ_PAGE_ROWS;
+    const most = DA_EXPIRY_MAX_BLOCKS_PER_STEP;
     await member.insertBlocks(
       range(most + 1, (index) => index + 1),
       true,

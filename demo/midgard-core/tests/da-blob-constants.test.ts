@@ -109,7 +109,7 @@ describe("DA blob constants", () => {
       DA_MANIFEST_WINDOW_MS: 960_000,
       DA_WANTED_HEADERS_MAX: 1_024,
       DA_L1_READ_PAGE_ROWS: 1_024,
-      DA_EXPIRY_MAX_PAGES_PER_STEP: 4,
+      DA_EXPIRY_MAX_BLOCKS_PER_STEP: 32,
       DA_BACKFILL_MAX_IN_FLIGHT: 32,
     });
   });

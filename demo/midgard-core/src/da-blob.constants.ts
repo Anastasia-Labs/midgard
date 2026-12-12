@@ -114,10 +114,10 @@ export const DA_MANIFEST_WINDOW_MS = 960_000;
 /** Headers on the backfill wanted list; the landing comparison stops while
  * it is full. */
 export const DA_WANTED_HEADERS_MAX = 1_024;
-/** Queue rows one read takes, for the landing comparison and for expiry. */
+/** Rows per page for landing comparison and settlement. */
 export const DA_L1_READ_PAGE_ROWS = 1_024;
-/** Expiry pages one retention step takes. */
-export const DA_EXPIRY_MAX_PAGES_PER_STEP = 4;
+/** Cap expiry work under the block write lock so a backlog yields to signing. */
+export const DA_EXPIRY_MAX_BLOCKS_PER_STEP = 32;
 /** Wanted headers backfill fetches at once. */
 export const DA_BACKFILL_MAX_IN_FLIGHT = 32;
 

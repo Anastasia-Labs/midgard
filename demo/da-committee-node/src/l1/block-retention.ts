@@ -1,6 +1,6 @@
 import { RETENTION_MS_PER_DAY } from "@al-ft/midgard-core";
 import {
-  DA_EXPIRY_MAX_PAGES_PER_STEP,
+  DA_EXPIRY_MAX_BLOCKS_PER_STEP,
   DA_L1_READ_PAGE_ROWS,
 } from "@al-ft/midgard-core/da-blob";
 import type { DaBlobStore } from "@al-ft/midgard-da/blob-store";
@@ -156,11 +156,9 @@ const settle = async (
 };
 
 /**
- * Deletes the oldest blocks past the horizon, at most
- * `DA_EXPIRY_MAX_PAGES_PER_STEP` pages, up to the first one a queue row
- * keeps, where it stops until the next step: the queue is merged oldest
- * first, so the blocks behind it are not due either. Settling has run, so
- * every block it reads has landed. Returns how many blocks it deleted.
+ * Expire one bounded page per transaction. Checking shared blobs and
+ * unlinking files holds the write lock signing needs. The first block
+ * the queue still references stops expiry, since it merges oldest first.
  */
 const expire = async (
   tx: SqlTx,
@@ -168,24 +166,17 @@ const expire = async (
   lastSlot: number,
   remove: (headerHashes: readonly Buffer[]) => Promise<number>,
 ): Promise<number> => {
-  let deleted = 0;
-  for (let pages = 0; pages < DA_EXPIRY_MAX_PAGES_PER_STEP; pages += 1) {
-    const page = (
-      await tx.query(EXPIRY_PAGE, [
-        boundarySlot,
-        lastSlot,
-        DA_L1_READ_PAGE_ROWS,
-      ])
-    ).map((row) => ({
-      headerHash: bytes(row.header_hash),
-      kept: flag(row.kept),
-    }));
-    const firstKept = page.findIndex((row) => row.kept);
-    const due = firstKept === -1 ? page : page.slice(0, firstKept);
-    deleted += await remove(due.map((row) => row.headerHash));
-    if (firstKept !== -1 || page.length < DA_L1_READ_PAGE_ROWS) break;
+  const rows = await tx.query(EXPIRY_PAGE, [
+    boundarySlot,
+    lastSlot,
+    DA_EXPIRY_MAX_BLOCKS_PER_STEP,
+  ]);
+  const due: Buffer[] = [];
+  for (const row of rows) {
+    if (flag(row.kept)) break;
+    due.push(bytes(row.header_hash));
   }
-  return deleted;
+  return remove(due);
 };
 
 /**

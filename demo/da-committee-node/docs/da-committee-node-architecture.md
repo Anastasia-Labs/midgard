@@ -91,6 +91,9 @@ deployment must agree on the period.
 A queue row whose lifetime crosses the final boundary keeps its block,
 including the root carrying the confirmed header. An undecodable queue
 output suspends deletion. Expiry uses L1 slots and the cached slot length.
+Each prune step expires at most 32 blocks and stops at the first queue
+reference. A member catching up after downtime releases the lock between
+steps so it can sign new blocks while it clears the backlog.
 A file stays while another held block, collection or backfill needs it.
 Holds, expiry and file releases take the same PostgreSQL write lock. Two
 headers can share a blob, so a concurrent hold must not transfer its last
