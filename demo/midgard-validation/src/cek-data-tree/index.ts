@@ -131,6 +131,28 @@ const blobRoot = (bytes: Uint8Array): Uint8Array =>
     ? hashMidgardCekBlobChunk(bytes)
     : commitMidgardCekBlob(bytes).root;
 
+const emptyListWork = (root: Uint8Array): ListWork => ({
+  summary: {
+    root,
+    length: 0n,
+    payloadCborLength: 0n,
+    memory: 0n,
+  },
+});
+
+const prependList = (
+  head: DataSummary,
+  tail: ListSummary,
+  material?: TreeMaterial,
+): ListSummary => {
+  const node = buildMidgardCekDataListLink(head, tail);
+  const preimage = encodeMidgardCekDataListNode(node);
+  const root = hashMidgardCekDataListNodePreimage(preimage);
+  if (material !== undefined)
+    addExact(material.listNodes, root, { node, preimage });
+  return midgardCekDataSequenceSummary(root, node);
+};
+
 /**
  * The one post-order fold behind both entry points: each node is encoded
  * once and hashed from that preimage. With `material` it also records every
@@ -160,26 +182,27 @@ const foldMidgardCekDataTree = (
 
   const operations: DataWork[] = [{ kind: "visit", data: value }];
 
-  const emptyListWork = (root: Uint8Array): ListWork => ({
-    summary: {
-      root,
-      length: 0n,
-      payloadCborLength: 0n,
-      memory: 0n,
-    },
-  });
-
   const finishListItem = (item: Data, list: ListWork): void => {
     const head = summaries.get(item);
     if (head === undefined) {
       throw new Error("V1 semantic tree lost a list child summary");
     }
-    const node = buildMidgardCekDataListLink(head, list.summary);
-    const preimage = encodeMidgardCekDataListNode(node);
-    const root = hashMidgardCekDataListNodePreimage(preimage);
-    if (material !== undefined)
-      addExact(material.listNodes, root, { node, preimage });
-    list.summary = midgardCekDataSequenceSummary(root, node);
+    const tail = list.summary;
+    if (
+      material === undefined &&
+      item instanceof DataConstr &&
+      item.fields.length === 0
+    ) {
+      if (item.constr === 1n && tail.length === 0n) {
+        list.summary = absentTail;
+        return;
+      }
+      if (item.constr === 0n && tail === absentTail) {
+        list.summary = noDatumOrScript;
+        return;
+      }
+    }
+    list.summary = prependList(head, tail, material);
   };
 
   const finishPairItem = (
@@ -233,6 +256,17 @@ const foldMidgardCekDataTree = (
     if (operation.kind === "visit") {
       if (summaries.has(operation.data)) {
         continue;
+      }
+      if (material === undefined) {
+        const fixed = fixedLeafSummary(operation.data);
+        if (fixed !== undefined) {
+          // The caller owns both the memo and the returned root.
+          summaries.set(operation.data, {
+            ...fixed,
+            root: Buffer.from(fixed.root),
+          });
+          continue;
+        }
       }
       if (operation.data instanceof DataConstr) {
         if (operation.data.constr < 0n) {
@@ -360,4 +394,31 @@ export const summarizeMidgardCekDataTree = (
   value: Data,
   summaries: MidgardCekDataSummaryMemo,
 ): MidgardCekDataNodeSummary =>
-  foldMidgardCekDataTree(value, summaries, undefined);
+  summaries.get(value) ?? foldMidgardCekDataTree(value, summaries, undefined);
+
+/** The variable parts of an output never enter this table. Derive these
+ * three leaves once with the ordinary material-retaining commitment. */
+const fixedLeaf = (data: Data): DataSummary => {
+  const { root, cborLength, memory } = commitMidgardCekDataTree(data);
+  return { root, cborLength, memory };
+};
+
+const emptyBytes = fixedLeaf(new DataB(""));
+const emptyDatum = fixedLeaf(new DataConstr(0, []));
+const absent = fixedLeaf(new DataConstr(1, []));
+// A credential without a stake address and a TxOut without a reference
+// script end in None. A TxOut without a datum ends in NoOutputDatum, None.
+const absentTail = prependList(
+  absent,
+  emptyListWork(MIDGARD_CEK_EMPTY_DATA_LIST_ROOT).summary,
+);
+const noDatumOrScript = prependList(emptyDatum, absentTail);
+
+const fixedLeafSummary = (data: Data): DataSummary | undefined => {
+  if (data instanceof DataB && data.bytes.length === 0) return emptyBytes;
+  if (data instanceof DataConstr && data.fields.length === 0) {
+    if (data.constr === 0n) return emptyDatum;
+    if (data.constr === 1n) return absent;
+  }
+  return undefined;
+};

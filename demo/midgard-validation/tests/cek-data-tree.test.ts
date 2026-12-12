@@ -12,6 +12,7 @@ import {
 import {
   commitMidgardCekDataTree,
   encodeMidgardCekDataTreeInteger,
+  summarizeMidgardCekDataTree,
 } from "../src/cek-data-tree.js";
 import {
   type Data,
@@ -82,6 +83,31 @@ describe("V1 semantic Data commitment", () => {
     // and the magnitude 2^2048 needs a 33rd.
     expect(midgardCekDataMemorySize(new DataI(hugeMagnitude))).toBe(36n);
     expect(midgardCekDataMemorySize(new DataI(-(1n << 2_048n)))).toBe(37n);
+  });
+
+  it("keeps common output leaves and list tails identical to complete proofs", () => {
+    const empty = new DataB("");
+    const noDatum = new DataConstr(0, []);
+    const none = new DataConstr(1, []);
+    for (const value of [
+      empty,
+      noDatum,
+      none,
+      new DataConstr(0, [empty, none]),
+      new DataConstr(0, [empty, noDatum, none]),
+      new DataList([none, noDatum]),
+      new DataConstr(128, [new DataConstr(1, [empty]), none]),
+    ]) {
+      const { root, memory, cborLength } = commitMidgardCekDataTree(value);
+      const summary = summarizeMidgardCekDataTree(value, new Map());
+      expect(summary).toEqual({ root, memory, cborLength });
+      summary.root.fill(0);
+      expect(summarizeMidgardCekDataTree(value, new Map())).toEqual({
+        root,
+        memory,
+        cborLength,
+      });
+    }
   });
 
   it("streams large leaves instead of imposing a whole-value cap", () => {

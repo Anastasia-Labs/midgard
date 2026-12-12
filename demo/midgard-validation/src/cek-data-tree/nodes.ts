@@ -9,9 +9,8 @@ import {
   type MidgardCekDataPairNode,
 } from "@al-ft/midgard-core";
 
-import { encodeMidgardCekPlutusData } from "../plutus-data-iterative.encode.js";
+import { encodeCardanoInteger } from "../cek-constant.semantic-data.js";
 import { midgardCekIntegerMemorySize } from "../plutus-data-iterative.memory.js";
-import { DataI } from "../uplc-data.js";
 
 export type DataSummary = {
   readonly root: Uint8Array;
@@ -27,8 +26,7 @@ export type ListSummary = {
 };
 
 /** Cardano CBOR of an integer leaf or large constructor index. */
-export const encodeMidgardCekDataTreeInteger = (value: bigint): Buffer =>
-  encodeMidgardCekPlutusData(new DataI(value));
+export const encodeMidgardCekDataTreeInteger = encodeCardanoInteger;
 
 /** Commits leaf or constructor-index bytes as a blob and returns its root. */
 export type MidgardCekDataBlobSink = (bytes: Uint8Array) => Uint8Array;

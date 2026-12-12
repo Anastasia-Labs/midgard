@@ -269,9 +269,15 @@ export const buildCanonicalMidgardLedgerEntryOutputMaterial = ({
   });
 };
 
-/** Reuse pure descriptor construction only within one retained-ledger reconstruction. */
+// Bound both the number of retained keys and their encoded size, including
+// when reconstructing a large snapshot with all-distinct outputs.
+const MAX_CACHED_OUTPUTS = 1_024;
+const MAX_CACHED_OUTPUT_BYTES = 256;
+
+/** Reuse pure descriptor construction within one reconstruction or replay batch. */
 export const createCanonicalMidgardLedgerDescriptorResolver = () => {
   const descriptors = new Map<string, Buffer>();
+  let reused = false;
   return ({
     outRef,
     outputCbor,
@@ -280,15 +286,25 @@ export const createCanonicalMidgardLedgerDescriptorResolver = () => {
     readonly outputCbor: Uint8Array;
   }): Buffer => {
     const outputIndex = Number(decodeMidgardOutRefBytes(outRef).index);
-    const key = `${outputIndex}:${Buffer.from(outputCbor).toString("hex")}`;
-    let descriptor = descriptors.get(key);
-    if (descriptor === undefined) {
-      descriptor = buildCanonicalMidgardLedgerOutputMaterial({
-        outputIndex,
-        outputCbor,
-      }).descriptorCbor;
-      descriptors.set(key, descriptor);
+    // Stop allocating keys if a full batch of distinct outputs had no hits.
+    const key =
+      outputCbor.byteLength <= MAX_CACHED_OUTPUT_BYTES &&
+      (descriptors.size < MAX_CACHED_OUTPUTS || reused)
+        ? `${outputIndex}:${Buffer.from(outputCbor).toString("hex")}`
+        : undefined;
+    if (key !== undefined) {
+      const hit = descriptors.get(key);
+      if (hit !== undefined) {
+        reused = true;
+        return Buffer.from(hit);
+      }
     }
-    return Buffer.from(descriptor);
+    const descriptor = buildCanonicalMidgardLedgerOutputMaterial({
+      outputIndex,
+      outputCbor,
+    }).descriptorCbor;
+    if (key !== undefined && descriptors.size < MAX_CACHED_OUTPUTS)
+      descriptors.set(key, Buffer.from(descriptor));
+    return descriptor;
   };
 };

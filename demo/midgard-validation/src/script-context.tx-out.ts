@@ -46,17 +46,14 @@ const stakingCredentialData = (
     : some(constr(0, [credentialData(credential)]));
 
 const addressData = (
-  output: MidgardTxOutput,
+  decoded: DecodedMidgardAddress,
   encoding: ScriptContextAddressEncoding,
-  decodedAddress?: DecodedMidgardAddress,
-): DataConstr => {
-  const decoded = decodedAddress ?? decodeMidgardAddressBytes(output.address);
-  const constructor = encoding === "midgard" && decoded.protected ? 1 : 0;
-  return constr(constructor, [
+  fields: Data[] = [
     credentialData(decoded.paymentCredential),
     stakingCredentialData(decoded.stakeCredential),
-  ]);
-};
+  ],
+): DataConstr =>
+  constr(encoding === "midgard" && decoded.protected ? 1 : 0, fields);
 
 /** Policies and asset names ordered by their bytes. */
 export const multiAssetPairs = (assets: ScriptMintValue): KV<Data, Data>[] =>
@@ -124,7 +121,10 @@ export const scriptContextTxOutData = (
   decodedInlineDatum?: Data,
 ): DataConstr =>
   constr(0, [
-    addressData(output, addressEncoding, decodedAddress),
+    addressData(
+      decodedAddress ?? decodeMidgardAddressBytes(output.address),
+      addressEncoding,
+    ),
     ...txOutFields(output, referenceScriptHash, decodedInlineDatum),
   ]);
 
@@ -140,14 +140,12 @@ export const scriptContextTxOutDataByEncoding = (
 ): Readonly<Record<ScriptContextAddressEncoding, DataConstr>> => {
   const decoded = decodeMidgardAddressBytes(output.address);
   const fields = txOutFields(output, referenceScriptHash, decodedInlineDatum);
-  const cardano = constr(0, [
-    addressData(output, "cardano", decoded),
-    ...fields,
-  ]);
+  const address = addressData(decoded, "cardano");
+  const cardano = constr(0, [address, ...fields]);
   return {
     cardano,
     midgard: decoded.protected
-      ? constr(0, [addressData(output, "midgard", decoded), ...fields])
+      ? constr(0, [addressData(decoded, "midgard", address.fields), ...fields])
       : cardano,
   };
 };
