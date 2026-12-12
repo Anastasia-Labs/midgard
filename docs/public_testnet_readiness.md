@@ -194,7 +194,7 @@ Every contract item merges before the validator freeze.
 - **Store identity.** Done. Every persistent store binds to the deployment's
   single identity (`hubOraclePolicyId`) or is content-addressed and anchored
   to a bound store, checked once at startup and failing closed on mismatch:
-  node Postgres (`node_deployment`, `e3ebd17ee`), node MPF LevelDB (startup
+  node Postgres (`node_deployment`, `e3ebd17ee`), node MPF store (startup
   root check against committed Postgres state), L1 follower (origin and
   one-shot spend), DA committee Postgres (`committee_deployment`), and
   watcher journals and replayed ledger (`watcher_journal_schema` and

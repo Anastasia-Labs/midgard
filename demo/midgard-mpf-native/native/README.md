@@ -62,12 +62,12 @@ Opening a KV store can replay the database journal before the child handles
 `Hello`. Its handshake uses the storage request deadline. Stateless owners
 use the shorter handshake deadline and receive their root via `SetRoot`.
 
-An apply walks the stream's keys from the marker through the cache, selecting
+In stateless mode, an apply walks the stream's keys from the marker through the cache, selecting
 the nodes on the touched paths plus, where deletes could leave a branch with
 one child, all of that branch's children (subtree sizes skip this when two
 children must survive). If a node is not cached the child answers `NeedNodes`
-with every absent hash it can name this round and changes nothing; the parent
-reads them from LevelDB, sends them in `ProvideNodes`, and sends the same
+with every absent hash it can name this round and changes nothing. The parent
+reads them from its store, sends them in `ProvideNodes`, and sends the same
 `ApplyEvents` again. A child whose delete decides a branch's fate is fetched
 before that branch's siblings, so no sibling is fetched speculatively. Each
 round reaches at least one level deeper, so a path of n nodes takes at most n

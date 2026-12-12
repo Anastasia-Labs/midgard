@@ -199,9 +199,6 @@ export class Globals extends Effect.Service<Globals>()("Globals", {
     // concurrently after a submit-side wakeup was coalesced.
     const TX_QUEUE_WAKE_GENERATION = yield* Ref.make<bigint>(0n);
 
-    // Architecture G is the only component allowed to hold the ledger Level
-    // lock. Workers receive opaque MessagePorts and never see this service or
-    // its Level path directly.
     const SETTLEMENT_HEALTH = yield* Ref.make<SettlementHealth>({
       observedAt: now,
       state: "starting",

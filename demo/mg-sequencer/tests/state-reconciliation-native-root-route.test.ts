@@ -192,7 +192,7 @@ describe("reconcile-state native root from the node's /readyz", () => {
     });
   });
 
-  it("reports an owner the node calls unhealthy, and does not read the LevelDB copy instead", async () => {
+  it("reports an owner the node calls unhealthy, and does not read the store copy instead", async () => {
     ownerHealthy = false;
     expect(await observe(nodePort)).toEqual({
       kind: "unhealthy",
@@ -201,14 +201,14 @@ describe("reconcile-state native root from the node's /readyz", () => {
     });
   });
 
-  it("copies the LevelDB only when no --node-url was given and the node gave no answer", async () => {
+  it("copies the store only when no --node-url was given and the node gave no answer", async () => {
     const unreachable = `http://127.0.0.1:${closedPort}`;
     const explicit = await observe(closedPort, unreachable);
     expect(explicit.kind).toBe("unavailable");
     expect(await observe(closedPort)).toEqual({
       kind: "observed",
       root: copyRoot,
-      source: "leveldb-copy",
+      source: "store-copy",
     });
   });
 });

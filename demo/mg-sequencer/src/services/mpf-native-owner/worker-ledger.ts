@@ -1,7 +1,6 @@
 /**
- * A ledger as a worker thread reads it. The ledger LevelDB is open only on
- * the owner's thread, so a worker asks the owner for trie nodes by hash over
- * its worker port (`readNodes`); outputs come from the caller's reader.
+ * Only the native owner opens the ledger store. A worker requests trie
+ * nodes by hash over its port (`readNodes`). The caller supplies outputs.
  */
 import {
   type Ledger,

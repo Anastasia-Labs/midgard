@@ -1,7 +1,7 @@
 /**
  * The native MPF ledgers the node keeps: after each landed-block run the
  * hook has the native owner keep the roots below and drop every other
- * ledger. The owner adds its durable root, its `__root__` marker and every
+ * ledger. The owner adds its durable root, its current marker and every
  * leased fork base itself.
  *
  * - Both roots of every queue block inside the retention window, merged or

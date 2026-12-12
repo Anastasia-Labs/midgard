@@ -95,8 +95,7 @@ export const testLedgerEntry = (n: number): LedgerEntry => ({
 });
 
 /**
- * The output of a `testOutRef` out-ref, for an adapter that reads outputs
- * from elsewhere than the store (the node's LevelDB adapter).
+ * Resolves `testOutRef` for adapters that use an external output provider.
  */
 export const testOutputOf = (outRef: string): Buffer | undefined => {
   const bytes = Buffer.from(outRef, "hex");

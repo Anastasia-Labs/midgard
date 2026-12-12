@@ -18,7 +18,7 @@ It is responsible for:
 - validating and enqueuing submitted Midgard-native transactions,
 - maintaining PostgreSQL-backed views of mempool, latest-ledger and auxiliary
   indexes,
-- maintaining LevelDB-backed Merkle Patricia Forestry state for ledger and
+- persisting the Merkle Patricia Forestry (MPF) ledger in Fjall and computing
   transaction roots,
 - running background fibers that monitor mempool state, commit blocks, confirm
   block commitments, merge confirmed state, settle L1 deposits and withdrawals,
@@ -43,8 +43,8 @@ It is responsible for:
 
 - PostgreSQL stores durable relational views such as mempool entries, latest
   ledger entries and rejection logs.
-- `LEDGER_MPF_DB_PATH` points at the LevelDB directory used to persist the
-  MPF-backed ledger root across restarts.
+- `LEDGER_MPF_DB_PATH` points to the native MPF owner's Fjall directory.
+  Keep it across restarts with the matching PostgreSQL database.
 - Set `DA_BLOB_STORE_PATH` to a persistent directory for the sequencer's DA
   blobs. All DA backends require this directory. Keep it across restarts.
 - A node with no ledger yet takes in the ledger at the state queue's confirmed

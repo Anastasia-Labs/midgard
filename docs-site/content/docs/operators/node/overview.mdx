@@ -42,7 +42,7 @@ mutually consistent.
     description="Durable relational views: mempool, latest/confirmed ledger, rejections, and finalization journals."
   />
   <Card
-    title="LevelDB MPF state"
+    title="Fjall MPF state"
     href="/docs/operators/node/database"
     description="The Merkle Patricia Forestry ledger root (LEDGER_MPF_DB_PATH), persisted across restarts."
   />
@@ -55,8 +55,8 @@ mutually consistent.
 
 - PostgreSQL stores durable relational views such as mempool entries, latest
   ledger entries and rejection logs.
-- `LEDGER_MPF_DB_PATH` points at the LevelDB directory used to persist the
-  MPF-backed ledger root across restarts.
+- `LEDGER_MPF_DB_PATH` points to the native MPF owner's Fjall directory.
+  Keep it across restarts with the matching PostgreSQL database.
 - `ADMIN_API_KEY` gates the admin-only HTTP surface; keep it set in any shared
   or remotely reachable environment.
 
@@ -88,7 +88,7 @@ FMM[monitor-mempool<br/>--with-monitoring only]
 end
 subgraph state [Local state]
 PG[(PostgreSQL views)]
-MPF[(LevelDB MPF roots)]
+MPF[(Fjall MPF roots)]
 end
 end
 

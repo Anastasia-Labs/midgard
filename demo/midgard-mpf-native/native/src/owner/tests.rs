@@ -182,7 +182,7 @@ fn read_hashes(bytes: &[u8]) -> Vec<Hash> {
 }
 
 // Drives the owner through its request handler. `store` stands in for the
-// parent's LevelDB: every node of the seeded trie plus every promoted node.
+// parent's store of seeded and promoted trie nodes.
 struct Harness {
     owner: RuntimeOwner,
     request_id: u64,

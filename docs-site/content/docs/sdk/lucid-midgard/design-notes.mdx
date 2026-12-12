@@ -64,8 +64,10 @@ L1 Cardano transaction rules with Midgard L2 validation rules.
 
 ## Admission is not validation
 
-`/submit` checks the canonical native transaction envelope and size, derives the
-transaction id, and stores a durable queued admission. Phase A and Phase B run later, in the queue processor.
+The sequencer checks the native envelope, size, transaction id and Phase A
+rules before admission. A `202` means the transaction entered the in-memory
+pool. The queue processor runs Phase B and persists the result. A restart
+can lose a pending submission. See [submission and retry behavior](/docs/operators/node/server-http-api).
 `lucid-midgard` offers local preflight, and node validation stays authoritative. See
 [Validation &amp; Simulation](/docs/sdk/lucid-midgard/validation-simulation).
 

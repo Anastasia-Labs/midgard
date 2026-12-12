@@ -347,8 +347,8 @@ export const restartedAcrossHalts = <A, E, R>(
 export const MPF_CLOSURE_MISSING = "mpf_closure_missing";
 
 /** The landed-block rebase's native restore was refused because reading the
- * native MPF store's retained roots failed (`NativeMpfRestoreReadFailed`):
- * a LevelDB read error. Raised under the rebase's source.
+ * native MPF store's retained roots failed (`NativeMpfRestoreReadFailed`).
+ * Raised under the rebase's source.
  * The refusal changes nothing, and every evaluation retries the restore on
  * the follower-change driver's backoff; the first that reads them clears it
  * (or raises the refusal that read finds). Escalated, in the log and on

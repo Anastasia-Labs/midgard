@@ -76,7 +76,7 @@ it("audits the native MPF root at the committed tip, and merges only under an in
   const wallet = fixture.depositorLucid;
   const address = await wallet.wallet().address();
   const histories = SDK.requireEventHistoryContracts(fixture.contracts);
-  const scratch = await mkdtemp(join(tmpdir(), "midgard-audit-leveldb-"));
+  const scratch = await mkdtemp(join(tmpdir(), "midgard-audit-mpf-"));
 
   // The production node's services under the journal of a process with no
   // follower, without the fixture capability: exactly what the CLI gets.
@@ -280,7 +280,7 @@ it("audits the native MPF root at the committed tip, and merges only under an in
         Buffer.from(headerHash, "hex"),
       ),
     );
-  const levelDbAt = async (name: string, entries: LedgerEntries) => {
+  const nativeStoreAt = async (name: string, entries: LedgerEntries) => {
     const path = join(scratch, name);
     const root = await seedKvLedgerOps(
       path,
@@ -383,11 +383,11 @@ it("audits the native MPF root at the committed tip, and merges only under an in
     expect(await auditHealthy()).toBe(false);
     await acknowledgeCleanAudit();
 
-    // Offline, the LevelDB store is the native owner's, so it must be at the
+    // Offline, the MPF store is the native owner's, so it must be at the
     // committed tip; the merged ledger alone does not satisfy it.
-    const confirmedStore = await levelDbAt("confirmed", confirmedEntries);
+    const confirmedStore = await nativeStoreAt("confirmed", confirmedEntries);
     expect(confirmedStore.root).toBe(clean.confirmedRoot);
-    const tipStore = await levelDbAt("tip", tipSnapshot.entries);
+    const tipStore = await nativeStoreAt("tip", tipSnapshot.entries);
     expect(tipStore.root).toBe(tipRoot);
     expect(await offlineAudit(confirmedStore.path)).toMatchObject({
       diverged: true,
@@ -404,7 +404,7 @@ it("audits the native MPF root at the committed tip, and merges only under an in
     const foreignOutRef = Buffer.from(tipSnapshot.entries[0]!.outref);
     foreignOutRef[8] ^= 0xff;
     const foreignEntry = { ...tipSnapshot.entries[0]!, outref: foreignOutRef };
-    const foreignStore = await levelDbAt("foreign", [
+    const foreignStore = await nativeStoreAt("foreign", [
       ...tipSnapshot.entries.slice(1),
       foreignEntry,
     ]);

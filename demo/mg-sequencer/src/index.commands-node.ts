@@ -355,7 +355,7 @@ export const registerNodeCommands = (program: Command): void => {
     .option("--json", "print the report as JSON", false)
     .option(
       "--node-url <url>",
-      "node HTTP base URL for the Architecture-G native root, read from /readyz with no LevelDB-copy fallback (default: this host on PORT, falling back to a copy of LEDGER_MPF_DB_PATH when the node gives no owner answer)",
+      "read the native root only from /readyz at the given node URL. Without --node-url, try this host on PORT and use a private copy of LEDGER_MPF_DB_PATH if the owner gives no answer",
     )
     .option(
       "--allow-in-flight",

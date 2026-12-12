@@ -7,12 +7,11 @@
  *   ConfirmedState MMR, deposit and withdrawal orders);
  * - SQL, read inside one `REPEATABLE READ, READ ONLY` transaction so every
  *   table is observed at the same database instant;
- * - the persisted native ledger root (the Architecture-G owner's durable root,
- *   or the MPF LevelDB root marker);
+ * - the native ledger root, read from the owner or a private store copy;
  * - the SQL ledger cache (`mempool_ledger`) that serves L2 UTxO queries.
  *
- * Nothing here writes: no leases, no audit records, no LevelDB opens on the
- * live store (the offline reader opens a private copy). The L1 and native-root
+ * Reconciliation takes no leases, writes no audit records and never opens
+ * the live ledger store. The L1 and native-root
  * reads are repeated after the SQL snapshot and the whole collection retried
  * when either moved, so a comparison never mixes two different chain points.
  *
@@ -61,8 +60,8 @@ export {
 export {
   type NativeRootSourceOptions,
   readNativeRoot,
-  readNativeRootFromLevelCopy,
   readNativeRootFromReadiness,
+  readNativeRootFromStoreCopy,
   type StateReconciliationOptions,
   stateReconciliationProgram,
 } from "./state-reconciliation.state-reconciliation-program.js";

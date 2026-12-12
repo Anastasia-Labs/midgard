@@ -1,6 +1,6 @@
 /**
  * The production ledger wiring end to end: the native owner over the node's
- * LevelDB ledger store, its outputs read from the node database by out-ref
+ * Fjall ledger store, its outputs read from the node database by out-ref
  * (`readLedgerOutputs`). A ledger the TypeScript side applied and persisted
  * is restored to by the pinned native child, which reads the trie nodes the
  * store wrote, and a promotion from it reaches the root the TypeScript side

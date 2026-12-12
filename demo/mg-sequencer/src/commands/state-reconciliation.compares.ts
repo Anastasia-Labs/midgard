@@ -54,7 +54,7 @@ export const COMPARES: Record<CheckId, string> = {
   "confirmed-root":
     "L1 state-queue root node ConfirmedState.utxoRoot (provider) vs the MPF root recomputed from SQL confirmed_ledger",
   "native-root":
-    "persisted native ledger root (Architecture-G owner durableRoot from node /readyz, else, when no --node-url was given and the node gave no owner answer, the LEDGER_MPF_DB_PATH __root__ marker read from a private copy) vs the root recomputed from SQL confirmed_ledger plus the finalized-but-unmerged pending_block_finalizations deltas (the committed tip), or plus the active journal delta",
+    "native durable root from /readyz or a private store copy vs the SQL root reconstructed from confirmed_ledger and finalized, unmerged pending_block_finalizations, with or without the active journal delta",
   "state-queue-journal":
     "L1 state-queue headers (provider) vs pending_block_finalizations, blocks and the removals landed txs made in node_l1_queue_terminals (SQL)",
   "state-queue-tail-root":
@@ -247,7 +247,7 @@ export type NativeRootObservation =
   | {
       readonly kind: "observed";
       readonly root: string;
-      readonly source: "node-readiness" | "leveldb-copy";
+      readonly source: "node-readiness" | "store-copy";
     }
   /** The node reports its Architecture-G owner unhealthy. */
   | { readonly kind: "unhealthy"; readonly reason: string }

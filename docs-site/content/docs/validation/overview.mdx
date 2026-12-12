@@ -3,17 +3,16 @@ title: "Validation Engine Overview"
 description: "The two-phase validation pipeline (Phase A structural/native checks, Phase B script/ledger evaluation) the Midgard node uses to admit queued L2 transactions."
 ---
 
-When a Midgard node receives a queued L2 transaction, this pipeline decides
-whether it may enter a block. **Phase A** is stateless and per-transaction: it
-decodes the transaction, checks structural invariants, and verifies signatures
-and native scripts. **Phase B** is dependency-aware and stateful: it orders
-transactions by their input/output dependencies, applies each against a UTxO
-state, evaluates Plutus and Midgard scripts locally, and enforces value
-preservation. A transaction that fails either phase is rejected with a stable
-code; one that passes both is admitted along with the UTxO changes it causes.
+The sequencer uses `@al-ft/midgard-validation` in two stages.
 
-The pipeline lives in the `@al-ft/midgard-validation` package, the shared
-validation surface a Midgard node runs after durable queue admission.
+**Phase A** runs before admission. It checks transaction structure, signatures
+and native scripts. The sequencer carries the validated candidate into its
+in-memory pool. A `202` response acknowledges that step. A restart can still
+lose the queued transaction.
+
+**Phase B** orders candidates by input dependencies, resolves UTxOs, evaluates
+scripts and checks value preservation. The sequencer records accepted transactions
+in the PostgreSQL mempool. See [submission and retry behavior](/docs/operators/node/server-http-api).
 
 <Callout type="info">
   This engine validates the *ledger* semantics of L2 transactions. It is the
@@ -26,11 +25,12 @@ validation surface a Midgard node runs after durable queue admission.
 
 <Mermaid
   chart={`flowchart TD
-  Q[QueuedTx: txId, txCbor, arrivalSeq, createdAt] --> A[Phase A: runPhaseAValidation]
+  Q[Submitted transaction] --> A[Phase A: validatePhaseASingleDecoded]
   A -->|decode + structural + signature checks| AR{per-tx valid?}
   AR -->|no| RJ1[RejectedTx: code + detail]
   AR -->|yes| PV[PhaseAValidatedTx: ledgerTx + graph + derived]
-  PV --> B[Phase B: runPhaseBValidationWithPatch]
+  PV -->|admit| P[In-memory pending pool]
+  P --> B[Phase B: runPhaseBValidationWithPatch]
   B -->|dependency graph, conflict buckets| BO[ordered evaluation]
   BO -->|UTxO lookup, script eval, value preservation| BR{ledger valid?}
   BR -->|no| RJ2[RejectedTx + cascade to dependents]

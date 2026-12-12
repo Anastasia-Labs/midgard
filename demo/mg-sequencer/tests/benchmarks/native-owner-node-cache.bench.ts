@@ -3,7 +3,7 @@
  * existing ledger, and what a block costs with its paths cached, with an
  * empty cache, and with a cache a tenth of the trie.
  *
- *   BENCH_OWNER_DIR    directory holding (or to hold) the ledger LevelDB
+ *   BENCH_OWNER_DIR    directory holding (or to hold) the ledger store
  *   BENCH_OWNER_UTXOS  ledger size, default 200000
  *   BENCH_OWNER_MODE   "build" writes the ledger; "measure" runs blocks on it
  *

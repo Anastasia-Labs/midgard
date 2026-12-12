@@ -1,13 +1,7 @@
 /**
- * The storage seam under `LedgerStore`: trie nodes keyed by hash, outputs
- * keyed by out-ref, each with a reference count, the set of retained roots,
- * and a queue of nodes waiting for deletion. Every adapter (memory, SQLite
- * for the watcher, LevelDB for the node) implements this interface and
- * nothing else; the trie engine, persistence and the reference counting live
- * above it, in one place.
- *
- * Nodes are stored in the vendored trie library's own serialised shape, the
- * shape the node's LevelDB already holds.
+ * Memory and SQLite store reference-counted trie nodes by hash and outputs
+ * by out-ref. The engine tracks retained roots and pending deletions. The
+ * native KV owner manages its own storage and retention.
  */
 
 /** A trie node hash, 64 lowercase hex digits. */

@@ -6,7 +6,7 @@ import {
   formatStateReconciliationReport,
 } from "../src/commands/state-reconciliation.check-ledger-cache.js";
 import { STATE_RECONCILIATION_CHECK_IDS } from "../src/commands/state-reconciliation.compares.js";
-import { readNativeRootFromLevelCopy } from "../src/commands/state-reconciliation.state-reconciliation-program.js";
+import { readNativeRootFromStoreCopy } from "../src/commands/state-reconciliation.state-reconciliation-program.js";
 import { redactSensitive } from "../src/commands/state-reconciliation.walk-merged-chain.js";
 import {
   cacheRowOf,
@@ -136,7 +136,7 @@ describe("state reconciliation evaluator", () => {
   it("native-root is SKIPPED with a reason when the native root is unavailable or the chain reaches a foreign parent", () => {
     const unavailable = evaluateStateReconciliation(
       input(() => ({
-        native: { kind: "unavailable", reason: "no MPF LevelDB exists" },
+        native: { kind: "unavailable", reason: "no MPF store exists" },
       })),
     );
     expect(statuses(unavailable)["native-root"]).toBe("SKIPPED");
@@ -229,7 +229,7 @@ describe("state reconciliation evaluator", () => {
     // the L1 tail (whose roots still equal the journal's expected roots).
     const report = evaluateStateReconciliation(
       input(({ sql }) => ({
-        native: { kind: "observed", root: h32("bd"), source: "leveldb-copy" },
+        native: { kind: "observed", root: h32("bd"), source: "store-copy" },
         sql: {
           ...sql,
           finalizedTip: {
@@ -646,8 +646,8 @@ describe("state reconciliation evaluator", () => {
     );
   });
 
-  it("reports a missing native LevelDB as unavailable without creating it", async () => {
-    const observation = await readNativeRootFromLevelCopy(
+  it("reports a missing native store as unavailable without creating it", async () => {
+    const observation = await readNativeRootFromStoreCopy(
       "/nonexistent/midgard-state-reconcile-test",
     );
     expect(observation.kind).toBe("unavailable");

@@ -1,9 +1,6 @@
 /**
- * The L2 ledger store: UTxO ledgers addressed by their MPF root, with
- * immutable ledger values, over one storage seam with a memory, a SQLite
- * (`./ledger-store/sqlite`) and a LevelDB (in `midgard-node`) adapter.
- * Roots and proofs are byte for byte those of the vendored trie library the
- * on-chain verifier is checked against.
+ * Immutable UTxO ledgers addressed by MPF root. Memory and SQLite stores use
+ * the TypeScript engine. The native KV store delegates to the Rust owner.
  */
 export { EMPTY_LEDGER_ROOT } from "./engine.js";
 export {

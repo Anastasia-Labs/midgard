@@ -233,7 +233,7 @@ const consistentSql = (): SqlStateSnapshot => ({
 const consistentNative = (): NativeRootObservation => ({
   kind: "observed",
   root: R1,
-  source: "leveldb-copy",
+  source: "store-copy",
 });
 
 export type World = {

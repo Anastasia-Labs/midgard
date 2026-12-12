@@ -31,7 +31,7 @@ import { openProductionLifecycle } from "./helpers/production-lifecycle.js";
 
 /**
  * The reconciliation command against a real node pipeline: Lucid emulator L1,
- * the worker's Postgres shard, and the native owner's LevelDB. A committed
+ * the worker's Postgres shard, and the native owner's Fjall. A committed
  * deposit block the node applied at landing must reconcile clean; one
  * introduced SQL or native inconsistency at a time must fail the check that
  * compares it.
@@ -328,7 +328,7 @@ describe(
         // Native root: a divergent persisted marker. The native root is the one
         // value both native-root (against SQL) and state-queue-tail-root (against
         // L1) compare, so exactly those two fail.
-        // The native owner holds its LevelDB lock: the node is stopped, the
+        // The native owner holds its Fjall lock: the node is stopped, the
         // command reads its stores as an operator's would, and the node starts
         // again on the restored store.
         let nativeReport: ReconciliationReport | undefined;

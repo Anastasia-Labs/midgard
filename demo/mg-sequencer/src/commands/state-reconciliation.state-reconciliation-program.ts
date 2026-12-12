@@ -101,7 +101,7 @@ export const readNativeRootFromReadiness = async (
  * opening can recover/write), so this is safe beside a running node; a copy
  * taken mid-write may be stale, which the before/after comparison catches.
  */
-export const readNativeRootFromLevelCopy = async (
+export const readNativeRootFromStoreCopy = async (
   dbPath: string,
   options?: {
     readonly binaryPath?: string;
@@ -149,7 +149,7 @@ export const readNativeRootFromLevelCopy = async (
     return {
       kind: "observed",
       root: marker,
-      source: "leveldb-copy",
+      source: "store-copy",
     };
   } catch (error) {
     return {
@@ -180,7 +180,7 @@ export const readNativeRoot = (
     if (fromReadiness.kind !== "unavailable" || options.nodeUrl !== undefined)
       return fromReadiness;
     const fromCopy = yield* Effect.promise(() =>
-      readNativeRootFromLevelCopy(config.LEDGER_MPF_DB_PATH, {
+      readNativeRootFromStoreCopy(config.LEDGER_MPF_DB_PATH, {
         binaryPath: config.MPF_NATIVE_OWNER_BINARY_PATH,
         binarySha256: config.MPF_NATIVE_OWNER_BINARY_SHA256,
       }),

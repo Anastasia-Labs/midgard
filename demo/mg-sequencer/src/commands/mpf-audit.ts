@@ -297,10 +297,8 @@ const readNativeKvLedgerRoot = (path: string, configuredBinaryPath: string) =>
  * `tip_unverifiable` (never clean, never acknowledged) and any other root not
  * matching an honest point still diverges.
  *
- * `readNativeDurableRoot` is the running node's native owner read. Without it
- * (the offline `mpf-audit` command) the durable `__root__` marker is read from
- * the LevelDB store directly, which is the native owner's store and so still
- * describes the committed tip.
+ * The running node reads the committed tip from its native owner. The
+ * offline `mpf-audit` command reads the same durable root from the MPF store.
  */
 export const runMpfAudit = ({
   acknowledgeClean = false,
