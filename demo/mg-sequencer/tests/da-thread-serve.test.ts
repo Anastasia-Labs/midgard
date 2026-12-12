@@ -78,8 +78,11 @@ describe("the DA thread requests", () => {
     const seal = daSealClient(port);
     port.postMessage({ type: "selected", transactions: [a], final: false });
     port.postMessage({ type: "selected", transactions: [b], final: true });
-    expect(await daBlockStream(port)!.transactionCuts!()).toEqual([cut]);
+    const stream = daBlockStream(port)!;
+    expect(await stream.transactionCuts()).toEqual([cut]);
     port.postMessage({ type: "trace", entries: [], final: true });
+    stream.nextBlock();
+    expect(await stream.transactionCuts()).toEqual([]);
     await seal(sent);
     expect(events).toEqual([
       `accept ${hex(a.id)}`,
@@ -89,6 +92,7 @@ describe("the DA thread requests", () => {
       "mark",
       "marked",
       "trace 0 true",
+      "advanced",
       `seal ${hex(sent.header)}`,
     ]);
   });

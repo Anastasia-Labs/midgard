@@ -74,13 +74,16 @@ export type DaBlobClientHealth = {
 };
 
 export type DaBlobClient = {
-  /** Abandon the unsealed offers of a terminated commit worker. */
+  /** Freeze this selection's cuts and start a fresh one. Seals consume
+   * selections in the same order, one per distinct header. */
+  advanceSelection(): Promise<void>;
+  /** Abandon every unsealed selection of a terminated commit worker. */
   discardSelection(): Promise<void>;
   /** Selected transactions, in block construction order. */
   accept(transactions: readonly DaBlobClientTransaction[]): Promise<void>;
   /** Closes the open blob where a block is expected to end. */
   mark(): Promise<void>;
-  /** Reads the closed transaction cuts without retiring the selection. */
+  /** Reads the current selection's transaction cuts without retiring the selection. */
   transactionCuts(): readonly DaTransactionCut[];
   /** Stable transition steps paired with their event-to-step entries, in
    * the order used at seal. The last batch closes the partial trace blob. */

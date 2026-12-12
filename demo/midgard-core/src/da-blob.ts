@@ -45,6 +45,7 @@ export {
   DaBlobProtocol,
   daBlobProtocolId,
   daFirstHopPeerCount,
+  MAX_COMMIT_BLOCKS,
 } from "./da-blob.constants.js";
 export { DaBlobCutter, type DaCutList } from "./da-blob.cutter.js";
 export {

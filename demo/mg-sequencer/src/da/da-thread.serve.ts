@@ -62,7 +62,11 @@ const serveSealPort = (
     port.postMessage(message);
   };
   port.on("message", (request: DaSealRequest | DaFetchRequest) => {
-    if (request.type === "selected" || request.type === "trace") {
+    if (
+      request.type === "selected" ||
+      request.type === "trace" ||
+      request.type === "next_block"
+    ) {
       if (!started) {
         // A replacement port can start before the old close event arrives.
         if (selection.owner !== undefined) discard();
@@ -72,6 +76,7 @@ const serveSealPort = (
       offered = offered
         .then(async () => {
           if (selection.owner !== port) return;
+          if (request.type === "next_block") return client.advanceSelection();
           if (request.type === "trace")
             return client.trace(request.entries, request.final);
           if (request.transactions.length > 0)

@@ -2,7 +2,6 @@ import { computeHash28 } from "@al-ft/midgard-core/codec/hash";
 import {
   DA_RECOVERY_REPUBLISH_MS,
   DA_SEAL_ATTEMPT_DEADLINE_MS,
-  DA_SEQUENCER_BACKPRESSURE_BLOBS,
   DaBlobGossipTopic,
   daBlobGossipTopicId,
   daBlobId,
@@ -21,9 +20,10 @@ import type { Message } from "@libp2p/gossipsub";
 import {
   type DaBookBlob,
   type DaBookList,
-  DaCutBook,
+  DaCutQueue,
 } from "./blob-client.book.js";
 import {
+  checkPool,
   collectDaAttestations,
   type DaAttestationCollector,
   daBlockCommitment,
@@ -79,23 +79,6 @@ const untilAborted = (signal: AbortSignal): Promise<never> =>
     signal.addEventListener("abort", fail, { once: true });
   });
 
-/** Require the current bond before sealing a block. */
-const checkPool = (context: CommitteeCommitL1Context): void => {
-  if (context.poolStatus !== "Bonded") {
-    throw new DaError(
-      "pool_under_backed",
-      `DA bond pool is not Bonded (status=${context.poolStatus})`,
-    );
-  }
-  const backing = context.poolLovelace - context.poolFloorLovelace;
-  if (backing < context.daBondLovelace) {
-    throw new DaError(
-      "pool_under_backed",
-      `DA bond pool backing ${backing.toString()} lovelace is below da_bond_lovelace ${context.daBondLovelace.toString()}`,
-    );
-  }
-};
-
 /**
  * Starts the sequencer's DA client: it cuts accepted transactions into
  * blobs, seals blocks, and keeps its first-hop connections. Resolves once
@@ -113,7 +96,7 @@ export const startDaBlobClient = async (
     DaBlobGossipTopic.attestations,
   );
 
-  const book = new DaCutBook();
+  const books = new DaCutQueue();
   const collecting = new Map<string, Collecting>();
   const attempts = new Map<string, AbortController>();
   let restored: { manifest: Buffer; blobIds: Buffer[] }[] = [];
@@ -139,11 +122,17 @@ export const startDaBlobClient = async (
   };
 
   const outstanding = () => {
-    let count = book.closedCount;
+    let count = books.closedCount;
     for (const block of collecting.values()) count += block.blobIds.length;
     return count;
   };
-  const atLimit = () => outstanding() >= DA_SEQUENCER_BACKPRESSURE_BLOBS;
+  const atLimit = () => books.atLimit(outstanding());
+
+  const offerWaiting = async () => {
+    if (stopped || net.peers.length === 0) return;
+    const waiting = books.takeWaiting(outstanding());
+    if (waiting.length > 0) await net.offerAndAnnounce(waiting.map(bookRef));
+  };
 
   /** A first-hop peer has become ready: publish to it what a recovery
    * round would. Restored manifests go out once, at the first. */
@@ -157,10 +146,9 @@ export const startDaBlobClient = async (
       void net.publishManifest(block.manifest);
       net.announceTo([peer], block.blobIds);
     }
-    const waiting = book.takeWaiting();
-    if (waiting.length > 0) {
-      void net.offerAndAnnounce(waiting.map(bookRef));
-    }
+    // A cut in progress has retired one book but has yet to register its
+    // collecting block. Wait for the handoff before counting free slots.
+    void queue.then(offerWaiting);
   };
   const net = daFirstHopNet({
     pubsub,
@@ -187,19 +175,27 @@ export const startDaBlobClient = async (
       ?.collector.offer(attestation.signerIndex, attestation.signature);
   };
 
-  /** Writes a blob closed from accepted transactions, then offers and
-   * announces it; with no peer ready, both wait for the first. */
+  // Backfills share pending/. A stopped round owns only its own writes,
+  // including any fresh files left by an interrupted manifest commit.
+  const staged = new Map<string, Buffer>();
+  const stage = async (id: Buffer, bytes: Buffer) => {
+    if (staged.has(hex(id))) return;
+    await blobStore.writePending(id, bytes);
+    staged.set(hex(id), id);
+  };
+  const drop = (blob: DaBookBlob) => {
+    if (!books.drop(blob)) return;
+    blobStore.removePendingSync(blob.id);
+    staged.delete(hex(blob.id));
+  };
+
   const closeBlob = async (list: DaBookList) => {
     const blob = await encodeDaBlob(list.inner);
     const ref = refOf(blob);
-    if (book.holds(ref.blobId)) return;
-    // writePending syncs the file. The seal syncs the directory once for
-    // all of its files, before committing the first durable reference.
-    await blobStore.writePending(ref.blobId, blob);
-    const offline = net.peers.length === 0;
-    book.add(list, ref.blobId, ref.byteLength, offline);
-    if (offline) return;
-    await net.offerAndAnnounce([ref]);
+    if (books.current.holds(ref.blobId)) return;
+    await stage(ref.blobId, blob);
+    books.add(list, ref.blobId, ref.byteLength);
+    await offerWaiting();
   };
 
   const readBlobs = (blobIds: readonly Uint8Array[]) =>
@@ -227,22 +223,23 @@ export const startDaBlobClient = async (
     context: CommitteeCommitL1Context,
   ) => {
     const stored = await sealedBlocks.get(headerHash);
+    const book = books.take(hex(headerHash));
     let manifest: Buffer;
     let blobs: Buffer[];
     let blobIds: Buffer[];
     let fresh: Ref[] = [];
     if (stored === undefined) {
       const plan = book.cutForSeal(block.transactions, block.entries);
-      for (const blob of plan.dropped) {
-        blobStore.removePendingSync(blob.id);
-      }
+      for (const blob of plan.dropped) drop(blob);
+      const deferred = plan.listed.filter((blob) => books.takeDeferred(blob));
       const made = await Promise.all(plan.lists.map(encodeDaBlob));
       fresh = made.map(refOf);
       for (const [index, blob] of made.entries()) {
-        await blobStore.writePending(fresh[index]!.blobId, blob);
+        await stage(fresh[index]!.blobId, blob);
       }
       await blobStore.syncPending();
       const refs = [...plan.listed.map(bookRef), ...fresh];
+      if (net.peers.length > 0) fresh.unshift(...deferred.map(bookRef));
       blobIds = refs.map((ref) => ref.blobId);
       blobs = await readBlobs(blobIds.slice(0, plan.listed.length));
       blobs.push(...made);
@@ -259,8 +256,8 @@ export const startDaBlobClient = async (
       // Reuse the stored bytes and retire pending offers for this block.
       const storedIds = new Set(blobIds.map(hex));
       for (const blob of book.retire()) {
-        if (storedIds.has(hex(blob.id))) await blobStore.move(blob.id);
-        else blobStore.removePendingSync(blob.id);
+        if (storedIds.has(hex(blob.id))) books.takeDeferred(blob);
+        else drop(blob);
       }
     }
     const commitment = daBlockCommitment({
@@ -269,11 +266,11 @@ export const startDaBlobClient = async (
       blobs,
       geometry: init.responseGeometry,
     });
-    if (stored === undefined) {
-      await sealedBlocks.put(headerHash, manifest);
-      for (const blobId of blobIds) {
-        await blobStore.move(blobId);
-      }
+    if (stored === undefined) await sealedBlocks.put(headerHash, manifest);
+    for (const id of blobIds) {
+      if (!staged.has(hex(id))) continue;
+      await blobStore.move(id);
+      staged.delete(hex(id));
     }
     const collector = collectDaAttestations({
       commitment,
@@ -383,15 +380,18 @@ export const startDaBlobClient = async (
 
   // Files a stored manifest names belong to a sealed block; any other is a
   // blob of transactions that are still pending, and they are cut again.
-  const pending = await blobStore.listPending();
-  const named = new Set((await sealedBlocks.named(pending)).map(hex));
-  for (const blobId of pending) {
-    if (named.has(hex(blobId))) {
-      await blobStore.move(blobId);
-    } else {
-      blobStore.removePendingSync(blobId);
+  const reconcilePending = async (pending: readonly Buffer[]) => {
+    if (pending.length === 0) return;
+    const named = new Set((await sealedBlocks.named(pending)).map(hex));
+    for (const blobId of pending) {
+      if (named.has(hex(blobId))) {
+        await blobStore.move(blobId);
+      } else {
+        blobStore.removePendingSync(blobId);
+      }
     }
-  }
+  };
+  await reconcilePending(await blobStore.listPending());
   await blobStore.removePendingStrays();
   restored = (await sealedBlocks.unlanded()).map((manifest) => ({
     manifest: Buffer.from(manifest),
@@ -428,15 +428,20 @@ export const startDaBlobClient = async (
   );
 
   return {
+    advanceSelection: () => exclusive(async () => books.advance()),
     discardSelection: () =>
       exclusive(async () => {
-        for (const blob of book.retire()) blobStore.removePendingSync(blob.id);
+        books.discard();
+        // A failed seal may have synced only part of a cut, or persisted
+        // its manifest before moving the files. Recover as on restart.
+        await reconcilePending([...staged.values()]);
+        staged.clear();
       }),
     accept: (transactions) =>
       exclusive(async () => {
         if (atLimit()) return;
         for (const tx of transactions) {
-          const closed = book.append(tx);
+          const closed = books.current.append(tx);
           if (closed === undefined) continue;
           await closeBlob(closed);
           if (atLimit()) return;
@@ -445,7 +450,7 @@ export const startDaBlobClient = async (
     trace: (entries, final) =>
       exclusive(async () => {
         if (atLimit()) return;
-        for (const closed of book.trace(entries, final)) {
+        for (const closed of books.current.trace(entries, final)) {
           await closeBlob(closed);
           if (atLimit()) break;
         }
@@ -453,16 +458,16 @@ export const startDaBlobClient = async (
     mark: () =>
       exclusive(async () => {
         if (atLimit()) return;
-        const closed = book.close();
+        const closed = books.current.close();
         if (closed !== undefined) await closeBlob(closed);
       }),
-    transactionCuts: () => book.transactionCuts(),
+    transactionCuts: () => books.current.transactionCuts(),
     seal,
     health: () => {
       const outstandingBlobs = outstanding();
       return {
         outstandingBlobs,
-        cuttingStopped: outstandingBlobs >= DA_SEQUENCER_BACKPRESSURE_BLOBS,
+        cuttingStopped: books.atLimit(outstandingBlobs),
         recoveryRounds,
         uploadedBlobBytes,
         firstHopPeers: net.health(),

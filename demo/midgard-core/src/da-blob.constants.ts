@@ -25,6 +25,8 @@ export const DA_BLOB_ZSTD_LEVEL = 1;
 export const DA_BLOCK_MAX_BLOBS = 256;
 /** A block's concatenated blob bytes. */
 export const DA_BLOCK_MAX_BYTES = MIDGARD_CONSENSUS_LIMITS.maxDaPayloadBytes;
+/** Independent state queue nodes in one L1 append (state_queue.max_commit_blocks). */
+export const MAX_COMMIT_BLOCKS = 4;
 /** Blob references one offer carries. */
 export const DA_BLOB_OFFER_MAX_BLOBS = 1_024;
 /** Blob ids one `blob-have` frame carries. */

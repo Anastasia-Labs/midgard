@@ -45,6 +45,110 @@ const readyRig = async (
 const pendingNames = (root: string) => readdirSync(join(root, "pending"));
 
 describe("the DA client's blob files", () => {
+  it("recovers a failed cut without deleting files a backfill is writing", async () => {
+    const sealed = memorySealedBlocks();
+    const put = sealed.store.put;
+    sealed.store.put = async (key, manifest) => {
+      await put(key, manifest);
+      throw new Error("commit interrupted");
+    };
+    const net = await readyRig({ sealed });
+    const tx = transaction(64);
+    await net.client.accept([tx]);
+    await net.client.mark();
+    await net.client.advanceSelection();
+    await net.client.accept([transaction(64)]);
+    await net.client.mark();
+    const backfill = await encodeDaBlob(encodeDaEntryList([]));
+    const id = daBlobId(backfill);
+    await net.blobStore.writePending(id, backfill);
+    const first = block([tx]);
+    await expect(net.client.seal(first)).rejects.toThrow("commit interrupted");
+    await net.client.discardSelection();
+    expect(pendingNames(net.root)).toEqual([hex(id)]);
+    await net.checkProof(await net.client.seal(first));
+  });
+
+  it("reserves four independent cuts, including an overlapping suffix, across a seal retry", async () => {
+    const net = await readyRig();
+    const tx = () => transaction(64);
+    const first = block([tx()]);
+    const second = block([tx(), tx()]);
+    const third = block([tx(), tx()]);
+    const fourth = block([tx(), tx()]);
+    const offer = async (child: typeof first) => {
+      for (const entry of child.transactions) {
+        await net.client.accept([entry]);
+        await net.client.mark();
+      }
+      expect(net.client.transactionCuts().map((c) => c.count)).toEqual(
+        child.transactions.map(() => 1),
+      );
+    };
+    // The first selection had one complete offer beyond its chosen prefix.
+    await offer(block([...first.transactions, second.transactions[0]!]));
+    for (const child of [second, third, fourth]) {
+      await net.client.advanceSelection();
+      expect(net.client.transactionCuts()).toEqual([]);
+      await offer(child);
+    }
+    await expect(net.client.advanceSelection()).rejects.toMatchObject({
+      code: "invalid_input",
+    });
+    expect(net.offered()).toHaveLength(7);
+    const proof = await net.client.seal(first);
+    await net.checkProof(proof);
+    expect(pendingNames(net.root)).toHaveLength(6);
+    // Re-collecting the first header must not discard the second book.
+    expect((await net.client.seal(first)).daCommitment).toEqual(
+      proof.daCommitment,
+    );
+    for (const child of [second, third, fourth]) {
+      const { blobs } = await net.checkProof(await net.client.seal(child));
+      expect(blobs).toHaveLength(2);
+      const entries = (
+        await Promise.all(blobs.map((b) => decodeDaBlob(b)))
+      ).flat();
+      expect(
+        entries.map((e) => (e.kind === "transaction" ? hex(e.tx) : e.kind)),
+      ).toEqual(child.transactions.map((t) => hex(t.bytes)));
+    }
+    expect(net.offered()).toHaveLength(7);
+    expect(net.client.health().outstandingBlobs).toBe(0);
+    expect(pendingNames(net.root)).toEqual([]);
+  });
+
+  it("keeps later selections local beyond the shared network budget and releases all on worker replacement", async () => {
+    const net = await readyRig();
+    const cut = async () => {
+      const entry = transaction(64);
+      await net.client.accept([entry]);
+      await net.client.mark();
+      return entry;
+    };
+    const first = await cut();
+    for (let i = 1; i < BOUND; i++) await cut();
+    expect(net.client.health().cuttingStopped).toBe(true);
+    await net.client.advanceSelection();
+    expect(net.client.health().cuttingStopped).toBe(false);
+    const later = [await cut(), await cut()];
+    expect(net.client.transactionCuts().map((c) => c.count)).toEqual([1, 1]);
+    expect(net.offered()).toHaveLength(BOUND);
+    await net.checkProof(await net.client.seal(block([first])));
+    const { blobs } = await net.checkProof(await net.client.seal(block(later)));
+    expect(blobs).toHaveLength(2);
+    expect(net.offered()).toHaveLength(BOUND + 2);
+    await cut();
+    await net.client.advanceSelection();
+    await cut();
+    await net.client.accept([transaction(32)]);
+    await net.client.discardSelection();
+    await net.client.mark();
+    expect(net.client.transactionCuts()).toEqual([]);
+    expect(net.client.health().outstandingBlobs).toBe(0);
+    expect(pendingNames(net.root)).toEqual([]);
+  });
+
   it("does not duplicate transactions when an interrupted selection starts again inside an open blob", async () => {
     const net = await readyRig();
     const selected = [transaction(64), transaction(64)];

@@ -1,3 +1,4 @@
+import { MAX_COMMIT_BLOCKS } from "@al-ft/midgard-core/da-blob";
 import { asDataType } from "@al-ft/midgard-core/lucid-data";
 import { type BuildTxWithRedeemer, Data } from "@lucid-evolution/lucid";
 
@@ -22,8 +23,9 @@ export const DaVerifierRedeemer = asDataType<DaVerifierRedeemer>(
   DaVerifierRedeemerSchema,
 );
 
+export { MAX_COMMIT_BLOCKS };
+
 /** One withdrawal supplies a proof for each consecutive new state queue node. */
-export const MAX_COMMIT_BLOCKS = 4;
 export const DaVerifierRedeemersSchema = Data.Array(DaVerifierRedeemerSchema, {
   minItems: 1,
   maxItems: MAX_COMMIT_BLOCKS,

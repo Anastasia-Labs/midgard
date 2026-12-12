@@ -335,7 +335,7 @@ export const buildOnVerifiedCommitBaseProgram = (
     );
     const daFrameInnerLimit = maxDaBlockEntryBytes(daFrameLimitBytes);
     const stream = canBuildOnConfirmedBlock ? offers : undefined;
-    const streamed = stream?.transactionCuts !== undefined;
+    const streamed = stream !== undefined;
     const limits = {
       ...DEFAULT_COMMIT_BATCH_BUDGET_LIMITS,
       maxL2TxCount: nodeConfig.COMMIT_MAX_L2_TX_COUNT,
@@ -750,6 +750,7 @@ export const buildOnVerifiedCommitBaseProgram = (
             ? []
             : yield* continueCommit({
                 first: processed,
+                stream,
                 candidates:
                   schedulerAwareCommitSelection.candidateSelection.candidateTxs,
                 cursor:

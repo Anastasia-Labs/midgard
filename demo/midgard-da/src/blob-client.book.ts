@@ -1,12 +1,16 @@
 import {
   DA_BLOCK_MAX_BLOBS,
+  DA_SEQUENCER_BACKPRESSURE_BLOBS,
   DaBlobCutter,
   daBlobId,
   type DaCutList,
   type DaEntry,
   encodeDaEntry,
   encodeDaEntryList,
+  MAX_COMMIT_BLOCKS,
 } from "@al-ft/midgard-core/da-blob";
+
+import { DaError } from "./errors.js";
 
 /** A transaction as the sequencer accepted it: its id and its bytes. */
 export type DaBlobClientTransaction = {
@@ -65,7 +69,6 @@ export class DaCutBook {
   #trace = new DaBlobCutter();
   #openTxIds: string[] = [];
   readonly #closed = new Map<string, DaBookBlob>();
-  readonly #waiting = new Set<DaBookBlob>();
   /** Closed blobs no sealed block lists. */
   get closedCount(): number {
     return this.#closed.size;
@@ -133,19 +136,10 @@ export class DaCutBook {
     { inner, ...selection }: DaBookList,
     id: Buffer,
     byteLength: number,
-    waitForPeer = false,
   ): DaBookBlob {
     const blob = { ...selection, id, byteLength, digest: daBlobId(inner) };
     this.#closed.set(hex(id), blob);
-    if (waitForPeer) this.#waiting.add(blob);
     return blob;
-  }
-
-  /** Offers that closed offline and still belong to the book. */
-  takeWaiting(): DaBookBlob[] {
-    const waiting = [...this.#waiting];
-    this.#waiting.clear();
-    return waiting;
   }
 
   /** The next commit selects and offers its own prefix. A partial cut
@@ -153,7 +147,6 @@ export class DaCutBook {
   retire(): DaBookBlob[] {
     const retired = [...this.#closed.values()];
     this.#closed.clear();
-    this.#waiting.clear();
     this.#trace = new DaBlobCutter();
     this.#open = new DaBlobCutter();
     this.#openTxIds = [];
@@ -251,5 +244,87 @@ export class DaCutBook {
     }
 
     return { listed, dropped, lists };
+  }
+}
+
+/** Selection boundaries are local. A shared file and one early offer can
+ * serve the tail of one selection and the head of the next. */
+export class DaCutQueue {
+  readonly #books = [new DaCutBook()];
+  readonly #consumed = new Set<string>();
+  readonly #waiting = new Map<string, DaBookBlob>();
+
+  get current(): DaCutBook {
+    return this.#books.at(-1)!;
+  }
+
+  get closedCount(): number {
+    return this.#books.reduce((n, book) => n + book.closedCount, 0);
+  }
+
+  atLimit(outstanding: number): boolean {
+    return (
+      this.current.closedCount >= DA_SEQUENCER_BACKPRESSURE_BLOBS ||
+      outstanding >= DA_SEQUENCER_BACKPRESSURE_BLOBS * this.#books.length
+    );
+  }
+
+  advance(): void {
+    if (this.#books.length === MAX_COMMIT_BLOCKS || this.#consumed.size !== 0)
+      throw new DaError(
+        "invalid_input",
+        "Cannot extend a full append or one already sealing",
+      );
+    this.#books.push(new DaCutBook());
+  }
+
+  /** A stored header alone cannot distinguish a restarted selection from
+   * a repeated seal in the current append. Remember only the retired prefix. */
+  take(header: string): DaCutBook {
+    if (this.#consumed.has(header)) return new DaCutBook();
+    if (this.#books.length === 1) {
+      this.#consumed.clear();
+      return this.current;
+    }
+    this.#consumed.add(header);
+    return this.#books.shift()!;
+  }
+
+  #holds(id: Uint8Array): boolean {
+    return this.#books.some((book) => book.holds(id));
+  }
+
+  add(list: DaBookList, id: Buffer, byteLength: number): void {
+    const shared = this.#holds(id);
+    const blob = this.current.add(list, id, byteLength);
+    if (!shared) this.#waiting.set(hex(id), blob);
+  }
+
+  /** Only the original network allowance can be advertised ahead of
+   * manifests, even when later selections have locally closed blobs. */
+  takeWaiting(outstanding: number): DaBookBlob[] {
+    const early = outstanding - this.#waiting.size;
+    const room = Math.max(0, DA_SEQUENCER_BACKPRESSURE_BLOBS - early);
+    if (room === 0) return [];
+    const offers = [...this.#waiting.values()].slice(0, room);
+    for (const blob of offers) this.#waiting.delete(hex(blob.id));
+    return offers;
+  }
+
+  /** Any listed blob not offered early is advertised with its manifest. */
+  takeDeferred(blob: DaBookBlob): boolean {
+    return this.#waiting.delete(hex(blob.id));
+  }
+
+  drop(blob: DaBookBlob): boolean {
+    if (this.#holds(blob.id)) return false;
+    this.#waiting.delete(hex(blob.id));
+    return true;
+  }
+
+  discard(): void {
+    this.#books.splice(0, this.#books.length, new DaCutBook());
+    this.#consumed.clear();
+    this.#waiting.clear();
   }
 }

@@ -43,6 +43,7 @@ export type DaThreadEnvelope =
 
 /** A commit worker to the DA thread, on a seal port. */
 export type DaSealRequest =
+  | { readonly type: "next_block" }
   | { readonly type: "transaction_cuts" }
   | {
       readonly type: "selected";

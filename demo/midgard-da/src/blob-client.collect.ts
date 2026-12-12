@@ -7,6 +7,24 @@ import {
 
 import { verifyAndPackCommitteeWitnesses } from "./engine/committee-commitment.js";
 import { DaError } from "./errors.js";
+import type { CommitteeCommitL1Context } from "./ports.js";
+
+/** Require the current bond before sealing a block. */
+export const checkPool = (context: CommitteeCommitL1Context): void => {
+  if (context.poolStatus !== "Bonded") {
+    throw new DaError(
+      "pool_under_backed",
+      `DA bond pool is not Bonded (status=${context.poolStatus})`,
+    );
+  }
+  const backing = context.poolLovelace - context.poolFloorLovelace;
+  if (backing < context.daBondLovelace) {
+    throw new DaError(
+      "pool_under_backed",
+      `DA bond pool backing ${backing.toString()} lovelace is below da_bond_lovelace ${context.daBondLovelace.toString()}`,
+    );
+  }
+};
 
 /** `CommitmentV1` of a block's blobs in manifest order. */
 export const daBlockCommitment = (input: {

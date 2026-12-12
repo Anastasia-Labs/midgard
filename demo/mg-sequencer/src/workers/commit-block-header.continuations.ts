@@ -1,6 +1,7 @@
 import { MAX_COMMIT_BLOCKS } from "@al-ft/midgard-sdk/core";
 import { Effect } from "effect";
 
+import type { DaBlockStream } from "../da/da-thread.seal-client.js";
 import { MempoolDB } from "../database/index.js";
 import type { EntryWithTimeStamp } from "../database/utils/tx.js";
 import { readCommitTxDeltas } from "../mpf/commit-tx-deltas.js";
@@ -16,6 +17,7 @@ import {
   buildCommitTxCandidateSelection,
   planCommitBatchBudgets,
 } from "./utils/commit-block-planner.select-commit-tx-candidates.js";
+import { L2_EVENT_TRACE_BYTES } from "./utils/commit-da-material.encoding.js";
 import { HISTORY_COMMIT_LANDING_MARGIN_MS } from "./utils/commit-end-time.js";
 
 /**
@@ -24,6 +26,7 @@ import { HISTORY_COMMIT_LANDING_MARGIN_MS } from "./utils/commit-end-time.js";
  * slot. They share the fork but start their own trace, fees and DA budget.
  */
 export const continueCommit = (input: {
+  readonly stream?: DaBlockStream;
   readonly first: Effect.Effect.Success<ReturnType<typeof processMpfs>>;
   readonly candidates: readonly EntryWithTimeStamp[];
   readonly cursor: MempoolDB.MempoolCursor | null;
@@ -49,7 +52,8 @@ export const continueCommit = (input: {
   Effect.gen(function* () {
     const children: CommitContinuation[] = [];
     const changes = new Map<string, Buffer | null>();
-    const { time, limits, config } = input;
+    const { time, limits, config, stream } = input;
+    const streamed = stream !== undefined;
     let parent = input.first;
     let { candidates, cursor } = input;
     // A rejection can evict a descendant in the unread tail. In that case
@@ -64,21 +68,23 @@ export const continueCommit = (input: {
       if (!parent.processedMempoolTxs.every((tx, i) => tx === candidates[i]))
         break;
       candidates = candidates.slice(parent.processedMempoolTxs.length);
-      if (candidates.length === 0 && cursor !== null) {
+      if (candidates.length < input.pageLimit && cursor !== null) {
         const page = yield* MempoolDB.retrievePage({
           after: cursor,
-          limit: input.pageLimit,
+          limit: input.pageLimit - candidates.length,
           upTo: input.upTo,
         });
-        candidates = page.entries;
+        candidates =
+          candidates.length === 0
+            ? page.entries
+            : candidates.concat(page.entries);
         cursor = page.nextCursor;
       }
       if (candidates.length === 0) break;
-      // The stream belongs to the first header until its proof is sealed.
-      // Use the raw bound for continuations, with no shared compression credit.
       const {
         candidateSelection: { candidateTxs },
       } = planCommitBatchBudgets({
+        streamed,
         candidateSelection: buildCommitTxCandidateSelection(
           candidates,
           "mempool",
@@ -99,6 +105,7 @@ export const continueCommit = (input: {
           withdrawals: [],
           candidates: candidateTxs,
         }),
+        streamedTraceBytes: streamed ? L2_EVENT_TRACE_BYTES : undefined,
         maxInnerBytes: limits.maxDaPayloadBytes,
       });
       if (
@@ -112,8 +119,11 @@ export const continueCommit = (input: {
       for (const { outref, output } of parent.ledgerDelta.produced)
         changes.set(outref.toString("hex"), output);
       const { client, handle, ownerBinarySha256 } = config.nativeMpf;
+      stream?.nextBlock();
       const processed = yield* processMpfs(selected, {
         ...config,
+        stream,
+        normalDaBudget: additivePlan.normalBudget,
         fixedBlockTime: time,
         fixedBlockEndTime: time,
         txDeltas: yield* readCommitTxDeltas(selected),

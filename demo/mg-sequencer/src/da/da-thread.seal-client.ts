@@ -102,10 +102,14 @@ const portClosed = (): DaError =>
 const sealAborted = (): DaError =>
   new DaError("aborted", "the seal's caller aborted it");
 
-/** The same port orders both streams before the seal of this round. */
+export type DaBlockStream = Required<CommitStream> & {
+  readonly nextBlock: () => void;
+};
+
+/** One port orders all selections before the seals for this append. */
 export const daBlockStream = (
   port: MessagePort | undefined,
-): CommitStream | undefined => {
+): DaBlockStream | undefined => {
   if (port === undefined) return undefined;
   // One stream per commit round. A lost offer or port earns no compression
   // credit. The seal itself still reports a closed port as a transport error.
@@ -118,6 +122,8 @@ export const daBlockStream = (
     report?.([]);
   });
   return {
+    nextBlock: () =>
+      port.postMessage({ type: "next_block" } satisfies DaSealRequest),
     transactionCuts: () =>
       closed
         ? Promise.resolve([])

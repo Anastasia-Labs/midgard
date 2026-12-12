@@ -1,6 +1,7 @@
 import { timingSafeEqual } from "node:crypto";
 import { MessageChannel, type MessagePort } from "node:worker_threads";
 
+import { MAX_COMMIT_BLOCKS } from "@al-ft/midgard-core/da-blob";
 import {
   createRetainedReplay,
   type Ledger,
@@ -74,9 +75,6 @@ import {
   readWorkerNodes,
   workerGenerationKey,
 } from "./service.read-worker-nodes.js";
-
-// Match the native owner's bounded queue of reserved side epochs.
-const MAX_RETAINED_PROMOTIONS = 4;
 
 export class ProductionNativeMpfOwnerService implements NativeMpfOwnerService {
   private readonly workerPorts = new Set<MessagePort>();
@@ -387,7 +385,7 @@ export class ProductionNativeMpfOwnerService implements NativeMpfOwnerService {
         if (
           replay === undefined ||
           replay.produced !== saved.inserts ||
-          this.retained.length === MAX_RETAINED_PROMOTIONS
+          this.retained.length === MAX_COMMIT_BLOCKS
         ) {
           this.retained.length = 0;
           return;
