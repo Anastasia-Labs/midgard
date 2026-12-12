@@ -8,6 +8,7 @@ import { CML, Data } from "@lucid-evolution/lucid";
 
 import type { WatcherStateQueueHeaderObservation } from "../state-queue/authenticated-state-queue-observation.parse-persisted-header.js";
 import type { WatcherUserEventKind } from "../user-event.js";
+import type { WatcherReplayRetention } from "./replay-retention.js";
 import { WATCHER_UNIT_HISTORY_TABLE } from "./tables.js";
 import type { WatcherUserEventScripts } from "./user-events.js";
 
@@ -15,6 +16,7 @@ import type { WatcherUserEventScripts } from "./user-events.js";
 export const replayEventIds = async (
   input: Readonly<{
     store: FactStore;
+    retention: WatcherReplayRetention;
     scripts: WatcherUserEventScripts;
     header: WatcherStateQueueHeaderObservation;
     block: ReplayedBlock;
@@ -36,7 +38,7 @@ export const replayEventIds = async (
   ]);
   const rows = await input.store.transaction("read", (tx) =>
     tx.query(
-      `SELECT kind, event_id FROM ${EVENTS_TABLE} WHERE inclusion_time > ? AND inclusion_time <= ? AND (admitted_slot < ? OR (admitted_slot = ? AND admission_tx_index <= ?))`,
+      `SELECT kind, event_id FROM ${EVENTS_TABLE} WHERE kind IN ('deposit', 'withdrawal') AND inclusion_time > ? AND inclusion_time <= ? AND (admitted_slot < ? OR (admitted_slot = ? AND admission_tx_index <= ?))`,
       [
         startTime.toString(),
         endTime.toString(),
@@ -51,10 +53,15 @@ export const replayEventIds = async (
       .get(row.kind as "deposit" | "withdrawal")!
       .add(Buffer.from(row.event_id as Uint8Array).toString("hex"));
   const policy = Buffer.from(input.scripts.forcedOrderPolicyId, "hex");
+  const [first, last] = input.retention.forcedOrderSlots(
+    startTime,
+    endTime,
+    slot,
+  );
   const txs = await input.store.transaction("read", (tx) =>
     tx.query(
-      `SELECT DISTINCT tx_hash FROM ${WATCHER_UNIT_HISTORY_TABLE} WHERE from_slot <= ? AND substr(unit, 1, 28) = ?`,
-      [slot, policy],
+      `SELECT DISTINCT tx_hash FROM ${WATCHER_UNIT_HISTORY_TABLE} WHERE from_slot BETWEEN ? AND ? AND substr(unit, 1, 28) = ?`,
+      [first, last, policy],
     ),
   );
   for (const row of txs) {

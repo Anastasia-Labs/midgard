@@ -85,9 +85,10 @@ const startWorker = async (init: SyncWorkerInitPayload): Promise<void> => {
   const retention = createWatcherReplayRetention({
     slotConfig: cfg.l1SlotConfig,
     eventWaitMs: BigInt(cfg.retention?.eventWaitMs ?? 600_000),
-    maximumAdmissionRangeMs: BigInt(
-      cfg.retention?.maximumAdmissionRangeMs ?? 600_000,
-    ),
+    maximumAdmissionRangeMs:
+      cfg.retention?.maximumAdmissionRangeMs === undefined
+        ? undefined
+        : BigInt(cfg.retention.maximumAdmissionRangeMs),
     maximumProtectionWaitMs: BigInt(
       cfg.retention?.maximumProtectionWaitMs ?? 600_000,
     ),

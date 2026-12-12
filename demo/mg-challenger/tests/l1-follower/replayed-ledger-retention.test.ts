@@ -120,6 +120,12 @@ describe("replay admission retention", () => {
       await store.close();
     }
   });
+  it("narrows forced mints by the event range and wait, through the commit slot", () => {
+    // A 2s wait and 4s event validity window, no extra protection wait for orders.
+    const r = retention();
+    expect(r.forcedOrderSlots(10_001n, 15_999n, 30)).toEqual([4, 13]);
+    expect(r.forcedOrderSlots(0n, 15_999n, 12)).toEqual([0, 12]);
+  });
   it("holds the origin until a durable checkpoint, retains the admission range and resets at restart", async () => {
     const store = openStore(":memory:");
     try {

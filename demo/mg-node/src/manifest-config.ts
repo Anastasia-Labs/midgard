@@ -332,13 +332,14 @@ export const buildMgNodeConfigFromManifest = (
     },
     ...(timing &&
     typeof timing.event_wait_ms === "number" &&
-    typeof timing.max_validity_range_ms === "number" &&
     typeof timing.ledger_retention_ms === "number" &&
     typeof timing.block_maturity_ms === "number"
       ? {
           retention: {
             eventWaitMs: timing.event_wait_ms,
-            maximumAdmissionRangeMs: timing.max_validity_range_ms,
+            ...(typeof timing.max_event_validity_range_ms === "number"
+              ? { maximumAdmissionRangeMs: timing.max_event_validity_range_ms }
+              : {}),
             maximumProtectionWaitMs: timing.event_wait_ms,
             ledgerRetentionMs: timing.ledger_retention_ms,
             maturityMs: timing.block_maturity_ms,

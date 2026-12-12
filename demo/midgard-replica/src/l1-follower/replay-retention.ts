@@ -26,7 +26,8 @@ export const createWatcherReplayRetention = (
   input: Readonly<{
     slotConfig: L1SlotConfig;
     eventWaitMs: bigint;
-    maximumAdmissionRangeMs: bigint;
+    /** Absent event timing leaves the whole pre-commit history eligible. */
+    maximumAdmissionRangeMs: bigint | undefined;
     maximumProtectionWaitMs: bigint;
     /** The deployment's off-chain `ledger_retention_ms`. */
     ledgerRetentionMs: bigint;
@@ -36,7 +37,8 @@ export const createWatcherReplayRetention = (
 ) => {
   if (
     input.eventWaitMs < 0n ||
-    input.maximumAdmissionRangeMs < 0n ||
+    (input.maximumAdmissionRangeMs !== undefined &&
+      input.maximumAdmissionRangeMs < 0n) ||
     input.maximumProtectionWaitMs < 0n ||
     input.maturityMs < 0n ||
     input.ledgerRetentionMs < input.maturityMs ||
@@ -61,7 +63,11 @@ export const createWatcherReplayRetention = (
       )[0];
       if (cursor === undefined) return 0;
       const origin = Number(cursor.origin_slot);
-      if (coverageEnd === undefined) return origin;
+      if (
+        coverageEnd === undefined ||
+        input.maximumAdmissionRangeMs === undefined
+      )
+        return origin;
       const admission =
         slotAt(
           coverageEnd -
@@ -94,6 +100,19 @@ export const createWatcherReplayRetention = (
     slotConfig: input.slotConfig,
     ledgerRetentionMs: input.ledgerRetentionMs,
     floor,
+    // tx_order_v1 requires a bounded validity interval and inclusion_time
+    // equals its inclusive upper bound plus the event wait. Only the mint
+    // slot must fall here. An order may already have been spent at replay.
+    forcedOrderSlots: (start: bigint, end: bigint, commitSlot: number) => {
+      const range = input.maximumAdmissionRangeMs;
+      if (range === undefined) return [0, commitSlot] as const;
+      const bound = (time: bigint) =>
+        Math.max(0, Math.min(commitSlot, Number(slotAt(time))));
+      return [
+        bound(start - input.eventWaitMs - range),
+        bound(end - input.eventWaitMs),
+      ] as const;
+    },
     checkpointDurable: (endTime: bigint): void => {
       if (coverageEnd === undefined || endTime > coverageEnd)
         coverageEnd = endTime;

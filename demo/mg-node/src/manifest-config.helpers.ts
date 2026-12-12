@@ -46,7 +46,7 @@ export type MgNodeConfigFile = Readonly<{
   }>;
   retention?: Readonly<{
     eventWaitMs: string | number;
-    maximumAdmissionRangeMs: string | number;
+    maximumAdmissionRangeMs?: string | number;
     maximumProtectionWaitMs: string | number;
     ledgerRetentionMs: string | number;
     maturityMs: string | number;
@@ -129,7 +129,7 @@ export type RawManifest = {
   readonly deploymentProfile?: {
     readonly timing?: {
       readonly event_wait_ms?: unknown;
-      readonly max_validity_range_ms?: unknown;
+      readonly max_event_validity_range_ms?: unknown;
       readonly ledger_retention_ms?: unknown;
       readonly block_maturity_ms?: unknown;
     };

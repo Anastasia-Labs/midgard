@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { MIDGARD_CONSENSUS_LIMITS } from "@al-ft/midgard-core/consensus-profile";
+import { DEPLOYMENT_PROFILES } from "@al-ft/midgard-core/deployment-profile";
 import { NAMED_NETWORK_L1_SLOT_CONFIGS } from "@al-ft/midgard-core/l1-slot-config";
 import {
   ALICE_ADDR_BYTES,
@@ -89,6 +90,7 @@ describe("buildMgNodeConfigFromManifest", () => {
       manifestPath,
       JSON.stringify({
         network: "Custom",
+        deploymentProfile: DEPLOYMENT_PROFILES["local-devnet-testing"],
         artifacts: { blueprintHash: "cc".repeat(32) },
         hubOracleOneShot: { txHash: "dd".repeat(32), outputIndex: 1 },
         contracts: sampleContracts(true),
@@ -115,6 +117,10 @@ describe("buildMgNodeConfigFromManifest", () => {
       env: {},
     });
 
+    expect(cfg.retention?.maximumAdmissionRangeMs).toBe(
+      DEPLOYMENT_PROFILES["local-devnet-testing"].timing
+        .max_event_validity_range_ms,
+    );
     expect(cfg.network).toBe("Custom");
     expect(cfg.node.networkMagic).toBe(42);
     expect(cfg.releaseDepth).toBe(6);
