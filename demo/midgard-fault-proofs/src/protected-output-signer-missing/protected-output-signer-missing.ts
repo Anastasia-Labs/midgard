@@ -3,7 +3,6 @@ import {
   decodeMidgardAddressWitnessItem,
   decodeMidgardFieldPreimage,
   decodeMidgardTxOutput,
-  deriveMidgardNativeTxFaultEvidenceMaterial,
   selectMidgardFieldCarriageTier,
 } from "@al-ft/midgard-core";
 import { deriveMidgardForcedTxFaultEvidenceMaterial } from "@al-ft/midgard-core/codec/forced";
@@ -18,6 +17,7 @@ import {
 
 import type { CanonicalBlockEvidence } from "../evidence/canonical-block-evidence.js";
 import { claimedItem } from "../evidence/claimed-coordinate.js";
+import { nativeScanFields } from "../evidence/scan-transaction.js";
 import {
   type SignerWitnessScanEvidence,
   signerWitnessVerdictCloses,
@@ -120,66 +120,84 @@ export const classifyProtectedOutputSignerMissingFinding = ({
   }
 };
 
-/**
- * Classifies the bound coordinate the way step 02 does on chain. A direct
- * route contradicts only a wrongful forced rejection; an accepted subject at
- * such a coordinate has no fault, and the preparer refuses it.
- */
-const classifyRoute = (
-  subject: VerdictSubject,
-  outputCbor: Uint8Array | undefined,
-): ProtectedOutputSignerMissingRoute => {
-  const direct = (
-    route: Exclude<ProtectedOutputSignerMissingRoute, "witness_scan">,
-    reason: string,
-  ): ProtectedOutputSignerMissingRoute =>
-    subject.direction === PROOF_THREAD_DIRECTION_WRONGFUL_REJECTION
-      ? route
-      : fail(reason);
+// Step 02 scans witnesses only for protected outputs with a key credential.
+// A forced rejection can contradict any of the three direct routes.
+const classifyRoute = (outputCbor: Uint8Array | undefined) => {
   if (outputCbor === undefined)
-    return direct(
-      "coordinate_out_of_range",
-      "output coordinate is out of range",
-    );
+    return {
+      route: "coordinate_out_of_range",
+      reason: "output coordinate is out of range",
+    } as const;
   const address = decodeMidgardAddressBytes(
     decodeMidgardTxOutput(outputCbor).address,
   );
   if (!address.protected)
-    return direct("unprotected_output", "selected output is not protected");
+    return {
+      route: "unprotected_output",
+      reason: "selected output is not protected",
+    } as const;
   if (address.paymentCredential.kind !== "PubKey")
-    return direct(
-      "script_credential",
-      "selected protected output does not use a key credential",
-    );
-  return "witness_scan";
+    return {
+      route: "script_credential",
+      reason: "selected protected output does not use a key credential",
+    } as const;
+  return {
+    route: "witness_scan",
+    paymentCredentialHex: address.paymentCredential.hash.toString("hex"),
+  } as const;
 };
 
-export const prepareProtectedOutputSignerMissingEvidence = ({
+type SignerInput = ProtectedOutputSignerMissingFinding & {
+  readonly canonicalTransactionCbor: Uint8Array;
+};
+
+const inspectSigner = ({
   subject,
   outputIndex,
   canonicalTransactionCbor,
-}: ProtectedOutputSignerMissingFinding & {
-  readonly canonicalTransactionCbor: Uint8Array;
-}): ProtectedOutputSignerMissingEvidence => {
+}: SignerInput): ProtectedOutputSignerMissingEvidence | string => {
   classifyProtectedOutputSignerMissingFinding({ subject, outputIndex });
   const material = (
     subject.source_kind === 1n
       ? deriveMidgardForcedTxFaultEvidenceMaterial
-      : deriveMidgardNativeTxFaultEvidenceMaterial
+      : nativeScanFields
   )(canonicalTransactionCbor);
   if (material.transactionId.toString("hex") !== subject.transaction_id)
     return fail("transaction identity was substituted");
   const outputItems = decodeMidgardFieldPreimage(material.fieldPreimages[2]!);
   const outputCbor = claimedItem(outputItems, outputIndex);
-  const route = classifyRoute(subject, outputCbor);
+  const decision = classifyRoute(outputCbor);
+  if (
+    decision.route !== "witness_scan" &&
+    subject.direction !== PROOF_THREAD_DIRECTION_WRONGFUL_REJECTION
+  )
+    return decision.reason;
   const witnessItems = decodeMidgardFieldPreimage(material.fieldPreimages[7]!);
   if (witnessItems.length > PROTECTED_OUTPUT_SIGNER_MAX_WITNESSES)
     return fail("address-witness frontier exceeds the canonical maximum");
-  const common = {
+  const scan =
+    decision.route === "witness_scan"
+      ? scanSignerWitnesses({
+          transactionId: subject.transaction_id,
+          witnesses: witnessItems.map(decodeMidgardAddressWitnessItem),
+          paymentCredentialHex: decision.paymentCredentialHex,
+        })
+      : { signerPresent: false, checkpoints: Object.freeze([]) };
+  const verdict = {
     subject,
+    signerRequired: decision.route === "witness_scan",
+    signerPresent: scan.signerPresent,
+  };
+  if (!signerWitnessVerdictCloses(verdict))
+    return "authenticated signer state agrees with the operator verdict";
+  return Object.freeze({
+    ...verdict,
     outputIndex,
-    route,
-    signerRequired: route === "witness_scan",
+    route: decision.route,
+    ...(decision.route === "witness_scan"
+      ? { paymentCredentialHex: decision.paymentCredentialHex }
+      : {}),
+    checkpoints: scan.checkpoints,
     canonicalTransactionCborHex: Buffer.from(canonicalTransactionCbor).toString(
       "hex",
     ),
@@ -196,41 +214,14 @@ export const prepareProtectedOutputSignerMissingEvidence = ({
     witnessCarriage: selectMidgardFieldCarriageTier(
       material.fieldPreimages[7]!.length,
     ),
-  } as const;
-  if (route !== "witness_scan") {
-    // No signer is required, so no scan runs: the verdict step 02 writes is
-    // `signer_required = False, signer_present = False` by construction.
-    const evidence: ProtectedOutputSignerMissingEvidence = Object.freeze({
-      ...common,
-      signerPresent: false,
-      checkpoints: Object.freeze([]),
-    });
-    if (!signerWitnessVerdictCloses(evidence))
-      return fail(
-        "authenticated signer state agrees with the operator verdict",
-      );
-    return evidence;
-  }
-  const address = decodeMidgardAddressBytes(
-    decodeMidgardTxOutput(outputCbor!).address,
-  );
-  if (address.paymentCredential.kind !== "PubKey")
-    return fail("selected protected output does not use a key credential");
-  const paymentCredentialHex = address.paymentCredential.hash.toString("hex");
-  const scan = scanSignerWitnesses({
-    transactionId: subject.transaction_id,
-    witnesses: witnessItems.map(decodeMidgardAddressWitnessItem),
-    paymentCredentialHex,
   });
-  const evidence: ProtectedOutputSignerMissingEvidence = Object.freeze({
-    ...common,
-    paymentCredentialHex,
-    signerPresent: scan.signerPresent,
-    checkpoints: scan.checkpoints,
-  });
-  if (!signerWitnessVerdictCloses(evidence))
-    return fail("authenticated signer state agrees with the operator verdict");
-  return evidence;
+};
+
+export const prepareProtectedOutputSignerMissingEvidence = (
+  input: SignerInput,
+): ProtectedOutputSignerMissingEvidence => {
+  const result = inspectSigner(input);
+  return typeof result === "string" ? fail(result) : result;
 };
 
 /** Exhaustive accepted plus exact forced-reason replay over authenticated DA. */
@@ -243,40 +234,21 @@ export const detectProtectedOutputSignerMissingCompleteReplay = (
     transaction: Uint8Array,
     outputIndex: bigint,
   ): void => {
-    try {
-      const evidence = prepareProtectedOutputSignerMissingEvidence({
-        subject,
-        outputIndex,
-        canonicalTransactionCbor: transaction,
-      });
-      if (signerWitnessVerdictCloses(evidence)) detections.push(evidence);
-    } catch (cause) {
-      // An accepted coordinate that needs no signer is not a fault; the
-      // forced direction never reaches these refusals because the direct
-      // route classifies such a coordinate instead.
-      if (
-        cause instanceof Error &&
-        (cause.message.endsWith("selected output is not protected") ||
-          cause.message.endsWith(
-            "selected protected output does not use a key credential",
-          ) ||
-          cause.message.endsWith("output coordinate is out of range") ||
-          cause.message.endsWith(
-            "authenticated signer state agrees with the operator verdict",
-          ))
-      )
-        return;
-      throw cause;
-    }
+    const result = inspectSigner({
+      subject,
+      outputIndex,
+      canonicalTransactionCbor: transaction,
+    });
+    if (typeof result !== "string") detections.push(result);
   };
   block.transactions.forEach((transaction) => {
-    const bytes = Buffer.from(transaction.txCbor, "hex");
-    const material = deriveMidgardNativeTxFaultEvidenceMaterial(bytes);
+    const material = nativeScanFields(transaction);
     const subject = acceptedVerdictSubject(
       material.transactionId.toString("hex"),
     );
     decodeMidgardFieldPreimage(material.fieldPreimages[2]!).forEach(
-      (_output, outputIndex) => inspect(subject, bytes, BigInt(outputIndex)),
+      (_output, outputIndex) =>
+        inspect(subject, material.bytes, BigInt(outputIndex)),
     );
   });
   block.reconstruction.forcedTransactions.forEach((forced) => {

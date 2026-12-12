@@ -5,7 +5,6 @@ import {
   buildMidgardNativeScriptDecodingTrace,
   computeHash32,
   decodeMidgardFieldPreimage,
-  deriveMidgardNativeTxFaultEvidenceMaterial,
   encodeMidgardNativeScriptStructureControl,
   type MidgardLedgerOutputScanControl,
   MidgardNativeScriptDecodingBindKinds,
@@ -26,6 +25,7 @@ import {
 
 import type { CanonicalBlockEvidence } from "../evidence/canonical-block-evidence.js";
 import { claimedItem } from "../evidence/claimed-coordinate.js";
+import { nativeScanFields } from "../evidence/scan-transaction.js";
 import {
   PLUTUS_SCRIPT_ITEM_KIND_REFERENCE_SCRIPT,
   PLUTUS_SCRIPT_REFUSED_RESULT_BASE,
@@ -165,8 +165,10 @@ export const classifyOutputReferenceScriptDecodingFinding = (
     return fail("subject polarity is invalid");
 };
 
-const resultClassOf = (item: Uint8Array): OutputReferenceScriptResultClass => {
-  const trace = buildMidgardNativeScriptDecodingTrace(item);
+const resultClassOf = (
+  item: Uint8Array,
+  trace: ReturnType<typeof buildMidgardNativeScriptDecodingTrace>,
+): OutputReferenceScriptResultClass => {
   if (trace.bind.kind === MidgardNativeScriptDecodingBindKinds.Malformed)
     return OutputReferenceScriptResultClasses.Malformed;
   if (trace.bind.kind === MidgardNativeScriptDecodingBindKinds.NonNative) {
@@ -218,12 +220,7 @@ export type OutputReferenceScriptDecodingEvidence =
       absent: boolean;
     }>;
 
-export const prepareOutputReferenceScriptDecodingEvidence = ({
-  subject,
-  outputIndex,
-  canonicalTransactionCbor,
-  admitHonestVerdict = false,
-}: OutputReferenceScriptDecodingFinding & {
+type DecoderInput = OutputReferenceScriptDecodingFinding & {
   readonly canonicalTransactionCbor: Uint8Array;
   /**
    * Diagnostic only: keep the authenticated evidence of a verdict the decoder
@@ -231,12 +228,19 @@ export const prepareOutputReferenceScriptDecodingEvidence = ({
    * the real chain. The submission builders still refuse to close on it.
    */
   readonly admitHonestVerdict?: boolean;
-}): OutputReferenceScriptDecodingEvidence => {
+};
+
+const inspectReferenceScript = ({
+  subject,
+  outputIndex,
+  canonicalTransactionCbor,
+  admitHonestVerdict = false,
+}: DecoderInput): OutputReferenceScriptDecodingEvidence | string => {
   classifyOutputReferenceScriptDecodingFinding({ subject, outputIndex });
   const material = (
     subject.source_kind === 1n
       ? deriveMidgardForcedTxFaultEvidenceMaterial
-      : deriveMidgardNativeTxFaultEvidenceMaterial
+      : nativeScanFields
   )(canonicalTransactionCbor);
   if (material.transactionId.toString("hex") !== subject.transaction_id)
     return fail("transaction identity was substituted");
@@ -246,7 +250,7 @@ export const prepareOutputReferenceScriptDecodingEvidence = ({
     // Canonical validation decodes no reference script at a position field 2
     // lacks, so only a rejection naming one is wrong.
     if (subject.direction !== PROOF_THREAD_DIRECTION_WRONGFUL_REJECTION)
-      return fail("output coordinate is out of range");
+      return "output coordinate is out of range";
     return Object.freeze({
       subject,
       outputIndex,
@@ -281,7 +285,7 @@ export const prepareOutputReferenceScriptDecodingEvidence = ({
   try {
     trace = buildMidgardLedgerOutputScanTrace(output);
   } catch {
-    return fail("selected output descriptor is not canonical");
+    return "selected output descriptor is not canonical";
   }
   // An output without a reference script binds the empty item and closes
   // no-fault at step 04 (the twin of `bind_reference_script_v1`'s language
@@ -289,8 +293,26 @@ export const prepareOutputReferenceScriptDecodingEvidence = ({
   const carriesScript = trace.terminal.referenceScriptLanguage !== -1;
   const offset = trace.terminal.referenceScriptItemOffset;
   if (carriesScript && offset < 0)
-    return fail("selected output carries no reference script");
+    return "selected output carries no reference script";
   const item = carriesScript ? output.subarray(offset) : Buffer.alloc(0);
+  const nativeTrace = carriesScript
+    ? buildMidgardNativeScriptDecodingTrace(item)
+    : undefined;
+  const verdict = {
+    subject,
+    resultClass:
+      nativeTrace === undefined
+        ? OutputReferenceScriptResultClasses.NoFault
+        : resultClassOf(item, nativeTrace),
+    accusedClass:
+      subject.direction === PROOF_THREAD_DIRECTION_WRONGFUL_REJECTION
+        ? accusedClass(subject)
+        : BigInt(OutputReferenceScriptResultClasses.Pending),
+  };
+  // Proof carriage and chunk openings are only needed for a contradiction
+  // or an explicit lifecycle diagnostic.
+  if (!admitHonestVerdict && !outputReferenceScriptEvidenceCloses(verdict))
+    return "authenticated decoder agrees with operator verdict";
   const bounded = buildMidgardBoundedItem({
     fieldIndex: 2,
     itemIndex: Number(outputIndex),
@@ -298,14 +320,8 @@ export const prepareOutputReferenceScriptDecodingEvidence = ({
   });
   for (let index = 0; index < bounded.frontier.count; index += 1)
     buildMidgardBoundedItemChunkProof(bounded, index);
-  const resultClass = carriesScript
-    ? resultClassOf(item)
-    : OutputReferenceScriptResultClasses.NoFault;
-  const nativeTrace = carriesScript
-    ? buildMidgardNativeScriptDecodingTrace(item)
-    : undefined;
-  const evidence = Object.freeze({
-    subject,
+  return Object.freeze({
+    ...verdict,
     outputIndex,
     canonicalTransactionCborHex: Buffer.from(canonicalTransactionCbor).toString(
       "hex",
@@ -327,11 +343,6 @@ export const prepareOutputReferenceScriptDecodingEvidence = ({
     ]),
     referenceScriptItemHex: item.toString("hex"),
     referenceScriptItemCommitmentHex: bounded.commitment.toString("hex"),
-    resultClass,
-    accusedClass:
-      subject.direction === PROOF_THREAD_DIRECTION_WRONGFUL_REJECTION
-        ? accusedClass(subject)
-        : BigInt(OutputReferenceScriptResultClasses.Pending),
     carriage: selectMidgardFieldCarriageTier(field.length),
     chunkProofCount: bounded.frontier.count,
     initialControlCbor:
@@ -342,13 +353,20 @@ export const prepareOutputReferenceScriptDecodingEvidence = ({
         : "",
     absent: false,
   });
-  if (!admitHonestVerdict && !outputReferenceScriptEvidenceCloses(evidence))
-    return fail("authenticated decoder agrees with operator verdict");
-  return evidence;
+};
+
+export const prepareOutputReferenceScriptDecodingEvidence = (
+  input: DecoderInput,
+): OutputReferenceScriptDecodingEvidence => {
+  const result = inspectReferenceScript(input);
+  return typeof result === "string" ? fail(result) : result;
 };
 
 export const outputReferenceScriptEvidenceCloses = (
-  evidence: OutputReferenceScriptDecodingEvidence,
+  evidence: Pick<
+    OutputReferenceScriptDecodingEvidence,
+    "subject" | "resultClass" | "accusedClass"
+  >,
 ): boolean =>
   evidence.subject.direction === PROOF_THREAD_DIRECTION_WRONGFUL_REJECTION
     ? BigInt(evidence.resultClass) !== evidence.accusedClass
@@ -364,36 +382,21 @@ export const detectOutputReferenceScriptDecodingCompleteReplay = (
     bytes: Uint8Array,
     outputIndex: bigint,
   ): void => {
-    try {
-      results.push(
-        prepareOutputReferenceScriptDecodingEvidence({
-          subject,
-          outputIndex,
-          canonicalTransactionCbor: bytes,
-        }),
-      );
-    } catch (cause) {
-      if (
-        cause instanceof Error &&
-        [
-          "selected output descriptor is not canonical",
-          "selected output carries no reference script",
-          "authenticated decoder agrees with operator verdict",
-          "output coordinate is out of range",
-        ].some((suffix) => cause.message.endsWith(suffix))
-      )
-        return;
-      throw cause;
-    }
+    const result = inspectReferenceScript({
+      subject,
+      outputIndex,
+      canonicalTransactionCbor: bytes,
+    });
+    if (typeof result !== "string") results.push(result);
   };
   block.transactions.forEach((transaction) => {
-    const bytes = Buffer.from(transaction.txCbor, "hex");
-    const material = deriveMidgardNativeTxFaultEvidenceMaterial(bytes);
+    const material = nativeScanFields(transaction);
     const subject = acceptedVerdictSubject(
       material.transactionId.toString("hex"),
     );
     decodeMidgardFieldPreimage(material.fieldPreimages[2]!).forEach(
-      (_item, outputIndex) => inspect(subject, bytes, BigInt(outputIndex)),
+      (_item, outputIndex) =>
+        inspect(subject, material.bytes, BigInt(outputIndex)),
     );
   });
   block.reconstruction.forcedTransactions.forEach((forced) => {

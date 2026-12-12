@@ -7,7 +7,6 @@ import {
   decodeMidgardLedgerOutputCommitment,
   decodeMidgardSpendInputItem,
   decodeMidgardTxOutput,
-  deriveMidgardNativeTxFaultEvidenceMaterial,
   selectMidgardFieldCarriageTier,
 } from "@al-ft/midgard-core";
 import { deriveMidgardForcedTxFaultEvidenceMaterial } from "@al-ft/midgard-core/codec/forced";
@@ -32,6 +31,7 @@ import {
 } from "../event-ledger.ledger.js";
 import type { CanonicalBlockEvidence } from "../evidence/canonical-block-evidence.js";
 import { claimedItem } from "../evidence/claimed-coordinate.js";
+import { nativeScanFields } from "../evidence/scan-transaction.js";
 import { ledgerEntryLeaf } from "../ledger-at.js";
 import type { Ledger } from "../ledger-store/index.js";
 import type { AuthenticatedPriorLedgerOutput } from "../resolved-output-non-canonical/resolved-output-non-canonical.js";
@@ -196,7 +196,7 @@ export const prepareSpendInputSignerMissingEvidence = ({
   const material = (
     subject.source_kind === 1n
       ? deriveMidgardForcedTxFaultEvidenceMaterial
-      : deriveMidgardNativeTxFaultEvidenceMaterial
+      : nativeScanFields
   )(canonicalTransactionCbor);
   if (material.transactionId.toString("hex") !== subject.transaction_id)
     return fail("transaction identity was substituted");
@@ -371,7 +371,7 @@ export const detectSpendInputSignerMissingEvent = async ({
   const material = (
     event.subject.source_kind === 1n
       ? deriveMidgardForcedTxFaultEvidenceMaterial
-      : deriveMidgardNativeTxFaultEvidenceMaterial
+      : nativeScanFields
   )(event.transactionCbor);
   const items = decodeMidgardFieldPreimage(material.fieldPreimages[0]!);
   if (material.transactionId.toString("hex") !== event.subject.transaction_id)

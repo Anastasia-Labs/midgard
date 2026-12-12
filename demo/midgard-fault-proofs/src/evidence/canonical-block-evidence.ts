@@ -23,6 +23,7 @@ import type { RetainedDaPayloadSource } from "../transition-trace/fetch.admit-re
 import { fetchRetainedDaPayloadByHeaderHash } from "../transition-trace/fetch.retained-block.js";
 import { reconstructDaPayload } from "../transition-trace/reconstruct.reconstruct-da-payload.js";
 import type { TransitionTraceReconstruction } from "../transition-trace/reconstruct.transition-trace-reconstruction.js";
+import { canonicalTransaction } from "./scan-transaction.js";
 
 export const CANONICAL_BLOCK_EVIDENCE_SCHEMA_VERSION =
   "midgard-canonical-block-evidence-v1" as const;
@@ -124,11 +125,7 @@ export const canonicalBlockEvidenceFromVerifiedPayload = async ({
   });
 
   const transactions: readonly CanonicalBlockTransaction[] =
-    reconstruction.transactions.map((entry) => ({
-      nodeTxId: entry.txId,
-      txCbor: entry.fullTransactionCbor.toString("hex"),
-      l2TransactionSourceCbor: entry.valueBytes.toString("hex"),
-    }));
+    reconstruction.transactions.map(canonicalTransaction);
   const inclusionRootAuthentication =
     await authenticateTransactionsInclusionRoots({
       header: admittedObservation.header,

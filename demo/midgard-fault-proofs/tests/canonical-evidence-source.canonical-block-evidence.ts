@@ -14,6 +14,10 @@ import {
   canonicalBlockEvidenceFromVerifiedPayload,
   fetchCanonicalBlockEvidence,
 } from "../src/evidence/canonical-block-evidence.js";
+import {
+  findMintItemNonCanonicalEvidence,
+  transactionHasNonCanonicalMintItem,
+} from "../src/mint-item-non-canonical/replay.js";
 import type { RetainedDaLibp2pTransport } from "../src/transition-trace/fetch.admit-retained-da-provenance.js";
 import { DaBlobRetainedDaSource } from "../src/transition-trace/fetch.da-blob-retained-da-source.js";
 import { fetchRetainedDaPayloadByHeaderHash } from "../src/transition-trace/fetch.retained-block.js";
@@ -51,6 +55,23 @@ describe("canonical block evidence", () => {
       );
       expect(tx.txCbor).toBe(expected?.canonicalCbor.toString("hex"));
     }
+  });
+
+  it("never reuses transaction fields after raw bytes or their hex payload change", async () => {
+    const block = await evidenceFor(await validBlock());
+    const transaction = block.transactions[0]!;
+    const bytes = block.reconstruction.transactions[0]!.fullTransactionCbor;
+    expect(findMintItemNonCanonicalEvidence([transaction])).toEqual([]);
+    expect(transactionHasNonCanonicalMintItem(bytes)).toBe(false);
+
+    bytes.fill(0);
+    expect(() => transactionHasNonCanonicalMintItem(bytes)).toThrow();
+    expect(findMintItemNonCanonicalEvidence([transaction])).toEqual([]);
+
+    Object.assign(transaction, { txCbor: block.transactions[1]!.txCbor });
+    expect(() => findMintItemNonCanonicalEvidence([transaction])).toThrow(
+      "mintItemNonCanonical replay transaction identity changed",
+    );
   });
 
   it("fetches evidence over the public retained-DA source with peer fallback", async () => {

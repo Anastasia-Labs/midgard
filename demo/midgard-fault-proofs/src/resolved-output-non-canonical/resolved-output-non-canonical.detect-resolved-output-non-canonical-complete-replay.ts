@@ -3,7 +3,6 @@ import {
   decodeMidgardFieldPreimage,
   decodeMidgardInputFieldPreimage,
   decodeMidgardSpendInputItem,
-  deriveMidgardNativeTxFaultEvidenceMaterial,
 } from "@al-ft/midgard-core";
 import { deriveMidgardForcedTxFaultEvidenceMaterial } from "@al-ft/midgard-core/codec/forced";
 import {
@@ -27,6 +26,7 @@ import {
 } from "../event-ledger.ledger.js";
 import type { CanonicalBlockEvidence } from "../evidence/canonical-block-evidence.js";
 import { claimedIndex } from "../evidence/claimed-coordinate.js";
+import { nativeScanFields } from "../evidence/scan-transaction.js";
 import { ledgerEntryLeaf } from "../ledger-at.js";
 import type { Ledger } from "../ledger-store/index.js";
 import { eventKeyFingerprint } from "../transition-trace/reconstruct.transition-trace-reconstruction.js";
@@ -96,13 +96,12 @@ export const resolvedOutputReplayEvents = (
 ): readonly ResolvedOutputReplayEvent[] => {
   const events: ResolvedOutputReplayEvent[] = [];
   block.transactions.forEach((transaction) => {
-    const bytes = Buffer.from(transaction.txCbor, "hex");
-    const material = deriveMidgardNativeTxFaultEvidenceMaterial(bytes);
+    const material = nativeScanFields(transaction);
     const transactionId = material.transactionId.toString("hex");
     events.push({
       subject: acceptedVerdictSubject(transactionId),
       eventKey: { L2TransactionEventKey: { tx_id: transactionId } },
-      transactionCbor: bytes,
+      transactionCbor: Buffer.from(material.bytes),
       coordinates: ([0, 1] as const).flatMap((sourceKind) =>
         decodeMidgardInputFieldPreimage(
           material.fieldPreimages[sourceKind]!,
@@ -198,7 +197,7 @@ export const detectResolvedOutputNonCanonicalEvent = async ({
   const material = (
     event.subject.source_kind === 1n
       ? deriveMidgardForcedTxFaultEvidenceMaterial
-      : deriveMidgardNativeTxFaultEvidenceMaterial
+      : nativeScanFields
   )(event.transactionCbor);
   const selectedByCoordinate = event.coordinates.map((coordinate) => ({
     coordinate,

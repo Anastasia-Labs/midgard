@@ -1,6 +1,5 @@
 import {
   decodeMidgardFieldPreimage,
-  deriveMidgardNativeTxFaultEvidenceMaterial,
   midgardFieldCommitment,
 } from "@al-ft/midgard-core";
 import { deriveMidgardForcedTxFaultEvidenceMaterial } from "@al-ft/midgard-core/codec/forced";
@@ -14,6 +13,7 @@ import {
 } from "@al-ft/midgard-sdk/fraud-proof";
 
 import type { CanonicalBlockEvidence } from "../evidence/canonical-block-evidence.js";
+import { nativeScanFields } from "../evidence/scan-transaction.js";
 import type { CanonicalViolationDetection } from "../workflow/classification.js";
 import { verdictDetectionSubject } from "../workflow/detection-subject.js";
 import {
@@ -37,59 +37,66 @@ export const findMintItemNonCanonicalEvidence = (
   readonly evidence: MintItemEvidence;
 }[] =>
   transactions.flatMap((transaction, transactionIndex) => {
-    const bytes = Buffer.from(transaction.txCbor, "hex");
     const material =
       transaction.subject?.source_kind === PROOF_THREAD_SOURCE_KIND_FORCED
-        ? deriveMidgardForcedTxFaultEvidenceMaterial(bytes)
-        : deriveMidgardNativeTxFaultEvidenceMaterial(bytes);
+        ? deriveMidgardForcedTxFaultEvidenceMaterial(
+            Buffer.from(transaction.txCbor, "hex"),
+          )
+        : nativeScanFields(transaction);
     const transactionId = material.transactionId.toString("hex");
     if (transaction.nodeTxId !== transactionId)
       throw new Error(
         "mintItemNonCanonical replay transaction identity changed",
       );
-    const fieldPreimage = material.fieldPreimages[5]!;
-    if (
-      fieldPreimage.length > 32_768 ||
-      midgardEnvelopeVerdict(fieldPreimage) !==
-        MIDGARD_ENVELOPE_VERDICT_GRAMMATICAL
-    )
-      return [];
-    const items = decodeMidgardFieldPreimage(fieldPreimage);
-    const committedFieldHashHex =
-      midgardFieldCommitment(fieldPreimage).toString("hex");
-    return items.flatMap((item, itemIndex) => {
-      if (item.length === 0) return [];
-      // The malformed predecessor already has its own finding. No invented
-      // predecessor key may enter an adjacent-policy accusation.
-      if (itemIndex > 0 && mintItemPolicyId(items[itemIndex - 1]!) === null)
-        return [];
-      const evidence = prepareMintItemEvidence({
-        finding: {
-          subject: transaction.subject ?? acceptedVerdictSubject(transactionId),
-          fieldIndex: 5,
-          itemIndex,
-        },
-        fieldPreimage,
-        committedFieldHashHex,
-      });
-      return evidence.decisiveFaultHolds
-        ? [{ transactionIndex, evidence }]
-        : [];
-    });
+    return mintItemEvidence(
+      material.fieldPreimages[5]!,
+      transaction.subject ?? acceptedVerdictSubject(transactionId),
+    ).map((evidence) => ({ transactionIndex, evidence }));
   });
+
+const mintItemEvidence = (
+  fieldPreimage: Buffer,
+  subject: VerdictSubject,
+): readonly MintItemEvidence[] => {
+  if (
+    fieldPreimage.length > 32_768 ||
+    midgardEnvelopeVerdict(fieldPreimage) !==
+      MIDGARD_ENVELOPE_VERDICT_GRAMMATICAL
+  )
+    return [];
+  const items = decodeMidgardFieldPreimage(fieldPreimage);
+  const committedFieldHashHex =
+    midgardFieldCommitment(fieldPreimage).toString("hex");
+  return items.flatMap((item, itemIndex) => {
+    if (item.length === 0) return [];
+    // The malformed predecessor already has its own finding. No invented
+    // predecessor key may enter an adjacent-policy accusation.
+    if (itemIndex > 0 && mintItemPolicyId(items[itemIndex - 1]!) === null)
+      return [];
+    const evidence = prepareMintItemEvidence({
+      finding: {
+        subject,
+        fieldIndex: 5,
+        itemIndex,
+      },
+      fieldPreimage,
+      committedFieldHashHex,
+    });
+    return evidence.decisiveFaultHolds ? [evidence] : [];
+  });
+};
 
 /** True when the direct mint-item proof owns this transaction: sibling
  * replayers that decode field 5 must yield a field-shape prerequisite. */
-export const transactionHasNonCanonicalMintItem = (txCbor: Buffer): boolean =>
-  findMintItemNonCanonicalEvidence([
-    {
-      nodeTxId:
-        deriveMidgardNativeTxFaultEvidenceMaterial(
-          txCbor,
-        ).transactionId.toString("hex"),
-      txCbor: txCbor.toString("hex"),
-    },
-  ]).length > 0;
+export const transactionHasNonCanonicalMintItem = (txCbor: Buffer): boolean => {
+  const material = nativeScanFields(txCbor);
+  return (
+    mintItemEvidence(
+      material.fieldPreimages[5]!,
+      acceptedVerdictSubject(material.transactionId.toString("hex")),
+    ).length > 0
+  );
+};
 
 /** Every forced leaf rejected for `MintItemMalformed`: no machine step emits
  * that reason, so each such rejection is wrongful whatever policy it names.

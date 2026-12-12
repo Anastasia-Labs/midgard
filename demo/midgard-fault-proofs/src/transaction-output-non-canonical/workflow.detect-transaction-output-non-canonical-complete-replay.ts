@@ -1,6 +1,5 @@
 import {
   decodeMidgardFieldPreimage,
-  deriveMidgardNativeTxFaultEvidenceMaterial,
   midgardFieldCommitment,
 } from "@al-ft/midgard-core";
 import { deriveMidgardForcedTxFaultEvidenceMaterial } from "@al-ft/midgard-core/codec/forced";
@@ -11,11 +10,12 @@ import {
   PROOF_THREAD_SOURCE_KIND_FORCED,
 } from "@al-ft/midgard-sdk/fraud-proof";
 
-import { type CanonicalBlockEvidence } from "../evidence/canonical-block-evidence.js";
+import type { CanonicalBlockEvidence } from "../evidence/canonical-block-evidence.js";
 import {
   claimedFieldItems,
   claimedItem,
 } from "../evidence/claimed-coordinate.js";
+import { nativeScanFields } from "../evidence/scan-transaction.js";
 import { requireLinearFaultThreadUtxo } from "../linear-fault-family.js";
 import type { CanonicalViolationDetection } from "../workflow/classification.js";
 import {
@@ -43,9 +43,7 @@ export const detectTransactionOutputNonCanonicalCompleteReplay = (
 ): readonly CanonicalViolationDetection[] => {
   const accepted = evidence.transactions.flatMap(
     (transaction, transactionIndex) => {
-      const material = deriveMidgardNativeTxFaultEvidenceMaterial(
-        Buffer.from(transaction.txCbor, "hex"),
-      );
+      const material = nativeScanFields(transaction);
       const transactionId = material.transactionId.toString("hex");
       if (transaction.nodeTxId !== transactionId) {
         throw new Error(

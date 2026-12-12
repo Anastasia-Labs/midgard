@@ -23,6 +23,7 @@ import {
 } from "../event-ledger.ledger.js";
 import type { CanonicalBlockEvidence } from "../evidence/canonical-block-evidence.js";
 import { retainedOutputReferenceScript } from "../evidence/retained-ledger-output.js";
+import { nativeScanFields } from "../evidence/scan-transaction.js";
 import { ledgerEntryLeaf } from "../ledger-at.js";
 import { type Ledger, ledgerProof } from "../ledger-store/index.js";
 import {
@@ -116,14 +117,21 @@ export const prepareNativeScriptDecodingReplay = async ({
     scanReasonClass = BigInt(index);
   }
   const raw = forced?.fullTransactionCbor ?? normal!.fullTransactionCbor;
-  const material = (
+  const fields =
     forced === undefined
-      ? deriveMidgardNativeTxFaultEvidenceMaterial
-      : deriveMidgardForcedTxFaultEvidenceMaterial
-  )(raw);
+      ? nativeScanFields(raw)
+      : deriveMidgardForcedTxFaultEvidenceMaterial(raw);
+  // Keep the initial bytes across ledger reads. The proof needs the full
+  // compact only when this coordinate actually produces a finding.
+  const proofMaterial = () =>
+    "proofSource" in fields
+      ? fields
+      : deriveMidgardNativeTxFaultEvidenceMaterial(
+          Buffer.from(fields.hex, "hex"),
+        );
   const items =
     kind === 0n || kind === 1n
-      ? decodeMidgardFieldPreimage(material.fieldPreimages[Number(kind)]!)
+      ? decodeMidgardFieldPreimage(fields.fieldPreimages[kind === 0n ? 0 : 1]!)
       : [];
   const subjectFieldInputs = items.map((bytes) => {
     const item = decodeMidgardSpendInputItem(bytes);
@@ -145,7 +153,7 @@ export const prepareNativeScriptDecodingReplay = async ({
       current,
       eventKey,
       txId,
-      material,
+      material: proofMaterial(),
       subjectFieldInputs,
       descriptorCbor: null,
       referenceScriptItemBytes: null,
@@ -216,7 +224,7 @@ export const prepareNativeScriptDecodingReplay = async ({
     current,
     eventKey,
     txId,
-    material,
+    material: proofMaterial(),
     subjectFieldInputs,
     descriptorCbor,
     referenceScriptItemBytes,
