@@ -250,6 +250,15 @@ describe("a committee member", () => {
       const id = daBlobId(held.blobs[0]!);
       expect(producer.served.get(hex(id))).toBe(1);
 
+      // A delayed offer includes the signed blob alongside a fresh one.
+      const fresh = randomBytes(256);
+      const freshId = daBlobId(fresh);
+      await producer.offer([...held.blobs, fresh]);
+      await vi.waitFor(() =>
+        expect(running.member.isNamed(freshId)).toBe(true),
+      );
+      expect(running.member.isNamed(id)).toBe(false);
+
       // The file goes though a row still names it.
       rmSync(storePath(seat.root, id));
       const rebuilt = at(2_001n);

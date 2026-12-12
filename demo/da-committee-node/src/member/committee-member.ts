@@ -129,7 +129,15 @@ export class CommitteeMember {
           this.#onBlob(blobId, blob);
         },
         onOffer: (offer, producer) => {
-          this.#accounting.offer(producer, offer.blobs);
+          // Gossip can deliver an offer after its block was signed. Avoid
+          // fetching another pending copy. A manifest still checks the file
+          // even if the announcement outlived it.
+          this.#accounting.offer(
+            producer,
+            offer.blobs.filter(
+              ({ blobId }) => !this.#announced.has(hex(blobId)),
+            ),
+          );
         },
         onManifest: (manifest, bytes, producer) => {
           this.#onManifest(manifest, bytes, producer);
