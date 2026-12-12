@@ -153,15 +153,28 @@ export const classifySpendInputSignerMissingFinding = ({
   nonNegativeIndex(inputIndex, "input coordinate");
 };
 
-/** A direct route contradicts only a wrongful forced rejection. */
-const directRoute = (
-  subject: VerdictSubject,
-  route: Exclude<SpendInputSignerMissingRoute, "witness_scan">,
-  reason: string,
-): SpendInputSignerMissingRoute =>
-  subject.direction === PROOF_THREAD_DIRECTION_WRONGFUL_REJECTION
-    ? route
-    : fail(reason);
+const signerWitnesses = (preimage: Buffer) => {
+  const witnesses = decodeMidgardAddressWitnessFieldPreimage(preimage);
+  if (witnesses.length > SPEND_INPUT_SIGNER_MAX_WITNESSES)
+    return fail("address-witness frontier exceeds the canonical maximum");
+  return witnesses;
+};
+
+const spendSigner = (
+  output: Buffer,
+  transactionId: string,
+  witnesses: ReturnType<typeof signerWitnesses>,
+) => {
+  const { paymentCredential } = decodeMidgardAddressBytes(
+    decodeMidgardTxOutput(output).address,
+  );
+  if (paymentCredential.kind !== "PubKey") return undefined;
+  const paymentCredentialHex = paymentCredential.hash.toString("hex");
+  return {
+    paymentCredentialHex,
+    ...scanSignerWitnesses({ transactionId, witnesses, paymentCredentialHex }),
+  };
+};
 
 export const prepareSpendInputSignerMissingEvidence = ({
   subject,
@@ -190,9 +203,7 @@ export const prepareSpendInputSignerMissingEvidence = ({
   const witnessPreimage = material.fieldPreimages[7]!;
   // The aggregate field bound is this family's adjacent consensus bound on
   // every route: a transaction past it is never a subject.
-  const witnesses = decodeMidgardAddressWitnessFieldPreimage(witnessPreimage);
-  if (witnesses.length > SPEND_INPUT_SIGNER_MAX_WITNESSES)
-    return fail("address-witness frontier exceeds the canonical maximum");
+  const witnesses = signerWitnesses(witnessPreimage);
   const common = {
     subject,
     inputIndex,
@@ -214,7 +225,13 @@ export const prepareSpendInputSignerMissingEvidence = ({
   ): SpendInputSignerMissingEvidence => {
     // No signer is required, so no scan runs: the verdict step 02 writes is
     // `signer_required = False, signer_present = False` by construction.
-    const evidence: SpendInputSignerMissingEvidence = Object.freeze({
+    if (subject.direction !== PROOF_THREAD_DIRECTION_WRONGFUL_REJECTION)
+      return fail(
+        route === "script_credential"
+          ? "selected spend input is not key locked"
+          : "input coordinate is out of range",
+      );
+    return Object.freeze({
       ...common,
       route,
       signerRequired: false,
@@ -222,22 +239,12 @@ export const prepareSpendInputSignerMissingEvidence = ({
       signerPresent: false,
       checkpoints: Object.freeze([]),
     });
-    if (!signerWitnessVerdictCloses(evidence))
-      return fail(
-        "authenticated signer state agrees with the operator verdict",
-      );
-    return evidence;
   };
   const selected = claimedItem(
     decodeMidgardInputFieldPreimage(material.fieldPreimages[0]!),
     inputIndex,
   );
   if (selected === undefined) {
-    directRoute(
-      subject,
-      "coordinate_out_of_range",
-      "input coordinate is out of range",
-    );
     return direct("coordinate_out_of_range");
   }
   if (resolved === undefined)
@@ -262,30 +269,16 @@ export const prepareSpendInputSignerMissingEvidence = ({
     !descriptor.itemCommitment.equals(item.commitment)
   )
     return fail("prior-ledger descriptor does not bind the resolved output");
-  const output = decodeMidgardTxOutput(outputCbor);
-  const address = decodeMidgardAddressBytes(output.address);
-  if (address.paymentCredential.kind !== "PubKey") {
-    directRoute(
-      subject,
-      "script_credential",
-      "selected spend input is not key locked",
-    );
+  const scan = spendSigner(outputCbor, subject.transaction_id, witnesses);
+  if (scan === undefined) {
     return direct("script_credential");
   }
-  const paymentCredentialHex = address.paymentCredential.hash.toString("hex");
-  const scan = scanSignerWitnesses({
-    transactionId: subject.transaction_id,
-    witnesses,
-    paymentCredentialHex,
-  });
   const evidence: SpendInputSignerMissingEvidence = Object.freeze({
     ...common,
     route: "witness_scan",
     signerRequired: true,
     resolved,
-    paymentCredentialHex,
-    signerPresent: scan.signerPresent,
-    checkpoints: scan.checkpoints,
+    ...scan,
   });
   if (!signerWitnessVerdictCloses(evidence))
     return fail("authenticated signer state agrees with the operator verdict");
@@ -299,7 +292,7 @@ export type SpendInputSignerReplayEvent = Readonly<{
   subject: VerdictSubject;
   eventKey: EventKey;
   transactionCbor: Uint8Array;
-  inputIndexes: readonly bigint[];
+  claimedInput?: bigint;
 }>;
 
 /** Every accepted transaction, and every forced leaf carrying exactly this
@@ -308,17 +301,11 @@ export const spendInputSignerReplayEvents = (
   block: CanonicalBlockEvidence,
 ): readonly SpendInputSignerReplayEvent[] => {
   const events: SpendInputSignerReplayEvent[] = [];
-  block.transactions.forEach((transaction) => {
-    const bytes = Buffer.from(transaction.txCbor, "hex");
-    const material = deriveMidgardNativeTxFaultEvidenceMaterial(bytes);
-    const transactionId = material.transactionId.toString("hex");
+  block.reconstruction.transactions.forEach(({ txId, fullTransactionCbor }) => {
     events.push({
-      subject: acceptedVerdictSubject(transactionId),
-      eventKey: { L2TransactionEventKey: { tx_id: transactionId } },
-      transactionCbor: bytes,
-      inputIndexes: decodeMidgardFieldPreimage(material.fieldPreimages[0]!).map(
-        (_input, inputIndex) => BigInt(inputIndex),
-      ),
+      subject: acceptedVerdictSubject(txId),
+      eventKey: { L2TransactionEventKey: { tx_id: txId } },
+      transactionCbor: fullTransactionCbor,
     });
   });
   block.reconstruction.forcedTransactions.forEach((transaction) => {
@@ -334,7 +321,7 @@ export const spendInputSignerReplayEvents = (
       }),
       eventKey: { ForcedTransactionEventKey: { tx_order_id: transaction.key } },
       transactionCbor: transaction.fullTransactionCbor,
-      inputIndexes: [reason.SpendInputSignerMissing.input_index],
+      claimedInput: reason.SpendInputSignerMissing.input_index,
     });
   });
   return Object.freeze(events);
@@ -387,24 +374,49 @@ export const detectSpendInputSignerMissingEvent = async ({
       : deriveMidgardNativeTxFaultEvidenceMaterial
   )(event.transactionCbor);
   const items = decodeMidgardFieldPreimage(material.fieldPreimages[0]!);
-  let ledger: Ledger | undefined;
+  if (material.transactionId.toString("hex") !== event.subject.transaction_id)
+    return fail("transaction identity was substituted");
+  const witnesses = signerWitnesses(material.fieldPreimages[7]!);
+  const { claimedInput } = event;
+  const selectedItem =
+    claimedInput === undefined ? undefined : claimedItem(items, claimedInput);
+  const keys =
+    claimedInput === undefined
+      ? items
+      : selectedItem === undefined
+        ? []
+        : [selectedItem];
+  const read =
+    keys.length === 0
+      ? undefined
+      : await readingLedger(SPEND_INPUT_SIGNER_MISSING_CATEGORY, async () => {
+          const ledger = await ledgerBeforeTraceStep(
+            block.reconstruction,
+            step.step_index,
+            predecessor,
+          );
+          return ledger.read(keys);
+        });
   const detections: SpendInputSignerMissingEvidence[] = [];
-  for (const inputIndex of event.inputIndexes) {
-    const selected = claimedItem(items, inputIndex);
+  const count = claimedInput === undefined ? items.length : 1;
+  for (let i = 0; i < count; i++) {
+    const inputIndex = claimedInput ?? BigInt(i);
+    const selected = keys[i];
     let resolved: AuthenticatedPriorLedgerOutput | undefined;
     if (selected !== undefined) {
-      ledger ??= await ledgerBeforeTraceStep(
-        block.reconstruction,
-        step.step_index,
-        predecessor,
-      );
-      const entry = await readingLedger(
-        SPEND_INPUT_SIGNER_MISSING_CATEGORY,
-        async () =>
-          (await ledger!.read([selected])).get(selected.toString("hex")),
-      );
+      const entry = read?.get(selected.toString("hex"));
       const output = entry?.output;
       if (output === undefined) continue;
+      // Membership witnesses are only needed for a contradictory verdict.
+      const scan = spendSigner(output, event.subject.transaction_id, witnesses);
+      if (
+        !signerWitnessVerdictCloses({
+          subject: event.subject,
+          signerRequired: scan !== undefined,
+          signerPresent: scan?.signerPresent ?? false,
+        })
+      )
+        continue;
       const { leaf: descriptor } = ledgerEntryLeaf(
         { outRef: selected, output },
         SPEND_INPUT_SIGNER_MISSING_CATEGORY,
@@ -414,7 +426,7 @@ export const detectSpendInputSignerMissingEvent = async ({
         await readingLedger(SPEND_INPUT_SIGNER_MISSING_CATEGORY, entry!.proof)
       ).toString("hex");
       resolved = {
-        priorRoot: ledger.root,
+        priorRoot: step.pre_utxos_root,
         transactionId: Buffer.from(txId).toString("hex"),
         outputIndex,
         descriptorCborHex: descriptor.toString("hex"),
@@ -423,30 +435,15 @@ export const detectSpendInputSignerMissingEvent = async ({
         membershipProof: Data.from(membershipProofCborHex, Proof),
       };
     }
-    try {
-      detections.push(
-        prepareSpendInputSignerMissingEvidence({
-          subject: event.subject,
-          inputIndex,
-          canonicalTransactionCbor: event.transactionCbor,
-          ...(resolved === undefined ? {} : { resolved }),
-          priorRoot: step.pre_utxos_root,
-        }),
-      );
-    } catch (cause) {
-      // An accepted script-locked input needs no signer and is not a fault;
-      // the forced direction never reaches that refusal because the direct
-      // route classifies such a coordinate instead.
-      if (
-        cause instanceof Error &&
-        (cause.message.endsWith(
-          "authenticated signer state agrees with the operator verdict",
-        ) ||
-          cause.message.endsWith("selected spend input is not key locked"))
-      )
-        continue;
-      throw cause;
-    }
+    detections.push(
+      prepareSpendInputSignerMissingEvidence({
+        subject: event.subject,
+        inputIndex,
+        canonicalTransactionCbor: event.transactionCbor,
+        ...(resolved === undefined ? {} : { resolved }),
+        priorRoot: step.pre_utxos_root,
+      }),
+    );
   }
   return detections;
 };
