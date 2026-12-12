@@ -28,12 +28,24 @@ export const commitSubmitDeferError = (
     cause: defer,
   });
 
+export type CommitBlock<E, R> = {
+  readonly utxosRoot: string;
+  readonly txsRoot: string;
+  readonly depositsRoot: string;
+  readonly withdrawalsRoot: string;
+  readonly transitionCommitments: SDK.HeaderTransitionCommitments;
+  readonly prepareDaCommitProof: PrepareDaCommitProofFn<E, R>;
+  readonly totalFees: bigint;
+};
+
 export type BuiltCommitTx = {
   readonly preparedTxHash: string;
-  readonly newHeaderHash: string;
-  readonly newHeader: SDK.Header;
-  readonly newHeaderCbor: Buffer;
-  readonly daCommitProof: SDK.DaCommitProof;
+  readonly blocks: readonly {
+    readonly headerHash: string;
+    readonly headerCbor: Buffer;
+    readonly nodeDatumCbor: string;
+    readonly outputIndex: number;
+  }[];
   /** The header's covered window end. */
   readonly blockEndTimeMs: number;
   /** The node's `block_time`: the commit's inclusive validity upper bound. */

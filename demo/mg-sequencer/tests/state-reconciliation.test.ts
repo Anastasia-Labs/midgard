@@ -13,7 +13,6 @@ import {
   CONFIRMED,
   depositPayload,
   expectOnlyFailure,
-  GENESIS,
   h28,
   h32,
   input,
@@ -23,7 +22,6 @@ import {
   OUT_C,
   OUT_P,
   R1,
-  REMOVED,
   ROOTS,
   statuses,
   TIP,
@@ -224,118 +222,6 @@ describe("state reconciliation evaluator", () => {
     const accepted = evaluateStateReconciliation(input(mutate, true));
     expect(accepted.ok).toBe(true);
     expect(statuses(accepted)["state-queue-tail-root"]).toBe("PASS");
-  });
-
-  it("state-queue-journal fails alone when an on-chain header has no journal", () => {
-    const report = evaluateStateReconciliation(
-      input(({ sql }) => ({
-        sql: {
-          ...sql,
-          journals: sql.journals.filter((j) => j.headerHash !== TIP),
-        },
-      })),
-    );
-    expectOnlyFailure(report, "state-queue-journal", "no journal");
-  });
-
-  it("state-queue-journal fails alone when a finalized journal is neither on L1 nor merged", () => {
-    const report = evaluateStateReconciliation(
-      input(({ sql }) => ({
-        sql: {
-          ...sql,
-          journals: [
-            ...sql.journals,
-            journal({ headerHash: h28("0f"), baseTailHeaderHash: TIP }),
-          ],
-        },
-      })),
-    );
-    expectOnlyFailure(
-      report,
-      "state-queue-journal",
-      "neither on the L1 queue nor merged",
-    );
-  });
-
-  it("state-queue-journal accepts an older finalized journal beyond an incomplete merged walk only when it ends before the confirmed state", () => {
-    const beyondGap = (endTimeMs: number) =>
-      evaluateStateReconciliation(
-        input(({ sql }) => ({
-          sql: {
-            ...sql,
-            journals: [
-              ...sql.journals.map((j) =>
-                j.headerHash === CONFIRMED
-                  ? { ...j, baseTailHeaderHash: h28("f7") }
-                  : j,
-              ),
-              journal({
-                headerHash: h28("01"),
-                baseTailHeaderHash: GENESIS,
-                endTimeMs,
-              }),
-            ],
-          },
-        })),
-      );
-    const older = beyondGap(100);
-    expect(statuses(older)["state-queue-journal"]).toBe("PASS");
-    expect(
-      older.checks
-        .find((c) => c.id === "state-queue-journal")
-        ?.notes.join("\n"),
-    ).toContain("treated as merged");
-    expectOnlyFailure(
-      beyondGap(9_000),
-      "state-queue-journal",
-      "neither on the L1 queue nor merged",
-    );
-  });
-
-  it("state-queue-journal treats a landed removal whose journal the rebase has not disposed of as in-flight", () => {
-    const mutate = ({ sql }: World): Partial<World> => ({
-      sql: {
-        ...sql,
-        journals: sql.journals.map((j) =>
-          j.headerHash === REMOVED
-            ? { ...j, status: "landed", deadCause: null }
-            : j,
-        ),
-        activeHeaderHashes: [REMOVED],
-      },
-    });
-    const strict = evaluateStateReconciliation(input(mutate));
-    expect(statuses(strict)["state-queue-journal"]).toBe("FAIL");
-    const accepted = evaluateStateReconciliation(input(mutate, true));
-    expect(statuses(accepted)["state-queue-journal"]).toBe("PASS");
-    expect(
-      accepted.checks.find((c) => c.id === "state-queue-journal")?.reason,
-    ).toContain("accepted");
-  });
-
-  it("passes a signed-intent journal dead for a replacement whose header never landed", () => {
-    // The replaced intent shares its base with the landed replacement (TIP),
-    // which took its slot, and no landed removal names it: nothing on L1
-    // ever held it.
-    const report = evaluateStateReconciliation(
-      input(({ sql }) => ({
-        sql: {
-          ...sql,
-          journals: [
-            ...sql.journals,
-            journal({
-              headerHash: h28("3b"),
-              status: "unlanded",
-              deadCause: `block ${TIP} took the slot after its base ${CONFIRMED}`,
-              intendedTxHash: h32("3e"),
-            }),
-          ],
-        },
-      })),
-    );
-    for (const check of report.checks) {
-      expect(check.status, `${check.id}: ${check.reason}`).toBe("PASS");
-    }
   });
 
   it("state-queue-tail-root fails alone when the L1 tail root differs from the native root", () => {

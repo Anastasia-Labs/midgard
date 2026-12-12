@@ -14,9 +14,11 @@ import {
   type MinimalEntry,
 } from "../src/database/utils/ledger.js";
 import { fitNormalDa } from "../src/mpf/fit-normal-transactions.js";
+import { continueCommit } from "../src/workers/commit-block-header.continuations.js";
 import { commitDaSourceContributions } from "../src/workers/commit-block-header.plan-additive-da.js";
 import { verifyAdditiveCommitDaFrame } from "../src/workers/commit-block-header.verify-additive-da.js";
 import { selectAdditiveCommitFrame } from "../src/workers/utils/commit-block-planner.additive-frame.js";
+import { DEFAULT_COMMIT_BATCH_BUDGET_LIMITS } from "../src/workers/utils/commit-block-planner.commit-scheduler-evidence-key.js";
 import {
   commitDaEntries,
   pairedTraceEntries,
@@ -281,3 +283,58 @@ it("commits one dependency prefix for the measured cut and the same prefix at th
     await h.close();
   }
 }, 180_000);
+
+it("chains four signed spends on one fork and leaves the fifth for the next append", async () => {
+  const h = await openNativeFrameFixture({ timeMs: Date.now() + 300_000 });
+  try {
+    const output = h.output(50_000_000_000n);
+    let input = h.inputRef;
+    const chain = Array.from({ length: 5 }, () => {
+      const tx = h.signed(input, [], [output]);
+      input = encodeMidgardSpendInputItem({ txId: tx.txId, outputIndex: 0 });
+      return tx;
+    });
+    const {
+      processed: first,
+      handle,
+      config,
+    } = await h.build(chain[0]!, h.initial, h.root);
+    const { baseLedger, nativeMpf, forcedValidation } = config;
+    const rest = await runNativeFrameDatabase(
+      continueCommit({
+        first,
+        config: { baseLedger, nativeMpf, forcedValidation },
+        candidates: [
+          ...first.processedMempoolTxs,
+          ...chain.slice(1).map(h.entry),
+        ],
+        cursor: null,
+        pageLimit: 5,
+        upTo: new Date(h.time),
+        time: new Date(h.time),
+        limits: { ...DEFAULT_COMMIT_BATCH_BUDGET_LIMITS, maxL2TxCount: 1 },
+        daFrameLimitBytes: 64 * 1024 * 1024,
+        seal: undefined,
+        notifyParent: undefined,
+      }),
+    );
+    expect(rest).toHaveLength(3);
+    let base = h.root;
+    for (const [index, child] of [first, ...rest].entries()) {
+      expect(child.mempoolTxHashes).toEqual([chain[index]!.txId]);
+      expect(child.nativeMpfReplay.baseRoot.toString("hex")).toBe(base);
+      expect(child.transitionTraceMembers[0]!.value).toMatchObject({
+        step_index: 0n,
+        pre_utxos_root: base,
+        post_utxos_root: child.utxoRoot,
+        pre_fees_collected: 0n,
+      });
+      base = child.utxoRoot;
+    }
+    expect(h.native.currentDurableRoot()).toBe(h.root);
+    await h.native.promote(handle);
+    expect(h.native.currentDurableRoot()).toBe(base);
+  } finally {
+    await h.close();
+  }
+});

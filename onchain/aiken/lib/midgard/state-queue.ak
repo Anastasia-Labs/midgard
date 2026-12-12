@@ -48,7 +48,10 @@ pub type StateQueueNode {
   proven_fraud: Option<AssetName>,
 }
 
-/// Bind a new block's commit time and covered interval to the L1
+/// A commit appends at most four ordinary, independently challengeable nodes.
+pub const max_commit_blocks = 4
+
+/// Bind the first block's commit time and covered interval to the L1
 /// transaction that commits it.
 ///
 /// - R1: `block_time` is the commit's inclusive validity upper bound, and the
@@ -224,6 +227,7 @@ pub type FeeCreditApproach {
 pub type MintRedeemer {
   InitV1 { output_index: Int }
   Deinit
+  /// `new_block_output_index` starts the consecutive outputs in chain order.
   CommitBlockHeader {
     yield_to_ref_input_index: Int,
     new_block_output_index: Int,

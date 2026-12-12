@@ -52,6 +52,7 @@ export {
   retrieveAppliedByHeaderHash,
   retrieveByHeaderHash,
   retrieveLive,
+  retrieveLiveChain,
   retrieveLiveOver,
   retrieveNewestApplied,
   retrieveNewestAppliedWithExpectedRoot,

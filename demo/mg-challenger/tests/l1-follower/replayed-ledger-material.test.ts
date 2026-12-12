@@ -16,7 +16,7 @@ import {
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKDa from "@al-ft/midgard-sdk/da";
 import { CML, Data } from "@lucid-evolution/lucid";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 
 import {
   followerUserEventsDeployment,
@@ -84,7 +84,9 @@ const commitAtClock = (raw: string, clock: bigint): string => {
   ).to_canonical_cbor_hex();
 };
 
-const setup = async () => {
+const endTime = FORCED_ORDER_INCLUSION_TIME + 1n;
+
+const setup = async (startTime = 0n, clock = endTime + 10_000n) => {
   const deployment = await followerUserEventsDeployment();
   const follower = await openFollowerUserEvents({ deployment });
   const chain = syntheticChain();
@@ -94,10 +96,9 @@ const setup = async () => {
     afterCommit = userEventId("d2");
   const header = {
     ...createSyntheticStateQueueHeader(),
-    startTime: 0n,
-    endTime: FORCED_ORDER_INCLUSION_TIME + 1n,
+    startTime,
+    endTime,
   };
-  const clock = header.endTime + 10_000n;
   const init = initializationTransaction(deployment.authority);
   const commit = commitAtClock(
     commitTransaction(deployment.authority, transactionHash(init), header),
@@ -164,6 +165,7 @@ const setup = async () => {
     block,
     clock,
     afterCommit,
+    commitHash: transactionHash(commit),
     source,
     close: async () => {
       for (const source of sources) source.close();
@@ -203,6 +205,36 @@ it("requires every due admission through the commit and reads its independent L1
     ).rejects.toThrow("complete authenticated admission set");
   } finally {
     await close();
+  }
+});
+
+it("checks only the commit for (T,T] and rejects L1 events in that child", async () => {
+  const h = await setup(endTime, endTime);
+  const reads = vi.spyOn(h.follower.store, "txByHash");
+  try {
+    const source = h.source();
+    const view: SDKDa.DaBlockView = {
+      ...h.block.view,
+      deposits: [],
+      withdrawals: [],
+      forced_transactions: [],
+    };
+    const material = await source.materialFor({ ...h.block, view });
+    expect(material.blockTimeMs).toBe(Number(endTime));
+    // The forced mint is in the same L1 slot and would enter the lookback.
+    const hashes = reads.mock.calls.map(([hash]) => hash.toString("hex"));
+    expect(new Set(hashes)).toEqual(new Set([h.commitHash]));
+    const keys = ["deposits", "withdrawals", "forced_transactions"] as const;
+    for (const key of keys)
+      await expect(
+        source.materialFor({
+          ...h.block,
+          view: { ...view, [key]: h.block.view[key] },
+        }),
+      ).rejects.toThrow("complete authenticated admission set");
+  } finally {
+    reads.mockRestore();
+    await h.close();
   }
 });
 

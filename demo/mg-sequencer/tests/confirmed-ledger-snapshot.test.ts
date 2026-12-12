@@ -73,6 +73,7 @@ const record = ({
     "d87980",
     "hex",
   ),
+  [PendingBlockFinalizationsDB.Columns.APPEND_INDEX]: 0,
   [PendingBlockFinalizationsDB.Columns.FORMAT_VERSION]:
     PendingBlockFinalizationsDB.PENDING_BLOCK_FINALIZATION_VERSION,
   [PendingBlockFinalizationsDB.Columns.REPLAY_KIND]:

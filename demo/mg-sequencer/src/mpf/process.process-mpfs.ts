@@ -581,6 +581,7 @@ export const processMpfs = (
     const baseState = ledgerPointState(
       config.baseLedger,
       MempoolLedgerDB.tableName,
+      nativeMpf.parent?.changes,
     );
     let fastAccepted: readonly CertifiedNormalTxMatch<Candidate>[] = [];
     // A commit-stage rejection's inputs resolve against this block's
@@ -620,6 +621,7 @@ export const processMpfs = (
       const normalState = ledgerPointState(
         config.baseLedger,
         MempoolDB.tableName,
+        nativeMpf.parent?.changes,
       );
       for (const outRefHex of withdrawnOutRefHexes)
         normalState.delete(outRefHex);
@@ -1173,7 +1175,10 @@ export const processMpfs = (
     const nativeMpfReplay: NativeMpfReplayBuild = {
       schema: 1,
       ownerBinarySha256: Buffer.from(nativeMpf.ownerBinarySha256, "hex"),
-      baseRoot: Buffer.from(nativeMpf.handle.baseRoot, "hex"),
+      baseRoot: Buffer.from(
+        nativeMpf.parent?.root ?? nativeMpf.handle.baseRoot,
+        "hex",
+      ),
       candidateRoot: Buffer.from(nativeMpf.candidateRoot!, "hex"),
       eventLog: nativeMpf.eventLog!,
       eventLogDigest: Buffer.from(nativeMpf.eventLogDigest!, "hex"),

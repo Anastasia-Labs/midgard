@@ -48,6 +48,7 @@ export type WorkerInput = {
 };
 
 export type NativeMpfPromotion = {
+  readonly blockCount: number;
   readonly handle: {
     readonly ownerEpoch: Uint8Array;
     readonly generationId: Uint8Array;

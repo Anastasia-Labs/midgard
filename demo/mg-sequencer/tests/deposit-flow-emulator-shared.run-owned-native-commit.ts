@@ -1,7 +1,7 @@
 import type * as SDK from "@al-ft/midgard-sdk/core";
 import { Effect, Ref } from "effect";
 
-import { promoteOrRecoverNativeMpf } from "../src/fibers/block-commitment.promote-or-recover-native-mpf.js";
+import { promoteCommitWorkerNativeResult } from "../src/fibers/block-commitment.native-result.js";
 import { publishCommitMempoolLedgerMutation } from "../src/fibers/block-commitment.should-skip-for-detailed-scheduler-due-work.js";
 import { NodeConfig } from "../src/services/config.make-config.js";
 import {
@@ -67,17 +67,7 @@ export const runOwnedNativeCommit = (
         Effect.provideService(MempoolLedgerCache, production.cache),
         Effect.ensuring(Effect.sync(() => nativeMpf?.port.close())),
       );
-      if (
-        "nativeMpfPromotion" in output &&
-        output.nativeMpfPromotion !== undefined
-      ) {
-        if (native === undefined)
-          return yield* Effect.die("Missing native owner for promotion");
-        yield* promoteOrRecoverNativeMpf({
-          owner: native,
-          handle: output.nativeMpfPromotion.handle,
-        });
-      }
+      yield* promoteCommitWorkerNativeResult(native, output);
       yield* publishCommitMempoolLedgerMutation(production.globals, output);
       yield* Effect.sync(() =>
         production.onCommitAttempt?.({

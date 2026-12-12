@@ -45,15 +45,30 @@ export const LIVE_JOURNAL_REFUSAL =
   "Refusing to prepare a new pending block while another live own-block journal exists";
 
 /**
- * The live journal over `dead`: the newest unlanded journal (alias `live`)
- * that is not dead. It may be unsigned.
+ * The newest live append, excluding landed, merged or dead children.
+ * A fixture without a prepared hash remains a standalone journal.
  */
-export const liveJournalSql = (sql: SqlClient.SqlClient, dead: DeadHeaders) =>
-  sql`SELECT live.* FROM ${sql(tableName)} live
+export const liveJournalChainSql = (
+  sql: SqlClient.SqlClient,
+  dead: DeadHeaders,
+) =>
+  sql`WITH eligible AS (
+    SELECT live.header_hash,live.prepared_tx_hash,live.created_at,live.append_index FROM ${sql(tableName)} live
     WHERE ${ownBlockStatusSql(sql, "live")} = 'unlanded'
       AND NOT ${deadHeader(sql, "live.header_hash", dead)}
-    ORDER BY live.created_at DESC, live.header_hash DESC
-    LIMIT 1`;
+   ), newest AS (
+     SELECT header_hash, prepared_tx_hash FROM eligible
+     ORDER BY created_at DESC, append_index DESC, header_hash DESC LIMIT 1
+   )
+   SELECT journal.* FROM eligible child JOIN newest
+    ON child.header_hash = newest.header_hash OR child.prepared_tx_hash = newest.prepared_tx_hash
+   JOIN ${sql(tableName)} journal ON journal.header_hash=child.header_hash
+   ORDER BY child.append_index`;
+
+/** The terminal live header, for callers that only need the tip. */
+export const liveJournalSql = (sql: SqlClient.SqlClient, dead: DeadHeaders) =>
+  sql`SELECT live.* FROM (${liveJournalChainSql(sql, dead)}) live
+    ORDER BY live.append_index DESC LIMIT 1`;
 
 export type DeadJournals = Readonly<{
   /** Dead journal header (hex) to why its block can no longer land. */
@@ -113,6 +128,8 @@ export const deadJournals: Effect.Effect<
   const rows = yield* sql<{
     header_hash: Buffer;
     base_tail_header_hash: Buffer;
+    prepared_tx_hash: Buffer | null;
+    append_index: number;
     intended_tx_hash: Buffer | null;
     removed: boolean;
     anchored: boolean;
@@ -120,7 +137,7 @@ export const deadJournals: Effect.Effect<
     base_on_chain: boolean;
     slot_taker: Buffer | null;
     intent_pruned: boolean;
-  }>`SELECT p.header_hash, p.base_tail_header_hash, p.intended_tx_hash,
+  }>`SELECT p.header_hash, p.base_tail_header_hash, p.prepared_tx_hash, p.append_index, p.intended_tx_hash,
       COALESCE(${newestTerminalOutcome(sql, "p.header_hash")} = 'removed',
         FALSE) AS removed,
       p.commit_anchor_hash IS NOT NULL AS anchored,
@@ -144,25 +161,47 @@ export const deadJournals: Effect.Effect<
       ${intentPruned} AS intent_pruned
     FROM ${sql(tableName)} p
     WHERE ${ownBlockStatusSql(sql, "p")} = 'unlanded'
-    ORDER BY p.created_at, p.header_hash`;
+    ORDER BY p.created_at, p.append_index, p.header_hash`;
   const causes = new Map<string, string>();
+  const unlanded = new Map(
+    rows.map((row) => [row.header_hash.toString("hex"), row]),
+  );
+  const intents = new Map<string, boolean>();
+  const deadIntent = (hash: string) =>
+    Effect.gen(function* () {
+      let dead = intents.get(hash);
+      if (dead === undefined) {
+        dead = yield* intentDead(hash);
+        intents.set(hash, dead);
+      }
+      return dead;
+    });
   for (const row of rows) {
     const header = row.header_hash.toString("hex");
     const base = row.base_tail_header_hash.toString("hex");
     const intended = row.intended_tx_hash?.toString("hex");
+    // A continuation waits behind its own unprocessed predecessor. Once
+    // that predecessor lands, its normal chain evidence takes over.
+    const prior = row.append_index === 0 ? undefined : unlanded.get(base);
+    const followsLiveSibling =
+      prior !== undefined &&
+      prior.append_index + 1 === row.append_index &&
+      prior.prepared_tx_hash !== null &&
+      row.prepared_tx_hash?.equals(prior.prepared_tx_hash) &&
+      !causes.has(base);
     const cause = row.removed
       ? "a landed transaction removed its block from the state queue"
       : !row.anchor_canonical
         ? row.anchored
           ? "its commit anchor left the chain"
           : "it has no commit anchor"
-        : !row.base_on_chain
+        : !row.base_on_chain && !followsLiveSibling
           ? `its base ${base} left the landed chain`
           : row.slot_taker !== null
             ? `block ${row.slot_taker.toString("hex")} took the slot after its base ${base}`
             : row.intent_pruned
               ? `its signed commit ${intended!} is no longer journaled`
-              : intended !== undefined && (yield* intentDead(intended))
+              : intended !== undefined && (yield* deadIntent(intended))
                 ? `its signed commit ${intended} is dead`
                 : undefined;
     if (cause !== undefined) causes.set(header, cause);

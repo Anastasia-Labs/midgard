@@ -38,8 +38,14 @@ export type LedgerPointState = {
 export const ledgerPointState = (
   ledger: Pick<Ledger, "read" | "held">,
   table: string,
+  prior?: ReadonlyMap<string, Buffer | null>,
 ): LedgerPointState => {
   const changes = new Map<string, Buffer | null>();
+  // null is a spend. A later insert or spend overrides the earlier child.
+  const changed = (key: string) => {
+    const local = changes.get(key);
+    return local === undefined ? prior?.get(key) : local;
+  };
   const readBase = <T>(query: () => Promise<T>) =>
     Effect.tryPromise({
       try: query,
@@ -53,7 +59,7 @@ export const ledgerPointState = (
   const read = (outRefHexes: Iterable<string>) =>
     Effect.gen(function* () {
       const keys = [...new Set(outRefHexes)];
-      const unchanged = keys.filter((key) => !changes.has(key));
+      const unchanged = keys.filter((key) => changed(key) === undefined);
       const read =
         unchanged.length === 0
           ? new Map()
@@ -62,9 +68,8 @@ export const ledgerPointState = (
             );
       const state = new Map<string, Buffer>();
       for (const key of keys) {
-        const output = changes.has(key)
-          ? changes.get(key)
-          : read.get(key)?.output;
+        const change = changed(key);
+        const output = change === undefined ? read.get(key)?.output : change;
         if (output !== undefined && output !== null)
           state.set(key, Buffer.from(output));
       }
@@ -79,7 +84,7 @@ export const ledgerPointState = (
         const held = new Set<string>();
         const unchanged = new Set<string>();
         for (const key of outRefHexes) {
-          const change = changes.get(key);
+          const change = changed(key);
           if (change === undefined) unchanged.add(key);
           else if (change !== null) held.add(key);
         }

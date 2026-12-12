@@ -190,7 +190,7 @@ export const commitAvailabilityBlock = async (
         signaturesHex: packedWitnessesHex,
       }),
   };
-  const { tx, newHeaderHash } = await Effect.runPromise(
+  const { tx, newHeaderHashes } = await Effect.runPromise(
     SDKStateQueue.buildCommitBlockHeaderTxProgram({
       lucid,
       contracts,
@@ -199,12 +199,7 @@ export const commitAvailabilityBlock = async (
         datum: tail.view,
         assetName: tail.assetName,
       },
-      updatedNodeDatum: {
-        ...tail.view,
-        next: { Key: { key: newHeaderHashExpected } },
-      },
-      newHeader: header,
-      daCommitProof,
+      blocks: [{ header, daCommitProof }],
       validFrom,
       validTo,
       witness: {
@@ -233,7 +228,7 @@ export const commitAvailabilityBlock = async (
   const queueUnit =
     contracts.stateQueue.policyId +
     SDK.STATE_QUEUE_NODE_ASSET_NAME_PREFIX +
-    newHeaderHash;
+    newHeaderHashes[0]!;
   const [queueUtxo] = await lucid.utxosAtWithUnit(
     contracts.stateQueue.spendingScriptAddress,
     queueUnit,
@@ -246,12 +241,12 @@ export const commitAvailabilityBlock = async (
     ...f,
     ...(await liveAvailabilityAnchors(f)),
     target: {
-      headerHash: newHeaderHash,
+      headerHash: newHeaderHashes[0]!,
       stateQueueNode: Data.castFrom(datum.data, SDK.StateQueueNode),
       stateQueueUtxo: {
         utxo: queueUtxo,
         datum,
-        assetName: SDK.STATE_QUEUE_NODE_ASSET_NAME_PREFIX + newHeaderHash,
+        assetName: SDK.STATE_QUEUE_NODE_ASSET_NAME_PREFIX + newHeaderHashes[0]!,
       },
     },
     payload,

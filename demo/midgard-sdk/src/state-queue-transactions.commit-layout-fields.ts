@@ -34,7 +34,7 @@ export const commitBlockTimeOfValidTo = (validTo: number): bigint => {
 };
 
 /**
- * The commit rules on the header window against the block time: the window
+ * The commit rules on the first header window against the block time: the window
  * is non-empty and ends no later than the block time, and a block carrying
  * L2 transactions ends exactly at it. Only a block of user events alone (a
  * catch-up slice) ends earlier.
@@ -52,6 +52,25 @@ export const commitHeaderFitsBlockTime = ({
   header.startTime < header.endTime &&
   header.endTime <= blockTime &&
   (header.l2TransactionCount === 0n || header.endTime === blockTime);
+
+/** A continuation advances L2 state at the same slot, after all due L1 events. */
+export const commitContinuationFitsBlockTime = ({
+  previousHeader,
+  header,
+  blockTime,
+}: {
+  readonly previousHeader: StateQueueNode["header"];
+  readonly header: StateQueueNode["header"];
+  readonly blockTime: bigint;
+}): boolean =>
+  previousHeader.endTime === blockTime &&
+  header.startTime === blockTime &&
+  header.endTime === blockTime &&
+  header.blockSlot === previousHeader.blockSlot &&
+  header.operatorVkey === previousHeader.operatorVkey &&
+  header.prevUtxosRoot === previousHeader.utxosRoot &&
+  header.l2TransactionCount > 0n &&
+  header.l2TransactionCount === header.totalEventCount;
 
 export type StateQueueCommitWitnessContext = {
   readonly operatorKeyHash: string;

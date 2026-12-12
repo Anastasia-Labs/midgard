@@ -82,9 +82,9 @@ export const collectSqlStateSnapshot = ({
             p.base_tail_header_hash, p.base_utxos_root,
             p.expected_utxos_root, p.expected_deposits_root, p.expected_withdrawals_root,
             p.expected_forced_transactions_root, p.expected_transactions_root,
-            p.intended_tx_hash, p.header_cbor
+            p.prepared_tx_hash, p.intended_tx_hash, p.header_cbor
           FROM ${sql(PendingBlockFinalizationsDB.tableName)} p
-          ORDER BY p.created_at ASC, p.header_hash ASC`;
+          ORDER BY p.created_at ASC, p.append_index ASC, p.header_hash ASC`;
         const journals: JournalSummary[] = journalRows.map((row) => ({
           headerHash: toHex(row.header_hash),
           status: row.status,
@@ -98,6 +98,7 @@ export const collectSqlStateSnapshot = ({
             forcedTransactions: row.expected_forced_transactions_root,
             transactions: row.expected_transactions_root,
           },
+          preparedTxHash: toHexOrNull(row.prepared_tx_hash),
           intendedTxHash: toHexOrNull(row.intended_tx_hash),
           endTimeMs: headerEndTimeMs(row.header_cbor),
         }));
@@ -140,7 +141,7 @@ export const collectSqlStateSnapshot = ({
         const activeHeaderHashes = journals
           .filter(isLiveJournal)
           .map((j) => j.headerHash);
-        const activeHash = activeHeaderHashes[0] ?? null;
+        const activeHash = activeHeaderHashes.at(-1) ?? null;
         const activeTip =
           activeHash === null
             ? null

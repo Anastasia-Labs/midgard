@@ -57,7 +57,7 @@ export const retrieveByStateQueueLeaseToken = (
         ${deadHeader(sql, "p.header_hash", dead)} AS dead
       FROM ${sql(tableName)} p
       WHERE p.${sql(Columns.STATE_QUEUE_LEASE_TOKEN)} = ${stateQueueLeaseToken}
-      ORDER BY p.${sql(Columns.CREATED_AT)} ASC`;
+      ORDER BY p.created_at ASC, p.append_index ASC`;
     return yield* Effect.forEach(
       rows,
       ({ own_block_status, dead: isDead, ...row }) =>

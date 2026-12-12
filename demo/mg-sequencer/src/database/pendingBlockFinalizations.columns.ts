@@ -20,6 +20,7 @@ export enum Columns {
   REPLAY_KIND = "replay_kind",
   HUB_ORACLE_POLICY_ID = "hub_oracle_policy_id",
   CONSENSUS_PROFILE_ID = "consensus_profile_id",
+  APPEND_INDEX = "append_index",
   PREPARED_TX_HASH = "prepared_tx_hash",
   INTENDED_TX_HASH = "intended_tx_hash",
   STATE_QUEUE_LEASE_TOKEN = "state_queue_lease_token",
@@ -95,6 +96,7 @@ export type Row = {
   [Columns.REPLAY_KIND]: PendingBlockFinalizationReplayKind;
   [Columns.HUB_ORACLE_POLICY_ID]: string;
   [Columns.CONSENSUS_PROFILE_ID]: typeof MIDGARD_CONSENSUS_PROFILE_ID;
+  [Columns.APPEND_INDEX]: number;
   [Columns.PREPARED_TX_HASH]?: Buffer | null;
   [Columns.INTENDED_TX_HASH]?: Buffer | null;
   [Columns.STATE_QUEUE_LEASE_TOKEN]: string;

@@ -155,7 +155,7 @@ export const buildRemoveDaUnavailableBlockTxProgram = (
 export type RecoverDaAvailabilityCommitmentParams = {
   /** Transaction hash of the `CommitBlockHeader` transaction that created the node. */
   readonly commitTxHash: string;
-  /** The committee `da_verifier` withdrawal script hash whose redeemer carries `CommitteeDaProof`. */
+  /** The committee `da_verifier` withdrawal script hash whose redeemer carries the proofs. */
   readonly daVerifierScriptHash: string;
   /**
    * A transaction's CBOR by id, or `undefined` when unknown.
@@ -163,10 +163,9 @@ export type RecoverDaAvailabilityCommitmentParams = {
   readonly fetchTransactionCbor: (
     txHash: string,
   ) => Promise<string | undefined>;
-  /** When given, the recovered commitment must hash to it. */
-  readonly expectedCommitmentHash?: string;
-  /** When given, the recovered commitment must name this header hash. */
-  readonly expectedHeaderHash?: string;
+  /** The requested queue node's immutable commitment and header hashes. */
+  readonly expectedCommitmentHash: string;
+  readonly expectedHeaderHash: string;
 };
 
 export type RecoveredDaAvailabilityCommitment = {

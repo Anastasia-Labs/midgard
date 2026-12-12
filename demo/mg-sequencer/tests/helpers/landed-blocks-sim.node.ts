@@ -151,7 +151,7 @@ export const simNode = (env: LandedSimEnv, run: Run) => {
     );
     await run(withFollowerWrite(rebaseSql(plan.target)));
     await followRebase(plan.target.journals, canonical);
-    if (plan.target.live !== undefined) stats.liveRebases += 1;
+    if (plan.target.live.length > 0) stats.liveRebases += 1;
     return plan.target;
   };
 
@@ -304,8 +304,8 @@ export const simNode = (env: LandedSimEnv, run: Run) => {
     stats.ownCommits += 1;
     const target = await rebaseOnto(canonical);
     if (typeof target === "string") return target;
-    if (target.live?.headerHash !== block.headerHash)
-      return `the commit's rebase target holds live block ${target.live?.headerHash ?? "none"}, not ${block.headerHash}`;
+    if (target.live.at(-1)?.headerHash !== block.headerHash)
+      return `the commit's rebase target holds live block ${target.live.at(-1)?.headerHash ?? "none"}, not ${block.headerHash}`;
     return block;
   };
 

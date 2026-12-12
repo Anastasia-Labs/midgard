@@ -57,9 +57,34 @@ export type SubmitDepositOnlyCommitInput = CommitSubmissionHooks & {
 };
 
 /** The transaction-backed submission boundary, including separate coverage and commit clocks. */
-export type SubmitTxBackedCommitInput = SubmitDepositOnlyCommitInput & {
+type TransactionBlock = SubmitDepositOnlyCommitInput & {
   readonly processedMempoolTxs: readonly TxTable.EntryWithTimeStamp[];
   readonly mempoolTxHashes: readonly Buffer[];
   readonly mempoolTxSourceTable: string;
   readonly sizeOfProcessedTxs: number;
+};
+
+/** A normal-only successor at the first header's fixed block time. */
+export type CommitContinuation = Pick<
+  TransactionBlock,
+  | "seal"
+  | "measuredDa"
+  | "utxoRoot"
+  | "txRoot"
+  | "transitionTraceRoot"
+  | "eventToStepRoot"
+  | "transitionTraceMembers"
+  | "eventToStepMembers"
+  | "transitionStepCount"
+  | "totalFees"
+  | "ledgerDelta"
+  | "selectedBaseUtxosRoot"
+  | "nativeMpfReplay"
+  | "processedMempoolTxs"
+  | "mempoolTxHashes"
+  | "sizeOfProcessedTxs"
+>;
+
+export type SubmitTxBackedCommitInput = TransactionBlock & {
+  readonly continuations?: readonly CommitContinuation[];
 };

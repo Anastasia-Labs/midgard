@@ -24,6 +24,7 @@ import {
   COMMIT_MAX_VALIDITY_RANGE_MS,
   type CommitBlockHeaderParams,
   commitBlockTimeOfValidTo,
+  commitContinuationFitsBlockTime,
   commitHeaderFitsBlockTime,
   isCommitValidityInterval,
   type MergeToConfirmedStateParams,
@@ -54,9 +55,9 @@ const makeCommitParams = (
   validFrom: number,
   validTo: number,
 ): CommitBlockHeaderParams => {
-  const updatedNodeDatum: LinkedListNodeView = {
+  const anchorDatum: LinkedListNodeView = {
     key: "Empty",
-    next: { Key: { key: "aa".repeat(28) } },
+    next: "Empty",
     data: castConfirmedStateToData(
       makeGenesisConfirmedState(0n),
     ) as LinkedListNodeView["data"],
@@ -70,7 +71,7 @@ const makeCommitParams = (
   });
   const latestBlock: StateQueueUTxO = {
     utxo: latestBlockUtxo,
-    datum: updatedNodeDatum,
+    datum: anchorDatum,
     assetName: STATE_QUEUE_ROOT_ASSET_NAME,
   };
   // One deposit: the commit rule requires at least one event.
@@ -113,31 +114,28 @@ const makeCommitParams = (
       },
     },
   };
-  const activeOperatorsValidator = {
-    ...stateQueueValidator,
-    spendingScriptAddress: `${DUMMY_ADDRESS}active`,
-  };
-
   return {
     lucid,
     contracts: {
       stateQueue: stateQueueValidator,
-      activeOperators: activeOperatorsValidator,
       daVerifier: {
         withdrawalScriptCBOR: "00",
         withdrawalScript: DUMMY_SCRIPT,
         withdrawalScriptHash: OPERATOR_KEY_HASH,
       },
-    } as unknown as CommitBlockHeaderParams["contracts"],
+    },
     latestBlock,
-    updatedNodeDatum,
-    newHeader,
-    daCommitProof: makeCelestiaDaCommitProof({
-      verifierScriptHash: OPERATOR_KEY_HASH,
-      headerHash: "aa".repeat(28),
-      height: 1n,
-      shareCommitment: Buffer.alloc(32, 0x11),
-    }),
+    blocks: [
+      {
+        header: newHeader,
+        daCommitProof: makeCelestiaDaCommitProof({
+          verifierScriptHash: OPERATOR_KEY_HASH,
+          headerHash: "aa".repeat(28),
+          height: 1n,
+          shareCommitment: Buffer.alloc(32, 0x11),
+        }),
+      },
+    ],
     validFrom,
     validTo,
     witness: {
@@ -192,16 +190,55 @@ describe("production commit validity binding", () => {
     const result = await Effect.runPromiseExit(
       buildCommitBlockHeaderTxProgram({
         ...params,
-        daCommitProof: {
-          ...params.daCommitProof,
-          verifierScriptHash: "ff".repeat(28),
-        },
+        blocks: [
+          {
+            ...params.blocks[0]!,
+            daCommitProof: {
+              ...params.blocks[0]!.daCommitProof,
+              verifierScriptHash: "ff".repeat(28),
+            },
+          },
+        ],
       }),
     );
 
     expect(result._tag).toBe("Failure");
     expect(JSON.stringify(result)).toContain("different da_verifier");
     expect(recordingLucid.newTx).not.toHaveBeenCalled();
+  });
+
+  it("accepts an empty window only for a normal-only continuation at the preceding slot", () => {
+    const { blocks } = makeCommitParams(
+      makeValidityRecordingLucid().lucid,
+      1_000_000,
+      1_060_000,
+    );
+    const previousHeader = blocks[0]!.header;
+    const blockTime = previousHeader.endTime;
+    const header = {
+      ...previousHeader,
+      startTime: blockTime,
+      depositCount: 0n,
+      l2TransactionCount: 1n,
+    };
+    const continuation = { previousHeader, header, blockTime };
+    expect(commitHeaderFitsBlockTime({ header, blockTime })).toBe(false);
+    expect(commitContinuationFitsBlockTime(continuation)).toBe(true);
+    for (const change of [
+      { blockSlot: 1n },
+      { operatorVkey: "ab".repeat(28) },
+      { prevUtxosRoot: "cd".repeat(32) },
+      { totalEventCount: 2n, depositCount: 1n },
+      { startTime: blockTime - 1n },
+      { endTime: blockTime + 1n },
+    ]) {
+      expect(
+        commitContinuationFitsBlockTime({
+          ...continuation,
+          header: { ...header, ...change },
+        }),
+      ).toBe(false);
+    }
   });
 
   it("passes the exact bounded interval to the Lucid transaction builder", async () => {

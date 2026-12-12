@@ -4,6 +4,7 @@ import {
   calculateMinLovelaceFromUTxO,
   CML,
   coreToTxOutput,
+  Data,
   mintingPolicyToId,
   scriptFromNative,
   type UTxO,
@@ -185,14 +186,18 @@ export const makeSyntheticCommitTxCbor = (input: {
   );
   body.set_withdrawals(withdrawals);
   const redeemerData = CML.PlutusData.from_cbor_hex(
-    SDK.encodeCommitteeDaVerifierRedeemer({
-      headerHash: input.headerHash,
-      daCommitmentHex: SDK.daAvailabilityCommitmentHash(input.commitment),
-      daParamsRefInputIndex: 0,
-      poolRefInputIndex: 1,
-      availabilityCommitment: input.commitment,
-      signaturesHex: "",
-    }),
+    Data.to([
+      Data.from(
+        SDK.encodeCommitteeDaVerifierRedeemer({
+          headerHash: input.headerHash,
+          daCommitmentHex: SDK.daAvailabilityCommitmentHash(input.commitment),
+          daParamsRefInputIndex: 0,
+          poolRefInputIndex: 1,
+          availabilityCommitment: input.commitment,
+          signaturesHex: "",
+        }),
+      ),
+    ]),
   );
   const redeemer = CML.LegacyRedeemer.new(
     CML.RedeemerTag.Reward,

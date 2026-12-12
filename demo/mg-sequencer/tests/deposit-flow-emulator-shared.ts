@@ -76,7 +76,7 @@ import {
   WithdrawalsDB,
 } from "../src/database/index.js";
 import * as Ledger from "../src/database/utils/ledger.js";
-import { promoteOrRecoverNativeMpf } from "../src/fibers/block-commitment.promote-or-recover-native-mpf.js";
+import { promoteCommitWorkerNativeResult } from "../src/fibers/block-commitment.native-result.js";
 import { mergeAction } from "../src/fibers/merge.merge-action.js";
 import type { MergeActionResult } from "../src/fibers/merge.registered-merge-due-work-skip.js";
 import { listSlotAwareDueWork } from "../src/fibers/slot-aware-due-work.js";
@@ -569,15 +569,7 @@ const runUnownedNativeCommit = (
     const output = yield* run({ ...input, nativeMpf }).pipe(
       Effect.ensuring(Effect.sync(() => nativeMpf.port.close())),
     );
-    if (
-      "nativeMpfPromotion" in output &&
-      output.nativeMpfPromotion !== undefined
-    ) {
-      yield* promoteOrRecoverNativeMpf({
-        owner: native,
-        handle: output.nativeMpfPromotion.handle,
-      });
-    }
+    yield* promoteCommitWorkerNativeResult(native, output);
     return output;
   });
 

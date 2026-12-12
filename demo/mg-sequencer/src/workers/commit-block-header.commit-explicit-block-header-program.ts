@@ -215,37 +215,42 @@ export const commitExplicitBlockHeaderProgram = (
     const explicitBuildResult = yield* buildUnsignedCommitTx(
       contracts,
       latestBlock,
-      params.utxosRoot,
-      params.transactionsRoot,
-      params.depositsRoot,
-      params.withdrawalsRoot,
-      transitionCommitments,
+      [
+        {
+          utxosRoot: params.utxosRoot,
+          txsRoot: params.transactionsRoot,
+          depositsRoot: params.depositsRoot,
+          withdrawalsRoot: params.withdrawalsRoot,
+          transitionCommitments,
+          totalFees: 0n,
+          prepareDaCommitProof: ({ headerHash, header, blockTimeMs }) =>
+            Effect.gen(function* () {
+              const port = host?.sealPort();
+              return yield* publishCommitDaPayload({
+                contracts,
+                deploymentIdentity,
+                hubOraclePolicyId: contracts.hubOracle.policyId,
+                headerHash,
+                header,
+                blockTimeMs,
+                content: { transactions: [], entries: params.daEntries },
+                seal: port === undefined ? undefined : daSealClient(port),
+              }).pipe(Effect.ensuring(Effect.sync(() => port?.close())));
+            }).pipe(
+              Effect.mapError(
+                (cause) =>
+                  new SDKStateQueue.StateQueueError({
+                    message:
+                      "Failed to publish DA payload for explicit block commit",
+                    cause,
+                  }),
+              ),
+            ),
+        },
+      ],
       endTime,
       undefined,
       undefined,
-      ({ headerHash, header, blockTimeMs }) =>
-        Effect.gen(function* () {
-          const port = host?.sealPort();
-          return yield* publishCommitDaPayload({
-            contracts,
-            deploymentIdentity,
-            hubOraclePolicyId: contracts.hubOracle.policyId,
-            headerHash,
-            header,
-            blockTimeMs,
-            content: { transactions: [], entries: params.daEntries },
-            seal: port === undefined ? undefined : daSealClient(port),
-          }).pipe(Effect.ensuring(Effect.sync(() => port?.close())));
-        }).pipe(
-          Effect.mapError(
-            (cause) =>
-              new SDKStateQueue.StateQueueError({
-                message:
-                  "Failed to publish DA payload for explicit block commit",
-                cause,
-              }),
-          ),
-        ),
     ).pipe(
       Effect.ensuring(
         host === undefined ? Effect.void : Effect.promise(() => host.stop()),
@@ -260,8 +265,9 @@ export const commitExplicitBlockHeaderProgram = (
         }),
       );
     }
-    const { newHeaderHash, blockEndTimeMs, signAndSubmitProgram, txSize } =
+    const { blocks, blockEndTimeMs, signAndSubmitProgram, txSize } =
       explicitBuildResult;
+    const newHeaderHash = blocks[0]!.headerHash;
 
     const submittedTxHash = yield* signAndSubmitProgram;
     const shouldAwait = params.awaitConfirmation ?? true;

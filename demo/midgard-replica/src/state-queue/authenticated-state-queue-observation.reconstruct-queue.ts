@@ -1,5 +1,5 @@
 import type { FraudProofRawL1Transaction } from "@al-ft/midgard-fault-proofs/workflow/raw-l1-snapshot";
-import type * as SDK from "@al-ft/midgard-sdk/core";
+import * as SDK from "@al-ft/midgard-sdk/core";
 import type * as SDKStateQueue from "@al-ft/midgard-sdk/state-queue";
 import { CML, coreToTxOutput } from "@lucid-evolution/lucid";
 
@@ -152,50 +152,44 @@ export const reconstructQueueDelta = async ({
     });
   }
 
-  // Append at tail: 1 consumed tail, 2 produced [continuedTail, newTail].
-  if (consumedLive.length === 1 && outputs.length === 2) {
+  // The continued tail can follow the new nodes in the transaction. Walk
+  // its links so the authenticated delta always has one canonical order.
+  if (
+    consumedLive.length === 1 &&
+    outputs.length <= SDK.MAX_COMMIT_BLOCKS + 1
+  ) {
     const tail = consumedLive[0]!;
-    if (tail.nextHeaderHash !== null) {
-      throw new Error("state-queue output links or continuation are invalid");
-    }
-    const [a, b] = [toDeltaNode(outputs[0]!), toDeltaNode(outputs[1]!)];
-    const ordered:
-      | readonly [
-          SDKStateQueue.StateQueueDeltaNode,
-          SDKStateQueue.StateQueueDeltaNode,
-        ]
-      | null =
-      a.headerHash === tail.headerHash && b.headerHash !== null
-        ? [a, b]
-        : b.headerHash === tail.headerHash && a.headerHash !== null
-          ? [b, a]
-          : null;
-    if (ordered === null) {
-      throw new Error(
-        "state-queue transaction introduced a non-canonical identity set",
-      );
-    }
-    const [continuedTail, newTail] = ordered;
-    if (
-      newTail.headerHash === null ||
-      newTail.headerHash === tail.headerHash ||
-      (await isHeaderLive(newTail.headerHash))
-    ) {
+    const remaining = new Map(
+      outputs.map((output) => [output.node.headerHash, toDeltaNode(output)]),
+    );
+    const continued = remaining.get(tail.headerHash);
+    if (tail.nextHeaderHash !== null || continued === undefined) {
       throw new Error(
         "state-queue continuation was not backed by its exact input",
       );
     }
-    if (
-      continuedTail.nextHeaderHash !== newTail.headerHash ||
-      newTail.nextHeaderHash !== null
-    ) {
-      throw new Error("state-queue output links or continuation are invalid");
+    remaining.delete(tail.headerHash);
+    const produced = [continued];
+    let next = continued.nextHeaderHash;
+    while (next !== null) {
+      const child = remaining.get(next);
+      if (child === undefined || (await isHeaderLive(next))) {
+        throw new Error("state-queue output links or continuation are invalid");
+      }
+      remaining.delete(next);
+      produced.push(child);
+      next = child.nextHeaderHash;
+    }
+    if (produced.length !== outputs.length) {
+      throw new Error(
+        "state-queue transaction introduced a non-canonical identity set",
+      );
     }
     return Object.freeze({
       previousLength,
-      nextLength: previousLength + 1,
+      nextLength: previousLength + produced.length - 1,
       consumedNodes: Object.freeze([tail]),
-      producedNodes: Object.freeze([continuedTail, newTail]),
+      producedNodes: Object.freeze(produced),
     });
   }
 

@@ -46,6 +46,42 @@ const makeHash32 = (seed: number, salt: number): Buffer => {
 };
 
 describe("MgNodeProjectionStore multi-chunk bulk write & rollback integrity", () => {
+  it("paginates equal-time siblings in reverse replay order even when hashes sort oppositely", () => {
+    const store = new MgNodeProjectionStore({ path: ":memory:" });
+    try {
+      const insert = store.db.prepare(`INSERT INTO landed_blocks
+        (header_hash, parent_hash, utxos_root, start_time_ms, end_time_ms, block_time_ms,
+         l2_transaction_count, deposit_count, withdrawal_count, forced_transaction_count,
+         total_event_count, head_level, head_rank, seq)
+        VALUES (?, ?, ?, ?, 2000, 2000, 1, 0, 0, 0, 1, 'landed', 0, ?)`);
+      const hashes = [4, 3, 2, 1].map((value) => Buffer.alloc(28, value));
+      for (const [i, hash] of hashes.entries()) {
+        insert.run(
+          hash,
+          hashes[i - 1] ?? Buffer.alloc(28),
+          Buffer.alloc(32),
+          i === 0 ? 1000 : 2000,
+          i + 1,
+        );
+      }
+      // Queries return one extra row so a page knows whether to issue a cursor.
+      const first = store.queryRecentBlocks({ limit: 2 });
+      expect(first.map((row) => row.headerHash)).toEqual([
+        hashes[3],
+        hashes[2],
+        hashes[1],
+      ]);
+      const next = store.queryRecentBlocks({ limit: 2, cursor: first[1]! });
+      expect(next.map((row) => row.headerHash)).toEqual([hashes[1], hashes[0]]);
+      store.db.exec("DELETE FROM landed_blocks WHERE seq > 2");
+      expect(store.queryRecentBlocks({ limit: 2, cursor: first[1]! })).toEqual(
+        next,
+      );
+    } finally {
+      store.close();
+    }
+  });
+
   it("round-trips >64-row applyBlock and applyRollback bit-for-bit across bulk chunks and undo encoding", async () => {
     // 150 rows = 2 full 64-row bulk chunks + 22 remainder rows.
     const SPENT_COUNT = PROJECTION_BULK_CHUNK_ROWS * 2 + 22;

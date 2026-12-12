@@ -5,6 +5,7 @@ import {
   type SqlTx,
   walkLinkedQueue,
 } from "@al-ft/midgard-l1-follower";
+import { MAX_COMMIT_BLOCKS } from "@al-ft/midgard-sdk/core";
 
 import {
   STATE_QUEUE_HEALTH_TABLE,
@@ -59,7 +60,7 @@ export const readCurrentHealthIn = async (
  * Verifies topology health in O(1) for the four standard healthy queue
  * transitions (in-place datum update, append to tail, merge/single-node
  * splice-out). Returns `null` for any other transition (init, unhealthy
- * recovery, orphan, multi-node batch, malformed output), signalling a fallback
+ * recovery, orphan, malformed output), signalling a fallback
  * to the tuple-only walk.
  *
  * Precondition: `spent` has already been closed (`to_slot = slot`) and
@@ -88,40 +89,41 @@ export const tryIncrementalHealthIn = async (
     return null;
   }
 
-  // Append a new node at the tail (root -> new tail, or old tail -> new tail).
-  if (spent.length === 1 && created.length === 2) {
-    const s = spent[0]!;
-    if (s.nextKey !== null) return null;
-    const [a, b] = created;
-    const pair: readonly [TopologyDeltaRow, TopologyDeltaRow] | null =
-      a!.kind === s.kind && a!.nodeKey === s.nodeKey && b!.kind === "node"
-        ? [a!, b!]
-        : b!.kind === s.kind && b!.nodeKey === s.nodeKey && a!.kind === "node"
-          ? [b!, a!]
-          : null;
-    if (pair === null) return null;
-    const [prevUpdated, appended] = pair;
-    if (
-      prevUpdated.nextKey === null ||
-      appended.nodeKey === null ||
-      appended.nodeKey !== prevUpdated.nextKey ||
-      appended.nextKey !== null ||
-      appended.nodeKey === s.nodeKey
-    ) {
-      return null;
-    }
+  // Walk just the new suffix with the continued tail as its local root.
+  if (
+    spent.length === 1 &&
+    created.length >= 2 &&
+    created.length <= MAX_COMMIT_BLOCKS + 1
+  ) {
+    const tail = spent[0]!;
+    if (tail.nextKey !== null) return null;
+    const suffix = walkLinkedQueue(
+      created.map(
+        ({ kind, nodeKey, nextKey }, index): LinkedQueueEntry => ({
+          id: index.toString(),
+          kind:
+            nodeKey === tail.nodeKey && kind === tail.kind
+              ? "root"
+              : kind === "node" && nodeKey !== null
+                ? "node"
+                : "invalid",
+          key: nodeKey,
+          next: nextKey,
+        }),
+      ),
+    );
+    if (!suffix.healthy) return null;
+    const keys = suffix.nodes.map((node) => node.key!);
     const dup = await tx.query(
       `SELECT 1 AS one FROM ${STATE_QUEUE_OUTPUTS_TABLE}
-       WHERE to_slot IS NULL AND node_key = ? LIMIT 1`,
-      [appended.nodeKey],
+       WHERE to_slot IS NULL AND node_key IN (${keys.map(() => "?").join(", ")}) LIMIT 1`,
+      keys,
     );
     if (dup.length > 0) return null;
     return {
-      healthy: true,
-      reason: null,
-      detail: null,
-      nodeCount: current.nodeCount + 1,
-      policyOutputCount: current.policyOutputCount + 1,
+      ...current,
+      nodeCount: current.nodeCount + keys.length,
+      policyOutputCount: current.policyOutputCount + keys.length,
     };
   }
 

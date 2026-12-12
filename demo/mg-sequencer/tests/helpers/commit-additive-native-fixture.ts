@@ -35,7 +35,10 @@ import {
   type EntryWithTimeStamp,
 } from "../../src/database/utils/tx.js";
 import { processMpfs } from "../../src/mpf/process.process-mpfs.js";
-import type { CommitStream } from "../../src/mpf/process-config.js";
+import type {
+  CommitStream,
+  ProcessMpfsConfig,
+} from "../../src/mpf/process-config.js";
 import type { Lucid } from "../../src/services/index.js";
 import {
   commitDaEntries,
@@ -215,49 +218,48 @@ export const openNativeFrameFixture = async (
     } = {},
   ) => {
     const handle = await native.fork(root);
-    const client = {
-      applyEvents: (...args: Parameters<typeof native.applyEvents>) =>
-        native.applyEvents(...args),
-    };
     let builds = 0;
     const countedClient = {
-      ...client,
+      applyIncremental: native.applyIncremental.bind(native),
       fork: native.fork.bind(native),
       discard: native.discard.bind(native),
       applyEvents: (...args: Parameters<typeof native.applyEvents>) => {
         builds += 1;
-        return client.applyEvents(...args);
+        return native.applyEvents(...args);
       },
     };
+    const config = {
+      currentBlockStartTime: new Date(time - 1_000),
+      fixedBlockEndTime: new Date(time),
+      fixedBlockTime: new Date(time),
+      baseLedger: await ledgerOf(base),
+      nativeMpf: {
+        client: countedClient,
+        handle,
+        ownerBinarySha256: nativeOwnerBinarySha256(),
+      },
+      forcedValidation: {
+        expectedNetworkId: 0n,
+        minFeeA: 0n,
+        minFeeB: 0n,
+        bucketConcurrency: 1,
+        l1SlotConfig: slotConfig,
+        slotForUnixTime: (ms: number) =>
+          BigInt(
+            Math.floor((ms - slotConfig.zeroTime) / slotConfig.slotLength) +
+              slotConfig.zeroSlot,
+          ),
+      },
+    } satisfies Omit<ProcessMpfsConfig, "txDeltas">;
     const processed = await runNativeFrameDatabase(
       processMpfs((Array.isArray(tx) ? tx : [tx]).map(entry), {
         ...limits,
+        ...config,
         stream,
         txDeltas: { deltas: new Map(), material: new Map() },
-        currentBlockStartTime: new Date(time - 1_000),
-        fixedBlockEndTime: new Date(time),
-        fixedBlockTime: new Date(time),
-        baseLedger: await ledgerOf(base),
-        nativeMpf: {
-          client: countedClient,
-          handle,
-          ownerBinarySha256: nativeOwnerBinarySha256(),
-        } as never,
-        forcedValidation: {
-          expectedNetworkId: 0n,
-          minFeeA: 0n,
-          minFeeB: 0n,
-          bucketConcurrency: 1,
-          l1SlotConfig: slotConfig,
-          slotForUnixTime: (ms: number) =>
-            BigInt(
-              Math.floor((ms - slotConfig.zeroTime) / slotConfig.slotLength) +
-                slotConfig.zeroSlot,
-            ),
-        },
       }),
     );
-    return { processed, handle, builds };
+    return { processed, handle, builds, config };
   };
   const exact = (processed: Awaited<ReturnType<typeof build>>["processed"]) =>
     Effect.runPromise(

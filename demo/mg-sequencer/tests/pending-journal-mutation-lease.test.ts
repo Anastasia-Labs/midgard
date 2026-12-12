@@ -30,6 +30,7 @@ import {
   prepareUnderTestLease,
   withTestMutationLease,
 } from "./helpers/mutation-lease.js";
+import { insertCommitIntent, retainFold } from "./helpers/own-block-facts.js";
 import { header, journalFixture } from "./helpers/own-journal-fixture.js";
 import { provideDatabaseLayers, resetApplicationTables } from "./utils.js";
 
@@ -285,5 +286,172 @@ describe("discarding the unsigned journals a later lease holder finds", () => {
         (row) => row[Journals.Columns.INTENDED_TX_HASH],
       ),
     ).toEqual(Option.some(result.txHash));
+  });
+});
+
+/** The DB boundary stores independently replayable children sharing one L1 body. */
+const appendFixture = () => {
+  const { cbor, txHash } = signedTx();
+  const template = journalFixture(header("first"));
+  // Deliberately oppose header-hash ordering.
+  const headers = [4, 3, 2, 1].map((n) => Buffer.alloc(28, n));
+  const children = headers.map((headerHash, index) => ({
+    ...template,
+    headerHash,
+    preparedTxHash: txHash,
+    metadata: {
+      ...template.metadata,
+      blockStartTime:
+        index === 0 ? template.metadata.blockStartTime : template.blockTime,
+      baseTailHeaderHash:
+        headers[index - 1] ?? template.metadata.baseTailHeaderHash,
+      baseTailOutRef:
+        index === 0
+          ? template.metadata.baseTailOutRef
+          : `${txHash.toString("hex")}#${(index - 1).toString()}`,
+      expectedCounts: {
+        ...template.metadata.expectedCounts,
+        l2TransactionCount: 1n,
+        totalEventCount: 1n,
+        transitionStepCount: 1n,
+      },
+    },
+    mempoolTxs: [
+      {
+        tx_id: Buffer.alloc(32, index + 1),
+        time_stamp_tz: template.blockEndTime,
+      },
+    ],
+  }));
+  return {
+    headers,
+    children,
+    first: children[0]!,
+    continuations: children.slice(1),
+    txHash,
+    cbor,
+  };
+};
+
+describe("one commit with four journal rows", () => {
+  it("rolls back a signed intent unless its ordered membership matches, then keeps the signed suffix after partial merges", async () => {
+    const { headers, children, first, continuations, txHash, cbor } =
+      appendFixture();
+    await run(
+      Effect.gen(function* () {
+        yield* baseOnChain;
+        const sql = yield* SqlClient.SqlClient;
+        yield* Journals.preparePendingSubmission(first, {
+          ...anchored,
+          continuations,
+        });
+        const record = (ordered: readonly Buffer[]) =>
+          Journals.recordSignedIntent(
+            ordered,
+            txHash,
+            cbor,
+            insertCommitIntent(headers.at(-1)!, txHash, cbor).pipe(
+              Effect.provideService(SqlClient.SqlClient, sql),
+            ),
+          );
+        for (const wrong of [
+          headers.slice(0, 3),
+          [headers[0]!, headers[2]!, headers[1]!, headers[3]!],
+        ]) {
+          const result = yield* Effect.either(record(wrong));
+          expect(result._tag).toBe("Left");
+          expect(
+            yield* sql`SELECT tx_hash FROM l1_intents WHERE tx_hash=${txHash}`,
+          ).toHaveLength(0);
+          expect(
+            yield* sql`SELECT header_hash FROM pending_block_finalizations WHERE intended_tx_hash IS NOT NULL`,
+          ).toHaveLength(0);
+        }
+        yield* record(headers);
+        expect(
+          yield* sql`SELECT tx_hash FROM l1_intents WHERE tx_hash=${txHash}`,
+        ).toHaveLength(1);
+        expect(yield* discardStoppedUnsignedJournals).toHaveLength(0);
+        expect(yield* Journals.discardUnsignedJournal(headers[1]!)).toBe(false);
+        for (const [index, child] of children.entries()) {
+          const live = yield* Journals.retrieveLiveChain();
+          expect(live.map((row) => row.header_hash)).toEqual(
+            headers.slice(index),
+          );
+          expect(live.map((row) => row.append_index)).toEqual(
+            [0, 1, 2, 3].slice(index),
+          );
+          expect(
+            live.every((row) => row.intended_tx_hash?.equals(txHash)),
+          ).toBe(true);
+          expect(
+            Option.getOrThrow(yield* Journals.retrieveLive()).header_hash,
+          ).toEqual(headers.at(-1));
+          yield* retainFold(
+            child.headerHash.toString("hex"),
+            child.metadata.baseTailHeaderHash.toString("hex"),
+          );
+        }
+        expect(yield* Journals.retrieveLiveChain()).toHaveLength(0);
+      }).pipe(withTestMutationLease(first.metadata.stateQueueLeaseToken)),
+    );
+  });
+
+  it("sweeps all unsigned siblings after a crash between assembly and signing", async () => {
+    const { headers, first, continuations } = appendFixture();
+    await run(
+      Effect.gen(function* () {
+        yield* baseOnChain;
+        yield* prepareUnderTestLease(first, { ...anchored, continuations });
+        expect(yield* Journals.retrieveLiveChain()).toHaveLength(4);
+        const swept = yield* discardStoppedUnsignedJournals.pipe(
+          withTestMutationLease("next-owner"),
+        );
+        expect([...swept].sort()).toEqual(
+          headers.map((hash) => hash.toString("hex")).sort(),
+        );
+        const sql = yield* SqlClient.SqlClient;
+        expect(
+          yield* sql`SELECT * FROM pending_block_finalization_txs`,
+        ).toHaveLength(0);
+        yield* prepareUnderTestLease(first, { ...anchored, continuations });
+        expect(yield* Journals.discardUnsignedJournal(headers[2]!)).toBe(true);
+        expect(
+          yield* sql`SELECT header_hash FROM pending_block_finalizations`,
+        ).toHaveLength(0);
+      }),
+    );
+  });
+
+  it("refuses a missing predecessor, duplicate transaction, empty first interval or failed last insert atomically", async () => {
+    const { first, continuations } = appendFixture();
+    const last = continuations.at(-1)!;
+    await run(
+      Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient;
+        for (const bad of [
+          continuations.slice(1),
+          [
+            ...continuations.slice(0, 2),
+            { ...last, mempoolTxs: first.mempoolTxs },
+          ],
+          [
+            ...continuations.slice(0, 2),
+            { ...last, headerHash: first.headerHash },
+          ],
+        ]) {
+          const result = yield* Effect.either(
+            prepareUnderTestLease(first, { continuations: bad }),
+          );
+          expect(result._tag).toBe("Left");
+          expect(
+            yield* sql`SELECT header_hash FROM pending_block_finalizations`,
+          ).toHaveLength(0);
+        }
+        expect((yield* Effect.either(prepareUnderTestLease(last)))._tag).toBe(
+          "Left",
+        );
+      }),
+    );
   });
 });

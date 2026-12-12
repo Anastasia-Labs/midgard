@@ -1,12 +1,13 @@
 import { asDataType } from "@al-ft/midgard-core/lucid-data";
-import { Data } from "@lucid-evolution/lucid";
+import { type BuildTxWithRedeemer, Data } from "@lucid-evolution/lucid";
 
 import { HeaderHashSchema } from "./ledger-state.js";
+import { requireReferenceInputIndex } from "./tx-context-redeemer.js";
 
 export const CELESTIA_DA_COMMITMENT_BYTE_LENGTH = 40;
 
 /**
- * Shared withdraw-zero redeemer envelope checked by `state_queue_yields.commit`.
+ * One entry of the ordered withdraw-zero redeemer checked by `state_queue_yields.commit`.
  * `header_hash` and `da_commitment` are bound to the newly appended
  * `StateQueueNode`; `proof` is interpreted only by the deployment's chosen
  * `da_verifier` script.
@@ -19,6 +20,17 @@ export const DaVerifierRedeemerSchema = Data.Object({
 export type DaVerifierRedeemer = Data.Static<typeof DaVerifierRedeemerSchema>;
 export const DaVerifierRedeemer = asDataType<DaVerifierRedeemer>(
   DaVerifierRedeemerSchema,
+);
+
+/** One withdrawal supplies a proof for each consecutive new state queue node. */
+export const MAX_COMMIT_BLOCKS = 4;
+export const DaVerifierRedeemersSchema = Data.Array(DaVerifierRedeemerSchema, {
+  minItems: 1,
+  maxItems: MAX_COMMIT_BLOCKS,
+});
+export type DaVerifierRedeemers = Data.Static<typeof DaVerifierRedeemersSchema>;
+export const DaVerifierRedeemers = asDataType<DaVerifierRedeemers>(
+  DaVerifierRedeemersSchema,
 );
 
 /** Lucid-free outref identity for DA verifier extra reference inputs. */
@@ -45,6 +57,19 @@ export type DaCommitProof = {
   readonly extraRequiredSigners?: readonly string[];
   encodeVerifierRedeemer(layout: DaCommitTxLayout): string;
 };
+
+/** DA adapters encode one entry. Only the transaction builder knows their order. */
+export const daVerifierWithdrawal =
+  (proofs: readonly DaCommitProof[]): BuildTxWithRedeemer =>
+  (ctx) => {
+    const layout: DaCommitTxLayout = {
+      refInputIndexOf: (ref) =>
+        Number(requireReferenceInputIndex(ctx, ref, "DA verifier")),
+    };
+    return Data.to(
+      proofs.map((proof) => Data.from(proof.encodeVerifierRedeemer(layout))),
+    );
+  };
 
 /** Encode a 40-byte Celestia DA commitment: `height (8B BE > 0) || share_commitment (32B)`. */
 export const encodeCelestiaDaCommitment = (

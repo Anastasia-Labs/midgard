@@ -10,11 +10,18 @@ import { Effect } from "effect";
 import { describe, expect, it } from "vitest";
 
 import {
+  buildCommitBlockHeaderTxProgram,
+  type CommitBlockHeaderParams,
+  CORRECTION_LOCK_ASSET_NAME,
   EMPTY_HEADER_TRANSITION_COMMITMENTS,
   EMPTY_MERKLE_TREE_ROOT,
+  encodeLinkedListNodeView,
+  fetchSortedStateQueueUTxOsProgram,
   GENESIS_HEADER_HASH,
   hashBlockHeader,
   type Header as HeaderType,
+  makeCelestiaDaCommitProof,
+  MAX_COMMIT_BLOCKS,
   StateQueueNode,
   type StateQueueUTxO,
   utxoToStateQueueUTxO,
@@ -103,6 +110,126 @@ const nodeBlockTime = (block: StateQueueUTxO): bigint =>
   Data.castFrom(block.datum.data, StateQueueNode).block_time;
 
 describe("state-queue commit binds the commit time (R1-R3)", () => {
+  it("binds every proof and appends four ordinary outputs in chain order at one slot", async () => {
+    const {
+      lucid,
+      operator,
+      genesisTime,
+      root,
+      activeOperatorRefInput,
+      commitArgs,
+    } = await setupQueue();
+    const { contracts, scheduler, correctionLock, commitYield } = commitArgs;
+    const endTime = genesisTime + 60_000n;
+    const transactionsRoot = await buildTransactionsRoot();
+    const hashes: string[] = [];
+    const blocks: CommitBlockHeaderParams["blocks"][number][] = [];
+    for (let index = 0; index < MAX_COMMIT_BLOCKS; index++) {
+      const header: HeaderType = {
+        prevUtxosRoot: EMPTY_MERKLE_TREE_ROOT,
+        utxosRoot: EMPTY_MERKLE_TREE_ROOT,
+        withdrawalsRoot: EMPTY_MERKLE_TREE_ROOT,
+        ...EMPTY_HEADER_TRANSITION_COMMITMENTS,
+        ...TWO_TRANSACTION_HEADER_COMMITMENTS,
+        transactionsRoot,
+        depositsRoot: EMPTY_MERKLE_TREE_ROOT,
+        startTime: index === 0 ? genesisTime : endTime,
+        endTime,
+        blockSlot: commitBlockSlot(lucid, endTime),
+        expectedNetworkId: 0n,
+        minFeeA: 0n,
+        minFeeB: 0n,
+        totalFees: 0n,
+        prevHeaderHash: hashes.at(-1) ?? GENESIS_HEADER_HASH,
+        operatorVkey: operator,
+        protocolVersion: 1n,
+      };
+      const headerHash = await Effect.runPromise(hashBlockHeader(header));
+      hashes.push(headerHash);
+      blocks.push({
+        header,
+        daCommitProof: makeCelestiaDaCommitProof({
+          verifierScriptHash: contracts.daVerifier.withdrawalScriptHash,
+          headerHash,
+          height: BigInt(index + 1),
+          shareCommitment: Buffer.alloc(32, index),
+        }),
+      });
+    }
+    const params: CommitBlockHeaderParams = {
+      lucid,
+      blocks,
+      latestBlock: root,
+      validFrom: Number(genesisTime + 1n),
+      validTo: Number(endTime + 1n),
+      contracts: {
+        daVerifier: contracts.daVerifier,
+        stateQueue: {
+          ...contracts.stateQueue,
+          yields: {
+            commit: {
+              withdrawalScript: contracts.commitYield.spendingScript,
+              withdrawalScriptCBOR: contracts.commitYield.spendingScriptCBOR,
+              withdrawalScriptHash: contracts.commitYield.spendingScriptHash,
+            },
+          },
+        },
+      },
+      witness: {
+        operatorKeyHash: operator,
+        schedulerRefInput: scheduler,
+        correctionLockRefInput: {
+          utxo: correctionLock,
+          datum: "Idle",
+          assetName: CORRECTION_LOCK_ASSET_NAME,
+        },
+        activeOperatorRefInput,
+        stateQueueCommitYieldScriptRef: commitYield,
+        operatorWalletInputs: await lucid.wallet().getUtxos(),
+      },
+    };
+    const misplaced = blocks.map((block, index) =>
+      index === 2
+        ? { ...block, daCommitProof: blocks[1]!.daCommitProof }
+        : block,
+    );
+    await expect(
+      Effect.runPromise(
+        buildCommitBlockHeaderTxProgram({
+          ...params,
+          blocks: misplaced,
+        }),
+      ),
+    ).rejects.toThrow(COMMIT_REFUSED);
+
+    const { tx, newHeaderHashes, newNodeDatumCbors } = await Effect.runPromise(
+      buildCommitBlockHeaderTxProgram(params),
+    );
+    expect(newHeaderHashes).toEqual(hashes);
+    const signed = await tx.sign.withWallet().complete();
+    commitArgs.emulator.awaitSlot(
+      lucid.unixTimeToSlot(params.validFrom) - lucid.currentSlot(),
+    );
+    const id = await signed.submit();
+    await lucid.awaitTx(id);
+    const queue = await Effect.runPromise(
+      fetchSortedStateQueueUTxOsProgram(lucid, {
+        stateQueueAddress: contracts.stateQueue.spendingScriptAddress,
+        stateQueuePolicyId: contracts.stateQueue.policyId,
+      }),
+    );
+    expect(queue).toHaveLength(5);
+    for (const [index, block] of queue.slice(1).entries()) {
+      expect(encodeLinkedListNodeView(block.datum)).toBe(
+        newNodeDatumCbors[index],
+      );
+      expect(block.utxo.txHash).toBe(id);
+      expect(block.utxo.outputIndex).toBe(index);
+      expect(block.datum.key).toEqual({ Key: { key: hashes[index] } });
+      expect(nodeBlockTime(block)).toBe(endTime);
+    }
+  });
+
   it("refuses every mis-timed or event-free commit and lands an event-only catch-up block, then an L2 block", async () => {
     const { lucid, operator, genesisTime, root, activeOperatorRefInput, ...q } =
       await setupQueue();

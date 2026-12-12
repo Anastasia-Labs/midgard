@@ -35,38 +35,6 @@ import type { WorkerInput } from "../src/workers/utils/commit-block-header.js";
 import { emptySql } from "./helpers/empty-sql.js";
 import { makeTestNodeConfig } from "./helpers/test-node-config.js";
 
-/**
- * A structurally complete V1 header, so the production pre-submit DA sizing
- * runs over real field values instead of dying on an empty stub.
- */
-export const NEW_HEADER = {
-  prevUtxosRoot: "33".repeat(32),
-  utxosRoot: "33".repeat(32),
-  withdrawalsRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
-  forcedTransactionsRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
-  transactionsRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
-  depositsRoot: "66".repeat(32),
-  transitionTraceRoot: "44".repeat(32),
-  eventToStepRoot: "55".repeat(32),
-  validationTracesRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
-  withdrawalCount: 0n,
-  forcedTransactionCount: 0n,
-  l2TransactionCount: 0n,
-  depositCount: 0n,
-  totalEventCount: 0n,
-  transitionStepCount: 0n,
-  validationTraceCount: 0n,
-  startTime: 0n,
-  endTime: 1n,
-  blockSlot: 1n,
-  expectedNetworkId: 0n,
-  minFeeA: 0n,
-  minFeeB: 0n,
-  prevHeaderHash: "11".repeat(28),
-  operatorVkey: "77".repeat(32),
-  protocolVersion: 1n,
-} as never;
-
 export const HEADER_HASH = "11".repeat(28);
 const workerInput = {
   data: {

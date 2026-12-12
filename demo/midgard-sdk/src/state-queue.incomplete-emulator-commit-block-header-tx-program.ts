@@ -11,6 +11,7 @@ import { Effect } from "effect";
 import { scriptRewardAddress } from "./cardano-addresses.js";
 import { HashingError } from "./common.js";
 import { CorrectionLockDatum } from "./correction-lock.js";
+import { daVerifierWithdrawal } from "./da-commit-proof.js";
 import { castStateQueueNodeToData, hashBlockHeader } from "./ledger-state.js";
 import {
   encodeLinkedListNodeView,
@@ -149,17 +150,6 @@ export const incompleteEmulatorCommitBlockHeaderTxProgram = (
         : [params.daVerifierScriptRef]),
       ...(params.daVerifierExtraRefInputs ?? []),
     ]);
-    const daVerifierRedeemer = ((ctx) =>
-      params.daCommitProof.encodeVerifierRedeemer({
-        refInputIndexOf: (outRef) =>
-          Number(
-            requireReferenceInputIndex(
-              ctx,
-              outRef,
-              "emulator da verifier reference input",
-            ),
-          ),
-      })) satisfies BuildTxWithRedeemer;
 
     const additionalInputs = params.additionalInputs ?? [];
     let tx = lucid.newTx();
@@ -186,7 +176,7 @@ export const incompleteEmulatorCommitBlockHeaderTxProgram = (
       .withdraw(
         scriptRewardAddress(network, params.daVerifierScript),
         0n,
-        daVerifierRedeemer,
+        daVerifierWithdrawal([params.daCommitProof]),
       )
       .addSignerKey(params.newHeader.operatorVkey);
     for (const signerKeyHash of params.daCommitProof.extraRequiredSigners ??

@@ -388,7 +388,15 @@ fn commit_transaction_at(
   new_header: HeaderV1,
   block_time: Int,
 ) -> Transaction {
-  let new_key = header_hash(new_header)
+  append_transaction(anchor, [new_header], block_time)
+}
+
+fn append_transaction(
+  anchor: Output,
+  headers: List<HeaderV1>,
+  block_time: Int,
+) -> Transaction {
+  let keys = list.map(headers, header_hash)
   let anchor_input = Input {
     output_reference: out_ref(inputs_transaction_id, anchor_input_index),
     output: anchor,
@@ -403,11 +411,22 @@ fn commit_transaction_at(
   }
   let anchor_spend_redeemer: Data = state_queue.LinkedListMutation
   let yield_redeemer: Data = state_queue.YieldStateQueueV1
-  let da_verifier_redeemer: Data = da_verifier.DaVerifierRedeemer {
-    header_hash: new_key,
-    da_commitment: attested_commitment_hash,
-    proof: 0,
-  }
+  let da_verifier_redeemer: Data = list.map(
+    keys,
+    fn(key) {
+      da_verifier.DaVerifierRedeemer {
+        header_hash: key,
+        da_commitment: attested_commitment_hash,
+        proof: 0,
+      }
+    },
+  )
+  let children = list.indexed_map(
+    headers,
+    fn(i, header) {
+      node_output_at(header, block_time, None, list.at(keys, i + 1))
+    },
+  )
   Transaction {
     ..transaction.placeholder,
     inputs: [anchor_input],
@@ -417,11 +436,14 @@ fn commit_transaction_at(
       idle_correction_lock_reference_input(),
       active_operator_reference_input(operator),
     ],
-    outputs: [
-      relink(anchor, Some(new_key)),
-      node_output_at(new_header, block_time, None, None),
-    ],
-    mint: assets.from_asset(state_queue_policy, node_asset_name(new_key), 1),
+    outputs: [relink(anchor, list.head(keys)), ..children],
+    mint: list.foldl(
+      keys,
+      assets.zero,
+      fn(key, mint) {
+        assets.add(mint, state_queue_policy, node_asset_name(key), 1)
+      },
+    ),
     withdrawals: [
       Pair(Script(da_verifier_script), 0),
       Pair(Script(commit_yield_script), 0),
@@ -680,6 +702,151 @@ test state_queue_commit_accepts_honest_deep_queue_append() {
   commit_is_accepted(honest_deep_queue_commit())
 }
 
+// The first child carries a deposit. All continuations carry one normal
+// transaction, reusing the slot and covering the empty event interval.
+fn first_child() -> HeaderV1 {
+  block_header(
+    operator,
+    confirmed_header_hash,
+    confirmed_utxo_root,
+    new_utxo_root,
+    1_000,
+    2_000,
+  )
+}
+
+fn continuation(previous: HeaderV1) -> HeaderV1 {
+  HeaderV1 {
+    ..l2_block_header_with_fees(0),
+    prev_header_hash: header_hash(previous),
+    prev_utxos_root: previous.utxos_root,
+    start_time: previous.end_time,
+  }
+}
+
+fn four_children() -> List<HeaderV1> {
+  let a = first_child()
+  let b = continuation(a)
+  let c = continuation(b)
+  [a, b, c, continuation(c)]
+}
+
+test state_queue_commit_appends_four_linked_nodes_at_one_slot() {
+  commit_is_accepted(
+    append_transaction(root_output(None), four_children(), 2_000),
+  )
+}
+
+test state_queue_commit_refuses_a_fifth_node() fail {
+  let headers = four_children()
+  expect Some(last) = list.last(headers)
+  validates_commit(
+    append_transaction(
+      root_output(None),
+      list.concat(headers, [continuation(last)]),
+      2_000,
+    ),
+  )
+}
+
+test state_queue_commit_refuses_an_empty_append() fail {
+  validates_commit(append_transaction(root_output(None), [], 2_000))
+}
+
+test state_queue_commit_refuses_a_continuation_with_user_events() fail {
+  let a = first_child()
+  let b = block_header(
+    operator,
+    header_hash(a),
+    a.utxos_root,
+    new_utxo_root,
+    2_000,
+    2_000,
+  )
+  validates_commit(append_transaction(root_output(None), [a, b], 2_000))
+}
+
+test state_queue_commit_refuses_a_continuation_after_a_catch_up_slice() fail {
+  let a = HeaderV1 { ..first_child(), end_time: 1_500 }
+  validates_commit(
+    append_transaction(root_output(None), [a, continuation(a)], 2_000),
+  )
+}
+
+test state_queue_commit_refuses_a_continuation_at_another_slot() fail {
+  let a = first_child()
+  let b = HeaderV1 { ..continuation(a), block_slot: a.block_slot + 1 }
+  validates_commit(append_transaction(root_output(None), [a, b], 2_000))
+}
+
+test state_queue_commit_refuses_a_continuation_with_a_different_operator() fail {
+  let a = first_child()
+  let b = HeaderV1 { ..continuation(a), operator_vkey: earlier_operator }
+  validates_commit(append_transaction(root_output(None), [a, b], 2_000))
+}
+
+test state_queue_commit_refuses_a_continuation_with_a_different_parent() fail {
+  let a = first_child()
+  let b = HeaderV1 {
+    ..continuation(a),
+    prev_header_hash: confirmed_header_hash,
+  }
+  validates_commit(append_transaction(root_output(None), [a, b], 2_000))
+}
+
+test state_queue_commit_refuses_a_disconnected_child() fail {
+  let tx = append_transaction(root_output(None), four_children(), 2_000)
+  validates_commit(with_output_at(tx, 2, fn(output) { relink(output, None) }))
+}
+
+test state_queue_commit_refuses_an_extra_mint() fail {
+  let tx = append_transaction(root_output(None), four_children(), 2_000)
+  validates_commit(
+    Transaction {
+      ..tx,
+      mint: assets.add(
+        tx.mint,
+        state_queue_policy,
+        node_asset_name(unrelated_key),
+        1,
+      ),
+    },
+  )
+}
+
+fn validate_changed_proofs(
+  change: fn(List<da_verifier.DaVerifierRedeemer>) ->
+    List<da_verifier.DaVerifierRedeemer>,
+) -> Bool {
+  let tx = append_transaction(root_output(None), four_children(), 2_000)
+  validates_commit(
+    Transaction {
+      ..tx,
+      redeemers: list.map(
+        tx.redeemers,
+        fn(pair) {
+          if pair.1st == Withdraw(Script(da_verifier_script)) {
+            expect proofs: List<da_verifier.DaVerifierRedeemer> = pair.2nd
+            let changed: Data = change(proofs)
+            Pair(pair.1st, changed)
+          } else {
+            pair
+          }
+        },
+      ),
+    },
+  )
+}
+
+test state_queue_commit_refuses_a_missing_terminal_proof() fail {
+  validate_changed_proofs(fn(proofs) { list.take(proofs, 3) })
+}
+
+/// The fixture commitments are equal. Only the header identities differ.
+test state_queue_commit_refuses_reordered_proofs() fail {
+  validate_changed_proofs(list.reverse)
+}
+
 // ## Sanity negatives (the fixtures are not vacuous)
 
 /// Refused by the commit arm's first check,
@@ -707,23 +874,25 @@ test state_queue_commit_rejects_missing_da_verifier_withdrawal() fail {
   )
 }
 
-/// Refused by `da_verifier.require_da_verifier_withdraw`: redeemer commitment mismatch.
+/// The DA withdrawal must attest to the commitment in the output datum.
 test state_queue_commit_rejects_da_verifier_commitment_mismatch() fail {
   let tx = honest_root_anchor_commit()
-  let wrong_redeemer: Data = da_verifier.DaVerifierRedeemer {
-    header_hash: header_hash(
-      block_header(
-        operator,
-        confirmed_header_hash,
-        confirmed_utxo_root,
-        new_utxo_root,
-        1_000,
-        2_000,
+  let wrong_redeemer: Data = [
+    da_verifier.DaVerifierRedeemer {
+      header_hash: header_hash(
+        block_header(
+          operator,
+          confirmed_header_hash,
+          confirmed_utxo_root,
+          new_utxo_root,
+          1_000,
+          2_000,
+        ),
       ),
-    ),
-    da_commitment: #"0000000000000000000000000000000000000000000000000000000000000000",
-    proof: 0,
-  }
+      da_commitment: #"0000000000000000000000000000000000000000000000000000000000000000",
+      proof: 0,
+    },
+  ]
   validates_commit(
     Transaction {
       ..tx,
@@ -812,8 +981,7 @@ test state_queue_commit_rejects_wrong_active_operator_ref_input() fail {
 // `state_queue_commit_accepts_honest_*_append` tests above.
 
 /// Control: `state_queue_commit_accepts_honest_root_anchor_append`. Refused
-/// by `expect element_output_has_no_reference_script(new_block_output)` in
-/// `validate_commit_block_header_v1`.
+/// by the reference script check in `validate_appended_nodes`.
 test state_queue_commit_rejects_new_node_reference_script_on_root_anchor() fail {
   validates_commit(
     with_new_node_reference_script(
@@ -824,8 +992,7 @@ test state_queue_commit_rejects_new_node_reference_script_on_root_anchor() fail 
 }
 
 /// Control: `state_queue_commit_accepts_honest_node_anchor_append`. Refused
-/// by `expect element_output_has_no_reference_script(new_block_output)` in
-/// `validate_commit_block_header_v1`.
+/// by the reference script check in `validate_appended_nodes`.
 test state_queue_commit_rejects_new_node_reference_script_on_node_anchor() fail {
   validates_commit(
     with_new_node_reference_script(
@@ -836,7 +1003,7 @@ test state_queue_commit_rejects_new_node_reference_script_on_node_anchor() fail 
 }
 
 /// Control: `state_queue_commit_accepts_honest_root_anchor_append`. Refused
-/// by `expect element_output_has_no_reference_script(continued_anchor_element_output)`
+/// by the reference script check
 /// in `validate_commit_block_header_v1`: the continued confirmed-state root.
 test state_queue_commit_rejects_continued_root_anchor_reference_script() fail {
   validates_commit(
@@ -848,7 +1015,7 @@ test state_queue_commit_rejects_continued_root_anchor_reference_script() fail {
 }
 
 /// Control: `state_queue_commit_accepts_honest_deep_queue_append`. Refused
-/// by `expect element_output_has_no_reference_script(continued_anchor_element_output)`
+/// by the reference script check
 /// in `validate_commit_block_header_v1`: the continued tail node, which is
 /// not the queue head.
 test state_queue_commit_rejects_continued_tail_anchor_reference_script() fail {
@@ -981,8 +1148,7 @@ const unrelated_key =
   #"e9e9e9e9e9e9e9e9e9e9e9e9e9e9e9e9e9e9e9e9e9e9e9e9e9e9e9e9"
 
 /// Control: `state_queue_commit_accepts_honest_root_anchor_append`. Refused by
-/// `expect output_header_key == output_header_hash` in
-/// `validate_commit_block_header_v1`.
+/// the header hash binding in `validate_appended_nodes`.
 test state_queue_commit_rejects_node_key_not_header_hash_on_root_anchor() fail {
   validates_commit(
     with_new_node_key(honest_root_anchor_commit(), unrelated_key),
@@ -990,8 +1156,7 @@ test state_queue_commit_rejects_node_key_not_header_hash_on_root_anchor() fail {
 }
 
 /// Control: `state_queue_commit_accepts_honest_node_anchor_append`. Refused by
-/// `expect output_header_key == output_header_hash` in
-/// `validate_commit_block_header_v1`.
+/// the header hash binding in `validate_appended_nodes`.
 test state_queue_commit_rejects_node_key_not_header_hash_on_node_anchor() fail {
   validates_commit(
     with_new_node_key(honest_node_anchor_commit(), unrelated_key),

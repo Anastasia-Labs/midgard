@@ -182,6 +182,39 @@ const mergeRedeemer = (root: string): StateQueueRedeemerType => ({
   },
 });
 
+const appendFixture = (
+  children: readonly string[],
+  indices?: readonly number[],
+) => {
+  const h1Ref = outRef("3");
+  return deriveRaw({
+    sequence: 2,
+    queueDelta: {
+      previousLength: 2,
+      nextLength: 2 + children.length,
+      consumedNodes: [
+        { headerHash: header1, nextHeaderHash: null, outRef: h1Ref },
+      ],
+      producedNodes: [header1, ...children].map((headerHash, i, all) => ({
+        headerHash,
+        nextHeaderHash: all[i + 1] ?? null,
+        outRef: outRef("2", indices?.[i] ?? i),
+      })),
+    },
+    value: {
+      CommitBlockHeader: {
+        yield_to_ref_input_index: 0n,
+        new_block_output_index: 1n,
+        continued_latest_block_output_index: 0n,
+        operator: h28("9"),
+        scheduler_ref_input_index: 0n,
+        active_operator_ref_input_index: 0n,
+      },
+    },
+    spentInputOutRefs: [h1Ref],
+  });
+};
+
 describe("authenticated state-queue replay checkpoint V1", () => {
   it("embeds exact timeout and fraud-removal terminal envelopes using O(1) queueDelta", () => {
     const h1Ref = outRef("1");
@@ -273,6 +306,23 @@ describe("authenticated state-queue replay checkpoint V1", () => {
     expect(parseStateQueueAuthenticatedReplayCheckpoint(fraud)).toEqual(fraud);
   });
 
+  it("binds up to four distinct and consecutive child outputs to the mint", () => {
+    const children = [header2, h28("4"), h28("3"), h28("5")];
+    for (let n = 2; n <= 4; n++) {
+      const checkpoint = appendFixture(children.slice(0, n));
+      expect(checkpoint?.checkpointKind).toBe("append");
+      expect(parseStateQueueAuthenticatedReplayCheckpoint(checkpoint)).toEqual(
+        checkpoint,
+      );
+    }
+    expect(appendFixture([])).toBeNull();
+    expect(appendFixture([...children, h28("6")])).toBeNull();
+    expect(appendFixture([header2, h28("3"), header2])).toBeNull();
+    expect(appendFixture(children, [0, 1, 3, 2, 4])).toBeNull();
+    expect(appendFixture(children, [0, 1, 2, 3, 5])).toBeNull();
+    expect(appendFixture(children, [0, 1, 2, 3, 0])).toBeNull();
+  });
+
   it("derives init, append, no-mint datum update, merge, and deinit", () => {
     const init = derive({
       sequence: 1,
@@ -288,40 +338,7 @@ describe("authenticated state-queue replay checkpoint V1", () => {
       spentInputOutRefs: [],
     });
     const rootRef = init.queueDelta.producedNodes[0]!.outRef;
-    const h1Ref = outRef("3");
-    const append = derive({
-      sequence: 2,
-      queueDelta: {
-        previousLength: 2,
-        nextLength: 3,
-        consumedNodes: [
-          { headerHash: header1, nextHeaderHash: null, outRef: h1Ref },
-        ],
-        producedNodes: [
-          {
-            headerHash: header1,
-            nextHeaderHash: header2,
-            outRef: `${h32("2")}#0`,
-          },
-          {
-            headerHash: header2,
-            nextHeaderHash: null,
-            outRef: `${h32("2")}#1`,
-          },
-        ],
-      },
-      value: {
-        CommitBlockHeader: {
-          yield_to_ref_input_index: 0n,
-          new_block_output_index: 1n,
-          continued_latest_block_output_index: 0n,
-          operator: h28("9"),
-          scheduler_ref_input_index: 0n,
-          active_operator_ref_input_index: 0n,
-        },
-      },
-      spentInputOutRefs: [h1Ref],
-    });
+    const append = appendFixture([header2])!;
     const appendedH1Ref = append.queueDelta.producedNodes[0]!.outRef;
     const update = derive({
       sequence: 3,

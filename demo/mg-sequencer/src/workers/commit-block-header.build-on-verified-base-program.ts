@@ -14,6 +14,7 @@ import { Columns as TxColumns } from "../database/utils/tx.js";
 import { unixTimeToSlotForConfig } from "../lucid-time.js";
 import { readCommitTxDeltas } from "../mpf/commit-tx-deltas.js";
 import { configureMpfScratch, processMpfs } from "../mpf/index.js";
+import type { ProcessMpfsConfig } from "../mpf/process-config.js";
 import type { NativeMpfBuildContext } from "../mpf/transition-trace.apply-trace-ledger-ops-to-mpf.js";
 import { NodeConfig } from "../services/config.make-config.js";
 import { Database } from "../services/database.js";
@@ -35,6 +36,7 @@ import {
   shouldShortCircuitIdleCommitAttempt,
   workerPreIngestionDueWorkOutputFromPlan,
 } from "./commit-block-header.commit-explicit-block-header-program.js";
+import { continueCommit } from "./commit-block-header.continuations.js";
 import { notifyCommitPlanningSelection } from "./commit-block-header.notify-planning-selection.js";
 import {
   type CommitLucidFactory,
@@ -162,13 +164,14 @@ export const buildOnVerifiedCommitBaseProgram = (
       nodeConfig.MEMPOOL_RETRIEVE_PAGE_SIZE,
       nodeConfig.COMMIT_MAX_L2_TX_COUNT,
     );
-    const mempoolTxs =
+    const page =
       processedPendingTxs.length > 0 || mempoolPageLimit <= 0
-        ? []
-        : (yield* MempoolDB.retrievePage({
+        ? undefined
+        : yield* MempoolDB.retrievePage({
             limit: mempoolPageLimit,
             upTo: new Date(workerStartedAtMs),
-          })).entries;
+          });
+    const mempoolTxs = page?.entries ?? [];
     const currentBlockStartTime = new Date(
       workerInput.data.currentBlockStartTimeMs,
     );
@@ -333,17 +336,18 @@ export const buildOnVerifiedCommitBaseProgram = (
     const daFrameInnerLimit = maxDaBlockEntryBytes(daFrameLimitBytes);
     const stream = canBuildOnConfirmedBlock ? offers : undefined;
     const streamed = stream?.transactionCuts !== undefined;
+    const limits = {
+      ...DEFAULT_COMMIT_BATCH_BUDGET_LIMITS,
+      maxL2TxCount: nodeConfig.COMMIT_MAX_L2_TX_COUNT,
+      maxLedgerOpCount: nodeConfig.COMMIT_MAX_LEDGER_OP_COUNT,
+      maxTransitionStepCount: nodeConfig.COMMIT_MAX_TRANSITION_STEP_COUNT,
+      blockExUnitsBudget: nodeConfig.BLOCK_EX_UNITS_BUDGET,
+      maxDaPayloadBytes: daFrameInnerLimit,
+    };
     const budgetedCommitSelection = planCommitBatchBudgets({
       streamed,
       candidateSelection: schedulerAwareCommitSelection.candidateSelection,
-      limits: {
-        ...DEFAULT_COMMIT_BATCH_BUDGET_LIMITS,
-        maxL2TxCount: nodeConfig.COMMIT_MAX_L2_TX_COUNT,
-        maxLedgerOpCount: nodeConfig.COMMIT_MAX_LEDGER_OP_COUNT,
-        maxTransitionStepCount: nodeConfig.COMMIT_MAX_TRANSITION_STEP_COUNT,
-        blockExUnitsBudget: nodeConfig.BLOCK_EX_UNITS_BUDGET,
-        maxDaPayloadBytes: daFrameInnerLimit,
-      },
+      limits,
     });
     const batchSelectedAtMs = Date.now();
     if (
@@ -513,11 +517,35 @@ export const buildOnVerifiedCommitBaseProgram = (
     // against this fixed commit clock; an underestimate is a visible bound defect.
     const mpfProcessingStartedAtMs = Date.now();
     const txDeltas = yield* readCommitTxDeltas(candidateSelection.candidateTxs);
-    const processed = yield* processMpfs(candidateSelection.candidateTxs, {
-      stream,
-      normalDaBudget: additivePlan.normalBudget,
+    const config = {
       maxLedgerOps: nodeConfig.COMMIT_MAX_LEDGER_OP_COUNT,
       maxTransitionSteps: nodeConfig.COMMIT_MAX_TRANSITION_STEP_COUNT,
+      baseLedger: commitBase.ledger,
+      forcedValidation: {
+        expectedNetworkId: nodeConfig.NETWORK === "Mainnet" ? 1n : 0n,
+        minFeeA: nodeConfig.MIN_FEE_A,
+        minFeeB: nodeConfig.MIN_FEE_B,
+        bucketConcurrency: nodeConfig.VALIDATION_G4_BUCKET_CONCURRENCY,
+        slotForUnixTime: (unixTimeMs) =>
+          BigInt(
+            unixTimeToSlotForConfig(unixTimeMs, proofValidationSlotConfig),
+          ),
+        l1SlotConfig: proofValidationSlotConfig,
+      },
+      onMempoolLedgerReverted:
+        notifyParent === undefined
+          ? undefined
+          : (outRefs) => notifyParent(mempoolLedgerRevertedNotice(outRefs)),
+      onCommitBuildAlarm: (alarm, stage) =>
+        notifyParent?.({ type: "CommitBuildAlarmNotice", alarm, stage }) ??
+        Effect.void,
+      commitEvictions,
+      nativeMpf: nativeMpfContext,
+    } satisfies Omit<ProcessMpfsConfig, "txDeltas">;
+    const processed = yield* processMpfs(candidateSelection.candidateTxs, {
+      ...config,
+      stream,
+      normalDaBudget: additivePlan.normalBudget,
       fixedBlockEndTime: fixedHistoryEndTime,
       fixedBlockTime: new Date(blockTimeMs),
       currentBlockStartTime: canBuildOnConfirmedBlock
@@ -540,28 +568,7 @@ export const buildOnVerifiedCommitBaseProgram = (
         ? effectiveUserEventOnlyEndTime
         : undefined,
       txDeltas,
-      baseLedger: commitBase.ledger,
-      forcedValidation: {
-        expectedNetworkId: nodeConfig.NETWORK === "Mainnet" ? 1n : 0n,
-        minFeeA: nodeConfig.MIN_FEE_A,
-        minFeeB: nodeConfig.MIN_FEE_B,
-        bucketConcurrency: nodeConfig.VALIDATION_G4_BUCKET_CONCURRENCY,
-        slotForUnixTime: (unixTimeMs) =>
-          BigInt(
-            unixTimeToSlotForConfig(unixTimeMs, proofValidationSlotConfig),
-          ),
-        l1SlotConfig: proofValidationSlotConfig,
-      },
       recordCorpusPath: nodeConfig.MPF_RECORD_CORPUS,
-      onMempoolLedgerReverted:
-        notifyParent === undefined
-          ? undefined
-          : (outRefs) => notifyParent(mempoolLedgerRevertedNotice(outRefs)),
-      onCommitBuildAlarm: (alarm, stage) =>
-        notifyParent?.({ type: "CommitBuildAlarmNotice", alarm, stage }) ??
-        Effect.void,
-      commitEvictions,
-      nativeMpf: nativeMpfContext,
     });
     const measuredDa = yield* verifyAdditiveCommitDaFrame({
       processed,
@@ -595,7 +602,10 @@ export const buildOnVerifiedCommitBaseProgram = (
       nativeMpfHandle,
     } = processed;
 
-    const attachNativeMpfPromotion = (output: WorkerOutput): WorkerOutput => {
+    const attachNativeMpfPromotion = (
+      output: WorkerOutput,
+      blockCount = 1,
+    ): WorkerOutput => {
       if (
         nativeMpfHandle === undefined ||
         (output.type !== "SubmittedAwaitingConfirmationOutput" &&
@@ -606,7 +616,7 @@ export const buildOnVerifiedCommitBaseProgram = (
       if (nativeMpfState !== undefined) nativeMpfState.preserve = true;
       return {
         ...output,
-        nativeMpfPromotion: { handle: nativeMpfHandle },
+        nativeMpfPromotion: { handle: nativeMpfHandle, blockCount },
       };
     };
 
@@ -735,15 +745,35 @@ export const buildOnVerifiedCommitBaseProgram = (
         );
         return attachNativeMpfPromotion(output);
       } else {
-        yield* Effect.logInfo("🔹 Checking for user events...");
+        const continuations =
+          page === undefined || fixedHistoryEndTime.getTime() !== blockTimeMs
+            ? []
+            : yield* continueCommit({
+                first: processed,
+                candidates:
+                  schedulerAwareCommitSelection.candidateSelection.candidateTxs,
+                cursor:
+                  schedulerAwareCommitSelection.prunedTxCount === 0
+                    ? page.nextCursor
+                    : null,
+                pageLimit: mempoolPageLimit,
+                upTo: new Date(workerStartedAtMs),
+                time: fixedHistoryEndTime,
+                limits,
+                daFrameLimitBytes,
+                seal,
+                notifyParent,
+                config,
+              });
         const output = yield* submitTxBackedCommit({
+          continuations,
           ...commonCommitInput,
           processedMempoolTxs,
           mempoolTxHashes,
           mempoolTxSourceTable,
           sizeOfProcessedTxs,
         }).pipe(Effect.provideService(Lucid, submissionLucid));
-        return attachNativeMpfPromotion(output);
+        return attachNativeMpfPromotion(output, 1 + continuations.length);
       }
     }
   }).pipe(Effect.scoped);

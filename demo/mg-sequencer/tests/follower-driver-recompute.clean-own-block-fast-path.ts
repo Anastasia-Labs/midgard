@@ -18,6 +18,7 @@ import { Effect } from "effect";
 import { describe, expect, it } from "vitest";
 
 import { MempoolInclusionsDB } from "../src/database/index.js";
+import { rebasePlan, targetRoot } from "../src/landed-blocks/rebase-target.js";
 import { Frontier } from "../src/landed-blocks/store.js";
 import { readFollowerWriteGate } from "../src/services/follower-write-gate.js";
 import { mempoolLedgerCacheLayer } from "../src/services/mempool-ledger-cache.make-mempool-ledger-cache.js";
@@ -28,8 +29,16 @@ import {
   testWrite,
 } from "./helpers/driver-recompute.js";
 import { writeFollowerView } from "./helpers/follower-view.js";
-import { insertOwnJournal } from "./helpers/landed-blocks-sim.own.js";
-import { land, ownLandedRow } from "./helpers/own-block-facts.js";
+import {
+  insertOwnJournal,
+  simCommitAnchor,
+  simJournalRow,
+} from "./helpers/landed-blocks-sim.own.js";
+import {
+  insertCommitIntent,
+  land,
+  ownLandedRow,
+} from "./helpers/own-block-facts.js";
 import { seedTxDeltas } from "./helpers/tx-deltas.js";
 import {
   E1,
@@ -185,6 +194,113 @@ describe("clean own-block fast path", () => {
   it("clears a dependent rejection even when the included transaction's rejection expired", async () => {
     await arrangeOwnTip("traced");
   });
+
+  it.each(["clean", "wrong sibling"])(
+    "checks every header in a four-child append with a live suffix (%s)",
+    async (scenario) => {
+      const headers = ["f4", "f3", "f2", "f1"].map((byte) => byte.repeat(28));
+      const roots = [R0, R1, R2, root(0x13), root(0x14)];
+      const globals = await processOf({
+        ...freshNative(),
+        durableRoot: roots[4]!,
+        ledgers: { [R0]: [] },
+      });
+      await run(
+        globals,
+        Effect.gen(function* () {
+          yield* resetApplicationTables;
+          const plan = writeFollowerView(DRIVER_TEST_SLOT, []);
+          const recompute = yield* testDriverRecomputeOverCache({ plan });
+          expect((yield* recompute.run("first view")).published).toBe(true);
+          const sql = yield* SqlClient.SqlClient;
+          const before = yield* readFollowerWriteGate;
+          const at = new Date(1_000);
+          const hash = txHash("shared-submit");
+          const members = headers.map(txHash);
+
+          yield* testWrite(
+            Effect.gen(function* () {
+              yield* Frontier.upsert({ headerHash: FRONTIER, utxosRoot: R0 });
+              const anchor = yield* simCommitAnchor;
+              yield* insertCommitIntent(
+                Buffer.from(headers[3]!, "hex"),
+                hash,
+                Buffer.from("80", "hex"),
+              );
+              for (const [index, headerHash] of headers.entries()) {
+                const baseHeaderHash = headers[index - 1] ?? FRONTIER;
+                const txId = members[index]!;
+                const row = simJournalRow(
+                  {
+                    headerHash,
+                    baseHeaderHash,
+                    baseUtxosRoot: roots[index]!,
+                    expectedUtxosRoot: roots[index + 1]!,
+                    spent: [],
+                    produced: [],
+                    txIds: [txId],
+                    at,
+                  },
+                  anchor,
+                );
+                yield* sql`INSERT INTO pending_block_finalizations ${sql.insert(
+                  {
+                    ...row,
+                    prepared_tx_hash: hash,
+                    intended_tx_hash: hash,
+                    append_index: index,
+                    state_queue_lease_token: "shared-token",
+                  },
+                )}`;
+                yield* sql`INSERT INTO pending_block_finalization_txs (header_hash, member_id, ordinal, source_time_stamp_tz)
+                  VALUES (${row.header_hash}, ${txId}, 0, ${at})`;
+                yield* sql`INSERT INTO mempool (tx_id, tx, time_stamp_tz, submit_source)
+                  VALUES (${txId}, ${Buffer.from("80", "hex")}, ${at}, 'native')`;
+                if (index < 2) {
+                  yield* land({
+                    ...ownLandedRow(headerHash, baseHeaderHash),
+                    parentUtxosRoot: roots[index]!,
+                    utxosRoot: roots[index + 1]!,
+                    txIds: [txId],
+                  });
+                  yield* MempoolInclusionsDB.markIncluded(headerHash);
+                }
+              }
+              yield* seedTxDeltas(
+                members.map((txId) => ({ txId, spent: [], produced: [] })),
+              );
+              if (scenario === "wrong sibling")
+                yield* sql`UPDATE mempool SET included_by = ${Buffer.from(headers[1]!, "hex")} WHERE tx_id = ${members[0]!}`;
+            }),
+          );
+          const placed = yield* rebasePlan();
+          if (placed.kind !== "ready")
+            throw new Error("live suffix could not be placed");
+          expect(placed.target.live.map((row) => row.headerHash)).toEqual(
+            headers.slice(2),
+          );
+          expect(targetRoot(placed.target)).toBe(roots[4]);
+          expect(
+            yield* recompute.rebaseIfDue("first two children landed"),
+          ).toBeUndefined();
+          const after = yield* readFollowerWriteGate;
+          expect(after.epoch === before.epoch).toBe(scenario === "clean");
+          const rows = yield* sql<{
+            applied: boolean;
+            observed: boolean;
+          }>`SELECT b.applied, p.observed_confirmed_at_ms IS NOT NULL AS observed
+            FROM node_landed_blocks b JOIN pending_block_finalizations p USING (header_hash)`;
+          expect(rows).toEqual(
+            Array(2).fill({ applied: true, observed: true }),
+          );
+          const [stamped] = yield* sql<{
+            root_hex: string;
+          }>`SELECT root_hex FROM mpf_engine_state WHERE store_name = 'ledger'`;
+          expect(stamped?.root_hex).toBe(roots[4]);
+        }).pipe(Effect.provide(mempoolLedgerCacheLayer)),
+      );
+    },
+  );
 
   const arrangePipelinedLiveChild = async (opts: {
     readonly durableRoot: string;

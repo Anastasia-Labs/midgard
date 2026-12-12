@@ -8,10 +8,13 @@ import {
 } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 
-import type { MidgardValidators } from "./common.js";
-import type { DaCommitProof } from "./da-commit-proof.js";
+import type {
+  AuthenticatedValidator,
+  StateQueueValidator,
+  WithdrawalValidator,
+} from "./common.js";
+import { type DaCommitProof, daVerifierWithdrawal } from "./da-commit-proof.js";
 import { type Header } from "./ledger-state.js";
-import { type LinkedListNodeView } from "./linked-list.js";
 import {
   encodeStateQueueYieldRedeemer,
   StateQueueError,
@@ -82,9 +85,9 @@ const deriveCommitLayoutFromRedeemerContext = ({
 });
 
 export type DeterministicCommitTxBuilderInput = {
-  readonly contracts: MidgardValidators;
+  readonly contracts: CommitBlockHeaderParams["contracts"];
   readonly witness: StateQueueCommitWitnessContext;
-  readonly daCommitProof: DaCommitProof;
+  readonly daCommitProofs: readonly DaCommitProof[];
   readonly daVerifierRewardAddress: string;
   readonly headerNodeUnit: string;
   readonly appendedNodeDatumCbor: string;
@@ -99,7 +102,7 @@ export type DeterministicCommitTxBuilderInput = {
 export const buildDeterministicCommitTxBuilder = ({
   contracts,
   witness,
-  daCommitProof,
+  daCommitProofs,
   daVerifierRewardAddress,
   headerNodeUnit,
   appendedNodeDatumCbor,
@@ -154,23 +157,15 @@ export const buildDeterministicCommitTxBuilder = ({
         witness.operatorKeyHash,
         layoutFromContext(ctx),
       )) satisfies BuildTxWithRedeemer;
-    const daVerifierRedeemer = ((ctx) =>
-      daCommitProof.encodeVerifierRedeemer({
-        refInputIndexOf: (outRef) =>
-          Number(
-            requireContextReferenceInputIndex(
-              ctx,
-              outRef,
-              "da verifier reference input",
-            ),
-          ),
-      })) satisfies BuildTxWithRedeemer;
 
     const makeCommitTx = () => {
       let tx = makeBaseCommitTx(stateQueueCommitSpendRedeemer)
         .readFrom(referenceInputs)
         .addSignerKey(witness.operatorKeyHash);
-      for (const signerKeyHash of daCommitProof.extraRequiredSigners ?? []) {
+      const extraSigners = new Set(
+        daCommitProofs.flatMap((proof) => proof.extraRequiredSigners ?? []),
+      );
+      for (const signerKeyHash of extraSigners) {
         if (signerKeyHash !== witness.operatorKeyHash) {
           tx = tx.addSignerKey(signerKeyHash);
         }
@@ -179,7 +174,11 @@ export const buildDeterministicCommitTxBuilder = ({
         .mintAssets(commitMintAssets, stateQueueCommitMintRedeemer)
         .withdraw(yieldRewardAddress, 0n, (() =>
           encodeStateQueueYieldRedeemer()) satisfies BuildTxWithRedeemer)
-        .withdraw(daVerifierRewardAddress, 0n, daVerifierRedeemer);
+        .withdraw(
+          daVerifierRewardAddress,
+          0n,
+          daVerifierWithdrawal(daCommitProofs),
+        );
       const withStateQueueSpendingScript =
         witness.stateQueueSpendingScriptRef === undefined
           ? tx.attach.Script(contracts.stateQueue.spendingScript)
@@ -214,11 +213,18 @@ export const buildDeterministicCommitTxBuilder = ({
 
 export type CommitBlockHeaderParams = {
   readonly lucid: LucidEvolution;
-  readonly contracts: MidgardValidators;
+  readonly contracts: {
+    readonly stateQueue: AuthenticatedValidator & {
+      readonly yields: Pick<StateQueueValidator["yields"], "commit">;
+    };
+    readonly daVerifier: WithdrawalValidator;
+  };
   readonly latestBlock: StateQueueUTxO;
-  readonly updatedNodeDatum: LinkedListNodeView;
-  readonly newHeader: Header;
-  readonly daCommitProof: DaCommitProof;
+  /** Ordered by predecessor, from the first new block through the new tail. */
+  readonly blocks: readonly {
+    readonly header: Header;
+    readonly daCommitProof: DaCommitProof;
+  }[];
   readonly validFrom: number;
   readonly validTo: number;
   readonly witness: StateQueueCommitWitnessContext;
@@ -226,5 +232,7 @@ export type CommitBlockHeaderParams = {
 
 export type CommitBlockHeaderResult = {
   readonly tx: TxSignBuilder;
-  readonly newHeaderHash: string;
+  readonly newHeaderHashes: readonly string[];
+  /** Ordered like the headers, including links to successors in this append. */
+  readonly newNodeDatumCbors: readonly string[];
 };

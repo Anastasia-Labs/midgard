@@ -20,6 +20,7 @@ import {
 } from "./ledger-snapshot-start.js";
 import { Lucid } from "./lucid.js";
 import { MidgardContracts } from "./midgard-contracts.make-midgard-contract-runtime.js";
+import { recoverNativeMpfJournals } from "./mpf-native-owner/recover-journal.js";
 import {
   type NativeOwnerLedger,
   openNativeOwnerLedger,
@@ -191,42 +192,11 @@ export const initializeArchitectureGOwner = <R = never>(
           Effect.gen(function* () {
             if (beforeJournalReplay !== undefined)
               yield* beforeJournalReplay(owner);
-            const live = yield* PendingBlockFinalizationsDB.retrieveLive();
-            if (Option.isSome(live)) {
-              const journal = live.value;
-              const replay = journal.nativeMpfReplay;
-              // A signed live journal's commit may land; the working ledger
-              // holds its block on the landed tip (the rebase target), so the
-              // owner recovers its candidate. An unsigned one was never
-              // broadcast and is discarded by the next commit attempt.
-              const signed =
-                journal[PendingBlockFinalizationsDB.Columns.INTENDED_TX_HASH] !=
-                null;
-              if (signed && replay === undefined) {
-                return yield* Effect.fail(
-                  new Error(
-                    `Architecture G signed journal is missing replay data: header_hash=${journal[PendingBlockFinalizationsDB.Columns.HEADER_HASH].toString("hex")}`,
-                  ),
-                );
-              }
-              if (signed && replay !== undefined) {
-                yield* Effect.tryPromise({
-                  try: () =>
-                    owner.recover({
-                      schema: 1,
-                      ownerBinarySha256:
-                        replay.ownerBinarySha256.toString("hex"),
-                      baseRoot: replay.baseRoot.toString("hex"),
-                      candidateRoot: replay.candidateRoot.toString("hex"),
-                      eventLog: replay.eventLog,
-                      eventLogDigest: replay.eventLogDigest.toString("hex"),
-                      eventRoots: replay.eventRoots,
-                      eventCount: replay.eventCount,
-                    }),
-                  catch: (cause) => cause,
-                });
-              }
-            }
+            const live = yield* PendingBlockFinalizationsDB.retrieveLiveChain();
+            yield* Effect.tryPromise({
+              try: () => recoverNativeMpfJournals(owner, live),
+              catch: (cause) => cause,
+            });
           }),
         ).pipe(
           Effect.onExit((exit) =>

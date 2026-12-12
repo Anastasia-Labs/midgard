@@ -1,7 +1,7 @@
 import type { FraudProofRawL1Transaction } from "@al-ft/midgard-fault-proofs/workflow/raw-l1-snapshot";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKDa from "@al-ft/midgard-sdk/da";
-import { CML, credentialToAddress } from "@lucid-evolution/lucid";
+import { CML, credentialToAddress, Data } from "@lucid-evolution/lucid";
 import { describe, expect, it, vi } from "vitest";
 
 import { recoverWatcherAttestedCommitment } from "../../src/availability/commitment-source.js";
@@ -13,12 +13,15 @@ const NODE_NAME = SDK.STATE_QUEUE_NODE_ASSET_NAME_PREFIX + HEADER;
 const GEOMETRY = SDKDa.availabilityResponseGeometry(
   SDKDa.DA_AVAILABILITY_RESPONSE_GEOMETRY_MEASUREMENT_CANDIDATE,
 );
-const commitment = SDKDa.buildDaAvailabilityCommitment({
-  deploymentIdentity: "11".repeat(28),
-  headerHash: HEADER,
-  payload: Uint8Array.from({ length: 4_000 }, (_, i) => (i * 17 + 3) % 256),
-  responseGeometry: GEOMETRY,
-});
+const makeCommitment = (headerHash: string) =>
+  SDKDa.buildDaAvailabilityCommitment({
+    deploymentIdentity: "11".repeat(28),
+    headerHash,
+    payload: Uint8Array.from({ length: 4_000 }, (_, i) => (i * 17 + 3) % 256),
+    responseGeometry: GEOMETRY,
+  });
+const commitment = makeCommitment(HEADER);
+const children = [makeCommitment("33".repeat(28)), commitment];
 const commitmentHash = SDKDa.daAvailabilityCommitmentHash(commitment);
 const address = CML.Address.from_bech32(
   credentialToAddress("Preprod", { type: "Script", hash: "77".repeat(28) }),
@@ -33,14 +36,28 @@ const makeCommitTx = (inputTxHash: string): FraudProofRawL1Transaction => {
     CML.TransactionInput.new(CML.TransactionHash.from_hex(inputTxHash), 0n),
   );
   const outputList = CML.TransactionOutputList.new();
-  outputList.add(plain());
-  const body = CML.TransactionBody.new(inputList, outputList, 200_000n);
   const mint = CML.Mint.new();
-  mint.set(
-    CML.ScriptHash.from_hex(QUEUE_POLICY),
-    CML.AssetName.from_hex(NODE_NAME),
-    1n,
-  );
+  const proofs = children.map((child) => {
+    outputList.add(plain());
+    mint.set(
+      CML.ScriptHash.from_hex(QUEUE_POLICY),
+      CML.AssetName.from_hex(
+        SDK.STATE_QUEUE_NODE_ASSET_NAME_PREFIX + child.header_hash,
+      ),
+      1n,
+    );
+    return Data.from(
+      SDKDa.encodeCommitteeDaVerifierRedeemer({
+        headerHash: child.header_hash,
+        daCommitmentHex: SDKDa.daAvailabilityCommitmentHash(child),
+        availabilityCommitment: child,
+        daParamsRefInputIndex: 0,
+        poolRefInputIndex: 1,
+        signaturesHex: "",
+      }),
+    );
+  });
+  const body = CML.TransactionBody.new(inputList, outputList, 200_000n);
   body.set_mint(mint);
   const withdrawals = CML.MapRewardAccountToCoin.new();
   withdrawals.insert(
@@ -52,19 +69,11 @@ const makeCommitTx = (inputTxHash: string): FraudProofRawL1Transaction => {
   );
   body.set_withdrawals(withdrawals);
 
-  const redeemerHex = SDKDa.encodeCommitteeDaVerifierRedeemer({
-    headerHash: HEADER,
-    daCommitmentHex: commitmentHash,
-    availabilityCommitment: commitment,
-    daParamsRefInputIndex: 0,
-    poolRefInputIndex: 1,
-    signaturesHex: "",
-  });
   const redeemers = CML.MapRedeemerKeyToRedeemerVal.new();
   redeemers.insert(
     CML.RedeemerKey.new(CML.RedeemerTag.Reward, 0n),
     CML.RedeemerVal.new(
-      CML.PlutusData.from_cbor_hex(redeemerHex),
+      CML.PlutusData.from_cbor_hex(Data.to(proofs)),
       CML.ExUnits.new(100_000n, 100_000_000n),
     ),
   );
@@ -115,7 +124,7 @@ const refusal = async (promise: Promise<unknown>) => {
 };
 
 describe("watcher committee commitment recovery", () => {
-  it("recovers the CommitmentV1 from the node's canonical CommitBlockHeader tx", async () => {
+  it("recovers the second child's commitment from the shared mint transaction", async () => {
     const s = scenario();
     const recovered = await recover(s, commitmentHash);
     expect(s.readHistory).toHaveBeenCalledWith(QUEUE_POLICY + NODE_NAME);

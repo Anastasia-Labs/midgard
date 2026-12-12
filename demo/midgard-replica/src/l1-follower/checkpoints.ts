@@ -51,7 +51,7 @@ import {
  * The watcher's O(1) delta state-queue transition checkpoints over the
  * follower's facts. One append-only D-t row per state-queue transaction of a
  * canonical block holds the compact transition delta (mint policies, redeemers,
- * spent and referenced outrefs, CorrectionLock witness, and the 0–2 consumed
+ * spent and referenced outrefs, CorrectionLock witness, and bounded consumed
  * and produced queue nodes) — O(1) bytes per transaction regardless of queue
  * length.
  */

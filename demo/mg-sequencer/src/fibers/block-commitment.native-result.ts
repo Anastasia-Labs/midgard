@@ -10,9 +10,11 @@ export const promoteCommitWorkerNativeResult = (
   output: WorkerOutput,
 ) =>
   Effect.gen(function* () {
-    const nativeMpfPromotion =
-      "nativeMpfPromotion" in output ? output.nativeMpfPromotion : undefined;
-    if (nativeMpfPromotion !== undefined) {
+    if (
+      "nativeMpfPromotion" in output &&
+      output.nativeMpfPromotion !== undefined
+    ) {
+      const { nativeMpfPromotion } = output;
       if (owner === undefined) {
         return yield* Effect.fail(
           new WorkerError({
@@ -23,7 +25,8 @@ export const promoteCommitWorkerNativeResult = (
         );
       }
       yield* promoteOrRecoverNativeMpf({
-        owner: owner,
+        owner,
+        submittedTxHash: output.submittedTxHash,
         handle: nativeMpfPromotion.handle,
       }).pipe(
         Effect.mapError(

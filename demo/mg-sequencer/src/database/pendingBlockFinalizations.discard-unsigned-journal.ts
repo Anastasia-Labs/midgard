@@ -7,7 +7,7 @@ import { Columns, tableName } from "./pendingBlockFinalizations.columns.js";
 import { type DatabaseError, sqlErrorToDatabaseError } from "./utils/common.js";
 
 /**
- * Deletes `headerHash`'s journal if its commit was never signed, with its
+ * Deletes `headerHash`'s entire append if its commit was never signed, with its
  * members (by cascade). An unsigned journal was never broadcast, so its
  * block can never land, and no event is projected to it (events are
  * projected to a block once it lands); deleting it leaves nothing for the
@@ -22,10 +22,11 @@ export const discardUnsignedJournal = (
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
     const deleted = yield* sql`DELETE FROM ${sql(tableName)}
-      WHERE ${sql(Columns.HEADER_HASH)} = ${headerHash}
+      WHERE (header_hash = ${headerHash} OR prepared_tx_hash = (
+        SELECT prepared_tx_hash FROM ${sql(tableName)} WHERE header_hash = ${headerHash}))
         AND ${sql(Columns.INTENDED_TX_HASH)} IS NULL
       RETURNING ${sql(Columns.HEADER_HASH)}`;
-    return deleted.length === 1;
+    return deleted.length > 0;
   }).pipe(
     withFollowerWrite,
     Effect.withLogSpan(`discardUnsignedJournal ${tableName}`),

@@ -57,13 +57,17 @@ export const prepareReadStmts = (
     `SELECT header_hash, withdrawals_root, forced_transactions_root, forced_transaction_count
       FROM landed_blocks WHERE head_rank >= 2 ORDER BY seq ASC`,
   ),
+  // Siblings in one append share an end time. Use replay order within the
+  // tie. If a suffix was removed, all surviving siblings precede its cursor.
   selectRecentBlocksFirst: db.prepare(
     `SELECT * FROM landed_blocks WHERE head_rank >= ?
-      ORDER BY end_time_ms DESC, header_hash DESC LIMIT ?`,
+      ORDER BY end_time_ms DESC, seq DESC LIMIT ?`,
   ),
   selectRecentBlocksAfter: db.prepare(
-    `SELECT * FROM landed_blocks WHERE head_rank >= ? AND (end_time_ms, header_hash) < (?, ?)
-      ORDER BY end_time_ms DESC, header_hash DESC LIMIT ?`,
+    `SELECT * FROM landed_blocks WHERE head_rank >= ? AND (end_time_ms, seq) < (?,
+        COALESCE((SELECT seq FROM landed_blocks WHERE header_hash = ?),
+                 (SELECT MAX(seq) + 1 FROM landed_blocks)))
+      ORDER BY end_time_ms DESC, seq DESC LIMIT ?`,
   ),
   selectBlockTxHashes: db.prepare(
     "SELECT tx_id FROM tx_inclusions WHERE header_hash = ? AND tx_id > ? ORDER BY tx_id ASC LIMIT ?",

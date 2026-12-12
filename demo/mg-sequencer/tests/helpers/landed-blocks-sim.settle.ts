@@ -153,7 +153,7 @@ export const simSettler = (
         return { deferred: true, hold };
       }
       stats.rebases += 1;
-      if (plan.target.live !== undefined) stats.liveRebases += 1;
+      if (plan.target.live.length > 0) stats.liveRebases += 1;
       const { durableRoot } = await env.owner.current.diagnostics();
       if (!targetRoots(plan.target).includes(durableRoot))
         stats.restoredRoots += 1;

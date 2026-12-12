@@ -24,7 +24,7 @@ export const awaitNextCommitWindow = (heldHeaderHash: Buffer) =>
   );
 
 export const submitWithDurableIntent = <A, E>(
-  headerHash: Buffer,
+  headerHash: Buffer | readonly Buffer[],
   program: Effect.Effect<A, E>,
 ) =>
   Effect.gen(function* () {

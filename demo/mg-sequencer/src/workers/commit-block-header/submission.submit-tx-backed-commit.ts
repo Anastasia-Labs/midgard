@@ -1,6 +1,5 @@
 import { formatUnknownError } from "@al-ft/midgard-core/error-format";
 import * as SDK from "@al-ft/midgard-sdk/core";
-import { fromHex } from "@lucid-evolution/lucid";
 import { Effect, Option } from "effect";
 
 import {
@@ -62,46 +61,32 @@ type BlockCommitCoreInput = SubmitTxBackedCommitInput & {
   readonly mode: "tx_backed" | "user_event_only";
 };
 
-/**
- * Shared submission pipeline for both tx-backed and user-event-only commits.
- */
-const submitBlockCommit = ({
-  seal,
-  measuredDa,
-  mode,
-  contracts,
-  deploymentIdentity,
-  hubOraclePolicyId,
-  latestBlock,
-  endTime,
-  blockTimeMs,
-  includedDepositEntries,
-  includedDepositEventIds,
-  includedForcedTransactionEntries,
-  includedForcedTransactionEventIds,
-  includedWithdrawalEntries,
-  includedWithdrawalEventIds,
-  utxoRoot,
-  txRoot,
-  transitionTraceRoot,
-  eventToStepRoot,
-  transitionTraceMembers,
-  eventToStepMembers,
-  transitionStepCount,
-  totalFees,
-  ledgerDelta,
-  selectedBaseUtxosRoot,
-  processedMempoolTxs,
-  mempoolTxHashes,
-  mempoolTxSourceTable,
-  workerInput,
-  commitAnchor,
-  sizeOfProcessedTxs,
-  blockEndTimeCapMs,
-  afterDaFrameAccepted,
-  nativeMpfReplay,
-}: BlockCommitCoreInput) =>
+const prepareBlock = (block: BlockCommitCoreInput, last: boolean) =>
   Effect.gen(function* () {
+    const {
+      seal,
+      measuredDa,
+      mode,
+      contracts,
+      deploymentIdentity,
+      hubOraclePolicyId,
+      includedDepositEntries,
+      includedDepositEventIds,
+      includedForcedTransactionEntries,
+      includedForcedTransactionEventIds,
+      includedWithdrawalEntries,
+      includedWithdrawalEventIds,
+      utxoRoot,
+      txRoot,
+      transitionTraceRoot,
+      eventToStepRoot,
+      transitionTraceMembers,
+      eventToStepMembers,
+      transitionStepCount,
+      totalFees,
+      processedMempoolTxs,
+      afterDaFrameAccepted,
+    } = block;
     const emptyRoot = yield* emptyRootHexProgram;
     const [optDepositsRoot, optForcedTransactionsRoot, optWithdrawalsRoot] =
       yield* Effect.all(
@@ -118,11 +103,8 @@ const submitBlockCommit = ({
       Option.isNone(optDepositsRoot) &&
       Option.isNone(optForcedTransactionsRoot) &&
       Option.isNone(optWithdrawalsRoot)
-    ) {
-      yield* Effect.logInfo("🔹 Nothing to commit.");
-      return { type: "NothingToCommitOutput" } as WorkerOutput;
-    }
-
+    )
+      return undefined;
     const depositsRoot = Option.isSome(optDepositsRoot)
       ? optDepositsRoot.value
       : SDK.EMPTY_MERKLE_TREE_ROOT;
@@ -186,27 +168,226 @@ const submitBlockCommit = ({
         transitionStepCount: BigInt(transitionStepCount),
       },
     );
-    const submittedAwaitingConfirmationOutput = (
-      submittedTxHash: string,
-      txSize: number,
-      blockEndTimeMs: number,
-      submittedHeaderHash: string,
-    ) =>
-      Effect.succeed({
-        type: "SubmittedAwaitingConfirmationOutput",
-        submittedTxHash,
-        txSize,
-        mempoolTxsCount:
-          (isTxBacked ? currentBlockMempoolTxsCount : 0) +
-          workerInput.data.mempoolTxsCountSoFar,
-        sizeOfBlocksTxs:
-          (isTxBacked ? sizeOfProcessedTxs : 0) +
-          workerInput.data.sizeOfProcessedTxsSoFar,
-        blockEndTimeMs,
-        submittedHeaderHash,
-        submittedUtxosRoot: roots.utxoRoot,
-      } satisfies WorkerOutput);
+    const daContent = {
+      includedDepositEntries,
+      includedForcedTransactionEntries,
+      includedWithdrawalEntries,
+      processedMempoolTxs,
+      transitionTraceMembers,
+      eventToStepMembers,
+    };
+    const expectedCounts = {
+      withdrawalCount: transitionCommitments.withdrawalCount,
+      forcedTransactionCount: transitionCommitments.forcedTransactionCount,
+      l2TransactionCount: transitionCommitments.l2TransactionCount,
+      depositCount: transitionCommitments.depositCount,
+      totalEventCount: transitionCommitments.totalEventCount,
+      transitionStepCount: transitionCommitments.transitionStepCount,
+    };
 
+    const content = measuredDa?.entries ?? (yield* commitDaEntries(daContent));
+    const baseRoots = {
+      utxosRoot: roots.utxoRoot,
+      forcedTransactionsRoot,
+      transactionsRoot: roots.txRoot,
+      depositsRoot,
+      withdrawalsRoot,
+    };
+    return {
+      block,
+      baseRoots,
+      expectedCounts,
+      expectedRoots: {
+        ...baseRoots,
+        transitionTraceRoot: transitionCommitments.transitionTraceRoot,
+        eventToStepRoot: transitionCommitments.eventToStepRoot,
+      },
+      candidate: {
+        utxosRoot: roots.utxoRoot,
+        txsRoot: roots.txRoot,
+        depositsRoot,
+        withdrawalsRoot,
+        transitionCommitments,
+        totalFees,
+        prepareDaCommitProof: makePrepareDaCommitProof<
+          CommitDaFrameRefusedNormalTxError,
+          NodeConfig,
+          never
+        >({
+          contracts,
+          deploymentIdentity,
+          hubOraclePolicyId,
+          content,
+          measuredBytes: measuredDa?.bytes,
+          seal,
+          ...(isTxBacked ? { processedMempoolTxs } : {}),
+          includedDepositEntries,
+          includedForcedTransactionEntries,
+          includedWithdrawalEntries,
+          ...(!last || afterDaFrameAccepted === undefined
+            ? {}
+            : { afterDaFrameAccepted }),
+          ...(isTxBacked
+            ? {
+                onDaFrameRefusal: (error) =>
+                  attributeDaFrameRefusal(error, {
+                    processedMempoolTxs,
+                    includedDepositEntries,
+                    includedForcedTransactionEntries,
+                    includedWithdrawalEntries,
+                    ...(deploymentIdentity === undefined
+                      ? {}
+                      : { deploymentIdentity }),
+                  }),
+              }
+            : {}),
+        }),
+      },
+    };
+  });
+
+/** The first block alone covers the event window. All members share one
+ * mutation lease, one L1 transaction and one durable submission intent. */
+const submitBlockCommit = (input: BlockCommitCoreInput) =>
+  Effect.gen(function* () {
+    const {
+      mode,
+      contracts,
+      hubOraclePolicyId,
+      latestBlock,
+      endTime,
+      workerInput,
+      includedDepositEntries,
+      includedForcedTransactionEntries,
+      includedWithdrawalEntries,
+      mempoolTxSourceTable,
+      commitAnchor,
+      blockEndTimeCapMs,
+    } = input;
+    const isTxBacked = mode === "tx_backed";
+    const children = [
+      input,
+      ...(input.continuations ?? []).map(
+        (child): BlockCommitCoreInput => ({
+          ...input,
+          ...child,
+          seal: child.seal,
+          measuredDa: child.measuredDa,
+          includedDepositEntries: [],
+          includedDepositEventIds: [],
+          includedForcedTransactionEntries: [],
+          includedForcedTransactionEventIds: [],
+          includedWithdrawalEntries: [],
+          includedWithdrawalEventIds: [],
+        }),
+      ),
+    ];
+    const assembled = (yield* Effect.forEach(children, (child, index) =>
+      prepareBlock(child, index === children.length - 1),
+    )).filter((child) => child !== undefined);
+    if (assembled.length === 0)
+      return { type: "NothingToCommitOutput" } satisfies WorkerOutput;
+    yield* revalidateStateQueueLease(workerInput);
+    yield* PendingBlockFinalizationsDB.assertNoUnreconciledSignedSubmission;
+    const commitBaseTail = yield* resolveLiveTailCommitBase(
+      contracts,
+      latestBlock,
+    );
+    const built = yield* buildUnsignedCommitTx(
+      contracts,
+      commitBaseTail,
+      assembled.map((child) => child.candidate),
+      endTime,
+      blockEndTimeCapMs,
+      input.blockTimeMs,
+    );
+    if ("dueWork" in built)
+      return {
+        type: "RegisteredDueWorkOutput",
+        dueWork: built.dueWork,
+      } satisfies WorkerOutput;
+    const { blockEndTimeMs, blockTimeMs, txSize, signAndSubmitProgram } = built;
+    const preparedTxHash = Buffer.from(built.preparedTxHash, "hex");
+    const base = yield* buildPendingJournalMetadata({
+      latestBlock: commitBaseTail,
+      workerInput,
+      blockEndTimeMs,
+      hubOraclePolicyId,
+      expectedRoots: assembled[0]!.expectedRoots,
+      expectedCounts: assembled[0]!.expectedCounts,
+    });
+    const journals = yield* Effect.forEach(
+      assembled,
+      ({ block, expectedRoots, expectedCounts }, index) =>
+        Effect.gen(function* () {
+          const { headerHash, headerCbor } = built.blocks[index]!;
+          // The per-child base is its actual predecessor output from the same L1 body.
+          const parent = built.blocks[index - 1];
+          const metadata =
+            parent === undefined
+              ? base
+              : {
+                  ...base,
+                  expectedRoots,
+                  expectedCounts,
+                  baseTailHeaderHash: Buffer.from(parent.headerHash, "hex"),
+                  baseTailDatumCbor: parent.nodeDatumCbor,
+                  baseTailOutRef: `${built.preparedTxHash}#${parent.outputIndex.toString()}`,
+                  baseRoots: assembled[index - 1]!.baseRoots,
+                  blockStartTime: new Date(blockTimeMs),
+                };
+          const { ledgerDelta } = yield* resolvePendingJournalLedgerState({
+            recordedBaseUtxosRoot: metadata.baseRoots.utxosRoot,
+            selectedBaseUtxosRoot: block.selectedBaseUtxosRoot,
+            transitionDelta: block.ledgerDelta,
+          });
+          return {
+            headerHash: Buffer.from(headerHash, "hex"),
+            preparedTxHash,
+            headerCbor,
+            metadata,
+            blockEndTime: new Date(blockEndTimeMs),
+            blockTime: new Date(blockTimeMs),
+            depositEventIds: block.includedDepositEventIds,
+            depositEntries: block.includedDepositEntries,
+            forcedTransactionEventIds: block.includedForcedTransactionEventIds,
+            forcedTransactionEntries: block.includedForcedTransactionEntries,
+            withdrawalEventIds: block.includedWithdrawalEventIds,
+            withdrawalEntries: block.includedWithdrawalEntries,
+            mempoolTxs: block.processedMempoolTxs,
+            ledgerDelta: {
+              spent: ledgerDelta.spent,
+              produced: journalUtxoEntries(ledgerDelta.produced),
+            },
+            nativeMpfReplay: block.nativeMpfReplay,
+          } satisfies PendingBlockFinalizationsDB.PrepareInput;
+        }),
+    );
+    const prepared =
+      yield* PendingBlockFinalizationsDB.preparePendingSubmission(
+        journals[0]!,
+        {
+          continuations: journals.slice(1),
+          beforeJournalInsert: assertCommitUserEventSourceCompleteness({
+            blockEndTimeMs,
+            commitAnchor,
+            ...(yield* configuredCommitAnchorClock),
+            includedDepositEntries,
+            includedForcedTransactionEntries,
+            includedWithdrawalEntries,
+          }),
+        },
+      );
+    if (prepared.kind === "held")
+      return yield* awaitNextCommitWindow(prepared.heldHeaderHash);
+    const currentBlockMempoolTxsCount = children.reduce(
+      (n, child) => n + child.processedMempoolTxs.length,
+      0,
+    );
+    const sizeOfProcessedTxs = children.reduce(
+      (n, child) => n + child.sizeOfProcessedTxs,
+      0,
+    );
     const preservePayload = (
       submitRefusal: CommitSubmitRefusal,
     ): Effect.Effect<WorkerOutput, never, Database> => {
@@ -238,7 +419,10 @@ const submitBlockCommit = ({
           );
         }
         const transferResult = yield* Effect.either(
-          skippedSubmissionProgram(processedMempoolTxs, [...mempoolTxHashes]),
+          skippedSubmissionProgram(
+            children.flatMap((c) => c.processedMempoolTxs),
+            children.flatMap((c) => c.mempoolTxHashes),
+          ),
         );
         if (transferResult._tag === "Left") {
           const error = `Commit submission was refused and deferred transfer failed: submit=${submitRefusal.detail}; transfer=${formatUnknownError(
@@ -255,196 +439,38 @@ const submitBlockCommit = ({
       });
     };
 
-    yield* Effect.logInfo(`🔹 Deposits root is: ${depositsRoot}`);
-    yield* Effect.logInfo(
-      `🔹 Forced transactions root is: ${forcedTransactionsRoot}`,
-    );
-    yield* Effect.logInfo(`🔹 Withdrawals root is: ${withdrawalsRoot}`);
-
-    const daContent = {
-      includedDepositEntries,
-      includedForcedTransactionEntries,
-      includedWithdrawalEntries,
-      processedMempoolTxs,
-      transitionTraceMembers,
-      eventToStepMembers,
-    };
-    const expectedCounts = {
-      withdrawalCount: transitionCommitments.withdrawalCount,
-      forcedTransactionCount: transitionCommitments.forcedTransactionCount,
-      l2TransactionCount: transitionCommitments.l2TransactionCount,
-      depositCount: transitionCommitments.depositCount,
-      totalEventCount: transitionCommitments.totalEventCount,
-      transitionStepCount: transitionCommitments.transitionStepCount,
-    };
-
-    return yield* revalidateStateQueueLease(workerInput).pipe(
-      Effect.zipRight(
-        PendingBlockFinalizationsDB.assertNoUnreconciledSignedSubmission,
-      ),
-      Effect.andThen(resolveLiveTailCommitBase(contracts, latestBlock)),
-      Effect.flatMap((commitBaseTail) =>
-        Effect.gen(function* () {
-          const content =
-            measuredDa?.entries ?? (yield* commitDaEntries(daContent));
-          return yield* buildUnsignedCommitTx(
-            contracts,
-            commitBaseTail,
-            roots.utxoRoot,
-            roots.txRoot,
-            depositsRoot,
-            withdrawalsRoot,
-            transitionCommitments,
-            endTime,
-            blockEndTimeCapMs,
-            blockTimeMs,
-            makePrepareDaCommitProof<
-              CommitDaFrameRefusedNormalTxError,
-              NodeConfig,
-              never
-            >({
-              contracts,
-              deploymentIdentity,
-              hubOraclePolicyId,
-              content,
-              measuredBytes: measuredDa?.bytes,
-              seal,
-              ...(isTxBacked ? { processedMempoolTxs } : {}),
-              includedDepositEntries,
-              includedForcedTransactionEntries,
-              includedWithdrawalEntries,
-              ...(afterDaFrameAccepted === undefined
-                ? {}
-                : { afterDaFrameAccepted }),
-              ...(isTxBacked
-                ? {
-                    onDaFrameRefusal: (error) =>
-                      attributeDaFrameRefusal(error, {
-                        processedMempoolTxs,
-                        includedDepositEntries,
-                        includedForcedTransactionEntries,
-                        includedWithdrawalEntries,
-                        ...(deploymentIdentity === undefined
-                          ? {}
-                          : { deploymentIdentity }),
-                      }),
-                  }
-                : {}),
-            }),
-            totalFees,
-          );
-        }).pipe(
-          Effect.flatMap((buildResult) => {
-            if ("dueWork" in buildResult) {
-              return Effect.succeed({
-                type: "RegisteredDueWorkOutput",
-                dueWork: buildResult.dueWork,
-              } satisfies WorkerOutput);
-            }
-            const {
-              preparedTxHash,
-              newHeaderHash,
-              newHeaderCbor,
-              blockEndTimeMs,
-              blockTimeMs,
-              signAndSubmitProgram,
-              txSize,
-            } = buildResult;
-            return Effect.gen(function* () {
-              const headerHashBuffer = Buffer.from(fromHex(newHeaderHash));
-              const metadata = yield* buildPendingJournalMetadata({
-                latestBlock: commitBaseTail,
-                workerInput,
-                blockEndTimeMs,
-                expectedRoots: {
-                  utxosRoot: roots.utxoRoot,
-                  forcedTransactionsRoot,
-                  transactionsRoot: roots.txRoot,
-                  depositsRoot,
-                  withdrawalsRoot,
-                  transitionTraceRoot:
-                    transitionCommitments.transitionTraceRoot,
-                  eventToStepRoot: transitionCommitments.eventToStepRoot,
-                },
-                expectedCounts,
-                hubOraclePolicyId,
-              });
-              const journalLedgerState =
-                yield* resolvePendingJournalLedgerState({
-                  recordedBaseUtxosRoot: metadata.baseRoots.utxosRoot,
-                  selectedBaseUtxosRoot,
-                  transitionDelta: ledgerDelta,
-                });
-              const beforeJournalInsert =
-                assertCommitUserEventSourceCompleteness({
-                  blockEndTimeMs,
-                  commitAnchor,
-                  ...(yield* configuredCommitAnchorClock),
-                  includedDepositEntries,
-                  includedForcedTransactionEntries,
-                  includedWithdrawalEntries,
-                });
-              const prepared =
-                yield* PendingBlockFinalizationsDB.preparePendingSubmission(
-                  {
-                    headerHash: headerHashBuffer,
-                    preparedTxHash: Buffer.from(preparedTxHash, "hex"),
-                    headerCbor: newHeaderCbor,
-                    metadata,
-                    blockEndTime: new Date(blockEndTimeMs),
-                    blockTime: new Date(blockTimeMs),
-                    depositEventIds: includedDepositEventIds,
-                    depositEntries: includedDepositEntries,
-                    forcedTransactionEventIds:
-                      includedForcedTransactionEventIds,
-                    forcedTransactionEntries: includedForcedTransactionEntries,
-                    withdrawalEventIds: includedWithdrawalEventIds,
-                    withdrawalEntries: includedWithdrawalEntries,
-                    mempoolTxs: isTxBacked ? processedMempoolTxs : [],
-                    ledgerDelta: {
-                      spent: journalLedgerState.ledgerDelta.spent,
-                      produced: journalUtxoEntries(
-                        journalLedgerState.ledgerDelta.produced,
-                      ),
-                    },
-                    nativeMpfReplay,
-                  },
-                  { beforeJournalInsert },
-                );
-              if (prepared.kind === "held")
-                return yield* awaitNextCommitWindow(prepared.heldHeaderHash);
-              return yield* Effect.matchEffect(
-                revalidateStateQueueLease(workerInput).pipe(
-                  Effect.andThen(
-                    assertLiveTailCommitBase(contracts, commitBaseTail),
-                  ),
-                  Effect.andThen(
-                    submitWithDurableIntent(
-                      headerHashBuffer,
-                      signAndSubmitProgram,
-                    ),
-                  ),
-                ),
-                {
-                  onFailure: (error) =>
-                    commitSubmitFailureOutput({
-                      error,
-                      headerHash: headerHashBuffer,
-                      preservePayload,
-                    }),
-                  onSuccess: (txHash) =>
-                    submittedAwaitingConfirmationOutput(
-                      txHash,
-                      txSize,
-                      blockEndTimeMs,
-                      newHeaderHash,
-                    ),
-                },
-              );
-            });
-          }),
+    return yield* Effect.matchEffect(
+      revalidateStateQueueLease(workerInput).pipe(
+        Effect.andThen(assertLiveTailCommitBase(contracts, commitBaseTail)),
+        Effect.andThen(
+          submitWithDurableIntent(
+            journals.map((child) => child.headerHash),
+            signAndSubmitProgram,
+          ),
         ),
       ),
+      {
+        onFailure: (error) =>
+          commitSubmitFailureOutput({
+            error,
+            headerHash: journals[0]!.headerHash,
+            preservePayload,
+          }),
+        onSuccess: (submittedTxHash) =>
+          Effect.succeed({
+            type: "SubmittedAwaitingConfirmationOutput",
+            submittedTxHash,
+            txSize,
+            mempoolTxsCount:
+              currentBlockMempoolTxsCount +
+              workerInput.data.mempoolTxsCountSoFar,
+            sizeOfBlocksTxs:
+              sizeOfProcessedTxs + workerInput.data.sizeOfProcessedTxsSoFar,
+            blockEndTimeMs,
+            submittedHeaderHash: built.blocks.at(-1)!.headerHash,
+            submittedUtxosRoot: assembled.at(-1)!.expectedRoots.utxosRoot,
+          } satisfies WorkerOutput),
+      },
     );
   });
 

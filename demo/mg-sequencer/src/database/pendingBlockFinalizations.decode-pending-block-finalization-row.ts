@@ -227,11 +227,20 @@ export const decodePendingBlockFinalizationRow = (
       const metadata = parsePendingBlockFinalizationMetadata(
         pendingBlockFinalizationMetadataFromRow(normalizedRow),
       );
+      const end = normalizedRow[Columns.BLOCK_END_TIME].getTime();
+      const start = metadata.blockStartTime.getTime();
+      const continuation = normalizedRow[Columns.APPEND_INDEX] > 0;
       if (
         normalizedRow[Columns.HEADER_HASH].length !== 28 ||
         normalizedRow[Columns.HEADER_CBOR].length === 0 ||
-        normalizedRow[Columns.BLOCK_END_TIME].getTime() <=
-          metadata.blockStartTime.getTime()
+        (continuation
+          ? preparedHash == null ||
+            start !== end ||
+            normalizedRow[Columns.BLOCK_TIME].getTime() !== end ||
+            metadata.expectedCounts.l2TransactionCount === 0n ||
+            metadata.expectedCounts.l2TransactionCount !==
+              metadata.expectedCounts.totalEventCount
+          : end <= start)
       ) {
         throw new Error("persisted header or block window is invalid");
       }

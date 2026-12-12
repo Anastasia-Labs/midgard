@@ -189,7 +189,8 @@ export const buildAndSubmitCommitmentBlockAction = (
 
     switch (workerOutput.type) {
       case "SuccessfulSubmissionOutput": {
-        yield* Ref.update(globals.BLOCKS_IN_QUEUE, (n) => n + 1);
+        const count = workerOutput.nativeMpfPromotion?.blockCount ?? 1;
+        yield* Ref.update(globals.BLOCKS_IN_QUEUE, (n) => n + count);
         yield* Ref.set(globals.AVAILABLE_CONFIRMED_BLOCK, "");
         yield* Ref.set(
           globals.UNCONFIRMED_SUBMITTED_BLOCK_TX_HASH,
@@ -210,7 +211,7 @@ export const buildAndSubmitCommitmentBlockAction = (
         yield* commitBlockNumTxGauge(
           Effect.succeed(BigInt(workerOutput.mempoolTxsCount)),
         );
-        yield* Metric.increment(commitBlockCounter);
+        yield* Metric.incrementBy(commitBlockCounter, BigInt(count));
         yield* Metric.incrementBy(
           commitBlockTxCounter,
           BigInt(workerOutput.mempoolTxsCount),
@@ -220,7 +221,8 @@ export const buildAndSubmitCommitmentBlockAction = (
         break;
       }
       case "SubmittedAwaitingConfirmationOutput": {
-        yield* Ref.update(globals.BLOCKS_IN_QUEUE, (n) => n + 1);
+        const count = workerOutput.nativeMpfPromotion?.blockCount ?? 1;
+        yield* Ref.update(globals.BLOCKS_IN_QUEUE, (n) => n + count);
         yield* Ref.set(globals.AVAILABLE_CONFIRMED_BLOCK, "");
         yield* Ref.set(
           globals.UNCONFIRMED_SUBMITTED_BLOCK_TX_HASH,

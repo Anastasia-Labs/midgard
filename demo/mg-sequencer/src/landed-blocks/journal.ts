@@ -13,7 +13,7 @@ import {
   withdrawalsTableName,
 } from "../database/pendingBlockFinalizations.columns.js";
 import { retrieveMemberIds } from "../database/pendingBlockFinalizations.decode-pending-block-finalization-row.js";
-import { liveJournalSql } from "../database/pendingBlockFinalizations.derived-status.js";
+import { liveJournalChainSql } from "../database/pendingBlockFinalizations.derived-status.js";
 import { decodeLedgerDelta } from "../database/pendingBlockFinalizations.parse-pending-block-finalization.js";
 import {
   DatabaseError,
@@ -41,9 +41,8 @@ const journalHead = (sql: SqlClient.SqlClient) =>
     ${sql(C.LEDGER_DELTA)}`;
 
 /** The journal `row` heads, with the member ids and withdrawals it names. */
-const journalOf = (sql: SqlClient.SqlClient, row: JournalHead | undefined) =>
+const journalOf = (sql: SqlClient.SqlClient, row: JournalHead) =>
   Effect.gen(function* () {
-    if (row === undefined) return undefined;
     const header = row[C.HEADER_HASH];
     const ids = (table: string) => retrieveMemberIds(sql, table, header);
     const delta = yield* Effect.try({
@@ -96,17 +95,14 @@ export const ownJournal = (headerHash: string) =>
     const [row] = yield* sql<JournalHead>`SELECT ${journalHead(sql)}
       FROM ${sql(Journals.tableName)}
       WHERE ${sql(C.HEADER_HASH)} = ${Buffer.from(headerHash, "hex")}`;
-    return yield* journalOf(sql, row);
+    return row === undefined ? undefined : yield* journalOf(sql, row);
   });
 
-/**
- * The node's live journal over the dead set `dead`, if any: its newest
- * unlanded journal that is not dead.
- */
-export const liveJournal = (dead: PendingBlockFinalizationsDB.DeadHeaders) =>
+/** Remaining live children of the node's newest append, in parent order. */
+export const liveJournals = (dead: PendingBlockFinalizationsDB.DeadHeaders) =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
-    const [row] = yield* sql<JournalHead>`SELECT ${journalHead(sql)}
-      FROM (${liveJournalSql(sql, dead)}) live`;
-    return yield* journalOf(sql, row);
+    const rows = yield* sql<JournalHead>`SELECT ${journalHead(sql)}
+      FROM (${liveJournalChainSql(sql, dead)}) live ORDER BY live.append_index`;
+    return yield* Effect.forEach(rows, (row) => journalOf(sql, row));
   });

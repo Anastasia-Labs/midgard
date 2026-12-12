@@ -129,27 +129,24 @@ export const deriveStateQueueAuthenticatedReplayCheckpoint = (
         "CommitBlockHeader" in value
       ) {
         const commit = value.CommitBlockHeader;
+        const [continued, ...children] = delta.producedNodes;
+        const [priorTail] = delta.consumedNodes;
+        // The delta parser checks distinct identities, links, the size bound
+        // and length change. Bind that exact path to the mint's output indices.
         if (
           delta.previousLength < 1 ||
-          delta.nextLength !== delta.previousLength + 1 ||
           delta.consumedNodes.length !== 1 ||
-          delta.producedNodes.length !== 2
-        ) {
-          return null;
-        }
-        const priorTail = delta.consumedNodes[0]!;
-        const [continued, introduced] = delta.producedNodes;
-        if (
-          priorTail.nextHeaderHash !== null ||
-          continued!.headerHash !== priorTail.headerHash ||
-          introduced!.headerHash === null ||
-          continued!.nextHeaderHash !== introduced!.headerHash ||
-          introduced!.nextHeaderHash !== null ||
+          priorTail!.nextHeaderHash !== null ||
+          children.length === 0 ||
+          continued!.headerHash !== priorTail!.headerHash ||
           continued!.outRef !==
             `${input.transactionHash}#${commit.continued_latest_block_output_index.toString()}` ||
-          introduced!.outRef !==
-            `${input.transactionHash}#${commit.new_block_output_index.toString()}` ||
-          continued!.outRef === introduced!.outRef
+          children.at(-1)!.nextHeaderHash !== null ||
+          children.some(
+            (child, index) =>
+              child.outRef !==
+              `${input.transactionHash}#${(commit.new_block_output_index + BigInt(index)).toString()}`,
+          )
         ) {
           return null;
         }

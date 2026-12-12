@@ -1,3 +1,4 @@
+import { formatUnknownError } from "@al-ft/midgard-core/error-format";
 import { CML, Data, type UTxO } from "@lucid-evolution/lucid";
 
 import * as Availability from "./availability-challenge.js";
@@ -7,14 +8,13 @@ import {
   type RecoverDaAvailabilityCommitmentParams,
   type RecoveredDaAvailabilityCommitment,
 } from "./availability-challenge-transactions.build-timeout-da-availability-challenge-tx-program.js";
-import { DaVerifierRedeemer } from "./da-commit-proof.js";
+import { DaVerifierRedeemers } from "./da-commit-proof.js";
 import { CommitteeDaProof } from "./da-verifier.js";
 
 /**
- * Recovers the full attested `CommitmentV1` an availability-challenge Open
- * needs directly from the `CommitBlockHeader` transaction's withdraw-zero
- * `committee_da_verifier` redeemer (`DaVerifierRedeemer.proof ->
- * CommitteeDaProof.availability_commitment`).
+ * Recover one child's commitment from its admitted append's withdrawal.
+ * The queue binds each entry to a node. Select by immutable header hash,
+ * since a continuation or challenge can change the node's current outref.
  */
 export const recoverDaAvailabilityCommitmentFromCommitTx = async (
   params: RecoverDaAvailabilityCommitmentParams,
@@ -96,56 +96,48 @@ export const recoverDaAvailabilityCommitmentFromCommitTx = async (
         "apply-commitment-unrecoverable",
       );
     }
-    let outer: DaVerifierRedeemer;
-    let proof: CommitteeDaProof;
+    const { expectedHeaderHash, expectedCommitmentHash } = params;
+    let commitment: Availability.DaAvailabilityCommitment;
+    let commitmentHash: string;
+    let attestedHash: string;
     try {
-      outer = Data.from(redeemerDataHex, DaVerifierRedeemer);
-      proof = Data.castFrom(outer.proof, CommitteeDaProof);
+      const entries = Data.from(redeemerDataHex, DaVerifierRedeemers);
+      const [entry, duplicate] = entries.filter(
+        (item) => item.header_hash === expectedHeaderHash,
+      );
+      if (entry === undefined || duplicate !== undefined)
+        throw new Error(
+          `Expected exactly one proof for header ${expectedHeaderHash}`,
+        );
+      attestedHash = entry.da_commitment;
+      commitment = Data.castFrom(
+        entry.proof,
+        CommitteeDaProof,
+      ).availability_commitment;
+      if (commitment.header_hash !== expectedHeaderHash)
+        throw new Error(
+          "Commitment names a different header from its verifier entry",
+        );
+      commitmentHash = Availability.daAvailabilityCommitmentHash(commitment);
     } catch (cause) {
       return fail(
-        `Commit transaction da_verifier redeemer is not a valid CommitteeDaProof: ${cause instanceof Error ? cause.message : String(cause)}`,
-        "apply-commitment-unrecoverable",
-      );
-    }
-    const commitment = proof.availability_commitment;
-    Availability.assertCanonicalDaAvailabilityCommitment(commitment);
-    const headerHash = commitment.header_hash;
-    if (outer.header_hash !== headerHash) {
-      return fail(
-        "da_verifier redeemer header_hash does not match availability_commitment.header_hash",
-        "apply-commitment-unrecoverable",
-      );
-    }
-    const commitmentHash =
-      Availability.daAvailabilityCommitmentHash(commitment);
-    if (outer.da_commitment !== commitmentHash) {
-      return fail(
-        "da_verifier redeemer da_commitment does not match availability_commitment hash",
-        "commitment-hash-mismatch",
-      );
-    }
-    if (
-      params.expectedHeaderHash !== undefined &&
-      headerHash !== params.expectedHeaderHash
-    ) {
-      return fail(
-        `Recovered commitment header_hash ${headerHash} does not match ${params.expectedHeaderHash}`,
+        `Cannot recover committee proof from the DA verifier withdrawal: ${formatUnknownError(cause)}`,
         "apply-commitment-unrecoverable",
       );
     }
     if (
-      params.expectedCommitmentHash !== undefined &&
-      commitmentHash !== params.expectedCommitmentHash
+      attestedHash !== commitmentHash ||
+      commitmentHash !== expectedCommitmentHash
     ) {
       return fail(
-        `Recovered commitment hash ${commitmentHash} does not match ${params.expectedCommitmentHash}`,
+        `Commitment hash mismatch for ${expectedHeaderHash} (proof ${attestedHash}, recovered ${commitmentHash}, queue ${expectedCommitmentHash})`,
         "commitment-hash-mismatch",
       );
     }
     return {
       commitment,
       commitmentHash,
-      headerHash,
+      headerHash: expectedHeaderHash,
       commitTxHash: params.commitTxHash,
     };
   } finally {

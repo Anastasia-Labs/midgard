@@ -104,6 +104,7 @@ export const journal = (
   baseTailHeaderHash: CONFIRMED,
   baseUtxosRoot: R0,
   expected: { utxos: R1, ...ROOTS },
+  preparedTxHash: h32("05"),
   intendedTxHash: h32("05"),
   endTimeMs: 3_000,
   ...overrides,

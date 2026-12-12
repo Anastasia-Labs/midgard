@@ -14,6 +14,7 @@ export {
 export {
   COMMIT_MAX_VALIDITY_RANGE_MS,
   commitBlockTimeOfValidTo,
+  commitContinuationFitsBlockTime,
   commitHeaderFitsBlockTime,
   isCommitValidityInterval,
   requireOperatorWalletInputs,

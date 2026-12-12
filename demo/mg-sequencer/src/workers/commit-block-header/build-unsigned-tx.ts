@@ -1,7 +1,7 @@
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKStateQueue from "@al-ft/midgard-sdk/state-queue";
 import type { SqlClient } from "@effect/sql";
-import { Data as LucidData } from "@lucid-evolution/lucid";
+import { coreToTxOutput } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 
 import { NodeConfig } from "../../services/config.make-config.js";
@@ -39,6 +39,7 @@ import type {
 } from "../utils/scheduler-refresh.scheduler-refresh-due-work-from-no-inline-submit-defer.js";
 import {
   type BuiltCommitTx,
+  type CommitBlock,
   type CommitBuildResult,
   commitSubmitDeferError,
   commitSubmitDeferMessage,
@@ -47,7 +48,7 @@ import {
 import { coSignCommitExtraSigners } from "./co-sign-extra-signers.js";
 import {
   getLatestBlockDatumEndTime,
-  hashBlockHeaderLocal,
+  prepareCommitBlocks,
   updateLatestBlocksDatumAndGetTheNewHeaderLocal,
   verifyCommitTailUnchangedLocal,
 } from "./state-queue.js";
@@ -69,16 +70,10 @@ const isCommitTimingDueWork = (
 export const buildUnsignedCommitTx = <DaE = never, DaR = never>(
   contracts: SDK.MidgardValidators,
   latestBlock: SDKStateQueue.StateQueueUTxO,
-  utxosRoot: string,
-  txsRoot: string,
-  depositsRoot: string,
-  withdrawalsRoot: string,
-  transitionCommitments: SDK.HeaderTransitionCommitments,
+  candidates: readonly CommitBlock<DaE, DaR>[],
   endDate: Date,
   maximumEndTimeMs: number | undefined,
   fixedBlockTimeMs: number | undefined,
-  prepareDaCommitProof: PrepareDaCommitProofFn<DaE, DaR>,
-  totalFees = 0n,
 ): Effect.Effect<
   CommitBuildResult,
   | SDKStateQueue.StateQueueError
@@ -93,6 +88,29 @@ export const buildUnsignedCommitTx = <DaE = never, DaR = never>(
   Lucid | NodeConfig | SqlClient.SqlClient | IntentJournal | DaR
 > =>
   Effect.gen(function* () {
+    const first = candidates[0];
+    if (
+      first === undefined ||
+      candidates.length > SDK.MAX_COMMIT_BLOCKS ||
+      (candidates.length > 1 &&
+        (fixedBlockTimeMs === undefined ||
+          endDate.getTime() !== fixedBlockTimeMs))
+    )
+      return yield* Effect.fail(
+        new SDKStateQueue.StateQueueError({
+          message:
+            "An append requires one to four blocks and a common fixed clock for continuations",
+          cause: candidates.length,
+        }),
+      );
+    const {
+      utxosRoot,
+      txsRoot,
+      depositsRoot,
+      withdrawalsRoot,
+      transitionCommitments,
+      totalFees,
+    } = first;
     const journal = yield* IntentJournal;
     // The plan opens before this build's first L1 read. The caller's
     // read of `latestBlock` precedes it; that tail is the commit's input, so
@@ -290,7 +308,7 @@ export const buildUnsignedCommitTx = <DaE = never, DaR = never>(
         "before_header_build",
       );
       yield* Effect.logInfo("🔹 Finding updated block datum and new header...");
-      const { nodeDatum: updatedNodeDatum, header: newHeader } =
+      const { header: firstHeader } =
         yield* updateLatestBlocksDatumAndGetTheNewHeaderLocal(
           lucid.api,
           latestBlock.datum,
@@ -309,57 +327,38 @@ export const buildUnsignedCommitTx = <DaE = never, DaR = never>(
           },
         );
 
-      const newHeaderHash = yield* hashBlockHeaderLocal(newHeader);
-      yield* Effect.logInfo(`🔹 New header hash is: ${newHeaderHash}`);
-      const { daCommitProof } = yield* prepareDaCommitProof({
-        headerHash: newHeaderHash,
-        header: newHeader,
-        blockEndTimeMs,
-        blockTimeMs,
-      });
-      const daVerifierExtraRefInputs =
-        daCommitProof.extraRefInputs.length === 0
-          ? []
-          : yield* Effect.tryPromise({
-              try: () =>
-                lucid.api.utxosByOutRef(
-                  daCommitProof.extraRefInputs.map((outRef) => ({
-                    txHash: outRef.txHash,
-                    outputIndex: outRef.outputIndex,
-                  })),
-                ),
-              catch: (cause) =>
-                new SDK.LucidError({
-                  message:
-                    "Failed to resolve DA verifier extra reference inputs",
-                  cause,
-                }),
-            });
-      yield* Effect.logInfo(
-        "🔹 Building commitment with real state_queue witness context.",
-      );
+      const { blocks, daVerifierExtraRefInputs, signers } =
+        yield* prepareCommitBlocks(
+          lucid.api,
+          firstHeader,
+          candidates,
+          blockEndTimeMs,
+          blockTimeMs,
+        );
       yield* Effect.logInfo("🔹 Building block commitment transaction...");
 
-      const { tx: txBuilder } =
-        yield* SDKStateQueue.buildCommitBlockHeaderTxProgram({
-          lucid: lucid.api,
-          contracts,
-          latestBlock,
-          updatedNodeDatum,
-          newHeader,
-          daCommitProof,
-          validFrom: txValidFromMs,
-          validTo: txValidToMs,
-          witness: {
-            ...witnessContext,
-            daVerifierExtraRefInputs,
-          },
-        }).pipe(
-          Effect.tapError(() =>
-            Effect.sync(() => invalidateStateQueueWitnessCache(lucid.api)),
-          ),
-        );
+      const {
+        tx: txBuilder,
+        newHeaderHashes,
+        newNodeDatumCbors,
+      } = yield* SDKStateQueue.buildCommitBlockHeaderTxProgram({
+        lucid: lucid.api,
+        contracts,
+        latestBlock,
+        blocks,
+        validFrom: txValidFromMs,
+        validTo: txValidToMs,
+        witness: {
+          ...witnessContext,
+          daVerifierExtraRefInputs,
+        },
+      }).pipe(
+        Effect.tapError(() =>
+          Effect.sync(() => invalidateStateQueueWitnessCache(lucid.api)),
+        ),
+      );
 
+      const newHeaderHash = newHeaderHashes[newHeaderHashes.length - 1]!;
       const txSize = txBuilder.toCBOR().length / 2;
       yield* Effect.logInfo(
         `🔹 Transaction built successfully. Size: ${txSize}`,
@@ -390,6 +389,26 @@ export const buildUnsignedCommitTx = <DaE = never, DaR = never>(
         "before_pending_journal_preparation",
       );
 
+      // The mint redeemer commits contiguous child outputs. Read the first
+      // position from the completed body, after wallet balancing.
+      const outputs = txBuilder.toTransaction().body().outputs();
+      const firstUnit =
+        contracts.stateQueue.policyId +
+        SDK.STATE_QUEUE_NODE_ASSET_NAME_PREFIX +
+        newHeaderHashes[0]!;
+      let firstOutputIndex = 0;
+      while (
+        firstOutputIndex < outputs.len() &&
+        coreToTxOutput(outputs.get(firstOutputIndex)).assets[firstUnit] !== 1n
+      )
+        firstOutputIndex++;
+      if (firstOutputIndex === outputs.len())
+        return yield* Effect.fail(
+          new SDKStateQueue.StateQueueError({
+            message: "Completed commitment is missing the first child output",
+            cause: firstUnit,
+          }),
+        );
       const submitRecoveryOptions: NoInlineSubmitRecoveryOptions = {
         label: "commit-block",
         slotSnapshot: submitSlotSnapshot,
@@ -408,7 +427,7 @@ export const buildUnsignedCommitTx = <DaE = never, DaR = never>(
       };
       const signAndSubmitProgram = coSignCommitExtraSigners({
         txBuilder,
-        extraRequiredSigners: daCommitProof.extraRequiredSigners,
+        extraRequiredSigners: [...signers],
         operatorKeyHash: witnessContext.operatorKeyHash,
         network: nodeConfig.NETWORK,
         celestiaAuthoritySeedPhrase:
@@ -448,13 +467,12 @@ export const buildUnsignedCommitTx = <DaE = never, DaR = never>(
 
       return {
         preparedTxHash: txBuilder.toHash(),
-        newHeaderHash,
-        newHeader,
-        newHeaderCbor: Buffer.from(
-          LucidData.to(newHeader as never, SDK.Header as never),
-          "hex",
-        ),
-        daCommitProof,
+        blocks: blocks.map(({ header }, index) => ({
+          headerHash: newHeaderHashes[index]!,
+          headerCbor: SDK.encodeHeaderCbor(header),
+          outputIndex: firstOutputIndex + index,
+          nodeDatumCbor: newNodeDatumCbors[index]!,
+        })),
         blockEndTimeMs,
         blockTimeMs,
         txValidFromMs,

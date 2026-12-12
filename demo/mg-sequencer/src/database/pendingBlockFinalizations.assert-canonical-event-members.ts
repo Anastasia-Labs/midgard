@@ -126,12 +126,22 @@ export const COMMIT_ANCHOR_NOT_CANONICAL_MESSAGE =
  * signed intent commit together or not at all.
  */
 export const recordSignedIntent = <J = never>(
-  headerHash: Buffer,
+  headers: Buffer | readonly Buffer[],
   txHash: Buffer,
   signedCbor: Buffer,
   journalInsert: Effect.Effect<void, J> = Effect.void as Effect.Effect<void, J>,
 ): Effect.Effect<void, DatabaseError | J, Database> =>
   Effect.gen(function* () {
+    const expected = Buffer.isBuffer(headers) ? [headers] : headers;
+    const headerHash = expected[0];
+    if (headerHash === undefined)
+      return yield* Effect.fail(
+        new DatabaseError({
+          table: tableName,
+          message: "Signed intent requires a pending header",
+          cause: txHash.toString("hex"),
+        }),
+      );
     if (
       Option.isSome(
         yield* Effect.serviceOption(SqlClient.TransactionConnection),
@@ -214,12 +224,22 @@ export const recordSignedIntent = <J = never>(
             false,
           ),
         });
-        const rows = yield* sql`UPDATE ${sql(tableName)}
+        const rows = yield* sql<{
+          header_hash: Buffer;
+          append_index: number;
+        }>`UPDATE ${sql(tableName)}
         SET intended_tx_hash = ${txHash}, updated_at = clock_timestamp()
-        WHERE header_hash = ${headerHash} AND prepared_tx_hash = ${txHash}
+        WHERE prepared_tx_hash = ${txHash}
           AND (intended_tx_hash IS NULL OR intended_tx_hash = ${txHash})
-        RETURNING header_hash`;
-        if (rows.length !== 1)
+        RETURNING header_hash, append_index`;
+        // UPDATE order is unspecified. Every position must match the
+        // prepared append or the transaction, including the intent, rolls back.
+        if (
+          rows.length !== expected.length ||
+          rows.some(
+            (row) => !expected[row.append_index]?.equals(row.header_hash),
+          )
+        )
           return yield* Effect.fail(
             new DatabaseError({
               table: tableName,

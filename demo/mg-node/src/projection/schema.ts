@@ -96,8 +96,8 @@ CREATE TABLE IF NOT EXISTS landed_blocks (
   head_rank INTEGER NOT NULL,
   seq INTEGER NOT NULL
 );
-CREATE INDEX IF NOT EXISTS idx_landed_blocks_end_time_hash
-  ON landed_blocks (end_time_ms DESC, header_hash DESC);
+CREATE INDEX IF NOT EXISTS idx_landed_blocks_end_time_seq
+  ON landed_blocks (end_time_ms DESC, seq DESC);
 CREATE INDEX IF NOT EXISTS idx_landed_blocks_seq
   ON landed_blocks (seq DESC);
 

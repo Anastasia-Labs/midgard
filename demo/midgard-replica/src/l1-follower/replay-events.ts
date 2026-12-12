@@ -12,16 +12,16 @@ import type { WatcherReplayRetention } from "./replay-retention.js";
 import { WATCHER_UNIT_HISTORY_TABLE } from "./tables.js";
 import type { WatcherUserEventScripts } from "./user-events.js";
 
+type ReplayEventInput = Readonly<{
+  store: FactStore;
+  retention: WatcherReplayRetention;
+  scripts: WatcherUserEventScripts;
+  header: WatcherStateQueueHeaderObservation;
+  block: ReplayedBlock;
+}>;
+
 /** Enumerate all due admissions, including retired orders, through the commit. */
-export const replayEventIds = async (
-  input: Readonly<{
-    store: FactStore;
-    retention: WatcherReplayRetention;
-    scripts: WatcherUserEventScripts;
-    header: WatcherStateQueueHeaderObservation;
-    block: ReplayedBlock;
-  }>,
-) => {
+const dueAdmissions = async (input: ReplayEventInput) => {
   const commit = await input.store.txByHash(
     Buffer.from(input.header.observedTransactionHash, "hex"),
   );
@@ -36,6 +36,9 @@ export const replayEventIds = async (
     ["withdrawal", new Set()],
     ["forced_order", new Set()],
   ]);
+  // Continuations cover (T,T]. No admission can be due, even if a
+  // forced order's validity range overlaps the commit slot.
+  if (startTime === endTime) return due;
   const rows = await input.store.transaction("read", (tx) =>
     tx.query(
       `SELECT kind, event_id FROM ${EVENTS_TABLE} WHERE kind IN ('deposit', 'withdrawal') AND inclusion_time > ? AND inclusion_time <= ? AND (admitted_slot < ? OR (admitted_slot = ? AND admission_tx_index <= ?))`,
@@ -102,6 +105,11 @@ export const replayEventIds = async (
         due.get("forced_order")!.add(id);
     }
   }
+  return due;
+};
+
+export const replayEventIds = async (input: ReplayEventInput) => {
+  const due = await dueAdmissions(input);
   const { view } = input.block;
   for (const [kind, named] of [
     ["deposit", view.deposits],

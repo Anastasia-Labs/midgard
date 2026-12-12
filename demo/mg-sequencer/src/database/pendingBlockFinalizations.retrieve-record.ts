@@ -25,6 +25,7 @@ import {
 import {
   deadHeadersOf,
   deadJournals,
+  liveJournalChainSql,
   liveJournalSql,
 } from "./pendingBlockFinalizations.derived-status.js";
 import { type Record } from "./pendingBlockFinalizations.parse-ledger-delta.js";
@@ -135,6 +136,21 @@ export const retrieveRecord = (
     };
   });
 
+/** Live siblings in parent order, including only the remaining suffix. */
+export const retrieveLiveChain = (): Effect.Effect<
+  readonly Record[],
+  DatabaseError,
+  Database
+> =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    const dead = deadHeadersOf(yield* deadJournals);
+    const rows = yield* sql<RawRow>`${liveJournalChainSql(sql, dead)}`;
+    return yield* Effect.forEach(rows, (row) => retrieveRecord(sql, row));
+  }).pipe(
+    sqlErrorToDatabaseError(tableName, "Failed to retrieve the live append"),
+  );
+
 /** The live journal over `dead` (`liveJournalSql`), if any. */
 export const retrieveLiveOver = (
   dead: DeadHeaders,
@@ -196,7 +212,7 @@ export const retrieveByHeaderHash = (
 
 /**
  * The newest applied (or folded) journal matching `filter`, newest by block
- * window (the state queue orders blocks by time, so this is chain order), or
+ * window and output position within a common commit time, or
  * none.
  */
 const retrieveNewestAppliedWhere = (
@@ -207,7 +223,7 @@ const retrieveNewestAppliedWhere = (
     const sql = yield* SqlClient.SqlClient;
     const rows = yield* sql<RawRow>`SELECT p.* FROM ${sql(tableName)} p
       WHERE ${filter(sql)} AND ${appliedOrFolded(sql, "p")}
-      ORDER BY p.${sql(Columns.BLOCK_END_TIME)} DESC, p.${sql(Columns.CREATED_AT)} DESC
+      ORDER BY p.block_end_time DESC, p.append_index DESC, p.created_at DESC
       LIMIT 1`;
     return rows.length === 0
       ? Option.none()

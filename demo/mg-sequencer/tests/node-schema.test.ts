@@ -59,6 +59,11 @@ describe("node schema", () => {
   }[] = [
     {
       table: "pending_block_finalizations",
+      constraint: "pending_block_finalizations_append_index_check",
+      fragments: ["append_index >= 0", "append_index <= 3"],
+    },
+    {
+      table: "pending_block_finalizations",
       constraint: "pending_block_finalizations_format_version_check",
       fragments: ["format_version = 1"],
     },
@@ -142,6 +147,14 @@ describe("node schema", () => {
                 );
         });
         expect(unsatisfied).toEqual([]);
+        const [index] = yield* sql<{
+          indexdef: string;
+        }>`SELECT indexdef FROM pg_indexes
+          WHERE schemaname = 'public' AND tablename = 'pending_block_finalizations'
+            AND indexname = 'uniq_pending_block_finalizations_append_index'`;
+        expect(index?.indexdef).toMatch(
+          /CREATE UNIQUE INDEX .*\(prepared_tx_hash, append_index\)/u,
+        );
       }),
     ));
 });

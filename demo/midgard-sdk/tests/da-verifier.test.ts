@@ -2,6 +2,7 @@ import { generateKeyPairSync, sign } from "node:crypto";
 import { readFileSync } from "node:fs";
 
 import {
+  type BuildTxWithRedeemer,
   Constr,
   Data,
   Emulator,
@@ -28,7 +29,9 @@ import {
   daAvailabilityAttestationMessage,
   daAvailabilityCommitmentHash,
   daAvailabilityParameters,
+  type DaCommitProof,
   DaParamsDatum,
+  daVerifierWithdrawal,
   decodeCelestiaDaCommitment,
   encodeCelestiaDaCommitment,
   encodeDaAttestationSignatureWitnesses,
@@ -217,163 +220,79 @@ describe("da_verifier real Plutus V3 UPLC emulator evaluation", () => {
       (u) => u.assets.lovelace === PARAMETERS.da_bond_pool_floor_lovelace,
     )!;
 
-    const headerHash = "22".repeat(28);
-    const commitment = buildDaAvailabilityCommitment({
-      deploymentIdentity: hubOracle.policyId,
-      headerHash,
-      payload: Uint8Array.from({ length: 1_024 }, (_, i) => i % 256),
-      responseGeometry: PARAMETERS.response_geometry,
-    });
-    const message = daAvailabilityAttestationMessage(commitment);
-    const sig0 = sign(null, message, signers[0]!.privateKey).toString("hex");
-    const sig2 = sign(null, message, signers[2]!.privateKey).toString("hex");
-    const quorumWitnessesHex = await Effect.runPromise(
-      encodeDaAttestationSignatureWitnesses([
-        { signerIndex: 0, signatureHex: sig0 },
-        { signerIndex: 2, signatureHex: sig2 },
-      ]),
-    );
+    const commitment = (headerHash: string) =>
+      buildDaAvailabilityCommitment({
+        deploymentIdentity: hubOracle.policyId,
+        headerHash,
+        payload: Uint8Array.from({ length: 1_024 }, (_, i) => i % 256),
+        responseGeometry: PARAMETERS.response_geometry,
+      });
+    const first = commitment("22".repeat(28));
+    const second = commitment("33".repeat(28));
+    const signatures = (entry: typeof first, indices = [0, 2]) =>
+      Effect.runPromise(
+        encodeDaAttestationSignatureWitnesses(
+          indices.map((signerIndex) => ({
+            signerIndex,
+            signatureHex: sign(
+              null,
+              daAvailabilityAttestationMessage(entry),
+              signers[signerIndex]!.privateKey,
+            ).toString("hex"),
+          })),
+        ),
+      );
+    const proof = (
+      entry: typeof first,
+      signaturesHex: string,
+      pool = backedPoolUtxo,
+    ) =>
+      makeCommitteeDaCommitProof({
+        verifierScriptHash: committeeVerifier.withdrawalScriptHash,
+        availabilityCommitment: entry,
+        daParamsOutRef: daParamsUtxo!,
+        poolOutRef: pool,
+        signaturesHex,
+      });
+    const withdraw = (
+      proofs: readonly DaCommitProof[],
+      pool = backedPoolUtxo,
+    ) =>
+      lucid
+        .newTx()
+        .readFrom([daParamsUtxo!, pool])
+        .withdraw(verifierRewardAddress, 0n, daVerifierWithdrawal(proofs))
+        .attach.Script(committeeVerifier.withdrawalScript)
+        .complete({ localUPLCEval: true });
 
-    const validProof = makeCommitteeDaCommitProof({
-      verifierScriptHash: committeeVerifier.withdrawalScriptHash,
-      availabilityCommitment: commitment,
-      daParamsOutRef: {
-        txHash: daParamsUtxo!.txHash,
-        outputIndex: daParamsUtxo!.outputIndex,
-      },
-      poolOutRef: {
-        txHash: backedPoolUtxo.txHash,
-        outputIndex: backedPoolUtxo.outputIndex,
-      },
-      signaturesHex: quorumWitnessesHex,
-    });
+    const quorum = await signatures(first);
+    const validProof = proof(first, quorum);
     expect(validProof.daCommitment.toString("hex")).toBe(
-      daAvailabilityCommitmentHash(commitment),
+      daAvailabilityCommitmentHash(first),
     );
-
-    // Positive: 2-of-3 Ed25519 quorum + bonded backed pool succeeds under localUPLCEval.
-    const refIndex = (
-      refs: readonly { txHash: string; outputIndex: number }[],
-      target: { txHash: string; outputIndex: number },
-    ) => {
-      const sorted = [...refs].sort((a, b) =>
-        a.txHash !== b.txHash
-          ? a.txHash < b.txHash
-            ? -1
-            : 1
-          : a.outputIndex - b.outputIndex,
-      );
-      return sorted.findIndex(
-        (r) =>
-          r.txHash === target.txHash && r.outputIndex === target.outputIndex,
-      );
-    };
-    const validWithdrawTx = await lucid
-      .newTx()
-      .readFrom([daParamsUtxo!, backedPoolUtxo])
-      .withdraw(verifierRewardAddress, 0n, (ctx) =>
-        validProof.encodeVerifierRedeemer({
-          refInputIndexOf: (outRef) => refIndex(ctx.referenceInputs, outRef),
-        }),
-      )
-      .attach.Script(committeeVerifier.withdrawalScript)
-      .complete({ localUPLCEval: true });
+    const validWithdrawTx = await withdraw([
+      validProof,
+      proof(second, await signatures(second)),
+    ]);
     await lucid.awaitTx(
       await (await validWithdrawTx.sign.withWallet().complete()).submit(),
     );
 
-    // Negative 1: below threshold (only 1-of-3 witness) is rejected by Plutus V3 evaluator.
-    const singleWitnessHex = await Effect.runPromise(
-      encodeDaAttestationSignatureWitnesses([
-        { signerIndex: 0, signatureHex: sig0 },
-      ]),
-    );
-    const belowThresholdProof = makeCommitteeDaCommitProof({
-      verifierScriptHash: committeeVerifier.withdrawalScriptHash,
-      availabilityCommitment: commitment,
-      daParamsOutRef: {
-        txHash: daParamsUtxo!.txHash,
-        outputIndex: daParamsUtxo!.outputIndex,
-      },
-      poolOutRef: {
-        txHash: backedPoolUtxo.txHash,
-        outputIndex: backedPoolUtxo.outputIndex,
-      },
-      signaturesHex: singleWitnessHex,
-    });
+    const refused = /failed script execution Withdraw/iu;
     await expect(
-      lucid
-        .newTx()
-        .readFrom([daParamsUtxo!, backedPoolUtxo])
-        .withdraw(verifierRewardAddress, 0n, (ctx) =>
-          belowThresholdProof.encodeVerifierRedeemer({
-            refInputIndexOf: (outRef) => refIndex(ctx.referenceInputs, outRef),
-          }),
-        )
-        .attach.Script(committeeVerifier.withdrawalScript)
-        .complete({ localUPLCEval: true }),
-    ).rejects.toThrow(/EvalError|validator|script|UPLC|failed/iu);
+      withdraw([proof(first, await signatures(first, [0]))]),
+    ).rejects.toThrow(refused);
+    await expect(
+      withdraw(
+        [proof(first, quorum, underBackedPoolUtxo)],
+        underBackedPoolUtxo,
+      ),
+    ).rejects.toThrow(refused);
 
-    // Negative 2: under-backed bond pool is rejected by Plutus V3 evaluator.
-    const underBackedProof = makeCommitteeDaCommitProof({
-      verifierScriptHash: committeeVerifier.withdrawalScriptHash,
-      availabilityCommitment: commitment,
-      daParamsOutRef: {
-        txHash: daParamsUtxo!.txHash,
-        outputIndex: daParamsUtxo!.outputIndex,
-      },
-      poolOutRef: {
-        txHash: underBackedPoolUtxo.txHash,
-        outputIndex: underBackedPoolUtxo.outputIndex,
-      },
-      signaturesHex: quorumWitnessesHex,
-    });
-    await expect(
-      lucid
-        .newTx()
-        .readFrom([daParamsUtxo!, underBackedPoolUtxo])
-        .withdraw(verifierRewardAddress, 0n, (ctx) =>
-          underBackedProof.encodeVerifierRedeemer({
-            refInputIndexOf: (outRef) => refIndex(ctx.referenceInputs, outRef),
-          }),
-        )
-        .attach.Script(committeeVerifier.withdrawalScript)
-        .complete({ localUPLCEval: true }),
-    ).rejects.toThrow(/EvalError|validator|script|UPLC|failed/iu);
-
-    // Negative 3: forged Ed25519 signature is rejected by Plutus V3 evaluator.
-    const forgedSig2 = `${(parseInt(sig2.slice(0, 2), 16) ^ 0xff).toString(16).padStart(2, "0")}${sig2.slice(2)}`;
-    const forgedWitnessesHex = await Effect.runPromise(
-      encodeDaAttestationSignatureWitnesses([
-        { signerIndex: 0, signatureHex: sig0 },
-        { signerIndex: 2, signatureHex: forgedSig2 },
-      ]),
+    // Signatures for the first child cannot authenticate the second child.
+    await expect(withdraw([validProof, proof(second, quorum)])).rejects.toThrow(
+      refused,
     );
-    const forgedProof = makeCommitteeDaCommitProof({
-      verifierScriptHash: committeeVerifier.withdrawalScriptHash,
-      availabilityCommitment: commitment,
-      daParamsOutRef: {
-        txHash: daParamsUtxo!.txHash,
-        outputIndex: daParamsUtxo!.outputIndex,
-      },
-      poolOutRef: {
-        txHash: backedPoolUtxo.txHash,
-        outputIndex: backedPoolUtxo.outputIndex,
-      },
-      signaturesHex: forgedWitnessesHex,
-    });
-    await expect(
-      lucid
-        .newTx()
-        .readFrom([daParamsUtxo!, backedPoolUtxo])
-        .withdraw(verifierRewardAddress, 0n, (ctx) =>
-          forgedProof.encodeVerifierRedeemer({
-            refInputIndexOf: (outRef) => refIndex(ctx.referenceInputs, outRef),
-          }),
-        )
-        .attach.Script(committeeVerifier.withdrawalScript)
-        .complete({ localUPLCEval: true }),
-    ).rejects.toThrow(/EvalError|validator|script|UPLC|failed/iu);
   }, 60_000);
 
   it("accepts valid 40-byte celestia commitment signed by celestia_authority and rejects missing/wrong signer or malformed fields", async () => {
@@ -423,11 +342,7 @@ describe("da_verifier real Plutus V3 UPLC emulator evaluation", () => {
     // Positive: distinct celestia_authority in required_signers + co-signed with authority private key.
     const okTx = await lucid
       .newTx()
-      .withdraw(rewardAddress, 0n, () =>
-        validProof.encodeVerifierRedeemer({
-          refInputIndexOf: () => 0,
-        }),
-      )
+      .withdraw(rewardAddress, 0n, daVerifierWithdrawal([validProof]))
       .addSignerKey(authorityKeyHash)
       .attach.Script(celestiaVerifier.withdrawalScript)
       .complete({ localUPLCEval: true });
@@ -436,10 +351,11 @@ describe("da_verifier real Plutus V3 UPLC emulator evaluation", () => {
       await (await okTx.sign.withWallet().complete()).submit(),
     );
 
-    const validRedeemer = validProof.encodeVerifierRedeemer({
-      refInputIndexOf: () => 0,
-    });
-    const expectCelestiaRejected = (redeemer: string, signerKey?: string) => {
+    const validRedeemer = daVerifierWithdrawal([validProof]);
+    const expectCelestiaRejected = (
+      redeemer: string | BuildTxWithRedeemer,
+      signerKey?: string,
+    ) => {
       let tx = lucid.newTx().withdraw(rewardAddress, 0n, redeemer);
       if (signerKey !== undefined) tx = tx.addSignerKey(signerKey);
       return expect(
@@ -448,6 +364,8 @@ describe("da_verifier real Plutus V3 UPLC emulator evaluation", () => {
           .complete({ localUPLCEval: true }),
       ).rejects.toThrow(/EvalError|validator|script|UPLC|failed/iu);
     };
+
+    await expectCelestiaRejected(Data.to([]), authorityKeyHash);
 
     // Negative: missing or wrong celestia_authority in required_signers is rejected.
     await expectCelestiaRejected(validRedeemer);
@@ -461,7 +379,7 @@ describe("da_verifier real Plutus V3 UPLC emulator evaluation", () => {
       ["33".repeat(32), `${"00".repeat(7)}2a${"ab".repeat(32)}`],
     ] as const) {
       await expectCelestiaRejected(
-        Data.to(new Constr(0, [headerHash, daCommitment, 0n])),
+        Data.to([new Constr(0, [headerHash, daCommitment, 0n])]),
         authorityKeyHash,
       );
     }

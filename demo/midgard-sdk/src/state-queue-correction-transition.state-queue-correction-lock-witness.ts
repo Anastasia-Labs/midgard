@@ -27,8 +27,8 @@ export type StateQueueTransitionNode = Readonly<{
 }>;
 
 /**
- * One state-queue node participating in an O(1) transition delta (the 0–2
- * consumed or produced queue UTxOs touched by a single L1 transaction).
+ * One of the queue UTxOs consumed or produced by a single L1 transaction,
+ * ordered by the linked list rather than its transaction output position.
  */
 export type StateQueueDeltaNode = Readonly<{
   headerHash: string | null;

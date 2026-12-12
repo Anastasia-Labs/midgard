@@ -1,7 +1,9 @@
 import {
   SIM_ORIGIN,
   SimChain,
+  type SimOutput,
   type SimTx,
+  simTxHash,
   simUniverse,
 } from "@al-ft/midgard-l1-follower/testing";
 import {
@@ -11,10 +13,13 @@ import {
 import { describe, expect, it } from "vitest";
 
 import {
+  commitHeader,
   commitTx,
+  headerOf,
   initTx,
   mergeTx,
   queueState,
+  redeemer,
   SIM_HUB_ORACLE_ONE_SHOT,
 } from "../support/l1-follower-state-queue-traffic.js";
 import {
@@ -26,6 +31,91 @@ import {
 } from "../support/l1-follower-store-reset.js";
 
 describe("O(1) watcher_queue_checkpoints and memoized readWatcherObservation", () => {
+  it("normalizes four children and a trailing anchor, merges one, then rewinds the append atomically", async () => {
+    const store = openStore(":memory:");
+    await store.start();
+    try {
+      await store.initialize(SIM_ORIGIN);
+      store.watchProtocolInit(SIM_HUB_ORACLE_ONE_SHOT);
+      const chain = new SimChain(simUniverse(), SIM_ORIGIN);
+      const forward = async (tx: SimTx) =>
+        applyAll(store, [chain.forward([tx]).event]);
+      const observe = async () => {
+        const read = await readWatcherObservation(store, {
+          authority: AUTHORITY,
+          sourceId: SOURCE_ID,
+          depth: 1,
+          releaseDepth: 4,
+        });
+        if (read.kind !== "ok") throw new Error(read.detail);
+        return read.observation;
+      };
+      await forward(initTx(D));
+      const state = queueState(chain, D)!;
+      const header = commitHeader(state);
+      const first = commitTx(state, D);
+      // Each next commit supplies its predecessor's continued output. Mint
+      // them together, with the continued root after all four children.
+      const nodes: SimOutput[] = [];
+      let tail = { ...state.tail, output: first.outputs[1]! };
+      for (let i = 1; i < 4; i++) {
+        const next = commitTx(
+          { ...state, tail, tailHeaderHash: headerOf(tail, D) },
+          D,
+          undefined,
+          { startTime: header.endTime, prevUtxosRoot: header.utxosRoot },
+        );
+        nodes.push(next.outputs[0]!);
+        tail = { ...tail, output: next.outputs[1]! };
+      }
+      nodes.push(tail.output);
+      const units = new Map(
+        nodes.flatMap((node) => [...node.assets!.get(D.stateQueueMint)!]),
+      );
+      const append: SimTx = {
+        ...first,
+        outputs: [...nodes, first.outputs[0]!],
+        mint: new Map([[D.stateQueueMint, units]]),
+        redeemers: redeemer({
+          CommitBlockHeader: {
+            yield_to_ref_input_index: 0n,
+            new_block_output_index: 0n,
+            continued_latest_block_output_index: 4n,
+            operator: header.operatorVkey,
+            scheduler_ref_input_index: 0n,
+            active_operator_ref_input_index: 0n,
+          },
+        }),
+      };
+      await forward(append);
+      const appended = await observe();
+      const txHash = simTxHash(append).toString("hex");
+      expect(appended.checkpoints).toHaveLength(1);
+      const outputs = appended.checkpoints[0]!.queueDelta.producedNodes;
+      expect(outputs.map((node) => node.outRef)).toEqual(
+        [4, 0, 1, 2, 3].map((i) => `${txHash}#${i}`),
+      );
+      expect(
+        appended.finalizedHeaders.map((child) => [
+          child.headerHash,
+          child.queueOutRef,
+          child.observedTransactionHash,
+        ]),
+      ).toEqual(
+        outputs.slice(1).map((node) => [node.headerHash, node.outRef, txHash]),
+      );
+      await forward(mergeTx(queueState(chain, D)!, D));
+      expect(
+        (await observe()).finalizedHeaders.map((child) => child.headerHash),
+      ).toEqual(outputs.slice(2).map((node) => node.headerHash));
+      chain.backward(2);
+      expect((await store.rewind(chain.tip.point)).kind).toBe("rewound");
+      expect((await observe()).finalizedHeaders).toEqual([]);
+    } finally {
+      await store.close();
+    }
+  });
+
   it("keeps checkpoint JSON size O(1) as queue grows and records queueDelta without full queue arrays", async () => {
     const store = openStore(":memory:");
     await store.start();

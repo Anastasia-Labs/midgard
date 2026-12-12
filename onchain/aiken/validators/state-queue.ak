@@ -1,4 +1,5 @@
 use aiken/builtin
+use aiken/collection/dict
 use aiken/collection/list
 use aiken/crypto.{VerificationKeyHash}
 use aiken/primitive/bytearray
@@ -648,159 +649,161 @@ pub fn validate_commit_block_header_v1(
         ..
       }
     = self
-  // Commit the block header to the state queue, with the operator's
-  // content:
-  // 1. Let `operator` be a redeemer argument indicating the pub key hash
-  //    of the operator committing the block header.
-  // 2. The transaction must be signed by `operator`.
   expect operator |> utils.has_signed(extra_signatories)
-
-  expect Some(continued_anchor_element_output) = outputs
-    |> list.at(continued_latest_block_output_index)
-  expect Some(new_block_output) = outputs
-    |> list.at(new_block_output_index)
-  // Neither the continued anchor (root or tail) nor the new node may carry a
-  // reference script: the state-queue element invariant, which
-  // `validate_completed_fraud_record` relies on to mark a fraudulent node.
-  expect element_output_has_no_reference_script(continued_anchor_element_output)
-  expect element_output_has_no_reference_script(new_block_output)
-
-  // 3. Indicated outputs must properly adhere to unordered linked list
-  //    append requirements.
-  {
-    let
-        _anchor_input,
-        _anchor_lovelace_change,
-        m_anchor_key,
-        anchor_data,
-        _output_header_lovelace,
-        output_header_key,
-        output_node_data
-      <- linked_list.append_unordered(
-      continued_anchor_element_output: continued_anchor_element_output,
-      new_node_output: new_block_output,
-      inputs: inputs,
-      tx_mint: mint,
-    )
-
-    expect
-      correction_lock.references_idle(
-        reference_inputs,
-        hub_oracle_script_hash,
-        correction_lock_address,
-      )
-
-    expect
-        StateQueueNode {
-          header: output_header_data,
-          block_time: output_block_time,
-          da_commitment,
-          availability_challenge,
-          proven_fraud,
-        }: StateQueueNode
-      = output_node_data
-    expect proven_fraud == None
-    expect availability_challenge == None
-
-    // 4. The new block in state queue must have the hash of the header
-    //    as its linked list key, and its upfront `da_commitment` must be
-    //    verified by the deployment-parameterized `da_verifier` withdraw-zero
-    //    validator in this same transaction.
-    let output_header_hash = crypto.blake2b_224(
-      builtin.serialise_data(output_header_data),
-    )
-    expect output_header_key == output_header_hash
-    expect
-      da_verifier.require_da_verifier_withdraw(
-        withdrawals,
-        redeemers,
-        da_verifier_script_hash,
-        output_header_hash,
-        da_commitment,
-      )
-
-    // 5. New element's data must be a valid V1 header with a valid time
-    //    range, bound to the commit time.
-    let output_operator_vkey = output_header_data.operator_vkey
-    expect commit_block_header_output_is_valid_v1(output_header_data)
-    expect commit_block_header_width_is_bounded_v1(output_header_data)
-    expect
-      commit_bound_header_time_is_valid(
-        output_header_data,
-        output_block_time,
-        l1_slot_config,
-        validity_range,
-      )
-
-    // Verify that it is the operator's turn to commit according to the
-    // scheduler:
-    // 7. The transaction must include a reference input with the
-    //    scheduler NFT. Let that input's datum be the `scheduler_state`.
-    expect scheduler.ActiveOperator { operator: scheduler_operator, .. } = scheduler.get_datum(
-      reference_inputs: reference_inputs,
-      scheduler_policy_id: scheduler_script_hash,
-      scheduler_ref_input_index: scheduler_ref_input_index,
-    )
-
-    // Authenticate the committing operator's active-operators node via
-    // read-only reference input (no ActiveOperators spend on commit):
-    // 9. The reference input at `active_operator_ref_input_index` must carry
-    //    the authentic active-operator NFT for `operator`.
-    expect Some(Input { output: active_operator_ref_output, .. }) = list.at(
+  expect
+    correction_lock.references_idle(
       reference_inputs,
-      active_operator_ref_input_index,
+      hub_oracle_script_hash,
+      correction_lock_address,
     )
-    expect
-      quantity_of(
-        active_operator_ref_output.value,
-        active_operators_policy_id,
-        bytearray.concat(active_operators.node_asset_name_prefix, operator),
-      ) == 1
-    // 6, 8. The header and authenticated scheduler state must name the
-    // redeemer operator.
-    expect
-      commit_block_header_operator_is_legitimate_v1(
-        output_operator_vkey,
-        operator,
-        scheduler_operator,
+  expect scheduler.ActiveOperator { operator: scheduled, .. } = scheduler.get_datum(
+    reference_inputs,
+    scheduler_script_hash,
+    scheduler_ref_input_index,
+  )
+  expect Some(active) = list.at(
+    reference_inputs,
+    active_operator_ref_input_index,
+  )
+  expect
+    quantity_of(
+      active.output.value,
+      active_operators_policy_id,
+      bytearray.concat(active_operators.node_asset_name_prefix, operator),
+    ) == 1
+  let proofs = da_verifier.require_da_verifier_withdraw(
+    withdrawals,
+    redeemers,
+    da_verifier_script_hash,
+  )
+
+  // append_unordered requires a single mint and a terminal new node.
+  // Authenticate its terminal anchor once, then consume the exact mint map
+  // along the chain of new nodes instead.
+  let anchor, _, anchor_asset, anchor_data, anchor_link <- linked_list.validate_singular_authentic_input(
+    inputs,
+    own_policy_id,
+  )
+  expect anchor_link == None
+  expect Some(continued) = list.at(outputs, continued_latest_block_output_index)
+  let address, _, asset, data, first_link, reference_script <- linked_list.authenticate_element_utxo_and_get_info(
+    continued,
+    own_policy_id,
+  )
+  expect reference_script == None
+  expect address == anchor.output.address
+  expect asset == anchor_asset
+  expect data == anchor_data
+  expect new_block_output_index >= 0
+  expect
+    validate_appended_nodes(
+      own_policy_id,
+      address.payment_credential,
+      list.drop(outputs, new_block_output_index),
+      first_link,
+      proofs,
+      assets.tokens(mint, own_policy_id),
+      0,
+      fn(header, block_time) {
+        expect
+          commit_block_header_operator_is_legitimate_v1(
+            header.operator_vkey,
+            operator,
+            scheduled,
+          )
+        expect
+          commit_bound_header_time_is_valid(
+            header,
+            block_time,
+            l1_slot_config,
+            validity_range,
+          )
+        when data is {
+          linked_list.Root { data: raw } -> {
+            expect asset == confirmed_state_asset_name
+            expect confirmed: ConfirmedState = raw
+            commit_block_header_carries_confirmed_state_v1(header, confirmed)
+          }
+          linked_list.Node { data: raw } -> {
+            let prefix_length = state_queue.block_asset_name_prefix_length
+            expect
+              bytearray.take(asset, prefix_length) == state_queue.block_asset_name_prefix
+            expect previous: StateQueueNode = raw
+            commit_block_header_carries_previous_block_v1(
+              header,
+              bytearray.drop(asset, prefix_length),
+              previous.header,
+            )
+          }
+        }
+      },
+    )
+  True
+}
+
+/// The proof list fixes the number and order of new outputs. Each step
+/// consumes a distinct unit mint and authenticates the next link. Requiring
+/// the list, chain and mint map to end together rules out omitted nodes.
+fn validate_appended_nodes(
+  policy: PolicyId,
+  credential: address.Credential,
+  outputs: List<Output>,
+  next: Option<ByteArray>,
+  proofs: List<da_verifier.DaVerifierRedeemer>,
+  mints: dict.Dict<AssetName, Int>,
+  count: Int,
+  follows: fn(HeaderV1, Int) -> Bool,
+) -> Bool {
+  when proofs is {
+    [] -> count > 0 && next == None && dict.is_empty(mints)
+    [proof, ..rest] -> {
+      expect count < state_queue.max_commit_blocks
+      expect [output, ..remaining_outputs] = outputs
+      let addr, _, name, data, link, reference_script <- linked_list.authenticate_element_utxo_and_get_info(
+        output,
+        policy,
       )
+      expect reference_script == None
+      expect addr.payment_credential == credential
+      expect linked_list.Node { data: raw } = data
+      expect node: StateQueueNode = raw
+      expect node.proven_fraud == None
+      expect node.availability_challenge == None
+      let header = node.header
+      let hash = crypto.blake2b_224(builtin.serialise_data(header))
+      expect next == Some(hash)
+      expect name == bytearray.concat(state_queue.block_asset_name_prefix, hash)
+      expect (Some(1), remaining_mints) = dict.pop(mints, name)
+      expect proof.header_hash == hash
+      expect proof.da_commitment == node.da_commitment
+      expect commit_block_header_output_is_valid_v1(header)
+      expect commit_block_header_width_is_bounded_v1(header)
+      expect follows(header, node.block_time)
 
-    // To validate the output header, we must take two routes depending on
-    // whether the anchor element is the root (i.e. confirmed state), or a
-    // node (i.e. latest block in the queue).
-    when m_anchor_key is {
-      Some(header_hash) -> {
-        // 10a. New block must properly carry over data from previous
-        //      block. Commits touch only the queue tail and the idle
-        //      correction lock (never root or head), so tail commits and
-        //      head merges execute concurrently in the same L1 block.
-        expect StateQueueNode { header: anchor_header, .. }: StateQueueNode = anchor_data
-        expect
-          commit_block_header_carries_previous_block_v1(
-            output_header_data,
-            header_hash,
-            anchor_header,
-          )
-
-        // Done.
-        True
-      }
-      None -> {
-        // 10b. New block must properly carry over data from confirmed
-        //      state.
-        expect confirmed: ConfirmedState = anchor_data
-        expect
-          commit_block_header_carries_confirmed_state_v1(
-            output_header_data,
-            confirmed,
-          )
-
-        // Done.
-        True
-      }
+      // The first block covers the L1 event horizon. Any continuation
+      // covers (T, T] and advances only normal L2 transactions at that slot.
+      validate_appended_nodes(
+        policy,
+        credential,
+        remaining_outputs,
+        link,
+        rest,
+        remaining_mints,
+        count + 1,
+        fn(child, time) {
+          and {
+            commit_block_header_carries_previous_block_v1(child, hash, header),
+            child.operator_vkey == header.operator_vkey,
+            time == node.block_time,
+            child.block_slot == header.block_slot,
+            child.start_time == time,
+            child.end_time == time,
+            child.total_event_count == child.l2_transaction_count,
+          }
+        },
+      )
     }
   }
-    |> finalize_linked_list(own_policy_id)
 }
 
 pub fn validate_remove_unavailable_v1(

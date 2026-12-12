@@ -91,16 +91,23 @@ vi.mock("../src/workers/commit-block-header/build-unsigned-tx.js", async () => {
       ...args: Parameters<typeof actual.buildUnsignedCommitTx>
     ) =>
       Effect.gen(function* () {
-        yield* args[10]({
+        yield* args[2][0]!.prepareDaCommitProof({
           headerHash: "33".repeat(28),
           header,
           blockEndTimeMs: Number(header.endTime),
           blockTimeMs: Number(header.endTime),
         });
         return {
-          newHeaderHash: "33".repeat(28),
-          newHeader: header,
-          newHeaderCbor: Buffer.alloc(0),
+          preparedTxHash: "22".repeat(32),
+          blockTimeMs: Number(header.endTime),
+          blocks: [
+            {
+              outputIndex: 0,
+              headerHash: "33".repeat(28),
+              headerCbor: Buffer.alloc(0),
+              nodeDatumCbor: "d87980",
+            },
+          ],
           blockEndTimeMs: Number(header.endTime),
           signAndSubmitProgram: Effect.die("must not sign"),
           txSize: 1,

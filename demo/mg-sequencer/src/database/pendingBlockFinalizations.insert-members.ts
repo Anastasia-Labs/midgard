@@ -137,10 +137,15 @@ export const insertPendingTxMembers = (
   sql: SqlClient.SqlClient,
   headerHash: Buffer,
   txs: PrepareInput["mempoolTxs"],
+  appendIds?: Set<string>,
 ) => {
   if (txs.length === 0) return Effect.void;
   const pg = sql as PgClient;
-  const ids = txs.map((tx) => toPgBytea(tx.tx_id));
+  const ids = txs.map((tx) => {
+    const id = toPgBytea(tx.tx_id);
+    appendIds?.add(id);
+    return id;
+  });
   const timestamps = txs.map((tx) => tx.time_stamp_tz.toISOString());
   return sql`
     INSERT INTO ${sql(txsTableName)} (header_hash, member_id, ordinal, source_time_stamp_tz)

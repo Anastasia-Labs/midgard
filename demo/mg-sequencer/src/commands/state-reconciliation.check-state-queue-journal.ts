@@ -96,10 +96,10 @@ export const checkStateQueueJournal = (
       } else if (
         !merged.complete &&
         journal.endTimeMs !== null &&
-        journal.endTimeMs <= ctx.l1.confirmed.endTimeMs
+        journal.endTimeMs < ctx.l1.confirmed.endTimeMs
       ) {
         acc.notes.push(
-          `applied journal ${journal.headerHash} lies beyond the locally known merged chain (${merged.stopReason}) and ends at or before the confirmed state; treated as merged`,
+          `applied journal ${journal.headerHash} lies beyond the locally known merged chain (${merged.stopReason}) and ends before the confirmed state; treated as merged`,
         );
       } else {
         acc.failures.push(
@@ -119,7 +119,12 @@ export const checkStateQueueJournal = (
       }
     }
   }
-  if (ctx.sql.activeHeaderHashes.length > 1) {
+  const activeCommits = new Set(
+    ctx.sql.activeHeaderHashes.map(
+      (hash) => ctx.journals.get(hash)?.preparedTxHash ?? hash,
+    ),
+  );
+  if (activeCommits.size > 1) {
     acc.failures.push(
       `${ctx.sql.activeHeaderHashes.length.toString()} journals are active at once: ${ctx.sql.activeHeaderHashes.join(", ")}`,
     );

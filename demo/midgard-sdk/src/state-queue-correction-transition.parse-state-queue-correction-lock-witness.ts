@@ -1,5 +1,6 @@
 import { CML, Data } from "@lucid-evolution/lucid";
 
+import { MAX_COMMIT_BLOCKS } from "./da-commit-proof.js";
 import {
   StateQueueRedeemer,
   type StateQueueRedeemer as StateQueueRedeemerType,
@@ -130,24 +131,26 @@ const parseDeltaNode = (value: unknown): StateQueueDeltaNode | null => {
 
 const parseDeltaNodeList = (
   value: unknown,
+  limit: number,
 ): readonly StateQueueDeltaNode[] | null => {
-  if (!Array.isArray(value) || value.length > 2) return null;
+  if (!Array.isArray(value) || value.length > limit) return null;
   const parsed: StateQueueDeltaNode[] = [];
   for (const candidate of value) {
     const node = parseDeltaNode(candidate);
     if (node === null) return null;
-    parsed.push(node);
-  }
-  if (parsed.length === 2) {
-    const [first, second] = parsed;
+    const previous = parsed.at(-1);
     if (
-      first!.outRef === second!.outRef ||
-      first!.headerHash === second!.headerHash ||
-      second!.headerHash === null ||
-      first!.nextHeaderHash !== second!.headerHash
-    ) {
+      previous !== undefined &&
+      (node.headerHash === null ||
+        previous.nextHeaderHash !== node.headerHash ||
+        parsed.some(
+          (earlier) =>
+            earlier.outRef === node.outRef ||
+            earlier.headerHash === node.headerHash,
+        ))
+    )
       return null;
-    }
+    parsed.push(node);
   }
   return Object.freeze(parsed);
 };
@@ -172,8 +175,11 @@ export const parseStateQueueTransitionDelta = (
   ) {
     return null;
   }
-  const consumedNodes = parseDeltaNodeList(record.consumedNodes);
-  const producedNodes = parseDeltaNodeList(record.producedNodes);
+  const consumedNodes = parseDeltaNodeList(record.consumedNodes, 2);
+  const producedNodes = parseDeltaNodeList(
+    record.producedNodes,
+    MAX_COMMIT_BLOCKS + 1,
+  );
   if (consumedNodes === null || producedNodes === null) return null;
   if (
     record.nextLength !==

@@ -1,9 +1,9 @@
 /**
  * What the working ledger and the native MPF must hold: the
  * processed landed chain from the confirmed-ledger frontier to its tip `T`,
- * then this node's live own block, its live journal built on `T`. Own
+ * then this node's remaining live children built on `T`. Own
  * journals whose block can no longer land are disposed of by the same rebase
- * (`own-journals.ts`). The rebase cannot run while the live journal is built
+ * (`own-journals.ts`). The rebase cannot run while the live append is built
  * on anything but `T` (a base it cannot place yet): S6 derives that commit
  * dead or landed. Nor can it run while a pending-table row is marked
  * by a block the target neither holds nor disposes of, nor `confirmed_ledger`
@@ -22,7 +22,7 @@ import { followerWriteHeld } from "../services/follower-write-gate.js";
 import type { NativeMpfOwnerService } from "../services/mpf-native-owner/protocol.js";
 import { retrieveMergeLinks } from "./confirmed-merges.js";
 import { LANDED_BLOCK_REBASE_PENDING } from "./holds.js";
-import { liveJournal } from "./journal.js";
+import { liveJournals } from "./journal.js";
 import { type LandedChain, landedChain } from "./ledger.js";
 import {
   type OwnJournalDisposition,
@@ -39,7 +39,7 @@ import {
   rowsOf,
 } from "./store.js";
 
-/** One step of the target: a processed row, or the live own block. */
+/** One step of the target: a processed row, or a live child. */
 export type TargetStep = Readonly<{
   headerHash: string;
   utxosRoot: string;
@@ -62,11 +62,11 @@ export type RebaseTarget = Readonly<{
   };
   /** The remaining landed chain, starting at the applied prefix if any. */
   landed: LandedChain<LandedBlockRow>;
-  /** The processed chain then the live own block, in order. */
+  /** The processed chain then the live children, in order. */
   steps: readonly TargetStep[];
   /** The processed tip `T`. */
   tip: HeaderRoot;
-  live: (OwnJournal & { headerHash: string }) | undefined;
+  live: readonly (OwnJournal & { headerHash: string })[];
   /** The dead own journals, and those the rebase disposes of. */
   journals: OwnJournalDisposition;
 }>;
@@ -101,9 +101,9 @@ export type NativeRootDrift = Readonly<{
   targetRoot: string;
 }>;
 
-/** The root the target ends at: the live own block's, or the processed tip's. */
+/** The root the target ends at: the last live child's, or the processed tip's. */
 export const targetRoot = ({ tip, live }: Pick<RebaseTarget, "tip" | "live">) =>
-  live?.expectedUtxosRoot ?? tip.utxosRoot;
+  live.at(-1)?.expectedUtxosRoot ?? tip.utxosRoot;
 
 /**
  * Where the native MPF's durable root stands against the target's end
@@ -142,7 +142,7 @@ const NOT_DUE: Extract<RebasePlan, { kind: "none" }> = { kind: "none" };
 
 /**
  * Where the target over `rows` and their landed chain `landed` ends: the
- * processed tip and the live own block on it, or why it cannot run.
+ * processed tip and the live append on it, or why it cannot run.
  */
 const placeOn = (
   rows: readonly LandedBlockHead[],
@@ -164,19 +164,25 @@ const placeOn = (
     const disposed = new Set(
       journals.dispose.map((disposal) => disposal.headerHash),
     );
-    const live = yield* liveJournal(journals.dead);
-    if (
-      live !== undefined &&
-      (live.baseTailHeaderHash !== tip.headerHash ||
-        live.baseUtxosRoot !== tip.utxosRoot)
-    )
-      return {
-        kind: "blocked",
-        detail: `awaiting own journal resolution: live own block ${live.headerHash} is built on ${live.baseTailHeaderHash}, the processed landed tip is ${tip.headerHash}`,
-      } satisfies RebasePlan;
+    const live = yield* liveJournals(journals.dead);
+    let parent = tip;
+    for (const child of live) {
+      if (
+        child.baseTailHeaderHash !== parent.headerHash ||
+        child.baseUtxosRoot !== parent.utxosRoot
+      )
+        return {
+          kind: "blocked",
+          detail: `awaiting own journal resolution: live own block ${child.headerHash} is built on ${child.baseTailHeaderHash}, expected parent ${parent.headerHash}`,
+        } satisfies RebasePlan;
+      parent = {
+        headerHash: child.headerHash,
+        utxosRoot: child.expectedUtxosRoot,
+      };
+    }
     const held = new Set([
       ...onChain,
-      ...(live === undefined ? [] : [live.headerHash]),
+      ...live.map((child) => child.headerHash),
       ...disposed,
       ...(yield* retrieveMergeLinks).keys(),
     ]);
@@ -209,13 +215,13 @@ const targetOn = (
       produced: row.produced,
       row,
     }));
-    if (live !== undefined)
+    for (const child of live)
       steps.push({
-        headerHash: live.headerHash,
-        utxosRoot: live.expectedUtxosRoot,
+        headerHash: child.headerHash,
+        utxosRoot: child.expectedUtxosRoot,
         kind: "live",
-        spent: live.spent,
-        produced: live.produced,
+        spent: child.spent,
+        produced: child.produced,
       });
     return {
       rows,

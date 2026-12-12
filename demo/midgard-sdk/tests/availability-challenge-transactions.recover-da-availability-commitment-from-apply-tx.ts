@@ -3,7 +3,10 @@ import "./availability-challenge-transactions.timeout-output-arithmetic.js";
 import { CML, Data } from "@lucid-evolution/lucid";
 import { describe, expect, it } from "vitest";
 
-import { daAvailabilityCommitmentHash } from "../src/availability-challenge.js";
+import {
+  buildDaAvailabilityCommitment,
+  daAvailabilityCommitmentHash,
+} from "../src/availability-challenge.js";
 import {
   DaAvailabilityTransactionError,
   type DaAvailabilityTransactionErrorReason,
@@ -24,6 +27,31 @@ describe("recoverDaAvailabilityCommitmentFromCommitTx", () => {
     CML.TransactionInput.new(CML.TransactionHash.from_hex(txHash), index);
   const plain = () =>
     CML.TransactionOutput.new(address, CML.Value.from_coin(2_000_000n));
+
+  const siblings = ["33", "44", "55"].map((byte) =>
+    buildDaAvailabilityCommitment({
+      deploymentIdentity: commitment.deployment_identity,
+      headerHash: byte.repeat(28),
+      payload: Uint8Array.of(42),
+      responseGeometry: commitment.response_geometry,
+    }),
+  );
+
+  const proof = (
+    child: typeof commitment,
+    headerHash = child.header_hash,
+    daCommitmentHex = daAvailabilityCommitmentHash(child),
+  ) =>
+    Data.from(
+      encodeCommitteeDaVerifierRedeemer({
+        headerHash,
+        daCommitmentHex,
+        availabilityCommitment: child,
+        daParamsRefInputIndex: 0,
+        poolRefInputIndex: 1,
+        signaturesHex: `00${"aa".repeat(64)}`,
+      }),
+    );
 
   const buildCommitTx = (options: {
     readonly includeWithdrawal?: boolean;
@@ -57,16 +85,7 @@ describe("recoverDaAvailabilityCommitmentFromCommitTx", () => {
       body.set_withdrawals(withdrawals);
     }
     const witnesses = CML.TransactionWitnessSet.new();
-    const redeemerHex =
-      options.redeemerDataHex ??
-      encodeCommitteeDaVerifierRedeemer({
-        headerHash: HEADER,
-        daCommitmentHex: commitmentHash,
-        availabilityCommitment: commitment,
-        daParamsRefInputIndex: 0,
-        poolRefInputIndex: 1,
-        signaturesHex: `00${"aa".repeat(64)}`,
-      });
+    const redeemerHex = options.redeemerDataHex ?? Data.to([proof(commitment)]);
     const legacy = CML.LegacyRedeemerList.new();
     if (options.otherVerifierBefore) {
       legacy.add(
@@ -110,67 +129,84 @@ describe("recoverDaAvailabilityCommitmentFromCommitTx", () => {
     expect((caught as DaAvailabilityTransactionError).reason).toBe(reason);
   };
 
-  it("recovers CommitmentV1 from the commit tx da_verifier withdraw-zero redeemer", async () => {
-    const commitTx = buildCommitTx({ otherVerifierBefore: true });
-    const recovered = await recoverDaAvailabilityCommitmentFromCommitTx({
-      commitTxHash: commitTx.hash,
+  const recover = (
+    tx: ReturnType<typeof buildCommitTx>,
+    headerHash = HEADER,
+    expectedCommitmentHash = commitmentHash,
+  ) =>
+    recoverDaAvailabilityCommitmentFromCommitTx({
+      commitTxHash: tx.hash,
       daVerifierScriptHash: DA_VERIFIER_HASH,
       fetchTransactionCbor: async (hash) =>
-        hash === commitTx.hash ? commitTx.cbor : undefined,
-      expectedCommitmentHash: commitmentHash,
-      expectedHeaderHash: HEADER,
+        hash === tx.hash ? tx.cbor : undefined,
+      expectedHeaderHash: headerHash,
+      expectedCommitmentHash,
     });
-    expect(recovered.commitmentHash).toBe(commitmentHash);
-    expect(recovered.headerHash).toBe(HEADER);
-    expect(recovered.commitTxHash).toBe(commitTx.hash);
-    expect(daAvailabilityCommitmentHash(recovered.commitment)).toBe(
-      commitmentHash,
+
+  it.each([
+    { children: [commitment] },
+    { children: [...siblings, commitment] },
+  ])(
+    "recovers every child of a $children.length-node append by header and commitment hash",
+    async ({ children }) => {
+      const tx = buildCommitTx({
+        otherVerifierBefore: true,
+        redeemerDataHex: Data.to(children.map((child) => proof(child))),
+      });
+      for (const child of children) {
+        const hash = daAvailabilityCommitmentHash(child);
+        expect(await recover(tx, child.header_hash, hash)).toEqual({
+          commitment: child,
+          commitmentHash: hash,
+          headerHash: child.header_hash,
+          commitTxHash: tx.hash,
+        });
+      }
+    },
+  );
+
+  it("refuses a sibling's commitment hash for the requested header", async () => {
+    const sibling = siblings[0]!;
+    const tx = buildCommitTx({
+      redeemerDataHex: Data.to([proof(sibling), proof(commitment)]),
+    });
+    await rejects(
+      recover(tx, HEADER, daAvailabilityCommitmentHash(sibling)),
+      "commitment-hash-mismatch",
     );
   });
 
-  it("refuses a commitment hash mismatch", async () => {
-    const commitTx = buildCommitTx({});
+  it("refuses an entry whose advertised hash differs from its preimage", async () => {
+    const tx = buildCommitTx({
+      redeemerDataHex: Data.to([proof(commitment, HEADER, "45".repeat(32))]),
+    });
+    await rejects(recover(tx), "commitment-hash-mismatch");
+  });
+
+  it.each([
+    ["a missing header", Data.to([proof(siblings[0]!)])],
+    ["a duplicate header", Data.to([proof(commitment), proof(commitment)])],
+    ["a swapped commitment preimage", Data.to([proof(siblings[0]!, HEADER)])],
+    ["a single unwrapped proof", Data.to(proof(commitment))],
+  ])("refuses %s", async (_, redeemerDataHex) => {
     await rejects(
-      recoverDaAvailabilityCommitmentFromCommitTx({
-        commitTxHash: commitTx.hash,
-        daVerifierScriptHash: DA_VERIFIER_HASH,
-        fetchTransactionCbor: async () => commitTx.cbor,
-        expectedCommitmentHash: "45".repeat(32),
-      }),
-      "commitment-hash-mismatch",
+      recover(buildCommitTx({ redeemerDataHex })),
+      "apply-commitment-unrecoverable",
     );
   });
 
   it("refuses a commit tx missing the da_verifier withdrawal or with nonzero coin", async () => {
     const missing = buildCommitTx({ includeWithdrawal: false });
-    await rejects(
-      recoverDaAvailabilityCommitmentFromCommitTx({
-        commitTxHash: missing.hash,
-        daVerifierScriptHash: DA_VERIFIER_HASH,
-        fetchTransactionCbor: async () => missing.cbor,
-      }),
-      "apply-commitment-unrecoverable",
-    );
+    await rejects(recover(missing), "apply-commitment-unrecoverable");
     const nonzero = buildCommitTx({ withdrawalCoin: 1n });
-    await rejects(
-      recoverDaAvailabilityCommitmentFromCommitTx({
-        commitTxHash: nonzero.hash,
-        daVerifierScriptHash: DA_VERIFIER_HASH,
-        fetchTransactionCbor: async () => nonzero.cbor,
-      }),
-      "apply-commitment-unrecoverable",
-    );
+    await rejects(recover(nonzero), "apply-commitment-unrecoverable");
   });
 
   it("refuses fetched bytes that do not hash to the requested commit tx", async () => {
     const commitTx = buildCommitTx({});
     const otherTx = buildCommitTx({ otherVerifierBefore: true });
     await rejects(
-      recoverDaAvailabilityCommitmentFromCommitTx({
-        commitTxHash: commitTx.hash,
-        daVerifierScriptHash: DA_VERIFIER_HASH,
-        fetchTransactionCbor: async () => otherTx.cbor,
-      }),
+      recover({ hash: commitTx.hash, cbor: otherTx.cbor }),
       "apply-commitment-unrecoverable",
     );
   });

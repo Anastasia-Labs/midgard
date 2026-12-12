@@ -37,6 +37,7 @@ const target = {
     chain: [],
   },
   steps: [],
+  live: [],
   tip: { headerHash: "aa".repeat(28), utxosRoot: FRONTIER },
 } as unknown as RebaseTarget;
 

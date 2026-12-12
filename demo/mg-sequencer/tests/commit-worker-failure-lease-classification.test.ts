@@ -143,7 +143,6 @@ import {
   baseCommitArgs,
   commitPaths,
   HEADER_HASH,
-  NEW_HEADER,
   SUBMIT_FAILURES,
   TAIL_TX_HASH,
 } from "./commit-worker-failure-lease-classification.fixture.js";
@@ -314,9 +313,15 @@ describe("commit submission journals before it signs and submits", () => {
     vi.mocked(buildUnsignedCommitTx).mockReturnValue(
       Effect.succeed({
         preparedTxHash: "22".repeat(32),
-        newHeaderHash: HEADER_HASH,
-        newHeader: NEW_HEADER,
-        newHeaderCbor: Buffer.from("header"),
+        blocks: [
+          {
+            outputIndex: 0,
+            headerHash: HEADER_HASH,
+            headerCbor: Buffer.from("header"),
+            nodeDatumCbor: "d87980",
+          },
+        ],
+        blockTimeMs: baseCommitArgs.endTime.getTime(),
         blockEndTimeMs: baseCommitArgs.endTime.getTime(),
         txValidFromMs: 0,
         txValidToMs: 1,
@@ -374,9 +379,15 @@ describe("both commit paths classify a submit failure the same way", () => {
     vi.mocked(buildUnsignedCommitTx).mockReturnValue(
       Effect.succeed({
         preparedTxHash: TAIL_TX_HASH,
-        newHeaderHash: HEADER_HASH,
-        newHeader: NEW_HEADER,
-        newHeaderCbor: Buffer.from("header"),
+        blocks: [
+          {
+            outputIndex: 0,
+            headerHash: HEADER_HASH,
+            headerCbor: Buffer.from("header"),
+            nodeDatumCbor: "d87980",
+          },
+        ],
+        blockTimeMs: baseCommitArgs.endTime.getTime(),
         blockEndTimeMs: baseCommitArgs.endTime.getTime(),
         txValidFromMs: 0,
         txValidToMs: 1,

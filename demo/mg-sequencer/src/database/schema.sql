@@ -460,6 +460,7 @@ CREATE TABLE public.pending_block_finalization_withdrawals (
 
 CREATE TABLE public.pending_block_finalizations (
     header_hash bytea NOT NULL,
+    append_index smallint DEFAULT 0 NOT NULL,
     prepared_tx_hash bytea,
     intended_tx_hash bytea,
     block_end_time timestamp with time zone NOT NULL,
@@ -508,6 +509,7 @@ CREATE TABLE public.pending_block_finalizations (
     commit_anchor_height bigint,
     commit_anchor_slot bigint,
     block_time timestamp with time zone NOT NULL,
+    CONSTRAINT pending_block_finalizations_append_index_check CHECK (((append_index >= 0) AND (append_index <= 3))),
     CONSTRAINT pending_block_finalizations_base_tail_header_hash_check CHECK ((octet_length(base_tail_header_hash) = 28)),
     CONSTRAINT pending_block_finalizations_block_time_covers_end CHECK ((block_end_time <= block_time)),
     CONSTRAINT pending_block_finalizations_commit_anchor_hash_length CHECK (((commit_anchor_hash IS NULL) OR (octet_length(commit_anchor_hash) = 32))),
@@ -820,6 +822,8 @@ CREATE INDEX idx_withdrawal_utxos_status_inclusion_time_event_id ON public.withd
 CREATE UNIQUE INDEX uniq_mempool_ledger_source_event_id ON public.mempool_ledger USING btree (source_event_id) WHERE (source_event_id IS NOT NULL);
 
 CREATE UNIQUE INDEX uniq_node_landed_blocks_processed_parent ON public.node_landed_blocks USING btree (parent_header_hash) WHERE (state = 'processed'::text);
+
+CREATE UNIQUE INDEX uniq_pending_block_finalizations_append_index ON public.pending_block_finalizations USING btree (prepared_tx_hash, append_index);
 
 CREATE UNIQUE INDEX uniq_state_queue_mutation_leases_active_scope ON public.state_queue_mutation_leases USING btree (scope) WHERE (status = 'active'::text);
 

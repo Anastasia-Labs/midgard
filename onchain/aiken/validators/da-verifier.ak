@@ -1,4 +1,5 @@
 use aiken/builtin
+use aiken/collection/list
 use aiken/crypto.{VerificationKeyHash, blake2b_256, verify_ed25519_signature}
 use aiken/primitive/bytearray
 use cardano/address.{Credential, Script}
@@ -99,52 +100,61 @@ validator committee(
   availability_parameters: availability.ParametersV1,
 ) {
   withdraw(
-    redeemer: DaVerifierRedeemer,
+    proofs: List<DaVerifierRedeemer>,
     _credential: Credential,
     tx: Transaction,
   ) {
-    let DaVerifierRedeemer { header_hash, da_commitment, proof } = redeemer
-    expect
-        CommitteeDaProof {
-          availability_commitment,
-          da_params_ref_input_index,
-          pool_ref_input_index,
-          signatures,
-        }: CommitteeDaProof
-      = proof
-    expect availability_commitment.deployment_identity == hub_oracle_policy_id
-    expect availability_commitment.header_hash == header_hash
-    expect
-      availability.commitment_is_canonical_v1(
-        availability_commitment,
-        availability_parameters,
-      )
-    expect
-      availability.commitment_hash_v1(availability_commitment) == da_commitment
+    proofs != [] && list.all(
+      proofs,
+      fn(redeemer) {
+        let DaVerifierRedeemer { header_hash, da_commitment, proof } = redeemer
+        expect
+            CommitteeDaProof {
+              availability_commitment,
+              da_params_ref_input_index,
+              pool_ref_input_index,
+              signatures,
+            }: CommitteeDaProof
+          = proof
+        expect
+          availability_commitment.deployment_identity == hub_oracle_policy_id
+        expect availability_commitment.header_hash == header_hash
+        expect
+          availability.commitment_is_canonical_v1(
+            availability_commitment,
+            availability_parameters,
+          )
+        expect
+          availability.commitment_hash_v1(availability_commitment) == da_commitment
 
-    let params: DaParamsDatum = get_da_params(
-      tx.reference_inputs,
-      da_params_policy_id,
-      da_params_ref_input_index,
-    )
-    let signatures_len = bytearray.length(signatures)
-    expect signatures_len > 0
-    expect signatures_len >= params.da_threshold * signature_witness_byte_count
-    let message = availability.attestation_message_v1(availability_commitment)
-    expect
-      verify_strictly_ascending_signatures(
-        signatures,
-        message,
-        params.committee,
-        0,
-        0,
-        signatures_len,
-      )
-    validate_bonded_da_pool_reference(
-      tx.reference_inputs,
-      da_bond_pool_policy_id,
-      pool_ref_input_index,
-      availability_parameters,
+        let params: DaParamsDatum = get_da_params(
+          tx.reference_inputs,
+          da_params_policy_id,
+          da_params_ref_input_index,
+        )
+        let signatures_len = bytearray.length(signatures)
+        expect signatures_len > 0
+        expect
+          signatures_len >= params.da_threshold * signature_witness_byte_count
+        let message = availability.attestation_message_v1(
+          availability_commitment,
+        )
+        expect
+          verify_strictly_ascending_signatures(
+            signatures,
+            message,
+            params.committee,
+            0,
+            0,
+            signatures_len,
+          )
+        validate_bonded_da_pool_reference(
+          tx.reference_inputs,
+          da_bond_pool_policy_id,
+          pool_ref_input_index,
+          availability_parameters,
+        )
+      },
     )
   }
 
@@ -162,14 +172,21 @@ validator committee(
 /// state-queue changes.
 validator celestia(celestia_authority: VerificationKeyHash) {
   withdraw(
-    redeemer: DaVerifierRedeemer,
+    proofs: List<DaVerifierRedeemer>,
     _credential: Credential,
     tx: Transaction,
   ) {
     and {
-      bytearray.length(redeemer.header_hash) == 28,
-      celestia_commitment_is_valid(redeemer.da_commitment),
+      proofs != [],
       celestia_authority |> utils.has_signed(tx.extra_signatories),
+      list.all(
+        proofs,
+        fn(redeemer) {
+          bytearray.length(redeemer.header_hash) == 28 && celestia_commitment_is_valid(
+            redeemer.da_commitment,
+          )
+        },
+      ),
     }
   }
 
@@ -197,11 +214,13 @@ test celestia_verifier_accepts_valid_40b_commitment_signed_by_authority() {
   let empty_proof: Data = 0
   celestia.withdraw(
     sample_celestia_authority,
-    DaVerifierRedeemer {
-      header_hash: #"11111111111111111111111111111111111111111111111111111111",
-      da_commitment: #"0000000000000042bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
-      proof: empty_proof,
-    },
+    [
+      DaVerifierRedeemer {
+        header_hash: #"11111111111111111111111111111111111111111111111111111111",
+        da_commitment: #"0000000000000042bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        proof: empty_proof,
+      },
+    ],
     test_cred,
     celestia_tx_with_signers([sample_celestia_authority]),
   )
@@ -211,11 +230,13 @@ test celestia_verifier_rejects_missing_authority_signer() {
   let empty_proof: Data = 0
   !celestia.withdraw(
     sample_celestia_authority,
-    DaVerifierRedeemer {
-      header_hash: #"11111111111111111111111111111111111111111111111111111111",
-      da_commitment: #"0000000000000042bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
-      proof: empty_proof,
-    },
+    [
+      DaVerifierRedeemer {
+        header_hash: #"11111111111111111111111111111111111111111111111111111111",
+        da_commitment: #"0000000000000042bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        proof: empty_proof,
+      },
+    ],
     test_cred,
     placeholder,
   )
@@ -225,11 +246,13 @@ test celestia_verifier_rejects_wrong_authority_signer() {
   let empty_proof: Data = 0
   !celestia.withdraw(
     sample_celestia_authority,
-    DaVerifierRedeemer {
-      header_hash: #"11111111111111111111111111111111111111111111111111111111",
-      da_commitment: #"0000000000000042bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
-      proof: empty_proof,
-    },
+    [
+      DaVerifierRedeemer {
+        header_hash: #"11111111111111111111111111111111111111111111111111111111",
+        da_commitment: #"0000000000000042bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        proof: empty_proof,
+      },
+    ],
     test_cred,
     celestia_tx_with_signers([other_celestia_authority]),
   )
@@ -239,11 +262,13 @@ test celestia_verifier_rejects_zero_height() {
   let empty_proof: Data = 0
   !celestia.withdraw(
     sample_celestia_authority,
-    DaVerifierRedeemer {
-      header_hash: #"11111111111111111111111111111111111111111111111111111111",
-      da_commitment: #"0000000000000000bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
-      proof: empty_proof,
-    },
+    [
+      DaVerifierRedeemer {
+        header_hash: #"11111111111111111111111111111111111111111111111111111111",
+        da_commitment: #"0000000000000000bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        proof: empty_proof,
+      },
+    ],
     test_cred,
     celestia_tx_with_signers([sample_celestia_authority]),
   )
@@ -253,11 +278,13 @@ test celestia_verifier_rejects_short_commitment() {
   let empty_proof: Data = 0
   !celestia.withdraw(
     sample_celestia_authority,
-    DaVerifierRedeemer {
-      header_hash: #"11111111111111111111111111111111111111111111111111111111",
-      da_commitment: #"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
-      proof: empty_proof,
-    },
+    [
+      DaVerifierRedeemer {
+        header_hash: #"11111111111111111111111111111111111111111111111111111111",
+        da_commitment: #"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        proof: empty_proof,
+      },
+    ],
     test_cred,
     celestia_tx_with_signers([sample_celestia_authority]),
   )
@@ -267,11 +294,13 @@ test celestia_verifier_rejects_short_header_hash() {
   let empty_proof: Data = 0
   !celestia.withdraw(
     sample_celestia_authority,
-    DaVerifierRedeemer {
-      header_hash: #"1111",
-      da_commitment: #"0000000000000042bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
-      proof: empty_proof,
-    },
+    [
+      DaVerifierRedeemer {
+        header_hash: #"1111",
+        da_commitment: #"0000000000000042bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        proof: empty_proof,
+      },
+    ],
     test_cred,
     celestia_tx_with_signers([sample_celestia_authority]),
   )
@@ -442,7 +471,7 @@ fn run_committee_withdraw(
     sample_hub_policy,
     sample_pool_policy,
     sample_committee_availability_params(),
-    redeemer,
+    [redeemer],
     test_cred,
     tx,
   )
@@ -690,11 +719,13 @@ test committee_verifier_rejects_a_partial_committee_key() fail {
     sample_hub_policy,
     sample_pool_policy,
     sample_committee_availability_params(),
-    DaVerifierRedeemer {
-      header_hash: sample_header_hash,
-      da_commitment: availability.commitment_hash_v1(commitment),
-      proof,
-    },
+    [
+      DaVerifierRedeemer {
+        header_hash: sample_header_hash,
+        da_commitment: availability.commitment_hash_v1(commitment),
+        proof,
+      },
+    ],
     test_cred,
     tx,
   )

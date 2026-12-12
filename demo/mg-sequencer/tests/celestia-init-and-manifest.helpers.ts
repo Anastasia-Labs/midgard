@@ -324,11 +324,6 @@ export const buildCelestiaCommitFixtureArgs = async (params: {
       lucid,
       contracts,
       latestBlock: latestAfterInit,
-      updatedNodeDatum: {
-        ...latestAfterInit.datum,
-        next: { Key: { key: newHeaderHash } },
-      },
-      newHeader,
       validFrom,
       validTo,
       witness: {

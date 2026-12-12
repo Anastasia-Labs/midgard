@@ -54,10 +54,11 @@ export const buildNativeTransitionTraceResult = ({
       });
     const validationMs = performance.now() - validationStartedAt;
     const eventLogEncodeStartedAt = performance.now();
+    const baseRoot = nativeMpf.parent?.root ?? nativeMpf.handle.baseRoot;
     const eventLog = yield* Effect.try({
       try: () =>
         encodeNativeMpfEventLog(
-          nativeMpf.handle.baseRoot,
+          baseRoot,
           sourceEvents.map((sourceEvent) => sourceEvent.ledgerOps),
         ),
       catch: (cause) => MpfError.rootBuild("Architecture G event log", cause),
@@ -65,7 +66,10 @@ export const buildNativeTransitionTraceResult = ({
     const eventLogEncodeMs = performance.now() - eventLogEncodeStartedAt;
     const ownerApplyStartedAt = performance.now();
     const applied = yield* Effect.tryPromise({
-      try: () => nativeMpf.client.applyEvents(nativeMpf.handle, eventLog),
+      try: () =>
+        nativeMpf.parent === undefined
+          ? nativeMpf.client.applyEvents(nativeMpf.handle, eventLog)
+          : nativeMpf.client.applyIncremental!(nativeMpf.handle, eventLog),
       catch: (cause) =>
         MpfError.rootBuild("Architecture G native owner", cause),
     });
@@ -85,7 +89,7 @@ export const buildNativeTransitionTraceResult = ({
     nativeMpf.eventRoots = applied.eventRoots;
     nativeMpf.candidateRoot = applied.candidateRoot;
 
-    let runningUtxosRoot = nativeMpf.handle.baseRoot;
+    let runningUtxosRoot = baseRoot;
     let runningFees = 0n;
     const transitionTraceMembers: RetainedTransitionTraceMember[] = [];
     const eventToStepMembers: RetainedEventToStepMember[] = [];

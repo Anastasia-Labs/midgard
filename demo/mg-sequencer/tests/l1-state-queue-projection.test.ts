@@ -4,6 +4,7 @@ import * as SDKStateQueue from "@al-ft/midgard-sdk/state-queue";
 import { afterAll, afterEach, describe, expect, it } from "vitest";
 
 import { stateQueueTrackedSet } from "../src/l1-state-queue/config.js";
+import { tryIncrementalHealthIn } from "../src/l1-state-queue/derive.health.js";
 import {
   landedStateQueueIn,
   readStateQueueBoundaryIn,
@@ -44,6 +45,45 @@ describe.each(["sqlite", "postgres"] as const)(
   "O(1)/O(Δ) state-queue projection (%s)",
   (dialect) => {
     const open = storeOpener(dialect, databases);
+
+    it("indexes the four new children without walking the prior chain", async () => {
+      const store = await open([stateQueueProjection(SIM_QUEUE_CONFIG)], 10);
+      opened.push(store);
+      const node = (nodeKey: string, nextKey: string | null) => ({
+        kind: "node" as const,
+        nodeKey,
+        nextKey,
+      });
+      const before = {
+        healthy: true,
+        reason: null,
+        detail: null,
+        nodeCount: 1,
+        policyOutputCount: 2,
+      };
+      const tail = node("a", null);
+      const children = [
+        node("b", "c"),
+        node("c", "d"),
+        node("d", "e"),
+        node("e", null),
+      ];
+      const append = (first: string) =>
+        store.transaction("read", (tx) =>
+          tryIncrementalHealthIn(
+            tx,
+            before,
+            [tail],
+            [...children, node("a", first)],
+          ),
+        );
+      expect(await append("b")).toEqual({
+        ...before,
+        nodeCount: 5,
+        policyOutputCount: 6,
+      });
+      expect(await append("c")).toBeNull();
+    });
 
     it("tracks incremental append, update, merge, middle removal, cursor pagination, and rollbacks", async () => {
       const store = await open([stateQueueProjection(SIM_QUEUE_CONFIG)], 10);

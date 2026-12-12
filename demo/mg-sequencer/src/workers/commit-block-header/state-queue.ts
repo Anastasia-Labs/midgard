@@ -1,6 +1,7 @@
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKStateQueue from "@al-ft/midgard-sdk/state-queue";
 import type { SqlClient } from "@effect/sql";
+import type { LucidEvolution } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 
 import {
@@ -8,6 +9,7 @@ import {
   requireLandedStateQueueBoundary,
   stateQueueContractOf,
 } from "../../services/landed-state-queue.js";
+import type { CommitBlock } from "./build-unsigned-tx.types.js";
 
 // The sibling SDK is built in its own TypeScript program, so its exported
 // `Effect` values can carry a distinct branded generator identity during DTS
@@ -74,6 +76,66 @@ export const updateLatestBlocksDatumAndGetTheNewHeaderLocal = (
       validationContext,
     ),
   );
+
+/** Each proof covers the final header, including its immediate parent hash. */
+export const prepareCommitBlocks = <E, R>(
+  lucid: LucidEvolution,
+  firstHeader: SDK.Header,
+  candidates: readonly CommitBlock<E, R>[],
+  blockEndTimeMs: number,
+  blockTimeMs: number,
+) =>
+  Effect.gen(function* () {
+    const blocks: { header: SDK.Header; daCommitProof: SDK.DaCommitProof }[] =
+      [];
+    let header = firstHeader;
+    let newHeaderHash = yield* hashBlockHeaderLocal(header);
+    const references = new Map<
+      string,
+      { txHash: string; outputIndex: number }
+    >();
+    const signers = new Set<string>();
+    for (const [index, candidate] of candidates.entries()) {
+      if (index !== 0) {
+        header = {
+          ...header,
+          ...candidate.transitionCommitments,
+          prevHeaderHash: newHeaderHash,
+          prevUtxosRoot: header.utxosRoot,
+          startTime: header.endTime,
+          utxosRoot: candidate.utxosRoot,
+          transactionsRoot: candidate.txsRoot,
+          depositsRoot: candidate.depositsRoot,
+          withdrawalsRoot: candidate.withdrawalsRoot,
+          totalFees: candidate.totalFees,
+        };
+        newHeaderHash = yield* hashBlockHeaderLocal(header);
+      }
+      const { daCommitProof } = yield* candidate.prepareDaCommitProof({
+        headerHash: newHeaderHash,
+        header,
+        blockEndTimeMs,
+        blockTimeMs,
+      });
+      blocks.push({ header, daCommitProof });
+      for (const ref of daCommitProof.extraRefInputs)
+        references.set(`${ref.txHash}#${ref.outputIndex.toString()}`, ref);
+      for (const signer of daCommitProof.extraRequiredSigners ?? [])
+        signers.add(signer);
+    }
+    const daVerifierExtraRefInputs =
+      references.size === 0
+        ? []
+        : yield* Effect.tryPromise({
+            try: () => lucid.utxosByOutRef([...references.values()]),
+            catch: (cause) =>
+              new SDK.LucidError({
+                message: "Failed to resolve DA verifier extra reference inputs",
+                cause,
+              }),
+          });
+    return { blocks, daVerifierExtraRefInputs, signers };
+  });
 
 export const getLatestBlockDatumEndTime = (
   latestBlocksDatum: SDK.LinkedListNodeView,

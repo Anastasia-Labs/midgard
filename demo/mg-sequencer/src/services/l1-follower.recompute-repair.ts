@@ -11,6 +11,7 @@
  * keys and the deposits whose working-ledger row the ingestion restored.
  * Any other repair names none, and the cache reloads in full.
  */
+import { MAX_COMMIT_BLOCKS } from "@al-ft/midgard-sdk/core";
 import { SqlClient } from "@effect/sql";
 import type { Network } from "@lucid-evolution/lucid";
 import { Effect, Ref } from "effect";
@@ -27,6 +28,7 @@ import {
   PendingBlockFinalizationsDB,
 } from "../database/index.js";
 import { txsTableName } from "../database/pendingBlockFinalizations.columns.js";
+import { byteaArray } from "../database/utils/statement-size.js";
 import type { EventRefusal, IngestionPlan } from "../l1-events/driver.js";
 import { stampOwnLanding } from "../landed-blocks/own-blocks.js";
 import { rebaseSql } from "../landed-blocks/rebase.js";
@@ -166,29 +168,36 @@ const isCleanOwnStep = (step: {
   (step.txIds.length > 0 ||
     (step.spent.length === 0 && step.produced.length === 0));
 
-const singleCleanOwnTip = (target: RebaseHeads) => {
+const cleanOwnTail = (target: RebaseHeads) => {
   if (
     target.rows.some((row) => row.state === "removed") ||
     target.journals.dispose.length > 0
   )
     return undefined;
-  const unapplied = target.landed.chain.filter((row) => !row.applied);
-  if (unapplied.length !== 1) return undefined;
-  const block = unapplied[0]!;
-  if (block.kind !== "own" || target.tip.headerHash !== block.headerHash)
+  const start = target.landed.chain.findIndex((row) => !row.applied);
+  if (start < 0 || target.landed.chain.length - start > MAX_COMMIT_BLOCKS)
     return undefined;
-  const live = target.live;
-  // `placeOn` already guarantees `live` chains directly off `block` (`tip`)
-  // and `liveJournalSql` guarantees `live` is unlanded (distinct from `block`).
-  if (live !== undefined && !isCleanOwnStep(live)) return undefined;
-  return { block, live };
+  const blocks = target.landed.chain.slice(start);
+  if (
+    blocks.some((row) => row.kind !== "own" || row.applied) ||
+    blocks.at(-1)?.headerHash !== target.tip.headerHash ||
+    !target.live.every(isCleanOwnStep)
+  )
+    return undefined;
+  // placeOn checks each live parent and root starting at this tip.
+  return {
+    landed: blocks.map((row) => row.headerHash),
+    live: target.live.map((row) => row.headerHash),
+  };
 };
 
+const sameHeaders = (a: readonly string[], b: readonly string[]) =>
+  a.length === b.length && a.every((header, index) => b[index] === header);
+
 /**
- * Applies a sole unapplied tip own block (optionally with one clean signed
- * pipelined `live` own child commit already promoted directly on top of it)
- * without retiring the validation cache or bumping the write-gate epoch.
- * Any miss or error falls back cleanly to full recompute.
+ * Apply a contiguous tail of clean own blocks, optionally followed by an
+ * already promoted signed append, without retiring the validation cache or
+ * bumping the write-gate epoch. Every miss falls back to full recompute.
  */
 export const tryCleanOwnBlockFastPath = (input: {
   readonly prepared: boolean;
@@ -208,18 +217,14 @@ export const tryCleanOwnBlockFastPath = (input: {
       gate.epoch !== local.epoch
     )
       return FALLBACK;
-    const tip = singleCleanOwnTip(target);
+    const tip = cleanOwnTail(target);
     if (tip === undefined) return FALLBACK;
-    const { block, live } = tip;
     const owner = yield* Ref.get(globals.NATIVE_MPF_OWNER);
     if (owner === undefined) return FALLBACK;
     const expectedRoot = targetRoot(target);
     if (owner.currentDurableRoot() !== expectedRoot) return FALLBACK;
     const read = yield* Effect.tryPromise(() => input.planCurrent());
     if (read.kind === "none") return FALLBACK;
-    const headerBuf = Buffer.from(block.headerHash, "hex");
-    const liveHeaderBuf =
-      live === undefined ? null : Buffer.from(live.headerHash, "hex");
     return yield* withDriverView(read.plan.view)(
       withFollowerWrite(
         Effect.gen(function* () {
@@ -228,11 +233,11 @@ export const tryCleanOwnBlockFastPath = (input: {
           const txPlan = yield* rebasePlan();
           if (txPlan.kind !== "ready") return FALLBACK;
           const txJournals = txPlan.target.journals;
-          const txTip = singleCleanOwnTip(txPlan.target);
+          const txTip = cleanOwnTail(txPlan.target);
           if (
             txTip === undefined ||
-            txTip.block.headerHash !== block.headerHash ||
-            txTip.live?.headerHash !== live?.headerHash
+            !sameHeaders(txTip.landed, tip.landed) ||
+            !sameHeaders(txTip.live, tip.live)
           )
             return FALLBACK;
           const txTargetRoot = targetRoot(txPlan.target);
@@ -244,8 +249,17 @@ export const tryCleanOwnBlockFastPath = (input: {
           if ((yield* countOrphansAwaitingRecovery(txJournals.dead)) > 0)
             return FALLBACK;
           const sql = yield* SqlClient.SqlClient;
-          // Keep membership in SQL. A clean landing can skip traced rejection
-          // cleanup only if no cause edge involves any of the block's members.
+          const headers = (hashes: readonly string[]) =>
+            byteaArray(
+              sql,
+              hashes.map((hash) => Buffer.from(hash, "hex")),
+            );
+          const landed = headers(tip.landed);
+          const live = headers(tip.live);
+          const all = headers([...tip.landed, ...tip.live]);
+          // Require each member under its own header and one occurrence
+          // across all children. Only live members may still be unmarked.
+          // A cause edge touching any landed member requires full cleanup.
           const [checkRow] = yield* sql<{
             readonly covered: boolean;
             readonly live_signed: boolean;
@@ -255,72 +269,52 @@ export const tryCleanOwnBlockFastPath = (input: {
           }>`
             WITH
               block_ids AS (
-                SELECT DISTINCT tx_id FROM node_landed_transactions WHERE header_hash = ${headerBuf}
+                SELECT DISTINCT header_hash, tx_id FROM node_landed_transactions
+                WHERE header_hash = ANY(${landed}::bytea[])
               ),
-              clean_block AS (
-                SELECT 1 FROM node_landed_blocks
-                WHERE header_hash = ${headerBuf}
+              clean_blocks AS (
+                SELECT 1 FROM node_landed_blocks b
+                WHERE b.header_hash = ANY(${landed}::bytea[])
                   AND cardinality(deposit_ids) = 0 AND cardinality(forced_ids) = 0
                   AND withdrawals = '[]'::jsonb
-                  AND (EXISTS (SELECT 1 FROM block_ids)
+                  AND (EXISTS (SELECT 1 FROM block_ids t WHERE t.header_hash = b.header_hash)
                     OR (cardinality(spent) = 0 AND NOT EXISTS (
-                      SELECT 1 FROM node_landed_outputs WHERE header_hash = ${headerBuf}
+                      SELECT 1 FROM node_landed_outputs o WHERE o.header_hash = b.header_hash
                     )))
               ),
               live_ids AS (
-                SELECT member_id AS tx_id FROM ${sql(txsTableName)}
-                WHERE header_hash = ${liveHeaderBuf}
+                SELECT header_hash, member_id AS tx_id FROM ${sql(txsTableName)}
+                WHERE header_hash = ANY(${live}::bytea[])
               ),
               all_ids AS (
-                SELECT tx_id FROM block_ids
+                SELECT header_hash, tx_id, FALSE AS live FROM block_ids
                 UNION ALL
-                SELECT tx_id FROM live_ids
+                SELECT header_hash, tx_id, TRUE AS live FROM live_ids
               ),
-              block_rows AS (
+              covered_rows AS (
                 SELECT m.tx_id, m.time_stamp_tz, m.accept_seq
-                FROM mempool m
-                JOIN block_ids b ON b.tx_id = m.tx_id
-                WHERE m.included_by = ${headerBuf}
+                FROM mempool m JOIN all_ids a ON a.tx_id = m.tx_id
+                WHERE (m.included_by = ANY(${all}::bytea[]) AND m.included_by = a.header_hash)
+                   OR (a.live AND m.included_by IS NULL)
                 UNION ALL
                 SELECT pm.tx_id, pm.time_stamp_tz, pm.accept_seq
-                FROM processed_mempool pm
-                JOIN block_ids b ON b.tx_id = pm.tx_id
-                WHERE pm.included_by = ${headerBuf}
-              ),
-              live_rows AS (
-                SELECT m.tx_id, m.time_stamp_tz, m.accept_seq
-                FROM mempool m
-                JOIN live_ids l ON l.tx_id = m.tx_id
-                WHERE m.included_by IS NULL
-                   OR (${liveHeaderBuf}::bytea IS NOT NULL AND m.included_by = ${liveHeaderBuf})
-                UNION ALL
-                SELECT pm.tx_id, pm.time_stamp_tz, pm.accept_seq
-                FROM processed_mempool pm
-                JOIN live_ids l ON l.tx_id = pm.tx_id
-                WHERE pm.included_by IS NULL
-                   OR (${liveHeaderBuf}::bytea IS NOT NULL AND pm.included_by = ${liveHeaderBuf})
+                FROM processed_mempool pm JOIN all_ids a ON a.tx_id = pm.tx_id
+                WHERE (pm.included_by = ANY(${all}::bytea[]) AND pm.included_by = a.header_hash)
+                   OR (a.live AND pm.included_by IS NULL)
               ),
               covered_tip AS (
-                SELECT time_stamp_tz, accept_seq, tx_id
-                FROM (
-                  SELECT tx_id, time_stamp_tz, accept_seq FROM block_rows
-                  UNION ALL
-                  SELECT tx_id, time_stamp_tz, accept_seq FROM live_rows
-                ) covered
+                SELECT time_stamp_tz, accept_seq, tx_id FROM covered_rows
                 ORDER BY time_stamp_tz DESC, accept_seq DESC, tx_id DESC
                 LIMIT 1
               )
             SELECT
-              (EXISTS (SELECT 1 FROM clean_block)
-               AND (SELECT COUNT(DISTINCT tx_id) FROM block_rows) = (SELECT COUNT(*) FROM block_ids)
-               AND (SELECT COUNT(DISTINCT tx_id) FROM live_rows) = (SELECT COUNT(*) FROM live_ids)
-               AND NOT EXISTS (SELECT 1 FROM block_ids JOIN live_ids USING (tx_id))
+              ((SELECT COUNT(*) FROM clean_blocks) = ${tip.landed.length}
+               AND (SELECT COUNT(DISTINCT tx_id) FROM covered_rows) = (SELECT COUNT(*) FROM all_ids)
               ) AS covered,
-              (${liveHeaderBuf}::bytea IS NULL OR EXISTS (
-                SELECT 1 FROM ${sql(PendingBlockFinalizationsDB.tableName)} p
-                WHERE p.header_hash = ${liveHeaderBuf}
+              ((SELECT COUNT(*) FROM ${sql(PendingBlockFinalizationsDB.tableName)} p
+                WHERE p.header_hash = ANY(${live}::bytea[])
                   AND p.intended_tx_hash IS NOT NULL
-              )) AS live_signed,
+              ) = ${tip.live.length}) AS live_signed,
               EXISTS (
                 SELECT 1 FROM tx_rejections r JOIN all_ids a ON a.tx_id = r.tx_id
                 UNION ALL
@@ -330,14 +324,12 @@ export const tryCleanOwnBlockFastPath = (input: {
               ) AS has_rejected,
               EXISTS (
                 (SELECT included_by, tx_id FROM mempool
-                 WHERE included_by = ${headerBuf} OR included_by = ${liveHeaderBuf}
+                 WHERE included_by = ANY(${all}::bytea[])
                  UNION ALL
                  SELECT included_by, tx_id FROM processed_mempool
-                 WHERE included_by = ${headerBuf} OR included_by = ${liveHeaderBuf})
+                 WHERE included_by = ANY(${all}::bytea[]))
                 EXCEPT
-                (SELECT ${headerBuf}::bytea, tx_id FROM block_ids
-                 UNION ALL
-                 SELECT ${liveHeaderBuf}::bytea, tx_id FROM live_ids)
+                SELECT header_hash, tx_id FROM all_ids
               ) AS has_stray_marked,
               (
                 NOT EXISTS (
@@ -363,12 +355,15 @@ export const tryCleanOwnBlockFastPath = (input: {
             !checkRow.prefix_ok
           )
             return FALLBACK;
-          const landedCommits = yield* stampOwnLanding(block.headerHash);
-          yield* markApplied([block.headerHash]);
+          const landedCommits = yield* Effect.forEach(
+            tip.landed,
+            stampOwnLanding,
+          );
+          yield* markApplied(tip.landed);
           yield* MpfEngineStateDB.stampLedgerRoot(txTargetRoot);
           return {
             kind: "applied",
-            landedCommits: new Set(landedCommits),
+            landedCommits: new Set(landedCommits.flat()),
             deadCommits: txJournals.deadCommits,
           } satisfies CleanOwnBlockFastPathResult;
         }),

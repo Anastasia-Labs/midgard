@@ -112,7 +112,7 @@ describe.skipIf(!binaryPresent)("foreign replay promotion", () => {
           rows,
           removed: [],
           tip: rows.at(-1)!,
-          live: undefined,
+          live: [],
           landed: {
             frontier: {
               headerHash: first.parentHeaderHash,

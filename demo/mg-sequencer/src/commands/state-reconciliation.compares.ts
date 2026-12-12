@@ -161,6 +161,7 @@ export type JournalSummary = {
   readonly baseTailHeaderHash: string;
   readonly baseUtxosRoot: string;
   readonly expected: HeaderRoots;
+  readonly preparedTxHash: string | null;
   readonly intendedTxHash: string | null;
   /** Header end time decoded from the journal's header CBOR. */
   readonly endTimeMs: number | null;

@@ -339,15 +339,20 @@ describe("celestia-v1 emulator lifecycle: atomic init, manifest, operator activa
         Effect.runPromise(
           SDKStateQueue.buildCommitBlockHeaderTxProgram({
             ...baseCommitArgs,
-            daCommitProof: {
-              ...proof,
-              daCommitment: Buffer.alloc(32, 0xaa),
-              encodeVerifierRedeemer: () =>
-                SDK.encodeCelestiaDaVerifierRedeemer({
-                  headerHash: newHeaderHash,
-                  daCommitmentHex: "aa".repeat(32),
-                }),
-            },
+            blocks: [
+              {
+                header: newHeader,
+                daCommitProof: {
+                  ...proof,
+                  daCommitment: Buffer.alloc(32, 0xaa),
+                  encodeVerifierRedeemer: () =>
+                    SDK.encodeCelestiaDaVerifierRedeemer({
+                      headerHash: newHeaderHash,
+                      daCommitmentHex: "aa".repeat(32),
+                    }),
+                },
+              },
+            ],
           }),
         ),
       ).rejects.toThrow(
@@ -362,10 +367,15 @@ describe("celestia-v1 emulator lifecycle: atomic init, manifest, operator activa
         Effect.runPromise(
           SDKStateQueue.buildCommitBlockHeaderTxProgram({
             ...baseCommitArgs,
-            daCommitProof: {
-              ...proof,
-              extraRequiredSigners: undefined,
-            },
+            blocks: [
+              {
+                header: newHeader,
+                daCommitProof: {
+                  ...proof,
+                  extraRequiredSigners: undefined,
+                },
+              },
+            ],
           }),
         ),
       ).rejects.toThrow(
@@ -379,7 +389,7 @@ describe("celestia-v1 emulator lifecycle: atomic init, manifest, operator activa
       const builtCommit = await Effect.runPromise(
         SDKStateQueue.buildCommitBlockHeaderTxProgram({
           ...baseCommitArgs,
-          daCommitProof: proof,
+          blocks: [{ header: newHeader, daCommitProof: proof }],
         }),
       );
       await expect(

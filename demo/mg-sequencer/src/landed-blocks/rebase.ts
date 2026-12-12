@@ -216,7 +216,7 @@ export const rebaseSql = (target: RebaseTarget) =>
         : [...(yield* prefixEvents(target.prefix.headers)), ...chained];
     const depositIds = [
       ...events.flatMap((row) => row.depositIds),
-      ...(target.live?.depositIds ?? []),
+      ...target.live.flatMap((child) => child.depositIds),
     ];
     const deposits = yield* depositOutputs(depositIds);
     const { removed } = target;
@@ -256,8 +256,12 @@ export const rebaseSql = (target: RebaseTarget) =>
     for (const key of included) keys.add(key);
     yield* assignChainEvents(events);
     // A processed (landed) row marks the transactions it includes in the
-    // pending tables; the live own block has not landed.
+    // pending tables. Live children already contribute their deltas, so
+    // their transactions must not be replayed as pending work.
     yield* markRows(chained.filter((row) => row.txIds.length > 0));
+    const liveTxIds = new Set<string>();
+    for (const child of target.live)
+      for (const id of child.txIds) liveTxIds.add(id.toString("hex"));
     const rebuilt = yield* rebuildWorkingLedger({
       steps: target.steps,
       keys,
@@ -268,7 +272,7 @@ export const rebaseSql = (target: RebaseTarget) =>
         ]),
       ),
       held: target.prefix?.held,
-      liveTxIds: new Set(target.live?.txIds.map((id) => id.toString("hex"))),
+      liveTxIds,
       codes: REBASE_REJECTIONS,
     });
     yield* settleChainDeposits(events, rebuilt.ledger, deposits);

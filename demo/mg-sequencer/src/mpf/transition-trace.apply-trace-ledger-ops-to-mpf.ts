@@ -19,6 +19,11 @@ import { type MpfBatchOp, type MpfInsertBatchOp } from "./types.js";
 export type NativeMpfBuildContext = {
   readonly client: NativeMpfOwnerClient;
   readonly handle: NativeMpfGenerationHandle;
+  /** A later child continues the same fork, but reads the previous child’s ledger. */
+  readonly parent?: {
+    readonly root: string;
+    readonly changes: ReadonlyMap<string, Buffer | null>;
+  };
   readonly ownerBinarySha256: string;
   eventLog?: Buffer;
   eventLogDigest?: string;

@@ -1,11 +1,11 @@
-import { Effect, Metric, Option } from "effect";
+import { Effect, Metric } from "effect";
 
 import { PendingBlockFinalizationsDB } from "../database/index.js";
 import type {
   NativeMpfGenerationHandle,
   NativeMpfOwnerService,
-  PersistedNativeMpfReplay,
 } from "../services/mpf-native-owner/index.js";
+import { recoverNativeMpfJournals } from "../services/mpf-native-owner/recover-journal.js";
 
 export {
   type CommitWorkerMessage,
@@ -59,87 +59,24 @@ export const BLOCK_COMMITMENT_DUE_WORK_KIND =
 
 export const BLOCK_COMMITMENT_DUE_WORK_KEY = "block_commitment";
 
-export const recoverNativeMpfFromSignedJournal = async ({
-  owner,
-  handle,
-  signed,
-  replay,
-}: {
-  readonly owner: NativeMpfOwnerService;
-  readonly handle: NativeMpfGenerationHandle;
-  readonly signed: boolean;
-  readonly replay?: PersistedNativeMpfReplay;
-}): Promise<void> => {
-  if (!signed || replay === undefined || replay.baseRoot !== handle.baseRoot) {
-    throw new Error(
-      `Architecture G restarted-child journal mismatch: handle_base=${handle.baseRoot},journal_base=${replay?.baseRoot ?? "missing"},signed=${String(signed)}`,
-    );
-  }
-  await owner.recover(replay);
-};
-
-/**
- * Live-process recovery used when a commit worker exits after its journal
- * recorded the signed commit but before it could return the promotion
- * handle. The journal replay is sufficient to reconstruct and atomically promote the
- * candidate; a node restart is not required.
- */
-export const recoverNativeMpfAfterCommitWorkerFailure = async ({
-  owner,
-  signed,
-  replay,
-}: {
-  readonly owner: NativeMpfOwnerService;
-  readonly signed: boolean;
-  readonly replay?: PersistedNativeMpfReplay;
-}): Promise<boolean> => {
-  if (!signed) return false;
-  if (replay === undefined) {
-    throw new Error(
-      "Architecture G signed journal is missing native replay data after commit worker failure",
-    );
-  }
-  await owner.recover(replay);
-  return true;
-};
-
 export const recoverNativeMpfFromLiveJournalAfterWorkerFailure = (
   owner: NativeMpfOwnerService,
 ): Effect.Effect<boolean, unknown, Database> =>
   Effect.gen(function* () {
-    const live = yield* PendingBlockFinalizationsDB.retrieveLive();
-    if (Option.isNone(live)) return false;
-    const journal = live.value;
-    const replay = journal.nativeMpfReplay;
-    const persistedReplay =
-      replay === undefined
-        ? undefined
-        : {
-            schema: 1 as const,
-            ownerBinarySha256: replay.ownerBinarySha256.toString("hex"),
-            baseRoot: replay.baseRoot.toString("hex"),
-            candidateRoot: replay.candidateRoot.toString("hex"),
-            eventLog: replay.eventLog,
-            eventLogDigest: replay.eventLogDigest.toString("hex"),
-            eventRoots: replay.eventRoots,
-            eventCount: replay.eventCount,
-          };
+    const live = yield* PendingBlockFinalizationsDB.retrieveLiveChain();
     return yield* Effect.tryPromise(() =>
-      recoverNativeMpfAfterCommitWorkerFailure({
-        owner,
-        signed:
-          journal[PendingBlockFinalizationsDB.Columns.INTENDED_TX_HASH] != null,
-        replay: persistedReplay,
-      }),
+      recoverNativeMpfJournals(owner, live),
     );
   });
 
 export const promoteOrRecoverNativeMpf = ({
   owner,
   handle,
+  submittedTxHash,
 }: {
   readonly owner: NativeMpfOwnerService;
   readonly handle: NativeMpfGenerationHandle;
+  readonly submittedTxHash: string;
 }): Effect.Effect<void, unknown, Database> =>
   Effect.tryPromise(() => owner.promote(handle)).pipe(
     Effect.catchAll((promotionError) =>
@@ -152,41 +89,15 @@ export const promoteOrRecoverNativeMpf = ({
         ) {
           return yield* Effect.fail(promotionError);
         }
-        const live = yield* PendingBlockFinalizationsDB.retrieveLive();
-        if (Option.isNone(live)) {
-          return yield* Effect.fail(
-            new Error(
-              `Architecture G child restarted after submit but no live recovery journal exists: ${String(promotionError)}`,
-            ),
-          );
-        }
-        const journal = live.value;
-        const replay = journal.nativeMpfReplay;
-        const persistedReplay =
-          replay === undefined
-            ? undefined
-            : {
-                schema: 1 as const,
-                ownerBinarySha256: replay.ownerBinarySha256.toString("hex"),
-                baseRoot: replay.baseRoot.toString("hex"),
-                candidateRoot: replay.candidateRoot.toString("hex"),
-                eventLog: replay.eventLog,
-                eventLogDigest: replay.eventLogDigest.toString("hex"),
-                eventRoots: replay.eventRoots,
-                eventCount: replay.eventCount,
-              };
+        const live = yield* PendingBlockFinalizationsDB.retrieveLiveChain();
         yield* Effect.tryPromise(() =>
-          recoverNativeMpfFromSignedJournal({
-            owner,
-            handle,
-            signed:
-              journal[PendingBlockFinalizationsDB.Columns.INTENDED_TX_HASH] !=
-              null,
-            replay: persistedReplay,
+          recoverNativeMpfJournals(owner, live, {
+            submittedTxHash,
+            baseRoot: handle.baseRoot,
           }),
         );
         yield* Effect.logWarning(
-          `Architecture G recovered post-submit promotion after native child restart base_root=${handle.baseRoot},candidate_root=${persistedReplay?.candidateRoot ?? "missing"}`,
+          `Architecture G recovered post-submit promotion after native child restart base_root=${handle.baseRoot},candidate_root=${owner.currentDurableRoot()}`,
         );
       }),
     ),
