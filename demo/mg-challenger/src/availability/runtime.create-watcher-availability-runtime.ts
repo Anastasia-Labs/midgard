@@ -33,7 +33,10 @@ import {
   pinWatcherAvailabilityJournal,
   reconcileWatcherAvailabilityJournal,
 } from "./journal-pins.js";
-import { createWatcherAvailabilityObservation } from "./observation.js";
+import {
+  createWatcherAvailabilityObservation,
+  type WatcherAvailabilitySnapshotPass,
+} from "./observation.js";
 import {
   deriveWatcherDaBondPoolObservation,
   type WatcherDaBondPoolObservation,
@@ -466,6 +469,7 @@ export const createWatcherAvailabilityRuntime = async (input: {
         const headers = observation.finalizedHeaders.filter(({ headerHash }) =>
           pending.has(headerHash),
         );
+        const pass: WatcherAvailabilitySnapshotPass = new WeakMap();
         const snapshotReads = await Promise.allSettled(
           headers.map(async (header) => {
             const open = opens.get(header.headerHash);
@@ -475,7 +479,7 @@ export const createWatcherAvailabilityRuntime = async (input: {
             return {
               reader,
               snapshot: await reader.read(() =>
-                reader.intake.snapshot(observation, header.headerHash),
+                reader.intake.snapshot(observation, header.headerHash, pass),
               ),
             };
           }),

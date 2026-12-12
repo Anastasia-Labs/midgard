@@ -7,6 +7,12 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createWatcherAvailabilityRuntime } from "../../src/availability/runtime.create-watcher-availability-runtime.js";
 import type { VerifiedWatcherDeploymentIdentity } from "../../src/runtime/deployment-identity.parse-trust-roots.js";
 import type { WatcherProcessConfig } from "../../src/runtime/process-config.fault-proof-infrastructure.js";
+import {
+  availabilityFollowerIo,
+  availabilityFollowerL1,
+} from "../support/availability-follower-l1.js";
+
+const follower = availabilityFollowerIo();
 
 // The same isolation as runtime.test.ts: real serialized reconciliation, no
 // wallet, source admission or chain I/O.
@@ -28,6 +34,7 @@ vi.mock("@al-ft/midgard-sdk/da", async (original) => ({
   ...(await original<typeof import("@al-ft/midgard-sdk/da")>()),
   daAvailabilityOperationLimits: () => ({}),
   reconcileDaAvailabilityOperations: io.reconcile,
+  createDaAvailabilityChallengeSnapshotReader: () => io.snapshot,
 }));
 vi.mock("@lucid-evolution/lucid", async (original) => ({
   ...(await original<typeof import("@lucid-evolution/lucid")>()),
@@ -67,20 +74,18 @@ vi.mock("../../src/availability/deployment.js", async () => {
   return {
     createWatcherAvailabilityDeployment: async () => ({
       contracts: {
-        stateQueue: { policyId: "policy" },
-        daBondPool: { policyId: support.DA_BOND_POOL_POLICY_ID },
+        availabilityChallenge: { spendingScriptAddress: "availability" },
+        correctionLock: { spendingScriptAddress: "lock" },
+        stateQueue: { policyId: "policy", spendingScriptAddress: "queue" },
+        daBondPool: {
+          policyId: support.DA_BOND_POOL_POLICY_ID,
+          spendingScriptAddress: support.DA_BOND_POOL_ADDRESS,
+        },
       },
       parameters: support.parametersFixture(),
     }),
   };
 });
-vi.mock("../../src/availability/observation.js", () => ({
-  createWatcherAvailabilityObservation: () => ({
-    pool: async () => undefined,
-    snapshot: io.snapshot,
-    confirmationDepth: 17,
-  }),
-}));
 vi.mock("../../src/availability/published-payload.js", () => ({
   createWatcherL1AvailabilityPayloadSource: () => ({}),
 }));
@@ -137,12 +142,9 @@ const fixture = (
       hubOraclePolicyId: "deployment",
     } as VerifiedWatcherDeploymentIdentity,
     l1: {
-      reads: {},
-      store: {},
-      provider: {},
-    } as unknown as Parameters<
-      typeof createWatcherAvailabilityRuntime
-    >[0]["l1"],
+      ...availabilityFollowerL1(follower),
+      ledgerTipSlot: async () => 1,
+    },
     confirmationDepth: 17,
     ...(currentObservation === undefined
       ? {}
@@ -164,6 +166,7 @@ const fixture = (
   });
 
 beforeEach(() => {
+  follower.address.mockReset().mockResolvedValue([]);
   io.reconcile.mockReset().mockResolvedValue([]);
   io.payload.mockReset().mockResolvedValue({ ok: true });
   // Stop reconciliation at the snapshot read: which headers reach it is the
@@ -180,9 +183,9 @@ describe("availability runtime behind an L1 merge", () => {
     async (_label, merged, snapshotted) => {
       const runtime = await fixture(merged);
       await runtime.reconcile(observation(1, ["merged", "live"]), false);
-      expect(
-        io.snapshot.mock.calls.map(([, headerHash]) => headerHash),
-      ).toEqual(snapshotted);
+      expect(io.snapshot.mock.calls.map(([headerHash]) => headerHash)).toEqual(
+        snapshotted,
+      );
       expect(runtime.status()).toMatchObject({
         phase: "blocked",
         pendingHeaders: snapshotted,
@@ -191,10 +194,18 @@ describe("availability runtime behind an L1 merge", () => {
     },
   );
 
-  it("keeps every attested header pending when no merge reader is wired", async () => {
+  it("shares one queue read across unmerged headers, then retries with fresh reads even at the same point", async () => {
     const runtime = await fixture(undefined);
-    await runtime.reconcile(observation(1, ["merged", "live"]), false);
-    expect(io.snapshot).toHaveBeenCalledTimes(2);
+    const point = observation(1, ["first", "second"]);
+    for (const pass of [1, 2]) {
+      await runtime.reconcile(point, false);
+      expect(io.snapshot).toHaveBeenCalledTimes(2 * pass);
+      expect(
+        follower.address.mock.calls.filter(
+          ([{ address }]) => address === "queue",
+        ),
+      ).toHaveLength(pass);
+    }
     await runtime.close();
   });
 

@@ -5,8 +5,8 @@ import type { DaChallengeStatus, DaReader } from "@al-ft/midgard-da";
 import { retainedPayloadReplaySource } from "@al-ft/midgard-fault-proofs/retained-payload-replay-source";
 import type { RetainedDaPayloadSource } from "@al-ft/midgard-fault-proofs/transition-trace/fetch";
 import {
-  depth as blockDepth,
   type Cursor,
+  depth as blockDepth,
   type FactStore,
   heightAtDepth,
   isFinal as isFinalDepth,

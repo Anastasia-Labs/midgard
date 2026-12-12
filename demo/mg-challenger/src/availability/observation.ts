@@ -3,8 +3,11 @@ import type {
   AvailabilityOperationRecord,
 } from "@al-ft/midgard-core/availability-operation-journal";
 import type { FraudProofRawL1Point } from "@al-ft/midgard-fault-proofs/workflow/raw-l1-snapshot";
-import { assertWatcherStateQueueObservation } from "@al-ft/midgard-replica/state-queue";
-import { type WatcherAuthenticatedStateQueueObservation } from "@al-ft/midgard-replica/state-queue";
+import {
+  assertWatcherStateQueueObservation,
+  type WatcherAuthenticatedStateQueueObservation,
+  type WatcherStateQueueHeaderObservation,
+} from "@al-ft/midgard-replica/state-queue";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKDa from "@al-ft/midgard-sdk/da";
 import { CML, coreToTxOutput, type UTxO } from "@lucid-evolution/lucid";
@@ -31,6 +34,16 @@ import {
   recordedWorkflowRelease,
   type WatcherRecordedWorkflowRelease,
 } from "./release-retention.js";
+
+/** One reconciliation. Only the raw follower reads and immutable indexes
+ * are shared. Each attempt retains its own cancellation and point checks. */
+export type WatcherAvailabilitySnapshotPass = WeakMap<
+  WatcherAuthenticatedStateQueueObservation,
+  Promise<{
+    read: ReturnType<typeof SDKDa.createDaAvailabilityChallengeSnapshotReader>;
+    headers: ReadonlyMap<string, WatcherStateQueueHeaderObservation>;
+  }>
+>;
 
 const outRef = (utxo: Pick<UTxO, "txHash" | "outputIndex">): string =>
   `${utxo.txHash}#${utxo.outputIndex}`;
@@ -92,6 +105,48 @@ export const createWatcherAvailabilityObservation = (input: {
       };
     });
   };
+  const loadSnapshots = async (
+    observation: WatcherAuthenticatedStateQueueObservation,
+  ) => {
+    const [availabilityUtxos, stateQueueUtxos, correctionLockUtxos, poolUtxos] =
+      await settleAll([
+        readAddress(
+          observation,
+          input.deployment.contracts.availabilityChallenge
+            .spendingScriptAddress,
+        ),
+        readAddress(
+          observation,
+          input.deployment.contracts.stateQueue.spendingScriptAddress,
+        ),
+        readAddress(
+          observation,
+          input.deployment.contracts.correctionLock.spendingScriptAddress,
+        ),
+        // The pooled DA bond a Timeout slashes, at the same finalized point.
+        readAddress(
+          observation,
+          input.deployment.contracts.daBondPool.spendingScriptAddress,
+        ),
+      ]);
+    return {
+      read: SDKDa.createDaAvailabilityChallengeSnapshotReader(
+        input.deployment,
+        {
+          availabilityUtxos,
+          stateQueueUtxos,
+          correctionLockUtxos,
+          poolUtxos,
+        },
+      ),
+      headers: new Map(
+        observation.finalizedHeaders.map((header) => [
+          header.headerHash,
+          header,
+        ]),
+      ),
+    };
+  };
   return {
     confirmationDepth,
     /**
@@ -115,47 +170,18 @@ export const createWatcherAvailabilityObservation = (input: {
     async snapshot(
       observation: WatcherAuthenticatedStateQueueObservation,
       headerHash: string,
+      pass: WatcherAvailabilitySnapshotPass = new WeakMap(),
     ): Promise<SDKDa.DaAvailabilityChallengeSnapshot> {
       return await capture(observation, async () => {
-        const [
-          availabilityUtxos,
-          stateQueueUtxos,
-          correctionLockUtxos,
-          poolUtxos,
-        ] = await settleAll([
-          readAddress(
-            observation,
-            input.deployment.contracts.availabilityChallenge
-              .spendingScriptAddress,
-          ),
-          readAddress(
-            observation,
-            input.deployment.contracts.stateQueue.spendingScriptAddress,
-          ),
-          readAddress(
-            observation,
-            input.deployment.contracts.correctionLock.spendingScriptAddress,
-          ),
-          // The pooled DA bond a Timeout slashes, at the same finalized point.
-          readAddress(
-            observation,
-            input.deployment.contracts.daBondPool.spendingScriptAddress,
-          ),
-        ]);
+        let captured = pass.get(observation);
+        if (captured === undefined) {
+          captured = loadSnapshots(observation);
+          pass.set(observation, captured);
+        }
+        const { read, headers } = await captured;
         input.scope?.assertCurrent();
-        const snapshot = await SDKDa.daAvailabilityChallengeSnapshotFromUtxos(
-          input.deployment,
-          headerHash,
-          {
-            availabilityUtxos,
-            stateQueueUtxos,
-            correctionLockUtxos,
-            poolUtxos,
-          },
-        );
-        const admittedHeader = observation.finalizedHeaders.find(
-          (header) => header.headerHash === headerHash,
-        );
+        const snapshot = await read(headerHash);
+        const admittedHeader = headers.get(headerHash);
         if (
           admittedHeader !== undefined &&
           (snapshot.queue === undefined ||

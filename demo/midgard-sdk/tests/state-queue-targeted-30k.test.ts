@@ -19,6 +19,7 @@ import {
   StateQueueNode,
 } from "../src/layers/core.js";
 import {
+  createDaAvailabilityChallengeSnapshotReader,
   type DaAvailabilityDeployment,
   DaBondPoolDatum,
   daBondPoolUnit,
@@ -347,6 +348,62 @@ describe("30,000-UTxO StateQueue targeted lookups", () => {
     expect(snapTail.descendant).toBeUndefined();
 
     stateQueueUnitLookups = 0;
+    // The watcher's follower returns all UTxOs at one release point.
+    // Check cumulative work across all snapshots, including unneeded rows.
+    let assetReads = 0;
+    const rows = [...byUnit.values()].map((row) => ({
+      ...row,
+      get assets() {
+        assetReads += 1;
+        return row.assets;
+      },
+    }));
+    const captured = {
+      availabilityUtxos: [],
+      stateQueueUtxos: rows,
+      correctionLockUtxos: [lockUtxo],
+      poolUtxos: [poolUtxo],
+    };
+    const read = createDaAvailabilityChallengeSnapshotReader(
+      deployment,
+      captured,
+    );
+    const snapshots = await Promise.all(
+      [headerHashes[1]!, targetHash, headerHashes[QUEUE_LEN]!].map(read),
+    );
+    expect(assetReads).toBeLessThan(QUEUE_LEN + 128);
+    expect(snapshots).toEqual([snapHead, snapInterior, snapTail]);
+    for (const invalid of [
+      [rootUtxo, { ...rootUtxo, outputIndex: 1 }],
+      [{ ...rootUtxo, assets: { ...rootUtxo.assets, [rootUnit]: 2n } }],
+    ]) {
+      const malformed = createDaAvailabilityChallengeSnapshotReader(
+        deployment,
+        {
+          ...captured,
+          stateQueueUtxos: invalid,
+        },
+      );
+      await expect(malformed(targetHash)).rejects.toThrow(
+        "Nonunique authenticated unit",
+      );
+    }
+
+    // A bad prevHeaderHash hint still resolves via the authenticated links.
+    const badHint = makeHeader(2, hex28(999));
+    const badHintHash = stateQueueHeaderHash(badHint);
+    const linked = createDaAvailabilityChallengeSnapshotReader(deployment, {
+      ...captured,
+      stateQueueUtxos: [
+        rootUtxo,
+        makeNodeUtxo(1, realHeaders.get(1)!, headerHashes[1]!, badHintHash),
+        makeNodeUtxo(2, badHint, badHintHash, null),
+      ],
+    });
+    expect((await linked(badHintHash)).predecessor?.datum.key).toEqual({
+      Key: { key: headerHashes[1]! },
+    });
+
     const tailWalk = await walkStateQueueToTailFromNode(
       lucidStub,
       { stateQueueAddress: SQ_ADDRESS, stateQueuePolicyId: SQ_POLICY },

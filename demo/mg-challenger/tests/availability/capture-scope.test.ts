@@ -1,16 +1,21 @@
 import "./capture-scope.fixture.js";
 
-import { FraudProofL1UnavailableError } from "@al-ft/midgard-fault-proofs/workflow/l1-source";
+import {
+  FraudProofL1CheckpointChangedError,
+  FraudProofL1UnavailableError,
+} from "@al-ft/midgard-fault-proofs/workflow/l1-source";
 import { isWatcherL1TransientFailure } from "@al-ft/midgard-replica/l1";
 import type { WatcherAuthenticatedStateQueueObservation } from "@al-ft/midgard-replica/state-queue";
 import * as SDK from "@al-ft/midgard-sdk/da";
-import type { LucidEvolution } from "@lucid-evolution/lucid";
+import { type LucidEvolution, utxoToCore } from "@lucid-evolution/lucid";
 import { expect, it } from "vitest";
 
+import type { WatcherAvailabilitySnapshotPass } from "../../src/availability/observation.js";
 import { createWatcherL1AvailabilityPayloadSource } from "../../src/availability/published-payload.js";
 import { createWatcherAvailabilityReadAttempt } from "../../src/availability/runtime.read-attempt.js";
 import type { WatcherProcessConfig } from "../../src/runtime/process-config.fault-proof-infrastructure.js";
 import { watcherRetainedDaReadScope } from "../../src/storage/retained-da-runtime.read-scope.js";
+import { daBondPoolUtxo } from "../support/availability-challenge-fixture.js";
 import {
   deferred,
   deployment,
@@ -87,6 +92,58 @@ it("returns promptly on scope cancellation while a read is outstanding, and a fr
     held.resolve();
     first.close();
     second.close();
+  }
+});
+
+it("reads the queue once per pass across independent attempts, even if the first scope closes", async () => {
+  const held = deferred();
+  const cbor = utxoToCore(daBondPoolUtxo(5_000_000_000n))
+    .output()
+    .to_cbor_hex();
+  const rows = Array.from({ length: 128 }, (_, index) => ({
+    outRef: `${"77".repeat(32)}#${index.toString()}`,
+    outputCbor: cbor,
+  }));
+  let rowsRead = 0;
+  io.address.mockImplementation(async ({ address }) => {
+    if (address !== "queue") return [];
+    rowsRead += rows.length;
+    await held.promise;
+    return rows;
+  });
+  const first = scope();
+  const siblings = Array.from({ length: 8 }, scope);
+  const pass: WatcherAvailabilitySnapshotPass = new WeakMap();
+  try {
+    const stopped = intake(first).snapshot(observation, "early", pass);
+    const live = siblings.map((s, i) =>
+      intake(s).snapshot(observation, i.toString(), pass),
+    );
+    await nextTurn();
+    first.close();
+    await expect(stopped).rejects.toThrow("Availability read scope closed");
+    held.resolve();
+    expect(await Promise.all(live)).toEqual(
+      siblings.map((_, i) => ({ headerHash: i.toString() })),
+    );
+    expect(rowsRead).toBe(rows.length);
+    expect(io.address).toHaveBeenCalledTimes(4);
+    expect(io.snapshot).toHaveBeenCalledTimes(siblings.length);
+    expect(io.status).toHaveBeenCalledTimes(siblings.length);
+    io.status.mockResolvedValueOnce({
+      kind: "point_not_canonical",
+      detail: "rolled back",
+    });
+    await expect(
+      intake(siblings[0]!).snapshot(observation, "rolled", pass),
+    ).rejects.toBeInstanceOf(FraudProofL1CheckpointChangedError);
+    // Another reconciliation of exactly the same point reads fresh rows.
+    await intake(siblings[0]!).snapshot(observation, "fresh", new WeakMap());
+    expect(rowsRead).toBe(2 * rows.length);
+  } finally {
+    held.resolve();
+    first.close();
+    for (const sibling of siblings) sibling.close();
   }
 });
 

@@ -27,26 +27,55 @@ import {
   type StateQueueUTxO,
 } from "./state-queue.js";
 
-export const daAvailabilityChallengeSnapshotFromUtxos = async (
+/** Bind lookups to one immutable set of address reads. Keep duplicates and
+ * invalid quantities distinct from an absent unit until that unit is asked for. */
+export const createDaAvailabilityChallengeSnapshotReader = (
   d: DaAvailabilityDeployment,
-  headerHash: string,
   utxos: DaAvailabilitySnapshotUtxos,
-): Promise<DaAvailabilityChallengeSnapshot> => {
-  const policy = d.contracts.availabilityChallenge.policyId;
+) => {
+  const indexes = new Map<readonly UTxO[], Map<string, UTxO | null>>();
   const byUnit = (
     list: readonly UTxO[],
     unit: string,
     required = false,
   ): UTxO | undefined => {
-    const matches = list.filter((u) => (u.assets[unit] ?? 0n) !== 0n);
-    if (
-      matches.length > 1 ||
-      (required && matches.length !== 1) ||
-      matches.some((u) => u.assets[unit] !== 1n)
-    )
+    let index = indexes.get(list);
+    if (index === undefined) {
+      index = new Map();
+      for (const output of list) {
+        for (const [name, quantity] of Object.entries(output.assets)) {
+          if (quantity === 0n) continue;
+          index.set(name, quantity === 1n && !index.has(name) ? output : null);
+        }
+      }
+      indexes.set(list, index);
+    }
+    const match = index.get(unit);
+    if (match === null || (required && match === undefined))
       fail(`Nonunique authenticated unit ${unit}`);
-    return matches[0];
+    return match ?? undefined;
   };
+  return (headerHash: string) => snapshot(d, headerHash, utxos, byUnit);
+};
+
+export const daAvailabilityChallengeSnapshotFromUtxos = (
+  d: DaAvailabilityDeployment,
+  headerHash: string,
+  utxos: DaAvailabilitySnapshotUtxos,
+): Promise<DaAvailabilityChallengeSnapshot> =>
+  createDaAvailabilityChallengeSnapshotReader(d, utxos)(headerHash);
+
+const snapshot = async (
+  d: DaAvailabilityDeployment,
+  headerHash: string,
+  utxos: DaAvailabilitySnapshotUtxos,
+  byUnit: (
+    list: readonly UTxO[],
+    unit: string,
+    required?: boolean,
+  ) => UTxO | undefined,
+): Promise<DaAvailabilityChallengeSnapshot> => {
+  const policy = d.contracts.availabilityChallenge.policyId;
   const queueU = byUnit(
     utxos.stateQueueUtxos,
     d.contracts.stateQueue.policyId +

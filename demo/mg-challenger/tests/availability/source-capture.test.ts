@@ -29,10 +29,8 @@ const sdk = vi.hoisted(() => ({ release: vi.fn() }));
 const io = availabilityFollowerIo();
 vi.mock("@al-ft/midgard-sdk/da", async (original) => ({
   ...(await original<typeof import("@al-ft/midgard-sdk/da")>()),
-  daAvailabilityChallengeSnapshotFromUtxos: async (
-    _deployment: unknown,
-    headerHash: string,
-  ) => ({ headerHash }),
+  createDaAvailabilityChallengeSnapshotReader:
+    () => async (headerHash: string) => ({ headerHash }),
   // SDK walking is tested separately; drive the actual watcher reader wiring.
   resolveDaAvailabilityWorkflowRelease: sdk.release,
 }));

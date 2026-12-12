@@ -15,7 +15,8 @@ const sdk = vi.hoisted(() => ({
 }));
 vi.mock("@al-ft/midgard-sdk/da", async (original) => ({
   ...(await original<typeof import("@al-ft/midgard-sdk/da")>()),
-  daAvailabilityChallengeSnapshotFromUtxos: sdk.snapshot,
+  createDaAvailabilityChallengeSnapshotReader: (d: unknown) => (hash: string) =>
+    sdk.snapshot(d, hash),
 }));
 // Observation admission is a separate tested boundary. This fixture keeps
 // the actual scope, sibling settling and canonical check of a capture.

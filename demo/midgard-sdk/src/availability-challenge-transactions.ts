@@ -39,6 +39,7 @@ export {
   selectDaAvailabilityCollateral,
 } from "./availability-challenge-transactions.complete.js";
 export {
+  createDaAvailabilityChallengeSnapshotReader,
   daAvailabilityChallengeSnapshotFromUtxos,
   fetchDaAvailabilityChallengeSnapshot,
 } from "./availability-challenge-transactions.da-availability-challenge-snapshot-from-utxos.js";
