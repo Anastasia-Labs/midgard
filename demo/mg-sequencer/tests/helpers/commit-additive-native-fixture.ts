@@ -220,7 +220,7 @@ export const openNativeFrameFixture = async (
     const handle = await native.fork(root);
     let builds = 0;
     const countedClient = {
-      applyIncremental: native.applyIncremental.bind(native),
+      applyChild: native.applyChild.bind(native),
       fork: native.fork.bind(native),
       discard: native.discard.bind(native),
       applyEvents: (...args: Parameters<typeof native.applyEvents>) => {

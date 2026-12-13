@@ -69,7 +69,7 @@ export const buildNativeTransitionTraceResult = ({
       try: () =>
         nativeMpf.parent === undefined
           ? nativeMpf.client.applyEvents(nativeMpf.handle, eventLog)
-          : nativeMpf.client.applyIncremental!(nativeMpf.handle, eventLog),
+          : nativeMpf.client.applyChild!(nativeMpf.handle, eventLog),
       catch: (cause) =>
         MpfError.rootBuild("Architecture G native owner", cause),
     });

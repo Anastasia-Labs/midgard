@@ -82,6 +82,7 @@ export const enum NativeMpfRpcKind {
   Membership = 51,
   ForkRetained = 52,
   AdoptRetained = 53,
+  ApplyChild = 54,
 }
 
 export type NativeMpfRpcFrame = {
@@ -142,6 +143,11 @@ export type NativeMpfWitnessResult = {
 export interface NativeMpfOwnerClient {
   fork(baseRoot: string): Promise<NativeMpfGenerationHandle>;
   applyEvents(
+    handle: NativeMpfGenerationHandle,
+    eventLog: Uint8Array,
+  ): Promise<NativeMpfApplyResult>;
+  /** Begin a whole subsequent header on the same commit fork. */
+  applyChild?(
     handle: NativeMpfGenerationHandle,
     eventLog: Uint8Array,
   ): Promise<NativeMpfApplyResult>;

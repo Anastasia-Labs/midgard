@@ -261,7 +261,12 @@ describe("foreign landed blocks on the node's ledger store", () => {
           return nodes.size;
         };
         const retainAndCount = Effect.gen(function* () {
-          const roots = yield* retainedLedgerRoots(base.queueHistory, queue, 0);
+          const roots = yield* retainedLedgerRoots(
+            base.queueHistory,
+            queue,
+            0,
+            block.header.prevUtxosRoot,
+          );
           yield* Effect.promise(() => store.retain(roots));
           const counts = yield* Effect.promise(() => storage.counts());
           return {

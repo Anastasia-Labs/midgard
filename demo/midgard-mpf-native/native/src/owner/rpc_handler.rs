@@ -141,16 +141,16 @@ pub(super) fn handle_rpc_frame(
                 payload,
             )?;
         }
-        RpcKind::ApplyEvents | RpcKind::ApplyIncremental => {
+        RpcKind::ApplyEvents | RpcKind::ApplyIncremental | RpcKind::ApplyChild => {
             if frame.payload.len() <= 16 {
                 return Err("Architecture G ApplyEvents payload is truncated".to_owned());
             }
             let id = read_id(&frame.payload[..16], "generation id")?;
             let event_bytes = &frame.payload[16..];
-            let outcome = if frame.kind == RpcKind::ApplyIncremental {
-                owner.apply_incremental(id, event_bytes)?
-            } else {
+            let outcome = if frame.kind == RpcKind::ApplyEvents {
                 owner.apply(id, event_bytes)?
+            } else {
+                owner.apply_kv(id, event_bytes, frame.kind)?
             };
             match outcome {
                 ApplyOutcome::NeedNodes(hashes) => {

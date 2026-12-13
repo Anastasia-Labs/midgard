@@ -14,6 +14,7 @@
  *   confirmed-ledger frontier's: the rebase restores onto one of the
  *   processed chain's roots.
  * - The queue root's confirmed root: the L1-confirmed ledger.
+ * - Intermediate ledgers of a submitted append until the follower sees it.
  */
 import { MIDGARD_RETENTION_WINDOW } from "@al-ft/midgard-core";
 import type { View } from "@al-ft/midgard-l1-follower";
@@ -56,6 +57,7 @@ export const retainedLedgerRoots = <R>(
   queueHistory: LandedBlockPorts<R>["queueHistory"],
   queue: Pick<LandedStateQueue | LandedStateQueueOutline, "view" | "root">,
   tipMs: number,
+  durableRoot: string,
   retainedQueueRoots?: (
     view: View,
     minBlockTimeMs: number,
@@ -87,6 +89,20 @@ export const retainedLedgerRoots = <R>(
           queue.root.element.datum,
         )).data.utxoRoot,
       );
+    // Promotion can precede L1 inclusion by several follower ticks. The
+    // owner already keeps the durable tip. Keep the preceding child roots
+    // of the same signed append without loading any journal payloads.
+    if (!roots.has(durableRoot)) {
+      const sql = yield* SqlClient.SqlClient;
+      const children = yield* sql<{ base_utxos_root: string }>`
+        SELECT base_utxos_root FROM pending_block_finalizations
+        WHERE append_index > 0 AND prepared_tx_hash = (
+          SELECT prepared_tx_hash FROM pending_block_finalizations
+          WHERE expected_utxos_root = ${durableRoot} AND append_index > 0
+            AND intended_tx_hash IS NOT NULL
+          ORDER BY created_at DESC LIMIT 1)`;
+      for (const child of children) roots.add(child.base_utxos_root);
+    }
     return roots;
   });
 
@@ -98,7 +114,9 @@ export const retainedLedgerRoots = <R>(
 export const retainLandedLedgers =
   <R>(
     queueHistory: LandedBlockPorts<R>["queueHistory"],
-    owner: Effect.Effect<Pick<NativeMpfOwnerService, "retain"> | undefined>,
+    owner: Effect.Effect<
+      Pick<NativeMpfOwnerService, "retain" | "currentDurableRoot"> | undefined
+    >,
     retainedQueueRoots?: (
       view: View,
       minBlockTimeMs: number,
@@ -113,6 +131,7 @@ export const retainLandedLedgers =
         queueHistory,
         queue,
         lucid.api.slotToUnixTime(queue.view.point.slot),
+        current.currentDurableRoot(),
         retainedQueueRoots,
       );
       yield* Effect.tryPromise(() => current.retain(roots));

@@ -350,6 +350,15 @@ it("chains four signed spends on one fork and leaves the fifth for the next appe
     expect(h.native.currentDurableRoot()).toBe(h.root);
     await h.native.promote(handle);
     expect(h.native.currentDurableRoot()).toBe(base);
+    // Every intermediate spend must be provable when the append lands.
+    for (const child of [first, ...rest]) {
+      const proof = await h.native.proveWitness(
+        child.utxoRoot,
+        child.ledgerDelta.produced[0]!.outref,
+        "membership",
+      );
+      expect(proof.found).toBe(true);
+    }
   } finally {
     await h.close();
   }

@@ -120,9 +120,7 @@ const retainWith = (
       yield* seedRows;
       yield* retainLandedLedgers(
         () => Effect.succeed(history),
-        Ref.get(
-          Ref.unsafeMake<{ retain: typeof retain } | undefined>({ retain }),
-        ),
+        Effect.succeed({ retain, currentDurableRoot: () => S2 }),
       )(queue);
     }).pipe(
       Effect.provideService(Lucid, {

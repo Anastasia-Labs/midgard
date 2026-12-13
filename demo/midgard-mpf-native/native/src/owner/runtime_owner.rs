@@ -2,7 +2,7 @@ use std::{collections::HashSet, path::PathBuf};
 
 use super::*;
 use crate::{
-    storage::{KvStore, PromoteStats, PruneStats, RetainStats, StoreStats},
+    storage::{ChildDelta, KvStore, PromoteStats, PruneStats, RetainStats, StoreStats},
     witness::{prove_witness, WitnessMode, WitnessResult},
     working_tree::WorkingTree,
 };
@@ -14,6 +14,45 @@ pub(super) struct RuntimeGeneration {
     pub(super) candidate_root: Option<Hash>,
     pub(super) generated_bytes: usize,
     pub(super) prepared_ids: Option<Vec<usize>>,
+    pub(super) prefix: Vec<ChildDelta>,
+}
+
+impl RuntimeGeneration {
+    /// Seal the preceding header on the fork, without publishing it. A
+    /// fresh tree can apply a whole child in parallel without an undo log.
+    fn start_child(&mut self, cache: &mut NodeCache) -> Result<(), String> {
+        let root = self
+            .candidate_root
+            .ok_or("A continuation requires an applied parent")?;
+        if self.prefix.len() + usize::from(self.working_tree.is_some()) >= MAX_RETAINED_PROMOTIONS {
+            return Err("Architecture G append exceeds the header limit".into());
+        }
+        // After a refusal this root already lives in the prefix.
+        if let Some(tree) = self.working_tree.take() {
+            self.candidate_root = None;
+            let (nodes, retired) = tree.into_delta()?;
+            self.prefix.push(ChildDelta {
+                root,
+                nodes,
+                retired,
+            });
+            self.candidate_root = Some(root);
+        }
+        // Trimming between requests can evict nodes that are still private
+        // to the fork. Restore only the missing hashes for this application.
+        for layer in &self.prefix {
+            let missing = layer
+                .nodes
+                .iter()
+                .flatten()
+                .filter(|node| !cache.contains_hash(&node.hash()))
+                .cloned()
+                .collect();
+            cache.insert_many(missing);
+        }
+        self.working_tree = Some(WorkingTree::new(root));
+        Ok(())
+    }
 }
 
 pub(super) enum ApplyOutcome {
@@ -35,8 +74,8 @@ pub(super) struct OwnerDiagnostics {
     pub(super) generated_bytes: u64,
 }
 
-// One ordinary landed-queue pass can persist four successive foreign roots
-// before rebase. Bound all saved retirement buffers to one arena's node cap.
+// An append has at most four headers. One landed-queue pass can also
+// retain that many successive foreign roots before rebase.
 const MAX_RETAINED_PROMOTIONS: usize = 4;
 
 struct RetainedPromotion {
@@ -173,6 +212,7 @@ impl RuntimeOwner {
             candidate_root: None,
             generated_bytes: 0,
             prepared_ids: None,
+            prefix: Vec::new(),
         }
     }
 
@@ -248,7 +288,7 @@ impl RuntimeOwner {
         event_bytes: &[u8],
     ) -> Result<ApplyOutcome, String> {
         if self.kv.is_some() {
-            return self.apply_kv(id, event_bytes, false);
+            return self.apply_kv(id, event_bytes, RpcKind::ApplyEvents);
         }
         let marker = self.ready_marker()?;
         let stream = parse_event_stream(event_bytes)?;
@@ -314,32 +354,22 @@ impl RuntimeOwner {
         })
     }
 
-    /// Incremental streaming apply on an open generation (Task 04 seam). Can be
-    /// called multiple times sequentially on the same generation; rolls back
-    /// atomically on failure so the generation stays at its previous root.
-    pub(super) fn apply_incremental(
+    pub(super) fn apply_kv(
         &mut self,
         id: [u8; 16],
         event_bytes: &[u8],
+        kind: RpcKind,
     ) -> Result<ApplyOutcome, String> {
-        if self.kv.is_none() {
-            return Err(
-                "Architecture G ApplyIncremental requires KV-backed storage mode".to_owned(),
-            );
-        }
-        self.apply_kv(id, event_bytes, true)
-    }
-
-    fn apply_kv(
-        &mut self,
-        id: [u8; 16],
-        event_bytes: &[u8],
-        incremental: bool,
-    ) -> Result<ApplyOutcome, String> {
+        let kv = self
+            .kv
+            .as_ref()
+            .ok_or("Architecture G owner is not running in KV-backed mode")?;
         let marker = self.ready_marker()?;
+        let child = kind == RpcKind::ApplyChild;
+        let incremental = kind == RpcKind::ApplyIncremental;
         let stream = parse_event_stream(event_bytes)?;
         let generation = match &mut self.replay {
-            Some((active, generation)) if *active == id => generation,
+            Some((active, generation)) if *active == id && !child => generation,
             _ => {
                 let generation = self
                     .generations
@@ -351,18 +381,17 @@ impl RuntimeOwner {
                 generation
             }
         };
-        {
-            if !incremental && generation.candidate_root.is_some() {
-                return Err("Architecture G generation has already been applied".to_owned());
-            }
-            let expected_stream_base = generation.candidate_root.unwrap_or(generation.base_root);
-            if stream.base_root != expected_stream_base {
-                return Err("Architecture G replay log base root is stale".to_owned());
-            }
+        let base = generation.candidate_root.unwrap_or(generation.base_root);
+        if stream.base_root != base {
+            return Err("Architecture G replay log base root is stale".to_owned());
         }
-
-        let kv = self.kv.as_ref().unwrap();
-        let base_root = generation.base_root;
+        if child {
+            generation.start_child(&mut self.cache)?;
+        } else if !generation.prefix.is_empty()
+            || (!incremental && generation.candidate_root.is_some())
+        {
+            return Err("Architecture G generation has already been applied".to_owned());
+        }
         let apply_res = {
             let tree = generation
                 .working_tree
@@ -371,18 +400,24 @@ impl RuntimeOwner {
             tree.apply_events_kv(&stream.events, &mut self.cache, kv, incremental)
         };
         if apply_res.is_err() && !incremental {
-            generation.working_tree = Some(WorkingTree::new(base_root));
+            // A refused child leaves its parent sealed and promotable.
+            generation.working_tree = (!child).then(|| WorkingTree::new(base));
         }
         self.cache.trim();
         let (roots, proof_duration_ns, mutation_duration_ns) = apply_res?;
         let tree_root = generation.working_tree.as_ref().unwrap().current_root();
         let candidate = roots.last().copied().unwrap_or(tree_root);
         generation.candidate_root = Some(candidate);
-        generation.generated_bytes = generation
+        let bytes = generation
             .working_tree
             .as_ref()
             .unwrap()
             .estimated_generated_bytes();
+        generation.generated_bytes = if child {
+            generation.generated_bytes + bytes
+        } else {
+            bytes
+        };
         Ok(ApplyOutcome::Applied {
             candidate,
             roots,
@@ -437,20 +472,29 @@ impl RuntimeOwner {
         let mut generation = self.generations.remove(&id).unwrap();
         let base_root = generation.base_root;
         let candidate = generation.candidate_root.unwrap();
-        let tree = generation
-            .working_tree
-            .take()
-            .ok_or_else(|| "Architecture G generation working tree is missing".to_owned())?;
-
-        let (new_nodes, retired_hashes) = tree.into_delta()?;
-        let stats = self.kv.as_mut().unwrap().promote_epoch(
+        let (new_nodes, retired_hashes) = match generation.working_tree.take() {
+            Some(tree) => tree.into_delta()?,
+            None => {
+                let last = generation
+                    .prefix
+                    .pop()
+                    .ok_or("Architecture G generation working tree is missing")?;
+                (last.nodes, last.retired)
+            }
+        };
+        let stats = self.kv_mut()?.promote_chain(
             base_root,
+            &generation.prefix,
             candidate,
             &new_nodes.iter().flatten().collect::<Vec<_>>(),
             &retired_hashes,
             requested_epoch,
         )?;
-
+        for child in generation.prefix {
+            for hash in child.retired {
+                self.cache.remove(&hash);
+            }
+        }
         self.retained.clear();
         self.finish_promotion(candidate, &retired_hashes, new_nodes);
         Ok((candidate, stats))
@@ -640,6 +684,9 @@ impl RuntimeOwner {
         let candidate = generation
             .candidate_root
             .ok_or_else(|| "Architecture G generation has not been applied".to_owned())?;
+        if !generation.prefix.is_empty() {
+            return Err("A multi-header generation requires PromoteEpoch".into());
+        }
         if let Some(tree) = generation.working_tree.as_ref() {
             let (mut new_nodes, _) = tree.extract_delta()?;
             new_nodes.sort_unstable_by_key(|n| n.hash());
@@ -714,10 +761,17 @@ impl RuntimeOwner {
             .map(|generation| {
                 if let Some(arena) = generation.arena.as_ref() {
                     arena.nodes.len().saturating_sub(arena.base_count)
-                } else if let Some(tree) = generation.working_tree.as_ref() {
-                    tree.slot_count()
                 } else {
-                    0
+                    generation
+                        .working_tree
+                        .as_ref()
+                        .map_or(0, WorkingTree::slot_count)
+                        + generation
+                            .prefix
+                            .iter()
+                            .flat_map(|child| &child.nodes)
+                            .map(Vec::len)
+                            .sum::<usize>()
                 }
             })
             .sum::<usize>();

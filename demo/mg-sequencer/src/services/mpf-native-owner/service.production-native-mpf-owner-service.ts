@@ -196,7 +196,10 @@ export class ProductionNativeMpfOwnerService implements NativeMpfOwnerService {
   }
 
   private runApply(
-    kind: NativeMpfRpcKind.ApplyEvents | NativeMpfRpcKind.ApplyIncremental,
+    kind:
+      | NativeMpfRpcKind.ApplyEvents
+      | NativeMpfRpcKind.ApplyIncremental
+      | NativeMpfRpcKind.ApplyChild,
     handle: NativeMpfGenerationHandle,
     eventLog: Uint8Array,
   ): Promise<NativeMpfApplyResult> {
@@ -242,6 +245,13 @@ export class ProductionNativeMpfOwnerService implements NativeMpfOwnerService {
     eventLog: Uint8Array,
   ): Promise<NativeMpfApplyResult> {
     return this.runApply(NativeMpfRpcKind.ApplyEvents, handle, eventLog);
+  }
+
+  public applyChild(
+    handle: NativeMpfGenerationHandle,
+    eventLog: Uint8Array,
+  ): Promise<NativeMpfApplyResult> {
+    return this.runApply(NativeMpfRpcKind.ApplyChild, handle, eventLog);
   }
 
   public applyIncremental(
@@ -771,14 +781,13 @@ export class ProductionNativeMpfOwnerService implements NativeMpfOwnerService {
           journalOwned: false,
         });
         value = handle;
-      } else if (request.method === "applyEvents") {
+      } else if (
+        request.method === "applyEvents" ||
+        request.method === "applyChild"
+      ) {
         const handle = request.handle as NativeMpfGenerationHandle;
         this.assertWorkerLease(port, handle);
-        value = await this.applyEvents(handle, request.eventLog as Uint8Array);
-      } else if (request.method === "applyIncremental") {
-        const handle = request.handle as NativeMpfGenerationHandle;
-        this.assertWorkerLease(port, handle);
-        value = await this.applyIncremental(
+        value = await this[request.method](
           handle,
           request.eventLog as Uint8Array,
         );

@@ -474,6 +474,7 @@ fn commit_moves_the_marker_caches_new_nodes_and_drops_generations() {
             candidate_root: Some(candidate_hash),
             generated_bytes,
             prepared_ids: None,
+            prefix: Vec::new(),
         },
     );
     owner.generations.insert(
@@ -485,6 +486,7 @@ fn commit_moves_the_marker_caches_new_nodes_and_drops_generations() {
             candidate_root: None,
             generated_bytes: 0,
             prepared_ids: None,
+            prefix: Vec::new(),
         },
     );
 

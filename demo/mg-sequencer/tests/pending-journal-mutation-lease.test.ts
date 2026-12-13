@@ -21,6 +21,7 @@ import {
 } from "../src/database/index.js";
 import { MUTATION_LEASE_NOT_HELD } from "../src/database/pendingBlockFinalizations.hold-mutation-lease.js";
 import { discardStoppedUnsignedJournals } from "../src/fibers/block-commitment.discard-unsigned-journals.js";
+import { retainedLedgerRoots } from "../src/landed-blocks/ledger-retention.js";
 import { Frontier } from "../src/landed-blocks/store.js";
 import { makeDepositEntry } from "./database.test/fixtures.events.js";
 import { makeCardanoSignedMapOutputTxBytes } from "./helpers/cardano-native-fixtures.js";
@@ -32,6 +33,7 @@ import {
 } from "./helpers/mutation-lease.js";
 import { insertCommitIntent, retainFold } from "./helpers/own-block-facts.js";
 import { header, journalFixture } from "./helpers/own-journal-fixture.js";
+import { confirmedAt, queueOf } from "./landed-blocks-own.fixture.js";
 import { provideDatabaseLayers, resetApplicationTables } from "./utils.js";
 
 const Journals = PendingBlockFinalizationsDB;
@@ -295,12 +297,21 @@ const appendFixture = () => {
   const template = journalFixture(header("first"));
   // Deliberately oppose header-hash ordering.
   const headers = [4, 3, 2, 1].map((n) => Buffer.alloc(28, n));
+  const roots = [
+    SDK.EMPTY_MERKLE_TREE_ROOT,
+    ...headers.map((h) => Buffer.alloc(32, h[0]!).toString("hex")),
+  ];
   const children = headers.map((headerHash, index) => ({
     ...template,
     headerHash,
     preparedTxHash: txHash,
     metadata: {
       ...template.metadata,
+      baseRoots: { ...template.metadata.baseRoots, utxosRoot: roots[index]! },
+      expectedRoots: {
+        ...template.metadata.expectedRoots,
+        utxosRoot: roots[index + 1]!,
+      },
       blockStartTime:
         index === 0 ? template.metadata.blockStartTime : template.blockTime,
       baseTailHeaderHash:
@@ -325,6 +336,7 @@ const appendFixture = () => {
   }));
   return {
     headers,
+    roots,
     children,
     first: children[0]!,
     continuations: children.slice(1),
@@ -335,7 +347,7 @@ const appendFixture = () => {
 
 describe("one commit with four journal rows", () => {
   it("rolls back a signed intent unless its ordered membership matches, then keeps the signed suffix after partial merges", async () => {
-    const { headers, children, first, continuations, txHash, cbor } =
+    const { headers, roots, children, first, continuations, txHash, cbor } =
       appendFixture();
     await run(
       Effect.gen(function* () {
@@ -373,6 +385,17 @@ describe("one commit with four journal rows", () => {
         ).toHaveLength(1);
         expect(yield* discardStoppedUnsignedJournals).toHaveLength(0);
         expect(yield* Journals.discardUnsignedJournal(headers[1]!)).toBe(false);
+        // A follower tick before the append appears must not evict its
+        // intermediate roots. A rewind to the base must release them.
+        const kept = (tip: string) =>
+          retainedLedgerRoots(
+            () => Effect.succeed([]),
+            queueOf(confirmedAt("genesis", roots[0]!), []),
+            0,
+            tip,
+          );
+        expect(yield* kept(roots.at(-1)!)).toEqual(new Set(roots.slice(0, -1)));
+        expect(yield* kept(roots[0]!)).toEqual(new Set([roots[0]]));
         for (const [index, child] of children.entries()) {
           const live = yield* Journals.retrieveLiveChain();
           expect(live.map((row) => row.header_hash)).toEqual(

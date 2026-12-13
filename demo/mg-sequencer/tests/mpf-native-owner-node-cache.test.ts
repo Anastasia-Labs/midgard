@@ -11,6 +11,7 @@ import { join } from "node:path";
 import { encodeNativeMpfEventLog } from "@al-ft/midgard-mpf-native";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 
+import { NativeMpfWorkerPortClient } from "../src/services/mpf-native-owner/client.js";
 import { prepareEventFlatDigest } from "../src/workers/utils/mpf-event-flat-digest.js";
 import {
   nativeOwnerBinaryPath,
@@ -127,6 +128,73 @@ describe.skipIf(!binaryPresent)("native MPF owner node cache", () => {
       }
     } finally {
       await service.close();
+    }
+  });
+
+  it("promotes only successful children after refusals and preserves their proofs across GC", async () => {
+    const { seeded, service, dbPath } = await openTrieOwner(
+      "midgard-native-owner-append-",
+      { nodeCacheBytes: 0 },
+    );
+    const worker = new NativeMpfWorkerPortClient(service.createWorkerPort());
+    const a = trieInsert(KEY_COUNT);
+    const b = trieInsert(KEY_COUNT + 1);
+    let first: string;
+    let second: string;
+    let tip: string;
+    try {
+      const handle = await worker.fork(seeded.root);
+      first = (
+        await worker.applyEvents(
+          handle,
+          encodeNativeMpfEventLog(seeded.root, [[a]]),
+        )
+      ).candidateRoot;
+      // A partial write of B before the duplicate A must not escape.
+      await expect(
+        worker.applyChild(handle, encodeNativeMpfEventLog(first, [[b, a]])),
+      ).rejects.toThrow(/already exists/);
+      second = (
+        await worker.applyChild(
+          handle,
+          encodeNativeMpfEventLog(first, [[b, { type: "delete", key: a.key }]]),
+        )
+      ).candidateRoot;
+      tip = (
+        await worker.applyChild(handle, encodeNativeMpfEventLog(second, [[a]]))
+      ).candidateRoot;
+      await expect(
+        worker.applyChild(handle, encodeNativeMpfEventLog(tip, [[b]])),
+      ).rejects.toThrow(/already exists/);
+      await expect(service.ledger(first)).rejects.toThrow(/not retained/);
+      await service.promote(handle);
+    } finally {
+      worker.close();
+      await service.close();
+    }
+
+    const reopened = await createOwnerService(dbPath, {
+      binaryPath,
+      binarySha256,
+      nodeCacheBytes: 0,
+    });
+    try {
+      expect(reopened.currentDurableRoot()).toBe(tip);
+      expect(
+        (await reopened.proveWitness(first, Buffer.from(a.key))).found,
+      ).toBe(true);
+      expect(
+        (await reopened.proveWitness(second, Buffer.from(a.key))).found,
+      ).toBe(false);
+      await reopened.retain(new Set([tip]));
+      expect((await reopened.proveWitness(tip, Buffer.from(a.key))).found).toBe(
+        true,
+      );
+      expect((await reopened.proveWitness(tip, Buffer.from(b.key))).found).toBe(
+        true,
+      );
+    } finally {
+      await reopened.close();
     }
   });
 

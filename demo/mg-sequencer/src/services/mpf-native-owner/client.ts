@@ -55,11 +55,11 @@ export class NativeMpfWorkerPortClient implements NativeMpfOwnerClient {
     }) as Promise<NativeMpfApplyResult>;
   }
 
-  public applyIncremental(
+  public applyChild(
     handle: NativeMpfGenerationHandle,
     eventLog: Uint8Array,
   ): Promise<NativeMpfApplyResult> {
-    return this.request("applyIncremental", {
+    return this.request("applyChild", {
       handle,
       eventLog,
     }) as Promise<NativeMpfApplyResult>;

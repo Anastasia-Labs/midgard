@@ -36,6 +36,13 @@ const META_TIP_EPOCH: &[u8] = b"tip_epoch";
 const META_MIN_RETAINED_EPOCH: &[u8] = b"min_retained_epoch";
 const META_RECOVERY_PREFIX: &[u8] = b"recovery:";
 
+/// Reachable changes for one header, relative to the preceding header.
+pub(crate) struct ChildDelta {
+    pub root: Hash,
+    pub nodes: Vec<Vec<Node>>,
+    pub retired: Vec<Hash>,
+}
+
 #[derive(Clone, Debug)]
 pub struct PromoteStats {
     pub epoch: u64,
@@ -420,6 +427,25 @@ impl KvStore {
         retired_hashes: &[Hash],
         requested_epoch: u64,
     ) -> Result<PromoteStats, String> {
+        self.promote_chain(
+            base_root,
+            &[],
+            candidate_root,
+            new_nodes,
+            retired_hashes,
+            requested_epoch,
+        )
+    }
+
+    pub(crate) fn promote_chain(
+        &mut self,
+        base_root: Hash,
+        prefix: &[ChildDelta],
+        candidate_root: Hash,
+        new_nodes: &[impl std::borrow::Borrow<Node> + Sync],
+        retired_hashes: &[Hash],
+        requested_epoch: u64,
+    ) -> Result<PromoteStats, String> {
         if let Some(current) = self.durable_root {
             if current != base_root {
                 return Err(format!(
@@ -431,7 +457,12 @@ impl KvStore {
         }
         let epoch = if requested_epoch == 0 {
             self.next_epoch
+                .checked_add(prefix.len() as u64)
+                .ok_or("KV epoch counter overflow")?
         } else {
+            if !prefix.is_empty() {
+                return Err("A multi-header promotion requires automatic epoch allocation".into());
+            }
             if requested_epoch < self.next_epoch {
                 return Err(format!(
                     "KV promote_epoch requested non-monotonic epoch {requested_epoch} < {}",
@@ -440,11 +471,11 @@ impl KvStore {
             }
             requested_epoch
         };
-        self.commit_generated(candidate_root, new_nodes, retired_hashes, epoch)
+        self.commit_generated(candidate_root, new_nodes, retired_hashes, epoch, prefix)
     }
 
     /// Finish the oldest retained delta at its reserved epoch. Its nodes and
-    /// any resurrected leaves already carry this epoch from generated_batch.
+    /// any resurrected leaves already carry this epoch from append_nodes.
     pub(crate) fn promote_retained(
         &mut self,
         base: Hash,
@@ -462,7 +493,7 @@ impl KvStore {
         {
             return Err("Retained replay is stale".to_owned());
         }
-        self.commit_generated(root, &[] as &[Node], retired, epoch)
+        self.commit_generated(root, &[] as &[Node], retired, epoch, &[])
     }
 
     fn commit_generated(
@@ -471,6 +502,7 @@ impl KvStore {
         new_nodes: &[impl std::borrow::Borrow<Node> + Sync],
         retired_hashes: &[Hash],
         epoch: u64,
+        prefix: &[ChildDelta],
     ) -> Result<PromoteStats, String> {
         let started_at = Instant::now();
         // A later side root may already have reserved the next epoch.
@@ -479,6 +511,67 @@ impl KvStore {
             .ok_or_else(|| "KV epoch counter overflow".to_owned())?
             .max(self.next_epoch);
 
+        // Keep the retirement history of separate sequential promotions,
+        // but never publish an intermediate durable marker.
+        // Count the epoch and root entries plus retirement chunks up front.
+        // Even one extra entry would double a full append's write buffer.
+        let epoch_entries = |retired: usize| 2 + retired.div_ceil(HASH_CHUNK_LEN);
+        let capacity = 3
+            + new_nodes.len()
+            + epoch_entries(retired_hashes.len())
+            + prefix
+                .iter()
+                .map(|child| {
+                    child.nodes.iter().map(Vec::len).sum::<usize>()
+                        + epoch_entries(child.retired.len())
+                })
+                .sum::<usize>();
+        let mut batch = fjall::OwnedWriteBatch::with_capacity(self.db.clone(), capacity)
+            .durability(Some(PersistMode::SyncData));
+        let mut written_nodes = 0;
+        let mut retired_nodes = 0;
+        for (index, child) in prefix.iter().enumerate() {
+            let nodes = child.nodes.iter().flatten().collect::<Vec<_>>();
+            let (written, retired) = self.append_epoch(
+                &mut batch,
+                child.root,
+                &nodes,
+                &child.retired,
+                self.next_epoch + index as u64,
+            )?;
+            written_nodes += written;
+            retired_nodes += retired;
+        }
+        let (written, retired) =
+            self.append_epoch(&mut batch, candidate_root, new_nodes, retired_hashes, epoch)?;
+        written_nodes += written;
+        retired_nodes += retired;
+        batch.insert(&self.meta, META_DURABLE_ROOT, candidate_root);
+        batch.insert(&self.meta, META_TIP_EPOCH, epoch.to_le_bytes());
+        batch.insert(&self.meta, META_NEXT_EPOCH, next_epoch.to_le_bytes());
+        batch.commit().map_err(|e| fjall_err("promote_epoch", e))?;
+
+        self.durable_root = Some(candidate_root);
+        self.tip_epoch = epoch;
+        self.next_epoch = next_epoch;
+
+        let duration_ns = u64::try_from(started_at.elapsed().as_nanos()).unwrap_or(u64::MAX);
+        Ok(PromoteStats {
+            epoch,
+            written_nodes,
+            retired_nodes,
+            duration_ns,
+        })
+    }
+
+    fn append_epoch(
+        &self,
+        batch: &mut fjall::OwnedWriteBatch,
+        candidate_root: Hash,
+        new_nodes: &[impl std::borrow::Borrow<Node> + Sync],
+        retired_hashes: &[Hash],
+        epoch: u64,
+    ) -> Result<(u32, u32), String> {
         let retired_chunks: Vec<([u8; 12], fjall::UserValue)> =
             if retired_hashes.len() >= HASH_CHUNK_LEN {
                 retired_hashes
@@ -509,7 +602,7 @@ impl KvStore {
         let retired_nodes = u32::try_from(retired_hashes.len())
             .map_err(|_| "KV promote_epoch retired node count overflow".to_owned())?;
 
-        let mut batch = self.generated_batch(new_nodes, epoch, retired_chunks.len())?;
+        self.append_nodes(batch, new_nodes, epoch)?;
         for (key, val) in retired_chunks {
             batch.insert(&self.retired_by_epoch, key, val);
         }
@@ -531,22 +624,7 @@ impl KvStore {
                 }),
             );
         }
-        batch.insert(&self.meta, META_DURABLE_ROOT, candidate_root);
-        batch.insert(&self.meta, META_TIP_EPOCH, epoch.to_le_bytes());
-        batch.insert(&self.meta, META_NEXT_EPOCH, next_epoch.to_le_bytes());
-        batch.commit().map_err(|e| fjall_err("promote_epoch", e))?;
-
-        self.durable_root = Some(candidate_root);
-        self.tip_epoch = epoch;
-        self.next_epoch = next_epoch;
-
-        let duration_ns = u64::try_from(started_at.elapsed().as_nanos()).unwrap_or(u64::MAX);
-        Ok(PromoteStats {
-            epoch,
-            written_nodes,
-            retired_nodes,
-            duration_ns,
-        })
+        Ok((written_nodes, retired_nodes))
     }
 
     /// WorkingTree emits every newly reachable node. Unlike a snapshot page,
@@ -570,7 +648,9 @@ impl KvStore {
         let next_epoch = epoch
             .checked_add(1)
             .ok_or_else(|| "KV epoch counter overflow".to_owned())?;
-        let mut batch = self.generated_batch(nodes, epoch, 0)?;
+        let mut batch = fjall::OwnedWriteBatch::with_capacity(self.db.clone(), nodes.len() + 2)
+            .durability(Some(PersistMode::SyncData));
+        self.append_nodes(&mut batch, nodes, epoch)?;
         batch.insert(
             &self.roots,
             root.as_slice(),
@@ -585,36 +665,29 @@ impl KvStore {
         Ok(epoch)
     }
 
-    fn generated_batch(
+    fn append_nodes(
         &self,
+        batch: &mut fjall::OwnedWriteBatch,
         new_nodes: &[impl std::borrow::Borrow<Node> + Sync],
         epoch: u64,
-        extra: usize,
-    ) -> Result<fjall::OwnedWriteBatch, String> {
+    ) -> Result<(), String> {
         // Parallel binary encoding straight into zero-copy fjall::Slice values,
         // sorted by hash for cache-friendly sequential skiplist insertion.
-        let mut encoded: Vec<(fjall::UserKey, fjall::UserValue)> = if new_nodes.len() >= 128 {
+        let encode = |node: &Node| {
+            let key = fjall::UserKey::from(node.hash().as_slice());
+            let value = fjall::UserValue::from(encode_stored_node(node, epoch)?);
+            Ok((key, value))
+        };
+        let mut encoded: Vec<_> = if new_nodes.len() >= 128 {
             new_nodes
                 .par_iter()
-                .map(|node| {
-                    let node = node.borrow();
-                    let h = node.hash();
-                    let k = fjall::UserKey::from(h.as_slice());
-                    let v = fjall::UserValue::from(encode_stored_node(node, epoch)?);
-                    Ok((k, v))
-                })
-                .collect::<Result<Vec<_>, String>>()?
+                .map(|n| encode(n.borrow()))
+                .collect::<Result<_, String>>()?
         } else {
             new_nodes
                 .iter()
-                .map(|node| {
-                    let node = node.borrow();
-                    let h = node.hash();
-                    let k = fjall::UserKey::from(h.as_slice());
-                    let v = fjall::UserValue::from(encode_stored_node(node, epoch)?);
-                    Ok((k, v))
-                })
-                .collect::<Result<Vec<_>, String>>()?
+                .map(|n| encode(n.borrow()))
+                .collect::<Result<_, String>>()?
         };
         if encoded.len() >= 128 {
             encoded.par_sort_unstable_by(|a, b| a.0.cmp(&b.0));
@@ -669,16 +742,13 @@ impl KvStore {
                 Vec::new()
             };
 
-        let batch_cap = encoded.len() + extra + utxo_epoch_bumps.len() + 8;
-        let mut batch = fjall::OwnedWriteBatch::with_capacity(self.db.clone(), batch_cap)
-            .durability(Some(PersistMode::SyncData));
         for (key, val) in encoded {
             batch.insert(&self.nodes, key, val);
         }
         for (key, val) in utxo_epoch_bumps {
             batch.insert(&self.utxos, key, val);
         }
-        Ok(batch)
+        Ok(())
     }
 
     /// Persists a root from caller-supplied binary nodes (and optional UTxO

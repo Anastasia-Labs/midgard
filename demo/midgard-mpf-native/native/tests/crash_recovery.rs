@@ -72,11 +72,24 @@ fn sigkill_mid_promote_recovers_cleanly_to_last_durable_or_committed_root() {
         assert_eq!(k, 8);
         let gen_id: [u8; 16] = p[..16].try_into().unwrap();
 
-        let mut apply_payload = gen_id.to_vec();
-        apply_payload.extend_from_slice(&encode_insert_stream(current_root, next_key, 15_000));
-        let (k, p) = client.request(9, &apply_payload);
-        assert_eq!(k, 10);
-        let candidate: [u8; 32] = p[16..48].try_into().unwrap();
+        // Alternate single-header and four-header batches at the same
+        // total operation count. No prefix can become a durable tip.
+        let children = if round % 2 == 0 { 1 } else { 4 };
+        let count = 15_000 / children;
+        let mut candidate = current_root;
+        let mut roots = Vec::new();
+        for child in 0..children {
+            let mut payload = gen_id.to_vec();
+            payload.extend_from_slice(&encode_insert_stream(
+                candidate,
+                next_key + child * count,
+                count,
+            ));
+            let (k, p) = client.request(if child == 0 { 9 } else { 54 }, &payload);
+            assert_eq!(k, 10);
+            candidate = p[16..48].try_into().unwrap();
+            roots.push(candidate);
+        }
 
         let mut promo_payload = gen_id.to_vec();
         promo_payload.extend_from_slice(&0u64.to_le_bytes());
@@ -94,8 +107,15 @@ fn sigkill_mid_promote_recovers_cleanly_to_last_durable_or_committed_root() {
             recovered == current_root || recovered == candidate,
             "round {round}: recovered unexpected root"
         );
-        // Verify closure by walking all nodes under recovered root!
-        let mut stack = vec![recovered];
+        // Every new root, including each intermediate, commits together.
+        for root in &roots {
+            assert_eq!(kv.has_root(root).unwrap(), recovered == candidate);
+        }
+        let mut stack = if recovered == candidate {
+            roots
+        } else {
+            vec![recovered]
+        };
         let mut seen = std::collections::HashSet::new();
         while let Some(h) = stack.pop() {
             if !seen.insert(h) {
