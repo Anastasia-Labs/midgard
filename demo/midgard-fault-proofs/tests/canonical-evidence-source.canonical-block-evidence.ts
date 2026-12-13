@@ -14,10 +14,12 @@ import {
   canonicalBlockEvidenceFromVerifiedPayload,
   fetchCanonicalBlockEvidence,
 } from "../src/evidence/canonical-block-evidence.js";
+import { fetchClassificationEvidence } from "../src/evidence/fraud-proof-evidence.js";
 import {
   findMintItemNonCanonicalEvidence,
   transactionHasNonCanonicalMintItem,
 } from "../src/mint-item-non-canonical/replay.js";
+import { retainedPayloadReplaySource } from "../src/retained-payload-replay-source.js";
 import type { RetainedDaLibp2pTransport } from "../src/transition-trace/fetch.admit-retained-da-provenance.js";
 import { DaBlobRetainedDaSource } from "../src/transition-trace/fetch.da-blob-retained-da-source.js";
 import { fetchRetainedDaPayloadByHeaderHash } from "../src/transition-trace/fetch.retained-block.js";
@@ -71,6 +73,57 @@ describe("canonical block evidence", () => {
     Object.assign(transaction, { txCbor: block.transactions[1]!.txCbor });
     expect(() => findMintItemNonCanonicalEvidence([transaction])).toThrow(
       "mintItemNonCanonical replay transaction identity changed",
+    );
+  });
+
+  it("opens the canonical fields once only for the exact row of this classification", async () => {
+    const fixture = await validBlock();
+    const { sources } = retainedPayloadReplaySource({
+      sources: [new StubDaSource("public", fixture.payloadEnvelopeCbor)],
+    });
+    const open = () =>
+      fetchClassificationEvidence({
+        observation: authenticatedHeaderObservation(fixture),
+        sources,
+      });
+    const first = await open();
+    const second = await open();
+    if (
+      first.routed.kind !== "canonical_block" ||
+      second.routed.kind !== "canonical_block"
+    )
+      throw new Error("Expected a canonical block");
+    const entries = first.routed.evidence.reconstruction.transactions;
+    const standalone = (await evidenceFor(fixture)).reconstruction;
+    expect(first.routed.evidence.reconstruction.rootData.transactions).toEqual(
+      standalone.rootData.transactions,
+    );
+    expect(entries).toEqual(standalone.transactions);
+    const tx = entries[0]!;
+    expect(second.takeTransactionFields(tx)).toBeUndefined();
+    expect(first.takeTransactionFields({ ...tx })).toBeUndefined();
+    const fields = first.takeTransactionFields(tx);
+    expect(fields?.raw.transactionId).toEqual(tx.keyBytes);
+    expect(fields?.items).toHaveLength(9);
+    expect(first.takeTransactionFields(tx)).toBeUndefined();
+    entries[1]!.fullTransactionCbor.fill(0);
+    expect(first.takeTransactionFields(entries[1]!)).toBeUndefined();
+    const other = second.routed.evidence.reconstruction.transactions[0]!;
+    other.valueBytes.fill(0);
+    expect(second.takeTransactionFields(other)).toBeUndefined();
+  });
+
+  it("owns the offline bytes while admitting an observation", async () => {
+    const fixture = await validBlock();
+    const bytes = Buffer.from(fixture.payloadEnvelopeCbor);
+    const pending = canonicalBlockEvidenceFromVerifiedPayload({
+      observation: authenticatedHeaderObservation(fixture),
+      payloadEnvelopeCbor: bytes,
+      daProvenance: DA_PROVENANCE,
+    });
+    bytes.fill(0);
+    expect((await pending).reconstruction.payloadEnvelopeCbor).toEqual(
+      fixture.payloadEnvelopeCbor,
     );
   });
 

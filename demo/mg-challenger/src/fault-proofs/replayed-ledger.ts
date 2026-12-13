@@ -11,6 +11,7 @@ import {
   type ReplayedLedgerSource,
   type ReplayedLedgerUnverified,
   type ReplayedLedgerVerifiedHead,
+  type ReplayTarget,
 } from "@al-ft/midgard-fault-proofs/replayed-ledger";
 import { retainedPayloadReplaySource } from "@al-ft/midgard-fault-proofs/retained-payload-replay-source";
 import {
@@ -25,8 +26,13 @@ import type { WatcherLedgerSnapshotPeer } from "@al-ft/midgard-replica/da";
 import { createWatcherLedgerSnapshotBootstrap } from "@al-ft/midgard-replica/da";
 import { isWatcherL1TransientFailure } from "@al-ft/midgard-replica/l1";
 import type { WatcherFollowerReplaySource } from "@al-ft/midgard-replica/l1-follower";
-import type { WatcherAuthenticatedStateQueueObservation } from "@al-ft/midgard-replica/state-queue";
+import type {
+  WatcherAuthenticatedStateQueueObservation,
+  WatcherStateQueueHeaderObservation,
+} from "@al-ft/midgard-replica/state-queue";
+import { StateQueueNode } from "@al-ft/midgard-sdk/core";
 import * as SDK from "@al-ft/midgard-sdk/da";
+import { Data } from "@lucid-evolution/lucid";
 
 import type { VerifiedWatcherDeploymentIdentity } from "../runtime/deployment-identity.parse-trust-roots.js";
 import { watcherDeploymentProtocolScriptAuthority } from "../runtime/deployment-identity.verify-watcher-user-event-script-binding.js";
@@ -42,6 +48,10 @@ import { logWatcherReplayUnverified } from "./replay-unverified.js";
 
 export type WatcherReplayedLedger = Readonly<{
   scratch?: LedgerStore["scratch"];
+  classificationTarget?(
+    header: WatcherStateQueueHeaderObservation,
+    assertAuthority?: () => void,
+  ): ReplayTarget;
   ledgerAt(
     sources: readonly RetainedDaPayloadSource[],
     retries?: number,
@@ -221,6 +231,27 @@ export const createWatcherReplayedLedger = (
   };
   return {
     scratch: input.store.scratch,
+    classificationTarget: (header, assertAuthority) => {
+      const epoch = follower.epoch();
+      return {
+        keeper,
+        source: {
+          headerAt: follower.headerAt,
+          materialFor: follower.materialFor,
+          l1SlotConfig: input.l1SlotConfig,
+        },
+        blockTimeMs: Number(
+          Data.from(header.stateQueueNodeCborHex, StateQueueNode).block_time,
+        ),
+        assertCurrent: () => {
+          assertAuthority?.();
+          if (epoch !== follower.epoch())
+            throw new FraudProofL1CheckpointChangedError(
+              "the follower changed during header classification",
+            );
+        },
+      };
+    },
     mayStillFetch: () => asked.values(),
     ledgerAt: (sources, retries) => {
       const operationSource = source(sources, retries);

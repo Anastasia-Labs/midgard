@@ -675,6 +675,7 @@
             "tsup",
             "src/bin.ts",
             "src/block-replay.worker.ts",
+            "src/workflow/ordinary-proof-worker.ts",
             "--format",
             "esm"
           ]

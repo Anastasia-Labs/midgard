@@ -4,15 +4,17 @@ import {
   CANONICAL_DECODABILITY_VIOLATION_ID,
 } from "@al-ft/midgard-sdk/fraud-proof";
 
-import { fetchFraudProofEvidence } from "../evidence/fraud-proof-evidence.js";
+import { fetchClassificationEvidence } from "../evidence/fraud-proof-evidence.js";
 import { FIELD_PREIMAGE_LENGTH_MISMATCH_VIOLATION_ID } from "../field-preimage-length-mismatch/evidence.js";
 import { type LedgerAt } from "../ledger-at.js";
 import type { LedgerScratch } from "../ledger-store/scratch.js";
+import type { ReplayTarget } from "../replayed-ledger.js";
 import { type RetainedDaPayloadSource } from "../transition-trace/fetch.js";
 import {
   requireTransitionTraceEventAuthority,
   type TransitionTraceL1Events,
 } from "../transition-trace/l1-events.js";
+import { replayClassifiedHeader } from "./catalogue-classification.js";
 import { classifyCanonicalBlockViolations } from "./classification.classify-canonical-block-violations.js";
 import { admitCompleteCanonicalReplayPredecessor } from "./complete-replay.admit-complete-canonical-replay-predecessor.js";
 import {
@@ -49,8 +51,8 @@ import {
 } from "./replay-requirements.js";
 
 /**
- * One authenticated header in, one public-DA fetch, one installed replay
- * union, and no caller-selected category. The returned object is usable as a
+ * One authenticated header and one public DA opening. A complete ordinary
+ * verdict or the ordered catalogue decides the block. The result is usable as a
  * new runnable job authority only while its module-private admission survives;
  * its full value and digest may be persisted for journal-authorized recovery.
  */
@@ -63,6 +65,7 @@ export const classifyHeader = async ({
   retries,
   replayContext,
   predecessorLedgerAt,
+  replayTarget,
 }: {
   readonly classifier: HeaderClassifier;
   readonly scratch?: LedgerScratch | undefined;
@@ -77,6 +80,7 @@ export const classifyHeader = async ({
    * challenged header's `prev_utxos_root`.
    */
   readonly predecessorLedgerAt?: LedgerAt;
+  readonly replayTarget?: ReplayTarget | undefined;
 }): Promise<HeaderDecision> => {
   const authority = admittedClassifiers.get(classifier);
   if (authority === undefined) {
@@ -94,7 +98,7 @@ export const classifyHeader = async ({
       "L1 source observation digest differs from the admitted observation",
     );
   }
-  const routed = await fetchFraudProofEvidence({
+  const { routed, takeTransactionFields } = await fetchClassificationEvidence({
     scratch,
     observation,
     sources,
@@ -206,7 +210,7 @@ export const classifyHeader = async ({
     l1Events: transitionTraceEvents,
     minimumConfirmationDepth: authority.confirmationDepth,
   });
-  if (structural !== undefined) return structural;
+  if (structural !== undefined && structural !== "clean") return structural;
   let admittedReplayContext = replayContext;
   const predecessorRequired =
     routed.evidence.header.prevUtxosRoot !== EMPTY_MERKLE_TREE_ROOT &&
@@ -283,10 +287,20 @@ export const classifyHeader = async ({
       transitionTraceEvents,
     });
   }
-  const replayDecision = await authority.replayer.replay(
-    routed.evidence,
-    admittedReplayContext,
-  );
+  const replayDecision =
+    structural === "clean" &&
+    replayTarget &&
+    predecessorLedgerAt &&
+    admittedReplayContext?.predecessor
+      ? await replayClassifiedHeader({
+          replayer: authority.replayer,
+          hubOraclePolicyId: classifier.hubOraclePolicyId,
+          evidence: routed.evidence,
+          context: admittedReplayContext,
+          target: replayTarget,
+          takeTransactionFields,
+        })
+      : await authority.replayer.replay(routed.evidence, admittedReplayContext);
   const detections = requireCompleteCanonicalReplayDecision({
     evidence: routed.evidence,
     replayer: authority.replayer,

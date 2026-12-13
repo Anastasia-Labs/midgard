@@ -2,6 +2,7 @@ import { setImmediate } from "node:timers/promises";
 
 import {
   decodeMidgardNativeTxCanonicalEnvelopeForFaultEvidence,
+  decodeMidgardNativeTxCanonicalFields,
   midgardNativeTxFieldPreimages,
   validateMidgardNativeTxCanonical,
 } from "@al-ft/midgard-core/codec";
@@ -20,6 +21,7 @@ import {
   entryBuffer,
   validatePayloadEntryArray,
 } from "./reconstruct.transition-trace-reconstruction.js";
+import type { TransactionOpening } from "./transaction-opening.js";
 
 /** Every list of the view has well-formed hex entries, sorted by unique key. */
 export const validateViewEntries = (view: SDKDa.DaBlockView): void => {
@@ -116,13 +118,16 @@ export const decodeTypedEntries = async <K, V>({
   return decoded;
 };
 
-export const decodeTransactions = async ({
-  entries,
-  preimages,
-}: {
-  readonly entries: readonly SDKDa.DaPayloadEntry[];
-  readonly preimages: readonly SDKDa.DaPayloadEntry[];
-}): Promise<readonly DecodedTransactionEntry[]> => {
+export const decodeTransactions = async (
+  {
+    entries,
+    preimages,
+  }: {
+    readonly entries: readonly SDKDa.DaPayloadEntry[];
+    readonly preimages: readonly SDKDa.DaPayloadEntry[];
+  },
+  opening?: TransactionOpening,
+): Promise<readonly DecodedTransactionEntry[]> => {
   const decoded: DecodedTransactionEntry[] = [];
   let lastYieldMs = performance.now();
   for (const [index, [keyHex, valueHex]] of entries.entries()) {
@@ -139,11 +144,25 @@ export const decodeTransactions = async ({
       valueHex,
       `transactions[${index.toString()}].value`,
     );
-    const value = decodeData<SDK.L2TransactionSource>(
-      valueHex,
-      SDK.L2TransactionSourceSchema,
-      `transactions[${index.toString()}].value`,
-    );
+    // This exact immutable leaf was encoded by encodeL2TransactionSource
+    // from the projection. There is no independently supplied Data to parse.
+    const raw = opening?.material.get(entries[index]!);
+    const value: SDK.L2TransactionSource = raw
+      ? {
+          tx_id: txId,
+          source: {
+            compact_cbor: raw.proofSource.compactCbor.toString("hex"),
+            witness_set_compact_cbor:
+              raw.proofSource.witnessSetCompactCbor.toString("hex"),
+            field_preimage_lengths_cbor:
+              raw.proofSource.fieldPreimageLengthsCbor.toString("hex"),
+          },
+        }
+      : decodeData<SDK.L2TransactionSource>(
+          valueHex,
+          SDK.L2TransactionSourceSchema,
+          `transactions[${index.toString()}].value`,
+        );
     // Both lists are projected and sorted together from each [0, tx].
     const fullTransactionCbor = entryBuffer(
       preimages[index]![1],
@@ -151,12 +170,13 @@ export const decodeTransactions = async ({
     );
     // Preserve the first provable field defect before strict decoding.
     const full =
+      raw?.canonical ??
       decodeMidgardNativeTxCanonicalEnvelopeForFaultEvidence(
         fullTransactionCbor,
       );
-    for (const [fieldIndex, preimage] of midgardNativeTxFieldPreimages(
-      full,
-    ).entries()) {
+    const preimagesByField =
+      raw?.fieldPreimages ?? midgardNativeTxFieldPreimages(full);
+    for (const [fieldIndex, preimage] of preimagesByField.entries()) {
       const verdict = SDKFraudProof.midgardEnvelopeVerdict(preimage);
       if (
         SDKFraudProof.isCanonicalDecodabilityViolation({ fieldIndex, verdict })
@@ -167,16 +187,7 @@ export const decodeTransactions = async ({
         );
       }
     }
-    try {
-      validateMidgardNativeTxCanonical(full);
-    } catch (cause) {
-      throw transitionTraceError(
-        "malformedPayload",
-        `Failed to decode authenticated transaction ${txId} after its field-envelope check.`,
-        cause,
-      );
-    }
-    decoded.push({
+    const entry = {
       txId,
       keyBytes: Buffer.from(txId, "hex"),
       value,
@@ -186,7 +197,21 @@ export const decodeTransactions = async ({
       fee: full.body.fee,
       spendInputsPreimage: Buffer.from(full.body.spendInputsPreimageCbor),
       outputsPreimage: Buffer.from(full.body.outputsPreimageCbor),
-    });
+    };
+    try {
+      if (raw && opening) {
+        const items = decodeMidgardNativeTxCanonicalFields(full);
+        opening.material.delete(entries[index]!);
+        opening.retain(entry, { raw, items }, preimages[index]![1], valueHex);
+      } else validateMidgardNativeTxCanonical(full);
+    } catch (cause) {
+      throw transitionTraceError(
+        "malformedPayload",
+        `Failed to decode authenticated transaction ${txId} after its field-envelope check.`,
+        cause,
+      );
+    }
+    decoded.push(entry);
   }
   return decoded;
 };

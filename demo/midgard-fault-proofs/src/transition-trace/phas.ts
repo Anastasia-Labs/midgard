@@ -130,11 +130,11 @@ export const sdkProofFromCbor = (proofCbor: Uint8Array): SDK.Proof => {
   }
 };
 
-export const keyValuePhasProof = async (
+export const keyValuePhasProofCbor = async (
   root: KeyValuePhasRoot,
   key: Buffer,
   value: Buffer,
-): Promise<SDK.Proof> => {
+): Promise<Buffer> => {
   if (root.entries.length === 0) {
     throw transitionTraceError(
       "missingWitnessData",
@@ -161,8 +161,15 @@ export const keyValuePhasProof = async (
       )}.`,
     );
   }
-  return sdkProofFromCbor(proof.toCBOR());
+  return proof.toCBOR();
 };
+
+export const keyValuePhasProof = async (
+  root: KeyValuePhasRoot,
+  key: Buffer,
+  value: Buffer,
+): Promise<SDK.Proof> =>
+  sdkProofFromCbor(await keyValuePhasProofCbor(root, key, value));
 
 export const keyValuePhasNonMembershipProof = async (
   root: KeyValuePhasRoot,

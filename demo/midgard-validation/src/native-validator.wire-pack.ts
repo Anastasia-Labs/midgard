@@ -82,6 +82,8 @@ export type NativeBlockEventVerdict =
       readonly eventIndex: number;
       readonly ok: false;
       readonly rejection: RejectedTx;
+      /** An actual interrupted CEK run, never script preparation or transport loss. */
+      readonly cekUnavailable?: Error;
     };
 
 export type NativeBlockStepDelta = {

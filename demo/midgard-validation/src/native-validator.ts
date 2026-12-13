@@ -271,6 +271,24 @@ export const validateBatchStatefulAsync = async (
   return unpackStatefulBatchResult(raw);
 };
 
+const requireReplayAddon = (params: NativeBlockReplayParams) => {
+  const addon = requireNativeAddon();
+  // Reading the native info starts Rayon. Keep this off the evaluator load path.
+  if (params.failFastOnNormalReject === false) {
+    const info = JSON.parse(
+      addon.nativeValidationInfo(),
+    ) as NativeValidationBuildInfo;
+    if (
+      !Array.isArray(info.features) ||
+      !info.features.includes("cek_unavailable")
+    )
+      throw new MidgardUplcCapabilityError(
+        "Native complete replay lacks CEK failure attribution",
+      );
+  }
+  return addon;
+};
+
 const toBlockReplayNapiParams = (params: NativeBlockReplayParams) => ({
   expectedNetworkId: toNetworkIdU32(params.expectedNetworkId),
   minFeeA: params.minFeeA,
@@ -295,7 +313,7 @@ export const replayBlockNative = (
   preStateUtxos: Uint8Array | Iterable<NativeUtxoEntry>,
   params: NativeBlockReplayParams,
 ): NativeBlockReplayResult => {
-  const addon = requireNativeAddon();
+  const addon = requireReplayAddon(params);
   const packedEvents =
     events instanceof Uint8Array ? events : packBlockEvents(events);
   const packedUtxos =
@@ -346,7 +364,7 @@ export const replayBlockNativeAsync = async (
   preStateUtxos: Uint8Array | Iterable<NativeUtxoEntry>,
   params: NativeBlockReplayParams,
 ): Promise<NativeBlockReplayResult> => {
-  const addon = requireNativeAddon();
+  const addon = requireReplayAddon(params);
   const packedEvents =
     events instanceof Uint8Array ? events : packBlockEvents(events);
   const packedUtxos =

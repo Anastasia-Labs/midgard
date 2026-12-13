@@ -117,21 +117,13 @@ if (
 }
 
 /**
- * The installed families whose proof opens the challenged header's
- * `prev_utxos_root`. The classifier decides `unprovable` for them when it
- * lacks the authenticated predecessor; the decision-time check re-checks that
- * invariant on every fault decision it receives, reading the same set the
- * classifier does. A record's `requires.replayContext` is a different fact
- * and the shared application loop enforces it at load time.
+ * Families whose ledger-relative proofs open `prev_utxos_root`. A structural
+ * transition fault is decided before ledger replay, with the authenticated
+ * L1 events as its workflow context. The application loop enforces each
+ * record's `requires.replayContext` independently at load time.
  */
 export const WATCHER_PREDECESSOR_AUTHORITY_CATEGORIES: readonly WatcherInstalledWorkflowCategory[] =
-  Object.freeze(
-    WATCHER_INSTALLED_WORKFLOW_CATEGORIES.filter((category) =>
-      (
-        PREDECESSOR_LEDGER_PROOF_CATEGORIES as readonly FraudProofCatalogueCategoryName[]
-      ).includes(category),
-    ),
-  );
+  PREDECESSOR_LEDGER_PROOF_CATEGORIES;
 
 export type WatcherFaultProofInfrastructureAuthority = Readonly<{
   manifestPath: string;

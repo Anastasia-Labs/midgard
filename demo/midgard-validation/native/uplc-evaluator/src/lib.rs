@@ -1,3 +1,6 @@
+#[cfg(not(panic = "unwind"))]
+compile_error!("Native UPLC evaluation requires panic unwinding");
+
 mod block_replay;
 mod cbor;
 mod ed25519;
@@ -184,6 +187,15 @@ pub struct EvalProgramResult {
     pub logs: Vec<String>,
 }
 
+// Keep the normal N-API unwind boundary for lost evaluations. Only a bound
+// Spend in complete replay can attribute this panic to an ordered event.
+struct CekPanic;
+
+fn run_cek<T>(run: impl FnOnce() -> T) -> T {
+    catch_unwind(AssertUnwindSafe(run))
+        .unwrap_or_else(|_| std::panic::resume_unwind(Box::new(CekPanic)))
+}
+
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn eval_program_with_data(
     program_flat: &[u8],
@@ -249,12 +261,14 @@ pub(crate) fn eval_program_with_data(
     let (error_kind, used, logs) = if !strict_budget {
         // Skip `discharge::value_as_term`: avoids discharge allocations and
         // prevents exponential-discharge DoS on shared CEK values.
-        let eval = program.eval_as_with_protocol(
-            &language,
-            protocol_major_version,
-            cost_model,
-            Some(&budget),
-        );
+        let eval = run_cek(|| {
+            program.eval_as_with_protocol(
+                &language,
+                protocol_major_version,
+                cost_model,
+                Some(&budget),
+            )
+        });
         let error_kind = match eval.error() {
             Some(Error::OutOfExError(_)) => EVAL_OUT_OF_BUDGET,
             Some(_) => EVAL_FAILED,
@@ -973,7 +987,7 @@ fn parse_block_replay_params(
 pub fn native_validation_info() -> NapiResult<String> {
     let threads = pool::native_thread_count().map_err(napi::Error::from_reason)?;
     Ok(format!(
-        r#"{{"threads":{threads},"version":"v1","features":["stateless","stateful","block_replay","extract_outrefs","ed25519","plutus_v3","midgard_v1"]}}"#
+        r#"{{"threads":{threads},"version":"v1","features":["stateless","stateful","block_replay","cek_unavailable","extract_outrefs","ed25519","plutus_v3","midgard_v1"]}}"#
     ))
 }
 

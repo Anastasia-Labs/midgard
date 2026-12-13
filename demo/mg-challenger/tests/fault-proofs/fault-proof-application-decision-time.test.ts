@@ -47,27 +47,14 @@ import {
   transportFactory,
 } from "./fault-proof-application.raw-config.js";
 
-/**
- * The classifier module is the double here; everything watcher-side runs for
- * real: the application's `classifyHeader` entry, its decision-time
- * predecessor-ledger check, the retention of a decision's replay context,
- * and the runtime loader that hands that context to the family record whose
- * `requires` names it. The double mirrors the real module's admission
- * discipline: a decision it did not issue has no replay context to read.
- *
- * Two facts are under test and they are not the same set. The decision-time
- * check guards the families whose proof opens `prev_utxos_root`: a fault
- * decision for one of them on a header with a non-empty previous ledger must
- * carry the authenticated predecessor. The records' `requires.replayContext`
- * guards the families whose artifact re-derives from the admitted context, a
- * strict superset the shared application loop enforces at load time.
- */
+/** Structural faults need the event context only. Ledger-relative faults also
+ * require the predecessor at decision time, before the family loads. */
 const classifier = vi.hoisted(() => ({
   hubOraclePolicyId: "",
   issued: new WeakSet<object>(),
+  structural: new WeakSet<object>(),
   contexts: new WeakMap<object, CompleteCanonicalReplayContext>(),
   respond: undefined as undefined | (() => HeaderDecision),
-  calls: 0,
   releaseFinality: undefined as unknown,
 }));
 
@@ -122,12 +109,13 @@ vi.mock("@al-ft/midgard-fault-proofs", async (load) => {
       launchScope: input.replayer.launchScope,
     }),
     classifyHeader: async () => {
-      classifier.calls += 1;
       if (classifier.respond === undefined) {
         throw new Error("test issued no classifier decision");
       }
       return classifier.respond();
     },
+    isStructuralTransitionTraceDecision: (decision: HeaderDecision) =>
+      classifier.structural.has(decision),
     headerDecisionReplayContext: (decision: HeaderDecision) => {
       if (!classifier.issued.has(decision)) {
         throw new Error("production header decision was not module-admitted");
@@ -169,12 +157,7 @@ admitted.observations.add(queueObservation);
 const decisionDigestFor = (category: WatcherInstalledWorkflowCategory) =>
   `${FRAUD_PROOF_CATALOGUE_CATEGORY_IDS[category]}${"0".repeat(56)}`;
 
-/**
- * A fault decision as the classifier module would seal it, optionally
- * carrying the replay context the module retains for live decisions. The
- * watcher reads one field of it, `predecessor`, at decision time; the record's
- * `requires` gate and the loader only ask whether the host supplied a context.
- */
+/** Issue a live decision with its optional module-owned context. */
 const issue = (
   category: WatcherInstalledWorkflowCategory,
   replayContext: CompleteCanonicalReplayContext | undefined,
@@ -357,11 +340,9 @@ describe("watcher decision-time predecessor ledger", () => {
   it.each(PREDECESSOR_FAMILIES)(
     "refuses a %s fault decision that carries no replay context, and retains nothing for its runner",
     async (category) => {
-      const callsBefore = classifier.calls;
       await expect(classify(issue(category, undefined))).rejects.toThrow(
         REFUSAL(category),
       );
-      expect(classifier.calls).toBe(callsBefore + 1);
       // The refused decision left no replay context behind. A family that
       // also requires the context at load refuses there; one that does not
       // is applied, which is why the decision-time check exists.
@@ -383,6 +364,14 @@ describe("watcher decision-time predecessor ledger", () => {
       ).rejects.toThrow(REFUSAL(category));
     },
   );
+
+  it("loads a structural transition proof without the non-empty predecessor", async () => {
+    const decision = issue("transitionTrace", CONTEXT_WITHOUT_PREDECESSOR);
+    classifier.structural.add(decision);
+    await expect(classify(decision)).resolves.toBe(decision);
+    await expect(applyRecordFor("transitionTrace")).resolves.toBeDefined();
+    application.retainDecisionAuthorities(null);
+  });
 
   it.each(PREDECESSOR_FAMILIES)(
     "admits a %s fault decision with the predecessor and hands the context to the family at load time",

@@ -3,16 +3,20 @@ import { FRAUD_PROOF_CATALOGUE_CATEGORY_ORDER } from "@al-ft/midgard-sdk/core";
 import type { LucidEvolution, Network } from "@lucid-evolution/lucid";
 
 import { type FabricatedHistoryEnvironment } from "../fabricated-history-witness.js";
-import type { ValidationTraceReplayHold } from "../validation-trace-dispute/replay-hold.js";
+import {
+  createValidationTraceReplayHolds,
+  type ValidationTraceReplayHold,
+} from "../validation-trace-dispute/replay-hold.js";
+import { catalogues } from "./catalogue-classification.js";
 import {
   type CompleteCanonicalReplayIsolation,
   createCompleteCanonicalReplayUnion,
-  createValidationTraceDisputeCompleteCanonicalReplay,
   MINT_AUTHORIZATION_COMPLETE_CANONICAL_REPLAY,
   MINT_ITEM_NON_CANONICAL_COMPLETE_CANONICAL_REPLAY,
   OBSERVER_ORDER_INVALID_COMPLETE_CANONICAL_REPLAY,
   REDEEMER_CANONICITY_COMPLETE_CANONICAL_REPLAY,
   TRANSITION_TRACE_COMPLETE_CANONICAL_REPLAY,
+  validationTraceReplayMember,
   VALUE_NOT_PRESERVED_COMPLETE_CANONICAL_REPLAY,
   WITHDRAWAL_MISTAG_COMPLETE_CANONICAL_REPLAY,
   WITHDRAWN_INPUT_COMPLETE_CANONICAL_REPLAY,
@@ -97,6 +101,10 @@ export const createCatalogueCompleteCanonicalReplay = (input: {
     ...input,
     history: input.history.withdrawal,
   });
+  const holds = createValidationTraceReplayHolds(
+    input.onReplayStuck === undefined ? {} : { onStuck: input.onReplayStuck },
+  );
+  const validation = validationTraceReplayMember(input.l1SlotConfig, holds);
   const members = [
     DOUBLE_SPEND_COMPLETE_CANONICAL_REPLAY,
     NON_EXISTENT_INPUT_COMPLETE_CANONICAL_REPLAY,
@@ -104,10 +112,7 @@ export const createCatalogueCompleteCanonicalReplay = (input: {
     INVALID_RANGE_COMPLETE_CANONICAL_REPLAY,
     TRANSITION_TRACE_COMPLETE_CANONICAL_REPLAY,
     ZERO_INPUT_COMPLETE_CANONICAL_REPLAY,
-    createValidationTraceDisputeCompleteCanonicalReplay(
-      input.l1SlotConfig,
-      input.onReplayStuck === undefined ? {} : { onStuck: input.onReplayStuck },
-    ),
+    validation,
     DA_HASH_PREIMAGE_COMPLETE_CANONICAL_REPLAY,
     NO_REFERENCE_INPUT_COMPLETE_CANONICAL_REPLAY,
     REFERENCE_INPUT_NO_IDX_COMPLETE_CANONICAL_REPLAY,
@@ -169,5 +174,20 @@ export const createCatalogueCompleteCanonicalReplay = (input: {
     )
   )
     throw new Error("Catalogue replay omits or reorders an installed category");
+  const { hubOraclePolicyId, l1SlotConfig, isolation } = input;
+  catalogues.set(replay, {
+    holds,
+    hubOraclePolicyId,
+    l1SlotConfig,
+    afterUnavailable: (unavailable) =>
+      createCompleteCanonicalReplayUnion(
+        members.map((member) =>
+          member === validation
+            ? validationTraceReplayMember(l1SlotConfig, holds, unavailable)
+            : member,
+        ),
+        isolation,
+      ),
+  });
   return replay;
 };

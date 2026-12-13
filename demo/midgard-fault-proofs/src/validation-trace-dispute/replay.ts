@@ -185,7 +185,10 @@ export const plutusReplayInput = async ({
 /** The verdict replay of a replay input's event: no trace is built. */
 export const replayPlutusVerdict = async (
   input: ValidationMachineReplayInput,
-  options?: { readonly bucketConcurrency?: number },
+  options?: {
+    readonly bucketConcurrency?: number;
+    readonly unavailable?: Error | undefined;
+  },
 ): Promise<ValidationVerdictEvent> =>
   await Effect.runPromise(
     replayValidationVerdictEvent({
@@ -198,7 +201,17 @@ export const replayPlutusVerdict = async (
       blockSlot: input.blockSlot,
       l1SlotConfig: input.l1SlotConfig,
       sourceKind: "normal",
-      evaluateScriptRun: evaluateMidgardCekVerdictAsync,
+      // Run every ordinary prerequisite. Only if the event really reaches
+      // CEK, fold the first failure here without evaluating it a second time.
+      evaluateScriptRun:
+        options?.unavailable === undefined
+          ? evaluateMidgardCekVerdictAsync
+          : () =>
+              Effect.succeed({
+                kind: "indeterminate" as const,
+                cause: options.unavailable,
+                detail: `Plutus evaluation stopped without a verdict: ${String(options.unavailable)}`,
+              }),
       bucketConcurrency:
         options?.bucketConcurrency ?? resolveReplayConcurrency(),
     }),

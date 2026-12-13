@@ -24,13 +24,14 @@ import {
   type ObserversForbiddenRawBlockEvidence,
   type ObserversForbiddenReplayDetection,
 } from "../observers-forbidden-on-untagged-network/replay.js";
+import { fetchClassificationPayload } from "../retained-payload-replay-source.js";
 import { TransitionTraceChallengerError } from "../transition-trace/errors.js";
 import type { RetainedDaPayloadSource } from "../transition-trace/fetch.admit-retained-da-provenance.js";
-import { fetchRetainedDaPayloadByHeaderHash } from "../transition-trace/fetch.retained-block.js";
+import { TransactionOpening } from "../transition-trace/transaction-opening.js";
 import { acceptedTransactionEvidence } from "./accepted-transactions.js";
 import {
   type CanonicalBlockEvidence,
-  canonicalBlockEvidenceFromVerifiedPayload,
+  canonicalBlockEvidenceFromOwnedPayload,
 } from "./canonical-block-evidence.js";
 import {
   type CanonicalDecodabilityRawBlockEvidence,
@@ -91,31 +92,53 @@ const isAuthenticatedFieldPreimageLengthDefect = (
   cause.code === "malformedPayload" &&
   cause.message.startsWith("Failed to authenticate forced_transactions[");
 
-/**
- * Committed-field envelope faults and forced field-length mismatches.
- *
- * One public retained-DA payload is fetched and admitted once. Canonical
- * reconstruction is always attempted first. Only its dedicated typed error,
- * emitted after the raw transactions root/count and header are authenticated
- * against L1, may enter a raw-fault preparation route. A committed-field or
- * field-length route may instead yield `l2_tx_mistag`, for a normal leaf
- * committed with a non-zero validity code that precedes the defect. Transport,
- * provenance, finality, envelope, header, root, and count errors propagate
- * unchanged.
- */
-export const fetchFraudProofEvidence = async ({
-  scratch,
-  observation,
-  sources,
-  retries,
-  minimumConfirmationDepth,
-}: {
+type FetchOptions = {
   readonly observation: AuthenticatedStateQueueHeaderObservation;
   readonly scratch?: LedgerScratch | undefined;
   readonly sources: readonly RetainedDaPayloadSource[];
   readonly retries?: number;
   readonly minimumConfirmationDepth?: number;
-}): Promise<FraudProofEvidence> => {
+};
+
+export type TakeTransactionFields = TransactionOpening["take"];
+
+/** The classifier alone receives transaction fields from this fetch. */
+export const fetchClassificationEvidence = async (
+  options: FetchOptions,
+): Promise<{
+  readonly routed: FraudProofEvidence;
+  readonly takeTransactionFields: TakeTransactionFields;
+}> => {
+  const opening = new TransactionOpening();
+  const routed = await fetchEvidence(options, opening);
+  return { routed, takeTransactionFields: opening.take };
+};
+
+export const fetchFraudProofEvidence = (options: FetchOptions) =>
+  fetchEvidence(options);
+
+/**
+ * Committed-field envelope faults and forced field-length mismatches.
+ *
+ * One public retained-DA payload is fetched and admitted once. The raw
+ * mint and observer checks precede strict field decoding. Only dedicated
+ * reconstruction failures after root authentication against L1 may admit
+ * a committed-field or field-length route. A committed-field or
+ * field-length route may instead yield `l2_tx_mistag`, for a normal leaf
+ * committed with a non-zero validity code that precedes the defect. Transport,
+ * provenance, finality, envelope, header, root, and count errors propagate
+ * unchanged.
+ */
+const fetchEvidence = async (
+  {
+    scratch,
+    observation,
+    sources,
+    retries,
+    minimumConfirmationDepth,
+  }: FetchOptions,
+  opening?: TransactionOpening,
+): Promise<FraudProofEvidence> => {
   if (sources.length === 0) {
     throw new CanonicalEvidenceRejection(
       "da_evidence_wrong_trust_class",
@@ -129,17 +152,20 @@ export const fetchFraudProofEvidence = async ({
         ? {}
         : { minimumConfirmationDepth }),
     });
-  const fetched = await fetchRetainedDaPayloadByHeaderHash({
-    headerHash: admittedObservation.headerHash,
-    sources,
-    ...(retries === undefined ? {} : { retries }),
-  });
+  const fetched = await fetchClassificationPayload(
+    {
+      headerHash: admittedObservation.headerHash,
+      sources,
+      ...(retries === undefined ? {} : { retries }),
+    },
+    opening?.material.set.bind(opening.material),
+  );
   const daProvenance = assertSecurityGradeEvidence(
     admitEvidenceProvenance({ provenance: fetched.provenance }),
   );
   let acceptedMintFailure: unknown;
   let acceptedObserversFailure: unknown;
-  // Release the raw field material before reconstructing a canonical block.
+  // Raw defects have priority over strict decoding of the same fields.
   const earlyRoute = async (): Promise<FraudProofEvidence | undefined> => {
     const raw = await acceptedTransactionEvidence(
       {
@@ -151,6 +177,7 @@ export const fetchFraudProofEvidence = async ({
           : { minimumConfirmationDepth }),
       },
       scratch,
+      opening,
     ).catch((cause: unknown) => {
       acceptedMintFailure = cause;
       return undefined;
@@ -191,15 +218,18 @@ export const fetchFraudProofEvidence = async ({
   if (early !== undefined) return early;
   let defectRoute: "canonical_decodability" | "field_preimage_length_mismatch";
   try {
-    const evidence = await canonicalBlockEvidenceFromVerifiedPayload({
-      scratch,
-      observation: admittedObservation,
-      payloadEnvelopeCbor: fetched.payloadEnvelopeCbor,
-      daProvenance,
-      ...(minimumConfirmationDepth === undefined
-        ? {}
-        : { minimumConfirmationDepth }),
-    });
+    const evidence = await canonicalBlockEvidenceFromOwnedPayload(
+      {
+        scratch,
+        observation: admittedObservation,
+        payloadEnvelopeCbor: fetched.payloadEnvelopeCbor,
+        daProvenance,
+        ...(minimumConfirmationDepth === undefined
+          ? {}
+          : { minimumConfirmationDepth }),
+      },
+      opening,
+    );
     if (acceptedMintFailure !== undefined) {
       throw new Error(
         `Accepted mint replay failed: ${formatUnknownError(acceptedMintFailure)}`,

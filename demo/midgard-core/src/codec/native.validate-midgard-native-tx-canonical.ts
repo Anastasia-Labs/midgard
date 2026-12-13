@@ -245,13 +245,15 @@ const fieldNames = [
  * holds producer-built bytes pays only for the hash. §4 hashing alone never
  * splits a preimage into items, so the check is stated here explicitly.
  */
-export const validateMidgardNativeTxCanonical = (
+const walkCanonicalFields = (
   tx: Pick<MidgardNativeTxCanonical, "body" | "witnessSet">,
+  items?: (readonly Buffer[])[],
 ): void => {
   const fields = midgardNativeTxFieldPreimages(tx);
   for (const [index, preimage] of fields.entries()) {
     try {
-      decodeMidgardFieldPreimage(preimage);
+      const decoded = decodeMidgardFieldPreimage(preimage);
+      items?.push(decoded);
     } catch (error) {
       throw new MidgardTxCodecError(
         MidgardTxCodecErrorCodes.CborDecode,
@@ -260,4 +262,17 @@ export const validateMidgardNativeTxCanonical = (
       );
     }
   }
+};
+
+export const validateMidgardNativeTxCanonical = (
+  tx: Pick<MidgardNativeTxCanonical, "body" | "witnessSet">,
+): void => walkCanonicalFields(tx);
+
+/** Retain the items validated by the canonical walk in commitment order. */
+export const decodeMidgardNativeTxCanonicalFields = (
+  tx: Pick<MidgardNativeTxCanonical, "body" | "witnessSet">,
+): readonly (readonly Buffer[])[] => {
+  const items: (readonly Buffer[])[] = [];
+  walkCanonicalFields(tx, items);
+  return items;
 };

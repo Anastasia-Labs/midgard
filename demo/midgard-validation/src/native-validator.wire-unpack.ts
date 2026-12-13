@@ -14,6 +14,7 @@ import {
   CONSENSUS_PHASE_BY_ID,
   REJECT_CODE_BY_ID,
 } from "./native-validator.wire-tags.js";
+import { uplcEvaluationError } from "./plutus-script-evaluator.capability-error.js";
 import type { RejectSubject } from "./reject-subject.js";
 import { RejectCodes, type RejectedTx } from "./types.js";
 
@@ -22,7 +23,16 @@ class WireReader {
   constructor(readonly buf: Buffer) {}
 
   u8(): number {
-    return this.buf[this.cursor++]!;
+    return this.buf.readUInt8(this.cursor++);
+  }
+  tag(max = 1): number {
+    const tag = this.u8();
+    if (tag > max) throw new Error(`Unknown native tag ${tag.toString()}`);
+    return tag;
+  }
+  finish(): void {
+    if (this.cursor !== this.buf.length)
+      throw new Error("Invalid native response length");
   }
   u16(): number {
     const v = this.buf.readUInt16LE(this.cursor);
@@ -40,6 +50,8 @@ class WireReader {
     return v;
   }
   bytes(len: number): Buffer {
+    if (len > this.buf.length - this.cursor)
+      throw new Error("Truncated native bytes");
     const slice = this.buf.subarray(this.cursor, this.cursor + len);
     this.cursor += len;
     return Buffer.from(slice);
@@ -208,7 +220,7 @@ export const unpackExtractedOutRefs = (
   const count = r.u32();
   const out = new Array<NativeExtractedOutRefs>(count);
   for (let i = 0; i < count; i += 1) {
-    const status = r.u8();
+    const status = r.tag();
     if (status === 0) {
       const spendCount = r.u32();
       const refCount = r.u32();
@@ -226,6 +238,7 @@ export const unpackExtractedOutRefs = (
       out[i] = { ok: false };
     }
   }
+  r.finish();
   return out;
 };
 
@@ -237,11 +250,11 @@ export const unpackStatelessResults = (
   const count = r.u32();
   const out = new Array<NativeStatelessItemResult>(count);
   for (let i = 0; i < count; i += 1) {
-    const status = r.u8();
+    const status = r.tag();
     const txId = r.bytes(32);
     if (status === 0) {
       const fee = r.u64();
-      const flags = r.u8();
+      const flags = r.tag(7);
       const validityIntervalEnd = (flags & 4) !== 0 ? r.u64() : undefined;
       const spendInputCount = r.u32();
       const referenceInputCount = r.u32();
@@ -275,6 +288,7 @@ export const unpackStatelessResults = (
       out[i] = { ok: false, rejection: r.readRejection(txId) };
     }
   }
+  r.finish();
   return out;
 };
 
@@ -301,7 +315,7 @@ export const unpackStatefulBatchResult = (
     const txId = r.bytes(32);
     rejected[i] = { inputIndex, rejection: r.readRejection(txId) };
   }
-  const hasDeltas = r.u8() !== 0;
+  const hasDeltas = r.tag() === 1;
   let deletedOutRefs: Buffer[] | undefined;
   let upsertedUtxos: NativeUtxoEntry[] | undefined;
   if (hasDeltas) {
@@ -318,6 +332,7 @@ export const unpackStatefulBatchResult = (
       upsertedUtxos[i] = [key, val];
     }
   }
+  r.finish();
   return {
     accepted,
     rejected,
@@ -369,14 +384,12 @@ export const unpackCommittedNormalImport = (
     readBlockReplayResult(r);
   const accepted = firstNormalFaultIndex ?? eventCount;
   if (
-    r.cursor !== buf.length ||
     last >= accepted ||
     verdicts.length !== accepted + Number(firstNormalFaultIndex !== null) ||
     verdicts.length > eventCount ||
     stepDeltas.length !== accepted ||
     verdicts.some(
       (v, i) =>
-        v.eventIndex !== i ||
         v.ok !== i < accepted ||
         (!v.ok && v.rejection.code === RejectCodes.PlutusEvaluationUnavailable),
     )
@@ -390,7 +403,7 @@ export const unpackBlockReplayResult = (buf: Buffer): NativeBlockReplayResult =>
   readBlockReplayResult(new WireReader(buf));
 
 const readBlockReplayResult = (r: WireReader): NativeBlockReplayResult => {
-  const blockOk = r.u8() !== 0;
+  const blockOk = r.tag() === 1;
   const rawFault = r.u32();
   const firstNormalFaultIndex = rawFault === 0xffff_ffff ? null : rawFault;
   const totalFees = r.u64();
@@ -400,12 +413,27 @@ const readBlockReplayResult = (r: WireReader): NativeBlockReplayResult => {
   const verdicts = new Array<NativeBlockEventVerdict>(verdictCount);
   for (let i = 0; i < verdictCount; i += 1) {
     const eventIndex = r.u32();
-    const status = r.u8();
+    if (eventIndex !== i) throw new Error("Unordered native verdicts");
+    const status = r.tag(2);
     const txId = r.bytes(32);
     if (status === 0) {
       const fee = r.u64();
       const scriptExUnits = r.readExUnitsList();
       verdicts[i] = { eventIndex, ok: true, txId, fee, scriptExUnits };
+    } else if (status === 2) {
+      if (i < rawFault) throw new Error("Missing normal CEK fault");
+      const detail = "UPLC native evaluator panicked";
+      verdicts[i] = {
+        eventIndex,
+        ok: false,
+        rejection: {
+          txId,
+          code: RejectCodes.PlutusEvaluationUnavailable,
+          consensusPhase: "cek",
+          detail,
+        },
+        cekUnavailable: uplcEvaluationError(new Error(detail)),
+      };
     } else {
       verdicts[i] = {
         eventIndex,
@@ -414,6 +442,12 @@ const readBlockReplayResult = (r: WireReader): NativeBlockReplayResult => {
       };
     }
   }
+  if (
+    blockOk !== (firstNormalFaultIndex === null) ||
+    (firstNormalFaultIndex !== null &&
+      verdicts[firstNormalFaultIndex]?.ok !== false)
+  )
+    throw new Error("Inconsistent native block verdict");
   const netDelCount = r.u32();
   const netDeletedOutRefs = new Array<Buffer>(netDelCount);
   for (let i = 0; i < netDelCount; i += 1) {
@@ -440,6 +474,7 @@ const readBlockReplayResult = (r: WireReader): NativeBlockReplayResult => {
     }
     stepDeltas[i] = { eventIndex, deletedOutRefs, insertedUtxos };
   }
+  r.finish();
   return {
     blockOk,
     firstNormalFaultIndex,

@@ -2,6 +2,7 @@ import {
   classifyHeader as classifyProductionHeaderV1,
   createHeaderClassifier,
   headerDecisionReplayContext,
+  isStructuralTransitionTraceDecision,
   retainedPayloadReplaySource,
 } from "@al-ft/midgard-fault-proofs";
 import { isWatcherRetainedDaTransportUnavailable } from "@al-ft/midgard-replica/da";
@@ -63,17 +64,23 @@ export const watcherReplayCheckpointAdvance = ({
 
 export const classifyWatcherReplayedHeader = async ({
   request: input,
+  assertAuthority,
   watcherConfig,
   retainedDaOwner,
   replayedLedger,
   loadClassifier,
 }: ReplayApplication &
   Readonly<{
+    assertAuthority?: () => void;
     request: Parameters<WatcherFaultProofApplication["classifyHeader"]>[0];
     loadClassifier(
       headerHash: string,
     ): ReturnType<typeof createHeaderClassifier>;
   }>) => {
+  const replayTarget = replayedLedger?.classificationTarget?.(
+    input.header,
+    assertAuthority,
+  );
   const retainedDa =
     replayedLedger?.daReader !== undefined
       ? undefined
@@ -119,6 +126,7 @@ export const classifyWatcherReplayedHeader = async ({
     const decision = await classifyProductionHeaderV1({
       classifier: await loadClassifier(input.observation.headerHash),
       scratch: replayedLedger?.scratch,
+      replayTarget,
       observation: input.observation,
       authenticatedObservationDigest: input.authenticatedObservationDigest,
       ...(predecessorLedgerAt === undefined ? {} : { predecessorLedgerAt }),
@@ -128,17 +136,16 @@ export const classifyWatcherReplayedHeader = async ({
     // The generic post-ledger admission records unknown sources as unavailable.
     // A live follower/DA read miss must remain a retryable classification miss.
     if (ledgerReadFailed) throw ledgerReadFailure;
+    replayTarget?.assertCurrent();
     const replayContext = headerDecisionReplayContext(decision);
-    // A header committing a non-empty previous ledger can only be proved
-    // against that ledger; a header committing the empty one is proved
-    // against the empty ledger.
+    // A structural transition proof opens only the block and L1 events.
+    // Ledger-relative proofs still need the authenticated non-empty parent.
     if (
       decision.decision === "fault_detected" &&
-      (WATCHER_PREDECESSOR_AUTHORITY_CATEGORIES as readonly string[]).includes(
-        decision.category,
-      ) &&
       input.observation.header.prevUtxosRoot !== EMPTY_MERKLE_TREE_ROOT &&
-      replayContext?.predecessor === undefined
+      replayContext?.predecessor === undefined &&
+      WATCHER_PREDECESSOR_AUTHORITY_CATEGORIES.includes(decision.category) &&
+      !isStructuralTransitionTraceDecision(decision)
     ) {
       throw new Error(
         `${decision.category} classifier decision omitted the authenticated predecessor ledger`,

@@ -105,50 +105,45 @@ export type TransactionOutputEvidence = TransactionOutputFinding & {
   readonly absent: boolean;
 };
 
-export const deriveTransactionOutputScan = (
+/** Use the exact proof machine for both verdicts and evidence. Only the
+ * latter needs to keep the controls leading to the terminal or refusal. */
+export const transactionOutputTerminal = (
   item: Buffer,
-): {
-  readonly canonical: boolean;
-  readonly controls: readonly MidgardLedgerOutputScanControl[];
-} => {
+  controls?: MidgardLedgerOutputScanControl[],
+): MidgardLedgerOutputScanControl | undefined => {
   let control = initialMidgardLedgerOutputScanControl();
-  const controls: MidgardLedgerOutputScanControl[] = [control];
+  controls?.push(control);
   for (let step = 0; step <= item.length + 32; step += 1) {
     const finished = finishMidgardLedgerOutputScan({
       control,
       totalLength: item.length,
     });
     if (finished !== null) {
-      controls.push(finished);
-      return Object.freeze({
-        canonical: true,
-        controls: Object.freeze(controls),
-      });
+      controls?.push(finished);
+      return finished;
     }
     const chunkStart = Math.floor(control.cursor / 4_095) * 4_095;
-    const window = item.subarray(chunkStart, chunkStart + 8_190);
     const next = advanceMidgardLedgerOutputScan({
       control,
       totalLength: item.length,
-      window,
+      window: item.subarray(chunkStart, chunkStart + 8_190),
       windowOffset: control.cursor - chunkStart,
     });
-    if (next === null) {
-      return Object.freeze({
-        canonical: false,
-        controls: Object.freeze(controls),
-      });
-    }
-    controls.push(next);
+    if (next === null) return undefined;
+    controls?.push(next);
+    if (next.stage === MidgardLedgerOutputScanStages.Terminal) return next;
     control = next;
-    if (control.stage === MidgardLedgerOutputScanStages.Terminal) {
-      return Object.freeze({
-        canonical: true,
-        controls: Object.freeze(controls),
-      });
-    }
   }
   return fail("output scan exceeded its strict progress bound");
+};
+
+export const deriveTransactionOutputScan = (item: Buffer) => {
+  const controls: MidgardLedgerOutputScanControl[] = [];
+  const terminal = transactionOutputTerminal(item, controls);
+  return Object.freeze({
+    canonical: terminal !== undefined,
+    controls: Object.freeze(controls),
+  });
 };
 
 export const prepareTransactionOutputEvidence = ({

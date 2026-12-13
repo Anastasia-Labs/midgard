@@ -126,6 +126,8 @@ export type ValidationTraceReplayPass = Readonly<{
 }>;
 
 export type ValidationTraceReplayHolds = Readonly<{
+  /** A due grant is still a retry. Reading prior failures must never spend one. */
+  remembers: (key: string) => boolean;
   /** Starts one replay pass. */
   pass: () => ValidationTraceReplayPass;
   /** Records one more failed re-execution of `key`. */
@@ -204,6 +206,7 @@ export const createValidationTraceReplayHolds = ({
   }: ValidationTraceReplayHold & Readonly<{ repeats: number }>) =>
     Object.freeze(hold);
   return Object.freeze({
+    remembers: (key) => holds.has(key) || now() < backlog.read(key).retryAtMs,
     pass: () => {
       let retries = 0;
       /** The keys this pass re-executes, by block: the block's due holds

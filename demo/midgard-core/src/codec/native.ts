@@ -23,6 +23,7 @@ export {
 } from "./native.decode-midgard-native-tx-canonical-envelope-for-fault-evidence.js";
 export { midgardNativeTxFullToCardanoTxEncoding } from "./native.midgard-native-tx-full-to-cardano-tx-encoding.js";
 export {
+  decodeMidgardNativeTxCanonicalFields,
   decodeMidgardNativeTxCompact,
   deriveMidgardNativeTxCompact,
   encodeMidgardNativeTxCompact,

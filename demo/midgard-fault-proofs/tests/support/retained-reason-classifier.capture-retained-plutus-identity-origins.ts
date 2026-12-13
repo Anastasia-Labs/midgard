@@ -43,11 +43,12 @@ export const captureRetainedPlutusIdentityOrigins = async (
     >;
   },
   options: Readonly<{
+    hubPolicy?: string;
     omitEvent?: boolean;
     inclusionTime?: bigint;
   }> = {},
 ) => {
-  const hubPolicy = "61".repeat(28);
+  const hubPolicy = options.hubPolicy ?? "61".repeat(28);
   const depositPolicy = "62".repeat(28);
   const withdrawalPolicy = "63".repeat(28);
   const orderPolicy = "64".repeat(28);

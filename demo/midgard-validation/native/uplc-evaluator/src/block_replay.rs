@@ -23,7 +23,8 @@ use std::sync::Arc;
 use ahash::AHashMap;
 use rayon::prelude::*;
 
-use crate::reject::Rejection;
+use crate::native_script::ScriptLanguage;
+use crate::reject::{Rejection, PURPOSE_KIND_SPEND};
 use crate::stateful::{
     execute_tx_plutus_tasks, prepare_tx_stateful, CommittedSummary, PreparedPlutusTask,
     ScriptExUnits, StatefulParams, UtxoEntry,
@@ -133,6 +134,24 @@ pub enum EventVerdict {
     Rejected {
         rejection: Rejection,
     },
+    CekUnavailable {
+        tx_id: [u8; 32],
+    },
+}
+
+// A panic during setup or decoding still loses the whole native reply.
+// Only an interrupted CEK run can stand in for the ordered evaluator's attempt.
+fn evaluate_bound_spend(
+    tx_id: [u8; 32],
+    execute: impl FnOnce() -> Result<Vec<ScriptExUnits>, Rejection> + std::panic::UnwindSafe,
+) -> Result<Vec<ScriptExUnits>, EventVerdict> {
+    match std::panic::catch_unwind(execute) {
+        Ok(result) => result.map_err(|rejection| EventVerdict::Rejected { rejection }),
+        Err(payload) if payload.is::<crate::CekPanic>() => {
+            Err(EventVerdict::CekUnavailable { tx_id })
+        }
+        Err(payload) => std::panic::resume_unwind(payload),
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -400,10 +419,24 @@ fn replay_impl(
         // BEFORE mutating `overlay` or `step_deltas` so rejected txs never pollute
         // subsequent events.
         if is_forced || (!options.fail_fast_on_normal_reject && !prepared.plutus_tasks.is_empty()) {
-            let script_res = execute_tx_plutus_tasks(&prepared.plutus_tasks, tx.tx_id);
+            let execute = || execute_tx_plutus_tasks(&prepared.plutus_tasks, tx.tx_id);
+            let script_res = match prepared.plutus_tasks.as_slice() {
+                [task]
+                    if !is_forced
+                        && !params.skip_consensus_check
+                        && params.enforce_script_budget
+                        && events[idx].expected_tx_id.is_some()
+                        && events[idx].expected_l2_source_value.is_some()
+                        && task.language == ScriptLanguage::PlutusV3
+                        && task.purpose_kind == PURPOSE_KIND_SPEND =>
+                {
+                    evaluate_bound_spend(tx.tx_id, execute)
+                }
+                _ => execute().map_err(|rejection| EventVerdict::Rejected { rejection }),
+            };
             match script_res {
-                Err(rej) => {
-                    verdicts[idx] = Some(EventVerdict::Rejected { rejection: rej });
+                Err(verdict) => {
+                    verdicts[idx] = Some(verdict);
                     if !is_forced {
                         first_normal_sync_fault.get_or_insert(idx);
                     }
@@ -665,6 +698,10 @@ fn append_replay_result(mut out: Vec<u8>, res: &BlockReplayResult) -> Vec<u8> {
                     out.extend_from_slice(&u.mem.to_le_bytes());
                 }
             }
+            EventVerdict::CekUnavailable { tx_id } => {
+                out.push(2);
+                out.extend_from_slice(tx_id);
+            }
             EventVerdict::Rejected { rejection } => {
                 out.push(1);
                 out.extend_from_slice(&rejection.tx_id);
@@ -704,4 +741,35 @@ fn append_replay_result(mut out: Vec<u8>, res: &BlockReplayResult) -> Vec<u8> {
     }
 
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::panic::catch_unwind;
+
+    #[test]
+    fn only_the_cek_call_can_produce_an_unavailable_event() {
+        let tx_id = [7; 32];
+        let result = evaluate_bound_spend(tx_id, || {
+            crate::run_cek(|| panic!("interrupted during execution"))
+        });
+        assert!(matches!(result, Err(EventVerdict::CekUnavailable { tx_id: id }) if id == tx_id));
+
+        // Neither a missing context nor a panicking decoder proves an attempt.
+        let preparation = evaluate_bound_spend(tx_id, || {
+            Err(Rejection::new(
+                tx_id,
+                crate::reject::RejectCode::PlutusEvaluationUnavailable,
+                Some("UPLC native evaluator panicked".into()),
+                crate::reject::ConsensusPhase::Cek,
+                None,
+            ))
+        });
+        assert!(matches!(preparation, Err(EventVerdict::Rejected { .. })));
+        assert!(catch_unwind(|| {
+            evaluate_bound_spend(tx_id, || panic!("interrupted during preparation"))
+        })
+        .is_err());
+    }
 }

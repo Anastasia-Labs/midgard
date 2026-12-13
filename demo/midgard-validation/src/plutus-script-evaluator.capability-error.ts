@@ -5,3 +5,12 @@ export class MidgardUplcCapabilityError extends Error {
     this.name = "MidgardUplcCapabilityError";
   }
 }
+
+export const uplcEvaluationError = (
+  cause: unknown,
+): MidgardUplcCapabilityError =>
+  cause instanceof MidgardUplcCapabilityError
+    ? cause
+    : new MidgardUplcCapabilityError("UPLC script evaluation is unavailable", {
+        cause,
+      });

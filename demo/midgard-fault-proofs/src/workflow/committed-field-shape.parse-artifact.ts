@@ -1,8 +1,9 @@
 import {
-  decodeMidgardNativeTxFullFromCanonicalCbor,
   deriveMidgardNativeTxWitnessSetCompact,
+  encodeMidgardNativeTxCompact,
   encodeMidgardNativeTxWitnessSetCompact,
 } from "@al-ft/midgard-core";
+import { decodeCanonicalTransactionLeaf } from "@al-ft/midgard-sdk/core";
 import { COMMITTED_FIELD_SHAPE_VIOLATION_ID } from "@al-ft/midgard-sdk/fraud-proof";
 
 import {
@@ -11,12 +12,14 @@ import {
 } from "../committed-field-shape/prepare-committed-field-shape.js";
 import { requireTransactionsRootMatch } from "../prepare-double-spend.prepare-double-spend-from-transactions.js";
 import {
-  buildTrieView,
-  decodeTransactionMaterial,
-  requireProof,
-  transactionSourceTrieItem,
-} from "../prepare-double-spend.resolve-double-spend-pair.js";
-import { parseSubmitStep01TxInclusion } from "../step-support.js";
+  nativeTxFromCoreCompact,
+  parseSubmitStep01TxInclusion,
+} from "../step-support.js";
+import {
+  type KeyValuePhasEntry,
+  keyValuePhasProofCbor,
+  keyValuePhasRootWithCount,
+} from "../transition-trace/phas.js";
 import type { CanonicalBlockClassification } from "./classification.js";
 import { type WorkflowJsonObject } from "./identity.js";
 import {
@@ -35,17 +38,21 @@ type ArtifactTransaction = Readonly<{
   l2TransactionSourceCbor: string;
 }>;
 
-export type CommittedFieldShapeArtifact = WorkflowJsonObject & {
-  readonly schemaVersion: typeof COMMITTED_FIELD_SHAPE_ARTIFACT;
+type CommittedFieldShapeSource = {
   readonly headerHash: string;
   readonly committedTransactionsRoot: string;
-  readonly l2TransactionCount: number;
   readonly transactionsPhasRoot: string;
   readonly selectedTransactionIndex: number;
   readonly selectedFieldIndex: number;
-  readonly txMembershipProofCbor: string;
   readonly transactions: readonly ArtifactTransaction[];
 };
+
+export type CommittedFieldShapeArtifact = WorkflowJsonObject &
+  CommittedFieldShapeSource & {
+    readonly schemaVersion: typeof COMMITTED_FIELD_SHAPE_ARTIFACT;
+    readonly l2TransactionCount: number;
+    readonly txMembershipProofCbor: string;
+  };
 
 export const record = (
   value: unknown,
@@ -190,72 +197,97 @@ type AdmittedCommittedFieldShapeArtifact = Readonly<{
   witnessSetCompactCbor: string;
 }>;
 
-/** Strictly reopens every source leaf and reproduces the selected proof. */
-export const admitCommittedFieldShapeArtifact = async (
-  value: unknown,
-): Promise<AdmittedCommittedFieldShapeArtifact> => {
-  const artifact = parseArtifact(value);
-  const decoded = await Promise.all(
-    artifact.transactions.map((transaction) =>
-      decodeTransactionMaterial(transaction),
-    ),
-  );
-  const trie = await buildTrieView(decoded.map(transactionSourceTrieItem));
-  if (trie.root !== artifact.transactionsPhasRoot) {
+// A malformed spend or reference item can be the very defect being proved.
+// Authenticate every canonical source leaf without interpreting it as a TxOutRef.
+const openSource = async (source: CommittedFieldShapeSource) => {
+  const leaves: KeyValuePhasEntry[] = [];
+  let selected: ReturnType<typeof decodeCanonicalTransactionLeaf> | undefined;
+  for (const [index, transaction] of source.transactions.entries()) {
+    const leaf = decodeCanonicalTransactionLeaf(
+      Buffer.from(transaction.txCbor, "hex"),
+    );
+    if (
+      leaf.key.toString("hex") !== transaction.nodeTxId ||
+      leaf.value.toString("hex") !== transaction.l2TransactionSourceCbor
+    ) {
+      throw new Error(
+        "committed-field-shape source differs from canonical bytes",
+      );
+    }
+    leaves.push({ key: leaf.key, value: leaf.value });
+    if (index === source.selectedTransactionIndex) selected = leaf;
+  }
+  if (selected === undefined) {
+    throw new Error("committed-field-shape selected transaction is absent");
+  }
+  const root = await keyValuePhasRootWithCount(leaves);
+  if (root.root !== source.transactionsPhasRoot) {
     throw new Error(
       "committed-field-shape artifact transactions PHAS root changed",
     );
   }
   await requireTransactionsRootMatch({
-    sourceRoot: trie.root,
-    expectedTransactionsRoot: artifact.committedTransactionsRoot,
-    count: BigInt(artifact.l2TransactionCount),
+    sourceRoot: root.root,
+    expectedTransactionsRoot: source.committedTransactionsRoot,
+    count: root.count,
   });
-  const transaction = decoded[artifact.selectedTransactionIndex];
-  if (transaction === undefined) {
-    throw new Error("committed-field-shape selected transaction is absent");
-  }
-  const proof = requireProof(
-    trie,
-    Buffer.from(transaction.nodeTxId, "hex"),
-    "committed-field-shape transaction",
-  );
-  if (proof !== artifact.txMembershipProofCbor) {
-    throw new Error(
-      "committed-field-shape transaction proof differs from leaf re-derivation",
-    );
-  }
-  const canonical = decodeMidgardNativeTxFullFromCanonicalCbor(
-    Buffer.from(
-      artifact.transactions[artifact.selectedTransactionIndex]!.txCbor,
-      "hex",
-    ),
-  );
+  const proof = await keyValuePhasProofCbor(root, selected.key, selected.value);
+  const canonical = selected.tx;
+  const nodeTxId = selected.key.toString("hex");
   const prepared = prepareCommittedFieldShapeFromCanonicalTx({
     tx: canonical,
-    fieldIndex: artifact.selectedFieldIndex,
+    fieldIndex: source.selectedFieldIndex,
   });
-  if (prepared.evidence.badTxId !== transaction.nodeTxId) {
+  if (prepared.evidence.badTxId !== nodeTxId) {
     throw new Error(
       "committed-field-shape selected transaction id changed on re-derivation",
     );
   }
   const txInclusion = parseSubmitStep01TxInclusion({
-    nativeTxId: transaction.nodeTxId,
-    nativeTx: transaction.nativeTxCompact,
-    nativeTxCompactCbor: transaction.nativeCompactCbor,
-    l2TransactionSourceCbor: transaction.l2TransactionSourceCbor,
-    transactionsPhasRoot: trie.root,
-    txMembershipProofCbor: proof,
+    nativeTxId: nodeTxId,
+    nativeTx: nativeTxFromCoreCompact(canonical.compact),
+    nativeTxCompactCbor: encodeMidgardNativeTxCompact(
+      canonical.compact,
+    ).toString("hex"),
+    l2TransactionSourceCbor: selected.value.toString("hex"),
+    transactionsPhasRoot: root.root,
+    txMembershipProofCbor: proof.toString("hex"),
   });
-  return Object.freeze({
-    artifact,
+  return {
     prepared,
     txInclusion,
     witnessSetCompactCbor: encodeMidgardNativeTxWitnessSetCompact(
       deriveMidgardNativeTxWitnessSetCompact(canonical.witnessSet),
     ).toString("hex"),
+  };
+};
+
+export const createCommittedFieldShapeArtifact = async (
+  source: CommittedFieldShapeSource,
+): Promise<CommittedFieldShapeArtifact> => {
+  const { txInclusion } = await openSource(source);
+  return parseArtifact({
+    ...source,
+    schemaVersion: COMMITTED_FIELD_SHAPE_ARTIFACT,
+    l2TransactionCount: source.transactions.length,
+    txMembershipProofCbor: txInclusion.txMembershipProofCbor,
   });
+};
+
+/** Strictly reopens every source leaf and reproduces the selected proof. */
+export const admitCommittedFieldShapeArtifact = async (
+  value: unknown,
+): Promise<AdmittedCommittedFieldShapeArtifact> => {
+  const artifact = parseArtifact(value);
+  const opening = await openSource(artifact);
+  if (
+    opening.txInclusion.txMembershipProofCbor !== artifact.txMembershipProofCbor
+  ) {
+    throw new Error(
+      "committed-field-shape transaction proof differs from leaf re-derivation",
+    );
+  }
+  return Object.freeze({ artifact, ...opening });
 };
 
 export const fieldIndexFromClassification = ({

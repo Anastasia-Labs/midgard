@@ -144,6 +144,32 @@ export const detectDoubleWithdraws = (
   return detections.map(({ detection }) => detection);
 };
 
+/** Bind the admitted context before replay can stage any ledger edits. */
+export const beginReplay = (
+  launchScope: CompleteCanonicalReplay["launchScope"],
+  evidence: CanonicalBlockEvidence,
+  context: CompleteCanonicalReplayContext | undefined,
+) => {
+  const identity = replayContextIdentity({ evidence, context });
+  return (
+    detections: readonly CanonicalViolationDetection[],
+  ): CompleteCanonicalReplayDecision => {
+    const decision: CompleteCanonicalReplayDecision = Object.freeze({
+      replayVersion: COMPLETE_CANONICAL_REPLAY,
+      launchScope,
+      headerHash: evidence.headerHash,
+      payloadEnvelopeSha256: evidence.payloadEnvelopeSha256,
+      payloadSha256: evidence.payloadSha256,
+      context: identity,
+      detections: Object.freeze(
+        detections.map((detection) => Object.freeze({ ...detection })),
+      ),
+    });
+    admittedDecisions.add(decision);
+    return decision;
+  };
+};
+
 export const completeReplayer = (
   launchScope: readonly FraudProofCatalogueCategoryName[],
   replay: (
@@ -159,23 +185,8 @@ export const completeReplayer = (
       evidence: CanonicalBlockEvidence,
       context?: CompleteCanonicalReplayContext,
     ) => {
-      const contextIdentity = replayContextIdentity({ evidence, context });
-      const detections = Object.freeze(
-        (await replay(evidence, context)).map((detection) =>
-          Object.freeze({ ...detection }),
-        ),
-      );
-      const decision: CompleteCanonicalReplayDecision = Object.freeze({
-        replayVersion: COMPLETE_CANONICAL_REPLAY,
-        launchScope: frozenScope,
-        headerHash: evidence.headerHash,
-        payloadEnvelopeSha256: evidence.payloadEnvelopeSha256,
-        payloadSha256: evidence.payloadSha256,
-        context: contextIdentity,
-        detections,
-      });
-      admittedDecisions.add(decision);
-      return decision;
+      const seal = beginReplay(frozenScope, evidence, context);
+      return seal(await replay(evidence, context));
     },
   });
   admittedReplayers.add(replayer);

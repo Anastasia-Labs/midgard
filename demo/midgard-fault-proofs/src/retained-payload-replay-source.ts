@@ -43,6 +43,30 @@ export type RetainedPayloadAvailability = Readonly<{
 
 const refuse = (reason: string) => ({ ok: false as const, reason });
 
+type Retain = Parameters<typeof SDK.decodeDaBlockView>[1];
+
+// A classification wraps its committee peers in a snapshot. Let the
+// snapshot perform the verified fetch and open its transactions in one
+// decode. Only this factory can register a source, never a transport.
+const committeeCaptures = new WeakMap<
+  RetainedDaPayloadSource,
+  (headerHash: string, retain: Retain) => Promise<RetainedDaPayloadFetchResult>
+>();
+
+export const fetchClassificationPayload = (
+  request: Pick<
+    Parameters<typeof fetchRetainedDaPayloadByHeaderHash>[0],
+    "headerHash" | "sources" | "retries"
+  >,
+  retain: Retain,
+) => {
+  const { sources, headerHash } = request;
+  const capture = sources.length === 1 && committeeCaptures.get(sources[0]!);
+  return capture && retain
+    ? capture(headerHash, retain)
+    : fetchRetainedDaPayloadByHeaderHash(request, retain);
+};
+
 const publicReplaySources = new WeakSet<RetainedDaPayloadSource>();
 
 /**
@@ -120,6 +144,7 @@ export const retainedPayloadReplaySource = ({
   const ensureCaptured = async (
     headerHash: string,
     options?: RetainedDaPayloadFetchOptions,
+    retain?: Retain,
   ) => {
     let payload = captured.get(headerHash);
     if (
@@ -128,6 +153,11 @@ export const retainedPayloadReplaySource = ({
       !(await options.verifyPayload(payload.payloadEnvelopeCbor)).ok
     ) {
       payload = undefined;
+    }
+    if (payload && retain) {
+      const copy = Buffer.from(payload.payloadEnvelopeCbor);
+      await SDK.decodeDaBlockView(copy, retain);
+      return { ...payload, payloadEnvelopeCbor: copy };
     }
     if (payload === undefined) {
       if (daReader !== undefined) {
@@ -186,14 +216,27 @@ export const retainedPayloadReplaySource = ({
                 const verdict = await own(bytes);
                 return verdict.ok ? further(bytes) : verdict;
               };
-        payload = await fetchRetainedDaPayloadByHeaderHash({
-          headerHash,
-          sources,
-          ...(retries === undefined ? {} : { retries }),
-          ...(verifyPayload === undefined ? {} : { verifyPayload }),
-        });
+        payload = await fetchRetainedDaPayloadByHeaderHash(
+          {
+            headerHash,
+            sources,
+            ...(retries === undefined ? {} : { retries }),
+            ...(verifyPayload === undefined ? {} : { verifyPayload }),
+          },
+          retain,
+        );
       }
-      captured.set(headerHash, payload);
+      // The classifier takes the decoded bytes. Keep a separate snapshot
+      // for subsequent reads, including callers that mutate their copy.
+      captured.set(
+        headerHash,
+        retain
+          ? {
+              ...payload,
+              payloadEnvelopeCbor: Buffer.from(payload.payloadEnvelopeCbor),
+            }
+          : payload,
+      );
     }
     return payload;
   };
@@ -231,6 +274,10 @@ export const retainedPayloadReplaySource = ({
       }
     },
   };
+  if (!daReader)
+    committeeCaptures.set(source, (hash, retain) =>
+      ensureCaptured(hash, undefined, retain),
+    );
   if (
     daReader !== undefined ||
     (sources.length > 0 && sources.every(isPublicRetainedDaSource))
@@ -243,6 +290,9 @@ export const retainedPayloadReplaySource = ({
       SDK.decodeDaBlockView(
         (await ensureCaptured(headerHash)).payloadEnvelopeCbor,
       ),
-    envelopeAt: (headerHash) => captured.get(headerHash)?.payloadEnvelopeCbor,
+    envelopeAt: (headerHash) => {
+      const payload = captured.get(headerHash);
+      return payload && Buffer.from(payload.payloadEnvelopeCbor);
+    },
   };
 };

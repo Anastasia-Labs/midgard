@@ -28,12 +28,15 @@ import { retainedDaBlockViewVerifier } from "./fetch.verify-retained-da-payload.
  * transient, and never after it served a bad copy. Without a verified copy the
  * fetch reports the payload unavailable, whatever the attempts said.
  */
-export const fetchRetainedDaPayloadByHeaderHash = async ({
-  headerHash,
-  sources,
-  retries = 1,
-  verifyPayload: further,
-}: FetchRetainedDaPayloadOptions): Promise<RetainedDaPayloadFetchResult> => {
+export const fetchRetainedDaPayloadByHeaderHash = async (
+  {
+    headerHash,
+    sources,
+    retries = 1,
+    verifyPayload: further,
+  }: FetchRetainedDaPayloadOptions,
+  retain?: Parameters<typeof retainedDaBlockViewVerifier>[1],
+): Promise<RetainedDaPayloadFetchResult> => {
   const normalizedHeaderHash = normalizeHeaderHash(headerHash);
   const attempts: RetainedDaFetchAttempt[] = [];
   // The decoder caches by buffer identity. Take ownership before verification
@@ -42,7 +45,7 @@ export const fetchRetainedDaPayloadByHeaderHash = async ({
   const verifyPayload: RetainedDaPayloadVerifier = async (served) => {
     if (verified.has(served)) return { ok: true };
     const copy = Buffer.from(served);
-    const decoded = await retainedDaBlockViewVerifier(copy);
+    const decoded = await retainedDaBlockViewVerifier(copy, retain);
     if (!decoded.ok) return decoded;
     if (further !== undefined) {
       const verdict = await further(copy);

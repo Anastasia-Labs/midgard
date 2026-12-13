@@ -29,13 +29,23 @@ import {
   type ReconstructDaPayloadOptions,
   type TransitionTraceReconstruction,
 } from "./reconstruct.transition-trace-reconstruction.js";
+import type { TransactionOpening } from "./transaction-opening.js";
 
-export const reconstructDaPayload = async ({
-  payloadEnvelopeCbor,
-  expectedHeaderHash,
-  committedHeader: header,
-  scratch,
-}: ReconstructDaPayloadOptions): Promise<TransitionTraceReconstruction> => {
+export const reconstructDaPayload = (input: ReconstructDaPayloadOptions) =>
+  reconstructOwnedDaPayload({
+    ...input,
+    payloadEnvelopeCbor: Buffer.from(input.payloadEnvelopeCbor),
+  });
+
+export const reconstructOwnedDaPayload = async (
+  {
+    payloadEnvelopeCbor,
+    expectedHeaderHash,
+    committedHeader: header,
+    scratch,
+  }: ReconstructDaPayloadOptions & { readonly payloadEnvelopeCbor: Buffer },
+  opening?: TransactionOpening,
+): Promise<TransitionTraceReconstruction> => {
   let view: SDKDa.DaBlockView;
   let payloadSha256: string;
   try {
@@ -56,9 +66,6 @@ export const reconstructDaPayload = async ({
     );
   }
   validateViewEntries(view);
-  const payloadEnvelopeBuffer = Buffer.isBuffer(payloadEnvelopeCbor)
-    ? payloadEnvelopeCbor
-    : Buffer.from(payloadEnvelopeCbor);
   const headerHash = await Effect.runPromise(SDK.hashBlockHeader(header));
   if (
     expectedHeaderHash !== undefined &&
@@ -89,11 +96,12 @@ export const reconstructDaPayload = async ({
       rawEntries("forced_transactions", view.forced_transactions),
       scratch,
     ),
-    buildCountedRoot(
-      SDK.ROOT_DOMAINS.transactionsV1,
-      rawEntries("transactions", view.transactions),
-      scratch,
-    ),
+    opening?.roots.get(view) ??
+      buildCountedRoot(
+        SDK.ROOT_DOMAINS.transactionsV1,
+        rawEntries("transactions", view.transactions),
+        scratch,
+      ),
     buildCountedRoot(
       SDK.ROOT_DOMAINS.deposits,
       rawEntries("deposits", view.deposits),
@@ -145,10 +153,13 @@ export const reconstructDaPayload = async ({
   }
   const counts = headerCounts(header);
 
-  const transactions = await decodeTransactions({
-    entries: view.transactions,
-    preimages: view.transaction_preimages,
-  });
+  const transactions = await decodeTransactions(
+    {
+      entries: view.transactions,
+      preimages: view.transaction_preimages,
+    },
+    opening,
+  );
 
   const withdrawals = await decodeTypedEntries<
     SDK.OutputReference,
@@ -222,7 +233,7 @@ export const reconstructDaPayload = async ({
 
   return {
     view,
-    payloadEnvelopeCbor: payloadEnvelopeBuffer,
+    payloadEnvelopeCbor,
     payloadSha256,
     header,
     headerHash,

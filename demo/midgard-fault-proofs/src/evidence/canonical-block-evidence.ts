@@ -21,8 +21,9 @@ import type { LedgerScratch } from "../ledger-store/scratch.js";
 import type { NodeTransactionPayload } from "../prepare-double-spend.js";
 import type { RetainedDaPayloadSource } from "../transition-trace/fetch.admit-retained-da-provenance.js";
 import { fetchRetainedDaPayloadByHeaderHash } from "../transition-trace/fetch.retained-block.js";
-import { reconstructDaPayload } from "../transition-trace/reconstruct.reconstruct-da-payload.js";
+import { reconstructOwnedDaPayload } from "../transition-trace/reconstruct.reconstruct-da-payload.js";
 import type { TransitionTraceReconstruction } from "../transition-trace/reconstruct.transition-trace-reconstruction.js";
+import type { TransactionOpening } from "../transition-trace/transaction-opening.js";
 import { canonicalTransaction } from "./scan-transaction.js";
 
 export const CANONICAL_BLOCK_EVIDENCE_SCHEMA_VERSION =
@@ -79,26 +80,34 @@ export const authenticateTransactionsInclusionRoots = async ({
   };
 };
 
-/**
- * Builds canonical block evidence from bytes the caller already holds: an
- * authenticated L1 header observation plus the exact public
- * block bytes (for example from the watcher's hash-addressed
- * canonical store). No transport is involved, so this is the reusable core for
- * both the retained-DA client and offline deterministic replay.
- */
-export const canonicalBlockEvidenceFromVerifiedPayload = async ({
-  scratch,
-  observation,
-  payloadEnvelopeCbor,
-  daProvenance,
-  minimumConfirmationDepth,
-}: {
+type EvidenceOptions = {
   readonly observation: AuthenticatedStateQueueHeaderObservation;
   readonly payloadEnvelopeCbor: Uint8Array;
   readonly scratch?: LedgerScratch | undefined;
   readonly daProvenance: EvidenceProvenance;
   readonly minimumConfirmationDepth?: number;
-}): Promise<CanonicalBlockEvidence> => {
+};
+
+/** Own the caller's bytes before the first asynchronous admission check.
+ * A retained fetch already took this copy before verifying its response. */
+export const canonicalBlockEvidenceFromVerifiedPayload = (
+  input: EvidenceOptions,
+) =>
+  canonicalBlockEvidenceFromOwnedPayload({
+    ...input,
+    payloadEnvelopeCbor: Buffer.from(input.payloadEnvelopeCbor),
+  });
+
+export const canonicalBlockEvidenceFromOwnedPayload = async (
+  {
+    scratch,
+    observation,
+    payloadEnvelopeCbor,
+    daProvenance,
+    minimumConfirmationDepth,
+  }: EvidenceOptions & { readonly payloadEnvelopeCbor: Buffer },
+  opening?: TransactionOpening,
+): Promise<CanonicalBlockEvidence> => {
   const admittedObservation =
     await admitAuthenticatedStateQueueHeaderObservation({
       observation,
@@ -117,12 +126,15 @@ export const canonicalBlockEvidenceFromVerifiedPayload = async ({
   // The cross-check: every counted root and count of the public payload must
   // equal the L1-committed header, which must hash to the observed header
   // hash.
-  const reconstruction = await reconstructDaPayload({
-    scratch,
-    payloadEnvelopeCbor,
-    expectedHeaderHash: admittedObservation.headerHash,
-    committedHeader: admittedObservation.header,
-  });
+  const reconstruction = await reconstructOwnedDaPayload(
+    {
+      scratch,
+      payloadEnvelopeCbor,
+      expectedHeaderHash: admittedObservation.headerHash,
+      committedHeader: admittedObservation.header,
+    },
+    opening,
+  );
 
   const transactions: readonly CanonicalBlockTransaction[] =
     reconstruction.transactions.map(canonicalTransaction);
@@ -187,7 +199,7 @@ export const fetchCanonicalBlockEvidence = async ({
   const daProvenance = assertSecurityGradeEvidence(
     admitEvidenceProvenance({ provenance: fetched.provenance }),
   );
-  return await canonicalBlockEvidenceFromVerifiedPayload({
+  return await canonicalBlockEvidenceFromOwnedPayload({
     observation: admittedObservation,
     payloadEnvelopeCbor: fetched.payloadEnvelopeCbor,
     daProvenance,

@@ -8,6 +8,8 @@ import {
   decodeMidgardNativeTxWithProofSource,
   deriveMidgardNativeTxFaultEvidenceIdentity,
   deriveMidgardNativeTxProofSource,
+  type MidgardNativeTxFaultEvidenceMaterial,
+  midgardNativeTxFieldPreimages,
   type MidgardNativeTxFull,
   type MidgardNativeTxProofSource,
 } from "@al-ft/midgard-core/codec";
@@ -42,15 +44,27 @@ export const encodeL2TransactionSource = (
  */
 export const transactionLeafForEvidence = (
   bytes: Uint8Array,
+  retain?: (
+    leaf: [string, string],
+    material: MidgardNativeTxFaultEvidenceMaterial,
+  ) => void,
 ): [txId: string, value: string] => {
   const material = deriveMidgardNativeTxFaultEvidenceIdentity(bytes);
-  return [
+  const leaf: [string, string] = [
     material.transactionId.toString("hex"),
     encodeL2TransactionSource(
       material.transactionId,
       material.proofSource,
     ).toString("hex"),
   ];
+  if (retain) {
+    Object.freeze(leaf);
+    retain(leaf, {
+      ...material,
+      fieldPreimages: midgardNativeTxFieldPreimages(material.canonical),
+    });
+  }
+  return leaf;
 };
 
 /**

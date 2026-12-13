@@ -136,6 +136,28 @@ describe("decodeDaBlockView", () => {
     );
   });
 
+  it("binds a cached view and digest to the bytes at the start of each read", async () => {
+    const bytes = await blockBytes();
+    const original = Buffer.from(bytes);
+    const pendingView = decodeDaBlockView(bytes);
+    const pendingHash = daBlockPayloadSha256(bytes);
+    bytes.fill(0);
+    const view = await pendingView;
+    expect(view).toStrictEqual(await decodeDaBlockView(original));
+    expect(await pendingHash).toBe(
+      createHash("sha256").update(original).digest("hex"),
+    );
+    await expect(decodeDaBlockView(bytes)).rejects.toThrow();
+    await expect(daBlockPayloadSha256(bytes)).rejects.toThrow();
+
+    const entry = view.transactions[0]!;
+    expect(() => {
+      entry[1] = "";
+    }).toThrow();
+    expect(() => Object.assign(view.transactions, { 0: ["", ""] })).toThrow();
+    expect(() => Object.assign(view, { transactions: [] })).toThrow();
+  });
+
   it("names a copy by the SHA-256 of the actual block bytes", async () => {
     const compressed = await blockBytes();
 

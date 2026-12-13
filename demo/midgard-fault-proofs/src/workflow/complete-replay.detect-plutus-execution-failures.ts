@@ -124,11 +124,13 @@ export const detectPlutusExecutionFailures = async ({
   context,
   l1SlotConfig,
   holds = createValidationTraceReplayHolds(),
+  unavailable,
 }: {
   readonly evidence: CanonicalBlockEvidence;
   readonly context: CompleteCanonicalReplayContext | undefined;
   readonly l1SlotConfig: L1SlotConfig;
   readonly holds?: ValidationTraceReplayHolds;
+  readonly unavailable?: ReadonlyMap<string, Error> | undefined;
 }): Promise<readonly CanonicalViolationDetection[]> => {
   const predecessor = completeCanonicalReplayPredecessorStoreLedger({
     evidence,
@@ -248,6 +250,7 @@ export const detectPlutusExecutionFailures = async ({
                   verdict: { verdict: "rejected" },
                 });
                 const verdict = await replayPlutusVerdict(input, {
+                  unavailable: unavailable?.get(entry.holdKey),
                   bucketConcurrency: intraTxConcurrency,
                 });
                 const failed =

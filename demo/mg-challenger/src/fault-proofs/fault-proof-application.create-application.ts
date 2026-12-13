@@ -316,6 +316,7 @@ export function createApplication({
       if (
         input.stateQueueObservation.hubOraclePolicyId !==
           deploymentIdentity.hubOraclePolicyId ||
+        input.header.headerHash !== input.observation.headerHash ||
         !input.stateQueueObservation.finalizedHeaders.includes(input.header)
       ) {
         throw new Error(
@@ -327,18 +328,22 @@ export function createApplication({
           "watcher fault-proof production application is not admitted",
         );
       }
+      const assertAuthority = () => {
+        if (generation !== authorityGeneration) {
+          throw new Error(
+            "decision authority was invalidated during classification",
+          );
+        }
+      };
       const completedDecision = await classifyWatcherReplayedHeader({
         request: input,
+        assertAuthority,
         watcherConfig,
         retainedDaOwner,
         replayedLedger,
         loadClassifier,
       });
-      if (generation !== authorityGeneration) {
-        throw new Error(
-          "decision authority was invalidated during classification",
-        );
-      }
+      assertAuthority();
       if (completedDecision.decision !== "fault_detected")
         return completedDecision;
       const replayContext = headerDecisionReplayContext(completedDecision);

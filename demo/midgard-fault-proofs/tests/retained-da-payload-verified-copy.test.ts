@@ -12,6 +12,7 @@ import type {
 import { DaBlobRetainedDaSource } from "../src/transition-trace/fetch.da-blob-retained-da-source.js";
 import { fetchRetainedDaPayloadByHeaderHash } from "../src/transition-trace/fetch.retained-block.js";
 import { isRetainedDaPayloadUnavailableError } from "../src/transition-trace/fetch.retained-da-payload-unavailable.js";
+import { rememberingRetainedDaPayloadVerifier } from "../src/transition-trace/fetch.verify-retained-da-payload.js";
 import { buildPayloadFixture } from "./transition-trace-challenger.build-payload-fixture.js";
 
 type Fixture = Awaited<ReturnType<typeof buildPayloadFixture>>;
@@ -177,6 +178,25 @@ describe("retained-DA payload fetch keeps trying until a copy verifies", () => {
     expect(fetched.attempts).toEqual([]);
     expect(honest.calls()).toBe(1);
     expect(unused.calls()).toBe(0);
+  });
+
+  it("rechecks changed response bytes without repeating unchanged verification", async () => {
+    const bytes = Buffer.from(requested.payloadEnvelopeCbor);
+    let checks = 0;
+    const verify = rememberingRetainedDaPayloadVerifier(async (payload) => {
+      checks++;
+      return payload.equals(requested.payloadEnvelopeCbor)
+        ? { ok: true }
+        : { ok: false, reason: "wrong bytes" };
+    });
+
+    expect((await verify(bytes)).ok).toBe(true);
+    expect((await verify(bytes)).ok).toBe(true);
+    expect(checks).toBe(1);
+
+    bytes.fill(0);
+    expect((await verify(bytes)).ok).toBe(false);
+    expect(checks).toBe(2);
   });
 
   it("returns the verified snapshot when a source reuses its response buffer", async () => {

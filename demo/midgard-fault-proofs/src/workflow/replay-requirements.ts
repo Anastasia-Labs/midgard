@@ -6,8 +6,9 @@ import type { FraudProofCatalogueCategoryName } from "@al-ft/midgard-sdk/core";
  * non-membership proof is part of the artifact (nonExistentInput,
  * noReferenceInput), or the replay resolves spent and referenced
  * outputs from that ledger (resolvedOutputNonCanonical, spendInputSignerMissing,
- * transitionTrace). The classifier must hold the
- * authenticated predecessor before it issues a fault decision for a header
+ * ledger-relative transitionTrace). Structural transition faults are proved
+ * before replay with the authenticated block and L1 events alone. For ledger
+ * replay the classifier must hold the authenticated predecessor for a header
  * that commits a non-empty previous ledger; otherwise it decides `unprovable`
  * with `predecessor_context_unavailable`. The watcher's decision-time gate
  * re-checks that invariant on the decision it receives.

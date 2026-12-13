@@ -54,7 +54,11 @@ import {
   type ReplayedLedgerUnverified,
   type ReplayedLedgerVerifiedHead,
 } from "./replayed-ledger.confirmed.js";
-import { createLedgerHolds, type HeldLedger } from "./replayed-ledger.holds.js";
+import {
+  createLedgerHolds,
+  type HeldLedger,
+  replayOwners,
+} from "./replayed-ledger.holds.js";
 import {
   authenticHeader,
   replayBlock,
@@ -99,6 +103,17 @@ export type ReplayedLedgerSource = {
   readonly materialFor: (block: ReplayedBlock) => Promise<BlockReplayMaterial>;
   readonly l1SlotConfig: L1SlotConfig;
 };
+
+/** The classifier supplies the authenticated DA bytes itself. */
+export type ReplayTarget = Readonly<{
+  keeper: ReplayedLedger;
+  source: Pick<
+    ReplayedLedgerSource,
+    "headerAt" | "materialFor" | "l1SlotConfig"
+  >;
+  blockTimeMs: number;
+  assertCurrent(): void;
+}>;
 
 /** A block whose ledger could not be derived or does not open its root. */
 export type ReplayedLedgerRefusal = {
@@ -217,6 +232,10 @@ export const createReplayedLedger = ({
    * each with that root. One leaves once the verified head passed it or
    * `retain` no longer names its root. */
   const replayed = new Map<string, string>();
+  const remember = (headerHash: string, root: string) => {
+    replayed.set(headerHash, root);
+    onHeld?.(headerHash, root);
+  };
 
   /**
    * Replays `block` over `parent`, persisting the ledger when it opens the
@@ -267,8 +286,7 @@ export const createReplayedLedger = ({
         return target ? { kind: "mismatch", ledger } : { kind: "refused" };
       }
       await holds.persist(ledger);
-      replayed.set(headerHash, header.utxosRoot);
-      onHeld?.(headerHash, header.utxosRoot);
+      remember(headerHash, header.utxosRoot);
       return { kind: "held", held: { ledger, release } };
     } catch (error) {
       release();
@@ -366,7 +384,7 @@ export const createReplayedLedger = ({
     ...(bootstrap === undefined ? {} : { bootstrap }),
   });
 
-  return {
+  const keeper: ReplayedLedger = {
     ledgerAt: (source) => async (headerHash) => {
       const step = await derive(headerHash, source);
       if (step.kind === "mismatch") return step.ledger;
@@ -386,4 +404,8 @@ export const createReplayedLedger = ({
       return holds.retain(roots);
     },
   };
+  if (store.scratch?.managesOutputs) {
+    replayOwners.set(keeper, { scratch: store.scratch, holds, remember });
+  }
+  return keeper;
 };

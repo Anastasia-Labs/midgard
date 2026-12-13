@@ -8,21 +8,14 @@ import {
   admitCanonicalEvidenceForProofBuild,
   type CanonicalEvidenceBuilderInput,
 } from "../evidence/prepare-from-evidence.js";
-import { requireTransactionsRootMatch } from "../prepare-double-spend.prepare-double-spend-from-transactions.js";
-import {
-  buildTrieView,
-  decodeTransactionMaterial,
-  requireProof,
-  transactionSourceTrieItem,
-} from "../prepare-double-spend.resolve-double-spend-pair.js";
 import { buildRemoveFraudulentBlock } from "../remove-fraudulent-block.build-remove-fraudulent-block.js";
 import type { StateQueueMutationLeaseCoordinator } from "../remove-fraudulent-block.remove-fraudulent-block-explicit-category.js";
 import type { ResolvedProverSigner } from "../runtime.js";
 import type { CanonicalBlockClassification } from "./classification.js";
 import {
   admitCommittedFieldShapeArtifact,
-  COMMITTED_FIELD_SHAPE_ARTIFACT,
   type CommittedFieldShapeArtifact,
+  createCommittedFieldShapeArtifact,
   fieldIndexFromClassification,
   record,
 } from "./committed-field-shape.parse-artifact.js";
@@ -42,7 +35,6 @@ import {
   type FieldCarriagePrerequisitePort,
   type PreimageCarriageRequirement,
 } from "./field-carriage-prerequisite.field-carriage-prerequisite-port.js";
-import { normalizeWorkflowJson } from "./identity.js";
 import { type FraudProofWorkflowAction } from "./orchestrator.js";
 import { admitRemovalTransaction } from "./removal-admission.js";
 import { workflowStepTransaction } from "./step-transaction.js";
@@ -51,7 +43,7 @@ import {
   workflowTransactionReferenceInputOutRefs,
 } from "./transaction-boundary.js";
 
-const prepareArtifactFromEvidence = async ({
+export const prepareCommittedFieldShapeArtifact = async ({
   evidence,
   classification,
 }: CanonicalEvidenceBuilderInput & {
@@ -81,42 +73,19 @@ const prepareArtifactFromEvidence = async ({
     transactionIndex,
     nodeTxId: transaction.nodeTxId,
   });
-  const decoded = await Promise.all(
-    admitted.transactions.map(decodeTransactionMaterial),
-  );
-  const trie = await buildTrieView(decoded.map(transactionSourceTrieItem));
-  if (trie.root !== evidence.reconstruction.rootData.transactions.phasRoot) {
-    throw new Error(
-      "committed-field-shape canonical source leaves differ from reconstructed DA",
-    );
-  }
-  await requireTransactionsRootMatch({
-    sourceRoot: trie.root,
-    expectedTransactionsRoot: admitted.expectedTransactionsRoot,
-    count: BigInt(decoded.length),
-  });
-  const proof = requireProof(
-    trie,
-    Buffer.from(transaction.nodeTxId, "hex"),
-    "committed-field-shape transaction",
-  );
-  const artifact = normalizeWorkflowJson({
-    schemaVersion: COMMITTED_FIELD_SHAPE_ARTIFACT,
+  return await createCommittedFieldShapeArtifact({
     headerHash: admitted.headerHash,
     committedTransactionsRoot: admitted.expectedTransactionsRoot,
-    l2TransactionCount: decoded.length,
-    transactionsPhasRoot: trie.root,
+    transactionsPhasRoot:
+      evidence.reconstruction.rootData.transactions.phasRoot,
     selectedTransactionIndex: transactionIndex,
     selectedFieldIndex: fieldIndex,
-    txMembershipProofCbor: proof,
     transactions: admitted.transactions.map((item) => ({
       nodeTxId: item.nodeTxId,
       txCbor: item.txCbor,
       l2TransactionSourceCbor: item.l2TransactionSourceCbor,
     })),
-  }) as CommittedFieldShapeArtifact;
-  await admitCommittedFieldShapeArtifact(artifact);
-  return Object.freeze(artifact);
+  });
 };
 
 export const WITNESS_ROLES = CORE_WITNESS_ROLES;
@@ -200,8 +169,7 @@ export const createBoundTransactionPort = ({
   readonly builders: CommittedFieldShapeBuilderSet;
 }): CursorFamilyTransactionPort<"committedFieldShape"> => ({
   category: "committedFieldShape",
-  prepare: async ({ evidence, classification }) =>
-    await prepareArtifactFromEvidence({ evidence, classification }),
+  prepare: prepareCommittedFieldShapeArtifact,
   capture: async ({ action, artifact, holder }) => {
     const admitted = await admitCommittedFieldShapeArtifact(artifact);
     if (admitted.artifact.headerHash !== config.headerHash) {

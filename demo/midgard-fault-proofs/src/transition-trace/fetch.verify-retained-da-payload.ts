@@ -1,6 +1,11 @@
+import { createHash } from "node:crypto";
+
 import * as SDKDa from "@al-ft/midgard-sdk/da";
 
-import type { RetainedDaPayloadVerifier } from "./fetch.admit-retained-da-provenance.js";
+import type {
+  RetainedDaPayloadVerdict,
+  RetainedDaPayloadVerifier,
+} from "./fetch.admit-retained-da-provenance.js";
 
 /**
  * Accepts a copy only when it decodes into a block view.
@@ -13,13 +18,14 @@ import type { RetainedDaPayloadVerifier } from "./fetch.admit-retained-da-proven
  * the consumers, because the raw-leaf fault-proof families must still receive
  * the honest published copy of a block that is fraudulent in a root.
  */
-export const retainedDaBlockViewVerifier: RetainedDaPayloadVerifier = async (
-  payloadEnvelopeCbor,
-) => {
+export const retainedDaBlockViewVerifier = async (
+  payloadEnvelopeCbor: Buffer,
+  retain?: Parameters<typeof SDKDa.decodeDaBlockView>[1],
+): Promise<RetainedDaPayloadVerdict> => {
   // Decoding is a pure function of the served bytes, so any throw is a
   // defect of this copy rather than of the fetch.
   try {
-    await SDKDa.decodeDaBlockView(payloadEnvelopeCbor);
+    await SDKDa.decodeDaBlockView(payloadEnvelopeCbor, retain);
   } catch (cause) {
     return refuse(`malformed payload: ${String(cause)}`);
   }
@@ -28,28 +34,23 @@ export const retainedDaBlockViewVerifier: RetainedDaPayloadVerifier = async (
 
 const refuse = (reason: string) => ({ ok: false as const, reason });
 
-/**
- * Wraps a verifier so a buffer it already accepted is accepted again without
- * re-verifying. A source that ran the verifier returns the very buffer it
- * checked, so the caller's own check of the result costs nothing.
- */
+/** Both callers read or take ownership of the bytes before their first
+ * await. Bind the result to that content when a source hands its buffer
+ * back. A second hash avoids another commitment build and DA decode. */
 export const rememberingRetainedDaPayloadVerifier = (
   verifier: RetainedDaPayloadVerifier,
 ): RetainedDaPayloadVerifier => {
-  const accepted = new WeakSet<Buffer>();
-  return async (payloadEnvelopeCbor) => {
-    if (accepted.has(payloadEnvelopeCbor)) return { ok: true };
-    const verdict = await verifier(payloadEnvelopeCbor);
-    if (verdict.ok) accepted.add(payloadEnvelopeCbor);
+  const accepted = new WeakMap<Buffer, Buffer>();
+  return async (payload) => {
+    const digest = createHash("sha256").update(payload).digest();
+    if (accepted.get(payload)?.equals(digest)) return { ok: true };
+    const verdict = await verifier(payload);
+    if (verdict.ok) accepted.set(payload, digest);
     return verdict;
   };
 };
 
-/**
- * Accepts exactly the payload an attested availability commitment binds. It
- * remembers what it accepted, so a caller can re-check a source's result for
- * free, which it must: a source may ignore the verifier it was handed.
- */
+/** The caller rechecks the result even if the source ignored the verifier. */
 export const retainedDaPayloadCommitmentVerifier = (
   commitment: SDKDa.DaAvailabilityCommitment,
 ): RetainedDaPayloadVerifier =>

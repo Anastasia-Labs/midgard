@@ -9,7 +9,10 @@ import { bytesToHex } from "@noble/hashes/utils.js";
 import { MIDGARD_PLUTUS_PROTOCOL_MAJOR_VERSION } from "./cek-builtin.pinned-evaluator.js";
 import { storedFlatProgramBytes } from "./cek-program.unwrap-canonical-cbor-byte-string.js";
 import { type MidgardCekScriptRun } from "./phase-b/cek-evaluation.js";
-import { MidgardUplcCapabilityError } from "./plutus-script-evaluator.capability-error.js";
+import {
+  MidgardUplcCapabilityError,
+  uplcEvaluationError,
+} from "./plutus-script-evaluator.capability-error.js";
 import {
   resolveNativeUplcAsyncEvaluator,
   resolveNativeUplcTxBatchEvaluator,
@@ -168,14 +171,6 @@ export const storedMidgardPlutusScriptPhase2Class = (
 ): ScriptDecodePhase2Class =>
   storedFlat(run.scriptLanguage, run.scriptBytes).record.phase2Class;
 
-const wrapCapabilityError = (cause: unknown): never => {
-  if (cause instanceof MidgardUplcCapabilityError) throw cause;
-  throw new MidgardUplcCapabilityError(
-    "UPLC script evaluation is unavailable",
-    { cause },
-  );
-};
-
 const prepareStoredScriptEvaluation = (
   scriptLanguage: "PlutusV3" | "MidgardV1",
   scriptBytes: Uint8Array,
@@ -265,7 +260,7 @@ export const evaluateStoredMidgardPlutusScript = (
       invokeUplcEvaluator(evaluate, prepared, run.contextCbor),
     );
   } catch (cause) {
-    return wrapCapabilityError(cause);
+    throw uplcEvaluationError(cause);
   }
 };
 
@@ -294,7 +289,7 @@ export const evaluateStoredMidgardPlutusScriptAsync = async (
         : await invokeUplcEvaluator(evaluateAsync, prepared, run.contextCbor);
     return toLocalScriptEvalResult(raw);
   } catch (cause) {
-    return wrapCapabilityError(cause);
+    throw uplcEvaluationError(cause);
   }
 };
 
@@ -379,6 +374,6 @@ export const evaluateStoredMidgardPlutusTxBatchAsync = async (input: {
     }
     return results;
   } catch (cause) {
-    return wrapCapabilityError(cause);
+    throw uplcEvaluationError(cause);
   }
 };

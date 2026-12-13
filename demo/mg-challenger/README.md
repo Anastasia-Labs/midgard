@@ -467,9 +467,45 @@ L1 queue and classifies to the tip. The confirmed head, live headers and
 challengeable payloads stay available even when a deployment's minimum storage
 period has elapsed.
 
+### How the watcher classifies a new header
+
+The watcher authenticates the queue observation and the retained DA payload.
+It checks raw transaction fields before strict decoding, reconstructs the
+counted roots and checks the trace against independently observed L1 events.
+A self-contradictory trace can already prove a fault here. Its proof keeps
+the authenticated L1 events and needs no predecessor ledger.
+
+The watcher processes dependent headers in queue order. With a verified
+predecessor in the native ledger, the installed classifier
+can settle an ordinary block in one pass. It resolves inputs in trace order
+and runs strict native validation alongside staged trie updates and output
+checks. It compares each transaction identity, ordered deletion and insertion,
+intermediate root, fee and execution budget. Publication requires agreement
+with the entire trace, a current follower view and no outstanding script
+retries. The ledger keeper can then confirm that header without replaying it.
+Persisting a root alone never advances the verified head.
+
+This path covers network 0, protocol version 1, nonempty blocks of accepted
+payments with no due L1 events. It supports key spends and a restricted
+single Plutus V3 spend. Reference inputs, staking credentials, datums,
+reference scripts, mint, required signers, protected outputs and additional
+script purposes use the full classifier. The same applies to forced orders,
+deposits, withdrawals, incomplete coverage and batches over the native limits.
+
+Any disagreement or missing verdict leaves the decision to the ordered
+catalogue. Its existing prerequisite, retry and proof rules still apply.
+A genuine interrupted script evaluation counts once against the event that
+ran. A missing worker or malformed reply supplies no verdict. Only a
+provable finding can start a challenge. The watcher retains the original
+deadline, rollback and proof submission rules.
+
 Within one process, the watcher can reuse a healthy finding for a header
 without user events. The authenticated header, predecessor, availability
-commitment, deadline and deployment must still match. A fresh L1 capture checks
+commitment, deadline and deployment must still match. Appending a child
+can move the parent to a new queue output. The same mint transaction,
+chain point and unchanged node data must still authenticate that parent.
+At greater depth the watcher binds the healthy summary to the new observation
+digest. It never carries a proof permit forward this way. A fresh L1 capture checks
 the event policies and excludes newly due events in each header's interval.
 The watcher reruns the classifier for event-bearing blocks and for any
 conflicting journaled fault. Rollback clears the findings. They contain no

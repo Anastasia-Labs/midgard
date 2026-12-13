@@ -11,6 +11,7 @@ import type { LedgerScratch } from "../ledger-store/scratch.js";
 import { daHashPreimageBlockEvidenceFromVerifiedPayload } from "../prepare-da-hash-preimage.js";
 import { requireTransactionsRootMatch } from "../prepare-double-spend.prepare-double-spend-from-transactions.js";
 import { keyValuePhasRootWithCount } from "../transition-trace/phas.js";
+import type { TransactionOpening } from "../transition-trace/transaction-opening.js";
 
 export type AuthenticatedRawTransaction = Readonly<{
   index: number;
@@ -39,6 +40,7 @@ export type AcceptedTransactionSource = Parameters<
 export const acceptedTransactionEvidence = async (
   input: AcceptedTransactionSource,
   scratch?: LedgerScratch,
+  opening?: TransactionOpening,
 ): Promise<AcceptedTransactionEvidence> => {
   const raw = await daHashPreimageBlockEvidenceFromVerifiedPayload(input);
   const view = await SDKDa.decodeDaBlockView(input.payloadEnvelopeCbor);
@@ -52,6 +54,15 @@ export const acceptedTransactionEvidence = async (
     expectedTransactionsRoot: raw.committedTransactionsRoot,
     count: raw.l2TransactionCount,
   });
+  // Raw admission checks the declared count. Reconstruction commits the
+  // actual one so a false declaration still follows the original route.
+  if (trie.count === raw.l2TransactionCount)
+    opening?.roots.set(view, {
+      ...trie,
+      domain: SDK.ROOT_DOMAINS.transactionsV1,
+      phasRoot: trie.root,
+      root: raw.committedTransactionsRoot,
+    });
   const preimages = new Map(view.transaction_preimages);
   if (preimages.size !== view.transaction_preimages.length)
     throw new Error("accepted transaction preimages are duplicated");
@@ -65,19 +76,24 @@ export const acceptedTransactionEvidence = async (
     const fullTransactionCbor = preimages.get(key);
     if (fullTransactionCbor === undefined)
       throw new Error(`accepted transaction preimage omitted ${key}`);
-    const material = deriveMidgardNativeTxFaultEvidenceMaterial(
-      Buffer.from(fullTransactionCbor, "hex"),
-    );
-    if (
-      material.transactionId.toString("hex") !== key ||
-      SDK.encodeL2TransactionSource(
-        material.transactionId,
-        material.proofSource,
-      ).toString("hex") !== sourceCbor
-    )
-      throw new Error(
-        `accepted transaction ${key} differs from committed source`,
+    // A retained projection produced this very leaf and its preimage from
+    // the same DA entry. Standalone raw callers have no such opening.
+    let material = opening?.material.get(view.transactions[index]!);
+    if (!material) {
+      material = deriveMidgardNativeTxFaultEvidenceMaterial(
+        Buffer.from(fullTransactionCbor, "hex"),
       );
+      if (
+        material.transactionId.toString("hex") !== key ||
+        SDK.encodeL2TransactionSource(
+          material.transactionId,
+          material.proofSource,
+        ).toString("hex") !== sourceCbor
+      )
+        throw new Error(
+          `accepted transaction ${key} differs from committed source`,
+        );
+    }
     transactions.push(
       Object.freeze({
         index,

@@ -24,7 +24,14 @@ export type DaBlockView = {
   readonly event_to_step: readonly DaPayloadEntry[];
 };
 
-const decoded = new WeakMap<Uint8Array, Promise<DaBlockView>>();
+type RetainTransaction = Parameters<typeof transactionLeafForEvidence>[1];
+
+type DecodedBlock = {
+  readonly snapshot: Buffer;
+  readonly view: Promise<DaBlockView>;
+};
+
+const decoded = new WeakMap<Uint8Array, DecodedBlock>();
 
 const hex = (bytes: Uint8Array): string =>
   Buffer.isBuffer(bytes)
@@ -41,7 +48,10 @@ const lists = {
   eventToStep: "event_to_step",
 } as const;
 
-const decode = async (bytes: Uint8Array): Promise<DaBlockView> => {
+const decode = async (
+  bytes: Uint8Array,
+  retain?: RetainTransaction,
+): Promise<DaBlockView> => {
   const view: Record<keyof DaBlockView, DaPayloadEntry[]> = {
     withdrawals: [],
     forced_transactions: [],
@@ -56,9 +66,10 @@ const decode = async (bytes: Uint8Array): Promise<DaBlockView> => {
   for (const blob of splitDaBlockBytes(bytes)) {
     for (const entry of await decodeDaBlob(blob)) {
       if (entry.kind === "transaction") {
-        const leaf = transactionLeafForEvidence(entry.tx);
+        const preimage = hex(entry.tx);
+        const leaf = transactionLeafForEvidence(entry.tx, retain);
         view.transactions.push(leaf);
-        view.transaction_preimages.push([leaf[0], hex(entry.tx)]);
+        view.transaction_preimages.push([leaf[0], preimage]);
       } else {
         const key = hex(entry.key);
         view[lists[entry.kind]].push([key, hex(entry.value)]);
@@ -70,24 +81,37 @@ const decode = async (bytes: Uint8Array): Promise<DaBlockView> => {
   }
   for (const entries of Object.values(view)) {
     entries.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+    for (const entry of entries) Object.freeze(entry);
+    Object.freeze(entries);
   }
-  return view;
+  return Object.freeze(view);
 };
 
-/** Fetch verification and replay share a decode of the same buffer. */
-export const decodeDaBlockView = (bytes: Uint8Array): Promise<DaBlockView> => {
+// Keep the mutable transaction material out of the shared view. Only the
+// caller asking for an opening observes it, during that caller's own decode.
+const read = (bytes: Uint8Array, retain?: RetainTransaction): DecodedBlock => {
   const cached = decoded.get(bytes);
-  if (cached !== undefined) return cached;
-  const pending = decode(bytes);
-  decoded.set(bytes, pending);
-  pending.catch(() => decoded.delete(bytes));
-  return pending;
+  if (!retain && cached?.snapshot.equals(bytes)) return cached;
+  const snapshot = Buffer.from(bytes);
+  const block = { snapshot, view: decode(snapshot, retain) };
+  decoded.set(bytes, block);
+  block.view.catch(() => {
+    if (decoded.get(bytes) === block) decoded.delete(bytes);
+  });
+  return block;
 };
+
+/** Fetch verification and replay share a view of unchanged bytes. */
+export const decodeDaBlockView = (
+  bytes: Uint8Array,
+  retain?: RetainTransaction,
+): Promise<DaBlockView> => read(bytes, retain).view;
 
 /** Name the exact concatenated blobs checked against the DA commitment. */
 export const daBlockPayloadSha256 = async (
   bytes: Uint8Array,
 ): Promise<string> => {
-  await decodeDaBlockView(bytes);
-  return computeDaSha256Hash(bytes).toString("hex");
+  const block = read(bytes);
+  await block.view;
+  return computeDaSha256Hash(block.snapshot).toString("hex");
 };

@@ -112,6 +112,9 @@ describe("Midgard native v1 codec", () => {
       nativeTxVectorOrderedLengthCanonicalV1(codec),
     ]) {
       const bytes = encodeMidgardNativeTxCanonical(tx);
+      expect(codec.decodeMidgardNativeTxCanonicalFields(tx)).toEqual(
+        codec.midgardNativeTxFieldPreimages(tx).map(decodeMidgardFieldPreimage),
+      );
       expect(codec.readMidgardNativeTxRedeemerPreimage(bytes)).toEqual(
         tx.witnessSet.redeemerTxWitsPreimageCbor,
       );

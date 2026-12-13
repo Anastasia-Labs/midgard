@@ -28,7 +28,7 @@ const hashOf = (header: SDK.Header) =>
 
 /** The header of `headerHash`, or `undefined` when the source has none. */
 export const authenticHeader = async (
-  source: ReplayedLedgerSource,
+  source: Pick<ReplayedLedgerSource, "headerAt">,
   headerHash: string,
 ): Promise<SDK.Header | undefined> => {
   const header = await source.headerAt(headerHash);

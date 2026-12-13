@@ -389,7 +389,9 @@ export const startWatcherRuntime = async (
       supervisor: activeSupervisor,
       stateQueueSource: headerSource,
       journalDirectory: input.config.decisionJournalDirectory,
-      maximumClassificationConcurrency: 16,
+      // Consecutive headers share one keeper. Finish the parent's native
+      // pass before its child can request that ledger and replay it again.
+      maximumClassificationConcurrency: 1,
       operationsSink,
       perHeaderAlerts: [...perHeaderAlerts, retainedDaOperationsBinding],
       daFetchAlert: retainedDaOperationsBinding,

@@ -14,6 +14,7 @@ import {
   exactLockedFraudProof,
   type WatcherFaultDecisionTarget,
 } from "./fault-decision-bridge.selected-target.js";
+import { canonicalDigest } from "./fault-decision-journal.exact-record.js";
 import {
   WATCHER_INSTALLED_WORKFLOW_CATEGORIES,
   type WatcherFaultProofHeaderClassificationInput,
@@ -29,7 +30,10 @@ type Verified = Readonly<{
   decision: HeaderHealthyDecision;
 }>;
 
-const samePredecessor = (
+// Appending a child spends the terminal list output. The follower inherits
+// the original mint point and transaction across the link edit. Never
+// transfer a finding to a new inclusion, even under the same header hash.
+const sameMint = (
   prior: Verified["predecessor"],
   current: Verified["predecessor"],
 ) =>
@@ -37,7 +41,10 @@ const samePredecessor = (
   (prior !== undefined &&
     current !== undefined &&
     prior.headerHash === current.headerHash &&
-    prior.queueOutRef === current.queueOutRef &&
+    prior.observedTransactionHash === current.observedTransactionHash &&
+    (prior.queueOutRef === current.queueOutRef ||
+      (prior.nextHeaderHash === null && current.nextHeaderHash !== null)) &&
+    prior.daCommitment === current.daCommitment &&
     prior.observedChainPointId === current.observedChainPointId &&
     prior.stateQueueNodeCborHex === current.stateQueueNodeCborHex &&
     BigInt(prior.finalityDepth) <= BigInt(current.finalityDepth));
@@ -100,12 +107,11 @@ export const classificationPass = (
     if (
       prior !== undefined &&
       prior.expired === expired &&
-      prior.decision.authenticatedObservationDigest ===
-        authenticatedObservationDigest &&
-      prior.header.queueOutRef === header.queueOutRef &&
-      prior.header.daCommitment === header.daCommitment &&
-      prior.header.stateQueueNodeCborHex === header.stateQueueNodeCborHex &&
-      samePredecessor(prior.predecessor, predecessor) &&
+      sameMint(prior.header, header) &&
+      sameMint(prior.predecessor, predecessor) &&
+      (prior.decision.authenticatedObservationDigest ===
+        authenticatedObservationDigest ||
+        prior.header.finalityDepth !== header.finalityDepth) &&
       prior.deadline.headerBlockTimeMs === deadline.headerBlockTimeMs &&
       prior.deadline.maturityAtMs === deadline.maturityAtMs &&
       prior.deadline.latestSafeStartAtMs === deadline.latestSafeStartAtMs
@@ -115,8 +121,28 @@ export const classificationPass = (
         !durable.has(headerHash) &&
         windows(observation.header) === prior.policies
       ) {
-        verified.set(headerHash, prior);
-        return prior.decision;
+        // The authenticated observation includes depth. Only the detached
+        // healthy summary follows a deeper observation. It cannot authorize
+        // a proof, acknowledge availability or enter the decision journal.
+        let decision = prior.decision;
+        if (
+          decision.authenticatedObservationDigest !==
+          authenticatedObservationDigest
+        ) {
+          const { decisionDigest: _old, ...body } = decision;
+          const current = { ...body, authenticatedObservationDigest };
+          decision = Object.freeze({
+            ...current,
+            decisionDigest: canonicalDigest(current),
+          });
+        }
+        verified.set(
+          headerHash,
+          prior.header === header && prior.predecessor === predecessor
+            ? prior
+            : { ...prior, header, predecessor, decision },
+        );
+        return decision;
       }
     }
 

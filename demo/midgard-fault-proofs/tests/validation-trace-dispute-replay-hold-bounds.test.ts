@@ -12,6 +12,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { CanonicalBlockEvidence } from "../src/evidence/canonical-block-evidence.js";
 import {
+  createValidationTraceReplayHolds,
   VALIDATION_TRACE_REPLAY_HELD,
   VALIDATION_TRACE_REPLAY_STUCK,
   ValidationTraceReplayHeldError,
@@ -95,16 +96,18 @@ const indeterminate = (block: Block, position: number, message?: string) =>
 const clockedReplayer = (capacity?: number) => {
   const clock = { now: 0 };
   const alerts: ValidationTraceReplayHold[] = [];
+  const holds = createValidationTraceReplayHolds({
+    now: () => clock.now,
+    onStuck: (hold) => alerts.push(hold),
+    ...(capacity === undefined ? {} : { capacity }),
+  });
   return {
     clock,
     alerts,
+    holds,
     replayer: createValidationTraceDisputeCompleteCanonicalReplay(
       l1SlotConfig,
-      {
-        now: () => clock.now,
-        onStuck: (hold) => alerts.push(hold),
-        ...(capacity === undefined ? {} : { capacity }),
-      },
+      { holds },
     ),
   };
 };
@@ -270,7 +273,11 @@ describe("validation-trace dispute replay: the work held events cost is bounded"
       "passing",
       "failing",
     ]);
-    const { clock, replayer } = clockedReplayer(1);
+    const { clock, replayer, holds } = clockedReplayer(1);
+    const key =
+      first.evidence.headerHash +
+      "\u0000" +
+      first.evidence.reconstruction.sourceEvents[0]!.fingerprint;
     inject(first, 0, indeterminate(first, 0));
     inject(second, 1, indeterminate(second, 1));
     expect((await heldBy(replayer, first)).holds[0]).toMatchObject({
@@ -280,6 +287,7 @@ describe("validation-trace dispute replay: the work held events cost is bounded"
     // The second block's hold takes the only place.
     await heldBy(replayer, second);
     clock.now = 500;
+    expect(holds.remembers(key)).toBe(true);
     expect((await heldBy(replayer, first)).holds[0]).toMatchObject({
       txId: first.txs[0]!.txId,
       attempts: 1,
@@ -287,6 +295,7 @@ describe("validation-trace dispute replay: the work held events cost is bounded"
     });
     expect(verdictRuns(first, 0)).toBe(1);
     clock.now = 1_000;
+    expect(holds.remembers(key)).toBe(false);
     expect((await heldBy(replayer, first)).holds[0]).toMatchObject({
       attempts: 2,
       retryAtMs: 3_000,

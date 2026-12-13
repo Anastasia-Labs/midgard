@@ -77,6 +77,7 @@ export const setup = async (
   isolation?: CompleteCanonicalReplayIsolation,
 ) => {
   const seedHandle = await captureRetainedPlutusIdentityOrigins(fixture, {
+    hubPolicy: DEPLOYMENT,
     omitEvent: sourceKind === "normal",
   });
   const seed = requireTransitionTraceL1Events(seedHandle).snapshot;

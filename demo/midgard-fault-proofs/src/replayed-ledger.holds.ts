@@ -15,6 +15,7 @@ import {
   LedgerNotRetained,
   type LedgerStore,
 } from "./ledger-store/index.js";
+import type { ReplayedLedger } from "./replayed-ledger.js";
 
 /** A retained ledger and the release of its pin. */
 export type HeldLedger = {
@@ -134,3 +135,13 @@ export const createLedgerHolds = (store: LedgerStore) => {
     },
   };
 };
+
+/** Per-keeper ownership, never a header verdict or a caller-supplied writer. */
+export const replayOwners = new WeakMap<
+  ReplayedLedger,
+  {
+    readonly scratch: NonNullable<LedgerStore["scratch"]>;
+    readonly holds: ReturnType<typeof createLedgerHolds>;
+    readonly remember: (headerHash: string, root: string) => void;
+  }
+>();

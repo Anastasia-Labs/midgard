@@ -71,6 +71,7 @@ describe("native Rust V1 batch validator: runtime & Ed25519 parity", () => {
     expect(info!.features).toContain("stateless");
     expect(info!.features).toContain("stateful");
     expect(info!.features).toContain("block_replay");
+    expect(info!.features).toContain("cek_unavailable");
   });
 
   it("matches Cardano verifyEd25519Signature bit-for-bit on all named and 500 seeded vectors", () => {

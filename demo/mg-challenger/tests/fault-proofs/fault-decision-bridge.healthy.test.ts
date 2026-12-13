@@ -1,11 +1,13 @@
 import { FRAUD_PROOF_CATALOGUE_CATEGORY_IDS } from "@al-ft/midgard-sdk/core";
 import { describe, expect, it, vi } from "vitest";
 
+import { canonicalDigest } from "../../src/fault-proofs/fault-decision-journal.exact-record.js";
 import { harness } from "./fault-decision-bridge.harness.js";
 import {
   encodedHeader,
   headerFixture,
   observation,
+  OBSERVATION_DIGEST,
 } from "./fault-decision-bridge.observation.js";
 
 describe("event-free healthy header replay", () => {
@@ -121,6 +123,92 @@ describe("event-free healthy header replay", () => {
     expect(result.target?.headerHash).toBe(fault);
     expect(h.application.classifyHeader).toHaveBeenCalledTimes(blocks.length);
     expect(h.bridge.readiness()).toEqual([]);
+  });
+
+  it("keeps a verified mint across a relink and binds its summary to the new depth", async () => {
+    const parent = headerFixture("01");
+    const initial = observation([parent]);
+    const [mint] = initial.finalizedHeaders;
+    const current = {
+      ...initial,
+      finalizedHeaders: [{ ...mint!, finalityDepth: "1" }],
+    };
+    const next = observation([
+      parent,
+      { ...headerFixture("02"), prevHeaderHash: mint!.headerHash },
+    ]);
+    const outRef = "ab".repeat(32) + "#0";
+    const appended = {
+      ...next,
+      finalizedQueue: next.finalizedQueue.map((node) =>
+        node.headerHash === mint!.headerHash ? { ...node, outRef } : node,
+      ),
+      finalizedHeaders: next.finalizedHeaders.map((h, index) =>
+        index ? h : { ...h, queueOutRef: outRef, finalityDepth: "1" },
+      ),
+    };
+    const released = {
+      ...appended,
+      finalizedHeaders: appended.finalizedHeaders.map((h) => ({
+        ...h,
+        finalityDepth: "30",
+      })),
+    };
+    let parentDigest = OBSERVATION_DIGEST;
+    const h = harness({
+      current,
+      replayEventWindows: {
+        verified: () => () => "policies",
+        capture: async () => () => "policies",
+      },
+      categoryByHeader: Object.fromEntries(
+        next.finalizedHeaders.map(({ headerHash }) => [
+          headerHash,
+          "doubleSpend",
+        ]),
+      ),
+      observationDigestOverride: async ({ observation }) =>
+        observation.confirmationDepth === 1
+          ? OBSERVATION_DIGEST
+          : "31".repeat(32),
+      classifyOverride: ({ decisionDigest: _digest, ...fresh }) => {
+        const body = {
+          ...fresh,
+          decision: "healthy" as const,
+          authenticatedObservationDigest:
+            fresh.headerHash === mint!.headerHash
+              ? parentDigest
+              : "31".repeat(32),
+        };
+        return { ...body, decisionDigest: canonicalDigest(body) };
+      },
+    });
+    const first = await h.bridge.prepareForRecovery(current);
+    h.admitted.add(appended);
+    const linked = await h.bridge.prepareForRecovery(appended);
+    expect(linked.decisionDigests[0]).toBe(first.decisionDigests[0]);
+    expect(h.application.classifyHeader).toHaveBeenCalledTimes(2);
+    parentDigest = "31".repeat(32);
+    h.admitted.add(released);
+    const settled = await h.bridge.prepareForRecovery(released);
+    expect(settled.decisionDigests[0]).not.toBe(linked.decisionDigests[0]);
+    expect(h.application.classifyHeader).toHaveBeenCalledTimes(2);
+
+    // A different mint at the same point invalidates this finding and
+    // the child that used this mint as its predecessor.
+    const replaced = {
+      ...released,
+      finalizedHeaders: released.finalizedHeaders.map((header, index) =>
+        index
+          ? header
+          : { ...header, observedTransactionHash: "ca".repeat(32) },
+      ),
+    };
+    h.admitted.add(replaced);
+    const cold = await h.bridge.prepareForRecovery(replaced);
+    expect(cold.decisionDigests).toEqual(settled.decisionDigests);
+    expect(h.application.classifyHeader).toHaveBeenCalledTimes(4);
+    expect(h.appended).toEqual([]);
   });
 
   it("drops prior success on rollback, a missing payload, or changed policy or commitment", async () => {
