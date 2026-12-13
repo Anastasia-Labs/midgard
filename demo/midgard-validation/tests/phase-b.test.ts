@@ -182,6 +182,8 @@ describe("phase B validation", () => {
     expect(result.statePatch.deletedOutRefs).toEqual([spent.toString("hex")]);
     expect(result.statePatch.upsertedOutRefs).toHaveLength(1);
 
+    // The patch outlives the checked transaction in the working ledger.
+    candidate.graph.produced[0][LedgerColumns.OUTPUT].fill(0);
     applyUTxOStatePatch(state, result.statePatch);
     const producedOutRef =
       candidate.graph.produced[0][LedgerColumns.OUTREF].toString("hex");

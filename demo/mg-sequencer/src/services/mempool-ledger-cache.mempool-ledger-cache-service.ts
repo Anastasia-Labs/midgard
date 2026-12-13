@@ -48,7 +48,8 @@ export type MempoolLedgerCacheService = {
     MempoolLedgerState,
     DatabaseError | ValidationPipelineEpochError
   >;
-  /** Must be called by its matching sequence while holding withPhaseBLock. */
+  /** Transfers ownership of Phase B's output buffers to the working ledger.
+   * The matching sequence must hold withPhaseBLock. */
   readonly applySpeculativePatch: (
     sequence: bigint,
     patch: UTxOStatePatch,
