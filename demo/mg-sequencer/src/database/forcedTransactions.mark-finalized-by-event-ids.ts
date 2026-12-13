@@ -30,7 +30,7 @@ export const markFinalizedByEventIds = (
       SET ${sql(Columns.STATUS)} = ${Status.Finalized},
           ${sql(Columns.PROJECTED_HEADER_HASH)} = ${projectedHeaderHash},
           updated_at = NOW()
-      WHERE ${sql(Columns.TX_ORDER_ID)} = ANY(${byteaArray(sql, ids)}::bytea[])
+      WHERE ${sql(Columns.TX_ORDER_ID)} = ANY(${byteaArray(ids)}::bytea[])
         AND ${sql(Columns.STATUS)} IN (${Status.Projected}, ${Status.Finalized})
         AND ${sql(Columns.PROJECTED_HEADER_HASH)} = ${projectedHeaderHash}
       RETURNING ${sql(Columns.TX_ORDER_ID)}`;

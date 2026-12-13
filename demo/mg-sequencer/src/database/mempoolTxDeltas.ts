@@ -90,7 +90,7 @@ const retrieve = (
       material ? sql(Columns.MATERIAL) : sql`NULL`
     } AS ${sql(Columns.MATERIAL)}
       FROM ${sql(tableName)}
-      WHERE ${sql(Columns.TX_ID)} = ANY(${byteaArray(sql, txIds)}::bytea[])`;
+      WHERE ${sql(Columns.TX_ID)} = ANY(${byteaArray(txIds)}::bytea[])`;
 
     return yield* Effect.try({
       try: () => {
@@ -136,7 +136,7 @@ export const clearTxs = (
     const sql = yield* SqlClient.SqlClient;
     yield* sql`DELETE FROM ${sql(tableName)} WHERE ${sql(
       Columns.TX_ID,
-    )} = ANY(${byteaArray(sql, txIds)}::bytea[])`;
+    )} = ANY(${byteaArray(txIds)}::bytea[])`;
   }).pipe(
     Effect.withLogSpan(`clearTxs ${tableName}`),
     Effect.tapErrorTag("SqlError", (e) =>

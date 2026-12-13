@@ -156,7 +156,7 @@ export const ingestKind = (
         (yield* sql<ExistingRow>`SELECT e.event_id, e.l1_event_key, e.l1_origin_outref,
             ${canonicalAdmission(sql, "e", kind)} AS canonical
             ${kind === "withdrawal" ? sql`, e.withdrawal_l1_tx_hash, e.withdrawal_l1_output_index` : sql``}
-          FROM ${sql(eventTable)} e WHERE ${sql("e.event_id")} = ANY(${byteaArray(sql, ids)}::bytea[]) FOR UPDATE OF e`).map(
+          FROM ${sql(eventTable)} e WHERE ${sql("e.event_id")} = ANY(${byteaArray(ids)}::bytea[]) FOR UPDATE OF e`).map(
           (row) => [row.event_id.toString("hex"), row] as const,
         ),
       );
@@ -338,7 +338,7 @@ const projectAwaitingDeposits = (cutoff: Date) =>
     yield* MempoolLedgerDB.reconcileDepositEntries(entries);
     const ids = due.map((entry) => entry[Deposits.Columns.ID]);
     yield* sql`UPDATE ${sql(Deposits.tableName)} SET ${sql(Deposits.Columns.STATUS)} = ${Deposits.Status.Projected}
-      WHERE ${sql(Deposits.Columns.ID)} = ANY(${byteaArray(sql, ids)}::bytea[]) AND ${sql(Deposits.Columns.STATUS)} = ${Deposits.Status.Awaiting}`;
+      WHERE ${sql(Deposits.Columns.ID)} = ANY(${byteaArray(ids)}::bytea[]) AND ${sql(Deposits.Columns.STATUS)} = ${Deposits.Status.Awaiting}`;
     return entries.length;
   });
 

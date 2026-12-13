@@ -82,10 +82,10 @@ export const deleteUnheldOrphans = (dead: DeadHeaders) =>
     WHERE ${orphanedAdmission(sql, "o", "deposit")} AND NOT ${held(sql, dead)}
     FOR UPDATE OF o`;
     if (deposits.length > 0) {
-      const ids = deposits.map((row) => row.event_id);
+      const ids = byteaArray(deposits.map((row) => row.event_id));
       // The working-ledger row references its deposit (ON DELETE RESTRICT).
-      yield* sql`DELETE FROM mempool_ledger WHERE ${sql("source_event_id")} = ANY(${byteaArray(sql, ids)}::bytea[])`;
-      yield* sql`DELETE FROM deposits_utxos WHERE ${sql("event_id")} = ANY(${byteaArray(sql, ids)}::bytea[])`;
+      yield* sql`DELETE FROM mempool_ledger WHERE ${sql("source_event_id")} = ANY(${ids}::bytea[])`;
+      yield* sql`DELETE FROM deposits_utxos WHERE ${sql("event_id")} = ANY(${ids}::bytea[])`;
     }
     const withdrawals = yield* sql<{
       event_id: Buffer;

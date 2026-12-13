@@ -65,7 +65,7 @@ export const retrievePendingValues = (
     const sql = yield* SqlClient.SqlClient;
     const rows = yield* sql<Pick<Tx.EntryNoTimeStamp, Tx.Columns.TX>>`
       SELECT ${sql(Tx.Columns.TX)} FROM ${sql(tableName)}
-      WHERE ${sql(Tx.Columns.TX_ID)} = ANY(${byteaArray(sql, [...txIds])}::bytea[])
+      WHERE ${sql(Tx.Columns.TX_ID)} = ANY(${byteaArray(txIds)}::bytea[])
         AND ${sql(INCLUDED_BY)} IS NULL`;
     return rows.map((row) => row[Tx.Columns.TX]);
   }).pipe(
@@ -129,7 +129,7 @@ export const markIncluded = (
 export const markLateArrivals = (prefix: readonly string[]) =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
-    const headers = byteaArray(sql, prefix.map(headerBuffer));
+    const headers = byteaArray(prefix.map(headerBuffer));
     const ids: Buffer[] = [];
     for (const table of PENDING_TABLES) {
       const updated = yield* sql<{ tx_id: Buffer }>`

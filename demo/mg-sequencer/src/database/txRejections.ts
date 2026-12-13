@@ -95,7 +95,7 @@ export const insertMany = (
     }
     const existing = yield* sql<{ readonly tx_id: Buffer }>`
       SELECT ${sql(Columns.TX_ID)} FROM ${sql(tableName)}
-      WHERE ${sql(Columns.TX_ID)} = ANY(${byteaArray(sql, txIds)}::bytea[])
+      WHERE ${sql(Columns.TX_ID)} = ANY(${byteaArray(txIds)}::bytea[])
       LIMIT 1`;
     if (existing.length > 0) {
       return yield* Effect.fail(
@@ -154,14 +154,14 @@ export const deleteWithTracedRejections = (
     const sql = yield* SqlClient.SqlClient;
     const deleted = new Map(txIds.map((id) => [id.toString("hex"), id]));
     for (let frontier = [...txIds]; frontier.length > 0; ) {
-      const all = [...deleted.values()];
+      const all = byteaArray([...deleted.values()]);
       const traced = yield* sql<{ tx_id: Buffer }>`
         SELECT c.tx_id FROM ${sql(causesTableName)} c
         WHERE c.tx_id IN (SELECT tx_id FROM ${sql(causesTableName)}
-            WHERE cause_tx_id = ANY(${byteaArray(sql, frontier)}::bytea[]))
-          AND c.tx_id <> ALL(${byteaArray(sql, all)}::bytea[])
+            WHERE cause_tx_id = ANY(${byteaArray(frontier)}::bytea[]))
+          AND c.tx_id <> ALL(${all}::bytea[])
         GROUP BY c.tx_id
-        HAVING bool_and(c.cause_tx_id = ANY(${byteaArray(sql, all)}::bytea[]))`;
+        HAVING bool_and(c.cause_tx_id = ANY(${all}::bytea[]))`;
       frontier = traced.map(({ tx_id }) => tx_id);
       for (const id of frontier) deleted.set(id.toString("hex"), id);
     }
@@ -169,7 +169,7 @@ export const deleteWithTracedRejections = (
     const removed: Buffer[] = [];
     for (let start = 0; start < ids.length; start += 1_000) {
       const chunk = ids.slice(start, start + 1_000);
-      const chunkArray = byteaArray(sql, chunk);
+      const chunkArray = byteaArray(chunk);
       yield* sql`DELETE FROM ${sql(causesTableName)}
         WHERE tx_id = ANY(${chunkArray}::bytea[])`;
       removed.push(
@@ -224,7 +224,7 @@ export const rejectedAmong = (
     const sql = yield* SqlClient.SqlClient;
     const rows = yield* sql<{ tx_id: Buffer }>`SELECT ${sql(Columns.TX_ID)}
       FROM ${sql(tableName)}
-      WHERE ${sql(Columns.TX_ID)} = ANY(${byteaArray(sql, txIds)}::bytea[])`;
+      WHERE ${sql(Columns.TX_ID)} = ANY(${byteaArray(txIds)}::bytea[])`;
     return rows.map((row) => row.tx_id);
   }).pipe(sqlErrorToDatabaseError(tableName, "Failed to read tx rejections"));
 
@@ -248,7 +248,6 @@ export const insertUnlessAccepted = (
           SELECT DISTINCT ON (v.tx_id) v.tx_id, v.reject_code, v.reject_detail
           FROM unnest(
             ${byteaArray(
-              sql,
               rejections.map((entry) => entry[Columns.TX_ID]),
             )}::bytea[],
             ${pg.array(rejections.map((entry) => entry[Columns.REJECT_CODE]))}::text[],

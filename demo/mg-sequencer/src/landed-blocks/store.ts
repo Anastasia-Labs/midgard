@@ -10,12 +10,12 @@ import { SqlClient } from "@effect/sql";
 import type { PgClient } from "@effect/sql-pg/PgClient";
 import { Effect } from "effect";
 
-import { byteaArrayLiteral } from "../database/follower-schema.js";
 import {
   DatabaseError,
   sqlErrorToDatabaseError,
 } from "../database/utils/common.js";
 import type * as Ledger from "../database/utils/ledger.js";
+import { byteaArray } from "../database/utils/statement-size.js";
 
 export const tableName = "node_landed_blocks";
 export const frontierTableName = "node_confirmed_ledger_frontier";
@@ -326,24 +326,24 @@ export const insertRow = (row: LandedBlockRow) =>
       VALUES (${Buffer.from(row.headerHash, "hex")},
         ${Buffer.from(row.parentHeaderHash, "hex")}, ${row.parentUtxosRoot},
         ${row.utxosRoot}, ${row.kind}, ${row.state}, ${row.applied},
-        ${byteaArrayLiteral(row.spent)}::bytea[],
-        ${byteaArrayLiteral(row.depositIds)}::bytea[],
+        ${byteaArray(row.spent)}::bytea[],
+        ${byteaArray(row.depositIds)}::bytea[],
         CAST(${JSON.stringify(row.withdrawals)} AS TEXT)::jsonb,
-        ${byteaArrayLiteral(row.forcedIds)}::bytea[],
-        ${row.transientOutrefs === undefined ? null : byteaArrayLiteral(row.transientOutrefs)}::bytea[])
+        ${byteaArray(row.forcedIds)}::bytea[],
+        ${row.transientOutrefs === undefined ? null : byteaArray(row.transientOutrefs)}::bytea[])
       ON CONFLICT (header_hash) DO NOTHING
       RETURNING header_hash
       ), members AS (
         INSERT INTO node_landed_transactions (header_hash, ordinal, tx_id)
         SELECT header_hash, n, tx_id FROM inserted
-        CROSS JOIN unnest(${byteaArrayLiteral(row.txIds)}::bytea[])
+        CROSS JOIN unnest(${byteaArray(row.txIds)}::bytea[])
           WITH ORDINALITY AS members(tx_id, n)
       ), outputs AS (
         INSERT INTO node_landed_outputs (header_hash, ordinal, outref, output)
         SELECT header_hash, n, outref, output FROM inserted
         CROSS JOIN unnest(
-          ${byteaArrayLiteral(row.produced.map((entry) => entry.outref))}::bytea[],
-          ${byteaArrayLiteral(row.produced.map((entry) => entry.output))}::bytea[]
+          ${byteaArray(row.produced.map((entry) => entry.outref))}::bytea[],
+          ${byteaArray(row.produced.map((entry) => entry.output))}::bytea[]
         ) WITH ORDINALITY AS produced(outref, output, n)
       )
       SELECT header_hash FROM inserted`;

@@ -89,7 +89,7 @@ export const put = (
         yield* sql`INSERT INTO node_block_manifest_blobs
             (header_hash, position, blob_id)
           SELECT ${header}, listed.ordinal - 1, listed.blob_id
-          FROM unnest(${byteaArray(sql, blobIds)}::bytea[])
+          FROM unnest(${byteaArray(blobIds)}::bytea[])
             WITH ORDINALITY AS listed(blob_id, ordinal)`;
       }),
     );
@@ -117,7 +117,7 @@ export const named = (blobIds: readonly Uint8Array[]) =>
     if (blobIds.length === 0) return [];
     const sql = yield* SqlClient.SqlClient;
     const rows = yield* sql<{ blob_id: Buffer }>`SELECT asked.blob_id
-      FROM unnest(${byteaArray(sql, blobIds)}::bytea[])
+      FROM unnest(${byteaArray(blobIds)}::bytea[])
         WITH ORDINALITY AS asked(blob_id, ordinal)
       WHERE EXISTS (SELECT 1 FROM node_block_manifest_blobs listed
         WHERE listed.blob_id = asked.blob_id)

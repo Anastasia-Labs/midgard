@@ -255,10 +255,7 @@ export const tryCleanOwnBlockFastPath = (input: {
             return FALLBACK;
           const sql = yield* SqlClient.SqlClient;
           const headers = (hashes: readonly string[]) =>
-            byteaArray(
-              sql,
-              hashes.map((hash) => Buffer.from(hash, "hex")),
-            );
+            byteaArray(hashes.map((hash) => Buffer.from(hash, "hex")));
           const landed = headers(tip.landed);
           const live = headers(tip.live);
           const all = headers([...tip.landed, ...tip.live]);

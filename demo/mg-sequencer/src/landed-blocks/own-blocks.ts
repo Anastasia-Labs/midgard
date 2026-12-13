@@ -94,7 +94,6 @@ export const clearOwnLandedTimes = (removed: readonly LandedBlockRow[]) =>
     yield* sql`UPDATE ${sql(Journals.tableName)}
       SET ${sql(Journals.Columns.OBSERVED_CONFIRMED_AT_MS)} = NULL
       WHERE ${sql(Journals.Columns.HEADER_HASH)} = ANY(${byteaArray(
-        sql,
         own.map((row) => Buffer.from(row.headerHash, "hex")),
       )}::bytea[])`.pipe(
       Effect.mapError((cause) =>

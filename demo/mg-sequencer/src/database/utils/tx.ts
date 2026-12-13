@@ -48,7 +48,7 @@ export const delMultiple = (
     );
     const result = yield* sql`DELETE FROM ${sql(tableName)} WHERE ${sql(
       Columns.TX_ID,
-    )} = ANY(${byteaArray(sql, tx_ids)}::bytea[]) RETURNING ${sql(Columns.TX_ID)}`;
+    )} = ANY(${byteaArray(tx_ids)}::bytea[]) RETURNING ${sql(Columns.TX_ID)}`;
     yield* Effect.logDebug(`${tableName} db: deleted ${result.length} rows`);
   }).pipe(
     Effect.withLogSpan(`delMultiple table ${tableName}`),

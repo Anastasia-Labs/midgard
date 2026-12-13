@@ -161,7 +161,7 @@ const ingestedOrders = (orders: readonly ForcedOrderRow[]) =>
       tx_order_l1_output_index: number;
     }>`SELECT tx_order_l1_tx_hash, tx_order_l1_output_index
       FROM ${sql(ForcedTransactionsDB.tableName)}
-      WHERE tx_order_l1_tx_hash = ANY(${byteaArray(sql, hashes)}::bytea[])`;
+      WHERE tx_order_l1_tx_hash = ANY(${byteaArray(hashes)}::bytea[])`;
     return new Set(
       rows.map((row) =>
         outRefLabel({

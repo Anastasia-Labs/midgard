@@ -113,7 +113,7 @@ export const pendingBytes = (
         UNION ALL
         SELECT tx_id, tx FROM ${sql(second)} WHERE ${sql(INCLUDED_BY)} IS NULL
       ) AS pending
-      WHERE tx_id = ANY(${byteaArray(sql, txIds)}::bytea[])`;
+      WHERE tx_id = ANY(${byteaArray(txIds)}::bytea[])`;
     const byId = new Map<string, Buffer>();
     for (const row of rows) byId.set(row.tx_id.toString("hex"), row.tx);
     const bodies: Buffer[] = [];
@@ -142,7 +142,7 @@ export const nonPendingOffers = (
         (m.tx_id IS NOT NULL OR p.tx_id IS NOT NULL OR
           EXISTS (SELECT 1 FROM tx_rejections t WHERE t.tx_id = offered.tx_id)
         ) AS judged
-      FROM unnest(${byteaArray(sql, txIds)}::bytea[])
+      FROM unnest(${byteaArray(txIds)}::bytea[])
         WITH ORDINALITY AS offered(tx_id, ordinal)
       LEFT JOIN ${sql(first)} m ON m.tx_id = offered.tx_id
       LEFT JOIN ${sql(second)} p ON p.tx_id = offered.tx_id

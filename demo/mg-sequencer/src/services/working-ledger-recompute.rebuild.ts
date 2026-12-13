@@ -38,9 +38,9 @@ import {
 import { SqlClient } from "@effect/sql";
 import { Effect } from "effect";
 
-import { byteaArrayLiteral } from "../database/follower-schema.js";
 import { DepositsDB, MempoolLedgerDB } from "../database/index.js";
 import type * as Ledger from "../database/utils/ledger.js";
+import { byteaArray } from "../database/utils/statement-size.js";
 import { readLedgerOutputs } from "../landed-blocks/ledger-outputs.js";
 import {
   failure,
@@ -254,7 +254,7 @@ export const rebuildWorkingLedger = (input: {
     const confirmed = yield* rowsAt(
       (outRefs) => sql<{ outref: Buffer; output: Buffer; tx_id: Buffer }>`
         SELECT outref, output, tx_id FROM confirmed_ledger
-        WHERE outref = ANY(${byteaArrayLiteral(outRefs)}::bytea[])`,
+        WHERE outref = ANY(${byteaArray(outRefs)}::bytea[])`,
       priorKeys,
     );
     for (const [key, row] of confirmed) ledger.set(key, row.output);
@@ -280,14 +280,14 @@ export const rebuildWorkingLedger = (input: {
       const differences = yield* sql<{ outref: Buffer }>`
         SELECT o.outref FROM node_landed_outputs o
         LEFT JOIN mempool_ledger w USING (outref)
-        WHERE o.header_hash = ANY(${byteaArrayLiteral(landed)}::bytea[])
+        WHERE o.header_hash = ANY(${byteaArray(landed)}::bytea[])
           AND (w.output IS DISTINCT FROM o.output OR w.source_event_id IS NOT NULL)`;
       for (const { outref } of differences) compare.add(hex(outref));
     }
     const working = yield* rowsAt(
       (outRefs) => sql<WorkingRow>`
         SELECT outref, tx_id, output, source_event_id
-        FROM mempool_ledger WHERE outref = ANY(${byteaArrayLiteral(outRefs)}::bytea[])`,
+        FROM mempool_ledger WHERE outref = ANY(${byteaArray(outRefs)}::bytea[])`,
       [...compare].filter((key) => ledger.has(key)),
     );
     // An output's ledger ids: its deposit's, else its pending producer's,
@@ -328,7 +328,7 @@ export const rebuildWorkingLedger = (input: {
         .slice(start, start + 50_000)
         .map((key) => Buffer.from(key, "hex"));
       yield* sql`DELETE FROM mempool_ledger
-        WHERE outref = ANY(${byteaArrayLiteral(refs)}::bytea[])`;
+        WHERE outref = ANY(${byteaArray(refs)}::bytea[])`;
     }
     // A row the rebuild keeps unchanged is not written, and a changed one is
     // updated in place: both keep their time_stamp_tz; a row new to the

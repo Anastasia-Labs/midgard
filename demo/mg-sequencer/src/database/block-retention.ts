@@ -42,7 +42,7 @@ export const viewExemptHeader = (
   if (view.liveQueueHeaderHashes.length === 0) {
     return sql`${sql(headerColumn)} = ${view.confirmedHeadHash}`;
   }
-  return sql`${sql(headerColumn)} = ANY(${byteaArray(sql, [
+  return sql`${sql(headerColumn)} = ANY(${byteaArray([
     view.confirmedHeadHash,
     ...view.liveQueueHeaderHashes,
   ])}::bytea[])`;
@@ -113,7 +113,7 @@ const removeBlocks = (
       Effect.gen(function* () {
         yield* sql`LOCK TABLE node_block_manifests IN SHARE ROW EXCLUSIVE MODE`;
         const unclaimed = yield* sql<{ blob_id: Buffer }>`
-        SELECT DISTINCT id AS blob_id FROM unnest(${byteaArray(sql, ids)}::bytea[]) AS id
+        SELECT DISTINCT id AS blob_id FROM unnest(${byteaArray(ids)}::bytea[]) AS id
         WHERE NOT EXISTS (SELECT 1 FROM node_block_manifest_blobs refs WHERE refs.blob_id = id)`;
         yield* Effect.try({
           try: () => {

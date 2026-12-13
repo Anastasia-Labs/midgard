@@ -51,7 +51,7 @@ const retrieveRowsByIds = (
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
     return yield* sql<ProjectedEventRow>`SELECT * FROM ${sql(config.tableName)}
-      WHERE ${sql(config.idColumn)} = ANY(${byteaArray(sql, ids)}::bytea[])`;
+      WHERE ${sql(config.idColumn)} = ANY(${byteaArray(ids)}::bytea[])`;
   });
 
 export const retrieveByProjectedHeaderHash = <Entry extends object>(
@@ -192,20 +192,14 @@ export const markAwaitingAsProjected = (
       return;
     }
     const sql = yield* SqlClient.SqlClient;
-    const rows = config.touchUpdatedAt
-      ? yield* sql<ProjectedEventRow>`UPDATE ${sql(config.tableName)}
-          SET ${sql(config.statusColumn)} = ${config.projectedStatus},
-              updated_at = NOW()
-          WHERE ${sql(config.idColumn)} = ANY(${byteaArray(sql, ids)}::bytea[])
-            AND ${sql(config.statusColumn)} = ${config.awaitingStatus}
-            AND ${sql(config.projectedHeaderHashColumn)} IS NULL
-          RETURNING *`
-      : yield* sql<ProjectedEventRow>`UPDATE ${sql(config.tableName)}
-          SET ${sql(config.statusColumn)} = ${config.projectedStatus}
-          WHERE ${sql(config.idColumn)} = ANY(${byteaArray(sql, ids)}::bytea[])
-            AND ${sql(config.statusColumn)} = ${config.awaitingStatus}
-            AND ${sql(config.projectedHeaderHashColumn)} IS NULL
-          RETURNING *`;
+    const rows = yield* sql<ProjectedEventRow>`
+      UPDATE ${sql(config.tableName)}
+      SET ${sql(config.statusColumn)} = ${config.projectedStatus}
+          ${config.touchUpdatedAt ? sql`, updated_at = NOW()` : sql``}
+      WHERE ${sql(config.idColumn)} = ANY(${byteaArray(ids)}::bytea[])
+        AND ${sql(config.statusColumn)} = ${config.awaitingStatus}
+        AND ${sql(config.projectedHeaderHashColumn)} IS NULL
+      RETURNING *`;
     if (rows.length === ids.length) {
       return;
     }

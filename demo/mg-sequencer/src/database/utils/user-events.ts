@@ -129,5 +129,5 @@ export const delEntries = (
     const sql = yield* SqlClient.SqlClient;
     yield* sql`DELETE FROM ${sql(tableName)} WHERE ${sql(
       Columns.ID,
-    )} = ANY(${byteaArray(sql, ids)}::bytea[])`;
+    )} = ANY(${byteaArray(ids)}::bytea[])`;
   }).pipe(sqlErrorToDatabaseError(tableName, "Failed to delete given UTxOs"));

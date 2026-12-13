@@ -32,10 +32,8 @@ import { SqlClient, type SqlError } from "@effect/sql";
 import { CML } from "@lucid-evolution/lucid";
 import { Effect, Schedule } from "effect";
 
-import {
-  byteaArrayLiteral,
-  followerSqlTx,
-} from "../database/follower-schema.js";
+import { followerSqlTx } from "../database/follower-schema.js";
+import { byteaArray } from "../database/utils/statement-size.js";
 import type { DriverHold } from "../l1-events/driver.js";
 import { isConnectionClassError } from "../provider-retry.js";
 import {
@@ -109,7 +107,7 @@ export const persistRefusalHold = (
   sql`INSERT INTO intent_refusal_holds (family, reason, detail, tx_hash, inputs)
       VALUES (${family}, ${hold.reason}, ${hold.detail},
         ${Buffer.from(txHash, "hex")},
-        ${byteaArrayLiteral(refusedInputs(signedTxCbor))}::bytea[])
+        ${byteaArray(refusedInputs(signedTxCbor))}::bytea[])
       ON CONFLICT (family) DO UPDATE SET
         reason = EXCLUDED.reason, detail = EXCLUDED.detail,
         tx_hash = EXCLUDED.tx_hash, inputs = EXCLUDED.inputs,

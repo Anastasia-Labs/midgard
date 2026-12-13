@@ -272,7 +272,7 @@ export const revertCommitStageRejectedLedgerEffects = ({
         : yield* sql<{ readonly outref: Buffer }>`DELETE FROM ${sql(
             MempoolLedgerDB.tableName,
           )}
-          WHERE ${sql(MempoolLedgerDB.Columns.OUTREF)} = ANY(${byteaArray(sql, produced)}::bytea[])
+          WHERE ${sql(MempoolLedgerDB.Columns.OUTREF)} = ANY(${byteaArray(produced)}::bytea[])
           RETURNING ${sql(MempoolLedgerDB.Columns.OUTREF)}`;
 
     const spentByRemaining = new Set(

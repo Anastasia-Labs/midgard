@@ -48,27 +48,18 @@ export const acceptTxs = (
     const { produced, spent } = MempoolDB.compactLedgerEffects(processedTxs);
     // Keep each transaction's full delta even when the batch spends one
     // of its own outputs. Only the ledger write uses the net effects.
-    const ids = byteaArray(
-      sql,
-      processedTxs.map((tx) => tx.txId),
-    );
-    const bodies = byteaArray(
-      sql,
-      processedTxs.map((tx) => tx.txCbor),
-    );
+    const ids = byteaArray(processedTxs.map((tx) => tx.txId));
+    const bodies = byteaArray(processedTxs.map((tx) => tx.txCbor));
     const sources = pg.array(accepted.map((entry) => entry.submitSource));
     const spentCbor = byteaArray(
-      sql,
       processedTxs.map((tx) => MempoolTxDeltasDB.encodeSpentCbor(tx.spent)),
     );
     const producedCbor = byteaArray(
-      sql,
       processedTxs.map((tx) =>
         MempoolTxDeltasDB.encodeProducedCbor(tx.produced),
       ),
     );
     const material = byteaArray(
-      sql,
       accepted.map((entry) => entry.material ?? null),
     );
     yield* withFollowerWrite(
@@ -108,15 +99,12 @@ export const acceptTxs = (
               produced_input.address
             FROM unnest(
               ${byteaArray(
-                sql,
                 produced.map((entry) => entry[MempoolLedgerDB.Columns.TX_ID]),
               )}::bytea[],
               ${byteaArray(
-                sql,
                 produced.map((entry) => entry[MempoolLedgerDB.Columns.OUTREF]),
               )}::bytea[],
               ${byteaArray(
-                sql,
                 produced.map((entry) => entry[MempoolLedgerDB.Columns.OUTPUT]),
               )}::bytea[],
               ${pg.array(
@@ -127,7 +115,7 @@ export const acceptTxs = (
           spent_delete AS (
             DELETE FROM ${sql(MempoolLedgerDB.tableName)}
             WHERE ${sql(MempoolLedgerDB.Columns.OUTREF)} =
-              ANY(${byteaArray(sql, spent)}::bytea[])
+              ANY(${byteaArray(spent)}::bytea[])
             RETURNING ${sql(MempoolLedgerDB.Columns.SOURCE_EVENT_ID)}
           ),
           deposit_update AS (

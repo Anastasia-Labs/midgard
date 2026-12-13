@@ -30,8 +30,8 @@ import type {
   ImportBlockChecks,
   ImportCheckContext,
 } from "../mpf/verified-block-import.js";
-import { byteaArrayLiteral } from "./follower-schema.js";
 import { sqlErrorToDatabaseError } from "./utils/common.js";
+import { byteaArray } from "./utils/statement-size.js";
 
 export const tableName = "node_import_checks";
 
@@ -144,13 +144,13 @@ export const recordChecks = (
         (header_hash, deadline_ms, state, tx_id, block_position, tx_cbor,
           runs, budget_cpu, run_bytes, script_hashes)
         SELECT ${header}, ${deadlineMs}, 'pending', * FROM unnest(
-          ${byteaArrayLiteral(batch.map((check) => check.transactionId))}::bytea[],
+          ${byteaArray(batch.map((check) => check.transactionId))}::bytea[],
           ${pg.array(batch.map((check) => check.position))}::int[],
-          ${byteaArrayLiteral(batch.map((check) => check.transactionCbor))}::bytea[],
+          ${byteaArray(batch.map((check) => check.transactionCbor))}::bytea[],
           ${pg.array(batch.map((check) => check.runs))}::int[],
           ${pg.array(batch.map((check) => check.cpu.toString()))}::numeric[],
           ${pg.array(batch.map((check) => check.runBytes))}::bigint[],
-          ${byteaArrayLiteral(batch.map((check) => Buffer.concat(check.scriptHashes)))}::bytea[]
+          ${byteaArray(batch.map((check) => Buffer.concat(check.scriptHashes)))}::bytea[]
         ) ON CONFLICT (header_hash, tx_id) DO NOTHING`;
     for (const batch of batches(
       [...block.outputs],
@@ -158,8 +158,8 @@ export const recordChecks = (
     ))
       yield* sql`INSERT INTO node_import_check_outputs (header_hash, out_ref, output)
         SELECT ${header}, * FROM unnest(
-          ${byteaArrayLiteral(batch.map(([ref]) => Buffer.from(ref, "hex")))}::bytea[],
-          ${byteaArrayLiteral(batch.map(([, output]) => output))}::bytea[]
+          ${byteaArray(batch.map(([ref]) => Buffer.from(ref, "hex")))}::bytea[],
+          ${byteaArray(batch.map(([, output]) => output))}::bytea[]
         ) ON CONFLICT (header_hash, out_ref) DO NOTHING`;
   }).pipe(sqlErrorToDatabaseError(tableName, "Failed to record import checks"));
 

@@ -38,10 +38,7 @@ export const readLedgerOutputs = (
   Effect.gen(function* () {
     if (outRefs.length === 0) return [];
     const sql = yield* SqlClient.SqlClient;
-    const keys = byteaArray(
-      sql,
-      outRefs.map((hex) => Buffer.from(hex, "hex")),
-    );
+    const keys = byteaArray(outRefs.map((hex) => Buffer.from(hex, "hex")));
     const rows = yield* sql<OutputRow>`
       WITH requested AS (SELECT unnest(${keys}::bytea[]) AS outref)
       SELECT outref, output FROM requested JOIN confirmed_ledger USING (outref)

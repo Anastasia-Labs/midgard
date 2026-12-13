@@ -3,30 +3,24 @@
  * statement with 65,534 or more parameters, and one block holds more ids and
  * rows than that: up to 150,000 transactions and 600,000 ledger operations.
  */
-import type { SqlClient } from "@effect/sql";
-import type { PgClient } from "@effect/sql-pg/PgClient";
-
 const MAX_STATEMENT_PARAMETERS = 65_533;
 
 /**
- * `values` as one `bytea[]` parameter, for
- * `column = ANY(${byteaArray(sql, ids)}::bytea[])`. `sql.in(ids)` binds one
- * parameter for each id. Each element goes in PostgreSQL's bytea text form,
- * which is how @effect/sql-pg binds an array, and the statement casts it.
+ * One bound parameter for `ANY(${byteaArray(ids)}::bytea[])`. Bind the
+ * array literal directly so the driver needn't escape every hex string
+ * and PostgreSQL needn't convert a text[] element by element. Escape
+ * the bytea prefix once for the array parser. NULL and empty bytes differ.
  */
-export const byteaArray = (
-  sql: SqlClient.SqlClient,
-  values: readonly (Uint8Array | null)[],
-) =>
-  (sql as PgClient).array(
-    values.map((value) => {
-      if (value === null) return null;
-      const bytes = Buffer.isBuffer(value)
-        ? value
-        : Buffer.from(value.buffer, value.byteOffset, value.byteLength);
-      return `\\x${bytes.toString("hex")}`;
-    }),
-  );
+export const byteaArray = (values: readonly (Uint8Array | null)[]): string => {
+  const elements = values.map((value) => {
+    if (value === null) return "NULL";
+    const bytes = Buffer.isBuffer(value)
+      ? value
+      : Buffer.from(value.buffer, value.byteOffset, value.byteLength);
+    return `\\\\x${bytes.toString("hex")}`;
+  });
+  return `{${elements.join(",")}}`;
+};
 
 /**
  * `rows` split so that an `INSERT` of each part, binding one parameter for

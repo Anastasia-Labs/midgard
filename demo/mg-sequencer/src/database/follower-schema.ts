@@ -26,6 +26,7 @@ import { Effect, Runtime } from "effect";
 import { forcedOrderSchema } from "../forced-orders/schema.js";
 import { queueTerminalSchema } from "../l1-queue-terminals/schema.js";
 import { stateQueueSchema } from "../l1-state-queue/schema.js";
+import { byteaArray } from "./utils/statement-size.js";
 
 /**
  * The follower's own sets plus the node event, state-queue, forced-order,
@@ -45,21 +46,12 @@ export const numbered = (text: string): string => {
   return text.replace(/\?/gu, () => `$${String((index += 1))}`);
 };
 
-/**
- * A `bytea[]` parameter as a Postgres array literal. The node's client
- * types a JS array by its first element, so a `Buffer[]` would reach the
- * server as one `bytea`; the literal goes untyped and the server types it
- * from the column or operator it meets.
- */
-export const byteaArrayLiteral = (items: readonly Buffer[]): string =>
-  `{${items.map((item) => `"\\\\x${item.toString("hex")}"`).join(",")}}`;
-
 const bindParam = (value: SqlValue): unknown => {
   if (!Array.isArray(value)) return value;
   if (value.length > 0 && typeof value[0] === "number") {
     return `{${(value as readonly number[]).join(",")}}`;
   }
-  return byteaArrayLiteral(value as readonly Buffer[]);
+  return byteaArray(value as readonly Buffer[]);
 };
 
 /**

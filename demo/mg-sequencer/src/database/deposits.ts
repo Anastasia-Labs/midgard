@@ -182,7 +182,7 @@ export const markConsumedByEventIds = (
     const sql = yield* SqlClient.SqlClient;
     yield* sql`UPDATE ${sql(tableName)}
       SET ${sql(Columns.STATUS)} = ${Status.Consumed}
-      WHERE ${sql(Columns.ID)} = ANY(${byteaArray(sql, ids)}::bytea[])
+      WHERE ${sql(Columns.ID)} = ANY(${byteaArray(ids)}::bytea[])
         AND ${sql(Columns.STATUS)} IN (${Status.Projected}, ${Status.Consumed})`;
   }).pipe(
     withFollowerWrite,
@@ -250,7 +250,7 @@ export const delEntries = (
     const sql = yield* SqlClient.SqlClient;
     yield* sql`DELETE FROM ${sql(tableName)} WHERE ${sql(
       Columns.ID,
-    )} = ANY(${byteaArray(sql, ids)}::bytea[])`;
+    )} = ANY(${byteaArray(ids)}::bytea[])`;
   }).pipe(
     withFollowerWrite,
     Effect.withLogSpan(`delEntries ${tableName}`),
@@ -267,7 +267,7 @@ export const unconsumeByEventIds = (
     const sql = yield* SqlClient.SqlClient;
     yield* sql`UPDATE ${sql(tableName)}
       SET ${sql(Columns.STATUS)} = ${Status.Projected}
-      WHERE ${sql(Columns.ID)} = ANY(${byteaArray(sql, ids)}::bytea[])
+      WHERE ${sql(Columns.ID)} = ANY(${byteaArray(ids)}::bytea[])
         AND ${sql(Columns.STATUS)} = ${Status.Consumed}`;
   }).pipe(
     Effect.withLogSpan(`unconsumeByEventIds ${tableName}`),

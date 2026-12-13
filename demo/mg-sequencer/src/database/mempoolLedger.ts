@@ -266,7 +266,7 @@ export const retrieveSpendableByTxOutRefs = (
       LEFT JOIN ${sql(DepositsDB.tableName)}
         ON ${sql(DepositsDB.tableName)}.${sql(DepositsDB.Columns.ID)}
          = ${sql(tableName)}.${sql(Columns.SOURCE_EVENT_ID)}
-      WHERE ${sql(tableName)}.${sql(Columns.OUTREF)} = ANY(${byteaArray(sql, outrefs)}::bytea[])
+      WHERE ${sql(tableName)}.${sql(Columns.OUTREF)} = ANY(${byteaArray(outrefs)}::bytea[])
         AND ${spendablePredicate(sql)}`;
   }).pipe(
     Effect.withLogSpan(`retrieveSpendableByTxOutRefs ${tableName}`),
@@ -310,7 +310,7 @@ export const retrieveBySourceEventIds = (
     const sql = yield* SqlClient.SqlClient;
     return yield* sql<EntryWithTimeStamp>`SELECT * FROM ${sql(
       tableName,
-    )} WHERE ${sql(Columns.SOURCE_EVENT_ID)} = ANY(${byteaArray(sql, eventIds)}::bytea[])`;
+    )} WHERE ${sql(Columns.SOURCE_EVENT_ID)} = ANY(${byteaArray(eventIds)}::bytea[])`;
   }).pipe(
     Effect.withLogSpan(`retrieveEntriesBySourceEventIds ${tableName}`),
     Effect.tapErrorTag("SqlError", (e) =>
@@ -333,7 +333,7 @@ export const clearUTxOs = (
     const deleted = yield* sql<{ [Columns.SOURCE_EVENT_ID]: Buffer }>`
       WITH deleted AS (
         DELETE FROM ${sql(tableName)}
-        WHERE ${sql(Columns.OUTREF)} = ANY(${byteaArray(sql, refs)}::bytea[])
+        WHERE ${sql(Columns.OUTREF)} = ANY(${byteaArray(refs)}::bytea[])
         RETURNING ${sql(Columns.SOURCE_EVENT_ID)}
       )
       SELECT ${sql(Columns.SOURCE_EVENT_ID)}

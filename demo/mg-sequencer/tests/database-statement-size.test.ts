@@ -3,6 +3,7 @@
  * in lists longer than the 65,534 bind parameters one statement may carry.
  * One block's inputs and outputs reach that size.
  */
+import { SqlClient } from "@effect/sql";
 import { it } from "@effect/vitest";
 import { Effect } from "effect";
 import { expect } from "vitest";
@@ -10,6 +11,7 @@ import { expect } from "vitest";
 import * as MempoolAcceptDB from "../src/database/mempool-accept.js";
 import * as MempoolLedgerDB from "../src/database/mempoolLedger.js";
 import * as MempoolTxDeltasDB from "../src/database/mempoolTxDeltas.js";
+import { byteaArray } from "../src/database/utils/statement-size.js";
 import { isolatedDb } from "./helpers/own-journal-fixture.js";
 
 const COUNT = 70_000;
@@ -19,6 +21,25 @@ const id = (index: number, length: number) => {
   bytes.writeUInt32BE(index, length - 4);
   return bytes;
 };
+
+it.effect(
+  "preserves null, empty bytes and byte views in a single array bind",
+  () =>
+    isolatedDb(
+      Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient;
+        const view = Uint8Array.of(1, 0, 0x5c, 0xff, 2).subarray(1, 4);
+        const batch = [null, Buffer.alloc(0), view];
+        const rows = yield* sql<{ value: Buffer | null }>`
+        SELECT unnest(${byteaArray(batch)}::bytea[]) AS value`;
+        expect(rows.map(({ value }) => value)).toEqual([
+          null,
+          Buffer.alloc(0),
+          Buffer.from([0, 0x5c, 0xff]),
+        ]);
+      }),
+    ),
+);
 
 it.effect(
   "stores, reads and deletes more ledger outputs than one statement binds",

@@ -25,7 +25,7 @@ export const retrieveByEventIds = (
     }
     const sql = yield* SqlClient.SqlClient;
     return yield* sql<Entry>`SELECT * FROM ${sql(tableName)}
-      WHERE ${sql(Columns.ID)} = ANY(${byteaArray(sql, eventIds)}::bytea[])
+      WHERE ${sql(Columns.ID)} = ANY(${byteaArray(eventIds)}::bytea[])
       ORDER BY ${sql(Columns.INCLUSION_TIME)} ASC, ${sql(Columns.ID)} ASC`;
   }).pipe(
     Effect.withLogSpan(`retrieveByEventIds ${tableName}`),

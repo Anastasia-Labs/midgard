@@ -9,7 +9,6 @@ import { midgardOutRefToCbor } from "@al-ft/midgard-validation/validation-candid
 import { SqlClient } from "@effect/sql";
 import { Effect } from "effect";
 
-import { byteaArrayLiteral } from "../database/follower-schema.js";
 import {
   MempoolDB,
   MempoolInclusionsDB,
@@ -19,6 +18,7 @@ import {
 } from "../database/index.js";
 import { DatabaseError } from "../database/utils/common.js";
 import * as Ledger from "../database/utils/ledger.js";
+import { byteaArray } from "../database/utils/statement-size.js";
 import * as Tx from "../database/utils/tx.js";
 import { resolveTxDeltaForCommit } from "../mpf/commit-rejection.js";
 
@@ -270,7 +270,7 @@ export const admittedTxKeys = (txIds: readonly Buffer[]) =>
     // A delta can outlive its admission row. Drive the join from the
     // admissions, reading transaction bytes only when the delta is gone.
     for (let start = 0; start < txIds.length; start += KEY_BATCH_SIZE) {
-      const ids = byteaArrayLiteral(txIds.slice(start, start + KEY_BATCH_SIZE));
+      const ids = byteaArray(txIds.slice(start, start + KEY_BATCH_SIZE));
       for (const table of MempoolInclusionsDB.PENDING_TABLES) {
         const rows = yield* sql<Admission>`SELECT p.tx_id, p.time_stamp_tz,
             CASE WHEN d.tx_id IS NULL THEN p.tx END AS tx,

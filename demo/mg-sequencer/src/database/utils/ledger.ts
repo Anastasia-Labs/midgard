@@ -180,7 +180,7 @@ export const retrieveEntriesByOutRefs = (
     const sql = yield* SqlClient.SqlClient;
     return yield* sql<EntryWithTimeStamp>`SELECT * FROM ${sql(
       tableName,
-    )} WHERE ${sql(Columns.OUTREF)} = ANY(${byteaArray(sql, outrefs)}::bytea[])`;
+    )} WHERE ${sql(Columns.OUTREF)} = ANY(${byteaArray(outrefs)}::bytea[])`;
   }).pipe(
     Effect.withLogSpan(`retrieveEntriesByOutRefs ${tableName}`),
     Effect.tapErrorTag("SqlError", (e) =>
@@ -203,5 +203,5 @@ export const delEntries = (
     const sql = yield* SqlClient.SqlClient;
     yield* sql`DELETE FROM ${sql(tableName)} WHERE ${sql(
       Columns.OUTREF,
-    )} = ANY(${byteaArray(sql, outrefs)}::bytea[])`;
+    )} = ANY(${byteaArray(outrefs)}::bytea[])`;
   }).pipe(sqlErrorToDatabaseError(tableName, "Failed to delete given UTxOs"));

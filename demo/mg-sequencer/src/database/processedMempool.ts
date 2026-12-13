@@ -27,7 +27,7 @@ export const moveFromMempool = (
     const sql = yield* SqlClient.SqlClient;
     yield* sql`WITH moved AS (
         DELETE FROM mempool
-        WHERE tx_id = ANY(${byteaArray(sql, txIds)}::bytea[])
+        WHERE tx_id = ANY(${byteaArray(txIds)}::bytea[])
         RETURNING tx_id, tx, time_stamp_tz, included_by, accept_seq,
           submit_source)
       INSERT INTO processed_mempool (tx_id, tx, time_stamp_tz, included_by,
