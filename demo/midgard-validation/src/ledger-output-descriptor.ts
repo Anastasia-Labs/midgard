@@ -91,8 +91,10 @@ const dataSummaries = (
     const reuse = (key: string | bigint, field: Data) => {
       const hit = shared.get(key);
       if (hit !== undefined) memo.set(field, hit);
-      else if (shared.size < MAX_CACHED_OUTPUTS)
+      else {
+        if (shared.size === MAX_CACHED_OUTPUTS) shared.clear();
         shared.set(key, summarizeMidgardCekDataTree(field, memo));
+      }
     };
     const [address, value] = txOut.cardano.fields;
     reuse(Buffer.from(output.address).toString("hex"), address!);
@@ -305,7 +307,6 @@ const MAX_CACHED_OUTPUT_BYTES = 256;
 export const createCanonicalMidgardLedgerDescriptorResolver = () => {
   const descriptors = new Map<string, Buffer>();
   const shared: SharedSummaries = new Map();
-  let reused = false;
   return ({
     outRef,
     outputCbor,
@@ -314,26 +315,24 @@ export const createCanonicalMidgardLedgerDescriptorResolver = () => {
     readonly outputCbor: Uint8Array;
   }): Buffer => {
     const { outputIndex } = decodeMidgardSpendInputItem(outRef);
-    // Stop allocating keys if a full batch of distinct outputs had no hits.
-    const key =
-      outputCbor.byteLength <= MAX_CACHED_OUTPUT_BYTES &&
-      (descriptors.size < MAX_CACHED_OUTPUTS || reused)
-        ? `${outputIndex}:${Buffer.from(outputCbor).toString("hex")}`
-        : undefined;
-    if (key !== undefined) {
-      const hit = descriptors.get(key);
-      if (hit !== undefined) {
-        reused = true;
-        return Buffer.from(hit);
-      }
-    }
+    if (outputCbor.byteLength > MAX_CACHED_OUTPUT_BYTES)
+      return canonicalMaterial(outputIndex, outputCbor, shared).descriptorCbor;
+    const bytes = Buffer.from(
+      outputCbor.buffer,
+      outputCbor.byteOffset,
+      outputCbor.byteLength,
+    );
+    const key = `${outputIndex}:${bytes.toString("hex")}`;
+    const hit = descriptors.get(key);
+    if (hit !== undefined) return Buffer.from(hit);
     const descriptor = canonicalMaterial(
       outputIndex,
       outputCbor,
       shared,
     ).descriptorCbor;
-    if (key !== undefined && descriptors.size < MAX_CACHED_OUTPUTS)
-      descriptors.set(key, Buffer.from(descriptor));
+    // Workers outlive a block. A full cache must still admit later outputs.
+    if (descriptors.size === MAX_CACHED_OUTPUTS) descriptors.clear();
+    descriptors.set(key, Buffer.from(descriptor));
     return descriptor;
   };
 };
