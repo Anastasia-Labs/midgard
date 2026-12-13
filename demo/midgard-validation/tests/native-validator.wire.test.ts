@@ -83,10 +83,11 @@ describe("native replay replies", () => {
     const normal = { sourceKind: "normal" as const, txCbor: Buffer.alloc(0) };
     const interrupted = reply(1, 0xffff_ffff, 2);
     const { verdicts } = unpackBlockReplayResult(interrupted, [forced]);
-    expect(verdicts[0]).toMatchObject({
-      ok: false,
-      cekUnavailable: expect.any(MidgardUplcCapabilityError),
-    });
+    expect(verdicts[0]?.ok).toBe(false);
+    expect(verdicts[0]).toHaveProperty(
+      "cekUnavailable",
+      expect.any(MidgardUplcCapabilityError),
+    );
     expect(() => unpackBlockReplayResult(interrupted, [normal])).toThrow(
       "Inconsistent native block verdict",
     );
