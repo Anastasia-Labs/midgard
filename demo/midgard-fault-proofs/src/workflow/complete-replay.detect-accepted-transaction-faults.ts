@@ -1,14 +1,20 @@
 import {
+  computeMidgardNativeTxId,
   decodeMidgardNativeByteListPreimage,
-  decodeMidgardNativeTxFullFromCanonicalCbor,
+  decodeMidgardNativeTxCanonical,
+  deriveMidgardNativeTxCompact,
   deriveMidgardNativeTxProofSource,
+  midgardNativeTxFieldPreimages,
 } from "@al-ft/midgard-core";
 import {
   CANONICAL_DECODABILITY_VIOLATION_ID,
-  canonicalDecodabilityEvidenceFromCommittedField,
   COMMITTED_FIELD_SHAPE_VIOLATION_ID,
   decodeAddressWitnessPreimage,
   invalidRangeViolationReason,
+  isCanonicalDecodabilityViolation,
+  isCommittedFieldShapeViolation,
+  midgardCommittedFieldShapeVerdict,
+  midgardEnvelopeVerdict,
   MIN_FEE_VIOLATION_ID,
   minimumFeeFromProofSource,
   MISSING_SIGNATURE_VIOLATION_ID,
@@ -17,7 +23,6 @@ import {
   normalizeNativeTxValidityRange,
 } from "@al-ft/midgard-sdk/fraud-proof";
 
-import { classifyCommittedFieldShapeFields } from "../committed-field-shape/prepare-committed-field-shape.js";
 import { type CanonicalBlockEvidence } from "../evidence/canonical-block-evidence.js";
 import { isCommittedInvalidNormalLeaf } from "../evidence/committed-normal-leaf-validity.js";
 import { detectInvalidRangeForcedReplay } from "../invalid-range/replay.js";
@@ -161,59 +166,79 @@ export const detectMinFees = async (
 
 export const detectCommittedFieldShape = (
   evidence: CanonicalBlockEvidence,
-): readonly CanonicalViolationDetection[] =>
-  evidence.transactions.flatMap((transaction, transactionIndex) => {
-    const canonical = decodeMidgardNativeTxFullFromCanonicalCbor(
+): readonly CanonicalViolationDetection[] => {
+  const detections: CanonicalViolationDetection[] = [];
+  for (const [
+    transactionIndex,
+    transaction,
+  ] of evidence.transactions.entries()) {
+    const canonical = decodeMidgardNativeTxCanonical(
       Buffer.from(transaction.txCbor, "hex"),
     );
-    return classifyCommittedFieldShapeFields(canonical)
-      .filter(({ evidence: fieldEvidence }) => fieldEvidence.isViolation)
-      .map(({ fieldIndex, evidence: fieldEvidence }) => {
-        if (fieldEvidence.badTxId !== transaction.nodeTxId) {
-          throw new Error(
-            "committed-field-shape replay transaction id differs from canonical evidence",
-          );
-        }
-        return {
-          ...acceptedTransactionSubject(transaction.nodeTxId),
-          detectionId: `${COMMITTED_FIELD_SHAPE_VIOLATION_ID}:${transactionIndex.toString()}:${transaction.nodeTxId}:${fieldIndex.toString()}`,
-          headerHash: evidence.headerHash,
-          violationId: COMMITTED_FIELD_SHAPE_VIOLATION_ID,
-          position: BigInt(transactionIndex),
-          diagnostic: `transaction ${transaction.nodeTxId} committed malformed field ${fieldIndex.toString()}`,
-        };
+    const before = detections.length;
+    for (const [fieldIndex, preimage] of midgardNativeTxFieldPreimages(
+      canonical,
+    ).entries()) {
+      const verdict = midgardCommittedFieldShapeVerdict(fieldIndex, preimage);
+      if (!isCommittedFieldShapeViolation({ fieldIndex, verdict })) continue;
+      detections.push({
+        ...acceptedTransactionSubject(transaction.nodeTxId),
+        detectionId: `${COMMITTED_FIELD_SHAPE_VIOLATION_ID}:${transactionIndex.toString()}:${transaction.nodeTxId}:${fieldIndex.toString()}`,
+        headerHash: evidence.headerHash,
+        violationId: COMMITTED_FIELD_SHAPE_VIOLATION_ID,
+        position: BigInt(transactionIndex),
+        diagnostic: `transaction ${transaction.nodeTxId} committed malformed field ${fieldIndex.toString()}`,
       });
-  });
+    }
+    if (detections.length !== before) {
+      const { body, witnessSet, validity, version } = canonical;
+      const compact = deriveMidgardNativeTxCompact(
+        body,
+        witnessSet,
+        validity,
+        version,
+      );
+      if (
+        computeMidgardNativeTxId(compact).toString("hex") !==
+        transaction.nodeTxId
+      ) {
+        throw new Error(
+          "committed-field-shape replay transaction id differs from canonical evidence",
+        );
+      }
+    }
+  }
+  return detections;
+};
 
 export const detectCanonicalDecodability = (
   evidence: CanonicalBlockEvidence,
-): readonly CanonicalViolationDetection[] =>
-  evidence.transactions.flatMap((transaction, transactionIndex) => {
-    const canonical = decodeMidgardNativeTxFullFromCanonicalCbor(
+): readonly CanonicalViolationDetection[] => {
+  const detections: CanonicalViolationDetection[] = [];
+  for (const [
+    transactionIndex,
+    transaction,
+  ] of evidence.transactions.entries()) {
+    const canonical = decodeMidgardNativeTxCanonical(
       Buffer.from(transaction.txCbor, "hex"),
     );
-    return classifyCommittedFieldShapeFields(canonical).flatMap(
-      ({ fieldIndex, preimage }) => {
-        const fieldEvidence = canonicalDecodabilityEvidenceFromCommittedField({
-          badTxId: transaction.nodeTxId,
-          fieldIndex,
-          committedPreimage: preimage,
-        });
-        return fieldEvidence.isViolation
-          ? [
-              {
-                ...acceptedTransactionSubject(transaction.nodeTxId),
-                detectionId: `${CANONICAL_DECODABILITY_VIOLATION_ID}:${transactionIndex.toString()}:${transaction.nodeTxId}:${fieldIndex.toString()}:${fieldEvidence.verdict.toString()}`,
-                headerHash: evidence.headerHash,
-                violationId: CANONICAL_DECODABILITY_VIOLATION_ID,
-                position: BigInt(transactionIndex),
-                diagnostic: `transaction ${transaction.nodeTxId} committed non-canonical field ${fieldIndex.toString()} with verdict ${fieldEvidence.verdict.toString()}`,
-              },
-            ]
-          : [];
-      },
-    );
-  });
+    for (const [fieldIndex, preimage] of midgardNativeTxFieldPreimages(
+      canonical,
+    ).entries()) {
+      const verdict = midgardEnvelopeVerdict(preimage);
+      if (!isCanonicalDecodabilityViolation({ fieldIndex, verdict })) continue;
+      detections.push({
+        ...acceptedTransactionSubject(transaction.nodeTxId),
+        detectionId: `${CANONICAL_DECODABILITY_VIOLATION_ID}:${transactionIndex.toString()}:${transaction.nodeTxId}:${fieldIndex.toString()}:${verdict.toString()}`,
+        headerHash: evidence.headerHash,
+        violationId: CANONICAL_DECODABILITY_VIOLATION_ID,
+        position: BigInt(transactionIndex),
+        diagnostic: `transaction ${transaction.nodeTxId} committed non-canonical field ${fieldIndex.toString()} with verdict ${verdict.toString()}`,
+      });
+    }
+  }
+  return detections;
+};
 
 /**
  * Complete Phase-A required-signer scan over every normal transaction leaf.

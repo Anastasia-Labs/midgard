@@ -3,6 +3,7 @@ import {
   deriveMidgardNativeTxWitnessSetCompact,
   materializeMidgardNativeTxFromCanonical,
   type MidgardNativeTxCanonical,
+  midgardNativeTxFieldPreimages,
 } from "@al-ft/midgard-core";
 import {
   type CommittedFieldClaim,
@@ -34,52 +35,25 @@ export class CommittedFieldShapePrepareError extends Error {
   }
 }
 
+const fieldNames = [
+  "spendInputs",
+  "referenceInputs",
+  "outputs",
+  "requiredObservers",
+  "requiredSigners",
+  "mint",
+  "scriptTxWits",
+  "addrTxWits",
+  "redeemerTxWits",
+] as const;
+
 export type CommittedFieldShapeClassifiedField = {
   readonly fieldIndex: number;
-  readonly fieldName:
-    | "spendInputs"
-    | "referenceInputs"
-    | "outputs"
-    | "requiredObservers"
-    | "requiredSigners"
-    | "mint"
-    | "scriptTxWits"
-    | "addrTxWits"
-    | "redeemerTxWits";
+  readonly fieldName: (typeof fieldNames)[number];
   readonly claimKind: "body" | "witness";
   readonly preimage: Buffer;
   readonly evidence: CommittedFieldShapeEvidence;
 };
-
-const canonicalFields = (
-  tx: MidgardNativeTxCanonical,
-): readonly (readonly [
-  CommittedFieldShapeClassifiedField["fieldName"],
-  "body" | "witness",
-  Buffer,
-])[] => [
-  ["spendInputs", "body", Buffer.from(tx.body.spendInputsPreimageCbor)],
-  ["referenceInputs", "body", Buffer.from(tx.body.referenceInputsPreimageCbor)],
-  ["outputs", "body", Buffer.from(tx.body.outputsPreimageCbor)],
-  [
-    "requiredObservers",
-    "body",
-    Buffer.from(tx.body.requiredObserversPreimageCbor),
-  ],
-  ["requiredSigners", "body", Buffer.from(tx.body.requiredSignersPreimageCbor)],
-  ["mint", "body", Buffer.from(tx.body.mintPreimageCbor)],
-  [
-    "scriptTxWits",
-    "witness",
-    Buffer.from(tx.witnessSet.scriptTxWitsPreimageCbor),
-  ],
-  ["addrTxWits", "witness", Buffer.from(tx.witnessSet.addrTxWitsPreimageCbor)],
-  [
-    "redeemerTxWits",
-    "witness",
-    Buffer.from(tx.witnessSet.redeemerTxWitsPreimageCbor),
-  ],
-];
 
 /** Classifies all nine §2.5 committed fields in positional order. */
 export const classifyCommittedFieldShapeFields = (
@@ -88,19 +62,23 @@ export const classifyCommittedFieldShapeFields = (
   const full = materializeMidgardNativeTxFromCanonical(tx);
   const badTxId = computeMidgardNativeTxId(full).toString("hex");
   return Object.freeze(
-    canonicalFields(tx).map(([fieldName, claimKind, preimage], fieldIndex) =>
-      Object.freeze({
+    midgardNativeTxFieldPreimages(tx).map((bytes, fieldIndex) => {
+      const preimage = Buffer.from(bytes);
+      return Object.freeze({
         fieldIndex,
-        fieldName,
-        claimKind,
+        fieldName: fieldNames[fieldIndex]!,
+        claimKind:
+          fieldIndex < MIDGARD_FIRST_WITNESS_SET_FIELD_INDEX
+            ? "body"
+            : "witness",
         preimage,
         evidence: committedFieldShapeEvidenceFromCommittedField({
           badTxId,
           fieldIndex,
           committedPreimage: preimage,
         }),
-      }),
-    ),
+      });
+    }),
   );
 };
 

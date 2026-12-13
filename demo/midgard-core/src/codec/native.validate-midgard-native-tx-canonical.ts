@@ -201,6 +201,35 @@ export const decodeMidgardNativeTxCompact = (
 ): MidgardNativeTxCompact =>
   decodeNativeTxCompactValue(decodeSingleCbor(bytes), "transaction_compact");
 
+/** The nine §2.5 fields in commitment order. The buffers belong to the
+ * transaction. Script witnesses precede address witnesses in this order. */
+export const midgardNativeTxFieldPreimages = ({
+  body,
+  witnessSet,
+}: Pick<MidgardNativeTxCanonical, "body" | "witnessSet">): Buffer[] => [
+  body.spendInputsPreimageCbor,
+  body.referenceInputsPreimageCbor,
+  body.outputsPreimageCbor,
+  body.requiredObserversPreimageCbor,
+  body.requiredSignersPreimageCbor,
+  body.mintPreimageCbor,
+  witnessSet.scriptTxWitsPreimageCbor,
+  witnessSet.addrTxWitsPreimageCbor,
+  witnessSet.redeemerTxWitsPreimageCbor,
+];
+
+const fieldNames = [
+  "spend_inputs",
+  "reference_inputs",
+  "outputs",
+  "required_observers",
+  "required_signers",
+  "mint",
+  "script_tx_wits",
+  "addr_tx_wits",
+  "redeemer_tx_wits",
+] as const;
+
 /**
  * §5.1's fail-closed check over all nine field preimages: wrapper/length
  * mismatch, a non-minimal header, an item count disagreeing with the walked
@@ -219,24 +248,14 @@ export const decodeMidgardNativeTxCompact = (
 export const validateMidgardNativeTxCanonical = (
   tx: Pick<MidgardNativeTxCanonical, "body" | "witnessSet">,
 ): void => {
-  const fields: readonly (readonly [string, Uint8Array])[] = [
-    ["spend_inputs", tx.body.spendInputsPreimageCbor],
-    ["reference_inputs", tx.body.referenceInputsPreimageCbor],
-    ["outputs", tx.body.outputsPreimageCbor],
-    ["required_observers", tx.body.requiredObserversPreimageCbor],
-    ["required_signers", tx.body.requiredSignersPreimageCbor],
-    ["mint", tx.body.mintPreimageCbor],
-    ["script_tx_wits", tx.witnessSet.scriptTxWitsPreimageCbor],
-    ["addr_tx_wits", tx.witnessSet.addrTxWitsPreimageCbor],
-    ["redeemer_tx_wits", tx.witnessSet.redeemerTxWitsPreimageCbor],
-  ];
-  for (const [fieldName, preimage] of fields) {
+  const fields = midgardNativeTxFieldPreimages(tx);
+  for (const [index, preimage] of fields.entries()) {
     try {
       decodeMidgardFieldPreimage(preimage);
     } catch (error) {
       throw new MidgardTxCodecError(
         MidgardTxCodecErrorCodes.CborDecode,
-        `transaction_canonical.${fieldName} is not a canonical §5.1 field preimage`,
+        `transaction_canonical.${fieldNames[index]!} is not a canonical §5.1 field preimage`,
         String(error),
       );
     }

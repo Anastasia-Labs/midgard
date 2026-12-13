@@ -12,6 +12,7 @@ import {
   encodeMidgardNativeTxWitnessSetCompact,
   type MidgardNativeTxCanonical,
   type MidgardNativeTxCompact,
+  midgardNativeTxFieldPreimages,
   type MidgardNativeTxFull,
   midgardNativeTxProofFieldPreimageLengths,
   validateMidgardNativeTxCanonical,
@@ -231,17 +232,7 @@ export const deriveMidgardForcedTxFaultEvidenceMaterial = (
     compact,
     transactionId: computeMidgardNativeTxId(compact),
     proofSource: proofSourceFromMaterial(canonical, compact),
-    fieldPreimages: [
-      canonical.body.spendInputsPreimageCbor,
-      canonical.body.referenceInputsPreimageCbor,
-      canonical.body.outputsPreimageCbor,
-      canonical.body.requiredObserversPreimageCbor,
-      canonical.body.requiredSignersPreimageCbor,
-      canonical.body.mintPreimageCbor,
-      canonical.witnessSet.scriptTxWitsPreimageCbor,
-      canonical.witnessSet.addrTxWitsPreimageCbor,
-      canonical.witnessSet.redeemerTxWitsPreimageCbor,
-    ],
+    fieldPreimages: midgardNativeTxFieldPreimages(canonical),
   };
 };
 

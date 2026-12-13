@@ -12,12 +12,11 @@ import { computeHash32 } from "./hash.js";
 import {
   decodeMidgardNativeTxCompact,
   materializeMidgardNativeTxFromCanonical,
-  type MidgardNativeTxBodyCanonical,
   type MidgardNativeTxCanonical,
   type MidgardNativeTxCompact,
+  midgardNativeTxFieldPreimages,
   type MidgardNativeTxFull,
   type MidgardNativeTxProofSource,
-  type MidgardNativeTxWitnessSetCanonical,
   requireNativeTxVersion,
   validateMidgardNativeTxCanonical,
 } from "./native.validate-midgard-native-tx-canonical.js";
@@ -287,23 +286,10 @@ export const encodeMidgardNativeTxProofFieldLengthsExact = (
  * numbers proves array order, not wire order, and would still pass with the two
  * witness slots swapped.
  */
-export const midgardNativeTxProofFieldPreimageLengths = ({
-  body,
-  witnessSet,
-}: {
-  readonly body: MidgardNativeTxBodyCanonical;
-  readonly witnessSet: MidgardNativeTxWitnessSetCanonical;
-}): readonly number[] => [
-  body.spendInputsPreimageCbor.length,
-  body.referenceInputsPreimageCbor.length,
-  body.outputsPreimageCbor.length,
-  body.requiredObserversPreimageCbor.length,
-  body.requiredSignersPreimageCbor.length,
-  body.mintPreimageCbor.length,
-  witnessSet.scriptTxWitsPreimageCbor.length,
-  witnessSet.addrTxWitsPreimageCbor.length,
-  witnessSet.redeemerTxWitsPreimageCbor.length,
-];
+export const midgardNativeTxProofFieldPreimageLengths = (
+  tx: Pick<MidgardNativeTxCanonical, "body" | "witnessSet">,
+): readonly number[] =>
+  midgardNativeTxFieldPreimages(tx).map((field) => field.length);
 
 export const encodeMidgardNativeTxProofFieldLengths = (
   lengths: readonly number[],

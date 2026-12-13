@@ -15,6 +15,10 @@ import {
 } from "../src/evidence/prepare-from-evidence.js";
 import { decodeTransactionMaterial } from "../src/prepare-double-spend.resolve-double-spend-pair.js";
 import {
+  detectCanonicalDecodability,
+  detectCommittedFieldShape,
+} from "../src/workflow/complete-replay.detect-accepted-transaction-faults.js";
+import {
   doubleSpendBlock,
   evidenceFor,
   rejectionCode,
@@ -28,6 +32,32 @@ import {
 } from "./helpers/canonical-block-evidence-fixture.js";
 
 describe("canonical-evidence builders", () => {
+  it("keeps all wrong-stride findings in field order and binds them to the authenticated ID", async () => {
+    const wrong = [Buffer.from([1])];
+    const tx = buildFixtureTransaction({
+      spendInputs: [outRefCbor(0x55, 0n)],
+      referenceInputs: wrong,
+      requiredSigners: wrong,
+      fee: 1n,
+    });
+    const evidence = await evidenceFor(
+      await buildCanonicalBlockFixture({ transactions: [tx] }),
+    );
+    expect(detectCanonicalDecodability(evidence)).toEqual([]);
+    expect(
+      detectCommittedFieldShape(evidence).map((d) => d.detectionId),
+    ).toEqual([
+      `committed-field-shape:0:${tx.txId}:1`,
+      `committed-field-shape:0:${tx.txId}:4`,
+    ]);
+    expect(() =>
+      detectCommittedFieldShape({
+        ...evidence,
+        transactions: [{ ...evidence.transactions[0]!, nodeTxId: h32(9) }],
+      }),
+    ).toThrow("transaction id differs from canonical evidence");
+  });
+
   it("exposes authenticated transaction material for detection", async () => {
     const fixture = await doubleSpendBlock();
     const evidence = await evidenceFor(fixture);

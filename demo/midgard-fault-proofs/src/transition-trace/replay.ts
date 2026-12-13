@@ -3,18 +3,19 @@ import { setImmediate } from "node:timers/promises";
 import {
   decodeMidgardFieldPreimage,
   decodeMidgardForcedTxFullFromCanonicalCbor,
+  decodeMidgardNativeTxCanonical,
   decodeMidgardNativeTxFullFromCanonicalCbor,
   encodeMidgardSpendInputItem,
+  midgardNativeTxFieldPreimages,
   traceMidgardLedgerOutputScan,
 } from "@al-ft/midgard-core";
 import { plutusConstrFieldCbor } from "@al-ft/midgard-core/plutus-data-cbor";
 import * as SDK from "@al-ft/midgard-sdk/core";
-import type * as SDKFraudProof from "@al-ft/midgard-sdk/fraud-proof";
+import * as SDKFraudProof from "@al-ft/midgard-sdk/fraud-proof";
 import * as SDKUsers from "@al-ft/midgard-sdk/users";
 import { deriveCanonicalOriginalDepositTransitionEffect } from "@al-ft/midgard-validation/transition-effect";
 import { Data, type Network } from "@lucid-evolution/lucid";
 
-import { classifyCommittedFieldShapeFields } from "../committed-field-shape/prepare-committed-field-shape.js";
 import { nativeEventRootsMatch } from "../event-ledger.ledger.js";
 import type { Ledger } from "../ledger-store/index.js";
 import { transactionHasNonCanonicalMintItem } from "../mint-item-non-canonical/replay.js";
@@ -41,10 +42,16 @@ export type TransitionTraceDepositPreimage = Readonly<{
 }>;
 
 const malformedFields = (tx: Buffer): boolean =>
-  classifyCommittedFieldShapeFields(
-    decodeMidgardNativeTxFullFromCanonicalCbor(tx),
-  ).some(({ evidence: field }) => field.isViolation) ||
-  transactionHasNonCanonicalMintItem(tx);
+  midgardNativeTxFieldPreimages(decodeMidgardNativeTxCanonical(tx)).some(
+    (preimage, fieldIndex) =>
+      SDKFraudProof.isCommittedFieldShapeViolation({
+        fieldIndex,
+        verdict: SDKFraudProof.midgardCommittedFieldShapeVerdict(
+          fieldIndex,
+          preimage,
+        ),
+      }),
+  ) || transactionHasNonCanonicalMintItem(tx);
 
 const invalidOutput = (output: Buffer): boolean =>
   traceMidgardLedgerOutputScan(output).refusal !== null;

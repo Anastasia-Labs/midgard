@@ -31,6 +31,7 @@ export {
   type MidgardNativeTxBodyCompact,
   type MidgardNativeTxCanonical,
   type MidgardNativeTxCompact,
+  midgardNativeTxFieldPreimages,
   type MidgardNativeTxFull,
   type MidgardNativeTxProofSource,
   type MidgardNativeTxWitnessSetCanonical,

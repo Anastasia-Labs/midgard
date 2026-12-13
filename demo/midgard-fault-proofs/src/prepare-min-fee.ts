@@ -6,6 +6,7 @@ import {
   decodeMidgardNativeByteListPreimage,
   deriveMidgardNativeTxProofSource,
   deriveMidgardNativeTxWitnessSetCompact,
+  midgardNativeTxFieldPreimages,
 } from "@al-ft/midgard-core";
 import {
   commitCountedRootProgram,
@@ -85,22 +86,10 @@ const witnessSetFromMaterial = (
   };
 };
 
-const fieldPreimages = (material: DecodedTransactionMaterial) => [
-  material.nativeTx.body.spendInputsPreimageCbor,
-  material.nativeTx.body.referenceInputsPreimageCbor,
-  material.nativeTx.body.outputsPreimageCbor,
-  material.nativeTx.body.requiredObserversPreimageCbor,
-  material.nativeTx.body.requiredSignersPreimageCbor,
-  material.nativeTx.body.mintPreimageCbor,
-  material.nativeTx.witnessSet.scriptTxWitsPreimageCbor,
-  material.nativeTx.witnessSet.addrTxWitsPreimageCbor,
-  material.nativeTx.witnessSet.redeemerTxWitsPreimageCbor,
-];
-
 const fieldItemCbors = (
   material: DecodedTransactionMaterial,
 ): readonly (readonly string[])[] =>
-  fieldPreimages(material).map((preimage, fieldIndex) =>
+  midgardNativeTxFieldPreimages(material.nativeTx).map((preimage, fieldIndex) =>
     decodeMidgardNativeByteListPreimage(
       preimage,
       `min-fee field ${fieldIndex.toString()}`,

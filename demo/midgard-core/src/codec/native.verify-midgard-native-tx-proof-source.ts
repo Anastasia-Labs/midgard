@@ -18,6 +18,7 @@ import {
   materializeMidgardNativeTxFromCanonical,
   type MidgardNativeTxCanonical,
   type MidgardNativeTxCompact,
+  midgardNativeTxFieldPreimages,
   type MidgardNativeTxFull,
   type MidgardNativeTxProofSource,
 } from "./native.validate-midgard-native-tx-canonical.js";
@@ -129,17 +130,11 @@ export const deriveMidgardNativeTxFaultEvidenceMaterial = (
   const { canonical } = identity;
   return Object.freeze({
     ...identity,
-    fieldPreimages: Object.freeze([
-      Buffer.from(canonical.body.spendInputsPreimageCbor),
-      Buffer.from(canonical.body.referenceInputsPreimageCbor),
-      Buffer.from(canonical.body.outputsPreimageCbor),
-      Buffer.from(canonical.body.requiredObserversPreimageCbor),
-      Buffer.from(canonical.body.requiredSignersPreimageCbor),
-      Buffer.from(canonical.body.mintPreimageCbor),
-      Buffer.from(canonical.witnessSet.scriptTxWitsPreimageCbor),
-      Buffer.from(canonical.witnessSet.addrTxWitsPreimageCbor),
-      Buffer.from(canonical.witnessSet.redeemerTxWitsPreimageCbor),
-    ]),
+    fieldPreimages: Object.freeze(
+      midgardNativeTxFieldPreimages(canonical).map((field) =>
+        Buffer.from(field),
+      ),
+    ),
   });
 };
 

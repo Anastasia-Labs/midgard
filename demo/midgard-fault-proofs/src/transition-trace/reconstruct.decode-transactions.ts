@@ -1,8 +1,9 @@
 import { setImmediate } from "node:timers/promises";
 
 import {
-  decodeMidgardNativeTxFullFromCanonicalCbor,
-  deriveMidgardNativeTxFaultEvidenceMaterial,
+  decodeMidgardNativeTxCanonicalEnvelopeForFaultEvidence,
+  midgardNativeTxFieldPreimages,
+  validateMidgardNativeTxCanonical,
 } from "@al-ft/midgard-core/codec";
 import { normalizeHex } from "@al-ft/midgard-core/hex";
 import * as SDK from "@al-ft/midgard-sdk/core";
@@ -148,25 +149,26 @@ export const decodeTransactions = async ({
       preimages[index]![1],
       `transaction_preimages[${index.toString()}].value`,
     );
-    const raw = deriveMidgardNativeTxFaultEvidenceMaterial(fullTransactionCbor);
-    const committedFieldDefect = raw.fieldPreimages
-      .map((preimage, fieldIndex) =>
-        SDKFraudProof.canonicalDecodabilityEvidenceFromCommittedField({
-          badTxId: txId,
-          fieldIndex,
-          committedPreimage: preimage,
-        }),
-      )
-      .find(({ isViolation }) => isViolation);
-    if (committedFieldDefect !== undefined) {
-      throw transitionTraceError(
-        "authenticatedCommittedFieldDefect",
-        `L1-authenticated transaction ${txId} commits defective field ${committedFieldDefect.fieldIndex.toString()} verdict ${committedFieldDefect.verdict.toString()}.`,
+    // Preserve the first provable field defect before strict decoding.
+    const full =
+      decodeMidgardNativeTxCanonicalEnvelopeForFaultEvidence(
+        fullTransactionCbor,
       );
+    for (const [fieldIndex, preimage] of midgardNativeTxFieldPreimages(
+      full,
+    ).entries()) {
+      const verdict = SDKFraudProof.midgardEnvelopeVerdict(preimage);
+      if (
+        SDKFraudProof.isCanonicalDecodabilityViolation({ fieldIndex, verdict })
+      ) {
+        throw transitionTraceError(
+          "authenticatedCommittedFieldDefect",
+          `L1-authenticated transaction ${txId} commits defective field ${fieldIndex.toString()} verdict ${verdict.toString()}.`,
+        );
+      }
     }
-    let full: ReturnType<typeof decodeMidgardNativeTxFullFromCanonicalCbor>;
     try {
-      full = decodeMidgardNativeTxFullFromCanonicalCbor(fullTransactionCbor);
+      validateMidgardNativeTxCanonical(full);
     } catch (cause) {
       throw transitionTraceError(
         "malformedPayload",

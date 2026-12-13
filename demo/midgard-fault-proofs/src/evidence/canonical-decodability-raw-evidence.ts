@@ -217,18 +217,18 @@ export const canonicalDecodabilityRawBlockEvidenceFromVerifiedPayload = async ({
         fieldIndex,
         committedPreimage,
       ] of material.fieldPreimages.entries()) {
-        const field =
-          SDKFraudProof.canonicalDecodabilityEvidenceFromCommittedField({
-            badTxId: key,
+        const verdict = SDKFraudProof.midgardEnvelopeVerdict(committedPreimage);
+        if (
+          SDKFraudProof.isCanonicalDecodabilityViolation({
             fieldIndex,
-            committedPreimage,
-          });
-        if (field.isViolation) {
+            verdict,
+          })
+        ) {
           selected = Object.freeze({
             transactionIndex: index,
             nodeTxId: key,
             fieldIndex,
-            verdict: field.verdict,
+            verdict,
             committedPreimage,
           });
           break;

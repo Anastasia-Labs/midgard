@@ -14,6 +14,7 @@ import {
   deriveMidgardNativeTxWitnessSetCompact,
   encodeMidgardNativeTxCanonical,
   type MidgardNativeTxBodyCompact,
+  midgardNativeTxFieldPreimages,
   type MidgardNativeTxProofSource,
   type MidgardNativeTxWitnessSetCompact,
   verifyMidgardNativeTxProofSource,
@@ -120,17 +121,7 @@ export const deriveMidgardTxFieldPreimages = (
       ? decodeMidgardForcedTxFullFromCanonicalCbor
       : decodeMidgardNativeTxFullFromCanonicalCbor
   )(canonicalTransactionCbor);
-  const preimages = [
-    tx.body.spendInputsPreimageCbor,
-    tx.body.referenceInputsPreimageCbor,
-    tx.body.outputsPreimageCbor,
-    tx.body.requiredObserversPreimageCbor,
-    tx.body.requiredSignersPreimageCbor,
-    tx.body.mintPreimageCbor,
-    tx.witnessSet.scriptTxWitsPreimageCbor,
-    tx.witnessSet.addrTxWitsPreimageCbor,
-    tx.witnessSet.redeemerTxWitsPreimageCbor,
-  ] as const;
+  const preimages = midgardNativeTxFieldPreimages(tx);
   const hashes = fieldCommitments(
     tx.compact.transactionBody,
     deriveMidgardNativeTxWitnessSetCompact(tx.witnessSet),
