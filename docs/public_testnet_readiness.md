@@ -184,7 +184,11 @@ Every contract item merges before the validator freeze.
     (`21b21cb07`).
   - Open: the block ex-units budget, which defaults to 1,650,000,000 memory and
     1,000,000,000,000 steps (`demo/mg-sequencer/src/services/config.block-ex-units-budget.ts`)
-    and is to be re-measured on an idle machine.
+    and needs measurement under concurrent admission, import and independent
+    replay. The default cannot drain mature headers at 5,000 tx/s for the
+    20% script workload with 105 million declared steps per script. Verify
+    [mature queue throughput](exec-plans/public-submit-ingress-design.md#mature-queue-throughput)
+    at the proposed budget before selecting it for public operators.
   - The `mainnet` profile carries a placeholder operator key. It is not
     a target of this testnet.
 - **Pooled DA bond.** Done

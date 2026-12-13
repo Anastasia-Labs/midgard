@@ -314,8 +314,23 @@ rows, so there is no admission batch latency against a shared WAL (M1) and
 no database work in a 503, and the pool counts itself exactly, so there is
 no gauge drift (M7).
 
-Follow-up, not built:
+### Mature queue throughput
 
-- **#979:** one own block per L1 block bounds the node at about 500 TPS.
-  Going past it means building on an unlanded own block or a larger
-  consensus block, which is an owner decision.
+The [producer](../../demo/mg-sequencer/src/workers/commit-block-header.continuations.ts)
+can append up to four headers in one L1 transaction. After maturity the
+[merge validator](../../onchain/aiken/validators/state-queue.ak) folds one
+header into the confirmed root. The [merge worker](../../demo/mg-sequencer/src/fibers/merge.merge-action.ts)
+waits for that merge to land. The merge rate therefore depends on the mean
+number of transactions **per header**, including partially filled children.
+
+At one merge every 20 seconds, sustaining 5,000 tx/s requires 100,000
+transactions per header just to break even. Five seconds of additional work
+per merge raises that threshold to 125,000. Recovery needs spare capacity.
+With the mix above, 9,523 scripts cover 47,615 transactions in full groups
+of five, giving at most 2,381 tx/s at the ideal mean merge interval.
+
+Measure both mature arrivals and successful merges during continuous
+admission and operator changes. Reconcile the remaining queue after drain
+and rollback. Start with a mature backlog or observe the full seven-day
+maturity interval on public Preprod. A two-hour run on a fresh deployment
+cannot exercise steady-state merging.
