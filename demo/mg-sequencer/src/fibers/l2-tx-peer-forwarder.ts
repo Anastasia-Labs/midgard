@@ -30,7 +30,7 @@ import {
 } from "effect";
 
 import { daLocalSigners } from "../da/local-signers.js";
-import { L2PeerShareDB } from "../database/index.js";
+import { L2PeerShareDB, type MempoolDB } from "../database/index.js";
 import {
   createL2PeerLibp2pClient,
   type L2PeerLibp2pClient,
@@ -87,6 +87,28 @@ class PeerRequestError extends Error {
     super(message);
   }
 }
+
+// Share a concurrent SQL read and its lazily signed frames. Drop the
+// reference as soon as the read ends, before waiting for any remote peer.
+const sharePageRead = <Args extends unknown[], A, E, R>(
+  load: (...args: Args) => Effect.Effect<A, E, R>,
+) => {
+  const reads = new Map<string, Effect.Effect<A, E, R>>();
+  return (key: string, ...args: Args) =>
+    Effect.gen(function* () {
+      const existing = reads.get(key);
+      if (existing !== undefined) return yield* existing;
+      const read = yield* Effect.cached(load(...args));
+      reads.set(key, read);
+      return yield* read.pipe(
+        Effect.ensuring(
+          Effect.sync(() => {
+            reads.delete(key);
+          }),
+        ),
+      );
+    });
+};
 
 /** Packs txs into bodies the receiver takes: at most its body size each. */
 const packBodies = (txs: readonly Buffer[]): Buffer[][] => {
@@ -253,7 +275,7 @@ export const l2TxPeerForwarderFiber = Effect.gen(function* () {
       });
     });
 
-  const readPage = (afterSeq: bigint) =>
+  const pageAfter = sharePageRead((afterSeq: bigint) =>
     Effect.gen(function* () {
       const { txs, through } = yield* L2PeerShareDB.nativePendingAfter(
         afterSeq,
@@ -263,26 +285,23 @@ export const l2TxPeerForwarderFiber = Effect.gen(function* () {
         Effect.cached(prepareRequest(txsProtocolId, body)),
       );
       return { through, frames, full: txs.length === pageSize };
-    });
+    }),
+  );
 
-  // Join only a read already in flight at this cursor and wake. A new
-  // admission or L1 advance must be able to observe a newer SQL snapshot.
-  const reads = new Map<string, ReturnType<typeof readPage>>();
-  const pageAfter = (wake: string, afterSeq: bigint) =>
-    Effect.gen(function* () {
-      const key = `${wake}:${afterSeq.toString()}`;
-      const existing = reads.get(key);
-      if (existing !== undefined) return yield* existing;
-      const read = yield* Effect.cached(readPage(afterSeq));
-      reads.set(key, read);
-      return yield* read.pipe(
-        Effect.ensuring(
-          Effect.sync(() => {
-            reads.delete(key);
-          }),
-        ),
-      );
-    });
+  const inventoryAfter = sharePageRead(
+    (mark: bigint, after?: MempoolDB.MempoolCursor) =>
+      Effect.gen(function* () {
+        const { ids, nextCursor } = yield* L2PeerShareDB.pendingIdPage(
+          mark,
+          pageSize,
+          after,
+        );
+        const frame = yield* Effect.cached(
+          prepareRequest(inventoryProtocolId, ids),
+        );
+        return { ids, nextCursor, frame };
+      }),
+  );
 
   /** Records which operator the lane reaches and what it holds, or nothing. */
   const recordHeld = (
@@ -293,23 +312,32 @@ export const l2TxPeerForwarderFiber = Effect.gen(function* () {
     Effect.gen(function* () {
       const previous = lane.operator;
       lane.operator = operator;
-      yield* recordPeerHeldTxs(globals, previous, undefined);
-      if (operator !== undefined && held !== undefined)
-        yield* recordPeerHeldTxs(globals, operator, held);
+      if (previous !== operator)
+        yield* recordPeerHeldTxs(globals, previous, undefined);
+      yield* recordPeerHeldTxs(globals, operator, held);
     });
 
-  const catchUp = (lane: PeerLane) =>
+  const catchUp = (lane: PeerLane, wake: string, mark: bigint) =>
     Effect.gen(function* () {
-      const mark = yield* L2PeerShareDB.catchUpMark;
-      const ids = yield* L2PeerShareDB.pendingIds;
       const held = new Set<string>();
       let operator: string | null | undefined;
-      for (let start = 0; start < ids.length; start += pageSize) {
-        const page = ids.slice(start, start + pageSize);
+      let after: MempoolDB.MempoolCursor | undefined;
+      do {
+        const {
+          ids: page,
+          nextCursor,
+          frame,
+        } = yield* inventoryAfter(
+          `${wake}:${mark.toString()}:${after?.timeStampTz ?? ""}:${after?.acceptSeq ?? ""}:${after?.txId.toString("hex") ?? ""}`,
+          mark,
+          after,
+        );
+        if (page.length === 0) break;
+        after = nextCursor ?? undefined;
         const { answer, answeredBy } = yield* sendRequest(
           lane,
           inventoryProtocolId,
-          prepareRequest(inventoryProtocolId, page),
+          frame,
         );
         const missing = yield* Effect.try({
           try: () => decodePeerList(answer, PEER_INVENTORY_MAX_IDS),
@@ -317,13 +345,17 @@ export const l2TxPeerForwarderFiber = Effect.gen(function* () {
         });
         operator =
           operator === undefined || operator === answeredBy ? answeredBy : null;
-        const missingHex = new Set(missing.map((id) => id.toString("hex")));
+        if (operator === null && missing.length === 0) continue;
+        const missingHex =
+          missing.length === 0
+            ? undefined
+            : new Set(missing.map((id) => id.toString("hex")));
         // The answer selects a subset. Local admission order determines
         // which bodies to send so a child never overtakes its parent.
         const requested: Buffer[] = [];
         for (const id of page) {
           const hex = id.toString("hex");
-          if (missingHex.has(hex)) requested.push(id);
+          if (missingHex?.has(hex)) requested.push(id);
           else if (operator !== null) held.add(hex);
         }
         if (requested.length === 0) continue;
@@ -335,28 +367,39 @@ export const l2TxPeerForwarderFiber = Effect.gen(function* () {
             prepareRequest(txsProtocolId, body),
           );
         }
-      }
-      lane.needsCatchUp = false;
-      if (mark !== null && mark > lane.afterSeq) lane.afterSeq = mark;
+      } while (after !== undefined);
+      if (mark > lane.afterSeq) lane.afterSeq = mark;
       yield* recordHeld(lane, operator ?? undefined, held);
     });
 
-  const attempt = (lane: PeerLane, wake: string) =>
+  const pushNative = (lane: PeerLane, wake: string) =>
     Effect.gen(function* () {
-      if (lane.needsCatchUp && !(yield* L2PeerShareDB.hasPending)) {
-        lane.needsCatchUp = false;
-        lane.failures = 0;
-        yield* recordHeld(lane, lane.operator, undefined);
-        return;
-      }
-      if (lane.needsCatchUp) yield* catchUp(lane);
       for (;;) {
-        const page = yield* pageAfter(wake, lane.afterSeq);
+        const page = yield* pageAfter(
+          `${wake}:${lane.afterSeq.toString()}`,
+          lane.afterSeq,
+        );
         for (const frame of page.frames)
           yield* sendRequest(lane, txsProtocolId, frame);
         lane.afterSeq = page.through;
         if (!page.full) break;
       }
+    });
+
+  const attempt = (lane: PeerLane, wake: string) =>
+    Effect.gen(function* () {
+      if (lane.needsCatchUp) {
+        const mark = yield* L2PeerShareDB.catchUpMark;
+        lane.needsCatchUp = false;
+        if (mark === null) {
+          lane.failures = 0;
+          yield* recordHeld(lane, lane.operator, undefined);
+          return;
+        }
+        // The inventory covers this wake. Admissions during repair change
+        // the generation, which runLane observes even before it subscribes.
+        yield* catchUp(lane, wake, mark);
+      } else yield* pushNative(lane, wake);
       lane.failures = 0;
       if (lane.refused) {
         lane.refused = false;

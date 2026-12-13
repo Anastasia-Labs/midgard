@@ -13,7 +13,7 @@ import { zstdDecompressSync } from "node:zlib";
 
 import { SqlClient } from "@effect/sql";
 import { Emulator, generateSeedPhrase, Lucid } from "@lucid-evolution/lucid";
-import { Effect } from "effect";
+import { Effect, SubscriptionRef } from "effect";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 
 import { createL2PeerStreamHandlers } from "../src/l2-peer/libp2p-handlers.js";
@@ -37,6 +37,7 @@ import {
   PEER_TEST_INVENTORY_PROTOCOL,
   PEER_TEST_TXS_PROTOCOL,
   type PeerNode,
+  type PeerNodeOptions,
   startPeerNode,
   startShardNode,
   submitTx,
@@ -73,11 +74,15 @@ const startOp2 = async () => {
   return node;
 };
 
-const startOp1 = async (peer: Pick<PeerNode, "peerMultiaddr">) => {
+const startOp1 = async (
+  peer: Pick<PeerNode, "peerMultiaddr">,
+  config: PeerNodeOptions["config"] = {},
+) => {
   const node = await startShardNode({
     operator: op1,
     activeOperators: active,
     peers: [peer.peerMultiaddr],
+    config,
     lucid,
   });
   cleanups.push(node.close);
@@ -139,6 +144,18 @@ describe("L2 transaction sharing between operators over libp2p", () => {
     expect(peer.received(PEER_TEST_INVENTORY_PROTOCOL)).toBe(0);
 
     await peer.drain();
+    // Only the operator that accepted the user's submission has a native
+    // delta to push. The peer still participates in inventory repair below.
+    for (const [operator, expected] of [
+      [node, 1],
+      [peer, 0],
+    ] as const) {
+      expect(
+        await operator.run(
+          SubscriptionRef.get(operator.globals.L2_PEER_FORWARD_GENERATION),
+        ),
+      ).toBe(expected);
+    }
     const [sent] = await node.mempool();
     expect(await peer.mempool()).toEqual([{ tx_id: tx.txId, tx: sent!.tx }]);
     expect(sent!.tx.equals(Buffer.from(tx.txCbor))).toBe(true);
@@ -210,9 +227,9 @@ describe("L2 transaction sharing between operators over libp2p", () => {
     ).toBe(false);
   });
 
-  it("keeps admitting while the peer is down and delivers once it is back", async () => {
+  it("keeps admitting while the peer is down and repairs parent and child across pages", async () => {
     const peer = await startOp2();
-    const node = await startOp1(peer);
+    const node = await startOp1(peer, { MEMPOOL_RETRIEVE_PAGE_SIZE: 1 });
     await peer.stopServing();
     const { first, second } = await submitChain(node);
     expect(
@@ -236,6 +253,13 @@ describe("L2 transaction sharing between operators over libp2p", () => {
       [first.txId, "accepted"],
       [second.txId, "accepted"],
     ]);
+    // Each signed answer now omits the held ID. The first empty answer
+    // must still advance the cursor and collect the child's receipt.
+    await node.run(publishL1HeadChange(node.globals));
+    await eventually(
+      () => node.run(successorHoldsAllPending(node.globals, op2.keyHash)),
+      "signed coverage of both pages",
+    );
   });
 
   it("keeps pushing to one peer while another never answers", async () => {

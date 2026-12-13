@@ -85,7 +85,7 @@ const readPendingWithdrawalOutRefHexes = (globals: Globals) =>
     return outRefs;
   });
 
-const hex = (txId: Uint8Array) => Buffer.from(txId).toString("hex");
+const hex = (txId: Buffer) => txId.toString("hex");
 
 /**
  * Expected epoch retirements, follower write gate holds, and fiber
@@ -203,10 +203,8 @@ export const txQueueProcessorAction: Effect.Effect<
             ? taken
             : taken.filter((tx) => !alreadyRejected.has(tx.txIdHex));
         const batchById = new Map(batch.map((tx) => [tx.txIdHex, tx]));
-        const pendingOf = (txId: Uint8Array): PendingTx[] => {
-          const tx = batchById.get(hex(txId));
-          return tx === undefined ? [] : [tx];
-        };
+        // Every verdict names one of this batch's Phase A candidates.
+        const pendingOf = (txId: Buffer) => batchById.get(hex(txId))!;
 
         // Phase A ran when each tx was checked; its candidate came with it.
         const candidates = batch.map((tx) =>
@@ -261,17 +259,42 @@ export const txQueueProcessorAction: Effect.Effect<
           }),
         );
 
+        // Prepare the next write while the previous sequence is in PostgreSQL.
+        // Verdicts, peer notifications and ledger promotion stay in sequence.
+        const accepted = phaseB.accepted.map((validated) => {
+          const pending = pendingOf(validated.ledgerTx.txId);
+          return {
+            pending,
+            submitSource: pending.submitSource,
+            tx: processedTxFromValidatedTx(validated),
+            material: encodeAcceptedMaterial(pending, validated, certRulesKey),
+          };
+        });
+        const persistAccepted = MempoolAcceptDB.acceptTxs(accepted);
+
         yield* phaseBSequence.runPersistence(
           Effect.gen(function* () {
             // A peer-forwarded tx whose verdict only says "not yet" is
             // forgotten, not rejected: the sender offers it again later.
-            const forgotten = allRejected.flatMap(({ txId, code }) =>
-              PEER_RETRYABLE_CODES.has(code)
-                ? pendingOf(txId).filter(
-                    ({ submitSource }) => submitSource === "peer",
-                  )
-                : [],
-            );
+            const forgotten: PendingTx[] = [];
+            const rejectedTxs: PendingTx[] = [];
+            const rejected: TxRejectionsDB.EntryNoTimestamp[] = [];
+            for (const { txId, code, detail } of allRejected) {
+              const pending = pendingOf(txId);
+              if (
+                pending.submitSource === "peer" &&
+                PEER_RETRYABLE_CODES.has(code)
+              ) {
+                forgotten.push(pending);
+                continue;
+              }
+              rejectedTxs.push(pending);
+              rejected.push({
+                [TxRejectionsDB.Columns.TX_ID]: txId,
+                [TxRejectionsDB.Columns.REJECT_CODE]: code,
+                [TxRejectionsDB.Columns.REJECT_DETAIL]: detail,
+              });
+            }
             if (forgotten.length > 0) {
               pool.forget(forgotten);
               yield* Effect.logInfo(
@@ -282,24 +305,9 @@ export const txQueueProcessorAction: Effect.Effect<
                 }),
               );
             }
-            const forgottenIds = new Set(
-              forgotten.map(({ txIdHex }) => txIdHex),
-            );
-            const rejected = allRejected.filter(
-              ({ txId }) => !forgottenIds.has(hex(txId)),
-            );
             if (rejected.length > 0) {
               const heldAccepted = new Set(
-                (yield* TxRejectionsDB.insertUnlessAccepted(
-                  rejected.map(({ txId, code, detail }) => ({
-                    [TxRejectionsDB.Columns.TX_ID]: txId,
-                    [TxRejectionsDB.Columns.REJECT_CODE]: code,
-                    [TxRejectionsDB.Columns.REJECT_DETAIL]: detail,
-                  })),
-                )).map(hex),
-              );
-              const rejectedTxs = rejected.flatMap(({ txId }) =>
-                pendingOf(txId),
+                (yield* TxRejectionsDB.insertUnlessAccepted(rejected)).map(hex),
               );
               pool.settle(
                 rejectedTxs.filter(({ txIdHex }) => heldAccepted.has(txIdHex)),
@@ -315,25 +323,8 @@ export const txQueueProcessorAction: Effect.Effect<
               );
             }
 
-            if (phaseB.accepted.length > 0) {
-              const accepted = phaseB.accepted.flatMap((validated) =>
-                pendingOf(validated.ledgerTx.txId).map((pending) => ({
-                  pending,
-                  tx: processedTxFromValidatedTx(validated),
-                  material: encodeAcceptedMaterial(
-                    pending,
-                    validated,
-                    certRulesKey,
-                  ),
-                })),
-              );
-              yield* MempoolAcceptDB.acceptTxs(
-                accepted.map(({ pending, tx, material }) => ({
-                  tx,
-                  submitSource: pending.submitSource,
-                  material,
-                })),
-              );
+            if (accepted.length > 0) {
+              yield* persistAccepted;
               pool.settle(
                 accepted.map(({ pending }) => pending),
                 "accepted",
@@ -356,10 +347,15 @@ export const txQueueProcessorAction: Effect.Effect<
                   })),
                 );
               }
-              yield* SubscriptionRef.update(
-                globals.L2_PEER_FORWARD_GENERATION,
-                (generation) => generation + 1,
-              );
+              // The delta query only selects native rows. Peer rows still
+              // participate in inventory repair on every L1 advance.
+              if (
+                accepted.some(({ submitSource }) => submitSource === "native")
+              )
+                yield* SubscriptionRef.update(
+                  globals.L2_PEER_FORWARD_GENERATION,
+                  (generation) => generation + 1,
+                );
               yield* Metric.incrementBy(
                 validationAcceptCounter,
                 BigInt(phaseB.accepted.length),

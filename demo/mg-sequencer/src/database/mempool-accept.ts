@@ -31,6 +31,8 @@ type AcceptCounts = {
 };
 
 /**
+ * Encode the immutable batch before waiting for the preceding write. Only
+ * running the returned effect touches SQL, under the follower write permit.
  * Accepts `accepted`, in order: each tx gets a `mempool` row whose
  * `accept_seq` follows the previous one's, and the batch's net ledger effects
  * are applied. Fails, writing nothing, when a tx already has a `mempool` row,
@@ -39,37 +41,37 @@ type AcceptCounts = {
  */
 export const acceptTxs = (
   accepted: readonly AcceptedTx[],
-): Effect.Effect<void, DatabaseError, Database> =>
-  Effect.gen(function* () {
-    if (accepted.length === 0) return;
-    const processedTxs = accepted.map(({ tx }) => tx);
-    const sql = yield* SqlClient.SqlClient;
-    const pg = sql as PgClient;
-    const { produced, spent } = MempoolDB.compactLedgerEffects(processedTxs);
-    // Keep each transaction's full delta even when the batch spends one
-    // of its own outputs. Only the ledger write uses the net effects.
-    const ids = byteaArray(processedTxs.map((tx) => tx.txId));
-    const bodies = byteaArray(processedTxs.map((tx) => tx.txCbor));
-    const sources = pg.array(accepted.map((entry) => entry.submitSource));
-    const spentCbor = byteaArray(
-      processedTxs.map((tx) => MempoolTxDeltasDB.encodeSpentCbor(tx.spent)),
-    );
-    const producedCbor = byteaArray(
-      processedTxs.map((tx) =>
-        MempoolTxDeltasDB.encodeProducedCbor(tx.produced),
-      ),
-    );
-    const material = byteaArray(
-      accepted.map((entry) => entry.material ?? null),
-    );
-    yield* withFollowerWrite(
-      Effect.gen(function* () {
-        const [counts] = yield* sql<AcceptCounts>`
+): Effect.Effect<void, DatabaseError, Database> => {
+  if (accepted.length === 0) return Effect.void;
+  const processedTxs = accepted.map(({ tx }) => tx);
+  const { produced, spent } = MempoolDB.compactLedgerEffects(processedTxs);
+  // Keep each transaction's full delta even when the batch spends one
+  // of its own outputs. Only the ledger write uses the net effects.
+  const ids = byteaArray(processedTxs.map((tx) => tx.txId));
+  const bodies = byteaArray(processedTxs.map((tx) => tx.txCbor));
+  const sources = accepted.map((entry) => entry.submitSource);
+  const spentCbor = byteaArray(
+    processedTxs.map((tx) => MempoolTxDeltasDB.encodeSpentCbor(tx.spent)),
+  );
+  const producedCbor = byteaArray(
+    processedTxs.map((tx) => MempoolTxDeltasDB.encodeProducedCbor(tx.produced)),
+  );
+  const material = byteaArray(accepted.map((entry) => entry.material ?? null));
+  const producedIds = byteaArray(produced.map((entry) => entry.tx_id));
+  const outrefs = byteaArray(produced.map((entry) => entry.outref));
+  const outputs = byteaArray(produced.map((entry) => entry.output));
+  const addresses = produced.map((entry) => entry.address);
+  const spentRefs = byteaArray(spent);
+  return withFollowerWrite(
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const pg = sql as PgClient;
+      const [counts] = yield* sql<AcceptCounts>`
           WITH mempool_insert AS (
             INSERT INTO ${sql(MempoolDB.tableName)} (tx_id, tx, submit_source)
             SELECT tx_id, tx, submit_source
             FROM unnest(
-              ${ids}::bytea[], ${bodies}::bytea[], ${sources}::text[]
+              ${ids}::bytea[], ${bodies}::bytea[], ${pg.array(sources)}::text[]
             ) WITH ORDINALITY AS batch(tx_id, tx, submit_source, ordinal)
             ORDER BY ordinal
           ),
@@ -98,24 +100,14 @@ export const acceptTxs = (
               produced_input.output,
               produced_input.address
             FROM unnest(
-              ${byteaArray(
-                produced.map((entry) => entry[MempoolLedgerDB.Columns.TX_ID]),
-              )}::bytea[],
-              ${byteaArray(
-                produced.map((entry) => entry[MempoolLedgerDB.Columns.OUTREF]),
-              )}::bytea[],
-              ${byteaArray(
-                produced.map((entry) => entry[MempoolLedgerDB.Columns.OUTPUT]),
-              )}::bytea[],
-              ${pg.array(
-                produced.map((entry) => entry[MempoolLedgerDB.Columns.ADDRESS]),
-              )}::text[]
+              ${producedIds}::bytea[], ${outrefs}::bytea[],
+              ${outputs}::bytea[], ${pg.array(addresses)}::text[]
             ) AS produced_input(tx_id, outref, output, address)
           ),
           spent_delete AS (
             DELETE FROM ${sql(MempoolLedgerDB.tableName)}
             WHERE ${sql(MempoolLedgerDB.Columns.OUTREF)} =
-              ANY(${byteaArray(spent)}::bytea[])
+              ANY(${spentRefs}::bytea[])
             RETURNING ${sql(MempoolLedgerDB.Columns.SOURCE_EVENT_ID)}
           ),
           deposit_update AS (
@@ -137,23 +129,23 @@ export const acceptTxs = (
               AS consumed_deposit_count,
             (SELECT COUNT(*)::bigint FROM deposit_update)
               AS updated_deposit_count`;
-        if (
-          Number(counts?.spent_count ?? -1) !== spent.length ||
-          counts?.consumed_deposit_count !== counts?.updated_deposit_count
-        )
-          return yield* Effect.fail(
-            new DatabaseError({
-              table: MempoolDB.tableName,
-              message:
-                "Failed to accept a validated batch: its ledger effects do not match the stored ledger",
-              cause: `spent=${spent.length.toString()},actual=${JSON.stringify(counts)}`,
-            }),
-          );
-      }),
-    );
-  }).pipe(
+      if (
+        Number(counts?.spent_count ?? -1) !== spent.length ||
+        counts?.consumed_deposit_count !== counts?.updated_deposit_count
+      )
+        return yield* Effect.fail(
+          new DatabaseError({
+            table: MempoolDB.tableName,
+            message:
+              "Failed to accept a validated batch: its ledger effects do not match the stored ledger",
+            cause: `spent=${spent.length.toString()},actual=${JSON.stringify(counts)}`,
+          }),
+        );
+    }),
+  ).pipe(
     sqlErrorToDatabaseError(
       MempoolDB.tableName,
       "Failed to accept validated transactions",
     ),
   );
+};

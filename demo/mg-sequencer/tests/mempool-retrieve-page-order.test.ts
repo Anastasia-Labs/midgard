@@ -10,7 +10,12 @@ import { it } from "@effect/vitest";
 import { Effect } from "effect";
 import { beforeAll, describe, expect } from "vitest";
 
-import { MempoolDB, NodeSchema } from "../src/database/index.js";
+import {
+  L2PeerShareDB,
+  MempoolDB,
+  NodeSchema,
+  ProcessedMempoolDB,
+} from "../src/database/index.js";
 import type * as Tx from "../src/database/utils/tx.js";
 import { provideDatabaseLayers, resetApplicationTables } from "./utils.js";
 
@@ -45,6 +50,37 @@ const ids = (entries: readonly Tx.EntryWithTimeStamp[]) =>
   entries.map((entry) => entry.tx_id.toString("hex"));
 
 describe("the mempool page", () => {
+  it.effect(
+    "bounds a peer repair at the initial pending set across table moves and new admissions",
+    () =>
+      isolatedDb(
+        Effect.gen(function* () {
+          yield* seed;
+          const sql = yield* SqlClient.SqlClient;
+          yield* ProcessedMempoolDB.moveFromMempool([LAST]);
+          const through = yield* L2PeerShareDB.catchUpMark;
+          expect(through).not.toBeNull();
+          const first = yield* L2PeerShareDB.pendingIdPage(through!, 1);
+          expect(first.ids).toEqual([PARENT]);
+
+          yield* ProcessedMempoolDB.moveFromMempool([PARENT, CHILD]);
+          expect(yield* L2PeerShareDB.catchUpMark).toBe(through);
+          const newer = Buffer.alloc(32, 0x44);
+          yield* sql`INSERT INTO mempool (tx_id, tx, time_stamp_tz)
+            VALUES (${newer}, ${newer}, TIMESTAMPTZ '2026-10-09T12:00:00.000686Z')`;
+          const rest = yield* L2PeerShareDB.pendingIdPage(
+            through!,
+            3,
+            first.nextCursor!,
+          );
+          expect(rest.ids).toEqual([CHILD, LAST]);
+          expect(rest.nextCursor).toBeNull();
+          const delta = yield* L2PeerShareDB.nativePendingAfter(through!, 3);
+          expect(delta.txs).toEqual([newer]);
+        }),
+      ),
+  );
+
   it.effect(
     "reads a batch in accept order, so a cut page holds a parent and not its child alone",
     () =>

@@ -6,6 +6,7 @@ import { SqlClient } from "@effect/sql";
 import { Effect } from "effect";
 
 import { Database } from "../services/database.js";
+import { type MempoolCursor, readPendingPage } from "./mempool.js";
 import { INCLUDED_BY, PENDING_TABLES } from "./mempoolInclusions.js";
 import { DatabaseError, sqlErrorToDatabaseError } from "./utils/common.js";
 import { byteaArray } from "./utils/statement-size.js";
@@ -42,28 +43,9 @@ export const nativePendingAfter = (
   }).pipe(sqlErrorToDatabaseError("mempool", "Failed to read native txs"));
 
 /**
- * Whether either pending table holds a pending row. Both are pruned once a
- * block's fold is final: an idle node's L1 advance costs this one bounded
- * read.
- */
-export const hasPending: Effect.Effect<boolean, DatabaseError, Database> =
-  Effect.gen(function* () {
-    const sql = yield* SqlClient.SqlClient;
-    const [first, second] = PENDING_TABLES;
-    const [row] = yield* sql<{ pending: boolean }>`
-      SELECT EXISTS (
-          SELECT 1 FROM ${sql(first)} WHERE ${sql(INCLUDED_BY)} IS NULL
-        ) OR EXISTS (
-          SELECT 1 FROM ${sql(second)} WHERE ${sql(INCLUDED_BY)} IS NULL
-        ) AS pending`;
-    return row?.pending === true;
-  }).pipe(sqlErrorToDatabaseError("mempool", "Failed to read pending"));
-
-/**
- * The accept sequence of the newest pending mempool row, else `null`. The
- * node accepts in one transaction at a time, in sequence order, so no row at
- * or below the mark appears later: a catch-up that offers every pending id
- * read after the mark covers it.
+ * Both tables use the same accept sequence, preserved on moves. Bound the
+ * inventory before the first network request so ongoing admissions cannot
+ * extend the walk. Later native arrivals go through the delta cursor.
  */
 export const catchUpMark: Effect.Effect<
   bigint | null,
@@ -71,30 +53,48 @@ export const catchUpMark: Effect.Effect<
   Database
 > = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
+  const [first, second] = PENDING_TABLES;
   const [row] = yield* sql<{ seq: string | null }>`
-    SELECT MAX(accept_seq) AS seq FROM mempool
-    WHERE ${sql(INCLUDED_BY)} IS NULL`;
+    SELECT greatest(
+      (SELECT max(accept_seq) FROM ${sql(first)} WHERE included_by IS NULL),
+      (SELECT max(accept_seq) FROM ${sql(second)} WHERE included_by IS NULL)
+    ) AS seq`;
   return row?.seq == null ? null : BigInt(row.seq);
 }).pipe(sqlErrorToDatabaseError("mempool", "Failed to read the mark"));
 
-/** Every pending tx id of either pending table, oldest first. */
-export const pendingIds: Effect.Effect<
-  readonly Buffer[],
-  DatabaseError,
-  Database
-> = Effect.gen(function* () {
+/** One repair page in the producer's order. Keep PostgreSQL timestamp
+ * precision across pages. No transaction stays open while a peer responds. */
+export const pendingIdPage = (
+  through: bigint,
+  limit: number,
+  after?: MempoolCursor,
+) =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    const [first, second] = PENDING_TABLES;
+    const { rows, nextCursor } = yield* readPendingPage(
+      sql,
+      sql`SELECT tx_id, time_stamp_tz::text AS stamp, accept_seq FROM (
+            SELECT tx_id, time_stamp_tz, accept_seq FROM ${sql(first)} WHERE included_by IS NULL
+            UNION ALL
+            SELECT tx_id, time_stamp_tz, accept_seq FROM ${sql(second)} WHERE included_by IS NULL
+          ) pending WHERE accept_seq <= ${through.toString()}::bigint`,
+      limit,
+      after,
+    );
+    return { ids: rows.map((row) => row.tx_id), nextCursor };
+  }).pipe(
+    sqlErrorToDatabaseError("mempool", "Failed to read pending inventory"),
+  );
+
+/** The shift-end receipt check needs one snapshot, in any order. */
+export const pendingIds = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
   const [first, second] = PENDING_TABLES;
   const rows = yield* sql<{ tx_id: Buffer }>`
-    SELECT pending.tx_id FROM (
-      SELECT ${sql(Tx.Columns.TX_ID)}, ${sql(Tx.Columns.TIMESTAMPTZ)}, accept_seq
-      FROM ${sql(first)} WHERE ${sql(INCLUDED_BY)} IS NULL
-      UNION ALL
-      SELECT ${sql(Tx.Columns.TX_ID)}, ${sql(Tx.Columns.TIMESTAMPTZ)}, accept_seq
-      FROM ${sql(second)} WHERE ${sql(INCLUDED_BY)} IS NULL
-    ) AS pending
-    ORDER BY pending.${sql(Tx.Columns.TIMESTAMPTZ)} ASC,
-      pending.accept_seq ASC, pending.tx_id ASC`;
+    SELECT tx_id FROM ${sql(first)} WHERE included_by IS NULL
+    UNION ALL
+    SELECT tx_id FROM ${sql(second)} WHERE included_by IS NULL`;
   return rows.map((row) => row.tx_id);
 }).pipe(sqlErrorToDatabaseError("mempool", "Failed to read pending ids"));
 

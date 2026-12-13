@@ -8,6 +8,7 @@ import {
   isReplayLocalFault,
   locally,
   replayBlockEvents,
+  yieldToEventLoop,
 } from "@al-ft/midgard-fault-proofs/block-replay";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKDa from "@al-ft/midgard-sdk/da";
@@ -193,20 +194,43 @@ class LocalFailure {
  * section has no root, which is the block's fault. Keys compare as the
  * root computation reads them. */
 const repeatedKeySection = (view: SDKDa.DaBlockView) =>
-  (
-    [
+  Effect.gen(function* () {
+    for (const [section, entries] of [
       ["withdrawals", view.withdrawals],
       ["forced_transactions", view.forced_transactions],
       ["transactions", view.transactions],
       ["deposits", view.deposits],
       ["transition_trace", view.transition_trace],
       ["event_to_step", view.event_to_step],
-    ] as const
-  ).find(
-    ([, entries]) =>
-      new Set(entries.map(([key]) => Buffer.from(key, "hex").toString("hex")))
-        .size !== entries.length,
-  )?.[0];
+    ] as const) {
+      // Decoded views are sorted by lower-case hex, so equal keys are
+      // adjacent. Avoid a block-sized set and yield periodically to peers.
+      let previous: string | undefined;
+      for (let i = 0; i < entries.length; i++) {
+        if (i > 0 && i % 8192 === 0) yield* yieldToEventLoop;
+        const [key] = entries[i]!;
+        if (key === previous) return section;
+        if (
+          (previous !== undefined && key < previous) ||
+          key.length % 2 !== 0 ||
+          /[^0-9a-f]/.test(key)
+        ) {
+          // A caller-supplied view can use other spellings or ordering.
+          // Compare bytes across the entire section in that case.
+          const seen = new Set<string>();
+          for (const [raw] of entries) {
+            const hex = Buffer.from(raw, "hex").toString("hex");
+            if (seen.has(hex)) return section;
+            seen.add(hex);
+            if (seen.size % 8192 === 0) yield* yieldToEventLoop;
+          }
+          break;
+        }
+        previous = key;
+      }
+    }
+    return undefined;
+  });
 
 const passThrough = <A>(effect: Effect.Effect<A, unknown>) =>
   Effect.mapError(effect, (cause) => new CallbackFailure(cause));
@@ -311,7 +335,7 @@ export const verifyAndImportBlock = (
       );
     // Roots the payload's own entries cannot form (a key named twice) are
     // its fault; once its keys are distinct, a failure is this node's.
-    const repeated = repeatedKeySection(view);
+    const repeated = yield* repeatedKeySection(view);
     if (repeated !== undefined)
       return yield* fail(
         "invalid",

@@ -10,6 +10,8 @@ import {
   decodeImportCheck,
   rebuildAndEvaluate,
 } from "../src/import-check/rebuild.js";
+import { fixture } from "./foreign-block-import.fixture.js";
+import { verdict } from "./helpers/foreign-block.js";
 import { ledgerOf } from "./helpers/ledger-of.js";
 import {
   committedBlock,
@@ -49,6 +51,40 @@ const references = referenced.map((entry) => entry.outRef);
 const UNITS = 16;
 
 describe("foreign import and import checks keep the event loop turning", () => {
+  it("services I/O while looking for duplicate keys across a large payload", async () => {
+    const payload = await fixture();
+    const transactions = Array.from(
+      { length: 32_768 },
+      (_, index): [string, string] => [
+        index.toString(16).padStart(64, "0"),
+        "",
+      ],
+    );
+    // An alternate spelling of the first key with a hex letter.
+    transactions.push([transactions[10]![0].toUpperCase(), ""]);
+    let serviced = false;
+    const result = await verdict({
+      ...payload,
+      view: {
+        ...payload.view,
+        get transactions() {
+          setImmediate(() => {
+            serviced = true;
+          });
+          return transactions;
+        },
+      },
+    });
+    expect(result).toMatchObject({
+      _tag: "Left",
+      left: {
+        reason: "invalid",
+        detail: "foreign DA payload names a transactions key twice",
+      },
+    });
+    expect(serviced).toBe(true);
+  });
+
   it("yields during the verdict fold when an 8 ms slice is spent", async () => {
     const spent = funded(0x10, UNITS);
     const block = await committedBlock(
@@ -68,7 +104,8 @@ describe("foreign import and import checks keep the event loop turning", () => {
     );
     // Advance the observed clock only when the operator handles a verdict.
     // Waiting for Rust or reading the ledger gives no credit for this loop.
-    let now = performance.now();
+    // Integer ticks keep two 4 ms advances exactly at the 8 ms boundary.
+    let now = 0;
     const clock = vi.spyOn(performance, "now").mockImplementation(() => now);
     let burst = 0,
       longest = 0,

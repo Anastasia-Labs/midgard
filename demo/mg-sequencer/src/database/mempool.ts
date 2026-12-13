@@ -1,4 +1,5 @@
 import { SqlClient } from "@effect/sql";
+import type { Fragment } from "@effect/sql/Statement";
 import { Effect } from "effect";
 
 import { Database } from "../services/database.js";
@@ -22,23 +23,22 @@ export const compactLedgerEffects = (
   readonly produced: readonly Ledger.Entry[];
   readonly spent: readonly Buffer[];
 } => {
-  const produced = processedTxs.flatMap((tx) => tx.produced);
-  const producedHexes = produced.map((entry) =>
-    entry[Ledger.Columns.OUTREF].toString("hex"),
-  );
-  const producedOutRefs = new Set(producedHexes);
-  const spentByOutRef = new Map<string, Buffer>();
+  // Index spends once. A matching output was spent inside this batch and
+  // belongs in its per-tx delta only. Keep external spends in encounter order.
+  const spends = new Map<string, Buffer | null>();
   for (const tx of processedTxs)
-    for (const spent of tx.spent)
-      spentByOutRef.set(spent.toString("hex"), spent);
-  return {
-    produced: produced.filter(
-      (_, index) => !spentByOutRef.has(producedHexes[index]!),
-    ),
-    spent: [...spentByOutRef].flatMap(([hex, spent]) =>
-      producedOutRefs.has(hex) ? [] : [spent],
-    ),
-  };
+    for (const input of tx.spent) spends.set(input.toString("hex"), input);
+  const produced: Ledger.Entry[] = [];
+  for (const tx of processedTxs) {
+    for (const output of tx.produced) {
+      const ref = output[Ledger.Columns.OUTREF].toString("hex");
+      if (spends.has(ref)) spends.set(ref, null);
+      else produced.push(output);
+    }
+  }
+  const spent: Buffer[] = [];
+  for (const input of spends.values()) if (input !== null) spent.push(input);
+  return { produced, spent };
 };
 
 /**
@@ -68,6 +68,39 @@ export type MempoolPage = {
   readonly nextCursor: MempoolCursor | null;
 };
 
+/** Both the producer and peer repair walk the same parent-first order.
+ * The selection supplies pending rows with tx_id, stamp and accept_seq.
+ * Bind the cursor as text so the driver never rounds it to a JS Date. */
+export const readPendingPage = <Row extends { tx_id: Buffer }>(
+  sql: SqlClient.SqlClient,
+  selection: Fragment,
+  limit: number,
+  after?: MempoolCursor,
+) =>
+  Effect.gen(function* () {
+    const pageSize = Math.max(1, Math.floor(limit));
+    const rows = yield* sql<Row & { stamp: string; accept_seq: string }>`
+      ${selection}
+      ${
+        after === undefined
+          ? sql``
+          : sql`AND (time_stamp_tz, accept_seq, tx_id) >
+        (${after.timeStampTz}::text::timestamptz, ${after.acceptSeq}::bigint, ${after.txId}::bytea)`
+      }
+      ORDER BY time_stamp_tz, accept_seq, tx_id
+      LIMIT ${pageSize}`;
+    const last = rows.at(-1);
+    const nextCursor =
+      rows.length === pageSize && last !== undefined
+        ? {
+            timeStampTz: last.stamp,
+            acceptSeq: String(last.accept_seq),
+            txId: last.tx_id,
+          }
+        : null;
+    return { rows, nextCursor };
+  });
+
 /**
  * A page of pending mempool rows in accept order: the time stamp (each
  * accepted batch's insert time), then `accept_seq`, then the tx id. A
@@ -89,44 +122,20 @@ export const retrievePage = ({
   Effect.gen(function* () {
     yield* Effect.logDebug(`${tableName} db: attempt to retrieve page`);
     const sql = yield* SqlClient.SqlClient;
-    const pageLimit = Math.max(1, Math.floor(limit));
-    // Bind as text too. The driver rounds timestamptz parameters to a JS Date.
-    const afterTime = after?.timeStampTz ?? null;
-    const afterSeq = after?.acceptSeq ?? null;
-    const afterTxId = after?.txId ?? null;
-    const upperTime = upTo ?? null;
-    const rows = yield* sql<
-      Tx.EntryNoTimeStamp & { stamp: string; accept_seq: string }
-    >`
-      SELECT ${sql(Tx.Columns.TX_ID)}, ${sql(Tx.Columns.TX)},
-        ${sql(Tx.Columns.TIMESTAMPTZ)}::text AS stamp, accept_seq
-      FROM ${sql(tableName)}
-      WHERE ${sql(MempoolInclusionsDB.INCLUDED_BY)} IS NULL
-        AND (${upperTime}::timestamptz IS NULL
-          OR ${sql(Tx.Columns.TIMESTAMPTZ)} <= ${upperTime}::timestamptz)
-        AND (${afterTime}::text IS NULL
-          OR (${sql(Tx.Columns.TIMESTAMPTZ)}, accept_seq, ${sql(Tx.Columns.TX_ID)}) >
-            (${afterTime}::text::timestamptz, ${afterSeq}::bigint, ${afterTxId}::bytea))
-      ORDER BY ${sql(Tx.Columns.TIMESTAMPTZ)} ASC, accept_seq ASC,
-        ${sql(Tx.Columns.TX_ID)} ASC
-      LIMIT ${pageLimit}`;
+    const { rows, nextCursor } = yield* readPendingPage<Tx.EntryNoTimeStamp>(
+      sql,
+      sql`SELECT tx_id, tx, time_stamp_tz::text AS stamp, accept_seq
+          FROM mempool WHERE included_by IS NULL
+          ${upTo === undefined ? sql`` : sql`AND time_stamp_tz <= ${upTo}::timestamptz`}`,
+      limit,
+      after,
+    );
     const entries: readonly Tx.EntryWithTimeStamp[] = rows.map((row) => ({
       [Tx.Columns.TX_ID]: row[Tx.Columns.TX_ID],
       [Tx.Columns.TX]: row[Tx.Columns.TX],
       [Tx.Columns.TIMESTAMPTZ]: new Date(row.stamp),
     }));
-    const last = rows.at(-1);
-    return {
-      entries,
-      nextCursor:
-        rows.length === pageLimit && last !== undefined
-          ? {
-              timeStampTz: last.stamp,
-              acceptSeq: String(last.accept_seq),
-              txId: last[Tx.Columns.TX_ID],
-            }
-          : null,
-    };
+    return { entries, nextCursor };
   }).pipe(
     Effect.withLogSpan(`retrievePage ${tableName}`),
     Effect.tapErrorTag("SqlError", (e) =>
