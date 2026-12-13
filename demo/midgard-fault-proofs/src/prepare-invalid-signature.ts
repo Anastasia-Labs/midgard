@@ -275,7 +275,7 @@ export const prepareInvalidSignatureFromTransactions = async ({
   const nativeTrie = await buildTrieView(
     decoded.map(transactionSourceTrieItem),
   );
-  const proofCbor = requireProof(
+  const proofCbor = await requireProof(
     nativeTrie,
     transactionSourceTrieItem(selected.material).key,
     "invalid-signature tx",

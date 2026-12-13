@@ -15,7 +15,6 @@ export {
   type PreparedDoubleSpendOutput,
   type PreparedDoubleSpendTx,
   type PreparedTxInclusionJson,
-  type TrieView,
 } from "./prepare-double-spend.encode-l2-transaction-source-value.js";
 export {
   prepareDoubleSpendFromTransactions,

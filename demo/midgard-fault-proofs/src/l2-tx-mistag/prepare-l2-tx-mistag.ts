@@ -123,7 +123,7 @@ export const prepareL2TxMistagFromTransactions = async ({
       `Reconstructed counted transactions root ${committedTransactionsRoot} does not match ${normalizedExpectedRoot}.`,
     );
   }
-  const txMembershipProofCbor = requireProof(
+  const txMembershipProofCbor = await requireProof(
     trie,
     transactionSourceTrieItem(selected).key,
     "l2-tx-mistag tx",

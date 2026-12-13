@@ -119,7 +119,7 @@ export const admitMissingSignatureArtifact = async (
     nativeTxCompactCbor: selected.nativeCompactCbor,
     l2TransactionSourceCbor: selected.l2TransactionSourceCbor,
     transactionsPhasRoot: trie.root,
-    txMembershipProofCbor: requireProof(
+    txMembershipProofCbor: await requireProof(
       trie,
       transactionSourceTrieItem(selected).key,
       "missing-signature transaction",

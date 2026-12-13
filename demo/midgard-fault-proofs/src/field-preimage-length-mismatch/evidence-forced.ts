@@ -144,7 +144,7 @@ export const forcedFieldPreimageLengthRawFinding = async ({
           key,
           value,
           proof: Data.from(
-            requireProof(
+            await requireProof(
               trie,
               Buffer.from(keyCbor, "hex"),
               "forced length mismatch",

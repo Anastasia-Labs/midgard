@@ -154,7 +154,7 @@ export const prepareInvalidRangeFromTransactions = async ({
   const nativeTrie = await buildTrieView(
     decoded.map(transactionSourceTrieItem),
   );
-  const proofCbor = requireProof(
+  const proofCbor = await requireProof(
     nativeTrie,
     transactionSourceTrieItem(selected.tx).key,
     "invalid-range tx",

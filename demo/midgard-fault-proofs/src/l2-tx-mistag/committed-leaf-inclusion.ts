@@ -80,7 +80,7 @@ export const l2TxMistagInclusionFromCommittedLeaves = async ({
     nativeTxId,
     nativeTxCompactCbor: source.source.compact_cbor,
     l2TransactionSourceCbor,
-    txMembershipProofCbor: requireProof(
+    txMembershipProofCbor: await requireProof(
       trie,
       Buffer.from(nativeTxId, "hex"),
       "l2-tx-mistag tx",

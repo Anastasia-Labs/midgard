@@ -144,7 +144,7 @@ export const prepareInputSetUniquenessArtifact = async ({
       nativeTxCompactCbor: tx.nativeCompactCbor,
       l2TransactionSourceCbor: tx.l2TransactionSourceCbor,
       transactionsPhasRoot: trie.root,
-      txMembershipProofCbor: requireProof(
+      txMembershipProofCbor: await requireProof(
         trie,
         transactionSourceTrieItem(tx).key,
         "input-set-uniqueness transaction",

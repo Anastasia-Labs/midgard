@@ -6,9 +6,8 @@ import {
   midgardNativeTxFieldPreimages,
   validateMidgardNativeTxCanonical,
 } from "@al-ft/midgard-core/codec";
-import { normalizeHex } from "@al-ft/midgard-core/hex";
 import * as SDK from "@al-ft/midgard-sdk/core";
-import * as SDKDa from "@al-ft/midgard-sdk/da";
+import type * as SDKDa from "@al-ft/midgard-sdk/da";
 import * as SDKFraudProof from "@al-ft/midgard-sdk/fraud-proof";
 
 import { transitionTraceError } from "./errors.js";
@@ -18,28 +17,8 @@ import {
   decodeData,
   type DecodedRootEntry,
   type DecodedTransactionEntry,
-  entryBuffer,
-  validatePayloadEntryArray,
 } from "./reconstruct.transition-trace-reconstruction.js";
 import type { TransactionOpening } from "./transaction-opening.js";
-
-/** Every list of the view has well-formed hex entries, sorted by unique key. */
-export const validateViewEntries = (view: SDKDa.DaBlockView): void => {
-  validatePayloadEntryArray("withdrawals", view.withdrawals);
-  validatePayloadEntryArray("forced_transactions", view.forced_transactions);
-  validatePayloadEntryArray("transactions", view.transactions);
-  validatePayloadEntryArray("deposits", view.deposits);
-  validatePayloadEntryArray("transition_trace", view.transition_trace);
-  validatePayloadEntryArray("event_to_step", view.event_to_step);
-  validatePayloadEntryArray(
-    "transaction_preimages",
-    view.transaction_preimages,
-  );
-  validatePayloadEntryArray(
-    "forced_transaction_preimages",
-    view.forced_transaction_preimages,
-  );
-};
 
 /** The trace's keys must be exactly 0..n-1 for its n members. */
 export const validateDenseTransitionTrace = (
@@ -71,14 +50,14 @@ export const validateDenseTransitionTrace = (
   // Distinct keys in [0, n) exhaust the range once all n entries pass.
 };
 
-// buildCountedRoot canonicalizes and copies the entries for the trie.
+// The SDK projects immutable hex pairs from bytes. PHAS rejects duplicate
+// keys before typed decoding, which still checks the exact schema encoding.
 export const rawEntries = (
-  fieldName: string,
   entries: readonly SDKDa.DaPayloadEntry[],
 ): readonly KeyValuePhasEntry[] =>
-  entries.map(([key, value], index) => ({
-    key: entryBuffer(key, `${fieldName}[${index.toString()}].key`),
-    value: entryBuffer(value, `${fieldName}[${index.toString()}].value`),
+  entries.map(([key, value]) => ({
+    key: Buffer.from(key, "hex"),
+    value: Buffer.from(value, "hex"),
   }));
 
 export const decodeTypedEntries = async <K, V>({
@@ -101,8 +80,6 @@ export const decodeTypedEntries = async <K, V>({
       await setImmediate();
       lastYieldMs = performance.now();
     }
-    const keyBytes = entryBuffer(keyHex, `${fieldName}[${index}].key`);
-    const valueBytes = entryBuffer(valueHex, `${fieldName}[${index}].value`);
     decoded.push({
       key: decodeData<K>(keyHex, keySchema, `${fieldName}[${index}].key`),
       value: decodeData<V>(
@@ -111,8 +88,8 @@ export const decodeTypedEntries = async <K, V>({
         `${fieldName}[${index}].value`,
         valueEncoder,
       ),
-      keyBytes,
-      valueBytes,
+      keyBytes: Buffer.from(keyHex, "hex"),
+      valueBytes: Buffer.from(valueHex, "hex"),
     });
   }
   return decoded;
@@ -120,12 +97,9 @@ export const decodeTypedEntries = async <K, V>({
 
 export const decodeTransactions = async (
   {
-    entries,
-    preimages,
-  }: {
-    readonly entries: readonly SDKDa.DaPayloadEntry[];
-    readonly preimages: readonly SDKDa.DaPayloadEntry[];
-  },
+    transactions: entries,
+    transaction_preimages: preimages,
+  }: SDKDa.DaBlockView,
   opening?: TransactionOpening,
 ): Promise<readonly DecodedTransactionEntry[]> => {
   const decoded: DecodedTransactionEntry[] = [];
@@ -135,15 +109,8 @@ export const decodeTransactions = async (
       await setImmediate();
       lastYieldMs = performance.now();
     }
-    const txId = normalizeHex(keyHex, {
-      fieldName: `transactions[${index.toString()}].key`,
-      byteLength: 32,
-      trim: false,
-    });
-    const valueBytes = entryBuffer(
-      valueHex,
-      `transactions[${index.toString()}].value`,
-    );
+    const txId = keyHex;
+    const valueBytes = Buffer.from(valueHex, "hex");
     // This exact immutable leaf was encoded by encodeL2TransactionSource
     // from the projection. There is no independently supplied Data to parse.
     const raw = opening?.material.get(entries[index]!);
@@ -164,10 +131,7 @@ export const decodeTransactions = async (
           `transactions[${index.toString()}].value`,
         );
     // Both lists are projected and sorted together from each [0, tx].
-    const fullTransactionCbor = entryBuffer(
-      preimages[index]![1],
-      `transaction_preimages[${index.toString()}].value`,
-    );
+    const fullTransactionCbor = Buffer.from(preimages[index]![1], "hex");
     // Preserve the first provable field defect before strict decoding.
     const full =
       raw?.canonical ??

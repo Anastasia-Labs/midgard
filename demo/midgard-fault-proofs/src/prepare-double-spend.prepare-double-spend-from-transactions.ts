@@ -138,12 +138,12 @@ export const prepareDoubleSpendFromTransactions = async ({
   const sourceTrie = await buildTrieView(
     decoded.map(transactionSourceTrieItem),
   );
-  const tx1Proof = requireProof(
+  const tx1Proof = await requireProof(
     sourceTrie,
     transactionSourceTrieItem(pair.tx1).key,
     "tx1",
   );
-  const tx2Proof = requireProof(
+  const tx2Proof = await requireProof(
     sourceTrie,
     transactionSourceTrieItem(pair.tx2).key,
     "tx2",

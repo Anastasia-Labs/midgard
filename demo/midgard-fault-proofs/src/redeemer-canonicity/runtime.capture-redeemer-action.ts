@@ -186,7 +186,7 @@ export const prepareRedeemerCanonicityWorkflowArtifact = async (
               material.proofSource.compactCbor.toString("hex"),
             l2TransactionSourceCbor: accepted.l2TransactionSourceCbor,
             transactionsPhasRoot: trie!.root,
-            txMembershipProofCbor: requireProof(
+            txMembershipProofCbor: await requireProof(
               trie!,
               Buffer.from(accepted.nodeTxId, "hex"),
               "redeemer-canonicity transaction",

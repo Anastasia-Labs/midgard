@@ -130,11 +130,7 @@ export const sdkProofFromCbor = (proofCbor: Uint8Array): SDK.Proof => {
   }
 };
 
-export const keyValuePhasProofCbor = async (
-  root: KeyValuePhasRoot,
-  key: Buffer,
-  value: Buffer,
-): Promise<Buffer> => {
+const proveMember = async (root: KeyValuePhasRoot, key: Buffer) => {
   if (root.entries.length === 0) {
     throw transitionTraceError(
       "missingWitnessData",
@@ -150,6 +146,29 @@ export const keyValuePhasProofCbor = async (
       `Generated PHAS membership proof does not open committed root: expected=${root.root},actual=${verifiedRoot}`,
     );
   }
+  return proof;
+};
+
+// Evidence builders already have a committed leaf. Open only the disputed
+// key, using the same trie that supplied the root. prove() rejects absence.
+export const requireProof = async (
+  root: KeyValuePhasRoot,
+  key: Buffer,
+  label: string,
+): Promise<string> => {
+  try {
+    return (await proveMember(root, key)).toCBOR().toString("hex");
+  } catch (cause) {
+    throw new Error(`Cannot open ${label} membership proof.`, { cause });
+  }
+};
+
+export const keyValuePhasProofCbor = async (
+  root: KeyValuePhasRoot,
+  key: Buffer,
+  value: Buffer,
+): Promise<Buffer> => {
+  const proof = await proveMember(root, key);
   // Check the requested value against this authenticated path. Searching
   // every entry per opening makes replay quadratic in the block size.
   proof.setValue(value);

@@ -264,13 +264,15 @@ describe("da-hash-preimage proof plan", () => {
       payloadEnvelopeCbor: fixture.payloadEnvelopeCbor,
       daProvenance: DA_PROVENANCE,
     });
-    expect(evidence.entries[0][1]).toBe(tx.sourceValueBytes.toString("hex"));
+    expect(evidence.view.transactions[0][1]).toBe(
+      tx.sourceValueBytes.toString("hex"),
+    );
     await expect(
       prepareDaHashPreimageFromCommittedLeaves({
         headerHash: evidence.headerHash,
         committedTransactionsRoot: evidence.committedTransactionsRoot,
         l2TransactionCount: evidence.l2TransactionCount,
-        entries: evidence.entries,
+        entries: evidence.view.transactions,
       }),
     ).rejects.toMatchObject({ code: "no_violating_leaf" });
   });
@@ -314,7 +316,7 @@ describe("da-hash-preimage evidence admission", () => {
         headerHash: evidence.headerHash,
         committedTransactionsRoot: evidence.committedTransactionsRoot,
         l2TransactionCount: evidence.l2TransactionCount,
-        entries: evidence.entries,
+        entries: evidence.view.transactions,
       }),
     ).rejects.toMatchObject({ code: "transactions_root_mismatch" });
   });

@@ -28,6 +28,7 @@ type RetainTransaction = Parameters<typeof transactionLeafForEvidence>[1];
 
 type DecodedBlock = {
   readonly snapshot: Buffer;
+  payloadSha256?: string;
   readonly view: Promise<DaBlockView>;
 };
 
@@ -108,10 +109,9 @@ export const decodeDaBlockView = (
 ): Promise<DaBlockView> => read(bytes, retain).view;
 
 /** Name the exact concatenated blobs checked against the DA commitment. */
-export const daBlockPayloadSha256 = async (
-  bytes: Uint8Array,
-): Promise<string> => {
+export const decodeDaBlockWithHash = async (bytes: Uint8Array) => {
   const block = read(bytes);
-  await block.view;
-  return computeDaSha256Hash(block.snapshot).toString("hex");
+  const view = await block.view;
+  block.payloadSha256 ??= computeDaSha256Hash(block.snapshot).toString("hex");
+  return { view, payloadSha256: block.payloadSha256 };
 };

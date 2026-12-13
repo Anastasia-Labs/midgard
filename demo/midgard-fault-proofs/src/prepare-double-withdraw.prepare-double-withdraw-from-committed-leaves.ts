@@ -5,10 +5,7 @@ import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKFraudProof from "@al-ft/midgard-sdk/fraud-proof";
 
 import { stringifyJson } from "./json-file.js";
-import {
-  buildTrieView,
-  requireProof,
-} from "./prepare-double-spend.resolve-double-spend-pair.js";
+import { requireProof } from "./prepare-double-spend.resolve-double-spend-pair.js";
 import {
   decodeLeaf,
   DOUBLE_WITHDRAW_EVIDENCE_SCHEMA_VERSION,
@@ -73,15 +70,14 @@ export const prepareDoubleWithdrawFromCommittedLeaves = async ({
     ...(firstWithdrawalIdCbor === undefined ? {} : { firstWithdrawalIdCbor }),
     ...(secondWithdrawalIdCbor === undefined ? {} : { secondWithdrawalIdCbor }),
   });
-  const trie = await buildTrieView(entriesBytes);
-  const inclusion = (
+  const inclusion = async (
     leaf: DoubleWithdrawCommittedLeaf,
-  ): PreparedDoubleWithdrawInclusion => ({
+  ): Promise<PreparedDoubleWithdrawInclusion> => ({
     withdrawalIdCbor: leaf.withdrawalIdCbor,
     withdrawalInfoCbor: leaf.withdrawalInfoCbor,
     withdrawalsPhasRoot: phas.root,
-    withdrawalMembershipProofCbor: requireProof(
-      trie,
+    withdrawalMembershipProofCbor: await requireProof(
+      phas,
       Buffer.from(leaf.withdrawalIdCbor, "hex"),
       `double-withdraw leaf ${leaf.index.toString()}`,
     ),
@@ -96,8 +92,8 @@ export const prepareDoubleWithdrawFromCommittedLeaves = async ({
     leaves,
     firstLeaf,
     secondLeaf,
-    firstInclusion: inclusion(firstLeaf),
-    secondInclusion: inclusion(secondLeaf),
+    firstInclusion: await inclusion(firstLeaf),
+    secondInclusion: await inclusion(secondLeaf),
     step02State: SDKFraudProof.doubleWithdrawStep02State({
       challengedHeaderHash: normalizedHeaderHash,
       committedWithdrawal: {

@@ -3,7 +3,6 @@ import {
   type MidgardNativeTxFaultEvidenceMaterial,
 } from "@al-ft/midgard-core/codec";
 import * as SDK from "@al-ft/midgard-sdk/core";
-import * as SDKDa from "@al-ft/midgard-sdk/da";
 import * as SDKFraudProof from "@al-ft/midgard-sdk/fraud-proof";
 import { Data } from "@lucid-evolution/lucid";
 
@@ -11,14 +10,12 @@ import {
   type DaHashPreimageBlockEvidence,
   daHashPreimageBlockEvidenceFromVerifiedPayload,
 } from "../prepare-da-hash-preimage.js";
-import {
-  buildTrieView,
-  requireProof,
-} from "../prepare-double-spend.resolve-double-spend-pair.js";
+import { requireProof } from "../prepare-double-spend.resolve-double-spend-pair.js";
 import {
   commitCountedRoot,
   keyValuePhasRootWithCount,
 } from "../transition-trace/phas.js";
+import { rawEntries } from "../transition-trace/reconstruct.decode-transactions.js";
 import { isCommittedInvalidNormalLeaf } from "./committed-normal-leaf-validity.js";
 
 export const CANONICAL_DECODABILITY_RAW_EVIDENCE =
@@ -134,13 +131,8 @@ export const canonicalDecodabilityRawBlockEvidenceFromVerifiedPayload = async ({
       ? {}
       : { minimumConfirmationDepth }),
   });
-  const view = await SDKDa.decodeDaBlockView(payloadEnvelopeCbor);
-
-  const entries = raw.entries.map(([key, value]) => ({
-    key: Buffer.from(key, "hex"),
-    value: Buffer.from(value, "hex"),
-  }));
-  const phas = await keyValuePhasRootWithCount(entries);
+  const { view } = raw;
+  const phas = await keyValuePhasRootWithCount(rawEntries(view.transactions));
   const countedRoot = await commitCountedRoot({
     domain: SDK.ROOT_DOMAINS.transactionsV1,
     phasRoot: phas.root,
@@ -155,22 +147,6 @@ export const canonicalDecodabilityRawBlockEvidenceFromVerifiedPayload = async ({
     );
   }
 
-  const preimages = new Map(
-    view.transaction_preimages.map(([key, value], index) => {
-      if (!/^[0-9a-f]{64}$/u.test(key) || !/^(?:[0-9a-f]{2})+$/u.test(value)) {
-        throw new Error(
-          `canonical-decodability transaction_preimages[${index.toString()}] is malformed`,
-        );
-      }
-      return [key, value] as const;
-    }),
-  );
-  if (preimages.size !== view.transaction_preimages.length) {
-    throw new Error(
-      "canonical-decodability transaction preimages contain duplicate keys",
-    );
-  }
-
   const transactions: AuthenticatedCanonicalDecodabilityTransaction[] = [];
   let selected:
     | Omit<
@@ -178,13 +154,8 @@ export const canonicalDecodabilityRawBlockEvidenceFromVerifiedPayload = async ({
         "txMembershipProofCbor"
       >
     | undefined;
-  for (const [index, [key, sourceCbor]] of raw.entries.entries()) {
-    const fullCbor = preimages.get(key);
-    if (fullCbor === undefined) {
-      throw new Error(
-        `canonical-decodability transaction preimage is missing ${key}`,
-      );
-    }
+  for (const [index, [key, sourceCbor]] of view.transactions.entries()) {
+    const fullCbor = view.transaction_preimages[index]![1];
     const source = decodeSource(sourceCbor, index);
     const material = deriveMidgardNativeTxFaultEvidenceMaterial(
       Buffer.from(fullCbor, "hex"),
@@ -236,17 +207,11 @@ export const canonicalDecodabilityRawBlockEvidenceFromVerifiedPayload = async ({
       }
     }
   }
-  if (preimages.size !== transactions.length) {
-    throw new Error(
-      "canonical-decodability transaction preimages contain uncommitted keys",
-    );
-  }
   if (selected === undefined) {
     throw new Error(
       "canonical-decodability raw route found no committed field-envelope violation on a code-0 leaf",
     );
   }
-  const trie = await buildTrieView(entries);
   return Object.freeze({
     schemaVersion: CANONICAL_DECODABILITY_RAW_EVIDENCE,
     grade: raw.grade,
@@ -261,8 +226,8 @@ export const canonicalDecodabilityRawBlockEvidenceFromVerifiedPayload = async ({
     transactions: Object.freeze(transactions),
     selected: Object.freeze({
       ...selected,
-      txMembershipProofCbor: requireProof(
-        trie,
+      txMembershipProofCbor: await requireProof(
+        phas,
         Buffer.from(selected.nodeTxId, "hex"),
         "canonical-decodability transaction",
       ),

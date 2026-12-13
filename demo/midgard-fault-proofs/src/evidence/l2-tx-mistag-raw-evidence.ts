@@ -5,7 +5,7 @@
  * leaf committed with a non-zero validity code.
  */
 import * as SDK from "@al-ft/midgard-sdk/core";
-import * as SDKDa from "@al-ft/midgard-sdk/da";
+import type * as SDKDa from "@al-ft/midgard-sdk/da";
 import type * as SDKFraudProof from "@al-ft/midgard-sdk/fraud-proof";
 import { Data } from "@lucid-evolution/lucid";
 
@@ -109,8 +109,8 @@ export const rawNormalLeavesFromVerifiedPayload = async ({
       ? {}
       : { minimumConfirmationDepth }),
   });
-  const view = await SDKDa.decodeDaBlockView(payloadEnvelopeCbor);
-  const fingerprints = raw.entries.map(([txId]) =>
+  const { view } = raw;
+  const fingerprints = view.transactions.map(([txId]) =>
     eventKeyFingerprint({ L2TransactionEventKey: { tx_id: txId } }),
   );
   const orders = eventOrdersOver(await decodedTrace(view), fingerprints);
@@ -123,7 +123,7 @@ export const rawNormalLeavesFromVerifiedPayload = async ({
     return order;
   };
   let earliest: number | undefined;
-  for (const [index, [, valueCbor]] of raw.entries.entries()) {
+  for (const [index, [, valueCbor]] of view.transactions.entries()) {
     const source = committedSource(valueCbor);
     if (source === undefined || !isCommittedInvalidNormalLeaf(source)) continue;
     if (earliest === undefined || orderOf(index) < orderOf(earliest))
@@ -132,7 +132,7 @@ export const rawNormalLeavesFromVerifiedPayload = async ({
   if (earliest === undefined)
     return Object.freeze({ orderOf, mistag: undefined });
   const selected = await l2TxMistagInclusionFromCommittedLeaves({
-    entries: raw.entries,
+    entries: view.transactions,
     transactionIndex: earliest,
     committedTransactionsRoot: raw.committedTransactionsRoot,
     l2TransactionCount: raw.l2TransactionCount,

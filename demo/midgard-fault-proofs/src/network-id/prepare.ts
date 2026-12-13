@@ -92,7 +92,7 @@ export const prepareNetworkIdFromCanonicalEvidence = async ({
     expectedTransactionsRoot: admitted.expectedTransactionsRoot,
     count: BigInt(decoded.length),
   });
-  const proofCbor = requireProof(
+  const proofCbor = await requireProof(
     nativeTrie,
     transactionSourceTrieItem(selected.tx).key,
     "network-id transaction",

@@ -91,7 +91,7 @@ export const deriveOutputReferenceScriptDecodingAuthenticatedSource = async ({
         nativeTxCompactCbor: selected.nativeCompactCbor,
         l2TransactionSourceCbor: selected.l2TransactionSourceCbor,
         transactionsPhasRoot: trie.root,
-        txMembershipProofCbor: requireProof(
+        txMembershipProofCbor: await requireProof(
           trie,
           Buffer.from(selected.nodeTxId, "hex"),
           "outputReferenceScriptDecoding accepted transaction",

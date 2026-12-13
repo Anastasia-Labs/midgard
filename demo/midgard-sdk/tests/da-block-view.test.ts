@@ -12,10 +12,10 @@ import { encodeDaBlockBytes } from "@al-ft/midgard-core/da-blob";
 import { describe, expect, it } from "vitest";
 
 import {
-  daBlockPayloadSha256,
   type DaPayloadEntry,
   decodeCanonicalTransactionLeaf,
   decodeDaBlockView,
+  decodeDaBlockWithHash,
   encodeTransactionRootValue,
   encodeValidatedTransactionRootValue,
   transactionLeafForEvidence,
@@ -129,7 +129,7 @@ describe("decodeDaBlockView", () => {
 
     const reused = Buffer.alloc(bytes.length);
     await expect(decodeDaBlockView(reused)).rejects.toThrow();
-    await expect(daBlockPayloadSha256(reused)).rejects.toThrow();
+    await expect(decodeDaBlockWithHash(reused)).rejects.toThrow();
     bytes.copy(reused);
     expect(await decodeDaBlockView(reused)).toStrictEqual(
       await decodeDaBlockView(bytes),
@@ -140,15 +140,17 @@ describe("decodeDaBlockView", () => {
     const bytes = await blockBytes();
     const original = Buffer.from(bytes);
     const pendingView = decodeDaBlockView(bytes);
-    const pendingHash = daBlockPayloadSha256(bytes);
+    const pendingBlock = decodeDaBlockWithHash(bytes);
     bytes.fill(0);
     const view = await pendingView;
     expect(view).toStrictEqual(await decodeDaBlockView(original));
-    expect(await pendingHash).toBe(
+    const block = await pendingBlock;
+    expect(block.view).toBe(view);
+    expect(block.payloadSha256).toBe(
       createHash("sha256").update(original).digest("hex"),
     );
     await expect(decodeDaBlockView(bytes)).rejects.toThrow();
-    await expect(daBlockPayloadSha256(bytes)).rejects.toThrow();
+    await expect(decodeDaBlockWithHash(bytes)).rejects.toThrow();
 
     const entry = view.transactions[0]!;
     expect(() => {
@@ -156,13 +158,5 @@ describe("decodeDaBlockView", () => {
     }).toThrow();
     expect(() => Object.assign(view.transactions, { 0: ["", ""] })).toThrow();
     expect(() => Object.assign(view, { transactions: [] })).toThrow();
-  });
-
-  it("names a copy by the SHA-256 of the actual block bytes", async () => {
-    const compressed = await blockBytes();
-
-    expect(await daBlockPayloadSha256(compressed)).toBe(
-      createHash("sha256").update(compressed).digest("hex"),
-    );
   });
 });

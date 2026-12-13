@@ -204,7 +204,7 @@ export const prepareMinFeeFromTransactions = async ({
     throw new Error("No min-fee violation found in the selected block.");
   }
   const trie = await buildTrieView(decoded.map(transactionSourceTrieItem));
-  const proofCbor = requireProof(
+  const proofCbor = await requireProof(
     trie,
     transactionSourceTrieItem(selected.material).key,
     "min-fee tx",

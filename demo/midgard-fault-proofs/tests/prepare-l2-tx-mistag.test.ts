@@ -1,4 +1,4 @@
-import { Trie } from "@aiken-lang/merkle-patricia-forestry";
+import { Store, Trie } from "@aiken-lang/merkle-patricia-forestry";
 import {
   computeMidgardNativeTxId,
   EMPTY_CBOR_LIST,
@@ -54,19 +54,8 @@ const payload = (
   };
 };
 
-/**
- * Independent commitment model for the block's `transactions_root`.
- *
- * The builder under test walks its own `decodeTransactionMaterial` /
- * `buildTrieView` / `transactionSourceTrieItem` chain, inserting leaves one at
- * a time into a `Store`-backed trie. This reference model instead feeds the
- * leaf set to the merkle-patricia-forestry library's own `Trie.fromList`
- * (a different construction path in a third-party package) and commits the
- * result with the SDK's normative counted-root program. Only the leaf encoding
- * itself -- key = native tx id, value = the exact L2 transaction-source value
- * -- is shared, because that encoding is the specification of the leaf rather
- * than of the root or of the openings being checked here.
- */
+// Insert the leaves individually to independently check the bulk-built
+// transactions root and the byte encoding of the selected opening.
 const referenceCommitment = async (
   transactions: readonly NodeTransactionPayload[],
 ) => {
@@ -77,7 +66,10 @@ const referenceCommitment = async (
       "hex",
     ),
   }));
-  const trie = await Trie.fromList(leaves);
+  const store = new Store(undefined);
+  await store.ready();
+  const trie = new Trie(store);
+  for (const { key, value } of leaves) await trie.insert(key, value);
   const phasRoot = Buffer.from(trie.hash as Uint8Array).toString("hex");
   const committedRoot = await Effect.runPromise(
     commitCountedRootProgram({

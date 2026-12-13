@@ -85,7 +85,7 @@ export type SourceEventRecord =
 export type TransitionTraceReconstruction = {
   readonly view: SDKDa.DaBlockView;
   readonly payloadEnvelopeCbor: Buffer;
-  /** `SDKDa.daBlockPayloadSha256` of `payloadEnvelopeCbor`. */
+  /** SHA-256 of `payloadEnvelopeCbor`. */
   readonly payloadSha256: string;
   /** The committed header, from the block's state-queue node on L1. */
   readonly header: SDK.Header;
@@ -142,26 +142,19 @@ export type ReconstructDaPayloadOptions = {
 export const normalizeHeaderHash = (value: string, fieldName: string): string =>
   normalizeHex(value, { fieldName, byteLength: 28, trim: true });
 
-export const normalizeEntryHex = (value: string, fieldName: string): string =>
-  normalizeHex(value, { fieldName, trim: false, allowEmpty: true });
-
-export const entryBuffer = (value: string, fieldName: string): Buffer =>
-  Buffer.from(normalizeEntryHex(value, fieldName), "hex");
-
 export const decodeData = <A>(
   hex: string,
   schema: DataSchema,
   fieldName: string,
   canonicalEncoder?: (value: A, raw: string) => string,
 ): A => {
-  const normalized = normalizeEntryHex(hex, fieldName);
   try {
-    const decoded = Data.from(normalized, schema as never) as A;
+    const decoded = Data.from(hex, schema as never) as A;
     const canonical =
       canonicalEncoder === undefined
         ? Data.to(decoded as never, schema as never)
-        : canonicalEncoder(decoded, normalized);
-    if (canonical !== normalized) {
+        : canonicalEncoder(decoded, hex);
+    if (canonical !== hex) {
       throw new Error(`${fieldName} is not canonical for its schema`);
     }
     return decoded;
@@ -178,7 +171,7 @@ export const encodeData = <A>(value: A, schema: DataSchema): Buffer =>
   Buffer.from(Data.to(value as never, schema as never), "hex");
 
 export const eventKeyFingerprint = (eventKey: SDK.EventKey): string =>
-  encodeData(eventKey, SDK.EventKeySchema).toString("hex");
+  Data.to(eventKey, SDK.EventKey);
 
 export const eventKeyPhase = (eventKey: SDK.EventKey): SDK.TransitionPhase => {
   if ("WithdrawalEventKey" in eventKey) {
@@ -195,30 +188,3 @@ export const eventKeyPhase = (eventKey: SDK.EventKey): SDK.TransitionPhase => {
 
 export const sourceEventKey = (source: SourceEventRecord): SDK.EventKey =>
   source.eventKey;
-
-export const validatePayloadEntryArray = (
-  fieldName: string,
-  entries: readonly SDKDa.DaPayloadEntry[],
-): void => {
-  let previousKey: string | undefined;
-  for (const [index, [key, value]] of entries.entries()) {
-    const normalizedKey = normalizeEntryHex(
-      key,
-      `${fieldName}[${index.toString()}].key`,
-    );
-    normalizeEntryHex(value, `${fieldName}[${index.toString()}].value`);
-    if (previousKey !== undefined && normalizedKey === previousKey) {
-      throw transitionTraceError(
-        "invalidPayloadEntries",
-        `${fieldName} contains duplicate key ${normalizedKey}.`,
-      );
-    }
-    if (previousKey !== undefined && normalizedKey < previousKey) {
-      throw transitionTraceError(
-        "invalidPayloadEntries",
-        `${fieldName} keys must be sorted ascending.`,
-      );
-    }
-    previousKey = normalizedKey;
-  }
-};

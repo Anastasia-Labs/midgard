@@ -135,7 +135,7 @@ export const prepareZeroInputFromTransactions = async ({
   const nativeTrie = await buildTrieView(
     decoded.map(transactionSourceTrieItem),
   );
-  const proofCbor = requireProof(
+  const proofCbor = await requireProof(
     nativeTrie,
     transactionSourceTrieItem(selected).key,
     "zero-input tx",

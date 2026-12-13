@@ -5,12 +5,12 @@ import {
   type MidgardNativeTxFaultEvidenceMaterial,
 } from "@al-ft/midgard-core";
 import * as SDK from "@al-ft/midgard-sdk/core";
-import * as SDKDa from "@al-ft/midgard-sdk/da";
 
 import type { LedgerScratch } from "../ledger-store/scratch.js";
 import { daHashPreimageBlockEvidenceFromVerifiedPayload } from "../prepare-da-hash-preimage.js";
 import { requireTransactionsRootMatch } from "../prepare-double-spend.prepare-double-spend-from-transactions.js";
 import { keyValuePhasRootWithCount } from "../transition-trace/phas.js";
+import { rawEntries } from "../transition-trace/reconstruct.decode-transactions.js";
 import type { TransactionOpening } from "../transition-trace/transaction-opening.js";
 
 export type AuthenticatedRawTransaction = Readonly<{
@@ -43,12 +43,11 @@ export const acceptedTransactionEvidence = async (
   opening?: TransactionOpening,
 ): Promise<AcceptedTransactionEvidence> => {
   const raw = await daHashPreimageBlockEvidenceFromVerifiedPayload(input);
-  const view = await SDKDa.decodeDaBlockView(input.payloadEnvelopeCbor);
-  const entries = raw.entries.map(([key, value]) => ({
-    key: Buffer.from(key, "hex"),
-    value: Buffer.from(value, "hex"),
-  }));
-  const trie = await keyValuePhasRootWithCount(entries, scratch);
+  const { view } = raw;
+  const trie = await keyValuePhasRootWithCount(
+    rawEntries(view.transactions),
+    scratch,
+  );
   await requireTransactionsRootMatch({
     sourceRoot: trie.root,
     expectedTransactionsRoot: raw.committedTransactionsRoot,
@@ -63,19 +62,14 @@ export const acceptedTransactionEvidence = async (
       phasRoot: trie.root,
       root: raw.committedTransactionsRoot,
     });
-  const preimages = new Map(view.transaction_preimages);
-  if (preimages.size !== view.transaction_preimages.length)
-    throw new Error("accepted transaction preimages are duplicated");
   const transactions: AuthenticatedRawTransaction[] = [];
   let lastYieldMs = performance.now();
-  for (const [index, [key, sourceCbor]] of raw.entries.entries()) {
+  for (const [index, [key, sourceCbor]] of view.transactions.entries()) {
     if (performance.now() - lastYieldMs >= 8) {
       await setImmediate();
       lastYieldMs = performance.now();
     }
-    const fullTransactionCbor = preimages.get(key);
-    if (fullTransactionCbor === undefined)
-      throw new Error(`accepted transaction preimage omitted ${key}`);
+    const fullTransactionCbor = view.transaction_preimages[index]![1];
     // A retained projection produced this very leaf and its preimage from
     // the same DA entry. Standalone raw callers have no such opening.
     let material = opening?.material.get(view.transactions[index]!);
@@ -104,8 +98,6 @@ export const acceptedTransactionEvidence = async (
       }),
     );
   }
-  if (preimages.size !== transactions.length)
-    throw new Error("accepted block has uncommitted transaction preimages");
   return Object.freeze({
     headerHash: raw.headerHash,
     committedTransactionsRoot: raw.committedTransactionsRoot,

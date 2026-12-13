@@ -20,10 +20,8 @@ import {
   decodeTypedEntries,
   rawEntries,
   validateDenseTransitionTrace,
-  validateViewEntries,
 } from "./reconstruct.decode-transactions.js";
 import {
-  eventKeyFingerprint,
   normalizeHeaderHash,
   type PayloadRootSet,
   type ReconstructDaPayloadOptions,
@@ -49,8 +47,8 @@ export const reconstructOwnedDaPayload = async (
   let view: SDKDa.DaBlockView;
   let payloadSha256: string;
   try {
-    view = await SDKDa.decodeDaBlockView(payloadEnvelopeCbor);
-    payloadSha256 = await SDKDa.daBlockPayloadSha256(payloadEnvelopeCbor);
+    ({ view, payloadSha256 } =
+      await SDKDa.decodeDaBlockWithHash(payloadEnvelopeCbor));
   } catch (cause) {
     if (cause instanceof DaWireError) {
       throw transitionTraceError(
@@ -65,7 +63,6 @@ export const reconstructOwnedDaPayload = async (
       cause,
     );
   }
-  validateViewEntries(view);
   const headerHash = await Effect.runPromise(SDK.hashBlockHeader(header));
   if (
     expectedHeaderHash !== undefined &&
@@ -88,33 +85,33 @@ export const reconstructOwnedDaPayload = async (
   ] = await Promise.all([
     buildCountedRoot(
       SDK.ROOT_DOMAINS.withdrawals,
-      rawEntries("withdrawals", view.withdrawals),
+      rawEntries(view.withdrawals),
       scratch,
     ),
     buildCountedRoot(
       SDK.ROOT_DOMAINS.forcedTransactionsV1,
-      rawEntries("forced_transactions", view.forced_transactions),
+      rawEntries(view.forced_transactions),
       scratch,
     ),
     opening?.roots.get(view) ??
       buildCountedRoot(
         SDK.ROOT_DOMAINS.transactionsV1,
-        rawEntries("transactions", view.transactions),
+        rawEntries(view.transactions),
         scratch,
       ),
     buildCountedRoot(
       SDK.ROOT_DOMAINS.deposits,
-      rawEntries("deposits", view.deposits),
+      rawEntries(view.deposits),
       scratch,
     ),
     buildCountedRoot(
       SDK.ROOT_DOMAINS.transitionTrace,
-      rawEntries("transition_trace", view.transition_trace),
+      rawEntries(view.transition_trace),
       scratch,
     ),
     buildCountedRoot(
       SDK.ROOT_DOMAINS.eventToStep,
-      rawEntries("event_to_step", view.event_to_step),
+      rawEntries(view.event_to_step),
       scratch,
     ),
   ]);
@@ -153,13 +150,7 @@ export const reconstructOwnedDaPayload = async (
   }
   const counts = headerCounts(header);
 
-  const transactions = await decodeTransactions(
-    {
-      entries: view.transactions,
-      preimages: view.transaction_preimages,
-    },
-    opening,
-  );
+  const transactions = await decodeTransactions(view, opening);
 
   const withdrawals = await decodeTypedEntries<
     SDK.OutputReference,
@@ -227,7 +218,7 @@ export const reconstructOwnedDaPayload = async (
   );
   const eventToStepByFingerprint = new Map(
     eventToStep.map(
-      (entry) => [eventKeyFingerprint(entry.key), entry] as const,
+      (entry) => [entry.keyBytes.toString("hex"), entry] as const,
     ),
   );
 

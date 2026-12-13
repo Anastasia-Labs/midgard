@@ -1,4 +1,3 @@
-import { Store, Trie } from "@aiken-lang/merkle-patricia-forestry";
 import {
   computeMidgardNativeTxId,
   decodeMidgardNativeByteListPreimage,
@@ -8,7 +7,6 @@ import {
   type MidgardTxInput,
 } from "@al-ft/midgard-core";
 import {
-  EMPTY_MERKLE_TREE_ROOT,
   encodeL2TransactionSource,
   type OutputReference as OutputReferenceData,
 } from "@al-ft/midgard-sdk/core";
@@ -17,7 +15,6 @@ import { parseHex } from "./json-file.js";
 import {
   type DecodedTransactionMaterial,
   type NodeTransactionPayload,
-  type TrieView,
 } from "./prepare-double-spend.encode-l2-transaction-source-value.js";
 import { nativeTxFromCoreCompact } from "./step-support.js";
 
@@ -222,49 +219,12 @@ export const resolveDoubleSpendPair = ({
   throw new Error("No double spend found in the selected block.");
 };
 
-export const buildTrieView = async (
-  items: readonly {
-    readonly key: Buffer;
-    readonly value: Buffer;
-  }[],
-): Promise<TrieView> => {
-  const store = new Store(undefined);
-  await store.ready();
-  const trie = new Trie(store);
-  for (const item of items) {
-    await trie.insert(item.key, item.value);
-  }
-  const proofEntries = await Promise.all(
-    items.map(async (item) => {
-      const proof = await trie.prove(item.key);
-      return [
-        item.key.toString("hex"),
-        proof.toCBOR().toString("hex"),
-      ] as const;
-    }),
-  );
-  return {
-    root:
-      trie.hash == null
-        ? EMPTY_MERKLE_TREE_ROOT
-        : Buffer.from(trie.hash).toString("hex"),
-    proofCborByKeyHex: new Map(proofEntries),
-  };
-};
+export {
+  keyValuePhasRootWithCount as buildTrieView,
+  requireProof,
+} from "./transition-trace/phas.js";
 
 export const transactionSourceTrieItem = (tx: DecodedTransactionMaterial) => ({
   key: Buffer.from(tx.nodeTxId, "hex"),
   value: Buffer.from(tx.l2TransactionSourceCbor, "hex"),
 });
-
-export const requireProof = (
-  trie: TrieView,
-  key: Buffer,
-  label: string,
-): string => {
-  const proof = trie.proofCborByKeyHex.get(key.toString("hex"));
-  if (proof === undefined) {
-    throw new Error(`Internal error: missing ${label} membership proof.`);
-  }
-  return proof;
-};

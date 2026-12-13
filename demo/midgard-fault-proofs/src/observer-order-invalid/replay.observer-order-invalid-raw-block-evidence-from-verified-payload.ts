@@ -1,19 +1,17 @@
 import {
   decodeMidgardFieldPreimage,
-  deriveMidgardNativeTxFaultEvidenceMaterial,
   midgardFieldCommitment,
-  type MidgardNativeTxFaultEvidenceMaterial,
 } from "@al-ft/midgard-core";
 import { deriveMidgardForcedTxFaultEvidenceMaterial } from "@al-ft/midgard-core/codec/forced";
-import * as SDK from "@al-ft/midgard-sdk/core";
-import * as SDKDa from "@al-ft/midgard-sdk/da";
 import * as SDKFraudProof from "@al-ft/midgard-sdk/fraud-proof";
-import { Data } from "@lucid-evolution/lucid";
 
+import {
+  type AcceptedTransactionEvidence,
+  acceptedTransactionEvidence,
+  type AcceptedTransactionSource,
+  type AuthenticatedRawTransaction,
+} from "../evidence/accepted-transactions.js";
 import type { CanonicalBlockEvidence } from "../evidence/canonical-block-evidence.js";
-import { daHashPreimageBlockEvidenceFromVerifiedPayload } from "../prepare-da-hash-preimage.js";
-import { requireTransactionsRootMatch } from "../prepare-double-spend.prepare-double-spend-from-transactions.js";
-import { buildTrieView } from "../prepare-double-spend.resolve-double-spend-pair.js";
 import {
   acceptedTransactionSubject,
   type DetectionSubject,
@@ -46,130 +44,19 @@ export type ObserverOrderInvalidReplayDetection = DetectionSubject &
     forcedIndex?: number;
   }>;
 
-export type AuthenticatedObserverOrderInvalidRawTransaction = Readonly<{
-  index: number;
-  nodeTxId: string;
-  l2TransactionSourceCbor: string;
-  fullTransactionCbor: string;
-  material: MidgardNativeTxFaultEvidenceMaterial;
-}>;
+export type AuthenticatedObserverOrderInvalidRawTransaction =
+  AuthenticatedRawTransaction;
 
-/**
- * L1/root authenticated envelope view intentionally constructed before strict
- * CanonicalBlockEvidence. The accepted machine error is observable from the
- * canonical field-3 observer bytes at the first offending adjacent pair.
- */
-export type ObserverOrderInvalidRawBlockEvidence = Readonly<{
-  schemaVersion: typeof OBSERVER_ORDER_INVALID_RAW_EVIDENCE;
-  headerHash: string;
-  committedTransactionsRoot: string;
-  l2TransactionCount: bigint;
-  transactionsPhasRoot: string;
-  payloadEnvelopeSha256: string;
-  payloadSha256: string;
-  transactions: readonly AuthenticatedObserverOrderInvalidRawTransaction[];
-}>;
+export type ObserverOrderInvalidRawBlockEvidence = AcceptedTransactionEvidence &
+  Readonly<{ schemaVersion: typeof OBSERVER_ORDER_INVALID_RAW_EVIDENCE }>;
 
-const decodeSource = (cbor: string, index: number): SDK.L2TransactionSource => {
-  let source: SDK.L2TransactionSource;
-  try {
-    source = Data.from(cbor, SDK.L2TransactionSource);
-  } catch (cause) {
-    throw new Error(
-      `observerOrderInvalid transactions[${index.toString()}] source does not decode: ${String(cause)}`,
-    );
-  }
-  if (Data.to(source, SDK.L2TransactionSource) !== cbor) {
-    throw new Error(
-      `observerOrderInvalid transactions[${index.toString()}] source is not canonical Data`,
-    );
-  }
-  return source;
-};
-
-export const observerOrderInvalidRawBlockEvidenceFromVerifiedPayload = async ({
-  observation,
-  payloadEnvelopeCbor,
-  daProvenance,
-  minimumConfirmationDepth,
-}: {
-  readonly observation: SDKFraudProof.AuthenticatedStateQueueHeaderObservation;
-  readonly payloadEnvelopeCbor: Uint8Array;
-  readonly daProvenance: SDKFraudProof.EvidenceProvenance;
-  readonly minimumConfirmationDepth?: number;
-}): Promise<ObserverOrderInvalidRawBlockEvidence> => {
-  const raw = await daHashPreimageBlockEvidenceFromVerifiedPayload({
-    observation,
-    payloadEnvelopeCbor,
-    daProvenance,
-    ...(minimumConfirmationDepth === undefined
-      ? {}
-      : { minimumConfirmationDepth }),
-  });
-  const view = await SDKDa.decodeDaBlockView(payloadEnvelopeCbor);
-
-  const entries = raw.entries.map(([key, value]) => ({
-    key: Buffer.from(key, "hex"),
-    value: Buffer.from(value, "hex"),
-  }));
-  const trie = await buildTrieView(entries);
-  await requireTransactionsRootMatch({
-    sourceRoot: trie.root,
-    expectedTransactionsRoot: raw.committedTransactionsRoot,
-    count: raw.l2TransactionCount,
-  });
-
-  const preimages = new Map(view.transaction_preimages);
-  if (preimages.size !== view.transaction_preimages.length)
-    throw new Error(
-      "observerOrderInvalid transaction preimages are duplicated",
-    );
-  const transactions = raw.entries.map(([key, sourceCbor], index) => {
-    const txCbor = preimages.get(key);
-    if (txCbor === undefined)
-      throw new Error(
-        `observerOrderInvalid transaction preimage omitted ${key}`,
-      );
-    const source = decodeSource(sourceCbor, index);
-    const material = deriveMidgardNativeTxFaultEvidenceMaterial(
-      Buffer.from(txCbor, "hex"),
-    );
-    if (
-      source.tx_id !== key ||
-      material.transactionId.toString("hex") !== key ||
-      source.source.compact_cbor !==
-        material.proofSource.compactCbor.toString("hex") ||
-      source.source.witness_set_compact_cbor !==
-        material.proofSource.witnessSetCompactCbor.toString("hex") ||
-      source.source.field_preimage_lengths_cbor !==
-        material.proofSource.fieldPreimageLengthsCbor.toString("hex")
-    )
-      throw new Error(
-        `observerOrderInvalid transaction ${key} differs from its committed source`,
-      );
-    return Object.freeze({
-      index,
-      nodeTxId: key,
-      l2TransactionSourceCbor: sourceCbor,
-      fullTransactionCbor: txCbor,
-      material,
-    });
-  });
-  if (preimages.size !== transactions.length)
-    throw new Error(
-      "observerOrderInvalid has uncommitted transaction preimages",
-    );
-  return Object.freeze({
+export const observerOrderInvalidRawBlockEvidenceFromVerifiedPayload = async (
+  input: AcceptedTransactionSource,
+): Promise<ObserverOrderInvalidRawBlockEvidence> =>
+  Object.freeze({
     schemaVersion: OBSERVER_ORDER_INVALID_RAW_EVIDENCE,
-    headerHash: raw.headerHash,
-    committedTransactionsRoot: raw.committedTransactionsRoot,
-    l2TransactionCount: raw.l2TransactionCount,
-    transactionsPhasRoot: trie.root,
-    payloadEnvelopeSha256: raw.payloadEnvelopeSha256,
-    payloadSha256: raw.payloadSha256,
-    transactions: Object.freeze(transactions),
+    ...(await acceptedTransactionEvidence(input)),
   });
-};
 
 const acceptedEvidence = (
   transaction: AuthenticatedObserverOrderInvalidRawTransaction,

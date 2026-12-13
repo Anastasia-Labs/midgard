@@ -7,10 +7,7 @@ import * as SDKDa from "@al-ft/midgard-sdk/da";
 import * as SDKFraudProof from "@al-ft/midgard-sdk/fraud-proof";
 
 import { stringifyJson } from "./json-file.js";
-import {
-  buildTrieView,
-  requireProof,
-} from "./prepare-double-spend.resolve-double-spend-pair.js";
+import { requireProof } from "./prepare-double-spend.resolve-double-spend-pair.js";
 import {
   classifyFabricatedDepositFault,
   decodeCommittedDepositLeaf,
@@ -100,13 +97,12 @@ export const prepareFabricatedDepositFromCommittedLeaves = async ({
       : { minimumConfirmationDepth }),
   });
 
-  const trie = await buildTrieView(phasEntries);
   const depositInclusion: PreparedFabricatedDepositInclusionJson = {
     committedDepositIdCbor: challengedLeaf.committedDepositIdCbor,
     committedDepositInfoCbor: challengedLeaf.committedDepositInfoCbor,
     depositsPhasRoot: phas.root,
-    depositMembershipProofCbor: requireProof(
-      trie,
+    depositMembershipProofCbor: await requireProof(
+      phas,
       Buffer.from(challengedLeaf.committedDepositIdCbor, "hex"),
       "committed deposit leaf",
     ),
@@ -227,8 +223,8 @@ export const fabricatedDepositBlockEvidenceFromVerifiedPayload = async ({
   let view: SDKDa.DaBlockView;
   let payloadSha256: string;
   try {
-    view = await SDKDa.decodeDaBlockView(payloadEnvelopeCbor);
-    payloadSha256 = await SDKDa.daBlockPayloadSha256(payloadEnvelopeCbor);
+    ({ view, payloadSha256 } =
+      await SDKDa.decodeDaBlockWithHash(payloadEnvelopeCbor));
   } catch (cause) {
     throw new FabricatedDepositRejection(
       cause instanceof DaWireError

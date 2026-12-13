@@ -136,7 +136,7 @@ export const deriveFieldItemWidthIllegalAuthenticatedSource = async ({
         nativeTxCompactCbor: material.proofSource.compactCbor.toString("hex"),
         l2TransactionSourceCbor: selected.l2TransactionSourceCbor,
         transactionsPhasRoot: trie.root,
-        txMembershipProofCbor: requireProof(
+        txMembershipProofCbor: await requireProof(
           trie,
           Buffer.from(selected.nodeTxId, "hex"),
           "fieldItemWidthIllegal accepted transaction",

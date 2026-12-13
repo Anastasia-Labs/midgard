@@ -229,7 +229,7 @@ export const admitCanonicalDecodabilityArtifact = async (
   if (selected === undefined) {
     throw new Error("canonical-decodability selected transaction is absent");
   }
-  const proof = requireProof(
+  const proof = await requireProof(
     trie,
     Buffer.from(selected.transaction.nodeTxId, "hex"),
     "canonical-decodability transaction",

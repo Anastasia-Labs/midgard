@@ -120,7 +120,7 @@ export const prepareNativeScriptInvalidFromCanonicalEvidence = async ({
       nativeTxCompactCbor: selected.tx.nativeCompactCbor,
       l2TransactionSourceCbor: selected.tx.l2TransactionSourceCbor,
       transactionsPhasRoot: trie.root,
-      txMembershipProofCbor: requireProof(
+      txMembershipProofCbor: await requireProof(
         trie,
         transactionSourceTrieItem(selected.tx).key,
         "native-script-invalid transaction",

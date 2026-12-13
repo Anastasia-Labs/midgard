@@ -139,7 +139,7 @@ export const prepareWithdrawnInputFromMaterial = async ({
   }).catch((cause: unknown) =>
     withdrawnInputEvidenceReject("transactions_root_mismatch", String(cause)),
   );
-  const txProofCbor = requireProof(
+  const txProofCbor = await requireProof(
     transactionTrie,
     Buffer.from(selected.transaction.nodeTxId, "hex"),
     "withdrawn-input transaction",
@@ -167,7 +167,7 @@ export const prepareWithdrawnInputFromMaterial = async ({
     committedWithdrawalKeyBytes(selected.withdrawal.key),
     "hex",
   );
-  const withdrawalProofCbor = requireProof(
+  const withdrawalProofCbor = await requireProof(
     withdrawalTrie,
     withdrawalKeyBytes,
     "withdrawn-input withdrawal",

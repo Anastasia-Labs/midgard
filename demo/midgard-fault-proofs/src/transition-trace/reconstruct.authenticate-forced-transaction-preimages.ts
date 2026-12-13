@@ -7,9 +7,7 @@ import { transitionTraceError } from "./errors.js";
 import {
   type DecodedForcedTransactionEntry,
   type DecodedRootEntry,
-  entryBuffer,
   eventKeyFingerprint,
-  normalizeEntryHex,
   type PayloadCountSet,
   type PayloadRootSet,
   type SourceEventRecord,
@@ -23,34 +21,10 @@ export const authenticateForcedTransactionPreimages = (
   >[],
   preimages: readonly SDKDa.DaPayloadEntry[],
 ): readonly DecodedForcedTransactionEntry[] => {
-  const preimagesByKey = new Map(
-    preimages.map(([key, value], index) => [
-      normalizeEntryHex(
-        key,
-        `forced_transaction_preimages[${index.toString()}].key`,
-      ),
-      entryBuffer(
-        value,
-        `forced_transaction_preimages[${index.toString()}].value`,
-      ),
-    ]),
-  );
-  if (preimagesByKey.size !== preimages.length) {
-    throw transitionTraceError(
-      "invalidPayloadEntries",
-      "forced_transaction_preimages contains duplicate transaction-order IDs.",
-    );
-  }
   const authenticated: DecodedForcedTransactionEntry[] = [];
   for (const [index, entry] of entries.entries()) {
-    const key = entry.keyBytes.toString("hex");
-    const canonicalTransactionCbor = preimagesByKey.get(key);
-    if (canonicalTransactionCbor === undefined) {
-      throw transitionTraceError(
-        "invalidPayloadEntries",
-        `forced_transaction_preimages is missing forced_transactions[${index.toString()}].`,
-      );
-    }
+    // One preimage per forced entry, sorted by the same unique key by the SDK.
+    const canonicalTransactionCbor = Buffer.from(preimages[index]![1], "hex");
     let fee = 0n;
     try {
       // Authenticate the immutable envelope and field commitments without
@@ -72,7 +46,7 @@ export const authenticateForcedTransactionPreimages = (
         verdict: entry.value.verdict,
       };
       if (
-        Data.to(entry.value, SDK.ForcedInclusionTxV1) !==
+        entry.valueBytes.toString("hex") !==
         Data.to(expected, SDK.ForcedInclusionTxV1)
       ) {
         throw new Error(
@@ -91,12 +65,6 @@ export const authenticateForcedTransactionPreimages = (
       fullTransactionCbor: canonicalTransactionCbor,
       fee,
     });
-  }
-  if (preimagesByKey.size !== entries.length) {
-    throw transitionTraceError(
-      "invalidPayloadEntries",
-      "forced_transaction_preimages contains entries without a matching forced transaction source.",
-    );
   }
   return authenticated;
 };

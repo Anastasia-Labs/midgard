@@ -238,7 +238,7 @@ export async function prepareAcceptedFieldPreimageLengthMismatch({
           carriage,
         });
   const key = Buffer.from(normalizedId, "hex");
-  const proof = requireProof(trie, key, "accepted defect transaction");
+  const proof = await requireProof(trie, key, "accepted defect transaction");
   return Object.freeze({
     prepared,
     claim,

@@ -1,4 +1,4 @@
-import { daBlockPayloadSha256 } from "@al-ft/midgard-sdk/da";
+import { decodeDaBlockWithHash } from "@al-ft/midgard-sdk/da";
 import { CML, Lucid, type TxSigned } from "@lucid-evolution/lucid";
 import { vi } from "vitest";
 
@@ -94,7 +94,7 @@ export const material = async (
     // The accepted cursor can still recover from an explicit leaf opening.
     // Only the forced cursor can recover the disputed length from DA alone.
     const { fixture, direct, source } = await acceptedLengthOpening();
-    const payloadSha256 = await daBlockPayloadSha256(
+    const { payloadSha256 } = await decodeDaBlockWithHash(
       fixture.payloadEnvelopeCbor,
     );
     return {

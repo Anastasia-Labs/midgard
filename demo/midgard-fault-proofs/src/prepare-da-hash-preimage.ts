@@ -12,10 +12,7 @@ import * as SDKDa from "@al-ft/midgard-sdk/da";
 import * as SDKFraudProof from "@al-ft/midgard-sdk/fraud-proof";
 
 import { stringifyJson } from "./json-file.js";
-import {
-  buildTrieView,
-  requireProof,
-} from "./prepare-double-spend.resolve-double-spend-pair.js";
+import { requireProof } from "./prepare-double-spend.resolve-double-spend-pair.js";
 import {
   commitCountedRoot,
   keyValuePhasRootWithCount,
@@ -187,13 +184,12 @@ export const prepareDaHashPreimageFromCommittedLeaves = async ({
     );
   }
 
-  const trie = await buildTrieView(phasEntries);
   const key = Buffer.from(violation.committedTxId, "hex");
   const txInclusion: PreparedDaHashPreimageInclusionJson = {
     committedTxId: violation.committedTxId,
     committedLeafValueCbor: violation.committedLeafValueCbor,
     transactionsPhasRoot: phas.root,
-    txMembershipProofCbor: requireProof(trie, key, "committed leaf"),
+    txMembershipProofCbor: await requireProof(phas, key, "committed leaf"),
   };
   const output: PreparedDaHashPreimageOutput = {
     schemaVersion: DA_HASH_PREIMAGE_EVIDENCE_SCHEMA_VERSION,
@@ -251,7 +247,7 @@ export type DaHashPreimageBlockEvidence = {
   };
   readonly committedTransactionsRoot: string;
   readonly l2TransactionCount: bigint;
-  readonly entries: readonly (readonly [string, string])[];
+  readonly view: SDKDa.DaBlockView;
 };
 
 /**
@@ -287,8 +283,8 @@ export const daHashPreimageBlockEvidenceFromVerifiedPayload = async ({
   let view: SDKDa.DaBlockView;
   let payloadSha256: string;
   try {
-    view = await SDKDa.decodeDaBlockView(payloadEnvelopeCbor);
-    payloadSha256 = await SDKDa.daBlockPayloadSha256(payloadEnvelopeCbor);
+    ({ view, payloadSha256 } =
+      await SDKDa.decodeDaBlockWithHash(payloadEnvelopeCbor));
   } catch (cause) {
     throw new DaHashPreimageRejection(
       cause instanceof DaWireError
@@ -310,8 +306,6 @@ export const daHashPreimageBlockEvidenceFromVerifiedPayload = async ({
     l1ChainPoint: admittedObservation.chainPoint,
     committedTransactionsRoot: admittedObservation.header.transactionsRoot,
     l2TransactionCount: admittedObservation.header.l2TransactionCount,
-    entries: view.transactions.map(
-      ([keyHex, valueHex]) => [keyHex, valueHex] as const,
-    ),
+    view,
   };
 };

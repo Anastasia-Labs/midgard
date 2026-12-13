@@ -104,7 +104,7 @@ export const deriveResolvedOutputNonCanonicalAuthenticatedSource = async ({
         nativeTxCompactCbor: selected.nativeCompactCbor,
         l2TransactionSourceCbor: selected.l2TransactionSourceCbor,
         transactionsPhasRoot: trie.root,
-        txMembershipProofCbor: requireProof(
+        txMembershipProofCbor: await requireProof(
           trie,
           Buffer.from(selected.nodeTxId, "hex"),
           "resolvedOutputNonCanonical accepted transaction",

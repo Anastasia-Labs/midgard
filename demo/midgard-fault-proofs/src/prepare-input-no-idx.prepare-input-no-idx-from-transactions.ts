@@ -141,7 +141,7 @@ export const prepareInputNoIdxFromTransactions = async ({
     badTxInclusion: txInclusionOf(
       candidate.badTx,
       trie.root,
-      requireProof(
+      await requireProof(
         trie,
         transactionSourceTrieItem(candidate.badTx).key,
         "bad tx",
@@ -150,7 +150,7 @@ export const prepareInputNoIdxFromTransactions = async ({
     producingTxInclusion: txInclusionOf(
       candidate.producingTx,
       trie.root,
-      requireProof(
+      await requireProof(
         trie,
         transactionSourceTrieItem(candidate.producingTx).key,
         "producing tx",

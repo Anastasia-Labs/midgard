@@ -107,7 +107,7 @@ export const prepareMinAdaTxFromCanonicalEvidence = async ({
       nativeTxCompactCbor: selected.tx.nativeCompactCbor,
       l2TransactionSourceCbor: selected.tx.l2TransactionSourceCbor,
       transactionsPhasRoot: trie.root,
-      txMembershipProofCbor: requireProof(
+      txMembershipProofCbor: await requireProof(
         trie,
         transactionSourceTrieItem(selected.tx).key,
         "min-ada transaction",

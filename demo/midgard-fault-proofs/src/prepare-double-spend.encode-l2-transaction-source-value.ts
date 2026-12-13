@@ -95,8 +95,3 @@ export type DecodedTransactionMaterial = {
   readonly nativeCompactCbor: string;
   readonly l2TransactionSourceCbor: string;
 };
-
-export type TrieView = {
-  readonly root: string;
-  readonly proofCborByKeyHex: ReadonlyMap<string, string>;
-};
