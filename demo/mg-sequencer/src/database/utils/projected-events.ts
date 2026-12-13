@@ -5,8 +5,6 @@ import { Database } from "../../services/database.js";
 import { DatabaseError, sqlErrorToDatabaseError } from "./common.js";
 import { byteaArray } from "./statement-size.js";
 
-export type ProjectedEventRow = Record<string, unknown>;
-
 type ProjectedEventError = DatabaseError | SqlError.SqlError;
 
 export type ProjectedEventTable = {
@@ -24,35 +22,14 @@ export type ProjectedEventTable = {
   readonly touchUpdatedAt?: boolean;
 };
 
-const idHex = (config: ProjectedEventTable, row: ProjectedEventRow): string =>
-  (row[config.idColumn] as Buffer).toString("hex");
-
-const status = (config: ProjectedEventTable, row: ProjectedEventRow): string =>
-  row[config.statusColumn] as string;
-
-const projectedHeaderHash = (
+const pendingHeaderFilter = (
+  sql: SqlClient.SqlClient,
   config: ProjectedEventTable,
-  row: ProjectedEventRow,
-): Buffer | null => row[config.projectedHeaderHashColumn] as Buffer | null;
-
-const projectedLifecycleStatuses = (
-  config: ProjectedEventTable,
-): readonly string[] => [config.projectedStatus, config.terminalStatus];
-
-const isProjectedLifecycleStatus = (
-  config: ProjectedEventTable,
-  value: string,
-): boolean => projectedLifecycleStatuses(config).includes(value);
-
-const retrieveRowsByIds = (
-  config: ProjectedEventTable,
-  ids: readonly Buffer[],
-): Effect.Effect<readonly ProjectedEventRow[], ProjectedEventError, Database> =>
-  Effect.gen(function* () {
-    const sql = yield* SqlClient.SqlClient;
-    return yield* sql<ProjectedEventRow>`SELECT * FROM ${sql(config.tableName)}
-      WHERE ${sql(config.idColumn)} = ANY(${byteaArray(ids)}::bytea[])`;
-  });
+  endTime: Date,
+  statuses: readonly string[],
+) => sql`${sql(config.projectedHeaderHashColumn)} IS NULL
+    AND ${sql(config.inclusionTimeColumn)} <= ${endTime}
+    ${statuses.length ? sql`AND ${sql(config.statusColumn)} IN ${sql.in(statuses)}` : sql``}`;
 
 export const retrieveByProjectedHeaderHash = <Entry extends object>(
   config: ProjectedEventTable,
@@ -74,17 +51,11 @@ export const retrievePendingHeaderCountUpTo = (
 ): Effect.Effect<number, ProjectedEventError, Database> =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
-    const rows =
-      statuses.length > 0
-        ? yield* sql<{ readonly count: number }>`SELECT COUNT(*)::int AS count
-            FROM ${sql(config.tableName)}
-            WHERE ${sql(config.statusColumn)} IN ${sql.in(statuses)}
-              AND ${sql(config.projectedHeaderHashColumn)} IS NULL
-              AND ${sql(config.inclusionTimeColumn)} <= ${endTime}`
-        : yield* sql<{ readonly count: number }>`SELECT COUNT(*)::int AS count
-            FROM ${sql(config.tableName)}
-            WHERE ${sql(config.projectedHeaderHashColumn)} IS NULL
-              AND ${sql(config.inclusionTimeColumn)} <= ${endTime}`;
+    const rows = yield* sql<{
+      readonly count: number;
+    }>`SELECT COUNT(*)::int AS count
+      FROM ${sql(config.tableName)}
+      WHERE ${pendingHeaderFilter(sql, config, endTime, statuses)}`;
     return Number(rows[0]?.count ?? 0);
   });
 
@@ -95,18 +66,8 @@ export const retrievePendingHeaderEntriesUpTo = <Entry extends object>(
 ): Effect.Effect<readonly Entry[], ProjectedEventError, Database> =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
-    if (statuses.length > 0) {
-      return yield* sql<Entry>`SELECT * FROM ${sql(config.tableName)}
-        WHERE ${sql(config.statusColumn)} IN ${sql.in(statuses)}
-          AND ${sql(config.projectedHeaderHashColumn)} IS NULL
-          AND ${sql(config.inclusionTimeColumn)} <= ${endTime}
-        ORDER BY ${sql(config.inclusionTimeColumn)} ASC, ${sql(
-          config.idColumn,
-        )} ASC`;
-    }
     return yield* sql<Entry>`SELECT * FROM ${sql(config.tableName)}
-      WHERE ${sql(config.projectedHeaderHashColumn)} IS NULL
-        AND ${sql(config.inclusionTimeColumn)} <= ${endTime}
+      WHERE ${pendingHeaderFilter(sql, config, endTime, statuses)}
       ORDER BY ${sql(config.inclusionTimeColumn)} ASC, ${sql(
         config.idColumn,
       )} ASC`;
@@ -137,20 +98,11 @@ export const retrievePendingHeaderInstantCounts = (
         }),
       );
     const sql = yield* SqlClient.SqlClient;
-    const rows =
-      statuses.length > 0
-        ? yield* sql<{
-            inclusion_time: Date;
-            count: string;
-          }>`SELECT ${sql(config.inclusionTimeColumn)} AS inclusion_time, COUNT(*)::text AS count FROM ${sql(config.tableName)}
-          WHERE ${sql(config.statusColumn)} IN ${sql.in(statuses)} AND ${sql(config.projectedHeaderHashColumn)} IS NULL AND ${sql(config.inclusionTimeColumn)} <= ${endTime}
-          GROUP BY ${sql(config.inclusionTimeColumn)} ORDER BY ${sql(config.inclusionTimeColumn)} ASC LIMIT ${limit}`
-        : yield* sql<{
-            inclusion_time: Date;
-            count: string;
-          }>`SELECT ${sql(config.inclusionTimeColumn)} AS inclusion_time, COUNT(*)::text AS count FROM ${sql(config.tableName)}
-          WHERE ${sql(config.projectedHeaderHashColumn)} IS NULL AND ${sql(config.inclusionTimeColumn)} <= ${endTime}
-          GROUP BY ${sql(config.inclusionTimeColumn)} ORDER BY ${sql(config.inclusionTimeColumn)} ASC LIMIT ${limit}`;
+    const instant = sql(config.inclusionTimeColumn);
+    const rows = yield* sql<{ inclusion_time: Date; count: string }>`
+      SELECT ${instant} AS inclusion_time, COUNT(*)::text AS count FROM ${sql(config.tableName)}
+      WHERE ${pendingHeaderFilter(sql, config, endTime, statuses)}
+      GROUP BY ${instant} ORDER BY ${instant} ASC LIMIT ${limit}`;
     return yield* Effect.forEach(rows, (row) => {
       const inclusionTimeMs = row.inclusion_time.getTime();
       const count = Number(row.count);
@@ -192,19 +144,28 @@ export const markAwaitingAsProjected = (
       return;
     }
     const sql = yield* SqlClient.SqlClient;
-    const rows = yield* sql<ProjectedEventRow>`
-      UPDATE ${sql(config.tableName)}
-      SET ${sql(config.statusColumn)} = ${config.projectedStatus}
-          ${config.touchUpdatedAt ? sql`, updated_at = NOW()` : sql``}
-      WHERE ${sql(config.idColumn)} = ANY(${byteaArray(ids)}::bytea[])
-        AND ${sql(config.statusColumn)} = ${config.awaitingStatus}
-        AND ${sql(config.projectedHeaderHashColumn)} IS NULL
-      RETURNING *`;
-    if (rows.length === ids.length) {
-      return;
-    }
+    const encoded = byteaArray(ids);
+    const [updated] = yield* sql<{ count: number }>`
+      WITH projected AS (
+        UPDATE ${sql(config.tableName)}
+        SET ${sql(config.statusColumn)} = ${config.projectedStatus}
+            ${config.touchUpdatedAt ? sql`, updated_at = NOW()` : sql``}
+        WHERE ${sql(config.idColumn)} = ANY(${encoded}::bytea[])
+          AND ${sql(config.statusColumn)} = ${config.awaitingStatus}
+          AND ${sql(config.projectedHeaderHashColumn)} IS NULL
+        RETURNING 1
+      )
+      SELECT COUNT(*)::int AS count FROM projected`;
+    if (updated?.count === ids.length) return;
 
-    const currentRows = yield* retrieveRowsByIds(config, ids);
+    const currentRows = yield* sql<{
+      id: Buffer;
+      status: string;
+      header: Buffer | null;
+    }>`
+      SELECT ${sql(config.idColumn)} AS id, ${sql(config.statusColumn)} AS status,
+             ${sql(config.projectedHeaderHashColumn)} AS header
+      FROM ${sql(config.tableName)} WHERE ${sql(config.idColumn)} = ANY(${encoded}::bytea[])`;
     if (currentRows.length !== ids.length) {
       return yield* Effect.fail(
         new DatabaseError({
@@ -215,27 +176,25 @@ export const markAwaitingAsProjected = (
       );
     }
 
-    for (const row of currentRows) {
-      const rowStatus = status(config, row);
-      const rowProjectedHeaderHash = projectedHeaderHash(config, row);
-      if (!isProjectedLifecycleStatus(config, rowStatus)) {
+    for (const { id, status, header } of currentRows) {
+      if (
+        status !== config.projectedStatus &&
+        status !== config.terminalStatus
+      ) {
         return yield* Effect.fail(
           new DatabaseError({
             table: config.tableName,
             message: `Failed to mark awaiting ${config.entityPlural} as projected because at least one row is still not in a projected lifecycle state`,
-            cause: `${config.idLabel}=${idHex(config, row)},status=${rowStatus}`,
+            cause: `${config.idLabel}=${id.toString("hex")},status=${status}`,
           }),
         );
       }
-      if (rowProjectedHeaderHash !== null) {
+      if (header !== null) {
         return yield* Effect.fail(
           new DatabaseError({
             table: config.tableName,
             message: `Failed to mark awaiting ${config.entityPlural} as projected because at least one row is already assigned to a header`,
-            cause: `${config.idLabel}=${idHex(
-              config,
-              row,
-            )},projected_header_hash=${rowProjectedHeaderHash.toString("hex")}`,
+            cause: `${config.idLabel}=${id.toString("hex")},projected_header_hash=${header.toString("hex")}`,
           }),
         );
       }
