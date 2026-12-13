@@ -414,19 +414,26 @@ describe("production fault decision bridge", () => {
     expect(prepared.decisionDigests).toHaveLength(1);
     expect(h.appended).toEqual([]);
     expect(h.enqueued).toEqual([]);
-    expect(h.application.classifyHeader).toHaveBeenCalledTimes(3);
+    const classified = () =>
+      h.application.classifyHeader.mock.calls.map(
+        ([request]) => request.header.headerHash,
+      );
+    const prefix = [healthy!.headerHash, pending!.headerHash];
+    expect(classified()).toEqual(prefix);
     await h.bridge.reconcileAndDispatch(current);
-    expect(h.application.classifyHeader).toHaveBeenCalledTimes(6);
+    expect(classified()).toEqual([...prefix, ...prefix]);
+    h.application.classifyHeader.mockClear();
     expect(h.enqueued).toEqual([]);
     changed = false;
     await h.bridge.reconcileAndDispatch(current);
     expect(h.enqueued.map((entry) => entry.headerHash)).toEqual([
       pending!.headerHash,
     ]);
-    expect(h.application.classifyHeader).toHaveBeenCalledTimes(9);
+    expect(classified()).toEqual([...prefix, suffix!.headerHash]);
     // A later pass reuses the target and re-reads only the other headers.
+    h.application.classifyHeader.mockClear();
     await h.bridge.reconcileAndDispatch(current);
-    expect(h.application.classifyHeader).toHaveBeenCalledTimes(11);
+    expect(classified()).toEqual([healthy!.headerHash, suffix!.headerHash]);
     expect(h.enqueuedGenerations).toHaveLength(2);
     expect(new Set(h.enqueuedGenerations).size).toBe(1);
   });
@@ -685,10 +692,10 @@ describe("production fault decision bridge", () => {
     },
   );
 
-  it("never revives a restricted permit and settles other classifiers before rejecting", async () => {
+  it("never revives a restricted permit for a pending locked target", async () => {
     const headers = [headerFixture("01"), headerFixture("02")];
     const header = encodedHeader(headers[1]!);
-    const initial = observation(headers, {
+    const current = observation(headers, {
       Locked: {
         target_header_hash: header.hash,
         correction_identity: {
@@ -698,19 +705,7 @@ describe("production fault decision bridge", () => {
         },
       },
     });
-    const current: WatcherAuthenticatedStateQueueObservation = {
-      ...initial,
-      finalizedHeaders: initial.finalizedHeaders.map((row) => ({
-        ...row,
-        daCommitment: "44".repeat(32),
-      })),
-    };
     const pending = new Map<string, "pending">();
-    let waitForFirst = false;
-    let release!: () => void;
-    const waiting = new Promise<void>((resolve) => {
-      release = resolve;
-    });
     const h = harness({
       current,
       categoryByHeader: Object.fromEntries(
@@ -721,24 +716,12 @@ describe("production fault decision bridge", () => {
       ),
       pendingAvailabilityHeaders: () => pending,
       permitAuthority: "reconciliation",
-      classifyOverride: async (value) => {
-        if (waitForFirst && value.headerHash !== header.hash) await waiting;
-        return value;
-      },
     });
     await h.bridge.prepareForRecovery(current);
     pending.set(header.hash, "pending");
-    waitForFirst = true;
-    let finished = false;
-    const preparing = h.bridge.prepareForRecovery(current).finally(() => {
-      finished = true;
-    });
-    await vi.waitFor(() =>
-      expect(h.application.classifyHeader).toHaveBeenCalledTimes(3),
+    await expect(h.bridge.prepareForRecovery(current)).rejects.toThrow(
+      "cannot replace or revive",
     );
-    expect(finished).toBe(false);
-    release();
-    await expect(preparing).rejects.toThrow("cannot replace or revive");
     expect(h.controllerGenerations).toEqual(["1"]);
     expect(h.enqueued).toEqual([]);
   });
@@ -1057,33 +1040,30 @@ describe("production fault decision bridge", () => {
     ]);
   });
 
-  it("bounds concurrent classification while preserving finalized queue order", async () => {
-    const headers = Array.from({ length: 20 }, (_, index) =>
-      headerFixture((index + 16).toString(16)),
-    );
-    const current = observation(headers);
-    let active = 0;
-    let maximumActive = 0;
-    const currentHarness = harness({
+  it("finishes the parent before starting its child and journals them in order", async () => {
+    const parent = headerFixture("01");
+    const current = observation([
+      parent,
+      { ...headerFixture("02"), prevHeaderHash: encodedHeader(parent).hash },
+    ]);
+    const hashes = current.finalizedHeaders.map(({ headerHash }) => headerHash);
+    const order: string[] = [];
+    const h = harness({
       current,
       categoryByHeader: Object.fromEntries(
-        current.finalizedHeaders.map(({ headerHash }) => [
-          headerHash,
-          "doubleSpend",
-        ]),
+        hashes.map((hash) => [hash, "doubleSpend"]),
       ),
       classifyOverride: async (fresh) => {
-        active += 1;
-        maximumActive = Math.max(maximumActive, active);
-        await new Promise((resolve) => setTimeout(resolve, 2));
-        active -= 1;
+        order.push("start " + fresh.headerHash);
+        await new Promise<void>((resolve) => setImmediate(resolve));
+        order.push("end " + fresh.headerHash);
         return fresh;
       },
     });
-    await currentHarness.bridge.reconcileAndDispatch(current);
-    expect(maximumActive).toBe(2);
-    expect(currentHarness.appended.map(({ headerHash }) => headerHash)).toEqual(
-      current.finalizedHeaders.map(({ headerHash }) => headerHash),
+    await h.bridge.reconcileAndDispatch(current);
+    expect(order).toEqual(
+      hashes.flatMap((hash) => ["start " + hash, "end " + hash]),
     );
+    expect(h.appended.map(({ headerHash }) => headerHash)).toEqual(hashes);
   });
 });

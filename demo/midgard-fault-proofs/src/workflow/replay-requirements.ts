@@ -10,8 +10,7 @@ import type { FraudProofCatalogueCategoryName } from "@al-ft/midgard-sdk/core";
  * before replay with the authenticated block and L1 events alone. For ledger
  * replay the classifier must hold the authenticated predecessor for a header
  * that commits a non-empty previous ledger; otherwise it decides `unprovable`
- * with `predecessor_context_unavailable`. The watcher's decision-time gate
- * re-checks that invariant on the decision it receives.
+ * with `predecessor_context_unavailable`.
  *
  * This is not the registry's `requires.replayContext` set: that flag names
  * the families whose artifact re-derives from the admitted context object,

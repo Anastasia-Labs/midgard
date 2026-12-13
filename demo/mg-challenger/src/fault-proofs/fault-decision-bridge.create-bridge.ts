@@ -18,11 +18,9 @@ import {
   type BridgeApplication,
   type BridgeDependencies,
   FAULT_TARGET_CHANGED,
-  MAXIMUM_CLASSIFICATION_CONCURRENCY,
   observationPreservesTarget,
   preservesObservationAuthority,
   selectedTarget,
-  unclassifiedTargetIndex,
   WATCHER_FAULT_DECISION_BRIDGE_SCHEMA_VERSION,
   type WatcherFaultDecisionBridge,
   type WatcherFaultDecisionBridgeResult,
@@ -33,18 +31,8 @@ import { type WatcherFaultProofDeadline } from "./fault-proof-supervisor.validat
 
 export const createBridge = (input: {
   readonly application: BridgeApplication;
-  readonly maximumClassificationConcurrency: number;
   readonly dependencies: BridgeDependencies;
 }): WatcherFaultDecisionBridge => {
-  if (
-    !Number.isSafeInteger(input.maximumClassificationConcurrency) ||
-    input.maximumClassificationConcurrency < 1 ||
-    input.maximumClassificationConcurrency > MAXIMUM_CLASSIFICATION_CONCURRENCY
-  ) {
-    throw new Error(
-      "fault decision bridge classification concurrency is out of bounds",
-    );
-  }
   const hubOraclePolicyId = input.application.hubOraclePolicyId;
   let classificationEpoch = 0;
   let rollbackGeneration = 0;
@@ -53,7 +41,6 @@ export const createBridge = (input: {
   let targetDecision: HeaderDecision | null = null;
   let targetDeadline: WatcherFaultProofDeadline | null = null;
   let actuationController: WorkflowActuationPermitController | null = null;
-  let preparedResult: WatcherFaultDecisionBridgeResult | null = null;
   let serial: Promise<void> = Promise.resolve();
   type ClassificationBinding = Readonly<{
     predecessor: WatcherStateQueueHeaderObservation | undefined;
@@ -76,7 +63,6 @@ export const createBridge = (input: {
     target = null;
     targetDecision = null;
     targetDeadline = null;
-    preparedResult = null;
     targetClassification = null;
     verified = undefined;
     skippedRecorder.reset();
@@ -121,7 +107,6 @@ export const createBridge = (input: {
       target = null;
       targetDecision = null;
       targetDeadline = null;
-      preparedResult = null;
     }
     const previous = observation;
     const continuous =
@@ -150,7 +135,6 @@ export const createBridge = (input: {
       );
     const classifiedBindings = new Map<string, ClassificationBinding>();
     let reusedTargetDecision: HeaderDecision | null = null;
-    let retainedPendingDecision: HeaderDecision | null = null;
     const assertRetainedTargetAuthority = () => {
       if (target === null || actuationController === null)
         throw new Error("retained fault target authority changed");
@@ -168,57 +152,21 @@ export const createBridge = (input: {
           "retained classification cannot replace or revive fault submission authority",
         );
     };
-    const classifications = new Array<HeaderDecision | null>(
-      candidate.finalizedHeaders.length,
-    );
-    let nextHeaderIndex = 0;
-    let deferredFromIndex = candidate.finalizedHeaders.length;
-    let failedIndex = candidate.finalizedHeaders.length;
-    let headerFailure: unknown;
-    let classificationFailed = false;
-    let classificationFailure: unknown;
-    const keepPending = (index: number) => {
-      const header = candidate.finalizedHeaders[index]!;
-      try {
-        if (
-          observation !== null &&
-          target !== null &&
-          targetDecision?.decision === "fault_detected" &&
-          actuationController !== null &&
-          targetDeadline !== null &&
-          target.headerHash === header.headerHash &&
-          watcherSameCanonicalJson(
-            targetDeadline,
-            input.dependencies.deadlineForHeader(header),
-          ) &&
-          preservesPendingTargetEvidence(observation, candidate, target)
-        ) {
-          assertRetainedTargetAuthority();
-          classifications[index] = targetDecision;
-          retainedPendingDecision = targetDecision;
-        } else classifications[index] = null;
-      } catch (error) {
-        classificationFailed = true;
-        classificationFailure = error;
+    const classifications: (HeaderDecision | null)[] = [];
+    let more = false;
+    let failed: { failure: unknown } | null = null;
+    // The keeper is shared. Finish each parent before its child requests
+    // the predecessor ledger, or both could replay the same block.
+    for (const [index, header] of candidate.finalizedHeaders.entries()) {
+      if (pass.shouldYield(index)) {
+        more = true;
+        break;
       }
-    };
-    const classifyNext = async (): Promise<void> => {
-      while (!classificationFailed) {
-        if (pass.shouldYield(nextHeaderIndex, deferredFromIndex)) return;
-        const index = nextHeaderIndex;
-        nextHeaderIndex += 1;
-        if (index >= deferredFromIndex) return;
-        const header = candidate.finalizedHeaders[index]!;
-        const { headerHash } = header;
-        if (skipped.has(headerHash) || misses.skippedPastHorizon(headerHash)) {
-          classifications[index] = null;
-          continue;
-        }
-        const availability = pendingAvailability?.get(headerHash);
-        if (availability === "pending") {
-          keepPending(index);
-          continue;
-        }
+      const { headerHash } = header;
+      if (skipped.has(headerHash) || misses.skippedPastHorizon(headerHash))
+        continue;
+      const availability = pendingAvailability?.get(headerHash);
+      if (availability !== "pending") {
         const verification = verificationRecorder(
           input.dependencies,
           headerHash,
@@ -231,7 +179,6 @@ export const createBridge = (input: {
           verificationSubjectDigest = authenticatedObservationDigest;
           verification.start();
           const predecessor = await pass.predecessor(
-            candidate,
             index,
             admitted.header.prevHeaderHash,
           );
@@ -258,7 +205,7 @@ export const createBridge = (input: {
             watcherSameCanonicalJson(targetDeadline, deadline)
           ) {
             assertRetainedTargetAuthority();
-            classifications[index] = targetDecision;
+            classifications.push(targetDecision);
             classifiedBindings.set(headerHash, targetClassification);
             reusedTargetDecision = targetDecision;
             continue;
@@ -280,18 +227,21 @@ export const createBridge = (input: {
               "state-queue authority changed during fault classification",
             );
           }
-          if (decision === null) {
-            verification.record(authenticatedObservationDigest, "pending_da");
-            keepPending(index);
+          if (decision !== null) {
+            if (!pass.reused(decision)) {
+              verification.recordDecision(
+                authenticatedObservationDigest,
+                decision,
+              );
+              skippedRecorder.decided(headerHash, decision);
+              if (decision.decision === "fault_detected")
+                classifiedBindings.set(headerHash, { predecessor, deadline });
+              misses.classified(headerHash);
+            }
+            classifications.push(decision);
             continue;
           }
-          classifications[index] = decision;
-          if (pass.reused(decision)) continue;
-          verification.recordDecision(authenticatedObservationDigest, decision);
-          skippedRecorder.decided(headerHash, decision);
-          if (decision.decision === "fault_detected")
-            classifiedBindings.set(headerHash, { predecessor, deadline });
-          misses.classified(headerHash);
+          verification.record(authenticatedObservationDigest, "pending_da");
         } catch (error) {
           const miss = misses.resolve({
             error,
@@ -301,72 +251,54 @@ export const createBridge = (input: {
             verification,
             subjectDigest: verificationSubjectDigest,
           });
-          if (
-            miss.outcome === "fail" &&
-            error instanceof WatcherFaultDecisionRetired
-          ) {
-            classificationFailed = true;
-            classificationFailure = miss.failure;
-            return;
+          if (miss.outcome === "skip") continue;
+          // A miss postpones the remaining suffix. Keep an in-flight
+          // target there on deferral, but never replace it on a failure.
+          const held = target !== null && index <= pass.targetIndex;
+          if (miss.outcome === "fail") {
+            if (held || error instanceof WatcherFaultDecisionRetired)
+              throw miss.failure;
+            failed = { failure: miss.failure };
+          } else if (held) {
+            assertRetainedTargetAuthority();
+            reusedTargetDecision = targetDecision;
+            classifications.push(targetDecision);
           }
-          // Classification reads only a header and its predecessors, so a
-          // failure, like a deferral, keeps the classified prefix and retries
-          // this header and the rest on a later pass, which then reports the
-          // failure. A skip goes on with the next header.
-          if (miss.outcome === "fail" && index < failedIndex) {
-            failedIndex = index;
-            headerFailure = miss.failure;
-          }
-          if (miss.outcome !== "skip")
-            deferredFromIndex = Math.min(deferredFromIndex, index);
-          classifications[index] = null;
+          break;
         }
       }
-    };
-    await Promise.all(
-      Array.from(
-        {
-          length: Math.min(
-            input.maximumClassificationConcurrency,
-            candidate.finalizedHeaders.length,
-          ),
-        },
-        async () => await classifyNext(),
-      ),
-    );
-    if (classificationFailed) throw classificationFailure;
-    if (unclassifiedTargetIndex(candidate, target, failedIndex) >= 0)
-      throw headerFailure;
-    const more = nextHeaderIndex < deferredFromIndex;
-    if (more) deferredFromIndex = nextHeaderIndex;
-    classifications.fill(null, deferredFromIndex);
-    const held = unclassifiedTargetIndex(candidate, target, deferredFromIndex);
-    if (held >= 0) {
-      assertRetainedTargetAuthority();
-      classifications[held] = reusedTargetDecision = targetDecision;
+      // Availability is pending, or an expired challenge has no DA yet.
+      if (
+        observation !== null &&
+        target !== null &&
+        targetDecision?.decision === "fault_detected" &&
+        actuationController !== null &&
+        targetDeadline !== null &&
+        target.headerHash === headerHash &&
+        watcherSameCanonicalJson(
+          targetDeadline,
+          input.dependencies.deadlineForHeader(header),
+        ) &&
+        preservesPendingTargetEvidence(observation, candidate, target)
+      ) {
+        assertRetainedTargetAuthority();
+        reusedTargetDecision = targetDecision;
+        classifications.push(targetDecision);
+      }
     }
     await holds.settle(candidate, classifications);
-    const decisions: HeaderDecision[] = [];
-    for (let index = 0; index < classifications.length; index += 1) {
-      const classification = classifications[index];
-      if (classification === undefined)
-        throw new Error("bounded production classification omitted a header");
-      if (classification !== null) decisions.push(classification);
-    }
+    const decisions = classifications.filter((decision) => decision !== null);
     for (const decision of decisions) {
       if (decision.decision === "fault_detected")
         await input.dependencies.append(decision);
     }
-    // Classification may finish out of order, but append and CorrectionLock
-    // target selection remain in exact finalized queue order.
     if (token !== classificationEpoch) {
       throw new WatcherFaultDecisionRetired(
         "state-queue authority changed during decision append",
       );
     }
     input.dependencies.assertObservation(candidate);
-    if (retainedPendingDecision !== null || reusedTargetDecision !== null)
-      assertRetainedTargetAuthority();
+    if (reusedTargetDecision !== null) assertRetainedTargetAuthority();
     const selected = selectedTarget({
       observation: candidate,
       decisions,
@@ -422,10 +354,8 @@ export const createBridge = (input: {
       actuationController !== null;
     if (
       !preservesActuation &&
-      ((retainedPendingDecision !== null &&
-        selectedDecision === retainedPendingDecision) ||
-        (reusedTargetDecision !== null &&
-          selectedDecision === reusedTargetDecision))
+      reusedTargetDecision !== null &&
+      selectedDecision === reusedTargetDecision
     ) {
       throw new Error(
         "retained classification cannot mint replacement fault submission authority",
@@ -451,7 +381,7 @@ export const createBridge = (input: {
       allAvailable && selected !== null
         ? (classifiedBindings.get(selected.headerHash) ?? null)
         : null;
-    preparedResult = Object.freeze({
+    const prepared = Object.freeze({
       ...(more ? { more: true as const } : {}),
       observationDigest: candidate.observationDigest,
       decisionDigests: Object.freeze(
@@ -462,13 +392,7 @@ export const createBridge = (input: {
     input.dependencies.retainDecisionAuthorities(
       selected?.decisionDigest ?? null,
     );
-    return {
-      prepared: preparedResult,
-      failed:
-        failedIndex < candidate.finalizedHeaders.length
-          ? { failure: headerFailure }
-          : null,
-    };
+    return { prepared, failed };
   };
 
   const serializedPrepare = (

@@ -50,7 +50,7 @@ export type WatcherReplayedLedger = Readonly<{
   scratch?: LedgerStore["scratch"];
   classificationTarget?(
     header: WatcherStateQueueHeaderObservation,
-    assertAuthority?: () => void,
+    assertAuthority: () => void,
   ): ReplayTarget;
   ledgerAt(
     sources: readonly RetainedDaPayloadSource[],
@@ -176,6 +176,11 @@ export const createWatcherReplayedLedger = (
       bootstrap(snapshotPeers.getStore() ?? [], utxosRoot),
   });
   const localFaults = replayLocalFaultHolds(input.nowMs);
+  const l1Source = {
+    headerAt: follower.headerAt,
+    materialFor: follower.materialFor,
+    l1SlotConfig: input.l1SlotConfig,
+  };
   const source = (
     sources: readonly RetainedDaPayloadSource[],
     retries?: number,
@@ -200,13 +205,11 @@ export const createWatcherReplayedLedger = (
       },
     });
     return {
-      headerAt: follower.headerAt,
+      ...l1Source,
       payloadAt: (headerHash) => {
         asked.add(headerHash);
         return retained.payloadAt(headerHash);
       },
-      materialFor: follower.materialFor,
-      l1SlotConfig: input.l1SlotConfig,
     };
   };
   /** Keeps the window's ledgers and lets go of headers the follower no
@@ -235,16 +238,12 @@ export const createWatcherReplayedLedger = (
       const epoch = follower.epoch();
       return {
         keeper,
-        source: {
-          headerAt: follower.headerAt,
-          materialFor: follower.materialFor,
-          l1SlotConfig: input.l1SlotConfig,
-        },
+        source: l1Source,
         blockTimeMs: Number(
           Data.from(header.stateQueueNodeCborHex, StateQueueNode).block_time,
         ),
         assertCurrent: () => {
-          assertAuthority?.();
+          assertAuthority();
           if (epoch !== follower.epoch())
             throw new FraudProofL1CheckpointChangedError(
               "the follower changed during header classification",

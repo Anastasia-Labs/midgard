@@ -32,10 +32,7 @@ import {
   createHeaderClassifier,
   headerDecisionReplayContext,
 } from "../src/workflow/header-classifier.create-header-classifier.js";
-import {
-  isStructuralTransitionTraceDecision,
-  TRANSITION_TRACE_STRUCTURAL_ROUTE,
-} from "../src/workflow/header-classifier.transition-trace-structural-route.js";
+import { TRANSITION_TRACE_STRUCTURAL_ROUTE } from "../src/workflow/header-classifier.transition-trace-structural-route.js";
 import {
   FRAUD_PROOF_RAW_L1_SNAPSHOT_AUTHORITY,
   type FraudProofRawL1SnapshotAuthority,
@@ -334,8 +331,9 @@ describe("pre-union transition trace structural route", replayBudget, () => {
         structuralReplayDigest(classifier.launchScope, decision),
       );
       expect(block.header.prevUtxosRoot).not.toBe(SDK.EMPTY_MERKLE_TREE_ROOT);
-      expect(isStructuralTransitionTraceDecision(decision)).toBe(true);
-      expect(isStructuralTransitionTraceDecision({ ...decision })).toBe(false);
+      expect(() => headerDecisionReplayContext({ ...decision })).toThrow(
+        "production header decision was not module-admitted",
+      );
       const context = headerDecisionReplayContext(decision);
       expect(context?.predecessor).toBeUndefined();
       expect(context?.transitionTraceEvents?.headerHash).toBe(block.headerHash);

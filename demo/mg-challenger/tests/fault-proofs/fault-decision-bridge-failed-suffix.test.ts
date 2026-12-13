@@ -50,12 +50,8 @@ describe("fault decision bridge with a failing header", () => {
         [after.headerHash]: "transitionTrace",
       },
       operationsSink: observability.sink,
-      classifyOverride: async (fresh: ReturnType<typeof decision>) => {
-        if (fresh.headerHash === fraud.headerHash) {
-          // Still in flight when the later header fails.
-          await new Promise((resolve) => setTimeout(resolve, 20));
-          return fresh;
-        }
+      classifyOverride: (fresh: ReturnType<typeof decision>) => {
+        if (fresh.headerHash === fraud.headerHash) return fresh;
         if (fresh.headerHash === broken.headerHash && failing) throw failure;
         return { ...fresh, decision: "healthy" as const };
       },

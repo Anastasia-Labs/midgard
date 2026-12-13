@@ -219,8 +219,7 @@ export const referenceScriptBundle = ({
 
 /**
  * The linear families that may only execute against a classifier-admitted
- * predecessor replay context. Stated once, here, and read by both the
- * load-time and the decision-time check.
+ * predecessor replay context.
  */
 export const LINEAR_FAMILY_REQUIREMENTS: Readonly<
   Partial<Record<LinearFamilyCategory, readonly FamilyApplicationRequirement[]>>

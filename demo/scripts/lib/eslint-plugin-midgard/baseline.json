@@ -548,11 +548,7 @@
     },
     "mg-challenger/src/fault-proofs/fault-proof-application.production-dependencies.ts": {
       "reason": "Not yet narrowed to the declaring subpaths; no test stubs these on the root entry any more, so narrowing is an import-only change.",
-      "sites": [
-        "import { PREDECESSOR_LEDGER_PROOF_CATEGORIES } from \"@al-ft/midgard-fault-proofs\";",
-        "} from \"@al-ft/midgard-fault-proofs\";",
-        "} from \"@al-ft/midgard-fault-proofs\";"
-      ]
+      "sites": ["} from \"@al-ft/midgard-fault-proofs\";"]
     },
     "mg-challenger/src/fault-proofs/fault-proof-application.replayed-ledger.ts": {
       "reason": "Kept on the root because mg-challenger/tests/fault-proofs/fault-proof-application-decision-time.test.ts stubs classifyHeader, createHeaderClassifier, headerDecisionReplayContext on the root entry, and the stub reaches this module only through the root import. Narrowing waits on retargeting the stub.",

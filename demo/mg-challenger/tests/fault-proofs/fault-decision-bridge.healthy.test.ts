@@ -37,8 +37,13 @@ describe("event-free healthy header replay", () => {
           ? fresh
           : { ...fresh, decision: "healthy" },
     });
+    // The two healthy headers each extend the prefix by one on the way
+    // to the fault. Then recheck both with a single fresh capture.
+    expect((await h.bridge.prepareForRecovery(current)).more).toBe(true);
+    expect((await h.bridge.prepareForRecovery(current)).more).toBe(true);
     const cold = await h.bridge.prepareForRecovery(current);
     expect(cold.target?.headerHash).toBe(last!.headerHash);
+    capture.mockClear();
     expect(await h.bridge.prepareForRecovery(current)).toEqual(cold);
     expect(capture).toHaveBeenCalledTimes(1);
     expect(h.application.classifyHeader).toHaveBeenCalledTimes(3);
@@ -47,13 +52,12 @@ describe("event-free healthy header replay", () => {
       (await h.bridge.prepareForRecovery(current)).target?.headerHash,
     ).toBe(first!.headerHash);
     expect(h.application.classifyHeader).toHaveBeenCalledTimes(4);
-    expect(h.controllerGenerations).toEqual(["1", "2"]);
+    expect(h.controllerGenerations).toHaveLength(2);
+    expect(h.revocations).toEqual(["fault_target_changed"]);
   });
 
   it("dispatches the first fault during cold catch-up and completes the suffix under one permit", async () => {
-    const current = observation(
-      ["01", "02", "03", "04", "05", "06"].map(headerFixture),
-    );
+    const current = observation(["01", "02", "03"].map(headerFixture));
     const headers = current.finalizedHeaders;
     const fault = headers[0]!.headerHash;
     const h = harness({
@@ -69,7 +73,7 @@ describe("event-free healthy header replay", () => {
         fresh.headerHash === fault ? fresh : { ...fresh, decision: "healthy" },
     });
     const first = await h.bridge.reconcileAndDispatch(current);
-    expect(first.decisionDigests.length).toBeLessThan(headers.length);
+    expect(first.decisionDigests).toHaveLength(2);
     expect(first.more).toBe(true);
     expect(h.enqueued.map(({ headerHash }) => headerHash)).toEqual([fault]);
 

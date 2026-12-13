@@ -4,21 +4,15 @@ import type {
   WatcherAuthenticatedStateQueueObservation,
   WatcherStateQueueHeaderObservation,
 } from "@al-ft/midgard-replica/state-queue";
-import {
-  EMPTY_MERKLE_TREE_ROOT,
-  Header,
-  type Header as HeaderType,
-} from "@al-ft/midgard-sdk/core";
+import { Header, type Header as HeaderType } from "@al-ft/midgard-sdk/core";
 import type { AuthenticatedStateQueueHeaderObservation } from "@al-ft/midgard-sdk/fraud-proof";
 import { Data } from "@lucid-evolution/lucid";
 
 import { DEPLOYMENT } from "./fault-proof-application.raw-config.js";
 
 /**
- * Two finalized queue headers of the test deployment, with the queue
- * observation that names them and the header observations a classifier is
- * handed. A test file admits the queue observation and headers through its
- * own mock of the production admission.
+ * A finalized header with its queue observation and the corresponding
+ * observation handed to the classifier. The tests admit those exact objects.
  */
 const SOURCE_ID = "watcher-test-local-node";
 const OBSERVED_SLOT = 900n;
@@ -77,24 +71,6 @@ export const queueHeader: WatcherStateQueueHeaderObservation = Object.freeze({
   finalityDepth: CONFIRMATION_DEPTH.toString(),
 });
 
-/** The genesis-ledger block: empty previous UTxO set, so no predecessor. */
-const genesisHeader: HeaderType = {
-  ...header,
-  prevUtxosRoot: EMPTY_MERKLE_TREE_ROOT,
-};
-const GENESIS_HEADER_CBOR = Data.to(genesisHeader, Header);
-export const GENESIS_HEADER_HASH = computeHash28(
-  Buffer.from(GENESIS_HEADER_CBOR, "hex"),
-).toString("hex");
-export const genesisQueueHeader: WatcherStateQueueHeaderObservation =
-  Object.freeze({
-    ...queueHeader,
-    headerHash: GENESIS_HEADER_HASH,
-    headerCborHex: GENESIS_HEADER_CBOR,
-    queueOutRef: `${"1a".repeat(32)}#0`,
-    observedTransactionHash: "1b".repeat(32),
-  });
-
 export const queueObservation: WatcherAuthenticatedStateQueueObservation =
   Object.freeze({
     schemaVersion: "midgard-watcher-production-state-queue-observation-v1",
@@ -118,12 +94,8 @@ export const queueObservation: WatcherAuthenticatedStateQueueObservation =
         headerHash: HEADER_HASH,
         outRef: queueHeader.queueOutRef,
       }),
-      Object.freeze({
-        headerHash: GENESIS_HEADER_HASH,
-        outRef: genesisQueueHeader.queueOutRef,
-      }),
     ]),
-    finalizedHeaders: Object.freeze([queueHeader, genesisQueueHeader]),
+    finalizedHeaders: Object.freeze([queueHeader]),
     finalizedCorrectionLock: null,
     correctionLockWitnesses: Object.freeze([]),
     observationDigest: OBSERVATION_DIGEST,
@@ -145,10 +117,4 @@ export const observation: AuthenticatedStateQueueHeaderObservation =
     confirmationDepth: CONFIRMATION_DEPTH,
     headerHash: HEADER_HASH,
     header,
-  });
-export const genesisObservation: AuthenticatedStateQueueHeaderObservation =
-  Object.freeze({
-    ...observation,
-    headerHash: GENESIS_HEADER_HASH,
-    header: genesisHeader,
   });

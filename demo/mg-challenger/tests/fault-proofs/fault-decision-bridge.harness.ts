@@ -109,7 +109,6 @@ export const harness = (input: {
   };
   const bridge = unsafeCreateWatcherFaultDecisionBridgeForTest({
     application,
-    maximumClassificationConcurrency: 2,
     dependencies: Object.freeze({
       ...(input.operationsSink === undefined
         ? {}

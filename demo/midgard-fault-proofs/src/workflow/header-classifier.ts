@@ -21,4 +21,3 @@ export {
   headerDecisionEnvelope,
   requireRunnableHeaderFault,
 } from "./header-classifier.require-runnable-header-fault.js";
-export { isStructuralTransitionTraceDecision } from "./header-classifier.transition-trace-structural-route.js";

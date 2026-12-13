@@ -48,8 +48,6 @@ export class WatcherFaultDecisionRetired extends Error {}
 
 export const ACTION_CONFIRMATION_DEPTH = 1;
 
-export const MAXIMUM_CLASSIFICATION_CONCURRENCY = 64;
-
 export type WatcherFaultDecisionTarget = Readonly<{
   category: WatcherInstalledWorkflowCategory;
   headerHash: string;
@@ -423,23 +421,6 @@ export const observationPreservesTarget = (
     locked.fraudProofAssetName ===
       `${FRAUD_PROOF_CATALOGUE_CATEGORY_IDS[target.category]}${target.headerHash}`
   );
-};
-
-/** The index of a kept target the pass leaves unclassified, else -1: a failure
- * or deferral stopped at or before it, so the pass must not move it (a failure
- * fails the pass; a deferral reuses its retained decision and permit). */
-export const unclassifiedTargetIndex = (
-  candidate: WatcherAuthenticatedStateQueueObservation,
-  target: WatcherFaultDecisionTarget | null,
-  unclassifiedFromIndex: number,
-): number => {
-  const index =
-    target === null || !observationPreservesTarget(candidate, target)
-      ? -1
-      : candidate.finalizedHeaders.findIndex(
-          ({ headerHash }) => headerHash === target.headerHash,
-        );
-  return index >= unclassifiedFromIndex ? index : -1;
 };
 
 /** Native admission authenticates continuity; reuse additionally refuses a

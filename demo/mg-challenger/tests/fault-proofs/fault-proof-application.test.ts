@@ -15,7 +15,6 @@ import {
   type FamilyApplicationWorkflowIdentity,
 } from "@al-ft/midgard-fault-proofs/workflow/family-application";
 import { FAMILY_APPLICATION_REGISTRY } from "@al-ft/midgard-fault-proofs/workflow/family-application-registry";
-import { PREDECESSOR_LEDGER_PROOF_CATEGORIES } from "@al-ft/midgard-fault-proofs/workflow/replay-requirements";
 import { FRAUD_PROOF_CATALOGUE_CATEGORY_ORDER } from "@al-ft/midgard-sdk/core";
 import { describe, expect, it, vi } from "vitest";
 
@@ -25,7 +24,6 @@ import {
   WATCHER_FAULT_PROOF_APPLICATION,
   WATCHER_FAULT_PROOF_STARTUP_READINESS,
   WATCHER_INSTALLED_WORKFLOW_CATEGORIES,
-  WATCHER_PREDECESSOR_AUTHORITY_CATEGORIES,
 } from "../../src/fault-proofs/fault-proof-application.production-dependencies.js";
 import {
   createWatcherWorkflowFundingProfileBundle,
@@ -371,23 +369,6 @@ describe("watcher production fault-proof application V1", () => {
         }),
       ),
     ).rejects.toThrow("no installed production workflow");
-  });
-
-  it("derives the predecessor-ledger set from the classifier's replay requirement", () => {
-    // The families whose proof opens prev_utxos_root: the same set the
-    // classifier reads when it decides `predecessor_context_unavailable`.
-    // The decision-time check re-checks that invariant; it is not the
-    // records' `requires.replayContext` set, which the loop enforces at load.
-    expect([...WATCHER_PREDECESSOR_AUTHORITY_CATEGORIES].sort()).toEqual(
-      [...PREDECESSOR_LEDGER_PROOF_CATEGORIES].sort(),
-    );
-    expect([...WATCHER_PREDECESSOR_AUTHORITY_CATEGORIES].sort()).toEqual([
-      "noReferenceInput",
-      "nonExistentInput",
-      "resolvedOutputNonCanonical",
-      "spendInputSignerMissing",
-      "transitionTrace",
-    ]);
   });
 
   it("reads no secret on the readiness path, and refuses secret substitution only when acting", async () => {

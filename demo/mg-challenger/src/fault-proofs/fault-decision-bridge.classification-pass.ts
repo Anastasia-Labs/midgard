@@ -56,14 +56,12 @@ export const classificationPass = (
   {
     application,
     dependencies,
-    maximumClassificationConcurrency: width,
   }: {
     readonly application: BridgeApplication;
     readonly dependencies: Pick<
       BridgeDependencies,
       "readRecords" | "resolvePredecessorHeader"
     >;
-    readonly maximumClassificationConcurrency: number;
   },
   candidate: WatcherAuthenticatedStateQueueObservation,
   target: WatcherFaultDecisionTarget | null,
@@ -72,7 +70,7 @@ export const classificationPass = (
   const verified = new Map<string, Verified>();
   // Only reusable results advance the prefix. Counting attempts could
   // strand later headers behind the same event-bearing first page forever.
-  const yieldAfter = (previous?.size ?? 0) + width;
+  const previousSize = previous?.size ?? 0;
   const lock = candidate.finalizedCorrectionLock;
   const required =
     target?.headerHash ?? (lock && exactLockedFraudProof(lock)?.headerHash);
@@ -192,23 +190,21 @@ export const classificationPass = (
   return {
     classify,
     verified,
-    // Always reach the current target or lock, and finish any short tail.
-    shouldYield: (next: number, end: number) =>
-      verified.size >= yieldAfter && next > through && end - next >= width,
+    targetIndex: target === null ? -1 : through,
+    // Refresh L1 after extending the verified prefix, always reaching the
+    // current target or lock before yielding.
+    shouldYield: (next: number) =>
+      verified.size > previousSize && next > through,
     reused: (decision: HeaderDecision) =>
       previous?.get(decision.headerHash)?.decision === decision,
     // The same authenticated view already supplies the interior links. Only
     // a departed parent or one lacking its attestation needs a history read.
-    predecessor: async (
-      observation: WatcherAuthenticatedStateQueueObservation,
-      index: number,
-      hash: string,
-    ) => {
-      const queued = observation.finalizedHeaders[index - 1];
+    predecessor: async (index: number, hash: string) => {
+      const queued = candidate.finalizedHeaders[index - 1];
       if (queued?.headerHash === hash && queued.daCommitment.length !== 0)
         return queued;
       return await dependencies.resolvePredecessorHeader?.(
-        observation.finalizedHeaders[index]!,
+        candidate.finalizedHeaders[index]!,
         hash,
       );
     },

@@ -21,7 +21,6 @@ import {
 } from "../src/replayed-ledger.js";
 import { classifyHeader } from "../src/workflow/header-classifier.classify-header.js";
 import { headerDecisionReplayContext } from "../src/workflow/header-classifier.create-header-classifier.js";
-import { isStructuralTransitionTraceDecision } from "../src/workflow/header-classifier.transition-trace-structural-route.js";
 import { buildCanonicalBlockFixture } from "./helpers/canonical-block-evidence-fixture.js";
 import { outRef } from "./helpers/event-ledger-seeded-blocks.js";
 import {
@@ -219,7 +218,6 @@ describe(
         if (scenario === "held root") {
           // The trace agrees with the header. Proving this spend changes
           // the ledger needs the actual predecessor, unlike a broken link.
-          expect(isStructuralTransitionTraceDecision(decision)).toBe(false);
           expect(
             headerDecisionReplayContext(decision)?.predecessor?.utxosRoot,
           ).toBe(s.prevRoot);

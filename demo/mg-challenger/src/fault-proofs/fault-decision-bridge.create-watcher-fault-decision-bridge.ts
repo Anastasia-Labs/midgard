@@ -38,7 +38,6 @@ export const createWatcherFaultDecisionBridge = async (input: {
   readonly supervisor: WatcherFaultProofSupervisor;
   readonly stateQueueSource: WatcherQueueHeaderSource;
   readonly journalDirectory: string;
-  readonly maximumClassificationConcurrency: number;
   readonly operationsSink?: WatcherOperationsSink;
   /** The per-header alerts raised outside the bridge, every one of them. */
   readonly perHeaderAlerts: NonNullable<BridgeDependencies["perHeaderAlerts"]>;
@@ -69,7 +68,6 @@ export const createWatcherFaultDecisionBridge = async (input: {
   );
   return createBridge({
     application: input.application,
-    maximumClassificationConcurrency: input.maximumClassificationConcurrency,
     dependencies: Object.freeze({
       ...(input.pendingAvailabilityHeaders === undefined
         ? {}
@@ -125,7 +123,6 @@ export const createWatcherFaultDecisionBridge = async (input: {
 export const unsafeCreateWatcherFaultDecisionBridgeForTest = (
   input: Readonly<{
     application: BridgeApplication;
-    maximumClassificationConcurrency: number;
     dependencies: BridgeDependencies;
   }>,
 ): WatcherFaultDecisionBridge => createBridge(input);

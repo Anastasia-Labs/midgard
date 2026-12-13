@@ -8,9 +8,8 @@ import {
 import { FAMILY_APPLICATION_REGISTRY } from "@al-ft/midgard-fault-proofs/workflow/family-application-registry";
 import type { HeaderDecision } from "@al-ft/midgard-fault-proofs/workflow/header-classifier";
 import type { FraudProofL1Source } from "@al-ft/midgard-fault-proofs/workflow/l1-source";
-import type { WatcherStateQueueHeaderObservation } from "@al-ft/midgard-replica/state-queue";
+import { PREDECESSOR_LEDGER_PROOF_CATEGORIES } from "@al-ft/midgard-fault-proofs/workflow/replay-requirements";
 import { FRAUD_PROOF_CATALOGUE_CATEGORY_IDS } from "@al-ft/midgard-sdk/core";
-import type { AuthenticatedStateQueueHeaderObservation } from "@al-ft/midgard-sdk/fraud-proof";
 import { type Provider, validatorToAddress } from "@lucid-evolution/lucid";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
@@ -18,7 +17,6 @@ import { watcherFaultProofSourceId } from "../../src/fault-proofs/fault-proof-ap
 import { unsafeCreateWatcherFaultProofApplicationForTest } from "../../src/fault-proofs/fault-proof-application.create-watcher-fault-proof-readiness-application.js";
 import {
   WATCHER_INSTALLED_WORKFLOW_CATEGORIES,
-  WATCHER_PREDECESSOR_AUTHORITY_CATEGORIES,
   type WatcherFaultProofApplicationDependencies,
   type WatcherInstalledWorkflowCategory,
 } from "../../src/fault-proofs/fault-proof-application.production-dependencies.js";
@@ -26,9 +24,6 @@ import { watcherDeploymentReleaseFinalityAuthority } from "../../src/runtime/dep
 import { fundingTerminal } from "../funding/funding-handoff-fixture.js";
 import { WATCHER_HISTORY_FIXTURE_BOUNDS } from "../support/deployment-authority-fixture.build-watcher-authority-contracts.js";
 import {
-  GENESIS_HEADER_HASH,
-  genesisObservation,
-  genesisQueueHeader,
   HEADER_HASH,
   observation,
   OBSERVATION_DIGEST,
@@ -47,14 +42,12 @@ import {
   transportFactory,
 } from "./fault-proof-application.raw-config.js";
 
-/** Structural faults need the event context only. Ledger-relative faults also
- * require the predecessor at decision time, before the family loads. */
+/** Only the classifier supplies the live context. The watcher's runtime
+ * loader and the family record's requirements run for real. */
 const classifier = vi.hoisted(() => ({
   hubOraclePolicyId: "",
-  issued: new WeakSet<object>(),
-  structural: new WeakSet<object>(),
-  contexts: new WeakMap<object, CompleteCanonicalReplayContext>(),
-  respond: undefined as undefined | (() => HeaderDecision),
+  contexts: new WeakMap<object, CompleteCanonicalReplayContext | undefined>(),
+  decision: undefined as HeaderDecision | undefined,
   releaseFinality: undefined as unknown,
 }));
 
@@ -109,15 +102,13 @@ vi.mock("@al-ft/midgard-fault-proofs", async (load) => {
       launchScope: input.replayer.launchScope,
     }),
     classifyHeader: async () => {
-      if (classifier.respond === undefined) {
+      if (classifier.decision === undefined) {
         throw new Error("test issued no classifier decision");
       }
-      return classifier.respond();
+      return classifier.decision;
     },
-    isStructuralTransitionTraceDecision: (decision: HeaderDecision) =>
-      classifier.structural.has(decision),
     headerDecisionReplayContext: (decision: HeaderDecision) => {
-      if (!classifier.issued.has(decision)) {
+      if (!classifier.contexts.has(decision)) {
         throw new Error("production header decision was not module-admitted");
       }
       return classifier.contexts.get(decision);
@@ -126,33 +117,19 @@ vi.mock("@al-ft/midgard-fault-proofs", async (load) => {
 });
 
 /** Hand-built queue observations stand in for the production source's admission. */
-const admitted = vi.hoisted(() => ({
-  observations: new WeakSet<object>(),
-  headers: new WeakSet<object>(),
+vi.mock("@al-ft/midgard-replica/state-queue", async (load) => ({
+  ...(await load<typeof import("@al-ft/midgard-replica/state-queue")>()),
+  assertWatcherStateQueueObservation: (value: object) => {
+    if (value !== queueObservation)
+      throw new Error("test queue observation was not admitted");
+  },
+  assertWatcherStateQueueHeaderObservation: (value: object) => {
+    if (value !== queueHeader)
+      throw new Error("test queue header was not admitted");
+  },
 }));
 
-vi.mock("@al-ft/midgard-replica/state-queue", async (load) => {
-  const actual =
-    await load<typeof import("@al-ft/midgard-replica/state-queue")>();
-  return {
-    ...actual,
-    assertWatcherStateQueueObservation: (observation: object) => {
-      if (!admitted.observations.has(observation)) {
-        throw new Error("test queue observation was not admitted");
-      }
-    },
-    assertWatcherStateQueueHeaderObservation: (header: object) => {
-      if (!admitted.headers.has(header)) {
-        throw new Error("test queue header was not admitted");
-      }
-    },
-  };
-});
-
 classifier.hubOraclePolicyId = DEPLOYMENT;
-admitted.headers.add(queueHeader);
-admitted.headers.add(genesisQueueHeader);
-admitted.observations.add(queueObservation);
 
 const decisionDigestFor = (category: WatcherInstalledWorkflowCategory) =>
   `${FRAUD_PROOF_CATALOGUE_CATEGORY_IDS[category]}${"0".repeat(56)}`;
@@ -161,13 +138,12 @@ const decisionDigestFor = (category: WatcherInstalledWorkflowCategory) =>
 const issue = (
   category: WatcherInstalledWorkflowCategory,
   replayContext: CompleteCanonicalReplayContext | undefined,
-  headerHash: string = HEADER_HASH,
 ): HeaderDecision => {
   const decision: HeaderDecision = Object.freeze({
     schemaVersion: "midgard-production-header-decision-v1",
     classifierVersion: "midgard-production-header-classifier-v1",
     hubOraclePolicyId: DEPLOYMENT,
-    headerHash,
+    headerHash: HEADER_HASH,
     authenticatedObservationDigest: OBSERVATION_DIGEST,
     payloadEnvelopeSha256: "26".repeat(32),
     payloadSha256: "27".repeat(32),
@@ -183,9 +159,7 @@ const issue = (
     detectionId: `${category}_v1:0`,
     position: "0",
   });
-  classifier.issued.add(decision);
-  if (replayContext !== undefined)
-    classifier.contexts.set(decision, replayContext);
+  classifier.contexts.set(decision, replayContext);
   return decision;
 };
 
@@ -193,25 +167,13 @@ const issue = (
 const PREDECESSOR_CONTEXT = Object.freeze({
   predecessor: Object.freeze({}),
 }) as unknown as CompleteCanonicalReplayContext;
-/** A context the classifier attached for another reason (settlements, events). */
-const CONTEXT_WITHOUT_PREDECESSOR = Object.freeze(
-  {},
-) as CompleteCanonicalReplayContext;
 
-const PREDECESSOR_FAMILIES = WATCHER_PREDECESSOR_AUTHORITY_CATEGORIES;
 const REPLAY_CONTEXT_FAMILIES = WATCHER_INSTALLED_WORKFLOW_CATEGORIES.filter(
   (category) =>
     FAMILY_APPLICATION_REGISTRY[category].requires.includes("replayContext"),
 );
-/** Artifact re-derives from the context, but tolerates an absent predecessor. */
-const REPLAY_CONTEXT_ONLY_FAMILIES = REPLAY_CONTEXT_FAMILIES.filter(
-  (category) => !PREDECESSOR_FAMILIES.includes(category),
-);
-const OTHER_FAMILIES = WATCHER_INSTALLED_WORKFLOW_CATEGORIES.filter(
-  (category) => !PREDECESSOR_FAMILIES.includes(category),
-);
 
-describe("watcher decision-time predecessor ledger", () => {
+describe("watcher fault decision replay context", () => {
   let deps: WatcherFaultProofApplicationDependencies;
   let application: ReturnType<
     typeof unsafeCreateWatcherFaultProofApplicationForTest
@@ -242,23 +204,17 @@ describe("watcher decision-time predecessor ledger", () => {
     await application?.close();
   });
 
-  const classify = async (
-    decision: HeaderDecision,
-    subject: Readonly<{
-      observation: AuthenticatedStateQueueHeaderObservation;
-      header: WatcherStateQueueHeaderObservation;
-    }> = { observation, header: queueHeader },
-  ) => {
-    classifier.respond = () => decision;
+  const classify = async (decision: HeaderDecision) => {
+    classifier.decision = decision;
     try {
       return await application.classifyHeader({
-        observation: subject.observation,
+        observation,
         stateQueueObservation: queueObservation,
-        header: subject.header,
+        header: queueHeader,
         authenticatedObservationDigest: OBSERVATION_DIGEST,
       });
     } finally {
-      classifier.respond = undefined;
+      classifier.decision = undefined;
     }
   };
 
@@ -323,6 +279,7 @@ describe("watcher decision-time predecessor ledger", () => {
       });
       return {
         applied,
+        replayContext: loaded.infrastructure.replayContext,
         resolvedContractNames: vi
           .mocked(deps.resolveReferenceScript)
           .mock.calls.slice(resolvedBefore)
@@ -334,51 +291,29 @@ describe("watcher decision-time predecessor ledger", () => {
     }
   };
 
-  const REFUSAL = (category: string) =>
-    `${category} classifier decision omitted the authenticated predecessor ledger`;
-
-  it.each(PREDECESSOR_FAMILIES)(
-    "refuses a %s fault decision that carries no replay context, and retains nothing for its runner",
-    async (category) => {
-      await expect(classify(issue(category, undefined))).rejects.toThrow(
-        REFUSAL(category),
-      );
-      // The refused decision left no replay context behind. A family that
-      // also requires the context at load refuses there; one that does not
-      // is applied, which is why the decision-time check exists.
-      if (REPLAY_CONTEXT_FAMILIES.includes(category)) {
-        await expect(applyRecordFor(category)).rejects.toThrow(
-          `${category} application requires replayContext, which the host did not supply`,
-        );
-      } else {
-        await expect(applyRecordFor(category)).resolves.toBeDefined();
-      }
-    },
-  );
-
-  it.each(PREDECESSOR_FAMILIES)(
-    "refuses a %s fault decision whose replay context lacks the predecessor",
-    async (category) => {
-      await expect(
-        classify(issue(category, CONTEXT_WITHOUT_PREDECESSOR)),
-      ).rejects.toThrow(REFUSAL(category));
-    },
-  );
-
-  it("loads a structural transition proof without the non-empty predecessor", async () => {
-    const decision = issue("transitionTrace", CONTEXT_WITHOUT_PREDECESSOR);
-    classifier.structural.add(decision);
+  it("loads a structural transition proof with only the classifier's L1 events", async () => {
+    const context = {
+      transitionTraceEvents: {
+        headerHash: HEADER_HASH,
+        snapshotDigest: "ac".repeat(32),
+        evidenceDigest: "ad".repeat(32),
+      },
+    };
+    const decision = issue("transitionTrace", context);
     await expect(classify(decision)).resolves.toBe(decision);
-    await expect(applyRecordFor("transitionTrace")).resolves.toBeDefined();
+    const loaded = await applyRecordFor("transitionTrace");
+    expect(loaded.replayContext).toBe(context);
     application.retainDecisionAuthorities(null);
   });
 
-  it.each(PREDECESSOR_FAMILIES)(
+  it.each(PREDECESSOR_LEDGER_PROOF_CATEGORIES)(
     "admits a %s fault decision with the predecessor and hands the context to the family at load time",
     async (category) => {
       const decision = issue(category, PREDECESSOR_CONTEXT);
       await expect(classify(decision)).resolves.toBe(decision);
-      const { applied, resolvedContractNames } = await applyRecordFor(category);
+      const { applied, replayContext, resolvedContractNames } =
+        await applyRecordFor(category);
+      expect(replayContext).toBe(PREDECESSOR_CONTEXT);
       expect(Object.keys(applied.referenceScriptOutRefs)).toEqual(
         Object.keys(FAMILY_APPLICATION_REGISTRY[category].roster),
       );
@@ -436,42 +371,6 @@ describe("watcher decision-time predecessor ledger", () => {
       application.retainDecisionAuthorities(null);
     },
   );
-
-  it.each(PREDECESSOR_FAMILIES)(
-    "admits a %s fault decision on the genesis-ledger header without a predecessor",
-    async (category) => {
-      const decision = issue(category, undefined, GENESIS_HEADER_HASH);
-      await expect(
-        classify(decision, {
-          observation: genesisObservation,
-          header: genesisQueueHeader,
-        }),
-      ).resolves.toBe(decision);
-      application.retainDecisionAuthorities(null);
-    },
-  );
-
-  it.each(REPLAY_CONTEXT_ONLY_FAMILIES)(
-    "admits a %s fault decision without a context at decision time; its record refuses at load",
-    async (category) => {
-      const decision = issue(category, undefined);
-      await expect(classify(decision)).resolves.toBe(decision);
-      await expect(applyRecordFor(category)).rejects.toThrow(
-        `${category} application requires replayContext, which the host did not supply`,
-      );
-    },
-  );
-
-  it("admits every other installed family's fault decision without a replay context", async () => {
-    expect(OTHER_FAMILIES).toHaveLength(
-      WATCHER_INSTALLED_WORKFLOW_CATEGORIES.length -
-        PREDECESSOR_FAMILIES.length,
-    );
-    for (const category of OTHER_FAMILIES) {
-      const decision = issue(category, undefined);
-      await expect(classify(decision)).resolves.toBe(decision);
-    }
-  });
 });
 
 describe("watcher admitted runtime configuration", () => {
@@ -507,9 +406,8 @@ describe("watcher admitted runtime configuration", () => {
         AUTHORITY.result,
       ).verifyForWorkflow({ hubOraclePolicyId: DEPLOYMENT });
     try {
-      const category = OTHER_FAMILIES[0]!;
-      const decision = issue(category, undefined);
-      classifier.respond = () => decision;
+      const decision = issue("doubleSpend", undefined);
+      classifier.decision = decision;
       await expect(
         application.classifyHeader({
           observation,
@@ -543,7 +441,7 @@ describe("watcher admitted runtime configuration", () => {
         }),
       );
     } finally {
-      classifier.respond = undefined;
+      classifier.decision = undefined;
       await application.close();
     }
   });

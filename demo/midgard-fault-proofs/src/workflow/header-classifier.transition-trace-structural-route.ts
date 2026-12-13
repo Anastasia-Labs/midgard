@@ -10,7 +10,6 @@ import { detectStructuralTransitionTraceFaults } from "../transition-trace/repla
 import { classifyCanonicalBlockViolations } from "./classification.classify-canonical-block-violations.js";
 import { COMPLETE_CANONICAL_REPLAY } from "./complete-replay.replay-context-identity.js";
 import {
-  canonicalInputsByDecision,
   detectionJson,
   digest,
   HEADER_CLASSIFIER,
@@ -18,23 +17,11 @@ import {
   type HeaderClassifier,
   type HeaderDecision,
   type RecordedDetection,
-  replayContextByDecision,
 } from "./header-classifier.authenticated-state-queue-observation-digest.js";
 import { sealDecision } from "./header-classifier.create-header-classifier.js";
 
 export const TRANSITION_TRACE_STRUCTURAL_ROUTE =
   "transition_trace_structural_v1";
-
-/** Only the structural route seals live L1 events before predecessor
- * admission. Every replay-union fault also retains its canonical inputs.
- * A copied decision cannot supply either of these module-owned authorities. */
-export const isStructuralTransitionTraceDecision = (
-  decision: HeaderDecision,
-): boolean =>
-  decision.decision === "fault_detected" &&
-  decision.category === "transitionTrace" &&
-  replayContextByDecision.get(decision)?.transitionTraceEvents !== undefined &&
-  !canonicalInputsByDecision.has(decision);
 
 /**
  * Seals a finding decided before the replay union: `fault_detected` when its

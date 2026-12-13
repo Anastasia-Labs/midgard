@@ -16,6 +16,13 @@ describe("replay requirement sets", () => {
     // the replay context; the registry's replay-context set is wider because
     // other families re-derive their artifact from the same context without
     // opening the previous ledger.
+    expect([...PREDECESSOR_LEDGER_PROOF_CATEGORIES].sort()).toEqual([
+      "noReferenceInput",
+      "nonExistentInput",
+      "resolvedOutputNonCanonical",
+      "spendInputSignerMissing",
+      "transitionTrace",
+    ]);
     const replayContextFamilies = Object.values(FAMILY_APPLICATION_REGISTRY)
       .filter((record) => record.requires.includes("replayContext"))
       .map((record) => record.category);

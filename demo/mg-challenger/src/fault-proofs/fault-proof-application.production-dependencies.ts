@@ -5,12 +5,12 @@ import {
   isPlainRecord,
   recordKeyMismatch,
 } from "@al-ft/midgard-core/narrowing";
-import { PREDECESSOR_LEDGER_PROOF_CATEGORIES } from "@al-ft/midgard-fault-proofs";
 import {
   type captureHeaderEventWindows,
   createLocalStateQueueMutationLeaseCoordinator,
   FAMILY_APPLICATION_REGISTRY,
   type FraudProofCompletedVerification,
+  type FraudProofL1Source,
   type FraudProofWorkflowTerminal,
   type HeaderDecision,
   type healthyHeaderEventWindow,
@@ -20,14 +20,11 @@ import {
   requireDeploymentReferenceScript,
   resolveProverSigner,
   type StateQueueMutationLeaseCoordinator,
+  type ValidationTraceReplayHold,
   type WorkflowAdapterReadinessInput,
   type WorkflowAdapterRunner,
   type WorkflowAdapterRunnerInput,
   type WorkflowApplicationRegistry,
-} from "@al-ft/midgard-fault-proofs";
-import {
-  type FraudProofL1Source,
-  type ValidationTraceReplayHold,
 } from "@al-ft/midgard-fault-proofs";
 import type { OwnThreadCanceller } from "@al-ft/midgard-fault-proofs/own-thread-cancel";
 import type {
@@ -115,15 +112,6 @@ if (
     "family application registry names a category outside the fraud-proof catalogue",
   );
 }
-
-/**
- * Families whose ledger-relative proofs open `prev_utxos_root`. A structural
- * transition fault is decided before ledger replay, with the authenticated
- * L1 events as its workflow context. The application loop enforces each
- * record's `requires.replayContext` independently at load time.
- */
-export const WATCHER_PREDECESSOR_AUTHORITY_CATEGORIES: readonly WatcherInstalledWorkflowCategory[] =
-  PREDECESSOR_LEDGER_PROOF_CATEGORIES;
 
 export type WatcherFaultProofInfrastructureAuthority = Readonly<{
   manifestPath: string;
