@@ -477,17 +477,25 @@ the authenticated L1 events and needs no predecessor ledger.
 
 The watcher processes dependent headers in queue order. With a verified
 predecessor in the native ledger, the installed classifier
-can settle an ordinary block in one pass. It resolves inputs in trace order
-and runs strict native validation alongside staged trie updates and output
-checks. It compares each transaction identity, ordered deletion and insertion,
-intermediate root, fee and execution budget. Publication requires agreement
-with the entire trace, a current follower view and no outstanding script
-retries. The ledger keeper can then confirm that header without replaying it.
-Persisting a root alone never advances the verified head.
+can settle an ordinary block in one pass. The watcher supplies authenticated
+transactions in trace order and fetches predecessor outputs. Strict native
+replay validates each transaction and executes its scripts under the declared
+budgets before applying its changes to the working UTxO set. Later spends
+see only the outputs that remain available.
+
+The native result distinguishes ordinary payments with complete coverage
+from general replay success. Only the former can authorize publication.
+The watcher matches each returned transaction, fee and ordered ledger delta
+to the authenticated DA, applies those deltas to the predecessor trie and
+compares every intermediate root and the final root. Publication also
+requires a current follower view and no outstanding script retries. The
+ledger keeper can then confirm the header without replaying it. Persisting
+a root alone never advances the verified head.
 
 This path covers network 0, protocol version 1, nonempty blocks of accepted
 payments with no due L1 events. It supports key spends and a restricted
-single Plutus V3 spend. Reference inputs, staking credentials, datums,
+single Plutus V3 spend with no assets or validity bounds. Reference inputs,
+staking credentials, datums,
 reference scripts, mint, required signers, protected outputs and additional
 script purposes use the full classifier. The same applies to forced orders,
 deposits, withdrawals, incomplete coverage and batches over the native limits.
@@ -495,7 +503,7 @@ deposits, withdrawals, incomplete coverage and batches over the native limits.
 Any disagreement or missing verdict leaves the decision to the ordered
 catalogue. Its existing prerequisite, retry and proof rules still apply.
 A genuine interrupted script evaluation counts once against the event that
-ran. A missing worker or malformed reply supplies no verdict. Only a
+ran. An unavailable validator or malformed reply supplies no verdict. Only a
 provable finding can start a challenge. The watcher retains the original
 deadline, rollback and proof submission rules.
 

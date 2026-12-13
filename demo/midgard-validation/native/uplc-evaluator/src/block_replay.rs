@@ -26,8 +26,8 @@ use rayon::prelude::*;
 use crate::native_script::ScriptLanguage;
 use crate::reject::{Rejection, PURPOSE_KIND_SPEND};
 use crate::stateful::{
-    execute_tx_plutus_tasks, prepare_tx_stateful, CommittedSummary, PreparedPlutusTask,
-    ScriptExUnits, StatefulParams, UtxoEntry,
+    execute_tx_plutus_tasks, prepare_tx_stateful, CommittedSummary, Preparation,
+    PreparedPlutusTask, ScriptExUnits, StatefulParams, UtxoEntry,
 };
 use crate::stateless::{
     validate_phase_a_single, StatelessParams, StatelessTxInput, ValidatedPhaseATx,
@@ -164,6 +164,8 @@ pub struct StepDelta {
 pub struct BlockReplayResult {
     /// True when every Normal event was Accepted (Forced events may be Accepted or Rejected).
     pub block_ok: bool,
+    /// Complete strict replay of a nonempty block of bound ordinary payments.
+    pub ordinary_payments_verified: bool,
     /// First failing Normal event index, if `!block_ok`.
     pub first_normal_fault_index: Option<usize>,
     /// Per-event verdicts up to completion (or up to and including `first_normal_fault_index`).
@@ -310,6 +312,7 @@ fn replay_impl(
     if n == 0 {
         return BlockReplayResult {
             block_ok: true,
+            ordinary_payments_verified: false,
             first_normal_fault_index: None,
             verdicts: Vec::new(),
             total_fees: 0,
@@ -368,9 +371,20 @@ fn replay_impl(
     };
 
     let mut first_normal_sync_fault: Option<usize> = None;
+    // Only full sequential replay can certify coverage. The optimistic
+    // path can consume unverified script outputs, and imports defer CEK.
+    let mut ordinary_payments = !options.fail_fast_on_normal_reject
+        && options.include_step_deltas
+        && params.expected_network_id == 0
+        && !params.skip_consensus_check
+        && params.enforce_script_budget
+        && params.coins_per_utxo_byte == crate::tx_v1::DEFAULT_COINS_PER_UTXO_BYTE;
 
     for (idx, phase_a) in stage1.iter().enumerate() {
         let is_forced = events[idx].source_kind == SourceKind::Forced;
+        ordinary_payments &= !is_forced
+            && events[idx].expected_tx_id.is_some()
+            && events[idx].expected_l2_source_value.is_some();
         let valid = match phase_a {
             Ok(v) => v,
             Err(rej) => {
@@ -399,7 +413,13 @@ fn replay_impl(
             },
             |_outref| false, // Sequential replay: spent outputs are already removed from `overlay`.
             params,
-            pending.as_ref().map(|_| &mut summary),
+            if pending.is_some() {
+                Preparation::Import(&mut summary)
+            } else if ordinary_payments {
+                Preparation::VerifyPayments(&mut ordinary_payments)
+            } else {
+                Preparation::Validate
+            },
         ) {
             Ok(p) => p,
             Err(rej) => {
@@ -653,6 +673,7 @@ fn replay_impl(
 
     BlockReplayResult {
         block_ok,
+        ordinary_payments_verified: block_ok && ordinary_payments,
         first_normal_fault_index,
         verdicts: final_verdicts,
         total_fees,
@@ -670,7 +691,12 @@ pub fn pack_block_replay_result(res: &BlockReplayResult) -> Vec<u8> {
 }
 
 fn append_replay_result(mut out: Vec<u8>, res: &BlockReplayResult) -> Vec<u8> {
-    out.push(if res.block_ok { 1 } else { 0 });
+    // 0 rejected, 1 general success, 2 verified ordinary payments.
+    out.push(if res.ordinary_payments_verified {
+        2
+    } else {
+        u8::from(res.block_ok)
+    });
     let fault_idx = res
         .first_normal_fault_index
         .map(|i| i as u32)

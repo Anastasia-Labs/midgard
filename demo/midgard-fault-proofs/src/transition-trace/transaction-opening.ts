@@ -5,8 +5,9 @@ import type { CountedRoot } from "./phas.js";
 import type { DecodedTransactionEntry } from "./reconstruct.transition-trace-reconstruction.js";
 
 type TransactionFields = {
-  readonly raw: MidgardNativeTxFaultEvidenceMaterial;
-  readonly items: readonly (readonly Buffer[])[];
+  readonly spends: readonly Buffer[];
+  readonly created: readonly Buffer[];
+  readonly hasRedeemers: boolean;
 };
 
 /** One classification owns these projections. Only the frozen SDK view and
@@ -20,6 +21,7 @@ export class TransactionOpening {
   readonly #fields = new WeakMap<
     DecodedTransactionEntry,
     TransactionFields & {
+      readonly transactionId: Buffer;
       readonly fullHex: string;
       readonly sourceHex: string;
     }
@@ -27,11 +29,19 @@ export class TransactionOpening {
 
   retain(
     entry: DecodedTransactionEntry,
-    fields: TransactionFields,
+    transactionId: Buffer,
+    items: readonly (readonly Buffer[])[],
     fullHex: string,
     sourceHex: string,
   ): void {
-    this.#fields.set(entry, { ...fields, fullHex, sourceHex });
+    this.#fields.set(entry, {
+      transactionId,
+      fullHex,
+      sourceHex,
+      spends: items[0]!,
+      created: items[2]!,
+      hasRedeemers: items[8]!.length !== 0,
+    });
   }
 
   // The reconstructed buffers are mutable. Compare to the original hex and
@@ -45,8 +55,8 @@ export class TransactionOpening {
     if (
       entry.fullTransactionCbor.toString("hex") !== fields.fullHex ||
       entry.valueBytes.toString("hex") !== fields.sourceHex ||
-      entry.txId !== fields.raw.transactionId.toString("hex") ||
-      !entry.keyBytes.equals(fields.raw.transactionId)
+      entry.txId !== fields.transactionId.toString("hex") ||
+      !entry.keyBytes.equals(fields.transactionId)
     )
       return undefined;
     return fields;

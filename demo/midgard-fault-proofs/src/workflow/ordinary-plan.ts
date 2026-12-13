@@ -1,17 +1,14 @@
 import { setImmediate } from "node:timers/promises";
 
-import { encodeMidgardSpendInputItem } from "@al-ft/midgard-core";
 import { NATIVE_MPF_OWNER_DEFAULT_CAPS } from "@al-ft/midgard-mpf-native";
 import type {
   NativeBlockEventInput,
   NativeUtxoEntry,
 } from "@al-ft/midgard-validation/native-validator";
 
-import type { LedgerMutation } from "../ledger-store/ledger.js";
 import type { DecodedTransactionEntry } from "../transition-trace/reconstruct.transition-trace-reconstruction.js";
 import { emptyReplayEventWindow } from "../transition-trace/replay-authority.js";
 import type { CommittedL2Event } from "../validation-trace-dispute/replay.js";
-import { openOrdinaryFields } from "./ordinary-checks.js";
 import type { OrdinaryVerdictInput } from "./ordinary-verdict.js";
 
 // Stay within a single pending block-replay batch. Larger runs use the
@@ -21,7 +18,8 @@ const PAGE_SIZE = 2_048;
 
 type Step = {
   readonly entry: DecodedTransactionEntry;
-  readonly fields: ReturnType<typeof openOrdinaryFields>;
+  readonly spends: readonly Buffer[];
+  readonly created: readonly Buffer[];
   readonly postRoot: string;
   readonly holdKey: string | undefined;
 };
@@ -30,9 +28,6 @@ export type OrdinaryPlan = {
   readonly steps: readonly Step[];
   readonly inputs: readonly NativeBlockEventInput[];
   readonly preState: readonly NativeUtxoEntry[];
-  readonly operations: readonly (readonly LedgerMutation[])[];
-  readonly outputs: ReadonlyMap<string, Buffer>;
-  readonly spent: ReadonlySet<string>;
   readonly holdKeys: readonly string[];
 };
 
@@ -70,14 +65,11 @@ export const planOrdinaryReplay = async ({
   if (subjects.size !== n) return undefined;
 
   const inputs: NativeBlockEventInput[] = [];
-  const operations: LedgerMutation[][] = [];
   const steps: Step[] = [];
   const holdKeys: string[] = [];
-  const spent = new Set<string>();
-  const outputs = new Map<string, Buffer>();
-  const external: Buffer[] = [];
-  const externalKeys: string[] = [];
-  let mutationBytes = 0;
+  const external = new Map<string, Buffer>();
+  let ops = 0;
+  let bytes = 4; // Packed event count.
   let lastYield = performance.now();
 
   // A clean structural scan established the one-to-one event mapping,
@@ -100,8 +92,10 @@ export const planOrdinaryReplay = async ({
     const event = subjects.get(step.event_key.L2TransactionEventKey.tx_id);
     if (!event) return undefined;
     const { entry } = event;
-    const fields = openOrdinaryFields(entry, takeTransactionFields);
-    const holdKey = fields.runsPlutus
+    const fields = takeTransactionFields(entry);
+    if (!fields) return undefined;
+    const { spends, created, hasRedeemers } = fields;
+    const holdKey = hasRedeemers
       ? evidence.headerHash + "\u0000" + event.fingerprint
       : undefined;
     if (holdKey !== undefined) {
@@ -109,65 +103,52 @@ export const planOrdinaryReplay = async ({
       holdKeys.push(holdKey);
     }
 
-    // Unique, exact spends plus strict MPF deletes prove membership at the
-    // required step. A block-local input must name an earlier, existing
-    // output index. A later or missing index cannot be filled by the parent.
-    const ops: LedgerMutation[] = [];
-    mutationBytes += 4 + 32;
-    for (const ref of fields.spends) {
+    // The parent table spans multiple retained roots. Never seed it with
+    // a block-local id. Only native replay can supply an earlier creation.
+    // A lookup is not membership until the corresponding MPF delete succeeds.
+    for (const ref of spends) {
       const key = ref.toString("hex");
-      if (spent.has(key)) return undefined;
-      spent.add(key);
-      if (!outputs.has(key)) {
-        // Fixed field 0 was checked above: 82 58 20, tx id, 19, uint16.
-        if (subjects.has(key.slice(6, 70))) return undefined;
-        external.push(ref);
-        externalKeys.push(key);
-      }
-      ops.push({ type: "delete", outRef: ref });
-      mutationBytes += 7 + ref.length;
+      if (!subjects.has(key.slice(6, 70))) external.set(key, ref);
     }
-    for (const [outputIndex, output] of fields.created.entries()) {
-      const outRef = encodeMidgardSpendInputItem({
-        txId: entry.keyBytes,
-        outputIndex,
-      });
-      const key = outRef.toString("hex");
-      if (spent.has(key) || outputs.has(key)) return undefined;
-      outputs.set(key, output);
-      ops.push({ type: "insert", outRef, output });
-      mutationBytes += 7 + outRef.length + output.length;
-    }
-    if (
-      mutationBytes > MAX_BATCH_BYTES ||
-      spent.size + outputs.size > NATIVE_MPF_OWNER_DEFAULT_CAPS.maxOps
-    )
+    ops += spends.length + created.length;
+    // Flags, tx id, two length-prefixed byte strings.
+    bytes +=
+      1 +
+      32 +
+      4 +
+      entry.valueBytes.length +
+      4 +
+      entry.fullTransactionCbor.length;
+    if (ops > NATIVE_MPF_OWNER_DEFAULT_CAPS.maxOps || bytes > MAX_BATCH_BYTES)
       return undefined;
-    operations.push(ops);
     inputs.push({
       sourceKind: "normal",
       expectedTxId: entry.keyBytes,
       expectedL2SourceValue: entry.valueBytes,
       txCbor: entry.fullTransactionCbor,
     });
-    steps.push({ fields, postRoot: step.post_utxos_root, entry, holdKey });
+    steps.push({
+      entry,
+      spends,
+      created,
+      postRoot: step.post_utxos_root,
+      holdKey,
+    });
   }
 
-  // Read external bytes once. Strict deletes check the exact key at the
-  // retained root even though the owner's output table spans multiple roots.
   const preState: NativeUtxoEntry[] = [];
-  let resolvedBytes = 0;
-  for (let start = 0; start < external.length; start += PAGE_SIZE) {
+  const externalKeys = [...external.keys()];
+  let resolvedBytes = 4;
+  for (let start = 0; start < externalKeys.length; start += PAGE_SIZE) {
     const keys = externalKeys.slice(start, start + PAGE_SIZE);
     const values = await parent.readOutputs(keys);
     for (const [i, key] of keys.entries()) {
       const output = values[i];
       if (!output) return undefined;
-      resolvedBytes += output.length;
+      resolvedBytes += 2 + key.length / 2 + 4 + output.length;
       if (resolvedBytes > MAX_BATCH_BYTES) return undefined;
-      outputs.set(key, output);
-      preState.push([external[start + i]!, output]);
+      preState.push([external.get(key)!, output]);
     }
   }
-  return { steps, inputs, preState, operations, outputs, spent, holdKeys };
+  return { steps, inputs, preState, holdKeys };
 };

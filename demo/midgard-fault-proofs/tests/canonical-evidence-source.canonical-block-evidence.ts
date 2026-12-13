@@ -1,3 +1,4 @@
+import { decodeMidgardFieldPreimage } from "@al-ft/midgard-core";
 import { daBlobId, splitDaBlockBytes } from "@al-ft/midgard-core/da-blob";
 import { encodeDaBlockManifest } from "@al-ft/midgard-core/da-messages";
 import {
@@ -103,8 +104,12 @@ describe("canonical block evidence", () => {
     expect(second.takeTransactionFields(tx)).toBeUndefined();
     expect(first.takeTransactionFields({ ...tx })).toBeUndefined();
     const fields = first.takeTransactionFields(tx);
-    expect(fields?.raw.transactionId).toEqual(tx.keyBytes);
-    expect(fields?.items).toHaveLength(9);
+    expect(fields?.spends).toEqual(
+      decodeMidgardFieldPreimage(tx.spendInputsPreimage),
+    );
+    expect(fields?.created).toEqual(
+      decodeMidgardFieldPreimage(tx.outputsPreimage),
+    );
     expect(first.takeTransactionFields(tx)).toBeUndefined();
     entries[1]!.fullTransactionCbor.fill(0);
     expect(first.takeTransactionFields(entries[1]!)).toBeUndefined();

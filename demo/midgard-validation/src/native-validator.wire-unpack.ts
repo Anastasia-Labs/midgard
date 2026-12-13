@@ -203,6 +203,20 @@ class WireReader {
       ...(subject !== undefined ? { subject } : {}),
     };
   }
+  outRefs(count: number): Buffer[] {
+    const refs = new Array<Buffer>(count);
+    for (let i = 0; i < count; i++) refs[i] = this.bytes(38);
+    return refs;
+  }
+  netDeltas() {
+    const deletedOutRefs = new Array<Buffer>(this.u32());
+    for (let i = 0; i < deletedOutRefs.length; i++)
+      deletedOutRefs[i] = this.bytes(this.u16());
+    const upsertedUtxos = new Array<NativeUtxoEntry>(this.u32());
+    for (let i = 0; i < upsertedUtxos.length; i++)
+      upsertedUtxos[i] = [this.bytes(this.u16()), this.bytes(this.u32())];
+    return { deletedOutRefs, upsertedUtxos };
+  }
   readExUnitsList(): NativeScriptExUnits[] {
     const count = this.u32();
     const out = new Array<NativeScriptExUnits>(count);
@@ -225,14 +239,8 @@ export const unpackExtractedOutRefs = (
       const spendCount = r.u32();
       const refCount = r.u32();
       const outputCount = r.u32();
-      const spendOutRefs = new Array<Buffer>(spendCount);
-      for (let j = 0; j < spendCount; j += 1) {
-        spendOutRefs[j] = r.bytes(38);
-      }
-      const referenceOutRefs = new Array<Buffer>(refCount);
-      for (let j = 0; j < refCount; j += 1) {
-        referenceOutRefs[j] = r.bytes(38);
-      }
+      const spendOutRefs = r.outRefs(spendCount);
+      const referenceOutRefs = r.outRefs(refCount);
       out[i] = { ok: true, spendOutRefs, referenceOutRefs, outputCount };
     } else {
       out[i] = { ok: false };
@@ -259,18 +267,6 @@ export const unpackStatelessResults = (
       const spendInputCount = r.u32();
       const referenceInputCount = r.u32();
       const outputCount = r.u32();
-      let spendOutRefs: Buffer[] | undefined;
-      let referenceOutRefs: Buffer[] | undefined;
-      if (includeOutrefs) {
-        spendOutRefs = new Array<Buffer>(spendInputCount);
-        for (let j = 0; j < spendInputCount; j += 1) {
-          spendOutRefs[j] = r.bytes(38);
-        }
-        referenceOutRefs = new Array<Buffer>(referenceInputCount);
-        for (let j = 0; j < referenceInputCount; j += 1) {
-          referenceOutRefs[j] = r.bytes(38);
-        }
-      }
       out[i] = {
         ok: true,
         txId,
@@ -281,8 +277,12 @@ export const unpackStatelessResults = (
         spendInputCount,
         referenceInputCount,
         outputCount,
-        ...(spendOutRefs !== undefined ? { spendOutRefs } : {}),
-        ...(referenceOutRefs !== undefined ? { referenceOutRefs } : {}),
+        ...(includeOutrefs
+          ? {
+              spendOutRefs: r.outRefs(spendInputCount),
+              referenceOutRefs: r.outRefs(referenceInputCount),
+            }
+          : {}),
       };
     } else {
       out[i] = { ok: false, rejection: r.readRejection(txId) };
@@ -315,33 +315,9 @@ export const unpackStatefulBatchResult = (
     const txId = r.bytes(32);
     rejected[i] = { inputIndex, rejection: r.readRejection(txId) };
   }
-  const hasDeltas = r.tag() === 1;
-  let deletedOutRefs: Buffer[] | undefined;
-  let upsertedUtxos: NativeUtxoEntry[] | undefined;
-  if (hasDeltas) {
-    const delCount = r.u32();
-    deletedOutRefs = new Array<Buffer>(delCount);
-    for (let i = 0; i < delCount; i += 1) {
-      deletedOutRefs[i] = r.bytes(r.u16());
-    }
-    const upsCount = r.u32();
-    upsertedUtxos = new Array<NativeUtxoEntry>(upsCount);
-    for (let i = 0; i < upsCount; i += 1) {
-      const key = r.bytes(r.u16());
-      const val = r.bytes(r.u32());
-      upsertedUtxos[i] = [key, val];
-    }
-  }
+  const deltas = r.tag() === 1 ? r.netDeltas() : undefined;
   r.finish();
-  return {
-    accepted,
-    rejected,
-    totalFees,
-    totalCpu,
-    totalMem,
-    ...(deletedOutRefs !== undefined ? { deletedOutRefs } : {}),
-    ...(upsertedUtxos !== undefined ? { upsertedUtxos } : {}),
-  };
+  return { accepted, rejected, totalFees, totalCpu, totalMem, ...deltas };
 };
 
 export type CommittedScriptSummary = Readonly<{
@@ -403,7 +379,9 @@ export const unpackBlockReplayResult = (buf: Buffer): NativeBlockReplayResult =>
   readBlockReplayResult(new WireReader(buf));
 
 const readBlockReplayResult = (r: WireReader): NativeBlockReplayResult => {
-  const blockOk = r.tag() === 1;
+  const blockStatus = r.tag(2);
+  const blockOk = blockStatus !== 0;
+  const ordinaryPaymentsVerified = blockStatus === 2;
   const rawFault = r.u32();
   const firstNormalFaultIndex = rawFault === 0xffff_ffff ? null : rawFault;
   const totalFees = r.u64();
@@ -411,14 +389,26 @@ const readBlockReplayResult = (r: WireReader): NativeBlockReplayResult => {
   const totalMem = r.u64();
   const verdictCount = r.u32();
   const verdicts = new Array<NativeBlockEventVerdict>(verdictCount);
+  let cpu = 0n;
+  let mem = 0n;
   for (let i = 0; i < verdictCount; i += 1) {
     const eventIndex = r.u32();
     if (eventIndex !== i) throw new Error("Unordered native verdicts");
     const status = r.tag(2);
+    if (ordinaryPaymentsVerified && status !== 0)
+      throw new Error("Rejected event in verified payments");
     const txId = r.bytes(32);
     if (status === 0) {
       const fee = r.u64();
       const scriptExUnits = r.readExUnitsList();
+      if (ordinaryPaymentsVerified) {
+        for (const units of scriptExUnits) {
+          if (!units.cpu || !units.mem)
+            throw new Error("Missing execution units");
+          cpu += units.cpu;
+          mem += units.mem;
+        }
+      }
       verdicts[i] = { eventIndex, ok: true, txId, fee, scriptExUnits };
     } else if (status === 2) {
       if (i < rawFault) throw new Error("Missing normal CEK fault");
@@ -443,32 +433,22 @@ const readBlockReplayResult = (r: WireReader): NativeBlockReplayResult => {
     }
   }
   if (
+    (ordinaryPaymentsVerified &&
+      (!verdictCount || cpu !== totalCpu || mem !== totalMem)) ||
     blockOk !== (firstNormalFaultIndex === null) ||
     (firstNormalFaultIndex !== null &&
       verdicts[firstNormalFaultIndex]?.ok !== false)
   )
     throw new Error("Inconsistent native block verdict");
-  const netDelCount = r.u32();
-  const netDeletedOutRefs = new Array<Buffer>(netDelCount);
-  for (let i = 0; i < netDelCount; i += 1) {
-    netDeletedOutRefs[i] = r.bytes(r.u16());
-  }
-  const netUpsCount = r.u32();
-  const netUpsertedUtxos = new Array<NativeUtxoEntry>(netUpsCount);
-  for (let i = 0; i < netUpsCount; i += 1) {
-    netUpsertedUtxos[i] = [r.bytes(r.u16()), r.bytes(r.u32())];
-  }
+  const { deletedOutRefs: netDeletedOutRefs, upsertedUtxos: netUpsertedUtxos } =
+    r.netDeltas();
   const stepCount = r.u32();
   const stepDeltas = new Array<NativeBlockStepDelta>(stepCount);
   for (let i = 0; i < stepCount; i += 1) {
     const eventIndex = r.u32();
-    const delCount = r.u32();
-    const deletedOutRefs = new Array<Buffer>(delCount);
-    for (let j = 0; j < delCount; j += 1) {
-      deletedOutRefs[j] = r.bytes(38);
-    }
+    const deletedOutRefs = r.outRefs(r.u32());
     const insCount = r.u32();
-    const insertedUtxos = new Array<NativeUtxoEntry>(insCount);
+    const insertedUtxos = new Array<[Buffer, Buffer]>(insCount);
     for (let j = 0; j < insCount; j += 1) {
       insertedUtxos[j] = [r.bytes(38), r.bytes(r.u32())];
     }
@@ -477,6 +457,7 @@ const readBlockReplayResult = (r: WireReader): NativeBlockReplayResult => {
   r.finish();
   return {
     blockOk,
+    ordinaryPaymentsVerified,
     firstNormalFaultIndex,
     totalFees,
     totalCpu,

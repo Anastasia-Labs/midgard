@@ -166,7 +166,13 @@ export const decodeTransactions = async (
       if (raw && opening) {
         const items = decodeMidgardNativeTxCanonicalFields(full);
         opening.material.delete(entries[index]!);
-        opening.retain(entry, { raw, items }, preimages[index]![1], valueHex);
+        opening.retain(
+          entry,
+          raw.transactionId,
+          items,
+          preimages[index]![1],
+          valueHex,
+        );
       } else validateMidgardNativeTxCanonical(full);
     } catch (cause) {
       throw transitionTraceError(

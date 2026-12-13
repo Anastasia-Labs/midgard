@@ -5,6 +5,7 @@
  */
 import { setImmediate } from "node:timers/promises";
 
+import { encodeMidgardSpendInputItem } from "@al-ft/midgard-core";
 import type { L1SlotConfig } from "@al-ft/midgard-core/l1-slot-config";
 import {
   hasNativeBatchValidator,
@@ -15,13 +16,11 @@ import { MIDGARD_COINS_PER_UTXO_BYTE } from "@al-ft/midgard-validation/value-acc
 
 import type { CanonicalBlockEvidence } from "../evidence/canonical-block-evidence.js";
 import type { TakeTransactionFields } from "../evidence/fraud-proof-evidence.js";
-import { LedgerValue } from "../ledger-store/ledger.js";
+import { type LedgerMutation, LedgerValue } from "../ledger-store/ledger.js";
 import { LedgerScratch } from "../ledger-store/scratch.js";
 import type { ValidationTraceReplayHolds } from "../validation-trace-dispute/replay-hold.js";
 import { completeCanonicalReplayPredecessorStoreLedger } from "./complete-replay.admit-complete-canonical-replay-predecessor.js";
 import type { CompleteCanonicalReplayContext } from "./complete-replay.replay-context-identity.js";
-import { ordinaryInspection } from "./ordinary-checks.js";
-import { verifyOrdinaryOutputs } from "./ordinary-output-proofs.js";
 import { type OrdinaryPlan, planOrdinaryReplay } from "./ordinary-plan.js";
 
 export type OrdinaryVerdictInput = Readonly<{
@@ -64,43 +63,26 @@ const rememberUnavailable = (
   for (const [key, error] of failed) unavailable.set(key, error);
 };
 
-const inspectTransactions = async ({ steps, outputs }: OrdinaryPlan) => {
-  const inspect = ordinaryInspection(outputs);
-  const budgets = [];
-  let lastYield = performance.now();
-  for (const { fields } of steps) {
-    if (performance.now() - lastYield >= 8) {
-      await setImmediate();
-      lastYield = performance.now();
-    }
-    budgets.push(inspect(fields));
-  }
-  return budgets;
-};
-
-/** The MPF edits were planned from exact source fields. Compare them in
- * order to every raw native step, before coalescing or publication. */
-const agreesWithReplay = async (
-  { steps, operations }: OrdinaryPlan,
+/** Bind the native reply to the authenticated source rows in trace order.
+ * Apply exactly these deltas. No second transaction validator or speculative
+ * ledger is needed to construct the MPF commitments. */
+const verifiedMutations = async (
+  { steps }: OrdinaryPlan,
   full: NativeBlockReplayResult,
-  roots: readonly string[],
-  budgets: Awaited<ReturnType<typeof inspectTransactions>>,
   fees: bigint,
-): Promise<boolean> => {
-  const n = steps.length;
+) => {
   if (
-    full.verdicts.length !== n ||
-    full.stepDeltas.length !== n ||
-    roots.length !== n ||
+    !full.ordinaryPaymentsVerified ||
+    full.verdicts.length !== steps.length ||
+    full.stepDeltas.length !== steps.length ||
     full.totalFees !== fees ||
     full.netDeletedOutRefs.length ||
     full.netUpsertedUtxos.length
   )
-    return false;
-  let cpu = 0n,
-    mem = 0n;
+    return undefined;
+  const mutations: LedgerMutation[][] = [];
   let lastYield = performance.now();
-  for (const [i, { entry, postRoot, fields }] of steps.entries()) {
+  for (const [i, { entry, spends, created, holdKey }] of steps.entries()) {
     if (performance.now() - lastYield >= 8) {
       await setImmediate();
       lastYield = performance.now();
@@ -108,43 +90,36 @@ const agreesWithReplay = async (
     const actual = full.verdicts[i]!;
     const delta = full.stepDeltas[i]!;
     if (
-      actual.ok !== true ||
+      !actual.ok ||
       !actual.txId.equals(entry.keyBytes) ||
       actual.fee !== entry.fee ||
-      postRoot !== roots[i] ||
+      actual.scriptExUnits.length !== Number(holdKey !== undefined) ||
       delta.eventIndex !== i ||
-      delta.deletedOutRefs.length !== fields.spends.length ||
-      delta.insertedUtxos.length !== fields.created.length
+      delta.deletedOutRefs.length !== spends.length ||
+      delta.insertedUtxos.length !== created.length
     )
-      return false;
-    for (const [j, ref] of fields.spends.entries()) {
-      if (!ref.equals(delta.deletedOutRefs[j]!)) return false;
+      return undefined;
+    const ops: LedgerMutation[] = [];
+    for (const [j, outRef] of delta.deletedOutRefs.entries()) {
+      if (!outRef.equals(spends[j]!)) return undefined;
+      ops.push({ type: "delete", outRef });
     }
-    for (const [j, [key, output]] of delta.insertedUtxos.entries()) {
-      const op = operations[i]![j + fields.spends.length]!;
+    for (const [
+      outputIndex,
+      [outRef, output],
+    ] of delta.insertedUtxos.entries()) {
       if (
-        op.type !== "insert" ||
-        !op.outRef.equals(key) ||
-        !op.output.equals(output)
+        !created[outputIndex]!.equals(output) ||
+        !outRef.equals(
+          encodeMidgardSpendInputItem({ txId: entry.keyBytes, outputIndex }),
+        )
       )
-        return false;
+        return undefined;
+      ops.push({ type: "insert", outRef, output });
     }
-    const budget = budgets[i];
-    if (actual.scriptExUnits.length !== (budget ? 1 : 0)) return false;
-    if (budget) {
-      const units = actual.scriptExUnits[0]!;
-      if (
-        units.cpu <= 0n ||
-        units.mem <= 0n ||
-        units.cpu > budget.steps ||
-        units.mem > budget.memory
-      )
-        return false;
-      cpu += units.cpu;
-      mem += units.mem;
-    }
+    mutations.push(ops);
   }
-  return cpu === full.totalCpu && mem === full.totalMem;
+  return mutations;
 };
 
 const checkHolds =
@@ -178,64 +153,41 @@ const tryOrdinaryReplay = async (
   const holdsCurrent = checkHolds(holds, plan.holdKeys);
   if (owner.revision !== revision || !holdsCurrent()) return undefined;
 
-  // One keeper reservation owns the staged generation. Settle every task,
-  // including late native failures, before deciding or releasing the branch.
-  const [applied, strict, proofs, inspected] = await Promise.allSettled([
-    parent.applySteps(plan.operations),
-    replayBlockNativeAsync(plan.inputs, plan.preState, {
-      expectedNetworkId: header.expectedNetworkId,
-      minFeeA: header.minFeeA,
-      minFeeB: header.minFeeB,
-      coinsPerUtxoByte: MIDGARD_COINS_PER_UTXO_BYTE,
-      nowCardanoSlotNo: header.blockSlot,
-      l1SlotConfig,
-      enforceScriptBudget: true,
-      skipConsensusCheck: false,
-      includeStepDeltas: true,
-      includeNetDeltas: false,
-      failFastOnNormalReject: false,
-    }),
-    verifyOrdinaryOutputs(plan.spent, plan.outputs),
-    inspectTransactions(plan),
-  ]);
-  const ledger =
-    applied.status === "fulfilled" ? applied.value.ledger : undefined;
-  let checked = false;
-  try {
-    if (strict.status !== "fulfilled") return undefined;
-    if (!strict.value.blockOk) {
-      rememberUnavailable(strict.value, plan, unavailable);
-      return undefined;
-    }
-    if (
-      applied.status !== "fulfilled" ||
-      !(ledger instanceof LedgerValue) ||
-      ledger.owner !== owner ||
-      ledger.root !== header.utxosRoot ||
-      proofs.status !== "fulfilled" ||
-      !proofs.value ||
-      inspected.status !== "fulfilled"
-    )
-      return undefined;
-    if (
-      !(await agreesWithReplay(
-        plan,
-        strict.value,
-        applied.value.roots,
-        inspected.value,
-        header.totalFees,
-      )) ||
-      owner.revision !== revision ||
-      !holdsCurrent()
-    )
-      return undefined;
-    checked = true;
-    return { ledger, holdsCurrent };
-  } finally {
-    // A declined native generation must leave the existing parent readable
-    // for the ordered proof paths. Only the keeper can persist a checked one.
-    if (!checked && ledger instanceof LedgerValue) await ledger.beforeAccess();
+  const strict = await replayBlockNativeAsync(plan.inputs, plan.preState, {
+    expectedNetworkId: header.expectedNetworkId,
+    minFeeA: header.minFeeA,
+    minFeeB: header.minFeeB,
+    coinsPerUtxoByte: MIDGARD_COINS_PER_UTXO_BYTE,
+    nowCardanoSlotNo: header.blockSlot,
+    l1SlotConfig,
+    enforceScriptBudget: true,
+    skipConsensusCheck: false,
+    includeStepDeltas: true,
+    includeNetDeltas: false,
+    failFastOnNormalReject: false,
+  });
+  if (!strict.blockOk) {
+    rememberUnavailable(strict, plan, unavailable);
+    return undefined;
   }
+  const mutations = await verifiedMutations(plan, strict, header.totalFees);
+  if (!mutations) return undefined;
+
+  const { ledger, roots } = await parent.applySteps(mutations);
+  if (!(ledger instanceof LedgerValue)) return undefined;
+  if (
+    ledger.owner !== owner ||
+    ledger.root !== header.utxosRoot ||
+    roots.length !== plan.steps.length ||
+    roots.some((root, i) => root !== plan.steps[i]!.postRoot) ||
+    owner.revision !== revision ||
+    !holdsCurrent()
+  ) {
+    // Settle the staged generation before the ordered replay reads its parent.
+    await ledger.beforeAccess();
+    return undefined;
+  }
+  return { ledger, holdsCurrent };
 };
 
 export const ordinaryVerdict = async (

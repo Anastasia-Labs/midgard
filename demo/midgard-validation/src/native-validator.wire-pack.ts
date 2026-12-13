@@ -89,11 +89,16 @@ export type NativeBlockEventVerdict =
 export type NativeBlockStepDelta = {
   readonly eventIndex: number;
   readonly deletedOutRefs: readonly Buffer[];
-  readonly insertedUtxos: readonly NativeUtxoEntry[];
+  readonly insertedUtxos: readonly (readonly [
+    outRef: Buffer,
+    output: Buffer,
+  ])[];
 };
 
 export type NativeBlockReplayResult = {
   readonly blockOk: boolean;
+  /** Strict, source-bound normal payments with every script executed. */
+  readonly ordinaryPaymentsVerified: boolean;
   readonly firstNormalFaultIndex: number | null;
   readonly totalFees: bigint;
   readonly totalCpu: bigint;

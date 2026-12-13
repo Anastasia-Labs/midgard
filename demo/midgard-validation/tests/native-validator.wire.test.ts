@@ -73,6 +73,9 @@ describe("native replay replies", () => {
     expect(
       unpackBlockReplayResult(reply(1, 0xffff_ffff, 1, payload)).blockOk,
     ).toBe(true);
+    expect(() =>
+      unpackBlockReplayResult(reply(2, 0xffff_ffff, 1, payload)),
+    ).toThrow("Rejected event in verified payments");
   });
 
   it("rejects unknown tags, contradictory fault locations and incomplete frames", () => {
@@ -80,7 +83,7 @@ describe("native replay replies", () => {
     const unordered = Buffer.from(valid);
     unordered.writeUInt32LE(1, 33);
     for (const bytes of [
-      reply(2, 0xffff_ffff, 0, Buffer.alloc(12)),
+      reply(3, 0xffff_ffff, 0, Buffer.alloc(12)),
       reply(1, 0xffff_ffff, 2),
       reply(0, 0xffff_ffff, 2),
       reply(0, 0, 0, Buffer.alloc(12)),

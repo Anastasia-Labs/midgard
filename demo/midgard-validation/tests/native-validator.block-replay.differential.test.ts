@@ -4,6 +4,7 @@
  * TypeScript `replayValidationVerdictEvent` execution.
  */
 import { ledgerEd25519SignatureReady } from "@al-ft/midgard-core";
+import { decodeCanonicalTransactionLeaf } from "@al-ft/midgard-sdk/core";
 import { Effect } from "effect";
 import { beforeAll, describe, expect, it } from "vitest";
 
@@ -35,6 +36,98 @@ import {
 beforeAll(() => ledgerEd25519SignatureReady());
 
 describe("native Rust V1 block replay differential parity", () => {
+  it("certifies only strict, bound payments against the resolved ledger", async () => {
+    const input = outRefFromByte(0x31);
+    const amount = FUNDED_OUTPUT_LOVELACE;
+    const script = ctxV3Script();
+    const hash = hashScriptWitness(script);
+    const pay = makeNativeTx({
+      networkId: 0n,
+      spendInputs: [input],
+      outputs: [makeOutput(amount, Buffer.from("70" + hash, "hex"))],
+    });
+    const spend = makeNativeTx({
+      networkId: 0n,
+      spendInputs: [outRefFromTxId(pay.txId, 0n)],
+      outputs: [makeOutput(amount)],
+      scriptWitnesses: [script],
+      scriptLanguages: ["PlutusV3"],
+      redeemerTxWitsPreimageCbor: makeRedeemersCbor([
+        { tag: MidgardRedeemerTag.Spend, index: 0n },
+      ]),
+    });
+    const bound = ({ txId, txCbor }: typeof pay) => ({
+      expectedTxId: txId,
+      expectedL2SourceValue: decodeCanonicalTransactionLeaf(txCbor).value,
+      txCbor,
+    });
+    const params = {
+      expectedNetworkId: 0n,
+      minFeeA: 0n,
+      minFeeB: 0n,
+      nowCardanoSlotNo: DIFF_NOW_SLOT,
+      l1SlotConfig: DIFF_L1_SLOT_CONFIG,
+      includeStepDeltas: true,
+      includeNetDeltas: false,
+      failFastOnNormalReject: false,
+    };
+    const parent = [[input, makeOutput(amount)]] as const;
+    const chain = [bound(pay), bound(spend)] as const;
+    const verified = await replayBlockNativeAsync(chain, parent, params);
+    expect(verified).toMatchObject({
+      blockOk: true,
+      ordinaryPaymentsVerified: true,
+    });
+    expect(verified.stepDeltas[1]!.deletedOutRefs).toEqual([
+      verified.stepDeltas[0]!.insertedUtxos[0]![0],
+    ]);
+    expect(verified.totalCpu).toBeGreaterThan(0n);
+
+    // The same valid script and signature also work with a protected input.
+    // That predecessor needs the ordered catalogue, even with the same output.
+    const protectedParent = [
+      [outRefFromTxId(pay.txId, 0n), makeProtectedScriptOutput(hash, amount)],
+    ] as const;
+    const generic = { blockOk: true, ordinaryPaymentsVerified: false };
+    expect(
+      replayBlockNative([bound(spend)], protectedParent, params),
+    ).toMatchObject(generic);
+    const [{ txCbor, expectedTxId, expectedL2SourceValue }, child] = chain;
+    // Missing either binding on the first event rules out certification
+    // even when the last event is fully bound.
+    for (const first of [
+      { txCbor, expectedTxId },
+      { txCbor, expectedL2SourceValue },
+    ]) {
+      expect(replayBlockNative([first, child], parent, params)).toMatchObject(
+        generic,
+      );
+    }
+    expect(
+      replayBlockNative(chain, parent, {
+        ...params,
+        enforceScriptBudget: false,
+      }),
+    ).toMatchObject(generic);
+
+    const conflict = makeNativeTx({
+      networkId: 0n,
+      spendInputs: [input],
+      outputs: [makeOutput(amount)],
+    });
+    const rejected = replayBlockNative(
+      [...chain, bound(conflict)],
+      parent,
+      params,
+    );
+    expect(rejected).toMatchObject({
+      blockOk: false,
+      ordinaryPaymentsVerified: false,
+      firstNormalFaultIndex: 2,
+    });
+    expect(rejected.stepDeltas).toHaveLength(2);
+  });
+
   it("matches sequential replayValidationVerdictEvent on mixed blocks and fail-fast Plutus faults", async () => {
     const v3 = ctxV3Script();
     const v3H = hashScriptWitness(v3);
