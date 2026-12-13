@@ -1,18 +1,14 @@
 import {
-  computeMidgardNativeTxId,
-  decodeMidgardNativeTxFullFromCanonicalCbor,
-  deriveMidgardNativeTxProofSource,
   type MidgardNativeTxFull,
   type MidgardNativeTxProofSource,
   verifyMidgardNativeTxProofSource,
 } from "@al-ft/midgard-core";
 import {
-  type L2TransactionSource,
-  L2TransactionSourceSchema,
+  decodeCanonicalTransactionLeaf,
+  encodeL2TransactionSource,
   type NativeTxCompact as NativeTxCompactData,
   type OutputReference as OutputReferenceData,
 } from "@al-ft/midgard-sdk/core";
-import { Data } from "@lucid-evolution/lucid";
 
 import { parseHex } from "./json-file.js";
 
@@ -25,13 +21,8 @@ export type NodeTransactionPayload = {
 
 export const deriveL2TransactionSourceCbor = (
   canonicalTxCbor: Uint8Array,
-): string => {
-  const tx = decodeMidgardNativeTxFullFromCanonicalCbor(canonicalTxCbor);
-  return encodeL2TransactionSourceValue({
-    txId: computeMidgardNativeTxId(tx).toString("hex"),
-    proofSource: deriveMidgardNativeTxProofSource(tx),
-  });
-};
+): string =>
+  decodeCanonicalTransactionLeaf(canonicalTxCbor).value.toString("hex");
 
 export const encodeL2TransactionSourceValue = ({
   txId,
@@ -40,22 +31,12 @@ export const encodeL2TransactionSourceValue = ({
   readonly txId: string;
   readonly proofSource: MidgardNativeTxProofSource;
 }): string => {
-  const normalizedTxId = parseHex(txId, "transaction source tx id", 32);
-  verifyMidgardNativeTxProofSource({
-    transactionId: Buffer.from(normalizedTxId, "hex"),
-    source: proofSource,
-  });
-  const sourceValue: L2TransactionSource = {
-    tx_id: normalizedTxId,
-    source: {
-      compact_cbor: proofSource.compactCbor.toString("hex"),
-      witness_set_compact_cbor:
-        proofSource.witnessSetCompactCbor.toString("hex"),
-      field_preimage_lengths_cbor:
-        proofSource.fieldPreimageLengthsCbor.toString("hex"),
-    },
-  };
-  return Data.to(sourceValue as never, L2TransactionSourceSchema as never);
+  const transactionId = Buffer.from(
+    parseHex(txId, "transaction source tx id", 32),
+    "hex",
+  );
+  verifyMidgardNativeTxProofSource({ transactionId, source: proofSource });
+  return encodeL2TransactionSource(transactionId, proofSource).toString("hex");
 };
 
 export type PreparedTxInclusionJson = {
@@ -119,6 +100,3 @@ export type TrieView = {
   readonly root: string;
   readonly proofCborByKeyHex: ReadonlyMap<string, string>;
 };
-
-export const bytesHex = (bytes: Uint8Array): string =>
-  Buffer.from(bytes).toString("hex");

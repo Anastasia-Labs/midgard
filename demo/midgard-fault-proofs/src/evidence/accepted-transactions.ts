@@ -6,7 +6,6 @@ import {
 } from "@al-ft/midgard-core";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKDa from "@al-ft/midgard-sdk/da";
-import { Data } from "@lucid-evolution/lucid";
 
 import type { LedgerScratch } from "../ledger-store/scratch.js";
 import { daHashPreimageBlockEvidenceFromVerifiedPayload } from "../prepare-da-hash-preimage.js";
@@ -66,21 +65,15 @@ export const acceptedTransactionEvidence = async (
     const fullTransactionCbor = preimages.get(key);
     if (fullTransactionCbor === undefined)
       throw new Error(`accepted transaction preimage omitted ${key}`);
-    const source = Data.from(sourceCbor, SDK.L2TransactionSource);
-    if (Data.to(source, SDK.L2TransactionSource) !== sourceCbor)
-      throw new Error("accepted transaction source is not canonical");
     const material = deriveMidgardNativeTxFaultEvidenceMaterial(
       Buffer.from(fullTransactionCbor, "hex"),
     );
     if (
-      source.tx_id !== key ||
       material.transactionId.toString("hex") !== key ||
-      source.source.compact_cbor !==
-        material.proofSource.compactCbor.toString("hex") ||
-      source.source.witness_set_compact_cbor !==
-        material.proofSource.witnessSetCompactCbor.toString("hex") ||
-      source.source.field_preimage_lengths_cbor !==
-        material.proofSource.fieldPreimageLengthsCbor.toString("hex")
+      SDK.encodeL2TransactionSource(
+        material.transactionId,
+        material.proofSource,
+      ).toString("hex") !== sourceCbor
     )
       throw new Error(
         `accepted transaction ${key} differs from committed source`,

@@ -17,6 +17,7 @@ import {
   ObserversForbiddenForcedSourcePayloadSchema,
 } from "./artifact.js";
 import {
+  MIDGARD_UNTAGGED_NETWORK_ID,
   OBSERVERS_FORBIDDEN_ON_UNTAGGED_NETWORK_CATEGORY,
   OBSERVERS_FORBIDDEN_ON_UNTAGGED_NETWORK_FIELD_INDEX,
   observersForbiddenEvidenceCloses,
@@ -75,7 +76,8 @@ export const detectObserversForbiddenAcceptedRawReplay = (
     const networkId = exactNetwork(
       transaction.material.canonical.body.networkId,
     );
-    if (field === undefined || networkId === null) continue;
+    if (field === undefined || networkId !== MIDGARD_UNTAGGED_NETWORK_ID)
+      continue;
     const scriptIntegrityHash = integrityHashHex(
       transaction.material.canonical.body.scriptIntegrityHash,
     );

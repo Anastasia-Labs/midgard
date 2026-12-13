@@ -2,24 +2,20 @@ import { Store, Trie } from "@aiken-lang/merkle-patricia-forestry";
 import {
   computeMidgardNativeTxId,
   decodeMidgardNativeByteListPreimage,
-  decodeMidgardNativeTxFullFromCanonicalCbor,
+  decodeMidgardNativeTxWithProofSource,
   decodeMidgardSpendInputItem,
-  deriveMidgardNativeTxProofSource,
-  encodeMidgardNativeTxCompact,
   formatUnknownError,
-  type MidgardNativeTxFull,
   type MidgardTxInput,
 } from "@al-ft/midgard-core";
 import {
   EMPTY_MERKLE_TREE_ROOT,
+  encodeL2TransactionSource,
   type OutputReference as OutputReferenceData,
 } from "@al-ft/midgard-sdk/core";
 
 import { parseHex } from "./json-file.js";
 import {
-  bytesHex,
   type DecodedTransactionMaterial,
-  encodeL2TransactionSourceValue,
   type NodeTransactionPayload,
   type TrieView,
 } from "./prepare-double-spend.encode-l2-transaction-source-value.js";
@@ -49,20 +45,13 @@ const outputReferenceFromNativeInput = (
   };
 };
 
-const decodeNativeInputPreimage = (
-  preimageCbor: Uint8Array,
+const decodeNativeInputs = (
+  items: readonly Buffer[],
   label: string,
 ): readonly OutputReferenceData[] =>
-  decodeMidgardNativeByteListPreimage(preimageCbor, label).map(
-    (bytes: Buffer, index: number) =>
-      outputReferenceFromNativeInput(bytes, `${label}[${index.toString()}]`),
+  items.map((bytes, index) =>
+    outputReferenceFromNativeInput(bytes, `${label}[${index.toString()}]`),
   );
-
-const decodeNativeInputCbors = (
-  preimageCbor: Uint8Array,
-  label: string,
-): readonly string[] =>
-  decodeMidgardNativeByteListPreimage(preimageCbor, label).map(bytesHex);
 
 const decodedTransactionMaterialCache = new WeakMap<
   NodeTransactionPayload,
@@ -74,38 +63,40 @@ const decodeTransactionMaterialUncached = async (
 ): Promise<DecodedTransactionMaterial> => {
   const nodeTxId = parseHex(payload.nodeTxId, "nodeTxId", 32);
   const txCbor = parseHex(payload.txCbor, `tx ${nodeTxId} CBOR`);
-  let nativeTx: MidgardNativeTxFull;
+  let decoded: ReturnType<typeof decodeMidgardNativeTxWithProofSource>;
   try {
-    nativeTx = decodeMidgardNativeTxFullFromCanonicalCbor(
-      Buffer.from(txCbor, "hex"),
-    );
+    decoded = decodeMidgardNativeTxWithProofSource(Buffer.from(txCbor, "hex"));
   } catch (cause) {
     throw new Error(
       `Failed to decode native Midgard tx ${nodeTxId}: ${formatUnknownError(cause)}`,
     );
   }
-  const computedNodeTxId = computeMidgardNativeTxId(nativeTx).toString("hex");
+  const { tx: nativeTx, proofSource } = decoded;
+  const transactionId = computeMidgardNativeTxId(nativeTx);
+  const computedNodeTxId = transactionId.toString("hex");
   if (computedNodeTxId !== nodeTxId) {
     throw new Error(
       `Node tx id mismatch: listed=${nodeTxId}, computed=${computedNodeTxId}.`,
     );
   }
-  const inputs = decodeNativeInputPreimage(
+  const spendLabel = `tx ${nodeTxId} spend_inputs`;
+  const referenceLabel = `tx ${nodeTxId} reference_inputs`;
+  const spendItems = decodeMidgardNativeByteListPreimage(
     nativeTx.body.spendInputsPreimageCbor,
-    `tx ${nodeTxId} spend_inputs`,
+    spendLabel,
   );
-  const referenceInputs = decodeNativeInputPreimage(
-    nativeTx.body.referenceInputsPreimageCbor,
-    `tx ${nodeTxId} reference_inputs`,
+  const inputs = decodeNativeInputs(spendItems, spendLabel);
+  const referenceInputs = decodeNativeInputs(
+    decodeMidgardNativeByteListPreimage(
+      nativeTx.body.referenceInputsPreimageCbor,
+      referenceLabel,
+    ),
+    referenceLabel,
   );
-  const spendInputCbors = decodeNativeInputCbors(
-    nativeTx.body.spendInputsPreimageCbor,
-    `tx ${nodeTxId} spend_inputs`,
-  );
-  const l2TransactionSourceCbor = encodeL2TransactionSourceValue({
-    txId: nodeTxId,
-    proofSource: deriveMidgardNativeTxProofSource(nativeTx),
-  });
+  const l2TransactionSourceCbor = encodeL2TransactionSource(
+    transactionId,
+    proofSource,
+  ).toString("hex");
   if (
     payload.l2TransactionSourceCbor !== undefined &&
     parseHex(
@@ -124,10 +115,8 @@ const decodeTransactionMaterialUncached = async (
     nativeTxCompact: nativeTxFromCoreCompact(nativeTx.compact),
     inputs,
     referenceInputs,
-    spendInputCbors,
-    nativeCompactCbor: encodeMidgardNativeTxCompact(nativeTx.compact).toString(
-      "hex",
-    ),
+    spendInputCbors: spendItems.map((item) => item.toString("hex")),
+    nativeCompactCbor: proofSource.compactCbor.toString("hex"),
     l2TransactionSourceCbor,
   };
 };

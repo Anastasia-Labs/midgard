@@ -21,7 +21,8 @@ import { plutusByteStringParts } from "@al-ft/midgard-core/plutus-data-cbor";
 // parse per transaction on every member. The SDK goldens pin the bytes.
 const CONSTR_ZERO = Buffer.from([0xd8, 0x79, 0x9f]);
 const END_SOURCES = Buffer.from([0xff, 0xff]);
-const encodeSource = (
+/** Encode a derived or verified proof source as the exact Plutus Data leaf. */
+export const encodeL2TransactionSource = (
   txId: Buffer,
   source: MidgardNativeTxProofSource,
 ): Buffer =>
@@ -45,7 +46,10 @@ export const transactionLeafForEvidence = (
   const material = deriveMidgardNativeTxFaultEvidenceIdentity(bytes);
   return [
     material.transactionId.toString("hex"),
-    encodeSource(material.transactionId, material.proofSource).toString("hex"),
+    encodeL2TransactionSource(
+      material.transactionId,
+      material.proofSource,
+    ).toString("hex"),
   ];
 };
 
@@ -57,7 +61,7 @@ export const transactionLeafForEvidence = (
 export const encodeValidatedTransactionRootValue = (
   tx: MidgardNativeTxFull,
 ): Buffer =>
-  encodeSource(
+  encodeL2TransactionSource(
     computeMidgardNativeTxId(tx),
     deriveMidgardNativeTxProofSource(tx),
   );
@@ -67,7 +71,7 @@ export const encodeValidatedTransactionRootValue = (
 export const decodeCanonicalTransactionLeaf = (bytes: Uint8Array) => {
   const { tx, proofSource } = decodeMidgardNativeTxWithProofSource(bytes);
   const key = computeMidgardNativeTxId(tx);
-  return { tx, key, value: encodeSource(key, proofSource) };
+  return { tx, key, value: encodeL2TransactionSource(key, proofSource) };
 };
 
 export const encodeTransactionRootValue = (txCanonicalCbor: Buffer): Buffer => {

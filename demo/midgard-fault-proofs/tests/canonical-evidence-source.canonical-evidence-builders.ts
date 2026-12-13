@@ -58,10 +58,21 @@ describe("canonical-evidence builders", () => {
     ).toThrow("transaction id differs from canonical evidence");
   });
 
-  it("exposes authenticated transaction material for detection", async () => {
+  it("binds decoded proof material to its own retained source leaf", async () => {
     const fixture = await doubleSpendBlock();
     const evidence = await evidenceFor(fixture);
-    expect(blockTransactionsFromCanonicalEvidence(evidence)).toHaveLength(3);
+    const transactions = blockTransactionsFromCanonicalEvidence(evidence);
+    const first = transactions[0]!;
+    const material = await decodeTransactionMaterial(first);
+    expect(material.l2TransactionSourceCbor).toBe(
+      first.l2TransactionSourceCbor,
+    );
+    await expect(
+      decodeTransactionMaterial({
+        ...first,
+        l2TransactionSourceCbor: transactions[1]!.l2TransactionSourceCbor,
+      }),
+    ).rejects.toThrow("Transaction source mismatch");
   });
 
   it("refuses to detect from evidence whose DA record was downgraded to diagnostic", async () => {
