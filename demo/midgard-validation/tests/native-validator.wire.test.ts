@@ -97,19 +97,19 @@ describe("native replay replies", () => {
   it("checks native batch status, flag and delta tags before returning data", () => {
     expect(() =>
       unpackExtractedOutRefs(Buffer.concat([u32(1), Buffer.of(2)])),
-    ).toThrow();
+    ).toThrow("Unknown native tag 2");
     const flags = Buffer.concat([
       u32(1),
       Buffer.alloc(41),
       Buffer.of(8),
       Buffer.alloc(12),
     ]);
-    expect(() => unpackStatelessResults(flags, false)).toThrow();
-    const deltas = Buffer.concat([
-      Buffer.alloc(32),
-      Buffer.of(2),
-      Buffer.alloc(8),
-    ]);
-    expect(() => unpackStatefulBatchResult(deltas)).toThrow();
+    expect(() => unpackStatelessResults(flags, false)).toThrow(
+      "Unknown native tag 8",
+    );
+    const deltas = Buffer.concat([Buffer.alloc(32), Buffer.of(2)]);
+    expect(() => unpackStatefulBatchResult(deltas)).toThrow(
+      "Unknown native tag 2",
+    );
   });
 });

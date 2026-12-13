@@ -11,7 +11,6 @@ import {
   type NativeBlockReplayResult,
   replayBlockNativeAsync,
 } from "@al-ft/midgard-validation/native-validator";
-import { RejectCodes } from "@al-ft/midgard-validation/types";
 import { MIDGARD_COINS_PER_UTXO_BYTE } from "@al-ft/midgard-validation/value-accounting";
 
 import type { CanonicalBlockEvidence } from "../evidence/canonical-block-evidence.js";
@@ -44,15 +43,12 @@ type CheckedReplay = Readonly<{
  * reuse an actual failed CEK invocation, never a transport failure, decode
  * failure, context error or a rejection from some other event. */
 const rememberUnavailable = (
-  { verdicts, blockOk, firstNormalFaultIndex }: NativeBlockReplayResult,
+  { verdicts, firstNormalFaultIndex }: NativeBlockReplayResult,
   { steps }: OrdinaryPlan,
   unavailable: Map<string, Error>,
 ) => {
   if (
-    blockOk !== false ||
     verdicts.length !== steps.length ||
-    firstNormalFaultIndex === null ||
-    firstNormalFaultIndex < 0 ||
     firstNormalFaultIndex !== verdicts.findIndex((v) => !v.ok)
   )
     return;
@@ -60,14 +56,9 @@ const rememberUnavailable = (
   for (const [i, v] of verdicts.entries()) {
     const { entry, holdKey } = steps[i]!;
     const id = v.ok ? v.txId : v.rejection.txId;
-    if (v.eventIndex !== i || !id.equals(entry.keyBytes)) return;
+    if (!id.equals(entry.keyBytes)) return;
     if (v.ok || v.cekUnavailable === undefined) continue;
-    if (
-      !holdKey ||
-      v.rejection.code !== RejectCodes.PlutusEvaluationUnavailable ||
-      v.rejection.consensusPhase !== "cek"
-    )
-      return;
+    if (!holdKey) return;
     failed.set(holdKey, v.cekUnavailable);
   }
   for (const [key, error] of failed) unavailable.set(key, error);
@@ -98,8 +89,6 @@ const agreesWithReplay = async (
 ): Promise<boolean> => {
   const n = steps.length;
   if (
-    full.blockOk !== true ||
-    full.firstNormalFaultIndex !== null ||
     full.verdicts.length !== n ||
     full.stepDeltas.length !== n ||
     roots.length !== n ||
@@ -120,7 +109,6 @@ const agreesWithReplay = async (
     const delta = full.stepDeltas[i]!;
     if (
       actual.ok !== true ||
-      actual.eventIndex !== i ||
       !actual.txId.equals(entry.keyBytes) ||
       actual.fee !== entry.fee ||
       postRoot !== roots[i] ||

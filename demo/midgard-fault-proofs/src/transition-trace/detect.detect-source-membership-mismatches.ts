@@ -4,8 +4,7 @@ import * as SDK from "@al-ft/midgard-sdk/fraud-proof";
 import {
   detection,
   maybeUnsupported,
-  orderedTrace,
-  sourceForStep,
+  type OrderedTrace,
   type TransitionTraceDetection,
 } from "./detect.detect-count-faults.js";
 import { traceStepPhaseFault } from "./phase-band.js";
@@ -26,12 +25,12 @@ import {
 
 export const detectTraceLinkFaults = async (
   reconstruction: TransitionTraceReconstruction,
+  steps: OrderedTrace,
 ): Promise<readonly TransitionTraceDetection[]> => {
   const detections: TransitionTraceDetection[] = [];
-  const steps = orderedTrace(reconstruction);
   for (let index = 0; index < steps.length - 1; index += 1) {
-    const lower = steps[index]!;
-    const upper = steps[index + 1]!;
+    const lower = steps[index]!.step;
+    const upper = steps[index + 1]!.step;
     if (
       lower.post_utxos_root !== upper.pre_utxos_root ||
       lower.post_fees_collected !== upper.pre_fees_collected
@@ -60,11 +59,11 @@ export const detectTraceLinkFaults = async (
 
 export const detectDuplicateTraceEvents = async (
   reconstruction: TransitionTraceReconstruction,
+  steps: OrderedTrace,
 ): Promise<readonly TransitionTraceDetection[]> => {
   const seen = new Map<string, SDKCore.TransitionStep>();
   const detections: TransitionTraceDetection[] = [];
-  for (const step of orderedTrace(reconstruction)) {
-    const fingerprint = eventKeyFingerprint(step.event_key);
+  for (const { step, fingerprint } of steps) {
     const prior = seen.get(fingerprint);
     if (prior !== undefined && prior.step_index !== step.step_index) {
       detections.push(
@@ -89,12 +88,11 @@ export const detectDuplicateTraceEvents = async (
 
 export const detectEventToStepMismatches = async (
   reconstruction: TransitionTraceReconstruction,
+  steps: OrderedTrace,
 ): Promise<readonly TransitionTraceDetection[]> => {
   const detections: TransitionTraceDetection[] = [];
-  for (const step of orderedTrace(reconstruction)) {
-    const mapped = reconstruction.eventToStepByFingerprint.get(
-      eventKeyFingerprint(step.event_key),
-    );
+  for (const { step, fingerprint } of steps) {
+    const mapped = reconstruction.eventToStepByFingerprint.get(fingerprint);
     const mapMismatch =
       mapped === undefined ||
       mapped.value.step_index !== step.step_index ||
@@ -117,9 +115,7 @@ export const detectEventToStepMismatches = async (
           invariant: phaseFault?.invariant ?? "event_to_step_matches_trace",
           diagnostic:
             phaseFault?.diagnostic ??
-            `Trace step ${step.step_index.toString()} maps event key ${eventKeyFingerprint(
-              step.event_key,
-            )}, but event_to_step is ${mappedText}.`,
+            `Trace step ${step.step_index.toString()} maps event key ${fingerprint}, but event_to_step is ${mappedText}.`,
           fault: await buildEventToStepMismatchFault({
             reconstruction,
             stepIndex: step.step_index,
@@ -133,6 +129,7 @@ export const detectEventToStepMismatches = async (
 
 export const detectSourceMembershipMismatches = async (
   reconstruction: TransitionTraceReconstruction,
+  steps: OrderedTrace,
 ): Promise<readonly TransitionTraceDetection[]> => {
   const detections: TransitionTraceDetection[] = [];
   for (const mapped of reconstruction.eventToStep) {
@@ -189,8 +186,7 @@ export const detectSourceMembershipMismatches = async (
       );
     }
   }
-  for (const step of orderedTrace(reconstruction)) {
-    const source = sourceForStep(reconstruction, step);
+  for (const { step, source } of steps) {
     if (source !== undefined && source.phase !== step.phase) {
       detections.push(
         await maybeUnsupported(
@@ -220,10 +216,10 @@ export const detectSourceMembershipMismatches = async (
 
 export const detectInvalidNoOpTransitions = async (
   reconstruction: TransitionTraceReconstruction,
+  steps: OrderedTrace,
 ): Promise<readonly TransitionTraceDetection[]> => {
   const detections: TransitionTraceDetection[] = [];
-  for (const step of orderedTrace(reconstruction)) {
-    const source = sourceForStep(reconstruction, step);
+  for (const { step, source } of steps) {
     if (source === undefined) {
       continue;
     }

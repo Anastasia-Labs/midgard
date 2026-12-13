@@ -2,8 +2,7 @@ import * as SDKFraudProof from "@al-ft/midgard-sdk/fraud-proof";
 
 import {
   detection,
-  orderedTrace,
-  sourceForStep,
+  type OrderedTrace,
   type TransitionTraceDetection,
 } from "./detect.detect-count-faults.js";
 import { type TransitionTraceReconstruction } from "./reconstruct.transition-trace-reconstruction.js";
@@ -14,8 +13,7 @@ import {
 } from "./witnesses.build-source-membership-proof.js";
 
 /**
- * O(1) structural fee-accounting detector. Every fee fault is provable from the
- * block's own DA payload without a predecessor ledger:
+ * Each fee fault is provable from the DA payload alone.
  * - Withdrawal/Deposit steps must leave `fees_collected` unchanged.
  * - Accepted L2Transaction steps must advance `fees_collected` by `body.fee`.
  * - Accepted ForcedTransaction steps (`ForcedTxValid`) must advance
@@ -24,9 +22,10 @@ import {
  */
 export const detectStepFeeFaults = async (
   reconstruction: TransitionTraceReconstruction,
+  steps: OrderedTrace,
 ): Promise<readonly TransitionTraceDetection[]> => {
   const detections: TransitionTraceDetection[] = [];
-  for (const step of orderedTrace(reconstruction)) {
+  for (const { step, source } of steps) {
     if (step.phase === "Withdrawal" || step.phase === "Deposit") {
       if (step.post_fees_collected !== step.pre_fees_collected) {
         const trace_proof = await buildIndexedTraceProof({
@@ -47,8 +46,6 @@ export const detectStepFeeFaults = async (
       }
       continue;
     }
-
-    const source = sourceForStep(reconstruction, step);
 
     if (
       step.phase === "L2Transaction" &&

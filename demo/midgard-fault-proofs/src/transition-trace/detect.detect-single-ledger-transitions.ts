@@ -7,6 +7,7 @@ import {
   detectCountFaults,
   detection,
   detectTraceBoundaryFaults,
+  orderedTrace,
   type TransitionTraceDetection,
   type TransitionTraceDetectionEvidence,
 } from "./detect.detect-count-faults.js";
@@ -210,26 +211,29 @@ const detectOutOfWindowSourceEvents = async (
 export const detectTransitionTraceFaults = async (
   reconstruction: TransitionTraceReconstruction,
   evidence: TransitionTraceDetectionEvidence = {},
-): Promise<readonly TransitionTraceDetection[]> => [
-  ...detectCountFaults(reconstruction),
-  ...(await detectTraceBoundaryFaults(reconstruction)),
-  ...(await detectTraceLinkFaults(reconstruction)),
-  ...(await detectDuplicateTraceEvents(reconstruction)),
-  ...(await detectEventToStepMismatches(reconstruction)),
-  ...(await detectSourceMembershipMismatches(reconstruction)),
-  ...(await detectStepFeeFaults(reconstruction)),
-  ...(await detectInvalidNoOpTransitions(reconstruction)),
-  ...(await detectL2TransactionTransitions(
-    reconstruction,
-    evidence.l2TransactionTransitions ?? [],
-  )),
-  ...(await detectSingleLedgerTransitions(reconstruction, evidence)),
-  ...(await detectOmittedDueL1Events(
-    reconstruction,
-    evidence.omittedDueL1Events ?? [],
-  )),
-  ...(await detectOutOfWindowSourceEvents(
-    reconstruction,
-    evidence.outOfWindowSourceEvents ?? [],
-  )),
-];
+): Promise<readonly TransitionTraceDetection[]> => {
+  const steps = orderedTrace(reconstruction);
+  return [
+    ...detectCountFaults(reconstruction),
+    ...(await detectTraceBoundaryFaults(reconstruction)),
+    ...(await detectTraceLinkFaults(reconstruction, steps)),
+    ...(await detectDuplicateTraceEvents(reconstruction, steps)),
+    ...(await detectEventToStepMismatches(reconstruction, steps)),
+    ...(await detectSourceMembershipMismatches(reconstruction, steps)),
+    ...(await detectStepFeeFaults(reconstruction, steps)),
+    ...(await detectInvalidNoOpTransitions(reconstruction, steps)),
+    ...(await detectL2TransactionTransitions(
+      reconstruction,
+      evidence.l2TransactionTransitions ?? [],
+    )),
+    ...(await detectSingleLedgerTransitions(reconstruction, evidence)),
+    ...(await detectOmittedDueL1Events(
+      reconstruction,
+      evidence.omittedDueL1Events ?? [],
+    )),
+    ...(await detectOutOfWindowSourceEvents(
+      reconstruction,
+      evidence.outOfWindowSourceEvents ?? [],
+    )),
+  ];
+};

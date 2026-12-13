@@ -151,22 +151,29 @@ export const maybeUnsupported = async (
   }
 };
 
+export type OrderedTrace = readonly {
+  readonly step: SDK.TransitionStep;
+  readonly fingerprint: string;
+  readonly source: SourceEventRecord | undefined;
+}[];
+
+// Keep this projection local to a single scan. The structural checks walk
+// the same steps in different passes to preserve fault ordering.
 export const orderedTrace = (
   reconstruction: TransitionTraceReconstruction,
-): readonly SDK.TransitionStep[] =>
+): OrderedTrace =>
   [...reconstruction.transitionTrace]
     .sort((left, right) =>
       left.key < right.key ? -1 : left.key > right.key ? 1 : 0,
     )
-    .map((entry) => entry.value);
-
-export const sourceForStep = (
-  reconstruction: TransitionTraceReconstruction,
-  step: SDK.TransitionStep,
-): SourceEventRecord | undefined =>
-  reconstruction.sourceEventsByFingerprint.get(
-    eventKeyFingerprint(step.event_key),
-  );
+    .map(({ value: step }) => {
+      const fingerprint = eventKeyFingerprint(step.event_key);
+      return {
+        step,
+        fingerprint,
+        source: reconstruction.sourceEventsByFingerprint.get(fingerprint),
+      };
+    });
 
 export const detectCountFaults = (
   reconstruction: TransitionTraceReconstruction,

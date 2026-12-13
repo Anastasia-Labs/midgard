@@ -76,14 +76,13 @@ export const planOrdinaryReplay = async ({
   const spent = new Set<string>();
   const outputs = new Map<string, Buffer>();
   const external: Buffer[] = [];
-  let fees = 0n;
+  const externalKeys: string[] = [];
   let mutationBytes = 0;
-  let root = parent.root;
   let lastYield = performance.now();
 
-  // The trie is not in execution order. The authenticated trace selects
-  // each source exactly once. Its unique reverse mapping cannot name two
-  // distinct indices. Structural admission already checked all root counts.
+  // A clean structural scan established the one-to-one event mapping,
+  // adjacent roots, fee increments and header boundaries. Native replay
+  // must independently reproduce every step in this execution order.
   for (let i = 0; i < n; i++) {
     if (performance.now() - lastYield >= 8) {
       await setImmediate();
@@ -94,21 +93,12 @@ export const planOrdinaryReplay = async ({
     if (
       !step ||
       step.schema_version !== 1n ||
-      step.step_index !== index ||
       step.phase !== "L2Transaction" ||
-      !("L2TransactionEventKey" in step.event_key) ||
-      step.pre_utxos_root !== root ||
-      step.pre_fees_collected !== fees
+      !("L2TransactionEventKey" in step.event_key)
     )
       return undefined;
     const event = subjects.get(step.event_key.L2TransactionEventKey.tx_id);
     if (!event) return undefined;
-    const mapping = current.eventToStepByFingerprint.get(event.fingerprint);
-    if (
-      mapping?.value.phase !== "L2Transaction" ||
-      mapping.value.step_index !== index
-    )
-      return undefined;
     const { entry } = event;
     const fields = openOrdinaryFields(entry, takeTransactionFields);
     const holdKey = fields.runsPlutus
@@ -118,8 +108,6 @@ export const planOrdinaryReplay = async ({
       if (holds.remembers(holdKey)) return undefined;
       holdKeys.push(holdKey);
     }
-    fees += entry.fee;
-    if (step.post_fees_collected !== fees) return undefined;
 
     // Unique, exact spends plus strict MPF deletes prove membership at the
     // required step. A block-local input must name an earlier, existing
@@ -134,6 +122,7 @@ export const planOrdinaryReplay = async ({
         // Fixed field 0 was checked above: 82 58 20, tx id, 19, uint16.
         if (subjects.has(key.slice(6, 70))) return undefined;
         external.push(ref);
+        externalKeys.push(key);
       }
       ops.push({ type: "delete", outRef: ref });
       mutationBytes += 7 + ref.length;
@@ -154,7 +143,6 @@ export const planOrdinaryReplay = async ({
       spent.size + outputs.size > NATIVE_MPF_OWNER_DEFAULT_CAPS.maxOps
     )
       return undefined;
-    root = step.post_utxos_root;
     operations.push(ops);
     inputs.push({
       sourceKind: "normal",
@@ -162,17 +150,15 @@ export const planOrdinaryReplay = async ({
       expectedL2SourceValue: entry.valueBytes,
       txCbor: entry.fullTransactionCbor,
     });
-    steps.push({ fields, postRoot: root, entry, holdKey });
+    steps.push({ fields, postRoot: step.post_utxos_root, entry, holdKey });
   }
-  if (root !== header.utxosRoot || fees !== header.totalFees) return undefined;
 
   // Read external bytes once. Strict deletes check the exact key at the
   // retained root even though the owner's output table spans multiple roots.
   const preState: NativeUtxoEntry[] = [];
   let resolvedBytes = 0;
   for (let start = 0; start < external.length; start += PAGE_SIZE) {
-    const page = external.slice(start, start + PAGE_SIZE);
-    const keys = page.map((k) => k.toString("hex"));
+    const keys = externalKeys.slice(start, start + PAGE_SIZE);
     const values = await parent.readOutputs(keys);
     for (const [i, key] of keys.entries()) {
       const output = values[i];
@@ -180,7 +166,7 @@ export const planOrdinaryReplay = async ({
       resolvedBytes += output.length;
       if (resolvedBytes > MAX_BATCH_BYTES) return undefined;
       outputs.set(key, output);
-      preState.push([page[i]!, output]);
+      preState.push([external[start + i]!, output]);
     }
   }
   return { steps, inputs, preState, operations, outputs, spent, holdKeys };
