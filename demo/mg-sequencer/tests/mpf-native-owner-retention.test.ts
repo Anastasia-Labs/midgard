@@ -178,7 +178,10 @@ describe.skipIf(!binaryPresent)("native MPF owner retention", () => {
       roots.push(await promote(rewrite(version % 48, version)));
       for (const hash of (await records()).reachable) written.add(hash);
       const window = roots.slice(-3);
-      const { notRetained } = await service.retain(new Set(window));
+      const { notRetained } = await service.retain(
+        new Set(window),
+        window.at(-1)!,
+      );
       expect(notRetained).toEqual(new Set());
       held = await records();
       expect(held.retained).toEqual(new Set(window));
@@ -217,7 +220,7 @@ describe.skipIf(!binaryPresent)("native MPF owner retention", () => {
     expect(service.currentDurableRoot()).toBe(newest);
     expect((await owner.records()).durableRoot).toBe(ahead.candidateRoot);
 
-    await service.retain(new Set([durable]));
+    await service.retain(new Set([durable]), newest);
     const held = await owner.records();
     expect(held.retained).toEqual(
       new Set([durable, newest, ahead.candidateRoot, leased]),
@@ -253,7 +256,7 @@ describe.skipIf(!binaryPresent)("native MPF owner retention", () => {
     const kept = await promote(rewrite(1, 1));
     const tip = await promote(rewrite(2, 1));
 
-    await service.retain(new Set([kept]));
+    await service.retain(new Set([kept]), tip);
     const refusal = await restore(service, dropped).then(
       () => undefined,
       (error: unknown) => error,
@@ -266,7 +269,7 @@ describe.skipIf(!binaryPresent)("native MPF owner retention", () => {
     await restore(service, kept);
     expect((await records()).durableRoot).toBe(kept);
     expect(await promote(rewrite(3, 1))).not.toBe(kept);
-    await service.retain(new Set());
+    await service.retain(new Set(), service.currentDurableRoot());
     expectExact(await records());
   });
 
@@ -277,7 +280,7 @@ describe.skipIf(!binaryPresent)("native MPF owner retention", () => {
       ...inserts(0, 600).map(({ key }) => ({ type: "delete" as const, key })),
       ...inserts(600, 1),
     ]);
-    const retaining = service.retain(new Set());
+    const retaining = service.retain(new Set(), base);
     const promoting = promote(rewrite(600, 1));
     const [candidate] = await Promise.all([promoting, retaining]);
 
@@ -294,7 +297,7 @@ describe.skipIf(!binaryPresent)("native MPF owner retention", () => {
     const { service, promote, records } = await openOwner();
     const dropped = await promote(inserts(0, 8));
     const tip = await promote(rewrite(1, 1));
-    const retaining = service.retain(new Set());
+    const retaining = service.retain(new Set(), tip);
     const restoring = restore(service, dropped).then(
       () => undefined,
       (error: unknown) => error,
@@ -386,7 +389,7 @@ describe.skipIf(!binaryPresent)("native MPF owner retention", () => {
       );
       const [, retained] = await Promise.all([
         service.persistLedger(child),
-        service.retain(new Set([parent, child.root])),
+        service.retain(new Set([parent, child.root]), tip),
         worker.applyEvents(a, encodeNativeMpfEventLog(tip, [rewrite(4, 1)])),
       ]);
       expect(retained.notRetained).toEqual(new Set());
@@ -401,7 +404,7 @@ describe.skipIf(!binaryPresent)("native MPF owner retention", () => {
       expectExact(held);
       await worker.discard(a);
       await worker.discard(b);
-      await service.retain(new Set([child.root]));
+      await service.retain(new Set([child.root]), tip);
       const tail = await child.apply([spend(4)]);
       await service.persistLedger(tail);
       expect((await service.proveWitness(tail.root, keyOf(4))).found).toBe(
@@ -435,7 +438,7 @@ describe.skipIf(!binaryPresent)("native MPF owner retention", () => {
     expect(kept.retained.has(after.root)).toBe(true);
     expectExact(kept);
 
-    await service.retain(new Set([durable]));
+    await service.retain(new Set([durable]), durable);
     await expect(service.ledger(after.root)).rejects.toBeInstanceOf(
       LedgerNotRetained,
     );

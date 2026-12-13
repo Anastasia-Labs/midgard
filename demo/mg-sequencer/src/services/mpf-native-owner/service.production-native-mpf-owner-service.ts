@@ -92,7 +92,7 @@ export class ProductionNativeMpfOwnerService implements NativeMpfOwnerService {
   private recoveryFailure: Error | undefined;
   private lastChildError: Error | undefined;
   private applyTail: Promise<unknown> = Promise.resolve();
-  private readonly ledgerLock = createOwnerLedgerLock();
+  private readonly withLedgerLock = createOwnerLedgerLock();
   private readonly replay: ReturnType<typeof createRetainedReplay>;
   private readonly retained: {
     handle: NativeMpfGenerationHandle;
@@ -319,7 +319,7 @@ export class ProductionNativeMpfOwnerService implements NativeMpfOwnerService {
     epoch?: number,
   ): Promise<boolean> {
     return this.runOperation(() =>
-      this.ledgerLock.run(async () => {
+      this.withLedgerLock(async () => {
         const rpc = await this.ensureRpc();
         if (epoch !== undefined && this.retained[0]?.handle !== handle)
           return false;
@@ -360,15 +360,22 @@ export class ProductionNativeMpfOwnerService implements NativeMpfOwnerService {
     );
   }
 
-  public retain(roots: ReadonlySet<string>): Promise<LedgerRetention> {
+  public retain(
+    roots: ReadonlySet<string>,
+    expectedDurableRoot: string,
+  ): Promise<LedgerRetention> {
     const requested = new Set(roots);
-    return this.ledgerLock.retain(async () => {
-      if (this.closing) throw new Error("Native MPF owner service is closed");
+    return this.withLedgerLock(async () => {
+      const rpc = await this.ensureRpc();
+      // A promotion while the follower was collecting roots makes its list
+      // incomplete. In particular it cannot name the new append's children.
+      if (this.durableRoot !== expectedDurableRoot)
+        throw new Error("Native MPF retention root changed");
       requested.add(this.durableRoot);
       for (const { handle } of this.workerGenerationLeases.values()) {
         requested.add(handle.baseRoot);
       }
-      const res = await kvRetainRoots(await this.ensureRpc(), requested);
+      const res = await kvRetainRoots(rpc, requested);
       return { notRetained: new Set(res.notRetained) };
     });
   }
@@ -382,7 +389,7 @@ export class ProductionNativeMpfOwnerService implements NativeMpfOwnerService {
     replay?: ReplayDelta,
   ): Promise<void> {
     await this.runOperation(() =>
-      this.ledgerLock.run(async () => {
+      this.withLedgerLock(async () => {
         const saved = await this.replay.persist(ledger);
         if (saved === undefined) {
           await persistOwnerLedgerView(await this.ensureRpc(), ledger);
@@ -499,7 +506,7 @@ export class ProductionNativeMpfOwnerService implements NativeMpfOwnerService {
         error instanceof Error ? error : new Error(String(error)),
       );
     }
-    const restore = this.ledgerLock.run(async () => {
+    const restore = this.withLedgerLock(async () => {
       await this.restoreRetainedRoot(captured);
     });
     this.restoration = restore;

@@ -7,7 +7,7 @@
 import { MIDGARD_RETENTION_WINDOW } from "@al-ft/midgard-core";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import { Effect, Ref } from "effect";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import type { LandedStateQueue } from "../src/l1-state-queue/index.js";
 import { landedBlockHook } from "../src/landed-blocks/hook.js";
@@ -114,13 +114,14 @@ const retainWith = (
   retain: (
     roots: ReadonlySet<string>,
   ) => Promise<{ notRetained: ReadonlySet<string> }>,
+  currentDurableRoot = () => S2,
 ) =>
   inNode(
     Effect.gen(function* () {
       yield* seedRows;
       yield* retainLandedLedgers(
         () => Effect.succeed(history),
-        Effect.succeed({ retain, currentDurableRoot: () => S2 }),
+        Effect.succeed({ retain, currentDurableRoot }),
       )(queue);
     }).pipe(
       Effect.provideService(Lucid, {
@@ -155,6 +156,15 @@ describe("landed-block ledger retention", () => {
         Promise.reject(new Error("Native MPF owner service is closed")),
       ),
     ).resolves.toBeUndefined();
+  });
+
+  it("skips pruning when a restore blocks the durable root read", async () => {
+    const { o, queue, history } = chain();
+    const retain = vi.fn();
+    await retainWith(history, queue, Number(o.header.endTime), retain, () => {
+      throw new Error("Native MPF canonical recovery is in progress");
+    });
+    expect(retain).not.toHaveBeenCalled();
   });
 
   it("reads nothing while no native owner runs", async () => {

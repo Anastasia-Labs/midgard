@@ -167,7 +167,12 @@ describe.skipIf(!binaryPresent)("native MPF owner node cache", () => {
         worker.applyChild(handle, encodeNativeMpfEventLog(tip, [[b]])),
       ).rejects.toThrow(/already exists/);
       await expect(service.ledger(first)).rejects.toThrow(/not retained/);
-      await service.promote(handle);
+      // The follower read the old tip. Its prune waits behind promotion,
+      // so it cannot yet know about either intermediate ledger.
+      const promotion = service.promote(handle);
+      const stale = service.retain(new Set([seeded.root]), seeded.root);
+      await promotion;
+      await expect(stale).rejects.toThrow(/retention root changed/);
     } finally {
       worker.close();
       await service.close();
@@ -186,7 +191,7 @@ describe.skipIf(!binaryPresent)("native MPF owner node cache", () => {
       expect(
         (await reopened.proveWitness(second, Buffer.from(a.key))).found,
       ).toBe(false);
-      await reopened.retain(new Set([tip]));
+      await reopened.retain(new Set([tip]), tip);
       expect((await reopened.proveWitness(tip, Buffer.from(a.key))).found).toBe(
         true,
       );

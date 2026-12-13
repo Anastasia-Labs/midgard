@@ -126,13 +126,13 @@ describe.skipIf(!binaryPresent)(
 
         // Queue retain -> restoreCanonicalRoot -> retain synchronously on the lock:
         // all three must complete without self-deadlocking.
-        const firstRetain = service.retain(new Set([r0, r1]));
+        const firstRetain = service.retain(new Set([r0, r1]), r1);
         const restore = service.restoreCanonicalRoot({
           recoveryId: "aa".repeat(32),
           expectedRoot: r1,
           targetRoot: r0,
         });
-        const secondRetain = service.retain(new Set([r0]));
+        const secondRetain = service.retain(new Set([r0]), r0);
 
         const [res1, , res2] = await Promise.all([
           firstRetain,

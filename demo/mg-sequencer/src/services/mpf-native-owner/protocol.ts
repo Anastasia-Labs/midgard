@@ -42,6 +42,7 @@ export interface NativeMpfOwnerService extends NativeMpfOwnerClient {
   restoreCanonicalRoot(plan: NativeMpfCanonicalRootRecovery): Promise<void>;
   retain(
     roots: ReadonlySet<string>,
+    expectedDurableRoot: string,
   ): Promise<{ readonly notRetained: ReadonlySet<string> }>;
   ledger(root: string): Promise<Ledger>;
   persistLedger(ledger: Ledger, replay?: ReplayDelta): Promise<void>;

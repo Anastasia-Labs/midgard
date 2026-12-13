@@ -176,14 +176,18 @@ describe.skipIf(!binaryPresent)("foreign replay promotion", () => {
       const rows = await queue();
       await move(rows.slice(0, 1));
       if (reason === "restart") await rpc().close();
-      if (reason === "prune") await service.retain(new Set());
+      if (reason === "prune")
+        await service.retain(new Set(), rows[0]!.utxosRoot);
       if (reason === "gap")
-        await service.retain(new Set([rows[1]!.utxosRoot, rows[3]!.utxosRoot]));
+        await service.retain(
+          new Set([rows[1]!.utxosRoot, rows[3]!.utxosRoot]),
+          rows[0]!.utxosRoot,
+        );
       if (reason === "other branch") await foreignStep(5);
       const fork = vi.spyOn(service, "fork");
       await move(rows);
       expect(fork).toHaveBeenCalledTimes(reason === "gap" ? 2 : 3);
-      await service.retain(new Set());
+      await service.retain(new Set(), rows.at(-1)!.utxosRoot);
       await service.close();
       const held = await ledgerStoreRecords(join(directory, "ledger"));
       expect(held.marker).toBe(rows.at(-1)!.utxosRoot);

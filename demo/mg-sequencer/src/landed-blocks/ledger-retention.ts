@@ -127,14 +127,15 @@ export const retainLandedLedgers =
       const current = yield* owner;
       if (current === undefined) return;
       const lucid = yield* Lucid;
+      const durableRoot = yield* Effect.try(() => current.currentDurableRoot());
       const roots = yield* retainedLedgerRoots(
         queueHistory,
         queue,
         lucid.api.slotToUnixTime(queue.view.point.slot),
-        current.currentDurableRoot(),
+        durableRoot,
         retainedQueueRoots,
       );
-      yield* Effect.tryPromise(() => current.retain(roots));
+      yield* Effect.tryPromise(() => current.retain(roots, durableRoot));
     }).pipe(
       Effect.catchAll((error) =>
         Effect.logWarning(
