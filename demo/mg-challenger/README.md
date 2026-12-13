@@ -475,37 +475,32 @@ counted roots and checks the trace against independently observed L1 events.
 A self-contradictory trace can already prove a fault here. Its proof keeps
 the authenticated L1 events and needs no predecessor ledger.
 
-The watcher processes dependent headers in queue order. With a verified
-predecessor in the native ledger, the installed classifier
-can settle an ordinary block in one pass. The watcher supplies authenticated
-transactions in trace order and fetches predecessor outputs. Strict native
-replay validates each transaction and executes its scripts under the declared
-budgets before applying its changes to the working UTxO set. Later spends
-see only the outputs that remain available.
+The watcher processes dependent headers in queue order. For protocol v1 it
+authenticates the public DA, fresh L1 events and predecessor ledger, then
+replays withdrawals, forced orders, normal transactions and deposits in
+committed step order. A forced order must match the submitted transaction
+and the exact native verdict, including any rejection coordinate. A correctly
+rejected order leaves the ledger and fees unchanged.
 
-The native result distinguishes ordinary payments with complete coverage
-from general replay success. Only the former can authorize publication.
-The watcher matches each returned transaction, fee and ordered ledger delta
-to the authenticated DA, applies those deltas to the predecessor trie and
-compares every intermediate root and the final root. Publication also
-requires a current follower view and no outstanding script retries. The
-ledger keeper can then confirm the header without replaying it. Persisting
-a root alone never advances the verified head.
+The watcher resolves the union of spend and reference keys at each batch's
+starting root. Only unspent outputs at that root enter the snapshot. Native
+replay owns input existence, transaction validity and script execution under
+the declared budgets. Its working ledger applies successful changes in order,
+so later transactions can use outputs created earlier in the batch and cannot
+reference spent outputs. The watcher binds the returned fees and deltas to
+authenticated DA, applies them to the predecessor trie and verifies every
+intermediate root and the final commitment. Publication requires a current
+follower view and no outstanding script retries. The keeper can then confirm
+the header without fetching or replaying it again.
 
-This path covers network 0, protocol version 1, nonempty blocks of accepted
-payments with no due L1 events. It supports key spends and a restricted
-single Plutus V3 spend with no assets or validity bounds. Reference inputs,
-staking credentials, datums,
-reference scripts, mint, required signers, protected outputs and additional
-script purposes use the full classifier. The same applies to forced orders,
-deposits, withdrawals, incomplete coverage and batches over the native limits.
-
-Any disagreement or missing verdict leaves the decision to the ordered
-catalogue. Its existing prerequisite, retry and proof rules still apply.
-A genuine interrupted script evaluation counts once against the event that
-ran. An unavailable validator or malformed reply supplies no verdict. Only a
-provable finding can start a challenge. The watcher retains the original
-deadline, rollback and proof submission rules.
+A discrepancy or incomplete result invokes the ordered proof catalogue.
+After a transaction rejection, the catalogue can reuse successful verdicts
+when the committed ledger walk matches and their inputs are independent of
+the skipped writes. Cross-event rules still see the full block. An interrupted
+script evaluation counts once against its event. Missing or malformed replies
+supply no verdict. An unexplained rejection holds the block. Only a provable
+finding can start a challenge. Proof preparation independently reopens the
+evidence under the existing deadline and rollback rules.
 
 Within one process, the watcher can reuse a healthy finding for a header
 without user events. The authenticated header, predecessor, availability

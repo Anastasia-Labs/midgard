@@ -2,26 +2,24 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { decodeMidgardNativeTxFullFromCanonicalCbor } from "@al-ft/midgard-core";
-import {
-  FRAUD_PROOF_CATALOGUE_CATEGORY_ORDER,
-  GENESIS_HEADER_HASH,
-} from "@al-ft/midgard-sdk/core";
+import { FRAUD_PROOF_CATALOGUE_CATEGORY_ORDER } from "@al-ft/midgard-sdk/core";
 import { Effect } from "effect";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { LedgerNotRetained } from "../src/ledger-store/index.js";
+import { LedgerValue } from "../src/ledger-store/ledger.js";
 import {
   type NativeKvLedgerStoreHandle,
   openNativeKvLedgerStore,
 } from "../src/ledger-store/native-kv.js";
 import {
+  type BlockReplayMaterial,
   createReplayedLedger,
   type ReplayedLedgerSource,
 } from "../src/replayed-ledger.js";
 import { classifyHeader } from "../src/workflow/header-classifier.classify-header.js";
 import { headerDecisionReplayContext } from "../src/workflow/header-classifier.create-header-classifier.js";
-import { buildCanonicalBlockFixture } from "./helpers/canonical-block-evidence-fixture.js";
+import { resolveInputs } from "../src/workflow/replay-transactions.js";
 import { outRef } from "./helpers/event-ledger-seeded-blocks.js";
 import {
   CHRONOLOGY_OWNER_KEY_HASH,
@@ -36,29 +34,41 @@ import {
 } from "./support/catalogue-retained-classification.setup.js";
 import { fixtureBlockSlot } from "./support/emulator/header-fixtures.js";
 import { entriesOf } from "./support/fixture-ledger.js";
-import { buildRetainedValidationBlockFixture } from "./support/retained-reason-classifier.build-retained-validation-block-fixture.js";
+import { oracleLedgerRoot } from "./support/ledger-root-oracle.js";
+import {
+  blockTimeMs,
+  buildReplayPair,
+  isMixed,
+  mixedReplayBlock,
+} from "./support/mixed-replay-block.js";
 
-const blockTimeMs = 1_750_000_000_999;
 const blockSlot = fixtureBlockSlot(BigInt(blockTimeMs));
 
-/** Only the classifier has DA. The keeper can confirm the header without
- * another fetch precisely when it has verified this block in this process. */
-const scene = async (
-  { store, storage }: NativeKvLedgerStoreHandle,
+const normalBlock = async (
   scenario:
     | "ordinary"
     | "required signer"
+    | "external reference"
+    | "stale reference"
+    | "created reference"
+    | "reference to a predecessor input just spent"
     | "mismatched block time"
+    | "expired spend followed by a reference to its input"
     | "expired and underpaid"
     | "held root",
 ) => {
   const input = chronologyDepositEntry(chronologyDeposit(81));
-  const predecessor = await buildCanonicalBlockFixture({
-    transactions: [],
-    utxos: [{ key: input.outRef, value: input.output }],
-    prevHeaderHash: GENESIS_HEADER_HASH,
-    endTime: BigInt(blockTimeMs - 60_000),
-  });
+  const other = chronologyDepositEntry(chronologyDeposit(82));
+  const external =
+    scenario === "external reference" || scenario === "stale reference";
+  const expired =
+    scenario === "expired spend followed by a reference to its input";
+  const local =
+    expired ||
+    scenario === "created reference" ||
+    scenario === "reference to a predecessor input just spent";
+  const untouched = local || scenario === "external reference" ? [other] : [];
+  const prior = [input, ...untouched];
   const transaction = signedChronologyTransaction({
     networkId: 0n,
     fee: 0n,
@@ -67,36 +77,97 @@ const scene = async (
     ...(scenario === "required signer"
       ? { requiredSigners: [Buffer.from(CHRONOLOGY_OWNER_KEY_HASH, "hex")] }
       : {}),
-    ...(scenario === "expired and underpaid"
+    ...(expired || scenario === "expired and underpaid"
       ? { validityIntervalEnd: blockSlot - 1n }
       : {}),
   });
   const created = { outRef: outRef(transaction.txId), output: input.output };
-  const block = await buildRetainedValidationBlockFixture({
-    subject: {
-      kind: "normal",
-      nativeTx: decodeMidgardNativeTxFullFromCanonicalCbor(
-        transaction.canonicalCbor,
-      ),
-    },
-    priorLedgerRoot: predecessor.header.utxosRoot,
-    prevHeaderHash: predecessor.headerHash,
-    blockEndTimeMs: blockTimeMs,
-    blockSlot,
+  const transactions = [transaction];
+  const states = [scenario === "held root" ? prior : [created, ...untouched]];
+  if (external || local) {
+    // Spend the first output and read the other deposit, or spend the
+    // other deposit and read an output created or spent by the first step.
+    const spend = external ? created : other;
+    const reference = external
+      ? other
+      : scenario === "created reference"
+        ? created
+        : input;
+    const child = signedChronologyTransaction({
+      networkId: 0n,
+      fee: 0n,
+      spendInputs: [spend.outRef],
+      referenceInputs: [reference.outRef],
+      outputs: [spend.output],
+    });
+    transactions.push(child);
+    states.push([
+      { outRef: outRef(child.txId), output: spend.output },
+      ...(external ? untouched : [created]),
+    ]);
+  }
+  const { block, predecessor, expected } = await buildReplayPair({
+    prior,
+    transactions,
     minFeeB: scenario === "expired and underpaid" ? 1n : 0n,
-    postLedgerEntries: scenario === "held root" ? [input] : [created],
+    steps: transactions.map(({ txId }, index) => [
+      "L2Transaction",
+      { L2TransactionEventKey: { tx_id: txId } },
+      states[index]!,
+    ]),
   });
-  const { classifyInput, classifierInput } = await setup(
-    {
+  const material: BlockReplayMaterial = {
+    blockTimeMs:
+      scenario === "mismatched block time" ? blockTimeMs - 1_000 : blockTimeMs,
+    replayUserEvent: () => Effect.die("no user events"),
+    verifyForcedSource: () => Effect.die("no forced orders"),
+  };
+  return {
+    fixture: {
       block,
       predecessor,
       transaction,
       orderKey: { transactionId: "52".repeat(32), outputIndex: 0n },
     },
-    "normal",
-  );
+    prior,
+    expected,
+    material,
+    stale: scenario === "stale reference" ? other : undefined,
+  };
+};
 
-  await store.admit([input], predecessor.header.utxosRoot);
+/** Only the classifier has DA. The keeper can confirm the header without
+ * another fetch precisely when it has verified this block in this process. */
+const scene = async (
+  { store, storage }: NativeKvLedgerStoreHandle,
+  scenario:
+    | Parameters<typeof normalBlock>[0]
+    | Parameters<typeof mixedReplayBlock>[0],
+) => {
+  const spec = isMixed(scenario)
+    ? await mixedReplayBlock(scenario)
+    : await normalBlock(scenario);
+  const { fixture, prior, expected, material } = spec;
+  const { block, predecessor } = fixture;
+  const { classifyInput, classifierInput } = await setup(
+    fixture,
+    "historyOrders" in fixture ? "forced" : "normal",
+  );
+  const parent = await store.admit(prior, predecessor.header.utxosRoot);
+  if ("stale" in spec && spec.stale) {
+    // These are the same signed transactions as the external-reference
+    // control. Only a different retained root contains the reference.
+    const other = spec.stale;
+    const branch = [...prior, other];
+    await store.admit(branch, await oracleLedgerRoot(branch), {
+      current: false,
+    });
+    const key = other.outRef.toString("hex");
+    expect(await storage.readOutputs([key])).toEqual([other.output]);
+    expect(
+      (await parent.read([other.outRef])).get(key)?.output,
+    ).toBeUndefined();
+  }
   await storage.verifiedHead.write(predecessor.headerHash);
   const onHeld = vi.fn();
   const keeper = createReplayedLedger({
@@ -111,38 +182,31 @@ const scene = async (
     headerAt: async (hash) =>
       [block, predecessor].find((item) => item.headerHash === hash)?.header,
     payloadAt,
-    materialFor: async () => {
-      if (scenario !== "ordinary" && scenario !== "mismatched block time")
-        throw new Error(
-          "ordered classification must not require keeper material",
-        );
-      return {
-        blockTimeMs:
-          scenario === "mismatched block time"
-            ? blockTimeMs - 1_000
-            : blockTimeMs,
-        replayUserEvent: () => Effect.die("no user events"),
-        verifyForcedSource: () => Effect.die("no forced orders"),
-      };
-    },
+    materialFor: vi.fn<ReplayedLedgerSource["materialFor"]>(
+      async () => material,
+    ),
     l1SlotConfig: classifierInput.l1SlotConfig,
   };
   const head = {
     headerHash: block.headerHash,
     utxosRoot: block.header.utxosRoot,
   };
-  const classify = (assertCurrent: () => void = () => undefined) =>
-    classifyHeader({
-      ...classifyInput,
-      scratch: store.scratch,
-      predecessorLedgerAt: keeper.ledgerAt(source),
-      replayTarget: { keeper, source, blockTimeMs, assertCurrent },
-    });
+  const observation = {
+    ...classifyInput,
+    scratch: store.scratch,
+    predecessorLedgerAt: keeper.ledgerAt(source),
+  };
   return {
-    classify,
+    classify: (assertCurrent: () => void = () => undefined) =>
+      classifyHeader({
+        ...observation,
+        replayTarget: { keeper, source, blockTimeMs, assertCurrent },
+      }),
+    ordered: () => classifyHeader(observation),
     head,
     prevRoot: predecessor.header.utxosRoot,
-    created,
+    expected,
+    materialFor: source.materialFor,
     onHeld,
     payloadAt,
     confirm: () => keeper.ensure(head, source),
@@ -165,26 +229,86 @@ describe(
       await rm(directory, { recursive: true, force: true });
     });
 
-    it("publishes the signed spend and confirms it without rereading its payload", async () => {
-      const s = await scene(db, "ordinary");
-      expect(await s.classify()).toMatchObject({
-        decision: "healthy",
-        headerHash: s.head.headerHash,
-        launchScope: FRAUD_PROOF_CATALOGUE_CATEGORY_ORDER,
-      });
-      expect(s.onHeld).toHaveBeenCalledWith(
-        s.head.headerHash,
-        s.head.utxosRoot,
+    it("splits large resolved snapshots at transaction boundaries and reopens the next root", async () => {
+      const entry = (id: number) =>
+        chronologyDepositEntry(chronologyDeposit(id));
+      const first = entry(81),
+        second = entry(82),
+        reference = entry(83),
+        created = entry(84);
+      const prior = [first, second, reference];
+      const parent = await db.store.admit(prior, await oracleLedgerRoot(prior));
+      const steps = [
+        { spends: [first.outRef], references: [reference.outRef] },
+        {
+          spends: [second.outRef],
+          references: [reference.outRef, created.outRef],
+        },
+      ];
+      if (!(parent instanceof LedgerValue))
+        throw new Error("Expected native ledger");
+      const size = (entry: typeof first) =>
+        2 + entry.outRef.length + 4 + entry.output.length;
+      // One byte short of the three distinct outputs at the parent root.
+      const batch = await resolveInputs(
+        parent,
+        steps,
+        0,
+        4 + size(first) + size(reference) + size(second) - 1,
       );
-      expect(await entriesOf(await db.store.at(s.head.utxosRoot))).toEqual([
-        s.created,
+      expect(batch.end).toBe(1);
+      expect(batch.preState).toEqual([
+        [first.outRef, first.output],
+        [reference.outRef, reference.output],
       ]);
-      expect(await s.confirm()).toBe(true);
-      expect(s.payloadAt).not.toHaveBeenCalled();
+      const nextEntries = [second, reference, created];
+      const next = await parent.apply([
+        { type: "delete", outRef: first.outRef },
+        { type: "insert", ...created },
+      ]);
+      if (!(next instanceof LedgerValue))
+        throw new Error("Expected next ledger");
+      const suffix = await resolveInputs(
+        next,
+        steps,
+        batch.end,
+        4 + size(second) + size(reference) + size(created),
+      );
+      expect(suffix.end).toBe(2);
+      expect(suffix.preState).toEqual(
+        nextEntries.map(({ outRef, output }) => [outRef, output]),
+      );
     });
 
-    it.each(["required signer", "mismatched block time"] as const)(
-      "falls back to the full classifier without publishing for %s",
+    it.each([
+      "ordinary",
+      "required signer",
+      "external reference",
+      "created reference",
+      "accepted forced order followed by a spend of its output",
+      "rejected forced order followed by a spend of its second input",
+    ] as const)(
+      "publishes %s and confirms it without rereading the payload",
+      async (scenario) => {
+        const s = await scene(db, scenario);
+        expect(await s.classify()).toMatchObject({
+          decision: "healthy",
+          headerHash: s.head.headerHash,
+          launchScope: FRAUD_PROOF_CATALOGUE_CATEGORY_ORDER,
+        });
+        expect(s.onHeld).toHaveBeenCalledWith(
+          s.head.headerHash,
+          s.head.utxosRoot,
+        );
+        const entries = await entriesOf(await db.store.at(s.head.utxosRoot));
+        expect(new Set(entries)).toEqual(new Set(s.expected));
+        expect(await s.confirm()).toBe(true);
+        expect(s.payloadAt).not.toHaveBeenCalled();
+      },
+    );
+
+    it.each(["mismatched block time", "unconfirmed order"] as const)(
+      "falls back to the full classifier without publishing on %s",
       async (scenario) => {
         const s = await scene(db, scenario);
         expect((await s.classify()).decision).toBe("healthy");
@@ -201,6 +325,13 @@ describe(
     it.each([
       ["expired and underpaid", "invalidRange"],
       ["held root", "transitionTrace"],
+      ["stale reference", "noReferenceInput"],
+      ["reference to a predecessor input just spent", "noReferenceInput"],
+      ["wrong forced rejection index", "nonExistentInput"],
+      ["wrong deposit", "transitionTrace"],
+      ["fabricated deposit", "fabricatedDeposit"],
+      ["fabricated withdrawal", "fabricatedWithdrawal"],
+      ["invalid withdrawal signature", "withdrawalMistag"],
     ] as const)(
       "proves the first ordered fault for %s",
       async (scenario, category) => {
@@ -215,6 +346,7 @@ describe(
           s.head.headerHash,
           s.head.utxosRoot,
         );
+        if (!isMixed(scenario)) expect(s.materialFor).not.toHaveBeenCalled();
         if (scenario === "held root") {
           // The trace agrees with the header. Proving this spend changes
           // the ledger needs the actual predecessor, unlike a broken link.
@@ -225,6 +357,22 @@ describe(
         expect(s.payloadAt).not.toHaveBeenCalled();
       },
     );
+
+    it("keeps later findings when native replay skipped a disputed write", async () => {
+      const s = await scene(
+        db,
+        "expired spend followed by a reference to its input",
+      );
+      // Native replay leaves the first input unspent. The operator's committed
+      // transition consumed it, so the later reference is also a fault. The
+      // selected category alone would miss a lost second finding.
+      const decision = await s.classify();
+      expect(decision).toMatchObject({
+        decision: "fault_detected",
+        category: "invalidRange",
+      });
+      expect(decision).toEqual(await s.ordered());
+    });
 
     it("does not remember the header when the source changes during persistence", async () => {
       const s = await scene(db, "ordinary");

@@ -97,8 +97,6 @@ export type NativeBlockStepDelta = {
 
 export type NativeBlockReplayResult = {
   readonly blockOk: boolean;
-  /** Strict, source-bound normal payments with every script executed. */
-  readonly ordinaryPaymentsVerified: boolean;
   readonly firstNormalFaultIndex: number | null;
   readonly totalFees: bigint;
   readonly totalCpu: bigint;

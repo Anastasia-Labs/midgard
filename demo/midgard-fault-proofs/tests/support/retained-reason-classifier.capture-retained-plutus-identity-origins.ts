@@ -28,6 +28,7 @@ import {
   FRAUD_PROOF_RELEASE_FINALITY_POLICY_SCHEMA_VERSION,
   RELEASE_L1_FINALITY_POLICY,
 } from "../../src/workflow/release-finality-policy.js";
+import { inlineHistoryOrder } from "../helpers/history-witness-fixture.js";
 import { TRANSITION_HISTORY_FIXTURE_PARAMETERS } from "../helpers/transition-history-fixture.js";
 import { buildRetainedPlutusIdentityFixture } from "./retained-reason-classifier.build-retained-plutus-fixture.js";
 
@@ -37,6 +38,10 @@ export const captureRetainedPlutusIdentityOrigins = async (
     Awaited<ReturnType<typeof buildRetainedPlutusIdentityFixture>>,
     "transaction" | "orderKey"
   > & {
+    readonly historyOrders?: readonly {
+      readonly payload: SDKUsers.EventHistoryPayload;
+      readonly lovelace: bigint;
+    }[];
     readonly block: Pick<
       Awaited<ReturnType<typeof buildRetainedPlutusIdentityFixture>>["block"],
       "header" | "headerHash" | "payloadEnvelopeCbor"
@@ -118,6 +123,7 @@ export const captureRetainedPlutusIdentityOrigins = async (
       address: address(hubPolicy),
       unit: hubUnit,
       datumCbor: Data.to(hub, SDK.HubOracleDatum),
+      lovelace: 3_000_000n,
     },
     ...(options.omitEvent
       ? []
@@ -126,9 +132,24 @@ export const captureRetainedPlutusIdentityOrigins = async (
             address: address(orderPolicy),
             unit: orderUnit,
             datumCbor: Data.to(order, SDKUsers.TxOrderDatum),
+            lovelace: 3_000_000n,
           },
         ]),
   ];
+  for (const { payload, lovelace } of fixture.historyOrders ?? []) {
+    const policy =
+      "DepositPayload" in payload ? depositPolicy : withdrawalPolicy;
+    const { key, datum, facts } = await inlineHistoryOrder(
+      payload,
+      order.inclusion_time,
+    );
+    entries.push({
+      address: address(policy),
+      unit: policy + key,
+      datumCbor: datum,
+      lovelace: lovelace + facts.structural_lovelace,
+    });
+  }
   const outputs = CML.TransactionOutputList.new();
   const mint = CML.Mint.new();
   for (const entry of entries) {
@@ -139,7 +160,7 @@ export const captureRetainedPlutusIdentityOrigins = async (
     mint.set(policy, name, 1n);
     const output = CML.TransactionOutput.new(
       CML.Address.from_bech32(entry.address),
-      CML.Value.new(3_000_000n, assets),
+      CML.Value.new(entry.lovelace, assets),
       CML.DatumOption.new_datum(CML.PlutusData.from_cbor_hex(entry.datumCbor)),
     );
     outputs.add(output);
@@ -153,7 +174,11 @@ export const captureRetainedPlutusIdentityOrigins = async (
   const txHash = CML.hash_transaction(body).to_hex();
   const spent = CML.TransactionOutput.new(
     CML.Address.from_bech32(address(dummy)),
-    CML.Value.from_coin(10_000_000n),
+    CML.Value.from_coin(
+      fixture.historyOrders
+        ? entries.reduce((coin, entry) => coin + entry.lovelace, body.fee())
+        : 10_000_000n,
+    ),
   ).to_canonical_cbor_hex();
   const point = (slot: string, blockNo: string, byte: string) => {
     const value = { slot, blockNo, blockHash: byte.repeat(32) };

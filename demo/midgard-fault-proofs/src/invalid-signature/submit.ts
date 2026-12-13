@@ -25,7 +25,7 @@ import type { ResolvedProverSigner } from "../runtime.js";
 import { requireInitialStepDatum } from "../step-support.js";
 import { computationThreadOutputPredicate } from "../tx-layout.js";
 import type { InvalidSignatureContracts } from "./contracts.js";
-import type { InvalidSignatureWrongfulRejectionEvidence } from "./wrongful-rejection.js";
+import type { InvalidSignatureForcedEvidence } from "./forced.js";
 
 export const buildInvalidSignatureStep01Forced = async ({
   lucid,
@@ -42,12 +42,10 @@ export const buildInvalidSignatureStep01Forced = async ({
   categoryId: string;
   signer: ResolvedProverSigner;
   threadOutRef: string;
-  evidence: InvalidSignatureWrongfulRejectionEvidence;
+  evidence: InvalidSignatureForcedEvidence;
   forcedSource: Readonly<Record<string, unknown>>;
   referenceScriptUtxo: UTxO;
 }) => {
-  if (evidence.subject.direction !== 1n)
-    throw new Error("invalidSignature: forced direction changed");
   const { threadUtxo, threadToken } = await requireLinearFaultThreadUtxo({
     lucid,
     contracts,

@@ -205,15 +205,10 @@ export class LedgerValue implements Ledger {
     return { store, trie: await loadTrie(store, this.root) };
   };
 
-  async read(
-    outRefs: readonly Buffer[],
-  ): Promise<ReadonlyMap<OutRefHex, LedgerRead>> {
-    const uniqueByHex = new Map<OutRefHex, Buffer>();
-    for (const outRef of outRefs) {
-      const hex = outRef.toString("hex");
-      if (!uniqueByHex.has(hex)) uniqueByHex.set(hex, Buffer.from(outRef));
-    }
-    const uniqueEntries = [...uniqueByHex.entries()];
+  /** Resolve distinct keys at this root without allocating proof closures.
+   * A key absent at this root is omitted, even if a retained sibling has
+   * its bytes. A missing value for a held key is a storage error. */
+  async resolve(uniqueEntries: readonly [OutRefHex, Buffer][]) {
     const held = await this.heldKeys(uniqueEntries);
     const outputs = await this.readOutputs(held);
     const byOutRef = new Map<OutRefHex, Buffer>();
@@ -222,8 +217,20 @@ export class LedgerValue implements Ledger {
       if (output === undefined) throw new LedgerOutputMissing(outRef);
       byOutRef.set(outRef, output);
     });
+    return byOutRef;
+  }
+
+  async read(
+    outRefs: readonly Buffer[],
+  ): Promise<ReadonlyMap<OutRefHex, LedgerRead>> {
+    const uniqueByHex = new Map<OutRefHex, Buffer>();
+    for (const outRef of outRefs) {
+      const hex = outRef.toString("hex");
+      if (!uniqueByHex.has(hex)) uniqueByHex.set(hex, Buffer.from(outRef));
+    }
+    const byOutRef = await this.resolve([...uniqueByHex]);
     const result = new Map<OutRefHex, LedgerRead>();
-    for (const [outRef, key] of uniqueEntries) {
+    for (const [outRef, key] of uniqueByHex) {
       const output = byOutRef.get(outRef);
       result.set(outRef, {
         ...(output === undefined ? {} : { output }),
@@ -256,13 +263,10 @@ export class LedgerValue implements Ledger {
   private async heldKeys(
     uniqueEntries: readonly [OutRefHex, Buffer][],
   ): Promise<OutRefHex[]> {
-    // A staged native ledger can materialize an overlay during access.
-    // Only roots still backed by the store can use its membership reader.
-    if (this.source.readMembership !== undefined) await this.beforeAccess();
-    if (
-      this.overlay === undefined &&
-      this.source.readMembership !== undefined
-    ) {
+    // A staged ledger may acquire an overlay during access.
+    const source = this.source;
+    if (source.readMembership) await this.beforeAccess();
+    if (!this.overlay && source.readMembership) {
       // A rebase can ask about the combined outputs of several blocks.
       const held: OutRefHex[] = [];
       const limit = NATIVE_MPF_OWNER_DEFAULT_CAPS.maxOps;
@@ -271,7 +275,7 @@ export class LedgerValue implements Ledger {
           uniqueEntries.length <= limit
             ? uniqueEntries
             : uniqueEntries.slice(i, i + limit);
-        const flags = await this.source.readMembership(
+        const flags = await source.readMembership(
           this.root,
           chunk.map(([, key]) => key),
         );
@@ -289,8 +293,7 @@ export class LedgerValue implements Ledger {
     keyHex: string,
   ): Promise<number> {
     const keyBuf = Buffer.from(keyHex, "hex");
-    const store = new LedgerTrieStore(this.readNode);
-    const trie = await loadTrie(store, this.root);
+    const { trie } = await this.trie();
     let held = (await trie.get(keyBuf)) !== undefined;
     for (const [index, mutation] of mutations.entries()) {
       if (mutation.outRef.toString("hex") !== keyHex) continue;

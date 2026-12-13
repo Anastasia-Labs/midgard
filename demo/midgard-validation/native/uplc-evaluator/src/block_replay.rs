@@ -23,11 +23,10 @@ use std::sync::Arc;
 use ahash::AHashMap;
 use rayon::prelude::*;
 
-use crate::native_script::ScriptLanguage;
-use crate::reject::{Rejection, PURPOSE_KIND_SPEND};
+use crate::reject::Rejection;
 use crate::stateful::{
-    execute_tx_plutus_tasks, prepare_tx_stateful, CommittedSummary, Preparation,
-    PreparedPlutusTask, ScriptExUnits, StatefulParams, UtxoEntry,
+    execute_tx_plutus_tasks, prepare_tx_stateful, CommittedSummary, PreparedPlutusTask,
+    ScriptExUnits, StatefulParams, UtxoEntry,
 };
 use crate::stateless::{
     validate_phase_a_single, StatelessParams, StatelessTxInput, ValidatedPhaseATx,
@@ -141,7 +140,7 @@ pub enum EventVerdict {
 
 // A panic during setup or decoding still loses the whole native reply.
 // Only an interrupted CEK run can stand in for the ordered evaluator's attempt.
-fn evaluate_bound_spend(
+fn evaluate_event(
     tx_id: [u8; 32],
     execute: impl FnOnce() -> Result<Vec<ScriptExUnits>, Rejection> + std::panic::UnwindSafe,
 ) -> Result<Vec<ScriptExUnits>, EventVerdict> {
@@ -164,8 +163,6 @@ pub struct StepDelta {
 pub struct BlockReplayResult {
     /// True when every Normal event was Accepted (Forced events may be Accepted or Rejected).
     pub block_ok: bool,
-    /// Complete strict replay of a nonempty block of bound ordinary payments.
-    pub ordinary_payments_verified: bool,
     /// First failing Normal event index, if `!block_ok`.
     pub first_normal_fault_index: Option<usize>,
     /// Per-event verdicts up to completion (or up to and including `first_normal_fault_index`).
@@ -312,7 +309,6 @@ fn replay_impl(
     if n == 0 {
         return BlockReplayResult {
             block_ok: true,
-            ordinary_payments_verified: false,
             first_normal_fault_index: None,
             verdicts: Vec::new(),
             total_fees: 0,
@@ -371,20 +367,9 @@ fn replay_impl(
     };
 
     let mut first_normal_sync_fault: Option<usize> = None;
-    // Only full sequential replay can certify coverage. The optimistic
-    // path can consume unverified script outputs, and imports defer CEK.
-    let mut ordinary_payments = !options.fail_fast_on_normal_reject
-        && options.include_step_deltas
-        && params.expected_network_id == 0
-        && !params.skip_consensus_check
-        && params.enforce_script_budget
-        && params.coins_per_utxo_byte == crate::tx_v1::DEFAULT_COINS_PER_UTXO_BYTE;
 
     for (idx, phase_a) in stage1.iter().enumerate() {
         let is_forced = events[idx].source_kind == SourceKind::Forced;
-        ordinary_payments &= !is_forced
-            && events[idx].expected_tx_id.is_some()
-            && events[idx].expected_l2_source_value.is_some();
         let valid = match phase_a {
             Ok(v) => v,
             Err(rej) => {
@@ -413,13 +398,7 @@ fn replay_impl(
             },
             |_outref| false, // Sequential replay: spent outputs are already removed from `overlay`.
             params,
-            if pending.is_some() {
-                Preparation::Import(&mut summary)
-            } else if ordinary_payments {
-                Preparation::VerifyPayments(&mut ordinary_payments)
-            } else {
-                Preparation::Validate
-            },
+            pending.as_ref().map(|_| &mut summary),
         ) {
             Ok(p) => p,
             Err(rej) => {
@@ -438,21 +417,17 @@ fn replay_impl(
         // `fail_fast_on_normal_reject` is false -> evaluate Plutus synchronously
         // BEFORE mutating `overlay` or `step_deltas` so rejected txs never pollute
         // subsequent events.
-        if is_forced || (!options.fail_fast_on_normal_reject && !prepared.plutus_tasks.is_empty()) {
+        let complete_scripts =
+            !options.fail_fast_on_normal_reject && !prepared.plutus_tasks.is_empty();
+        if is_forced || complete_scripts {
             let execute = || execute_tx_plutus_tasks(&prepared.plutus_tasks, tx.tx_id);
-            let script_res = match prepared.plutus_tasks.as_slice() {
-                [task]
-                    if !is_forced
-                        && !params.skip_consensus_check
-                        && params.enforce_script_budget
-                        && events[idx].expected_tx_id.is_some()
-                        && events[idx].expected_l2_source_value.is_some()
-                        && task.language == ScriptLanguage::PlutusV3
-                        && task.purpose_kind == PURPOSE_KIND_SPEND =>
-                {
-                    evaluate_bound_spend(tx.tx_id, execute)
-                }
-                _ => execute().map_err(|rejection| EventVerdict::Rejected { rejection }),
+            // An interrupted evaluation belongs to this event, independent
+            // of the number, language or purpose of its scripts. Incomplete
+            // evaluation cannot establish a forced rejection either.
+            let script_res = if complete_scripts {
+                evaluate_event(tx.tx_id, execute)
+            } else {
+                execute().map_err(|rejection| EventVerdict::Rejected { rejection })
             };
             match script_res {
                 Err(verdict) => {
@@ -673,7 +648,6 @@ fn replay_impl(
 
     BlockReplayResult {
         block_ok,
-        ordinary_payments_verified: block_ok && ordinary_payments,
         first_normal_fault_index,
         verdicts: final_verdicts,
         total_fees,
@@ -691,12 +665,7 @@ pub fn pack_block_replay_result(res: &BlockReplayResult) -> Vec<u8> {
 }
 
 fn append_replay_result(mut out: Vec<u8>, res: &BlockReplayResult) -> Vec<u8> {
-    // 0 rejected, 1 general success, 2 verified ordinary payments.
-    out.push(if res.ordinary_payments_verified {
-        2
-    } else {
-        u8::from(res.block_ok)
-    });
+    out.push(u8::from(res.block_ok));
     let fault_idx = res
         .first_normal_fault_index
         .map(|i| i as u32)
@@ -777,13 +746,13 @@ mod tests {
     #[test]
     fn only_the_cek_call_can_produce_an_unavailable_event() {
         let tx_id = [7; 32];
-        let result = evaluate_bound_spend(tx_id, || {
+        let result = evaluate_event(tx_id, || {
             crate::run_cek(|| panic!("interrupted during execution"))
         });
         assert!(matches!(result, Err(EventVerdict::CekUnavailable { tx_id: id }) if id == tx_id));
 
         // Neither a missing context nor a panicking decoder proves an attempt.
-        let preparation = evaluate_bound_spend(tx_id, || {
+        let preparation = evaluate_event(tx_id, || {
             Err(Rejection::new(
                 tx_id,
                 crate::reject::RejectCode::PlutusEvaluationUnavailable,
@@ -794,7 +763,7 @@ mod tests {
         });
         assert!(matches!(preparation, Err(EventVerdict::Rejected { .. })));
         assert!(catch_unwind(|| {
-            evaluate_bound_spend(tx_id, || panic!("interrupted during preparation"))
+            evaluate_event(tx_id, || panic!("interrupted during preparation"))
         })
         .is_err());
     }

@@ -17,13 +17,13 @@ const u32 = (n: number): Buffer => {
   return bytes;
 };
 
-// A forced rejection can coexist with an otherwise valid block. A bound
-// normal Spend whose CEK run stopped must point at an actual normal fault.
+// Only a rejected normal event determines the first normal fault.
 const reply = (
   blockOk: number,
   firstFault: number,
   status: number,
   payload = Buffer.alloc(0),
+  deltas = emptyDeltas,
 ) =>
   Buffer.concat([
     Buffer.of(blockOk),
@@ -34,7 +34,7 @@ const reply = (
     Buffer.of(status),
     txId,
     payload,
-    emptyDeltas,
+    deltas,
   ]);
 
 describe("native replay replies", () => {
@@ -75,7 +75,63 @@ describe("native replay replies", () => {
     ).toBe(true);
     expect(() =>
       unpackBlockReplayResult(reply(2, 0xffff_ffff, 1, payload)),
-    ).toThrow("Rejected event in verified payments");
+    ).toThrow("Unknown native tag 2");
+  });
+
+  it("allows an interrupted forced event without hiding a normal fault", () => {
+    const forced = { sourceKind: "forced" as const, txCbor: Buffer.alloc(0) };
+    const normal = { sourceKind: "normal" as const, txCbor: Buffer.alloc(0) };
+    const interrupted = reply(1, 0xffff_ffff, 2);
+    const { verdicts } = unpackBlockReplayResult(interrupted, [forced]);
+    expect(verdicts[0]).toMatchObject({
+      ok: false,
+      cekUnavailable: expect.any(MidgardUplcCapabilityError),
+    });
+    expect(() => unpackBlockReplayResult(interrupted, [normal])).toThrow(
+      "Inconsistent native block verdict",
+    );
+    expect(() => unpackBlockReplayResult(reply(0, 0, 2), [forced])).toThrow(
+      "Inconsistent native block verdict",
+    );
+    expect(() =>
+      unpackBlockReplayResult(interrupted, [forced, normal]),
+    ).toThrow("Incomplete native replay");
+  });
+
+  it("binds each complete replay delta to its accepted event and checks execution totals", () => {
+    const normal = [{ txCbor: Buffer.alloc(0) }];
+    const success = (index: number, cpu: number, mem: number) => {
+      const units = Buffer.concat([u32(cpu), u32(0), u32(mem), u32(0)]);
+      const bytes = reply(
+        1,
+        0xffff_ffff,
+        0,
+        Buffer.concat([Buffer.alloc(8), u32(1), units]),
+        Buffer.concat([Buffer.alloc(8), u32(1), u32(index), Buffer.alloc(8)]),
+      );
+      units.copy(bytes, 13);
+      return bytes;
+    };
+    expect(
+      unpackBlockReplayResult(success(0, 2, 3), normal).stepDeltas,
+    ).toHaveLength(1);
+    expect(() => unpackBlockReplayResult(success(1, 2, 3), normal)).toThrow(
+      "Unordered native step deltas",
+    );
+    expect(() =>
+      unpackBlockReplayResult(
+        reply(1, 0xffff_ffff, 0, Buffer.alloc(12)),
+        normal,
+      ),
+    ).toThrow("Incomplete native step deltas");
+    expect(() => unpackBlockReplayResult(success(0, 0, 3), normal)).toThrow(
+      "Missing execution units",
+    );
+    const contradictory = success(0, 2, 3);
+    contradictory.writeUInt32LE(4, 21);
+    expect(() => unpackBlockReplayResult(contradictory, normal)).toThrow(
+      "Inconsistent native block verdict",
+    );
   });
 
   it("rejects unknown tags, contradictory fault locations and incomplete frames", () => {
@@ -84,7 +140,6 @@ describe("native replay replies", () => {
     unordered.writeUInt32LE(1, 33);
     for (const bytes of [
       reply(3, 0xffff_ffff, 0, Buffer.alloc(12)),
-      reply(1, 0xffff_ffff, 2),
       reply(0, 0xffff_ffff, 2),
       reply(0, 0, 0, Buffer.alloc(12)),
       reply(0, 0, 3, Buffer.of(21, 0, 11, 0, 255, 255)),

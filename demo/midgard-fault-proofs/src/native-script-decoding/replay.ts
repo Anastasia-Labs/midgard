@@ -26,6 +26,7 @@ import { retainedOutputReferenceScript } from "../evidence/retained-ledger-outpu
 import { nativeScanFields } from "../evidence/scan-transaction.js";
 import { ledgerEntryLeaf } from "../ledger-at.js";
 import { type Ledger, ledgerProof } from "../ledger-store/index.js";
+import { transactionVerified } from "../transaction-diagnosis.js";
 import {
   eventKeyFingerprint,
   type TransitionTraceReconstruction,
@@ -247,6 +248,14 @@ export const detectNativeScriptDecodingReplay = async ({
         ? block.reconstruction.transactions
         : block.reconstruction.forcedTransactions;
     for (const [sourceIndex, source] of sources.entries()) {
+      if (
+        sourceKind === 0 &&
+        transactionVerified(
+          block.reconstruction,
+          block.reconstruction.transactions[sourceIndex]!.txId,
+        )
+      )
+        continue;
       const forced =
         sourceKind === 1
           ? block.reconstruction.forcedTransactions[sourceIndex]

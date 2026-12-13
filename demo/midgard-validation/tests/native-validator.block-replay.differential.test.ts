@@ -36,7 +36,7 @@ import {
 beforeAll(() => ledgerEd25519SignatureReady());
 
 describe("native Rust V1 block replay differential parity", () => {
-  it("certifies only strict, bound payments against the resolved ledger", async () => {
+  it("executes bound script payments against in-block and protected ledger outputs", async () => {
     const input = outRefFromByte(0x31);
     const amount = FUNDED_OUTPUT_LOVELACE;
     const script = ctxV3Script();
@@ -74,27 +74,25 @@ describe("native Rust V1 block replay differential parity", () => {
     const parent = [[input, makeOutput(amount)]] as const;
     const chain = [bound(pay), bound(spend)] as const;
     const verified = await replayBlockNativeAsync(chain, parent, params);
-    expect(verified).toMatchObject({
-      blockOk: true,
-      ordinaryPaymentsVerified: true,
-    });
+    expect(verified.blockOk).toBe(true);
+    expect(
+      verified.verdicts.map((v) => v.ok && v.scriptExUnits.length),
+    ).toEqual([0, 1]);
     expect(verified.stepDeltas[1]!.deletedOutRefs).toEqual([
       verified.stepDeltas[0]!.insertedUtxos[0]![0],
     ]);
     expect(verified.totalCpu).toBeGreaterThan(0n);
 
     // The same valid script and signature also work with a protected input.
-    // That predecessor needs the ordered catalogue, even with the same output.
     const protectedParent = [
       [outRefFromTxId(pay.txId, 0n), makeProtectedScriptOutput(hash, amount)],
     ] as const;
-    const generic = { blockOk: true, ordinaryPaymentsVerified: false };
+    const generic = { blockOk: true, firstNormalFaultIndex: null };
     expect(
       replayBlockNative([bound(spend)], protectedParent, params),
     ).toMatchObject(generic);
     const [{ txCbor, expectedTxId, expectedL2SourceValue }, child] = chain;
-    // Missing either binding on the first event rules out certification
-    // even when the last event is fully bound.
+    // Optional bindings on one event must not change its accepted successor.
     for (const first of [
       { txCbor, expectedTxId },
       { txCbor, expectedL2SourceValue },
@@ -122,7 +120,6 @@ describe("native Rust V1 block replay differential parity", () => {
     );
     expect(rejected).toMatchObject({
       blockOk: false,
-      ordinaryPaymentsVerified: false,
       firstNormalFaultIndex: 2,
     });
     expect(rejected.stepDeltas).toHaveLength(2);
@@ -233,6 +230,11 @@ describe("native Rust V1 block replay differential parity", () => {
       replayParams,
     );
     expect(natAsync).toStrictEqual(natSync);
+    const complete = await replayBlockNativeAsync(events, preUtxos, {
+      ...replayParams,
+      failFastOnNormalReject: false,
+    });
+    expect(complete).toStrictEqual(natSync);
     expect(natSync.blockOk).toBe(true);
     expect(natSync.firstNormalFaultIndex).toBeNull();
     expect(natSync.totalFees).toBe(75n);

@@ -1,4 +1,5 @@
 import type {
+  NativeBlockEventInput,
   NativeBlockEventVerdict,
   NativeBlockReplayResult,
   NativeBlockStepDelta,
@@ -375,13 +376,50 @@ export const unpackCommittedNormalImport = (
   return { verdicts, stepDeltas, pendingChecks };
 };
 
-export const unpackBlockReplayResult = (buf: Buffer): NativeBlockReplayResult =>
-  readBlockReplayResult(new WireReader(buf));
+/** Complete replay reports every event, including forced rejections. Only
+ * accepted events produce deltas. Fail-fast and committed imports instead
+ * expose a prefix and do not supply completeEvents. */
+export const unpackBlockReplayResult = (
+  buf: Buffer,
+  completeEvents?: readonly NativeBlockEventInput[],
+): NativeBlockReplayResult => {
+  const result = readBlockReplayResult(new WireReader(buf));
+  if (!completeEvents) return result;
+  const { verdicts, stepDeltas } = result;
+  if (verdicts.length !== completeEvents.length)
+    throw new Error("Incomplete native replay");
+  let firstFault: number | null = null;
+  let step = 0;
+  let cpu = 0n;
+  let mem = 0n;
+  for (const verdict of verdicts) {
+    const i = verdict.eventIndex;
+    if (!verdict.ok) {
+      if (completeEvents[i]!.sourceKind !== "forced") firstFault ??= i;
+      continue;
+    }
+    const delta = stepDeltas[step++];
+    if (!delta) throw new Error("Incomplete native step deltas");
+    if (delta.eventIndex !== i) throw new Error("Unordered native step deltas");
+    for (const units of verdict.scriptExUnits) {
+      if (!units.cpu || !units.mem) throw new Error("Missing execution units");
+      cpu += units.cpu;
+      mem += units.mem;
+    }
+  }
+  if (step !== stepDeltas.length)
+    throw new Error("Unexpected native step deltas");
+  if (
+    firstFault !== result.firstNormalFaultIndex ||
+    cpu !== result.totalCpu ||
+    mem !== result.totalMem
+  )
+    throw new Error("Inconsistent native block verdict");
+  return result;
+};
 
 const readBlockReplayResult = (r: WireReader): NativeBlockReplayResult => {
-  const blockStatus = r.tag(2);
-  const blockOk = blockStatus !== 0;
-  const ordinaryPaymentsVerified = blockStatus === 2;
+  const blockOk = r.tag() === 1;
   const rawFault = r.u32();
   const firstNormalFaultIndex = rawFault === 0xffff_ffff ? null : rawFault;
   const totalFees = r.u64();
@@ -389,29 +427,16 @@ const readBlockReplayResult = (r: WireReader): NativeBlockReplayResult => {
   const totalMem = r.u64();
   const verdictCount = r.u32();
   const verdicts = new Array<NativeBlockEventVerdict>(verdictCount);
-  let cpu = 0n;
-  let mem = 0n;
   for (let i = 0; i < verdictCount; i += 1) {
     const eventIndex = r.u32();
     if (eventIndex !== i) throw new Error("Unordered native verdicts");
     const status = r.tag(2);
-    if (ordinaryPaymentsVerified && status !== 0)
-      throw new Error("Rejected event in verified payments");
     const txId = r.bytes(32);
     if (status === 0) {
       const fee = r.u64();
       const scriptExUnits = r.readExUnitsList();
-      if (ordinaryPaymentsVerified) {
-        for (const units of scriptExUnits) {
-          if (!units.cpu || !units.mem)
-            throw new Error("Missing execution units");
-          cpu += units.cpu;
-          mem += units.mem;
-        }
-      }
       verdicts[i] = { eventIndex, ok: true, txId, fee, scriptExUnits };
     } else if (status === 2) {
-      if (i < rawFault) throw new Error("Missing normal CEK fault");
       const detail = "UPLC native evaluator panicked";
       verdicts[i] = {
         eventIndex,
@@ -433,8 +458,6 @@ const readBlockReplayResult = (r: WireReader): NativeBlockReplayResult => {
     }
   }
   if (
-    (ordinaryPaymentsVerified &&
-      (!verdictCount || cpu !== totalCpu || mem !== totalMem)) ||
     blockOk !== (firstNormalFaultIndex === null) ||
     (firstNormalFaultIndex !== null &&
       verdicts[firstNormalFaultIndex]?.ok !== false)
@@ -457,7 +480,6 @@ const readBlockReplayResult = (r: WireReader): NativeBlockReplayResult => {
   r.finish();
   return {
     blockOk,
-    ordinaryPaymentsVerified,
     firstNormalFaultIndex,
     totalFees,
     totalCpu,

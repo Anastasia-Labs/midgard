@@ -411,19 +411,8 @@ export const createValidationTraceDisputeCompleteCanonicalReplay = (
   l1SlotConfig: L1SlotConfig,
   options: Parameters<typeof createValidationTraceReplayHolds>[0] &
     Readonly<{ holds?: ValidationTraceReplayHolds }> = {},
-): CompleteCanonicalReplay =>
-  validationTraceReplayMember(
-    l1SlotConfig,
-    options.holds ?? createValidationTraceReplayHolds(options),
-  );
-
-// Internal to an installed catalogue. Public callers cannot supply the
-// failed evaluations attributed by the native pass.
-export const validationTraceReplayMember = (
-  l1SlotConfig: L1SlotConfig,
-  holds: ValidationTraceReplayHolds,
-  unavailable?: ReadonlyMap<string, Error>,
 ): CompleteCanonicalReplay => {
+  const holds = options.holds ?? createValidationTraceReplayHolds(options);
   return completeReplayer(
     ["validationTraceDispute"],
     async (evidence, context) =>
@@ -432,7 +421,6 @@ export const validationTraceReplayMember = (
         context,
         l1SlotConfig,
         holds,
-        unavailable,
       }),
   );
 };

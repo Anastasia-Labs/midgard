@@ -15,6 +15,7 @@ import { findNetworkIdFaults } from "../network-id/evidence.js";
 import { detectNetworkIdWrongfulRejections } from "../network-id/wrongful-rejection.js";
 import { decodeTransactionMaterial } from "../prepare-double-spend.resolve-double-spend-pair.js";
 import { ledgerKeyBytesHex } from "../step-support.js";
+import { transactionVerified } from "../transaction-diagnosis.js";
 import type { CanonicalViolationDetection } from "./classification.classify-canonical-block-violations.js";
 import {
   DOUBLE_SPEND_VIOLATION_ID,
@@ -207,6 +208,11 @@ export const detectLedgerRelativeMissingInputs = async ({
   }: (typeof events)[number]): Promise<
     readonly CanonicalViolationDetection[]
   > => {
+    if (
+      event.phase === "L2Transaction" &&
+      transactionVerified(evidence.reconstruction, event.entry.txId)
+    )
+      return [];
     if (
       event.phase === "ForcedTransaction"
         ? event.entry.value.verdict !== "ForcedTxValid"

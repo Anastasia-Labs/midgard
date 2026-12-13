@@ -26,6 +26,7 @@ import {
   parseSubmitStep01TxInclusion,
   type SubmitStep01TxInclusion,
 } from "../step-support.js";
+import { transactionVerified } from "../transaction-diagnosis.js";
 import {
   eventKeyFingerprint,
   type TransitionTraceReconstruction,
@@ -148,6 +149,7 @@ export const detectScriptIntegrityHashMissingFromReconstruction = ({
 }): readonly ScriptIntegrityHashMissingReplayDetection[] => {
   const detections: ScriptIntegrityHashMissingReplayDetection[] = [];
   reconstruction.transactions.forEach((transaction, transactionIndex) => {
+    if (transactionVerified(reconstruction, transaction.txId)) return;
     const semantics = decodeSemantics(
       transaction.fullTransactionCbor,
       "normal",

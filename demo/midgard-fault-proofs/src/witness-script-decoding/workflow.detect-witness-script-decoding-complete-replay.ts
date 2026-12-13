@@ -15,6 +15,7 @@ import {
 import { type CanonicalBlockEvidence } from "../evidence/canonical-block-evidence.js";
 import { requireLinearFaultThreadUtxo } from "../linear-fault-family.js";
 import { PLUTUS_SCRIPT_ITEM_KIND_REFERENCE_SCRIPT } from "../script-decode/item-record.js";
+import { transactionsForDiagnosis } from "../transaction-diagnosis.js";
 import type { CanonicalViolationDetection } from "../workflow/classification.js";
 import {
   acceptedTransactionSubject,
@@ -44,10 +45,9 @@ export const witnessScriptDecodingCompleteReplayFindings = (
   evidence: CanonicalBlockEvidence,
 ): readonly WitnessScriptDecodingReplayFinding[] => {
   const detections: WitnessScriptDecodingReplayFinding[] = [];
-  for (const [
-    transactionIndex,
-    transaction,
-  ] of evidence.transactions.entries()) {
+  for (const [transactionIndex, transaction] of transactionsForDiagnosis(
+    evidence,
+  )) {
     const cbor = Buffer.from(transaction.txCbor, "hex");
     const material = deriveMidgardNativeTxFaultEvidenceMaterial(cbor);
     const transactionId = material.transactionId.toString("hex");

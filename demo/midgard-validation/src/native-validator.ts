@@ -280,7 +280,7 @@ const requireReplayAddon = (params: NativeBlockReplayParams) => {
     ) as NativeValidationBuildInfo;
     if (
       !Array.isArray(info.features) ||
-      !info.features.includes("cek_unavailable")
+      !info.features.includes("cek_unavailable_all_purposes")
     )
       throw new MidgardUplcCapabilityError(
         "Native complete replay lacks CEK failure attribution",
@@ -305,6 +305,16 @@ const toBlockReplayNapiParams = (params: NativeBlockReplayParams) => ({
   failFastOnNormalReject: params.failFastOnNormalReject,
 });
 
+const completeReplayEvents = (
+  events: Uint8Array | readonly NativeBlockEventInput[],
+  params: NativeBlockReplayParams,
+) =>
+  params.failFastOnNormalReject === false &&
+  params.includeStepDeltas &&
+  !(events instanceof Uint8Array)
+    ? events
+    : undefined;
+
 /**
  * Synchronous full parallel canonical V1 block replay and UTxO delta engine.
  */
@@ -325,7 +335,7 @@ export const replayBlockNative = (
     packedUtxos,
     toBlockReplayNapiParams(params),
   );
-  return unpackBlockReplayResult(raw);
+  return unpackBlockReplayResult(raw, completeReplayEvents(events, params));
 };
 
 /** Projection of already committed normal inclusions. Every pending script
@@ -376,5 +386,5 @@ export const replayBlockNativeAsync = async (
     packedUtxos,
     toBlockReplayNapiParams(params),
   );
-  return unpackBlockReplayResult(raw);
+  return unpackBlockReplayResult(raw, completeReplayEvents(events, params));
 };

@@ -1,4 +1,7 @@
-import type { MidgardNativeTxFaultEvidenceMaterial } from "@al-ft/midgard-core/codec";
+import {
+  midgardFieldItemWidthIsLegal,
+  type MidgardNativeTxFaultEvidenceMaterial,
+} from "@al-ft/midgard-core/codec";
 import type { DaBlockView, DaPayloadEntry } from "@al-ft/midgard-sdk/da";
 
 import type { CountedRoot } from "./phas.js";
@@ -7,7 +10,8 @@ import type { DecodedTransactionEntry } from "./reconstruct.transition-trace-rec
 type TransactionFields = {
   readonly spends: readonly Buffer[];
   readonly created: readonly Buffer[];
-  readonly hasRedeemers: boolean;
+  readonly references: readonly Buffer[];
+  readonly redeemerCount: number;
 };
 
 /** One classification owns these projections. Only the frozen SDK view and
@@ -34,13 +38,18 @@ export class TransactionOpening {
     fullHex: string,
     sourceHex: string,
   ): void {
+    // Replay accepts a serialized credential as well as a raw observer
+    // hash. Only the latter opens the on-chain fixed-width field.
+    if (items[3]!.some((item) => !midgardFieldItemWidthIsLegal(3, item.length)))
+      return;
     this.#fields.set(entry, {
       transactionId,
       fullHex,
       sourceHex,
       spends: items[0]!,
       created: items[2]!,
-      hasRedeemers: items[8]!.length !== 0,
+      references: items[1]!,
+      redeemerCount: items[8]!.length,
     });
   }
 

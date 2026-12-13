@@ -393,55 +393,6 @@ pub(crate) struct CommittedSummary {
     pub hashes: Vec<[u8; 32]>,
 }
 
-/// Only strict block replay can establish payment coverage. A committed
-/// import defers CEK and cannot certify any transaction for the watcher.
-pub(crate) enum Preparation<'a> {
-    Validate,
-    Import(&'a mut CommittedSummary),
-    VerifyPayments(&'a mut bool),
-}
-
-/// Restrict the positive verdict to the payment shapes covered by the
-/// catalogue. This is evaluated on the same decoded outputs as the ledger
-/// rules. Unsupported shapes still get their normal validation verdict.
-fn ordinary_payment(tx: &DecodedLedgerTx, spent: &[([u8; 38], Arc<DecodedOutput>)]) -> bool {
-    let script = match (tx.script_witnesses.as_slice(), tx.redeemers.as_slice()) {
-        ([], []) => false,
-        ([witness], [_])
-            if witness.language == ScriptLanguage::PlutusV3
-                && tx.validity_interval_start.is_none()
-                && tx.validity_interval_end.is_none() =>
-        {
-            true
-        }
-        _ => return false,
-    };
-    // With no reference scripts, mint, observers or protected outputs,
-    // discovery and the unused-witness audit bind the sole redeemer to
-    // the actual Spend rank. No alternate source or purpose can qualify.
-    let simple = |out: &DecodedOutput| {
-        !out.address.protected
-            && out.address.stake.is_none()
-            && out.inline_datum_cbor.is_none()
-            && out.script_ref.is_none()
-            && (!script || out.value.policies.is_empty())
-    };
-    tx.network_id == Some(0)
-        && tx.reference_inputs.is_empty()
-        && tx.required_observers.is_empty()
-        && tx.required_signers.is_empty()
-        && tx.mint_policies.is_empty()
-        && !tx.vkey_witnesses.is_empty()
-        && tx.outputs.iter().all(simple)
-        // Created outputs already passed the value-size and network rules.
-        // Historical inputs only went through the canonical output decoder.
-        && spent.iter().all(|(_, out)| {
-            simple(out)
-                && out.address.network_id == 0
-                && out.value.cardano_cbor_length() <= crate::tx_v1::MAX_OUTPUT_VALUE_CBOR_BYTES
-        })
-}
-
 /// Validates phases 8–11 + prepares phase 12 Plutus tasks + checks phase 13 ValueAndMint
 /// for one Phase-A-validated transaction against `lookup_utxo`.
 pub(crate) fn prepare_tx_stateful<F, S>(
@@ -450,7 +401,7 @@ pub(crate) fn prepare_tx_stateful<F, S>(
     lookup_utxo: F,
     is_spent_by_accepted: S,
     params: StatefulParams,
-    mode: Preparation<'_>,
+    committed: Option<&mut CommittedSummary>,
 ) -> Result<PreparedTxStateful, Rejection>
 where
     F: Fn(&[u8; 38]) -> Option<UtxoEntry>,
@@ -591,15 +542,6 @@ where
             resolved_refs.push((entry.outref, decoded));
         }
     }
-
-    let committed = match mode {
-        Preparation::Validate => None,
-        Preparation::Import(summary) => Some(summary),
-        Preparation::VerifyPayments(covered) => {
-            *covered = ordinary_payment(tx, &resolved_spent);
-            None
-        }
-    };
 
     // --- Phase 9: ScriptSources ---
     // Canonical redeemer Data is already enforced during Phase A decode.
@@ -1316,7 +1258,7 @@ where
         lookup_utxo,
         is_spent_by_accepted,
         params,
-        Preparation::Validate,
+        None,
     )?;
     let ex_units = execute_tx_plutus_tasks(&prepared.plutus_tasks, tx.tx_id)?;
     if let Some(vm_fault) = prepared.value_and_mint_fault {
@@ -1807,7 +1749,7 @@ fn script_context_bytes_match_typescript() {
             |key| utxos.get(key.as_slice()).cloned(),
             |_| false,
             params,
-            Preparation::Validate,
+            None,
         )
         .unwrap();
         for task in &prepared.plutus_tasks {

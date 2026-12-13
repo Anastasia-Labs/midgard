@@ -26,7 +26,10 @@ import {
 import { type CanonicalBlockEvidence } from "../evidence/canonical-block-evidence.js";
 import { isCommittedInvalidNormalLeaf } from "../evidence/committed-normal-leaf-validity.js";
 import { detectInvalidRangeForcedReplay } from "../invalid-range/replay.js";
-import { decodeTransactionMaterial } from "../prepare-double-spend.resolve-double-spend-pair.js";
+import {
+  decodeForDiagnosis,
+  transactionsForDiagnosis,
+} from "../transaction-diagnosis.js";
 import { detectZeroInputForcedReplay } from "../zero-input/replay.js";
 import { type CanonicalViolationDetection } from "./classification.js";
 import { acceptedTransactionSubject, subjectOf } from "./detection-subject.js";
@@ -45,10 +48,8 @@ import {
 export const detectInvalidRanges = async (
   evidence: CanonicalBlockEvidence,
 ): Promise<readonly CanonicalViolationDetection[]> => {
-  const transactions = await Promise.all(
-    evidence.transactions.map(decodeTransactionMaterial),
-  );
-  const accepted = transactions.flatMap((transaction, transactionIndex) => {
+  const transactions = await decodeForDiagnosis(evidence);
+  const accepted = transactions.flatMap(([transactionIndex, transaction]) => {
     const normalizedRange = normalizeNativeTxValidityRange(
       transaction.nativeTxCompact.body,
     );
@@ -83,10 +84,8 @@ export const detectInvalidRanges = async (
 export const detectZeroInputs = async (
   evidence: CanonicalBlockEvidence,
 ): Promise<readonly CanonicalViolationDetection[]> => {
-  const transactions = await Promise.all(
-    evidence.transactions.map(decodeTransactionMaterial),
-  );
-  const accepted = transactions.flatMap((transaction, transactionIndex) =>
+  const transactions = await decodeForDiagnosis(evidence);
+  const accepted = transactions.flatMap(([transactionIndex, transaction]) =>
     nativeTxBodyHasZeroInputViolation({
       txBody: transaction.nativeTxCompact.body,
     })
@@ -138,10 +137,8 @@ export const detectL2TxMistags = async (
 export const detectMinFees = async (
   evidence: CanonicalBlockEvidence,
 ): Promise<readonly CanonicalViolationDetection[]> => {
-  const transactions = await Promise.all(
-    evidence.transactions.map(decodeTransactionMaterial),
-  );
-  return transactions.flatMap((transaction, transactionIndex) => {
+  const transactions = await decodeForDiagnosis(evidence);
+  return transactions.flatMap(([transactionIndex, transaction]) => {
     const fee = transaction.nativeTx.body.fee;
     const { minimumFee } = minimumFeeFromProofSource({
       sourceKind: "normal",
@@ -168,10 +165,9 @@ export const detectCommittedFieldShape = (
   evidence: CanonicalBlockEvidence,
 ): readonly CanonicalViolationDetection[] => {
   const detections: CanonicalViolationDetection[] = [];
-  for (const [
-    transactionIndex,
-    transaction,
-  ] of evidence.transactions.entries()) {
+  for (const [transactionIndex, transaction] of transactionsForDiagnosis(
+    evidence,
+  )) {
     const canonical = decodeMidgardNativeTxCanonical(
       Buffer.from(transaction.txCbor, "hex"),
     );
@@ -215,10 +211,9 @@ export const detectCanonicalDecodability = (
   evidence: CanonicalBlockEvidence,
 ): readonly CanonicalViolationDetection[] => {
   const detections: CanonicalViolationDetection[] = [];
-  for (const [
-    transactionIndex,
-    transaction,
-  ] of evidence.transactions.entries()) {
+  for (const [transactionIndex, transaction] of transactionsForDiagnosis(
+    evidence,
+  )) {
     const canonical = decodeMidgardNativeTxCanonical(
       Buffer.from(transaction.txCbor, "hex"),
     );
@@ -252,11 +247,9 @@ export const detectCanonicalDecodability = (
 export const detectMissingSignatures = async (
   evidence: CanonicalBlockEvidence,
 ): Promise<readonly CanonicalViolationDetection[]> => {
-  const transactions = await Promise.all(
-    evidence.transactions.map(decodeTransactionMaterial),
-  );
+  const transactions = await decodeForDiagnosis(evidence);
   const prerequisites: ReplayPrerequisiteFailure[] = [];
-  const detections = transactions.flatMap((transaction, transactionIndex) => {
+  const detections = transactions.flatMap(([transactionIndex, transaction]) => {
     const signers = decodeMidgardNativeByteListPreimage(
       transaction.nativeTx.body.requiredSignersPreimageCbor,
       `transaction ${transaction.nodeTxId} required_signers`,

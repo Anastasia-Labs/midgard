@@ -19,6 +19,7 @@ import { Data, type Network } from "@lucid-evolution/lucid";
 import { nativeEventRootsMatch } from "../event-ledger.ledger.js";
 import type { Ledger } from "../ledger-store/index.js";
 import { transactionHasNonCanonicalMintItem } from "../mint-item-non-canonical/replay.js";
+import { transactionVerified } from "../transaction-diagnosis.js";
 import { replayPrerequisiteFailure } from "../workflow/replay-prerequisite.js";
 import { canonicalNativeOutput } from "./detect.authenticated-l2-transaction-source.js";
 import type { TransitionTraceDetectionEvidence } from "./detect.detect-count-faults.js";
@@ -32,6 +33,7 @@ import {
 import { createTransitionTraceLedgerReplay } from "./ledger-replay.js";
 import {
   eventKeyFingerprint,
+  type SourceEventRecord,
   type TransitionTraceReconstruction,
 } from "./reconstruct.transition-trace-reconstruction.js";
 
@@ -40,6 +42,60 @@ import {
 export type TransitionTraceDepositPreimage = Readonly<{
   history: TransitionDepositOpening;
 }>;
+
+/** The output owed by the raw L1 opening, including the original assets
+ * and the committed datum bytes even when a typed round-trip loses map keys. */
+export const projectTransitionDeposit = ({
+  history,
+  depositPolicyId,
+  network,
+  source,
+  headerHash,
+}: {
+  history: TransitionDepositOpening;
+  depositPolicyId: string;
+  network: Network;
+  source: Extract<SourceEventRecord, { phase: "Deposit" }>;
+  headerHash: string;
+}) => {
+  let opened: ReturnType<typeof reopenTransitionDeposit>;
+  try {
+    opened = reopenTransitionDeposit(history, depositPolicyId, {
+      ...source.entry,
+      valueCbor: source.entry.valueBytes.toString("hex"),
+    });
+  } catch {
+    throw replayPrerequisiteFailure(
+      headerHash,
+      source.eventKey,
+      "matching_source_origin",
+    );
+  }
+  const originalAssets = Object.fromEntries(
+    [...opened.opening.original_assets].flatMap(([policy, names]) =>
+      [...names].map(([name, quantity]) => [
+        policy === "" ? "lovelace" : policy + name,
+        quantity,
+      ]),
+    ),
+  );
+  const info = source.entry.value;
+  const effect = deriveCanonicalOriginalDepositTransitionEffect({
+    configuredNetwork: network,
+    eventId: source.entry.key,
+    l2NetworkId: info.l2_network_id,
+    l2Address: info.l2_address,
+    l2DatumCbor:
+      info.l2_datum === null
+        ? null
+        : Buffer.from(plutusConstrFieldCbor(opened.infoCbor, [2, 0]), "hex"),
+    originalAssets,
+  });
+  const op = effect.operations[0];
+  if (op?.type !== "insert" || effect.operations.length !== 1)
+    throw new Error("Transition deposit projection is not one insert");
+  return op;
+};
 
 const malformedFields = (tx: Buffer): boolean =>
   midgardNativeTxFieldPreimages(decodeMidgardNativeTxCanonical(tx)).some(
@@ -75,6 +131,7 @@ export const matchingNormalTransitions = async (
   if (!(await nativeEventRootsMatch(current, predecessor))) return false;
   let lastYieldMs = performance.now();
   for (const entry of current.transactions) {
+    if (transactionVerified(current, entry.txId)) continue;
     if (performance.now() - lastYieldMs >= 8) {
       await setImmediate();
       lastYieldMs = performance.now();
@@ -283,45 +340,13 @@ export const deriveTransitionTraceReplayEvidence = async ({
           "present_source_origin",
         );
       const { history } = selected[0]!;
-      let opened: ReturnType<typeof reopenTransitionDeposit>;
-      try {
-        opened = reopenTransitionDeposit(history, depositPolicyId, {
-          ...source.entry,
-          valueCbor: source.entry.valueBytes.toString("hex"),
-        });
-      } catch {
-        throw replayPrerequisiteFailure(
-          current.headerHash,
-          step.event_key,
-          "matching_source_origin",
-        );
-      }
-      const originalAssets = Object.fromEntries(
-        [...opened.opening.original_assets].flatMap(([policy, names]) =>
-          [...names].map(([name, quantity]) => [
-            policy === "" ? "lovelace" : policy + name,
-            quantity,
-          ]),
-        ),
-      );
-      const info = source.entry.value;
-      const effect = deriveCanonicalOriginalDepositTransitionEffect({
-        configuredNetwork: network,
-        eventId: source.entry.key,
-        l2NetworkId: info.l2_network_id,
-        l2Address: info.l2_address,
-        l2DatumCbor:
-          info.l2_datum === null
-            ? null
-            : Buffer.from(
-                plutusConstrFieldCbor(opened.infoCbor, [2, 0]),
-                "hex",
-              ),
-        originalAssets,
+      const op = projectTransitionDeposit({
+        history,
+        depositPolicyId,
+        network,
+        source,
+        headerHash: current.headerHash,
       });
-      const op = effect.operations[0];
-      if (op?.type !== "insert" || effect.operations.length !== 1)
-        throw new Error("Transition deposit projection is not one insert");
       // A deposit that re-creates a held output repeats an earlier source
       // event; the finding naming that repeat owns its ledger effect.
       if (await ledger.has(op.outRefCbor))

@@ -76,10 +76,6 @@ export const createSpendInputSignerMissingRawL1StageResolver =
           source.forcedMembership,
           "authenticated forced membership",
         ),
-        forcedDirection: required(
-          source.forcedDirection,
-          "authenticated forced direction",
-        ),
       };
     }
     const thread = await requireLinearFaultThreadUtxo({

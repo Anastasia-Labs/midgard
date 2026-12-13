@@ -1,7 +1,10 @@
 import type { FraudProofCatalogueCategoryName } from "@al-ft/midgard-sdk/core";
 
 import type { CanonicalBlockEvidence } from "../evidence/canonical-block-evidence.js";
-import type { TransitionTraceL1Events } from "../transition-trace/l1-events.js";
+import type {
+  TransitionTraceL1Event,
+  TransitionTraceL1Events,
+} from "../transition-trace/l1-events.js";
 import {
   isStructurallyInconsistent,
   transitionTraceCanonicalDetections,
@@ -19,6 +22,7 @@ import {
   type RecordedDetection,
 } from "./header-classifier.authenticated-state-queue-observation-digest.js";
 import { sealDecision } from "./header-classifier.create-header-classifier.js";
+import type { ReplayL1 } from "./replay-user-events.js";
 
 export const TRANSITION_TRACE_STRUCTURAL_ROUTE =
   "transition_trace_structural_v1";
@@ -105,7 +109,7 @@ export const sealPreUnionDecision = ({
  * corpus and every other family's replay assume a consistent trace and abort
  * on such a block, so it is classified here, before any of them runs. The
  * detection list and its ids are the ones the transition replay produces.
- * Only complete coverage can authorize ordinary replay. Partial scans
+ * Only complete coverage can authorize event replay. Partial scans
  * still leave the block to the ordered catalogue.
  */
 export const classifyTransitionTraceStructuralRoute = async ({
@@ -120,7 +124,14 @@ export const classifyTransitionTraceStructuralRoute = async ({
   readonly evidence: CanonicalBlockEvidence;
   readonly l1Events: TransitionTraceL1Events | undefined;
   readonly minimumConfirmationDepth: number;
-}): Promise<HeaderDecision | "clean" | undefined> => {
+}): Promise<
+  | HeaderDecision
+  | {
+      l1: ReplayL1;
+      referencesByEvent: ReadonlyMap<string, TransitionTraceL1Event>;
+    }
+  | undefined
+> => {
   // An uninstalled transitionTrace leaves the block to the installed families:
   // they can still prove their own faults on it, and a pre-union seal here
   // would replace those findings with an unprovable one.
@@ -133,7 +144,7 @@ export const classifyTransitionTraceStructuralRoute = async ({
       l1Events,
     });
   if (!isStructurallyInconsistent(detections))
-    return clean && coverage.uncovered.length === 0 ? "clean" : undefined;
+    return clean && coverage.uncovered.length === 0 ? coverage : undefined;
   const classification = await classifyCanonicalBlockViolations({
     evidence,
     detections: transitionTraceCanonicalDetections(evidence, detections),

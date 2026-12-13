@@ -113,7 +113,6 @@ export type SpendInputSignerMissingStage = Readonly<{
   acceptedInclusion?: SubmitStep01TxInclusion;
   forcedHeader?: Header;
   forcedMembership?: RootMembershipProof<OutputReference, ForcedInclusionTxV1>;
-  forcedDirection?: bigint;
   preState?: SpendInputSignerPreStateSource;
   nativeTxCompactCbor?: string;
   witnessSetCompactCbor?: string;
@@ -130,12 +129,11 @@ export type SpendInputSignerMissingAuthenticatedSource = Readonly<{
   acceptedInclusion?: SubmitStep01TxInclusion;
   forcedHeader?: Header;
   forcedMembership?: RootMembershipProof<OutputReference, ForcedInclusionTxV1>;
-  forcedDirection?: bigint;
   /** The subject event's openings under the challenged header. */
   preState: SpendInputSignerPreStateSource;
 }>;
 
-/** Complete replay member: scans every accepted field-2 output and exact forced reason. */
+/** Complete replay member: scans accepted spends and the exact forced rejection. */
 export type SpendInputSignerMissingRuntimeLoader = Readonly<{
   config: LoadManifestBoundSpendInputSignerMissingConfig;
   observe: (identity: string) => Promise<SpendInputSignerStage>;

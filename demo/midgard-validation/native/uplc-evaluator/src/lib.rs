@@ -187,8 +187,8 @@ pub struct EvalProgramResult {
     pub logs: Vec<String>,
 }
 
-// Keep the normal N-API unwind boundary for lost evaluations. Only a bound
-// Spend in complete replay can attribute this panic to an ordered event.
+// Mark only a panic inside the evaluator. Complete replay can attribute it
+// to an event without mistaking setup or decoding failures for an attempt.
 struct CekPanic;
 
 fn run_cek<T>(run: impl FnOnce() -> T) -> T {
@@ -987,7 +987,7 @@ fn parse_block_replay_params(
 pub fn native_validation_info() -> NapiResult<String> {
     let threads = pool::native_thread_count().map_err(napi::Error::from_reason)?;
     Ok(format!(
-        r#"{{"threads":{threads},"version":"v1","features":["stateless","stateful","block_replay","cek_unavailable","extract_outrefs","ed25519","plutus_v3","midgard_v1"]}}"#
+        r#"{{"threads":{threads},"version":"v1","features":["stateless","stateful","block_replay","cek_unavailable_all_purposes","extract_outrefs","ed25519","plutus_v3","midgard_v1"]}}"#
     ))
 }
 

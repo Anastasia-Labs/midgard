@@ -33,6 +33,7 @@ import {
 import { minAdaOutputFacts } from "../min-ada/scan.js";
 import { decodeTransactionMaterial } from "../prepare-double-spend.resolve-double-spend-pair.js";
 import { detectInputNoIdxViolationsFromTransactions } from "../prepare-input-no-idx.midgard-tx-output-from-canonical-cbor.js";
+import { decodeForDiagnosis } from "../transaction-diagnosis.js";
 import { type CanonicalViolationDetection } from "./classification.js";
 import { acceptedTransactionSubject, subjectOf } from "./detection-subject.js";
 
@@ -40,11 +41,9 @@ import { acceptedTransactionSubject, subjectOf } from "./detection-subject.js";
 export const detectInvalidSignatures = async (
   evidence: CanonicalBlockEvidence,
 ): Promise<readonly CanonicalViolationDetection[]> => {
-  const transactions = await Promise.all(
-    evidence.transactions.map(decodeTransactionMaterial),
-  );
+  const transactions = await decodeForDiagnosis(evidence);
   await ledgerEd25519SignatureReady();
-  return transactions.flatMap((transaction, transactionIndex) =>
+  return transactions.flatMap(([transactionIndex, transaction]) =>
     decodeAddressWitnessPreimage(
       transaction.nativeTx.witnessSet.addrTxWitsPreimageCbor,
     ).flatMap((witness, witnessIndex) =>
@@ -78,10 +77,8 @@ const decodedWitnessScript = (item: Uint8Array) => {
 export const detectNativeScriptInvalid = async (
   evidence: CanonicalBlockEvidence,
 ): Promise<readonly CanonicalViolationDetection[]> => {
-  const transactions = await Promise.all(
-    evidence.transactions.map(decodeTransactionMaterial),
-  );
-  return transactions.flatMap((transaction, transactionIndex) => {
+  const transactions = await decodeForDiagnosis(evidence);
+  return transactions.flatMap(([transactionIndex, transaction]) => {
     if (transaction.nativeTxCompact.validity_code !== 0n) return [];
     const signers = new Set(
       decodeMidgardAddressWitnessFieldPreimage(
@@ -130,10 +127,8 @@ export const detectNativeScriptInvalid = async (
 export const detectMinAda = async (
   evidence: CanonicalBlockEvidence,
 ): Promise<readonly CanonicalViolationDetection[]> => {
-  const transactions = await Promise.all(
-    evidence.transactions.map(decodeTransactionMaterial),
-  );
-  return transactions.flatMap((transaction, transactionIndex) => {
+  const transactions = await decodeForDiagnosis(evidence);
+  return transactions.flatMap(([transactionIndex, transaction]) => {
     if (transaction.nativeTxCompact.validity_code !== 0n) return [];
     return decodeMidgardFieldPreimage(
       transaction.nativeTx.body.outputsPreimageCbor,
@@ -177,10 +172,8 @@ export const detectInputNoIdxViolations = async (
 export const detectInputSetUniqueness = async (
   evidence: CanonicalBlockEvidence,
 ): Promise<readonly CanonicalViolationDetection[]> => {
-  const transactions = await Promise.all(
-    evidence.transactions.map(decodeTransactionMaterial),
-  );
-  const accepted = transactions.flatMap((transaction, transactionIndex) => {
+  const transactions = await decodeForDiagnosis(evidence);
+  const accepted = transactions.flatMap(([transactionIndex, transaction]) => {
     if (transaction.nativeTxCompact.validity_code !== 0n) return [];
     const spendInputItemCbors = decodeMidgardNativeByteListPreimage(
       transaction.nativeTx.body.spendInputsPreimageCbor,

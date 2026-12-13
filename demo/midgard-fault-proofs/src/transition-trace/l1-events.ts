@@ -209,22 +209,10 @@ export const captureTransitionTraceL1Events = async ({
       const events: TransitionTraceL1Event[] = [];
       const newUnits = new Set<string>();
       const scopedUtxos = new Map(
-        snapshot.scopes.map((scope) => [scope.address, scope.utxos.map(utxo)]),
+        snapshot.scopes.map((scope) => [scope.role, scope.utxos.map(utxo)]),
       );
-      const provider = {
-        utxosAt: async (address: string) => {
-          const outputs = scopedUtxos.get(address);
-          if (outputs === undefined)
-            throw new Error(
-              "Transition retained-data address was not captured",
-            );
-          return [...outputs];
-        },
-      };
       for (const definition of definitions) {
-        const outputs = snapshot.scopes
-          .find((scope) => scope.role === definition.role)!
-          .utxos.map(utxo);
+        const outputs = scopedUtxos.get(definition.role)!;
         if (definition.kind !== "forcedTransaction") {
           const deployment: SDKUsers.EventHistoryDeployment = {
             policyId: definition.policy,
@@ -233,10 +221,16 @@ export const captureTransitionTraceL1Events = async ({
               historyDeployment.retentionAddresses[definition.kind],
             inlineLimitBytes: historyDeployment.inlineLimitBytes,
           };
-          for (const anchor of SDKUsers.authenticateHistoryNodes(
+          const anchors = SDKUsers.authenticateHistoryNodes(
             outputs,
             deployment,
-          )) {
+          );
+          const retained = scopedUtxos.get(
+            definition.kind === "deposit"
+              ? "deposit_history_data"
+              : "withdrawal_history_data",
+          )!;
+          for (const anchor of anchors) {
             const unit = definition.policy + (anchor.key ?? "");
             if (!units.has(unit)) newUnits.add(unit);
             // Roots, fillers and pointer-only continuations are list structure.
@@ -245,13 +239,13 @@ export const captureTransitionTraceL1Events = async ({
               !("Order" in anchor.node.payload)
             )
               continue;
-            const witness = await SDKUsers.fetchEventHistoryWitness(
-              provider,
+            // Select against the full list to reject overlapping gaps.
+            // Opening the Order binds the event ID to this exact NFT key.
+            const witness = SDKUsers.openHistoryOrder(
+              SDKUsers.selectHistoryWitness(anchors, anchor.key!),
               deployment,
-              anchor.node.payload.Order.facts.event_id,
+              retained,
             );
-            if (witness.kind !== "Present")
-              throw new Error("Transition Order has no authenticated presence");
             const captured = SDKUsers.captureEventHistoryWitness(
               witness,
               definition.policy,

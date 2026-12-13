@@ -134,6 +134,42 @@ const committedInfoCbor = (
   return infoCbor;
 };
 
+/** Evaluate the same predicate over ledger-authenticated bytes whether
+ * replay established membership by reading the trie or by opening a proof. */
+export const withdrawalValidity = (
+  info: SDK.WithdrawalInfo,
+  bodyCbor: string,
+  outputCbor: Buffer | undefined,
+  cardanoValueSize: bigint,
+) => {
+  const output = outputCbor && decodeMidgardTxOutput(outputCbor);
+  const credential =
+    output && decodeMidgardAddressBytes(output.address).paymentCredential;
+  const ownerSignatureValid =
+    output !== undefined &&
+    credential?.kind === "PubKey" &&
+    credential.hash.toString("hex") === info.body.l2_owner &&
+    SDK.withdrawalLedgerAssetCount(output.value) <=
+      SDK.WITHDRAWAL_MISTAG_MAXIMUM_ASSET_COUNT &&
+    signatureIsValid(info, bodyCbor);
+  const coreValid =
+    ownerSignatureValid &&
+    SDK.withdrawalValueMatchesLedgerOutput(info.body.l2_value, output.value);
+  const payable = SDK.withdrawalMistagPayable({
+    bodyCbor,
+    lovelace: SDK.withdrawalMistagLovelace(info.body),
+    cardanoValueSize,
+  });
+  return {
+    outputPresent: output !== undefined,
+    outputLovelace: output?.value.lovelace ?? 0n,
+    ownerSignatureValid,
+    coreValid,
+    payable,
+    actualValid: coreValid && payable,
+  };
+};
+
 export type PrepareWithdrawalMistagArgs = {
   readonly challengedHeaderHash: string;
   readonly committedWithdrawal: SDK.WithdrawalSourceMembershipProof;
@@ -225,10 +261,7 @@ export const prepareWithdrawalMistag = async ({
   }
 
   const info = committedWithdrawal.value;
-  let outputPresent = false;
-  let coreValid = false;
-  let ownerSignatureValid = false;
-  let outputLovelace = 0n;
+  let outputCbor: Buffer | undefined;
   let outputAssetCount = 0n;
   let outputAssetFrontierCommitment = "";
   let cardanoValueSize = 0n;
@@ -239,7 +272,7 @@ export const prepareWithdrawalMistag = async ({
   });
 
   if ("PresentLedgerOutput" in ledgerEvidence) {
-    const outputCbor = Buffer.from(
+    outputCbor = Buffer.from(
       ledgerEvidence.PresentLedgerOutput.output_cbor,
       "hex",
     );
@@ -256,29 +289,10 @@ export const prepareWithdrawalMistag = async ({
       membership: true,
       label: "withdrawal ledger output",
     });
-    const output = decodeMidgardTxOutput(outputCbor);
-    const address = decodeMidgardAddressBytes(output.address);
-    const assetCount = SDK.withdrawalLedgerAssetCount(output.value);
-    outputLovelace = output.value.lovelace;
     outputAssetCount = BigInt(material.descriptor.assetCount);
     outputAssetFrontierCommitment =
       material.descriptor.assetFrontierCommitment.toString("hex");
-    ownerSignatureValid =
-      address.paymentCredential.kind === "PubKey" &&
-      address.paymentCredential.hash.toString("hex") === info.body.l2_owner &&
-      assetCount <= SDK.WITHDRAWAL_MISTAG_MAXIMUM_ASSET_COUNT &&
-      signatureIsValid(info, bodyCbor);
-    outputPresent = true;
     cardanoValueSize = BigInt(material.descriptor.cardanoValueSize);
-    coreValid =
-      address.paymentCredential.kind === "PubKey" &&
-      address.paymentCredential.hash.toString("hex") === info.body.l2_owner &&
-      SDK.withdrawalValueMatchesLedgerOutput(
-        info.body.l2_value,
-        output.value,
-      ) &&
-      assetCount <= SDK.WITHDRAWAL_MISTAG_MAXIMUM_ASSET_COUNT &&
-      signatureIsValid(info, bodyCbor);
     authenticatedLedgerEvidence = {
       PresentLedgerOutput: {
         descriptor_cbor: material.descriptorCbor.toString("hex"),
@@ -296,12 +310,12 @@ export const prepareWithdrawalMistag = async ({
     authenticatedLedgerEvidence = ledgerEvidence;
   }
 
-  const payable = SDK.withdrawalMistagPayable({
+  const validity = withdrawalValidity(
+    info,
     bodyCbor,
-    lovelace: SDK.withdrawalMistagLovelace(info.body),
+    outputCbor,
     cardanoValueSize,
-  });
-  const actualValid = outputPresent && coreValid && payable;
+  );
   const claimedValid = SDK.withdrawalClaimsValid(info);
   const exactOutputBytes = SDK.withdrawalMistagExactPayoutOutputBytes({
     bodyCbor,
@@ -318,19 +332,17 @@ export const prepareWithdrawalMistag = async ({
     withdrawalInfoHash: hash32Hex(infoCbor),
     withdrawalBodyHash: hash32Hex(bodyCbor),
     cardanoValueSize,
-    outputPresent,
-    coreValid,
-    ownerSignatureValid,
-    outputLovelace,
+    ...validity,
     outputAssetCount,
     outputAssetFrontierCommitment,
-    payable,
-    actualValid,
     exactOutputBytes,
     requiredLovelace: SDK.withdrawalMistagMinimumLovelace({
       bodyCbor,
       cardanoValueSize,
     }),
-    direction: SDK.withdrawalMistagDirection({ claimedValid, actualValid }),
+    direction: SDK.withdrawalMistagDirection({
+      claimedValid,
+      actualValid: validity.actualValid,
+    }),
   };
 };

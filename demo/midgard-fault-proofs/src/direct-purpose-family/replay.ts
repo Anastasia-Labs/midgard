@@ -12,6 +12,7 @@ import {
 import { shareDirectSourceIndex } from "../direct-script-derivation/source-index.js";
 import type { CanonicalBlockEvidence } from "../evidence/canonical-block-evidence.js";
 import type { Ledger } from "../ledger-store/index.js";
+import { transactionVerified } from "../transaction-diagnosis.js";
 import type { TransitionTraceReconstruction } from "../transition-trace/reconstruct.js";
 import type { CanonicalViolationDetection } from "../workflow/classification.js";
 import { eventSubject } from "../workflow/detection-subject.js";
@@ -105,6 +106,11 @@ export async function visitDirectSources(
     const entries =
       sourceKind === 0 ? current.transactions : current.forcedTransactions;
     for (let sourceIndex = 0; sourceIndex < entries.length; sourceIndex++) {
+      if (
+        sourceKind === 0 &&
+        transactionVerified(current, current.transactions[sourceIndex]!.txId)
+      )
+        continue;
       const source = sourceAt(input, { sourceKind, sourceIndex });
       if (source === null) continue;
       let release: (() => void) | undefined;

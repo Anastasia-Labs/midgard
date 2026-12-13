@@ -1,23 +1,25 @@
 import { Proof as MpfProof } from "@aiken-lang/merkle-patricia-forestry";
-import { computeHash28 } from "@al-ft/midgard-core";
+import {
+  computeHash28,
+  ledgerEd25519SignatureReady,
+} from "@al-ft/midgard-core";
 import * as SDK from "@al-ft/midgard-sdk/core";
-import { proofThreadDirectionOfForcedLeaf } from "@al-ft/midgard-sdk/fraud-proof";
 import * as SDKFraudProof from "@al-ft/midgard-sdk/fraud-proof";
 import { Data } from "@lucid-evolution/lucid";
 
 import type { CanonicalBlockEvidence } from "../evidence/canonical-block-evidence.js";
 import { proofSteps } from "../mpf-proof-steps.js";
 import { commitCountedRoot } from "../transition-trace/phas.js";
+import { buildForcedTransactionLeafMembershipProof } from "../transition-trace/witnesses.build-source-membership-proof.js";
+import type { CanonicalViolationDetection } from "../workflow/classification.js";
 import {
   normalizeWorkflowJson,
   type WorkflowJsonObject,
 } from "../workflow/identity.js";
 import {
+  detectInvalidSignatureForcedReplay,
   invalidSignatureEvidenceFromForcedSource,
-  invalidSignatureWrongfulRejectionCloses,
-  type PreparedInvalidSignatureWrongfulRejection,
-  prepareInvalidSignatureWrongfulRejection,
-} from "./wrongful-rejection.js";
+} from "./forced.js";
 
 export const INVALID_SIGNATURE_FORCED_ARTIFACT =
   "midgard-invalid-signature-forced-artifact-v1";
@@ -30,9 +32,7 @@ export type InvalidSignatureForcedArtifact = WorkflowJsonObject &
   }>;
 
 /** Restarts re-open the retained source, membership, and preimage before acting. */
-export const admitInvalidSignatureForcedArtifact = async (
-  value: unknown,
-): Promise<PreparedInvalidSignatureWrongfulRejection> => {
+export const admitInvalidSignatureForcedArtifact = async (value: unknown) => {
   if (typeof value !== "object" || value === null || Array.isArray(value))
     throw new Error("invalidSignature: artifact must be an object");
   const artifact = value as Record<string, unknown>;
@@ -61,7 +61,6 @@ export const admitInvalidSignatureForcedArtifact = async (
   };
   const { membership, header } = source;
   if (
-    proofThreadDirectionOfForcedLeaf(source.membership.value) !== 1n ||
     membership.domain !== SDK.ROOT_DOMAINS.forcedTransactionsV1 ||
     membership.root !== header.forcedTransactionsRoot ||
     membership.count !== header.forcedTransactionCount ||
@@ -88,6 +87,7 @@ export const admitInvalidSignatureForcedArtifact = async (
   ).verify(true);
   if (opened?.toString("hex") !== membership.phas_root)
     throw new Error("invalidSignature: artifact membership changed");
+  await ledgerEd25519SignatureReady();
   const evidence = invalidSignatureEvidenceFromForcedSource({
     key: membership.key,
     value: membership.value,
@@ -96,7 +96,7 @@ export const admitInvalidSignatureForcedArtifact = async (
       "hex",
     ),
   });
-  if (evidence === null || !invalidSignatureWrongfulRejectionCloses(evidence))
+  if (evidence === null)
     throw new Error("invalidSignature: artifact has no contradiction");
   return Object.freeze({
     headerHash: artifact.headerHash as string,
@@ -109,22 +109,33 @@ export const admitInvalidSignatureForcedArtifact = async (
 };
 export const prepareInvalidSignatureForcedArtifact = async ({
   block,
+  selected,
 }: Readonly<{
   block: CanonicalBlockEvidence;
+  selected: CanonicalViolationDetection;
 }>): Promise<InvalidSignatureForcedArtifact> => {
-  const prepared = await prepareInvalidSignatureWrongfulRejection({ block });
-  const forced = block.reconstruction.forcedTransactions.find(
-    (entry) =>
-      Data.to(entry.key, SDK.OutputReference) ===
-      Data.to(prepared.forcedSource.membership.key, SDK.OutputReference),
+  const finding = detectInvalidSignatureForcedReplay(block).find(
+    (item) => item.detectionId === selected.detectionId,
   );
-  if (forced === undefined)
-    throw new Error("invalidSignature: retained forced source absent");
+  if (
+    finding === undefined ||
+    finding.violationId !== selected.violationId ||
+    finding.position !== selected.position
+  )
+    throw new Error(
+      "invalid-signature forced classification changed authenticated evidence",
+    );
+  const forced =
+    block.reconstruction.forcedTransactions[Number(finding.position)]!;
+  const membership = await buildForcedTransactionLeafMembershipProof({
+    reconstruction: block.reconstruction,
+    eventKey: { ForcedTransactionEventKey: { tx_order_id: forced.key } },
+  });
   const artifact = normalizeWorkflowJson({
     schemaVersion: INVALID_SIGNATURE_FORCED_ARTIFACT,
-    headerHash: prepared.headerHash,
+    headerHash: block.headerHash,
     forcedSourceCbor: Data.to(
-      prepared.forcedSource as never,
+      { header: block.header, membership } as never,
       SDKFraudProof.InvalidSignatureForcedSourcePayloadSchema as never,
     ),
     fullTransactionCbor: Buffer.from(forced.fullTransactionCbor).toString(

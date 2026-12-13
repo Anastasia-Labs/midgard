@@ -18,6 +18,7 @@ import { ledgerEntryLeaf } from "../ledger-at.js";
 import { type Ledger, ledgerProof } from "../ledger-store/index.js";
 import { transactionHasNonCanonicalMintItem } from "../mint-item-non-canonical/replay.js";
 import { decodeTransactionMaterial } from "../prepare-double-spend.resolve-double-spend-pair.js";
+import { transactionVerified } from "../transaction-diagnosis.js";
 import { keyValuePhasProof } from "../transition-trace/phas.js";
 import type { TransitionTraceReconstruction } from "../transition-trace/reconstruct.js";
 import { buildEventToStepMembershipProof } from "../transition-trace/witnesses.build-source-membership-proof.js";
@@ -197,6 +198,7 @@ export const detectMintAuthorizationReplay = async ({
   return collectReplayFindingBatches(
     block.reconstruction.transactions,
     async (source, sourceIndex) => {
+      if (transactionVerified(block.reconstruction, source.txId)) return [];
       // A mint item outside the field-5 grammar has no authorization
       // meaning; the direct mint-item proof owns that transaction.
       if (transactionHasNonCanonicalMintItem(source.fullTransactionCbor))

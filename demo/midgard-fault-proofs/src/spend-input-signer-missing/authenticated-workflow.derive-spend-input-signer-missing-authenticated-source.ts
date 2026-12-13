@@ -3,13 +3,13 @@ import { deriveMidgardForcedTxFaultEvidenceMaterial } from "@al-ft/midgard-core/
 import {
   type EventKey,
   type FraudProofCatalogueCategoryName,
-  RejectionReasonSchema,
 } from "@al-ft/midgard-sdk/core";
 import {
+  bindExactVerdictSubjectReason,
   encodeProofThreadForcedSourceKey,
   PROOF_THREAD_SOURCE_KIND_ACCEPTED,
+  verdictSubjectIsCanonical,
 } from "@al-ft/midgard-sdk/fraud-proof";
-import { Data } from "@lucid-evolution/lucid";
 
 import { type CanonicalBlockEvidence } from "../evidence/canonical-block-evidence.js";
 import type { Ledger } from "../ledger-store/index.js";
@@ -117,22 +117,23 @@ export const deriveSpendInputSignerMissingAuthenticatedSource = async ({
       encodeProofThreadForcedSourceKey(key).toString("hex") ===
         evidence.subject.source_key,
   );
-  if (forced === undefined || forced.value.verdict === "ForcedTxValid") {
+  if (forced === undefined) {
     throw new Error(
       "spendInputSignerMissing forced subject disappeared from retained DA",
     );
   }
-  const reason = forced.value.verdict.ForcedTxInvalid.reason;
-  if (
-    evidence.subject.rejection_reason === null ||
-    Data.to(reason as never, RejectionReasonSchema as never) !==
-      Data.to(
-        evidence.subject.rejection_reason as never,
-        RejectionReasonSchema as never,
-      )
-  ) {
-    throw new Error(
-      "spendInputSignerMissing forced reason differs from authenticated source",
+  if (forced.value.verdict === "ForcedTxValid") {
+    if (
+      !verdictSubjectIsCanonical(evidence.subject) ||
+      evidence.subject.rejection_reason !== null
+    )
+      throw new Error(
+        "spendInputSignerMissing forced verdict differs from authenticated source",
+      );
+  } else {
+    bindExactVerdictSubjectReason(
+      evidence.subject,
+      forced.value.verdict.ForcedTxInvalid.reason,
     );
   }
   const material = deriveMidgardForcedTxFaultEvidenceMaterial(
@@ -162,7 +163,6 @@ export const deriveSpendInputSignerMissingAuthenticatedSource = async ({
       reconstruction: block.reconstruction,
       eventKey,
     }),
-    forcedDirection: 1n,
     preState: await subjectEventPreState(block, eventKey),
   });
 };
@@ -206,6 +206,7 @@ export const prepareSpendInputSignerMissingRecoveryMaterial = async (
   const evidence =
     await deriveSpendInputSignerMissingEvidenceFromCompleteReplay({
       block: canonical,
+      detectionId,
       predecessor,
     });
   const source = await deriveSpendInputSignerMissingAuthenticatedSource({

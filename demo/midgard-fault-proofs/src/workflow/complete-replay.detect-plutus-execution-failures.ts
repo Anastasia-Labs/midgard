@@ -12,6 +12,10 @@ import { EventLedgerReplayRefusal } from "../event-ledger.steps.js";
 import { type CanonicalBlockEvidence } from "../evidence/canonical-block-evidence.js";
 import type { Ledger } from "../ledger-store/index.js";
 import {
+  interruptedExecution,
+  transactionVerified,
+} from "../transaction-diagnosis.js";
+import {
   commitPlutusFailureTrace,
   type CommittedL2Event,
   eventRunsPlutus,
@@ -55,6 +59,8 @@ const plutusEventsInStepOrder = (evidence: CanonicalBlockEvidence) => {
   for (const event of evidence.reconstruction.sourceEvents) {
     if (event.phase !== "L2Transaction") continue;
     position += 1;
+    if (transactionVerified(evidence.reconstruction, event.entry.txId))
+      continue;
     if (eventRunsPlutus(event)) events.push({ event, position });
   }
   return events.sort((left, right) => {
@@ -124,13 +130,11 @@ export const detectPlutusExecutionFailures = async ({
   context,
   l1SlotConfig,
   holds = createValidationTraceReplayHolds(),
-  unavailable,
 }: {
   readonly evidence: CanonicalBlockEvidence;
   readonly context: CompleteCanonicalReplayContext | undefined;
   readonly l1SlotConfig: L1SlotConfig;
   readonly holds?: ValidationTraceReplayHolds;
-  readonly unavailable?: ReadonlyMap<string, Error> | undefined;
 }): Promise<readonly CanonicalViolationDetection[]> => {
   const predecessor = completeCanonicalReplayPredecessorStoreLedger({
     evidence,
@@ -250,7 +254,10 @@ export const detectPlutusExecutionFailures = async ({
                   verdict: { verdict: "rejected" },
                 });
                 const verdict = await replayPlutusVerdict(input, {
-                  unavailable: unavailable?.get(entry.holdKey),
+                  unavailable: interruptedExecution(
+                    evidence.reconstruction,
+                    entry.holdKey,
+                  ),
                   bucketConcurrency: intraTxConcurrency,
                 });
                 const failed =

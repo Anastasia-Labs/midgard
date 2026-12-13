@@ -955,6 +955,7 @@ const appendHistoryOutput = (
 const historyDepositSnapshot = async (
   external: boolean,
   kind: "deposit" | "withdrawal" = "deposit",
+  fault?: "overlapping gap" | "wrong NFT key",
 ) => {
   const policy = (kind === "deposit" ? "62" : "63").repeat(28);
   const id = { transactionId: "a1".repeat(32), outputIndex: 0n };
@@ -1051,7 +1052,7 @@ const historyDepositSnapshot = async (
     id.transactionId,
     {
       lovelace: 25_000_000n,
-      [policy + key]: 1n,
+      [policy + (fault === "wrong NFT key" ? "00".repeat(32) : key)]: 1n,
       ["ab".repeat(28) + "00"]: 17n,
     },
     reference,
@@ -1062,7 +1063,7 @@ const historyDepositSnapshot = async (
     Data.to(
       {
         position: "Root",
-        next: key,
+        next: fault === "overlapping gap" ? null : key,
         protected_until: 0n,
         payload: "RootContent",
       },
@@ -1086,7 +1087,7 @@ const historyDepositSnapshot = async (
     "a4".repeat(32),
     { lovelace: 9_000_000n, [policy + "ff".repeat(32)]: 1n },
   ).snapshot;
-  return { snapshot, payload, key, policy };
+  return { snapshot, payload, key };
 };
 
 describe("authenticated history Order capture", () => {
@@ -1136,22 +1137,11 @@ describe("authenticated history Order capture", () => {
       }),
     ).rejects.toThrow(/retained event data is unavailable/);
   });
-  it("rejects a malformed full-key NFT before admitting it as an event", async () => {
-    const fixture = await historyDepositSnapshot(false);
-    const scope = fixture.snapshot.scopes.find(
-      (entry) => entry.role === "deposit_event",
-    )!;
-    const order = Data.from(
-      scope.utxos[0]!.datumCbor!,
-      SDKUsers.EventHistoryNode,
-    );
-    const invalid = appendHistoryOutput(
-      seed,
-      "deposit_event",
-      Data.to(order, SDKUsers.EventHistoryNode),
-      "a5".repeat(32),
-      { lovelace: 25_000_000n, [fixture.policy + "00".repeat(32)]: 1n },
-    ).snapshot;
-    await expect(capture(invalid)).rejects.toThrow(/complete key/);
+  it.each([
+    ["overlapping gap", "no unique authenticated witness"],
+    ["wrong NFT key", "complete key"],
+  ] as const)("refuses an invalid Order (%s)", async (fault, reason) => {
+    const { snapshot } = await historyDepositSnapshot(false, "deposit", fault);
+    await expect(capture(snapshot)).rejects.toThrow(reason);
   });
 });

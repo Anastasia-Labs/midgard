@@ -17,6 +17,7 @@ import {
 import type { CanonicalBlockEvidence } from "../evidence/canonical-block-evidence.js";
 import { type Ledger, ledgerProof } from "../ledger-store/index.js";
 import { transactionHasNonCanonicalMintItem } from "../mint-item-non-canonical/replay.js";
+import { transactionsForDiagnosis } from "../transaction-diagnosis.js";
 import { keyValuePhasProof } from "../transition-trace/phas.js";
 import {
   buildEventToStepMembershipProof,
@@ -271,13 +272,10 @@ export const detectValueConservationFaults = async ({
   readonly predecessor?: Ledger;
 }) => {
   const candidates: { forced: boolean; index: number }[] = [];
-  for (const forced of [false, true]) {
-    const count = forced
-      ? block.reconstruction.forcedTransactions.length
-      : block.reconstruction.transactions.length;
-    for (let index = 0; index < count; index++)
-      candidates.push({ forced, index });
-  }
+  for (const [index] of transactionsForDiagnosis(block))
+    candidates.push({ forced: false, index });
+  for (const index of block.reconstruction.forcedTransactions.keys())
+    candidates.push({ forced: true, index });
   return collectReplayFindings(candidates, async ({ forced, index }) => {
     const artifact = await prepareValueConservationArtifact({
       block,

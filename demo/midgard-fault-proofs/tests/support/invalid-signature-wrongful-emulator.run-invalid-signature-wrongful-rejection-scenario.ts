@@ -31,6 +31,7 @@ import {
 } from "../../src/transition-trace/phas.js";
 import { buildCatalogueDeploymentInfo } from "./emulator/catalogue.js";
 import { alignUnixTimeToEmulatorSlotBoundary } from "./emulator/emulator-context.js";
+import { expectOnchainRefusal } from "./emulator/expect-onchain-refusal.js";
 import { makeFaultProofEmulatorHarness } from "./emulator/harness.js";
 import { captureEmulatorSubmission } from "./emulator/measurement.js";
 import { publishRemovalReferenceScripts } from "./emulator/reference-scripts.publish-fault-proof-witness-reference-scripts.js";
@@ -57,6 +58,7 @@ export const runInvalidSignatureWrongfulRejectionScenario = async (scenario: {
   decoyWitnessCount: number;
   accused: "honest" | "invalid";
   rejectedIndex: bigint | null;
+  accepted?: boolean;
   deepMembership?: boolean;
 }) => {
   const { decoyWitnessCount, accused, rejectedIndex } = scenario;
@@ -114,6 +116,12 @@ export const runInvalidSignatureWrongfulRejectionScenario = async (scenario: {
   );
   const transactionId = computeMidgardNativeTxId(invalid).toString("hex");
   const source = deriveMidgardForcedTxProofSource(invalid);
+  const witnessIndex = rejectedIndex ?? signedSubject.badAddrTxWitIndex;
+  const rejectionReason = scenario.accepted
+    ? null
+    : {
+        AddressWitnessSignatureInvalid: { witness_index: witnessIndex },
+      };
   const leaf = {
     tx_id: transactionId,
     submitted_source: {
@@ -122,15 +130,10 @@ export const runInvalidSignatureWrongfulRejectionScenario = async (scenario: {
       field_preimage_lengths_cbor:
         source.fieldPreimageLengthsCbor.toString("hex"),
     },
-    verdict: {
-      ForcedTxInvalid: {
-        reason: {
-          AddressWitnessSignatureInvalid: {
-            witness_index: rejectedIndex ?? signedSubject.badAddrTxWitIndex,
-          },
-        },
-      },
-    },
+    verdict:
+      rejectionReason === null
+        ? "ForcedTxValid"
+        : { ForcedTxInvalid: { reason: rejectionReason } },
   } as const;
   const key = base.eventKey.ForcedTransactionEventKey.tx_order_id;
   const keyBytes = Buffer.from(Data.to(key, OutputReference), "hex");
@@ -193,13 +196,9 @@ export const runInvalidSignatureWrongfulRejectionScenario = async (scenario: {
     subject: forcedVerdictSubject({
       transactionId,
       sourceKey: key,
-      rejectionReason: {
-        AddressWitnessSignatureInvalid: {
-          witness_index: rejectedIndex ?? signedSubject.badAddrTxWitIndex,
-        },
-      },
+      rejectionReason,
     }),
-    witnessIndex: rejectedIndex ?? signedSubject.badAddrTxWitIndex,
+    witnessIndex,
     witnessSetHash: invalid.compact.transactionWitnessSetHash.toString("hex"),
     witnessSet: signedSubject.witnessSetCompact,
     addressWitnesses: signedSubject.addrTxWits,
@@ -219,7 +218,9 @@ export const runInvalidSignatureWrongfulRejectionScenario = async (scenario: {
       signedSubject.nativeTx,
     ).toString("hex"),
   };
-  if (accused === "honest")
+  const contradiction =
+    rejectionReason === null ? accused === "invalid" : accused === "honest";
+  if (contradiction)
     expect(
       (
         await admitInvalidSignatureForcedArtifact(
@@ -297,6 +298,10 @@ export const runInvalidSignatureWrongfulRejectionScenario = async (scenario: {
       }),
     ).rejects.toThrow();
   }
+  const deploymentInfo = buildRemovalDeploymentInfo(
+    harness.contracts,
+    catalogue,
+  );
   const captures: Awaited<ReturnType<typeof captureEmulatorSubmission>>[] = [];
   const initialize = async () => {
     const c = await captureEmulatorSubmission(harness.emulator, () =>
@@ -304,10 +309,7 @@ export const runInvalidSignatureWrongfulRejectionScenario = async (scenario: {
         lucid: harness.proverLucid,
         witnessReferenceScripts: harness.witnessReferenceScripts,
         blueprint: harness.realBlueprint,
-        deploymentInfo: buildRemovalDeploymentInfo(
-          harness.contracts,
-          catalogue,
-        ),
+        deploymentInfo,
         network,
         signer: harness.proverSigner,
         fraudCategory: "invalidSignature",
@@ -406,43 +408,34 @@ export const runInvalidSignatureWrongfulRejectionScenario = async (scenario: {
       ).rejects.toThrow();
   }
   const terminalOutRef = await bind(initialOutRef);
-  if (accused === "invalid") {
-    await expect(
-      submitRawInvalidSignatureStep02({
-        harness,
-        deploymentInfo: buildRemovalDeploymentInfo(
-          harness.contracts,
-          catalogue,
-        ),
-        threadOutRef: terminalOutRef,
-        subject: {
-          ...signedSubject,
-          nativeTxCompactCbor: evidence.nativeTxCompactCbor,
-        },
-        referenceScriptUtxo: references[1],
-      }),
-    ).rejects.toThrow();
+  const terminal = {
+    harness,
+    deploymentInfo,
+    threadOutRef: terminalOutRef,
+    subject: {
+      ...signedSubject,
+      nativeTxCompactCbor: evidence.nativeTxCompactCbor,
+    },
+    referenceScriptUtxo: references[1],
+  };
+  if (!contradiction) {
+    await expectOnchainRefusal(
+      () => submitRawInvalidSignatureStep02(terminal),
+      {
+        refusedBy: "fraud_proofs/invalid_signature/step_02",
+        check: /^Validator returned false$/u,
+      },
+    );
     await cancel(terminalOutRef, 1);
     return;
   }
-  if (decoyWitnessCount === 0) {
+  if (decoyWitnessCount === 0)
     await expect(
       submitRawInvalidSignatureStep02({
-        harness,
-        deploymentInfo: buildRemovalDeploymentInfo(
-          harness.contracts,
-          catalogue,
-        ),
-        threadOutRef: terminalOutRef,
-        subject: {
-          ...signedSubject,
-          nativeTxCompactCbor: evidence.nativeTxCompactCbor,
-        },
-        referenceScriptUtxo: references[1],
+        ...terminal,
         badAddrTxWitIndex: evidence.witnessIndex + 1n,
       }),
     ).rejects.toThrow();
-  }
   const opening = planFaultProofFieldOpening({
     anchorSourceKind: 1n,
     fieldIndex: 7,
@@ -500,7 +493,7 @@ export const runInvalidSignatureWrongfulRejectionScenario = async (scenario: {
     submitInvalidSignatureStep02({
       lucid: harness.proverLucid,
       blueprint: harness.realBlueprint,
-      deploymentInfo: buildRemovalDeploymentInfo(harness.contracts, catalogue),
+      deploymentInfo,
       network,
       signer: harness.proverSigner,
       threadOutRef: terminalOutRef,

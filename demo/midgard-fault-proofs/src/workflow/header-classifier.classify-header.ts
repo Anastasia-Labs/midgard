@@ -51,8 +51,8 @@ import {
 } from "./replay-requirements.js";
 
 /**
- * One authenticated header and one public DA opening. A complete ordinary
- * verdict or the ordered catalogue decides the block. The result is usable as a
+ * One authenticated header and one public DA opening. Strict native replay
+ * or the ordered catalogue decides the block. The result is usable as a
  * new runnable job authority only while its module-private admission survives;
  * its full value and digest may be persisted for journal-authorized recovery.
  */
@@ -210,7 +210,7 @@ export const classifyHeader = async ({
     l1Events: transitionTraceEvents,
     minimumConfirmationDepth: authority.confirmationDepth,
   });
-  if (structural !== undefined && structural !== "clean") return structural;
+  if (structural && "decision" in structural) return structural;
   let admittedReplayContext = replayContext;
   const predecessorRequired =
     routed.evidence.header.prevUtxosRoot !== EMPTY_MERKLE_TREE_ROOT &&
@@ -288,7 +288,7 @@ export const classifyHeader = async ({
     });
   }
   const replayDecision =
-    structural === "clean" &&
+    structural &&
     replayTarget &&
     predecessorLedgerAt &&
     admittedReplayContext?.predecessor
@@ -298,6 +298,8 @@ export const classifyHeader = async ({
           evidence: routed.evidence,
           context: admittedReplayContext,
           target: replayTarget,
+          referencesByEvent: structural.referencesByEvent,
+          l1: structural.l1,
           takeTransactionFields,
         })
       : await authority.replayer.replay(routed.evidence, admittedReplayContext);

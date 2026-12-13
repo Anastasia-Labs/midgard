@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 
-import type { SpendInputSignerMissingEvidence } from "./spend-input-signer-missing.js";
+import type { SignerResult } from "./spend-input-signer-missing.js";
 
 export const SPEND_INPUT_SIGNER_STAGES = [
   "none",
@@ -16,7 +16,7 @@ export const SPEND_INPUT_SIGNER_STAGES = [
 export type SpendInputSignerStage = (typeof SPEND_INPUT_SIGNER_STAGES)[number];
 
 export const spendInputSignerWorkflowEvidenceIdentity = (
-  evidence: SpendInputSignerMissingEvidence,
+  evidence: SignerResult,
 ): string =>
   createHash("sha256")
     .update(
@@ -44,3 +44,6 @@ export const spendInputSignerWorkflowEvidenceIdentity = (
       ),
     )
     .digest("hex");
+
+export const spendInputSignerDetectionId = (finding: SignerResult): string =>
+  `spend-input-signer-missing:${spendInputSignerWorkflowEvidenceIdentity(finding)}`;

@@ -22,7 +22,7 @@ import {
   WITHDRAWN_REFERENCE_INPUT_VIOLATION_ID,
 } from "@al-ft/midgard-sdk/fraud-proof";
 
-import { INVALID_SIGNATURE_WRONGFUL_REJECTION_VIOLATION_ID } from "../invalid-signature/wrongful-rejection.js";
+import { INVALID_SIGNATURE_WRONGFUL_REJECTION_VIOLATION_ID } from "../invalid-signature/forced.js";
 
 export const FRAUD_PROOF_CLASSIFICATION_SCHEMA_VERSION =
   "midgard-fraud-proof-classification-v1" as const;

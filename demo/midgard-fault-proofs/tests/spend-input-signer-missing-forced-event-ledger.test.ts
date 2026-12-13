@@ -1,11 +1,14 @@
 /**
- * A forced rejection for a missing spend signer is judged against the ledger
+ * A forced transaction is judged against the ledger
  * before its own event: an output an earlier forced transaction of the same
  * block created is resolvable, and an input no ledger holds names no fault
  * of this family.
  */
+import { PROOF_THREAD_DIRECTION_WRONGFUL_ACCEPTANCE } from "@al-ft/midgard-sdk/fraud-proof";
 import { describe, expect, it } from "vitest";
 
+import { prepareSpendInputSignerMissingRecoveryMaterial } from "../src/spend-input-signer-missing/authenticated-workflow.derive-spend-input-signer-missing-authenticated-source.js";
+import { completeCanonicalReplayPredecessorStoreLedger } from "../src/workflow/complete-replay.admit-complete-canonical-replay-predecessor.js";
 import { SPEND_INPUT_SIGNER_MISSING_COMPLETE_CANONICAL_REPLAY } from "../src/workflow/complete-replay.resolved-output-non-canonical-complete-canonical-replay.js";
 import { CHRONOLOGY_SEED_VALUE } from "./helpers/input-existence-chronology-seed.js";
 import {
@@ -43,6 +46,7 @@ const detected = async (chain: readonly ChainEvent[]) => {
   ]);
   return {
     block,
+    detections,
     found: detections.map(({ violationId, position }) => ({
       violationId,
       position,
@@ -50,7 +54,27 @@ const detected = async (chain: readonly ChainEvent[]) => {
   };
 };
 
-describe("spend-input-signer-missing forced rejections", () => {
+describe("spend-input-signer-missing forced transactions", () => {
+  it("proves an accepted forced spend only when its owner's signature is missing", async () => {
+    expect((await detected([CREATOR])).found).toEqual([]);
+    const { block, detections } = await detected([
+      { ...CREATOR, signed: false },
+    ]);
+    expect(detections).toHaveLength(1);
+    const { evidence, source } =
+      await prepareSpendInputSignerMissingRecoveryMaterial(
+        block.evidence,
+        detections[0]!.detectionId,
+        completeCanonicalReplayPredecessorStoreLedger(block),
+      );
+    expect(evidence.subject.rejection_reason).toBeNull();
+    expect(evidence.subject.direction).toBe(
+      PROOF_THREAD_DIRECTION_WRONGFUL_ACCEPTANCE,
+    );
+    expect(source.forcedMembership?.key).toEqual(block.order(0));
+    expect(source.forcedMembership?.value.verdict).toBe("ForcedTxValid");
+  });
+
   it("convicts a rejection whose input an earlier forced transaction created, when its owner signed", async () => {
     const created = createdBy(chainTransaction(CREATOR));
     const { block, found } = await detected([

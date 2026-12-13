@@ -17,6 +17,7 @@ import {
 } from "../evidence/claimed-coordinate.js";
 import { nativeScanFields } from "../evidence/scan-transaction.js";
 import { requireLinearFaultThreadUtxo } from "../linear-fault-family.js";
+import { transactionVerified } from "../transaction-diagnosis.js";
 import type { CanonicalViolationDetection } from "../workflow/classification.js";
 import {
   acceptedTransactionSubject,
@@ -43,6 +44,8 @@ export const detectTransactionOutputNonCanonicalCompleteReplay = (
 ): readonly CanonicalViolationDetection[] => {
   const accepted = evidence.transactions.flatMap(
     (transaction, transactionIndex) => {
+      if (transactionVerified(evidence.reconstruction, transaction.nodeTxId))
+        return [];
       const material = nativeScanFields(transaction);
       const transactionId = material.transactionId.toString("hex");
       if (transaction.nodeTxId !== transactionId) {

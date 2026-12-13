@@ -2,10 +2,6 @@ import { resolveFaultProofFieldPreimageCertificate } from "../field-opening.cert
 import { resolveFaultProofFieldCarriagePublications } from "../field-opening.publish-fault-proof-field-carriage.js";
 import { prepareInvalidSignatureForcedArtifact } from "../invalid-signature/artifact.js";
 import { buildInvalidSignatureStep01Forced } from "../invalid-signature/submit.js";
-import {
-  detectInvalidSignatureWrongfulRejections,
-  INVALID_SIGNATURE_WRONGFUL_REJECTION_VIOLATION_ID,
-} from "../invalid-signature/wrongful-rejection.js";
 import { buildRemoveFraudulentBlock } from "../remove-fraudulent-block.build-remove-fraudulent-block.js";
 import { resolveInvalidSignatureDeploymentContracts } from "../runtime.js";
 import { buildInit } from "../submit-init.submit-init.js";
@@ -121,22 +117,18 @@ export const createTransactionPort = (
 ): LinearFamilyTransactionPort<"invalidSignature"> => ({
   category: "invalidSignature",
   prepare: async ({ evidence, classification }) => {
-    if (
-      classification.selected.violationId ===
-      INVALID_SIGNATURE_WRONGFUL_REJECTION_VIOLATION_ID
-    ) {
-      const detected = detectInvalidSignatureWrongfulRejections({
-        block: evidence,
-      })[0];
+    if (classification.selected.frontier === "forced") {
       if (
         classification.category !== "invalidSignature" ||
-        classification.headerHash !== evidence.headerHash ||
-        detected?.detectionId !== classification.selected.detectionId
+        classification.headerHash !== evidence.headerHash
       )
         throw new Error(
           "invalid-signature forced classification changed authenticated evidence",
         );
-      return await prepareInvalidSignatureForcedArtifact({ block: evidence });
+      return await prepareInvalidSignatureForcedArtifact({
+        block: evidence,
+        selected: classification.selected,
+      });
     }
     return await prepareInvalidSignatureArtifact({ evidence, classification });
   },

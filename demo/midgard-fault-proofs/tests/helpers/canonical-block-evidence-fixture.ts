@@ -205,6 +205,7 @@ export const countedEntriesRoot = async (
 
 export const buildCanonicalBlockFixture = async ({
   transactions,
+  l1,
   utxos = [],
   startTime = 10n,
   endTime = 20n,
@@ -219,6 +220,11 @@ export const buildCanonicalBlockFixture = async ({
     buildCanonicalMidgardLedgerEntryOutputMaterial(entry).descriptorCbor,
 }: {
   readonly transactions: readonly FixtureTransaction[];
+  /** Mixed blocks use the supplied transition order for all event indices. */
+  readonly l1?: Pick<
+    DaBlock,
+    "deposits" | "withdrawals" | "forcedTransactions"
+  >;
   readonly utxos?: readonly Readonly<{
     key: Uint8Array;
     value: Uint8Array;
@@ -247,19 +253,21 @@ export const buildCanonicalBlockFixture = async ({
   const transactionLeaves: DaBlockEntry[] = blockTransactions.map(
     ({ id, tx }) => [id, daBlockTransactionLeaf(tx)],
   );
-  const eventToStepEntries: DaBlockEntry[] = transactions.map((tx, index) => [
-    encodeData(
-      { L2TransactionEventKey: { tx_id: tx.txId } } satisfies SDK.EventKey,
-      SDK.EventKeySchema,
-    ).toString("hex"),
-    encodeData(
-      {
+  const events = l1
+    ? transitionSteps
+    : transactions.map((tx, index) => ({
+        event_key: { L2TransactionEventKey: { tx_id: tx.txId } },
         step_index: BigInt(index),
-        phase: "L2Transaction",
-      } satisfies SDK.EventToStepValue,
-      SDK.EventToStepValueSchema,
-    ).toString("hex"),
-  ]);
+        phase: "L2Transaction" as const,
+      }));
+  const eventToStepEntries: DaBlockEntry[] = events.map(
+    ({ event_key, step_index, phase }) => [
+      encodeData(event_key, SDK.EventKeySchema).toString("hex"),
+      encodeData({ step_index, phase }, SDK.EventToStepValueSchema).toString(
+        "hex",
+      ),
+    ],
+  );
   const payloadSourceTransactionsRoot = await buildCountedRoot(
     SDK.ROOT_DOMAINS.transactionsV1,
     bufferEntries(transactionLeaves),
@@ -273,13 +281,19 @@ export const buildCanonicalBlockFixture = async ({
           ),
         )
       : payloadSourceTransactionsRoot;
-  const emptyRoot = async (domain: SDK.RootDomain) =>
-    await buildCountedRoot(domain, []);
-  const withdrawalsRoot = await emptyRoot(SDK.ROOT_DOMAINS.withdrawals);
-  const forcedTransactionsRoot = await emptyRoot(
-    SDK.ROOT_DOMAINS.forcedTransactionsV1,
+  const { deposits = [], withdrawals = [], forcedTransactions = [] } = l1 ?? {};
+  const withdrawalsRoot = await countedEntriesRoot(
+    SDK.ROOT_DOMAINS.withdrawals,
+    withdrawals,
   );
-  const depositsRoot = await emptyRoot(SDK.ROOT_DOMAINS.deposits);
+  const forcedTransactionsRoot = await countedEntriesRoot(
+    SDK.ROOT_DOMAINS.forcedTransactionsV1,
+    forcedTransactions.map(({ key, value }) => [key, value]),
+  );
+  const depositsRoot = await countedEntriesRoot(
+    SDK.ROOT_DOMAINS.deposits,
+    deposits,
+  );
   const transitionTraceEntries: DaBlockEntry[] = transitionSteps.map((step) => [
     encodeData(step.step_index, Data.Integer()).toString("hex"),
     encodeData(step, SDK.TransitionStepSchema).toString("hex"),
@@ -300,11 +314,16 @@ export const buildCanonicalBlockFixture = async ({
   );
 
   const counts = {
-    withdrawalCount: 0n,
-    forcedTransactionCount: 0n,
+    withdrawalCount: BigInt(withdrawals.length),
+    forcedTransactionCount: BigInt(forcedTransactions.length),
     l2TransactionCount: BigInt(transactions.length),
-    depositCount: 0n,
-    totalEventCount: BigInt(transactions.length),
+    depositCount: BigInt(deposits.length),
+    totalEventCount: BigInt(
+      transactions.length +
+        withdrawals.length +
+        forcedTransactions.length +
+        deposits.length,
+    ),
     transitionStepCount: BigInt(transitionSteps.length),
   };
 
@@ -313,10 +332,10 @@ export const buildCanonicalBlockFixture = async ({
   const header: SDK.Header = {
     prevUtxosRoot,
     utxosRoot: utxosRoot.root,
-    withdrawalsRoot: withdrawalsRoot.root,
-    forcedTransactionsRoot: forcedTransactionsRoot.root,
+    withdrawalsRoot,
+    forcedTransactionsRoot,
     transactionsRoot: transactionsRoot.root,
-    depositsRoot: depositsRoot.root,
+    depositsRoot,
     transitionTraceRoot: transitionTraceRoot.root,
     eventToStepRoot: eventToStepRoot.root,
     ...counts,
@@ -337,6 +356,7 @@ export const buildCanonicalBlockFixture = async ({
   const headerHash = await Effect.runPromise(SDK.hashBlockHeader(header));
   const block: DaBlock = {
     header,
+    ...l1,
     transactions: blockTransactions,
     transitionTrace: sortEntries(transitionTraceEntries),
     eventToStep: sortEntries(eventToStepEntries),

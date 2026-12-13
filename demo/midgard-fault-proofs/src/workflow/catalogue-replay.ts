@@ -11,12 +11,12 @@ import { catalogues } from "./catalogue-classification.js";
 import {
   type CompleteCanonicalReplayIsolation,
   createCompleteCanonicalReplayUnion,
+  createValidationTraceDisputeCompleteCanonicalReplay,
   MINT_AUTHORIZATION_COMPLETE_CANONICAL_REPLAY,
   MINT_ITEM_NON_CANONICAL_COMPLETE_CANONICAL_REPLAY,
   OBSERVER_ORDER_INVALID_COMPLETE_CANONICAL_REPLAY,
   REDEEMER_CANONICITY_COMPLETE_CANONICAL_REPLAY,
   TRANSITION_TRACE_COMPLETE_CANONICAL_REPLAY,
-  validationTraceReplayMember,
   VALUE_NOT_PRESERVED_COMPLETE_CANONICAL_REPLAY,
   WITHDRAWAL_MISTAG_COMPLETE_CANONICAL_REPLAY,
   WITHDRAWN_INPUT_COMPLETE_CANONICAL_REPLAY,
@@ -104,7 +104,6 @@ export const createCatalogueCompleteCanonicalReplay = (input: {
   const holds = createValidationTraceReplayHolds(
     input.onReplayStuck === undefined ? {} : { onStuck: input.onReplayStuck },
   );
-  const validation = validationTraceReplayMember(input.l1SlotConfig, holds);
   const members = [
     DOUBLE_SPEND_COMPLETE_CANONICAL_REPLAY,
     NON_EXISTENT_INPUT_COMPLETE_CANONICAL_REPLAY,
@@ -112,7 +111,9 @@ export const createCatalogueCompleteCanonicalReplay = (input: {
     INVALID_RANGE_COMPLETE_CANONICAL_REPLAY,
     TRANSITION_TRACE_COMPLETE_CANONICAL_REPLAY,
     ZERO_INPUT_COMPLETE_CANONICAL_REPLAY,
-    validation,
+    createValidationTraceDisputeCompleteCanonicalReplay(input.l1SlotConfig, {
+      holds,
+    }),
     DA_HASH_PREIMAGE_COMPLETE_CANONICAL_REPLAY,
     NO_REFERENCE_INPUT_COMPLETE_CANONICAL_REPLAY,
     REFERENCE_INPUT_NO_IDX_COMPLETE_CANONICAL_REPLAY,
@@ -174,20 +175,18 @@ export const createCatalogueCompleteCanonicalReplay = (input: {
     )
   )
     throw new Error("Catalogue replay omits or reorders an installed category");
-  const { hubOraclePolicyId, l1SlotConfig, isolation } = input;
+  const { hubOraclePolicyId, l1SlotConfig } = input;
   catalogues.set(replay, {
+    history: {
+      hubOraclePolicyId,
+      network: input.network,
+      minimumConfirmationDepth: input.minimumConfirmationDepth,
+      deposit: input.history.deposit,
+      withdrawal: input.history.withdrawal,
+    },
     holds,
     hubOraclePolicyId,
     l1SlotConfig,
-    afterUnavailable: (unavailable) =>
-      createCompleteCanonicalReplayUnion(
-        members.map((member) =>
-          member === validation
-            ? validationTraceReplayMember(l1SlotConfig, holds, unavailable)
-            : member,
-        ),
-        isolation,
-      ),
   });
   return replay;
 };

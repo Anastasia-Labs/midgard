@@ -29,6 +29,7 @@ import { claimedIndex } from "../evidence/claimed-coordinate.js";
 import { nativeScanFields } from "../evidence/scan-transaction.js";
 import { ledgerEntryLeaf } from "../ledger-at.js";
 import type { Ledger } from "../ledger-store/index.js";
+import { transactionVerified } from "../transaction-diagnosis.js";
 import { eventKeyFingerprint } from "../transition-trace/reconstruct.transition-trace-reconstruction.js";
 import {
   fail,
@@ -96,6 +97,7 @@ export const resolvedOutputReplayEvents = (
 ): readonly ResolvedOutputReplayEvent[] => {
   const events: ResolvedOutputReplayEvent[] = [];
   block.transactions.forEach((transaction) => {
+    if (transactionVerified(block.reconstruction, transaction.nodeTxId)) return;
     const material = nativeScanFields(transaction);
     const transactionId = material.transactionId.toString("hex");
     events.push({

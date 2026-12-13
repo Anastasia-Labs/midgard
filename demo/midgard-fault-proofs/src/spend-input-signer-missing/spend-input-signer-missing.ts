@@ -33,7 +33,7 @@ import type { CanonicalBlockEvidence } from "../evidence/canonical-block-evidenc
 import { claimedItem } from "../evidence/claimed-coordinate.js";
 import { nativeScanFields } from "../evidence/scan-transaction.js";
 import { ledgerEntryLeaf } from "../ledger-at.js";
-import type { Ledger } from "../ledger-store/index.js";
+import type { Ledger, LedgerRead } from "../ledger-store/index.js";
 import type { AuthenticatedPriorLedgerOutput } from "../resolved-output-non-canonical/resolved-output-non-canonical.js";
 import {
   type SignerWitnessScanEvidence,
@@ -41,6 +41,7 @@ import {
 } from "../signer-witness-scan/evidence.js";
 import { scanSignerWitnesses } from "../signer-witness-scan/signer-witness-scan.js";
 import { eventKeyFingerprint } from "../transition-trace/reconstruct.transition-trace-reconstruction.js";
+import { spendInputSignerDetectionId } from "./workflow.js";
 
 export const SPEND_INPUT_SIGNER_MISSING_CATEGORY =
   "spendInputSignerMissing" as const;
@@ -63,36 +64,35 @@ export type SpendInputSignerMissingFinding = Readonly<{
   inputIndex: bigint;
 }>;
 
-/**
- * Which physical route step 02 takes. Canonical validation consults the
- * signer frontier only for a resolved pub-key spend input at a position its
- * cursor visits (`input_signer_authorization`); a script credential is
- * authorized with no signer and a negative position or one past the field-0
- * count is never evaluated, so a forced rejection citing either is wrong
- * without any witness and step 02 writes the terminal verdict directly.
- */
+/** Step 02 only scans witnesses for in-range pub-key inputs. A script
+ * credential or an out-of-range coordinate directly refutes a forced
+ * rejection, since neither requires a signer. */
 export type SpendInputSignerMissingRoute =
   | "witness_scan"
   | "script_credential"
   | "coordinate_out_of_range";
 
-export type SpendInputSignerMissingEvidence = SpendInputSignerMissingFinding &
-  SignerWitnessScanEvidence &
-  Readonly<{
-    canonicalTransactionCborHex: string;
-    inputFieldPreimageHex: string;
-    /** The ledger root before the subject's own event, which the thread's
-     * pre-state step opens from the challenged header's transition trace. */
-    priorRoot: string;
-    route: SpendInputSignerMissingRoute;
-    /**
-     * Absent only when the coordinate is negative or past the field-0
-     * count.
-     */
-    resolved?: AuthenticatedPriorLedgerOutput;
-    inputCarriage: "Inline" | "RawUtxo" | "Certified";
-    witnessCarriage: "Inline" | "RawUtxo" | "Certified";
-  }>;
+type ResolvedOutput = Omit<
+  AuthenticatedPriorLedgerOutput,
+  "membershipProof" | "membershipProofCborHex"
+>;
+export type SpendInputSignerMissingEvidence =
+  SignerResult<AuthenticatedPriorLedgerOutput>;
+export type SignerResult<R extends ResolvedOutput = ResolvedOutput> =
+  SpendInputSignerMissingFinding &
+    SignerWitnessScanEvidence &
+    Readonly<{
+      canonicalTransactionCborHex: string;
+      inputFieldPreimageHex: string;
+      /** The ledger root before the subject's own event, which the thread's
+       * pre-state step opens from the challenged header's transition trace. */
+      priorRoot: string;
+      route: SpendInputSignerMissingRoute;
+      /** Absent only for an out-of-range coordinate. */
+      resolved?: R;
+      inputCarriage: "Inline" | "RawUtxo" | "Certified";
+      witnessCarriage: "Inline" | "RawUtxo" | "Certified";
+    }>;
 
 /** Narrows in-range evidence to the resolved prior-ledger output step 02 proves. */
 export const requireSpendInputSignerResolvedOutput = (
@@ -153,8 +153,20 @@ export const classifySpendInputSignerMissingFinding = ({
   nonNegativeIndex(inputIndex, "input coordinate");
 };
 
-const signerWitnesses = (preimage: Buffer) => {
-  const witnesses = decodeMidgardAddressWitnessFieldPreimage(preimage);
+const signerMaterial = (subject: VerdictSubject, bytes: Uint8Array) =>
+  subject.source_kind === 1n
+    ? deriveMidgardForcedTxFaultEvidenceMaterial(bytes)
+    : nativeScanFields(bytes);
+
+const signerWitnesses = (
+  subject: VerdictSubject,
+  material: ReturnType<typeof signerMaterial>,
+) => {
+  if (material.transactionId.toString("hex") !== subject.transaction_id)
+    return fail("transaction identity was substituted");
+  const witnessPreimage = material.fieldPreimages[7]!;
+  const witnesses = decodeMidgardAddressWitnessFieldPreimage(witnessPreimage);
+  // The aggregate field bound applies on every route.
   if (witnesses.length > SPEND_INPUT_SIGNER_MAX_WITNESSES)
     return fail("address-witness frontier exceeds the canonical maximum");
   return witnesses;
@@ -176,7 +188,7 @@ const spendSigner = (
   };
 };
 
-export const prepareSpendInputSignerMissingEvidence = ({
+const prepareEvidence = <R extends ResolvedOutput>({
   subject,
   inputIndex,
   canonicalTransactionCbor,
@@ -185,25 +197,17 @@ export const prepareSpendInputSignerMissingEvidence = ({
 }: SpendInputSignerMissingFinding & {
   readonly canonicalTransactionCbor: Uint8Array;
   /** Required for an in-range coordinate; absent for any other. */
-  readonly resolved?: AuthenticatedPriorLedgerOutput;
+  readonly resolved?: R;
   /** Defaults to `resolved.priorRoot`; required when `resolved` is absent. */
   readonly priorRoot?: string;
-}): SpendInputSignerMissingEvidence => {
+}): SignerResult<R> => {
   classifySpendInputSignerMissingFinding({ subject, inputIndex });
   if (priorRoot === undefined) return fail("prior-ledger root is required");
   if (resolved !== undefined && resolved.priorRoot !== priorRoot)
     return fail("resolved prior-ledger output names another root");
-  const material = (
-    subject.source_kind === 1n
-      ? deriveMidgardForcedTxFaultEvidenceMaterial
-      : nativeScanFields
-  )(canonicalTransactionCbor);
-  if (material.transactionId.toString("hex") !== subject.transaction_id)
-    return fail("transaction identity was substituted");
+  const material = signerMaterial(subject, canonicalTransactionCbor);
+  const witnesses = signerWitnesses(subject, material);
   const witnessPreimage = material.fieldPreimages[7]!;
-  // The aggregate field bound is this family's adjacent consensus bound on
-  // every route: a transaction past it is never a subject.
-  const witnesses = signerWitnesses(witnessPreimage);
   const common = {
     subject,
     inputIndex,
@@ -222,7 +226,7 @@ export const prepareSpendInputSignerMissingEvidence = ({
   } as const;
   const direct = (
     route: Exclude<SpendInputSignerMissingRoute, "witness_scan">,
-  ): SpendInputSignerMissingEvidence => {
+  ): SignerResult<R> => {
     // No signer is required, so no scan runs: the verdict step 02 writes is
     // `signer_required = False, signer_present = False` by construction.
     if (subject.direction !== PROOF_THREAD_DIRECTION_WRONGFUL_REJECTION)
@@ -273,7 +277,7 @@ export const prepareSpendInputSignerMissingEvidence = ({
   if (scan === undefined) {
     return direct("script_credential");
   }
-  const evidence: SpendInputSignerMissingEvidence = Object.freeze({
+  const evidence: SignerResult<R> = Object.freeze({
     ...common,
     route: "witness_scan",
     signerRequired: true,
@@ -285,6 +289,9 @@ export const prepareSpendInputSignerMissingEvidence = ({
   return evidence;
 };
 
+export const prepareSpendInputSignerMissingEvidence =
+  prepareEvidence<AuthenticatedPriorLedgerOutput>;
+
 /** One transaction event of the block with the spend coordinates the replay
  * inspects in it: every input of an accepted transaction, or the input a
  * forced rejection for this reason cites. */
@@ -295,13 +302,15 @@ export type SpendInputSignerReplayEvent = Readonly<{
   claimedInput?: bigint;
 }>;
 
-/** Every accepted transaction, and every forced leaf carrying exactly this
- * typed reason. */
+/** Only classification supplies verified normal transaction IDs. Proof
+ * preparation always opens the complete frontier, including forced claims. */
 export const spendInputSignerReplayEvents = (
   block: CanonicalBlockEvidence,
+  verified?: (txId: string) => boolean,
 ): readonly SpendInputSignerReplayEvent[] => {
   const events: SpendInputSignerReplayEvent[] = [];
   block.reconstruction.transactions.forEach(({ txId, fullTransactionCbor }) => {
+    if (verified?.(txId)) return;
     events.push({
       subject: acceptedVerdictSubject(txId),
       eventKey: { L2TransactionEventKey: { tx_id: txId } },
@@ -309,9 +318,13 @@ export const spendInputSignerReplayEvents = (
     });
   });
   block.reconstruction.forcedTransactions.forEach((transaction) => {
-    if (transaction.value.verdict === "ForcedTxValid") return;
-    const reason = transaction.value.verdict.ForcedTxInvalid.reason;
-    if (typeof reason === "string" || !("SpendInputSignerMissing" in reason))
+    const { verdict } = transaction.value;
+    const reason =
+      verdict === "ForcedTxValid" ? null : verdict.ForcedTxInvalid.reason;
+    if (
+      reason !== null &&
+      (typeof reason === "string" || !("SpendInputSignerMissing" in reason))
+    )
       return;
     events.push({
       subject: forcedVerdictSubject({
@@ -321,7 +334,9 @@ export const spendInputSignerReplayEvents = (
       }),
       eventKey: { ForcedTransactionEventKey: { tx_order_id: transaction.key } },
       transactionCbor: transaction.fullTransactionCbor,
-      claimedInput: reason.SpendInputSignerMissing.input_index,
+      ...(reason === null
+        ? {}
+        : { claimedInput: reason.SpendInputSignerMissing.input_index }),
     });
   });
   return Object.freeze(events);
@@ -349,34 +364,23 @@ const eventStep = (
   return step;
 };
 
-/**
- * The findings of one transaction event. Each spend input resolves against
- * the ledger before the event's own step, so an output an earlier event of
- * the block created resolves and one an earlier event spent does not. An
- * input that ledger lacks names no fault of this family, in either
- * direction: whether the transaction may spend it is the input-existence
- * family's question. A step the walk cannot apply is a replay prerequisite
- * at that step's event.
- */
-export const detectSpendInputSignerMissingEvent = async ({
-  block,
-  predecessor,
-  event,
-}: {
+type EventInput = {
   readonly block: CanonicalBlockEvidence;
   readonly predecessor: Ledger | undefined;
   readonly event: SpendInputSignerReplayEvent;
-}): Promise<readonly SpendInputSignerMissingEvidence[]> => {
+  readonly detectionId?: string;
+};
+/** Resolve each spend against its own step's pre-state. An absent input
+ * belongs to the input-existence family. An earlier step that cannot be
+ * applied remains a replay prerequisite. */
+const inspectEvent = async <T>(
+  { block, predecessor, event, detectionId }: EventInput,
+  select: (finding: SignerResult, entry: LedgerRead | undefined) => Promise<T>,
+): Promise<readonly T[]> => {
   const step = eventStep(block, event.eventKey);
-  const material = (
-    event.subject.source_kind === 1n
-      ? deriveMidgardForcedTxFaultEvidenceMaterial
-      : nativeScanFields
-  )(event.transactionCbor);
+  const material = signerMaterial(event.subject, event.transactionCbor);
   const items = decodeMidgardFieldPreimage(material.fieldPreimages[0]!);
-  if (material.transactionId.toString("hex") !== event.subject.transaction_id)
-    return fail("transaction identity was substituted");
-  const witnesses = signerWitnesses(material.fieldPreimages[7]!);
+  const witnesses = signerWitnesses(event.subject, material);
   const { claimedInput } = event;
   const selectedItem =
     claimedInput === undefined ? undefined : claimedItem(items, claimedInput);
@@ -397,17 +401,17 @@ export const detectSpendInputSignerMissingEvent = async ({
           );
           return ledger.read(keys);
         });
-  const detections: SpendInputSignerMissingEvidence[] = [];
+  const detections: T[] = [];
   const count = claimedInput === undefined ? items.length : 1;
   for (let i = 0; i < count; i++) {
     const inputIndex = claimedInput ?? BigInt(i);
     const selected = keys[i];
-    let resolved: AuthenticatedPriorLedgerOutput | undefined;
+    const entry =
+      selected === undefined ? undefined : read?.get(selected.toString("hex"));
+    let resolved: ResolvedOutput | undefined;
     if (selected !== undefined) {
-      const entry = read?.get(selected.toString("hex"));
-      const output = entry?.output;
-      if (output === undefined) continue;
-      // Membership witnesses are only needed for a contradictory verdict.
+      if (entry?.output === undefined) continue;
+      const { output } = entry;
       const scan = spendSigner(output, event.subject.transaction_id, witnesses);
       if (
         !signerWitnessVerdictCloses({
@@ -422,58 +426,67 @@ export const detectSpendInputSignerMissingEvent = async ({
         SPEND_INPUT_SIGNER_MISSING_CATEGORY,
       );
       const { txId, outputIndex } = decodeMidgardSpendInputItem(selected);
-      const membershipProofCborHex = (
-        await readingLedger(SPEND_INPUT_SIGNER_MISSING_CATEGORY, entry!.proof)
-      ).toString("hex");
       resolved = {
         priorRoot: step.pre_utxos_root,
         transactionId: Buffer.from(txId).toString("hex"),
         outputIndex,
         descriptorCborHex: descriptor.toString("hex"),
         outputCborHex: output.toString("hex"),
-        membershipProofCborHex,
-        membershipProof: Data.from(membershipProofCborHex, Proof),
       };
     }
-    detections.push(
-      prepareSpendInputSignerMissingEvidence({
-        subject: event.subject,
-        inputIndex,
-        canonicalTransactionCbor: event.transactionCbor,
-        ...(resolved === undefined ? {} : { resolved }),
-        priorRoot: step.pre_utxos_root,
-      }),
-    );
+    const finding = prepareEvidence({
+      subject: event.subject,
+      inputIndex,
+      canonicalTransactionCbor: event.transactionCbor,
+      ...(resolved === undefined ? {} : { resolved }),
+      priorRoot: step.pre_utxos_root,
+    });
+    if (
+      detectionId === undefined ||
+      spendInputSignerDetectionId(finding) === detectionId
+    )
+      detections.push(await select(finding, entry));
   }
   return detections;
 };
 
-/** Package-owned exhaustive route over every event of
- * `spendInputSignerReplayEvents`. `predecessor` is the classifier-admitted
- * ledger whose root is the challenged header's authenticated
- * `prevUtxosRoot`. */
-export const detectSpendInputSignerMissingCompleteReplay = async ({
-  block,
-  predecessor,
-}: {
-  readonly block: CanonicalBlockEvidence;
-  readonly predecessor: Ledger | undefined;
-}): Promise<readonly SpendInputSignerMissingEvidence[]> => {
+/** The workflow identity binds the descriptor, independently of its MPF path. */
+export const spendInputSignerFindings = (input: EventInput) =>
+  inspectEvent(input, async (finding) => finding);
+
+export const detectSpendInputSignerMissingEvent = (
+  input: EventInput,
+): Promise<readonly SpendInputSignerMissingEvidence[]> =>
+  inspectEvent(input, async ({ resolved, ...finding }, entry) => {
+    if (resolved === undefined) return Object.freeze(finding);
+    const proof = await readingLedger(
+      SPEND_INPUT_SIGNER_MISSING_CATEGORY,
+      entry!.proof,
+    );
+    const membershipProofCborHex = proof.toString("hex");
+    return Object.freeze({
+      ...finding,
+      resolved: {
+        ...resolved,
+        membershipProofCborHex,
+        membershipProof: Data.from(membershipProofCborHex, Proof),
+      },
+    });
+  });
+
+/** Open only the selected proof, or all proofs for an untargeted replay. */
+export const detectSpendInputSignerMissingCompleteReplay = async (
+  input: Omit<EventInput, "event">,
+): Promise<readonly SpendInputSignerMissingEvidence[]> => {
   const detections: SpendInputSignerMissingEvidence[] = [];
-  for (const event of spendInputSignerReplayEvents(block))
+  for (const event of spendInputSignerReplayEvents(input.block))
     detections.push(
-      ...(await detectSpendInputSignerMissingEvent({
-        block,
-        predecessor,
-        event,
-      })),
+      ...(await detectSpendInputSignerMissingEvent({ ...input, event })),
     );
   return Object.freeze(detections);
 };
 
-/** Production admission is intentionally singular: the authenticated header
- * decision identifies one concrete family invocation, never caller-selected
- * evidence from an otherwise valid block. */
+/** A decision must identify exactly one finding in the authenticated replay. */
 export const deriveSpendInputSignerMissingEvidenceFromCompleteReplay = async (
   input: Parameters<typeof detectSpendInputSignerMissingCompleteReplay>[0],
 ): Promise<SpendInputSignerMissingEvidence> => {

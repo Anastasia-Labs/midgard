@@ -9,7 +9,7 @@ import { executionNativeScriptInvalidReplay } from "../execution-native-script-i
 import { detectExecutionSourceScriptDecodingReplay } from "../execution-source-script-decoding/replay.js";
 import { detectFieldItemWidthIllegalCompleteReplay } from "../field-item-width-illegal/replay.js";
 import { detectFieldPreimageLengthCompleteReplay } from "../field-preimage-length-mismatch/evidence.js";
-import { detectInvalidSignatureWrongfulRejections } from "../invalid-signature/wrongful-rejection.js";
+import { detectInvalidSignatureForcedReplay } from "../invalid-signature/forced.js";
 import type { Ledger } from "../ledger-store/index.js";
 import { detectMinAdaForcedReplay } from "../min-ada/forced.js";
 import { detectMinFeeForcedReplay } from "../min-fee-forced.js";
@@ -31,10 +31,11 @@ import {
 import { scriptIntegrityHashMismatchReplay } from "../script-integrity-hash-mismatch/replay.js";
 import { detectScriptIntegrityHashMissingFromCanonicalEvidence } from "../script-integrity-hash-missing/replay.js";
 import {
-  detectSpendInputSignerMissingEvent,
+  spendInputSignerFindings,
   spendInputSignerReplayEvents,
 } from "../spend-input-signer-missing/spend-input-signer-missing.js";
-import { spendInputSignerWorkflowEvidenceIdentity } from "../spend-input-signer-missing/workflow.js";
+import { spendInputSignerDetectionId } from "../spend-input-signer-missing/workflow.js";
+import { transactionVerified } from "../transaction-diagnosis.js";
 import { detectTransactionOutputNonCanonicalCompleteReplay } from "../transaction-output-non-canonical/workflow.detect-transaction-output-non-canonical-complete-replay.js";
 import { unusedRedeemerReplay } from "../unused-redeemer/replay.js";
 import { unusedScriptWitnessReplay } from "../unused-script-witness/replay.js";
@@ -58,7 +59,7 @@ import {
   detectNativeScriptInvalid,
 } from "./complete-replay.detect-min-ada.js";
 import { type CompleteCanonicalReplay } from "./complete-replay.replay-context-identity.js";
-import { subjectOf, verdictDetectionSubject } from "./detection-subject.js";
+import { verdictDetectionSubject } from "./detection-subject.js";
 import {
   type FabricatedDepositEvidenceAuthority,
   requireFabricatedDepositEvidenceAuthority,
@@ -74,16 +75,7 @@ export const INVALID_SIGNATURE_COMPLETE_CANONICAL_REPLAY = completeReplayer(
   ["invalidSignature"],
   async (evidence) => [
     ...(await detectInvalidSignatures(evidence)),
-    ...detectInvalidSignatureWrongfulRejections({ block: evidence }).map(
-      (detection) => ({
-        ...subjectOf(detection),
-        detectionId: detection.detectionId,
-        headerHash: detection.headerHash,
-        violationId: detection.violationId,
-        position: detection.position,
-        diagnostic: `forced transaction ${detection.transactionId} has no invalid signature at its authenticated rejected coordinate`,
-      }),
-    ),
+    ...detectInvalidSignatureForcedReplay(evidence),
   ],
 );
 
@@ -400,17 +392,19 @@ export const SPEND_INPUT_SIGNER_MISSING_COMPLETE_CANONICAL_REPLAY =
       context,
     });
     return await collectReplayFindingBatches(
-      spendInputSignerReplayEvents(evidence),
+      spendInputSignerReplayEvents(evidence, (txId) =>
+        transactionVerified(evidence.reconstruction, txId),
+      ),
       async (event) =>
         (
-          await detectSpendInputSignerMissingEvent({
+          await spendInputSignerFindings({
             block: evidence,
             predecessor,
             event,
           })
         ).map((finding) => ({
           ...verdictDetectionSubject(finding.subject),
-          detectionId: `spend-input-signer-missing:${spendInputSignerWorkflowEvidenceIdentity(finding)}`,
+          detectionId: spendInputSignerDetectionId(finding),
           headerHash: evidence.headerHash,
           violationId: "spend-input-signer-missing",
           position: verdictSubjectReplayPosition(evidence, finding.subject),

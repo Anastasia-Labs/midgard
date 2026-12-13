@@ -5,6 +5,31 @@ import * as SDKUsers from "@al-ft/midgard-sdk/users";
 import { credentialToAddress, Data, type UTxO } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 
+export const inlineHistoryOrder = async (
+  payload: SDKUsers.EventHistoryPayload,
+  inclusionTime: bigint,
+) => {
+  const event =
+    "DepositPayload" in payload
+      ? payload.DepositPayload.event
+      : payload.WithdrawalPayload.event;
+  const key = await Effect.runPromise(SDKUsers.eventHistoryKey(event.id));
+  const facts: SDKUsers.EventHistoryFacts = {
+    event_id: event.id,
+    inclusion_time: inclusionTime,
+    location: { Inline: { payload } },
+    structural_lovelace: "DepositPayload" in payload ? 2_000_000n : 0n,
+    structural_refund_key: "44".repeat(28),
+  };
+  const node: SDKUsers.EventHistoryNode = {
+    position: { Key: [key] },
+    next: null,
+    protected_until: 0n,
+    payload: { Order: { facts } },
+  };
+  return { key, facts, datum: Data.to(node, SDKUsers.EventHistoryNode) };
+};
+
 export const historyWitnessFixture = async (
   payload: SDKUsers.EventHistoryPayload,
   inclusionTime: bigint,
@@ -42,33 +67,13 @@ export const historyWitnessFixture = async (
     fee_accounts: policy,
     fee_accounts_addr: addr,
   };
-  const event =
-    "DepositPayload" in payload
-      ? payload.DepositPayload.event
-      : payload.WithdrawalPayload.event;
-  const key = await Effect.runPromise(SDKUsers.eventHistoryKey(event.id));
-  const node: SDKUsers.EventHistoryNode = {
-    position: { Key: [key] },
-    next: null,
-    protected_until: 0n,
-    payload: {
-      Order: {
-        facts: {
-          event_id: event.id,
-          inclusion_time: inclusionTime,
-          location: { Inline: { payload } },
-          structural_lovelace: "DepositPayload" in payload ? 2_000_000n : 0n,
-          structural_refund_key: "44".repeat(28),
-        },
-      },
-    },
-  };
+  const { key, datum } = await inlineHistoryOrder(payload, inclusionTime);
   const anchor: UTxO = {
     txHash: "a2".repeat(32),
     outputIndex: 0,
     address: credentialToAddress("Preview", { type: "Script", hash: policy }),
     assets: { lovelace: 5_000_000n, [policy + key]: 1n },
-    datum: Data.to(node, SDKUsers.EventHistoryNode),
+    datum,
   };
   const hubOracleUtxo: UTxO = {
     txHash: "a3".repeat(32),
