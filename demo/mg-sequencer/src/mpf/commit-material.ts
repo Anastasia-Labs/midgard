@@ -10,7 +10,7 @@ import type { MidgardNativeTxFull } from "@al-ft/midgard-core/codec";
 import { computeMidgardNativeTxFullHashFromCanonicalCbor } from "@al-ft/midgard-core/codec";
 import { encodeValidatedTransactionRootValue } from "@al-ft/midgard-sdk/core";
 import { LedgerColumns } from "@al-ft/midgard-validation/ledger";
-import { buildCanonicalMidgardLedgerEntryOutputMaterial } from "@al-ft/midgard-validation/ledger-output-descriptor";
+import { createCanonicalMidgardLedgerDescriptorResolver } from "@al-ft/midgard-validation/ledger-output-descriptor";
 import type { PhaseAValidatedTx } from "@al-ft/midgard-validation/types";
 
 import type { AdmittedTxValidationCert } from "./admission-validation-cert.js";
@@ -28,6 +28,10 @@ export type CommitMaterial = {
   readonly leaves: readonly Buffer[];
 };
 
+// One bounded resolver per submit worker. Only the output index and exact
+// output bytes determine a leaf, independent of its transaction or ledger.
+const outputDescriptor = createCanonicalMidgardLedgerDescriptorResolver();
+
 /**
  * The material of a transaction that passed Phase A as `candidate`; `nativeTx`
  * is the canonical decode of its bytes that passed the consensus check.
@@ -38,12 +42,11 @@ export const deriveCommitMaterial = (
 ): CommitMaterial => ({
   rootValue: encodeValidatedTransactionRootValue(nativeTx),
   candidate: encodeCheckedCandidate(candidate),
-  leaves: candidate.graph.produced.map(
-    (row) =>
-      buildCanonicalMidgardLedgerEntryOutputMaterial({
-        outRef: row[LedgerColumns.OUTREF],
-        outputCbor: row[LedgerColumns.OUTPUT],
-      }).descriptorCbor,
+  leaves: candidate.graph.produced.map((row) =>
+    outputDescriptor({
+      outRef: row[LedgerColumns.OUTREF],
+      outputCbor: row[LedgerColumns.OUTPUT],
+    }),
   ),
 });
 

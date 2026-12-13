@@ -8,6 +8,7 @@ import { ledgerEd25519SignatureReady } from "@al-ft/midgard-core";
 import { encodeMidgardTxOutput } from "@al-ft/midgard-core/codec";
 import { MIDGARD_CONSENSUS_LIMITS } from "@al-ft/midgard-core/consensus-profile";
 import { NAMED_NETWORK_L1_SLOT_CONFIGS } from "@al-ft/midgard-core/l1-slot-config";
+import { buildCanonicalMidgardLedgerOutputMaterial } from "@al-ft/midgard-validation/ledger-output-descriptor";
 import { MidgardRedeemerTag } from "@al-ft/midgard-validation/midgard-redeemers";
 import { validatePhaseASingle } from "@al-ft/midgard-validation/phase-a";
 import type { PhaseAValidatedTx } from "@al-ft/midgard-validation/types";
@@ -230,10 +231,18 @@ describe("a checked tx's Phase A candidate", () => {
       Object.values(corpus).map((fixture) => fixture.txId.toString("hex")),
     );
     taken.forEach((tx, index) => {
-      expect(candidateOf(tx)).toStrictEqual(phaseAOf(tx, txs[index]!));
-      // The root value taken from the checked decode is the one its bytes give.
-      expect(decodeCommitMaterial(tx.material).rootValue).toEqual(
-        encodeTransactionRootValue(txs[index]!),
+      const expected = phaseAOf(tx, txs[index]!);
+      expect(candidateOf(tx)).toStrictEqual(expected);
+      const { rootValue, leaves } = decodeCommitMaterial(tx.material);
+      expect(rootValue).toEqual(encodeTransactionRootValue(txs[index]!));
+      expect(leaves).toStrictEqual(
+        expected.graph.produced.map(
+          ({ output }, outputIndex) =>
+            buildCanonicalMidgardLedgerOutputMaterial({
+              outputIndex,
+              outputCbor: output,
+            }).descriptorCbor,
+        ),
       );
     });
   });

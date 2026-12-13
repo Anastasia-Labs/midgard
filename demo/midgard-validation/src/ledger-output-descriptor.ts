@@ -301,7 +301,7 @@ export const buildCanonicalMidgardLedgerEntryOutputMaterial = ({
 const MAX_CACHED_OUTPUTS = 1_024;
 const MAX_CACHED_OUTPUT_BYTES = 256;
 
-/** Reuse pure descriptor construction within one reconstruction or replay batch. */
+/** Reuse descriptor work across outputs in a replay batch or submit worker. */
 export const createCanonicalMidgardLedgerDescriptorResolver = () => {
   const descriptors = new Map<string, Buffer>();
   const shared: SharedSummaries = new Map();
