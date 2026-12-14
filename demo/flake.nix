@@ -94,7 +94,7 @@
           inherit pkgs nodejs pnpm l1NodeTransport architectureGOwner;
           # The digest of the packages pnpm-lock.yaml names; a lockfile change
           # prints the new one.
-          pnpmDepsHash = "sha256-oPEhnAr5M8k7t1H/GrKVnZShwounzB4+fZ68cGxMqjQ=";
+          pnpmDepsHash = "sha256-naWdzS5Ud7FsXx52AEa2R3OFZKLx+9VYb5eSA1C19mw=";
           # Flakes copy only tracked files, so dist/ and node_modules/ stay out.
           src = lib.fileset.toSource {
             root = ./.;
