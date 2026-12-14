@@ -2,6 +2,10 @@ import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 
+import {
+  availabilityResponseGeometry,
+  DA_AVAILABILITY_RESPONSE_GEOMETRY_MEASUREMENT_CANDIDATE,
+} from "@al-ft/midgard-sdk/da";
 import { vi } from "vitest";
 
 const state = vi.hoisted(() => ({
@@ -27,6 +31,11 @@ vi.mock("./live-context.js", async (original) => ({
     runDirectory: state.runDirectory,
     deployment: {
       manifest: {
+        availabilityChallenge: {
+          responseGeometry: availabilityResponseGeometry(
+            DA_AVAILABILITY_RESPONSE_GEOMETRY_MEASUREMENT_CANDIDATE,
+          ),
+        },
         contracts: { hubOracleMint: { scriptHash: "ab".repeat(28) } },
         hubOracleOneShot: {},
         l1Origin: { slot: 7, blockHash: "34" },

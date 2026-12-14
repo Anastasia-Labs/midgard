@@ -198,6 +198,10 @@
         {
           "kind": "native",
           "package": "@al-ft/midgard-mpf-native"
+        },
+        {
+          "kind": "native",
+          "package": "@al-ft/midgard-validation"
         }
       ],
       "environment": {

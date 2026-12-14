@@ -792,10 +792,12 @@ jobs:
           traced-blueprints: ${{ steps.traced.outputs.run == 'true' }}
       - name: Install the native test toolchain
         run: rustup toolchain install 1.94.1 --profile minimal
-      - name: Cache the native test dependency
+      - name: Cache native MPF and validation builds
         uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
         with:
-          workspaces: demo/midgard-mpf-native/native
+          workspaces: |
+            demo/midgard-mpf-native/native
+            demo/midgard-validation/native/uplc-evaluator
       # The test run records each file's seconds (durationShards in
       # midgard-test-support); `test-durations` merges the shards' records into
       # the refreshed shard table. Step-scoped so the traced-refusal rerun below
@@ -1222,11 +1224,12 @@ jobs:
           blueprint: "true"
           interactive-blueprint: "true"
           prebuild: lucid-midgard midgard-core midgard-mpf-native midgard-sdk midgard-da midgard-validation midgard-fault-proofs midgard-replica mg-challenger
-      # The suite's global setup builds the native MPF owner binary.
-      - name: Cache the native MPF cargo build
+      - name: Cache native MPF and validation builds
         uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
         with:
-          workspaces: demo/midgard-mpf-native/native
+          workspaces: |
+            demo/midgard-mpf-native/native
+            demo/midgard-validation/native/uplc-evaluator
       - name: Build Midgard node
         run: pnpm --dir demo/mg-sequencer run build
       # The test run records each file's seconds (durationShards in
