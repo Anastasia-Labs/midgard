@@ -10,6 +10,7 @@ import { Data } from "@lucid-evolution/lucid";
 import type { CanonicalBlockEvidence } from "../evidence/canonical-block-evidence.js";
 import { proofSteps } from "../mpf-proof-steps.js";
 import { commitCountedRoot } from "../transition-trace/phas.js";
+import { eventKeyFingerprint } from "../transition-trace/reconstruct.transition-trace-reconstruction.js";
 import { buildForcedTransactionLeafMembershipProof } from "../transition-trace/witnesses.build-source-membership-proof.js";
 import type { CanonicalViolationDetection } from "../workflow/classification.js";
 import {
@@ -17,8 +18,8 @@ import {
   type WorkflowJsonObject,
 } from "../workflow/identity.js";
 import {
-  detectInvalidSignatureForcedReplay,
   invalidSignatureEvidenceFromForcedSource,
+  invalidSignatureForcedIdentity,
 } from "./forced.js";
 
 export const INVALID_SIGNATURE_FORCED_ARTIFACT =
@@ -114,22 +115,23 @@ export const prepareInvalidSignatureForcedArtifact = async ({
   block: CanonicalBlockEvidence;
   selected: CanonicalViolationDetection;
 }>): Promise<InvalidSignatureForcedArtifact> => {
-  const finding = detectInvalidSignatureForcedReplay(block).find(
-    (item) => item.detectionId === selected.detectionId,
-  );
-  if (
-    finding === undefined ||
-    finding.violationId !== selected.violationId ||
-    finding.position !== selected.position
-  )
-    throw new Error(
-      "invalid-signature forced classification changed authenticated evidence",
-    );
   const forced =
-    block.reconstruction.forcedTransactions[Number(finding.position)]!;
+    block.reconstruction.forcedTransactions[Number(selected.position)];
+  if (
+    forced === undefined ||
+    selected.frontier !== "forced" ||
+    selected.headerHash !== block.headerHash
+  )
+    throw new Error("invalid-signature forced classification changed source");
+  const eventKey = { ForcedTransactionEventKey: { tx_order_id: forced.key } };
+  if (
+    selected.subjectEventKeyCbors.length !== 1 ||
+    selected.subjectEventKeyCbors[0] !== eventKeyFingerprint(eventKey)
+  )
+    throw new Error("invalid-signature forced classification changed order");
   const membership = await buildForcedTransactionLeafMembershipProof({
     reconstruction: block.reconstruction,
-    eventKey: { ForcedTransactionEventKey: { tx_order_id: forced.key } },
+    eventKey,
   });
   const artifact = normalizeWorkflowJson({
     schemaVersion: INVALID_SIGNATURE_FORCED_ARTIFACT,
@@ -142,6 +144,14 @@ export const prepareInvalidSignatureForcedArtifact = async ({
       "hex",
     ),
   }) as InvalidSignatureForcedArtifact;
-  await admitInvalidSignatureForcedArtifact(artifact);
+  const { evidence } = await admitInvalidSignatureForcedArtifact(artifact);
+  const identity = invalidSignatureForcedIdentity(evidence, selected.position);
+  if (
+    identity.violationId !== selected.violationId ||
+    identity.detectionId !== selected.detectionId
+  )
+    throw new Error(
+      "invalid-signature forced classification changed authenticated evidence",
+    );
   return artifact;
 };

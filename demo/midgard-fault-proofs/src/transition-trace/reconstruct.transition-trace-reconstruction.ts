@@ -102,6 +102,7 @@ export type TransitionTraceReconstruction = {
     SDK.OutputReference,
     SDK.DepositInfo
   >[];
+  /** Dense and in step order. Each key equals its array index. */
   readonly transitionTrace: readonly DecodedRootEntry<
     bigint,
     SDK.TransitionStep
@@ -112,10 +113,6 @@ export type TransitionTraceReconstruction = {
   >[];
   readonly sourceEvents: readonly SourceEventRecord[];
   readonly sourceEventsByFingerprint: ReadonlyMap<string, SourceEventRecord>;
-  readonly traceByStepIndex: ReadonlyMap<
-    bigint,
-    DecodedRootEntry<bigint, SDK.TransitionStep>
-  >;
   readonly eventToStepByFingerprint: ReadonlyMap<
     string,
     DecodedRootEntry<SDK.EventKey, SDK.EventToStepValue>

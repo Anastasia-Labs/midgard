@@ -159,7 +159,7 @@ export const buildValidForcedTransactionTransitionWitness = async ({
   };
 };
 
-export type OmittedDueL1EventEvidence =
+export type L1EventTimingEvidence =
   | {
       readonly kind: "deposit";
       readonly depositId: SDKCore.OutputReference;
@@ -176,8 +176,8 @@ export type OmittedDueL1EventEvidence =
       readonly validityOverride: SDKCore.OperatorVerdict;
     };
 
-export const eventKeyFromOmittedEvidence = (
-  evidence: OmittedDueL1EventEvidence,
+export const timedEventKey = (
+  evidence: L1EventTimingEvidence,
 ): SDKCore.EventKey => {
   switch (evidence.kind) {
     case "deposit":
@@ -196,9 +196,9 @@ export const buildOmittedDueL1EventFault = async ({
   evidence,
 }: {
   readonly reconstruction: TransitionTraceReconstruction;
-  readonly evidence: OmittedDueL1EventEvidence;
+  readonly evidence: L1EventTimingEvidence;
 }): Promise<SDK.TransitionFault> => {
-  const eventKey = eventKeyFromOmittedEvidence(evidence);
+  const eventKey = timedEventKey(evidence);
   const sourceNonMembership = await buildSourceNonMembershipProof({
     reconstruction,
     eventKey,
@@ -247,37 +247,5 @@ export const buildOmittedDueL1EventFault = async ({
               .non_membership,
         },
       });
-  }
-};
-
-export type OutOfWindowSourceEventEvidence =
-  | {
-      readonly kind: "deposit";
-      readonly depositId: SDKCore.OutputReference;
-    }
-  | {
-      readonly kind: "withdrawal";
-      readonly withdrawalId: SDKCore.OutputReference;
-    }
-  | {
-      readonly kind: "forcedTransaction";
-      readonly txOrderId: SDKCore.OutputReference;
-      readonly eventRefInputIndex: bigint;
-      readonly eventAssetName: string;
-      readonly validityOverride: SDKCore.OperatorVerdict;
-    };
-
-export const eventKeyFromOutOfWindowEvidence = (
-  evidence: OutOfWindowSourceEventEvidence,
-): SDKCore.EventKey => {
-  switch (evidence.kind) {
-    case "deposit":
-      return { DepositEventKey: { deposit_id: evidence.depositId } };
-    case "withdrawal":
-      return { WithdrawalEventKey: { withdrawal_id: evidence.withdrawalId } };
-    case "forcedTransaction":
-      return {
-        ForcedTransactionEventKey: { tx_order_id: evidence.txOrderId },
-      };
   }
 };

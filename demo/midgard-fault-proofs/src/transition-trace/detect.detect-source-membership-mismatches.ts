@@ -8,10 +8,7 @@ import {
   type TransitionTraceDetection,
 } from "./detect.detect-count-faults.js";
 import { traceStepPhaseFault } from "./phase-band.js";
-import {
-  eventKeyFingerprint,
-  type TransitionTraceReconstruction,
-} from "./reconstruct.transition-trace-reconstruction.js";
+import { type TransitionTraceReconstruction } from "./reconstruct.transition-trace-reconstruction.js";
 import { buildInvalidForcedTransactionNoOpWitness } from "./witnesses.build-omitted-due-l1-event-fault.js";
 import { buildDuplicateTraceEventFault } from "./witnesses.build-out-of-window-source-event-fault.js";
 import {
@@ -132,10 +129,10 @@ export const detectSourceMembershipMismatches = async (
   steps: OrderedTrace,
 ): Promise<readonly TransitionTraceDetection[]> => {
   const detections: TransitionTraceDetection[] = [];
-  for (const mapped of reconstruction.eventToStep) {
-    const fingerprint = eventKeyFingerprint(mapped.key);
+  for (const [fingerprint, mapped] of reconstruction.eventToStepByFingerprint) {
     const source = reconstruction.sourceEventsByFingerprint.get(fingerprint);
-    const trace = reconstruction.traceByStepIndex.get(mapped.value.step_index);
+    const trace =
+      reconstruction.transitionTrace[Number(mapped.value.step_index)];
     if (source === undefined && trace !== undefined) {
       detections.push(
         await maybeUnsupported(

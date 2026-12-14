@@ -17,7 +17,6 @@ import {
   diagnoseTransactions,
   type ReplayFindings,
 } from "../transaction-diagnosis.js";
-import type { TransitionTraceL1Event } from "../transition-trace/l1-events.js";
 import type { ValidationTraceReplayHolds } from "../validation-trace-dispute/replay-hold.js";
 import { admittedCanonicalViolationDetections } from "./classification.classify-canonical-block-violations.js";
 import { completeCanonicalReplayPredecessorStoreLedger } from "./complete-replay.admit-complete-canonical-replay-predecessor.js";
@@ -26,12 +25,8 @@ import type {
   CompleteCanonicalReplay,
   CompleteCanonicalReplayContext,
 } from "./complete-replay.replay-context-identity.js";
-import type { ReplayInput } from "./replay-transactions.js";
-import {
-  type ReplayHistory,
-  type ReplayL1,
-  replayUserEvents,
-} from "./replay-user-events.js";
+import type { ReplayInput, ReplayTrace } from "./replay-transactions.js";
+import { type ReplayHistory, replayUserEvents } from "./replay-user-events.js";
 
 type Catalogue = {
   readonly history: ReplayHistory;
@@ -47,8 +42,7 @@ export const catalogues = new WeakMap<CompleteCanonicalReplay, Catalogue>();
 type Classification = {
   readonly evidence: CanonicalBlockEvidence;
   readonly context: CompleteCanonicalReplayContext;
-  readonly l1: ReplayL1;
-  readonly referencesByEvent: ReadonlyMap<string, TransitionTraceL1Event>;
+  readonly trace: ReplayTrace;
   readonly takeTransactionFields: TakeTransactionFields;
   readonly target: ReplayTarget;
   readonly replayer: CompleteCanonicalReplay;
@@ -56,14 +50,7 @@ type Classification = {
 };
 
 const tryPublish = async (
-  {
-    evidence,
-    context,
-    takeTransactionFields,
-    target,
-    l1,
-    referencesByEvent,
-  }: Classification,
+  { evidence, context, takeTransactionFields, target, trace }: Classification,
   catalogue: Catalogue,
   findings: ReplayFindings,
 ) => {
@@ -127,6 +114,7 @@ const tryPublish = async (
       const { history, l1SlotConfig } = catalogue;
       const input: ReplayInput = {
         evidence,
+        trace,
         takeTransactionFields,
         holds: catalogue.holds,
         l1SlotConfig,
@@ -144,11 +132,9 @@ const tryPublish = async (
         const material = hasUserEvents ? await getMaterial() : undefined;
         ledger = await replayUserEvents({
           input,
-          l1,
           parent,
           material,
           history,
-          referencesByEvent,
         });
       } catch (error) {
         if (isReplayLocalFault(error) || isBlockReplayFault(error)) throw error;

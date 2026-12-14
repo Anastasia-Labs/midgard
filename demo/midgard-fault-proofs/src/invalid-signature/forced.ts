@@ -117,6 +117,23 @@ export const invalidSignatureEvidenceFromForcedSource = (
   });
 };
 
+/** Stable identity shared by classification and the admitted proof opening. */
+export const invalidSignatureForcedIdentity = (
+  { subject, witnessIndex }: InvalidSignatureForcedEvidence,
+  position: bigint,
+) => {
+  const txId = subject.transaction_id;
+  return subject.rejection_reason === null
+    ? {
+        violationId: INVALID_SIGNATURE_VIOLATION_ID,
+        detectionId: `${INVALID_SIGNATURE_VIOLATION_ID}:forced:${position.toString()}:${txId}:${witnessIndex.toString()}`,
+      }
+    : {
+        violationId: INVALID_SIGNATURE_WRONGFUL_REJECTION_VIOLATION_ID,
+        detectionId: `${INVALID_SIGNATURE_WRONGFUL_REJECTION_VIOLATION_ID}:${position.toString()}:${txId}`,
+      };
+};
+
 export const detectInvalidSignatureForcedReplay = (
   block: CanonicalBlockEvidence,
 ): readonly CanonicalViolationDetection[] =>
@@ -124,22 +141,18 @@ export const detectInvalidSignatureForcedReplay = (
     const evidence = invalidSignatureEvidenceFromForcedSource(forced);
     if (evidence === null) return [];
     const { subject, witnessIndex } = evidence;
-    const accepted = subject.rejection_reason === null;
     const txId = subject.transaction_id;
+    const position = BigInt(forcedIndex);
     return [
       {
         ...verdictDetectionSubject(subject),
-        detectionId: accepted
-          ? `${INVALID_SIGNATURE_VIOLATION_ID}:forced:${forcedIndex.toString()}:${txId}:${witnessIndex.toString()}`
-          : `${INVALID_SIGNATURE_WRONGFUL_REJECTION_VIOLATION_ID}:${forcedIndex.toString()}:${txId}`,
+        ...invalidSignatureForcedIdentity(evidence, position),
         headerHash: block.headerHash,
-        violationId: accepted
-          ? INVALID_SIGNATURE_VIOLATION_ID
-          : INVALID_SIGNATURE_WRONGFUL_REJECTION_VIOLATION_ID,
-        position: BigInt(forcedIndex),
-        diagnostic: accepted
-          ? `forced transaction ${txId} carries invalid address witness ${witnessIndex.toString()}`
-          : `forced transaction ${txId} has no invalid signature at its authenticated rejected coordinate`,
+        position,
+        diagnostic:
+          subject.rejection_reason === null
+            ? `forced transaction ${txId} carries invalid address witness ${witnessIndex.toString()}`
+            : `forced transaction ${txId} has no invalid signature at its authenticated rejected coordinate`,
       },
     ];
   });

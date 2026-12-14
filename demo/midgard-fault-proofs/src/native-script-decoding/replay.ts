@@ -78,7 +78,7 @@ export const prepareNativeScriptDecodingReplay = async ({
     eventKeyFingerprint(eventKey),
   )?.value;
   if (mapping === undefined) failure("event mapping absent");
-  const transition = current.traceByStepIndex.get(mapping.step_index)?.value;
+  const transition = current.transitionTrace[Number(mapping.step_index)]?.value;
   if (
     transition === undefined ||
     transition.schema_version !== 1n ||

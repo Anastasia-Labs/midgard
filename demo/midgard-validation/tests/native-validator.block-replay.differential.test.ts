@@ -123,6 +123,48 @@ describe("native Rust V1 block replay differential parity", () => {
       firstNormalFaultIndex: 2,
     });
     expect(rejected.stepDeltas).toHaveLength(2);
+
+    // A PlutusV3 receive is forbidden. Its rejection can be known at
+    // preparation time, but the earlier spend still decides the first fault.
+    const mixed = (steps: bigint) =>
+      makeNativeTx({
+        networkId: 0n,
+        spendInputs: [protectedParent[0][0]],
+        outputs: [protectedParent[0][1]],
+        scriptWitnesses: [script],
+        scriptLanguages: ["PlutusV3"],
+        redeemerTxWitsPreimageCbor: makeRedeemersCbor([
+          {
+            tag: MidgardRedeemerTag.Spend,
+            index: 0n,
+            exUnits: [4_000_000n, steps],
+          },
+          { tag: MidgardRedeemerTag.Receiving, index: 0n },
+        ]),
+      });
+    const short = makeForcedFromNormal(mixed(10n));
+    const ordered = replayBlockNative(
+      [
+        {
+          sourceKind: "forced",
+          expectedTxId: short.txId,
+          txCbor: short.txCbor,
+        },
+        bound(mixed(1_000_000_000n)),
+      ],
+      protectedParent,
+      params,
+    );
+    expect(ordered.firstNormalFaultIndex).toBe(1);
+    expect(ordered.stepDeltas).toEqual([]);
+    expect(ordered.verdicts.map((v) => !v.ok && v.rejection.subject)).toEqual([
+      { arm: "PlutusExecutionFailed", purposeKind: 0n, purposeIndex: 0n },
+      {
+        arm: "ReceivePurposePlutusV3Forbidden",
+        purposeKind: 3n,
+        purposeIndex: 0n,
+      },
+    ]);
   });
 
   it("matches sequential replayValidationVerdictEvent on mixed blocks and fail-fast Plutus faults", async () => {

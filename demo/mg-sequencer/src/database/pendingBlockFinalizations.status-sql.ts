@@ -18,9 +18,9 @@
  *   the chain makes it unlanded again; nothing is written to its journal.
  */
 import type { SqlClient } from "@effect/sql";
-import type { PgClient } from "@effect/sql-pg/PgClient";
 
 import { newestTerminalOutcome } from "../l1-queue-terminals/terminal-outcome.js";
+import { byteaArray } from "./utils/statement-size.js";
 
 export const OwnBlockStatus = {
   Unlanded: "unlanded",
@@ -72,10 +72,7 @@ export const deadHeader = (
   sql: SqlClient.SqlClient,
   column: string,
   dead: DeadHeaders,
-) =>
-  sql`${sql(column)} = ANY(${(sql as PgClient).array(
-    dead.map((header) => `\\x${header.toString("hex")}`),
-  )}::bytea[])`;
+) => sql`${sql(column)} = ANY(${byteaArray(dead)}::bytea[])`;
 
 /**
  * SQL condition: the dead journal aliased `p` has a disposal effect pending

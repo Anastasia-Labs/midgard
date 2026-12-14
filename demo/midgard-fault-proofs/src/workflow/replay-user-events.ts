@@ -16,25 +16,19 @@ import {
 } from "../fabricated-history-witness.js";
 import { type LedgerMutation, LedgerValue } from "../ledger-store/ledger.js";
 import type { BlockReplayMaterial } from "../replayed-ledger.js";
-import type {
-  readFreshTransitionTraceL1Events,
-  TransitionTraceL1Event,
-} from "../transition-trace/l1-events.js";
-import { eventKeyFingerprint } from "../transition-trace/reconstruct.transition-trace-reconstruction.js";
 import { projectTransitionDeposit } from "../transition-trace/replay.js";
 import { withdrawalValidity } from "../withdrawal-mistag/prepare-withdrawal-mistag.js";
-import { type ReplayInput, replayTransactions } from "./replay-transactions.js";
-
-export type ReplayL1 = Pick<
-  ReturnType<typeof readFreshTransitionTraceL1Events>,
-  "network" | "depositPolicyId" | "hub"
->;
+import {
+  type ReplayInput,
+  type ReplayTrace,
+  replayTransactions,
+} from "./replay-transactions.js";
 
 export type ReplayHistory = Readonly<{
   deposit: FabricatedHistoryEnvironment;
   withdrawal: FabricatedHistoryEnvironment;
   hubOraclePolicyId: string;
-  network: ReplayL1["network"];
+  network: ReplayTrace["l1"]["network"];
   minimumConfirmationDepth: number;
 }>;
 
@@ -81,43 +75,34 @@ const withdrawalMutations = async (
  * replay the effects in that order, using the same ledger for every phase. */
 export const replayUserEvents = async ({
   input,
-  l1,
   parent,
   material,
-  referencesByEvent,
   history,
 }: {
   input: ReplayInput;
-  l1: ReplayL1;
   parent: LedgerValue;
   material: BlockReplayMaterial | undefined;
-  referencesByEvent: ReadonlyMap<string, TransitionTraceL1Event>;
   history: ReplayHistory;
 }): Promise<LedgerValue | undefined> => {
-  const { evidence } = input;
-  const { reconstruction: current, header } = evidence;
+  const {
+    evidence,
+    trace: { steps, l1, referencesByEvent },
+  } = input;
+  const { reconstruction: current } = evidence;
   if (current.withdrawals.length) await ledgerEd25519SignatureReady();
 
   let ledger = parent;
-  let fees = 0n;
   let complete = false;
   try {
-    for (let index = 0; index < current.transitionTrace.length; ) {
-      const step = current.traceByStepIndex.get(BigInt(index))!.value;
+    for (let index = 0; index < steps.length; ) {
+      const { step, source: event, fingerprint } = steps[index]!;
       if (
         step.phase === "L2Transaction" ||
         step.phase === "ForcedTransaction"
       ) {
-        const result = await replayTransactions(
-          input,
-          ledger,
-          index,
-          referencesByEvent,
-          material,
-        );
+        const result = await replayTransactions(input, ledger, index, material);
         if (!result) return undefined;
-        ledger = result.ledger;
-        fees = result.fees;
+        ledger = result;
         index +=
           current.transactions.length + current.forcedTransactions.length;
         continue;
@@ -125,20 +110,15 @@ export const replayUserEvents = async ({
       if (!material) return undefined;
       if (step.schema_version !== 1n)
         throw blockFault("L1 step schema differs from the deployed schema");
-      const key = eventKeyFingerprint(step.event_key);
-      const event = current.sourceEventsByFingerprint.get(key)!;
-      const origin = referencesByEvent.get(key);
+      const origin = referencesByEvent.get(fingerprint);
+      if (event?.phase !== "Deposit" && event?.phase !== "Withdrawal")
+        return undefined;
       const source: DaPayloadEntry = [
         event.entry.keyBytes.toString("hex"),
         event.entry.valueBytes.toString("hex"),
       ];
       let mutations: readonly LedgerMutation[];
-      if (
-        (event.phase !== "Deposit" && event.phase !== "Withdrawal") ||
-        !origin ||
-        origin.kind === "forcedTransaction"
-      )
-        return undefined;
+      if (!origin || origin.kind === "forcedTransaction") return undefined;
       // The structural scan chose this exact order from the full L1 list.
       // Apply the fabricated-event family's deployment and payload bounds
       // to its admitted outputs without a new provider read per identity.
@@ -204,8 +184,6 @@ export const replayUserEvents = async ({
         throw blockFault("L1 transition root differs from replay");
       index++;
     }
-    if (fees !== header.totalFees)
-      throw blockFault("Header fees differ from replay");
     complete = true;
     return ledger;
   } finally {

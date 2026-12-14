@@ -35,10 +35,10 @@ import {
   sqlErrorToDatabaseError,
 } from "../database/utils/common.js";
 import * as Ledger from "../database/utils/ledger.js";
+import { byteaArray } from "../database/utils/statement-size.js";
 import { releaseFinalFolds } from "./final-folds.js";
 import { depositOutputs, ledgerRows } from "./ledger.js";
 import {
-  bytea,
   decodeFrontier,
   decodeRow,
   deleteRows,
@@ -83,9 +83,6 @@ const lockedFrontier = Effect.gen(function* () {
   return row === undefined ? undefined : decodeFrontier(row);
 });
 
-const array = (sql: SqlClient.SqlClient, values: readonly Buffer[]) =>
-  (sql as PgClient).array(bytea(values));
-
 /** The ids of the events `table` projected to `header` (an own block's). */
 const projectedTo = (table: string, idColumn: string, header: Buffer) =>
   Effect.gen(function* () {
@@ -103,7 +100,7 @@ const consumeDeposits = (ids: readonly Buffer[]) =>
     const sql = yield* SqlClient.SqlClient;
     const moved = yield* sql<{ id: Buffer }>`
       UPDATE deposits_utxos SET status = ${DepositsDB.Status.Consumed}
-      WHERE event_id = ANY(${array(sql, ids)}::bytea[])
+      WHERE event_id = ANY(${byteaArray(ids)}::bytea[])
         AND status = ${DepositsDB.Status.Projected}
       RETURNING event_id AS id`;
     return moved.map((row) => Buffer.from(row.id));
@@ -122,9 +119,10 @@ const finalizeEvents = (
   Effect.gen(function* () {
     if (ids.length === 0) return [];
     const sql = yield* SqlClient.SqlClient;
+    const encoded = byteaArray(ids);
     const matched = yield* sql<{ id: Buffer }>`
       SELECT ${sql(idColumn)} AS id FROM ${sql(table)}
-      WHERE ${sql(idColumn)} = ANY(${array(sql, ids)}::bytea[])
+      WHERE ${sql(idColumn)} = ANY(${encoded}::bytea[])
         AND status IN ('projected', 'finalized')
         AND projected_header_hash = ${header}
       FOR UPDATE`;
@@ -139,7 +137,7 @@ const finalizeEvents = (
       );
     const moved = yield* sql<{ id: Buffer }>`
       UPDATE ${sql(table)} SET status = 'finalized', updated_at = NOW()
-      WHERE ${sql(idColumn)} = ANY(${array(sql, ids)}::bytea[])
+      WHERE ${sql(idColumn)} = ANY(${encoded}::bytea[])
         AND status = 'projected' AND projected_header_hash = ${header}
       RETURNING ${sql(idColumn)} AS id`;
     return moved.map((row) => Buffer.from(row.id));
@@ -205,6 +203,9 @@ export const foldMerge = (row: LandedBlockRow, merge: MergePoint | null) =>
       );
     const header = Buffer.from(row.headerHash, "hex");
     const marked = yield* markEvents(row, header);
+    const spent = byteaArray(row.spent);
+    const outrefs = byteaArray(row.produced.map((entry) => entry.outref));
+    const outputs = byteaArray(row.produced.map((entry) => entry.output));
     yield* sql`INSERT INTO node_confirmed_merges (header_hash,
         parent_header_hash, parent_utxos_root, utxos_root, kind, applied,
         spent, produced_outrefs, produced_outputs, deposit_ids, withdrawals,
@@ -212,28 +213,22 @@ export const foldMerge = (row: LandedBlockRow, merge: MergePoint | null) =>
         finalized_forced_ids, merge_slot, merge_out_ref)
       VALUES (${header}, ${Buffer.from(row.parentHeaderHash, "hex")},
         ${row.parentUtxosRoot}, ${row.utxosRoot}, ${row.kind}, ${row.applied},
-        ${array(sql, row.spent)}::bytea[],
-        ${array(
-          sql,
-          row.produced.map((entry) => entry.outref),
-        )}::bytea[],
-        ${array(
-          sql,
-          row.produced.map((entry) => entry.output),
-        )}::bytea[],
-        ${array(sql, row.depositIds)}::bytea[],
+        ${spent}::bytea[],
+        ${outrefs}::bytea[],
+        ${outputs}::bytea[],
+        ${byteaArray(row.depositIds)}::bytea[],
         CAST(${JSON.stringify(row.withdrawals)} AS TEXT)::jsonb,
-        ${array(sql, row.forcedIds)}::bytea[],
-        ${array(sql, row.txIds)}::bytea[],
-        ${array(sql, marked.deposits)}::bytea[],
-        ${array(sql, marked.withdrawals)}::bytea[],
-        ${array(sql, marked.forced)}::bytea[],
+        ${byteaArray(row.forcedIds)}::bytea[],
+        ${byteaArray(row.txIds)}::bytea[],
+        ${byteaArray(marked.deposits)}::bytea[],
+        ${byteaArray(marked.withdrawals)}::bytea[],
+        ${byteaArray(marked.forced)}::bytea[],
         ${merge?.slot ?? null}, ${merge?.outRef ?? null})`;
     if (row.spent.length > 0) {
       const moved = yield* sql<{ outref: Buffer }>`
         WITH gone AS (
           DELETE FROM confirmed_ledger
-          WHERE outref = ANY(${array(sql, row.spent)}::bytea[])
+          WHERE outref = ANY(${spent}::bytea[])
           RETURNING tx_id, outref, output, address, time_stamp_tz
         )
         INSERT INTO node_confirmed_ledger_spent (header_hash, tx_id, outref,
@@ -255,18 +250,11 @@ export const foldMerge = (row: LandedBlockRow, merge: MergePoint | null) =>
       const inserted = yield* sql<{ outref: Buffer }>`
         INSERT INTO confirmed_ledger (tx_id, outref, output, address)
         SELECT * FROM unnest(
-          ${array(
-            sql,
+          ${byteaArray(
             rows.map((entry) => entry[Ledger.Columns.TX_ID]),
           )}::bytea[],
-          ${array(
-            sql,
-            rows.map((entry) => entry[Ledger.Columns.OUTREF]),
-          )}::bytea[],
-          ${array(
-            sql,
-            rows.map((entry) => entry[Ledger.Columns.OUTPUT]),
-          )}::bytea[],
+          ${outrefs}::bytea[],
+          ${outputs}::bytea[],
           ${pg.array(rows.map((entry) => entry[Ledger.Columns.ADDRESS]))}::text[])
         ON CONFLICT (outref) DO NOTHING
         RETURNING outref`;
@@ -318,8 +306,7 @@ export const unfoldFrontier = (expected: HeaderRoot) =>
     if (row.produced.length > 0) {
       const gone = yield* sql<{ outref: Buffer }>`
         DELETE FROM confirmed_ledger
-        WHERE outref = ANY(${array(
-          sql,
+        WHERE outref = ANY(${byteaArray(
           row.produced.map((entry) => entry.outref),
         )}::bytea[])
         RETURNING outref`;
@@ -344,7 +331,7 @@ export const unfoldFrontier = (expected: HeaderRoot) =>
     const consumed = buffers(raw.consumed_deposit_ids);
     if (consumed.length > 0)
       yield* sql`UPDATE deposits_utxos SET status = ${DepositsDB.Status.Projected}
-        WHERE event_id = ANY(${array(sql, consumed)}::bytea[])
+        WHERE event_id = ANY(${byteaArray(consumed)}::bytea[])
           AND status = ${DepositsDB.Status.Consumed}`;
     for (const [table, idColumn, ids] of [
       [
@@ -361,7 +348,7 @@ export const unfoldFrontier = (expected: HeaderRoot) =>
       if (ids.length > 0)
         yield* sql`UPDATE ${sql(table)} SET status = 'projected',
             updated_at = NOW()
-          WHERE ${sql(idColumn)} = ANY(${array(sql, ids)}::bytea[])
+          WHERE ${sql(idColumn)} = ANY(${byteaArray(ids)}::bytea[])
             AND status = 'finalized' AND projected_header_hash = ${header}`;
     yield* sql`DELETE FROM node_confirmed_merges WHERE header_hash = ${header}`;
     yield* insertRow(row);
@@ -441,8 +428,7 @@ export const setMergePoints = (points: ReadonlyMap<string, MergePoint>) =>
     yield* sql`UPDATE node_confirmed_merges m
       SET merge_slot = p.slot, merge_out_ref = p.out_ref
       FROM unnest(
-          ${array(
-            sql,
+          ${byteaArray(
             entries.map(([hash]) => Buffer.from(hash, "hex")),
           )}::bytea[],
           ${pg.array(entries.map(([, point]) => point.slot.toString()))}::bigint[],

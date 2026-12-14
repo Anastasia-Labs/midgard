@@ -7,6 +7,7 @@ import {
   SignerWitnessScanDatumSchema,
   SignerWitnessTerminalDatumSchema,
 } from "../signer-witness-scan/schemas.js";
+import { createCompleteCanonicalReplayUnion } from "../workflow/complete-replay.create-complete-canonical-replay-union.js";
 import type { CompleteCanonicalReplayContext } from "../workflow/complete-replay.replay-context-identity.js";
 import { SPEND_INPUT_SIGNER_MISSING_COMPLETE_CANONICAL_REPLAY } from "../workflow/complete-replay.resolved-output-non-canonical-complete-canonical-replay.js";
 import {
@@ -90,7 +91,12 @@ export const SPEND_INPUT_SIGNER_MISSING_FAMILY_DEFINITION = defineFamily<
   ],
   witnessRoles: CORE_WITNESS_ROLES,
   fieldPreimageCertificate: true,
-  replayer: () => SPEND_INPUT_SIGNER_MISSING_COMPLETE_CANONICAL_REPLAY,
+  // Recovery has only this family. Apply the catalogue's rule that an
+  // earlier provable fault can discharge a later ledger prerequisite.
+  replayer: () =>
+    createCompleteCanonicalReplayUnion([
+      SPEND_INPUT_SIGNER_MISSING_COMPLETE_CANONICAL_REPLAY,
+    ]),
   adapter: {
     kind: "cursor",
     spec: SPEND_INPUT_SIGNER_MISSING_CURSOR_SPEC,

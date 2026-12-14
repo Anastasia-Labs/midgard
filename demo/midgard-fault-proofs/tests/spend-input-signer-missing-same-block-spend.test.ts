@@ -52,14 +52,17 @@ describe("spend-input-signer-missing", () => {
     await expect(
       prepareSpendInputSignerMissingRecoveryMaterial(
         fixture.evidence,
-        `spend-input-signer-missing:${"00".repeat(32)}`,
+        {
+          ...detections[0]!,
+          detectionId: `spend-input-signer-missing:${"00".repeat(32)}`,
+        },
         predecessor,
       ),
-    ).rejects.toThrow(/exactly one is required/u);
+    ).rejects.toThrow(/classification changed detection/u);
     expect(prove).not.toHaveBeenCalled();
     const { evidence } = await prepareSpendInputSignerMissingRecoveryMaterial(
       fixture.evidence,
-      detections[0]!.detectionId,
+      detections[0]!,
       predecessor,
     );
     expect(prove).toHaveBeenCalledOnce();
@@ -110,9 +113,16 @@ describe("spend-input-signer-missing", () => {
     const selected = detections.find(
       ({ position }) => position === fixture.position(1),
     )!;
+    await expect(
+      prepareSpendInputSignerMissingRecoveryMaterial(
+        fixture.evidence,
+        { ...selected, position: fixture.position(0) },
+        predecessor,
+      ),
+    ).rejects.toThrow(/classification changed source event/u);
     const { evidence } = await prepareSpendInputSignerMissingRecoveryMaterial(
       fixture.evidence,
-      selected.detectionId,
+      selected,
       predecessor,
     );
     expect(proveFirst).not.toHaveBeenCalled();

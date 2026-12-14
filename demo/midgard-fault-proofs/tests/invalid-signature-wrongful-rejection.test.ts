@@ -14,7 +14,7 @@ import {
   invalidSignatureTerminalContradiction,
 } from "@al-ft/midgard-sdk/fraud-proof";
 import { Data } from "@lucid-evolution/lucid";
-import { beforeAll, describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 
 import type { CanonicalBlockEvidence } from "../src/evidence/canonical-block-evidence.js";
 import { admitInvalidSignatureForcedArtifact } from "../src/invalid-signature/artifact.js";
@@ -242,18 +242,35 @@ describe("invalidSignature forced verdicts", () => {
     const port = createTransactionPort(
       {} as Parameters<typeof createTransactionPort>[0],
     );
-    const artifact = await port.prepare({
-      evidence: block,
-      classification: {
-        schemaVersion: "midgard-fraud-proof-classification-v1",
-        decision: "fault_detected",
-        headerHash: block.headerHash,
-        category: "invalidSignature",
-        selected: detections[1]!,
-        detections,
-        unprovableGaps: [],
-      },
+    const readRejected = vi.fn(() => rejected.fullTransactionCbor);
+    Object.defineProperty(entries[0]!, "fullTransactionCbor", {
+      get: readRejected,
     });
+    const prepare = (selected: (typeof detections)[number]) =>
+      port.prepare({
+        evidence: block,
+        classification: {
+          schemaVersion: "midgard-fraud-proof-classification-v1",
+          decision: "fault_detected",
+          headerHash: block.headerHash,
+          category: "invalidSignature",
+          selected,
+          detections,
+          unprovableGaps: [],
+        },
+      });
+    const selected = detections[1]!;
+    await expect(
+      prepare({
+        ...selected,
+        subjectEventKeyCbors: detections[0]!.subjectEventKeyCbors,
+      }),
+    ).rejects.toThrow(/classification changed order/u);
+    await expect(
+      prepare({ ...selected, detectionId: detections[0]!.detectionId }),
+    ).rejects.toThrow(/classification changed authenticated evidence/u);
+    const artifact = await prepare(selected);
+    expect(readRejected).not.toHaveBeenCalled();
     const reopened = await admitInvalidSignatureForcedArtifact(
       JSON.parse(JSON.stringify(artifact)),
     );

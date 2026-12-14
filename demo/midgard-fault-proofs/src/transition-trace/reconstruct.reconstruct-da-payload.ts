@@ -213,9 +213,6 @@ export const reconstructOwnedDaPayload = async (
   });
   const sourceEventsByFingerprint =
     ensureUniqueSourceFingerprints(sourceEvents);
-  const traceByStepIndex = new Map(
-    transitionTrace.map((entry) => [entry.key, entry] as const),
-  );
   const eventToStepByFingerprint = new Map(
     eventToStep.map(
       (entry) => [entry.keyBytes.toString("hex"), entry] as const,
@@ -238,7 +235,6 @@ export const reconstructOwnedDaPayload = async (
     eventToStep,
     sourceEvents,
     sourceEventsByFingerprint,
-    traceByStepIndex,
     eventToStepByFingerprint,
     rootData,
   };

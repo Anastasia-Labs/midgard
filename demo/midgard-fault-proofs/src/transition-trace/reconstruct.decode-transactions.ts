@@ -20,34 +20,18 @@ import {
 } from "./reconstruct.transition-trace-reconstruction.js";
 import type { TransactionOpening } from "./transaction-opening.js";
 
-/** The trace's keys must be exactly 0..n-1 for its n members. */
+/** The SDK sorts by canonical key bytes. Unsigned CBOR integers sort
+ * numerically, so checking each position also excludes gaps and duplicates. */
 export const validateDenseTransitionTrace = (
   entries: readonly DecodedRootEntry<bigint, SDK.TransitionStep>[],
 ): void => {
-  const expectedCount = BigInt(entries.length);
-  const seen = new Set<bigint>();
-  for (const [index, entry] of entries.entries()) {
-    if (entry.key !== entry.value.step_index) {
+  for (const [index, { key, value }] of entries.entries()) {
+    if (key !== BigInt(index) || key !== value.step_index)
       throw transitionTraceError(
         "invalidPayloadEntries",
-        `transition_trace[${index.toString()}].key must equal value.step_index.`,
+        `transition_trace[${index}].key and value.step_index must equal ${index}.`,
       );
-    }
-    if (entry.key < 0n || entry.key >= expectedCount) {
-      throw transitionTraceError(
-        "invalidPayloadEntries",
-        `transition_trace[${index.toString()}].key ${entry.key.toString()} is outside the transition step range.`,
-      );
-    }
-    if (seen.has(entry.key)) {
-      throw transitionTraceError(
-        "invalidPayloadEntries",
-        `transition_trace contains duplicate decoded key ${entry.key.toString()}.`,
-      );
-    }
-    seen.add(entry.key);
   }
-  // Distinct keys in [0, n) exhaust the range once all n entries pass.
 };
 
 // The SDK projects immutable hex pairs from bytes. PHAS rejects duplicate

@@ -88,10 +88,15 @@ describe.skipIf(!binaryPresent)("production native MPF owner service", () => {
         cachedNodes: 0,
       });
       const inserted = await service.fork(emptyRoot);
-      const result = await service.applyEvents(
-        inserted,
-        encodeNativeMpfEventLog(emptyRoot, [[{ type: "insert", key, value }]]),
+      const log = encodeNativeMpfEventLog(emptyRoot, [
+        [{ type: "insert", key, value }],
+      ]);
+      const altered = Buffer.from(log);
+      altered[altered.length - 1] ^= 1;
+      await expect(service.applyEvents(inserted, altered)).rejects.toThrow(
+        /digest mismatch/,
       );
+      const result = await service.applyEvents(inserted, log);
       expect(result.candidateRoot).toBe(leafRoot(key, value));
       await service.promote(inserted);
       await service.close();

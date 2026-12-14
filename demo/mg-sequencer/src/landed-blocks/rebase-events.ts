@@ -12,18 +12,15 @@
  * The fold finalizes them (`confirmed-merges.ts`).
  */
 import { SqlClient } from "@effect/sql";
-import type { PgClient } from "@effect/sql-pg/PgClient";
 import { Effect } from "effect";
 
 import { DatabaseError } from "../database/utils/common.js";
+import { byteaArray } from "../database/utils/statement-size.js";
 import type { RebaseTarget } from "./rebase-target.js";
 import type { EventRow } from "./store.js";
 
 const failure = (message: string, cause?: unknown) =>
   new DatabaseError({ table: "node_landed_blocks", message, cause });
-
-const bytea = (values: readonly Buffer[]) =>
-  values.map((value) => `\\x${value.toString("hex")}`);
 
 const TABLES = [
   { table: "deposits_utxos", id: "event_id" },
@@ -42,20 +39,19 @@ export const resetUnheldEvents = (
 ) =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
-    const pg = sql as PgClient;
-    const held = bytea(
+    const held = byteaArray(
       target.rows
         .filter((row) => row.state === "processed")
         .map((row) => Buffer.from(row.headerHash, "hex")),
     );
-    const releasedHeaders = bytea(
+    const releasedHeaders = byteaArray(
       released.map((headerHash) => Buffer.from(headerHash, "hex")),
     );
     const unheld = (alias: string) => sql`(
-      ${sql(alias)}.projected_header_hash = ANY(${pg.array(releasedHeaders)}::bytea[])
+      ${sql(alias)}.projected_header_hash = ANY(${releasedHeaders}::bytea[])
       OR (${sql(alias)}.status = 'projected'
         AND ${sql(alias)}.projected_header_hash IS NOT NULL
-        AND NOT ${sql(alias)}.projected_header_hash = ANY(${pg.array(held)}::bytea[])))`;
+        AND NOT ${sql(alias)}.projected_header_hash = ANY(${held}::bytea[])))`;
     yield* sql`UPDATE deposits_utxos d SET status = 'awaiting',
       projected_header_hash = NULL WHERE ${unheld("d")}`;
     yield* sql`UPDATE forced_transaction_utxos d SET status = 'awaiting',
@@ -70,16 +66,17 @@ export const resetUnheldEvents = (
 
 const requireAll = (table: (typeof TABLES)[number], ids: readonly Buffer[]) =>
   Effect.gen(function* () {
-    if (ids.length === 0) return;
+    if (ids.length === 0) return undefined;
+    const encoded = byteaArray(ids);
     const sql = yield* SqlClient.SqlClient;
-    const pg = sql as PgClient;
     const found = yield* sql<{ id: Buffer }>`
       SELECT ${sql(table.id)} AS id FROM ${sql(table.table)}
-      WHERE ${sql(table.id)} = ANY(${pg.array(bytea(ids))}::bytea[])`;
+      WHERE ${sql(table.id)} = ANY(${encoded}::bytea[])`;
     if (found.length !== new Set(ids.map((id) => id.toString("hex"))).size)
       return yield* Effect.fail(
         failure(`A processed landed block names an event ${table.table} lacks`),
       );
+    return encoded;
   });
 
 /**
@@ -90,24 +87,23 @@ const requireAll = (table: (typeof TABLES)[number], ids: readonly Buffer[]) =>
 export const assignChainEvents = (rows: readonly EventRow[]) =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
-    const pg = sql as PgClient;
     for (const row of rows) {
       const header = Buffer.from(row.headerHash, "hex");
       const withdrawalIds = row.withdrawals.map((member) =>
         Buffer.from(member.id, "hex"),
       );
-      yield* requireAll(TABLES[0], row.depositIds);
-      yield* requireAll(TABLES[1], row.forcedIds);
+      const deposits = yield* requireAll(TABLES[0], row.depositIds);
+      const forced = yield* requireAll(TABLES[1], row.forcedIds);
       yield* requireAll(TABLES[2], withdrawalIds);
-      if (row.depositIds.length > 0)
+      if (deposits !== undefined)
         yield* sql`UPDATE deposits_utxos SET status = 'projected',
           projected_header_hash = ${header}
-          WHERE event_id = ANY(${pg.array(bytea(row.depositIds))}::bytea[])
+          WHERE event_id = ANY(${deposits}::bytea[])
             AND projected_header_hash IS DISTINCT FROM ${header}`;
-      if (row.forcedIds.length > 0)
+      if (forced !== undefined)
         yield* sql`UPDATE forced_transaction_utxos SET status = 'projected',
           projected_header_hash = ${header}, updated_at = NOW()
-          WHERE tx_order_id = ANY(${pg.array(bytea(row.forcedIds))}::bytea[])
+          WHERE tx_order_id = ANY(${forced}::bytea[])
             AND status <> 'finalized'
             AND (status <> 'projected'
               OR projected_header_hash IS DISTINCT FROM ${header})`;
@@ -137,7 +133,6 @@ export const settleChainDeposits = (
 ) =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
-    const pg = sql as PgClient;
     const ids = new Set(
       rows.flatMap((row) => row.depositIds.map((id) => id.toString("hex"))),
     );
@@ -148,8 +143,8 @@ export const settleChainDeposits = (
         (ledger.has(outRef) ? present : spent).push(eventId);
     if (present.length > 0)
       yield* sql`UPDATE deposits_utxos SET status = 'projected'
-        WHERE event_id = ANY(${pg.array(bytea(present))}::bytea[])`;
+        WHERE event_id = ANY(${byteaArray(present)}::bytea[])`;
     if (spent.length > 0)
       yield* sql`UPDATE deposits_utxos SET status = 'consumed'
-        WHERE event_id = ANY(${pg.array(bytea(spent))}::bytea[])`;
+        WHERE event_id = ANY(${byteaArray(spent)}::bytea[])`;
   });

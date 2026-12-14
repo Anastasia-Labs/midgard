@@ -6,8 +6,8 @@ import {
   type TransitionTraceReconstruction,
 } from "./reconstruct.transition-trace-reconstruction.js";
 import {
-  eventKeyFromOutOfWindowEvidence,
-  type OutOfWindowSourceEventEvidence,
+  type L1EventTimingEvidence,
+  timedEventKey,
 } from "./witnesses.build-omitted-due-l1-event-fault.js";
 import {
   buildIndexedTraceProof,
@@ -21,9 +21,9 @@ export const buildOutOfWindowSourceEventFault = async ({
   evidence,
 }: {
   readonly reconstruction: TransitionTraceReconstruction;
-  readonly evidence: OutOfWindowSourceEventEvidence;
+  readonly evidence: L1EventTimingEvidence;
 }): Promise<SDK.TransitionFault> => {
-  const eventKey = eventKeyFromOutOfWindowEvidence(evidence);
+  const eventKey = timedEventKey(evidence);
   const source = sourceEventOrThrow(reconstruction, eventKey);
   if (source.phase !== eventKeyPhase(eventKey)) {
     throw transitionTraceError(

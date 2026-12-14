@@ -1,12 +1,16 @@
-import { deriveMidgardNativeTxFaultEvidenceMaterial } from "@al-ft/midgard-core";
+import {
+  computeMidgardNativeTxId,
+  decodeMidgardInputFieldPreimage,
+  decodeMidgardNativeTxWithProofSource,
+} from "@al-ft/midgard-core";
 import { deriveMidgardForcedTxFaultEvidenceMaterial } from "@al-ft/midgard-core/codec/forced";
 import {
+  encodeL2TransactionSource,
   type EventKey,
   type FraudProofCatalogueCategoryName,
 } from "@al-ft/midgard-sdk/core";
 import {
   bindExactVerdictSubjectReason,
-  encodeProofThreadForcedSourceKey,
   PROOF_THREAD_SOURCE_KIND_ACCEPTED,
   verdictSubjectIsCanonical,
 } from "@al-ft/midgard-sdk/fraud-proof";
@@ -14,17 +18,18 @@ import {
 import { type CanonicalBlockEvidence } from "../evidence/canonical-block-evidence.js";
 import type { Ledger } from "../ledger-store/index.js";
 import {
-  buildTrieView,
-  decodeTransactionMaterial,
-  requireProof,
-  transactionSourceTrieItem,
-} from "../prepare-double-spend.resolve-double-spend-pair.js";
-import { parseSubmitStep01TxInclusion } from "../step-support.js";
+  nativeTxFromCoreCompact,
+  parseSubmitStep01TxInclusion,
+} from "../step-support.js";
+import { keyValuePhasProofCbor } from "../transition-trace/phas.js";
+import { eventKeyFingerprint } from "../transition-trace/reconstruct.transition-trace-reconstruction.js";
 import {
   buildEventToStepMembershipProof,
   buildForcedTransactionLeafMembershipProof,
   buildIndexedTraceProof,
 } from "../transition-trace/witnesses.build-source-membership-proof.js";
+import type { CanonicalViolationDetection } from "../workflow/classification.js";
+import { verdictDetectionSubject } from "../workflow/detection-subject.js";
 import { type FraudProofFamilyL1ObservationPort } from "../workflow/family-l1-observation.js";
 import { createCanonicalFamilyArtifactPort } from "../workflow/manifest-bound-family-recovery.js";
 import {
@@ -32,8 +37,9 @@ import {
   type SpendInputSignerMissingAuthenticatedSource,
 } from "./authenticated-workflow.create-spend-input-signer-missing-bound-config.js";
 import {
-  deriveSpendInputSignerMissingEvidenceFromCompleteReplay,
+  detectSpendInputSignerMissingEvent,
   type SpendInputSignerMissingEvidence,
+  spendInputSignerReplayEvent,
 } from "./spend-input-signer-missing.js";
 import { type SpendInputSignerPreStateSource } from "./submit-step-01-pre-state.js";
 import { type SpendInputSignerStage } from "./workflow.js";
@@ -66,62 +72,64 @@ export const deriveSpendInputSignerMissingAuthenticatedSource = async ({
   readonly block: CanonicalBlockEvidence;
   readonly evidence: SpendInputSignerMissingEvidence;
 }): Promise<SpendInputSignerMissingAuthenticatedSource> => {
+  const { subjectEventKeyCbors } = verdictDetectionSubject(evidence.subject);
+  const event = block.reconstruction.sourceEventsByFingerprint.get(
+    subjectEventKeyCbors[0]!,
+  );
   if (evidence.subject.source_kind === PROOF_THREAD_SOURCE_KIND_ACCEPTED) {
-    const decoded = await Promise.all(
-      block.transactions.map(decodeTransactionMaterial),
-    );
-    const selected = decoded.find(
-      ({ nodeTxId }) => nodeTxId === evidence.subject.transaction_id,
-    );
-    if (selected === undefined) {
-      throw new Error(
-        "spendInputSignerMissing accepted subject disappeared from retained DA",
-      );
-    }
-    const trie = await buildTrieView(decoded.map(transactionSourceTrieItem));
+    const txId = evidence.subject.transaction_id;
     if (
-      trie.root !== block.reconstruction.rootData.transactions.phasRoot ||
-      trie.root !== block.inclusionRootAuthentication.sourceValuePhasRoot
-    ) {
+      event?.phase !== "L2Transaction" ||
+      event.entry.fullTransactionCbor.toString("hex") !==
+        evidence.canonicalTransactionCborHex
+    )
       throw new Error(
-        "spendInputSignerMissing accepted source trie differs from authenticated reconstruction",
+        "spendInputSignerMissing accepted subject changed in retained DA",
       );
-    }
-    const material = deriveMidgardNativeTxFaultEvidenceMaterial(
-      Buffer.from(selected.txCbor, "hex"),
+    const { tx, proofSource } = decodeMidgardNativeTxWithProofSource(
+      event.entry.fullTransactionCbor,
     );
+    decodeMidgardInputFieldPreimage(tx.body.referenceInputsPreimageCbor);
+    const key = computeMidgardNativeTxId(tx);
+    const value = encodeL2TransactionSource(key, proofSource);
+    const { phasRoot, count, entries } =
+      block.reconstruction.rootData.transactions;
+    if (
+      key.toString("hex") !== txId ||
+      phasRoot !== block.inclusionRootAuthentication.sourceValuePhasRoot
+    )
+      throw new Error(
+        "spendInputSignerMissing accepted source differs from authenticated reconstruction",
+      );
+    const proof = await keyValuePhasProofCbor(
+      { root: phasRoot, count, entries },
+      key,
+      value,
+    );
+    const nativeTxCompactCbor = proofSource.compactCbor.toString("hex");
     return Object.freeze({
-      nativeTxCompactCbor: material.proofSource.compactCbor.toString("hex"),
-      witnessSetCompactCbor:
-        material.proofSource.witnessSetCompactCbor.toString("hex"),
+      nativeTxCompactCbor,
+      witnessSetCompactCbor: proofSource.witnessSetCompactCbor.toString("hex"),
       acceptedInclusion: parseSubmitStep01TxInclusion({
-        nativeTxId: selected.nodeTxId,
-        nativeTx: selected.nativeTxCompact,
-        nativeTxCompactCbor: selected.nativeCompactCbor,
-        l2TransactionSourceCbor: selected.l2TransactionSourceCbor,
-        transactionsPhasRoot: trie.root,
-        txMembershipProofCbor: await requireProof(
-          trie,
-          Buffer.from(selected.nodeTxId, "hex"),
-          "spendInputSignerMissing accepted transaction",
-        ),
+        nativeTxId: txId,
+        nativeTx: nativeTxFromCoreCompact(tx.compact),
+        nativeTxCompactCbor,
+        l2TransactionSourceCbor: value.toString("hex"),
+        transactionsPhasRoot: phasRoot,
+        txMembershipProofCbor: proof.toString("hex"),
       }),
-      preState: await subjectEventPreState(block, {
-        L2TransactionEventKey: { tx_id: selected.nodeTxId },
-      }),
+      preState: await subjectEventPreState(block, event.eventKey),
     });
   }
-  const forced = block.reconstruction.forcedTransactions.find(
-    ({ key, value }) =>
-      value.tx_id === evidence.subject.transaction_id &&
-      encodeProofThreadForcedSourceKey(key).toString("hex") ===
-        evidence.subject.source_key,
-  );
-  if (forced === undefined) {
+  if (
+    event?.phase !== "ForcedTransaction" ||
+    event.entry.keyBytes.toString("hex") !== evidence.subject.source_key ||
+    event.entry.value.tx_id !== evidence.subject.transaction_id
+  )
     throw new Error(
       "spendInputSignerMissing forced subject disappeared from retained DA",
     );
-  }
+  const { entry: forced, eventKey } = event;
   if (forced.value.verdict === "ForcedTxValid") {
     if (
       !verdictSubjectIsCanonical(evidence.subject) ||
@@ -151,9 +159,6 @@ export const deriveSpendInputSignerMissingAuthenticatedSource = async ({
       "spendInputSignerMissing forced source material differs from authenticated leaf",
     );
   }
-  const eventKey = {
-    ForcedTransactionEventKey: { tx_order_id: forced.key },
-  } as const;
   return Object.freeze({
     nativeTxCompactCbor: material.proofSource.compactCbor.toString("hex"),
     witnessSetCompactCbor:
@@ -200,15 +205,36 @@ export const spendInputSignerStageFromL1 = (
 /** Material re-derived from admitted canonical evidence before durable encoding. */
 export const prepareSpendInputSignerMissingRecoveryMaterial = async (
   canonical: CanonicalBlockEvidence,
-  detectionId: string,
+  selected: CanonicalViolationDetection,
   predecessor: Ledger | undefined,
 ) => {
-  const evidence =
-    await deriveSpendInputSignerMissingEvidenceFromCompleteReplay({
-      block: canonical,
-      detectionId,
-      predecessor,
-    });
+  const { position, frontier, detectionId } = selected;
+  const entry =
+    frontier === "accepted"
+      ? canonical.reconstruction.transactions[Number(position)]
+      : frontier === "forced"
+        ? canonical.reconstruction.forcedTransactions[Number(position)]
+        : undefined;
+  const event = entry && spendInputSignerReplayEvent(entry);
+  if (
+    !event ||
+    selected.violationId !== "spend-input-signer-missing" ||
+    selected.headerHash !== canonical.headerHash ||
+    selected.subjectEventKeyCbors.length !== 1 ||
+    selected.subjectEventKeyCbors[0] !== eventKeyFingerprint(event.eventKey)
+  )
+    throw new Error(
+      "spendInputSignerMissing classification changed source event",
+    );
+  const matches = await detectSpendInputSignerMissingEvent({
+    block: canonical,
+    predecessor,
+    event,
+    detectionId,
+  });
+  if (matches.length !== 1)
+    throw new Error("spendInputSignerMissing classification changed detection");
+  const evidence = matches[0]!;
   const source = await deriveSpendInputSignerMissingAuthenticatedSource({
     block: canonical,
     evidence,

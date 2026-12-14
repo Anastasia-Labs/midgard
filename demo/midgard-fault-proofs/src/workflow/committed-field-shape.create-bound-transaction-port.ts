@@ -80,11 +80,7 @@ export const prepareCommittedFieldShapeArtifact = async ({
       evidence.reconstruction.rootData.transactions.phasRoot,
     selectedTransactionIndex: transactionIndex,
     selectedFieldIndex: fieldIndex,
-    transactions: admitted.transactions.map((item) => ({
-      nodeTxId: item.nodeTxId,
-      txCbor: item.txCbor,
-      l2TransactionSourceCbor: item.l2TransactionSourceCbor,
-    })),
+    transactions: admitted.transactions,
   });
 };
 

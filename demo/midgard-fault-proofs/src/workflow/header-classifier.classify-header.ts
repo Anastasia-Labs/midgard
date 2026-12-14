@@ -298,8 +298,7 @@ export const classifyHeader = async ({
           evidence: routed.evidence,
           context: admittedReplayContext,
           target: replayTarget,
-          referencesByEvent: structural.referencesByEvent,
-          l1: structural.l1,
+          trace: structural,
           takeTransactionFields,
         })
       : await authority.replayer.replay(routed.evidence, admittedReplayContext);

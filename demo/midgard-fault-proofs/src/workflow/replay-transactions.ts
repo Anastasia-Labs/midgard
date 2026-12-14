@@ -20,16 +20,26 @@ import type { TakeTransactionFields } from "../evidence/fraud-proof-evidence.js"
 import { type LedgerMutation, LedgerValue } from "../ledger-store/ledger.js";
 import type { BlockReplayMaterial } from "../replayed-ledger.js";
 import type { ReplayFindings } from "../transaction-diagnosis.js";
-import type { TransitionTraceL1Event } from "../transition-trace/l1-events.js";
-import {
-  type DecodedForcedTransactionEntry,
-  eventKeyFingerprint,
-} from "../transition-trace/reconstruct.transition-trace-reconstruction.js";
-import type { CommittedL2Event } from "../validation-trace-dispute/replay.js";
+import type { OrderedTrace } from "../transition-trace/detect.detect-count-faults.js";
+import type {
+  readFreshTransitionTraceL1Events,
+  TransitionTraceL1Event,
+} from "../transition-trace/l1-events.js";
+import type { DecodedForcedTransactionEntry } from "../transition-trace/reconstruct.transition-trace-reconstruction.js";
 import type { ValidationTraceReplayHolds } from "../validation-trace-dispute/replay-hold.js";
 import { openForcedOrder, verifyForcedVerdict } from "./replay-forced-order.js";
 
+export type ReplayTrace = {
+  readonly steps: OrderedTrace;
+  readonly l1: Pick<
+    ReturnType<typeof readFreshTransitionTraceL1Events>,
+    "network" | "depositPolicyId" | "hub"
+  >;
+  readonly referencesByEvent: ReadonlyMap<string, TransitionTraceL1Event>;
+};
+
 export type ReplayInput = {
+  readonly trace: ReplayTrace;
   readonly evidence: CanonicalBlockEvidence;
   readonly takeTransactionFields: TakeTransactionFields;
   readonly holds: ValidationTraceReplayHolds;
@@ -187,15 +197,10 @@ export const replayTransactions = async (
   input: ReplayInput,
   parent: LedgerValue,
   startIndex: number,
-  referencesByEvent: ReadonlyMap<string, TransitionTraceL1Event>,
   material: BlockReplayMaterial | undefined,
 ) => {
-  const { evidence, holds, takeTransactionFields, holdKeys } = input;
+  const { trace, evidence, holds, takeTransactionFields, holdKeys } = input;
   const { reconstruction: current } = evidence;
-  const events = new Map<string, CommittedL2Event>();
-  for (const event of current.sourceEvents)
-    if (event.phase === "L2Transaction") events.set(event.entry.txId, event);
-  let fees = 0n;
   let ledger = parent;
   let start = startIndex;
   let lastYield = performance.now();
@@ -217,19 +222,20 @@ export const replayTransactions = async (
         await setImmediate();
         lastYield = performance.now();
       }
-      const step = current.traceByStepIndex.get(
-        BigInt(start + steps.length),
-      )!.value;
+      const {
+        step,
+        source: event,
+        fingerprint,
+      } = trace.steps[start + steps.length]!;
       if (step.schema_version !== 1n) return undefined;
       const postRoot = step.post_utxos_root;
       let transaction: Step;
-      if ("L2TransactionEventKey" in step.event_key) {
-        const event = events.get(step.event_key.L2TransactionEventKey.tx_id)!;
+      if (event?.phase === "L2Transaction") {
         const { entry } = event;
         const fields = takeTransactionFields(entry);
         if (!fields) return undefined;
         const holdKey = fields.redeemerCount
-          ? evidence.headerHash + "\u0000" + event.fingerprint
+          ? evidence.headerHash + "\u0000" + fingerprint
           : undefined;
         if (holdKey) {
           if (holds.remembers(holdKey)) return undefined;
@@ -249,11 +255,9 @@ export const replayTransactions = async (
           ...(holdKey ? { holdKey } : {}),
         };
       } else {
-        const key = eventKeyFingerprint(step.event_key);
-        const event = current.sourceEventsByFingerprint.get(key)!;
-        const origin = referencesByEvent.get(key);
+        const origin = trace.referencesByEvent.get(fingerprint);
         if (
-          event.phase !== "ForcedTransaction" ||
+          event?.phase !== "ForcedTransaction" ||
           origin?.kind !== "forcedTransaction" ||
           !material
         )
@@ -294,13 +298,12 @@ export const replayTransactions = async (
         material,
       );
       if (!applied) return undefined;
-      ledger = applied.ledger;
-      fees += applied.fees;
+      ledger = applied;
       offset = batch.end;
     }
     start += steps.length;
   }
-  return { ledger, fees };
+  return ledger;
 };
 
 const applyBatch = async (
@@ -371,15 +374,14 @@ const applyBatch = async (
       );
     return undefined;
   }
-  const applied = await ledger.applySteps(mutations);
-  if (!(applied.ledger instanceof LedgerValue)) return undefined;
-  const next = applied.ledger;
+  const { ledger: next, roots } = await ledger.applySteps(mutations);
+  if (!(next instanceof LedgerValue)) return undefined;
   if (
-    applied.roots.length !== steps.length ||
-    applied.roots.some((root, i) => root !== steps[i]!.postRoot)
+    roots.length !== steps.length ||
+    roots.some((root, i) => root !== steps[i]!.postRoot)
   ) {
     await next.beforeAccess();
     throw blockFault("Transaction root differs from replay");
   }
-  return { ledger: next, fees: charged };
+  return next;
 };

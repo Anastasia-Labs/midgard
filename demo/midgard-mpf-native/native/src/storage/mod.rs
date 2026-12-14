@@ -419,24 +419,6 @@ impl KvStore {
     /// Atomically persists a promoted generation's newly created reachable nodes,
     /// records its retirement index, retains `candidate_root`, and
     /// advances `durable_root` in one synced journal batch. Zero per-child refcounts.
-    pub fn promote_epoch(
-        &mut self,
-        base_root: Hash,
-        candidate_root: Hash,
-        new_nodes: &[impl std::borrow::Borrow<Node> + Sync],
-        retired_hashes: &[Hash],
-        requested_epoch: u64,
-    ) -> Result<PromoteStats, String> {
-        self.promote_chain(
-            base_root,
-            &[],
-            candidate_root,
-            new_nodes,
-            retired_hashes,
-            requested_epoch,
-        )
-    }
-
     pub(crate) fn promote_chain(
         &mut self,
         base_root: Hash,

@@ -149,9 +149,7 @@ describe("ledger-delta dense trace totality v1", () => {
     expect(reconstruction.sourceEvents).toHaveLength(4);
     expect(reconstruction.eventToStep).toHaveLength(4);
 
-    const ordered = [...reconstruction.transitionTrace].sort((left, right) =>
-      Number(left.key - right.key),
-    );
+    const ordered = reconstruction.transitionTrace;
     expect(ordered[0]!.value.pre_utxos_root).toBe(
       reconstruction.header.prevUtxosRoot,
     );
@@ -170,9 +168,8 @@ describe("ledger-delta dense trace totality v1", () => {
         source.fingerprint,
       );
       expect(mapped).toBeDefined();
-      const step = reconstruction.traceByStepIndex.get(
-        mapped!.value.step_index,
-      );
+      const step =
+        reconstruction.transitionTrace[Number(mapped!.value.step_index)];
       expect(step).toBeDefined();
       expect(step!.value.event_key).toEqual(source.eventKey);
     }
@@ -306,9 +303,7 @@ describe("ledger-delta dense trace totality v1", () => {
     expect(reconstruction.sourceEvents).toHaveLength(4);
     expect(reconstruction.eventToStep).toHaveLength(4);
 
-    const ordered = [...reconstruction.transitionTrace].sort((left, right) =>
-      Number(left.key - right.key),
-    );
+    const ordered = reconstruction.transitionTrace;
     expect(ordered[0]!.value.pre_utxos_root).toBe(
       reconstruction.header.prevUtxosRoot,
     );
@@ -327,9 +322,8 @@ describe("ledger-delta dense trace totality v1", () => {
         source.fingerprint,
       );
       expect(mapped).toBeDefined();
-      const step = reconstruction.traceByStepIndex.get(
-        mapped!.value.step_index,
-      );
+      const step =
+        reconstruction.transitionTrace[Number(mapped!.value.step_index)];
       expect(step).toBeDefined();
       expect(step!.value.event_key).toEqual(source.eventKey);
     }
@@ -439,9 +433,10 @@ describe("ledger-delta dense trace totality v1", () => {
     for (const source of totalBase.sourceEvents) {
       const mapped = totalBase.eventToStepByFingerprint.get(source.fingerprint);
       expect(mapped).toBeDefined();
-      expect(totalBase.traceByStepIndex.has(mapped!.value.step_index)).toBe(
-        true,
-      );
+      expect(
+        totalBase.transitionTrace[Number(mapped!.value.step_index)]!.value
+          .event_key,
+      ).toEqual(source.eventKey);
     }
 
     // Negative half: every fault kind the production module declares must be
@@ -629,7 +624,7 @@ describe("ledger-delta dense trace totality v1", () => {
       ),
     ).rejects.toMatchObject({
       code: "invalidPayloadEntries",
-      message: expect.stringContaining("outside"),
+      message: expect.stringContaining("transition_trace[1]"),
     });
 
     // Reordered: B and A swap positions; each keeps its own true pre/post

@@ -256,7 +256,7 @@ export const requests = (
 ): Request[] => {
   const steps = block.header.transitionStepCount;
   const keys: SDK.EventKey[] = [];
-  for (const { value } of block.reconstruction.traceByStepIndex.values())
+  for (const { value } of block.reconstruction.transitionTrace)
     if (!("DepositEventKey" in value.event_key)) keys.push(value.event_key);
   const absent = () => ({
     transactionId: hex(bytes(draw, 32)),

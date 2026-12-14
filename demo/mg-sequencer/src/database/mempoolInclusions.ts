@@ -18,7 +18,6 @@
  * through the helpers here (or filters `included_by IS NULL` itself).
  */
 import { SqlClient } from "@effect/sql";
-import type { PgClient } from "@effect/sql-pg/PgClient";
 import { Effect } from "effect";
 
 import { Database } from "../services/database.js";
@@ -32,9 +31,6 @@ export const INCLUDED_BY = "included_by";
 export const PENDING_TABLES = ["mempool", "processed_mempool"] as const;
 
 export type PendingTable = (typeof PENDING_TABLES)[number];
-
-const bytea = (values: readonly Buffer[]) =>
-  values.map((value) => `\\x${value.toString("hex")}`);
 
 const headerBuffer = (headerHash: string | Buffer) =>
   typeof headerHash === "string" ? Buffer.from(headerHash, "hex") : headerHash;
@@ -157,8 +153,7 @@ export const clearMarks = (
   Effect.gen(function* () {
     if (headerHashes.length === 0) return;
     const sql = yield* SqlClient.SqlClient;
-    const pg = sql as PgClient;
-    const headers = pg.array(bytea(headerHashes.map(headerBuffer)));
+    const headers = byteaArray(headerHashes.map(headerBuffer));
     for (const table of PENDING_TABLES)
       yield* sql`UPDATE ${sql(table)} SET ${sql(INCLUDED_BY)} = NULL
         WHERE ${sql(INCLUDED_BY)} = ANY(${headers}::bytea[])`;

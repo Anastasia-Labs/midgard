@@ -1,22 +1,10 @@
 //! Full parallel canonical V1 block replay engine (`replay_block_native`).
 //!
-//! Two-phase Rayon-parallel execution model:
-//! 1. **Stage 1 (Rayon `par_iter` over all N events):** Canonical CBOR decode,
-//!    consensus profile bounds, tx-id & L2 source value commitment check,
-//!    input-set merge, Ed25519 signature verification, native-script witness
-//!    evaluation, and Phase-A preconditions.
-//! 2. **Stage 2 (Single O(N) linear scan over in-memory UTxO overlay):**
-//!    Resolves inputs/ref-inputs in canonical out-ref order, applies optimistic
-//!    UTxO deltas for normal L2 txs (reusing decoded `Arc<DecodedOutput>` with
-//!    zero duplicate CBOR decoding), checks native scripts, script integrity
-//!    hash, and ValueAndMint, and collects all PlutusV3 / MidgardV1 script runs
-//!    into one flat worklist. Forced transactions with Plutus scripts evaluate
-//!    synchronously before deciding whether their outputs enter the overlay.
-//! 3. **Stage 3 (Rayon `par_iter` over all deferred Plutus script runs):**
-//!    Evaluates all Plutus V3 / Midgard V1 CEK executions in parallel across
-//!    every core in-process (zero JS↔Rust round-trip per script), grouping by
-//!    tx so `tx_info` PlutusData is decoded once per tx per language.
-//!    Deterministic fault selection picks the exact lowest `(event_index, phase, exec_index)`.
+//! Stage 1 decodes and checks each event in parallel. Stage 2 resolves
+//! inputs against one ordered overlay. Forced orders and complete replay
+//! decide scripts before applying a change. Only fail-fast normal replay
+//! can apply speculative changes and run scripts in parallel in stage 3.
+//! A rejected transaction and its suffix never escape that mode as accepted.
 
 use std::sync::Arc;
 
@@ -25,8 +13,8 @@ use rayon::prelude::*;
 
 use crate::reject::Rejection;
 use crate::stateful::{
-    execute_tx_plutus_tasks, prepare_tx_stateful, CommittedSummary, PreparedPlutusTask,
-    ScriptExUnits, StatefulParams, UtxoEntry,
+    prepare_tx_stateful, CommittedSummary, PreparedTxStateful, ScriptExUnits, StatefulParams,
+    UtxoEntry,
 };
 use crate::stateless::{
     validate_phase_a_single, StatelessParams, StatelessTxInput, ValidatedPhaseATx,
@@ -354,19 +342,14 @@ fn replay_impl(
         AHashMap::with_capacity(n.saturating_mul(2).min(500_000));
 
     let mut verdicts: Vec<Option<EventVerdict>> = vec![None; n];
-    let mut deferred_plutus_by_tx: Vec<(
-        usize,
-        [u8; 32],
-        Vec<PreparedPlutusTask>,
-        Option<Rejection>,
-    )> = Vec::new();
+    let mut deferred = Vec::new();
     let mut step_deltas: Vec<StepDelta> = if options.include_step_deltas {
         Vec::with_capacity(n)
     } else {
         Vec::new()
     };
 
-    let mut first_normal_sync_fault: Option<usize> = None;
+    let mut first_normal_fault_index: Option<usize> = None;
 
     for (idx, phase_a) in stage1.iter().enumerate() {
         let is_forced = events[idx].source_kind == SourceKind::Forced;
@@ -377,7 +360,7 @@ fn replay_impl(
                     rejection: rej.clone(),
                 });
                 if !is_forced {
-                    first_normal_sync_fault.get_or_insert(idx);
+                    first_normal_fault_index.get_or_insert(idx);
                     if options.fail_fast_on_normal_reject {
                         break;
                     }
@@ -389,7 +372,6 @@ fn replay_impl(
         let tx = &valid.ledger_tx;
         let mut summary = CommittedSummary::default();
         let prepared = match prepare_tx_stateful(
-            idx,
             tx,
             |outref| match overlay.get(outref) {
                 Some(Some(entry)) => Some(entry.clone()),
@@ -404,7 +386,7 @@ fn replay_impl(
             Err(rej) => {
                 verdicts[idx] = Some(EventVerdict::Rejected { rejection: rej });
                 if !is_forced {
-                    first_normal_sync_fault.get_or_insert(idx);
+                    first_normal_fault_index.get_or_insert(idx);
                     if options.fail_fast_on_normal_reject {
                         break;
                     }
@@ -413,66 +395,14 @@ fn replay_impl(
             }
         };
 
-        // Case A: Forced transaction, or Plutus-bearing normal transaction when
-        // `fail_fast_on_normal_reject` is false -> evaluate Plutus synchronously
-        // BEFORE mutating `overlay` or `step_deltas` so rejected txs never pollute
-        // subsequent events.
-        let complete_scripts =
-            !options.fail_fast_on_normal_reject && !prepared.plutus_tasks.is_empty();
-        if is_forced || complete_scripts {
-            let execute = || execute_tx_plutus_tasks(&prepared.plutus_tasks, tx.tx_id);
-            // An interrupted evaluation belongs to this event, independent
-            // of the number, language or purpose of its scripts. Incomplete
-            // evaluation cannot establish a forced rejection either.
-            let script_res = if complete_scripts {
-                evaluate_event(tx.tx_id, execute)
-            } else {
-                execute().map_err(|rejection| EventVerdict::Rejected { rejection })
-            };
-            match script_res {
-                Err(verdict) => {
-                    verdicts[idx] = Some(verdict);
-                    if !is_forced {
-                        first_normal_sync_fault.get_or_insert(idx);
+        let script_ex_units = if !prepared.has_scripts() {
+            if let Some(rejection) = prepared.pending_fault {
+                verdicts[idx] = Some(EventVerdict::Rejected { rejection });
+                if !is_forced {
+                    first_normal_fault_index.get_or_insert(idx);
+                    if options.fail_fast_on_normal_reject {
+                        break;
                     }
-                    continue;
-                }
-                Ok(ex_units) => {
-                    if let Some(vm_fault) = prepared.value_and_mint_fault {
-                        verdicts[idx] = Some(EventVerdict::Rejected {
-                            rejection: vm_fault,
-                        });
-                        if !is_forced {
-                            first_normal_sync_fault.get_or_insert(idx);
-                        }
-                        continue;
-                    }
-                    apply_accepted_tx_delta(
-                        idx,
-                        tx,
-                        &mut overlay,
-                        &mut step_deltas,
-                        options.include_step_deltas,
-                    );
-                    verdicts[idx] = Some(EventVerdict::Accepted {
-                        tx_id: tx.tx_id,
-                        fee: tx.fee,
-                        script_ex_units: ex_units,
-                    });
-                }
-            }
-            continue;
-        }
-
-        // Case B: Normal transaction with no synchronous Plutus work.
-        if prepared.plutus_tasks.is_empty() {
-            if let Some(vm_fault) = prepared.value_and_mint_fault {
-                verdicts[idx] = Some(EventVerdict::Rejected {
-                    rejection: vm_fault,
-                });
-                first_normal_sync_fault.get_or_insert(idx);
-                if options.fail_fast_on_normal_reject {
-                    break;
                 }
                 continue;
             }
@@ -482,39 +412,34 @@ fn replay_impl(
                     .expect("committed import summaries")
                     .push((idx, summary));
             }
-            apply_accepted_tx_delta(
-                idx,
-                tx,
-                &mut overlay,
-                &mut step_deltas,
-                options.include_step_deltas,
-            );
-            verdicts[idx] = Some(EventVerdict::Accepted {
-                tx_id: tx.tx_id,
-                fee: tx.fee,
-                script_ex_units: Vec::new(),
-            });
-            continue;
-        }
-
-        // Case C: Normal transaction WITH Plutus scripts under `fail_fast_on_normal_reject: true`.
-        // If `value_and_mint_fault` is Some, stop after deferring this tx's Plutus scripts so
-        // phase-12 CEK still takes precedence over phase-13 ValueAndMint without mutating overlay.
-        let has_vm_fault = prepared.value_and_mint_fault.is_some();
-        deferred_plutus_by_tx.push((
-            idx,
-            tx.tx_id,
-            prepared.plutus_tasks,
-            prepared.value_and_mint_fault,
-        ));
-        if has_vm_fault {
-            first_normal_sync_fault.get_or_insert(idx);
-            break;
-        }
-
-        // Optimistically apply UTxO delta for this normal L2 tx so later txs in the
-        // block can resolve its outputs while all Plutus scripts run in parallel in Stage 3.
-        // On any Stage 3 failure, fail-fast truncation discards everything at/after the fault.
+            Vec::new()
+        } else if !is_forced && options.fail_fast_on_normal_reject {
+            // A known later fault stops the prefix, but a script may still
+            // establish an earlier reason. Do not apply this transaction.
+            let stop = prepared.pending_fault.is_some();
+            deferred.push((idx, tx.tx_id, prepared));
+            if stop {
+                break;
+            }
+            Vec::new()
+        } else {
+            let execute = || prepared.execute(tx.tx_id);
+            let result = if options.fail_fast_on_normal_reject {
+                execute().map_err(|rejection| EventVerdict::Rejected { rejection })
+            } else {
+                evaluate_event(tx.tx_id, execute)
+            };
+            match result {
+                Ok(units) => units,
+                Err(verdict) => {
+                    verdicts[idx] = Some(verdict);
+                    if !is_forced {
+                        first_normal_fault_index.get_or_insert(idx);
+                    }
+                    continue;
+                }
+            }
+        };
         apply_accepted_tx_delta(
             idx,
             tx,
@@ -525,38 +450,21 @@ fn replay_impl(
         verdicts[idx] = Some(EventVerdict::Accepted {
             tx_id: tx.tx_id,
             fee: tx.fee,
-            script_ex_units: Vec::new(), // populated after Stage 3
+            script_ex_units,
         });
     }
 
-    // --- Stage 3: Rayon-parallel Plutus V3 / Midgard V1 CEK execution across ALL deferred txs ---
-    let mut first_script_fault: Option<usize> = None;
-    if !deferred_plutus_by_tx.is_empty() {
-        let eval_one = |(idx, tx_id, tasks, vm_fault): &(
-            usize,
-            [u8; 32],
-            Vec<PreparedPlutusTask>,
-            Option<Rejection>,
-        )|
-         -> (usize, Result<Vec<ScriptExUnits>, Rejection>) {
-            match execute_tx_plutus_tasks(tasks, *tx_id) {
-                Err(rej) => (*idx, Err(rej)),
-                Ok(units) => {
-                    if let Some(vm) = vm_fault {
-                        (*idx, Err(vm.clone()))
-                    } else {
-                        (*idx, Ok(units))
-                    }
-                }
-            }
+    // Only fail-fast normal events can have outstanding scripts. Their
+    // outcomes are merged in event order before truncating the prefix.
+    if !deferred.is_empty() {
+        let eval_one = |(idx, tx_id, prepared): (usize, [u8; 32], PreparedTxStateful)| {
+            (idx, prepared.execute(tx_id))
         };
-
-        let script_outcomes: Vec<(usize, Result<Vec<ScriptExUnits>, Rejection>)> =
-            if deferred_plutus_by_tx.len() <= 2 {
-                deferred_plutus_by_tx.iter().map(eval_one).collect()
-            } else {
-                pool.install(|| deferred_plutus_by_tx.par_iter().map(eval_one).collect())
-            };
+        let script_outcomes: Vec<_> = if deferred.len() <= 2 {
+            deferred.into_iter().map(eval_one).collect()
+        } else {
+            pool.install(|| deferred.into_par_iter().map(eval_one).collect())
+        };
 
         for (idx, outcome) in script_outcomes {
             match outcome {
@@ -570,22 +478,13 @@ fn replay_impl(
                 }
                 Err(rej) => {
                     verdicts[idx] = Some(EventVerdict::Rejected { rejection: rej });
-                    first_script_fault = match first_script_fault {
-                        None => Some(idx),
-                        Some(prev) => Some(prev.min(idx)),
-                    };
+                    first_normal_fault_index =
+                        Some(first_normal_fault_index.map_or(idx, |prev| prev.min(idx)));
                 }
             }
         }
     }
 
-    // Determine earliest normal-tx fault (if any).
-    let first_normal_fault_index = match (first_normal_sync_fault, first_script_fault) {
-        (None, None) => None,
-        (Some(a), None) => Some(a),
-        (None, Some(b)) => Some(b),
-        (Some(a), Some(b)) => Some(a.min(b)),
-    };
     let block_ok = first_normal_fault_index.is_none();
 
     // If a fail-fast fault occurred at an earlier index than optimistic Stage 2 walked,

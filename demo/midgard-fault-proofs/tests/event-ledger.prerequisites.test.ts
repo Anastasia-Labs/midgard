@@ -325,7 +325,7 @@ describe("a step out of phase order in the event ledger", () => {
       },
     });
     const [l2, forced] = [0n, 1n].map(
-      (index) => evidence.reconstruction.traceByStepIndex.get(index)!.value,
+      (index) => evidence.reconstruction.transitionTrace[Number(index)]!.value,
     );
     expect([l2!.phase, forced!.phase]).toEqual([
       "L2Transaction",

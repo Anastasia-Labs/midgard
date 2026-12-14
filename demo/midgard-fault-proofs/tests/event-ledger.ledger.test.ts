@@ -70,7 +70,7 @@ const threeSteps = async () =>
   ]);
 
 const traceStep = (evidence: CanonicalBlockEvidence, index: number) =>
-  evidence.reconstruction.traceByStepIndex.get(BigInt(index))!.value;
+  evidence.reconstruction.transitionTrace[index]!.value;
 
 describe("ledger store walk", () => {
   it("gives each step the root its predecessor step commits", async () => {

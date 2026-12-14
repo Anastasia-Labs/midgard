@@ -76,7 +76,7 @@ fn apply_and_promote(
     let candidate = roots.last().copied().unwrap_or(base);
     let (new_nodes, retired) = tree.extract_delta().unwrap();
     let stats = kv
-        .promote_epoch(base, candidate, &new_nodes, &retired, 0)
+        .promote_chain(base, &[], candidate, &new_nodes, &retired, 0)
         .unwrap();
     for node in new_nodes {
         cache.insert(node);
@@ -524,7 +524,7 @@ fn incremental_apply_rolls_back_failed_chunk_and_promotes_exact_delta() {
     assert_eq!(r3, vec![exp3]);
 
     let (new_nodes, retired) = tree.extract_delta().unwrap();
-    kv.promote_epoch(base, exp3, &new_nodes, &retired, 0)
+    kv.promote_chain(base, &[], exp3, &new_nodes, &retired, 0)
         .unwrap();
     assert_closure_intact(&kv, exp3);
     assert_closure_intact(&kv, base);
@@ -1523,8 +1523,9 @@ fn working_tree_parallel_batch_followed_by_incremental_apply_and_rollback() {
     // Step 4: Promote and verify exact closure & GC!
     let (new_nodes, retired) = tree.into_delta().unwrap();
     let stats = kv
-        .promote_epoch(
+        .promote_chain(
             base,
+            &[],
             exp_inc,
             &new_nodes.iter().flatten().collect::<Vec<_>>(),
             &retired,

@@ -21,7 +21,6 @@ import {
   requestScratchRoot,
   rpcReadMembership,
   startNativeChild,
-  validateEventLog,
 } from "@al-ft/midgard-mpf-native";
 
 import { prepareEventFlatDigest } from "../../workers/utils/mpf-event-flat-digest.js";
@@ -208,12 +207,13 @@ export class ProductionNativeMpfOwnerService implements NativeMpfOwnerService {
       this.assertOwnedHandle(handle, rpc);
       const request = Buffer.concat([handle.generationId, eventLog]);
       const log = request.subarray(handle.generationId.byteLength);
-      const eventCount =
-        kind === NativeMpfRpcKind.ApplyEvents
-          ? validateEventLog(handle.baseRoot, log)
-          : log.length >= 12
-            ? log.readUInt32LE(8)
-            : 0;
+      // The owner authenticates the stream, including its digest and caps.
+      // Only a fresh apply starts at the worker handle's declared base.
+      if (
+        kind === NativeMpfRpcKind.ApplyEvents &&
+        log.subarray(28, 60).toString("hex") !== handle.baseRoot
+      )
+        throw new Error("Native MPF event log base differs from its handle");
       const applied = this.applyTail.then(() =>
         rpc
           .request(
@@ -229,7 +229,7 @@ export class ProductionNativeMpfOwnerService implements NativeMpfOwnerService {
       );
       this.applyTail = applied.catch(() => undefined);
       const result = decodeAppliedResponse((await applied).payload, handle);
-      if (result.eventRoots.length !== eventCount)
+      if (result.eventRoots.length !== log.readUInt32LE(8))
         throw new Error("Native MPF Applied event count mismatch");
       if (
         result.eventLogDigest !==

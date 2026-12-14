@@ -8,10 +8,7 @@ import {
   type SourceEventRecord,
   type TransitionTraceReconstruction,
 } from "./reconstruct.transition-trace-reconstruction.js";
-import type {
-  OmittedDueL1EventEvidence,
-  OutOfWindowSourceEventEvidence,
-} from "./witnesses.build-omitted-due-l1-event-fault.js";
+import type { L1EventTimingEvidence } from "./witnesses.build-omitted-due-l1-event-fault.js";
 import {
   buildCountFault,
   buildTransitionFaultProof,
@@ -72,8 +69,8 @@ export type TransitionTraceDetectionEvidence = {
   readonly withdrawalTransitions?: readonly (ValidWithdrawalTransitionEvidence & {
     readonly stepIndex: bigint;
   })[];
-  readonly omittedDueL1Events?: readonly OmittedDueL1EventEvidence[];
-  readonly outOfWindowSourceEvents?: readonly OutOfWindowSourceEventEvidence[];
+  readonly omittedDueL1Events?: readonly L1EventTimingEvidence[];
+  readonly outOfWindowSourceEvents?: readonly L1EventTimingEvidence[];
   /**
    * Authenticated ledger mutation witnesses for L2 and accepted forced
    * transaction steps whose committed post-root is disputed. Retained DA
@@ -162,18 +159,14 @@ export type OrderedTrace = readonly {
 export const orderedTrace = (
   reconstruction: TransitionTraceReconstruction,
 ): OrderedTrace =>
-  [...reconstruction.transitionTrace]
-    .sort((left, right) =>
-      left.key < right.key ? -1 : left.key > right.key ? 1 : 0,
-    )
-    .map(({ value: step }) => {
-      const fingerprint = eventKeyFingerprint(step.event_key);
-      return {
-        step,
-        fingerprint,
-        source: reconstruction.sourceEventsByFingerprint.get(fingerprint),
-      };
-    });
+  reconstruction.transitionTrace.map(({ value: step }) => {
+    const fingerprint = eventKeyFingerprint(step.event_key);
+    return {
+      step,
+      fingerprint,
+      source: reconstruction.sourceEventsByFingerprint.get(fingerprint),
+    };
+  });
 
 export const detectCountFaults = (
   reconstruction: TransitionTraceReconstruction,
@@ -291,7 +284,7 @@ export const detectTraceBoundaryFaults = async (
   reconstruction: TransitionTraceReconstruction,
 ): Promise<readonly TransitionTraceDetection[]> => {
   const detections: TransitionTraceDetection[] = [];
-  const first = reconstruction.traceByStepIndex.get(0n);
+  const first = reconstruction.transitionTrace[0];
   if (
     first !== undefined &&
     (first.value.pre_utxos_root !== reconstruction.header.prevUtxosRoot ||
@@ -318,10 +311,7 @@ export const detectTraceBoundaryFaults = async (
     );
   }
   const lastIndex = reconstruction.header.transitionStepCount - 1n;
-  const last =
-    lastIndex >= 0n
-      ? reconstruction.traceByStepIndex.get(lastIndex)
-      : undefined;
+  const last = reconstruction.transitionTrace[Number(lastIndex)];
   if (
     last !== undefined &&
     (last.value.post_utxos_root !== reconstruction.header.utxosRoot ||

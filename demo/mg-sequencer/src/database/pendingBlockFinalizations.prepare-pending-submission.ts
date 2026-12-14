@@ -1,6 +1,5 @@
 import { MAX_COMMIT_BLOCKS } from "@al-ft/midgard-sdk/core";
 import { SqlClient } from "@effect/sql";
-import type { PgClient } from "@effect/sql-pg/PgClient";
 import { Effect, Option } from "effect";
 
 import { Database } from "../services/database.js";
@@ -56,6 +55,7 @@ import {
   notAppliedOrFolded,
 } from "./pendingBlockFinalizations.status-sql.js";
 import { DatabaseError, sqlErrorToDatabaseError } from "./utils/common.js";
+import { byteaArray } from "./utils/statement-size.js";
 import * as WithdrawalsDB from "./withdrawals.js";
 
 export const preparePendingSubmission = (
@@ -244,9 +244,7 @@ export const preparePendingSubmission = (
       return yield* refuse(
         "A pending append cannot include a transaction twice",
       );
-    const headers = (sql as PgClient).array(
-      inputs.map((child) => `\\x${child.headerHash.toString("hex")}`),
-    );
+    const headers = byteaArray(inputs.map((child) => child.headerHash));
     return yield* withFollowerWrite(
       Effect.gen(function* () {
         yield* holdMutationLease(

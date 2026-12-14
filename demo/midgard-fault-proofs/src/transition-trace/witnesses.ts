@@ -4,9 +4,8 @@ export {
   buildOmittedDueL1EventFault,
   buildValidDepositTransitionWitness,
   buildValidForcedTransactionTransitionWitness,
-  eventKeyFromOmittedEvidence,
-  type OmittedDueL1EventEvidence,
-  type OutOfWindowSourceEventEvidence,
+  type L1EventTimingEvidence,
+  timedEventKey,
 } from "./witnesses.build-omitted-due-l1-event-fault.js";
 export {
   buildCountFault,

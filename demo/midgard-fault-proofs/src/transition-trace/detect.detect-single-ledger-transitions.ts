@@ -1,6 +1,5 @@
 import { decodeMidgardLedgerOutputCommitment } from "@al-ft/midgard-core";
 import { encodeMidgardSpendInputItem } from "@al-ft/midgard-core/codec";
-import type * as SDKCore from "@al-ft/midgard-sdk/core";
 import * as SDK from "@al-ft/midgard-sdk/fraud-proof";
 
 import {
@@ -33,8 +32,8 @@ import {
 import {
   buildOmittedDueL1EventFault,
   buildValidDepositTransitionWitness,
-  type OmittedDueL1EventEvidence,
-  type OutOfWindowSourceEventEvidence,
+  type L1EventTimingEvidence,
+  timedEventKey,
 } from "./witnesses.build-omitted-due-l1-event-fault.js";
 import { buildOutOfWindowSourceEventFault } from "./witnesses.build-out-of-window-source-event-fault.js";
 import { buildValidWithdrawalTransitionWitness } from "./witnesses.build-source-non-membership-proof.js";
@@ -134,22 +133,11 @@ const detectSingleLedgerTransitions = async (
 
 const detectOmittedDueL1Events = async (
   reconstruction: TransitionTraceReconstruction,
-  evidence: readonly OmittedDueL1EventEvidence[],
+  evidence: readonly L1EventTimingEvidence[],
 ): Promise<readonly TransitionTraceDetection[]> => {
   const detections: TransitionTraceDetection[] = [];
   for (const item of evidence) {
-    const eventKey =
-      item.kind === "deposit"
-        ? ({
-            DepositEventKey: { deposit_id: item.depositId },
-          } as SDKCore.EventKey)
-        : item.kind === "withdrawal"
-          ? ({
-              WithdrawalEventKey: { withdrawal_id: item.withdrawalId },
-            } as SDKCore.EventKey)
-          : ({
-              ForcedTransactionEventKey: { tx_order_id: item.txOrderId },
-            } as SDKCore.EventKey);
+    const eventKey = timedEventKey(item);
     const fingerprint = eventKeyFingerprint(eventKey);
     if (!reconstruction.sourceEventsByFingerprint.has(fingerprint)) {
       detections.push(
@@ -173,22 +161,11 @@ const detectOmittedDueL1Events = async (
 
 const detectOutOfWindowSourceEvents = async (
   reconstruction: TransitionTraceReconstruction,
-  evidence: readonly OutOfWindowSourceEventEvidence[],
+  evidence: readonly L1EventTimingEvidence[],
 ): Promise<readonly TransitionTraceDetection[]> => {
   const detections: TransitionTraceDetection[] = [];
   for (const item of evidence) {
-    const eventKey =
-      item.kind === "deposit"
-        ? ({
-            DepositEventKey: { deposit_id: item.depositId },
-          } as SDKCore.EventKey)
-        : item.kind === "withdrawal"
-          ? ({
-              WithdrawalEventKey: { withdrawal_id: item.withdrawalId },
-            } as SDKCore.EventKey)
-          : ({
-              ForcedTransactionEventKey: { tx_order_id: item.txOrderId },
-            } as SDKCore.EventKey);
+    const eventKey = timedEventKey(item);
     const fingerprint = eventKeyFingerprint(eventKey);
     if (reconstruction.sourceEventsByFingerprint.has(fingerprint)) {
       detections.push(
@@ -211,9 +188,15 @@ const detectOutOfWindowSourceEvents = async (
 export const detectTransitionTraceFaults = async (
   reconstruction: TransitionTraceReconstruction,
   evidence: TransitionTraceDetectionEvidence = {},
-): Promise<readonly TransitionTraceDetection[]> => {
+): Promise<readonly TransitionTraceDetection[]> =>
+  (await scanTransitionTrace(reconstruction, evidence)).detections;
+
+export const scanTransitionTrace = async (
+  reconstruction: TransitionTraceReconstruction,
+  evidence: TransitionTraceDetectionEvidence,
+) => {
   const steps = orderedTrace(reconstruction);
-  return [
+  const detections = [
     ...detectCountFaults(reconstruction),
     ...(await detectTraceBoundaryFaults(reconstruction)),
     ...(await detectTraceLinkFaults(reconstruction, steps)),
@@ -236,4 +219,5 @@ export const detectTransitionTraceFaults = async (
       evidence.outOfWindowSourceEvents ?? [],
     )),
   ];
+  return { steps, detections };
 };

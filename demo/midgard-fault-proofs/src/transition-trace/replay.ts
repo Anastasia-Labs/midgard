@@ -199,17 +199,12 @@ export const deriveTransitionTraceReplayEvidence = async ({
   // the first mismatching post-root. Verify that prefix there, never again
   // before each subsequent step.
   let lastYieldMs = performance.now();
-  for (
-    let index = 0n;
-    index < BigInt(current.transitionTrace.length);
-    index++
-  ) {
+  for (const { key: index, value: step } of current.transitionTrace) {
     if (performance.now() - lastYieldMs >= 8) {
       await setImmediate();
       lastYieldMs = performance.now();
     }
-    const step = current.traceByStepIndex.get(index)?.value;
-    if (step === undefined || step.pre_utxos_root !== ledger.root())
+    if (step.pre_utxos_root !== ledger.root())
       throw new Error(
         "Transition replay cannot open the selected operator pre-root",
       );

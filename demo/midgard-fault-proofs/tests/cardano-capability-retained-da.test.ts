@@ -100,14 +100,12 @@ describe("Cardano capability production retained-DA boundary", () => {
         sourceEventCount: reconstruction.sourceEvents.length,
         sourceEventMapSize: reconstruction.sourceEventsByFingerprint.size,
         transitionTraceCount: reconstruction.transitionTrace.length,
-        transitionTraceMapSize: reconstruction.traceByStepIndex.size,
         eventToStepCount: reconstruction.eventToStep.length,
         eventToStepMapSize: reconstruction.eventToStepByFingerprint.size,
       }).toEqual({
         sourceEventCount: 2,
         sourceEventMapSize: 2,
         transitionTraceCount: 2,
-        transitionTraceMapSize: 2,
         eventToStepCount: 2,
         eventToStepMapSize: 2,
       });
@@ -116,9 +114,8 @@ describe("Cardano capability production retained-DA boundary", () => {
           sourceEvent.fingerprint,
         );
         expect(mapped!.value.phase).toBe(sourceEvent.phase);
-        const trace = reconstruction.traceByStepIndex.get(
-          mapped!.value.step_index,
-        );
+        const trace =
+          reconstruction.transitionTrace[Number(mapped!.value.step_index)];
         expect(trace!.value.phase).toBe(sourceEvent.phase);
         expect(eventKeyFingerprint(trace!.value.event_key)).toBe(
           sourceEvent.fingerprint,

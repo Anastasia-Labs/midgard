@@ -139,7 +139,7 @@ export const referenceLedgerBefore = async ({
   const targetRank = rank(eventKeyPhase(eventKey));
   const ranks: number[] = [];
   for (let index = 0n; index < stepIndex; index += 1n) {
-    const opening = block.reconstruction.traceByStepIndex.get(index);
+    const opening = block.reconstruction.transitionTrace[Number(index)];
     const step = opening?.value;
     if (
       opening === undefined ||
@@ -226,7 +226,7 @@ export const referenceLedgerBefore = async ({
     if (ledger.utxosRoot !== step!.post_utxos_root)
       refuse("post_root_changed", index);
   }
-  const target = block.reconstruction.traceByStepIndex.get(stepIndex);
+  const target = block.reconstruction.transitionTrace[Number(stepIndex)];
   if (
     target === undefined ||
     target.key !== stepIndex ||

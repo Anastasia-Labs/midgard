@@ -7,7 +7,6 @@
  * `applied` flags and the ledger-store root stamp.
  */
 import { SqlClient } from "@effect/sql";
-import type { PgClient } from "@effect/sql-pg/PgClient";
 import { Effect } from "effect";
 
 import {
@@ -62,10 +61,6 @@ export type HeaderRoot = Readonly<{ headerHash: string; utxosRoot: string }>;
 
 const failure = (message: string, cause?: unknown) =>
   new DatabaseError({ table: tableName, message, cause });
-
-/** `values` as Postgres `bytea[]` literals. */
-export const bytea = (values: readonly Buffer[]) =>
-  values.map((value) => `\\x${value.toString("hex")}`);
 
 const buffers = (value: unknown): Buffer[] =>
   typeof value === "string"
@@ -145,16 +140,15 @@ export const decodeRow = (row: RawRow): LandedBlockRow => ({
 });
 
 const byHashes = (hashes: readonly string[]) =>
-  bytea(hashes.map((hash) => Buffer.from(hash, "hex")));
+  byteaArray(hashes.map((hash) => Buffer.from(hash, "hex")));
 
 /** Reassign the applied prefix's events in chain order, without loading its transactions or ledger edits. */
 export const prefixEvents = (prefix: readonly LandedBlockHead[]) =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
-    const pg = sql as PgClient;
     const rows = yield* sql<RawEvents & { header_hash: Buffer }>`
       SELECT header_hash, deposit_ids, forced_ids, withdrawals
-      FROM unnest(${pg.array(byHashes(prefix.map((row) => row.headerHash)))}::bytea[])
+      FROM unnest(${byHashes(prefix.map((row) => row.headerHash))}::bytea[])
           WITH ORDINALITY AS chain(header_hash, position)
       JOIN node_landed_blocks USING (header_hash)
       WHERE cardinality(deposit_ids) > 0 OR cardinality(forced_ids) > 0 OR withdrawals <> '[]'::jsonb
@@ -239,10 +233,9 @@ export const hasPendingRebase = Effect.gen(function* () {
 export const processedHeaderHashes = (hashes: readonly string[]) =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
-    const pg = sql as PgClient;
     const rows = yield* sql<{ header_hash: Buffer }>`SELECT header_hash
       FROM node_landed_blocks WHERE state = 'processed'
-        AND header_hash = ANY(${pg.array(byHashes(hashes))}::bytea[])`;
+        AND header_hash = ANY(${byHashes(hashes)}::bytea[])`;
     return new Set(
       rows.map((row) => Buffer.from(row.header_hash).toString("hex")),
     );
@@ -278,7 +271,6 @@ export const rowsOf = <Head extends LandedBlockHead>(heads: readonly Head[]) =>
   Effect.gen(function* () {
     if (heads.length === 0) return [];
     const sql = yield* SqlClient.SqlClient;
-    const pg = sql as PgClient;
     // Hex cannot contain a comma. A single text field per ordered column
     // avoids the driver's per-byte parser for large escaped bytea arrays.
     // An empty aggregate is NULL, distinct from a single empty buffer.
@@ -298,7 +290,7 @@ export const rowsOf = <Head extends LandedBlockHead>(heads: readonly Head[]) =>
         SELECT string_agg(encode(t.tx_id, 'hex'), ',' ORDER BY t.ordinal) AS tx_ids
         FROM node_landed_transactions t WHERE t.header_hash = b.header_hash
       ) members
-      WHERE b.header_hash = ANY(${pg.array(byHashes(heads.map((head) => head.headerHash)))}::bytea[])`;
+      WHERE b.header_hash = ANY(${byHashes(heads.map((head) => head.headerHash))}::bytea[])`;
     const arrays = new Map(
       rows.map((row) => [
         Buffer.from(row.header_hash).toString("hex"),
@@ -359,9 +351,8 @@ export const deleteRows = (hashes: readonly string[]) =>
   Effect.gen(function* () {
     if (hashes.length === 0) return;
     const sql = yield* SqlClient.SqlClient;
-    const pg = sql as PgClient;
     yield* sql`DELETE FROM node_landed_blocks
-      WHERE header_hash = ANY(${pg.array(byHashes(hashes))}::bytea[])`;
+      WHERE header_hash = ANY(${byHashes(hashes)}::bytea[])`;
   }).pipe(sqlErrorToDatabaseError(tableName, "Failed to delete landed blocks"));
 
 /** Moves rows between `processed` and `removed`. */
@@ -372,18 +363,16 @@ export const setState = (
   Effect.gen(function* () {
     if (hashes.length === 0) return;
     const sql = yield* SqlClient.SqlClient;
-    const pg = sql as PgClient;
     yield* sql`UPDATE node_landed_blocks SET state = ${state}
-      WHERE header_hash = ANY(${pg.array(byHashes(hashes))}::bytea[])`;
+      WHERE header_hash = ANY(${byHashes(hashes)}::bytea[])`;
   }).pipe(sqlErrorToDatabaseError(tableName, "Failed to move landed blocks"));
 
 export const markApplied = (hashes: readonly string[]) =>
   Effect.gen(function* () {
     if (hashes.length === 0) return;
     const sql = yield* SqlClient.SqlClient;
-    const pg = sql as PgClient;
     yield* sql`UPDATE node_landed_blocks SET applied = true
-      WHERE header_hash = ANY(${pg.array(byHashes(hashes))}::bytea[])`;
+      WHERE header_hash = ANY(${byHashes(hashes)}::bytea[])`;
   }).pipe(sqlErrorToDatabaseError(tableName, "Failed to mark landed blocks"));
 
 export type RawFrontier = { header_hash: Buffer; utxos_root: string };

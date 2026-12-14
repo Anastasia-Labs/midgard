@@ -63,7 +63,7 @@ export const prepareWithdrawalMistagReplay = async ({
   const step =
     mapping === undefined
       ? undefined
-      : current.traceByStepIndex.get(mapping.value.step_index);
+      : current.transitionTrace[Number(mapping.value.step_index)];
   if (mapping === undefined || step === undefined)
     throw new Error("withdrawalMistag authenticated event mapping is absent");
   const ledger = await ledgerBeforeTraceStep(

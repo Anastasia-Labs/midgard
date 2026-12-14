@@ -86,18 +86,16 @@ describe("the shared walk refuses a selected event's moved pre-state before its 
       direction: "valid-marked-invalid",
     });
     const current = fixture.evidence.reconstruction;
-    const opening = current.traceByStepIndex.get(0n)!;
+    const opening = current.transitionTrace[0]!;
     const moved: TransitionTraceReconstruction = {
       ...current,
-      traceByStepIndex: new Map([
-        [
-          0n,
-          {
-            ...opening,
-            value: { ...opening.value, pre_utxos_root: "ee".repeat(32) },
-          },
-        ],
-      ]),
+      transitionTrace: [
+        {
+          ...opening,
+          value: { ...opening.value, pre_utxos_root: "ee".repeat(32) },
+        },
+        ...current.transitionTrace.slice(1),
+      ],
     };
     await expect(
       prepareWithdrawalMistagReplay({

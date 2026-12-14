@@ -20,8 +20,7 @@ import {
   buildInvalidForcedTransactionNoOpWitness,
   buildL2TransactionTransitionWitness,
   buildOmittedDueL1EventFault,
-  type OmittedDueL1EventEvidence,
-  type OutOfWindowSourceEventEvidence,
+  type L1EventTimingEvidence,
 } from "../src/transition-trace/witnesses.build-omitted-due-l1-event-fault.js";
 import {
   buildOutOfWindowSourceEventFault,
@@ -226,7 +225,7 @@ describe("transition-trace challenger tooling", () => {
       reconstruct(await buildPayloadFixture({ steps: sparseSteps })),
     ).rejects.toMatchObject({
       code: "invalidPayloadEntries",
-      message: expect.stringContaining("outside"),
+      message: expect.stringContaining("transition_trace[1]"),
     });
 
     const mismatchedStep: SDK.TransitionStep = {
@@ -283,8 +282,6 @@ describe("transition-trace challenger tooling", () => {
       0n,
       1n,
     ]);
-    expect(reconstruction.traceByStepIndex.has(0n)).toBe(true);
-    expect(reconstruction.traceByStepIndex.has(1n)).toBe(true);
   });
 
   it("builds witness redeemers for each Task08 proof family from reconstructed DA data", async () => {
@@ -379,7 +376,7 @@ describe("transition-trace challenger tooling", () => {
         stepIndex: 0n,
       }),
     );
-    const omittedEvidence: OmittedDueL1EventEvidence = {
+    const omittedEvidence: L1EventTimingEvidence = {
       kind: "forcedTransaction",
       txOrderId: outRef(4),
       eventRefInputIndex: 0n,
@@ -390,7 +387,7 @@ describe("transition-trace challenger tooling", () => {
       reconstruction,
       evidence: omittedEvidence,
     });
-    const outOfWindowEvidence: OutOfWindowSourceEventEvidence = {
+    const outOfWindowEvidence: L1EventTimingEvidence = {
       kind: "withdrawal",
       withdrawalId,
     };

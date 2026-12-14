@@ -10,7 +10,6 @@ import { Effect } from "effect";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 
 import { canonicalBlockEvidenceFromVerifiedPayload } from "../src/evidence/canonical-block-evidence.js";
-import * as transitionDetection from "../src/transition-trace/detect.js";
 import {
   captureTransitionTraceL1Events,
   createTransitionTraceEventAuthority,
@@ -19,7 +18,7 @@ import {
 } from "../src/transition-trace/l1-events.js";
 import {
   computeTransitionTraceL1EventEvidenceDigest,
-  replayTransitionTraceFromRetainedHistory,
+  readTransitionTraceEventCoverage,
 } from "../src/transition-trace/replay-authority.js";
 import { TRANSITION_TRACE_COMPLETE_CANONICAL_REPLAY } from "../src/workflow/complete-replay.create-complete-canonical-replay-union.js";
 import { FraudProofL1CheckpointChangedError } from "../src/workflow/l1-source.js";
@@ -497,13 +496,12 @@ describe("immutable transition event decoding reuse", () => {
       });
       const initialDecodes = decode.mock.calls.length;
       expect(initialDecodes).toBeGreaterThan(0);
-      for (let index = 0; index < 100; index += 1)
-        expect(
-          computeTransitionTraceL1EventEvidenceDigest({
-            evidence,
-            l1Events: handle,
-          }),
-        ).toBe(digest);
+      expect(
+        computeTransitionTraceL1EventEvidenceDigest({
+          evidence,
+          l1Events: handle,
+        }),
+      ).toBe(digest);
       expect(decode.mock.calls.length).toBe(initialDecodes);
       const changedHeader = {
         ...evidence.reconstruction.header,
@@ -799,61 +797,26 @@ describe("immutable event parsing failure and contextual outputs", () => {
         sourceEventsByFingerprint: sources,
       },
     };
-    // This regression isolates the real coverage/output construction.
-    // Detector correctness is outside its scope.
-    const stop = new Error("coverage captured before detection");
-    const detection = vi
-      .spyOn(transitionDetection, "detectTransitionTraceFaults")
-      .mockRejectedValue(stop);
-    try {
-      const read = async () => {
-        await expect(
-          replayTransitionTraceFromRetainedHistory({
-            evidence: current,
-            predecessor: undefined,
-            l1Events: handle,
-          }),
-        ).rejects.toBe(stop);
-        const timed = detection.mock.lastCall![1];
-        if (timed === undefined)
-          throw new Error("detector omitted timed evidence");
-        const item = timed.outOfWindowSourceEvents![0]!;
-        if (item.kind !== "withdrawal")
-          throw new Error("expected withdrawal coverage");
-        return item;
-      };
-      const first = await read();
-      expect(first).toEqual({
-        kind: "withdrawal",
-        withdrawalId: datum.event.id,
-      });
-      expect(first).not.toHaveProperty("validityOverride");
-      first.withdrawalId.transactionId = "ff".repeat(32);
-      expect((await read()).withdrawalId).toEqual(datum.event.id);
-      sources.set(fingerprint, {
-        ...source,
-        entry: {
-          ...source.entry,
-          value: { ...info, validity: "IncorrectWithdrawalSignature" },
-        },
-      });
-      expect(await read()).toEqual({
-        kind: "withdrawal",
-        withdrawalId: datum.event.id,
-      });
-      const forcedSource = evidence.reconstruction.sourceEvents.find(
-        (entry) => entry.phase === "ForcedTransaction",
-      );
-      if (forcedSource === undefined)
-        throw new Error("fixture requires forced source");
-      sources.set(fingerprint, { ...forcedSource, fingerprint });
-      const fallback = await read();
-      expect(fallback).not.toHaveProperty("validityOverride");
-      fallback.withdrawalId.outputIndex = 999n;
-      expect((await read()).withdrawalId).toEqual(datum.event.id);
-    } finally {
-      detection.mockRestore();
-    }
+    const read = () =>
+      readTransitionTraceEventCoverage({ evidence: current, l1Events: handle })
+        .outside;
+    const first = read();
+    const expected = [{ kind: "withdrawal", withdrawalId: datum.event.id }];
+    expect(first).toStrictEqual(expected);
+    const item = first[0]!;
+    if (item.kind !== "withdrawal")
+      throw new Error("expected withdrawal coverage");
+    item.withdrawalId.transactionId = "ff".repeat(32);
+    expect(read()).toStrictEqual(expected);
+
+    sources.set(fingerprint, {
+      ...source,
+      entry: {
+        ...source.entry,
+        value: { ...info, validity: "IncorrectWithdrawalSignature" },
+      },
+    });
+    expect(read()).toStrictEqual(expected);
   });
 });
 

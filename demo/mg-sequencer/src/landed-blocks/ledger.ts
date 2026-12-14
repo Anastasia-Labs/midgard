@@ -10,12 +10,12 @@ import {
   encodeMidgardAddressText,
 } from "@al-ft/midgard-core/codec";
 import { SqlClient } from "@effect/sql";
-import type { PgClient } from "@effect/sql-pg/PgClient";
 import { Effect } from "effect";
 
 import { DepositsDB } from "../database/index.js";
 import { DatabaseError } from "../database/utils/common.js";
 import * as Ledger from "../database/utils/ledger.js";
+import { byteaArray } from "../database/utils/statement-size.js";
 import {
   Frontier,
   type HeaderRoot,
@@ -65,8 +65,8 @@ export const ledgerRows = (
           [Ledger.Columns.TX_ID]:
             depositTxIds.get(entry.outref.toString("hex")) ??
             Buffer.from(decodeMidgardSpendInputItem(entry.outref).txId),
-          [Ledger.Columns.OUTREF]: Buffer.from(entry.outref),
-          [Ledger.Columns.OUTPUT]: Buffer.from(entry.output),
+          [Ledger.Columns.OUTREF]: entry.outref,
+          [Ledger.Columns.OUTPUT]: entry.output,
           [Ledger.Columns.ADDRESS]: encodeMidgardAddressText(
             decodeMidgardTxOutput(entry.output).address,
           ),
@@ -86,9 +86,8 @@ export const depositOutputs = (ids: readonly Buffer[]) =>
     const byOutRef = new Map<string, { txId: Buffer; eventId: Buffer }>();
     if (ids.length === 0) return byOutRef;
     const sql = yield* SqlClient.SqlClient;
-    const pg = sql as PgClient;
     const rows = yield* sql<DepositsDB.Entry>`SELECT * FROM deposits_utxos
-      WHERE event_id = ANY(${pg.array(ids.map((id) => `\\x${id.toString("hex")}`))}::bytea[])`;
+      WHERE event_id = ANY(${byteaArray(ids)}::bytea[])`;
     for (const row of rows) {
       const entry = yield* DepositsDB.toLedgerEntry(row);
       byOutRef.set(entry[Ledger.Columns.OUTREF].toString("hex"), {

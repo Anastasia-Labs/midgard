@@ -112,11 +112,7 @@ export const normalEventLedgers = async (
   );
   if (roots?.length !== count) return;
   for (let i = 0; i < count; i++)
-    if (
-      roots[i] !==
-      current.traceByStepIndex.get(BigInt(i))?.value.post_utxos_root
-    )
-      return;
+    if (roots[i] !== current.transitionTrace[i]?.value.post_utxos_root) return;
 
   // Native delete and insert enforce membership and absence respectively.
   // Fetch the full bytes of every consumed predecessor output exactly once.

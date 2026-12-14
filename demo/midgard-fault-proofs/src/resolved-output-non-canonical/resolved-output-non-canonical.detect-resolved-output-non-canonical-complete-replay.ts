@@ -63,7 +63,7 @@ export const resolvedOutputEventStep = (
   const step =
     mapped === undefined
       ? undefined
-      : block.reconstruction.traceByStepIndex.get(mapped.step_index)?.value;
+      : block.reconstruction.transitionTrace[Number(mapped.step_index)]?.value;
   if (
     mapped === undefined ||
     step === undefined ||

@@ -75,7 +75,7 @@ export const createSpendInputSignerMissingRecoveryAdapter = (
     async ({ evidence: canonical, classification }) =>
       await prepareSpendInputSignerMissingRecoveryMaterial(
         canonical,
-        classification.selected.detectionId,
+        classification.selected,
         completeCanonicalReplayPredecessorStoreLedger({
           evidence: canonical,
           context: workflow.replayContext,

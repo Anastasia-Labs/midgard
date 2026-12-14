@@ -40,7 +40,11 @@ import {
   signerWitnessVerdictCloses,
 } from "../signer-witness-scan/evidence.js";
 import { scanSignerWitnesses } from "../signer-witness-scan/signer-witness-scan.js";
-import { eventKeyFingerprint } from "../transition-trace/reconstruct.transition-trace-reconstruction.js";
+import {
+  type DecodedForcedTransactionEntry,
+  type DecodedTransactionEntry,
+  eventKeyFingerprint,
+} from "../transition-trace/reconstruct.transition-trace-reconstruction.js";
 import { spendInputSignerDetectionId } from "./workflow.js";
 
 export const SPEND_INPUT_SIGNER_MISSING_CATEGORY =
@@ -164,8 +168,9 @@ const signerWitnesses = (
 ) => {
   if (material.transactionId.toString("hex") !== subject.transaction_id)
     return fail("transaction identity was substituted");
-  const witnessPreimage = material.fieldPreimages[7]!;
-  const witnesses = decodeMidgardAddressWitnessFieldPreimage(witnessPreimage);
+  const witnesses = decodeMidgardAddressWitnessFieldPreimage(
+    material.fieldPreimages[7]!,
+  );
   // The aggregate field bound applies on every route.
   if (witnesses.length > SPEND_INPUT_SIGNER_MAX_WITNESSES)
     return fail("address-witness frontier exceeds the canonical maximum");
@@ -292,9 +297,7 @@ const prepareEvidence = <R extends ResolvedOutput>({
 export const prepareSpendInputSignerMissingEvidence =
   prepareEvidence<AuthenticatedPriorLedgerOutput>;
 
-/** One transaction event of the block with the spend coordinates the replay
- * inspects in it: every input of an accepted transaction, or the input a
- * forced rejection for this reason cites. */
+/** Inspect every accepted input or the coordinate a forced rejection cites. */
 export type SpendInputSignerReplayEvent = Readonly<{
   subject: VerdictSubject;
   eventKey: EventKey;
@@ -302,43 +305,48 @@ export type SpendInputSignerReplayEvent = Readonly<{
   claimedInput?: bigint;
 }>;
 
-/** Only classification supplies verified normal transaction IDs. Proof
- * preparation always opens the complete frontier, including forced claims. */
+export const spendInputSignerReplayEvent = (
+  tx: DecodedTransactionEntry | DecodedForcedTransactionEntry,
+): SpendInputSignerReplayEvent | undefined => {
+  if ("txId" in tx)
+    return {
+      subject: acceptedVerdictSubject(tx.txId),
+      eventKey: { L2TransactionEventKey: { tx_id: tx.txId } },
+      transactionCbor: tx.fullTransactionCbor,
+    };
+  const { verdict } = tx.value;
+  const reason =
+    verdict === "ForcedTxValid" ? null : verdict.ForcedTxInvalid.reason;
+  if (
+    reason !== null &&
+    (typeof reason === "string" || !("SpendInputSignerMissing" in reason))
+  )
+    return undefined;
+  return {
+    subject: forcedVerdictSubject({
+      transactionId: tx.value.tx_id,
+      sourceKey: tx.key,
+      rejectionReason: reason,
+    }),
+    eventKey: { ForcedTransactionEventKey: { tx_order_id: tx.key } },
+    transactionCbor: tx.fullTransactionCbor,
+    ...(reason === null
+      ? {}
+      : { claimedInput: reason.SpendInputSignerMissing.input_index }),
+  };
+};
+
 export const spendInputSignerReplayEvents = (
   block: CanonicalBlockEvidence,
   verified?: (txId: string) => boolean,
 ): readonly SpendInputSignerReplayEvent[] => {
   const events: SpendInputSignerReplayEvent[] = [];
-  block.reconstruction.transactions.forEach(({ txId, fullTransactionCbor }) => {
-    if (verified?.(txId)) return;
-    events.push({
-      subject: acceptedVerdictSubject(txId),
-      eventKey: { L2TransactionEventKey: { tx_id: txId } },
-      transactionCbor: fullTransactionCbor,
-    });
-  });
-  block.reconstruction.forcedTransactions.forEach((transaction) => {
-    const { verdict } = transaction.value;
-    const reason =
-      verdict === "ForcedTxValid" ? null : verdict.ForcedTxInvalid.reason;
-    if (
-      reason !== null &&
-      (typeof reason === "string" || !("SpendInputSignerMissing" in reason))
-    )
-      return;
-    events.push({
-      subject: forcedVerdictSubject({
-        transactionId: transaction.value.tx_id,
-        sourceKey: transaction.key,
-        rejectionReason: reason,
-      }),
-      eventKey: { ForcedTransactionEventKey: { tx_order_id: transaction.key } },
-      transactionCbor: transaction.fullTransactionCbor,
-      ...(reason === null
-        ? {}
-        : { claimedInput: reason.SpendInputSignerMissing.input_index }),
-    });
-  });
+  for (const tx of block.reconstruction.transactions)
+    if (!verified?.(tx.txId)) events.push(spendInputSignerReplayEvent(tx)!);
+  for (const tx of block.reconstruction.forcedTransactions) {
+    const event = spendInputSignerReplayEvent(tx);
+    if (event) events.push(event);
+  }
   return Object.freeze(events);
 };
 
@@ -347,18 +355,16 @@ const eventStep = (
   block: CanonicalBlockEvidence,
   eventKey: EventKey,
 ): TransitionStep => {
-  const mapped = block.reconstruction.eventToStepByFingerprint.get(
-    eventKeyFingerprint(eventKey),
-  )?.value;
+  const key = eventKeyFingerprint(eventKey);
+  const mapped = block.reconstruction.eventToStepByFingerprint.get(key)?.value;
   const step =
     mapped === undefined
       ? undefined
-      : block.reconstruction.traceByStepIndex.get(mapped.step_index)?.value;
+      : block.reconstruction.transitionTrace[Number(mapped.step_index)]?.value;
   if (
-    mapped === undefined ||
     step === undefined ||
-    step.step_index !== mapped.step_index ||
-    eventKeyFingerprint(step.event_key) !== eventKeyFingerprint(eventKey)
+    step.step_index !== mapped?.step_index ||
+    eventKeyFingerprint(step.event_key) !== key
   )
     return fail("authenticated event has no transition-step mapping");
   return step;
@@ -474,23 +480,15 @@ export const detectSpendInputSignerMissingEvent = (
     });
   });
 
-/** Open only the selected proof, or all proofs for an untargeted replay. */
-export const detectSpendInputSignerMissingCompleteReplay = async (
-  input: Omit<EventInput, "event">,
-): Promise<readonly SpendInputSignerMissingEvidence[]> => {
+/** Untargeted replay requires a single finding across the whole block. */
+export const deriveSpendInputSignerMissingEvidenceFromCompleteReplay = async (
+  input: Pick<EventInput, "block" | "predecessor">,
+): Promise<SpendInputSignerMissingEvidence> => {
   const detections: SpendInputSignerMissingEvidence[] = [];
   for (const event of spendInputSignerReplayEvents(input.block))
     detections.push(
       ...(await detectSpendInputSignerMissingEvent({ ...input, event })),
     );
-  return Object.freeze(detections);
-};
-
-/** A decision must identify exactly one finding in the authenticated replay. */
-export const deriveSpendInputSignerMissingEvidenceFromCompleteReplay = async (
-  input: Parameters<typeof detectSpendInputSignerMissingCompleteReplay>[0],
-): Promise<SpendInputSignerMissingEvidence> => {
-  const detections = await detectSpendInputSignerMissingCompleteReplay(input);
   if (detections.length !== 1)
     return fail(
       `authenticated complete replay produced ${detections.length.toString()} detections; exactly one is required`,

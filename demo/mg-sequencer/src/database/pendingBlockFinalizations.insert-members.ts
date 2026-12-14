@@ -20,6 +20,7 @@ import {
 } from "./pendingBlockFinalizations.columns.js";
 import type { PrepareInput } from "./pendingBlockFinalizations.parse-ledger-delta.js";
 import { DatabaseError } from "./utils/common.js";
+import { byteaArray } from "./utils/statement-size.js";
 import * as WithdrawalsDB from "./withdrawals.js";
 
 export type StandardPendingMemberRow = {
@@ -40,10 +41,8 @@ export type PendingWithdrawalMemberRow = StandardPendingMemberRow & {
   readonly [WithdrawalMemberColumns.CLASSIFICATION_SHA256]: Buffer;
 };
 
+// Reuse each encoded id as a key for its admission lookup or append-wide duplicate check.
 const toPgBytea = (value: Buffer): string => `\\x${value.toString("hex")}`;
-
-const toNullablePgBytea = (value: Buffer | null): string | null =>
-  value === null ? null : toPgBytea(value);
 
 /**
  * Each insert holds one source table within one block. The journal builders
@@ -55,22 +54,22 @@ const packStandardColumns = (members: readonly StandardPendingMemberRow[]) => {
   const headerHash = members[0]![MemberColumns.HEADER_HASH];
   const sourceTable = members[0]![MemberColumns.SOURCE_TABLE];
   const memberIds = new Array<string>(count);
-  const payloadCbors = new Array<string>(count);
-  const payloadSha256s = new Array<string>(count);
+  const payloadCbors = new Array<Buffer>(count);
+  const payloadSha256s = new Array<Buffer>(count);
   const sourceTimestamps = new Array<string>(count);
   for (let i = 0; i < count; i += 1) {
     const m = members[i]!;
     memberIds[i] = toPgBytea(m[MemberColumns.MEMBER_ID]);
-    payloadCbors[i] = toPgBytea(m[MemberColumns.PAYLOAD_CBOR]);
-    payloadSha256s[i] = toPgBytea(m[MemberColumns.PAYLOAD_SHA256]);
+    payloadCbors[i] = m[MemberColumns.PAYLOAD_CBOR];
+    payloadSha256s[i] = m[MemberColumns.PAYLOAD_SHA256];
     sourceTimestamps[i] = m[MemberColumns.SOURCE_TIMESTAMP].toISOString();
   }
   return {
     headerHash,
     sourceTable,
     memberIds,
-    payloadCbors,
-    payloadSha256s,
+    payloadCbors: byteaArray(payloadCbors),
+    payloadSha256s: byteaArray(payloadSha256s),
     sourceTimestamps,
   };
 };
@@ -84,8 +83,8 @@ const batchMemberHistoryColumns = (
 ) =>
   Effect.gen(function* () {
     const count = memberIdsPg.length;
-    const eventKeys = new Array<string | null>(count);
-    const originOutrefs = new Array<string | null>(count);
+    const eventKeys = new Array<Buffer | null>(count);
+    const originOutrefs = new Array<Buffer | null>(count);
     if (Option.isNone(permit)) {
       eventKeys.fill(null);
       originOutrefs.fill(null);
@@ -120,10 +119,8 @@ const batchMemberHistoryColumns = (
           }),
         );
       }
-      eventKeys[i] = toNullablePgBytea(identity[IdentityColumns.EVENT_KEY]);
-      originOutrefs[i] = toNullablePgBytea(
-        identity[IdentityColumns.ORIGIN_OUTREF],
-      );
+      eventKeys[i] = identity[IdentityColumns.EVENT_KEY];
+      originOutrefs[i] = identity[IdentityColumns.ORIGIN_OUTREF];
     }
     return { eventKeys, originOutrefs };
   });
@@ -175,8 +172,8 @@ export const insertPendingForcedTransactionMembers = (
         ${cols.sourceTable}, u.id, u.stamp
       FROM unnest(
         ${pg.array(cols.memberIds)}::bytea[],
-        ${pg.array(cols.payloadCbors)}::bytea[],
-        ${pg.array(cols.payloadSha256s)}::bytea[],
+        ${cols.payloadCbors}::bytea[],
+        ${cols.payloadSha256s}::bytea[],
         ${pg.array(cols.sourceTimestamps)}::timestamptz[]
       ) WITH ORDINALITY AS u(id, payload, digest, stamp, n)`;
   });
@@ -214,11 +211,11 @@ export const insertPendingDepositMembers = (
         ${cols.sourceTable}, u.id, u.stamp, u.event_key, u.origin
       FROM unnest(
         ${pg.array(cols.memberIds)}::bytea[],
-        ${pg.array(cols.payloadCbors)}::bytea[],
-        ${pg.array(cols.payloadSha256s)}::bytea[],
+        ${cols.payloadCbors}::bytea[],
+        ${cols.payloadSha256s}::bytea[],
         ${pg.array(cols.sourceTimestamps)}::timestamptz[],
-        ${pg.array(ids.eventKeys)}::bytea[],
-        ${pg.array(ids.originOutrefs)}::bytea[]
+        ${byteaArray(ids.eventKeys)}::bytea[],
+        ${byteaArray(ids.originOutrefs)}::bytea[]
       ) WITH ORDINALITY AS u(id, payload, digest, stamp, event_key, origin, n)`;
   });
 
@@ -242,7 +239,7 @@ export const insertPendingWithdrawalMembers = (
     const revisions = new Array<number>(count);
     const validities = new Array<string>(count);
     const validityDetails = new Array<string>(count);
-    const classificationSha256s = new Array<string>(count);
+    const classificationSha256s = new Array<Buffer>(count);
     for (let i = 0; i < count; i += 1) {
       const m = withdrawalMembers[i]!;
       revisions[i] = m[WithdrawalMemberColumns.CLASSIFICATION_REVISION];
@@ -250,9 +247,8 @@ export const insertPendingWithdrawalMembers = (
       validityDetails[i] = JSON.stringify(
         m[WithdrawalMemberColumns.VALIDITY_DETAIL],
       );
-      classificationSha256s[i] = toPgBytea(
-        m[WithdrawalMemberColumns.CLASSIFICATION_SHA256],
-      );
+      classificationSha256s[i] =
+        m[WithdrawalMemberColumns.CLASSIFICATION_SHA256];
     }
     yield* sql`
       INSERT INTO ${sql(withdrawalsTableName)} (
@@ -276,15 +272,15 @@ export const insertPendingWithdrawalMembers = (
         u.revision, u.validity, u.detail, u.classification, u.event_key, u.origin
       FROM unnest(
         ${pg.array(cols.memberIds)}::bytea[],
-        ${pg.array(cols.payloadCbors)}::bytea[],
-        ${pg.array(cols.payloadSha256s)}::bytea[],
+        ${cols.payloadCbors}::bytea[],
+        ${cols.payloadSha256s}::bytea[],
         ${pg.array(cols.sourceTimestamps)}::timestamptz[],
         ${pg.array(revisions)}::integer[],
         ${pg.array(validities)}::text[],
         ${pg.array(validityDetails)}::jsonb[],
-        ${pg.array(classificationSha256s)}::bytea[],
-        ${pg.array(ids.eventKeys)}::bytea[],
-        ${pg.array(ids.originOutrefs)}::bytea[]
+        ${byteaArray(classificationSha256s)}::bytea[],
+        ${byteaArray(ids.eventKeys)}::bytea[],
+        ${byteaArray(ids.originOutrefs)}::bytea[]
       ) WITH ORDINALITY AS u(id, payload, digest, stamp,
         revision, validity, detail, classification, event_key, origin, n)`;
   });

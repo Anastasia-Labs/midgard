@@ -123,7 +123,7 @@ export const openStep = (
   index: number,
   preRoot: string,
 ) => {
-  const opening = reconstruction.traceByStepIndex.get(BigInt(index));
+  const opening = reconstruction.transitionTrace[index];
   const step = opening?.value;
   if (
     opening === undefined ||
@@ -272,7 +272,7 @@ export const requireSelectedStep = (
   stepIndex: bigint,
   preRoot: string,
 ): void => {
-  const opening = reconstruction.traceByStepIndex.get(stepIndex);
+  const opening = reconstruction.transitionTrace[Number(stepIndex)];
   if (
     opening === undefined ||
     opening.key !== stepIndex ||
@@ -345,7 +345,7 @@ export const traceRelative = async <T>(
   stepIndex: bigint,
   before: (eventKey: SDK.EventKey) => Promise<T>,
 ): Promise<T> => {
-  const target = current.traceByStepIndex.get(stepIndex)?.value;
+  const target = current.transitionTrace[Number(stepIndex)]?.value;
   if (target === undefined) fatal("prior transition mismatch");
   try {
     return await before(target.event_key);
@@ -354,7 +354,7 @@ export const traceRelative = async <T>(
     const at = (step: bigint, prerequisite: ReplayPrerequisite) =>
       replayPrerequisiteFailure(
         current.headerHash,
-        current.traceByStepIndex.get(step)!.value.event_key,
+        current.transitionTrace[Number(step)]!.value.event_key,
         prerequisite,
       );
     if (cause instanceof EventLedgerOutputNotCanonical)

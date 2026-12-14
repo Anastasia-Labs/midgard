@@ -223,7 +223,7 @@ const fixture = async (
       eventToStepByFingerprint: new Map(
         stepRows.map(({ fingerprint, mapping }) => [fingerprint, mapping]),
       ),
-      traceByStepIndex: new Map(stepRows.map(({ step }) => [step.key, step])),
+      transitionTrace: stepRows.map(({ step }) => step),
     },
   } as unknown as CanonicalBlockEvidence;
   return { block, entries, root };

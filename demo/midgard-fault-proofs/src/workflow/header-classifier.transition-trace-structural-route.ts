@@ -1,10 +1,7 @@
 import type { FraudProofCatalogueCategoryName } from "@al-ft/midgard-sdk/core";
 
 import type { CanonicalBlockEvidence } from "../evidence/canonical-block-evidence.js";
-import type {
-  TransitionTraceL1Event,
-  TransitionTraceL1Events,
-} from "../transition-trace/l1-events.js";
+import type { TransitionTraceL1Events } from "../transition-trace/l1-events.js";
 import {
   isStructurallyInconsistent,
   transitionTraceCanonicalDetections,
@@ -22,7 +19,7 @@ import {
   type RecordedDetection,
 } from "./header-classifier.authenticated-state-queue-observation-digest.js";
 import { sealDecision } from "./header-classifier.create-header-classifier.js";
-import type { ReplayL1 } from "./replay-user-events.js";
+import type { ReplayTrace } from "./replay-transactions.js";
 
 export const TRANSITION_TRACE_STRUCTURAL_ROUTE =
   "transition_trace_structural_v1";
@@ -72,7 +69,7 @@ export const sealPreUnionDecision = ({
     replayDigest: digest({
       route,
       launchScope: classifier.launchScope,
-      selected: detectionJson(selected),
+      selected: classification.selected,
     }),
     launchScope: classifier.launchScope,
     launchScopeDigest: digest(classifier.launchScope),
@@ -124,27 +121,26 @@ export const classifyTransitionTraceStructuralRoute = async ({
   readonly evidence: CanonicalBlockEvidence;
   readonly l1Events: TransitionTraceL1Events | undefined;
   readonly minimumConfirmationDepth: number;
-}): Promise<
-  | HeaderDecision
-  | {
-      l1: ReplayL1;
-      referencesByEvent: ReadonlyMap<string, TransitionTraceL1Event>;
-    }
-  | undefined
-> => {
+}): Promise<HeaderDecision | ReplayTrace | undefined> => {
   // An uninstalled transitionTrace leaves the block to the installed families:
   // they can still prove their own faults on it, and a pre-union seal here
   // would replace those findings with an unprovable one.
   if (!classifier.launchScope.includes("transitionTrace")) return undefined;
   if (l1Events === undefined)
     throw new Error("Transition structural route requires raw L1 events");
-  const { detections, clean, coverage } =
+  const { detections, steps, coverage } =
     await detectStructuralTransitionTraceFaults({
       evidence,
       l1Events,
     });
   if (!isStructurallyInconsistent(detections))
-    return clean && coverage.uncovered.length === 0 ? coverage : undefined;
+    return steps && coverage.uncovered.length === 0
+      ? {
+          steps,
+          l1: coverage.l1,
+          referencesByEvent: coverage.referencesByEvent,
+        }
+      : undefined;
   const classification = await classifyCanonicalBlockViolations({
     evidence,
     detections: transitionTraceCanonicalDetections(evidence, detections),

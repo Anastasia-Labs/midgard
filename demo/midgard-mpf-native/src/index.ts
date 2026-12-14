@@ -26,7 +26,6 @@ export {
   EVENT_LOG_MAX_BYTES,
   EVENT_STREAM_DIGEST_DOMAIN,
   PROMOTION_DIGEST_DOMAIN,
-  validateEventLog,
 } from "./event-log.js";
 export {
   decodeAppliedResponse,

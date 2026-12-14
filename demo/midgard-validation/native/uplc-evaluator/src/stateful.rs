@@ -136,27 +136,22 @@ pub struct ScriptExUnits {
     pub mem: u64,
 }
 
-#[derive(Debug, Clone)]
-pub struct PreparedPlutusTask {
-    #[allow(dead_code)]
-    pub tx_index: usize,
-    #[allow(dead_code)]
-    pub exec_index: usize,
-    pub purpose_kind: u64,
-    pub purpose_index: u64,
-    pub purpose_label: &'static str,
-    pub script_hash: [u8; 28],
-    pub language: ScriptLanguage,
-    pub script_bytes: Vec<u8>,
-    pub flat_start: usize,
-    pub flat_len: usize,
-    pub phase2_class: u8,
-    pub tx_info_cbor: Arc<Vec<u8>>,
-    pub redeemer_cbor: Vec<u8>,
-    pub script_info_cbor: Vec<u8>,
-    pub declared_cpu: u64,
-    pub declared_mem: u64,
-    pub enforce_budget: bool,
+struct PreparedPlutusTask {
+    purpose_kind: u64,
+    purpose_index: u64,
+    purpose_label: &'static str,
+    script_hash: [u8; 28],
+    language: ScriptLanguage,
+    script_bytes: Vec<u8>,
+    flat_start: usize,
+    flat_len: usize,
+    phase2_class: u8,
+    tx_info_cbor: Arc<Vec<u8>>,
+    redeemer_cbor: Vec<u8>,
+    script_info_cbor: Vec<u8>,
+    declared_cpu: u64,
+    declared_mem: u64,
+    enforce_budget: bool,
 }
 
 fn task_context(
@@ -205,7 +200,7 @@ fn task_context(
 }
 
 /// Evaluates one `PreparedPlutusTask` directly in-process via the pinned PV11 UPLC CEK machine.
-pub fn execute_plutus_task(
+fn execute_plutus_task(
     task: &PreparedPlutusTask,
     tx_id: [u8; 32],
     shared_tx_info: Option<&PlutusData>,
@@ -308,7 +303,7 @@ pub fn execute_plutus_task(
 }
 
 /// Evaluates all `PreparedPlutusTask`s for a single tx (decoding `tx_info` once per language).
-pub fn execute_tx_plutus_tasks(
+fn execute_tx_plutus_tasks(
     tasks: &[PreparedPlutusTask],
     tx_id: [u8; 32],
 ) -> Result<Vec<ScriptExUnits>, Rejection> {
@@ -359,14 +354,25 @@ pub fn execute_tx_plutus_tasks(
     Ok(results)
 }
 
-/// Result of running synchronous phases 8–11 + 13 for one tx, returning deferred
-/// Plutus CEK tasks (phase 12) so callers can either run them immediately or batch
-/// them across an entire block in Rayon.
-pub struct PreparedTxStateful {
-    pub plutus_tasks: Vec<PreparedPlutusTask>,
-    /// If `valueAndMint` (phase 13) failed, it is held here so any phase-12 CEK
-    /// failure still takes consensus priority over phase-13 `valueAndMint`.
-    pub value_and_mint_fault: Option<Rejection>,
+/// Preparation never runs a CEK task. A forbidden receive or a value fault
+/// is decisive only after all scripts that precede it have succeeded.
+pub(crate) struct PreparedTxStateful {
+    plutus_tasks: Vec<PreparedPlutusTask>,
+    pub pending_fault: Option<Rejection>,
+}
+
+impl PreparedTxStateful {
+    pub fn has_scripts(&self) -> bool {
+        !self.plutus_tasks.is_empty()
+    }
+
+    pub fn execute(self, tx_id: [u8; 32]) -> Result<Vec<ScriptExUnits>, Rejection> {
+        let units = execute_tx_plutus_tasks(&self.plutus_tasks, tx_id)?;
+        match self.pending_fault {
+            Some(fault) => Err(fault),
+            None => Ok(units),
+        }
+    }
 }
 
 struct ScriptSourceRef<'a> {
@@ -396,7 +402,6 @@ pub(crate) struct CommittedSummary {
 /// Validates phases 8–11 + prepares phase 12 Plutus tasks + checks phase 13 ValueAndMint
 /// for one Phase-A-validated transaction against `lookup_utxo`.
 pub(crate) fn prepare_tx_stateful<F, S>(
-    tx_index: usize,
     tx: &DecodedLedgerTx,
     lookup_utxo: F,
     is_spent_by_accepted: S,
@@ -615,7 +620,7 @@ where
             check_value_and_mint(tx, &schedule, &resolved_spent, params.coins_per_utxo_byte);
         return Ok(PreparedTxStateful {
             plutus_tasks: Vec::new(),
-            value_and_mint_fault: vm_fault,
+            pending_fault: vm_fault,
         });
     }
 
@@ -736,7 +741,6 @@ where
     // Look up each purpose's script source and redeemer.
     struct DiscoveredExecution<'a> {
         purpose: ScriptPurpose,
-        pointer_tag: u8,
         pointer_index: u64,
         source: &'a ScriptSourceRef<'a>,
         redeemer: Option<&'a LedgerRedeemer>,
@@ -795,7 +799,6 @@ where
         };
         executions.push(DiscoveredExecution {
             purpose,
-            pointer_tag: tag,
             pointer_index,
             source: src,
             redeemer,
@@ -1005,19 +1008,17 @@ where
             None
         };
 
-        for (exec_idx, exec) in executions.iter().enumerate() {
+        for exec in &executions {
             if exec.source.language == ScriptLanguage::NativeCardano {
                 continue;
             }
             if exec.source.language == ScriptLanguage::PlutusV3
                 && matches!(exec.purpose, ScriptPurpose::Receive { .. })
             {
-                // If no prior Plutus tasks exist, reject immediately; otherwise run prior tasks
-                // right here so an earlier failing script still wins deterministically.
-                if !plutus_tasks.is_empty() {
-                    execute_tx_plutus_tasks(&plutus_tasks, tx_id)?;
-                }
-                return Err(receive_forbidden(exec));
+                return Ok(PreparedTxStateful {
+                    plutus_tasks,
+                    pending_fault: Some(receive_forbidden(exec)),
+                });
             }
             let redeemer = exec.redeemer.expect("non-native execution has redeemer");
             let decode_outcome =
@@ -1051,10 +1052,7 @@ where
                 ),
                 ScriptLanguage::NativeCardano => unreachable!(),
             };
-            let _ = exec.pointer_tag;
             plutus_tasks.push(PreparedPlutusTask {
-                tx_index,
-                exec_index: exec_idx,
                 purpose_kind: exec.purpose.purpose_kind(),
                 purpose_index: exec.pointer_index,
                 purpose_label: exec.purpose.label(),
@@ -1079,7 +1077,7 @@ where
 
     Ok(PreparedTxStateful {
         plutus_tasks,
-        value_and_mint_fault: vm_fault,
+        pending_fault: vm_fault,
     })
 }
 
@@ -1241,8 +1239,7 @@ fn check_value_and_mint(
 }
 
 /// Validates a single Phase-A transaction completely through Phase B (phases 8–14).
-pub fn validate_tx_stateful<F, S>(
-    tx_index: usize,
+fn validate_tx_stateful<F, S>(
     tx: &DecodedLedgerTx,
     lookup_utxo: F,
     is_spent_by_accepted: S,
@@ -1252,19 +1249,7 @@ where
     F: Fn(&[u8; 38]) -> Option<UtxoEntry>,
     S: Fn(&[u8; 38]) -> bool,
 {
-    let prepared = prepare_tx_stateful(
-        tx_index,
-        tx,
-        lookup_utxo,
-        is_spent_by_accepted,
-        params,
-        None,
-    )?;
-    let ex_units = execute_tx_plutus_tasks(&prepared.plutus_tasks, tx.tx_id)?;
-    if let Some(vm_fault) = prepared.value_and_mint_fault {
-        return Err(vm_fault);
-    }
-    Ok(ex_units)
+    prepare_tx_stateful(tx, lookup_utxo, is_spent_by_accepted, params, None)?.execute(tx.tx_id)
 }
 
 #[derive(Debug, Clone)]
@@ -1502,7 +1487,6 @@ pub fn validate_batch_stateful(
                 for &node_idx in comp {
                     let tx = &candidates[node_idx].1.ledger_tx;
                     let res = validate_tx_stateful(
-                        candidates[node_idx].0,
                         tx,
                         |outref| {
                             if comp_spent.contains(outref) || spent_by_accepted.contains(outref) {
@@ -1725,7 +1709,7 @@ fn script_context_bytes_match_typescript() {
         ..Default::default()
     };
     let mut actual = Vec::new();
-    for (i, (id, cbor)) in txs.enumerate() {
+    for (id, cbor) in txs {
         let input = StatelessTxInput {
             source_kind: SourceKind::Normal,
             expected_tx_id: Some(id.try_into().unwrap()),
@@ -1744,7 +1728,6 @@ fn script_context_bytes_match_typescript() {
         .unwrap()
         .ledger_tx;
         let prepared = prepare_tx_stateful(
-            i,
             &tx,
             |key| utxos.get(key.as_slice()).cloned(),
             |_| false,

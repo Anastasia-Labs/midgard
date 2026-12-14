@@ -83,7 +83,7 @@ export const requireTraceEntry = (
   reconstruction: TransitionTraceReconstruction,
   stepIndex: bigint,
 ): DecodedRootEntry<bigint, SDK.TransitionStep> => {
-  const entry = reconstruction.traceByStepIndex.get(stepIndex);
+  const entry = reconstruction.transitionTrace[Number(stepIndex)];
   if (entry === undefined) {
     throw transitionTraceError(
       "missingWitnessData",

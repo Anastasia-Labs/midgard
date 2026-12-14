@@ -21,7 +21,10 @@ import type {
   TransitionTraceDetection,
   TransitionTraceDetectionEvidence,
 } from "./detect.detect-count-faults.js";
-import { detectTransitionTraceFaults } from "./detect.js";
+import {
+  detectTransitionTraceFaults,
+  scanTransitionTrace,
+} from "./detect.detect-single-ledger-transitions.js";
 import {
   readFreshTransitionTraceL1Events,
   type TransitionTraceL1Events,
@@ -31,10 +34,7 @@ import {
   deriveTransitionTraceReplayEvidence,
   matchingNormalTransitions,
 } from "./replay.js";
-import type {
-  OmittedDueL1EventEvidence,
-  OutOfWindowSourceEventEvidence,
-} from "./witnesses.js";
+import type { L1EventTimingEvidence } from "./witnesses.js";
 
 // A handle owns deeply frozen admitted raw evidence. Cache only decoding of
 // those immutable bytes; header windows, committed sources and coverage below
@@ -63,24 +63,31 @@ const parseEventFacts = (
         throw new Error(
           "Transition history preimage differs from admitted commitment",
         );
-      if (entry.kind === "deposit" && "DepositPayload" in opening.payload)
+      if (entry.kind === "deposit" && "DepositPayload" in opening.payload) {
+        const id = opening.payload.DepositPayload.event.id;
         return {
-          kind: "deposit" as const,
           entry,
-          datum: {
-            event: opening.payload.DepositPayload.event,
-            inclusion_time: commitment.inclusion_time,
-          },
+          id,
+          time: commitment.inclusion_time,
+          fingerprint: eventKeyFingerprint({
+            DepositEventKey: { deposit_id: id },
+          }),
         };
-      if (entry.kind === "withdrawal" && "WithdrawalPayload" in opening.payload)
+      }
+      if (
+        entry.kind === "withdrawal" &&
+        "WithdrawalPayload" in opening.payload
+      ) {
+        const id = opening.payload.WithdrawalPayload.event.id;
         return {
-          kind: "withdrawal" as const,
           entry,
-          datum: {
-            ...opening.payload.WithdrawalPayload,
-            inclusion_time: commitment.inclusion_time,
-          },
+          id,
+          time: commitment.inclusion_time,
+          fingerprint: eventKeyFingerprint({
+            WithdrawalEventKey: { withdrawal_id: id },
+          }),
         };
+      }
       throw new Error("Transition history payload has the wrong event kind");
     }
     const datum = Data.from(entry.utxo.datum!, SDKUsers.TxOrderDatum);
@@ -93,7 +100,15 @@ const parseEventFacts = (
       throw new Error(
         "Transition forced L1 source has a false compact transaction id",
       );
-    return { kind: "forcedTransaction" as const, entry, datum };
+    const id = datum.event.id;
+    return {
+      entry,
+      id,
+      time: datum.inclusion_time,
+      fingerprint: eventKeyFingerprint({
+        ForcedTransactionEventKey: { tx_order_id: id },
+      }),
+    };
   }),
 });
 const parsedEventFacts = new WeakMap<
@@ -122,7 +137,7 @@ export const emptyReplayEventWindow = (handle: TransitionTraceL1Events) => {
   );
   const policies = [hub.deposit, hub.withdrawal, hub.tx_order].join("/");
   const times = events
-    .map(({ datum }) => datum.inclusion_time)
+    .map(({ time }) => time)
     .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
   return (header: SDK.Header): string | undefined => {
     if (
@@ -144,7 +159,7 @@ export const emptyReplayEventWindow = (handle: TransitionTraceL1Events) => {
   };
 };
 
-const readTransitionTraceEventCoverage = ({
+export const readTransitionTraceEventCoverage = ({
   evidence,
   l1Events,
 }: {
@@ -157,70 +172,42 @@ const readTransitionTraceEventCoverage = ({
       "Transition event evidence targets another canonical block",
     );
   const current = evidence.reconstruction;
-  const omitted: OmittedDueL1EventEvidence[] = [];
-  const outside: OutOfWindowSourceEventEvidence[] = [];
+  const omitted: L1EventTimingEvidence[] = [];
+  const outside: L1EventTimingEvidence[] = [];
   const referencesByEvent = new Map<string, (typeof l1.events)[number]>();
   const relevantEvents: (typeof l1.events)[number][] = [];
-  for (const fact of readEventFacts(l1Events, l1).events) {
-    const entry = fact.entry;
-    const common = { eventRefInputIndex: 0n, eventAssetName: entry.assetName };
-    let eventKey: SDK.EventKey;
-    let due: boolean;
-    let omittedItem: OmittedDueL1EventEvidence;
-    let outsideItem: OutOfWindowSourceEventEvidence;
-    if (fact.kind === "deposit") {
-      const datum = fact.datum;
-      eventKey = { DepositEventKey: { deposit_id: datum.event.id } };
-      due =
-        current.header.startTime < datum.inclusion_time &&
-        datum.inclusion_time <= current.header.endTime;
-      omittedItem = {
-        kind: "deposit",
-        depositId: structuredClone(datum.event.id),
-      };
-      outsideItem = omittedItem;
-    } else if (fact.kind === "withdrawal") {
-      const datum = fact.datum;
-      eventKey = { WithdrawalEventKey: { withdrawal_id: datum.event.id } };
-      due =
-        current.header.startTime < datum.inclusion_time &&
-        datum.inclusion_time <= current.header.endTime;
-      omittedItem = {
-        kind: "withdrawal",
-        withdrawalId: structuredClone(datum.event.id),
-      };
-      outsideItem = omittedItem;
-    } else {
-      // Due by inclusion time alone, as on chain; the validity interval only
-      // decides the machine verdict at the block slot.
-      const { datum } = fact;
-      due =
-        current.header.startTime < datum.inclusion_time &&
-        datum.inclusion_time <= current.header.endTime;
-      eventKey = { ForcedTransactionEventKey: { tx_order_id: datum.event.id } };
-      const source = current.sourceEventsByFingerprint.get(
-        eventKeyFingerprint(eventKey),
-      );
-      const verdict =
-        source?.phase === "ForcedTransaction"
-          ? source.entry.value.verdict
-          : "ForcedTxValid";
-      omittedItem = {
-        ...common,
-        kind: "forcedTransaction",
-        txOrderId: structuredClone(datum.event.id),
-        validityOverride: verdict,
-      };
-      outsideItem = omittedItem;
-    }
-    const fingerprint = eventKeyFingerprint(eventKey);
+  for (const { entry, id, time, fingerprint } of readEventFacts(l1Events, l1)
+    .events) {
     if (referencesByEvent.has(fingerprint))
       throw new Error("Transition L1 authority has duplicate event identities");
     referencesByEvent.set(fingerprint, entry);
+    // Inclusion time decides whether an order is due. Its validity interval
+    // only affects execution at the block slot.
+    const due =
+      current.header.startTime < time && time <= current.header.endTime;
     const source = current.sourceEventsByFingerprint.get(fingerprint);
-    if (due || source !== undefined) relevantEvents.push(entry);
-    if (due && source === undefined) omitted.push(omittedItem);
-    if (!due && source !== undefined) outside.push(outsideItem);
+    if (due || source) relevantEvents.push(entry);
+    if (due === (source !== undefined)) continue;
+
+    // Only a disagreement needs proof material. Keep cached identifiers
+    // private even when returning a mutable witness to the caller.
+    const target = due ? omitted : outside;
+    const key = structuredClone(id);
+    if (entry.kind === "deposit")
+      target.push({ kind: entry.kind, depositId: key });
+    else if (entry.kind === "withdrawal")
+      target.push({ kind: entry.kind, withdrawalId: key });
+    else
+      target.push({
+        kind: entry.kind,
+        txOrderId: key,
+        eventRefInputIndex: 0n,
+        eventAssetName: entry.assetName,
+        validityOverride:
+          source?.phase === "ForcedTransaction"
+            ? source.entry.value.verdict
+            : "ForcedTxValid",
+      });
   }
   // Decision 0007: a committed deposit or withdrawal with no authentic L1
   // origin is the fabricated-family fraud, so it is carried out of coverage as
@@ -345,14 +332,22 @@ export const detectStructuralTransitionTraceFaults = async ({
     omittedDueL1Events: coverage.omitted,
     outOfWindowSourceEvents: coverage.outside,
   };
-  const found = await detectTransitionTraceFaults(coverage.current, timed);
+  const { steps, detections: found } = await scanTransitionTrace(
+    coverage.current,
+    timed,
+  );
   if (!found.some((item) => item.buildable))
-    return { coverage, timed, detections: [], clean: found.length === 0 };
+    return {
+      coverage,
+      timed,
+      detections: [],
+      steps: found.length === 0 ? steps : undefined,
+    };
   if (found.some((item) => !item.buildable))
     throw new Error(
       "Transition replay contains an unbuildable authenticated finding",
     );
-  return { coverage, timed, detections: found, clean: false };
+  return { coverage, timed, detections: found, steps: undefined };
 };
 
 /** This entry point requires the classifier-admitted predecessor and the
@@ -407,7 +402,7 @@ export const replayTransitionTraceFromRetainedHistory = async ({
     predecessor,
     label: "Transition replay",
   });
-  if (structural.clean && (await matchingNormalTransitions(current, ledger)))
+  if (structural.steps && (await matchingNormalTransitions(current, ledger)))
     return result(structural.timed, []);
   const completeEvidence: TransitionTraceDetectionEvidence = {
     ...(await deriveTransitionTraceReplayEvidence({
