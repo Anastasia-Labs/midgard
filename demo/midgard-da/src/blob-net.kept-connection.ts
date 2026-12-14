@@ -56,9 +56,6 @@ export const keepDaConnection = (
     failedAttempts += 1;
   };
 
-  // libp2p's event targets register a wrapper of each listener, so
-  // `removeEventListener` cannot take this one off; it checks `stopped`
-  // instead.
   const onClose = () => {
     if (stopped) {
       return;

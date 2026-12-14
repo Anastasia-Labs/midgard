@@ -114,8 +114,6 @@ export const keepDaFirstHopConnections = (
       }
       failures = 0;
       open.add(connection);
-      // libp2p's event targets register a wrapper of each listener, which
-      // `removeEventListener` leaves in place; it checks `stopped` instead.
       connection.addEventListener(
         "close",
         () => {

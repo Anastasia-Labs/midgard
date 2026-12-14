@@ -370,8 +370,6 @@ export const startDaBlobClient = async (
     }
   };
 
-  // Gossipsub's event target registers a wrapper of each listener, which
-  // `removeEventListener` leaves in place; aborting the signal takes it off.
   const listening = new AbortController();
   pubsub.subscribe(attestationsTopic);
   pubsub.addEventListener("message", onMessage, { signal: listening.signal });

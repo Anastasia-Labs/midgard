@@ -260,25 +260,6 @@ export const daClientRig = () => {
         check();
       });
 
-    /** Calls into the pubsub listeners the client added as it started. */
-    let heard = 0;
-    const addEventListener = pubsub.addEventListener.bind(pubsub) as (
-      type: string,
-      listener: (event: Event) => void,
-      options: unknown,
-    ) => void;
-    const listeners = vi
-      .spyOn(pubsub, "addEventListener")
-      .mockImplementation((type, listener, options) => {
-        addEventListener(
-          type,
-          (event) => {
-            heard += 1;
-            (listener as (event: Event) => void)(event);
-          },
-          options,
-        );
-      });
     const client = await startDaBlobClient({
       node: clientNode,
       deploymentFingerprint: FINGERPRINT,
@@ -294,7 +275,6 @@ export const daClientRig = () => {
       sealedBlocks: sealed.store,
       timer: clock.timer,
     });
-    listeners.mockRestore();
     clients.push(client);
 
     /** Ready first-hop peers, as the client reports them. */
@@ -312,22 +292,17 @@ export const daClientRig = () => {
      */
     const untilReady = (peers: readonly PeerId[]) =>
       new Promise<void>((resolve) => {
-        let done = false;
+        const sources = [pubsub, ...members.map((m) => m.node.services.pubsub)];
         const check = () => {
-          if (
-            !done &&
-            peers.every((peer) => ready().includes(peer.toString()))
-          ) {
-            done = true;
+          if (peers.every((peer) => ready().includes(peer.toString()))) {
+            for (const source of sources) {
+              source.removeEventListener("subscription-change", check);
+            }
             resolve();
           }
         };
-        pubsub.addEventListener("subscription-change", check);
-        for (const member of members) {
-          member.node.services.pubsub.addEventListener(
-            "subscription-change",
-            check,
-          );
+        for (const source of sources) {
+          source.addEventListener("subscription-change", check);
         }
         check();
       });
@@ -408,7 +383,6 @@ export const daClientRig = () => {
       publishedOn,
       offered,
       untilPublished,
-      heard: () => heard,
       ready,
       untilReady,
       untilMeshed,

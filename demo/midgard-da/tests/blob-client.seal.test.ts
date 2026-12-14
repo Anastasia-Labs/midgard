@@ -334,16 +334,6 @@ describe("the DA client's seal", () => {
       member.off("attest");
     }
     const pubsub = net.clientNode.services.pubsub;
-    /** One event of each kind the client listens to: both listeners hear
-     * them and do nothing with them. */
-    const dispatch = () => {
-      pubsub.safeDispatchEvent("message", {
-        detail: { type: "unsigned", topic: "other", data: new Uint8Array() },
-      });
-      pubsub.safeDispatchEvent("subscription-change", {
-        detail: { peerId: net.members[0]!.peerId, subscriptions: [] },
-      });
-    };
     const sealed = block([transaction(1_000)]);
     const sealing = net.client.seal(sealed);
     await net.untilPublished(TOPICS.manifests, 1);
@@ -351,17 +341,16 @@ describe("the DA client's seal", () => {
     await expect(net.client.seal(sealed)).rejects.toMatchObject({
       code: "invalid_input",
     });
-    const heard = net.heard();
-    dispatch();
-    expect(net.heard()).toBe(heard + 2);
+    expect(pubsub.listenerCount("message")).toBe(1);
+    expect(pubsub.listenerCount("subscription-change")).toBe(1);
     const aborted = expect(sealing).rejects.toMatchObject({ code: "aborted" });
     await net.client.stop();
 
     await aborted;
     expect(net.clock.pending()).toEqual([]);
     expect(net.clientNode.getConnections()).toEqual([]);
-    dispatch();
-    expect(net.heard()).toBe(heard + 2);
+    expect(pubsub.listenerCount("message")).toBe(0);
+    expect(pubsub.listenerCount("subscription-change")).toBe(0);
     await expect(net.client.seal(sealed)).rejects.toMatchObject({
       code: "aborted",
     });
