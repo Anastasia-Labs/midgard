@@ -18,13 +18,16 @@ const range = (count: number, at: (index: number) => number): number[] =>
 
 describe("expiry", () => {
   it("keeps a landed block past the horizon while its header is in the queue or its exit is not final, and deletes it once the exit is final", async () => {
-    const member = await openRetentionChain({ periods: SHORT_PERIODS });
+    // Two seconds to maturity puts the retention horizon four slots away.
+    const member = await openRetentionChain({
+      periods: { ...SHORT_PERIODS, maturityMs: 2_000 },
+    });
     const slot = member.chain.nextSlot();
     const header = landingHeader(slot);
     await member.sign(header);
     const { refs } = await member.land([nodeOutput(header)]);
-    let step = await member.advance(SIM_K + 2 * SHORT_HORIZON_SLOTS);
-    expect(step.prunedThroughSlot - slot).toBeGreaterThan(SHORT_HORIZON_SLOTS);
+    let step = await member.advance(SIM_K + 5);
+    expect(step.prunedThroughSlot - slot).toBeGreaterThan(4);
     expect(await member.block(header)).toBe("landed");
 
     const exit = await member.forward([], refs);
