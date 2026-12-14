@@ -313,12 +313,12 @@ export class JourneyUserSubmissions extends JourneyRuntime {
       this.log(
         `L2 tx ${record.txId} is unknown to the node; resubmitting ${submissionId}`,
       );
-      const { result } = await this.attempt(
-        record.from,
-        this.transferArgs({ ...record, submissionId }),
-        "transfer-resubmit",
+      const { result } = await this.attempt({
+        user: record.from,
+        args: this.transferArgs({ ...record, submissionId }),
+        label: "transfer-resubmit",
         submissionId,
-      );
+      });
       if (result.txId !== record.txId)
         throw new FatalJourneyError(
           `resubmitting ${submissionId} returned tx ${String(result.txId)}, not the journaled ${record.txId}`,

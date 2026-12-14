@@ -1,12 +1,13 @@
 import { deriveBridgedL1PolicyId } from "@al-ft/midgard-core/bridged-assets";
 import { afterEach, describe, expect, it } from "vitest";
 
+import { loadFurtherNodes } from "../src/devnet-stack/further-nodes.js";
 import {
   LIBP2P_IDENTITIES,
   WALLET_ROLES,
+  walletInfo,
 } from "../src/devnet-stack/identities.js";
 import {
-  FatalJourneyError,
   Journey,
   runOperatorL2FeeCollection,
 } from "../src/devnet-stack/journey.js";
@@ -106,6 +107,25 @@ const inspectBody = (
   },
 });
 
+// Holdings after the three transfers, minus each sender's fee.
+const userBalances = [
+  () => exited(0, utxosResponse(1_930_000_000n - 3_100n)),
+  () => exited(0, utxosResponse(1_550_000_000n - 3_200n)),
+  () => exited(0, utxosResponse(1_020_000_000n - 3_300n)),
+];
+
+const inspectAccount = (keyHash: string, accrued: bigint) => () =>
+  exited(
+    0,
+    inspectBody([
+      {
+        keyHash,
+        accruedLovelace: accrued.toString(),
+        minAdaLovelace: "1500000",
+      },
+    ]),
+  );
+
 const kupoReserve = (lovelace: bigint, tokenQty: bigint) =>
   json(200, [
     {
@@ -126,20 +146,8 @@ describe("devnet-stack operator L2 fee collection phase", () => {
     const reserveBeforeAda = 10_000_000_000n;
 
     const cli = scriptedCli(
-      () => exited(0, utxosResponse(1_930_000_000n - 3_100n)), // userA
-      () => exited(0, utxosResponse(1_550_000_000n - 3_200n)), // userB
-      () => exited(0, utxosResponse(1_020_000_000n - 3_300n)), // userC
-      () =>
-        exited(
-          0,
-          inspectBody([
-            {
-              keyHash: operatorKeyHash,
-              accruedLovelace: expectedFees.toString(),
-              minAdaLovelace: "1500000",
-            },
-          ]),
-        ),
+      ...userBalances,
+      inspectAccount(operatorKeyHash, expectedFees),
       // First claim attempt sees an in-flight intent and retries cleanly.
       () =>
         exited(0, {
@@ -155,28 +163,8 @@ describe("devnet-stack operator L2 fee collection phase", () => {
           txHash: "claimtx1",
         }),
       // First post-claim inspect still sees pre-claim balance; second sees 0.
-      () =>
-        exited(
-          0,
-          inspectBody([
-            {
-              keyHash: operatorKeyHash,
-              accruedLovelace: expectedFees.toString(),
-              minAdaLovelace: "1500000",
-            },
-          ]),
-        ),
-      () =>
-        exited(
-          0,
-          inspectBody([
-            {
-              keyHash: operatorKeyHash,
-              accruedLovelace: "0",
-              minAdaLovelace: "1500000",
-            },
-          ]),
-        ),
+      inspectAccount(operatorKeyHash, expectedFees),
+      inspectAccount(operatorKeyHash, 0n),
       () =>
         exited(0, {
           status: "closed",
@@ -213,13 +201,92 @@ describe("devnet-stack operator L2 fee collection phase", () => {
       "close-fee-account",
       "inspect",
     ]);
-    expect(journey.journal.get("fee-accounts:claimed")).toEqual({
+    expect(
+      journey.journal.get(`fee-accounts:claimed:${operatorKeyHash}`),
+    ).toEqual({
       txHash: "claimtx1",
       claimedLovelace: "9600",
     });
-    expect(journey.journal.get("fee-accounts:closed")).toEqual({
+    expect(
+      journey.journal.get(`fee-accounts:closed:${operatorKeyHash}`),
+    ).toEqual({
       txHash: "closetx1",
     });
+  });
+
+  it("claims each producing operator's share when the primary earned nothing", async () => {
+    const context = fakeContext();
+    const accounts = loadFurtherNodes(context.layout, {
+      count: 2,
+      runFunded: false,
+    }).map(({ seeds, node }) => ({
+      keyHash: walletInfo(seeds.operator).paymentKeyHash,
+      accruedLovelace: node === 2 ? "3100" : "6500",
+      minAdaLovelace: "1500000",
+    }));
+    const cli = scriptedCli(
+      ...userBalances,
+      () => exited(0, inspectBody(accounts)),
+      ...accounts.flatMap(({ keyHash, accruedLovelace }, index) => [
+        () =>
+          exited(0, {
+            status: "claimed",
+            operatorKeyHash: keyHash,
+            claimedLovelace: accruedLovelace,
+            txHash: "claim-" + keyHash,
+          }),
+        () =>
+          exited(
+            0,
+            inspectBody(
+              accounts.map((account, i) =>
+                i <= index ? { ...account, accruedLovelace: "0" } : account,
+              ),
+            ),
+          ),
+      ]),
+      ...accounts.flatMap(({ keyHash }, index) => [
+        () =>
+          exited(0, {
+            status: "closed",
+            operatorKeyHash: keyHash,
+            txHash: "close-" + keyHash,
+          }),
+        () =>
+          exited(
+            0,
+            inspectBody(
+              accounts
+                .slice(index + 1)
+                .map((account) => ({ ...account, accruedLovelace: "0" })),
+            ),
+          ),
+      ]),
+    );
+    // The reserve index can still show just the first claim.
+    const reserves = [
+      10_000_000_000n,
+      10_000_000_000n - 3100n,
+      10_000_000_000n - 9_600n,
+    ];
+    const { journey } = makeJourney(context, {
+      runCli: cli.runCli,
+      fetch: async () => kupoReserve(reserves.shift()!, 10_000n),
+      reserveAddress: RESERVE_ADDRESS,
+    });
+    seedJournalActivity(journey);
+    await runOperatorL2FeeCollection(journey);
+    expect(
+      cli.calls
+        .filter((call) => call.operatorNode !== undefined)
+        .map((call) => [call.args[0], call.operatorNode]),
+    ).toEqual([
+      ["claim-l2-fees", 2],
+      ["claim-l2-fees", 3],
+      ["close-fee-account", 2],
+      ["close-fee-account", 3],
+    ]);
+    expect(reserves).toHaveLength(0);
   });
 
   it("resumes cleanly from journaled pre-claim snapshot and tolerates a concurrent pure-ADA reserve float top-up", async () => {
@@ -236,28 +303,8 @@ describe("devnet-stack operator L2 fee collection phase", () => {
           operatorKeyHash,
           accruedLovelace: "0",
         }),
-      () =>
-        exited(
-          0,
-          inspectBody([
-            {
-              keyHash: operatorKeyHash,
-              accruedLovelace: "0",
-              minAdaLovelace: "1500000",
-            },
-          ]),
-        ),
-      () =>
-        exited(
-          0,
-          inspectBody([
-            {
-              keyHash: operatorKeyHash,
-              accruedLovelace: "0",
-              minAdaLovelace: "1500000",
-            },
-          ]),
-        ),
+      inspectAccount(operatorKeyHash, 0n),
+      inspectAccount(operatorKeyHash, 0n),
       () => exited(0, { status: "skipped_no_fee_account", operatorKeyHash }),
       () => exited(0, inspectBody([])),
     );
@@ -275,7 +322,7 @@ describe("devnet-stack operator L2 fee collection phase", () => {
     });
     // Simulate resuming after an interrupted claim-l2-fees attempt.
     journey.journal.set("fee-accounts:before-claim", {
-      expectedFees: expectedFees.toString(),
+      feesByOperator: { [operatorKeyHash]: expectedFees.toString() },
       reserveBefore: {
         lovelace: reserveBeforeAda.toString(),
         [`${TOKEN_POLICY}${TOKEN_NAME}`]: "10000",
@@ -283,122 +330,64 @@ describe("devnet-stack operator L2 fee collection phase", () => {
     });
 
     await runOperatorL2FeeCollection(journey);
-    expect(journey.journal.get("fee-accounts:claimed")).toEqual({
+    expect(
+      journey.journal.get(`fee-accounts:claimed:${operatorKeyHash}`),
+    ).toEqual({
       txHash: "confirmed-before-resume",
       claimedLovelace: "9600",
     });
-    expect(journey.journal.get("fee-accounts:closed")).toEqual({
+    expect(
+      journey.journal.get(`fee-accounts:closed:${operatorKeyHash}`),
+    ).toEqual({
       txHash: "closed-before-resume",
     });
   });
 
-  it("fails immediately when accrued fees disagree with L2 fees paid or reserve native tokens change", async () => {
-    // 1. Accrued lovelace mismatch.
-    const ctx1 = fakeContext();
-    const opHash1 = makeJourney(ctx1).journey.operatorPaymentKeyHash();
-    const cli1 = scriptedCli(
-      () => exited(0, utxosResponse(1_930_000_000n - 3_100n)),
-      () => exited(0, utxosResponse(1_550_000_000n - 3_200n)),
-      () => exited(0, utxosResponse(1_020_000_000n - 3_300n)),
-      () =>
-        exited(
-          0,
-          inspectBody([
-            {
-              keyHash: opHash1,
-              accruedLovelace: "9599",
-              minAdaLovelace: "1500000",
-            },
-          ]),
+  it("refuses to claim when accrual differs from users' actual fees", async () => {
+    const context = fakeContext();
+    const { journey } = makeJourney(context, {
+      runCli: scriptedCli(
+        ...userBalances,
+        inspectAccount(
+          walletInfo(context.identities.seeds.operator).paymentKeyHash,
+          9599n,
         ),
-    );
-    const j1 = makeJourney(ctx1, {
-      runCli: cli1.runCli,
+      ).runCli,
       reserveAddress: RESERVE_ADDRESS,
-    }).journey;
-    seedJournalActivity(j1);
-    await expect(runOperatorL2FeeCollection(j1)).rejects.toThrow(
-      FatalJourneyError,
-    );
-
-    // 2. Native token leak during ClaimL2Fees.
-    const ctx2 = fakeContext();
-    const opHash2 = makeJourney(ctx2).journey.operatorPaymentKeyHash();
-    const cli2 = scriptedCli(() =>
-      exited(
-        0,
-        inspectBody([
-          {
-            keyHash: opHash2,
-            accruedLovelace: "0",
-            minAdaLovelace: "1500000",
-          },
-        ]),
-      ),
-    );
-    const j2 = makeJourney(ctx2, {
-      runCli: cli2.runCli,
-      fetch: (async () =>
-        kupoReserve(
-          10_000_000_000n - 9_600n,
-          9_999n,
-        )) as unknown as typeof fetch,
-      reserveAddress: RESERVE_ADDRESS,
-    }).journey;
-    j2.journal.set("fee-accounts:before-claim", {
-      expectedFees: "9600",
-      reserveBefore: {
-        lovelace: "10000000000",
-        [`${TOKEN_POLICY}${TOKEN_NAME}`]: "10000",
-      },
     });
-    j2.journal.set("fee-accounts:claimed", {
-      txHash: "claimtx",
-      claimedLovelace: "9600",
-    });
-    await expect(runOperatorL2FeeCollection(j2)).rejects.toThrow(
-      /native tokens changed/u,
-    );
-
-    // 3. Reserve ADA over-drain during ClaimL2Fees.
-    const ctx3 = fakeContext();
-    const opHash3 = makeJourney(ctx3).journey.operatorPaymentKeyHash();
-    const cli3 = scriptedCli(() =>
-      exited(
-        0,
-        inspectBody([
-          {
-            keyHash: opHash3,
-            accruedLovelace: "0",
-            minAdaLovelace: "1500000",
-          },
-        ]),
-      ),
-    );
-    const j3 = makeJourney(ctx3, {
-      runCli: cli3.runCli,
-      fetch: (async () =>
-        kupoReserve(
-          10_000_000_000n - 9_601n,
-          10_000n,
-        )) as unknown as typeof fetch,
-      reserveAddress: RESERVE_ADDRESS,
-    }).journey;
-    j3.journal.set("fee-accounts:before-claim", {
-      expectedFees: "9600",
-      reserveBefore: {
-        lovelace: "10000000000",
-        [`${TOKEN_POLICY}${TOKEN_NAME}`]: "10000",
-      },
-    });
-    j3.journal.set("fee-accounts:claimed", {
-      txHash: "claimtx",
-      claimedLovelace: "9600",
-    });
-    await expect(runOperatorL2FeeCollection(j3)).rejects.toThrow(
-      /L1 reserve lovelace after ClaimL2Fees/u,
+    seedJournalActivity(journey);
+    await expect(runOperatorL2FeeCollection(journey)).rejects.toThrow(
+      /accrued 9599 lovelace, expected exact user L2 fees 9600/,
     );
   });
+
+  it.each([
+    [9600n, 9999n, /native tokens changed/u],
+    [9601n, 10000n, /L1 reserve lovelace after ClaimL2Fees/u],
+  ] as const)(
+    "rejects a reserve debit of %s leaving %s tokens",
+    async (debit, tokens, error) => {
+      const context = fakeContext();
+      const key = walletInfo(context.identities.seeds.operator).paymentKeyHash;
+      const { journey } = makeJourney(context, {
+        runCli: scriptedCli(inspectAccount(key, 0n)).runCli,
+        fetch: async () => kupoReserve(10_000_000_000n - debit, tokens),
+        reserveAddress: RESERVE_ADDRESS,
+      });
+      journey.journal.set("fee-accounts:before-claim", {
+        feesByOperator: { [key]: "9600" },
+        reserveBefore: {
+          lovelace: "10000000000",
+          [`${TOKEN_POLICY}${TOKEN_NAME}`]: "10000",
+        },
+      });
+      journey.journal.set(`fee-accounts:claimed:${key}`, {
+        txHash: "claimtx",
+        claimedLovelace: "9600",
+      });
+      await expect(runOperatorL2FeeCollection(journey)).rejects.toThrow(error);
+    },
+  );
 
   it("configures non-zero MIN_FEE_A and MIN_FEE_B in devnet nodeEnvironment", () => {
     const context = fakeContext();

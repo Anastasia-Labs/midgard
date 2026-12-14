@@ -33,7 +33,7 @@ export const fakeContext = () => {
   const dir = mkdtempSync(join(tmpdir(), "devnet-journey-"));
   dirs.push(dir);
   return {
-    layout: { journeyDir: join(dir, "journey"), nodeRoot: dir },
+    layout: { state: dir, journeyDir: join(dir, "journey"), nodeRoot: dir },
     run: {
       runId: "run1",
       composeProject: "synthetic-journey",

@@ -5,6 +5,7 @@ import { sleep } from "mg-sequencer/sleep";
 
 import type { DeployContext } from "./deploy.js";
 import type { ExecResult } from "./exec.js";
+import { furtherNode, furtherNodeContext } from "./further-nodes.js";
 import type { UserRole } from "./identities.js";
 import { type HubOracleOneShot, nodeEnvironment } from "./node-env.js";
 import { userEnvironment } from "./user-env.js";
@@ -50,6 +51,8 @@ export type CliRequest = {
    */
   readonly tool?: "node" | "user";
   readonly user: UserRole | undefined;
+  /** Fee claims and closes run with the producing node’s wallets and journal. */
+  readonly operatorNode?: number;
   readonly args: readonly string[];
   readonly label: string;
   readonly timeoutMs: number;
@@ -78,10 +81,17 @@ export const journeyRunKey = ({ layout }: Pick<DeployContext, "layout">) =>
  * its own package with its own environment, marked with its submission.
  */
 export const cliProcess = (
-  context: DeployContext,
+  stack: DeployContext,
   oneShot: HubOracleOneShot,
   request: CliRequest,
 ) => {
+  const context =
+    request.operatorNode === undefined || request.operatorNode === 1
+      ? stack
+      : furtherNodeContext(
+          stack,
+          furtherNode(stack.layout, request.operatorNode),
+        );
   const user = request.tool === "user";
   const { layout, identities } = context;
   const runKey = journeyRunKey(context);

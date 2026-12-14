@@ -1,4 +1,5 @@
-import { USER_ROLES } from "./identities.js";
+import { loadFurtherNodes } from "./further-nodes.js";
+import { USER_ROLES, walletInfo } from "./identities.js";
 import type { Journey } from "./journey.js";
 import { FatalJourneyError } from "./journey-cli.js";
 import {
@@ -23,7 +24,8 @@ type FeeAccountsInspect = {
 };
 
 type BeforeClaimRecord = {
-  readonly expectedFees: string;
+  /** Freeze each balance before the first claim changes what inspect returns. */
+  readonly feesByOperator: Record<string, string>;
   readonly reserveBefore: Record<string, string>;
 };
 
@@ -129,7 +131,6 @@ const measureTotalUserL2Fees = async (journey: Journey): Promise<bigint> => {
 
 const recordBeforeClaim = async (
   journey: Journey,
-  operatorKeyHash: string,
   reserveAddress: string,
 ): Promise<BeforeClaimRecord> => {
   const existing = journey.journal.get<BeforeClaimRecord>(
@@ -146,16 +147,18 @@ const recordBeforeClaim = async (
     throw new FatalJourneyError(
       "fee_accounts root UTxO is missing from inspect output",
     );
-  const own = inspected.accounts.find(
-    (account) => account.keyHash === operatorKeyHash,
+  const feesByOperator = Object.fromEntries(
+    inspected.accounts
+      .filter((account) => account.accruedLovelace > 0n)
+      .map((account) => [account.keyHash, account.accruedLovelace.toString()]),
   );
-  if (own === undefined)
+  const accrued = inspected.accounts.reduce(
+    (sum, account) => sum + account.accruedLovelace,
+    0n,
+  );
+  if (accrued !== expectedFees)
     throw new FatalJourneyError(
-      `operator ${operatorKeyHash} has no fee account after ${expectedFees} lovelace of merged L2 transfer fees`,
-    );
-  if (own.accruedLovelace !== expectedFees)
-    throw new FatalJourneyError(
-      `operator fee account accrued ${own.accruedLovelace} lovelace, expected exact user L2 fees ${expectedFees}`,
+      `operator fee accounts accrued ${accrued} lovelace, expected exact user L2 fees ${expectedFees}`,
     );
 
   const reserveBefore = await journey.until(
@@ -169,19 +172,25 @@ const recordBeforeClaim = async (
     );
 
   const recorded: BeforeClaimRecord = {
-    expectedFees: expectedFees.toString(),
+    feesByOperator,
     reserveBefore: jsonValue(reserveBefore),
   };
   journey.journal.set("fee-accounts:before-claim", recorded);
   return recorded;
 };
 
+type OperatorClaim = {
+  readonly keyHash: string;
+  readonly node: number;
+  readonly amount: bigint;
+};
+
 const claimOperatorFees = async (
   journey: Journey,
-  operatorKeyHash: string,
-  expectedFees: bigint,
+  { keyHash: operatorKeyHash, node, amount: expectedFees }: OperatorClaim,
 ): Promise<ClaimedRecord> => {
-  const existing = journey.journal.get<ClaimedRecord>("fee-accounts:claimed");
+  const key = `fee-accounts:claimed:${operatorKeyHash}`;
+  const existing = journey.journal.get<ClaimedRecord>(key);
   if (existing !== undefined) return existing;
 
   const claimed = await journey.until(
@@ -192,6 +201,7 @@ const claimOperatorFees = async (
         undefined,
         ["claim-l2-fees"],
         "claim-l2-fees",
+        node,
       );
       const status = asString(result.status);
       if (status === "skipped_in_flight") return undefined;
@@ -239,24 +249,17 @@ const claimOperatorFees = async (
       return { txHash, claimedLovelace: claimedLovelace.toString() };
     },
   );
-  journey.journal.set("fee-accounts:claimed", claimed);
+  journey.journal.set(key, claimed);
   journey.log(
     `claimed ${claimed.claimedLovelace} lovelace of operator L2 fees (${claimed.txHash})`,
   );
   return claimed;
 };
 
-const verifyPostClaimReserveAndAccount = async (
+const verifyPostClaimAccount = async (
   journey: Journey,
-  operatorKeyHash: string,
-  reserveAddress: string,
-  before: BeforeClaimRecord,
+  { keyHash: operatorKeyHash, amount: expectedFees }: OperatorClaim,
 ): Promise<void> => {
-  const expectedFees = BigInt(before.expectedFees);
-  const reserveBefore = toValue(before.reserveBefore);
-  const beforeAda = reserveBefore.lovelace ?? 0n;
-  const beforeTokens = nonAdaTokens(reserveBefore);
-
   await journey.until(
     "operator fee account balance to reach 0 after ClaimL2Fees",
     journey.deadlines.payoutVisibleMs,
@@ -279,6 +282,24 @@ const verifyPostClaimReserveAndAccount = async (
       );
     },
   );
+};
+
+const verifyPostClaimReserve = async (
+  journey: Journey,
+  reserveAddress: string,
+  before: BeforeClaimRecord,
+  claims: readonly OperatorClaim[],
+): Promise<bigint> => {
+  const reserveBefore = toValue(before.reserveBefore);
+  const beforeAda = reserveBefore.lovelace ?? 0n;
+  const beforeTokens = nonAdaTokens(reserveBefore);
+  // Kupo can still be at any earlier claim while inspect sees the last.
+  const pendingBalances = new Set<bigint>();
+  let expectedAda = beforeAda;
+  for (const claim of claims) {
+    pendingBalances.add(expectedAda);
+    expectedAda -= claim.amount;
+  }
 
   await journey.until(
     "L1 reserve to reflect exact L2 fee claim while preserving native tokens",
@@ -291,25 +312,26 @@ const verifyPostClaimReserveAndAccount = async (
         throw new FatalJourneyError(
           `L1 reserve native tokens changed during ClaimL2Fees: before=${JSON.stringify(jsonValue(beforeTokens))}, after=${JSON.stringify(jsonValue(afterTokens))}`,
         );
-      if (afterAda === beforeAda) return undefined;
-      const expectedAda = beforeAda - expectedFees;
+      if (pendingBalances.has(afterAda)) return undefined;
       const excess = afterAda - expectedAda;
       // Allow an exact concurrent pure-ADA reserve-float top-up while rejecting
       // any over-drain or mismatched ADA debit.
       if (excess >= 0n && excess % FLOAT_TARGET_LOVELACE === 0n)
         return reserveAfter;
       throw new FatalJourneyError(
-        `L1 reserve lovelace after ClaimL2Fees is ${afterAda}, expected ${expectedAda} (before=${beforeAda}, claimed=${expectedFees})`,
+        `L1 reserve lovelace after ClaimL2Fees is ${afterAda}, expected ${expectedAda} (before=${beforeAda}, claimed=${beforeAda - expectedAda})`,
       );
     },
   );
+  return beforeAda - expectedAda;
 };
 
 const closeEmptyOperatorFeeAccount = async (
   journey: Journey,
-  operatorKeyHash: string,
+  { keyHash: operatorKeyHash, node }: OperatorClaim,
 ): Promise<void> => {
-  if (journey.journal.get<ClosedRecord>("fee-accounts:closed") === undefined) {
+  const key = `fee-accounts:closed:${operatorKeyHash}`;
+  if (journey.journal.get<ClosedRecord>(key) === undefined) {
     const closed = await journey.until(
       "operator empty fee account close",
       journey.deadlines.submitMs,
@@ -318,6 +340,7 @@ const closeEmptyOperatorFeeAccount = async (
           undefined,
           ["close-fee-account"],
           "close-fee-account",
+          node,
         );
         const status = asString(result.status);
         if (status === "skipped_in_flight") return undefined;
@@ -341,7 +364,7 @@ const closeEmptyOperatorFeeAccount = async (
         return { txHash };
       },
     );
-    journey.journal.set("fee-accounts:closed", closed);
+    journey.journal.set(key, closed);
     journey.log(`closed empty operator fee account (${closed.txHash})`);
   }
 
@@ -369,29 +392,43 @@ const closeEmptyOperatorFeeAccount = async (
 /**
  * Verifies exact cross-L1/L2 operator L2 fee conservation after all journey
  * blocks have merged, claims 100% of accrued fees from L1 reserve while
- * asserting native-token preservation and exact ADA debit, closes the empty
- * fee account node, and confirms clean removal via `inspect`.
+ * asserting native-token preservation and exact ADA debit, closes each empty
+ * fee account, and confirms removal via `inspect`.
  */
 export const runOperatorL2FeeCollection = async (
   journey: Journey,
 ): Promise<void> => {
-  const operatorKeyHash = journey.operatorPaymentKeyHash();
   const reserveAddress = journey.reserveAddress();
-  const before = await recordBeforeClaim(
-    journey,
-    operatorKeyHash,
-    reserveAddress,
+  const before = await recordBeforeClaim(journey, reserveAddress);
+  const owners = new Map([[journey.operatorPaymentKeyHash(), 1]]);
+  for (const { seeds, node } of loadFurtherNodes(journey.context.layout))
+    owners.set(walletInfo(seeds.operator).paymentKeyHash, node);
+
+  // A shift can change between transfers. Resolve every signer before
+  // touching the shared reserve, then spend it one claim at a time.
+  const claims = Object.entries(before.feesByOperator).map(
+    ([keyHash, amount]) => {
+      const node = owners.get(keyHash);
+      if (node === undefined)
+        throw new FatalJourneyError(
+          `fee account ${keyHash} does not belong to a devnet operator`,
+        );
+      return { keyHash, node, amount: BigInt(amount) };
+    },
   );
-  const expectedFees = BigInt(before.expectedFees);
-  await claimOperatorFees(journey, operatorKeyHash, expectedFees);
-  await verifyPostClaimReserveAndAccount(
+  for (const claim of claims) {
+    await claimOperatorFees(journey, claim);
+    await verifyPostClaimAccount(journey, claim);
+  }
+  const expectedFees = await verifyPostClaimReserve(
     journey,
-    operatorKeyHash,
     reserveAddress,
     before,
+    claims,
   );
-  await closeEmptyOperatorFeeAccount(journey, operatorKeyHash);
+  for (const claim of claims)
+    await closeEmptyOperatorFeeAccount(journey, claim);
   journey.log(
-    `operator L2 fee collection verified (${expectedFees} lovelace claimed, native tokens preserved, account closed)`,
+    `operator L2 fee collection verified (${expectedFees} lovelace claimed, native tokens preserved, accounts closed=${claims.length})`,
   );
 };

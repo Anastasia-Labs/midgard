@@ -219,21 +219,15 @@ export class JourneyRuntime {
    * CliFailure.
    */
   protected async attempt(
-    user: UserRole | undefined,
-    args: readonly string[],
-    label: string,
-    submissionId?: string,
-    tool: "node" | "user" = "node",
+    request: Omit<CliRequest, "timeoutMs">,
   ): Promise<{ result: Json; transcript: string }> {
+    const { label } = request;
     let run: ExecResult;
     try {
       run = await this.runCli({
-        tool,
-        user,
-        args,
-        label,
+        tool: "node",
+        ...request,
         timeoutMs: this.cliTimeoutMs,
-        ...(submissionId === undefined ? {} : { submissionId }),
       });
     } catch (error) {
       throw new CliFailure(
@@ -263,8 +257,16 @@ export class JourneyRuntime {
     user: UserRole | undefined,
     args: readonly string[],
     label: string,
+    operatorNode?: number,
   ) {
-    return (await this.attempt(user, args, label)).result;
+    return (
+      await this.attempt({
+        user,
+        args,
+        label,
+        ...(operatorNode === undefined ? {} : { operatorNode }),
+      })
+    ).result;
   }
 
   /**
@@ -285,7 +287,7 @@ export class JourneyRuntime {
     let backoff = this.retryInitialMs;
     for (let attempt = 1; ; attempt += 1) {
       try {
-        return await this.attempt(user, args, label, submissionId, tool);
+        return await this.attempt({ user, args, label, submissionId, tool });
       } catch (error) {
         if (!(error instanceof CliFailure)) throw error;
         const remaining = deadline - Date.now();
