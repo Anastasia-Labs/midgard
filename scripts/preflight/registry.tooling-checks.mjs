@@ -332,6 +332,7 @@ const toolingTestInputs = (root) => {
     "scripts/ci/workflow-triggers.test.mjs": [WORKFLOWS],
     "scripts/contrib/campaign.test.mjs": [
       `${DEMO}/midgard-node-tools/config/devnet-campaign.example.json`,
+      ...MANIFESTS,
       PACKAGE_TASKS,
       BLUEPRINT_STAMP,
     ],
