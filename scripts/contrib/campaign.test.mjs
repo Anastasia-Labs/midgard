@@ -15,7 +15,7 @@ import { join, resolve } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { campaignPlan, pinCheck, runCampaign } from "./campaign.mjs";
+import { buildSteps, campaignPlan, pinCheck, runCampaign } from "./campaign.mjs";
 import {
   definitionDigest,
   parseCampaign,
@@ -221,7 +221,7 @@ const refuses = (mutate, pattern) => {
   assert.throws(() => parseCampaign(value), pattern);
 };
 
-test("the shipped example campaign is valid", () => {
+test("the example campaign builds the RPC before starting the stack with --no-build", () => {
   const example = JSON.parse(
     readFileSync(
       resolve(
@@ -231,7 +231,12 @@ test("the shipped example campaign is valid", () => {
       "utf8",
     ),
   );
-  assert.equal(parseCampaign(example).stages.length, 9);
+  const steps = buildSteps(repositoryRoot, parseCampaign(example));
+  assert.ok(
+    steps.some(
+      (step) => step.step === "build" && step.package === "@al-ft/mg-node",
+    ),
+  );
 });
 
 test("validation refuses unknown fields, bad values and kind mismatches", () => {

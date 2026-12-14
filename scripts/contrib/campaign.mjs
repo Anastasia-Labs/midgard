@@ -55,6 +55,7 @@ const GENERATED_PROFILES =
 const RUNTIME_PACKAGES = [
   "midgard-node-tools",
   "mg-sequencer",
+  "@al-ft/mg-node",
   "da-committee-node",
   "mg-challenger",
 ];
