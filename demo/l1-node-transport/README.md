@@ -21,11 +21,12 @@ pnpm --dir demo --filter @al-ft/l1-node-transport run native:test   # go vet + g
 pnpm --dir demo --filter @al-ft/l1-node-transport run test          # TS client against the compiled binary + mock node
 ```
 
-The opt-in real-node conformance needs a isolated-chain devnet run directory whose
-`cardano-node` is up:
+Real-node conformance needs an isolated devnet with at least five blocks.
+The restart test stops the transport after block four and checks that it
+continues with the next block.
 
 ```sh
-MIDGARD_L1_TRANSPORT_DEVNET_RUN_DIR=<run dir> pnpm --dir demo --filter @al-ft/l1-node-transport exec vitest run tests/devnet.test.ts
+MIDGARD_L1_TRANSPORT_DEVNET_RUN_DIR="$RUN_DIR" pnpm --dir demo --filter @al-ft/l1-node-transport exec vitest run tests/devnet.test.ts
 ```
 
 ## Client

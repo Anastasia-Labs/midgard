@@ -15,8 +15,8 @@ import {
 import { headerHash, MockNode, within } from "./mock-node.js";
 
 /**
- * Opt-in conformance against a real cardano-node: a isolated-chain devnet run
- * directory (running-the-devnet skill) whose cardano-node is up. Set
+ * Opt-in conformance against an isolated-chain cardano-node with at least
+ * five blocks (running-the-devnet skill). Set
  * MIDGARD_L1_TRANSPORT_DEVNET_RUN_DIR to that run directory.
  */
 const runDirectory = process.env.MIDGARD_L1_TRANSPORT_DEVNET_RUN_DIR?.trim();
@@ -100,8 +100,20 @@ describe.skipIf(!enabled)("real node conformance (devnet)", () => {
       credit: 1,
     });
     expect((await second.opened).intersection).toEqual(known);
-    const next = await second.next();
-    expect(next?.point).toEqual(events[2]!.point);
+    // The consumer's first point was unknown. The rollback to the known
+    // point consumes the stream's one credit before the next block.
+    const rollback = await second.next();
+    expect(rollback).toMatchObject({
+      kind: "roll_backward",
+      point: known,
+      seq: 1n,
+    });
+    second.ack(rollback!.seq);
+    expect(await second.next()).toMatchObject({
+      kind: "roll_forward",
+      point: events[2]!.point,
+      seq: 2n,
+    });
     await second.close();
   });
 
@@ -131,7 +143,8 @@ describe.skipIf(!enabled)("real node conformance (devnet)", () => {
     const stream = transport!.openChainSync({ points: [ORIGIN], credit: 3 });
     const tip = (await stream.opened).tip.blockNo;
     const seen: ChainSyncEvent[] = [];
-    let killed = false;
+    // There must be another block to receive after the restart.
+    expect(tip).toBeGreaterThan(4n);
     while (seen.length < Number(tip)) {
       const event = await within(stream.next(), 60_000);
       if (event === "timeout" || event === undefined) throw new Error("stall");
@@ -145,14 +158,12 @@ describe.skipIf(!enabled)("real node conformance (devnet)", () => {
         );
       }
       stream.ack(event.seq);
-      if (!killed && seen.length === 4) {
+      if (seen.length === 4) {
         const pids = sidecarPids();
         expect(pids.length).toBe(1);
         process.kill(pids[0]!, "SIGKILL");
-        killed = true;
       }
     }
-    expect(killed).toBe(true);
     await stream.close();
   });
 
