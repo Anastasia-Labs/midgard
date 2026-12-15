@@ -79,9 +79,14 @@ const validatePeaksBytes = (state: MmrPeakState): Buffer[] => {
  */
 export const buildMmrAppendWitnessFromPeaks = (
   state: MmrPeakState,
+  appendCount = 1,
 ): { readonly witness: MmrAppendWitness; readonly currentRoot: string } => {
   const peakBytes = validatePeaksBytes(state);
-  const carries = trailingOnesBigInt(state.eventBlocksCount);
+  // Peaks above the highest changed bit are untouched by the whole batch.
+  const changed =
+    state.eventBlocksCount ^ (state.eventBlocksCount + BigInt(appendCount));
+  const mask = (1n << BigInt(changed.toString(2).length)) - 1n;
+  const carries = popcountBigInt(state.eventBlocksCount & mask);
   const carryPeakBytes = peakBytes.slice(0, carries);
   const tailBagBytes = bagPeaksBytes(peakBytes.slice(carries));
   const currentRootBytes = bagPeaksBytes(carryPeakBytes, tailBagBytes);

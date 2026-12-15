@@ -8,22 +8,18 @@ import {
   type MintingPolicy,
   mintingPolicyToId,
   type Network,
-  PROTOCOL_PARAMETERS_DEFAULT,
   type SpendingValidator,
-  type UTxO,
   validatorToAddress,
   validatorToScriptHash,
 } from "@lucid-evolution/lucid";
-import { Effect } from "effect";
-import { describe, expect, it } from "vitest";
 
 import {
   type AuthenticatedValidator,
-  requireOperatorWalletInputs,
   type SpendingValidator as SdkSpendingValidator,
   type WithdrawalValidator,
 } from "../src/index.js";
 import { applyExpectedScriptParams } from "./fault-proof.expected-parameter-application.js";
+import { PV11_PROTOCOL_PARAMETERS } from "./support/protocol-parameters.js";
 
 const moduleDir = dirname(fileURLToPath(import.meta.url));
 
@@ -46,101 +42,10 @@ export const outputReference = {
 };
 
 export const EMULATOR_PROTOCOL_PARAMETERS = {
-  ...PROTOCOL_PARAMETERS_DEFAULT,
+  ...PV11_PROTOCOL_PARAMETERS,
   maxTxSize: 65_536,
   maxCollateralInputs: 3,
 } as const;
-
-describe("state-queue operator funding inputs", () => {
-  it("retains token-bearing preset wallet inputs", async () => {
-    const tokenBearing = {
-      txHash: "aa".repeat(32),
-      outputIndex: 0,
-      address: "addr_test1vr0dummy",
-      assets: {
-        lovelace: 10_000_000n,
-        [`${"bb".repeat(28)}01`]: 1n,
-      },
-      datum: undefined,
-      datumHash: undefined,
-      scriptRef: undefined,
-    } as UTxO;
-    const pureAda = {
-      ...tokenBearing,
-      txHash: "cc".repeat(32),
-      outputIndex: 1,
-      assets: { lovelace: 5_000_000n },
-    } as UTxO;
-
-    await expect(
-      Effect.runPromise(
-        requireOperatorWalletInputs(
-          [tokenBearing, pureAda],
-          "state_queue commit tx",
-        ),
-      ),
-    ).resolves.toEqual([tokenBearing, pureAda]);
-  });
-
-  it("accepts token-only operator wallet views for preset funding", async () => {
-    const tokenBearing = {
-      txHash: "dd".repeat(32),
-      outputIndex: 0,
-      address: "addr_test1vr0dummy",
-      assets: {
-        lovelace: 10_000_000n,
-        [`${"ee".repeat(28)}01`]: 1n,
-      },
-      datum: undefined,
-      datumHash: undefined,
-      scriptRef: undefined,
-    } as UTxO;
-
-    await expect(
-      Effect.runPromise(
-        requireOperatorWalletInputs([tokenBearing], "state_queue commit tx"),
-      ),
-    ).resolves.toEqual([tokenBearing]);
-  });
-
-  it("rejects empty operator wallet views for preset funding", async () => {
-    const result = await Effect.runPromise(
-      Effect.either(requireOperatorWalletInputs([], "state_queue commit tx")),
-    );
-
-    expect(result._tag).toBe("Left");
-    if (result._tag === "Left") {
-      expect(result.left.message).toContain("operator wallet inputs");
-    }
-  });
-
-  it("does not impose datum or script-ref filters on preset wallet inputs", async () => {
-    const withDatum = {
-      txHash: "12".repeat(32),
-      outputIndex: 0,
-      address: "addr_test1vr0dummy",
-      assets: { lovelace: 10_000_000n },
-      datum: "d87980",
-      datumHash: undefined,
-      scriptRef: undefined,
-    } as UTxO;
-    const withScriptRef = {
-      ...withDatum,
-      txHash: "13".repeat(32),
-      datum: undefined,
-      scriptRef: { type: "Native", script: "8200" },
-    } as UTxO;
-
-    await expect(
-      Effect.runPromise(
-        requireOperatorWalletInputs(
-          [withDatum, withScriptRef],
-          "state_queue commit tx",
-        ),
-      ),
-    ).resolves.toEqual([withDatum, withScriptRef]);
-  });
-});
 
 type BlueprintValidator = {
   readonly title: string;

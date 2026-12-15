@@ -151,11 +151,11 @@ validator merge(
   ) {
     expect
         MergeToConfirmedStateV1 {
-          header_node_key,
-          confirmed_state_input_outref,
+          header_input_indices,
+          confirmed_state_input_index,
           confirmed_state_output_index,
           mmr_append_witness,
-          fee_credit,
+          fee_credits,
           ..
         }: MintRedeemer
       = utils.get_unique_mint_redeemer(tx.redeemers, state_queue_policy_id)
@@ -165,11 +165,11 @@ validator merge(
       fee_accounts_policy_id,
       state_queue_policy_id,
       tx,
-      header_node_key,
-      confirmed_state_input_outref,
+      header_input_indices,
+      confirmed_state_input_index,
       confirmed_state_output_index,
       mmr_append_witness,
-      fee_credit,
+      fee_credits,
     )
   }
 

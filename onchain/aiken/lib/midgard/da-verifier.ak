@@ -32,6 +32,14 @@ pub type CommitteeDaProof {
   signatures: ByteArray,
 }
 
+/// After the first proof, the deployment, geometry and reference inputs
+/// are shared. Each header still signs its own full CommitmentV1.
+pub type CommitteeContinuation {
+  payload_byte_length: Int,
+  tranche_descriptors: List<availability.TrancheDescriptorV1>,
+  signatures: ByteArray,
+}
+
 /// Canonical byte length of a Celestia DA commitment:
 /// `celestia_height (8B big-endian unsigned) || share_commitment (32B)`.
 pub const celestia_commitment_byte_length: Int = 40

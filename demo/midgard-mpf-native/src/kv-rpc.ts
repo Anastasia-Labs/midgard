@@ -53,10 +53,11 @@ export const rpcPromoteEpoch = async (
   generationId: Uint8Array,
   requestedEpoch = 0,
   timeoutMs: number = NATIVE_MPF_OWNER_DEFAULT_CAPS.promotionTimeoutMs,
+  blockCount?: number,
 ): Promise<PromoteEpochResult> => {
   const response = await rpc.request(
     NativeMpfRpcKind.PromoteEpoch,
-    encodePromoteEpoch(generationId, requestedEpoch),
+    encodePromoteEpoch(generationId, requestedEpoch, blockCount),
     NativeMpfRpcKind.EpochPromoted,
     false,
     timeoutMs,

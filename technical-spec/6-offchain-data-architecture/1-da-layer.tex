@@ -11,14 +11,18 @@ The data availability layer is critical to Midgard's security because every comm
 \label{h:data-availability-commitment}
 
 The operator publishes the block data through the deployment's DA backend before committing the block header to L1.
-Every state-queue node carries an immutable \code{da\_commitment}, and the commit transaction must withdraw zero from the deployment's DA verifier script with a redeemer naming the new header hash, that commitment, and a scheme-specific proof (see \cref{h:state-queue}).
+Every state-queue node carries an immutable \code{da\_commitment}, and the commit transaction must withdraw zero from the deployment's DA verifier script with an ordered list of entries, each naming one appended header hash, its commitment and a scheme-specific proof (see \cref{h:state-queue}).
 A block therefore enters the queue only with a commitment its verifier accepts; there is no separate L1 attestation step.
 Each deployment fixes one DA scheme through the verifier script it is parametrized with; the queue node records no scheme identifier.
 Two verifiers exist:
 \begin{description}
     \item[Committee.] \code{da\_commitment} is the 32-byte hash of the versioned availability commitment.
       The verifier requires that commitment to be canonical and bound to the deployment identity and the header hash, a threshold of signatures over it from distinct members of the governed committee, and the deployment's DA bond pool to be \code{Bonded} with backing of at least one DA bond.
-      Blocks under this scheme can be challenged for availability.
+      The first proof supplies the full commitment, the committee and pool reference indices and signatures.
+      Subsequent proofs supply their own payload length, tranche descriptors and signatures.
+      To reconstruct each signed commitment, use its entry's header hash and the first commitment's version, deployment identity and response geometry.
+      The verifier authenticates the common references once and verifies the hash and signature quorum separately for each block.
+      Each block can be challenged independently for availability.
     \item[Celestia.] \code{da\_commitment} is 40 bytes: an 8-byte big-endian Celestia height, which must be positive, followed by a 32-byte share commitment.
       The verifier checks this shape, that the redeemer's header hash is 28 bytes, and that a deployment-fixed authority key signed the commit transaction; it does not verify inclusion on Celestia.
       This scheme has no DA bond pool and no availability challenge on L1.

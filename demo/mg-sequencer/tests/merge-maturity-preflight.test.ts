@@ -265,6 +265,7 @@ const recordPermitAndMerge = (seen: (FollowerWritePermit | null)[]) =>
     seen.push(Option.getOrNull(permit));
     return {
       status: "merged" as const,
+      count: 1,
       headerHash: "aa".repeat(28),
       txHash: "bb".repeat(32),
     };

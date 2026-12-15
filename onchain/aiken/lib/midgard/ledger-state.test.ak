@@ -1,6 +1,5 @@
 use aiken/cbor
 use aiken/crypto
-use cardano/transaction.{OutputReference}
 use midgard/common/mmr
 use midgard/ledger_state
 use midgard/state_queue
@@ -93,11 +92,8 @@ test l04_init_v1_and_merge_to_confirmed_state_v1_aiken_vectors_are_exact() {
   let init: state_queue.MintRedeemer = state_queue.InitV1 { output_index: 2 }
   let merge: state_queue.MintRedeemer = state_queue.MergeToConfirmedStateV1 {
     yield_to_ref_input_index: 0,
-    header_node_key: #"11111111111111111111111111111111111111111111111111111111",
-    confirmed_state_input_outref: OutputReference {
-      transaction_id: #"4444444444444444444444444444444444444444444444444444444444444444",
-      output_index: 0,
-    },
+    header_input_indices: #"0201",
+    confirmed_state_input_index: 0,
     confirmed_state_output_index: 0,
     mmr_append_witness: Some(
       mmr.MmrAppendWitness {
@@ -107,11 +103,11 @@ test l04_init_v1_and_merge_to_confirmed_state_v1_aiken_vectors_are_exact() {
         tail_bag: mmr.mmr_empty_root,
       },
     ),
-    fee_credit: None,
+    fee_credits: [],
   }
   and {
     cbor.serialise(init) == #"d8799f02ff",
-    cbor.serialise(merge) == #"d87e9f00581c11111111111111111111111111111111111111111111111111111111d8799f5820444444444444444444444444444444444444444444444444444444444444444400ff00d8799fd8799f9f58202121212121212121212121212121212121212121212121212121212121212121ff58200000000000000000000000000000000000000000000000000000000000000000ffffd87a80ff",
+    cbor.serialise(merge) == #"d87e9f004202010000d8799fd8799f9f58202121212121212121212121212121212121212121212121212121212121212121ff58200000000000000000000000000000000000000000000000000000000000000000ffff80ff",
   }
 }
 

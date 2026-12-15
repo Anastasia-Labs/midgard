@@ -626,24 +626,6 @@ export const buildOnVerifiedCommitBaseProgram = (
       nativeMpfHandle,
     } = processed;
 
-    const attachNativeMpfPromotion = (
-      output: WorkerOutput,
-      blockCount = 1,
-    ): WorkerOutput => {
-      if (
-        nativeMpfHandle === undefined ||
-        (output.type !== "SubmittedAwaitingConfirmationOutput" &&
-          output.type !== "SuccessfulSubmissionOutput")
-      ) {
-        return output;
-      }
-      if (nativeMpfState !== undefined) nativeMpfState.preserve = true;
-      return {
-        ...output,
-        nativeMpfPromotion: { handle: nativeMpfHandle, blockCount },
-      };
-    };
-
     const processedMempoolTxs = processed.processedMempoolTxs;
     const mempoolTxHashes = processed.mempoolTxHashes;
     const sizeOfProcessedTxs = processed.sizeOfProcessedTxs;
@@ -759,27 +741,28 @@ export const buildOnVerifiedCommitBaseProgram = (
         selectedBaseUtxosRoot: commitBase.root,
         afterDaFrameAccepted: notifyParent?.(COMMIT_DA_FRAME_FITS_NOTICE),
         nativeMpfReplay,
+        nativeMpfHandle,
       };
-      if (Option.isNone(optEndTime)) {
-        yield* Effect.logInfo(
-          "🔹 Checking for user events... (no tx requests in queue)",
-        );
-        const output = yield* submitDepositOnlyCommit(commonCommitInput).pipe(
-          Effect.provideService(Lucid, submissionLucid),
-        );
-        return attachNativeMpfPromotion(output);
-      } else {
-        const continuations =
-          pages === undefined ? [] : yield* pages.build(processed);
-        const output = yield* submitTxBackedCommit({
-          continuations,
-          ...commonCommitInput,
-          processedMempoolTxs,
-          mempoolTxHashes,
-          mempoolTxSourceTable,
-          sizeOfProcessedTxs,
-        }).pipe(Effect.provideService(Lucid, submissionLucid));
-        return attachNativeMpfPromotion(output, 1 + continuations.length);
-      }
+      const submission = Option.isNone(optEndTime)
+        ? submitDepositOnlyCommit(commonCommitInput)
+        : submitTxBackedCommit({
+            continuations:
+              pages === undefined ? [] : yield* pages.build(processed),
+            ...commonCommitInput,
+            processedMempoolTxs,
+            mempoolTxHashes,
+            mempoolTxSourceTable,
+            sizeOfProcessedTxs,
+          });
+      const output = yield* submission.pipe(
+        Effect.provideService(Lucid, submissionLucid),
+      );
+      if (
+        nativeMpfState &&
+        "nativeMpfPromotion" in output &&
+        output.nativeMpfPromotion
+      )
+        nativeMpfState.preserve = true;
+      return output;
     }
   }).pipe(Effect.scoped);

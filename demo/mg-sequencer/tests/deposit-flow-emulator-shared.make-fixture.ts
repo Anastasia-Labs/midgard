@@ -16,7 +16,6 @@ import {
   Lucid as makeLucid,
   type LucidEvolution,
   paymentCredentialOf,
-  PROTOCOL_PARAMETERS_DEFAULT,
   type UTxO,
 } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
@@ -38,13 +37,16 @@ import {
 } from "./helpers/emulator-snapshot.js";
 import { bindNodeFollower } from "./helpers/follower-emulator.host.js";
 import { runWithoutFollower } from "./helpers/intent-journal.js";
+import {
+  MAINNET_PROTOCOL_PARAMETERS,
+  MAINNET_PROTOCOL_PARAMETERS_SOURCE,
+} from "./helpers/mainnet-protocol-parameters.js";
 import { loadRealMidgardContractsForTest } from "./helpers/real-midgard-contracts.js";
 import { resetApplicationTables } from "./utils.js";
 
 export const EMULATOR_PROTOCOL_PARAMETERS = {
-  ...PROTOCOL_PARAMETERS_DEFAULT,
-  maxTxSize: PROTOCOL_PARAMETERS_DEFAULT.maxTxSize,
-  maxCollateralInputs: 3,
+  ...MAINNET_PROTOCOL_PARAMETERS,
+  protocolMajorVersion: MAINNET_PROTOCOL_PARAMETERS_SOURCE.protocolMajor,
 } as const;
 
 // On-chain bond. `operator-directory/registered-operators.ak` enforces

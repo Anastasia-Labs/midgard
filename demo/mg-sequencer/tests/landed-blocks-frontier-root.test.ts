@@ -148,24 +148,21 @@ it("processes a block on the frontier an own block's fold set, when the store re
         headerHash: SDK.GENESIS_HEADER_HASH,
         utxosRoot: genesisRoot,
       });
-      yield* foldMerge(
-        {
-          headerHash: a.hash,
-          parentHeaderHash: SDK.GENESIS_HEADER_HASH,
-          parentUtxosRoot: genesisRoot,
-          utxosRoot: a.header.utxosRoot,
-          kind: "own",
-          state: "processed",
-          applied: true,
-          spent: [G0.outref],
-          produced: [A1],
-          depositIds: [],
-          withdrawals: [],
-          forcedIds: [],
-          txIds: [simDigest("own:tx-a")],
-        },
-        null,
-      );
+      yield* foldMerge({
+        headerHash: a.hash,
+        parentHeaderHash: SDK.GENESIS_HEADER_HASH,
+        parentUtxosRoot: genesisRoot,
+        utxosRoot: a.header.utxosRoot,
+        kind: "own",
+        state: "processed",
+        applied: true,
+        spent: [G0.outref],
+        produced: [A1],
+        depositIds: [],
+        withdrawals: [],
+        forcedIds: [],
+        txIds: [simDigest("own:tx-a")],
+      });
       expect(yield* opening(state, a.header.utxosRoot)).toBe(
         "LedgerNotRetained",
       );

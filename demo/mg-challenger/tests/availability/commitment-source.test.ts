@@ -21,7 +21,12 @@ const makeCommitment = (headerHash: string) =>
     responseGeometry: GEOMETRY,
   });
 const commitment = makeCommitment(HEADER);
-const children = [makeCommitment("33".repeat(28)), commitment];
+const children = [
+  ...Array.from({ length: 19 }, (_, i) =>
+    makeCommitment(i.toString(16).padStart(2, "0").repeat(28)),
+  ),
+  commitment,
+];
 const commitmentHash = SDKDa.daAvailabilityCommitmentHash(commitment);
 const address = CML.Address.from_bech32(
   credentialToAddress("Preprod", { type: "Script", hash: "77".repeat(28) }),
@@ -37,7 +42,7 @@ const makeCommitTx = (inputTxHash: string): FraudProofRawL1Transaction => {
   );
   const outputList = CML.TransactionOutputList.new();
   const mint = CML.Mint.new();
-  const proofs = children.map((child) => {
+  const proofs = children.map((child, index) => {
     outputList.add(plain());
     mint.set(
       CML.ScriptHash.from_hex(QUEUE_POLICY),
@@ -46,6 +51,22 @@ const makeCommitTx = (inputTxHash: string): FraudProofRawL1Transaction => {
       ),
       1n,
     );
+    if (index > 0)
+      return Data.castTo(
+        {
+          header_hash: child.header_hash,
+          da_commitment: SDKDa.daAvailabilityCommitmentHash(child),
+          proof: Data.castTo(
+            {
+              payload_byte_length: child.payload_byte_length,
+              tranche_descriptors: child.tranche_descriptors,
+              signatures: "",
+            },
+            SDK.CommitteeContinuation,
+          ),
+        },
+        SDK.DaVerifierRedeemer,
+      );
     return Data.from(
       SDKDa.encodeCommitteeDaVerifierRedeemer({
         headerHash: child.header_hash,
@@ -124,7 +145,7 @@ const refusal = async (promise: Promise<unknown>) => {
 };
 
 describe("watcher committee commitment recovery", () => {
-  it("recovers the second child's commitment from the shared mint transaction", async () => {
+  it("recovers the twentieth child's commitment from the shared mint transaction", async () => {
     const s = scenario();
     const recovered = await recover(s, commitmentHash);
     expect(s.readHistory).toHaveBeenCalledWith(QUEUE_POLICY + NODE_NAME);

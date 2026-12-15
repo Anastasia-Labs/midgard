@@ -29,19 +29,19 @@ describe("state-queue ABI", () => {
     const proofMerge: StateQueueRedeemer = {
       MergeToConfirmedStateV1: {
         yield_to_ref_input_index: 0n,
-        header_node_key: "11".repeat(28),
-        confirmed_state_input_outref: outputReference,
+        header_input_indices: "0201",
+        confirmed_state_input_index: 0n,
         confirmed_state_output_index: 0n,
         mmr_append_witness: {
           carry_peaks: ["21".repeat(32)],
           tail_bag: "00".repeat(32),
         },
-        fee_credit: null,
+        fee_credits: [],
       },
     };
     const mergeCbor = Data.to(proofMerge, StateQueueRedeemer);
     expect(mergeCbor).toBe(
-      "d87e9f00581c11111111111111111111111111111111111111111111111111111111d8799f5820444444444444444444444444444444444444444444444444444444444444444400ff00d8799fd8799f9f58202121212121212121212121212121212121212121212121212121212121212121ff58200000000000000000000000000000000000000000000000000000000000000000ffffd87a80ff",
+      "d87e9f004202010000d8799fd8799f9f58202121212121212121212121212121212121212121212121212121212121212121ff58200000000000000000000000000000000000000000000000000000000000000000ffff80ff",
     );
     expect(roundTrip(proofMerge, StateQueueRedeemer)).toEqual(proofMerge);
     expect(initCbor.startsWith("d8799f")).toBe(true);

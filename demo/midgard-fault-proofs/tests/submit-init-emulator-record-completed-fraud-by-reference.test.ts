@@ -447,7 +447,9 @@ describe("token-only finalize front-run", () => {
       if (recorded) {
         await expectOnchainRefusal(merge, {
           refusedBy: "state_queue_yields",
-          check: /expect proven_fraud == None/u,
+          // The merge loop reads proven_fraud immediately after the DA challenge.
+          check:
+            /expect builtin\.head_list\(builtin\.tail_list\(status\)\) == none_marker/u,
         });
         expect(await markerOf()).toBe(fixture.step04Result.fraudProofAssetName);
         return;

@@ -83,7 +83,7 @@ export const reconstructQueueDelta = async ({
     });
   }
 
-  if (consumedDecoded.length === 0 || consumedDecoded.length > 2) {
+  if (consumedDecoded.length === 0) {
     throw new Error(
       "state-queue inputs do not extend the authenticated queue cursor",
     );
@@ -193,42 +193,37 @@ export const reconstructQueueDelta = async ({
     });
   }
 
-  // Merge or single-node removal: 2 consumed [anchor, removed], 1 produced [continuedAnchor].
-  if (consumedLive.length === 2 && outputs.length === 1) {
-    const [a, b] = consumedLive;
-    const ordered:
-      | readonly [
-          SDKStateQueue.StateQueueDeltaNode,
-          SDKStateQueue.StateQueueDeltaNode,
-        ]
-      | null =
-      b!.headerHash !== null && a!.nextHeaderHash === b!.headerHash
-        ? [a!, b!]
-        : a!.headerHash !== null && b!.nextHeaderHash === a!.headerHash
-          ? [b!, a!]
-          : null;
-    if (ordered === null) {
-      throw new Error("state-queue output links or continuation are invalid");
-    }
-    const [anchor, removed] = ordered;
-    const continuedAnchor = toDeltaNode(outputs[0]!);
-    if (continuedAnchor.headerHash !== anchor.headerHash) {
-      if (anchor.headerHash === null) {
-        throw new Error(
-          "state-queue transaction removed or misplaced the root",
-        );
-      }
+  // Ledger input order is unrelated to queue order. Walk from the continued anchor.
+  if (consumedLive.length >= 2 && outputs.length === 1) {
+    const remaining = new Map(
+      consumedLive.map((node) => [node.headerHash, node]),
+    );
+    const anchor = remaining.get(outputs[0]!.node.headerHash);
+    if (
+      anchor === undefined ||
+      (consumedLive.length > 2 && anchor.headerHash !== null)
+    ) {
       throw new Error(
         "state-queue continuation was not backed by its exact input",
       );
     }
-    if (continuedAnchor.nextHeaderHash !== removed.nextHeaderHash) {
+    remaining.delete(anchor.headerHash);
+    const ordered = [anchor];
+    while (ordered.length < consumedLive.length) {
+      const next = remaining.get(ordered.at(-1)!.nextHeaderHash);
+      if (next == null || next.headerHash === null)
+        throw new Error("state-queue output links or continuation are invalid");
+      ordered.push(next);
+      remaining.delete(next.headerHash);
+    }
+    const continuedAnchor = toDeltaNode(outputs[0]!);
+    if (continuedAnchor.nextHeaderHash !== ordered.at(-1)!.nextHeaderHash) {
       throw new Error("state-queue output links or continuation are invalid");
     }
     return Object.freeze({
       previousLength,
-      nextLength: previousLength - 1,
-      consumedNodes: Object.freeze([anchor, removed]),
+      nextLength: previousLength - ordered.length + 1,
+      consumedNodes: Object.freeze(ordered),
       producedNodes: Object.freeze([continuedAnchor]),
     });
   }

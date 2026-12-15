@@ -161,9 +161,14 @@ export const parseStateQueueAuthenticatedTransition = (
     return null;
   }
   if (
-    queueDelta.previousLength < 2 ||
-    queueDelta.nextLength !== queueDelta.previousLength - 1 ||
-    queueDelta.consumedNodes.length !== 2 ||
+    queueDelta.previousLength < queueDelta.consumedNodes.length ||
+    queueDelta.consumedNodes.length < 2 ||
+    (queueDelta.consumedNodes.length > 2 &&
+      !(
+        typeof decoded === "object" &&
+        decoded !== null &&
+        "MergeToConfirmedStateV1" in decoded
+      )) ||
     queueDelta.producedNodes.length !== 1
   ) {
     return null;
@@ -171,7 +176,9 @@ export const parseStateQueueAuthenticatedTransition = (
   const [anchor, removed] = queueDelta.consumedNodes;
   if (removed!.headerHash === null) return null;
   const continuedNode = queueDelta.producedNodes[0]!;
-  const topologyConsumed = [anchor!.outRef, removed!.outRef].sort();
+  const topologyConsumed = queueDelta.consumedNodes
+    .map((node) => node.outRef)
+    .sort();
   const topologyContinued = [
     {
       headerHash: anchor!.headerHash,
@@ -179,10 +186,13 @@ export const parseStateQueueAuthenticatedTransition = (
       producedOutRef: continuedNode.outRef,
     },
   ];
-  const topologyRemoved = [removed!.headerHash];
+  const topologyRemoved = queueDelta.consumedNodes
+    .slice(1)
+    .map((node) => node.headerHash!);
   const removalTopologyIsCanonical =
     continuedNode.headerHash === anchor!.headerHash &&
-    continuedNode.nextHeaderHash === removed!.nextHeaderHash &&
+    continuedNode.nextHeaderHash ===
+      queueDelta.consumedNodes.at(-1)!.nextHeaderHash &&
     continuedNode.outRef.startsWith(`${canonical.transactionHash}#`) &&
     stableJson(topologyConsumed) ===
       stableJson(canonical.consumedQueueOutRefs) &&
@@ -254,9 +264,13 @@ export const parseStateQueueAuthenticatedTransition = (
     const merge = decoded.MergeToConfirmedStateV1;
     semanticsAreCanonical =
       anchor!.headerHash === null &&
-      removed!.headerHash === merge.header_node_key &&
-      anchor!.outRef ===
-        outputReferenceLabel(merge.confirmed_state_input_outref) &&
+      merge.header_input_indices.length === 2 * topologyRemoved.length &&
+      new Set(Buffer.from(merge.header_input_indices, "hex")).size ===
+        topologyRemoved.length &&
+      merge.confirmed_state_input_index >= 0n &&
+      !Buffer.from(merge.header_input_indices, "hex").some(
+        (index) => BigInt(index) === merge.confirmed_state_input_index,
+      ) &&
       continuedNode.outRef ===
         `${canonical.transactionHash}#${merge.confirmed_state_output_index.toString()}`;
   } else if (

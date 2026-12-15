@@ -178,6 +178,7 @@ const mergeLandingPendingSkip = (globals: Globals) =>
  * length without touching `L1_CONTROL_PLANE` or commitment's cached tail.
  */
 const awaitMergeLanded = ({
+  count,
   headerHash,
   txHash,
   startedAtMs,
@@ -190,7 +191,7 @@ const awaitMergeLanded = ({
       contracts.stateQueue,
       headerHash,
     );
-    yield* Metric.increment(mergeBlockCounter).pipe(
+    yield* Metric.incrementBy(mergeBlockCounter, BigInt(count)).pipe(
       Effect.withSpan("increment-merge-block-counter"),
     );
     yield* mergeDurationTimer(

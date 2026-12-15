@@ -120,12 +120,16 @@ export const classifyNativeMpfError = (
 export const encodePromoteEpoch = (
   generationId: Uint8Array,
   requestedEpoch = 0,
+  blockCount?: number,
 ): Buffer => {
   const id = assertBufferLength(generationId, 16, "generationId");
   if (!Number.isSafeInteger(requestedEpoch) || requestedEpoch < 0) {
     throw new Error("requestedEpoch must be a non-negative safe integer");
   }
-  const payload = Buffer.allocUnsafe(24);
+  if (blockCount !== undefined && !Number.isInteger(blockCount))
+    throw new Error("blockCount must be an integer");
+  const payload = Buffer.allocUnsafe(blockCount === undefined ? 24 : 25);
+  if (blockCount !== undefined) payload.writeUInt8(blockCount, 24);
   id.copy(payload, 0);
   payload.writeBigUInt64LE(BigInt(requestedEpoch), 16);
   return payload;

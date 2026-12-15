@@ -20,7 +20,7 @@ import { checkpointDerivation } from "./checkpoints.js";
 import { type DecodedRow, decodeOutput } from "./projection.decode-output.js";
 import {
   closeUnreferencedDepartures,
-  departureKind,
+  departureKinds,
   recordDeparture,
 } from "./projection.departed-headers.js";
 import { recordTrackedUnits } from "./projection.followed-units.js";
@@ -210,7 +210,7 @@ const recordUnitHistory = async (
 ): Promise<boolean> => {
   const { tx, block } = context;
   const txHash = entry.tx.hash;
-  let departed = false;
+  let departures: ReturnType<typeof departureKinds> | undefined;
   for (const header of new Set([...spent.keys(), ...created])) {
     await tx.query(
       `INSERT INTO ${WATCHER_QUEUE_UNIT_HISTORY_TABLE} (header_hash, tx_hash, block_hash, block_height, from_slot, to_slot) VALUES (?, ?, ?, ?, ?, NULL)`,
@@ -224,19 +224,19 @@ const recordUnitHistory = async (
     );
     if (created.has(header)) continue;
     // Recorded before the history closes: it reads the header's versions.
+    departures ??= departureKinds(entry, spentRoots, stateQueuePolicyId);
     await recordDeparture(
       context,
       entry,
       header,
-      departureKind(entry, header, spentRoots, stateQueuePolicyId),
+      departures.get(header) ?? "other",
     );
-    departed = true;
     await tx.query(
       `UPDATE ${WATCHER_QUEUE_UNIT_HISTORY_TABLE} SET to_slot = ? WHERE header_hash = ? AND to_slot IS NULL`,
       [block.point.slot, hexBytes(header)],
     );
   }
-  return departed;
+  return departures !== undefined;
 };
 
 const derivation = (

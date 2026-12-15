@@ -1,4 +1,10 @@
 import {
+  compareOutRefs,
+  outRefLabel,
+  parseOutRefLabel,
+} from "@al-ft/midgard-core/out-ref";
+
+import {
   correctionLockWitnessMatchesTransition,
   deriveStateQueueCorrectionTransition,
 } from "./state-queue-correction-transition.derive-state-queue-correction-transition.js";
@@ -41,7 +47,11 @@ export const deriveStateQueueAuthenticatedTransition = (
     !NATURAL.test(input.finalityDepth) ||
     BigInt(input.finalityDepth) === 0n ||
     delta === null ||
-    input.spentInputOutRefs.some((reference) => !OUT_REF.test(reference)) ||
+    input.spentInputOutRefs.some(
+      (reference) =>
+        !OUT_REF.test(reference) ||
+        !Number.isSafeInteger(Number(reference.slice(65))),
+    ) ||
     new Set(input.spentInputOutRefs).size !== input.spentInputOutRefs.length ||
     input.referenceInputOutRefs.some((reference) => !OUT_REF.test(reference)) ||
     new Set(input.referenceInputOutRefs).size !==
@@ -76,9 +86,10 @@ export const deriveStateQueueAuthenticatedTransition = (
   if (policyIndex < 0 || redeemer === undefined) return null;
 
   if (
-    delta.previousLength < 2 ||
-    delta.nextLength !== delta.previousLength - 1 ||
-    delta.consumedNodes.length !== 2 ||
+    delta.previousLength < delta.consumedNodes.length ||
+    delta.consumedNodes.length < 2 ||
+    (delta.consumedNodes.length > 2 &&
+      !("MergeToConfirmedStateV1" in decoded)) ||
     delta.producedNodes.length !== 1
   ) {
     return null;
@@ -89,14 +100,16 @@ export const deriveStateQueueAuthenticatedTransition = (
   if (removedHeaderHash === null) return null;
   const spent = new Set(input.spentInputOutRefs);
   const removalShapeIsExact =
-    spent.has(anchor!.outRef) &&
-    spent.has(removed!.outRef) &&
+    delta.consumedNodes.every((node) => spent.has(node.outRef)) &&
     continuedNode.headerHash === anchor!.headerHash &&
-    continuedNode.nextHeaderHash === removed!.nextHeaderHash &&
+    continuedNode.nextHeaderHash ===
+      delta.consumedNodes.at(-1)!.nextHeaderHash &&
     continuedNode.outRef.startsWith(`${input.transactionHash}#`);
   if (!removalShapeIsExact) return null;
 
-  const consumedQueueOutRefs = [anchor!.outRef, removed!.outRef].sort();
+  const consumedQueueOutRefs = delta.consumedNodes
+    .map((node) => node.outRef)
+    .sort();
   const continuedQueueOutRefs = [
     {
       headerHash: anchor!.headerHash,
@@ -104,7 +117,9 @@ export const deriveStateQueueAuthenticatedTransition = (
       producedOutRef: continuedNode.outRef,
     },
   ];
-  const removedHeaderHashes = [removedHeaderHash];
+  const removedHeaderHashes = delta.consumedNodes
+    .slice(1)
+    .map((node) => node.headerHash!);
 
   let transitionKind: StateQueueAuthenticatedTransitionKind;
   let correctionTransition: StateQueueCorrectionTransition | null = null;
@@ -114,10 +129,19 @@ export const deriveStateQueueAuthenticatedTransition = (
     transitionKind = "timeout_correction";
   } else if ("MergeToConfirmedStateV1" in decoded) {
     const merge = decoded.MergeToConfirmedStateV1;
+    const indices = Buffer.from(merge.header_input_indices, "hex");
+    const ledgerInputs = input.spentInputOutRefs
+      .map(parseOutRefLabel)
+      .sort(compareOutRefs)
+      .map(outRefLabel);
     if (
       anchor!.headerHash !== null ||
-      merge.header_node_key !== removed!.headerHash ||
-      outputReferenceLabel(merge.confirmed_state_input_outref) !==
+      indices.length !== removedHeaderHashes.length ||
+      indices.some(
+        (index, i) =>
+          ledgerInputs[index] !== delta.consumedNodes[i + 1]!.outRef,
+      ) ||
+      ledgerInputs[Number(merge.confirmed_state_input_index)] !==
         anchor!.outRef ||
       `${input.transactionHash}#${merge.confirmed_state_output_index.toString()}` !==
         continuedNode.outRef

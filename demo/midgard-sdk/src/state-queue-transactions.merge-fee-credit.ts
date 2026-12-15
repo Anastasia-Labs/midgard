@@ -32,7 +32,7 @@ import { outputMatchesElement } from "./tx-output-utils.js";
 
 export type MergeFeeCreditWiring = {
   readonly applyToTx: (tx: TxBuilder) => TxBuilder;
-  readonly resolveApproach: (ctx: RedeemerContext) => FeeCreditApproach | null;
+  readonly resolveApproach: (ctx: RedeemerContext) => FeeCreditApproach;
   readonly referenceScripts: readonly UTxO[];
 };
 
@@ -53,23 +53,6 @@ export const prepareMergeFeeCreditProgram = ({
   readonly feeAccountsSpendingRefScript?: UTxO;
   readonly feeAccountsMintingRefScript?: UTxO;
 }): Effect.Effect<MergeFeeCreditWiring, StateQueueError> => {
-  if (totalFees === 0n) {
-    if (feeCredit !== null) {
-      return Effect.fail(
-        new StateQueueError({
-          message:
-            "E_MERGE_UNEXPECTED_FEE_CREDIT: Zero-fee block must not attach a feeCredit plan",
-          cause: { operatorVkey },
-        }),
-      );
-    }
-    return Effect.succeed({
-      applyToTx: (tx) => tx,
-      resolveApproach: () => null,
-      referenceScripts: [],
-    });
-  }
-
   if (feeCredit === null) {
     return Effect.fail(
       new StateQueueError({

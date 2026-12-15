@@ -77,11 +77,10 @@ export type QueueHistory = Readonly<{
    */
   enteredSlots: ReadonlyMap<string, number | null>;
   /**
-   * The root output that made each header the queue root (the earliest
-   * retained one, if a header was ever re-rooted), where its creation is
-   * known.
+   * The earliest retained root confirming each header. Every member of
+   * one batch shares the final member's merge point.
    */
-  roots: ReadonlyMap<string, MergePoint>;
+  mergePoints: ReadonlyMap<string, MergePoint>;
 }>;
 
 /** The retained queue elements at `view`; fails `ViewMoved` if the follower left it. */
@@ -114,16 +113,16 @@ export const decodeHistory = (
   const statuses = new Map<string, LandedNodeDaState>();
   const endTimes = new Map<string, bigint>();
   const enteredSlots = new Map<string, number | null>();
-  const roots = new Map<string, MergePoint>();
+  const mergePoints = new Map<string, MergePoint>();
   for (const element of elements) {
     if (element.element.datum.key === "Empty") {
       endTimes.set(element.headerHash, element.endTimeMs);
-      const known = roots.get(element.headerHash);
+      const known = mergePoints.get(element.headerHash);
       if (
         element.created !== null &&
         (known === undefined || element.created.slot < known.slot)
       )
-        roots.set(element.headerHash, {
+        mergePoints.set(element.headerHash, {
           slot: element.created.slot,
           outRef: element.outRef,
         });
@@ -161,7 +160,19 @@ export const decodeHistory = (
     )
       enteredSlots.set(element.headerHash, slot);
   }
-  return { headers, blockTimes, statuses, endTimes, enteredSlots, roots };
+  // Only the last header of a batch appears in a root datum. Fill the
+  // gaps between those roots along the authenticated parent chain. Stop
+  // at the retention boundary and visit each intermediate header once.
+  for (const [tip, point] of mergePoints) {
+    let parent = headers.get(tip)?.prevHeaderHash;
+    while (parent !== undefined && !mergePoints.has(parent)) {
+      const header = headers.get(parent);
+      if (header === undefined) break;
+      mergePoints.set(parent, point);
+      parent = header.prevHeaderHash;
+    }
+  }
+  return { headers, blockTimes, statuses, endTimes, enteredSlots, mergePoints };
 };
 
 /** `to` and its ancestors after the first one `stop` accepts, oldest first. */

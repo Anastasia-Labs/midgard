@@ -12,7 +12,10 @@ export const newestTerminalOutcome = (
   sql: SqlClient.SqlClient,
   headerColumn: string,
 ) => sql`(
-  SELECT terminal.terminal_outcome FROM ${sql(QUEUE_TERMINALS_TABLE)} AS terminal
+  SELECT CASE terminal.terminal_outcome
+    WHEN 'merged_prefix' THEN 'merged'
+    ELSE terminal.terminal_outcome END
+  FROM ${sql(QUEUE_TERMINALS_TABLE)} AS terminal
   WHERE terminal.header_hash = ${sql(headerColumn)}
   ORDER BY terminal.height DESC, terminal.tx_index DESC
   LIMIT 1)`;

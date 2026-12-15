@@ -17,9 +17,9 @@
  *   the spent rows come back, the events it moved reopen, the landed row is
  *   processed again with its stored flags, and the frontier is the parent.
  * - A row lives while its merge can roll back: once the follower's prune
- *   boundary reaches the slot of the merge that made its header the queue
- *   root, it is deleted. A fold whose merge point is not known yet keeps
- *   it null, and landed processing fills it in.
+ *   boundary reaches the slot of the batch that confirmed its header,
+ *   it is deleted. Landed processing assigns merge points together
+ *   before pruning the folded prefix.
  */
 import { SqlClient } from "@effect/sql";
 import type { PgClient } from "@effect/sql-pg/PgClient";
@@ -183,13 +183,12 @@ const markEvents = (row: LandedBlockRow, header: Buffer) =>
 
 /**
  * Folds `row` into `confirmed_ledger` at the frontier, in the caller's
- * write transaction; `merge` is the root output its merge created, when
- * known. Fails `ConfirmedLedgerBaseMismatch` (writing nothing) when the
- * frontier is not `row`'s parent or `confirmed_ledger` is not its base:
+ * write transaction. Fails `ConfirmedLedgerBaseMismatch` (writing nothing)
+ * when the frontier is not `row`'s parent or `confirmed_ledger` is not its base:
  * with no duplicate outref, its counts mean every output the delta spends
  * was held and none it produces was.
  */
-export const foldMerge = (row: LandedBlockRow, merge: MergePoint | null) =>
+export const foldMerge = (row: LandedBlockRow) =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
     const pg = sql as PgClient;
@@ -210,7 +209,7 @@ export const foldMerge = (row: LandedBlockRow, merge: MergePoint | null) =>
         parent_header_hash, parent_utxos_root, utxos_root, kind, applied,
         spent, produced_outrefs, produced_outputs, deposit_ids, withdrawals,
         forced_ids, tx_ids, consumed_deposit_ids, finalized_withdrawal_ids,
-        finalized_forced_ids, merge_slot, merge_out_ref)
+        finalized_forced_ids)
       VALUES (${header}, ${Buffer.from(row.parentHeaderHash, "hex")},
         ${row.parentUtxosRoot}, ${row.utxosRoot}, ${row.kind}, ${row.applied},
         ${spent}::bytea[],
@@ -222,8 +221,7 @@ export const foldMerge = (row: LandedBlockRow, merge: MergePoint | null) =>
         ${byteaArray(row.txIds)}::bytea[],
         ${byteaArray(marked.deposits)}::bytea[],
         ${byteaArray(marked.withdrawals)}::bytea[],
-        ${byteaArray(marked.forced)}::bytea[],
-        ${merge?.slot ?? null}, ${merge?.outRef ?? null})`;
+        ${byteaArray(marked.forced)}::bytea[])`;
     if (row.spent.length > 0) {
       const moved = yield* sql<{ outref: Buffer }>`
         WITH gone AS (

@@ -26,6 +26,7 @@ import * as SDKStateQueue from "@al-ft/midgard-sdk/state-queue";
 import type { StateQueueProjectionConfig } from "./config.js";
 import {
   computeHealthFromTableIn,
+  orderedSplice,
   type QueueHealthState,
   type QueueOutputKind,
   readCurrentHealthIn,
@@ -425,33 +426,46 @@ export const stateQueueDerivation = (
           spentRoot !== undefined &&
           createdRoot !== undefined &&
           spentRoot.eventBlocksCount !== null &&
-          createdRoot.eventBlocksCount === spentRoot.eventBlocksCount + 1n &&
-          createdRoot.headerHash !== null
+          createdRoot.eventBlocksCount !== null &&
+          createdRoot.eventBlocksCount > spentRoot.eventBlocksCount
         ) {
-          const mergedNode = spentRows.find(
-            (r) =>
-              r.kind === "node" &&
-              r.headerHash !== null &&
-              r.headerHash.equals(createdRoot.headerHash!),
+          const removed = orderedSplice(spentRows, createdRoot);
+          if (
+            !removed ||
+            !removed.at(-1)?.headerHash?.equals(createdRoot.headerHash!)
+          )
+            continue;
+          const events = removed.filter(
+            (node) =>
+              node.withdrawalsRoot !== null &&
+              node.forcedTransactionsRoot !== null &&
+              SDK.headerNeedsMmrEntry(
+                node.withdrawalsRoot,
+                node.forcedTransactionsRoot,
+              ),
           );
           if (
-            mergedNode !== undefined &&
-            mergedNode.withdrawalsRoot !== null &&
-            mergedNode.forcedTransactionsRoot !== null
-          ) {
-            await insertConfirmedMmrLeafIn(context.tx, {
-              leafIndex: Number(spentRoot.eventBlocksCount),
-              headerHash: createdRoot.headerHash,
-              withdrawalsRoot: mergedNode.withdrawalsRoot,
-              forcedTransactionsRoot: mergedNode.forcedTransactionsRoot,
+            createdRoot.eventBlocksCount !==
+            spentRoot.eventBlocksCount + BigInt(events.length)
+          )
+            continue;
+          let index = spentRoot.eventBlocksCount;
+          for (const node of events) {
+            const leaf = {
+              withdrawalsRoot: node.withdrawalsRoot!,
+              forcedTransactionsRoot: node.forcedTransactionsRoot!,
               fromSlot: slot,
+            };
+            await insertConfirmedMmrLeafIn(context.tx, {
+              ...leaf,
+              leafIndex: Number(index),
+              headerHash: node.headerHash!,
             });
             await appendConfirmedMmrPeakIn(context.tx, {
-              expectedCount: spentRoot.eventBlocksCount,
-              withdrawalsRoot: mergedNode.withdrawalsRoot,
-              forcedTransactionsRoot: mergedNode.forcedTransactionsRoot,
-              fromSlot: slot,
+              ...leaf,
+              expectedCount: index,
             });
+            index++;
           }
         }
       }

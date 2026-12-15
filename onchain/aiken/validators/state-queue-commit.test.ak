@@ -731,21 +731,29 @@ fn four_children() -> List<HeaderV1> {
   [a, b, c, continuation(c)]
 }
 
-test state_queue_commit_appends_four_linked_nodes_at_one_slot() {
-  commit_is_accepted(
-    append_transaction(root_output(None), four_children(), 2_000),
+fn append_children(count: Int) -> List<HeaderV1> {
+  let first = first_child()
+  list.reverse(
+    list.foldl(
+      list.range(2, count),
+      [first],
+      fn(_, acc) {
+        expect [last, ..] = acc
+        [continuation(last), ..acc]
+      },
+    ),
   )
 }
 
-test state_queue_commit_refuses_a_fifth_node() fail {
-  let headers = four_children()
-  expect Some(last) = list.last(headers)
+test state_queue_commit_appends_twenty_linked_nodes_at_one_slot() {
+  commit_is_accepted(
+    append_transaction(root_output(None), append_children(20), 2_000),
+  )
+}
+
+test state_queue_commit_refuses_a_twenty_first_node() fail {
   validates_commit(
-    append_transaction(
-      root_output(None),
-      list.concat(headers, [continuation(last)]),
-      2_000,
-    ),
+    append_transaction(root_output(None), append_children(21), 2_000),
   )
 }
 

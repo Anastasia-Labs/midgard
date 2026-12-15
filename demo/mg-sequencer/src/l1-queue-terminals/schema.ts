@@ -28,8 +28,8 @@ export const QUEUE_TERMINAL_TABLES: readonly TemporalTableSpec[] = [
 ];
 
 /**
- * `terminal_outcome`: `merged` when the tx's new root confirms the header,
- * `removed` otherwise (a correction or a fraud removal). One header can have
+ * The confirmed tip is `merged`, its predecessors in the same transaction
+ * are `merged_prefix`, and a correction records `removed`. One header can have
  * more than one row only if it is taken out, put back and taken out again
  * on chain; readers take the newest.
  */

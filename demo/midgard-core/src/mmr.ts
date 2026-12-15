@@ -6,6 +6,7 @@ import {
   type MmrPeakState,
 } from "./mmr-peaks.js";
 import {
+  bagPeaksBytes,
   bagStepBytes,
   EMPTY_MERKLE_TREE_ROOT,
   HEX_32_BYTES_REGEX,
@@ -156,75 +157,47 @@ export const buildMmrAppendWitness = (
 ): MmrAppendWitness =>
   buildMmrAppendWitnessFromPeaks(foldLeafPeaks(existingLeaves)).witness;
 
-const mmrCarryBytes = (
-  carryPeaks: readonly Buffer[],
-  offset: number,
+/** Verify one witness for the initial low peaks, then bag only the final frontier. */
+export const mmrAppendBatchRoot = (
   count: bigint,
-  node: Buffer,
-  tailBag: Buffer,
-): readonly [Buffer, Buffer] => {
-  if (count % 2n === 0n) {
-    if (offset !== carryPeaks.length) {
-      throw new Error(
-        `Unexpected extra carryPeaks: consumed ${offset}, got ${carryPeaks.length}`,
-      );
-    }
-    return [tailBag, node];
-  }
-  if (offset >= carryPeaks.length) {
-    throw new Error(
-      `Missing carryPeak at bit offset ${offset} (carryPeaks.length=${carryPeaks.length})`,
-    );
-  }
-  const left = carryPeaks[offset]!;
-  const parent = nodeHashBytes(left, node);
-  const [restOldBag, finalPeak] = mmrCarryBytes(
-    carryPeaks,
-    offset + 1,
-    count / 2n,
-    parent,
-    tailBag,
+  root: string,
+  leaves: readonly MmrLeafInput[],
+  witness: MmrAppendWitness,
+): string => {
+  if (count < 0n) throw new Error("oldCount must be non-negative");
+  const peaks = witness.carryPeaks.map((peak) =>
+    requireHash32Bytes(peak, "carryPeak"),
   );
-  return [bagStepBytes(left, restOldBag), finalPeak];
+  const tail = requireHash32Bytes(witness.tailBag, "tailBag");
+  if (bagPeaksBytes(peaks, tail).toString("hex") !== root) {
+    throw new Error("MMR append witness does not match oldMmrRoot");
+  }
+  for (const leaf of leaves) {
+    let node = leafInputToBytes(leaf);
+    for (let n = count; (n & 1n) !== 0n; n >>= 1n) {
+      const left = peaks.shift();
+      if (left === undefined) throw new Error("Missing carry peak");
+      node = nodeHashBytes(left, node);
+    }
+    peaks.unshift(node);
+    count++;
+  }
+  return bagPeaksBytes(peaks, tail).toString("hex");
 };
 
-/**
- * Exact TypeScript mirror of `midgard/common/mmr.mmr_append`.
- * Verifies `(carryPeaks, tailBag)` against `oldMmrRoot` and returns the new root.
- */
 export const mmrAppendRoot = (
   oldCount: bigint,
   oldMmrRoot: string,
   withdrawalsRoot: string,
   forcedTransactionsRoot: string,
   witness: MmrAppendWitness,
-): string => {
-  if (oldCount < 0n) {
-    throw new Error(`oldCount must be non-negative (got ${oldCount})`);
-  }
-  const oldRootBytes = requireHash32Bytes(oldMmrRoot, "oldMmrRoot");
-  const tailBagBytes = requireHash32Bytes(witness.tailBag, "witness.tailBag");
-  const carryPeakBytes = witness.carryPeaks.map((peak, idx) =>
-    requireHash32Bytes(peak, `witness.carryPeaks[${idx}]`),
-  );
-  const leaf = leafHashBytes(
-    requireHash32Bytes(withdrawalsRoot, "withdrawalsRoot"),
-    requireHash32Bytes(forcedTransactionsRoot, "forcedTransactionsRoot"),
-  );
-  const [reconstructedOldRoot, newPeak] = mmrCarryBytes(
-    carryPeakBytes,
-    0,
+): string =>
+  mmrAppendBatchRoot(
     oldCount,
-    leaf,
-    tailBagBytes,
+    oldMmrRoot,
+    [{ withdrawalsRoot, forcedTransactionsRoot }],
+    witness,
   );
-  if (!reconstructedOldRoot.equals(oldRootBytes)) {
-    throw new Error(
-      `MMR append witness does not match oldMmrRoot (expected=${oldMmrRoot}, reconstructed=${reconstructedOldRoot.toString("hex")})`,
-    );
-  }
-  return bagStepBytes(newPeak, tailBagBytes).toString("hex");
-};
 
 /**
  * Builds `EventBlockProof`s for one or more `leafIndices` plus the bagged

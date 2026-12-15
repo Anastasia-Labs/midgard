@@ -24,9 +24,9 @@ export type MmrLeafInput = {
 };
 
 export type MmrAppendWitness = {
-  /** LSB-first peaks corresponding to the `trailing_ones(old_count)` lowest 1-bits. */
+  /** LSB-first peaks consumed by carries across the entire batch. */
   readonly carryPeaks: readonly string[];
-  /** Bagged hash of all higher unchanged peaks (`oldMmrRoot` when `oldCount` is even). */
+  /** Bagged hash of all higher unchanged peaks. */
   readonly tailBag: string;
 };
 

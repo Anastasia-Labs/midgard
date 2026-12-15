@@ -134,43 +134,41 @@ const burnedNodes = (
       assetName.slice(SDK.STATE_QUEUE_NODE_ASSET_NAME_PREFIX.length),
     );
 
-/**
- * Why `header` left the queue in `entry`, by the rules the old merged-header
- * walk applied: a MergeToConfirmedStateV1 of exactly this header over a
- * spent root that re-outputs the root; a removal redeemer burning exactly
- * this one node; anything else is `other` and proves nothing.
- */
-export const departureKind = (
+/** Classify all node burns once, even when the merge spends a long prefix. */
+export const departureKinds = (
   entry: QualifiedEntry,
-  header: string,
   spentRoots: ReadonlySet<string>,
   stateQueuePolicyId: string,
-): WatcherDepartureKind => {
+): ReadonlyMap<string, WatcherDepartureKind> => {
+  const result = new Map<string, WatcherDepartureKind>();
   const redeemer = stateQueueMintRedeemer(entry, stateQueuePolicyId);
-  if (typeof redeemer !== "object" || redeemer === null) return "other";
+  if (typeof redeemer !== "object" || redeemer === null) return result;
   const burned = burnedNodes(entry, stateQueuePolicyId);
   if ("MergeToConfirmedStateV1" in redeemer) {
     const merge = redeemer.MergeToConfirmedStateV1;
-    const consumed = `${merge.confirmed_state_input_outref.transactionId}#${merge.confirmed_state_input_outref.outputIndex.toString()}`;
+    const consumed = [...entry.tx.inputs].sort(
+      (a, b) => Buffer.compare(a.txHash, b.txHash) || a.index - b.index,
+    )[Number(merge.confirmed_state_input_index)];
     const output = entry.tx.outputs[Number(merge.confirmed_state_output_index)];
     const rootUnit = output?.assets
       .get(stateQueuePolicyId)
       ?.get(SDKStateQueue.STATE_QUEUE_ROOT_ASSET_NAME);
-    return merge.header_node_key === header &&
-      spentRoots.has(consumed) &&
-      burned.length === 1 &&
-      burned[0] === header &&
-      merge.confirmed_state_output_index >= 0n &&
+    if (
+      merge.header_input_indices.length === burned.length * 2 &&
+      consumed !== undefined &&
+      spentRoots.has(outRefLabel(consumed)) &&
       rootUnit === 1n
-      ? "merged"
-      : "other";
+    ) {
+      for (const header of burned) result.set(header, "merged");
+    }
+  } else {
+    const removal = WATCHER_STATE_QUEUE_REMOVAL_KINDS.find(
+      (kind) => kind in redeemer,
+    );
+    if (removal !== undefined && burned.length === 1)
+      result.set(burned[0]!, removal);
   }
-  const removal = WATCHER_STATE_QUEUE_REMOVAL_KINDS.find(
-    (kind) => kind in redeemer,
-  );
-  return removal !== undefined && burned.length === 1 && burned[0] === header
-    ? removal
-    : "other";
+  return result;
 };
 
 const hasDaCommitment = (stateQueueNodeCbor: unknown): boolean => {
@@ -238,28 +236,31 @@ export const closeUnreferencedDepartures = async (
 ): Promise<void> => {
   const { tx, block } = context;
   const open = await tx.query(
-    `SELECT header_hash, kind, from_slot, departure_tx_index FROM ${WATCHER_DEPARTED_HEADERS_TABLE} WHERE to_slot IS NULL`,
+    `SELECT header_hash FROM ${WATCHER_DEPARTED_HEADERS_TABLE} WHERE to_slot IS NULL`,
     [],
   );
   if (open.length === 0) return;
   const referenced = new Set<string>();
   for (const row of await tx.query(
-    `SELECT header_cbor FROM ${WATCHER_QUEUE_OUTPUTS_TABLE} WHERE kind = 'node' AND to_slot IS NULL`,
+    `SELECT header_cbor, datum_cbor, kind FROM ${WATCHER_QUEUE_OUTPUTS_TABLE} WHERE kind IN ('node', 'root') AND to_slot IS NULL`,
     [],
-  ))
-    referenced.add(Data.from(hex(row.header_cbor), SDK.Header).prevHeaderHash);
-  const newestMerge = open
-    .filter((row) => row.kind === "merged")
-    .sort(
-      (left, right) =>
-        Number(right.from_slot as number | string) -
-          Number(left.from_slot as number | string) ||
-        Number(right.departure_tx_index as number | string) -
-          Number(left.departure_tx_index as number | string),
-    )[0];
+  )) {
+    if (row.kind === "node") {
+      referenced.add(
+        Data.from(hex(row.header_cbor), SDK.Header).prevHeaderHash,
+      );
+    } else {
+      const datum = Data.from(hex(row.datum_cbor), SDK.LinkedListDatum);
+      if (!("Root" in datum.data))
+        throw new Error("Expected confirmed state root");
+      referenced.add(
+        Data.castFrom(datum.data.Root.data, SDK.ConfirmedState).headerHash,
+      );
+    }
+  }
   for (const row of open) {
     const header = hex(row.header_hash);
-    if (row === newestMerge || referenced.has(header)) continue;
+    if (referenced.has(header)) continue;
     await tx.query(
       `UPDATE ${WATCHER_DEPARTED_HEADERS_TABLE} SET to_slot = ? WHERE header_hash = ? AND to_slot IS NULL`,
       [block.point.slot, Buffer.from(header, "hex")],

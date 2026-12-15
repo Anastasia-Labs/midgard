@@ -3,7 +3,8 @@
  *
  * Per valid qualifying tx, in block order: every state-queue node it spends
  * whose header it does not put back as a node is terminal. The header is
- * `merged` when a root the tx creates confirms it, and `removed` otherwise.
+ * `merged` when the new root confirms the last consumed node of the prefix.
+ * A correction leaves the confirmed hash unchanged.
  * A commit or a correction that relinks a node puts its header back, so it
  * is not terminal.
  *
@@ -78,6 +79,9 @@ export const queueTerminalDerivation = (
       const createdOutputs = created.map((entry) => entry.output);
       const keptNodes = headersOf(createdOutputs, config, "node");
       const confirmed = headersOf(createdOutputs, config, "root");
+      // A valid queue mint has a single action. The root confirms the final
+      // spent node of a merge and all its consumed predecessors together.
+      const tip = [...confirmed].find((hash) => spentNodes.has(hash));
       for (const header of spentNodes) {
         if (keptNodes.has(header)) continue;
         await context.tx.query(
@@ -85,7 +89,11 @@ export const queueTerminalDerivation = (
           [
             Buffer.from(header, "hex"),
             tx.hash,
-            confirmed.has(header) ? "merged" : "removed",
+            tip === undefined
+              ? "removed"
+              : header === tip
+                ? "merged"
+                : "merged_prefix",
             tx.index,
             block.point.hash,
             block.height,

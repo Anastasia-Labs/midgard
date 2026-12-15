@@ -28,6 +28,7 @@ export const promoteCommitWorkerNativeResult = (
         owner,
         submittedTxHash: output.submittedTxHash,
         handle: nativeMpfPromotion.handle,
+        blockCount: nativeMpfPromotion.blockCount,
       }).pipe(
         Effect.mapError(
           (cause) =>

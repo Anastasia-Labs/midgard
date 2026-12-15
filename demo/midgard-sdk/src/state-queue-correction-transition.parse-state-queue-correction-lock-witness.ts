@@ -135,6 +135,8 @@ const parseDeltaNodeList = (
 ): readonly StateQueueDeltaNode[] | null => {
   if (!Array.isArray(value) || value.length > limit) return null;
   const parsed: StateQueueDeltaNode[] = [];
+  const seenRefs = new Set<string>();
+  const seenKeys = new Set<string | null>();
   for (const candidate of value) {
     const node = parseDeltaNode(candidate);
     if (node === null) return null;
@@ -143,13 +145,12 @@ const parseDeltaNodeList = (
       previous !== undefined &&
       (node.headerHash === null ||
         previous.nextHeaderHash !== node.headerHash ||
-        parsed.some(
-          (earlier) =>
-            earlier.outRef === node.outRef ||
-            earlier.headerHash === node.headerHash,
-        ))
+        seenRefs.has(node.outRef) ||
+        seenKeys.has(node.headerHash))
     )
       return null;
+    seenRefs.add(node.outRef);
+    seenKeys.add(node.headerHash);
     parsed.push(node);
   }
   return Object.freeze(parsed);
@@ -175,7 +176,7 @@ export const parseStateQueueTransitionDelta = (
   ) {
     return null;
   }
-  const consumedNodes = parseDeltaNodeList(record.consumedNodes, 2);
+  const consumedNodes = parseDeltaNodeList(record.consumedNodes, 257);
   const producedNodes = parseDeltaNodeList(
     record.producedNodes,
     MAX_COMMIT_BLOCKS + 1,

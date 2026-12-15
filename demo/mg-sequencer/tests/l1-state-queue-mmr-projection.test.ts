@@ -4,6 +4,8 @@ import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKStateQueue from "@al-ft/midgard-sdk/state-queue";
 import { afterAll, afterEach, describe, expect, it } from "vitest";
 
+import { queueTerminalProjection } from "../src/l1-queue-terminals/projection.js";
+import { QUEUE_TERMINALS_TABLE } from "../src/l1-queue-terminals/schema.js";
 import { stateQueueTrackedSet } from "../src/l1-state-queue/config.js";
 import {
   readConfirmedMmrLeafByHeaderIn,
@@ -44,7 +46,13 @@ describe.each(["sqlite", "postgres"] as const)(
     const open = storeOpener(dialect, databases);
 
     it("appends event-bearing merges, skips no-op merges, supports header lookup, and rewinds on rollback", async () => {
-      const store = await open([stateQueueProjection(SIM_QUEUE_CONFIG)], 10);
+      const store = await open(
+        [
+          stateQueueProjection(SIM_QUEUE_CONFIG),
+          queueTerminalProjection(SIM_QUEUE_CONFIG),
+        ],
+        10,
+      );
       opened.push(store);
       const chain = new ChainDriver(
         store,
@@ -99,6 +107,63 @@ describe.each(["sqlite", "postgres"] as const)(
         withdrawalsRoot: h3.withdrawalsRoot,
         forcedTransactionsRoot: h3.forcedTransactionsRoot,
       };
+
+      // A single transaction spends the three nodes in ledger order. Only
+      // withdrawal and forced-transaction leaves enter the MMR, in queue order.
+      await chain.forward([
+        {
+          inputs: [ref3, rootRef, ref2, ref1],
+          outputs: [
+            queueOutput(
+              ROOT,
+              rootDatum(h3Hash, null, h3.endTime, {
+                eventBlocksCount: 2n,
+                mmrRoot: SDK.computeMmrRoot([leaf1, leaf3]),
+              }),
+            ),
+          ],
+          nonce: nonce(),
+        },
+      ]);
+      const terminals = await store.transaction("read", (tx) =>
+        tx.query(
+          `SELECT header_hash, terminal_outcome FROM ${QUEUE_TERMINALS_TABLE}`,
+          [],
+        ),
+      );
+      expect(
+        new Map(
+          terminals.map((row) => [
+            Buffer.from(row.header_hash as Uint8Array).toString("hex"),
+            row.terminal_outcome,
+          ]),
+        ),
+      ).toEqual(
+        new Map([
+          [h1Hash, "merged_prefix"],
+          [h2Hash, "merged_prefix"],
+          [h3Hash, "merged"],
+        ]),
+      );
+      const batchLeaves = await store.transaction(
+        "read",
+        readConfirmedMmrLeavesIn,
+      );
+      expect(batchLeaves.map((l) => l.headerHash)).toEqual([h1Hash, h3Hash]);
+      const batchPeaks = await store.transaction(
+        "read",
+        readConfirmedMmrPeaksIn,
+      );
+      expect(SDK.buildMmrAppendWitnessFromPeaks(batchPeaks).currentRoot).toBe(
+        SDK.computeMmrRoot([leaf1, leaf3]),
+      );
+      await chain.backward(1);
+      expect(await store.transaction("read", readConfirmedMmrLeavesIn)).toEqual(
+        [],
+      );
+      expect(await store.transaction("read", readConfirmedMmrPeaksIn)).toEqual(
+        SDK.EMPTY_MMR_PEAK_STATE,
+      );
 
       // 1. Merge event-bearing block h1 -> appends leaf_index 0.
       const [merge1] = await chain.forward([
@@ -361,8 +426,15 @@ describe.each(["sqlite", "postgres"] as const)(
       };
       const [altNodeTx] = await chain.forward([
         {
-          inputs: [outside()],
+          inputs: [rootRef, ...nodeRefs.slice(6)],
           outputs: [
+            queueOutput(
+              ROOT,
+              rootDatum(hashes[5]!, altHash6, headers[5]!.endTime, {
+                eventBlocksCount: BigInt(expectedLeaves.length),
+                mmrRoot: SDK.computeMmrRoot(expectedLeaves),
+              }),
+            ),
             queueOutput(PREFIX + altHash6, nodeDatum(altHeader6, null, null)),
           ],
           nonce: nonce(),
@@ -371,7 +443,10 @@ describe.each(["sqlite", "postgres"] as const)(
       expectedLeaves = [...expectedLeaves, altLeaf6];
       await chain.forward([
         {
-          inputs: [rootRef, { txHash: altNodeTx!, index: 0 }],
+          inputs: [
+            { txHash: altNodeTx!, index: 0 },
+            { txHash: altNodeTx!, index: 1 },
+          ],
           outputs: [
             queueOutput(
               ROOT,

@@ -74,9 +74,9 @@ pub(super) struct OwnerDiagnostics {
     pub(super) generated_bytes: u64,
 }
 
-// An append has at most four headers. One landed-queue pass can also
+// An append has at most twenty headers. One landed-queue pass can also
 // retain that many successive foreign roots before rebase.
-const MAX_RETAINED_PROMOTIONS: usize = 4;
+const MAX_RETAINED_PROMOTIONS: usize = 20;
 
 struct RetainedPromotion {
     id: [u8; 16],
@@ -432,15 +432,17 @@ impl RuntimeOwner {
         &mut self,
         id: [u8; 16],
         requested_epoch: u64,
+        block_count: Option<usize>,
     ) -> Result<(Hash, PromoteStats), String> {
         let marker = self.ready_marker()?;
         if self.kv.is_none() {
             return Err("Architecture G PromoteEpoch requires KV-backed storage mode".to_owned());
         }
-        if self
-            .retained
-            .first()
-            .is_some_and(|s| s.id == id && s.epoch == requested_epoch)
+        if block_count.is_none()
+            && self
+                .retained
+                .first()
+                .is_some_and(|s| s.id == id && s.epoch == requested_epoch)
         {
             let last_epoch = self.retained.last().unwrap().epoch;
             let saved = self.retained.remove(0);
@@ -468,8 +470,24 @@ impl RuntimeOwner {
             if marker != generation.base_root {
                 return Err("Architecture G promotion marker is stale".to_owned());
             }
+            if let Some(n) = block_count {
+                let built =
+                    generation.prefix.len() + usize::from(generation.working_tree.is_some());
+                if n == 0 || n > built || requested_epoch != 0 {
+                    return Err("Invalid commit prefix for promotion".into());
+                }
+            }
         }
         let mut generation = self.generations.remove(&id).unwrap();
+        // The L1 budget is known only after DA sealing. Drop the speculative
+        // suffix before writing any nodes, retirements or the durable marker.
+        if let Some(n) = block_count {
+            if n <= generation.prefix.len() {
+                generation.working_tree = None;
+                generation.prefix.truncate(n);
+                generation.candidate_root = Some(generation.prefix[n - 1].root);
+            }
+        }
         let base_root = generation.base_root;
         let candidate = generation.candidate_root.unwrap();
         let (new_nodes, retired_hashes) = match generation.working_tree.take() {
@@ -728,7 +746,7 @@ impl RuntimeOwner {
             }
         }
         if self.kv.is_some() {
-            let (candidate, _) = self.promote_epoch(id, 0)?;
+            let (candidate, _) = self.promote_epoch(id, 0, None)?;
             return Ok(candidate);
         }
         let generation = self.generations.remove(&id).unwrap();

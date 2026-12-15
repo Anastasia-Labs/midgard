@@ -118,6 +118,10 @@ export function fetchRealStateQueueWitnessContext(
         script: contracts.stateQueue.mintingScript,
       },
       {
+        name: "da-verifier withdrawal",
+        script: contracts.daVerifier.withdrawalScript,
+      },
+      {
         name: "state-queue commit withdrawal",
         script: contracts.stateQueue.yields.commit.withdrawalScript,
       },
@@ -316,6 +320,7 @@ export function fetchRealStateQueueWitnessContext(
       activeOperatorRefInput,
       stateQueueSpendingScriptRef,
       stateQueueMintingScriptRef,
+      daVerifierScriptRef: optionalReferenceScript("da-verifier withdrawal"),
       stateQueueCommitYieldScriptRef,
       operatorWalletInputs: operatorWalletView.utxos,
     };

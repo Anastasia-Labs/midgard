@@ -8,6 +8,7 @@ import {
   computeMmrRoot,
   EMPTY_MMR_PEAK_STATE,
   MMR_EMPTY_ROOT,
+  mmrAppendBatchRoot,
   mmrAppendRoot,
   type MmrLeafInput,
   type MmrPeakState,
@@ -41,6 +42,36 @@ const popcount = (n: bigint): number => {
 };
 
 describe("incremental O(log N) MMR peak state", () => {
+  it("opens only initial peaks touched by a whole batch across binary carries", () => {
+    let state = EMPTY_MMR_PEAK_STATE;
+    const leaves = Array.from({ length: 100 }, (_, i) => makeLeaf(i));
+    for (let i = 0; i < 65; i++) {
+      for (const count of [1, 2, 3, 7, 16, 31]) {
+        const proof = buildMmrAppendWitnessFromPeaks(state, count);
+        const appended = leaves.slice(i, i + count);
+        expect(
+          mmrAppendBatchRoot(
+            BigInt(i),
+            proof.currentRoot,
+            appended,
+            proof.witness,
+          ),
+        ).toBe(computeMmrRoot(leaves.slice(0, i + count)));
+        if (i === 10 && count === 2)
+          expect(proof.witness.carryPeaks).toEqual(state.peaks.slice(0, 1));
+        if (proof.witness.carryPeaks.length > 0) {
+          expect(() =>
+            mmrAppendBatchRoot(BigInt(i), proof.currentRoot, appended, {
+              tailBag: proof.currentRoot,
+              carryPeaks: [],
+            }),
+          ).toThrow(/Missing carry peak/);
+        }
+      }
+      state = advanceMmrPeaks(state, leaves[i]!).nextState;
+    }
+  });
+
   it("matches full-leaf folding and independent range-tree proofs bit-for-bit across counts 0..130 including power-of-2 edges and rollbacks", () => {
     const edgeCounts = new Set([
       0, 1, 2, 3, 4, 7, 8, 9, 15, 16, 17, 31, 32, 33, 63, 64, 65, 127, 128, 129,

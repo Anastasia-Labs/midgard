@@ -72,13 +72,15 @@ export const recoverNativeMpfFromLiveJournalAfterWorkerFailure = (
 export const promoteOrRecoverNativeMpf = ({
   owner,
   handle,
+  blockCount,
   submittedTxHash,
 }: {
   readonly owner: NativeMpfOwnerService;
   readonly handle: NativeMpfGenerationHandle;
+  readonly blockCount?: number;
   readonly submittedTxHash: string;
 }): Effect.Effect<void, unknown, Database> =>
-  Effect.tryPromise(() => owner.promote(handle)).pipe(
+  Effect.tryPromise(() => owner.promote(handle, blockCount)).pipe(
     Effect.catchAll((promotionError) =>
       Effect.gen(function* () {
         const diagnostics = yield* Effect.tryPromise(() => owner.diagnostics());

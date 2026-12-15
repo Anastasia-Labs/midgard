@@ -277,12 +277,19 @@ pub(super) fn handle_rpc_frame(
             )?;
         }
         RpcKind::PromoteEpoch => {
-            if frame.payload.len() != 24 {
-                return Err("Architecture G PromoteEpoch payload must be 24 bytes".to_owned());
+            if !matches!(frame.payload.len(), 24 | 25) {
+                return Err(
+                    "Architecture G PromoteEpoch needs an id, epoch and optional prefix count"
+                        .to_owned(),
+                );
             }
             let id = read_id(&frame.payload[..16], "generation id")?;
             let requested_epoch = u64::from_le_bytes(frame.payload[16..24].try_into().unwrap());
-            let (candidate, stats) = owner.promote_epoch(id, requested_epoch)?;
+            let (candidate, stats) = owner.promote_epoch(
+                id,
+                requested_epoch,
+                frame.payload.get(24).copied().map(usize::from),
+            )?;
             let mut payload = Vec::with_capacity(56);
             payload.extend_from_slice(&candidate);
             payload.extend_from_slice(&stats.epoch.to_le_bytes());

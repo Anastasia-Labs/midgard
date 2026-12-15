@@ -1,5 +1,3 @@
-import "./state-queue.state-queue-abi.js";
-
 import {
   Emulator,
   generateEmulatorAccount,

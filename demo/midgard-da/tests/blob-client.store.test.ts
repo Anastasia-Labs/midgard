@@ -69,13 +69,11 @@ describe("the DA client's blob files", () => {
     await net.checkProof(await net.client.seal(first));
   });
 
-  it("reserves four independent cuts, including an overlapping suffix, across a seal retry", async () => {
+  it("reserves twenty independent cuts, including an overlapping suffix, across a seal retry", async () => {
     const net = await readyRig();
     const tx = () => transaction(64);
     const first = block([tx()]);
-    const second = block([tx(), tx()]);
-    const third = block([tx(), tx()]);
-    const fourth = block([tx(), tx()]);
+    const rest = Array.from({ length: 19 }, () => block([tx(), tx()]));
     const offer = async (child: typeof first) => {
       for (const entry of child.transactions) {
         await net.client.accept([entry]);
@@ -86,8 +84,8 @@ describe("the DA client's blob files", () => {
       );
     };
     // The first selection had one complete offer beyond its chosen prefix.
-    await offer(block([...first.transactions, second.transactions[0]!]));
-    for (const child of [second, third, fourth]) {
+    await offer(block([...first.transactions, rest[0]!.transactions[0]!]));
+    for (const child of rest) {
       await net.client.advanceSelection();
       expect(net.client.transactionCuts()).toEqual([]);
       await offer(child);
@@ -95,15 +93,15 @@ describe("the DA client's blob files", () => {
     await expect(net.client.advanceSelection()).rejects.toMatchObject({
       code: "invalid_input",
     });
-    expect(net.offered()).toHaveLength(7);
+    expect(net.offered()).toHaveLength(39);
     const proof = await net.client.seal(first);
     await net.checkProof(proof);
-    expect(pendingNames(net.root)).toHaveLength(6);
+    expect(pendingNames(net.root)).toHaveLength(38);
     // Re-collecting the first header must not discard the second book.
     expect((await net.client.seal(first)).daCommitment).toEqual(
       proof.daCommitment,
     );
-    for (const child of [second, third, fourth]) {
+    for (const child of rest) {
       const { blobs } = await net.checkProof(await net.client.seal(child));
       expect(blobs).toHaveLength(2);
       const entries = (
@@ -113,7 +111,7 @@ describe("the DA client's blob files", () => {
         entries.map((e) => (e.kind === "transaction" ? hex(e.tx) : e.kind)),
       ).toEqual(child.transactions.map((t) => hex(t.bytes)));
     }
-    expect(net.offered()).toHaveLength(7);
+    expect(net.offered()).toHaveLength(39);
     expect(net.client.health().outstandingBlobs).toBe(0);
     expect(pendingNames(net.root)).toEqual([]);
   });

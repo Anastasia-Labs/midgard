@@ -151,16 +151,20 @@ Payloads (offset: field):
   An open replay generation cannot move the marker.
 - `ApplyChild` carries the same generation ID and event stream as
   `ApplyEvents`. It starts the next header on the preceding candidate root.
-  Only a canonical worker fork can build an append, up to four headers.
+  Only a canonical worker fork can build an append, up to twenty headers.
   A refused child leaves the preceding candidate available for another
   attempt or promotion. `Discard` publishes nothing. `PromoteEpoch` with
-  automatic epoch allocation writes each child's root and retirement list
+  automatic epoch allocation (generation ID, then eight zero bytes) accepts
+  an optional one-byte submitted header count. It discards any unsubmitted
+  suffix. An absent count promotes the whole generation. Zero, a count
+  larger than the built chain, or a count with an explicit epoch is refused
+  before changing the marker. It writes each submitted root and retirement list
   with consecutive epochs in one synchronous batch. Only the final root
   becomes the durable marker. Ordinary `ApplyIncremental` chunks still
   belong to a single header.
 - `AdoptRetained` carries `id[16]` followed by `candidate_root[32]`. On a
   match the owner verifies the reachable delta and returns the adopted
-  root and its 64-bit epoch. For a chain of up to four fresh side roots
+  root and its 64-bit epoch. For a chain of up to twenty fresh side roots
   starting at the durable tip, the child remembers the retirement hashes.
   Together these buffers are limited to one arena's node count. After
   checking each verified delta against the processed SQL row, the owner

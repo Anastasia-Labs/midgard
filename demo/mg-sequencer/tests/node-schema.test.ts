@@ -60,7 +60,7 @@ describe("node schema", () => {
     {
       table: "pending_block_finalizations",
       constraint: "pending_block_finalizations_append_index_check",
-      fragments: ["append_index >= 0", "append_index <= 3"],
+      fragments: ["append_index >= 0", "append_index <= 19"],
     },
     {
       table: "pending_block_finalizations",

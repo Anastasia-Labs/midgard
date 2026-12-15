@@ -40,7 +40,7 @@
  *    finish yet holds its reason (`landed_block_rebase_pending` and its
  *    detail, or `landed_block_rebase_failed` with the failure), and the
  *    driver retries it on its backoff.
- * 5. With the frontier at the root, the retained folds' merge points are
+ * 5. The retained folds' merge points up to the frontier are
  *    brought up to the queue history, and the folds whose merge is at or
  *    below the follower's prune boundary are dropped.
  *
@@ -319,14 +319,7 @@ const run = <R>(
     );
     const rewound = yield* rewindToRoot(ports, queue.view, root, history);
     if (rewound !== undefined) return rewound;
-    const mergePoint = (headerHash: string) =>
-      headerHash === root.headerHash
-        ? Effect.succeed(point)
-        : history.pipe(
-            // The root passed it: the root's merge bounds its merge's slot.
-            Effect.map((walked) => walked.roots.get(headerHash) ?? point),
-          );
-    const folded = yield* foldToRoot(ports, queue.view, root, mergePoint);
+    const folded = yield* foldToRoot(ports, queue.view, root);
     if (folded.kind === "held") holds.push(folded.hold);
     // The root passed blocks this node never processed: its lineage back to
     // the last processed header on it, processed in order before the nodes.
@@ -439,7 +432,7 @@ const run = <R>(
     }
     if (missed !== undefined) {
       // The rows just processed may fold already (an own merged block).
-      const refolded = yield* foldToRoot(ports, queue.view, root, mergePoint);
+      const refolded = yield* foldToRoot(ports, queue.view, root);
       if (refolded.kind === "held") holds.push(refolded.hold);
     }
     yield* settleMerges(ports, queue.view, root, point, history, options);

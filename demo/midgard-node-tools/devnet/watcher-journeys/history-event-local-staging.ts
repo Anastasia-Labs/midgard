@@ -326,7 +326,7 @@ export const openLocalHistoryEventStage =
             contracts,
             fetchConfig,
             confirmedUTxO: queue.confirmed,
-            firstBlockUTxO: queue.link,
+            blocks: [queue.link],
             validFrom,
             presetWalletInputs: funding,
             correctionLockRefInput: correctionLock,

@@ -18,7 +18,7 @@ const bytes = (label: string, length: number): Buffer =>
 /** One `node_l1_queue_terminals` row for `headerHash`, at `height`. */
 export const insertQueueTerminal = (row: {
   readonly headerHash: Buffer;
-  readonly outcome: "merged" | "removed";
+  readonly outcome: "merged" | "merged_prefix" | "removed";
   readonly height: number;
   readonly transactionHash?: Buffer;
   readonly txIndex?: number;

@@ -53,51 +53,53 @@ export const feeCreditReferenceScripts = (
           : {}),
       };
 
-export const feeCreditSpentUtxos = (
-  feeCredit: SDK.MergeFeeCreditPlan | undefined,
-): readonly UTxO[] =>
-  feeCredit === undefined
-    ? []
-    : [
-        feeCredit.kind === "credit-existing"
-          ? feeCredit.feeAccountNode.utxo
-          : feeCredit.anchorNode.utxo,
-      ];
+export const feeCreditSpentUtxo = (feeCredit: SDK.MergeFeeCreditPlan): UTxO =>
+  feeCredit.kind === "credit-existing"
+    ? feeCredit.feeAccountNode.utxo
+    : feeCredit.anchorNode.utxo;
 
-export const resolveMergeFeeCreditForHeader = (
+type FeeHeader = Pick<SDK.Header, "operatorVkey" | "totalFees">;
+
+// Existing accounts may all be credited together. Inserting a new account
+// mints under the fee policy, so that batch can only pay that producer.
+export const planMergeFeeCredits = (
+  headers: readonly FeeHeader[],
+  accounts: readonly SDK.FeeAccountNode[],
+) =>
+  Effect.gen(function* () {
+    const feeCredits = new Map<string, SDK.MergeFeeCreditPlan>();
+    let creating = false;
+    for (const [index, header] of headers.entries()) {
+      const producer = header.operatorVkey;
+      if (header.totalFees === 0n || feeCredits.has(producer)) continue;
+      if (creating) return { length: index, feeCredits };
+      const plan = yield* SDK.resolveMergeFeeCreditPlan(accounts, producer);
+      creating = plan.kind === "create-and-credit";
+      if (creating && feeCredits.size > 0) return { length: index, feeCredits };
+      feeCredits.set(producer, plan);
+    }
+    return { length: headers.length, feeCredits };
+  });
+
+export const resolveMergeFeeCredits = (
   lucid: LucidEvolution,
   contracts: Pick<SDK.MidgardValidators, "feeAccounts">,
-  header: Pick<SDK.Header, "totalFees" | "operatorVkey">,
-): Effect.Effect<
-  SDK.MergeFeeCreditPlan | undefined,
-  SDKStateQueue.StateQueueError
-> =>
+  headers: readonly FeeHeader[],
+) =>
   Effect.gen(function* () {
-    if (header.totalFees <= 0n) return undefined;
-    const feeAccountNodes = yield* SDK.fetchFeeAccountNodesProgram(lucid, {
-      feeAccountsAddress: contracts.feeAccounts.spendingScriptAddress,
-      feeAccountsPolicyId: contracts.feeAccounts.policyId,
-    }).pipe(
-      Effect.mapError(
-        (cause) =>
-          new SDKStateQueue.StateQueueError({
-            message:
-              "Failed to fetch fee-account linked-list nodes for fee-bearing merge transaction",
-            cause,
-          }),
-      ),
-    );
-    return yield* SDK.resolveMergeFeeCreditPlan(
-      feeAccountNodes,
-      header.operatorVkey,
-    ).pipe(
-      Effect.mapError(
-        (cause) =>
-          new SDKStateQueue.StateQueueError({
-            message:
-              "Failed to resolve fee-credit plan for fee-bearing merge transaction",
-            cause,
-          }),
-      ),
-    );
-  });
+    const accounts = headers.some((h) => h.totalFees > 0n)
+      ? yield* SDK.fetchFeeAccountNodesProgram(lucid, {
+          feeAccountsAddress: contracts.feeAccounts.spendingScriptAddress,
+          feeAccountsPolicyId: contracts.feeAccounts.policyId,
+        })
+      : [];
+    return yield* planMergeFeeCredits(headers, accounts);
+  }).pipe(
+    Effect.mapError(
+      (cause) =>
+        new SDKStateQueue.StateQueueError({
+          message: "Failed to resolve fee accounts for the merge prefix",
+          cause,
+        }),
+    ),
+  );

@@ -112,6 +112,22 @@ describe.skipIf(!dbEnabled)("DA payload retention held to L1 finality", () => {
     );
   });
 
+  it("keeps only the final batch tip when a later merge can roll back", async () => {
+    const result = await run(
+      Effect.gen(function* () {
+        const earlier = yield* seedPayload("merged-prefix", OLD);
+        yield* seedQueueTerminal(earlier, "merged_prefix", 1);
+        const { final, successor } = yield* seedSupersededHead;
+        const deleted = yield* prune({ view: tipView(successor) });
+        return { final, successor, deleted, remaining: yield* remainingHashes };
+      }),
+    );
+    expect(result.deleted).toBe(1);
+    expect(result.remaining).toEqual(
+      [hex(result.final), hex(result.successor)].sort(),
+    );
+  });
+
   it("prunes the superseded head once its successor's merge is final", async () => {
     const outcome = await run(
       Effect.gen(function* () {

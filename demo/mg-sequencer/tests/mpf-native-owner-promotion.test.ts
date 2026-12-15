@@ -128,8 +128,8 @@ describe.skipIf(!binaryPresent)("foreign replay promotion", () => {
     );
   };
 
-  it("finishes four SQL rows in order without another apply or reusing reserved epochs", async () => {
-    const rows = await queue();
+  it("finishes twenty SQL rows in order without another apply or reusing reserved epochs", async () => {
+    const rows = await queue(20);
     const { tipEpoch, nextEpoch } = await rpcStoreStats(rpc());
     expect(nextEpoch).toBe(tipEpoch + rows.length + 1);
     const fork = vi.spyOn(service, "fork");
@@ -196,10 +196,10 @@ describe.skipIf(!binaryPresent)("foreign replay promotion", () => {
   );
 
   it("drops the shortcut when a batch exceeds the native queue", async () => {
-    const rows = await queue(5);
+    const rows = await queue(21);
     const fork = vi.spyOn(service, "fork");
     await move(rows);
-    expect(fork).toHaveBeenCalledTimes(5);
+    expect(fork).toHaveBeenCalledTimes(21);
     expect(service.currentDurableRoot()).toBe(rows.at(-1)!.utxosRoot);
   });
 

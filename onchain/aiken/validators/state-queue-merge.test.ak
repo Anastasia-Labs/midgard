@@ -131,18 +131,21 @@ fn single_deposit_header() -> ledger_state.HeaderV1 {
   }
 }
 
+fn needs_entry(header: ledger_state.HeaderV1) -> Bool {
+  state_queue_validator.header_needs_mmr_entry(
+    header.withdrawals_root,
+    header.forced_transactions_root,
+  )
+}
+
 test header_needs_mmr_entry_filters_to_withdrawals_and_forced_txs() {
   and {
-    state_queue_validator.header_needs_mmr_entry(canonical_header()),
-    state_queue_validator.header_needs_mmr_entry(single_withdrawal_header()),
-    state_queue_validator.header_needs_mmr_entry(
-      single_forced_transaction_header(),
-    ),
-    !state_queue_validator.header_needs_mmr_entry(empty_material_header()),
-    !state_queue_validator.header_needs_mmr_entry(
-      single_l2_transaction_header(),
-    ),
-    !state_queue_validator.header_needs_mmr_entry(single_deposit_header()),
+    needs_entry(canonical_header()),
+    needs_entry(single_withdrawal_header()),
+    needs_entry(single_forced_transaction_header()),
+    !needs_entry(empty_material_header()),
+    !needs_entry(single_l2_transaction_header()),
+    !needs_entry(single_deposit_header()),
   }
 }
 
@@ -346,11 +349,11 @@ fn run_merge_from(
     merge_fee_accounts_policy,
     merge_state_queue_policy,
     tx,
-    head_key,
-    merge_out_ref(0),
+    #"01",
+    0,
     0,
     None,
-    None,
+    [],
   )
 }
 
@@ -457,11 +460,11 @@ fn run_live_merge(
     merge_fee_accounts_policy,
     merge_state_queue_policy,
     tx,
-    head_key,
-    merge_out_ref(0),
+    #"01",
+    0,
     0,
     mmr_append_witness,
-    None,
+    [],
   )
 }
 
@@ -607,7 +610,10 @@ test merge_rejects_forged_mmr_witness_for_withdrawal_block() fail {
     merge_confirmed_state(),
     header,
     1,
-    canonical_root,
+    mmr.fold_prefix_peaks(
+      [mmr.leaf_hash(header.withdrawals_root, header.forced_transactions_root)],
+      canonical_root,
+    ),
     [header.operator_vkey],
     merge_maturity(),
     Some(forged_witness),
@@ -694,11 +700,14 @@ fn run_fee_merge(
     merge_fee_accounts_policy,
     merge_state_queue_policy,
     tx,
-    head_key,
-    merge_out_ref(0),
+    #"01",
+    0,
     0,
     None,
-    fee_credit,
+    when fee_credit is {
+      None -> []
+      Some(credit) -> [credit]
+    },
   )
 }
 
@@ -915,5 +924,255 @@ test merge_rejects_credit_existing_amount_mismatch() fail {
         fee_account_redeemer_index: 0,
       },
     ),
+  )
+}
+
+/// Ledger inputs are deliberately in reverse queue order. The second
+/// producer must separately authorize its priority window and get its own
+/// credit. Keep a live suffix to exercise the continued root link.
+fn merge_two(
+  second: state_queue.StateQueueNode,
+  indices: ByteArray,
+  signers: List<ByteArray>,
+  credit_b: Int,
+  extra_inputs: List<Input>,
+  rewrite_mint: fn(assets.Value) -> assets.Value,
+) -> Bool {
+  let first = fee_bearing_l2_header(12)
+  let a = header_key(first)
+  let b = header_key(second.header)
+  let head = merge_head_input_for(first, None)
+  let next = merge_head_input_for(second.header, None)
+  expect InlineDatum(head_raw) = head.output.datum
+  expect datum: state_queue.Datum = head_raw
+  let head_data: state_queue.Datum = linked_list.Element {
+    ..datum,
+    link: Some(b),
+  }
+  let next_data: state_queue.Datum = linked_list.Element {
+    data: linked_list.Node(second),
+    link: Some(merge_confirmed_header_hash),
+  }
+  let account_a = fee_account_input(first.operator_vkey)
+  let account_b = Input {
+    ..fee_account_input(other_vkey),
+    output_reference: merge_out_ref(10),
+  }
+  let credit = fn(amount) {
+    let raw: Data = fee_accounts.CreditFees {
+      credited_amount: amount,
+      fee_account_output_index: 1,
+      state_queue_mint_redeemer_index: 0,
+    }
+    raw
+  }
+  let tx = Transaction {
+    ..transaction.placeholder,
+    inputs: [
+      Input {
+        output_reference: merge_out_ref(0),
+        output: Output { ..next.output, datum: InlineDatum(next_data) },
+      },
+      Input {
+        ..head,
+        output: Output { ..head.output, datum: InlineDatum(head_data) },
+      },
+      Input {
+        output_reference: merge_out_ref(3),
+        output: merge_root_output(merge_confirmed_state(), Some(a)),
+      },
+      account_a,
+      account_b,
+      ..extra_inputs
+    ],
+    outputs: [
+      merge_root_output(
+        ledger_state.ConfirmedState {
+          ..merge_confirmed_state(),
+          header_hash: b,
+          prev_header_hash: a,
+          utxo_root: second.header.utxos_root,
+          end_time: second.header.end_time,
+        },
+        Some(merge_confirmed_header_hash),
+      ),
+    ],
+    reference_inputs: [merge_idle_correction_lock()],
+    mint: assets.from_asset(
+      merge_state_queue_policy,
+      bytearray.concat(state_queue.block_asset_name_prefix, a),
+      -1,
+    )
+      |> assets.add(
+          merge_state_queue_policy,
+          bytearray.concat(state_queue.block_asset_name_prefix, b),
+          -1,
+        )
+      |> rewrite_mint,
+    extra_signatories: signers,
+    validity_range: between(merge_maturity(), merge_maturity() + 1_000),
+    redeemers: [
+      Pair(Spend(account_a.output_reference), credit(12)),
+      Pair(Spend(account_b.output_reference), credit(credit_b)),
+    ],
+  }
+  state_queue_validator.validate_merge_v1(
+    merge_hub_oracle_policy,
+    merge_correction_lock_script,
+    merge_fee_accounts_policy,
+    merge_state_queue_policy,
+    tx,
+    indices,
+    2,
+    0,
+    None,
+    [
+      state_queue.CreditExistingFeeAccount {
+        fee_account_input_index: 3,
+        fee_account_redeemer_index: 0,
+      },
+      state_queue.CreditExistingFeeAccount {
+        fee_account_input_index: 4,
+        fee_account_redeemer_index: 1,
+      },
+    ],
+  )
+}
+
+fn second_producer_node() -> state_queue.StateQueueNode {
+  state_queue.StateQueueNode {
+    header: ledger_state.HeaderV1 {
+      ..fee_bearing_l2_header(17),
+      operator_vkey: other_vkey,
+      prev_header_hash: header_key(fee_bearing_l2_header(12)),
+      start_time: 2_000,
+      end_time: 3_000,
+      utxos_root: second_root,
+    },
+    block_time: merge_head_block_time(),
+    da_commitment: merge_commitment_hash,
+    availability_challenge: None,
+    proven_fraud: None,
+  }
+}
+
+const both_producers = [canonical_header_key, other_vkey]
+
+test batch_credits_two_producers_and_preserves_suffix() {
+  merge_two(
+    second_producer_node(),
+    #"0100",
+    both_producers,
+    17,
+    [],
+    fn(v) { v },
+  )
+}
+
+test batch_requires_each_priority_signature() fail {
+  merge_two(
+    second_producer_node(),
+    #"0100",
+    [canonical_header_key],
+    17,
+    [],
+    fn(v) { v },
+  )
+}
+
+test batch_refuses_undercredit() fail {
+  merge_two(
+    second_producer_node(),
+    #"0100",
+    both_producers,
+    16,
+    [],
+    fn(v) { v },
+  )
+}
+
+test batch_refuses_repeated_index() fail {
+  merge_two(
+    second_producer_node(),
+    #"0101",
+    both_producers,
+    17,
+    [],
+    fn(v) { v },
+  )
+}
+
+test batch_refuses_challenged_successor() fail {
+  let second = state_queue.StateQueueNode {
+    ..second_producer_node(),
+    availability_challenge: Some(
+      availability.Challenged {
+        challenge_asset_name: merge_challenge_asset_name,
+      },
+    ),
+  }
+  merge_two(second, #"0100", both_producers, 17, [], fn(v) { v })
+}
+
+test batch_refuses_marked_successor() fail {
+  let second = state_queue.StateQueueNode {
+    ..second_producer_node(),
+    proven_fraud: Some(merge_challenge_asset_name),
+  }
+  merge_two(second, #"0100", both_producers, 17, [], fn(v) { v })
+}
+
+test batch_refuses_immature_successor() fail {
+  let second = state_queue.StateQueueNode {
+    ..second_producer_node(),
+    block_time: merge_head_block_time() + 1,
+  }
+  merge_two(second, #"0100", both_producers, 17, [], fn(v) { v })
+}
+
+test batch_refuses_unaccounted_node() fail {
+  let extra = Input {
+    ..merge_head_input_for(single_deposit_header(), None),
+    output_reference: merge_out_ref(11),
+  }
+  merge_two(
+    second_producer_node(),
+    #"0100",
+    both_producers,
+    17,
+    [extra],
+    fn(v) { v },
+  )
+}
+
+test batch_refuses_extra_mint() fail {
+  merge_two(
+    second_producer_node(),
+    #"0100",
+    both_producers,
+    17,
+    [],
+    fn(v) { assets.add(v, merge_state_queue_policy, "extra", 1) },
+  )
+}
+
+test batch_refuses_wrong_burn_quantity() fail {
+  merge_two(
+    second_producer_node(),
+    #"0100",
+    both_producers,
+    17,
+    [],
+    fn(v) {
+      assets.add(
+        v,
+        merge_state_queue_policy,
+        bytearray.concat(
+          state_queue.block_asset_name_prefix,
+          header_key(second_producer_node().header),
+        ),
+        -1,
+      )
+    },
   )
 }

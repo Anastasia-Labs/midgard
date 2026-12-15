@@ -115,7 +115,10 @@ export const initTx = (
             SDK.nodeViewToLinkedListDatum({
               key: "Empty",
               next: "Empty",
-              data: Data.to([]),
+              data: Data.castTo(
+                SDK.makeGenesisConfirmedState(0n),
+                SDK.ConfirmedState,
+              ),
             }),
             SDK.LinkedListDatum,
           ),
@@ -298,47 +301,88 @@ export const commitTx = (
 export const nonceOf = (outRef: OutRef): number =>
   960_000 + outRef.txHash.readUInt16BE(0) * 8 + outRef.index;
 
-/** Merges the oldest header: the root takes its link, its node unit burns. */
+/** Consume a prefix and advance the confirmed root to its last header. */
 export const mergeTx = (
   state: QueueState,
   deployment: WatcherProjectionDeployment = SIM_WATCHER_DEPLOYMENT,
+  count = 1,
 ): SimTx => {
-  const [root, first] = state.ordered as [SimUtxo, SimUtxo];
-  const header = headerOf(first, deployment) as string;
-  const rootDatum = Data.from(
-    (root.output.datum as Buffer).toString("hex"),
-    SDK.LinkedListDatum,
+  const root = state.ordered[0]!;
+  const nodes = state.ordered.slice(1, count + 1);
+  const last = nodes.at(-1)!;
+  const headers = nodes.map((node) => headerOf(node, deployment)!);
+  const datumOf = (node: SimUtxo) =>
+    Data.from(
+      (node.output.datum as Buffer).toString("hex"),
+      SDK.LinkedListDatum,
+    );
+  const rootDatum = datumOf(root);
+  const lastDatum = datumOf(last);
+  if (!("Root" in rootDatum.data) || !("Node" in lastDatum.data))
+    throw new Error("invalid merge fixture");
+  const confirmed = Data.castFrom(rootDatum.data.Root.data, SDK.ConfirmedState);
+  const { header } = Data.castFrom(
+    lastDatum.data.Node.data,
+    SDK.StateQueueNode,
+  );
+  const inputs = [root.outRef, ...nodes.map((n) => n.outRef)];
+  const sorted = [...inputs].sort(
+    (a, b) => Buffer.compare(a.txHash, b.txHash) || a.index - b.index,
   );
   return {
-    inputs: [root.outRef, first.outRef],
+    inputs,
     referenceInputs: [state.lock.outRef],
     outputs: [
       {
         ...root.output,
         datum: datum(
-          Data.to({ ...rootDatum, link: linkOf(first) }, SDK.LinkedListDatum),
+          Data.to(
+            {
+              data: {
+                Root: {
+                  data: Data.castTo(
+                    {
+                      ...confirmed,
+                      headerHash: headers.at(-1)!,
+                      prevHeaderHash: header.prevHeaderHash,
+                      utxoRoot: header.utxosRoot,
+                      endTime: header.endTime,
+                      protocolVersion: 1n,
+                    },
+                    SDK.ConfirmedState,
+                  ),
+                },
+              },
+              link: linkOf(last),
+            },
+            SDK.LinkedListDatum,
+          ),
         ),
       },
     ],
     mint: new Map([
       [
         deployment.stateQueueMint,
-        new Map([[`${SDK.STATE_QUEUE_NODE_ASSET_NAME_PREFIX}${header}`, -1n]]),
+        new Map(
+          headers.map((hash) => [
+            `${SDK.STATE_QUEUE_NODE_ASSET_NAME_PREFIX}${hash}`,
+            -1n,
+          ]),
+        ),
       ],
     ]),
     redeemers: redeemer({
       MergeToConfirmedStateV1: {
         yield_to_ref_input_index: 0n,
-        header_node_key: header,
-        confirmed_state_input_outref: {
-          transactionId: root.outRef.txHash.toString("hex"),
-          outputIndex: BigInt(root.outRef.index),
-        },
+        header_input_indices: Buffer.from(
+          nodes.map((n) => sorted.indexOf(n.outRef)),
+        ).toString("hex"),
+        confirmed_state_input_index: BigInt(sorted.indexOf(root.outRef)),
         confirmed_state_output_index: 0n,
         mmr_append_witness: null,
-        fee_credit: null,
+        fee_credits: [],
       },
     }),
-    nonce: nonceOf(first.outRef) + 2,
+    nonce: nonceOf(last.outRef) + 2,
   };
 };

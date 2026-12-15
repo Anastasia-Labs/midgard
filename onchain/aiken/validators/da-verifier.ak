@@ -16,7 +16,8 @@ use midgard/da_attestation_types.{
 use midgard/da_bond_pool
 use midgard/da_params.{get_da_params}
 use midgard/da_verifier.{
-  CommitteeDaProof, DaVerifierRedeemer, celestia_commitment_is_valid,
+  CommitteeContinuation, CommitteeDaProof, DaVerifierRedeemer,
+  celestia_commitment_is_valid,
 }
 
 fn bytearray_slice(bytes: ByteArray, offset: Int, byte_count: Int) -> ByteArray {
@@ -86,6 +87,27 @@ fn validate_bonded_da_pool_reference(
   backing >= availability_parameters.da_bond_lovelace
 }
 
+fn verify_attestation(
+  commitment: availability.CommitmentV1,
+  expected_hash: ByteArray,
+  signatures: ByteArray,
+  params: DaParamsDatum,
+  parameters: availability.ParametersV1,
+) -> Bool {
+  expect availability.commitment_is_canonical_v1(commitment, parameters)
+  expect availability.commitment_hash_v1(commitment) == expected_hash
+  let size = bytearray.length(signatures)
+  expect size >= params.da_threshold * signature_witness_byte_count
+  verify_strictly_ascending_signatures(
+    signatures,
+    availability.attestation_message_v1(commitment),
+    params.committee,
+    0,
+    0,
+    size,
+  )
+}
+
 /// Single-transaction committee DA verifier (`committee-v1`).
 /// Invoked as a withdraw-zero credential by `state_queue_yields.commit`.
 /// Verifies canonical `CommitmentV1`, pins `commitment_hash_v1(commitment)` to
@@ -104,54 +126,50 @@ validator committee(
     _credential: Credential,
     tx: Transaction,
   ) {
-    proofs != [] && list.all(
-      proofs,
-      fn(redeemer) {
-        let DaVerifierRedeemer { header_hash, da_commitment, proof } = redeemer
-        expect
-            CommitteeDaProof {
-              availability_commitment,
-              da_params_ref_input_index,
-              pool_ref_input_index,
-              signatures,
-            }: CommitteeDaProof
-          = proof
-        expect
-          availability_commitment.deployment_identity == hub_oracle_policy_id
-        expect availability_commitment.header_hash == header_hash
-        expect
-          availability.commitment_is_canonical_v1(
-            availability_commitment,
-            availability_parameters,
-          )
-        expect
-          availability.commitment_hash_v1(availability_commitment) == da_commitment
-
-        let params: DaParamsDatum = get_da_params(
-          tx.reference_inputs,
-          da_params_policy_id,
+    expect [first, ..rest] = proofs
+    expect
+        CommitteeDaProof {
+          availability_commitment: base,
           da_params_ref_input_index,
-        )
-        let signatures_len = bytearray.length(signatures)
-        expect signatures_len > 0
-        expect
-          signatures_len >= params.da_threshold * signature_witness_byte_count
-        let message = availability.attestation_message_v1(
-          availability_commitment,
-        )
-        expect
-          verify_strictly_ascending_signatures(
-            signatures,
-            message,
-            params.committee,
-            0,
-            0,
-            signatures_len,
-          )
-        validate_bonded_da_pool_reference(
-          tx.reference_inputs,
-          da_bond_pool_policy_id,
           pool_ref_input_index,
+          signatures,
+        }: CommitteeDaProof
+      = first.proof
+    expect base.deployment_identity == hub_oracle_policy_id
+    expect base.header_hash == first.header_hash
+    let params = get_da_params(
+      tx.reference_inputs,
+      da_params_policy_id,
+      da_params_ref_input_index,
+    )
+    expect
+      verify_attestation(
+        base,
+        first.da_commitment,
+        signatures,
+        params,
+        availability_parameters,
+      )
+    validate_bonded_da_pool_reference(
+      tx.reference_inputs,
+      da_bond_pool_policy_id,
+      pool_ref_input_index,
+      availability_parameters,
+    ) && list.all(
+      rest,
+      fn(entry) {
+        expect child: CommitteeContinuation = entry.proof
+        let commitment = availability.CommitmentV1 {
+          ..base,
+          header_hash: entry.header_hash,
+          payload_byte_length: child.payload_byte_length,
+          tranche_descriptors: child.tranche_descriptors,
+        }
+        verify_attestation(
+          commitment,
+          entry.da_commitment,
+          child.signatures,
+          params,
           availability_parameters,
         )
       },

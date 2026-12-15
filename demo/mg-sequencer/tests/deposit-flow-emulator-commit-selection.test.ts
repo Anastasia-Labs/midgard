@@ -340,18 +340,18 @@ describe("deposit flow emulator", { concurrent: false }, () => {
     }
   }, 900_000);
 
-  it("commits the oldest four of five tied pages in one ordered append", async () => {
+  it("fits a contiguous prefix of twenty tied pages and journals only the submitted spends", async () => {
     const previousPageSize = process.env.MEMPOOL_RETRIEVE_PAGE_SIZE;
-    process.env.MEMPOOL_RETRIEVE_PAGE_SIZE = "2";
+    process.env.MEMPOOL_RETRIEVE_PAGE_SIZE = "1";
     try {
       const h = await openProductionLifecycle();
       const { fixture, lucidService, globals, production } = h;
       try {
         await advanceEmulatorPastLatestBlockEndTime(fixture);
 
-        // One independent spend per deposit leaves a fifth page for the next append.
+        // One independent spend per deposit leaves at least one page for the next append.
         let inclusionTime = 0;
-        for (let index = 0; index < 10; index += 1) {
+        for (let index = 0; index < 21; index += 1) {
           inclusionTime = await submitDeposit(h, 10_000_000n);
         }
         await h.deployment.chain.awaitLedgerTime(inclusionTime + 1000);
@@ -403,7 +403,7 @@ describe("deposit flow emulator", { concurrent: false }, () => {
               outputCbor: entry[Ledger.Columns.OUTPUT].toString("hex"),
             }),
           );
-        expect(sourceUtxos).toHaveLength(10);
+        expect(sourceUtxos).toHaveLength(21);
         const built = await Promise.all(
           sourceUtxos.map((source) =>
             buildTransferTx({
@@ -454,16 +454,17 @@ describe("deposit flow emulator", { concurrent: false }, () => {
         const fallbackAfter = await Effect.runPromise(
           Metric.value(commitTxDeltaFallbackDecodedCounter),
         );
-        expect(output.mempoolTxsCount).toBe(8);
-        expect(cacheHitsAfter.count - cacheHitsBefore.count).toBe(8n);
+        const submitted = output.mempoolTxsCount;
+        expect(submitted).toBeGreaterThanOrEqual(15);
+        expect(submitted).toBeLessThanOrEqual(20);
+        expect(output.nativeMpfPromotion?.blockCount).toBe(submitted);
+        expect(cacheHitsAfter.count - cacheHitsBefore.count).toBe(20n);
         expect(fallbackAfter.count - fallbackBefore.count).toBe(0n);
         const chain = await runNodeDatabaseEffect(
           PendingBlockFinalizationsDB.retrieveLiveChain(),
         );
         expect(chain.map((block) => block.mempoolTxIds)).toStrictEqual(
-          [0, 2, 4, 6].map((start) =>
-            built.slice(start, start + 2).map((tx) => tx.txId),
-          ),
+          built.slice(0, submitted).map((tx) => [tx.txId]),
         );
         const { HEADER_HASH, BLOCK_END_TIME } =
           PendingBlockFinalizationsDB.Columns;
@@ -471,7 +472,7 @@ describe("deposit flow emulator", { concurrent: false }, () => {
           output.submittedHeaderHash,
         );
         expect(chain.map((block) => block[BLOCK_END_TIME].getTime())).toEqual(
-          Array(4).fill(output.blockEndTimeMs),
+          Array(submitted).fill(output.blockEndTimeMs),
         );
         expect(output.blockEndTimeMs).toBeGreaterThanOrEqual(
           oldestBacklogTimeMs,

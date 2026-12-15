@@ -40,6 +40,7 @@ export type CanonicalMergeCandidateReadiness =
 export type MergeTxResult =
   | {
       readonly status: "merged";
+      readonly count: number;
       readonly headerHash: string;
       readonly txHash: string;
     }

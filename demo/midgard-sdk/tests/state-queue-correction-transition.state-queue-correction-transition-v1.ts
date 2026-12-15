@@ -19,18 +19,15 @@ import {
   timeoutRedeemer,
 } from "./state-queue-correction-transition.fraud-lock.js";
 
-const mergeRedeemer = (target: string) =>
+const mergeRedeemer = () =>
   timeoutRedeemer({
     MergeToConfirmedStateV1: {
       yield_to_ref_input_index: 0n,
-      header_node_key: target,
-      confirmed_state_input_outref: {
-        transactionId: h32(0x00),
-        outputIndex: 0n,
-      },
+      header_input_indices: "01",
+      confirmed_state_input_index: 0n,
       confirmed_state_output_index: 0n,
       mmr_append_witness: null,
-      fee_credit: null,
+      fee_credits: [],
     },
   });
 
@@ -168,7 +165,7 @@ describe("state-queue correction transition V1", () => {
     expect(
       deriveStateQueueCorrectionTransition({
         ...terminal,
-        redeemers: mergeRedeemer(target),
+        redeemers: mergeRedeemer(),
       }),
     ).toBeNull();
   });
@@ -353,7 +350,7 @@ describe("state-queue correction transition V1", () => {
           },
         ],
       },
-      redeemers: mergeRedeemer(target),
+      redeemers: mergeRedeemer(),
     });
     expect(mergeObservation?.transitionKind).toBe("merge");
     expect(mergeObservation?.queueDelta.previousLength).toBe(20_000);

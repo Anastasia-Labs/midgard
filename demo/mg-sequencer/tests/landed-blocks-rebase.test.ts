@@ -267,12 +267,7 @@ describe(
 
       // The production fold of X up to the merged root, with the view held.
       await sqlRun(globals, () =>
-        foldToRoot(
-          foldPorts,
-          {} as View,
-          { headerHash: BLOCK, utxosRoot: R1 },
-          () => Effect.succeed(null),
-        ),
+        foldToRoot(foldPorts, {} as View, { headerHash: BLOCK, utxosRoot: R1 }),
       );
       expect(await run(globals, retrieveRows)).toEqual([]);
       await land(globals, {
@@ -327,12 +322,7 @@ describe(
       expect(await rejections(globals)).toEqual([]);
 
       await sqlRun(globals, () =>
-        foldToRoot(
-          foldPorts,
-          {} as View,
-          { headerHash: BLOCK, utxosRoot: R1 },
-          () => Effect.succeed(null),
-        ),
+        foldToRoot(foldPorts, {} as View, { headerHash: BLOCK, utxosRoot: R1 }),
       );
       expect(
         (await run(globals, retrieveRows)).map((row) => row.headerHash),

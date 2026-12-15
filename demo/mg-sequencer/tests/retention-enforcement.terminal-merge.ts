@@ -37,7 +37,7 @@ export const NOT_FINAL = FINAL_THROUGH + 1;
  */
 export const seedQueueTerminal = (
   headerHash: Buffer,
-  outcome: "merged" | "removed",
+  outcome: "merged" | "merged_prefix" | "removed",
   sequence: number,
   height = sequence,
 ): Effect.Effect<void, unknown, SqlClient.SqlClient> =>

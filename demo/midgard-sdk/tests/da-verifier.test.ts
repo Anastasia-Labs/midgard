@@ -1,4 +1,3 @@
-import { generateKeyPairSync, sign } from "node:crypto";
 import { readFileSync } from "node:fs";
 
 import {
@@ -9,74 +8,31 @@ import {
   generateEmulatorAccount,
   Lucid,
   paymentCredentialOf,
-  toUnit,
   walletFromSeed,
 } from "@lucid-evolution/lucid";
-import { blake2b } from "@noble/hashes/blake2.js";
 import { Effect } from "effect";
 import { describe, expect, it } from "vitest";
 
 import {
-  availabilityResponseGeometry,
   buildCelestiaDaVerifierValidator,
-  buildCommitteeDaVerifierValidator,
-  buildDaAvailabilityCommitment,
-  DA_AVAILABILITY_CHALLENGER_BOND_LOVELACE_MEASUREMENT_CANDIDATE,
-  DA_AVAILABILITY_PROFILE_BOND_AMOUNTS,
-  DA_AVAILABILITY_RESPONSE_GEOMETRY_MEASUREMENT_CANDIDATE,
-  DA_BOND_POOL_ASSET_NAME,
-  DA_PARAMS_ASSET_NAME,
-  daAvailabilityAttestationMessage,
   daAvailabilityCommitmentHash,
-  daAvailabilityParameters,
   type DaCommitProof,
-  DaParamsDatum,
   daVerifierWithdrawal,
   decodeCelestiaDaCommitment,
   encodeCelestiaDaCommitment,
   encodeDaAttestationSignatureWitnesses,
-  encodeDaBondPoolDatum,
   makeCelestiaDaCommitProof,
-  makeCommitteeDaCommitProof,
   parseFaultProofBlueprint,
   scriptRewardAddress,
 } from "../src/index.js";
+import { makeCommittee } from "./state-queue.committee.js";
 import {
-  alwaysAuthenticated,
-  alwaysSucceedsBlueprintPath,
   EMULATOR_PROTOCOL_PARAMETERS,
-  readBlueprint,
   realBlueprintPath,
 } from "./state-queue.state-queue-operator-funding-inputs.js";
-
 const realBlueprint = parseFaultProofBlueprint(
   JSON.parse(readFileSync(realBlueprintPath, "utf8")) as unknown,
 );
-
-const PARAMETERS = daAvailabilityParameters({
-  responseGeometry: availabilityResponseGeometry(
-    DA_AVAILABILITY_RESPONSE_GEOMETRY_MEASUREMENT_CANDIDATE,
-  ),
-  ...DA_AVAILABILITY_PROFILE_BOND_AMOUNTS,
-  challengerBondLovelace:
-    DA_AVAILABILITY_CHALLENGER_BOND_LOVELACE_MEASUREMENT_CANDIDATE,
-  maxOpenFeeLovelace: 500_000n,
-  maxPublicationFeeLovelace: 500_000n,
-  maxSettlementFeeLovelace: 500_000n,
-  maxCloseFeeLovelace: 1_000_000n,
-  maxTimeoutFeeLovelace: 1_200_000n,
-});
-
-const ed25519KeyPair = () => {
-  const { publicKey, privateKey } = generateKeyPairSync("ed25519");
-  const rawPub = publicKey
-    .export({ format: "der", type: "spki" })
-    .subarray(-32);
-  return {
-    publicKeyHex: Buffer.from(rawPub).toString("hex"),
-    privateKey,
-  };
-};
 
 describe("da_verifier unit codecs and witness packing", () => {
   it("packs Ed25519 signature witnesses in strictly ascending signer-index order", async () => {
@@ -119,148 +75,32 @@ describe("da_verifier unit codecs and witness packing", () => {
 
 describe("da_verifier real Plutus V3 UPLC emulator evaluation", () => {
   it("accepts valid committee quorum + bonded pool and rejects below-quorum / under-backed pool", async () => {
-    const alwaysBlueprint = readBlueprint(alwaysSucceedsBlueprintPath);
-    const daParamsGovernor = alwaysAuthenticated(alwaysBlueprint, "scheduler");
-    const daBondPool = alwaysAuthenticated(alwaysBlueprint, "state_queue");
-    const hubOracle = { policyId: "11".repeat(28) };
-
-    const committeeVerifier = buildCommitteeDaVerifierValidator(
-      realBlueprint,
-      { daParamsGovernor, hubOracle, daBondPool },
-      PARAMETERS,
-    );
-
-    const signers = [ed25519KeyPair(), ed25519KeyPair(), ed25519KeyPair()].sort(
-      (a, b) =>
-        a.publicKeyHex < b.publicKeyHex
-          ? -1
-          : a.publicKeyHex > b.publicKeyHex
-            ? 1
-            : 0,
-    );
-    const committeeHex = signers.map((s) => s.publicKeyHex).join("");
-    const committeeSignersHash = Buffer.from(
-      blake2b(Buffer.from(committeeHex, "hex"), { dkLen: 32 }),
-    ).toString("hex");
-    const daParamsDatum: DaParamsDatum = {
-      committee: committeeHex,
-      committee_signers_hash: committeeSignersHash,
-      da_threshold: 2n,
-      owners: ["11".repeat(28)],
-      update_threshold: 1n,
-    };
-
+    const { committeeVerifier, seed } = makeCommittee({
+      policyId: "11".repeat(28),
+    });
     const account = generateEmulatorAccount({ lovelace: 1_000_000_000_000n });
     const emulator = new Emulator([account], EMULATOR_PROTOCOL_PARAMETERS);
     const lucid = await Lucid(emulator, "Preprod");
     lucid.selectWallet.fromSeed(account.seedPhrase);
 
-    const daParamsUnit = toUnit(
-      daParamsGovernor.policyId,
-      DA_PARAMS_ASSET_NAME,
-    );
-    const poolUnit = toUnit(daBondPool.policyId, DA_BOND_POOL_ASSET_NAME);
-    const verifierRewardAddress = scriptRewardAddress(
-      "Preprod",
-      committeeVerifier.withdrawalScript,
-    );
-
-    // Seed DaParams UTxO, a well-funded Bonded pool UTxO, an under-backed Bonded pool UTxO,
-    // and register the committee da_verifier stake credential.
-    const setupTx = await lucid
-      .newTx()
-      .mintAssets({ [daParamsUnit]: 1n }, Data.void())
-      .mintAssets({ [poolUnit]: 2n }, Data.void())
-      .pay.ToContract(
-        daParamsGovernor.spendingScriptAddress,
-        { kind: "inline", value: Data.to(daParamsDatum, DaParamsDatum) },
-        { lovelace: 5_000_000n, [daParamsUnit]: 1n },
-      )
-      .pay.ToContract(
-        daBondPool.spendingScriptAddress,
-        { kind: "inline", value: encodeDaBondPoolDatum("Bonded") },
-        {
-          lovelace:
-            PARAMETERS.da_bond_pool_floor_lovelace +
-            PARAMETERS.da_bond_lovelace,
-          [poolUnit]: 1n,
-        },
-      )
-      .pay.ToContract(
-        daBondPool.spendingScriptAddress,
-        { kind: "inline", value: encodeDaBondPoolDatum("Bonded") },
-        {
-          lovelace: PARAMETERS.da_bond_pool_floor_lovelace,
-          [poolUnit]: 1n,
-        },
-      )
-      .register.Stake(verifierRewardAddress)
-      .attach.Script(daParamsGovernor.mintingScript)
-      .attach.Script(daBondPool.mintingScript)
-      .complete({ localUPLCEval: true });
-    await lucid.awaitTx(
-      await (await setupTx.sign.withWallet().complete()).submit(),
-    );
-    emulator.awaitBlock(1);
-
-    const [daParamsUtxo] = await lucid.utxosAtWithUnit(
-      daParamsGovernor.spendingScriptAddress,
-      daParamsUnit,
-    );
-    const poolUtxos = await lucid.utxosAtWithUnit(
-      daBondPool.spendingScriptAddress,
-      poolUnit,
-    );
-    const backedPoolUtxo = poolUtxos.find(
-      (u) =>
-        u.assets.lovelace ===
-        PARAMETERS.da_bond_pool_floor_lovelace + PARAMETERS.da_bond_lovelace,
-    )!;
-    const underBackedPoolUtxo = poolUtxos.find(
-      (u) => u.assets.lovelace === PARAMETERS.da_bond_pool_floor_lovelace,
-    )!;
-
-    const commitment = (headerHash: string) =>
-      buildDaAvailabilityCommitment({
-        deploymentIdentity: hubOracle.policyId,
-        headerHash,
-        payload: Uint8Array.from({ length: 1_024 }, (_, i) => i % 256),
-        responseGeometry: PARAMETERS.response_geometry,
-      });
+    const {
+      commitment,
+      signatures,
+      proof,
+      daParamsUtxo,
+      backedPoolUtxo,
+      underBackedPoolUtxo,
+      verifierRewardAddress,
+    } = await seed(lucid, true);
     const first = commitment("22".repeat(28));
     const second = commitment("33".repeat(28));
-    const signatures = (entry: typeof first, indices = [0, 2]) =>
-      Effect.runPromise(
-        encodeDaAttestationSignatureWitnesses(
-          indices.map((signerIndex) => ({
-            signerIndex,
-            signatureHex: sign(
-              null,
-              daAvailabilityAttestationMessage(entry),
-              signers[signerIndex]!.privateKey,
-            ).toString("hex"),
-          })),
-        ),
-      );
-    const proof = (
-      entry: typeof first,
-      signaturesHex: string,
-      pool = backedPoolUtxo,
-    ) =>
-      makeCommitteeDaCommitProof({
-        verifierScriptHash: committeeVerifier.withdrawalScriptHash,
-        availabilityCommitment: entry,
-        daParamsOutRef: daParamsUtxo!,
-        poolOutRef: pool,
-        signaturesHex,
-      });
     const withdraw = (
       proofs: readonly DaCommitProof[],
       pool = backedPoolUtxo,
     ) =>
       lucid
         .newTx()
-        .readFrom([daParamsUtxo!, pool])
+        .readFrom([daParamsUtxo, pool])
         .withdraw(verifierRewardAddress, 0n, daVerifierWithdrawal(proofs))
         .attach.Script(committeeVerifier.withdrawalScript)
         .complete({ localUPLCEval: true });

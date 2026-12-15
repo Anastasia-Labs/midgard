@@ -82,11 +82,14 @@ export const buildEmptyBlockMerge = async (
         {
           MergeToConfirmedStateV1: {
             yield_to_ref_input_index: referenceAt(ctx, mergeYield),
-            header_node_key: f.target.headerHash,
-            confirmed_state_input_outref: SDK.outputReferenceFromUTxO(root),
+            header_input_indices: ctx
+              .inputIndex(queue)!
+              .toString(16)
+              .padStart(2, "0"),
+            confirmed_state_input_index: ctx.inputIndex(root)!,
             confirmed_state_output_index: 0n,
             mmr_append_witness: null,
-            fee_credit: null,
+            fee_credits: [],
           },
         },
         SDKStateQueue.StateQueueRedeemer,

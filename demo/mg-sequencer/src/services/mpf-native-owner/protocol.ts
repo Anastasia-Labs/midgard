@@ -37,7 +37,10 @@ export type ReplayDelta = Readonly<{ digest: string; produced: number }>;
 
 export interface NativeMpfOwnerService extends NativeMpfOwnerClient {
   createWorkerPort(): MessagePort;
-  promote(handle: NativeMpfGenerationHandle): Promise<void>;
+  promote(
+    handle: NativeMpfGenerationHandle,
+    blockCount?: number,
+  ): Promise<void>;
   recover(replay: PersistedNativeMpfReplay): Promise<void>;
   restoreCanonicalRoot(plan: NativeMpfCanonicalRootRecovery): Promise<void>;
   retain(

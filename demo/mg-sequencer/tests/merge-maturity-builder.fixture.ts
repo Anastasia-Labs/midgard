@@ -26,7 +26,7 @@ export const contracts = {
 export const makeLink = () =>
   ({
     utxo: { txHash: "bb".repeat(32), outputIndex: 0 },
-    datum: { key: { Key: { key: headerHash } }, data: {} },
+    datum: { key: { Key: { key: headerHash } }, next: "Empty", data: {} },
     assetName: "",
   }) as SDKStateQueue.StateQueueUTxO;
 

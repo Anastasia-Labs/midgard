@@ -16,7 +16,10 @@ import type {
   RetainedTransitionTraceMember,
 } from "../../mpf/index.js";
 import type { ContractDeploymentIdentityValue } from "../../services/midgard-contracts.load-reference-script-auth-validator.js";
-import type { WorkerInput } from "../utils/commit-block-header.js";
+import type {
+  NativeMpfPromotion,
+  WorkerInput,
+} from "../utils/commit-block-header.js";
 import type { CommitDaEntries } from "../utils/commit-da-entries.js";
 import type { CommitSubmissionHooks } from "./submission-hooks.js";
 
@@ -51,6 +54,7 @@ export type SubmitDepositOnlyCommitInput = CommitSubmissionHooks & {
   readonly selectedBaseUtxosRoot: string;
   readonly nativeMpfReplay: NativeMpfReplayBuild;
   readonly workerInput: WorkerInput;
+  readonly nativeMpfHandle?: NativeMpfPromotion["handle"];
   /** The commit anchor the end time was planned under (`commitEventHorizon`). */
   readonly commitAnchor?: CommitAnchor;
   readonly blockEndTimeCapMs?: number;

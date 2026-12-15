@@ -2,6 +2,10 @@ import { MAX_COMMIT_BLOCKS } from "@al-ft/midgard-core/da-blob";
 import { asDataType } from "@al-ft/midgard-core/lucid-data";
 import { type BuildTxWithRedeemer, Data } from "@lucid-evolution/lucid";
 
+import {
+  DaAvailabilityCommitmentSchema,
+  DaAvailabilityTrancheDescriptorSchema,
+} from "./availability-challenge.da-availability-tranche-datum-schema.js";
 import { HeaderHashSchema } from "./ledger-state.js";
 import { requireReferenceInputIndex } from "./tx-context-redeemer.js";
 
@@ -22,6 +26,29 @@ export type DaVerifierRedeemer = Data.Static<typeof DaVerifierRedeemerSchema>;
 export const DaVerifierRedeemer = asDataType<DaVerifierRedeemer>(
   DaVerifierRedeemerSchema,
 );
+
+/** Committee-specific proof carried inside `DaVerifierRedeemer.proof`. */
+export const CommitteeDaProofSchema = Data.Object({
+  availability_commitment: DaAvailabilityCommitmentSchema,
+  da_params_ref_input_index: Data.Integer(),
+  pool_ref_input_index: Data.Integer(),
+  signatures: Data.Bytes(),
+});
+export type CommitteeDaProof = Data.Static<typeof CommitteeDaProofSchema>;
+export const CommitteeDaProof = asDataType<CommitteeDaProof>(
+  CommitteeDaProofSchema,
+);
+
+// The first proof supplies the common deployment, geometry and references.
+// Later entries carry only their own payload descriptors and quorum.
+const CommitteeContinuationSchema = Data.Object({
+  payload_byte_length: Data.Integer(),
+  tranche_descriptors: Data.Array(DaAvailabilityTrancheDescriptorSchema),
+  signatures: Data.Bytes(),
+});
+export const CommitteeContinuation = asDataType<
+  Data.Static<typeof CommitteeContinuationSchema>
+>(CommitteeContinuationSchema);
 
 export { MAX_COMMIT_BLOCKS };
 
@@ -69,7 +96,32 @@ export const daVerifierWithdrawal =
         Number(requireReferenceInputIndex(ctx, ref, "DA verifier")),
     };
     return Data.to(
-      proofs.map((proof) => Data.from(proof.encodeVerifierRedeemer(layout))),
+      proofs.map((proof, index) => {
+        const hex = proof.encodeVerifierRedeemer(layout);
+        if (index === 0 || proof.scheme !== "committee-v1")
+          return Data.from(hex);
+        const entry = Data.from(hex, DaVerifierRedeemer);
+        const { availability_commitment, signatures } = Data.castFrom(
+          entry.proof,
+          CommitteeDaProof,
+        );
+        return Data.castTo(
+          {
+            ...entry,
+            proof: Data.castTo(
+              {
+                payload_byte_length:
+                  availability_commitment.payload_byte_length,
+                tranche_descriptors:
+                  availability_commitment.tranche_descriptors,
+                signatures,
+              },
+              CommitteeContinuation,
+            ),
+          },
+          DaVerifierRedeemer,
+        );
+      }),
     );
   };
 

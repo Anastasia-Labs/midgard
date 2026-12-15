@@ -127,31 +127,16 @@ export const tryIncrementalHealthIn = async (
     };
   }
 
-  // Splice out one node (merge root+head or remove prev+node).
-  if (spent.length === 2 && created.length === 1) {
-    const [a, b] = spent;
-    const c = created[0]!;
-    const pair: readonly [TopologyDeltaRow, TopologyDeltaRow] | null =
-      b!.kind === "node" && a!.nextKey !== null && a!.nextKey === b!.nodeKey
-        ? [a!, b!]
-        : a!.kind === "node" && b!.nextKey !== null && b!.nextKey === a!.nodeKey
-          ? [b!, a!]
-          : null;
-    if (pair === null) return null;
-    const [prevSpent, removedSpent] = pair;
-    if (
-      c.kind !== prevSpent.kind ||
-      c.nodeKey !== prevSpent.nodeKey ||
-      c.nextKey !== removedSpent.nextKey
-    ) {
-      return null;
-    }
+  // Splice one contiguous prefix after the continued anchor.
+  if (spent.length >= 2 && created.length === 1) {
+    const removed = orderedSplice(spent, created[0]!);
+    if (removed === null) return null;
     return {
       healthy: true,
       reason: null,
       detail: null,
-      nodeCount: current.nodeCount - 1,
-      policyOutputCount: current.policyOutputCount - 1,
+      nodeCount: current.nodeCount - removed.length,
+      policyOutputCount: current.policyOutputCount - removed.length,
     };
   }
 
@@ -220,4 +205,24 @@ export const writeHealthIn = async (
       health.policyOutputCount,
     ],
   );
+};
+
+export const orderedSplice = <T extends TopologyDeltaRow>(
+  spent: readonly T[],
+  continued: TopologyDeltaRow,
+): T[] | null => {
+  const remaining = new Map(spent.map((row) => [row.nodeKey, row]));
+  const anchor = remaining.get(continued.nodeKey);
+  if (!anchor || anchor.kind !== continued.kind) return null;
+  remaining.delete(anchor.nodeKey);
+  const removed: T[] = [];
+  let key = anchor.nextKey;
+  while (removed.length < spent.length - 1) {
+    const node = remaining.get(key);
+    if (key === null || node?.kind !== "node") return null;
+    removed.push(node);
+    remaining.delete(key);
+    key = node.nextKey;
+  }
+  return key === continued.nextKey ? removed : null;
 };

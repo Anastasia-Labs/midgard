@@ -87,7 +87,7 @@ describe("merged own landed blocks", () => {
         yield* withFollowerWrite(
           Effect.gen(function* () {
             const sql = yield* SqlClient.SqlClient;
-            yield* sql.withTransaction(foldMerge(row!, null));
+            yield* sql.withTransaction(foldMerge(row!));
           }),
         );
         expect((yield* retrieveMergeLinks).get(a.hash)?.merge).toBeNull();
@@ -102,4 +102,55 @@ describe("merged own landed blocks", () => {
       }),
     );
   }, 120_000);
+
+  it.each(["single", "batch"] as const)(
+    "retains the whole replacement batch after a fork replaces a %s merge",
+    async (previous) => {
+      const { a, f, genesisState, journalA } = await fixture();
+      const state = harness();
+      state.journals.set(a.hash, journalA);
+      const unmerged = queueOf(genesisState, [a, f]);
+      const merged = queueOf(confirmedAt(f, ""), []);
+      const old =
+        previous === "single" ? queueOf(confirmedAt(a, ""), [f]) : merged;
+      const replacement = {
+        ...merged.root!,
+        created: { slot: 9, txIndex: 0 },
+        outRef: `${"ee".repeat(32)}#0`,
+      };
+      await inInstalledNode(state)(
+        Effect.gen(function* () {
+          yield* processLandedQueue(ports(state), unmerged);
+          yield* markApplied([a.hash, f.hash]);
+          yield* processLandedQueue(ports(state), {
+            ...old,
+            root: { ...old.root!, created: { slot: 7, txIndex: 0 } },
+          });
+          // The driver sees only the replacement tip. Slot 7 is final on
+          // this fork but neither member of the slot 9 merge is final.
+          state.history = [...unmerged.nodes, replacement];
+          yield* processLandedQueue(
+            ports(state),
+            { ...merged, root: replacement },
+            {
+              prunedThroughSlot: 7,
+            },
+          );
+          const retained = yield* retrieveMergeLinks;
+          for (const hash of [a.hash, f.hash])
+            expect(retained.get(hash)?.merge).toEqual({
+              slot: 9,
+              outRef: replacement.outRef,
+            });
+          state.history = [...unmerged.nodes];
+          yield* processLandedQueue(ports(state), unmerged);
+          expect((yield* Frontier.retrieve)?.headerHash).toBe(
+            genesisState.headerHash,
+          );
+          expect(yield* confirmedKeys).toEqual(sortedKeys(GENESIS));
+        }),
+      );
+    },
+    120_000,
+  );
 });

@@ -47,7 +47,8 @@ export const nonFinalTerminalHeader = (
 
 /**
  * True when `headerColumn` names the merge boundary a reader at finality
- * sees: the newest merged header whose merge is at or below
+ * sees. Only the tip of each batch carries `merged`, so height and tx index
+ * identify it uniquely. Select the newest tip at or below
  * `finalThroughHeight` (the newest merged header overall without one). A
  * rollback of every later merge makes it the confirmed head again; the later
  * merges are held as not final (`nonFinalTerminalHeader`).

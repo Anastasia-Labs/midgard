@@ -53,6 +53,7 @@ export const stateQueueTraffic = (
     attestChance?: number;
     /** Merge the oldest header while three or more are queued. */
     mergeChance?: number;
+    mergeCount?: 1 | 2;
     /** Mint a DAAT naming a header that was never queued. */
     strayAttestChance?: number;
     /** Where the init tx puts the root (the state-queue address unless set). */
@@ -73,9 +74,10 @@ export const stateQueueTraffic = (
         state.length >= 4 &&
         rng.chance(options.mergeChance ?? 0) &&
         claim((state.ordered[0] as SimUtxo).outRef) &&
-        claim((state.ordered[1] as SimUtxo).outRef)
+        claim((state.ordered[1] as SimUtxo).outRef) &&
+        (options.mergeCount !== 2 || claim(state.ordered[2]!.outRef))
       )
-        txs.push(mergeTx(state, deployment));
+        txs.push(mergeTx(state, deployment, options.mergeCount));
       if (rng.chance(options.commitChance ?? 0.5) && claim(state.tail.outRef))
         txs.push(commitTx(state, deployment));
     }

@@ -329,12 +329,7 @@ describe("inclusion marks on the pending tables", { concurrent: false }, () => {
 
     // The production fold past O: its members stay marked until it is final.
     await sqlRun(globals, () =>
-      foldToRoot(
-        foldPorts,
-        {} as never,
-        { headerHash: OWN, utxosRoot: R1 },
-        () => Effect.succeed(null),
-      ),
+      foldToRoot(foldPorts, {} as never, { headerHash: OWN, utxosRoot: R1 }),
     );
     expect(await markedRows(globals)).toEqual([["mempool", hex(b.id), OWN]]);
     expect(await run(globals, retrieveRows)).toEqual([]);

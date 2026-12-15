@@ -98,8 +98,7 @@ export const buildUnsignedCommitTx = <DaE = never, DaR = never>(
     )
       return yield* Effect.fail(
         new SDKStateQueue.StateQueueError({
-          message:
-            "An append requires one to four blocks and a common fixed clock for continuations",
+          message: `An append requires 1 to ${SDK.MAX_COMMIT_BLOCKS.toString()} blocks and a common fixed clock for continuations`,
           cause: candidates.length,
         }),
       );
@@ -327,39 +326,42 @@ export const buildUnsignedCommitTx = <DaE = never, DaR = never>(
           },
         );
 
-      const { blocks, daVerifierExtraRefInputs, signers } =
+      const { blocks: prepared, daVerifierExtraRefInputs } =
         yield* prepareCommitBlocks(
           lucid.api,
           firstHeader,
           candidates,
           blockEndTimeMs,
           blockTimeMs,
+          anchoredNowMs,
         );
       yield* Effect.logInfo("🔹 Building block commitment transaction...");
 
+      const { built, count } =
+        yield* SDKStateQueue.buildFittingCommitBlockHeaderTxProgram({
+          lucid: lucid.api,
+          contracts,
+          latestBlock,
+          blocks: prepared,
+          validFrom: txValidFromMs,
+          validTo: txValidToMs,
+          witness: { ...witnessContext, daVerifierExtraRefInputs },
+        }).pipe(
+          Effect.tapError(() =>
+            Effect.sync(() => invalidateStateQueueWitnessCache(lucid.api)),
+          ),
+        );
+
       const {
         tx: txBuilder,
+        signers,
+        txSize,
         newHeaderHashes,
         newNodeDatumCbors,
-      } = yield* SDKStateQueue.buildCommitBlockHeaderTxProgram({
-        lucid: lucid.api,
-        contracts,
-        latestBlock,
-        blocks,
-        validFrom: txValidFromMs,
-        validTo: txValidToMs,
-        witness: {
-          ...witnessContext,
-          daVerifierExtraRefInputs,
-        },
-      }).pipe(
-        Effect.tapError(() =>
-          Effect.sync(() => invalidateStateQueueWitnessCache(lucid.api)),
-        ),
-      );
+      } = built;
+      const blocks = prepared.slice(0, count);
 
       const newHeaderHash = newHeaderHashes[newHeaderHashes.length - 1]!;
-      const txSize = txBuilder.toCBOR().length / 2;
       yield* Effect.logInfo(
         `🔹 Transaction built successfully. Size: ${txSize}`,
       );
@@ -427,7 +429,7 @@ export const buildUnsignedCommitTx = <DaE = never, DaR = never>(
       };
       const signAndSubmitProgram = coSignCommitExtraSigners({
         txBuilder,
-        extraRequiredSigners: [...signers],
+        extraRequiredSigners: signers,
         operatorKeyHash: witnessContext.operatorKeyHash,
         network: nodeConfig.NETWORK,
         celestiaAuthoritySeedPhrase:

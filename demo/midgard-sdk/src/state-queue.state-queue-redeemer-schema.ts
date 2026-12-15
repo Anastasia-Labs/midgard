@@ -190,11 +190,11 @@ export const StateQueueRedeemerSchema = Data.Enum([
   Data.Object({
     MergeToConfirmedStateV1: Data.Object({
       yield_to_ref_input_index: Data.Integer(),
-      header_node_key: Data.Bytes(),
-      confirmed_state_input_outref: OutputReferenceSchema,
+      header_input_indices: Data.Bytes(),
+      confirmed_state_input_index: Data.Integer(),
       confirmed_state_output_index: Data.Integer(),
       mmr_append_witness: Data.Nullable(MmrAppendWitnessDataSchema),
-      fee_credit: Data.Nullable(FeeCreditApproachSchema),
+      fee_credits: Data.Array(FeeCreditApproachSchema),
     }),
   }),
 ]);

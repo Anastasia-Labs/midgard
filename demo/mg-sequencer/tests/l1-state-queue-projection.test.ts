@@ -46,7 +46,7 @@ describe.each(["sqlite", "postgres"] as const)(
   (dialect) => {
     const open = storeOpener(dialect, databases);
 
-    it("indexes the four new children without walking the prior chain", async () => {
+    it("indexes the twenty new children without walking the prior chain", async () => {
       const store = await open([stateQueueProjection(SIM_QUEUE_CONFIG)], 10);
       opened.push(store);
       const node = (nodeKey: string, nextKey: string | null) => ({
@@ -62,12 +62,8 @@ describe.each(["sqlite", "postgres"] as const)(
         policyOutputCount: 2,
       };
       const tail = node("a", null);
-      const children = [
-        node("b", "c"),
-        node("c", "d"),
-        node("d", "e"),
-        node("e", null),
-      ];
+      const keys = [..."bcdefghijklmnopqrstu"];
+      const children = keys.map((key, i) => node(key, keys[i + 1] ?? null));
       const append = (first: string) =>
         store.transaction("read", (tx) =>
           tryIncrementalHealthIn(
@@ -79,8 +75,8 @@ describe.each(["sqlite", "postgres"] as const)(
         );
       expect(await append("b")).toEqual({
         ...before,
-        nodeCount: 5,
-        policyOutputCount: 6,
+        nodeCount: 21,
+        policyOutputCount: 22,
       });
       expect(await append("c")).toBeNull();
     });

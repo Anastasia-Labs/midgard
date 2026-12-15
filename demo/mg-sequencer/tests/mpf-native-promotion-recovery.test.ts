@@ -6,7 +6,7 @@ import { recoverNativeMpfJournals } from "../src/services/mpf-native-owner/recov
 const hash = Buffer.alloc(32, 9);
 const root = (n: number) => Buffer.alloc(32, n).toString("hex");
 const submitted = { submittedTxHash: hash.toString("hex"), baseRoot: root(0) };
-const journals = Array.from({ length: 4 }, (_, index) => ({
+const journals = Array.from({ length: 20 }, (_, index) => ({
   header_hash: Buffer.alloc(28, index + 1),
   base_tail_header_hash: Buffer.alloc(28, index),
   intended_tx_hash: hash,
@@ -53,10 +53,15 @@ describe("Architecture G post-submit promotion recovery", () => {
       await expect(recoverNativeMpfJournals(owner, journals)).resolves.toBe(
         true,
       );
-      expect(owner.currentDurableRoot()).toBe(root(4));
+      expect(owner.currentDurableRoot()).toBe(root(journals.length));
       expect(
         owner.recover.mock.calls.map(([replay]) => replay.candidateRoot),
-      ).toEqual([1, 2, 3, 4].slice(Math.max(0, index - 1)).map(root));
+      ).toEqual(
+        journals
+          .map((_, i) => i + 1)
+          .slice(Math.max(0, index - 1))
+          .map(root),
+      );
     }
   });
 
@@ -70,8 +75,8 @@ describe("Architecture G post-submit promotion recovery", () => {
       }),
     ).rejects.toThrow(/journal mismatch/);
     await recoverNativeMpfJournals(owner, live, submitted);
-    expect(owner.currentDurableRoot()).toBe(root(4));
-    expect(owner.recover).toHaveBeenCalledTimes(2);
+    expect(owner.currentDurableRoot()).toBe(root(journals.length));
+    expect(owner.recover).toHaveBeenCalledTimes(live.length);
   });
 
   it("rejects a broken chain or missing replay before advancing the first child", async () => {
@@ -101,7 +106,7 @@ describe("Architecture G post-submit promotion recovery", () => {
       }),
     ).rejects.toThrow(/journal mismatch/);
     await expect(
-      recoverNativeMpfJournals(ownerAt(7), journals),
+      recoverNativeMpfJournals(ownerAt(journals.length + 1), journals),
     ).rejects.toThrow(/durable root/);
     expect(owner.recover).not.toHaveBeenCalled();
   });

@@ -13,6 +13,8 @@ import {
   buildClaimL2FeesTxProgram,
   buildCloseEmptyFeeAccountTxProgram,
   buildMergeToConfirmedStateTxProgram,
+  buildMmrAppendWitness,
+  computeMmrRoot,
   CORRECTION_LOCK_ASSET_NAME,
   EMPTY_HEADER_TRANSITION_COMMITMENTS,
   EMPTY_MERKLE_TREE_ROOT,
@@ -20,6 +22,7 @@ import {
   findFeeAccountNodeByOperator,
   findFeeAccountRemoveAnchor,
   GENESIS_HEADER_HASH,
+  getConfirmedStateFromStateQueueDatum,
   hashBlockHeader,
   type Header as HeaderType,
   MATURITY_DURATION_MS,
@@ -197,7 +200,7 @@ describe("fee_accounts Plutus V3 emulator lifecycle", () => {
       activeOperatorRefInput: setup.activeOperatorRefInput,
     });
 
-    // --- Block 2 (committed in same active shift, 20 ADA totalFees) ---
+    // --- Block 2 (same active shift, 12 ADA fees and a withdrawal) ---
     const header2StartTime = header1EndTime;
     const header2EndTime = header1EndTime + 2_000n;
     const header2: HeaderType = {
@@ -205,7 +208,11 @@ describe("fee_accounts Plutus V3 emulator lifecycle", () => {
       startTime: header2StartTime,
       endTime: header2EndTime,
       blockSlot: commitBlockSlot(lucid, header2EndTime),
-      totalFees: 20_000_000n,
+      totalFees: 12_000_000n,
+      withdrawalsRoot: "12".repeat(32),
+      withdrawalCount: 1n,
+      totalEventCount: 3n,
+      transitionStepCount: 3n,
       prevHeaderHash: header1Hash,
     };
     const commit2 = await submitCommitHeaderTx({
@@ -220,8 +227,28 @@ describe("fee_accounts Plutus V3 emulator lifecycle", () => {
       activeOperatorRefInput: setup.activeOperatorRefInput,
     });
 
-    // Advance past maturity of both committed blocks.
-    const targetMs = Number(header2EndTime + MATURITY_DURATION_MS) + 10_000;
+    const header3EndTime = header2EndTime + 2_000n;
+    const header3: HeaderType = {
+      ...header2,
+      prevHeaderHash: await Effect.runPromise(hashBlockHeader(header2)),
+      startTime: header2EndTime,
+      endTime: header3EndTime,
+      blockSlot: commitBlockSlot(lucid, header3EndTime),
+      totalFees: 8_000_000n,
+      withdrawalsRoot: "34".repeat(32),
+    };
+    const commit3 = await submitCommitHeaderTx({
+      emulator,
+      lucid,
+      contracts,
+      anchor: commit2.block,
+      header: header3,
+      scheduler: setup.scheduler,
+      correctionLock: setup.correctionLock,
+      commitYield: setup.commitYield,
+      activeOperatorRefInput: setup.activeOperatorRefInput,
+    });
+    const targetMs = Number(header3EndTime + MATURITY_DURATION_MS) + 10_000;
     const deltaSlots = Math.max(
       1,
       Math.ceil((targetMs - emulator.now()) / 1_000),
@@ -260,7 +287,7 @@ describe("fee_accounts Plutus V3 emulator lifecycle", () => {
         fetchConfig: stateQueueFetchConfig,
         contracts: mergeContracts,
         confirmedUTxO: await fetchRoot(),
-        firstBlockUTxO: liveBlock1,
+        blocks: [liveBlock1],
         validFrom: emulator.now(),
         correctionLockRefInput: {
           utxo: setup.correctionLock,
@@ -268,8 +295,8 @@ describe("fee_accounts Plutus V3 emulator lifecycle", () => {
           assetName: CORRECTION_LOCK_ASSET_NAME,
         },
         stateQueueMergeYieldRefInput: setup.mergeYield,
-        feeCredit: plan1,
-        producerSigns: true,
+        feeCredits: new Map([[operator, plan1]]),
+        producerSigners: [operator],
       }),
     );
     await lucid.awaitTx(
@@ -285,7 +312,18 @@ describe("fee_accounts Plutus V3 emulator lifecycle", () => {
     );
     expect(accountAfterMerge1?.feeAccount?.accrued_lovelace).toBe(15_000_000n);
 
-    // --- Merge Block 2: CreditFees (15 -> 35 ADA) ---
+    // Both fees enter one account update. Both events enter the same MMR.
+    const liveBlock2 = await Effect.runPromise(
+      utxoToStateQueueUTxO(
+        stateQueueAfterCommits.find(
+          (u) =>
+            u.assets[
+              toUnit(contracts.stateQueue.policyId, commit2.block.assetName)
+            ] === 1n,
+        )!,
+        contracts.stateQueue.policyId,
+      ),
+    );
     const plan2 = await Effect.runPromise(
       resolveMergeFeeCreditPlan(feeNodesAfterMerge1, operator),
     );
@@ -297,7 +335,8 @@ describe("fee_accounts Plutus V3 emulator lifecycle", () => {
         fetchConfig: stateQueueFetchConfig,
         contracts: mergeContracts,
         confirmedUTxO: await fetchRoot(),
-        firstBlockUTxO: commit2.block,
+        blocks: [liveBlock2, commit3.block],
+        mmrAppendWitness: buildMmrAppendWitness([]),
         validFrom: emulator.now(),
         correctionLockRefInput: {
           utxo: setup.correctionLock,
@@ -305,14 +344,20 @@ describe("fee_accounts Plutus V3 emulator lifecycle", () => {
           assetName: CORRECTION_LOCK_ASSET_NAME,
         },
         stateQueueMergeYieldRefInput: setup.mergeYield,
-        feeCredit: plan2,
-        producerSigns: true,
+        feeCredits: new Map([[operator, plan2]]),
+        producerSigners: [operator],
       }),
     );
     await lucid.awaitTx(
       await (await merge2.tx.sign.withWallet().complete()).submit(),
     );
 
+    const { data: confirmed } = await Effect.runPromise(
+      getConfirmedStateFromStateQueueDatum((await fetchRoot()).datum),
+    );
+    expect(confirmed.eventBlocksCount).toBe(2n);
+    expect(confirmed.mmrRoot).toBe(computeMmrRoot([header2, header3]));
+    expect(confirmed.prevHeaderHash).toBe(header3.prevHeaderHash);
     const feeNodesAfterMerge2 = await Effect.runPromise(
       fetchFeeAccountNodesProgram(lucid, feeAccountsFetchConfig),
     );

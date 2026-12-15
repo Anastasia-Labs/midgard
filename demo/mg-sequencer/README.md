@@ -1035,7 +1035,7 @@ list of blob hashes and lengths in a block manifest. PostgreSQL holds the
 manifest. The files live under `DA_BLOB_STORE_PATH`. Keep both stores when
 moving a node. A database backup alone cannot restore the block bytes.
 
-A single commit can append up to four consecutive headers. The first
+A single commit can append up to twenty consecutive headers. The first
 covers the L1 event interval. Later headers contain ordinary L2 transactions
 at the same slot and start from the preceding state root. The sequencer
 measures each selection against its own DA and execution limits. The
@@ -1046,7 +1046,11 @@ Each header needs its own committee threshold before submission. The L1
 verifier consumes the proofs in output order, including the one-element
 case. A single signed transaction identifies the pending group. Journal
 entries retain each child index and parent output so a restart can resume
-at a partially applied prefix. Challenge and merge remain per header.
+at a partially applied prefix. The sequencer tries the full selection and
+uses the largest prefix that fits the transaction budget and available
+funding. Only that prefix is journaled and promoted. Remaining transactions
+stay eligible for the next commit. Challenges still target one header.
+Merges can settle a mature prefix across multiple commits.
 See the [wire and timing rules](../../docs/midgard/decisions/modular-da-backend.md).
 
 A reader asks for `manifest-by-header`, then `blob-by-id` for each missing

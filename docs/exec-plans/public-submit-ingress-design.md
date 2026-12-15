@@ -317,17 +317,18 @@ no gauge drift (M7).
 ### Mature queue throughput
 
 The [producer](../../demo/mg-sequencer/src/workers/commit-block-header.continuations.ts)
-can append up to four headers in one L1 transaction. After maturity the
-[merge validator](../../onchain/aiken/validators/state-queue.ak) folds one
-header into the confirmed root. The [merge worker](../../demo/mg-sequencer/src/fibers/merge.merge-action.ts)
-waits for that merge to land. The merge rate therefore depends on the mean
-number of transactions **per header**, including partially filled children.
+can append up to twenty headers in one L1 transaction. Once they mature,
+the [merge validator](../../onchain/aiken/validators/state-queue.ak) can fold
+a prefix of headers into the confirmed root. The [merge worker](../../demo/mg-sequencer/src/fibers/merge.merge-action.ts)
+waits for that merge to land. Measure transactions per successful commit
+and per successful merge, including partially filled headers in both rates.
 
-At one merge every 20 seconds, sustaining 5,000 tx/s requires 100,000
-transactions per header just to break even. Five seconds of additional work
-per merge raises that threshold to 125,000. Recovery needs spare capacity.
-With the mix above, 9,523 scripts cover 47,615 transactions in full groups
-of five, giving at most 2,381 tx/s at the ideal mean merge interval.
+At one commit every 20 seconds, sustaining 5,000 tx/s requires a mean of
+100,000 transactions per commit, or 5,000 per header with twenty headers
+and about 6,667 with fifteen. A merge every 20 seconds must also settle
+100,000 transactions on average. Recovery needs spare capacity. Header
+counts alone cannot establish throughput. The actual batch depends on the
+DA proof, available blobs, L1 budget and time left to land the transaction.
 
 Measure both mature arrivals and successful merges during continuous
 admission and operator changes. Reconcile the remaining queue after drain

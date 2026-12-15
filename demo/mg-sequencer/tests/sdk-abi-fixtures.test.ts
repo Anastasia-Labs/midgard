@@ -24,7 +24,6 @@ import {
   h32,
   h64,
   headerFixture,
-  outputReference,
   proof,
   roundTrip,
   transitionPhases,
@@ -80,11 +79,11 @@ describe("SDK canonical ABI fixtures", () => {
         .constructorTitled("MergeToConfirmedStateV1").fieldTitles,
     ).toEqual([
       "yield_to_ref_input_index",
-      "header_node_key",
-      "confirmed_state_input_outref",
+      "header_input_indices",
+      "confirmed_state_input_index",
       "confirmed_state_output_index",
       "mmr_append_witness",
-      "fee_credit",
+      "fee_credits",
     ]);
     expect(
       blueprintAbi
@@ -355,19 +354,21 @@ describe("SDK canonical ABI fixtures", () => {
         {
           MergeToConfirmedStateV1: {
             yield_to_ref_input_index: 0n,
-            header_node_key: h28,
-            confirmed_state_input_outref: outputReference,
+            header_input_indices: "0201",
+            confirmed_state_input_index: 0n,
             confirmed_state_output_index: 0n,
             mmr_append_witness: {
               carry_peaks: [h32],
               tail_bag: SDK.MMR_EMPTY_ROOT,
             },
-            fee_credit: null,
+            fee_credits: [],
           },
         },
         SDKStateQueue.StateQueueRedeemer,
       ),
-    ).toMatchObject({ MergeToConfirmedStateV1: { header_node_key: h28 } });
+    ).toMatchObject({
+      MergeToConfirmedStateV1: { header_input_indices: "0201" },
+    });
 
     expect(
       roundTrip(

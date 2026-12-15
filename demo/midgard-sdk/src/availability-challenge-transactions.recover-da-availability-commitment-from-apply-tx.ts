@@ -8,8 +8,11 @@ import {
   type RecoverDaAvailabilityCommitmentParams,
   type RecoveredDaAvailabilityCommitment,
 } from "./availability-challenge-transactions.build-timeout-da-availability-challenge-tx-program.js";
-import { DaVerifierRedeemers } from "./da-commit-proof.js";
-import { CommitteeDaProof } from "./da-verifier.js";
+import {
+  CommitteeContinuation,
+  CommitteeDaProof,
+  DaVerifierRedeemers,
+} from "./da-commit-proof.js";
 
 /**
  * Recover one child's commitment from its admitted append's withdrawal.
@@ -110,14 +113,25 @@ export const recoverDaAvailabilityCommitmentFromCommitTx = async (
           `Expected exactly one proof for header ${expectedHeaderHash}`,
         );
       attestedHash = entry.da_commitment;
-      commitment = Data.castFrom(
-        entry.proof,
+      const first = entries[0]!;
+      const base = Data.castFrom(
+        first.proof,
         CommitteeDaProof,
       ).availability_commitment;
-      if (commitment.header_hash !== expectedHeaderHash)
+      if (base.header_hash !== first.header_hash)
         throw new Error(
           "Commitment names a different header from its verifier entry",
         );
+      if (entry === first) commitment = base;
+      else {
+        const child = Data.castFrom(entry.proof, CommitteeContinuation);
+        commitment = {
+          ...base,
+          header_hash: entry.header_hash,
+          payload_byte_length: child.payload_byte_length,
+          tranche_descriptors: child.tranche_descriptors,
+        };
+      }
       commitmentHash = Availability.daAvailabilityCommitmentHash(commitment);
     } catch (cause) {
       return fail(

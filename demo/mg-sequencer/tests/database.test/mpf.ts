@@ -332,15 +332,10 @@ export const registerMpfTests = () => {
             // Landed-block processing folds each block by its delta once
             // the merged root reaches it, from a frontier at the first's base.
             const foldTo = (index: number) =>
-              foldToRoot(
-                foldPorts,
-                {} as View,
-                {
-                  headerHash: headers[index]!.toString("hex"),
-                  utxosRoot: roots[index + 1]!,
-                },
-                () => Effect.succeed(null),
-              );
+              foldToRoot(foldPorts, {} as View, {
+                headerHash: headers[index]!.toString("hex"),
+                utxosRoot: roots[index + 1]!,
+              });
             yield* resetTo(0);
             for (let index = 0; index < headers.length; index += 1) {
               expect(yield* foldTo(index)).toEqual({ kind: "at_root" });

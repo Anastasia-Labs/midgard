@@ -58,7 +58,7 @@ type BlockCommitCoreInput = SubmitTxBackedCommitInput & {
   readonly mode: "tx_backed" | "user_event_only";
 };
 
-const prepareBlock = (block: BlockCommitCoreInput, last: boolean) =>
+const prepareBlock = (block: BlockCommitCoreInput, first: boolean) =>
   Effect.gen(function* () {
     const {
       seal,
@@ -221,7 +221,7 @@ const prepareBlock = (block: BlockCommitCoreInput, last: boolean) =>
           includedDepositEntries,
           includedForcedTransactionEntries,
           includedWithdrawalEntries,
-          ...(!last || afterDaFrameAccepted === undefined
+          ...(!first || afterDaFrameAccepted === undefined
             ? {}
             : { afterDaFrameAccepted }),
           ...(isTxBacked
@@ -262,7 +262,7 @@ const submitBlockCommit = (input: BlockCommitCoreInput) =>
       blockEndTimeCapMs,
     } = input;
     const isTxBacked = mode === "tx_backed";
-    const children = [
+    const candidates = [
       input,
       ...(input.continuations ?? []).map(
         (child): BlockCommitCoreInput => ({
@@ -279,10 +279,10 @@ const submitBlockCommit = (input: BlockCommitCoreInput) =>
         }),
       ),
     ];
-    const assembled = (yield* Effect.forEach(children, (child, index) =>
-      prepareBlock(child, index === children.length - 1),
+    const proposed = (yield* Effect.forEach(candidates, (child, index) =>
+      prepareBlock(child, index === 0),
     )).filter((child) => child !== undefined);
-    if (assembled.length === 0)
+    if (proposed.length === 0)
       return { type: "NothingToCommitOutput" } satisfies WorkerOutput;
     yield* revalidateStateQueueLease(workerInput);
     yield* PendingBlockFinalizationsDB.assertNoUnreconciledSignedSubmission;
@@ -293,7 +293,7 @@ const submitBlockCommit = (input: BlockCommitCoreInput) =>
     const built = yield* buildUnsignedCommitTx(
       contracts,
       commitBaseTail,
-      assembled.map((child) => child.candidate),
+      proposed.map((child) => child.candidate),
       endTime,
       blockEndTimeCapMs,
       input.blockTimeMs,
@@ -304,6 +304,9 @@ const submitBlockCommit = (input: BlockCommitCoreInput) =>
         dueWork: built.dueWork,
       } satisfies WorkerOutput;
     const { blockEndTimeMs, blockTimeMs, txSize, signAndSubmitProgram } = built;
+    // A smaller L1 prefix leaves the remaining mempool rows untouched.
+    const assembled = proposed.slice(0, built.blocks.length);
+    const children = assembled.map(({ block }) => block);
     const preparedTxHash = Buffer.from(built.preparedTxHash, "hex");
     const base = yield* buildPendingJournalMetadata({
       latestBlock: commitBaseTail,
@@ -461,6 +464,14 @@ const submitBlockCommit = (input: BlockCommitCoreInput) =>
             sizeOfBlocksTxs:
               sizeOfProcessedTxs + workerInput.data.sizeOfProcessedTxsSoFar,
             blockEndTimeMs,
+            ...(input.nativeMpfHandle === undefined
+              ? {}
+              : {
+                  nativeMpfPromotion: {
+                    handle: input.nativeMpfHandle,
+                    blockCount: built.blocks.length,
+                  },
+                }),
             submittedHeaderHash: built.blocks.at(-1)!.headerHash,
             submittedUtxosRoot: assembled.at(-1)!.expectedRoots.utxosRoot,
           } satisfies WorkerOutput),

@@ -31,7 +31,7 @@ import {
 } from "../support/l1-follower-store-reset.js";
 
 describe("O(1) watcher_queue_checkpoints and memoized readWatcherObservation", () => {
-  it("normalizes four children and a trailing anchor, merges one, then rewinds the append atomically", async () => {
+  it("normalizes twenty children and a trailing anchor, merges one, then rewinds the append atomically", async () => {
     const store = openStore(":memory:");
     await store.start();
     try {
@@ -55,10 +55,10 @@ describe("O(1) watcher_queue_checkpoints and memoized readWatcherObservation", (
       const header = commitHeader(state);
       const first = commitTx(state, D);
       // Each next commit supplies its predecessor's continued output. Mint
-      // them together, with the continued root after all four children.
+      // them together, with the continued root after all twenty children.
       const nodes: SimOutput[] = [];
       let tail = { ...state.tail, output: first.outputs[1]! };
-      for (let i = 1; i < 4; i++) {
+      for (let i = 1; i < 20; i++) {
         const next = commitTx(
           { ...state, tail, tailHeaderHash: headerOf(tail, D) },
           D,
@@ -80,7 +80,7 @@ describe("O(1) watcher_queue_checkpoints and memoized readWatcherObservation", (
           CommitBlockHeader: {
             yield_to_ref_input_index: 0n,
             new_block_output_index: 0n,
-            continued_latest_block_output_index: 4n,
+            continued_latest_block_output_index: 20n,
             operator: header.operatorVkey,
             scheduler_ref_input_index: 0n,
             active_operator_ref_input_index: 0n,
@@ -92,9 +92,10 @@ describe("O(1) watcher_queue_checkpoints and memoized readWatcherObservation", (
       const txHash = simTxHash(append).toString("hex");
       expect(appended.checkpoints).toHaveLength(1);
       const outputs = appended.checkpoints[0]!.queueDelta.producedNodes;
-      expect(outputs.map((node) => node.outRef)).toEqual(
-        [4, 0, 1, 2, 3].map((i) => `${txHash}#${i}`),
-      );
+      expect(outputs.map((node) => node.outRef)).toEqual([
+        `${txHash}#20`,
+        ...nodes.map((_, i) => `${txHash}#${i}`),
+      ]);
       expect(
         appended.finalizedHeaders.map((child) => [
           child.headerHash,

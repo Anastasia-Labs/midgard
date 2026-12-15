@@ -57,10 +57,12 @@ export const canonicalTerminals = (
       );
       const kept = headersOf(tx.outputs, "node");
       const confirmed = headersOf(tx.outputs, "root");
-      for (const header of headersOf(spent, "node"))
+      const spentHeaders = headersOf(spent, "node");
+      const merge = [...spentHeaders].some((header) => confirmed.has(header));
+      for (const header of spentHeaders)
         if (!kept.has(header))
           rows.push(
-            `${header}:${hex(tx.hash)}:${confirmed.has(header) ? "merged" : "removed"}:${block.point.slot.toString()}`,
+            `${header}:${hex(tx.hash)}:${confirmed.has(header) ? "merged" : merge ? "merged_prefix" : "removed"}:${block.point.slot.toString()}`,
           );
     }
   return rows.sort();

@@ -1,6 +1,6 @@
 /**
  * Why a header left the state queue, and the order a release proof walks
- * departures in: each `departureKind` arm on hand-built txs, and the
+ * departures in: each `departureKinds` arm on hand-built txs, and the
  * stop-at-`other` rule of `resolveMergedHeaders` on a real follower store,
  * including two departures in one block.
  */
@@ -11,7 +11,7 @@ import {
 import { simStoreOptions } from "@al-ft/midgard-l1-follower/testing";
 import { createWatcherQueueHeaderSource } from "@al-ft/midgard-replica/l1-follower";
 import {
-  departureKind,
+  departureKinds,
   type WatcherDepartureKind,
 } from "@al-ft/midgard-replica/l1-follower";
 import {
@@ -37,7 +37,7 @@ const ROOT_TX = "77".repeat(32);
 const ROOT = `${ROOT_TX}#0`;
 const outRef = { transactionId: ROOT_TX, outputIndex: 0n };
 
-type Entry = Parameters<typeof departureKind>[0];
+type Entry = Parameters<typeof departureKinds>[0];
 
 const burn = (...headers: string[]) =>
   new Map([
@@ -59,6 +59,7 @@ const entry = (
 ): Entry =>
   ({
     tx: {
+      inputs: [{ txHash: Buffer.from(ROOT_TX, "hex"), index: 0 }],
       mint,
       redeemers: value === null ? [] : redeemer(value),
       outputs: [
@@ -74,14 +75,14 @@ const entry = (
     },
   }) as unknown as Entry;
 
-const merge = (header: string): SDKStateQueue.StateQueueRedeemer => ({
+const merge = (indices = "01"): SDKStateQueue.StateQueueRedeemer => ({
   MergeToConfirmedStateV1: {
     yield_to_ref_input_index: 0n,
-    header_node_key: header,
-    confirmed_state_input_outref: outRef,
+    header_input_indices: indices,
+    confirmed_state_input_index: 0n,
     confirmed_state_output_index: 0n,
     mmr_append_witness: null,
-    fee_credit: null,
+    fee_credits: [],
   },
 });
 
@@ -126,25 +127,28 @@ const removals: Readonly<
 };
 
 const kindOf = (value: Entry, header = HEADER) =>
-  departureKind(value, header, new Set([ROOT]), POLICY);
+  departureKinds(value, new Set([ROOT]), POLICY).get(header) ?? "other";
 
-describe("departureKind", () => {
+describe("departureKinds", () => {
   it("names a merge of exactly this header over the spent root", () => {
-    expect(kindOf(entry(merge(HEADER), burn(HEADER)))).toBe("merged");
+    expect(kindOf(entry(merge(), burn(HEADER)))).toBe("merged");
+  });
+
+  it("recognizes every burned member of a batch", () => {
+    const batch = entry(merge("0201"), burn(HEADER, OTHER));
+    for (const header of [HEADER, OTHER])
+      expect(kindOf(batch, header)).toBe("merged");
   });
 
   it("calls a merge of another header, an unspent root, a lost root or a second burn other", () => {
-    expect(kindOf(entry(merge(OTHER), burn(HEADER)))).toBe("other");
+    expect(kindOf(entry(merge(), burn(OTHER)))).toBe("other");
     expect(
-      departureKind(
-        entry(merge(HEADER), burn(HEADER)),
+      departureKinds(entry(merge(), burn(HEADER)), new Set(), POLICY).get(
         HEADER,
-        new Set(),
-        POLICY,
-      ),
+      ) ?? "other",
     ).toBe("other");
-    expect(kindOf(entry(merge(HEADER), burn(HEADER), 0n))).toBe("other");
-    expect(kindOf(entry(merge(HEADER), burn(HEADER, OTHER)))).toBe("other");
+    expect(kindOf(entry(merge(), burn(HEADER), 0n))).toBe("other");
+    expect(kindOf(entry(merge(), burn(HEADER, OTHER)))).toBe("other");
   });
 
   it.each(Object.entries(removals))(
@@ -164,11 +168,11 @@ describe("departureKind", () => {
 
   it("calls a tx without one decodable state-queue mint redeemer other", () => {
     expect(kindOf(entry(null, burn(HEADER)))).toBe("other");
-    const twice = entry(merge(HEADER), burn(HEADER));
+    const twice = entry(merge(), burn(HEADER));
     const tx = (twice as unknown as { tx: { redeemers: unknown[] } }).tx;
     tx.redeemers = [...tx.redeemers, ...tx.redeemers];
     expect(kindOf(twice)).toBe("other");
-    const garbled = entry(merge(HEADER), burn(HEADER));
+    const garbled = entry(merge(), burn(HEADER));
     (
       garbled as unknown as { tx: { redeemers: { data: Buffer }[] } }
     ).tx.redeemers[0]!.data = Buffer.from("00", "hex");

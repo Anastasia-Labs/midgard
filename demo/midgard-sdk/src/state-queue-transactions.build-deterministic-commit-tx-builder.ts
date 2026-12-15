@@ -22,7 +22,6 @@ import {
 } from "./state-queue.js";
 import {
   encodeStateQueueCommitRedeemer,
-  encodeStateQueueLinkedListMutationSpendRedeemer,
   requireOperatorWalletInputs,
   requireUniqueContextOutputIndex,
   type StateQueueCommitLayout,
@@ -94,9 +93,7 @@ export type DeterministicCommitTxBuilderInput = {
   readonly previousHeaderNodeDatumCbor: string;
   readonly commitMintAssets: Readonly<Record<string, bigint>>;
   readonly yieldRewardAddress: string;
-  readonly makeBaseCommitTx: (
-    stateQueueCommitSpendRedeemer: BuildTxWithRedeemer | string,
-  ) => TxBuilder;
+  readonly baseTx: TxBuilder;
 };
 
 export const buildDeterministicCommitTxBuilder = ({
@@ -109,9 +106,9 @@ export const buildDeterministicCommitTxBuilder = ({
   previousHeaderNodeDatumCbor,
   commitMintAssets,
   yieldRewardAddress,
-  makeBaseCommitTx,
+  baseTx,
 }: DeterministicCommitTxBuilderInput): Effect.Effect<
-  TxSignBuilder,
+  { tx: TxSignBuilder; signers: string[] },
   StateQueueError
 > =>
   Effect.gen(function* () {
@@ -150,57 +147,40 @@ export const buildDeterministicCommitTxBuilder = ({
         headerNodeDatum: appendedNodeDatumCbor,
         previousHeaderNodeDatum: previousHeaderNodeDatumCbor,
       });
-    const stateQueueCommitSpendRedeemer = (() =>
-      encodeStateQueueLinkedListMutationSpendRedeemer()) satisfies BuildTxWithRedeemer;
     const stateQueueCommitMintRedeemer = ((ctx) =>
       encodeStateQueueCommitRedeemer(
         witness.operatorKeyHash,
         layoutFromContext(ctx),
       )) satisfies BuildTxWithRedeemer;
 
-    const makeCommitTx = () => {
-      let tx = makeBaseCommitTx(stateQueueCommitSpendRedeemer)
-        .readFrom(referenceInputs)
-        .addSignerKey(witness.operatorKeyHash);
-      const extraSigners = new Set(
-        daCommitProofs.flatMap((proof) => proof.extraRequiredSigners ?? []),
-      );
-      for (const signerKeyHash of extraSigners) {
-        if (signerKeyHash !== witness.operatorKeyHash) {
-          tx = tx.addSignerKey(signerKeyHash);
-        }
-      }
-      tx = tx
-        .mintAssets(commitMintAssets, stateQueueCommitMintRedeemer)
-        .withdraw(yieldRewardAddress, 0n, (() =>
-          encodeStateQueueYieldRedeemer()) satisfies BuildTxWithRedeemer)
-        .withdraw(
-          daVerifierRewardAddress,
-          0n,
-          daVerifierWithdrawal(daCommitProofs),
-        );
-      const withStateQueueSpendingScript =
-        witness.stateQueueSpendingScriptRef === undefined
-          ? tx.attach.Script(contracts.stateQueue.spendingScript)
-          : tx;
-      const withStateQueueMintingScript =
-        witness.stateQueueMintingScriptRef === undefined
-          ? withStateQueueSpendingScript.attach.Script(
-              contracts.stateQueue.mintingScript,
-            )
-          : withStateQueueSpendingScript;
-      return witness.daVerifierScriptRef === undefined
-        ? withStateQueueMintingScript.attach.Script(
-            contracts.daVerifier.withdrawalScript,
-          )
-        : withStateQueueMintingScript;
-    };
-
-    return yield* Effect.tryPromise({
-      try: () =>
-        makeCommitTx().complete(
+    const signers = [
+      ...new Set([
+        witness.operatorKeyHash,
+        ...daCommitProofs.flatMap((proof) => proof.extraRequiredSigners ?? []),
+      ]),
+    ];
+    const completed = yield* Effect.tryPromise({
+      try: () => {
+        let tx = baseTx.readFrom(referenceInputs);
+        for (const signer of signers) tx = tx.addSignerKey(signer);
+        tx = tx
+          .mintAssets(commitMintAssets, stateQueueCommitMintRedeemer)
+          .withdraw(yieldRewardAddress, 0n, encodeStateQueueYieldRedeemer())
+          .withdraw(
+            daVerifierRewardAddress,
+            0n,
+            daVerifierWithdrawal(daCommitProofs),
+          );
+        if (!witness.stateQueueSpendingScriptRef)
+          tx = tx.attach.Script(contracts.stateQueue.spendingScript);
+        if (!witness.stateQueueMintingScriptRef)
+          tx = tx.attach.Script(contracts.stateQueue.mintingScript);
+        if (!witness.daVerifierScriptRef)
+          tx = tx.attach.Script(contracts.daVerifier.withdrawalScript);
+        return tx.complete(
           completeOptionsWithLocalEval({ presetWalletInputs }),
-        ),
+        );
+      },
       catch: (cause) =>
         new StateQueueError({
           message: `Failed to build block header commitment transaction with final redeemer context: ${formatUnknownError(
@@ -209,6 +189,7 @@ export const buildDeterministicCommitTxBuilder = ({
           cause,
         }),
     });
+    return { tx: completed, signers };
   });
 
 export type CommitBlockHeaderParams = {

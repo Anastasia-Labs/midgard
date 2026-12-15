@@ -106,7 +106,7 @@ export const buildOldestQueueHeaderMerge = async (
         fetchConfig: config,
         contracts: h.contracts,
         confirmedUTxO: pair.confirmed,
-        firstBlockUTxO,
+        blocks: [firstBlockUTxO],
         validFrom: h.emulator.now() - 1000,
         correctionLockRefInput: correction,
         stateQueueMergeYieldRefInput: mergeRef,

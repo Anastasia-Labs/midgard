@@ -71,13 +71,24 @@ fn node_output(op: ByteArray, link: Option<ByteArray>, accrued: Int) -> Output {
 }
 
 fn merge_redeemer(fee_credit: Option<state_queue.FeeCreditApproach>) -> Data {
+  merge_redeemer_with_credits(
+    when fee_credit is {
+      None -> []
+      Some(credit) -> [credit]
+    },
+  )
+}
+
+fn merge_redeemer_with_credits(
+  fee_credits: List<state_queue.FeeCreditApproach>,
+) -> Data {
   let r: state_queue.MintRedeemer = state_queue.MergeToConfirmedStateV1 {
     yield_to_ref_input_index: 0,
-    header_node_key: op_a,
-    confirmed_state_input_outref: out_ref(9),
+    header_input_indices: #"0203",
+    confirmed_state_input_index: 9,
     confirmed_state_output_index: 9,
     mmr_append_witness: None,
-    fee_credit,
+    fee_credits,
   }
   let r_data: Data = r
   r_data
@@ -337,6 +348,56 @@ test credit_fees_increments_existing_node_bound_to_own_input_index() {
     None,
     spend_redeemer,
     out_ref(0),
+    tx,
+  )
+}
+
+test credit_fees_finds_own_input_in_second_credit() {
+  let spend_redeemer = CreditFees {
+    credited_amount: 7_500,
+    fee_account_output_index: 0,
+    state_queue_mint_redeemer_index: 0,
+  }
+  let spend_redeemer_data: Data = spend_redeemer
+  let tx = Transaction {
+    ..placeholder,
+    inputs: [
+      Input {
+        output_reference: out_ref(0),
+        output: node_output(op_a, Some(op_b), 0),
+      },
+      Input {
+        output_reference: out_ref(1),
+        output: node_output(op_b, None, 10_000),
+      },
+    ],
+    outputs: [node_output(op_b, None, 17_500)],
+    redeemers: [
+      Pair(
+        Mint(test_sq_policy),
+        merge_redeemer_with_credits(
+          [
+            state_queue.CreditExistingFeeAccount {
+              fee_account_input_index: 0,
+              fee_account_redeemer_index: 2,
+            },
+            state_queue.CreditExistingFeeAccount {
+              fee_account_input_index: 1,
+              fee_account_redeemer_index: 1,
+            },
+          ],
+        ),
+      ),
+      Pair(Spend(out_ref(1)), spend_redeemer_data),
+    ],
+  }
+  fee_accounts_validator.spend.spend(
+    test_fee_policy,
+    test_sq_policy,
+    test_reserve_observer,
+    None,
+    spend_redeemer,
+    out_ref(1),
     tx,
   )
 }

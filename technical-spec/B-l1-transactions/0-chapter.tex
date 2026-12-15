@@ -224,14 +224,14 @@ Correctness is enforced by the scheduler spending validator's Rewind redeemer (\
 \label{fig:tx-commit-block-header}
 \end{figure}
 
-Commit a new block header to the state queue via a transaction that (\cref{fig:tx-commit-block-header}):
+Commit one to twenty block headers via a transaction that (\cref{fig:tx-commit-block-header}):
 \begin{enumerate}
-  \item Appends a new node containing the block header to the state queue.
+  \item Appends one linked state-queue node per header in order. The figure shows a single header.
   \item References the operator's active-operators node to authenticate active membership.
   \item Attaches the operator's signature to the transaction.
   \item References the scheduler to verify that the operator has the right to commit a block during the current shift.
   \item References the \code{Idle} correction lock.
-  \item Withdraws zero from the deployment's DA verifier script to verify the new node's DA commitment (\cref{h:data-availability-commitment}).
+  \item Withdraws zero from the deployment's DA verifier script to verify the ordered list of DA commitments (\cref{h:data-availability-commitment}).
 \end{enumerate}
 
 Correctness is enforced by:
@@ -267,21 +267,20 @@ Correctness is jointly enforced by these script redeemers:
 \begin{center}
 \includegraphics[width=\txDiagramScale\linewidth]{\subfix{../images/tx-diagram/B-merge-to-confirmed-state.pdf}}
 \end{center}
-\caption[Merge to confirmed state]{Merge a mature block header to the confirmed state.}
+\caption[Merge to confirmed state]{Single-header example of a merge to confirmed state.}
 \label{fig:tx-merge-to-confirmed-state}
 \end{figure}
 
-Merge the mature head block header, which must carry no proven fraud and no open availability challenge, to the confirmed state via a transaction that (\cref{fig:tx-merge-to-confirmed-state}):
+One merge transaction advances the confirmed state across a contiguous prefix of mature headers (\cref{fig:tx-merge-to-confirmed-state}).
 \begin{enumerate}
-  \item Removes the block header's node from the state queue.
-  \item Updates the state queue's root node datum (i.e. Midgard's \code{ConfirmedState}) to advance \code{header\_hash}, \code{utxo\_root}, and \code{end\_time}.
-  \item References the \code{Idle} correction lock.
-  \item If the header carries non-empty \code{withdrawals\_root} or \code{forced\_transactions\_root}, appends its 2-root event leaf to the bagged MMR committed in \code{ConfirmedState.mmr\_root} (incrementing \code{event\_blocks\_count} by 1); otherwise leaves \code{event\_blocks\_count} and \code{mmr\_root} unchanged.
-  \item If signed by the block producer (\code{header.operator\_vkey}), merges immediately at \code{block\_time + maturity\_duration}; otherwise (permissionless merge) merges after the five-minute \code{producer\_merge\_priority\_duration} window, with the merger keeping the burned node's released min-ADA.
-  \item If \code{header.total\_fees > 0}, credits \code{header.total\_fees} to \code{header.operator\_vkey}'s \code{fee\_accounts} node via \code{CreditFees} (existing node) or \code{CreateAndCredit} (lazy ascending insertion); otherwise requires \code{fee\_credit = None}.
+  \item Reference the \code{Idle} correction lock. Every selected header must have no proven fraud and no open availability challenge.
+  \item Check maturity separately for each header. During its five-minute priority window its producer must sign. Once the window expires, anyone can merge it.
+  \item Consume the root and selected nodes, burn their node tokens and continue the root pointing to the remaining queue. The merger can collect the released min-ADA.
+  \item Advance the confirmed state exactly as successive single-header merges would. Append the event leaf of each header with a nonempty withdrawal or forced transaction root to the MMR in queue order using one witness.
+  \item Credit each producer's aggregate positive fees once. Creating a new fee account requires that all positive fees in the batch belong to that producer.
 \end{enumerate}
 
-Correctness is jointly enforced by the Merge to Confirmed State redeemer of the state queue minting policy (\cref{h:state-queue-minting-policy}), its merge yield observer, and (when \code{header.total\_fees > 0}) the \code{fee\_accounts} validator.
+The state queue minting policy (\cref{h:state-queue-minting-policy}), its merge yield observer and the fee accounts validator jointly enforce these rules.
 
 \section{User events}%
 \label{h:midgard-l1-tx-user-events}%

@@ -211,13 +211,10 @@ describe("deposit flow emulator", { concurrent: false }, () => {
     }
   }, 900_000);
 
-  it("merges three queued blocks oldest-first on the scheduled path, then merges the final tail", async () => {
+  it("merges three mature deposit blocks in one scheduled transaction", async () => {
     const h = await openProductionLifecycle();
     const { fixture, lucidService, globals, production } = h;
     try {
-      // The live operator runs with a batch threshold of 2, so the scheduled
-      // fiber merges by threshold while two or more blocks are queued and only
-      // the last block goes through the final-tail rule.
       const nodeConfig = production.nodeConfig;
       const harness = { fixture, lucidService, globals, production };
 
@@ -284,38 +281,21 @@ describe("deposit flow emulator", { concurrent: false }, () => {
         return { queueLength: queue.length - 1, confirmed: confirmed.data };
       };
 
-      for (const index of [0, 1]) {
-        const merged = await runMergeUntilMerged({
-          ...harness,
-          nodeConfig,
-        });
-        if (merged.status !== "merged") throw new Error("unreachable");
-        expect(merged.trigger).toBe("mature");
-        expect(merged.headerHash).toBe(queuedHeaderHashes[index]);
-        const after = await confirmedHeaderHash();
-        expect(after.queueLength).toBe(2 - index);
-        expect(after.confirmed.headerHash).toBe(queuedHeaderHashes[index]);
-        expect(after.confirmed.utxoRoot).toBe(queuedHeaders[index]!.utxosRoot);
-        await expectReconciled(
-          `after scheduled merge ${(index + 1).toString()} of 3`,
-          h,
-        );
-      }
-
       const tail = await runMergeUntilMerged({
         ...harness,
         nodeConfig,
       });
       if (tail.status !== "merged") throw new Error("unreachable");
       expect(tail.trigger).toBe("mature");
-      expect(tail.headerHash).toBe(queuedHeaderHashes[2]);
+      expect(tail.headerHash).toBe(queuedHeaderHashes[0]);
       const afterTail = await confirmedHeaderHash();
       expect(afterTail.queueLength).toBe(0);
       expect(afterTail.confirmed.headerHash).toBe(queuedHeaderHashes[2]);
+      expect(afterTail.confirmed.prevHeaderHash).toBe(queuedHeaderHashes[1]);
       expect(afterTail.confirmed.utxoRoot).toBe(queuedHeaders[2]!.utxosRoot);
       expect(afterTail.confirmed.eventBlocksCount).toBe(0n);
       expect(afterTail.confirmed.mmrRoot).toBe(SDK.MMR_EMPTY_ROOT);
-      await expectReconciled("after the final-tail merge", h);
+      await expectReconciled("after one three-block merge", h);
     } finally {
       await closeLifecycle(h);
     }

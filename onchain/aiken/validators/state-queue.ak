@@ -14,6 +14,7 @@ use env
 use midgard/availability_challenge as availability
 use midgard/common/mmr.{MmrAppendWitness}
 use midgard/common/utils
+use midgard/common/value_data
 use midgard/correction_lock
 use midgard/da_verifier
 use midgard/fee_accounts
@@ -158,10 +159,202 @@ pub fn no_output_pays_fraud_prover_reward_v1(
 /// Only blocks carrying withdrawals or forced transaction orders need an MMR
 /// entry in `ConfirmedState`. Pure-L2 blocks and deposit-only blocks never
 /// touch `mmr_root` (deposits are horizon-gated on `ConfirmedState.end_time`).
-pub fn header_needs_mmr_entry(header: HeaderV1) -> Bool {
+pub fn header_needs_mmr_entry(withdrawals: ByteArray, forced: ByteArray) -> Bool {
   or {
-    header.withdrawals_root != env.empty_merkle_tree_root,
-    header.forced_transactions_root != env.empty_merkle_tree_root,
+    withdrawals != env.empty_merkle_tree_root,
+    forced != env.empty_merkle_tree_root,
+  }
+}
+
+/// Each distinct producer gets one update in ascending key order. Creating
+/// an account is a structural linked-list mutation and cannot share a tx
+/// with updates, which require no mint under the fee policy.
+fn validate_credits(
+  totals: Pairs<ByteArray, Int>,
+  credits: List<FeeCreditApproach>,
+  fee_accounts_policy_id: PolicyId,
+  inputs: List<Input>,
+  redeemers: Pairs<ScriptPurpose, Data>,
+) -> Bool {
+  when totals is {
+    [] -> credits == []
+    [Pair(producer, fees), ..rest] -> {
+      expect [credit, ..remaining] = credits
+      expect
+        when credit is {
+          CreditExistingFeeAccount {
+            fee_account_input_index,
+            fee_account_redeemer_index,
+          } -> {
+            let fee_in = builtin.head_list(
+              builtin.drop_list(fee_account_input_index, inputs),
+            )
+            expect
+              quantity_of(
+                fee_in.output.value,
+                fee_accounts_policy_id,
+                bytearray.concat(fee_accounts.node_asset_name_prefix, producer),
+              ) == 1
+            expect
+                fee_accounts.CreditFees { credited_amount, .. }: fee_accounts.SpendRedeemer
+              = redeemers
+              |> utils.get_redeemer_at(
+                  expected_purpose: Spend(fee_in.output_reference),
+                  redeemer_index: fee_account_redeemer_index,
+                )
+            credited_amount == fees
+          }
+          CreateAndCreditFeeAccount { fee_accounts_mint_redeemer_index } -> {
+            expect
+                fee_accounts.CreateAndCredit { operator, credited_amount, .. }: fee_accounts.MintRedeemer
+              = redeemers
+              |> utils.get_redeemer_at(
+                  expected_purpose: Mint(fee_accounts_policy_id),
+                  redeemer_index: fee_accounts_mint_redeemer_index,
+                )
+            and {
+              operator == producer,
+              credited_amount == fees,
+            }
+          }
+        }
+
+      validate_credits(
+        rest,
+        remaining,
+        fee_accounts_policy_id,
+        inputs,
+        redeemers,
+      )
+    }
+  }
+}
+
+/// Read only the fields the fold needs. The MBLC token authenticates
+/// Element.Node(StateQueueNode) and HeaderV1 at commit, and the only
+/// in-place updates keep their shapes. Deep decoding repeats that work
+/// once per input. See the signed emulator capacity test.
+fn constructor_fields(data: Data) -> List<Data> {
+  builtin.snd_pair(builtin.un_constr_data(data))
+}
+
+const none_marker: Data = builtin.constr_data(1, [])
+
+fn merge_prefix(
+  inputs: List<Input>,
+  policy: PolicyId,
+  burns: Value,
+  indices: ByteArray,
+  offset: Int,
+  lower: Int,
+  signers: List<VerificationKeyHash>,
+  next: Data,
+  previous: ByteArray,
+  count: Int,
+  peaks: List<ByteArray>,
+  totals: dict.Dict<ByteArray, Int>,
+  finish: fn(
+    ByteArray,
+    ByteArray,
+    ByteArray,
+    Int,
+    Data,
+    Int,
+    List<ByteArray>,
+    dict.Dict<ByteArray, Int>,
+  ) ->
+    Bool,
+) -> Bool {
+  // Only Some has a field. Reaching the end early fails at head_list.
+  let key = builtin.un_b_data(builtin.head_list(constructor_fields(next)))
+  let index = builtin.index_bytearray(indices, offset)
+  let input = builtin.head_list(builtin.drop_list(index, inputs))
+  let name = builtin.append_bytearray(state_queue.block_asset_name_prefix, key)
+  let output = input.output
+  // Every authentic queue value has ADA followed by its single NFT.
+  let value: Data = output.value
+  let token = builtin.head_list(builtin.tail_list(builtin.un_map_data(value)))
+  expect builtin.fst_pair(token) == builtin.b_data(policy)
+  expect
+    builtin.snd_pair(token) == builtin.map_data(
+      [Pair(builtin.b_data(name), value_data.one_int_data)],
+    )
+  expect builtin.lookup_value(policy, name, burns) == -1
+  expect InlineDatum(raw) = output.datum
+  let element = constructor_fields(raw)
+  let node = constructor_fields(
+    builtin.head_list(constructor_fields(builtin.head_list(element))),
+  )
+  let status = builtin.drop_list(3, node)
+  expect builtin.head_list(builtin.tail_list(status)) == none_marker
+  let challenge = builtin.head_list(status)
+  expect challenge == none_marker || {
+      expect
+          Some(availability.Published { .. }): Option<
+            availability.ChallengeStatus,
+          >
+        = challenge
+      True
+    }
+  let block_time = builtin.un_i_data(builtin.head_list(builtin.tail_list(node)))
+  let link = builtin.head_list(builtin.tail_list(element))
+  let fields = constructor_fields(builtin.head_list(node))
+  // HeaderV1 fields 22..24 are total_fees, prev_header_hash and operator_vkey.
+  let fees_fields = builtin.drop_list(22, fields)
+  let fees = builtin.un_i_data(builtin.head_list(fees_fields))
+  let producer = builtin.un_b_data(
+    builtin.head_list(builtin.drop_list(2, fees_fields)),
+  )
+  let maturity = block_time + block_maturity_duration_v1
+  expect
+    lower >= maturity + producer_merge_priority_duration_v1 || lower >= maturity && utils.has_signed(
+      producer,
+      signers,
+    )
+  let updated = if fees == 0 {
+    totals
+  } else {
+    dict.insert_with(
+      totals,
+      producer,
+      fees,
+      fn(_, old, added, keep, _) { keep(old + added) },
+    )
+  }
+  // Fields 2 and 3 are the withdrawal and forced transaction roots.
+  let roots = builtin.drop_list(2, fields)
+  let withdrawals = builtin.un_b_data(builtin.head_list(roots))
+  let forced = builtin.un_b_data(builtin.head_list(builtin.tail_list(roots)))
+  let (new_count, new_peaks) = if !header_needs_mmr_entry(withdrawals, forced) {
+    (count, peaks)
+  } else {
+    (
+      count + 1,
+      mmr.append_peak(count, peaks, mmr.leaf_hash(withdrawals, forced)),
+    )
+  }
+  if offset + 1 == builtin.length_of_bytearray(indices) {
+    let utxos = builtin.un_b_data(builtin.head_list(builtin.tail_list(fields)))
+    let end_time = builtin.un_i_data(
+      builtin.head_list(builtin.drop_list(17, fields)),
+    )
+    finish(key, previous, utxos, end_time, link, new_count, new_peaks, updated)
+  } else {
+    merge_prefix(
+      inputs,
+      policy,
+      burns,
+      indices,
+      offset + 1,
+      lower,
+      signers,
+      link,
+      key,
+      new_count,
+      new_peaks,
+      updated,
+      finish,
+    )
   }
 }
 
@@ -169,11 +362,11 @@ fn merge_to_confirmed_state(
   own_policy_id: PolicyId,
   fee_accounts_policy_id: PolicyId,
   self: Transaction,
-  header_node_key: ByteArray,
-  confirmed_state_input_outref: OutputReference,
+  header_input_indices: ByteArray,
+  confirmed_state_input_index: Int,
   confirmed_state_output_index: Int,
   mmr_append_witness: Option<MmrAppendWitness>,
-  fee_credit: Option<FeeCreditApproach>,
+  fee_credits: List<FeeCreditApproach>,
 ) -> Bool {
   let
       Transaction {
@@ -186,137 +379,96 @@ fn merge_to_confirmed_state(
         ..
       }
     = self
-  expect Some(continued_confirmed_state_output) = outputs
-    |> list.at(confirmed_state_output_index)
+  let size = builtin.length_of_bytearray(header_input_indices)
+  let minted = assets.tokens(mint, own_policy_id)
+  // A queue spend delegates to the mint policy. Cover every authentic input,
+  // including any outside the supplied prefix. The queue is acyclic and its
+  // NFT keys are unique, so checking the cardinalities closes both sets.
+  expect dict.size(minted) == size
   expect
-    element_output_has_no_reference_script(continued_confirmed_state_output)
-
-  {
-    let
-        _confirmed_state_input,
-        _confirmed_state_lovelace_change,
-        input_confirmed_state_data,
-        _input_header_node,
-        _input_header_lovelace,
-        input_header_node_key,
-        input_header_node_data,
-        _input_header_link,
-        output_confirmed_state_data
-      <- linked_list.fold_from_root(
-      anchor_root_input_outref: confirmed_state_input_outref,
-      continued_anchor_root_output: continued_confirmed_state_output,
-      inputs: inputs,
-      tx_mint: mint,
-    )
-
-    expect input_header_node_key == header_node_key
-    expect
-        StateQueueNode {
-          header: input_header,
-          block_time: input_block_time,
-          availability_challenge,
-          proven_fraud,
-          ..
-        }: StateQueueNode
-      = input_header_node_data
-    expect proven_fraud == None
-    expect
-      when availability_challenge is {
-        None -> True
-        Some(availability.Published { .. }) -> True
-        Some(availability.Challenged { .. }) -> False
-      }
-
-    let inclusive_tx_lower_bound = utils.get_inclusive_lower_bound_of_interval(
-      validity_range,
-    )
-    let maturity = input_block_time + block_maturity_duration_v1
-    expect or {
-        inclusive_tx_lower_bound >= maturity + producer_merge_priority_duration_v1,
-        and {
-          inclusive_tx_lower_bound >= maturity,
-          utils.has_signed(input_header.operator_vkey, extra_signatories),
-        },
-      }
-
-    expect input_confirmed_state: ConfirmedState = input_confirmed_state_data
-    let (next_event_blocks_count, next_mmr_root) = if header_needs_mmr_entry(
-      input_header,
-    ) {
-      expect Some(witness) = mmr_append_witness
-      (
-        input_confirmed_state.event_blocks_count + 1,
-        mmr.mmr_append(
-          input_confirmed_state.event_blocks_count,
-          input_confirmed_state.mmr_root,
-          input_header.withdrawals_root,
-          input_header.forced_transactions_root,
-          witness,
-        ),
-      )
-    } else {
-      expect None = mmr_append_witness
-      (input_confirmed_state.event_blocks_count, input_confirmed_state.mmr_root)
-    }
-
-    expect
-      if input_header.total_fees > 0 {
-        expect Some(credit) = fee_credit
-        when credit is {
-          CreditExistingFeeAccount {
-            fee_account_input_index,
-            fee_account_redeemer_index,
-          } -> {
-            expect Some(fee_in) = inputs |> list.at(fee_account_input_index)
-            expect
-              quantity_of(
-                fee_in.output.value,
-                fee_accounts_policy_id,
-                bytearray.concat(
-                  fee_accounts.node_asset_name_prefix,
-                  input_header.operator_vkey,
-                ),
-              ) == 1
-            expect
-                fee_accounts.CreditFees { credited_amount, .. }: fee_accounts.SpendRedeemer
-              = redeemers
-              |> utils.get_redeemer_at(
-                  expected_purpose: Spend(fee_in.output_reference),
-                  redeemer_index: fee_account_redeemer_index,
-                )
-            credited_amount == input_header.total_fees
-          }
-          CreateAndCreditFeeAccount { fee_accounts_mint_redeemer_index } -> {
-            expect
-                fee_accounts.CreateAndCredit { operator, credited_amount, .. }: fee_accounts.MintRedeemer
-              = redeemers
-              |> utils.get_redeemer_at(
-                  expected_purpose: Mint(fee_accounts_policy_id),
-                  redeemer_index: fee_accounts_mint_redeemer_index,
-                )
-            and {
-              operator == input_header.operator_vkey,
-              credited_amount == input_header.total_fees,
-            }
-          }
-        }
-      } else {
-        fee_credit == None
-      }
-
-    let expected_output_confirmed_state_data: Data = ConfirmedState {
-      header_hash: header_node_key,
-      prev_header_hash: input_confirmed_state.header_hash,
-      utxo_root: input_header.utxos_root,
-      start_time: input_confirmed_state.start_time,
-      end_time: input_header.end_time,
-      protocol_version: protocol_version_v1,
-      event_blocks_count: next_event_blocks_count,
-      mmr_root: next_mmr_root,
-    }
-    output_confirmed_state_data == expected_output_confirmed_state_data
+    list.count(
+      inputs,
+      fn(input) {
+        value_data.has_any_policy_token(
+          input.output.value,
+          builtin.b_data(own_policy_id),
+        )
+      },
+    ) == size + 1
+  expect confirmed_state_input_index >= 0
+  let root = builtin.head_list(
+    builtin.drop_list(confirmed_state_input_index, inputs),
+  )
+  expect
+    quantity_of(root.output.value, own_policy_id, confirmed_state_asset_name) == 1
+  expect InlineDatum(raw) = root.output.datum
+  expect
+      linked_list.Element { data: linked_list.Root(state), link }: linked_list.Element<
+        ConfirmedState,
+        Data,
+      >
+    = raw
+  expect Some(output) = list.at(outputs, confirmed_state_output_index)
+  let address, _, name, data, output_link, reference_script <- linked_list.authenticate_element_utxo_and_get_info(
+    output,
+    own_policy_id,
+  )
+  expect name == confirmed_state_asset_name
+  expect address == root.output.address
+  expect reference_script == None
+  expect linked_list.Root { data: continued } = data
+  let peaks = when mmr_append_witness is {
+    None -> []
+    Some(witness) -> witness.carry_peaks
   }
-    |> finalize_linked_list(own_policy_id)
+  let minted_data: Data = dict.to_pairs(minted)
+  let burns = builtin.un_value_data(
+    builtin.map_data([Pair(builtin.b_data(own_policy_id), minted_data)]),
+  )
+  let root_link: Data = link
+  let key, previous, utxos, end_time, next, count, final_peaks, totals <- merge_prefix(
+    inputs,
+    own_policy_id,
+    burns,
+    header_input_indices,
+    0,
+    utils.get_inclusive_lower_bound_of_interval(validity_range),
+    extra_signatories,
+    root_link,
+    state.header_hash,
+    state.event_blocks_count,
+    peaks,
+    dict.empty,
+  )
+  let expected_link: Data = output_link
+  expect expected_link == next
+  let mmr_root = if count == state.event_blocks_count {
+    expect None = mmr_append_witness
+    state.mmr_root
+  } else {
+    expect Some(witness) = mmr_append_witness
+    expect builtin.length_of_bytearray(witness.tail_bag) == 32
+    expect mmr.fold_prefix_peaks(peaks, witness.tail_bag) == state.mmr_root
+    mmr.fold_prefix_peaks(final_peaks, witness.tail_bag)
+  }
+  let expected: Data = ConfirmedState {
+    header_hash: key,
+    prev_header_hash: previous,
+    utxo_root: utxos,
+    start_time: state.start_time,
+    end_time,
+    protocol_version: protocol_version_v1,
+    event_blocks_count: count,
+    mmr_root,
+  }
+  expect continued == expected
+  validate_credits(
+    dict.to_pairs(totals),
+    fee_credits,
+    fee_accounts_policy_id,
+    inputs,
+    redeemers,
+  )
 }
 
 validator spend(
@@ -332,9 +484,9 @@ validator spend(
   ) {
     when redeemer is {
       LinkedListMutation ->
-        linked_list.spend_for_adding_or_removing_an_element(
-          state_queue_mint_script_hash,
+        value_data.has_any_policy_token(
           tx.mint,
+          builtin.b_data(state_queue_mint_script_hash),
         )
       AvailabilityStatusUpdate {
         state_queue_input_index,
@@ -1147,11 +1299,11 @@ pub fn validate_merge_v1(
   fee_accounts_policy_id: PolicyId,
   own_policy_id: PolicyId,
   self: Transaction,
-  header_node_key: ByteArray,
-  confirmed_state_input_outref: OutputReference,
+  header_input_indices: ByteArray,
+  confirmed_state_input_index: Int,
   confirmed_state_output_index: Int,
   mmr_append_witness: Option<MmrAppendWitness>,
-  fee_credit: Option<FeeCreditApproach>,
+  fee_credits: List<FeeCreditApproach>,
 ) -> Bool {
   let correction_lock_address = from_script(correction_lock_script_hash)
   expect
@@ -1164,11 +1316,11 @@ pub fn validate_merge_v1(
     own_policy_id,
     fee_accounts_policy_id,
     self,
-    header_node_key,
-    confirmed_state_input_outref,
+    header_input_indices,
+    confirmed_state_input_index,
     confirmed_state_output_index,
     mmr_append_witness,
-    fee_credit,
+    fee_credits,
   )
 }
 

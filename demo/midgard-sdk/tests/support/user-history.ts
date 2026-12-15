@@ -9,7 +9,6 @@
  */
 import { readFileSync } from "node:fs";
 
-import { PLUTUS_V3_CANONICAL_COST_MODEL_VIEW } from "@al-ft/midgard-core";
 import {
   addressDataFromBech32,
   appendEventHistoryInitialization,
@@ -35,7 +34,6 @@ import {
   Lucid,
   type LucidEvolution,
   mintingPolicyToId,
-  PROTOCOL_PARAMETERS_DEFAULT,
   type Script,
   scriptFromNative,
   type TxSignBuilder,
@@ -45,25 +43,8 @@ import {
 } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 
-/** Mainnet-shaped limits: protocol version 11 builtins costed, Van Rossem
- * transaction size and execution budgets. */
-export const USER_HISTORY_PROTOCOL_PARAMETERS = {
-  ...PROTOCOL_PARAMETERS_DEFAULT,
-  protocolMajorVersion: 11,
-  costModels: {
-    ...PROTOCOL_PARAMETERS_DEFAULT.costModels,
-    PlutusV3: [
-      ...PROTOCOL_PARAMETERS_DEFAULT.costModels.PlutusV3,
-      ...PLUTUS_V3_CANONICAL_COST_MODEL_VIEW.slice(
-        PROTOCOL_PARAMETERS_DEFAULT.costModels.PlutusV3.length,
-      ),
-    ],
-  },
-  maxTxSize: 16_384,
-  maxTxExMem: 16_500_000n,
-  maxTxExSteps: 10_000_000_000n,
-  maxCollateralInputs: 3,
-};
+import { PV11_PROTOCOL_PARAMETERS as USER_HISTORY_PROTOCOL_PARAMETERS } from "./protocol-parameters.js";
+export { USER_HISTORY_PROTOCOL_PARAMETERS };
 
 /** The repository's compiled blueprint (or MIDGARD_REAL_BLUEPRINT_PATH). */
 export const loadUserHistoryBlueprint = (): FaultProofBlueprint =>

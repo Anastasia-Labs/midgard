@@ -1,15 +1,14 @@
-import { asDataType } from "@al-ft/midgard-core/lucid-data";
 import { Data } from "@lucid-evolution/lucid";
 
 import {
   type DaAvailabilityCommitment,
   daAvailabilityCommitmentHash,
-  DaAvailabilityCommitmentSchema,
   type DaAvailabilityParameters,
   encodeDaAvailabilityParameters,
 } from "./availability-challenge.js";
 import type { WithdrawalValidator } from "./common.js";
 import {
+  CommitteeDaProof,
   type DaCommitProof,
   type DaOutRef,
   DaVerifierRedeemer,
@@ -25,18 +24,6 @@ export const DA_VERIFIER_SCRIPT_TITLES = {
   committee: "da_verifier.committee.withdraw",
   celestia: "da_verifier.celestia.withdraw",
 } as const;
-
-/** Committee-specific proof carried inside `DaVerifierRedeemer.proof`. */
-export const CommitteeDaProofSchema = Data.Object({
-  availability_commitment: DaAvailabilityCommitmentSchema,
-  da_params_ref_input_index: Data.Integer(),
-  pool_ref_input_index: Data.Integer(),
-  signatures: Data.Bytes(),
-});
-export type CommitteeDaProof = Data.Static<typeof CommitteeDaProofSchema>;
-export const CommitteeDaProof = asDataType<CommitteeDaProof>(
-  CommitteeDaProofSchema,
-);
 
 export const encodeCommitteeDaVerifierRedeemer = (params: {
   readonly headerHash: string;

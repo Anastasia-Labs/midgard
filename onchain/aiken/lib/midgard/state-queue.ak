@@ -48,8 +48,8 @@ pub type StateQueueNode {
   proven_fraud: Option<AssetName>,
 }
 
-/// A commit appends at most four ordinary, independently challengeable nodes.
-pub const max_commit_blocks = 4
+/// A commit appends at most twenty ordinary, independently challengeable nodes.
+pub const max_commit_blocks = 20
 
 /// Bind the first block's commit time and covered interval to the L1
 /// transaction that commits it.
@@ -256,11 +256,12 @@ pub type MintRedeemer {
   }
   MergeToConfirmedStateV1 {
     yield_to_ref_input_index: Int,
-    header_node_key: ByteArray,
-    confirmed_state_input_outref: OutputReference,
+    /// One absolute ledger input index per node, in FIFO order.
+    header_input_indices: ByteArray,
+    confirmed_state_input_index: Int,
     confirmed_state_output_index: Int,
     mmr_append_witness: Option<MmrAppendWitness>,
-    fee_credit: Option<FeeCreditApproach>,
+    fee_credits: List<FeeCreditApproach>,
   }
 }
 

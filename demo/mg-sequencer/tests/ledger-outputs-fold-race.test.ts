@@ -57,7 +57,7 @@ describe("ledger outputs read during a fold", { concurrent: false }, () => {
               yield* sql`LOCK TABLE node_landed_outputs IN ACCESS EXCLUSIVE MODE`;
               read = run(readLedgerOutputs([produced]));
               yield* untilAReadWaits;
-              yield* foldMerge(row!, null);
+              yield* foldMerge(row!);
             }),
           );
         }),

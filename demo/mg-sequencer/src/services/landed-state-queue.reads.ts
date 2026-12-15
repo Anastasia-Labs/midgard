@@ -11,6 +11,11 @@ import { Effect } from "effect";
 
 import { inFollowerSnapshot } from "../database/follower-schema.js";
 import {
+  hydrateProjectedRowsIn,
+  parseProjectedRow,
+  PROJECTED_COLUMNS,
+} from "../l1-state-queue/landed.core.js";
+import {
   type ConfirmedMmrLeafRow,
   formatLandedStateQueue,
   landedElements,
@@ -33,6 +38,36 @@ import {
   type StateQueueInspectSummaryRead,
   type StateQueuePageRead,
 } from "../l1-state-queue/landed.js";
+import { STATE_QUEUE_OUTPUTS_TABLE } from "../l1-state-queue/schema.js";
+
+/** Only follow applied successors, in one follower snapshot. The one-byte
+ * indices in the merge redeemer can address at most 255 further nodes. */
+export const readMergeSuccessors = (next: string) =>
+  readSnapshot(async (tx) => {
+    const rows = await tx.query(
+      `WITH RECURSIVE prefix(key, depth) AS (
+    SELECT ?::text, 1
+    UNION ALL
+    SELECT q.next_key, p.depth + 1 FROM prefix p
+      JOIN ${STATE_QUEUE_OUTPUTS_TABLE} q ON q.node_key = p.key AND q.to_slot IS NULL AND q.kind = 'node'
+      JOIN node_landed_blocks b ON b.header_hash = q.header_hash AND b.state = 'processed' AND b.applied
+    WHERE q.next_key IS NOT NULL AND p.depth < 255
+  )
+  SELECT ${PROJECTED_COLUMNS} FROM ${STATE_QUEUE_OUTPUTS_TABLE} q
+    JOIN prefix p ON p.key = q.node_key
+    WHERE q.to_slot IS NULL AND q.kind = 'node' AND EXISTS (
+      SELECT 1 FROM node_landed_blocks b WHERE b.header_hash = q.header_hash AND b.state = 'processed' AND b.applied
+    ) ORDER BY p.depth`,
+      [next],
+    );
+    const projected = rows.map(parseProjectedRow);
+    const elements = await hydrateProjectedRowsIn(
+      tx,
+      postgresDialect,
+      projected,
+    );
+    return projected.map((row) => elements.get(row.outRef));
+  });
 
 /** The deployment's state queue, as the landed read sees it. */
 export type StateQueueContract = Pick<

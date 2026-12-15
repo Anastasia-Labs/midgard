@@ -145,6 +145,7 @@ export type MergeTrigger = Extract<
  * follower's landed queue shows it. */
 export type SubmittedMerge = {
   readonly status: "submitted";
+  readonly count: number;
   readonly headerHash: string;
   readonly txHash: string;
   readonly startedAtMs: number;

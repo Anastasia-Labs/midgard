@@ -158,7 +158,7 @@ describe("commit base on a frontier tail", { concurrent: false }, () => {
         Effect.gen(function* () {
           const [row] = yield* retrieveRows;
           const sql = yield* SqlClient.SqlClient;
-          yield* sql.withTransaction(foldMerge(row!, null));
+          yield* sql.withTransaction(foldMerge(row!));
         }),
       ),
     );

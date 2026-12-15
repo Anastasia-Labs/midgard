@@ -400,7 +400,7 @@ describe("merge builder maturity preflight", () => {
     expect(buildMergeTxMock).toHaveBeenCalledTimes(1);
     expect(buildMergeTxMock.mock.calls[0]![0]).toMatchObject({
       validFrom: validFromSlot * 1_000,
-      producerSigns: true,
+      producerSigners: [PRODUCER_VKEY],
     });
   });
 
@@ -431,7 +431,7 @@ describe("merge builder maturity preflight", () => {
     await expect(runBuilder([])).rejects.toThrow("permissionless");
     expect(buildMergeTxMock.mock.calls[0]![0]).toMatchObject({
       validFrom: permSlot * 1_000,
-      producerSigns: false,
+      producerSigners: [],
     });
   });
 

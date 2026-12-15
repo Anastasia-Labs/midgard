@@ -1,9 +1,10 @@
-export { buildCommitBlockHeaderTxProgram } from "./state-queue-transactions.build-commit-block-header-tx-program.js";
 export {
-  buildDeterministicCommitTxBuilder,
+  buildCommitBlockHeaderTxProgram,
+  buildFittingCommitBlockHeaderTxProgram,
+} from "./state-queue-transactions.build-commit-block-header-tx-program.js";
+export {
   type CommitBlockHeaderParams,
   type CommitBlockHeaderResult,
-  type DeterministicCommitTxBuilderInput,
 } from "./state-queue-transactions.build-deterministic-commit-tx-builder.js";
 export {
   buildMergeToConfirmedStateTxProgram,
@@ -20,3 +21,4 @@ export {
   requireOperatorWalletInputs,
   type StateQueueCommitWitnessContext,
 } from "./state-queue-transactions.commit-layout-fields.js";
+export { fitQueuePrefix } from "./state-queue-transactions.fit-prefix.js";

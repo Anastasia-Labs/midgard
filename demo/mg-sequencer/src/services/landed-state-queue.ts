@@ -58,6 +58,7 @@ export {
   readLandedStateQueueInspectSummary,
   readLandedStateQueuePacing,
   readLandedStateQueuePage,
+  readMergeSuccessors,
   requireLandedStateQueue,
   requireLandedStateQueueBoundary,
   type StateQueueContract,

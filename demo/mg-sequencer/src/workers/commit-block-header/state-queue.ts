@@ -2,8 +2,9 @@ import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKStateQueue from "@al-ft/midgard-sdk/state-queue";
 import type { SqlClient } from "@effect/sql";
 import type { LucidEvolution } from "@lucid-evolution/lucid";
-import { Effect } from "effect";
+import { Effect, Option } from "effect";
 
+import { historyCommitTimingBudget } from "../../services/history-commit-window.js";
 import {
   landedStateQueueTail,
   requireLandedStateQueueBoundary,
@@ -79,11 +80,12 @@ export const updateLatestBlocksDatumAndGetTheNewHeaderLocal = (
 
 /** Each proof covers the final header, including its immediate parent hash. */
 export const prepareCommitBlocks = <E, R>(
-  lucid: LucidEvolution,
+  lucid: Pick<LucidEvolution, "utxosByOutRef">,
   firstHeader: SDK.Header,
   candidates: readonly CommitBlock<E, R>[],
   blockEndTimeMs: number,
   blockTimeMs: number,
+  nowMs: () => number,
 ) =>
   Effect.gen(function* () {
     const blocks: { header: SDK.Header; daCommitProof: SDK.DaCommitProof }[] =
@@ -94,7 +96,6 @@ export const prepareCommitBlocks = <E, R>(
       string,
       { txHash: string; outputIndex: number }
     >();
-    const signers = new Set<string>();
     for (const [index, candidate] of candidates.entries()) {
       if (index !== 0) {
         header = {
@@ -111,17 +112,33 @@ export const prepareCommitBlocks = <E, R>(
         };
         newHeaderHash = yield* hashBlockHeaderLocal(header);
       }
-      const { daCommitProof } = yield* candidate.prepareDaCommitProof({
+      const prepare = candidate.prepareDaCommitProof({
         headerHash: newHeaderHash,
         header,
         blockEndTimeMs,
         blockTimeMs,
       });
+      // A slow optional publication must not consume the budget to build
+      // and submit already proven headers. Either backend can be interrupted.
+      let proof;
+      if (index === 0) {
+        proof = yield* prepare;
+      } else {
+        const budget = historyCommitTimingBudget({
+          checkpoint: "pre_build",
+          resolvedEndTimeMs: blockTimeMs + 1,
+          nowMs: nowMs(),
+        });
+        const available = budget.remainingBudgetMs - budget.minimumBudgetMs;
+        if (available <= 0) break;
+        const result = yield* Effect.timeoutOption(prepare, available);
+        if (Option.isNone(result)) break;
+        proof = result.value;
+      }
+      const { daCommitProof } = proof;
       blocks.push({ header, daCommitProof });
       for (const ref of daCommitProof.extraRefInputs)
         references.set(`${ref.txHash}#${ref.outputIndex.toString()}`, ref);
-      for (const signer of daCommitProof.extraRequiredSigners ?? [])
-        signers.add(signer);
     }
     const daVerifierExtraRefInputs =
       references.size === 0
@@ -134,7 +151,7 @@ export const prepareCommitBlocks = <E, R>(
                 cause,
               }),
           });
-    return { blocks, daVerifierExtraRefInputs, signers };
+    return { blocks, daVerifierExtraRefInputs };
   });
 
 export const getLatestBlockDatumEndTime = (

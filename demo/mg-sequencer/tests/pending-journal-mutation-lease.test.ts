@@ -296,7 +296,9 @@ const appendFixture = () => {
   const { cbor, txHash } = signedTx();
   const template = journalFixture(header("first"));
   // Deliberately oppose header-hash ordering.
-  const headers = [4, 3, 2, 1].map((n) => Buffer.alloc(28, n));
+  const headers = Array.from({ length: 20 }, (_, i) =>
+    Buffer.alloc(28, 20 - i),
+  );
   const roots = [
     SDK.EMPTY_MERKLE_TREE_ROOT,
     ...headers.map((h) => Buffer.alloc(32, h[0]!).toString("hex")),
@@ -345,7 +347,7 @@ const appendFixture = () => {
   };
 };
 
-describe("one commit with four journal rows", () => {
+describe("one commit with twenty journal rows", () => {
   it("rolls back a signed intent unless its ordered membership matches, then keeps the signed suffix after partial merges", async () => {
     const { headers, roots, children, first, continuations, txHash, cbor } =
       appendFixture();
@@ -367,8 +369,8 @@ describe("one commit with four journal rows", () => {
             ),
           );
         for (const wrong of [
-          headers.slice(0, 3),
-          [headers[0]!, headers[2]!, headers[1]!, headers[3]!],
+          headers.slice(0, -1),
+          [headers[0]!, headers[2]!, headers[1]!, ...headers.slice(3)],
         ]) {
           const result = yield* Effect.either(record(wrong));
           expect(result._tag).toBe("Left");
@@ -402,7 +404,7 @@ describe("one commit with four journal rows", () => {
             headers.slice(index),
           );
           expect(live.map((row) => row.append_index)).toEqual(
-            [0, 1, 2, 3].slice(index),
+            headers.map((_, i) => i).slice(index),
           );
           expect(
             live.every((row) => row.intended_tx_hash?.equals(txHash)),
@@ -426,7 +428,7 @@ describe("one commit with four journal rows", () => {
       Effect.gen(function* () {
         yield* baseOnChain;
         yield* prepareUnderTestLease(first, { ...anchored, continuations });
-        expect(yield* Journals.retrieveLiveChain()).toHaveLength(4);
+        expect(yield* Journals.retrieveLiveChain()).toHaveLength(20);
         const swept = yield* discardStoppedUnsignedJournals.pipe(
           withTestMutationLease("next-owner"),
         );

@@ -1,4 +1,4 @@
-import { type BuildTxWithRedeemer, Data, toUnit } from "@lucid-evolution/lucid";
+import { Data, toUnit } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 
 import { scriptRewardAddress } from "./cardano-addresses.js";
@@ -22,10 +22,12 @@ import {
   commitBlockTimeOfValidTo,
   commitContinuationFitsBlockTime,
   commitHeaderFitsBlockTime,
+  encodeStateQueueLinkedListMutationSpendRedeemer,
   isCommitValidityInterval,
 } from "./state-queue-transactions.commit-layout-fields.js";
+import { fitQueuePrefix } from "./state-queue-transactions.fit-prefix.js";
 
-export const buildCommitBlockHeaderTxProgram = ({
+const prepareCommit = ({
   lucid,
   contracts,
   latestBlock,
@@ -33,10 +35,7 @@ export const buildCommitBlockHeaderTxProgram = ({
   validFrom,
   validTo,
   witness,
-}: CommitBlockHeaderParams): Effect.Effect<
-  CommitBlockHeaderResult,
-  StateQueueError | HashingError
-> =>
+}: CommitBlockHeaderParams) =>
   Effect.gen(function* () {
     if (witness.correctionLockRefInput.datum !== "Idle") {
       return yield* Effect.fail(
@@ -103,49 +102,6 @@ export const buildCommitBlockHeaderTxProgram = ({
     }
     const link = (hash: string | undefined): LinkedListNodeView["next"] =>
       hash === undefined ? "Empty" : { Key: { key: hash } };
-    const children = blocks.map(({ header, daCommitProof }, index) => ({
-      unit: toUnit(
-        contracts.stateQueue.policyId,
-        STATE_QUEUE_NODE_ASSET_NAME_PREFIX + newHeaderHashes[index]!,
-      ),
-      datum: encodeLinkedListNodeView({
-        key: link(newHeaderHashes[index]),
-        next: link(newHeaderHashes[index + 1]),
-        data: castStateQueueNodeToData({
-          header,
-          block_time: blockTime,
-          da_commitment: daCommitProof.daCommitment.toString("hex"),
-          availability_challenge: null,
-          proven_fraud: null,
-        }) as LinkedListNodeView["data"],
-      }),
-    }));
-    const updatedNodeDatumCbor = encodeLinkedListNodeView({
-      ...latestBlock.datum,
-      next: link(newHeaderHashes[0]),
-    });
-    const makeBaseCommitTx = (
-      stateQueueCommitRedeemer: BuildTxWithRedeemer | string,
-    ) => {
-      let tx = lucid
-        .newTx()
-        .validFrom(validFrom)
-        .validTo(validTo)
-        .collectFrom([latestBlock.utxo], stateQueueCommitRedeemer);
-      for (const { unit, datum } of children) {
-        tx = tx.pay.ToContract(
-          contracts.stateQueue.spendingScriptAddress,
-          { kind: "inline", value: datum },
-          { [unit]: 1n },
-        );
-      }
-      return tx.pay.ToContract(
-        contracts.stateQueue.spendingScriptAddress,
-        { kind: "inline", value: updatedNodeDatumCbor },
-        { [toUnit(contracts.stateQueue.policyId, latestBlock.assetName)]: 1n },
-      );
-    };
-
     const network = lucid.config().network;
     if (network === undefined) {
       return yield* Effect.fail(
@@ -156,30 +112,120 @@ export const buildCommitBlockHeaderTxProgram = ({
         }),
       );
     }
-    const tx = yield* buildDeterministicCommitTxBuilder({
-      contracts,
-      witness,
-      daCommitProofs: blocks.map(({ daCommitProof }) => daCommitProof),
-      daVerifierRewardAddress: scriptRewardAddress(
-        network,
-        contracts.daVerifier.withdrawalScript,
-      ),
-      headerNodeUnit: children[0]!.unit,
-      appendedNodeDatumCbor: children[0]!.datum,
-      previousHeaderNodeDatumCbor: updatedNodeDatumCbor,
-      commitMintAssets: Object.fromEntries(
-        children.map(({ unit }) => [unit, 1n]),
-      ),
-      yieldRewardAddress: scriptRewardAddress(
-        network,
-        contracts.stateQueue.yields.commit.withdrawalScript,
-      ),
-      makeBaseCommitTx,
+    const children = blocks.map(({ header, daCommitProof }, index) => {
+      const node = {
+        key: link(newHeaderHashes[index]),
+        next: link(newHeaderHashes[index + 1]),
+        data: castStateQueueNodeToData({
+          header,
+          block_time: blockTime,
+          da_commitment: daCommitProof.daCommitment.toString("hex"),
+          availability_challenge: null,
+          proven_fraud: null,
+        }) as LinkedListNodeView["data"],
+      };
+      return {
+        unit: toUnit(
+          contracts.stateQueue.policyId,
+          STATE_QUEUE_NODE_ASSET_NAME_PREFIX + newHeaderHashes[index]!,
+        ),
+        node,
+        datum: encodeLinkedListNodeView(node),
+        daCommitProof,
+      };
     });
-
-    return {
-      tx,
-      newHeaderHashes,
-      newNodeDatumCbors: children.map(({ datum }) => datum),
-    };
+    const updatedNodeDatumCbor = encodeLinkedListNodeView({
+      ...latestBlock.datum,
+      next: link(newHeaderHashes[0]),
+    });
+    const daVerifierRewardAddress = scriptRewardAddress(
+      network,
+      contracts.daVerifier.withdrawalScript,
+    );
+    const yieldRewardAddress = scriptRewardAddress(
+      network,
+      contracts.stateQueue.yields.commit.withdrawalScript,
+    );
+    // For a shorter append only the new tail loses its successor. Reuse the
+    // other serialized outputs and hashes across all sizing attempts.
+    return (count: number) =>
+      Effect.gen(function* () {
+        const prefix = children.slice(0, count);
+        const newNodeDatumCbors = prefix.map(({ datum }) => datum);
+        if (count < children.length)
+          newNodeDatumCbors[count - 1] = encodeLinkedListNodeView({
+            ...prefix[count - 1]!.node,
+            next: "Empty",
+          });
+        let baseTx = lucid
+          .newTx()
+          .validFrom(validFrom)
+          .validTo(validTo)
+          .collectFrom(
+            [latestBlock.utxo],
+            encodeStateQueueLinkedListMutationSpendRedeemer(),
+          );
+        const commitMintAssets: Record<string, bigint> = {};
+        for (const [index, { unit }] of prefix.entries()) {
+          commitMintAssets[unit] = 1n;
+          baseTx = baseTx.pay.ToContract(
+            contracts.stateQueue.spendingScriptAddress,
+            { kind: "inline", value: newNodeDatumCbors[index]! },
+            { [unit]: 1n },
+          );
+        }
+        baseTx = baseTx.pay.ToContract(
+          contracts.stateQueue.spendingScriptAddress,
+          { kind: "inline", value: updatedNodeDatumCbor },
+          {
+            [toUnit(contracts.stateQueue.policyId, latestBlock.assetName)]: 1n,
+          },
+        );
+        const built = yield* buildDeterministicCommitTxBuilder({
+          contracts,
+          witness,
+          baseTx,
+          daVerifierRewardAddress,
+          yieldRewardAddress,
+          commitMintAssets,
+          daCommitProofs: prefix.map(({ daCommitProof }) => daCommitProof),
+          headerNodeUnit: prefix[0]!.unit,
+          appendedNodeDatumCbor: newNodeDatumCbors[0]!,
+          previousHeaderNodeDatumCbor: updatedNodeDatumCbor,
+        });
+        return {
+          ...built,
+          newHeaderHashes: newHeaderHashes.slice(0, count),
+          newNodeDatumCbors,
+        };
+      });
   });
+
+export const buildCommitBlockHeaderTxProgram = (
+  params: CommitBlockHeaderParams,
+): Effect.Effect<CommitBlockHeaderResult, StateQueueError | HashingError> =>
+  Effect.flatMap(prepareCommit(params), (build) => build(params.blocks.length));
+
+export const buildFittingCommitBlockHeaderTxProgram = (
+  params: CommitBlockHeaderParams,
+) =>
+  Effect.flatMap(prepareCommit(params), (build) =>
+    fitQueuePrefix(params.blocks.length, (count) =>
+      Effect.gen(function* () {
+        const built = yield* build(count);
+        // Each signer adds a [32-byte key, 64-byte signature] witness plus
+        // the set key and tagged array header. The operator funds the inputs.
+        const txSize = built.tx.toTransaction().to_cbor_bytes().length;
+        const signedSize = txSize + 5 + 101 * built.signers.length;
+        const limit = params.lucid.config().protocolParameters!.maxTxSize;
+        if (signedSize > limit)
+          return yield* Effect.fail(
+            new StateQueueError({
+              message: `Max transaction size of ${limit.toString()} exceeded by signed commit`,
+              cause: signedSize,
+            }),
+          );
+        return { ...built, txSize };
+      }),
+    ),
+  );

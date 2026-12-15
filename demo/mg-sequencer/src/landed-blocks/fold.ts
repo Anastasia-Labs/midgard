@@ -29,7 +29,6 @@ import type { Database } from "../services/database.js";
 import {
   ConfirmedLedgerBaseMismatch,
   foldMerge,
-  type MergeLink,
   type MergePoint,
   pruneMerges,
   retainedAncestors,
@@ -111,16 +110,12 @@ export type FoldOutcome =
   | Readonly<{ kind: "held"; hold: DriverHold }>;
 
 /**
- * Folds every processed block up to the merged root `root`, in order;
- * `mergePoint` names the root output that made a header the queue root.
+ * Folds every processed block up to the merged root in queue order.
  */
 export const foldToRoot = <R>(
   ports: LandedBlockPorts<R>,
   view: View,
   root: HeaderRoot,
-  mergePoint: (
-    headerHash: string,
-  ) => Effect.Effect<MergePoint | null, unknown, R | Database>,
 ) =>
   Effect.gen(function* () {
     for (;;) {
@@ -145,9 +140,8 @@ export const foldToRoot = <R>(
       const next = chain[0]!;
       if (!next.applied)
         return { kind: "awaiting_rebase" } satisfies FoldOutcome;
-      const point = yield* mergePoint(next.headerHash);
       const [row] = yield* rowsOf([next]);
-      const folded = yield* checkedFold(ports, view, foldMerge(row!, point));
+      const folded = yield* checkedFold(ports, view, foldMerge(row!));
       if (Either.isLeft(folded))
         return { kind: "held", hold: folded.left } satisfies FoldOutcome;
     }
@@ -216,10 +210,10 @@ export type ProcessOptions = Readonly<{
 }>;
 
 /**
- * With the frontier at the root: every retained fold's merge point from the
- * queue history (the root's own from the queue), when one is unknown or the
- * root's was re-created by another merge. Then, wherever the frontier is,
- * the prune of the folds no rollback reaches.
+ * Assign merge points to the retained chain together. A replacement fork
+ * can confirm previously folded ancestors in a different batch without
+ * changing their header hashes. Resolve the processed part of the chain
+ * even while the rebase holds the frontier behind the queue root.
  */
 export const settleMerges = <R>(
   ports: LandedBlockPorts<R>,
@@ -230,56 +224,44 @@ export const settleMerges = <R>(
   options: ProcessOptions,
 ) =>
   Effect.gen(function* () {
-    if ((yield* Frontier.retrieve)?.headerHash === root.headerHash) {
-      const links = yield* retrieveMergeLinks;
-      const chain: MergeLink[] = [];
-      const seen = new Set<string>();
-      let stale = false;
-      let prevSlot = point.slot;
-      for (
-        let link = links.get(root.headerHash);
-        link !== undefined && !seen.has(link.headerHash);
-        link = links.get(link.parentHeaderHash)
-      ) {
-        seen.add(link.headerHash);
-        chain.push(link);
+    const frontier = yield* installedFrontier;
+    const links = yield* retrieveMergeLinks;
+    if (links.size === 0) return;
+    const tip = links.get(root.headerHash)?.merge;
+    const through = options.prunedThroughSlot;
+    // A transaction can land at a different slot with the same out-ref.
+    // Recheck older points before releasing any reversible deltas, too.
+    const refresh =
+      tip?.outRef !== point.outRef ||
+      tip.slot !== point.slot ||
+      [...links.values()].some(
+        ({ merge }) =>
+          merge === null || (through !== undefined && merge.slot <= through),
+      );
+    if (refresh) {
+      const known =
+        links.size > 1 || frontier.headerHash !== root.headerHash
+          ? (yield* history).mergePoints
+          : undefined;
+      const points = new Map<string, MergePoint>();
+      let bound = point;
+      for (const { headerHash } of retainedAncestors(frontier, links)) {
+        const link = links.get(headerHash);
+        if (link === undefined) break;
+        // Keep an already pruned ancestor's recorded point, bounded by
+        // the next descendant so the final folds always form a prefix.
+        if (headerHash !== root.headerHash) {
+          const earlier = known?.get(headerHash) ?? link.merge;
+          if (earlier && earlier.slot <= bound.slot) bound = earlier;
+        }
         if (
-          link.merge === null ||
-          (link.headerHash === root.headerHash &&
-            link.merge.outRef !== point.outRef) ||
-          link.merge.slot > prevSlot
-        ) {
-          stale = true;
-        } else {
-          prevSlot = link.merge.slot;
-        }
+          link.merge?.slot !== bound.slot ||
+          link.merge.outRef !== bound.outRef
+        )
+          points.set(headerHash, bound);
       }
-      if (stale) {
-        const walked = yield* history;
-        // Walk from the live root back through its retained ancestors so a
-        // fold whose merge history was already pruned keeps its recorded merge
-        // point instead of moving forward to `point`, and an ancestor's merge
-        // slot is bounded from above by its descendant's (keeping prune
-        // prefix-monotone). Write only changed rows.
-        const points = new Map<string, MergePoint>();
-        let bound = point;
-        for (const link of chain) {
-          const candidate =
-            link.headerHash === root.headerHash
-              ? point
-              : (walked.roots.get(link.headerHash) ?? link.merge ?? bound);
-          const resolved = candidate.slot <= bound.slot ? candidate : bound;
-          if (
-            link.merge?.slot !== resolved.slot ||
-            link.merge.outRef !== resolved.outRef
-          ) {
-            points.set(link.headerHash, resolved);
-          }
-          bound = resolved;
-        }
-        yield* viewChecked(ports, view, setMergePoints(points));
-      }
+      yield* viewChecked(ports, view, setMergePoints(points));
     }
-    if (options.prunedThroughSlot !== undefined)
-      yield* viewChecked(ports, view, pruneMerges(options.prunedThroughSlot));
+    if (through !== undefined)
+      yield* viewChecked(ports, view, pruneMerges(through));
   });

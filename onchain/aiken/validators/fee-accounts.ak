@@ -58,20 +58,31 @@ validator spend(
 
         // 1. Authorized exclusively by `state_queue` `MergeToConfirmedStateV1`
         //    targeting `fee_account_input_index` (whose NFT & `credited_amount
-        //    == header.total_fees > 0` are verified by `state_queue`).
-        expect
-            state_queue.MergeToConfirmedStateV1 {
-              fee_credit: Some(state_queue.CreditExistingFeeAccount {
-                fee_account_input_index,
-                ..
-              }),
-              ..
-            }
-          = redeemers
+        //    == producer fee sum > 0` are verified by `state_queue`).
+        expect state_queue.MergeToConfirmedStateV1 { fee_credits, .. } = redeemers
           |> utils.get_redeemer_at(
               expected_purpose: Mint(state_queue_policy_id),
               redeemer_index: state_queue_mint_redeemer_index,
             )
+
+        expect
+            Some(state_queue.CreditExistingFeeAccount {
+              fee_account_input_index,
+              ..
+            })
+          = list.find(
+          fee_credits,
+          fn(credit) {
+            when credit is {
+              state_queue.CreditExistingFeeAccount {
+                fee_account_input_index: index,
+                ..
+              } ->
+                builtin.head_list(builtin.drop_list(index, inputs)).output_reference == own_out_ref
+              _ -> False
+            }
+          },
+        )
 
         // 2. Linked-list node update binds `fee_account_input_index` to
         //    `own_out_ref`, preserves key, link, NFT, address, and ADA,
@@ -230,10 +241,10 @@ validator mint(
 
         // 1. Authorized exclusively by `state_queue` `MergeToConfirmedStateV1`
         //    with `CreateAndCreditFeeAccount` (which verifies `operator` and
-        //    `credited_amount == header.total_fees > 0`).
+        //    `credited_amount == producer fee sum > 0`).
         expect
             state_queue.MergeToConfirmedStateV1 {
-              fee_credit: Some(state_queue.CreateAndCreditFeeAccount { .. }),
+              fee_credits: [state_queue.CreateAndCreditFeeAccount { .. }],
               ..
             }
           = redeemers

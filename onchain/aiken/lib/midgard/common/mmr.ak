@@ -20,11 +20,10 @@ pub const mmr_empty_root: ByteArray =
   #"0000000000000000000000000000000000000000000000000000000000000000"
 
 pub type MmrAppendWitness {
-  /// LSB-first peaks corresponding to the `trailing_ones(old_count)` lowest
-  /// 1-bits of `old_count`.
+  /// LSB-first low peaks consumed by carries across the entire append.
+  /// A singleton append needs `trailing_ones(old_count)` peaks.
   carry_peaks: List<ByteArray>,
-  /// Bagged hash of all higher unchanged peaks (`old_mmr_root` when
-  /// `old_count` is even).
+  /// Bagged hash of the unchanged higher peaks (the old root if none open).
   tail_bag: ByteArray,
 }
 
@@ -136,7 +135,25 @@ fn climb_merkle(
   }
 }
 
-fn fold_prefix_peaks(prefix_peaks: List<ByteArray>, acc: ByteArray) -> ByteArray {
+/// Append into the opened low peaks. The higher bag is shared by every
+/// event in the batch. Exhausting peaks during a carry refuses a short proof.
+pub fn append_peak(
+  count: Int,
+  peaks: List<ByteArray>,
+  node: ByteArray,
+) -> List<ByteArray> {
+  if count % 2 == 0 {
+    [node, ..peaks]
+  } else {
+    expect [left, ..rest] = peaks
+    append_peak(count / 2, rest, node_hash(left, node))
+  }
+}
+
+pub fn fold_prefix_peaks(
+  prefix_peaks: List<ByteArray>,
+  acc: ByteArray,
+) -> ByteArray {
   when prefix_peaks is {
     [] -> acc
     [p, ..rest] -> bag_step(p, fold_prefix_peaks(rest, acc))

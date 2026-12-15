@@ -265,12 +265,7 @@ describe(
       await run(
         globals,
         testWrite(
-          foldToRoot(
-            foldPorts,
-            {} as View,
-            { headerHash: OWN, utxosRoot: R1 },
-            () => Effect.succeed(null),
-          ),
+          foldToRoot(foldPorts, {} as View, { headerHash: OWN, utxosRoot: R1 }),
         ),
       );
       expect(await run(globals, retrieveRows)).toEqual([]);
@@ -369,12 +364,10 @@ describe(
         run(
           globals,
           testWrite(
-            foldToRoot(
-              foldPorts,
-              {} as View,
-              { headerHash: OWN, utxosRoot: reached },
-              () => Effect.succeed(null),
-            ),
+            foldToRoot(foldPorts, {} as View, {
+              headerHash: OWN,
+              utxosRoot: reached,
+            }),
           ),
         );
       const folded = () =>

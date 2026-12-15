@@ -27,6 +27,7 @@ import {
   signSubmitTransaction,
 } from "../utils.js";
 import { TxExpiredError } from "../utils.tx-expiry.js";
+import { readyMergePrefix } from "./merge-prefix.js";
 import {
   captureMergeLocalLedgerGate,
   mergeSubmitRecoveryOptions,
@@ -36,8 +37,8 @@ import {
 import {
   feeCreditReferenceScripts,
   feeCreditReferenceScriptSpecs,
-  feeCreditSpentUtxos,
-  resolveMergeFeeCreditForHeader,
+  feeCreditSpentUtxo,
+  resolveMergeFeeCredits,
 } from "./merge-to-confirmed-state.fee-credit.js";
 import {
   type CanonicalMergeCandidateReadiness,
@@ -187,22 +188,27 @@ export const buildAndSubmitMergeTx = (
 
       const { data: confirmedState } =
         yield* SDK.getConfirmedStateFromStateQueueDatum(confirmedUTxO.datum);
-      const firstHeader = candidate.blockHeader;
-      let mmrAppendWitness: SDK.MmrAppendWitness | undefined;
-      if (
+      const ready = yield* readyMergePrefix(lucid, candidate);
+      const { feeCredits, length } = yield* resolveMergeFeeCredits(
+        lucid,
+        contracts,
+        ready.map((item) => item.header),
+      );
+      const feeCredit = feeCredits.values().next().value;
+      const prefix = ready.slice(0, length);
+      const eventBlock = (item: (typeof prefix)[number]) =>
         SDK.headerNeedsMmrEntry(
-          firstHeader.withdrawalsRoot,
-          firstHeader.forcedTransactionsRoot,
-        )
-      ) {
-        const mmrPeakState =
-          confirmedState.eventBlocksCount === 0n
-            ? SDK.EMPTY_MMR_PEAK_STATE
-            : yield* readConfirmedMmrPeaks();
-        const { witness, currentRoot: localMmrRoot } =
-          SDK.buildMmrAppendWitnessFromPeaks(mmrPeakState);
+          item.header.withdrawalsRoot,
+          item.header.forcedTransactionsRoot,
+        );
+      let peaks = SDK.EMPTY_MMR_PEAK_STATE;
+      if (prefix.some(eventBlock)) {
+        if (confirmedState.eventBlocksCount !== 0n)
+          peaks = yield* readConfirmedMmrPeaks();
+        const { currentRoot: localMmrRoot } =
+          SDK.buildMmrAppendWitnessFromPeaks(peaks);
         if (
-          mmrPeakState.eventBlocksCount !== confirmedState.eventBlocksCount ||
+          peaks.eventBlocksCount !== confirmedState.eventBlocksCount ||
           localMmrRoot !== confirmedState.mmrRoot.toLowerCase()
         ) {
           return yield* Effect.fail(
@@ -211,35 +217,30 @@ export const buildAndSubmitMergeTx = (
                 "Local confirmed MMR peak state does not match on-chain ConfirmedState",
               cause: {
                 expectedCount: confirmedState.eventBlocksCount.toString(),
-                localCount: mmrPeakState.eventBlocksCount.toString(),
+                localCount: peaks.eventBlocksCount.toString(),
                 expectedRoot: confirmedState.mmrRoot,
                 localRoot: localMmrRoot,
               },
             }),
           );
         }
-        mmrAppendWitness = witness;
       }
 
-      const [correctionLockRefInput, feeCredit] = yield* Effect.all(
-        [
-          SDK.fetchCorrectionLockUTxOProgram(lucid, {
-            correctionLockAddress:
-              contracts.correctionLock.spendingScriptAddress,
-            hubOraclePolicyId: contracts.hubOracle.policyId,
-          }).pipe(
-            Effect.mapError(
-              (cause) =>
-                new SDK.StateQueueError({
-                  message:
-                    "Failed to fetch authenticated correction-lock witness for merge transaction",
-                  cause,
-                }),
-            ),
-          ),
-          resolveMergeFeeCreditForHeader(lucid, contracts, firstHeader),
-        ],
-        { concurrency: "unbounded" },
+      const correctionLockRefInput = yield* SDK.fetchCorrectionLockUTxOProgram(
+        lucid,
+        {
+          correctionLockAddress: contracts.correctionLock.spendingScriptAddress,
+          hubOraclePolicyId: contracts.hubOracle.policyId,
+        },
+      ).pipe(
+        Effect.mapError(
+          (cause) =>
+            new SDK.StateQueueError({
+              message:
+                "Failed to fetch authenticated correction-lock witness for merge transaction",
+              cause,
+            }),
+        ),
       );
 
       const resolvedReferenceScripts =
@@ -288,7 +289,10 @@ export const buildAndSubmitMergeTx = (
       const inFlight = ownMergeInFlightSkip(
         operatorWalletView.held,
         candidate,
-        feeCreditSpentUtxos(feeCredit),
+        [
+          ...prefix.slice(1).map((item) => item.block.utxo),
+          ...Array.from(feeCredits.values(), feeCreditSpentUtxo),
+        ],
       );
       if (inFlight !== undefined) return yield* inFlight;
       const presetWalletInputs = yield* requireMergeWalletInputs(
@@ -298,22 +302,38 @@ export const buildAndSubmitMergeTx = (
         `🔸 Using ${presetWalletInputs.length.toString()} operator wallet view input(s) for merge tx (source=${operatorWalletView.source}, held=${operatorWalletView.held.size.toString()}).`,
       );
 
-      const builtMerge = yield* SDK.buildMergeToConfirmedStateTxProgram({
-        lucid,
-        fetchConfig,
-        contracts,
-        confirmedUTxO,
-        firstBlockUTxO,
-        validFrom: mergeMaturity.validFromUnixTime,
-        producerSigns: candidate.isBlockProducer,
-        ...(mmrAppendWitness === undefined ? {} : { mmrAppendWitness }),
-        ...(feeCredit === undefined ? {} : { feeCredit }),
-        presetWalletInputs,
-        correctionLockRefInput,
-        stateQueueMergeYieldRefInput,
-        referenceScripts,
-      }).pipe(Effect.tapError(() => Metric.increment(mergeFailureCounter)));
-      const txBuilder = builtMerge.tx;
+      const { built, count } = yield* SDK.fitQueuePrefix(
+        prefix.length,
+        (size) => {
+          const batch = prefix.slice(0, size);
+          const eventCount = batch.filter(eventBlock).length;
+          const validFrom = Math.max(...batch.map((item) => item.validFrom));
+          return SDK.buildMergeToConfirmedStateTxProgram({
+            lucid,
+            fetchConfig,
+            contracts,
+            confirmedUTxO,
+            blocks: [
+              firstBlockUTxO,
+              ...batch.slice(1).map((item) => item.block),
+            ],
+            validFrom,
+            producerSigners: batch
+              .filter((item) => item.producerSigns)
+              .map((item) => item.header.operatorVkey),
+            mmrAppendWitness:
+              eventCount === 0
+                ? null
+                : SDK.buildMmrAppendWitnessFromPeaks(peaks, eventCount).witness,
+            feeCredits,
+            presetWalletInputs,
+            correctionLockRefInput,
+            stateQueueMergeYieldRefInput,
+            referenceScripts,
+          }).pipe(Effect.map(({ tx }) => ({ tx, validFrom })));
+        },
+      ).pipe(Effect.tapError(() => Metric.increment(mergeFailureCounter)));
+      const txBuilder = built.tx;
 
       // Submit the transaction
       /**
@@ -349,7 +369,7 @@ export const buildAndSubmitMergeTx = (
         lucid,
         stateQueue: contracts.stateQueue,
         headerHash: recomputedHeaderHash,
-        validFromUnixTime: mergeMaturity.validFromUnixTime,
+        validFromUnixTime: built.validFrom,
         candidateIdentity: oldestBlockReadiness.candidateIdentity,
         submitSlotSnapshot: options?.submitSlotSnapshot,
       });
@@ -416,6 +436,7 @@ export const buildAndSubmitMergeTx = (
       yield* Effect.logInfo("🔸 ☑️  Merge transaction confirmed on L1.");
       return {
         status: "merged",
+        count,
         headerHash: recomputedHeaderHash,
         txHash,
       } satisfies MergeTxResult;

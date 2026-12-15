@@ -79,11 +79,7 @@ const buildsBeforeAndAfterTheFold = async (
   // `E1`'s output is the landed row's until the fold.
   await expectBase();
   expect(
-    await run(
-      foldToRoot(foldPorts, {} as View, { headerHash, utxosRoot: r1 }, () =>
-        Effect.succeed(null),
-      ),
-    ),
+    await run(foldToRoot(foldPorts, {} as View, { headerHash, utxosRoot: r1 })),
   ).toEqual({ kind: "at_root" });
   // `confirmed_ledger`'s after it.
   await expectBase();

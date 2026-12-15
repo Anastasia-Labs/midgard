@@ -1,12 +1,16 @@
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKStateQueue from "@al-ft/midgard-sdk/state-queue";
 import { SqlClient } from "@effect/sql";
+import { it as effectIt } from "@effect/vitest";
 import { toUnit, type UTxO } from "@lucid-evolution/lucid";
-import { Effect } from "effect";
+import { Effect, Fiber, TestClock } from "effect";
 import { describe, expect, it } from "vitest";
 
 import { resolveLiveTailCommitBase } from "../src/workers/commit-block-header/pending-journal.js";
-import { fetchExpectedStateQueueTailLocal } from "../src/workers/commit-block-header/state-queue.js";
+import {
+  fetchExpectedStateQueueTailLocal,
+  prepareCommitBlocks,
+} from "../src/workers/commit-block-header/state-queue.js";
 import { seedLandedStateQueue } from "./helpers/landed-state-queue.js";
 import { provideDatabaseLayers } from "./utils.js";
 
@@ -43,6 +47,58 @@ const headerFixture = (overrides: Partial<SDK.Header> = {}): SDK.Header => ({
   protocolVersion: 1n,
   ...overrides,
 });
+
+// Timer cases cover the committee deadline and a slower Celestia RPC.
+// The first proof is mandatory. Only optional work may time out into a prefix.
+for (const [delay, expected] of [
+  [22_000, 18],
+  [52_000, 7],
+  [1_000, 20],
+] as const) {
+  effectIt.effect(`reserves L1 build time with ${delay}ms DA responses`, () =>
+    Effect.gen(function* () {
+      let now = 0;
+      const header = headerFixture({ endTime: 419_000n });
+      const candidates = Array.from({ length: 20 }, () => ({
+        utxosRoot: header.utxosRoot,
+        txsRoot: header.transactionsRoot,
+        depositsRoot: header.depositsRoot,
+        withdrawalsRoot: header.withdrawalsRoot,
+        transitionCommitments: SDK.EMPTY_HEADER_TRANSITION_COMMITMENTS,
+        totalFees: 0n,
+        prepareDaCommitProof: () =>
+          Effect.gen(function* () {
+            yield* Effect.sleep(delay);
+            now += delay;
+            return {
+              daCommitProof: SDK.makeCelestiaDaCommitProof({
+                verifierScriptHash: policyId,
+                headerHash: "22".repeat(28),
+                height: 1n,
+                shareCommitment: Buffer.alloc(32),
+              }),
+            };
+          }),
+      }));
+      const worker = yield* Effect.fork(
+        prepareCommitBlocks(
+          { utxosByOutRef: async () => [] },
+          header,
+          candidates,
+          419_000,
+          419_000,
+          () => now,
+        ),
+      );
+      yield* TestClock.adjust(399_001);
+      const result = yield* Fiber.poll(worker);
+      expect(result._tag).toBe("Some");
+      const { blocks } = yield* Fiber.join(worker);
+      expect(blocks).toHaveLength(expected);
+      expect(now).toBe(expected * delay);
+    }),
+  );
+}
 
 const makeTail = async ({
   txHash = "44".repeat(32),

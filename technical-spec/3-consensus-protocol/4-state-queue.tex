@@ -10,7 +10,7 @@ An ordinary node stores \code{StateQueueNode\{header, block\_time, da\_commitmen
 The root stores \code{ConfirmedState}.
 \code{block\_time} is the inclusive upper bound of the commit transaction's validity range; block maturity and the availability-challenge window are counted from it, and no later transition changes it.
 \code{da\_commitment} is the block's data-availability commitment and is fixed at commit.
-The commit transaction must withdraw zero from the deployment's DA verifier script with a redeemer naming the new node's header hash and its \code{da\_commitment}, so a block enters the queue only with a commitment that verifier accepts (see \cref{h:data-availability-commitment}).
+The commit transaction must withdraw zero from the deployment's DA verifier script with an ordered list of proofs, each naming a new node's header hash and its \code{da\_commitment}, so a block enters the queue only with a commitment that verifier accepts (see \cref{h:data-availability-commitment}).
 \code{availability\_challenge} is empty, \code{Challenged}, or \code{Published}, and \code{proven\_fraud} is empty or names a completed fraud proof; a new node must have both empty.
 \code{availability\_challenge} stays empty in a deployment whose DA scheme has no availability challenge.
 Merge requires the queue head to carry no \code{proven\_fraud} and no \code{Challenged} status, maturity counted from \code{block\_time}, and exact commitment/count binding; the header was validated at commit and is not validated again.
@@ -95,15 +95,16 @@ Redeemers:
               No output may hold a correction-lock token.
         \end{enumerate}
 
-    \item[Commit Block Header.] An operator commits a block header to the state queue if it is the operator's turn according to the rotating schedule.
+    \item[Commit Block Header.] The scheduled operator can append one to twenty consecutive headers in one transaction.
       Grouped conditions:
         \begin{itemize}
             \item Commit the block header to the state queue, with the operator's consent:
             \begin{enumerate}
                 \item Let \code{operator} be a redeemer argument indicating the key of the operator committing the block header.
                 \item The transaction must be signed by \code{operator}.
-                \item The transaction must Append a node to the \code{state\_queue}.
-                  Among the transaction outputs, let that node be \code{header\_node} and its predecessor node be \code{previous\_element} (this can be either the confirmed state, or a previous block).
+                \item The transaction must spend the current tail and continue it with a link to the first appended node.
+                  Each new node occupies a consecutive output, has its own newly minted node token and links to the next node. The last link is empty.
+                  Apply the following node and header checks to each appended \code{header\_node}, taking \code{previous\_element} to be its immediate predecessor.
                 \item \code{operator} must be the operator of \code{header\_node}.
                 \item The key of \code{header\_node} must be the hash of its \code{header}.
                 \item The \code{availability\_challenge} and \code{proven\_fraud} fields of \code{header\_node} must be empty.
@@ -123,7 +124,7 @@ Redeemers:
 
             \item Verify the data-availability commitment (see \cref{h:data-availability-commitment}):
             \begin{enumerate}[resume]
-                \item The transaction must withdraw zero from the deployment's DA verifier script, exactly once, with a redeemer that names the key of \code{header\_node} and its \code{da\_commitment}.
+                \item The transaction must withdraw zero from the deployment's DA verifier script, exactly once, with one proof per appended node in output order. Each proof names the key of \code{header\_node} and its \code{da\_commitment}.
             \end{enumerate}
 
             \item Verify that it is the operator's turn to commit according to the scheduler:
@@ -139,8 +140,9 @@ Redeemers:
                 \item The \code{start\_time} of \code{header\_node} must be equal to the \code{end\_time} of the \code{previous\_element}.
                 \item The commit transaction validity range must be bounded on both ends and no longer than eight minutes.
                 \item The \code{block\_time} stored in \code{header\_node} must equal the normalized inclusive upper bound of that validity range.
-                \item The \code{start\_time} of \code{header\_node} must be strictly less than its \code{end\_time}, and its \code{end\_time} must not exceed \code{block\_time}.
+                \item For the first appended node, \code{start\_time} must be strictly less than its \code{end\_time}, and its \code{end\_time} must not exceed \code{block\_time}.
                 \item The \code{end\_time} of \code{header\_node} must equal \code{block\_time} unless its \code{l2\_transaction\_count} is zero.
+                \item Each subsequent node requires its predecessor to end at \code{block\_time}. Both its own timestamps equal that time. It contains at least one ordinary L2 transaction and no deposits, withdrawals or forced transactions.
                 \item The \code{block\_slot} of \code{header\_node} must be the L1 slot whose last millisecond is \code{block\_time}, under the deployment's L1 slot configuration.
             \end{enumerate}
             
@@ -160,26 +162,19 @@ Redeemers:
                 \end{enumerate}
         \end{itemize}
 
-    \item[Merge To Confirmed State.] If a block header is mature, merge it to the confirmed state of the \code{state\_queue}.
-      Conditions:
+    \item[Merge To Confirmed State.] Merge a nonempty prefix of the state queue into its root in one transaction.
     \begin{enumerate}
-      \item The transaction must Fold the first node of \code{state\_queue} into its root.
-        Let \code{header\_node} be the folded node, \code{confirmed\_state\_node\_input} be its predecessor node before removal, and \code{confirmed\_state\_node\_output} be the remaining node after removal.
-        \item \code{confirmed\_state\_node\_input} and \code{confirmed\_state\_node\_output} must both be root nodes of \code{state\_queue}.
-          \code{confirmed\_state\_node\_output} must not carry a reference script.
-        \item The key of \code{header\_node} must equal the \code{header\_node\_key} redeemer argument.
-        \item The transaction must include the correction lock as a reference input, and the lock must be \code{Idle}.
-        \item The \code{proven\_fraud} field of \code{header\_node} must be empty, and its \code{availability\_challenge} field must be empty or \code{Published}.
-        \item \code{header\_node} must be mature---with \(\T{maturity} = \T{block\_time} + \T{maturity\_duration}\), if \code{header.operator\_vkey} signs the transaction the inclusive lower bound of the transaction validity interval must meet or exceed \(\T{maturity}\); otherwise (permissionless merge) it must meet or exceed \(\T{maturity} + \T{producer\_merge\_priority\_duration}\) (five minutes).
-        \item \code{confirmed\_state\_node\_output} must match:
-          \begin{enumerate}
-            \item \code{start\_time} and \code{header\_hash} from \code{confirmed\_state\_node\_input} under \code{start\_time} and \code{prev\_header\_hash} respectively.
-            \item Key of \code{header\_node} under \code{header\_hash}, along with its \code{utxos\_root} and \code{end\_time} under \code{utxo\_root} and \code{end\_time} respectively.
-            \item Protocol version \(1\) under \code{protocol\_version}.
-            \item If either \code{withdrawals\_root} or \code{forced\_transactions\_root} of \code{header\_node} is \emph{not} the root of an empty Merkle tree, \code{mmr\_append\_witness} must be \code{Some(witness)}, \code{event\_blocks\_count} must increment by \(1\), and \code{mmr\_root} must equal \code{mmr\_append(old\_count, old\_mmr\_root, withdrawals\_root, forced\_transactions\_root, witness)}.
-            \item Otherwise \code{mmr\_append\_witness} must be \code{None}, and \code{event\_blocks\_count} and \code{mmr\_root} must remain unchanged.
-          \end{enumerate}
-        \item If \code{header.total\_fees > 0}, \code{fee\_credit} must be \code{Some(CreditExistingFeeAccount)} (pairing with \code{fee\_accounts.spend / CreditFees} for \code{header.operator\_vkey} and \code{header.total\_fees}) or \code{Some(CreateAndCreditFeeAccount)} (pairing with \code{fee\_accounts.mint / CreateAndCredit} for \code{header.operator\_vkey} and \code{header.total\_fees}). Otherwise (\code{header.total\_fees == 0}), \code{fee\_credit} must be \code{None}.
+      \item Reference the \code{Idle} correction lock.
+      \item Spend the confirmed root at \code{confirmed\_state\_input\_index} and the selected nodes. Each byte of \code{header\_input\_indices} identifies a transaction input by its zero-based index, in queue order. Starting at the root's link, each link must identify the next selected node's token. Burn exactly these node tokens.
+      \item Every selected node must have empty \code{proven\_fraud} and an empty or \code{Published} availability challenge.
+        For each node, the inclusive lower validity bound must reach its \code{block\_time} plus \code{maturity\_duration}. If that node's operator does not sign, the bound must also include \code{producer\_merge\_priority\_duration}.
+      \item Continue the root at its original address without a reference script. Preserve \code{start\_time} and set the link to the last selected node's link.
+        Set \code{header\_hash}, \code{utxo\_root} and \code{end\_time} from the final selected node, and \code{protocol\_version} to \(1\).
+        Set \code{prev\_header\_hash} to the penultimate selected key, or the input root's \code{header\_hash} for a single node.
+      \item Append one MMR leaf per selected header with a nonempty withdrawals or forced transactions root, in queue order. Increase \code{event\_blocks\_count} by the number of leaves.
+        One \code{mmr\_append\_witness} opens the old low peaks needed for all carries and the bag of the remaining peaks. Verify the old root, apply every carry and bag the result against that same remainder.
+        If there are no leaves, require \code{None} and preserve the old MMR root and count.
+      \item Sum \code{total\_fees} by operator. The \code{fee\_credits} list must contain one credit per positive sum in ascending operator key order. Each credit must update the corresponding account by exactly that sum. A transaction creating an account can credit only that operator.
     \end{enumerate}
 
     \item[Remove Fraudulent Block Header.] Remove a fraudulent block header or its link from the state queue and slash its operator's ADA bond.

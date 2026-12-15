@@ -153,6 +153,7 @@ export const runMergeAttempt = (): Effect.Effect<
       status: "submitted",
       headerHash: mergeTxResult.headerHash,
       txHash: mergeTxResult.txHash,
+      count: mergeTxResult.count,
       startedAtMs,
       trigger: "mature",
     } satisfies SubmittedMerge;

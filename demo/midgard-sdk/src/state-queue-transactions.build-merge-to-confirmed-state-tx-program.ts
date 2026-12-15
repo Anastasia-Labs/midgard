@@ -17,7 +17,6 @@ import type {
   HashingError,
   MidgardValidators,
 } from "./common.js";
-import { outputReferenceFromUTxO } from "./common.js";
 import {
   CorrectionLockDatum,
   type CorrectionLockUTxO,
@@ -36,7 +35,7 @@ import {
 } from "./linked-list.js";
 import {
   headerNeedsMmrEntry,
-  mmrAppendRoot,
+  mmrAppendBatchRoot,
   type MmrAppendWitness,
   toMmrAppendWitnessData,
 } from "./mmr.js";
@@ -55,6 +54,7 @@ import {
 import { prepareMergeFeeCreditProgram } from "./state-queue-transactions.merge-fee-credit.js";
 import { completeOptionsWithLocalEval } from "./tx-completion.js";
 import {
+  requireInputIndex,
   requireOwnMintPurpose,
   requireReferenceInputIndex,
 } from "./tx-context-redeemer.js";
@@ -72,7 +72,7 @@ export type MergeToConfirmedStateParams = {
   readonly fetchConfig: StateQueueFetchConfig;
   readonly contracts: MidgardValidators;
   readonly confirmedUTxO: StateQueueUTxO;
-  readonly firstBlockUTxO: StateQueueUTxO;
+  readonly blocks: readonly [StateQueueUTxO, ...StateQueueUTxO[]];
   readonly validFrom: number;
   readonly presetWalletInputs?: readonly UTxO[];
   /** Authenticated deployment singleton; merge is permitted only while Idle. */
@@ -80,22 +80,14 @@ export type MergeToConfirmedStateParams = {
   readonly stateQueueMergeYieldRefInput: UTxO;
   readonly referenceScripts?: StateQueueMergeReferenceScripts;
   /**
-   * Required when the merged header has non-empty `withdrawalsRoot` or
+   * Required when any merged header has non-empty `withdrawalsRoot` or
    * `forcedTransactionsRoot`; must be `null` or omitted otherwise.
    */
   readonly mmrAppendWitness?: MmrAppendWitness | null;
-  /**
-   * Required when `blockHeader.totalFees > 0n`; must be `null` or omitted
-   * when `blockHeader.totalFees === 0n`.
-   */
-  readonly feeCredit?: MergeFeeCreditPlan | null;
-  /**
-   * Whether the committing block producer (`header.operatorVkey`) signs this
-   * merge tx (allowing merge right at `block_time + block_maturity_duration_v1`
-   * during the producer-priority window). Defaults to inspecting the active
-   * Lucid wallet payment key hash.
-   */
-  readonly producerSigns?: boolean;
+  /** One plan per fee-bearing producer, keyed by verification key hash. */
+  readonly feeCredits?: ReadonlyMap<string, MergeFeeCreditPlan>;
+  /** Producer keys that sign during priority. Defaults to the active wallet. */
+  readonly producerSigners?: readonly string[];
 };
 
 export type MergeToConfirmedStateResult = {
@@ -132,15 +124,15 @@ export const buildMergeToConfirmedStateTxProgram = ({
   fetchConfig,
   contracts,
   confirmedUTxO,
-  firstBlockUTxO,
+  blocks,
   validFrom,
   presetWalletInputs,
   correctionLockRefInput,
   stateQueueMergeYieldRefInput,
   referenceScripts,
   mmrAppendWitness = null,
-  feeCredit = null,
-  producerSigns,
+  feeCredits = new Map<string, MergeFeeCreditPlan>(),
+  producerSigners,
 }: MergeToConfirmedStateParams): Effect.Effect<
   MergeToConfirmedStateResult,
   StateQueueError | DataCoercionError | HashingError
@@ -164,95 +156,73 @@ export const buildMergeToConfirmedStateTxProgram = ({
         }),
       );
     }
-    const firstBlockNode = yield* getStateQueueNodeFromStateQueueDatum(
-      firstBlockUTxO.datum,
+    const headers = yield* Effect.forEach(blocks, (block) =>
+      Effect.gen(function* () {
+        const node = yield* getStateQueueNodeFromStateQueueDatum(block.datum);
+        if (node.proven_fraud !== null) {
+          return yield* Effect.fail(
+            new StateQueueError({
+              message: "Refusing to merge a header with completed fraud",
+              cause: node.proven_fraud,
+            }),
+          );
+        }
+        const key = yield* hashBlockHeader(node.header);
+        if (block.datum.key === "Empty" || block.datum.key.Key.key !== key) {
+          return yield* Effect.fail(
+            new StateQueueError({
+              message:
+                "Failed to build merge transaction: queued block key/hash mismatch",
+              cause: key,
+            }),
+          );
+        }
+        return { ...node.header, key };
+      }),
     );
-    if (firstBlockNode.proven_fraud !== null) {
-      return yield* Effect.fail(
-        new StateQueueError({
-          message: "Refusing to merge a header with completed fraud",
-          cause: `proof=${firstBlockNode.proven_fraud}; state correction is required`,
-        }),
-      );
-    }
-    const blockHeader = firstBlockNode.header;
-    if (firstBlockUTxO.datum.key === "Empty") {
-      return yield* Effect.fail(
-        new StateQueueError({
-          message: "Failed to build merge transaction",
-          cause: "first queued block cannot be a root node",
-        }),
-      );
-    }
-    const headerNodeKey = firstBlockUTxO.datum.key.Key.key;
-    const recomputedHeaderHash = yield* hashBlockHeader(blockHeader);
-    if (recomputedHeaderHash !== headerNodeKey) {
-      return yield* Effect.fail(
-        new StateQueueError({
-          message:
-            "Failed to build merge transaction: queued block key/hash mismatch",
-          cause: `datumKey=${headerNodeKey},computed=${recomputedHeaderHash}`,
-        }),
-      );
-    }
-
-    const needsMmr = headerNeedsMmrEntry(
-      blockHeader.withdrawalsRoot,
-      blockHeader.forcedTransactionsRoot,
+    const blockHeader = headers.at(-1)!;
+    const events = headers.filter((h) =>
+      headerNeedsMmrEntry(h.withdrawalsRoot, h.forcedTransactionsRoot),
     );
-    if (needsMmr && mmrAppendWitness === null) {
+    if ((events.length === 0) !== (mmrAppendWitness === null)) {
       return yield* Effect.fail(
         mergeStateQueueError(
-          "E_MERGE_MMR_WITNESS_REQUIRED",
-          "Block carries withdrawals or forced tx orders and requires mmrAppendWitness",
-          {
-            headerNodeKey,
-            withdrawalsRoot: blockHeader.withdrawalsRoot,
-            forcedTransactionsRoot: blockHeader.forcedTransactionsRoot,
-          },
+          events.length === 0
+            ? "E_MERGE_UNEXPECTED_MMR_WITNESS"
+            : "E_MERGE_MMR_WITNESS_REQUIRED",
+          "Supply one MMR witness exactly when merging event blocks",
+          { events: events.length },
         ),
       );
     }
-    if (!needsMmr && mmrAppendWitness !== null) {
-      return yield* Effect.fail(
-        mergeStateQueueError(
-          "E_MERGE_UNEXPECTED_MMR_WITNESS",
-          "Pure-L2 or deposit-only block must not pass an mmrAppendWitness",
-          { headerNodeKey },
-        ),
-      );
-    }
-
-    const nextEventBlocksCount = needsMmr
-      ? confirmedStateData.eventBlocksCount + 1n
-      : confirmedStateData.eventBlocksCount;
-    const nextMmrRoot = needsMmr
-      ? yield* Effect.try({
-          try: () =>
-            mmrAppendRoot(
-              confirmedStateData.eventBlocksCount,
-              confirmedStateData.mmrRoot,
-              blockHeader.withdrawalsRoot,
-              blockHeader.forcedTransactionsRoot,
-              mmrAppendWitness!,
-            ),
-          catch: (cause) =>
-            mergeStateQueueError(
-              "E_MERGE_INVALID_MMR_WITNESS",
-              "Failed to advance ConfirmedState MMR root from mmrAppendWitness",
-              { remote: formatUnknownError(cause) },
-            ),
-        })
-      : confirmedStateData.mmrRoot;
+    const nextMmrRoot =
+      mmrAppendWitness === null
+        ? confirmedStateData.mmrRoot
+        : yield* Effect.try({
+            try: () =>
+              mmrAppendBatchRoot(
+                confirmedStateData.eventBlocksCount,
+                confirmedStateData.mmrRoot,
+                events,
+                mmrAppendWitness,
+              ),
+            catch: (cause) =>
+              mergeStateQueueError(
+                "E_MERGE_INVALID_MMR_WITNESS",
+                "Failed to advance ConfirmedState MMR",
+                formatUnknownError(cause),
+              ),
+          });
 
     const updatedConfirmedState: ConfirmedState = {
-      headerHash: headerNodeKey,
-      prevHeaderHash: confirmedStateData.headerHash,
+      headerHash: blockHeader.key,
+      prevHeaderHash: headers.at(-2)?.key ?? confirmedStateData.headerHash,
       utxoRoot: blockHeader.utxosRoot,
       startTime: confirmedStateData.startTime,
       endTime: blockHeader.endTime,
       protocolVersion: blockHeader.protocolVersion,
-      eventBlocksCount: nextEventBlocksCount,
+      eventBlocksCount:
+        confirmedStateData.eventBlocksCount + BigInt(events.length),
       mmrRoot: nextMmrRoot,
     };
     const updatedConfirmedNodeDatum: LinkedListNodeView = {
@@ -260,7 +230,7 @@ export const buildMergeToConfirmedStateTxProgram = ({
       data: castConfirmedStateToData(
         updatedConfirmedState,
       ) as LinkedListNodeView["data"],
-      next: firstBlockUTxO.datum.next,
+      next: blocks.at(-1)!.datum.next,
     };
 
     const network = lucid.config().network;
@@ -274,38 +244,48 @@ export const buildMergeToConfirmedStateTxProgram = ({
       );
     }
 
-    const walletIsProducer =
-      producerSigns ??
+    const signers =
+      producerSigners ??
       (yield* Effect.tryPromise(() => lucid.wallet().address()).pipe(
-        Effect.map((walletAddress) => {
-          const paymentCred =
-            getAddressDetails(walletAddress).paymentCredential;
-          return (
-            paymentCred?.type === "Key" &&
-            paymentCred.hash.toLowerCase() ===
-              blockHeader.operatorVkey.toLowerCase()
-          );
-        }),
-        Effect.catchAll(() => Effect.succeed(false)),
+        Effect.map((address) => getAddressDetails(address).paymentCredential),
+        Effect.map((cred) =>
+          cred?.type === "Key" &&
+          headers.some((h) => h.operatorVkey === cred.hash)
+            ? [cred.hash]
+            : [],
+        ),
+        Effect.catchAll(() => Effect.succeed([])),
       ));
 
-    const feeCreditWiring = yield* prepareMergeFeeCreditProgram({
-      contracts,
-      stateQueuePolicyId: fetchConfig.stateQueuePolicyId,
-      operatorVkey: blockHeader.operatorVkey,
-      totalFees: blockHeader.totalFees,
-      feeCredit,
-      feeAccountsSpendingRefScript: referenceScripts?.feeAccountsSpending,
-      feeAccountsMintingRefScript: referenceScripts?.feeAccountsMinting,
-    });
+    const totals = new Map<string, bigint>();
+    for (const { operatorVkey, totalFees } of headers) {
+      if (totalFees > 0n)
+        totals.set(operatorVkey, (totals.get(operatorVkey) ?? 0n) + totalFees);
+    }
+    const wiring = yield* Effect.forEach(
+      [...totals.keys()].sort(),
+      (operatorVkey) =>
+        prepareMergeFeeCreditProgram({
+          contracts,
+          stateQueuePolicyId: fetchConfig.stateQueuePolicyId,
+          operatorVkey,
+          totalFees: totals.get(operatorVkey)!,
+          feeCredit: feeCredits.get(operatorVkey) ?? null,
+          feeAccountsSpendingRefScript: referenceScripts?.feeAccountsSpending,
+          feeAccountsMintingRefScript: referenceScripts?.feeAccountsMinting,
+        }),
+    );
 
     const confirmedStateUnit = toUnit(
       fetchConfig.stateQueuePolicyId,
       confirmedUTxO.assetName,
     );
-    const stateQueueAssetsToBurn: Assets = {
-      [toUnit(fetchConfig.stateQueuePolicyId, firstBlockUTxO.assetName)]: -1n,
-    };
+    const stateQueueAssetsToBurn: Assets = Object.fromEntries(
+      blocks.map((block) => [
+        toUnit(fetchConfig.stateQueuePolicyId, block.assetName),
+        -1n,
+      ]),
+    );
     const encodedConfirmedNodeDatum = encodeLinkedListNodeView(
       updatedConfirmedNodeDatum,
     );
@@ -318,7 +298,7 @@ export const buildMergeToConfirmedStateTxProgram = ({
       ...(referenceScripts?.stateQueueMinting === undefined
         ? []
         : [referenceScripts.stateQueueMinting]),
-      ...feeCreditWiring.referenceScripts,
+      ...new Set(wiring.flatMap((w) => w.referenceScripts)),
     ];
 
     const stateQueueMergeRedeemer = ((ctx) => {
@@ -344,16 +324,25 @@ export const buildMergeToConfirmedStateTxProgram = ({
         {
           MergeToConfirmedStateV1: {
             yield_to_ref_input_index: yieldToRefInputIndex,
-            header_node_key: headerNodeKey,
-            confirmed_state_input_outref: outputReferenceFromUTxO(
+            header_input_indices: blocks
+              .map((block) => {
+                const index = requireInputIndex(ctx, block.utxo, "merge block");
+                if (index > 255n)
+                  throw new Error("Merge input index exceeds one byte");
+                return index.toString(16).padStart(2, "0");
+              })
+              .join(""),
+            confirmed_state_input_index: requireInputIndex(
+              ctx,
               confirmedUTxO.utxo,
+              "confirmed root",
             ),
             confirmed_state_output_index: confirmedStateOutputIndex,
             mmr_append_witness:
               mmrAppendWitness === null
                 ? null
                 : toMmrAppendWitnessData(mmrAppendWitness),
-            fee_credit: feeCreditWiring.resolveApproach(ctx),
+            fee_credits: wiring.map((w) => w.resolveApproach(ctx)),
           },
         },
         StateQueueRedeemer,
@@ -364,7 +353,7 @@ export const buildMergeToConfirmedStateTxProgram = ({
       .newTx()
       .validFrom(validFrom)
       .collectFrom(
-        [confirmedUTxO.utxo, firstBlockUTxO.utxo],
+        [confirmedUTxO.utxo, ...blocks.map((block) => block.utxo)],
         encodeStateQueueLinkedListMutationSpendRedeemer(),
       )
       .readFrom(mergeReferenceInputs)
@@ -382,9 +371,9 @@ export const buildMergeToConfirmedStateTxProgram = ({
         0n,
         encodeStateQueueYieldRedeemer(),
       );
-    tx = feeCreditWiring.applyToTx(tx);
-    if (walletIsProducer) {
-      tx = tx.addSignerKey(blockHeader.operatorVkey);
+    for (const credit of wiring) tx = credit.applyToTx(tx);
+    for (const signer of new Set(signers)) {
+      tx = tx.addSignerKey(signer);
     }
     if (referenceScripts?.stateQueueSpending === undefined) {
       tx = tx.attach.Script(contracts.stateQueue.spendingScript);
@@ -399,7 +388,7 @@ export const buildMergeToConfirmedStateTxProgram = ({
       catch: (cause) =>
         mergeStateQueueError(
           "E_MERGE_UPLC_EVAL_FAILED",
-          "Failed to finalize the transaction for merging oldest block into confirmed state",
+          "Failed to finalize the state queue merge",
           { remote: formatUnknownError(cause) },
         ),
     });

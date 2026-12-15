@@ -304,8 +304,11 @@ export class ProductionNativeMpfOwnerService implements NativeMpfOwnerService {
     });
   }
 
-  public async promote(handle: NativeMpfGenerationHandle): Promise<void> {
-    await this.commitGeneration(handle);
+  public async promote(
+    handle: NativeMpfGenerationHandle,
+    blockCount?: number,
+  ): Promise<void> {
+    await this.commitGeneration(handle, undefined, blockCount);
   }
 
   public async promoteRetained(digest: string): Promise<boolean> {
@@ -317,6 +320,7 @@ export class ProductionNativeMpfOwnerService implements NativeMpfOwnerService {
   private commitGeneration(
     handle: NativeMpfGenerationHandle,
     epoch?: number,
+    blockCount?: number,
   ): Promise<boolean> {
     return this.runOperation(() =>
       this.withLedgerLock(async () => {
@@ -336,6 +340,8 @@ export class ProductionNativeMpfOwnerService implements NativeMpfOwnerService {
           rpc,
           handle.generationId,
           epoch ?? 0,
+          undefined,
+          blockCount,
         ).catch((error: unknown) => {
           if (
             epoch !== undefined &&

@@ -12,6 +12,10 @@ import {
   type DaAvailabilityTransactionErrorReason,
   recoverDaAvailabilityCommitmentFromCommitTx,
 } from "../src/availability-challenge-transactions.js";
+import {
+  CommitteeContinuation,
+  DaVerifierRedeemer,
+} from "../src/da-commit-proof.js";
 import { encodeCommitteeDaVerifierRedeemer } from "../src/da-verifier.js";
 import {
   commitment,
@@ -51,6 +55,23 @@ describe("recoverDaAvailabilityCommitmentFromCommitTx", () => {
         poolRefInputIndex: 1,
         signaturesHex: `00${"aa".repeat(64)}`,
       }),
+    );
+
+  const continuation = (child: typeof commitment) =>
+    Data.castTo(
+      {
+        header_hash: child.header_hash,
+        da_commitment: daAvailabilityCommitmentHash(child),
+        proof: Data.castTo(
+          {
+            payload_byte_length: child.payload_byte_length,
+            tranche_descriptors: child.tranche_descriptors,
+            signatures: `00${"aa".repeat(64)}`,
+          },
+          CommitteeContinuation,
+        ),
+      },
+      DaVerifierRedeemer,
     );
 
   const buildCommitTx = (options: {
@@ -151,7 +172,11 @@ describe("recoverDaAvailabilityCommitmentFromCommitTx", () => {
     async ({ children }) => {
       const tx = buildCommitTx({
         otherVerifierBefore: true,
-        redeemerDataHex: Data.to(children.map((child) => proof(child))),
+        redeemerDataHex: Data.to(
+          children.map((child, index) =>
+            index === 0 ? proof(child) : continuation(child),
+          ),
+        ),
       });
       for (const child of children) {
         const hash = daAvailabilityCommitmentHash(child);
@@ -168,7 +193,7 @@ describe("recoverDaAvailabilityCommitmentFromCommitTx", () => {
   it("refuses a sibling's commitment hash for the requested header", async () => {
     const sibling = siblings[0]!;
     const tx = buildCommitTx({
-      redeemerDataHex: Data.to([proof(sibling), proof(commitment)]),
+      redeemerDataHex: Data.to([proof(sibling), continuation(commitment)]),
     });
     await rejects(
       recover(tx, HEADER, daAvailabilityCommitmentHash(sibling)),

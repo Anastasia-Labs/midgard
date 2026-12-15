@@ -22,6 +22,7 @@ export type RealStateQueueWitnessContext = {
   readonly activeOperatorRefInput: UTxO;
   readonly stateQueueSpendingScriptRef?: UTxO;
   readonly stateQueueMintingScriptRef?: UTxO;
+  readonly daVerifierScriptRef?: UTxO;
   readonly stateQueueCommitYieldScriptRef: UTxO;
   /** The operator wallet view's UTxOs, read after scheduler alignment. */
   readonly operatorWalletInputs: readonly UTxO[];
