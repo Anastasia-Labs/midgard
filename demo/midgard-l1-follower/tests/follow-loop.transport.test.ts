@@ -197,7 +197,7 @@ describe.each(["sqlite", "postgres"] as const)(
       const directory = await realpath(
         await mkdtemp(join(tmpdir(), "l1-follower-node-loss-")),
       );
-      const backPath = join(directory, "back");
+      const lostPath = join(directory, "lost");
       const transport = new L1NodeTransport({
         binaryPath: await writeFakeSidecar({
           path: join(directory, "fake-sidecar"),
@@ -207,8 +207,7 @@ describe.each(["sqlite", "postgres"] as const)(
           options: {
             base: simBase(),
             blocks: chain,
-            lostPath: join(directory, "lost"),
-            backPath,
+            lostPath,
           },
         }),
         socketPath: join(directory, "node.socket"),
@@ -247,6 +246,7 @@ describe.each(["sqlite", "postgres"] as const)(
         );
       try {
         await until("the cursor at the tip", () => status?.atTip === true);
+        await writeFile(lostPath, "lost");
         await until(
           "the lost node",
           () => unavailable()?.detail.startsWith("node_unreachable: ") === true,
@@ -262,7 +262,7 @@ describe.each(["sqlite", "postgres"] as const)(
               ),
           ),
         ).toBe(false);
-        await writeFile(backPath, "back");
+        await rm(lostPath);
         await until("the node back", () => unavailable() === undefined);
         expect(status!.node).toBeNull();
       } finally {

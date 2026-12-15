@@ -370,7 +370,6 @@ describe("midgard-l1-follower find-origin on a node transport that never becomes
           base: "origin",
           blocks: makeChain(),
           lostPath,
-          backPath: join(directory, "node-back"),
         },
       });
     });
