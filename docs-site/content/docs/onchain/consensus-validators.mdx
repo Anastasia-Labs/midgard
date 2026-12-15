@@ -1,31 +1,31 @@
 ---
 title: "Consensus Validators"
-description: "The validators that run Midgard's consensus on L1, from the hub oracle to reserve and payout."
+description: "The validators that run Midgard's consensus on L1, from the hub oracle to the reserve observer."
 ---
 
 These validators, under
 [`onchain/aiken/validators/`](https://github.com/Anastasia-Labs/midgard/tree/main/onchain/aiken/validators),
 enforce the consensus and settlement machinery described in the
-[Consensus Protocol](/docs/spec/consensus-protocol) chapter. Each has a matching
+[Consensus Protocol](/docs/spec/consensus-protocol) chapter. Most have a corresponding
 `lib/` module following the repository's
 [one-to-one convention](/docs/onchain/conventions).
 
 ## Validators
 
 - **`hub-oracle`**: the central hub / oracle authority. Holds protocol-level
-  configuration and nonce authority that other validators reference.
-- **`state-queue`**: the on-chain queue of committed block headers. Governs the
-  commit → confirm → merge lifecycle of blocks awaiting settlement.
+  configuration that other validators reference. Its mint policy binds the hub
+  NFT and correction-lock NFT to the one-shot initialization input.
+- **`state-queue`**: the on-chain queue of committed block headers and singleton
+  `ConfirmedState` root holding the bagged MMR of confirmed event blocks.
 - **`scheduler`**: rotates block-production duty between operators and advances
   shifts according to the protocol's time model.
-- **`settlement`**: handles settlement claims for confirmed state.
-- **`reserve`**: governs the protocol reserve funds.
-- **`payout`**: governs withdrawal payout minting and spending.
+- **`reserve`**: withdraw-zero spending & rewarding (`reserve_observer`) validator governing protocol reserve funds for atomic direct withdrawals (`DirectWithdrawal`), permissionless compaction/splitting (`ConsolidateReserve`), and operator L2 fee claims (`ClaimL2Fees`).
+- **`fee-accounts`**: per-operator ordered linked list tracking each operator's accrued L2 transaction fees (`accrued_lovelace`). Credited atomically during `MergeToConfirmedStateV1` when `header.total_fees > 0`, swept in full to `0` by operator-signed `ClaimFees` paired with `reserve_observer / ClaimL2Fees`, and removable when empty via `CloseEmptyAccount`.
 
 <Callout type="info" title="Datums and redeemers">
-Each validator defines its own datum (the state it protects) and redeemer (the
-allowed transitions). For exact type definitions and validation logic, read the
-corresponding `.ak` file and its `lib/` module.
+  Each validator defines its own datum (the state it protects) and redeemer (the
+  allowed transitions). For exact type definitions and validation logic, read
+  the corresponding `.ak` file and its `lib/` module.
 </Callout>
 
 ## Related

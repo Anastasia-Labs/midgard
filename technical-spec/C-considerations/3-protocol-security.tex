@@ -26,7 +26,7 @@ Fixed block counts or durations in examples are not permanent security constants
 \subsection{Operator abuse of power}
 \label{h:operator-abuse-of-power}
 
-Each operator has the exclusive privilege to commit blocks to the state queue and resolve settlements during its assigned shifts (see \cref{h:time-model}), whose duration is controlled by \code{shift\_duration} (see \cref{h:protocol-parameters}).
+Each operator has the exclusive privilege to commit blocks to the state queue during its assigned shifts (see \cref{h:time-model}), whose duration is controlled by \code{shift\_duration} (see \cref{h:protocol-parameters}).
 The current operator chooses whether and when to commit and which admissible events and transactions to include.
 
 Deposits and withdrawal orders receive L1 inclusion times.
@@ -55,6 +55,6 @@ Protocol-level replay resistance additionally requires deployment-domain separat
 
 Hashed block contents are not validated merely because a header is on L1.
 Duplicate transactions or events, reused roots, and mismatched proof witnesses must be rejected by the versioned ledger rules or covered by an onchain fraud proof.
-Deposit absorption and withdrawal payout must also consume the unique authenticated L1 event or settlement capability so value cannot be released twice.
+Deposit absorption and withdrawal payout must also consume the unique authenticated L1 event order utxo so value cannot be released twice.
 
 \end{document}

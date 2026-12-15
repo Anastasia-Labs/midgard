@@ -1,6 +1,7 @@
+import { asDataType } from "@al-ft/midgard-core/lucid-data";
 import { Data } from "@lucid-evolution/lucid";
 
-import { ProofSchema, ScriptHashSchema } from "@/common.js";
+import { ProofSchema, ScriptHashSchema } from "../common.js";
 
 export const FraudProofComputationThreadStepDatumSchema = Data.Object({
   fraud_prover: Data.Bytes({ minLength: 28, maxLength: 28 }),
@@ -10,7 +11,9 @@ export type FraudProofComputationThreadStepDatum = Data.Static<
   typeof FraudProofComputationThreadStepDatumSchema
 >;
 export const FraudProofComputationThreadStepDatum =
-  FraudProofComputationThreadStepDatumSchema as unknown as FraudProofComputationThreadStepDatum;
+  asDataType<FraudProofComputationThreadStepDatum>(
+    FraudProofComputationThreadStepDatumSchema,
+  );
 
 export const FraudProofComputationThreadRedeemerSchema = Data.Enum([
   Data.Object({
@@ -20,7 +23,6 @@ export const FraudProofComputationThreadRedeemerSchema = Data.Enum([
       fraud_category: ScriptHashSchema,
       fraud_category_membership_proof: ProofSchema,
       fraud_proof_catalogue_ref_input_index: Data.Integer(),
-      inclusion_proof_script_redeemer_index: Data.Integer(),
       hub_oracle_ref_input_index: Data.Integer(),
       fraudulent_block_ref_input_index: Data.Integer(),
     }),
@@ -38,4 +40,6 @@ export type FraudProofComputationThreadRedeemer = Data.Static<
   typeof FraudProofComputationThreadRedeemerSchema
 >;
 export const FraudProofComputationThreadRedeemer =
-  FraudProofComputationThreadRedeemerSchema as unknown as FraudProofComputationThreadRedeemer;
+  asDataType<FraudProofComputationThreadRedeemer>(
+    FraudProofComputationThreadRedeemerSchema,
+  );

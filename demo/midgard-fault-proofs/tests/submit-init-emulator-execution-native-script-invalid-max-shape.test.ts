@@ -1,0 +1,254 @@
+/**
+ * `executionNativeScriptInvalid` at the consensus maximum shape, from a
+ * genuine Init. Field 7 holds as many address witnesses as its byte cap
+ * admits, and the observer's native source is the one field-6 witness,
+ * filled to field 6's byte cap: a single-child `all` chain 256 deep around
+ * an `atLeast` over every signer's key and as many absent keys as fit. Every
+ * spend and reference input sits at least five branches deep in the
+ * predecessor ledger. An accepted transaction whose `atLeast` asks for one
+ * more signature than it carries convicts; the same shape asking for exactly
+ * the signatures it carries is refused at the terminal. Each signer and
+ * evaluation page is sized to one transaction's budget by the shared page
+ * fit.
+ */
+import {
+  MIDGARD_CONSENSUS_LIMITS,
+  type MidgardVersionedScript,
+} from "@al-ft/midgard-core";
+import type { MidgardNativeScript } from "@al-ft/midgard-core/codec";
+import type { CML } from "@lucid-evolution/lucid";
+import { describe, expect, it } from "vitest";
+
+import {
+  ExecutionNativeScriptInvalidHonestLeaf,
+  prepareExecutionNativeScriptInvalidProof,
+  requireConvictingExecutionNativeScriptInvalidProof,
+} from "../src/execution-native-script-invalid/prover.js";
+import type { ExecutionNativeScriptInvalidEntry } from "../src/execution-native-script-invalid/routes.js";
+import { EXECUTION_NATIVE_SCRIPT_INVALID_DIRECT_WALK } from "../src/execution-native-script-invalid/workflow.js";
+import { clusterPadding, intoCluster } from "./support/deep-ledger-trie.js";
+import {
+  FIRST_NONCES,
+  REFERENCE_CLUSTER,
+  SPEND_CLUSTER,
+} from "./support/direct-purpose-deep-source.js";
+import {
+  driveDirectWalkThread,
+  expectWithinBounds,
+  makeDirectWalkHarness,
+  publishDirectWalkRoles,
+} from "./support/direct-walk-emulator.js";
+import { expectSingleUtxoWithUnit } from "./support/emulator/emulator-context.js";
+import { expectOnchainRefusal } from "./support/emulator/expect-onchain-refusal.js";
+import {
+  buildNativeSubject,
+  keyHashOf,
+  keyLockedEntries,
+  native,
+  type NativeSubjectShape,
+  PAYER,
+  setupNativeScenario,
+  signingKey,
+} from "./support/execution-native-script-invalid-emulator.subject.js";
+import { largest } from "./support/unused-script-witness-emulator.deep.js";
+
+const FIELD_CAP = MIDGARD_CONSENSUS_LIMITS.maxTransactionAggregateFieldBytes;
+
+/** Every spend and reference input, key-locked by the payer. */
+const SPENDS = intoCluster(
+  keyLockedEntries(0x41, PAYER, Array(FIRST_NONCES.spend.length).fill(null)),
+  0x41,
+  SPEND_CLUSTER,
+  FIRST_NONCES.spend,
+);
+const REFERENCES = intoCluster(
+  keyLockedEntries(
+    0x31,
+    PAYER,
+    Array(FIRST_NONCES.reference.length).fill(null),
+  ),
+  0x31,
+  REFERENCE_CLUSTER,
+  FIRST_NONCES.reference,
+);
+
+/** The `all` chain's depth around the `atLeast`. */
+const CHAIN_DEPTH = 256;
+
+/** The `count` co-signers after the payer. */
+const cosigners = (count: number) =>
+  Array.from({ length: count }, (_, index) => signingKey(1_000 + index));
+
+/** Keys that sign nothing. */
+const absent = (count: number) =>
+  Array.from({ length: count }, (_, index) => signingKey(100_000 + index));
+
+/** The observer's source: every signer's key, then `absentCount` absent
+ * keys, under an `atLeast` asking for `required` of them, inside the chain. */
+const sourceOf = (
+  signers: readonly CML.PrivateKey[],
+  absentCount: number,
+  required: bigint,
+): MidgardVersionedScript => {
+  const keys = [...signers, ...absent(absentCount)];
+  let script: MidgardNativeScript = {
+    type: "atLeast",
+    required,
+    scripts: keys.map((key) => ({ type: "sig", keyHash: keyHashOf(key) })),
+  };
+  for (let level = 0; level < CHAIN_DEPTH; level += 1)
+    script = { type: "all", scripts: [script] };
+  return native(script);
+};
+
+/** An accepted subject requiring one observer whose source is the one
+ * field-6 witness, signed by the payer and `signers`. */
+const shapeOf = (
+  signers: readonly CML.PrivateKey[],
+  source: MidgardVersionedScript,
+): NativeSubjectShape => ({
+  observers: [{ script: source, witness: true, redeemer: false }],
+  spend: SPENDS,
+  reference: REFERENCES,
+  padding: clusterPadding(REFERENCE_CLUSTER, FIRST_NONCES.padding),
+  signers,
+});
+
+const fieldBytes = (shape: NativeSubjectShape) => {
+  const tx = buildNativeSubject(shape);
+  return {
+    witnesses: tx.witnessSet.scriptTxWitsPreimageCbor.length,
+    signers: tx.witnessSet.addrTxWitsPreimageCbor.length,
+  };
+};
+
+/** Field 7 and field 6 at their caps; `extra` more signatures required
+ * than the transaction carries. */
+const maximumShape = (extra: bigint) => {
+  const small = native({ type: "all", scripts: [] });
+  const signerCount = largest(
+    1,
+    1_000,
+    (count) =>
+      fieldBytes(shapeOf([PAYER, ...cosigners(count - 1)], small)).signers <=
+      FIELD_CAP,
+  );
+  const signers = [PAYER, ...cosigners(signerCount - 1)];
+  const required = BigInt(signerCount) + extra;
+  const absentCount = largest(
+    0,
+    2_000, // a signature leaf takes 32 bytes: past field 6 long before
+    (count) =>
+      fieldBytes(shapeOf(signers, sourceOf(signers, count, required)))
+        .witnesses <= FIELD_CAP,
+  );
+  const shape = shapeOf(signers, sourceOf(signers, absentCount, required));
+  return { shape, absentCount, signers, required };
+};
+
+/** The proof depth of every spend and reference input in the predecessor
+ * ledger. */
+const ledgerDepths = async (
+  material: Awaited<ReturnType<typeof setupNativeScenario>>["material"],
+) => {
+  return (
+    await Promise.all(
+      [...material.fields[0]!, ...material.fields[1]!].map((item) =>
+        material.resolvedInputs.proof(item),
+      ),
+    )
+  ).map((proof) => proof.length);
+};
+
+const OBSERVER = { kind: 2n, index: 0n };
+
+/** A genuine Init over the accepted shape, every role script published, and
+ * the custody at `entry` (else the first convicting route) to the terminal. */
+const driveShape = async (
+  shape: NativeSubjectShape,
+  entry?: ExecutionNativeScriptInvalidEntry,
+) => {
+  const walk = EXECUTION_NATIVE_SCRIPT_INVALID_DIRECT_WALK;
+  const harness = await makeDirectWalkHarness(walk);
+  const references = await publishDirectWalkRoles(harness, walk);
+  const scenario = await setupNativeScenario({
+    harness,
+    shape,
+    source: { kind: "normal" },
+  });
+  const run = await driveDirectWalkThread({
+    walk,
+    prepare: (input) =>
+      prepareExecutionNativeScriptInvalidProof({ ...input, entry }),
+    harness,
+    scenario,
+    references,
+  });
+  return { harness, scenario, run };
+};
+
+describe("execution-native-script-invalid consensus-maximum shape", () => {
+  it("fills field 7 and field 6 to their caps", () => {
+    const { shape, signers, absentCount, required } = maximumShape(1n);
+    const bytes = fieldBytes(shape);
+    expect(bytes.signers).toBeLessThanOrEqual(FIELD_CAP);
+    expect(bytes.witnesses).toBeLessThanOrEqual(FIELD_CAP);
+    expect(
+      fieldBytes(
+        shapeOf(
+          [PAYER, ...cosigners(signers.length)],
+          native({ type: "all", scripts: [] }),
+        ),
+      ).signers,
+    ).toBeGreaterThan(FIELD_CAP);
+    expect(
+      fieldBytes(shapeOf(signers, sourceOf(signers, absentCount + 1, required)))
+        .witnesses,
+    ).toBeGreaterThan(FIELD_CAP);
+  }, 600_000);
+
+  it("convicts an accepted transaction whose capped source is false over a deep ledger", async () => {
+    const { shape } = maximumShape(1n);
+    const { harness, scenario, run } = await driveShape(shape);
+    const depths = await ledgerDepths(scenario.material);
+    expect(depths).toHaveLength(SPENDS.length + REFERENCES.length);
+    expect(Math.min(...depths)).toBeGreaterThanOrEqual(5);
+    expect(run.prepared.entry).toStrictEqual({ Observe: OBSERVER });
+    expect(run.prepared.final.fact).toStrictEqual({
+      Evaluated: { coordinate: OBSERVER, satisfied: false },
+    });
+    expect(run.prepared.convicts).toBe(true);
+    const outcome = await run.terminal();
+    expectWithinBounds(run.steps);
+    expect(outcome.fraudulentHeaderHash).toBe(scenario.setup.headerHash);
+    await expectSingleUtxoWithUnit(
+      harness.proverLucid,
+      harness.direct.fraudProof.spendingScriptAddress,
+      outcome.fraudProofUnit,
+    );
+  }, 3_600_000);
+
+  it("refuses the same shape when its source holds", async () => {
+    const { shape } = maximumShape(0n);
+    const { harness, scenario, run } = await driveShape(shape, {
+      Observe: OBSERVER,
+    });
+    await expect(
+      requireConvictingExecutionNativeScriptInvalidProof({
+        material: scenario.material,
+        contracts: harness.direct,
+        prover: harness.proverSigner.paymentKeyHash,
+        entry: { Observe: OBSERVER },
+      }),
+    ).rejects.toThrow(ExecutionNativeScriptInvalidHonestLeaf);
+    expect(run.prepared.convicts).toBe(false);
+    expect(run.prepared.final.fact).toStrictEqual({
+      Evaluated: { coordinate: OBSERVER, satisfied: true },
+    });
+    expectWithinBounds(run.steps);
+    await expectOnchainRefusal(() => run.terminal(false), {
+      refusedBy: "fraud_proofs/execution_native_script_invalid/terminal",
+      check: /^Validator returned false$/u,
+    });
+  }, 3_600_000);
+});

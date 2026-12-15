@@ -1,6 +1,6 @@
 ---
 title: "Local Development"
-description: "Getting the code, the toolchain, and the commands to build, test, and lint everything in the Midgard repository."
+description: "Getting the code, the toolchain, and where to find the commands to build, test, and lint the Midgard repository."
 ---
 
 This page lists the toolchain and the commands used to work on Midgard.
@@ -18,123 +18,49 @@ cd midgard
 Have these installed before you start:
 
 - **Git** and a **POSIX shell**.
-- **Node.js 22.16 or later** and **pnpm** (the workspace pins `pnpm@9.15.4`, see
-  below), for the TypeScript packages.
+- **Nix**. Aiken is not installed separately: `scripts/aiken` builds and runs
+  the compiler commit that `demo/flake.lock` pins, and the test suites rebuild
+  the contract blueprint through it.
+- **Node.js 22.16 or later** and **pnpm** (`pnpm@11.18.0`, pinned in
+  `demo/package.json`), for the TypeScript workspace under `demo/`.
 - **Docker with the Compose v2 plugin**, for the
   [L1 backend](/docs/getting-started/l1-backend) and the node images.
-- **[Aiken](https://aiken-lang.org/)**, only if you build the on-chain code.
-- **Nix**, only if you use the development shell or build the LaTeX spec.
 
-## Toolchain
+## Commands
 
-The TypeScript workspace under `demo/` uses `pnpm`:
-
-- **Package manager:** `pnpm@9.15.4` (pinned via `packageManager` in
-  `demo/package.json`).
-- **Node.js:** `>=22.16.0` (declared in the `engines` field of `demo/package.json`).
-
-<Callout type="info" title="On-chain toolchain">
-The on-chain Aiken code is built separately with the Aiken compiler. Install
-[Aiken](https://aiken-lang.org/) to build `onchain/aiken`.
-</Callout>
-
-## Demo workspace commands
-
-Run these from the `demo/` directory:
+Every repeated task (setup, build, contracts, tests, lint, format, typecheck,
+devnet, the specification) has one command, listed in the
+[task table of the repository README](https://github.com/Anastasia-Labs/midgard/blob/main/README.md#tasks).
+Start a fresh checkout with:
 
 ```sh
-pnpm run build        # build all workspace packages
-pnpm run typecheck    # typecheck all workspace packages
-pnpm run test         # typecheck, then run all package tests
-pnpm run lint         # eslint with --max-warnings=0
-pnpm run format-check # prettier --check
+node scripts/contrib.mjs worktree setup
 ```
 
-The underlying scripts are defined in `demo/package.json`:
-
-| Script | Command |
-| --- | --- |
-| `build` | `pnpm -r --if-present --workspace-concurrency=1 run build` |
-| `typecheck` | `pnpm -r --if-present --workspace-concurrency=1 run typecheck` |
-| `test` | `pnpm run typecheck && pnpm -r --if-present --workspace-concurrency=1 run test` |
-| `lint` | `eslint . --max-warnings=0` |
-| `lint:fix` | `eslint . --fix` |
-| `format` | `prettier --write "**/*.{ts,tsx,md}"` |
-| `format-check` | `prettier --check "**/*.{ts,tsx,md}"` |
-| `clean` | `pnpm -r --if-present --workspace-concurrency=1 run clean && rm -rf node_modules` |
-
-### Targeted transaction-preparation tests
-
-`demo/package.json` also defines focused test scripts:
-
-| Script | Command |
-| --- | --- |
-| `test:tx-prep:sdk` | `pnpm --filter @al-ft/lucid-midgard test && pnpm --filter @al-ft/midgard-sdk test` |
-| `test:tx-prep:node` | `pnpm --filter midgard-node run test:tx-prep:node` |
-| `test:tx-prep:emulator` | Runs `midgard-node` emulator tests and a fault-proofs submit-init emulator test. |
-| `test:tx-prep:local` | Runs the `sdk`, `node`, and `emulator` groups in sequence. |
-
-## Per-package builds
-
-The demo packages can also be built independently inside `demo/`. For example:
+The root `Makefile` wraps the everyday ones; `make help` lists them all:
 
 ```sh
-pnpm install && pnpm build
+make doctor          # check toolchain, hooks, and local test prerequisites
+make build           # build everything: Aiken contracts, Rust/Go native binaries, and TS packages
+make build-ts        # build TypeScript workspace packages only
+make test            # run every workspace package's tests
+make test-aiken      # run on-chain Aiken tests via scripts/aiken
+make lint            # ESLint
+make fmt-check       # Prettier + Aiken formatting check
+make check           # run the full local preflight suite
 ```
-
-This applies to `demo/midgard-sdk`, `demo/midgard-node`, and
-`demo/midgard-manager`.
-
-## Building the on-chain code
-
-Build the Aiken validators with:
-
-```sh
-cd onchain/aiken
-aiken build
-```
-
-For demo, preprod, or e2e deployments, build the Aiken contracts from `onchain/aiken`
-with the `testnet` environment **before** building node images:
-
-```sh
-cd onchain/aiken && aiken build --env testnet
-```
-
-Use another Aiken environment only when the task explicitly targets it.
-
-## Development shell
-
-`demo/Makefile` provides a Nix development shell:
-
-```sh
-make shell   # runs: nix develop
-```
-
-## Building the technical specification
-
-Build the LaTeX spec with:
-
-```sh
-make spec
-```
-
-Then open `technical-spec/midgard.pdf`.
 
 ## Git hooks
 
-Contributors must enable the project's standardized git hooks:
+From the repository root, install the project's hooks once per clone:
 
 ```sh
-make enable-git-hooks
+bash .githooks/install
 ```
 
 See [`CONTRIBUTING.md`](https://github.com/Anastasia-Labs/midgard/blob/main/CONTRIBUTING.md)
 for the full contribution workflow and review expectations.
 
-<Callout type="warn" title="Transaction validity windows">
-Do not edge-trigger `validFrom` at the current wall-clock or tip-derived slot when
-building SDK or node transactions. Backdate it by at least 30 seconds where the protocol
-rules allow. A validity interval that starts exactly at the tip can be rejected by the
-time the transaction reaches a block.
-</Callout>
+L1 transaction validity bounds are protocol-dependent. Use the SDK builders and
+the transaction-finalization rules referenced by the node runbooks; arbitrary
+wall-clock offsets are not a substitute for the deployed rule.

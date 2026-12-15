@@ -1,316 +1,238 @@
 #!/usr/bin/env node
 import { runDaZstdStartupSelfTest } from "@al-ft/midgard-core/da-compression";
+import { loadDaLibp2pIdentity } from "@al-ft/midgard-core/da-libp2p-identity";
+import { loadRuntimeConfig } from "@al-ft/midgard-core/runtime-config";
+import { FOLLOWER_TRANSIENT_EXHAUSTED } from "@al-ft/midgard-l1-follower";
 
-import { createWatcherApiServer } from "./api/server.js";
-import { loadWatcherConfig } from "./config.js";
+import { createCommitteeApiServer } from "./api/server.js";
+import { type LoadedCommitteeConfig } from "./config.committee-config.js";
+import { loadCommitteeConfig } from "./config.load-committee-config.js";
+import { committeeFailureExit } from "./config-refusal-exit.js";
+import { DaPeerRegistry } from "./da/libp2p/DaPeerRegistry.js";
 import {
-  l1SubmitterWalletPreflightFromConfig,
-  onChainCoordinatorFromConfig,
-} from "./coordinator/factory.js";
-import { SubmitterReconciler } from "./coordinator/submitter-reconciler.js";
-import {
-  createDaLibp2pAttestationRequestHandlers,
-  createDaLibp2pPayloadRequestHandlers,
-  createDaLibp2pProofRequestHandlers,
-  DaLibp2pAttestationExchange,
-  DaLibp2pNode,
-  DaLibp2pPayloadSource,
-  DaPeerRegistry,
-  loadDaLibp2pIdentity,
-  StoreBackedDaAttestationProtocol,
-} from "./da/libp2p/index.js";
-import { daAttestationReaderFromConfig } from "./l1/da-attestation-reader.js";
-import { providerFromConfig } from "./l1/provider.js";
-import { l1SubmitterPreflightResultToJson } from "./l1/submitter.js";
-import { PeerSignatureCoordinator } from "./peer/coordinator.js";
-import { PeerSignaturePoller } from "./peer/poller.js";
-import { resolveRemoteDaAttestationTargets } from "./peer/targets.js";
-import {
-  loadDaSigner,
-  validateDaCommittee,
-  validateDaSignerMembership,
-} from "./signer.js";
-import { openWatcherStore } from "./store/factory.js";
-import { WatcherService } from "./watcher.js";
+  type CommitteeNodeLocalSetup,
+  openCommitteeNodeRuntime,
+} from "./node-runtime.js";
+import { loadDaSigner, validateDaSignerMembership } from "./signer.js";
+import { listenStartingServer, retryStartup, startOrHold } from "./startup.js";
+import type { PostgresStoreInstanceLockEvents } from "./store/postgres.instance-lock.js";
+import { transientExhaustionExit } from "./transient-exhaustion.js";
+
+/** Why the store's instance lock refuses work. */
+type StoreLockRefusal =
+  | "store_instance_lock_reacquiring"
+  | "store_instance_lock_held_elsewhere"
+  | "store_instance_lock_failed";
 
 const main = async (): Promise<void> => {
-  if (process.argv[2] === "l1-wallet-preflight") {
-    await runL1WalletPreflightCommand(process.argv.slice(3));
-    return;
-  }
+  loadRuntimeConfig();
   if (process.argv.includes("--help")) {
     printHelp();
     return;
   }
-  // Decoder-first rollout means every committee node must be capable of
-  // safely decoding zstd envelopes before any producer is flipped.
-  await runDaZstdStartupSelfTest();
-  const config = await loadWatcherConfig();
-  const store = await openWatcherStore(config.localState);
-  const signer =
-    config.signerKeySource === undefined
-      ? undefined
-      : await loadDaSigner(config.signerKeySource);
-  const committeeValidation = validateDaCommittee({
-    daParams: config.daParams,
+  // No port serves `/readyz` before the configuration loads: a failure exits
+  // non-zero, a role L1 refusal 78 with its reason (config-refusal-exit.ts).
+  const config = await loadCommitteeConfig();
+  const write = (line: string): void => {
+    process.stderr.write(line);
+  };
+  const exit = (code: number): void => process.exit(code);
+  // eslint-disable-next-line prefer-const -- the shutdown, once it is built
+  let shutdownOnExit: (() => Promise<void>) | undefined;
+  const exhausted = transientExhaustionExit({
+    write,
+    shutdown: () => shutdownOnExit,
+    exit,
   });
-  const signerValidation =
-    signer === undefined || config.signerIndex === undefined
-      ? undefined
-      : validateDaSignerMembership({
-          daParams: config.daParams,
-          signer,
-          signerIndex: config.signerIndex,
+
+  // Why the store's instance lock refuses work, while it does: readiness
+  // names the reason, and the lock keeps trying until it fails
+  // (`store_instance_lock_failed`), the process exiting only when exhausted.
+  let storeLockRefusal: StoreLockRefusal | undefined;
+  const storeLockEvents: PostgresStoreInstanceLockEvents = {
+    // Postgres went away: refuse work until the lock is held again.
+    onInstanceLockSuspended: (error) => {
+      storeLockRefusal = "store_instance_lock_reacquiring";
+      write(
+        `${JSON.stringify({ event: "committee_store_instance_lock_suspended", error: error.message })}\n`,
+      );
+    },
+    // Another live process holds the lock: this one is the passive member
+    // and takes over when that process's session ends.
+    onInstanceLockHeldElsewhere: (error) => {
+      storeLockRefusal = "store_instance_lock_held_elsewhere";
+      write(
+        `${JSON.stringify({ event: "committee_store_instance_lock_passive", error: error.message })}\n`,
+      );
+    },
+    // Not taken again. Postgres unreachable past the reacquire budget
+    // exits non-zero; a failure that is not transient is refused, the
+    // process up, until it is restarted.
+    onInstanceLockFailed: (error) => {
+      storeLockRefusal = "store_instance_lock_failed";
+      write(
+        `${JSON.stringify({ event: "committee_store_instance_lock_failed", exhausted: error.exhausted, error: error.message })}\n`,
+      );
+      if (error.exhausted)
+        exhausted({
+          source: "store_instance_lock",
+          reason: "store_instance_lock_failed",
+          detail: error.message,
         });
-  const provider = await providerFromConfig(config);
-  const daChainReader = await daAttestationReaderFromConfig(config);
+    },
+    onInstanceLockRestored: () => {
+      storeLockRefusal = undefined;
+      write(
+        `${JSON.stringify({ event: "committee_store_instance_lock_restored" })}\n`,
+      );
+    },
+  };
+
+  // Dependencies that are down or not up yet are waited for, within the
+  // startup budget; past it the process exits non-zero and its supervisor
+  // restarts it. A failure no wait is known to repair holds the process up,
+  // unready (`startupFailureOutcome`).
+  const starting = await listenStartingServer(config.apiPort, config.apiHost);
+  const onFollowerExhausted = (detail: string) =>
+    exhausted({
+      source: "l1_follower",
+      reason: FOLLOWER_TRANSIENT_EXHAUSTED,
+      detail,
+    });
+  const runtime = await startOrHold(starting, write, async () => {
+    // Decoder-first rollout means every committee node must be capable of
+    // safely decoding zstd envelopes before any producer is flipped.
+    await runDaZstdStartupSelfTest();
+    const setup = await loadLocalSetup(config);
+    return retryStartup({
+      attempt: () =>
+        openCommitteeNodeRuntime(
+          setup,
+          storeLockEvents,
+          onFollowerExhausted,
+          exit,
+        ),
+      onFailure: (reason) => starting.setReason(reason),
+      write,
+    });
+  });
+  // Held: the starting server keeps the process up until it is restarted.
+  if (runtime === undefined) return;
+
+  // Assigned once the API server is built; shutdown closes it if it is.
+  // eslint-disable-next-line prefer-const
+  let api: ReturnType<typeof createCommitteeApiServer> | undefined;
+  const shutdown = async (): Promise<void> => {
+    await api?.close();
+    await runtime.stop();
+  };
+  shutdownOnExit = shutdown;
+  const stopOnSignal = (): void => {
+    void shutdown().then(() => exit(0));
+  };
+  process.once("SIGINT", stopOnSignal);
+  process.once("SIGTERM", stopOnSignal);
+
+  await starting.close();
+  api = createCommitteeApiServer({
+    readiness: async () => {
+      const snapshot = await runtime.readiness();
+      const reasons = [
+        ...snapshot.reasons,
+        ...(storeLockRefusal === undefined ? [] : [storeLockRefusal]),
+      ];
+      return {
+        ready: reasons.length === 0,
+        reasons,
+        l1Source: snapshot.l1Source,
+        poolReadStartedAt: snapshot.poolReadStartedAt,
+        deployment: { hubOraclePolicyId: config.hubOraclePolicyId },
+        peer: {
+          localPeerId: runtime.member.network!.node.peerId.toString(),
+          signerIndex: config.signerIndex,
+        },
+      };
+    },
+    // Liveness and the member's health numbers.
+    health: runtime.health,
+    manifest: config.deploymentManifest,
+  });
+  await api.listen(config.apiPort, config.apiHost);
+  process.stdout.write(
+    `da-committee-node listening on http://${config.apiHost}:${config.apiPort.toString()}\n`,
+  );
+};
+
+/**
+ * Everything checked and loaded before any dependency is touched. A failure
+ * here is the configuration's or the key material's: no restart repairs it,
+ * so the process holds, unready.
+ */
+const loadLocalSetup = async (
+  config: LoadedCommitteeConfig,
+): Promise<CommitteeNodeLocalSetup> => {
+  if (
+    config.signerKeySource === undefined ||
+    config.signerIndex === undefined
+  ) {
+    throw new Error(
+      "da-committee-node requires DA_SIGNER_KEY_SOURCE and DA_SIGNER_INDEX: every member signs",
+    );
+  }
+  const signer = await loadDaSigner(config.signerKeySource);
+  // The committee's keys and hash, and this signer's seat among them.
+  validateDaSignerMembership({
+    daParams: config.daParams,
+    signer,
+    signerIndex: config.signerIndex,
+  });
   if (config.daTransport.kind !== "libp2p") {
-    throw new Error("midgard-watcher requires libp2p DA transport mode");
+    throw new Error("da-committee-node requires libp2p DA transport mode");
   }
   if (config.libp2pPrivateKeySource === undefined) {
     throw new Error(
-      "midgard-watcher libp2p mode requires DA_LIBP2P_PRIVATE_KEY_SOURCE",
+      "da-committee-node libp2p mode requires DA_LIBP2P_PRIVATE_KEY_SOURCE",
     );
   }
   const daIdentity = await loadDaLibp2pIdentity(config.libp2pPrivateKeySource);
   const daPeerRegistry = DaPeerRegistry.fromConfig(config.daTransport);
-  daPeerRegistry.requireKnownPeer(daIdentity.peerId);
-  const daAttestationProtocol = new StoreBackedDaAttestationProtocol({
-    deploymentFingerprint: config.deploymentFingerprint,
-    localPeerId: daIdentity.peerId,
-    committeeValidation,
-    store,
-  });
-  const requestHandlers = new Map([
-    ...createDaLibp2pPayloadRequestHandlers({
-      deploymentFingerprint: config.deploymentFingerprint,
-      store,
-      limits: config.daTransport.limits,
-    }),
-    ...createDaLibp2pProofRequestHandlers({
-      deploymentFingerprint: config.deploymentFingerprint,
-      store,
-      limits: config.daTransport.limits,
-      registry: daPeerRegistry,
-    }),
-    ...createDaLibp2pAttestationRequestHandlers({
-      deploymentFingerprint: config.deploymentFingerprint,
-      protocol: daAttestationProtocol,
-      limits: config.daTransport.limits,
-    }),
-  ]);
-  const daLibp2pNode = new DaLibp2pNode({
-    config: config.daTransport,
-    registry: daPeerRegistry,
-    privateKeySource: config.libp2pPrivateKeySource,
-    requestHandlers,
-  });
-  const payloadSource = new DaLibp2pPayloadSource({
-    deploymentFingerprint: config.deploymentFingerprint,
-    node: daLibp2pNode,
-    registry: daPeerRegistry,
-    limits: config.daTransport.limits,
-  });
-  const daAttestationTargets = resolveRemoteDaAttestationTargets({
-    peers: config.daTransport.peers,
-    localPeerId: daIdentity.peerId,
-    signerIndex: config.signerIndex,
-  });
-  const daAttestationPeers = daAttestationTargets.remotePeers;
-  const attestationExchange = new DaLibp2pAttestationExchange({
-    deploymentFingerprint: config.deploymentFingerprint,
-    localPeerId: daIdentity.peerId,
-    node: daLibp2pNode,
-    registry: daPeerRegistry,
-    protocol: daAttestationProtocol,
-    committeeValidation,
-    store,
-    requestTimeoutMs: config.peerRequestTimeoutMs,
-  });
-  const onChainCoordinator = config.l1SubmissionEnabled
-    ? await onChainCoordinatorFromConfig(config, daChainReader, store)
-    : undefined;
-  const peerPoller =
-    onChainCoordinator !== undefined && daAttestationPeers.length > 0
-      ? new PeerSignaturePoller({
-          deploymentFingerprint: config.deploymentFingerprint,
-          peers: daAttestationPeers,
-          localPeerId: daIdentity.peerId,
-          attestationExchange,
-          signerValidation: committeeValidation,
-          store,
-          requestTimeoutMs: config.peerRequestTimeoutMs,
-        })
-      : undefined;
-  const submitterReconciler =
-    onChainCoordinator === undefined
-      ? undefined
-      : new SubmitterReconciler({
-          deploymentFingerprint: config.deploymentFingerprint,
-          committeeValidation,
-          store,
-          coordinator: onChainCoordinator,
-          peerPoller,
-          daAttestationPolicyId: config.daAttestationPolicyId,
-          submitterId: config.l1SubmitterId,
-        });
-  const l1SubmitterPreflight = config.l1SubmissionEnabled
-    ? await l1SubmitterWalletPreflightFromConfig(config)
-        .then((result) => ({
-          status: result.status,
-          detail: l1SubmitterPreflightResultToJson(result),
-        }))
-        .catch((error: unknown) => ({
-          status: "failed" as const,
-          error: error instanceof Error ? error.message : String(error),
-        }))
-    : { status: "not_required" as const };
-  const coordinator =
-    signer !== undefined &&
-    signerValidation !== undefined &&
-    config.signerIndex !== undefined &&
-    (daAttestationPeers.length > 0 || onChainCoordinator !== undefined)
-      ? new PeerSignatureCoordinator({
-          deploymentFingerprint: config.deploymentFingerprint,
-          peers: daAttestationPeers,
-          localPeerId: daIdentity.peerId,
-          signer,
-          signerIndex: config.signerIndex,
-          signerValidation,
-          store,
-          attestationExchange,
-          requestTimeoutMs: config.peerRequestTimeoutMs,
-          retryInitialDelayMs: config.peerRetryInitialDelayMs,
-          retryMaxDelayMs: config.peerRetryMaxDelayMs,
-          retryMaxAttempts: config.peerRetryMaxAttempts,
-          onChainCoordinator,
-        })
-      : undefined;
-  const service = new WatcherService({
-    config,
-    store,
-    stateQueueProvider: provider,
-    payloadSource,
-    signer,
-    signerValidation,
-    coordinator,
-    submitterReconciler,
-    daChainReader,
-  });
-  await service.initialize();
-  await daLibp2pNode.start();
-
-  if (process.argv.includes("--once")) {
-    try {
-      const result = await service.tick();
-      process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
-    } finally {
-      await daLibp2pNode.stop();
-      await store.close?.();
-    }
-    return;
-  }
-
-  const api = createWatcherApiServer({
-    deploymentFingerprint: config.deploymentFingerprint,
-    signerIndex: config.signerIndex,
-    signerValidation: committeeValidation,
-    store,
-    readiness: () =>
-      service.readinessSnapshot({
-        localPeerId: daIdentity.peerId,
-        l1SubmitterPreflight,
-      }),
-    manifest: config.deploymentManifest,
-    peerReplayWindowMs: config.peerReplayWindowMs,
-    peerMaxBodyBytes: config.peerMaxBodyBytes,
-    peerRateLimitWindowMs: config.peerRateLimitWindowMs,
-    peerRateLimitMaxRequests: config.peerRateLimitMaxRequests,
-  });
-  await api.listen(config.apiPort, config.apiHost);
-  process.stdout.write(
-    `midgard-watcher listening on http://${config.apiHost}:${config.apiPort.toString()}\n`,
-  );
-
-  const runTick = async (): Promise<void> => {
-    try {
-      const result = await service.tick();
-      if (result.errors.length > 0) {
-        process.stderr.write(`${JSON.stringify(result)}\n`);
-      }
-    } catch (error) {
-      process.stderr.write(
-        `${error instanceof Error ? (error.stack ?? error.message) : String(error)}\n`,
-      );
-    }
-  };
-  await runTick();
-  const interval = setInterval(runTick, config.pollIntervalMs);
-  const shutdown = async (): Promise<void> => {
-    clearInterval(interval);
-    await api.close();
-    await daLibp2pNode.stop();
-    await store.close?.();
-  };
-  process.once("SIGINT", () => {
-    void shutdown().then(() => process.exit(0));
-  });
-  process.once("SIGTERM", () => {
-    void shutdown().then(() => process.exit(0));
-  });
-};
-
-const runL1WalletPreflightCommand = async (
-  args: readonly string[],
-): Promise<void> => {
-  if (args.includes("--help")) {
-    printL1WalletPreflightHelp();
-    return;
-  }
-  const unknownArgs = args.filter((arg) => arg !== "--json");
-  if (unknownArgs.length > 0) {
+  const member = daPeerRegistry.requireKnownPeer(daIdentity.peerId);
+  if (member.signerIndex !== config.signerIndex) {
     throw new Error(
-      `unknown l1-wallet-preflight arguments: ${unknownArgs.join(", ")}`,
+      "DA libp2p identity and DA_SIGNER_INDEX name different members",
     );
   }
-  const config = await loadWatcherConfig();
-  const result = await l1SubmitterWalletPreflightFromConfig(config);
-  process.stdout.write(
-    `${JSON.stringify(l1SubmitterPreflightResultToJson(result), null, 2)}\n`,
-  );
-  if (result.status === "failed") {
-    process.exitCode = 1;
-  }
+  return {
+    config,
+    signer,
+    signerIndex: config.signerIndex,
+    daIdentity,
+    daPeerRegistry,
+  };
 };
 
 const printHelp = (): void => {
-  process.stdout.write(`midgard-watcher
+  process.stdout.write(`da-committee-node
 
 Usage:
-  midgard-watcher --once                       scan once, verify finalized unattested headers, sign
-  midgard-watcher l1-wallet-preflight --json   print L1 submitter wallet readiness
-  midgard-watcher                              run API and polling loop
+  da-committee-node                              run the committee member: its API, libp2p node and tick
 
-Required configuration follows docs/da-payload-attestation-watcher-plan.md.
-L1 submission requires L1_SUBMITTER_KEY_SOURCE for a funded Cardano wallet.
-Supported CARDANO_PROVIDER_URLS forms:
-  fixture:/path/to/state-queue.json
-  blockfrost:https://cardano-preview.blockfrost.io/api/v0#PROJECT_ID
-  kupmios:http://kupo:1442|http://ogmios:1337
-`);
-};
-
-const printL1WalletPreflightHelp = (): void => {
-  process.stdout.write(`midgard-watcher l1-wallet-preflight --json
-
-Prints DA L1 submitter wallet readiness as JSON using the normal environment
-configuration. Exits non-zero when readiness fails.
+Required configuration follows demo/da-committee-node/docs/da-committee-node-architecture.md in the repository.
+The member keeps blob files under DA_BLOB_STORE_PATH and checks block roots with
+the native owner binary (MPF_NATIVE_OWNER_BINARY_PATH, pinned by
+MPF_NATIVE_OWNER_BINARY_SHA256).
+Availability challenge response requires DA_AVAILABILITY_SUBMITTER_KEY_SOURCE for a funded Cardano wallet.
+The committee reads L1 through its own chain follower on the local node:
+L1_ORIGIN, the native ledger (L1_NODE_SOCKET_PATH,
+L1_NODE_CONFIG_PATH and L1_NODE_TRANSPORT_BINARY_PATH) and
+the deployment's hubOracleOneShot. Until all are set it holds, unready, at startup.
+The availability responder reads and submits through the same follower; no
+chain index (Kupo, Ogmios) is configured.
 `);
 };
 
 main().catch((error) => {
-  process.stderr.write(
-    `${error instanceof Error ? (error.stack ?? error.message) : String(error)}\n`,
-  );
-  process.exit(1);
+  const { code, line } = committeeFailureExit(error);
+  process.stderr.write(line);
+  process.exit(code);
 });

@@ -1,23 +1,28 @@
 ---
-title: "Reserve & Payout"
-description: "Building reserve and withdrawal-payout transactions, with their datum and redeemer types."
+title: "Reserve & Settlement"
+description: "Building batched deposit absorption, direct withdrawal settlement, and reserve consolidation transactions."
 ---
 
-These modules build the transactions that manage the protocol reserve and pay out
-withdrawals, enforced on-chain by the
-[`reserve` and `payout` validators](/docs/onchain/consensus-validators).
+These modules build the transactions that manage the protocol reserve, absorb confirmed
+deposits, and settle finalized withdrawals directly on L1, enforced on-chain by the
+withdraw-zero [`reserve` validator](/docs/onchain/consensus-validators) and
+[`history-retirement` observer](/docs/onchain/user-events).
 
 ## Modules
 
-- **`reserve`**: manage the protocol reserve funds. Exports `ReserveSpendRedeemer`.
-- **`payout`**: withdrawal payout minting and spending. Exports `PayoutDatum`,
-  `PayoutSpendRedeemer`, and `PayoutMintRedeemer`.
-- **`reserve-payout`** (`reserve-payout.ts` plus the `reserve-payout/` directory): the
-  combined reserve-to-payout flow.
+- **`reserve`**: the withdraw-zero observer redeemer schema (`ReserveObserverRedeemer`:
+  `DirectWithdrawal`, `ConsolidateReserve`, and `ClaimL2Fees`) and `RESERVE_OVERPACKED_SPLIT_THRESHOLD_BYTES`.
+- **`fee-accounts`** & **`fee-accounts-transactions`**: per-operator L2 fee account linked-list queries (`fetchFeeAccountNodesProgram`, `resolveMergeFeeCreditPlan`) and operator-signed builders (`buildClaimL2FeesTxProgram`, `buildCloseEmptyFeeAccountTxProgram`, `selectReserveInputsForL2FeeClaim`).
+- **`reserve-payout`** (`reserve-payout.ts` plus the `reserve-payout/` directory): batched
+  and single-item transaction builders (`buildAbsorbDepositsBatchTxProgram`,
+  `buildSettleWithdrawalsBatchTxProgram`, `buildConsolidateReserveTxProgram`) plus multi-UTxO
+  reserve selection and compaction planners (`selectReserveFundingInputs`,
+  `planReserveConsolidation`, `partitionReserveChangeOutputs`).
 
 ## Related
 
-- Node commands: `initialize-payout`, `add-reserve-funds-to-payout`, `conclude-payout`,
-  `reserve-utxos`, `payout-status`, see the
+- Node commands: `absorb-confirmed-deposit-to-reserve`, `settle-withdrawal`,
+  `consolidate-reserve`, `reserve-utxos`, `claim-l2-fees`, `close-fee-account`; see the
   [CLI reference](/docs/operators/node/cli-reference)
-- Node ops page: [Reserve and payout](/docs/operators/node/reserve-payout)
+- User CLI: `midgard-user claim-payout`
+- Node ops page: [Reserve & Settlement](/docs/operators/node/reserve-payout)

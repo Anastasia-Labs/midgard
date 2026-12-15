@@ -3,7 +3,7 @@
  * This keeps logs and operator-facing failure messages consistent without
  * spreading ad hoc stringification logic across the codebase.
  */
-export type FormatUnknownErrorOptions = {
+type FormatUnknownErrorOptions = {
   readonly includeCause?: boolean;
   readonly includeStack?: boolean;
 };

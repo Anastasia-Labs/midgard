@@ -19,8 +19,6 @@ data Datum = Datum
   , deposit :: CurrencySymbol
   , withdrawal :: CurrencySymbol
   , txOrder :: CurrencySymbol
-  , settlement :: CurrencySymbol
-  , payout :: CurrencySymbol
   , registeredOperatorsAddr :: Address
   , activeOperatorsAddr :: Address
   , retiredOperatorsAddr :: Address
@@ -31,10 +29,10 @@ data Datum = Datum
   , depositAddr :: Address
   , withdrawalAddr :: Address
   , txOrderAddr :: Address
-  , settlementAddr :: Address
   , reserveAddr :: Address
-  , payoutAddr :: Address
   , reserveObserver :: ScriptHash
+  , feeAccounts :: CurrencySymbol
+  , feeAccountsAddr :: Address
   }
   deriving stock (Eq, Show, Generic)
   deriving anyclass (HasBlueprintDefinition)

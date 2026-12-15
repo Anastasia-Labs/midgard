@@ -7,7 +7,8 @@
 \chapter{Midgard L1 transactions}
 \label{h:midgard-l1-tx}
 
-This chapter specifies the L1 transactions that interact with Midgard's consensus protocol smart contracts.
+This chapter describes the principal L1 transaction interactions with Midgard's consensus protocol smart contracts.
+The diagrams are schematic: they omit deployment-specific reference scripts, governed DA references, withdrawal witnesses, and some current datum fields. They are not complete transaction templates or evidence that a deployment passes acceptance. Builders and the corresponding validator branches determine the complete transaction shape.
 Whereas the onchain smart contract are specified in a modular way, where each validator is only concerned with its own validity conditions, the transactions specified in this chapter often interact with several of the onchain validators and must satisfy all of their conditions.
 Thus, the offchain code can be seen as the integration layer for the onchain code.
 
@@ -53,12 +54,13 @@ This transaction (\cref{fig:tx-init-midgard}):
     \footnote{For example, if the nonce utxo is spent from a native script address, then initializing a Midgard instance parametrized by that nonce utxo must satisfy the signature and timing requirements of the native script.}
     of the Midgard instance.
   \item Produces the root nodes of the initially empty registered, active, and retired operator lists.
-  \item Produces the root nodes of the initially empty state queue.
-  \item Produces the scheduler, escape hatch, fraud proof catalogue, and hub oracle singleton utxos.
+  \item Produces the root nodes of the initially empty state queue and \code{fee\_accounts} linked list.
+  \item Produces the scheduler, fraud proof catalogue, hub oracle, correction lock, and DA parameter governor singleton utxos. The current initialization builder does not create an escape-hatch singleton; that mechanism remains a target design.
+  \item Registers the rewarding credentials required by the deployed withdrawal-zero helper scripts.
   \item Attaches the signatures necessary to spend the nonce utxo.
 \end{enumerate}
 
-Correctness is enforced by the hub oracle minting policy's Init redeemer (\cref{h:hub-oracle-minting-policy}).
+Correctness is jointly enforced by the initialization policies, including the hub oracle minting policy's initialization branch (\cref{h:hub-oracle-minting-policy}).
 
 \section{Operator management}%
 \label{h:midgard-l1-tx-operator-management}%
@@ -167,7 +169,7 @@ Correctness is jointly enforced by these script redeemers:
 \label{fig:tx-recover-bond}
 \end{figure}
 
-After all of a retired operator's block headers (in the state queue) and resolution claims (in the settlement contract) have matured, the operator can recover his ADA bond via a transaction that (\cref{fig:tx-recover-bond}):
+After all of a retired operator's block headers (in the state queue) have matured, the operator can recover his ADA bond via a transaction that (\cref{fig:tx-recover-bond}):
 \begin{enumerate}
   \item Removes the operator's node from the retired operators list.
   \item Refunds the operator's ADA bond to the operator.
@@ -190,7 +192,7 @@ Correctness is enforced by the retired operators minting policy's Recover Operat
 Advance the scheduler via transaction that (\cref{fig:tx-advance-scheduler}):
 \begin{enumerate}
   \item Updates the scheduler's datum to start the next shift and assign it to a new operator.
-  \item References an active operator node that proves that the newly assigned operator follows the previously assigned operator in key-descending order of the active operators list.
+  \item References an active operator node that proves that the newly assigned operator follows the previously assigned operator in key-ascending order of the active operators list.
 \end{enumerate}
 
 Correctness is enforced by the scheduler spending validator's Advance redeemer (\cref{h:scheduler-spending-validator}).
@@ -206,7 +208,7 @@ Correctness is enforced by the scheduler spending validator's Advance redeemer (
 Rewind the scheduler via a transaction that (\cref{fig:tx-rewind-scheduler}):
 \begin{enumerate}
   \item Updates the scheduler's datum to the start the next shift and assign it to a new operator.
-  \item References the active operators' root and last nodes to prove that the previously assigned operator was at the end and the newly assigned operator is at the beginning of the key-descending order of the active operators list.
+  \item References the active operators' root and last nodes to prove that the previously assigned operator was at the end and the newly assigned operator is at the beginning of the key-ascending order of the active operators list.
 \end{enumerate}
 
 Correctness is enforced by the scheduler spending validator's Rewind redeemer (\cref{h:scheduler-spending-validator}).
@@ -218,22 +220,23 @@ Correctness is enforced by the scheduler spending validator's Rewind redeemer (\
 \begin{center}
 \includegraphics[width=\txDiagramScale\linewidth]{\subfix{../images/tx-diagram/9-commit-block-header.pdf}}
 \end{center}
-\caption[Commit block header]{Commit a block header to the state queue.}
+\caption[Commit block header]{Commit a block header to the state queue. (Note: the diagram predates reference-input operator authentication; the current validator authenticates the operator's active-operators node as a read-only reference input rather than spending it.)}
 \label{fig:tx-commit-block-header}
 \end{figure}
 
 Commit a new block header to the state queue via a transaction that (\cref{fig:tx-commit-block-header}):
 \begin{enumerate}
   \item Appends a new node containing the block header to the state queue.
-  \item Updates the operator's bond-unlock time to the future time when the new block header will mature.
+  \item References the operator's active-operators node to authenticate active membership.
   \item Attaches the operator's signature to the transaction.
   \item References the scheduler to verify that the operator has the right to commit a block during the current shift.
+  \item References the \code{Idle} correction lock.
+  \item Withdraws zero from the deployment's DA verifier script to verify the new node's DA commitment (\cref{h:data-availability-commitment}).
 \end{enumerate}
 
-Correctness is jointly enforced by these script redeemers:
+Correctness is enforced by:
 \begin{itemize}
   \item Commit Block Header of the state queue minting policy (\cref{h:state-queue-minting-policy}).
-  \item Update Bond Hold New State of the active operators spending validator (\cref{h:active-operators-spending-validator}).
 \end{itemize}
 
 \begin{figure}[H]
@@ -247,15 +250,17 @@ Correctness is jointly enforced by these script redeemers:
 Remove a fraudulent block header from the state queue via a transaction that (\cref{fig:tx-remove-fraudulent-block-header}):
 \begin{enumerate}
   \item References a fraud proof to justify removing the block header and slashing its operator.
-  \item Removes the fraudulent block header's node from the state queue.
-  \item Removes the dishonest operator's node from the active operators or retired operators list (depending on where the operator's node resides).
-  \item Slashes the dishonest operator's ADA bond, sending part of it (\code{fraud\_prover\_reward} param) to the fraud prover and paying the rest (\code{slashing\_penalty}) as transaction fees.
+  \item Removes one node from the state queue: the fraudulent block header's node once it is the last node, and otherwise the node that currently follows it, so that descendants are removed first, one transaction at a time.
+  \item Spends the correction lock, continuing it as \code{Locked} while descendants remain and returning it to \code{Idle} when the fraudulent node itself is removed.
+  \item Removes the removed block's operator node from the active operators or retired operators list (depending on where the operator's node resides).
+  \item Slashes that operator's ADA bond, sending part of it (\code{fraud\_prover\_reward} param) to the fraud prover named by the fraud proof and paying the rest (\code{slashing\_penalty}) as transaction fees.
 \end{enumerate}
+The last two steps are skipped, and no reward is paid, when the removed block's operator has already been slashed, or when the removed node is a descendant of a block convicted under the validation-trace dispute category.
 
 Correctness is jointly enforced by these script redeemers:
 \begin{itemize}
   \item Remove Fraudulent Block Header of the state queue minting policy (\cref{h:state-queue-minting-policy}).
-  \item Remove Operator Bad State of the active/retired operators minting policy (\cref{h:active-operators-minting-policy}, \cref{h:retired-operators-minting-policy}).
+  \item Slash Operator, with the bad-state slashing reason, of the active/retired operators minting policy (\cref{h:active-operators-minting-policy}, \cref{h:retired-operators-minting-policy}).
 \end{itemize}
 
 \begin{figure}[H]
@@ -266,81 +271,17 @@ Correctness is jointly enforced by these script redeemers:
 \label{fig:tx-merge-to-confirmed-state}
 \end{figure}
 
-Merge a matured block header to the confirmed state via a transaction that (\cref{fig:tx-merge-to-confirmed-state}):
+Merge the mature head block header, which must carry no proven fraud and no open availability challenge, to the confirmed state via a transaction that (\cref{fig:tx-merge-to-confirmed-state}):
 \begin{enumerate}
   \item Removes the block header's node from the state queue.
-  \item Updates the state queue's root node datum (i.e. Midgard's confirmed state) to the reflect the information contained in the block header.
-  \item If the block header contains any transaction requests or L1 user events (deposits, transaction orders, or withdrawal orders) create a new utxo at the settlement contract containing all the transactions (both requests and orders), deposits and withdrawals.
+  \item Updates the state queue's root node datum (i.e. Midgard's \code{ConfirmedState}) to advance \code{header\_hash}, \code{utxo\_root}, and \code{end\_time}.
+  \item References the \code{Idle} correction lock.
+  \item If the header carries non-empty \code{withdrawals\_root} or \code{forced\_transactions\_root}, appends its 2-root event leaf to the bagged MMR committed in \code{ConfirmedState.mmr\_root} (incrementing \code{event\_blocks\_count} by 1); otherwise leaves \code{event\_blocks\_count} and \code{mmr\_root} unchanged.
+  \item If signed by the block producer (\code{header.operator\_vkey}), merges immediately at \code{block\_time + maturity\_duration}; otherwise (permissionless merge) merges after the five-minute \code{producer\_merge\_priority\_duration} window, with the merger keeping the burned node's released min-ADA.
+  \item If \code{header.total\_fees > 0}, credits \code{header.total\_fees} to \code{header.operator\_vkey}'s \code{fee\_accounts} node via \code{CreditFees} (existing node) or \code{CreateAndCredit} (lazy ascending insertion); otherwise requires \code{fee\_credit = None}.
 \end{enumerate}
 
-Correctness is jointly enforced by these script redeemers:
-\begin{itemize}
-  \item Merge to Confirmed State of the state queue minting policy (\cref{h:state-queue-minting-policy}).
-  \item Spawn of the settlement minting policy (\cref{h:settlement-minting-policy}).
-\end{itemize}
-
-\section{Settlement}%
-\label{h:midgard-l1-tx-settlement}%
-
-\begin{figure}[H]
-\begin{center}
-\includegraphics[width=\txDiagramScale\linewidth]{\subfix{../images/tx-diagram/C-attach-resolution-claim.pdf}}
-\end{center}
-\caption[Attach resolution claim]{Attach an optimistic resolution claim to a settlement utxo.}
-\label{fig:tx-attach-resolution-claim}
-\end{figure}
-
-Attach a claim that all user events in a settlement utxo have been resolved, via a transaction that (\cref{fig:tx-attach-resolution-claim}):
-\begin{enumerate}
-  \item Spends a settlement utxo without a resolution claim and updates its datum to attach a resolution claim. The claim must indicate the operator attaching the claim and the future time when the claim will mature (must be set according to \code{maturity\_duration} param).
-  \item Spends the operator's node (must be active) and updates its datum's bond unlock time to the resolution claim's maturity time.
-  \item Attaches the operator's signature to the transaction.
-  \item References the scheduler to demonstrate that the current shift is assigned to the operator attaching the resolution claim.
-\end{enumerate}
-
-Correctness is jointly enforced by these script redeemers:
-\begin{itemize}
-  \item Attach Resolution Claim of the settlement spending validator (\cref{h:settlement-spending-validator}).
-  \item Update Bond Hold New Settlement of the active operators spending validator (\cref{h:active-operators-spending-validator}).
-\end{itemize}
-
-\begin{figure}[H]
-\begin{center}
-\includegraphics[width=\txDiagramScale\linewidth]{\subfix{../images/tx-diagram/D-disprove-resolution-claim.pdf}}
-\end{center}
-\caption[Disprove resolution claim]{Disprove an optimistic resolution claim of a settlement utxo.}
-\label{fig:tx-disprove-resolution-claim}
-\end{figure}
-
-Disprove a settlement utxo's resolution claim via a transaction that (\cref{fig:tx-disprove-resolution-claim}):
-\begin{enumerate}
-  \item Spends a settlement utxo with a resolution claim and updates it to remove the resolution claim.
-  \item Removes the resolution claim's operator node from the active operators or retired operators list (depending on where the operator's node resides).
-  \item Slashes the dishonest operator's ADA bond, sending part of it (\code{fraud\_prover\_reward} param) to the transaction's submitter and paying the rest (\code{slashing\_penalty}) as transaction fees.
-  \item References an L1 user event as a counter-example to the resolution claim---the event is included in the settlement utxo but has not yet been resolved.
-\end{enumerate}
-
-Correctness is jointly enforced by these script redeemers:
-\begin{itemize}
-  \item Disprove Resolution Claim of the settlement spending validator (\cref{h:settlement-spending-validator}).
-  \item Remove Operator Bad Settlement of the active operators or retired operators minting policy (\cref{h:active-operators-minting-policy}, \cref{h:retired-operators-minting-policy}).
-\end{itemize}
-
-\begin{figure}[H]
-\begin{center}
-\includegraphics[width=\txDiagramScale\linewidth]{\subfix{../images/tx-diagram/E-resolve-settlement-utxo.pdf}}
-\end{center}
-\caption[Resolve settlement utxo]{Resolve a settlement utxo after its resolution claim matures.}
-\label{fig:tx-resolve-settlement-utxo}
-\end{figure}
-
-Resolve a settlement utxo via a transaction that (\cref{fig:tx-resolve-settlement-utxo}):
-\begin{enumerate}
-  \item Spends a settlement utxo that contains a resolution claim with a maturity time preceding the transaction's time-validity lower bound.
-  \item Burns the settlement NFT.
-\end{enumerate}
-
-Correctness is jointly enforced by the Resolve redeemer of the settlement spending script (\cref{h:settlement-spending-validator}), and Remove redeemer of the settlement minting policy (\cref{h:settlement-minting-policy}).
+Correctness is jointly enforced by the Merge to Confirmed State redeemer of the state queue minting policy (\cref{h:state-queue-minting-policy}), its merge yield observer, and (when \code{header.total\_fees > 0}) the \code{fee\_accounts} validator.
 
 \section{User events}%
 \label{h:midgard-l1-tx-user-events}%
@@ -395,7 +336,7 @@ Correctness is jointly enforced by these script redeemers:
 \label{fig:tx-withdrawal-order}
 \end{figure}
 
-Create a new withdrawal order for Midgard via a transaction that (\cref{fig:tx-transaction-order}):
+Create a new withdrawal order for Midgard via a transaction that (\cref{fig:tx-withdrawal-order}):
 \begin{enumerate}
   \item Spends a nonce input to uniquely parametrize the withdrawal order.
   \item Produces a withdrawal order utxo indicating the L2 utxo to be withdrawn.
@@ -404,7 +345,7 @@ Create a new withdrawal order for Midgard via a transaction that (\cref{fig:tx-t
 
 Correctness is jointly enforced by these script redeemers:
 \begin{itemize}
-  \item Authenticate Withdrawal Order of the withdrawal order minting policy (\cref{h:transaction-order-minting-policy}).
+  \item Authenticate Withdrawal Order of the withdrawal order minting policy (\cref{h:withdrawal-order-minting-policy}).
   \item Register Staking Credential of the witness staking script (\cref{h:witness-staking-script}).
 \end{itemize}
 
@@ -420,7 +361,7 @@ Conclude a confirmed transaction order via a transaction that (\cref{fig:tx-conc
 \begin{enumerate}
   \item Spends a transaction order and burns its NFT.
   \item De-registers the staking credential witnessing the transaction order.
-  \item References a settlement utxo that includes the transaction order to prove that it has been confirmed with arbitrary validity.
+  \item References the canonical \code{ConfirmedState} root utxo and supplies an \code{EventBlockProof} opening \code{forced\_transactions\_root} in \code{ConfirmedState.mmr\_root}, plus a counted-MPF membership proof confirming the transaction order with its recorded validity.
 \end{enumerate}
 
 Correctness is jointly enforced by these script redeemers:
@@ -441,113 +382,47 @@ Correctness is jointly enforced by these script redeemers:
 \label{fig:tx-absorb-deposit}
 \end{figure}
 
-Absorb a confirmed deposit into Midgard reserves via a transaction that (\cref{fig:tx-absorb-deposit}):
+Absorb 1..N confirmed deposits across arbitrary sorted segments into Midgard reserves via a single atomic transaction (\cref{fig:tx-absorb-deposit}):
 \begin{enumerate}
-  \item Spends a deposit and burns its deposit NFT.
-  \item De-registers the staking credential witnessing the deposit.
-  \item References a settlement utxo that includes the deposit to prove that it has been confirmed.
+  \item Spends the deposit order utxo(s) and their segment predecessor(s), burning the retired deposit NFTs and stitching predecessor links.
+  \item References the confirmed state-queue root node (proving \code{inclusion\_time <= confirmed\_end\_time} for every retired deposit, with zero per-deposit Merkle proofs).
+  \item Produces one consolidated datumless, scriptless output at \code{reserve\_addr} containing the exact sum of all retired deposits' net \code{original\_assets} (with any positive \code{structural\_lovelace} refunded to its recorded \code{structural\_refund\_key}).
 \end{enumerate}
 
 Correctness is jointly enforced by these script redeemers:
 \begin{itemize}
-  \item Transfer to Reserve of the deposit spending validator (\cref{h:deposit-spending-validator}).
-  \item Burn Deposit NFT of the deposit minting policy (\cref{h:deposit-minting-policy}).
-  \item Mint or Burn of the witness staking script (\cref{h:witness-staking-script}).
+  \item \code{AbsorbDeposits} of the deposit history retirement observer (\cref{h:deposit-spending-validator}).
+  \item \code{RetireOrders} of the deposit history observer (\cref{h:deposit-minting-policy}).
 \end{itemize}
 
-\begin{figure}[H]
-\begin{center}
-\includegraphics[width=\txDiagramScale\linewidth]{\subfix{../images/tx-diagram/K-init-payout-accumulator.pdf}}
-\end{center}
-\caption[Initialize payout accumulator]{Transform a confirmed withdrawal order into a payout accumulator.}
-\label{fig:tx-initialize-payout-accumulator}
-\end{figure}
-
-Transform a confirmed withdrawal into a payout accumulator via a transaction that (\cref{fig:tx-initialize-payout-accumulator}):
+\paragraph{Settle withdrawals (direct 1-tx payout and invalid refund).}
+Retire 1..N confirmed withdrawal orders across arbitrary sorted segments in a single atomic transaction:
 \begin{enumerate}
-  \item Spends the withdrawal order and burns its NFT.
-  \item Produces a payout accumulator with \code{l2\_value}, \code{l1\_address}, and \code{l1\_datum} datum fields matching those of the withdrawal order.
-  \item The payout accumulator's initial value, excluding the payout NFT, must not exceed \code{l2\_value} for any asset.
-  \item De-registers the staking credential witnessing the withdrawal order.
-  \item References a settlement utxo that includes the withdrawal (marked as valid) to prove that it has been confirmed.
+  \item Spends the withdrawal order utxo(s) and their segment predecessor(s), burning the retired withdrawal NFTs and stitching predecessor links.
+  \item References the confirmed state-queue root node (proving \code{inclusion\_time <= confirmed\_end\_time}) and supplies per-block \code{WithdrawalBlockWitness} MMR proofs into \code{ConfirmedState.mmr\_root} plus each withdrawal's MPF proof against that block's verified \code{phas\_root}.
+  \item For each valid withdrawal (\code{DirectPayout}), produces a beneficiary output paying exact \code{l2\_value} to \code{(l1\_address, l1\_datum)} with no reference script.
+  \item For each invalid withdrawal (\code{RefundInvalid}), produces a refund output paying exact \code{original\_assets} to \code{(refund\_address, refund\_datum)} with no reference script.
+  \item When total reserve deficit across valid items is non-zero, spends 1..K datumless, scriptless reserve utxos via \code{reserve\_observer} (\code{DirectWithdrawal}), returning all remaining reserve liquidity to datumless, scriptless reserve output(s) at \code{reserve\_addr}.
+  \item Pays transaction fees from non-reserve, non-order inputs.
 \end{enumerate}
 
 Correctness is jointly enforced by these script redeemers:
 \begin{itemize}
-  \item Initialize Payout of the withdrawal order spending validator (\cref{h:withdrawal-order-spending-validator}).
-  \item Burn Withdrawal NFT of the withdrawal order minting policy (\cref{h:withdrawal-order-minting-policy}).
-  \item Burn or Mint of the witness staking script (\cref{h:witness-staking-script}).
+  \item \code{SettleWithdrawals} of the withdrawal history retirement observer (\cref{h:withdrawal-order-spending-validator}).
+  \item \code{DirectWithdrawal} of \code{reserve\_observer} (\cref{h:reserve-withdrawal-validator}) and the withdraw-zero guard of \code{reserve.spend} (\cref{h:reserve-spending-validator}) whenever total deficit is non-zero.
 \end{itemize}
 
-\begin{figure}[H]
-\begin{center}
-\includegraphics[width=\txDiagramScale\linewidth]{\subfix{../images/tx-diagram/L-refund-invalid-withdrawal.pdf}}
-\end{center}
-\caption[Refund invalid withdrawal]{Send back the min ADA in a confirmed invalid withdrawal order utxo to the refund address.}
-\label{fig:tx-refund-invalid-withdrawal}
-\end{figure}
-
-Refund a confirmed invalid withdrawal to its refund address (\cref{fig:tx-refund-invalid-withdrawal}):
+\paragraph{Consolidate reserve.}
+Permissionlessly compact fragmented reserve utxos ($1 \le M < N$) or split an over-packed multi-asset reserve utxo ($N = 1 \to M = 2$ when \code{Value} CBOR $> 2{,}400$ bytes):
 \begin{enumerate}
-  \item Spends the withdrawal order and burns its NFT.
-  \item Reproduces the utxo at \code{refund\_address}, with \code{refund\_datum} attached to it.
-  \item De-registers the staking credential witnessing the withdrawal order.
-  \item References a settlement utxo that includes the withdrawal (marked as invalid) to prove that it has been confirmed.
+  \item Spends $N$ datumless, scriptless reserve utxos from \code{reserve\_addr} and produces $M$ datumless, scriptless reserve outputs at \code{reserve\_addr} with \code{reserve\_out >= reserve\_in} per asset.
+  \item Mints or burns zero tokens and pays transaction fees from non-reserve inputs.
 \end{enumerate}
 
-Correctness is jointly enforced by these script redeemers:
-\begin{itemize}
-  \item Refund of the withdrawal order spending validator (\cref{h:withdrawal-order-spending-validator}).
-  \item Burn Withdrawal NFT of the withdrawal order minting policy (\cref{h:withdrawal-order-minting-policy}).
-  \item Burn or Mint of the witness staking script (\cref{h:witness-staking-script}).
-\end{itemize}
+Correctness is jointly enforced by \code{ConsolidateReserve} of \code{reserve\_observer} (\cref{h:reserve-withdrawal-validator}) and \code{reserve.spend} (\cref{h:reserve-spending-validator}).
 
-\begin{figure}[H]
-\begin{center}
-\includegraphics[width=\txDiagramScale\linewidth]{\subfix{../images/tx-diagram/M-collect-reserve-funds.pdf}}
-\end{center}
-\caption[Collect reserve funds]{Collect funds from Midgard reserves into a payout accumulator.}
-\label{fig:tx-collect-reserve-funds}
-\end{figure}
-
-Collect funds from Midgard reserves into a payout accumulator via a transaction that (\cref{fig:tx-collect-reserve-funds}):
-\begin{enumerate}
-  \item Spends a payout accumulator.
-  \item Spends a reserve utxo.
-  \item Produces a payout accumulator output at \code{payout\_addr} with the same payout NFT and exact same payout datum.
-  \item The payout output combines the payout input value, excluding the payout NFT, with the portion of the reserve input needed to approach the payout datum's \code{l2\_value}, without exceeding it for any asset.
-  \item Produces a datumless reserve utxo with no reference script if needed to hold the exact remainder of the reserve input.
-  \item Pays transaction fees from non-reserve, non-payout inputs.
-\end{enumerate}
-
-Correctness is jointly enforced by these script redeemers:
-\begin{itemize}
-  \item Collect Reserve Funds of the payout accumulator spending validator (\cref{h:payout-spending-validator})
-  \item The sole redeemer of the reserve spending validator (\cref{h:reserve-spending-validator}).
-\end{itemize}
-
-\begin{figure}[H]
-\begin{center}
-\includegraphics[width=\txDiagramScale\linewidth]{\subfix{../images/tx-diagram/N-complete-payout.pdf}}
-\end{center}
-\caption[Conclude payout]{Conclude a payout from Midgard.}
-\label{fig:tx-conclude-payout}
-\end{figure}
-
-Conclude a payout from Midgard via a transaction that (\cref{fig:tx-conclude-payout}):
-\begin{enumerate}
-  \item Spends a payout accumulator with funds exactly matching the amount defined in its \code{l2\_value} datum field, excluding the payout NFT.
-  \item Produces an output at the address and datum defined by the payout accumulator's \code{l1\_address} and \code{l1\_datum} datum fields.
-  \item The produced output's value exactly matches the payout accumulator's \code{l2\_value}.
-  \item Burns the payout NFT and produces no continuing payout accumulator for the same payout.
-  \item Pays transaction fees from non-reserve, non-payout inputs.
-\end{enumerate}
-
-Correctness is jointly enforced by these script redeemers:
-\begin{itemize}
-  \item Complete Payout of the payout accumulator spending validator (\cref{h:payout-spending-validator}).
-  \item Burn of the payout accumulator minting policy (\cref{h:payout-minting-policy}).
-\end{itemize}
+\paragraph{Claim operator L2 fees and close empty fee account.}
+An operator sweeps 100\% of their accrued L2 transaction fees (\code{accrued\_lovelace > 0}) from L1 \code{reserve\_addr} via \code{reserve\_observer / ClaimL2Fees} paired with \code{fee\_accounts.spend / ClaimFees} (operator-signed, zero minting, preserving 100\% of native tokens, resetting \code{accrued\_lovelace -> 0}), and may subsequently burn their zero-balance fee-account node NFT via \code{fee\_accounts.mint / CloseEmptyAccount} to reclaim its min-ADA.
 
 \section{Fraud proofs}%
 \label{h:midgard-l1-tx-fraud-proofs}%
@@ -584,7 +459,7 @@ Cancel the verification of a fraud proof via a transaction that (\cref{fig:tx-fr
   \item Refunds the ADA from the computation thread utxo to the fraud prover.
 \end{enumerate}
 
-Correctness is enforced by the BurnForCancellation redeemer of the fraud proof minting policy (\cref{h:fraud-proof-computation-threads-minting-policy}).
+Correctness is enforced by the BurnForCancellation redeemer of the computation thread minting policy (\cref{h:fraud-proof-computation-threads-minting-policy}).
 
 \begin{figure}[H]
 \begin{center}
@@ -599,13 +474,13 @@ Perform a single verification step of a fraud proof via a transaction that (\cre
   \item Spends a single fraud proof computation thread utxo, performing the verification step defined in the utxo's spending validator.
   \item Reproduces the fraud proof computation thread utxo as a continuing output sent to the next step's spending validator address (or potentially its own for recursive steps).
   \item If required by the verification step, references the allegedly fraudulent state queue node.
-  \item If required by the verification step, withdraws ADA from a designated account that triggers Midgard's Merkle proof helper script.
+  \item If required by the verification step, includes a zero-valued withdrawal under the designated helper credential to execute the required proof helper.
 \end{enumerate}
 
 Correctness is jointly enforced by these script redeemers:
 \begin{itemize}
   \item Continue of the fraud proof's spending validator (\cref{h:fraud-proof-computation-threads-spending-validators}).
-  \item (If needed) Merkle Inclusion/Exclusion Proof of the helper script staking validator (see the Aiken Merkle Patricia Forestry repository on Github).
+  \item (If needed) The inclusion, exclusion, or other proof helper selected by the step and authenticated against the deployed helper script hash.
 \end{itemize}
 
 \begin{figure}[H]
@@ -617,19 +492,19 @@ Correctness is jointly enforced by these script redeemers:
 \end{figure}
 
 
-Perform the final verification step of a fraud proof via a transaction that (\cref{fig:tx-fraud-proof-step}):
+Perform the final verification step of a fraud proof via a transaction that (\cref{fig:tx-fraud-proof-conclude}):
 \begin{enumerate}
   \item Spends a single fraud proof computation thread utxo, performing the verification step defined in the utxo's spending validator.
   \item Burns the computation thread token and mints the corresponding fraud proof token.
   \item If required by the verification step, references the allegedly fraudulent state queue node.
-  \item If required by the verification step, withdraws ADA from a designated account that triggers Midgard's Merkle proof helper script.
+  \item If required by the verification step, includes a zero-valued withdrawal under the designated helper credential to execute the required proof helper.
 \end{enumerate}
 
 Correctness is jointly enforced by these script redeemers:
 \begin{itemize}
   \item Mint of the fraud proof minting policy (\cref{h:fraud-proof-tokens-minting-policy}).
   \item Conclude of the fraud proof's spending validator (\cref{h:fraud-proof-computation-threads-spending-validators}).
-  \item (If needed) Merkle Inclusion/Exclusion Proof of the helper script staking validator (see the Aiken Merkle Patricia Forestry repository on Github).
+  \item (If needed) The inclusion, exclusion, or other proof helper selected by the step and authenticated against the deployed helper script hash.
 \end{itemize}
 
 \end{document}

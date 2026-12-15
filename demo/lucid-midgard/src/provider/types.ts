@@ -2,9 +2,12 @@ import type {
   ScriptLanguageName,
   ScriptLanguageTag,
 } from "@al-ft/midgard-core/codec";
+import type { MidgardConsensusProfile } from "@al-ft/midgard-core/consensus-profile";
+import type { EventBlockProof } from "@al-ft/midgard-core/mmr";
 
 import type {
   Address,
+  MidgardHeadLevel,
   MidgardProtocolParameters,
   MidgardUtxo,
   OutRef,
@@ -18,8 +21,7 @@ export type ProtocolScriptLanguage = {
   readonly tag: ScriptLanguageTag;
 };
 
-export type MidgardProtocolInfo = {
-  readonly apiVersion: number;
+type MidgardProtocolInfoCommon = {
   readonly network: string;
   readonly midgardNativeTxVersion: number;
   readonly currentSlot: bigint;
@@ -37,16 +39,79 @@ export type MidgardProtocolInfo = {
   };
 };
 
-export type ProviderDiagnostics = {
-  readonly endpoint: string;
-  readonly protocolInfoSource: "node" | "fallback" | "unknown";
-  readonly protocolInfoFallbackReason?: string;
+export type MidgardProtocolInfo = MidgardProtocolInfoCommon & {
+  readonly apiVersion: 1;
+  readonly consensusProfile: MidgardConsensusProfile;
+  /** The deployment's hub-oracle policy id, 56 lowercase hex characters. */
+  readonly hubOraclePolicyId?: string;
 };
 
-export type ProtocolInfoFallback = {
-  readonly protocolInfo: MidgardProtocolInfo;
-  readonly reason: string;
+export type ProviderDiagnostics = {
+  readonly endpoint: string;
+  readonly protocolInfoSource: "node" | "offline" | "unknown";
 };
+
+/** The ex-units one redeemer's script spends, by redeemer pointer. */
+export type MidgardRedeemerBudget = {
+  readonly tag: number;
+  readonly index: bigint;
+  readonly memory: bigint;
+  readonly steps: bigint;
+};
+
+export type MidgardBlocksQueryOptions = {
+  readonly limit?: number;
+  readonly cursor?: string;
+};
+
+export type MidgardBlockSummary = Readonly<Record<string, unknown>>;
+
+export type MidgardBlocksPage = {
+  readonly blocks: readonly MidgardBlockSummary[];
+  readonly nextCursor: string | null;
+};
+
+export type MidgardEvaluateTxOptions = Readonly<{
+  /** Extra UTxOs overlaid onto the node's ledger state (Ogmios pattern for intra-block chaining). */
+  additionalUtxos?: readonly MidgardUtxo[];
+  /** Explicit head finality level to evaluate against (`landed`, `safe`, `merged`, `final`). */
+  head?: MidgardHeadLevel;
+}>;
+
+export type MidgardEventMembershipProof = Readonly<{
+  phasRoot: string;
+  count: bigint;
+  proofCbor: string;
+}>;
+
+export type MidgardEventBlockProof = EventBlockProof;
+
+export type MidgardWithdrawalStatus = Readonly<{
+  eventId: string;
+  status: "awaiting" | "projected" | "settled" | "refunded";
+  cardanoTxHash: string | null;
+  inclusionTime: string | null;
+  retiredReason: "settled" | "refunded" | null;
+  headerHash: string | null;
+  withdrawalsRoot: string | null;
+  headLevel?: MidgardHeadLevel;
+  withdrawalInfoCbor: string | null;
+  validity: string | null;
+  validityCbor: string | null;
+  membership: MidgardEventMembershipProof | null;
+  mmrProof: MidgardEventBlockProof | null;
+}>;
+
+export type MidgardDepositStatus = Readonly<{
+  eventId: string;
+  eventInfo: string | null;
+  status: "awaiting" | "projected" | "consumed";
+  cardanoTxHash: string | null;
+  inclusionTime: string | null;
+  projectedHeaderHash: string | null;
+  depositsRoot: string | null;
+  headLevel?: MidgardHeadLevel;
+}>;
 
 export type MidgardProvider = {
   getUtxos(address: Address): Promise<readonly MidgardUtxo[]>;
@@ -58,8 +123,27 @@ export type MidgardProvider = {
   getProtocolInfo(): Promise<MidgardProtocolInfo>;
   getProtocolParameters(): Promise<MidgardProtocolParameters>;
   getCurrentSlot(): Promise<bigint>;
+  blocks?(options?: MidgardBlocksQueryOptions): Promise<MidgardBlocksPage>;
+  getBridgedPolicies?(
+    l2PolicyIds: readonly string[],
+  ): Promise<Readonly<Record<string, string>>>;
   submitTx(txCanonicalCborHex: string): Promise<SubmitTxResult>;
+  /**
+   * The ex-units each Plutus redeemer of a draft transaction spends, as the
+   * node's Phase B charges them. The draft's declared ex-units are ignored.
+   */
+  evaluateTx?(
+    txCanonicalCborHex: string,
+    options?: MidgardEvaluateTxOptions,
+  ): Promise<readonly MidgardRedeemerBudget[]>;
   getTxStatus(txId: TxHash): Promise<TxStatus>;
+  getTxStatuses?(txIds: readonly TxHash[]): Promise<readonly TxStatus[]>;
+  getWithdrawalStatus?(
+    eventIdHex: string,
+  ): Promise<MidgardWithdrawalStatus | undefined>;
+  getDepositStatus?(
+    eventIdHex: string,
+  ): Promise<MidgardDepositStatus | undefined>;
   diagnostics(): ProviderDiagnostics;
 };
 
@@ -70,6 +154,7 @@ export type MidgardFetch = (
 
 export type MidgardNodeProviderOptions = {
   readonly endpoint: string;
+  /** Optional dedicated submit endpoint (e.g. direct `mg-sequencer` URL); defaults to `endpoint`. */
+  readonly submitEndpoint?: string;
   readonly fetch?: MidgardFetch;
-  readonly protocolInfoFallback?: ProtocolInfoFallback;
 };

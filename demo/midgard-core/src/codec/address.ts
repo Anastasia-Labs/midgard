@@ -3,10 +3,10 @@ import { MidgardTxCodecError, MidgardTxCodecErrorCodes } from "./errors.js";
 // Midgard uses the otherwise-reserved Shelley network-nibble bit 3 for output
 // protection while preserving the Cardano Shelley address-family high nibble.
 export const MIDGARD_PROTECTED_ADDRESS_HEADER_MASK = 0x08;
-export const MIDGARD_ADDRESS_MAINNET_HRP = "addr";
-export const MIDGARD_ADDRESS_TESTNET_HRP = "addr_test";
-export const MIDGARD_ADDRESS_MAINNET_NETWORK_ID = 1;
-export const MIDGARD_ADDRESS_TESTNET_NETWORK_ID = 0;
+const MIDGARD_ADDRESS_MAINNET_HRP = "addr";
+const MIDGARD_ADDRESS_TESTNET_HRP = "addr_test";
+const MIDGARD_ADDRESS_MAINNET_NETWORK_ID = 1;
+const MIDGARD_ADDRESS_TESTNET_NETWORK_ID = 0;
 
 const BECH32_ALPHABET = "qpzry9x8gf2tvdw0s3jn54khce6mua7l";
 const BECH32_ALPHABET_LOOKUP = new Map(
@@ -15,7 +15,7 @@ const BECH32_ALPHABET_LOOKUP = new Map(
 
 export type MidgardAddress = Buffer;
 
-export type MidgardCredentialKind = "PubKey" | "Script";
+type MidgardCredentialKind = "PubKey" | "Script";
 
 export type MidgardCredential = {
   readonly kind: MidgardCredentialKind;
@@ -53,7 +53,12 @@ const validateNetworkForHrp = (hrp: string, networkId: number): void => {
   fail("Unsupported Midgard address HRP", hrp);
 };
 
-const validateHrpForNetwork = (networkId: number): string => {
+/** Check that an address can be written as ledger text and return its Bech32 prefix.
+ * Raw address decoding also permits foreign networks for fraud proofs. */
+export const validateMidgardAddressTextNetwork = (
+  address: Uint8Array,
+): string => {
+  const { networkId } = decodeMidgardAddressBytes(address);
   if (networkId === MIDGARD_ADDRESS_MAINNET_NETWORK_ID) {
     return MIDGARD_ADDRESS_MAINNET_HRP;
   }
@@ -173,9 +178,8 @@ const bech32Decode = (
 };
 
 export const decodeMidgardAddressBytes = (
-  address: Uint8Array,
+  bytes: Uint8Array,
 ): DecodedMidgardAddress => {
-  const bytes = Buffer.from(address);
   if (bytes.length !== 57 && bytes.length !== 29) {
     fail(
       "Midgard address must be a base or enterprise Shelley payment address",
@@ -188,10 +192,6 @@ export const decodeMidgardAddressBytes = (
   const unprotectedHeader = header & ~MIDGARD_PROTECTED_ADDRESS_HEADER_MASK;
   const addressType = unprotectedHeader >> 4;
   const networkId = unprotectedHeader & 0x0f;
-
-  if (networkId !== 0 && networkId !== 1) {
-    fail("Unsupported Midgard address network id", networkId.toString());
-  }
 
   const isBase = addressType <= 3;
   const isEnterprise = addressType === 6 || addressType === 7;
@@ -258,22 +258,14 @@ export const midgardAddressFromText = (text: string): Buffer => {
   return decoded.payload;
 };
 
-export const encodeMidgardAddressText = (address: Uint8Array): string => {
-  const decoded = decodeMidgardAddressBytes(address);
-  return bech32Encode(validateHrpForNetwork(decoded.networkId), address);
-};
+export const encodeMidgardAddressText = (address: Uint8Array): string =>
+  bech32Encode(validateMidgardAddressTextNetwork(address), address);
 
 export const decodeMidgardAddressText = (text: string): DecodedMidgardAddress =>
   decodeMidgardAddressBytes(midgardAddressFromText(text));
 
 export const isProtectedMidgardAddress = (address: Uint8Array): boolean =>
   decodeMidgardAddressBytes(address).protected;
-
-export const unprotectMidgardAddress = (address: Uint8Array): Buffer => {
-  const bytes = encodeMidgardAddressBytes(address);
-  bytes[0] &= ~MIDGARD_PROTECTED_ADDRESS_HEADER_MASK;
-  return bytes;
-};
 
 export const protectMidgardAddress = (address: Uint8Array): Buffer => {
   const bytes = encodeMidgardAddressBytes(address);

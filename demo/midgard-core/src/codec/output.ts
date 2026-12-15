@@ -1,6 +1,9 @@
-import { encodeMidgardAddressBytes, type MidgardAddress } from "./address.js";
 import {
-  assertCanonicalCborRoundTrip,
+  decodeMidgardAddressBytes,
+  encodeMidgardAddressBytes,
+  type MidgardAddress,
+} from "./address.js";
+import {
   encodeCborBytes,
   encodeCborMapRaw,
   encodeCborUnsigned,
@@ -16,7 +19,7 @@ import {
 } from "./datum.js";
 import { MidgardTxCodecError, MidgardTxCodecErrorCodes } from "./errors.js";
 import {
-  decodeMidgardValue,
+  decodeMidgardValueAt,
   encodeMidgardValue,
   type MidgardValue,
 } from "./value.js";
@@ -45,7 +48,7 @@ const fail = (message: string, detail?: string): never => {
   );
 };
 
-const readRawValue = (
+const readRawItem = (
   bytes: Uint8Array,
   offset: number,
 ): { readonly raw: Buffer; readonly nextOffset: number } => {
@@ -97,13 +100,14 @@ export const decodeMidgardTxOutput = (bytes: Uint8Array): MidgardTxOutput => {
       case 0n: {
         const decodedAddress = readCborBytes(bytes, cursor, "output.address");
         cursor = decodedAddress.nextOffset;
-        address = encodeMidgardAddressBytes(decodedAddress.value);
+        decodeMidgardAddressBytes(decodedAddress.value);
+        address = decodedAddress.value;
         break;
       }
       case 1n: {
-        const raw = readRawValue(bytes, cursor);
-        cursor = raw.nextOffset;
-        value = decodeMidgardValue(raw.raw);
+        const decodedValue = decodeMidgardValueAt(bytes, cursor);
+        cursor = decodedValue.nextOffset;
+        value = decodedValue.value;
         break;
       }
       case 2n: {
@@ -113,7 +117,7 @@ export const decodeMidgardTxOutput = (bytes: Uint8Array): MidgardTxOutput => {
         break;
       }
       case 3n: {
-        const raw = readRawValue(bytes, cursor);
+        const raw = readRawItem(bytes, cursor);
         cursor = raw.nextOffset;
         scriptRef = decodeMidgardVersionedScript(raw.raw);
         break;
@@ -143,17 +147,10 @@ export const decodeMidgardTxOutput = (bytes: Uint8Array): MidgardTxOutput => {
     );
   }
 
-  const output: MidgardTxOutput = {
+  return {
     address,
     value,
     ...(datum === undefined ? {} : { datum }),
     ...(scriptRef === undefined ? {} : { script_ref: scriptRef }),
   };
-  assertCanonicalCborRoundTrip(
-    bytes,
-    output,
-    encodeMidgardTxOutput,
-    "Midgard output CBOR is not canonical",
-  );
-  return output;
 };

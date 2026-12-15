@@ -1,68 +1,35 @@
-import { outRefLabel } from "@al-ft/midgard-core/out-ref";
-import { Data, type UTxO } from "@lucid-evolution/lucid";
+import type {
+  EventHistoryBatchAction,
+  EventHistoryRemovalSegment,
+} from "../user-events/history.js";
 
-import * as SDK from "@/reserve-payout/primitives.js";
-
-export type AbsorbDepositLayout = {
-  readonly depositInputIndex: bigint;
-  readonly reserveOutputIndex: bigint;
+export type AbsorbDepositsBatchLayout = {
   readonly hubRefInputIndex: bigint;
-  readonly settlementRefInputIndex: bigint;
+  readonly confirmedRefInputIndex: bigint;
+  readonly consolidatedReserveOutputIndex: bigint;
+  readonly segments: readonly EventHistoryRemovalSegment[];
+  readonly action: EventHistoryBatchAction;
   readonly burnRedeemerIndex: bigint;
-  readonly witnessUnregistrationRedeemerIndex: bigint;
-  readonly inclusionProofWithdrawalRedeemerIndex: bigint;
+  readonly retirementWithdrawalRedeemerIndex: bigint;
+  readonly listWithdrawalRedeemerIndex: bigint;
 };
 
-export type InitializePayoutLayout = {
-  readonly withdrawalInputIndex: bigint;
-  readonly payoutOutputIndex: bigint;
+export type SettleWithdrawalsBatchLayout = {
   readonly hubRefInputIndex: bigint;
-  readonly settlementRefInputIndex: bigint;
-  readonly withdrawalBurnRedeemerIndex: bigint;
-  readonly payoutMintRedeemerIndex: bigint;
-  readonly withdrawalSpendRedeemerIndex: bigint;
-  readonly witnessUnregistrationRedeemerIndex: bigint;
-  readonly inclusionProofWithdrawalRedeemerIndex: bigint;
-};
-
-export type AddReserveFundsLayout = {
-  readonly payoutInputIndex: bigint;
-  readonly reserveInputIndex: bigint;
-  readonly payoutOutputIndex: bigint;
-  readonly reserveChangeOutputIndex: bigint | null;
-  readonly payoutSpendRedeemerIndex: bigint;
-  readonly reserveSpendRedeemerIndex: bigint;
-  readonly hubRefInputIndex: bigint;
-};
-
-export type ConcludePayoutLayout = {
-  readonly payoutInputIndex: bigint;
-  readonly l1OutputIndex: bigint;
-  readonly payoutSpendRedeemerIndex: bigint;
+  readonly confirmedRefInputIndex: bigint;
+  readonly fundsOutputIndices: readonly bigint[];
+  readonly reserveOutputIndices: readonly bigint[];
+  readonly segments: readonly EventHistoryRemovalSegment[];
+  readonly action: EventHistoryBatchAction;
   readonly burnRedeemerIndex: bigint;
-  readonly hubRefInputIndex: bigint;
+  readonly retirementWithdrawalRedeemerIndex: bigint;
+  readonly listWithdrawalRedeemerIndex: bigint;
+  readonly reserveObserverWithdrawalRedeemerIndex: bigint | null;
 };
 
-export type RefundWithdrawalLayout = {
-  readonly withdrawalInputIndex: bigint;
-  readonly refundOutputIndex: bigint;
+export type ConsolidateReserveLayout = {
   readonly hubRefInputIndex: bigint;
-  readonly settlementRefInputIndex: bigint;
-  readonly burnRedeemerIndex: bigint;
-  readonly witnessUnregistrationRedeemerIndex: bigint;
-  readonly inclusionProofWithdrawalRedeemerIndex: bigint;
-};
-
-export const settlementDatumFromInput = (
-  settlementRefInput: UTxO,
-): SDK.SettlementDatum => {
-  if (settlementRefInput.datum == null) {
-    throw new Error(
-      `Settlement reference input ${outRefLabel(settlementRefInput)} has no inline datum`,
-    );
-  }
-  return Data.from(
-    settlementRefInput.datum,
-    SDK.SettlementDatum,
-  ) as SDK.SettlementDatum;
+  readonly reserveInputIndices: readonly bigint[];
+  readonly reserveOutputIndices: readonly bigint[];
+  readonly reserveObserverWithdrawalRedeemerIndex: bigint;
 };

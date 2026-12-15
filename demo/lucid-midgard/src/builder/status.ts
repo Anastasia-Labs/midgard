@@ -5,19 +5,9 @@ import {
   ProviderPayloadError,
 } from "../core/errors.js";
 import { normalizeTxHash } from "../core/out-ref.js";
-import type {
-  MidgardProtocolParameters,
-  SubmitTxResult,
-  TxStatus,
-} from "../core/types.js";
+import type { SubmitTxResult, TxStatus } from "../core/types.js";
 import { isSubmitAdmissionStatus } from "../core/types.js";
 import type { MidgardProvider } from "../provider.js";
-import { validateProtocolInfo } from "./context.js";
-
-type SubmitContext = {
-  readonly provider?: MidgardProvider;
-  readonly maxSubmitTxCborBytes?: number;
-};
 
 const DEFAULT_AWAIT_TX_STATUSES: readonly TxStatusKind[] = [
   "accepted",
@@ -30,7 +20,6 @@ const TX_STATUS_KINDS: ReadonlySet<string> = new Set([
   "accepted",
   "committed",
   "pending_commit",
-  "awaiting_local_recovery",
   "not_found",
   "rejected",
 ]);
@@ -64,53 +53,6 @@ const positiveSafeInteger = (
     );
   }
   return value;
-};
-
-export const assertSubmitSizeWithinLimit = (
-  txBytes: Uint8Array,
-  maxSubmitTxCborBytes: number | undefined,
-): void => {
-  if (maxSubmitTxCborBytes === undefined) {
-    return;
-  }
-  if (
-    !Number.isSafeInteger(maxSubmitTxCborBytes) ||
-    maxSubmitTxCborBytes <= 0
-  ) {
-    throw new ProviderPayloadError(
-      "/protocol-info",
-      "maxSubmitTxCborBytes must be a positive safe integer",
-    );
-  }
-  if (txBytes.length > maxSubmitTxCborBytes) {
-    throw new ProviderPayloadError(
-      "/submit",
-      "Midgard native transaction exceeds provider submit size limit",
-      `size=${txBytes.length.toString()} max=${maxSubmitTxCborBytes.toString()}`,
-    );
-  }
-};
-
-export const resolveSubmitSizeLimit = async ({
-  provider,
-  providerParams,
-  context,
-}: {
-  readonly provider: MidgardProvider;
-  readonly providerParams: MidgardProtocolParameters;
-  readonly context: SubmitContext | undefined;
-}): Promise<number | undefined> => {
-  if (providerParams.maxSubmitTxCborBytes !== undefined) {
-    return providerParams.maxSubmitTxCborBytes;
-  }
-  if (
-    context?.provider === provider &&
-    context.maxSubmitTxCborBytes !== undefined
-  ) {
-    return context.maxSubmitTxCborBytes;
-  }
-  return validateProtocolInfo(await provider.getProtocolInfo()).submissionLimits
-    .maxSubmitTxCborBytes;
 };
 
 export const assertTxStatusMatches = (
@@ -186,7 +128,7 @@ export const assertSubmitAdmissionMatches = (
   if (typeof raw.status !== "string" || !isSubmitAdmissionStatus(raw.status)) {
     throw new ProviderPayloadError(
       "/submit",
-      "Submit response status is not a supported durable admission status",
+      "Submit response status is not a supported admission status",
       String(raw.status),
     );
   }
@@ -278,6 +220,8 @@ const waitForPollInterval = (
 ): Promise<void> =>
   new Promise((resolve, reject) => {
     throwIfPollingAborted(signal);
+    // Assigned after the abort callback is defined so the callback can clear it.
+    // eslint-disable-next-line prefer-const
     let timeout: ReturnType<typeof setTimeout>;
     const onAbort = () => {
       clearTimeout(timeout);
@@ -299,7 +243,7 @@ const waitForPollInterval = (
 
 export const resolveProvider = (
   provider: MidgardProvider | undefined,
-  context: SubmitContext | undefined,
+  context: { readonly provider?: MidgardProvider } | undefined,
 ): MidgardProvider => {
   const resolved = provider ?? context?.provider;
   if (resolved === undefined) {

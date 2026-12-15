@@ -5,6 +5,8 @@ module Midgard.Constants (
   hubOracleAssetName,
   shiftDuration,
   registrationDuration,
+  blockMaturityDuration,
+  maxValidityRangeLength,
   operatorRequiredBond,
   operatorSlashingPenalty,
   refScriptStorage,
@@ -50,6 +52,14 @@ operatorRequiredBond = 0
 -- | Mimicking aiken. 30 milliseconds.
 registrationDuration :: NominalDiffTime
 registrationDuration = 0.030
+
+-- | Mimicking aiken testnet (`block_maturity_duration_v1`). 15 minutes.
+blockMaturityDuration :: NominalDiffTime
+blockMaturityDuration = 900
+
+-- | Mimicking aiken (`max_validity_range_length`). 8 minutes.
+maxValidityRangeLength :: NominalDiffTime
+maxValidityRangeLength = 480
 
 operatorSlashingPenalty :: C.Lovelace
 operatorSlashingPenalty = 3_000_000

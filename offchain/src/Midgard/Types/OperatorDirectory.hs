@@ -15,9 +15,8 @@ data SlashingReason
   = SlashOperatorForBadState
       { stateQueueRedeemerIndex :: Integer
       }
-  | SlashOperatorForBadSettlement
-      { settlementInputIndex :: Integer
-      , settlementRedeemerIndex :: Integer
+  | SlashOperatorForLostDefense
+      { receiptIndex :: Integer
       }
   deriving stock (Eq, Show, Generic)
   deriving anyclass (HasBlueprintDefinition)
@@ -25,7 +24,7 @@ data SlashingReason
 $( makeIsDataSchemaIndexed
      ''SlashingReason
      [ ('SlashOperatorForBadState, 0)
-     , ('SlashOperatorForBadSettlement, 1)
+     , ('SlashOperatorForLostDefense, 1)
      ]
  )
 

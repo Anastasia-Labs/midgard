@@ -1,0 +1,191 @@
+import {
+  computeMidgardNativeTxId,
+  type MidgardNativeTxFull,
+} from "@al-ft/midgard-core";
+import {
+  deriveMidgardForcedTxProofSource,
+  encodeMidgardForcedTxCanonical,
+  materializeMidgardForcedTxFromCanonical,
+} from "@al-ft/midgard-core/codec/forced";
+import {
+  EMPTY_MERKLE_TREE_ROOT,
+  EventKeySchema,
+  EventToStepValueSchema,
+  ForcedInclusionTxV1Schema,
+  hashBlockHeader,
+  OutputReference,
+  type RejectionReason,
+  ROOT_DOMAINS,
+  TransitionStepSchema,
+} from "@al-ft/midgard-sdk/core";
+import { decodeDaBlockView } from "@al-ft/midgard-sdk/da";
+import {
+  type DaBlock,
+  daBlockEnvelope,
+} from "@al-ft/midgard-sdk/test-support/da-block-bytes";
+import { buildCanonicalMidgardLedgerEntryOutputMaterial } from "@al-ft/midgard-validation/ledger-output-descriptor";
+import { Data } from "@lucid-evolution/lucid";
+import { Effect } from "effect";
+
+import {
+  buildCountedRoot,
+  keyValuePhasRootWithCount,
+} from "../../src/transition-trace/phas.js";
+import { reconstructDaPayload } from "../../src/transition-trace/reconstruct.reconstruct-da-payload.js";
+import {
+  h32,
+  makeHeader,
+  transitionTraceDaEntry,
+  transitionTraceOutRef,
+} from "./emulator/header-fixtures.js";
+import { recordFixtureLedger } from "./fixture-ledger.js";
+import {
+  outputReferenceCbor,
+  transitionTraceRawEntry,
+} from "./submit-init/transaction-material.js";
+
+// Forced block: one forced leaf, rejected for the typed reason or accepted
+// when the reason is null
+
+export const buildWidthForcedFixture = async ({
+  operatorVkey,
+  now,
+  nativeTx,
+  rejectionReason,
+}: {
+  readonly operatorVkey: string;
+  readonly now: number;
+  readonly nativeTx: MidgardNativeTxFull;
+  readonly rejectionReason: RejectionReason | null;
+}) => {
+  const txOrderId = transitionTraceOutRef("f1");
+  const eventKey = { ForcedTransactionEventKey: { tx_order_id: txOrderId } };
+  const finalUtxo = transitionTraceRawEntry(
+    outputReferenceCbor({ transactionId: h32("01"), outputIndex: 0n }).toString(
+      "hex",
+    ),
+    "a200581d70aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa018200a0",
+  );
+  const descriptor = buildCanonicalMidgardLedgerEntryOutputMaterial({
+    outRef: Buffer.from(finalUtxo[0], "hex"),
+    outputCbor: Buffer.from(finalUtxo[1], "hex"),
+  }).descriptorCbor;
+  const finalRoot = await keyValuePhasRootWithCount([
+    { key: Buffer.from(finalUtxo[0], "hex"), value: descriptor },
+  ]);
+  recordFixtureLedger(finalRoot.root, [finalUtxo]);
+  const source = deriveMidgardForcedTxProofSource(
+    materializeMidgardForcedTxFromCanonical(nativeTx),
+  );
+  const transaction = {
+    tx_id: computeMidgardNativeTxId(nativeTx).toString("hex"),
+    submitted_source: {
+      compact_cbor: source.compactCbor.toString("hex"),
+      witness_set_compact_cbor: source.witnessSetCompactCbor.toString("hex"),
+      field_preimage_lengths_cbor:
+        source.fieldPreimageLengthsCbor.toString("hex"),
+    },
+    verdict:
+      rejectionReason === null
+        ? ("ForcedTxValid" as const)
+        : { ForcedTxInvalid: { reason: rejectionReason } },
+  };
+  const forcedEntries = [
+    transitionTraceDaEntry({
+      key: txOrderId,
+      keySchema: OutputReference as never,
+      value: transaction,
+      valueSchema: ForcedInclusionTxV1Schema,
+    }),
+  ];
+  const transitionEntries = [
+    transitionTraceDaEntry({
+      key: 0n,
+      keySchema: Data.Integer() as never,
+      value: {
+        schema_version: 1n,
+        step_index: 0n,
+        event_key: eventKey,
+        phase: "ForcedTransaction",
+        pre_utxos_root: EMPTY_MERKLE_TREE_ROOT,
+        post_utxos_root: finalRoot.root,
+        pre_fees_collected: 0n,
+        post_fees_collected: 0n,
+      },
+      valueSchema: TransitionStepSchema,
+    }),
+  ];
+  const eventEntries = [
+    transitionTraceDaEntry({
+      key: eventKey,
+      keySchema: EventKeySchema,
+      value: { step_index: 0n, phase: "ForcedTransaction" },
+      valueSchema: EventToStepValueSchema,
+    }),
+  ];
+  const counted = async (
+    domain: Parameters<typeof buildCountedRoot>[0],
+    entries: readonly (readonly [string, string])[],
+  ) =>
+    await buildCountedRoot(
+      domain,
+      entries.map(([key, value]) => ({
+        key: Buffer.from(key, "hex"),
+        value: Buffer.from(value, "hex"),
+      })),
+    );
+  const [forcedRoot, transitionRoot, eventRoot] = await Promise.all([
+    counted(ROOT_DOMAINS.forcedTransactionsV1, forcedEntries),
+    counted(ROOT_DOMAINS.transitionTrace, transitionEntries),
+    counted(ROOT_DOMAINS.eventToStep, eventEntries),
+  ]);
+  const counts = {
+    withdrawalCount: 0n,
+    forcedTransactionCount: 1n,
+    l2TransactionCount: 0n,
+    depositCount: 0n,
+    totalEventCount: 1n,
+    transitionStepCount: 1n,
+    validationTraceCount: 1n,
+  };
+  const header = {
+    ...makeHeader(operatorVkey, now),
+    prevUtxosRoot: EMPTY_MERKLE_TREE_ROOT,
+    utxosRoot: finalRoot.root,
+    forcedTransactionsRoot: forcedRoot.root,
+    transitionTraceRoot: transitionRoot.root,
+    eventToStepRoot: eventRoot.root,
+    ...counts,
+    // The header pins the validation-trace pair to the empty tree.
+    validationTracesRoot: EMPTY_MERKLE_TREE_ROOT,
+    validationTraceCount: 0n,
+  };
+  const headerHash = await Effect.runPromise(hashBlockHeader(header));
+  const block: DaBlock = {
+    header,
+    forcedTransactions: forcedEntries.map(([key, value]) => ({
+      key,
+      value,
+      tx: encodeMidgardForcedTxCanonical(nativeTx).toString("hex"),
+    })),
+    transitionTrace: transitionEntries,
+    eventToStep: eventEntries,
+  };
+  const payloadEnvelopeCbor = await daBlockEnvelope(block);
+  return {
+    block,
+    header,
+    headerHash,
+    payloadEnvelopeCbor,
+    view: await decodeDaBlockView(payloadEnvelopeCbor),
+    reconstruction: await reconstructDaPayload({
+      payloadEnvelopeCbor,
+      expectedHeaderHash: headerHash,
+      committedHeader: header,
+    }),
+    eventKey,
+    nativeTx,
+    transaction,
+    rejectionReason,
+  };
+};

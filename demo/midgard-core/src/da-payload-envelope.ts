@@ -1,4 +1,4 @@
-import { sha256 } from "@noble/hashes/sha2.js";
+import { createHash } from "node:crypto";
 
 import {
   asArray,
@@ -11,49 +11,36 @@ import {
   compressDaPayloadZstd,
   decompressDaPayloadZstd,
 } from "./da-compression.js";
+import {
+  DA_PAYLOAD_ENVELOPE_VERSION,
+  DA_PAYLOAD_INNER_SCHEMA_VERSION,
+  DaPayloadContentEncoding,
+} from "./da-payload-envelope.constants.js";
 
-export const DA_PAYLOAD_ENVELOPE_V3_VERSION = 3 as const;
-export const DA_PAYLOAD_INNER_SCHEMA_VERSION = 2 as const;
+export {
+  DA_PAYLOAD_ENVELOPE_VERSION,
+  DA_PAYLOAD_INNER_SCHEMA_VERSION,
+  DaPayloadContentEncoding,
+} from "./da-payload-envelope.constants.js";
 
-export const DaPayloadContentEncoding = {
-  identity: 0,
-  zstd: 1,
-} as const;
-
-export type DaPayloadContentEncoding =
-  (typeof DaPayloadContentEncoding)[keyof typeof DaPayloadContentEncoding];
-
-export type DaPayloadEnvelopeV3 = {
-  readonly version: typeof DA_PAYLOAD_ENVELOPE_V3_VERSION;
+export type DaPayloadEnvelope = {
+  readonly version: typeof DA_PAYLOAD_ENVELOPE_VERSION;
   readonly contentEncoding: DaPayloadContentEncoding;
   readonly innerBytes: number;
   readonly innerSha256: Buffer;
   readonly body: Buffer;
 };
 
-export type DaPayloadEnvelopeMode = "identity" | "zstd";
-
-export type DaPayloadEnvelopeTimingStage =
-  | "envelope_parse"
-  | "envelope_decompress"
-  | "inner_hash";
-
-export type DaPayloadEnvelopeTimingOptions = {
-  readonly monotonicNow?: () => number;
-  readonly onStageTiming?: (
-    stage: DaPayloadEnvelopeTimingStage,
-    durationMs: number,
-  ) => void;
-};
+type DaPayloadEnvelopeMode = "identity" | "zstd";
 
 export type UnwrappedDaPayload = {
-  readonly schemaVersion: 2 | 3;
+  readonly schemaVersion: typeof DA_PAYLOAD_INNER_SCHEMA_VERSION;
   readonly innerBytes: Buffer;
   readonly storedBytes: Buffer;
   readonly contentEncoding: DaPayloadContentEncoding;
 };
 
-export type DaPayloadEnvelopeReasonCode =
+type DaPayloadEnvelopeReasonCode =
   | "payload_too_large"
   | "empty_payload"
   | "malformed_envelope"
@@ -101,39 +88,15 @@ const exactSafePositiveNumber = (value: unknown, fieldName: string): number => {
   return Number(parsed);
 };
 
-const hash = (bytes: Uint8Array): Buffer => Buffer.from(sha256(bytes));
+const hash = (bytes: Uint8Array): Buffer =>
+  createHash("sha256").update(bytes).digest();
 
 const asBufferView = (bytes: Uint8Array): Buffer =>
   Buffer.isBuffer(bytes)
     ? bytes
     : Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
 
-const readMonotonicNow = (
-  timing: DaPayloadEnvelopeTimingOptions,
-): number | undefined => {
-  try {
-    return (timing.monotonicNow ?? (() => performance.now()))();
-  } catch {
-    return undefined;
-  }
-};
-
-const recordTiming = (
-  timing: DaPayloadEnvelopeTimingOptions,
-  stage: DaPayloadEnvelopeTimingStage,
-  startedAt: number | undefined,
-): void => {
-  if (startedAt === undefined) return;
-  const completedAt = readMonotonicNow(timing);
-  if (completedAt === undefined) return;
-  try {
-    timing.onStageTiming?.(stage, completedAt - startedAt);
-  } catch {
-    // Observability must not change payload validation semantics.
-  }
-};
-
-const encodeValue = (envelope: DaPayloadEnvelopeV3): Buffer =>
+export const encodeDaPayloadEnvelope = (envelope: DaPayloadEnvelope): Buffer =>
   encodeCbor([
     BigInt(envelope.version),
     BigInt(envelope.contentEncoding),
@@ -142,107 +105,83 @@ const encodeValue = (envelope: DaPayloadEnvelopeV3): Buffer =>
     envelope.body,
   ]);
 
-export const encodeDaPayloadEnvelopeV3 = (
-  envelope: DaPayloadEnvelopeV3,
-): Buffer => encodeValue(envelope);
-
-export const decodeDaPayloadEnvelopeV3 = (
+export const decodeDaPayloadEnvelope = (
   bytes: Uint8Array,
-  timing: DaPayloadEnvelopeTimingOptions = {},
-): DaPayloadEnvelopeV3 => {
-  const startedAt = readMonotonicNow(timing);
+): DaPayloadEnvelope => {
+  let decoded: unknown;
   try {
-    let decoded: unknown;
-    try {
-      decoded = decodeSingleCbor(bytes);
-    } catch (cause) {
+    decoded = decodeSingleCbor(bytes);
+  } catch (cause) {
+    return fail("malformed_envelope", "failed to decode DA payload envelope", {
+      cause,
+    });
+  }
+  let fields: unknown[];
+  try {
+    fields = asArray(decoded, "DaPayloadEnvelopeV1");
+  } catch (cause) {
+    return fail("malformed_envelope", "DA payload envelope must be an array", {
+      cause,
+    });
+  }
+  if (fields.length !== 5) {
+    return fail(
+      "malformed_envelope",
+      `DA payload envelope must contain 5 fields, got ${fields.length.toString()}`,
+    );
+  }
+  try {
+    const version = Number(asBigInt(fields[0], "envelope.version"));
+    if (version !== DA_PAYLOAD_ENVELOPE_VERSION) {
       return fail(
-        "malformed_envelope",
-        "failed to decode DA payload envelope",
-        {
-          cause,
-        },
+        "wrong_envelope_version",
+        `expected DA payload envelope version 1, got ${version.toString()}`,
       );
     }
-    let fields: unknown[];
-    try {
-      fields = asArray(decoded, "DaPayloadEnvelopeV3");
-    } catch (cause) {
+    const contentEncoding = Number(
+      asBigInt(fields[1], "envelope.content_encoding"),
+    );
+    if (
+      contentEncoding !== DaPayloadContentEncoding.identity &&
+      contentEncoding !== DaPayloadContentEncoding.zstd
+    ) {
       return fail(
-        "malformed_envelope",
-        "DA payload envelope must be an array",
-        {
-          cause,
-        },
+        "unknown_content_encoding",
+        `unknown DA payload content encoding ${contentEncoding.toString()}`,
       );
     }
-    if (fields.length !== 5) {
+    const innerBytes = exactSafePositiveNumber(
+      fields[2],
+      "envelope.inner_bytes",
+    );
+    const innerSha256 = asBufferView(
+      asBytes(fields[3], "envelope.inner_sha256"),
+    );
+    if (innerSha256.length !== 32) {
       return fail(
         "malformed_envelope",
-        `DA payload envelope must contain 5 fields, got ${fields.length.toString()}`,
+        `envelope.inner_sha256 must be 32 bytes, got ${innerSha256.length.toString()}`,
       );
     }
-    let envelope: DaPayloadEnvelopeV3;
-    try {
-      const version = Number(asBigInt(fields[0], "envelope.version"));
-      if (version !== DA_PAYLOAD_ENVELOPE_V3_VERSION) {
-        return fail(
-          "wrong_envelope_version",
-          `expected DA payload envelope version 3, got ${version.toString()}`,
-        );
-      }
-      const contentEncoding = Number(
-        asBigInt(fields[1], "envelope.content_encoding"),
-      );
-      if (
-        contentEncoding !== DaPayloadContentEncoding.identity &&
-        contentEncoding !== DaPayloadContentEncoding.zstd
-      ) {
-        return fail(
-          "unknown_content_encoding",
-          `unknown DA payload content encoding ${contentEncoding.toString()}`,
-        );
-      }
-      const innerBytes = exactSafePositiveNumber(
-        fields[2],
-        "envelope.inner_bytes",
-      );
-      const innerSha256 = asBufferView(
-        asBytes(fields[3], "envelope.inner_sha256"),
-      );
-      if (innerSha256.length !== 32) {
-        return fail(
-          "malformed_envelope",
-          `envelope.inner_sha256 must be 32 bytes, got ${innerSha256.length.toString()}`,
-        );
-      }
-      const body = asBufferView(asBytes(fields[4], "envelope.body"));
-      envelope = {
-        version: DA_PAYLOAD_ENVELOPE_V3_VERSION,
-        contentEncoding,
-        innerBytes,
-        innerSha256,
-        body,
-      };
-    } catch (cause) {
-      if (cause instanceof DaPayloadEnvelopeError) {
-        throw cause;
-      }
-      return fail(
-        "malformed_envelope",
-        "DA payload envelope is not canonical",
-        {
-          cause,
-        },
-      );
+    const body = asBufferView(asBytes(fields[4], "envelope.body"));
+    return {
+      version: DA_PAYLOAD_ENVELOPE_VERSION,
+      contentEncoding,
+      innerBytes,
+      innerSha256,
+      body,
+    };
+  } catch (cause) {
+    if (cause instanceof DaPayloadEnvelopeError) {
+      throw cause;
     }
-    return envelope;
-  } finally {
-    recordTiming(timing, "envelope_parse", startedAt);
+    return fail("malformed_envelope", "DA payload envelope is not canonical", {
+      cause,
+    });
   }
 };
 
-export const wrapDaPayloadV3 = async (
+export const wrapDaPayload = async (
   innerBytes: Uint8Array,
   {
     mode,
@@ -252,7 +191,7 @@ export const wrapDaPayloadV3 = async (
     readonly zstdLevel?: number;
   },
 ): Promise<Buffer> => {
-  const inner = Buffer.from(innerBytes);
+  const inner = asBufferView(innerBytes);
   if (inner.length === 0) {
     return fail("empty_payload", "cannot wrap an empty DA payload");
   }
@@ -262,8 +201,8 @@ export const wrapDaPayloadV3 = async (
       : DaPayloadContentEncoding.zstd;
   const body =
     mode === "identity" ? inner : await compressDaPayloadZstd(inner, zstdLevel);
-  return encodeDaPayloadEnvelopeV3({
-    version: DA_PAYLOAD_ENVELOPE_V3_VERSION,
+  return encodeDaPayloadEnvelope({
+    version: DA_PAYLOAD_ENVELOPE_VERSION,
     contentEncoding,
     innerBytes: inner.length,
     innerSha256: hash(inner),
@@ -271,39 +210,20 @@ export const wrapDaPayloadV3 = async (
   });
 };
 
-const inferredSchemaVersion = (bytes: Uint8Array): 2 | 3 => {
-  try {
-    const decoded = decodeSingleCbor(bytes);
-    if (Array.isArray(decoded) && decoded.length === 5) {
-      const first = asBigInt(decoded[0], "payload.version");
-      if (first === BigInt(DA_PAYLOAD_ENVELOPE_V3_VERSION)) {
-        return 3;
-      }
-    }
-  } catch {
-    // Raw DaPayloadV2 uses Plutus Data CBOR, so its decoder owns validation.
-  }
-  return 2;
-};
-
 export const unwrapDaPayload = async (
   bytes: Uint8Array,
   {
     maxPayloadBytes,
-    schemaVersion,
     decompress = decompressDaPayloadZstd,
-    timing = {},
   }: {
     readonly maxPayloadBytes: number;
-    readonly schemaVersion?: number;
     readonly decompress?: (
       bytes: Uint8Array,
       maxOutputLength: number,
     ) => Promise<Buffer>;
-    readonly timing?: DaPayloadEnvelopeTimingOptions;
   },
 ): Promise<UnwrappedDaPayload> => {
-  const storedBytes = Buffer.from(bytes);
+  const storedBytes = asBufferView(bytes);
   if (storedBytes.length === 0) {
     return fail("empty_payload", "DA payload is empty");
   }
@@ -313,22 +233,7 @@ export const unwrapDaPayload = async (
       `DA payload bytes ${storedBytes.length.toString()} exceed ${maxPayloadBytes.toString()}`,
     );
   }
-  const selectedVersion = schemaVersion ?? inferredSchemaVersion(storedBytes);
-  if (selectedVersion === 2) {
-    return {
-      schemaVersion: 2,
-      innerBytes: storedBytes,
-      storedBytes,
-      contentEncoding: DaPayloadContentEncoding.identity,
-    };
-  }
-  if (selectedVersion !== 3) {
-    return fail(
-      "wrong_envelope_version",
-      `unsupported DA payload schema version ${selectedVersion.toString()}`,
-    );
-  }
-  const envelope = decodeDaPayloadEnvelopeV3(storedBytes, timing);
+  const envelope = decodeDaPayloadEnvelope(storedBytes);
   if (envelope.innerBytes > maxPayloadBytes) {
     return fail(
       "declared_inner_too_large",
@@ -339,7 +244,6 @@ export const unwrapDaPayload = async (
   if (envelope.contentEncoding === DaPayloadContentEncoding.identity) {
     innerBytes = envelope.body;
   } else {
-    const decompressStartedAt = readMonotonicNow(timing);
     try {
       innerBytes = await decompress(envelope.body, envelope.innerBytes);
     } catch (cause) {
@@ -348,8 +252,6 @@ export const unwrapDaPayload = async (
         "zstd DA payload decompression failed within declared output limit",
         { cause },
       );
-    } finally {
-      recordTiming(timing, "envelope_decompress", decompressStartedAt);
     }
   }
   if (innerBytes.length !== envelope.innerBytes) {
@@ -358,14 +260,11 @@ export const unwrapDaPayload = async (
       `DA payload inner length ${innerBytes.length.toString()} does not match declared ${envelope.innerBytes.toString()}`,
     );
   }
-  const hashStartedAt = readMonotonicNow(timing);
-  const innerHashMatches = hash(innerBytes).equals(envelope.innerSha256);
-  recordTiming(timing, "inner_hash", hashStartedAt);
-  if (!innerHashMatches) {
+  if (!hash(innerBytes).equals(envelope.innerSha256)) {
     return fail("inner_hash_mismatch", "DA payload inner SHA-256 mismatch");
   }
   return {
-    schemaVersion: 3,
+    schemaVersion: DA_PAYLOAD_INNER_SCHEMA_VERSION,
     innerBytes,
     storedBytes,
     contentEncoding: envelope.contentEncoding,

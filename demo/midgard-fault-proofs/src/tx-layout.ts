@@ -1,5 +1,5 @@
 import { canonicalPlutusDataCbor } from "@al-ft/midgard-core/plutus-data-cbor";
-import { type TxOutput } from "@lucid-evolution/lucid";
+import { type TxOutput, type UTxO } from "@lucid-evolution/lucid";
 
 export const outputWithDatumAndUnitPredicate = ({
   address,
@@ -19,3 +19,14 @@ export const outputWithDatumAndUnitPredicate = ({
 };
 
 export const computationThreadOutputPredicate = outputWithDatumAndUnitPredicate;
+
+/** Each UTxO once, in first-seen order. */
+export const uniqueUtxos = (utxos: readonly UTxO[]): readonly UTxO[] => {
+  const seen = new Set<string>();
+  return utxos.filter((utxo) => {
+    const key = `${utxo.txHash}#${utxo.outputIndex.toString()}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+};

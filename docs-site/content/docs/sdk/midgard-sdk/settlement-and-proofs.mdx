@@ -3,26 +3,25 @@ title: "Settlement & Proofs"
 description: "Building settlement, transition-trace, and fraud-proof transactions, with their datum and redeemer types."
 ---
 
-These modules cover settling confirmed state and the operator side of the
+These modules cover post-merge user-event settlement and the operator/challenger sides of the
 [proof protocol](/docs/spec/proof-protocol).
 
-## `settlement`
+## `mmr` & Confirmed-State Event Proofs
 
-Settlement-claim transactions for confirmed state. Key exported types include
-`SettlementDatum`, `ResolutionClaim`, `EventType`, and `SettlementSpendRedeemer`. The
-node drives this via `resolve-event-settlement-proof`.
+Bagged Merkle Mountain Range (MMR) witnesses (`MmrAppendWitness`, `EventBlockProof`, `WithdrawalBlockWitness`) committed inside `ConfirmedState.mmr_root` on the state-queue root UTxO. The node command `resolve-event-settlement-proof` resolves `ConfirmedState` MMR block proofs and counted-MPF membership evidence for withdrawals and forced transaction orders (deposits are absorbed zero-MPF once `inclusion_time <= ConfirmedState.end_time`).
 
 ## `transition-trace`
 
-Builds the transition-trace used to prove how state evolved between blocks, which the
-[phase-two validation](/docs/spec/phase-two-validation) fraud proofs reference.
+Defines counted-root, event/step, and membership-proof encodings shared by node
+construction and proof tooling. It binds intermediate ledger transitions inside
+a block, not only the roots between blocks.
 
-## `fraud-proof` / `fraud-proofs`
+## `fraud-proof/`
 
 The fraud-proof transaction builders, including the per-category flows that mirror the
 on-chain [fraud-proof machines](/docs/onchain/fraud-proof-machines).
 
 ## Related
 
-- Manual driver: [Fault-Proof tooling](/docs/fault-proofs/overview)
+- CLI and durable workflow driver: [Fault-Proof tooling](/docs/fault-proofs/overview)
 - On-chain: [Fraud-Proof Machines](/docs/onchain/fraud-proof-machines)

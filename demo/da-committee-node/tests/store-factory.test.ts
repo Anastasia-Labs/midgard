@@ -1,24 +1,42 @@
 import { describe, expect, it } from "vitest";
 
-import { JsonFileWatcherStore } from "../src/store.js";
-import { openWatcherStore } from "../src/store/factory.js";
-import { tempDir } from "./helpers.js";
+import { openCommitteeStore } from "../src/store/factory.js";
+import { PostgresCommitteeStore } from "../src/store/postgres.postgres-committee-store.js";
+import {
+  openTestCommitteeStore,
+  testStoreDatabase,
+} from "./helpers/committee-store.js";
 
-describe("openWatcherStore", () => {
-  it("opens the JSON file store for WATCHER_DB_PATH config", async () => {
-    const store = await openWatcherStore({
-      kind: "file",
-      path: await tempDir(),
+describe("openCommitteeStore", () => {
+  it("opens the Postgres store for a database config", async () => {
+    const database = await testStoreDatabase();
+    const store = await openCommitteeStore({
+      kind: "database",
+      url: database.url,
     });
-    expect(store).toBeInstanceOf(JsonFileWatcherStore);
+    try {
+      expect(store).toBeInstanceOf(PostgresCommitteeStore);
+    } finally {
+      await store.close?.();
+    }
   });
 
-  it("rejects non-Postgres WATCHER_DATABASE_URL values", async () => {
+  it("rejects non-Postgres DA_COMMITTEE_DATABASE_URL values", async () => {
     await expect(
-      openWatcherStore({
+      openCommitteeStore({
         kind: "database",
         url: "sqlite:///tmp/watcher.db",
       }),
     ).rejects.toThrow(/postgres/);
+  });
+
+  it("refuses a store stamped with another deployment's hubOraclePolicyId", async () => {
+    const store = await openTestCommitteeStore();
+    const hubOraclePolicyId = "11".repeat(28);
+    await store.initDeployment(hubOraclePolicyId);
+    await expect(store.getDeployment()).resolves.toEqual({ hubOraclePolicyId });
+    await expect(store.initDeployment("44".repeat(28))).rejects.toThrow(
+      /stale_deployment_state_requires_fresh_redeploy/u,
+    );
   });
 });

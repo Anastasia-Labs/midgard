@@ -7,117 +7,147 @@
 
 The data availability layer is critical to Midgard's security because every committed block needs to be publicly available throughout the maturity period so that watchers can detect and prove fraud before invalid blocks are merged.
 
-\subsection{Current committee-retained payload}
+\subsection{DA commitment at block commit}
+\label{h:data-availability-commitment}
+
+The operator publishes the block data through the deployment's DA backend before committing the block header to L1.
+Every state-queue node carries an immutable \code{da\_commitment}, and the commit transaction must withdraw zero from the deployment's DA verifier script with a redeemer naming the new header hash, that commitment, and a scheme-specific proof (see \cref{h:state-queue}).
+A block therefore enters the queue only with a commitment its verifier accepts; there is no separate L1 attestation step.
+Each deployment fixes one DA scheme through the verifier script it is parametrized with; the queue node records no scheme identifier.
+Two verifiers exist:
+\begin{description}
+    \item[Committee.] \code{da\_commitment} is the 32-byte hash of the versioned availability commitment.
+      The verifier requires that commitment to be canonical and bound to the deployment identity and the header hash, a threshold of signatures over it from distinct members of the governed committee, and the deployment's DA bond pool to be \code{Bonded} with backing of at least one DA bond.
+      Blocks under this scheme can be challenged for availability.
+    \item[Celestia.] \code{da\_commitment} is 40 bytes: an 8-byte big-endian Celestia height, which must be positive, followed by a 32-byte share commitment.
+      The verifier checks this shape, that the redeemer's header hash is 28 bytes, and that a deployment-fixed authority key signed the commit transaction; it does not verify inclusion on Celestia.
+      This scheme has no DA bond pool and no availability challenge on L1.
+\end{description}
+
+\subsection{Committee-retained payload}
 \label{h:data-availability-current-committee}
 
-The current implementation uses a DA committee that retains \code{DaPayloadV2} records keyed by \code{header\_hash}.
-The retained payload contains the embedded header, final UTxO members, withdrawal members, forced transaction members, normal L2 transaction members, deposit members, transition trace members, event-to-step members, and counts.
-Committee nodes recompute every root and count against the L1 header before signing an attestation.
+\paragraph{Manifest.}
+The producer publishes one block manifest for the header. The manifest is
+a canonical CBOR array of at most 64~KiB, with these fields in order.
+\begin{center}
+    \code{[1, fingerprint, header, [[blob\_id, byte\_length], \ldots]]}
+\end{center}
+The fingerprint is the deployment's 28-byte fingerprint. The header is a
+byte string containing the canonical header CBOR. The manifest lists one
+to 256 distinct blob IDs. Each ID is the 32-byte SHA-256 of the encoded
+blob. Each length is the actual encoded byte count, at least one and at
+most 1~MiB. The sum of these lengths is at most 64~MiB.
 
-Independent challengers retrieve the retained payload from DA committee routes keyed by deployment fingerprint and header hash, then reconstruct the roots and proof witnesses locally.
-Operator debug endpoints are not a production DA source; challenger tooling must be able to build transition-trace proofs from the L1 header plus committee-retained data.
+\paragraph{Blobs.}
+A blob is one canonical CBOR envelope.
+\begin{center}
+    \code{[1, encoding, inner\_length, inner\_sha256, body]}
+\end{center}
+The body is a byte string. Encoding~0 carries the inner bytes directly
+and encoding~1 compresses them with zstd. The decoder bounds output by
+the declared length, which must be positive and at most 1~MiB. The
+recovered bytes must have exactly that length and SHA-256. They encode
+a definite-length CBOR array of complete entries. Each entry is an array
+whose first item is an unsigned integer and whose remaining items are
+byte strings. Arrays, integers and byte strings use the shortest CBOR
+heads. Unknown tags, wrong arities and trailing bytes are invalid.
 
-\begin{equation*}
-    \T{DaPayloadV2} \coloneq \left\{
-    \begin{array}{ll}
-        \T{version} : & \T{Int} \\
-        \T{block\_body} : & \T{DaPayloadBodyV2}
-    \end{array} \right\}
-\end{equation*}
+\begin{center}
+\begin{tabular}{ll}
+    \toprule
+    Entry & Wire order \\
+    \midrule
+    Normal transaction & \code{[0, tx]} \\
+    Withdrawal & \code{[1, key, value]} \\
+    Deposit & \code{[2, key, value]} \\
+    Forced transaction & \code{[3, key, value, submission]} \\
+    Transition step & \code{[4, key, value]} \\
+    Event-to-step mapping & \code{[5, key, value]} \\
+    \bottomrule
+\end{tabular}
+\end{center}
 
-\begin{equation*}
-    \T{DaPayloadBodyV2} \coloneq \left\{
-    \begin{array}{ll}
-        \T{header\_hash} : & \T{HeaderHash} \\
-        \T{header} : & \T{Header} \\
-        \T{utxos} : & \T{[(ByteArray, ByteArray)]} \\
-        \T{withdrawals} : & \T{[(WithdrawalId, WithdrawalInfo)]} \\
-        \T{forced\_transactions} : & \T{[(TxOrderId, ForcedInclusionTx)]} \\
-        \T{transactions} : & \T{[(TxId, ByteArray)]} \\
-        \T{deposits} : & \T{[(DepositId, DepositInfo)]} \\
-        \T{transition\_trace} : & \T{[(Int, TransitionStep)]} \\
-        \T{event\_to\_step} : & \T{[(EventKey, EventToStepValue)]} \\
-        \T{counts} : & \T{HeaderCounts}
-    \end{array} \right\}
-\end{equation*}
+A normal transaction entry carries its canonical four-element transaction.
+The member derives the compact source leaf. A forced transaction entry
+uses the serialized L1 order output reference as its key, even when
+several orders carry the same L2 transaction. Its value is the committed
+\code{ForcedInclusionTxV1}, including the operator's verdict. The submission
+is the canonical encoding of \code{[1, body, witness\_set]} without a validity
+field. The member checks the transaction ID and the three fields of
+\code{submitted\_source} against the submission. These are the compact
+transaction, the compact witness set and the field-preimage lengths.
+The transaction-root fixtures are generated from
+\code{transaction-root-v1.canonical.json}.
 
-We are considering three solutions for the data availability layer (in decreasing preference):
-\begin{enumerate}
-  \item Cardano Leios blobs (the ideal solution)
-  \item Multi-signature committees
-\end{enumerate}
+\paragraph{Packing and sealing.}
+The sequencer writes zstd at level~1. It closes a list before adding a
+whole entry would take the list, including its array head, above
+1,044,450 bytes. This leaves room for compression overhead and framing.
+It emits each transition step immediately before its corresponding
+event-to-step entry so the compressor can reuse the event key. The two
+entries feed different tries, and a blob boundary may fall between them.
+Neither adjacency nor a global sort order is an admission condition.
 
-\subsection{Data availability via Leios blobs}
+The sequencer may offer complete blobs of selected transactions and stable
+trace entries before sealing the block. An offer carries the version,
+fingerprint and one to 1,024 blob references, without a header. At seal,
+a transaction blob is reusable only if all its transactions belong to
+the block and none is already covered. Offered trace blobs must match
+a contiguous prefix of the final trace entries byte for byte.
+The sequencer cuts the remaining entries, recutting the block if
+reuse would exceed the blob count limit. An empty block uses one blob
+whose inner entry list is empty. The final manifest fixes the retained
+blobs and their order.
+
+\paragraph{Commitment and signatures.}
+The payload is the exact concatenation of the encoded blobs in manifest
+order, without an outer container. Each blob is self-delimiting. The
+header, manifest, offers and a separate count table are absent from the
+payload. It carries no validation-trace descriptors or validation-machine
+witnesses. The header commits transaction verdicts through its source roots.
+A challenger obtains the prior UTxO set by replaying earlier blocks.
+
+After the checks in \cref{h:data-availability-rules}, a member constructs
+\code{CommitmentV1} from version~1, the hub oracle policy ID, the header
+hash, the payload byte length, the deployment's response geometry and the
+ordered tranche descriptors. Tranche and chunk offsets refer to the
+concatenation, so a chunk can span blobs. Each tranche descriptor gives
+its index, start offset, byte length, chunk count, chunk commitment and
+terminal accumulator.
+
+Let $C$ be the canonical Plutus Data serialization of the commitment,
+$D$ the ASCII bytes of \code{MidgardDaAvailabilityAttestationV1} and
+$H$ the Blake2b-256 hash function. The queue node's
+\code{da\_commitment} is $H(C)$. Each member signs $H(D \mathbin{\|} C)$
+with Ed25519, where $\mathbin{\|}$ denotes byte concatenation.
+The gossip attestation is the CBOR array
+\code{[header\_hash, signer\_index, signature]} with a 64-byte signature.
+For L1 the producer packs each signature after its one-byte signer index,
+with the indexes strictly increasing. The verifier checks
+all witnesses against the governed committee and enforces the threshold
+and pool backing in \cref{h:data-availability-commitment}.
+
+\paragraph{Retrieval and challenge.}
+A reader requests the manifest by header hash and the blobs by ID. To
+authenticate the exact bytes of a landed block, it checks the header and
+blob references, reconstructs the commitment from the retained bytes and
+compares its hash with the queue node. Reordering or recompressing blobs
+can preserve all six roots while changing the bytes
+needed for an availability response. A member recovering a landed block
+can authenticate the bytes against the L1 commitment without signing it.
+
+During the challenge window a challenger may open an availability
+challenge against the queue node. A \code{Challenged} node cannot merge
+until the response publishes the committed bytes on L1 and marks the node
+\code{Published}. If the response deadline passes first, the timeout path
+removes the node and its descendants
+(see \cref{h:state-queue-unavailable-timeout}).
+
+\subsection{Alternative DA integrations}
 \label{h:data-availability-leios}
-
-The ideal data availability solution for Midgard is based on Cardano Leios blobs, which are a proposed feature in Cardano that will support large-scale transient data storage secured via L1 consensus.
-
-The contents of these blobs do not have to be verified by Cardano's Ouroboros consensus protocol, and they only have to be stored for up to 30 days.
-This means that a large amount of data can be stored in these blobs sustainably for a low cost, which we expect to be several orders of magnitude lower than Cardano's cost for transaction metadata (which is stored permanently).
-
-Leios blobs are a natural intermediate point on Leios' multi-year roadmap toward full input-endorser capabilities.
-We believe that they are achievable before Midgard's planned deployment on mainnet, and we will support the Leios team to help bring them to Cardano sooner.
-
-In the Leios-based data availability solution for Midgard, operators will pay to store their full non-Merkelized blocks inside Leios blobs for the full maturity period.
-Leios itself will provide timestamps and (non-Merkle) hashes for the blobs and ensure that the blob contents are accessible.
-Midgard's L1 smart contracts will be able to access the timestamps and non-Merkle hashes of blobs directly.
-
-The block data inside each Leios blob will be sufficient to be converted offchain into the Merkelized representation of Midgard blocks that is necessary to construct fraud proofs.
-The correspondence between the non-Merkelized block data stored in the Leios blob and the Merkle root hash declared in the block header will be verifiable via a special fraud proof verification procedure.
-This procedure will calculate the Merkle root hash in a streaming fashion over the block data and compare it to the declared Merkle root hash in the block header.
-
-\notebox{We hope to further streamline this Merkle root hash verification procedure by collaborating with the Cardano Leios and Plutus teams to make it a Plutus builtin operation.
-  This builtin can be much more expensive than typical Plutus built-ins, and Midgard fraud provers will be happy to pay the cost because the stakes of DA fraud and the reward for proving it are much higher.
-  Nonetheless, this will not impose an ongoing cost burden on Midgard because this verification procedure will not need to be invoked during normal operation with honest blocks, and invalid blocks will be rare.
-}
-
-Operators' costs for storing blocks in Leios will be offset by the revenue they collect from Midgard transaction, deposit, and withdrawal fees.
-Furthermore, the Leios blob storage fees will become an additional source of revenue for Cardano L1 block producing nodes, further boosting the economic security of Cardano L1 on which Midgard depends.
-
-\subsection{Data availability via Mithril}
 \label{h:data-availability-multisig}
 
-If Leios blobs are unavailable on Cardano mainnet in time for Midgard's deployment, a viable alternative is using stake-weighted Mithril certificates to ensure data availability.
-
-The Mithril whitepaper states that it was specifically designed to address the data-availability problem:
-\begin{quotePretty}
-Mithril provides an immediate solution to the data-availability problem: if the underlying consensus protocol is run on references for which a Mithril signature exists, data availability is (cryptographically) guaranteed.
-\end{quotePretty}
-
-In this approach, a state commitment is only considered valid if it is accompanied by a Mithril certificate signed by a stake-weighted quorum of Mithril participants.
-This certificate represents the Mithril participants' collective claim that the necessary block data is publicly available.
-
-Midgard's L1 consensus protocol is adapted as follows:
-\begin{enumerate}
-  \item \textbf{Publishing Data:} When the current operator wishes to commit a new block header to the state queue, they must publish the block's full data at a publicly accessible location.
-    This data must be sufficient to reconstruct the Merkle roots referenced by the block header.
-  \item \textbf{Verification by Mithril Participants:} Each Mithril participant monitors the publicly accessible location.
-    When a new block is published, the Mithril participant independently retrieves the block's data and verifies that:
-  \begin{itemize}
-    \item The data is available.
-    \item It corresponds exactly to the Merkle roots in the state commitment.
-  \end{itemize}
-  \item \textbf{Signing the Certificate:} If the block's data meets these conditions, the Mithril participant signs the Mithril certificate and broadcasts the signature to the Mithril aggregators.
-  \item \textbf{Onchain Verification:} The Midgard state queue requires every new block header to be appended with an associated Mithril certificate signed by Midgard's quorum for the Mithril-based DA.
-    Midgard's \code{da\_multisig\_threshold} parameter sets this quorum threshold.
-\end{enumerate}
-
-By leveraging Mithril, Midgard ensures that state commitments are only accepted when their corresponding block data is provably available.
-This mechanism safeguards Midgard against data-availability fraud, where a malicious operator attempts to submit a state commitment without disclosing the underlying data.
-Without access to this data, fraud provers would be unable to construct and submit fraud proofs, allowing the fraudulent state commitment to become canonical once the fraud detection window closes.
-By requiring a Mithril certificate before a state commitment is appended, Midgard guarantees that the data remains accessible, preserving the system's integrity.
-
-A key difference between the Leios blob and Mithril-based data availability (DA) solutions lies in the security guarantees each approach provides.
-In the Leios blob solution, data availability is assured with the full security of Cardano's consensus, meaning that all active stake on the network contributes to securing DA, just as it does for transaction finality and block production.
-Thus, any attempt to suppress or manipulate stored data would require an adversary to control a majority of Cardano's total stake, making attacks highly impractical.
-In contrast, the Mithril-based DA solution relies on a subset of Cardano's stake—specifically, the stake controlled by SPOs (Stake Pool Operators) running Mithril or, equivalently, the total stake actively participating in Mithril.
-While this still provides strong cryptographic guarantees, it does not benefit from the full economic security of Cardano's entire stake-weighted consensus, making it theoretically more susceptible to adversarial control if a sufficiently large fraction of the Mithril-active stake colludes or becomes compromised.
-
-This difference in security between the Leios blob and Mithril-based data availability (DA) solutions is alleviated as more SPOs participate in Mithril.
-As the number of SPOs running Mithril nodes grows, an increasing proportion of Cardano's total stake becomes actively involved in securing the DA, thereby increasing the overall economic security of the Mithril-based approach.
-As Mithril approaches universal adoption among Cardano's SPOs, the Mithril-based DA solution's resilience converges to that of the Leios blob-based DA solution.
-At the limit, they are equivalent because the same stake-weighted economic security backs both.
-
-Therefore, broad participation in Mithril among Cardano SPOs is key to minimizing any security gap between the two approaches.
+Leios blob storage and a stake-weighted Mithril integration remain possible design directions, not capabilities of the current implementation. The durable requirement is independently retrievable, authenticated block and proof material throughout the challenge and correction lifecycle. Any replacement must define onchain authentication, retention, retrieval, failure recovery, and a sound relationship to the block commitments before a deployment adopts it. A signature alone does not guarantee future retrieval, and equal participating stake does not establish equivalence between the security properties of different protocols.
 
 \end{document}

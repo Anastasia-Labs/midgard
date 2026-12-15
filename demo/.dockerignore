@@ -1,15 +1,21 @@
 **/node_modules
 **/dist
+# Validation's build writes its vendored package copies, as it does dist.
+midgard-validation/vendor
 **/coverage
 **/target
 **/*.tgz
+# Except the vendored packages that pnpm overrides point at.
+!vendor/*.tgz
 **/*.log
+**/config.yaml
+**/.env
+**/.env.*
+**/*.seed
 
-midgard-manager
-midgard-node/.env
-midgard-node/.env.*
-midgard-node/cardano
-midgard-node/db
-midgard-node/deploymentInfo
-midgard-node/logs
-midgard-node/tempo-data
+# Runtime state a service writes next to its package (see each .gitignore).
+*/cardano
+*/db
+*/deploymentInfo
+*/logs
+*/tempo-data

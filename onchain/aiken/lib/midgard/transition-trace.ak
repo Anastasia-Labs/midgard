@@ -5,14 +5,16 @@ use aiken/primitive/bytearray
 use env
 use midgard/common/types.{MerkleRoot, Proof}
 use midgard/ledger_state
+use midgard/mpf_proof_v1 as canonical_mpf
 
 pub type RootDomain {
   WithdrawalsRootDomain
-  ForcedTransactionsRootDomain
-  TransactionsRootDomain
+  ForcedTransactionsV1RootDomain
+  TransactionsV1RootDomain
   DepositsRootDomain
   TransitionTraceRootDomain
   EventToStepRootDomain
+  ValidationTracesRootDomain
 }
 
 pub type RootCountProof {
@@ -27,6 +29,16 @@ pub type RootMembershipProof<key, value> {
   root: ByteArray,
   phas_root: MerkleRoot<key, value>,
   count: Int,
+  key: key,
+  value: value,
+  proof: Proof,
+}
+
+/// A forced-leaf membership carrying only the fields its check reads. The
+/// leaf is opened under the domain, root and count of the header it is
+/// checked against, so those three are not carried.
+pub type ForcedLeafMembershipV1<key, value> {
+  phas_root: MerkleRoot<key, value>,
   key: key,
   value: value,
   proof: Proof,
@@ -90,7 +102,7 @@ fn phas_root_count_is_consistent(root: ByteArray, count: Int) -> Bool {
   }
 }
 
-fn counted_root_is_consistent(
+pub fn counted_root_is_consistent(
   domain: RootDomain,
   root: ByteArray,
   phas_root: ByteArray,
@@ -144,22 +156,9 @@ pub fn verify_root_membership_raw(
   proof: Proof,
 ) -> Bool {
   and {
-    phas_root_count_is_consistent(root, count),
     count > 0,
     mpf.has(mpf_from_midgard_root(root), key_bytes, value_bytes, proof),
   }
-}
-
-pub fn verify_root_non_membership_raw(
-  root: ByteArray,
-  count: Int,
-  key_bytes: ByteArray,
-  proof: Proof,
-) -> Bool {
-  expect phas_root_count_is_consistent(root, count)
-  expect _inserted =
-    mpf.insert(mpf_from_midgard_root(root), key_bytes, env.empty, proof)
-  True
 }
 
 pub fn verify_root_membership_with_bytes(
@@ -207,12 +206,7 @@ pub fn verify_root_non_membership_with_key_bytes(
       witness.phas_root,
       witness.count,
     ),
-    verify_root_non_membership_raw(
-      witness.phas_root,
-      witness.count,
-      key_bytes,
-      witness.proof,
-    ),
+    canonical_mpf.does_not_have(witness.phas_root, key_bytes, witness.proof),
   }
 }
 
@@ -231,6 +225,7 @@ pub fn verify_indexed_trace_proof(
       cbor.serialise(witness.value),
     ),
     witness.key == witness.value.step_index,
+    ledger_state.transition_step_v1_is_valid(witness.value),
     witness.key >= 0,
     witness.key < witness.count,
   }
@@ -244,34 +239,6 @@ pub fn verify_adjacent_trace_proof(
   and {
     verify_indexed_trace_proof(witness.lower, expected_root, expected_count),
     verify_indexed_trace_proof(witness.upper, expected_root, expected_count),
-    witness.lower.root == witness.upper.root,
-    witness.lower.count == witness.upper.count,
     witness.upper.key == witness.lower.key + 1,
-  }
-}
-
-pub fn verify_event_to_step_proof(
-  witness: EventToStepProof,
-  expected_root: ledger_state.EventToStepRoot,
-  expected_count: Int,
-) -> Bool {
-  when witness is {
-    EventToStepMembership { membership } ->
-      verify_root_membership_with_bytes(
-        membership,
-        EventToStepRootDomain,
-        expected_root,
-        expected_count,
-        cbor.serialise(membership.key),
-        cbor.serialise(membership.value),
-      )
-    EventToStepNonMembership { non_membership } ->
-      verify_root_non_membership_with_key_bytes(
-        non_membership,
-        EventToStepRootDomain,
-        expected_root,
-        expected_count,
-        cbor.serialise(non_membership.key),
-      )
   }
 }

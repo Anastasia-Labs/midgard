@@ -6,37 +6,47 @@ import {
 import type { AddressInfo } from "node:net";
 
 import { jsonBigIntStringReplacer } from "../json.js";
-import type { WatcherReadinessSnapshot } from "../watcher.js";
+import type { MemberHealthJson } from "../runtime/committee-readiness.js";
 
-export type WatcherApiServer = {
+/** What `/readyz` serves: whether the node is ready, and why it is not. */
+export type CommitteeReadiness = Readonly<{
+  ready: boolean;
+  reasons: readonly string[];
+}>;
+
+export type CommitteeApiServer = {
   readonly listen: (port: number, host: string) => Promise<void>;
   readonly address: () => AddressInfo | string | null;
   readonly close: () => Promise<void>;
 };
 
-export const createWatcherApiServer = ({
+/**
+ * Process liveness for `/healthz`. Unhealthy only when the process cannot
+ * recover by itself (its tick loop is wedged), so a supervisor restart is the
+ * repair; anything that clears on its own belongs to `/readyz`. `member`
+ * carries the member's health numbers either way.
+ */
+export type CommitteeHealth = (
+  | { readonly ok: true }
+  | { readonly ok: false; readonly reason: string }
+) & { readonly member?: MemberHealthJson };
+
+export const createCommitteeApiServer = ({
   readiness,
+  health = () => ({ ok: true }),
   manifest = {},
 }: {
-  readonly deploymentFingerprint: string;
-  readonly signerIndex?: number;
-  readonly signerValidation?: unknown;
-  readonly store: unknown;
-  readonly readiness: () =>
-    | WatcherReadinessSnapshot
-    | Promise<WatcherReadinessSnapshot>;
+  readonly readiness: () => CommitteeReadiness | Promise<CommitteeReadiness>;
+  readonly health?: () => CommitteeHealth;
   readonly manifest?: Record<string, unknown>;
-  readonly peerReplayWindowMs?: number;
-  readonly peerMaxBodyBytes?: number;
-  readonly peerRateLimitWindowMs?: number;
-  readonly peerRateLimitMaxRequests?: number;
-}): WatcherApiServer => {
+}): CommitteeApiServer => {
   const server = createServer((request, response) => {
     try {
       void routeRequest({
         request,
         response,
         readiness,
+        health,
         manifest,
       }).catch((error: unknown) => {
         json(response, 500, {
@@ -68,19 +78,20 @@ const routeRequest = ({
   request,
   response,
   readiness,
+  health,
   manifest,
 }: {
   readonly request: IncomingMessage;
   readonly response: ServerResponse;
-  readonly readiness: () =>
-    | WatcherReadinessSnapshot
-    | Promise<WatcherReadinessSnapshot>;
+  readonly readiness: () => CommitteeReadiness | Promise<CommitteeReadiness>;
+  readonly health: () => CommitteeHealth;
   readonly manifest: Record<string, unknown>;
 }): Promise<void> => {
   const method = request.method ?? "GET";
-  const url = new URL(request.url ?? "/", "http://watcher.local");
+  const url = new URL(request.url ?? "/", "http://committee.local");
   if (method === "GET" && url.pathname === "/healthz") {
-    json(response, 200, { ok: true });
+    const status = health();
+    json(response, status.ok ? 200 : 503, status);
     return Promise.resolve();
   }
   if (method === "GET" && url.pathname === "/readyz") {

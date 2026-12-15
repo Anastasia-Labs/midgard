@@ -7,6 +7,8 @@
 \section{Operator directory}
 \label{h:operator-directory}
 
+\paragraph{Economics conformance.} The general forfeiture narrative below predates the current reward ownership rule: the configured fraud-prover reward is paid only by the bond-consuming fraudulent-block removal routes in the state queue. Duplicate-registration slashing does not pay that named reward. Current duplicate and inactivity slashing require the configured fee exactly, rather than a lower bound. The predicates below that describe fee minima and a universal reward split retain the earlier economic design and must be reconciled with these current rules before treating them as acceptance criteria. Transaction fees enter Cardano fee accounting; they are not a direct treasury transfer.
+
 Midgard operators receive and process L2 events from users, collate them into blocks, publish the full block contents on the data availability layer, and commit the block headers to Midgard's state queue on L1.
 This responsibility is shared among the operators on a rotating schedule, with each operator getting a turn to exclusively process L2 events and then commit their blocks of events until the end of their turn.
 
@@ -39,23 +41,21 @@ It separates operators into three groups based on their status, primarily using 
       It is implemented as a key-descending linked list with operators' activation times as keys, where each new registrant is prepended to the beginning of the list.
       This means that the earliest registrant to become eligible for activation is always at the last node of the list.
     \item \code{active\_operators} is a set that tracks active operators participating in the rotating schedule, implemented as a key-ascending linked list with operator PKHs as node keys.
-      Each node stores the time after which operators can recover their bonds, along with the strikes given to inactive operators.
+      Each node stores the strikes given to inactive operators.
     \item \code{retired\_operators} is a set that tracks retired operators waiting to recover their ADA bonds, implemented as a key-ascending linked list with operator PKHs as node keys.
+      Each node stores the bond unlock time computed at retirement.
       Operators that are partially slashed due to inactivity are also stored in this set.
 \end{itemize}
 
 The Operator Directory keeps track of the activation time of every registered operator in their node keys, which indicates when the operator will become eligible for activation.
-The active and retired operator sets also keep track of any holds on the ADA bonds of operators, which prevent those operators from recovering their bonds until their latest committed blocks and latest settlement resolution claims mature.
+The retired operators set records the bond unlock time computed when an operator retires, preventing recovery until all blocks the operator could have committed (or validation-trace defenses it could have opened) while active have matured.
 \begin{align*}
     \T{RegisteredOperator}    &\coloneq \Bigl( \T{operator}:
         \T{PubKeyHash} \Bigr) \\
-    \T{ActiveOperator}     &\coloneq{} \left\{
-      \begin{array}{ll}
-        \T{bond\_unlock\_time} : & \T{Option}(\T{PosixTime}) \\
-        \T{inactivity\_strikes} : & \T{Integer}
-      \end{array} \right\} \\
+    \T{ActiveOperator}     &\coloneq \Bigl( \T{inactivity\_strikes}:
+        \T{Integer} \Bigr) \\
     \T{RetiredOperator}    &\coloneq \Bigl( \T{bond\_unlock\_time}:
-        \T{Option}(\T{PosixTime}) \Bigr)
+        \T{PosixTime} \Bigr)
 \end{align*}
 
 The above are app-specific types for the \code{node\_data} of their respective lists' \code{Element}s.
@@ -68,24 +68,25 @@ For example, the \code{Element} of \code{registered\_operators} is:
 \subsection{Operator inactivity}
 \label{h:operator-inactivity}
 
-If a shift's assigned operator neglects their duty to commit blocks regularly to the state queue, they can be given an inactivity strike.
+If a shift's assigned operator neglects a user event that awaits inclusion in the state queue, they can be given an inactivity strike.
 Enough strikes renders the operator eligible for partial slashing, where they are transferred to the retired operators set, and have a portion of their bond sent to the Cardano treasury as penalty.\footnote{The reason for sending all the slashed portion to the Cardano treasury is to avoid potential incentivization of DDoS attacks against active operators.}
 
-Three protocol parameters govern how operators can be considered inactive.
+A strike always cites one undelivered user event: a deposit, a withdrawal or a tx order whose inclusion time is after the end time of the latest block commitment.
+An operator whose shift has no undelivered user event cannot be struck, however long it goes without committing a block.
+An idle network therefore needs no block commitments, and its shifts rotate by the end-of-shift advancement of the scheduler (\cref{h:scheduler-state-consistency}).
+
+Two protocol parameters govern how operators can be considered inactive.
 \begin{enumerate}
-  \item \code{max\_inactivity\_between\_block\_commitments} dictates a minimum frequency in block commitments.
-    Operators are required to submit block commitments at this rate, regardless of the block containing any transactions or user events.
   \item \code{user\_events\_negligence\_timeout} determines how long operators can ignore user events slated for inclusion within their shifts.
     By referring to a user event utxo that's been awaiting inclusion in a block commitment long enough, an operator can be proven inactive.
   \item \code{new\_shift\_inactivity\_grace\_period} protects newly appointed operators who take over from inactive operators.
 \end{enumerate}
 
-\code{max\_inactivity\_between\_block\_commitments} is the largest of the three.
-Therefore, the longest inactivity period without consequences for operators would be the sum of \code{max\_inactivity\_between\_block\_commitments} and \code{new\_shift\_inactivity\_grace\_period}.
+\code{user\_events\_negligence\_timeout} must be shorter than the shift duration, so that a user event included at a shift's start can make its operator strikable within the shift.
 
 The point of time after which an operator can be given an inactivity strike can be found as below:
 \begin{equation*}
-  t_a = max(t_0 + T_0, min(t_b + T_b, t_u + T_u))
+  t_a = max(t_0 + T_0, t_u + T_u)
 \end{equation*}
 
 Where:
@@ -93,12 +94,12 @@ Where:
   \item \(t_0\) is the shift start time
   \item \(T_0\) is the \code{new\_shift\_inactivity\_grace\_period} parameter
   \item \(t_b\) is the end time of latest block commitment
-  \item \(T_b\) is the \code{max\_inactivity\_between\_block\_commitments} parameter
-  \item \(t_u\) is the inclusion time of the earliest user event larger than \(t_b\)
+  \item \(t_u\) is the inclusion time of the cited user event, which must be larger than \(t_b\)
   \item \(T_u\) is the \code{user\_events\_negligence\_timeout} parameter
 \end{itemize}
 
 As long as it can be shown that \(t_a\) falls within the current operator's shift interval (\(t_a < t_0 + T\), where \(T\) is the shift duration), the operator can be considered inactive.
+The earliest such point cites the earliest undelivered user event.
 
 Inactivity strikes are accumulated in active operators set nodes, and are cleared for each operator on retirement.
 Partially slashed operators cannot be transferred back to the registered operators set.
@@ -107,15 +108,14 @@ They must wait until their latest commitment matures, recover their remaining bo
 \subsection{Operator slashing}
 \label{h:operator-slashing}
 
-There are four ways for operators to get slashed of their ADA bonds, either fully or partially:
+There are three ways for operators to get slashed of their ADA bonds, either fully or partially:
 \begin{enumerate}
   \item Committing a bad block.
-  \item Incorrectly claiming a settlement utxo as fully resolved.
   \item Registering while already present in any of the operator directory sets.
   \item Be proven inactive multiple times.
 \end{enumerate}
 
-Operators can be slashed from the active or retired operators set for bad blocks or settlement resolution claims.
+Operators can be slashed from the active or retired operators set for bad blocks.
 This is enforced through the active and retired set minting policies with dedicated endpoints.
 Conditions:
 \begin{enumerate}
@@ -128,11 +128,7 @@ Conditions:
     For paritally slashed operators, this penalty is attained by \code{slashing\_penalty} minus \code{inactivity\_slashing\_penalty}, as the latter is already deduced from their bonds.
     For operators with their bonds fully intact, this penalty is \code{slashing\_penalty}.
   \item The transaction must include the Midgard hub oracle NFT in a reference input.
-  \item Depending on the slashing reason (bad block or bad resolution claim), hub oracle's datum must be used to retrieve corresponding script hashes:
-    \begin{itemize}
-      \item If the operator is getting slashed for a bad block commitment, the transaction must verify the state queue's mint script is invoked via the \code{RemoveFraudulentBlockHeader} redeemer, with a matching operator key.
-      \item If the reason is a bad settlement resolution claim, verify the expenditure of a settlement utxo via the \code{DisproveResolutionClaim} with a matching operator key.
-    \end{itemize}
+  \item Using the \code{state\_queue} policy ID from the hub oracle's datum, verify the state queue's mint script is invoked via the \code{RemoveFraudulentBlockHeader} redeemer, with a matching operator key.
 \end{enumerate}
 
 Throughout this section we refer to the above conditions as \textbf{Slashed} for short.
@@ -276,7 +272,6 @@ Redeemers:
               Let that node be \code{active\_node}.
             \item The transaction must Remove a node from the \code{registered\_operators} queue, as evidenced by burning a \code{registered\_operators} node NFT through the matching Activate Operator redeemer.
               Let this node be \code{removed\_node}.
-            \item The \code{bond\_unlock\_time} field of \code{active\_node} must be \code{None}.
             \item The \code{inactivity\_strikes} field of \code{active\_node} must be \code{0}.
             \item The \code{active\_operators\_set\_was\_empty} redeemer field must be true if and only if the insertion shows that the set had no active operators before \code{active\_node} was inserted.
               The registered operators minting policy uses this signal to allow the earliest registered operator to activate before its \code{activation\_time} when the active set is empty.
@@ -296,8 +291,9 @@ Redeemers:
               \item Let \code{active\_operator} be a redeemer argument.
               \item \code{active\_operator} and \code{removed\_key} must be equal.
               \item \code{anchor\_lovelace\_change} must be greater than or equal to 0 to ensure the parent element's ADA is preserved.
-              \item The \code{bond\_unlock\_time} field of \code{removed\_data} must match \code{retired\_bond\_unlock\_time}.
-              \item Let \code{inactivity\_strikes} be another value extracted from \code{removed\_data}.
+              \item The transaction validity range must be bounded on both ends and no longer than \code{max\_validity\_range\_length}. Let \code{retire\_valid\_to} be its inclusive upper bound.
+              \item \code{retired\_bond\_unlock\_time} must equal \(\code{retire\_valid\_to} + \code{block\_maturity\_duration\_v1} + \code{max\_validity\_range\_length}\).
+              \item Let \code{inactivity\_strikes} be extracted from \code{removed\_data}.
               \item Let \code{penalize\_for\_inactivity} be a redeemer argument which signals other contracts whether retirement of the operator is due to partial slashing or voluntary:
                 \begin{itemize}
                   \item If \code{penalize\_for\_inactivity} is true, \code{inactivity\_strikes} must be greater than or equal to the \code{max\_inactivity\_strikes} protocol parameter.
@@ -314,7 +310,7 @@ Redeemers:
                 This value is used by the scheduler spending script (Rewind -- Operator Removal).
             \end{enumerate}
         \end{itemize}
-    \item[Slash Operator.] Remove an operator's node from the \code{active\_operators} set without returning the operator's ADA bond to the operator, as a consequence of committing a fraudulent block to the state queue, or attaching a fraudulent resolution claim to a settlement utxo.
+    \item[Slash Operator.] Remove an operator's node from the \code{active\_operators} set without returning the operator's ADA bond to the operator, as a consequence of committing a fraudulent block to the state queue.
       Grouped conditions:
         \begin{itemize}
             \item The operator must be Slashed.
@@ -325,8 +321,7 @@ Redeemers:
 \subsubsection{Spending validator}
 \label{h:active-operators-spending-validator}
 
-The spending validator of \code{active\_operators\_addr} forwards to its corresponding minting policy (statically parametrized) when the transaction invokes it.
-When the minting policy isn't invoked, the spending validator updates the bond unlock time of an operator that commits a new block to the state queue or attaches a resolution claim to a settlement utxo.
+The spending validator of \code{active\_operators\_addr} forwards to its corresponding minting policy (statically parametrized) when the transaction invokes it, and otherwise validates inactivity-strike updates.
 Redeemers:
 \begin{description}
     \item[List State Transition.] Forward to minting policy.
@@ -334,51 +329,6 @@ Redeemers:
         \begin{enumerate}
             \item The transaction must mint or burn tokens of the \code{active\_operators} minting policy.
         \end{enumerate}
-    \item[Update Bond Hold New State.] Update an operator's bond unlock time when they commit a block to the state queue.
-      Grouped conditions:
-        \begin{itemize}
-            \item Update the bond unlock time of a operator:
-            \begin{enumerate} 
-                \item The transaction must \emph{not} mint or burn tokens of the \code{active\_operators} minting policy.
-                \item Let \code{active\_node} be an output of the transaction indicated by a redeemer argument.
-                \item \code{active\_node} must be an \code{active\_operators} node that matches the datum argument of the spending validator on the \code{key} and \code{link} fields.
-                \item Let \code{fresh\_bond\_unlock\_time} be the sum of the Midgard \code{maturity\_duration} parameter and the upper bound of the transaction validity interval.
-                \item If the operator has prior commitments, let \code{old\_bond\_unlock\_time} be its value.
-                \item The \code{bond\_unlock\_time} field of \code{active\_node} must be the bigger value between \code{old\_bond\_unlock\_time} and \code{fresh\_bond\_unlock\_time}.
-                \item The \code{inactivity\_strikes} field of \code{active\_node} must remain unchanged.
-            \end{enumerate}
-            \item Verify that the operator is currently committing a block header to the state queue:
-            \begin{enumerate}[resume]
-                \item The transaction must include the Midgard hub oracle NFT in a reference input.
-                \item Let \code{state\_queue} be the policy ID in the corresponding field of the Midgard hub oracle.
-                \item The transaction must Append a node into the \code{state\_queue} via the Commit Block Header redeemer.
-                  The redeemer's \code{operator} field must match the \code{key} field of the \code{active\_node}.
-            \end{enumerate}
-        \end{itemize}
-    \item[Update Bond Hold New Settlement.] Update an operator's bond unlock time when they attach a resolution claim to a settlement utxo.
-      Grouped conditions:
-        \begin{itemize}
-            \item Update the bond unlock time of a operator:
-            \begin{enumerate} 
-                \item The transaction must \emph{not} mint or burn tokens of the \code{active\_operators} minting policy.
-                \item Let \code{active\_node} be an output of the transaction indicated by a redeemer argument.
-                \item \code{active\_node} must be an \code{active\_operators} node that matches the datum argument of the spending validator on the \code{key} and \code{link} fields.
-                \item Let \code{resolution\_time} be a redeemer argument.
-                \item Let \code{fresh\_bond\_unlock\_time} be the sum of the Midgard \code{maturity\_duration} parameter and the upper bound of the transaction validity interval.
-                \item \code{resolution\_time} must match \code{fresh\_bond\_unlock\_time}.
-                  This value is used by the settlement validator as the resolution claim's \code{resolution\_time}.
-                \item If the operator has prior commitments, let \code{old\_bond\_unlock\_time} be its value.
-                \item The \code{bond\_unlock\_time} field of \code{active\_node} must be the bigger value between \code{old\_bond\_unlock\_time} and \code{fresh\_bond\_unlock\_time}.
-                \item The \code{inactivity\_strikes} field of \code{active\_node} must remain unchanged.
-            \end{enumerate}
-            \item Verify that the operator is currently attaching a resolution claim to a settlement utxo:
-            \begin{enumerate}[resume]
-                \item The transaction must include the Midgard hub oracle NFT in a reference input.
-                \item Let \code{settlement\_addr} be the script address in the corresponding field of the Midgard hub oracle.
-                \item The transaction must spend a settlement utxo with the Attach Resolution Claim redeemer.
-                  The redeemer's \code{operator} field must match the \code{key} field of the \code{active\_node}.
-            \end{enumerate}
-        \end{itemize}
     \item[Strike for Inactivity.] Increment an operator's strike count if they can be proven inactive.
       Conditions:
         \begin{enumerate}
@@ -415,7 +365,7 @@ Redeemers:
             \item The transaction must mint the Midgard hub oracle NFT.
             \item The transaction must Init the \code{retired\_operators} set.
         \end{enumerate}
-    \item[Retire Operator.] Transfer an operator node, unchanged, from the \code{active\_operators} set to the \code{retired\_operators} set.
+    \item[Retire Operator.] Transfer an operator from the \code{active\_operators} set to the \code{retired\_operators} set with its retirement-computed bond unlock time.
       Conditions:
         \begin{enumerate}
             \item The transaction must Insert a node into the \code{retired\_operators} set.
@@ -424,16 +374,16 @@ Redeemers:
             \item Let \code{active\_operators} be the policy ID in the corresponding field of the Midgard hub oracle.
             \item The transaction must Remove a node from the \code{active\_operators} set, as evidence by the burning of a \code{active\_operators} node NFT corresponding to the \code{retired\_node} key.
         \end{enumerate}
-        The active operators' minting policy ensures that the operator node's contents remain unchanged during the transfer.
+        The active operators' minting policy enforces the short retirement validity range and pins \code{retired\_node}'s \code{bond\_unlock\_time} to \(\code{retire\_valid\_to} + \code{block\_maturity\_duration\_v1} + \code{max\_validity\_range\_length}\).
     \item[Recover Operator Bond.] Remove an operator's node from the \code{retired\_operators} set, with the operator's consent, and return the ADA bond to the operator.
       Grouped conditions:
         \begin{itemize}
             \item The transaction must Remove a node from the \code{retired\_operators} set.
               Let that node be \code{retired\_node}.
-            \item If the \code{bond\_unlock\_time} field of \code{retired\_node} is \emph{not} \code{None}, then the lower bound of the transaction validity interval must meet or exceed the \code{bond\_unlock\_time}.
+            \item The transaction validity interval must be strictly after the \code{bond\_unlock\_time} recorded on \code{retired\_node}.
         \end{itemize}
     The operator consents to the transaction, so the ADA bond is assumed to be returned to the operator's control.
-    \item[Slash Operator.] Remove an operator's node from the \code{retired\_operators} set without returning the operator's ADA bond to the operator, as a consequence of committing a fraudulent block to the state queue, or attaching a fraudulent resolution claim to a settlement utxo.
+    \item[Slash Operator.] Remove an operator's node from the \code{retired\_operators} set without returning the operator's ADA bond to the operator, as a consequence of committing a fraudulent block to the state queue.
       The only condition is for the operator to be Slashed (see \cref{h:operator-slashing}).
 \end{description}
 
