@@ -238,8 +238,20 @@ describe("raw POST /submit/batch handler", () => {
     if (trustedUnix.admitted) trustedUnix.release();
   });
 
-  it("handles 24+ concurrent trusted-proxy batches (> CLIENT_ACTIVE_MAX=16) with 0 proxy 503s while accurately rate-limiting an abusive IP at 50 tx/s", async () => {
-    const node = await serveSubmit(DEFAULT_HTTP_RATE_LIMITS);
+  it("handles 24+ concurrent trusted-proxy batches (> CLIENT_ACTIVE_MAX=16) with 0 proxy 503s while rate-limiting an abusive IP past its burst of 200", async () => {
+    // The per-client refill is slowed to almost nothing, so the count the
+    // burst admits does not depend on how long the runner takes.
+    const write = DEFAULT_HTTP_RATE_LIMITS.classes.write;
+    const node = await serveSubmit({
+      ...DEFAULT_HTTP_RATE_LIMITS,
+      classes: {
+        ...DEFAULT_HTTP_RATE_LIMITS.classes,
+        write: {
+          ...write,
+          peer: { burst: write.peer.burst, perSecond: 0.001 },
+        },
+      },
+    });
 
     // 24 concurrent trusted-proxy batches (exceeding CLIENT_ACTIVE_MAX = 16) with
     // 480 distinct signed transactions (240 honest + 240 from 1 abusive IP > 200 burst).
@@ -328,10 +340,9 @@ describe("raw POST /submit/batch handler", () => {
     expect(honestAccepted).toBe(240);
     // Every admitted tx across all 24 batches is genuinely distinct.
     expect(acceptedTxIds.size).toBe(honestAccepted + abusiveAccepted);
-    // Burst is 200 at 50 tx/s; ~200 accepted, ~40 accurately rate-limited with 429.
-    expect(abusiveAccepted).toBeGreaterThanOrEqual(200);
-    expect(abusiveAccepted).toBeLessThanOrEqual(210);
-    expect(abusive429).toBeGreaterThanOrEqual(30);
+    // The burst admits 200 of the abusive client's 240; the rest get 429.
+    expect(abusiveAccepted).toBe(200);
+    expect(abusive429).toBe(40);
   });
 
   it("enforces per-tx SubmitCheckPool slot/byte reservations on /submit/batch and holds slots while workers execute", async () => {
