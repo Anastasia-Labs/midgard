@@ -63,8 +63,6 @@ export type SubmitDepositOnlyCommitInput = CommitSubmissionHooks & {
 /** The transaction-backed submission boundary, including separate coverage and commit clocks. */
 type TransactionBlock = SubmitDepositOnlyCommitInput & {
   readonly processedMempoolTxs: readonly TxTable.EntryWithTimeStamp[];
-  readonly mempoolTxHashes: readonly Buffer[];
-  readonly mempoolTxSourceTable: string;
   readonly sizeOfProcessedTxs: number;
 };
 
@@ -85,7 +83,6 @@ export type CommitContinuation = Pick<
   | "selectedBaseUtxosRoot"
   | "nativeMpfReplay"
   | "processedMempoolTxs"
-  | "mempoolTxHashes"
   | "sizeOfProcessedTxs"
 >;
 

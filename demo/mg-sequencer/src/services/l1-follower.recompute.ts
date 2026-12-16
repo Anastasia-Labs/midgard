@@ -104,6 +104,7 @@ import {
 import type { FollowerPlanRead } from "./l1-follower.readiness.js";
 import {
   followerRepair,
+  publishSoftParent,
   type RepairFound,
   tryCleanOwnBlockFastPath,
 } from "./l1-follower.recompute-repair.js";
@@ -400,6 +401,8 @@ export const makeDriverRecompute = <R = never>(options: {
           });
         yield* clearLivenessIncident(globals, LANDED_BLOCK_REBASE_SOURCE);
         const rebased = result.right.outcome?.outcome;
+        if (target && rebased)
+          yield* publishSoftParent(globals, target.tip.headerHash);
         if (rebased !== undefined) yield* followJournals(globals, rebased);
         if (found.heldOrphans > 0)
           return heldOutcome({
@@ -467,6 +470,11 @@ export const makeDriverRecompute = <R = never>(options: {
         );
         if (fast.kind === "applied") {
           WithdrawalsDB.invalidatePendingWithdrawalsCache();
+          yield* publishSoftParent(
+            globals,
+            due.target.tip.headerHash,
+            fast.landedTxCount,
+          );
           yield* followJournals(globals, fast);
           yield* clearLivenessIncident(globals, LANDED_BLOCK_REBASE_SOURCE);
           return undefined;

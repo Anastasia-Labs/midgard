@@ -20,10 +20,7 @@ import {
   MidgardContracts,
 } from "../services/midgard-contracts.make-midgard-contract-runtime.js";
 import { NativeMpfWorkerPortClient } from "../services/mpf-native-owner/client.js";
-import {
-  type NotifyCommitWorkerParent,
-  shouldPreserveCommitMpfRoots,
-} from "./commit-block-header.commit-explicit-block-header-program.js";
+import type { NotifyCommitWorkerParent } from "./commit-block-header.commit-explicit-block-header-program.js";
 import { databaseOperationsProgram } from "./commit-block-header.database-operations-program.js";
 import { handOffUnwrittenRefusalHolds } from "./commit-block-header.hand-off-refusal-holds.js";
 import {
@@ -135,7 +132,7 @@ export const runCommitBlockHeaderWorkerProgram = (
             commitLucidFactory,
           ).pipe(
             Effect.tap((output) =>
-              shouldPreserveCommitMpfRoots(output)
+              output.type === "SubmittedAwaitingConfirmationOutput"
                 ? Effect.gen(function* () {
                     if (stateQueueLeaseToken !== undefined) {
                       yield* StateQueueMutationLeasesDB.revalidate(

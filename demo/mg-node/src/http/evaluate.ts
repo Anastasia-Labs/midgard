@@ -31,8 +31,8 @@ import {
   requestMediaType,
   type ResolvedHeadMode,
   resolveHeadMode,
-  SOFT_FEED_DISABLED_ERROR,
 } from "./params.js";
+import { queryOutputs } from "./routes-utxo.js";
 
 export const MAX_ADDITIONAL_UTXOS = 256;
 export const MAX_EVALUATE_JSON_BODY_BYTES = 1_048_576;
@@ -175,28 +175,12 @@ export const createLocalTxEvaluator = (options: EvaluateServiceOptions) => {
       head?: MgNodeHeadParam;
     }>,
   ): EvaluatePrecheckResult => {
-    const mode = resolveHeadMode(input.head, options.softOverlay);
-    if (!mode.ok) {
-      return {
-        ok: false,
-        response: { status: 409, body: { error: SOFT_FEED_DISABLED_ERROR } },
-      };
-    }
-    if (
-      mode.baseHead !== undefined &&
-      options.projection.tip() !== undefined &&
-      options.projection.headAt(mode.baseHead) === undefined
-    ) {
-      return {
-        ok: false,
-        response: {
-          status: 409,
-          body: {
-            error: `Requested head level '${mode.baseHead}' is not yet available`,
-          },
-        },
-      };
-    }
+    const mode = resolveHeadMode(
+      input.head,
+      options.softOverlay,
+      options.projection,
+    );
+    if (!mode.ok) return { ok: false, response: mode };
     const mediaType = requestMediaType(input.contentType);
     if (
       mediaType !== V1_SUBMISSION_MEDIA_TYPE &&
@@ -293,32 +277,21 @@ export const createLocalTxEvaluator = (options: EvaluateServiceOptions) => {
             readState: (outRefHexes) =>
               Effect.tryPromise({
                 try: async () => {
-                  const missingFromOverlay: string[] = [];
+                  const requested: Buffer[] = [];
                   const resolved = new Map<string, Buffer>();
-                  for (const outRefHex of outRefHexes) {
-                    const override = additionalUtxos.get(outRefHex);
-                    if (override !== undefined) {
-                      resolved.set(outRefHex, override);
-                      continue;
-                    }
-                    if (mode.useSoft && options.softOverlay !== undefined) {
-                      if (options.softOverlay.isSpent(outRefHex)) continue;
-                      const softOut =
-                        options.softOverlay.getProduced(outRefHex);
-                      if (softOut !== undefined) {
-                        resolved.set(outRefHex, softOut.outputCbor);
-                        continue;
-                      }
-                    }
-                    missingFromOverlay.push(outRefHex);
+                  for (const hex of outRefHexes) {
+                    const override = additionalUtxos.get(hex);
+                    if (override !== undefined) resolved.set(hex, override);
+                    else requested.push(Buffer.from(hex, "hex"));
                   }
-                  if (missingFromOverlay.length > 0) {
-                    const stored = await options.projection.readOutputsMap(
-                      missingFromOverlay,
-                      mode.baseHead,
-                      options.ledgerStore,
+                  if (requested.length) {
+                    const { rows } = await queryOutputs(
+                      options,
+                      mode,
+                      requested,
                     );
-                    for (const [k, v] of stored) resolved.set(k, v);
+                    for (const row of rows)
+                      resolved.set(row.outref.toString("hex"), row.output);
                   }
                   return resolved;
                 },
@@ -334,7 +307,10 @@ export const createLocalTxEvaluator = (options: EvaluateServiceOptions) => {
           }),
         ),
       );
-      if (result._tag === "Left") {
+      if (
+        result._tag === "Left" ||
+        (mode.soft && mode.soft.overlay.currentParent !== mode.soft.parent)
+      ) {
         return {
           status: 503,
           headers: UNAVAILABLE_HEADERS,

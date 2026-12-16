@@ -25,7 +25,7 @@ import {
   writeBlockMetadataAndEvents,
 } from "./bulk-write.js";
 import { MgNodeProjectionQueries } from "./queries.js";
-import type { HistoricalLedgerStore } from "./reader.js";
+import { createTipReader } from "./reader.js";
 import {
   ADDRESS_HISTORY_DDL,
   decodeOutRefList,
@@ -90,6 +90,7 @@ export class MgNodeProjectionStore {
   private readonly retainedDaPayloadBlocks: number;
   private readonly eventRetentionMs: number;
   private readonly queries: MgNodeProjectionQueries;
+  readonly readAtTip: ReturnType<typeof createTipReader>;
   private readonly stmts: ProjectionWriteStmts;
   private readonly bulkStmts: ProjectionBulkStmts;
   private readonly isMemory: boolean;
@@ -128,6 +129,7 @@ export class MgNodeProjectionStore {
 
     const flags = { indexHistory: this.indexHistory };
     this.queries = new MgNodeProjectionQueries(this.db, flags);
+    this.readAtTip = createTipReader(this.db, this.queries);
     this.stmts = prepareWriteStmts(this.db, flags);
     this.bulkStmts = prepareBulkWriteStmts(this.db);
     this.stmts.setMeta.run("schema_version", PROJECTION_SCHEMA_VERSION);
@@ -421,10 +423,6 @@ export class MgNodeProjectionStore {
     input: Parameters<MgNodeProjectionQueries["queryBlockTxHashes"]>[0],
   ) => this.queries.queryBlockTxHashes(input);
   queryTxByHash = (txId: Buffer) => this.queries.queryTxByHash(txId);
-  queryTxStatuses = (
-    txIds: readonly Buffer[],
-    minHeadLevel?: ReplicaHeadLevel,
-  ) => this.queries.queryTxStatuses(txIds, minHeadLevel);
   queryDepositProjection = (eventId: Buffer) =>
     this.queries.queryDepositProjection(eventId);
   queryWithdrawalProjection = (eventId: Buffer) =>
@@ -440,19 +438,4 @@ export class MgNodeProjectionStore {
     this.queries.queryRetainedManifest(headerHash);
   queryRetainedBlob = (blobId: Buffer) =>
     this.queries.queryRetainedBlob(blobId);
-
-  async readOutputsMap(
-    outRefHexes: readonly string[],
-    head?: ReplicaHeadLevel,
-    ledgerStore?: HistoricalLedgerStore,
-  ): Promise<ReadonlyMap<string, Buffer>> {
-    const { rows } = await this.queries.querySpendableUtxosByOutRefs({
-      outRefs: outRefHexes.map((hex) => Buffer.from(hex, "hex")),
-      head,
-      ledgerStore,
-    });
-    const map = new Map<string, Buffer>();
-    for (const row of rows) map.set(row.outref.toString("hex"), row.output);
-    return map;
-  }
 }

@@ -182,7 +182,6 @@ const workerOutcomeReadiness = (
         output.error,
         { escalateAfterMs: COMMIT_WORKER_FAILED_ESCALATION_MS },
       );
-    case "SuccessfulSubmissionOutput":
     case "SubmittedAwaitingConfirmationOutput":
       return clearCommitWorkerFailure(globals);
     case "SkippedSubmissionOutput":
@@ -224,20 +223,13 @@ const UNCLASSIFIABLE_CASE_TEXT: Readonly<
   classifier_failed: "the row decodes, and the classifier failed on this node",
 };
 
-/** The outputs that prove a commit went through: the same set that clears
- * `commit_worker_failed`. */
-const COMMIT_SUCCEEDED: ReadonlySet<WorkerOutput["type"]> = new Set([
-  "SuccessfulSubmissionOutput",
-  "SubmittedAwaitingConfirmationOutput",
-]);
-
 /**
  * Bounds commit-worker attempts that fail on a local fault
  * (`FailureOutput.localFault`): this process's Ed25519 verifier fault, or a
  * due withdrawal row it cannot classify, named in `localFaultSubject`. This
  * is how the coalesced runner bounds a local fault on a landed block: each
  * such failure counts, whichever row it names, and once `limit` of them
- * accrue without a successful commit (`COMMIT_SUCCEEDED`) between them the
+ * accrue without a successful submission between them the
  * node exits non-zero (`transient-exhaustion.ts`) for its supervisor to
  * restart it, under the reason of the fault that reached the bound. Only a
  * successful commit resets the count. The latest row is kept for the exit's
@@ -264,7 +256,7 @@ export const boundCommitWorkerLocalFaults = (
   const row = fault?.localFaultSubject;
   return Ref.updateAndGet(globals.COMMIT_WORKER_LOCAL_FAULT_RUNS, (count) =>
     fault === undefined
-      ? COMMIT_SUCCEEDED.has(output.type)
+      ? output.type === "SubmittedAwaitingConfirmationOutput"
         ? { runs: 0, row: undefined }
         : count
       : { runs: count.runs + 1, row: row ?? count.row },

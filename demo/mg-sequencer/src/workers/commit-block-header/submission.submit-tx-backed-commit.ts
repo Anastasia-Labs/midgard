@@ -1,26 +1,14 @@
-import { formatUnknownError } from "@al-ft/midgard-core/error-format";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import { Effect, Option } from "effect";
 
-import {
-  PendingBlockFinalizationsDB,
-  ProcessedMempoolDB,
-} from "../../database/index.js";
+import { PendingBlockFinalizationsDB } from "../../database/index.js";
 import { DatabaseError } from "../../database/utils/common.js";
 import { emptyRootHexProgram } from "../../mpf/store.empty-root-hex-program.js";
-import { Database } from "../../services/database.js";
 import { configuredCommitAnchorClock } from "../../services/history-commit-window.js";
 import type { NodeConfig } from "../../services/index.js";
-import type {
-  CommitSubmitRefusal,
-  WorkerOutput,
-} from "../utils/commit-block-header.js";
+import type { WorkerOutput } from "../utils/commit-block-header.js";
 import { selectCommitRoots } from "../utils/commit-block-planner.plan-scheduler-aware-commit-selection.js";
 import { commitDaEntries } from "../utils/commit-da-entries.js";
-import {
-  failedSubmissionProgram,
-  skippedSubmissionProgram,
-} from "../utils/commit-submission.js";
 import { buildUnsignedCommitTx } from "./build-unsigned-tx.js";
 import {
   attributeDaFrameRefusal,
@@ -126,7 +114,6 @@ const prepareBlock = (block: BlockCommitCoreInput, first: boolean) =>
     const roots = isTxBacked
       ? { utxoRoot, txRoot }
       : selectCommitRoots({
-          hasTxRequests: false,
           computedUtxoRoot: utxoRoot,
           computedTxRoot: txRoot,
           emptyRoot,
@@ -248,7 +235,6 @@ const prepareBlock = (block: BlockCommitCoreInput, first: boolean) =>
 const submitBlockCommit = (input: BlockCommitCoreInput) =>
   Effect.gen(function* () {
     const {
-      mode,
       contracts,
       hubOraclePolicyId,
       latestBlock,
@@ -257,11 +243,9 @@ const submitBlockCommit = (input: BlockCommitCoreInput) =>
       includedDepositEntries,
       includedForcedTransactionEntries,
       includedWithdrawalEntries,
-      mempoolTxSourceTable,
       commitAnchor,
       blockEndTimeCapMs,
     } = input;
-    const isTxBacked = mode === "tx_backed";
     const candidates = [
       input,
       ...(input.continuations ?? []).map(
@@ -385,57 +369,6 @@ const submitBlockCommit = (input: BlockCommitCoreInput) =>
       (n, child) => n + child.sizeOfProcessedTxs,
       0,
     );
-    const preservePayload = (
-      submitRefusal: CommitSubmitRefusal,
-    ): Effect.Effect<WorkerOutput, never, Database> => {
-      if (!isTxBacked) {
-        return Effect.succeed({
-          type: "SkippedSubmissionOutput",
-          mempoolTxsCount: 0,
-          sizeOfProcessedTxs: 0,
-          submitRefusal,
-        } satisfies WorkerOutput);
-      }
-      const selectedPayloadAlreadyDeferred =
-        mempoolTxSourceTable === ProcessedMempoolDB.tableName;
-      const newlyDeferredTxsCount = selectedPayloadAlreadyDeferred
-        ? 0
-        : currentBlockMempoolTxsCount;
-      const newlyDeferredTxsSize = selectedPayloadAlreadyDeferred
-        ? 0
-        : sizeOfProcessedTxs;
-      return Effect.gen(function* () {
-        if (selectedPayloadAlreadyDeferred) {
-          yield* Effect.logWarning(
-            "🔹 Commit submission was refused while the selected tx payload was already in ProcessedMempoolDB; preserving durable retry rows without another transfer.",
-          );
-          return yield* failedSubmissionProgram(
-            newlyDeferredTxsCount,
-            newlyDeferredTxsSize,
-            submitRefusal,
-          );
-        }
-        const transferResult = yield* Effect.either(
-          skippedSubmissionProgram(
-            children.flatMap((c) => c.processedMempoolTxs),
-            children.flatMap((c) => c.mempoolTxHashes),
-          ),
-        );
-        if (transferResult._tag === "Left") {
-          const error = `Commit submission was refused and deferred transfer failed: submit=${submitRefusal.detail}; transfer=${formatUnknownError(
-            transferResult.left,
-          )}`;
-          yield* Effect.logError(`🔹 ${error}`);
-          return { type: "FailureOutput", error } satisfies WorkerOutput;
-        }
-        return yield* failedSubmissionProgram(
-          newlyDeferredTxsCount,
-          newlyDeferredTxsSize,
-          submitRefusal,
-        );
-      });
-    };
-
     return yield* Effect.matchEffect(
       revalidateStateQueueLease(workerInput).pipe(
         Effect.andThen(assertLiveTailCommitBase(contracts, commitBaseTail)),
@@ -451,18 +384,14 @@ const submitBlockCommit = (input: BlockCommitCoreInput) =>
           commitSubmitFailureOutput({
             error,
             headerHash: journals[0]!.headerHash,
-            preservePayload,
           }),
         onSuccess: (submittedTxHash) =>
           Effect.succeed({
             type: "SubmittedAwaitingConfirmationOutput",
             submittedTxHash,
             txSize,
-            mempoolTxsCount:
-              currentBlockMempoolTxsCount +
-              workerInput.data.mempoolTxsCountSoFar,
-            sizeOfBlocksTxs:
-              sizeOfProcessedTxs + workerInput.data.sizeOfProcessedTxsSoFar,
+            mempoolTxsCount: currentBlockMempoolTxsCount,
+            sizeOfBlocksTxs: sizeOfProcessedTxs,
             blockEndTimeMs,
             ...(input.nativeMpfHandle === undefined
               ? {}
@@ -474,6 +403,9 @@ const submitBlockCommit = (input: BlockCommitCoreInput) =>
                 }),
             submittedHeaderHash: built.blocks.at(-1)!.headerHash,
             submittedUtxosRoot: assembled.at(-1)!.expectedRoots.utxosRoot,
+            ...(built.commitBlockFit === undefined
+              ? {}
+              : { commitBlockFit: built.commitBlockFit }),
           } satisfies WorkerOutput),
       },
     );
@@ -487,7 +419,5 @@ export const submitDepositOnlyCommit = (input: SubmitDepositOnlyCommitInput) =>
     ...input,
     mode: "user_event_only",
     processedMempoolTxs: [],
-    mempoolTxHashes: [],
-    mempoolTxSourceTable: "none",
     sizeOfProcessedTxs: 0,
   });

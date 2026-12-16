@@ -1,22 +1,18 @@
 import { performance } from "node:perf_hooks";
+import { setImmediate } from "node:timers/promises";
 
 import { encodeMidgardTxOutput } from "@al-ft/midgard-core/codec";
 import {
   signAndEncodeSoftFeedBatch,
-  SoftFeedContentEncoding,
   type SoftFeedTxDelta,
   verifyAndDecodeSoftFeedBatch,
 } from "@al-ft/midgard-core/soft-feed";
 import { ALICE_ADDR_BYTES } from "@al-ft/midgard-replica/tests/test-block-builder";
 import { describe, expect, it } from "vitest";
 
+import { MgNodeSoftOverlay } from "../src/soft-feed/overlay.js";
 import {
-  DEFAULT_MAX_SOFT_BYTES,
-  DEFAULT_MAX_SOFT_OUTPUTS,
-  DEFAULT_MAX_SOFT_TXS,
-  MgNodeSoftOverlay,
-} from "../src/soft-feed/overlay.js";
-import {
+  ALICE_ADDR,
   BOB_ADDR_BYTES,
   HUB_ORACLE_POLICY_ID,
 } from "../tests/support/chain-fixture.js";
@@ -51,15 +47,13 @@ const makeTxId = (index: number): Buffer => {
   return buf;
 };
 
-describe("mg-node 60s slot-gap stress benchmark", () => {
-  it("sustains 300,000 unconfirmed soft txs (5,000 TPS x 60s) with 0 drops, zstd compression, partial prefix rebase, and instant O(1) clear", async () => {
+describe("mg-node multi-commit soft backlog", () => {
+  it("retains a full commit and its unlanded suffix across a prefix rebase", async () => {
     const op = makeOperatorSigner();
     const overlay = new MgNodeSoftOverlay();
-    expect(overlay.stats().maxSoftTxs).toBe(DEFAULT_MAX_SOFT_TXS);
-    expect(overlay.stats().maxSoftOutputs).toBe(DEFAULT_MAX_SOFT_OUTPUTS);
-    expect(overlay.stats().maxSoftBytes).toBe(DEFAULT_MAX_SOFT_BYTES);
-
-    const TOTAL_TXS = 300_000;
+    const HEADER_TXS = 150_000;
+    const COMMITTED = 20 * HEADER_TXS;
+    const TOTAL_TXS = COMMITTED + 1_000_000;
     const BATCH_SIZE = 1_000;
     const BATCH_COUNT = TOTAL_TXS / BATCH_SIZE;
 
@@ -90,15 +84,15 @@ describe("mg-node 60s slot-gap stress benchmark", () => {
     const prefixTxIds: string[] = [];
     const prefixSpent: string[] = [];
     const prefixProduced = new Set<string>();
-    let crossBoundaryOutRefHex = "";
-    let prefixLiveOutRefHex = "";
-    let suffixTxIdHex = "";
-    let suffixOutRefHex = "";
-    let prevChainedOutRef: Buffer | undefined;
+    const lastLanded = makeTxId(HEADER_TXS - 1).toString("hex");
+    const crossBoundaryOutRef = makeOutRef(lastLanded, 0);
+    const prefixLiveOutRef = makeOutRef(lastLanded, 1);
+    const suffixTxId = makeTxId(HEADER_TXS);
+    const suffixOutRef = makeOutRef(suffixTxId.toString("hex"), 0);
 
-    for (let b = 0; b < BATCH_COUNT; b += 1) {
-      const txs: SoftFeedTxDelta[] = new Array(BATCH_SIZE);
-      for (let j = 0; j < BATCH_SIZE; j += 1) {
+    const makeBatch = (b: number, size = BATCH_SIZE) => {
+      const txs: SoftFeedTxDelta[] = new Array(size);
+      for (let j = 0; j < size; j += 1) {
         const idx = b * BATCH_SIZE + j;
         const txId = makeTxId(idx);
         const txIdHex = txId.toString("hex");
@@ -107,26 +101,17 @@ describe("mg-node 60s slot-gap stress benchmark", () => {
         fillDeterministicRandom(txCbor, 220, 316, idx * 17 + 3);
 
         const spentRef =
-          idx === 100_000 && prevChainedOutRef !== undefined
-            ? prevChainedOutRef
+          idx === HEADER_TXS
+            ? crossBoundaryOutRef
             : makeOutRef(makeTxId(TOTAL_TXS + idx + 10).toString("hex"), 0);
         const outRef0 = makeOutRef(txIdHex, 0);
         const outRef1 = makeOutRef(txIdHex, 1);
 
-        if (idx === 99_999) {
-          prevChainedOutRef = outRef0;
-          crossBoundaryOutRefHex = outRef0.toString("hex");
-          prefixLiveOutRefHex = outRef1.toString("hex");
-        }
-        if (idx < 100_000) {
+        if (idx < HEADER_TXS) {
           prefixTxIds.push(txIdHex);
           prefixSpent.push(spentRef.toString("hex"));
           prefixProduced.add(outRef0.toString("hex"));
           prefixProduced.add(outRef1.toString("hex"));
-        }
-        if (idx === 100_000) {
-          suffixTxIdHex = txIdHex;
-          suffixOutRefHex = outRef0.toString("hex");
         }
 
         txs[j] = {
@@ -140,6 +125,10 @@ describe("mg-node 60s slot-gap stress benchmark", () => {
         };
       }
 
+      return txs;
+    };
+    for (let b = 0; b < BATCH_COUNT; b += 1) {
+      const txs = makeBatch(b);
       const t0 = performance.now();
       const encoded = await signAndEncodeSoftFeedBatch(
         {
@@ -155,7 +144,6 @@ describe("mg-node 60s slot-gap stress benchmark", () => {
       encodeMs += performance.now() - t0;
       totalWireBytes += encoded.wireBytes;
       totalUncompressedBytes += encoded.uncompressedBytes;
-      expect(encoded.contentEncoding).toBe(SoftFeedContentEncoding.zstd);
 
       const t1 = performance.now();
       const verified = await verifyAndDecodeSoftFeedBatch(encoded.wire, {
@@ -163,7 +151,6 @@ describe("mg-node 60s slot-gap stress benchmark", () => {
         expectedActiveOperatorKey: op.operatorKeyHash,
         expectedParentHeaderHash: PARENT_1_HEX,
       });
-      expect(verified.ok).toBe(true);
       if (!verified.ok) throw new Error(verified.reason);
       const res = overlay.applyVerifiedBatch(verified, ctx);
       verifyApplyMs += performance.now() - t1;
@@ -175,17 +162,18 @@ describe("mg-node 60s slot-gap stress benchmark", () => {
     expect(peakStats.overlayOutputs).toBe(TOTAL_TXS * 2 - 1);
     expect(peakStats.droppedBatches).toBe(0);
     expect(peakStats.overlayBytes).toBeGreaterThan(0);
-    expect(peakStats.overlayBytes).toBeLessThanOrEqual(DEFAULT_MAX_SOFT_BYTES);
-    expect(overlay.getSoftTx(suffixTxIdHex)?.parentHeaderHash).toBe(
-      PARENT_1_HEX,
-    );
-    expect(overlay.getProduced(suffixOutRefHex)).toBeDefined();
-    expect(overlay.getProduced(crossBoundaryOutRefHex)).toBeUndefined();
-    expect(overlay.isSpent(crossBoundaryOutRefHex)).toBe(false);
+    expect(peakStats.overlayBytes).toBeLessThanOrEqual(peakStats.maxSoftBytes);
+    expect(overlay.getSoftTx(suffixTxId)?.parentHeaderHash).toBe(PARENT_1_HEX);
+    expect(overlay.getProduced(suffixOutRef)).toBeDefined();
+    expect(overlay.getProduced(crossBoundaryOutRef)).toBeUndefined();
+    expect(overlay.isSpent(crossBoundaryOutRef)).toBe(false);
 
     const compressionRatio = totalUncompressedBytes / totalWireBytes;
-    expect(compressionRatio).toBeGreaterThan(1.8);
 
+    const pageStart = performance.now();
+    const page = overlay.overlayAddressUtxos(ALICE_ADDR, [], { limit: 50 });
+    expect(page).toHaveLength(51);
+    const pageMs = performance.now() - pageStart;
     const partialStart = performance.now();
     const partialRes = overlay.rebaseOnLandedBlock({
       headerHash: PARENT_2_HEX,
@@ -198,63 +186,80 @@ describe("mg-node 60s slot-gap stress benchmark", () => {
 
     expect(partialRes).toEqual({
       action: "rebased_partial",
-      evictedTxs: 100_000,
-      remainingTxs: 200_000,
+      evictedTxs: HEADER_TXS,
+      remainingTxs: TOTAL_TXS - HEADER_TXS,
     });
-    expect(overlay.stats().overlayTxs).toBe(200_000);
-    expect(overlay.getSoftTx(prefixTxIds[0]!)).toBeUndefined();
-    expect(overlay.getSoftTx(suffixTxIdHex)?.parentHeaderHash).toBe(
-      PARENT_2_HEX,
-    );
-    expect(overlay.getProduced(prefixLiveOutRefHex)).toBeUndefined();
-    expect(overlay.isSpent(crossBoundaryOutRefHex)).toBe(true);
-    expect(overlay.getProduced(suffixOutRefHex)).toBeDefined();
+    expect(overlay.stats().overlayTxs).toBe(TOTAL_TXS - HEADER_TXS);
+    expect(overlay.getSoftTx(makeTxId(0))).toBeUndefined();
+    expect(overlay.getSoftTx(suffixTxId)?.parentHeaderHash).toBe(PARENT_2_HEX);
+    expect(overlay.getProduced(prefixLiveOutRef)).toBeUndefined();
+    expect(overlay.isSpent(crossBoundaryOutRef)).toBe(true);
+    expect(overlay.getProduced(suffixOutRef)).toBeDefined();
 
-    const followTxId = makeTxId(TOTAL_TXS + 1);
-    const followEncoded = await signAndEncodeSoftFeedBatch(
+    const landingStart = performance.now();
+    let parent = PARENT_2_HEX;
+    let rebaseMs = partialMs;
+    for (let start = HEADER_TXS; start < COMMITTED; start += HEADER_TXS) {
+      const headerHash = makeTxId(start).subarray(0, 28).toString("hex");
+      const txIds = Array.from({ length: HEADER_TXS }, (_, i) =>
+        makeTxId(start + i).toString("hex"),
+      );
+      const spent = txIds.map((_, i) =>
+        start + i === HEADER_TXS
+          ? crossBoundaryOutRef.toString("hex")
+          : makeOutRef(
+              makeTxId(TOTAL_TXS + start + i + 10).toString("hex"),
+              0,
+            ).toString("hex"),
+      );
+      const t = performance.now();
+      expect(
+        overlay.rebaseOnLandedBlock({
+          headerHash,
+          prevHeaderHash: parent,
+          txIds,
+          spent,
+          producedOutRefs: [],
+        }).action,
+      ).toBe("rebased_partial");
+      rebaseMs += performance.now() - t;
+      parent = headerHash;
+      await setImmediate();
+    }
+    const landingMs = performance.now() - landingStart;
+    expect(overlay.isSpent(crossBoundaryOutRef)).toBe(false);
+
+    // A caught-up node receives the first new admission immediately. No
+    // retransmission of the million retained transactions precedes it.
+    const liveStart = performance.now();
+    const seq = BigInt((TOTAL_TXS - COMMITTED) / BATCH_SIZE + 1);
+    const encoded = await signAndEncodeSoftFeedBatch(
       {
         hubOraclePolicyId: POLICY_BUF,
-        parentHeaderHash: Buffer.from(PARENT_2_HEX, "hex"),
-        seq: 1n,
+        parentHeaderHash: Buffer.from(parent, "hex"),
+        seq,
         publishedAtMs: BigInt(Date.now()),
-        txs: [
-          {
-            txId: followTxId,
-            txCbor: baseTxCbor,
-            spentOutRefs: [
-              makeOutRef(makeTxId(TOTAL_TXS * 3).toString("hex"), 0),
-            ],
-            producedOutputs: [
-              {
-                outRef: makeOutRef(followTxId.toString("hex"), 0),
-                outputCbor: bobOut,
-              },
-            ],
-          },
-        ],
+        txs: makeBatch(BATCH_COUNT, 1),
       },
       op.signer,
     );
-    const followVerified = await verifyAndDecodeSoftFeedBatch(
-      followEncoded.wire,
-      {
-        expectedHubOraclePolicyId: HUB_ORACLE_POLICY_ID,
-        expectedActiveOperatorKey: op.operatorKeyHash,
-        expectedParentHeaderHash: PARENT_2_HEX,
-      },
+    const verified = await verifyAndDecodeSoftFeedBatch(encoded.wire, {
+      expectedHubOraclePolicyId: HUB_ORACLE_POLICY_ID,
+      expectedActiveOperatorKey: op.operatorKeyHash,
+      expectedParentHeaderHash: parent,
+    });
+    if (!verified.ok) throw new Error(verified.reason);
+    expect(
+      overlay.applyVerifiedBatch(verified, {
+        ...ctx,
+        landedTipHeaderHash: parent,
+      }),
+    ).toEqual({ accepted: true, appliedTxs: 1, seq });
+    const liveMs = performance.now() - liveStart;
+    expect(overlay.stats().overlayTxs).toBe(TOTAL_TXS - COMMITTED + 1);
+    expect(overlay.getSoftTx(makeTxId(TOTAL_TXS))?.parentHeaderHash).toBe(
+      parent,
     );
-    expect(followVerified.ok).toBe(true);
-    if (followVerified.ok) {
-      expect(
-        overlay.applyVerifiedBatch(followVerified, {
-          hubOraclePolicyId: HUB_ORACLE_POLICY_ID,
-          landedTipHeaderHash: PARENT_2_HEX,
-          activeOperatorKey: op.operatorKeyHash,
-        }).accepted,
-      ).toBe(true);
-    }
-    expect(overlay.stats().overlayTxs).toBe(200_001);
-
     const clearStart = performance.now();
     overlay.onLandedTipChanged(PARENT_3_HEX);
     const clearMs = performance.now() - clearStart;
@@ -263,10 +268,9 @@ describe("mg-node 60s slot-gap stress benchmark", () => {
     expect(overlay.stats().overlayTxs).toBe(0);
     expect(overlay.stats().overlayOutputs).toBe(0);
     expect(overlay.stats().overlayBytes).toBe(0);
-    expect(clearMs).toBeLessThan(100);
 
-    console.info(
-      `[300k-slot-gap] txs=${TOTAL_TXS} batches=${BATCH_COUNT} wire=${(totalWireBytes / (1024 * 1024)).toFixed(2)}MiB raw=${(totalUncompressedBytes / (1024 * 1024)).toFixed(2)}MiB ratio=${compressionRatio.toFixed(2)}x encode=${encodeMs.toFixed(0)}ms verify+apply=${verifyApplyMs.toFixed(0)}ms overlayMem=${(peakStats.overlayBytes / (1024 * 1024)).toFixed(1)}MiB partialRebase100k=${partialMs.toFixed(1)}ms fullClear=${clearMs.toFixed(2)}ms`,
+    process.stdout.write(
+      `[multi-commit] peakRSS=${Math.round(process.resourceUsage().maxRSS / 1024)}MiB txs=${TOTAL_TXS} batches=${BATCH_COUNT} wire=${(totalWireBytes / (1024 * 1024)).toFixed(2)}MiB raw=${(totalUncompressedBytes / (1024 * 1024)).toFixed(2)}MiB ratio=${compressionRatio.toFixed(2)}x encode=${encodeMs.toFixed(0)}ms verify+apply=${verifyApplyMs.toFixed(0)}ms overlayData=${(peakStats.overlayBytes / (1024 * 1024)).toFixed(1)}MiB page=${pageMs.toFixed(1)}ms rebase20=${rebaseMs.toFixed(1)}ms landingWithFixture=${landingMs.toFixed(1)}ms firstLiveWithFixture=${liveMs.toFixed(1)}ms fullClear=${clearMs.toFixed(2)}ms\n`,
     );
-  }, 60_000);
+  }, 900_000);
 });

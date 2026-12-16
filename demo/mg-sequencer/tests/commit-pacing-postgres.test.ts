@@ -124,7 +124,8 @@ describe("shouldSkipIdleCommitPipelineBeforeSchedulerAlignment (real Postgres)",
     const tailBlockTimeMs = landedAt + 240_000;
     const config = makeTestNodeConfig({
       WAIT_BETWEEN_BLOCK_COMMITMENT: 900_000,
-      COMMIT_MAX_L2_TX_COUNT: 500,
+      COMMIT_MAX_L2_TX_COUNT: 6,
+      MEMPOOL_RETRIEVE_PAGE_SIZE: 4,
     });
     const targetBytes = maxDaBlockEntryBytes(
       resolveMaxDaEnvelopeBytes(undefined, config),
@@ -138,6 +139,8 @@ describe("shouldSkipIdleCommitPipelineBeforeSchedulerAlignment (real Postgres)",
     const runCase = async (options: {
       readonly nowMs: number;
       readonly mempoolBytes: number;
+      readonly count?: number;
+      readonly fit?: number;
       readonly withDeposit?: boolean;
       readonly fraud?: boolean;
     }) => {
@@ -153,8 +156,15 @@ describe("shouldSkipIdleCommitPipelineBeforeSchedulerAlignment (real Postgres)",
               landedSlot,
             );
             if (options.mempoolBytes > 0) {
-              yield* sql`INSERT INTO mempool (tx_id, tx, time_stamp_tz)
-                VALUES (${Buffer.alloc(32, 1)}, ${Buffer.alloc(options.mempoolBytes, 7)}, ${new Date(options.nowMs)})`;
+              const rows = Array.from(
+                { length: options.count ?? 1 },
+                (_, i) => ({
+                  tx_id: Buffer.alloc(32, i + 1),
+                  tx: Buffer.alloc(options.mempoolBytes, 7),
+                  time_stamp_tz: new Date(options.nowMs),
+                }),
+              );
+              yield* sql`INSERT INTO mempool ${sql.insert(rows)}`;
             }
             if (options.withDeposit) {
               yield* sql`INSERT INTO deposits_utxos (
@@ -168,6 +178,7 @@ describe("shouldSkipIdleCommitPipelineBeforeSchedulerAlignment (real Postgres)",
               )`;
             }
             const globals = yield* Globals;
+            yield* Ref.set(globals.COMMIT_BLOCK_FIT, options.fit ?? 1);
             const skipped =
               yield* shouldSkipIdleCommitPipelineBeforeSchedulerAlignment;
             const idle = yield* Ref.get(globals.COMMIT_PIPELINE_IDLE);
@@ -182,7 +193,14 @@ describe("shouldSkipIdleCommitPipelineBeforeSchedulerAlignment (real Postgres)",
       );
     };
 
-    // 1. Light mempool tx before 15 min -> pacing_wait (skips, but stays non-idle).
+    // Three headers of four rows. The smaller retrieval page sets the
+    // capacity, and the scheduling query sees beyond that first page.
+    const load = { nowMs: landedAt + 1000, mempoolBytes: 64, fit: 3 };
+    expect((await runCase({ ...load, count: 11 })).skipped).toBe(true);
+    expect((await runCase({ ...load, count: 12 })).skipped).toBe(false);
+    expect((await runCase({ ...load, fit: 2, count: 8 })).skipped).toBe(false);
+
+    // Light mempool tx before 15 min -> pacing_wait (skips, but stays non-idle).
     expect(
       await runCase({ nowMs: landedAt + 300_000, mempoolBytes: 512 }),
     ).toEqual({ skipped: true, idle: false });
@@ -191,7 +209,7 @@ describe("shouldSkipIdleCommitPipelineBeforeSchedulerAlignment (real Postgres)",
       await runCase({ nowMs: landedAt + 900_000, mempoolBytes: 512 }),
     ).toEqual({ skipped: false, idle: false });
 
-    // 2. Full-by-DA-bytes mempool payload -> attempts immediately even at elapsed=1s.
+    // A full payload bypasses the time ceiling.
     expect(
       await runCase({
         nowMs: landedAt + 1_000,
@@ -199,7 +217,7 @@ describe("shouldSkipIdleCommitPipelineBeforeSchedulerAlignment (real Postgres)",
       }),
     ).toEqual({ skipped: false, idle: false });
 
-    // 3. Pending L1 deposit at 10-min clamp (600_000 ms < 900_000 ms) -> attempts!
+    // A deposit shortens the ceiling to ten minutes.
     expect(
       await runCase({
         nowMs: landedAt + 600_000,
@@ -208,7 +226,7 @@ describe("shouldSkipIdleCommitPipelineBeforeSchedulerAlignment (real Postgres)",
       }),
     ).toEqual({ skipped: false, idle: false });
 
-    // 4. Live node carrying proven_fraud -> holds even after full 15-min interval.
+    // Proven fraud holds even after the full interval.
     expect(
       await runCase({
         nowMs: landedAt + 950_000,

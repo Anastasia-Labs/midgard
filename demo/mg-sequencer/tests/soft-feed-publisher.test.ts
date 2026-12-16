@@ -91,24 +91,26 @@ describe("sequencer soft-feed publisher & libp2p L2 peer hardening", () => {
       expect(verifySoftFeedBatch(item.batch, POLICY_ID)).toBe(operatorKeyHash);
     }
 
-    // Throwing signer inside timer flush routes to onPublishError instead of crashing.
+    // A later queued batch cannot silently take the failed batch’s sequence.
     const signerErrors: unknown[] = [];
     const badPub = createSoftFeedPublisher({
       hubOraclePolicyId: POLICY_ID,
       signer: {
         verificationKeyHex: signer.verificationKeyHex,
-        sign: () => {
-          throw new Error("hsm unavailable");
+        sign: (message) => {
+          if (signerErrors.length === 0) throw new Error("hsm unavailable");
+          return signer.sign(message);
         },
       },
-      flushIntervalMs: 15,
+      maxBatchTxs: 1,
       publish: async () => undefined,
       onPublishError: (err) => signerErrors.push(err),
     });
     badPub.enqueue(parent1, delta(9));
-    await new Promise((resolve) => setTimeout(resolve, 40));
+    badPub.enqueue(parent1, delta(10));
     await badPub.close();
     expect(signerErrors).toHaveLength(1);
+    expect(badPub.stats().publishedTxs).toBe(0);
   });
 
   it("validates L2_TX_PEERS as distinct libp2p multiaddrs with /p2p/<peerId> and rejects http(s) URLs", async () => {

@@ -33,7 +33,7 @@ import {
   toLandedBlockRow,
 } from "./types.js";
 
-const toLiveUtxoRow = (raw: Record<string, unknown>): LiveUtxoRow => ({
+export const toLiveUtxoRow = (raw: Record<string, unknown>): LiveUtxoRow => ({
   outref: toBuffer(raw.outref),
   address: String(raw.address),
   outputCbor: toBuffer(raw.output_cbor),
@@ -56,8 +56,12 @@ export class MgNodeProjectionQueries {
       ?.value;
   }
 
+  storedTipHeaderHash(): string | undefined {
+    return this.meta("tip_header_hash");
+  }
+
   private loadTip(): ProjectionTip | undefined {
-    const headerHash = this.meta("tip_header_hash");
+    const headerHash = this.storedTipHeaderHash();
     const utxosRoot = this.meta("tip_utxos_root");
     const headLevel = this.meta("tip_head_level");
     if (
@@ -176,7 +180,7 @@ export class MgNodeProjectionQueries {
       address: string;
       cursor?: Buffer;
       limit: number;
-      excludeOutRefs?: ReadonlySet<string>;
+      excludeOutRefs?: Pick<ReadonlySet<string>, "has" | "size">;
       head?: ReplicaHeadLevel;
     }>,
   ): Readonly<{ rows: readonly LiveUtxoRow[]; headLevel: ReplicaHeadLevel }> {
@@ -239,7 +243,7 @@ export class MgNodeProjectionQueries {
     targetSeq: number,
     cursor: Buffer | undefined,
     limit: number,
-    exclude?: ReadonlySet<string>,
+    exclude?: Pick<ReadonlySet<string>, "has" | "size">,
   ): readonly LiveUtxoRow[] {
     const byOutRef = new Map<string, LiveUtxoRow>();
     for (const raw of this.stmts.selectUtxosByAddressAll.all(address) as Record<
@@ -329,17 +333,17 @@ export class MgNodeProjectionQueries {
     for (const outRef of input.outRefs) {
       if (exclude !== undefined && exclude.has(outRef.toString("hex")))
         continue;
-      const raw = this.stmts.selectUtxo.get(outRef) as
-        | { output_cbor: Uint8Array }
-        | undefined;
-      if (raw !== undefined) {
-        rows.push({
-          outref: outRef,
-          output: toBuffer(raw.output_cbor),
-        });
-      }
+      const output = this.getLiveOutput(outRef);
+      if (output !== undefined) rows.push({ outref: outRef, output });
     }
     return { rows, headLevel };
+  }
+
+  getLiveOutput(outRef: Buffer): Buffer | undefined {
+    const raw = this.stmts.selectUtxo.get(outRef) as
+      | { output_cbor: Uint8Array }
+      | undefined;
+    return raw === undefined ? undefined : toBuffer(raw.output_cbor);
   }
 
   queryRecentBlocks(
@@ -409,29 +413,20 @@ export class MgNodeProjectionQueries {
     };
   }
 
-  queryTxStatuses(
-    txIds: readonly Buffer[],
+  queryTxStatus(
+    txId: Buffer,
     minHeadLevel?: ReplicaHeadLevel,
-  ): ReadonlyMap<string, ProjectedTxStatusRow> {
-    const minRank =
-      minHeadLevel === undefined ? 0 : HEAD_LEVEL_RANK[minHeadLevel];
-    const result = new Map<string, ProjectedTxStatusRow>();
-    for (const txId of txIds) {
-      const hex = txId.toString("hex");
-      if (result.has(hex)) continue;
-      const row = this.stmts.selectTxStatusByHash.get(txId) as
-        | { header_hash: Uint8Array; head_level: string; head_rank: number }
-        | undefined;
-      if (row !== undefined && Number(row.head_rank) >= minRank) {
-        result.set(hex, {
-          headerHashHex: toBuffer(row.header_hash).toString("hex"),
-          headLevel: isReplicaHeadLevel(row.head_level)
-            ? row.head_level
-            : "landed",
-        });
-      }
-    }
-    return result;
+  ): ProjectedTxStatusRow | undefined {
+    const row = this.stmts.selectTxStatusByHash.get(txId);
+    if (
+      !row ||
+      (minHeadLevel && Number(row.head_rank) < HEAD_LEVEL_RANK[minHeadLevel])
+    )
+      return undefined;
+    return {
+      headerHashHex: toBuffer(row.header_hash).toString("hex"),
+      headLevel: isReplicaHeadLevel(row.head_level) ? row.head_level : "landed",
+    };
   }
 
   queryDepositProjection = (eventId: Buffer): ProjectedDepositRow | undefined =>

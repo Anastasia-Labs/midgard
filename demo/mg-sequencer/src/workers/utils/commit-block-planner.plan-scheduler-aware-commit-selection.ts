@@ -5,7 +5,6 @@ import {
   type CurrentOperatorSchedulerWindow,
 } from "./commit-block-planner.commit-scheduler-evidence-key.js";
 import { type SchedulerAwareCommitSelectionPlan } from "./commit-block-planner.plan-earliest-commit-scheduler-due-work.js";
-import { buildCommitTxCandidateSelection } from "./commit-block-planner.select-commit-tx-candidates.js";
 import {
   COMMIT_MIN_PRE_WITNESS_BUDGET_MS,
   COMMIT_MINIMUM_FUTURE_BUFFER_MS,
@@ -34,7 +33,7 @@ export const schedulerAwareCommitWindowBudgets = (
       };
 
 export const planSchedulerAwareCommitSelection = ({
-  candidateSelection,
+  candidateTxs,
   userEventOnlyEndTime,
   currentSchedulerWindow,
   currentBlockStartTimeMs,
@@ -43,7 +42,7 @@ export const planSchedulerAwareCommitSelection = ({
   productionMinimumFutureBufferMs: minimumFutureBufferMs,
   currentWindowCommitEndTimeFit,
 }: {
-  readonly candidateSelection: CommitTxCandidateSelection;
+  readonly candidateTxs: CommitTxCandidateSelection;
   readonly userEventOnlyEndTime: Date;
   readonly currentSchedulerWindow?: CurrentOperatorSchedulerWindow;
   readonly currentBlockStartTimeMs: number;
@@ -54,11 +53,10 @@ export const planSchedulerAwareCommitSelection = ({
 }): SchedulerAwareCommitSelectionPlan => {
   if (currentSchedulerWindow === undefined) {
     return {
-      candidateSelection,
+      candidateTxs,
       userEventOnlyEndTime,
       status: "no_current_scheduler_window",
       prunedTxCount: 0,
-      originalTxCount: candidateSelection.candidateTxs.length,
       reason: "current operator is not active in the scheduler window",
     };
   }
@@ -66,24 +64,22 @@ export const planSchedulerAwareCommitSelection = ({
   const remainingCurrentWindowMs = currentSchedulerWindow.endTimeMs - nowMs;
   if (remainingCurrentWindowMs < minimumCurrentWindowBudgetMs) {
     return {
-      candidateSelection,
+      candidateTxs,
       userEventOnlyEndTime,
       currentSchedulerWindow,
       status: "current_scheduler_budget_too_low",
       prunedTxCount: 0,
-      originalTxCount: candidateSelection.candidateTxs.length,
       reason: `remaining_current_window_ms=${remainingCurrentWindowMs.toString()},minimum_current_window_budget_ms=${minimumCurrentWindowBudgetMs.toString()}`,
     };
   }
 
   if (currentSchedulerWindow.endTimeMs <= currentBlockStartTimeMs) {
     return {
-      candidateSelection,
+      candidateTxs,
       userEventOnlyEndTime,
       currentSchedulerWindow,
       status: "current_scheduler_window_not_ahead",
       prunedTxCount: 0,
-      originalTxCount: candidateSelection.candidateTxs.length,
       reason: `current_scheduler_end_ms=${currentSchedulerWindow.endTimeMs.toString()},current_block_start_ms=${currentBlockStartTimeMs.toString()}`,
     };
   }
@@ -111,44 +107,41 @@ export const planSchedulerAwareCommitSelection = ({
             ? `commit_end_time_fit_cap_mismatch=${String(currentWindowCommitEndTimeFit.maximumEndTimeMs)}`
             : "commit_inclusive_end_time_fit_exceeds_scheduler_window";
     return {
-      candidateSelection,
+      candidateTxs,
       userEventOnlyEndTime,
       currentSchedulerWindow,
       status: "current_scheduler_end_time_floor_exceeds_window",
       prunedTxCount: 0,
-      originalTxCount: candidateSelection.candidateTxs.length,
       reason: `resolved_valid_to_ms=${resolvedEndTimeMs.toString()},resolved_inclusive_end_time_ms=${typeof resolvedEndTimeMs === "number" ? (resolvedEndTimeMs - 1).toString() : "missing"},current_scheduler_end_ms=${currentSchedulerWindow.endTimeMs.toString()},minimum_future_buffer_ms=${(minimumFutureBufferMs ?? 0).toString()},remaining_current_window_ms=${remainingCurrentWindowMs.toString()},${fitReason}`,
     };
   }
 
-  const cappedTxs = candidateSelection.candidateTxs.filter(
-    (entry) =>
-      entry[TxColumns.TIMESTAMPTZ].getTime() <=
-      currentSchedulerWindow.endTimeMs,
-  );
+  // Pages arrive in timestamp order. The common case keeps the whole page.
+  let end = candidateTxs.length;
+  while (
+    end > 0 &&
+    candidateTxs[end - 1]![TxColumns.TIMESTAMPTZ].getTime() >
+      currentSchedulerWindow.endTimeMs
+  )
+    end--;
   const cappedUserEventOnlyEndTime =
     userEventOnlyEndTime.getTime() > currentSchedulerWindow.endTimeMs
       ? new Date(currentSchedulerWindow.endTimeMs)
       : userEventOnlyEndTime;
-  const prunedTxCount =
-    candidateSelection.candidateTxs.length - cappedTxs.length;
+  const prunedTxCount = candidateTxs.length - end;
   return {
-    candidateSelection: buildCommitTxCandidateSelection(
-      cappedTxs,
-      candidateSelection.sourceTable,
-    ),
+    candidateTxs:
+      prunedTxCount === 0 ? candidateTxs : candidateTxs.slice(0, end),
     userEventOnlyEndTime: cappedUserEventOnlyEndTime,
     currentSchedulerWindow,
     status: "using_current_scheduler_window",
     prunedTxCount,
-    originalTxCount: candidateSelection.candidateTxs.length,
     blockEndTimeCapMs: currentSchedulerWindow.endTimeMs,
     reason: `scheduler_out_ref=${currentSchedulerWindow.schedulerOutRef},current_scheduler_end_ms=${currentSchedulerWindow.endTimeMs.toString()},resolved_valid_to_ms=${currentWindowCommitEndTimeFit.resolvedEndTime.toString()},resolved_inclusive_end_time_ms=${(currentWindowCommitEndTimeFit.resolvedEndTime - 1).toString()},pruned_tx_count=${prunedTxCount.toString()}`,
   };
 };
 
 export type CommitRootSelectionInput = {
-  readonly hasTxRequests: boolean;
   readonly computedUtxoRoot: string;
   readonly computedTxRoot: string;
   readonly emptyRoot: string;
@@ -173,14 +166,3 @@ export const selectCommitRoots = ({
     txRoot: emptyRoot,
   };
 };
-
-export const shouldSkipIdleCommitBehindUnmergedTail = (input: {
-  readonly stateQueueHasUnmergedTail: boolean;
-  readonly mempoolTxCount: number;
-  readonly processedTxCount: number;
-  readonly pendingUserEventCount: number;
-}): boolean =>
-  input.stateQueueHasUnmergedTail &&
-  input.mempoolTxCount === 0 &&
-  input.processedTxCount === 0 &&
-  input.pendingUserEventCount === 0;

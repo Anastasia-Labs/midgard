@@ -29,6 +29,7 @@ import {
   makeOutRefCbor,
 } from ".././midgard-output-helpers.js";
 import { insertDeposits } from "../helpers/event-rows.js";
+import { deferAdmissions } from "../helpers/pending-pool.js";
 import { accept, withoutEffects } from "./acceptance.fixtures.js";
 import { databaseFixtureBytes } from "./fixtures.bytes.js";
 import { isolatedDb } from "./fixtures.environment.js";
@@ -259,7 +260,7 @@ export const registerRejectionTests = () => {
             const unrelated = pendingTx(0x04, [unrelatedInput], [unrelatedOut]);
             yield* accept([rejected, unrelated]);
             yield* accept([child]);
-            yield* ProcessedMempoolDB.moveFromMempool([child.txId]);
+            yield* deferAdmissions([child.txId]);
             const depositStatus = (id: Buffer) =>
               DepositsDB.retrieveByEventId(id).pipe(
                 Effect.map((row) =>

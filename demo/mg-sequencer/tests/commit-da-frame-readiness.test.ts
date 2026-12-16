@@ -275,7 +275,7 @@ describe("commit DA frame readiness", () => {
         includedForcedTransactionEventIds: [],
         includedWithdrawalEventIds: [],
         workerInput: {
-          data: { mempoolTxsCountSoFar: 0, sizeOfProcessedTxsSoFar: 0 },
+          data: {},
         },
         utxoRoot: header.utxosRoot,
         txRoot:
@@ -288,8 +288,6 @@ describe("commit DA frame readiness", () => {
         ledgerDelta: { spent: [], produced: [] },
         selectedBaseUtxosRoot: header.prevUtxosRoot,
         nativeMpfReplay: {},
-        mempoolTxHashes: [],
-        mempoolTxSourceTable: "mempool",
         sizeOfProcessedTxs: 0,
         afterDaFrameAccepted,
       };

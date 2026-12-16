@@ -15,6 +15,7 @@ import {
   admitAndAcceptL2Tx,
   admitL2Tx,
   expectReconciled,
+  observePendingSoftFeed,
 } from "./deposit-flow-emulator-merge-payout.admit-l2-tx.js";
 import {
   absorbConfirmedDepositToReserveProgram,
@@ -34,6 +35,7 @@ import {
   ensureSeparateCollateralUtxo,
   expectDaCommitteeAcceptsPersistedPayload,
   expectedAuthenticatedEventRoot,
+  fetchLatestCommittedBlock,
   fetchSchedulerDatum,
   MempoolDB,
   MempoolLedgerDB,
@@ -41,6 +43,7 @@ import {
   paymentCredentialOf,
   reserveUtxosProgram,
   resolveEventSettlementProofProgram,
+  runCommitWorkerUntilSubmitted,
   runMergeUntilMerged,
   runNodeDatabaseEffect,
   SDK,
@@ -563,6 +566,7 @@ describe("deposit flow emulator", { concurrent: false }, () => {
       );
       vi.setSystemTime(fixture.emulator.now());
 
+      const soft = await observePendingSoftFeed(h);
       // A spend of the withdrawal target admitted after the withdrawal landed
       // on L1 but before the node followed it. The withdrawal block rejects it
       // at commit, and its admitted mempool_ledger effects must leave with it.
@@ -631,6 +635,12 @@ describe("deposit flow emulator", { concurrent: false }, () => {
         5_000_000n,
       );
 
+      await vi.waitFor(() =>
+        expect(soft.txIds).toEqual([
+          withdrawalTargetSpend.txId,
+          cascadedRecipientSpend.txId,
+        ]),
+      );
       // The node follows the chain to the withdrawal.
       await h.synchronize();
       // Once the withdrawal is pending, admission refuses a new spend of its
@@ -666,8 +676,16 @@ describe("deposit flow emulator", { concurrent: false }, () => {
         await runNodeDatabaseEffect(MempoolLedgerDB.retrieveSpendable),
       ).toEqual(ledgerBeforeLateSpend);
 
-      const withdrawalBlock = await commitLandAndMerge(context);
-      await expectReconciled("after withdrawal block merge", h);
+      const submitted = await runCommitWorkerUntilSubmitted({
+        ...context,
+        latestBlock: await fetchLatestCommittedBlock(
+          fixture.operatorLucid,
+          fixture.contracts,
+        ),
+        nodeConfig: production.nodeConfig,
+        production: { ...production, globals },
+      });
+
       expect(
         (
           await runNodeDatabaseEffect(
@@ -690,6 +708,12 @@ describe("deposit flow emulator", { concurrent: false }, () => {
           ),
         ),
       ).toEqual(outRefAndOutput(committedRecipientEntries));
+      await soft.expectCleared();
+      const withdrawalBlock = await commitLandAndMerge({
+        ...context,
+        submitted,
+      });
+      await expectReconciled("after withdrawal block merge", h);
       const projectedRecipientAfterWithdrawal = await Effect.runPromise(
         utxosProgram(l2RecipientAddress).pipe(Effect.provide(Database.layer)),
       );

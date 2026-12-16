@@ -18,7 +18,6 @@ import {
   forgetLoggedState,
   logOnStateChange,
 } from "../services/globals.liveness-reasons.js";
-import { markMempoolLedgerStale } from "../services/globals.with-l1-control-plane-held.js";
 import { Database } from "../services/index.js";
 import type { IntentJournal } from "../services/intent-journal.js";
 import {
@@ -31,8 +30,13 @@ import {
   ContractDeploymentIdentity,
   MidgardContracts,
 } from "../services/midgard-contracts.make-midgard-contract-runtime.js";
+import { invalidateCommitViews } from "../workers/commit-worker-message.js";
 import { WorkerOutput } from "../workers/utils/commit-block-header.js";
-import type { CommitSchedulerStateQueueEvidence } from "../workers/utils/commit-block-planner.js";
+import {
+  type CommitSchedulerStateQueueEvidence,
+  DEFAULT_COMMIT_BATCH_BUDGET_LIMITS,
+} from "../workers/utils/commit-block-planner.commit-scheduler-evidence-key.js";
+import { commitPageLimit } from "../workers/utils/commit-block-planner.select-commit-tx-candidates.js";
 import {
   COMMIT_MINIMUM_FUTURE_BUFFER_MS,
   HISTORY_COMMIT_LANDING_MARGIN_MS,
@@ -61,7 +65,7 @@ export const publishCommitMempoolLedgerMutation = (
   // mempool_ledger revert without its notice reaching the parent, and which
   // rows it changed is unknown.
   workerOutput.type === "FailureOutput"
-    ? markMempoolLedgerStale(globals, "all")
+    ? invalidateCommitViews(globals, "all")
     : Effect.void;
 
 const stateQueueEvidenceFromSnapshot = (
@@ -123,16 +127,17 @@ export type CommitPipelineDecision =
 export type CommitPipelineDecisionInput = Readonly<{
   mempoolTxCount: bigint;
   mempoolPayloadBytes?: number;
-  processedUnsubmittedTxCount: number;
   pendingUserEventCount: number;
   /** True when any live queue node carries a completed fraud proof. */
   hasProvenFraud?: boolean;
   /** Elapsed ms since the tail landed; `Infinity` when queue is empty or unreadable. */
   elapsedMs?: number;
-  /** Per-block L2 tx cap (`COMMIT_MAX_L2_TX_COUNT`). */
+  /** Effective L2 transaction capacity per header. */
   maxL2TxCount?: number;
   /** Target inner DA payload byte cap for a full block (from active DA backend). */
   targetDaPayloadBytes?: number;
+  /** Blocks one commit carries (`COMMIT_BLOCK_FIT`); 1 when omitted. */
+  commitBlocks?: number;
   /** Maximum time wait before flushing non-empty work (`WAIT_BETWEEN_BLOCK_COMMITMENT`). */
   waitBetweenCommitMs?: number;
   /** Maximum time wait when L1 user events are pending (default 10 min). */
@@ -143,8 +148,10 @@ export type CommitPipelineDecisionInput = Readonly<{
  * Decides whether a block-commitment tick should run the commit pipeline.
  *
  * Non-empty work commits (when no live node carries `proven_fraud`) if ANY of:
- * 1. Full block by tx count (`COMMIT_MAX_L2_TX_COUNT`) or DA payload bytes
- *    (`targetDaPayloadBytes`) — explicitly NOT `BLOCK_EX_UNITS_BUDGET`;
+ * 1. Full commit: `commitBlocks` blocks' worth pending, by tx count
+ *    or payload bytes. Execution units are checked during construction.
+ *    One L1 transaction appends all of them, so starting at the first full
+ *    block would spend a commit on a fraction of what it can carry;
  * 2. Pending L1 user event (deposit/withdrawal/forced tx) and
  *    `elapsedMs >= min(waitBetweenCommitMs, l1EventCommitClampMs)`;
  * 3. `elapsedMs >= waitBetweenCommitMs`.
@@ -152,28 +159,25 @@ export type CommitPipelineDecisionInput = Readonly<{
 export const decideCommitPipelineAttempt = ({
   mempoolTxCount,
   mempoolPayloadBytes = 0,
-  processedUnsubmittedTxCount,
   pendingUserEventCount,
   hasProvenFraud = false,
   elapsedMs = Number.POSITIVE_INFINITY,
   maxL2TxCount = Number.POSITIVE_INFINITY,
   targetDaPayloadBytes = Number.POSITIVE_INFINITY,
+  commitBlocks = 1,
   waitBetweenCommitMs = 0,
   l1EventCommitClampMs = L1_EVENT_COMMIT_CLAMP_MS,
 }: CommitPipelineDecisionInput): CommitPipelineDecision => {
-  const totalPendingL2TxCount =
-    mempoolTxCount + BigInt(Math.max(0, processedUnsubmittedTxCount));
-  const hasPendingWork =
-    totalPendingL2TxCount > 0n || pendingUserEventCount > 0;
-  if (!hasPendingWork) return "no_pending_work";
+  if (mempoolTxCount === 0n && pendingUserEventCount === 0)
+    return "no_pending_work";
   if (hasProvenFraud) return "proven_fraud_present";
 
   const fullByTxCount =
     Number.isFinite(maxL2TxCount) &&
-    totalPendingL2TxCount >= BigInt(Math.max(1, Math.floor(maxL2TxCount)));
+    mempoolTxCount >= BigInt(maxL2TxCount * commitBlocks);
   const fullByDaBytes =
     Number.isFinite(targetDaPayloadBytes) &&
-    mempoolPayloadBytes >= targetDaPayloadBytes;
+    mempoolPayloadBytes >= targetDaPayloadBytes * commitBlocks;
   if (fullByTxCount || fullByDaBytes) return "attempt";
 
   const effectiveL1EventWaitMs = Math.min(
@@ -187,17 +191,13 @@ export const decideCommitPipelineAttempt = ({
   return "pacing_wait";
 };
 
-export const shouldAttemptCommitPipeline = (
-  input: CommitPipelineDecisionInput,
-): boolean => decideCommitPipelineAttempt(input) === "attempt";
-
 const COMMIT_PIPELINE_SKIP_LOG_KEY = "block_commitment_idle_skip";
 
 /**
  * True when the tick should skip before the L1 control plane: either there is
  * no pending work (marks `COMMIT_PIPELINE_IDLE = true`), a live queue node
  * holds `proven_fraud` awaiting removal, or hybrid size-or-time commit pacing
- * is waiting for either a full block or the commit interval (`900_000 ms` on
+ * is waiting for either a full commit or the commit interval (`900_000 ms` on
  * production profiles, `600_000 ms` clamp for pending L1 user events).
  * Skipping never exposes the operator to a strike: production strike grace
  * (20 min) and negligence timeout (30 min) both exceed the 10-min event clamp
@@ -207,13 +207,9 @@ export const shouldSkipIdleCommitPipelineBeforeSchedulerAlignment = Effect.gen(
   function* () {
     const globals = yield* Globals;
     const nodeConfig = yield* NodeConfig;
-    const processedUnsubmittedTxCount = yield* Ref.get(
-      globals.PROCESSED_UNSUBMITTED_TXS_COUNT,
-    );
-    const { count: mempoolTxCount, totalBytes: pendingMempoolBytes } =
-      yield* MempoolDB.retrievePendingSummary(
-        nodeConfig.COMMIT_MAX_L2_TX_COUNT,
-      );
+    const maxL2TxCount = commitPageLimit(nodeConfig);
+    const { count: mempoolTxCount, totalBytes: mempoolPayloadBytes } =
+      yield* MempoolDB.retrievePendingSummary(maxL2TxCount);
     const pendingUserEventCount = yield* pendingUserEventCountUpTo(
       new Date(Date.now() + COMMIT_MINIMUM_FUTURE_BUFFER_MS),
     );
@@ -221,10 +217,7 @@ export const shouldSkipIdleCommitPipelineBeforeSchedulerAlignment = Effect.gen(
       mempoolTxCount: Number(mempoolTxCount),
       pendingUserEventCount,
     });
-    const hasPendingWork =
-      mempoolTxCount > 0n ||
-      processedUnsubmittedTxCount > 0 ||
-      pendingUserEventCount > 0;
+    const hasPendingWork = mempoolTxCount > 0n || pendingUserEventCount > 0;
     if (!hasPendingWork) {
       yield* Ref.set(globals.COMMIT_PIPELINE_IDLE, true);
       yield* clearCommitWorkerFailure(globals);
@@ -238,12 +231,6 @@ export const shouldSkipIdleCommitPipelineBeforeSchedulerAlignment = Effect.gen(
       yield* emitQueueStateMetrics;
       return true;
     }
-
-    const processedUnsubmittedTxBytes = yield* Ref.get(
-      globals.PROCESSED_UNSUBMITTED_TXS_SIZE,
-    );
-    const mempoolPayloadBytes =
-      pendingMempoolBytes + Math.max(0, processedUnsubmittedTxBytes);
 
     const pacingRead = yield* Effect.either(readLandedStateQueuePacing());
     let hasProvenFraud = false;
@@ -273,15 +260,19 @@ export const shouldSkipIdleCommitPipelineBeforeSchedulerAlignment = Effect.gen(
       resolveMaxDaEnvelopeBytes(deploymentIdentity, nodeConfig),
     );
 
+    const commitBlocks = yield* Ref.get(globals.COMMIT_BLOCK_FIT);
     const decision = decideCommitPipelineAttempt({
       mempoolTxCount,
       mempoolPayloadBytes,
-      processedUnsubmittedTxCount,
       pendingUserEventCount,
       hasProvenFraud,
       elapsedMs,
-      maxL2TxCount: nodeConfig.COMMIT_MAX_L2_TX_COUNT,
-      targetDaPayloadBytes,
+      maxL2TxCount,
+      targetDaPayloadBytes: Math.min(
+        targetDaPayloadBytes,
+        DEFAULT_COMMIT_BATCH_BUDGET_LIMITS.maxCanonicalTxBytes,
+      ),
+      commitBlocks,
       waitBetweenCommitMs: nodeConfig.WAIT_BETWEEN_BLOCK_COMMITMENT,
     });
 
@@ -305,7 +296,7 @@ export const shouldSkipIdleCommitPipelineBeforeSchedulerAlignment = Effect.gen(
       globals,
       COMMIT_PIPELINE_SKIP_LOG_KEY,
       "pacing_wait",
-      `🔹 Deferring partial block commit for hybrid pacing (elapsed_ms=${Math.round(elapsedMs).toString()}, wait_ms=${nodeConfig.WAIT_BETWEEN_BLOCK_COMMITMENT.toString()}, mempool_txs=${mempoolTxCount.toString()}, mempool_bytes=${mempoolPayloadBytes.toString()}, pending_l1_events=${pendingUserEventCount.toString()}).`,
+      `🔹 Deferring partial block commit for hybrid pacing (elapsed_ms=${Math.round(elapsedMs).toString()}, wait_ms=${nodeConfig.WAIT_BETWEEN_BLOCK_COMMITMENT.toString()}, commit_blocks=${commitBlocks.toString()}, mempool_txs=${mempoolTxCount.toString()}, mempool_bytes=${mempoolPayloadBytes.toString()}, pending_l1_events=${pendingUserEventCount.toString()}).`,
     );
     return true;
   },

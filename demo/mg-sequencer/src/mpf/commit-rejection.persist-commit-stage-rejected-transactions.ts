@@ -240,15 +240,13 @@ export const settleCommitStageRejections = <
         );
         continue;
       }
-      if (outcome.recorded.length > 0)
+      if (outcome.recorded.length > 0) {
+        if (input.onLedgerReverted)
+          yield* input.onLedgerReverted(outcome.ledgerReverted);
         yield* Effect.logWarning(
           `Dropping ${outcome.recorded.length} transaction(s) from MempoolDB`,
         );
-      if (
-        outcome.ledgerReverted.length > 0 &&
-        input.onLedgerReverted !== undefined
-      )
-        yield* input.onLedgerReverted(outcome.ledgerReverted);
+      }
       const candidateIds = new Set((input.candidates ?? []).map(candidateId));
       const known = new Set(
         [...input.rejectionEntries, ...phaseBEntries].map(entryId),

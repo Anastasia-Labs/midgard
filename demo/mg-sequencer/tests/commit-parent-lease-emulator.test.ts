@@ -74,8 +74,6 @@ it("fails the parent operation lease after accepted response loss while a later 
                       lucidService.api,
                     ),
                     ledgerStoreLeaseOwner: `commit:${randomUUID()}`,
-                    mempoolTxsCountSoFar: 0,
-                    sizeOfProcessedTxsSoFar: 0,
                     stateQueueLeaseToken,
                   },
                   history: permit,

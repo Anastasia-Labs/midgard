@@ -11,7 +11,6 @@ import { describe, expect, it } from "vitest";
 import {
   decideCommitPipelineAttempt,
   preLeaseCommitSchedulerTargetMs,
-  shouldAttemptCommitPipeline,
 } from "../src/fibers/block-commitment.should-skip-for-detailed-scheduler-due-work.js";
 import {
   releaseCommitMutationWorkerPhase,
@@ -22,12 +21,7 @@ import {
 } from "../src/fibers/block-commitment.should-skip-for-registered-commit-due-work.js";
 import { Globals } from "../src/services/globals.globals.js";
 import { HISTORY_COMMIT_MINIMUM_FUTURE_BUFFER_MS } from "../src/services/history-commit-window.js";
-import {
-  shouldPreserveCommitMpfRoots,
-  shouldShortCircuitIdleCommitAttempt,
-  workerPreIngestionDueWorkOutputFromPlan,
-} from "../src/workers/commit-block-header.commit-explicit-block-header-program.js";
-import type { WorkerOutput } from "../src/workers/utils/commit-block-header.js";
+import { workerPreIngestionDueWorkOutputFromPlan } from "../src/workers/commit-block-header.commit-explicit-block-header-program.js";
 import {
   COMMIT_MINIMUM_FUTURE_BUFFER_MS,
   HISTORY_COMMIT_LANDING_MARGIN_MS,
@@ -140,39 +134,10 @@ describe("commit block worker output handling", () => {
     ).toBe(false);
   });
 
-  it("skips the pre-lease commit pipeline only when all commit work sources are empty", () => {
-    const base = {
-      mempoolTxCount: 0n,
-      processedUnsubmittedTxCount: 0,
-      pendingUserEventCount: 0,
-    };
-
-    expect(shouldAttemptCommitPipeline(base)).toBe(false);
-    expect(
-      shouldAttemptCommitPipeline({
-        ...base,
-        mempoolTxCount: 1n,
-      }),
-    ).toBe(true);
-    expect(
-      shouldAttemptCommitPipeline({
-        ...base,
-        processedUnsubmittedTxCount: 1,
-      }),
-    ).toBe(true);
-    expect(
-      shouldAttemptCommitPipeline({
-        ...base,
-        pendingUserEventCount: 1,
-      }),
-    ).toBe(true);
-  });
-
   it("applies hybrid size-or-time commit pacing and proven-fraud holds", () => {
     const prodBase = {
       mempoolTxCount: 10n,
       mempoolPayloadBytes: 5_000,
-      processedUnsubmittedTxCount: 0,
       pendingUserEventCount: 0,
       hasProvenFraud: false,
       elapsedMs: 30_000,
@@ -181,6 +146,9 @@ describe("commit block worker output handling", () => {
       waitBetweenCommitMs: 900_000,
     };
 
+    expect(
+      decideCommitPipelineAttempt({ ...prodBase, mempoolTxCount: 0n }),
+    ).toBe("no_pending_work");
     // Partial L2-only batch waits until 15 min (does not early-trigger below tx/DA caps).
     expect(decideCommitPipelineAttempt(prodBase)).toBe("pacing_wait");
     expect(
@@ -193,21 +161,23 @@ describe("commit block worker output handling", () => {
       decideCommitPipelineAttempt({ ...prodBase, elapsedMs: 900_000 }),
     ).toBe("attempt");
 
-    // Full block by tx count or DA payload bytes commits immediately (zero throughput loss).
+    // The same count and byte thresholds scale with the fitted prefix.
+    const full = { ...prodBase, commitBlocks: 15, elapsedMs: 1_000 };
+    const bytes = full.targetDaPayloadBytes * full.commitBlocks;
+    expect(
+      decideCommitPipelineAttempt({ ...full, mempoolTxCount: 149_999n }),
+    ).toBe("pacing_wait");
     expect(
       decideCommitPipelineAttempt({
-        ...prodBase,
-        mempoolTxCount: 10_000n,
-        elapsedMs: 1_000,
+        ...full,
+        mempoolTxCount: 150_000n,
       }),
     ).toBe("attempt");
     expect(
-      decideCommitPipelineAttempt({
-        ...prodBase,
-        mempoolTxCount: 200n,
-        mempoolPayloadBytes: 64 * 1024 * 1024,
-        elapsedMs: 1_000,
-      }),
+      decideCommitPipelineAttempt({ ...full, mempoolPayloadBytes: bytes - 1 }),
+    ).toBe("pacing_wait");
+    expect(
+      decideCommitPipelineAttempt({ ...full, mempoolPayloadBytes: bytes }),
     ).toBe("attempt");
 
     // Pending L1 user event clamps at min(900_000, 600_000) = 10 min.
@@ -266,112 +236,6 @@ describe("commit block worker output handling", () => {
       }),
     ).toBe("proven_fraud_present");
   });
-
-  it("short-circuits idle attempts only after tx and event work are absent", () => {
-    const idle = {
-      candidateTxCount: 0,
-      processedPendingTxCount: 0,
-      pendingUserEventCount: 0,
-    };
-    expect(shouldShortCircuitIdleCommitAttempt(idle)).toBe(true);
-    expect(
-      shouldShortCircuitIdleCommitAttempt({ ...idle, candidateTxCount: 1 }),
-    ).toBe(false);
-    expect(
-      shouldShortCircuitIdleCommitAttempt({
-        ...idle,
-        processedPendingTxCount: 1,
-      }),
-    ).toBe(false);
-    expect(
-      shouldShortCircuitIdleCommitAttempt({
-        ...idle,
-        pendingUserEventCount: 1,
-      }),
-    ).toBe(false);
-  });
-
-  /**
-   * One case per worker-output type, keyed by the type itself: the `Record`
-   * over `WorkerOutput["type"]` stops compiling when an output type is added
-   * without deciding here whether its commit effects persist. The expected
-   * value is the output's own meaning -- an output that told L1 (or the
-   * durable database) about the new state persists, and the worker revalidates
-   * its leases before returning it; everything else does not -- not a copy of
-   * the production switch.
-   */
-  const COMMIT_PERSISTENCE_CASES: Record<
-    WorkerOutput["type"],
-    { readonly output: WorkerOutput; readonly preserve: boolean }
-  > = {
-    FailureOutput: {
-      output: { type: "FailureOutput", error: "boom" },
-      preserve: false,
-    },
-    RegisteredDueWorkOutput: {
-      output: { type: "RegisteredDueWorkOutput", dueWork },
-      preserve: false,
-    },
-    NothingToCommitOutput: {
-      output: { type: "NothingToCommitOutput" },
-      preserve: false,
-    },
-    AwaitingCommitBaseOutput: {
-      output: {
-        type: "AwaitingCommitBaseOutput",
-        baseHeaderHash: "dd".repeat(28),
-        detail: "the foreign commit base is not processed yet",
-      },
-      preserve: false,
-    },
-    AwaitingNextCommitWindowOutput: {
-      output: {
-        type: "AwaitingNextCommitWindowOutput",
-        heldHeaderHash: "ee".repeat(28),
-        detail: "a signed abandoned journal holds this header",
-      },
-      preserve: false,
-    },
-    SubmittedAwaitingConfirmationOutput: {
-      output: {
-        type: "SubmittedAwaitingConfirmationOutput",
-        submittedTxHash: "tx",
-        txSize: 1,
-        mempoolTxsCount: 1,
-        sizeOfBlocksTxs: 1,
-        blockEndTimeMs: 1,
-        submittedHeaderHash: "aa".repeat(28),
-        submittedUtxosRoot: "bb".repeat(32),
-      },
-      preserve: true,
-    },
-    SuccessfulSubmissionOutput: {
-      output: {
-        type: "SuccessfulSubmissionOutput",
-        submittedTxHash: "tx",
-        txSize: 1,
-        mempoolTxsCount: 1,
-        sizeOfBlocksTxs: 1,
-        blockEndTimeMs: 1,
-      },
-      preserve: true,
-    },
-    SkippedSubmissionOutput: {
-      output: {
-        type: "SkippedSubmissionOutput",
-        mempoolTxsCount: 0,
-        sizeOfProcessedTxs: 0,
-      },
-      preserve: true,
-    },
-  };
-
-  it.each(Object.entries(COMMIT_PERSISTENCE_CASES))(
-    "%s is classified as persisting its commit effects as its meaning requires",
-    (_type, { output, preserve }) => {
-      expect(shouldPreserveCommitMpfRoots(output)).toBe(preserve);
-    },
-  );
 });
 
 describe("pre-lease scheduler target", () => {

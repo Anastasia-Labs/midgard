@@ -1,10 +1,21 @@
-import { expect } from "vitest";
+import {
+  SOFT_FEED_SEQUENCE_RANGE,
+  SoftFeedReplay,
+  verifyAndDecodeSoftFeedMessage,
+} from "@al-ft/midgard-core/soft-feed";
+import { Ref } from "effect";
+import { expect, onTestFinished, vi } from "vitest";
 
 import {
   type ReconciliationReport,
   STATE_RECONCILIATION_CHECK_IDS,
 } from "../src/commands/state-reconciliation.compares.js";
 import { stateReconciliationProgram } from "../src/commands/state-reconciliation.state-reconciliation-program.js";
+import { daLocalSigners } from "../src/da/local-signers.js";
+import {
+  pendingSoftPage,
+  startPendingSoftFeed,
+} from "../src/soft-feed/pending.js";
 import {
   Effect,
   MempoolDB,
@@ -91,4 +102,61 @@ export const admitAndAcceptL2Tx = async (
     }),
   );
   expect(alignedMempoolRows).toHaveLength(1);
+};
+
+/** Observe the signed stream on the same landed parent, before L1 can correct it. */
+export const observePendingSoftFeed = async ({
+  globals,
+  production,
+  fixture,
+}: ProductionLifecycle) => {
+  const parent = Effect.runSync(Ref.get(globals.LATEST_LANDED_HEADER_HASH))!;
+  const hubOraclePolicyId = fixture.contracts.hubOracle.policyId;
+  const signer = daLocalSigners(production.nodeConfig)[0]!;
+  const replay = new SoftFeedReplay();
+  const txIds: Buffer[] = [];
+  let lastBatch = 0n;
+  let cleared = false;
+  const feed = await startPendingSoftFeed({
+    hubOraclePolicyId,
+    signer,
+    relayPeers: [],
+    replay,
+    readPage: (after) => runNodeDatabaseEffect(pendingSoftPage(after)),
+    publish: async (_, wire) => {
+      const message = await verifyAndDecodeSoftFeedMessage(wire, {
+        expectedHubOraclePolicyId: hubOraclePolicyId,
+        expectedActiveOperatorKey: signer.keyHashHex,
+        expectedParentHeaderHash: parent,
+      });
+      if (!message.ok) throw new Error(message.reason);
+      if ("batch" in message) {
+        lastBatch = message.batch.seq;
+        txIds.push(...message.batch.txs.map((tx) => tx.txId));
+      } else if (
+        message.head === "live" &&
+        lastBatch > 0n &&
+        message.envelope.seq > lastBatch &&
+        message.envelope.seq % SOFT_FEED_SEQUENCE_RANGE === 0n
+      ) {
+        cleared = true;
+      }
+    },
+    onError: (_, error) => {
+      throw error;
+    },
+  });
+  Effect.runSync(Ref.set(globals.SOFT_FEED_PUBLISHER, feed));
+  feed.rebase(parent);
+  onTestFinished(async () => {
+    await feed.close();
+    replay.close();
+  });
+  return {
+    txIds,
+    async expectCleared() {
+      await vi.waitFor(() => expect(cleared).toBe(true));
+      Effect.runSync(Ref.set(globals.SOFT_FEED_PUBLISHER, undefined));
+    },
+  };
 };

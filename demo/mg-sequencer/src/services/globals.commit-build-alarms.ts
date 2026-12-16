@@ -48,7 +48,6 @@ export const settleCommitBuildAlarms = (
   output: WorkerOutput,
 ): CommitBuildAlarms => {
   switch (output.type) {
-    case "SuccessfulSubmissionOutput":
     case "SubmittedAwaitingConfirmationOutput":
       return {
         held: null,

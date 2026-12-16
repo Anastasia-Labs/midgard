@@ -1,4 +1,5 @@
-import { Effect, Ref } from "effect";
+import { SqlClient } from "@effect/sql";
+import { Effect } from "effect";
 import { describe, expect, it } from "vitest";
 
 import type { CommitWorkerMessage } from "../src/fibers/block-commitment.promote-or-recover-native-mpf.js";
@@ -31,7 +32,9 @@ const FAILED: CommitWorkerMessage = {
   error: "Holding the block build",
 };
 const COMMITTED: CommitWorkerMessage = {
-  type: "SuccessfulSubmissionOutput",
+  type: "SubmittedAwaitingConfirmationOutput",
+  submittedHeaderHash: "22".repeat(28),
+  submittedUtxosRoot: "33".repeat(32),
   submittedTxHash: "aa".repeat(32),
   txSize: 1,
   mempoolTxsCount: 1,
@@ -90,12 +93,13 @@ describe("GET /readyz commit build alarms", () => {
   }, 60_000);
 
   it("drops a held build once the idle preflight finds nothing left to build, and only then", async () => {
-    const preflight = (processedUnsubmitted: number) =>
-      Effect.flatMap(Globals, (globals) =>
-        Ref.set(globals.PROCESSED_UNSUBMITTED_TXS_COUNT, processedUnsubmitted),
-      ).pipe(
-        Effect.zipRight(shouldSkipIdleCommitPipelineBeforeSchedulerAlignment),
-      );
+    const preflight = (count: number) =>
+      Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient;
+        if (count)
+          yield* sql`INSERT INTO processed_mempool (tx_id, tx) VALUES (${Buffer.alloc(32)}, ${Buffer.of(1)})`;
+        yield* shouldSkipIdleCommitPipelineBeforeSchedulerAlignment;
+      });
     expect(
       await readyzAfterThen([held("Phase B"), FAILED], preflight(0)),
     ).toEqual({ ready: true, reasons: [], details: [] });

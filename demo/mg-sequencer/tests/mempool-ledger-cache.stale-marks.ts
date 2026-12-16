@@ -275,14 +275,6 @@ describe("mempool ledger cache stale marks", () => {
         const globals = yield* Globals;
         const outputs: WorkerOutput[] = [
           {
-            type: "SuccessfulSubmissionOutput",
-            submittedTxHash: "commit-tx",
-            txSize: 1,
-            mempoolTxsCount: 1,
-            sizeOfBlocksTxs: 1,
-            blockEndTimeMs: 1,
-          },
-          {
             type: "SubmittedAwaitingConfirmationOutput",
             submittedTxHash: "commit-tx",
             txSize: 1,

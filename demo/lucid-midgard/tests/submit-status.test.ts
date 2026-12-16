@@ -21,6 +21,7 @@ import {
   type MidgardUtxo,
   type OutRef,
   outRefToCbor,
+  ProviderHttpError,
   ProviderPayloadError,
   SigningError,
   SubmittedTx,
@@ -248,13 +249,22 @@ describe("submit/status chaining", () => {
 
   it("polls submitted transaction status until a requested durable state", async () => {
     const { completed, wallet } = await makeSignedFixture();
-    const statuses: TxStatus[] = [
+    const statuses: (TxStatus | ProviderHttpError)[] = [
       { kind: "queued", txId: completed.txIdHex },
+      new ProviderHttpError({
+        endpoint: "/tx-status",
+        statusCode: 503,
+        message: "Soft head is not current",
+      }),
       { kind: "validating", txId: completed.txIdHex },
       { kind: "accepted", txId: completed.txIdHex },
     ];
     const provider = makeProvider({
-      status: async (txId) => statuses.shift() ?? { kind: "accepted", txId },
+      status: async () => {
+        const next = statuses.shift()!;
+        if (next instanceof ProviderHttpError) throw next;
+        return next;
+      },
     });
     const submitted = await (await completed.sign(wallet)).submit({ provider });
 

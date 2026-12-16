@@ -15,7 +15,9 @@ import {
   decodeSoftFeedBatchCbor,
   signAndEncodeSoftFeedBatchCbor,
   signPreEncodedSoftFeedBatch,
+  signSoftFeedHead,
   SOFT_FEED_MAX_UNCOMPRESSED_PAYLOAD_BYTES,
+  SOFT_FEED_SEQUENCE_RANGE,
   SoftFeedContentEncoding,
   softFeedGossipTopic,
   type SoftFeedSigner,
@@ -131,7 +133,6 @@ describe("mg-node signed libp2p soft-confirmation feed & ephemeral overlay (#100
         () => publisherNode.services.pubsub.getSubscribers(topic).length >= 1,
       );
 
-      // Soft tx #1: spends Alice's depRef, creates a Bob output + PlutusV3 script output
       const softTx1Id = Buffer.from("e1".repeat(32), "hex");
       const softTx1Cbor = Buffer.from("a10080", "hex");
       const bobSoftOutRef = makeOutRef(softTx1Id.toString("hex"), 0);
@@ -145,6 +146,12 @@ describe("mg-node signed libp2p soft-confirmation feed & ephemeral overlay (#100
         value: { lovelace: 4_500_000n, assets: new Map() },
       });
 
+      const header = (parent: string, seq: bigint) => ({
+        hubOraclePolicyId: Buffer.from(HUB_ORACLE_POLICY_ID, "hex"),
+        parentHeaderHash: Buffer.from(parent, "hex"),
+        seq,
+        publishedAtMs: BigInt(Date.now()),
+      });
       const signBatchCbor = (
         signer: SoftFeedSigner,
         parentHex: string,
@@ -152,13 +159,7 @@ describe("mg-node signed libp2p soft-confirmation feed & ephemeral overlay (#100
         txs: Parameters<typeof signAndEncodeSoftFeedBatchCbor>[0]["txs"],
       ) =>
         signAndEncodeSoftFeedBatchCbor(
-          {
-            hubOraclePolicyId: Buffer.from(HUB_ORACLE_POLICY_ID, "hex"),
-            parentHeaderHash: Buffer.from(parentHex, "hex"),
-            seq,
-            publishedAtMs: BigInt(Date.now()),
-            txs,
-          },
+          { ...header(parentHex, seq), txs },
           signer,
         );
       const signBatch = (...args: Parameters<typeof signBatchCbor>) =>
@@ -179,7 +180,16 @@ describe("mg-node signed libp2p soft-confirmation feed & ephemeral overlay (#100
       await publisherNode.services.pubsub.publish(topic, batch1Cbor);
       await waitFor(() => runtime.softOverlay!.active);
 
-      // 1. Default & ?head=soft reads reflect soft delta immediately
+      const softUrl = `${baseUrl}/utxos?address=${encodeURIComponent(BOB_ADDR)}&head=soft`;
+      expect((await fetch(softUrl)).status).toBe(503);
+      const overlay = runtime.softOverlay!;
+      const announce = (seq: bigint) =>
+        publisherNode.services.pubsub.publish(
+          topic,
+          signSoftFeedHead(header(b1.headerHash, seq), "live", op1.signer),
+        );
+      await announce(1n);
+      await waitFor(() => overlay.ready);
       const getUtxos = async (addr: string, q = "") => {
         const res = await fetch(
           `${baseUrl}/utxos?address=${encodeURIComponent(addr)}${q}`,
@@ -204,18 +214,10 @@ describe("mg-node signed libp2p soft-confirmation feed & ephemeral overlay (#100
         depRef.toString("hex"),
       ]);
 
-      // GET /utxo & POST /utxos?by-outrefs reflect soft state
-      expect(
-        (
-          await fetch(
-            `${baseUrl}/utxo?txOutRef=${bobSoftOutRef.toString("hex")}`,
-          )
-        ).status,
-      ).toBe(200);
-      expect(
-        (await fetch(`${baseUrl}/utxo?txOutRef=${depRef.toString("hex")}`))
-          .status,
-      ).toBe(404);
+      const getOutput = (ref: Buffer) =>
+        fetch(`${baseUrl}/utxo?txOutRef=${ref.toString("hex")}`);
+      expect((await getOutput(bobSoftOutRef)).status).toBe(200);
+      expect((await getOutput(depRef)).status).toBe(404);
       const byOutRefs = await fetch(`${baseUrl}/utxos?by-outrefs`, {
         method: "POST",
         headers: { "content-type": "application/json" },
@@ -241,9 +243,8 @@ describe("mg-node signed libp2p soft-confirmation feed & ephemeral overlay (#100
         parentHeaderHash: b1.headerHash,
         headLevel: "soft",
       });
-      const statusSoft = await fetch(
-        `${baseUrl}/tx-status?tx_hash=${softTx1Id.toString("hex")}`,
-      );
+      const statusUrl = `${baseUrl}/tx-status?tx_hash=${softTx1Id.toString("hex")}`;
+      const statusSoft = await fetch(statusUrl);
       expect(statusSoft.status).toBe(200);
       expect(await statusSoft.json()).toMatchObject({
         txId: softTx1Id.toString("hex"),
@@ -251,13 +252,7 @@ describe("mg-node signed libp2p soft-confirmation feed & ephemeral overlay (#100
         headLevel: "soft",
         confirmedLedgerFinalized: false,
       });
-      expect(
-        (
-          await fetch(
-            `${baseUrl}/tx-status?tx_hash=${softTx1Id.toString("hex")}&head=landed`,
-          )
-        ).status,
-      ).toBe(404);
+      expect((await fetch(`${statusUrl}&head=landed`)).status).toBe(404);
 
       // Local /tx/evaluate sees soft-produced PlutusV3 UTxO without additionalUtxos
       const provider = await MidgardNodeProvider.create({ endpoint: baseUrl });
@@ -297,8 +292,6 @@ describe("mg-node signed libp2p soft-confirmation feed & ephemeral overlay (#100
       };
       expect(evalJson.redeemers).toHaveLength(1);
 
-      const overlay = runtime.softOverlay!;
-      // 2. Security rejections + bounded capacity
       const ctx = (
         landedTipHeaderHash = b1.headerHash,
         activeOperatorKey = op1.operatorKeyHash,
@@ -307,46 +300,57 @@ describe("mg-node signed libp2p soft-confirmation feed & ephemeral overlay (#100
         landedTipHeaderHash,
         activeOperatorKey,
       });
+      const apply = (b: typeof batch1, c = ctx()) => overlay.applyBatch(b, c);
       const wrongOp = signBatch(op2.signer, b1.headerHash, 2n, batch1.txs);
-      const reject = (b: typeof batch1, c = ctx()) => overlay.applyBatch(b, c);
-      expect(reject(batch1)).toEqual({
-        accepted: false,
-        reason: "non_monotonic_seq",
+      expect(apply(batch1)).toMatchObject({ reason: "non_monotonic_seq" });
+      expect(apply(wrongOp)).toMatchObject({ reason: "not_active_operator" });
+      const corrupted = { ...batch1, signature: Buffer.alloc(64, 0xff) };
+      expect(apply(corrupted)).toMatchObject({
+        reason: "invalid_signature_or_deployment",
       });
-      expect(reject(wrongOp)).toEqual({
-        accepted: false,
-        reason: "not_active_operator",
-      });
-      expect(
-        reject(
-          { ...wrongOp, signature: Buffer.alloc(64, 0xff) },
-          ctx(b1.headerHash, op2.operatorKeyHash),
-        ),
-      ).toEqual({ accepted: false, reason: "invalid_signature_or_deployment" });
-      expect(reject(batch1, ctx(b2.headerHash))).toEqual({
-        accepted: false,
+      expect(apply(batch1, ctx(b2.headerHash))).toMatchObject({
         reason: "parent_header_mismatch",
       });
 
-      const capped = new MgNodeSoftOverlay({ maxSoftTxs: 1 });
-      expect(capped.applyBatch(batch1, ctx()).accepted).toBe(true);
+      // Even with no subsequent traffic, a missing tail must not look current.
+      await announce(2n);
+      await waitFor(() => !overlay.ready);
+      expect((await fetch(softUrl)).status).toBe(503);
+      expect((await fetch(`${baseUrl}/readyz`)).status).toBe(503);
       expect(
-        capped.applyBatch(
-          signBatch(op1.signer, b1.headerHash, 2n, batch1.txs),
-          ctx(),
-        ),
-      ).toEqual({
-        accepted: false,
-        reason: "overlay_capacity_exceeded",
-      });
+        (await fetch(`${baseUrl}/tx/evaluate`, { method: "POST" })).status,
+      ).toBe(503);
+      expect((await getUtxos(ALICE_ADDR, "&head=landed")).utxos).toHaveLength(
+        1,
+      );
 
-      // 3. Operator shift rotation, L1 block landing, and L1 reorg each discard overlay
+      // An empty replacement removes Bob's output and restores Alice's.
+      await announce(SOFT_FEED_SEQUENCE_RANGE);
+      await waitFor(() => overlay.ready);
+      expect((await getUtxos(BOB_ADDR, "&head=soft")).utxos).toHaveLength(0);
+      expect((await getUtxos(ALICE_ADDR)).utxos).toHaveLength(1);
+      expect(apply(batch1).accepted).toBe(false);
+      await publisherNode.services.pubsub.publish(
+        topic,
+        signBatchCbor(
+          op1.signer,
+          b1.headerHash,
+          SOFT_FEED_SEQUENCE_RANGE + 1n,
+          batch1.txs,
+        ),
+      );
+      await waitFor(() => overlay.active);
+      await publisherNode.stop();
+      await waitFor(() => !overlay.ready);
+      expect((await fetch(softUrl)).status).toBe(503);
+
+      // Rotation, landing and rollback invalidate the operator's view.
       activeOpKey = op2.operatorKeyHash;
       await runtime.sync();
       expect(overlay.active).toBe(false);
 
       expect(
-        reject(
+        apply(
           signBatch(op2.signer, b1.headerHash, 1n, batch1.txs),
           ctx(b1.headerHash, op2.operatorKeyHash),
         ).accepted,
@@ -364,7 +368,7 @@ describe("mg-node signed libp2p soft-confirmation feed & ephemeral overlay (#100
       expect(overlay.active).toBe(false);
 
       expect(
-        reject(
+        apply(
           signBatch(op2.signer, b2.headerHash, 1n, [
             {
               txId: Buffer.from("e2".repeat(32), "hex"),
@@ -405,22 +409,14 @@ describe("mg-node signed libp2p soft-confirmation feed & ephemeral overlay (#100
     });
     try {
       const base = `http://127.0.0.1:${runtime.httpAddress!.port}`;
-      expect(
-        (
-          await fetch(
-            `${base}/utxos?address=${encodeURIComponent(ALICE_ADDR)}&head=soft`,
-          )
-        ).status,
-      ).toBe(409);
-      expect(
-        (
-          await fetch(`${base}/tx/evaluate?head=soft`, {
-            method: "POST",
-            headers: { "content-type": "application/json" },
-            body: JSON.stringify({ txCbor: "00" }),
-          })
-        ).status,
-      ).toBe(409);
+      const utxos = await fetch(
+        `${base}/utxos?address=${encodeURIComponent(ALICE_ADDR)}&head=soft`,
+      );
+      expect(utxos.status).toBe(409);
+      const evaluation = await fetch(`${base}/tx/evaluate?head=soft`, {
+        method: "POST",
+      });
+      expect(evaluation.status).toBe(409);
     } finally {
       await runtime.close();
       rmSync(dataDir, { recursive: true, force: true });

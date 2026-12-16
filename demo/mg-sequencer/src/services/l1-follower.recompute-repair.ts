@@ -149,9 +149,21 @@ export const followerRepair =
       };
     });
 
+// Advance only after the inclusion marks and the working ledger agree.
+export const publishSoftParent = (
+  globals: Globals,
+  hash: string,
+  ownPrefix?: number,
+) =>
+  Effect.gen(function* () {
+    yield* Ref.set(globals.LATEST_LANDED_HEADER_HASH, hash);
+    (yield* Ref.get(globals.SOFT_FEED_PUBLISHER))?.rebase(hash, ownPrefix);
+  });
+
 export type CleanOwnBlockFastPathResult =
   | Readonly<{
       kind: "applied";
+      landedTxCount: number;
       landedCommits: ReadonlySet<string>;
       deadCommits: ReadonlySet<string>;
     }>
@@ -267,6 +279,7 @@ export const tryCleanOwnBlockFastPath = (input: {
             readonly live_signed: boolean;
             readonly has_rejected: boolean;
             readonly has_stray_marked: boolean;
+            readonly landed_count: string;
             readonly prefix_ok: boolean;
           }>`
             WITH
@@ -310,6 +323,7 @@ export const tryCleanOwnBlockFastPath = (input: {
                 LIMIT 1
               )
             SELECT
+              (SELECT COUNT(*) FROM block_ids) AS landed_count,
               ((SELECT COUNT(*) FROM clean_blocks) = ${tip.landed.length}
                AND (SELECT COUNT(DISTINCT tx_id) FROM covered_rows) = (SELECT COUNT(*) FROM all_ids)
               ) AS covered,
@@ -365,6 +379,7 @@ export const tryCleanOwnBlockFastPath = (input: {
           yield* MpfEngineStateDB.stampLedgerRoot(txTargetRoot);
           return {
             kind: "applied",
+            landedTxCount: Number(checkRow.landed_count),
             landedCommits: new Set(landedCommits.flat()),
             deadCommits: txJournals.deadCommits,
           } satisfies CleanOwnBlockFastPathResult;

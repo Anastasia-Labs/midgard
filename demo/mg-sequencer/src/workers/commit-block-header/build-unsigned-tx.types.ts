@@ -57,6 +57,9 @@ export type BuiltCommitTx = {
     TxSignError | TxSubmitError
   >;
   readonly txSize: number;
+  /** Set when the ledger's transaction limits left `blocks` shorter than
+   * the blocks offered: the most a commit transaction fits. */
+  readonly commitBlockFit?: number;
 };
 
 export type CommitBuildResult = BuiltCommitTx | CommitTimingDueWork;

@@ -57,6 +57,8 @@ export type SoftFeedPublisherStats = Readonly<{
 export type SoftFeedPublisherOptions = Readonly<{
   hubOraclePolicyId: string;
   signer: SoftFeedSigner;
+  sequenceBase?: bigint;
+  onSigned?: (parent: string, seq: bigint, wire: Buffer, count: number) => void;
   /** Publishes signed v2 wire batch bytes onto the soft-feed GossipSub topic. */
   publish: (topic: string, payload: Uint8Array) => Promise<unknown>;
   /** Batching window in ms (target: 50-100 ms; default 75 ms). */
@@ -105,7 +107,7 @@ const approxDeltaBytes = (delta: SoftFeedTxDelta): number => {
 };
 
 /**
- * Push-only, streaming-ready soft-confirmation publisher for `mg-sequencer`.
+ * Batches accepted deltas for gossip and signed replay.
  * Pipelined 2-stage design:
  *  1. Encodes & zstd-compresses `txs` asynchronously on libuv's thread pool
  *     so compression never blocks the sequencer event loop.
@@ -152,6 +154,7 @@ export const createSoftFeedPublisher = (
   let timer: NodeJS.Timeout | undefined;
   let flushChain: Promise<void> = Promise.resolve();
   let closed = false;
+  let interrupted = false;
 
   // Ordered publish-stage sequence state (updated strictly inside flushChain).
   let publishedParentHex: string | undefined;
@@ -173,6 +176,10 @@ export const createSoftFeedPublisher = (
     reason: SoftFeedPublisherDropReason,
     txCount: number,
   ): void => {
+    // Never sign a later delta as the missing batch. Network failures are
+    // recoverable because the signed frame is already available for replay.
+    if (reason !== "publish_error" && reason !== "invalid_parent_hash")
+      interrupted = true;
     droppedBatches += 1;
     droppedByReason.set(reason, (droppedByReason.get(reason) ?? 0) + 1);
     recordSoftFeedDropMetric(reason);
@@ -193,6 +200,7 @@ export const createSoftFeedPublisher = (
     payloadPromise: Promise<SoftFeedEncodedPayload>,
     enqueuedAtMs: number,
   ): Promise<void> => {
+    if (interrupted) return;
     let encodedPayload: SoftFeedEncodedPayload;
     try {
       encodedPayload = await payloadPromise;
@@ -243,7 +251,7 @@ export const createSoftFeedPublisher = (
 
     if (publishedParentHex !== parentHex) {
       publishedParentHex = parentHex;
-      publishedSeq = 0n;
+      publishedSeq = options.sequenceBase ?? 0n;
     }
     const batchSeq = publishedSeq + 1n;
 
@@ -259,6 +267,7 @@ export const createSoftFeedPublisher = (
         encodedPayload,
         options.signer,
       );
+      options.onSigned?.(parentHex, batchSeq, encoded.wire, txs.length);
     } catch (error) {
       publishErrors += 1;
       recordDrop("encode_or_sign_error", txs.length);
@@ -312,6 +321,7 @@ export const createSoftFeedPublisher = (
     queuedBytes = 0;
     firstQueuedAtMs = undefined;
 
+    if (interrupted) return;
     if (pendingPublishes >= maxPendingPublishes) {
       recordDrop("queue_full", txs.length);
       return;
@@ -384,7 +394,7 @@ export const createSoftFeedPublisher = (
   return Object.freeze({
     topic,
     enqueue(parentHeaderHashHex: string, delta: SoftFeedTxDelta): void {
-      if (closed) return;
+      if (closed || interrupted) return;
       if (!ensureParent(parentHeaderHashHex, 1)) return;
       pushDelta(delta);
       if (queued.length > 0) scheduleFlush();
@@ -393,7 +403,7 @@ export const createSoftFeedPublisher = (
       parentHeaderHashHex: string,
       deltas: readonly SoftFeedTxDelta[],
     ): void {
-      if (closed || deltas.length === 0) return;
+      if (closed || interrupted || deltas.length === 0) return;
       if (!ensureParent(parentHeaderHashHex, deltas.length)) return;
       for (const delta of deltas) pushDelta(delta);
       if (queued.length > 0) scheduleFlush();

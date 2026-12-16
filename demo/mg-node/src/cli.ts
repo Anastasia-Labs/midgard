@@ -1,6 +1,16 @@
 #!/usr/bin/env node
-import { readFileSync, realpathSync } from "node:fs";
+import { randomBytes } from "node:crypto";
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  realpathSync,
+  writeFileSync,
+} from "node:fs";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+
+import { identityFromSeedHex } from "@al-ft/midgard-core/da-libp2p-identity";
 
 import {
   MG_NODE_HELP_TEXT,
@@ -118,6 +128,17 @@ export const validateMgNodeConfigNumerics = (
   };
 };
 
+// Peers dial the relay by ID. Give each data directory its own transport
+// identity, independent of the operator and DA signing keys.
+const relayIdentity = async (dataDir: string) => {
+  const path = join(dataDir, "soft-feed-relay.seed");
+  if (!existsSync(path)) {
+    mkdirSync(dataDir, { recursive: true });
+    writeFileSync(path, randomBytes(32), { flag: "wx", mode: 0o600 });
+  }
+  return identityFromSeedHex(readFileSync(path).toString("hex"));
+};
+
 export const resolveSoftFeedRelayStartOptions = (
   opts: MgNodeCliOptions,
 ): SoftFeedRelayOptions => {
@@ -165,7 +186,10 @@ export const resolveSoftFeedRelayStartOptions = (
   return {
     hubOraclePolicyId: policyId,
     listenMultiaddrs,
-    upstreamPeers: opts.softFeedPeers,
+    upstreamPeers: [
+      ...opts.softFeedPeers,
+      ...(parsedConfig?.softFeedPeers ?? []),
+    ],
     allowedOperatorKeys,
   };
 };
@@ -186,9 +210,10 @@ export const runMgNodeCli = async (
     return { kind: "help" };
   }
   if (opts.softFeedRelay) {
-    const relay = await startSoftFeedRelay(
-      resolveSoftFeedRelayStartOptions(opts),
-    );
+    const relay = await startSoftFeedRelay({
+      ...resolveSoftFeedRelayStartOptions(opts),
+      privateKey: (await relayIdentity(opts.dataDir)).privateKey,
+    });
     process.stdout.write(
       `${JSON.stringify({
         event: "mg_node_soft_feed_relay_started",
@@ -323,6 +348,10 @@ export const runMgNodeCli = async (
       ...(softFeedMaxBytes === undefined
         ? {}
         : { maxSoftBytes: softFeedMaxBytes }),
+    },
+    onWorkerExit: (error) => {
+      process.stderr.write(error.message + "\n");
+      if (registerSignals) process.exit(1);
     },
     onSyncError: (message) => {
       process.stderr.write(`mg-node sync error: ${message}\n`);

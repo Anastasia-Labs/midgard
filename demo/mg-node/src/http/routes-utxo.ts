@@ -14,8 +14,8 @@ import {
   parseReadPage,
   parseTxOutRefCborHex,
   parseTxOutRefsBody,
+  type ResolvedHeadMode,
   resolveHeadMode,
-  SOFT_FEED_DISABLED_ERROR,
 } from "./params.js";
 
 export type ReadRouteContext = Readonly<{
@@ -34,34 +34,38 @@ export type ReadRouteContext = Readonly<{
   isBodyTooLarge: (error: unknown) => boolean;
 }>;
 
-const mergeExcludes = (
-  a: ReadonlySet<string>,
-  b: ReadonlySet<string>,
-): ReadonlySet<string> => {
-  if (a.size === 0) return b;
-  if (b.size === 0) return a;
-  // O(1) union view avoids copying 300k+ soft-spent outrefs per HTTP request.
-  const iterate = function* (): SetIterator<string> {
-    yield* a;
-    for (const item of b) {
-      if (!a.has(item)) yield item;
+export const queryOutputs = (
+  {
+    projection,
+    ledgerStore,
+  }: Pick<ReadRouteContext, "projection" | "ledgerStore">,
+  mode: ResolvedHeadMode,
+  outRefs: readonly Buffer[],
+  excludeOutRefs?: ReadonlySet<string>,
+) => {
+  const { soft } = mode;
+  if (!soft) {
+    return projection.querySpendableUtxosByOutRefs({
+      outRefs,
+      excludeOutRefs,
+      head: mode.baseHead,
+      ledgerStore,
+    });
+  }
+  return projection.readAtTip(soft.parent, (base) => {
+    const rows: { outref: Buffer; output: Buffer }[] = [];
+    for (const outref of outRefs) {
+      if (
+        excludeOutRefs?.has(outref.toString("hex")) ||
+        soft.overlay.isSpent(outref)
+      )
+        continue;
+      const output =
+        soft.overlay.getProduced(outref) ?? base.getLiveOutput(outref);
+      if (output !== undefined) rows.push({ outref, output });
     }
-  };
-  return {
-    get size() {
-      return a.size + b.size;
-    },
-    has: (value: string) => a.has(value) || b.has(value),
-    forEach: (cb, thisArg) => {
-      for (const v of iterate()) cb.call(thisArg, v, v, b);
-    },
-    entries: function* (): SetIterator<[string, string]> {
-      for (const v of iterate()) yield [v, v];
-    },
-    keys: iterate,
-    values: iterate,
-    [Symbol.iterator]: iterate,
-  };
+    return { rows, headLevel: "soft" as const };
+  });
 };
 
 /** Handles `GET /utxos`, `GET /utxo`, and `POST /utxos?by-outrefs`. */
@@ -73,14 +77,7 @@ export const handleUtxoReadRoute = async (
   res: ServerResponse,
   ctx: ReadRouteContext,
 ): Promise<boolean> => {
-  const {
-    projection,
-    softOverlay,
-    ledgerStore,
-    l1Events,
-    sendJson,
-    sendRawJson,
-  } = ctx;
+  const { projection, softOverlay, l1Events, sendJson, sendRawJson } = ctx;
 
   if (method === "GET" && pathname === "/utxos") {
     let address: string;
@@ -99,43 +96,37 @@ export const handleUtxoReadRoute = async (
       sendJson(res, 400, { error: "Invalid page or head parameter" });
       return true;
     }
-    const mode = resolveHeadMode(head, softOverlay);
-    if (!mode.ok) {
-      sendJson(res, 409, { error: SOFT_FEED_DISABLED_ERROR });
-      return true;
-    }
-    if (
-      mode.baseHead !== undefined &&
-      projection.tip() !== undefined &&
-      projection.headAt(mode.baseHead) === undefined
-    ) {
-      sendJson(res, 409, {
-        error: `Requested head level '${mode.baseHead}' is not yet available`,
-      });
-      return true;
-    }
     const pendingWithdrawals = await l1Events.pendingWithdrawalOutRefs();
-    const excludeOutRefs =
-      mode.useSoft && softOverlay !== undefined
-        ? mergeExcludes(pendingWithdrawals, softOverlay.spentOutRefs)
-        : pendingWithdrawals;
-    const base = projection.querySpendableUtxosByAddress({
-      address,
-      cursor: page.cursor,
-      limit: page.limit,
-      excludeOutRefs,
-      head: mode.baseHead,
-    });
-    const rows =
-      mode.useSoft &&
-      softOverlay !== undefined &&
-      softOverlay.hasProducedForAddress(address)
-        ? softOverlay.overlayAddressUtxos(address, base.rows, {
-            cursor: page.cursor,
-            limit: page.limit,
-            excludeOutRefs: pendingWithdrawals,
-          })
-        : base.rows;
+    const mode = resolveHeadMode(head, softOverlay, projection);
+    if (!mode.ok) {
+      sendJson(res, mode.status, mode.body);
+      return true;
+    }
+    const overlay = mode.soft?.overlay;
+    const excludeOutRefs = overlay
+      ? {
+          size: pendingWithdrawals.size + overlay.spentCount,
+          has: (ref: string) =>
+            pendingWithdrawals.has(ref) ||
+            overlay.isSpent(Buffer.from(ref, "hex")),
+        }
+      : pendingWithdrawals;
+    const base = projection.readAtTip(mode.soft?.parent, (view) =>
+      view.querySpendableUtxosByAddress({
+        address,
+        cursor: page.cursor,
+        limit: page.limit,
+        excludeOutRefs,
+        head: mode.baseHead,
+      }),
+    );
+    const rows = overlay
+      ? overlay.overlayAddressUtxos(address, base.rows, {
+          cursor: page.cursor,
+          limit: page.limit,
+          excludeOutRefs: pendingWithdrawals,
+        })
+      : base.rows;
     const encoded = encodeReadPage(
       rows,
       page,
@@ -145,7 +136,7 @@ export const handleUtxoReadRoute = async (
         outputCbor: row.outputCbor.toString("hex"),
       }),
     );
-    const headLevel = mode.useSoft ? "soft" : base.headLevel;
+    const headLevel = overlay ? "soft" : base.headLevel;
     sendRawJson(
       res,
       200,
@@ -164,46 +155,18 @@ export const handleUtxoReadRoute = async (
       sendJson(res, 400, { error: "Invalid request" });
       return true;
     }
-    const mode = resolveHeadMode(head, softOverlay);
-    if (!mode.ok) {
-      sendJson(res, 409, { error: SOFT_FEED_DISABLED_ERROR });
-      return true;
-    }
-    if (
-      mode.baseHead !== undefined &&
-      projection.tip() !== undefined &&
-      projection.headAt(mode.baseHead) === undefined
-    ) {
-      sendJson(res, 409, {
-        error: `Requested head level '${mode.baseHead}' is not yet available`,
-      });
-      return true;
-    }
     const pendingWithdrawals = await l1Events.pendingWithdrawalOutRefs();
-    const hex = txOutRef.toString("hex");
-    if (mode.useSoft && softOverlay !== undefined) {
-      if (pendingWithdrawals.has(hex) || softOverlay.isSpent(hex)) {
-        sendJson(res, 404, { error: "UTxO not found" });
-        return true;
-      }
-      const softOut = softOverlay.getProduced(hex);
-      if (softOut !== undefined) {
-        sendJson(res, 200, {
-          utxo: {
-            outref: hex,
-            outputCbor: softOut.outputCbor.toString("hex"),
-          },
-          headLevel: "soft",
-        });
-        return true;
-      }
+    const mode = resolveHeadMode(head, softOverlay, projection);
+    if (!mode.ok) {
+      sendJson(res, mode.status, mode.body);
+      return true;
     }
-    const { rows, headLevel } = await projection.querySpendableUtxosByOutRefs({
-      outRefs: [txOutRef],
-      excludeOutRefs: pendingWithdrawals,
-      head: mode.baseHead,
-      ledgerStore,
-    });
+    const { rows, headLevel } = await queryOutputs(
+      ctx,
+      mode,
+      [txOutRef],
+      pendingWithdrawals,
+    );
     if (rows.length === 0) {
       sendJson(res, 404, { error: "UTxO not found" });
       return true;
@@ -213,7 +176,7 @@ export const handleUtxoReadRoute = async (
         outref: rows[0]!.outref.toString("hex"),
         outputCbor: rows[0]!.output.toString("hex"),
       },
-      headLevel: mode.useSoft ? "soft" : headLevel,
+      headLevel,
     });
     return true;
   }
@@ -228,21 +191,6 @@ export const handleUtxoReadRoute = async (
       head = parseHeadParam(params);
     } catch {
       sendJson(res, 400, { error: "Invalid head parameter" });
-      return true;
-    }
-    const mode = resolveHeadMode(head, softOverlay);
-    if (!mode.ok) {
-      sendJson(res, 409, { error: SOFT_FEED_DISABLED_ERROR });
-      return true;
-    }
-    if (
-      mode.baseHead !== undefined &&
-      projection.tip() !== undefined &&
-      projection.headAt(mode.baseHead) === undefined
-    ) {
-      sendJson(res, 409, {
-        error: `Requested head level '${mode.baseHead}' is not yet available`,
-      });
       return true;
     }
     let parsedBody: unknown;
@@ -262,57 +210,17 @@ export const handleUtxoReadRoute = async (
       return true;
     }
     const pendingWithdrawals = await l1Events.pendingWithdrawalOutRefs();
-    if (mode.useSoft && softOverlay !== undefined) {
-      const hexByIndex = outRefs.map((ref) => ref.toString("hex"));
-      const toLookup: Buffer[] = [];
-      for (let i = 0; i < outRefs.length; i += 1) {
-        const hex = hexByIndex[i]!;
-        if (
-          !pendingWithdrawals.has(hex) &&
-          !softOverlay.isSpent(hex) &&
-          softOverlay.getProduced(hex) === undefined
-        ) {
-          toLookup.push(outRefs[i]!);
-        }
-      }
-      const baseMap = new Map<string, Buffer>();
-      if (toLookup.length > 0) {
-        const base = await projection.querySpendableUtxosByOutRefs({
-          outRefs: toLookup,
-          excludeOutRefs: pendingWithdrawals,
-          head: mode.baseHead,
-          ledgerStore,
-        });
-        for (const row of base.rows) {
-          baseMap.set(row.outref.toString("hex"), row.output);
-        }
-      }
-      const utxos: { outref: string; outputCbor: string }[] = [];
-      for (let i = 0; i < outRefs.length; i += 1) {
-        const hex = hexByIndex[i]!;
-        if (pendingWithdrawals.has(hex) || softOverlay.isSpent(hex)) continue;
-        const softOut = softOverlay.getProduced(hex);
-        if (softOut !== undefined) {
-          utxos.push({
-            outref: hex,
-            outputCbor: softOut.outputCbor.toString("hex"),
-          });
-          continue;
-        }
-        const baseOut = baseMap.get(hex);
-        if (baseOut !== undefined) {
-          utxos.push({ outref: hex, outputCbor: baseOut.toString("hex") });
-        }
-      }
-      sendJson(res, 200, { utxos, headLevel: "soft" });
+    const mode = resolveHeadMode(head, softOverlay, projection);
+    if (!mode.ok) {
+      sendJson(res, mode.status, mode.body);
       return true;
     }
-    const { rows, headLevel } = await projection.querySpendableUtxosByOutRefs({
+    const { rows, headLevel } = await queryOutputs(
+      ctx,
+      mode,
       outRefs,
-      excludeOutRefs: pendingWithdrawals,
-      head: mode.baseHead,
-      ledgerStore,
-    });
+      pendingWithdrawals,
+    );
     sendJson(res, 200, {
       utxos: rows.map((row) => ({
         outref: row.outref.toString("hex"),

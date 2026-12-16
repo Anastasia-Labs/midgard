@@ -1,3 +1,4 @@
+import { MAX_COMMIT_BLOCKS } from "@al-ft/midgard-sdk/core";
 import { TxHash } from "@lucid-evolution/lucid";
 import { Deferred, Effect, MutableRef, Ref, SubscriptionRef } from "effect";
 
@@ -13,7 +14,7 @@ import {
 } from "../fibers/operator-watchdog-policy.js";
 import type { OperatorMembershipState } from "../l1-operator-set/membership.js";
 import type { PublishedOperatorSet } from "../l1-operator-set/snapshot.js";
-import type { SoftFeedPublisher } from "../soft-feed/publisher.js";
+import type { PendingSoftFeed } from "../soft-feed/pending.js";
 import {
   initialValidationTraceDefenseHealth,
   type ValidationTraceDefenseHealth,
@@ -161,18 +162,10 @@ export class Globals extends Effect.Service<Globals>()("Globals", {
     const LIBP2P_NODE_TRANSPORT = yield* Ref.make<
       DaProducerTransport | undefined
     >(undefined);
-    // Batched push-only soft-confirmation publisher bound to the libp2p host.
-    const SOFT_FEED_PUBLISHER = yield* Ref.make<SoftFeedPublisher | undefined>(
+    // Batched soft-confirmation publisher bound to the libp2p host.
+    const SOFT_FEED_PUBLISHER = yield* Ref.make<PendingSoftFeed | undefined>(
       undefined,
     );
-
-    // Accumulator for the number of processed mempool transactions (only used
-    // in metrics)
-    const PROCESSED_UNSUBMITTED_TXS_COUNT = yield* Ref.make<number>(0);
-
-    // Accumulator for the total size of L2 transactions submitted in a state
-    // queue block.
-    const PROCESSED_UNSUBMITTED_TXS_SIZE = yield* Ref.make<number>(0);
 
     const UNCONFIRMED_SUBMITTED_BLOCK_TX_HASH = yield* Ref.make<"" | TxHash>(
       "",
@@ -272,6 +265,9 @@ export class Globals extends Effect.Service<Globals>()("Globals", {
     // Set by the commitment fiber each tick: true while it found no pending
     // tx or user-event work, so the confirmation fiber may back off.
     const COMMIT_PIPELINE_IDLE = yield* Ref.make<boolean>(false);
+    // Estimate for the size trigger. A ledger refusal lowers it. A larger
+    // successful prefix raises it, even within the same operator shift.
+    const COMMIT_BLOCK_FIT = yield* Ref.make<number>(MAX_COMMIT_BLOCKS);
     // The backlog that tick counted, which sizes the commitment's L1
     // control-plane hold without querying it again under the permit.
     const COMMIT_PIPELINE_BACKLOG = yield* Ref.make<{
@@ -314,8 +310,6 @@ export class Globals extends Effect.Service<Globals>()("Globals", {
       LATEST_LANDED_HEADER_HASH,
       LIBP2P_NODE_TRANSPORT,
       SOFT_FEED_PUBLISHER,
-      PROCESSED_UNSUBMITTED_TXS_COUNT,
-      PROCESSED_UNSUBMITTED_TXS_SIZE,
       UNCONFIRMED_SUBMITTED_BLOCK_TX_HASH,
       UNCONFIRMED_SUBMITTED_BLOCK_SINCE_MS,
       LATEST_LOCAL_BLOCK_END_TIME_MS,
@@ -338,6 +332,7 @@ export class Globals extends Effect.Service<Globals>()("Globals", {
       TRANSIENT_EXHAUSTION,
       COMMIT_WORKER_LOCAL_FAULT_RUNS,
       COMMIT_PIPELINE_IDLE,
+      COMMIT_BLOCK_FIT,
       COMMIT_PIPELINE_BACKLOG,
       IDLE_BACKOFF,
       LOGGED_STATES,

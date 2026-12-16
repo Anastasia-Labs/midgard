@@ -11,6 +11,7 @@ import { SqlClient } from "@effect/sql";
 import { Effect } from "effect";
 
 import { admitCheckedTransactions } from "../../src/commands/http/checked-transaction-admission.js";
+import { byteaArray } from "../../src/database/utils/statement-size.js";
 import {
   deriveCommitMaterial,
   encodeCommitMaterial,
@@ -146,3 +147,15 @@ export const knownTxs = Effect.gen(function* () {
     })),
   ];
 });
+
+/** Pending rows left by a worker that deferred a submission before shutdown. */
+export const deferAdmissions = (ids: readonly Buffer[]) =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    yield* sql`WITH moved AS (
+      DELETE FROM mempool WHERE tx_id = ANY(${byteaArray(ids)}::bytea[])
+      RETURNING tx_id, tx, time_stamp_tz, included_by, accept_seq, submit_source
+    )
+    INSERT INTO processed_mempool (tx_id, tx, time_stamp_tz, included_by, accept_seq, submit_source)
+    SELECT * FROM moved`;
+  });

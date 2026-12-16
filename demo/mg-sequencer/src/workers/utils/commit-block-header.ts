@@ -39,8 +39,9 @@ export type WorkerInput = {
      * validation. Plain data keeps candidate construction provider-free.
      */
     forcedValidationSlotConfig: SlotConfig;
-    mempoolTxsCountSoFar: number;
-    sizeOfProcessedTxsSoFar: number;
+    /** Most blocks this commit may build, including any extra header. The consensus
+     * cap when absent. */
+    maxCommitBlocks?: number;
     stateQueueLeaseToken?: string;
     baseSnapshotId?: string;
     stateQueueHasUnmergedTail?: boolean;
@@ -56,14 +57,18 @@ export type NativeMpfPromotion = {
   };
 };
 
-export type SuccessfulSubmissionOutput = {
-  type: "SuccessfulSubmissionOutput";
+export type SubmittedAwaitingConfirmationOutput = {
+  type: "SubmittedAwaitingConfirmationOutput";
+  submittedHeaderHash: string;
+  submittedUtxosRoot: string;
   submittedTxHash: string;
   txSize: number;
   mempoolTxsCount: number;
   sizeOfBlocksTxs: number;
   blockEndTimeMs: number;
   nativeMpfPromotion?: NativeMpfPromotion;
+  /** Only a ledger limit can lower the estimate for future commits. */
+  commitBlockFit?: number;
 };
 
 export type CommitCandidateRoots = {
@@ -75,8 +80,6 @@ export type CommitCandidateRoots = {
 
 export type SkippedSubmissionOutput = {
   type: "SkippedSubmissionOutput";
-  mempoolTxsCount: number;
-  sizeOfProcessedTxs: number;
   /** The block built and then deferred because no confirmed base was
    * available: its end time and the roots already computed while building it
    * (user-event roots are resolved only at submission). Absent when
@@ -169,20 +172,7 @@ export type AwaitingNextCommitWindowOutput = {
   readonly detail: string;
 };
 
-export type SubmittedAwaitingConfirmationOutput = {
-  type: "SubmittedAwaitingConfirmationOutput";
-  submittedTxHash: string;
-  txSize: number;
-  mempoolTxsCount: number;
-  sizeOfBlocksTxs: number;
-  blockEndTimeMs: number;
-  submittedHeaderHash: string;
-  submittedUtxosRoot: string;
-  nativeMpfPromotion?: NativeMpfPromotion;
-};
-
 export type WorkerOutput =
-  | SuccessfulSubmissionOutput
   | SkippedSubmissionOutput
   | NothingToCommitOutput
   | FailureOutput

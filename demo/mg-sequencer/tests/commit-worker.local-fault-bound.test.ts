@@ -25,7 +25,7 @@ import { captureCommitWorkerFailure } from "../src/workers/commit-block-header.r
 import { takeCommitWorkerOutput } from "../src/workers/commit-worker-message.js";
 import type { WorkerOutput } from "../src/workers/utils/commit-block-header.js";
 import { classifyWithdrawalsInOrder } from "../src/workers/utils/mpf/withdrawal-classification.js";
-import { SUCCESSES } from "./commit-worker.withdrawal-attempt.fixture.js";
+import { SUBMITTED } from "./commit-worker.withdrawal-attempt.fixture.js";
 
 /**
  * This node's commit attempts while its Ed25519 verifier faults on a due
@@ -206,8 +206,6 @@ const WAITS: readonly WorkerOutput[] = [
   },
   {
     type: "SkippedSubmissionOutput",
-    mempoolTxsCount: 0,
-    sizeOfProcessedTxs: 0,
   },
   {
     type: "RegisteredDueWorkOutput",
@@ -267,32 +265,28 @@ const servingExit = async (globals: Globals) => {
 describe("commit attempts under a verifier fault", () => {
   it("retries a fault below the bound, and a successful commit resets the count", async () => {
     const entry = await order();
-    for (const success of SUCCESSES) {
-      const label = success.type;
-      injected.fault = new Error("injected verifier fault");
-      const globals = await freshProcess();
-      const outputs = await attempts(globals, entry, LOCAL_FAULT_RUN_LIMIT - 1);
-      expect(
-        outputs.every((output) => output?.type === "FailureOutput"),
-        label,
-      ).toBe(true);
-      expect(await exhausted(globals), label).toBe(false);
-      expect(await reasons(globals), label).toEqual([
-        { source: COMMIT_WORKER_SOURCE, reason: COMMIT_WORKER_FAILED },
-      ]);
+    injected.fault = new Error("injected verifier fault");
+    const globals = await freshProcess();
+    const outputs = await attempts(globals, entry, LOCAL_FAULT_RUN_LIMIT - 1);
+    expect(outputs.every((output) => output?.type === "FailureOutput")).toBe(
+      true,
+    );
+    expect(await exhausted(globals)).toBe(false);
+    expect(await reasons(globals)).toEqual([
+      { source: COMMIT_WORKER_SOURCE, reason: COMMIT_WORKER_FAILED },
+    ]);
 
-      injected.fault = undefined;
-      const cleared = await attempt(globals, entry, success);
-      expect(cleared.output, label).toEqual(success);
-      expect(cleared.validities, label).toEqual(["WithdrawalIsValid"]);
-      expect(await reasons(globals), label).toEqual([]);
-      // The commit went through: the bound counts afresh from it.
-      injected.fault = new Error("injected verifier fault, again");
-      await attempts(globals, entry, LOCAL_FAULT_RUN_LIMIT - 1);
-      expect(await exhausted(globals), label).toBe(false);
-      await attempt(globals, entry);
-      expect(await exhausted(globals), label).toBe(true);
-    }
+    injected.fault = undefined;
+    const cleared = await attempt(globals, entry, SUBMITTED);
+    expect(cleared.output).toEqual(SUBMITTED);
+    expect(cleared.validities).toEqual(["WithdrawalIsValid"]);
+    expect(await reasons(globals)).toEqual([]);
+    // The next fault starts a new run.
+    injected.fault = new Error("injected verifier fault, again");
+    await attempts(globals, entry, LOCAL_FAULT_RUN_LIMIT - 1);
+    expect(await exhausted(globals)).toBe(false);
+    await attempt(globals, entry);
+    expect(await exhausted(globals)).toBe(true);
   }, 60_000);
 
   it("exits at the bound when the fault is interleaved with waits", async () => {

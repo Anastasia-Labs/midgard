@@ -22,9 +22,10 @@ import {
   emptyL1EventsReader,
   type L1EventsReader,
 } from "../projection/l1-events.js";
-import type {
-  HistoricalLedgerStore,
-  MgNodeProjectionReadView,
+import {
+  type HistoricalLedgerStore,
+  type MgNodeProjectionReadView,
+  ProjectionTipChangedError,
 } from "../projection/reader.js";
 import type { MgNodeSoftOverlay } from "../soft-feed/overlay.js";
 import {
@@ -324,9 +325,11 @@ export const createMgNodeHttpServer = (
         options.readiness === undefined
           ? { ready: tip !== undefined }
           : await options.readiness();
-      const ready = extra.ready && tip !== undefined;
+      const softReady = softOverlay?.ready;
+      const ready = extra.ready && tip !== undefined && softReady !== false;
       sendJson(res, ready ? 200 : 503, {
         status: ready ? "ready" : "not_ready",
+        softReady,
         ...(tip === undefined ? {} : { head: tip }),
         ...(extra.reasons === undefined || extra.reasons.length === 0
           ? {}
@@ -409,6 +412,10 @@ export const createMgNodeHttpServer = (
 
   const server = http.createServer((req, res) => {
     void handleRequest(req, res).catch((error: unknown) => {
+      if (error instanceof ProjectionTipChangedError) {
+        sendJson(res, 503, { error: "Soft head is not current" });
+        return;
+      }
       if (error instanceof PublicReadDataLimitError) {
         sendJson(res, 413, { error: "E_HTTP_READ_DATA_LIMIT" });
         return;

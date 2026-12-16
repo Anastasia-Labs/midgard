@@ -14,7 +14,7 @@
 import { createHash } from "node:crypto";
 
 import { SqlClient } from "@effect/sql";
-import { Effect } from "effect";
+import { Effect, Ref } from "effect";
 import { describe, expect, it } from "vitest";
 
 import { MempoolInclusionsDB } from "../src/database/index.js";
@@ -24,6 +24,7 @@ import { Frontier } from "../src/landed-blocks/store.js";
 import { readFollowerWriteGate } from "../src/services/follower-write-gate.js";
 import { mempoolLedgerCacheLayer } from "../src/services/mempool-ledger-cache.make-mempool-ledger-cache.js";
 import { MempoolLedgerCache } from "../src/services/mempool-ledger-cache.mempool-ledger-cache-service.js";
+import { pendingSoftPage } from "../src/soft-feed/pending.js";
 import {
   DRIVER_TEST_SLOT,
   testDriverRecomputeOverCache,
@@ -290,6 +291,14 @@ describe("clean own-block fast path", () => {
           ).toBeUndefined();
           const after = yield* readFollowerWriteGate;
           expect(after.epoch === before.epoch).toBe(scenario === "clean");
+          // Reconnects replay the unlanded suffix on the last landed parent,
+          // even when the promoted native root is two headers ahead.
+          expect(yield* Ref.get(globals.LATEST_LANDED_HEADER_HASH)).toBe(
+            headers[1],
+          );
+          const page = yield* pendingSoftPage();
+          expect(page.txs.map((tx) => tx.txId)).toEqual(members.slice(2));
+          expect((yield* pendingSoftPage(page.lastCursor)).txs).toHaveLength(0);
           const rows = yield* sql<{
             applied: boolean;
             observed: boolean;

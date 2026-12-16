@@ -32,7 +32,7 @@ import {
   order,
   ROW_FAULT,
   servingExit,
-  SUCCESSES,
+  SUBMITTED,
   take,
   U,
 } from "./commit-worker.withdrawal-attempt.fixture.js";
@@ -118,17 +118,14 @@ describe("commit attempts over a withdrawal row the classifier fails on", () => 
 
   it("counts afresh from a successful commit", async () => {
     const entry = await order();
-    for (const success of SUCCESSES) {
-      const label = success.type;
-      fault.error = new Error("signature runtime fault");
-      const globals = await freshProcess();
-      await attempts(globals, entry, LOCAL_FAULT_RUN_LIMIT - 1);
-      expect(take(globals, success), label).toEqual(success);
-      await attempts(globals, entry, LOCAL_FAULT_RUN_LIMIT - 1);
-      expect(await exhausted(globals), label).toBe(false);
-      await attempt(globals, entry);
-      expect(await exhausted(globals), label).toBe(true);
-    }
+    fault.error = new Error("signature runtime fault");
+    const globals = await freshProcess();
+    await attempts(globals, entry, LOCAL_FAULT_RUN_LIMIT - 1);
+    expect(take(globals, SUBMITTED)).toEqual(SUBMITTED);
+    await attempts(globals, entry, LOCAL_FAULT_RUN_LIMIT - 1);
+    expect(await exhausted(globals)).toBe(false);
+    await attempt(globals, entry);
+    expect(await exhausted(globals)).toBe(true);
   }, 60_000);
 
   it("classifies the row on every attempt once the classifier answers, and never counts it", async () => {

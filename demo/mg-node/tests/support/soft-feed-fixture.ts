@@ -80,9 +80,9 @@ export const CONFIRMED_GENESIS = {
   isFinal: true,
 };
 
-export const startTestSoftFeedPublisherNode = async (topic: string) => {
-  const node = await createLibp2p({
-    addresses: { listen: ["/ip4/127.0.0.1/tcp/0"] },
+export const createTestSoftFeedPublisher = (topic: string, listen: string[]) =>
+  createLibp2p({
+    addresses: { listen },
     transports: [tcp()],
     connectionEncrypters: [noise()],
     streamMuxers: [
@@ -95,9 +95,17 @@ export const startTestSoftFeedPublisherNode = async (topic: string) => {
         allowPublishToZeroTopicPeers: true,
         allowedTopics: new Set([topic]),
         maxInboundDataLength: SOFT_FEED_GOSSIP_MAX_INBOUND_BYTES,
+        floodPublish: true,
+        emitSelf: false,
+        heartbeatInterval: 100,
       }),
     },
   });
+
+export const startTestSoftFeedPublisherNode = async (topic: string) => {
+  const node = await createTestSoftFeedPublisher(topic, [
+    "/ip4/127.0.0.1/tcp/0",
+  ]);
   await node.start();
   node.services.pubsub.subscribe(topic);
   return node;

@@ -132,7 +132,6 @@ export const processMpfs = (
     totalEventCount: number;
     totalFees: bigint;
     ledgerDelta: LedgerDelta;
-    mempoolTxHashes: Buffer[];
     processedMempoolTxs: readonly Tx.EntryWithTimeStamp[];
     sizeOfProcessedTxs: number;
     normalDaSavings: number;
@@ -155,7 +154,6 @@ export const processMpfs = (
     const processedMempoolTxs: Tx.EntryWithTimeStamp[] = [];
     const rejectedTxHashes: Buffer[] = [];
     const rejectionEntries: TxRejectionsDB.EntryNoTimestamp[] = [];
-    const mempoolTxHashes: Buffer[] = [];
     const transactionSourceOps: MpfInsertBatchOp[] = [];
     const decodedMempoolTxs: DecodedMempoolTxForCommit[] = [];
     let txDeltaCacheHitCount = 0;
@@ -225,7 +223,6 @@ export const processMpfs = (
       config.fixedBlockEndTime ??
       establishEffectiveEndTimeFromDecodedMempool(
         decodedMempoolTxs,
-        config.processedOnlyEndTime,
         config.depositOnlyEndTime,
       );
 
@@ -836,7 +833,6 @@ export const processMpfs = (
           config.stream?.selected(processedMempoolTxs.slice(offered), false);
           offered = processedMempoolTxs.length;
         }
-        mempoolTxHashes.push(decoded.txHash);
         sizeOfProcessedTxs += decoded.txCbor.length;
         transactionSourceOps.push({
           type: "insert",
@@ -964,7 +960,6 @@ export const processMpfs = (
       for (let i = fit.count; i < processedMempoolTxs.length; i++)
         sizeOfProcessedTxs -= processedMempoolTxs[i]![Tx.Columns.TX].length;
       processedMempoolTxs.length = fit.count;
-      mempoolTxHashes.length = fit.count;
       transactionSourceOps.length = fit.count;
       l2TransactionSourceEvents.length = fit.count;
     }
@@ -1206,7 +1201,6 @@ export const processMpfs = (
       totalEventCount: transitionTraceBuild.totalEventCount,
       totalFees: transitionTraceBuild.totalFees,
       ledgerDelta: yield* Fiber.join(ledgerDeltaFiber),
-      mempoolTxHashes,
       processedMempoolTxs,
       sizeOfProcessedTxs,
       normalDaSavings: fit.saved,

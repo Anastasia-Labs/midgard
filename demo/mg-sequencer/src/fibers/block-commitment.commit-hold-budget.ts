@@ -11,9 +11,8 @@ import {
  * The L1 control-plane hold a commitment needs, derived from the work queued
  * for it rather than fixed.
  *
- * The worker's batch planner already caps one block at `COMMIT_MAX_L2_TX_COUNT`
- * transactions, so the transaction term counts at most that many: a backlog
- * larger than one block makes several blocks. User events are counted up to
+ * Count up to the transaction capacity of the entire commit. Only the
+ * first header consumes L1 user events, so those are counted up to
  * the most one block can carry, the consensus caps on its deposits, forced
  * transactions and withdrawals together. A scope whose holds keep timing out
  * doubles its budget, twice at most, and `extendL1ControlPlaneHold` caps the

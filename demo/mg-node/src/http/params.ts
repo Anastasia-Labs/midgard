@@ -8,6 +8,7 @@ import * as SDK from "@al-ft/midgard-sdk/core";
 import { Data } from "@lucid-evolution/lucid";
 
 import type { DepositLookupQuery } from "../projection/l1-events.js";
+import type { MgNodeProjectionReadView } from "../projection/reader.js";
 import {
   decodeRecentBlockCursor,
   isReplicaHeadLevel,
@@ -16,8 +17,6 @@ import {
 import type { MgNodeSoftOverlay } from "../soft-feed/overlay.js";
 
 export const HTTP_RESPONSE_MAX_BYTES = 4 * 1024 * 1024;
-export const SOFT_FEED_DISABLED_ERROR =
-  "Soft-confirmation feed is not enabled on this mg-node";
 
 export class PublicReadDataLimitError extends Error {
   constructor() {
@@ -86,21 +85,53 @@ export type MgNodeHeadParam = "soft" | ReplicaHeadLevel;
 
 export type ResolvedHeadMode = Readonly<{
   ok: true;
-  useSoft: boolean;
+  soft?: Readonly<{ overlay: MgNodeSoftOverlay; parent: string }>;
   baseHead: ReplicaHeadLevel | undefined;
 }>;
 
 export const resolveHeadMode = (
   head: MgNodeHeadParam | undefined,
   softOverlay: MgNodeSoftOverlay | undefined,
-): Readonly<{ ok: false }> | ResolvedHeadMode => {
-  if (head === "soft" && softOverlay === undefined) return { ok: false };
-  const useSoft =
-    softOverlay !== undefined &&
-    (head === "soft" || (head === undefined && softOverlay.active));
-  const baseHead: ReplicaHeadLevel | undefined =
-    head === "soft" ? "landed" : head;
-  return { ok: true, useSoft, baseHead };
+  projection?: MgNodeProjectionReadView,
+):
+  | ResolvedHeadMode
+  | Readonly<{ ok: false; status: 409 | 503; body: { error: string } }> => {
+  if (head === "soft" && !softOverlay) {
+    return {
+      ok: false,
+      status: 409,
+      body: { error: "Soft-confirmation feed is not enabled on this mg-node" },
+    };
+  }
+  const overlay =
+    head === undefined || head === "soft" ? softOverlay : undefined;
+  const parent = overlay?.currentParent;
+  if (overlay && parent === undefined) {
+    return {
+      ok: false,
+      status: 503,
+      body: { error: "Soft head is not current" },
+    };
+  }
+  const baseHead = head === "soft" ? "landed" : head;
+  if (
+    baseHead &&
+    projection?.tip() !== undefined &&
+    projection.headAt(baseHead) === undefined
+  ) {
+    return {
+      ok: false,
+      status: 409,
+      body: {
+        error: `Requested head level '${baseHead}' is not yet available`,
+      },
+    };
+  }
+  return {
+    ok: true,
+    soft: overlay && parent !== undefined ? { overlay, parent } : undefined,
+    baseHead,
+  };
 };
 
 export const parseHexBytes = (value: unknown, field: string): Buffer => {

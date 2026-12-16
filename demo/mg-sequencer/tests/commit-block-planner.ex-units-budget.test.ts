@@ -12,10 +12,7 @@ import {
   DEFAULT_COMMIT_BATCH_BUDGET_LIMITS,
 } from "../src/workers/utils/commit-block-planner.commit-scheduler-evidence-key.js";
 import { declaredTxExUnits } from "../src/workers/utils/commit-block-planner.declared-ex-units.js";
-import {
-  planCommitBatchBudgets,
-  selectCommitTxCandidates,
-} from "../src/workers/utils/commit-block-planner.select-commit-tx-candidates.js";
+import { planCommitBatchBudgets } from "../src/workers/utils/commit-block-planner.select-commit-tx-candidates.js";
 import { buildNativeTx } from "./native-transaction-integration.build-native-tx.js";
 import { makeRedeemersPreimageCbor } from "./native-transaction-integration.make-mint-preimage.js";
 
@@ -35,10 +32,7 @@ const scriptTx = (memory: bigint, steps: bigint): EntryWithTimeStamp => {
 
 const plan = (txs: readonly EntryWithTimeStamp[]) =>
   planCommitBatchBudgets({
-    candidateSelection: selectCommitTxCandidates({
-      mempoolTxs: txs,
-      processedMempoolTxs: [],
-    }),
+    candidateTxs: txs,
     limits: DEFAULT_COMMIT_BATCH_BUDGET_LIMITS,
   });
 
@@ -102,10 +96,7 @@ describe("commit planner per-block ex-units budget", () => {
     const txs = [scriptTx(10n, 10n), scriptTx(10n, 10n)];
     const withBudget = (memory: bigint, steps: bigint) =>
       planCommitBatchBudgets({
-        candidateSelection: selectCommitTxCandidates({
-          mempoolTxs: txs,
-          processedMempoolTxs: [],
-        }),
+        candidateTxs: txs,
         limits: {
           ...DEFAULT_COMMIT_BATCH_BUDGET_LIMITS,
           blockExUnitsBudget: { memory, steps },

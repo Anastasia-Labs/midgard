@@ -7,7 +7,6 @@ export {
   type CommitSchedulerState,
   type CommitSchedulerStateQueueEvidence,
   type CommitTxCandidateSelection,
-  type CommitTxSourceTable,
   type CurrentOperatorSchedulerWindow,
   DEFAULT_BLOCK_EX_UNITS_BUDGET,
   DEFAULT_COMMIT_BATCH_BUDGET_LIMITS,
@@ -27,11 +26,8 @@ export {
   planSchedulerAwareCommitSelection,
   schedulerAwareCommitWindowBudgets,
   selectCommitRoots,
-  shouldSkipIdleCommitBehindUnmergedTail,
 } from "./commit-block-planner.plan-scheduler-aware-commit-selection.js";
 export {
-  buildCommitTxCandidateSelection,
   estimatedTxDaPayloadBytes,
   planCommitBatchBudgets,
-  selectCommitTxCandidates,
 } from "./commit-block-planner.select-commit-tx-candidates.js";

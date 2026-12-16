@@ -268,8 +268,6 @@ describe("GET /readyz liveness reasons", () => {
       Effect.gen(function* () {
         takeCommitWorkerOutput(globals, {
           type: "SkippedSubmissionOutput",
-          mempoolTxsCount: 0,
-          sizeOfProcessedTxs: 0,
           submitRefusal: {
             code: "COMMIT_ANCHOR_NOT_CANONICAL",
             detail: "the commit anchor is not canonical",

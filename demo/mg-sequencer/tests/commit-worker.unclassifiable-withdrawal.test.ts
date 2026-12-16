@@ -35,7 +35,7 @@ import {
   reasons,
   ROW_FAULT,
   servingExit,
-  SUCCESSES,
+  SUBMITTED,
   take,
   U,
   unreadableRow,
@@ -110,16 +110,13 @@ describe("commit attempts over a withdrawal row this node cannot classify", () =
 
   it("counts afresh from a successful commit", async () => {
     const entry = await unreadableRow();
-    for (const success of SUCCESSES) {
-      const label = success.type;
-      const globals = await freshProcess();
-      await attempts(globals, entry, LOCAL_FAULT_RUN_LIMIT - 1);
-      expect(take(globals, success), label).toEqual(success);
-      await attempts(globals, entry, LOCAL_FAULT_RUN_LIMIT - 1);
-      expect(await exhausted(globals), label).toBe(false);
-      await attempt(globals, entry);
-      expect(await exhausted(globals), label).toBe(true);
-    }
+    const globals = await freshProcess();
+    await attempts(globals, entry, LOCAL_FAULT_RUN_LIMIT - 1);
+    expect(take(globals, SUBMITTED)).toEqual(SUBMITTED);
+    await attempts(globals, entry, LOCAL_FAULT_RUN_LIMIT - 1);
+    expect(await exhausted(globals)).toBe(false);
+    await attempt(globals, entry);
+    expect(await exhausted(globals)).toBe(true);
   }, 60_000);
 
   it("counts on across a failure on a different row, and exits naming that row", async () => {
@@ -185,16 +182,13 @@ describe("commit attempts over a withdrawal row this node cannot classify", () =
       for (let index = 0; index < LOCAL_FAULT_RUN_LIMIT - 1; index += 1)
         await attempt(globals, rows[index % 2]!);
     };
-    for (const success of SUCCESSES) {
-      const label = success.type;
-      const globals = await freshProcess();
-      await failOn(globals);
-      expect(take(globals, success), label).toEqual(success);
-      await failOn(globals);
-      expect(await exhausted(globals), label).toBe(false);
-      await attempt(globals, rows[0]!);
-      expect(await exhausted(globals), label).toBe(true);
-    }
+    const globals = await freshProcess();
+    await failOn(globals);
+    expect(take(globals, SUBMITTED)).toEqual(SUBMITTED);
+    await failOn(globals);
+    expect(await exhausted(globals)).toBe(false);
+    await attempt(globals, rows[0]!);
+    expect(await exhausted(globals)).toBe(true);
   }, 60_000);
 
   it("exits at the bound when its attempts are interleaved with waits and failures that are not local faults", async () => {

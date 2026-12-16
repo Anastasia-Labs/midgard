@@ -1,6 +1,11 @@
 import type { ReplicaScriptVerificationMode } from "@al-ft/midgard-replica";
 
 import {
+  DEFAULT_MAX_SOFT_BYTES,
+  DEFAULT_MAX_SOFT_OUTPUTS,
+  DEFAULT_MAX_SOFT_TXS,
+} from "./soft-feed/overlay.helpers.js";
+import {
   parseSequencerEndpointSpec,
   type SequencerEndpoint,
 } from "./submit/router.js";
@@ -66,7 +71,7 @@ Options:
   --celestia-auth-token <tok> Celestia bearer token (or CELESTIA_AUTH_TOKEN / CELESTIA_AUTH_TOKEN_FILE)
   --min-fee-a <lovelace>      L2 min fee linear coefficient (or MIN_FEE_A)
   --min-fee-b <lovelace>      L2 min fee constant coefficient (or MIN_FEE_B)
-  --data-dir <path>           SQLite data directory (default: ./mg-node-data)
+  --data-dir <path>           State directory including relay identity (default: ./mg-node-data)
   --http-host <host>          HTTP listen host (default: 127.0.0.1)
   --http-port <port>          HTTP listen port (default: 3001)
   --verify-scripts <mode>     Plutus verification mode: full | optimistic (default: full)
@@ -76,10 +81,10 @@ Options:
   --p2p-listen <multiaddr>    Libp2p listen multiaddr for peer DA/snapshot serving (repeatable)
   --soft-feed                 Enable opt-in ephemeral libp2p soft-confirmation overlay
   --soft-feed-peer <maddr>    Libp2p multiaddr to dial for soft-feed GossipSub (repeatable)
-  --soft-feed-max-txs <n>     Max unconfirmed soft txs in overlay (default: 400000)
-  --soft-feed-max-outputs <n> Max unconfirmed soft outputs in overlay (default: 1200000)
-  --soft-feed-max-bytes <n>   Max soft overlay memory budget in bytes (default: 536870912)
-  --soft-feed-relay           Run lightweight stateless GossipSub soft-feed relay mode
+  --soft-feed-max-txs <n>     Max unconfirmed soft txs in overlay (default: ${DEFAULT_MAX_SOFT_TXS.toString()})
+  --soft-feed-max-outputs <n> Max unconfirmed soft outputs in overlay (default: ${DEFAULT_MAX_SOFT_OUTPUTS.toString()})
+  --soft-feed-max-bytes <n>   Max soft overlay data in bytes (default: ${DEFAULT_MAX_SOFT_BYTES.toString()})
+  --soft-feed-relay           Run GossipSub soft-feed relay mode
   --soft-feed-relay-listen <maddr> Listen multiaddr for --soft-feed-relay (repeatable)
   --soft-feed-relay-allowed-operator <56-hex-vkh> Allowed operator key hash for --soft-feed-relay (repeatable)
   --hub-oracle-policy-id <hex> 28-byte hub-oracle policy id (for standalone --soft-feed-relay)

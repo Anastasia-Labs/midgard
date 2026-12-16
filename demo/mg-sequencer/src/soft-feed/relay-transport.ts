@@ -1,6 +1,8 @@
 import {
   SOFT_FEED_GOSSIP_MAX_INBOUND_BYTES,
   softFeedGossipTopic,
+  softFeedOriginProtocol,
+  type SoftFeedReplay,
 } from "@al-ft/midgard-core/soft-feed";
 import { noise } from "@chainsafe/libp2p-noise";
 import { yamux } from "@chainsafe/libp2p-yamux";
@@ -15,6 +17,7 @@ export const DEFAULT_SOFT_FEED_RELAY_DIAL_TIMEOUT_MS = 4_000;
 
 export type SoftFeedRelayPublisherTransportOptions = Readonly<{
   hubOraclePolicyId: string;
+  replay?: SoftFeedReplay;
   /**
    * Dedicated relay libp2p multiaddrs (with `/p2p/<peerId>`). The sequencer
    * dials ONLY these `D = 2..4` relay peers (no inbound listeners) so outbound
@@ -118,6 +121,8 @@ export const startSoftFeedRelayPublisherTransport = async (
   });
 
   const pubsub = node.services.pubsub as GossipSub;
+  if (options.replay)
+    await node.handle(softFeedOriginProtocol(topic), options.replay.serve);
   await node.start();
 
   const dialTimeoutMs = Math.max(

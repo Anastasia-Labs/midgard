@@ -4,12 +4,7 @@ import { maxDaBlockEntryBytes } from "@al-ft/midgard-core/da-payload-sizing";
 import { EntryWithTimeStamp } from "../../database/utils/tx.js";
 import { slotAwareDueWorkFromSubmitTiming } from "../../transactions/submit-timing-due-work.js";
 
-export type CommitTxSourceTable = "mempool" | "processed_mempool" | "none";
-
-export type CommitTxCandidateSelection = {
-  readonly candidateTxs: readonly EntryWithTimeStamp[];
-  readonly sourceTable: CommitTxSourceTable;
-};
+export type CommitTxCandidateSelection = readonly EntryWithTimeStamp[];
 
 export type CommitBatchStopReason =
   | "tx_count_budget"
@@ -52,9 +47,8 @@ export type CommitBatchPlan = {
 };
 
 export type PlannedCommitBatchSelection = {
-  readonly candidateSelection: CommitTxCandidateSelection;
+  readonly candidateTxs: CommitTxCandidateSelection;
   readonly plan: CommitBatchPlan;
-  readonly originalTxCount: number;
   readonly prunedTxCount: number;
 };
 

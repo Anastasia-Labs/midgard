@@ -1,6 +1,6 @@
 /**
  * Canonical wire format, Ed25519 signing, and pre-decompression verification
- * for the push-only Midgard sequencer soft-confirmation feed
+ * for the Midgard sequencer soft-confirmation feed
  * (`/midgard/<hubOraclePolicyId>/soft-feed/v1`).
  *
  * Wire v2 signs the framed payload (identity or zstd-compressed `txs` CBOR)
@@ -29,6 +29,7 @@ import {
   signingDigestV1,
   signingDigestV2,
   signPreEncodedSoftFeedBatch,
+  signSoftFeedWire,
   verifySoftFeedEnvelope,
 } from "./soft-feed.envelope.js";
 import {
@@ -44,6 +45,7 @@ import {
   type SoftFeedEncodedBatch,
   type SoftFeedEncodeOptions,
   type SoftFeedEnvelope,
+  type SoftFeedHeaderSignInput,
   SoftFeedMessageTooLargeError,
   type SoftFeedSigner,
   type SoftFeedWireRejectReason,
@@ -55,9 +57,49 @@ export { prepareSoftFeedTxsPayload } from "./soft-feed.codec.js";
 export {
   decodeSoftFeedEnvelope,
   signPreEncodedSoftFeedBatch,
+  signSoftFeedWire,
   verifySoftFeedEnvelope,
 } from "./soft-feed.envelope.js";
+export * from "./soft-feed.replay.js";
 export * from "./soft-feed.types.js";
+
+// A v2 identity payload is either a non-empty CBOR transaction array or
+// a CBOR text announcement. The latter signs the publisher's current cursor,
+// including the base of an empty session, without consuming a batch number.
+export const SOFT_FEED_HEAD_INTERVAL_MS = 5_000;
+const headPayload = {
+  rebuilding: encodeCbor("rebuilding"),
+  live: encodeCbor("live"),
+};
+export type SoftFeedHeadState = keyof typeof headPayload;
+
+export const signSoftFeedHead = (
+  header: SoftFeedHeaderSignInput,
+  state: SoftFeedHeadState,
+  signer: SoftFeedSigner,
+) =>
+  signSoftFeedWire(
+    header,
+    {
+      contentEncoding: SoftFeedContentEncoding.identity,
+      txsPayloadBytes: headPayload[state],
+    },
+    signer,
+  );
+
+export const softFeedHeadState = (
+  envelope: SoftFeedEnvelope,
+): SoftFeedHeadState | undefined => {
+  if (
+    envelope.version !== SOFT_FEED_SCHEMA_VERSION_V2 ||
+    envelope.contentEncoding !== SoftFeedContentEncoding.identity
+  )
+    return;
+  if (envelope.txsPayloadBytes.equals(headPayload.live)) return "live";
+  if (envelope.txsPayloadBytes.equals(headPayload.rebuilding))
+    return "rebuilding";
+  return undefined;
+};
 
 export const softFeedGossipTopic = (hubOraclePolicyIdHex: string): string => {
   const normalized = hubOraclePolicyIdHex.trim().toLowerCase();
@@ -256,6 +298,24 @@ export const verifyAndDecodeSoftFeedBatch = async (
 ): Promise<VerifyAndDecodeSoftFeedResult> => {
   const checked = preVerifyEnvelope(bytes, options);
   if (!checked.ok) return checked;
+  return decodeVerifiedBatch(checked, options);
+};
+
+export const verifyAndDecodeSoftFeedMessage = async (
+  bytes: Uint8Array,
+  options: VerifyAndDecodeSoftFeedOptions,
+) => {
+  const checked = preVerifyEnvelope(bytes, options);
+  if (!checked.ok) return checked;
+  const head = softFeedHeadState(checked.envelope);
+  if (head !== undefined) return { ...checked, head };
+  return decodeVerifiedBatch(checked, options);
+};
+
+const decodeVerifiedBatch = async (
+  checked: { envelope: SoftFeedEnvelope; signerKeyHash: string },
+  options: VerifyAndDecodeSoftFeedOptions,
+): Promise<VerifyAndDecodeSoftFeedResult> => {
   try {
     const decoded = await decodeSoftFeedBatchFromEnvelope(checked.envelope, {
       maxUncompressedBytes: options.maxUncompressedBytes,

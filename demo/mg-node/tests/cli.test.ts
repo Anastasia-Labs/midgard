@@ -36,7 +36,7 @@ const OP_KEY_1 = "11".repeat(28);
 const OP_KEY_2 = "22".repeat(28);
 
 describe("mg-node CLI relay manifest resolution, allowlist fail-closed, and config validation", () => {
-  it("starts --soft-feed-relay --manifest reading camelCase hubOracleMint and wiring allowed operators", async () => {
+  it("keeps the same relay peer ID when restarting from the manifest and data directory", async () => {
     const dir = scratch("mg-node-cli-relay-");
     const manifestPath = join(dir, "contract-deployment-info.json");
     writeFileSync(
@@ -48,7 +48,9 @@ describe("mg-node CLI relay manifest resolution, allowlist fail-closed, and conf
       }),
     );
 
-    const res = await runMgNodeCli([
+    const args = [
+      "--data-dir",
+      dir,
       "--soft-feed-relay",
       "--manifest",
       manifestPath,
@@ -58,10 +60,15 @@ describe("mg-node CLI relay manifest resolution, allowlist fail-closed, and conf
       OP_KEY_1.toUpperCase(),
       "--soft-feed-relay-allowed-operator",
       OP_KEY_2,
-    ]);
+    ];
+    const res = await runMgNodeCli(args);
     expect(res.kind).toBe("relay");
     if (res.kind === "relay") {
-      cleanups.push(() => res.relay.close());
+      await res.relay.close();
+      const restarted = await runMgNodeCli(args);
+      if (restarted.kind !== "relay") throw new Error("Expected relay");
+      cleanups.push(() => restarted.relay.close());
+      expect(restarted.relay.peerId).toBe(res.relay.peerId);
       expect(res.relay.topic).toBe(softFeedGossipTopic(POLICY_ID));
       expect(res.relay.multiaddrs.length).toBeGreaterThan(0);
     }

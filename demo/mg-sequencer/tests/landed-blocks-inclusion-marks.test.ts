@@ -11,9 +11,8 @@
  * - an own block that folds leaves its rows marked until its fold is final
  *   (`final-folds.ts`), so a later rebase neither re-applies nor rejects
  *   them;
- * - commit selection reads no marked row;
- * - a skipped submission moves its selected mempool rows to the processed
- *   mempool with the marks they hold at the move, not at the selection.
+ * - commit selection reads both pending tables in admission order and
+ *   skips the marked rows.
  */
 
 import { SqlClient } from "@effect/sql";
@@ -39,8 +38,6 @@ import {
   retrieveRows,
   rowsOf,
 } from "../src/landed-blocks/store.js";
-import { selectCommitTxCandidates } from "../src/workers/utils/commit-block-planner.select-commit-tx-candidates.js";
-import { skippedSubmissionProgram } from "../src/workers/utils/commit-submission.js";
 import { testWrite } from "./helpers/driver-recompute.js";
 import { foldPorts } from "./helpers/fold-ports.js";
 import {
@@ -48,6 +45,7 @@ import {
   type SimPendingTx,
 } from "./helpers/landed-blocks-sim.mempool.js";
 import { simOutput } from "./helpers/landed-blocks-sim.universe.js";
+import { deferAdmissions } from "./helpers/pending-pool.js";
 import {
   attempt,
   E0,
@@ -230,8 +228,8 @@ describe("inclusion marks on the pending tables", { concurrent: false }, () => {
     expect(await rejections(globals)).toEqual([]);
 
     expect(await run(globals, MempoolTxDeltasDB.deleteOrphans)).toBe(2);
-    // A skipped submission moves a to processed_mempool. It is still pending.
-    await sqlRun(globals, () => ProcessedMempoolDB.moveFromMempool([a.id]));
+    // A transfer already in processed_mempool is still pending.
+    await sqlRun(globals, () => deferAdmissions([a.id]));
     expect(await run(globals, MempoolTxDeltasDB.deleteOrphans)).toBe(0);
     const cached = await run(
       globals,
@@ -397,13 +395,9 @@ describe("inclusion marks on the pending tables", { concurrent: false }, () => {
     // The commit worker's selection reads.
     const select = async () => {
       const page = await run(globals, MempoolDB.retrievePage({ limit: 100 }));
-      const processed = await run(globals, ProcessedMempoolDB.retrieve);
-      return selectCommitTxCandidates({
-        mempoolTxs: page.entries,
-        processedMempoolTxs: processed,
-      }).candidateTxs.map((row) => hex(row.tx_id));
+      return page.entries.map((row) => hex(row.tx_id));
     };
-    expect(await select()).toEqual([hex(p2!.id)]);
+    expect(await select()).toEqual([hex(m3!.id), hex(p2!.id)]);
     await sqlRun(globals, () => ProcessedMempoolDB.clearTxs([p2!.id]));
     expect(await select()).toEqual([hex(m3!.id)]);
     expect(await run(globals, MempoolDB.retrieveTxCount)).toBe(1n);
@@ -421,58 +415,6 @@ describe("inclusion marks on the pending tables", { concurrent: false }, () => {
     );
     expect(kept.map((row) => hex(row.tx_id)).sort()).toEqual(
       [m1!, m2!, m3!, p1!].map((tx) => hex(tx.id)).sort(),
-    );
-  });
-
-  it("moves a mark set between a skipped submission's selection and its transfer with the row", async () => {
-    const [x, y] = [41, 42].map((label, at) => nativeTx(label, [], at + 1));
-    const globals = await processOf(freshNative());
-    await seedFrontier(globals);
-    await run(globals, admitPending([x!, y!]));
-    const selected = (
-      await run(globals, MempoolDB.retrievePage({ limit: 100 }))
-    ).entries;
-    expect(
-      selected.map((row) => hex(row[TxUtils.Columns.TX_ID])).sort(),
-    ).toEqual([x!, y!].map((tx) => hex(tx.id)).sort());
-    // A block includes x after the selection.
-    await processLanded(globals, {
-      headerHash: OWN,
-      kind: "own",
-      txIds: [x!.id],
-    });
-    await run(
-      globals,
-      skippedSubmissionProgram(
-        selected,
-        selected.map((row) => row[TxUtils.Columns.TX_ID]),
-      ),
-    );
-    const tables = await run(
-      globals,
-      Effect.flatMap(
-        SqlClient.SqlClient,
-        (sql) => sql<{
-          table: string;
-          tx_id: Buffer;
-          included_by: Buffer | null;
-        }>`
-          SELECT 'mempool' AS table, tx_id, included_by FROM mempool
-          UNION ALL SELECT 'processed', tx_id, included_by FROM processed_mempool
-          ORDER BY tx_id`,
-      ),
-    );
-    expect(
-      tables.map((row) => [
-        row.table,
-        hex(row.tx_id),
-        row.included_by === null ? null : hex(row.included_by),
-      ]),
-    ).toEqual(
-      [
-        ["processed", hex(x!.id), OWN],
-        ["processed", hex(y!.id), null],
-      ].sort(([, left], [, right]) => (left! < right! ? -1 : 1)),
     );
   });
 });

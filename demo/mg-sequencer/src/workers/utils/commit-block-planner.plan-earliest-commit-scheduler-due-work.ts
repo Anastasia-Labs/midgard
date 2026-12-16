@@ -131,7 +131,7 @@ export const planEarliestCommitSchedulerDueWork = ({
 };
 
 export type SchedulerAwareCommitSelectionPlan = {
-  readonly candidateSelection: CommitTxCandidateSelection;
+  readonly candidateTxs: CommitTxCandidateSelection;
   readonly userEventOnlyEndTime: Date;
   readonly currentSchedulerWindow?: CurrentOperatorSchedulerWindow;
   readonly status:
@@ -141,7 +141,6 @@ export type SchedulerAwareCommitSelectionPlan = {
     | "current_scheduler_end_time_floor_exceeds_window"
     | "using_current_scheduler_window";
   readonly prunedTxCount: number;
-  readonly originalTxCount: number;
   readonly blockEndTimeCapMs?: number;
   readonly reason: string;
 };

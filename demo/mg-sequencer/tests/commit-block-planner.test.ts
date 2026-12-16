@@ -3,7 +3,6 @@ import { describe, expect, it } from "vitest";
 
 import { Columns as TxColumns } from "../src/database/utils/tx.js";
 import { establishEffectiveEndTimeFromDecodedMempool } from "../src/mpf/mempool-order.js";
-import { shouldShortCircuitIdleCommitAttempt } from "../src/workers/commit-block-header.commit-explicit-block-header-program.js";
 import { DEFAULT_BLOCK_EX_UNITS_BUDGET } from "../src/workers/utils/commit-block-planner.commit-scheduler-evidence-key.js";
 import {
   establishEndTimeFromTxRequests,
@@ -14,10 +13,7 @@ import {
   schedulerAwareCommitWindowBudgets,
   selectCommitRoots,
 } from "../src/workers/utils/commit-block-planner.plan-scheduler-aware-commit-selection.js";
-import {
-  planCommitBatchBudgets,
-  selectCommitTxCandidates,
-} from "../src/workers/utils/commit-block-planner.select-commit-tx-candidates.js";
+import { planCommitBatchBudgets } from "../src/workers/utils/commit-block-planner.select-commit-tx-candidates.js";
 import { HISTORY_COMMIT_LANDING_MARGIN_MS } from "../src/workers/utils/commit-end-time.js";
 import { registerCatchUpEventWindowCases } from "./commit-block-planner.catch-up-cases.js";
 import {
@@ -31,7 +27,6 @@ import {
 describe("commit block planner", () => {
   it("uses computed roots in deposits-only commit path", () => {
     const roots = selectCommitRoots({
-      hasTxRequests: false,
       computedUtxoRoot: "0xutxo",
       computedTxRoot: "0xtx",
       emptyRoot: "0xempty",
@@ -41,51 +36,11 @@ describe("commit block planner", () => {
     expect(roots.txRoot).toBe("0xtx");
   });
 
-  it("selects durable processed transactions before newer mempool transactions", () => {
-    const processed = [mkTxEntry(1)];
-    const mempool = [mkTxEntry(2)];
-
-    const selection = selectCommitTxCandidates({
-      mempoolTxs: mempool,
-      processedMempoolTxs: processed,
-    });
-
-    expect(selection.sourceTable).toBe("processed_mempool");
-    expect(selection.candidateTxs).toStrictEqual(processed);
-  });
-
-  it("selects mempool transactions when there is no deferred processed payload", () => {
-    const mempool = [mkTxEntry(3), mkTxEntry(4)];
-
-    const selection = selectCommitTxCandidates({
-      mempoolTxs: mempool,
-      processedMempoolTxs: [],
-    });
-
-    expect(selection.sourceTable).toBe("mempool");
-    expect(selection.candidateTxs).toStrictEqual(mempool);
-  });
-
-  it("selects no tx source when both pending queues are empty", () => {
-    const selection = selectCommitTxCandidates({
-      mempoolTxs: [],
-      processedMempoolTxs: [],
-    });
-
-    expect(selection).toMatchObject({
-      candidateTxs: [],
-      sourceTable: "none",
-    });
-  });
-
   it("plans conservative commit batches with explicit budget stop reasons", () => {
-    const selection = selectCommitTxCandidates({
-      mempoolTxs: [mkTxEntry(1), mkTxEntry(2), mkTxEntry(3)],
-      processedMempoolTxs: [],
-    });
+    const selection = [mkTxEntry(1), mkTxEntry(2), mkTxEntry(3)];
 
     const planned = planCommitBatchBudgets({
-      candidateSelection: selection,
+      candidateTxs: selection,
       limits: {
         maxL2TxCount: 2,
         maxCanonicalTxBytes: 1_000,
@@ -102,29 +57,21 @@ describe("commit block planner", () => {
     expect(planned.plan.stopReason).toBe("tx_count_budget");
     expect(planned.plan.selectedTxCount).toBe(2);
     expect(planned.prunedTxCount).toBe(1);
-    expect(planned.candidateSelection.candidateTxs).toEqual(
-      selection.candidateTxs.slice(0, 2),
-    );
+    expect(planned.candidateTxs).toEqual(selection.slice(0, 2));
   });
 
   it("selects a 5,000-tx mempool in full under default limits", () => {
-    const selection = selectCommitTxCandidates({
-      mempoolTxs: Array.from({ length: 5_000 }, (_, i) => mkTxEntry(i + 1)),
-      processedMempoolTxs: [],
-    });
-    const planned = planCommitBatchBudgets({ candidateSelection: selection });
+    const selection = Array.from({ length: 5_000 }, (_, i) => mkTxEntry(i + 1));
+    const planned = planCommitBatchBudgets({ candidateTxs: selection });
     expect(planned.plan.selectedTxCount).toBe(5_000);
     expect(planned.plan.stopReason).toBe("mempool_exhausted");
   });
 
   it("fails closed with an empty selection when the first candidate exceeds a bound", () => {
-    const selection = selectCommitTxCandidates({
-      mempoolTxs: [mkTxEntry(1), mkTxEntry(2)],
-      processedMempoolTxs: [],
-    });
+    const selection = [mkTxEntry(1), mkTxEntry(2)];
 
     const planned = planCommitBatchBudgets({
-      candidateSelection: selection,
+      candidateTxs: selection,
       limits: {
         maxL2TxCount: 10,
         maxCanonicalTxBytes: 1,
@@ -140,7 +87,7 @@ describe("commit block planner", () => {
 
     expect(planned.plan.stopReason).toBe("tx_bytes_budget");
     expect(planned.plan.selectedTxCount).toBe(0);
-    expect(planned.candidateSelection.candidateTxs).toEqual([]);
+    expect(planned.candidateTxs).toEqual([]);
     expect(planned.prunedTxCount).toBe(2);
   });
 
@@ -174,42 +121,14 @@ describe("commit block planner", () => {
     ).toBe(last[TxColumns.TIMESTAMPTZ].getTime());
   });
 
-  it("short-circuits idle commitment only when no tx or event work remains", () => {
-    expect(
-      shouldShortCircuitIdleCommitAttempt({
-        candidateTxCount: 0,
-        processedPendingTxCount: 0,
-        pendingUserEventCount: 0,
-      }),
-    ).toBe(true);
-
-    for (const nonIdle of [
-      { candidateTxCount: 1 },
-      { processedPendingTxCount: 1 },
-      { pendingUserEventCount: 1 },
-    ]) {
-      expect(
-        shouldShortCircuitIdleCommitAttempt({
-          candidateTxCount: 0,
-          processedPendingTxCount: 0,
-          pendingUserEventCount: 0,
-          ...nonIdle,
-        }),
-      ).toBe(false);
-    }
-  });
-
   it("caps tx and user-event selection to a safe current scheduler window", () => {
     const cap = Date.parse("2026-01-01T00:05:00.000Z");
     const beforeCap = mkTxEntry(1, new Date("2026-01-01T00:04:59.000Z"));
     const afterCap = mkTxEntry(2, new Date("2026-01-01T00:05:01.000Z"));
-    const selection = {
-      candidateTxs: [beforeCap, afterCap],
-      sourceTable: "mempool" as const,
-    };
+    const selection = [beforeCap, afterCap];
 
     const plan = planSchedulerAwareCommitSelection({
-      candidateSelection: selection,
+      candidateTxs: selection,
       userEventOnlyEndTime: new Date("2026-01-01T00:06:00.000Z"),
       currentSchedulerWindow: {
         schedulerOutRef: "aa#0",
@@ -230,19 +149,16 @@ describe("commit block planner", () => {
     expect(plan.status).toBe("using_current_scheduler_window");
     expect(plan.prunedTxCount).toBe(1);
     expect(plan.userEventOnlyEndTime.getTime()).toBe(cap);
-    expect(plan.candidateSelection.candidateTxs).toEqual([beforeCap]);
+    expect(plan.candidateTxs).toEqual([beforeCap]);
   });
 
   it("accepts a validTo one millisecond beyond the inclusive scheduler cap", () => {
     const cap = Date.parse("2026-01-01T00:05:00.000Z");
     const atCap = mkTxEntry(1, new Date(cap));
-    const selection = selectCommitTxCandidates({
-      mempoolTxs: [atCap],
-      processedMempoolTxs: [],
-    });
+    const selection = [atCap];
 
     const plan = planSchedulerAwareCommitSelection({
-      candidateSelection: selection,
+      candidateTxs: selection,
       userEventOnlyEndTime: new Date(cap),
       currentSchedulerWindow: {
         schedulerOutRef: "aa#0",
@@ -268,13 +184,10 @@ describe("commit block planner", () => {
   it("does not cap to the current scheduler window when the remaining budget is too low", () => {
     const cap = Date.parse("2026-01-01T00:05:00.000Z");
     const afterCap = mkTxEntry(2, new Date("2026-01-01T00:05:01.000Z"));
-    const selection = selectCommitTxCandidates({
-      mempoolTxs: [afterCap],
-      processedMempoolTxs: [],
-    });
+    const selection = [afterCap];
 
     const plan = planSchedulerAwareCommitSelection({
-      candidateSelection: selection,
+      candidateTxs: selection,
       userEventOnlyEndTime: new Date("2026-01-01T00:06:00.000Z"),
       currentSchedulerWindow: {
         schedulerOutRef: "aa#0",
@@ -289,7 +202,7 @@ describe("commit block planner", () => {
     });
 
     expect(plan.status).toBe("current_scheduler_budget_too_low");
-    expect(plan.candidateSelection).toBe(selection);
+    expect(plan.candidateTxs).toBe(selection);
     expect(plan.userEventOnlyEndTime.getTime()).toBe(
       Date.parse("2026-01-01T00:06:00.000Z"),
     );
@@ -297,13 +210,10 @@ describe("commit block planner", () => {
 
   it("caps a source-owned commit to the current shift only while the shift leaves the landing margin", () => {
     const cap = Date.parse("2026-01-01T00:10:00.000Z");
-    const selection = selectCommitTxCandidates({
-      mempoolTxs: [mkTxEntry(1, new Date(cap - 300_000))],
-      processedMempoolTxs: [],
-    });
+    const selection = [mkTxEntry(1, new Date(cap - 300_000))];
     const planAt = (nowMs: number) =>
       planSchedulerAwareCommitSelection({
-        candidateSelection: selection,
+        candidateTxs: selection,
         userEventOnlyEndTime: new Date(cap),
         currentSchedulerWindow: {
           schedulerOutRef: "aa#0",
@@ -336,14 +246,11 @@ describe("commit block planner", () => {
     const nowMs = Date.parse("2026-01-01T00:00:00.000Z");
     const cap = nowMs + 7 * 60_000;
     const afterCap = mkTxEntry(2, new Date(cap + 1_000));
-    const selection = selectCommitTxCandidates({
-      mempoolTxs: [afterCap],
-      processedMempoolTxs: [],
-    });
+    const selection = [afterCap];
     const userEventOnlyEndTime = new Date(cap + 30_000);
 
     const plan = planSchedulerAwareCommitSelection({
-      candidateSelection: selection,
+      candidateTxs: selection,
       userEventOnlyEndTime,
       currentSchedulerWindow: {
         schedulerOutRef: "aa#0",
@@ -362,7 +269,7 @@ describe("commit block planner", () => {
     });
 
     expect(plan.status).toBe("current_scheduler_end_time_floor_exceeds_window");
-    expect(plan.candidateSelection).toBe(selection);
+    expect(plan.candidateTxs).toBe(selection);
     expect(plan.userEventOnlyEndTime).toBe(userEventOnlyEndTime);
     expect(plan.reason).toContain(
       `resolved_valid_to_ms=${(nowMs + 8 * 60_000 + 1_000).toString()}`,
@@ -375,13 +282,10 @@ describe("commit block planner", () => {
     const cap = Date.parse("2026-01-01T00:05:00.000Z");
     const beforeCap = mkTxEntry(1, new Date("2026-01-01T00:04:59.000Z"));
     const afterCap = mkTxEntry(2, new Date("2026-01-01T00:05:01.000Z"));
-    const selection = {
-      candidateTxs: [afterCap, beforeCap],
-      sourceTable: "mempool" as const,
-    };
+    const selection = [afterCap, beforeCap];
 
     const plan = planSchedulerAwareCommitSelection({
-      candidateSelection: selection,
+      candidateTxs: selection,
       userEventOnlyEndTime: new Date("2026-01-01T00:06:00.000Z"),
       currentSchedulerWindow: {
         schedulerOutRef: "aa#0",
@@ -400,7 +304,7 @@ describe("commit block planner", () => {
     });
 
     expect(plan.status).toBe("current_scheduler_end_time_floor_exceeds_window");
-    expect(plan.candidateSelection).toBe(selection);
+    expect(plan.candidateTxs).toBe(selection);
     expect(plan.prunedTxCount).toBe(0);
     expect(plan.userEventOnlyEndTime.getTime()).toBe(
       Date.parse("2026-01-01T00:06:00.000Z"),
@@ -410,13 +314,10 @@ describe("commit block planner", () => {
   it("requires the current-window fit to be computed against the selected scheduler cap", () => {
     const cap = Date.parse("2026-01-01T00:05:00.000Z");
     const beforeCap = mkTxEntry(1, new Date("2026-01-01T00:04:00.000Z"));
-    const selection = selectCommitTxCandidates({
-      mempoolTxs: [beforeCap],
-      processedMempoolTxs: [],
-    });
+    const selection = [beforeCap];
 
     const plan = planSchedulerAwareCommitSelection({
-      candidateSelection: selection,
+      candidateTxs: selection,
       userEventOnlyEndTime: new Date("2026-01-01T00:04:00.000Z"),
       currentSchedulerWindow: {
         schedulerOutRef: "aa#0",
@@ -436,7 +337,7 @@ describe("commit block planner", () => {
 
     expect(plan.status).toBe("current_scheduler_end_time_floor_exceeds_window");
     expect(plan.reason).toContain("commit_end_time_fit_cap_mismatch");
-    expect(plan.candidateSelection).toBe(selection);
+    expect(plan.candidateTxs).toBe(selection);
   });
 
   it("registers earliest due work only when another active scheduler operator is strictly not due", () => {

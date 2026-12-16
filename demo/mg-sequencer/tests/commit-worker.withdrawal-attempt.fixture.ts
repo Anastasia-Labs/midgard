@@ -181,27 +181,16 @@ export const NOT_LOCAL: WorkerOutput = {
   error: "Block commitment worker failure: L1 submission refused",
 };
 
-const submitted = {
+export const SUBMITTED: WorkerOutput = {
+  type: "SubmittedAwaitingConfirmationOutput",
+  submittedHeaderHash: "22".repeat(28),
+  submittedUtxosRoot: "33".repeat(32),
   submittedTxHash: "11".repeat(32),
   txSize: 1,
   mempoolTxsCount: 0,
   sizeOfBlocksTxs: 0,
   blockEndTimeMs: 0,
 };
-
-/** Outputs that prove a commit went through. */
-export const SUCCESSES: readonly WorkerOutput[] = [
-  {
-    type: "SuccessfulSubmissionOutput",
-    ...submitted,
-  },
-  {
-    type: "SubmittedAwaitingConfirmationOutput",
-    ...submitted,
-    submittedHeaderHash: "22".repeat(28),
-    submittedUtxosRoot: "33".repeat(32),
-  },
-];
 
 /** Outputs that wait or do nothing, and a failure that is not a local
  * fault: none proves a commit went through. */
@@ -219,8 +208,6 @@ export const NOT_SUCCESSES: readonly WorkerOutput[] = [
   },
   {
     type: "SkippedSubmissionOutput",
-    mempoolTxsCount: 0,
-    sizeOfProcessedTxs: 0,
   },
   NOT_LOCAL,
 ];

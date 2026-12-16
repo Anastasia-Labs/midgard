@@ -458,6 +458,10 @@ describe("deposit flow emulator", { concurrent: false }, () => {
         expect(submitted).toBeGreaterThanOrEqual(15);
         expect(submitted).toBeLessThanOrEqual(20);
         expect(output.nativeMpfPromotion?.blockCount).toBe(submitted);
+        // A commit the ledger cut short reports how many blocks fit.
+        expect(output.commitBlockFit).toBe(
+          submitted < 20 ? submitted : undefined,
+        );
         expect(cacheHitsAfter.count - cacheHitsBefore.count).toBe(20n);
         expect(fallbackAfter.count - fallbackBefore.count).toBe(0n);
         const chain = await runNodeDatabaseEffect(

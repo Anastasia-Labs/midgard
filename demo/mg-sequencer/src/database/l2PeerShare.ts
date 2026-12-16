@@ -71,16 +71,13 @@ export const pendingIdPage = (
 ) =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
-    const [first, second] = PENDING_TABLES;
     const { rows, nextCursor } = yield* readPendingPage(
       sql,
-      sql`SELECT tx_id, time_stamp_tz::text AS stamp, accept_seq FROM (
-            SELECT tx_id, time_stamp_tz, accept_seq FROM ${sql(first)} WHERE included_by IS NULL
-            UNION ALL
-            SELECT tx_id, time_stamp_tz, accept_seq FROM ${sql(second)} WHERE included_by IS NULL
-          ) pending WHERE accept_seq <= ${through.toString()}::bigint`,
+      (page) =>
+        sql`SELECT tx_id, time_stamp_tz::text AS stamp, accept_seq FROM ${page} pending`,
       limit,
       after,
+      sql`AND accept_seq <= ${through.toString()}::bigint`,
     );
     return { ids: rows.map((row) => row.tx_id), nextCursor };
   }).pipe(

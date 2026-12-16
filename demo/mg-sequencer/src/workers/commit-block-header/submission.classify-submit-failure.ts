@@ -29,10 +29,7 @@ import {
   TxSubmitError,
 } from "../../transactions/utils.await-required-output-visibility.js";
 import { isNoInlineSubmitDefer } from "../../transactions/utils.submit-recovery-options.js";
-import type {
-  CommitSubmitRefusal,
-  WorkerOutput,
-} from "../utils/commit-block-header.js";
+import type { WorkerOutput } from "../utils/commit-block-header.js";
 import { invalidateStateQueueWitnessCache } from "../utils/scheduler-refresh.fetch-real-state-queue-witness-context.js";
 import { isStaleCommitBaseError } from "./submission.commit-event-sources.js";
 
@@ -92,21 +89,14 @@ const classifyCommitSubmitFailure = (
   return { kind: "pre_broadcast_refused", code: refusalCode(error) };
 };
 
-/**
- * The output of a commit attempt whose submit failed after its journal was
- * prepared under `headerHash`. `preservePayload` keeps the attempt's payload
- * for the retry of a refused submission and gives the output that says so.
- */
+// Pending admissions stay in the queue until landing, regardless of how
+// much of this attempt fit or whether the process survives the refusal.
 export const commitSubmitFailureOutput = ({
   error,
   headerHash,
-  preservePayload,
 }: {
   readonly error: unknown;
   readonly headerHash: Buffer;
-  readonly preservePayload: (
-    refusal: CommitSubmitRefusal,
-  ) => Effect.Effect<WorkerOutput, never, Database>;
 }): Effect.Effect<WorkerOutput, DatabaseError, Database> =>
   Effect.gen(function* () {
     const lucidOpt = yield* Effect.serviceOption(Lucid);
@@ -143,5 +133,8 @@ export const commitSubmitFailureOutput = ({
     yield* Effect.logWarning(
       `🔹 Commit submission refused before broadcast (${failure.code}): ${detail}`,
     );
-    return yield* preservePayload({ code: failure.code, detail });
+    return {
+      type: "SkippedSubmissionOutput",
+      submitRefusal: { code: failure.code, detail },
+    } satisfies WorkerOutput;
   });

@@ -37,26 +37,10 @@ import {
   type IntentRefusalHoldsNotice,
   type MempoolLedgerRevertedNotice,
   type RegisteredDueWorkOutput,
-  WorkerOutput,
 } from "./utils/commit-block-header.js";
 import { type CommitDaFrameNotice } from "./utils/commit-block-planner.commit-da-frame-notice.js";
 import { type EarliestCommitSchedulerPlan } from "./utils/commit-block-planner.js";
 import { resolveExplicitCommitCandidateEndTimeMs } from "./utils/commit-end-time.js";
-
-export const shouldPreserveCommitMpfRoots = (output: WorkerOutput): boolean => {
-  switch (output.type) {
-    case "SubmittedAwaitingConfirmationOutput":
-    case "SuccessfulSubmissionOutput":
-    case "SkippedSubmissionOutput":
-      return true;
-    case "FailureOutput":
-    case "AwaitingCommitBaseOutput":
-    case "AwaitingNextCommitWindowOutput":
-    case "RegisteredDueWorkOutput":
-    case "NothingToCommitOutput":
-      return false;
-  }
-};
 
 export const workerPreIngestionDueWorkOutputFromPlan = (
   plan: EarliestCommitSchedulerPlan,
@@ -67,19 +51,6 @@ export const workerPreIngestionDueWorkOutputFromPlan = (
         dueWork: plan.dueWork,
       }
     : undefined;
-
-export const shouldShortCircuitIdleCommitAttempt = ({
-  candidateTxCount,
-  processedPendingTxCount,
-  pendingUserEventCount,
-}: {
-  readonly candidateTxCount: number;
-  readonly processedPendingTxCount: number;
-  readonly pendingUserEventCount: number;
-}): boolean =>
-  candidateTxCount === 0 &&
-  processedPendingTxCount === 0 &&
-  pendingUserEventCount === 0;
 
 export type ExplicitBlockHeaderCommitParams = {
   readonly daEntries: readonly DaEntry[];

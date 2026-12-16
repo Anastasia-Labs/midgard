@@ -1,3 +1,4 @@
+import { MAX_COMMIT_BLOCKS } from "@al-ft/midgard-sdk/core";
 import { Duration, Effect, Metric, Ref, Runtime } from "effect";
 
 import { MpfEngineStateDB, WithdrawalsDB } from "../database/index.js";
@@ -7,7 +8,6 @@ import {
   runAtFollowerView,
 } from "../services/follower-write-gate.js";
 import { Globals } from "../services/globals.globals.js";
-import { markMempoolLedgerStale } from "../services/globals.with-l1-control-plane-held.js";
 import { Database, NodeConfig } from "../services/index.js";
 import { IntentJournal } from "../services/intent-journal.js";
 import {
@@ -16,10 +16,12 @@ import {
 } from "../services/landed-state-queue.js";
 import { Lucid } from "../services/lucid.js";
 import { MidgardContracts } from "../services/midgard-contracts.make-midgard-contract-runtime.js";
+import { invalidateCommitViews } from "../workers/commit-worker-message.js";
 import {
   WorkerInput,
   WorkerOutput,
 } from "../workers/utils/commit-block-header.js";
+import { commitPageLimit } from "../workers/utils/commit-block-planner.select-commit-tx-candidates.js";
 import { WorkerError } from "../workers/utils/common.js";
 import { extendCommitmentHoldForBacklog } from "./block-commitment.commit-hold-budget.js";
 import { discardStoppedUnsignedJournals } from "./block-commitment.discard-unsigned-journals.js";
@@ -71,10 +73,7 @@ export const buildAndSubmitCommitmentBlockAction = (
     yield* Effect.logInfo(
       `🔹 Using live state-queue tail commit base ${snapshot.tailCommitBase.outRef} from snapshot ${snapshot.snapshotId}.`,
     );
-    const PROCESSED_UNSUBMITTED_TXS_COUNT =
-      yield* globals.PROCESSED_UNSUBMITTED_TXS_COUNT;
-    const PROCESSED_UNSUBMITTED_TXS_SIZE =
-      yield* globals.PROCESSED_UNSUBMITTED_TXS_SIZE;
+
     const nativeMpfOwner = yield* Ref.get(globals.NATIVE_MPF_OWNER);
     if (nativeMpfOwner === undefined) {
       return yield* Effect.fail(
@@ -108,9 +107,13 @@ export const buildAndSubmitCommitmentBlockAction = (
 
     // Size this hold from the batch it serves before the worker starts, so a
     // large batch is not cut off by a budget sized for a small one.
+    const target = yield* Ref.get(globals.COMMIT_BLOCK_FIT);
+    // When the queue already exceeds the estimate, let the builder try
+    // one more header. Never wait for that header or exceed the protocol cap.
+    const maxCommitBlocks = Math.min(target + 1, MAX_COMMIT_BLOCKS);
     yield* extendCommitmentHoldForBacklog(
       globals,
-      nodeConfig.COMMIT_MAX_L2_TX_COUNT,
+      commitPageLimit(nodeConfig) * maxCommitBlocks,
     );
     const da = yield* Ref.get(globals.DA_THREAD);
     const daSealPort = da?.sealPort();
@@ -125,8 +128,7 @@ export const buildAndSubmitCommitmentBlockAction = (
           currentBlockStartTimeMs: snapshot.tailCommitBase.blockEndTimeMs,
           forcedValidationSlotConfig: canonicalSlotConfigForLucid(lucid.api),
           ledgerStoreLeaseOwner,
-          mempoolTxsCountSoFar: PROCESSED_UNSUBMITTED_TXS_COUNT,
-          sizeOfProcessedTxsSoFar: PROCESSED_UNSUBMITTED_TXS_SIZE,
+          maxCommitBlocks,
           stateQueueLeaseToken,
           baseSnapshotId: snapshot.snapshotId,
           stateQueueHasUnmergedTail:
@@ -153,7 +155,7 @@ export const buildAndSubmitCommitmentBlockAction = (
       // A failed attempt may already have committed a commit-stage rejection
       // whose mempool_ledger revert the cache has not seen, at rows nothing
       // names.
-      Effect.tapError(() => markMempoolLedgerStale(globals, "all")),
+      Effect.tapError(() => invalidateCommitViews(globals, "all")),
       Effect.ensuring(
         Effect.sync(WithdrawalsDB.invalidatePendingWithdrawalsCache),
       ),
@@ -188,38 +190,6 @@ export const buildAndSubmitCommitmentBlockAction = (
     yield* publishCommitMempoolLedgerMutation(globals, workerOutput);
 
     switch (workerOutput.type) {
-      case "SuccessfulSubmissionOutput": {
-        const count = workerOutput.nativeMpfPromotion?.blockCount ?? 1;
-        yield* Ref.update(globals.BLOCKS_IN_QUEUE, (n) => n + count);
-        yield* Ref.set(globals.AVAILABLE_CONFIRMED_BLOCK, "");
-        yield* Ref.set(
-          globals.UNCONFIRMED_SUBMITTED_BLOCK_TX_HASH,
-          workerOutput.submittedTxHash,
-        );
-        yield* Ref.set(
-          globals.UNCONFIRMED_SUBMITTED_BLOCK_SINCE_MS,
-          Date.now(),
-        );
-        yield* Ref.set(
-          globals.LATEST_LOCAL_BLOCK_END_TIME_MS,
-          workerOutput.blockEndTimeMs,
-        );
-        yield* Ref.set(globals.PROCESSED_UNSUBMITTED_TXS_COUNT, 0);
-        yield* Ref.set(globals.PROCESSED_UNSUBMITTED_TXS_SIZE, 0);
-
-        yield* commitBlockTxSizeGauge(Effect.succeed(workerOutput.txSize));
-        yield* commitBlockNumTxGauge(
-          Effect.succeed(BigInt(workerOutput.mempoolTxsCount)),
-        );
-        yield* Metric.incrementBy(commitBlockCounter, BigInt(count));
-        yield* Metric.incrementBy(
-          commitBlockTxCounter,
-          BigInt(workerOutput.mempoolTxsCount),
-        );
-        yield* totalTxSizeGauge(Effect.succeed(workerOutput.sizeOfBlocksTxs));
-        yield* Effect.logInfo("🔹 ☑️  Block submission completed.");
-        break;
-      }
       case "SubmittedAwaitingConfirmationOutput": {
         const count = workerOutput.nativeMpfPromotion?.blockCount ?? 1;
         yield* Ref.update(globals.BLOCKS_IN_QUEUE, (n) => n + count);
@@ -236,29 +206,26 @@ export const buildAndSubmitCommitmentBlockAction = (
           globals.LATEST_LOCAL_BLOCK_END_TIME_MS,
           workerOutput.blockEndTimeMs,
         );
-        // The processed transactions the block took are no longer
-        // unsubmitted; landed-block processing applies the block.
-        yield* Ref.set(globals.PROCESSED_UNSUBMITTED_TXS_COUNT, 0);
-        yield* Ref.set(globals.PROCESSED_UNSUBMITTED_TXS_SIZE, 0);
+        const fit = workerOutput.commitBlockFit ?? Math.max(target, count);
+        if (fit !== target) yield* Ref.set(globals.COMMIT_BLOCK_FIT, fit);
+        yield* commitBlockTxSizeGauge(Effect.succeed(workerOutput.txSize));
+        yield* commitBlockNumTxGauge(
+          Effect.succeed(BigInt(workerOutput.mempoolTxsCount)),
+        );
+        yield* Metric.incrementBy(commitBlockCounter, BigInt(count));
+        yield* Metric.incrementBy(
+          commitBlockTxCounter,
+          BigInt(workerOutput.mempoolTxsCount),
+        );
+        yield* totalTxSizeGauge(Effect.succeed(workerOutput.sizeOfBlocksTxs));
         yield* Effect.logInfo(
           "🔹 Block submitted; landed-block processing applies it once it lands.",
         );
         break;
       }
-      case "SkippedSubmissionOutput": {
-        yield* Ref.update(
-          globals.PROCESSED_UNSUBMITTED_TXS_COUNT,
-          (n) => n + workerOutput.mempoolTxsCount,
-        );
-        yield* Ref.update(
-          globals.PROCESSED_UNSUBMITTED_TXS_SIZE,
-          (n) => n + workerOutput.sizeOfProcessedTxs,
-        );
+      case "SkippedSubmissionOutput":
+      case "NothingToCommitOutput":
         break;
-      }
-      case "NothingToCommitOutput": {
-        break;
-      }
       case "RegisteredDueWorkOutput": {
         registerSlotAwareDueWork(workerOutput.dueWork);
         yield* Effect.logInfo(

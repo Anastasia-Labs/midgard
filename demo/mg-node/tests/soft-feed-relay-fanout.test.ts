@@ -4,20 +4,16 @@ import { encodeMidgardTxOutput } from "@al-ft/midgard-core/codec";
 import {
   signAndEncodeSoftFeedBatch,
   signPreEncodedSoftFeedBatch,
-  SOFT_FEED_GOSSIP_MAX_INBOUND_BYTES,
   SOFT_FEED_MAX_MESSAGE_BYTES,
   SoftFeedContentEncoding,
   softFeedGossipTopic,
+  softFeedOriginProtocol,
+  SoftFeedReplay,
   type SoftFeedTxDelta,
 } from "@al-ft/midgard-core/soft-feed";
 import { ALICE_ADDR_BYTES } from "@al-ft/midgard-replica/tests/test-block-builder";
-import { noise } from "@chainsafe/libp2p-noise";
-import { yamux } from "@chainsafe/libp2p-yamux";
-import { type GossipSub, gossipsub, StrictSign } from "@libp2p/gossipsub";
-import { identify } from "@libp2p/identify";
-import { tcp } from "@libp2p/tcp";
+import type { GossipSub } from "@libp2p/gossipsub";
 import { multiaddr } from "@multiformats/multiaddr";
-import { createLibp2p } from "libp2p";
 import { describe, expect, it } from "vitest";
 
 import { MgNodeSoftOverlay } from "../src/soft-feed/overlay.js";
@@ -35,6 +31,7 @@ import {
   HUB_ORACLE_POLICY_ID,
 } from "./support/chain-fixture.js";
 import {
+  createTestSoftFeedPublisher,
   makeOperatorSigner,
   makeOutRef,
   waitFor,
@@ -51,28 +48,6 @@ const makeTxId = (index: number): Buffer => {
   return buf;
 };
 
-const createOutboundPublisherHost = async (topic: string) =>
-  createLibp2p({
-    addresses: { listen: [] },
-    transports: [tcp()],
-    connectionEncrypters: [noise()],
-    streamMuxers: [
-      yamux({ maxMessageSize: SOFT_FEED_GOSSIP_MAX_INBOUND_BYTES }),
-    ],
-    services: {
-      identify: identify(),
-      pubsub: gossipsub({
-        globalSignaturePolicy: StrictSign,
-        allowPublishToZeroTopicPeers: true,
-        allowedTopics: new Set([topic]),
-        maxInboundDataLength: SOFT_FEED_GOSSIP_MAX_INBOUND_BYTES,
-        floodPublish: true,
-        emitSelf: false,
-        heartbeatInterval: 100,
-      }),
-    },
-  });
-
 describe("mg-node reactive operator-key cache & 2-tier libp2p relay fanout", () => {
   it.each(["rollback", "rotation"])(
     "drops a batch when %s happens during zstd decode",
@@ -81,7 +56,7 @@ describe("mg-node reactive operator-key cache & 2-tier libp2p relay fanout", () 
       const overlay = new MgNodeSoftOverlay();
       let parent = PARENT_1_HEX;
       const topic = softFeedGossipTopic(HUB_ORACLE_POLICY_ID);
-      const host = await createOutboundPublisherHost(topic);
+      const host = await createTestSoftFeedPublisher(topic, []);
       const sub = await startMgNodeSoftFeedSubscriber({
         hubOraclePolicyId: HUB_ORACLE_POLICY_ID,
         overlay,
@@ -160,7 +135,7 @@ describe("mg-node reactive operator-key cache & 2-tier libp2p relay fanout", () 
       listenMultiaddrs: ["/ip4/127.0.0.1/tcp/0"],
       heartbeatIntervalMs: 100,
     });
-    const pubHost = await createOutboundPublisherHost(topic);
+    const pubHost = await createTestSoftFeedPublisher(topic, []);
     let lookupCalls = 0;
     const subOverlay = new MgNodeSoftOverlay();
     const sub = await startMgNodeSoftFeedSubscriber({
@@ -257,8 +232,9 @@ describe("mg-node reactive operator-key cache & 2-tier libp2p relay fanout", () 
     const relays: SoftFeedRelay[] = [];
     const subscribers: SoftFeedSubscriber[] = [];
     const overlays: MgNodeSoftOverlay[] = [];
-    const pubHost = await createOutboundPublisherHost(topic);
-    const attackerHost = await createOutboundPublisherHost(topic);
+    const pubHost = await createTestSoftFeedPublisher(topic, []);
+    const attackerHost = await createTestSoftFeedPublisher(topic, []);
+    const origin = new SoftFeedReplay();
 
     try {
       for (let r = 0; r < 2; r += 1) {
@@ -274,6 +250,7 @@ describe("mg-node reactive operator-key cache & 2-tier libp2p relay fanout", () 
         );
       }
 
+      await pubHost.handle(softFeedOriginProtocol(topic), origin.serve);
       await pubHost.start();
       for (const relay of relays) {
         await pubHost.dial(multiaddr(relay.multiaddrs[0]!));
@@ -404,26 +381,38 @@ describe("mg-node reactive operator-key cache & 2-tier libp2p relay fanout", () 
       );
       await new Promise((resolve) => setTimeout(resolve, 350));
 
+      // A restarted wallet node must recover the prefix even on a quiet feed.
+      await waitFor(
+        () => overlays.every((ov) => ov.stats().overlayTxs === 50),
+        5_000,
+      );
+
+      // Simulate both relays missing the same signed publication.
+      origin.remember(
+        op.operatorKeyHash,
+        PARENT_1_HEX,
+        6n,
+        (await makeBatchWire(6)).wire,
+      );
       const phase2Recipients: number[] = [];
-      for (let seq = 6; seq <= 10; seq += 1) {
+      for (let seq = 7; seq <= 10; seq += 1) {
         const enc = await makeBatchWire(seq);
         const res = await pubsub.publish(topic, enc.wire);
         phase2Recipients.push(res.recipients.length);
       }
 
       await waitFor(
-        () =>
-          overlays.slice(0, 6).every((ov) => ov.stats().overlayTxs === 100) &&
-          overlays.slice(6).every((ov) => ov.stats().overlayTxs === 50),
+        () => overlays.every((ov) => ov.stats().overlayTxs === 100),
         10_000,
       );
       expect(pubHost.getConnections().length).toBe(2);
-      expect(phase2Recipients).toEqual([2, 2, 2, 2, 2]);
+      expect(phase2Recipients).toEqual([2, 2, 2, 2]);
     } finally {
       await Promise.all(subscribers.map((s) => s.close()));
       await attackerHost.stop();
       await pubHost.stop();
       await Promise.all(relays.map((r) => r.close()));
+      origin.close();
     }
   }, 45_000);
 
@@ -438,7 +427,7 @@ describe("mg-node reactive operator-key cache & 2-tier libp2p relay fanout", () 
       allowedOperatorKeys: [allowedOp.operatorKeyHash],
       heartbeatIntervalMs: 100,
     });
-    const attackerHost = await createOutboundPublisherHost(topic);
+    const attackerHost = await createTestSoftFeedPublisher(topic, []);
     const subOverlay = new MgNodeSoftOverlay();
     const sub = await startMgNodeSoftFeedSubscriber({
       hubOraclePolicyId: HUB_ORACLE_POLICY_ID,

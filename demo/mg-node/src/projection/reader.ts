@@ -37,11 +37,40 @@ export type HistoricalLedgerStore = Readonly<{
   >;
 }>;
 
+export class ProjectionTipChangedError extends Error {}
+
+export type LiveProjection = Pick<
+  MgNodeProjectionQueries,
+  | "getLiveOutput"
+  | "querySpendableUtxosByAddress"
+  | "queryRecentBlocks"
+  | "queryTxByHash"
+  | "queryTxStatus"
+>;
+
+// The sync worker can commit before its rebase message reaches the HTTP
+// thread. The parent lookup pins the WAL snapshot for this synchronous read.
+export const createTipReader =
+  (db: DatabaseSync, queries: MgNodeProjectionQueries) =>
+  <T>(parent: string | undefined, read: (view: LiveProjection) => T): T => {
+    if (parent === undefined) return read(queries);
+    db.exec("BEGIN");
+    try {
+      if (queries.storedTipHeaderHash() !== parent) {
+        throw new ProjectionTipChangedError();
+      }
+      return read(queries);
+    } finally {
+      db.exec("END");
+    }
+  };
+
 /** Read-only query surface shared by `MgNodeProjectionStore` and `MgNodeProjectionReader`. */
 export type MgNodeProjectionReadView = Pick<
   MgNodeProjectionStore,
   | "indexHistory"
   | "tip"
+  | "readAtTip"
   | "persistedChain"
   | "headAt"
   | "querySpendableUtxosByAddress"
@@ -49,7 +78,6 @@ export type MgNodeProjectionReadView = Pick<
   | "queryRecentBlocks"
   | "queryBlockTxHashes"
   | "queryTxByHash"
-  | "queryTxStatuses"
   | "queryDepositProjection"
   | "queryWithdrawalProjection"
   | "queryBlockWithdrawalEntries"
@@ -57,7 +85,6 @@ export type MgNodeProjectionReadView = Pick<
   | "queryAddressHistory"
   | "queryRetainedManifest"
   | "queryRetainedBlob"
-  | "readOutputsMap"
 >;
 
 /**
@@ -68,6 +95,7 @@ export class MgNodeProjectionReader implements MgNodeProjectionReadView {
   readonly indexHistory: boolean;
   private readonly db: DatabaseSync;
   private readonly queries: MgNodeProjectionQueries;
+  readonly readAtTip: ReturnType<typeof createTipReader>;
 
   constructor(
     options: Readonly<{
@@ -91,6 +119,7 @@ export class MgNodeProjectionReader implements MgNodeProjectionReadView {
     this.queries = new MgNodeProjectionQueries(this.db, {
       indexHistory: this.indexHistory,
     });
+    this.readAtTip = createTipReader(this.db, this.queries);
   }
 
   refreshMeta(): void {
@@ -122,10 +151,6 @@ export class MgNodeProjectionReader implements MgNodeProjectionReadView {
     input: Parameters<MgNodeProjectionQueries["queryBlockTxHashes"]>[0],
   ) => this.queries.queryBlockTxHashes(input);
   queryTxByHash = (txId: Buffer) => this.queries.queryTxByHash(txId);
-  queryTxStatuses = (
-    txIds: readonly Buffer[],
-    minHeadLevel?: ReplicaHeadLevel,
-  ) => this.queries.queryTxStatuses(txIds, minHeadLevel);
   queryDepositProjection = (eventId: Buffer) =>
     this.queries.queryDepositProjection(eventId);
   queryWithdrawalProjection = (eventId: Buffer) =>
@@ -141,21 +166,6 @@ export class MgNodeProjectionReader implements MgNodeProjectionReadView {
     this.queries.queryRetainedManifest(headerHash);
   queryRetainedBlob = (blobId: Buffer) =>
     this.queries.queryRetainedBlob(blobId);
-
-  async readOutputsMap(
-    outRefHexes: readonly string[],
-    head?: ReplicaHeadLevel,
-    ledgerStore?: HistoricalLedgerStore,
-  ): Promise<ReadonlyMap<string, Buffer>> {
-    const { rows } = await this.queries.querySpendableUtxosByOutRefs({
-      outRefs: outRefHexes.map((hex) => Buffer.from(hex, "hex")),
-      head,
-      ledgerStore,
-    });
-    const map = new Map<string, Buffer>();
-    for (const row of rows) map.set(row.outref.toString("hex"), row.output);
-    return map;
-  }
 }
 
 const toSqliteInput = (value: unknown): SQLInputValue => {

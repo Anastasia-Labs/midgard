@@ -212,12 +212,7 @@ export const getLogGlobalsHandler = Effect.gen(function* () {
   );
   const AVAILABLE_CONFIRMED_BLOCK: "" | SerializedStateQueueUTxO =
     yield* Ref.get(globals.AVAILABLE_CONFIRMED_BLOCK);
-  const PROCESSED_UNSUBMITTED_TXS_COUNT: number = yield* Ref.get(
-    globals.PROCESSED_UNSUBMITTED_TXS_COUNT,
-  );
-  const PROCESSED_UNSUBMITTED_TXS_SIZE: number = yield* Ref.get(
-    globals.PROCESSED_UNSUBMITTED_TXS_SIZE,
-  );
+
   const UNCONFIRMED_SUBMITTED_BLOCK_TX_HASH: string = yield* Ref.get(
     globals.UNCONFIRMED_SUBMITTED_BLOCK_TX_HASH,
   );
@@ -242,8 +237,6 @@ export const getLogGlobalsHandler = Effect.gen(function* () {
   COMMIT_WORKER_ACTIVE ⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅ ${COMMIT_WORKER_ACTIVE}
   COMMIT_PIPELINE_PHASE ⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅ ${COMMIT_PIPELINE_PHASE}
   AVAILABLE_CONFIRMED_BLOCK ⋅⋅⋅⋅⋅⋅⋅⋅⋅ ${AVAILABLE_CONFIRMED_BLOCK === "" ? "unavailable" : "available"}
-  PROCESSED_UNSUBMITTED_TXS_COUNT ⋅⋅⋅ ${PROCESSED_UNSUBMITTED_TXS_COUNT}
-  PROCESSED_UNSUBMITTED_TXS_SIZE ⋅⋅⋅⋅ ${PROCESSED_UNSUBMITTED_TXS_SIZE}
   UNCONFIRMED_SUBMITTED_BLOCK_TX_HASH ⋅⋅⋅⋅⋅⋅⋅ ${UNCONFIRMED_SUBMITTED_BLOCK_TX_HASH}
   UNCONFIRMED_SUBMITTED_BLOCK_SINCE ⋅⋅⋅⋅⋅⋅⋅ ${UNCONFIRMED_SUBMITTED_BLOCK_SINCE_MS > 0 ? new Date(Number(UNCONFIRMED_SUBMITTED_BLOCK_SINCE_MS)).toLocaleString() : "N/A"} (${unconfirmedSubmittedBlockAgeMs}ms)
   HEARTBEAT_BLOCK_COMMITMENT ⋅⋅ ${new Date(Number(HEARTBEAT_BLOCK_COMMITMENT)).toLocaleString()}

@@ -165,7 +165,7 @@ type Admission =
   | { tx_id: Buffer; spent_cbor: Buffer; produced_cbor: Buffer }
   | (Tx.EntryWithTimeStamp & { spent_cbor: null });
 
-const admissionDelta = (row: Admission) =>
+export const admissionDelta = (row: Admission) =>
   row.spent_cbor === null
     ? resolveTxDeltaForCommit(row, undefined).pipe(
         Effect.map((resolved) =>

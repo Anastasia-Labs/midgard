@@ -210,22 +210,27 @@ export const buildFittingCommitBlockHeaderTxProgram = (
   params: CommitBlockHeaderParams,
 ) =>
   Effect.flatMap(prepareCommit(params), (build) =>
-    fitQueuePrefix(params.blocks.length, (count) =>
-      Effect.gen(function* () {
-        const built = yield* build(count);
-        // Each signer adds a [32-byte key, 64-byte signature] witness plus
-        // the set key and tagged array header. The operator funds the inputs.
-        const txSize = built.tx.toTransaction().to_cbor_bytes().length;
-        const signedSize = txSize + 5 + 101 * built.signers.length;
-        const limit = params.lucid.config().protocolParameters!.maxTxSize;
-        if (signedSize > limit)
-          return yield* Effect.fail(
-            new StateQueueError({
-              message: `Max transaction size of ${limit.toString()} exceeded by signed commit`,
-              cause: signedSize,
-            }),
-          );
-        return { ...built, txSize };
-      }),
+    fitQueuePrefix(
+      params.blocks.length,
+      (count) =>
+        Effect.gen(function* () {
+          const built = yield* build(count);
+          // Each signer adds a [32-byte key, 64-byte signature] witness plus
+          // the set key and tagged array header. The operator funds the inputs.
+          const txSize = built.tx.toTransaction().to_cbor_bytes().length;
+          const signedSize = txSize + 5 + 101 * built.signers.length;
+          const limit = params.lucid.config().protocolParameters!.maxTxSize;
+          if (signedSize > limit)
+            return yield* Effect.fail(
+              new StateQueueError({
+                message: `Max transaction size of ${limit.toString()} exceeded by signed commit`,
+                cause: signedSize,
+              }),
+            );
+          return { ...built, txSize };
+        }),
+      // The sequencer probes one header beyond its last known fit.
+      // If that fails, try the known prefix before bisecting.
+      "drop_one",
     ),
   );

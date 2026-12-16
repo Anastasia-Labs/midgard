@@ -658,8 +658,6 @@ export const runCommitWorker = async (
       currentBlockStartTimeMs,
       forcedValidationSlotConfig: canonicalSlotConfigForLucid(lucidService.api),
       ledgerStoreLeaseOwner: `commit:${randomUUID()}`,
-      mempoolTxsCountSoFar: 0,
-      sizeOfProcessedTxsSoFar: 0,
     },
   } satisfies CommitWorkerInput;
   const leaseResult = await runWithoutFollower(

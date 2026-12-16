@@ -1,12 +1,10 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 
-import type { ReplicaHeadLevel } from "@al-ft/midgard-replica";
-
+import type { LiveProjection } from "../projection/reader.js";
 import {
   encodeRecentBlockCursor,
   HEAD_LEVEL_RANK,
 } from "../projection/schema.js";
-import type { SoftTxEntry } from "../soft-feed/overlay.js";
 import {
   encodeReadPage,
   type MgNodeHeadParam,
@@ -15,19 +13,19 @@ import {
   parseHeadParam,
   parseReadPage,
   parseRecentBlocksPage,
+  type ResolvedHeadMode,
   resolveHeadMode,
-  SOFT_FEED_DISABLED_ERROR,
 } from "./params.js";
 import { handleEventStatusRoute } from "./routes-event-status.js";
 import { handleUtxoReadRoute, type ReadRouteContext } from "./routes-utxo.js";
 
 const txStatusEntry = (
-  txIdHex: string,
-  found:
-    | Readonly<{ headerHashHex: string; headLevel: ReplicaHeadLevel }>
-    | undefined,
-  soft?: SoftTxEntry,
+  base: LiveProjection,
+  mode: ResolvedHeadMode,
+  txId: Buffer,
 ) => {
+  const txIdHex = txId.toString("hex");
+  const found = base.queryTxStatus(txId, mode.baseHead);
   if (found !== undefined) {
     return {
       txId: txIdHex,
@@ -39,12 +37,12 @@ const txStatusEntry = (
         found.headLevel === "merged" || found.headLevel === "final",
     };
   }
-  if (soft !== undefined) {
+  if (mode.soft?.overlay.hasTx(txId)) {
     return {
       txId: txIdHex,
       status: "accepted",
       headLevel: "soft" as const,
-      parentHeaderHash: soft.parentHeaderHash,
+      parentHeaderHash: mode.soft.parent,
       confirmedLedgerFinalized: false,
     };
   }
@@ -82,16 +80,21 @@ export const handleReadRoute = async (
       sendJson(res, 400, { error: "Invalid page" });
       return true;
     }
-    const mode = resolveHeadMode(head, softOverlay);
+    const mode = resolveHeadMode(
+      head,
+      head === undefined ? undefined : softOverlay,
+    );
     if (!mode.ok) {
-      sendJson(res, 409, { error: SOFT_FEED_DISABLED_ERROR });
+      sendJson(res, mode.status, mode.body);
       return true;
     }
-    const rows = projection.queryRecentBlocks({
-      cursor: parsed.decodedCursor,
-      limit: parsed.page.limit,
-      minHeadLevel: mode.baseHead,
-    });
+    const rows = projection.readAtTip(mode.soft?.parent, (base) =>
+      base.queryRecentBlocks({
+        cursor: parsed.decodedCursor,
+        limit: parsed.page.limit,
+        minHeadLevel: mode.baseHead,
+      }),
+    );
     const encoded = encodeReadPage(
       rows,
       parsed.page,
@@ -168,10 +171,12 @@ export const handleReadRoute = async (
     }
     const mode = resolveHeadMode(head, softOverlay);
     if (!mode.ok) {
-      sendJson(res, 409, { error: SOFT_FEED_DISABLED_ERROR });
+      sendJson(res, mode.status, mode.body);
       return true;
     }
-    const found = projection.queryTxByHash(txHash);
+    const found = projection.readAtTip(mode.soft?.parent, (base) =>
+      base.queryTxByHash(txHash),
+    );
     if (
       found !== undefined &&
       (mode.baseHead === undefined ||
@@ -184,8 +189,8 @@ export const handleReadRoute = async (
       });
       return true;
     }
-    if (mode.useSoft && softOverlay !== undefined) {
-      const soft = softOverlay.getSoftTx(txHash.toString("hex"));
+    if (mode.soft) {
+      const soft = mode.soft.overlay.getSoftTx(txHash);
       if (soft !== undefined) {
         sendJson(res, 200, {
           tx: soft.txCbor.toString("hex"),
@@ -215,22 +220,13 @@ export const handleReadRoute = async (
     }
     const mode = resolveHeadMode(head, softOverlay);
     if (!mode.ok) {
-      sendJson(res, 409, { error: SOFT_FEED_DISABLED_ERROR });
+      sendJson(res, mode.status, mode.body);
       return true;
     }
-    const txIdHex = txHash.toString("hex");
-    const found = projection
-      .queryTxStatuses([txHash], mode.baseHead)
-      .get(txIdHex);
-    const soft =
-      found === undefined && mode.useSoft && softOverlay !== undefined
-        ? softOverlay.getSoftTx(txIdHex)
-        : undefined;
-    sendJson(
-      res,
-      found === undefined && soft === undefined ? 404 : 200,
-      txStatusEntry(txIdHex, found, soft),
+    const entry = projection.readAtTip(mode.soft?.parent, (base) =>
+      txStatusEntry(base, mode, txHash),
     );
+    sendJson(res, entry.status === "not_found" ? 404 : 200, entry);
     return true;
   }
 
@@ -242,11 +238,6 @@ export const handleReadRoute = async (
       sendJson(res, 400, { error: "Invalid head parameter" });
       return true;
     }
-    const mode = resolveHeadMode(head, softOverlay);
-    if (!mode.ok) {
-      sendJson(res, 409, { error: SOFT_FEED_DISABLED_ERROR });
-      return true;
-    }
     let parsedBody: unknown;
     try {
       parsedBody = await ctx.readBoundedJson(req);
@@ -254,6 +245,11 @@ export const handleReadRoute = async (
       sendJson(res, ctx.isBodyTooLarge(error) ? 413 : 400, {
         error: "Request body must be valid JSON.",
       });
+      return true;
+    }
+    const mode = resolveHeadMode(head, softOverlay);
+    if (!mode.ok) {
+      sendJson(res, mode.status, mode.body);
       return true;
     }
     const txHashes =
@@ -277,26 +273,19 @@ export const handleReadRoute = async (
       });
       return true;
     }
-    const normalized = txHashes.map((h) => h.toLowerCase());
-    const buffers = normalized.map((h) => parseFixedHexParam(h, 32));
-    if (buffers.some((b) => b === null)) {
-      sendJson(res, 400, { error: "Invalid transaction hash" });
-      return true;
+    const hashes: Buffer[] = [];
+    for (const hash of txHashes) {
+      const parsed = parseFixedHexParam(hash, 32);
+      if (!parsed) {
+        sendJson(res, 400, { error: "Invalid transaction hash" });
+        return true;
+      }
+      hashes.push(parsed);
     }
-    const foundMap = projection.queryTxStatuses(
-      buffers as Buffer[],
-      mode.baseHead,
+    const results = projection.readAtTip(mode.soft?.parent, (base) =>
+      hashes.map((hash) => txStatusEntry(base, mode, hash)),
     );
-    sendJson(res, 200, {
-      results: normalized.map((txIdHex) => {
-        const found = foundMap.get(txIdHex);
-        const soft =
-          found === undefined && mode.useSoft && softOverlay !== undefined
-            ? softOverlay.getSoftTx(txIdHex)
-            : undefined;
-        return txStatusEntry(txIdHex, found, soft);
-      }),
-    });
+    sendJson(res, 200, { results });
     return true;
   }
 

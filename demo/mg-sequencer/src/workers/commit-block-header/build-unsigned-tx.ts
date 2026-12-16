@@ -337,7 +337,7 @@ export const buildUnsignedCommitTx = <DaE = never, DaR = never>(
         );
       yield* Effect.logInfo("🔹 Building block commitment transaction...");
 
-      const { built, count } =
+      const { built, count, limit } =
         yield* SDKStateQueue.buildFittingCommitBlockHeaderTxProgram({
           lucid: lucid.api,
           contracts,
@@ -481,6 +481,7 @@ export const buildUnsignedCommitTx = <DaE = never, DaR = never>(
         txValidToMs,
         signAndSubmitProgram,
         txSize,
+        ...(limit === "ledger" ? { commitBlockFit: count } : {}),
       };
     }
 

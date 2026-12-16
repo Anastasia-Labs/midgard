@@ -87,20 +87,6 @@ export const retrievePendingValue = (tableName: PendingTable, txId: Buffer) =>
     ),
   );
 
-/** The number of pending rows of `tableName`. */
-export const countPending = (
-  tableName: PendingTable,
-): Effect.Effect<bigint, DatabaseError, Database> =>
-  Effect.gen(function* () {
-    const sql = yield* SqlClient.SqlClient;
-    const rows = yield* sql<{ count: string }>`
-      SELECT COUNT(*) AS count FROM ${sql(tableName)}
-      WHERE ${sql(INCLUDED_BY)} IS NULL`;
-    return BigInt(rows[0]!.count);
-  }).pipe(
-    sqlErrorToDatabaseError(tableName, "Failed to count the pending rows"),
-  );
-
 /** Mark the members of this landed block, retaining pending bytes for rollback. */
 export const markIncluded = (
   headerHash: string,

@@ -10,13 +10,9 @@ import { it } from "@effect/vitest";
 import { Effect } from "effect";
 import { beforeAll, describe, expect } from "vitest";
 
-import {
-  L2PeerShareDB,
-  MempoolDB,
-  NodeSchema,
-  ProcessedMempoolDB,
-} from "../src/database/index.js";
+import { L2PeerShareDB, MempoolDB, NodeSchema } from "../src/database/index.js";
 import type * as Tx from "../src/database/utils/tx.js";
+import { deferAdmissions } from "./helpers/pending-pool.js";
 import { provideDatabaseLayers, resetApplicationTables } from "./utils.js";
 
 const isolatedDb = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
@@ -57,13 +53,13 @@ describe("the mempool page", () => {
         Effect.gen(function* () {
           yield* seed;
           const sql = yield* SqlClient.SqlClient;
-          yield* ProcessedMempoolDB.moveFromMempool([LAST]);
+          yield* deferAdmissions([LAST]);
           const through = yield* L2PeerShareDB.catchUpMark;
           expect(through).not.toBeNull();
           const first = yield* L2PeerShareDB.pendingIdPage(through!, 1);
           expect(first.ids).toEqual([PARENT]);
 
-          yield* ProcessedMempoolDB.moveFromMempool([PARENT, CHILD]);
+          yield* deferAdmissions([PARENT, CHILD]);
           expect(yield* L2PeerShareDB.catchUpMark).toBe(through);
           const newer = Buffer.alloc(32, 0x44);
           yield* sql`INSERT INTO mempool (tx_id, tx, time_stamp_tz)
@@ -87,6 +83,8 @@ describe("the mempool page", () => {
       isolatedDb(
         Effect.gen(function* () {
           yield* seed;
+          yield* deferAdmissions([PARENT, CHILD, LAST]);
+          expect((yield* MempoolDB.retrievePendingSummary(4)).count).toBe(3n);
           const first = yield* MempoolDB.retrievePage({ limit: 1 });
           expect(ids(first.entries)).toEqual([PARENT.toString("hex")]);
 

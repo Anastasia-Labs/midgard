@@ -192,8 +192,6 @@ const refused = (
   code: "COMMIT_ANCHOR_NOT_CANONICAL" | "SIGNING_FAILED",
 ): WorkerOutput => ({
   type: "SkippedSubmissionOutput",
-  mempoolTxsCount: 0,
-  sizeOfProcessedTxs: 0,
   submitRefusal: { code, detail: `${code} refusal\n    at frame` },
 });
 
@@ -280,8 +278,6 @@ describe("commit submit refusal readiness", () => {
     expect(
       await reasonsAfter(refused("COMMIT_ANCHOR_NOT_CANONICAL"), {
         type: "SkippedSubmissionOutput",
-        mempoolTxsCount: 0,
-        sizeOfProcessedTxs: 0,
       }),
     ).toEqual([
       {
@@ -291,7 +287,9 @@ describe("commit submit refusal readiness", () => {
     ]);
     expect(
       await reasonsAfter(refused("COMMIT_ANCHOR_NOT_CANONICAL"), {
-        type: "SuccessfulSubmissionOutput",
+        type: "SubmittedAwaitingConfirmationOutput",
+        submittedHeaderHash: "22".repeat(28),
+        submittedUtxosRoot: "33".repeat(32),
         submittedTxHash: "ab".repeat(32),
         txSize: 0,
         mempoolTxsCount: 0,

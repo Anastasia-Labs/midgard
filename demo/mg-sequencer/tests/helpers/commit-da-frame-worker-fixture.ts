@@ -35,8 +35,6 @@ export const workerInput = {
       slotLength: 1_000,
     },
     ledgerStoreLeaseOwner: "commit:12345678-1234-4123-8123-123456789abc",
-    mempoolTxsCountSoFar: 0,
-    sizeOfProcessedTxsSoFar: 0,
     baseSnapshotId: "test",
     stateQueueHasUnmergedTail: false,
   },

@@ -1,4 +1,4 @@
-import { Effect, Ref } from "effect";
+import { Effect } from "effect";
 import { describe, expect, it, vi } from "vitest";
 
 import { shouldSkipIdleCommitPipelineBeforeSchedulerAlignment } from "../src/fibers/block-commitment.should-skip-for-detailed-scheduler-due-work.js";
@@ -55,53 +55,47 @@ vi.mock("../src/fibers/queue-metrics.js", async () => {
 // Only the parent's independent pending-work query proves the node is idle.
 describe("failed commit worker readiness at the canonical idle preflight", () => {
   it.each([
-    ["empty chain", {}, 0, true, []],
+    ["empty chain", {}, true, []],
     [
       "due projected deposits",
       { deposits: 5 },
-      0,
       false,
       ["commit_worker_failed"],
     ],
-    ["queued transfers", { mempool: 2n }, 0, false, ["commit_worker_failed"]],
-    ["processed transfers", {}, 2, false, ["commit_worker_failed"]],
-  ] as const)(
-    "%s",
-    async (_name, pending, processed, expectedSkip, expectedReasons) => {
-      Object.assign(
-        backlog,
-        { mempool: 0n, deposits: 0, forced: 0, withdrawals: 0 },
-        pending,
-      );
-      const result = await Effect.runPromise(
-        Effect.gen(function* () {
-          yield* resetApplicationTables;
-          const globals = yield* Globals;
-          yield* Ref.set(globals.PROCESSED_UNSUBMITTED_TXS_COUNT, processed);
-          yield* raiseLivenessIncident(
-            globals,
-            "commit_worker",
-            "commit_worker_failed",
-            "worker failed",
-          );
-          const skipped =
-            yield* shouldSkipIdleCommitPipelineBeforeSchedulerAlignment;
-          return {
-            skipped,
-            reasons: (yield* activeLivenessReasons(globals)).map(
-              ({ reason }) => reason,
-            ),
-          };
-        }).pipe(
-          Effect.provide(Globals.Default),
-          Effect.provideService(Lucid, modelSlotLucid),
-          provideDatabaseLayers,
-        ),
-      );
-      expect(result.skipped).toBe(expectedSkip);
-      expect(result.reasons).toEqual(expectedReasons);
-    },
-  );
+    ["queued transfers", { mempool: 2n }, false, ["commit_worker_failed"]],
+  ] as const)("%s", async (_name, pending, expectedSkip, expectedReasons) => {
+    Object.assign(
+      backlog,
+      { mempool: 0n, deposits: 0, forced: 0, withdrawals: 0 },
+      pending,
+    );
+    const result = await Effect.runPromise(
+      Effect.gen(function* () {
+        yield* resetApplicationTables;
+        const globals = yield* Globals;
+        yield* raiseLivenessIncident(
+          globals,
+          "commit_worker",
+          "commit_worker_failed",
+          "worker failed",
+        );
+        const skipped =
+          yield* shouldSkipIdleCommitPipelineBeforeSchedulerAlignment;
+        return {
+          skipped,
+          reasons: (yield* activeLivenessReasons(globals)).map(
+            ({ reason }) => reason,
+          ),
+        };
+      }).pipe(
+        Effect.provide(Globals.Default),
+        Effect.provideService(Lucid, modelSlotLucid),
+        provideDatabaseLayers,
+      ),
+    );
+    expect(result.skipped).toBe(expectedSkip);
+    expect(result.reasons).toEqual(expectedReasons);
+  });
 
   it("does not hold any retrying fiber", () => {
     for (const sources of Object.values(FIBER_HALT_SOURCES)) {

@@ -3,6 +3,8 @@ import {
   decodeMidgardTxOutput,
   encodeMidgardAddressText,
 } from "@al-ft/midgard-core/codec";
+import { MIDGARD_CONSENSUS_LIMITS } from "@al-ft/midgard-core/consensus-profile";
+import { MAX_COMMIT_BLOCKS } from "@al-ft/midgard-core/da-blob";
 import type { SoftFeedBatch } from "@al-ft/midgard-core/soft-feed";
 
 import type { LiveUtxoRow } from "../projection/schema.js";
@@ -12,15 +14,16 @@ export type SoftFeedRejectReason =
   | "not_active_operator"
   | "parent_header_mismatch"
   | "non_monotonic_seq"
+  | "sequence_gap"
   | "invalid_tx_delta"
   | "overlay_capacity_exceeded"
   | "overlay_memory_budget_exceeded";
 
-/** Sized for 60 s Cardano L1 slot gaps at 5,000+ TPS (300k–400k unconfirmed txs). */
-export const DEFAULT_MAX_SOFT_TXS = 400_000;
-export const DEFAULT_MAX_SOFT_OUTPUTS = 1_200_000;
-/** Default memory budget (512 MiB) bounding retained ephemeral soft state. */
-export const DEFAULT_MAX_SOFT_BYTES = 512 * 1024 * 1024;
+// One full commit in flight plus the next one accumulating during landing.
+export const DEFAULT_MAX_SOFT_TXS =
+  2 * MAX_COMMIT_BLOCKS * MIDGARD_CONSENSUS_LIMITS.maxL2TransactionCount;
+export const DEFAULT_MAX_SOFT_OUTPUTS = 3 * DEFAULT_MAX_SOFT_TXS;
+export const DEFAULT_MAX_SOFT_BYTES = 2_048 * DEFAULT_MAX_SOFT_TXS;
 
 export const SPENT_OUTREF_OVERHEAD_BYTES = 96;
 const PRODUCED_ENTRY_OVERHEAD_BYTES = 128;
@@ -88,19 +91,11 @@ export type SoftOverlayStats = Readonly<{
   parentHeaderHash: string | undefined;
 }>;
 
-export type OrderedSoftTxRecord = Readonly<{
-  txIdHex: string;
-  spentHexes: readonly string[];
-  producedHexes: readonly string[];
-  txBytes: number;
-}>;
-
 export type DecodedTxDelta = Readonly<{
-  txIdHex: string;
+  txId: Buffer;
   txCbor: Buffer;
-  spentHexes: readonly string[];
+  spent: readonly Buffer[];
   producedRows: readonly LiveUtxoRow[];
-  producedHexes: readonly string[];
   txBytes: number;
 }>;
 
@@ -150,17 +145,11 @@ export const decodeSoftFeedBatchTxs = (
   const decodedTxs: DecodedTxDelta[] = [];
   try {
     for (const tx of batch.txs) {
-      const spentHexes = tx.spentOutRefs.map((ref) => {
-        decodeMidgardSpendInputItem(ref);
-        return ref.toString("hex");
-      });
+      for (const ref of tx.spentOutRefs) decodeMidgardSpendInputItem(ref);
       const producedRows: LiveUtxoRow[] = [];
-      const producedHexes: string[] = [];
       for (const out of tx.producedOutputs) {
         decodeMidgardSpendInputItem(out.outRef);
         const decodedOut = decodeMidgardTxOutput(out.outputCbor);
-        const refHex = out.outRef.toString("hex");
-        producedHexes.push(refHex);
         producedRows.push({
           outref: out.outRef,
           address: encodeAddressCached(addressCache, decodedOut.address),
@@ -168,14 +157,13 @@ export const decodeSoftFeedBatchTxs = (
         });
       }
       decodedTxs.push({
-        txIdHex: tx.txId.toString("hex"),
+        txId: tx.txId,
         txCbor: tx.txCbor,
-        spentHexes,
+        spent: tx.spentOutRefs,
         producedRows,
-        producedHexes,
         txBytes: softTxRecordBytes(
           tx.txCbor,
-          spentHexes.length,
+          tx.spentOutRefs.length,
           producedRows.length,
         ),
       });
@@ -184,78 +172,6 @@ export const decodeSoftFeedBatchTxs = (
   } catch {
     return null;
   }
-};
-
-export const checkSoftOverlayCapacity = (
-  input: Readonly<{
-    decodedTxs: readonly DecodedTxDelta[];
-    resetting: boolean;
-    currentTxs: number;
-    currentBytes: number;
-    produced: ReadonlyMap<string, LiveUtxoRow>;
-    spent: ReadonlySet<string>;
-    maxSoftTxs: number;
-    maxSoftOutputs: number;
-    maxSoftBytes: number;
-  }>,
-): SoftFeedRejectReason | null => {
-  const { decodedTxs, resetting } = input;
-  const baseTxCount = resetting ? 0 : input.currentTxs;
-  if (baseTxCount + decodedTxs.length > input.maxSoftTxs) {
-    return "overlay_capacity_exceeded";
-  }
-  const baseOutputCount = resetting ? 0 : input.produced.size;
-  const baseBytes = resetting ? 0 : input.currentBytes;
-  let rawAddedOutputs = 0;
-  let rawAddedBytes = 0;
-  for (const tx of decodedTxs) {
-    rawAddedOutputs += tx.producedRows.length;
-    rawAddedBytes +=
-      tx.txBytes + tx.spentHexes.length * SPENT_OUTREF_OVERHEAD_BYTES;
-    for (const row of tx.producedRows) rawAddedBytes += producedRowBytes(row);
-  }
-  if (
-    baseOutputCount + rawAddedOutputs <= input.maxSoftOutputs &&
-    baseBytes + rawAddedBytes <= input.maxSoftBytes
-  ) {
-    return null;
-  }
-  // Near capacity: compute exact net deltas accounting for intra-overlay spends.
-  let netOutputs = baseOutputCount;
-  let netBytes = baseBytes;
-  const batchProduced = new Map<string, number>();
-  const freedExisting = new Set<string>();
-  for (const tx of decodedTxs) {
-    netBytes += tx.txBytes;
-    for (const refHex of tx.spentHexes) {
-      const intraBytes = batchProduced.get(refHex);
-      if (intraBytes !== undefined) {
-        batchProduced.delete(refHex);
-        netOutputs -= 1;
-        netBytes -= intraBytes;
-      } else if (!resetting && !freedExisting.has(refHex)) {
-        const prev = input.produced.get(refHex);
-        if (prev !== undefined) {
-          freedExisting.add(refHex);
-          netOutputs -= 1;
-          netBytes -= producedRowBytes(prev);
-        } else if (!input.spent.has(refHex)) {
-          netBytes += SPENT_OUTREF_OVERHEAD_BYTES;
-        }
-      } else {
-        netBytes += SPENT_OUTREF_OVERHEAD_BYTES;
-      }
-    }
-    for (let i = 0; i < tx.producedRows.length; i += 1) {
-      const bytes = producedRowBytes(tx.producedRows[i]!);
-      batchProduced.set(tx.producedHexes[i]!, bytes);
-      netOutputs += 1;
-      netBytes += bytes;
-    }
-  }
-  if (netOutputs > input.maxSoftOutputs) return "overlay_capacity_exceeded";
-  if (netBytes > input.maxSoftBytes) return "overlay_memory_budget_exceeded";
-  return null;
 };
 
 export const formatSoftOverlayPrometheusMetrics = (
@@ -270,36 +186,17 @@ export const formatSoftOverlayPrometheusMetrics = (
     "",
   ].join("\n");
 
-/** A landed block can permute a prefix, but cannot skip or repeat a soft tx. */
-export const matchesSoftPrefix = (
-  ids: readonly string[],
-  order: readonly (OrderedSoftTxRecord | undefined)[],
-  head: number,
-): boolean => {
-  // The overlay records each tx id once. Ordered landings need no index.
-  for (let i = 0; i < ids.length; i++) {
-    if (ids[i] === order[head + i]!.txIdHex) continue;
-    const remaining = new Set(ids.slice(i));
-    for (let j = i; j < ids.length; j++) {
-      if (!remaining.delete(order[head + j]!.txIdHex)) return false;
-    }
-    return true;
-  }
-  return true;
-};
-
 /** The sync worker transfers an array. Index only the cross-boundary spends. */
 export const landedOutputsCover = (
   outputs: LandedBlockRebaseInput["producedOutRefs"],
-  refs: ReadonlySet<string>,
+  refs: Set<string>,
 ): boolean => {
   if ("has" in outputs) {
     for (const ref of refs) if (!outputs.has(ref)) return false;
     return true;
   }
-  const missing = new Set(refs);
   for (const output of outputs) {
-    if (missing.delete(output) && missing.size === 0) return true;
+    if (refs.delete(output) && refs.size === 0) return true;
   }
-  return missing.size === 0;
+  return refs.size === 0;
 };

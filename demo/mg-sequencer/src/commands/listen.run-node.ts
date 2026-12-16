@@ -1,4 +1,8 @@
-import { softFeedGossipTopic } from "@al-ft/midgard-core/soft-feed";
+import {
+  softFeedGossipTopic,
+  SoftFeedReplay,
+  softFeedReplayProtocol,
+} from "@al-ft/midgard-core/soft-feed";
 import { NodeSdk } from "@effect/opentelemetry";
 import { SqlClient } from "@effect/sql";
 import { PrometheusExporter } from "@opentelemetry/exporter-prometheus";
@@ -58,11 +62,7 @@ import {
   type StartupStepFailedError,
 } from "../services/startup-waiting.js";
 import { acquireSubmitCheckPool } from "../services/submit-check-pool.acquire-submit-check-pool.js";
-import { createSoftFeedPublisher } from "../soft-feed/publisher.js";
-import {
-  type SoftFeedRelayPublisherTransport,
-  startSoftFeedRelayPublisherTransport,
-} from "../soft-feed/relay-transport.js";
+import { pendingSoftPage, startPendingSoftFeed } from "../soft-feed/pending.js";
 import { errorMessage } from "./cli-options.js";
 import { buildListenRouter } from "./http/router.js";
 import { makeSubmitRequestHandler } from "./http/submit.js";
@@ -311,7 +311,6 @@ export const runNode = (
     const operatorSigner = daLocalSigners(nodeConfig).find(
       (local) => local.role === "operator",
     );
-    let softFeedRelayTransport: SoftFeedRelayPublisherTransport | undefined;
 
     // `/submit` and libp2p L2 peer mempool gossip share one check pool.
     const checkPool = yield* acquireSubmitCheckPool;
@@ -340,6 +339,17 @@ export const runNode = (
         Runtime.runPromise(peerRuntime)(handleL2PeerInventoryFrame(rawFrame)),
     });
 
+    const replay = new SoftFeedReplay();
+    yield* Effect.addFinalizer(() => Effect.sync(() => replay.close()));
+    const handlers = new Map(l2PeerHandlers);
+    if (!nodeConfig.SOFT_FEED_RELAY_PEERS.length)
+      handlers.set(
+        softFeedReplayProtocol(
+          softFeedGossipTopic(contracts.hubOracle.policyId),
+        ),
+        replay.serve,
+      );
+
     const publishHttp = startup.publish(
       buildListenRouter(),
       makeSubmitRequestHandler({
@@ -365,7 +375,7 @@ export const runNode = (
                     retrieveByHeaderHash: retrieveManifest,
                     readBlob: (id) => files.read(id),
                     ledgerEntries: ledgerSnapshotEntries,
-                    extraRequestHandlers: l2PeerHandlers,
+                    extraRequestHandlers: handlers,
                     ...(nodeConfig.SOFT_FEED_RELAY_PEERS.length === 0
                       ? {
                           extraAllowedTopics: [
@@ -384,34 +394,27 @@ export const runNode = (
                           transport,
                         );
                         if (operatorSigner === undefined) return;
-                        const hubOraclePolicyId = contracts.hubOracle.policyId;
-                        const relayPeers = nodeConfig.SOFT_FEED_RELAY_PEERS;
-                        if (relayPeers.length > 0) {
-                          softFeedRelayTransport = yield* Effect.promise(() =>
-                            startSoftFeedRelayPublisherTransport({
-                              hubOraclePolicyId,
-                              relayPeers,
-                              onDialError: (peer, error) =>
-                                console.warn(
-                                  `soft-feed relay dial error (${peer}):`,
-                                  errorMessage(error),
-                                ),
-                            }),
-                          );
-                        }
-                        const feed = softFeedRelayTransport ?? transport;
-                        const publisher = createSoftFeedPublisher({
-                          hubOraclePolicyId,
-                          signer: operatorSigner,
-                          publish: (topic, payload) =>
-                            feed.publish(topic, payload),
-                          onPublishError: (error) =>
-                            console.warn(
-                              "soft-feed publish error:",
-                              errorMessage(error),
-                            ),
-                        });
+                        const publisher = yield* Effect.promise(() =>
+                          startPendingSoftFeed({
+                            hubOraclePolicyId: contracts.hubOracle.policyId,
+                            signer: operatorSigner,
+                            relayPeers: nodeConfig.SOFT_FEED_RELAY_PEERS,
+                            replay,
+                            publish: (topic, payload) =>
+                              transport.publish(topic, payload),
+                            readPage: (after) =>
+                              Runtime.runPromise(peerRuntime)(
+                                pendingSoftPage(after),
+                              ),
+                            onError: (context, error) =>
+                              console.warn(context, errorMessage(error)),
+                          }),
+                        );
                         yield* Ref.set(globals.SOFT_FEED_PUBLISHER, publisher);
+                        const parent = yield* Ref.get(
+                          globals.LATEST_LANDED_HEADER_HASH,
+                        );
+                        if (parent) publisher.rebase(parent);
                       }),
                     onStopped: () =>
                       Effect.gen(function* () {
@@ -427,13 +430,6 @@ export const runNode = (
                           yield* Effect.promise(() => publisher.close()).pipe(
                             Effect.catchAll(() => Effect.void),
                           );
-                        }
-                        const relayTransport = softFeedRelayTransport;
-                        softFeedRelayTransport = undefined;
-                        if (relayTransport !== undefined) {
-                          yield* Effect.promise(() =>
-                            relayTransport.close(),
-                          ).pipe(Effect.catchAll(() => Effect.void));
                         }
                       }),
                   },

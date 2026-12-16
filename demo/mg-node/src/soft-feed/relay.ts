@@ -2,6 +2,10 @@ import {
   decodeSoftFeedEnvelope,
   SOFT_FEED_GOSSIP_MAX_INBOUND_BYTES,
   softFeedGossipTopic,
+  softFeedHeadState,
+  softFeedOriginProtocol,
+  SoftFeedReplay,
+  softFeedReplayProtocol,
   verifySoftFeedEnvelope,
 } from "@al-ft/midgard-core/soft-feed";
 import { noise } from "@chainsafe/libp2p-noise";
@@ -15,7 +19,9 @@ import {
 import { identify } from "@libp2p/identify";
 import { tcp } from "@libp2p/tcp";
 import { multiaddr } from "@multiformats/multiaddr";
-import { createLibp2p } from "libp2p";
+import { createLibp2p, type Libp2pOptions } from "libp2p";
+
+import { readSoftFeedPage } from "./replay.js";
 
 export const DEFAULT_RELAY_MESH_D = 16;
 export const DEFAULT_RELAY_MESH_DLO = 8;
@@ -26,6 +32,7 @@ export const DEFAULT_RELAY_MAX_CONNECTIONS = 512;
 export const DEFAULT_RELAY_INBOUND_CONNECTION_THRESHOLD = 64;
 
 export type SoftFeedRelayOptions = Readonly<{
+  privateKey?: Libp2pOptions["privateKey"];
   /** 28-byte lowercase hex hub-oracle policy id binding this relay to one deployment. */
   hubOraclePolicyId: string;
   /** Libp2p listen multiaddrs for upstream sequencer and downstream `mg-node` peers. */
@@ -67,7 +74,7 @@ export type SoftFeedRelay = Readonly<{
 }>;
 
 /**
- * Lightweight, stateless 2-tier GossipSub relay for the Midgard soft-confirmation
+ * Signature-verifying 2-tier GossipSub relay for the Midgard soft-confirmation
  * feed. Decouples active sequencer egress from public `mg-node` fleet size:
  * the sequencer publishes once to `D = 2..4` relays, and each relay validates
  * wire framing, deployment binding, and the Ed25519 signature BEFORE forwarding
@@ -118,6 +125,7 @@ export const startSoftFeedRelay = async (
   );
 
   const node = await createLibp2p({
+    privateKey: options.privateKey,
     addresses: {
       listen: [...options.listenMultiaddrs],
       ...(options.announceMultiaddrs === undefined
@@ -151,6 +159,65 @@ export const startSoftFeedRelay = async (
     },
   });
 
+  const origin = softFeedOriginProtocol(topic);
+  const publishers = new Map<string, typeof node.peerId>();
+  node.addEventListener("peer:identify", ({ detail }) => {
+    if (detail.protocols.includes(origin))
+      publishers.set(detail.peerId.toString(), detail.peerId);
+  });
+  node.addEventListener("peer:disconnect", ({ detail }) => {
+    publishers.delete(detail.toString());
+  });
+
+  // Share a single repair across downstream subscribers. A restarted relay
+  // can fill its cache over the existing outbound sequencer connection.
+  let repair: Promise<void> | undefined;
+  const replay: SoftFeedReplay = new SoftFeedReplay(
+    async (signer, parent, after) => {
+      if (allowedOperators && !allowedOperators.has(signer)) return;
+      if (
+        options.activeOperatorKey &&
+        options.activeOperatorKey()?.trim().toLowerCase() !== signer
+      )
+        return;
+      if (repair) return repair;
+      repair = (async () => {
+        for (const peer of publishers.values()) {
+          let found = false;
+          try {
+            await readSoftFeedPage(
+              node,
+              peer,
+              origin,
+              signer,
+              parent,
+              after,
+              async (wire) => {
+                const envelope = decodeSoftFeedEnvelope(wire);
+                if (
+                  softFeedHeadState(envelope) !== undefined ||
+                  envelope.parentHeaderHash.toString("hex") !== parent ||
+                  verifySoftFeedEnvelope(envelope, normalizedPolicyId) !==
+                    signer
+                )
+                  return false;
+                replay.remember(signer, parent, envelope.seq, wire);
+                found = true;
+                return true;
+              },
+            );
+            if (found) break;
+          } catch {
+            // A different connected sequencer may serve this parent.
+          }
+        }
+      })().finally(() => {
+        repair = undefined;
+      });
+      return repair;
+    },
+  );
+  await node.handle(softFeedReplayProtocol(topic), replay.serve);
   const pubsub = node.services.pubsub as GossipSub;
   let forwardedMessages = 0;
   let rejectedMessages = 0;
@@ -181,6 +248,15 @@ export const startSoftFeedRelay = async (
           return TopicValidatorResult.Ignore;
         }
       }
+      // A head announces a batch cursor. It must never occupy that
+      // batch's replay slot, even when the announcement arrives first.
+      if (softFeedHeadState(envelope) === undefined)
+        replay.remember(
+          signerKeyHash,
+          envelope.parentHeaderHash.toString("hex"),
+          envelope.seq,
+          message.data,
+        );
       forwardedMessages += 1;
       forwardedBytes += message.data.byteLength;
       return TopicValidatorResult.Accept;
@@ -221,6 +297,7 @@ export const startSoftFeedRelay = async (
       pubsub.topicValidators.delete(topic);
       pubsub.unsubscribe(topic);
       await node.stop();
+      replay.close();
     },
   });
 };

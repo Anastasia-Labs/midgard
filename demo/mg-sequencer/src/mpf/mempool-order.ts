@@ -21,12 +21,9 @@ export const establishEffectiveEndTimeFromDecodedMempool = (
   decodedMempoolTxs: readonly {
     readonly entry: Tx.EntryWithTimeStamp;
   }[],
-  processedOnlyEndTime?: Date,
   depositOnlyEndTime?: Date,
 ): Date | undefined =>
-  decodedMempoolTxs.at(-1)?.entry[Tx.Columns.TIMESTAMPTZ] ??
-  processedOnlyEndTime ??
-  depositOnlyEndTime;
+  decodedMempoolTxs.at(-1)?.entry[Tx.Columns.TIMESTAMPTZ] ?? depositOnlyEndTime;
 
 /**
  * Refuses a block candidate whose decoded mempool transactions cannot form a

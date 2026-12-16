@@ -290,7 +290,7 @@ const block = (
         transitionTraceMembers: processed.transitionTraceMembers,
         eventToStepMembers: processed.eventToStepMembers,
         ledgerDelta: processed.ledgerDelta,
-        included: processed.mempoolTxHashes.map(hex),
+        included: processed.processedMempoolTxs.map((tx) => hex(tx.tx_id)),
         rejected: processed.rejectedMempoolTxHashes.map(hex),
         events: [
           processed.includedDepositEntries.length,

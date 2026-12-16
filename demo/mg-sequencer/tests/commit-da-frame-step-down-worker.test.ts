@@ -88,11 +88,6 @@ vi.mock("../src/database/index.js", async () => {
           ),
       ),
     },
-    ProcessedMempoolDB: {
-      ...actual.ProcessedMempoolDB,
-      retrieve: Effect.succeed([]),
-      insertTxs: vi.fn(() => Effect.void),
-    },
     WithdrawalsDB: {
       ...actual.WithdrawalsDB,
       retrievePendingHeaderEntriesUpTo: vi.fn(() => Effect.succeed([])),
@@ -268,7 +263,6 @@ const runWorker = async (
         nativeMpfReplay: undefined,
         nativeMpfHandle: config.nativeMpf?.handle,
         processedMempoolTxs: [...txs],
-        mempoolTxHashes: txs.map((entry) => entry[TxTable.Columns.TX_ID]),
         sizeOfProcessedTxs: txs.length * CANONICAL_TX.length,
       };
     })) as unknown as typeof processMpfs);
@@ -295,15 +289,9 @@ const runWorker = async (
     (notice): notice is CommitDaFrameNotice =>
       (notice as { type?: string }).type === "CommitDaFrameNotice",
   );
-  // The deferred block's L2 transaction count; none when no block was built.
-  const deferredTxCounts =
-    output.type === "SkippedSubmissionOutput" && output.candidate !== undefined
-      ? [output.mempoolTxsCount]
-      : [];
   return {
     output,
     builds,
-    deferredTxCounts,
     owner: seams.owner,
     daFrameNotices,
     sourceWindows,
@@ -328,7 +316,6 @@ describe("commit worker DA frame step-down", () => {
     const run = await runWorker(100, HEAVY_TRANSFER);
     expect(run.output).toMatchObject({ type: "FailureOutput" });
     expect(run.builds).toHaveLength(1);
-    expect(run.deferredTxCounts).toEqual([]);
     expect(run.owner.filter((event) => event.startsWith("fork:"))).toEqual([
       "fork:1",
     ]);
@@ -343,7 +330,8 @@ describe("commit worker DA frame step-down", () => {
     expect(run.owner.filter((event) => event.startsWith("fork"))).toEqual([
       "fork:1",
     ]);
-    expect(run.deferredTxCounts).toEqual([3]);
+    expect(run.output.type).toBe("SkippedSubmissionOutput");
+    expect(run.builds[0]).toHaveLength(3);
     expect(vi.mocked(readCommitTxDeltas).mock.calls).toEqual([
       [seams.candidates],
     ]);

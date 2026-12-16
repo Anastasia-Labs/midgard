@@ -16,8 +16,6 @@ export {
   commitExplicitBlockHeaderProgram,
   type ExplicitBlockHeaderCommitOutput,
   type ExplicitBlockHeaderCommitParams,
-  shouldPreserveCommitMpfRoots,
-  shouldShortCircuitIdleCommitAttempt,
   workerPreIngestionDueWorkOutputFromPlan,
 } from "./commit-block-header.commit-explicit-block-header-program.js";
 export {

@@ -688,8 +688,6 @@ const metricSpecs = {
   mergeDurationCount: ["merge_duration_count"],
   mergeDurationSum: ["merge_duration_sum"],
   blocksInQueue: ["blocks_in_queue"],
-  processedUnsubmittedTxs: ["processed_unsubmitted_txs_count"],
-  processedUnsubmittedTxsSizeBytes: ["processed_unsubmitted_txs_size_bytes"],
   unconfirmedSubmittedBlockPending: ["unconfirmed_submitted_block_pending"],
   unconfirmedSubmittedBlockAgeMs: ["unconfirmed_submitted_block_age_ms"],
 };

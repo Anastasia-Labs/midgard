@@ -28,10 +28,27 @@ describe("merge prefix sizing", () => {
           : Effect.succeed(String(count));
       }),
     );
-    expect(result).toEqual({ built: "148", count: 148 });
+    expect(result).toEqual({ built: "148", count: 148, limit: "ledger" });
     expect(attempts[0]).toBe(200);
     expect(new Set(attempts).size).toBe(attempts.length);
     expect(attempts.length).toBeLessThanOrEqual(9);
+  });
+  it("names the limit that refused the next longer prefix", async () => {
+    const outOfFunds = new StateQueueError({
+      message: "Your wallet does not have enough funds to cover the outputs",
+      cause: undefined,
+    });
+    // Both runs fit 15. Only a ledger refusal should lower future builds.
+    for (const cause of [outOfFunds, overBudget]) {
+      const fit = await Effect.runPromise(
+        fitQueuePrefix(20, (count) =>
+          count <= 15
+            ? Effect.succeed(count)
+            : Effect.fail(count > 17 ? outOfFunds : cause),
+        ),
+      );
+      expect(fit.limit).toBe(cause === outOfFunds ? "funds" : "ledger");
+    }
   });
   it("surfaces an unrelated completion failure without rebuilding smaller batches", async () => {
     const failure = new StateQueueError({

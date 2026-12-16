@@ -274,18 +274,22 @@ export const pollTxStatus = async (
 
   for (;;) {
     throwIfPollingAborted(options.signal);
-    lastStatus = assertTxStatusMatches(
-      normalizedTxId,
-      await provider.getTxStatus(normalizedTxId),
-    );
-    if (targets.has(lastStatus.kind)) {
-      return lastStatus;
+    try {
+      lastStatus = assertTxStatusMatches(
+        normalizedTxId,
+        await provider.getTxStatus(normalizedTxId),
+      );
+      if (targets.has(lastStatus.kind)) return lastStatus;
+    } catch (error) {
+      // A landing can briefly make the soft head unavailable. Keep polling
+      // the same ID under the original deadline, without resubmitting.
+      if (!(error instanceof ProviderError && error.retryable)) throw error;
     }
     if (Date.now() >= deadline) {
       throw new ProviderError({
         endpoint: "/tx-status",
         message: "Timed out waiting for transaction status",
-        detail: `tx_id=${normalizedTxId} last_status=${lastStatus.kind}`,
+        detail: `tx_id=${normalizedTxId} last_status=${lastStatus?.kind ?? "unavailable"}`,
         retryable: true,
       });
     }

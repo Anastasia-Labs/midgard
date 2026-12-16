@@ -13,10 +13,7 @@ import { verifyAdditiveCommitDaFrame } from "./commit-block-header.verify-additi
 import type { CommitContinuation } from "./commit-block-header/submission.tx-backed-input.js";
 import { selectAdditiveCommitFrame } from "./utils/commit-block-planner.additive-frame.js";
 import type { CommitBatchBudgetLimits } from "./utils/commit-block-planner.commit-scheduler-evidence-key.js";
-import {
-  buildCommitTxCandidateSelection,
-  planCommitBatchBudgets,
-} from "./utils/commit-block-planner.select-commit-tx-candidates.js";
+import { planCommitBatchBudgets } from "./utils/commit-block-planner.select-commit-tx-candidates.js";
 import { L2_EVENT_TRACE_BYTES } from "./utils/commit-da-material.encoding.js";
 import { HISTORY_COMMIT_LANDING_MARGIN_MS } from "./utils/commit-end-time.js";
 
@@ -33,6 +30,8 @@ export const planCommitContinuations = (input: {
   readonly pageLimit: number;
   readonly upTo: Date;
   readonly time: Date;
+  /** Most blocks the commit may hold, this build's first block included. */
+  readonly maxBlocks?: number;
   readonly limits: CommitBatchBudgetLimits;
   readonly daFrameLimitBytes: number;
   readonly seal: CommitContinuation["seal"];
@@ -68,14 +67,9 @@ export const planCommitContinuations = (input: {
         cursor = page.nextCursor;
       }
       if (candidates.length === 0) return undefined;
-      const {
-        candidateSelection: { candidateTxs },
-      } = planCommitBatchBudgets({
+      const { candidateTxs } = planCommitBatchBudgets({
         streamed,
-        candidateSelection: buildCommitTxCandidateSelection(
-          candidates,
-          "mempool",
-        ),
+        candidateTxs: candidates,
         limits,
       });
       if (candidateTxs.length === 0) return undefined;
@@ -100,7 +94,10 @@ export const planCommitContinuations = (input: {
         additivePlan.rescue !== undefined
       )
         return undefined;
-      const selected = candidateTxs.slice(0, additivePlan.candidateCount);
+      const selected =
+        additivePlan.candidateCount === candidateTxs.length
+          ? candidateTxs
+          : candidateTxs.slice(0, additivePlan.candidateCount);
       return {
         selected,
         additivePlan,
@@ -112,7 +109,7 @@ export const planCommitContinuations = (input: {
 
   // One read in flight, owned by this build. Only a contiguous prefix
   // leaves the current cursor valid. No DA or ledger work starts here.
-  let remaining = MAX_COMMIT_BLOCKS - 1;
+  let remaining = (input.maxBlocks ?? MAX_COMMIT_BLOCKS) - 1;
   let next: ReturnType<typeof readNext> | undefined;
   const onMempoolPrefix = (rows: readonly EntryWithTimeStamp[]) =>
     Effect.gen(function* () {

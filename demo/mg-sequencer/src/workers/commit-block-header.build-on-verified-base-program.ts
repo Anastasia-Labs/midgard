@@ -5,12 +5,7 @@ import { Effect, Option } from "effect";
 
 import { resolveMaxDaEnvelopeBytes } from "../da/da-backend.js";
 import { daBlockStream, daSealClient } from "../da/da-thread.seal-client.js";
-import {
-  MempoolDB,
-  MpfEngineStateDB,
-  ProcessedMempoolDB,
-} from "../database/index.js";
-import { Columns as TxColumns } from "../database/utils/tx.js";
+import { MempoolDB, MpfEngineStateDB } from "../database/index.js";
 import { unixTimeToSlotForConfig } from "../lucid-time.js";
 import { readCommitTxDeltas } from "../mpf/commit-tx-deltas.js";
 import { configureMpfScratch, processMpfs } from "../mpf/index.js";
@@ -33,7 +28,6 @@ import { NativeMpfWorkerPortClient } from "../services/mpf-native-owner/client.j
 import { workerLedger } from "../services/mpf-native-owner/worker-ledger.js";
 import {
   type NotifyCommitWorkerParent,
-  shouldShortCircuitIdleCommitAttempt,
   workerPreIngestionDueWorkOutputFromPlan,
 } from "./commit-block-header.commit-explicit-block-header-program.js";
 import { planCommitContinuations } from "./commit-block-header.continuations.js";
@@ -51,7 +45,6 @@ import { resolveCommitBase } from "./commit-block-header.resolve-commit-base.js"
 import { verifyAdditiveCommitDaFrame } from "./commit-block-header.verify-additive-da.js";
 import type { CommitEviction } from "./commit-block-header/commit-da-oversize-eviction.js";
 import { getLatestBlockDatumEndTime } from "./commit-block-header/state-queue.js";
-import { deferProcessedCommitPayloadUntilConfirmation } from "./commit-block-header/submission.defer-processed-commit-payload.js";
 import { submitDepositOnlyCommit } from "./commit-block-header/submission.submit-deposit-only-commit.js";
 import { submitTxBackedCommit } from "./commit-block-header/submission.submit-tx-backed-commit.js";
 import { COMMIT_PLANNING_STARTED_NOTICE } from "./commit-planning-notice.js";
@@ -75,12 +68,10 @@ import { establishEndTimeFromTxRequests } from "./utils/commit-block-planner.pla
 import {
   planSchedulerAwareCommitSelection,
   schedulerAwareCommitWindowBudgets,
-  shouldSkipIdleCommitBehindUnmergedTail,
 } from "./utils/commit-block-planner.plan-scheduler-aware-commit-selection.js";
 import {
-  buildCommitTxCandidateSelection,
+  commitPageLimit,
   planCommitBatchBudgets,
-  selectCommitTxCandidates,
 } from "./utils/commit-block-planner.select-commit-tx-candidates.js";
 import {
   COMMIT_MINIMUM_FUTURE_BUFFER_MS,
@@ -159,26 +150,15 @@ export const buildOnVerifiedCommitBaseProgram = (
     yield* Effect.logInfo(
       `pipeline_trace phase=commit_worker_started at_ms=${workerStartedAtMs.toString()}`,
     );
-    const processedPendingTxs = yield* ProcessedMempoolDB.retrieve;
-    const mempoolPageLimit = Math.min(
-      nodeConfig.MEMPOOL_RETRIEVE_PAGE_SIZE,
-      nodeConfig.COMMIT_MAX_L2_TX_COUNT,
-    );
-    const page =
-      processedPendingTxs.length > 0 || mempoolPageLimit <= 0
-        ? undefined
-        : yield* MempoolDB.retrievePage({
-            limit: mempoolPageLimit,
-            upTo: new Date(workerStartedAtMs),
-          });
-    const mempoolTxs = page?.entries ?? [];
+    const mempoolPageLimit = commitPageLimit(nodeConfig);
+    const page = yield* MempoolDB.retrievePage({
+      limit: mempoolPageLimit,
+      upTo: new Date(workerStartedAtMs),
+    });
+    const mempoolTxs = page.entries;
     const currentBlockStartTime = new Date(
       workerInput.data.currentBlockStartTimeMs,
     );
-    const rawCandidateSelection = selectCommitTxCandidates({
-      mempoolTxs,
-      processedMempoolTxs: processedPendingTxs,
-    });
     const availableConfirmedBlock = workerInput.data.availableConfirmedBlock;
     const canBuildOnConfirmedBlock = availableConfirmedBlock !== "";
     let latestBlockForSchedulerPlanning: SDK.StateQueueUTxO | undefined;
@@ -274,9 +254,8 @@ export const buildOnVerifiedCommitBaseProgram = (
       }
       if (currentSchedulerWindow !== undefined) {
         const latestEndTimeMs = Number(latestEndTimeMsForSchedulerPlanning);
-        const txBackedCandidateEndTime = establishEndTimeFromTxRequests(
-          rawCandidateSelection.candidateTxs,
-        );
+        const txBackedCandidateEndTime =
+          establishEndTimeFromTxRequests(mempoolTxs);
         const candidateEndTimeMs = Option.isSome(txBackedCandidateEndTime)
           ? txBackedCandidateEndTime.value.getTime()
           : userEventOnlyEndTime.getTime();
@@ -305,7 +284,7 @@ export const buildOnVerifiedCommitBaseProgram = (
       }
     }
     const schedulerAwareCommitSelection = planSchedulerAwareCommitSelection({
-      candidateSelection: rawCandidateSelection,
+      candidateTxs: mempoolTxs,
       userEventOnlyEndTime,
       currentSchedulerWindow,
       currentBlockStartTimeMs: currentBlockStartTime.getTime(),
@@ -346,7 +325,7 @@ export const buildOnVerifiedCommitBaseProgram = (
     };
     const budgetedCommitSelection = planCommitBatchBudgets({
       streamed,
-      candidateSelection: schedulerAwareCommitSelection.candidateSelection,
+      candidateTxs: schedulerAwareCommitSelection.candidateTxs,
       limits,
     });
     const batchSelectedAtMs = Date.now();
@@ -358,7 +337,7 @@ export const buildOnVerifiedCommitBaseProgram = (
         `🔹 Commit batch planner selected tx_count=${budgetedCommitSelection.plan.selectedTxCount.toString()}, tx_bytes=${budgetedCommitSelection.plan.selectedTxBytes.toString()}, estimated_da_payload_bytes=${budgetedCommitSelection.plan.estimatedDaPayloadBytes.toString()}, stop_reason=${budgetedCommitSelection.plan.stopReason}, pruned_tx_count=${budgetedCommitSelection.prunedTxCount.toString()}.`,
       );
     }
-    let candidateSelection = budgetedCommitSelection.candidateSelection;
+    let candidateTxs = budgetedCommitSelection.candidateTxs;
     yield* Effect.logInfo(
       `pipeline_trace phase=batch_selected at_ms=${batchSelectedAtMs.toString()} elapsed_ms=${Math.max(0, batchSelectedAtMs - workerStartedAtMs).toString()} selected_tx_count=${budgetedCommitSelection.plan.selectedTxCount.toString()} selected_tx_bytes=${budgetedCommitSelection.plan.selectedTxBytes.toString()} stop_reason=${budgetedCommitSelection.plan.stopReason}`,
     );
@@ -394,37 +373,12 @@ export const buildOnVerifiedCommitBaseProgram = (
     const blockTimeMs = eventPlan.blockTimeMs;
     const blockEndTimeCapMs = eventPlan.clockFit.maximumEndTimeMs;
     let fixedHistoryEndTime = new Date(eventPlan.window.endTimeMs);
-    if (eventPlan.window.mode === "catch_up")
-      candidateSelection = buildCommitTxCandidateSelection(
-        [],
-        candidateSelection.sourceTable,
-      );
-    const pendingUserEventCounts = eventPlan.window.counts;
-    const pendingUserEventCount =
-      pendingUserEventCounts.deposits +
-      pendingUserEventCounts.forcedTransactions +
-      pendingUserEventCounts.withdrawals;
+    if (eventPlan.window.mode === "catch_up") candidateTxs = [];
+    const { deposits, forcedTransactions, withdrawals } =
+      eventPlan.window.counts;
     if (
-      shouldSkipIdleCommitBehindUnmergedTail({
-        stateQueueHasUnmergedTail:
-          workerInput.data.stateQueueHasUnmergedTail ?? false,
-        mempoolTxCount: mempoolTxs.length,
-        processedTxCount: processedPendingTxs.length,
-        pendingUserEventCount,
-      })
-    ) {
-      yield* Effect.logInfo(
-        "🔹 State queue has an unmerged tail and no pending tx/user-event work; waiting for merge before the next commit attempt.",
-      );
-      return yield* nothingToCommitWithNoWork(notifyParent);
-    }
-
-    if (
-      shouldShortCircuitIdleCommitAttempt({
-        candidateTxCount: candidateSelection.candidateTxs.length,
-        processedPendingTxCount: processedPendingTxs.length,
-        pendingUserEventCount,
-      })
+      candidateTxs.length === 0 &&
+      deposits + forcedTransactions + withdrawals === 0
     ) {
       yield* Effect.logInfo(
         "🔹 No pending tx/user-event work for block commitment; skipping commit base hydration.",
@@ -471,7 +425,7 @@ export const buildOnVerifiedCommitBaseProgram = (
     const additivePlan = yield* planAdditiveCommitDa({
       streamed,
       window: eventPlan.window,
-      candidates: candidateSelection.candidateTxs,
+      candidates: candidateTxs,
       maxInnerBytes: daFrameInnerLimit,
     });
     if (additivePlan.kind === "frame_hold") {
@@ -507,16 +461,13 @@ export const buildOnVerifiedCommitBaseProgram = (
       plan: additivePlan,
     });
     fixedHistoryEndTime = new Date(additivePlan.window.endTimeMs);
-    if (additivePlan.candidateCount < candidateSelection.candidateTxs.length) {
-      candidateSelection = buildCommitTxCandidateSelection(
-        candidateSelection.candidateTxs.slice(0, additivePlan.candidateCount),
-        candidateSelection.sourceTable,
-      );
+    if (additivePlan.candidateCount < candidateTxs.length) {
+      candidateTxs = candidateTxs.slice(0, additivePlan.candidateCount);
     }
     // Exactly one native build. No failed frame can restart a descending replay
     // against this fixed commit clock; an underestimate is a visible bound defect.
     const mpfProcessingStartedAtMs = Date.now();
-    const txDeltas = yield* readCommitTxDeltas(candidateSelection.candidateTxs);
+    const txDeltas = yield* readCommitTxDeltas(candidateTxs);
     const config = {
       maxLedgerOps: nodeConfig.COMMIT_MAX_LEDGER_OP_COUNT,
       maxTransitionSteps: nodeConfig.COMMIT_MAX_TRANSITION_STEP_COUNT,
@@ -543,15 +494,12 @@ export const buildOnVerifiedCommitBaseProgram = (
       nativeMpf: nativeMpfContext,
     } satisfies Omit<ProcessMpfsConfig, "txDeltas">;
     const pages =
-      !canBuildOnConfirmedBlock ||
-      page === undefined ||
-      fixedHistoryEndTime.getTime() !== blockTimeMs
+      !canBuildOnConfirmedBlock || fixedHistoryEndTime.getTime() !== blockTimeMs
         ? undefined
         : planCommitContinuations({
             scope: yield* Effect.scope,
             stream,
-            candidates:
-              schedulerAwareCommitSelection.candidateSelection.candidateTxs,
+            candidates: schedulerAwareCommitSelection.candidateTxs,
             cursor:
               schedulerAwareCommitSelection.prunedTxCount === 0
                 ? page.nextCursor
@@ -559,13 +507,14 @@ export const buildOnVerifiedCommitBaseProgram = (
             pageLimit: mempoolPageLimit,
             upTo: new Date(workerStartedAtMs),
             time: fixedHistoryEndTime,
+            maxBlocks: workerInput.data.maxCommitBlocks,
             limits,
             daFrameLimitBytes,
             seal,
             notifyParent,
             config,
           });
-    const processed = yield* processMpfs(candidateSelection.candidateTxs, {
+    const processed = yield* processMpfs(candidateTxs, {
       ...config,
       stream,
       normalDaBudget: additivePlan.normalBudget,
@@ -575,10 +524,6 @@ export const buildOnVerifiedCommitBaseProgram = (
       currentBlockStartTime: canBuildOnConfirmedBlock
         ? currentBlockStartTime
         : undefined,
-      processedOnlyEndTime:
-        candidateSelection.sourceTable === ProcessedMempoolDB.tableName
-          ? candidateSelection.candidateTxs[0]?.[TxColumns.TIMESTAMPTZ]
-          : undefined,
       depositVisibilityBarrierTime: canBuildOnConfirmedBlock
         ? depositIngestionBarrierTime
         : undefined,
@@ -627,20 +572,7 @@ export const buildOnVerifiedCommitBaseProgram = (
     } = processed;
 
     const processedMempoolTxs = processed.processedMempoolTxs;
-    const mempoolTxHashes = processed.mempoolTxHashes;
     const sizeOfProcessedTxs = processed.sizeOfProcessedTxs;
-    const mempoolTxSourceTable =
-      candidateSelection.sourceTable === "processed_mempool"
-        ? ProcessedMempoolDB.tableName
-        : candidateSelection.sourceTable === "mempool"
-          ? MempoolDB.tableName
-          : "none";
-    if (candidateSelection.sourceTable === "processed_mempool") {
-      yield* Effect.logWarning(
-        `🔹 Prioritizing ${processedPendingTxs.length.toString()} deferred processed tx(s) before newer mempool tx(s).`,
-      );
-    }
-
     if (processed.rejectedMempoolTxHashes.length > 0) {
       yield* Effect.logWarning(
         `Rejected ${processed.rejectedMempoolTxHashes.length} malformed tx(s) during commitment preprocessing.`,
@@ -666,15 +598,8 @@ export const buildOnVerifiedCommitBaseProgram = (
     const submissionContracts = yield* MidgardContracts;
     const submissionLucid = yield* acquireCommitLucidOnce;
     if (availableConfirmedBlock === "") {
-      // Confirmation is pending; preserve this validated ordinary payload
-      // for the next attempt.
       const candidate = {
-        endTimeMs: (
-          fixedHistoryEndTime ??
-          (Option.isSome(optEndTime)
-            ? optEndTime.value
-            : effectiveUserEventOnlyEndTime)
-        ).getTime(),
+        endTimeMs: fixedHistoryEndTime.getTime(),
         roots: {
           utxos: utxoRoot,
           transactions: txRoot,
@@ -682,27 +607,10 @@ export const buildOnVerifiedCommitBaseProgram = (
           eventToStep: eventToStepRoot,
         } satisfies CommitCandidateRoots,
       };
-      if (mempoolTxSourceTable === ProcessedMempoolDB.tableName) {
-        yield* Effect.logInfo(
-          "🔹 No confirmed block available and selected tx payload is already durable in ProcessedMempoolDB; preserving it for the next commit attempt.",
-        );
-        return {
-          type: "SkippedSubmissionOutput",
-          mempoolTxsCount: 0,
-          sizeOfProcessedTxs: 0,
-          candidate,
-        } satisfies WorkerOutput;
-      }
-      const deferred = yield* deferProcessedCommitPayloadUntilConfirmation({
-        processedMempoolTxs,
-        mempoolTxHashes,
-        sizeOfProcessedTxs,
-      });
-      const output: WorkerOutput =
-        deferred.type === "SkippedSubmissionOutput"
-          ? { ...deferred, candidate }
-          : deferred;
-      return output;
+      return {
+        type: "SkippedSubmissionOutput",
+        candidate,
+      } satisfies WorkerOutput;
     } else {
       yield* Effect.logInfo(
         "🔹 Previous submitted block is now confirmed, deserializing...",
@@ -750,8 +658,6 @@ export const buildOnVerifiedCommitBaseProgram = (
               pages === undefined ? [] : yield* pages.build(processed),
             ...commonCommitInput,
             processedMempoolTxs,
-            mempoolTxHashes,
-            mempoolTxSourceTable,
             sizeOfProcessedTxs,
           });
       const output = yield* submission.pipe(

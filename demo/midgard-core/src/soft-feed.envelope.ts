@@ -149,6 +149,23 @@ export const signPreEncodedSoftFeedBatch = (
   encodedPayload: SoftFeedEncodedPayload,
   signer: SoftFeedSigner,
 ): SoftFeedEncodedBatch => {
+  const wire = signSoftFeedWire(header, encodedPayload, signer);
+  return {
+    wire,
+    contentEncoding: encodedPayload.contentEncoding,
+    uncompressedBytes: encodedPayload.uncompressedBytes,
+    wireBytes: wire.length,
+  };
+};
+
+export const signSoftFeedWire = (
+  header: SoftFeedHeaderSignInput,
+  encodedPayload: Pick<
+    SoftFeedEncodedPayload,
+    "contentEncoding" | "txsPayloadBytes"
+  >,
+  signer: SoftFeedSigner,
+): Buffer => {
   const operatorVkey = parseSignerVkey(signer);
   const fullHeader: BatchSigningHeader = {
     hubOraclePolicyId: requireLength(
@@ -173,7 +190,7 @@ export const signPreEncodedSoftFeedBatch = (
       encodedPayload.txsPayloadBytes,
     ),
   );
-  const wire = encodeCborArrayRaw([
+  return encodeCborArrayRaw([
     encodeCbor(SOFT_FEED_SCHEMA_VERSION_V2),
     encodeCbor(fullHeader.hubOraclePolicyId),
     encodeCbor(fullHeader.parentHeaderHash),
@@ -184,12 +201,6 @@ export const signPreEncodedSoftFeedBatch = (
     encodeCbor(encodedPayload.contentEncoding),
     encodeCbor(encodedPayload.txsPayloadBytes),
   ]);
-  return {
-    wire,
-    contentEncoding: encodedPayload.contentEncoding,
-    uncompressedBytes: encodedPayload.uncompressedBytes,
-    wireBytes: wire.length,
-  };
 };
 
 /**

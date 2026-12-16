@@ -1,7 +1,8 @@
 import {
   SOFT_FEED_GOSSIP_MAX_INBOUND_BYTES,
   softFeedGossipTopic,
-  verifyAndDecodeSoftFeedBatch,
+  softFeedReplayProtocol,
+  verifyAndDecodeSoftFeedMessage,
 } from "@al-ft/midgard-core/soft-feed";
 import { noise } from "@chainsafe/libp2p-noise";
 import { yamux } from "@chainsafe/libp2p-yamux";
@@ -12,6 +13,7 @@ import { multiaddr } from "@multiformats/multiaddr";
 import { createLibp2p, type Libp2p } from "libp2p";
 
 import type { MgNodeSoftOverlay } from "./overlay.js";
+import { readSoftFeedPage } from "./replay.js";
 
 export const DEFAULT_MAX_QUEUED_SOFT_MESSAGES = 512;
 export const DEFAULT_ACTIVE_OPERATOR_CACHE_TTL_MS = 10_000;
@@ -219,87 +221,169 @@ export const startMgNodeSoftFeedSubscriber = async (
     }
   };
 
+  let closed = false;
+  const apply = async (raw: Uint8Array, replay: boolean): Promise<boolean> => {
+    const op = resolveActiveOperatorKey();
+    const activeOperatorKey = op instanceof Promise ? await op : op;
+    const landedTipHeaderHash = options.landedTipHeaderHash();
+    if (activeOperatorKey === undefined || landedTipHeaderHash === undefined) {
+      recordDrop(
+        activeOperatorKey === undefined
+          ? "not_active_operator"
+          : "parent_header_mismatch",
+      );
+      return false;
+    }
+    const decoded = await verifyAndDecodeSoftFeedMessage(raw, {
+      expectedHubOraclePolicyId: options.hubOraclePolicyId,
+      expectedActiveOperatorKey: activeOperatorKey,
+      expectedParentHeaderHash: landedTipHeaderHash,
+    });
+    if (!decoded.ok) {
+      recordDrop(decoded.reason);
+      return false;
+    }
+    if (closed) return false;
+    const currentParent = options.landedTipHeaderHash();
+    const currentOperator =
+      options.activeOperatorKeySync === undefined
+        ? cachedOperatorKey
+        : options.activeOperatorKeySync()?.toLowerCase();
+    if ("head" in decoded) {
+      if (
+        replay ||
+        currentParent !== landedTipHeaderHash ||
+        currentOperator !== decoded.signerKeyHash
+      )
+        return false;
+      const { seq, publishedAtMs } = decoded.envelope;
+      options.overlay.observeHead(
+        currentParent,
+        currentOperator,
+        seq,
+        publishedAtMs,
+        decoded.head,
+      );
+      if (decoded.head === "live" && seq > options.overlay.sequence) catchUp();
+      return true;
+    }
+    totalUncompressedBytes += decoded.uncompressedBytes;
+    // Gossip and replay may overlap. The overlay remains the single writer,
+    // rechecking the current parent and signer after asynchronous decompression.
+    if (replay && decoded.batch.seq <= options.overlay.sequence) return true;
+    const applied = options.overlay.applyVerifiedBatch(decoded, {
+      hubOraclePolicyId: options.hubOraclePolicyId,
+      landedTipHeaderHash: currentParent,
+      activeOperatorKey: currentOperator,
+    });
+    if (!applied.accepted) {
+      recordDrop(applied.reason, false);
+      if (!replay && applied.reason === "sequence_gap") catchUp();
+      return false;
+    }
+    appliedMessages++;
+    lastLagMs = Math.max(0, nowMs() - Number(decoded.batch.publishedAtMs));
+    return true;
+  };
+
+  const peers = new Set(options.peers);
+  let recovering: Promise<void> | undefined;
+  const recover = async () => {
+    const signer = await resolveActiveOperatorKey();
+    const parent = options.landedTipHeaderHash();
+    if (parent === undefined || signer === undefined) return;
+    for (const address of peers) {
+      try {
+        let more = true;
+        while (!closed && more && parent === options.landedTipHeaderHash()) {
+          const after = options.overlay.sequence;
+          more = await readSoftFeedPage(
+            node,
+            multiaddr(address),
+            softFeedReplayProtocol(topic),
+            signer,
+            parent,
+            after,
+            async (wire) => {
+              if (closed || parent !== options.landedTipHeaderHash())
+                return false;
+              totalWireBytes += wire.length;
+              return apply(wire, true);
+            },
+          );
+          if (options.overlay.sequence <= after) break;
+        }
+      } catch {
+        // Another configured peer may hold the missing prefix.
+      }
+    }
+  };
+  function catchUp() {
+    if (closed || recovering || peers.size === 0) return;
+    recovering = recover().finally(() => {
+      recovering = undefined;
+    });
+  }
+
   const onMessage = (
     event: CustomEvent<{ topic: string; data: Uint8Array }>,
   ) => {
     if (event.detail.topic !== topic) return;
-    receivedMessages += 1;
+    receivedMessages++;
     const raw = event.detail.data;
     totalWireBytes += raw.byteLength;
     if (queuedCount >= maxQueuedMessages) {
+      options.overlay.disconnect();
       recordDrop("queue_full");
       return;
     }
-    queuedCount += 1;
+    queuedCount++;
     applyChain = applyChain.then(async () => {
       try {
-        const opMaybePromise = resolveActiveOperatorKey();
-        const activeOperatorKey =
-          opMaybePromise instanceof Promise
-            ? await opMaybePromise
-            : opMaybePromise;
-        const landedTipHeaderHash = options.landedTipHeaderHash();
-        // Fail closed before verifying/decompressing untrusted payloads when
-        // pre-sync state has not yet learned the active operator or landed tip.
-        if (activeOperatorKey === undefined) {
-          recordDrop("not_active_operator");
-          return;
-        }
-        if (landedTipHeaderHash === undefined) {
-          recordDrop("parent_header_mismatch");
-          return;
-        }
-        // Pre-decompression verification: bad signatures, wrong deployments,
-        // wrong operators, or mismatched parents are rejected before zstd runs.
-        const decoded = await verifyAndDecodeSoftFeedBatch(raw, {
-          expectedHubOraclePolicyId: options.hubOraclePolicyId,
-          expectedActiveOperatorKey: activeOperatorKey,
-          expectedParentHeaderHash: landedTipHeaderHash,
-        });
-        if (!decoded.ok) {
-          recordDrop(decoded.reason);
-          return;
-        }
-        totalUncompressedBytes += decoded.uncompressedBytes;
-        const applied = options.overlay.applyVerifiedBatch(decoded, {
-          hubOraclePolicyId: options.hubOraclePolicyId,
-          // Rollback and operator rotation can run while zstd is in flight.
-          // Let the overlay apply its existing checks to the current view.
-          landedTipHeaderHash: options.landedTipHeaderHash(),
-          activeOperatorKey:
-            options.activeOperatorKeySync === undefined
-              ? cachedOperatorKey
-              : options.activeOperatorKeySync(),
-        });
-        if (applied.accepted) {
-          appliedMessages += 1;
-          lastLagMs = Math.max(
-            0,
-            nowMs() - Number(decoded.batch.publishedAtMs),
-          );
-        } else {
-          // Overlay already incremented its own rejection/drop counters.
-          recordDrop(applied.reason, false);
-        }
+        await apply(raw, false);
       } catch {
         recordDrop("subscriber_error");
       } finally {
-        queuedCount -= 1;
+        queuedCount--;
       }
     });
   };
 
+  const onDisconnect = (event: CustomEvent<Libp2p["peerId"]>) => {
+    if (
+      !pubsub
+        .getSubscribers?.(topic)
+        .some((peer) => String(peer) !== event.detail.toString())
+    )
+      options.overlay.disconnect();
+  };
+  node.addEventListener("peer:disconnect", onDisconnect);
   pubsub.addEventListener("message", onMessage);
   pubsub.subscribe(topic);
-
   if (ownsNode) await node.start();
-  for (const peer of options.peers) {
-    try {
-      await node.dial(multiaddr(peer));
-    } catch {
-      // Peer may still be starting; GossipSub reconnects or caller can redial.
-    }
-  }
+  const connect = async () => {
+    const connected = new Set(
+      node.getConnections().map((c) => c.remotePeer.toString()),
+    );
+    await Promise.all(
+      [...peers].map(async (address) => {
+        try {
+          const addr = multiaddr(address);
+          const id = addr.getComponents().find((c) => c.name === "p2p")?.value;
+          if (!closed && (!id || !connected.has(id)))
+            await node.dial(addr, { signal: AbortSignal.timeout(4_000) });
+        } catch {
+          // Redial on the next idle check, including a peer absent at startup.
+        }
+      }),
+    );
+    if (!options.overlay.ready) catchUp();
+  };
+  await connect();
+  const reconnect = setInterval(() => {
+    void connect();
+  }, 5_000);
+  reconnect.unref();
 
   return Object.freeze({
     topic,
@@ -321,6 +405,8 @@ export const startMgNodeSoftFeedSubscriber = async (
     },
     async dial(peerMultiaddr: string): Promise<void> {
       await node.dial(multiaddr(peerMultiaddr));
+      peers.add(peerMultiaddr);
+      catchUp();
     },
     stats(): SoftFeedSubscriberStats {
       const reasons: Record<string, number> = {};
@@ -341,9 +427,14 @@ export const startMgNodeSoftFeedSubscriber = async (
       };
     },
     close: async () => {
+      closed = true;
+      clearInterval(reconnect);
+      node.removeEventListener("peer:disconnect", onDisconnect);
+      options.overlay.disconnect();
       pubsub.removeEventListener("message", onMessage);
       pubsub.unsubscribe(topic);
       await applyChain.catch(() => undefined);
+      await recovering;
       if (ownsNode) await node.stop();
     },
   });

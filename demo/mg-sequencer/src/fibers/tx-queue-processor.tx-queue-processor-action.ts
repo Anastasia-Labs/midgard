@@ -329,24 +329,7 @@ export const txQueueProcessorAction: Effect.Effect<
                 accepted.map(({ pending }) => pending),
                 "accepted",
               );
-              const softFeed = yield* Ref.get(globals.SOFT_FEED_PUBLISHER);
-              const landedHeaderHash = yield* Ref.get(
-                globals.LATEST_LANDED_HEADER_HASH,
-              );
-              if (softFeed !== undefined && landedHeaderHash !== undefined) {
-                softFeed.enqueueBatch(
-                  landedHeaderHash,
-                  accepted.map(({ tx }) => ({
-                    txId: tx.txId,
-                    txCbor: tx.txCbor,
-                    spentOutRefs: tx.spent,
-                    producedOutputs: tx.produced.map((entry) => ({
-                      outRef: entry.outref,
-                      outputCbor: entry.output,
-                    })),
-                  })),
-                );
-              }
+              (yield* Ref.get(globals.SOFT_FEED_PUBLISHER))?.accepted(accepted);
               // The delta query only selects native rows. Peer rows still
               // participate in inventory repair on every L1 advance.
               if (

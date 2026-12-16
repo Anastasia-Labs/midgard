@@ -1,6 +1,7 @@
 import { encodeMidgardTxOutput } from "@al-ft/midgard-core/codec";
 import {
   signAndEncodeSoftFeedBatch,
+  SOFT_FEED_SEQUENCE_RANGE,
   SoftFeedContentEncoding,
   type SoftFeedTxDelta,
   verifyAndDecodeSoftFeedBatch,
@@ -62,11 +63,11 @@ describe("mg-node soft-feed partial prefix rebase, memory budget, and conflict c
     const prefixTxIds: string[] = [];
     const prefixSpent: string[] = [];
     const prefixProduced = new Set<string>();
-    let crossBoundaryOutRefHex = "";
-    let prefixLiveOutRefHex = "";
-    let suffixTxIdHex = "";
-    let suffixOutRefHex = "";
-    let prevChainedOutRef: Buffer | undefined;
+    const lastLanded = makeTxId(PREFIX_TXS - 1).toString("hex");
+    const crossBoundaryOutRef = makeOutRef(lastLanded, 0);
+    const prefixLiveOutRef = makeOutRef(lastLanded, 1);
+    const suffixTxId = makeTxId(PREFIX_TXS);
+    const suffixOutRef = makeOutRef(suffixTxId.toString("hex"), 0);
 
     const txs: SoftFeedTxDelta[] = [];
     for (let idx = 0; idx < TOTAL_TXS; idx += 1) {
@@ -75,26 +76,17 @@ describe("mg-node soft-feed partial prefix rebase, memory budget, and conflict c
       const txCbor = Buffer.from(baseTxCbor);
       txCbor.writeUInt32BE(idx, 16);
       const spentRef =
-        idx === PREFIX_TXS && prevChainedOutRef !== undefined
-          ? prevChainedOutRef
+        idx === PREFIX_TXS
+          ? crossBoundaryOutRef
           : makeOutRef(makeTxId(1_000 + idx).toString("hex"), 0);
       const outRef0 = makeOutRef(txIdHex, 0);
       const outRef1 = makeOutRef(txIdHex, 1);
 
-      if (idx === PREFIX_TXS - 1) {
-        prevChainedOutRef = outRef0;
-        crossBoundaryOutRefHex = outRef0.toString("hex");
-        prefixLiveOutRefHex = outRef1.toString("hex");
-      }
       if (idx < PREFIX_TXS) {
         prefixTxIds.push(txIdHex);
         prefixSpent.push(spentRef.toString("hex"));
         prefixProduced.add(outRef0.toString("hex"));
         prefixProduced.add(outRef1.toString("hex"));
-      }
-      if (idx === PREFIX_TXS) {
-        suffixTxIdHex = txIdHex;
-        suffixOutRefHex = outRef0.toString("hex");
       }
       txs.push({
         txId,
@@ -130,8 +122,8 @@ describe("mg-node soft-feed partial prefix rebase, memory budget, and conflict c
 
     expect(overlay.stats().overlayTxs).toBe(TOTAL_TXS);
     expect(overlay.stats().overlayOutputs).toBe(TOTAL_TXS * 2 - 1);
-    expect(overlay.getProduced(crossBoundaryOutRefHex)).toBeUndefined();
-    expect(overlay.isSpent(crossBoundaryOutRefHex)).toBe(false);
+    expect(overlay.getProduced(crossBoundaryOutRef)).toBeUndefined();
+    expect(overlay.isSpent(crossBoundaryOutRef)).toBe(false);
 
     const partialRes = overlay.rebaseOnLandedBlock({
       headerHash: PARENT_2_HEX,
@@ -145,22 +137,21 @@ describe("mg-node soft-feed partial prefix rebase, memory budget, and conflict c
       evictedTxs: PREFIX_TXS,
       remainingTxs: TOTAL_TXS - PREFIX_TXS,
     });
-    expect(overlay.getSoftTx(prefixTxIds[0]!)).toBeUndefined();
-    expect(overlay.getSoftTx(suffixTxIdHex)?.parentHeaderHash).toBe(
-      PARENT_2_HEX,
-    );
-    expect(overlay.getProduced(prefixLiveOutRefHex)).toBeUndefined();
-    expect(overlay.isSpent(crossBoundaryOutRefHex)).toBe(true);
-    expect(overlay.getProduced(suffixOutRefHex)).toBeDefined();
+    expect(overlay.getSoftTx(makeTxId(0))).toBeUndefined();
+    expect(overlay.getSoftTx(suffixTxId)?.parentHeaderHash).toBe(PARENT_2_HEX);
+    expect(overlay.getProduced(prefixLiveOutRef)).toBeUndefined();
+    expect(overlay.isSpent(crossBoundaryOutRef)).toBe(true);
+    expect(overlay.getProduced(suffixOutRef)).toBeDefined();
 
     const followTxId = makeTxId(TOTAL_TXS + 1);
     const followEncoded = await signAndEncodeSoftFeedBatch(
       {
         hubOraclePolicyId: POLICY_BUF,
         parentHeaderHash: Buffer.from(PARENT_2_HEX, "hex"),
-        seq: 1n,
+        seq: SOFT_FEED_SEQUENCE_RANGE + 1n,
         publishedAtMs: BigInt(Date.now()),
         txs: [
+          ...txs.slice(PREFIX_TXS),
           {
             txId: followTxId,
             txCbor: baseTxCbor,
@@ -259,16 +250,30 @@ describe("mg-node soft-feed partial prefix rebase, memory budget, and conflict c
     return { apply, mkTx };
   };
 
-  it("refuses a whole batch when it would exceed maxSoftBytes", async () => {
-    const { apply, mkTx } = fixture();
-    const overlay = new MgNodeSoftOverlay({ maxSoftBytes: 2_500 });
-    expect((await apply(overlay, 1n, [mkTx(1)])).accepted).toBe(true);
-    expect(await apply(overlay, 2n, [mkTx(2), mkTx(3)])).toEqual({
-      accepted: false,
-      reason: "overlay_memory_budget_exceeded",
-    });
-    expect(overlay.stats()).toMatchObject({ overlayTxs: 1, droppedBatches: 1 });
-  });
+  it.each([
+    [{ maxSoftBytes: 2_500 }, "overlay_memory_budget_exceeded"],
+    [{ maxSoftTxs: 2 }, "overlay_capacity_exceeded"],
+  ] as const)(
+    "refuses a whole batch at %o and keeps the gap",
+    async (limits, reason) => {
+      const { apply, mkTx } = fixture();
+      const overlay = new MgNodeSoftOverlay(limits);
+      expect((await apply(overlay, 1n, [mkTx(1)])).accepted).toBe(true);
+      expect(await apply(overlay, 2n, [mkTx(2), mkTx(3)])).toEqual({
+        accepted: false,
+        reason,
+      });
+      expect(overlay.stats()).toMatchObject({
+        overlayTxs: 1,
+        droppedBatches: 1,
+      });
+      // A small later batch still cannot skip the missing spends.
+      expect(await apply(overlay, 3n, [mkTx(4)])).toEqual({
+        accepted: false,
+        reason: "sequence_gap",
+      });
+    },
+  );
 
   it("preserves only a complete prefix with no conflicting spend and a live output for the suffix", async () => {
     const { apply, mkTx } = fixture();
@@ -306,7 +311,7 @@ describe("mg-node soft-feed partial prefix rebase, memory budget, and conflict c
       evictedTxs: 3,
       remainingTxs: 1,
     });
-    expect(overlay.isSpent(cross.toString("hex"))).toBe(true);
+    expect(overlay.isSpent(cross)).toBe(true);
     expect(overlay.stats().overlaySpentOutRefs).toBe(2);
     for (const changes of [
       { txIds: [first, other, other].map(id) },

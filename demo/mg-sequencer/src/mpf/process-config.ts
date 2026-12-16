@@ -55,7 +55,6 @@ export type ProcessMpfsConfig = {
   readonly fixedBlockEndTime?: Date;
   /** Fixed commit clock used by validity verdicts and the authenticated block slot. */
   readonly fixedBlockTime?: Date;
-  readonly processedOnlyEndTime?: Date;
   readonly depositOnlyEndTime?: Date;
   readonly depositVisibilityBarrierTime?: Date;
   readonly txOrderVisibilityBarrierTime?: Date;

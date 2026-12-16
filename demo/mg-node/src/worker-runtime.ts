@@ -59,6 +59,8 @@ export type MgNodeWorkerRuntimeOptions = Readonly<{
     maxQueuedMessages?: number;
   }>;
   onSyncError?: (message: string) => void;
+  /** Fatal after startup. The CLI exits so its supervisor can restart both threads. */
+  onWorkerExit?: (error: Error) => void;
 }>;
 
 export type MgNodeWorkerRuntime = Readonly<{
@@ -104,6 +106,7 @@ export const startMgNodeWorkerRuntime = async (
   const pendingRpcs = new Map<number, PendingRpc>();
   let nextRpcId = 1;
   let workerExited = false;
+  let serving = false;
   let closed = false;
 
   const rejectAllRpcs = (reason: Error): void => {
@@ -240,6 +243,9 @@ export const startMgNodeWorkerRuntime = async (
       if (!settled) {
         settled = true;
         reject(err);
+      } else if (serving && !closed) {
+        void teardown();
+        options.onWorkerExit?.(err);
       }
     };
     worker.on("message", onMessage);
@@ -358,6 +364,9 @@ export const startMgNodeWorkerRuntime = async (
       });
     }
 
+    if (workerExited)
+      throw new Error("mg-node sync worker exited during startup");
+    serving = true;
     return Object.freeze({
       httpAddress,
       peerId: readyInfo.peerId ?? softFeedSubscriber?.peerId,

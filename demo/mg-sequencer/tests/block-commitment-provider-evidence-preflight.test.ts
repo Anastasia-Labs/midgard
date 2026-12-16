@@ -1,4 +1,4 @@
-import { Effect, Ref } from "effect";
+import { Effect } from "effect";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { NodeConfig } from "../src/services/config.make-config.js";
@@ -149,13 +149,10 @@ const fakeContracts = {
   },
 };
 
-const runAction = (
-  prepareGlobals: (globals: Globals) => Effect.Effect<void> = () => Effect.void,
-) =>
+const runAction = () =>
   Effect.runPromise(
     Effect.gen(function* () {
       const globals = yield* Globals;
-      yield* prepareGlobals(globals);
       yield* blockCommitmentAction;
       return {
         commitWorkerActive: yield* globals.COMMIT_WORKER_ACTIVE,
@@ -239,12 +236,8 @@ describe("block commitment provider-evidence preflight", () => {
   });
 
   it("never reaches the mutation lease when no commit work exists at all", async () => {
-    const result = await runAction((globals) =>
-      Effect.gen(function* () {
-        mempoolState.txCount = 0n;
-        yield* Ref.set(globals.PROCESSED_UNSUBMITTED_TXS_COUNT, 0);
-      }),
-    );
+    mempoolState.txCount = 0n;
+    const result = await runAction();
 
     expect(tryWithLeaseMock).not.toHaveBeenCalled();
     expect(result).toStrictEqual({

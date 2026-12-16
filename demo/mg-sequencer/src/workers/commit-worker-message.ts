@@ -25,6 +25,18 @@ import {
 } from "./utils/commit-block-header.js";
 import { type CommitDaFrameNotice } from "./utils/commit-block-planner.commit-da-frame-notice.js";
 
+// A commit rejection changes the pending transaction set (including all
+// descendants), even if the net ledger delta is empty. The validation cache
+// and the signed feed both derive from the same committed database change.
+export const invalidateCommitViews = (
+  globals: Globals,
+  keys: readonly string[] | "all",
+) =>
+  Effect.gen(function* () {
+    yield* markMempoolLedgerStale(globals, keys);
+    (yield* Ref.get(globals.SOFT_FEED_PUBLISHER))?.rebuild();
+  });
+
 /** A message the commit worker posts: its output, or a notice ahead of it. */
 export type CommitWorkerMessage =
   | WorkerOutput
@@ -85,7 +97,7 @@ export const takeCommitWorkerOutput = (
     return message;
   }
   Effect.runSync(
-    markMempoolLedgerStale(globals, revertedOutRefs(message) ?? "all"),
+    invalidateCommitViews(globals, revertedOutRefs(message) ?? "all"),
   );
   return undefined;
 };

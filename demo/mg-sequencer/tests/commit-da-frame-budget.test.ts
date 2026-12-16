@@ -5,7 +5,6 @@ import { describe, expect, it } from "vitest";
 import {
   estimatedTxDaPayloadBytes,
   planCommitBatchBudgets,
-  selectCommitTxCandidates,
 } from "../src/workers/utils/commit-block-planner.select-commit-tx-candidates.js";
 import {
   CANONICAL_TX,
@@ -23,13 +22,10 @@ describe("commit planner DA frame budget", () => {
     const ticks = [];
     for (let tick = 0; tick < 2; tick += 1) {
       const planned = planCommitBatchBudgets({
-        candidateSelection: selectCommitTxCandidates({
-          mempoolTxs: candidates,
-          processedMempoolTxs: [],
-        }),
+        candidateTxs: candidates,
         limits: PROGRAM_LIMITS(),
       });
-      const result = await preSubmit(planned.candidateSelection.candidateTxs);
+      const result = await preSubmit(planned.candidateTxs);
       ticks.push({
         selected: planned.plan.selectedTxCount,
         stopReason: planned.plan.stopReason,
@@ -58,12 +54,9 @@ describe("commit planner DA frame budget", () => {
       maxDaPayloadBytes: Math.floor(40.5 * perTx),
     };
     const planned = planCommitBatchBudgets({
-      candidateSelection: selectCommitTxCandidates({
-        mempoolTxs: Array.from({ length: 100 }, (_, index) =>
-          mkCandidate(index + 1),
-        ),
-        processedMempoolTxs: [],
-      }),
+      candidateTxs: Array.from({ length: 100 }, (_, index) =>
+        mkCandidate(index + 1),
+      ),
       limits,
     });
     expect(planned.plan).toMatchObject({
