@@ -1,6 +1,5 @@
 import {
   dropSoftFeedPrefix,
-  SOFT_FEED_HEAD_INTERVAL_MS,
   SOFT_FEED_SEQUENCE_RANGE,
   type SoftFeedBatch,
   type SoftFeedHeadState,
@@ -19,6 +18,7 @@ import {
   type MgNodeSoftOverlayOptions,
   type SoftFeedApplyResult,
   type SoftFeedRejectReason,
+  type SoftHeadStatus,
   type SoftOverlayContext,
   type SoftOverlayRebaseResult,
   type SoftOverlayStats,
@@ -34,6 +34,7 @@ export {
   type MgNodeSoftOverlayOptions,
   type SoftFeedApplyResult,
   type SoftFeedRejectReason,
+  type SoftHeadStatus,
   type SoftOverlayContext,
   type SoftOverlayRebaseResult,
   type SoftOverlayStats,
@@ -52,24 +53,48 @@ export class MgNodeSoftOverlay {
   private operatorKey: string | undefined;
   private lastSeq = 0n;
   private requiredSeq = 0n;
-  private liveAt = -Infinity;
+  // A signed live head has named this session's cursor.
+  private live = false;
+  private headAt: number | undefined;
+  private stalled: SoftFeedRejectReason | undefined;
   private readonly batchSizes: number[] = [];
 
-  // A full local prefix alone says nothing about the operator's current
-  // pool. Only a recent signed live head can certify an idle or empty view.
+  /**
+   * The parent of the signed view, whatever its age. The view is always a
+   * prefix of what the operator signed over this parent, so a view that is
+   * behind is still served; `status` says how far to trust it.
+   */
   get currentParent(): string | undefined {
-    return this.ready ? this.parentHeaderHash : undefined;
+    return this.parentHeaderHash;
   }
 
-  get ready(): boolean {
+  /** Holds every batch the operator has announced for the current session. */
+  get caughtUp(): boolean {
     return (
-      this.lastSeq >= this.requiredSeq &&
-      this.nowMs() - this.liveAt < 3 * SOFT_FEED_HEAD_INTERVAL_MS
+      this.parentHeaderHash !== undefined &&
+      this.live &&
+      this.lastSeq >= this.requiredSeq
     );
   }
 
-  disconnect(): void {
-    this.liveAt = -Infinity;
+  /** The batch after `sequence` cannot be applied; a landing may free room. */
+  get stalledReason(): SoftFeedRejectReason | undefined {
+    return this.stalled;
+  }
+
+  status(): SoftHeadStatus {
+    return {
+      ...(this.parentHeaderHash === undefined
+        ? {}
+        : { parentHeaderHash: this.parentHeaderHash }),
+      seq: this.lastSeq.toString(),
+      current: this.caughtUp,
+      headAgeMs:
+        this.headAt === undefined
+          ? null
+          : Math.max(0, this.nowMs() - this.headAt),
+      ...(this.stalled === undefined ? {} : { stalled: this.stalled }),
+    };
   }
 
   /** Called after verifying the operator, deployment and current landed tip. */
@@ -77,12 +102,8 @@ export class MgNodeSoftOverlay {
     parent: string,
     operator: string,
     seq: bigint,
-    publishedAtMs: bigint,
     state: SoftFeedHeadState,
   ): void {
-    const now = this.nowMs();
-    const signedAt = Number(publishedAtMs);
-    if (signedAt > now + SOFT_FEED_HEAD_INTERVAL_MS) return;
     this.observeCursor(parent, operator, seq);
     // A rebuilding notice starts a new session. Delayed notices from that
     // session cannot invalidate a later live head or revive an old session.
@@ -90,29 +111,48 @@ export class MgNodeSoftOverlay {
       state === "live" &&
       seq / SOFT_FEED_SEQUENCE_RANGE === this.lastSeq / SOFT_FEED_SEQUENCE_RANGE
     ) {
-      this.liveAt = Math.max(this.liveAt, Math.min(now, signedAt));
+      this.live = true;
+      this.headAt = this.nowMs();
+      this.releaseHeld();
     }
   }
 
   private observeCursor(parent: string, operator: string, seq: bigint) {
     const base = seq - (seq % SOFT_FEED_SEQUENCE_RANGE);
-    if (
-      parent !== this.parentHeaderHash ||
-      operator !== this.operatorKey ||
-      base > this.lastSeq
-    ) {
+    if (parent !== this.parentHeaderHash || operator !== this.operatorKey) {
       this.clear();
       this.parentHeaderHash = parent;
       this.operatorKey = operator;
       this.lastSeq = base;
+    } else if (base > this.lastSeq) {
+      // The operator restarted its stream over the same parent. Reads keep
+      // the view they had until the new one is complete.
+      if (this.held) this.store?.close();
+      else this.held = this.store;
+      this.store = undefined;
+      this.batchSizes.length = 0;
+      this.lastSeq = base;
+      this.requiredSeq = base;
+      this.live = false;
+      this.stalled = undefined;
     }
     if (seq > this.requiredSeq) this.requiredSeq = seq;
+  }
+
+  private releaseHeld() {
+    if (!this.held || !this.caughtUp) return;
+    this.held.close();
+    this.held = undefined;
   }
 
   get sequence() {
     return this.lastSeq;
   }
   private store?: SoftOverlayStore;
+  private held?: SoftOverlayStore;
+  private get view() {
+    return this.held ?? this.store;
+  }
   private readonly addressTextCache = new Map<string, string>();
 
   private acceptedBatches = 0;
@@ -139,11 +179,11 @@ export class MgNodeSoftOverlay {
   }
 
   get active(): boolean {
-    return (this.store?.count ?? 0) > 0;
+    return (this.view?.count ?? 0) > 0;
   }
 
   get spentCount() {
-    return this.store?.spent ?? 0;
+    return this.view?.spent ?? 0;
   }
 
   get bytesUsed(): number {
@@ -199,10 +239,13 @@ export class MgNodeSoftOverlay {
     this.operatorKey = undefined;
     this.lastSeq = 0n;
     this.requiredSeq = 0n;
-    this.liveAt = -Infinity;
+    this.live = false;
+    this.stalled = undefined;
     this.batchSizes.length = 0;
     this.store?.close();
     this.store = undefined;
+    this.held?.close();
+    this.held = undefined;
     if (hadState) {
       this.clears += 1;
       this.emitMetrics();
@@ -222,14 +265,36 @@ export class MgNodeSoftOverlay {
 
   /** Keep an unconfirmed suffix only over its exact, conflict-free landed prefix. */
   rebaseOnLandedBlock(block: LandedBlockRebaseInput): SoftOverlayRebaseResult {
-    const store = this.store;
-    if (!store || !store.count) {
-      this.onLandedTipChanged(block.headerHash);
-      return { action: "noop", evictedTxs: 0, remainingTxs: 0 };
-    }
-    const prevCount = store.count;
     if (block.headerHash === this.parentHeaderHash) {
-      return { action: "noop", evictedTxs: 0, remainingTxs: prevCount };
+      return {
+        action: "noop",
+        evictedTxs: 0,
+        remainingTxs: this.store?.count ?? 0,
+      };
+    }
+    // A view held across a restart belongs to the old parent.
+    this.held?.close();
+    this.held = undefined;
+    this.stalled = undefined;
+    const store = this.store;
+    const prevCount = store?.count ?? 0;
+    // The operator keeps its sequence range across a clean landing of its
+    // own prefix, so a caught-up view stays current on the new parent. A
+    // view that was already behind waits for the next signed live head.
+    const caughtUp = this.caughtUp;
+    if (!store || !prevCount) {
+      if (
+        this.parentHeaderHash !== undefined &&
+        block.prevHeaderHash === this.parentHeaderHash &&
+        block.txIds.length === 0
+      ) {
+        this.parentHeaderHash = block.headerHash;
+        this.requiredSeq = this.lastSeq;
+        this.live = caughtUp;
+      } else {
+        this.onLandedTipChanged(block.headerHash);
+      }
+      return { action: "noop", evictedTxs: 0, remainingTxs: 0 };
     }
     this.rebasedBlocks += 1;
     const prefixLen = block.txIds.length;
@@ -239,7 +304,7 @@ export class MgNodeSoftOverlay {
     };
     if (
       block.prevHeaderHash !== this.parentHeaderHash ||
-      prefixLen >= prevCount ||
+      prefixLen > prevCount ||
       !store.rebase(block)
     )
       return discard();
@@ -248,7 +313,7 @@ export class MgNodeSoftOverlay {
     const { removed } = dropSoftFeedPrefix(this.batchSizes, prefixLen);
     this.lastSeq -= BigInt(removed);
     this.requiredSeq = this.lastSeq;
-    this.liveAt = -Infinity;
+    this.live = caughtUp;
     this.partialRebases += 1;
     this.emitMetrics();
     return {
@@ -321,23 +386,32 @@ export class MgNodeSoftOverlay {
     const current = this.store;
     const appliedTxs = batch.txs.length;
     if ((current?.count ?? 0) + appliedTxs > this.maxSoftTxs)
-      return this.reject("overlay_capacity_exceeded");
+      return this.stall("overlay_capacity_exceeded");
     const txs = decodeSoftFeedBatchTxs(batch, this.addressTextCache);
-    if (!txs) return this.reject("invalid_tx_delta");
+    if (!txs) return this.stall("invalid_tx_delta");
     const store = current ?? new SoftOverlayStore();
     const rejection = store.append(txs, this.maxSoftOutputs, this.maxSoftBytes);
     if (rejection) {
       if (!current) store.close();
-      return this.reject(rejection);
+      return this.stall(rejection);
     }
+    this.stalled = undefined;
     this.store = store;
     this.batchSizes.push(appliedTxs);
     this.lastSeq = batch.seq;
     this.acceptedBatches += 1;
     this.appliedTxsTotal += appliedTxs;
     this.lastLagMs = Math.max(0, this.nowMs() - Number(batch.publishedAtMs));
+    this.releaseHeld();
     this.emitMetrics();
     return { accepted: true, appliedTxs, seq: batch.seq };
+  }
+
+  // The next batch in sequence does not fit or does not decode, so every
+  // later batch is a gap until a landing or a restart changes the view.
+  private stall(reason: SoftFeedRejectReason): SoftFeedApplyResult {
+    this.stalled = reason;
+    return this.reject(reason);
   }
 
   private reject(reason: SoftFeedRejectReason): SoftFeedApplyResult {
@@ -357,19 +431,19 @@ export class MgNodeSoftOverlay {
   }
 
   isSpent(outRef: Buffer): boolean {
-    return this.store?.isSpent(outRef) ?? false;
+    return this.view?.isSpent(outRef) ?? false;
   }
 
   getProduced(outRef: Buffer): Buffer | undefined {
-    return this.store?.getProduced(outRef);
+    return this.view?.getProduced(outRef);
   }
 
   hasTx(txId: Buffer): boolean {
-    return this.store?.hasTx(txId) ?? false;
+    return this.view?.hasTx(txId) ?? false;
   }
 
   getSoftTx(txId: Buffer): SoftTxEntry | undefined {
-    const txCbor = this.store?.getTx(txId);
+    const txCbor = this.view?.getTx(txId);
     if (txCbor === undefined || this.parentHeaderHash === undefined) {
       return undefined;
     }
@@ -388,7 +462,7 @@ export class MgNodeSoftOverlay {
   ): readonly LiveUtxoRow[] {
     const need = options.limit + 1;
     const soft =
-      this.store?.byAddress(
+      this.view?.byAddress(
         address,
         options.cursor ?? Buffer.alloc(0),
         need,

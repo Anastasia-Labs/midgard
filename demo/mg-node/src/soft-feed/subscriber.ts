@@ -1,5 +1,6 @@
 import {
   SOFT_FEED_GOSSIP_MAX_INBOUND_BYTES,
+  SOFT_FEED_HEAD_INTERVAL_MS,
   softFeedGossipTopic,
   softFeedReplayProtocol,
   verifyAndDecodeSoftFeedMessage,
@@ -12,6 +13,10 @@ import { tcp } from "@libp2p/tcp";
 import { multiaddr } from "@multiformats/multiaddr";
 import { createLibp2p, type Libp2p } from "libp2p";
 
+import {
+  SOFT_FEED_GOSSIP_MAX_AGE_MS,
+  SOFT_FEED_GOSSIP_MAX_FUTURE_MS,
+} from "./overlay.helpers.js";
 import type { MgNodeSoftOverlay } from "./overlay.js";
 import { readSoftFeedPage } from "./replay.js";
 
@@ -86,6 +91,8 @@ export type SoftFeedSubscriber = Readonly<{
   setActiveOperatorKey(operatorKey: string | undefined): void;
   /** Marks the cached active operator key stale so the next lookup refreshes it. */
   invalidateActiveOperatorKey(): void;
+  /** Asks a peer for batches signed on the new landed parent. */
+  resync(): void;
   /** Dials an additional relay/sequencer peer multiaddr. */
   dial(peerMultiaddr: string): Promise<void>;
   /** Live counters for drop, lag, queue depth, and compression telemetry. */
@@ -249,6 +256,22 @@ export const startMgNodeSoftFeedSubscriber = async (
       options.activeOperatorKeySync === undefined
         ? cachedOperatorKey
         : options.activeOperatorKeySync()?.toLowerCase();
+    if (!replay) {
+      const signedAt = Number(
+        "head" in decoded
+          ? decoded.envelope.publishedAtMs
+          : decoded.batch.publishedAtMs,
+      );
+      const now = nowMs();
+      if (signedAt < now - SOFT_FEED_GOSSIP_MAX_AGE_MS) {
+        recordDrop("timestamp_too_old");
+        return false;
+      }
+      if (signedAt > now + SOFT_FEED_GOSSIP_MAX_FUTURE_MS) {
+        recordDrop("timestamp_in_future");
+        return false;
+      }
+    }
     if ("head" in decoded) {
       if (
         replay ||
@@ -256,15 +279,15 @@ export const startMgNodeSoftFeedSubscriber = async (
         currentOperator !== decoded.signerKeyHash
       )
         return false;
-      const { seq, publishedAtMs } = decoded.envelope;
+      const { seq } = decoded.envelope;
       options.overlay.observeHead(
         currentParent,
         currentOperator,
         seq,
-        publishedAtMs,
         decoded.head,
       );
-      if (decoded.head === "live" && seq > options.overlay.sequence) catchUp();
+      if (decoded.head === "live" && seq > options.overlay.sequence)
+        catchUp(false);
       return true;
     }
     totalUncompressedBytes += decoded.uncompressedBytes;
@@ -278,7 +301,7 @@ export const startMgNodeSoftFeedSubscriber = async (
     });
     if (!applied.accepted) {
       recordDrop(applied.reason, false);
-      if (!replay && applied.reason === "sequence_gap") catchUp();
+      if (!replay && applied.reason === "sequence_gap") catchUp(false);
       return false;
     }
     appliedMessages++;
@@ -318,10 +341,17 @@ export const startMgNodeSoftFeedSubscriber = async (
       }
     }
   };
-  function catchUp() {
+  // A landing during a recovery leaves that recovery on the old parent.
+  let landed = false;
+  // While the next batch cannot be applied, each later gossip message would
+  // fetch it again. Only the idle check and a landing retry it.
+  function catchUp(retryStalled = true) {
     if (closed || recovering || peers.size === 0) return;
+    if (!retryStalled && options.overlay.stalledReason !== undefined) return;
+    landed = false;
     recovering = recover().finally(() => {
       recovering = undefined;
+      if (landed) catchUp();
     });
   }
 
@@ -333,7 +363,6 @@ export const startMgNodeSoftFeedSubscriber = async (
     const raw = event.detail.data;
     totalWireBytes += raw.byteLength;
     if (queuedCount >= maxQueuedMessages) {
-      options.overlay.disconnect();
       recordDrop("queue_full");
       return;
     }
@@ -349,15 +378,6 @@ export const startMgNodeSoftFeedSubscriber = async (
     });
   };
 
-  const onDisconnect = (event: CustomEvent<Libp2p["peerId"]>) => {
-    if (
-      !pubsub
-        .getSubscribers?.(topic)
-        .some((peer) => String(peer) !== event.detail.toString())
-    )
-      options.overlay.disconnect();
-  };
-  node.addEventListener("peer:disconnect", onDisconnect);
   pubsub.addEventListener("message", onMessage);
   pubsub.subscribe(topic);
   if (ownsNode) await node.start();
@@ -377,7 +397,15 @@ export const startMgNodeSoftFeedSubscriber = async (
         }
       }),
     );
-    if (!options.overlay.ready) catchUp();
+    // Gossip may be partitioned or filtered while replay still works, so a
+    // view that has heard no live head for three intervals asks its peers.
+    const { current, headAgeMs } = options.overlay.status();
+    if (
+      !current ||
+      headAgeMs === null ||
+      headAgeMs > 3 * SOFT_FEED_HEAD_INTERVAL_MS
+    )
+      catchUp();
   };
   await connect();
   const reconnect = setInterval(() => {
@@ -402,6 +430,10 @@ export const startMgNodeSoftFeedSubscriber = async (
       cachedOperatorKey = undefined;
       cachePopulated = false;
       cacheUpdatedAtMs = 0;
+    },
+    resync(): void {
+      landed = true;
+      catchUp();
     },
     async dial(peerMultiaddr: string): Promise<void> {
       await node.dial(multiaddr(peerMultiaddr));
@@ -429,8 +461,6 @@ export const startMgNodeSoftFeedSubscriber = async (
     close: async () => {
       closed = true;
       clearInterval(reconnect);
-      node.removeEventListener("peer:disconnect", onDisconnect);
-      options.overlay.disconnect();
       pubsub.removeEventListener("message", onMessage);
       pubsub.unsubscribe(topic);
       await applyChain.catch(() => undefined);

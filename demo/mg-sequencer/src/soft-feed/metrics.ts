@@ -48,6 +48,19 @@ export const softFeedLagMsGauge = Metric.gauge("soft_feed_lag_ms", {
     "Observed latency (ms) from first tx enqueue to soft-feed GossipSub publish completion",
 });
 
+export const softFeedStreamRestartsCounter = Metric.counter(
+  "soft_feed_stream_restarts_total",
+  {
+    description:
+      "Times the sequencer restarted its soft-confirmation stream, so that every subscriber reloads the pending pool",
+    incremental: true,
+  },
+);
+
+export const recordSoftFeedStreamRestart = (): void => {
+  softFeedStreamRestartsCounter.unsafeUpdate(1, []);
+};
+
 export const recordSoftFeedDropMetric = (reason: string): void => {
   Metric.tagged(softFeedDroppedBatchesCounter, "reason", reason).unsafeUpdate(
     1,

@@ -25,6 +25,14 @@ export const DEFAULT_MAX_SOFT_TXS =
 export const DEFAULT_MAX_SOFT_OUTPUTS = 3 * DEFAULT_MAX_SOFT_TXS;
 export const DEFAULT_MAX_SOFT_BYTES = 2_048 * DEFAULT_MAX_SOFT_TXS;
 
+/**
+ * A gossiped head or batch is dropped when the operator signed it more than
+ * this long before, or this far after, the local clock: the same bounds the
+ * OP Stack applies to gossiped unsafe blocks. Replayed batches are exempt.
+ */
+export const SOFT_FEED_GOSSIP_MAX_AGE_MS = 60_000;
+export const SOFT_FEED_GOSSIP_MAX_FUTURE_MS = 5_000;
+
 export const SPENT_OUTREF_OVERHEAD_BYTES = 96;
 const PRODUCED_ENTRY_OVERHEAD_BYTES = 128;
 const SOFT_TX_ENTRY_OVERHEAD_BYTES = 128;
@@ -70,6 +78,26 @@ export type SoftOverlayRebaseResult = Readonly<{
   evictedTxs: number;
   remainingTxs: number;
 }>;
+
+/** What `/readyz` and the soft-head response header report. */
+export type SoftHeadStatus = Readonly<{
+  parentHeaderHash?: string;
+  seq: string;
+  /** Holds every batch a signed live head has announced. */
+  current: boolean;
+  /** Since the last signed live head arrived, by the local clock. */
+  headAgeMs: number | null;
+  stalled?: SoftFeedRejectReason;
+}>;
+
+/** `current`, `behind` or `none`, then the age of the last live head. */
+export const formatSoftHeadHeader = (status: SoftHeadStatus): string =>
+  (status.parentHeaderHash === undefined
+    ? "none"
+    : status.current
+      ? "current"
+      : "behind") +
+  (status.headAgeMs === null ? "" : `; age-ms=${status.headAgeMs.toString()}`);
 
 export type SoftOverlayStats = Readonly<{
   overlayTxs: number;

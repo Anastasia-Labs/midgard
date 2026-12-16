@@ -106,6 +106,7 @@ export type MgNodeRuntime = Readonly<{
 const wrapHandlersWithSoftOverlay = (
   base: EagerLandedTipHandlers,
   softOverlay: MgNodeSoftOverlay,
+  resync: () => void,
 ): EagerLandedTipHandlers =>
   Object.freeze({
     onSnapshotBootstrapped: async (event) => {
@@ -121,6 +122,7 @@ const wrapHandlersWithSoftOverlay = (
         spent: block.spent,
         producedOutRefs: block.produced,
       });
+      resync();
     },
     onRollback: async (event) => {
       await base.onRollback?.(event);
@@ -184,7 +186,9 @@ export const startMgNodeRuntime = async (
     const handlers =
       softOverlay === undefined
         ? baseHandlers
-        : wrapHandlersWithSoftOverlay(baseHandlers, softOverlay);
+        : wrapHandlersWithSoftOverlay(baseHandlers, softOverlay, () =>
+            softFeedSubscriber?.resync(),
+          );
 
     // Restore the longest retained suffix of the persisted chain so restarting
     // mg-node resumes without triggering a destructive snapshot re-bootstrap.

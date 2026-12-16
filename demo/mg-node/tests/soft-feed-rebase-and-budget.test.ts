@@ -247,8 +247,114 @@ describe("mg-node soft-feed partial prefix rebase, memory budget, and conflict c
       if (!batch.ok) throw new Error(batch.reason);
       return overlay.applyVerifiedBatch(batch, ctx);
     };
-    return { apply, mkTx };
+    return { apply, mkTx, op };
   };
+
+  it("stays current across a clean landing only when it was caught up", async () => {
+    const { apply, mkTx, op } = fixture();
+    const txs = [mkTx(20), mkTx(21)];
+    const id = (tx: SoftFeedTxDelta) => tx.txId.toString("hex");
+    const land = async (announcedSeq: bigint) => {
+      const overlay = new MgNodeSoftOverlay();
+      expect((await apply(overlay, 1n, txs)).accepted).toBe(true);
+      overlay.observeHead(
+        PARENT_1_HEX,
+        op.operatorKeyHash,
+        announcedSeq,
+        "live",
+      );
+      const result = overlay.rebaseOnLandedBlock({
+        headerHash: PARENT_2_HEX,
+        prevHeaderHash: PARENT_1_HEX,
+        txIds: txs.map(id),
+        spent: txs.map((tx) => tx.spentOutRefs[0]!.toString("hex")),
+        producedOutRefs: txs.map((tx) =>
+          tx.producedOutputs[0]!.outRef.toString("hex"),
+        ),
+      });
+      return { overlay, result };
+    };
+
+    const { overlay, result } = await land(1n);
+    expect(result).toEqual({
+      action: "rebased_partial",
+      evictedTxs: 2,
+      remainingTxs: 0,
+    });
+    expect(overlay.currentParent).toBe(PARENT_2_HEX);
+    expect(overlay.status().current).toBe(true);
+
+    const empty = { txIds: [], spent: [], producedOutRefs: [] };
+    overlay.rebaseOnLandedBlock({
+      ...empty,
+      headerHash: PARENT_3_HEX,
+      prevHeaderHash: PARENT_2_HEX,
+    });
+    expect(overlay.currentParent).toBe(PARENT_3_HEX);
+    expect(overlay.status().current).toBe(true);
+
+    // A block carrying transactions this view never held is not its prefix.
+    overlay.rebaseOnLandedBlock({
+      ...empty,
+      txIds: [id(mkTx(30))],
+      headerHash: "44".repeat(28),
+      prevHeaderHash: PARENT_3_HEX,
+    });
+    expect(overlay.currentParent).toBeUndefined();
+
+    // The operator had announced a batch this view never received: the view
+    // is still served on the new parent, as behind.
+    const behind = (await land(2n)).overlay;
+    expect(behind.currentParent).toBe(PARENT_2_HEX);
+    expect(behind.status().current).toBe(false);
+  });
+
+  it("serves the view it held until a restarted stream is complete", async () => {
+    const { apply, mkTx, op } = fixture();
+    const [old, fresh] = [mkTx(40), mkTx(41)];
+    const overlay = new MgNodeSoftOverlay();
+    const head = (seq: bigint, state: "live" | "rebuilding") =>
+      overlay.observeHead(PARENT_1_HEX, op.operatorKeyHash, seq, state);
+    expect((await apply(overlay, 1n, [old])).accepted).toBe(true);
+    head(1n, "live");
+
+    const restart = SOFT_FEED_SEQUENCE_RANGE;
+    head(restart, "rebuilding");
+    expect((await apply(overlay, restart + 1n, [fresh])).accepted).toBe(true);
+    expect([overlay.hasTx(old.txId), overlay.hasTx(fresh.txId)]).toEqual([
+      true,
+      false,
+    ]);
+    expect(overlay.status().current).toBe(false);
+
+    head(restart + 1n, "live");
+    expect([overlay.hasTx(old.txId), overlay.hasTx(fresh.txId)]).toEqual([
+      false,
+      true,
+    ]);
+    expect(overlay.status().current).toBe(true);
+  });
+
+  it("names the batch it cannot apply until a landing frees room", async () => {
+    const { apply, mkTx } = fixture();
+    const txs = [mkTx(50), mkTx(51)];
+    const overlay = new MgNodeSoftOverlay({ maxSoftTxs: 1 });
+    expect((await apply(overlay, 1n, [txs[0]!])).accepted).toBe(true);
+    expect(await apply(overlay, 2n, [txs[1]!])).toMatchObject({
+      reason: "overlay_capacity_exceeded",
+    });
+    expect(overlay.status().stalled).toBe("overlay_capacity_exceeded");
+    expect(overlay.hasTx(txs[0]!.txId)).toBe(true);
+
+    overlay.rebaseOnLandedBlock({
+      headerHash: PARENT_2_HEX,
+      prevHeaderHash: PARENT_1_HEX,
+      txIds: [txs[0]!.txId.toString("hex")],
+      spent: [txs[0]!.spentOutRefs[0]!.toString("hex")],
+      producedOutRefs: [txs[0]!.producedOutputs[0]!.outRef.toString("hex")],
+    });
+    expect(overlay.status().stalled).toBeUndefined();
+  });
 
   it.each([
     [{ maxSoftBytes: 2_500 }, "overlay_memory_budget_exceeded"],

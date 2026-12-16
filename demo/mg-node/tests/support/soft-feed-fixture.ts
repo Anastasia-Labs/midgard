@@ -53,6 +53,25 @@ export const makeOperatorSigner = (): Readonly<{
 
 export { makeOutRef } from "./chain-fixture.js";
 
+/** The state a successful read reports for the soft head it was served. */
+export const softHead = async (url: string): Promise<string | undefined> => {
+  const res = await fetch(url);
+  if (res.status !== 200) throw new Error(`HTTP ${res.status.toString()}`);
+  return res.headers.get("x-midgard-soft-head")?.split(";")[0];
+};
+
+/** What a node that is in rotation reports for its soft head. */
+export const readySoftHead = async (baseUrl: string): Promise<unknown> => {
+  const res = await fetch(`${baseUrl}/readyz`);
+  if (res.status !== 200) throw new Error(`HTTP ${res.status.toString()}`);
+  return ((await res.json()) as { softHead?: unknown }).softHead;
+};
+
+export const dropsFor = (
+  overlay: { stats(): { rejectedByReason: Readonly<Record<string, number>> } },
+  reason: string,
+): number => overlay.stats().rejectedByReason[reason] ?? 0;
+
 export const waitFor = async (
   predicate: () => boolean,
   timeoutMs = 5_000,

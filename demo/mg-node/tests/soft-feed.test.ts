@@ -42,11 +42,14 @@ import {
 } from "./support/chain-fixture.js";
 import {
   CONFIRMED_GENESIS,
+  dropsFor,
   makeOperatorSigner,
   makeOutRef,
   PLUTUS_V3_ALWAYS_SUCCEEDS,
   PLUTUS_V3_SCRIPT_ADDR_BYTES,
+  readySoftHead,
   SOFT_FEED_PROTOCOL_INFO as PROTOCOL_INFO,
+  softHead,
   startTestSoftFeedPublisherNode,
   waitFor,
 } from "./support/soft-feed-fixture.js";
@@ -146,11 +149,11 @@ describe("mg-node signed libp2p soft-confirmation feed & ephemeral overlay (#100
         value: { lovelace: 4_500_000n, assets: new Map() },
       });
 
-      const header = (parent: string, seq: bigint) => ({
+      const header = (parent: string, seq: bigint, ageMs = 0) => ({
         hubOraclePolicyId: Buffer.from(HUB_ORACLE_POLICY_ID, "hex"),
         parentHeaderHash: Buffer.from(parent, "hex"),
         seq,
-        publishedAtMs: BigInt(Date.now()),
+        publishedAtMs: BigInt(Date.now() - ageMs),
       });
       const signBatchCbor = (
         signer: SoftFeedSigner,
@@ -181,15 +184,20 @@ describe("mg-node signed libp2p soft-confirmation feed & ephemeral overlay (#100
       await waitFor(() => runtime.softOverlay!.active);
 
       const softUrl = `${baseUrl}/utxos?address=${encodeURIComponent(BOB_ADDR)}&head=soft`;
-      expect((await fetch(softUrl)).status).toBe(503);
+      expect(await softHead(softUrl)).toBe("behind");
       const overlay = runtime.softOverlay!;
-      const announce = (seq: bigint) =>
+      const announce = (seq: bigint, ageMs = 0) =>
         publisherNode.services.pubsub.publish(
           topic,
-          signSoftFeedHead(header(b1.headerHash, seq), "live", op1.signer),
+          signSoftFeedHead(
+            header(b1.headerHash, seq, ageMs),
+            "live",
+            op1.signer,
+          ),
         );
       await announce(1n);
-      await waitFor(() => overlay.ready);
+      await waitFor(() => overlay.status().current);
+      expect(await softHead(softUrl)).toBe("current");
       const getUtxos = async (addr: string, q = "") => {
         const res = await fetch(
           `${baseUrl}/utxos?address=${encodeURIComponent(addr)}${q}`,
@@ -312,21 +320,22 @@ describe("mg-node signed libp2p soft-confirmation feed & ephemeral overlay (#100
         reason: "parent_header_mismatch",
       });
 
-      // Even with no subsequent traffic, a missing tail must not look current.
+      // A head signed outside the gossip window is dropped unread.
+      await announce(9n, 61_000);
+      await waitFor(() => dropsFor(overlay, "timestamp_too_old") === 1);
+      expect(overlay.status().current).toBe(true);
+      // A missing tail must not look current, but the view is still served.
       await announce(2n);
-      await waitFor(() => !overlay.ready);
-      expect((await fetch(softUrl)).status).toBe(503);
-      expect((await fetch(`${baseUrl}/readyz`)).status).toBe(503);
-      expect(
-        (await fetch(`${baseUrl}/tx/evaluate`, { method: "POST" })).status,
-      ).toBe(503);
+      await waitFor(() => !overlay.status().current);
+      expect((await getUtxos(BOB_ADDR, "&head=soft")).utxos).toHaveLength(1);
+      expect(await readySoftHead(baseUrl)).toMatchObject({ current: false });
       expect((await getUtxos(ALICE_ADDR, "&head=landed")).utxos).toHaveLength(
         1,
       );
 
       // An empty replacement removes Bob's output and restores Alice's.
       await announce(SOFT_FEED_SEQUENCE_RANGE);
-      await waitFor(() => overlay.ready);
+      await waitFor(() => overlay.status().current);
       expect((await getUtxos(BOB_ADDR, "&head=soft")).utxos).toHaveLength(0);
       expect((await getUtxos(ALICE_ADDR)).utxos).toHaveLength(1);
       expect(apply(batch1).accepted).toBe(false);
@@ -341,8 +350,7 @@ describe("mg-node signed libp2p soft-confirmation feed & ephemeral overlay (#100
       );
       await waitFor(() => overlay.active);
       await publisherNode.stop();
-      await waitFor(() => !overlay.ready);
-      expect((await fetch(softUrl)).status).toBe(503);
+      expect((await getUtxos(BOB_ADDR, "&head=soft")).utxos).toHaveLength(1);
 
       // Rotation, landing and rollback invalidate the operator's view.
       activeOpKey = op2.operatorKeyHash;

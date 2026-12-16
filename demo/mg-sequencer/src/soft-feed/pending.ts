@@ -21,6 +21,7 @@ import type { DaLocalSigner } from "../da/local-signers.js";
 import { type MempoolCursor, readPendingPage } from "../database/mempool.js";
 import type { AcceptedTx } from "../database/mempool-accept.js";
 import { admissionDelta } from "../services/working-ledger-recompute.pending-txs.js";
+import { recordSoftFeedStreamRestart } from "./metrics.js";
 import {
   createSoftFeedPublisher,
   DEFAULT_SOFT_FEED_MAX_BATCH_TXS,
@@ -44,6 +45,11 @@ const softDelta = (
     outputCbor: output,
   })),
 });
+
+const acceptedDelta = ({ tx }: AcceptedTx) => softDelta(tx.txId, tx.txCbor, tx);
+
+// Half of what the publisher queues before it drops a batch.
+const MAX_HELD_TXS = 16 * DEFAULT_SOFT_FEED_MAX_BATCH_TXS;
 
 /** Rebuild the soft feed in the same pending order as the commit worker. */
 export const pendingSoftPage = (after?: MempoolCursor) =>
@@ -110,6 +116,11 @@ export const startPendingSoftFeed = async ({
   let lastReplayedId: Buffer | undefined;
   let generation = 0;
   let changed = false;
+  // Admissions that arrive while a landing switches the parent. A clean
+  // landing publishes them after the carried suffix. Any other restart
+  // rereads the pool, which already holds them.
+  let held: (readonly AcceptedTx[])[] | undefined;
+  let heldTxs = 0;
   let closed = false;
   let base = 0n;
   const batchSizes: number[] = [];
@@ -200,6 +211,8 @@ export const startPendingSoftFeed = async ({
     const current = ++generation;
     const previous = live;
     live = undefined;
+    held = previous && oldParent && ownPrefix !== undefined ? [] : undefined;
+    heldTxs = 0;
     clearTimeout(retry);
     retry = undefined;
     preparing = preparing
@@ -211,18 +224,21 @@ export const startPendingSoftFeed = async ({
           oldParent &&
           ownPrefix !== undefined &&
           !interrupted &&
-          !changed
+          held
             ? dropSoftFeedPrefix(batchSizes, ownPrefix)
             : undefined;
         const continuing =
           carry && (batchSizes.length > 0 || carry.split === 0);
         const previousFrames = replay.rotate();
+        const waiting = held ?? [];
+        held = undefined;
         if (!continuing) {
           previousFrames.close();
           batchSizes.length = 0;
           const clock =
             BigInt(Math.floor(Date.now() / 10)) * SOFT_FEED_SEQUENCE_RANGE;
           base = clock > base ? clock : base + SOFT_FEED_SEQUENCE_RANGE;
+          recordSoftFeedStreamRestart();
           void announce("rebuilding");
         }
         interrupted = false;
@@ -243,6 +259,10 @@ export const startPendingSoftFeed = async ({
           },
         });
         if (continuing && oldParent) {
+          // Signing is asynchronous, so the count below is the carried suffix.
+          const retained = batchSizes.length;
+          for (const batch of waiting)
+            publisher.enqueueBatch(hash, batch.map(acceptedDelta));
           live = publisher;
           void announce("live");
           return carryReplay(
@@ -251,7 +271,7 @@ export const startPendingSoftFeed = async ({
             hash,
             carry.removed,
             carry.split,
-            batchSizes.length,
+            retained,
             current,
           ).finally(() => previousFrames.close());
         }
@@ -291,6 +311,9 @@ export const startPendingSoftFeed = async ({
     accepted(batch: readonly AcceptedTx[]) {
       if (!live || !parent || retry) {
         changed = true;
+        heldTxs += batch.length;
+        if (held && heldTxs <= MAX_HELD_TXS) held.push(batch);
+        else held = undefined;
         return;
       }
       // Phase B persists and notifies one whole batch at a time. The last
@@ -298,10 +321,7 @@ export const startPendingSoftFeed = async ({
       const previous = lastReplayedId;
       lastReplayedId = undefined;
       if (previous?.equals(batch.at(-1)!.tx.txId)) return;
-      live.enqueueBatch(
-        parent,
-        batch.map(({ tx }) => softDelta(tx.txId, tx.txCbor, tx)),
-      );
+      live.enqueueBatch(parent, batch.map(acceptedDelta));
     },
     async close() {
       closed = true;

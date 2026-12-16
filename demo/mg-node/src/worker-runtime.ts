@@ -177,6 +177,7 @@ export const startMgNodeWorkerRuntime = async (
                 spent: msg.spent,
                 producedOutRefs: msg.producedOutRefs,
               });
+              softFeedSubscriber?.resync();
             } else {
               softOverlay.onLandedTipChanged(msg.headerHash);
             }

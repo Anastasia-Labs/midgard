@@ -95,7 +95,7 @@ export const resolveHeadMode = (
   projection?: MgNodeProjectionReadView,
 ):
   | ResolvedHeadMode
-  | Readonly<{ ok: false; status: 409 | 503; body: { error: string } }> => {
+  | Readonly<{ ok: false; status: 409; body: { error: string } }> => {
   if (head === "soft" && !softOverlay) {
     return {
       ok: false,
@@ -103,16 +103,12 @@ export const resolveHeadMode = (
       body: { error: "Soft-confirmation feed is not enabled on this mg-node" },
     };
   }
+  // The soft head is the last view the operator signed over the landed tip,
+  // however old, and the landed tip itself when there is none: a silent feed
+  // never refuses a read. `X-Midgard-Soft-Head` carries the view's state.
   const overlay =
     head === undefined || head === "soft" ? softOverlay : undefined;
   const parent = overlay?.currentParent;
-  if (overlay && parent === undefined) {
-    return {
-      ok: false,
-      status: 503,
-      body: { error: "Soft head is not current" },
-    };
-  }
   const baseHead = head === "soft" ? "landed" : head;
   if (
     baseHead &&

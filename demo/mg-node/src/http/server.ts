@@ -27,6 +27,7 @@ import {
   type MgNodeProjectionReadView,
   ProjectionTipChangedError,
 } from "../projection/reader.js";
+import { formatSoftHeadHeader } from "../soft-feed/overlay.helpers.js";
 import type { MgNodeSoftOverlay } from "../soft-feed/overlay.js";
 import {
   createDefaultEdgeStatelessPreCheck,
@@ -50,7 +51,7 @@ import {
 
 export const PUBLIC_CORS_HEADERS: Readonly<Record<string, string>> = {
   "access-control-allow-origin": "*",
-  "access-control-expose-headers": "Retry-After",
+  "access-control-expose-headers": "Retry-After, X-Midgard-Soft-Head",
 };
 
 const ROUTE_METHODS: Readonly<Record<string, readonly string[]>> = {
@@ -285,6 +286,12 @@ export const createMgNodeHttpServer = (
     res: ServerResponse,
   ): Promise<void> => {
     const method = (req.method ?? "GET").toUpperCase();
+    if (softOverlay !== undefined) {
+      res.setHeader(
+        "x-midgard-soft-head",
+        formatSoftHeadHeader(softOverlay.status()),
+      );
+    }
     let url: URL;
     try {
       url = new URL(req.url ?? "/", "http://127.0.0.1");
@@ -325,11 +332,14 @@ export const createMgNodeHttpServer = (
         options.readiness === undefined
           ? { ready: tip !== undefined }
           : await options.readiness();
-      const softReady = softOverlay?.ready;
-      const ready = extra.ready && tip !== undefined && softReady !== false;
+      // The feed's state is reported, never gated on: every node hears the
+      // same operator, so gating would take them all out of rotation at once.
+      const ready = extra.ready && tip !== undefined;
       sendJson(res, ready ? 200 : 503, {
         status: ready ? "ready" : "not_ready",
-        softReady,
+        ...(softOverlay === undefined
+          ? {}
+          : { softHead: softOverlay.status() }),
         ...(tip === undefined ? {} : { head: tip }),
         ...(extra.reasons === undefined || extra.reasons.length === 0
           ? {}
