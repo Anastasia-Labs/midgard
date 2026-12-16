@@ -21,6 +21,7 @@ import type { DeployContext } from "./deploy.js";
 import { recordedL1Origin } from "./deployment-origin.js";
 import { codeStamp, runtimeDistTargets } from "./dist-freshness.js";
 import {
+  everyNodeMultiaddr,
   loadFurtherNodes,
   otherNodeMultiaddrs,
   preflightFurtherNodeConfigs,
@@ -160,6 +161,11 @@ export const serviceSpecs = (
         String(ports.mgNodeHttp),
         ...sequencerUrls(context).flatMap((url) => ["--sequencer-url", url]),
         "--forward-client-ip",
+        "--soft-feed",
+        ...everyNodeMultiaddr(context).flatMap((peer) => [
+          "--soft-feed-peer",
+          peer,
+        ]),
         ...(process.platform === "linux"
           ? ["--submit-local-address", DEVNET_MG_NODE_PROXY_IP]
           : []),

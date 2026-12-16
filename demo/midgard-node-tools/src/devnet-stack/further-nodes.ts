@@ -246,6 +246,22 @@ export const otherNodeMultiaddrs = (
   return peers;
 };
 
+/**
+ * The libp2p multiaddrs of every node of the run: each publishes the soft
+ * feed in its own shift, so a replica dials them all.
+ */
+export const everyNodeMultiaddr = (
+  context: Pick<DeployContext, "layout" | "run" | "identities">,
+): string[] => [
+  producerMultiaddr(
+    servicePorts(context.run).producerLibp2p,
+    context.identities.libp2p.producer,
+  ),
+  ...loadFurtherNodes(context.layout).map((further) =>
+    furtherNodeMultiaddr(context.run, further),
+  ),
+];
+
 /** Created once, never recreated; the node migrates it when it starts. */
 export const ensureFurtherNodeDatabase = async (
   layout: Layout,

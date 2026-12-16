@@ -13,6 +13,7 @@ import {
   LIBP2P_IDENTITIES,
   WALLET_ROLES,
 } from "../src/devnet-stack/identities.js";
+import { otherNodeMultiaddrs } from "../src/devnet-stack/further-nodes.js";
 import { Journal } from "../src/devnet-stack/journal.js";
 import {
   makeLayout,
@@ -172,6 +173,18 @@ describe("the role processes the stack starts", () => {
       expect(idx).toBeGreaterThan(-1);
       expect(mgNode.args[idx + 1]).toBe(expectedProxyIp);
     }
+  });
+
+  it("subscribes mg-node to the soft feed at the address the run's other nodes dial the stack node on", () => {
+    const mgNode = serviceSpecs(context(), oneShot).find(
+      (spec) => spec.name === "mg-node",
+    )!;
+    expect(mgNode.args).toContain("--soft-feed");
+    expect(
+      mgNode.args.filter(
+        (_, index) => mgNode.args[index - 1] === "--soft-feed-peer",
+      ),
+    ).toEqual(otherNodeMultiaddrs(context(), 2));
   });
 
   it("refuse, by service and setting, an environment that would carry one", () => {
