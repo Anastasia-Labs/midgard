@@ -53,7 +53,7 @@
         # `pnpm@<version>+sha512.<hex>` is the npm tarball's digest).
         packageManager = lib.match "pnpm@([^+]+)\\+sha512\\.([0-9a-f]+)"
           (builtins.fromJSON (builtins.readFile ./package.json)).packageManager;
-        pnpm = (pkgs.pnpm_11.override { inherit nodejs; }).overrideAttrs (previous: {
+        pnpm = (pkgs.pnpm_11.override { nodejs-slim = nodejs; }).overrideAttrs (previous: {
           version = builtins.elemAt packageManager 0;
           src = pkgs.fetchurl {
             url = "https://registry.npmjs.org/pnpm/-/pnpm-${builtins.elemAt packageManager 0}.tgz";
