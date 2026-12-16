@@ -281,7 +281,7 @@ export const runMgNodeCli = async (
     ...(cfg.sequencers ?? []).map(parseSequencerEndpointSpec),
   ];
   const p2pListen = [...opts.p2pListen, ...(cfg.p2pListen ?? [])];
-  const softFeedEnabled = opts.softFeed || cfg.softFeed === true;
+  const softFeedEnabled = opts.softFeed && cfg.softFeed !== false;
   const softFeedPeers = [...opts.softFeedPeers, ...(cfg.softFeedPeers ?? [])];
   const forwardClientIp = opts.forwardClientIp || cfg.forwardClientIp === true;
   const submitLocalAddress = opts.submitLocalAddress ?? cfg.submitLocalAddress;

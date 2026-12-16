@@ -179,7 +179,6 @@ describe("the role processes the stack starts", () => {
     const mgNode = serviceSpecs(context(), oneShot).find(
       (spec) => spec.name === "mg-node",
     )!;
-    expect(mgNode.args).toContain("--soft-feed");
     expect(
       mgNode.args.filter(
         (_, index) => mgNode.args[index - 1] === "--soft-feed-peer",

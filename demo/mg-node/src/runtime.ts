@@ -133,8 +133,8 @@ const wrapHandlersWithSoftOverlay = (
 
 /**
  * Starts a complete keyless `mg-node` instance composing `@al-ft/midgard-replica`,
- * native Rust MPF `LedgerStore`, rollback-safe SQLite read projection, optional
- * ephemeral `--soft-feed` overlay over libp2p GossipSub, public HTTP RPC (+ local
+ * native Rust MPF `LedgerStore`, rollback-safe SQLite read projection, the
+ * ephemeral soft-feed overlay over libp2p GossipSub (unless disabled), public HTTP RPC (+ local
  * Rust UPLC `/tx/evaluate` + multi-operator `/submit` router), and optional libp2p
  * retained-DA / ledger-snapshot peer server.
  */
@@ -168,7 +168,7 @@ export const startMgNodeRuntime = async (
       blockMaturityMs: options.blockMaturityMs,
     });
 
-    const softFeedEnabled = options.softFeed?.enabled === true;
+    const softFeedEnabled = options.softFeed?.enabled !== false;
     if (softFeedEnabled) {
       softOverlay = new MgNodeSoftOverlay({
         maxSoftTxs: options.softFeed?.maxSoftTxs,

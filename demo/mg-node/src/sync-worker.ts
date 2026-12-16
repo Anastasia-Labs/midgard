@@ -298,7 +298,7 @@ const startWorker = async (init: SyncWorkerInitPayload): Promise<void> => {
           type: "projectionChanged",
           kind: "blockApplied",
           headerHash: block.headerHash,
-          ...(init.softFeedEnabled === true
+          ...(init.softFeedEnabled !== false
             ? {
                 prevHeaderHash: block.prevHeaderHash,
                 txIds: block.txIds,

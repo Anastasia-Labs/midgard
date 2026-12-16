@@ -161,7 +161,6 @@ export const serviceSpecs = (
         String(ports.mgNodeHttp),
         ...sequencerUrls(context).flatMap((url) => ["--sequencer-url", url]),
         "--forward-client-ip",
-        "--soft-feed",
         ...everyNodeMultiaddr(context).flatMap((peer) => [
           "--soft-feed-peer",
           peer,

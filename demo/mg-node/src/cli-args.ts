@@ -79,7 +79,7 @@ Options:
   --archive                   Disable tx/DA retention pruning and enable --index-history
   --sequencer-url <spec>      Upstream mg-sequencer URL or <operatorKey>=<url> (repeatable)
   --p2p-listen <multiaddr>    Libp2p listen multiaddr for peer DA/snapshot serving (repeatable)
-  --soft-feed                 Enable opt-in ephemeral libp2p soft-confirmation overlay
+  --no-soft-feed              Disable the ephemeral libp2p soft-confirmation overlay (on by default)
   --soft-feed-peer <maddr>    Libp2p multiaddr to dial for soft-feed GossipSub (repeatable)
   --soft-feed-max-txs <n>     Max unconfirmed soft txs in overlay (default: ${DEFAULT_MAX_SOFT_TXS.toString()})
   --soft-feed-max-outputs <n> Max unconfirmed soft outputs in overlay (default: ${DEFAULT_MAX_SOFT_OUTPUTS.toString()})
@@ -122,7 +122,7 @@ export const parseMgNodeCliArgs = (
   let archive = false;
   const sequencers: SequencerEndpoint[] = [];
   const p2pListen: string[] = [];
-  let softFeed = false;
+  let softFeed = true;
   const softFeedPeers: string[] = [];
   let softFeedMaxTxs: number | undefined;
   let softFeedMaxOutputs: number | undefined;
@@ -231,8 +231,8 @@ export const parseMgNodeCliArgs = (
     } else if (arg === "--p2p-listen") {
       p2pListen.push(nextValue(i, arg));
       i += 1;
-    } else if (arg === "--soft-feed") {
-      softFeed = true;
+    } else if (arg === "--no-soft-feed") {
+      softFeed = false;
     } else if (arg === "--soft-feed-peer") {
       softFeedPeers.push(nextValue(i, arg));
       i += 1;

@@ -406,7 +406,27 @@ describe("mg-node signed libp2p soft-confirmation feed & ephemeral overlay (#100
     }
   }, 30_000);
 
-  it("rejects ?head=soft with 409 when --soft-feed is disabled", async () => {
+  it("serves ?head=soft from the landed tip when started with no soft-feed options", async () => {
+    const dataDir = mkdtempSync(join(tmpdir(), "mg-node-default-soft-"));
+    const runtime = await startMgNodeRuntime({
+      dataDir,
+      source: new MutableTestChainSource().source(),
+      l1SlotConfig: NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod,
+      protocolInfo: PROTOCOL_INFO,
+      http: { port: 0 },
+    });
+    try {
+      const utxos = await fetch(
+        `http://127.0.0.1:${runtime.httpAddress!.port}/utxos?address=${encodeURIComponent(ALICE_ADDR)}&head=soft`,
+      );
+      expect(utxos.status).toBe(200);
+    } finally {
+      await runtime.close();
+      rmSync(dataDir, { recursive: true, force: true });
+    }
+  });
+
+  it("rejects ?head=soft with 409 when the soft feed is disabled", async () => {
     const dataDir = mkdtempSync(join(tmpdir(), "mg-node-no-soft-"));
     const runtime = await startMgNodeRuntime({
       dataDir,
@@ -414,6 +434,7 @@ describe("mg-node signed libp2p soft-confirmation feed & ephemeral overlay (#100
       l1SlotConfig: NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod,
       protocolInfo: PROTOCOL_INFO,
       http: { port: 0 },
+      softFeed: { enabled: false },
     });
     try {
       const base = `http://127.0.0.1:${runtime.httpAddress!.port}`;

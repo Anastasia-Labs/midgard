@@ -87,13 +87,13 @@ const resolveSyncWorkerUrl = (): URL => {
  *   `ledger.sqlite` + `projection.sqlite` writes, and libp2p peer server.
  * - **Main HTTP thread**: public HTTP RPC (`POST /submit` via persistent
  *   `undici.Pool`, concurrent SQLite WAL read-only `projection.sqlite` and
- *   `follower.sqlite` handles, local `/tx/evaluate`, and `--soft-feed`).
+ *   `follower.sqlite` handles, local `/tx/evaluate`, and the soft feed).
  */
 export const startMgNodeWorkerRuntime = async (
   options: MgNodeWorkerRuntimeOptions,
 ): Promise<MgNodeWorkerRuntime> => {
   const { cfg, dataDir, indexHistory, archive } = options.sync;
-  const softFeedEnabled = options.softFeed?.enabled === true;
+  const softFeedEnabled = options.softFeed?.enabled !== false;
   const worker = new Worker(resolveSyncWorkerUrl(), {
     workerData: options.sync,
     execArgv: [],

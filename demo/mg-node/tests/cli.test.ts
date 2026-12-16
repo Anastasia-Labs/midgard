@@ -96,6 +96,11 @@ describe("mg-node CLI relay manifest resolution, allowlist fail-closed, and conf
     ).toThrow(/requires --hub-oracle-policy-id, --manifest, or --config/u);
   });
 
+  it("has the soft feed on unless --no-soft-feed is passed", () => {
+    expect(parseMgNodeCliArgs([]).softFeed).toBe(true);
+    expect(parseMgNodeCliArgs(["--no-soft-feed"]).softFeed).toBe(false);
+  });
+
   it("fails closed in --soft-feed-relay without allowed operators and supports config allowlist", () => {
     const dir = scratch("mg-node-cli-allowlist-");
     const manifestPath = join(dir, "manifest.json");
