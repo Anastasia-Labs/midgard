@@ -60,11 +60,6 @@
             sha512 = builtins.elemAt packageManager 1;
           };
         });
-        # Contributors run pnpm through scripts/pnpm.mjs, as CI does.
-        pnpmWrapper = pkgs.writeShellScriptBin "pnpm" ''
-          exec ${nodejs}/bin/node ${../scripts/pnpm.mjs} "$@"
-        '';
-
         # The node transport sidecar, built as the Dockerfiles build it.
         l1NodeTransport = (pkgs.buildGoModule.override { inherit go; }) {
           pname = "midgard-l1-node-transport";
@@ -94,7 +89,7 @@
           inherit pkgs nodejs pnpm l1NodeTransport architectureGOwner;
           # The digest of the packages pnpm-lock.yaml names; a lockfile change
           # prints the new one.
-          pnpmDepsHash = "sha256-naWdzS5Ud7FsXx52AEa2R3OFZKLx+9VYb5eSA1C19mw=";
+          pnpmDepsHash = "sha256-WUkwaU7dSkmF6joQ/RDdgf6CI2OYOc1R+WLFEuHfV1I=";
           # Flakes copy only tracked files, so dist/ and node_modules/ stay out.
           src = lib.fileset.toSource {
             root = ./.;
@@ -116,7 +111,9 @@
         devShells.default = pkgs.mkShell {
           packages = [
             nodejs
-            pnpmWrapper
+            # The pinned pnpm itself: scripts/pnpm.mjs only selects that
+            # version, and cannot run from a lone store path.
+            pnpm
             rust
             go
             aikenPackage
@@ -124,7 +121,7 @@
           ] ++ builtins.attrValues runtimeServices;
           shellHook = ''
             echo "node `${nodejs}/bin/node --version`"
-            echo "pnpm `${pnpmWrapper}/bin/pnpm --version`"
+            echo "pnpm `${pnpm}/bin/pnpm --version`"
             ${rust}/bin/cargo --version
             ${go}/bin/go version
             ${aikenPackage}/bin/aiken --version
