@@ -227,6 +227,7 @@ const diagnoseWithAiken = ({
       BigInt(context.slotConfig.zeroTime),
       BigInt(context.slotConfig.zeroSlot),
       context.slotConfig.slotLength,
+      context.protocolParameters.protocolMajorVersion,
     );
     return "aiken evaluation succeeded";
   } catch (cause) {

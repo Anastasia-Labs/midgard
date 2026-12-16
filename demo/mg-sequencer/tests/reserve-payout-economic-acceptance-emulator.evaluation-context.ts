@@ -273,6 +273,7 @@ export const evaluationContext = async (
       BigInt(slots.zeroTime),
       BigInt(slots.zeroSlot),
       slots.slotLength,
+      parameters.protocolMajorVersion,
     ).map((bytes) => Buffer.from(bytes).toString("hex"));
   const positive = evaluate(signedCbor);
   const redeemers = CML.Transaction.from_cbor_hex(signedCbor)

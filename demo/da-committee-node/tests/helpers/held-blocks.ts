@@ -20,6 +20,7 @@ import {
   testStoreDatabase,
   testStoreFor,
 } from "./committee-store.js";
+import { endPoolSessions } from "./postgres-database.js";
 
 /** The follower's prune boundary in every held-blocks database. */
 export const PRUNE_BOUNDARY = 1_000n;
@@ -29,7 +30,7 @@ const pools = new Set<Pool>();
 afterAll(async () => {
   const closing = [...pools];
   pools.clear();
-  await Promise.all(closing.map((pool) => pool.end()));
+  await Promise.all(closing.map(endPoolSessions));
 });
 
 /**

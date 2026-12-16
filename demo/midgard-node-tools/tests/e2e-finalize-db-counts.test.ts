@@ -4,6 +4,7 @@ import * as NodeSchema from "mg-sequencer/database/schema";
 import {
   foldMerge,
   pruneMerges,
+  setMergePoints,
 } from "mg-sequencer/landed-blocks/confirmed-merges";
 import {
   processRow,
@@ -90,10 +91,15 @@ const counts = (variant: Variant) =>
         if (variant === "final") {
           // The other operator's block folds and its fold becomes final.
           yield* Frontier.upsert({ headerHash: ownWon, utxosRoot: ROOT });
-          yield* foldMerge(foreign, {
-            slot: 4_000,
-            outRef: `${"e1".repeat(32)}#0`,
-          });
+          yield* foldMerge(foreign);
+          yield* setMergePoints(
+            new Map([
+              [
+                foreign.headerHash,
+                { slot: 4_000, outRef: `${"e1".repeat(32)}#0` },
+              ],
+            ]),
+          );
           yield* pruneMerges(4_000);
         }
         const found = yield* collectDbCounts();

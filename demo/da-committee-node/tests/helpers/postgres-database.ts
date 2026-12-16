@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 
-import { Client } from "pg";
+import { Client, type Pool } from "pg";
 
 const postgresAdmin = {
   host: process.env.POSTGRES_HOST ?? "127.0.0.1",
@@ -20,6 +20,24 @@ const withAdmin = async <T>(run: (admin: Client) => Promise<T>): Promise<T> => {
   } finally {
     await admin.end();
   }
+};
+
+/**
+ * Ends `pool` and waits for its sessions to close. `pool.end()` alone
+ * resolves once it has asked each idle client to end; a database dropped
+ * `WITH (FORCE)` before they have is a server error on each of them.
+ */
+export const endPoolSessions = async (pool: Pool): Promise<void> => {
+  let open = pool.totalCount;
+  const closed = new Promise<void>((resolve) => {
+    if (open === 0) resolve();
+    pool.on("remove", () => {
+      open -= 1;
+      if (open === 0) resolve();
+    });
+  });
+  await pool.end();
+  await closed;
 };
 
 export type PostgresTestDatabase = {

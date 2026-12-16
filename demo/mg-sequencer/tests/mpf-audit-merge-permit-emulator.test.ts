@@ -543,24 +543,26 @@ it("audits the native MPF root at the committed tip, and merges only under an in
 
     // --- Bug C: merges go out only under an intent journal, reconciliation
     // never merges, and landed-block processing alone folds each merge.
-    await advanceEmulatorPastUnixTime(
-      fixture,
-      mergeMaturityWindow(fixture.operatorLucid, second.blockTimeMs)
-        .readyAfterUnixTime,
-    );
+    // A merge takes every mature block at the front of the queue, so only
+    // the first block is let mature: the second stays committed on top.
+    const dueAfter = (block: { blockTimeMs: number }) =>
+      mergeMaturityWindow(fixture.operatorLucid, block.blockTimeMs)
+        .readyAfterUnixTime;
+    expect(dueAfter(first)).toBeLessThan(dueAfter(second));
+    await advanceEmulatorPastUnixTime(fixture, dueAfter(first));
+    expect(fixture.emulator.now()).toBeLessThan(dueAfter(second));
     vi.setSystemTime(fixture.emulator.now());
 
-    // Both blocks are due, yet reconciliation only reports: it names the
+    // The first block is due, yet reconciliation only reports: it names the
     // scheduled merge fiber and writes nothing, on L1 or in the database.
     const beforeReconcile = await nodeStateFingerprint();
-    for (const headerHash of [first.headerHash, second.headerHash])
-      expect(await reconcile(headerHash)).toMatchObject({
-        status: "pending",
-        repairActions: [],
-        nextAction: expect.stringMatching(
-          /scheduled merge fiber.*permissionless/,
-        ),
-      });
+    expect(await reconcile(first.headerHash)).toMatchObject({
+      status: "pending",
+      repairActions: [],
+      nextAction: expect.stringMatching(
+        /scheduled merge fiber.*permissionless/,
+      ),
+    });
     expect(await nodeStateFingerprint()).toBe(beforeReconcile);
     expect(
       listSlotAwareDueWork().filter(
@@ -619,6 +621,8 @@ it("audits the native MPF root at the committed tip, and merges only under an in
 
     // The second block's journal bound to its parent again, for its merge.
     await writeJournalFields(second.headerHash, secondFields);
+    await advanceEmulatorPastUnixTime(fixture, dueAfter(second));
+    vi.setSystemTime(fixture.emulator.now());
     expect(
       await untilMergeSubmitted(mergeOnNode, (result) => result.status),
     ).toMatchObject({ status: "merged", headerHash: second.headerHash });
