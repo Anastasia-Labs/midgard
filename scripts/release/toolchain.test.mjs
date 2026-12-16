@@ -12,15 +12,15 @@ import {
 } from "./toolchain.mjs";
 
 const MANIFEST_VERSIONS = {
-  node: "22.22.2",
+  node: "24.22.3",
   go: "1.26.5",
   rust: "1.91.0",
   postgres: "15",
   kupo: "2.11.0",
 };
 const DOCKERFILE = [
-  "ARG MIDGARD_NODE_BUILD_IMAGE=node:22.22.2",
-  "ARG MIDGARD_NODE_RUNTIME_IMAGE=node:22.22.2-bookworm-slim",
+  "ARG MIDGARD_NODE_BUILD_IMAGE=node:24.22.3",
+  "ARG MIDGARD_NODE_RUNTIME_IMAGE=node:24.22.3-bookworm-slim",
   "ARG MIDGARD_GO_BUILD_IMAGE=golang:1.26.5-bookworm",
   "ARG MIDGARD_RUST_BUILD_IMAGE=rust:1.91.0-bookworm",
   `RUN test "$(go version | awk '{print $3}')" = "go1.26.5"`,
@@ -52,14 +52,14 @@ const SCENE = {
 };
 
 test("a tag pins its version, a v-prefixed release or a variant of it", () => {
-  assert.ok(tagPins("22.22.2", "22.22.2"));
+  assert.ok(tagPins("24.22.3", "24.22.3"));
   assert.ok(tagPins("v7.0.0", "7.0.0"));
-  assert.ok(tagPins("22.22.2-bookworm-slim", "22.22.2"));
+  assert.ok(tagPins("24.22.3-bookworm-slim", "24.22.3"));
   assert.ok(tagPins("15.15-alpine", "15"));
   assert.ok(tagPins("2630.1-hotfix-3f6cb73", "2630.1-hotfix"));
   assert.ok(!tagPins("16-alpine", "15"));
-  assert.ok(!tagPins("22.22.20", "22.22.2"));
-  assert.ok(!tagPins("v22.22.1", "22.22.2"));
+  assert.ok(!tagPins("24.22.30", "24.22.3"));
+  assert.ok(!tagPins("v24.22.2", "24.22.3"));
 });
 
 test("files that agree with the manifest have no problems", (t) => {

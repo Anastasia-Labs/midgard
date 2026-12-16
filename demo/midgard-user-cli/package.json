@@ -57,14 +57,14 @@
   },
   "devDependencies": {
     "@al-ft/midgard-test-support": "workspace:*",
-    "@types/node": "^22.17.0",
+    "@types/node": "^24.10.0",
     "rimraf": "^6.0.1",
     "tsup": "^8.4.0",
     "typescript": "^5.7.3",
     "vitest": "^5.0.3"
   },
   "engines": {
-    "node": ">=22.16.0"
+    "node": ">=24.0.0"
   },
   "midgardTasks": {
     "build": {

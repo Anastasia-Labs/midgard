@@ -218,7 +218,7 @@ const withDemo = (body) => {
   const scratch = mkdtempSync(join(tmpdir(), "doctor-versions-"));
   try {
     mkdirSync(join(scratch, "demo"));
-    writeFileSync(join(scratch, "demo/.nvmrc"), "22.22.2\n");
+    writeFileSync(join(scratch, "demo/.nvmrc"), "24.22.3\n");
     writeFileSync(
       join(scratch, "demo/package.json"),
       JSON.stringify({
@@ -234,13 +234,13 @@ const withDemo = (body) => {
 
 test("node: pinned is ok, other versions warn, below the floor fails", () =>
   withDemo((root) => {
-    assert.equal(checkNode({ root, version: "v22.22.2" }).status, "ok");
-    const newer = checkNode({ root, version: "v24.13.1" });
+    assert.equal(checkNode({ root, version: "v24.22.3" }).status, "ok");
+    const newer = checkNode({ root, version: "v26.1.0" });
     assert.equal(newer.status, "warn");
-    assert.equal(newer.fix, "nvm install 22.22.2 && nvm use 22.22.2");
+    assert.equal(newer.fix, "nvm install 24.22.3 && nvm use 24.22.3");
     assert.equal(checkNode({ root, version: "v20.1.0" }).status, "failed");
     assert.equal(
-      checkNode({ root: join(root, "nowhere"), version: "v22.22.2" }).status,
+      checkNode({ root: join(root, "nowhere"), version: "v24.22.3" }).status,
       "unknown",
     );
   }));

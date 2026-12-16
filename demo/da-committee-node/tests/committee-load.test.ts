@@ -163,7 +163,7 @@ it(
         entry: ["tests/helpers/committee-load-member.ts"],
         format: ["esm"],
         platform: "node",
-        target: "node22",
+        target: "node24",
         outDir: dir,
         config: false,
         splitting: false,

@@ -18,7 +18,7 @@ modes, the step-by-step reference, evidence and stop-message recovery) is the
 [midgard-e2e-acceptance skill](../../../.agents/skills/midgard-e2e-acceptance/SKILL.md);
 this document specifies the configuration and behavior it relies on.
 
-Use Node 22.16 or newer, the repository's pnpm, its pinned Aiken compiler, Docker
+Use Node 24, the repository's pnpm, its pinned Aiken compiler, Docker
 Compose 2.21 or newer (setup refuses older versions), Go (setup selects
 1.26.5), Rust/Cargo and Linux `flock`. Install the workspace dependencies first. Setup builds
 the Preprod contract profile and the workspace runtimes. Provider startup may

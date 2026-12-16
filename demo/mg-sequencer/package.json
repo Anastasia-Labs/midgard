@@ -114,7 +114,7 @@
   "devDependencies": {
     "@al-ft/midgard-test-support": "workspace:*",
     "@effect/vitest": "^0.22.0",
-    "@types/node": "^22.17.0",
+    "@types/node": "^24.10.0",
     "da-committee-node": "workspace:*",
     "esbuild": "0.25.0",
     "fast-check": "^4.5.3",
@@ -127,7 +127,7 @@
     "vitest": "^5.0.3"
   },
   "engines": {
-    "node": ">=22.16.0"
+    "node": ">=24.0.0"
   },
   "packageManager": "pnpm@11.18.0+sha512.33d83c77da82f49fba836925c6f1b841181ec3132b670639bd012f7075f5c7cf634c5f870147c19aae7478fac01df09d8892e880454896edd23ee9b33757563c",
   "midgardTasks": {

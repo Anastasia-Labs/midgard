@@ -91,7 +91,7 @@
   },
   "devDependencies": {
     "@al-ft/midgard-test-support": "workspace:*",
-    "@types/node": "^22.17.0",
+    "@types/node": "^24.10.0",
     "@types/pg": "^8.20.0",
     "@types/ws": "8.18.1",
     "fast-check": "^4.5.3",

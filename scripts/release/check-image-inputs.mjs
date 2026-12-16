@@ -13,6 +13,13 @@ import {
   blueprintSourceHash,
 } from "../../demo/scripts/lib/blueprint-stamp.mjs";
 
+const { node: pinnedNode } = JSON.parse(
+  readFileSync(
+    new URL("../../demo/toolchain.json", import.meta.url),
+    "utf8",
+  ),
+);
+
 export const verifyPublicImageInputs = ({ root, profile, revision }) => {
   if (
     !/^[0-9a-f]{40}$/u.test(revision) ||
@@ -21,8 +28,8 @@ export const verifyPublicImageInputs = ({ root, profile, revision }) => {
     throw new Error(
       "Public image requires a full source revision and actual public profile selection",
     );
-  if (process.versions.node !== "22.22.2")
-    throw new Error("Public image must use pinned Node22.22.2");
+  if (process.versions.node !== pinnedNode)
+    throw new Error(`Public image must use pinned Node ${pinnedNode}`);
   const blueprintPath = resolve(root, "onchain/aiken/plutus.json");
   const record = JSON.parse(
     readFileSync(`${blueprintPath}.deployment.json`, "utf8"),

@@ -10,9 +10,9 @@
   inputs = {
     # Pinned by flake.lock but unused by the outputs below.
     nixpkgs.url = "github:NixOS/nixpkgs/nixpkgs-unstable";
-    # nixpkgs 26.05 with Node 22.22.2; every package not pinned elsewhere
+    # nixpkgs 26.05 with Node 24.22.3; every package not pinned elsewhere
     # comes from here.
-    nodeToolchain.url = "github:NixOS/nixpkgs/eef00dfd8a712b34af845f9350bac681b1228bd1";
+    nodeToolchain.url = "github:NixOS/nixpkgs/30b364446a7aa3aeffd1995c318a599063e6d541";
     # Pin nixpkgs 26.05 for Go 1.26.5; nixpkgs 26.11 dropped Intel Mac support.
     goToolchain.url = "github:NixOS/nixpkgs/2f108b9d935fcdfa7aed10e4055dc36765379d8a";
     flake-utils.url = "github:numtide/flake-utils";
@@ -38,7 +38,7 @@
           assert lib.assertMsg (package.version == version)
             "${name} is ${package.version}; toolchain.json pins ${version}";
           package;
-        nodejs = pinned "node" pkgs.nodejs_22 versions.node;
+        nodejs = pinned "node" pkgs.nodejs_24 versions.node;
         go = pinned "go" goToolchainPkgs.go_1_26 versions.go;
         rust = pkgs.rust-bin.stable.${versions.rust}.minimal;
         # Postgres keeps its on-disk format across a major version, so each

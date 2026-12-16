@@ -27,9 +27,9 @@ const TOOLS = [
  */
 export const validateEnvironment = async (logDir: string): Promise<void> => {
   const [major] = process.versions.node.split(".").map(Number);
-  if (major !== 22)
+  if (major !== 24)
     throw new Error(
-      `Node ${process.versions.node} is not supported; run the controller with Node 22 (demo/.nvmrc)`,
+      `Node ${process.versions.node} is not supported; run the controller with Node 24 (demo/.nvmrc)`,
     );
   const missing: string[] = [];
   for (const [command, args] of TOOLS) {

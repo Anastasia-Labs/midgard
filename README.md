@@ -75,7 +75,7 @@ ones; `make help` lists its targets.
 | Test the contracts (one module)     | `cd onchain/aiken && ../../scripts/aiken check -m MODULE`                                         |
 | Check or regenerate a golden        | `node scripts/contrib.mjs artifacts check\|sync --channel ID`                                     |
 | Generate a devnet                   | `node scripts/contrib.mjs devnet generate --run-id ID`                                            |
-| Run a private devnet                | `pnpm --dir demo --filter midgard-node-tools run devnet up --run-dir /ABS/DIR` (Node 22, built)   |
+| Run a private devnet                | `pnpm --dir demo --filter midgard-node-tools run devnet up --run-dir /ABS/DIR` (Node 24, built)   |
 | Run the Preprod stack               | `pnpm --dir demo --filter midgard-node-tools run e2e-stack`                                       |
 | Deposit, transfer, withdraw, claim  | `node demo/midgard-user-cli/dist/cli.js deposit\|send\|withdraw\|claim-payout --help`             |
 | Fund a deployment's role wallets    | `node demo/midgard-node-tools/dist/index.js wallets:fund --help`                                  |

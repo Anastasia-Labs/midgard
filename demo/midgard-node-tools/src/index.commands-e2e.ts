@@ -154,9 +154,8 @@ export const registerE2eCommands = (program: Command): void => {
         confirmMainnet?: boolean;
       }) => {
         try {
-          const [major, minor] = process.versions.node.split(".").map(Number);
-          if (major! < 22 || (major === 22 && minor! < 16))
-            throw new Error("Node 22.16 or newer is required");
+          const [major] = process.versions.node.split(".").map(Number);
+          if (major! < 24) throw new Error("Node 24 or newer is required");
           const { runStackController } = await import(
             "./full-stack/controller.js"
           );

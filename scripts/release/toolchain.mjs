@@ -115,7 +115,7 @@ export const ENROLLED = [
 
 /**
  * A tag pins `version` when it is that version (a leading `v` aside) or a
- * variant of it: `22.22.2-bookworm-slim`, `15.15-alpine` for major `15`,
+ * variant of it: `24.22.3-bookworm-slim`, `15.15-alpine` for major `15`,
  * `2630.1-hotfix-3f6cb73` for `2630.1-hotfix`.
  */
 export const tagPins = (tag, version) => {

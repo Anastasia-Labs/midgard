@@ -28,7 +28,7 @@ export const bundleWorkerProbe = async (
       entry: [join(packageRoot, "tests/helpers", probe)],
       format: ["esm"],
       platform: "node",
-      target: "node22",
+      target: "node24",
       outDir: directory,
       config: false,
       splitting: false,
