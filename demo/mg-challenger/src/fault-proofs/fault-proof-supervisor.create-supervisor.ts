@@ -29,6 +29,7 @@ import { watcherFaultProofJobOrder } from "./fault-proof-supervisor.compare-jobs
 import { createWatcherProofMaterialsSweeps } from "./fault-proof-supervisor.proof-materials-sweep.js";
 import {
   createWatcherOpenProofDeadlines,
+  LANDED_AWAITING_FINALITY,
   watcherProofStartDeadlinePassed,
   watcherProofStartTiming,
 } from "./fault-proof-supervisor.safe-start.js";
@@ -56,13 +57,6 @@ import {
   watcherJournalIntegrityFailure,
   watcherJournalUnavailable,
 } from "./watcher-journal-database.js";
-
-/** Completion checks that found our removal on the chain, short of the
- * depth that makes it final. */
-const LANDED_AWAITING_FINALITY = new Set<string | undefined>([
-  "completion_not_final",
-  "release_finality",
-]);
 
 /** Completion checks that found no removal of ours on the chain: the target
  * still stands, or another record ended it. */
@@ -173,6 +167,7 @@ export const createSupervisor = (input: {
       };
     },
     onDepartureStep: (decision, rollbackGeneration, step) => {
+      if (step === "confirmed") openDeadlines.landed(decision);
       if (step === "completed") sweeps.completed(decision);
       input.dependencies.departureStep?.({
         category: decision.category as WatcherInstalledWorkflowCategory,
@@ -460,7 +455,7 @@ export const createSupervisor = (input: {
         return;
       }
       rememberContext(key, contextKey(job));
-      openDeadlines.finished(job, runnerOutcomeKind(outcome));
+      openDeadlines.finished(job, outcome);
       entry.resolve(outcome);
       if (runnerOutcomeKind(outcome) === "retryable") {
         const previous = transportRetries.get(key);

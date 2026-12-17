@@ -149,6 +149,17 @@ describe("fault-proof supervisor completion finality", () => {
     expect(outcome.status.phase).toBe("accepting");
   }, 60_000);
 
+  // The header is out of the queue and its removal is on the chain: only
+  // finality is awaited, which can take far longer than the header's
+  // maturity. Its deadline no longer counts against readiness.
+  it("stops counting a header's deadline once its removal landed, before it is final", async () => {
+    const { status, states } = await complete(K, 1);
+    expect(states).toEqual([[{ state: "open", depth: null }]]);
+    expect(status.earliestDeadlineJob).toBeNull();
+    expect(status.remainingSafeStartMs).toBeNull();
+    expect(status.deadlineHealth).toBe("safe");
+  }, 60_000);
+
   it("marks a completion verified at k + 1 and releases its history", async () => {
     const outcome = await complete(K + 1, 2);
     expect(outcome.states).toEqual([

@@ -529,7 +529,8 @@ another challenger can prove the same fault before maturity.
 
 **Meaning.** A fault proof's deadline is at risk (`deadline_at_risk`) or can
 no longer be met safely (`deadline_unsafe`). The watcher keeps running; a
-restart would meet the same deadline.
+restart would meet the same deadline. A fault whose removal has landed no
+longer counts, even while that removal waits for finality.
 
 **First checks.** `supervisor.deadlineHealth` in `GET /v1/status`
 (`at_risk` or `unsafe`) and the objectives the supervisor lists.

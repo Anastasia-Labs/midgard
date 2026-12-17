@@ -404,14 +404,6 @@ node dist/devnet-stack.js join-node --run-dir "$run" --node <adversary> --rejoin
   again with the node stopped, through the run's Kupo and Ogmios, and then
   starts the node; when node 1 was the adversary, the wallet journey and
   `status` need it.
-- Known limit: a family's last stages need the run's watcher to report
-  `ready`. After the watcher corrects a fault it keeps that fault's proof
-  deadline open, so on `local-devnet-testing` its readiness turns
-  `deadline_at_risk` 150 s after the fault's block time and stays not ready.
-  The honest node's next block lands close to that moment. A family whose
-  successor lands after it, and any further family on the same watcher
-  process, stalls at "healthy processing after correction" with every earlier
-  stage done.
 - Stop the drill with its own process. The adversary's node is started again
   when the drill ends or dies; `join-node --node <adversary> --no-register
 --no-wait` starts it by hand.

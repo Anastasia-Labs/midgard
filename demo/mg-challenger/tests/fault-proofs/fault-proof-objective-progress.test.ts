@@ -560,12 +560,21 @@ describe("proof objective progress with journals", () => {
     await test.request(supervisor, 2).accepted;
     await test.idle(supervisor);
     expect(test.runOrResume).toHaveBeenCalledOnce();
+    // Awaiting inclusion, it still races its header's maturity.
+    const racing = { headerHash: test.fixture.fresh.headerHash };
+    expect(supervisor.status().earliestDeadlineJob).toMatchObject(racing);
     // Our removal lands short of final and the header leaves the queue.
     await test.landRemovalAt(1);
     await test.request(supervisor, 3, test.fixture.fresh, false).accepted;
     await test.idle(supervisor);
     expect(supervisor.status()).toMatchObject({ unfinishedObjectiveCount: 1 });
     expect(statuses().at(-1)).toBe("confirmed");
+    // Landed, the race is over: finality alone is awaited, and the header's
+    // deadline no longer counts against readiness.
+    expect(supervisor.status()).toMatchObject({
+      earliestDeadlineJob: null,
+      deadlineHealth: "safe",
+    });
     // Rolled back before final, the header returns: the live fault admits it
     // again and runs it under submission authority.
     test.rollBackRemoval();
@@ -580,6 +589,7 @@ describe("proof objective progress with journals", () => {
       }).authority,
     ).toBe("submission");
     expect(supervisor.status()).toMatchObject({ unfinishedObjectiveCount: 1 });
+    expect(supervisor.status().earliestDeadlineJob).toMatchObject(racing);
     // It lands again and the header leaves: confirmed again.
     await test.landRemovalAt(1);
     await test.request(supervisor, 5, test.fixture.fresh, false).accepted;

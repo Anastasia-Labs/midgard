@@ -46,6 +46,13 @@ export const watcherProofStartDeadlinePassed = (
     readiness: "fault_proof_start_deadline_passed",
   });
 
+/** Completion checks that found our removal on the chain, short of the
+ * depth that makes it final. */
+export const LANDED_AWAITING_FINALITY = new Set<string | undefined>([
+  "completion_not_final",
+  "release_finality",
+]);
+
 /** Run outcomes after which a header's deadline no longer binds its
  * objective: its correction is included, or another record resolved it. */
 const DEADLINE_SETTLED = new Set<unknown>([
@@ -53,6 +60,26 @@ const DEADLINE_SETTLED = new Set<unknown>([
   "terminal_included",
   "resolved_by_another_record",
 ]);
+
+/**
+ * Whether a run's outcome ends its race against the header's maturity. A
+ * removal of ours that landed and waits only for finality ends it too: the
+ * header is out of the queue. Should a rollback queue the header again, its
+ * next run is tracked afresh.
+ */
+const deadlineSettled = (outcome: unknown): boolean => {
+  if (typeof outcome !== "object" || outcome === null) return false;
+  const { kind, reason } = outcome as {
+    readonly kind?: unknown;
+    readonly reason?: unknown;
+  };
+  return (
+    DEADLINE_SETTLED.has(kind) ||
+    (kind === "pending" &&
+      typeof reason === "string" &&
+      LANDED_AWAITING_FINALITY.has(reason))
+  );
+};
 
 /**
  * The latest job of every objective the supervisor still drives against a
@@ -72,8 +99,12 @@ export const createWatcherOpenProofDeadlines = () => {
       open.set(keyOf(job), job);
     },
     /** A run whose outcome ends the race against maturity drops it. */
-    finished: (job: WatcherProofObjective, outcomeKind: unknown): void => {
-      if (DEADLINE_SETTLED.has(outcomeKind)) open.delete(keyOf(job));
+    finished: (job: WatcherProofObjective, outcome: unknown): void => {
+      if (deadlineSettled(outcome)) open.delete(keyOf(job));
+    },
+    /** Its header left the queue with our removal on the chain. */
+    landed: (objective: WatcherProofObjective): void => {
+      open.delete(keyOf(objective));
     },
     /** The supervisor stopped driving it; one held by name (in `holds`)
      * keeps counting until its header leaves the queue. */
