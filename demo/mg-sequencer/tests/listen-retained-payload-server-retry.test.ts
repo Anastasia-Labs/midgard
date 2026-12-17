@@ -57,6 +57,63 @@ describe("retained-payload server start retries", () => {
     expect(close).toHaveBeenCalledTimes(1);
   });
 
+  it("closes a server that finishes starting after the node stopped the thread", async () => {
+    const close = vi.fn(async () => undefined);
+    const started = vi.fn();
+    let finishStart = () => {};
+    const start = vi.fn(
+      () =>
+        new Promise<{
+          configured: true;
+          deploymentFingerprint: string;
+          localPeerId: string;
+          listenMultiaddrs: string[];
+          announceMultiaddrs: string[];
+          close: typeof close;
+        }>((resolve) => {
+          finishStart = () =>
+            resolve({
+              configured: true,
+              deploymentFingerprint: "ab".repeat(28),
+              localPeerId: "peer",
+              listenMultiaddrs: ["/ip4/0.0.0.0/tcp/4001"],
+              announceMultiaddrs: [],
+              close,
+            });
+        }),
+    );
+    const fiber = Effect.runFork(
+      retainedPayloadServerThread(
+        { readBlob: async () => undefined, retrieveByHeaderHash: retrieve },
+        { start, onStarted: () => Effect.sync(started) },
+      ),
+    );
+    await vi.waitFor(() => expect(start).toHaveBeenCalledTimes(1));
+    // The node stops while libp2p is still binding its listener.
+    const stopped = Effect.runPromise(Fiber.interrupt(fiber));
+    finishStart();
+    await stopped;
+    expect(close).toHaveBeenCalledTimes(1);
+    expect(started).not.toHaveBeenCalled();
+  });
+
+  it("stops at once while it waits to retry a failed start", async () => {
+    const start = vi.fn(async () => {
+      throw new Error("bind failed");
+    });
+    const fiber = Effect.runFork(
+      retainedPayloadServerThread(
+        { readBlob: async () => undefined, retrieveByHeaderHash: retrieve },
+        { start, retryInitialMs: 60_000, retryMaxMs: 60_000 },
+      ),
+    );
+    await vi.waitFor(() =>
+      expect(retainedPayloadServerStatus().state).toBe("retrying"),
+    );
+    await Effect.runPromise(Fiber.interrupt(fiber));
+    expect(start).toHaveBeenCalledTimes(1);
+  });
+
   it("doubles its retry delay up to the cap", async () => {
     const delays: number[] = [];
     const start = vi.fn(async () => {

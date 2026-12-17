@@ -75,79 +75,86 @@ export const retainedPayloadServerThread = (
     readonly onStopped?: () => Effect.Effect<void>;
   } = {},
 ): Effect.Effect<void, never> =>
-  Effect.gen(function* () {
-    const start = options.start ?? startDaLibp2pRetainedPayloadServerFromEnv;
-    const initialMs =
-      options.retryInitialMs ?? RETAINED_PAYLOAD_SERVER_RETRY_INITIAL_MS;
-    const maxMs = options.retryMaxMs ?? RETAINED_PAYLOAD_SERVER_RETRY_MAX_MS;
-    status = { state: "starting" };
-    let since: string | undefined;
-    for (let attempts = 1; ; attempts += 1) {
-      const started = yield* Effect.either(
-        Effect.tryPromise({
-          try: () => start(lookups),
-          catch: (cause) => cause,
-        }),
-      );
-      if (started._tag === "Right") return started.right;
-      since ??= new Date().toISOString();
-      const retryInMs = Math.min(maxMs, initialMs * 2 ** (attempts - 1));
-      const lastError = formatUnknownError(started.left, {
-        includeCause: true,
-      });
-      status = { state: "retrying", since, attempts, lastError, retryInMs };
-      yield* Effect.logWarning(
-        `DA libp2p retained-payload server failed to start (attempt ${attempts.toString()}); retrying in ${retryInMs.toString()}ms: ${lastError}`,
-      ).pipe(
-        Effect.annotateLogs({
-          event: "da_retained_payload_server_retry",
-          attempts,
-          retryInMs,
-        }),
-      );
-      yield* Effect.sleep(Duration.millis(retryInMs));
-    }
-  }).pipe(
-    Effect.flatMap((server) => {
-      status = server.configured
-        ? { state: "serving", since: new Date().toISOString() }
-        : {
-            state: "not_configured",
-            reason: server.reason ?? "not configured",
-          };
-      const log = server.configured
-        ? Effect.logInfo(
-            `Node libp2p server listening deployment_fingerprint=${server.deploymentFingerprint},local_peer_id=${server.localPeerId},listen=${server.listenMultiaddrs?.join(",") ?? ""},announce=${server.announceMultiaddrs?.join(",") ?? ""}${
-              server.ephemeralIdentity === true
-                ? " (ephemeral peer identity; set P2P_PRIVATE_KEY_SOURCE or DA_LIBP2P_PRIVATE_KEY_SOURCE for a stable peerId across restarts)"
-                : ""
-            }`,
-          )
-        : Effect.logInfo(
-            `Node libp2p server skipped: ${server.reason ?? "not configured"}`,
-          );
-      if (!server.configured) return log;
-      const stopAll = (options.onStopped ?? (() => Effect.void))().pipe(
-        Effect.zipRight(
-          server.close === undefined
-            ? Effect.void
-            : Effect.promise(() => server.close!()).pipe(
-                Effect.catchAll((error) =>
-                  Effect.logWarning(
-                    `DA libp2p retained-payload server stop failed: ${formatUnknownError(error)}`,
+  // A start in flight is not interrupted: libp2p would finish binding its
+  // listener with nothing left to close it, and the open listener keeps a
+  // stopping node's process alive. The node waits for the attempt and then
+  // closes what it started.
+  Effect.uninterruptibleMask((restore) =>
+    Effect.gen(function* () {
+      const start = options.start ?? startDaLibp2pRetainedPayloadServerFromEnv;
+      const initialMs =
+        options.retryInitialMs ?? RETAINED_PAYLOAD_SERVER_RETRY_INITIAL_MS;
+      const maxMs = options.retryMaxMs ?? RETAINED_PAYLOAD_SERVER_RETRY_MAX_MS;
+      status = { state: "starting" };
+      let since: string | undefined;
+      for (let attempts = 1; ; attempts += 1) {
+        const started = yield* Effect.either(
+          Effect.tryPromise({
+            try: () => start(lookups),
+            catch: (cause) => cause,
+          }),
+        );
+        if (started._tag === "Right") return started.right;
+        since ??= new Date().toISOString();
+        const retryInMs = Math.min(maxMs, initialMs * 2 ** (attempts - 1));
+        const lastError = formatUnknownError(started.left, {
+          includeCause: true,
+        });
+        status = { state: "retrying", since, attempts, lastError, retryInMs };
+        yield* Effect.logWarning(
+          `DA libp2p retained-payload server failed to start (attempt ${attempts.toString()}); retrying in ${retryInMs.toString()}ms: ${lastError}`,
+        ).pipe(
+          Effect.annotateLogs({
+            event: "da_retained_payload_server_retry",
+            attempts,
+            retryInMs,
+          }),
+        );
+        yield* restore(Effect.sleep(Duration.millis(retryInMs)));
+      }
+    }).pipe(
+      Effect.flatMap((server) => {
+        status = server.configured
+          ? { state: "serving", since: new Date().toISOString() }
+          : {
+              state: "not_configured",
+              reason: server.reason ?? "not configured",
+            };
+        const log = server.configured
+          ? Effect.logInfo(
+              `Node libp2p server listening deployment_fingerprint=${server.deploymentFingerprint},local_peer_id=${server.localPeerId},listen=${server.listenMultiaddrs?.join(",") ?? ""},announce=${server.announceMultiaddrs?.join(",") ?? ""}${
+                server.ephemeralIdentity === true
+                  ? " (ephemeral peer identity; set P2P_PRIVATE_KEY_SOURCE or DA_LIBP2P_PRIVATE_KEY_SOURCE for a stable peerId across restarts)"
+                  : ""
+              }`,
+            )
+          : Effect.logInfo(
+              `Node libp2p server skipped: ${server.reason ?? "not configured"}`,
+            );
+        if (!server.configured) return log;
+        const stopAll = (options.onStopped ?? (() => Effect.void))().pipe(
+          Effect.zipRight(
+            server.close === undefined
+              ? Effect.void
+              : Effect.promise(() => server.close!()).pipe(
+                  Effect.catchAll((error) =>
+                    Effect.logWarning(
+                      `DA libp2p retained-payload server stop failed: ${formatUnknownError(error)}`,
+                    ),
                   ),
                 ),
-              ),
-        ),
-      );
-      return log.pipe(
-        Effect.zipRight(
-          options.onStarted !== undefined
-            ? options.onStarted(server)
-            : Effect.void,
-        ),
-        Effect.zipRight(Effect.never),
-        Effect.ensuring(stopAll),
-      );
-    }),
+          ),
+        );
+        return restore(
+          log.pipe(
+            Effect.zipRight(
+              options.onStarted !== undefined
+                ? options.onStarted(server)
+                : Effect.void,
+            ),
+            Effect.zipRight(Effect.never),
+          ),
+        ).pipe(Effect.ensuring(stopAll));
+      }),
+    ),
   );
