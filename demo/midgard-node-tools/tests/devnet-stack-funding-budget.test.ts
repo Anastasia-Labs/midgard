@@ -1,5 +1,8 @@
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
+import { resolveProverSigner } from "@al-ft/midgard-fault-proofs/runtime";
 import { describe, expect, it } from "vitest";
 
 import { initialFundingOutputs } from "../src/devnet-stack/funding.js";
@@ -10,7 +13,12 @@ import {
   roleFeeRunwayLovelace,
   totalRoleFundingLovelace,
 } from "../src/devnet-stack/funding-budget.js";
-import { WALLET_ROLES } from "../src/devnet-stack/identities.js";
+import {
+  loadIdentities,
+  WALLET_ROLES,
+  walletInfos,
+} from "../src/devnet-stack/identities.js";
+import { makeLayout } from "../src/devnet-stack/layout.js";
 
 describe("devnet genesis fee runway", () => {
   it("funds every role with planned fee runway and separate collateral", () => {
@@ -33,6 +41,25 @@ describe("devnet genesis fee runway", () => {
       funded += budget + ROLE_COLLATERAL_LOVELACE;
     }
     expect(funded).toBe(totalRoleFundingLovelace());
+  });
+
+  it("funds the watcher's wallets at the addresses the watcher signs from", () => {
+    const dir = mkdtempSync(join(tmpdir(), "devnet-funding-"));
+    const identities = loadIdentities(makeLayout(dir));
+    rmSync(dir, { recursive: true });
+    const wallets = walletInfos(identities);
+    const outputs = initialFundingOutputs(wallets, "1 token");
+    for (const role of ["watcherProver", "watcherAvailability"] as const) {
+      // The watcher resolves its prover and availability signers this way.
+      const { address } = resolveProverSigner(
+        { network: "Custom", walletSeedPhrase: identities.seeds[role] },
+        {},
+      );
+      expect(wallets[role].address).toBe(address);
+      expect(
+        outputs.filter((output) => output.startsWith(`${address}+`)),
+      ).toHaveLength(2);
+    }
   });
 
   it("reserves pure ADA collateral above 150 percent of the planning fee", () => {

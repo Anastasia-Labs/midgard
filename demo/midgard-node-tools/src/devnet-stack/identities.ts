@@ -133,8 +133,20 @@ export type WalletInfo = {
   readonly paymentKeyHash: string;
 };
 
-export const walletInfo = (seed: string): WalletInfo => {
-  const wallet = walletFromSeed(seed, { network: "Custom" });
+/**
+ * The roles `mg-challenger` signs as. It holds each of its wallets at the
+ * key's Enterprise address, so the run funds and reads them there.
+ */
+const WATCHER_WALLET_ROLES: ReadonlySet<WalletRole> = new Set([
+  "watcherProver",
+  "watcherAvailability",
+]);
+
+export const walletInfo = (
+  seed: string,
+  addressType: "Base" | "Enterprise" = "Base",
+): WalletInfo => {
+  const wallet = walletFromSeed(seed, { network: "Custom", addressType });
   const key = CML.PrivateKey.from_bech32(wallet.paymentKey);
   const vkey = key.to_public();
   return {
@@ -148,7 +160,10 @@ export const walletInfos = (identities: Identities) =>
   Object.fromEntries(
     walletRoles(committeeSize(identities)).map((role) => [
       role,
-      walletInfo(identities.seeds[role]!),
+      walletInfo(
+        identities.seeds[role]!,
+        WATCHER_WALLET_ROLES.has(role) ? "Enterprise" : "Base",
+      ),
     ]),
   ) as Record<WalletRole, WalletInfo>;
 
