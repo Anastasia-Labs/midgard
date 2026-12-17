@@ -17,7 +17,10 @@ const warmUp = async () => {
     throw new Error(
       "The journey replay warm-up fills a stack drill's replay store: set MIDGARD_WATCHER_JOURNEY_DEPLOYMENT=stack or devnet-stack and the drill's stack variables",
     );
-  const warmed = await warmStackJourneyReplay(await source.open());
+  // The warm-up signs nothing, so it assigns no drill roles.
+  const warmed = await warmStackJourneyReplay(
+    await (source.openUnassigned ?? source.open)(),
+  );
   process.stdout.write(`${describeJourneyReplayWarmth(warmed)}\n`);
 };
 

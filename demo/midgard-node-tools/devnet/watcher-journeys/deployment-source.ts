@@ -1,12 +1,16 @@
 import { isAbsolute } from "node:path";
 
 import {
+  devnetStackDrillRoles,
   devnetStackJourneyTimingPaths,
-  devnetStackOperator2Endpoint,
-  devnetStackOperatorNodeControl,
-  devnetStackWatcherEvidenceExec,
+  devnetStackNodeEndpoint,
   openDevnetStackJourneyContext,
 } from "./devnet-stack-context.js";
+import { DEVNET_STACK_ADVERSARY_NODE_ENV } from "./devnet-stack-drill-roles.js";
+import {
+  devnetStackOperatorNodeControl,
+  devnetStackWatcherEvidenceExec,
+} from "./devnet-stack-node-control.js";
 import type { JourneyContext } from "./fixture.js";
 import { loadJourneyContext } from "./live-context.js";
 import type { OperatorNodeControl } from "./operator-pause.js";
@@ -27,6 +31,11 @@ export const JOURNEY_DEPLOYMENT_ENV = Object.freeze({
   stackConfig: "MIDGARD_WATCHER_JOURNEY_STACK_CONFIG",
   /** Devnet-stack mode: the devnet stack's run directory. */
   devnetStackRunDirectory: "MIDGARD_WATCHER_JOURNEY_DEVNET_STACK_RUN_DIR",
+  /**
+   * Devnet-stack mode: the node whose operator the drill signs as, 1 (the
+   * stack's own) or 2; unset, the drill takes the one that faults soonest.
+   */
+  devnetStackAdversaryNode: DEVNET_STACK_ADVERSARY_NODE_ENV,
   /** Both stack modes: the name of this drill run, kept across restarts to resume it. */
   stackRunId: "MIDGARD_WATCHER_JOURNEY_STACK_RUN_ID",
   /** Stack mode: the Compose project of operator-2's node, which the drill stops. */
@@ -86,6 +95,11 @@ type JourneyDeploymentSource =
         Readonly<{ nodeConfigPath: string; manifestPath: string }>
       >;
       open: () => Promise<StackJourneyContext>;
+      /**
+       * The context for a command that signs nothing (the replay warm-up),
+       * on a stack whose `open` assigns the drill's roles: it assigns none.
+       */
+      openUnassigned?: () => Promise<StackJourneyContext>;
     }>;
 
 const set = (value: string | undefined): value is string =>
@@ -110,10 +124,15 @@ export const selectJourneyDeploymentSource = (
     for (const name of E2E_STACK_ONLY_ENV)
       if (set(env[name]))
         throw new Error(`${name} applies only to the stack deployment mode`);
-  if (mode !== "devnet-stack" && set(stackRunDirectory))
-    throw new Error(
-      `${JOURNEY_DEPLOYMENT_ENV.devnetStackRunDirectory} applies only to the devnet-stack deployment mode`,
-    );
+  if (mode !== "devnet-stack")
+    for (const name of [
+      JOURNEY_DEPLOYMENT_ENV.devnetStackRunDirectory,
+      JOURNEY_DEPLOYMENT_ENV.devnetStackAdversaryNode,
+    ])
+      if (set(env[name]))
+        throw new Error(
+          `${name} applies only to the devnet-stack deployment mode`,
+        );
   if (mode !== "devnet" && set(runDirectory))
     throw new Error(
       `${JOURNEY_DEPLOYMENT_ENV.runDirectory} applies only to the devnet deployment mode`,
@@ -142,19 +161,32 @@ export const selectJourneyDeploymentSource = (
     return Object.freeze({
       mode: "stack" as const,
       runId,
-      // Read when the session opens: the run's records name operator-2's port.
+      // Read when the session opens: by then the journey run has recorded
+      // which node its adversary is, and the run's records name its port.
       get attachment() {
+        const { adversaryNode } = devnetStackDrillRoles(
+          stackRunDirectory,
+          runId,
+        );
         return Object.freeze({
           operator2: Object.freeze({
-            endpoint: devnetStackOperator2Endpoint(stackRunDirectory),
+            endpoint: devnetStackNodeEndpoint(stackRunDirectory, adversaryNode),
           }),
-          operator2Control: devnetStackOperatorNodeControl(stackRunDirectory),
+          operator2Control: devnetStackOperatorNodeControl(
+            stackRunDirectory,
+            adversaryNode,
+          ),
           exec: devnetStackWatcherEvidenceExec(stackRunDirectory),
         });
       },
       timingPaths: () =>
         Promise.resolve(devnetStackJourneyTimingPaths(stackRunDirectory)),
-      open: () => openDevnetStackJourneyContext(stackRunDirectory, runId),
+      open: () =>
+        openDevnetStackJourneyContext(stackRunDirectory, runId, { env }),
+      openUnassigned: () =>
+        openDevnetStackJourneyContext(stackRunDirectory, runId, {
+          assign: false,
+        }),
     });
   }
   if (mode === "stack") {

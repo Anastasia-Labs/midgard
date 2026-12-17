@@ -192,6 +192,13 @@ describe("journey deployment source", () => {
         },
         JOURNEY_DEPLOYMENT_ENV.devnetStackRunDirectory,
       ],
+      [
+        {
+          ...stackEnv,
+          [JOURNEY_DEPLOYMENT_ENV.devnetStackAdversaryNode]: "1",
+        },
+        JOURNEY_DEPLOYMENT_ENV.devnetStackAdversaryNode,
+      ],
     ] as const)
       expect(() => selectJourneyDeploymentSource(env)).toThrow(name);
     expect(() =>

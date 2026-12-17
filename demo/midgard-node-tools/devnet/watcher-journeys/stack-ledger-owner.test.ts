@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { stackLedgerOwnerDepositGate } from "./stack-ledger-owner.deposit-gate.js";
 import {
   awaitStackLedgerOwnerFunded,
   type StackLedgerOwnerDeposit,
@@ -215,5 +216,40 @@ describe("a recorded ledger-owner deposit on the stack's chain", () => {
 
   it("is pending while the stack's Kupo has not indexed its validity's end", async () => {
     await expect(status(989)).resolves.toBe("pending");
+  });
+});
+
+describe("when the ledger owner's funding may publish its deposit", () => {
+  const recordingGate = () => {
+    const asked: string[] = [];
+    return {
+      asked,
+      gate: {
+        beforeFunding: (operator: string, notAfterMs?: number) => {
+          asked.push(`before:${operator}:${String(notAfterMs)}`);
+          return Promise.resolve();
+        },
+        admitsFunding: (operator: string, inclusionTimeMs: number) => {
+          asked.push(`admits:${operator}:${inclusionTimeMs.toString()}`);
+          return Promise.resolve(false);
+        },
+      },
+    };
+  };
+
+  it("is decided by the user-event gate where operator-2's node may be stopped", async () => {
+    const { asked, gate } = recordingGate();
+    const ports = stackLedgerOwnerDepositGate("ourNode", gate, "op2");
+    await ports.beforeDeposit(5);
+    expect(await ports.admitsDeposit(7)).toBe(false);
+    expect(asked).toEqual(["before:op2:5", "admits:op2:7"]);
+  });
+
+  it("is at once, in any shift, where every operator's node runs until it is absorbed", async () => {
+    const { asked, gate } = recordingGate();
+    const ports = stackLedgerOwnerDepositGate("anyOperator", gate, "op2");
+    await ports.beforeDeposit(5);
+    expect(await ports.admitsDeposit(7)).toBe(true);
+    expect(asked).toEqual([]);
   });
 });

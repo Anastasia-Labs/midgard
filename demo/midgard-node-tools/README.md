@@ -188,7 +188,7 @@ absolute run directory. Every verb takes `--run-dir`.
 | `drill`              | Inject faults one at a time and check each recovers with no manual step                           |
 | `acceptance`         | Run the fresh full journey and the run's finite drills                                            |
 | `acceptance-payouts` | Read and verify four exact canonical payouts at one fresh native boundary, within explicit bounds |
-| `join-node`          | Start a further operator's node (see below)                                                       |
+| `join-node`          | Start an operator's node and register its operator (see below)                                    |
 | `recover-service`    | Request one validation attempt for a refused service (see below)                                  |
 | `down`               | Stop the services; the chain, deployment and all state are kept                                   |
 
@@ -313,6 +313,14 @@ A further node holds no DA committee key. Its `LEDGER_SNAPSHOT_PEERS` are
 the run's other nodes, so a node started after blocks have merged takes the
 confirmed ledger from them, and every node lists the others in `L2_TX_PEERS`.
 
+`--rejoin` is for a node that stopped because its operator was removed: such
+a node exits as soon as it starts, so `join-node` registers the operator
+again with the node stopped, through the run's Kupo and Ogmios, and only then
+starts it. `--node 1` is the stack's own node, a service of the run's
+supervisor: `join-node` starts it by releasing the supervisor's hold on it
+(`stack/services/held/node.json`), which is also how the fault drill keeps
+it stopped.
+
 `status` lists each further node's supervisor and service under
 `furtherNodes`, and `down` stops them before the stack. A further node's
 supervisor counts as a user of the run, so an `up` that would rebuild the
@@ -322,13 +330,13 @@ run's code refuses while one runs.
 
 The watcher journeys can attach to a running `devnet-stack` run and commit a
 faulty block against its own services, as they do against a Preprod
-`e2e-stack`. The run's sequencer, `mg-node`, DA committee and watcher play
-every role but the adversary. The drill plays operator 2: it holds node 2
-stopped, signs a faulty block with node 2's operator key as soon as operator 2
-is scheduled, and publishes its payload as node 2's DA producer. The run's
-watcher then proves the fault and removes the block while operator 2 is still
-scheduled, so the removal transaction itself appoints the sequencer, and the
-sequencer commits the next block on the last honest one.
+`e2e-stack`. The run's `mg-node`, DA committee and watcher play their own
+roles. One of its two operator nodes is the adversary: the drill holds that
+node stopped, signs a faulty block with its operator key, and publishes the
+payload as its DA producer. The other node is the honest one. The run's
+watcher proves the fault and removes the block while the adversary is still
+scheduled, so the removal transaction itself appoints the honest operator,
+whose node commits the next block on the last honest one.
 
 It needs a run created with one further node, whose operator is registered:
 
@@ -350,33 +358,63 @@ MIDGARD_WATCHER_JOURNEY_CATEGORIES=invalidSignature \
   devnet/watcher-journeys/journey.test.ts
 ```
 
+A family the committee attests ends with the adversary's operator convicted
+and its node stopped. Register it again before anything else uses the run:
+
+```sh
+node dist/devnet-stack.js join-node --run-dir "$run" --node <adversary> --rejoin
+```
+
 - The run id names the drill's directory,
   `<run>/stack/fault-journeys/<run id>`. Keep it to resume a drill.
-- The fault commits anywhere in operator 2's shift that still holds a commit
-  and the fault's header (218,000 ms on the `local-devnet-testing` profile).
-  `STACK_LATE_SHIFT_LEAD_MS` is not read: a Preprod `e2e-stack` drill commits
-  that long before the shift's end, so that the sequencer's shift starts on
-  the fault, but this run's watcher removes a fault sooner than the shortest
-  lead.
-- A family the committee attests fails unless L1 shows the removal inside
-  operator 2's shift, the removal's own scheduler output appointing the
-  sequencer, and the sequencer's next block landed under that appointment
-  before operator 2's shift would have ended. Its `result.json` records them
-  as `successorStage: appointed-by-fault-removal`.
-- The drill uses node 2's own wallets: its operator wallet signs the commit,
-  its merge wallet owns the L2 outputs the fault spends, and its settlement
-  wallet pays the deposit that funds them. Node 2 stays stopped while the
-  drill runs, so nothing else spends them.
-- Reads of our node's ledger (`/utxos`, `/tx-status`) go to the run's
-  `mg-node`; transfers and the readiness hold are the sequencer's.
-- Operators take turns in shifts of `operator_shift_ms` (30 minutes on
-  `local-devnet-testing`), so one family waits up to one shift, for the
-  sequencer's to end, before its fault commits. A family the committee
-  attests ends with operator 2 convicted; the last family starts node 2
-  again and waits until it reports its operator removed and exits.
-- Stop the drill with its own process. Node 2 is started again when the
-  drill ends or dies; `join-node --node 2 --no-register --no-wait` starts it
-  by hand.
+- The adversary is the node whose operator can commit the fault soonest: the
+  one the scheduler appoints when the drill opens, while at least 15 minutes
+  of its shift remain, and otherwise the other, whose shift is next. Node 1
+  is the stack's own node and node 2 the further one. The choice is recorded
+  in the drill's `drill-roles.json` and a resumed drill keeps it.
+  `MIDGARD_WATCHER_JOURNEY_DEVNET_STACK_ADVERSARY_NODE=1` or `2` fixes it
+  instead.
+- Every node runs until the drill stages its first fault, so the deposit that
+  funds the drill's L2 outputs is published at once and whichever operator is
+  scheduled commits it. That block ends at the deposit's inclusion time, five
+  minutes after the deposit, and a header cannot end before the one it
+  follows, so a run's first family commits its fault about six minutes after
+  it starts. The drill waits for a shift's end only when too little of the
+  current one remains.
+- The fault commits anywhere in the adversary's shift that still holds a
+  commit and the fault's header (218,000 ms on the `local-devnet-testing`
+  profile). `STACK_LATE_SHIFT_LEAD_MS` is not read: a Preprod `e2e-stack`
+  drill commits that long before the shift's end, so that the honest node's
+  shift starts on the fault, but this run's watcher removes a fault sooner
+  than the shortest lead.
+- A family the committee attests fails unless L1 shows the removal inside the
+  adversary's shift, the removal's own scheduler output appointing the honest
+  operator, and the honest node's next block landed under that appointment
+  before the adversary's shift would have ended. Its `result.json` records
+  them as `successorStage: appointed-by-fault-removal`.
+- The drill signs the fault's commit with the adversary node's operator
+  wallet. Node 2's merge wallet key owns the L2 outputs the fault spends, and
+  node 2's reference-script wallet, which no running process spends, pays the
+  deposit that funds them.
+- Reads of the honest node's ledger (`/utxos`, `/tx-status`) go to the run's
+  `mg-node`; transfers and the readiness hold are the honest node's own.
+- The last family starts the adversary's node again and waits until it
+  reports its operator removed and exits. The run's supervisor leaves a node
+  that exits that way stopped. `join-node --rejoin` registers the operator
+  again with the node stopped, through the run's Kupo and Ogmios, and then
+  starts the node; when node 1 was the adversary, the wallet journey and
+  `status` need it.
+- Known limit: a family's last stages need the run's watcher to report
+  `ready`. After the watcher corrects a fault it keeps that fault's proof
+  deadline open, so on `local-devnet-testing` its readiness turns
+  `deadline_at_risk` 150 s after the fault's block time and stays not ready.
+  The honest node's next block lands close to that moment. A family whose
+  successor lands after it, and any further family on the same watcher
+  process, stalls at "healthy processing after correction" with every earlier
+  stage done.
+- Stop the drill with its own process. The adversary's node is started again
+  when the drill ends or dies; `join-node --node <adversary> --no-register
+--no-wait` starts it by hand.
 
 ## Devnet service refusals
 

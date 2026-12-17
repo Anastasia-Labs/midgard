@@ -1,8 +1,8 @@
-import { execFile, spawn } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { verifyFinalizedDeploymentManifest } from "@al-ft/midgard-core/deployment-manifest-identity";
+import * as SDK from "@al-ft/midgard-sdk/core";
 import {
   loadWatcherVerifiedDeploymentAuthority,
   loadWatcherWorkflowFundingProfileOverlay,
@@ -10,6 +10,7 @@ import {
   parseWatcherProcessConfig,
 } from "mg-challenger";
 import { parseDaProducerPublicationManifest } from "mg-sequencer/da/libp2p-producer";
+import { midgardContractsFromDeploymentManifest } from "mg-sequencer/services/midgard-contracts.midgard-contracts-from-deployment-manifest";
 
 import { readJsonIfPresent } from "../../src/devnet-stack/durable.js";
 import {
@@ -29,15 +30,17 @@ import {
   readRunEnv,
   servicePorts,
 } from "../../src/devnet-stack/layout.js";
-import { alive, lockOwner } from "../../src/devnet-stack/lock.js";
 import { releasePaths } from "../../src/devnet-stack/watcher-release.js";
-import { isJourneyOperationsConnectionRefused } from "./operations.js";
 import {
-  OPERATOR_NODE_SERVICE,
-  OPERATOR_READINESS_READ_TIMEOUT_MS,
-  type OperatorNodeControl,
-  type OperatorNodeReadiness,
-} from "./operator-pause.js";
+  chooseDevnetStackAdversary,
+  DEFAULT_DEVNET_STACK_DRILL_ROLES,
+  type DevnetStackDrillRoles,
+  readDevnetStackAppointment,
+  recordedDevnetStackDrillRoles,
+  requestedDevnetStackAdversary,
+  resolveDevnetStackDrillRoles,
+} from "./devnet-stack-drill-roles.js";
+import { journeyNetwork } from "./journey-network.js";
 import {
   assembleStackJourneyContext,
   keyHashOf,
@@ -45,30 +48,50 @@ import {
   STACK_JOURNEY_SEED_ENV,
   type StackJourneyRole,
 } from "./stack-journey-attachment.js";
-import { JourneyTransportError } from "./transport-failure.js";
-import type { WatcherEvidenceExec } from "./watcher-evidence-reader.js";
 
 /**
- * Operator-2 of a devnet stack run: its first further node. The stack's own
- * node is node 1, and `up --further-nodes` counts the others from 2.
+ * Whose wallets play the drill's roles on a devnet stack.
+ * - `operator`: the adversary node's operator key, which signs the fault's
+ *   commit while the drill holds that node stopped.
+ * - `ledgerOwner`: node 2's merge wallet, whose key owns the L2 outputs the
+ *   fault transactions spend. The drill signs only L2 transactions with it.
+ * - `funding`: node 2's reference-script wallet, which pays the ledger
+ *   owner's deposit and the adversary's re-onboarding bonds. A further node
+ *   publishes no reference scripts, so no running process spends it and the
+ *   drill may pay from it while every node runs.
  */
-export const DEVNET_STACK_OPERATOR2_NODE = 2;
+const DEVNET_STACK_DRILL_WALLET_NODE = 2;
 
-/**
- * Which of operator-2's own wallets play the drill's roles on a devnet
- * stack. A further node has four funded wallets and no others, and the
- * drill holds its node stopped throughout, so nothing else spends them:
- * - `operator`: operator-2's key, which signs the fault's commit;
- * - `ledgerOwner`: its merge wallet, which owns the L2 outputs the fault
- *   transactions spend;
- * - `funding`: its settlement wallet, which pays the ledger owner's deposit
- *   and operator-2's re-onboarding bonds.
- */
-const DEVNET_STACK_DRILL_WALLETS = Object.freeze({
-  operator: "operator",
-  ledgerOwner: "merge",
-  funding: "settlement",
-} as const);
+const nodeEndpoint = (port: number) => `http://127.0.0.1:${port.toString()}`;
+
+/** The HTTP endpoint of node `node` of a devnet stack run. */
+export const devnetStackNodeEndpoint = (runDirectory: string, node: number) => {
+  const run = readRunEnv(makeLayout(runDirectory));
+  return nodeEndpoint(
+    node === 1 ? servicePorts(run).nodeHttp : furtherNodePorts(run, node).http,
+  );
+};
+
+/** One operator node of a devnet stack run, as the drill addresses it. */
+const drillNode = (layout: Layout, identities: Identities, node: number) => {
+  const endpoint = devnetStackNodeEndpoint(layout.runDir, node);
+  if (node === 1)
+    return Object.freeze({
+      node,
+      operatorSeed: identities.seeds.operator,
+      libp2p: identities.libp2p.producer,
+      producerManifest: layout.producerManifest,
+      endpoint,
+    });
+  const further = furtherNode(layout, node);
+  return Object.freeze({
+    node,
+    operatorSeed: further.seeds.operator,
+    libp2p: further.libp2p,
+    producerManifest: furtherNodeLayout(layout, node).producerManifest,
+    endpoint,
+  });
+};
 
 /**
  * The stack journey's settings on a devnet stack, where no stack
@@ -89,8 +112,6 @@ const DEVNET_STACK_JOURNEY_SETTINGS = Object.freeze({
     prover: Object.freeze({ minimumLovelace: "10000000000" }),
   }),
 });
-
-const nodeEndpoint = (port: number) => `http://127.0.0.1:${port.toString()}`;
 
 const deployedLayout = (runDirectory: string): Layout => {
   const layout = makeLayout(runDirectory);
@@ -118,13 +139,17 @@ export const devnetStackJourneyTimingPaths = (runDirectory: string) => {
   });
 };
 
-/** Operator-2's node HTTP endpoint on a devnet stack run. */
-export const devnetStackOperator2Endpoint = (runDirectory: string) => {
-  const layout = makeLayout(runDirectory);
-  return nodeEndpoint(
-    furtherNodePorts(readRunEnv(layout), DEVNET_STACK_OPERATOR2_NODE).http,
-  );
-};
+const journeyDirectory = (layout: Layout, runId: string) =>
+  join(layout.state, "fault-journeys", runId);
+
+/**
+ * The roles a journey run attaches with: the ones it recorded when it
+ * opened, and until then the default.
+ */
+export const devnetStackDrillRoles = (runDirectory: string, runId: string) =>
+  recordedDevnetStackDrillRoles(
+    journeyDirectory(makeLayout(runDirectory), runId),
+  ) ?? DEFAULT_DEVNET_STACK_DRILL_ROLES;
 
 /** The run's signed watcher release, checked as `ensureWatcherRelease` wrote it. */
 const verifyDevnetStackRelease = async (layout: Layout) => {
@@ -154,15 +179,25 @@ const verifyDevnetStackRelease = async (layout: Layout) => {
 
 /**
  * Opens a stack-mode journey over a running devnet stack (`devnet-stack up
- * --further-nodes 1`, then `join-node --node 2`): the run's own sequencer,
- * `mg-node`, committee and watcher play every role but the adversary, and
- * the drill signs as operator-2, the run's node 2, with that node's own
- * wallets and DA producer identity. The journey's directory is
- * `<runDirectory>/stack/fault-journeys/<runId>`.
+ * --further-nodes 1`, then `join-node --node 2`): the run's own `mg-node`,
+ * committee and watcher play their own roles, one of its two operator nodes
+ * is the adversary the drill signs as, with that node's operator key and DA
+ * producer identity, and the other is the honest node. The journey's
+ * directory is `<runDirectory>/stack/fault-journeys/<runId>`.
+ *
+ * The adversary is the node whose operator can commit the fault soonest
+ * (`chooseDevnetStackAdversary`), or the one the environment names, and is
+ * recorded in the journey's directory so that a resumed run keeps it. With
+ * `assign: false` (a command that signs nothing, such as the replay
+ * warm-up) nothing is chosen or recorded.
  */
 export const openDevnetStackJourneyContext = async (
   runDirectory: string,
   runId: string,
+  options: Readonly<{
+    assign?: boolean;
+    env?: Readonly<Record<string, string | undefined>>;
+  }> = {},
 ) => {
   requireStackJourneyRunId(runId);
   const layout = deployedLayout(runDirectory);
@@ -170,21 +205,69 @@ export const openDevnetStackJourneyContext = async (
   const identities = requireCompleteIdentities(
     readJsonIfPresent<Identities>(layout.identities),
   );
-  const operator2 = furtherNode(layout, DEVNET_STACK_OPERATOR2_NODE);
-  const operator2Layout = furtherNodeLayout(layout, operator2.node);
+  const directory = journeyDirectory(layout, runId);
+  const kupoUrl = nodeEndpoint(run.kupoPort);
+  const nodes = {
+    1: drillNode(layout, identities, 1),
+    2: drillNode(layout, identities, 2),
+  };
+  const roles: DevnetStackDrillRoles =
+    options.assign === false
+      ? devnetStackDrillRoles(runDirectory, runId)
+      : await resolveDevnetStackDrillRoles({
+          journeyDirectory: directory,
+          requested: requestedDevnetStackAdversary(options.env ?? process.env),
+          choose: async () =>
+            chooseDevnetStackAdversary({
+              appointment: await readDevnetStackAppointment({
+                kupoUrl,
+                schedulerPolicyId: midgardContractsFromDeploymentManifest(
+                  journeyNetwork().network,
+                  verifyFinalizedDeploymentManifest(
+                    readJsonIfPresent(layout.contractManifest),
+                  ),
+                  layout.contractManifest,
+                ).scheduler.policyId,
+              }),
+              nowMs: Date.now(),
+              shiftDurationMs: Number(SDK.SHIFT_DURATION_MS),
+              operators: {
+                1: walletInfo(nodes[1].operatorSeed).paymentKeyHash,
+                2: walletInfo(nodes[2].operatorSeed).paymentKeyHash,
+              },
+            }),
+        });
+  const adversary = nodes[roles.adversaryNode as 1 | 2];
+  const honest = nodes[roles.honestNode as 1 | 2];
+  const walletNode = furtherNode(layout, DEVNET_STACK_DRILL_WALLET_NODE);
+  const drillWallets: Record<
+    StackJourneyRole,
+    Readonly<{ seedPhrase: string; name: string }>
+  > = {
+    operator: {
+      seedPhrase: adversary.operatorSeed,
+      name: `node ${adversary.node.toString()}'s operator wallet`,
+    },
+    ledgerOwner: {
+      seedPhrase: walletNode.seeds.merge,
+      name: `node ${walletNode.node.toString()}'s merge wallet`,
+    },
+    funding: {
+      seedPhrase: walletNode.seeds.referenceScript,
+      name: `node ${walletNode.node.toString()}'s reference-script wallet`,
+    },
+  };
+  const roleNames = Object.keys(STACK_JOURNEY_SEED_ENV) as StackJourneyRole[];
   const seedPhrases = Object.fromEntries(
-    (Object.keys(STACK_JOURNEY_SEED_ENV) as StackJourneyRole[]).map((role) => [
-      role,
-      operator2.seeds[DEVNET_STACK_DRILL_WALLETS[role]],
-    ]),
+    roleNames.map((role) => [role, drillWallets[role].seedPhrase]),
   ) as Record<StackJourneyRole, string>;
   const wallets = Object.fromEntries(
-    (Object.keys(STACK_JOURNEY_SEED_ENV) as StackJourneyRole[]).map((role) => {
+    roleNames.map((role) => {
       const { address } = walletInfo(seedPhrases[role]);
       return [
         role,
         {
-          seedEnv: `node ${operator2.node.toString()}'s ${DEVNET_STACK_DRILL_WALLETS[role]} wallet`,
+          seedEnv: drillWallets[role].name,
           address,
           keyHash: keyHashOf(address),
         },
@@ -197,14 +280,13 @@ export const openDevnetStackJourneyContext = async (
   const processConfig = parseWatcherProcessConfig(
     readJsonIfPresent(layout.watcherProcessConfig),
   );
-  const ports = servicePorts(run);
   return assembleStackJourneyContext({
     layout: Object.freeze({
       runId,
       stackRunDirectory: runDirectory,
-      directory: join(layout.state, "fault-journeys", runId),
+      directory,
       manifestPath: layout.contractManifest,
-      kupoUrl: nodeEndpoint(run.kupoPort),
+      kupoUrl,
       ogmiosUrl: nodeEndpoint(run.ogmiosPort),
       node: Object.freeze({
         socketPath: layout.cardanoSocket,
@@ -216,14 +298,13 @@ export const openDevnetStackJourneyContext = async (
         processConfigPath: layout.watcherProcessConfig,
       }),
       proverAddress: walletInfos(identities).watcherProver.address,
-      honestOperatorKeyHash: walletInfo(identities.seeds.operator)
-        .paymentKeyHash,
+      honestOperatorKeyHash: walletInfo(honest.operatorSeed).paymentKeyHash,
       wallets: Object.freeze(wallets),
     }),
     stackConfig: Object.freeze({
-      endpoint: nodeEndpoint(ports.nodeHttp),
-      // The stack's replica serves the reads; its sequencer serves none.
-      readEndpoint: nodeEndpoint(ports.mgNodeHttp),
+      endpoint: honest.endpoint,
+      // The stack's replica serves the reads; its sequencers serve none.
+      readEndpoint: nodeEndpoint(servicePorts(run).mgNodeHttp),
       ...DEVNET_STACK_JOURNEY_SETTINGS,
     }),
     nodeTls: undefined,
@@ -231,180 +312,16 @@ export const openDevnetStackJourneyContext = async (
     operationsEndpoint: processConfig.operationsEndpoint,
     blueprintPath: releasePaths(layout).blueprint,
     seedPhrases,
-    // Node 2's own manifest: the committee admits its identity, and its
-    // announce addresses already name it.
+    // The adversary node's own manifest: the committee admits its identity,
+    // and its announce addresses already name it.
     daProducerManifest: parseDaProducerPublicationManifest(
-      JSON.parse(readFileSync(operator2Layout.producerManifest, "utf8")),
-      { DA_LIBP2P_PRIVATE_KEY_SOURCE: `seed:${operator2.libp2p}` },
+      JSON.parse(readFileSync(adversary.producerManifest, "utf8")),
+      { DA_LIBP2P_PRIVATE_KEY_SOURCE: `seed:${adversary.libp2p}` },
     ),
     // The run's own watcher removes a fault within seconds of its commit,
     // sooner than the shortest late-shift lead.
     faultCommit: { kind: "inShift" },
+    // Every operator's node runs until the drill stages its first fault.
+    ledgerOwnerAbsorber: "anyOperator",
   });
-};
-
-/** How long one devnet-stack controller command may run before it is killed. */
-const CONTROLLER_COMMAND_TIMEOUT_MS = 120_000;
-
-/** The supervisor's record of a service's last start and what followed it. */
-const lastRun = (eventsPath: string, service: string) => {
-  if (!existsSync(eventsPath)) return undefined;
-  const events = readFileSync(eventsPath, "utf8")
-    .split("\n")
-    .filter((line) => line.trim() !== "")
-    .map(
-      (line) =>
-        JSON.parse(line) as {
-          event?: string;
-          service?: string;
-          code?: number | null;
-        },
-    )
-    .filter((event) => event.service === service);
-  const started = events.map((event) => event.event).lastIndexOf("start");
-  if (started === -1) return undefined;
-  return events.slice(started + 1).find((event) => event.event === "exit");
-};
-
-/**
- * Operator-2's node as the devnet stack runs it: a `node-2` service under
- * its own supervisor, which this stops (the supervisor stops its service)
- * and starts again through the run's controller (`join-node --no-register
- * --no-wait`). Its data, database and journal stay. Its exit code is the one
- * its supervisor recorded for the service's last start.
- */
-export const devnetStackOperatorNodeControl = (
-  runDirectory: string,
-): OperatorNodeControl => {
-  const layout = makeLayout(runDirectory);
-  const own = furtherNodeLayout(layout, DEVNET_STACK_OPERATOR2_NODE);
-  const service = `node-${DEVNET_STACK_OPERATOR2_NODE.toString()}`;
-  const endpoint = devnetStackOperator2Endpoint(runDirectory);
-  const startCommand = [
-    process.execPath,
-    join(layout.toolsRoot, "dist/devnet-stack.js"),
-    "join-node",
-    "--run-dir",
-    runDirectory,
-    "--node",
-    DEVNET_STACK_OPERATOR2_NODE.toString(),
-    "--no-register",
-    "--no-wait",
-  ];
-  return Object.freeze({
-    name: `${runDirectory} ${service}`,
-    stop: async () => {
-      const pid = lockOwner(own.supervisorPid);
-      if (pid === undefined) return;
-      process.kill(pid, "SIGTERM");
-      const deadline = performance.now() + CONTROLLER_COMMAND_TIMEOUT_MS;
-      while (alive(pid)) {
-        if (performance.now() >= deadline)
-          throw new Error(
-            `Operator-2's supervisor ${pid.toString()} did not stop within ${CONTROLLER_COMMAND_TIMEOUT_MS.toString()} ms`,
-          );
-        await new Promise((resolve) => setTimeout(resolve, 250));
-      }
-    },
-    start: () =>
-      new Promise<void>((resolve, reject) => {
-        execFile(
-          startCommand[0]!,
-          startCommand.slice(1),
-          {
-            cwd: "/",
-            encoding: "utf8",
-            timeout: CONTROLLER_COMMAND_TIMEOUT_MS,
-          },
-          (error, _stdout, stderr) => {
-            if (error === null) resolve();
-            else
-              reject(
-                new Error(
-                  `Could not start operator-2's node of ${runDirectory}: ${stderr.trim().split("\n").slice(-5).join(" | ") || error.message}`,
-                  { cause: error },
-                ),
-              );
-          },
-        );
-      }),
-    startCommand,
-    // The supervisor outlives its service only while it restarts it, so a
-    // live supervisor is a node that runs or is about to.
-    runningServices: () =>
-      Promise.resolve(
-        lockOwner(own.supervisorPid) === undefined
-          ? []
-          : [OPERATOR_NODE_SERVICE],
-      ),
-    exitCode: () => {
-      const exit = lastRun(own.supervisorEvents, service);
-      // A service a signal ended has no code; it did not exit cleanly.
-      return Promise.resolve(exit === undefined ? undefined : (exit.code ?? 1));
-    },
-    readReadiness: async (): Promise<OperatorNodeReadiness> => {
-      let response: Response;
-      try {
-        response = await fetch(new URL("/readyz", endpoint), {
-          signal: AbortSignal.timeout(OPERATOR_READINESS_READ_TIMEOUT_MS),
-        });
-      } catch (cause) {
-        if (isJourneyOperationsConnectionRefused(cause))
-          return { reachable: false };
-        throw cause;
-      }
-      const text = await response.text();
-      let body: unknown = text;
-      try {
-        body = JSON.parse(text);
-      } catch {
-        // A non-JSON answer still proves something is serving the port.
-      }
-      return { reachable: true, httpStatus: response.status, body };
-    },
-  });
-};
-
-/**
- * The devnet stack's watcher, a host process: the reader script runs with
- * this Node in the watcher's own package directory, where the watcher's
- * process resolves `./dist/index.js`, and reads the journal that process
- * writes. A reader that did not run is a `JourneyTransportError`.
- */
-export const devnetStackWatcherEvidenceExec = (
-  runDirectory: string,
-): WatcherEvidenceExec => {
-  const { watcherRoot } = makeLayout(runDirectory);
-  return ({ script, request }) =>
-    new Promise((resolve, reject) => {
-      const child = spawn(
-        process.execPath,
-        ["--input-type=module", "-e", script, request],
-        { cwd: watcherRoot, stdio: ["ignore", "pipe", "pipe"] },
-      );
-      const stdout: Buffer[] = [];
-      const stderr: Buffer[] = [];
-      const timer = setTimeout(() => child.kill("SIGKILL"), 120_000);
-      child.stdout.on("data", (chunk: Buffer) => stdout.push(chunk));
-      child.stderr.on("data", (chunk: Buffer) => stderr.push(chunk));
-      child.on("error", (cause) => {
-        clearTimeout(timer);
-        reject(
-          new JourneyTransportError(
-            `Could not read the devnet stack watcher's evidence: ${cause.message}`,
-            { cause },
-          ),
-        );
-      });
-      child.on("close", (code) => {
-        clearTimeout(timer);
-        if (code === 0) resolve(Buffer.concat(stdout).toString("utf8"));
-        else
-          reject(
-            new JourneyTransportError(
-              `Could not read the devnet stack watcher's evidence: ${Buffer.concat(stderr).toString("utf8").trim().split("\n").slice(-5).join(" | ") || `the reader exited with code ${String(code)}`}`,
-            ),
-          );
-      });
-    });
 };

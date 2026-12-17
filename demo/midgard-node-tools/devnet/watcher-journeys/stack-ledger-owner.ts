@@ -26,6 +26,7 @@ import {
 } from "./stack-journey-attachment.js";
 import { stackJourneyDa } from "./stack-journey-da.js";
 import { stackUserEventPublicationGate } from "./stack-late-shift.js";
+import { stackLedgerOwnerDepositGate } from "./stack-ledger-owner.deposit-gate.js";
 import {
   readKupoTransactionInclusion,
   stackJourneyTransactions,
@@ -393,9 +394,11 @@ export const stackLedgerOwnerFunding = async (
       ourLedgerHoldsLedgerOwnerOutput(ourLedger, owner),
     ownerHoldsOutput: async () =>
       tailHoldsLedgerOwnerOutput(await readTail(), owner),
-    beforeDeposit: (notAfterMs) => gate.beforeFunding(operator2, notAfterMs),
-    admitsDeposit: (inclusionTimeMs) =>
-      gate.admitsFunding(operator2, inclusionTimeMs),
+    ...stackLedgerOwnerDepositGate(
+      context.ledgerOwnerAbsorber,
+      gate,
+      operator2,
+    ),
     readPendingDeposit: async () => {
       if (!existsSync(pendingPath)) return undefined;
       const pending = await readJourneyArtifact<

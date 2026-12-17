@@ -260,6 +260,17 @@ export type StackFaultCommitTiming =
   | Readonly<{ kind: "inShift" }>;
 
 /**
+ * Which operator's node commits the ledger owner's funding deposit.
+ * - `ourNode`: operator-2's node may be stopped when the deposit falls due,
+ *   so the funding publishes it only where our node commits it and
+ *   operator-2 cannot be struck for it (`stackUserEventGate`).
+ * - `anyOperator`: every operator's node runs until the deposit is absorbed,
+ *   so the funding publishes it at once and whichever operator the
+ *   scheduler appoints commits it.
+ */
+export type StackLedgerOwnerAbsorber = "ourNode" | "anyOperator";
+
+/**
  * What a stack journey takes from the stack it attaches to, wherever that
  * stack runs: its files and endpoints (`layout`), the settings of our node
  * and its journey, its signed watcher release, the drill's own keys and
@@ -278,6 +289,7 @@ export type StackJourneyAttachment = Readonly<{
   seedPhrases: Readonly<Record<StackJourneyRole, string>>;
   daProducerManifest: Parameters<typeof stackDaProducer>[0];
   faultCommit: StackFaultCommitTiming;
+  ledgerOwnerAbsorber: StackLedgerOwnerAbsorber;
 }>;
 
 /**
@@ -388,6 +400,8 @@ export const assembleStackJourneyContext = async (
     daProducer: stackDaProducer(attachment.daProducerManifest),
     /** Where in operator-2's shift an attested fault commits. */
     faultCommit: attachment.faultCommit,
+    /** Which operator's node commits the ledger owner's funding deposit. */
+    ledgerOwnerAbsorber: attachment.ledgerOwnerAbsorber,
     deployment: {
       manifest,
       contracts,

@@ -232,5 +232,7 @@ export const openStackJourneyContext = async (
       },
     }),
     faultCommit: { kind: "lateShift", leadMs: readStackLateShiftLeadMs(env) },
+    // Operator-2's node may be stopped when the funding deposit falls due.
+    ledgerOwnerAbsorber: "ourNode",
   });
 };

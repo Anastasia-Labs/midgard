@@ -5,12 +5,14 @@ import { join } from "node:path";
 
 import { afterAll, describe, expect, it } from "vitest";
 
+import { holdService } from "../../src/devnet-stack/service-hold.js";
 import {
+  devnetStackDrillRoles,
   devnetStackJourneyTimingPaths,
-  devnetStackOperator2Endpoint,
-  devnetStackOperatorNodeControl,
+  devnetStackNodeEndpoint,
   openDevnetStackJourneyContext,
 } from "./devnet-stack-context.js";
+import { devnetStackOperatorNodeControl } from "./devnet-stack-node-control.js";
 
 const directories: string[] = [];
 afterAll(() =>
@@ -46,12 +48,16 @@ const runDirectoryAt = async (ogmiosPort: number) => {
   return runDirectory;
 };
 
-/** Node 2's supervisor record, as its supervisor appends it. */
+/** A supervisor's record, as it appends it: node 2's own, or the run's. */
 const recordEvents = async (
   runDirectory: string,
   events: readonly Record<string, unknown>[],
+  node = 2,
 ) => {
-  const logs = join(runDirectory, "stack/node-2/logs");
+  const logs = join(
+    runDirectory,
+    node === 1 ? "stack/logs" : `stack/node-${node.toString()}/logs`,
+  );
   await mkdir(logs, { recursive: true });
   await writeFile(
     join(logs, "supervisor.ndjson"),
@@ -68,13 +74,33 @@ describe("devnet stack journey attachment", () => {
     });
   });
 
-  it("finds operator-2's node at node 2's port of the run's offset", async () => {
-    expect(devnetStackOperator2Endpoint(await runDirectoryAt(2337))).toBe(
-      "http://127.0.0.1:3002",
-    );
-    expect(devnetStackOperator2Endpoint(await runDirectoryAt(2437))).toBe(
+  it("finds each node at its own port of the run's offset", async () => {
+    const run = await runDirectoryAt(2337);
+    expect(devnetStackNodeEndpoint(run, 1)).toBe("http://127.0.0.1:3000");
+    expect(devnetStackNodeEndpoint(run, 2)).toBe("http://127.0.0.1:3002");
+    expect(devnetStackNodeEndpoint(await runDirectoryAt(2437), 2)).toBe(
       "http://127.0.0.1:3102",
     );
+  });
+
+  it("attaches with the further node as the adversary until a journey run records its roles", async () => {
+    const run = await runDirectoryAt(2337);
+    expect(devnetStackDrillRoles(run, "drill-1")).toEqual({
+      adversaryNode: 2,
+      honestNode: 1,
+    });
+    const directory = join(run, "stack/fault-journeys/drill-1");
+    await mkdir(directory, { recursive: true });
+    await writeFile(
+      join(directory, "drill-roles.json"),
+      JSON.stringify({ adversaryNode: 1, honestNode: 2 }),
+    );
+    expect(devnetStackDrillRoles(run, "drill-1")).toEqual({
+      adversaryNode: 1,
+      honestNode: 2,
+    });
+    // Another journey run of the same stack has its own roles.
+    expect(devnetStackDrillRoles(run, "drill-2").adversaryNode).toBe(2);
   });
 
   it("refuses a run directory nothing was deployed in, naming what is missing", async () => {
@@ -90,17 +116,56 @@ describe("devnet stack journey attachment", () => {
   });
 });
 
-describe("operator-2's node on a devnet stack", () => {
-  it("reports a node with no live supervisor as not running", async () => {
-    const control = devnetStackOperatorNodeControl(await runDirectoryAt(2337));
+describe("the adversary's node on a devnet stack", () => {
+  it("reports a further node with no live supervisor as not running", async () => {
+    const control = devnetStackOperatorNodeControl(
+      await runDirectoryAt(2337),
+      2,
+    );
     expect(await control.runningServices()).toEqual([]);
     // Nothing to stop is not a failure: the hold then proves it stopped.
     await control.stop();
   });
 
+  it("reports the stack's own node as stopped only while the run's supervisor holds it", async () => {
+    const runDirectory = await runDirectoryAt(2337);
+    const control = devnetStackOperatorNodeControl(runDirectory, 1);
+    // Unheld, the run's supervisor may start it at any moment.
+    expect(await control.runningServices()).toEqual(["midgard-node"]);
+    await control.stop();
+    expect(await control.runningServices()).toEqual([]);
+    // Held, but the process its supervisor last started still runs.
+    await mkdir(join(runDirectory, "stack/services"), { recursive: true });
+    await writeFile(
+      join(runDirectory, "stack/services/node.json"),
+      JSON.stringify({ pid: process.pid }),
+    );
+    holdService(join(runDirectory, "stack/services"), "node");
+    expect(await control.runningServices()).toEqual(["midgard-node"]);
+  });
+
+  it("reads the stack's own node's exit code from the run's supervisor", async () => {
+    const runDirectory = await runDirectoryAt(2337);
+    const control = devnetStackOperatorNodeControl(runDirectory, 1);
+    await recordEvents(
+      runDirectory,
+      [
+        { event: "start", service: "node", pid: 10 },
+        { event: "held", service: "node", pid: 10 },
+        { event: "exit", service: "node", pid: 10, code: 143, signal: null },
+        { event: "start", service: "mg-node", pid: 11 },
+        { event: "start", service: "node", pid: 12 },
+        { event: "exit", service: "node", pid: 12, code: 0, signal: null },
+        { event: "stopped", service: "node" },
+      ],
+      1,
+    );
+    expect(await control.exitCode()).toBe(0);
+  });
+
   it("reads the node's exit code from its supervisor's record of the last start", async () => {
     const runDirectory = await runDirectoryAt(2337);
-    const control = devnetStackOperatorNodeControl(runDirectory);
+    const control = devnetStackOperatorNodeControl(runDirectory, 2);
     expect(await control.exitCode()).toBeUndefined();
     const earlier = [
       { event: "start", service: "node-2", pid: 10 },
@@ -149,6 +214,7 @@ describe("operator-2's node on a devnet stack", () => {
     // Node 2 listens on 3002 + (ogmios port - 2337).
     const control = devnetStackOperatorNodeControl(
       await runDirectoryAt(port - 3002 + 2337),
+      2,
     );
     try {
       expect(await control.readReadiness()).toEqual({
