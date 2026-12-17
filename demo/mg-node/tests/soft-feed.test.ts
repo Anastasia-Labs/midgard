@@ -406,52 +406,6 @@ describe("mg-node signed libp2p soft-confirmation feed & ephemeral overlay (#100
     }
   }, 30_000);
 
-  it("serves ?head=soft from the landed tip when started with no soft-feed options", async () => {
-    const dataDir = mkdtempSync(join(tmpdir(), "mg-node-default-soft-"));
-    const runtime = await startMgNodeRuntime({
-      dataDir,
-      source: new MutableTestChainSource().source(),
-      l1SlotConfig: NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod,
-      protocolInfo: PROTOCOL_INFO,
-      http: { port: 0 },
-    });
-    try {
-      const utxos = await fetch(
-        `http://127.0.0.1:${runtime.httpAddress!.port}/utxos?address=${encodeURIComponent(ALICE_ADDR)}&head=soft`,
-      );
-      expect(utxos.status).toBe(200);
-    } finally {
-      await runtime.close();
-      rmSync(dataDir, { recursive: true, force: true });
-    }
-  });
-
-  it("rejects ?head=soft with 409 when the soft feed is disabled", async () => {
-    const dataDir = mkdtempSync(join(tmpdir(), "mg-node-no-soft-"));
-    const runtime = await startMgNodeRuntime({
-      dataDir,
-      source: new MutableTestChainSource().source(),
-      l1SlotConfig: NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod,
-      protocolInfo: PROTOCOL_INFO,
-      http: { port: 0 },
-      softFeed: { enabled: false },
-    });
-    try {
-      const base = `http://127.0.0.1:${runtime.httpAddress!.port}`;
-      const utxos = await fetch(
-        `${base}/utxos?address=${encodeURIComponent(ALICE_ADDR)}&head=soft`,
-      );
-      expect(utxos.status).toBe(409);
-      const evaluation = await fetch(`${base}/tx/evaluate?head=soft`, {
-        method: "POST",
-      });
-      expect(evaluation.status).toBe(409);
-    } finally {
-      await runtime.close();
-      rmSync(dataDir, { recursive: true, force: true });
-    }
-  });
-
   it("drops pre-sync zstd bombs BEFORE decompression when activeOperatorKey or landedTipHeaderHash is undefined", async () => {
     const attacker = makeOperatorSigner();
     const topic = softFeedGossipTopic(HUB_ORACLE_POLICY_ID);

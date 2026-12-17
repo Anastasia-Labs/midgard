@@ -8,12 +8,12 @@ import { generateSeedPhrase } from "@lucid-evolution/lucid";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { DeployContext } from "../src/devnet-stack/deploy.js";
+import { otherNodeMultiaddrs } from "../src/devnet-stack/further-nodes.js";
 import {
   type Identities,
   LIBP2P_IDENTITIES,
   WALLET_ROLES,
 } from "../src/devnet-stack/identities.js";
-import { otherNodeMultiaddrs } from "../src/devnet-stack/further-nodes.js";
 import { Journal } from "../src/devnet-stack/journal.js";
 import {
   makeLayout,
