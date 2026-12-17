@@ -25,6 +25,7 @@ import {
 import {
   createWatcherL1Readiness,
   PROOF_MATERIALS_SWEEP_CLOSED,
+  PROVER_WALLET_EMPTY,
 } from "../../src/runtime/watcher-runtime.l1-readiness.js";
 import { supervisor } from "./operations-observability.supervisor.js";
 
@@ -39,6 +40,8 @@ const watcher = (
   /** Degradations beside the follower's, as the own-thread sweep adds. */
   beside: () => readonly WatcherL1Degradation[] = () => [],
   sweepClosed: readonly string[] = [],
+  /** The prover wallet's spendable coins, counted; absent, none is read. */
+  coins?: () => Promise<number>,
 ) => {
   const l1 = createWatcherL1Readiness({
     follower: {
@@ -49,6 +52,9 @@ const watcher = (
     proofMaterials: {
       sweepClosed: () => sweepClosed,
     },
+    ...(coins === undefined
+      ? {}
+      : { proverWallet: { address: "addr_test1_prover", coins } }),
   });
   const observability = createWatcherOperationsObservability({
     hubOraclePolicyId: MANIFEST,
@@ -196,6 +202,55 @@ describe("L1 degradations in operations observability", () => {
       readiness: "not_ready",
       readinessReasons: [WATCHER_DECISION_PASS_FAILED],
       l1Readiness: [failed],
+    });
+  });
+
+  // A watcher that could pay for no proof is not ready, before any fault
+  // asks it for one.
+  it("is not ready while the prover wallet holds no spendable coin, and ready once it holds one", async () => {
+    let coins = 0;
+    const healthy = { readiness: [], degradations: [] };
+    const w = watcher(
+      healthy,
+      [],
+      () => [],
+      [],
+      async () => coins,
+    );
+    await w.l1.refresh();
+    expect(w.api.status()).toMatchObject({
+      readiness: "not_ready",
+      readinessReasons: [PROVER_WALLET_EMPTY],
+      l1Readiness: [
+        {
+          reason: PROVER_WALLET_EMPTY,
+          detail:
+            "addr_test1_prover holds no plain-ADA coin: no proof can be paid for",
+        },
+      ],
+    });
+    coins = 1;
+    await w.l1.refresh();
+    expect(w.api.status()).toMatchObject({
+      readiness: "ready",
+      readinessReasons: [],
+    });
+  });
+
+  it("names no empty prover wallet while its coins cannot be read", async () => {
+    const w = watcher(
+      { readiness: [], degradations: [] },
+      [],
+      () => [],
+      [],
+      async () => {
+        throw new Error("the follower has no view yet");
+      },
+    );
+    await w.l1.refresh();
+    expect(w.api.status()).toMatchObject({
+      readiness: "ready",
+      readinessReasons: [],
     });
   });
 });

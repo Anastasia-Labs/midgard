@@ -477,6 +477,11 @@ readiness reason `prover_funding_unavailable` names it as
 meets something else, as the first run after a top-up does, or once the
 objective settles.
 
+A prover wallet with no spendable coin at all makes the watcher not ready
+before any fault asks for a proof: readiness reason `prover_wallet_empty`,
+with the funding address in its detail. It raises no alert of its own and
+clears once the wallet holds a plain-ADA coin.
+
 **First checks.** `l1Readiness` in `GET /v1/status`, and the prover wallet's
 plain-ADA coins at its funding address (a coin holding a token or a
 reference script is never spent, a refund's tag datum does not matter; one

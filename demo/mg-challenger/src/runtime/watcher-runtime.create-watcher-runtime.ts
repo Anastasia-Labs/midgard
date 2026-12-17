@@ -308,6 +308,15 @@ export const startWatcherRuntime = async (
       follower: activeFollower,
       driver: () => decisionDriver,
       proofMaterials: faultProofApplication.proofMaterials,
+      proverWallet: {
+        address: proverWalletAddress,
+        coins: async () =>
+          (await provider.getUtxos(proverWalletAddress)).filter(
+            ({ assets, scriptRef }) =>
+              scriptRef == null &&
+              Object.keys(assets).every((unit) => unit === "lovelace"),
+          ).length,
+      },
     });
     const refreshFollowerReadiness = (): void => void l1.refresh();
     const operations = createWatcherOperationsView(recorder, {
