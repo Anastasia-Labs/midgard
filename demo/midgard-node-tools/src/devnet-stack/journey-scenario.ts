@@ -1,7 +1,10 @@
 import { USER_ROLES, type UserRole } from "./identities.js";
 import type { Journey } from "./journey.js";
 import { FatalJourneyError } from "./journey-cli.js";
-import { runOperatorL2FeeCollection } from "./journey-fee-accounts.js";
+import {
+  recordOperatorL2FeeBaseline,
+  runOperatorL2FeeCollection,
+} from "./journey-fee-accounts.js";
 import {
   drainResidue,
   expectedHoldings,
@@ -32,6 +35,9 @@ export const runScenario = async (
       ?.outRef;
   const largest = (utxos: readonly L2Utxo[]) => byLovelace(utxos)[0]?.outRef;
 
+  await journey.phase("operator-l2-fees-baseline", async () => {
+    await recordOperatorL2FeeBaseline(journey);
+  });
   await journey.phase("deposits-concurrent", async () => {
     await Promise.all([
       journey.deposit(

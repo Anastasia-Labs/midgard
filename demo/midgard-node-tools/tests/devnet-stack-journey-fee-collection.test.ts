@@ -357,7 +357,7 @@ describe("devnet-stack operator L2 fee collection phase", () => {
     });
     seedJournalActivity(journey);
     await expect(runOperatorL2FeeCollection(journey)).rejects.toThrow(
-      /accrued 9599 lovelace, expected exact user L2 fees 9600/,
+      "accrued 9599 lovelace since the journey began (9599 in all, 0 before it), expected exact user L2 fees 9600",
     );
   });
 

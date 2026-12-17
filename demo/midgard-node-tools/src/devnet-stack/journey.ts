@@ -19,7 +19,10 @@ import {
 } from "./journey-values.js";
 
 export * from "./journey-cli.js";
-export { runOperatorL2FeeCollection } from "./journey-fee-accounts.js";
+export {
+  recordOperatorL2FeeBaseline,
+  runOperatorL2FeeCollection,
+} from "./journey-fee-accounts.js";
 export * from "./journey-runtime.js";
 export { runScenario } from "./journey-scenario.js";
 export {

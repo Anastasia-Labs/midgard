@@ -3,6 +3,7 @@ import { USER_ROLES, walletInfo } from "./identities.js";
 import type { Journey } from "./journey.js";
 import { FatalJourneyError } from "./journey-cli.js";
 import {
+  drainResidue,
   expectedHoldings,
   type Json,
   jsonValue,
@@ -129,6 +130,48 @@ const measureTotalUserL2Fees = async (journey: Journey): Promise<bigint> => {
   return totalFees;
 };
 
+const BASELINE_KEY = "fee-accounts:baseline";
+
+/**
+ * Records what the operator fee accounts hold before the journey's users pay
+ * any L2 fee: whatever used the run before the journey, such as a fault
+ * drill's transfer, left it there. Read once the node has drained, when
+ * every block committed before the journey has credited its fees. A journey
+ * that already journaled a transfer without a baseline keeps one of zero.
+ */
+export const recordOperatorL2FeeBaseline = async (
+  journey: Journey,
+): Promise<void> => {
+  if (journey.journal.get<string>(BASELINE_KEY) !== undefined) return;
+  if (journey.transfers().length > 0) {
+    journey.journal.set(BASELINE_KEY, "0");
+    return;
+  }
+  await journey.until(
+    "the node to drain before the operator fee baseline",
+    journey.deadlines.drainMs,
+    async () => {
+      const residue = drainResidue(await journey.pipeline());
+      // Thrown as "not yet", so the wait's reports and deadline name it.
+      if (residue.length > 0)
+        throw new Error(`not drained: ${residue.join("; ")}`);
+      return true;
+    },
+  );
+  const inspected = await inspectFeeAccounts(
+    journey,
+    "inspect-fee-accounts-baseline",
+  );
+  const baseline = inspected.accounts.reduce(
+    (sum, account) => sum + account.accruedLovelace,
+    0n,
+  );
+  journey.journal.set(BASELINE_KEY, baseline.toString());
+  journey.log(
+    `operator fee accounts hold ${baseline} lovelace before the journey`,
+  );
+};
+
 const recordBeforeClaim = async (
   journey: Journey,
   reserveAddress: string,
@@ -156,9 +199,10 @@ const recordBeforeClaim = async (
     (sum, account) => sum + account.accruedLovelace,
     0n,
   );
-  if (accrued !== expectedFees)
+  const baseline = BigInt(journey.journal.get<string>(BASELINE_KEY) ?? "0");
+  if (accrued - baseline !== expectedFees)
     throw new FatalJourneyError(
-      `operator fee accounts accrued ${accrued} lovelace, expected exact user L2 fees ${expectedFees}`,
+      `operator fee accounts accrued ${accrued - baseline} lovelace since the journey began (${accrued} in all, ${baseline} before it), expected exact user L2 fees ${expectedFees}`,
     );
 
   const reserveBefore = await journey.until(
@@ -166,9 +210,9 @@ const recordBeforeClaim = async (
     journey.deadlines.readMs,
     () => journey.l1Value(reserveAddress),
   );
-  if ((reserveBefore.lovelace ?? 0n) < expectedFees)
+  if ((reserveBefore.lovelace ?? 0n) < accrued)
     throw new FatalJourneyError(
-      `L1 reserve holds only ${reserveBefore.lovelace ?? 0n} lovelace before claiming ${expectedFees}`,
+      `L1 reserve holds only ${reserveBefore.lovelace ?? 0n} lovelace before claiming ${accrued}`,
     );
 
   const recorded: BeforeClaimRecord = {
@@ -391,7 +435,8 @@ const closeEmptyOperatorFeeAccount = async (
 
 /**
  * Verifies exact cross-L1/L2 operator L2 fee conservation after all journey
- * blocks have merged, claims 100% of accrued fees from L1 reserve while
+ * blocks have merged, over what the fee accounts gained since the journey's
+ * baseline, claims 100% of accrued fees from L1 reserve while
  * asserting native-token preservation and exact ADA debit, closes each empty
  * fee account, and confirms removal via `inspect`.
  */
