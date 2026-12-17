@@ -153,7 +153,8 @@ apply backpressure. Local evaluation receives the exact unconfirmed inputs.
 
 The run's `work/publication-schedule.json` binds those limits and the measured
 preparation rate, chain capacity estimate and bounded confirmation allowance.
-Its companion evidence records how those measurements were obtained. The
+Its companion evidence records how those measurements were obtained. A run
+without that file publishes under the publisher's default schedule. The
 planned workload determines the minting deadline. Publisher-signed policies
 proceed after canonical publication and the role-token audit, trusting the
 publisher key until expiry. Historical time-only policies still require canonical
