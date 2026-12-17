@@ -34,7 +34,11 @@ import {
   otherNodeMultiaddrs,
   preflightFurtherNodeConfigs,
 } from "../src/devnet-stack/further-nodes.js";
-import { registerJoinNode } from "../src/devnet-stack/further-nodes-cli.js";
+import {
+  type JoinNodePorts,
+  joinNodeWith,
+  registerJoinNode,
+} from "../src/devnet-stack/further-nodes-cli.js";
 import {
   loadIdentities,
   walletInfo,
@@ -355,6 +359,39 @@ describe("a further node's environment", () => {
       ),
     ).rejects.toThrow("--no-wait registers nothing; pass --no-register");
     expect(touchedRun).toBe(false);
+  });
+
+  const recordingPorts = () => {
+    const calls: string[] = [];
+    const ports: JoinNodePorts = {
+      name: "node-2",
+      stop: () => Promise.resolve(void calls.push("stop")),
+      start: () => Promise.resolve(calls.push("start")),
+      waitReady: () => Promise.resolve(void calls.push("ready")),
+      register: (l1) => Promise.resolve(void calls.push(`register:${l1}`)),
+    };
+    return { calls, ports };
+  };
+
+  it("registers its operator through the node once join-node has it ready", async () => {
+    const { calls, ports } = recordingPorts();
+    await joinNodeWith(ports, { register: true, wait: true, rejoin: false });
+    expect(calls).toEqual(["start", "ready", "register:node"]);
+  });
+
+  it("registers a removed operator again with the node stopped, then starts it, under join-node --rejoin", async () => {
+    const { calls, ports } = recordingPorts();
+    await joinNodeWith(ports, { register: true, wait: true, rejoin: true });
+    // A node whose operator is removed exits as soon as it starts.
+    expect(calls).toEqual(["stop", "register:kupmios", "start", "ready"]);
+  });
+
+  it("is not rejoined without registering and waiting", async () => {
+    const { calls, ports } = recordingPorts();
+    await expect(
+      joinNodeWith(ports, { register: false, wait: true, rejoin: true }),
+    ).rejects.toThrow("--rejoin registers and waits");
+    expect(calls).toEqual([]);
   });
 
   // Widened: the compiled profile's literal type depends on the build.
