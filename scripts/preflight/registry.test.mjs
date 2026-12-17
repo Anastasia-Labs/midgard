@@ -575,6 +575,42 @@ test("golden selection follows private imports through typed fixture helpers", (
   }
 });
 
+// `commit-paths` runs no pre-commit hook, so a push is the first gate that
+// can lint what it committed.
+test("a push lints the TypeScript it touches, in batches, as the pre-commit hook does", () => {
+  const touched =
+    "demo/midgard-node-tools/src/commands/stress-wallets/terminal-drain.terminal-drain-stress-wallets.ts";
+  const prePush = selectChecks(registry, [touched, "demo/README.md"], {
+    prePush: true,
+  });
+  const selected = prePush.selected.find(
+    ({ check }) => check.id === "demo-lint-touched",
+  );
+  assert.ok(selected, "a touched .ts file must select the pre-push lint");
+  assert.deepEqual(selected.matched, [touched]);
+  const lint = (matched) =>
+    selected.check.plan({ matched, full: false, advise: () => {} });
+  assert.deepEqual(lint([touched]), [
+    {
+      argv: [
+        "node_modules/.bin/eslint",
+        "--no-warn-ignored",
+        "--max-warnings=0",
+        touched.slice("demo/".length),
+      ],
+      cwd: "demo",
+    },
+  ]);
+  // A deleted file has nothing to lint.
+  assert.equal(lint(["demo/midgard-node-tools/src/gone.ts"]), null);
+  assert.equal(lint(Array.from({ length: 151 }, () => touched)).length, 2);
+  assert.ok(
+    !selectChecks(registry, ["demo/README.md"], {
+      prePush: true,
+    }).selected.some(({ check }) => check.id === "demo-lint-touched"),
+  );
+});
+
 test("workspace lint and its helper tests cover source, rules, and baseline moves", () => {
   const baseline = "demo/scripts/lib/eslint-plugin-midgard/baseline.json";
   for (const path of [

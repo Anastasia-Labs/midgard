@@ -461,6 +461,44 @@ export const demoChecks = (root, packages) => {
             ];
       },
     },
+    // `demo-lint` is the whole workspace and too slow for a push. A commit
+    // made without the pre-commit hook (`commit-paths` runs none) is linted
+    // here, on the files the push touches, as the hook would have.
+    lintTouched: {
+      id: "demo-lint-touched",
+      title: "ESLint on touched workspace TypeScript (the pre-commit scope)",
+      triggers: [`${DEMO}/**/*.{ts,tsx}`],
+      capabilities: ["node-modules"],
+      prePush: true,
+      display:
+        "(cd demo && node_modules/.bin/eslint --no-warn-ignored --max-warnings=0 <touched .ts files>)",
+      fix: "(cd demo && node_modules/.bin/eslint --fix <files>)",
+      plan: ({ matched, full }) => {
+        // A full run lints the whole workspace under `demo-lint`.
+        if (full) {
+          return [];
+        }
+        const files = existing(root, matched).map((path) =>
+          path.slice(`${DEMO}/`.length),
+        );
+        // One eslint process over a large merge exhausts the default heap.
+        const steps = [];
+        for (let start = 0; start < files.length; start += 150) {
+          steps.push(
+            step(
+              [
+                "node_modules/.bin/eslint",
+                "--no-warn-ignored",
+                "--max-warnings=0",
+                ...files.slice(start, start + 150),
+              ],
+              { cwd: DEMO },
+            ),
+          );
+        }
+        return steps.length === 0 ? null : steps;
+      },
+    },
     test: suites(
       "demo-test",
       "Test suites of the affected packages that need no database",

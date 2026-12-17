@@ -35,6 +35,7 @@ export const buildRegistry = (root) => {
     ...toolingChecks(root),
     fmt,
     demo.format,
+    demo.lintTouched,
     demo.build,
     demo.typecheck,
     demo.boundary,

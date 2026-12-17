@@ -88,9 +88,11 @@ deliberately left hunks uncommitted.
    [review]
 5. **When hooks are skipped, format first.** `MIDGARD_SKIP_HOOKS=1` also skips
    the hook's prettier, eslint and `aiken fmt`. `commit-paths` refuses
-   unformatted TS/MD/`.ak` content but does not run eslint. CI catches the
-   rest after the push: `midgard-node-ci` "Lint the demo workspace", and
-   `aiken-ci` "Run normalized Aiken auto-formatter check" for `.ak`.
+   unformatted TS/MD/`.ak` content but does not run eslint. The pre-push
+   preflight lints the TypeScript the push touches (`demo-lint-touched`); CI
+   lints the whole workspace after the push: `midgard-node-ci` "Lint the demo
+   workspace", and `aiken-ci` "Run normalized Aiken auto-formatter check" for
+   `.ak`.
    [ci: midgard-node-ci/Format-check the demo workspace]
 6. **Commit through a temporary index when the tree holds other sessions'
    work, then resync the real index for exactly your paths** so they do not
