@@ -18,7 +18,6 @@ import {
 
 import { readJourneyArtifact, writeJourneyArtifact } from "./artifacts.js";
 import {
-  JOURNEY_HEADER_END_AHEAD_MS,
   type JourneyBlock,
   type JourneyFixtureStage,
   type JourneySuccessor,
@@ -38,6 +37,7 @@ import {
   type JourneyFaultPreparationInput,
   type StagingCheckpoint,
 } from "./staging.decode-journey-retained-block.js";
+import { journeyHeaderEndTime } from "./staging.header-end-time.js";
 import { journeyDaPath } from "./staging.journey-da-path.js";
 import { stagingAppendPoint } from "./state-queue-root-anchor.js";
 import { buildJourneyTransactionControl } from "./transaction-cases.js";
@@ -246,6 +246,10 @@ export async function stageJourney(
   await retain(predecessor, predecessor.commitTxHash);
   await onHealthyPredecessor?.(predecessor.headerHash);
   let retainedPredecessor = await decodeRetained(predecessor);
+  const headerEndTime = (on: { header: { endTime: bigint } }) =>
+    journeyHeaderEndTime(chain, on.header.endTime, () => {
+      onStage("awaiting the end time of the block the next header follows");
+    });
   const operatorKey = paymentCredentialOf(
     await deployment.operatorLucid.wallet().address(),
   ).hash;
@@ -303,7 +307,7 @@ export async function stageJourney(
             "Cannot add missing history after the fault was checkpointed",
           );
         await actor.onboardOperator();
-        const endTime = BigInt(chain.now() + JOURNEY_HEADER_END_AHEAD_MS);
+        const endTime = await headerEndTime(retainedPredecessor);
         history = {
           hubOraclePolicyId: fingerprint,
           block: await build({
@@ -340,7 +344,7 @@ export async function stageJourney(
             // commit's validity, so an elapsed one cannot be committed.
             if (history.block.header.endTime <= BigInt(chain.now())) {
               onStage(`staged ${name} interval elapsed unminted; rebuilding`);
-              const endTime = BigInt(chain.now() + JOURNEY_HEADER_END_AHEAD_MS);
+              const endTime = await headerEndTime(retainedPredecessor);
               history.block = await build({
                 l1SlotConfig: deployment.manifest.l1SlotConfig,
                 predecessor: retainedPredecessor,
@@ -374,7 +378,7 @@ export async function stageJourney(
               if (history.commitTxHash !== undefined) break;
               // Canonical expiry/invalidation authorizes fresh construction;
               // reconcileCommit refreshed the wallet before this retry.
-              const endTime = BigInt(chain.now() + JOURNEY_HEADER_END_AHEAD_MS);
+              const endTime = await headerEndTime(retainedPredecessor);
               history.block = await build({
                 l1SlotConfig: deployment.manifest.l1SlotConfig,
                 predecessor: retainedPredecessor,
@@ -438,7 +442,7 @@ export async function stageJourney(
   }
 
   const buildFault = journeyBlockBuilder(async () => {
-    const faultEndTime = BigInt(chain.now() + JOURNEY_HEADER_END_AHEAD_MS);
+    const faultEndTime = await headerEndTime(retainedPredecessor);
     return prepared.buildFault({
       l1SlotConfig: deployment.manifest.l1SlotConfig,
       predecessor: retainedPredecessor,
@@ -590,7 +594,7 @@ export async function stageJourney(
       const successorActor = await blockActor(successorLucid);
       await successorActor.onboardOperator();
       const buildSuccessor = journeyBlockBuilder(async () => {
-        const endTime = BigInt(chain.now() + JOURNEY_HEADER_END_AHEAD_MS);
+        const endTime = await headerEndTime(successorRetainedPredecessor);
         const successorInput: JourneyFaultBuildInput = {
           l1SlotConfig: deployment.manifest.l1SlotConfig,
           predecessor: successorRetainedPredecessor,
