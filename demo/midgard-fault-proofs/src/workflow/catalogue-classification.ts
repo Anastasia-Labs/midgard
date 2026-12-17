@@ -186,7 +186,7 @@ export const replayClassifiedHeader = async (input: Classification) => {
     if (isBlockReplayFault(error))
       local = new ReplayLocalFault({
         held: true,
-        message: "Replay disagrees with the block but no proof explains it",
+        message: `Replay disagrees with the block but no proof explains it: ${error.message}`,
         cause: error,
       });
     else if (isReplayLocalFault(error) && error.held) local = error;
