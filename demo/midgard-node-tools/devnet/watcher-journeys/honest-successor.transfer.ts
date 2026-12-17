@@ -35,6 +35,8 @@ type SuccessorTransferInput = Readonly<{
   directory: string;
   /** Our node's HTTP endpoint. */
   nodeEndpoint: string;
+  /** Where our node's `/tx-status` is read; `nodeEndpoint` by default. */
+  readEndpoint?: string;
   ledger: JourneyLedger;
   /** The drill's L2 owner, which sends the transfer to itself. */
   ledgerOwner: Readonly<{ seedPhrase: string; address: string }>;
@@ -53,7 +55,7 @@ export const successorTransfer = (input: SuccessorTransferInput) => {
   const intentPath = join(input.directory, "successor-transfer.json");
   const txStatus = async (txId: string) => {
     const response = await fetchImpl(
-      `${input.nodeEndpoint}/tx-status?tx_hash=${txId}`,
+      `${input.readEndpoint ?? input.nodeEndpoint}/tx-status?tx_hash=${txId}`,
       { signal: AbortSignal.timeout(10_000) },
     );
     const text = await response.text();

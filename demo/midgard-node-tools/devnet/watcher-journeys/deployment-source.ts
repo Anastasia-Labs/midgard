@@ -1,21 +1,33 @@
 import { isAbsolute } from "node:path";
 
+import {
+  devnetStackJourneyTimingPaths,
+  devnetStackOperator2Endpoint,
+  devnetStackOperatorNodeControl,
+  devnetStackWatcherEvidenceExec,
+  openDevnetStackJourneyContext,
+} from "./devnet-stack-context.js";
 import type { JourneyContext } from "./fixture.js";
 import { loadJourneyContext } from "./live-context.js";
+import type { OperatorNodeControl } from "./operator-pause.js";
 import {
   openStackJourneyContext,
-  type StackJourneyContext,
+  readStackJourneyTimingPaths,
 } from "./stack-context.js";
+import { type StackJourneyContext } from "./stack-journey-attachment.js";
+import type { WatcherEvidenceExec } from "./watcher-evidence-reader.js";
 
 /** The environment variables that choose where a journey's deployment comes from. */
 export const JOURNEY_DEPLOYMENT_ENV = Object.freeze({
-  /** `devnet` (the default) or `stack`. */
+  /** `devnet` (the default), `stack` or `devnet-stack`. */
   mode: "MIDGARD_WATCHER_JOURNEY_DEPLOYMENT",
   /** Devnet mode: the journey devnet's run directory. */
   runDirectory: "MIDGARD_WATCHER_JOURNEY_RUN_DIR",
   /** Stack mode: the e2e-stack configuration file. */
   stackConfig: "MIDGARD_WATCHER_JOURNEY_STACK_CONFIG",
-  /** Stack mode: the name of this drill run, kept across restarts to resume it. */
+  /** Devnet-stack mode: the devnet stack's run directory. */
+  devnetStackRunDirectory: "MIDGARD_WATCHER_JOURNEY_DEVNET_STACK_RUN_DIR",
+  /** Both stack modes: the name of this drill run, kept across restarts to resume it. */
   stackRunId: "MIDGARD_WATCHER_JOURNEY_STACK_RUN_ID",
   /** Stack mode: the Compose project of operator-2's node, which the drill stops. */
   operator2ComposeProject: "MIDGARD_WATCHER_JOURNEY_OPERATOR2_COMPOSE_PROJECT",
@@ -23,26 +35,41 @@ export const JOURNEY_DEPLOYMENT_ENV = Object.freeze({
   operator2Endpoint: "MIDGARD_WATCHER_JOURNEY_OPERATOR2_ENDPOINT",
 } as const);
 
-/** Stack mode's own variables, which devnet mode refuses. */
-const STACK_ONLY_ENV = [
+/** The e2e-stack's own variables, which the other modes refuse. */
+const E2E_STACK_ONLY_ENV = [
   JOURNEY_DEPLOYMENT_ENV.stackConfig,
-  JOURNEY_DEPLOYMENT_ENV.stackRunId,
   JOURNEY_DEPLOYMENT_ENV.operator2ComposeProject,
   JOURNEY_DEPLOYMENT_ENV.operator2Endpoint,
 ] as const;
 
-/** Operator-2's node, a second stack instance the drill pauses while it signs as operator-2. */
+/**
+ * Operator-2's node, which the drill pauses while it signs as operator-2: a
+ * second stack instance under its own Compose project, or a devnet stack's
+ * second node, which has none.
+ */
 export type JourneyOperator2Node = Readonly<{
-  composeProject: string;
+  composeProject?: string;
   endpoint: string;
+}>;
+
+/**
+ * How a session attaches to a stack: operator-2's node, and, for a stack
+ * whose services are host processes, how to stop and start that node and
+ * how to run the evidence reader beside the watcher.
+ */
+export type JourneyStackAttachment = Readonly<{
+  operator2: JourneyOperator2Node;
+  operator2Control?: OperatorNodeControl;
+  exec?: WatcherEvidenceExec;
 }>;
 
 /**
  * Where a journey's deployment comes from.
  * - `devnet`: the journey devnet run directory's own deployment, which the
  *   journey runs its own watcher and committee against.
- * - `stack`: a running e2e-stack's deployment, whose services play every role
- *   but the adversary.
+ * - `stack`: a running stack's deployment, whose services play every role
+ *   but the adversary: an e2e-stack named by its configuration file, or a
+ *   local devnet stack named by its run directory.
  */
 type JourneyDeploymentSource =
   | Readonly<{
@@ -52,9 +79,12 @@ type JourneyDeploymentSource =
     }>
   | Readonly<{
       mode: "stack";
-      configPath: string;
       runId: string;
-      operator2: JourneyOperator2Node;
+      attachment: JourneyStackAttachment;
+      /** What the journey's timing reads; opens no provider. */
+      timingPaths: () => Promise<
+        Readonly<{ nodeConfigPath: string; manifestPath: string }>
+      >;
       open: () => Promise<StackJourneyContext>;
     }>;
 
@@ -75,10 +105,24 @@ export const selectJourneyDeploymentSource = (
   const runDirectory = env[JOURNEY_DEPLOYMENT_ENV.runDirectory];
   const configPath = env[JOURNEY_DEPLOYMENT_ENV.stackConfig];
   const runId = env[JOURNEY_DEPLOYMENT_ENV.stackRunId];
-  if (mode === "devnet") {
-    for (const name of STACK_ONLY_ENV)
+  const stackRunDirectory = env[JOURNEY_DEPLOYMENT_ENV.devnetStackRunDirectory];
+  if (mode !== "stack")
+    for (const name of E2E_STACK_ONLY_ENV)
       if (set(env[name]))
         throw new Error(`${name} applies only to the stack deployment mode`);
+  if (mode !== "devnet-stack" && set(stackRunDirectory))
+    throw new Error(
+      `${JOURNEY_DEPLOYMENT_ENV.devnetStackRunDirectory} applies only to the devnet-stack deployment mode`,
+    );
+  if (mode !== "devnet" && set(runDirectory))
+    throw new Error(
+      `${JOURNEY_DEPLOYMENT_ENV.runDirectory} applies only to the devnet deployment mode`,
+    );
+  if (mode === "devnet") {
+    if (set(runId))
+      throw new Error(
+        `${JOURNEY_DEPLOYMENT_ENV.stackRunId} applies only to the stack deployment modes`,
+      );
     if (runDirectory === undefined) return undefined;
     return Object.freeze({
       mode,
@@ -86,11 +130,34 @@ export const selectJourneyDeploymentSource = (
       open: () => loadJourneyContext(runDirectory),
     });
   }
-  if (mode === "stack") {
-    if (set(runDirectory))
+  if (mode === "devnet-stack") {
+    if (!set(stackRunDirectory) || !isAbsolute(stackRunDirectory))
       throw new Error(
-        `${JOURNEY_DEPLOYMENT_ENV.runDirectory} applies only to the devnet deployment mode`,
+        `Devnet-stack mode requires an absolute ${JOURNEY_DEPLOYMENT_ENV.devnetStackRunDirectory}`,
       );
+    if (!set(runId))
+      throw new Error(
+        `Devnet-stack mode requires ${JOURNEY_DEPLOYMENT_ENV.stackRunId}`,
+      );
+    return Object.freeze({
+      mode: "stack" as const,
+      runId,
+      // Read when the session opens: the run's records name operator-2's port.
+      get attachment() {
+        return Object.freeze({
+          operator2: Object.freeze({
+            endpoint: devnetStackOperator2Endpoint(stackRunDirectory),
+          }),
+          operator2Control: devnetStackOperatorNodeControl(stackRunDirectory),
+          exec: devnetStackWatcherEvidenceExec(stackRunDirectory),
+        });
+      },
+      timingPaths: () =>
+        Promise.resolve(devnetStackJourneyTimingPaths(stackRunDirectory)),
+      open: () => openDevnetStackJourneyContext(stackRunDirectory, runId),
+    });
+  }
+  if (mode === "stack") {
     if (!set(configPath) || !isAbsolute(configPath))
       throw new Error(
         `Stack mode requires an absolute ${JOURNEY_DEPLOYMENT_ENV.stackConfig}`,
@@ -111,13 +178,15 @@ export const selectJourneyDeploymentSource = (
       );
     return Object.freeze({
       mode,
-      configPath,
       runId,
-      operator2: Object.freeze({ composeProject, endpoint }),
+      attachment: Object.freeze({
+        operator2: Object.freeze({ composeProject, endpoint }),
+      }),
+      timingPaths: () => readStackJourneyTimingPaths(configPath),
       open: () => openStackJourneyContext(configPath, runId),
     });
   }
   throw new Error(
-    `${JOURNEY_DEPLOYMENT_ENV.mode} must be devnet or stack, not ${mode}`,
+    `${JOURNEY_DEPLOYMENT_ENV.mode} must be devnet, stack or devnet-stack, not ${mode}`,
   );
 };

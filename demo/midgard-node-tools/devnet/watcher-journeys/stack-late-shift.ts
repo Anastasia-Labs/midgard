@@ -18,7 +18,7 @@ import {
   planLateShiftFaultCommit,
 } from "./honest-successor.observables.js";
 import type { OperatorPause } from "./operator-pause.js";
-import type { StackJourneyContext } from "./stack-context.js";
+import type { StackJourneyContext } from "./stack-journey-attachment.js";
 import { stackUserEventGate } from "./stack-user-event-floor.js";
 
 /**

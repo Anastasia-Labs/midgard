@@ -23,8 +23,8 @@ import { expect } from "vitest";
 import type { JourneyCategory } from "./fixture.js";
 import { warmJourneyReplayStore } from "./journey-replay-warm-up.js";
 import type { OperatorNodeControl } from "./operator-pause.js";
-import type { StackJourneyContext } from "./stack-context.js";
 import { stackDaProducer } from "./stack-da-producer.js";
+import type { StackJourneyContext } from "./stack-journey-attachment.js";
 import {
   WATCHER_CONTAINER_PROCESS_CONFIG_PATH,
   type WatcherEvidenceExec,

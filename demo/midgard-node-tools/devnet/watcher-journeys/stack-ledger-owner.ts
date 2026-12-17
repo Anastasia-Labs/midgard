@@ -13,17 +13,17 @@ import * as SDK from "@al-ft/midgard-sdk/users";
 import { paymentCredentialOf } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 
-import {
-  type JourneyLedger,
-  nodeLedger,
-} from "../../src/full-stack/journey.js";
+import { type JourneyLedger } from "../../src/full-stack/journey.js";
 import { readJourneyArtifact, writeJourneyArtifact } from "./artifacts.js";
 import type { JourneyLedgerPredecessor } from "./journey-ledger.js";
 import { readStackJourneyTiming } from "./journey-timing.read-journey-timing-tip.js";
 import { stackAbsorbWithinMs } from "./journey-timing.stack-limit.js";
 import { JOURNEY_ACTION_DEPTH } from "./live-context.js";
 import type { OperatorPause } from "./operator-pause.js";
-import type { StackJourneyContext } from "./stack-context.js";
+import {
+  type StackJourneyContext,
+  stackJourneyNode,
+} from "./stack-journey-attachment.js";
 import { stackJourneyDa } from "./stack-journey-da.js";
 import { stackUserEventPublicationGate } from "./stack-late-shift.js";
 import {
@@ -358,7 +358,7 @@ export const stackLedgerOwnerFunding = async (
     "work/journeys",
     input.deposit?.pendingName ?? "ledger-owner-deposit.json",
   );
-  const ourLedger = nodeLedger(context.stackConfig.endpoint);
+  const ourLedger = stackJourneyNode(context.stackConfig).ledger;
   // On an idle stack every block merged: rebuilding the one the root holds
   // reads its transaction, whose evidence is kept beside the pending deposit.
   await mkdir(dirname(pendingPath), { recursive: true });

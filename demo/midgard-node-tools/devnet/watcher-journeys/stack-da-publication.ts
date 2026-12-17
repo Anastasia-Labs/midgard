@@ -2,7 +2,7 @@ import type { PublishedDaAttestationOutcome } from "mg-challenger/tests/support/
 import type { PublishedDaTargetCorrection } from "mg-challenger/tests/support/published-da-target-consumption";
 
 import type { JourneyCategory, JourneyFixtureStage } from "./fixture.js";
-import type { StackJourneyContext } from "./stack-context.js";
+import type { StackJourneyContext } from "./stack-journey-attachment.js";
 
 /**
  * The families whose fault payload the honest committee refuses before it

@@ -119,7 +119,7 @@ const main = async (): Promise<void> => {
   const source = selectJourneyDeploymentSource(process.env);
   if (source === undefined) {
     throw new Error(
-      "Set MIDGARD_WATCHER_JOURNEY_STACK_CONFIG (+ operator-2 env) or MIDGARD_WATCHER_JOURNEY_RUN_DIR before running watcher journeys.",
+      "Set MIDGARD_WATCHER_JOURNEY_STACK_CONFIG (+ operator-2 env), MIDGARD_WATCHER_JOURNEY_DEVNET_STACK_RUN_DIR or MIDGARD_WATCHER_JOURNEY_RUN_DIR before running watcher journeys.",
     );
   }
   const requestedCategories =
@@ -138,7 +138,7 @@ const main = async (): Promise<void> => {
       ? await openJourneySession(source.runDirectory)
       : await source.open().then((context) =>
           openAttachedJourneySession(context, {
-            operator2: source.operator2,
+            ...source.attachment,
             families: fixtures,
           }),
         );

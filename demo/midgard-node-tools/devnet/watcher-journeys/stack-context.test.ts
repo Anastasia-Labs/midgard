@@ -27,14 +27,16 @@ import {
 } from "../../tests/full-stack-fixtures.js";
 import { journeyNetwork } from "./journey-network.js";
 import {
+  resolveStackJourneyLayout,
+  stackComposeProject,
+} from "./stack-context.js";
+import {
   assertStackJourneyOperators,
   readStackJourneyDeployment,
-  resolveStackJourneyLayout,
   resolveStackJourneyReferences,
   STACK_JOURNEY_SEED_ENV,
-  stackComposeProject,
   type StackJourneyRole,
-} from "./stack-context.js";
+} from "./stack-journey-attachment.js";
 
 const roles = Object.keys(STACK_JOURNEY_SEED_ENV) as StackJourneyRole[];
 

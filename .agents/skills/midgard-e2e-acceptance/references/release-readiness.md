@@ -57,8 +57,8 @@ watcher crash/rollback drill. Those are verified directly by dedicated suites:
 - **Live 52-family fault-proof & forced-classification journeys**:
   `pnpm --dir demo/midgard-node-tools run watcher-journeys:all` runs every
   family in `FRAUD_PROOF_CATALOGUE_CATEGORY_ORDER` plus forced
-  invalid-marked-valid against an owned devnet or an attached `e2e-stack`
-  deployment, skipping families whose `work/journeys/<family>/result.json`
+  invalid-marked-valid against an owned devnet, an attached `e2e-stack`
+  deployment or an attached local `devnet-stack` run, skipping families whose `work/journeys/<family>/result.json`
   already passed for the current deployment so runs are resumable.
 - **Watcher crash recovery, rollback and degradation**: verified directly by
   the `mg-challenger` supervisor, journal-integrity, reconciliation-recovery

@@ -1,6 +1,5 @@
 import * as SDK from "@al-ft/midgard-sdk/core";
 
-import { nodeLedger } from "../../src/full-stack/journey.js";
 import { stackSuccessorPort } from "./honest-successor.js";
 import { stackTransferBeforeFault } from "./honest-successor.transfer.js";
 import { journeyNetwork } from "./journey-network.js";
@@ -15,6 +14,7 @@ import {
   STACK_PUBLIC_DA_TRAIL_MS,
   verifyStackJourneyPublicDa,
 } from "./public-da-preflight.js";
+import { stackJourneyNode } from "./stack-journey-attachment.js";
 import { stackLateShiftWindowOpensMs } from "./stack-late-shift.js";
 import {
   stackJourneyTransactions,
@@ -40,10 +40,11 @@ export const attachedJourneyMode = (
     directory,
   });
   const deploymentIdentity = context.release.deploymentIdentity;
+  const node = stackJourneyNode(context.stackConfig);
   // Our node's hold on the fault, watched from the fault's commit.
   const holdWatch = createNodeHoldWatch({
     directory,
-    nodeEndpoint: context.stackConfig.endpoint,
+    nodeEndpoint: node.endpoint,
   });
   let watcherConfig:
     | ReturnType<typeof readStackJourneyWatcherConfig>
@@ -101,8 +102,9 @@ export const attachedJourneyMode = (
           beforeFaultCommit: (predecessor) =>
             stackTransferBeforeFault({
               directory,
-              nodeEndpoint: context.stackConfig.endpoint,
-              ledger: nodeLedger(context.stackConfig.endpoint),
+              nodeEndpoint: node.endpoint,
+              readEndpoint: node.readEndpoint,
+              ledger: node.ledger,
               ledgerOwner: context.accounts.ledgerOwner,
               network: journeyNetwork().network,
               transferLovelace: BigInt(
@@ -153,8 +155,9 @@ export const attachedJourneyMode = (
     successor: ({ directory, staged, polls }) =>
       stackSuccessorPort({
         directory,
-        nodeEndpoint: context.stackConfig.endpoint,
-        ledger: nodeLedger(context.stackConfig.endpoint),
+        nodeEndpoint: node.endpoint,
+        readEndpoint: node.readEndpoint,
+        ledger: node.ledger,
         kupoUrl: context.kupoUrl,
         stateQueuePolicyId: context.deployment.contracts.stateQueue.policyId,
         honestOperatorKeyHash: context.layout.honestOperatorKeyHash,

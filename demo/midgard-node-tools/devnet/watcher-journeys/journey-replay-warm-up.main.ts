@@ -1,9 +1,9 @@
 /**
  * The journey replay warm-up command (`pnpm run journey-replay:warm-up` in
  * `demo/midgard-node-tools`). Run once before a long stack drill, with the
- * drill's own environment (`MIDGARD_WATCHER_JOURNEY_DEPLOYMENT=stack`, its
- * stack configuration and its one run id), it fills the run's replay store,
- * `<stack runDirectory>/fault-journeys/<runId>/work/journeys/replay`, so no
+ * drill's own environment (`MIDGARD_WATCHER_JOURNEY_DEPLOYMENT=stack` or
+ * `devnet-stack`, its stack and its one run id), it fills the run's replay
+ * store, `<journey directory>/work/journeys/replay`, so no
  * family of the drill walks L1 from the stack's origin. It sends no
  * transaction and prints no secret: only the store's path and block heights.
  */
@@ -15,7 +15,7 @@ const warmUp = async () => {
   const source = selectJourneyDeploymentSource(process.env);
   if (source?.mode !== "stack")
     throw new Error(
-      "The journey replay warm-up fills a stack drill's replay store: set MIDGARD_WATCHER_JOURNEY_DEPLOYMENT=stack and the drill's stack variables",
+      "The journey replay warm-up fills a stack drill's replay store: set MIDGARD_WATCHER_JOURNEY_DEPLOYMENT=stack or devnet-stack and the drill's stack variables",
     );
   const warmed = await warmStackJourneyReplay(await source.open());
   process.stdout.write(`${describeJourneyReplayWarmth(warmed)}\n`);

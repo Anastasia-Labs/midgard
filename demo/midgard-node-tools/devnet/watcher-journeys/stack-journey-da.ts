@@ -16,11 +16,11 @@ import {
   readStackJourneyWatcherConfig,
   STACK_PUBLIC_DA_TRAIL_MS,
 } from "./public-da-preflight.js";
-import type { StackJourneyContext } from "./stack-context.js";
 import {
   readStackDaOutcome,
   type StackDaTarget,
 } from "./stack-da-publication.js";
+import type { StackJourneyContext } from "./stack-journey-attachment.js";
 import {
   leftQueueDaTarget,
   readStateQueueTail,

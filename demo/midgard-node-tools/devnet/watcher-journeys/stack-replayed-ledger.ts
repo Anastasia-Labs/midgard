@@ -9,7 +9,7 @@ import {
 import { warmJourneyReplayStore } from "./journey-replay-warm-up.js";
 import { readStackJourneyWatcherConfig } from "./public-da-preflight.js";
 import { openJourneyReplayedLedger } from "./replayed-ledger.js";
-import type { StackJourneyContext } from "./stack-context.js";
+import type { StackJourneyContext } from "./stack-journey-attachment.js";
 
 type ReplayedLedger = Readonly<{
   ledgerAt: LedgerAt;

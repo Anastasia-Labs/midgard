@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { SELECTED_DEPLOYMENT_PROFILE } from "@al-ft/midgard-core/deployment-profile";
+import { Command } from "commander";
 import { ConfigProvider, Effect } from "effect";
 import { ledgerSnapshotPeersConfig } from "mg-sequencer/services/config.ledger-snapshot-peers";
 import { deriveOperatorDaParams } from "mg-sequencer/transactions/initialization.derive-operator-da-params";
@@ -33,6 +34,7 @@ import {
   otherNodeMultiaddrs,
   preflightFurtherNodeConfigs,
 } from "../src/devnet-stack/further-nodes.js";
+import { registerJoinNode } from "../src/devnet-stack/further-nodes-cli.js";
 import {
   loadIdentities,
   walletInfo,
@@ -333,6 +335,26 @@ describe("a further node's environment", () => {
     expect(further.events).not.toBe(stack.events);
     expect(own.layout.supervisorPid).not.toBe(context.layout.supervisorPid);
     expect(further.runDir).toBe(stack.runDir);
+  });
+
+  it("is not started by join-node --no-wait unless registration is skipped too", async () => {
+    let touchedRun = false;
+    const program = new Command().exitOverride();
+    registerJoinNode(
+      program,
+      () => generatedRun(1).layout,
+      () => {
+        touchedRun = true;
+        throw new Error("the run was read");
+      },
+    );
+    await expect(
+      program.parseAsync(
+        ["join-node", "--run-dir", "/run", "--node", "2", "--no-wait"],
+        { from: "user" },
+      ),
+    ).rejects.toThrow("--no-wait registers nothing; pass --no-register");
+    expect(touchedRun).toBe(false);
   });
 
   // Widened: the compiled profile's literal type depends on the build.

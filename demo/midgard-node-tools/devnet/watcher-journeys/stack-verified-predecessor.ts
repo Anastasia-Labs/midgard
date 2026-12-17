@@ -49,7 +49,6 @@ import * as SDK from "@al-ft/midgard-sdk/core";
 import { toUnit } from "@lucid-evolution/lucid";
 import type { WatcherVerificationDiagnostic } from "mg-challenger";
 
-import { nodeLedger } from "../../src/full-stack/journey.js";
 import { pauseUnlessAborted } from "./abortable-pause.js";
 import type { JourneyBlock } from "./fixture.js";
 import { readIndexedStateQueueHeader } from "./honest-successor.observables.js";
@@ -59,6 +58,7 @@ import type { AttachedJourneySession } from "./journey-session.types.js";
 import { readStackJourneyTiming } from "./journey-timing.read-journey-timing-tip.js";
 import { stackAbsorbWithinMs } from "./journey-timing.stack-limit.js";
 import { JOURNEY_ACTION_DEPTH } from "./live-context.js";
+import { stackJourneyNode } from "./stack-journey-attachment.js";
 import { stackJourneyDa } from "./stack-journey-da.js";
 import { stackJourneyTransactions } from "./stack-transactions.js";
 import { leftQueueByMerge } from "./state-queue-root-anchor.js";
@@ -374,6 +374,7 @@ export const checkStackVerifiedPredecessor = async (
         session.releaseFinality.policy.confirmationDepth,
     },
   );
+  const node = stackJourneyNode(context.stackConfig);
   const ports: StackVerifiedPredecessorPorts = {
     directory,
     readAttestedTail: () => da.readAttestedTail(),
@@ -407,8 +408,9 @@ export const checkStackVerifiedPredecessor = async (
     transfer: (transferDirectory) =>
       successorTransfer({
         directory: transferDirectory,
-        nodeEndpoint: context.stackConfig.endpoint,
-        ledger: nodeLedger(context.stackConfig.endpoint),
+        nodeEndpoint: node.endpoint,
+        readEndpoint: node.readEndpoint,
+        ledger: node.ledger,
         // The owner's wallet, from its seed's environment name.
         ledgerOwner: context.accounts.ledgerOwner,
         network: journeyNetwork().network,

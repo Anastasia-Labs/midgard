@@ -39,6 +39,12 @@ const stackEnv = {
   [JOURNEY_DEPLOYMENT_ENV.operator2Endpoint]: "http://127.0.0.1:3100",
 };
 
+const devnetStackEnv = {
+  [JOURNEY_DEPLOYMENT_ENV.mode]: "devnet-stack",
+  [JOURNEY_DEPLOYMENT_ENV.devnetStackRunDirectory]: "/srv/devnets/one",
+  [JOURNEY_DEPLOYMENT_ENV.stackRunId]: "drill-1",
+};
+
 describe("journey deployment source", () => {
   it("selects nothing without a devnet run directory, so the journey skips", () => {
     expect(selectJourneyDeploymentSource({})).toBeUndefined();
@@ -78,13 +84,47 @@ describe("journey deployment source", () => {
   it("selects a stack by its absolute configuration file, run id and operator-2 node", () => {
     expect(selectJourneyDeploymentSource(stackEnv)).toMatchObject({
       mode: "stack",
-      configPath: stackEnv[JOURNEY_DEPLOYMENT_ENV.stackConfig],
       runId: stackEnv[JOURNEY_DEPLOYMENT_ENV.stackRunId],
-      operator2: {
-        composeProject: "midgard-node-op2",
-        endpoint: "http://127.0.0.1:3100",
+      attachment: {
+        operator2: {
+          composeProject: "midgard-node-op2",
+          endpoint: "http://127.0.0.1:3100",
+        },
       },
     });
+  });
+
+  it("selects a devnet stack by its absolute run directory and run id", () => {
+    const source = selectJourneyDeploymentSource(devnetStackEnv);
+    expect(source).toMatchObject({ mode: "stack", runId: "drill-1" });
+  });
+
+  it("refuses a devnet stack without an absolute run directory or a run id", () => {
+    for (const env of [
+      {
+        ...devnetStackEnv,
+        [JOURNEY_DEPLOYMENT_ENV.devnetStackRunDirectory]: "",
+      },
+      {
+        ...devnetStackEnv,
+        [JOURNEY_DEPLOYMENT_ENV.devnetStackRunDirectory]: "runs/one",
+      },
+      { ...devnetStackEnv, [JOURNEY_DEPLOYMENT_ENV.stackRunId]: "" },
+    ])
+      expect(() => selectJourneyDeploymentSource(env)).toThrow(
+        /Devnet-stack mode/u,
+      );
+  });
+
+  it("refuses to open a run directory that holds no deployed devnet stack", async () => {
+    const runDirectory = await emptyDirectory();
+    const source = selectJourneyDeploymentSource({
+      ...devnetStackEnv,
+      [JOURNEY_DEPLOYMENT_ENV.devnetStackRunDirectory]: runDirectory,
+    });
+    expect(await failureOf(() => source!.open())).toContain(
+      "is not a deployed devnet stack run",
+    );
   });
 
   it("refuses a stack without an absolute configuration file, a run id or operator-2's node", () => {
@@ -130,6 +170,30 @@ describe("journey deployment source", () => {
           [name]: stackEnv[name],
         }),
       ).toThrow(name);
+    for (const [env, name] of [
+      [
+        {
+          ...devnetStackEnv,
+          [JOURNEY_DEPLOYMENT_ENV.stackConfig]: "/srv/stack/preprod-stack.json",
+        },
+        JOURNEY_DEPLOYMENT_ENV.stackConfig,
+      ],
+      [
+        {
+          ...devnetStackEnv,
+          [JOURNEY_DEPLOYMENT_ENV.runDirectory]: "/srv/devnet",
+        },
+        JOURNEY_DEPLOYMENT_ENV.runDirectory,
+      ],
+      [
+        {
+          ...stackEnv,
+          [JOURNEY_DEPLOYMENT_ENV.devnetStackRunDirectory]: "/srv/devnets/one",
+        },
+        JOURNEY_DEPLOYMENT_ENV.devnetStackRunDirectory,
+      ],
+    ] as const)
+      expect(() => selectJourneyDeploymentSource(env)).toThrow(name);
     expect(() =>
       selectJourneyDeploymentSource({
         [JOURNEY_DEPLOYMENT_ENV.mode]: "preprod",

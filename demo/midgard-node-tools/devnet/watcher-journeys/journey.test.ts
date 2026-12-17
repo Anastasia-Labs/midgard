@@ -19,14 +19,14 @@ import {
 import { stackRunTimeoutsMs } from "./journey-timing.stack-limit.js";
 import { JOURNEY_ACTION_DEPTH } from "./live-context.js";
 import { proverDisputeTopUpBeforeFamily } from "./prover-dispute-top-up.js";
-import { readStackJourneyTimingPaths } from "./stack-context.js";
 import { fundStackLedgerOwner } from "./stack-ledger-owner.js";
 import { verifiedPredecessorBeforeFamily } from "./stack-verified-predecessor.before-family.js";
 import { checkStackVerifiedPredecessor } from "./stack-verified-predecessor.js";
 import { withdrawalOwnerTopUpBeforeFamily } from "./withdrawal-owner-top-up.js";
 
 // Devnet mode (the default) runs from MIDGARD_WATCHER_JOURNEY_RUN_DIR and
-// skips without it; stack mode attaches to a running e2e-stack.
+// skips without it; the stack modes attach to a running e2e-stack or to a
+// running local devnet stack.
 const source = selectJourneyDeploymentSource(process.env);
 const runDirectory =
   source?.mode === "devnet" ? source.runDirectory : undefined;
@@ -34,9 +34,7 @@ const fixtures = selectJourneyFixtures(
   process.env.MIDGARD_WATCHER_JOURNEY_CATEGORIES,
 );
 const stackTimingPaths =
-  source?.mode === "stack"
-    ? await readStackJourneyTimingPaths(source.configPath)
-    : undefined;
+  source?.mode === "stack" ? await source.timingPaths() : undefined;
 
 let session: Promise<JourneySession | AttachedJourneySession> | undefined;
 const openSession = () =>
@@ -45,7 +43,7 @@ const openSession = () =>
       ? openJourneySession(source!.runDirectory)
       : source!.open().then((context) =>
           openAttachedJourneySession(context, {
-            operator2: source!.operator2,
+            ...source!.attachment,
             // The session opens once, before every family of the run.
             families: fixtures,
           }),

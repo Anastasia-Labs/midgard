@@ -17,8 +17,8 @@ import {
   guardOperatorSignatures,
   type OperatorNodeControl,
 } from "./operator-pause.js";
-import type { StackJourneyContext } from "./stack-context.js";
 import { stackDaExpectation } from "./stack-da-publication.js";
+import type { StackJourneyContext } from "./stack-journey-attachment.js";
 import { openStackJourneyReplayedLedger } from "./stack-replayed-ledger.js";
 import {
   composeWatcherEvidenceExec,
@@ -168,8 +168,16 @@ export const openAttachedJourneySession = async (
     operator2: JourneyOperator2Node;
     /** The families the drill runs, whose worst case the wallets must hold. */
     families: readonly FundedFamily[];
+    /**
+     * Runs the evidence reader beside the watcher, by default `docker compose
+     * exec` in the watcher's project. Required for a watcher run as a host
+     * process, which then reads the host's own process configuration.
+     */
     exec?: WatcherEvidenceExec;
-    /** Operator-2's node control, by default `docker compose` on its project. */
+    /**
+     * Operator-2's node control, by default `docker compose` on its project.
+     * Required for an operator-2 node that is not a Compose project.
+     */
     operator2Control?: OperatorNodeControl;
   }>,
 ) => {
@@ -196,7 +204,11 @@ export const openAttachedJourneySession = async (
       trustNodeTls(context.nodeTls.caFile, context.nodeTls.servername);
     // Pausing our own stack's node instead of operator-2's would stop the
     // honest successor; refuse a project or endpoint that is ours.
-    if (options.operator2.composeProject === context.watcher.composeProject)
+    const { composeProject: operator2ComposeProject } = options.operator2;
+    if (
+      operator2ComposeProject !== undefined &&
+      operator2ComposeProject === context.watcher.composeProject
+    )
       throw new Error(
         "Operator-2's Compose project is this stack's own project; refusing to pause our node",
       );
@@ -207,15 +219,22 @@ export const openAttachedJourneySession = async (
       throw new Error(
         "Operator-2's endpoint is this stack's own node endpoint; refusing to pause our node",
       );
-    const operator2 = createOperatorPause(
+    const operator2Control =
       options.operator2Control ??
-        composeOperatorNodeControl({
-          ...options.operator2,
-          // Operator-2 shares the stack's public section, so its own
-          // ingress fronts its node too (attached-config.ts).
-          publicIngress: context.stackConfig.public !== undefined,
-        }),
-    );
+      (operator2ComposeProject === undefined
+        ? undefined
+        : composeOperatorNodeControl({
+            composeProject: operator2ComposeProject,
+            endpoint: options.operator2.endpoint,
+            // Operator-2 shares the stack's public section, so its own
+            // ingress fronts its node too (attached-config.ts).
+            publicIngress: context.stackConfig.public !== undefined,
+          }));
+    if (operator2Control === undefined)
+      throw new Error(
+        "Operator-2's node is no Compose project and the session was given no control of it",
+      );
+    const operator2 = createOperatorPause(operator2Control);
     // The drill's wallet and DA producer key are operator-2's: each
     // signature and each DA publication proves its node stopped first.
     guardOperatorSignatures(context.deployment.operatorLucid, operator2);
@@ -247,9 +266,22 @@ export const openAttachedJourneySession = async (
       requireLive();
       return await readJourneyOperations(operationsEndpoint, path);
     };
+    const exec =
+      options.exec ??
+      (composeProject === undefined
+        ? undefined
+        : composeWatcherEvidenceExec(composeProject));
+    if (exec === undefined)
+      throw new Error(
+        "The stack's watcher is no Compose service and the session was given no way to read its journal",
+      );
     const evidence = createWatcherEvidenceReader({
-      exec: options.exec ?? composeWatcherEvidenceExec(composeProject),
+      exec,
       hostProcessConfigPath: processConfigPath,
+      // A watcher run as a host process reads the host's own file.
+      ...(composeProject === undefined
+        ? { containerProcessConfigPath: processConfigPath }
+        : {}),
       hubOraclePolicyId,
       launchScope: WATCHER_INSTALLED_WORKFLOW_CATEGORIES,
     });

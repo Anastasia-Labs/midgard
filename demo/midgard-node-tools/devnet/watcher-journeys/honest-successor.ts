@@ -152,6 +152,8 @@ export const stackSuccessorPort = (
     directory: string;
     /** Our node's HTTP endpoint. */
     nodeEndpoint: string;
+    /** Where our node's `/tx-status` is read; `nodeEndpoint` by default. */
+    readEndpoint?: string;
     ledger: JourneyLedger;
     kupoUrl: string;
     stateQueuePolicyId: string;

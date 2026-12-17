@@ -12,7 +12,7 @@ import type { JourneyFixtureStage } from "./fixture.js";
 import { lateShiftMinimumLeadMs } from "./honest-successor.observables.js";
 import { readStackJourneyTiming } from "./journey-timing.read-journey-timing-tip.js";
 import { JOURNEY_ACTION_DEPTH } from "./live-context.js";
-import type { StackJourneyContext } from "./stack-context.js";
+import type { StackJourneyContext } from "./stack-journey-attachment.js";
 import {
   stackLateShiftGate,
   stackUserEventPublicationGate,

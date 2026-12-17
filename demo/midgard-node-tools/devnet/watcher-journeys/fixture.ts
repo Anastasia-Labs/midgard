@@ -9,7 +9,7 @@ import type { JourneyLedger } from "./journey-ledger.js";
 import type { StackShiftCoverInput } from "./journey-timing.stack-limit.js";
 import type { loadJourneyContext } from "./live-context.js";
 import type { SignedCommitReconciliationPorts } from "./signed-commit-reconciliation.js";
-import type { StackJourneyContext } from "./stack-context.js";
+import type { StackJourneyContext } from "./stack-journey-attachment.js";
 
 /**
  * How far past ledger time a staged block's header ends, set when the block

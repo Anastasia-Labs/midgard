@@ -304,7 +304,8 @@ node dist/devnet-stack.js join-node --run-dir /absolute/run --node 2
 
 `join-node` creates the node's database, starts the node under its own
 supervisor, waits until `/readyz` answers ready, and registers the node's
-operator (`--no-register` skips that). A further node has its own wallets,
+operator (`--no-register` skips that; with it, `--no-wait` returns once the
+supervisor has started). A further node has its own wallets,
 database (`<run database>_node_<k>`), ledger store and logs
 (`stack/node-<k>`). Node `k` uses the stack node's HTTP port plus `k` and
 metrics port plus `k - 1`. The replica uses the intervening HTTP port.
@@ -316,6 +317,59 @@ confirmed ledger from them, and every node lists the others in `L2_TX_PEERS`.
 `furtherNodes`, and `down` stops them before the stack. A further node's
 supervisor counts as a user of the run, so an `up` that would rebuild the
 run's code refuses while one runs.
+
+## Devnet fault drill
+
+The watcher journeys can attach to a running `devnet-stack` run and commit a
+faulty block against its own services, as they do against a Preprod
+`e2e-stack`. The run's sequencer, `mg-node`, DA committee and watcher play
+every role but the adversary. The drill plays operator 2: it holds node 2
+stopped, signs a faulty block with node 2's operator key in node 2's shift,
+and publishes its payload as node 2's DA producer. The run's watcher then
+proves the fault and removes the block, and the run's sequencer commits the
+next block on the last honest one.
+
+It needs a run created with one further node, whose operator is registered:
+
+```sh
+run=/absolute/run
+node dist/devnet-stack.js up --run-dir "$run" --further-nodes 1
+node dist/devnet-stack.js join-node --run-dir "$run" --node 2
+```
+
+Then, from this package, with the drill's environment:
+
+```sh
+export MIDGARD_WATCHER_JOURNEY_DEPLOYMENT=devnet-stack
+export MIDGARD_WATCHER_JOURNEY_DEVNET_STACK_RUN_DIR="$run"
+export MIDGARD_WATCHER_JOURNEY_STACK_RUN_ID=fault-1
+export STACK_LATE_SHIFT_LEAD_MS=360000
+pnpm run journey-replay:warm-up
+MIDGARD_WATCHER_JOURNEY_CATEGORIES=invalidSignature \
+  pnpm exec vitest run -c vitest.watcher-journeys.config.ts \
+  devnet/watcher-journeys/journey.test.ts
+```
+
+- The run id names the drill's directory,
+  `<run>/stack/fault-journeys/<run id>`. Keep it to resume a drill.
+- `STACK_LATE_SHIFT_LEAD_MS` is how long before the end of operator 2's shift
+  the fault commits. It has no default. The drill refuses a value below a
+  commit's allowance plus 60,000 ms and names the bound (218,000 ms on the
+  `local-devnet-testing` profile).
+- The drill uses node 2's own wallets: its operator wallet signs the commit,
+  its merge wallet owns the L2 outputs the fault spends, and its settlement
+  wallet pays the deposit that funds them. Node 2 stays stopped while the
+  drill runs, so nothing else spends them.
+- Reads of our node's ledger (`/utxos`, `/tx-status`) go to the run's
+  `mg-node`; transfers and the readiness hold are the sequencer's.
+- Operators take turns in shifts of `operator_shift_ms` (30 minutes on
+  `local-devnet-testing`), so one family waits up to two shifts before its
+  fault commits. A family the committee attests ends with operator 2
+  convicted; the last family starts node 2 again and waits until it reports
+  its operator removed and exits.
+- Stop the drill with its own process. Node 2 is started again when the
+  drill ends or dies; `join-node --node 2 --no-register --no-wait` starts it
+  by hand.
 
 ## Devnet service refusals
 

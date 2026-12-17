@@ -85,9 +85,17 @@ export const stopFurtherNodes = async (stack: Layout) => {
 const joinNode = async (
   running: RunningContext,
   stack: Layout,
-  options: { node: string; readyTimeout: string; register: boolean },
+  options: {
+    node: string;
+    readyTimeout: string;
+    register: boolean;
+    wait: boolean;
+  },
 ) => {
   const node = furtherNodeNumber(options.node);
+  // Registering needs the node ready, so it cannot go with not waiting.
+  if (!options.wait && options.register)
+    throw new Error("--no-wait registers nothing; pass --no-register");
   const readyTimeoutMs = Number(options.readyTimeout) * 1000;
   if (!(readyTimeoutMs > 0))
     throw new Error("--ready-timeout must be a number of seconds above 0");
@@ -105,6 +113,10 @@ const joinNode = async (
     stop: () => stopSupervisor(own.layout, SUPERVISOR_STOP_MS),
     start: async () => startSupervisor(own.layout, node),
   });
+  if (!options.wait) {
+    console.log(`${spec.name}: started`);
+    return;
+  }
   await waitForService(own.layout, spec, supervisor, readyTimeoutMs);
   console.log(`${spec.name}: ready`);
   if (!options.register) return;
@@ -134,11 +146,16 @@ export const registerJoinNode = (
       "1200",
     )
     .option("--no-register", "Start the node without registering its operator")
+    .option(
+      "--no-wait",
+      "Start the node's supervisor and return without waiting for the node; needs --no-register",
+    )
     .action(
       (options: {
         runDir: string;
         node: string;
         readyTimeout: string;
         register: boolean;
+        wait: boolean;
       }) => joinNode(running, layoutFor(options.runDir), options),
     );

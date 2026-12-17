@@ -19,13 +19,14 @@ of it; every verb takes it.
 | Stop, keeping all state   | `node dist/devnet-stack.js down --run-dir DIR`             |
 | Exercise it               | `journey`, `drill`, `acceptance`, `acceptance-payouts`     |
 | More operators            | `up --further-nodes N` on the first `up`, then `join-node` |
+| Commit a faulty block     | Watcher journeys in `devnet-stack` mode (README)           |
 | A service refused (78)    | `recover-service` with the `refusalId` from `status`       |
 
 - `up` rebuilds what is stale and resumes a partial run; it never replaces a
   run's identity.
 - `up` refuses to rebuild the run's code while a further node's supervisor
   runs.
-- The verbs, Celestia mode and further nodes are described in
+- The verbs, Celestia mode, further nodes and the fault drill are described in
   [`demo/midgard-node-tools/README.md`](../../../../demo/midgard-node-tools/README.md)
   ("Devnet stack" and the sections after it).
 
