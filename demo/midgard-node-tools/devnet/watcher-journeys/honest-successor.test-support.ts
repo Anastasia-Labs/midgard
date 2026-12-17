@@ -77,16 +77,22 @@ export type IndexedOutput = Readonly<{
   txHash?: string;
 }>;
 
-/** A scheduler output appointing `operator` from `startTime`, made at `slot`. */
+/**
+ * A scheduler output appointing `operator` from `startTime`, made at `slot`
+ * by `txHash` (by default a transaction numbered by its place) and spent at
+ * `spentAt`.
+ */
 export type IndexedAppointment = Readonly<{
   operator: string;
   startTime: number;
   slot: number;
+  txHash?: string;
+  spentAt?: number;
 }>;
 
 const schedulerMatches = (appointments: readonly IndexedAppointment[]) =>
-  appointments.map(({ operator, startTime, slot }, index) => ({
-    transaction_id: (index + 1).toString(16).padStart(64, "e"),
+  appointments.map(({ operator, startTime, slot, txHash, spentAt }, index) => ({
+    transaction_id: txHash ?? (index + 1).toString(16).padStart(64, "e"),
     output_index: 0,
     address: "addr_test1wscheduler",
     value: {
@@ -99,7 +105,7 @@ const schedulerMatches = (appointments: readonly IndexedAppointment[]) =>
       SDK.SchedulerDatum,
     ),
     created_at: { slot_no: slot },
-    spent_at: null,
+    spent_at: spentAt === undefined ? null : { slot_no: spentAt },
   }));
 
 /**

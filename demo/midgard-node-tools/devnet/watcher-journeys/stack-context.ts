@@ -231,6 +231,6 @@ export const openStackJourneyContext = async (
         source: requiredSeed(env, committeeDa.producerTransportEnv),
       },
     }),
-    lateShiftLeadMs: readStackLateShiftLeadMs(env),
+    faultCommit: { kind: "lateShift", leadMs: readStackLateShiftLeadMs(env) },
   });
 };

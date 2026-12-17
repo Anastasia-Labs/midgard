@@ -45,7 +45,6 @@ import {
   STACK_JOURNEY_SEED_ENV,
   type StackJourneyRole,
 } from "./stack-journey-attachment.js";
-import { readStackLateShiftLeadMs } from "./stack-late-shift.js";
 import { JourneyTransportError } from "./transport-failure.js";
 import type { WatcherEvidenceExec } from "./watcher-evidence-reader.js";
 
@@ -238,7 +237,9 @@ export const openDevnetStackJourneyContext = async (
       JSON.parse(readFileSync(operator2Layout.producerManifest, "utf8")),
       { DA_LIBP2P_PRIVATE_KEY_SOURCE: `seed:${operator2.libp2p}` },
     ),
-    lateShiftLeadMs: readStackLateShiftLeadMs(process.env),
+    // The run's own watcher removes a fault within seconds of its commit,
+    // sooner than the shortest late-shift lead.
+    faultCommit: { kind: "inShift" },
   });
 };
 

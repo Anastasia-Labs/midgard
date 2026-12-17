@@ -324,10 +324,11 @@ The watcher journeys can attach to a running `devnet-stack` run and commit a
 faulty block against its own services, as they do against a Preprod
 `e2e-stack`. The run's sequencer, `mg-node`, DA committee and watcher play
 every role but the adversary. The drill plays operator 2: it holds node 2
-stopped, signs a faulty block with node 2's operator key in node 2's shift,
-and publishes its payload as node 2's DA producer. The run's watcher then
-proves the fault and removes the block, and the run's sequencer commits the
-next block on the last honest one.
+stopped, signs a faulty block with node 2's operator key as soon as operator 2
+is scheduled, and publishes its payload as node 2's DA producer. The run's
+watcher then proves the fault and removes the block while operator 2 is still
+scheduled, so the removal transaction itself appoints the sequencer, and the
+sequencer commits the next block on the last honest one.
 
 It needs a run created with one further node, whose operator is registered:
 
@@ -343,7 +344,6 @@ Then, from this package, with the drill's environment:
 export MIDGARD_WATCHER_JOURNEY_DEPLOYMENT=devnet-stack
 export MIDGARD_WATCHER_JOURNEY_DEVNET_STACK_RUN_DIR="$run"
 export MIDGARD_WATCHER_JOURNEY_STACK_RUN_ID=fault-1
-export STACK_LATE_SHIFT_LEAD_MS=360000
 pnpm run journey-replay:warm-up
 MIDGARD_WATCHER_JOURNEY_CATEGORIES=invalidSignature \
   pnpm exec vitest run -c vitest.watcher-journeys.config.ts \
@@ -352,10 +352,17 @@ MIDGARD_WATCHER_JOURNEY_CATEGORIES=invalidSignature \
 
 - The run id names the drill's directory,
   `<run>/stack/fault-journeys/<run id>`. Keep it to resume a drill.
-- `STACK_LATE_SHIFT_LEAD_MS` is how long before the end of operator 2's shift
-  the fault commits. It has no default. The drill refuses a value below a
-  commit's allowance plus 60,000 ms and names the bound (218,000 ms on the
-  `local-devnet-testing` profile).
+- The fault commits anywhere in operator 2's shift that still holds a commit
+  and the fault's header (218,000 ms on the `local-devnet-testing` profile).
+  `STACK_LATE_SHIFT_LEAD_MS` is not read: a Preprod `e2e-stack` drill commits
+  that long before the shift's end, so that the sequencer's shift starts on
+  the fault, but this run's watcher removes a fault sooner than the shortest
+  lead.
+- A family the committee attests fails unless L1 shows the removal inside
+  operator 2's shift, the removal's own scheduler output appointing the
+  sequencer, and the sequencer's next block landed under that appointment
+  before operator 2's shift would have ended. Its `result.json` records them
+  as `successorStage: appointed-by-fault-removal`.
 - The drill uses node 2's own wallets: its operator wallet signs the commit,
   its merge wallet owns the L2 outputs the fault spends, and its settlement
   wallet pays the deposit that funds them. Node 2 stays stopped while the
@@ -363,10 +370,10 @@ MIDGARD_WATCHER_JOURNEY_CATEGORIES=invalidSignature \
 - Reads of our node's ledger (`/utxos`, `/tx-status`) go to the run's
   `mg-node`; transfers and the readiness hold are the sequencer's.
 - Operators take turns in shifts of `operator_shift_ms` (30 minutes on
-  `local-devnet-testing`), so one family waits up to two shifts before its
-  fault commits. A family the committee attests ends with operator 2
-  convicted; the last family starts node 2 again and waits until it reports
-  its operator removed and exits.
+  `local-devnet-testing`), so one family waits up to one shift, for the
+  sequencer's to end, before its fault commits. A family the committee
+  attests ends with operator 2 convicted; the last family starts node 2
+  again and waits until it reports its operator removed and exits.
 - Stop the drill with its own process. Node 2 is started again when the
   drill ends or dies; `join-node --node 2 --no-register --no-wait` starts it
   by hand.

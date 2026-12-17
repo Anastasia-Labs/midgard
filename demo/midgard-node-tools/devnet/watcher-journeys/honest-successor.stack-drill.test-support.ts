@@ -128,9 +128,13 @@ export const stackDrill = async (options: { startSlot?: number } = {}) => {
   /** Our node's hold watch, as the drill starts it at the fault's commit. */
   const holdWatch = () =>
     createNodeHoldWatch({ directory, nodeEndpoint, pollIntervalMs: 5 });
-  const port = (watch?: ReturnType<typeof holdWatch>) =>
+  const port = (
+    watch?: ReturnType<typeof holdWatch>,
+    options: { removalAppointsOurOperator?: boolean } = {},
+  ) =>
     stackSuccessorPort({
       ...(watch === undefined ? {} : { holdWatch: watch }),
+      ...options,
       directory,
       nodeEndpoint,
       ledger,
@@ -210,10 +214,14 @@ export const stackDrill = async (options: { startSlot?: number } = {}) => {
         stages.push(name);
       },
     });
-  /** Our node commits `block` carrying `transactions`, published and on L1. */
+  /**
+   * Our node commits `block` carrying `transactions`, published and on L1 at
+   * `slot`.
+   */
   const commits = async (
     block: JourneyBlock,
     transactions: readonly string[],
+    slot = 30,
   ) => {
     envelopes.set(
       block.headerHash,
@@ -226,7 +234,7 @@ export const stackDrill = async (options: { startSlot?: number } = {}) => {
           })),
       ),
     );
-    indexed.push({ block, slot: 30 });
+    indexed.push({ block, slot });
     node.status = { status: "committed", headerHash: block.headerHash };
   };
   /** Waits until the hold watch recorded our node's hold in `state`. */
@@ -261,9 +269,23 @@ export const stackDrill = async (options: { startSlot?: number } = {}) => {
       ...(by === null ? {} : { spentBy: by }),
     };
   };
-  /** The scheduler appoints `operator` from `slot`, one second a slot. */
-  const appoints = (operator: string, slot: number) =>
-    appointments.push({ operator, startTime: at(slot), slot });
+  /**
+   * The scheduler appoints `operator` from `slot`, one second a slot. `made`
+   * names another slot and transaction the appointment was made in, and the
+   * slot a later appointment spent it at.
+   */
+  const appoints = (
+    operator: string,
+    slot: number,
+    made: { slot?: number; txHash?: string; spentAt?: number } = {},
+  ) =>
+    appointments.push({
+      operator,
+      startTime: at(slot),
+      slot: made.slot ?? slot,
+      ...(made.txHash === undefined ? {} : { txHash: made.txHash }),
+      ...(made.spentAt === undefined ? {} : { spentAt: made.spentAt }),
+    });
   return {
     at,
     directory,

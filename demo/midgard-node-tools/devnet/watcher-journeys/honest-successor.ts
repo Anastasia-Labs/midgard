@@ -21,6 +21,10 @@ import {
   readIndexedStateQueueHeader,
   readOperatorShiftsOnFault,
 } from "./honest-successor.observables.js";
+import {
+  appointedByFaultRemoval,
+  readRemovalAppointment,
+} from "./honest-successor.removal-appointment.js";
 import { successorTransfer } from "./honest-successor.transfer.js";
 import { createNodeHoldWatch, type NodeHoldWatch } from "./node-hold-watch.js";
 
@@ -34,6 +38,17 @@ export type JourneySuccessorStage =
         removal: Readonly<{ txHash: string; slot: number; atMs: number }>;
         ourFirstShiftStartMs: number;
         operator2ShiftEndMs: number;
+      }>;
+    }>
+  | Readonly<{
+      successorStage: "appointed-by-fault-removal";
+      successorStageEvidence: Readonly<{
+        removal: Readonly<{ txHash: string; slot: number; atMs: number }>;
+        /** The scheduler appointment the removal transaction made. */
+        appointment: Readonly<{ operator: string; startTime: number }>;
+        operator2ShiftEndMs: number;
+        /** When our node's successor landed on L1. */
+        successorCommittedMs: number;
       }>;
     }>;
 
@@ -146,6 +161,10 @@ const faultRemovedBeforeOurShift = (
  * then. Neither fails the family, unless L1 shows the watcher's removal of
  * the fault strictly before our first shift's start: then the stage was not
  * reached, and the family records why.
+ *
+ * With `removalAppointsOurOperator` the drill committed the fault for the
+ * removal to land in operator-2's shift, and the family fails unless that
+ * removal handed the queue to our operator (`appointedByFaultRemoval`).
  */
 export const stackSuccessorPort = (
   input: Readonly<{
@@ -183,6 +202,11 @@ export const stackSuccessorPort = (
     schedulerPolicyId: string;
     shiftDurationMs: number;
     slotToUnixTime(slot: number): number;
+    /**
+     * Whether the fault commits early enough in operator-2's shift for the
+     * watcher's removal to land in it and appoint our operator itself.
+     */
+    removalAppointsOurOperator?: boolean;
     fetchImpl?: typeof fetch;
   }>,
 ): JourneySuccessorPort => {
@@ -326,7 +350,33 @@ export const stackSuccessorPort = (
         fault: faultHeaderHash,
         ...faultTail,
       });
-      if (
+      if (input.removalAppointsOurOperator === true) {
+        const appointed = appointedByFaultRemoval(faultTail, {
+          removalTxHash,
+          removalAppointment:
+            faultTail.removal === null
+              ? null
+              : await readRemovalAppointment(
+                  {
+                    kupoUrl: input.kupoUrl,
+                    schedulerPolicyId: input.schedulerPolicyId,
+                    removalTxHash,
+                    removalSlot: faultTail.removal.slot,
+                  },
+                  fetchImpl,
+                ),
+          honestOperatorKeyHash: input.honestOperatorKeyHash,
+          successor: {
+            slot: onL1!.createdAtSlot,
+            atMs: input.slotToUnixTime(onL1!.createdAtSlot),
+          },
+        });
+        if (typeof appointed === "string")
+          throw new Error(
+            `The watcher's removal ${removalTxHash} of the fault ${faultHeaderHash} did not hand the queue to our operator in operator-2's shift: ${appointed}`,
+          );
+        stage = appointed;
+      } else if (
         faultTail.ourShifts.length === 0 &&
         faultTail.commitBasePendingAt === undefined
       ) {

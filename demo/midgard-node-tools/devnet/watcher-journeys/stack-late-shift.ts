@@ -134,10 +134,22 @@ const readStackAppointment = async (context: StackJourneyContext) => {
 };
 
 /**
+ * The lead of the stack's fault commit window: a late-shift drill's own, and
+ * a whole shift where the fault commits as soon as staging reaches it, which
+ * opens the window with operator-2's shift.
+ */
+const stackFaultCommitLeadMs = (context: StackJourneyContext) =>
+  context.faultCommit.kind === "inShift"
+    ? Number(SDK.SHIFT_DURATION_MS)
+    : context.faultCommit.leadMs;
+
+/**
  * `stackLateShiftFaultCommit` on an attached stack: operator-2's shift from
  * the stack's scheduler, the ledger clock of its chain, and each commit's
  * window recorded in the journey's `late-shift.json`. Refuses as it does,
- * so call it before any L1 work.
+ * so call it before any L1 work. A stack whose fault commits `inShift` waits
+ * for no lead: its window is all of operator-2's shift that still holds the
+ * commit and the fault's header.
  */
 export const stackLateShiftGate = (
   context: StackJourneyContext,
@@ -152,7 +164,7 @@ export const stackLateShiftGate = (
   const { chain } = context.deployment;
   return stackLateShiftFaultCommit({
     category: input.category,
-    leadMs: context.lateShiftLeadMs,
+    leadMs: stackFaultCommitLeadMs(context),
     readAppointment: () => readStackAppointment(context),
     shiftDurationMs: Number(SDK.SHIFT_DURATION_MS),
     commitAllowanceMs: input.commitAllowanceMs,
@@ -178,7 +190,7 @@ export const stackLateShiftWindowOpensMs = async (
   commitAllowanceMs: number,
 ) => {
   const appointment = await readStackAppointment(context);
-  const leadMs = context.lateShiftLeadMs;
+  const leadMs = stackFaultCommitLeadMs(context);
   if (appointment === undefined || leadMs === undefined)
     return context.deployment.chain.now();
   const startMs = Number(appointment.startTime);

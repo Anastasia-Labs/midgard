@@ -110,7 +110,8 @@ type KupoMatch = Readonly<{
   spent_at?: { slot_no: number; transaction_id?: unknown } | null;
 }>;
 
-const readKupoMatches = async (
+/** Kupo's matches of `path`, spent outputs included unless it filters them. */
+export const readKupoMatches = async (
   kupoUrl: string,
   path: string,
   fetchImpl: typeof fetch,

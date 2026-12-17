@@ -130,6 +130,23 @@ describe("the fault's commit late in operator-2's shift", () => {
     ]);
   });
 
+  it("waits for nothing when the lead is the whole shift", async () => {
+    const drill = scripted({
+      nowMs: 21_000,
+      appointment: { operator: operator2, startTime: 20_000n },
+    });
+    await stackLateShiftFaultCommit({
+      category: convicted,
+      leadMs: SHIFT_MS,
+      ...drill.ports,
+    })(operator2);
+    expect(drill.waits).toEqual([]);
+    expect(drill.stages).toEqual([]);
+    expect(drill.records).toMatchObject([
+      { notBeforeMs: 20_000, commitStartMs: 21_000 },
+    ]);
+  });
+
   it("refuses a commit at a commit allowance before the shift's end, where the fault's header would end past it", async () => {
     const drill = scripted({
       nowMs: 20_000 + SHIFT_MS - COMMIT_ALLOWANCE_MS,

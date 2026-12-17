@@ -245,6 +245,21 @@ const stackSlotConfig = async (
 };
 
 /**
+ * Where in operator-2's shift an attested fault commits.
+ * - `lateShift`: `leadMs` before the shift's end, so that our node's shift
+ *   starts while the fault is still the tail. The drill refuses an unset
+ *   lead.
+ * - `inShift`: as soon as staging reaches it, so that the watcher's removal
+ *   lands while operator-2 is still scheduled and itself appoints our
+ *   operator. For a stack whose watcher removes a fault sooner than the
+ *   shortest late-shift lead, where no lead leaves the fault the tail at the
+ *   shift's end.
+ */
+export type StackFaultCommitTiming =
+  | Readonly<{ kind: "lateShift"; leadMs: number | undefined }>
+  | Readonly<{ kind: "inShift" }>;
+
+/**
  * What a stack journey takes from the stack it attaches to, wherever that
  * stack runs: its files and endpoints (`layout`), the settings of our node
  * and its journey, its signed watcher release, the drill's own keys and
@@ -262,7 +277,7 @@ export type StackJourneyAttachment = Readonly<{
   /** The drill's seed phrases, by role. They are secrets. */
   seedPhrases: Readonly<Record<StackJourneyRole, string>>;
   daProducerManifest: Parameters<typeof stackDaProducer>[0];
-  lateShiftLeadMs: number | undefined;
+  faultCommit: StackFaultCommitTiming;
 }>;
 
 /**
@@ -371,8 +386,8 @@ export const assembleStackJourneyContext = async (
     accounts,
     /** Operator-2's DA producer publication to the stack's committee. */
     daProducer: stackDaProducer(attachment.daProducerManifest),
-    /** How long before operator-2's shift ends an attested fault commits. */
-    lateShiftLeadMs: attachment.lateShiftLeadMs,
+    /** Where in operator-2's shift an attested fault commits. */
+    faultCommit: attachment.faultCommit,
     deployment: {
       manifest,
       contracts,

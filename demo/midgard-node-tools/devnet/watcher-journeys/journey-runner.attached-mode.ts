@@ -175,6 +175,7 @@ export const attachedJourneyMode = (
         shiftDurationMs: Number(SDK.SHIFT_DURATION_MS),
         slotToUnixTime: (slot) =>
           context.deployment.publisherLucid.slotToUnixTime(slot),
+        removalAppointsOurOperator: context.faultCommit.kind === "inShift",
       }),
     // A failed stage must also stop the node watch.
     close: async () => {
