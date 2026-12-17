@@ -20,6 +20,7 @@ import {
 export { probe } from "./service-readiness.js";
 import { writeDurableJson } from "./durable.js";
 import { alive } from "./lock.js";
+import { serviceHeld } from "./service-hold.js";
 import {
   recoveryScope,
   recoveryScopeMatches,
@@ -62,6 +63,8 @@ export type SupervisorPolicy = {
   readonly stableMs: number;
   /** Delay between prestart checks that are not yet satisfied. */
   readonly prestartRetryMs: number;
+  /** How often a service's hold record is read; a second by default. */
+  readonly holdPollMs?: number;
 };
 export const DEFAULT_POLICY: SupervisorPolicy = {
   startGraceMs: 10 * 60_000,
@@ -156,7 +159,10 @@ export const eventRecorder =
 /** Keeps services until abort; restarts transient exits/hangs with backoff.
  * Exit 78 persists a refusal until one explicit retry answers readiness.
  * Exit 0 the service chose itself (a node whose operator was removed) stops
- * it for good. Each decision is recorded as one JSON line. */
+ * it: while another service is kept it starts again once it is held and
+ * released, and with none kept the supervisor ends. A held service
+ * (`service-hold.ts`) is stopped and not started until it is released.
+ * Each decision is recorded as one JSON line. */
 export const superviseServices = async (
   services: readonly ServiceSpec[],
   paths: SupervisorPaths,
@@ -174,6 +180,13 @@ export const superviseServices = async (
     services: services.map((s) => s.name),
   });
   const running = new Map<string, ChildProcess>();
+  const holdPollMs = policy.holdPollMs ?? 1_000;
+  const held = (name: string) => serviceHeld(paths.pidDir, name);
+  // Services not stopped by their own exit 0; with none left nothing can
+  // release a stopped one into a supervisor worth keeping.
+  let kept = services.length;
+  const noneKept = new AbortController();
+  const parked = AbortSignal.any([signal, noneKept.signal]);
   const stop = async (name: string, child: ChildProcess) => {
     if (child.exitCode !== null || child.signalCode !== null) return;
     const exited = new Promise<void>((resolve) =>
@@ -192,6 +205,10 @@ export const superviseServices = async (
     let authorized: ServiceRefusal | undefined;
     let permission: RecoveryRequest | undefined;
     while (!signal.aborted) {
+      if (held(service.name)) {
+        await sleep(holdPollMs, signal);
+        continue;
+      }
       const refusal = serviceRefusal(paths, service.name);
       if (
         refusal !== undefined &&
@@ -346,6 +363,17 @@ export const superviseServices = async (
           }
         }
       })();
+      let heldWhileRunning = false;
+      const holding = (async () => {
+        while (!watchdog.signal.aborted) {
+          await sleep(holdPollMs, watchdog.signal);
+          if (watchdog.signal.aborted || !held(service.name)) continue;
+          heldWhileRunning = true;
+          record({ event: "held", service: service.name, pid: child.pid });
+          await stop(service.name, child);
+          return;
+        }
+      })();
       let onAbort!: () => void;
       const aborted = new Promise<"abort">((resolve) => {
         onAbort = () => resolve("abort");
@@ -358,6 +386,7 @@ export const superviseServices = async (
       }
       watchdog.abort();
       await watching;
+      await holding;
       const result = await exited;
       running.delete(service.name);
       const uptimeMs = Date.now() - startedAt;
@@ -377,9 +406,16 @@ export const superviseServices = async (
         });
       }
       if (signal.aborted) break;
+      if (heldWhileRunning) continue;
       if (result.code === 0 && !hung) {
         record({ event: "stopped", service: service.name });
-        break;
+        kept -= 1;
+        if (kept === 0) noneKept.abort();
+        while (!parked.aborted && !held(service.name))
+          await sleep(holdPollMs, parked);
+        if (parked.aborted) break;
+        kept += 1;
+        continue;
       }
       if (serviceRefusal(paths, service.name) !== undefined) continue;
       backoff = uptimeMs >= policy.stableMs ? policy.initialBackoffMs : backoff;
