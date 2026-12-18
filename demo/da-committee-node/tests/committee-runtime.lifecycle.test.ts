@@ -132,7 +132,12 @@ describe("the committee runtime on a fault", () => {
       await node.runtime.runTick();
       pool.shut();
       void node.runtime.runTick();
-      now += 600_001;
+      // A tick in flight for exactly the deadline is left alone.
+      now += 600_000;
+      await new Promise((resolve) => setTimeout(resolve, 200));
+      expect(node.exits).toEqual([]);
+      expect(faultLines(node)).toEqual([]);
+      now += 1;
 
       await until(() => node.exits.length > 0);
       expect(node.exits).toEqual([1]);
