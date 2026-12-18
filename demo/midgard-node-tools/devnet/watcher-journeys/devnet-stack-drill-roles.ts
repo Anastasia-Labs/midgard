@@ -2,10 +2,10 @@ import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
 import * as SDK from "@al-ft/midgard-sdk/core";
-import { Data } from "@lucid-evolution/lucid";
 
 import { writeDurableJson } from "../../src/devnet-stack/durable.js";
 import { readKupoMatches } from "./honest-successor.observables.js";
+import { schedulerAppointmentOf } from "./scheduler-appointment.js";
 
 /**
  * Which of a devnet stack's two operator nodes plays which part in a fault
@@ -19,7 +19,7 @@ export type DevnetStackDrillRoles = Readonly<{
   honestNode: number;
 }>;
 
-export const DEVNET_STACK_DRILL_NODES = [1, 2] as const;
+const DEVNET_STACK_DRILL_NODES = [1, 2] as const;
 
 /** The roles of a run that chose none: the further node is the adversary. */
 export const DEFAULT_DEVNET_STACK_DRILL_ROLES: DevnetStackDrillRoles =
@@ -86,15 +86,10 @@ export const readDevnetStackAppointment = async (
     throw new Error(
       `Expected one published scheduler, found ${schedulers.length.toString()}`,
     );
-  if (scheduler.datum_type !== "inline" || typeof scheduler.datum !== "string")
-    throw new Error("The scheduler has no inline datum in Kupo");
-  const datum = Data.from(scheduler.datum, SDK.SchedulerDatum);
-  return datum === "NoActiveOperators"
+  const appointment = schedulerAppointmentOf(scheduler);
+  return appointment === null
     ? undefined
-    : {
-        operator: datum.ActiveOperator.operator,
-        startTimeMs: Number(datum.ActiveOperator.start_time),
-      };
+    : { operator: appointment.operator, startTimeMs: appointment.startTime };
 };
 
 /** The environment name that fixes the adversary's node instead. */

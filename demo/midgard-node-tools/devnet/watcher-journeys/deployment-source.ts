@@ -1,7 +1,6 @@
 import { isAbsolute } from "node:path";
 
 import {
-  devnetStackDrillRoles,
   devnetStackJourneyTimingPaths,
   devnetStackNodeEndpoint,
   openDevnetStackJourneyContext,
@@ -72,6 +71,12 @@ export type JourneyStackAttachment = Readonly<{
   exec?: WatcherEvidenceExec;
 }>;
 
+/** A stack journey's context and how its session attaches to the stack. */
+type OpenedStackJourney = Readonly<{
+  context: StackJourneyContext;
+  attachment: JourneyStackAttachment;
+}>;
+
 /**
  * Where a journey's deployment comes from.
  * - `devnet`: the journey devnet run directory's own deployment, which the
@@ -89,12 +94,11 @@ type JourneyDeploymentSource =
   | Readonly<{
       mode: "stack";
       runId: string;
-      attachment: JourneyStackAttachment;
       /** What the journey's timing reads; opens no provider. */
       timingPaths: () => Promise<
         Readonly<{ nodeConfigPath: string; manifestPath: string }>
       >;
-      open: () => Promise<StackJourneyContext>;
+      open: () => Promise<OpenedStackJourney>;
       /**
        * The context for a command that signs nothing (the replay warm-up),
        * on a stack whose `open` assigns the drill's roles: it assigns none.
@@ -161,32 +165,38 @@ export const selectJourneyDeploymentSource = (
     return Object.freeze({
       mode: "stack" as const,
       runId,
-      // Read when the session opens: by then the journey run has recorded
-      // which node its adversary is, and the run's records name its port.
-      get attachment() {
-        const { adversaryNode } = devnetStackDrillRoles(
-          stackRunDirectory,
-          runId,
-        );
-        return Object.freeze({
-          operator2: Object.freeze({
-            endpoint: devnetStackNodeEndpoint(stackRunDirectory, adversaryNode),
-          }),
-          operator2Control: devnetStackOperatorNodeControl(
-            stackRunDirectory,
-            adversaryNode,
-          ),
-          exec: devnetStackWatcherEvidenceExec(stackRunDirectory),
-        });
-      },
       timingPaths: () =>
         Promise.resolve(devnetStackJourneyTimingPaths(stackRunDirectory)),
-      open: () =>
-        openDevnetStackJourneyContext(stackRunDirectory, runId, { env }),
-      openUnassigned: () =>
-        openDevnetStackJourneyContext(stackRunDirectory, runId, {
-          assign: false,
-        }),
+      // The adversary is the node the journey run's roles name.
+      open: async (): Promise<OpenedStackJourney> => {
+        const { context, roles } = await openDevnetStackJourneyContext(
+          stackRunDirectory,
+          runId,
+          { env },
+        );
+        return Object.freeze({
+          context,
+          attachment: Object.freeze({
+            operator2: Object.freeze({
+              endpoint: devnetStackNodeEndpoint(
+                stackRunDirectory,
+                roles.adversaryNode,
+              ),
+            }),
+            operator2Control: devnetStackOperatorNodeControl(
+              stackRunDirectory,
+              roles.adversaryNode,
+            ),
+            exec: devnetStackWatcherEvidenceExec(stackRunDirectory),
+          }),
+        });
+      },
+      openUnassigned: async () =>
+        (
+          await openDevnetStackJourneyContext(stackRunDirectory, runId, {
+            assign: false,
+          })
+        ).context,
     });
   }
   if (mode === "stack") {
@@ -211,11 +221,14 @@ export const selectJourneyDeploymentSource = (
     return Object.freeze({
       mode,
       runId,
-      attachment: Object.freeze({
-        operator2: Object.freeze({ composeProject, endpoint }),
-      }),
       timingPaths: () => readStackJourneyTimingPaths(configPath),
-      open: () => openStackJourneyContext(configPath, runId),
+      open: async (): Promise<OpenedStackJourney> =>
+        Object.freeze({
+          context: await openStackJourneyContext(configPath, runId),
+          attachment: Object.freeze({
+            operator2: Object.freeze({ composeProject, endpoint }),
+          }),
+        }),
     });
   }
   throw new Error(

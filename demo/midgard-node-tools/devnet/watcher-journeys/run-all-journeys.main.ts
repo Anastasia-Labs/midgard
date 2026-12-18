@@ -136,9 +136,9 @@ const main = async (): Promise<void> => {
   const session =
     source.mode === "devnet"
       ? await openJourneySession(source.runDirectory)
-      : await source.open().then((context) =>
+      : await source.open().then(({ context, attachment }) =>
           openAttachedJourneySession(context, {
-            ...source.attachment,
+            ...attachment,
             families: fixtures,
           }),
         );

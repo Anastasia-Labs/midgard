@@ -21,7 +21,6 @@ import {
 } from "mg-sequencer/tests/helpers/published-workflow-deployment";
 import {
   DEFAULT_PUBLICATION_SCHEDULE,
-  type PublicationSchedule,
   synchronizePublicationIndexer,
 } from "mg-sequencer/tests/helpers/reference-publication-chain";
 import { afterAll, expect, it } from "vitest";
@@ -338,7 +337,6 @@ it.skipIf(runDirectory === undefined)(
       "work/reference-publications.ndjson",
     );
     const initializationPath = join(runDirectory, "work/initialization.cbor");
-    const schedulePath = join(runDirectory, "work/publication-schedule.json");
     const resume = existsSync(preparedPath)
       ? {
           ...(await readJourneyArtifact<
@@ -376,11 +374,7 @@ it.skipIf(runDirectory === undefined)(
         runDirectory,
         "work/publication-transactions.ndjson",
       ),
-      // A run may bind its own measured limits; without them the publisher's
-      // defaults apply, the same on every resume.
-      publicationSchedule: existsSync(schedulePath)
-        ? await readJourneyArtifact<PublicationSchedule>(schedulePath)
-        : DEFAULT_PUBLICATION_SCHEDULE,
+      publicationSchedule: DEFAULT_PUBLICATION_SCHEDULE,
       publicationSynchronize: () =>
         synchronizePublicationIndexer(ogmiosUrl, kupoUrl),
       publicationMaxTargetsPerBatch: 8,

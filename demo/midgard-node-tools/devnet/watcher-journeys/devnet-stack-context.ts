@@ -142,15 +142,6 @@ export const devnetStackJourneyTimingPaths = (runDirectory: string) => {
 const journeyDirectory = (layout: Layout, runId: string) =>
   join(layout.state, "fault-journeys", runId);
 
-/**
- * The roles a journey run attaches with: the ones it recorded when it
- * opened, and until then the default.
- */
-export const devnetStackDrillRoles = (runDirectory: string, runId: string) =>
-  recordedDevnetStackDrillRoles(
-    journeyDirectory(makeLayout(runDirectory), runId),
-  ) ?? DEFAULT_DEVNET_STACK_DRILL_ROLES;
-
 /** The run's signed watcher release, checked as `ensureWatcherRelease` wrote it. */
 const verifyDevnetStackRelease = async (layout: Layout) => {
   const paths = releasePaths(layout);
@@ -189,7 +180,9 @@ const verifyDevnetStackRelease = async (layout: Layout) => {
  * (`chooseDevnetStackAdversary`), or the one the environment names, and is
  * recorded in the journey's directory so that a resumed run keeps it. With
  * `assign: false` (a command that signs nothing, such as the replay
- * warm-up) nothing is chosen or recorded.
+ * warm-up) nothing is chosen or recorded: the run's recorded roles, or the
+ * further node as the adversary, fill the context. Resolves to the context
+ * and the roles it was opened with.
  */
 export const openDevnetStackJourneyContext = async (
   runDirectory: string,
@@ -213,7 +206,8 @@ export const openDevnetStackJourneyContext = async (
   };
   const roles: DevnetStackDrillRoles =
     options.assign === false
-      ? devnetStackDrillRoles(runDirectory, runId)
+      ? (recordedDevnetStackDrillRoles(directory) ??
+        DEFAULT_DEVNET_STACK_DRILL_ROLES)
       : await resolveDevnetStackDrillRoles({
           journeyDirectory: directory,
           requested: requestedDevnetStackAdversary(options.env ?? process.env),
@@ -280,7 +274,7 @@ export const openDevnetStackJourneyContext = async (
   const processConfig = parseWatcherProcessConfig(
     readJsonIfPresent(layout.watcherProcessConfig),
   );
-  return assembleStackJourneyContext({
+  const context = await assembleStackJourneyContext({
     layout: Object.freeze({
       runId,
       stackRunDirectory: runDirectory,
@@ -324,4 +318,5 @@ export const openDevnetStackJourneyContext = async (
     // Every operator's node runs until the drill stages its first fault.
     ledgerOwnerAbsorber: "anyOperator",
   });
+  return Object.freeze({ context, roles });
 };

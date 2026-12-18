@@ -255,7 +255,7 @@ const stackSlotConfig = async (
  *   shortest late-shift lead, where no lead leaves the fault the tail at the
  *   shift's end.
  */
-export type StackFaultCommitTiming =
+type StackFaultCommitTiming =
   | Readonly<{ kind: "lateShift"; leadMs: number | undefined }>
   | Readonly<{ kind: "inShift" }>;
 
@@ -276,7 +276,7 @@ export type StackLedgerOwnerAbsorber = "ourNode" | "anyOperator";
  * and its journey, its signed watcher release, the drill's own keys and
  * operator-2's DA producer publication manifest.
  */
-export type StackJourneyAttachment = Readonly<{
+type StackJourneyAttachment = Readonly<{
   layout: StackJourneyLayout;
   stackConfig: StackJourneySettings;
   nodeTls: ReturnType<typeof stackNodeTls>;

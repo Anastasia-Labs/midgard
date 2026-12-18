@@ -7,8 +7,6 @@ import { afterAll, describe, expect, it } from "vitest";
 
 import { holdService } from "../../src/devnet-stack/service-hold.js";
 import {
-  devnetStackDrillRoles,
-  devnetStackJourneyTimingPaths,
   devnetStackNodeEndpoint,
   openDevnetStackJourneyContext,
 } from "./devnet-stack-context.js";
@@ -66,14 +64,6 @@ const recordEvents = async (
 };
 
 describe("devnet stack journey attachment", () => {
-  it("reads timing from the run's own node configuration and manifest", () => {
-    expect(devnetStackJourneyTimingPaths("/srv/devnets/one")).toEqual({
-      nodeConfigPath: "/srv/devnets/one/config/host-config.json",
-      manifestPath:
-        "/srv/devnets/one/deploymentInfo/contract-deployment-info.json",
-    });
-  });
-
   it("finds each node at its own port of the run's offset", async () => {
     const run = await runDirectoryAt(2337);
     expect(devnetStackNodeEndpoint(run, 1)).toBe("http://127.0.0.1:3000");
@@ -81,26 +71,6 @@ describe("devnet stack journey attachment", () => {
     expect(devnetStackNodeEndpoint(await runDirectoryAt(2437), 2)).toBe(
       "http://127.0.0.1:3102",
     );
-  });
-
-  it("attaches with the further node as the adversary until a journey run records its roles", async () => {
-    const run = await runDirectoryAt(2337);
-    expect(devnetStackDrillRoles(run, "drill-1")).toEqual({
-      adversaryNode: 2,
-      honestNode: 1,
-    });
-    const directory = join(run, "stack/fault-journeys/drill-1");
-    await mkdir(directory, { recursive: true });
-    await writeFile(
-      join(directory, "drill-roles.json"),
-      JSON.stringify({ adversaryNode: 1, honestNode: 2 }),
-    );
-    expect(devnetStackDrillRoles(run, "drill-1")).toEqual({
-      adversaryNode: 1,
-      honestNode: 2,
-    });
-    // Another journey run of the same stack has its own roles.
-    expect(devnetStackDrillRoles(run, "drill-2").adversaryNode).toBe(2);
   });
 
   it("refuses a run directory nothing was deployed in, naming what is missing", async () => {

@@ -19,7 +19,9 @@ const warmUp = async () => {
     );
   // The warm-up signs nothing, so it assigns no drill roles.
   const warmed = await warmStackJourneyReplay(
-    await (source.openUnassigned ?? source.open)(),
+    source.openUnassigned === undefined
+      ? (await source.open()).context
+      : await source.openUnassigned(),
   );
   process.stdout.write(`${describeJourneyReplayWarmth(warmed)}\n`);
 };

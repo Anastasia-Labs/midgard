@@ -21,10 +21,7 @@ import {
   readIndexedStateQueueHeader,
   readOperatorShiftsOnFault,
 } from "./honest-successor.observables.js";
-import {
-  appointedByFaultRemoval,
-  readRemovalAppointment,
-} from "./honest-successor.removal-appointment.js";
+import { appointedByFaultRemoval } from "./honest-successor.removal-appointment.js";
 import { successorTransfer } from "./honest-successor.transfer.js";
 import { createNodeHoldWatch, type NodeHoldWatch } from "./node-hold-watch.js";
 
@@ -353,18 +350,6 @@ export const stackSuccessorPort = (
       if (input.removalAppointsOurOperator === true) {
         const appointed = appointedByFaultRemoval(faultTail, {
           removalTxHash,
-          removalAppointment:
-            faultTail.removal === null
-              ? null
-              : await readRemovalAppointment(
-                  {
-                    kupoUrl: input.kupoUrl,
-                    schedulerPolicyId: input.schedulerPolicyId,
-                    removalTxHash,
-                    removalSlot: faultTail.removal.slot,
-                  },
-                  fetchImpl,
-                ),
           honestOperatorKeyHash: input.honestOperatorKeyHash,
           successor: {
             slot: onL1!.createdAtSlot,

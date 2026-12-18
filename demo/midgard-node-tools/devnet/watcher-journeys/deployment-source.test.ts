@@ -2,13 +2,24 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, describe, expect, it, vi } from "vitest";
 
 import {
   JOURNEY_DEPLOYMENT_ENV,
   selectJourneyDeploymentSource,
 } from "./deployment-source.js";
 import { loadJourneyContext } from "./live-context.js";
+import { openStackJourneyContext } from "./stack-context.js";
+
+// The stack's own loader opens the context unless a test stands in for the
+// stack it would attach to.
+vi.mock("./stack-context.js", async (importOriginal) => {
+  const original = await importOriginal<typeof import("./stack-context.js")>();
+  return {
+    ...original,
+    openStackJourneyContext: vi.fn(original.openStackJourneyContext),
+  };
+});
 
 const directories: string[] = [];
 afterAll(() =>
@@ -81,10 +92,16 @@ describe("journey deployment source", () => {
     }
   });
 
-  it("selects a stack by its absolute configuration file, run id and operator-2 node", () => {
-    expect(selectJourneyDeploymentSource(stackEnv)).toMatchObject({
+  it("opens a stack by its absolute configuration file and run id, attached to the operator-2 node the environment names", async () => {
+    const context = { opened: stackEnv[JOURNEY_DEPLOYMENT_ENV.stackConfig] };
+    vi.mocked(openStackJourneyContext).mockResolvedValueOnce(context as never);
+    const source = selectJourneyDeploymentSource(stackEnv);
+    expect(source).toMatchObject({
       mode: "stack",
       runId: stackEnv[JOURNEY_DEPLOYMENT_ENV.stackRunId],
+    });
+    expect(await source!.open()).toEqual({
+      context,
       attachment: {
         operator2: {
           composeProject: "midgard-node-op2",
@@ -92,6 +109,10 @@ describe("journey deployment source", () => {
         },
       },
     });
+    expect(openStackJourneyContext).toHaveBeenLastCalledWith(
+      stackEnv[JOURNEY_DEPLOYMENT_ENV.stackConfig],
+      stackEnv[JOURNEY_DEPLOYMENT_ENV.stackRunId],
+    );
   });
 
   it("selects a devnet stack by its absolute run directory and run id", () => {

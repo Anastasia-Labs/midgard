@@ -330,11 +330,11 @@ type StackLedgerOwnerSession = Readonly<{
  * our node's ledger, the stack's attested tail, and the funding's ports
  * (`awaitStackLedgerOwnerFunded`). Its deposit, of the stack journey's
  * deposit amount unless `deposit` names another, is paid by the drill's
- * funding wallet. Our node absorbs it in its own shift, which may follow
- * operator-2's whole shift, and its committee attests the block within its
- * timeout. The deposit pays the owner's wallet address, which the run's
- * honest transfers spend from and pay back to, and only an output there
- * counts as funded.
+ * funding wallet. Our node absorbs it, or under the `anyOperator` gate
+ * whichever operator is scheduled (`stackLedgerOwnerDepositGate`), and the
+ * committee attests the block within its timeout. The deposit pays the
+ * owner's wallet address, which the run's honest transfers spend from and
+ * pay back to, and only an output there counts as funded.
  */
 export const stackLedgerOwnerFunding = async (
   session: StackLedgerOwnerSession,

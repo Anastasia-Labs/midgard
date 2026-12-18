@@ -41,9 +41,9 @@ const openSession = () =>
   (session ??=
     source!.mode === "devnet"
       ? openJourneySession(source!.runDirectory)
-      : source!.open().then((context) =>
+      : source!.open().then(({ context, attachment }) =>
           openAttachedJourneySession(context, {
-            ...source!.attachment,
+            ...attachment,
             // The session opens once, before every family of the run.
             families: fixtures,
           }),

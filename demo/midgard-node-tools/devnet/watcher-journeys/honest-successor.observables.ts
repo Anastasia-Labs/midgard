@@ -1,9 +1,10 @@
 import * as SDK from "@al-ft/midgard-sdk/core";
-import { Data, type UTxO } from "@lucid-evolution/lucid";
+import type { UTxO } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 
 import { JOURNEY_HEADER_END_AHEAD_MS } from "./fixture.js";
 import { httpFailureDetail } from "./http-failure.js";
+import { schedulerAppointmentOf } from "./scheduler-appointment.js";
 
 /**
  * Our node's replay hold on a landed block that does not replay to its
@@ -306,7 +307,9 @@ type OperatorShiftOnFault = Readonly<{
  * Also what tells a fault removed before our node's shift apart: the
  * watcher's removal of the fault, the start of our operator's first shift
  * after the fault's commit, and the shift of the fault's operator that the
- * commit landed in. Each is null when L1 does not show it.
+ * commit landed in. Each is null when L1 does not show it. And the
+ * appointment the removal transaction's own scheduler output made, null
+ * when it made none or appointed nobody.
  */
 export const readOperatorShiftsOnFault = async (
   input: Readonly<{
@@ -341,6 +344,12 @@ export const readOperatorShiftsOnFault = async (
   ourFirstShiftStartMs: number | null;
   /** The fault's operator's shift that its commit landed in. */
   faultOperatorShift: Readonly<{ startTime: number; endTime: number }> | null;
+  /** The removal's own appointment, and the slot a later one spent it at. */
+  removalAppointment: Readonly<{
+    operator: string;
+    startTime: number;
+    spentAtSlot: number | null;
+  }> | null;
   /**
    * From the fault's commit to its removal and to the start of our
    * operator's first shift after it; null when L1 has neither yet. The
@@ -392,18 +401,23 @@ export const readOperatorShiftsOnFault = async (
   const ourShifts: OperatorShiftOnFault[] = [];
   let ourNextShiftMs: number | undefined;
   let faultOperatorShift: { startTime: number; endTime: number } | null = null;
+  let removalAppointment: Awaited<
+    ReturnType<typeof readOperatorShiftsOnFault>
+  >["removalAppointment"] = null;
   for (const match of appointments) {
-    if (match.datum_type !== "inline" || typeof match.datum !== "string")
-      throw new Error(
-        `Scheduler output ${match.transaction_id}#${match.output_index.toString()} has no inline datum in Kupo`,
-      );
-    const datum = Data.from(match.datum, SDK.SchedulerDatum);
-    if (datum === "NoActiveOperators") continue;
-    const startTime = Number(datum.ActiveOperator.start_time);
+    const appointment = schedulerAppointmentOf(match);
+    if (appointment === null) continue;
+    const { operator, startTime } = appointment;
     const endTime = startTime + input.shiftDurationMs;
+    if (match.transaction_id === input.removalTxHash)
+      removalAppointment = {
+        operator,
+        startTime,
+        spentAtSlot: match.spent_at?.slot_no ?? null,
+      };
     if (match.created_at.slot_no < fault.createdAtSlot) {
       if (
-        datum.ActiveOperator.operator === fault.header.operatorVkey &&
+        operator === fault.header.operatorVkey &&
         startTime <= faultCommittedMs &&
         faultCommittedMs < endTime &&
         startTime >= (faultOperatorShift?.startTime ?? -Infinity)
@@ -411,7 +425,7 @@ export const readOperatorShiftsOnFault = async (
         faultOperatorShift = { startTime, endTime };
       continue;
     }
-    if (datum.ActiveOperator.operator !== input.operatorKeyHash) continue;
+    if (operator !== input.operatorKeyHash) continue;
     if (startTime < toMs && endTime > fromMs)
       ourShifts.push({ txHash: match.transaction_id, startTime, endTime });
     if (
@@ -428,6 +442,7 @@ export const readOperatorShiftsOnFault = async (
     removal: removed === null ? null : { ...removed, atMs: toMs },
     ourFirstShiftStartMs: ourNextShiftMs ?? null,
     faultOperatorShift,
+    removalAppointment,
     measured: {
       faultCommitToConvictionMs:
         removed === null ? null : toMs - faultCommittedMs,

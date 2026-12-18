@@ -29,7 +29,7 @@ afterEach(closeServers);
  */
 const removedInShift = async (
   appointment: (drill: Awaited<ReturnType<typeof stackDrill>>) => void,
-  successorSlot = 12,
+  successorSlot = 13,
 ) => {
   const drill = await stackDrill();
   const port = drill.port(undefined, { removalAppointsOurOperator: true });
@@ -65,7 +65,7 @@ describe("a fault removed while its operator is scheduled", () => {
         },
         appointment: { operator: honestOperator, startTime: drill.at(13) },
         operator2ShiftEndMs: drill.at(14),
-        successorCommittedMs: drill.at(12),
+        successorCommittedMs: drill.at(13),
       },
     };
     await expect(port.commit(drill.correction)).resolves.toEqual({

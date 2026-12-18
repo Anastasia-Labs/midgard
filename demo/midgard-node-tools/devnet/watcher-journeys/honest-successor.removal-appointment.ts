@@ -1,56 +1,5 @@
-import * as SDK from "@al-ft/midgard-sdk/core";
-import { Data } from "@lucid-evolution/lucid";
-
 import type { JourneySuccessorStage } from "./honest-successor.js";
-import {
-  readKupoMatches,
-  type readOperatorShiftsOnFault,
-} from "./honest-successor.observables.js";
-
-/**
- * The scheduler appointment a removal transaction itself made, and the slot
- * a later appointment spent it at.
- */
-export type RemovalAppointment = Readonly<{
-  operator: string;
-  startTime: number;
-  spentAtSlot: number | null;
-}>;
-
-/**
- * The scheduler output `removalTxHash` made at `removalSlot`. Null when the
- * removal left the scheduler as it was, or left it with no operator.
- */
-export const readRemovalAppointment = async (
-  input: Readonly<{
-    kupoUrl: string;
-    schedulerPolicyId: string;
-    removalTxHash: string;
-    removalSlot: number;
-  }>,
-  fetchImpl: typeof fetch = fetch,
-): Promise<RemovalAppointment | null> => {
-  const made = (
-    await readKupoMatches(
-      input.kupoUrl,
-      `/matches/${input.schedulerPolicyId}.${SDK.SCHEDULER_ASSET_NAME}?resolve_hashes&created_after=${Math.max(input.removalSlot - 1, 0).toString()}`,
-      fetchImpl,
-    )
-  ).find(({ transaction_id }) => transaction_id === input.removalTxHash);
-  if (made === undefined) return null;
-  if (made.datum_type !== "inline" || typeof made.datum !== "string")
-    throw new Error(
-      `Scheduler output ${made.transaction_id}#${made.output_index.toString()} has no inline datum in Kupo`,
-    );
-  const datum = Data.from(made.datum, SDK.SchedulerDatum);
-  return datum === "NoActiveOperators"
-    ? null
-    : {
-        operator: datum.ActiveOperator.operator,
-        startTime: Number(datum.ActiveOperator.start_time),
-        spentAtSlot: made.spent_at?.slot_no ?? null,
-      };
-};
+import type { readOperatorShiftsOnFault } from "./honest-successor.observables.js";
 
 /**
  * A fault removed while its operator was scheduled hands the queue to our
@@ -63,17 +12,15 @@ export const readRemovalAppointment = async (
 export const appointedByFaultRemoval = (
   faultTail: Pick<
     Awaited<ReturnType<typeof readOperatorShiftsOnFault>>,
-    "removal" | "faultOperatorShift"
+    "removal" | "faultOperatorShift" | "removalAppointment"
   >,
   input: Readonly<{
     removalTxHash: string;
-    removalAppointment: RemovalAppointment | null;
     honestOperatorKeyHash: string;
     successor: Readonly<{ slot: number; atMs: number }>;
   }>,
 ): JourneySuccessorStage | string => {
-  const { removal, faultOperatorShift } = faultTail;
-  const { removalAppointment } = input;
+  const { removal, faultOperatorShift, removalAppointment } = faultTail;
   if (removal === null)
     return `Kupo shows no output of the fault spent by the watcher's removal ${input.removalTxHash}`;
   if (faultOperatorShift === null)

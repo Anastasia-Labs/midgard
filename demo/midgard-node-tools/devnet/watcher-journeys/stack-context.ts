@@ -51,22 +51,20 @@ const requiredSeed = (
 };
 
 /**
- * The wallet of the seed phrase `env[name]` holds. A malformed phrase is
+ * The address of the seed phrase `env[name]` holds. A malformed phrase is
  * refused by its variable's name alone, never by the parser's error.
  */
-const requiredSeedWallet = (
+const requiredSeedAddress = (
   env: Readonly<Record<string, string>>,
   name: string,
   network: Network,
-): Readonly<{ seedPhrase: string; address: string }> => {
+): string => {
   const seedPhrase = requiredSeed(env, name);
-  let address: string;
   try {
-    address = walletFromSeed(seedPhrase, { network }).address;
+    return walletFromSeed(seedPhrase, { network }).address;
   } catch {
     throw new Error(`${name} is not a valid seed phrase`);
   }
-  return { seedPhrase, address };
 };
 
 /**
@@ -137,7 +135,7 @@ export const resolveStackJourneyLayout = (
   const wallets = Object.fromEntries(
     (Object.keys(STACK_JOURNEY_SEED_ENV) as StackJourneyRole[]).map((role) => {
       const seedEnv = STACK_JOURNEY_SEED_ENV[role];
-      const { address } = requiredSeedWallet(env, seedEnv, network);
+      const address = requiredSeedAddress(env, seedEnv, network);
       return [role, { seedEnv, address, keyHash: keyHashOf(address) }];
     }),
   ) as Record<
@@ -202,7 +200,6 @@ export const openStackJourneyContext = async (
   const release = await verifyStackRelease(processes);
   const { operationsEndpoint } = await readRuntimeConfiguration(processes);
   const { blueprint: blueprintPath } = await releasePaths(processes);
-  const network = journeyNetwork().network;
   const committeeDa = requireCommitteeDa(config);
   return assembleStackJourneyContext({
     layout,
@@ -213,11 +210,7 @@ export const openStackJourneyContext = async (
     blueprintPath,
     seedPhrases: Object.fromEntries(
       (Object.keys(STACK_JOURNEY_SEED_ENV) as StackJourneyRole[]).map(
-        (role) => [
-          role,
-          requiredSeedWallet(env, layout.wallets[role].seedEnv, network)
-            .seedPhrase,
-        ],
+        (role) => [role, requiredSeed(env, layout.wallets[role].seedEnv)],
       ),
     ) as Record<StackJourneyRole, string>,
     daProducerManifest: await readStackDaProducerManifest({

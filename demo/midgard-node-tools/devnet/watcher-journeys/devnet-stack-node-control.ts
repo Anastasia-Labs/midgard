@@ -8,7 +8,8 @@ import {
   stackNodeHold,
 } from "../../src/devnet-stack/further-nodes-cli.js";
 import { makeLayout } from "../../src/devnet-stack/layout.js";
-import { alive, lockOwner } from "../../src/devnet-stack/lock.js";
+import { lockOwner } from "../../src/devnet-stack/lock.js";
+import { stopSupervisor } from "../../src/devnet-stack/stack.js";
 import { devnetStackNodeEndpoint } from "./devnet-stack-context.js";
 import { isJourneyOperationsConnectionRefused } from "./operations.js";
 import {
@@ -72,25 +73,14 @@ export const devnetStackOperatorNodeControl = (
     "--no-register",
     "--no-wait",
   ];
-  const stopFurtherNode = async () => {
-    const pid = lockOwner(own.supervisorPid);
-    if (pid === undefined) return;
-    process.kill(pid, "SIGTERM");
-    const deadline = performance.now() + CONTROLLER_COMMAND_TIMEOUT_MS;
-    while (alive(pid)) {
-      if (performance.now() >= deadline)
-        throw new Error(
-          `Node ${node.toString()}'s supervisor ${pid.toString()} did not stop within ${CONTROLLER_COMMAND_TIMEOUT_MS.toString()} ms`,
-        );
-      await new Promise((resolve) => setTimeout(resolve, 250));
-    }
-  };
   return Object.freeze({
     name: `${runDirectory} ${service}`,
     stop:
       node === 1
         ? () => stackNode.hold(CONTROLLER_COMMAND_TIMEOUT_MS)
-        : stopFurtherNode,
+        : async () => {
+            await stopSupervisor(own, CONTROLLER_COMMAND_TIMEOUT_MS);
+          },
     start: () =>
       new Promise<void>((resolve, reject) => {
         execFile(
