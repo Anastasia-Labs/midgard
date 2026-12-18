@@ -61,8 +61,8 @@ mutually consistent.
   or remotely reachable environment.
 
 <Callout type="warn" title="Do not split-brain the state stores">
-  Keep the PostgreSQL database and the MPF directory together: wipe both or
-  neither. A node that has lost both rejoins from a peer's ledger. See the
+  Keep a node's stores together: wipe all of them or none. A node that has lost
+  them all rejoins from a peer's ledger, under the conditions listed in the
   [state-reset rules](/docs/operators/node/compatibility-rules).
 </Callout>
 
