@@ -206,9 +206,8 @@ release candidate; these steps are prepared and have not been run.
    in validation's own. Registry consumers get the unpatched `blake2b`: the
    output is identical; only speed differs.
 
-   The published packages need Node.js 22.12.0 or newer (their `engines`
-   field), the lowest version CI-tested with `require(esm)` on by default, and
-   TypeScript 5.8 or newer for CommonJS consumers. The type check runs
+   The published packages need Node.js 24 or newer (their `engines` field),
+   the major CI tests, and TypeScript 5.8 or newer for CommonJS consumers. The type check runs
    TypeScript 5.8 from the SDK's `typescript-5-8` dev dependency.
 
 4. Publish exactly the checked tarballs, in dependency order: core, validation,

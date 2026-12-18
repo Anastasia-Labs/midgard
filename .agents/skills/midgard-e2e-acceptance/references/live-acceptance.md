@@ -49,7 +49,7 @@ files in place as PREPROD_STACK.md describes; setup never fabricates funding
 measurements.
 
 Install the workspace dependencies with the repository's pnpm, and use Node
-22.16 or newer, the pinned Aiken compiler, Docker Compose 2.21 or newer, Go,
+24 (pinned in `demo/.nvmrc`), the pinned Aiken compiler, Docker Compose 2.21 or newer, Go,
 Rust/Cargo and Linux `flock`. Setup builds the Preprod contract profile, the
 workspace runtimes and the service images itself.
 
@@ -146,7 +146,7 @@ reconciled against Cardano and its saved records, never repeated.
 | `cycle-N-deposit`       | Runs the user's own `midgard-user deposit` against the stack's Kupo and Ogmios with a stable submission ID, then waits for automatic absorption and the exact L2 credit. It does not wait for the deposit's settlement.                                                                                                    | Reuses the saved receipt; otherwise reruns `midgard-user` with the same ID, which resumes its recorded deposit.                                                                                                            |
 | `cycle-N-transfer`      | Saves the signed transfer before sending it, waits for commitment and retrieves the payload over public libp2p DA. It does not wait for the merge.                                                                                                                                                                         | Resends the same bytes after a lost response.                                                                                                                                                                              |
 | `cycle-N-withdrawal`    | Runs the recipient's `midgard-user withdraw` and waits for the node's automatic payout to the exact destination and value.                                                                                                                                                                                                 | Verifies an already paid payout through its historical transaction.                                                                                                                                                        |
-| `cycle-N-settlement`    | After the payout, observes the deposit's canonical L1 retirement (`absorbed`) and the transfer's confirmed-ledger finality in the block it committed in. On a long maturity those blocks mature while the withdrawal's does, so a cycle waits about one maturity.                                                        | Observes only; never sends anything.                                                                                                                                                                                       |
+| `cycle-N-settlement`    | After the payout, observes the deposit's canonical L1 retirement (`absorbed`) and the transfer's confirmed-ledger finality in the block it committed in. On a long maturity those blocks mature while the withdrawal's does, so a cycle waits about one maturity.                                                          | Observes only; never sends anything.                                                                                                                                                                                       |
 
 The generated node environment uses the existing automatic merge worker, which
 merges any mature queued block as soon as its maturity elapses. No merge, payout

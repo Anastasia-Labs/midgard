@@ -54,8 +54,8 @@ implementations, and the LaTeX technical specification in a single repository.
 
 ## Tasks
 
-Prerequisites: Git, Nix, Docker with Compose v2, Node.js 22.16 or later and
-pnpm (the workspace pins `pnpm@11.18.0`). Aiken needs no separate install:
+Prerequisites: Git, Nix, Docker with Compose v2, Node.js 24 (pinned in
+`demo/.nvmrc`) and pnpm (the workspace pins `pnpm@11.18.0`). Aiken needs no separate install:
 `scripts/aiken` builds and runs the fork that `demo/flake.lock` pins.
 Commands run from the repository root. The root `Makefile` wraps the everyday
 ones; `make help` lists its targets.
