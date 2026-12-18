@@ -476,7 +476,7 @@ export const demoChecks = (root, packages) => {
       plan: ({ matched, full }) => {
         // A full run lints the whole workspace under `demo-lint`.
         if (full) {
-          return [];
+          return null;
         }
         const files = existing(root, matched).map((path) =>
           path.slice(`${DEMO}/`.length),

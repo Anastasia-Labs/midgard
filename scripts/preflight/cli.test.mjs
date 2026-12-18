@@ -197,7 +197,9 @@ test("--list runs nothing and --json reports the plan separately", async () => {
     report.planned.map(({ id }) => id),
     buildRegistry(cliRoot)
       .checks.map(({ id }) => id)
-      .filter((id) => id !== "tx-preparation:sdk"),
+      .filter(
+        (id) => !["tx-preparation:sdk", "demo-lint-touched"].includes(id),
+      ),
   );
 });
 
