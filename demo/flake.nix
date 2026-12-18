@@ -87,9 +87,10 @@
 
         workspace = import ./nix/workspace.nix {
           inherit pkgs nodejs pnpm l1NodeTransport architectureGOwner;
-          # The digest of the packages pnpm-lock.yaml names; a lockfile change
-          # prints the new one.
-          pnpmDepsHash = "sha256-WUkwaU7dSkmF6joQ/RDdgf6CI2OYOc1R+WLFEuHfV1I=";
+          # The digest of the packages pnpm-lock.yaml names. A lockfile change
+          # prints the new one, and so does a Node change: the store's index
+          # is stamped with the version of the SQLite that Node carries.
+          pnpmDepsHash = "sha256-i29sh2/9cQPntum5jO87ATYArQw/4jn0mGBWcVUGyXA=";
           # Flakes copy only tracked files, so dist/ and node_modules/ stay out.
           src = lib.fileset.toSource {
             root = ./.;
