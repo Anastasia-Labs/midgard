@@ -53,38 +53,54 @@ listening_pid() {
   fi
 }
 
+# The major version a bin directory's pg_ctl reports ("pg_ctl (PostgreSQL) 17.2").
+bin_major() {
+  "$1/pg_ctl" --version 2>/dev/null | sed -n 's/.*) \([0-9][0-9]*\).*/\1/p'
+}
+
 # Resolve the postgres bin directory: explicit override, PATH, a running
 # server's own binary, Nix store (15-19), Linux system packages, or Homebrew.
+# An existing data directory starts only under the major that initialised
+# it, so the first candidate of that major wins.
 resolve_bin_dir() {
+  local want="" candidates=() found="" candidate major pid
+  if [ -f "$MIDGARD_TEST_PG_DATA/PG_VERSION" ]; then
+    want=$(cat "$MIDGARD_TEST_PG_DATA/PG_VERSION")
+  fi
   if [ -n "${MIDGARD_PG_BIN:-}" ]; then
-    echo "$MIDGARD_PG_BIN"
-    return
+    candidates=("$MIDGARD_PG_BIN")
+  else
+    if command -v pg_ctl >/dev/null 2>&1; then
+      candidates+=("$(dirname "$(command -v pg_ctl)")")
+    fi
+    pid=$(listening_pid || true)
+    if [ -n "$pid" ] && [ -r "/proc/$pid/exe" ]; then
+      candidates+=("$(dirname "$(readlink "/proc/$pid/exe")")")
+    fi
+    candidates+=(
+      /nix/store/*-postgresql-1[5-9].*/bin
+      /nix/store/*-postgresql-1[5-9]/bin
+      /usr/lib/postgresql/1[5-9]/bin
+      /opt/homebrew/opt/postgresql@1[5-9]/bin
+      /opt/homebrew/opt/postgresql/bin
+      /usr/local/opt/postgresql@1[5-9]/bin
+      /usr/local/opt/postgresql/bin
+    )
   fi
-  if command -v pg_ctl >/dev/null 2>&1; then
-    dirname "$(command -v pg_ctl)"
-    return
-  fi
-  local pid
-  pid=$(listening_pid || true)
-  if [ -n "$pid" ] && [ -r "/proc/$pid/exe" ]; then
-    dirname "$(readlink "/proc/$pid/exe")"
-    return
-  fi
-  local candidate
-  for candidate in \
-    /nix/store/*-postgresql-1[5-9].*/bin \
-    /nix/store/*-postgresql-1[5-9]/bin \
-    /usr/lib/postgresql/1[5-9]/bin \
-    /opt/homebrew/opt/postgresql@1[5-9]/bin \
-    /opt/homebrew/opt/postgresql/bin \
-    /usr/local/opt/postgresql@1[5-9]/bin \
-    /usr/local/opt/postgresql/bin; do
-    if [ -x "$candidate/pg_ctl" ]; then
+  for candidate in "${candidates[@]}"; do
+    [ -x "$candidate/pg_ctl" ] || continue
+    major=$(bin_major "$candidate")
+    if [ -z "$want" ] || [ "$major" = "$want" ]; then
       echo "$candidate"
       return
     fi
+    found="$found $major"
   done
-  echo "error: no postgres binaries found (install PostgreSQL 15+, enter 'nix develop', or set MIDGARD_PG_BIN=/path/to/bin)" >&2
+  if [ -n "$found" ]; then
+    echo "error: $MIDGARD_TEST_PG_DATA was initialised by PostgreSQL $want, but only PostgreSQL$(printf '%s\n' $found | sort -u | tr '\n' ' ' | sed 's/^/ /; s/ $//') binaries were found (install PostgreSQL $want, set MIDGARD_PG_BIN=/path/to/its/bin, or remove the data directory to initialise it again)" >&2
+  else
+    echo "error: no postgres binaries found (install PostgreSQL 15+, enter 'nix develop', or set MIDGARD_PG_BIN=/path/to/bin)" >&2
+  fi
   exit 1
 }
 
