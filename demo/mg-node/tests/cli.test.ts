@@ -6,6 +6,7 @@ import { softFeedGossipTopic } from "@al-ft/midgard-core/soft-feed";
 import { afterEach, describe, expect, it } from "vitest";
 
 import {
+  mgNodeSoftFeedEnabled,
   resolveSoftFeedRelayStartOptions,
   runMgNodeCli,
   validateMgNodeConfigNumerics,
@@ -96,9 +97,14 @@ describe("mg-node CLI relay manifest resolution, allowlist fail-closed, and conf
     ).toThrow(/requires --hub-oracle-policy-id, --manifest, or --config/u);
   });
 
-  it("has the soft feed on unless --no-soft-feed is passed", () => {
-    expect(parseMgNodeCliArgs([]).softFeed).toBe(true);
-    expect(parseMgNodeCliArgs(["--no-soft-feed"]).softFeed).toBe(false);
+  it("has the soft feed on unless --no-soft-feed or a config's softFeed: false turns it off", () => {
+    expect(mgNodeSoftFeedEnabled(parseMgNodeCliArgs([]), {})).toBe(true);
+    expect(
+      mgNodeSoftFeedEnabled(parseMgNodeCliArgs(["--no-soft-feed"]), {}),
+    ).toBe(false);
+    expect(
+      mgNodeSoftFeedEnabled(parseMgNodeCliArgs([]), { softFeed: false }),
+    ).toBe(false);
   });
 
   it("fails closed in --soft-feed-relay without allowed operators and supports config allowlist", () => {

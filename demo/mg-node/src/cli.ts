@@ -139,6 +139,15 @@ const relayIdentity = async (dataDir: string) => {
   return identityFromSeedHex(readFileSync(path).toString("hex"));
 };
 
+/**
+ * The soft feed is on unless `--no-soft-feed` or the config's
+ * `softFeed: false` turns it off.
+ */
+export const mgNodeSoftFeedEnabled = (
+  opts: Pick<MgNodeCliOptions, "softFeed">,
+  cfg: Pick<MgNodeConfigFile, "softFeed">,
+): boolean => opts.softFeed && cfg.softFeed !== false;
+
 export const resolveSoftFeedRelayStartOptions = (
   opts: MgNodeCliOptions,
 ): SoftFeedRelayOptions => {
@@ -281,7 +290,7 @@ export const runMgNodeCli = async (
     ...(cfg.sequencers ?? []).map(parseSequencerEndpointSpec),
   ];
   const p2pListen = [...opts.p2pListen, ...(cfg.p2pListen ?? [])];
-  const softFeedEnabled = opts.softFeed && cfg.softFeed !== false;
+  const softFeedEnabled = mgNodeSoftFeedEnabled(opts, cfg);
   const softFeedPeers = [...opts.softFeedPeers, ...(cfg.softFeedPeers ?? [])];
   const forwardClientIp = opts.forwardClientIp || cfg.forwardClientIp === true;
   const submitLocalAddress = opts.submitLocalAddress ?? cfg.submitLocalAddress;
