@@ -147,10 +147,18 @@ const composeVariables = (run: RunEnv) => ({
 export const startL1 = async (layout: Layout, run: RunEnv): Promise<void> => {
   writeDurableFile(layout.supervisedComposeFile, SUPERVISED_COMPOSE);
   writeHostCardanoConfig(layout);
-  requireSuccess(
-    await compose(layout, run, ["up", "--detach", "--wait"], "l1-up"),
-    "starting the L1 containers",
+  const started = await compose(
+    layout,
+    run,
+    ["up", "--detach", "--wait"],
+    "l1-up",
   );
+  // Every run keeps its Docker network until its containers are removed.
+  if (/address pools have been fully subnetted/u.test(started.stderr))
+    throw new Error(
+      `Docker has no free address pool for this run's network; remove the networks of runs you no longer need (docker network ls, docker network rm <name>) and run up again; transcript ${started.log}`,
+    );
+  requireSuccess(started, "starting the L1 containers");
   await waitL1Ready(run, 600_000);
   await reportL1Liveness(layout, run);
 };

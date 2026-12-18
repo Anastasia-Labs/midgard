@@ -37,7 +37,7 @@ import {
 import {
   type JoinNodePorts,
   joinNodeWith,
-  registerJoinNode,
+  registerNodeCommands,
 } from "../src/devnet-stack/further-nodes-cli.js";
 import {
   loadIdentities,
@@ -341,10 +341,13 @@ describe("a further node's environment", () => {
     expect(further.runDir).toBe(stack.runDir);
   });
 
-  it("is not started by join-node --no-wait unless registration is skipped too", async () => {
+  it.each([
+    [["--no-wait"], "--no-wait registers nothing; pass --no-register"],
+    [["--rejoin", "--no-register"], "--rejoin registers and waits"],
+  ])("refuses join-node %j before it reads the run", async (flags, refusal) => {
     let touchedRun = false;
     const program = new Command().exitOverride();
-    registerJoinNode(
+    registerNodeCommands(
       program,
       () => generatedRun(1).layout,
       () => {
@@ -354,10 +357,10 @@ describe("a further node's environment", () => {
     );
     await expect(
       program.parseAsync(
-        ["join-node", "--run-dir", "/run", "--node", "2", "--no-wait"],
+        ["join-node", "--run-dir", "/run", "--node", "2", ...flags],
         { from: "user" },
       ),
-    ).rejects.toThrow("--no-wait registers nothing; pass --no-register");
+    ).rejects.toThrow(refusal);
     expect(touchedRun).toBe(false);
   });
 
@@ -373,25 +376,11 @@ describe("a further node's environment", () => {
     return { calls, ports };
   };
 
-  it("registers its operator through the node once join-node has it ready", async () => {
-    const { calls, ports } = recordingPorts();
-    await joinNodeWith(ports, { register: true, wait: true, rejoin: false });
-    expect(calls).toEqual(["start", "ready", "register:node"]);
-  });
-
   it("registers a removed operator again with the node stopped, then starts it, under join-node --rejoin", async () => {
     const { calls, ports } = recordingPorts();
     await joinNodeWith(ports, { register: true, wait: true, rejoin: true });
     // A node whose operator is removed exits as soon as it starts.
     expect(calls).toEqual(["stop", "register:kupmios", "start", "ready"]);
-  });
-
-  it("is not rejoined without registering and waiting", async () => {
-    const { calls, ports } = recordingPorts();
-    await expect(
-      joinNodeWith(ports, { register: false, wait: true, rejoin: true }),
-    ).rejects.toThrow("--rejoin registers and waits");
-    expect(calls).toEqual([]);
   });
 
   // Widened: the compiled profile's literal type depends on the build.

@@ -115,15 +115,6 @@ describe("devnet-stack operator L2 fee baseline", () => {
     expect(cli.calls).toHaveLength(1);
   });
 
-  it("keeps a zero baseline for a journey that already journaled a transfer", async () => {
-    const cli = scriptedCli();
-    const { journey } = makeJourney(fakeContext(), { runCli: cli.runCli });
-    seedActivity(journey);
-    await recordOperatorL2FeeBaseline(journey);
-    expect(cli.calls).toEqual([]);
-    expect(journey.journal.get("fee-accounts:baseline")).toBe("0");
-  });
-
   it("takes the users' fees for exactly what the fee accounts gained since the baseline, and claims all of it", async () => {
     const context = fakeContext();
     const { journey: helper } = makeJourney(context);

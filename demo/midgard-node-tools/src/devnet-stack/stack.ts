@@ -19,6 +19,7 @@ import type { Journal } from "./journal.js";
 import type { Layout } from "./layout.js";
 import { alive, lockOwner } from "./lock.js";
 import type { HubOracleOneShot } from "./node-env.js";
+import { serviceHeld } from "./service-hold.js";
 import {
   hasReadinessProbe,
   probeServiceReadiness,
@@ -231,6 +232,26 @@ export const backBondPoolOnce = async (pool: BondPool, journal: Journal) => {
   return after;
 };
 
+/**
+ * The readiness reason of a service its supervisor holds stopped
+ * (`service-hold.ts`): a drill holds it, or it stopped itself with exit 0.
+ */
+const SERVICE_HELD = "held";
+
+const held = (layout: Layout, service: ServiceSpec) =>
+  serviceHeld(`${layout.state}/services`, service.name);
+
+/** A held service stays down until released, so a wait on it fails at once. */
+const refuseHeld = (layout: Layout, services: readonly ServiceSpec[]) => {
+  const names = services
+    .filter((service) => held(layout, service))
+    .map((service) => service.name);
+  if (names.length > 0)
+    throw new Error(
+      `${names.join(", ")} is held: a drill holds it or it stopped itself; start it with join-node (--rejoin if its operator was removed)`,
+    );
+};
+
 export type ServiceReport = {
   readonly name: string;
   readonly pid?: number;
@@ -296,6 +317,8 @@ export const serviceReport = async (
       reasons: ["configuration_or_deployment_refused"],
       refusal,
     };
+  if (held(layout, service))
+    return { ...report, live: false, ready: false, reasons: [SERVICE_HELD] };
   const live =
     service.healthUrl === undefined
       ? undefined
@@ -362,6 +385,7 @@ export const waitForServices = async (
     options.supervisorPid ?? runningSupervisor(context.layout);
   let lastPrinted = 0;
   for (;;) {
+    refuseHeld(context.layout, services);
     if (supervisorPid === undefined || !alive(supervisorPid))
       throw new Error(
         `the supervisor is not running; see ${context.layout.serviceLog("supervisor")}`,
@@ -404,6 +428,7 @@ export const waitForService = async (
   const deadline = Date.now() + timeoutMs;
   let lastPrinted = 0;
   for (;;) {
+    refuseHeld(layout, [service]);
     if (!alive(supervisorPid))
       throw new Error(
         `the supervisor of ${service.name} is not running; see ${layout.serviceLog("supervisor")}`,

@@ -20,6 +20,7 @@ import {
   type RunEnv,
   servicePorts,
 } from "../src/devnet-stack/layout.js";
+import { holdService } from "../src/devnet-stack/service-hold.js";
 import {
   roleProcessesFailClosed,
   serviceSpecs,
@@ -128,6 +129,26 @@ describe("waitForServices", () => {
         supervisorPid: child.pid!,
       }),
     ).rejects.toThrow(/supervisor is not running/);
+  });
+
+  it("fails at once on a held service, naming it and how to start it", async () => {
+    const child = spawn(
+      process.execPath,
+      ["-e", "setInterval(() => {}, 1000)"],
+      { stdio: "ignore" },
+    );
+    pids.push(child.pid!);
+    const held = context();
+    holdService(join(held.layout.state, "services"), "node");
+    await expect(
+      waitForServices(held, oneShot, 60_000, { supervisorPid: child.pid! }),
+    ).rejects.toThrow(/node is held.*join-node/);
+    await expect(
+      serviceReport(
+        held.layout,
+        serviceSpecs(held, oneShot).find((spec) => spec.name === "node")!,
+      ),
+    ).resolves.toMatchObject({ ready: false, reasons: ["held"] });
   });
 
   it("fails fast when no supervisor runs at all", async () => {

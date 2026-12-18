@@ -189,6 +189,7 @@ absolute run directory. Every verb takes `--run-dir`.
 | `acceptance`         | Run the fresh full journey and the run's finite drills                                            |
 | `acceptance-payouts` | Read and verify four exact canonical payouts at one fresh native boundary, within explicit bounds |
 | `join-node`          | Start an operator's node and register its operator (see below)                                    |
+| `fault-journey`      | Commit a faulty block as one operator and check the watcher removes it (see below)                |
 | `recover-service`    | Request one validation attempt for a refused service (see below)                                  |
 | `down`               | Stop the services; the chain, deployment and all state are kept                                   |
 
@@ -346,34 +347,26 @@ node dist/devnet-stack.js up --run-dir "$run" --further-nodes 1
 node dist/devnet-stack.js join-node --run-dir "$run" --node 2
 ```
 
-Then, from this package, with the drill's environment:
+Then one command runs the drill:
 
 ```sh
-export MIDGARD_WATCHER_JOURNEY_DEPLOYMENT=devnet-stack
-export MIDGARD_WATCHER_JOURNEY_DEVNET_STACK_RUN_DIR="$run"
-export MIDGARD_WATCHER_JOURNEY_STACK_RUN_ID=fault-1
-pnpm run journey-replay:warm-up
-MIDGARD_WATCHER_JOURNEY_CATEGORIES=invalidSignature \
-  pnpm exec vitest run -c vitest.watcher-journeys.config.ts \
-  devnet/watcher-journeys/journey.test.ts
+node dist/devnet-stack.js fault-journey --run-dir "$run" --families invalidSignature
 ```
 
-A family the committee attests ends with the adversary's operator convicted
-and its node stopped. Register it again before anything else uses the run:
+It warms the drill's replay store, runs the families (all of them without
+`--families`) and, when a family left the adversary's operator convicted and
+its node stopped, registers that operator again and starts the node
+(`join-node --node <adversary> --rejoin`). It exits non-zero at the first
+step that fails.
 
-```sh
-node dist/devnet-stack.js join-node --run-dir "$run" --node <adversary> --rejoin
-```
-
-- The run id names the drill's directory,
-  `<run>/stack/fault-journeys/<run id>`. Keep it to resume a drill.
+- `--id` (default `fault-1`) names the drill's directory,
+  `<run>/stack/fault-journeys/<id>`. The same id resumes a drill.
 - The adversary is the node whose operator can commit the fault soonest: the
   one the scheduler appoints when the drill opens, while at least 15 minutes
   of its shift remain, and otherwise the other, whose shift is next. Node 1
   is the stack's own node and node 2 the further one. The choice is recorded
   in the drill's `drill-roles.json` and a resumed drill keeps it.
-  `MIDGARD_WATCHER_JOURNEY_DEVNET_STACK_ADVERSARY_NODE=1` or `2` fixes it
-  instead.
+  `--adversary-node 1` or `2` fixes it instead.
 - Every node runs until the drill stages its first fault, so the deposit that
   funds the drill's L2 outputs is published at once and whichever operator is
   scheduled commits it. That block ends at the deposit's inclusion time, five
@@ -399,11 +392,11 @@ node dist/devnet-stack.js join-node --run-dir "$run" --node <adversary> --rejoin
 - Reads of the honest node's ledger (`/utxos`, `/tx-status`) go to the run's
   `mg-node`; transfers and the readiness hold are the honest node's own.
 - The last family starts the adversary's node again and waits until it
-  reports its operator removed and exits. The run's supervisor leaves a node
-  that exits that way stopped. `join-node --rejoin` registers the operator
-  again with the node stopped, through the run's Kupo and Ogmios, and then
-  starts the node; when node 1 was the adversary, the wallet journey and
-  `status` need it.
+  reports its operator removed and exits. Its supervisor holds a node that
+  exits that way: `status` reports it `held`, and it stays down until
+  `join-node` starts it. `join-node --rejoin` registers the operator again
+  with the node stopped, through the run's Kupo and Ogmios, and then starts
+  the node; when node 1 was the adversary, the wallet journey needs it.
 - Stop the drill with its own process. The adversary's node is started again
   when the drill ends or dies; `join-node --node <adversary> --no-register
 --no-wait` starts it by hand.

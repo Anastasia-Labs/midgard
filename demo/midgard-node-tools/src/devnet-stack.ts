@@ -62,7 +62,7 @@ import {
   furtherNodeNumber,
   furtherNodeReports,
   furtherNodeService,
-  registerJoinNode,
+  registerNodeCommands,
   stopFurtherNodes,
 } from "./devnet-stack/further-nodes-cli.js";
 import {
@@ -417,7 +417,7 @@ program
   )
   .action(supervise);
 
-registerJoinNode(program, layoutFor, runningContext);
+registerNodeCommands(program, layoutFor, runningContext);
 
 program
   .command("status")

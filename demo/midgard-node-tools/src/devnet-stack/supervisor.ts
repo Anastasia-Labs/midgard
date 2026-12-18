@@ -20,7 +20,7 @@ import {
 export { probe } from "./service-readiness.js";
 import { writeDurableJson } from "./durable.js";
 import { alive } from "./lock.js";
-import { serviceHeld } from "./service-hold.js";
+import { holdService, serviceHeld } from "./service-hold.js";
 import {
   recoveryScope,
   recoveryScopeMatches,
@@ -158,11 +158,10 @@ export const eventRecorder =
     );
 /** Keeps services until abort; restarts transient exits/hangs with backoff.
  * Exit 78 persists a refusal until one explicit retry answers readiness.
- * Exit 0 the service chose itself (a node whose operator was removed) stops
- * it: while another service is kept it starts again once it is held and
- * released, and with none kept the supervisor ends. A held service
- * (`service-hold.ts`) is stopped and not started until it is released.
- * Each decision is recorded as one JSON line. */
+ * A held service (`service-hold.ts`) is stopped and not started until it is
+ * released. Exit 0 the service chose itself (a node whose operator was
+ * removed) holds it, and once every service has stopped that way the
+ * supervisor ends. Each decision is recorded as one JSON line. */
 export const superviseServices = async (
   services: readonly ServiceSpec[],
   paths: SupervisorPaths,
@@ -182,11 +181,11 @@ export const superviseServices = async (
   const running = new Map<string, ChildProcess>();
   const holdPollMs = policy.holdPollMs ?? 1_000;
   const held = (name: string) => serviceHeld(paths.pidDir, name);
-  // Services not stopped by their own exit 0; with none left nothing can
-  // release a stopped one into a supervisor worth keeping.
+  // Services not stopped by their own exit 0; with none left the supervisor
+  // has nothing to keep and ends.
   let kept = services.length;
   const noneKept = new AbortController();
-  const parked = AbortSignal.any([signal, noneKept.signal]);
+  const ended = AbortSignal.any([signal, noneKept.signal]);
   const stop = async (name: string, child: ChildProcess) => {
     if (child.exitCode !== null || child.signalCode !== null) return;
     const exited = new Promise<void>((resolve) =>
@@ -204,11 +203,20 @@ export const superviseServices = async (
     let backoff = policy.initialBackoffMs;
     let authorized: ServiceRefusal | undefined;
     let permission: RecoveryRequest | undefined;
-    while (!signal.aborted) {
+    // `waiting` is a hold already recorded; `stoppedItself` is one this
+    // service's own exit 0 placed.
+    let waiting = false;
+    let stoppedItself = false;
+    while (!ended.aborted) {
       if (held(service.name)) {
-        await sleep(holdPollMs, signal);
+        if (!waiting) record({ event: "held", service: service.name });
+        waiting = true;
+        await sleep(holdPollMs, ended);
         continue;
       }
+      waiting = false;
+      if (stoppedItself) kept += 1;
+      stoppedItself = false;
       const refusal = serviceRefusal(paths, service.name);
       if (
         refusal !== undefined &&
@@ -406,15 +414,17 @@ export const superviseServices = async (
         });
       }
       if (signal.aborted) break;
-      if (heldWhileRunning) continue;
+      if (heldWhileRunning) {
+        waiting = true;
+        continue;
+      }
       if (result.code === 0 && !hung) {
+        holdService(paths.pidDir, service.name);
         record({ event: "stopped", service: service.name });
+        waiting = true;
+        stoppedItself = true;
         kept -= 1;
         if (kept === 0) noneKept.abort();
-        while (!parked.aborted && !held(service.name))
-          await sleep(holdPollMs, parked);
-        if (parked.aborted) break;
-        kept += 1;
         continue;
       }
       if (serviceRefusal(paths, service.name) !== undefined) continue;

@@ -7,6 +7,7 @@ import { expect, it } from "vitest";
 import {
   holdService,
   releaseService,
+  serviceHeld,
 } from "../src/devnet-stack/service-hold.js";
 import {
   DEFAULT_POLICY,
@@ -84,7 +85,7 @@ it("stops a held service, keeps it stopped, and starts it again once released", 
   }
 });
 
-it("starts a service that stopped itself once it is held and released", async () => {
+it("holds a service that stopped itself and starts it again once released", async () => {
   const dir = mkdtempSync(join(tmpdir(), "devnet-hold-"));
   const paths = pathsAt(dir);
   const abort = new AbortController();
@@ -96,11 +97,9 @@ it("starts a service that stopped itself once it is held and released", async ()
   );
   try {
     await until(() => count(paths, "stopped", "node") === 1);
+    expect(serviceHeld(paths.pidDir, "node")).toBe(true);
     await pause(200);
-    expect(count(paths, "start", "node")).toBe(1);
-    holdService(paths.pidDir, "node");
-    await pause(200);
-    // Held, it stays stopped; only the release starts it.
+    // Its own stop holds it; only the release starts it.
     expect(count(paths, "start", "node")).toBe(1);
     releaseService(paths.pidDir, "node");
     await until(() => count(paths, "stopped", "node") === 2);
@@ -127,6 +126,8 @@ it("does not start a service held before the supervisor started", async () => {
     await until(() => count(paths, "start", "other") === 1);
     await pause(200);
     expect(count(paths, "start", "node")).toBe(0);
+    // The events say why it is not running.
+    expect(count(paths, "held", "node")).toBe(1);
     releaseService(paths.pidDir, "node");
     await until(() => count(paths, "start", "node") === 1);
   } finally {
@@ -136,7 +137,7 @@ it("does not start a service held before the supervisor started", async () => {
   }
 });
 
-it("ends once every service it runs has stopped itself", async () => {
+it("ends once every service it runs has stopped itself, leaving each held", async () => {
   const dir = mkdtempSync(join(tmpdir(), "devnet-hold-"));
   const paths = pathsAt(dir);
   try {
@@ -148,6 +149,7 @@ it("ends once every service it runs has stopped itself", async () => {
     );
     expect(count(paths, "stopped", "node")).toBe(1);
     expect(count(paths, "supervisor-stop", undefined as never)).toBe(1);
+    expect(serviceHeld(paths.pidDir, "node")).toBe(true);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

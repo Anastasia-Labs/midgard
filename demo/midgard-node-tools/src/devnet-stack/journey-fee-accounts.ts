@@ -136,17 +136,12 @@ const BASELINE_KEY = "fee-accounts:baseline";
  * Records what the operator fee accounts hold before the journey's users pay
  * any L2 fee: whatever used the run before the journey, such as a fault
  * drill's transfer, left it there. Read once the node has drained, when
- * every block committed before the journey has credited its fees. A journey
- * that already journaled a transfer without a baseline keeps one of zero.
+ * every block committed before the journey has credited its fees.
  */
 export const recordOperatorL2FeeBaseline = async (
   journey: Journey,
 ): Promise<void> => {
   if (journey.journal.get<string>(BASELINE_KEY) !== undefined) return;
-  if (journey.transfers().length > 0) {
-    journey.journal.set(BASELINE_KEY, "0");
-    return;
-  }
   await journey.until(
     "the node to drain before the operator fee baseline",
     journey.deadlines.drainMs,

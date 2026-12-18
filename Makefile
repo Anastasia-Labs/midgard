@@ -11,12 +11,16 @@ FILE ?=
 SEL ?=
 BASE ?=
 RUN_DIR ?=
+FAMILIES ?=
+FURTHER_NODES ?=
+NODE ?=
 
 .PHONY: help doctor setup hooks shell pg-start pg-stop pg-status \
         build build-ts build-contracts build-native clean clean-all \
         test test-unit test-pkg test-emulator test-aiken test-tx-prep test-devnet \
         lint lint-fix fmt fmt-check typecheck check check-diff check-module-size \
-        devnet-up devnet-down devnet-status \
+        devnet-run-dir devnet-up devnet-down devnet-status devnet-join-node \
+        devnet-journey devnet-fault-journey \
         spec spec-clean validation-one-step-cross-language refresh-graphify-graph
 
 help:
@@ -59,9 +63,12 @@ help:
 	@echo "  make check-diff [BASE=<ref>]  Run diff-selected preflight checks"
 	@echo ""
 	@echo "Local Devnet Stack:"
-	@echo "  make devnet-up [RUN_DIR=<path>]      Start local isolated Cardano + Midgard devnet stack"
-	@echo "  make devnet-status [RUN_DIR=<path>]  Show status of local devnet stack"
-	@echo "  make devnet-down [RUN_DIR=<path>]    Stop local devnet stack"
+	@echo "  make devnet-up RUN_DIR=<path> [FURTHER_NODES=<n>]  Start local isolated Cardano + Midgard devnet stack"
+	@echo "  make devnet-status RUN_DIR=<path>    Show status of local devnet stack"
+	@echo "  make devnet-join-node RUN_DIR=<path> NODE=<k>  Start a further operator's node and register its operator"
+	@echo "  make devnet-journey RUN_DIR=<path>   Run deposits, L2 transfers and withdrawals to payout"
+	@echo "  make devnet-fault-journey RUN_DIR=<path> [FAMILIES=<list>]  Commit a fault and check the watcher removes it (needs FURTHER_NODES=1 and node 2 joined)"
+	@echo "  make devnet-down RUN_DIR=<path>      Stop local devnet stack"
 	@echo ""
 	@echo "Specification & Cross-Language Verification:"
 	@echo "  make spec                              Build technical-spec/midgard.pdf via Nix"
@@ -191,15 +198,30 @@ check-diff:
 
 # --- Local Devnet Stack ------------------------------------------------------
 
-devnet-up:
+DEVNET_STACK := node demo/midgard-node-tools/dist/devnet-stack.js
+
+devnet-run-dir:
+	@test -n "$(RUN_DIR)" || { echo "RUN_DIR=<absolute run directory> is required" >&2; exit 2; }
+
+devnet-up: devnet-run-dir
 	$(PNPM) --dir demo --filter midgard-node-tools run build
-	node demo/midgard-node-tools/dist/devnet-stack.js up $(if $(RUN_DIR),--run-dir "$(RUN_DIR)",)
+	$(DEVNET_STACK) up --run-dir "$(RUN_DIR)" $(if $(FURTHER_NODES),--further-nodes $(FURTHER_NODES),)
 
-devnet-status:
-	node demo/midgard-node-tools/dist/devnet-stack.js status $(if $(RUN_DIR),--run-dir "$(RUN_DIR)",)
+devnet-status: devnet-run-dir
+	$(DEVNET_STACK) status --run-dir "$(RUN_DIR)"
 
-devnet-down:
-	node demo/midgard-node-tools/dist/devnet-stack.js down $(if $(RUN_DIR),--run-dir "$(RUN_DIR)",)
+devnet-down: devnet-run-dir
+	$(DEVNET_STACK) down --run-dir "$(RUN_DIR)"
+
+devnet-join-node: devnet-run-dir
+	@test -n "$(NODE)" || { echo "NODE=<node number> is required" >&2; exit 2; }
+	$(DEVNET_STACK) join-node --run-dir "$(RUN_DIR)" --node $(NODE)
+
+devnet-journey: devnet-run-dir
+	$(DEVNET_STACK) journey --run-dir "$(RUN_DIR)"
+
+devnet-fault-journey: devnet-run-dir
+	$(DEVNET_STACK) fault-journey --run-dir "$(RUN_DIR)" $(if $(FAMILIES),--families "$(FAMILIES)",)
 
 # --- Specification & Cross-Language Verification -----------------------------
 

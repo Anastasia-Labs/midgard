@@ -8,6 +8,7 @@ import {
 } from "./dist-freshness.js";
 import { readJsonIfPresent } from "./durable.js";
 import { requireSuccess } from "./exec.js";
+import { registerFaultJourney } from "./fault-journey-cli.js";
 import {
   ensureFurtherNodeDatabase,
   furtherNode,
@@ -167,7 +168,6 @@ export const joinNodeWith = async (
   ports: JoinNodePorts,
   options: JoinNodeOptions,
 ) => {
-  requireJoinOptions(options);
   if (options.rejoin) {
     await ports.stop();
     await ports.register("kupmios");
@@ -224,12 +224,13 @@ const stackNodePorts = (
     name: spec.name,
     stop: () => hold.hold(SUPERVISOR_STOP_MS),
     start: () => {
+      // Released first: `up` then starts the node with the rest.
+      hold.release();
       const supervisor = runningSupervisor(stack);
       if (supervisor === undefined)
         throw new Error(
           `${stack.runDir} runs no supervisor; start the run with up`,
         );
-      hold.release();
       return Promise.resolve(supervisor);
     },
     waitReady: async (supervisor) => {
@@ -262,6 +263,8 @@ const furtherNodeJoinPorts = (
     },
     start: async () => {
       await ensureFurtherNodeDatabase(stack, context.run, node);
+      // A node that stopped itself is held by the supervisor that ran it.
+      releaseService(supervisorPaths({ layout: own.layout }).pidDir, spec.name);
       return ensureSupervisor({
         running: () => runningSupervisor(own.layout),
         runs: () =>
@@ -300,11 +303,34 @@ const joinNode = async (
   );
 };
 
-export const registerJoinNode = (
+/**
+ * The nodes of a run as a fault journey leaves them: whether one is held
+ * (its convicted operator's node stopped itself) and how it rejoins.
+ */
+const faultJourneyNodes = (running: RunningContext) => (stack: Layout) => ({
+  held: (node: number) =>
+    node === 1
+      ? stackNodeHold(stack).held()
+      : serviceHeld(
+          supervisorPaths({ layout: furtherNodeLayout(stack, node) }).pidDir,
+          `node-${node}`,
+        ),
+  rejoin: (node: number) =>
+    joinNode(running, stack, {
+      node: String(node),
+      readyTimeout: "1200",
+      register: true,
+      wait: true,
+      rejoin: true,
+    }),
+});
+
+/** `join-node`, and `fault-journey`, which rejoins a node through it. */
+export const registerNodeCommands = (
   program: Command,
   layoutFor: (runDir: string) => Layout,
   running: RunningContext,
-) =>
+) => {
   program
     .command("join-node")
     .description(
@@ -340,3 +366,5 @@ export const registerJoinNode = (
         rejoin: boolean;
       }) => joinNode(running, layoutFor(options.runDir), options),
     );
+  registerFaultJourney(program, layoutFor, faultJourneyNodes(running));
+};
