@@ -61,10 +61,9 @@ mutually consistent.
   or remotely reachable environment.
 
 <Callout type="warn" title="Do not split-brain the state stores">
-  Never combine a fresh local database with previously deployed on-chain
-  protocol state. If local DBs or durable node state are wiped, the on-chain
-  contracts must be redeployed from a clean genesis/deployment flow first. See
-  the [state-reset rules](/docs/operators/node/compatibility-rules).
+  Keep the PostgreSQL database and the MPF directory together: wipe both or
+  neither. A node that has lost both rejoins from a peer's ledger. See the
+  [state-reset rules](/docs/operators/node/compatibility-rules).
 </Callout>
 
 ## Component diagram

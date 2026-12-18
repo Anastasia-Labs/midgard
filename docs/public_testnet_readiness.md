@@ -122,7 +122,7 @@ Every contract item merges before the validator freeze.
 | Evict normal transactions that cannot be committed                                      | Done   | Merge `830fd20cb`                                                                                                                                                                                                                                                                                        |
 | Deposit datum decoding in the L1 follower                                               | Done   | `3c6af325f`, merged in `3654a21a5`                                                                                                                                                                                                                                                                       |
 | Withdrawal payability and settlement retries                                            | Done   | Merges `a97f50266`, `3654a21a5`: the prover sizes the payout from the committed bytes (`1c93ed3e8`), and a failing status read backs off (`64bd913cc`)                                                                                                                                                   |
-| DA payloads carry no UTxO set                                                           | Done   | Payload and producers (`bb888bb2a`); fault-proof ledgers by replay (`f49a882cc`); shared node and watcher replay and the watcher's replayed ledger (`5190e0235`); stack replayed-ledger journeys in node CI (`f15f327b6`); 15-day retention with confirmed ledger bootstrap                            |
+| DA payloads carry no UTxO set                                                           | Done   | Payload and producers (`bb888bb2a`); fault-proof ledgers by replay (`f49a882cc`); shared node and watcher replay and the watcher's replayed ledger (`5190e0235`); stack replayed-ledger journeys in node CI (`f15f327b6`); 15-day retention with confirmed ledger bootstrap                              |
 | Unattended-liveness musts                                                               | Done   | Merges `66cb1b6dc`, `aa18a9264`. The final unattended run is a release drill                                                                                                                                                                                                                             |
 | The operator watchdog holds takeovers while the queue is progressing or cannot progress | Done   | `ff9dde981`, merged in `3654a21a5`                                                                                                                                                                                                                                                                       |
 | L1 reads for deployment, operator and user commands                                     | Done   | Deployment commands read their own outputs and the wallet straight from the Cardano node (`3fe2bcc97`); operator commands read the running node's index (`4fe49bfb7`); deposits and withdrawals go through `midgard-user` (`8242971b4`)                                                                  |
@@ -202,8 +202,9 @@ Every contract item merges before the validator freeze.
   root check against committed Postgres state), L1 follower (origin and
   one-shot spend), DA committee Postgres (`committee_deployment`), and
   watcher journals and replayed ledger (`watcher_journal_schema` and
-  policy-id-scoped SQLite store). Wiping local state requires a fresh on-chain
-  deployment.
+  policy-id-scoped SQLite store). A sequencer or `mg-node` may wipe all of its
+  stores and rejoin from a peer's ledger; with no peer serving it, a wipe
+  requires a fresh on-chain deployment.
 - **Fee and collateral.** Open. Audit fee and collateral selection across
   protocol transactions: pure-ADA inputs owned by the intended wallet, above
   configured minimums, never protocol or reference-script UTxOs. Fix only what
@@ -285,7 +286,9 @@ boundaries, the unattended run, history readiness or a seven-day payout.
   on the rehearsal.
 - **Drills.** Restart Cardano; lose public retained-DA retrieval; stop every
   operator for at least one hour, then let them catch up. Readiness is
-  held and then recovers, with no manual commit, merge or store reset. Fault
+  held and then recovers, with no manual commit, merge or store reset. Wipe
+  all of operator-2's stores while it holds unmerged blocks of its own, and
+  let it rejoin from operator-1's ledger and commit again. Fault
   drills run on a subset of families, then all, with operator-2 faulty. Record
   every actor's durable state and pending signed attempts across recovery. No
   role reads Kupo or Ogmios, so there are no Kupo or Ogmios drills.

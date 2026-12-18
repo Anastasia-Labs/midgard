@@ -89,7 +89,8 @@ by `docs/agents/state-reset.md`. [review]
   `preprod-rehearsal` or `preprod-public` run also needs the `public` section.
   [runtime: loadStackConfig]
 - Never wipe local durable state, the run directory or service volumes under a
-  deployment. [review]
+  deployment to get past a failure. `docs/agents/state-reset.md` names the one
+  supported wipe. [review]
 - Do not delete `demo/mg-sequencer/cardano/db` or `cardano/kupo`; they are the
   local Preprod provider state, not a deployment reset target. [review]
 - Never pass `--fresh-redeploy` to the node yourself unless

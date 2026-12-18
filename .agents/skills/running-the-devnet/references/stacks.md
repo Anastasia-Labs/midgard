@@ -99,8 +99,8 @@ crashed container stays down and keeps its log.
   shell, and add `compose.host-paths.json` when the run has one
   [script: `up.sh`, `down.sh`].
 - To discard a run, `down.sh` it and remove the run directory as a whole.
-  Removing only `postgres/`, `kupo/` or `cardano/` would pair new local state
-  with old chain state, which
+  Removing only `postgres/`, `kupo/` or `cardano/` leaves the run with part
+  of its state, which
   [state-reset](../../../../docs/agents/state-reset.md) forbids. `[review]`
 
 ## Watcher-journey devnet

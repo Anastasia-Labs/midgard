@@ -53,9 +53,9 @@ persistent Cardano state. Each has its own reference in the
 
 <Cards>
   <Card
-    title="No local wipe without on-chain redeploy"
+    title="Wipe all of a node's stores or none"
     href="/docs/operators/node/compatibility-rules"
-    description="Never reset local durable state without a full, explicit on-chain redeploy. A clean DB over live on-chain state creates unauditable split-brain."
+    description="A sequencer or mg-node may wipe its whole store and rejoin from a peer's ledger. A partial wipe leaves stores that disagree, and with no peer to rejoin from only a fresh on-chain deployment recovers."
   />
   <Card
     title="Always local UPLC evaluation"

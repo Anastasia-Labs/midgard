@@ -318,9 +318,10 @@ docker compose -f docker-compose.yaml -f docker-compose.kupmios.yaml stop midgar
 docker compose -f docker-compose.yaml -f docker-compose.kupmios.yaml up -d --build
 ```
 
-Only wipe Docker volumes or local MPF/PostgreSQL state as part of a full clean
-protocol redeploy. Do not combine a fresh local database with previously
-deployed on-chain protocol state.
+Wipe Docker volumes or local MPF/PostgreSQL state only as all of this node's
+stores together, to rejoin from a snapshot peer, or as part of a full clean
+protocol redeploy. Read the
+[state reset rules](../../docs/agents/state-reset.md) before either.
 
 ### Without Docker (No Monitoring)
 

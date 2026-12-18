@@ -4,9 +4,8 @@ description: "The node's PostgreSQL views, native Merkle Patricia Forestry store
 ---
 
 <Callout type="error" title="Read the state-reset rules first">
-  Local database state and on-chain protocol state are one system. Wiping the
-  database under a live deployment produces an unauditable split-brain. See
-  [Compatibility &amp; State-Reset
+  A node's stores are wiped together or not at all, and only while another node
+  of the deployment can serve the ledger. See [Compatibility &amp; State-Reset
   Rules](/docs/operators/node/compatibility-rules) before deleting a volume or a
   database.
 </Callout>

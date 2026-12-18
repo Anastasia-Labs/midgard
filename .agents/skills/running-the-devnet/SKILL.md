@@ -61,10 +61,11 @@ probe.
    `demo/mg-sequencer/scripts/operator-compose.sh`, which gives it its own
    project, container names and host ports; bare `docker compose` there takes
    the main checkout's. [review]
-4. **Wiping local state means a full on-chain redeploy.** Never delete a
+4. **A partial wipe means a full on-chain redeploy.** Never delete a
    Postgres volume, `db/`, or part of a run directory while keeping the chain
-   state it belongs to. Follow [state-reset](../../../docs/agents/state-reset.md);
-   nothing blocks `docker compose down -v`. [review]
+   state it belongs to. Read [state-reset](../../../docs/agents/state-reset.md)
+   before deleting any store: it names the one wipe a deployment survives.
+   Nothing blocks `docker compose down -v`. [review]
 
 ## Stale or not: relaunch versus redeploy
 

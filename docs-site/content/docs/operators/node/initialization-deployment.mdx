@@ -12,9 +12,10 @@ identity that every operator and watcher must agree on. This page covers that fl
   schema](/docs/operators/node/database) when it starts. Once `init` has
   succeeded, the deployment exists on chain. The command recognizes a complete
   existing deployment rather than creating another one; it can also reconcile
-  PHAS registration. Prefer attach/resume for ongoing operation. Never pair a
-  wiped local database with an existing on-chain deployment. See [Compatibility
-  &amp; State-Reset Rules](/docs/operators/node/compatibility-rules).
+  PHAS registration. Prefer attach/resume for ongoing operation. A node with
+  empty stores joins an existing deployment from a peer's ledger; with no peer
+  to serve it, only a fresh deployment recovers. See [Compatibility &amp;
+  State-Reset Rules](/docs/operators/node/compatibility-rules).
 </Callout>
 
 ## Prerequisites
