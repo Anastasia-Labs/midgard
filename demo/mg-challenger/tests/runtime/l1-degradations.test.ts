@@ -237,20 +237,31 @@ describe("L1 degradations in operations observability", () => {
     });
   });
 
-  it("names no empty prover wallet while its coins cannot be read", async () => {
+  it("names no empty prover wallet before its coins are read, and keeps a known-empty one through a failed read", async () => {
+    let coins: () => Promise<number> = async () => {
+      throw new Error("the follower has no view yet");
+    };
     const w = watcher(
       { readiness: [], degradations: [] },
       [],
       () => [],
       [],
-      async () => {
-        throw new Error("the follower has no view yet");
-      },
+      () => coins(),
     );
     await w.l1.refresh();
     expect(w.api.status()).toMatchObject({
       readiness: "ready",
       readinessReasons: [],
+    });
+    coins = async () => 0;
+    await w.l1.refresh();
+    coins = async () => {
+      throw new Error("the store read failed");
+    };
+    await w.l1.refresh();
+    expect(w.api.status()).toMatchObject({
+      readiness: "not_ready",
+      readinessReasons: [PROVER_WALLET_EMPTY],
     });
   });
 });

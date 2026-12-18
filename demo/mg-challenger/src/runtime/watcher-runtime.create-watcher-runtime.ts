@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 
 import { closeBlockReplayWorkerPool } from "@al-ft/midgard-fault-proofs/block-replay";
+import { isPlainFundingOutput } from "@al-ft/midgard-fault-proofs/funding/plain-funding-output";
 import { proofMaterialsAddressOfFundingAddress } from "@al-ft/midgard-fault-proofs/funding/proof-materials-address";
 import type { WatcherFollowerRuntime } from "@al-ft/midgard-replica/l1-follower";
 import type { WatcherUserEvents } from "@al-ft/midgard-replica/l1-follower";
@@ -312,9 +313,7 @@ export const startWatcherRuntime = async (
         address: proverWalletAddress,
         coins: async () =>
           (await provider.getUtxos(proverWalletAddress)).filter(
-            ({ assets, scriptRef }) =>
-              scriptRef == null &&
-              Object.keys(assets).every((unit) => unit === "lovelace"),
+            isPlainFundingOutput,
           ).length,
       },
     });

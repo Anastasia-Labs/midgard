@@ -138,7 +138,10 @@ const complete = async (confirmationDepth: number, rounds: number) => {
 // Depth > k is final, for the completion check and the
 // marker alike: one verified at exactly k is not yet applicable.
 describe("fault-proof supervisor completion finality", () => {
-  it("keeps a completion verified at exactly k open and verifies it again", async () => {
+  // The header is out of the queue and its removal is on the chain: only
+  // finality is awaited, which can take far longer than the header's
+  // maturity. Its deadline no longer counts against readiness.
+  it("keeps a completion verified at exactly k open, verifies it again and stops counting its deadline", async () => {
     const outcome = await complete(K, 2);
     expect(outcome.states).toEqual([
       [{ state: "open", depth: null }],
@@ -147,17 +150,9 @@ describe("fault-proof supervisor completion finality", () => {
     expect(outcome.verifyCompleted).toHaveBeenCalledTimes(2);
     expect(outcome.released).toEqual([]);
     expect(outcome.status.phase).toBe("accepting");
-  }, 60_000);
-
-  // The header is out of the queue and its removal is on the chain: only
-  // finality is awaited, which can take far longer than the header's
-  // maturity. Its deadline no longer counts against readiness.
-  it("stops counting a header's deadline once its removal landed, before it is final", async () => {
-    const { status, states } = await complete(K, 1);
-    expect(states).toEqual([[{ state: "open", depth: null }]]);
-    expect(status.earliestDeadlineJob).toBeNull();
-    expect(status.remainingSafeStartMs).toBeNull();
-    expect(status.deadlineHealth).toBe("safe");
+    expect(outcome.status.earliestDeadlineJob).toBeNull();
+    expect(outcome.status.remainingSafeStartMs).toBeNull();
+    expect(outcome.status.deadlineHealth).toBe("safe");
   }, 60_000);
 
   it("marks a completion verified at k + 1 and releases its history", async () => {

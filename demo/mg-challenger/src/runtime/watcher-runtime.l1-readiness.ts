@@ -25,8 +25,8 @@ export const PROVER_WALLET_EMPTY = "prover_wallet_empty";
  * cache that `refresh` renews (on every follower change, after every
  * decision pass, and on a timer); the driver's are read live. The prover
  * wallet's coins are counted from the follower's view on the same refresh;
- * a count that cannot be read yet names nothing, as the follower's own
- * reasons say why. The
+ * a count that cannot be read keeps the last one read, and before any is
+ * read names nothing, as the follower's own reasons say why. The
  * follower's degradations (status and metrics only, never readiness) are
  * cached alongside, followed by why the proof-materials sweep is closed,
  * read live.
@@ -64,9 +64,7 @@ export const createWatcherL1Readiness = (
         (coins) => {
           proverWalletEmpty = coins === 0;
         },
-        () => {
-          proverWalletEmpty = false;
-        },
+        () => undefined,
       ),
     ])
       .then(([reasons]) => reasons)
