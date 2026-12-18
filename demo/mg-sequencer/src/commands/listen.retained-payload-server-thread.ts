@@ -136,7 +136,10 @@ export const retainedPayloadServerThread = (
           Effect.zipRight(
             server.close === undefined
               ? Effect.void
-              : Effect.promise(() => server.close!()).pipe(
+              : Effect.tryPromise({
+                  try: () => server.close!(),
+                  catch: (error) => error,
+                }).pipe(
                   Effect.catchAll((error) =>
                     Effect.logWarning(
                       `DA libp2p retained-payload server stop failed: ${formatUnknownError(error)}`,
@@ -145,16 +148,19 @@ export const retainedPayloadServerThread = (
                 ),
           ),
         );
-        return restore(
-          log.pipe(
-            Effect.zipRight(
-              options.onStarted !== undefined
-                ? options.onStarted(server)
-                : Effect.void,
-            ),
-            Effect.zipRight(Effect.never),
+        // A node stopped while the server bound skips the start hook. Once
+        // begun, the hook is not interrupted, so it must end on its own:
+        // what it starts is in place for `onStopped` to close.
+        return log.pipe(
+          Effect.zipRight(Effect.allowInterrupt),
+          Effect.zipRight(
+            options.onStarted !== undefined
+              ? options.onStarted(server)
+              : Effect.void,
           ),
-        ).pipe(Effect.ensuring(stopAll));
+          Effect.zipRight(restore(Effect.never)),
+          Effect.ensuring(stopAll),
+        );
       }),
     ),
   );

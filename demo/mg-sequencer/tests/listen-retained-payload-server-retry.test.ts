@@ -1,4 +1,4 @@
-import { Effect, Fiber } from "effect";
+import { Cause, Effect, Exit, Fiber, Logger } from "effect";
 import { describe, expect, it, vi } from "vitest";
 
 import {
@@ -95,6 +95,90 @@ describe("retained-payload server start retries", () => {
     await stopped;
     expect(close).toHaveBeenCalledTimes(1);
     expect(started).not.toHaveBeenCalled();
+  });
+
+  const serving = (close: () => Promise<undefined>) => async () => ({
+    configured: true as const,
+    deploymentFingerprint: "ab".repeat(28),
+    localPeerId: "peer",
+    listenMultiaddrs: ["/ip4/0.0.0.0/tcp/4001"],
+    announceMultiaddrs: [],
+    close,
+  });
+
+  it("finishes a start hook the node stopped mid-way and closes what it started", async () => {
+    const close = vi.fn(async () => undefined);
+    const closeStarted = vi.fn(async () => undefined);
+    const stopped = vi.fn();
+    let started: { close: typeof closeStarted } | undefined;
+    let finishHook = () => {};
+    const hookCalled = vi.fn();
+    const fiber = Effect.runFork(
+      retainedPayloadServerThread(
+        { readBlob: async () => undefined, retrieveByHeaderHash: retrieve },
+        {
+          start: serving(close),
+          onStarted: () =>
+            Effect.gen(function* () {
+              hookCalled();
+              // As the soft feed's relay node is: started, then handed over.
+              started = yield* Effect.promise(
+                () =>
+                  new Promise<{ close: typeof closeStarted }>((resolve) => {
+                    finishHook = () => resolve({ close: closeStarted });
+                  }),
+              );
+            }),
+          onStopped: () =>
+            Effect.gen(function* () {
+              stopped();
+              if (started !== undefined)
+                yield* Effect.promise(() => started!.close());
+            }),
+        },
+      ),
+    );
+    await vi.waitFor(() => expect(hookCalled).toHaveBeenCalledTimes(1));
+    // The node stops while the hook waits for what it is starting.
+    const interrupted = Effect.runPromise(Fiber.interrupt(fiber));
+    finishHook();
+    await interrupted;
+    expect(stopped).toHaveBeenCalledTimes(1);
+    expect(closeStarted).toHaveBeenCalledTimes(1);
+    expect(close).toHaveBeenCalledTimes(1);
+  });
+
+  it("logs a server close that fails and still stops as interrupted", async () => {
+    const warnings: string[] = [];
+    const fiber = Effect.runFork(
+      retainedPayloadServerThread(
+        { readBlob: async () => undefined, retrieveByHeaderHash: retrieve },
+        {
+          start: serving(async () => {
+            throw new Error("listener already closed");
+          }),
+        },
+      ).pipe(
+        Effect.provide(
+          Logger.replace(
+            Logger.defaultLogger,
+            Logger.make(({ logLevel, message }) => {
+              if (logLevel._tag === "Warning") warnings.push(String(message));
+            }),
+          ),
+        ),
+      ),
+    );
+    await vi.waitFor(() =>
+      expect(retainedPayloadServerStatus().state).toBe("serving"),
+    );
+    const exit = await Effect.runPromise(Fiber.interrupt(fiber));
+    expect(Exit.isFailure(exit) && Cause.isInterruptedOnly(exit.cause)).toBe(
+      true,
+    );
+    expect(warnings).toEqual([
+      "DA libp2p retained-payload server stop failed: Error: listener already closed",
+    ]);
   });
 
   it("stops at once while it waits to retry a failed start", async () => {

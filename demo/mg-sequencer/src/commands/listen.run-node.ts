@@ -427,8 +427,15 @@ export const runNode = (
                           undefined,
                         );
                         if (publisher !== undefined) {
-                          yield* Effect.promise(() => publisher.close()).pipe(
-                            Effect.catchAll(() => Effect.void),
+                          yield* Effect.tryPromise({
+                            try: () => publisher.close(),
+                            catch: (error) => error,
+                          }).pipe(
+                            Effect.catchAll((error) =>
+                              Effect.logWarning(
+                                `Soft-feed publisher stop failed: ${errorMessage(error)}`,
+                              ),
+                            ),
                           );
                         }
                       }),
