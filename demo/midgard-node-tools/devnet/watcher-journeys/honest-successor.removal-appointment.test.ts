@@ -25,17 +25,21 @@ afterEach(closeServers);
 /**
  * A drill whose fault (committed at slot 10) the watcher removed at slot 11,
  * inside operator-2's shift (slots 9 to 14), with our node holding it until
- * then. `appointment` is what the removal did to the scheduler.
+ * then unless `held` is false. `appointment` is what the removal did to the
+ * scheduler.
  */
 const removedInShift = async (
   appointment: (drill: Awaited<ReturnType<typeof stackDrill>>) => void,
   successorSlot = 13,
+  held = true,
 ) => {
   const drill = await stackDrill();
   const port = drill.port(undefined, { removalAppointsOurOperator: true });
   await port.afterFaultLanded();
-  drill.node.readyz = faultHold(drill.fault.headerHash);
-  await drill.observedHold();
+  if (held) {
+    drill.node.readyz = faultHold(drill.fault.headerHash);
+    await drill.observedHold();
+  }
   drill.appoints(honestOperator, 1);
   drill.appoints(operator2, 9);
   drill.removed(11);
@@ -46,15 +50,16 @@ const removedInShift = async (
   return { drill, port, ours };
 };
 
+/** The removal's upper validity bound, slot 13, starts our shift. */
+const appointsOurOperator = (drill: Awaited<ReturnType<typeof stackDrill>>) =>
+  drill.appoints(honestOperator, 13, {
+    slot: 11,
+    txHash: drill.correction.removalTxHash,
+  });
+
 describe("a fault removed while its operator is scheduled", () => {
   it("passes when the removal itself appoints our operator and our node commits under that appointment, before operator-2's shift would have ended", async () => {
-    const { drill, port, ours } = await removedInShift((drill) =>
-      // The removal's upper validity bound, slot 13, starts our shift.
-      drill.appoints(honestOperator, 13, {
-        slot: 11,
-        txHash: drill.correction.removalTxHash,
-      }),
-    );
+    const { drill, port, ours } = await removedInShift(appointsOurOperator);
     const appointed = {
       successorStage: "appointed-by-fault-removal",
       successorStageEvidence: {
@@ -75,6 +80,20 @@ describe("a fault removed while its operator is scheduled", () => {
     expect(
       JSON.parse(await readFile(join(drill.directory, "refusal.json"), "utf8")),
     ).toMatchObject({ successor: ours.headerHash, stage: appointed });
+  });
+
+  // The watcher can remove a fault before our node, which has no turn in
+  // operator-2's shift, reports that it holds it.
+  it("passes a fault the watcher removed before our node reported its hold", async () => {
+    const { drill, port, ours } = await removedInShift(
+      appointsOurOperator,
+      13,
+      false,
+    );
+    await expect(port.commit(drill.correction)).resolves.toMatchObject({
+      successor: { headerHash: ours.headerHash },
+      stage: { successorStage: "appointed-by-fault-removal" },
+    });
   });
 
   it("fails when the removal left the scheduler alone and our operator was appointed by a later refresh", async () => {

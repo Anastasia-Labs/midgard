@@ -161,7 +161,8 @@ const faultRemovedBeforeOurShift = (
  *
  * With `removalAppointsOurOperator` the drill committed the fault for the
  * removal to land in operator-2's shift, and the family fails unless that
- * removal handed the queue to our operator (`appointedByFaultRemoval`).
+ * removal handed the queue to our operator (`appointedByFaultRemoval`). Our
+ * node's hold is then recorded when seen, not required.
  */
 export const stackSuccessorPort = (
   input: Readonly<{
@@ -246,10 +247,12 @@ export const stackSuccessorPort = (
       const intent = await savedIntent();
       if (intent === undefined)
         throw new Error("The drill's successor transfer was never submitted");
-      // Observable 1: the hold was on the fault while it was the tail.
+      // Observable 1: the hold was on the fault while it was the tail. A
+      // removal inside operator-2's shift can land before our node, which
+      // has no turn in that shift, reports the hold.
       const observations = await holdWatch.observations(faultHeaderHash);
       const firstHeld = observations.find(({ hold }) => hold?.state === "held");
-      if (firstHeld === undefined)
+      if (firstHeld === undefined && input.removalAppointsOurOperator !== true)
         throw new Error(
           `Our node never reported ${LANDED_BLOCK_INVALID} for the fault ${input.fault.headerHash} while it was the tail. Its refusal was not observed.`,
         );
@@ -333,7 +336,9 @@ export const stackSuccessorPort = (
             shiftDurationMs: input.shiftDurationMs,
             slotToUnixTime: input.slotToUnixTime,
             untilSlot: onL1!.createdAtSlot,
-            heldFromMs: Date.parse(firstHeld.observedAt),
+            ...(firstHeld === undefined
+              ? {}
+              : { heldFromMs: Date.parse(firstHeld.observedAt) }),
           },
           fetchImpl,
         )),
@@ -384,7 +389,7 @@ export const stackSuccessorPort = (
       await writeJourneyArtifact(refusalPath, {
         fault: input.fault.headerHash,
         holdObservations: observations.length,
-        holdBinding: firstHeld.hold?.binding,
+        holdBinding: firstHeld?.hold?.binding,
         linkage,
         faultTail,
         transfer: intent.txId,

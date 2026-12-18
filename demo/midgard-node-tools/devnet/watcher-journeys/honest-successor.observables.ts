@@ -323,7 +323,7 @@ export const readOperatorShiftsOnFault = async (
     shiftDurationMs: number;
     slotToUnixTime(slot: number): number;
     untilSlot: number;
-    heldFromMs: number;
+    heldFromMs?: number;
   }>,
   fetchImpl: typeof fetch = fetch,
 ): Promise<{
@@ -376,7 +376,7 @@ export const readOperatorShiftsOnFault = async (
     );
   const removed = faultRemovalOf(outputs, input.removalTxHash);
   const faultCommittedMs = input.slotToUnixTime(fault.createdAtSlot);
-  const fromMs = Math.max(faultCommittedMs, input.heldFromMs);
+  const fromMs = Math.max(faultCommittedMs, input.heldFromMs ?? 0);
   // Without the watcher's removal on L1, the fault was the tail until no
   // output of it was left unspent, whichever transactions spent them.
   const leftQueueAtSlot = outputs.every(
