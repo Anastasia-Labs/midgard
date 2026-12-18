@@ -138,6 +138,13 @@ it stops `l1_follower_transient_exhausted`, and the process logs
 non-zero. A Cardano node outage has no bound: `/readyz` names it while it
 lasts.
 
+One tick still in flight after the L1 view deadline (`L1_VIEW_FATAL_MS`)
+fails `/healthz` with `committee_tick_hung`. At the next poll interval
+(`DA_COMMITTEE_POLL_INTERVAL_MS`) the process logs `committee_member_fault` (source `tick`), stops without waiting for
+that tick and exits non-zero, so its restart policy starts a new one. A
+process whose event loop is blocked cannot run that check; only an outside
+monitor catches that.
+
 Process death releases the session lock automatically. A restart recovers
 pending files against the committed block references. A repeated manifest
 can reuse the member's stored attestation.

@@ -127,6 +127,8 @@ export type RuntimeChainOptions = Readonly<{
   responder?: RuntimeL1["responder"];
   /** The tick's monotonic clock (default the process's). */
   now?: () => number;
+  /** How often the tick's interval comes round (default one hour). */
+  pollIntervalMs?: number;
   /** The database (default a fresh one). */
   database?: PostgresTestDatabase;
   /** The block store (default one that counts). */
@@ -231,7 +233,7 @@ export const startRuntimeChain = async (
         hubOraclePolicyId: COMMITMENT.deploymentIdentity,
         daParams: CONFIGURED_DA_PARAMS,
         retentionDays: options.retentionDays ?? 15,
-        pollIntervalMs: POLL_INTERVAL_MS,
+        pollIntervalMs: options.pollIntervalMs ?? POLL_INTERVAL_MS,
         l1ViewFatalMs: 600_000,
       },
       signer,

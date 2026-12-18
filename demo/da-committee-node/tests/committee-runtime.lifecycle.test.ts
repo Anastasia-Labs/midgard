@@ -1,11 +1,12 @@
 import { ledgerEd25519SignatureReady } from "@al-ft/midgard-core";
 import type { NativeChildRpc } from "@al-ft/midgard-mpf-native";
-import { beforeAll, describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it, onTestFinished } from "vitest";
 
 import { COMMITTEE_MEMBER_FAULT } from "../src/runtime/committee-runtime.js";
 import { nodeOf, randomLandingBlock } from "./helpers/backfill-members.js";
 import {
   CountingHeldBlocks,
+  Gate,
   type TestBuilder,
 } from "./helpers/committee-members.js";
 import {
@@ -106,6 +107,42 @@ describe("the committee runtime on a fault", () => {
           error: "held blocks unreachable",
         }),
       ]);
+      await openTestCommitteeStore(database);
+      await node.runtime.stop();
+      expect(node.exits).toEqual([1]);
+    },
+    TIMEOUT_MS,
+  );
+
+  it(
+    "stops and exits non-zero once when a tick stays in flight past the L1 view deadline",
+    async () => {
+      const pool = new Gate();
+      onTestFinished(() => pool.open());
+      let now = 0;
+      const { node, database } = await startOn({
+        readBondPool: async () => {
+          await pool.pass();
+          return BACKED_POOL;
+        },
+        now: () => now,
+        pollIntervalMs: 20,
+      });
+      // The tick in flight never ends: its bond pool read never answers.
+      await node.runtime.runTick();
+      pool.shut();
+      void node.runtime.runTick();
+      now += 600_001;
+
+      await until(() => node.exits.length > 0);
+      expect(node.exits).toEqual([1]);
+      expect(faultLines(node)).toEqual([
+        expect.objectContaining({
+          source: "tick",
+          error: expect.stringMatching(/600001 ms/),
+        }),
+      ]);
+      // The shutdown did not wait for the hung tick: the lock is free.
       await openTestCommitteeStore(database);
       await node.runtime.stop();
       expect(node.exits).toEqual([1]);

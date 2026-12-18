@@ -207,8 +207,8 @@ type Opened<S> = {
  *
  * Each follower status goes to the manifest window, the member's prune
  * boundary, the tick and the DA parameters check, in that order. A fault of
- * the member, or a throw from backfill, stops the runtime and exits the
- * process non-zero, once.
+ * the member, a throw from backfill, or a tick in flight past the L1 view
+ * deadline stops the runtime and exits the process non-zero, once.
  */
 export const startCommitteeRuntime = async <S extends RuntimeStore>(
   parts: CommitteeRuntimeParts<S>,
@@ -339,6 +339,16 @@ export const startCommitteeRuntime = async <S extends RuntimeStore>(
         void opened.responseLoop?.nudge();
       },
       onBackfillFault: (error) => onFault("backfill", error),
+      hungAfterMs: config.l1ViewFatalMs,
+      // Nothing in the process ends a tick that never returns, so the
+      // process exits and whatever supervises it starts a new one.
+      onHung: (inFlightMs) =>
+        onFault(
+          "tick",
+          new Error(
+            `a tick has been in flight ${Math.round(inFlightMs).toString()} ms, past the ${config.l1ViewFatalMs.toString()} ms L1 view deadline`,
+          ),
+        ),
       onLandingFailure: (error) => {
         log({ event: "committee_landing_step_failed", error: error.message });
       },
@@ -434,7 +444,8 @@ export const startCommitteeRuntime = async <S extends RuntimeStore>(
         const numbers = memberHealthJson(memberHealth(landing, member));
         const inFlightMs = tick.inFlightMs();
         // A tick in flight past the L1-view deadline cannot recover in the
-        // process: the supervisor's restart is the repair.
+        // process: the tick's next interval exits it (`onHung`), and this
+        // names the reason until then.
         return inFlightMs !== undefined && inFlightMs > config.l1ViewFatalMs
           ? {
               ok: false,

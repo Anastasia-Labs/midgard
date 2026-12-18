@@ -79,7 +79,8 @@ export type CommitteeConfig = {
   /**
    * Longest time the committee may run without a fresh authenticated L1 view
    * before `/readyz` names `l1_view_unavailable`; a single tick in flight
-   * longer than it fails `/healthz` (`committee_tick_hung`).
+   * longer than it fails `/healthz` (`committee_tick_hung`) and, at the next
+   * poll interval, exits the process non-zero.
    */
   readonly l1ViewFatalMs: number;
 };
