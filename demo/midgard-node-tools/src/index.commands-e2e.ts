@@ -155,7 +155,10 @@ export const registerE2eCommands = (program: Command): void => {
       }) => {
         try {
           const [major] = process.versions.node.split(".").map(Number);
-          if (major! < 24) throw new Error("Node 24 or newer is required");
+          if (major !== 24)
+            throw new Error(
+              `Node ${process.versions.node} is not supported; run e2e-stack with Node 24 (demo/.nvmrc)`,
+            );
           const { runStackController } = await import(
             "./full-stack/controller.js"
           );

@@ -112,7 +112,8 @@ export const parseBlueprintRebuildArguments = (args) => {
 };
 
 export const rebuildReleaseBlueprint = async (options, signal) => {
-  if (Number(process.versions.node.split(".")[0]) !== 24)
+  const [major] = process.versions.node.split(".").map(Number);
+  if (major !== 24)
     throw new Error(
       "Release rebuilding requires the declared Node 24 toolchain",
     );

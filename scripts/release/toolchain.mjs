@@ -43,6 +43,15 @@ const goVersions = (text) =>
     match,
   }));
 
+// A guard on the running Node's major: `major !== 24`.
+const nodeMajorGuards = (text) =>
+  [...text.matchAll(/\bmajor !== ([0-9]+)\b/gu)].map(([match, tag]) => ({
+    tool: "node",
+    tag,
+    match,
+    major: true,
+  }));
+
 const envTags = (text) =>
   [...text.matchAll(ENV_TAG)].map(([match, name, tag]) => ({
     tool: name.toLowerCase().replaceAll("_", "-"),
@@ -56,11 +65,13 @@ const envTags = (text) =>
  * then fails as a missing pin instead of passing.
  */
 export const ENROLLED = [
-  ...["mg-sequencer", "mg-challenger", "mg-node", "da-committee-node"].map((pkg) => ({
-    path: `demo/${pkg}/Dockerfile`,
-    pins: (text) => [...images(text), ...goVersions(text)],
-    tools: ["node", "go", "rust"],
-  })),
+  ...["mg-sequencer", "mg-challenger", "mg-node", "da-committee-node"].map(
+    (pkg) => ({
+      path: `demo/${pkg}/Dockerfile`,
+      pins: (text) => [...images(text), ...goVersions(text)],
+      tools: ["node", "go", "rust"],
+    }),
+  ),
   ...[
     "demo/mg-sequencer/docker-compose.yaml",
     "demo/mg-sequencer/docker-compose.dev.yaml",
@@ -111,6 +122,12 @@ export const ENROLLED = [
     pins: (text) => [{ tool: "node", tag: text.trim(), match: text.trim() }],
     tools: ["node"],
   },
+  // The tools that refuse to run on another Node major.
+  ...[
+    "demo/midgard-node-tools/src/devnet-stack/build.ts",
+    "demo/midgard-node-tools/src/index.commands-e2e.ts",
+    "scripts/release/blueprint-rebuild.mjs",
+  ].map((path) => ({ path, pins: nodeMajorGuards, tools: ["node"] })),
 ];
 
 /**
@@ -137,14 +154,14 @@ export const toolchainProblems = (root, enrolled = ENROLLED) => {
     for (const tool of tools)
       if (!found.some((pin) => pin.tool === tool))
         problems.push(`${path}: no ${tool} version pin found`);
-    for (const { tool, tag, match } of found) {
+    for (const { tool, tag, match, major } of found) {
       seen.add(tool);
       const version = manifest[tool];
       if (version === undefined)
         problems.push(
           `${path}: ${match} pins ${tool}, which ${MANIFEST} lacks`,
         );
-      else if (!tagPins(tag, version))
+      else if (major ? version.split(".")[0] !== tag : !tagPins(tag, version))
         problems.push(`${path}: ${match} differs from ${tool} ${version}`);
     }
   }

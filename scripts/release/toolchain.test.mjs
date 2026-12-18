@@ -85,6 +85,22 @@ test("a pin that differs from the manifest is named with its file", (t) => {
   ]);
 });
 
+test("a guard on the running Node's major is held to the manifest's major", (t) => {
+  const guard = "demo/midgard-node-tools/src/devnet-stack/build.ts";
+  const problems = (text) =>
+    toolchainProblems(
+      tree(t, { ...SCENE, [guard]: text }),
+      enrolled([...Object.keys(SCENE), guard]),
+    );
+  assert.deepEqual(problems("if (major !== 24) throw new Error();"), []);
+  assert.deepEqual(problems("if (major !== 22) throw new Error();"), [
+    `${guard}: major !== 22 differs from node 24.22.3`,
+  ]);
+  assert.deepEqual(problems("// no guard"), [
+    `${guard}: no node version pin found`,
+  ]);
+});
+
 test("a compose default tag is read through its variable", (t) => {
   const root = tree(t, {
     ...SCENE,
