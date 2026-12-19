@@ -99,7 +99,7 @@ const runWorkerProcess = async (
     });
     worker.on("error", (error) => {
       settled = true;
-      reject(error);
+      reject(error instanceof Error ? error : new Error(String(error)));
     });
     worker.on("exit", (code) => {
       if (!settled && code !== 0) {
