@@ -15,6 +15,7 @@ node_modules
 # Testing
 coverage
 temp
+.tmp
 
 # Turbo
 .turbo
@@ -40,3 +41,6 @@ yarn-error.log*
 *.pem
 error.json
 error.txt
+
+# Persistent libp2p identity for a local soft-feed relay
+soft-feed-relay.seed

@@ -1,0 +1,10 @@
+{
+  "title": "Watchers & Data Availability",
+  "pages": [
+    "concept",
+    "da-committee-node",
+    "libp2p-runtime",
+    "da-transport",
+    "da-layer-spec"
+  ]
+}

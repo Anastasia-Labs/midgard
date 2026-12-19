@@ -1,0 +1,150 @@
+/**
+ * Event statuses on the rebase target:
+ *
+ * - an event a removed block or a disposed-of own journal held, or one
+ *   projected to a header no processed landed block holds, goes back to
+ *   `awaiting` (a withdrawal also loses its classification);
+ * - every event a processed block holds, foreign or this node's own, is
+ *   projected to it, a withdrawal with the classification its replay (or
+ *   its journal) gave; a deposit is `consumed` once its output left the
+ *   working ledger.
+ *
+ * The fold finalizes them (`confirmed-merges.ts`).
+ */
+import { SqlClient } from "@effect/sql";
+import { Effect } from "effect";
+
+import { DatabaseError } from "../database/utils/common.js";
+import { byteaArray } from "../database/utils/statement-size.js";
+import type { RebaseTarget } from "./rebase-target.js";
+import type { EventRow } from "./store.js";
+
+const failure = (message: string, cause?: unknown) =>
+  new DatabaseError({ table: "node_landed_blocks", message, cause });
+
+const TABLES = [
+  { table: "deposits_utxos", id: "event_id" },
+  { table: "forced_transaction_utxos", id: "tx_order_id" },
+  { table: "withdrawal_utxos", id: "event_id" },
+] as const;
+
+/**
+ * Every event of the blocks `released` (removed, or a dead journal's), or
+ * of a header no processed row holds, back to awaiting: an event is
+ * projected to a block once it lands, never to an unlanded journal.
+ */
+export const resetUnheldEvents = (
+  target: RebaseTarget,
+  released: readonly string[],
+) =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    const held = byteaArray(
+      target.rows
+        .filter((row) => row.state === "processed")
+        .map((row) => Buffer.from(row.headerHash, "hex")),
+    );
+    const releasedHeaders = byteaArray(
+      released.map((headerHash) => Buffer.from(headerHash, "hex")),
+    );
+    const unheld = (alias: string) => sql`(
+      ${sql(alias)}.projected_header_hash = ANY(${releasedHeaders}::bytea[])
+      OR (${sql(alias)}.status = 'projected'
+        AND ${sql(alias)}.projected_header_hash IS NOT NULL
+        AND NOT ${sql(alias)}.projected_header_hash = ANY(${held}::bytea[])))`;
+    yield* sql`UPDATE deposits_utxos d SET status = 'awaiting',
+      projected_header_hash = NULL WHERE ${unheld("d")}`;
+    yield* sql`UPDATE forced_transaction_utxos d SET status = 'awaiting',
+      projected_header_hash = NULL, updated_at = NOW() WHERE ${unheld("d")}`;
+    yield* sql`UPDATE withdrawal_utxos d SET status = 'awaiting',
+      reopened_from_header_hash = d.projected_header_hash,
+      projected_header_hash = NULL, validity = NULL,
+      validity_detail = '{}'::jsonb, settlement_event_info = NULL,
+      classification_revision = d.classification_revision + 1,
+      updated_at = NOW() WHERE ${unheld("d")}`;
+  });
+
+const requireAll = (table: (typeof TABLES)[number], ids: readonly Buffer[]) =>
+  Effect.gen(function* () {
+    if (ids.length === 0) return undefined;
+    const encoded = byteaArray(ids);
+    const sql = yield* SqlClient.SqlClient;
+    const found = yield* sql<{ id: Buffer }>`
+      SELECT ${sql(table.id)} AS id FROM ${sql(table.table)}
+      WHERE ${sql(table.id)} = ANY(${encoded}::bytea[])`;
+    if (found.length !== new Set(ids.map((id) => id.toString("hex"))).size)
+      return yield* Effect.fail(
+        failure(`A processed landed block names an event ${table.table} lacks`),
+      );
+    return encoded;
+  });
+
+/**
+ * Projects every event a processed block holds to it. A forced transaction
+ * already `finalized` stays so: an own block applied before this release
+ * keeps the forced transactions it finalized then.
+ */
+export const assignChainEvents = (rows: readonly EventRow[]) =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    for (const row of rows) {
+      const header = Buffer.from(row.headerHash, "hex");
+      const withdrawalIds = row.withdrawals.map((member) =>
+        Buffer.from(member.id, "hex"),
+      );
+      const deposits = yield* requireAll(TABLES[0], row.depositIds);
+      const forced = yield* requireAll(TABLES[1], row.forcedIds);
+      yield* requireAll(TABLES[2], withdrawalIds);
+      if (deposits !== undefined)
+        yield* sql`UPDATE deposits_utxos SET status = 'projected',
+          projected_header_hash = ${header}
+          WHERE event_id = ANY(${deposits}::bytea[])
+            AND projected_header_hash IS DISTINCT FROM ${header}`;
+      if (forced !== undefined)
+        yield* sql`UPDATE forced_transaction_utxos SET status = 'projected',
+          projected_header_hash = ${header}, updated_at = NOW()
+          WHERE tx_order_id = ANY(${forced}::bytea[])
+            AND status <> 'finalized'
+            AND (status <> 'projected'
+              OR projected_header_hash IS DISTINCT FROM ${header})`;
+      for (const member of row.withdrawals)
+        yield* sql`UPDATE withdrawal_utxos d SET status = 'projected',
+          projected_header_hash = ${header}, validity = ${member.validity},
+          validity_detail = CAST(${JSON.stringify(member.detail ?? {})} AS TEXT)::jsonb,
+          settlement_event_info = ${Buffer.from(member.settlement, "hex")},
+          classification_revision = d.classification_revision + 1,
+          updated_at = NOW()
+          WHERE d.event_id = ${Buffer.from(member.id, "hex")}
+            AND (d.status <> 'projected'
+              OR d.projected_header_hash IS DISTINCT FROM ${header}
+              OR d.validity IS DISTINCT FROM ${member.validity}
+              OR d.settlement_event_info IS DISTINCT FROM ${Buffer.from(member.settlement, "hex")})`;
+    }
+  });
+
+/**
+ * A processed block's deposit is `consumed` once its output left the
+ * working ledger `ledger`, `projected` while it is there.
+ */
+export const settleChainDeposits = (
+  rows: readonly EventRow[],
+  ledger: ReadonlyMap<string, Buffer>,
+  outputs: ReadonlyMap<string, { readonly eventId: Buffer }>,
+) =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    const ids = new Set(
+      rows.flatMap((row) => row.depositIds.map((id) => id.toString("hex"))),
+    );
+    const present: Buffer[] = [];
+    const spent: Buffer[] = [];
+    for (const [outRef, { eventId }] of outputs)
+      if (ids.has(eventId.toString("hex")))
+        (ledger.has(outRef) ? present : spent).push(eventId);
+    if (present.length > 0)
+      yield* sql`UPDATE deposits_utxos SET status = 'projected'
+        WHERE event_id = ANY(${byteaArray(present)}::bytea[])`;
+    if (spent.length > 0)
+      yield* sql`UPDATE deposits_utxos SET status = 'consumed'
+        WHERE event_id = ANY(${byteaArray(spent)}::bytea[])`;
+  });

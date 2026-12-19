@@ -1,0 +1,42 @@
+---
+title: "Consensus Protocol"
+description: "How Midgard reaches consensus on L2 blocks: operator shifts, the state queue, and the supporting protocol contracts."
+---
+
+Chapter 3 specifies how operators take turns producing blocks and how the protocol
+stays live and safe when they misbehave. Each component is defined by its on-chain
+scripts (typically a minting policy and a spending validator) and its UTxO
+representation.
+
+## Components
+
+- **Time model**: how the protocol measures time, rounds, and operator shifts.
+- **State queue**: the on-chain queue of committed block headers awaiting
+  settlement. The chapter covers its **UTxO representation**, **minting policy**, and
+  **spending validator**, and the commit/merge lifecycle.
+- **Scheduler**: how block-production duty rotates between operators.
+- **Operator directory**: the registry of operators (active, registered, retired)
+  maintained as an on-chain linked list.
+- **Reserve, direct settlement, and operator L2 fee accounts**: the withdraw-zero
+  **reserve spending validator** and **reserve observer rewarding validator** that hold
+  protocol funds, fund atomic 1-tx withdrawals (`DirectWithdrawal`), allow permissionless
+  compaction/splitting (`ConsolidateReserve`), and pay out operator-signed L2 fee sweeps
+  (`ClaimL2Fees`) backed by the per-operator **`fee_accounts`** linked list credited on
+  block merge.
+- **Midgard hub oracle**: the central config/nonce authority, with its own minting
+  policy and spending validator.
+- **Escape hatch**: a target liveness mechanism that lowers the bond for
+  replacement operators if production stalls. It is not a direct user force-exit
+  and is not currently a production-ready recovery guarantee.
+
+## In the codebase
+
+These are the design counterparts of the on-chain
+[consensus validators](/docs/onchain/consensus-validators) and
+[operator directory](/docs/onchain/operator-directory), to the operator-facing
+builders in [`midgard-sdk`](/docs/sdk/midgard-sdk/blocks-and-scheduling), and to the
+node's [background fibers](/docs/operators/node/background-fibers) that run the
+commit/confirm/merge lifecycle. The current hub implementation authenticates
+a singleton configuration datum and a coupled correction-lock NFT through its
+mint policy; do not infer a separate hub spending handler from the chapter's
+older spending-validator section.

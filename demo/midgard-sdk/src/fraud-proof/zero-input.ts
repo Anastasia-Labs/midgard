@@ -1,0 +1,113 @@
+/**
+ * Thread state carries the §2.5 anchor rather than a per-field collection
+ * commitment, and a step redeemer carries a `FieldOpeningV1` rather than a
+ * reproduced `..._preimage: List<…>`; see
+ * `docs/fault-proofs/decisions/0001-reference-input-field-evidence.md`.
+ */
+import { MIDGARD_EMPTY_FIELD_COMMITMENT } from "@al-ft/midgard-core";
+import { asDataType } from "@al-ft/midgard-core/lucid-data";
+import { Data } from "@lucid-evolution/lucid";
+
+import { FieldOpeningSchema } from "./field-opening.js";
+import {
+  faultProofStepDatumSchema,
+  faultProofStepRedeemerSchema,
+  NativeTxBodyCompact,
+  type NativeTxBodyCompact as NativeTxBodyCompactData,
+} from "./native.js";
+import { ProofThreadSubjectSourceSchema } from "./proof-thread-source.js";
+import { VerdictSubjectSchema } from "./proof-thread-substrate.js";
+
+export const ZeroInputStep01DatumSchema = faultProofStepDatumSchema(Data.Any());
+export type ZeroInputStep01Datum = Data.Static<
+  typeof ZeroInputStep01DatumSchema
+>;
+export const ZeroInputStep01Datum = asDataType<ZeroInputStep01Datum>(
+  ZeroInputStep01DatumSchema,
+);
+
+/**
+ * Mirrors `midgard/fraud_proofs/zero_input/step_01.Args`, whose `SourceV1` is
+ * the proof-thread subject source.
+ */
+export const ZeroInputStep01SpendRedeemerSchema = faultProofStepRedeemerSchema(
+  Data.Object({ source: ProofThreadSubjectSourceSchema }),
+);
+export type ZeroInputStep01SpendRedeemer = Data.Static<
+  typeof ZeroInputStep01SpendRedeemerSchema
+>;
+export const ZeroInputStep01SpendRedeemer =
+  asDataType<ZeroInputStep01SpendRedeemer>(ZeroInputStep01SpendRedeemerSchema);
+
+/**
+ * The state mirrors `midgard/fraud_proofs/zero_input/rule.StateV1`. The thread
+ * carries the proof-thread substrate's verdict subject, whose `transaction_id`
+ * is the §2.5 anchor step-02 opens field 0 against; the step reads the door's
+ * authenticated item count.
+ */
+export const ZeroInputStep02DatumSchema = faultProofStepDatumSchema(
+  Data.Object({ subject: VerdictSubjectSchema }),
+);
+export type ZeroInputStep02Datum = Data.Static<
+  typeof ZeroInputStep02DatumSchema
+>;
+export const ZeroInputStep02Datum = asDataType<ZeroInputStep02Datum>(
+  ZeroInputStep02DatumSchema,
+);
+
+/**
+ * Mirrors `midgard/fraud_proofs/zero_input/step_02.Args`. The step opens the
+ * field rather than comparing a carried hash against the empty commitment. For
+ * a genuinely empty field the §5.1 preimage is the single
+ * byte `80`, so tier 1 always carries it.
+ */
+export const ZeroInputStep02SpendRedeemerSchema = faultProofStepRedeemerSchema(
+  Data.Object({
+    input_index: Data.Integer(),
+    output_index: Data.Integer(),
+    fraud_proof_mint_redeemer_index: Data.Integer(),
+    spend_inputs_opening: FieldOpeningSchema,
+  }),
+);
+export type ZeroInputStep02SpendRedeemer = Data.Static<
+  typeof ZeroInputStep02SpendRedeemerSchema
+>;
+export const ZeroInputStep02SpendRedeemer =
+  asDataType<ZeroInputStep02SpendRedeemer>(ZeroInputStep02SpendRedeemerSchema);
+
+/**
+ * The `spend_inputs_hash` a native transaction body carries when it spends
+ * nothing: `docs/spec/midgard-tx.md` §4's flat commitment of the empty §5.1
+ * field, i.e. `blake2b_256(#"80")`.
+ *
+ * Taken from `midgard-core`'s `MIDGARD_EMPTY_FIELD_COMMITMENT` rather than
+ * written out as a literal, so it cannot drift from the hashes the codec,
+ * fixtures and builders in this repository actually produce. Its Aiken twin is
+ * `native_tx_field_access_v1.empty_field_commitment`, which is what
+ * `fraud_proofs/zero_input/step_02` compares against; the cross-language golden
+ * vector proves the two equal.
+ *
+ * §4's plain hashing carries no field index, so this value is the empty
+ * commitment of **all nine** fields, not of field 0 alone. Field identity is
+ * positional, and the aliasing is safe because the §4 positional-identity
+ * invariant makes every consumer take its expected hash from the committed
+ * compact structure in view — here, `txBody.spend_inputs_hash`.
+ */
+export const EMPTY_SPEND_INPUTS_HASH: string =
+  MIDGARD_EMPTY_FIELD_COMMITMENT.toString("hex");
+
+/**
+ * A transaction violates the "at least one input" ledger rule when its body
+ * commits to an empty spend-inputs list.
+ */
+export const nativeTxBodyHasZeroInputViolation = ({
+  txBody,
+}: {
+  readonly txBody: NativeTxBodyCompactData;
+}): boolean => {
+  const roundTripped = Data.from(
+    Data.to(txBody, NativeTxBodyCompact),
+    NativeTxBodyCompact,
+  );
+  return roundTripped.spend_inputs_hash === EMPTY_SPEND_INPUTS_HASH;
+};

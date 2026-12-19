@@ -1,0 +1,277 @@
+/** A committed block of normal and forced transactions over the chronology
+ * seed ledger, in step order, each between the roots its effects leave: an
+ * accepted normal transaction or a valid forced one applies, a rejected forced
+ * one changes nothing. A signed transaction carries the seed owner's witness;
+ * the seed outputs and `OWNED_OUTPUT` are locked to that owner's key. */
+import {
+  computeHash28,
+  decodeMidgardNativeTxFullFromCanonicalCbor,
+  encodeMidgardSpendInputItem,
+} from "@al-ft/midgard-core";
+import {
+  deriveMidgardForcedTxProofSource,
+  encodeMidgardForcedTxCanonical,
+  materializeMidgardForcedTxFromCanonical,
+} from "@al-ft/midgard-core/codec/forced";
+import * as SDK from "@al-ft/midgard-sdk/core";
+import {
+  type DaBlockEntry,
+  daBlockEnvelope,
+  type DaBlockForcedTransaction,
+} from "@al-ft/midgard-sdk/test-support/da-block-bytes";
+import { Data } from "@lucid-evolution/lucid";
+
+import { canonicalBlockEvidenceFromVerifiedPayload } from "../../src/evidence/canonical-block-evidence.js";
+import { type LedgerEntry } from "../../src/ledger-at.js";
+import { admitCompleteCanonicalReplayPredecessor } from "../../src/workflow/complete-replay.admit-complete-canonical-replay-predecessor.js";
+import { createCompleteCanonicalReplayUnion } from "../../src/workflow/complete-replay.create-complete-canonical-replay-union.js";
+import type { CompleteCanonicalReplay } from "../../src/workflow/complete-replay.replay-context-identity.js";
+import { oracleLedgerRoot } from "../support/ledger-root-oracle.js";
+import { singleLedgerAt } from "../support/predecessor-ledger.js";
+import {
+  authenticatedHeaderObservation,
+  buildCanonicalBlockFixture,
+  buildFixtureTransaction,
+  countedEntriesRoot,
+  type FixtureTransaction,
+  type FixtureTransactionInput,
+  outRefCbor,
+} from "./canonical-block-evidence-fixture.js";
+import {
+  chronologySeedEntries,
+  signedChronologyTransaction,
+} from "./input-existence-chronology-seed.js";
+
+const SEEDS = chronologySeedEntries();
+/** Owner-locked seed outputs of the predecessor ledger. */
+export const SEED = SEEDS[0]!.outRef;
+/** An output locked to the seed owner's key, of the seed's value. */
+export const OWNED_OUTPUT = SEEDS[0]!.output;
+/** An out-ref no ledger of the chain holds. */
+export const ABSENT = outRefCbor(0x99, 4n);
+/** The root of the ledger the chain's block starts from. */
+export const seedLedgerRoot = (): Promise<string> => oracleLedgerRoot(SEEDS);
+
+export type ChainEvent = Readonly<{
+  input: FixtureTransactionInput;
+  signed: boolean;
+}> &
+  (
+    | Readonly<{ kind: "normal" }>
+    | Readonly<{
+        kind: "forced";
+        /** The operator's committed verdict; a valid one applies. */
+        verdict: SDK.ForcedInclusionTxV1["verdict"];
+      }>
+  );
+
+/** The out-ref of output `index` of the chain's event `tx`. */
+export const createdBy = (tx: FixtureTransaction, index = 0): Buffer =>
+  encodeMidgardSpendInputItem({
+    txId: Buffer.from(tx.txId, "hex"),
+    outputIndex: index,
+  });
+
+/** The transaction an event commits, signed by the seed owner when asked. */
+export const chainTransaction = (event: ChainEvent): FixtureTransaction =>
+  event.signed
+    ? signedChronologyTransaction(event.input)
+    : buildFixtureTransaction(event.input);
+
+export const spendSignerEventChain = async (
+  chain: readonly ChainEvent[],
+  /** Header fields an L1 state queue needs from the block it commits: the
+   * block spans one second from `startTime` and commits at `blockSlot`. */
+  header?: Readonly<{
+    operatorVkey: string;
+    startTime: bigint;
+    blockSlot: bigint;
+    prevHeaderHash: string;
+  }>,
+) => {
+  const predecessorFixture = await buildCanonicalBlockFixture({
+    transactions: [],
+    utxos: SEEDS.map(({ outRef, output }) => ({ key: outRef, value: output })),
+  });
+  const entries = new Map<string, LedgerEntry>(
+    SEEDS.map((entry) => [entry.outRef.toString("hex"), entry]),
+  );
+  const txs = chain.map(chainTransaction);
+  const normals: FixtureTransaction[] = [];
+  const forced: DaBlockForcedTransaction[] = [];
+  const trace: DaBlockEntry[] = [];
+  const events: DaBlockEntry[] = [];
+  const keys: SDK.EventKey[] = [];
+  const orders: (SDK.OutputReference | null)[] = [];
+  for (const [index, event] of chain.entries()) {
+    const tx = txs[index]!;
+    const before = await oracleLedgerRoot([...entries.values()]);
+    const applies =
+      event.kind === "normal" || event.verdict === "ForcedTxValid";
+    if (applies) {
+      for (const key of event.input.spendInputs)
+        entries.delete(key.toString("hex"));
+      for (const [outputIndex, output] of (
+        event.input.outputs ?? []
+      ).entries()) {
+        const key = createdBy(tx, outputIndex);
+        entries.set(key.toString("hex"), { outRef: key, output });
+      }
+    }
+    const after = await oracleLedgerRoot([...entries.values()]);
+    let eventKey: SDK.EventKey;
+    let phase: SDK.TransitionPhase;
+    if (event.kind === "normal") {
+      normals.push(tx);
+      eventKey = { L2TransactionEventKey: { tx_id: tx.txId } };
+      phase = "L2Transaction";
+      orders.push(null);
+    } else {
+      const full = materializeMidgardForcedTxFromCanonical(
+        decodeMidgardNativeTxFullFromCanonicalCbor(tx.canonicalCbor),
+      );
+      const source = deriveMidgardForcedTxProofSource(full);
+      const order: SDK.OutputReference = {
+        transactionId: (0xc1 + index).toString(16).repeat(32),
+        outputIndex: 0n,
+      };
+      forced.push({
+        key: Data.to(order, SDK.OutputReference),
+        value: Data.to(
+          {
+            tx_id: tx.txId,
+            submitted_source: {
+              compact_cbor: source.compactCbor.toString("hex"),
+              witness_set_compact_cbor:
+                source.witnessSetCompactCbor.toString("hex"),
+              field_preimage_lengths_cbor:
+                source.fieldPreimageLengthsCbor.toString("hex"),
+            },
+            verdict: event.verdict,
+          } satisfies SDK.ForcedInclusionTxV1,
+          SDK.ForcedInclusionTxV1,
+        ),
+        tx: encodeMidgardForcedTxCanonical(full).toString("hex"),
+      });
+      eventKey = { ForcedTransactionEventKey: { tx_order_id: order } };
+      phase = "ForcedTransaction";
+      orders.push(order);
+    }
+    keys.push(eventKey);
+    const step = BigInt(index);
+    trace.push([
+      Data.to(step),
+      Data.to(
+        {
+          schema_version: 1n,
+          step_index: step,
+          event_key: eventKey,
+          phase,
+          pre_utxos_root: before,
+          post_utxos_root: after,
+          pre_fees_collected: 0n,
+          post_fees_collected: 0n,
+        },
+        SDK.TransitionStep,
+      ),
+    ]);
+    events.push([
+      Data.to(eventKey, SDK.EventKey),
+      Data.to({ step_index: step, phase }, SDK.EventToStepValue),
+    ]);
+  }
+  const byKey = (left: string, right: string) =>
+    left < right ? -1 : left > right ? 1 : 0;
+  for (const rows of [trace, events])
+    rows.sort(([left], [right]) => byKey(left, right));
+  forced.sort((left, right) => byKey(left.key, right.key));
+  const base = await buildCanonicalBlockFixture({
+    transactions: normals,
+    prevHeaderHash: header?.prevHeaderHash ?? predecessorFixture.headerHash,
+    prevUtxosRoot: predecessorFixture.header.utxosRoot,
+  });
+  const committed: SDK.Header = {
+    ...base.header,
+    ...(header === undefined
+      ? {}
+      : {
+          operatorVkey: header.operatorVkey,
+          startTime: header.startTime,
+          endTime: header.startTime + 1_000n,
+          blockSlot: header.blockSlot,
+        }),
+    forcedTransactionCount: BigInt(forced.length),
+    totalEventCount: BigInt(trace.length),
+    transitionStepCount: BigInt(trace.length),
+    validationTraceCount: 0n,
+    utxosRoot: await oracleLedgerRoot([...entries.values()]),
+    forcedTransactionsRoot: await countedEntriesRoot(
+      SDK.ROOT_DOMAINS.forcedTransactionsV1,
+      forced.map(({ key, value }): DaBlockEntry => [key, value]),
+    ),
+    transitionTraceRoot: await countedEntriesRoot(
+      SDK.ROOT_DOMAINS.transitionTrace,
+      trace,
+    ),
+    eventToStepRoot: await countedEntriesRoot(
+      SDK.ROOT_DOMAINS.eventToStep,
+      events,
+    ),
+    validationTracesRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
+  };
+  const headerHash = computeHash28(SDK.encodeHeaderCbor(committed)).toString(
+    "hex",
+  );
+  const evidence = await canonicalBlockEvidenceFromVerifiedPayload({
+    observation: authenticatedHeaderObservation({
+      header: committed,
+      headerHash,
+    }),
+    payloadEnvelopeCbor: await daBlockEnvelope({
+      ...base.block,
+      header: committed,
+      forcedTransactions: forced,
+      transitionTrace: trace,
+      eventToStep: events,
+    }),
+    daProvenance: {
+      trustClass: "public_or_permissionless_da",
+      sourceId: "test/spend-signer-event-chain",
+      grade: "security",
+    },
+  });
+  const context = {
+    predecessor: await admitCompleteCanonicalReplayPredecessor({
+      currentEvidence: evidence,
+      ledgerAt: singleLedgerAt(
+        committed.prevHeaderHash,
+        SEEDS,
+        committed.prevUtxosRoot,
+      ),
+    }),
+  };
+  return {
+    evidence,
+    context,
+    txs,
+    keys,
+    /** Event `index`'s forced order, or null for a normal transaction. */
+    order: (index: number) => orders[index] ?? null,
+    /** Event `index`'s position in its own source frontier. */
+    position: (index: number) =>
+      BigInt(
+        orders[index] === null
+          ? evidence.reconstruction.transactions.findIndex(
+              ({ txId }) => txId === txs[index]!.txId,
+            )
+          : evidence.reconstruction.forcedTransactions.findIndex(
+              ({ value }) => value.tx_id === txs[index]!.txId,
+            ),
+      ),
+    replay: async (members: readonly CompleteCanonicalReplay[]) =>
+      (members.length === 1
+        ? members[0]!
+        : createCompleteCanonicalReplayUnion(members)
+      ).replay(evidence, context),
+  };
+};

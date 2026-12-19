@@ -1,0 +1,30 @@
+---
+title: "User-Event Validators"
+description: "The on-chain validators for deposits, withdrawals, transaction orders, and witnesses."
+---
+
+These validators, under `onchain/aiken/validators/user-events/`, enforce the
+[User-Event Protocol](/docs/spec/user-event-protocol) on Layer 1, the points where
+users and L1 interact with the rollup.
+
+## Validators
+
+- **`history`**: one event-history list script per kind, deposits and
+  withdrawals. It admits each event order at mint, keeps the list ordered, and
+  retires committed batches at settlement: deposits consolidated into the
+  reserve (`AbsorbDeposits`), valid withdrawals paid directly to their recorded
+  L1 beneficiary with any deficit drawn from reserve (`DirectPayout`), and
+  invalid withdrawals refunded directly to their refund address (`RefundInvalid`).
+- **`history-retirement`** and **`history-data`**: the list's retirement
+  observer and the retention script for externally stored event data.
+- **`tx-order-v1`**: validates transaction-order events used to sequence L2
+  transactions into blocks, including their exact canonical source commitments.
+- **`witness`**: the per-event certificate script binding registration and
+  unregistration to event mint/burn or proving prior non-registration. It uses
+  Aiken's `publish` handler, not a rewarding withdrawal handler.
+
+## Related
+
+- Off-chain builders: [`midgard-sdk` user events](/docs/sdk/midgard-sdk/user-events)
+- Node flows: [deposits &amp; withdrawals](/docs/operators/node/deposits-withdrawals)
+- Spec: [User-Event Protocol](/docs/spec/user-event-protocol)

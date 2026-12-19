@@ -1,0 +1,330 @@
+import { mkdtempSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
+
+import * as SDK from "@al-ft/midgard-sdk";
+import { daBlockEnvelope } from "@al-ft/midgard-sdk/test-support/da-block-bytes";
+import { Data } from "@lucid-evolution/lucid";
+import { Effect } from "effect";
+import { describe, expect, it, vi } from "vitest";
+
+import {
+  buildRemoveFraudulentBlockCliConfig,
+  isCliEntrypoint,
+  main,
+  parseArgs,
+} from "../src/bin.js";
+
+const makeEmptyTransitionTraceEnvelope = async () => {
+  const counts = {
+    withdrawalCount: 0n,
+    forcedTransactionCount: 0n,
+    l2TransactionCount: 0n,
+    depositCount: 0n,
+    totalEventCount: 0n,
+    transitionStepCount: 0n,
+    validationTraceCount: 0n,
+  };
+  const header: SDK.Header = {
+    prevUtxosRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
+    utxosRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
+    withdrawalsRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
+    forcedTransactionsRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
+    transactionsRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
+    depositsRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
+    transitionTraceRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
+    eventToStepRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
+    validationTracesRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
+    ...counts,
+    startTime: 10n,
+    endTime: 20n,
+    blockSlot: 0n,
+    expectedNetworkId: 0n,
+    minFeeA: 0n,
+    minFeeB: 0n,
+    totalFees: 0n,
+    prevHeaderHash: "11".repeat(28),
+    operatorVkey: "22".repeat(28),
+    protocolVersion: 1n,
+  };
+  const headerHash = await Effect.runPromise(SDK.hashBlockHeader(header));
+  return {
+    header,
+    headerHash,
+    envelope: await daBlockEnvelope({ header }),
+  };
+};
+
+describe("fault-proof CLI argument parsing", () => {
+  it("parses transition-trace prepare and repeatable submit reference inputs", () => {
+    const prepared = parseArgs([
+      "node",
+      "midgard-fault-proofs",
+      "prepare-transition-trace",
+      "--da-payload-envelope",
+      "payload.cbor.json",
+      "--header-hash",
+      "33".repeat(28),
+      "--committed-header",
+      "header.cbor",
+      "--output-dir",
+      "proofs",
+    ]);
+    expect(prepared).toMatchObject({
+      command: "prepare-transition-trace",
+      daPayloadEnvelopePath: "payload.cbor.json",
+      headerHash: "33".repeat(28),
+      committedHeaderPath: "header.cbor",
+      outputDir: "proofs",
+    });
+
+    const submitted = parseArgs([
+      "node",
+      "midgard-fault-proofs",
+      "submit-transition-trace-proof",
+      "--transition-fault-proof",
+      "proof.cbor",
+      "--reference-input",
+      `${"44".repeat(32)}#0`,
+      "--reference-input",
+      `${"55".repeat(32)}#1`,
+    ]);
+    expect(submitted).toMatchObject({
+      command: "submit-transition-trace-proof",
+      transitionFaultProofPath: "proof.cbor",
+      referenceInputOutRefs: [`${"44".repeat(32)}#0`, `${"55".repeat(32)}#1`],
+    });
+  });
+
+  it("dispatches authenticated transition-trace preparation", async () => {
+    const fixture = await makeEmptyTransitionTraceEnvelope();
+    const tempDir = mkdtempSync(join(tmpdir(), "transition-trace-bin-"));
+    const envelopePath = join(tempDir, "payload.cbor.json");
+    const headerPath = join(tempDir, "header.cbor");
+    const outputDir = join(tempDir, "proofs");
+    writeFileSync(
+      envelopePath,
+      JSON.stringify({ cborHex: fixture.envelope.toString("hex") }),
+    );
+    writeFileSync(
+      headerPath,
+      SDK.encodeHeaderCbor(fixture.header).toString("hex"),
+    );
+    const previousArgv = process.argv;
+    const stdout = vi
+      .spyOn(process.stdout, "write")
+      .mockImplementation(() => true);
+    process.argv = [
+      "node",
+      "midgard-fault-proofs",
+      "prepare-transition-trace",
+      "--da-payload-envelope",
+      envelopePath,
+      "--header-hash",
+      fixture.headerHash,
+      "--committed-header",
+      headerPath,
+      "--output-dir",
+      outputDir,
+    ];
+    try {
+      await expect(main()).resolves.toBeUndefined();
+    } finally {
+      process.argv = previousArgv;
+      stdout.mockRestore();
+    }
+
+    const plan = JSON.parse(
+      readFileSync(join(outputDir, "plan.json"), "utf8"),
+    ) as {
+      readonly headerHash: string;
+      readonly proofCount: number;
+      readonly detections: readonly unknown[];
+      readonly guidance: readonly unknown[];
+    };
+    expect(plan).toMatchObject({
+      headerHash: fixture.headerHash,
+      proofCount: 0,
+      detections: [],
+    });
+    expect(plan.guidance).toHaveLength(3);
+  });
+
+  it("dispatches transition-trace submission through the admission gate", async () => {
+    const previousArgv = process.argv;
+    process.argv = [
+      "node",
+      "midgard-fault-proofs",
+      "submit-transition-trace-proof",
+      "--blueprint",
+      "must-not-be-read-blueprint.json",
+      "--deployment-info",
+      "must-not-be-read-deployment.json",
+      "--thread-out-ref",
+      `${"77".repeat(32)}#0`,
+    ];
+    try {
+      await expect(main()).rejects.toThrow(
+        "Missing required --transition-fault-proof",
+      );
+    } finally {
+      process.argv = previousArgv;
+    }
+  });
+
+  it("strictly decodes transition proofs and rejects duplicate live reference inputs before provider construction", async () => {
+    const fixture = await makeEmptyTransitionTraceEnvelope();
+    const tempDir = mkdtempSync(join(tmpdir(), "transition-trace-submit-bin-"));
+    const proofPath = join(tempDir, "proof.cbor");
+    writeFileSync(
+      proofPath,
+      Data.to(
+        SDK.makeTransitionFaultProof({
+          challengedHeaderHash: fixture.headerHash,
+          header: fixture.header,
+          fault: SDK.countFault("HeaderTotalCountMismatch"),
+        }),
+        SDK.TransitionFaultProof,
+      ),
+    );
+    const duplicateReferenceInput = `${"88".repeat(32)}#0`;
+    const previousArgv = process.argv;
+    process.argv = [
+      "node",
+      "midgard-fault-proofs",
+      "submit-transition-trace-proof",
+      "--blueprint",
+      "must-not-be-read-blueprint.json",
+      "--deployment-info",
+      "must-not-be-read-deployment.json",
+      "--thread-out-ref",
+      `${"77".repeat(32)}#0`,
+      "--transition-fault-proof",
+      proofPath,
+      "--reference-input",
+      duplicateReferenceInput,
+      "--reference-input",
+      duplicateReferenceInput,
+    ];
+    try {
+      await expect(main()).rejects.toThrow(
+        "--reference-input values must be unique",
+      );
+    } finally {
+      process.argv = previousArgv;
+    }
+  });
+
+  it("rejects an unknown argument", () => {
+    expect(() =>
+      parseArgs([
+        "node",
+        "midgard-fault-proofs",
+        "inspect-contracts",
+        "--header-hash",
+        "11".repeat(28),
+        "--not-a-flag",
+      ]),
+    ).toThrow("Unknown argument: --not-a-flag");
+  });
+
+  it("maps remove-fraudulent-block flags into submission config", () => {
+    const parsed = parseArgs([
+      "node",
+      "midgard-fault-proofs",
+      "remove-fraudulent-block",
+      "--blueprint",
+      "plutus.json",
+      "--deployment-info",
+      "deployment.json",
+      "--fraudulent-header-hash",
+      "11".repeat(28),
+      "--network",
+      "Preprod",
+      "--provider",
+      "Kupmios",
+      "--kupo-url",
+      "http://kupo.test",
+      "--ogmios-url",
+      "ws://ogmios.test",
+      "--wallet-seed-phrase-env",
+      "PROVER_WALLET",
+      "--fraud-category",
+      "invalidRange",
+      "--no-await-confirmation",
+    ]);
+
+    expect(parsed.command).toBe("remove-fraudulent-block");
+    const config = buildRemoveFraudulentBlockCliConfig(parsed);
+    expect(config).toMatchObject({
+      blueprintPath: "plutus.json",
+      deploymentInfoPath: "deployment.json",
+      fraudulentHeaderHash: "11".repeat(28),
+      network: "Preprod",
+      provider: "Kupmios",
+      kupoUrl: "http://kupo.test",
+      ogmiosUrl: "ws://ogmios.test",
+      walletSeedPhraseEnv: "PROVER_WALLET",
+      fraudCategory: "invalidRange",
+      awaitConfirmation: false,
+    });
+  });
+
+  it("refuses an uncatalogued category", () => {
+    expect(() =>
+      parseArgs([
+        "node",
+        "midgard-fault-proofs",
+        "remove-fraudulent-block",
+        "--fraud-category",
+        "invalid-range",
+      ]),
+    ).toThrow("--fraud-category must be one of");
+  });
+
+  it("requires the remove-fraudulent-block header hash before building config", () => {
+    const parsed = parseArgs([
+      "node",
+      "midgard-fault-proofs",
+      "remove-fraudulent-block",
+      "--blueprint",
+      "plutus.json",
+      "--deployment-info",
+      "deployment.json",
+    ]);
+
+    expect(() => buildRemoveFraudulentBlockCliConfig(parsed)).toThrow(
+      "Missing required --fraudulent-header-hash",
+    );
+  });
+
+  it("detects package-manager bin symlinks as CLI entrypoints", () => {
+    const tempDir = mkdtempSync(join(tmpdir(), "midgard-fault-proofs-bin-"));
+    const target = join(tempDir, "bin.js");
+    const symlink = join(tempDir, "midgard-fault-proofs");
+    const unrelated = join(tempDir, "unrelated.js");
+    writeFileSync(target, "#!/usr/bin/env node\n");
+    writeFileSync(unrelated, "#!/usr/bin/env node\n");
+    symlinkSync(target, symlink);
+
+    expect(
+      isCliEntrypoint({
+        moduleUrl: pathToFileURL(target).href,
+        argvPath: symlink,
+      }),
+    ).toBe(true);
+    expect(
+      isCliEntrypoint({
+        moduleUrl: pathToFileURL(target).href,
+        argvPath: resolve(unrelated),
+      }),
+    ).toBe(false);
+    expect(
+      isCliEntrypoint({
+        moduleUrl: pathToFileURL(target).href,
+        argvPath: undefined,
+      }),
+    ).toBe(false);
+  });
+});

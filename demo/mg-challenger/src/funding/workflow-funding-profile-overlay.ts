@@ -1,0 +1,283 @@
+import { createHash } from "node:crypto";
+import { readFile, realpath } from "node:fs/promises";
+import { isAbsolute } from "node:path";
+
+import {
+  isPlainRecord,
+  recordKeyMismatch,
+} from "@al-ft/midgard-core/narrowing";
+import {
+  createWorkflowFundingRequirements,
+  type WorkflowFundingRequirements,
+  type WorkflowFundingRequirementsInput,
+} from "@al-ft/midgard-fault-proofs/workflow/funding-requirements";
+import { watcherCanonicalJson } from "@al-ft/midgard-replica/canonical-json";
+import {
+  FRAUD_PROOF_CATALOGUE_CATEGORY_ORDER,
+  type FraudProofCatalogueCategoryName,
+} from "@al-ft/midgard-sdk/core";
+
+import type { VerifiedWatcherDeploymentIdentity } from "../runtime/deployment-identity.parse-trust-roots.js";
+import { assertVerifiedWatcherDeploymentIdentity } from "../runtime/deployment-identity.verify-watcher-user-event-script-binding.js";
+
+const WATCHER_WORKFLOW_FUNDING_PROFILE_BUNDLE =
+  "midgard-watcher-production-workflow-funding-profile-bundle-v1" as const;
+const WATCHER_WORKFLOW_FUNDING_CONFIGURATION =
+  "midgard-watcher-workflow-funding-configuration-v1" as const;
+const WATCHER_WORKFLOW_FUNDING_PROFILE_OVERLAY =
+  "midgard-watcher-production-workflow-funding-profile-overlay-v1" as const;
+
+export type WatcherWorkflowFundingProfileOverlay = Readonly<{
+  schemaVersion: typeof WATCHER_WORKFLOW_FUNDING_PROFILE_OVERLAY;
+  hubOraclePolicyId: string;
+  blueprintHash: string;
+  fundingProfileBundleDigest: string;
+  bundlePath: string;
+  profiles: Readonly<
+    Partial<
+      Record<FraudProofCatalogueCategoryName, WorkflowFundingRequirements>
+    >
+  >;
+}>;
+
+export type WatcherWorkflowFundingProfileBody = Omit<
+  WorkflowFundingRequirementsInput,
+  "hubOraclePolicyId"
+>;
+
+type WatcherWorkflowFundingProfileBundle = Readonly<{
+  fundingProfileBundleBytes: Uint8Array;
+  fundingProfileBundleDigest: string;
+}>;
+
+const exact = (
+  value: unknown,
+  keys: readonly string[],
+  field: string,
+): Record<string, unknown> => {
+  if (!isPlainRecord(value)) throw new Error(`${field} must be a plain object`);
+  const { missing, unknown } = recordKeyMismatch(value, keys);
+  if (missing.length > 0 || unknown.length > 0)
+    throw new Error(`${field} has an unexpected field set`);
+  return value;
+};
+
+const sha256 = (value: Uint8Array): string =>
+  createHash("sha256").update(value).digest("hex");
+
+const profileBody = (
+  value: unknown,
+  hubOraclePolicyId: string,
+): WorkflowFundingRequirements => {
+  const record = exact(
+    value,
+    [
+      "scope",
+      "blueprintSha256",
+      "protocolParametersDigest",
+      "economicsPolicyDigest",
+      "fundingPaymentKeyHash",
+      "measurementToolVersion",
+      "measurementArtifactSha256",
+      "actions",
+    ],
+    "production funding profile body",
+  );
+  return createWorkflowFundingRequirements({
+    ...(record as unknown as WatcherWorkflowFundingProfileBody),
+    hubOraclePolicyId,
+  });
+};
+
+/**
+ * Deployment builder seam. Profile bodies omit the hub-oracle policy id. The
+ * deployment signature binds the bundle digest alongside the contract
+ * blueprint hash, then profiles hydrate with the verified policy id.
+ */
+export const createWatcherWorkflowFundingProfileBundle = ({
+  profiles,
+}: {
+  readonly profiles: readonly WatcherWorkflowFundingProfileBody[];
+}): WatcherWorkflowFundingProfileBundle => {
+  const bodies = new Map<
+    FraudProofCatalogueCategoryName,
+    WatcherWorkflowFundingProfileBody
+  >();
+  for (const profile of profiles) {
+    const hydrated = profileBody(profile, "00".repeat(28));
+    if (hydrated.scope.kind !== "fraud_proof_category") {
+      throw new Error(
+        "production funding profile body requires a catalogue category",
+      );
+    }
+    const { category } = hydrated.scope;
+    if (bodies.has(category)) {
+      throw new Error(
+        `production funding profile repeats category ${category}`,
+      );
+    }
+    const {
+      schemaVersion: _schemaVersion,
+      hubOraclePolicyId: _hubOraclePolicyId,
+      profileDigest: _profileDigest,
+      ...body
+    } = hydrated;
+    // Preserve measured inputs; derived transaction fields are recomputed
+    // when the signed bundle is loaded.
+    bodies.set(category, Object.freeze({ ...body, actions: profile.actions }));
+  }
+  const normalizedBodies = Object.freeze(
+    FRAUD_PROOF_CATALOGUE_CATEGORY_ORDER.flatMap((category) => {
+      const body = bodies.get(category);
+      return body === undefined ? [] : [body];
+    }),
+  );
+  const fundingProfileBundle = Object.freeze({
+    schemaVersion: WATCHER_WORKFLOW_FUNDING_PROFILE_BUNDLE,
+    profiles: normalizedBodies,
+  });
+  const fundingProfileBundleDigest = sha256(
+    Buffer.from(watcherCanonicalJson(fundingProfileBundle), "utf8"),
+  );
+  const artifacts = Object.freeze({
+    schemaVersion: WATCHER_WORKFLOW_FUNDING_CONFIGURATION,
+    fundingProfileBundle,
+    fundingProfileBundleDigest,
+  });
+  const artifactsBytes = Buffer.from(watcherCanonicalJson(artifacts), "utf8");
+  return Object.freeze({
+    fundingProfileBundleBytes: artifactsBytes,
+    fundingProfileBundleDigest,
+  });
+};
+
+/**
+ * Refuses an executing watcher without the deployment's signed
+ * funding-profile overlay. Nothing at runtime reads its measurements, so a
+ * category without one installs.
+ */
+export const admitWatcherWorkflowFundingProfileOverlay = ({
+  overlay,
+  allowExecution,
+}: {
+  readonly overlay: WatcherWorkflowFundingProfileOverlay | undefined;
+  readonly allowExecution: boolean;
+}): void => {
+  if (allowExecution && overlay === undefined) {
+    throw new Error(
+      "watcher application requires its signed funding-profile overlay",
+    );
+  }
+};
+
+/**
+ * Loads the funding bundle authenticated by the deployment signature and
+ * local policy. Its canonical inner digest is separate from compiled release
+ * evidence. A runtime path only selects bytes to verify.
+ */
+export const loadWatcherWorkflowFundingProfileOverlay = async ({
+  bundlePath,
+  deploymentIdentity,
+}: {
+  readonly bundlePath: string;
+  readonly deploymentIdentity: VerifiedWatcherDeploymentIdentity;
+}): Promise<WatcherWorkflowFundingProfileOverlay> => {
+  assertVerifiedWatcherDeploymentIdentity(deploymentIdentity);
+  if (!isAbsolute(bundlePath) || bundlePath.trim() !== bundlePath) {
+    throw new Error("production funding profile bundle path must be absolute");
+  }
+  const canonicalPath = await realpath(bundlePath);
+  if (canonicalPath !== bundlePath) {
+    throw new Error("production funding profile bundle path is not canonical");
+  }
+  const bytes = await readFile(canonicalPath);
+  let value: unknown;
+  try {
+    value = JSON.parse(bytes.toString("utf8")) as unknown;
+  } catch {
+    throw new Error("production funding profile bundle is not JSON");
+  }
+  const canonicalBytes = Buffer.from(watcherCanonicalJson(value), "utf8");
+  if (!bytes.equals(canonicalBytes)) {
+    throw new Error("production funding profile bundle is not canonical JSON");
+  }
+  const artifacts = exact(
+    value,
+    ["schemaVersion", "fundingProfileBundle", "fundingProfileBundleDigest"],
+    "workflow funding configuration",
+  );
+  if (artifacts.schemaVersion !== WATCHER_WORKFLOW_FUNDING_CONFIGURATION) {
+    throw new Error("workflow funding configuration version is unsupported");
+  }
+  const fundingProfileBundle = exact(
+    artifacts.fundingProfileBundle,
+    ["schemaVersion", "profiles"],
+    "production funding profile bundle",
+  );
+  if (
+    fundingProfileBundle.schemaVersion !==
+    WATCHER_WORKFLOW_FUNDING_PROFILE_BUNDLE
+  ) {
+    throw new Error("production funding profile bundle version is unsupported");
+  }
+  const fundingProfileBundleDigest = sha256(
+    Buffer.from(watcherCanonicalJson(fundingProfileBundle), "utf8"),
+  );
+  if (artifacts.fundingProfileBundleDigest !== fundingProfileBundleDigest) {
+    throw new Error(
+      "production funding profile bundle digest differs from configuration",
+    );
+  }
+  if (
+    fundingProfileBundleDigest !== deploymentIdentity.fundingProfileBundleDigest
+  ) {
+    throw new Error(
+      "production funding profile bundle does not match signed deployment identity",
+    );
+  }
+  if (!Array.isArray(fundingProfileBundle.profiles)) {
+    throw new Error(
+      "production funding profile bundle profiles must be an array",
+    );
+  }
+  const rawProfiles: readonly unknown[] = fundingProfileBundle.profiles;
+  let previousCategoryIndex = -1;
+  const profiles = Object.freeze(
+    Object.fromEntries(
+      rawProfiles.map((rawProfile, index) => {
+        const profile = profileBody(
+          rawProfile,
+          deploymentIdentity.hubOraclePolicyId,
+        );
+        if (profile.scope.kind !== "fraud_proof_category") {
+          throw new Error(
+            `production funding profile bundle entry ${index.toString()} requires a catalogue category`,
+          );
+        }
+        const { category } = profile.scope;
+        const categoryIndex =
+          FRAUD_PROOF_CATALOGUE_CATEGORY_ORDER.indexOf(category);
+        if (categoryIndex <= previousCategoryIndex) {
+          throw new Error(
+            "production funding profile bundle categories repeat or are not canonical",
+          );
+        }
+        previousCategoryIndex = categoryIndex;
+        return [category, profile] as const;
+      }),
+    ),
+  ) as Readonly<
+    Partial<
+      Record<FraudProofCatalogueCategoryName, WorkflowFundingRequirements>
+    >
+  >;
+  const overlay = Object.freeze({
+    schemaVersion: WATCHER_WORKFLOW_FUNDING_PROFILE_OVERLAY,
+    hubOraclePolicyId: deploymentIdentity.hubOraclePolicyId,
+    blueprintHash: deploymentIdentity.blueprintHash,
+    fundingProfileBundleDigest,
+    bundlePath: canonicalPath,
+    profiles,
+  });
+  return overlay;
+};

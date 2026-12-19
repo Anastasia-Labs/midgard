@@ -1,0 +1,52 @@
+---
+title: "Database & State"
+description: "The node's PostgreSQL views, native Merkle Patricia Forestry store, and database schema."
+---
+
+<Callout type="error" title="Read the state-reset rules first">
+  A node's stores are wiped together or not at all, and only while another node
+  of the deployment can serve the ledger. See [Compatibility &amp; State-Reset
+  Rules](/docs/operators/node/compatibility-rules) before deleting a volume or a
+  database.
+</Callout>
+
+## Transaction and ledger state
+
+The sequencer keeps new submissions in memory. A `202` from `/submit`
+acknowledges admission to that pool. A restart can lose a transaction before
+validation finishes. See [submission and retry behavior](/docs/operators/node/server-http-api).
+
+PostgreSQL stores the accepted mempool, rejections, ledger views and block
+finalization journals. The native Merkle Patricia Forestry (MPF) owner uses
+Fjall to store trie nodes and retained roots under `LEDGER_MPF_DB_PATH`.
+Keep both stores together. L1 carries compact commitments and cannot by
+itself reconstruct the ledger.
+
+## Schema
+
+`listen` creates the node's schema on an empty database when it starts. The
+database records the checksum of the schema text that created it, and the node
+refuses a database created by a different schema, or one holding tables but no
+schema record: recreate such a database (drop it and create it empty). The
+schema is never altered in place.
+
+## A node's first ledger
+
+A node whose database holds no ledger yet takes in the ledger at the state
+queue's confirmed header before it ingests any L1 event. On a deployment whose
+confirmed ledger is empty it starts from the empty ledger. Otherwise it asks
+the peers in `LEDGER_SNAPSHOT_PEERS` for that ledger, in order, over the DA
+libp2p `ledger-snapshot` protocol, checks the stream against the confirmed
+UTxO root, and installs it in one transaction. It then syncs the blocks above
+that header as any node does. `LEDGER_SNAPSHOT_PEERS` is a comma-separated
+list of libp2p multiaddrs, each ending in `/p2p/<peer id>`, for example
+`/dns4/node-a.example.org/tcp/4001/p2p/12D3KooW...`; empty (the default) is
+valid. Until a peer serves the ledger, `/readyz` reports
+`ledger_snapshot_pending` and the node asks again on its retry. A peer that
+served a wrong ledger is not asked again until the node restarts.
+
+## Related
+
+- [Compatibility &amp; State-Reset Rules](/docs/operators/node/compatibility-rules)
+- [Background Fibers](/docs/operators/node/background-fibers), the workers that
+  populate these stores.

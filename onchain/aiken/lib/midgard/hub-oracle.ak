@@ -1,3 +1,4 @@
+use aiken/builtin
 use aiken/crypto.{ScriptHash}
 use cardano/address.{Address}
 use cardano/assets.{AssetName, PolicyId}
@@ -17,8 +18,6 @@ pub type Datum {
   deposit: PolicyId,
   withdrawal: PolicyId,
   tx_order: PolicyId,
-  settlement: PolicyId,
-  payout: PolicyId,
   registered_operators_addr: Address,
   active_operators_addr: Address,
   retired_operators_addr: Address,
@@ -29,10 +28,10 @@ pub type Datum {
   deposit_addr: Address,
   withdrawal_addr: Address,
   tx_order_addr: Address,
-  settlement_addr: Address,
   reserve_addr: Address,
-  payout_addr: Address,
   reserve_observer: ScriptHash,
+  fee_accounts: PolicyId,
+  fee_accounts_addr: Address,
 }
 
 /// The assumption here is that the UTxO with the datum is authenticated with an
@@ -42,13 +41,64 @@ pub fn get_datum(
   hub_oracle_script_hash: ScriptHash,
   hub_ref_input_index: Int,
 ) -> Datum {
-  expect Input { output: Output { datum: InlineDatum(hub_datum_data), .. }, .. } =
-    utils.get_authentic_input_of(
-      reference_inputs,
-      hub_oracle_script_hash,
-      asset_name,
-      hub_ref_input_index,
-    )
-  expect hub_datum: Datum = hub_datum_data
-  hub_datum
+  expect Input { output: Output { datum: InlineDatum(hub_datum_data), .. }, .. }
+    = utils.get_authentic_input_of(
+    reference_inputs,
+    hub_oracle_script_hash,
+    asset_name,
+    hub_ref_input_index,
+  )
+  expect Pair(0, hub_fields) = builtin.un_constr_data(hub_datum_data)
+  expect
+      [
+        registered_operators_data, active_operators_data, retired_operators_data,
+        scheduler_data, state_queue_data, fraud_proof_catalogue_data,
+        fraud_proof_data, deposit_data, withdrawal_data, tx_order_data,
+        registered_operators_addr_data, active_operators_addr_data,
+        retired_operators_addr_data, scheduler_addr_data, state_queue_addr_data,
+        fraud_proof_catalogue_addr_data, fraud_proof_addr_data,
+        deposit_addr_data, withdrawal_addr_data, tx_order_addr_data,
+        reserve_addr_data, reserve_observer_data, fee_accounts_data,
+        fee_accounts_addr_data,
+      ]
+    = hub_fields
+  expect registered_operators_addr: Address = registered_operators_addr_data
+  expect active_operators_addr: Address = active_operators_addr_data
+  expect retired_operators_addr: Address = retired_operators_addr_data
+  expect scheduler_addr: Address = scheduler_addr_data
+  expect state_queue_addr: Address = state_queue_addr_data
+  expect fraud_proof_catalogue_addr: Address = fraud_proof_catalogue_addr_data
+  expect fraud_proof_addr: Address = fraud_proof_addr_data
+  expect deposit_addr: Address = deposit_addr_data
+  expect withdrawal_addr: Address = withdrawal_addr_data
+  expect tx_order_addr: Address = tx_order_addr_data
+  expect reserve_addr: Address = reserve_addr_data
+  expect fee_accounts_addr: Address = fee_accounts_addr_data
+
+  Datum {
+    registered_operators: builtin.un_b_data(registered_operators_data),
+    active_operators: builtin.un_b_data(active_operators_data),
+    retired_operators: builtin.un_b_data(retired_operators_data),
+    scheduler: builtin.un_b_data(scheduler_data),
+    state_queue: builtin.un_b_data(state_queue_data),
+    fraud_proof_catalogue: builtin.un_b_data(fraud_proof_catalogue_data),
+    fraud_proof: builtin.un_b_data(fraud_proof_data),
+    deposit: builtin.un_b_data(deposit_data),
+    withdrawal: builtin.un_b_data(withdrawal_data),
+    tx_order: builtin.un_b_data(tx_order_data),
+    registered_operators_addr,
+    active_operators_addr,
+    retired_operators_addr,
+    scheduler_addr,
+    state_queue_addr,
+    fraud_proof_catalogue_addr,
+    fraud_proof_addr,
+    deposit_addr,
+    withdrawal_addr,
+    tx_order_addr,
+    reserve_addr,
+    reserve_observer: builtin.un_b_data(reserve_observer_data),
+    fee_accounts: builtin.un_b_data(fee_accounts_data),
+    fee_accounts_addr,
+  }
 }

@@ -1,0 +1,87 @@
+---
+title: "Compatibility & State-Reset Rules"
+description: "Node compatibility rules, the wipe-and-rejoin and redeploy rules, and the always-local-UPLC finalization rule."
+---
+
+Operating a Midgard node in a shared or networked environment carries rules that keep
+operators, watchers, and the on-chain deployment consistent.
+
+## No backward compatibility before launch
+
+Undeployed Midgard versions have no backward-compatibility contract. Replace
+prelaunch wire and schema versions in place rather than adding compatibility
+layers. Existing runtime paths do not create a promise to preserve old formats.
+Do not expect an
+older database, configuration, or deployment shape to keep working across
+updates. "Compatibility" on this page means agreement between a node, its peers,
+and the deployed contracts, not compatibility with earlier versions of Midgard.
+
+## State reset & redeploy
+
+A sequencer's or `mg-node`'s local stores are a copy of state that Cardano,
+retained DA and the other nodes of the deployment hold. A node without them
+rebuilds them: it takes the ledger at the state queue's confirmed header from
+a peer, checks it against the UTxO root on L1, and replays the blocks above
+that header from retained DA. See
+[A node's first ledger](/docs/operators/node/database#a-nodes-first-ledger).
+
+### Wipe and rejoin
+
+This is the repair for a sequencer or `mg-node` whose store is corrupted, or
+that was down longer than the DA retention window (15 days on public Preprod).
+Such a node can no longer fetch the blocks it missed, and a sequencer's
+`/readyz` stays on `landed_block_awaiting_da`.
+
+1. Check that another node of the deployment is running and that this node
+   can reach it as a snapshot peer. Sequencers and `mg-node` serve the ledger;
+   a DA committee member does not.
+2. Stop the node.
+3. Remove all of its stores together. For a sequencer: its PostgreSQL
+   database (the L1 follower's tables live in it), the `LEDGER_MPF_DB_PATH`
+   directory and the `DA_BLOB_STORE_PATH` directory. For `mg-node`:
+   `ledger.sqlite`, `projection.sqlite` and `follower.sqlite` in its
+   `--data-dir`, with their `-wal` and `-shm` files. Keep keys, configuration
+   and identity seed files.
+4. Start it with the snapshot peer configured (`LEDGER_SNAPSHOT_PEERS` for a
+   sequencer). `/readyz` reports `ledger_snapshot_pending` until a peer serves
+   the ledger.
+
+The wipe loses the transactions the node had admitted but not yet committed,
+and the soft confirmations it gave for them. Users submit those again.
+
+### What a wipe never covers
+
+- **Part of a node's stores.** A database without its MPF directory, or the
+  reverse, pairs two states that disagree. `docker compose down -v` on a
+  volume several processes share is a partial wipe of each of them.
+- **A DA committee member** inside the retention window. It attested that it
+  holds those payloads and answers availability challenges from its database
+  and blob directory.
+- **A watcher with a proof in progress.** Rebuilding its ledger takes time out
+  of the proof's deadline. Its journals are moved aside, never deleted.
+- **A failure that is not a lost store.** A provider, wallet, worker or
+  readiness failure is not repaired by a wipe.
+
+### Fresh deployment
+
+With no other node of the deployment up to serve the ledger, local state
+cannot be rebuilt. Redeploy the contracts, reference scripts, scheduler, state
+queue, hub oracle and operator lists from a clean deployment flow, and start
+every node, committee member and watcher on empty stores. Every store is bound
+to its deployment's identity, and startup refuses a store from another
+deployment.
+
+## Transaction finalization
+
+For Cardano L1 transactions built with Lucid Evolution, always finalize with
+local UPLC evaluation: `.complete({ localUPLCEval: true })`, never `false`.
+Lucid Midgard L2 completion has its own API and validation semantics.
+
+Do not edge-trigger `validFrom` at the current wall-clock time or a tip-derived
+slot; node submit validation can lag, producing `OutsideValidityInterval` races.
+Where the semantics allow a current-time lower bound, backdate `validFrom` by at
+least 30 seconds (prefer 60 for production and e2e paths). Never backdate before a
+contract-required lower bound such as a scheduler shift boundary, and recompute
+`validTo` from the chosen `validFrom`. When a submit error carries authoritative
+provider slot evidence, wait against that slot delta instead of trusting a local
+tip estimate.

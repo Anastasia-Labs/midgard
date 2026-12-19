@@ -1,0 +1,17 @@
+[package]
+name = "midgard-mpf-event-flat-wasm"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+blake2 = "0.10.6"
+fjall = { version = "3.1.13", default-features = false }
+rayon = "1.12.0"
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = 3
+panic = "abort"
+strip = true
