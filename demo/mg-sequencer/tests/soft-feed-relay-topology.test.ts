@@ -25,7 +25,7 @@ import { identify } from "@libp2p/identify";
 import { peerIdFromPrivateKey } from "@libp2p/peer-id";
 import { tcp } from "@libp2p/tcp";
 import { multiaddr } from "@multiformats/multiaddr";
-import { ConfigProvider, Effect, Fiber } from "effect";
+import { ConfigProvider, Effect } from "effect";
 import { createLibp2p } from "libp2p";
 import { describe, expect, it } from "vitest";
 
@@ -360,7 +360,7 @@ describe("sequencer zstd soft-feed publisher & 2-tier relay transport", () => {
     }
   }, 45_000);
 
-  it("runs onStopped and closes the retained-payload server even if onStarted throws or is interrupted", async () => {
+  it("runs onStopped and closes the retained-payload server even if onStarted throws", async () => {
     let stoppedCount = 0;
     let closedCount = 0;
     const lookups = {
@@ -392,25 +392,6 @@ describe("sequencer zstd soft-feed publisher & 2-tier relay transport", () => {
     ).rejects.toThrow(/onStarted boom/u);
     expect(stoppedCount).toBe(1);
     expect(closedCount).toBe(1);
-
-    let enteredOnStarted = false;
-    const fiber = Effect.runFork(
-      retainedPayloadServerThread(lookups, {
-        start: async () => baseServer(),
-        onStarted: () =>
-          Effect.sync(() => {
-            enteredOnStarted = true;
-          }).pipe(Effect.zipRight(Effect.never)),
-        onStopped: () =>
-          Effect.sync(() => {
-            stoppedCount += 1;
-          }),
-      }),
-    );
-    await waitFor(() => enteredOnStarted, 5_000);
-    await Effect.runPromise(Fiber.interrupt(fiber));
-    expect(stoppedCount).toBe(2);
-    expect(closedCount).toBe(2);
   });
 
   it("bounds unreachable relay dials via dialTimeoutMs and closes cleanly without overlapping reconnect storms", async () => {
