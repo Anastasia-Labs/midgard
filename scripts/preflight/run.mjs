@@ -16,8 +16,9 @@ import { withResource } from "../contrib/resources.mjs";
 import { formatCommand, selectChecks } from "./registry.mjs";
 import { ciOwnsRuntime, RUNTIME_CHECKS } from "./runtime-owner.mjs";
 
-export const DEFAULT_BASE =
-  "origin/colll78/canonical-v1-watcher-l1-source-checkpoint";
+// The branch work integrates into. A run with no --base judges what HEAD
+// adds to it, so a base left behind makes every run re-judge the gap.
+export const DEFAULT_BASE = "origin/tx-validation";
 
 export const EXIT = { passed: 0, failed: 1, usage: 2, skipped: 3 };
 

@@ -36,7 +36,7 @@ const skip =
     ? "could not check: yaml absent (run `pnpm --dir demo install`)"
     : false;
 
-const workingBranch = "colll78/canonical-v1-watcher-l1-source-checkpoint";
+const workingBranch = "tx-validation";
 const everyWorkflowFile = readdirSync(workflowsDir)
   .filter((name) => /\.ya?ml$/u.test(name))
   .map((name) => `.github/workflows/${name}`);
