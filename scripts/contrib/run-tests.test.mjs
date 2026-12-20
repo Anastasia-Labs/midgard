@@ -273,6 +273,43 @@ test("the failure summary names each failed test and each file that failed to lo
   ]);
 });
 
+// "Did the run cover my test?" is the question a --changed run is for; a bare
+// count cannot answer it.
+test("a --changed summary names the files the change selected", () => {
+  const receipt = (files) => ({
+    package: "pkg",
+    status: "passed",
+    counts: { passed: files.length, failed: 0, skipped: 0 },
+    selectedFiles: files,
+    seed: 1,
+    changed: { since: "origin/main", files },
+    steps: [],
+    path: "/run/receipt.json",
+  });
+  assert.deepEqual(
+    summaryLines(receipt(["tests/a.test.ts", "tests/b.test.ts"])),
+    [
+      "contrib test pkg: passed (2 passed, 0 failed, 0 skipped, in 2 file(s), seed 1)",
+      "  changed since origin/main: 2 related file(s)",
+      "    tests/a.test.ts",
+      "    tests/b.test.ts",
+      "  receipt: /run/receipt.json",
+    ],
+  );
+  const many = Array.from(
+    { length: 32 },
+    (_, index) => `tests/${index}.test.ts`,
+  );
+  const lines = summaryLines(receipt(many));
+  assert.equal(lines[1], "  changed since origin/main: 32 related file(s)");
+  assert.deepEqual(lines.slice(2, 4), [
+    "    tests/0.test.ts",
+    "    tests/1.test.ts",
+  ]);
+  assert.equal(lines.at(-2), "    ... 2 more, all listed in the receipt");
+  assert.equal(lines.length, 34);
+});
+
 // A stand-in Vitest: `list` collects tests/*.test.ts (journeys/*.test.ts
 // under any --config) under the file filters and --exclude globs, and under
 // --changed=REF only the FAKE_RELATED files, which it can see only from

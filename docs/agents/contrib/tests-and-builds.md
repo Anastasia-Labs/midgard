@@ -65,7 +65,8 @@ asked from source (`MIDGARD_TEST_WORKSPACE_BUNDLE=0`); the per-run workspace
 bundles would hide every import into another package. The selected files then
 run together with the package's `before` scripts, which a `--file` run skips. A
 changed `package.json` or Vitest or Vite configuration selects every test
-(Vitest's `forceRerunTriggers`). No related file prints `no test file relates
+(Vitest's `forceRerunTriggers`). The summary names the files it selected
+(the first 30; the receipt lists all), which answers whether a given test ran. No related file prints `no test file relates
 to the changes since REF; nothing to run` and exits 0 with a
 `midgard-contrib-changed/v1` result, except in a package with `before`
 scripts, which Vitest cannot select among: that package runs whole. The

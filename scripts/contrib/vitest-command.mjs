@@ -85,6 +85,10 @@ export const skippedLines = ({ file, reason, commands }) => [
   ...commands.map((command) => `       run: ${command}`),
 ];
 
+// A --changed run names what it selected, so a reader can see whether the
+// test they care about ran. A change that reaches most of a suite is cut off.
+const RELATED_FILES_SHOWN = 30;
+
 /** A few lines a person can read: the verdict, what failed, where to look. */
 export const summaryLines = (receipt, { limit = 10 } = {}) => {
   const counts = receipt.counts;
@@ -94,10 +98,17 @@ export const summaryLines = (receipt, { limit = 10 } = {}) => {
         ? ` (${counts.passed} passed, ${counts.failed} failed, ${counts.skipped} skipped, in ${receipt.selectedFiles?.length ?? 0} file(s), seed ${receipt.seed})`
         : ""),
   ];
-  if (receipt.changed)
+  if (receipt.changed) {
+    const related = receipt.changed.files;
     lines.push(
-      `  changed since ${receipt.changed.since}: ${receipt.changed.files.length ? `${receipt.changed.files.length} related file(s)` : "no related file, whole suite run"}`,
+      `  changed since ${receipt.changed.since}: ${related.length ? `${related.length} related file(s)` : "no related file, whole suite run"}`,
+      ...related.slice(0, RELATED_FILES_SHOWN).map((file) => `    ${file}`),
     );
+    if (related.length > RELATED_FILES_SHOWN)
+      lines.push(
+        `    ... ${related.length - RELATED_FILES_SHOWN} more, all listed in the receipt`,
+      );
+  }
   if (receipt.reason) lines.push(`  ${receipt.reason}`);
   if (receipt.reportError) lines.push(`  report: ${receipt.reportError}`);
   for (const failure of (receipt.failures ?? []).slice(0, limit))
