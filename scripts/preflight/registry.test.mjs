@@ -643,6 +643,33 @@ test("a push lints the whole workspace when a file it does not touch can fail", 
   assert.deepEqual(plan({ matched: [touched], full: false }), whole);
 });
 
+// The rules, their exceptions and their baseline are files the ESLint
+// configuration imports. A new import must reach every file as well.
+test("a push lints the whole workspace when a file the ESLint configuration imports changes", () => {
+  const { plan } = registry.checks.find(({ id }) => id === "demo-lint");
+  const imported = [
+    ...readFileSync("demo/eslint.config.mjs", "utf8").matchAll(
+      /from\s+"\.\/([^"]+)"/gu,
+    ),
+  ].map(([, path]) => `demo/${path}`);
+  assert.ok(imported.includes("demo/module-size-exceptions.json"));
+  for (const input of imported) {
+    assert.ok(
+      selectedIds([input], { prePush: true }).includes("demo-lint"),
+      `${input} must select the lint on a push`,
+    );
+    assert.deepEqual(
+      plan({
+        matched: ["demo/mg-node/src/cli.ts", input],
+        full: false,
+        prePush: true,
+      }),
+      [{ argv: ["pnpm", "--dir", "demo", "run", "lint"], cwd: "." }],
+      `${input} reaches every file`,
+    );
+  }
+});
+
 test("workspace lint and its helper tests cover source, rules, and baseline moves", () => {
   const baseline = "demo/scripts/lib/eslint-plugin-midgard/baseline.json";
   for (const path of [

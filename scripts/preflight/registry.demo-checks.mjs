@@ -82,10 +82,13 @@ export const VERIFICATION_ONLY = [
   "scripts/preflight/*.test.mjs",
 ];
 
-// What lint reads for every file: a change here can fail a file the change
-// does not touch.
+// What lint reads for every file: the configuration, each file it imports
+// (the registry test holds this list to those imports), the runner and the
+// compiler options. A change here can fail a file the change does not touch.
 const LINT_WIDE_INPUTS = [
   `${DEMO}/eslint.config.mjs`,
+  `${DEMO}/module-size-exceptions.json`,
+  `${DEMO}/scripts/lib/eslint-fault-proof-restricted-syntax.mjs`,
   `${DEMO}/scripts/lib/eslint-plugin-midgard/**`,
   `${DEMO}/scripts/lint-by-package.mjs`,
   `${DEMO}/**/tsconfig*.json`,
