@@ -67,6 +67,12 @@ jobs:
       - name: Check toolchain version pins
         if: ${{ !cancelled() }}
         run: node scripts/preflight.mjs --run toolchain-pins
+      - name: Check the Nix dependency hashes are current
+        # scripts/release/nix-hashes.mjs. A stale hash otherwise fails only
+        # Nix CI, twenty minutes in; this names the input that changed and
+        # the command that takes the hash again.
+        if: ${{ !cancelled() }}
+        run: node scripts/preflight.mjs --run nix-hashes
       - name: Check deterministic contributor build guards
         if: ${{ !cancelled() }}
         run: node scripts/preflight.mjs --run contributor-build-guards

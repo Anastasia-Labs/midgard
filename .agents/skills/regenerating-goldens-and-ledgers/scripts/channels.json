@@ -1430,6 +1430,36 @@
       "generators": []
     },
     {
+      "id": "nix-fixed-output-hashes",
+      "kind": "lockfile",
+      "summary": "The hashes of the pnpm store and Go modules the Nix packages fetch, each with a record of the inputs it was taken from.",
+      "inputs": [
+        "demo/pnpm-lock.yaml",
+        "demo/pnpm-workspace.yaml",
+        "demo/patches/*.patch",
+        "demo/l1-node-transport/native/go.mod",
+        "demo/l1-node-transport/native/go.sum",
+        "demo/toolchain.json",
+        "demo/package.json",
+        "demo/flake.nix",
+        "demo/flake.lock",
+        "demo/nix/workspace.nix",
+        "demo/nix/pnpm-store-side-effect-times.mjs"
+      ],
+      "outputs": ["demo/nix/fixed-output-hashes.json"],
+      "sync": {
+        "run": "node scripts/release/nix-hashes.mjs --write"
+      },
+      "check": {
+        "run": "node scripts/release/nix-hashes.mjs"
+      },
+      "ci": {
+        "workflow": ".github/workflows/repo-tools-ci.yml",
+        "step": "Check the Nix dependency hashes are current"
+      },
+      "generators": ["scripts/release/nix-hashes.mjs"]
+    },
+    {
       "id": "cek-step-fuzz-coverage",
       "kind": "fixture",
       "summary": "Per-builtin coverage of the CEK step differential over its fixed seed set, written by the step-fuzz suite under MIDGARD_WRITE_CEK_STEP_FUZZ_COVERAGE=1 and asserted by the same suite without it.",

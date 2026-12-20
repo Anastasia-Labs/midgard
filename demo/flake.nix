@@ -25,6 +25,10 @@
     flake-utils.lib.eachDefaultSystem (system:
       let
         versions = builtins.fromJSON (builtins.readFile ./toolchain.json);
+        # The hashes of the two dependency fetches, each kept with a record
+        # of what it was taken from. scripts/release/nix-hashes.mjs checks the
+        # records and takes a stale hash again.
+        fixedOutputHashes = builtins.fromJSON (builtins.readFile ./nix/fixed-output-hashes.json);
         # Rust comes from the rust-overlay aiken's lock already pins, so the
         # exact toolchain.json release needs no input of its own.
         pkgs = import nodeToolchain {
@@ -65,9 +69,7 @@
           pname = "midgard-l1-node-transport";
           version = "0";
           src = ./l1-node-transport/native;
-          # The digest of the module downloads go.sum names; a go.sum change
-          # prints the new one.
-          vendorHash = "sha256-4oS0CTBXH4mtRil2hRY3LLZw7oqHXhDYdfWO78DA+cc=";
+          vendorHash = fixedOutputHashes.go-modules.hash;
           subPackages = [ "." ];
           env.CGO_ENABLED = "0";
           ldflags = [ "-s" "-w" ];
@@ -87,10 +89,7 @@
 
         workspace = import ./nix/workspace.nix {
           inherit pkgs nodejs pnpm l1NodeTransport architectureGOwner;
-          # The digest of the packages pnpm-lock.yaml names. A lockfile change
-          # prints the new one, and so does a Node change: the store's index
-          # is stamped with the version of the SQLite that Node carries.
-          pnpmDepsHash = "sha256-i29sh2/9cQPntum5jO87ATYArQw/4jn0mGBWcVUGyXA=";
+          pnpmDepsHash = fixedOutputHashes.pnpm-deps.hash;
           # Flakes copy only tracked files, so dist/ and node_modules/ stay out.
           src = lib.fileset.toSource {
             root = ./.;

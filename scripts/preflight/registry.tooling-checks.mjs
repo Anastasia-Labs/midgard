@@ -463,6 +463,32 @@ export const toolingChecks = (root) => [
     display: "node scripts/release/toolchain.mjs",
     plan: () => [step(node("scripts/release/toolchain.mjs"))],
   },
+  {
+    id: "nix-hashes",
+    title:
+      "The Nix dependency hashes were taken from the current lockfiles and toolchain",
+    // Every input scripts/release/nix-hashes.mjs records, kept out of the
+    // runner's import closure; that script's test holds the two lists
+    // together.
+    triggers: [
+      "demo/flake.nix",
+      "demo/flake.lock",
+      "demo/nix/**",
+      "demo/pnpm-lock.yaml",
+      "demo/pnpm-workspace.yaml",
+      "demo/patches/**",
+      "demo/toolchain.json",
+      "demo/package.json",
+      "demo/l1-node-transport/native/go.mod",
+      "demo/l1-node-transport/native/go.sum",
+      "demo/l1-node-transport/native/**/*.go",
+      "scripts/release/nix-hashes.mjs",
+    ],
+    prePush: true,
+    display: "node scripts/release/nix-hashes.mjs",
+    fix: "node scripts/release/nix-hashes.mjs --write",
+    plan: () => [step(node("scripts/release/nix-hashes.mjs"))],
+  },
   toolingTestsCheck(root),
   {
     id: "demo-script-tests",

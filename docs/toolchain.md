@@ -64,8 +64,20 @@ Nix CI builds and starts everything on `x86_64-linux`; other platforms are
 untested. Aiken, Ogmios, Kupo and mithril-client have no Intel macOS build,
 so the development shell does not evaluate on `x86_64-darwin`.
 
-Two fixed-output hashes in `demo/flake.nix` follow lockfiles: `vendorHash`
-follows `demo/l1-node-transport/native/go.sum` and `pnpmDepsHash` follows
-`demo/pnpm-lock.yaml`. After changing either lockfile, a Nix build fails and
-prints the new hash. Nix CI (`.github/workflows/nix-ci.yml`) runs on a pull
+Two hashes pin what the Nix packages fetch: the workspace's pnpm store and the
+node transport's Go modules. `demo/nix/fixed-output-hashes.json` keeps each
+with a record of what it was taken from: the lockfile, the patches or imported
+Go packages, the Node, pnpm or Go pin, and the flake files.
+
+- `node scripts/release/nix-hashes.mjs` compares the records with the tree. It
+  needs no Nix, runs before a push and in Repo Tools CI, and names the input
+  that changed.
+- `node scripts/release/nix-hashes.mjs --write` takes each stale hash again
+  with Nix and records the current inputs.
+- Without Nix, push the change. Read the hash Nix CI prints after `got:`, or
+  keep the current one if Nix CI passes, and record it with
+  `node scripts/release/nix-hashes.mjs --write <name> --hash sha256-...`.
+
+A local `nix build` does not test a hash: it reuses what it already built
+under the old one. Nix CI (`.github/workflows/nix-ci.yml`) runs on a pull
 request that changes either lockfile, the manifest or a flake file.
