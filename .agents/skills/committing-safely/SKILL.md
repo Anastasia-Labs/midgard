@@ -89,8 +89,9 @@ deliberately left hunks uncommitted.
 5. **When hooks are skipped, format first.** `MIDGARD_SKIP_HOOKS=1` also skips
    the hook's prettier, eslint and `aiken fmt`. `commit-paths` refuses
    unformatted TS/MD/`.ak` content but does not run eslint. The pre-push
-   preflight lints the TypeScript the push touches (`demo-lint-touched`); CI
-   lints the whole workspace after the push: `midgard-node-ci` "Lint the demo
+   preflight lints the TypeScript the push touches (`demo-lint`), and the
+   whole workspace when the push changes a dependency, the toolchain or the
+   lint configuration; CI lints the whole workspace after the push: `midgard-node-ci` "Lint the demo
    workspace", and `aiken-ci` "Run normalized Aiken auto-formatter check" for
    `.ak`.
    [ci: midgard-node-ci/Format-check the demo workspace]

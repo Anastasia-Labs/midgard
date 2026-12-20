@@ -577,19 +577,19 @@ test("golden selection follows private imports through typed fixture helpers", (
 
 // `commit-paths` runs no pre-commit hook, so a push is the first gate that
 // can lint what it committed.
-test("a push lints the TypeScript it touches, in batches, as the pre-commit hook does", () => {
+test("a push of a bounded change lints the TypeScript it touches, in batches", () => {
   const touched =
     "demo/midgard-node-tools/src/commands/stress-wallets/terminal-drain.terminal-drain-stress-wallets.ts";
   const prePush = selectChecks(registry, [touched, "demo/README.md"], {
     prePush: true,
   });
   const selected = prePush.selected.find(
-    ({ check }) => check.id === "demo-lint-touched",
+    ({ check }) => check.id === "demo-lint",
   );
-  assert.ok(selected, "a touched .ts file must select the pre-push lint");
+  assert.ok(selected, "a touched .ts file must select the lint on a push");
   assert.deepEqual(selected.matched, [touched]);
   const lint = (matched) =>
-    selected.check.plan({ matched, full: false, advise: () => {} });
+    selected.check.plan({ matched, full: false, prePush: true });
   assert.deepEqual(lint([touched]), [
     {
       argv: [
@@ -601,14 +601,46 @@ test("a push lints the TypeScript it touches, in batches, as the pre-commit hook
       cwd: "demo",
     },
   ]);
-  // A deleted file has nothing to lint.
+  // A deleted file has nothing to lint, and neither has a fixture.
   assert.equal(lint(["demo/midgard-node-tools/src/gone.ts"]), null);
+  assert.equal(lint(["demo/midgard-core/tests/fixtures/golden.json"]), null);
   assert.equal(lint(Array.from({ length: 151 }, () => touched)).length, 2);
   assert.ok(
-    !selectChecks(registry, ["demo/README.md"], {
-      prePush: true,
-    }).selected.some(({ check }) => check.id === "demo-lint-touched"),
+    !selectedIds(["demo/README.md"], { prePush: true }).includes("demo-lint"),
   );
+});
+
+// A dependency or toolchain change can turn an untouched file red, and so can
+// a change to what lint reads for every file. Linting the touched files
+// would pass both.
+test("a push lints the whole workspace when a file it does not touch can fail", () => {
+  const { plan } = registry.checks.find(({ id }) => id === "demo-lint");
+  const whole = [{ argv: ["pnpm", "--dir", "demo", "run", "lint"], cwd: "." }];
+  const touched = "demo/mg-node/src/cli.ts";
+  assert.ok(
+    selectedIds(["demo/pnpm-lock.yaml"], { prePush: true }).includes(
+      "demo-lint",
+    ),
+    "a full-run push must select the lint",
+  );
+  assert.deepEqual(plan({ matched: [], full: true, prePush: true }), whole);
+  for (const input of [
+    "demo/eslint.config.mjs",
+    "demo/scripts/lib/eslint-plugin-midgard/baseline.json",
+    "demo/mg-node/tsconfig.json",
+  ]) {
+    assert.ok(
+      selectedIds([input], { prePush: true }).includes("demo-lint"),
+      `${input} must select the lint on a push`,
+    );
+    assert.deepEqual(
+      plan({ matched: [touched, input], full: false, prePush: true }),
+      whole,
+      `${input} reaches every file`,
+    );
+  }
+  // Outside a push the check is the CI step: always the whole workspace.
+  assert.deepEqual(plan({ matched: [touched], full: false }), whole);
 });
 
 test("workspace lint and its helper tests cover source, rules, and baseline moves", () => {

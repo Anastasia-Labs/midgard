@@ -156,6 +156,7 @@ export const planPreflight = (registry, changed, options = {}) => {
     const steps = check.plan({
       matched,
       full: selection.full,
+      prePush: options.prePush === true,
       advise,
       ciOwnsRuntime: hostedRuntime,
       base: options.base,

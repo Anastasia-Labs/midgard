@@ -82,6 +82,15 @@ export const VERIFICATION_ONLY = [
   "scripts/preflight/*.test.mjs",
 ];
 
+// What lint reads for every file: a change here can fail a file the change
+// does not touch.
+const LINT_WIDE_INPUTS = [
+  `${DEMO}/eslint.config.mjs`,
+  `${DEMO}/scripts/lib/eslint-plugin-midgard/**`,
+  `${DEMO}/scripts/lint-by-package.mjs`,
+  `${DEMO}/**/tsconfig*.json`,
+];
+
 // The kill switch. It forces a full run; it never disables checks.
 export const FULL_RUN_ENV = "MIDGARD_PREFLIGHT_FULL";
 
@@ -461,26 +470,35 @@ export const demoChecks = (root, packages) => {
             ];
       },
     },
-    // `demo-lint` is the whole workspace and too slow for a push. A commit
-    // made without the pre-commit hook (`commit-paths` runs none) is linted
-    // here, on the files the push touches, as the hook would have.
-    lintTouched: {
-      id: "demo-lint-touched",
-      title: "ESLint on touched workspace TypeScript (the pre-commit scope)",
-      triggers: [`${DEMO}/**/*.{ts,tsx}`],
+    // CI lints the whole workspace, which takes minutes. A push pays them
+    // only when a file it does not touch can turn red: a full run (a
+    // dependency or toolchain change) or a change to what lint reads for
+    // every file. Otherwise it lints the files it touches, as the pre-commit
+    // hook would have (`commit-paths` runs no hook).
+    lint: {
+      id: "demo-lint",
+      title: "Workspace ESLint rules and their reasoned baseline",
+      triggers: [
+        `${DEMO}/**/*.{ts,tsx,js,mjs,cjs,json}`,
+        ".github/workflows/midgard-node-ci.yml",
+      ],
       capabilities: ["node-modules"],
       prePush: true,
       display:
-        "(cd demo && node_modules/.bin/eslint --no-warn-ignored --max-warnings=0 <touched .ts files>)",
+        "pnpm --dir demo run lint (a push of a bounded change: eslint on the touched .ts files)",
       fix: "(cd demo && node_modules/.bin/eslint --fix <files>)",
-      plan: ({ matched, full }) => {
-        // A full run lints the whole workspace under `demo-lint`.
-        if (full) {
-          return null;
+      plan: ({ matched, full, prePush = false }) => {
+        if (
+          !prePush ||
+          full ||
+          matched.some((path) => matchesAny(path, LINT_WIDE_INPUTS))
+        ) {
+          return [step(["pnpm", "--dir", DEMO, "run", "lint"])];
         }
-        const files = existing(root, matched).map((path) =>
-          path.slice(`${DEMO}/`.length),
-        );
+        const files = existing(
+          root,
+          matched.filter((path) => /\.tsx?$/u.test(path)),
+        ).map((path) => path.slice(`${DEMO}/`.length));
         // One eslint process over a large merge exhausts the default heap.
         const steps = [];
         for (let start = 0; start < files.length; start += 150) {

@@ -139,9 +139,7 @@ test("hosted ownership preserves distinct transaction preparation and acceptance
     ids(full),
     registry.checks
       .map(({ id }) => id)
-      .filter(
-        (id) => !["tx-preparation:sdk", "demo-lint-touched"].includes(id),
-      ),
+      .filter((id) => id !== "tx-preparation:sdk"),
   );
 });
 
