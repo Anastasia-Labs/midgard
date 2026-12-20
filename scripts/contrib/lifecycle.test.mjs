@@ -60,6 +60,61 @@ test("a cancelled waiter does not release another owner", async () => {
   });
 });
 
+// A gate or build stopped by a kill leaves its lease behind. The next run is
+// the one that finds it, so the next run is the one that clears it.
+test("a waiter takes over the lease of an owner that was killed", async () => {
+  const resource = `fixture:${randomUUID()}`;
+  const resourcesUrl = pathToFileURL(
+    resolve(import.meta.dirname, "resources.mjs"),
+  ).href;
+  const script = `import {withResource} from ${JSON.stringify(resourcesUrl)};await withResource(${JSON.stringify(resource)},()=>new Promise(()=>{setInterval(()=>{},1000)}));`;
+  const holder = spawn(
+    process.execPath,
+    ["--input-type=module", "-e", script],
+    { stdio: "ignore" },
+  );
+  try {
+    for (
+      let attempt = 0;
+      listResources().find((entry) => entry.resource === resource)?.state !==
+        "owned" && attempt < 500;
+      attempt += 1
+    )
+      await delay(10);
+    const exited = once(holder, "exit");
+    process.kill(holder.pid, "SIGKILL");
+    await exited;
+    assert.equal(
+      await withResource(resource, () => "ran", { timeoutMs: 5_000 }),
+      "ran",
+    );
+  } finally {
+    if (holder.exitCode === null && holder.signalCode === null)
+      process.kill(holder.pid, "SIGKILL");
+    const lease = listResources().find((entry) => entry.resource === resource);
+    if (lease?.state === "abandoned") reclaimResource(resource);
+  }
+  assert.equal(
+    listResources().some((entry) => entry.resource === resource),
+    false,
+  );
+});
+
+test("a waiter that times out names the live owner it waited for", async () => {
+  const resource = `fixture:${randomUUID()}`;
+  await withResource(resource, async () => {
+    await assert.rejects(
+      withResource(resource, () => assert.fail("waiter entered"), {
+        timeoutMs: 150,
+      }),
+      new RegExp(
+        `resource busy: ${resource}: held by pid ${String(process.pid)} since \\S+ \\(owned\\)`,
+        "u",
+      ),
+    );
+  });
+});
+
 test("output overflow is bounded and never reported as success", async (t) => {
   const root = fixture(t);
   const logPath = resolve(root, "overflow.log");
@@ -186,6 +241,12 @@ test("a killed lease owner cannot be reclaimed while its detached managed child 
       "owned",
     );
     assert.throws(() => reclaimResource(resource), /live/u);
+    await assert.rejects(
+      withResource(resource, () => assert.fail("waiter entered"), {
+        timeoutMs: 300,
+      }),
+      /resource busy/u,
+    );
   } finally {
     if (childPid) {
       process.kill(-childPid, "SIGKILL");

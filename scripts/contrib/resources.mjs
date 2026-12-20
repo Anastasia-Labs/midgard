@@ -268,6 +268,29 @@ export const listResources = () =>
       }
     });
 
+// How often a waiter looks at the lease it waits on.
+const TAKEOVER_INTERVAL_MS = 1_000;
+
+// The record of the abandoned lease this removed, or undefined when the lease
+// is live, unobservable, half-written, or released or taken by someone else
+// in the meantime: each of those is waited for.
+const takeOver = (resource) => {
+  try {
+    return reclaimResource(resource);
+  } catch {
+    return undefined;
+  }
+};
+
+const holder = (directory) => {
+  try {
+    const record = json(resolve(directory, "owner.json"));
+    return `held by pid ${String(record.owner?.pid)} since ${String(record.createdAt)} (${ownerState(record, directory)})`;
+  } catch {
+    return "its owner has not recorded itself";
+  }
+};
+
 export const withResource = async (
   resource,
   action,
@@ -286,6 +309,7 @@ export const withResource = async (
     if (error.code !== "ENOENT") throw error;
   }
   const deadline = performance.now() + timeoutMs;
+  let nextTakeover = 0;
   const record = {
     schema: "midgard-resource/v1",
     resource,
@@ -306,11 +330,23 @@ export const withResource = async (
       break;
     } catch (error) {
       if (error.code !== "EEXIST") throw error;
-      // Never reap automatically: an owner might be between mkdir and its
-      // record write. Explicit reclaim verifies a complete dead identity.
+      // A killed owner cannot release its lease, so whoever waits on it takes
+      // it over, under the test `resources reclaim` applies: a complete
+      // record of a dead owner with no managed group left. An owner between
+      // mkdir and its record write has no record yet and is waited for.
+      if (performance.now() >= nextTakeover) {
+        nextTakeover = performance.now() + TAKEOVER_INTERVAL_MS;
+        const abandoned = takeOver(resource);
+        if (abandoned !== undefined) {
+          process.stderr.write(
+            `contrib: took over the lease of ${resource}: its owner, pid ${String(abandoned.owner.pid)}, is gone\n`,
+          );
+          continue;
+        }
+      }
       if (performance.now() >= deadline)
         throw new Error(
-          `resource busy: ${resource}; inspect with contrib resources list; reclaim only an abandoned lease`,
+          `resource busy: ${resource}: ${holder(directory)}; node scripts/contrib.mjs resources list shows every lease`,
         );
       await delay(100, undefined, { signal });
     }
@@ -332,6 +368,8 @@ export const withResource = async (
   }
 };
 
+// Removes the lease of a fully recorded dead owner with no managed group left
+// and returns its record. Any other lease is refused.
 export const reclaimResource = (resource) => {
   const directory = resolve(resourceDirectory(), `${sha256(resource)}.lease`);
   const descriptor = openSync(directory, "r");
@@ -356,6 +394,7 @@ export const reclaimResource = (resource) => {
     }
     unlinkSync(resolve(bound, "owner.json"));
     rmdirSync(directory);
+    return owner;
   } finally {
     closeSync(descriptor);
   }
