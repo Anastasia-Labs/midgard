@@ -15,8 +15,6 @@ import {
 import { prepareReadStmts, type ProjectionReadStmts } from "./read-stmts.js";
 import type { HistoricalLedgerStore } from "./reader.js";
 import {
-  decodeOutRefList,
-  decodeUndoRows,
   HEAD_LEVEL_RANK,
   isReplicaHeadLevel,
   type LiveUtxoRow,
@@ -193,22 +191,12 @@ export class MgNodeProjectionQueries {
     const headLevel: ReplicaHeadLevel =
       targetHead?.headLevel ?? input.head ?? "landed";
 
-    if (
+    const olderSeq =
       currentTip !== undefined &&
       targetHead !== undefined &&
       targetHead.seq < currentTip.seq
-    ) {
-      return {
-        rows: this.queryAddressUtxosAtSeq(
-          input.address,
-          targetHead.seq,
-          input.cursor,
-          input.limit,
-          exclude,
-        ),
-        headLevel,
-      };
-    }
+        ? targetHead.seq
+        : undefined;
 
     const need = input.limit + 1;
     const rows: LiveUtxoRow[] = [];
@@ -218,11 +206,11 @@ export class MgNodeProjectionQueries {
         ? Math.min(need + Math.min(exclude.size, need), 200)
         : need;
     while (rows.length < need) {
-      const batch = this.stmts.selectUtxosByAddressPage.all(
-        input.address,
-        cursor,
-        batchSize,
-      ) as Record<string, unknown>[];
+      const page = [input.address, cursor, batchSize] as const;
+      const batch: Record<string, unknown>[] =
+        olderSeq === undefined
+          ? this.stmts.selectUtxosByAddressPage.all(...page)
+          : this.stmts.selectUtxosByAddressPageAtSeq.all(...page, olderSeq);
       if (batch.length === 0) break;
       for (const raw of batch) {
         const row = toLiveUtxoRow(raw);
@@ -236,44 +224,6 @@ export class MgNodeProjectionQueries {
       if (batch.length < batchSize) break;
     }
     return { rows, headLevel };
-  }
-
-  private queryAddressUtxosAtSeq(
-    address: string,
-    targetSeq: number,
-    cursor: Buffer | undefined,
-    limit: number,
-    exclude?: Pick<ReadonlySet<string>, "has" | "size">,
-  ): readonly LiveUtxoRow[] {
-    const byOutRef = new Map<string, LiveUtxoRow>();
-    for (const raw of this.stmts.selectUtxosByAddressAll.all(address) as Record<
-      string,
-      unknown
-    >[]) {
-      const row = toLiveUtxoRow(raw);
-      byOutRef.set(row.outref.toString("hex"), row);
-    }
-    const undos = this.stmts.selectUndosAboveSeq.all(targetSeq) as {
-      spent_utxos: Uint8Array;
-      produced_outrefs: Uint8Array;
-    }[];
-    for (const undo of undos) {
-      for (const outRef of decodeOutRefList(undo.produced_outrefs)) {
-        byOutRef.delete(outRef.toString("hex"));
-      }
-      for (const row of decodeUndoRows(undo.spent_utxos)) {
-        if (row.address === address)
-          byOutRef.set(row.outref.toString("hex"), row);
-      }
-    }
-    return [...byOutRef.values()]
-      .filter(
-        (row) =>
-          (cursor === undefined || Buffer.compare(row.outref, cursor) > 0) &&
-          (exclude === undefined || !exclude.has(row.outref.toString("hex"))),
-      )
-      .sort((a, b) => Buffer.compare(a.outref, b.outref))
-      .slice(0, limit + 1);
   }
 
   async querySpendableUtxosByOutRefs(

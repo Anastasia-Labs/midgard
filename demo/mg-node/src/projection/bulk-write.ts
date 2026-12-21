@@ -25,7 +25,7 @@ import {
   type ProjectionWriteStmts,
 } from "./write-helpers.js";
 
-/** Rows per multi-row prepared SQLite statement (64 * 4 = 256 bind params). */
+/** Rows per multi-row prepared SQLite statement (at most 64 * 4 = 256 bind params). */
 export const PROJECTION_BULK_CHUNK_ROWS = 64;
 
 /** Threshold of mutated rows after which a non-blocking PASSIVE WAL checkpoint runs. */
@@ -39,7 +39,8 @@ const MAX_ADDRESS_CACHE_ENTRIES = 65_536;
 export type ProjectionBulkStmts = Readonly<{
   upsertUtxoBatch: StatementSync;
   deleteUtxoBatch: StatementSync;
-  deleteUtxoReturningBatch: StatementSync;
+  spendUtxoBatch: StatementSync;
+  unspendUtxoBatch: StatementSync;
   insertTxBatch: StatementSync;
 }>;
 
@@ -52,18 +53,20 @@ const repeatedPlaceholders = (count: number): string =>
 export const prepareBulkWriteStmts = (
   db: DatabaseSync,
 ): ProjectionBulkStmts => {
-  const deleteUtxoReturningBatch = db.prepare(
-    `DELETE FROM live_utxos WHERE outref IN (${repeatedPlaceholders(PROJECTION_BULK_CHUNK_ROWS)}) RETURNING outref, address, output_cbor`,
-  );
-  deleteUtxoReturningBatch.setReturnArrays(true);
+  const outRefs = repeatedPlaceholders(PROJECTION_BULK_CHUNK_ROWS);
   return {
     upsertUtxoBatch: db.prepare(
-      `INSERT OR REPLACE INTO live_utxos (outref, address, output_cbor) VALUES ${repeatedTuple("(?, ?, ?)", PROJECTION_BULK_CHUNK_ROWS)}`,
+      `INSERT OR REPLACE INTO live_utxos (outref, address, output_cbor, produced_seq) VALUES ${repeatedTuple("(?, ?, ?, ?)", PROJECTION_BULK_CHUNK_ROWS)}`,
     ),
     deleteUtxoBatch: db.prepare(
-      `DELETE FROM live_utxos WHERE outref IN (${repeatedPlaceholders(PROJECTION_BULK_CHUNK_ROWS)})`,
+      `DELETE FROM live_utxos WHERE outref IN (${outRefs})`,
     ),
-    deleteUtxoReturningBatch,
+    spendUtxoBatch: db.prepare(
+      `UPDATE live_utxos SET spent_seq = ? WHERE outref IN (${outRefs}) RETURNING outref, address`,
+    ),
+    unspendUtxoBatch: db.prepare(
+      `UPDATE live_utxos SET spent_seq = NULL WHERE outref IN (${outRefs})`,
+    ),
     insertTxBatch: db.prepare(
       `INSERT OR REPLACE INTO tx_inclusions (tx_id, header_hash, tx_cbor, seq) VALUES ${repeatedTuple("(?, ?, ?, ?)", PROJECTION_BULK_CHUNK_ROWS)}`,
     ),
@@ -127,52 +130,69 @@ export const decodeProducedRowsSorted = (
   return { rows, outRefs };
 };
 
-export const bulkDeleteSpentUtxos = (
-  bulk: ProjectionBulkStmts,
-  spentOutRefs: readonly Buffer[],
-  trackAddressMap: Map<string, string> | undefined,
-): LiveUtxoRow<Uint8Array>[] => {
-  const spentRows: LiveUtxoRow<Uint8Array>[] = [];
+const inOutRefChunks = (
+  outRefs: readonly Buffer[],
+  run: (chunk: readonly Buffer[]) => void,
+): void => {
   // Unbound parameters in the final IN list are NULL and match no outref.
-  for (let i = 0; i < spentOutRefs.length; i += PROJECTION_BULK_CHUNK_ROWS) {
-    const params = spentOutRefs.slice(i, i + PROJECTION_BULK_CHUNK_ROWS);
-    for (const row of bulk.deleteUtxoReturningBatch.all(...params)) {
-      const outref = row[0] as Uint8Array;
-      const address = row[1] as string;
-      spentRows.push({ outref, address, outputCbor: row[2] as Uint8Array });
-      trackAddressMap?.set(toBuffer(outref).toString("hex"), address);
-    }
+  for (let i = 0; i < outRefs.length; i += PROJECTION_BULK_CHUNK_ROWS) {
+    run(outRefs.slice(i, i + PROJECTION_BULK_CHUNK_ROWS));
   }
-  return spentRows;
 };
+
+export const bulkSpendUtxos = (
+  bulk: ProjectionBulkStmts,
+  outRefs: readonly Buffer[],
+  spentSeq: number,
+  trackAddressMap: Map<string, string> | undefined,
+): void =>
+  inOutRefChunks(outRefs, (chunk) => {
+    if (trackAddressMap === undefined) {
+      bulk.spendUtxoBatch.run(spentSeq, ...chunk);
+      return;
+    }
+    for (const row of bulk.spendUtxoBatch.all(spentSeq, ...chunk)) {
+      trackAddressMap.set(
+        toBuffer(row.outref).toString("hex"),
+        String(row.address),
+      );
+    }
+  });
+
+export const bulkUnspendUtxos = (
+  bulk: ProjectionBulkStmts,
+  outRefs: readonly Buffer[],
+): void =>
+  inOutRefChunks(outRefs, (chunk) => {
+    bulk.unspendUtxoBatch.run(...chunk);
+  });
 
 export const bulkDeleteUtxos = (
   bulk: ProjectionBulkStmts,
   outRefs: readonly Buffer[],
-): void => {
-  for (let i = 0; i < outRefs.length; i += PROJECTION_BULK_CHUNK_ROWS) {
-    bulk.deleteUtxoBatch.run(
-      ...outRefs.slice(i, i + PROJECTION_BULK_CHUNK_ROWS),
-    );
-  }
-};
+): void =>
+  inOutRefChunks(outRefs, (chunk) => {
+    bulk.deleteUtxoBatch.run(...chunk);
+  });
 
 export const bulkUpsertUtxos = (
   bulk: ProjectionBulkStmts,
   single: StatementSync,
   rows: readonly LiveUtxoRow[],
+  producedSeq: number,
 ): void => {
   const total = rows.length;
   let offset = 0;
   if (total >= PROJECTION_BULK_CHUNK_ROWS) {
-    const params = new Array<SQLInputValue>(PROJECTION_BULK_CHUNK_ROWS * 3);
+    const params = new Array<SQLInputValue>(PROJECTION_BULK_CHUNK_ROWS * 4);
     while (offset + PROJECTION_BULK_CHUNK_ROWS <= total) {
       for (let i = 0; i < PROJECTION_BULK_CHUNK_ROWS; i += 1) {
         const row = rows[offset + i]!;
-        const base = i * 3;
+        const base = i * 4;
         params[base] = row.outref;
         params[base + 1] = row.address;
         params[base + 2] = row.outputCbor;
+        params[base + 3] = producedSeq;
       }
       bulk.upsertUtxoBatch.run(...params);
       offset += PROJECTION_BULK_CHUNK_ROWS;
@@ -180,7 +200,7 @@ export const bulkUpsertUtxos = (
   }
   for (; offset < total; offset += 1) {
     const row = rows[offset]!;
-    single.run(row.outref, row.address, row.outputCbor);
+    single.run(row.outref, row.address, row.outputCbor, producedSeq);
   }
 };
 

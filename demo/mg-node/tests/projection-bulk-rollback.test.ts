@@ -18,11 +18,6 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { PROJECTION_BULK_CHUNK_ROWS } from "../src/projection/bulk-write.js";
 import { MgNodeProjectionReader } from "../src/projection/reader.js";
-import {
-  decodeUndoRows,
-  encodeUndoRows,
-  type LiveUtxoRow,
-} from "../src/projection/schema.js";
 import { MgNodeProjectionStore } from "../src/projection/store.js";
 import { bulkProjectionBlock } from "./support/bulk-projection.js";
 import {
@@ -82,7 +77,7 @@ describe("MgNodeProjectionStore multi-chunk bulk write & rollback integrity", ()
     }
   });
 
-  it("round-trips >64-row applyBlock and applyRollback bit-for-bit across bulk chunks and undo encoding", async () => {
+  it("round-trips >64-row applyBlock and applyRollback bit-for-bit across bulk chunks", async () => {
     // 150 rows = 2 full 64-row bulk chunks + 22 remainder rows.
     const SPENT_COUNT = PROJECTION_BULK_CHUNK_ROWS * 2 + 22;
     const PRODUCED_COUNT = PROJECTION_BULK_CHUNK_ROWS * 2 + 12;
@@ -187,7 +182,7 @@ describe("MgNodeProjectionStore multi-chunk bulk write & rollback integrity", ()
       (
         store.db
           .prepare(
-            "SELECT outref, address, output_cbor FROM live_utxos ORDER BY outref ASC",
+            "SELECT outref, address, output_cbor FROM live_utxos WHERE spent_seq IS NULL ORDER BY outref ASC",
           )
           .all() as {
           outref: Uint8Array;
@@ -202,24 +197,6 @@ describe("MgNodeProjectionStore multi-chunk bulk write & rollback integrity", ()
 
     const preBlockSnapshot = dumpLiveUtxos();
     expect(preBlockSnapshot).toHaveLength(SPENT_COUNT);
-
-    // Verify encodeUndoRows / decodeUndoRows round-trip directly on >64 rows.
-    const undoInputRows: LiveUtxoRow[] = preBlockSnapshot.map((r) => ({
-      outref: Buffer.from(r.outref, "hex"),
-      address: r.address,
-      outputCbor: Buffer.from(r.outputCbor, "hex"),
-    }));
-    const roundTripped = decodeUndoRows(encodeUndoRows(undoInputRows));
-    expect(roundTripped).toHaveLength(SPENT_COUNT);
-    for (let i = 0; i < SPENT_COUNT; i += 1) {
-      expect(roundTripped[i]!.outref.equals(undoInputRows[i]!.outref)).toBe(
-        true,
-      );
-      expect(roundTripped[i]!.address).toBe(undoInputRows[i]!.address);
-      expect(
-        roundTripped[i]!.outputCbor.equals(undoInputRows[i]!.outputCbor),
-      ).toBe(true);
-    }
 
     const block = await bulkProjectionBlock(
       seedEntries.map(({ outRef }) => outRef),
@@ -264,7 +241,7 @@ describe("MgNodeProjectionStore multi-chunk bulk write & rollback integrity", ()
     ).toBeDefined();
 
     // Roll back the multi-chunk block: exercises bulkDeleteUtxos (>64 produced)
-    // and bulkUpsertUtxos (>64 restored spent rows decoded from block_undo).
+    // and bulkUnspendUtxos (>64 spent rows made live again).
     store.applyRollback({
       reason: "reorg",
       rolledBackHeaders: [blockHash],

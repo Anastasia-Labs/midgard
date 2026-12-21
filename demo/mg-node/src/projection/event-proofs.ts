@@ -1,6 +1,5 @@
 import {
   buildEventBlockProof,
-  EMPTY_MERKLE_TREE_ROOT,
   type EventBlockProofJson,
   eventBlockProofToJson,
   headerNeedsMmrEntry,
@@ -141,25 +140,15 @@ export class MergedMmrProofCache {
       header_hash: Uint8Array;
       withdrawals_root: Uint8Array;
       forced_transactions_root: Uint8Array;
-      forced_transaction_count: number;
     }[];
     const leaves: MmrLeafInput[] = [];
     const leafIndexByHeader = new Map<string, number>();
     for (const row of rows) {
       const withdrawalsRootBuf = toBuffer(row.withdrawals_root);
       const forcedRootBuf = toBuffer(row.forced_transactions_root);
-      if (withdrawalsRootBuf.length !== 32) return { complete: false };
-      let forcedTransactionsRoot: string;
-      if (forcedRootBuf.length === 32) {
-        forcedTransactionsRoot = forcedRootBuf.toString("hex");
-      } else if (
-        forcedRootBuf.length === 0 &&
-        Number(row.forced_transaction_count) === 0
-      ) {
-        forcedTransactionsRoot = EMPTY_MERKLE_TREE_ROOT;
-      } else {
+      if (withdrawalsRootBuf.length !== 32 || forcedRootBuf.length !== 32)
         return { complete: false };
-      }
+      const forcedTransactionsRoot = forcedRootBuf.toString("hex");
       const withdrawalsRoot = withdrawalsRootBuf.toString("hex");
       if (!headerNeedsMmrEntry(withdrawalsRoot, forcedTransactionsRoot)) {
         continue;

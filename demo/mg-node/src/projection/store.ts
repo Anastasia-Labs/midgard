@@ -11,9 +11,10 @@ import type {
 } from "@al-ft/midgard-replica";
 
 import {
-  bulkDeleteSpentUtxos,
   bulkDeleteUtxos,
   bulkInsertTxInclusions,
+  bulkSpendUtxos,
+  bulkUnspendUtxos,
   bulkUpsertUtxos,
   extractOutputAddressFast,
   prepareBlockWriteData,
@@ -29,9 +30,7 @@ import { createTipReader } from "./reader.js";
 import {
   ADDRESS_HISTORY_DDL,
   decodeOutRefList,
-  decodeUndoRows,
-  encodeUndoRows,
-  ensureProjectionSchemaUpgrades,
+  encodeOutRefList,
   HEAD_LEVEL_RANK,
   isReplicaHeadLevel,
   LIVE_UTXO_COLUMNS,
@@ -82,6 +81,24 @@ export type MgNodeProjectionOptions = Readonly<{
   mmapSizeBytes?: number;
 }>;
 
+const assertProjectionSchemaVersion = (
+  db: DatabaseSync,
+  path: string,
+): void => {
+  const hasMeta = db
+    .prepare("SELECT 1 FROM sqlite_schema WHERE name = 'projection_meta'")
+    .get();
+  if (hasMeta === undefined) return;
+  const stored = db
+    .prepare("SELECT value FROM projection_meta WHERE key = 'schema_version'")
+    .get()?.value;
+  if (stored !== PROJECTION_SCHEMA_VERSION) {
+    throw new Error(
+      `${path} has projection schema ${String(stored)}; this build needs ${PROJECTION_SCHEMA_VERSION}. Delete the whole mg-node data directory and start again: the node rebuilds it from L1 and its peers.`,
+    );
+  }
+};
+
 export class MgNodeProjectionStore {
   readonly db: DatabaseSync;
   readonly archive: boolean;
@@ -122,8 +139,8 @@ export class MgNodeProjectionStore {
     this.db.exec(
       `PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA busy_timeout = 5000; PRAGMA temp_store = ${tempStore}; ${walPragmas} ${cachePragmas}`,
     );
+    assertProjectionSchemaVersion(this.db, options.path);
     this.db.exec(PROJECTION_CORE_DDL);
-    ensureProjectionSchemaUpgrades(this.db);
     if (this.indexHistory) this.db.exec(ADDRESS_HISTORY_DDL);
     this.db.exec(RETAINED_DA_BLOBS_DDL);
 
@@ -198,7 +215,7 @@ export class MgNodeProjectionStore {
     try {
       this.db.exec(`CREATE TABLE snapshot_utxos ${LIVE_UTXO_COLUMNS}`);
       const insert = this.db.prepare(
-        "INSERT INTO snapshot_utxos VALUES (?, ?, ?)",
+        "INSERT INTO snapshot_utxos (outref, address, output_cbor) VALUES (?, ?, ?)",
       );
       const addrCache = new Map<string, string>();
       for await (const { outRef, output } of event.ledger.entries()) {
@@ -248,18 +265,14 @@ export class MgNodeProjectionStore {
       const spentAddrByOutRef = this.indexHistory
         ? new Map<string, string>()
         : undefined;
-      const spentRows = bulkDeleteSpentUtxos(
-        this.bulkStmts,
-        spentOutRefs,
-        spentAddrByOutRef,
-      );
+      bulkSpendUtxos(this.bulkStmts, spentOutRefs, seq, spentAddrByOutRef);
 
-      bulkUpsertUtxos(this.bulkStmts, this.stmts.upsertUtxo, producedRows);
+      bulkUpsertUtxos(this.bulkStmts, this.stmts.upsertUtxo, producedRows, seq);
 
       this.stmts.insertUndo.run(
         headerHashBuf,
         seq,
-        encodeUndoRows(spentRows),
+        encodeOutRefList(spentOutRefs),
         producedOutRefsBlob,
       );
 
@@ -317,7 +330,7 @@ export class MgNodeProjectionStore {
       for (const headerHashHex of event.rolledBackHeaders) {
         const headerHashBuf = Buffer.from(headerHashHex, "hex");
         const undoRow = this.stmts.selectUndo.get(headerHashBuf) as
-          | { spent_utxos: Uint8Array; produced_outrefs: Uint8Array }
+          | { spent_outrefs: Uint8Array; produced_outrefs: Uint8Array }
           | undefined;
         if (undoRow === undefined) {
           throw new Error(
@@ -325,10 +338,10 @@ export class MgNodeProjectionStore {
           );
         }
         const producedToDrop = decodeOutRefList(undoRow.produced_outrefs);
-        const spentToRestore = decodeUndoRows(undoRow.spent_utxos);
+        const spentToRestore = decodeOutRefList(undoRow.spent_outrefs);
         rolledBackRows += producedToDrop.length + spentToRestore.length;
         bulkDeleteUtxos(this.bulkStmts, producedToDrop);
-        bulkUpsertUtxos(this.bulkStmts, this.stmts.upsertUtxo, spentToRestore);
+        bulkUnspendUtxos(this.bulkStmts, spentToRestore);
         this.stmts.deleteUndo.run(headerHashBuf);
         this.stmts.deleteBlock.run(headerHashBuf);
         this.stmts.deleteTxsByHeader.run(headerHashBuf);
@@ -363,6 +376,7 @@ export class MgNodeProjectionStore {
     if (changes.length === 0) return;
     let updatedTip: ProjectionTip | undefined;
     let updatedAnchor: ProjectionTip | undefined;
+    let prunedRows = 0;
     this.inTransaction(() => {
       let maxFinalSeq = 0;
       const currentTip = this.tip();
@@ -394,8 +408,16 @@ export class MgNodeProjectionStore {
           updatedTip = { ...currentTip, headLevel: change.headLevel };
         }
       }
-      if (maxFinalSeq > 0) this.stmts.pruneUndoBelowSeq.run(maxFinalSeq);
+      if (maxFinalSeq > 0) {
+        for (const row of this.stmts.selectSpentBelowSeq.all(maxFinalSeq)) {
+          const spent = decodeOutRefList(row.spent_outrefs as Uint8Array);
+          bulkDeleteUtxos(this.bulkStmts, spent);
+          prunedRows += spent.length;
+        }
+        this.stmts.pruneUndoBelowSeq.run(maxFinalSeq);
+      }
     });
+    this.walDirtyRows += prunedRows;
     if (updatedAnchor !== undefined)
       this.queries.setCachedAnchor(updatedAnchor);
     if (updatedTip !== undefined) this.queries.setCachedTip(updatedTip);

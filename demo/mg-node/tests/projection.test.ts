@@ -66,7 +66,7 @@ const snapshotTables = (store: MgNodeProjectionStore) => {
       );
   return {
     liveUtxos: dump(
-      "SELECT outref, address, output_cbor FROM live_utxos ORDER BY outref ASC",
+      "SELECT outref, address, output_cbor, produced_seq, spent_seq FROM live_utxos ORDER BY outref ASC",
     ),
     landedBlocks: dump(
       `SELECT header_hash, parent_hash, utxos_root, start_time_ms, end_time_ms,

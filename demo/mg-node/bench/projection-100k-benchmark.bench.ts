@@ -133,8 +133,8 @@ describe("mg-node 100k-tx SQLite projection throughput & concurrent reader laten
           const stop = new Int32Array(workerData.stopBuffer);
           const db = new DatabaseSync(workerData.dbPath);
           db.exec("PRAGMA busy_timeout = 5000; PRAGMA query_only = ON; PRAGMA cache_size = -65536; PRAGMA temp_store = MEMORY; PRAGMA mmap_size = 268435456;");
-          const byAddr = db.prepare("SELECT outref, address, output_cbor FROM live_utxos WHERE address = ? AND outref > ? ORDER BY outref ASC LIMIT ?");
-          const byRef = db.prepare("SELECT output_cbor FROM live_utxos WHERE outref = ?");
+          const byAddr = db.prepare("SELECT outref, address, output_cbor FROM live_utxos WHERE address = ? AND outref > ? AND spent_seq IS NULL ORDER BY outref ASC LIMIT ?");
+          const byRef = db.prepare("SELECT output_cbor FROM live_utxos WHERE outref = ? AND spent_seq IS NULL");
           const emptyCursor = Buffer.alloc(0);
           const refBuf = Buffer.from(workerData.hotOutRefHex, "hex");
           const latencies = [];

@@ -1,8 +1,6 @@
-import type { DatabaseSync } from "node:sqlite";
-
 import type { ReplicaHeadLevel } from "@al-ft/midgard-replica";
 
-export const PROJECTION_SCHEMA_VERSION = "3";
+export const PROJECTION_SCHEMA_VERSION = "4";
 
 export const HEAD_LEVEL_RANK: Readonly<Record<ReplicaHeadLevel, number>> = {
   landed: 0,
@@ -51,13 +49,19 @@ export const decodeRecentBlockCursor = (
   };
 };
 
+// A spent output stays, marked with the block that spent it, until that block
+// is final. An older head is then an indexed read, and a rollback clears the mark.
 export const LIVE_UTXO_COLUMNS = `(
   outref BLOB PRIMARY KEY,
   address TEXT NOT NULL,
-  output_cbor BLOB NOT NULL
+  output_cbor BLOB NOT NULL,
+  produced_seq INTEGER NOT NULL DEFAULT 0,
+  spent_seq INTEGER
 )`;
-export const LIVE_UTXO_INDEX = `CREATE INDEX IF NOT EXISTS idx_live_utxos_address_outref
-  ON live_utxos (address, outref);`;
+export const LIVE_UTXO_INDEX = `CREATE INDEX IF NOT EXISTS idx_live_utxos_unspent
+  ON live_utxos (address, outref, produced_seq) WHERE spent_seq IS NULL;
+CREATE INDEX IF NOT EXISTS idx_live_utxos_spent
+  ON live_utxos (address, outref, produced_seq, spent_seq) WHERE spent_seq IS NOT NULL;`;
 
 export const PROJECTION_CORE_DDL = `
 CREATE TABLE IF NOT EXISTS projection_meta (
@@ -71,7 +75,7 @@ ${LIVE_UTXO_INDEX}
 CREATE TABLE IF NOT EXISTS block_undo (
   header_hash BLOB PRIMARY KEY,
   seq INTEGER NOT NULL,
-  spent_utxos BLOB NOT NULL,
+  spent_outrefs BLOB NOT NULL,
   produced_outrefs BLOB NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_block_undo_seq
@@ -121,6 +125,8 @@ CREATE TABLE IF NOT EXISTS block_deposits (
 );
 CREATE INDEX IF NOT EXISTS idx_block_deposits_header
   ON block_deposits (header_hash);
+CREATE INDEX IF NOT EXISTS idx_block_deposits_end_time
+  ON block_deposits (end_time_ms);
 
 CREATE TABLE IF NOT EXISTS block_withdrawals (
   event_id BLOB PRIMARY KEY,
@@ -134,45 +140,6 @@ CREATE INDEX IF NOT EXISTS idx_block_withdrawals_header
 CREATE INDEX IF NOT EXISTS idx_block_withdrawals_end_time
   ON block_withdrawals (end_time_ms);
 `;
-
-export const ensureProjectionSchemaUpgrades = (db: DatabaseSync): void => {
-  const columnsOf = (table: string): ReadonlySet<string> => {
-    const rows = db.prepare(`PRAGMA table_info(${table})`).all() as {
-      name: string;
-    }[];
-    return new Set(rows.map((row) => row.name));
-  };
-  const landedCols = columnsOf("landed_blocks");
-  if (!landedCols.has("deposits_root")) {
-    db.exec(
-      "ALTER TABLE landed_blocks ADD COLUMN deposits_root BLOB NOT NULL DEFAULT X''",
-    );
-  }
-  if (!landedCols.has("withdrawals_root")) {
-    db.exec(
-      "ALTER TABLE landed_blocks ADD COLUMN withdrawals_root BLOB NOT NULL DEFAULT X''",
-    );
-  }
-  if (!landedCols.has("forced_transactions_root")) {
-    db.exec(
-      "ALTER TABLE landed_blocks ADD COLUMN forced_transactions_root BLOB NOT NULL DEFAULT X''",
-    );
-  }
-  const depositCols = columnsOf("block_deposits");
-  if (!depositCols.has("deposit_info_cbor")) {
-    db.exec(
-      "ALTER TABLE block_deposits ADD COLUMN deposit_info_cbor BLOB NOT NULL DEFAULT X''",
-    );
-  }
-  if (!depositCols.has("end_time_ms")) {
-    db.exec(
-      "ALTER TABLE block_deposits ADD COLUMN end_time_ms INTEGER NOT NULL DEFAULT 0",
-    );
-  }
-  db.exec(
-    "CREATE INDEX IF NOT EXISTS idx_block_deposits_end_time ON block_deposits (end_time_ms)",
-  );
-};
 
 export const ADDRESS_HISTORY_DDL = `
 CREATE TABLE IF NOT EXISTS address_history (
@@ -201,78 +168,13 @@ CREATE INDEX IF NOT EXISTS idx_retained_da_blobs_id ON retained_da_blobs (blob_i
 CREATE INDEX IF NOT EXISTS idx_retained_da_blobs_seq ON retained_da_blobs (seq);
 `;
 
-export type LiveUtxoRow<Bytes extends Uint8Array = Buffer> = Readonly<{
-  outref: Bytes;
+export type LiveUtxoRow = Readonly<{
+  outref: Buffer;
   address: string;
-  outputCbor: Bytes;
+  outputCbor: Buffer;
 }>;
 
-/**
- * Compact length-prefixed binary encoding of `LiveUtxoRow[]` for `block_undo`.
- * Format: u32 count, then per row:
- *   u32 outrefLen | outref | u32 addrLen | addrUtf8 | u32 outputLen | outputCbor
- */
-export const encodeUndoRows = (
-  rows: readonly LiveUtxoRow<Uint8Array>[],
-): Buffer => {
-  const addrLens = new Uint32Array(rows.length);
-  let totalBytes = 4;
-  for (let i = 0; i < rows.length; i += 1) {
-    const row = rows[i]!;
-    const addrLen = Buffer.byteLength(row.address, "utf8");
-    addrLens[i] = addrLen;
-    totalBytes += 12 + row.outref.length + addrLen + row.outputCbor.length;
-  }
-  const out = Buffer.allocUnsafe(totalBytes);
-  let offset = 0;
-  out.writeUInt32BE(rows.length, offset);
-  offset += 4;
-  for (let i = 0; i < rows.length; i += 1) {
-    const row = rows[i]!;
-    out.writeUInt32BE(row.outref.length, offset);
-    offset += 4;
-    out.set(row.outref, offset);
-    offset += row.outref.length;
-    const addrLen = addrLens[i]!;
-    out.writeUInt32BE(addrLen, offset);
-    offset += 4;
-    out.write(row.address, offset, addrLen, "utf8");
-    offset += addrLen;
-    out.writeUInt32BE(row.outputCbor.length, offset);
-    offset += 4;
-    out.set(row.outputCbor, offset);
-    offset += row.outputCbor.length;
-  }
-  return out;
-};
-
-export const decodeUndoRows = (blob: Uint8Array): readonly LiveUtxoRow[] => {
-  const buf = Buffer.isBuffer(blob)
-    ? blob
-    : Buffer.from(blob.buffer, blob.byteOffset, blob.byteLength);
-  let offset = 0;
-  const count = buf.readUInt32BE(offset);
-  offset += 4;
-  const rows: LiveUtxoRow[] = new Array(count);
-  const readChunk = (): Buffer => {
-    const len = buf.readUInt32BE(offset);
-    offset += 4;
-    const slice = buf.subarray(offset, offset + len);
-    offset += len;
-    return slice;
-  };
-  for (let i = 0; i < count; i += 1) {
-    const outref = readChunk();
-    const addrLen = buf.readUInt32BE(offset);
-    offset += 4;
-    const address = buf.toString("utf8", offset, offset + addrLen);
-    offset += addrLen;
-    const outputCbor = readChunk();
-    rows[i] = { outref, address, outputCbor };
-  }
-  return rows;
-};
-
+/** Length-prefixed outref list for `block_undo`: u32 count, then u32 length | outref. */
 export const encodeOutRefList = (outRefs: readonly Buffer[]): Buffer => {
   let totalBytes = 4;
   for (const outRef of outRefs) totalBytes += 4 + outRef.length;

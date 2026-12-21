@@ -4,8 +4,7 @@ export type ProjectionReadStmts = Readonly<{
   getMeta: StatementSync;
   selectUtxo: StatementSync;
   selectUtxosByAddressPage: StatementSync;
-  selectUtxosByAddressAll: StatementSync;
-  selectUndosAboveSeq: StatementSync;
+  selectUtxosByAddressPageAtSeq: StatementSync;
   selectBlockHeadByHash: StatementSync;
   selectLatestBlockAtRank: StatementSync;
   selectTrackedBlocksAsc: StatementSync;
@@ -28,16 +27,20 @@ export const prepareReadStmts = (
   options: Readonly<{ indexHistory: boolean }>,
 ): ProjectionReadStmts => ({
   getMeta: db.prepare("SELECT value FROM projection_meta WHERE key = ?"),
-  selectUtxo: db.prepare("SELECT output_cbor FROM live_utxos WHERE outref = ?"),
+  selectUtxo: db.prepare(
+    "SELECT output_cbor FROM live_utxos WHERE outref = ? AND spent_seq IS NULL",
+  ),
   selectUtxosByAddressPage: db.prepare(
     `SELECT outref, address, output_cbor
-      FROM live_utxos WHERE address = ? AND outref > ? ORDER BY outref ASC LIMIT ?`,
+      FROM live_utxos WHERE address = ? AND outref > ? AND spent_seq IS NULL ORDER BY outref ASC LIMIT ?`,
   ),
-  selectUtxosByAddressAll: db.prepare(
-    "SELECT outref, address, output_cbor FROM live_utxos WHERE address = ?",
-  ),
-  selectUndosAboveSeq: db.prepare(
-    "SELECT spent_utxos, produced_outrefs FROM block_undo WHERE seq > ? ORDER BY seq DESC",
+  selectUtxosByAddressPageAtSeq: db.prepare(
+    `SELECT outref, address, output_cbor FROM live_utxos
+      WHERE address = ?1 AND outref > ?2 AND spent_seq IS NULL AND produced_seq <= ?4
+    UNION ALL
+    SELECT outref, address, output_cbor FROM live_utxos
+      WHERE address = ?1 AND outref > ?2 AND spent_seq > ?4 AND produced_seq <= ?4
+    ORDER BY outref ASC LIMIT ?3`,
   ),
   selectBlockHeadByHash: db.prepare(
     "SELECT head_level FROM landed_blocks WHERE header_hash = ?",
@@ -54,7 +57,7 @@ export const prepareReadStmts = (
      ORDER BY seq ASC`,
   ),
   selectMergedMmrCandidateBlocksAsc: db.prepare(
-    `SELECT header_hash, withdrawals_root, forced_transactions_root, forced_transaction_count
+    `SELECT header_hash, withdrawals_root, forced_transactions_root
       FROM landed_blocks WHERE head_rank >= 2 ORDER BY seq ASC`,
   ),
   // Siblings in one append share an end time. Use replay order within the
