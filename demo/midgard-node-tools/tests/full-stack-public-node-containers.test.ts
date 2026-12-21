@@ -71,6 +71,7 @@ async function renderedCompose(config: StackConfig, servicesFile?: string) {
       {
         image?: string;
         ports?: { host_ip?: string; target: number; published: string }[];
+        command?: string[];
         environment?: Record<string, string>;
         volumes?: { source: string; target: string; read_only?: boolean }[];
         networks?: Record<string, { aliases?: string[] } | null>;
@@ -189,6 +190,40 @@ describe("public node containers", () => {
       expect(model.services["midgard-node"]!.image).toBe(ROLE_IMAGES.node);
       expect(model.services["public-ingress"]!.image).toBe(ROLE_IMAGES.ingress);
       expect(model.services.postgres!.image).toBe(ROLE_IMAGES.postgres);
+      // The read node answers only on the socket directory it shares with the
+      // ingress, dials the node by its libp2p identity and holds no secret.
+      const reader = model.services["public-mg-node"]!;
+      expect(node.startServices).toContain("public-mg-node");
+      expect(reader.image).toBe(ROLE_IMAGES.read);
+      expect(reader.ports).toBeUndefined();
+      expect(reader.environment ?? {}).toEqual({});
+      expect(Object.keys(reader.networks!)).toEqual(["midgard_net"]);
+      const readSocketDirectory = join(services, "read-socket");
+      expect((await stat(readSocketDirectory)).mode & 0o777).toBe(0o700);
+      for (const service of ["public-mg-node", "public-ingress"])
+        expect(model.services[service]!.volumes).toContainEqual(
+          expect.objectContaining({
+            source: readSocketDirectory,
+            target: "/run/midgard-read",
+          }),
+        );
+      const transport =
+        stack.processes.env[requireCommitteeDa(config).producerTransportEnv]!;
+      const { peerId } = await loadDaLibp2pIdentity(transport);
+      expect(reader.command).toContain(
+        `/dns4/midgard-node/tcp/39002/p2p/${peerId}`,
+      );
+      expect(JSON.stringify(reader)).not.toContain(transport);
+      for (const [flag, value] of [
+        ["--manifest", "/run/public/release/deployment-manifest.json"],
+        ["--http-socket", "/run/midgard-read/read.sock"],
+        ["--min-fee-a", stack.processes.env.MIN_FEE_A],
+        ["--min-fee-b", stack.processes.env.MIN_FEE_B],
+      ] as const)
+        expect(reader.command![reader.command!.indexOf(flag) + 1]).toBe(value);
+      expect(
+        await readFile(join(services, "public-ingress.conf"), "utf8"),
+      ).toContain("server unix:/run/midgard-read/read.sock;");
     },
   );
 

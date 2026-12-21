@@ -53,6 +53,7 @@ export const ROLE_IMAGES = {
   node: image("node", "01"),
   postgres: image("postgres", "02"),
   ingress: image("ingress", "03"),
+  read: image("mg-node", "04"),
 };
 
 /**
@@ -176,12 +177,15 @@ export async function publicStack(
     MIDGARD_PUBLIC_NODE_IMAGE: ROLE_IMAGES.node,
     MIDGARD_PUBLIC_POSTGRES_IMAGE: ROLE_IMAGES.postgres,
     MIDGARD_PUBLIC_INGRESS_IMAGE: ROLE_IMAGES.ingress,
+    MIDGARD_PUBLIC_READ_IMAGE: ROLE_IMAGES.read,
     POSTGRES_USER: "midgard",
     POSTGRES_DB: "midgard",
     // What the deployment steps restore before the services run.
     HUB_ORACLE_ONE_SHOT_TX_HASH: "ab".repeat(32),
     HUB_ORACLE_ONE_SHOT_OUTPUT_INDEX: "0",
     L1_ORIGIN: `7.${"cd".repeat(32)}`,
+    MIN_FEE_A: "1",
+    MIN_FEE_B: "2000",
   };
   // The stack refuses the node's secrets in its .env (checkPublicInputs).
   const secretNames: readonly string[] = PUBLIC_NODE_SECRET_NAMES;

@@ -40,6 +40,8 @@ export type MgNodeWorkerRuntimeOptions = Readonly<{
   http: Readonly<{
     host: string;
     port: number;
+    /** Listen on this Unix socket instead of `host` and `port`. */
+    socketPath?: string;
     trustedProxyPeers?: readonly string[];
     edgePreCheck?: EdgeStatelessPreCheck | false;
   }>;
@@ -64,7 +66,9 @@ export type MgNodeWorkerRuntimeOptions = Readonly<{
 }>;
 
 export type MgNodeWorkerRuntime = Readonly<{
-  httpAddress: Readonly<{ host: string; port: number }>;
+  httpAddress: Readonly<
+    { host: string; port: number } | { socketPath: string }
+  >;
   peerId?: string;
   multiaddrs: readonly string[];
   sync(): Promise<EagerLandedTipSyncResult>;
@@ -349,10 +353,10 @@ export const startMgNodeWorkerRuntime = async (
         reasons: followerSnapshot.reasons,
       }),
     });
-    const httpAddress = await httpServer.listen(
-      options.http.port,
-      options.http.host,
-    );
+    const httpAddress =
+      options.http.socketPath === undefined
+        ? await httpServer.listen(options.http.port, options.http.host)
+        : await httpServer.listenSocket(options.http.socketPath);
 
     if (softOverlay !== undefined) {
       softFeedSubscriber = await startMgNodeSoftFeedSubscriber({

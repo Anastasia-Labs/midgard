@@ -95,6 +95,7 @@ MIDGARD_PUBLIC_RELEASE_REVISION: "<40 hex characters>"
 MIDGARD_PUBLIC_NODE_IMAGE: "<registry>/midgard-node@sha256:<64 hex>"
 MIDGARD_PUBLIC_POSTGRES_IMAGE: "<registry>/postgres@sha256:<64 hex>"
 MIDGARD_PUBLIC_INGRESS_IMAGE: "<registry>/nginx@sha256:<64 hex>"
+MIDGARD_PUBLIC_READ_IMAGE: "<registry>/mg-node@sha256:<64 hex>"
 
 # --- Deployment (required) -----------------------------------------------------
 # Finalized contract deployment manifest written by `init`.

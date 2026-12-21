@@ -103,6 +103,8 @@ describe("a public stack's second-instance workflow", () => {
       );
     expect(started).toEqual(["postgres", "midgard-node", "public-ingress"]);
     const model = rendered();
+    // The stack's read node serves this deployment's L2 reads.
+    expect(model.services).not.toHaveProperty("public-mg-node");
     const node = model.services["midgard-node"]!;
     const ingress = model.services["public-ingress"]!;
     expect(node.image).toBe(fixture.primary.env.MIDGARD_PUBLIC_NODE_IMAGE);

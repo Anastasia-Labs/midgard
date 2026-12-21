@@ -32,7 +32,8 @@ The public listener also requires these inputs:
 - `MIDGARD_PUBLIC_HUB_ORACLE_POLICY_ID`, full forty-character
   `MIDGARD_PUBLIC_RELEASE_REVISION` and digest-pinned
   `MIDGARD_PUBLIC_NODE_IMAGE`, `MIDGARD_PUBLIC_POSTGRES_IMAGE`,
-  `MIDGARD_PUBLIC_INGRESS_IMAGE` agreeing with the signed release.
+  `MIDGARD_PUBLIC_INGRESS_IMAGE`, `MIDGARD_PUBLIC_READ_IMAGE` agreeing with the
+  signed release.
 
 Supplied revision/image strings identify expected release inputs. The release
 process separately proves that the running images contain that frozen source;
@@ -284,8 +285,10 @@ exempting explicitly configured `trustedProxyCidrs` (`MIDGARD_PUBLIC_INGRESS_TRU
 from `limit_conn` so `mg-node` edge fleets can multiplex coalesced batches,
 samples 2xx/3xx `/submit` and `/submit/batch` stdout access logs by default
 (configurable via `MIDGARD_PUBLIC_INGRESS_ACCESS_LOG` while retaining all 4xx/5xx
-logs and stderr warnings), and rate limits only the health, readiness and admin
-routes; the node's limiter decides submit and read routes. On `/submit` and
+logs and stderr warnings), and rate limits the health, readiness and admin
+routes; the node's limiter decides submit routes. L2 reads and `/tx/evaluate`
+go to the stack's own `mg-node`, over a second socket, at 30 reads and 2
+evaluations a second per address, since `mg-node` limits no client itself. On `/submit` and
 `/submit/batch` it reads the whole body (spooling past its 256 KiB memory
 buffer to a temp file) before it passes the request on, so a slow upload holds
 no node slot and the node always gets the body's `Content-Length`; a chunked

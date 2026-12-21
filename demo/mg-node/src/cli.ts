@@ -327,6 +327,9 @@ export const runMgNodeCli = async (
     http: {
       host: opts.httpHost,
       port: opts.httpPort,
+      ...(opts.httpSocketPath === undefined
+        ? {}
+        : { socketPath: opts.httpSocketPath }),
       trustedProxyPeers,
     },
     submit: {

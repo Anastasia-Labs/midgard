@@ -180,7 +180,8 @@ a production build's watcher refuses by name. The `.env` then holds the release 
 the digest-pinned images, but none of the node secrets and none of the public
 file paths; the stack derives those. `--check` refuses a missing or wrong
 public input before anything is built or spent. The node runs from
-`MIDGARD_PUBLIC_NODE_IMAGE` over HTTPS. The release input also names a
+`MIDGARD_PUBLIC_NODE_IMAGE` over HTTPS, and `mg-node` from
+`MIDGARD_PUBLIC_READ_IMAGE` serves its L2 reads through the same ingress. The release input also names a
 `provenanceFile`, the release provenance without
 `evidence.parameterRegistryDigest`; `--check` checks its other fields against
 the `.env` and the compiled profile. Once the deployment is final, the stack
@@ -321,10 +322,10 @@ runs from a linked worktree built for the stack's profile, with
 key, Postgres password and four node seeds, none of them in its `.env`, which
 also holds none of the settings the stack derives), and an `https://` loopback
 `endpoint`. It shares the stack's release, never builds one: the release
-revision, the public origin and the node, Postgres and ingress images come from
+revision, the public origin and the role images come from
 the stack's `.env`, and its own `.env` may only repeat them; its node runs from
 the stack's node image behind a TLS ingress of its own that serves the stack's
-TLS certificate, and mounts the stack's signed release and trust roots
+TLS certificate and no L2 reads, and mounts the stack's signed release and trust roots
 read-only. Every host port, the ingress's API port included, listens on
 loopback only. `--check` refuses an operator or merge wallet not on the compiled
 profile's allow-list, a validation worker pool below 2 or disabled HTTP rate

@@ -5,7 +5,8 @@ import { isIP } from "node:net";
  * (`e2e-stack`) renders it into its run directory and runs it beside the
  * node. TLS ends here; nginx forwards plain HTTP to the node's Unix socket
  * (HTTP_SOCKET_PATH), and the node takes the client address from the
- * X-Midgard-Client-IP header only on that socket.
+ * X-Midgard-Client-IP header only on that socket. Reads of L2 state go to a
+ * separate read node (`mg-node`) on a second socket.
  */
 export const publicApiHostname = (env) => {
   const value = env.MIDGARD_PUBLIC_API_ORIGIN;
@@ -37,6 +38,26 @@ export const DEFAULT_UPSTREAM_KEEPALIVE = 256;
 export const DEFAULT_ACCESS_LOG_MODE = "sampled";
 export const DEFAULT_SUBMIT_ACCESS_LOG_SAMPLE_PERCENT = 1;
 const TRUSTED_PROXY_MAX_ENTRIES = 64;
+
+/**
+ * The routes `mg-node` serves in place of the sequencer, which serves none of
+ * them. Its largest JSON body is 128 KiB, and 1 MiB on /tx/evaluate.
+ */
+const READ_ROUTES = [
+  "/utxos",
+  "/utxo",
+  "/blocks",
+  "/block",
+  "/tx",
+  "/tx-status",
+  "/txs",
+  "/deposit-status",
+  "/withdrawal-status",
+  "/bridged-policies",
+];
+const EVALUATE_ROUTE = "/tx/evaluate";
+const READ_BODY_BYTES = 128 * 1024;
+const EVALUATE_BODY_BYTES = 1024 * 1024;
 
 const ipv6Words = (part) =>
   part === ""
@@ -178,8 +199,8 @@ const parseAccessLogConfig = (modeOption, sampleOption, envMode, envSample) => {
  * per-client cap on requests in flight (`CLIENT_ACTIVE_MAX`), which the
  * caller passes from the node's source.
  *
- * The node's own limiter sets the request rates, so nginx refuses no submit
- * or read request for rate. nginx caps concurrent requests per untrusted
+ * The node's own limiter sets the request rates, so nginx refuses no
+ * submission for rate. nginx caps concurrent requests per untrusted
  * address at `clientActiveMax`, exempts explicitly configured trusted proxy
  * CIDRs (`trustedProxyCidrs`) from `limit_conn` so `mg-node` edge fleets can
  * multiplex high-RPS traffic without hitting the 16-connection proxy cap, and
@@ -187,6 +208,11 @@ const parseAccessLogConfig = (modeOption, sampleOption, envMode, envSample) => {
  * public flood can drain. The refusals nginx makes itself answer in the
  * node's JSON shape with Retry-After; responses from the node pass through
  * untouched.
+ *
+ * `readSocketPath` is the read node's socket; without it the ingress serves no
+ * reads. The read node limits no client itself, so nginx does: a rate per
+ * address for reads and a lower one for /tx/evaluate, which runs scripts. The
+ * read node being down fails those routes alone.
  *
  * nginx reads a whole `/submit` or `/submit/batch` body before it opens the
  * request to the node: a slow upload holds an nginx buffer (a temp file past
@@ -198,6 +224,7 @@ export const renderPublicIngress = (
   env,
   {
     socketPath,
+    readSocketPath,
     submitBodyBytes,
     clientActiveMax,
     submitBatchBodyBytes = DEFAULT_SUBMIT_BATCH_BODY_BYTES,
@@ -209,12 +236,16 @@ export const renderPublicIngress = (
   },
 ) => {
   const hostname = publicApiHostname(env);
-  if (
-    typeof socketPath !== "string" ||
-    !UNIX_SOCKET_PATH.test(socketPath) ||
-    socketPath.split("/").includes("..")
-  )
-    throw new Error("E_PUBLIC_INGRESS_SOCKET");
+  for (const path of [
+    socketPath,
+    ...(readSocketPath === undefined ? [] : [readSocketPath]),
+  ])
+    if (
+      typeof path !== "string" ||
+      !UNIX_SOCKET_PATH.test(path) ||
+      path.split("/").includes("..")
+    )
+      throw new Error("E_PUBLIC_INGRESS_SOCKET");
   if (!Number.isSafeInteger(submitBodyBytes) || submitBodyBytes <= 0)
     throw new Error("E_PUBLIC_INGRESS_BODY");
   if (!Number.isSafeInteger(clientActiveMax) || clientActiveMax <= 0)
@@ -272,6 +303,29 @@ export const renderPublicIngress = (
   map $status $log_error_status { default 0; ~^[45] 1; }
   map "$log_route:$log_error_status:$submit_log_sample" $access_log_enabled { default 1; ~^submit(_batch)?:0:0$ 0; }
   access_log /dev/stdout public if=$access_log_enabled;`;
+  const reads =
+    readSocketPath === undefined
+      ? { log: "", cors: "", http: "", server: "" }
+      : {
+          log: [...READ_ROUTES, EVALUATE_ROUTE]
+            .map((route) => ` ${route} ${route.slice(1).replace("/", "_")};`)
+            .join(""),
+          cors: [...READ_ROUTES, EVALUATE_ROUTE]
+            .map((route) => ` ${route} "*";`)
+            .join(""),
+          http: `
+  limit_req_zone $forwarded_client_ip zone=read_ip:8m rate=30r/s;
+  limit_req_zone $forwarded_client_ip zone=evaluate_ip:2m rate=2r/s;
+  upstream midgard_read {
+    server unix:${readSocketPath};
+    keepalive ${keepalive.toString()};
+    keepalive_requests 100000;
+    keepalive_timeout 60s;
+  }`,
+          server: `
+    location ~ ^(${READ_ROUTES.join("|")})$ { client_max_body_size ${READ_BODY_BYTES.toString()}; limit_req zone=read_ip burst=60 nodelay; proxy_request_buffering on; proxy_pass http://midgard_read; }
+    location = ${EVALUATE_ROUTE} { client_max_body_size ${EVALUATE_BODY_BYTES.toString()}; limit_req zone=evaluate_ip burst=10 nodelay; proxy_request_buffering on; proxy_pass http://midgard_read; }`,
+        };
   return `pid /tmp/nginx.pid;
 error_log /dev/stderr warn;
 worker_processes ${workers};
@@ -292,8 +346,8 @@ http {
   uwsgi_temp_path /tmp/uwsgi;
   scgi_temp_path /tmp/scgi;
   map $request_method $log_method { default other; GET GET; POST POST; OPTIONS OPTIONS; }
-  map $uri $log_route { default unknown; /healthz healthz; /readyz readyz; /submit submit; /submit/batch submit_batch; /init init; /commit commit; }
-  map $uri $cors_origin { default ""; /healthz "*"; /readyz "*"; /pipeline-status "*"; /protocol-info "*"; /submit "*"; /submit/batch "*"; }
+  map $uri $log_route { default unknown; /healthz healthz; /readyz readyz; /submit submit; /submit/batch submit_batch; /init init; /commit commit;${reads.log} }
+  map $uri $cors_origin { default ""; /healthz "*"; /readyz "*"; /pipeline-status "*"; /protocol-info "*"; /submit "*"; /submit/batch "*";${reads.cors} }
   map $cors_origin $cors_expose { default ""; "*" "Retry-After"; }
   log_format public escape=json '{"method":"$log_method","route":"$log_route","status":$status,"bytes":$body_bytes_sent,"seconds":$request_time}';
 ${accessLogBlock}
@@ -318,7 +372,7 @@ ${accessLogBlock}
     keepalive ${keepalive.toString()};
     keepalive_requests 100000;
     keepalive_timeout 60s;
-  }
+  }${reads.http}
   server {
     listen 8443 ssl;
     http2 on;
@@ -364,7 +418,7 @@ ${accessLogBlock}
     proxy_send_timeout 10s;
     location = /submit { client_max_body_size ${submitBodyBytes.toString()}; proxy_request_buffering on; proxy_pass http://midgard_node; }
     location = /submit/batch { client_max_body_size ${submitBatchBodyBytes.toString()}; proxy_request_buffering on; proxy_pass http://midgard_node; }
-    location ~ ^/(healthz|readyz|init|commit|stateQueue|logGlobals|operator/status|admin/session)$ { limit_req zone=liveness_ip burst=30 nodelay; proxy_pass http://midgard_node; }
+    location ~ ^/(healthz|readyz|init|commit|stateQueue|logGlobals|operator/status|admin/session)$ { limit_req zone=liveness_ip burst=30 nodelay; proxy_pass http://midgard_node; }${reads.server}
     location / { proxy_pass http://midgard_node; }
     location @busy { default_type application/json; add_header Retry-After 5 always; add_header Access-Control-Allow-Origin $cors_origin always; add_header Access-Control-Expose-Headers $cors_expose always; return 503 '${busy}'; }
     location @limited { default_type application/json; add_header Retry-After 1 always; add_header Access-Control-Allow-Origin $cors_origin always; add_header Access-Control-Expose-Headers $cors_expose always; return 429 '${limited}'; }

@@ -46,6 +46,33 @@ export const registerPublicIngressTuningTests = () => {
       assert.ok(rendered.includes("/submit/batch submit_batch;"));
     });
 
+    test("renders warn stderr logging, CORS forwarding and error-only public CORS map", () => {
+      const rendered = render();
+      for (const line of [
+        "error_log /dev/stderr warn;",
+        "proxy_set_header Origin $http_origin;",
+        "proxy_set_header Access-Control-Request-Method $http_access_control_request_method;",
+        "proxy_set_header Access-Control-Request-Headers $http_access_control_request_headers;",
+      ])
+        assert.ok(rendered.includes(line), line);
+      const corsMap = rendered.match(
+        /map \$uri \$cors_origin \{([^}]+)\}/u,
+      )?.[1];
+      assert.ok(corsMap);
+      for (const r of [
+        "/healthz",
+        "/pipeline-status",
+        "/protocol-info",
+        "/submit",
+      ])
+        assert.ok(corsMap.includes(`${r} "*";`), r);
+      for (const p of ["/init", "/commit", "/admin/session"])
+        assert.ok(!corsMap.includes(p), p);
+      const addCors =
+        /add_header Access-Control-Allow-Origin \$cors_origin always;/gu;
+      assert.equal(rendered.match(addCors)?.length, 4);
+    });
+
     test("exempts trusted proxy CIDRs from limit_conn while capping untrusted peers", () => {
       const rendered = render({
         trustedProxyCidrs: ["10.0.0.0/8", "127.0.0.2", "2001:db8::/32"],

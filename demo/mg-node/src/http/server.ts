@@ -1,3 +1,4 @@
+import { chmodSync, lstatSync, unlinkSync } from "node:fs";
 import http, {
   type IncomingMessage,
   type Server,
@@ -110,6 +111,7 @@ export type MgNodeHttpServerOptions = Readonly<{
 export type MgNodeHttpServer = Readonly<{
   server: Server;
   listen(port: number, host?: string): Promise<{ host: string; port: number }>;
+  listenSocket(socketPath: string): Promise<{ socketPath: string }>;
   close(): Promise<void>;
 }>;
 
@@ -446,6 +448,28 @@ export const createMgNodeHttpServer = (
           server.off("error", reject);
           const addr = server.address() as AddressInfo;
           resolve({ host: addr.address, port: addr.port });
+        });
+      }),
+    /**
+     * Listens on a Unix socket, for a reverse proxy on the same host. Replaces
+     * a socket a killed node left behind; refuses any other file at the path.
+     */
+    listenSocket: (socketPath: string) =>
+      new Promise<{ socketPath: string }>((resolve, reject) => {
+        const existing = lstatSync(socketPath, { throwIfNoEntry: false });
+        if (existing !== undefined) {
+          if (!existing.isSocket())
+            throw new Error(`${socketPath} exists and is not a socket`);
+          unlinkSync(socketPath);
+        }
+        // Longer than the proxy keeps an idle connection, so the proxy closes
+        // first and never sends on one this server is closing.
+        server.keepAliveTimeout = 65_000;
+        server.once("error", reject);
+        server.listen(socketPath, () => {
+          server.off("error", reject);
+          chmodSync(socketPath, 0o660);
+          resolve({ socketPath });
         });
       }),
     close: () =>

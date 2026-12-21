@@ -29,6 +29,7 @@ const ROLE_IMAGES = {
   node: image("node", "01"),
   postgres: image("postgres", "02"),
   ingress: image("ingress", "03"),
+  read: image("mg-node", "04"),
 };
 
 /**
@@ -126,6 +127,7 @@ const publicListenEnv = (output: string, hubOraclePolicyId: string) => ({
   MIDGARD_PUBLIC_NODE_IMAGE: ROLE_IMAGES.node,
   MIDGARD_PUBLIC_POSTGRES_IMAGE: ROLE_IMAGES.postgres,
   MIDGARD_PUBLIC_INGRESS_IMAGE: ROLE_IMAGES.ingress,
+  MIDGARD_PUBLIC_READ_IMAGE: ROLE_IMAGES.read,
 });
 
 const PUBLIC_LISTEN_REFUSAL =

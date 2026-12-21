@@ -98,6 +98,7 @@ const strictReleaseEnv: NodeJS.ProcessEnv = {
     "example.invalid/ingress@sha256:" + "c".repeat(64),
   MIDGARD_PUBLIC_POSTGRES_IMAGE:
     "example.invalid/postgres@sha256:" + "b".repeat(64),
+  MIDGARD_PUBLIC_READ_IMAGE: "example.invalid/read@sha256:" + "d".repeat(64),
 };
 const testOnlyReleaseVerifier = () => undefined; // Isolates transport when strict signed-release attestation is opted in.
 const mount = (value = config) =>

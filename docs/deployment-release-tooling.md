@@ -37,7 +37,8 @@ and binds the complete registry digest in the signed provenance.
 The provenance schema is `midgard-deployment-release-provenance-v1`. It carries
 `sourceRevision`, `deploymentProfileName`, `deploymentProfileDigest`,
 `blueprintHash`, `aikenSourceHash`, `compiler` (version, fork repository/revision
-and Cargo lock hash), `roleImages` (repository references with SHA-256 digests),
+and Cargo lock hash), `roleImages` (`node`, `postgres`, `ingress` and `read`, the `mg-node` image: repository
+references with SHA-256 digests),
 and `evidence` (canonical JSON digests for the independent blueprint rebuild,
 frozen build, and parameter registry). Source revisions are full40 hexadecimal
 Git commits. Blueprint hashes are hashes of the actual blueprint bytes.

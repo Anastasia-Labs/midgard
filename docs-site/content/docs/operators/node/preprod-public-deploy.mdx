@@ -48,8 +48,9 @@ set `MIDGARD_DEPLOYMENT_PROFILE=preprod-rehearsal` wherever this page says
     `STACK_*` secrets named by the stack configuration. It also holds the
     release identity: `MIDGARD_PUBLIC_API_ORIGIN`,
     `MIDGARD_PUBLIC_RELEASE_REVISION` (40-hex commit) and the digest-pinned
-    `MIDGARD_PUBLIC_NODE_IMAGE`, `MIDGARD_PUBLIC_POSTGRES_IMAGE` and
-    `MIDGARD_PUBLIC_INGRESS_IMAGE`. The `.env` must not hold the node secrets,
+    `MIDGARD_PUBLIC_NODE_IMAGE`, `MIDGARD_PUBLIC_POSTGRES_IMAGE`,
+    `MIDGARD_PUBLIC_INGRESS_IMAGE` and `MIDGARD_PUBLIC_READ_IMAGE` (the
+    `mg-node` image). The `.env` must not hold the node secrets,
     `L1_USER_SEED_PHRASE`, or any setting the stack derives
     (`MIDGARD_CONFIG_FILE`, the `MIDGARD_PUBLIC_*_FILE` paths,
     `MIDGARD_PUBLIC_HUB_ORACLE_POLICY_ID`,
@@ -140,7 +141,7 @@ refuses, naming the input, when one of these is wrong:
   `parameterRegistryFile` other than the stack's registry path; the
   provenance is malformed (for example a compiler fork repository that is
   not an `https://` URL), or its source revision, profile name or digest, or
-  node, Postgres or ingress image differs from the `.env` and the compiled
+  node, Postgres, ingress or read image differs from the `.env` and the compiled
   profile;
 - `releaseDirectory` has no parent directory, or exists but does not hold a
   complete signed release;
@@ -243,10 +244,22 @@ containers mount, and the ingress tells it each connection's address. The
 ingress sits on a Docker network of its own, with no route to the node.
 
 The ingress caps `/submit` bodies at the node's submission limit, and refuses
-a client with more than four requests in flight or a liveness or admin route
-flood. It applies no request rate to submit or read routes; the node's limiter
-decides those. It reads each `/submit` body whole, spooling large ones to its
-`/tmp`, before the node sees the request.
+a client with more than 16 requests in flight or a liveness or admin route
+flood. It applies no request rate to submit routes; the node's limiter decides
+those. It reads each `/submit` body whole, spooling large ones to its `/tmp`,
+before the node sees the request.
+
+### Read node
+
+The sequencer answers no read of L2 state, so the stack also runs `mg-node`
+from `MIDGARD_PUBLIC_READ_IMAGE` (service `public-mg-node`). The ingress sends
+it `/utxos`, `/utxo`, `/blocks`, `/block`, `/tx`, `/txs`, `/tx-status`,
+`/deposit-status`, `/withdrawal-status`, `/bridged-policies` and
+`/tx/evaluate`, over a Unix socket only the two mount, and limits each address
+to 30 reads a second (burst 60) and 2 evaluations a second (burst 10). It
+holds no key, publishes no port, and keeps its data in `mg-node-data` in the
+run directory. While it is down those routes answer 503 and submissions carry
+on. On a new deployment its `/readyz` fails until the first block lands.
 
 ### Host ports and the Postgres password
 
@@ -312,7 +325,8 @@ Before a run, the owner supplies, by name:
 
 - **Release identity**: `MIDGARD_PUBLIC_API_ORIGIN`,
   `MIDGARD_PUBLIC_RELEASE_REVISION`, `MIDGARD_PUBLIC_NODE_IMAGE`,
-  `MIDGARD_PUBLIC_POSTGRES_IMAGE`, `MIDGARD_PUBLIC_INGRESS_IMAGE`.
+  `MIDGARD_PUBLIC_POSTGRES_IMAGE`, `MIDGARD_PUBLIC_INGRESS_IMAGE`,
+  `MIDGARD_PUBLIC_READ_IMAGE`.
 - **Public files**: `tlsCertFile`, `tlsKeyFile`, `tlsCaFile`,
   `trustRootsFile` and `blueprintClassificationFile`.
 - **Release input**: the release signing key (listed in `trustRootsFile`)

@@ -1,12 +1,5 @@
 import { constants } from "node:fs";
-import {
-  access,
-  chmod,
-  lstat,
-  mkdir,
-  readFile,
-  writeFile,
-} from "node:fs/promises";
+import { access, lstat, mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import { writeTextFileAtomic } from "@al-ft/midgard-core/atomic-write";
@@ -32,12 +25,14 @@ import { stackPaths } from "./deployment.js";
 import { readJsonIfPresent } from "./journal.js";
 import { nativeLedgerPaths } from "./native-ledger.js";
 import { publicRolesPath, type StackProcesses } from "./process.js";
+import { CONTAINER, hostUser, privateDirectory } from "./public-containers.js";
 import { renderNodePublicIngress } from "./public-ingress-config.js";
 import {
   l2PeerEnvironment,
   l2PeerNodeNetworks,
   l2PeerRoute,
 } from "./public-l2-peers.js";
+import { publicReadNode, READ_NODE } from "./public-read-node.js";
 import {
   completedProvenancePath,
   completePublicReleaseInput,
@@ -46,22 +41,6 @@ import {
   stackBlueprintPath,
 } from "./release.js";
 import type { StackStep } from "./workflow.js";
-
-/** Where the public node and Postgres containers read their private and release files. */
-const CONTAINER = {
-  config: "/run/secrets/node-config.json",
-  tlsCert: "/run/public/tls-cert.pem",
-  tlsKey: "/run/secrets/tls-key.pem",
-  httpSocketDirectory: "/run/midgard-http",
-  httpSocket: "/run/midgard-http/node.sock",
-  trustRoots: "/run/public/release-trust-roots.json",
-  release: "/run/public/release",
-  transport: "/usr/local/bin/midgard-l1-node-transport",
-  postgresPassword: "/run/secrets/postgres-password",
-};
-
-/** The public node's container user: the host user, which owns its private files. */
-const hostUser = () => `${process.getuid!()}:${process.getgid!()}`;
 
 /** The Postgres password file the public Postgres container reads, in the run directory. */
 export const publicPostgresPasswordPath = (config: StackConfig) =>
@@ -132,6 +111,9 @@ export async function preparePublicImages(processes: StackProcesses) {
     env.MIDGARD_PUBLIC_NODE_IMAGE!,
     env.MIDGARD_PUBLIC_POSTGRES_IMAGE!,
     env.MIDGARD_PUBLIC_INGRESS_IMAGE!,
+    ...(config.attachedTo === undefined
+      ? [env.MIDGARD_PUBLIC_READ_IMAGE!]
+      : []),
   ];
   for (const [index, image] of images.entries())
     await processes.command(
@@ -372,7 +354,8 @@ const publicHttpSocketDirectory = (servicesDirectory: string) =>
 /**
  * The public node's Compose services: the release image (from
  * public-roles.yaml), its private and release mounts and its HTTP socket,
- * and the TLS ingress in front of it. The ingress publishes the node API
+ * the TLS ingress in front of it and the read node the ingress sends L2 reads
+ * to. The ingress publishes the node API
  * host port (on every interface for a first instance without
  * public.ingressHostPort, on the loopback otherwise) and
  * public.ingressHostPort when set; the node has no HTTP port. With an
@@ -387,8 +370,7 @@ export async function publicNodeServices(
   const inputs = config.public!;
   const ledger = nativeLedgerPaths(processes);
   const socketDirectory = publicHttpSocketDirectory(input.servicesDirectory);
-  await mkdir(socketDirectory, { recursive: true, mode: 0o700 });
-  await chmod(socketDirectory, 0o700);
+  await privateDirectory(socketDirectory);
   const socketMount = `${socketDirectory}:${CONTAINER.httpSocketDirectory}`;
   const peerRoute = l2PeerRoute(config);
   const celestia = isCelestiaStack(config)
@@ -431,10 +413,25 @@ export async function publicNodeServices(
       ...l2PeerNodeNetworks(peerRoute),
     },
   };
+  // A second instance (attached-config.ts) serves no reads: the stack's do.
+  const readSocketMount =
+    config.attachedTo === undefined
+      ? `${await privateDirectory(join(input.servicesDirectory, "read-socket"))}:${CONTAINER.readSocketDirectory}`
+      : undefined;
+  if (readSocketMount !== undefined)
+    services[READ_NODE] = await publicReadNode(processes, {
+      socketMount: readSocketMount,
+      ...(input.producer === undefined ? {} : { producer: input.producer }),
+    });
   const ingressConfig = join(input.servicesDirectory, "public-ingress.conf");
   await writeFile(
     ingressConfig,
-    await renderNodePublicIngress(config.nodeRoot, env, CONTAINER.httpSocket),
+    await renderNodePublicIngress(
+      config.nodeRoot,
+      env,
+      CONTAINER.httpSocket,
+      readSocketMount === undefined ? undefined : CONTAINER.readSocket,
+    ),
     { mode: 0o644 },
   );
   // A second instance (attached-config.ts) has no public port of its own.
@@ -462,6 +459,7 @@ export async function publicNodeServices(
       `${inputs.tlsCertFile}:${CONTAINER.tlsCert}:ro`,
       `${inputs.tlsKeyFile}:${CONTAINER.tlsKey}:ro`,
       socketMount,
+      ...(readSocketMount === undefined ? [] : [readSocketMount]),
     ],
     tmpfs: ["/tmp:rw,noexec,nosuid,size=32m"],
     // A network of its own: the ingress reaches the node only through the socket.
@@ -474,7 +472,10 @@ export async function publicNodeServices(
   return {
     services,
     networks: { public_ingress: {}, ...peerRoute?.networks },
-    startServices: ["public-ingress"],
+    startServices: [
+      "public-ingress",
+      ...(readSocketMount === undefined ? [] : [READ_NODE]),
+    ],
   };
 }
 

@@ -19,6 +19,10 @@ import { join } from "node:path";
 import { after, before, describe, test } from "node:test";
 
 import { publicApiHostname, renderPublicIngress } from "./public-ingress.mjs";
+import {
+  createReadNode,
+  registerPublicIngressReadTests,
+} from "./public-ingress.read-cases.mjs";
 import { registerPublicIngressTuningTests } from "./public-ingress.tuning-cases.mjs";
 
 registerPublicIngressTuningTests();
@@ -70,6 +74,14 @@ describe("public ingress inputs", () => {
       `/run/${"a".repeat(100)}`,
     ])
       assert.throws(() => render({ socketPath }), /E_PUBLIC_INGRESS_SOCKET/u);
+    for (const readSocketPath of [
+      "read.sock",
+      "/run/read.sock; include /etc/passwd",
+    ])
+      assert.throws(
+        () => render({ readSocketPath }),
+        /E_PUBLIC_INGRESS_SOCKET/u,
+      );
     for (const submitBodyBytes of [undefined, 0, -1, 1.5, "295048", 2 ** 53])
       assert.throws(
         () => render({ submitBodyBytes }),
@@ -80,31 +92,6 @@ describe("public ingress inputs", () => {
         () => render({ clientActiveMax }),
         /E_PUBLIC_INGRESS_CLIENT_ACTIVE/u,
       );
-  });
-
-  test("renders warn stderr logging, CORS forwarding and error-only public CORS map", () => {
-    const rendered = render();
-    for (const line of [
-      "error_log /dev/stderr warn;",
-      "proxy_set_header Origin $http_origin;",
-      "proxy_set_header Access-Control-Request-Method $http_access_control_request_method;",
-      "proxy_set_header Access-Control-Request-Headers $http_access_control_request_headers;",
-    ])
-      assert.ok(rendered.includes(line), line);
-    const corsMap = rendered.match(/map \$uri \$cors_origin \{([^}]+)\}/u)?.[1];
-    assert.ok(corsMap);
-    for (const r of [
-      "/healthz",
-      "/pipeline-status",
-      "/protocol-info",
-      "/submit",
-    ])
-      assert.ok(corsMap.includes(`${r} "*";`), r);
-    for (const p of ["/init", "/commit", "/admin/session"])
-      assert.ok(!corsMap.includes(p), p);
-    const addCors =
-      /add_header Access-Control-Allow-Origin \$cors_origin always;/gu;
-    assert.equal(rendered.match(addCors)?.length, 4);
   });
 });
 
@@ -146,6 +133,7 @@ describe("public ingress served by nginx", { skip }, () => {
   let port;
   let ca;
   let node;
+  const reads = createReadNode();
   const run = (...args) =>
     spawnSync(
       nginx,
@@ -199,6 +187,7 @@ describe("public ingress served by nginx", { skip }, () => {
     directory = mkdtempSync(join(tmpdir(), "midgard-ingress-"));
     mkdirSync(join(directory, "tmp"));
     socketPath = join(directory, "node.sock");
+    const readSocketPath = join(directory, "read.sock");
     port = await freePort();
     const openssl = spawnSync(
       "openssl",
@@ -217,6 +206,7 @@ describe("public ingress served by nginx", { skip }, () => {
     // and logs. Everything that decides how requests are served is kept.
     const config = renderPublicIngress(ENV, {
       socketPath,
+      readSocketPath,
       submitBodyBytes: BODY_BYTES,
       clientActiveMax: CLIENT_ACTIVE,
     })
@@ -231,6 +221,7 @@ describe("public ingress served by nginx", { skip }, () => {
     const checked = run("-e", join(directory, "error.log"), "-t");
     assert.equal(checked.status, 0, checked.stderr);
     await startNode();
+    await reads.start(readSocketPath);
     const started = run("-e", join(directory, "error.log"));
     assert.equal(started.status, 0, started.stderr);
     // nginx accepts once its workers listen.
@@ -263,6 +254,7 @@ describe("public ingress served by nginx", { skip }, () => {
       }
     node?.close();
     node?.closeAllConnections();
+    await reads.stop();
     rmSync(directory, { recursive: true, force: true });
   });
 
@@ -467,6 +459,14 @@ describe("public ingress served by nginx", { skip }, () => {
     }
     await startNode();
     assert.equal((await send("/pipeline-status")).status, 200);
+  });
+
+  registerPublicIngressReadTests({
+    reads,
+    seen,
+    send,
+    count,
+    headerCount,
   });
 
   // Last: the flood drains this address's rate on health and admin routes.

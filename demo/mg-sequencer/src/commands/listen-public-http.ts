@@ -238,6 +238,7 @@ export const authenticatePublicHttpRelease = (env: NodeJS.ProcessEnv): void => {
           node: env.MIDGARD_PUBLIC_NODE_IMAGE ?? "",
           postgres: env.MIDGARD_PUBLIC_POSTGRES_IMAGE ?? "",
           ingress: env.MIDGARD_PUBLIC_INGRESS_IMAGE ?? "",
+          read: env.MIDGARD_PUBLIC_READ_IMAGE ?? "",
         },
       },
     });
@@ -341,6 +342,7 @@ export const assertPublicReleaseIdentity = (env: NodeJS.ProcessEnv): void => {
     "MIDGARD_PUBLIC_NODE_IMAGE",
     "MIDGARD_PUBLIC_POSTGRES_IMAGE",
     "MIDGARD_PUBLIC_INGRESS_IMAGE",
+    "MIDGARD_PUBLIC_READ_IMAGE",
   ] as const) {
     if (!/^[-a-zA-Z0-9._/:]+@sha256:[0-9a-f]{64}$/u.test(env[name] ?? ""))
       return fail(`${name} must be digest-pinned`);

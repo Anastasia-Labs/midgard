@@ -242,7 +242,18 @@ export type CelestiaContainerOverlay = {
 export function celestiaContainerOverlay(
   env: Record<string, string>,
   role: CelestiaEnvRole,
+  /** Whether the container is on a bridge network, where the host's loopback is not its own. */
+  bridged = role === "publish",
 ): CelestiaContainerOverlay {
+  const reachable = (urls: string) =>
+    bridged
+      ? urls
+          .split(",")
+          .map((url) => url.trim())
+          .filter(Boolean)
+          .map(rewriteLoopbackForContainer)
+          .join(",")
+      : urls.trim();
   const outEnv: Record<string, string> = {};
   const volumes: CelestiaContainerOverlay["volumes"] = [];
   const labelFiles: string[] = [];
@@ -268,12 +279,7 @@ export function celestiaContainerOverlay(
     }
     if (hasReadUrls) {
       const rawReadUrls = env.CELESTIA_READ_URLS!.trim();
-      const rewritten = rawReadUrls
-        .split(",")
-        .map((url) => url.trim())
-        .filter(Boolean)
-        .map(rewriteLoopbackForContainer)
-        .join(",");
+      const rewritten = reachable(rawReadUrls);
       if (rewritten !== rawReadUrls) outEnv.CELESTIA_READ_URLS = rewritten;
     }
     mountToken("CELESTIA_AUTH_TOKEN_FILE", CONTAINER_CELESTIA_AUTH_TOKEN);
@@ -285,9 +291,9 @@ export function celestiaContainerOverlay(
     return { env: outEnv, volumes, labelFiles };
   }
 
-  // Watcher (`read` role, `network_mode: host`): matches `resolveCelestiaEnvConfig(..., { role: "read" })`.
+  // The watcher (`network_mode: host`) and the public read node (bridged): matches `resolveCelestiaEnvConfig(..., { role: "read" })`.
   if (hasReadUrls) {
-    outEnv.CELESTIA_READ_URLS = env.CELESTIA_READ_URLS!.trim();
+    outEnv.CELESTIA_READ_URLS = reachable(env.CELESTIA_READ_URLS!);
     if (env.CELESTIA_READ_AUTH_TOKEN?.trim())
       outEnv.CELESTIA_READ_AUTH_TOKEN = env.CELESTIA_READ_AUTH_TOKEN.trim();
     mountToken(
@@ -296,7 +302,7 @@ export function celestiaContainerOverlay(
     );
   } else {
     if (env.CELESTIA_RPC_URL?.trim())
-      outEnv.CELESTIA_RPC_URL = env.CELESTIA_RPC_URL.trim();
+      outEnv.CELESTIA_RPC_URL = reachable(env.CELESTIA_RPC_URL);
     if (env.CELESTIA_AUTH_TOKEN?.trim())
       outEnv.CELESTIA_AUTH_TOKEN = env.CELESTIA_AUTH_TOKEN.trim();
     mountToken("CELESTIA_AUTH_TOKEN_FILE", CONTAINER_CELESTIA_AUTH_TOKEN);

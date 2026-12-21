@@ -161,7 +161,7 @@ async function assertOperatorProvenance(
       SELECTED_DEPLOYMENT_PROFILE_DIGEST,
       "the compiled profile",
     ],
-    ...(["node", "postgres", "ingress"] as const).map(
+    ...(["node", "postgres", "ingress", "read"] as const).map(
       (role) =>
         [
           `roleImages.${role}`,

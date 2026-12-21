@@ -27,6 +27,7 @@ export type MgNodeCliOptions = Readonly<{
   dataDir: string;
   httpHost: string;
   httpPort: number;
+  httpSocketPath?: string;
   verifyScripts: ReplicaScriptVerificationMode;
   indexHistory: boolean;
   archive: boolean;
@@ -74,6 +75,7 @@ Options:
   --data-dir <path>           State directory including relay identity (default: ./mg-node-data)
   --http-host <host>          HTTP listen host (default: 127.0.0.1)
   --http-port <port>          HTTP listen port (default: 3001)
+  --http-socket <path>        Listen on this Unix socket instead of TCP, behind a reverse proxy
   --verify-scripts <mode>     Plutus verification mode: full | optimistic (default: full)
   --index-history             Enable opt-in address_history indexing (GET /txs)
   --archive                   Disable tx/DA retention pruning and enable --index-history
@@ -117,6 +119,7 @@ export const parseMgNodeCliArgs = (
   let dataDir = "./mg-node-data";
   let httpHost = "127.0.0.1";
   let httpPort = 3001;
+  let httpSocketPath: string | undefined;
   let verifyScripts: ReplicaScriptVerificationMode = "full";
   let indexHistory = false;
   let archive = false;
@@ -207,6 +210,9 @@ export const parseMgNodeCliArgs = (
         throw new Error(`Invalid --http-port: ${argv[i + 1]}`);
       }
       httpPort = parsed;
+      i += 1;
+    } else if (arg === "--http-socket") {
+      httpSocketPath = nextValue(i, arg);
       i += 1;
     } else if (
       arg === "--verify-scripts" ||
@@ -327,6 +333,7 @@ export const parseMgNodeCliArgs = (
     dataDir,
     httpHost,
     httpPort,
+    ...(httpSocketPath === undefined ? {} : { httpSocketPath }),
     verifyScripts,
     indexHistory,
     archive,

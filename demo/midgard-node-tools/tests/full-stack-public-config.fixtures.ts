@@ -156,7 +156,7 @@ export async function publicFixture(
     MIDGARD_PUBLIC_RELEASE_REVISION: "a".repeat(40),
     VALIDATION_WORKER_POOL_SIZE: "4",
   });
-  for (const role of ["NODE", "POSTGRES", "INGRESS"])
+  for (const role of ["NODE", "POSTGRES", "INGRESS", "READ"])
     env[`MIDGARD_PUBLIC_${role}_IMAGE`] =
       `example.invalid/${role.toLowerCase()}@sha256:${"c".repeat(64)}`;
   // The operator's provenance: the stack writes its parameter registry digest.
@@ -176,6 +176,7 @@ export async function publicFixture(
       node: env.MIDGARD_PUBLIC_NODE_IMAGE!,
       postgres: env.MIDGARD_PUBLIC_POSTGRES_IMAGE!,
       ingress: env.MIDGARD_PUBLIC_INGRESS_IMAGE!,
+      read: env.MIDGARD_PUBLIC_READ_IMAGE!,
     },
     evidence: {
       independentBlueprintRebuildDigest: "44".repeat(32),

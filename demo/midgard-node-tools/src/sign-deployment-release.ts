@@ -60,7 +60,7 @@ export const classificationOf = (registry: unknown) => {
 /**
  * Opens the written release the way public listen does, with the identities
  * an operator configures for it: the hub-oracle policy id and the
- * provenance's source revision and node, Postgres and ingress images.
+ * provenance's source revision and role images.
  */
 const authenticateAsPublicListen = (
   path: (name: keyof typeof SIGNED_RELEASE_FILES) => string,
@@ -80,6 +80,7 @@ const authenticateAsPublicListen = (
       MIDGARD_PUBLIC_NODE_IMAGE: provenance.roleImages.node,
       MIDGARD_PUBLIC_POSTGRES_IMAGE: provenance.roleImages.postgres,
       MIDGARD_PUBLIC_INGRESS_IMAGE: provenance.roleImages.ingress,
+      MIDGARD_PUBLIC_READ_IMAGE: provenance.roleImages.read,
     });
   } catch (error) {
     throw new Error(
