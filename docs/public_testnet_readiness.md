@@ -180,8 +180,9 @@ Every contract item merges before the validator freeze.
   - Settled: the 10-minute event validity range (`faee6e018`); 15-day
     DA retention on public Preprod; the public operator and DA bond figures;
     no excluded category; DA slash grace 2 d and pool floor 5 ADA; no dispute
-    response window (`67f390618`); a 2,500 ADA rehearsal challenger bond
-    (`21b21cb07`).
+    response window (`67f390618`); a 7,500 ADA rehearsal challenger bond;
+    DA fee caps above the ledger minimum fee of every challenge step
+    (`demo/mg-sequencer/tests/availability-challenge-fee-caps.test.ts`).
   - Open: the block ex-units budget, which defaults to 1,650,000,000 memory and
     1,000,000,000,000 steps (`demo/mg-sequencer/src/services/config.block-ex-units-budget.ts`)
     and needs measurement under concurrent admission, import and independent

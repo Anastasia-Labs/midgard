@@ -21,9 +21,9 @@ L2 transfer, automatic merge and finality, withdrawal and automatic payout.
 <Steps>
   <Step>
     **Toolchain**: the workspace dependencies installed with `pnpm` (see [Local
-    Dev](/docs/getting-started/local-dev)), Node 24, the pinned
-    Aiken compiler, Docker Compose 2.21 or newer, Go, Rust/Cargo and Linux
-    `flock`. The command builds the contracts, runtimes and images itself.
+    Dev](/docs/getting-started/local-dev)), Node 24, the pinned Aiken compiler,
+    Docker Compose 2.21 or newer, Go, Rust/Cargo and Linux `flock`. The command
+    builds the contracts, runtimes and images itself.
   </Step>
   <Step>
     **L1 backend**: a local Cardano node, see [Running the L1
@@ -122,7 +122,7 @@ databases, and do not run deployment or wallet commands by hand around it.
 The `preprod-rehearsal` deployment takes the public route with public timings.
 Build its checkout for `preprod-rehearsal` and copy
 `demo/midgard-node-tools/config/preprod-rehearsal-stack.example.json`
-(`cycles: 1`). Set `MIDGARD_DA_AVAILABILITY_CHALLENGER_BOND_LOVELACE=2500000000`
+(`cycles: 1`). Set `MIDGARD_DA_AVAILABILITY_CHALLENGER_BOND_LOVELACE=7500000000`
 in its `.env` before the first run: the deployment binds it. Its
 `da.admittedProducers` admits operator-2's producer: replace the placeholder
 with the address operator-2's node listens on and its peer id, or `--check`
@@ -175,8 +175,8 @@ at least 5 ADA for collateral.
 | Settlement, each operator              | Fees only                                                                                                                                                                                                      | 1,000 ADA each               |
 | Reference publisher                    | The published scripts' min-ADA, about 5,000 ADA                                                                                                                                                                | 5,000 ADA                    |
 | Operator-2 reference                   | Fees and collateral only: it publishes no scripts                                                                                                                                                              | 10 ADA, in its own config    |
-| Prover (watcher)                       | Per dispute: the 2,500 ADA bond, a 5 ADA collateral floor and a 2 ADA proof output, plus wallet-paid dispute-step fees: 34 steps × the 8,884,976 lovelace maximum transaction fee × 2 operators, about 604 ADA | 3,115 ADA                    |
-| Availability challenger (watcher)      | Per challenge: the 2,500 ADA bond, a 27 ADA record, up to 1.2 ADA timeout fee and 5 ADA collateral                                                                                                             | 2,540 ADA                    |
+| Prover (watcher)                       | Per dispute: the 7,500 ADA bond, a 5 ADA collateral floor and a 2 ADA proof output, plus wallet-paid dispute-step fees: 34 steps × the 8,884,976 lovelace maximum transaction fee × 2 operators, about 604 ADA | 8,115 ADA                    |
+| Availability challenger (watcher)      | Per challenge: the 7,500 ADA bond, a 27 ADA record, up to 2 ADA timeout fee and 5 ADA collateral                                                                                                               | 7,540 ADA                    |
 | DA submitter                           | Attestation fees and collateral                                                                                                                                                                                | 1,000 ADA                    |
 | Journey user, recipient                | One 20 ADA deposit plus 10 ADA of fees; the withdrawal order's ADA and fee                                                                                                                                     | 100 ADA each                 |
 | Any wallet topping up the DA bond pool | At least 5 ADA per top-up; a slash removes 100 ADA from the pool                                                                                                                                               | -                            |
