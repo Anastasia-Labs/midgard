@@ -19,14 +19,8 @@ groups:
           runbook: "docs/operations/alerts.md#watchdog"
 
       - alert: MidgardServiceDown
-        # A crash, a hang and a wrong scrape target all look like this. A stack on
-        # Celestia has no DA members and the user check is optional, so those jobs
-        # may be absent.
-        expr: >-
-          up == 0
-          or absent(up{job="midgard_nodes"})
-          or absent(up{job="watcher"})
-          or absent(up{job="mg-node"})
+        # Averaged, so a restart loop that answers now and then fires it too.
+        expr: avg_over_time(up[10m]) < 0.5
         for: 3m
         labels:
           severity: critical

@@ -15,6 +15,7 @@ import { expect, it } from "vitest";
 
 import { startMgNodeMetricsServer } from "../src/http/metrics-server.js";
 import { type MgNodeRuntime, startMgNodeRuntime } from "../src/runtime.js";
+import { MgNodeSoftOverlay } from "../src/soft-feed/overlay.js";
 import {
   createSyncHealth,
   MAX_LANDED_LAG_MS,
@@ -182,9 +183,14 @@ it("stops being ready only when it falls behind for a reason other than a refuse
     host: "127.0.0.1",
     port: 0,
     syncHealth: health,
+    softOverlay: new MgNodeSoftOverlay(),
   });
   try {
     expect(await metric(metrics.address.port, "mg_node_ready")).toBe(0);
+    // No head has arrived: the feed's alert needs the series to be there.
+    expect(await metric(metrics.address.port, "mg_node_soft_feed_live")).toBe(
+      0,
+    );
     refuse("aa");
     now += MAX_LANDED_LAG_MS;
     refuse("aa");

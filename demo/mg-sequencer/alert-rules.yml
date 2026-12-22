@@ -16,7 +16,7 @@ groups:
           and midgard_commit_pipeline_idle == 0
         for: 5m
         labels:
-          severity: warning
+          severity: critical
         annotations:
           summary: "Node {{ $labels.instance }} has not advanced its block frontier while work is pending"
           runbook: "docs/operations/alerts.md#midgardcommitlag"

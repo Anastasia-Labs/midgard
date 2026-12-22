@@ -155,8 +155,8 @@ refuses, naming the input, when one of these is wrong:
 - `VALIDATION_WORKER_POOL_SIZE` is below 2, or HTTP rate limits are disabled;
 - a named alert URL file is missing, readable by others, or holds no URL of the
   kind the table above allows, or the user check's seed file is missing or readable by others;
-- the ingress port, or a metrics or monitoring port, collides with another port
-  of the stack;
+- the ingress port, or a metrics or monitoring port, collides with the node, the
+  DA members or another of these ports;
 - `retainedDaHost` does not resolve to an IPv4 address (the one check that
   needs the network); or
 - the operator or merge wallet is not on the compiled operator allow-list.
@@ -275,13 +275,10 @@ The stack runs Prometheus and Alertmanager, digest-pinned, with their data in
 `prometheus-data` and `alertmanager-data` in the run directory. Prometheus
 scrapes the sequencer, the watcher, `mg-node`, each DA member and the user
 check, and loads the sequencer's, the watcher's and the stack's alert rules.
-Alertmanager sends every alert to the URL in `alertWebhookUrlFile`, and an
-always-firing `Watchdog` to the URL in `alertHeartbeatUrlFile`. Either may be
-`null`: the stack prints a warning, and the alerts show only in Alertmanager on
-this host. Set both before sharing the deployment.
+Set `alertWebhookUrlFile` and `alertHeartbeatUrlFile` before sharing the
+deployment: without them nobody is notified.
 [Operations alerts](https://github.com/Anastasia-Labs/midgard/blob/main/docs/operations/alerts.md)
-says what each URL must accept, how to point one at a chat or on-call service,
-and what to do for each alert.
+says what each URL receives and what to do for each alert.
 
 Both listen on the host's loopback only. The ports come from the `.env`:
 

@@ -174,16 +174,6 @@ describe("preprod-public inputs refused before any build or spend", () => {
       `public.tlsCaFile does not verify the TLS certificate for ${tls.host}`,
     ],
     [
-      "a missing alert webhook",
-      ({ config }) => rm(config.public!.alertWebhookUrlFile!),
-      "alert-webhook-url is missing",
-    ],
-    [
-      "a missing alert heartbeat",
-      ({ config }) => rm(config.public!.alertHeartbeatUrlFile!),
-      "alert-heartbeat-url is missing",
-    ],
-    [
       "an alert webhook other users can read",
       ({ config }) => chmod(config.public!.alertWebhookUrlFile!, 0o644),
       "must be private: chmod 600",

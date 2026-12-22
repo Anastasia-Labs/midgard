@@ -31,6 +31,7 @@ it("leaves out an output only for a withdrawal that would pay it out", async () 
     });
     const settled = signedWithdrawal({ txId: "a3".repeat(32) });
     const refused = signedWithdrawal({ txId: "a4".repeat(32) });
+    const undecided = signedWithdrawal({ txId: "a5".repeat(32) });
     const add = (index: number, payload: string, retiredSlot: number | null) =>
       store.transaction("write", (tx) =>
         tx.query(
@@ -52,6 +53,7 @@ it("leaves out an output only for a withdrawal that would pay it out", async () 
     await add(3, payloadOf(settled), 5);
     await add(4, payloadOf(refused), null);
     await add(5, "ff", null);
+    await add(6, payloadOf(undecided), null);
 
     // A block has decided `own` and `refused`; L1 still holds both orders.
     const verdicts = new Map([
@@ -80,8 +82,10 @@ it("leaves out an output only for a withdrawal that would pay it out", async () 
     const excludes = ({ order, output }: typeof own) =>
       pending.excludes(order.ledgerOutRef.toString("hex"), output);
     expect(
-      [own, hostile, settled, refused].map((order) => excludes(order)),
-    ).toEqual([true, false, false, false]);
+      [own, undecided, hostile, settled, refused].map((order) =>
+        excludes(order),
+      ),
+    ).toEqual([true, true, false, false, false]);
   } finally {
     await store.close();
   }

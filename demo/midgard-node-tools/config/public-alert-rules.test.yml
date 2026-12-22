@@ -7,8 +7,9 @@ tests:
   - name: a healthy stack fires the Watchdog alone
     interval: 1m
     input_series:
+      # One short restart.
       - series: up{job="midgard_nodes", instance="a"}
-        values: 1x60
+        values: 1x20 0x1 1x37
       - series: up{job="watcher", instance="b"}
         values: 1x60
       - series: up{job="mg-node", instance="c"}
@@ -39,21 +40,23 @@ tests:
           - labels: '{alertname="Watchdog"}'
             value: 1
 
-  - name: a target that stops, and one that was never scraped
+  - name: a target that stops, and one that restarts in a loop
     interval: 1m
     input_series:
       - series: up{job="midgard_nodes", instance="a"}
         values: 1x4 0x10
       - series: up{job="watcher", instance="b"}
         values: 1x20
+      - series: up{job="mg-node", instance="c"}
+        values: 0 0 1 0 0 1 0 0 1 0 0 1 0 0 1
     promql_expr_test:
       - expr: count by (job) (ALERTS{alertname="MidgardServiceDown", alertstate="firing", severity="critical"})
-        eval_time: 7m
+        eval_time: 12m
         exp_samples:
           - labels: '{job="mg-node"}'
             value: 1
       - expr: count by (job) (ALERTS{alertname="MidgardServiceDown", alertstate="firing", severity="critical"})
-        eval_time: 9m
+        eval_time: 13m
         exp_samples:
           - labels: '{job="midgard_nodes"}'
             value: 1

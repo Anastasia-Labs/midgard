@@ -219,7 +219,8 @@ describe("soft-feed wire v2 zstd codec & pre-decompression security", () => {
     const context = {
       expectedHubOraclePolicyId: POLICY_ID,
       expectedActiveOperatorKey: operatorKeyHash,
-      expectedParentHeaderHash: PARENT_HEX,
+      // A refusal holds whichever block the receiver has reached.
+      expectedParentHeaderHash: "00".repeat(28),
     };
     const message = await verifyAndDecodeSoftFeedMessage(wire, context);
     expect(message).toMatchObject({

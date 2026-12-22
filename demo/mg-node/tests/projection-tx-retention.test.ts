@@ -6,11 +6,12 @@ import { MgNodeProjectionStore } from "../src/projection/store.js";
 import { bulkProjectionBlock } from "./support/bulk-projection.js";
 import { makeOutRef } from "./support/chain-fixture.js";
 
-it("keeps a transaction for two maturities, and until its block is final, and says how far back it knows", async () => {
+it("keeps a transaction for two maturities and until its block is final, with its body when history is indexed", async () => {
   const maturityMs = 10_000;
   const store = new MgNodeProjectionStore({
     path: ":memory:",
     blockMaturityMs: maturityMs,
+    indexHistory: true,
   });
   const template = await bulkProjectionBlock(
     [makeOutRef("c1".repeat(32))],
@@ -67,6 +68,12 @@ it("keeps a transaction for two maturities, and until its block is final, and sa
     // Block 3 is final but younger than two maturities.
     expect([levelOf(2), levelOf(3)]).toEqual([undefined, "final"]);
     expect(recordsFrom()).toBe(100_000);
+    expect(
+      store.readAtTip(
+        undefined,
+        (view) => view.queryTxByHash(Buffer.from(txId(3), "hex"))?.txCbor,
+      ),
+    ).toBeDefined();
   } finally {
     store.close();
   }

@@ -146,23 +146,40 @@ const tool = async (service: Service, name: string, ...args: string[]) =>
     ])
   ).stdout;
 
-/** `job target` of every target the generated Prometheus configuration scrapes. */
-async function targets(service: Service) {
-  const [config] = service.volumes
-    .find((volume) => volume.includes(":/etc/prometheus/prometheus.yml:"))!
-    .split(":");
-  const { scrape_configs: jobs } = JSON.parse(
-    await readFile(config!, "utf8"),
-  ) as {
-    scrape_configs: {
-      job_name: string;
-      static_configs: { targets: string[] }[];
-    }[];
+/** The host's file behind a path in a service. */
+const mounted = (service: Service, path: string) =>
+  service.volumes.find((volume) => volume.includes(`:${path}:`))?.split(":")[0];
+
+type Targets = { static_configs: { targets: string[] }[] };
+
+async function prometheusConfig(service: Service) {
+  const path = mounted(service, "/etc/prometheus/prometheus.yml")!;
+  return JSON.parse(await readFile(path, "utf8")) as {
+    alerting: { alertmanagers: Targets[] };
+    scrape_configs: (Targets & { job_name: string })[];
   };
-  return jobs.flatMap(({ job_name, static_configs }) =>
-    static_configs.flatMap((entry) =>
-      entry.targets.map((target) => `${job_name} ${target}`),
-    ),
+}
+
+/** `job target` of every target the generated Prometheus configuration scrapes. */
+const targets = async (service: Service) =>
+  (await prometheusConfig(service)).scrape_configs.flatMap(
+    ({ job_name, static_configs }) =>
+      static_configs.flatMap((entry) =>
+        entry.targets.map((target) => `${job_name} ${target}`),
+      ),
+  );
+
+/** The host's file with the URL each receiver sends to. */
+async function receiverUrls(service: Service) {
+  const path = mounted(service, "/etc/alertmanager/alertmanager.yml")!;
+  const { receivers } = JSON.parse(await readFile(path, "utf8")) as {
+    receivers: { name: string; webhook_configs: { url_file: string }[] }[];
+  };
+  return Object.fromEntries(
+    receivers.map(({ name, webhook_configs }) => [
+      name,
+      webhook_configs.map(({ url_file }) => mounted(service, url_file)),
+    ]),
   );
 }
 
@@ -183,7 +200,14 @@ async function routes(service: Service) {
 
 describe("a public stack's monitoring", () => {
   it("scrapes every service with the sequencer's, the watcher's and the stack's rules", async () => {
-    const { "public-prometheus": prometheus } = await monitoring();
+    const {
+      "public-prometheus": prometheus,
+      "public-alertmanager": alertmanager,
+    } = await monitoring();
+    const { alerting } = await prometheusConfig(prometheus!);
+    expect(alertmanager!.command).toContain(
+      `--web.listen-address=${alerting.alertmanagers[0]!.static_configs[0]!.targets[0]}`,
+    );
     expect(await targets(prometheus!)).toEqual([
       "midgard_nodes 127.0.0.1:9464",
       "watcher 127.0.0.1:3500",
@@ -218,7 +242,12 @@ describe("a public stack's monitoring", () => {
     );
   });
   it("sends pages and warnings to the operator and the Watchdog to the heartbeat alone", async () => {
-    const { "public-alertmanager": alertmanager } = await monitoring();
+    const { config, services } = await monitoredStack();
+    const { "public-alertmanager": alertmanager } = await services();
+    expect(await receiverUrls(alertmanager!)).toEqual({
+      operator: [config.public!.alertWebhookUrlFile],
+      heartbeat: [config.public!.alertHeartbeatUrlFile],
+    });
     const route = await routes(alertmanager!);
     expect(await route("alertname=Any", "severity=critical")).toBe("operator");
     expect(await route("alertname=Any", "severity=warning")).toBe("operator");
@@ -238,6 +267,7 @@ describe("a public stack's monitoring", () => {
         config.public!.alertHeartbeatUrlFile = null;
       },
     );
+    expect((await receiverUrls(noHeartbeat!)).heartbeat).toEqual([]);
     const route = await routes(noHeartbeat!);
     expect(await route("alertname=Watchdog", "severity=none")).toBe(
       "heartbeat",
@@ -263,7 +293,9 @@ describe("a public stack's monitoring", () => {
   });
   it.each([
     "midgard-node-tools/dist/transfer-check.js",
-    ...USER_CLI_PACKAGES.map((name) => `${name}/dist/index.js`),
+    "midgard-user-cli/dist/index.js",
+    // One of the packages the CLI depends on.
+    "midgard-sdk/dist/index.js",
   ])(
     "generates the services again, and Compose recreates the user check, when %s is rebuilt",
     async (built) => {

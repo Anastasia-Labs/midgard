@@ -726,7 +726,8 @@ The Alertmanager log names a heartbeat URL that refuses its calls. With
 
 ### MidgardServiceDown
 
-**Meaning.** For three minutes Prometheus could not read a service's metrics.
+**Meaning.** Prometheus could not read a service's metrics for more than half of
+the last ten minutes. A service that stops fires this after about eight minutes.
 The `job` label names it: `midgard_nodes` (the sequencer), `watcher`, `mg-node`,
 `da-committee` (`instance` is the member's API port) or `transfer-check`. The
 service stopped, hangs, or restarts in a loop.
