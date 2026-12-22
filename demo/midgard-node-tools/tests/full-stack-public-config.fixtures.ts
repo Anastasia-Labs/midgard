@@ -209,6 +209,7 @@ export async function publicFixture(
     alertWebhookUrlFile: file("alert-webhook-url"),
     alertHeartbeatUrlFile: file("alert-heartbeat-url"),
     transferCheckSeedFile: null,
+    site: null,
     retainedDaHost: "retained-da.node.example.test",
   };
   return {

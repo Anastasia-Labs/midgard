@@ -24,10 +24,9 @@ import type { StackConfig } from "./config.js";
 import { stackPaths } from "./deployment.js";
 import { readJsonIfPresent } from "./journal.js";
 import { nativeLedgerPaths } from "./native-ledger.js";
-import { publicOriginHost } from "./node-tls.js";
 import { publicRolesPath, type StackProcesses } from "./process.js";
 import { CONTAINER, hostUser, privateDirectory } from "./public-containers.js";
-import { renderNodePublicIngress } from "./public-ingress-config.js";
+import { publicIngress } from "./public-ingress.js";
 import {
   l2PeerEnvironment,
   l2PeerNodeNetworks,
@@ -39,6 +38,7 @@ import {
   publicMonitoringServices,
 } from "./public-monitoring.js";
 import { publicReadNode, READ_NODE } from "./public-read-node.js";
+import { publicSite, SITE } from "./public-site.js";
 import {
   completedProvenancePath,
   completePublicReleaseInput,
@@ -117,7 +117,11 @@ export async function preparePublicImages(processes: StackProcesses) {
     env.MIDGARD_PUBLIC_POSTGRES_IMAGE!,
     env.MIDGARD_PUBLIC_INGRESS_IMAGE!,
     ...(config.attachedTo === undefined
-      ? [env.MIDGARD_PUBLIC_READ_IMAGE!, ...MONITORING_IMAGES]
+      ? [
+          env.MIDGARD_PUBLIC_READ_IMAGE!,
+          ...MONITORING_IMAGES,
+          ...(config.public!.site === null ? [] : [config.public!.site.image]),
+        ]
       : []),
   ];
   for (const [index, image] of images.entries())
@@ -359,8 +363,8 @@ const publicHttpSocketDirectory = (servicesDirectory: string) =>
 /**
  * The public node's Compose services: the release image (from
  * public-roles.yaml), its private and release mounts and its HTTP socket,
- * the TLS ingress in front of it and the read node the ingress sends L2 reads
- * to. The ingress publishes the node API host port (on every interface for a
+ * the TLS ingress in front of it, the read node the ingress sends L2 reads
+ * to and the website. The ingress publishes the node API host port (on every interface for a
  * first instance without public.ingressHostPort, on the loopback otherwise) and
  * public.ingressHostPort when set; the node has no HTTP port. With an instance
  * attached on the host, the two nodes also share a network
@@ -433,53 +437,29 @@ export async function publicNodeServices(
       socketMount: readSocketMount,
       ...(input.producer === undefined ? {} : { producer: input.producer }),
     });
-  const ingressConfig = join(input.servicesDirectory, "public-ingress.conf");
-  await writeFile(
-    ingressConfig,
-    await renderNodePublicIngress(
-      config.nodeRoot,
-      env,
-      CONTAINER.httpSocket,
-      readSocketMount === undefined ? undefined : CONTAINER.readSocket,
-    ),
-    { mode: 0o644 },
-  );
-  // A second instance (attached-config.ts) has no public port of its own.
-  const api =
-    inputs.ingressHostPort === null && config.attachedTo === undefined
-      ? ""
-      : "127.0.0.1:";
-  services["public-ingress"] = {
-    image: env.MIDGARD_PUBLIC_INGRESS_IMAGE!,
-    pull_policy: "missing",
-    user: hostUser(),
-    read_only: true,
-    cap_drop: ["ALL"],
-    security_opt: ["no-new-privileges:true"],
-    entrypoint: [],
-    command: ["nginx", "-g", "daemon off;"],
-    ports: [
-      `${api}\${MIDGARD_NODE_API_HOST_PORT:-\${PORT:-3000}}:8443`,
-      ...(inputs.ingressHostPort === null
-        ? []
-        : [`${inputs.ingressHostPort}:8443`]),
-    ],
-    volumes: [
-      `${ingressConfig}:/etc/nginx/nginx.conf:ro`,
-      `${inputs.tlsCertFile}:${CONTAINER.tlsCert}:ro`,
-      `${inputs.tlsKeyFile}:${CONTAINER.tlsKey}:ro`,
+  const site = config.attachedTo === undefined ? inputs.site : null;
+  const siteSocketMount = `${join(input.servicesDirectory, "site-socket")}:${CONTAINER.siteSocketDirectory}`;
+  if (site !== null) {
+    await privateDirectory(join(input.servicesDirectory, "site-socket"));
+    services[SITE] = await publicSite(processes, site, siteSocketMount);
+  }
+  services["public-ingress"] = await publicIngress(processes, {
+    servicesDirectory: input.servicesDirectory,
+    upstreams: {
+      socketPath: CONTAINER.httpSocket,
+      ...(readSocketMount === undefined
+        ? {}
+        : { readSocketPath: CONTAINER.readSocket }),
+      ...(site === null
+        ? {}
+        : { site: { origin: site.origin, socketPath: CONTAINER.siteSocket } }),
+    },
+    socketMounts: [
       socketMount,
       ...(readSocketMount === undefined ? [] : [readSocketMount]),
+      ...(site === null ? [] : [siteSocketMount]),
     ],
-    tmpfs: ["/tmp:rw,noexec,nosuid,size=32m"],
-    // A network of its own: the ingress reaches the node only through the socket.
-    // The user check calls it there by the public origin's name.
-    networks: { public_ingress: { aliases: [publicOriginHost(env)] } },
-    // Up before the node is ready, answering 503 with Retry-After until the
-    // node's socket serves, so readiness polls through it see the node start.
-    depends_on: { "midgard-node": { condition: "service_started" } },
-    restart: "unless-stopped",
-  };
+  });
   const monitoring =
     input.operationsEndpoint === undefined
       ? {}
@@ -494,6 +474,7 @@ export async function publicNodeServices(
     startServices: [
       "public-ingress",
       ...(readSocketMount === undefined ? [] : [READ_NODE]),
+      ...(site === null ? [] : [SITE]),
       ...Object.keys(monitoring),
     ],
   };

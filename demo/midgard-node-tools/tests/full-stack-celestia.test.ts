@@ -24,6 +24,7 @@ import { loadStackConfig, parseStackConfig } from "../src/full-stack/config.js";
 import { stackPaths } from "../src/full-stack/deployment.js";
 import { stackIntentDigest } from "../src/full-stack/preflight.js";
 import { verifyPublicDa } from "../src/full-stack/public-da.js";
+import { publicInputKeys } from "../src/full-stack/public-inputs.js";
 import { assertPublicNodeEnvFile } from "../src/full-stack/public-node.js";
 import {
   publicNodeEnvironment,
@@ -100,19 +101,12 @@ describe("full-stack celestia-v1 / Mocha configuration and offline --check", () 
     ).toThrow(
       "Wallet daResponder belongs only to committee-v1 stacks; remove it for celestia-v1",
     );
-    const publicBase = {
-      nodeConfigFile: "/a/node.yaml",
-      tlsCertFile: "/a/cert.pem",
-      tlsKeyFile: "/a/key.pem",
-      tlsCaFile: "/a/ca.pem",
-      trustRootsFile: "/a/roots.json",
-      blueprintClassificationFile: "/a/class.json",
-      releaseDirectory: "/a/release",
-      ingressHostPort: null,
-      alertWebhookUrlFile: "/a/webhook",
-      alertHeartbeatUrlFile: "/a/heartbeat",
-      transferCheckSeedFile: null,
-    };
+    const publicBase = Object.fromEntries(
+      publicInputKeys(true).map((key) => [
+        key,
+        ["ingressHostPort", "site"].includes(key) ? null : `/a/${key}`,
+      ]),
+    );
     expect(() =>
       parseStackConfig({
         ...fx.sample,

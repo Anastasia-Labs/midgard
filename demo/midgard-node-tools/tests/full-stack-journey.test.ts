@@ -296,6 +296,7 @@ describe("wallet journey resume", () => {
       alertWebhookUrlFile: join(root, "alert-webhook-url"),
       alertHeartbeatUrlFile: join(root, "alert-heartbeat-url"),
       transferCheckSeedFile: null,
+      site: null,
       retainedDaHost: "retained-da.node.example.test",
     };
     value.processes.env.MIDGARD_PUBLIC_API_ORIGIN = "https://node.example.test";

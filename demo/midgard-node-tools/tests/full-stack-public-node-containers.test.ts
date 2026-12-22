@@ -1,7 +1,7 @@
 import { execFile } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { appendFile, mkdir, readFile, stat, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { promisify } from "node:util";
 
 import { loadDaLibp2pIdentity } from "@al-ft/midgard-core/da-libp2p-identity";
@@ -230,6 +230,57 @@ describe("public node containers", () => {
       ).toContain("server unix:/run/midgard-read/read.sock;");
     },
   );
+
+  it("runs the website on its own socket behind the ingress, with a faucet record that outlives the container", async () => {
+    const stack = await publicStack("site", null);
+    const { config } = stack.processes;
+    const faucetSeedFile = join(config.runDirectory, "../private/faucet.seed");
+    await writeFile(faucetSeedFile, "faucet words", { mode: 0o600 });
+    const image = `registry.example.test/midgard-app@sha256:${"5".repeat(64)}`;
+    config.public!.site = {
+      origin: "https://app.example.test",
+      image,
+      faucetSeedFile,
+    };
+    await preparePublicImages(stack.processes);
+    const services = join(config.runDirectory, "services");
+    await mkdir(services, { recursive: true });
+    const node = await publicNodeServices(stack.processes, {
+      servicesDirectory: services,
+      envFile: [{ path: join(services, "node.env"), required: false }],
+    });
+    const compose = join(services, "compose.json");
+    await writeFile(
+      compose,
+      JSON.stringify({ services: node.services, networks: node.networks }),
+    );
+    const model = await renderedCompose(config, compose);
+    const site = model.services["public-site"]!;
+    expect(node.startServices).toContain("public-site");
+    expect(site.image).toBe(image);
+    // Only the ingress reaches it: no port, and a socket the two share.
+    expect(site.ports ?? []).toEqual([]);
+    const socketDirectory = join(services, "site-socket");
+    expect((await stat(socketDirectory)).mode & 0o777).toBe(0o700);
+    for (const service of ["public-site", "public-ingress"])
+      expect(model.services[service]!.volumes).toContainEqual(
+        expect.objectContaining({
+          source: socketDirectory,
+          target: "/run/midgard-site",
+        }),
+      );
+    expect(
+      await readFile(join(services, "public-ingress.conf"), "utf8"),
+    ).toContain(`server unix:${site.environment!.MIDGARD_APP_SOCKET};`);
+    const ledger = site.environment!.MIDGARD_APP_FAUCET_LEDGER_FILE!;
+    expect(site.volumes).toContainEqual(
+      expect.objectContaining({
+        source: join(config.runDirectory, "site-data"),
+        target: dirname(ledger),
+      }),
+    );
+    expect(JSON.stringify(site)).not.toContain("faucet words");
+  });
 
   it("keeps every secret out of node.env and the containers' environment", async () => {
     const stack = await publicStack("secrets", null);

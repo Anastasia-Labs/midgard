@@ -168,7 +168,7 @@ the stack refuses a `.env` naming another profile than the compiled one), then
 copy `config/preprod-public-stack.example.json` instead. Its `endpoint` is
 the `https://` loopback address of the TLS ingress, the node's only public
 listener (the node itself serves only a Unix socket), and its `public` section names the private node configuration file
-(the six node secrets, mode 0600), the TLS certificate, key and CA for
+(the five node secrets, mode 0600), the TLS certificate, key and CA for
 `MIDGARD_PUBLIC_API_ORIGIN`, the release trust roots, the blueprint
 classification, the release directory, an optional extra ingress port, the
 optional private files holding the alert webhook and heartbeat URLs, an optional seed for
@@ -183,7 +183,8 @@ the digest-pinned images, but none of the node secrets and none of the public
 file paths; the stack derives those. `--check` refuses a missing or wrong
 public input before anything is built or spent. The node runs from
 `MIDGARD_PUBLIC_NODE_IMAGE` over HTTPS, and `mg-node` from
-`MIDGARD_PUBLIC_READ_IMAGE` serves its L2 reads through the same ingress. The
+`MIDGARD_PUBLIC_READ_IMAGE` serves its L2 reads through the same ingress. With
+`public.site` set, the ingress also serves the website on its own hostname. The
 stack also runs Prometheus and Alertmanager
 ([alerts](../../../docs/operations/alerts.md)). The release input also names a
 `provenanceFile`, the release provenance without
@@ -323,7 +324,7 @@ runs from a linked worktree built for the stack's profile, with
 `MIDGARD_DEPLOYMENT_PROFILE` naming it; copy
 `config/preprod-rehearsal-operator2.example.json`. Its configuration also names
 `nodeConfigFile`, its own private node configuration (mode 0600: its admin API
-key, Postgres password and four node seeds, none of them in its `.env`, which
+key, Postgres password and three node seeds, none of them in its `.env`, which
 also holds none of the settings the stack derives), and an `https://` loopback
 `endpoint`. It shares the stack's release, never builds one: the release
 revision, the public origin and the role images come from

@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+import { lstatSync, unlinkSync } from "node:fs";
+import { type Server } from "node:http";
 import { fileURLToPath } from "node:url";
 
 import {
@@ -14,7 +16,7 @@ import { createAppServer } from "./app-server.js";
 import { createBridge } from "./bridge.js";
 import { createFaucet, type Faucet } from "./faucet.js";
 import { openFaucetLedger } from "./faucet-ledger.js";
-import { readSettings, SETTINGS_HELP } from "./settings.js";
+import { readSettings, type Settings, SETTINGS_HELP } from "./settings.js";
 import { loadSite } from "./site.js";
 
 const SHUTDOWN_GRACE_MS = 10_000;
@@ -26,6 +28,27 @@ const describe = (error: unknown): string => {
     ? error.message
     : `${error.message}: ${describe(error.cause)}`;
 };
+
+/** Listens where the settings say and resolves to that place's name. */
+const listen = (server: Server, where: Settings["listen"]): Promise<string> =>
+  new Promise((resolve, reject) => {
+    server.once("error", reject);
+    if (!("socket" in where)) {
+      server.listen(where.port, where.host, () => {
+        resolve(`http://${where.host}:${String(where.port)}`);
+      });
+      return;
+    }
+    // A killed process leaves its socket behind, which would refuse this one.
+    if (lstatSync(where.socket, { throwIfNoEntry: false })?.isSocket() === true)
+      unlinkSync(where.socket);
+    // Longer than the ingress keeps an idle connection, so the ingress closes
+    // first and never sends on one this server is closing.
+    server.keepAliveTimeout = 65_000;
+    server.listen(where.socket, () => {
+      resolve(where.socket);
+    });
+  });
 
 const main = async (): Promise<void> => {
   const settings = readSettings(process.env);
@@ -110,16 +133,13 @@ const main = async (): Promise<void> => {
       config,
     ),
     nodeUrl: settings.nodeUrl,
-    trustedProxyPeers: settings.trustedProxyPeers,
+    behindIngress: "socket" in settings.listen,
     bridge: createBridge({ deployment, openView: () => openView() }),
     faucet: await openFaucet(),
     status,
   });
-  server.listen(settings.port, settings.host, () => {
-    console.log(
-      `midgard-app serves ${deployment.network} on http://${settings.host}:${String(settings.port)}`,
-    );
-  });
+  const place = await listen(server, settings.listen);
+  console.log(`midgard-app serves ${deployment.network} on ${place}`);
   const stop = (): void => {
     server.close(() => process.exit(0));
     server.closeIdleConnections();

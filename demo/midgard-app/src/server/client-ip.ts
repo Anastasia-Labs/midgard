@@ -1,26 +1,19 @@
 import { type IncomingMessage } from "node:http";
 
-import {
-  isTrustedHttpProxy,
-  normalizeHttpIpAddress,
-} from "@al-ft/midgard-core/http-address";
+import { normalizeHttpIpAddress } from "@al-ft/midgard-core/http-address";
 
 /**
  * The address a request comes from. The ingress overwrites
- * X-Midgard-Client-IP on every request it forwards, so the header counts only
- * on a connection from the ingress; from anyone else the connection's own
- * address counts and the header is ignored. Undefined when the ingress sent no
- * usable address.
+ * X-Midgard-Client-IP on every request it forwards, so behind it the header
+ * counts, and undefined means it named nobody. On a TCP port anyone can send
+ * the header, so there the connection's own address counts.
  */
 export const clientIp = (
   request: Pick<IncomingMessage, "headers" | "socket">,
-  trustedProxyPeers: readonly string[],
+  behindIngress: boolean,
 ): string | undefined => {
-  const peer = normalizeHttpIpAddress(request.socket.remoteAddress);
-  if (peer === undefined || !isTrustedHttpProxy(peer, trustedProxyPeers))
-    return peer;
-  const forwarded = request.headers["x-midgard-client-ip"];
-  return typeof forwarded === "string"
-    ? normalizeHttpIpAddress(forwarded)
-    : undefined;
+  if (!behindIngress)
+    return normalizeHttpIpAddress(request.socket.remoteAddress);
+  const named = request.headers["x-midgard-client-ip"];
+  return typeof named === "string" ? normalizeHttpIpAddress(named) : undefined;
 };

@@ -23,6 +23,8 @@ afterEach(removeConfigFixtures);
 beforeAll(createPublicTls);
 afterAll(removePublicTls);
 
+const SITE_IMAGE = `registry.example.test/midgard-app@sha256:${"5".repeat(64)}`;
+
 describe("preprod-public inputs refused before any build or spend", () => {
   const rows: [
     string,
@@ -207,6 +209,28 @@ describe("preprod-public inputs refused before any build or spend", () => {
         config.public!.transferCheckSeedFile = join(root, "absent.seed");
       },
       "absent.seed is missing",
+    ],
+    [
+      "a website on the API's hostname",
+      ({ config, env }) => {
+        config.public!.site = {
+          origin: env.MIDGARD_PUBLIC_API_ORIGIN!,
+          image: SITE_IMAGE,
+          faucetSeedFile: null,
+        };
+      },
+      "public.site.origin must have another hostname",
+    ],
+    [
+      "a website the certificate does not cover",
+      ({ config }) => {
+        config.public!.site = {
+          origin: "https://app.example.test",
+          image: SITE_IMAGE,
+          faucetSeedFile: null,
+        };
+      },
+      "does not verify the TLS certificate for app.example.test",
     ],
     [
       "a monitoring port taken by the node",

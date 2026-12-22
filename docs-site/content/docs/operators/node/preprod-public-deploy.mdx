@@ -79,20 +79,21 @@ set `MIDGARD_DEPLOYMENT_PROFILE=preprod-rehearsal` wherever this page says
 
 ### The `public` section
 
-| Field                         | What it holds                                                                                                                                                                                                                                                                                                       |
-| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `nodeConfigFile`              | Private file (mode 0600, owned by you, YAML or JSON) holding exactly the six node secrets: `L1_OPERATOR_SEED_PHRASE`, `L1_OPERATOR_SEED_PHRASE_FOR_MERGE_TX`, `L1_REFERENCE_SCRIPT_SEED_PHRASE`, `L1_SETTLEMENT_SEED_PHRASE`, `ADMIN_API_KEY`, `POSTGRES_PASSWORD`. Any other key is refused; put it in the `.env`. |
-| `tlsCertFile`                 | Certificate for the host of `MIDGARD_PUBLIC_API_ORIGIN`.                                                                                                                                                                                                                                                            |
-| `tlsKeyFile`                  | Its private key, mode 0600, owned by you.                                                                                                                                                                                                                                                                           |
-| `tlsCaFile`                   | The CA that issued the certificate. The stack and its health checks reach the node through the TLS ingress on loopback with this CA, checking the origin's host name.                                                                                                                                               |
-| `trustRootsFile`              | JSON list of one to sixteen external Ed25519 release trust roots. It must list the public key of the release input's signing key.                                                                                                                                                                                   |
-| `blueprintClassificationFile` | `blueprint-classification.json`: the classification of the blueprint's unused validators, which the reference-script deployment uses. The signed release must classify them the same way.                                                                                                                           |
-| `releaseDirectory`            | Where the stack writes the signed public release. Its parent must exist; the directory itself must not, or must hold a complete release signed before.                                                                                                                                                              |
-| `ingressHostPort`             | An extra host port, on every interface, for the TLS ingress, or `null` for none. The ingress always runs; see [TLS ingress](#tls-ingress).                                                                                                                                                                          |
-| `alertWebhookUrlFile`         | Private file (mode 0600, owned by you) holding the one URL that receives every alert, or `null` to notify nobody. `https://`, or `http://` on `127.0.0.1`. See [Monitoring and alerts](#monitoring-and-alerts).                                                                                                     |
-| `alertHeartbeatUrlFile`       | The same, `https://` only, for the external heartbeat monitor that raises the alarm when this host stops calling it, or `null` for none.                                                                                                                                                                            |
-| `transferCheckSeedFile`       | Private file holding the seed phrase of [the user check](#the-user-check)'s own wallet, or `null` to run no check.                                                                                                                                                                                                  |
-| `retainedDaHost`              | Required. The public DNS name of the stack's retained DA, announced as `/dns4/<name>/tcp/<da.ports.retainedTransport>`; it must resolve to this host. The retained DA listens on every interface on that port. A local, private or IP address is refused.                                                           |
+| Field                         | What it holds                                                                                                                                                                                                                                                                     |
+| ----------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `nodeConfigFile`              | Private file (mode 0600, owned by you, YAML or JSON) holding exactly the five node secrets: `L1_OPERATOR_SEED_PHRASE`, `L1_OPERATOR_SEED_PHRASE_FOR_MERGE_TX`, `L1_SETTLEMENT_SEED_PHRASE`, `ADMIN_API_KEY`, `POSTGRES_PASSWORD`. Any other key is refused; put it in the `.env`. |
+| `tlsCertFile`                 | Certificate for the host of `MIDGARD_PUBLIC_API_ORIGIN`.                                                                                                                                                                                                                          |
+| `tlsKeyFile`                  | Its private key, mode 0600, owned by you.                                                                                                                                                                                                                                         |
+| `tlsCaFile`                   | The CA that issued the certificate. The stack and its health checks reach the node through the TLS ingress on loopback with this CA, checking the origin's host name.                                                                                                             |
+| `trustRootsFile`              | JSON list of one to sixteen external Ed25519 release trust roots. It must list the public key of the release input's signing key.                                                                                                                                                 |
+| `blueprintClassificationFile` | `blueprint-classification.json`: the classification of the blueprint's unused validators, which the reference-script deployment uses. The signed release must classify them the same way.                                                                                         |
+| `releaseDirectory`            | Where the stack writes the signed public release. Its parent must exist; the directory itself must not, or must hold a complete release signed before.                                                                                                                            |
+| `ingressHostPort`             | An extra host port, on every interface, for the TLS ingress, or `null` for none. The ingress always runs; see [TLS ingress](#tls-ingress).                                                                                                                                        |
+| `alertWebhookUrlFile`         | Private file (mode 0600, owned by you) holding the one URL that receives every alert, or `null` to notify nobody. `https://`, or `http://` on `127.0.0.1`. See [Monitoring and alerts](#monitoring-and-alerts).                                                                   |
+| `alertHeartbeatUrlFile`       | The same, `https://` only, for the external heartbeat monitor that raises the alarm when this host stops calling it, or `null` for none.                                                                                                                                          |
+| `transferCheckSeedFile`       | Private file holding the seed phrase of [the user check](#the-user-check)'s own wallet, or `null` to run no check.                                                                                                                                                                |
+| `site`                        | `null` for no website, or `origin`, `image` and `faucetSeedFile`. See [Website](#website).                                                                                                                                                                                        |
+| `retainedDaHost`              | Required. The public DNS name of the stack's retained DA, announced as `/dns4/<name>/tcp/<da.ports.retainedTransport>`; it must resolve to this host. The retained DA listens on every interface on that port. A local, private or IP address is refused.                         |
 
 Keep `nodeConfigFile`, `tlsKeyFile`, `releaseDirectory`, the two alert URL files
 and the check's seed file outside the checkout, or under `demo/mg-sequencer/logs/`, so they never enter a Docker
@@ -269,6 +270,28 @@ holds no key, publishes only its metrics, on the loopback, and keeps its data in
 run directory. While it is down those routes answer 503 and submissions carry
 on. On a new deployment its `/readyz` fails until the first block lands.
 
+### Website
+
+With `public.site` set, the stack also runs the website, `midgard-app` (service
+`public-site`): wallet, deposits, sends, withdrawals, explorer and network
+status. The ingress serves it on its own hostname, over a Unix socket only the
+two mount, so the TLS certificate must cover that hostname as well.
+
+- `origin`: `https://<host>`, another hostname than
+  `MIDGARD_PUBLIC_API_ORIGIN`. Each user's Midgard key is derived from it, so
+  changing it on a running deployment gives every user a new, empty account.
+  Settle the name before anybody uses the site.
+- `image`: the digest-pinned `midgard-app` image, built with this deployment's
+  profile. It is not part of the signed release.
+- `faucetSeedFile`: a private file (mode 0600, owned by you) with the seed
+  phrase of a wallet that does nothing else, or `null` for no faucet. The faucet
+  pays 100 ADA per wallet and per network a day, and 5,000 ADA a day in total.
+  Its record of payments is in `site-data` in the run directory.
+
+The ingress limits each address to 30 site requests a second (burst 120), and to
+one a second (burst 10) for those that build or submit a transaction or ask the
+faucet.
+
 ### Monitoring and alerts
 
 The stack runs Prometheus and Alertmanager, digest-pinned, with their data in
@@ -432,8 +455,9 @@ Before a run, the owner supplies, by name:
   and the release provenance; the stack signs the release itself.
 - **Secrets** in `nodeConfigFile`: `L1_OPERATOR_SEED_PHRASE` and
   `L1_OPERATOR_SEED_PHRASE_FOR_MERGE_TX` (on the operator allow-list),
-  `L1_REFERENCE_SCRIPT_SEED_PHRASE`, `L1_SETTLEMENT_SEED_PHRASE`,
-  `ADMIN_API_KEY`, `POSTGRES_PASSWORD`.
+  `L1_SETTLEMENT_SEED_PHRASE`, `ADMIN_API_KEY`, `POSTGRES_PASSWORD`. The
+  reference publisher's `L1_REFERENCE_SCRIPT_SEED_PHRASE` goes in the `.env`.
+- **Website**, optional: `site`, with its image and the faucet's seed file.
 - **Deployment values**: `MIN_FEE_A`, `MIN_FEE_B`, `DA_COMMITTEE_HEX` and
   `DA_OWNERS_HEX` when used, and the `MIDGARD_DA_AVAILABILITY_*` and
   `MIDGARD_EVENT_HISTORY_*` settings.

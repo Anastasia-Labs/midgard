@@ -36,10 +36,12 @@ node demo/midgard-app/dist/server/main.js --help   # every setting
 ```
 
 The process speaks plain HTTP and belongs behind an ingress that terminates TLS.
-The ingress must overwrite `X-Midgard-Client-IP` with the address of its client,
-and `MIDGARD_APP_TRUSTED_PROXY_PEERS` must name the ingress. The faucet's
-per-client limit reads that header from no other peer. An unlisted ingress makes
-every visitor one client, who gets one payment a day between them.
+Give it a socket only that ingress can open (`MIDGARD_APP_SOCKET`); the ingress
+must overwrite `X-Midgard-Client-IP` with its client's address, which the
+faucet's per-client limit reads. A public stack does all of this when its
+`public.site` is set (`docs-site/content/docs/operators/node/preprod-public-deploy.mdx`).
+On a TCP port the header is ignored, so behind a proxy every visitor would be one
+client, with one payment a day between them.
 
 The faucet stays off, and the site links Cardano's own, until
 `MIDGARD_APP_FAUCET_SEED_FILE` names a seed phrase. Use a wallet that does
@@ -48,8 +50,7 @@ volume: it is what makes the limits hold across a restart.
 
 `Dockerfile` builds the image like the other services' images
 (`docs/deployment-release-tooling.md`, "Runtime images"). `/var/lib/midgard-app`
-is writable for the faucet's ledger. Set `MIDGARD_APP_HOST=0.0.0.0` in a
-container.
+is writable for the faucet's ledger.
 
 ## Work on it
 
