@@ -9,14 +9,17 @@ import {
 import { getAddressDetails } from "@lucid-evolution/lucid";
 import { Either, Schema } from "effect";
 
-import { type AppStatus, MAX_WALLET_COINS } from "../shared/api.js";
+import {
+  type AppStatus,
+  MAX_BODY_BYTES,
+  MAX_WALLET_COINS,
+} from "../shared/api.js";
 import { type Bridge } from "./bridge.js";
 import { clientIp } from "./client-ip.js";
 import { type Faucet } from "./faucet.js";
 import { Refusal } from "./refusal.js";
 import { type Site, type SiteFile } from "./site.js";
 
-const MAX_BODY_BYTES = 512 * 1024;
 /** Building a transaction runs its scripts, which holds this process's thread. */
 const MAX_BUILDS_AT_ONCE = 4;
 

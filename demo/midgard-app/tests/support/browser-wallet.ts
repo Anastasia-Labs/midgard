@@ -19,7 +19,6 @@ export const testConfig = {
   origin: "https://app.example.org",
   nodeUrl: "https://node.example.org",
   hubOraclePolicyId: "ab".repeat(28),
-  timing: { blockMaturityMs: 604_800_000, eventWaitMs: 1_800_000 },
   faucet: null,
 } satisfies AppConfig;
 

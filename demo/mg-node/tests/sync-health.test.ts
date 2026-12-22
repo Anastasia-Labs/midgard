@@ -89,12 +89,16 @@ it("keeps serving the last valid state, marked disputed, while a refused block i
   const read = async ({ httpAddress }: MgNodeRuntime) => {
     const url = `http://127.0.0.1:${httpAddress!.port}`;
     const ready = await fetch(`${url}/readyz`);
+    // What a page reads, which must get an answer while the node is behind.
+    const syncStatus = await fetch(`${url}/sync-status`);
+    expect(syncStatus.status).toBe(200);
     const utxos = await fetch(
       `${url}/utxos?address=${encodeURIComponent(ALICE_ADDR)}`,
     );
     return {
       ready: ready.status,
-      disputed: ((await ready.json()) as { disputed?: MgNodeDispute }).disputed,
+      disputed: ((await syncStatus.json()) as { disputed?: MgNodeDispute })
+        .disputed,
       outrefs: (
         (await utxos.json()) as { utxos: { outref: string }[] }
       ).utxos.map(({ outref }) => outref),

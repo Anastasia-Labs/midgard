@@ -9,10 +9,10 @@ import {
   PageTitle,
   Skeleton,
   TimeAgo,
+  Wait,
 } from "../components/ui.js";
-import { config } from "../config.js";
 import { formatDuration, formatTime } from "../format.js";
-import { type BlockSummary, type Readiness } from "../node-api.js";
+import { type BlockSummary } from "../node-api.js";
 import {
   useCardanoStatus,
   useLatestBlocks,
@@ -66,8 +66,8 @@ const BlockBars = ({
           <Link
             href={`/block/${block.headerHash}`}
             className={`bar level-${block.headLevel}`}
-            title={`${describeContents(block)}, ${formatTime(Date.parse(block.blockEndTime))}`}
-            aria-label={`Block of ${formatTime(Date.parse(block.blockEndTime))}: ${describeContents(block)}`}
+            title={`${describeContents(block)}, ${formatTime(Date.parse(block.blockTime))}`}
+            aria-label={`Block of ${formatTime(Date.parse(block.blockTime))}: ${describeContents(block)}`}
           >
             <span
               style={{
@@ -81,24 +81,22 @@ const BlockBars = ({
   );
 };
 
-const lastWith = (
-  blocks: readonly BlockSummary[] | undefined,
-  count: "depositCount" | "withdrawalCount",
-): BlockSummary | undefined => blocks?.find((block) => block[count] > 0);
-
 const LastMove = ({
-  block,
+  blocks,
+  count,
   nothing,
 }: {
-  readonly block: BlockSummary | undefined;
-  readonly nothing: string;
-}) =>
-  block === undefined ? (
-    nothing
-  ) : (
+  /** Undefined until the node answered. */
+  readonly blocks: readonly BlockSummary[] | undefined;
+  readonly count: "depositCount" | "withdrawalCount";
+  readonly nothing: ReactNode;
+}) => {
+  const block = blocks?.find((entry) => entry[count] > 0);
+  if (blocks === undefined) return "Looking for the last one.";
+  if (block === undefined) return nothing;
+  return (
     <>
-      Last one processed <TimeAgo time={Date.parse(block.blockEndTime)} /> in
-      block{" "}
+      Last one processed <TimeAgo time={Date.parse(block.blockTime)} /> in block{" "}
       <Code
         text={block.headerHash}
         label="Block"
@@ -106,17 +104,30 @@ const LastMove = ({
       />
     </>
   );
+};
 
-const sendingHealth = (
-  readiness: Readiness | undefined,
-  unreachable: boolean,
-): Health => {
-  if (unreachable) return "down";
-  if (readiness === undefined) return "unknown";
-  const silent = readiness.producerSilentMs;
-  if (silent === undefined) return readiness.ready ? "good" : "slow";
-  if (silent === null || silent > PRODUCER_SILENT_MS) return "down";
-  return "good";
+/** The latest poll failed, so an older answer says nothing about now. */
+const isFailing = ({
+  dataUpdatedAt,
+  errorUpdatedAt,
+}: {
+  readonly dataUpdatedAt: number;
+  readonly errorUpdatedAt: number;
+}): boolean => errorUpdatedAt > dataUpdatedAt;
+
+type Texts = Readonly<Record<Health, string>>;
+
+const SENDING: Texts = {
+  good: "Transactions are accepted in about a second.",
+  slow: "The public node is catching up, so new transactions can take longer.",
+  down: "New transactions wait: the block producer cannot be heard.",
+  unknown: "Listening for the block producer.",
+};
+const READING: Texts = {
+  good: "The public node is up to date.",
+  slow: "The public node is catching up with the network.",
+  down: "The public node cannot be reached.",
+  unknown: "Asking the public node.",
 };
 
 const VERDICTS: Readonly<
@@ -151,72 +162,86 @@ export const StatusPage = () => {
   const cardano = useCardanoStatus();
   const now = useNow();
 
-  const unreachable = readiness.data === undefined && readiness.error !== null;
-  const reading: Health = unreachable
+  const { data } = readiness;
+  const reading: Health = isFailing(readiness)
     ? "down"
-    : readiness.data === undefined
+    : data === undefined
       ? "unknown"
-      : readiness.data.ready
+      : data.ready
         ? "good"
         : "slow";
-  const sending = sendingHealth(readiness.data, unreachable);
-  const behindMs = cardano.data?.cardano.ok
-    ? now - cardano.data.cardano.slotTime
-    : undefined;
+  // A node that does not listen for the producer reports no silence.
+  const silentMs = data?.producerSilentMs;
+  const sending: Health =
+    silentMs === undefined || reading === "down"
+      ? reading
+      : silentMs === null || silentMs > PRODUCER_SILENT_MS
+        ? "down"
+        : "good";
+  const seen = isFailing(cardano)
+    ? { ok: false as const }
+    : cardano.data?.cardano;
+  const behindMs = seen?.ok ? now - seen.slotTime : 0;
   const onCardano: Health =
-    cardano.data === undefined
-      ? cardano.error === null
-        ? "unknown"
-        : "down"
-      : behindMs === undefined
+    seen === undefined
+      ? "unknown"
+      : !seen.ok
         ? "down"
         : behindMs > CARDANO_LAG_MS
           ? "slow"
           : "good";
-  const moving = worst(reading, sending, onCardano);
-  const latest = blocks.data?.blocks[0];
-  const verdict = worst(reading, sending, onCardano);
+  // A move needs every part, so the parts together are also how moves fare.
+  const overall = worst(reading, sending, onCardano);
+  const recent = blocks.data?.blocks;
+  const latest = recent?.[0];
 
   return (
     <>
       <PageTitle title="Network status" />
-      <section className={`verdict verdict-${verdict}`} role="status">
-        <strong>{VERDICTS[verdict].title}</strong>
-        <p>{VERDICTS[verdict].text}</p>
+      <section className={`verdict verdict-${overall}`} role="status">
+        <strong>{VERDICTS[overall].title}</strong>
+        <p>{VERDICTS[overall].text}</p>
       </section>
       <ul className="panel checks">
         <Check name="Sending on Midgard" health={sending}>
-          {sending === "good"
-            ? "Transactions are accepted in about a second."
-            : sending === "unknown"
-              ? "Listening for the block producer."
-              : "The block producer has not been heard. New transactions wait."}
+          {SENDING[sending]}
         </Check>
         <Check name="Balances and explorer" health={reading}>
-          {readiness.data?.ready === false
-            ? "The public node is catching up with the network."
-            : unreachable
-              ? "The public node cannot be reached."
-              : "The public node is up to date."}
+          {READING[reading]}
         </Check>
-        <Check name="Moving in" health={moving}>
+        <Check name="Moving in" health={overall}>
           <LastMove
-            block={lastWith(blocks.data?.blocks, "depositCount")}
-            nothing={`Nobody moved funds in lately. It takes about ${formatDuration(config.timing.eventWaitMs)}.`}
+            blocks={recent}
+            count="depositCount"
+            nothing={
+              <>
+                Nobody moved funds in lately. It takes about{" "}
+                <Wait for="eventWaitMs" />.
+              </>
+            }
           />
         </Check>
-        <Check name="Moving out" health={moving}>
+        <Check name="Moving out" health={overall}>
           <LastMove
-            block={lastWith(blocks.data?.blocks, "withdrawalCount")}
-            nothing={`Nobody moved funds out lately. It takes ${formatDuration(config.timing.blockMaturityMs)}.`}
+            blocks={recent}
+            count="withdrawalCount"
+            nothing={
+              <>
+                Nobody moved funds out lately. It takes{" "}
+                <Wait for="blockMaturityMs" />.
+              </>
+            }
           />
         </Check>
         <Check name="Connection to Cardano" health={onCardano}>
-          {behindMs === undefined
-            ? "This site cannot reach Cardano right now."
-            : behindMs > CARDANO_LAG_MS
-              ? `This site is ${formatDuration(behindMs)} behind Cardano.`
-              : "Up to date with Cardano's Preprod network."}
+          {
+            {
+              good: "Up to date with Cardano's Preprod network.",
+              slow: `This site is ${formatDuration(behindMs)} behind Cardano.`,
+              down: "This site cannot reach Cardano right now.",
+              unknown: "Asking Cardano.",
+            }[onCardano]
+          }
         </Check>
       </ul>
       <section className="panel" aria-labelledby="recent-title">
@@ -224,11 +249,11 @@ export const StatusPage = () => {
           <h2 id="recent-title">Recent blocks</h2>
           {latest === undefined ? null : (
             <span className="fine">
-              Last one <TimeAgo time={Date.parse(latest.blockEndTime)} />
+              Last one <TimeAgo time={Date.parse(latest.blockTime)} />
             </span>
           )}
         </div>
-        {blocks.data === undefined ? (
+        {recent === undefined ? (
           blocks.error === null ? (
             <Skeleton />
           ) : (
@@ -239,18 +264,18 @@ export const StatusPage = () => {
             <p>The first one appears with the first deposit.</p>
           </Empty>
         ) : (
-          <BlockBars blocks={blocks.data.blocks} />
+          <BlockBars blocks={recent} />
         )}
         <p className="fine">
           Each bar is a block, as tall as what it holds. Midgard only makes one
           when there is something to put in it, so a quiet hour is normal.
         </p>
       </section>
-      {readiness.data?.ready === false ? (
+      {reading === "slow" ? (
         <details className="more">
           <summary>Technical details</summary>
           <ul>
-            {readiness.data.reasons.map((reason) => (
+            {data?.reasons.map((reason) => (
               <li key={reason}>
                 <code>{reason}</code>
               </li>

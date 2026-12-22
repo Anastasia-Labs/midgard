@@ -38,6 +38,7 @@ export const parseProtocolInfo = (
       "hubOraclePolicyId",
       "supportedScriptLanguages",
       "protocolFeeParameters",
+      "timing",
       "submissionLimits",
       "validation",
     ],
@@ -53,6 +54,13 @@ export const parseProtocolInfo = (
     protocolFeeParameters,
     ["minFeeA", "minFeeB"],
     "protocolFeeParameters",
+    endpoint,
+  );
+  const timing = requireObject(info.timing, "timing", endpoint);
+  assertExactObjectKeys(
+    timing,
+    ["blockMaturityMs", "eventWaitMs"],
+    "timing",
     endpoint,
   );
   const submissionLimits = requireObject(
@@ -171,6 +179,18 @@ export const parseProtocolInfo = (
     apiVersion: 1,
     consensusProfile: MIDGARD_CONSENSUS_PROFILE,
     hubOraclePolicyId,
+    timing: {
+      blockMaturityMs: requireNumber(
+        timing.blockMaturityMs,
+        "timing.blockMaturityMs",
+        endpoint,
+      ),
+      eventWaitMs: requireNumber(
+        timing.eventWaitMs,
+        "timing.eventWaitMs",
+        endpoint,
+      ),
+    },
   };
 };
 

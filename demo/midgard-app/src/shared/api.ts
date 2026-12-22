@@ -9,12 +9,6 @@ export type AppConfig = {
   readonly nodeUrl: string;
   /** The deployment's identity. */
   readonly hubOraclePolicyId: string;
-  readonly timing: {
-    /** How long a block can be challenged before it is final. */
-    readonly blockMaturityMs: number;
-    /** The least time a deposit or withdrawal waits before a block takes it. */
-    readonly eventWaitMs: number;
-  };
   /** Null when this site pays no test ada itself. */
   readonly faucet: { readonly dripLovelace: string } | null;
 };
@@ -26,6 +20,9 @@ export type ApiError = {
   /** Set when the same request can work after this long. */
   readonly retryAfterMs?: number;
 };
+
+/** The largest request the server reads. */
+export const MAX_BODY_BYTES = 512 * 1024;
 
 /** More coins than this would not fit in one Cardano transaction anyway. */
 export const MAX_WALLET_COINS = 100;

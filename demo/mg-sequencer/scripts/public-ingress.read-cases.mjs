@@ -59,9 +59,12 @@ export const registerPublicIngressReadTests = ({
       "/tx?tx_hash=00",
       "/tx-status?tx_hash=00",
       "/txs",
+      "/deposits?address=a",
       "/deposit-status?event_id=00",
+      "/withdrawals?address=a",
       "/withdrawal-status?event_id=00",
       "/bridged-policies",
+      "/sync-status",
     ];
     for (const path of paths) {
       const reply = await send(path);

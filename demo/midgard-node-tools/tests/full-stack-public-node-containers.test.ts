@@ -38,13 +38,16 @@ beforeAll(async () => {
 afterAll(removePublicReleaseFixture);
 
 /**
- * The Compose model Docker renders from the files the stack passes to Compose
+ * `docker compose config` over the files the stack passes to Compose
  * (StackProcesses.compose), in the stack's node directory with its env file:
  * the base and Kupmios node files, the public overlay and, once generated, the
- * runtime services file. Each env_file is resolved into the environment a
- * container receives.
+ * runtime services file.
  */
-async function renderedCompose(config: StackConfig, servicesFile?: string) {
+async function composeConfig(
+  config: StackConfig,
+  servicesFile: string | undefined,
+  ...output: string[]
+): Promise<string> {
   const { stdout } = await promisify(execFile)(
     "docker",
     [
@@ -60,12 +63,20 @@ async function renderedCompose(config: StackConfig, servicesFile?: string) {
         ...(servicesFile === undefined ? [] : [servicesFile]),
       ].flatMap((file) => ["-f", file]),
       "config",
-      "--format",
-      "json",
+      ...output,
     ],
     { env: { PATH: process.env.PATH!, HOME: process.env.HOME! } },
   );
-  return JSON.parse(stdout) as {
+  return stdout.trim();
+}
+
+/**
+ * The Compose model Docker renders. Each env_file is resolved into the
+ * environment a container receives.
+ */
+async function renderedCompose(config: StackConfig, servicesFile?: string) {
+  const model = await composeConfig(config, servicesFile, "--format", "json");
+  return JSON.parse(model) as {
     services: Record<
       string,
       {
@@ -81,34 +92,12 @@ async function renderedCompose(config: StackConfig, servicesFile?: string) {
   };
 }
 
-/** Compose's configuration hash of one service in the files renderedCompose reads. */
-async function renderedHash(
+/** Compose's configuration hash of one service. */
+const renderedHash = (
   config: StackConfig,
   servicesFile: string,
   service: string,
-) {
-  const { stdout } = await promisify(execFile)(
-    "docker",
-    [
-      "compose",
-      "--project-directory",
-      config.nodeRoot,
-      "--env-file",
-      config.envFile,
-      ...[
-        join(nodeRoot, "docker-compose.yaml"),
-        join(nodeRoot, "docker-compose.kupmios.yaml"),
-        publicRolesPath(config),
-        servicesFile,
-      ].flatMap((file) => ["-f", file]),
-      "config",
-      "--hash",
-      service,
-    ],
-    { env: { PATH: process.env.PATH!, HOME: process.env.HOME! } },
-  );
-  return stdout.trim();
-}
+) => composeConfig(config, servicesFile, "--hash", service);
 
 describe("public node containers", () => {
   it.each([
@@ -217,6 +206,7 @@ describe("public node containers", () => {
         `/dns4/midgard-node/tcp/39002/p2p/${peerId}`,
       );
       expect(JSON.stringify(reader)).not.toContain(transport);
+      expect(reader.command).toContain("--archive");
       for (const [flag, value] of [
         ["--manifest", "/run/public/release/deployment-manifest.json"],
         ["--http-socket", "/run/midgard-read/read.sock"],

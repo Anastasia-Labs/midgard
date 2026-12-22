@@ -19,12 +19,11 @@ import {
   Skeleton,
   TimeAgo,
 } from "../components/ui.js";
-import { config } from "../config.js";
-import { formatTime } from "../format.js";
+import { formatTime, shorten } from "../format.js";
 import { loadChain } from "../load-chain.js";
 import { type TransactionRecord } from "../node-api.js";
 import { progressOf } from "../progress.js";
-import { nodeApi, useBlock, useNow } from "../queries.js";
+import { nodeApi, useDecoded, useNow, useTiming } from "../queries.js";
 
 /** A token's name when it is readable text, else its bytes. */
 const tokenName = ({ nameHex }: Token): string => {
@@ -47,7 +46,8 @@ const Holding = ({ output }: { readonly output: TransactionOutput }) => (
       <Ada lovelace={output.lovelace} />
       {output.tokens.map((token) => (
         <small key={token.policyId + token.nameHex} title={token.policyId}>
-          {token.quantity.toLocaleString()} {tokenName(token)}
+          {token.quantity.toLocaleString()} {tokenName(token)}, token of policy{" "}
+          {shorten(token.policyId)}
         </small>
       ))}
     </span>
@@ -58,7 +58,8 @@ const MAX_RESOLVED = 10;
 
 const fetchDecoded = async (txHash: string) => {
   const record = await nodeApi.transaction(txHash);
-  if (record?.kind !== "found") return null;
+  // A deposit's coin comes from Cardano, so no transaction here made it.
+  if (record === undefined) return null;
   return (await loadChain()).decodeTransaction(record.tx);
 };
 
@@ -70,7 +71,7 @@ const Inputs = ({
 }) => {
   const sources = useQueries({
     queries: inputs.slice(0, MAX_RESOLVED).map(({ txHash }) => ({
-      queryKey: ["decoded", txHash],
+      queryKey: ["source", txHash],
       queryFn: () => fetchDecoded(txHash),
       staleTime: Infinity,
     })),
@@ -78,10 +79,13 @@ const Inputs = ({
   return (
     <ul className="flow">
       {inputs.map(({ txHash, outputIndex }, index) => {
-        const output = sources[index]?.data?.outputs[outputIndex];
+        const source = sources[index]?.data;
+        const output = source?.outputs[outputIndex];
         return (
           <li key={`${txHash}#${outputIndex.toString()}`}>
-            {output === undefined ? (
+            {source === null ? (
+              "Moved in from Cardano"
+            ) : output === undefined ? (
               <span>
                 Output {outputIndex} of{" "}
                 <Code text={txHash} label="Source" href={`/tx/${txHash}`} />
@@ -113,6 +117,9 @@ const Details = ({ tx }: { readonly tx: DecodedTransaction }) => (
           {tx.outputs.map((output, index) => (
             <li key={index}>
               <Holding output={output} />
+              {output.returned ? (
+                <small className="fine">Back to the sender</small>
+              ) : null}
             </li>
           ))}
         </ul>
@@ -120,6 +127,12 @@ const Details = ({ tx }: { readonly tx: DecodedTransaction }) => (
     </div>
     <section className="panel">
       <dl className="facts">
+        <div>
+          <dt>Amount moved</dt>
+          <dd>
+            <Ada lovelace={tx.moved} />
+          </dd>
+        </div>
         <div>
           <dt>Network fee</dt>
           <dd>
@@ -146,20 +159,20 @@ const Details = ({ tx }: { readonly tx: DecodedTransaction }) => (
 );
 
 const Head = ({ record }: { readonly record: TransactionRecord }) => {
-  const { data: block } = useBlock(record.headerHash);
+  const time = record.blockTime === null ? null : Date.parse(record.blockTime);
   const now = useNow();
   const { stages } = progressOf(
-    { kind: "send", at: now, lovelace: "0", txHash: "", to: "", fee: "0" },
+    { kind: "send", at: now },
     {
       kind: "transaction",
       status: {
-        txId: "",
         status: record.headLevel === "soft" ? "accepted" : "committed",
         headLevel: record.headLevel,
+        blockTime: record.blockTime,
       },
     },
     now,
-    config.timing,
+    useTiming(),
   );
   return (
     <section className="panel split">
@@ -186,12 +199,11 @@ const Head = ({ record }: { readonly record: TransactionRecord }) => {
             )}
           </dd>
         </div>
-        {block === undefined || block === null ? null : (
+        {time === null ? null : (
           <div>
             <dt>Time</dt>
             <dd>
-              {formatTime(Date.parse(block.blockEndTime))} (
-              <TimeAgo time={Date.parse(block.blockEndTime)} />)
+              {formatTime(time)} (<TimeAgo time={time} />)
             </dd>
           </div>
         )}
@@ -208,12 +220,8 @@ const Decoded = ({
   readonly txHex: string;
   readonly txHash: string;
 }) => {
-  const { data, error, refetch } = useQuery({
-    queryKey: ["decoded", txHash],
-    queryFn: async () => (await loadChain()).decodeTransaction(txHex),
-    staleTime: Infinity,
-  });
-  if (data !== undefined && data !== null) return <Details tx={data} />;
+  const { data, error, refetch } = useDecoded(txHash, txHex);
+  if (data !== undefined) return <Details tx={data} />;
   return (
     <section className="panel">
       {error === null ? (
@@ -258,18 +266,7 @@ export const TransactionPage = ({ txHash }: { readonly txHash: string }) => {
     body = (
       <>
         <Head record={data} />
-        {data.kind === "found" ? (
-          <Decoded txHex={data.tx} txHash={txHash} />
-        ) : (
-          <section className="panel">
-            <Empty title="Archived">
-              <p>
-                This transaction is final. The node keeps proof of it, but not
-                its amounts and addresses.
-              </p>
-            </Empty>
-          </section>
-        )}
+        <Decoded txHex={data.tx} txHash={txHash} />
       </>
     );
   return (

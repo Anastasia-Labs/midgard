@@ -50,7 +50,7 @@ Pure-JS MPF + SQLite `JSON.stringify` trie storage stalls the event loop on mult
 ### 4. Transport boundaries: HTTP for clients, libp2p for nodes
 
 - **HTTP (client plane only):**
-  - `mg-node` serves the public wallet/dApp RPC: `GET /utxos`, `GET /utxo`, `POST /utxos?by-outrefs`, `GET /blocks`, `GET /block`, `GET /tx`, `GET/POST /tx-status`, `GET /deposit-status`, `GET /bridged-policies`, `GET /protocol-info`, `GET /healthz`, `GET /readyz`, local `POST /tx/evaluate`, `POST /submit` forwarding, and opt-in `GET /txs` (`--index-history` / `--archive`).
+  - `mg-node` serves the public wallet/dApp RPC: `GET /utxos`, `GET /utxo`, `POST /utxos?by-outrefs`, `GET /blocks`, `GET /block`, `GET /tx`, `GET/POST /tx-status`, `GET /deposits`, `GET /deposit-status`, `GET /withdrawals`, `GET /withdrawal-status`, `GET /bridged-policies`, `GET /protocol-info`, `GET /healthz`, `GET /readyz`, `GET /sync-status`, local `POST /tx/evaluate`, `POST /submit` forwarding, and `GET /txs` under `--archive`.
   - `mg-node`'s `POST /submit` router accepts multiple `mg-sequencer` endpoints, prefers the currently scheduled active operator (read from its own L1 follower), and fails over if unreachable. Operator-run `mg-node` proxies can be listed in `mg-sequencer`'s `HTTP_TRUSTED_PROXY_PEERS` to forward `X-Midgard-Client-IP`; third-party clients or high-volume callers may also configure separate `readEndpoint` (`mg-node`) and `submitEndpoint` (`mg-sequencer`) URLs in `lucid-midgard`. `mg-node` keeps no per-replica ephemeral `tx-status` cache that breaks behind a load balancer.
   - `mg-sequencer`'s HTTP surface is restricted to `POST /submit`, `GET /protocol-info`, `GET /healthz`, `GET /readyz`, and admin routes.
 - **Libp2p (all node-to-node traffic on one host):**
@@ -86,11 +86,11 @@ Pure-JS MPF + SQLite `JSON.stringify` trie storage stalls the event loop on mult
   - `block_undo` (per-header spent/produced delta for $O(\text{block size})$ rewind on L1 reorgs or fraud-proof header removals);
   - `landed_blocks` indexed by `(end_time DESC, header_hash DESC)`;
   - `tx_inclusions`, the small status index, retained for at least `2 * block_maturity_ms` and never pruned before its block is final (unbounded under `--archive`). A `not_found` answer carries `recordsFrom`, the time the node's records start;
-  - `tx_bodies`, the transaction bytes, dropped once their block is final. `--index-history` keeps them as long as the `tx_inclusions` row, `--archive` indefinitely. Without them `GET /tx` answers `410` with the block that holds the transaction;
-  - `block_deposits` and `block_withdrawals` retained for at least `2 * block_maturity_ms` (unbounded under `--archive`) so `GET /deposit-status` reports deposit inclusion status and `GET /withdrawal-status` generates on-demand counted-MPF + `ConfirmedState` MMR membership proofs against each merged block's `withdrawals_root` for permissionless direct settlement (`midgard-user claim-payout`).
+  - `tx_bodies`, the transaction bytes, dropped once their block is final unless the node runs with `--archive`. Without them `GET /tx` answers `410` with the block that holds the transaction;
+  - `block_deposits` and `block_withdrawals` retained for at least `2 * block_maturity_ms` (unbounded under `--archive`) so `GET /deposit-status` reports deposit inclusion status and `GET /withdrawal-status` generates on-demand counted-MPF + `ConfirmedState` MMR membership proofs against each merged block's `withdrawals_root` for permissionless direct settlement (`midgard-user claim-payout`). Each row carries its L2 owner, the address a deposit pays or the key hash that signed a withdrawal, so `GET /deposits` and `GET /withdrawals` read one address's moves from an index. The follower stores the same owner with each L1 event for the moves no block holds yet.
 - Spendable-UTxO pending-withdrawal exclusions, `/deposit-status`, and `/withdrawal-status` combine `mg-node`'s `midgard-l1-follower` event tables with its SQLite event projections.
 - Settlement in `mg-sequencer` is completely stateless over live L1 chain state (no `settlement_jobs`/`settlement_attempts` tables, up to `MAX_IN_FLIGHT_SETTLEMENT_TXS = 4` concurrent batched `AbsorbDeposits` / `SettleWithdrawals` / `ConsolidateReserve` transactions).
-- `address_history` (`GET /txs`) is strictly opt-in via `--index-history` / `--archive`. It answers for the transactions still on record, which only `--archive` keeps indefinitely.
+- `address_history`, written only under `--archive`, is keyed by `(address, seq, tx_id)`, so a page of `GET /txs?address=` costs the same however long the history is. It holds landed transactions; `GET /txs` without an address also lists the soft ones.
 
 ### 7. Explicit deletion list from `mg-sequencer`
 

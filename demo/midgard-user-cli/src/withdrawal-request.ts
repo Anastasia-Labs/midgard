@@ -14,6 +14,7 @@ import { type UserNode } from "./node.js";
 import { cardanoDatumCbor, parseAddressData, refuse } from "./options.js";
 
 export { connectMidgardNode, type UserNode } from "./node.js";
+export { UserCliRefusal } from "./options.js";
 
 export const nonAdaPolicyIds = (assets: Assets): string[] => {
   const policies = new Set<string>();

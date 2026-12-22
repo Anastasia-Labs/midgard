@@ -318,7 +318,6 @@ export const runMgNodeCli = async (
       cfg,
       dataDir: opts.dataDir,
       verifyScripts: opts.verifyScripts,
-      indexHistory: opts.indexHistory,
       archive: opts.archive,
       p2pListen,
       syncIntervalMs: opts.syncIntervalMs,

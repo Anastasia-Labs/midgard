@@ -1,4 +1,5 @@
 import { MIDGARD_CONSENSUS_PROFILE } from "@al-ft/midgard-core/consensus-profile";
+import { SELECTED_DEPLOYMENT_PROFILE } from "@al-ft/midgard-core/deployment-profile";
 import { describe, expect, it } from "vitest";
 
 import { encodeProtocolInfo } from "../src/commands/protocol-info.js";
@@ -35,6 +36,10 @@ describe("encodeProtocolInfo", () => {
       protocolFeeParameters: {
         minFeeA: "44",
         minFeeB: "155381",
+      },
+      timing: {
+        blockMaturityMs: SELECTED_DEPLOYMENT_PROFILE.timing.block_maturity_ms,
+        eventWaitMs: SELECTED_DEPLOYMENT_PROFILE.timing.event_wait_ms,
       },
       submissionLimits: {
         maxSubmitTxCborBytes: CONFIGURED_SUBMIT_CAP_BYTES,

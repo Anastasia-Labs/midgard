@@ -2,13 +2,12 @@ import { useId, useState } from "react";
 import { useLocation } from "wouter";
 
 import { nodeApi } from "../queries.js";
-import { UserError } from "../user-error.js";
-import { describeError } from "../user-error.js";
+import { describeError, UserError } from "../user-error.js";
 import { Icon } from "./icons.js";
 import { useAction } from "./ui.js";
 
 /** Where the page for a hash or address is, whatever kind it is. */
-export const findPage = async (text: string): Promise<string> => {
+const findPage = async (text: string): Promise<string> => {
   const typed = text.trim().toLowerCase().replace(/^0x/u, "");
   if (/^addr(?:_test)?1[a-z0-9]{20,}$/u.test(typed)) return `/address/${typed}`;
   if (/^[0-9a-f]{56}$/u.test(typed)) return `/block/${typed}`;

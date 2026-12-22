@@ -173,6 +173,7 @@ export const cloneProtocolInfo = (
     ...(info.hubOraclePolicyId === undefined
       ? {}
       : { hubOraclePolicyId: info.hubOraclePolicyId }),
+    ...(info.timing === undefined ? {} : { timing: { ...info.timing } }),
   };
 };
 

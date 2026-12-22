@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 
 import { type FaucetGrant } from "../../shared/api.js";
 import { appApi } from "../app-api.js";
@@ -8,9 +8,6 @@ import { CARDANO_EXPLORER, config, PUBLIC_FAUCET } from "../config.js";
 import { formatAda } from "../format.js";
 import { type ConnectedWallet } from "../session.js";
 import { describeError } from "../user-error.js";
-
-/** By then the note about a payment has told its story. */
-const NOTE_MS = 2 * 60_000;
 
 /** Test ada, for free: from this site when it has a faucet, else Cardano's. */
 export const Faucet = ({
@@ -25,14 +22,8 @@ export const Faucet = ({
   const [lowest, setLowest] = useState(balance);
   // Moving funds out meanwhile must not hide that the payment arrived.
   if (balance < lowest) setLowest(balance);
-  const [isOver, setIsOver] = useState(false);
-  useEffect(() => {
-    if (grant === null) return;
-    const timer = setTimeout(() => setIsOver(true), NOTE_MS);
-    return () => clearTimeout(timer);
-  }, [grant]);
   if (grant !== null)
-    return isOver || balance > lowest ? null : (
+    return balance > lowest ? null : (
       <Note tone="good">
         <p>
           <Ada lovelace={BigInt(grant.lovelace)} /> is on its way to{" "}

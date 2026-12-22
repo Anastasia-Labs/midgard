@@ -30,7 +30,6 @@ export type MgNodeCliOptions = Readonly<{
   httpSocketPath?: string;
   metricsListen?: Readonly<{ host: string; port: number }>;
   verifyScripts: ReplicaScriptVerificationMode;
-  indexHistory: boolean;
   archive: boolean;
   sequencers: readonly SequencerEndpoint[];
   p2pListen: readonly string[];
@@ -79,9 +78,7 @@ Options:
   --http-socket <path>        Listen on this Unix socket instead of TCP, behind a reverse proxy
   --metrics-listen <host:port> Serve Prometheus GET /metrics here (off by default; not for public use)
   --verify-scripts <mode>     Plutus verification mode: full | optimistic (default: full)
-  --index-history             Index transactions by address (GET /txs) and keep their bytes
-                              as long as their records, at least twice the block maturity
-  --archive                   Never prune transactions, events or DA payloads, and enable --index-history
+  --archive                   Never prune transactions, events or DA payloads, and serve their history (GET /txs)
   --sequencer-url <spec>      Upstream mg-sequencer URL or <operatorKey>=<url> (repeatable)
   --p2p-listen <multiaddr>    Libp2p listen multiaddr for peer DA/snapshot serving (repeatable)
   --no-soft-feed              Disable the ephemeral libp2p soft-confirmation overlay (on by default)
@@ -125,7 +122,6 @@ export const parseMgNodeCliArgs = (
   let httpSocketPath: string | undefined;
   let metricsListen: MgNodeCliOptions["metricsListen"];
   let verifyScripts: ReplicaScriptVerificationMode = "full";
-  let indexHistory = false;
   let archive = false;
   const sequencers: SequencerEndpoint[] = [];
   const p2pListen: string[] = [];
@@ -242,11 +238,8 @@ export const parseMgNodeCliArgs = (
         throw new Error(`Invalid --verify-scripts mode: ${mode}`);
       }
       verifyScripts = mode;
-    } else if (arg === "--index-history") {
-      indexHistory = true;
     } else if (arg === "--archive") {
       archive = true;
-      indexHistory = true;
     } else if (arg === "--sequencer-url") {
       sequencers.push(parseSequencerEndpointSpec(nextValue(i, arg)));
       i += 1;
@@ -352,7 +345,6 @@ export const parseMgNodeCliArgs = (
     ...(httpSocketPath === undefined ? {} : { httpSocketPath }),
     ...(metricsListen === undefined ? {} : { metricsListen }),
     verifyScripts,
-    indexHistory,
     archive,
     sequencers,
     p2pListen,

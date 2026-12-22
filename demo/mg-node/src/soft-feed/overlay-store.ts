@@ -217,6 +217,19 @@ export class SoftOverlayStore {
     return row && toBuffer(row.body);
   }
 
+  /** The newest accepted transactions; `seq` is their acceptance position. */
+  latestTxs(before: number | undefined, limit: number) {
+    return this.sql(
+      "SELECT pos,id,body FROM tx WHERE pos > ? AND pos < ? ORDER BY pos DESC LIMIT ?",
+    )
+      .all(this.head, before ?? this.tail + 1, limit)
+      .map((row) => ({
+        seq: Number(row.pos),
+        txId: toBuffer(row.id),
+        txCbor: toBuffer(row.body),
+      }));
+  }
+
   byAddress(
     address: string,
     cursor: Buffer,

@@ -15,6 +15,7 @@ import {
   MIDGARD_CONSENSUS_PROFILE,
   MIDGARD_PROTOCOL_INFO_API_VERSION,
 } from "@al-ft/midgard-core/consensus-profile";
+import { SELECTED_DEPLOYMENT_PROFILE } from "@al-ft/midgard-core/deployment-profile";
 import type { L1SlotConfig } from "@al-ft/midgard-core/l1-slot-config";
 import type { PhaseBConfig } from "@al-ft/midgard-validation/types";
 import type { Network } from "@lucid-evolution/lucid";
@@ -60,6 +61,7 @@ export const PUBLIC_CORS_HEADERS: Readonly<Record<string, string>> = {
 const ROUTE_METHODS: Readonly<Record<string, readonly string[]>> = {
   "/healthz": ["GET"],
   "/readyz": ["GET"],
+  "/sync-status": ["GET"],
   "/protocol-info": ["GET"],
   "/utxos": ["GET", "POST"],
   "/utxo": ["GET"],
@@ -69,6 +71,8 @@ const ROUTE_METHODS: Readonly<Record<string, readonly string[]>> = {
   "/tx-status": ["GET", "POST"],
   "/deposit-status": ["GET"],
   "/withdrawal-status": ["GET"],
+  "/deposits": ["GET"],
+  "/withdrawals": ["GET"],
   "/bridged-policies": ["GET"],
   "/txs": ["GET"],
   "/tx/evaluate": ["POST"],
@@ -215,6 +219,10 @@ const encodeProtocolInfoJson = (cfg: MgNodeProtocolInfoConfig) => ({
     minFeeA: cfg.minFeeA.toString(10),
     minFeeB: cfg.minFeeB.toString(10),
   },
+  timing: {
+    blockMaturityMs: SELECTED_DEPLOYMENT_PROFILE.timing.block_maturity_ms,
+    eventWaitMs: SELECTED_DEPLOYMENT_PROFILE.timing.event_wait_ms,
+  },
   submissionLimits: {
     maxSubmitTxCborBytes: cfg.maxSubmitTxCborBytes,
   },
@@ -261,11 +269,26 @@ export const createMgNodeHttpServer = (
     evaluateCekVerdict: options.evaluateCekVerdict,
   });
 
+  /** What this node knows about how current it is. */
+  const syncStatus = () => {
+    const tip = projection.tip();
+    const { ready, reasons } = syncHealth.readiness();
+    const disputed = syncHealth.dispute();
+    return {
+      status: ready ? ("ready" as const) : ("not_ready" as const),
+      ...(softOverlay === undefined ? {} : { softHead: softOverlay.status() }),
+      ...(tip === undefined ? {} : { head: tip }),
+      ...(disputed === undefined ? {} : { disputed }),
+      ...(reasons.length === 0 ? {} : { reasons }),
+    };
+  };
+
   const readCtx = {
     projection,
     softOverlay,
     ledgerStore,
     l1Events,
+    network: protocolInfo.network,
     readBoundedJson: async (req: IncomingMessage): Promise<unknown> => {
       const raw = await readBoundedBody(req, MAX_JSON_BODY_BYTES);
       return JSON.parse(raw.toString("utf8")) as unknown;
@@ -333,19 +356,13 @@ export const createMgNodeHttpServer = (
       return;
     }
 
-    if (method === "GET" && pathname === "/readyz") {
-      const tip = projection.tip();
-      const { ready, reasons } = syncHealth.readiness();
-      const disputed = syncHealth.dispute();
-      sendJson(res, ready ? 200 : 503, {
-        status: ready ? "ready" : "not_ready",
-        ...(softOverlay === undefined
-          ? {}
-          : { softHead: softOverlay.status() }),
-        ...(tip === undefined ? {} : { head: tip }),
-        ...(disputed === undefined ? {} : { disputed }),
-        ...(reasons.length === 0 ? {} : { reasons }),
-      });
+    if (
+      method === "GET" &&
+      (pathname === "/readyz" || pathname === "/sync-status")
+    ) {
+      const body = syncStatus();
+      const isRefusal = pathname === "/readyz" && body.status !== "ready";
+      sendJson(res, isRefusal ? 503 : 200, body);
       return;
     }
 

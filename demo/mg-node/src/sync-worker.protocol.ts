@@ -8,7 +8,6 @@ export type SyncWorkerInitPayload = Readonly<{
   cfg: MgNodeConfigFile;
   dataDir: string;
   verifyScripts: ReplicaScriptVerificationMode;
-  indexHistory: boolean;
   archive: boolean;
   p2pListen: readonly string[];
   syncIntervalMs: number;

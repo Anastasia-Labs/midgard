@@ -10,28 +10,24 @@ import {
   PageTitle,
   Skeleton,
 } from "../components/ui.js";
-import { CARDANO_EXPLORER, config } from "../config.js";
+import { CARDANO_EXPLORER } from "../config.js";
 import { progressOf } from "../progress.js";
-import { nodeApi, useNow } from "../queries.js";
+import { nodeApi, useNow, useTiming } from "../queries.js";
 
 const readMove = async (cardanoTxHash: string) => {
   const [deposit, withdrawal] = await Promise.all([
     nodeApi.deposit({ cardanoTxHash }),
     nodeApi.withdrawal({ cardanoTxHash }),
   ]);
-  if (deposit !== undefined)
-    return {
-      kind: "deposit",
-      status: deposit,
-      headerHash: deposit.projectedHeaderHash,
-    } as const;
-  if (withdrawal !== undefined)
-    return {
-      kind: "withdrawal",
-      status: withdrawal,
-      headerHash: withdrawal.headerHash,
-    } as const;
-  return null;
+  if (deposit === undefined && withdrawal === undefined) return null;
+  const headerHash =
+    deposit?.projectedHeaderHash ?? withdrawal?.headerHash ?? null;
+  const block =
+    headerHash === null ? undefined : await nodeApi.block(headerHash);
+  const place = { headerHash, blockTime: block?.blockTime ?? null };
+  return deposit === undefined
+    ? ({ kind: "withdrawal", status: { ...withdrawal!, ...place } } as const)
+    : ({ kind: "deposit", status: { ...deposit, ...place } } as const);
 };
 
 const Move = ({
@@ -42,23 +38,15 @@ const Move = ({
   readonly cardanoTxHash: string;
 }) => {
   const now = useNow();
-  const { inclusionTime } = move.status;
-  const time = inclusionTime === null ? now : Date.parse(inclusionTime);
-  const event = {
-    at: time,
-    lovelace: "0",
-    eventId: move.status.eventId,
-    l1TxHash: cardanoTxHash,
-    inclusionTime: time,
-    expiresAt: time,
-  };
+  const { inclusionTime, headerHash } = move.status;
   const { headline, stages } = progressOf(
-    move.kind === "deposit"
-      ? { ...event, kind: "deposit" }
-      : { ...event, kind: "withdrawal", coin: "", l1Address: "" },
+    {
+      kind: move.kind,
+      inclusionTime: inclusionTime === null ? now : Date.parse(inclusionTime),
+    },
     move,
     now,
-    config.timing,
+    useTiming(),
   );
   return (
     <section className="panel split">
@@ -67,14 +55,14 @@ const Move = ({
           <dt>Status</dt>
           <dd>{headline}</dd>
         </div>
-        {move.headerHash === null ? null : (
+        {headerHash === null ? null : (
           <div>
             <dt>Midgard block</dt>
             <dd>
               <Code
-                text={move.headerHash}
+                text={headerHash}
                 label="Block"
-                href={`/block/${move.headerHash}`}
+                href={`/block/${headerHash}`}
                 copy
               />
             </dd>

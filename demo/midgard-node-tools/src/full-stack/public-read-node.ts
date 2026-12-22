@@ -65,6 +65,8 @@ export async function publicReadNode(
       // The fee the sequencer charges, which the read node evaluates and reports.
       ...["--min-fee-a", env.MIN_FEE_A!, "--min-fee-b", env.MIN_FEE_B!],
       ...["--data-dir", CONTAINER.readData],
+      // The explorer lists every transaction and move, final ones included.
+      "--archive",
       ...["--http-socket", CONTAINER.readSocket],
       ...["--metrics-listen", `0.0.0.0:${READ_NODE_METRICS_PORT}`],
       ...(peerId === undefined

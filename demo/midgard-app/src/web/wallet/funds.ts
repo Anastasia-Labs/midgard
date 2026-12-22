@@ -1,111 +1,158 @@
-/** What the account holds, what is leaving it, and what just arrived. */
-import { useQueries, useQuery } from "@tanstack/react-query";
+/** What the account holds, what is leaving it, and what happened to it. */
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo } from "react";
 
 import {
   type Activity,
   activityId,
+  type Listed,
+  mergeActivity,
   type Observation,
-  recordActivity,
-  settleActivity,
-  useActivity,
 } from "../activity.js";
-import { config } from "../config.js";
+import { failActivity, forgetActivity, readAsked, useAsked } from "../asked.js";
+import {
+  listTransaction,
+  readDeposits,
+  readTransactions,
+  readWithdrawals,
+} from "../history.js";
 import { loadChain } from "../load-chain.js";
 import { type Coin, coinId } from "../node-api.js";
 import { type Progress, progressOf, SEND_LISTED_MS } from "../progress.js";
-import { findBlock, nodeApi, useMidgardCoins, useNow } from "../queries.js";
+import { nodeApi, useMidgardCoins, useNow, useTiming } from "../queries.js";
 
 export type Funds = {
   readonly total: bigint;
   /** On its way to Cardano: still counted, no longer to be spent. */
   readonly leaving: bigint;
+  /** The rest, without what lies in coins that also hold tokens. */
   readonly spendable: bigint;
   readonly coins: readonly Coin[];
   /** Coins on their way to Cardano, as `txHash#index`. */
   readonly reserved: ReadonlySet<string>;
 };
 
-const reservedCoins = (activity: readonly Activity[]): ReadonlySet<string> =>
-  new Set(
-    activity.flatMap((item) =>
-      "coin" in item && item.settled === undefined ? [item.coin] : [],
+const NONE: readonly Listed[] = [];
+/** The most the node answers for in one status request. */
+const MAX_STATUSES = 100;
+
+/** What the network lists for the account, the newest of each kind. */
+const useListed = (address: string | null) =>
+  useQuery({
+    queryKey: ["history", address],
+    queryFn: async () =>
+      (
+        await Promise.all([
+          readTransactions(address!),
+          readDeposits(address!),
+          readWithdrawals(address!),
+        ])
+      ).flatMap(({ rows }) => rows),
+    enabled: address !== null,
+    refetchInterval: 10_000,
+  });
+
+/**
+ * Payments that made a coin here and are in no block yet: the address lists
+ * have only what a block holds.
+ */
+const useArriving = (
+  address: string | null,
+  listed: readonly Listed[] | undefined,
+): readonly Listed[] => {
+  const coins = useMidgardCoins(address).data;
+  const unlisted = useMemo(() => {
+    if (listed === undefined || coins === undefined) return [];
+    const known = new Set(listed.map(({ item }) => activityId(item)));
+    return [...new Set(coins.map(({ txHash }) => txHash))]
+      .filter((txHash) => !known.has(txHash))
+      .slice(0, MAX_STATUSES);
+  }, [coins, listed]);
+  const { data } = useQuery({
+    queryKey: ["arriving", address, unlisted],
+    queryFn: async () => {
+      const accepted = (await nodeApi.transactionStatuses(unlisted)).filter(
+        ({ status }) => status === "accepted",
+      );
+      const records = await Promise.all(
+        accepted.map(({ txId }) => nodeApi.transaction(txId)),
+      );
+      return Promise.all(
+        records.flatMap((record) =>
+          record === undefined ? [] : [listTransaction(record, address!)],
+        ),
+      );
+    },
+    enabled: unlisted.length > 0,
+    placeholderData: keepPreviousData,
+  });
+  return unlisted.length === 0 ? NONE : (data ?? NONE);
+};
+
+/** Everything that happened to the account, newest first. */
+export const useActivity = (address: string | null) => {
+  const { data: listed, error, refetch } = useListed(address);
+  const arriving = useArriving(address, listed);
+  const asked = useAsked(address);
+  const items = useMemo(() => {
+    if (address === null) return [];
+    const known = new Set(listed?.map(({ item }) => activityId(item)));
+    return mergeActivity(address, asked, [
+      ...(listed ?? NONE),
+      ...arriving.filter(({ item }) => !known.has(activityId(item))),
+    ]);
+  }, [address, arriving, asked, listed]);
+  return { items, loaded: listed !== undefined, error, refetch };
+};
+
+/** Asked to leave, and no block has decided about it yet. */
+const isLeaving = (entry: Listed | { readonly item: Activity }): boolean =>
+  entry.item.failed === undefined &&
+  (!("observation" in entry) ||
+    entry.observation.status?.status === "awaiting");
+
+const fundsOf = (
+  coins: readonly Coin[],
+  items: ReturnType<typeof mergeActivity>,
+): Funds => {
+  const reserved = new Set(
+    items.flatMap((entry) =>
+      "coin" in entry.item && isLeaving(entry) ? [entry.item.coin] : [],
     ),
   );
+  let total = 0n;
+  let leaving = 0n;
+  let spendable = 0n;
+  for (const coin of coins) {
+    total += coin.lovelace;
+    if (reserved.has(coinId(coin))) leaving += coin.lovelace;
+    else if (coin.plain) spendable += coin.lovelace;
+  }
+  return { total, leaving, spendable, coins, reserved };
+};
 
+/** The funds, to show. */
 export const useFunds = (address: string | null) => {
   const query = useMidgardCoins(address);
-  const activity = useActivity(address);
-  const funds = useMemo((): Funds | undefined => {
-    if (query.data === undefined) return undefined;
-    const reserved = reservedCoins(activity);
-    let total = 0n;
-    let leaving = 0n;
-    for (const coin of query.data) {
-      total += coin.lovelace;
-      if (reserved.has(coinId(coin))) leaving += coin.lovelace;
-    }
-    return {
-      total,
-      leaving,
-      spendable: total - leaving,
-      coins: query.data,
-      reserved,
-    };
-  }, [activity, query.data]);
-  return { ...query, data: funds };
+  const { items } = useActivity(address);
+  const data = useMemo(
+    () => (query.data === undefined ? undefined : fundsOf(query.data, items)),
+    [items, query.data],
+  );
+  return { ...query, data };
 };
 
-/** The payment that made a coin, unless this account made it itself. */
-const readReceipt = async (
-  address: string,
-  txHash: string,
-): Promise<Activity | undefined> => {
-  const record = await nodeApi.transaction(txHash);
-  // A deposit's coin has no transaction, and a final one lost its details.
-  if (record?.kind !== "found") return undefined;
-  const [chain, block] = await Promise.all([
-    loadChain(),
-    record.headerHash === null ? null : findBlock(record.headerHash),
+/**
+ * The funds, to spend. Read anew: a page that has not read what another device
+ * asked for would spend a coin that is leaving, and so undo that move.
+ */
+export const readFunds = async (address: string): Promise<Funds> => {
+  const chain = await loadChain();
+  const [coins, { rows }] = await Promise.all([
+    chain.coinsOf(await chain.midgardProvider(), address),
+    readWithdrawals(address),
   ]);
-  const tx = chain.decodeTransaction(record.tx);
-  const own = chain.readRecipient(address).ownerHash;
-  if (tx.signers.includes(own)) return undefined;
-  const lovelace = tx.outputs
-    .filter((output) => output.address === address)
-    .reduce((sum, output) => sum + output.lovelace, 0n);
-  return {
-    kind: "receipt",
-    at: block === null ? Date.now() : Date.parse(block.blockEndTime),
-    lovelace: lovelace.toString(),
-    txHash,
-  };
-};
-
-/** Turns coins from others into activity, once each. */
-export const useReceipts = (
-  address: string | null,
-  coins: readonly Coin[] | undefined,
-): void => {
-  const activity = useActivity(address);
-  const unknown = useMemo(() => {
-    const known = new Set(activity.map(activityId));
-    return [...new Set(coins?.map(({ txHash }) => txHash))]
-      .filter((txHash) => !known.has(txHash))
-      .slice(0, 10);
-  }, [activity, coins]);
-  const found = useQueries({
-    queries: unknown.map((txHash) => ({
-      queryKey: ["receipt", address, txHash],
-      queryFn: async () => (await readReceipt(address!, txHash)) ?? null,
-      staleTime: Infinity,
-    })),
-  });
-  useEffect(() => {
-    if (address === null) return;
-    for (const { data } of found)
-      if (data !== undefined && data !== null) recordActivity(address, data);
-  });
+  return fundsOf(coins, mergeActivity(address, readAsked(address), rows));
 };
 
 const FAST_MS = 1_000;
@@ -118,7 +165,7 @@ const IDLE_MS = 60_000;
  * Cardano. Only a node that keeps up can tell, so any other is asked again.
  */
 const knownMissing = async <T>(
-  { expiresAt }: { readonly expiresAt: number },
+  { expiresAt = Infinity }: { readonly expiresAt?: number },
   status: T | undefined,
 ): Promise<T | undefined> => {
   if (
@@ -174,20 +221,32 @@ const pollEvery = (
   }
 };
 
-/** One item with its live progress; a settled one asks nothing more. */
+/** The block that holds it is too deep in Cardano to be undone. */
+const isSafe = ({ status }: Observation): boolean =>
+  status?.headLevel === "safe" ||
+  status?.headLevel === "merged" ||
+  status?.headLevel === "final";
+
+/**
+ * How far something got that the network's lists do not show. When it is safe
+ * it has left their newest entries, so this device forgets it too.
+ */
 export const useProgress = (address: string, item: Activity): Progress => {
-  const now = useNow(item.settled === undefined ? 5_000 : 60_000);
+  const now = useNow();
   const { data } = useQuery({
     queryKey: ["progress", activityId(item)],
     queryFn: () => observe(item),
-    enabled: item.settled === undefined,
+    enabled: item.failed === undefined,
     refetchInterval: ({ state }) => pollEvery(item, state.data),
   });
-  const progress = progressOf(item, data, now, config.timing);
+  const progress = progressOf(item, data, now, useTiming());
   const { outcome, headline } = progress;
+  const safe = data !== undefined && isSafe(data);
   useEffect(() => {
-    if (item.settled === undefined && outcome !== undefined)
-      settleActivity(address, activityId(item), { outcome, headline });
-  }, [address, headline, item, outcome]);
+    if (item.failed !== undefined) return;
+    if (outcome === "failed") failActivity(address, activityId(item), headline);
+    else if (safe && item.kind !== "prepared-withdrawal")
+      forgetActivity(address, activityId(item));
+  }, [address, headline, item, outcome, safe]);
   return progress;
 };

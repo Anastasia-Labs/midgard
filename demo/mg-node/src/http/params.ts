@@ -33,6 +33,7 @@ export type ReadPage = Readonly<{
 export const parseReadPage = (
   params: URLSearchParams,
   cursorBytes = 32,
+  maxCursorBytes = cursorBytes,
 ): ReadPage => {
   const rawLimit = params.get("limit") ?? "25";
   const rawCursor = params.get("cursor") ?? undefined;
@@ -41,7 +42,8 @@ export const parseReadPage = (
   }
   if (
     rawCursor !== undefined &&
-    (rawCursor.length !== cursorBytes * 2 ||
+    (rawCursor.length < cursorBytes * 2 ||
+      rawCursor.length > maxCursorBytes * 2 ||
       !/^(?:[0-9a-f]{2}){1,80}$/u.test(rawCursor))
   ) {
     throw new Error("cursor must be a bounded lowercase hex key");

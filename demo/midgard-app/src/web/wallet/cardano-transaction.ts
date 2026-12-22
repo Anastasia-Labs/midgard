@@ -1,5 +1,7 @@
 import { type BuiltTransaction, type WalletCoins } from "../../shared/api.js";
+import { type Activity, type CardanoEvent } from "../activity.js";
 import { appApi } from "../app-api.js";
+import { sendRecorded } from "../asked.js";
 import { askWallet } from "../cardano-wallet.js";
 import { type ConnectedWallet, readWalletCoins } from "../session.js";
 import { NoAnswerError, UserError } from "../user-error.js";
@@ -29,14 +31,24 @@ const patiently = async <T>(
 
 /**
  * Builds a Cardano transaction for the wallet, has the wallet sign it, and
- * sends it. When nobody confirmed the last step the transaction still counts
- * as sent: its progress then tells whether it arrived.
+ * sends it, recorded for the account it is about. When nobody confirmed the
+ * last step it still counts as sent: its progress tells whether it arrived.
  */
-export const sendFromWallet = async (
-  wallet: ConnectedWallet,
-  build: (coins: WalletCoins) => Promise<BuiltTransaction>,
-  onStep: (step: string) => void,
-): Promise<BuiltTransaction> => {
+export const sendFromWallet = async ({
+  wallet,
+  address,
+  build,
+  describe,
+  onStep,
+}: {
+  readonly wallet: ConnectedWallet;
+  readonly address: string;
+  readonly build: (coins: WalletCoins) => Promise<BuiltTransaction>;
+  readonly describe: (
+    event: CardanoEvent & { readonly at: number },
+  ) => Activity;
+  readonly onStep: (step: string) => void;
+}): Promise<BuiltTransaction> => {
   onStep("Preparing the transaction");
   const coins = await readWalletCoins(wallet);
   const built = await patiently(() => build(coins), onStep);
@@ -45,13 +57,22 @@ export const sendFromWallet = async (
     wallet.api.signTx(built.txCbor, true),
   );
   onStep("Sending it to Cardano");
-  try {
-    await patiently(
-      () => appApi.submit({ txHash: built.txHash, witnessSet }),
-      onStep,
-    );
-  } catch (cause) {
-    if (!(cause instanceof NoAnswerError)) throw cause;
-  }
+  const activity = describe({
+    at: Date.now(),
+    eventId: built.eventId,
+    l1TxHash: built.txHash,
+    inclusionTime: built.inclusionTime,
+    expiresAt: built.expiresAt,
+  });
+  await sendRecorded(address, activity, async () => {
+    try {
+      await patiently(
+        () => appApi.submit({ txHash: built.txHash, witnessSet }),
+        onStep,
+      );
+    } catch (cause) {
+      if (!(cause instanceof NoAnswerError)) throw cause;
+    }
+  });
   return built;
 };

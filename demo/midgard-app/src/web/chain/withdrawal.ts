@@ -1,6 +1,5 @@
 import { signWithdrawalBodyCbor } from "@al-ft/midgard-sdk/core";
 import {
-  connectMidgardNode,
   readSelectedOutput,
   type UserNode,
   withdrawalBodyCbor,
@@ -9,6 +8,7 @@ import { CML } from "@lucid-evolution/lucid";
 
 import { type Coin } from "../node-api.js";
 import { type Account } from "./account.js";
+import { inPlainWords } from "./plain-words.js";
 
 /** Asks for one whole coin to be paid to a Cardano address, signed by its owner. */
 export const signWithdrawal = async ({
@@ -18,7 +18,7 @@ export const signWithdrawal = async ({
   coin,
   l1Address,
 }: {
-  readonly node: UserNode | string;
+  readonly node: UserNode;
   readonly hubOraclePolicyId: string;
   readonly account: Account;
   readonly coin: Pick<Coin, "txHash" | "outputIndex">;
@@ -27,12 +27,14 @@ export const signWithdrawal = async ({
   readonly bodyCbor: string;
   readonly signature: readonly [publicKey: string, signature: string];
 }> => {
-  const valueCbor = await readSelectedOutput(
-    typeof node === "string" ? await connectMidgardNode(node, fetch) : node,
-    hubOraclePolicyId,
-    coin,
-    account.keyHash,
-    new Map(),
+  const valueCbor = await inPlainWords(() =>
+    readSelectedOutput(
+      node,
+      hubOraclePolicyId,
+      coin,
+      account.keyHash,
+      new Map(),
+    ),
   );
   const bodyCbor = withdrawalBodyCbor({
     l2OutRef: coin,

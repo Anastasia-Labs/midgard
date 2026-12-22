@@ -51,9 +51,10 @@ see [Request rate limits](#request-rate-limits).
 Reads, explorer queries and evaluation are served by mg-node
 (`demo/mg-node`, default port 3002, compose profile `mg-node`), at `/healthz`,
 `/readyz`, `/protocol-info`, `/utxos` (`GET` and `POST`), `/utxo`, `/blocks`,
-`/block`, `/tx`, `/tx-status` (`GET` and `POST`), `/deposit-status`,
-`/withdrawal-status`, `/txs`, `/tx/evaluate` and `/submit`; its `/submit`
-forwards to the sequencer.
+`/block`, `/tx`, `/tx-status` (`GET` and `POST`), `/txs`, `/deposits`,
+`/deposit-status`, `/withdrawals`, `/withdrawal-status`, `/bridged-policies`,
+`/sync-status`, `/tx/evaluate` and `/submit`; its `/submit` forwards to the
+sequencer.
 
 On mg-node, every response carries `X-Midgard-Landed-Head`: `lag=<seconds>`
 since the node last held every valid landed block, and `disputed=<header hash>;
@@ -61,8 +62,10 @@ reason=<kind>` while it refuses a landed block. It then keeps serving the last
 valid state and `/readyz` stays `200` with the refusal under `disputed`, also
 after L1 merges the block. Any other lag of more than ten minutes fails
 `/readyz`. After a start the lag is `unknown`, and `/readyz` fails, until the
-node first catches up. `--metrics-listen <host:port>` serves the same facts to
-Prometheus at `/metrics`.
+node first catches up. `/sync-status` answers the body of `/readyz`, always with
+`200`: behind the public ingress `/readyz` is the sequencer's.
+`--metrics-listen <host:port>` serves the same facts to Prometheus at
+`/metrics`.
 
 `/tx-status` answers `rejected`, with `reasonCode` and `reasonDetail`, for a
 transaction the operator refused, until it is accepted or committed after all.
@@ -70,17 +73,39 @@ mg-node learns refusals from the soft feed and keeps them in memory, so one
 that was not connected at the time answers `not_found`. A `not_found` answer
 carries `recordsFrom`, the time this node's records start: an older transaction
 is unknown, not missing. Records last at least twice the block maturity. `/tx`
-answers `410` once a final transaction's bytes are dropped; `--index-history`
-keeps them as long as the record, and `--archive` keeps both indefinitely.
+answers `410` once a final transaction's bytes are dropped. With `--archive`
+the node drops neither, and also keeps the address history `/txs` reads.
+
+### Explorer reads
+
+These lists run newest first. `limit` is 1 to 100, and `cursor` is the
+`nextCursor` of the page before; a `nextCursor` of `null` ends the list. A page
+costs the same wherever it lies in the list.
+
+| Method | Route                   | Answer                                                                                                                                                                                                                                               |
+| ------ | ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET`  | `/blocks`               | `blocks`: each block's `headerHash`, `blockTime`, head level and its transaction, deposit, withdrawal and forced-transaction counts.                                                                                                                 |
+| `GET`  | `/block?header_hash=`   | One block's entry from `/blocks`, with a page of its transaction ids in `hashes`. `404` for a block that is not on the landed chain.                                                                                                                 |
+| `GET`  | `/tx?tx_hash=`          | One transaction's bytes, with its `headerHash`, `blockTime` and head level.                                                                                                                                                                          |
+| `GET`  | `/txs`                  | `txs`: the latest transactions with their bytes, `headerHash`, `blockTime` and `headLevel`. Those no block holds yet come first, with a `null` block. Needs `--archive`; `501` otherwise.                                                            |
+| `GET`  | `/txs?address=`         | The same for the transactions that spend from or pay one address, once a block holds them.                                                                                                                                                           |
+| `GET`  | `/deposits?address=`    | `deposits` paying one L2 address: `status`, `assets`, `inclusionTime` (when a block may take it), `cardanoTxHash`, and the block that credited it. Those no block holds yet come first.                                                              |
+| `GET`  | `/withdrawals?address=` | `withdrawals` signed by one L2 address's key, with the same fields, the L2 output they take (`l2OutRef`), the L1 address they pay and, once a block has decided, its `validity`. An order that only names the key, without its signature, is absent. |
+
+`assets` is `null` for a deposit that cannot be credited. `status` is
+`awaiting` before a block, `projected` once one holds the move, then
+`consumed` for a deposit, and `settled` or `refunded` for a withdrawal. A node
+that joined from a snapshot lists what it has followed since. A move that gets
+its block between two page reads can be missing from the later page.
 
 ### Health and readiness
 
-| Method | Route              | Purpose                                                                                                                                                                                          |
-| ------ | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `GET`  | `/healthz`         | Liveness only: confirms the server is running.                                                                                                                                                   |
-| `GET`  | `/readyz`          | Readiness: worker heartbeats, pending pool size/age, unresolved block submissions, the L1 follower, DB connectivity, provider reachability, and mutation-lease state. Returns `503` until ready. |
-| `GET`  | `/pipeline-status` | Admission, mempool and validation pipeline counts and age diagnostics.                                                                                                                           |
-| `GET`  | `/protocol-info`   | Stable public facts external transaction builders need (includes the current slot).                                                                                                              |
+| Method | Route              | Purpose                                                                                                                                                                                                 |
+| ------ | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET`  | `/healthz`         | Liveness only: confirms the server is running.                                                                                                                                                          |
+| `GET`  | `/readyz`          | Readiness: worker heartbeats, pending pool size/age, unresolved block submissions, the L1 follower, DB connectivity, provider reachability, and mutation-lease state. Returns `503` until ready.        |
+| `GET`  | `/pipeline-status` | Admission, mempool and validation pipeline counts and age diagnostics.                                                                                                                                  |
+| `GET`  | `/protocol-info`   | Stable public facts external transaction builders need: the current slot, the fees, and in `timing` how long a move waits for a block (`eventWaitMs`) and a block for its finality (`blockMaturityMs`). |
 
 ### Transaction submission
 

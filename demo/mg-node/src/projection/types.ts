@@ -1,6 +1,6 @@
 import type { ReplicaHeadLevel } from "@al-ft/midgard-replica";
 
-import { isReplicaHeadLevel } from "./schema.js";
+import { isReplicaHeadLevel, type TxPosition } from "./schema.js";
 
 export type ProjectionTip = Readonly<{
   headerHash: string;
@@ -25,12 +25,39 @@ export type LandedBlockRow = Readonly<{
   seq: number;
 }>;
 
-export type ProjectedTxInclusion = Readonly<{
+/** The block something is in, as a list or a lookup reports it. */
+export type BlockPlace = Readonly<{
   headerHash: Buffer;
-  /** Absent once the block is final and the body was dropped. */
-  txCbor: Buffer | undefined;
+  /** When the block was committed on L1. */
+  blockTimeMs: number;
   headLevel: ReplicaHeadLevel;
 }>;
+
+export type ListedTx = BlockPlace & TxPosition & Readonly<{ txCbor: Buffer }>;
+
+/** The place of an event in a newest-first list. */
+export type EventPosition = Readonly<{ timeMs: number; eventId: Buffer }>;
+
+/** A page of one owner's events; `owner` as `eventOwnerOfAddress` gives it. */
+export type EventsPage = Readonly<{
+  owner: Buffer;
+  before?: EventPosition;
+  limit: number;
+}>;
+
+export type OwnedEvent = EventPosition &
+  Readonly<{
+    /** The L2 output of a deposit or the info of a withdrawal; null when unreadable. */
+    content: Buffer | null;
+  }>;
+
+export type IncludedEvent = OwnedEvent & Readonly<{ block: BlockPlace }>;
+
+export type ProjectedTxInclusion = BlockPlace &
+  Readonly<{
+    /** Absent once the block is final and the body was dropped. */
+    txCbor: Buffer | undefined;
+  }>;
 
 export type ProjectedTxStatusRow = Readonly<{
   headerHashHex: string;
@@ -61,6 +88,12 @@ export const toBuffer = (value: unknown): Buffer => {
   const view = value as Uint8Array;
   return Buffer.from(view.buffer, view.byteOffset, view.byteLength);
 };
+
+export const toBlockPlace = (row: Record<string, unknown>): BlockPlace => ({
+  headerHash: toBuffer(row.header_hash),
+  blockTimeMs: Number(row.block_time_ms),
+  headLevel: isReplicaHeadLevel(row.head_level) ? row.head_level : "landed",
+});
 
 export const toLandedBlockRow = (
   row: Record<string, unknown>,

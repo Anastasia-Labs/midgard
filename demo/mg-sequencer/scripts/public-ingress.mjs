@@ -30,9 +30,12 @@ const READ_ROUTES = [
   "/tx",
   "/tx-status",
   "/txs",
+  "/deposits",
   "/deposit-status",
+  "/withdrawals",
   "/withdrawal-status",
   "/bridged-policies",
+  "/sync-status",
 ];
 const EVALUATE_ROUTE = "/tx/evaluate";
 const READ_BODY_BYTES = 128 * 1024;

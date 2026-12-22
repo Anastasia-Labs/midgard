@@ -1,27 +1,28 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
-import {
-  type PreparedWithdrawal,
-  recordActivity,
-  replaceActivity,
-  settleActivity,
-  useActivity,
-} from "../activity.js";
+import { type PreparedWithdrawal } from "../activity.js";
 import { appApi } from "../app-api.js";
+import { forgetActivity, sendRecorded } from "../asked.js";
 import { type Account } from "../chain/account.js";
-import { Ada, Code, useAction } from "../components/ui.js";
+import { Ada, Code, useAction, Wait } from "../components/ui.js";
 import { config } from "../config.js";
 import { editableAda, formatAda, formatDuration, parseAda } from "../format.js";
 import { loadChain } from "../load-chain.js";
 import { type Coin, coinId } from "../node-api.js";
-import { nodeApi } from "../queries.js";
+import { nodeApi, useNow } from "../queries.js";
 import { type ConnectedWallet, useSession } from "../session.js";
 import { UserError } from "../user-error.js";
 import { sendFromWallet } from "./cardano-transaction.js";
 import { useDoors } from "./doors.js";
 import { AmountField, Facts, Held, Sent, Submit } from "./form-parts.js";
-import { type Funds, useFunds, useProgress } from "./funds.js";
+import {
+  type Funds,
+  readFunds,
+  useActivity,
+  useFunds,
+  useProgress,
+} from "./funds.js";
 
 /** Cardano keeps about 1 ada in any payment, so less could not be paid out. */
 const MIN_WITHDRAWAL = 2_000_000n;
@@ -38,44 +39,36 @@ const requestPayout = async ({
   account,
   coin,
   onStep,
-  prepared,
 }: {
   readonly wallet: ConnectedWallet;
   readonly account: Account;
   readonly coin: Pick<Coin, "txHash" | "outputIndex" | "lovelace">;
   readonly onStep: (step: string) => void;
-  readonly prepared?: PreparedWithdrawal;
 }): Promise<Requested> => {
   const chain = await loadChain();
   const l1Address = wallet.address;
-  const built = await sendFromWallet(
+  const built = await sendFromWallet({
     wallet,
-    async (coins) =>
+    address: account.address,
+    build: async (coins) =>
       appApi.buildWithdrawal({
         ...coins,
         ...(await chain.signWithdrawal({
-          node: config.nodeUrl,
+          node: await chain.withdrawalNode(),
           hubOraclePolicyId: config.hubOraclePolicyId,
           account,
           coin,
           l1Address,
         })),
       }),
+    describe: (event) => ({
+      ...event,
+      kind: "withdrawal",
+      lovelace: coin.lovelace.toString(),
+      coin: coinId(coin),
+    }),
     onStep,
-  );
-  const withdrawal = {
-    kind: "withdrawal" as const,
-    at: Date.now(),
-    lovelace: coin.lovelace.toString(),
-    coin: coinId(coin),
-    eventId: built.eventId,
-    l1TxHash: built.txHash,
-    inclusionTime: built.inclusionTime,
-    expiresAt: built.expiresAt,
-    l1Address,
-  };
-  if (prepared === undefined) recordActivity(account.address, withdrawal);
-  else replaceActivity(account.address, prepared.txHash, withdrawal);
+  });
   return {
     lovelace: coin.lovelace,
     heldLovelace: BigInt(built.heldLovelace),
@@ -84,21 +77,22 @@ const requestPayout = async ({
 };
 
 const ConfirmPrepared = ({
-  wallet,
+  walletName,
   address,
   prepared,
-  coins,
-  onRequested,
+  busy,
+  step,
+  error,
+  onContinue,
 }: {
-  readonly wallet: ConnectedWallet;
+  readonly walletName: string;
   readonly address: string;
   readonly prepared: PreparedWithdrawal;
-  readonly coins: readonly Coin[] | undefined;
-  readonly onRequested: (requested: Requested) => void;
+  readonly busy: boolean;
+  readonly step: string;
+  readonly error: unknown;
+  readonly onContinue: () => void;
 }) => {
-  const { openAccount } = useDoors();
-  const { busy, error, run } = useAction();
-  const [step, setStep] = useState("");
   const progress = useProgress(address, prepared);
   const written = progress.stages[1]?.state === "done";
   const lovelace = BigInt(prepared.lovelace);
@@ -107,24 +101,7 @@ const ConfirmPrepared = ({
       className="form"
       onSubmit={(event) => {
         event.preventDefault();
-        void run(async () => {
-          const coin = coins?.find((entry) => coinId(entry) === prepared.coin);
-          if (coin === undefined)
-            throw new UserError(
-              "The amount set aside is no longer there. Stop this move and start again.",
-            );
-          const account = await openAccount();
-          if (account === null) return;
-          onRequested(
-            await requestPayout({
-              wallet,
-              account,
-              coin,
-              onStep: setStep,
-              prepared,
-            }),
-          );
-        });
+        onContinue();
       }}
     >
       <p className="review-amount">
@@ -147,34 +124,27 @@ const ConfirmPrepared = ({
         </li>
         <li data-state="ahead">
           <strong>
-            Paid to you after {formatDuration(config.timing.blockMaturityMs)}
+            Paid to you after <Wait for="blockMaturityMs" />
           </strong>
           <span>By itself, to your Cardano wallet.</span>
         </li>
       </ol>
       {written ? (
         <Submit tone="cardano" busy={busy} step={step} error={error}>
-          Continue in {wallet.name}
+          Continue in {walletName}
         </Submit>
       ) : null}
       <button
         type="button"
         className="button-quiet"
         disabled={busy}
-        onClick={() =>
-          settleActivity(address, prepared.txHash, {
-            outcome: "done",
-            headline: "Kept on Midgard",
-          })
-        }
+        onClick={() => forgetActivity(address, prepared.txHash)}
       >
         Keep it on Midgard instead
       </button>
     </form>
   );
 };
-
-const START_OVER = "Add funds to Midgard first, then you can move them back.";
 
 /** A coin that is already the wanted amount needs no setting aside. */
 const exactCoin = (funds: Funds, lovelace: bigint): Coin | undefined =>
@@ -190,15 +160,21 @@ export const MoveOut = ({ wallet }: { readonly wallet: ConnectedWallet }) => {
   const { openAccount } = useDoors();
   const funds = useFunds(accountAddress);
   const queries = useQueryClient();
-  const prepared = useActivity(accountAddress).find(
-    (item): item is PreparedWithdrawal =>
-      item.kind === "prepared-withdrawal" && item.settled === undefined,
-  );
+  const waiting = useActivity(accountAddress)
+    .items.map(({ item }) => item)
+    .find(
+      (item): item is PreparedWithdrawal =>
+        item.kind === "prepared-withdrawal" && item.failed === undefined,
+    );
+  // Its request takes its place in the activity before it is through.
+  const [continuing, setContinuing] = useState<PreparedWithdrawal | null>(null);
+  const prepared = continuing ?? waiting;
   const { busy, error, run, clear } = useAction();
   const [amount, setAmount] = useState("");
   const [everything, setEverything] = useState(false);
   const [step, setStep] = useState("");
   const [requested, setRequested] = useState<Requested | null>(null);
+  const now = useNow();
 
   const start = async () => {
     const lovelace = parseAda(amount);
@@ -207,10 +183,8 @@ export const MoveOut = ({ wallet }: { readonly wallet: ConnectedWallet }) => {
     setStep("Opening your Midgard account");
     const account = await openAccount();
     if (account === null) return;
-    if (funds.data === undefined || funds.data.coins.length === 0)
-      throw new UserError(START_OVER);
-    const chain = await loadChain();
-    const exact = exactCoin(funds.data, lovelace);
+    const held = await readFunds(account.address);
+    const exact = exactCoin(held, lovelace);
     if (exact !== undefined) {
       const [status] = await nodeApi.transactionStatuses([exact.txHash]);
       // Not listed: a deposit made it, so Cardano already knows it.
@@ -227,6 +201,7 @@ export const MoveOut = ({ wallet }: { readonly wallet: ConnectedWallet }) => {
       }
     }
     setStep("Setting the amount aside");
+    const chain = await loadChain();
     const payment = await chain.preparePayment(
       await chain.midgardProvider(),
       account,
@@ -234,22 +209,46 @@ export const MoveOut = ({ wallet }: { readonly wallet: ConnectedWallet }) => {
         to: account.address,
         lovelace,
         everything,
-        reserved: funds.data.reserved,
+        reserved: held.reserved,
       },
     );
     if (payment.lovelace < MIN_WITHDRAWAL)
       throw new UserError("Move at least 2 ADA at a time.");
-    await payment.submit();
-    recordActivity(account.address, {
-      kind: "prepared-withdrawal",
-      at: Date.now(),
-      lovelace: payment.lovelace.toString(),
-      txHash: payment.txHash,
-      coin: coinId({ txHash: payment.txHash, outputIndex: 0 }),
-    });
+    await sendRecorded(
+      account.address,
+      {
+        kind: "prepared-withdrawal",
+        at: Date.now(),
+        lovelace: payment.lovelace.toString(),
+        txHash: payment.txHash,
+        coin: coinId({ txHash: payment.txHash, outputIndex: 0 }),
+      },
+      payment.submit,
+    );
     void queries.invalidateQueries({ queryKey: ["coins"] });
     setAmount("");
     setEverything(false);
+  };
+
+  const payOut = async (item: PreparedWithdrawal) => {
+    setStep("Opening your Midgard account");
+    const account = await openAccount();
+    if (account === null) return;
+    const { coins } = await readFunds(account.address);
+    const coin = coins.find((entry) => coinId(entry) === item.coin);
+    if (coin === undefined)
+      throw new UserError(
+        "The amount set aside is no longer there. Choose “Keep it on Midgard instead”, then start again.",
+      );
+    setContinuing(item);
+    try {
+      setRequested(
+        await requestPayout({ wallet, account, coin, onStep: setStep }),
+      );
+      forgetActivity(account.address, item.txHash);
+    } finally {
+      setContinuing(null);
+    }
   };
 
   if (requested !== null)
@@ -264,13 +263,10 @@ export const MoveOut = ({ wallet }: { readonly wallet: ConnectedWallet }) => {
         onAgain={() => setRequested(null)}
       >
         <p>
-          It is paid to your wallet by itself in about{" "}
-          {formatDuration(
-            requested.inclusionTime +
-              config.timing.blockMaturityMs -
-              Date.now(),
-          )}
-          . There is nothing left to do.
+          A Midgard block takes it in about{" "}
+          {formatDuration(Math.max(0, requested.inclusionTime - now))}, and{" "}
+          <Wait for="blockMaturityMs" /> after that it is paid to your wallet by
+          itself. There is nothing left to do.
         </p>
         <Held lovelace={requested.heldLovelace} />
       </Sent>
@@ -278,11 +274,13 @@ export const MoveOut = ({ wallet }: { readonly wallet: ConnectedWallet }) => {
   if (prepared !== undefined && accountAddress !== null)
     return (
       <ConfirmPrepared
-        wallet={wallet}
+        walletName={wallet.name}
         address={accountAddress}
         prepared={prepared}
-        coins={funds.data?.coins}
-        onRequested={setRequested}
+        busy={busy}
+        step={step}
+        error={error}
+        onContinue={() => void run(() => payOut(prepared))}
       />
     );
   return (
@@ -318,7 +316,9 @@ export const MoveOut = ({ wallet }: { readonly wallet: ConnectedWallet }) => {
         rows={[
           [
             "Arrives",
-            `About ${formatDuration(config.timing.blockMaturityMs)} after you ask`,
+            <span key="arrives">
+              About <Wait for="blockMaturityMs" /> after you ask
+            </span>,
           ],
           [
             "To",
@@ -331,7 +331,9 @@ export const MoveOut = ({ wallet }: { readonly wallet: ConnectedWallet }) => {
         ]}
       />
       <details className="more">
-        <summary>Why {formatDuration(config.timing.blockMaturityMs)}?</summary>
+        <summary>
+          Why <Wait for="blockMaturityMs" />?
+        </summary>
         <p>
           Anyone may check a Midgard block and prove it wrong before Cardano
           pays out from it. That time is what keeps your funds safe, and it is

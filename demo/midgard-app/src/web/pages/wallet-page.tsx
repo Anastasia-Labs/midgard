@@ -1,7 +1,6 @@
 /** The wallet once a Cardano wallet is connected. */
 import { type KeyboardEvent, useState } from "react";
 
-import { useActivity } from "../activity.js";
 import { Icon } from "../components/icons.js";
 import { Roots } from "../components/roots.js";
 import { Ada, Code, LoadError, PageTitle } from "../components/ui.js";
@@ -10,7 +9,7 @@ import { type ConnectedWallet, useSession } from "../session.js";
 import { ActivityList } from "../wallet/activity-list.js";
 import { useDoors } from "../wallet/doors.js";
 import { Faucet } from "../wallet/faucet.js";
-import { useFunds, useReceipts } from "../wallet/funds.js";
+import { useActivity, useFunds } from "../wallet/funds.js";
 import { MoveIn } from "../wallet/move-in.js";
 import { MoveOut } from "../wallet/move-out.js";
 import { Send } from "../wallet/send.js";
@@ -43,9 +42,10 @@ const Balances = ({ wallet }: { readonly wallet: ConnectedWallet }) => {
   const { openAccount, showAccount } = useDoors();
   const funds = useFunds(accountAddress);
   const cardano = useCardanoBalance(wallet);
-  useReceipts(accountAddress, funds.data?.coins);
+  const activity = useActivity(accountAddress);
   const isNew =
-    useActivity(accountAddress).length === 0 &&
+    (accountAddress === null || activity.loaded) &&
+    activity.items.length === 0 &&
     cardano.data !== undefined &&
     cardano.data < 5_000_000n;
   return (

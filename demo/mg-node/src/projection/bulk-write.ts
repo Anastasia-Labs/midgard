@@ -3,6 +3,7 @@ import type { DatabaseSync, SQLInputValue, StatementSync } from "node:sqlite";
 import {
   decodeMidgardTxOutput,
   encodeMidgardAddressText,
+  encodeMidgardSpendInputItem,
 } from "@al-ft/midgard-core/codec";
 import {
   readCborBytes,
@@ -10,8 +11,10 @@ import {
   readCborUnsigned,
 } from "@al-ft/midgard-core/codec/cbor";
 import { daBlobId, splitDaBlockBytes } from "@al-ft/midgard-core/da-blob";
+import { type EventKind, eventOwner } from "@al-ft/midgard-l1-follower/events";
 import type { ReplicaAppliedBlock } from "@al-ft/midgard-replica";
-import { encodeHeaderCbor } from "@al-ft/midgard-sdk/core";
+import { encodeHeaderCbor, OutputReference } from "@al-ft/midgard-sdk/core";
+import { Data } from "@lucid-evolution/lucid";
 
 import {
   encodeOutRefList,
@@ -19,11 +22,7 @@ import {
   type LiveUtxoRow,
 } from "./schema.js";
 import { toBuffer } from "./types.js";
-import {
-  collectTxAddresses,
-  insertBlockEvents,
-  type ProjectionWriteStmts,
-} from "./write-helpers.js";
+import type { ProjectionWriteStmts } from "./write-helpers.js";
 
 /** Rows per multi-row prepared SQLite statement (at most 64 * 4 = 256 bind params). */
 export const PROJECTION_BULK_CHUNK_ROWS = 64;
@@ -39,10 +38,11 @@ const MAX_ADDRESS_CACHE_ENTRIES = 65_536;
 export type ProjectionBulkStmts = Readonly<{
   upsertUtxoBatch: StatementSync;
   deleteUtxoBatch: StatementSync;
-  spendUtxoBatch: StatementSync;
-  unspendUtxoBatch: StatementSync;
+  markSpentBatch: StatementSync;
   insertTxBatch: StatementSync;
   insertTxBodyBatch: StatementSync;
+  /** Present on an archive node only. */
+  insertAddressHistoryBatch?: StatementSync;
 }>;
 
 const repeatedTuple = (tuple: string, count: number): string =>
@@ -53,6 +53,7 @@ const repeatedPlaceholders = (count: number): string =>
 
 export const prepareBulkWriteStmts = (
   db: DatabaseSync,
+  options: Readonly<{ archive: boolean }>,
 ): ProjectionBulkStmts => {
   const outRefs = repeatedPlaceholders(PROJECTION_BULK_CHUNK_ROWS);
   return {
@@ -62,18 +63,22 @@ export const prepareBulkWriteStmts = (
     deleteUtxoBatch: db.prepare(
       `DELETE FROM live_utxos WHERE outref IN (${outRefs})`,
     ),
-    spendUtxoBatch: db.prepare(
+    markSpentBatch: db.prepare(
       `UPDATE live_utxos SET spent_seq = ? WHERE outref IN (${outRefs}) RETURNING outref, address`,
     ),
-    unspendUtxoBatch: db.prepare(
-      `UPDATE live_utxos SET spent_seq = NULL WHERE outref IN (${outRefs})`,
-    ),
     insertTxBatch: db.prepare(
-      `INSERT OR REPLACE INTO tx_inclusions (tx_id, header_hash, seq) VALUES ${repeatedTuple("(?, ?, ?)", PROJECTION_BULK_CHUNK_ROWS)}`,
+      `INSERT OR REPLACE INTO tx_inclusions (tx_id, seq) VALUES ${repeatedTuple("(?, ?)", PROJECTION_BULK_CHUNK_ROWS)}`,
     ),
     insertTxBodyBatch: db.prepare(
       `INSERT OR REPLACE INTO tx_bodies (seq, tx_id, tx_cbor) VALUES ${repeatedTuple("(?, ?, ?)", PROJECTION_BULK_CHUNK_ROWS)}`,
     ),
+    ...(options.archive
+      ? {
+          insertAddressHistoryBatch: db.prepare(
+            `INSERT OR REPLACE INTO address_history (address, seq, tx_id) VALUES ${repeatedTuple("(?, ?, ?)", PROJECTION_BULK_CHUNK_ROWS)}`,
+          ),
+        }
+      : {}),
   };
 };
 
@@ -144,31 +149,24 @@ const inOutRefChunks = (
   }
 };
 
-export const bulkSpendUtxos = (
+/** Marks outputs spent, or with `null` clears the mark, and reports their addresses when asked. */
+export const bulkMarkSpent = (
   bulk: ProjectionBulkStmts,
   outRefs: readonly Buffer[],
-  spentSeq: number,
-  trackAddressMap: Map<string, string> | undefined,
+  spentSeq: number | null,
+  addressByOutRef?: Map<string, string>,
 ): void =>
   inOutRefChunks(outRefs, (chunk) => {
-    if (trackAddressMap === undefined) {
-      bulk.spendUtxoBatch.run(spentSeq, ...chunk);
+    if (addressByOutRef === undefined) {
+      bulk.markSpentBatch.run(spentSeq, ...chunk);
       return;
     }
-    for (const row of bulk.spendUtxoBatch.all(spentSeq, ...chunk)) {
-      trackAddressMap.set(
+    for (const row of bulk.markSpentBatch.all(spentSeq, ...chunk)) {
+      addressByOutRef.set(
         toBuffer(row.outref).toString("hex"),
         String(row.address),
       );
     }
-  });
-
-export const bulkUnspendUtxos = (
-  bulk: ProjectionBulkStmts,
-  outRefs: readonly Buffer[],
-): void =>
-  inOutRefChunks(outRefs, (chunk) => {
-    bulk.unspendUtxoBatch.run(...chunk);
   });
 
 export const bulkDeleteUtxos = (
@@ -179,34 +177,35 @@ export const bulkDeleteUtxos = (
     bulk.deleteUtxoBatch.run(...chunk);
   });
 
+export const insertRows = (
+  batch: StatementSync,
+  single: StatementSync,
+  rows: readonly (readonly SQLInputValue[])[],
+): void => {
+  let offset = 0;
+  for (
+    ;
+    offset + PROJECTION_BULK_CHUNK_ROWS <= rows.length;
+    offset += PROJECTION_BULK_CHUNK_ROWS
+  ) {
+    batch.run(
+      ...rows.slice(offset, offset + PROJECTION_BULK_CHUNK_ROWS).flat(),
+    );
+  }
+  for (; offset < rows.length; offset += 1) single.run(...rows[offset]!);
+};
+
 export const bulkUpsertUtxos = (
   bulk: ProjectionBulkStmts,
   single: StatementSync,
   rows: readonly LiveUtxoRow[],
   producedSeq: number,
-): void => {
-  const total = rows.length;
-  let offset = 0;
-  if (total >= PROJECTION_BULK_CHUNK_ROWS) {
-    const params = new Array<SQLInputValue>(PROJECTION_BULK_CHUNK_ROWS * 4);
-    while (offset + PROJECTION_BULK_CHUNK_ROWS <= total) {
-      for (let i = 0; i < PROJECTION_BULK_CHUNK_ROWS; i += 1) {
-        const row = rows[offset + i]!;
-        const base = i * 4;
-        params[base] = row.outref;
-        params[base + 1] = row.address;
-        params[base + 2] = row.outputCbor;
-        params[base + 3] = producedSeq;
-      }
-      bulk.upsertUtxoBatch.run(...params);
-      offset += PROJECTION_BULK_CHUNK_ROWS;
-    }
-  }
-  for (; offset < total; offset += 1) {
-    const row = rows[offset]!;
-    single.run(row.outref, row.address, row.outputCbor, producedSeq);
-  }
-};
+): void =>
+  insertRows(
+    bulk.upsertUtxoBatch,
+    single,
+    rows.map((row) => [row.outref, row.address, row.outputCbor, producedSeq]),
+  );
 
 export type ProjectionBlock = Omit<ReplicaAppliedBlock, "ledger" | "view"> & {
   readonly view: Pick<ReplicaAppliedBlock["view"], "deposits" | "withdrawals">;
@@ -216,6 +215,32 @@ export type PreparedTxRow = Readonly<{
   txIdBuf: Buffer;
   txCborBuf: Buffer;
 }>;
+
+type PreparedEvent = Readonly<{
+  eventId: Buffer;
+  infoCbor: Buffer;
+  owner: Buffer | null;
+}>;
+
+const prepareEvent = (
+  kind: EventKind,
+  [eventId, infoCbor]: readonly [string, string],
+): PreparedEvent => ({
+  eventId: Buffer.from(eventId, "hex"),
+  infoCbor: Buffer.from(infoCbor, "hex"),
+  owner: eventOwner(kind, infoCbor),
+});
+
+const depositOutRef = (eventIdCbor: string): string => {
+  const { transactionId, outputIndex } = Data.from(
+    eventIdCbor,
+    OutputReference,
+  );
+  return encodeMidgardSpendInputItem({
+    txId: Buffer.from(transactionId, "hex"),
+    outputIndex: Number(outputIndex),
+  }).toString("hex");
+};
 
 export type PreparedBlockWriteData = Readonly<{
   headerHashBuf: Buffer;
@@ -229,6 +254,11 @@ export type PreparedBlockWriteData = Readonly<{
   producedOutRefsBlob: Buffer;
   spentOutRefs: readonly Buffer[];
   txRows: readonly PreparedTxRow[];
+  deposits: readonly (PreparedEvent & {
+    /** The output the deposit became on L2, which holds its value. */
+    readonly outputCbor: Buffer | null;
+  })[];
+  withdrawals: readonly PreparedEvent[];
   headerCbor: Buffer;
   blobs: readonly Readonly<{ blob: Buffer; blobId: Buffer }>[];
 }>;
@@ -278,6 +308,13 @@ export const prepareBlockWriteData = (
     producedOutRefsBlob,
     spentOutRefs,
     txRows,
+    deposits: block.view.deposits.map((entry) => ({
+      ...prepareEvent("deposit", entry),
+      outputCbor: block.produced.get(depositOutRef(entry[0])) ?? null,
+    })),
+    withdrawals: block.view.withdrawals.map((entry) =>
+      prepareEvent("withdrawal", entry),
+    ),
     headerCbor: encodeHeaderCbor(block.header),
     blobs,
   };
@@ -287,37 +324,18 @@ export const bulkInsertTxs = (
   bulk: ProjectionBulkStmts,
   single: Pick<ProjectionWriteStmts, "insertTx" | "insertTxBody">,
   txRows: readonly PreparedTxRow[],
-  headerHashBuf: Buffer,
   seq: number,
 ): void => {
-  const total = txRows.length;
-  let offset = 0;
-  if (total >= PROJECTION_BULK_CHUNK_ROWS) {
-    const params = new Array<SQLInputValue>(PROJECTION_BULK_CHUNK_ROWS * 3);
-    const bodyParams = new Array<SQLInputValue>(PROJECTION_BULK_CHUNK_ROWS * 3);
-    for (let i = 0; i < PROJECTION_BULK_CHUNK_ROWS; i += 1) {
-      params[i * 3 + 1] = headerHashBuf;
-      params[i * 3 + 2] = seq;
-      bodyParams[i * 3] = seq;
-    }
-    while (offset + PROJECTION_BULK_CHUNK_ROWS <= total) {
-      for (let i = 0; i < PROJECTION_BULK_CHUNK_ROWS; i += 1) {
-        const row = txRows[offset + i]!;
-        const base = i * 3;
-        params[base] = row.txIdBuf;
-        bodyParams[base + 1] = row.txIdBuf;
-        bodyParams[base + 2] = row.txCborBuf;
-      }
-      bulk.insertTxBatch.run(...params);
-      bulk.insertTxBodyBatch.run(...bodyParams);
-      offset += PROJECTION_BULK_CHUNK_ROWS;
-    }
-  }
-  for (; offset < total; offset += 1) {
-    const row = txRows[offset]!;
-    single.insertTx.run(row.txIdBuf, headerHashBuf, seq);
-    single.insertTxBody.run(seq, row.txIdBuf, row.txCborBuf);
-  }
+  insertRows(
+    bulk.insertTxBatch,
+    single.insertTx,
+    txRows.map((row) => [row.txIdBuf, seq]),
+  );
+  insertRows(
+    bulk.insertTxBodyBatch,
+    single.insertTxBody,
+    txRows.map((row) => [seq, row.txIdBuf, row.txCborBuf]),
+  );
 };
 
 export const writeBlockMetadataAndEvents = (
@@ -325,7 +343,6 @@ export const writeBlockMetadataAndEvents = (
   block: ProjectionBlock,
   prepared: PreparedBlockWriteData,
   seq: number,
-  spentAddrByOutRef: ReadonlyMap<string, string> | undefined,
   retention: Readonly<{
     archive: boolean;
     retainedDaPayloadBlocks: number;
@@ -356,38 +373,27 @@ export const writeBlockMetadataAndEvents = (
     HEAD_LEVEL_RANK[block.headLevel],
     seq,
   );
-  if (
-    stmts.insertAddressHistory !== undefined &&
-    spentAddrByOutRef !== undefined
-  ) {
-    const intraOutAddr = new Map<string, string>();
-    for (let i = 0; i < prepared.txRows.length; i += 1) {
-      const { txIdBuf, txCborBuf } = prepared.txRows[i]!;
-      const addresses = collectTxAddresses(
-        txIdBuf,
-        txCborBuf,
-        spentAddrByOutRef,
-        intraOutAddr,
-      );
-      for (const address of addresses) {
-        stmts.insertAddressHistory.run(address, txIdBuf, headerHashBuf);
-      }
-    }
+  for (const event of prepared.deposits) {
+    stmts.insertDeposit.run(
+      event.eventId,
+      headerHashBuf,
+      event.infoCbor,
+      endTimeMs,
+      seq,
+      event.owner,
+      event.outputCbor,
+    );
   }
-  insertBlockEvents(
-    stmts.insertDeposit,
-    block.view.deposits,
-    headerHashBuf,
-    endTimeMs,
-    seq,
-  );
-  insertBlockEvents(
-    stmts.insertWithdrawal,
-    block.view.withdrawals,
-    headerHashBuf,
-    endTimeMs,
-    seq,
-  );
+  for (const event of prepared.withdrawals) {
+    stmts.insertWithdrawal.run(
+      event.eventId,
+      headerHashBuf,
+      event.infoCbor,
+      endTimeMs,
+      seq,
+      event.owner,
+    );
+  }
   for (const [position, { blob, blobId }] of prepared.blobs.entries()) {
     stmts.insertRetainedBlob.run(
       headerHashBuf,

@@ -1,5 +1,7 @@
 import { type AppConfig } from "../shared/api.js";
 
+type Site = Pick<AppConfig, "network" | "origin" | "hubOraclePolicyId">;
+
 /**
  * What a wallet signs to open its Midgard account. The signature IS the
  * account's secret, so the text must never change: another text, origin or
@@ -9,7 +11,7 @@ export const accountMessage = ({
   network,
   origin,
   hubOraclePolicyId,
-}: Pick<AppConfig, "network" | "origin" | "hubOraclePolicyId">): string =>
+}: Site): string =>
   [
     `Open my Midgard account (${network} test network)`,
     "",
@@ -21,3 +23,9 @@ export const accountMessage = ({
     `Deployment: ${hubOraclePolicyId}`,
     "Version: 1",
   ].join("\n");
+
+/** The message as wallets take it: hex bytes. */
+export const accountMessagePayload = (site: Site): string =>
+  Array.from(new TextEncoder().encode(accountMessage(site)), (byte) =>
+    byte.toString(16).padStart(2, "0"),
+  ).join("");

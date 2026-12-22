@@ -37,6 +37,7 @@ export const protocolInfo: MidgardProtocolInfo = {
     minFeeA: 44n,
     minFeeB: 155381n,
   },
+  timing: { blockMaturityMs: 600_000, eventWaitMs: 60_000 },
   submissionLimits: {
     maxSubmitTxCborBytes:
       MIDGARD_CONSENSUS_PROFILE.limits.maxTxCanonicalCborBytes,
@@ -59,6 +60,7 @@ export const protocolInfoJson = {
     minFeeA: "44",
     minFeeB: "155381",
   },
+  timing: { blockMaturityMs: 600_000, eventWaitMs: 60_000 },
   submissionLimits: {
     maxSubmitTxCborBytes:
       MIDGARD_CONSENSUS_PROFILE.limits.maxTxCanonicalCborBytes,

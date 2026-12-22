@@ -1,7 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useId, useState } from "react";
 
-import { recordActivity } from "../activity.js";
+import { sendRecorded } from "../asked.js";
 import { type PreparedPayment, type Recipient } from "../chain/index.js";
 import { Ada, Code, Note, useAction } from "../components/ui.js";
 import { editableAda, formatAda, parseAda } from "../format.js";
@@ -10,7 +10,7 @@ import { useSession } from "../session.js";
 import { UserError } from "../user-error.js";
 import { useDoors } from "./doors.js";
 import { AmountField, Facts, Sent, Submit } from "./form-parts.js";
-import { useFunds } from "./funds.js";
+import { readFunds, useFunds } from "./funds.js";
 
 type Review = {
   readonly payment: PreparedPayment;
@@ -44,15 +44,18 @@ const ReviewSend = ({
         event.preventDefault();
         void run(async () => {
           const start = performance.now();
-          const outcome = await payment.submit();
-          recordActivity(from, {
-            kind: "send",
-            at: Date.now(),
-            lovelace: payment.lovelace.toString(),
-            fee: payment.fee.toString(),
-            to: recipient.address,
-            txHash: payment.txHash,
-          });
+          const outcome = await sendRecorded(
+            from,
+            {
+              kind: "send",
+              at: Date.now(),
+              lovelace: payment.lovelace.toString(),
+              fee: payment.fee.toString(),
+              to: recipient.address,
+              txHash: payment.txHash,
+            },
+            payment.submit,
+          );
           void queries.invalidateQueries({ queryKey: ["coins"] });
           onSent({
             txHash: payment.txHash,
@@ -128,19 +131,15 @@ export const Send = () => {
     const chain = await loadChain();
     const recipient = chain.readRecipient(to);
     const lovelace = everything ? 0n : parseAda(amount);
-    if (recipient.address === accountAddress)
-      throw new UserError("That is your own address.");
     const account = await openAccount();
     if (account === null) return;
+    if (recipient.address === account.address)
+      throw new UserError("That is your own address.");
+    const { reserved } = await readFunds(account.address);
     const payment = await chain.preparePayment(
       await chain.midgardProvider(),
       account,
-      {
-        to: recipient.address,
-        lovelace,
-        everything,
-        reserved: funds.data?.reserved ?? new Set(),
-      },
+      { to: recipient.address, lovelace, everything, reserved },
     );
     setReview({ payment, recipient, from: account.address });
   };

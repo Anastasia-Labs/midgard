@@ -2,9 +2,15 @@
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { Link } from "wouter";
 
-import { formatAda, formatAgo, formatTime, shorten } from "../format.js";
-import { type HeadLevel } from "../node-api.js";
-import { useNow } from "../queries.js";
+import {
+  formatAda,
+  formatAgo,
+  formatDuration,
+  formatTime,
+  shorten,
+} from "../format.js";
+import { type HeadLevel, type Timing } from "../node-api.js";
+import { useNow, useTiming } from "../queries.js";
 import { describeError } from "../user-error.js";
 import { Icon } from "./icons.js";
 
@@ -99,6 +105,16 @@ export const TimeAgo = ({ time }: { readonly time: number }) => (
   </time>
 );
 
+/** One of the deployment's waits, once the node has said how long it is. */
+export const Wait = ({ for: name }: { readonly for: keyof Timing }) => {
+  const timing = useTiming();
+  return timing === undefined ? (
+    <span aria-label="a while">…</span>
+  ) : (
+    formatDuration(timing[name])
+  );
+};
+
 export const LEVELS: Readonly<
   Record<HeadLevel, { readonly name: string; readonly meaning: string }>
 > = {
@@ -180,15 +196,12 @@ export const PageTitle = ({
   readonly title: string;
   readonly children?: ReactNode;
 }) => {
-  const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     document.title = `${title} · Midgard`;
   }, [title]);
   return (
     <header className="page-title">
-      <h1 ref={heading} tabIndex={-1}>
-        {title}
-      </h1>
+      <h1>{title}</h1>
       {children}
     </header>
   );

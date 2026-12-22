@@ -12,6 +12,7 @@ import type { FactStore, SqlRow } from "@al-ft/midgard-l1-follower";
 import {
   BRIDGED_POLICIES_TABLE,
   eventKeyOfId,
+  type EventKind,
   EVENTS_TABLE,
   RETIREMENTS_TABLE,
 } from "@al-ft/midgard-l1-follower/events";
@@ -22,25 +23,28 @@ import { Data, type Network } from "@lucid-evolution/lucid";
 
 import { decodeWithdrawalValidityFields } from "./event-proofs.js";
 import type { MgNodeProjectionReader } from "./reader.js";
-import { toBuffer } from "./types.js";
+import { type EventsPage, type OwnedEvent, toBuffer } from "./types.js";
 
-export type FollowerDepositRecord = Readonly<{
-  eventIdHex: string;
-  eventInfoHex: string;
+/** What L1 says of an event. */
+export type FollowedEvent = Readonly<{
   inclusionTimeMs: number;
   cardanoTxHashHex: string;
-  ledgerTxIdHex: string;
-  ledgerOutputHex: string;
-  ledgerAddress: string;
   retiredReason: "absorbed" | "settled" | "refunded" | null;
 }>;
 
-export type FollowerWithdrawalRecord = Readonly<{
-  eventIdHex: string;
-  inclusionTimeMs: number;
-  cardanoTxHashHex: string;
-  retiredReason: "settled" | "refunded" | null;
-}>;
+export type PendingEvent = OwnedEvent & FollowedEvent;
+
+export type FollowerDepositRecord = FollowedEvent &
+  Readonly<{
+    eventIdHex: string;
+    eventInfoHex: string;
+    ledgerTxIdHex: string;
+    ledgerOutputHex: string;
+    ledgerAddress: string;
+  }>;
+
+export type FollowerWithdrawalRecord = FollowedEvent &
+  Readonly<{ eventIdHex: string }>;
 
 export type EventLookupQuery = Readonly<{
   eventId?: Buffer;
@@ -82,6 +86,16 @@ export type L1EventsReader = Readonly<{
   lookupWithdrawal(
     query: WithdrawalLookupQuery,
   ): Promise<WithdrawalLookupResult>;
+  /** One owner's events due after `afterMs`, latest first. */
+  pendingEventsOf(
+    kind: EventKind,
+    page: EventsPage & Readonly<{ afterMs: number }>,
+  ): Promise<readonly PendingEvent[]>;
+  /** What L1 says of these events, by event id (hex); an event long retired is absent. */
+  followedEvents(
+    kind: EventKind,
+    eventIds: readonly Buffer[],
+  ): Promise<ReadonlyMap<string, FollowedEvent>>;
   /** Maps derived L2 bridged policy IDs (56-char lowercase hex) back to their L1 policy IDs. */
   bridgedPolicies(
     l2PolicyIds: readonly string[],
@@ -108,6 +122,33 @@ const optionalFieldCbor = (cbor: string): Buffer | null => {
   return Buffer.from(value, "hex");
 };
 
+const RETIRED_REASONS = ["absorbed", "settled", "refunded"] as const;
+
+const followedEvent = (row: SqlRow): FollowedEvent => ({
+  inclusionTimeMs: Number(row.inclusion_time as string | number | bigint),
+  cardanoTxHashHex: toBuffer(row.admission_tx_hash).toString("hex"),
+  retiredReason:
+    RETIRED_REASONS.find((reason) => reason === row.reason) ?? null,
+});
+
+const pendingContent = (
+  kind: EventKind,
+  row: SqlRow,
+  network: Network,
+): Buffer | null => {
+  try {
+    return Buffer.from(
+      kind === "deposit"
+        ? decodeDepositRow(row, network).ledgerOutputHex
+        : normalised(toBuffer(row.payload_cbor).toString("hex"), [0, 1]),
+      "hex",
+    );
+  } catch {
+    // Anyone can post an event that names this owner and cannot be read.
+    return null;
+  }
+};
+
 const decodeDepositRow = (
   row: Record<string, unknown>,
   network: Network,
@@ -116,10 +157,6 @@ const decodeDepositRow = (
   const eventIdHex = eventIdBuf.toString("hex");
   const payloadCbor = toBuffer(row.payload_cbor).toString("hex");
   const originalAssetsCbor = toBuffer(row.original_assets_cbor).toString("hex");
-  const cardanoTxHashHex = toBuffer(row.admission_tx_hash).toString("hex");
-  const inclusionTimeMs = Number(
-    row.inclusion_time as string | number | bigint,
-  );
   const infoCbor = normalised(payloadCbor, [0, 1]);
   const [addressCbor, networkIdCbor, datumCbor] = [0, 1, 2].map((field) =>
     plutusConstrFieldCbor(infoCbor, [field]),
@@ -143,23 +180,15 @@ const decodeDepositRow = (
     throw new Error("canonical deposit projection did not produce an insert");
   }
   const output = Buffer.from(operation.outputCbor);
-  const retiredReason =
-    row.reason === "absorbed" ||
-    row.reason === "settled" ||
-    row.reason === "refunded"
-      ? row.reason
-      : null;
   return {
     eventIdHex,
     eventInfoHex: infoCbor,
-    inclusionTimeMs,
-    cardanoTxHashHex,
+    ...followedEvent(row),
     ledgerTxIdHex: computeHash32(eventIdBuf).toString("hex"),
     ledgerOutputHex: output.toString("hex"),
     ledgerAddress: encodeMidgardAddressText(
       decodeMidgardTxOutput(output).address,
     ),
-    retiredReason,
   };
 };
 
@@ -355,16 +384,60 @@ export const createFollowerL1EventsReader = (
         kind: "found",
         withdrawal: {
           eventIdHex: toBuffer(row.event_id).toString("hex"),
-          inclusionTimeMs: Number(
-            row.inclusion_time as string | number | bigint,
-          ),
-          cardanoTxHashHex: toBuffer(row.admission_tx_hash).toString("hex"),
-          retiredReason:
-            row.reason === "settled" || row.reason === "refunded"
-              ? row.reason
-              : null,
+          ...followedEvent(row),
         },
       };
+    },
+
+    pendingEventsOf: async (kind, { owner, afterMs, before, limit }) => {
+      const rows = await store.transaction("read", (tx) =>
+        tx.query(
+          `SELECT e.event_id, e.inclusion_time, e.payload_cbor, e.original_assets_cbor, e.admission_tx_hash, r.reason
+            FROM ${EVENTS_TABLE} e
+            LEFT JOIN ${RETIREMENTS_TABLE} r
+              ON r.kind = e.kind AND r.event_key = e.event_key
+            WHERE e.kind = ? AND e.owner = ? AND e.inclusion_time > ?
+              AND (e.inclusion_time, e.event_id) < (?, ?)
+            ORDER BY e.inclusion_time DESC, e.event_id DESC LIMIT ?`,
+          [
+            kind,
+            owner,
+            afterMs,
+            before?.timeMs ?? Number.MAX_SAFE_INTEGER,
+            before?.eventId ?? Buffer.alloc(0),
+            limit + 1,
+          ],
+        ),
+      );
+      return rows.map((row) => {
+        const followed = followedEvent(row);
+        return {
+          ...followed,
+          timeMs: followed.inclusionTimeMs,
+          eventId: toBuffer(row.event_id),
+          content: pendingContent(kind, row, network),
+        };
+      });
+    },
+
+    followedEvents: async (kind, eventIds) => {
+      if (eventIds.length === 0) return new Map();
+      const rows = await store.transaction("read", (tx) =>
+        tx.query(
+          `SELECT e.event_id, e.inclusion_time, e.admission_tx_hash, r.reason
+            FROM ${EVENTS_TABLE} e
+            LEFT JOIN ${RETIREMENTS_TABLE} r
+              ON r.kind = e.kind AND r.event_key = e.event_key
+            WHERE e.kind = ? AND e.event_key IN (${eventIds.map(() => "?").join(", ")})`,
+          [kind, ...eventIds.map((eventId) => eventKeyOfId(eventId))],
+        ),
+      );
+      return new Map(
+        rows.map((row) => [
+          toBuffer(row.event_id).toString("hex"),
+          followedEvent(row),
+        ]),
+      );
     },
 
     bridgedPolicies: async (
@@ -403,5 +476,7 @@ export const emptyL1EventsReader: L1EventsReader = Object.freeze({
     kind: "not_found",
     message: "Withdrawal not found",
   }),
+  pendingEventsOf: async () => [],
+  followedEvents: async () => new Map(),
   bridgedPolicies: async (): Promise<Readonly<Record<string, string>>> => ({}),
 });

@@ -1,5 +1,4 @@
-import { useInfiniteQuery } from "@tanstack/react-query";
-
+import { More } from "../components/more.js";
 import { describeContents } from "../components/strata.js";
 import {
   Code,
@@ -11,64 +10,14 @@ import {
   Skeleton,
   TimeAgo,
 } from "../components/ui.js";
-import { config } from "../config.js";
 import { formatTime } from "../format.js";
 import { type BlockSummary } from "../node-api.js";
-import { nodeApi, useBlock } from "../queries.js";
-
-const Transactions = ({ headerHash }: { readonly headerHash: string }) => {
-  const query = useInfiniteQuery({
-    queryKey: ["block-transactions", headerHash],
-    queryFn: ({ pageParam }) =>
-      nodeApi.blockTransactions(headerHash, pageParam),
-    initialPageParam: undefined as string | undefined,
-    getNextPageParam: (page) => page?.nextCursor ?? undefined,
-  });
-  const hashes = query.data?.pages.flatMap((page) => page?.hashes ?? []);
-  if (hashes === undefined)
-    return query.error === null ? (
-      <Skeleton />
-    ) : (
-      <LoadError error={query.error} retry={query.refetch} />
-    );
-  if (hashes.length === 0)
-    return (
-      <Empty title="No Midgard transactions in this block">
-        <p>
-          It holds deposits or withdrawals only, or its details are archived.
-        </p>
-      </Empty>
-    );
-  return (
-    <>
-      <ul className="rows">
-        {hashes.map((txHash) => (
-          <li key={txHash}>
-            <Code
-              text={txHash}
-              label="Transaction"
-              href={`/tx/${txHash}`}
-              full
-            />
-          </li>
-        ))}
-      </ul>
-      {query.hasNextPage ? (
-        <button
-          type="button"
-          className="button-quiet"
-          disabled={query.isFetchingNextPage}
-          onClick={() => void query.fetchNextPage()}
-        >
-          More transactions
-        </button>
-      ) : null}
-    </>
-  );
-};
+import { finalAt } from "../progress.js";
+import { nodeApi, usePages, useTiming } from "../queries.js";
 
 const BlockFacts = ({ block }: { readonly block: BlockSummary }) => {
-  const end = Date.parse(block.blockEndTime);
+  const time = Date.parse(block.blockTime);
+  const final = finalAt(block.blockTime, useTiming());
   return (
     <dl className="facts">
       <div>
@@ -81,17 +30,19 @@ const BlockFacts = ({ block }: { readonly block: BlockSummary }) => {
       <div>
         <dt>Time</dt>
         <dd>
-          {formatTime(end)} (<TimeAgo time={end} />)
+          {formatTime(time)} (<TimeAgo time={time} />)
         </dd>
       </div>
       <div>
         <dt>Holds</dt>
         <dd>{describeContents(block)}</dd>
       </div>
-      {block.headLevel === "merged" || block.headLevel === "final" ? null : (
+      {final === undefined ||
+      block.headLevel === "merged" ||
+      block.headLevel === "final" ? null : (
         <div>
           <dt>Final from</dt>
-          <dd>About {formatTime(end + config.timing.blockMaturityMs)}</dd>
+          <dd>About {formatTime(final)}</dd>
         </div>
       )}
     </dl>
@@ -99,33 +50,63 @@ const BlockFacts = ({ block }: { readonly block: BlockSummary }) => {
 };
 
 export const BlockPage = ({ headerHash }: { readonly headerHash: string }) => {
-  const { data: block, error, refetch } = useBlock(headerHash);
+  const pages = usePages(
+    ["block", headerHash],
+    async (cursor) => {
+      const block = await nodeApi.block(headerHash, cursor);
+      return { block, nextCursor: block?.nextCursor ?? null };
+    },
+    30_000,
+  );
+  const block = pages.data?.pages[0]?.block;
+  const hashes = pages.data?.pages.flatMap((page) => page.block?.hashes ?? []);
   return (
     <>
       <PageTitle title="Block">
         <Code text={headerHash} label="Block hash" full copy />
       </PageTitle>
       <section className="panel">
-        {block === undefined ? (
-          error === null ? (
-            <Skeleton lines={5} />
-          ) : (
-            <LoadError error={error} retry={refetch} />
-          )
-        ) : block === null ? (
-          <Empty title="This block is not in the recent list">
-            <p>Check the hash, or wait a moment if the block is brand new.</p>
-          </Empty>
-        ) : (
+        {block !== undefined ? (
           <BlockFacts block={block} />
+        ) : pages.data !== undefined ? (
+          <Empty title="Midgard has no block with this hash">
+            <p>
+              Check the hash. A block that was removed before it became final is
+              not listed either.
+            </p>
+          </Empty>
+        ) : pages.error === null ? (
+          <Skeleton lines={5} />
+        ) : (
+          <LoadError error={pages.error} retry={pages.refetch} />
         )}
       </section>
-      <section className="panel" aria-labelledby="block-transactions">
-        <div className="panel-head">
-          <h2 id="block-transactions">Transactions</h2>
-        </div>
-        <Transactions headerHash={headerHash} />
-      </section>
+      {block === undefined || hashes === undefined ? null : (
+        <section className="panel" aria-labelledby="block-transactions">
+          <div className="panel-head">
+            <h2 id="block-transactions">Transactions</h2>
+          </div>
+          {hashes.length === 0 ? (
+            <Empty title="No transactions in this block">
+              <p>It only moves funds between Cardano and Midgard.</p>
+            </Empty>
+          ) : (
+            <ul className="rows">
+              {hashes.map((txHash) => (
+                <li key={txHash}>
+                  <Code
+                    text={txHash}
+                    label="Transaction"
+                    href={`/tx/${txHash}`}
+                    full
+                  />
+                </li>
+              ))}
+            </ul>
+          )}
+          <More pages={pages}>More transactions</More>
+        </section>
+      )}
     </>
   );
 };
