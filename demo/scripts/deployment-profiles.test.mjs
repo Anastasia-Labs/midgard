@@ -577,12 +577,19 @@ test("an installed execution dispute needs block maturity of at least 2 D_case +
 });
 test("every profile carries the pooled DA bond amounts and timing, rendered into env", () => {
   const profiles = readProfiles();
+  const mainnetDaBond = {
+    da_bond_lovelace: 100_000_000_000,
+    da_slash_penalty_lovelace: 25_000_000_000,
+    da_bond_min_top_up_lovelace: 1_000_000_000,
+    da_bond_pool_floor_lovelace: 5_000_000,
+    challenge_record_lovelace: 27_000_000,
+  };
   const expected = {
     public: {
       da_bond: {
-        da_bond_lovelace: 100_000_000_000,
-        da_slash_penalty_lovelace: 25_000_000_000,
-        da_bond_min_top_up_lovelace: 1_000_000_000,
+        da_bond_lovelace: 1_000_000_000,
+        da_slash_penalty_lovelace: 250_000_000,
+        da_bond_min_top_up_lovelace: 10_000_000,
         da_bond_pool_floor_lovelace: 5_000_000,
         challenge_record_lovelace: 27_000_000,
       },
@@ -620,7 +627,10 @@ test("every profile carries the pooled DA bond amounts and timing, rendered into
   for (const [name, profile] of Object.entries(profiles)) {
     const bounded = profile.economics.profile === "bounded-acceptance-v1";
     const want = {
-      da_bond: expected[bounded ? "testing" : "public"].da_bond,
+      da_bond:
+        name === "mainnet"
+          ? mainnetDaBond
+          : expected[bounded ? "testing" : "public"].da_bond,
       timing: emulatorOnlyProfileNames.includes(name)
         ? {
             da_challenge_window_ms: 1_800_000,

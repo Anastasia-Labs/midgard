@@ -52,9 +52,9 @@ da_transport:
   # New nodes verify a confirmed ledger snapshot and replay the live queue.
   retention_days: 15
 da_bond:
-  da_bond_lovelace: 100000000000
-  da_slash_penalty_lovelace: 25000000000
-  da_bond_min_top_up_lovelace: 1000000000
+  da_bond_lovelace: 1000000000
+  da_slash_penalty_lovelace: 250000000
+  da_bond_min_top_up_lovelace: 10000000
   da_bond_pool_floor_lovelace: 5000000
   # min-UTxO of the largest admitted ChallengeRecordV1 (64 tranche
   # descriptors at worst-case field widths, 32-byte DACH token, inline datum,
@@ -76,10 +76,10 @@ limits:
   fraud_proof_output_lovelace: 2000000
 economics:
   profile: public-preprod-launch-v1
-  requiredBondLovelace: 100000000000
-  slashingPenaltyLovelace: 25000000000
-  inactivitySlashingPenaltyLovelace: 10000000000
-  fraudProverRewardLovelace: 75000000000
+  requiredBondLovelace: 1000000000
+  slashingPenaltyLovelace: 250000000
+  inactivitySlashingPenaltyLovelace: 100000000
+  fraudProverRewardLovelace: 750000000
   proverCollateralFloorLovelace: 5000000
 # Forfeited validation-dispute bonds go to the protocol treasury:
 # an owner-quorum native script in the cardano-cli JSON

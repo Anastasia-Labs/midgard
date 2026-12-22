@@ -39,11 +39,12 @@ export const parseDeploymentManifestEconomics = (
     );
   }
   if (
+    candidate.profile !== "mainnet-launch-v1" &&
     candidate.profile !== "public-preprod-launch-v1" &&
     candidate.profile !== "bounded-acceptance-v1"
   ) {
     throw new Error(
-      "Deployment manifest economics.profile must be public-preprod-launch-v1 or bounded-acceptance-v1",
+      `Deployment manifest economics.profile must be one of ${Object.keys(DEPLOYMENT_MANIFEST_ECONOMICS_BY_PROFILE).join(", ")}`,
     );
   }
   const profile = candidate.profile;

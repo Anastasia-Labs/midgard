@@ -25,10 +25,16 @@ margin.
 
 ## 2. Accepted economics
 
-### 2.1 Public preprod launch economics
+### 2.1 Launch economics
 
-These are the values for the public preprod deployment opened once the
-system is feature-complete. They are owner-set and not provisional.
+`mainnet` uses the amounts in the table below under the schedule identifier
+`mainnet-launch-v1`. They are owner-set and not provisional.
+
+`preprod-public` uses `public-preprod-launch-v1`: a 1,000 ADA operator bond
+(owner, 2026-12-22), split in the same proportions into a 250 ADA slashing
+penalty and a 750 ADA prover reward, with a 100 ADA inactivity penalty. Test ADA
+has no value, so its bonds exercise the mechanism and are not sized to deter
+fraud.
 
 | Parameter                     | Value                                                  | Rationale                                                                                                                                       |
 | ----------------------------- | ------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -122,9 +128,11 @@ most one operator slash, and no availability-challenge timeout.
   `OperatorAlreadySlashed` and target-block-removal-without-bond pay none). A
   path that pays no reward also does not levy the same penalty again.
 
-The public-profile full/partial allocations are therefore
+The mainnet full/partial allocations are therefore
 `100_000_000_000 = 75_000_000_000 + 25_000_000_000` lovelace and
-`90_000_000_000 = 75_000_000_000 + 15_000_000_000` lovelace. The bounded
+`90_000_000_000 = 75_000_000_000 + 15_000_000_000` lovelace, and the
+`preprod-public` ones `1_000_000_000 = 750_000_000 + 250_000_000` and
+`900_000_000 = 750_000_000 + 150_000_000` lovelace. The bounded
 acceptance allocations are `900_000_000 = 400_000_000 + 500_000_000` and
 `800_000_000 = 400_000_000 + 400_000_000` lovelace.
 
@@ -189,7 +197,7 @@ validator and removal builder:
 **Implementation update (2026-09-07):** the zero-value and lower-bound
 placeholders described by earlier versions of this record have been replaced:
 
-- `onchain/aiken/env/default.ak` compiles the public profile: 25,000 ADA
+- `onchain/aiken/env/default.ak` compiles the mainnet profile: 25,000 ADA
   slash, 75,000 ADA reward, 100,000 ADA required bond, and 10,000 ADA
   inactivity slash.
 - `onchain/aiken/env/testnet.ak` compiles the bounded profile: 500 tADA slash,
@@ -223,16 +231,16 @@ bond is not part of this table: it stays a deploy-time manifest value and alone
 must exceed the reserve-coverage floor (the DA bond is no longer forced equal
 to it).
 
-| Parameter                     | Public (mainnet, preprod-public)                      | Testing (preprod-testing, local-devnet-testing) |
-| ----------------------------- | ----------------------------------------------------- | ----------------------------------------------- |
-| `da_bond_lovelace`            | 100,000 ADA — owner, 2026-10-22                       | 500 tADA                                        |
-| `da_slash_penalty_lovelace`   | 25,000 ADA (75,000 ADA reward) — owner, 2026-10-22    | 100 tADA (400 tADA reward)                      |
-| `da_bond_min_top_up_lovelace` | 1,000 ADA — owner, 2026-10-22                         | 5 tADA                                          |
-| `da_bond_pool_floor_lovelace` | 5 ADA — awaiting owner confirmation                   | 5 tADA                                          |
-| `challenge_record_lovelace`   | 27 ADA (measured, below)                              | 27 tADA (measured, below)                       |
-| `da_challenge_window_ms`      | 86,400,000 (24 h) — owner, 2026-10-15                 | 720,000 (12 min)                                |
-| `da_slash_grace_ms`           | 172,800,000 (2 d) — awaiting owner confirmation       | 300,000 (5 min)                                 |
-| `da_bond_withdraw_delay_ms`   | 778,080,000 (9 d 8 min) — awaiting owner confirmation | 2,380,000 (39 min 40 s)                         |
+| Parameter                     | `mainnet`                                             | `preprod-public`              | Testing (preprod-testing, local-devnet-testing) |
+| ----------------------------- | ----------------------------------------------------- | ----------------------------- | ----------------------------------------------- |
+| `da_bond_lovelace`            | 100,000 ADA — owner, 2026-10-22                       | 1,000 ADA — owner, 2026-12-22 | 500 tADA                                        |
+| `da_slash_penalty_lovelace`   | 25,000 ADA (75,000 ADA reward) — owner, 2026-10-22    | 250 ADA (750 ADA reward)      | 100 tADA (400 tADA reward)                      |
+| `da_bond_min_top_up_lovelace` | 1,000 ADA — owner, 2026-10-22                         | 10 ADA                        | 5 tADA                                          |
+| `da_bond_pool_floor_lovelace` | 5 ADA — awaiting owner confirmation                   | as `mainnet`                  | 5 tADA                                          |
+| `challenge_record_lovelace`   | 27 ADA (measured, below)                              | as `mainnet`                  | 27 tADA (measured, below)                       |
+| `da_challenge_window_ms`      | 86,400,000 (24 h) — owner, 2026-10-15                 | as `mainnet`                  | 720,000 (12 min)                                |
+| `da_slash_grace_ms`           | 172,800,000 (2 d) — awaiting owner confirmation       | as `mainnet`                  | 300,000 (5 min)                                 |
+| `da_bond_withdraw_delay_ms`   | 778,080,000 (9 d 8 min) — awaiting owner confirmation | as `mainnet`                  | 2,380,000 (39 min 40 s)                         |
 
 Relations, enforced by profile validation and pinned per profile by
 `onchain/aiken/lib/midgard/da-bond-profile.test.ak` (run under every profile in
@@ -322,6 +330,7 @@ thresholds above their set size, and malformed or unsorted set encodings
 reject.
 
 <!-- doc-links:historical -->
+
 The on-chain authority is
 `onchain/aiken/validators/da-params-governor.ak`; its off-chain twin is
 `demo/midgard-sdk/src/da-attestation.ts`. Focused parity and rotation coverage
@@ -383,6 +392,6 @@ Any value change that breaks this bound or a §3.3 threshold reopens this record
   all consumers are reopened; measurement cannot lower an accepted reward.
 - W31 computes complete-sweep fee, collateral, minimum-ADA, and retry
   headroom. Its operator-wallet base is exactly `100_000_000_000` lovelace for
-  public launch and `900_000_000` lovelace for bounded acceptance, plus that
+  mainnet, `1_000_000_000` for `preprod-public` and `900_000_000` lovelace for bounded acceptance, plus that
   profile-independent headroom. It may raise wallet floors but cannot alter
   bond allocation or select a different economics profile.

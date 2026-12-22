@@ -166,8 +166,9 @@ events.
 
 The routing logic and compiled economics are non-zero. The testnet profile uses
 a 900 ADA required bond, 500 ADA slash penalty, 400 ADA prover reward, and
-100 ADA inactivity penalty; the default profile uses 100,000/25,000/75,000/
-10,000 ADA respectively. Independent parameter review, exact live balance
+100 ADA inactivity penalty; `preprod-public` uses 1,000/250/750/100
+ADA and the default (`mainnet`) profile 100,000/25,000/75,000/10,000 ADA
+respectively. Independent parameter review, exact live balance
 conservation, and duplicate-claim idempotency remain release gates.
 
 Under pre-commit DA (`docs/midgard/decisions/modular-da-backend.md`), every

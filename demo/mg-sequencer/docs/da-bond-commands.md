@@ -47,14 +47,14 @@ slashing at most one DA bond from the pool.
 The amounts come from the deployment profile
 (`config/deployments/<profile>.yaml`, `da_bond` and `timing`):
 
-| Profile field                      | `preprod-testing`, `local-devnet-testing` | `preprod-public`, `mainnet` |
-| ---------------------------------- | ----------------------------------------- | --------------------------- |
-| `da_bond_lovelace`                 | 500 ADA                                   | 100,000 ADA                 |
-| `da_slash_penalty_lovelace`        | 100 ADA                                   | 25,000 ADA                  |
-| `da_bond_min_top_up_lovelace`      | 5 ADA                                     | 1,000 ADA                   |
-| `da_bond_pool_floor_lovelace`      | 5 ADA                                     | 5 ADA                       |
-| `timing.da_bond_withdraw_delay_ms` | 2,340,000 (39 min)                        | 778,080,000 (9 d 8 min)     |
-| `timing.max_validity_range_ms`     | 480,000 (8 min)                           | 480,000 (8 min)             |
+| Profile field                      | `preprod-testing`, `local-devnet-testing` | `preprod-public`        | `mainnet`               |
+| ---------------------------------- | ----------------------------------------- | ----------------------- | ----------------------- |
+| `da_bond_lovelace`                 | 500 ADA                                   | 1,000 ADA               | 100,000 ADA             |
+| `da_slash_penalty_lovelace`        | 100 ADA                                   | 250 ADA                 | 25,000 ADA              |
+| `da_bond_min_top_up_lovelace`      | 5 ADA                                     | 10 ADA                  | 1,000 ADA               |
+| `da_bond_pool_floor_lovelace`      | 5 ADA                                     | 5 ADA                   | 5 ADA                   |
+| `timing.da_bond_withdraw_delay_ms` | 2,340,000 (39 min)                        | 778,080,000 (9 d 8 min) | 778,080,000 (9 d 8 min) |
+| `timing.max_validity_range_ms`     | 480,000 (8 min)                           | 480,000 (8 min)         | 480,000 (8 min)         |
 
 ## Funding at deployment
 

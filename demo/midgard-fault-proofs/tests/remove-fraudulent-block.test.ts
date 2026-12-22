@@ -129,10 +129,10 @@ describe("registered-operator scheduler rewind witness", () => {
 
 const publicEconomics = {
   profile: "public-preprod-launch-v1",
-  requiredBondLovelace: 100_000_000_000n,
-  slashingPenaltyLovelace: 25_000_000_000n,
-  inactivitySlashingPenaltyLovelace: 10_000_000_000n,
-  fraudProverRewardLovelace: 75_000_000_000n,
+  requiredBondLovelace: 1_000_000_000n,
+  slashingPenaltyLovelace: 250_000_000n,
+  inactivitySlashingPenaltyLovelace: 100_000_000n,
+  fraudProverRewardLovelace: 750_000_000n,
   proverCollateralFloorLovelace: 5_000_000n,
 } as const;
 const boundedEconomics = {
@@ -158,20 +158,18 @@ describe("exact fraud-slash economics", () => {
   });
 
   it("binds the public and testnet full and inactivity-slashed bonds", () => {
-    expect(
-      resolveFraudSlashEconomics(publicEconomics, 100_000_000_000n),
-    ).toEqual({
-      requiredBondLovelace: 100_000_000_000n,
-      fraudProverRewardLovelace: 75_000_000_000n,
-      exactFeeLovelace: 25_000_000_000n,
-      excessLovelace: 0n,
-    });
-    expect(
-      resolveFraudSlashEconomics(publicEconomics, 90_000_000_000n),
-    ).toEqual({
-      requiredBondLovelace: 100_000_000_000n,
-      fraudProverRewardLovelace: 75_000_000_000n,
-      exactFeeLovelace: 15_000_000_000n,
+    expect(resolveFraudSlashEconomics(publicEconomics, 1_000_000_000n)).toEqual(
+      {
+        requiredBondLovelace: 1_000_000_000n,
+        fraudProverRewardLovelace: 750_000_000n,
+        exactFeeLovelace: 250_000_000n,
+        excessLovelace: 0n,
+      },
+    );
+    expect(resolveFraudSlashEconomics(publicEconomics, 900_000_000n)).toEqual({
+      requiredBondLovelace: 1_000_000_000n,
+      fraudProverRewardLovelace: 750_000_000n,
+      exactFeeLovelace: 150_000_000n,
       excessLovelace: 0n,
     });
     expect(resolveFraudSlashEconomics(boundedEconomics, 900_000_000n)).toEqual({

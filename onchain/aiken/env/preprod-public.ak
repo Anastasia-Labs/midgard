@@ -64,11 +64,11 @@ pub const da_slash_grace_ms_v1: Int = 172_800_000
 
 pub const da_bond_withdraw_delay_ms_v1: Int = 778_080_000
 
-pub const da_bond_lovelace_v1: Int = 100_000_000_000
+pub const da_bond_lovelace_v1: Int = 1_000_000_000
 
-pub const da_slash_penalty_lovelace_v1: Int = 25_000_000_000
+pub const da_slash_penalty_lovelace_v1: Int = 250_000_000
 
-pub const da_bond_min_top_up_lovelace_v1: Int = 1_000_000_000
+pub const da_bond_min_top_up_lovelace_v1: Int = 10_000_000
 
 pub const da_bond_pool_floor_lovelace_v1: Int = 5_000_000
 
@@ -84,13 +84,13 @@ pub const max_dispute_move_fee_lovelace: Int = 1_200_000
 
 pub const fraud_proof_output_lovelace: Int = 2_000_000
 
-pub const required_bond: Int = 100_000_000_000
+pub const required_bond: Int = 1_000_000_000
 
-pub const slashing_penalty: Int = 25_000_000_000
+pub const slashing_penalty: Int = 250_000_000
 
-pub const inactivity_slashing_penalty: Int = 10_000_000_000
+pub const inactivity_slashing_penalty: Int = 100_000_000
 
-pub const fraud_prover_reward: Int = 75_000_000_000
+pub const fraud_prover_reward: Int = 750_000_000
 
 pub const prover_collateral_floor: Int = 5_000_000
 

@@ -25,7 +25,10 @@ export const STATE_QUEUE_REMOVAL_VALIDITY_WINDOW_MS = 300_000n;
 export const STATE_QUEUE_REMOVAL_VALIDITY_BACKDATE_MS = 120_000n;
 
 export type FraudSlashEconomicsPolicy = Readonly<{
-  profile: "public-preprod-launch-v1" | "bounded-acceptance-v1";
+  profile:
+    | "mainnet-launch-v1"
+    | "public-preprod-launch-v1"
+    | "bounded-acceptance-v1";
   requiredBondLovelace: bigint;
   slashingPenaltyLovelace: bigint;
   inactivitySlashingPenaltyLovelace: bigint;

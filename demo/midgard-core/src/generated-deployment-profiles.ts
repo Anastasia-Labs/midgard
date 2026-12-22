@@ -43,7 +43,7 @@ export const DEPLOYMENT_PROFILES = {
       fraud_proof_output_lovelace: 2000000,
     },
     economics: {
-      profile: "public-preprod-launch-v1",
+      profile: "mainnet-launch-v1",
       requiredBondLovelace: 100000000000,
       slashingPenaltyLovelace: 25000000000,
       inactivitySlashingPenaltyLovelace: 10000000000,
@@ -117,9 +117,9 @@ export const DEPLOYMENT_PROFILES = {
       retention_days: 15,
     },
     da_bond: {
-      da_bond_lovelace: 100000000000,
-      da_slash_penalty_lovelace: 25000000000,
-      da_bond_min_top_up_lovelace: 1000000000,
+      da_bond_lovelace: 1000000000,
+      da_slash_penalty_lovelace: 250000000,
+      da_bond_min_top_up_lovelace: 10000000,
       da_bond_pool_floor_lovelace: 5000000,
       challenge_record_lovelace: 27000000,
     },
@@ -132,10 +132,10 @@ export const DEPLOYMENT_PROFILES = {
     },
     economics: {
       profile: "public-preprod-launch-v1",
-      requiredBondLovelace: 100000000000,
-      slashingPenaltyLovelace: 25000000000,
-      inactivitySlashingPenaltyLovelace: 10000000000,
-      fraudProverRewardLovelace: 75000000000,
+      requiredBondLovelace: 1000000000,
+      slashingPenaltyLovelace: 250000000,
+      inactivitySlashingPenaltyLovelace: 100000000,
+      fraudProverRewardLovelace: 750000000,
       proverCollateralFloorLovelace: 5000000,
     },
     protocol_treasury_native_script: {
@@ -621,9 +621,9 @@ export const DEPLOYMENT_PROFILES = {
 } as const;
 
 export const DEPLOYMENT_PROFILE_DIGESTS = {
-  mainnet: "ba97d48d415a2c092003a9a8954458197c0568a52be1bb7ef69ecc23a6287c90",
+  mainnet: "035a3b4854a4f0ed177342ba3f09d3d5ed59663eb6f0d15148faf9b5930967cd",
   "preprod-public":
-    "0ce496e44625cfb21caed3a5ba3498c8257ed5981e1954747854cc45c0e8515e",
+    "6e88b99ecbb8ee1d0cea337572df41e1f04008a6cd96e1ef384d61abba68baba",
   "preprod-rehearsal":
     "929bf29fd41dd329ee002cff39c4b61280643339612f7c1b7e6a95cab65a4537",
   "preprod-testing":
@@ -639,12 +639,20 @@ export const DEPLOYMENT_PROFILE_DIGESTS = {
 } as const;
 
 export const DEPLOYMENT_MANIFEST_ECONOMICS_BY_PROFILE = {
-  "public-preprod-launch-v1": {
-    profile: "public-preprod-launch-v1",
+  "mainnet-launch-v1": {
+    profile: "mainnet-launch-v1",
     requiredBondLovelace: 100000000000,
     slashingPenaltyLovelace: 25000000000,
     inactivitySlashingPenaltyLovelace: 10000000000,
     fraudProverRewardLovelace: 75000000000,
+    proverCollateralFloorLovelace: 5000000,
+  },
+  "public-preprod-launch-v1": {
+    profile: "public-preprod-launch-v1",
+    requiredBondLovelace: 1000000000,
+    slashingPenaltyLovelace: 250000000,
+    inactivitySlashingPenaltyLovelace: 100000000,
+    fraudProverRewardLovelace: 750000000,
     proverCollateralFloorLovelace: 5000000,
   },
   "bounded-acceptance-v1": {

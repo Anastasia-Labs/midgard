@@ -245,7 +245,9 @@ export const validateProfile = (profile, name) => {
   );
   const expectedEconomics = boundedEconomicsProfileNames.includes(name)
     ? "bounded-acceptance-v1"
-    : "public-preprod-launch-v1";
+    : name === "mainnet"
+      ? "mainnet-launch-v1"
+      : "public-preprod-launch-v1";
   if (profile.economics.profile !== expectedEconomics)
     throw new Error(`economics.profile must equal ${expectedEconomics}`);
   validateAllowLists(profile.allow_lists, name);
