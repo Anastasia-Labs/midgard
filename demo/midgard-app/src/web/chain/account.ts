@@ -3,15 +3,10 @@
  * Midgard transaction, so the key is derived from the wallet's signature over
  * one fixed message: the same wallet always opens the same account.
  */
-import {
-  CML,
-  credentialToAddress,
-  toHex,
-  verifyData,
-} from "@lucid-evolution/lucid";
+import { CML, credentialToAddress, verifyData } from "@lucid-evolution/lucid";
 
 import { type AppConfig } from "../../shared/api.js";
-import { accountMessage } from "../account-message.js";
+import { accountMessagePayload } from "../account-message.js";
 import { UserError } from "../user-error.js";
 
 /** What CIP-30 `signData` returns. */
@@ -52,12 +47,18 @@ export const accountFromSignature = async (
   signerAddress: string,
   signed: DataSignature,
 ): Promise<Account> => {
-  const payload = toHex(new TextEncoder().encode(accountMessage(config)));
   // A reward address is one header byte and the stake key's hash.
   const signerKeyHash = signerAddress.slice(2);
   let secret: Uint8Array<ArrayBuffer> | undefined;
   try {
-    if (verifyData(signerAddress, signerKeyHash, payload, signed))
+    if (
+      verifyData(
+        signerAddress,
+        signerKeyHash,
+        accountMessagePayload(config),
+        signed,
+      )
+    )
       secret = signatureBytes(signed.signature);
   } catch {
     // An unreadable signature gets the same answer as a wrong one.
@@ -91,12 +92,22 @@ const signatureBytes = (coseSign1: string): Uint8Array<ArrayBuffer> => {
   return bytes.slice(-64);
 };
 
-export const accountFromBackup = (text: string): Account => {
+/** `known` is the account this wallet already has here; null when it has none. */
+export const accountFromBackup = (
+  text: string,
+  known: string | null,
+): Account => {
+  let account: Account;
   try {
-    return accountOfKey(CML.PrivateKey.from_bech32(text.trim()));
+    account = accountOfKey(CML.PrivateKey.from_bech32(text.trim()));
   } catch {
     throw new UserError(
       "That is not a Midgard backup key. It starts with ed25519_sk1.",
     );
   }
+  if (known !== null && account.address !== known)
+    throw new UserError(
+      "That key opens another Midgard account. To switch to it, forget this account here first.",
+    );
+  return account;
 };

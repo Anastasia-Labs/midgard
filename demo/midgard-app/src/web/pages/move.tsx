@@ -39,18 +39,11 @@ const Move = ({
 }) => {
   const now = useNow();
   const { inclusionTime, headerHash } = move.status;
-  const time = inclusionTime === null ? now : Date.parse(inclusionTime);
-  const event = {
-    at: time,
-    lovelace: "0",
-    eventId: move.status.eventId,
-    l1TxHash: cardanoTxHash,
-    inclusionTime: time,
-  };
   const { headline, stages } = progressOf(
-    move.kind === "deposit"
-      ? { ...event, kind: "deposit" }
-      : { ...event, kind: "withdrawal", coin: "" },
+    {
+      kind: move.kind,
+      inclusionTime: inclusionTime === null ? now : Date.parse(inclusionTime),
+    },
     move,
     now,
     useTiming(),

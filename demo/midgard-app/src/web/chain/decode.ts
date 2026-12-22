@@ -101,21 +101,31 @@ export const cardanoAddress = (hex: string): string =>
 export const cardanoBalance = (valueCbor: string): bigint =>
   CML.Value.from_cbor_hex(valueCbor).coin();
 
-/** A wallet's coins, largest first: a big wallet cannot send them all. */
+/**
+ * The wallet's coins with the most ada, as many as fit in one request. A coin
+ * full of tokens can be thousands of characters long, so both limits matter.
+ */
 export const largestCoins = (
   utxos: readonly string[],
-  limit: number,
-): readonly string[] =>
-  utxos.length <= limit
-    ? utxos
-    : utxos
-        .map((cbor) => ({
-          cbor,
-          lovelace: CML.TransactionUnspentOutput.from_cbor_hex(cbor)
-            .output()
-            .amount()
-            .coin(),
-        }))
-        .sort((left, right) => (left.lovelace < right.lovelace ? 1 : -1))
-        .slice(0, limit)
-        .map(({ cbor }) => cbor);
+  maxCount: number,
+  maxLength: number,
+): readonly string[] => {
+  const chosen: string[] = [];
+  let length = 0;
+  const byAda = utxos
+    .map((cbor) => ({
+      cbor,
+      lovelace: CML.TransactionUnspentOutput.from_cbor_hex(cbor)
+        .output()
+        .amount()
+        .coin(),
+    }))
+    .sort((left, right) => (left.lovelace < right.lovelace ? 1 : -1));
+  for (const { cbor } of byAda) {
+    if (chosen.length === maxCount) break;
+    if (length + cbor.length > maxLength) continue;
+    chosen.push(cbor);
+    length += cbor.length;
+  }
+  return chosen;
+};

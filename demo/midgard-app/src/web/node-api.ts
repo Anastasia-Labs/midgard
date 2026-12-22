@@ -80,7 +80,6 @@ export type ListedWithdrawal = ListedMove & {
   readonly assets: Readonly<Record<string, string>>;
   /** The Midgard coin it moves, as `txHash#index`. */
   readonly l2OutRef: string;
-  readonly l1Address: string | null;
 };
 
 /** The deployment's own waits. */
@@ -119,8 +118,6 @@ type Answer = { readonly status: number; readonly body: unknown };
 const TIMEOUT_MS = 15_000;
 const UNREACHABLE =
   "Midgard could not be reached. Check your connection; we will keep trying.";
-
-export type NodeApi = ReturnType<typeof createNodeApi>;
 
 export const createNodeApi = (nodeUrl: string) => {
   const request = async (
@@ -179,14 +176,18 @@ export const createNodeApi = (nodeUrl: string) => {
 
   return {
     readiness: async (): Promise<Readiness> => {
-      const { status, body } = await request("/readyz");
-      const { reasons, softHead } = body as {
+      const {
+        status,
+        reasons = [],
+        softHead,
+      } = await read<{
+        readonly status: "ready" | "not_ready";
         readonly reasons?: readonly string[];
         readonly softHead?: { readonly headAgeMs: number | null };
-      };
+      }>("/sync-status");
       return {
-        ready: status === 200,
-        reasons: reasons ?? [],
+        ready: status === "ready",
+        reasons,
         producerSilentMs: softHead?.headAgeMs,
       };
     },

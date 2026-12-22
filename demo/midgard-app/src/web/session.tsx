@@ -14,7 +14,7 @@ import {
 } from "react";
 
 import { MAX_WALLET_COINS, type WalletCoins } from "../shared/api.js";
-import { accountMessage } from "./account-message.js";
+import { accountMessagePayload } from "./account-message.js";
 import {
   askWallet,
   type CardanoWallet,
@@ -26,6 +26,9 @@ import { config } from "./config.js";
 import { loadChain } from "./load-chain.js";
 import { deviceStore, tabStore } from "./storage.js";
 import { UserError } from "./user-error.js";
+
+/** The server takes requests of 512 KB; the rest of one needs far less than 64. */
+const MAX_COINS_LENGTH = 448 * 1024;
 
 const WALLET = "wallet";
 const ACCOUNTS = "accounts";
@@ -71,12 +74,8 @@ const readAccounts = (): AccountBook =>
 
 const signIn = async (wallet: ConnectedWallet): Promise<Account> => {
   const chain = await loadChain();
-  const payload = Array.from(
-    new TextEncoder().encode(accountMessage(config)),
-    (byte) => byte.toString(16).padStart(2, "0"),
-  ).join("");
   const signed = await askWallet(wallet.name, () =>
-    wallet.api.signData(wallet.stakeAddress, payload),
+    wallet.api.signData(wallet.stakeAddress, accountMessagePayload(config)),
   );
   return chain.accountFromSignature(config, wallet.stakeAddress, signed);
 };
@@ -113,7 +112,7 @@ export const readWalletCoins = async (
     );
   return {
     changeAddress: wallet.address,
-    utxos: chain.largestCoins(utxos ?? [], MAX_WALLET_COINS),
+    utxos: chain.largestCoins(utxos ?? [], MAX_WALLET_COINS, MAX_COINS_LENGTH),
   };
 };
 
@@ -219,7 +218,10 @@ export const SessionProvider = ({
         return open(next, keepOpen);
       },
       unlockWithBackup: async (backup, keepOpen) =>
-        open((await loadChain()).accountFromBackup(backup), keepOpen),
+        open(
+          (await loadChain()).accountFromBackup(backup, accountAddress),
+          keepOpen,
+        ),
       lock,
       forgetAccount: () => {
         lock();

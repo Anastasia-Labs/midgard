@@ -24,6 +24,7 @@ export type Funds = {
   readonly total: bigint;
   /** On its way to Cardano: still counted, no longer to be spent. */
   readonly leaving: bigint;
+  /** The rest, without what lies in coins that also hold tokens. */
   readonly spendable: bigint;
   readonly coins: readonly Coin[];
   /** Coins on their way to Cardano, as `txHash#index`. */
@@ -121,14 +122,16 @@ export const useFunds = (address: string | null) => {
     );
     let total = 0n;
     let leaving = 0n;
+    let spendable = 0n;
     for (const coin of query.data) {
       total += coin.lovelace;
       if (reserved.has(coinId(coin))) leaving += coin.lovelace;
+      else if (coin.plain) spendable += coin.lovelace;
     }
     return {
       total,
       leaving,
-      spendable: total - leaving,
+      spendable,
       coins: query.data,
       reserved,
     };

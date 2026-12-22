@@ -1,7 +1,19 @@
 /** How far a transfer got, told in stages that each really happened. */
-import { type Activity, type Observation } from "./activity.js";
+import { type Observation } from "./activity.js";
 import { formatDuration, formatTime } from "./format.js";
 import { type HeadLevel, type Timing } from "./node-api.js";
+
+type Payment = {
+  readonly kind: "send" | "receipt" | "prepared-withdrawal";
+  readonly at: number;
+};
+type Move = {
+  readonly kind: "deposit" | "withdrawal";
+  readonly inclusionTime: number;
+  readonly expiresAt?: number;
+};
+/** What telling an item's progress takes, whoever knows of it. */
+type Tracked = (Payment | Move) & { readonly failed?: string };
 
 export type Stage = {
   readonly name: string;
@@ -56,7 +68,7 @@ const failedAt = (names: readonly string[], failure: string): Progress => ({
 });
 
 const sendProgress = (
-  item: Extract<Activity, { kind: "send" | "receipt" | "prepared-withdrawal" }>,
+  item: Payment,
   observation: Observation | undefined,
   now: number,
   timing: Timing | undefined,
@@ -108,13 +120,11 @@ const sendProgress = (
     : { headline: "Sending", stages: stagesAt(names, 0) };
 };
 
-const neverArrived = (
-  { expiresAt }: { readonly expiresAt?: number },
-  now: number,
-): boolean => expiresAt !== undefined && now > expiresAt + ARRIVAL_GRACE_MS;
+const neverArrived = ({ expiresAt }: Move, now: number): boolean =>
+  expiresAt !== undefined && now > expiresAt + ARRIVAL_GRACE_MS;
 
 const depositProgress = (
-  item: Extract<Activity, { kind: "deposit" }>,
+  item: Move,
   observation: Observation | undefined,
   now: number,
 ): Progress => {
@@ -155,7 +165,7 @@ const depositProgress = (
 };
 
 const withdrawalProgress = (
-  item: Extract<Activity, { kind: "withdrawal" }>,
+  item: Move,
   observation: Observation | undefined,
   now: number,
   timing: Timing | undefined,
@@ -218,7 +228,7 @@ const withdrawalProgress = (
 };
 
 export const progressOf = (
-  item: Activity,
+  item: Tracked,
   observation: Observation | undefined,
   now: number,
   timing: Timing | undefined,

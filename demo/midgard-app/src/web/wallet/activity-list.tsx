@@ -181,6 +181,16 @@ const AskedRow = ({
 
 const FIRST = 8;
 
+/** Only a row that is on screen asks how far it got. */
+const isUnsettled = (entry: Entry): boolean =>
+  !("observation" in entry) && entry.item.failed === undefined;
+
+/** Everything unsettled, then the newest of the rest, eight in all. */
+const firstOf = (items: readonly Entry[]): readonly Entry[] => {
+  let room = FIRST - items.filter(isUnsettled).length;
+  return items.filter((entry) => isUnsettled(entry) || room-- > 0);
+};
+
 export const ActivityList = ({
   address,
 }: {
@@ -188,6 +198,7 @@ export const ActivityList = ({
 }) => {
   const { items, loaded, error, refetch } = useActivity(address);
   const [all, setAll] = useState(false);
+  const shown = all ? items : firstOf(items);
   return (
     <section className="panel" aria-labelledby="activity-title">
       <div className="panel-head">
@@ -210,7 +221,7 @@ export const ActivityList = ({
       ) : (
         <>
           <ul className="activity">
-            {(all ? items : items.slice(0, FIRST)).map((entry) =>
+            {shown.map((entry) =>
               "observation" in entry ? (
                 <ListedRow
                   key={activityId(entry.item)}
@@ -226,7 +237,7 @@ export const ActivityList = ({
               ),
             )}
           </ul>
-          {items.length > FIRST && !all ? (
+          {items.length > shown.length ? (
             <button
               type="button"
               className="button-quiet"

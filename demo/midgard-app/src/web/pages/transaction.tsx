@@ -158,7 +158,7 @@ const Head = ({ record }: { readonly record: TransactionRecord }) => {
   const time = record.blockTime === null ? null : Date.parse(record.blockTime);
   const now = useNow();
   const { stages } = progressOf(
-    { kind: "send", at: now, lovelace: "0", txHash: "", to: "", fee: "0" },
+    { kind: "send", at: now },
     {
       kind: "transaction",
       status: {

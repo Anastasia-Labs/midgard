@@ -196,15 +196,12 @@ export const PageTitle = ({
   readonly title: string;
   readonly children?: ReactNode;
 }) => {
-  const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     document.title = `${title} · Midgard`;
   }, [title]);
   return (
     <header className="page-title">
-      <h1 ref={heading} tabIndex={-1}>
-        {title}
-      </h1>
+      <h1>{title}</h1>
       {children}
     </header>
   );

@@ -35,7 +35,7 @@ const Question = ({
 );
 
 const curl = `# Is the node up to date?
-curl ${config.nodeUrl}/readyz
+curl ${config.nodeUrl}/sync-status
 
 # The latest blocks
 curl '${config.nodeUrl}/blocks?limit=5'

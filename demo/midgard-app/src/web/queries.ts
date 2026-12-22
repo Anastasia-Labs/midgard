@@ -51,7 +51,10 @@ export const useLatestBlocks = () =>
     refetchInterval: NEW_BLOCKS_MS,
   });
 
-/** A list that grows into the past; only its first page keeps itself fresh. */
+/**
+ * A list that grows into the past. All its pages stay fresh, at one request
+ * per interval: the longer the list, the longer until it is read again.
+ */
 export const usePages = <T extends { readonly nextCursor: string | null }>(
   queryKey: readonly unknown[],
   readPage: (cursor?: string) => Promise<T>,
@@ -62,8 +65,7 @@ export const usePages = <T extends { readonly nextCursor: string | null }>(
     queryFn: ({ pageParam }) => readPage(pageParam),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: ({ nextCursor }) => nextCursor ?? undefined,
-    refetchInterval: ({ state }) =>
-      (state.data?.pages.length ?? 0) > 1 ? false : freshMs,
+    refetchInterval: ({ state }) => freshMs * (state.data?.pages.length ?? 1),
   });
 
 export const useAllBlocks = () =>

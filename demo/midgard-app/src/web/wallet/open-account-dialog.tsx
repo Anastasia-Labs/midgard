@@ -81,7 +81,7 @@ const FirstTime = ({
 }) => {
   const { wallet, createAccount } = useSession();
   const { busy, error, run } = useAction();
-  const [keepOpen, setKeepOpen] = useState(true);
+  const [keepOpen, setKeepOpen] = useState(false);
   const [signature, setSignature] = useState<1 | 2>(1);
   const name = wallet?.name ?? "your wallet";
   return (
@@ -140,7 +140,7 @@ const Unlock = ({
 }) => {
   const { wallet, unlock, forgetAccount } = useSession();
   const { busy, error, run } = useAction();
-  const [keepOpen, setKeepOpen] = useState(true);
+  const [keepOpen, setKeepOpen] = useState(false);
   const name = wallet?.name ?? "your wallet";
   return (
     <>

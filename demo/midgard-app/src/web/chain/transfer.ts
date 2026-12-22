@@ -1,7 +1,6 @@
 /** Sending ada on Midgard, and preparing a coin to move back to Cardano. */
 import {
   type CompleteTx,
-  InsufficientFundsError,
   LucidMidgard,
   type MidgardProvider,
   type MidgardUtxo,
@@ -11,14 +10,15 @@ import {
 import { type Coin, coinId } from "../node-api.js";
 import { UserError } from "../user-error.js";
 import { type Account } from "./account.js";
+import { inPlainWords } from "./plain-words.js";
 
 /** Midgard refuses an output below about 0.97 ada; a round floor is kinder. */
-export const MIN_OUTPUT_LOVELACE = 1_000_000n;
+const MIN_OUTPUT_LOVELACE = 1_000_000n;
 
 export type Payment = {
   readonly to: string;
   readonly lovelace: bigint;
-  /** Send every coin: the recipient gets the balance less the fee. */
+  /** Send all the ada: the recipient gets it less the fee. */
   readonly everything: boolean;
   /** Coins on their way back to Cardano, as `txHash#index`: not to be spent. */
   readonly reserved: ReadonlySet<string>;
@@ -40,28 +40,6 @@ const isPlain = (utxo: MidgardUtxo): boolean =>
     ([unit, amount]) => unit === "lovelace" || amount === 0n,
   );
 
-const userFacing = (cause: unknown): unknown => {
-  if (cause instanceof InsufficientFundsError)
-    return new UserError(
-      "You do not have enough ADA for that amount plus the network fee.",
-    );
-  if (cause instanceof ProviderError)
-    return new UserError(
-      cause.retryable
-        ? "Midgard could not be reached. Please try again in a moment."
-        : "Midgard did not accept this transaction. Your funds have not moved.",
-    );
-  return cause;
-};
-
-const orUserError = async <T>(work: () => Promise<T>): Promise<T> => {
-  try {
-    return await work();
-  } catch (cause) {
-    throw userFacing(cause);
-  }
-};
-
 const openMidgard = async (provider: MidgardProvider, account: Account) => {
   const midgard = await LucidMidgard.new(provider, { networkId: 0 });
   midgard.selectWallet.fromPrivateKey(account.privateKey, account.address);
@@ -73,11 +51,12 @@ const buildPayment = async (
   account: Account,
   { to, lovelace, everything, reserved }: Payment,
 ): Promise<{ readonly tx: CompleteTx; readonly lovelace: bigint }> => {
+  // Coins with tokens stay put: this page moves ada and says nothing of tokens.
   const coins = (await midgard.utxosAt(account.address)).filter(
-    ({ txHash, outputIndex }) => !reserved.has(coinId({ txHash, outputIndex })),
+    (utxo) => isPlain(utxo) && !reserved.has(coinId(utxo)),
   );
   if (coins.length === 0)
-    throw new UserError("There is nothing in your Midgard account yet.");
+    throw new UserError("Your Midgard account has no ADA to send.");
   if (everything) {
     // With no output of its own, the whole balance is change: to the recipient.
     const tx = await midgard
@@ -113,7 +92,7 @@ export const preparePayment = (
   account: Account,
   payment: Payment,
 ): Promise<PreparedPayment> =>
-  orUserError(async () => {
+  inPlainWords(async () => {
     const midgard = await openMidgard(provider, account);
     const { tx, lovelace } = await buildPayment(midgard, account, payment);
     if (lovelace < MIN_OUTPUT_LOVELACE)
@@ -128,9 +107,11 @@ export const preparePayment = (
           await signed.submit();
           return "accepted";
         } catch (cause) {
-          if (cause instanceof ProviderError && cause.retryable)
-            return "unknown";
-          throw userFacing(cause);
+          if (!(cause instanceof ProviderError)) throw cause;
+          if (cause.retryable) return "unknown";
+          throw new UserError(
+            "Midgard did not accept this transaction. Your funds have not moved.",
+          );
         }
       },
     };
@@ -141,7 +122,7 @@ export const coinsOf = async (
   provider: MidgardProvider,
   address: string,
 ): Promise<readonly Coin[]> =>
-  orUserError(async () =>
+  inPlainWords(async () =>
     (await provider.getUtxos(address))
       .map((utxo) => ({
         txHash: utxo.txHash,

@@ -1,5 +1,11 @@
 /** The account key: what it depends on, and that Midgard accepts what it signs. */
 import {
+  decodeMidgardUtxo,
+  encodeMidgardTxOutput,
+  type MidgardUtxo,
+  outRefToCbor,
+} from "@al-ft/lucid-midgard";
+import {
   inProcessL2Node,
   l2Output,
 } from "@al-ft/midgard-user-cli/test-support/l2-node";
@@ -19,6 +25,16 @@ import {
 } from "./support/browser-wallet.js";
 
 const l1SlotConfig = { zeroTime: 0, zeroSlot: 0, slotLength: 1000 };
+
+const TOKEN = `${"cc".repeat(28)}${"dd".repeat(4)}`;
+const coinWithTokens = (address: string, lovelace: bigint): MidgardUtxo => {
+  const outRef = { txHash: "ee".repeat(32), outputIndex: 0 };
+  return decodeMidgardUtxo({
+    outRef,
+    outRefCbor: outRefToCbor(outRef),
+    outputCbor: encodeMidgardTxOutput(address, { lovelace, [TOKEN]: 7n }),
+  });
+};
 
 const nodeHolding = (address: string, ...lovelace: readonly bigint[]) =>
   inProcessL2Node({
@@ -62,9 +78,19 @@ describe("the Midgard account key", () => {
 
   it("comes back from its backup", async () => {
     const account = await openAccount(1);
-    expect(accountFromBackup(` ${account.privateKey}\n`)).toEqual(account);
-    expect(() => accountFromBackup("abandon abandon")).toThrow(
+    for (const known of [null, account.address])
+      expect(accountFromBackup(` ${account.privateKey}\n`, known)).toEqual(
+        account,
+      );
+    expect(() => accountFromBackup("abandon abandon", null)).toThrow(
       "not a Midgard backup key",
+    );
+  });
+
+  it("does not replace the wallet's account with another one's backup", async () => {
+    const [mine, other] = await Promise.all([openAccount(1), openAccount(2)]);
+    expect(() => accountFromBackup(other.privateKey, mine.address)).toThrow(
+      "opens another Midgard account",
     );
   });
 });
@@ -116,6 +142,30 @@ describe("a payment signed by the account key", () => {
     });
     expect(decodeTransaction(node.submitted()[0]!).outputs).toMatchObject([
       { address: to, lovelace: 8_000_000n - payment.fee, tokens: [] },
+    ]);
+  });
+
+  it("sends no tokens along with everything", async () => {
+    const account = await openAccount(1);
+    const { address: to } = await openAccount(2);
+    const node = inProcessL2Node({
+      hubOraclePolicyId: testConfig.hubOraclePolicyId,
+      outputs: [
+        l2Output(account.address, 1, 5_000_000n),
+        coinWithTokens(account.address, 9_000_000n),
+      ],
+      l1SlotConfig,
+    });
+    const payment = await preparePayment(node.provider, account, {
+      to,
+      lovelace: 0n,
+      everything: true,
+      reserved: new Set<string>(),
+    });
+    expect(payment.lovelace).toBe(5_000_000n - payment.fee);
+    await payment.submit();
+    expect(decodeTransaction(node.submitted()[0]!).outputs).toMatchObject([
+      { address: to, lovelace: payment.lovelace, tokens: [] },
     ]);
   });
 

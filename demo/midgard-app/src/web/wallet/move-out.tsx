@@ -49,7 +49,7 @@ const requestPayout = async ({
       appApi.buildWithdrawal({
         ...coins,
         ...(await chain.signWithdrawal({
-          node: config.nodeUrl,
+          node: await chain.withdrawalNode(),
           hubOraclePolicyId: config.hubOraclePolicyId,
           account,
           coin,
