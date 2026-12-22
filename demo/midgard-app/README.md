@@ -43,8 +43,8 @@ every visitor one client, who gets one payment a day between them.
 
 The faucet stays off, and the site links Cardano's own, until
 `MIDGARD_APP_FAUCET_SEED_FILE` names a seed phrase. Use a wallet that does
-nothing else. Keep the ledger file on a durable volume: it is what makes the
-limits hold across a restart.
+nothing else, at an address Kupo indexes. Keep the ledger file on a durable
+volume: it is what makes the limits hold across a restart.
 
 `Dockerfile` builds the image like the other services' images
 (`docs/deployment-release-tooling.md`, "Runtime images"). `/var/lib/midgard-app`

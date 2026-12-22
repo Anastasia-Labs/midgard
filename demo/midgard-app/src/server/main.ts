@@ -43,25 +43,33 @@ const main = async (): Promise<void> => {
       },
       fetch,
     );
-  if (access.kind === "kupmios")
-    await requireKupoCoverage(fetch, access.kupoUrl, [
-      {
-        role: "deposit list address",
-        address: deployment.contracts.deposit.spendingScriptAddress,
-      },
-      {
-        role: "withdrawal list address",
-        address: deployment.contracts.withdrawal.spendingScriptAddress,
-      },
-    ]);
+  const requireIndexed = async (
+    addresses: Parameters<typeof requireKupoCoverage>[2],
+  ): Promise<void> => {
+    if (access.kind === "kupmios")
+      await requireKupoCoverage(fetch, access.kupoUrl, addresses);
+  };
+  await requireIndexed([
+    {
+      role: "deposit list address",
+      address: deployment.contracts.deposit.spendingScriptAddress,
+    },
+    {
+      role: "withdrawal list address",
+      address: deployment.contracts.withdrawal.spendingScriptAddress,
+    },
+  ]);
 
   const openFaucet = async (): Promise<Faucet | null> => {
     if (settings.faucet === null) return null;
     const { seedFile, ledgerFile, dripLovelace, dailyLovelace } =
       settings.faucet;
     const seedPhrase = resolveSeedPhrase({ file: seedFile }, {});
+    const openWallet = async () => (await openView(seedPhrase)).lucid;
+    const address = await (await openWallet()).wallet().address();
+    await requireIndexed([{ role: "faucet wallet", address }]);
     return createFaucet({
-      openWallet: async () => (await openView(seedPhrase)).lucid,
+      openWallet,
       ledger: await openFaucetLedger({
         file: ledgerFile,
         dripLovelace,
