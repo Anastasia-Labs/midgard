@@ -1,7 +1,7 @@
 import type { ReplicaScriptVerificationMode } from "@al-ft/midgard-replica";
 
+import type { LandedSyncMessage } from "./landed-sync.js";
 import type { MgNodeConfigFile } from "./manifest-config.js";
-import type { SyncOutcome } from "./sync-health.js";
 
 /** Initial configuration passed via `workerData` to the dedicated `mg-node` sync worker. */
 export type SyncWorkerInitPayload = Readonly<{
@@ -18,7 +18,7 @@ export type SyncWorkerInitPayload = Readonly<{
 /** Snapshot of follower-backed metadata pushed from the sync worker to the HTTP thread. */
 export type SyncFollowerSnapshot = Readonly<{
   currentSlot: number;
-  ready: boolean;
+  /** Why the L1 follower is not ready; empty while it is. */
   reasons: readonly string[];
   activeOperatorKey?: string;
 }>;
@@ -43,17 +43,8 @@ export type SyncWorkerToMainMessage =
       followerState: SyncFollowerSnapshot;
     }>
   | Readonly<{ type: "startupError"; message: string }>
-  | Readonly<{
-      type: "projectionChanged";
-      kind: "bootstrap" | "blockApplied" | "rollback" | "headLevels";
-      headerHash?: string;
-      prevHeaderHash?: string;
-      txIds?: readonly string[];
-      spent?: readonly string[];
-      producedOutRefs?: readonly string[];
-    }>
+  | LandedSyncMessage
   | Readonly<{ type: "followerState"; snapshot: SyncFollowerSnapshot }>
-  | Readonly<{ type: "syncOutcome"; outcome: SyncOutcome }>
   | Readonly<{ type: "syncError"; message: string }>
   | Readonly<{ type: "rpcResult"; id: number; ok: true; value: unknown }>
   | Readonly<{

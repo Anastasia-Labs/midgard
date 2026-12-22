@@ -23,7 +23,6 @@ import { Effect } from "effect";
 import type { DaLocalSigner } from "../da/local-signers.js";
 import { type MempoolCursor, readPendingPage } from "../database/mempool.js";
 import type { AcceptedTx } from "../database/mempool-accept.js";
-import * as TxRejectionsDB from "../database/txRejections.js";
 import { admissionDelta } from "../services/working-ledger-recompute.pending-txs.js";
 import { recordSoftFeedStreamRestart } from "./metrics.js";
 import {
@@ -55,34 +54,19 @@ const acceptedDelta = ({ tx }: AcceptedTx) => softDelta(tx.txId, tx.txCbor, tx);
 // Half of what the publisher queues before it drops a batch.
 const MAX_HELD_TXS = 16 * DEFAULT_SOFT_FEED_MAX_BATCH_TXS;
 
-const REJECTION_FLUSH_MS = 250;
-// What one flush may hold, so that a flood of refusals leaves the bandwidth to
-// accepted transactions. Beyond it a refusal is not announced, and a node then
-// answers `not_found` for that transaction.
-const MAX_QUEUED_REJECTIONS = 2 * SOFT_FEED_MAX_REJECTIONS_PER_NOTICE;
+// Admission announces at most one notice per interval, so that a flood of
+// refusals leaves the bandwidth to accepted transactions. Beyond it a refusal
+// is not announced, and a node answers `not_found` for that transaction.
+const ADMISSION_REJECTION_INTERVAL_MS = 1_000;
 
-/**
- * The latest refusals on record. A commit or a rebuild refuses transactions
- * without passing the admission path, and both end in `rebuild` or `rebase`.
- */
-export const recentSoftRejections = Effect.gen(function* () {
-  const sql = yield* SqlClient.SqlClient;
-  const rows = yield* sql<TxRejectionsDB.EntryNoTimestamp>`
-    SELECT tx_id, reject_code, reject_detail
-    FROM ${sql(TxRejectionsDB.tableName)}
-    WHERE created_at > now() - interval '1 minute'
-    ORDER BY created_at DESC
-    LIMIT ${SOFT_FEED_MAX_REJECTIONS_PER_NOTICE}`;
-  return rows.map(softRejection);
-});
-
-export const softRejection = (
-  entry: TxRejectionsDB.EntryNoTimestamp,
-): SoftFeedRejection => ({
-  txId: entry.tx_id,
-  code: entry.reject_code,
-  detail: entry.reject_detail,
-});
+/** What a move to another parent, or a rebuild on the same one, comes with. */
+export type SoftFeedRestart = {
+  /** Transactions the landing takes from the front of the stream, when it
+   * changes nothing else. */
+  readonly ownPrefix?: number;
+  /** Accepted transactions that are now refused. */
+  readonly dropped?: readonly SoftFeedRejection[];
+};
 
 /** Rebuild the soft feed in the same pending order as the commit worker. */
 export const pendingSoftPage = (after?: MempoolCursor) =>
@@ -123,7 +107,6 @@ export const startPendingSoftFeed = async ({
   replay,
   publish,
   readPage,
-  readRejections,
   onError,
 }: {
   hubOraclePolicyId: string;
@@ -134,7 +117,6 @@ export const startPendingSoftFeed = async ({
   readPage: (
     after?: MempoolCursor,
   ) => Promise<Effect.Effect.Success<ReturnType<typeof pendingSoftPage>>>;
-  readRejections: () => Promise<readonly SoftFeedRejection[]>;
   onError: (context: string, error: unknown) => void;
 }) => {
   const relay = relayPeers.length
@@ -193,19 +175,13 @@ export const startPendingSoftFeed = async ({
   }, SOFT_FEED_HEAD_INTERVAL_MS);
   heartbeat.unref();
 
-  // Refusals are signed in groups on a timer, so admission only queues them.
-  let refused: SoftFeedRejection[] = [];
-  let refusalTimer: NodeJS.Timeout | undefined;
-  const announceRejections = async () => {
-    refusalTimer = undefined;
-    const pending = refused;
-    refused = [];
-    try {
-      for (
-        let i = 0;
-        i < pending.length && parent && !closed;
-        i += SOFT_FEED_MAX_REJECTIONS_PER_NOTICE
-      )
+  const announceRejections = async (entries: readonly SoftFeedRejection[]) => {
+    for (
+      let i = 0;
+      i < entries.length && parent && !closed;
+      i += SOFT_FEED_MAX_REJECTIONS_PER_NOTICE
+    ) {
+      try {
         await send(
           topic,
           signSoftFeedRejections(
@@ -214,29 +190,32 @@ export const startPendingSoftFeed = async ({
               parentHeaderHash: Buffer.from(parent, "hex"),
               publishedAtMs: BigInt(Date.now()),
             },
-            pending.slice(i, i + SOFT_FEED_MAX_REJECTIONS_PER_NOTICE),
+            entries.slice(i, i + SOFT_FEED_MAX_REJECTIONS_PER_NOTICE),
             signer,
           ),
         );
-    } catch (error) {
-      onError("soft-feed rejection notice failed", error);
+      } catch (error) {
+        onError("soft-feed rejection notice failed", error);
+      }
+      await setImmediate();
     }
   };
+
+  // Admission only queues its refusals. The timer signs them.
+  let refused: SoftFeedRejection[] = [];
+  let refusalTimer: NodeJS.Timeout | undefined;
   const rejected = (entries: readonly SoftFeedRejection[]) => {
     if (closed || entries.length === 0) return;
-    const room = MAX_QUEUED_REJECTIONS - refused.length;
-    for (const entry of entries.slice(0, room)) refused.push(entry);
+    const room = SOFT_FEED_MAX_REJECTIONS_PER_NOTICE - refused.length;
+    refused.push(...entries.slice(0, room));
     if (refusalTimer) return;
-    refusalTimer = setTimeout(
-      () => void announceRejections(),
-      REJECTION_FLUSH_MS,
-    );
+    refusalTimer = setTimeout(() => {
+      refusalTimer = undefined;
+      void announceRejections(refused);
+      refused = [];
+    }, ADMISSION_REJECTION_INTERVAL_MS);
     refusalTimer.unref();
   };
-  const announceRecorded = () =>
-    void readRejections().then(rejected, (error: unknown) =>
-      onError("soft-feed rejection read failed", error),
-    );
 
   const retryFromPool = (hash: string) => {
     if (retry) return;
@@ -283,7 +262,10 @@ export const startPendingSoftFeed = async ({
     }
   };
 
-  const start = (hash: string, ownPrefix?: number) => {
+  const start = (
+    hash: string,
+    { ownPrefix, dropped = [] }: SoftFeedRestart = {},
+  ) => {
     if (closed) return;
     const oldParent = parent;
     changed = false;
@@ -298,6 +280,9 @@ export const startPendingSoftFeed = async ({
     preparing = preparing
       .then(async () => {
         await previous?.close();
+        // After the last batch that can hold them: a subscriber lets the
+        // later of an acceptance and a refusal stand.
+        void announceRejections(dropped);
         if (generation !== current || !hash) return;
         const carry =
           previous &&
@@ -384,13 +369,9 @@ export const startPendingSoftFeed = async ({
   return {
     // Full ledger recomputation can remove pending transactions even
     // without a change of landed parent.
-    rebase(hash: string, ownPrefix?: number) {
-      start(hash, ownPrefix);
-      announceRecorded();
-    },
-    rebuild() {
-      if (parent) start(parent);
-      announceRecorded();
+    rebase: start,
+    rebuild(dropped: readonly SoftFeedRejection[]) {
+      if (parent) start(parent, { dropped });
     },
     /** Announces refusals admission recorded. Never waits. */
     rejected,

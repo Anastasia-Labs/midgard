@@ -1,4 +1,3 @@
-import type { LedgerSignatureVerifierUnavailableError } from "@al-ft/midgard-core";
 import {
   decodeMidgardSpendInputItem,
   decodeMidgardTxOutput,
@@ -93,7 +92,7 @@ export const utxosProgram = (
   address: string,
 ): Effect.Effect<
   UtxosCommandResult,
-  DatabaseError | LedgerSignatureVerifierUnavailableError | UtxosCommandError,
+  DatabaseError | UtxosCommandError,
   Database
 > =>
   Effect.gen(function* () {

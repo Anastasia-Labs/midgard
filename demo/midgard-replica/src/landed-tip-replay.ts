@@ -142,7 +142,6 @@ export type EagerLandedTipHandlers = Readonly<{
   onHeadLevelsChanged?: (
     changes: readonly ReplicaHeadLevelChange[],
   ) => void | Promise<void>;
-  onBlockRefused?: (refusal: ReplayedLedgerRefusal) => void | Promise<void>;
 }>;
 
 export type EagerLandedTipSyncResult =

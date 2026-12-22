@@ -8,10 +8,7 @@ export {
   tableName,
   Validity,
 } from "./withdrawals.insert-entries.js";
-export {
-  reservedOutRefs,
-  retrievePendingWithdrawalOrders,
-} from "./withdrawals.reservations.js";
+export { retrievePendingWithdrawals } from "./withdrawals.reservations.js";
 export {
   clear,
   getPendingWithdrawalsVersion,

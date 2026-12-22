@@ -7,6 +7,7 @@
  * Neither fails the batch for a retry.
  */
 import { NAMED_NETWORK_L1_SLOT_CONFIGS } from "@al-ft/midgard-core/l1-slot-config";
+import { withdrawalReservations } from "@al-ft/midgard-sdk/core";
 import { evaluateMidgardCekVerdictAsync } from "@al-ft/midgard-validation/phase-b";
 import { RejectCodes } from "@al-ft/midgard-validation/types";
 import { Effect } from "effect";
@@ -27,7 +28,7 @@ const admit = (spends: readonly ProgramSpend[]) =>
     Effect.either(
       decideAdmissionBatch({
         candidates: spends.map((spend) => spend.candidate),
-        reservedOutRefHexes: new Set(),
+        reservations: withdrawalReservations([]),
         ledgerState: new Map(
           spends.flatMap((spend) => [...spend.preState.entries()]),
         ),

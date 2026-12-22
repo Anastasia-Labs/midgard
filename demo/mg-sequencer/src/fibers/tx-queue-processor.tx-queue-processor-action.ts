@@ -42,10 +42,8 @@ import {
   ValidationPipelineEpochError,
 } from "../services/mempool-ledger-cache.mempool-ledger-cache-service.js";
 import { PendingPool, type PendingTx } from "../services/pending-pool.js";
-import { softRejection } from "../soft-feed/pending.js";
 import {
   decideAdmissionBatch,
-  reservedSpentOutRefs,
   summarizeRejections,
   validationAcceptCounter,
   validationBatchDurationTimer,
@@ -66,25 +64,27 @@ const PEER_RETRYABLE_CODES: ReadonlySet<string> = new Set([
   RejectCodes.DependsOnRejectedTx,
 ]);
 
-const readPendingWithdrawalOrders = (globals: Globals) =>
+const readPendingWithdrawals = (globals: Globals) =>
   Effect.gen(function* () {
     const withdrawalsVersion = WithdrawalsDB.getPendingWithdrawalsVersion();
     const gateEpoch = (yield* Ref.get(globals.FOLLOWER_WRITE_GATE)).epoch;
-    const cached = MutableRef.get(globals.PENDING_WITHDRAWAL_ORDERS);
+    const cached = MutableRef.get(globals.PENDING_WITHDRAWALS);
     if (
       cached !== undefined &&
       cached.withdrawalsVersion === withdrawalsVersion &&
       cached.gateEpoch === gateEpoch
     ) {
-      return cached.orders;
+      return cached.withdrawals;
     }
-    const orders = yield* WithdrawalsDB.retrievePendingWithdrawalOrders;
-    MutableRef.set(globals.PENDING_WITHDRAWAL_ORDERS, {
+    const withdrawals = yield* WithdrawalsDB.retrievePendingWithdrawals(
+      cached?.withdrawals,
+    );
+    MutableRef.set(globals.PENDING_WITHDRAWALS, {
       withdrawalsVersion,
       gateEpoch,
-      orders,
+      withdrawals,
     });
-    return orders;
+    return withdrawals;
   });
 
 const hex = (txId: Buffer) => txId.toString("hex");
@@ -217,7 +217,7 @@ export const txQueueProcessorAction: Effect.Effect<
           }),
         );
 
-        const pendingWithdrawals = yield* readPendingWithdrawalOrders(globals);
+        const { reservations } = yield* readPendingWithdrawals(globals);
         const certRulesKey = admissionCertRulesKey(
           admissionRulesKey({
             expectedNetworkId: nodeConfig.NETWORK === "Mainnet" ? 1n : 0n,
@@ -232,11 +232,7 @@ export const txQueueProcessorAction: Effect.Effect<
             const phaseBStart = Date.now();
             const { phaseB, allRejected } = yield* decideAdmissionBatch({
               candidates,
-              reservedOutRefHexes: yield* reservedSpentOutRefs(
-                candidates,
-                pendingWithdrawals,
-                cachedState,
-              ),
+              reservations,
               ledgerState: cachedState,
               phaseBConfig: {
                 nowCardanoSlotNo: BigInt(nowSlot.right),
@@ -283,22 +279,18 @@ export const txQueueProcessorAction: Effect.Effect<
             // forgotten, not rejected: the sender offers it again later.
             const forgotten: PendingTx[] = [];
             const rejectedTxs: PendingTx[] = [];
-            const rejected: TxRejectionsDB.EntryNoTimestamp[] = [];
-            for (const { txId, code, detail } of allRejected) {
-              const pending = pendingOf(txId);
+            const rejected: (typeof allRejected)[number][] = [];
+            for (const rejection of allRejected) {
+              const pending = pendingOf(rejection.txId);
               if (
                 pending.submitSource === "peer" &&
-                PEER_RETRYABLE_CODES.has(code)
+                PEER_RETRYABLE_CODES.has(rejection.code)
               ) {
                 forgotten.push(pending);
                 continue;
               }
               rejectedTxs.push(pending);
-              rejected.push({
-                [TxRejectionsDB.Columns.TX_ID]: txId,
-                [TxRejectionsDB.Columns.REJECT_CODE]: code,
-                [TxRejectionsDB.Columns.REJECT_DETAIL]: detail,
-              });
+              rejected.push(rejection);
             }
             if (forgotten.length > 0) {
               pool.forget(forgotten);
@@ -312,7 +304,13 @@ export const txQueueProcessorAction: Effect.Effect<
             }
             if (rejected.length > 0) {
               const heldAccepted = new Set(
-                (yield* TxRejectionsDB.insertUnlessAccepted(rejected)).map(hex),
+                (yield* TxRejectionsDB.insertUnlessAccepted(
+                  rejected.map(({ txId, code, detail }) => ({
+                    [TxRejectionsDB.Columns.TX_ID]: txId,
+                    [TxRejectionsDB.Columns.REJECT_CODE]: code,
+                    [TxRejectionsDB.Columns.REJECT_DETAIL]: detail,
+                  })),
+                )).map(hex),
               );
               pool.settle(
                 rejectedTxs.filter(({ txIdHex }) => heldAccepted.has(txIdHex)),
@@ -323,9 +321,9 @@ export const txQueueProcessorAction: Effect.Effect<
                 "rejected",
               );
               (yield* Ref.get(globals.SOFT_FEED_PUBLISHER))?.rejected(
-                rejected
-                  .filter(({ tx_id }) => !heldAccepted.has(hex(tx_id)))
-                  .map(softRejection),
+                rejected.filter(
+                  (_, i) => !heldAccepted.has(rejectedTxs[i]!.txIdHex),
+                ),
               );
               yield* Metric.incrementBy(
                 validationRejectCounter,

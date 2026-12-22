@@ -327,7 +327,7 @@ describe("mempool ledger cache stale marks", () => {
         expect(
           takeCommitWorkerOutput(
             globals,
-            mempoolLedgerRevertedNotice([hex(reverted), hex(restored)]),
+            mempoolLedgerRevertedNotice([hex(reverted), hex(restored)], []),
           ),
         ).toBeUndefined();
         expect([
@@ -355,6 +355,7 @@ describe("mempool ledger cache stale marks", () => {
         const globals = yield* Globals;
         const notice = {
           type: "MempoolLedgerRevertedNotice",
+          rejected: [],
           ...payload,
         } as unknown as CommitWorkerMessage;
         expect(takeCommitWorkerOutput(globals, notice)).toBeUndefined();

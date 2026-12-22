@@ -486,7 +486,8 @@ export const buildOnVerifiedCommitBaseProgram = (
       onMempoolLedgerReverted:
         notifyParent === undefined
           ? undefined
-          : (outRefs) => notifyParent(mempoolLedgerRevertedNotice(outRefs)),
+          : (outRefs, rejected) =>
+              notifyParent(mempoolLedgerRevertedNotice(outRefs, rejected)),
       onCommitBuildAlarm: (alarm, stage) =>
         notifyParent?.({ type: "CommitBuildAlarmNotice", alarm, stage }) ??
         Effect.void,

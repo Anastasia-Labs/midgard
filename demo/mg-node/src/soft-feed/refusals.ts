@@ -22,12 +22,6 @@ export class SoftFeedRefusals {
     }
   }
 
-  /** A transaction offered again can be accepted after a refusal. */
-  forget(accepted: readonly { readonly txId: Buffer }[]): void {
-    if (this.byTxId.size === 0) return;
-    for (const { txId } of accepted) this.byTxId.delete(txId.toString("hex"));
-  }
-
   get(txId: Buffer): Omit<SoftFeedRejection, "txId"> | undefined {
     return this.byTxId.get(txId.toString("hex"));
   }

@@ -94,7 +94,6 @@ manifest.
 - Rejections committed for forced transactions carry typed rejection reasons.
   The node's transaction status API reports its own diagnostic rejection
   codes.
-- An unsigned withdrawal order can block an output reference (issue #819).
 - Open fault-proof gaps, each a fault an honest challenger cannot prove today:
   - [NIFP-03](fault-proofs/remaining-gaps.md#nifp-03--event-proof-lifetime): a block's omission of a
     forced transaction, once that transaction's L1 order has been consumed.

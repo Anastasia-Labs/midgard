@@ -1,5 +1,7 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 
+import type { ReplicaHeadLevel } from "@al-ft/midgard-replica";
+
 import type { LiveProjection } from "../projection/reader.js";
 import {
   encodeRecentBlockCursor,
@@ -19,54 +21,62 @@ import {
 import { handleEventStatusRoute } from "./routes-event-status.js";
 import { handleUtxoReadRoute, type ReadRouteContext } from "./routes-utxo.js";
 
-const txStatusEntry = (
+const atOrAbove = (
+  headLevel: ReplicaHeadLevel,
+  minimum: ReplicaHeadLevel | undefined,
+): boolean =>
+  minimum === undefined ||
+  HEAD_LEVEL_RANK[headLevel] >= HEAD_LEVEL_RANK[minimum];
+
+const txStatusEntries = (
   base: LiveProjection,
   mode: ResolvedHeadMode,
   softOverlay: ReadRouteContext["softOverlay"],
-  txId: Buffer,
+  txIds: readonly Buffer[],
 ) => {
-  const txIdHex = txId.toString("hex");
-  const found = base.queryTxStatus(txId, mode.baseHead);
-  if (found !== undefined) {
-    return {
-      txId: txIdHex,
-      status: "committed",
-      committedMeaning: "landed_block_inclusion_not_confirmed_ledger_merge",
-      headerHash: found.headerHashHex,
-      headLevel: found.headLevel,
-      confirmedLedgerFinalized:
-        found.headLevel === "merged" || found.headLevel === "final",
-    };
-  }
-  if (mode.soft?.overlay.hasTx(txId)) {
-    return {
-      txId: txIdHex,
-      status: "accepted",
-      headLevel: "soft" as const,
-      parentHeaderHash: mode.soft.parent,
-      confirmedLedgerFinalized: false,
-    };
-  }
-  // Any inclusion overrides a refusal, even one below the requested head.
-  const refused = softOverlay?.refusals.get(txId);
-  if (refused !== undefined && base.queryTxStatus(txId) === undefined) {
-    return {
-      txId: txIdHex,
-      status: "rejected",
-      reasonCode: refused.code,
-      reasonDetail: refused.detail,
-    };
-  }
   const recordsFromMs = base.queryTxRecordsFromMs();
-  return {
-    txId: txIdHex,
-    status: "not_found",
-    // A transaction in an older block would also be reported as not found.
-    recordsFrom:
-      recordsFromMs === undefined
-        ? null
-        : new Date(recordsFromMs).toISOString(),
-  };
+  // A transaction in an older block would also be reported as not found.
+  const recordsFrom =
+    recordsFromMs === undefined ? null : new Date(recordsFromMs).toISOString();
+  return txIds.map((txId) => {
+    const txIdHex = txId.toString("hex");
+    const found = base.queryTxStatus(txId);
+    if (found !== undefined && atOrAbove(found.headLevel, mode.baseHead)) {
+      return {
+        txId: txIdHex,
+        status: "committed",
+        committedMeaning: "landed_block_inclusion_not_confirmed_ledger_merge",
+        headerHash: found.headerHashHex,
+        headLevel: found.headLevel,
+        confirmedLedgerFinalized: atOrAbove(found.headLevel, "merged"),
+      };
+    }
+    if (mode.soft?.overlay.hasTx(txId)) {
+      return {
+        txId: txIdHex,
+        status: "accepted",
+        headLevel: "soft" as const,
+        parentHeaderHash: mode.soft.parent,
+        confirmedLedgerFinalized: false,
+      };
+    }
+    // An inclusion or the soft view overrides a refusal, even when the
+    // requested head shows neither.
+    const refused = softOverlay?.refusals.get(txId);
+    if (
+      refused !== undefined &&
+      found === undefined &&
+      !softOverlay?.hasTx(txId)
+    ) {
+      return {
+        txId: txIdHex,
+        status: "rejected",
+        reasonCode: refused.code,
+        reasonDetail: refused.detail,
+      };
+    }
+    return { txId: txIdHex, status: "not_found", recordsFrom };
+  });
 };
 
 /**
@@ -197,11 +207,7 @@ export const handleReadRoute = async (
     const found = projection.readAtTip(mode.soft?.parent, (base) =>
       base.queryTxByHash(txHash),
     );
-    if (
-      found !== undefined &&
-      (mode.baseHead === undefined ||
-        HEAD_LEVEL_RANK[found.headLevel] >= HEAD_LEVEL_RANK[mode.baseHead])
-    ) {
+    if (found !== undefined && atOrAbove(found.headLevel, mode.baseHead)) {
       if (found.txCbor === undefined) {
         sendJson(res, 410, {
           error: "Transaction is final and its body is no longer kept",
@@ -251,10 +257,10 @@ export const handleReadRoute = async (
       sendJson(res, mode.status, mode.body);
       return true;
     }
-    const entry = projection.readAtTip(mode.soft?.parent, (base) =>
-      txStatusEntry(base, mode, softOverlay, txHash),
+    const [entry] = projection.readAtTip(mode.soft?.parent, (base) =>
+      txStatusEntries(base, mode, softOverlay, [txHash]),
     );
-    sendJson(res, entry.status === "not_found" ? 404 : 200, entry);
+    sendJson(res, entry!.status === "not_found" ? 404 : 200, entry);
     return true;
   }
 
@@ -311,7 +317,7 @@ export const handleReadRoute = async (
       hashes.push(parsed);
     }
     const results = projection.readAtTip(mode.soft?.parent, (base) =>
-      hashes.map((hash) => txStatusEntry(base, mode, softOverlay, hash)),
+      txStatusEntries(base, mode, softOverlay, hashes),
     );
     sendJson(res, 200, { results });
     return true;

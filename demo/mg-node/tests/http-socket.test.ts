@@ -15,6 +15,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { parseMgNodeCliArgs } from "../src/cli-args.js";
 import { createMgNodeHttpServer } from "../src/http/server.js";
+import { createSyncHealth } from "../src/sync-health.js";
 
 type ServerOptions = Parameters<typeof createMgNodeHttpServer>[0];
 
@@ -36,6 +37,7 @@ const socketIn = () => {
 /** `/healthz` reads no state, so the server needs none here. */
 const serverWithoutState = () => {
   const server = createMgNodeHttpServer({
+    syncHealth: createSyncHealth(),
     protocolInfo: { minFeeA: 0n, minFeeB: 0n },
     edgePreCheck: false,
   } as unknown as ServerOptions);

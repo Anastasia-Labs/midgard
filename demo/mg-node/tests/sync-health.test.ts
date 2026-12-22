@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { NAMED_NETWORK_L1_SLOT_CONFIGS } from "@al-ft/midgard-core/l1-slot-config";
+import type { ReplicaConfirmedAnchor } from "@al-ft/midgard-replica";
 import {
   buildTestBlock,
   type BuiltTestBlock,
@@ -13,7 +14,7 @@ import { Effect } from "effect";
 import { expect, it } from "vitest";
 
 import { startMgNodeMetricsServer } from "../src/http/metrics-server.js";
-import { startMgNodeRuntime } from "../src/runtime.js";
+import { type MgNodeRuntime, startMgNodeRuntime } from "../src/runtime.js";
 import {
   createSyncHealth,
   MAX_LANDED_LAG_MS,
@@ -66,44 +67,53 @@ it("keeps serving the last valid state, marked disputed, while a refused block i
   };
   const chain = new MutableTestChainSource();
   for (const block of [good, bad]) chain.addBlock(block);
-  const canonical = (queue: ReturnType<typeof queuedFrom>[]) => ({
-    tipHeight: 100,
-    tipSlot: 1_000,
-    confirmed: CONFIRMED_GENESIS,
-    queue,
-  });
+  const canonical = (
+    queue: ReturnType<typeof queuedFrom>[],
+    confirmed: ReplicaConfirmedAnchor = CONFIRMED_GENESIS,
+  ) => ({ tipHeight: 100, tipSlot: 1_000, confirmed, queue });
   const goodQueued = queuedFrom(good, "landed", 900, 90);
   chain.setCanonical(canonical([goodQueued]));
 
   const dataDir = mkdtempSync(join(tmpdir(), "mg-node-disputed-"));
-  const runtime = await startMgNodeRuntime({
-    dataDir,
-    source: chain.source(),
-    l1SlotConfig: NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod,
-    protocolInfo: SOFT_FEED_PROTOCOL_INFO,
-    http: { port: 0 },
-  });
-  try {
-    const url = `http://127.0.0.1:${runtime.httpAddress!.port}`;
-    const read = async () => {
-      const ready = await fetch(`${url}/readyz`);
-      const utxos = await fetch(
-        `${url}/utxos?address=${encodeURIComponent(ALICE_ADDR)}`,
-      );
-      return {
-        ready: ready.status,
-        disputed: ((await ready.json()) as { disputed?: MgNodeDispute })
-          .disputed,
-        outrefs: (
-          (await utxos.json()) as { utxos: { outref: string }[] }
-        ).utxos.map(({ outref }) => outref),
-        landedHead: utxos.headers.get("x-midgard-landed-head"),
-      };
+  let followerReasons = ["l1_follower_catching_up"];
+  const start = (directory: string) =>
+    startMgNodeRuntime({
+      dataDir: directory,
+      source: chain.source(),
+      l1SlotConfig: NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod,
+      protocolInfo: SOFT_FEED_PROTOCOL_INFO,
+      http: { port: 0 },
+      followerReasons: () => followerReasons,
+    });
+  const read = async ({ httpAddress }: MgNodeRuntime) => {
+    const url = `http://127.0.0.1:${httpAddress!.port}`;
+    const ready = await fetch(`${url}/readyz`);
+    const utxos = await fetch(
+      `${url}/utxos?address=${encodeURIComponent(ALICE_ADDR)}`,
+    );
+    return {
+      ready: ready.status,
+      disputed: ((await ready.json()) as { disputed?: MgNodeDispute }).disputed,
+      outrefs: (
+        (await utxos.json()) as { utxos: { outref: string }[] }
+      ).utxos.map(({ outref }) => outref),
+      landedHead: utxos.headers.get("x-midgard-landed-head"),
     };
+  };
+  const runtime = await start(dataDir);
+  let joining: MgNodeRuntime | undefined;
+  try {
     const outrefs = [makeOutRef(DEPOSIT_TX, 0).toString("hex")];
 
+    // A follower that is still catching up may show an old landed tip.
+    expect((await runtime.sync()).status).toBe("synced");
+    followerReasons = [];
+    expect(await read(runtime)).toMatchObject({
+      ready: 503,
+      landedHead: "lag=unknown",
+    });
     await runtime.sync();
-    expect(await read()).toEqual({
+    expect(await read(runtime)).toEqual({
       ready: 200,
       disputed: undefined,
       outrefs,
@@ -114,7 +124,7 @@ it("keeps serving the last valid state, marked disputed, while a refused block i
       canonical([goodQueued, queuedFrom(bad, "landed", 950, 95)]),
     );
     await runtime.sync();
-    const disputed = await read();
+    const disputed = await read(runtime);
     expect(disputed).toMatchObject({
       ready: 200,
       disputed: { headerHash: bad.headerHash },
@@ -122,11 +132,35 @@ it("keeps serving the last valid state, marked disputed, while a refused block i
     });
     expect(disputed.landedHead).toContain(`disputed=${bad.headerHash}`);
 
-    // Fraud removal takes the block back off the queue.
-    chain.setCanonical(canonical([goodQueued]), true);
-    await runtime.sync();
-    expect(await read()).toMatchObject({ ready: 200, disputed: undefined });
+    // Nobody challenges it and L1 merges it: this node, and one that starts
+    // now, still serve the block before it.
+    chain.setCanonical(
+      canonical([], {
+        headerHash: bad.headerHash,
+        utxosRoot: bad.header.utxosRoot,
+        endTimeMs: bad.header.endTime,
+        isFinal: false,
+      }),
+    );
+    joining = await start(join(dataDir, "joining"));
+    for (const node of [runtime, joining]) {
+      await node.sync();
+      expect(await read(node)).toEqual(disputed);
+    }
+
+    // An L1 rollback undoes the merge and fraud removal takes the block off
+    // the queue. The payload of the one that replaces it is not served yet.
+    chain.setCanonical(
+      canonical([goodQueued, queuedFrom(next, "landed", 990, 99)]),
+      true,
+    );
+    expect((await runtime.sync()).status).toBe("pending");
+    expect(await read(runtime)).toMatchObject({
+      ready: 200,
+      disputed: undefined,
+    });
   } finally {
+    await joining?.close();
     await runtime.close();
     rmSync(dataDir, { recursive: true, force: true });
   }
@@ -147,27 +181,28 @@ it("stops being ready only when it falls behind for a reason other than a refuse
   const metrics = await startMgNodeMetricsServer({
     host: "127.0.0.1",
     port: 0,
-    ready: () => health.notReadyReason() === undefined,
     syncHealth: health,
   });
   try {
+    expect(await metric(metrics.address.port, "mg_node_ready")).toBe(0);
     refuse("aa");
     now += MAX_LANDED_LAG_MS;
     refuse("aa");
     now += MAX_LANDED_LAG_MS;
-    expect(health.notReadyReason()).toBeUndefined();
+    expect(health.readiness()).toEqual({ ready: true, reasons: [] });
     expect(alerts).toEqual(["aa"]);
     const port = metrics.address.port;
     expect(await metric(port, "mg_node_disputed")).toBe(1);
 
     now += 1_000;
     health.observe({ kind: "behind" });
-    expect(health.notReadyReason()).toMatch(/^landed_lag/);
+    expect(health.readiness().reasons).toEqual([
+      expect.stringMatching(/^landed_lag/),
+    ]);
     expect(await metric(port, "mg_node_ready")).toBe(0);
     expect(await metric(port, "mg_node_landed_lag_seconds")).toBe(601);
 
     health.observe({ kind: "current" });
-    expect(health.notReadyReason()).toBeUndefined();
     expect(await metric(port, "mg_node_ready")).toBe(1);
     expect(await metric(port, "mg_node_disputed")).toBe(0);
   } finally {

@@ -226,8 +226,8 @@ describe("soft-feed wire v2 zstd codec & pre-decompression security", () => {
       ok: true,
       rejections: [
         { txId: Buffer.alloc(32, 1), code: "E_FEE", detail: null },
-        { code: "E_LONG", detail: "é".repeat(256) },
-        { code: "E_ODD", detail: `x${"é".repeat(255)}` },
+        { code: "E_LONG", detail: "é".repeat(128) },
+        { code: "E_ODD", detail: `x${"é".repeat(127)}` },
       ],
     });
 

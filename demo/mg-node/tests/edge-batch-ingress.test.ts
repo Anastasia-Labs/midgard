@@ -33,6 +33,7 @@ import {
   createMultiOperatorSubmitRouter,
   V1_SUBMISSION_MEDIA_TYPE,
 } from "../src/submit/router.js";
+import { createSyncHealth } from "../src/sync-health.js";
 
 const cleanups: (() => Promise<void> | void)[] = [];
 
@@ -185,6 +186,7 @@ describe("mg-node edge stateless pre-check, coalesced batching & failover", () =
     cleanups.push(() => router.close());
 
     const server = createMgNodeHttpServer({
+      syncHealth: createSyncHealth(),
       projection,
       l1SlotConfig: NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod,
       protocolInfo: {
@@ -302,6 +304,7 @@ describe("mg-node edge stateless pre-check, coalesced batching & failover", () =
       );
     });
     const server = createMgNodeHttpServer({
+      syncHealth: createSyncHealth(),
       projection,
       l1SlotConfig: NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod,
       protocolInfo: {

@@ -1,7 +1,7 @@
 import {
   ledgerEd25519SignatureReady,
   ledgerSignatureVerifierUnavailable,
-  LedgerSignatureVerifierUnavailableError,
+  type LedgerSignatureVerifierUnavailableError,
 } from "@al-ft/midgard-core";
 import { assetUnitFromParts } from "@al-ft/midgard-core/assets";
 import {
@@ -9,6 +9,7 @@ import {
   decodeMidgardSpendInputItem,
   decodeMidgardTxOutput,
   encodeMidgardAddressText,
+  encodeMidgardSpendInputItem,
   midgardCardanoValueCborLength,
   type MidgardValue,
 } from "@al-ft/midgard-core/codec";
@@ -18,7 +19,7 @@ import {
   replacePlutusConstrFieldCbor,
 } from "@al-ft/midgard-core/plutus-data-cbor";
 import { Data as LucidData } from "@lucid-evolution/lucid";
-import { Cause, Data as EffectData, Effect, Exit, Option } from "effect";
+import { Data as EffectData, Effect } from "effect";
 
 import { Value } from "./common.js";
 import { WITHDRAWAL_MISTAG_MAXIMUM_ASSET_COUNT } from "./fraud-proof/withdrawal-mistag.js";
@@ -278,23 +279,81 @@ export const classifyWithdrawalFromLedger = (
   });
 
 /**
- * Whether a pending order would really take `ledgerOutput`, the rule by which
- * it may hold that output back from other spends. Anyone can post an order
- * naming anyone's output, so an order that cannot be read holds nothing back.
- *
- * Synchronous: the caller has awaited `ledgerEd25519SignatureReady()`. Throws
- * only on a fault of the verifier.
+ * An order as the classifier reads it, from the event information's CBOR.
+ * Throws on information that names no L2 output.
  */
-export const withdrawalReservesOutput = (
-  input: WithdrawalLedgerClassificationInput,
-): boolean => {
-  const exit = Effect.runSyncExit(judgeWithdrawal(input));
-  if (Exit.isSuccess(exit)) return exit.value.validity === "WithdrawalIsValid";
-  const failure = Cause.failureOption(exit.cause);
-  if (
-    Option.isSome(failure) &&
-    failure.value instanceof LedgerSignatureVerifierUnavailableError
-  )
-    throw failure.value;
-  return false;
+export const withdrawalOrderOfEventInfo = (
+  eventInfoCbor: string,
+): Omit<WithdrawalLedgerClassificationInput, "ledgerOutput"> => {
+  const { body } = LucidData.from(eventInfoCbor, WithdrawalInfo);
+  return {
+    l2Owner: body.l2_owner,
+    l2ValueCbor: plutusConstrFieldCbor(eventInfoCbor, [0, 2]),
+    eventInfoCbor,
+    ledgerOutRef: encodeMidgardSpendInputItem({
+      txId: Buffer.from(body.l2_outref.transactionId, "hex"),
+      outputIndex: Number(body.l2_outref.outputIndex),
+    }),
+  };
 };
+
+/** An order no block has decided, with its verdict on the output it was last judged against. */
+export type PendingWithdrawal = {
+  readonly order: ReturnType<typeof withdrawalOrderOfEventInfo>;
+  verdict?: { readonly output: Buffer; readonly reserves: boolean };
+};
+
+export type WithdrawalReservations = {
+  /** How many outrefs the orders name. */
+  readonly size: number;
+  /** Whether an order would really take `output`, held at `outRefHex`. */
+  readonly reserves: (outRefHex: string, output: Buffer) => boolean;
+};
+
+/**
+ * The outputs `pending` withdrawals hold back from other spends. Anyone can
+ * post an order naming anyone's output, so an order holds back only what the
+ * classifier would pay out. Each order is judged once per output, however
+ * often that output is spent or listed; `isPending` is asked every time. A
+ * `null` is an order that cannot be read, which takes no output.
+ *
+ * Synchronous: the caller has awaited `ledgerEd25519SignatureReady()`.
+ */
+export const withdrawalReservations = <Order extends PendingWithdrawal>(
+  pending: Iterable<Order | null>,
+  isPending: (withdrawal: Order) => boolean = () => true,
+): WithdrawalReservations => {
+  const byOutRef = new Map<string, Order[]>();
+  for (const withdrawal of pending) {
+    if (withdrawal === null) continue;
+    const outRefHex = withdrawal.order.ledgerOutRef.toString("hex");
+    const named = byOutRef.get(outRefHex);
+    if (named === undefined) byOutRef.set(outRefHex, [withdrawal]);
+    else named.push(withdrawal);
+  }
+  return {
+    size: byOutRef.size,
+    reserves: (outRefHex, output) =>
+      byOutRef.get(outRefHex)?.some((withdrawal) => {
+        // An L1 rollback can put another output at a deposit's outref.
+        if (withdrawal.verdict?.output.equals(output) !== true)
+          withdrawal.verdict = {
+            output,
+            reserves: takesOutput({
+              ...withdrawal.order,
+              ledgerOutput: output,
+            }),
+          };
+        return withdrawal.verdict.reserves && isPending(withdrawal);
+      }) ?? false,
+  };
+};
+
+/** Throws only on a fault of the verifier. */
+const takesOutput = (input: WithdrawalLedgerClassificationInput): boolean =>
+  Effect.runSync(
+    judgeWithdrawal(input).pipe(
+      Effect.map(({ validity }) => validity === "WithdrawalIsValid"),
+      Effect.catchTag("WithdrawalValidationError", () => Effect.succeed(false)),
+    ),
+  );

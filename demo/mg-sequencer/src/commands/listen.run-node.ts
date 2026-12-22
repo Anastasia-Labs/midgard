@@ -62,11 +62,7 @@ import {
   type StartupStepFailedError,
 } from "../services/startup-waiting.js";
 import { acquireSubmitCheckPool } from "../services/submit-check-pool.acquire-submit-check-pool.js";
-import {
-  pendingSoftPage,
-  recentSoftRejections,
-  startPendingSoftFeed,
-} from "../soft-feed/pending.js";
+import { pendingSoftPage, startPendingSoftFeed } from "../soft-feed/pending.js";
 import { errorMessage } from "./cli-options.js";
 import { buildListenRouter } from "./http/router.js";
 import { makeSubmitRequestHandler } from "./http/submit.js";
@@ -409,7 +405,6 @@ export const runNode = (
                               transport.publish(topic, payload),
                             readPage: (after) =>
                               runPeer(pendingSoftPage(after)),
-                            readRejections: () => runPeer(recentSoftRejections),
                             onError: (context, error) =>
                               console.warn(context, errorMessage(error)),
                           }),

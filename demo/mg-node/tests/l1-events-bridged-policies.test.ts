@@ -41,6 +41,7 @@ describe("createFollowerL1EventsReader.bridgedPolicies", () => {
       const reader = createFollowerL1EventsReader({
         store,
         network: "Preprod",
+        projection: { queryWithdrawalProjection: () => undefined },
       });
       expect(await reader.bridgedPolicies([])).toEqual({});
       expect(await reader.bridgedPolicies([l2A])).toEqual({ [l2A]: l1A });

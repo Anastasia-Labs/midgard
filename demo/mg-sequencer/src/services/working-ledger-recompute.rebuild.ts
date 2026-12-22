@@ -31,6 +31,7 @@ import {
   decodeMidgardTxOutput,
   encodeMidgardAddressText,
 } from "@al-ft/midgard-core/codec";
+import type { SoftFeedRejection } from "@al-ft/midgard-core/soft-feed";
 import {
   type Ledger as NativeLedger,
   LedgerOutputMissing,
@@ -168,7 +169,8 @@ export type WorkingLedgerRebuild = Readonly<{
   depositOutRefs: readonly string[];
   /** The keys it read and wrote (hex outrefs): `K`. */
   keys: Set<string>;
-  rejectedTxIds: readonly Buffer[];
+  /** The pending transactions it rejected. */
+  rejected: readonly SoftFeedRejection[];
 }>;
 
 /** A step's delta: the outputs it spends and the ones it produces. */
@@ -338,7 +340,7 @@ export const rebuildWorkingLedger = (input: {
         ON CONFLICT (outref) DO UPDATE SET tx_id = EXCLUDED.tx_id,
           output = EXCLUDED.output, address = EXCLUDED.address,
           source_event_id = EXCLUDED.source_event_id`;
-    const rejectedTxIds = yield* recordRejections(rejected, input.codes);
+    const recorded = yield* recordRejections(rejected, input.codes);
     // A deposit outside any block is consumed exactly when a surviving
     // transaction spent its output.
     yield* DepositsDB.unconsumeByEventIds(
@@ -351,6 +353,6 @@ export const rebuildWorkingLedger = (input: {
       ledger,
       keys,
       depositOutRefs: [...present.values()],
-      rejectedTxIds,
+      rejected: recorded,
     } satisfies WorkingLedgerRebuild;
   });

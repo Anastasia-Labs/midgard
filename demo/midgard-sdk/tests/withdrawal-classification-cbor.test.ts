@@ -25,7 +25,8 @@ import {
 } from "../src/withdrawal-signature.js";
 import {
   classifyWithdrawalFromLedger,
-  withdrawalReservesOutput,
+  withdrawalOrderOfEventInfo,
+  withdrawalReservations,
 } from "../src/withdrawal-validation.js";
 import { signedWithdrawal } from "./support/signed-withdrawal.js";
 
@@ -146,27 +147,53 @@ describe("raw withdrawal classification", () => {
   });
 });
 
-describe("the output a withdrawal order reserves", () => {
-  it("reserves only an output the order would pay out", () => {
-    const { order, output } = signedWithdrawal();
-    const reserves = (change: Partial<typeof order>, ledgerOutput = output) =>
-      withdrawalReservesOutput({ ...order, ...change, ledgerOutput });
-    expect(reserves({})).toBe(true);
+describe("the outputs pending withdrawals reserve", () => {
+  const pendingOf = ({ order }: ReturnType<typeof signedWithdrawal>) => ({
+    order: withdrawalOrderOfEventInfo(order.eventInfoCbor),
+  });
+  const own = signedWithdrawal();
+  const outRef = own.order.ledgerOutRef.toString("hex");
+
+  it("reserves only an output an order would pay out", () => {
     // Signed by its author, but the output belongs to somebody else.
-    const hostile = signedWithdrawal({ signer: 0x31, holder: 0x32 });
-    expect(reserves({}, hostile.output)).toBe(false);
-    expect(
-      reserves({
+    const hostile = signedWithdrawal({ signer: 0x32, holder: 0x31 });
+    const badSignature = {
+      order: {
+        ...own.order,
         eventInfoCbor: replacePlutusConstrFieldCbor(
-          order.eventInfoCbor,
+          own.order.eventInfoCbor,
           [1],
-          plutusConstrFieldCbor(
-            signedWithdrawal({ txId: "cd".repeat(32) }).order.eventInfoCbor,
-            [1],
-          ),
+          plutusConstrFieldCbor(hostile.order.eventInfoCbor, [1]),
         ),
-      }),
-    ).toBe(false);
-    expect(reserves({ eventInfoCbor: "ff" })).toBe(false);
+      },
+    };
+    const refused = [pendingOf(hostile), badSignature, null];
+    expect(withdrawalReservations(refused).reserves(outRef, own.output)).toBe(
+      false,
+    );
+    const all = withdrawalReservations([...refused, pendingOf(own)]);
+    expect(all.size).toBe(1);
+    expect(all.reserves(outRef, own.output)).toBe(true);
+    expect(all.reserves("00", own.output)).toBe(false);
+    // An L1 rollback can put another output at the same outref.
+    const others = signedWithdrawal({ holder: 0x32 }).output;
+    expect(all.reserves(outRef, others)).toBe(true);
+    const ownOnly = withdrawalReservations([pendingOf(own)]);
+    expect(
+      [own.output, others, own.output].map((output) =>
+        ownOnly.reserves(outRef, output),
+      ),
+    ).toEqual([true, false, true]);
+  });
+
+  it("releases the output of an order that is no longer pending", () => {
+    let pending = true;
+    const reservations = withdrawalReservations(
+      [pendingOf(own)],
+      () => pending,
+    );
+    expect(reservations.reserves(outRef, own.output)).toBe(true);
+    pending = false;
+    expect(reservations.reserves(outRef, own.output)).toBe(false);
   });
 });

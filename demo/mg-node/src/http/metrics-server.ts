@@ -1,8 +1,6 @@
 import http from "node:http";
 import type { AddressInfo } from "node:net";
 
-import { SOFT_FEED_HEAD_INTERVAL_MS } from "@al-ft/midgard-core/soft-feed";
-
 import type { MgNodeSoftOverlay } from "../soft-feed/overlay.js";
 import type { MgNodeSyncHealth } from "../sync-health.js";
 
@@ -14,36 +12,37 @@ export type MgNodeMetricsServer = Readonly<{
 const gauge = (name: string, help: string, value: number): string =>
   `# HELP ${name} ${help}\n# TYPE ${name} gauge\n${name} ${value.toString()}\n`;
 
-const feedLive = (overlay: MgNodeSoftOverlay): boolean => {
-  const { current, headAgeMs } = overlay.status();
-  return (
-    current && headAgeMs !== null && headAgeMs <= 3 * SOFT_FEED_HEAD_INTERVAL_MS
-  );
-};
-
 /** Serves `GET /metrics` on its own listener, so the public port never exposes it. */
 export const startMgNodeMetricsServer = async (
   options: Readonly<{
     host: string;
     port: number;
-    ready: () => boolean;
     syncHealth: MgNodeSyncHealth;
     softOverlay?: MgNodeSoftOverlay;
   }>,
 ): Promise<MgNodeMetricsServer> => {
-  const { ready, syncHealth, softOverlay } = options;
+  const { syncHealth, softOverlay } = options;
   const server = http.createServer((req, res) => {
     if (req.method !== "GET" || req.url !== "/metrics") {
       res.writeHead(404).end();
       return;
     }
+    const lagMs = syncHealth.lagMs();
     const body = [
-      gauge("mg_node_ready", "1 when /readyz answers ready.", ready() ? 1 : 0),
       gauge(
-        "mg_node_landed_lag_seconds",
-        "Seconds since the node last held every valid landed block.",
-        syncHealth.lagMs() / 1_000,
+        "mg_node_ready",
+        "1 when /readyz answers ready.",
+        syncHealth.readiness().ready ? 1 : 0,
       ),
+      ...(lagMs === undefined
+        ? []
+        : [
+            gauge(
+              "mg_node_landed_lag_seconds",
+              "Seconds since the node last held every valid landed block.",
+              lagMs / 1_000,
+            ),
+          ]),
       gauge(
         "mg_node_disputed",
         "1 while the node refuses a landed block.",
@@ -55,7 +54,7 @@ export const startMgNodeMetricsServer = async (
             gauge(
               "mg_node_soft_feed_live",
               "1 while the operator's soft feed is live.",
-              feedLive(softOverlay) ? 1 : 0,
+              softOverlay.isLive() ? 1 : 0,
             ),
             softOverlay.formatPrometheusMetrics(),
           ]),

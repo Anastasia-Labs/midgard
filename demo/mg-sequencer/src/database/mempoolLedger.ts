@@ -1,4 +1,3 @@
-import type { LedgerSignatureVerifierUnavailableError } from "@al-ft/midgard-core";
 import { SqlClient } from "@effect/sql";
 import { Address } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
@@ -14,10 +13,7 @@ import {
 } from "./utils/common.js";
 import * as Ledger from "./utils/ledger.js";
 import { byteaArray, insertableParts } from "./utils/statement-size.js";
-import {
-  reservedOutRefs,
-  retrievePendingWithdrawalOrders,
-} from "./withdrawals.reservations.js";
+import { retrievePendingWithdrawals } from "./withdrawals.reservations.js";
 
 export const tableName = "mempool_ledger";
 
@@ -216,17 +212,13 @@ export const retrieveSpendable: Effect.Effect<
 
 /**
  * The wallet view of an address: its spendable entries, minus every outref a
- * pending withdrawal will take. Admission refuses any spend of those by the
- * same rule (`reservedOutRefs`), so offering one to a wallet only yields a
- * transaction that is certain to be rejected.
+ * pending withdrawal will take. Admission refuses any spend of those, so
+ * offering one to a wallet only yields a transaction that is certain to be
+ * rejected.
  */
 export const retrieveSpendableByAddress = (
   address: string,
-): Effect.Effect<
-  readonly EntryWithTimeStamp[],
-  DatabaseError | LedgerSignatureVerifierUnavailableError,
-  Database
-> =>
+): Effect.Effect<readonly EntryWithTimeStamp[], DatabaseError, Database> =>
   Effect.gen(function* () {
     yield* Effect.logDebug(
       `${tableName} db: attempt to retrieve spendable Ledger UTxOs`,
@@ -241,15 +233,13 @@ export const retrieveSpendableByAddress = (
       WHERE ${sql(tableName)}.${sql(Columns.ADDRESS)} = ${address}
         AND ${spendablePredicate(sql)}`;
     if (entries.length === 0) return entries;
-    const reserved = yield* reservedOutRefs(
-      yield* retrievePendingWithdrawalOrders,
-      entries.map((entry) => [
-        entry[Columns.OUTREF].toString("hex"),
-        entry[Columns.OUTPUT],
-      ]),
-    );
+    const { reservations } = yield* retrievePendingWithdrawals();
     return entries.filter(
-      (entry) => !reserved.has(entry[Columns.OUTREF].toString("hex")),
+      (entry) =>
+        !reservations.reserves(
+          entry[Columns.OUTREF].toString("hex"),
+          entry[Columns.OUTPUT],
+        ),
     );
   }).pipe(
     Effect.withLogSpan(`retrieveSpendableByAddress ${tableName}`),

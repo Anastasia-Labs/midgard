@@ -194,6 +194,7 @@ export const openReadOnlyFollowerEventsReader = (
   input: Readonly<{
     followerPath: string;
     network: Network;
+    projection: Pick<MgNodeProjectionReader, "queryWithdrawalProjection">;
   }>,
 ): Readonly<{ l1Events: L1EventsReader; close: () => void }> => {
   const db = new DatabaseSync(input.followerPath);
@@ -280,6 +281,7 @@ export const openReadOnlyFollowerEventsReader = (
     l1Events: createFollowerL1EventsReader({
       store: readOnlyStore,
       network: input.network,
+      projection: input.projection,
     }),
     close: () => {
       statements.clear();

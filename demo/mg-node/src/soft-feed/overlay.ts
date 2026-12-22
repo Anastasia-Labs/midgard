@@ -1,5 +1,6 @@
 import {
   dropSoftFeedPrefix,
+  SOFT_FEED_HEAD_INTERVAL_MS,
   SOFT_FEED_SEQUENCE_RANGE,
   type SoftFeedBatch,
   type SoftFeedHeadState,
@@ -98,6 +99,16 @@ export class MgNodeSoftOverlay {
           : Math.max(0, this.nowMs() - this.headAt),
       ...(this.stalled === undefined ? {} : { stalled: this.stalled }),
     };
+  }
+
+  /** Caught up, and heard a live head within the last three intervals. */
+  isLive(): boolean {
+    const { current, headAgeMs } = this.status();
+    return (
+      current &&
+      headAgeMs !== null &&
+      headAgeMs <= 3 * SOFT_FEED_HEAD_INTERVAL_MS
+    );
   }
 
   /** Called after verifying the operator, deployment and current landed tip. */
@@ -400,7 +411,6 @@ export class MgNodeSoftOverlay {
     }
     this.stalled = undefined;
     this.store = store;
-    this.refusals.forget(batch.txs);
     this.batchSizes.push(appliedTxs);
     this.lastSeq = batch.seq;
     this.acceptedBatches += 1;

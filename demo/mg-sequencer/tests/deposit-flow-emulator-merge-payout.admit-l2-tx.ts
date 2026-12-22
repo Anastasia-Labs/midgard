@@ -14,7 +14,6 @@ import { stateReconciliationProgram } from "../src/commands/state-reconciliation
 import { daLocalSigners } from "../src/da/local-signers.js";
 import {
   pendingSoftPage,
-  recentSoftRejections,
   startPendingSoftFeed,
 } from "../src/soft-feed/pending.js";
 import {
@@ -125,7 +124,6 @@ export const observePendingSoftFeed = async ({
     relayPeers: [],
     replay,
     readPage: (after) => runNodeDatabaseEffect(pendingSoftPage(after)),
-    readRejections: () => runNodeDatabaseEffect(recentSoftRejections),
     publish: async (_, wire) => {
       const message = await verifyAndDecodeSoftFeedMessage(wire, {
         expectedHubOraclePolicyId: hubOraclePolicyId,

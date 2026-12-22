@@ -10,14 +10,11 @@ import { closeBlockReplayWorkerPool } from "@al-ft/midgard-fault-proofs/block-re
 import { LedgerNotRetained } from "@al-ft/midgard-fault-proofs/ledger-store";
 import { DaBlobRetainedDaSource } from "@al-ft/midgard-fault-proofs/transition-trace/fetch";
 import {
-  createEagerLandedTipDriver,
   createFollowerReplicaChainSource,
   createWatcherDaReaderFromManifest,
-  type EagerLandedTipHandlers,
   type EagerLandedTipSyncResult,
   openReplicaLedgerStore,
   readActiveOperatorSchedule,
-  type ReplicaTrackedTip,
   watcherLedgerSnapshotPeers,
   WatcherPublicDaLibp2pTransport,
 } from "@al-ft/midgard-replica";
@@ -29,12 +26,12 @@ import {
 } from "@al-ft/midgard-replica/l1-follower";
 import * as SDKDa from "@al-ft/midgard-sdk/da";
 
+import { createLandedSync, type LandedSync } from "./landed-sync.js";
 import {
   type MgNodePeerServer,
   startMgNodePeerServer,
 } from "./p2p/peer-server.js";
 import { MgNodeProjectionStore } from "./projection/store.js";
-import { syncOutcome } from "./sync-health.js";
 import type {
   MainToSyncWorkerMessage,
   SyncFollowerSnapshot,
@@ -145,7 +142,7 @@ const startWorker = async (init: SyncWorkerInitPayload): Promise<void> => {
   let peerServer: MgNodePeerServer | undefined;
   let syncTimer: NodeJS.Timeout | undefined;
   let unsubFollower: (() => void) | undefined;
-  let inFlightSync: Promise<EagerLandedTipSyncResult> | undefined;
+  let landedSync: LandedSync | undefined;
   let closed = false;
 
   const cleanup = async (): Promise<void> => {
@@ -154,7 +151,7 @@ const startWorker = async (init: SyncWorkerInitPayload): Promise<void> => {
     unsubFollower?.();
     if (syncTimer !== undefined) clearInterval(syncTimer);
     daAbort.abort();
-    await inFlightSync?.catch(() => undefined);
+    await landedSync?.idle();
     await peerServer?.close().catch(() => undefined);
     projection?.close();
     await ledger?.close().catch(() => undefined);
@@ -287,59 +284,19 @@ const startWorker = async (init: SyncWorkerInitPayload): Promise<void> => {
       blockMaturityMs: Number(cfg.retention?.maturityMs ?? 600_000),
     });
 
-    const baseHandlers = projection.handlers();
-    const handlers: EagerLandedTipHandlers = Object.freeze({
-      onSnapshotBootstrapped: async (event) => {
-        await baseHandlers.onSnapshotBootstrapped?.(event);
-        send({ type: "projectionChanged", kind: "bootstrap" });
-      },
-      onBlockApplied: async (block) => {
-        await baseHandlers.onBlockApplied?.(block);
-        send({
-          type: "projectionChanged",
-          kind: "blockApplied",
-          headerHash: block.headerHash,
-          ...(init.softFeedEnabled !== false
-            ? {
-                prevHeaderHash: block.prevHeaderHash,
-                txIds: block.txIds,
-                spent: block.spent,
-                producedOutRefs: [...block.produced.keys()],
-              }
-            : {}),
-        });
-      },
-      onRollback: async (event) => {
-        await baseHandlers.onRollback?.(event);
-        send({ type: "projectionChanged", kind: "rollback" });
-      },
-      onHeadLevelsChanged: async (changes) => {
-        await baseHandlers.onHeadLevelsChanged?.(changes);
-        send({ type: "projectionChanged", kind: "headLevels" });
-      },
-    });
-
-    const persisted = projection.persistedChain();
-    const initialChain: ReplicaTrackedTip[] = [];
-    for (let i = persisted.length - 1; i >= 0; i -= 1) {
-      const entry = persisted[i]!;
-      try {
-        await ledger.store.at(entry.utxosRoot);
-        initialChain.push(entry);
-      } catch (error) {
-        if (error instanceof LedgerNotRetained) break;
-        throw error;
-      }
-    }
-    initialChain.reverse();
-
-    const driver = createEagerLandedTipDriver({
+    let lastReady = false;
+    const landed = await createLandedSync({
       store: ledger.store,
+      projection,
       source,
       verifyScripts: init.verifyScripts,
-      ...(initialChain.length > 0 ? { initialChain } : {}),
-      handlers,
+      softFeedEnabled: init.softFeedEnabled !== false,
+      followerReady: () => lastReady,
+      emit: (message) => {
+        if (!closed) send(message);
+      },
     });
+    landedSync = landed;
 
     if (init.p2pListen.length > 0) {
       peerServer = await startMgNodePeerServer({
@@ -371,7 +328,6 @@ const startWorker = async (init: SyncWorkerInitPayload): Promise<void> => {
       ).catch(() => null);
       return {
         currentSlot,
-        ready: readinessReasons.length === 0,
         reasons: readinessReasons.map((r) => `${r.reason}: ${r.detail}`),
         ...(schedule?.operatorKeyHash == null
           ? {}
@@ -380,10 +336,9 @@ const startWorker = async (init: SyncWorkerInitPayload): Promise<void> => {
     };
 
     let lastPublishedJson = "";
-    let lastReady = false;
     const publishFollowerState = async (): Promise<SyncFollowerSnapshot> => {
       const snapshot = await readFollowerSnapshot();
-      lastReady = snapshot.ready;
+      lastReady = snapshot.reasons.length === 0;
       const serialized = JSON.stringify(snapshot);
       if (!closed && serialized !== lastPublishedJson) {
         lastPublishedJson = serialized;
@@ -392,24 +347,12 @@ const startWorker = async (init: SyncWorkerInitPayload): Promise<void> => {
       return snapshot;
     };
 
-    const triggerSync = (): Promise<EagerLandedTipSyncResult> => {
-      if (inFlightSync !== undefined) return inFlightSync;
-      inFlightSync = driver
-        .sync()
-        .then((result) => {
-          if (!closed) {
-            send({ type: "syncOutcome", outcome: syncOutcome(result) });
-          }
-          return result;
-        })
-        .finally(() => {
-          inFlightSync = undefined;
-          if (!closed && !lastReady) {
-            void publishFollowerState().catch(() => undefined);
-          }
-        });
-      return inFlightSync;
-    };
+    const triggerSync = (): Promise<EagerLandedTipSyncResult> =>
+      landed.sync().finally(() => {
+        if (!closed && !lastReady) {
+          void publishFollowerState().catch(() => undefined);
+        }
+      });
 
     const runSyncSafe = (): void => {
       if (closed) return;
@@ -419,7 +362,7 @@ const startWorker = async (init: SyncWorkerInitPayload): Promise<void> => {
     };
 
     const initialFollowerState = await readFollowerSnapshot();
-    lastReady = initialFollowerState.ready;
+    lastReady = initialFollowerState.reasons.length === 0;
     lastPublishedJson = JSON.stringify(initialFollowerState);
 
     port.on("message", (msg: MainToSyncWorkerMessage) => {

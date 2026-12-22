@@ -25,6 +25,7 @@ import {
   createMultiOperatorSubmitRouter,
   V1_SUBMISSION_MEDIA_TYPE,
 } from "../src/submit/router.js";
+import { createSyncHealth } from "../src/sync-health.js";
 
 const cleanups: (() => Promise<void> | void)[] = [];
 
@@ -226,6 +227,7 @@ describe("mg-node trusted-proxy client IP resolution", () => {
     cleanups.push(() => submitRouter.close());
 
     const httpServer = createMgNodeHttpServer({
+      syncHealth: createSyncHealth(),
       projection,
       l1SlotConfig: NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod,
       protocolInfo: {
@@ -306,6 +308,7 @@ describe("SQLite WAL projection reader under concurrent worker writes", () => {
     cleanups.push(() => submitRouter.close());
 
     const httpServer = createMgNodeHttpServer({
+      syncHealth: createSyncHealth(),
       projection: reader,
       l1SlotConfig: NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod,
       protocolInfo: {
@@ -415,6 +418,7 @@ describe("SQLite WAL projection reader under concurrent worker writes", () => {
     const followerEvents = openReadOnlyFollowerEventsReader({
       followerPath,
       network: "Preprod",
+      projection: reader,
     });
     cleanups.push(() => followerEvents.close());
     const concurrentReads = await Promise.all(

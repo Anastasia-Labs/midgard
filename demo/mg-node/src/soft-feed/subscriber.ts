@@ -1,6 +1,5 @@
 import {
   SOFT_FEED_GOSSIP_MAX_INBOUND_BYTES,
-  SOFT_FEED_HEAD_INTERVAL_MS,
   softFeedGossipTopic,
   softFeedReplayProtocol,
   verifyAndDecodeSoftFeedMessage,
@@ -403,14 +402,8 @@ export const startMgNodeSoftFeedSubscriber = async (
       }),
     );
     // Gossip may be partitioned or filtered while replay still works, so a
-    // view that has heard no live head for three intervals asks its peers.
-    const { current, headAgeMs } = options.overlay.status();
-    if (
-      !current ||
-      headAgeMs === null ||
-      headAgeMs > 3 * SOFT_FEED_HEAD_INTERVAL_MS
-    )
-      catchUp();
+    // view that is not live asks its peers.
+    if (!options.overlay.isLive()) catchUp();
   };
   await connect();
   const reconnect = setInterval(() => {

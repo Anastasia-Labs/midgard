@@ -1,5 +1,6 @@
 import type { MessagePort } from "node:worker_threads";
 
+import type { SoftFeedRejection } from "@al-ft/midgard-core/soft-feed";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import type * as SDKStateQueue from "@al-ft/midgard-sdk/state-queue";
 import {
@@ -191,13 +192,20 @@ export type MempoolLedgerRevertedNotice = {
   readonly type: "MempoolLedgerRevertedNotice";
   /** Hex outrefs of the rows the revert deleted or inserted. */
   readonly outRefs: readonly string[];
+  /** Every transaction the commit stage rejected with that revert. Crossing
+   * to the parent turns each `txId` into a plain `Uint8Array`. */
+  readonly rejected: readonly (Omit<SoftFeedRejection, "txId"> & {
+    readonly txId: Uint8Array;
+  })[];
 };
 
 export const mempoolLedgerRevertedNotice = (
   outRefs: readonly string[],
+  rejected: readonly SoftFeedRejection[],
 ): MempoolLedgerRevertedNotice => ({
   type: "MempoolLedgerRevertedNotice",
   outRefs: [...outRefs],
+  rejected,
 });
 
 const OUT_REF_HEX = /^(?:[0-9a-f]{2})+$/;

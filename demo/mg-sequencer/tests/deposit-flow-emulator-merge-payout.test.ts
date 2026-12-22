@@ -645,13 +645,14 @@ describe("deposit flow emulator", { concurrent: false }, () => {
       // The withdrawal is pending. Its target is already spent in the mempool,
       // so admission refuses a new spend of it as a missing input, durably and
       // before it touches mempool_ledger.
-      expect([
-        ...(
-          await runNodeDatabaseEffect(
-            WithdrawalsDB.retrievePendingWithdrawalOrders,
-          )
-        ).keys(),
-      ]).toEqual([withdrawalTargetOutRefHex]);
+      const { orders } = await runNodeDatabaseEffect(
+        WithdrawalsDB.retrievePendingWithdrawals(),
+      );
+      expect(
+        [...orders.values()].map((pending) =>
+          pending?.order.ledgerOutRef.toString("hex"),
+        ),
+      ).toEqual([withdrawalTargetOutRefHex]);
       const ledgerBeforeLateSpend = await runNodeDatabaseEffect(
         MempoolLedgerDB.retrieveSpendable,
       );

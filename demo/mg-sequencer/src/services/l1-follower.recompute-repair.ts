@@ -41,6 +41,7 @@ import {
   targetRoot,
 } from "../landed-blocks/rebase-target.js";
 import { markApplied, retrieveHeads } from "../landed-blocks/store.js";
+import type { SoftFeedRestart } from "../soft-feed/pending.js";
 import { withDriverView } from "./follower-write-gate.driver.js";
 import {
   FOLLOWER_VIEW_STALE,
@@ -115,7 +116,8 @@ export const followerRepair =
         yield* describeHeld;
         return { outcome: undefined, changes: undefined };
       }
-      const { ledger, keys, depositOutRefs, ...outcome } = yield* rebaseSql(on);
+      const { ledger, keys, depositOutRefs, ...rebased } = yield* rebaseSql(on);
+      let { rejected } = rebased;
       if ((yield* deleteUnheldOrphans(dead)) > 0) {
         keyed = false;
         yield* ingest(dead);
@@ -126,8 +128,9 @@ export const followerRepair =
               `the rebase target became unready after the orphan repair: ${again.detail}`,
             ),
           );
-        yield* rebaseSql(again.target);
+        rejected = rejected.concat((yield* rebaseSql(again.target)).rejected);
       }
+      const outcome = { ...rebased, rejected };
       // The rebase released its dead journals' events to awaiting; the due
       // ones are projected again at once, for the next block to carry.
       found.heldOrphans = (yield* ingest(dead)).orphans;
@@ -153,11 +156,11 @@ export const followerRepair =
 export const publishSoftParent = (
   globals: Globals,
   hash: string,
-  ownPrefix?: number,
+  restart: SoftFeedRestart,
 ) =>
   Effect.gen(function* () {
     yield* Ref.set(globals.LATEST_LANDED_HEADER_HASH, hash);
-    (yield* Ref.get(globals.SOFT_FEED_PUBLISHER))?.rebase(hash, ownPrefix);
+    (yield* Ref.get(globals.SOFT_FEED_PUBLISHER))?.rebase(hash, restart);
   });
 
 export type CleanOwnBlockFastPathResult =

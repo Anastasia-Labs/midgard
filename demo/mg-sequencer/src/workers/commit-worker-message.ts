@@ -1,3 +1,4 @@
+import type { SoftFeedRejection } from "@al-ft/midgard-core/soft-feed";
 import { Effect, Ref } from "effect";
 
 import { applyCommitDaFrameNotice } from "../fibers/block-commitment.commit-da-frame-readiness.js";
@@ -31,10 +32,11 @@ import { type CommitDaFrameNotice } from "./utils/commit-block-planner.commit-da
 export const invalidateCommitViews = (
   globals: Globals,
   keys: readonly string[] | "all",
+  dropped: readonly SoftFeedRejection[] = [],
 ) =>
   Effect.gen(function* () {
     yield* markMempoolLedgerStale(globals, keys);
-    (yield* Ref.get(globals.SOFT_FEED_PUBLISHER))?.rebuild();
+    (yield* Ref.get(globals.SOFT_FEED_PUBLISHER))?.rebuild(dropped);
   });
 
 /** A message the commit worker posts: its output, or a notice ahead of it. */
@@ -97,7 +99,14 @@ export const takeCommitWorkerOutput = (
     return message;
   }
   Effect.runSync(
-    invalidateCommitViews(globals, revertedOutRefs(message) ?? "all"),
+    invalidateCommitViews(
+      globals,
+      revertedOutRefs(message) ?? "all",
+      message.rejected.map((rejection) => ({
+        ...rejection,
+        txId: Buffer.from(rejection.txId),
+      })),
+    ),
   );
   return undefined;
 };

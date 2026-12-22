@@ -8,6 +8,7 @@
  * exact same verdict for the same deep request.
  */
 import { NAMED_NETWORK_L1_SLOT_CONFIGS } from "@al-ft/midgard-core/l1-slot-config";
+import { withdrawalReservations } from "@al-ft/midgard-sdk/core";
 import {
   evaluateMidgardCekVerdict,
   evaluateMidgardCekVerdictAsync,
@@ -40,7 +41,7 @@ const admit = (spends: readonly ProgramSpend[]) =>
     Effect.either(
       decideAdmissionBatch({
         candidates: spends.map((spend) => spend.candidate),
-        reservedOutRefHexes: new Set(),
+        reservations: withdrawalReservations([]),
         ledgerState: new Map(
           spends.flatMap((spend) => [...spend.preState.entries()]),
         ),

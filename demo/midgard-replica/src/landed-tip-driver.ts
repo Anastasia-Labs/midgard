@@ -3,6 +3,7 @@ import {
   LedgerNotRetained,
   type LedgerStore,
 } from "@al-ft/midgard-fault-proofs/ledger-store";
+import type { ReplayedLedgerRefusal } from "@al-ft/midgard-fault-proofs/replayed-ledger";
 import * as SDK from "@al-ft/midgard-sdk/core";
 
 import { createWatcherLedgerSnapshotBootstrap } from "./da/ledger-snapshot-bootstrap.js";
@@ -15,7 +16,6 @@ import {
   type ReplicaAppliedBlock,
   type ReplicaCanonicalChainState,
   type ReplicaChainSource,
-  type ReplicaConfirmedAnchor,
   type ReplicaHeadLevel,
   type ReplicaHeadLevelChange,
   type ReplicaScriptVerificationMode,
@@ -28,6 +28,17 @@ type MutableTrackedBlock = {
   readonly utxosRoot: string;
   headLevel: ReplicaHeadLevel;
 };
+
+/** The tracked chain against L1's confirmed block, before the queue is replayed. */
+type ConfirmedReconciliation =
+  | Readonly<{ kind: "ok"; rolledBackCount: number; pruned: boolean }>
+  | Readonly<{
+      kind: "refused";
+      refusal: ReplayedLedgerRefusal;
+      pruned: boolean;
+    }>
+  | Readonly<{ kind: "rewound" }>
+  | Readonly<{ kind: "pending"; waitingForHeaderHash: string }>;
 
 /**
  * Eager landed-tip replay driver shared by `mg-node` and verification tooling.
@@ -128,17 +139,18 @@ export const createEagerLandedTipDriver = (
   /**
    * Walks merged blocks from `confirmed.headerHash` back to a tracked ancestor
    * in `applied` (preferred), a retained root in `store`, or genesis, then
-   * replays forward to `confirmed`.
+   * replays forward to `confirmed`, stopping before a block it refuses.
    */
   const deriveConfirmedByReplay = async (
-    confirmed: ReplicaConfirmedAnchor,
+    canonical: ReplicaCanonicalChainState,
     startEpoch: number,
     from: "tracked" | "retained",
-  ): Promise<
-    | { readonly kind: "ok"; readonly rolledBackCount: number }
-    | { readonly kind: "rewound" }
-    | { readonly kind: "unavailable" }
-  > => {
+  ): Promise<ConfirmedReconciliation> => {
+    const { confirmed } = canonical;
+    const unavailable = {
+      kind: "pending",
+      waitingForHeaderHash: confirmed.headerHash,
+    } as const;
     const tracked =
       from === "tracked"
         ? new Map(applied.map((entry, idx) => [entry.headerHash, idx]))
@@ -170,18 +182,19 @@ export const createEagerLandedTipDriver = (
         )
           break;
       }
-      if (genesis) return { kind: "unavailable" };
+      if (genesis) return unavailable;
       const header = await input.source.headerAt(headerHash);
-      if (header === undefined) return { kind: "unavailable" };
+      if (header === undefined) return unavailable;
       if ((await hashBlockHeader(header)) !== headerHash) {
         throw new Error(`header served for ${headerHash} hash mismatch`);
       }
-      if (header.utxosRoot !== utxosRoot) return { kind: "unavailable" };
+      if (header.utxosRoot !== utxosRoot) return unavailable;
       chain.push({ headerHash, header });
       headerHash = header.prevHeaderHash;
       utxosRoot = header.prevUtxosRoot;
     }
 
+    let refusal: ReplayedLedgerRefusal | undefined;
     for (const { headerHash, header } of chain.reverse()) {
       const step = await replayCanonicalBlock({
         store: input.store,
@@ -200,38 +213,39 @@ export const createEagerLandedTipDriver = (
         startEpoch,
       });
       if (step.kind === "rewound") return { kind: "rewound" };
-      if (step.kind === "pending") return { kind: "unavailable" };
+      if (step.kind === "pending")
+        return { kind: "pending", waitingForHeaderHash: headerHash };
       if (step.kind === "refused") {
-        await handlers.onBlockRefused?.(step.refusal);
-        return { kind: "unavailable" };
+        refusal = step.refusal;
+        break;
       }
       // Reconcile finality after replay so the projection prunes undo even
       // when a cold start catches up directly to an already-final block.
       await recordApplied({ ...step.applied, headLevel: "merged" });
     }
-    return { kind: "ok", rolledBackCount };
+    const trimmed = await reconcileLevelsAndTrim(applied.length - 1, canonical);
+    const pruned = trimmed || from === "retained";
+    return refusal === undefined
+      ? { kind: "ok", rolledBackCount, pruned }
+      : { kind: "refused", refusal, pruned };
   };
 
   const initializeAtConfirmed = async (
     canonical: ReplicaCanonicalChainState,
     startEpoch: number,
-  ): Promise<"ready" | "pending" | "rewound"> => {
+  ): Promise<ConfirmedReconciliation> => {
     const { confirmed } = canonical;
     const replayed = await deriveConfirmedByReplay(
-      confirmed,
+      canonical,
       startEpoch,
       "retained",
     );
-    if (replayed.kind === "rewound") return "rewound";
-    if (replayed.kind === "ok") {
-      await reconcileLevelsAndTrim(applied.length - 1, canonical);
-      return "ready";
-    }
+    if (replayed.kind !== "pending") return replayed;
 
     const peers = input.source.snapshotPeers?.() ?? [];
     if (peers.length > 0) {
       const bootstrapped = await snapshotBootstrap(peers, confirmed.utxosRoot);
-      if (input.source.epoch() !== startEpoch) return "rewound";
+      if (input.source.epoch() !== startEpoch) return { kind: "rewound" };
       if (
         bootstrapped &&
         (await adoptRetainedAnchor(
@@ -240,9 +254,9 @@ export const createEagerLandedTipDriver = (
           confirmed.isFinal ? "final" : "merged",
         ))
       )
-        return "ready";
+        return { kind: "ok", rolledBackCount: 0, pruned: true };
     }
-    return "pending";
+    return replayed;
   };
 
   const reconcileLevelsAndTrim = async (
@@ -295,15 +309,7 @@ export const createEagerLandedTipDriver = (
   const reconcileTracked = async (
     canonical: ReplicaCanonicalChainState,
     startEpoch: number,
-  ): Promise<
-    | {
-        readonly kind: "ok";
-        readonly rolledBackCount: number;
-        readonly pruned: boolean;
-      }
-    | { readonly kind: "rewound" }
-    | { readonly kind: "pending" }
-  > => {
+  ): Promise<ConfirmedReconciliation> => {
     const confirmedIdx = applied.findIndex(
       (b) =>
         b.headerHash === canonical.confirmed.headerHash &&
@@ -340,26 +346,14 @@ export const createEagerLandedTipDriver = (
     // Confirmed root moved outside our tracked chain: try deriving forward from
     // an existing tracked ancestor first (normal merge catch-up or shallow reorg).
     const derived = await deriveConfirmedByReplay(
-      canonical.confirmed,
+      canonical,
       startEpoch,
       "tracked",
     );
-    if (derived.kind === "rewound") return { kind: "rewound" };
-    if (derived.kind === "ok") {
-      const newConfirmedIdx = applied.length - 1;
-      const trimmed = await reconcileLevelsAndTrim(newConfirmedIdx, canonical);
-      return {
-        kind: "ok",
-        rolledBackCount: derived.rolledBackCount,
-        pruned: trimmed,
-      };
-    }
+    if (derived.kind !== "pending") return derived;
 
     // Completely disjoint or past DA retention: reset and re-bootstrap at confirmed.
-    const init = await initializeAtConfirmed(canonical, startEpoch);
-    if (init === "rewound") return { kind: "rewound" };
-    if (init === "pending") return { kind: "pending" };
-    return { kind: "ok", rolledBackCount: 0, pruned: true };
+    return initializeAtConfirmed(canonical, startEpoch);
   };
 
   const syncOnce = async (): Promise<EagerLandedTipSyncResult> => {
@@ -368,30 +362,28 @@ export const createEagerLandedTipDriver = (
     if (canonical === undefined) return { status: "unready" };
     if (input.source.epoch() !== startEpoch) return { status: "rewound" };
 
-    let rolledBackCount = 0;
-    let shouldRetain = false;
-    if (applied.length === 0) {
-      const init = await initializeAtConfirmed(canonical, startEpoch);
-      if (init === "rewound") return { status: "rewound" };
-      if (init === "pending") {
-        return {
-          status: "pending",
-          waitingForHeaderHash: canonical.confirmed.headerHash,
-        };
-      }
-      shouldRetain = true;
-    } else {
-      const reconciled = await reconcileTracked(canonical, startEpoch);
-      if (reconciled.kind === "rewound") return { status: "rewound" };
-      if (reconciled.kind === "pending") {
-        return {
-          status: "pending",
-          waitingForHeaderHash: canonical.confirmed.headerHash,
-        };
-      }
-      rolledBackCount = reconciled.rolledBackCount;
-      shouldRetain = reconciled.pruned;
+    const reconciled =
+      applied.length === 0
+        ? await initializeAtConfirmed(canonical, startEpoch)
+        : await reconcileTracked(canonical, startEpoch);
+    if (reconciled.kind === "rewound") return { status: "rewound" };
+    if (reconciled.kind === "pending") {
+      return {
+        status: "pending",
+        waitingForHeaderHash: reconciled.waitingForHeaderHash,
+      };
     }
+    const settle = async (): Promise<void> => {
+      if (reconciled.pruned) await retainActiveRoots();
+      lastSyncedEpoch = startEpoch;
+    };
+    const refused = async (
+      refusal: ReplayedLedgerRefusal,
+    ): Promise<EagerLandedTipSyncResult> => {
+      await settle();
+      return { status: "refused", refusal, tip: currentTip() };
+    };
+    if (reconciled.kind === "refused") return refused(reconciled.refusal);
 
     const tip = applied[applied.length - 1]!;
     let startIndex = 0;
@@ -423,35 +415,24 @@ export const createEagerLandedTipDriver = (
       });
       if (step.kind === "rewound") return { status: "rewound" };
       if (step.kind === "pending") {
-        if (shouldRetain) await retainActiveRoots();
-        lastSyncedEpoch = startEpoch;
+        await settle();
         return {
           status: "pending",
           waitingForHeaderHash: block.headerHash,
           tip: currentTip(),
         };
       }
-      if (step.kind === "refused") {
-        await handlers.onBlockRefused?.(step.refusal);
-        if (shouldRetain) await retainActiveRoots();
-        lastSyncedEpoch = startEpoch;
-        return {
-          status: "refused",
-          refusal: step.refusal,
-          tip: currentTip(),
-        };
-      }
+      if (step.kind === "refused") return refused(step.refusal);
       await recordApplied(step.applied);
       appliedCount += 1;
     }
 
-    if (shouldRetain) await retainActiveRoots();
-    lastSyncedEpoch = startEpoch;
+    await settle();
     return {
       status: "synced",
       tip: currentTip()!,
       appliedCount,
-      rolledBackCount,
+      rolledBackCount: reconciled.rolledBackCount,
     };
   };
 

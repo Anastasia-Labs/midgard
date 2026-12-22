@@ -111,9 +111,9 @@ describe("mg-node CLI relay manifest resolution, allowlist fail-closed, and conf
     expect(
       parseMgNodeCliArgs(["--metrics-listen", "0.0.0.0:9465"]).metricsListen,
     ).toEqual({ host: "0.0.0.0", port: 9465 });
-    expect(() =>
-      parseMgNodeCliArgs(["--metrics-listen", "nonsense"]),
-    ).toThrow();
+    expect(() => parseMgNodeCliArgs(["--metrics-listen", "nonsense"])).toThrow(
+      "Invalid --metrics-listen (expected host:port): nonsense",
+    );
   });
 
   it("fails closed in --soft-feed-relay without allowed operators and supports config allowlist", () => {

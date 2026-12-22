@@ -3,6 +3,7 @@
  */
 
 import { type L1SlotConfig } from "@al-ft/midgard-core/l1-slot-config";
+import type { SoftFeedRejection } from "@al-ft/midgard-core/soft-feed";
 import type { DaTransactionCut } from "@al-ft/midgard-da/blob-client";
 import type { Ledger } from "@al-ft/midgard-fault-proofs/ledger-store";
 import { Effect } from "effect";
@@ -61,9 +62,11 @@ export type ProcessMpfsConfig = {
   readonly withdrawalVisibilityBarrierTime?: Date;
   readonly recordCorpusPath?: string;
   /** Runs once a commit-stage rejection's mempool_ledger revert commits,
-   * with the hex outrefs of the rows it deleted or inserted. */
+   * with the hex outrefs of the rows it deleted or inserted and the
+   * transactions it rejected. */
   readonly onMempoolLedgerReverted?: (
     outRefs: readonly string[],
+    rejected: readonly SoftFeedRejection[],
   ) => Effect.Effect<void>;
   /** Runs when a commit stage holds the build, and once per commit stage
    * whose rejections reach the build's limit. */

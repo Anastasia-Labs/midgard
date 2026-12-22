@@ -79,8 +79,9 @@ Options:
   --http-socket <path>        Listen on this Unix socket instead of TCP, behind a reverse proxy
   --metrics-listen <host:port> Serve Prometheus GET /metrics here (off by default; not for public use)
   --verify-scripts <mode>     Plutus verification mode: full | optimistic (default: full)
-  --index-history             Enable opt-in address_history indexing (GET /txs)
-  --archive                   Disable tx/DA retention pruning and enable --index-history
+  --index-history             Index transactions by address (GET /txs) and keep their bytes
+                              as long as their records, at least twice the block maturity
+  --archive                   Never prune transactions, events or DA payloads, and enable --index-history
   --sequencer-url <spec>      Upstream mg-sequencer URL or <operatorKey>=<url> (repeatable)
   --p2p-listen <multiaddr>    Libp2p listen multiaddr for peer DA/snapshot serving (repeatable)
   --no-soft-feed              Disable the ephemeral libp2p soft-confirmation overlay (on by default)

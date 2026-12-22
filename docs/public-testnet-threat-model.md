@@ -173,8 +173,7 @@ establish alert delivery, incident ownership and drills.
   manifest and release acceptance establish the actual instance's
   configuration and retrieval behavior.
 - The public profile uses seven-day block maturity. Event processing and maturity
-  mean an L1 withdrawal request is not an immediate payout. An unsigned withdrawal
-  order can block an output reference (issue #819).
+  mean an L1 withdrawal request is not an immediate payout.
 - Rejections committed for forced transactions carry typed rejection reasons;
   the node's transaction status API reports its own diagnostic rejection codes.
 - The escape hatch is unsupported. Split cadence, hourly

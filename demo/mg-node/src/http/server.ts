@@ -89,10 +89,6 @@ export type MgNodeProtocolInfoConfig = Readonly<{
   currentSlot: () => number | bigint;
 }>;
 
-export type MgNodeReadinessCheck = () => Promise<
-  Readonly<{ ready: boolean; reasons?: readonly string[] }>
->;
-
 export type MgNodeHttpServerOptions = Readonly<{
   projection: MgNodeProjectionReadView;
   softOverlay?: MgNodeSoftOverlay;
@@ -105,8 +101,7 @@ export type MgNodeHttpServerOptions = Readonly<{
   trustedProxyPeers?: readonly string[];
   /** Pluggable stateless edge pre-check (defaults to canonical CBOR + signature + fee pre-check; pass `false` to disable). */
   edgePreCheck?: EdgeStatelessPreCheck | false;
-  readiness?: MgNodeReadinessCheck;
-  syncHealth?: MgNodeSyncHealth;
+  syncHealth: MgNodeSyncHealth;
   maxEvaluateConcurrency?: number;
   evaluateCekVerdict?: NonNullable<PhaseBConfig["evaluateCekVerdict"]>;
 }>;
@@ -303,9 +298,7 @@ export const createMgNodeHttpServer = (
         formatSoftHeadHeader(softOverlay.status()),
       );
     }
-    if (syncHealth !== undefined) {
-      res.setHeader("x-midgard-landed-head", formatLandedHead(syncHealth));
-    }
+    res.setHeader("x-midgard-landed-head", formatLandedHead(syncHealth));
     let url: URL;
     try {
       url = new URL(req.url ?? "/", "http://127.0.0.1");
@@ -342,16 +335,8 @@ export const createMgNodeHttpServer = (
 
     if (method === "GET" && pathname === "/readyz") {
       const tip = projection.tip();
-      const extra =
-        options.readiness === undefined
-          ? { ready: tip !== undefined }
-          : await options.readiness();
-      // The feed's state is reported, never gated on: every node hears the
-      // same operator, so gating would take them all out of rotation at once.
-      const lag = syncHealth?.notReadyReason();
-      const ready = extra.ready && lag === undefined && tip !== undefined;
-      const reasons = [...(extra.reasons ?? []), ...(lag ? [lag] : [])];
-      const disputed = syncHealth?.dispute();
+      const { ready, reasons } = syncHealth.readiness();
+      const disputed = syncHealth.dispute();
       sendJson(res, ready ? 200 : 503, {
         status: ready ? "ready" : "not_ready",
         ...(softOverlay === undefined

@@ -1,3 +1,5 @@
+import type { signedWithdrawal } from "@al-ft/midgard-sdk/test-support/signed-withdrawal";
+
 import { DepositsDB, WithdrawalsDB } from "../../src/database/index.js";
 import {
   databaseFixtureBytes,
@@ -102,3 +104,39 @@ export const makeHistoryWithdrawalEntry = (): WithdrawalsDB.Entry => {
 };
 
 export const depositFixtureBaseTimeMs = Date.parse("2026-04-13T17:28:10.000Z");
+
+/** The row of a real signed order, in the given state. */
+export const signedWithdrawalEntry = (
+  label: string,
+  { order, l2OutRefCbor }: ReturnType<typeof signedWithdrawal>,
+  status: WithdrawalsDB.Status = WithdrawalsDB.Status.Awaiting,
+  validity: WithdrawalsDB.Validity | null = null,
+): WithdrawalsDB.Entry => ({
+  ...makeHistoryWithdrawalEntry(),
+  [WithdrawalsDB.Columns.ID]: databaseOutputReferenceId(`signed-${label}`),
+  [WithdrawalsDB.Columns.WITHDRAWAL_L1_TX_HASH]: databaseTxHash(
+    `signed-l1-${label}`,
+  ),
+  [WithdrawalsDB.Columns.L2_OUTREF]: Buffer.from(l2OutRefCbor, "hex"),
+  [WithdrawalsDB.Columns.L2_OWNER]: Buffer.from(order.l2Owner, "hex"),
+  [WithdrawalsDB.Columns.L2_VALUE]: Buffer.from(order.l2ValueCbor, "hex"),
+  [WithdrawalsDB.Columns.RAW_EVENT_INFO]: Buffer.from(
+    order.eventInfoCbor,
+    "hex",
+  ),
+  [WithdrawalsDB.Columns.STATUS]: status,
+  ...(validity === null
+    ? {}
+    : {
+        [WithdrawalsDB.Columns.SETTLEMENT_EVENT_INFO]: databaseFixtureBytes(
+          `signed-${label}`,
+          64,
+        ),
+        [WithdrawalsDB.Columns.VALIDITY]: validity,
+        [WithdrawalsDB.Columns.VALIDITY_DETAIL]: { checked: true },
+        [WithdrawalsDB.Columns.PROJECTED_HEADER_HASH]: databaseFixtureBytes(
+          "signed-header",
+          28,
+        ),
+      }),
+});

@@ -6,6 +6,7 @@
  * built accepts takes it out of the block: Phase B runs again without it.
  */
 
+import type { SoftFeedRejection } from "@al-ft/midgard-core/soft-feed";
 import { Effect } from "effect";
 
 import * as TxRejectionsDB from "../database/txRejections.js";
@@ -40,7 +41,7 @@ export type CommitStageRejectionOutcome =
   | {
       readonly _tag: "Persisted";
       /** Every rejection recorded, the closure's included. */
-      readonly recorded: readonly RejectionEntry[];
+      readonly recorded: readonly SoftFeedRejection[];
       /** Hex outrefs of the `mempool_ledger` rows the revert deleted or
        * inserted. */
       readonly ledgerReverted: readonly string[];
@@ -62,6 +63,16 @@ const effectsOf = (tx: PendingTx): CommitStageTxEffects => ({
 
 const entryId = (entry: RejectionEntry) =>
   hex(entry[TxRejectionsDB.Columns.TX_ID]);
+
+const rejectionEntry = (rejection: {
+  readonly txId: Uint8Array;
+  readonly code: string;
+  readonly detail: string | null;
+}): RejectionEntry => ({
+  [TxRejectionsDB.Columns.TX_ID]: Buffer.from(rejection.txId),
+  [TxRejectionsDB.Columns.REJECT_CODE]: rejection.code,
+  [TxRejectionsDB.Columns.REJECT_DETAIL]: rejection.detail,
+});
 
 /**
  * Applies a commit-stage rejection as one database mutation. The closure
@@ -152,17 +163,9 @@ export const persistCommitStageRejectedTransactions = ({
         detail: dependentDetail.get(id)!,
       };
     };
-    yield* recordRejections(rejected, codeOf);
     return {
       _tag: "Persisted",
-      recorded: [...rejected.entries()].map(([id, rejection]) => {
-        const { code, detail } = codeOf(id, rejection);
-        return {
-          [TxRejectionsDB.Columns.TX_ID]: Buffer.from(id, "hex"),
-          [TxRejectionsDB.Columns.REJECT_CODE]: code,
-          [TxRejectionsDB.Columns.REJECT_DETAIL]: detail,
-        };
-      }),
+      recorded: yield* recordRejections(rejected, codeOf),
       ledgerReverted,
     } satisfies CommitStageRejectionOutcome;
   }).pipe(
@@ -201,9 +204,10 @@ export const settleCommitStageRejections = <
   readonly resolveInputPostState: (
     accepted: readonly C[],
   ) => CommitStageInputPostState;
-  /** Called with the outrefs a committed revert changed, when there are any. */
+  /** Called once rejections commit, with the outrefs their revert changed. */
   readonly onLedgerReverted?: (
     outRefs: readonly string[],
+    rejected: readonly SoftFeedRejection[],
   ) => Effect.Effect<void, DatabaseError>;
 }) =>
   Effect.gen(function* () {
@@ -219,13 +223,7 @@ export const settleCommitStageRejections = <
       if (input.rejectionEntries.length === 0 && phaseB.rejected.length === 0)
         return { accepted: phaseB.accepted, rejectionEntries: [] };
 
-      const phaseBEntries: RejectionEntry[] = phaseB.rejected.map(
-        (rejected) => ({
-          [TxRejectionsDB.Columns.TX_ID]: Buffer.from(rejected.txId),
-          [TxRejectionsDB.Columns.REJECT_CODE]: rejected.code,
-          [TxRejectionsDB.Columns.REJECT_DETAIL]: rejected.detail,
-        }),
-      );
+      const phaseBEntries = phaseB.rejected.map(rejectionEntry);
       const outcome = yield* persistCommitStageRejectedTransactions({
         rejectionEntries: [...input.rejectionEntries, ...phaseBEntries],
         resolveInputPostState: input.resolveInputPostState(phaseB.accepted),
@@ -242,7 +240,10 @@ export const settleCommitStageRejections = <
       }
       if (outcome.recorded.length > 0) {
         if (input.onLedgerReverted)
-          yield* input.onLedgerReverted(outcome.ledgerReverted);
+          yield* input.onLedgerReverted(
+            outcome.ledgerReverted,
+            outcome.recorded,
+          );
         yield* Effect.logWarning(
           `Dropping ${outcome.recorded.length} transaction(s) from MempoolDB`,
         );
@@ -255,10 +256,12 @@ export const settleCommitStageRejections = <
         accepted: phaseB.accepted,
         rejectionEntries: [
           ...phaseBEntries,
-          ...outcome.recorded.filter(
-            (entry) =>
-              candidateIds.has(entryId(entry)) && !known.has(entryId(entry)),
-          ),
+          ...outcome.recorded
+            .map(rejectionEntry)
+            .filter(
+              (entry) =>
+                candidateIds.has(entryId(entry)) && !known.has(entryId(entry)),
+            ),
         ],
       };
     }

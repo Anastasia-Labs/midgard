@@ -17,7 +17,7 @@
  */
 
 import type { View } from "@al-ft/midgard-l1-follower";
-import { Effect } from "effect";
+import { Effect, Ref } from "effect";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { foldToRoot } from "../src/landed-blocks/fold.js";
@@ -29,6 +29,7 @@ import { currentLivenessReasons } from "../src/services/globals.liveness-reasons
 import { MPF_CLOSURE_MISSING } from "../src/services/liveness-halt.js";
 import { failure as recomputeFailure } from "../src/services/working-ledger-recompute.pending-txs.js";
 import * as RejectClosure from "../src/services/working-ledger-recompute.reject-closure.js";
+import type { PendingSoftFeed } from "../src/soft-feed/pending.js";
 import { testWrite } from "./helpers/driver-recompute.js";
 import { foldPorts } from "./helpers/fold-ports.js";
 import { admitPending } from "./helpers/landed-blocks-sim.mempool.js";
@@ -195,11 +196,24 @@ describe(
       await seed(globals, { txIds: [b.id] });
       const a = pendingTx("a", [E0.outref], 1);
       await run(globals, admitPending([a, b]));
+      const rebase = vi.fn();
+      await run(
+        globals,
+        Ref.set(globals.SOFT_FEED_PUBLISHER, {
+          rebase,
+        } as Partial<PendingSoftFeed> as PendingSoftFeed),
+      );
       const shown = await attempt(globals);
       expectRebased(shown);
       expect(shown.working).toEqual([hex(E1.outref)]);
       expect(await rejections(globals)).toEqual([
         [hex(a.id), REBASE_REJECTIONS.direct.code],
+      ]);
+      expect(rebase.mock.calls).toEqual([
+        [
+          expect.any(String),
+          { dropped: [{ txId: a.id, ...REBASE_REJECTIONS.direct }] },
+        ],
       ]);
     });
 

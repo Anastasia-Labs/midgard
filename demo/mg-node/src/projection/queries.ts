@@ -367,16 +367,9 @@ export class MgNodeProjectionQueries {
     };
   }
 
-  queryTxStatus(
-    txId: Buffer,
-    minHeadLevel?: ReplicaHeadLevel,
-  ): ProjectedTxStatusRow | undefined {
+  queryTxStatus(txId: Buffer): ProjectedTxStatusRow | undefined {
     const row = this.stmts.selectTxStatusByHash.get(txId);
-    if (
-      !row ||
-      (minHeadLevel && Number(row.head_rank) < HEAD_LEVEL_RANK[minHeadLevel])
-    )
-      return undefined;
+    if (row === undefined) return undefined;
     return {
       headerHashHex: toBuffer(row.header_hash).toString("hex"),
       headLevel: isReplicaHeadLevel(row.head_level) ? row.head_level : "landed",

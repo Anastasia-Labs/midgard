@@ -1,9 +1,13 @@
+import { replacePlutusConstrFieldCbor } from "@al-ft/midgard-core/plutus-data-cbor";
 import { openSqliteFactStore } from "@al-ft/midgard-l1-follower";
 import { EVENTS_TABLE, eventSchema } from "@al-ft/midgard-l1-follower/events";
+import { WithdrawalValidity } from "@al-ft/midgard-sdk/core";
 import { signedWithdrawal } from "@al-ft/midgard-sdk/test-support/signed-withdrawal";
+import { Data } from "@lucid-evolution/lucid";
 import { expect, it } from "vitest";
 
 import { createFollowerL1EventsReader } from "../src/projection/l1-events.js";
+import type { ProjectedWithdrawalRow } from "../src/projection/types.js";
 
 it("leaves out an output only for a withdrawal that would pay it out", async () => {
   const store = openSqliteFactStore({
@@ -26,6 +30,7 @@ it("leaves out an output only for a withdrawal that would pay it out", async () 
       holder: 0x31,
     });
     const settled = signedWithdrawal({ txId: "a3".repeat(32) });
+    const refused = signedWithdrawal({ txId: "a4".repeat(32) });
     const add = (index: number, payload: string, retiredSlot: number | null) =>
       store.transaction("write", (tx) =>
         tx.query(
@@ -45,24 +50,38 @@ it("leaves out an output only for a withdrawal that would pay it out", async () 
     await add(1, payloadOf(own), null);
     await add(2, payloadOf(hostile), null);
     await add(3, payloadOf(settled), 5);
-    await add(4, "ff", null);
+    await add(4, payloadOf(refused), null);
+    await add(5, "ff", null);
 
+    // A block has decided `own` and `refused`; L1 still holds both orders.
+    const verdicts = new Map([
+      [1, own.order.eventInfoCbor],
+      [
+        4,
+        replacePlutusConstrFieldCbor(
+          refused.order.eventInfoCbor,
+          [2],
+          Data.to("NonExistentWithdrawalUtxo", WithdrawalValidity),
+        ),
+      ],
+    ]);
     const pending = await createFollowerL1EventsReader({
       store,
       network: "Preprod",
+      projection: {
+        queryWithdrawalProjection: (eventId) => {
+          const withdrawalInfoCborHex = verdicts.get(eventId[0]!);
+          return withdrawalInfoCborHex === undefined
+            ? undefined
+            : ({ withdrawalInfoCborHex } as ProjectedWithdrawalRow);
+        },
+      },
     }).pendingWithdrawals();
-    const excludes = (withdrawal: typeof own, output = withdrawal.output) =>
-      pending.excludes(withdrawal.order.ledgerOutRef.toString("hex"), output);
-    expect([own, hostile, settled].map((order) => excludes(order))).toEqual([
-      true,
-      false,
-      false,
-    ]);
-    // An L1 rollback can put another output at the same outref.
-    expect(excludes(own, signedWithdrawal({ signer: 0x77 }).output)).toBe(
-      false,
-    );
-    expect(excludes(own)).toBe(true);
+    const excludes = ({ order, output }: typeof own) =>
+      pending.excludes(order.ledgerOutRef.toString("hex"), output);
+    expect(
+      [own, hostile, settled, refused].map((order) => excludes(order)),
+    ).toEqual([true, false, false, false]);
   } finally {
     await store.close();
   }

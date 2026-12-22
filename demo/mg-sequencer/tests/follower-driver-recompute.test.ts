@@ -37,13 +37,14 @@ import {
 } from "@al-ft/midgard-l1-follower/events";
 import { SqlClient } from "@effect/sql";
 import { Effect, Either, Ref } from "effect";
-import { afterAll, afterEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 
 import { PendingBlockFinalizationsDB } from "../src/database/index.js";
 import {
   EVENTS_ORPHAN_RECOVERY,
   type IngestionPlan,
 } from "../src/l1-events/driver.js";
+import { REBASE_REJECTIONS } from "../src/landed-blocks/rebase.js";
 import { beginDriverRecompute } from "../src/services/follower-write-gate.driver.js";
 import {
   DRIVER_RECOMPUTE_PENDING,
@@ -54,6 +55,7 @@ import {
   withFollowerWrite,
 } from "../src/services/follower-write-gate.js";
 import { followerWriteGateReasons } from "../src/services/follower-write-gate.local.js";
+import type { PendingSoftFeed } from "../src/soft-feed/pending.js";
 import {
   DRIVER_TEST_SLOT,
   holdOf,
@@ -79,11 +81,13 @@ import {
   storeOpener,
   testDatabases,
 } from "./helpers/l1-events-store.js";
+import { admitPending } from "./helpers/landed-blocks-sim.mempool.js";
 import { insertOwnJournal } from "./helpers/landed-blocks-sim.own.js";
 import { ownBlockStatuses } from "./helpers/own-block-facts.js";
 import {
   BLOCK,
   freshNative,
+  pendingTx,
   processOf,
   R1,
   root,
@@ -227,11 +231,11 @@ describe("the driver's recompute repairs orphans with the rebase", () => {
    * The rebase is due (processed foreign block BLOCK waits unapplied on the
    * frontier) and the follower admitted one deposit at the view. Its holder
    * is `"journal"`: own block C, built on BLOCK, names it as a member and
-   * holds it by header; or `"landed"`: BLOCK includes it. Then the follower
-   * rewinds past the deposit's admission, orphaning it (and taking C's
+   * holds it by header; `"landed"`: BLOCK includes it; or `"none"`: it is
+   * only in the working ledger. Then the follower rewinds past the deposit's admission, orphaning it (and taking C's
    * commit anchor, so C is dead).
    */
-  const arrange = async (holder: "journal" | "landed") => {
+  const arrange = async (holder: "journal" | "landed" | "none") => {
     const deposit = await projectedDeposit();
     const eventId = Buffer.from(deposit.idCbor, "hex");
     const globals = await processOf(freshNative());
@@ -349,6 +353,37 @@ describe("the driver's recompute repairs orphans with the rebase", () => {
     expect(after.working).toBe(0);
     expect(after.gate.pending).toBeUndefined();
     expect(after.gate.applied).toMatchObject({ slot: DRIVER_TEST_SLOT });
+  });
+
+  it("announces a pending transaction refused because its unheld deposit left the chain", async () => {
+    const { globals, plan, rows } = await arrange("none");
+    const [deposited] = await run(
+      globals,
+      Effect.flatMap(
+        SqlClient.SqlClient,
+        (sql) => sql<{ outref: Buffer }>`SELECT outref FROM mempool_ledger
+          WHERE source_event_id IS NOT NULL`,
+      ),
+    );
+    const spend = pendingTx("orphan-spend", [deposited!.outref], 1);
+    await run(globals, admitPending([spend]));
+    const rebase = vi.fn();
+    await run(
+      globals,
+      Ref.set(globals.SOFT_FEED_PUBLISHER, {
+        rebase,
+      } as Partial<PendingSoftFeed> as PendingSoftFeed),
+    );
+    await run(
+      globals,
+      Effect.flatMap(testDriverRecompute({ plan }), (recompute) =>
+        recompute.run("first view"),
+      ),
+    );
+    expect((await rows()).deposits).toEqual([]);
+    expect(rebase.mock.calls).toEqual([
+      [BLOCK, { dropped: [{ txId: spend.id, ...REBASE_REJECTIONS.direct }] }],
+    ]);
   });
 
   it("holds the gate by name while a foreign landed block holds an orphan, and opens it once the admission returns", async () => {

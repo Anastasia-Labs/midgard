@@ -79,16 +79,15 @@ export const closeRejections = (input: {
  * Removes rejected transactions from the pending sets and undoes their
  * acceptance: a terminal rejection row and admission (coded by reason, or per
  * transaction), and their script material released.
- * Ledger rows are the caller's. Returns the rejected transaction ids.
+ * Ledger rows are the caller's. Returns the rejections it recorded.
  */
 export const recordRejections = (
   rejected: Rejections,
   codes: RejectionCodes | RejectionCodeOf,
 ) =>
   Effect.gen(function* () {
-    if (rejected.size === 0) return [] as readonly Buffer[];
+    if (rejected.size === 0) return [];
     const rejectedTxs = [...rejected.values()].map(({ tx }) => tx);
-    const rejectedIds = rejectedTxs.map((tx) => tx.entry[Tx.Columns.TX_ID]);
     const mempoolIds = rejectedTxs
       .filter(({ source }) => source === "mempool")
       .map((tx) => tx.entry[Tx.Columns.TX_ID]);
@@ -121,5 +120,5 @@ export const recordRejections = (
         })),
       ),
     );
-    return rejectedIds;
+    return rejections;
   });

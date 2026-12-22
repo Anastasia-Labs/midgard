@@ -15,6 +15,7 @@ import {
   createMgNodeHttpServer,
   type MgNodeHttpServer,
 } from "./http/server.js";
+import { applyLandedSyncMessage } from "./landed-sync.js";
 import {
   type HistoricalLedgerStore,
   MgNodeProjectionReader,
@@ -147,7 +148,6 @@ export const startMgNodeWorkerRuntime = async (
 
   let followerSnapshot: SyncFollowerSnapshot = {
     currentSlot: 0,
-    ready: false,
     reasons: ["initializing: sync worker starting"],
   };
   let projectionReader: MgNodeProjectionReader | undefined;
@@ -158,49 +158,25 @@ export const startMgNodeWorkerRuntime = async (
   let softFeedSubscriber: SoftFeedSubscriber | undefined;
   let httpServer: MgNodeHttpServer | undefined;
   let metricsServer: MgNodeMetricsServer | undefined;
-  const syncHealth = createSyncHealth({ onDisputed: options.onDisputed });
+  const syncHealth = createSyncHealth({
+    followerReasons: () => followerSnapshot.reasons,
+    onDisputed: options.onDisputed,
+  });
 
   const readyInfo = await new Promise<
     Extract<SyncWorkerToMainMessage, { type: "ready" }>
   >((resolve, reject) => {
     let settled = false;
     const onMessage = (msg: SyncWorkerToMainMessage): void => {
-      if (msg.type === "ready" && !settled) {
+      if (msg.type === "ready") {
         settled = true;
         followerSnapshot = msg.followerState;
         resolve(msg);
         return;
       }
-      if (msg.type === "startupError" && !settled) {
+      if (msg.type === "startupError") {
         settled = true;
         reject(new Error(msg.message));
-        return;
-      }
-      if (msg.type === "projectionChanged") {
-        projectionReader?.refreshMeta();
-        if (softOverlay !== undefined) {
-          if (msg.kind === "blockApplied" && msg.headerHash !== undefined) {
-            if (
-              msg.prevHeaderHash !== undefined &&
-              msg.txIds !== undefined &&
-              msg.spent !== undefined &&
-              msg.producedOutRefs !== undefined
-            ) {
-              softOverlay.rebaseOnLandedBlock({
-                headerHash: msg.headerHash,
-                prevHeaderHash: msg.prevHeaderHash,
-                txIds: msg.txIds,
-                spent: msg.spent,
-                producedOutRefs: msg.producedOutRefs,
-              });
-              softFeedSubscriber?.resync();
-            } else {
-              softOverlay.onLandedTipChanged(msg.headerHash);
-            }
-          } else if (msg.kind === "bootstrap" || msg.kind === "rollback") {
-            softOverlay.clear();
-          }
-        }
         return;
       }
       if (msg.type === "followerState") {
@@ -212,10 +188,6 @@ export const startMgNodeWorkerRuntime = async (
         } else if (softOverlay !== undefined) {
           softOverlay.onOperatorShiftChanged(msg.snapshot.activeOperatorKey);
         }
-        return;
-      }
-      if (msg.type === "syncOutcome") {
-        syncHealth.observe(msg.outcome);
         return;
       }
       if (msg.type === "syncError") {
@@ -235,13 +207,19 @@ export const startMgNodeWorkerRuntime = async (
               : new Error(msg.message),
           );
         }
+        return;
       }
+      if (msg.type === "projectionChanged") projectionReader?.refreshMeta();
+      applyLandedSyncMessage(msg, {
+        syncHealth,
+        softOverlay,
+        softFeedSubscriber,
+      });
     };
     const onError = (error: Error): void => {
       workerExited = true;
       followerSnapshot = {
         currentSlot: followerSnapshot.currentSlot,
-        ready: false,
         reasons: [`sync_worker_error: ${error.message}`],
       };
       rejectAllRpcs(error);
@@ -256,7 +234,6 @@ export const startMgNodeWorkerRuntime = async (
       workerExited = true;
       followerSnapshot = {
         currentSlot: followerSnapshot.currentSlot,
-        ready: false,
         reasons: [`sync_worker_exited: worker exited with code ${code}`],
       };
       const err = new Error(`mg-node sync worker exited with code ${code}`);
@@ -317,6 +294,7 @@ export const startMgNodeWorkerRuntime = async (
     followerEvents = openReadOnlyFollowerEventsReader({
       followerPath: join(dataDir, "follower.sqlite"),
       network: cfg.network,
+      projection: projectionReader,
     });
     if (softFeedEnabled) {
       softOverlay = new MgNodeSoftOverlay({
@@ -365,10 +343,6 @@ export const startMgNodeWorkerRuntime = async (
       submitRouter,
       trustedProxyPeers: options.http.trustedProxyPeers,
       edgePreCheck: options.http.edgePreCheck,
-      readiness: async () => ({
-        ready: followerSnapshot.ready,
-        reasons: followerSnapshot.reasons,
-      }),
       syncHealth,
     });
     const httpAddress =
@@ -390,10 +364,6 @@ export const startMgNodeWorkerRuntime = async (
     if (options.metrics !== undefined) {
       metricsServer = await startMgNodeMetricsServer({
         ...options.metrics,
-        ready: () =>
-          followerSnapshot.ready &&
-          syncHealth.notReadyReason() === undefined &&
-          projectionReader?.tip() !== undefined,
         syncHealth,
         softOverlay,
       });

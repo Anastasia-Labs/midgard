@@ -214,7 +214,7 @@ export const rebaseOnce = (globals: Globals) =>
           );
         const outcome = yield* rebaseSql(plan.target);
         return {
-          order: outcome.rejectedTxIds.map(hex),
+          order: outcome.rejected.map(({ txId }) => hex(txId)),
           extended: plan.target.prefix !== undefined,
         };
       }),

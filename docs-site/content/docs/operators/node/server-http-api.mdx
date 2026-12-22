@@ -58,9 +58,11 @@ forwards to the sequencer.
 On mg-node, every response carries `X-Midgard-Landed-Head`: `lag=<seconds>`
 since the node last held every valid landed block, and `disputed=<header hash>;
 reason=<kind>` while it refuses a landed block. It then keeps serving the last
-valid state and `/readyz` stays `200` with the refusal under `disputed`. Any
-other lag of more than ten minutes fails `/readyz`. `--metrics-listen
-<host:port>` serves the same facts to Prometheus at `/metrics`.
+valid state and `/readyz` stays `200` with the refusal under `disputed`, also
+after L1 merges the block. Any other lag of more than ten minutes fails
+`/readyz`. After a start the lag is `unknown`, and `/readyz` fails, until the
+node first catches up. `--metrics-listen <host:port>` serves the same facts to
+Prometheus at `/metrics`.
 
 `/tx-status` answers `rejected`, with `reasonCode` and `reasonDetail`, for a
 transaction the operator refused, until it is accepted or committed after all.
@@ -69,7 +71,7 @@ that was not connected at the time answers `not_found`. A `not_found` answer
 carries `recordsFrom`, the time this node's records start: an older transaction
 is unknown, not missing. Records last at least twice the block maturity. `/tx`
 answers `410` once a final transaction's bytes are dropped; `--index-history`
-or `--archive` keeps them.
+keeps them as long as the record, and `--archive` keeps both indefinitely.
 
 ### Health and readiness
 

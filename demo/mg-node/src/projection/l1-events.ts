@@ -2,14 +2,13 @@ import { ledgerEd25519SignatureReady } from "@al-ft/midgard-core";
 import {
   decodeMidgardTxOutput,
   encodeMidgardAddressText,
-  encodeMidgardSpendInputItem,
 } from "@al-ft/midgard-core/codec";
 import { computeHash32 } from "@al-ft/midgard-core/codec/hash";
 import {
   aikenSerialisedPlutusDataCborPreservingMapOrder,
   plutusConstrFieldCbor,
 } from "@al-ft/midgard-core/plutus-data-cbor";
-import type { FactStore } from "@al-ft/midgard-l1-follower";
+import type { FactStore, SqlRow } from "@al-ft/midgard-l1-follower";
 import {
   BRIDGED_POLICIES_TABLE,
   eventKeyOfId,
@@ -21,6 +20,8 @@ import * as SDKUsers from "@al-ft/midgard-sdk/users";
 import { deriveCanonicalOriginalDepositTransitionEffect } from "@al-ft/midgard-validation/transition-effect";
 import { Data, type Network } from "@lucid-evolution/lucid";
 
+import { decodeWithdrawalValidityFields } from "./event-proofs.js";
+import type { MgNodeProjectionReader } from "./reader.js";
 import { toBuffer } from "./types.js";
 
 export type FollowerDepositRecord = Readonly<{
@@ -162,64 +163,6 @@ const decodeDepositRow = (
   };
 };
 
-type PendingWithdrawal = {
-  readonly order: Omit<SDK.WithdrawalLedgerClassificationInput, "ledgerOutput">;
-  /** The order's verdict on the output it was last judged against. */
-  verdict?: Readonly<{ output: Buffer; reserves: boolean }>;
-};
-
-/** `null` for an order that cannot be read: it takes no output. */
-const decodePendingWithdrawal = (
-  payloadCborHex: string,
-): PendingWithdrawal | null => {
-  try {
-    const eventInfoCbor = normalised(payloadCborHex, [0, 1]);
-    const { body } = Data.from(eventInfoCbor, SDK.WithdrawalInfo);
-    return {
-      order: {
-        l2Owner: body.l2_owner,
-        l2ValueCbor: plutusConstrFieldCbor(eventInfoCbor, [0, 2]),
-        eventInfoCbor,
-        ledgerOutRef: encodeMidgardSpendInputItem({
-          txId: Buffer.from(body.l2_outref.transactionId, "hex"),
-          outputIndex: Number(body.l2_outref.outputIndex),
-        }),
-      },
-    };
-  } catch {
-    return null;
-  }
-};
-
-const withdrawalExclusion = (
-  pending: Iterable<PendingWithdrawal | null>,
-): OutputExclusion => {
-  const byOutRef = new Map<string, PendingWithdrawal[]>();
-  for (const withdrawal of pending) {
-    if (withdrawal === null) continue;
-    const outRefHex = withdrawal.order.ledgerOutRef.toString("hex");
-    const named = byOutRef.get(outRefHex);
-    if (named === undefined) byOutRef.set(outRefHex, [withdrawal]);
-    else named.push(withdrawal);
-  }
-  return Object.freeze({
-    size: byOutRef.size,
-    excludes: (outRefHex: string, output: Buffer) =>
-      (byOutRef.get(outRefHex) ?? []).some((withdrawal) => {
-        // An L1 rollback can put another output at a deposit's outref.
-        if (withdrawal.verdict?.output.equals(output) !== true)
-          withdrawal.verdict = {
-            output,
-            reserves: SDK.withdrawalReservesOutput({
-              ...withdrawal.order,
-              ledgerOutput: output,
-            }),
-          };
-        return withdrawal.verdict.reserves;
-      }),
-  });
-};
-
 const lookupEventRow = async (
   store: Pick<FactStore, "transaction">,
   kind: "deposit" | "withdrawal",
@@ -292,6 +235,22 @@ const lookupEventRow = async (
   return { kind: "found", row: rows[0]! };
 };
 
+/** A pending withdrawal and the event id the projection knows it by. */
+type FollowedWithdrawal = SDK.PendingWithdrawal & { readonly eventId: Buffer };
+
+/** `null` for an order that cannot be read. */
+const followedWithdrawal = (row: SqlRow): FollowedWithdrawal | null => {
+  try {
+    const payloadCbor = toBuffer(row.payload_cbor).toString("hex");
+    return {
+      eventId: toBuffer(row.event_id),
+      order: SDK.withdrawalOrderOfEventInfo(normalised(payloadCbor, [0, 1])),
+    };
+  } catch {
+    return null;
+  }
+};
+
 /**
  * Reads live pending withdrawals and deposit records directly from
  * `mg-node`'s own `@al-ft/midgard-l1-follower` event tables (`node_l1_events`,
@@ -301,14 +260,24 @@ export const createFollowerL1EventsReader = (
   input: Readonly<{
     store: Pick<FactStore, "transaction" | "cursor">;
     network: Network;
+    /** Holds the verdict of the block that decided an order. */
+    projection: Pick<MgNodeProjectionReader, "queryWithdrawalProjection">;
   }>,
 ): L1EventsReader => {
-  const { store, network } = input;
+  const { store, network, projection } = input;
+  // An order a block refused takes nothing, though L1 holds it until its refund.
+  const isUnrefused = ({ eventId }: FollowedWithdrawal): boolean => {
+    const { validity } = decodeWithdrawalValidityFields(
+      projection.queryWithdrawalProjection(eventId)?.withdrawalInfoCborHex ??
+        null,
+    );
+    return validity === null || validity === "WithdrawalIsValid";
+  };
   let cachedWithdrawals:
     | Readonly<{
         key: string;
         /** By the L1 output that admitted the order, which fixes its content. */
-        pending: ReadonlyMap<string, PendingWithdrawal | null>;
+        pending: ReadonlyMap<string, FollowedWithdrawal | null>;
         exclusion: OutputExclusion;
       }>
     | undefined;
@@ -321,31 +290,38 @@ export const createFollowerL1EventsReader = (
           ? "empty"
           : `${cursor.generation.toString()}:${cursor.point.slot.toString()}:${cursor.point.hash.toString("hex")}`;
       if (cachedWithdrawals?.key === key) return cachedWithdrawals.exclusion;
-      const [rows] = await Promise.all([
-        store.transaction("read", (tx) =>
-          tx.query(
-            `SELECT admission_tx_hash, admission_output_index, payload_cbor
+      const known = cachedWithdrawals?.pending;
+      const [pending] = await Promise.all([
+        store.transaction("read", async (tx) => {
+          const live = await tx.query(
+            `SELECT event_key, admission_tx_hash, admission_output_index
               FROM ${EVENTS_TABLE}
               WHERE kind = 'withdrawal' AND retired_slot IS NULL`,
             [],
-          ),
-        ),
+          );
+          const orders = new Map<string, FollowedWithdrawal | null>();
+          for (const row of live) {
+            const admission = `${toBuffer(row.admission_tx_hash).toString("hex")}#${String(row.admission_output_index)}`;
+            let order = known?.get(admission);
+            if (order === undefined) {
+              const [event] = await tx.query(
+                `SELECT event_id, payload_cbor FROM ${EVENTS_TABLE}
+                  WHERE kind = 'withdrawal' AND event_key = ?`,
+                [toBuffer(row.event_key)],
+              );
+              order = followedWithdrawal(event!);
+            }
+            orders.set(admission, order);
+          }
+          return orders;
+        }),
         ledgerEd25519SignatureReady(),
       ]);
-      const pending = new Map<string, PendingWithdrawal | null>();
-      for (const row of rows) {
-        const admission = `${toBuffer(row.admission_tx_hash).toString("hex")}#${String(row.admission_output_index)}`;
-        const known = cachedWithdrawals?.pending.get(admission);
-        pending.set(
-          admission,
-          known === undefined
-            ? decodePendingWithdrawal(
-                toBuffer(row.payload_cbor).toString("hex"),
-              )
-            : known,
-        );
-      }
-      const exclusion = withdrawalExclusion(pending.values());
+      const { size, reserves } = SDK.withdrawalReservations(
+        pending.values(),
+        isUnrefused,
+      );
+      const exclusion = { size, excludes: reserves };
       cachedWithdrawals = { key, pending, exclusion };
       return exclusion;
     },

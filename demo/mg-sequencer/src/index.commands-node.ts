@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import { decodeDaEntryList } from "@al-ft/midgard-core/da-blob";
 import { SELECTED_DEPLOYMENT_PROFILE } from "@al-ft/midgard-core/deployment-profile";
 import { normalizeHex } from "@al-ft/midgard-core/hex";
+import { awaitLedgerEd25519SignatureReady } from "@al-ft/midgard-validation/ledger-ed25519-ready";
 import { Command } from "commander";
 import { Effect, pipe } from "effect";
 
@@ -193,7 +194,9 @@ export const registerNodeCommands = (program: Command): void => {
       }
 
       const mainEffect = provideDatabaseServices(
-        UtxosCommand.utxosProgram(address).pipe(
+        // A pending withdrawal hides its output once its signature checks out.
+        awaitLedgerEd25519SignatureReady.pipe(
+          Effect.zipRight(UtxosCommand.utxosProgram(address)),
           Effect.flatMap((result) =>
             Effect.sync(() => {
               writeJson(result);

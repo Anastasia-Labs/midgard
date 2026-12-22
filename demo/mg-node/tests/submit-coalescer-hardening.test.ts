@@ -21,6 +21,7 @@ import {
   createMultiOperatorSubmitRouter,
   V1_SUBMISSION_MEDIA_TYPE,
 } from "../src/submit/router.js";
+import { createSyncHealth } from "../src/sync-health.js";
 
 const cleanups: (() => Promise<void> | void)[] = [];
 
@@ -127,6 +128,7 @@ describe("mg-node submit coalescer & unbatched router hardening", () => {
     const projection = new MgNodeProjectionStore({ path: ":memory:" });
     cleanups.push(() => projection.close());
     const server = createMgNodeHttpServer({
+      syncHealth: createSyncHealth(),
       projection,
       l1SlotConfig: NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod,
       protocolInfo: {

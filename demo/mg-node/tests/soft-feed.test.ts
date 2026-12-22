@@ -322,9 +322,9 @@ describe("mg-node signed libp2p soft-confirmation feed & ephemeral overlay (#100
           topic,
           refusalNotice(signer, b1.headerHash, ids),
         );
-      const txStatus = async (txId: Buffer) => {
+      const txStatus = async (txId: Buffer, query = "") => {
         const res = await fetch(
-          `${baseUrl}/tx-status?tx_hash=${txId.toString("hex")}`,
+          `${baseUrl}/tx-status?tx_hash=${txId.toString("hex")}${query}`,
         );
         return { http: res.status, ...((await res.json()) as object) };
       };
@@ -346,6 +346,9 @@ describe("mg-node signed libp2p soft-confirmation feed & ephemeral overlay (#100
         reasonDetail: "input spent",
       });
       expect(await txStatus(softTx1Id)).toMatchObject({ status: "accepted" });
+      expect(await txStatus(softTx1Id, "&head=landed")).toMatchObject({
+        status: "not_found",
+      });
       expect(overlay.status().current).toBe(true);
 
       // A head signed outside the gossip window is dropped unread.

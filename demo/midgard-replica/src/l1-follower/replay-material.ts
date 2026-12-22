@@ -95,13 +95,10 @@ export const watcherReplayMaterial = (
           event("withdrawal", source[0]),
         );
         const infoCbor = canonicalField(read.eventCborHex, [1]);
-        const { body } = Data.from(infoCbor, SDK.WithdrawalInfo);
-        const outRef = encodeOutRefKey(body.l2_outref);
+        const order = SDK.withdrawalOrderOfEventInfo(infoCbor);
+        const outRef = order.ledgerOutRef;
         const classified = {
-          l2Owner: body.l2_owner,
-          l2ValueCbor: plutusConstrFieldCbor(infoCbor, [0, 2]),
-          eventInfoCbor: infoCbor,
-          ledgerOutRef: outRef,
+          ...order,
           ledgerOutput: (yield* readLedgerOutput(ledger, outRef)) ?? null,
         };
         // A runtime fault of the classifier is this watcher's own: the
