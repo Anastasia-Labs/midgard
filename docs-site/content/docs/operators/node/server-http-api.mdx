@@ -53,7 +53,8 @@ Reads, explorer queries and evaluation are served by mg-node
 `/readyz`, `/protocol-info`, `/utxos` (`GET` and `POST`), `/utxo`, `/blocks`,
 `/block`, `/tx`, `/tx-status` (`GET` and `POST`), `/txs`, `/deposits`,
 `/deposit-status`, `/withdrawals`, `/withdrawal-status`, `/bridged-policies`,
-`/tx/evaluate` and `/submit`; its `/submit` forwards to the sequencer.
+`/sync-status`, `/tx/evaluate` and `/submit`; its `/submit` forwards to the
+sequencer.
 
 On mg-node, every response carries `X-Midgard-Landed-Head`: `lag=<seconds>`
 since the node last held every valid landed block, and `disputed=<header hash>;
@@ -61,8 +62,10 @@ reason=<kind>` while it refuses a landed block. It then keeps serving the last
 valid state and `/readyz` stays `200` with the refusal under `disputed`, also
 after L1 merges the block. Any other lag of more than ten minutes fails
 `/readyz`. After a start the lag is `unknown`, and `/readyz` fails, until the
-node first catches up. `--metrics-listen <host:port>` serves the same facts to
-Prometheus at `/metrics`.
+node first catches up. `/sync-status` answers the body of `/readyz`, always with
+`200`: behind the public ingress `/readyz` is the sequencer's.
+`--metrics-listen <host:port>` serves the same facts to Prometheus at
+`/metrics`.
 
 `/tx-status` answers `rejected`, with `reasonCode` and `reasonDetail`, for a
 transaction the operator refused, until it is accepted or committed after all.

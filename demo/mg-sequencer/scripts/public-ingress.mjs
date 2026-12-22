@@ -59,6 +59,7 @@ const READ_ROUTES = [
   "/withdrawals",
   "/withdrawal-status",
   "/bridged-policies",
+  "/sync-status",
 ];
 const EVALUATE_ROUTE = "/tx/evaluate";
 const READ_BODY_BYTES = 128 * 1024;

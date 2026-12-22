@@ -61,6 +61,7 @@ export const PUBLIC_CORS_HEADERS: Readonly<Record<string, string>> = {
 const ROUTE_METHODS: Readonly<Record<string, readonly string[]>> = {
   "/healthz": ["GET"],
   "/readyz": ["GET"],
+  "/sync-status": ["GET"],
   "/protocol-info": ["GET"],
   "/utxos": ["GET", "POST"],
   "/utxo": ["GET"],
@@ -268,6 +269,20 @@ export const createMgNodeHttpServer = (
     evaluateCekVerdict: options.evaluateCekVerdict,
   });
 
+  /** What this node knows about how current it is. */
+  const syncStatus = () => {
+    const tip = projection.tip();
+    const { ready, reasons } = syncHealth.readiness();
+    const disputed = syncHealth.dispute();
+    return {
+      status: ready ? ("ready" as const) : ("not_ready" as const),
+      ...(softOverlay === undefined ? {} : { softHead: softOverlay.status() }),
+      ...(tip === undefined ? {} : { head: tip }),
+      ...(disputed === undefined ? {} : { disputed }),
+      ...(reasons.length === 0 ? {} : { reasons }),
+    };
+  };
+
   const readCtx = {
     projection,
     softOverlay,
@@ -341,19 +356,13 @@ export const createMgNodeHttpServer = (
       return;
     }
 
-    if (method === "GET" && pathname === "/readyz") {
-      const tip = projection.tip();
-      const { ready, reasons } = syncHealth.readiness();
-      const disputed = syncHealth.dispute();
-      sendJson(res, ready ? 200 : 503, {
-        status: ready ? "ready" : "not_ready",
-        ...(softOverlay === undefined
-          ? {}
-          : { softHead: softOverlay.status() }),
-        ...(tip === undefined ? {} : { head: tip }),
-        ...(disputed === undefined ? {} : { disputed }),
-        ...(reasons.length === 0 ? {} : { reasons }),
-      });
+    if (
+      method === "GET" &&
+      (pathname === "/readyz" || pathname === "/sync-status")
+    ) {
+      const body = syncStatus();
+      const isRefusal = pathname === "/readyz" && body.status !== "ready";
+      sendJson(res, isRefusal ? 503 : 200, body);
       return;
     }
 

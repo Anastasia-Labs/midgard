@@ -134,13 +134,11 @@ describe.each(["sqlite", "postgres"] as const)(
       expect(
         (
           await d.store.transaction("read", (tx) =>
-            tx.query<{ kind: string; owner: Uint8Array | null }>(
-              `SELECT kind, owner FROM ${EVENTS_TABLE} ORDER BY kind`,
-            ),
+            tx.query(`SELECT kind, owner FROM ${EVENTS_TABLE} ORDER BY kind`),
           )
         ).map(({ kind, owner }) => ({
           kind,
-          owner: owner && Buffer.from(owner),
+          owner: owner === null ? null : Buffer.from(owner as Uint8Array),
         })),
       ).toEqual([
         {
