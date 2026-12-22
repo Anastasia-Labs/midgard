@@ -67,11 +67,13 @@ CREATE TABLE ${EVENTS_TABLE} (
   retired_slot ${int8},
   retained_tx_hash ${bytes},
   retained_output_index integer,
+  owner ${bytes},
   PRIMARY KEY (kind, event_key)
 );
 CREATE INDEX ${EVENTS_TABLE}_admitted ON ${EVENTS_TABLE} (admitted_slot);
 CREATE INDEX ${EVENTS_TABLE}_retired ON ${EVENTS_TABLE} (retired_slot);
 CREATE INDEX ${EVENTS_TABLE}_due ON ${EVENTS_TABLE} (kind, inclusion_time);
+CREATE INDEX ${EVENTS_TABLE}_owner ON ${EVENTS_TABLE} (kind, owner, inclusion_time);
 
 -- class: D-t; retention: once retired_slot is k deep
 CREATE TABLE ${RETIREMENTS_TABLE} (
