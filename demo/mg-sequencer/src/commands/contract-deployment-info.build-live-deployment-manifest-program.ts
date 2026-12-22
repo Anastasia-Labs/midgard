@@ -5,7 +5,6 @@ import {
 } from "@al-ft/midgard-core/deployment-manifest-identity";
 import { Effect } from "effect";
 
-import { manifestDeployableScripts } from "../deployable-scripts.js";
 import { publicDeploymentBlueprintRegistry } from "../deployment-blueprint-registry.js";
 import { mutateDeploymentRunState } from "../e2e/run-state.mutate-deployment-run-state.js";
 import {
@@ -235,9 +234,7 @@ export const writeLiveContractDeploymentInfoProgram = (
       );
     }
     const contracts = yield* MidgardContracts;
-    const registry = publicDeploymentBlueprintRegistry(
-      manifestDeployableScripts(contracts),
-    );
+    const registry = publicDeploymentBlueprintRegistry(contracts);
     if (registry !== undefined) {
       yield* Effect.tryPromise({
         try: () =>

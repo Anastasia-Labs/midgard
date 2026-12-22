@@ -9,6 +9,7 @@ import {
 import { type LucidEvolution } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 
+import { publicDeploymentBlueprintRegistry } from "../deployment-blueprint-registry.js";
 import {
   findSubmitOutcomeUnknown,
   isRetryableProviderError,
@@ -316,6 +317,12 @@ export const ensureReferenceScriptTargetsProgram = (
     );
   });
 
+/** A public deployment publishes only scripts bound to its blueprint. */
+const publicationTargets = (contracts: SDKCore.MidgardValidators) => {
+  publicDeploymentBlueprintRegistry(contracts);
+  return nodeRuntimeReferenceScriptTargets(contracts);
+};
+
 export const planNodeRuntimeReferenceScriptsProgram = (
   referenceScriptsLucid: LucidEvolution,
   contracts: SDKCore.MidgardValidators,
@@ -338,7 +345,7 @@ export const planNodeRuntimeReferenceScriptsProgram = (
     });
     const resolvedReferenceScriptsAddress =
       referenceScriptsAddress ?? walletAddress;
-    const targets = nodeRuntimeReferenceScriptTargets(contracts);
+    const targets = publicationTargets(contracts);
     const referenceScriptUtxos = yield* fetchReferenceScriptUtxosAt(
       referenceScriptsLucid,
       resolvedReferenceScriptsAddress,
@@ -410,7 +417,7 @@ export const ensureNodeRuntimeReferenceScriptsProgram = (
   ensureReferenceScriptTargetsProgram(
     referenceScriptsLucid,
     "node-runtime",
-    nodeRuntimeReferenceScriptTargets(contracts),
+    publicationTargets(contracts),
     authPolicy,
     fundingLucid,
     referenceScriptsAddress,
