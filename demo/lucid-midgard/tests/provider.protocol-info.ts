@@ -116,7 +116,9 @@ export const makeProvider = (
 ): Promise<MidgardNodeProvider> =>
   MidgardNodeProvider.create({
     endpoint: "http://127.0.0.1:3000/",
-    fetch: async (input, init) => {
+    fetch: async function (this: unknown, input, init) {
+      // A browser's fetch refuses to run as another object's method.
+      if (this !== undefined) throw new TypeError("Illegal invocation");
       const url = new URL(String(input));
       if (url.pathname === "/protocol-info") {
         return jsonResponse(protocolInfoJson);

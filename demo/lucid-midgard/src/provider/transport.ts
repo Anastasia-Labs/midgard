@@ -40,9 +40,11 @@ export class MidgardNodeTransport {
     params?: Record<string, string>,
   ): Promise<ProviderJsonResponse> {
     const endpoint = requestEndpointLabel(path, params);
+    // Called as a method, a browser's own fetch throws "Illegal invocation".
+    const { fetchImpl } = this;
     let response: Response;
     try {
-      response = await this.fetchImpl(this.url(path, params), init);
+      response = await fetchImpl(this.url(path, params), init);
     } catch (cause) {
       throw new ProviderTransportError(endpoint, cause);
     }
