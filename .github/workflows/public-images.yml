@@ -7,7 +7,7 @@ name: Public Images CI
 on:
   push:
     branches: ["tx-validation"]
-    paths: &image-inputs
+    paths:
       - "demo/**"
       - "!demo/**/*.md"
       - "!demo/**/tests/**"
@@ -21,7 +21,19 @@ on:
       - ".github/actions/**"
       - ".github/workflows/public-images.yml"
   pull_request:
-    paths: *image-inputs
+    paths:
+      - "demo/**"
+      - "!demo/**/*.md"
+      - "!demo/**/tests/**"
+      - "!demo/midgard-node-tools/**"
+      - "!demo/midgard-user-cli/**"
+      - "onchain/aiken/**"
+      - "config/deployments/**"
+      - "scripts/aiken"
+      - "scripts/lib/aiken.mjs"
+      - "scripts/release/check-image-inputs.mjs"
+      - ".github/actions/**"
+      - ".github/workflows/public-images.yml"
   workflow_dispatch:
 
 concurrency:
