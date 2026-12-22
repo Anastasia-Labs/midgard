@@ -26,11 +26,11 @@ import { readJsonIfPresent, writeDurableJson } from "./journal.js";
 import { containerNativeLedger } from "./native-ledger.js";
 import { pinNativeOwner, preflightProducerTransport } from "./node-start.js";
 import { getJson, getReadiness, poll, type StackProcesses } from "./process.js";
+import { publicRuntimeInputs } from "./public-inputs.js";
 import {
   publicNodeEnvironment,
   publicNodeServices,
   publicReleaseStep,
-  publicRuntimeInputs,
   writePublicNodeConfig,
 } from "./public-runtime.js";
 import {
@@ -309,6 +309,7 @@ export function runtimeSteps(processes: StackProcesses): StackStep[] {
                 servicesDirectory: directory,
                 envFile: nodeEnvFile,
                 producer,
+                operationsEndpoint: watcher.operationsEndpoint,
               });
         await writeDurableJson(compose, {
           services: {

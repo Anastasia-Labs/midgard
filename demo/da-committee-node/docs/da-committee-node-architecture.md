@@ -129,8 +129,11 @@ separate from the member's writer URL, signer and responder wallet.
   [bond commands](../../mg-sequencer/docs/da-bond-commands.md).
 - `/healthz` reports the count of missing landed headers and whether
   comparison stopped, the last observed attestation per signer, and the
-  number and last reason of rejected blocks. A tick stuck beyond
-  `L1_VIEW_FATAL_MS` fails health. A member fault stops the process with a
+  number and last reason of rejected blocks, and when the member last signed. A tick stuck beyond
+  `L1_VIEW_FATAL_MS` fails health.
+  `/metrics` serves readiness and these counts to Prometheus, with the time
+  the member last signed; the alerts on them are in the
+  [runbooks](../../../docs/operations/alerts.md). A member fault stops the process with a
   nonzero exit so the supervisor can restart it.
 - A member with a dedicated funded wallet and a durable operation journal
   can answer availability challenges directly from its held block files.

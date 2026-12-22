@@ -1,0 +1,129 @@
+# Unit tests of public-alert-rules.yml for `promtool test rules`, run by
+# tests/full-stack-public-monitoring.test.ts.
+rule_files:
+  - public-alert-rules.yml
+evaluation_interval: 1m
+tests:
+  - name: a healthy stack fires the Watchdog alone
+    interval: 1m
+    input_series:
+      - series: up{job="midgard_nodes", instance="a"}
+        values: 1x60
+      - series: up{job="watcher", instance="b"}
+        values: 1x60
+      - series: up{job="mg-node", instance="c"}
+        values: 1x60
+      - series: mg_node_disputed{job="mg-node", instance="c"}
+        values: 0x60
+      - series: mg_node_ready{job="mg-node", instance="c"}
+        values: 1x60
+      - series: mg_node_soft_feed_live{job="mg-node", instance="c"}
+        values: 1x60
+      - series: da_committee_ready{instance="d0"}
+        values: 1x60
+      - series: da_committee_unheld_headers{instance="d0"}
+        values: 0x60
+      - series: da_committee_rejected_blocks_total{instance="d0"}
+        values: 3x60
+      # Both members last signed long ago: the chain is idle.
+      - series: da_committee_last_signed_timestamp_seconds{instance="d0"}
+        values: 0x60
+      - series: da_committee_last_signed_timestamp_seconds{instance="d1"}
+        values: 1800x60
+      - series: midgard_transfer_check_failed{instance="t"}
+        values: 0x60
+      - series: midgard_transfer_check_accepted_seconds{instance="t"}
+        values: 3x60
+      - series: midgard_transfer_check_committed_seconds{instance="t"}
+        values: 400x60
+    promql_expr_test:
+      - expr: count by (alertname) (ALERTS{alertstate="firing"})
+        eval_time: 60m
+        exp_samples:
+          - labels: '{alertname="Watchdog"}'
+            value: 1
+
+  - name: a target that stops, and one that was never scraped
+    interval: 1m
+    input_series:
+      - series: up{job="midgard_nodes", instance="a"}
+        values: 1x4 0x10
+      - series: up{job="watcher", instance="b"}
+        values: 1x20
+    promql_expr_test:
+      - expr: count by (job) (ALERTS{alertname="MidgardServiceDown", alertstate="firing", severity="critical"})
+        eval_time: 7m
+        exp_samples:
+          - labels: '{job="mg-node"}'
+            value: 1
+      - expr: count by (job) (ALERTS{alertname="MidgardServiceDown", alertstate="firing", severity="critical"})
+        eval_time: 9m
+        exp_samples:
+          - labels: '{job="midgard_nodes"}'
+            value: 1
+          - labels: '{job="mg-node"}'
+            value: 1
+
+  - name: every other alert, at its severity
+    interval: 1m
+    input_series:
+      - series: up{job="midgard_nodes", instance="a"}
+        values: 1x60
+      - series: up{job="watcher", instance="b"}
+        values: 1x60
+      - series: up{job="mg-node", instance="c"}
+        values: 1x60
+      - series: mg_node_disputed{instance="c"}
+        values: 1x60
+      - series: mg_node_ready{instance="c"}
+        values: 0x60
+      - series: mg_node_soft_feed_live{instance="c"}
+        values: 0x60
+      - series: da_committee_ready{instance="d0"}
+        values: 0x60
+      - series: da_committee_unheld_headers{instance="d0"}
+        values: 2x60
+      - series: da_committee_rejected_blocks_total{instance="d0"}
+        values: 0x50 1x10
+      # d0 stops signing while d1 goes on.
+      - series: da_committee_last_signed_timestamp_seconds{instance="d0"}
+        values: 0x60
+      - series: da_committee_last_signed_timestamp_seconds{instance="d1"}
+        values: 0+60x60
+      - series: midgard_transfer_check_failed{instance="t"}
+        values: 1x60
+      - series: midgard_transfer_check_accepted_seconds{instance="t"}
+        values: 3x60
+      - series: midgard_transfer_check_committed_seconds{instance="t"}
+        values: 901x60
+    promql_expr_test:
+      # A refused block pages at once.
+      - expr: count by (alertname) (ALERTS{alertstate="firing", severity="critical"})
+        eval_time: 1m
+        exp_samples:
+          - labels: '{alertname="MidgardReadNodeDisputed"}'
+            value: 1
+      - expr: count by (alertname, instance) (ALERTS{alertstate="firing", severity="critical"})
+        eval_time: 60m
+        exp_samples:
+          - labels: '{alertname="MidgardReadNodeDisputed", instance="c"}'
+            value: 1
+          - labels: '{alertname="MidgardReadNodeNotReady", instance="c"}'
+            value: 1
+          - labels: '{alertname="MidgardDaMemberNotReady", instance="d0"}'
+            value: 1
+          - labels: '{alertname="MidgardDaMemberNotSigning", instance="d0"}'
+            value: 1
+          - labels: '{alertname="MidgardTransferCheckFailing", instance="t"}'
+            value: 1
+      - expr: count by (alertname, instance) (ALERTS{alertstate="firing", severity="warning"})
+        eval_time: 60m
+        exp_samples:
+          - labels: '{alertname="MidgardReadNodeSoftFeedDown", instance="c"}'
+            value: 1
+          - labels: '{alertname="MidgardDaMemberMissingBlocks", instance="d0"}'
+            value: 1
+          - labels: '{alertname="MidgardDaMemberRejectedBlock", instance="d0"}'
+            value: 1
+          - labels: '{alertname="MidgardTransferCheckSlow", instance="t"}'
+            value: 1

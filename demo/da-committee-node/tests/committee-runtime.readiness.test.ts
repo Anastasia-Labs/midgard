@@ -180,7 +180,7 @@ describe("the committee runtime's readiness and health", () => {
   );
 
   it(
-    "serves the member's three health numbers on /healthz, and a tick hung past the L1 view deadline as unhealthy",
+    "serves the member's health numbers on /healthz, and a tick hung past the L1 view deadline as unhealthy",
     async () => {
       const peer = await newPeer();
       const pool = new Gate();
@@ -203,6 +203,7 @@ describe("the committee runtime's readiness and health", () => {
         unheldHeaders: { count: 0, comparisonStopped: false },
         lastAttestations: {},
         rejectedBlocks: { count: 0, lastReason: null },
+        lastSignedAt: null,
       };
 
       expect(await get(port, "/healthz")).toEqual({

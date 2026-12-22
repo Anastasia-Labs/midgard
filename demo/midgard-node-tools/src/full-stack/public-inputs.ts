@@ -1,8 +1,12 @@
 import { lookup } from "node:dns/promises";
 import { isIP } from "node:net";
-import { isAbsolute, resolve } from "node:path";
+import { isAbsolute, join, resolve } from "node:path";
 
 import { isPublicDaPeerHostname } from "mg-challenger";
+
+import { SIGNED_RELEASE_FILES } from "../sign-deployment-release.js";
+import type { StackConfig } from "./config.js";
+import { monitoringInputs } from "./public-monitoring.js";
 
 /** A production profile's public node inputs, the stack configuration's `public` section. */
 export type PublicStackInputs = {
@@ -21,6 +25,15 @@ export type PublicStackInputs = {
   /** An extra host port, on every interface, for the TLS ingress; null publishes only the node API host port. */
   ingressHostPort: number | null;
   /**
+   * Private files (0600) holding one https:// URL each: the receiver of every
+   * alert (Alertmanager's webhook JSON), and the external heartbeat monitor
+   * the always-firing Watchdog alert keeps calling.
+   */
+  alertWebhookUrlFile: string;
+  alertHeartbeatUrlFile: string;
+  /** The user check's own wallet seed, a private file; null runs no check. */
+  transferCheckSeedFile: string | null;
+  /**
    * The public DNS name the stack's retained DA is announced at (/dns4), on
    * the DA retained-transport port; it must resolve to this host. Absent under `celestia-v1`.
    */
@@ -35,17 +48,20 @@ const PATH_KEYS = [
   "trustRootsFile",
   "blueprintClassificationFile",
   "releaseDirectory",
+  "alertWebhookUrlFile",
+  "alertHeartbeatUrlFile",
 ] as const;
 
 /** Every field of the `public` section (omitting `retainedDaHost` under `celestia-v1`). */
 export const PUBLIC_INPUT_KEYS = [
   ...PATH_KEYS,
   "ingressHostPort",
+  "transferCheckSeedFile",
   "retainedDaHost",
 ] as const;
 
 export const publicInputKeys = (celestia: boolean): readonly string[] =>
-  celestia ? [...PATH_KEYS, "ingressHostPort"] : PUBLIC_INPUT_KEYS;
+  PUBLIC_INPUT_KEYS.filter((key) => !celestia || key !== "retainedDaHost");
 
 export function parsePublicStackInputs(
   value: unknown,
@@ -73,14 +89,21 @@ export function parsePublicStackInputs(
     throw new Error(
       `public needs exactly these fields: ${expectedKeys.join(", ")}`,
     );
-  const paths = Object.fromEntries(
-    PATH_KEYS.map((key) => {
-      const path = input[key];
-      if (typeof path !== "string" || !isAbsolute(path))
-        throw new Error(`public.${key} must be an absolute path`);
-      return [key, resolve(path)];
-    }),
-  ) as Record<(typeof PATH_KEYS)[number], string>;
+  const absolute = (key: string) => {
+    const path = input[key];
+    if (typeof path !== "string" || !isAbsolute(path))
+      throw new Error(`public.${key} must be an absolute path`);
+    return resolve(path);
+  };
+  const paths = {
+    ...(Object.fromEntries(
+      PATH_KEYS.map((key) => [key, absolute(key)]),
+    ) as Record<(typeof PATH_KEYS)[number], string>),
+    transferCheckSeedFile:
+      input.transferCheckSeedFile === null
+        ? null
+        : absolute("transferCheckSeedFile"),
+  };
   const port = input.ingressHostPort;
   if (
     port !== null &&
@@ -117,3 +140,20 @@ export async function assertRetainedDaHostResolves(host: string) {
     );
   }
 }
+
+/** The public files whose contents the generated runtime configuration depends on. */
+export const publicRuntimeInputs = (config: StackConfig) =>
+  config.public === undefined
+    ? []
+    : [
+        config.public.nodeConfigFile,
+        config.public.tlsCertFile,
+        config.public.tlsKeyFile,
+        config.public.tlsCaFile,
+        config.public.trustRootsFile,
+        config.public.blueprintClassificationFile,
+        ...monitoringInputs(config.nodeRoot, config.public),
+        ...Object.values(SIGNED_RELEASE_FILES).map((name) =>
+          join(config.public!.releaseDirectory, name),
+        ),
+      ];

@@ -4,6 +4,7 @@ import type { AddressInfo } from "node:net";
 import { findLedgerSignatureVerifierUnavailable } from "@al-ft/midgard-core";
 import { classifyRoleFailure } from "@al-ft/midgard-l1-follower";
 
+import { writeCommitteeMetrics } from "./api/metrics.js";
 import { isInstanceLockHeldElsewhere } from "./store/postgres.instance-lock.js";
 
 /** First wait before re-trying a startup that failed on a dependency. */
@@ -218,9 +219,10 @@ export type StartingServer = {
 
 /**
  * The API port while the node is starting: `/healthz` answers (the process
- * is alive and working on its dependencies) and `/readyz` reports the reason
- * the last attempt failed. Closed before the committee API takes the port;
- * a startup that failed and holds keeps it open (`hold`).
+ * is alive and working on its dependencies), `/metrics` reports it not ready,
+ * and `/readyz` reports the reason the last attempt failed. Closed before the
+ * committee API takes the port; a startup that failed and holds keeps it open
+ * (`hold`).
  */
 export const listenStartingServer = async (
   port: number,
@@ -230,6 +232,10 @@ export const listenStartingServer = async (
   let held: string | undefined;
   const server: Server = createServer((request, response) => {
     const path = new URL(request.url ?? "/", "http://committee.local").pathname;
+    if (request.method === "GET" && path === "/metrics") {
+      writeCommitteeMetrics(response, false);
+      return;
+    }
     const [status, body] =
       request.method === "GET" && path === "/healthz"
         ? [200, { ok: true, status: held === undefined ? "starting" : "held" }]

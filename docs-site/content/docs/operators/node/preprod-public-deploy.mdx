@@ -87,10 +87,13 @@ set `MIDGARD_DEPLOYMENT_PROFILE=preprod-rehearsal` wherever this page says
 | `blueprintClassificationFile` | `blueprint-classification.json`: the classification of the blueprint's unused validators, which the reference-script deployment uses. The signed release must classify them the same way.                                                                                                                           |
 | `releaseDirectory`            | Where the stack writes the signed public release. Its parent must exist; the directory itself must not, or must hold a complete release signed before.                                                                                                                                                              |
 | `ingressHostPort`             | An extra host port, on every interface, for the TLS ingress, or `null` for none. The ingress always runs; see [TLS ingress](#tls-ingress).                                                                                                                                                                          |
+| `alertWebhookUrlFile`         | Required. Private file (mode 0600, owned by you) holding the one `https://` URL that receives every alert. See [Monitoring and alerts](#monitoring-and-alerts).                                                                                                                                                     |
+| `alertHeartbeatUrlFile`       | Required. The same, for the external heartbeat monitor that raises the alarm when this host stops calling it.                                                                                                                                                                                                       |
+| `transferCheckSeedFile`       | Private file holding the seed phrase of [the user check](#the-user-check)'s own wallet, or `null` to run no check.                                                                                                                                                                                                  |
 | `retainedDaHost`              | Required. The public DNS name of the stack's retained DA, announced as `/dns4/<name>/tcp/<da.ports.retainedTransport>`; it must resolve to this host. The retained DA listens on every interface on that port. A local, private or IP address is refused.                                                           |
 
-Keep `nodeConfigFile`, `tlsKeyFile` and `releaseDirectory` outside the
-checkout, or under `demo/mg-sequencer/logs/`, so they never enter a Docker
+Keep `nodeConfigFile`, `tlsKeyFile`, `releaseDirectory`, the two alert URL files
+and the check's seed file outside the checkout, or under `demo/mg-sequencer/logs/`, so they never enter a Docker
 build context. `releaseDirectory` must differ from the watcher's
 `releaseDirectory`.
 
@@ -118,7 +121,7 @@ confirms it against Cardano and the saved records and never repeats it.
 | `public-release`        | public stacks only: signs the public release for this deployment into `releaseDirectory` (see below). A rerun verifies the signed release and never signs again.                                  |
 | `runtime-configuration` | Generates the node, DA committee, retained DA and watcher services, binding the signed release files.                                                                                             |
 | `storage-identity`      | Checks the local storage belongs to this deployment.                                                                                                                                              |
-| `services`              | Starts the node, DA committee, retained DA and watcher, and waits until each is ready.                                                                                                            |
+| `services`              | Starts the node, DA committee, retained DA, watcher and monitoring, and waits until the first four are ready.                                                                                     |
 | `cycle-N-*`             | The acceptance journey: deposit, transfer and withdrawal per cycle, with payout.                                                                                                                  |
 
 ### Refusals before any spend
@@ -148,7 +151,10 @@ refuses, naming the input, when one of these is wrong:
 - `demo/mg-sequencer/db` belongs to another user (the refusal prints the
   `chown` command);
 - `VALIDATION_WORKER_POOL_SIZE` is below 2, or HTTP rate limits are disabled;
-- the ingress port collides with a node or DA port;
+- an alert URL file is missing, readable by others, or holds no `https://` URL,
+  or the user check's seed file is missing or readable by others;
+- the ingress port, or a metrics or monitoring port, collides with another port
+  of the stack;
 - `retainedDaHost` does not resolve to an IPv4 address (the one check that
   needs the network); or
 - the operator or merge wallet is not on the compiled operator allow-list.
@@ -257,16 +263,101 @@ it `/utxos`, `/utxo`, `/blocks`, `/block`, `/tx`, `/txs`, `/tx-status`,
 `/deposit-status`, `/withdrawal-status`, `/bridged-policies` and
 `/tx/evaluate`, over a Unix socket only the two mount, and limits each address
 to 30 reads a second (burst 60) and 2 evaluations a second (burst 10). It
-holds no key, publishes no port, and keeps its data in `mg-node-data` in the
+holds no key, publishes only its metrics, on the loopback, and keeps its data in `mg-node-data` in the
 run directory. While it is down those routes answer 503 and submissions carry
 on. On a new deployment its `/readyz` fails until the first block lands.
+
+### Monitoring and alerts
+
+The stack runs Prometheus and Alertmanager, digest-pinned, with their data in
+`prometheus-data` and `alertmanager-data` in the run directory. Prometheus
+scrapes the sequencer, the watcher, `mg-node`, each DA member and the user
+check, and loads the sequencer's, the watcher's and the stack's alert rules.
+Alertmanager sends every alert to the URL in `alertWebhookUrlFile`, and an
+always-firing `Watchdog` to the URL in `alertHeartbeatUrlFile`.
+[Operations alerts](https://github.com/Anastasia-Labs/midgard/blob/main/docs/operations/alerts.md)
+says what each URL must accept, how to point one at a chat or on-call service,
+and what to do for each alert.
+
+Both listen on the host's loopback only. The ports come from the `.env`:
+
+| Setting                                    | Default | Serves                   |
+| ------------------------------------------ | ------- | ------------------------ |
+| `MIDGARD_NODE_METRICS_HOST_PORT`           | 9464    | The sequencer's metrics  |
+| `MIDGARD_PUBLIC_READ_METRICS_HOST_PORT`    | 9465    | `mg-node`'s metrics      |
+| `MIDGARD_TRANSFER_CHECK_METRICS_HOST_PORT` | 9466    | The user check's metrics |
+| `MIDGARD_PROMETHEUS_HOST_PORT`             | 9090    | Prometheus               |
+| `MIDGARD_ALERTMANAGER_HOST_PORT`           | 9093    | Alertmanager             |
+
+A second operator's instance attached to the stack runs no monitoring, and the
+stack's does not scrape it.
+
+### The user check
+
+With `transferCheckSeedFile` set, the stack runs `transfer-check`: every five
+minutes it sends an L2 transfer from its wallet to itself through the public
+ingress, and follows it on `/tx-status` until it is accepted and then
+committed. It pages when two checks in a row fail.
+
+Give it a new wallet that nothing else uses: each check spends all of the
+wallet's outputs. Print its address and deposit 20 ADA to it once the
+deployment is live. Until the deposit lands, the check reports a failure.
+
+```bash
+midgard-user address --network Preprod --wallet-seed-phrase-file /absolute/private/transfer-check.seed
+midgard-user deposit --l2-address <that address> --lovelace 20000000 ...
+```
+
+Each check pays one L2 transfer fee, so the balance falls slowly. Top it up when
+the check says that it is low.
+
+### Prove that alerts reach a person
+
+Do this once on the rehearsal and again before announcing the public
+deployment. Repeat it after changing an alert URL. A person other than the one
+running these commands confirms each notification, on the device that they
+carry.
+
+1. Fire a test page:
+
+   ```bash
+   docker exec "$(docker ps -q --filter name=public-alertmanager)" \
+     amtool --alertmanager.url=http://127.0.0.1:9093 alert add \
+     alertname=MidgardAlertTest severity=critical \
+     --annotation=summary="Test page, no action needed"
+   ```
+
+   It arrives within a minute, and resolves by itself five minutes later.
+
+2. Stop one service, for example `mg-node`, and leave it stopped:
+
+   ```bash
+   docker stop "$(docker ps -q --filter name=public-mg-node)"
+   ```
+
+   `MidgardServiceDown` for `mg-node` arrives within ten minutes. Then start it
+   with `docker start "$(docker ps -aq --filter name=public-mg-node)"`, and wait
+   for the resolved notification.
+
+3. Stop Alertmanager:
+
+   ```bash
+   docker stop "$(docker ps -q --filter name=public-alertmanager)"
+   ```
+
+   The heartbeat service raises its own alarm within 15 minutes. Start
+   Alertmanager again the same way, and wait for the heartbeat service to report
+   recovery.
+
+Record who received each one and when. A step that nobody received blocks the
+go-live.
 
 ### Host ports and the Postgres password
 
 The ingress publishes the node API host port (`MIDGARD_NODE_API_HOST_PORT`,
 else `PORT`) on every host interface when `ingressHostPort` is `null`, and on
-`127.0.0.1` when `ingressHostPort` names the public port. The metrics port,
-the DA port (the stack's own committee dials the node there) and Postgres
+`127.0.0.1` when `ingressHostPort` names the public port. The metrics and
+monitoring ports, the DA port (the stack's own committee dials the node there) and Postgres
 always bind to `127.0.0.1`. The Postgres container reads its
 password from a mode 0600 file in the run directory
 (`POSTGRES_PASSWORD_FILE`), never from its environment.
@@ -329,6 +420,8 @@ Before a run, the owner supplies, by name:
   `MIDGARD_PUBLIC_READ_IMAGE`.
 - **Public files**: `tlsCertFile`, `tlsKeyFile`, `tlsCaFile`,
   `trustRootsFile` and `blueprintClassificationFile`.
+- **Alert destinations**: `alertWebhookUrlFile` and `alertHeartbeatUrlFile`, and
+  optionally `transferCheckSeedFile`.
 - **Release input**: the release signing key (listed in `trustRootsFile`)
   and the release provenance; the stack signs the release itself.
 - **Secrets** in `nodeConfigFile`: `L1_OPERATOR_SEED_PHRASE` and

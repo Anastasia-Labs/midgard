@@ -15,6 +15,11 @@ The rules live beside the services they watch:
   configuration), so the Prometheus that loads these rules runs on the
   watcher's host.
 
+- [`demo/midgard-node-tools/config/public-alert-rules.yml`](../../demo/midgard-node-tools/config/public-alert-rules.yml)
+  covers a public stack as a whole: that every service answers its scrape, and
+  what `mg-node`, the DA members and the user check report. The public stack's
+  Prometheus loads all three files.
+
 Thresholds and `for` durations are starting values; tune them to the
 deployment's block cadence. In the commands below, `$NODE` is the node's HTTP
 address and `$OPS` the watcher's `operationsEndpoint` (for example
@@ -24,6 +29,42 @@ An alert names a symptom; the node's `GET /readyz` and the watcher's
 `GET /v1/status` name the cause. Read those before acting. On the public
 deployment profiles (`preprod-public`, `mainnet`) the node's `/readyz` keeps
 each detail's code and drops its free text; the node log carries the rest.
+
+## Where alerts go
+
+A public stack runs Prometheus (`127.0.0.1:9090`) and Alertmanager
+(`127.0.0.1:9093`) on the stack's host. The stack reads two URLs from private
+files and does not start without them:
+
+- `public.alertWebhookUrlFile` receives every alert. `critical` alerts are
+  pages: they repeat hourly until they resolve. `warning` alerts repeat daily.
+- `public.alertHeartbeatUrlFile` receives the always-firing `Watchdog` about
+  every four minutes, and nothing else.
+
+**The webhook.** Alertmanager sends its
+[webhook JSON](https://prometheus.io/docs/alerting/latest/configuration/#webhook_config)
+as a POST. Each alert in it carries `labels.severity`, `annotations.summary` and
+`annotations.runbook`. The receiver must notify a person, and should wake one
+for `critical`.
+
+- An on-call service with a Prometheus or Alertmanager integration gives you a
+  URL that accepts this JSON. Put that URL in the file.
+- A chat endpoint (Slack, Telegram, Discord) expects its own message format and
+  refuses this JSON. Put a relay in between: a small service of yours, or a
+  hosted automation, that takes the POST and sends the summary on. The file
+  holds the relay's URL.
+
+The URL usually carries a token, so keep the file at mode 0600. The stack never
+prints its contents.
+
+**The heartbeat.** Alerts cannot report the loss of the host they run on.
+Create a check at a heartbeat (dead-man's switch) service that accepts a POST,
+with a period of 5 minutes and a grace of 10, and put its ping URL in the file.
+Have that service notify the same people by a route that does not depend on
+this host.
+
+After a change to either file, rerun the stack: it recreates Alertmanager. Then
+[prove that alerts reach a person](../../docs-site/content/docs/operators/node/preprod-public-deploy.mdx#prove-that-alerts-reach-a-person).
 
 ## Node alerts
 
@@ -646,3 +687,202 @@ alerts before the merge.
 
 **Escalate** every occurrence at once to the protocol developers with the
 header hash and the merge transaction.
+
+## Stack alerts
+
+The public stack's own rules. In the commands below, `$RUN` is the stack's
+`runDirectory`, and `docker ps -a --filter name=<service>` finds a service's
+container.
+
+### Watchdog
+
+**Meaning.** Nothing is wrong. This alert always fires, and Alertmanager sends
+it only to the heartbeat URL. The alarm comes from the heartbeat service, when
+the calls stop: Prometheus or Alertmanager is down, the host is down, or it has
+no route out. **No other alert arrives until this is fixed.**
+
+**First checks.** On the host:
+
+```bash
+docker ps -a --filter name=public-prometheus --filter name=public-alertmanager
+curl -s http://127.0.0.1:9090/-/healthy
+curl -s http://127.0.0.1:9093/-/healthy
+docker logs --tail 50 <public-alertmanager container>
+```
+
+The Alertmanager log names a heartbeat URL that refuses its calls.
+
+**Action.** Bring back the host or the container. Then read
+`http://127.0.0.1:9090/alerts` for whatever fired while nobody was told.
+
+**Escalate** when the host does not come back.
+
+### MidgardServiceDown
+
+**Meaning.** For three minutes Prometheus could not read a service's metrics.
+The `job` label names it: `midgard_nodes` (the sequencer), `watcher`, `mg-node`,
+`da-committee` (`instance` is the member's API port) or `transfer-check`. The
+service stopped, hangs, or restarts in a loop.
+
+**First checks.** `docker ps -a` for the container's state and restart count,
+then `docker logs --tail 100` for why it stopped.
+
+**Action.** Every service restarts by itself (`unless-stopped`), so a stopped
+container was stopped by hand, or the daemon is failing. `docker start` it. For a restart loop, fix what the log names. By service:
+
+- the sequencer: no transaction is accepted and no block is committed;
+- the watcher: no fault is detected or proven, so treat it as urgent;
+- `mg-node`: wallets cannot read balances or statuses; submissions carry on;
+- a DA member: blocks go on while the others reach the signing threshold.
+
+**Escalate** when the service does not stay up, or when the watcher is down for
+an hour.
+
+### MidgardReadNodeDisputed
+
+**Meaning.** `mg-node` replayed a landed block itself and refused it
+(`mg_node_disputed` is 1). It goes on serving the last valid state, the one
+before that block, and stays ready. New blocks on top are not shown until the
+bad block is removed. Transactions in or after it may be reverted.
+
+**First checks.** `mg-node`'s `/readyz` carries `disputed`: the block's
+`headerHash`, the `kind` and the `detail` of the refusal. Every read answer
+names the same block in `x-midgard-landed-head`. Look for that header hash in
+the watcher's `GET $OPS/v1/status` and alerts: it should report a fault for it.
+
+**Action.** Follow the watcher's runbook section for the fault. Tell the people
+who rely on this node that transactions in or after that block may be reverted.
+The alert resolves when the chain drops the block.
+
+**Escalate** at once when the watcher reports no fault for that block: the two
+disagree.
+
+### MidgardReadNodeNotReady
+
+**Meaning.** `mg-node`'s `/readyz` has failed for ten minutes. On a new
+deployment it fails until the first block lands.
+
+**First checks.** Its `/readyz` names the reason; the log carries the detail.
+`landed_lag` means it has not caught up with the landed chain for more than ten
+minutes (`mg_node_landed_lag_seconds`): read the log for L1 follower or DA fetch
+errors. A chain on which no block lands is not a cause.
+
+**Action.** Fix the named reason. A restart is safe. If its store is damaged,
+stop it, move the whole `$RUN/mg-node-data` directory aside, and start it again:
+it rebuilds from L1 and DA.
+
+**Escalate** when it names no reason that explains the failure.
+
+### MidgardReadNodeSoftFeedDown
+
+**Meaning.** For ten minutes `mg-node` has had no live feed of the sequencer's
+accepted transactions. Users still see landed blocks, but not their own
+transactions between acceptance and landing.
+
+**First checks.** Is the sequencer up? Then read the `mg-node` log for its
+connection to the sequencer.
+
+**Action.** Restore the sequencer; the feed reconnects by itself. If it does
+not, restart `mg-node`.
+
+**Escalate** when both are healthy and the feed stays down.
+
+### MidgardDaMemberNotReady
+
+**Meaning.** A DA member's `/readyz` has failed for ten minutes. `instance`
+names its API port. A member that waits as the passive process behind another
+one on the same store is also not ready.
+
+**First checks.**
+
+```bash
+curl -s http://<instance>/readyz
+```
+
+**Action.** Fix the reason it names; see the
+[DA committee node README](../../demo/da-committee-node/README.md). If it names
+`committee_startup_failed`, fix the detail and restart the member.
+
+**Escalate** when enough members are down that the rest cannot reach the signing
+threshold: no block can then be committed.
+
+### MidgardDaMemberNotSigning
+
+**Meaning.** This member last signed a block at least 30 minutes before the
+member that signed most recently did. An idle chain does not cause this.
+
+**First checks.** Its `/readyz` and log: refused requests, a full disk, or no
+connection from the producer.
+
+**Action.** Fix what the log names, or restart the member.
+
+**Escalate** as for [MidgardDaMemberNotReady](#midgarddamembernotready).
+
+### MidgardDaMemberMissingBlocks
+
+**Meaning.** For 30 minutes the member has lacked the data of landed blocks that
+it should hold (`da_committee_unheld_headers`). While that lasts it cannot serve
+them, and a challenge over that data costs the committee's bond.
+
+**First checks.** Its log for failed fetches from its peers, and the volume's
+free space.
+
+**Action.** Restore its connection to the other members or free disk space. It
+fetches the missing data by itself.
+
+**Escalate** when more than one member lacks the same block.
+
+### MidgardDaMemberRejectedBlock
+
+**Meaning.** In the last 30 minutes the member received block data it refused to
+sign.
+
+**First checks.** The member's log names the block and the reason. Did the other
+members refuse it too?
+
+**Action.** If one member alone refuses, compare its version and deployment
+manifest with the others'. If all refuse, the producer sent a bad block; read
+the sequencer's log.
+
+**Escalate** when all members refuse.
+
+### MidgardTransferCheckFailing
+
+**Meaning.** The user check sends a small L2 transfer to itself through the
+public ingress every few minutes. Two in a row failed: a user would see the
+same.
+
+**First checks.**
+
+```bash
+docker logs --tail 5 <transfer-check container>
+```
+
+Each line is one check; `failure` says where it stopped.
+
+**Action.** By `failure`:
+
+- `holds ... lovelace on L2`: deposit to the check's wallet; see
+  [the user check](../../docs-site/content/docs/operators/node/preprod-public-deploy.mdx#the-user-check);
+- `was rejected`, or an HTTP error: read the ingress and sequencer logs;
+- `gave up ... to be accepted`: the sequencer does not validate, or `mg-node`
+  does not answer `/tx-status`;
+- `gave up ... to be committed`: no block took it; go to
+  [MidgardCommitLag](#midgardcommitlag).
+
+**Escalate** when no other alert explains it.
+
+### MidgardTransferCheckSlow
+
+**Meaning.** The last check succeeded, but took more than 30 seconds to be
+accepted or 15 minutes to be committed.
+
+**First checks.** `midgard_transfer_check_accepted_seconds` and
+`midgard_transfer_check_committed_seconds` at `http://127.0.0.1:9466/metrics`
+say which stage was slow.
+
+**Action.** For a slow acceptance, look at the sequencer's load. A slow commit
+is normal while traffic is low if the production commit cadence is close to the
+threshold: raise the threshold rather than ignore the alert.
+
+**Escalate** when it grows from day to day.

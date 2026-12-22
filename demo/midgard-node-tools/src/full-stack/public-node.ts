@@ -26,6 +26,7 @@ import { isCelestiaStack } from "./celestia.js";
 import { type StackConfig, stackDaPorts } from "./config.js";
 import { publicOriginHost } from "./node-tls.js";
 import { publicInputKeys } from "./public-inputs.js";
+import { assertAlertUrlFile, monitoringPorts } from "./public-monitoring.js";
 import { readOperatorProvenance, stackRegistryPath } from "./release.js";
 
 /** Settings the stack derives for the public node; the .env must not set them. */
@@ -249,8 +250,15 @@ export async function checkPublicInputs(
     "nodeConfigFile",
     "tlsKeyFile",
     "releaseDirectory",
+    "alertWebhookUrlFile",
+    "alertHeartbeatUrlFile",
+    "transferCheckSeedFile",
   ] as const)
-    if (inside(inputs[key], context) && !inside(inputs[key], ignored))
+    if (
+      inputs[key] !== null &&
+      inside(inputs[key], context) &&
+      !inside(inputs[key], ignored)
+    )
       throw new Error(
         `public.${key} is inside the Docker build context ${context}; use a path under ${ignored} or outside the checkout`,
       );
@@ -259,6 +267,15 @@ export async function checkPublicInputs(
       "public.releaseDirectory must differ from watcher.releaseDirectory",
     );
   await assertPrivateFile("public.tlsKeyFile", inputs.tlsKeyFile);
+  for (const key of ["alertWebhookUrlFile", "alertHeartbeatUrlFile"] as const) {
+    await assertPrivateFile(`public.${key}`, inputs[key]);
+    await assertAlertUrlFile(`public.${key}`, inputs[key]);
+  }
+  if (inputs.transferCheckSeedFile !== null)
+    await assertPrivateFile(
+      "public.transferCheckSeedFile",
+      inputs.transferCheckSeedFile,
+    );
   await loadPublicNodeSecrets(
     "public.nodeConfigFile",
     inputs.nodeConfigFile,
@@ -308,15 +325,23 @@ export async function checkPublicInputs(
   // The reference-script deployment reads the classification from the host.
   env.MIDGARD_BLUEPRINT_CLASSIFICATION_FILE = classification;
   assertPublicNodeLimits(env);
+  const taken = [
+    Number(new URL(config.endpoint).port),
+    ...stackDaPorts(config),
+  ];
   if (inputs.ingressHostPort !== null) {
-    const taken = [
-      Number(new URL(config.endpoint).port),
-      ...stackDaPorts(config),
-    ];
     if (taken.includes(inputs.ingressHostPort))
       throw new Error(
         "public.ingressHostPort must differ from the node and DA ports",
       );
+    taken.push(inputs.ingressHostPort);
+  }
+  for (const [name, port] of Object.entries(monitoringPorts(env))) {
+    if (taken.includes(port))
+      throw new Error(
+        `The ${name} metrics or monitoring port ${port} is already used by this stack`,
+      );
+    taken.push(port);
   }
   // Last: the operator and merge wallets must be on the compiled allow-list.
   assertAllowListedOperatorWallets("public.nodeConfigFile", env);

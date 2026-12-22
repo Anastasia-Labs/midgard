@@ -100,7 +100,6 @@ describe("full-stack celestia-v1 / Mocha configuration and offline --check", () 
     ).toThrow(
       "Wallet daResponder belongs only to committee-v1 stacks; remove it for celestia-v1",
     );
-
     const publicBase = {
       nodeConfigFile: "/a/node.yaml",
       tlsCertFile: "/a/cert.pem",
@@ -110,6 +109,9 @@ describe("full-stack celestia-v1 / Mocha configuration and offline --check", () 
       blueprintClassificationFile: "/a/class.json",
       releaseDirectory: "/a/release",
       ingressHostPort: null,
+      alertWebhookUrlFile: "/a/webhook",
+      alertHeartbeatUrlFile: "/a/heartbeat",
+      transferCheckSeedFile: null,
     };
     expect(() =>
       parseStackConfig({
@@ -117,7 +119,6 @@ describe("full-stack celestia-v1 / Mocha configuration and offline --check", () 
         public: { ...publicBase, retainedDaHost: "da.example.org" },
       }),
     ).toThrow("public.retainedDaHost belongs only to committee-v1");
-
     expect(() => parseAttachedStackConfig({}, fx.config)).toThrow(
       "Attached second instances are not supported on a celestia-v1 stack",
     );

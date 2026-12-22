@@ -150,6 +150,10 @@ export async function publicFixture(
   const other = generateKeyPairSync("ed25519").publicKey;
   await writeTrustRoots([other, signer]);
   await writeFile(file("blueprint-classification.json"), "{}");
+  for (const name of ["alert-webhook-url", "alert-heartbeat-url"])
+    await writeFile(file(name), `https://alerts.example.test/${name}\n`, {
+      mode: 0o600,
+    });
   Object.assign(env, {
     MIDGARD_DEPLOYMENT_PROFILE: SELECTED_DEPLOYMENT_PROFILE.name,
     MIDGARD_PUBLIC_API_ORIGIN: `https://${tls.host}`,
@@ -202,6 +206,9 @@ export async function publicFixture(
     blueprintClassificationFile: file("blueprint-classification.json"),
     releaseDirectory: release,
     ingressHostPort: null,
+    alertWebhookUrlFile: file("alert-webhook-url"),
+    alertHeartbeatUrlFile: file("alert-heartbeat-url"),
+    transferCheckSeedFile: null,
     retainedDaHost: "retained-da.node.example.test",
   };
   return {

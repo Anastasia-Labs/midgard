@@ -1,4 +1,4 @@
-import { mkdir, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import { entropyToMnemonic } from "bip39";
@@ -172,6 +172,49 @@ describe("preprod-public inputs refused before any build or spend", () => {
         config.public!.tlsCaFile = join(root, "other-ca.pem");
       },
       `public.tlsCaFile does not verify the TLS certificate for ${tls.host}`,
+    ],
+    [
+      "a missing alert webhook",
+      ({ config }) => rm(config.public!.alertWebhookUrlFile),
+      "alert-webhook-url is missing",
+    ],
+    [
+      "a missing alert heartbeat",
+      ({ config }) => rm(config.public!.alertHeartbeatUrlFile),
+      "alert-heartbeat-url is missing",
+    ],
+    [
+      "an alert webhook other users can read",
+      ({ config }) => chmod(config.public!.alertWebhookUrlFile, 0o644),
+      "must be private: chmod 600",
+    ],
+    [
+      "an alert webhook file left empty",
+      ({ config }) => writeFile(config.public!.alertWebhookUrlFile, ""),
+      "alert-webhook-url must hold one https:// URL",
+    ],
+    [
+      "a plain HTTP alert heartbeat",
+      ({ config }) =>
+        writeFile(
+          config.public!.alertHeartbeatUrlFile,
+          "http://heartbeat.example.test",
+        ),
+      "alert-heartbeat-url must hold one https:// URL",
+    ],
+    [
+      "a user check without its seed",
+      ({ config, root }) => {
+        config.public!.transferCheckSeedFile = join(root, "absent.seed");
+      },
+      "absent.seed is missing",
+    ],
+    [
+      "a monitoring port taken by the node",
+      ({ env }) => {
+        env.MIDGARD_PROMETHEUS_HOST_PORT = "3000";
+      },
+      "The prometheus metrics or monitoring port 3000 is already used",
     ],
     [
       "missing release trust roots",

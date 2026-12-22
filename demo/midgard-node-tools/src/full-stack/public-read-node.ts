@@ -8,6 +8,10 @@ import { mountedFilesLabels } from "./compose-yaml.js";
 import { nativeLedgerPaths } from "./native-ledger.js";
 import type { StackProcesses } from "./process.js";
 import { CONTAINER, hostUser, privateDirectory } from "./public-containers.js";
+import {
+  monitoringPorts,
+  READ_NODE_METRICS_PORT,
+} from "./public-monitoring.js";
 
 /** The read node's Compose service. Not `mg-node`, which the base file defines for hosts that run one alone. */
 export const READ_NODE = "public-mg-node";
@@ -15,7 +19,8 @@ export const READ_NODE = "public-mg-node";
 /**
  * The read node (`mg-node`) behind the ingress: it holds no key, follows L1
  * through the stack's Cardano node, reads blocks from the public DA and hears
- * the node's soft feed. It serves HTTP only on its own socket.
+ * the node's soft feed. It serves its API only on its own socket, and its
+ * metrics on a port published to the host's loopback for Prometheus.
  */
 export async function publicReadNode(
   processes: StackProcesses,
@@ -60,6 +65,7 @@ export async function publicReadNode(
       ...["--min-fee-a", env.MIN_FEE_A!, "--min-fee-b", env.MIN_FEE_B!],
       ...["--data-dir", CONTAINER.readData],
       ...["--http-socket", CONTAINER.readSocket],
+      ...["--metrics-listen", `0.0.0.0:${READ_NODE_METRICS_PORT}`],
       ...(peerId === undefined
         ? ["--no-soft-feed"]
         : ["--soft-feed-peer", `/dns4/midgard-node/tcp/39002/p2p/${peerId}`]),
@@ -98,6 +104,9 @@ export async function publicReadNode(
       retries: 12,
       start_period: "30s",
     },
+    ports: [
+      `127.0.0.1:${monitoringPorts(env).readNode}:${READ_NODE_METRICS_PORT}`,
+    ],
     networks: { midgard_net: {} },
     restart: "unless-stopped",
   };

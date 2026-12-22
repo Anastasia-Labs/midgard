@@ -73,12 +73,14 @@ export const committeeReadinessReasons = (
     : []),
 ];
 
-/** The member's three health numbers, as `/healthz` carries them. */
+/** The member's health numbers, as `/healthz` carries them. */
 export type MemberHealthJson = Readonly<{
   unheldHeaders: Readonly<{ count: number; comparisonStopped: boolean }>;
   /** Signer index to the header hash of its last attestation, hex. */
   lastAttestations: Readonly<Record<string, string>>;
   rejectedBlocks: Readonly<{ count: number; lastReason: string | null }>;
+  /** ISO 8601; null until the member signs since it started. */
+  lastSignedAt: string | null;
 }>;
 
 export const memberHealthJson = (health: MemberHealth): MemberHealthJson => ({
@@ -93,4 +95,5 @@ export const memberHealthJson = (health: MemberHealth): MemberHealthJson => ({
     count: health.rejectedBlocks.count,
     lastReason: health.rejectedBlocks.lastReason ?? null,
   },
+  lastSignedAt: health.lastSignedAt?.toISOString() ?? null,
 });

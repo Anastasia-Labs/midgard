@@ -29,10 +29,10 @@ import { readJsonIfPresent, writeDurableJson } from "./journal.js";
 import { shareWithContainers } from "./native-ledger.js";
 import { pinNativeOwner, preflightProducerTransport } from "./node-start.js";
 import { getReadiness, poll, type StackProcesses } from "./process.js";
+import { publicRuntimeInputs } from "./public-inputs.js";
 import {
   publicNodeEnvironment,
   publicNodeServices,
-  publicRuntimeInputs,
   writePublicNodeConfig,
 } from "./public-runtime.js";
 import { nodeIsReady } from "./readiness.js";

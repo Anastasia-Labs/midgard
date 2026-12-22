@@ -24,6 +24,7 @@ import type { StackConfig } from "./config.js";
 import { stackPaths } from "./deployment.js";
 import { readJsonIfPresent } from "./journal.js";
 import { nativeLedgerPaths } from "./native-ledger.js";
+import { publicOriginHost } from "./node-tls.js";
 import { publicRolesPath, type StackProcesses } from "./process.js";
 import { CONTAINER, hostUser, privateDirectory } from "./public-containers.js";
 import { renderNodePublicIngress } from "./public-ingress-config.js";
@@ -32,6 +33,11 @@ import {
   l2PeerNodeNetworks,
   l2PeerRoute,
 } from "./public-l2-peers.js";
+import {
+  MONITORING_IMAGES,
+  monitoringPorts,
+  publicMonitoringServices,
+} from "./public-monitoring.js";
 import { publicReadNode, READ_NODE } from "./public-read-node.js";
 import {
   completedProvenancePath,
@@ -48,10 +54,9 @@ export const publicPostgresPasswordPath = (config: StackConfig) =>
 
 /**
  * The public stack's Compose overlay on the base files: the release's
- * digest-pinned role images, the node as the host user,
- * host ports bound to loopback, and Postgres reading its password from a
- * private file rather than its environment. The node drops
- * the base files' env_file: Compose appends env_file lists across files, and
+ * digest-pinned role images, the node as the host user, host ports bound to
+ * loopback, and Postgres reading its password from a private file rather than
+ * its environment. The node drops the base files' env_file: Compose appends env_file lists across files, and
  * the stack's .env holds other roles' secrets, so it reads only the node.env
  * the services file adds (publicNodeServices). The node publishes no API
  * port: it serves HTTP only on its socket, behind the TLS ingress. The DA
@@ -77,7 +82,7 @@ async function writePublicRoles(processes: StackProcesses) {
         "midgard-node": {
           ...node,
           ports: override([
-            `${loopback}\${MIDGARD_NODE_METRICS_HOST_PORT:-9464}:9464`,
+            `${loopback}${monitoringPorts(env).sequencer}:9464`,
             `${loopback}\${MIDGARD_NODE_DA_HOST_PORT:-39002}:39002`,
           ]),
         },
@@ -112,7 +117,7 @@ export async function preparePublicImages(processes: StackProcesses) {
     env.MIDGARD_PUBLIC_POSTGRES_IMAGE!,
     env.MIDGARD_PUBLIC_INGRESS_IMAGE!,
     ...(config.attachedTo === undefined
-      ? [env.MIDGARD_PUBLIC_READ_IMAGE!]
+      ? [env.MIDGARD_PUBLIC_READ_IMAGE!, ...MONITORING_IMAGES]
       : []),
   ];
   for (const [index, image] of images.entries())
@@ -355,16 +360,21 @@ const publicHttpSocketDirectory = (servicesDirectory: string) =>
  * The public node's Compose services: the release image (from
  * public-roles.yaml), its private and release mounts and its HTTP socket,
  * the TLS ingress in front of it and the read node the ingress sends L2 reads
- * to. The ingress publishes the node API
- * host port (on every interface for a first instance without
- * public.ingressHostPort, on the loopback otherwise) and
- * public.ingressHostPort when set; the node has no HTTP port. With an
- * instance attached on the host, the two nodes also share a network
- * (public-l2-peers.ts).
+ * to. The ingress publishes the node API host port (on every interface for a
+ * first instance without public.ingressHostPort, on the loopback otherwise) and
+ * public.ingressHostPort when set; the node has no HTTP port. With an instance
+ * attached on the host, the two nodes also share a network
+ * (public-l2-peers.ts). Given the watcher's `operationsEndpoint`, the stack's
+ * monitoring is included.
  */
 export async function publicNodeServices(
   processes: StackProcesses,
-  input: { servicesDirectory: string; envFile: unknown; producer?: string },
+  input: {
+    servicesDirectory: string;
+    envFile: unknown;
+    producer?: string;
+    operationsEndpoint?: string;
+  },
 ) {
   const { config, env } = processes;
   const inputs = config.public!;
@@ -463,34 +473,28 @@ export async function publicNodeServices(
     ],
     tmpfs: ["/tmp:rw,noexec,nosuid,size=32m"],
     // A network of its own: the ingress reaches the node only through the socket.
-    networks: { public_ingress: {} },
+    // The user check calls it there by the public origin's name.
+    networks: { public_ingress: { aliases: [publicOriginHost(env)] } },
     // Up before the node is ready, answering 503 with Retry-After until the
     // node's socket serves, so readiness polls through it see the node start.
     depends_on: { "midgard-node": { condition: "service_started" } },
     restart: "unless-stopped",
   };
+  const monitoring =
+    input.operationsEndpoint === undefined
+      ? {}
+      : await publicMonitoringServices(
+          processes,
+          input.operationsEndpoint,
+          input.servicesDirectory,
+        );
   return {
-    services,
+    services: { ...services, ...monitoring },
     networks: { public_ingress: {}, ...peerRoute?.networks },
     startServices: [
       "public-ingress",
       ...(readSocketMount === undefined ? [] : [READ_NODE]),
+      ...Object.keys(monitoring),
     ],
   };
 }
-
-/** The public files whose contents the generated runtime configuration depends on. */
-export const publicRuntimeInputs = (config: StackConfig) =>
-  config.public === undefined
-    ? []
-    : [
-        config.public.nodeConfigFile,
-        config.public.tlsCertFile,
-        config.public.tlsKeyFile,
-        config.public.tlsCaFile,
-        config.public.trustRootsFile,
-        config.public.blueprintClassificationFile,
-        ...Object.values(SIGNED_RELEASE_FILES).map((name) =>
-          join(config.public!.releaseDirectory, name),
-        ),
-      ];

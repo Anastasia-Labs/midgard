@@ -190,12 +190,15 @@ describe("public node containers", () => {
       expect(model.services["midgard-node"]!.image).toBe(ROLE_IMAGES.node);
       expect(model.services["public-ingress"]!.image).toBe(ROLE_IMAGES.ingress);
       expect(model.services.postgres!.image).toBe(ROLE_IMAGES.postgres);
-      // The read node answers only on the socket directory it shares with the
-      // ingress, dials the node by its libp2p identity and holds no secret.
+      // The read node serves its API only on the socket directory it shares
+      // with the ingress, and its metrics on the loopback. It dials the node by
+      // its libp2p identity and holds no secret.
       const reader = model.services["public-mg-node"]!;
       expect(node.startServices).toContain("public-mg-node");
       expect(reader.image).toBe(ROLE_IMAGES.read);
-      expect(reader.ports).toBeUndefined();
+      expect(ports("public-mg-node")).toEqual([
+        { host: "127.0.0.1", published: 9465, target: 9465 },
+      ]);
       expect(reader.environment ?? {}).toEqual({});
       expect(Object.keys(reader.networks!)).toEqual(["midgard_net"]);
       const readSocketDirectory = join(services, "read-socket");
@@ -217,6 +220,7 @@ describe("public node containers", () => {
       for (const [flag, value] of [
         ["--manifest", "/run/public/release/deployment-manifest.json"],
         ["--http-socket", "/run/midgard-read/read.sock"],
+        ["--metrics-listen", "0.0.0.0:9465"],
         ["--min-fee-a", stack.processes.env.MIN_FEE_A],
         ["--min-fee-b", stack.processes.env.MIN_FEE_B],
       ] as const)

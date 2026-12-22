@@ -336,7 +336,13 @@ describe("public-release step", () => {
     };
     await stack.release.execute(undefined);
     await expect(stack.configuration.execute(undefined)).resolves.toMatchObject(
-      { committeeServices: ["da-committee-0"] },
+      {
+        committeeServices: ["da-committee-0"],
+        publicServices: expect.arrayContaining([
+          "public-prometheus",
+          "public-alertmanager",
+        ]),
+      },
     );
     // The retained DA is announced at the stack's public DNS name, and the
     // watcher dials exactly that.

@@ -170,7 +170,9 @@ the `https://` loopback address of the TLS ingress, the node's only public
 listener (the node itself serves only a Unix socket), and its `public` section names the private node configuration file
 (the six node secrets, mode 0600), the TLS certificate, key and CA for
 `MIDGARD_PUBLIC_API_ORIGIN`, the release trust roots, the blueprint
-classification, the release directory, an optional extra ingress port and
+classification, the release directory, an optional extra ingress port, the
+private files holding the alert webhook and heartbeat URLs, an optional seed for
+the user check, and
 `retainedDaHost`, the public DNS name the stack announces its retained DA at
 (`/dns4`, on `da.ports.retainedTransport`, listening on every interface);
 `--check` refuses it missing, local, private or an IP address. A
@@ -181,7 +183,9 @@ the digest-pinned images, but none of the node secrets and none of the public
 file paths; the stack derives those. `--check` refuses a missing or wrong
 public input before anything is built or spent. The node runs from
 `MIDGARD_PUBLIC_NODE_IMAGE` over HTTPS, and `mg-node` from
-`MIDGARD_PUBLIC_READ_IMAGE` serves its L2 reads through the same ingress. The release input also names a
+`MIDGARD_PUBLIC_READ_IMAGE` serves its L2 reads through the same ingress. The
+stack also runs Prometheus and Alertmanager
+([alerts](../../../docs/operations/alerts.md)). The release input also names a
 `provenanceFile`, the release provenance without
 `evidence.parameterRegistryDigest`; `--check` checks its other fields against
 the `.env` and the compiled profile. Once the deployment is final, the stack

@@ -70,6 +70,51 @@ describe("committee node API", () => {
     }
   });
 
+  it("serves readiness and the member's health numbers as metrics", async () => {
+    let ready = true;
+    let lastSignedAt: string | null = null;
+    const api = createCommitteeApiServer({
+      readiness: () => readinessSnapshot(ready),
+      health: () => ({
+        ok: true,
+        member: {
+          unheldHeaders: { count: 2, comparisonStopped: false },
+          lastAttestations: {},
+          rejectedBlocks: { count: 3, lastReason: "root_mismatch" },
+          lastSignedAt,
+        },
+      }),
+    });
+    await api.listen(0, "127.0.0.1");
+    const samples = async () => {
+      const response = await fetch(
+        `http://127.0.0.1:${apiPort(api.address()).toString()}/metrics`,
+      );
+      expect(response.status).toBe(200);
+      expect(response.headers.get("content-type")).toContain("version=0.0.4");
+      return (await response.text())
+        .split("\n")
+        .filter((line) => line !== "" && !line.startsWith("#"));
+    };
+    try {
+      const counts = [
+        "da_committee_unheld_headers 2",
+        "da_committee_rejected_blocks_total 3",
+      ];
+      // A member that has not signed yet reports no time, never the epoch.
+      expect(await samples()).toEqual(["da_committee_ready 1", ...counts]);
+      ready = false;
+      lastSignedAt = "2026-01-02T03:04:05.000Z";
+      expect(await samples()).toEqual([
+        "da_committee_ready 0",
+        ...counts,
+        "da_committee_last_signed_timestamp_seconds 1767323045",
+      ]);
+    } finally {
+      await api.close();
+    }
+  });
+
   it("does not expose DA payload, status, or signature routes over HTTP", async () => {
     const api = createCommitteeApiServer({
       readiness: () => readinessSnapshot(true),

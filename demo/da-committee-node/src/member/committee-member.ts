@@ -53,9 +53,9 @@ const asError = (error: unknown): Error =>
 /**
  * A committee member from a blob arriving to its attestation. It owns the
  * network, the check workers and the account of what it has not signed for;
- * it owns no timer and reads no clock. A fault of its own (a check or a
- * builder that fails other than by refusing, a store that throws) stops it
- * and is reported to `onFailure`.
+ * it owns no timer, and reads the clock only to say when it last signed. A
+ * fault of its own (a check or a builder that fails other than by refusing, a
+ * store that throws) stops it and is reported to `onFailure`.
  */
 export class CommitteeMember {
   readonly #options: CommitteeMemberOptions;
@@ -67,6 +67,7 @@ export class CommitteeMember {
   /** The header hash of the last attestation seen from each signer index. */
   readonly #lastAttestations = new Map<number, Buffer>();
   #rejections: MemberRejections = { count: 0, lastReason: undefined };
+  #lastSignedAt: Date | undefined;
   readonly #tasks = new Set<Promise<void>>();
   /** The end of the last block step queued. */
   #turns: Promise<void> = Promise.resolve();
@@ -182,6 +183,11 @@ export class CommitteeMember {
 
   get rejections(): MemberRejections {
     return this.#rejections;
+  }
+
+  /** When the member last stored a block with its signature. */
+  get lastSignedAt(): Date | undefined {
+    return this.#lastSignedAt;
   }
 
   /** Queues `step` after the block steps queued before it, with the check
@@ -397,6 +403,7 @@ export class CommitteeMember {
           ),
       },
     );
+    if (result.kind === "held") this.#lastSignedAt = new Date();
     if (this.#stopping !== undefined) {
       return;
     }

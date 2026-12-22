@@ -85,6 +85,9 @@
     "blueprintClassificationFile": "/absolute/path/to/private/blueprint-classification.json",
     "releaseDirectory": "/absolute/path/to/private/public-release",
     "ingressHostPort": null,
+    "alertWebhookUrlFile": "/absolute/path/to/private/alert-webhook-url",
+    "alertHeartbeatUrlFile": "/absolute/path/to/private/alert-heartbeat-url",
+    "transferCheckSeedFile": null,
     "retainedDaHost": "retained-da.node.example.com"
   }
 }

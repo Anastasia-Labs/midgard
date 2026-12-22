@@ -337,9 +337,12 @@ release evidence:
   replay-root mismatch, forced-admission divergence, follower refusals, stuck
   settlements, and expose readiness, worker staleness, admission depth,
   provider lag, database saturation, disk and payout state. Node and watcher
-  alert rules ship (`700811aca`, `cf9303980`); alert delivery is open.
+  alert rules ship (`700811aca`, `cf9303980`). The public stack runs Prometheus
+  and Alertmanager and refuses to start without an alert webhook and an external
+  heartbeat URL. Open: prove on the rehearsal that an alert
+  [reaches a person](../docs-site/content/docs/operators/node/preprod-public-deploy.mdx#prove-that-alerts-reach-a-person).
 - **Runbooks.** In progress. [Alert runbooks](operations/alerts.md), linked
-  from each node and watcher alert rule (`0b29bce56`), cover commit lag,
+  from each alert rule (`0b29bce56`), cover commit lag,
   catch-up, replay-root mismatch, forced-admission divergence, follower
   refusals, stuck settlements and proof deadlines. Recovery drills and release
   validation are open.

@@ -9,7 +9,7 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { SELECTED_DEPLOYMENT_PROFILE } from "@al-ft/midgard-core/deployment-profile";
@@ -96,6 +96,19 @@ export async function publicStack(
     join(nodeRoot, "scripts/public-ingress.mjs"),
     join(config.nodeRoot, "scripts/public-ingress.mjs"),
   );
+  // The monitoring services load the alert rules of the stack's checkout.
+  for (const rules of [
+    "mg-sequencer/alert-rules.yml",
+    "mg-challenger/alert-rules.yml",
+    "midgard-node-tools/config/public-alert-rules.yml",
+  ]) {
+    await mkdir(dirname(join(checkout, "demo", rules)), { recursive: true });
+    await copyFile(join(nodeRoot, "..", rules), join(checkout, "demo", rules));
+  }
+  for (const name of ["alert-webhook-url", "alert-heartbeat-url"])
+    await writeFile(file(name), "https://alerts.example.test/", {
+      mode: 0o600,
+    });
   await writeFile(
     join(checkout, "onchain/aiken/plutus.json"),
     fixture.blueprintJson,
@@ -167,6 +180,9 @@ export async function publicStack(
     blueprintClassificationFile: file("blueprint-classification.json"),
     releaseDirectory: file("release"),
     ingressHostPort,
+    alertWebhookUrlFile: file("alert-webhook-url"),
+    alertHeartbeatUrlFile: file("alert-heartbeat-url"),
+    transferCheckSeedFile: null,
     retainedDaHost: "retained-da.node.example.test",
   };
   const env: Record<string, string> = {

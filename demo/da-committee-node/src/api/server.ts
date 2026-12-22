@@ -7,6 +7,7 @@ import type { AddressInfo } from "node:net";
 
 import { jsonBigIntStringReplacer } from "../json.js";
 import type { MemberHealthJson } from "../runtime/committee-readiness.js";
+import { writeCommitteeMetrics } from "./metrics.js";
 
 /** What `/readyz` serves: whether the node is ready, and why it is not. */
 export type CommitteeReadiness = Readonly<{
@@ -97,6 +98,11 @@ const routeRequest = ({
   if (method === "GET" && url.pathname === "/readyz") {
     return Promise.resolve(readiness()).then((snapshot) => {
       json(response, snapshot.ready ? 200 : 503, snapshot);
+    });
+  }
+  if (method === "GET" && url.pathname === "/metrics") {
+    return Promise.resolve(readiness()).then(({ ready }) => {
+      writeCommitteeMetrics(response, ready, health().member);
     });
   }
   if (method === "GET" && url.pathname === "/v1/manifest") {

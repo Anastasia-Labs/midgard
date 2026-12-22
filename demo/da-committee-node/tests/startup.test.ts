@@ -205,6 +205,11 @@ describe("committee node API while starting", () => {
         status: 503,
         body: { ready: false, reasons: ["starting:store_instance_lock_held"] },
       });
+      // A held member still answers its scrape, as not ready.
+      const metrics = await fetch(
+        `http://127.0.0.1:${listening.toString()}/metrics`,
+      );
+      expect(await metrics.text()).toContain("\nda_committee_ready 0\n");
     } finally {
       await starting.close();
     }
