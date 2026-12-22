@@ -587,7 +587,7 @@ export const toolingChecks = (root) => [
     ],
     [
       "agent-config",
-      "CLAUDE.md files route to AGENTS.md; shared settings stay allowlisted",
+      "CLAUDE.md files are empty; shared settings stay allowlisted",
       "scripts/agents/check-agent-config.mjs",
       [".claude/settings.json"],
     ],

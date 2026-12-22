@@ -5,10 +5,13 @@ description: Decide where a rule or lesson lives and write it so it holds. Use b
 
 # Editing agent instructions
 
-`AGENTS.md` and `CLAUDE.md` load in full at the start of every session. A
-line added there is paid for by every task in the repository, forever. So the
-question is not "is this true?" but "what is the lowest rung that can carry
-it?" Text is the weakest carrier: it is read once, obeyed sometimes, and
+`AGENTS.md` loads in full at the start of every session of the models that read
+it. `CLAUDE.md` stays empty, so Claude models get neither file.
+[script: scripts/agents/check-agent-config.mjs]
+
+A line added to `AGENTS.md` is paid for by every task those models do, forever.
+So the question is not "is this true?" but "what is the lowest rung that can
+carry it?" Text is the weakest carrier: it is read once, obeyed sometimes, and
 not red when the tree moves under it.
 
 ## 1. Pick the rung
@@ -20,7 +23,7 @@ Walk down the ladder and stop at the first rung that fits.
 | 1    | **Check**: ESLint rule, test, CI step, or script wired into CI | A matcher or test can see the violation                         |
 | 2    | **Pre-commit hook** (`.githooks/pre-commit`)                   | It needs the staged file list or the working tree, not the code |
 | 3    | **Skill** (`.agents/skills/<name>/`)                           | It matters for one kind of task, not every task                 |
-| 4    | **Line in an always-loaded file** (`AGENTS.md`, `CLAUDE.md`)   | It applies to every task and nothing above can carry it         |
+| 4    | **Line in an always-loaded file** (`AGENTS.md`)                | It applies to every task and nothing above can carry it         |
 
 Rung 4 is the last resort, not the default. `[review]`
 
@@ -135,7 +138,7 @@ Every `AGENTS.md`, `docs/agents/*.md` and skill `SKILL.md` has a line budget,
 `LINE_BUDGETS` in `scripts/agents/check-enforcement-tags.mjs` (120 lines for
 a file it does not list). A file over its budget fails the check: split or
 trim it. [script: scripts/agents/check-enforcement-tags.mjs] Blind spot:
-`CLAUDE.md` and `references/` files have no budget.
+`references/` files have no budget.
 
 ## Done when
 

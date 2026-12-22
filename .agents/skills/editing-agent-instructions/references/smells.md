@@ -10,8 +10,8 @@ to the rule plus its tag: the check is the gate, the prose is only the why.
 
 ## Context bloat
 
-Always-loaded text that most sessions do not need. A pointer in `CLAUDE.md`
-or `AGENTS.md` is cheap; the read it triggers may not be. Point at the section
+Always-loaded text that most sessions do not need. A pointer in `AGENTS.md`
+is cheap; the read it triggers may not be. Point at the section
 a task needs, or drop the pointer when no task needs the document.
 
 ## Skill leakage
