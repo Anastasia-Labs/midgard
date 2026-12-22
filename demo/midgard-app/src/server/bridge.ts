@@ -43,8 +43,8 @@ import { sendToCardano } from "./send-to-cardano.js";
 /** Built transactions held for their signature; each expires in minutes. */
 const MAX_PENDING = 2_000;
 const MAX_CONFLICT_RETRIES = 3;
-/** Cardano nodes' clocks trail this one, so a transaction is valid from the past. */
-const LOWER_BOUND_BACKOFF_MS = 60_000;
+/** Cardano makes a block about this often, and only a block moves its time on. */
+const BLOCK_INTERVAL_MS = 20_000;
 /** Time for a person to read the wallet's prompt and type a password. */
 const SIGNING_WINDOW_MS = 240_000;
 
@@ -194,10 +194,12 @@ export const createBridge = async ({
     },
   ): Promise<BuiltTransaction> => {
     const walletInputs = readCoins(coins);
-    const { lucid } = await openView();
+    const { lucid, indexedSlot } = await openView();
     lucid.selectWallet.fromAddress(coins.changeAddress, [...walletInputs]);
     for (let attempt = 0; ; attempt += 1) {
-      const validFrom = now() - LOWER_BOUND_BACKOFF_MS;
+      // The ledger's time is its latest block's: a later start is refused as
+      // too early, however long ago that block was.
+      const validFrom = lucid.slotToUnixTime(await indexedSlot());
       const result = await Effect.runPromise(
         Effect.either(
           builder(lucid, walletInputs, {
@@ -233,10 +235,8 @@ export const createBridge = async ({
         throw new Refusal(
           503,
           "Another transfer is being recorded right now.",
-          Math.max(
-            1_000,
-            Number(guarded.protectedUntil) + LOWER_BOUND_BACKOFF_MS - now(),
-          ),
+          Math.max(0, Number(guarded.protectedUntil) - now()) +
+            BLOCK_INTERVAL_MS,
         );
       const raced = causes.some(
         (cause) => cause instanceof EventHistoryPredecessorConflictError,

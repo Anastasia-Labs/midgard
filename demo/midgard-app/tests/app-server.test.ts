@@ -18,7 +18,7 @@ import {
 } from "@al-ft/midgard-user-cli/test-support/user-cli";
 import { type LucidEvolution, utxoToCore } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
-import { beforeAll, describe, expect, it, vi } from "vitest";
+import { beforeAll, describe, expect, it, onTestFinished, vi } from "vitest";
 
 import { type Bridge, createBridge } from "../src/server/bridge.js";
 import { type BuiltTransaction } from "../src/shared/api.js";
@@ -32,6 +32,8 @@ const TEST_TIMEOUT_MS = 180_000;
 let harness: UserCliHarness;
 let bridge: Bridge;
 let openView: (seedPhrase?: string) => Promise<UserL1View>;
+/** How long ago Cardano's latest block was: the ledger's clock stands still since. */
+let blockAgeMs = 0;
 
 beforeAll(async () => {
   harness = await setupUserCliHarness();
@@ -47,7 +49,7 @@ beforeAll(async () => {
   bridge = await createBridge({
     deployment,
     openView: () => openView(),
-    now: harness.scene.clock.now,
+    now: () => harness.scene.clock.now() + blockAgeMs,
   });
 }, SCENE_TIMEOUT_MS);
 
@@ -56,12 +58,13 @@ const startBridgeServer = async () => {
   return {
     request,
     post,
-    /** As the page does: asked to wait, it waits that long and asks once more. */
+    /** As the page does: asked to wait, it waits that long and asks again. */
     build: async (path: string, body: unknown) => {
-      const answer = await post(path, body);
-      if (answer.status !== 503) return answer;
-      await harness.scene.clock.sleep(answer.body.retryAfterMs as number);
-      return post(path, body);
+      for (let waits = 0; ; waits += 1) {
+        const answer = await post(path, body);
+        if (answer.status !== 503 || waits === 5) return answer;
+        await harness.scene.clock.sleep(answer.body.retryAfterMs as number);
+      }
     },
   };
 };
@@ -96,8 +99,12 @@ const wantBuilt = (answer: { status: number; body: unknown }) => {
 
 describe("moving funds", () => {
   it(
-    "lands a deposit for the Midgard address and amount asked for",
+    "lands a deposit for the Midgard address and amount asked for, long after Cardano's latest block",
     async () => {
+      blockAgeMs = 90_000;
+      onTestFinished(() => {
+        blockAgeMs = 0;
+      });
       const { post, build } = await startBridgeServer();
       const wallet = (await openView(harness.scene.user.seedPhrase)).lucid;
       const { address: l2Address } = await openAccount(1);

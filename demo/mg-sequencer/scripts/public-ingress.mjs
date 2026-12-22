@@ -198,7 +198,7 @@ const parseAccessLogConfig = (modeOption, sampleOption, envMode, envSample) => {
  * address for reads and a lower one for /tx/evaluate, which runs scripts. The
  * read node being down fails those routes alone.
  *
- * `site` is the website's `{ origin, socketPath }`. It answers on its own
+ * `site` is the website's `{ hostname, socketPath }`. It answers on its own
  * hostname only, with a rate per address for pages and a much lower one for
  * the requests that build a transaction, submit one or pay from the faucet.
  *
