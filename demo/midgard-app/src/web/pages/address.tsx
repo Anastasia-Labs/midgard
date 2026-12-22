@@ -63,13 +63,7 @@ const Row = ({
           <Ada lovelace={BigInt(item.lovelace)} />
         </span>
         <small>
-          {"txHash" in item
-            ? toSelf
-              ? "Sent to itself, "
-              : incoming
-                ? "Received, "
-                : "Sent, "
-            : ""}
+          {toSelf ? "To itself, " : ""}
           <TimeAgo time={item.at} />
         </small>
       </span>
