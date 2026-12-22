@@ -9,12 +9,6 @@ export type AppConfig = {
   readonly nodeUrl: string;
   /** The deployment's identity. */
   readonly hubOraclePolicyId: string;
-  readonly timing: {
-    /** How long a block can be challenged before it is final. */
-    readonly blockMaturityMs: number;
-    /** The least time a deposit or withdrawal waits before a block takes it. */
-    readonly eventWaitMs: number;
-  };
   /** Null when this site pays no test ada itself. */
   readonly faucet: { readonly dripLovelace: string } | null;
 };

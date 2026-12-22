@@ -2,17 +2,19 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
 import { type BuiltTransaction } from "../../shared/api.js";
-import { activityId, recordActivity, useActivity } from "../activity.js";
+import { activityId } from "../activity.js";
 import { appApi } from "../app-api.js";
-import { Ada, useAction } from "../components/ui.js";
-import { config } from "../config.js";
+import { recordActivity } from "../asked.js";
+import { Ada, useAction, Wait } from "../components/ui.js";
 import { formatAda, formatDuration, parseAda } from "../format.js";
-import { useCardanoBalance } from "../queries.js";
+import { progressOf } from "../progress.js";
+import { useCardanoBalance, useTiming } from "../queries.js";
 import { type ConnectedWallet, useSession } from "../session.js";
 import { UserError } from "../user-error.js";
 import { sendFromWallet } from "./cardano-transaction.js";
 import { useDoors } from "./doors.js";
 import { AmountField, Facts, Held, Sent, Submit } from "./form-parts.js";
+import { useActivity } from "./funds.js";
 
 /** Less could not be moved on or back out once it arrives. */
 const MIN_DEPOSIT = 2_000_000n;
@@ -66,9 +68,19 @@ export const MoveIn = ({ wallet }: { readonly wallet: ConnectedWallet }) => {
     void queries.invalidateQueries({ queryKey: ["cardano-balance"] });
   };
 
-  const settled = useActivity(accountAddress).find(
-    (item) => activityId(item) === sent?.txHash,
-  )?.settled;
+  const entry = useActivity(accountAddress).items.find(
+    ({ item }) => activityId(item) === sent?.eventId,
+  );
+  const timing = useTiming();
+  const progress =
+    entry === undefined
+      ? undefined
+      : progressOf(
+          entry.item,
+          "observation" in entry ? entry.observation : undefined,
+          Date.now(),
+          timing,
+        );
 
   if (sent !== null)
     return (
@@ -76,9 +88,9 @@ export const MoveIn = ({ wallet }: { readonly wallet: ConnectedWallet }) => {
         title={
           <>
             <Ada lovelace={sent.lovelace} />{" "}
-            {settled === undefined
+            {progress?.outcome === undefined
               ? "is on its way"
-              : settled.outcome === "done"
+              : progress.outcome === "done"
                 ? "arrived"
                 : "did not move"}
           </>
@@ -86,7 +98,7 @@ export const MoveIn = ({ wallet }: { readonly wallet: ConnectedWallet }) => {
         again="Move more"
         onAgain={() => setSent(null)}
       >
-        {settled === undefined ? (
+        {progress?.outcome === undefined ? (
           <>
             <p>
               It reaches your Midgard balance in about{" "}
@@ -97,9 +109,9 @@ export const MoveIn = ({ wallet }: { readonly wallet: ConnectedWallet }) => {
           </>
         ) : (
           <p>
-            {settled.outcome === "done"
+            {progress.outcome === "done"
               ? "It is in your Midgard balance, ready to send."
-              : `${settled.headline}.`}
+              : `${progress.headline}.`}
           </p>
         )}
       </Sent>
@@ -130,7 +142,9 @@ export const MoveIn = ({ wallet }: { readonly wallet: ConnectedWallet }) => {
         rows={[
           [
             "Arrives",
-            `After about ${formatDuration(config.timing.eventWaitMs)}`,
+            <span key="arrives">
+              After about <Wait for="eventWaitMs" />
+            </span>,
           ],
           ["You receive", "The same amount, on Midgard"],
           ["Cardano fee", `${wallet.name} shows it first`],

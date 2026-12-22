@@ -10,7 +10,7 @@ import { useEffect, useState } from "react";
 import { appApi } from "./app-api.js";
 import { config } from "./config.js";
 import { loadChain } from "./load-chain.js";
-import { type BlockSummary, createNodeApi } from "./node-api.js";
+import { createNodeApi } from "./node-api.js";
 import { type ConnectedWallet } from "./session.js";
 
 export const nodeApi = createNodeApi(config.nodeUrl);
@@ -33,48 +33,54 @@ export const useNow = (everyMs = 5_000): number => {
   return now;
 };
 
+const timingQuery = {
+  queryKey: ["timing"],
+  queryFn: nodeApi.timing,
+  staleTime: Infinity,
+};
+
+export const readTiming = () => queryClient.ensureQueryData(timingQuery);
+
+/** The deployment's waits; undefined until the node answered. */
+export const useTiming = () => useQuery(timingQuery).data;
+
 export const useLatestBlocks = () =>
   useQuery({
     queryKey: ["blocks", "latest"],
-    queryFn: () => nodeApi.blocks(25),
+    queryFn: () => nodeApi.blocks(),
     refetchInterval: NEW_BLOCKS_MS,
   });
 
-export const useAllBlocks = () =>
+/** A list that grows into the past; only its first page keeps itself fresh. */
+export const usePages = <T extends { readonly nextCursor: string | null }>(
+  queryKey: readonly unknown[],
+  readPage: (cursor?: string) => Promise<T>,
+  freshMs = NEW_BLOCKS_MS,
+) =>
   useInfiniteQuery({
-    queryKey: ["blocks", "all"],
-    queryFn: ({ pageParam }) => nodeApi.blocks(25, pageParam),
+    queryKey,
+    queryFn: ({ pageParam }) => readPage(pageParam),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: ({ nextCursor }) => nextCursor ?? undefined,
     refetchInterval: ({ state }) =>
-      // Older pages do not change, so only the first keeps itself fresh.
-      (state.data?.pages.length ?? 0) > 1 ? false : NEW_BLOCKS_MS,
+      (state.data?.pages.length ?? 0) > 1 ? false : freshMs,
   });
 
-const MAX_BLOCK_PAGES = 10;
+export const useAllBlocks = () =>
+  usePages(["blocks", "all"], (cursor) => nodeApi.blocks(cursor));
 
-/** One block's times and counts. The node lists them only page by page. */
-export const findBlock = async (
-  headerHash: string,
-): Promise<BlockSummary | null> => {
-  let cursor: string | undefined;
-  for (let page = 0; page < MAX_BLOCK_PAGES; page += 1) {
-    const { blocks, nextCursor } = await nodeApi.blocks(100, cursor);
-    const block = blocks.find((entry) => entry.headerHash === headerHash);
-    if (block !== undefined) return block;
-    if (nextCursor === null) return null;
-    cursor = nextCursor;
-  }
-  return null;
-};
+/** Every transaction, newest first, those no block holds yet included. */
+export const useTransactions = () =>
+  usePages(["transactions"], (cursor) =>
+    nodeApi.transactions(undefined, cursor),
+  );
 
-export const useBlock = (headerHash: string | null | undefined) =>
+/** A transaction's bytes, read. The library that reads them comes on first use. */
+export const useDecoded = (txHash: string, tx: string) =>
   useQuery({
-    queryKey: ["blocks", "one", headerHash],
-    queryFn: () => findBlock(headerHash!),
-    enabled: typeof headerHash === "string",
-    refetchInterval: ({ state }) =>
-      state.data?.headLevel === "final" ? false : 30_000,
+    queryKey: ["decoded", txHash],
+    queryFn: async () => (await loadChain()).decodeTransaction(tx),
+    staleTime: Infinity,
   });
 
 export const useReadiness = () =>

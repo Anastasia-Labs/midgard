@@ -28,6 +28,7 @@ Settings (environment):
   MIDGARD_APP_ORIGIN             Public origin of this site, such as https://app.example.org (required).
                                  The message that opens a user's account names it.
   MIDGARD_APP_NODE_URL           Public URL of the Midgard read node browsers use (required).
+                                 It must run with --archive: the explorer reads its history.
   MIDGARD_DEPLOYMENT_MANIFEST    Path to the deployment manifest (required).
   L1_ACCESS                      kupmios or blockfrost (required).
   L1_KUPO_URL, L1_OGMIOS_URL     Private Kupo and Ogmios, for kupmios.

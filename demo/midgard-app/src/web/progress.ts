@@ -1,7 +1,7 @@
 /** How far a transfer got, told in stages that each really happened. */
-import { type Activity, type Observation, type Outcome } from "./activity.js";
+import { type Activity, type Observation } from "./activity.js";
 import { formatDuration, formatTime } from "./format.js";
-import { type HeadLevel } from "./node-api.js";
+import { type HeadLevel, type Timing } from "./node-api.js";
 
 export type Stage = {
   readonly name: string;
@@ -13,17 +13,22 @@ export type Progress = {
   readonly headline: string;
   readonly stages: readonly Stage[];
   /** Set when nothing more will happen. */
-  readonly outcome?: Outcome;
-};
-
-export type Timing = {
-  readonly blockMaturityMs: number;
+  readonly outcome?: "done" | "failed";
 };
 
 /** Cardano's own delay, and the indexers' behind it, before an absence counts. */
 const ARRIVAL_GRACE_MS = 10 * 60_000;
 /** A node normally lists a send within a second. */
 export const SEND_LISTED_MS = 60_000;
+
+/** When the safety wait of a block written to Cardano at this time ends. */
+export const finalAt = (
+  blockTime: string | null | undefined,
+  timing: Timing | undefined,
+): number | undefined =>
+  typeof blockTime === "string" && timing !== undefined
+    ? Date.parse(blockTime) + timing.blockMaturityMs
+    : undefined;
 
 const isFinal = (level: HeadLevel | undefined): boolean =>
   level === "merged" || level === "final";
@@ -41,35 +46,36 @@ const stagesAt = (
     state: index < current ? "done" : index === current ? "current" : "ahead",
   }));
 
-const failedAt = (
-  names: readonly string[],
-  failure: string,
-  outcome: Outcome,
-): Progress => ({
+const failedAt = (names: readonly string[], failure: string): Progress => ({
   headline: failure,
   stages: [
     ...names.map((name) => ({ name, state: "done" as const })),
     { name: failure, state: "failed" },
   ],
-  outcome,
+  outcome: "failed",
 });
 
 const sendProgress = (
   item: Extract<Activity, { kind: "send" | "receipt" | "prepared-withdrawal" }>,
   observation: Observation | undefined,
   now: number,
-  timing: Timing,
+  timing: Timing | undefined,
 ): Progress => {
   const status =
     observation?.kind === "transaction" ? observation.status : undefined;
   if (status?.status === "rejected")
-    return failedAt(["Sent"], "Refused, your funds did not move", "failed");
+    return failedAt(["Sent"], "Refused, your funds did not move");
+  const final = finalAt(status?.blockTime, timing);
   const names = [
     ["Accepted by Midgard", "Spendable right away"],
     ["Written to Cardano", "With the next block"],
     [
       "Final",
-      `${formatDuration(timing.blockMaturityMs)} after that, nobody can dispute it`,
+      final !== undefined
+        ? `From about ${formatTime(final)}, nobody can dispute it`
+        : timing === undefined
+          ? undefined
+          : `${formatDuration(timing.blockMaturityMs)} after that, nobody can dispute it`,
     ],
   ] as const;
   const level = status?.headLevel;
@@ -102,6 +108,11 @@ const sendProgress = (
     : { headline: "Sending", stages: stagesAt(names, 0) };
 };
 
+const neverArrived = (
+  { expiresAt }: { readonly expiresAt?: number },
+  now: number,
+): boolean => expiresAt !== undefined && now > expiresAt + ARRIVAL_GRACE_MS;
+
 const depositProgress = (
   item: Extract<Activity, { kind: "deposit" }>,
   observation: Observation | undefined,
@@ -121,11 +132,10 @@ const depositProgress = (
     ["On Midgard"],
   ] as const;
   if (status === undefined) {
-    if (observation !== undefined && now > item.expiresAt + ARRIVAL_GRACE_MS)
+    if (observation !== undefined && neverArrived(item, now))
       return failedAt(
         ["Signed"],
         "Never reached Cardano, nothing left your wallet",
-        "failed",
       );
     return { headline: "On its way to Cardano", stages: stagesAt(names, 0) };
   }
@@ -148,27 +158,32 @@ const withdrawalProgress = (
   item: Extract<Activity, { kind: "withdrawal" }>,
   observation: Observation | undefined,
   now: number,
-  timing: Timing,
+  timing: Timing | undefined,
 ): Progress => {
   const status =
     observation?.kind === "withdrawal" ? observation.status : undefined;
-  // The countdown starts with the block that takes it, never before this.
-  const payable = item.inclusionTime + timing.blockMaturityMs;
+  // The wait starts with the block that takes it, which cannot be before this.
+  const payable =
+    finalAt(status?.blockTime, timing) ??
+    (timing === undefined
+      ? undefined
+      : item.inclusionTime + timing.blockMaturityMs);
   const names = [
     ["Requested on Cardano", "Usually within a minute or two"],
     ["Taken into a Midgard block", `After ${formatTime(item.inclusionTime)}`],
     [
-      `Safety wait of ${formatDuration(timing.blockMaturityMs)}`,
-      `Until about ${formatTime(payable)}`,
+      timing === undefined
+        ? "Safety wait"
+        : `Safety wait of ${formatDuration(timing.blockMaturityMs)}`,
+      payable === undefined ? undefined : `Until about ${formatTime(payable)}`,
     ],
     ["Paid out on Cardano", "Automatically"],
   ] as const;
   if (status === undefined) {
-    if (observation !== undefined && now > item.expiresAt + ARRIVAL_GRACE_MS)
+    if (observation !== undefined && neverArrived(item, now))
       return failedAt(
         ["Signed"],
         "Never reached Cardano, your funds are still on Midgard",
-        "failed",
       );
     return { headline: "On its way to Cardano", stages: stagesAt(names, 0) };
   }
@@ -185,16 +200,18 @@ const withdrawalProgress = (
     return failedAt(
       ["Requested on Cardano"],
       "Could not be paid out, nothing was taken from Midgard",
-      "failed",
     );
   if (status.status === "awaiting")
     return {
       headline: "Waiting for a Midgard block",
       stages: stagesAt(names, 1),
     };
-  return payable > now
+  return payable === undefined || payable > now
     ? {
-        headline: `Paid out in about ${formatDuration(payable - now)}`,
+        headline:
+          payable === undefined
+            ? "Paid out after the safety wait"
+            : `Paid out in about ${formatDuration(payable - now)}`,
         stages: stagesAt(names, 2),
       }
     : { headline: "Being paid out", stages: stagesAt(names, 3) };
@@ -204,9 +221,10 @@ export const progressOf = (
   item: Activity,
   observation: Observation | undefined,
   now: number,
-  timing: Timing,
+  timing: Timing | undefined,
 ): Progress => {
-  if (item.settled !== undefined) return { ...item.settled, stages: [] };
+  if (item.failed !== undefined)
+    return { headline: item.failed, stages: [], outcome: "failed" };
   switch (item.kind) {
     case "send":
     case "receipt":

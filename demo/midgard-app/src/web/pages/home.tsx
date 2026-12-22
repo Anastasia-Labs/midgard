@@ -3,10 +3,14 @@ import { Link } from "wouter";
 
 import { Roots } from "../components/roots.js";
 import { Strata } from "../components/strata.js";
-import { Empty, LoadError, PageTitle, Skeleton } from "../components/ui.js";
-import { config } from "../config.js";
-import { formatDuration } from "../format.js";
-import { useLatestBlocks } from "../queries.js";
+import {
+  Empty,
+  LoadError,
+  PageTitle,
+  Skeleton,
+  Wait,
+} from "../components/ui.js";
+import { useLatestBlocks, useTransactions } from "../queries.js";
 import { useSession } from "../session.js";
 import { useDoors } from "../wallet/doors.js";
 
@@ -16,6 +20,9 @@ const WalletPage = lazy(async () => ({
 
 const LiveGround = () => {
   const { data, error, refetch } = useLatestBlocks();
+  const waiting = useTransactions().data?.pages[0]?.txs.filter(
+    ({ headLevel }) => headLevel === "soft",
+  );
   return (
     <section className="live" aria-labelledby="live-title">
       <div className="live-above">
@@ -32,7 +39,10 @@ const LiveGround = () => {
           <p>The first one appears with the first deposit.</p>
         </Empty>
       ) : (
-        <Strata blocks={data.blocks.slice(0, 7)} />
+        <Strata
+          waiting={waiting?.slice(0, 3)}
+          blocks={data.blocks.slice(0, 7)}
+        />
       )}
       <p className="live-foot">
         <span>Deeper is safer: each block settles into Cardano.</span>
@@ -45,7 +55,6 @@ const LiveGround = () => {
 const Welcome = () => {
   const { restoring } = useSession();
   const { connect } = useDoors();
-  const { blockMaturityMs, eventWaitMs } = config.timing;
   return (
     <>
       <div className="welcome">
@@ -75,7 +84,9 @@ const Welcome = () => {
         <dl className="paces">
           <div>
             <dt>Move in</dt>
-            <dd>About {formatDuration(eventWaitMs)}</dd>
+            <dd>
+              About <Wait for="eventWaitMs" />
+            </dd>
             <dd>Cardano records it, then Midgard credits you.</dd>
           </div>
           <div>
@@ -85,7 +96,9 @@ const Welcome = () => {
           </div>
           <div>
             <dt>Move out</dt>
-            <dd>{formatDuration(blockMaturityMs)}</dd>
+            <dd>
+              <Wait for="blockMaturityMs" />
+            </dd>
             <dd>Time for anyone to check before Cardano pays.</dd>
           </div>
         </dl>

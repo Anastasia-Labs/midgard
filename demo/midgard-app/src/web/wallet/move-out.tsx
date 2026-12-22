@@ -1,16 +1,11 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
-import {
-  type PreparedWithdrawal,
-  recordActivity,
-  replaceActivity,
-  settleActivity,
-  useActivity,
-} from "../activity.js";
+import { type PreparedWithdrawal } from "../activity.js";
 import { appApi } from "../app-api.js";
+import { forgetActivity, recordActivity, useAsked } from "../asked.js";
 import { type Account } from "../chain/account.js";
-import { Ada, Code, useAction } from "../components/ui.js";
+import { Ada, Code, useAction, Wait } from "../components/ui.js";
 import { config } from "../config.js";
 import { editableAda, formatAda, formatDuration, parseAda } from "../format.js";
 import { loadChain } from "../load-chain.js";
@@ -72,10 +67,9 @@ const requestPayout = async ({
     l1TxHash: built.txHash,
     inclusionTime: built.inclusionTime,
     expiresAt: built.expiresAt,
-    l1Address,
   };
-  if (prepared === undefined) recordActivity(account.address, withdrawal);
-  else replaceActivity(account.address, prepared.txHash, withdrawal);
+  if (prepared !== undefined) forgetActivity(account.address, prepared.txHash);
+  recordActivity(account.address, withdrawal);
   return {
     lovelace: coin.lovelace,
     heldLovelace: BigInt(built.heldLovelace),
@@ -147,7 +141,7 @@ const ConfirmPrepared = ({
         </li>
         <li data-state="ahead">
           <strong>
-            Paid to you after {formatDuration(config.timing.blockMaturityMs)}
+            Paid to you after <Wait for="blockMaturityMs" />
           </strong>
           <span>By itself, to your Cardano wallet.</span>
         </li>
@@ -161,12 +155,7 @@ const ConfirmPrepared = ({
         type="button"
         className="button-quiet"
         disabled={busy}
-        onClick={() =>
-          settleActivity(address, prepared.txHash, {
-            outcome: "done",
-            headline: "Kept on Midgard",
-          })
-        }
+        onClick={() => forgetActivity(address, prepared.txHash)}
       >
         Keep it on Midgard instead
       </button>
@@ -190,9 +179,9 @@ export const MoveOut = ({ wallet }: { readonly wallet: ConnectedWallet }) => {
   const { openAccount } = useDoors();
   const funds = useFunds(accountAddress);
   const queries = useQueryClient();
-  const prepared = useActivity(accountAddress).find(
+  const prepared = useAsked(accountAddress).find(
     (item): item is PreparedWithdrawal =>
-      item.kind === "prepared-withdrawal" && item.settled === undefined,
+      item.kind === "prepared-withdrawal" && item.failed === undefined,
   );
   const { busy, error, run, clear } = useAction();
   const [amount, setAmount] = useState("");
@@ -264,13 +253,10 @@ export const MoveOut = ({ wallet }: { readonly wallet: ConnectedWallet }) => {
         onAgain={() => setRequested(null)}
       >
         <p>
-          It is paid to your wallet by itself in about{" "}
-          {formatDuration(
-            requested.inclusionTime +
-              config.timing.blockMaturityMs -
-              Date.now(),
-          )}
-          . There is nothing left to do.
+          A Midgard block takes it in about{" "}
+          {formatDuration(Math.max(0, requested.inclusionTime - Date.now()))},
+          and <Wait for="blockMaturityMs" /> after that it is paid to your
+          wallet by itself. There is nothing left to do.
         </p>
         <Held lovelace={requested.heldLovelace} />
       </Sent>
@@ -318,7 +304,9 @@ export const MoveOut = ({ wallet }: { readonly wallet: ConnectedWallet }) => {
         rows={[
           [
             "Arrives",
-            `About ${formatDuration(config.timing.blockMaturityMs)} after you ask`,
+            <span key="arrives">
+              About <Wait for="blockMaturityMs" /> after you ask
+            </span>,
           ],
           [
             "To",
@@ -331,7 +319,9 @@ export const MoveOut = ({ wallet }: { readonly wallet: ConnectedWallet }) => {
         ]}
       />
       <details className="more">
-        <summary>Why {formatDuration(config.timing.blockMaturityMs)}?</summary>
+        <summary>
+          Why <Wait for="blockMaturityMs" />?
+        </summary>
         <p>
           Anyone may check a Midgard block and prove it wrong before Cardano
           pays out from it. That time is what keeps your funds safe, and it is

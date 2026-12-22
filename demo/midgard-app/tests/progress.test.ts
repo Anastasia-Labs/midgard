@@ -30,7 +30,6 @@ const withdrawal: Activity = {
   ...event,
   kind: "withdrawal",
   coin: "bb#0",
-  l1Address: "addr_test1",
 };
 
 const transaction = (
@@ -38,36 +37,25 @@ const transaction = (
   headLevel?: "soft" | "landed" | "merged",
 ): Observation => ({
   kind: "transaction",
-  status: { txId: "bb", status, headLevel },
+  status: { status, headLevel },
 });
 const deposited = (status: "awaiting" | "projected"): Observation => ({
   kind: "deposit",
-  status: {
-    eventId: "00",
-    status,
-    inclusionTime: null,
-    cardanoTxHash: "aa",
-    projectedHeaderHash: null,
-  },
+  status: { status },
 });
 const withdrawn = (
   status: "awaiting" | "projected" | "settled" | "refunded",
   validity: string | null = null,
+  blockTime: string | null = null,
 ): Observation => ({
   kind: "withdrawal",
-  status: {
-    eventId: "00",
-    status,
-    inclusionTime: null,
-    cardanoTxHash: "aa",
-    headerHash: null,
-    validity,
-  },
+  status: { status, validity, blockTime },
 });
 
 const at = (item: Activity, observation?: Observation, now = NOW) => {
   const { headline, outcome } = progressOf(item, observation, now, {
     blockMaturityMs: 7 * DAY,
+    eventWaitMs: 30 * MINUTE,
   });
   return [headline, outcome ?? "going on"];
 };
@@ -124,6 +112,11 @@ describe("progressOf", () => {
       "Being paid out",
       "going on",
     ]);
+    // Its block came two days late, and the wait starts with the block.
+    const late = new Date(NOW + 2 * DAY).toISOString();
+    expect(
+      at(withdrawal, withdrawn("projected", "WithdrawalIsValid", late)),
+    ).toEqual(["Paid out in about 9 days", "going on"]);
     expect(at(withdrawal, withdrawn("settled", "WithdrawalIsValid"))).toEqual([
       "Paid out",
       "done",

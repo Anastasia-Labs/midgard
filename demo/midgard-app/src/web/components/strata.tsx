@@ -5,7 +5,7 @@
 import { Link } from "wouter";
 
 import { formatAgo, shorten } from "../format.js";
-import { type BlockSummary } from "../node-api.js";
+import { type BlockSummary, type ListedTransaction } from "../node-api.js";
 import { useNow } from "../queries.js";
 import { Level } from "./ui.js";
 
@@ -25,13 +25,26 @@ export const describeContents = (block: BlockSummary): string =>
     .join(", ") || "Empty";
 
 export const Strata = ({
+  waiting = [],
   blocks,
 }: {
+  /** Accepted transactions no block holds yet. */
+  readonly waiting?: readonly ListedTransaction[];
   readonly blocks: readonly BlockSummary[];
 }) => {
   const now = useNow();
   return (
     <ol className="strata">
+      {waiting.map(({ txId, headLevel }) => (
+        <li key={txId} data-level={headLevel}>
+          <Link href={`/tx/${txId}`}>
+            <span className="strata-contents">Transaction</span>
+            <Level level={headLevel} />
+            <span className="strata-hash">{shorten(txId)}</span>
+            <span className="strata-age">In the next block</span>
+          </Link>
+        </li>
+      ))}
       {blocks.map((block) => (
         <li key={block.headerHash} data-level={block.headLevel}>
           <Link href={`/block/${block.headerHash}`}>
@@ -42,7 +55,7 @@ export const Strata = ({
               {shorten(block.headerHash)}
             </span>
             <span className="strata-age">
-              {formatAgo(Date.parse(block.blockEndTime), now)}
+              {formatAgo(Date.parse(block.blockTime), now)}
             </span>
           </Link>
         </li>

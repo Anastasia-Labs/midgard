@@ -88,6 +88,7 @@ describe("a payment signed by the account key", () => {
       txHash: payment.txHash,
       fee: payment.fee,
       signers: [account.keyHash],
+      moved: 12_500_000n,
       outputs: [
         { address: to, lovelace: 12_500_000n, tokens: [] },
         {
@@ -113,7 +114,7 @@ describe("a payment signed by the account key", () => {
     expect(await node.provider.getTxStatus(payment.txHash)).toMatchObject({
       kind: "accepted",
     });
-    expect(decodeTransaction(node.submitted()[0]!).outputs).toEqual([
+    expect(decodeTransaction(node.submitted()[0]!).outputs).toMatchObject([
       { address: to, lovelace: 8_000_000n - payment.fee, tokens: [] },
     ]);
   });

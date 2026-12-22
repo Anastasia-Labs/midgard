@@ -1,7 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useId, useState } from "react";
 
-import { recordActivity } from "../activity.js";
+import { recordActivity } from "../asked.js";
 import { type PreparedPayment, type Recipient } from "../chain/index.js";
 import { Ada, Code, Note, useAction } from "../components/ui.js";
 import { editableAda, formatAda, parseAda } from "../format.js";

@@ -1405,9 +1405,20 @@ main:has(> .earth) {
   flex: 1;
 }
 
+.row-name {
+  display: grid;
+  flex: 1;
+  gap: 2px;
+  justify-items: start;
+}
+
 .row-value {
   display: grid;
   text-align: right;
+}
+
+.pending {
+  color: var(--soft-ink);
 }
 
 .row-value small,

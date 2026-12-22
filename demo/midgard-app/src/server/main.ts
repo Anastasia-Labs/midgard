@@ -95,10 +95,6 @@ const main = async (): Promise<void> => {
     origin: settings.origin,
     nodeUrl: settings.nodeUrl,
     hubOraclePolicyId: deployment.hubOraclePolicyId,
-    timing: {
-      blockMaturityMs: deployment.timing.block_maturity_ms,
-      eventWaitMs: deployment.timing.event_wait_ms,
-    },
     faucet:
       settings.faucet === null
         ? null

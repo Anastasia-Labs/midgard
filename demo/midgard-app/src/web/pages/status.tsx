@@ -9,8 +9,8 @@ import {
   PageTitle,
   Skeleton,
   TimeAgo,
+  Wait,
 } from "../components/ui.js";
-import { config } from "../config.js";
 import { formatDuration, formatTime } from "../format.js";
 import { type BlockSummary, type Readiness } from "../node-api.js";
 import {
@@ -66,8 +66,8 @@ const BlockBars = ({
           <Link
             href={`/block/${block.headerHash}`}
             className={`bar level-${block.headLevel}`}
-            title={`${describeContents(block)}, ${formatTime(Date.parse(block.blockEndTime))}`}
-            aria-label={`Block of ${formatTime(Date.parse(block.blockEndTime))}: ${describeContents(block)}`}
+            title={`${describeContents(block)}, ${formatTime(Date.parse(block.blockTime))}`}
+            aria-label={`Block of ${formatTime(Date.parse(block.blockTime))}: ${describeContents(block)}`}
           >
             <span
               style={{
@@ -91,14 +91,13 @@ const LastMove = ({
   nothing,
 }: {
   readonly block: BlockSummary | undefined;
-  readonly nothing: string;
+  readonly nothing: ReactNode;
 }) =>
   block === undefined ? (
     nothing
   ) : (
     <>
-      Last one processed <TimeAgo time={Date.parse(block.blockEndTime)} /> in
-      block{" "}
+      Last one processed <TimeAgo time={Date.parse(block.blockTime)} /> in block{" "}
       <Code
         text={block.headerHash}
         label="Block"
@@ -202,13 +201,23 @@ export const StatusPage = () => {
         <Check name="Moving in" health={moving}>
           <LastMove
             block={lastWith(blocks.data?.blocks, "depositCount")}
-            nothing={`Nobody moved funds in lately. It takes about ${formatDuration(config.timing.eventWaitMs)}.`}
+            nothing={
+              <>
+                Nobody moved funds in lately. It takes about{" "}
+                <Wait for="eventWaitMs" />.
+              </>
+            }
           />
         </Check>
         <Check name="Moving out" health={moving}>
           <LastMove
             block={lastWith(blocks.data?.blocks, "withdrawalCount")}
-            nothing={`Nobody moved funds out lately. It takes ${formatDuration(config.timing.blockMaturityMs)}.`}
+            nothing={
+              <>
+                Nobody moved funds out lately. It takes{" "}
+                <Wait for="blockMaturityMs" />.
+              </>
+            }
           />
         </Check>
         <Check name="Connection to Cardano" health={onCardano}>
@@ -224,7 +233,7 @@ export const StatusPage = () => {
           <h2 id="recent-title">Recent blocks</h2>
           {latest === undefined ? null : (
             <span className="fine">
-              Last one <TimeAgo time={Date.parse(latest.blockEndTime)} />
+              Last one <TimeAgo time={Date.parse(latest.blockTime)} />
             </span>
           )}
         </div>

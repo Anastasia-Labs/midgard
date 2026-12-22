@@ -8,7 +8,9 @@ The public website for a Midgard network, in one Node process:
 - **Status**: whether the network makes blocks and processes moves.
 - **How it works**: what happens to moved funds, the RPC endpoint and snippets.
 
-The browser reads a public `mg-node` directly. This server serves the site and
+The browser reads a public `mg-node` directly, which must run with `--archive`:
+the transaction lists, and transactions once they are final, come from it alone.
+This server serves the site and
 does what a browser cannot: it builds unsigned Cardano transactions against a
 private Kupo and Ogmios (or Blockfrost), and it pays the faucet.
 
