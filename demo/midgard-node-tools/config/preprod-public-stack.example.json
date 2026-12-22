@@ -35,7 +35,7 @@
     },
     "availability": {
       "seedEnv": "STACK_AVAILABILITY_SEED",
-      "minimumLovelace": "10040000000"
+      "minimumLovelace": "10500000000"
     },
     "daResponder": {
       "seedEnv": "STACK_DA_RESPONDER_SEED",

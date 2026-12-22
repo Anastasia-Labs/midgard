@@ -41,8 +41,6 @@ describe("release-bound economics configuration", () => {
   it("rejects selecting the public profile with testing artifacts", async () => {
     vi.stubEnv("NETWORK", "Preprod");
     vi.stubEnv("MIDGARD_DEPLOYMENT_PROFILE", "preprod-public");
-    vi.stubEnv("OPERATOR_REQUIRED_BOND_LOVELACE", "100000000000");
-    vi.stubEnv("OPERATOR_SLASHING_PENALTY_LOVELACE", "25000000000");
 
     await expect(loadConfig()).rejects.toThrow(
       /must match the compiled profile/u,

@@ -1,7 +1,10 @@
 import { createHash } from "node:crypto";
 
 import { outRefLabel } from "@al-ft/midgard-core";
-import { parseDeploymentManifestEconomics } from "@al-ft/midgard-core/deployment-manifest-identity";
+import {
+  type DeploymentManifestEconomicsProfile,
+  parseDeploymentManifestEconomics,
+} from "@al-ft/midgard-core/deployment-manifest-identity";
 import {
   type OutputReference,
   type SlashingReason,
@@ -25,10 +28,7 @@ export const STATE_QUEUE_REMOVAL_VALIDITY_WINDOW_MS = 300_000n;
 export const STATE_QUEUE_REMOVAL_VALIDITY_BACKDATE_MS = 120_000n;
 
 export type FraudSlashEconomicsPolicy = Readonly<{
-  profile:
-    | "mainnet-launch-v1"
-    | "public-preprod-launch-v1"
-    | "bounded-acceptance-v1";
+  profile: DeploymentManifestEconomicsProfile;
   requiredBondLovelace: bigint;
   slashingPenaltyLovelace: bigint;
   inactivitySlashingPenaltyLovelace: bigint;

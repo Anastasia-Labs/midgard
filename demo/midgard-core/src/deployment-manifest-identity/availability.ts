@@ -9,11 +9,12 @@ import { requireRecord } from "./primitives.js";
 import {
   type DeploymentManifestAvailabilityChallenge,
   type DeploymentManifestEconomics,
+  type DeploymentManifestEconomicsProfile,
 } from "./types.js";
 
 /**
  * Parse the release-bound operator/fraud-proof economics block without a node
- * package dependency. Only the two compiled launch profiles and their exact
+ * package dependency. Only the compiled economics profiles and their exact
  * tuples are admissible; a network label is never consulted.
  */
 export const parseDeploymentManifestEconomics = (
@@ -39,15 +40,14 @@ export const parseDeploymentManifestEconomics = (
     );
   }
   if (
-    candidate.profile !== "mainnet-launch-v1" &&
-    candidate.profile !== "public-preprod-launch-v1" &&
-    candidate.profile !== "bounded-acceptance-v1"
+    typeof candidate.profile !== "string" ||
+    !Object.hasOwn(DEPLOYMENT_MANIFEST_ECONOMICS_BY_PROFILE, candidate.profile)
   ) {
     throw new Error(
       `Deployment manifest economics.profile must be one of ${Object.keys(DEPLOYMENT_MANIFEST_ECONOMICS_BY_PROFILE).join(", ")}`,
     );
   }
-  const profile = candidate.profile;
+  const profile = candidate.profile as DeploymentManifestEconomicsProfile;
   const expected = DEPLOYMENT_MANIFEST_ECONOMICS_BY_PROFILE[profile];
   for (const key of required.slice(1)) {
     const observed = candidate[key];

@@ -98,21 +98,23 @@ const readIdentityFile = async (
 };
 
 /**
- * The protocol settings of a parsed node configuration: its `*GenesisFile`,
- * `*GenesisHash` and network-magic keys. cardano-node 11.2 ships them under
- * `Configuration.Protocol` of a versioned envelope; a flat configuration,
- * which it still runs, holds them at the top level.
+ * The Shelley genesis path a parsed node configuration declares. cardano-node
+ * 11.2 ships it under `Configuration.Protocol` of a versioned envelope; a flat
+ * configuration, which the node still runs and the isolated devnet uses, holds
+ * it at the top level.
  */
-export const nodeConfigProtocolSettings = (
-  nodeConfig: unknown,
-): Readonly<Record<string, unknown>> => {
+export const nodeConfigShelleyGenesisFile = (nodeConfig: unknown): string => {
   const config = record(nodeConfig, "Node config");
-  return config.Configuration === undefined
-    ? config
-    : record(
-        record(config.Configuration, "Node config Configuration").Protocol,
-        "Node config Configuration.Protocol",
-      );
+  const { ShelleyGenesisFile } =
+    config.Configuration === undefined
+      ? config
+      : record(
+          record(config.Configuration, "Node config Configuration").Protocol,
+          "Node config Configuration.Protocol",
+        );
+  if (typeof ShelleyGenesisFile !== "string" || ShelleyGenesisFile === "")
+    throw new Error("Node config does not declare ShelleyGenesisFile");
+  return ShelleyGenesisFile;
 };
 
 /**
@@ -143,10 +145,7 @@ export const readNativeLedgerGenesis = async (input: {
     ),
     "Node config",
   );
-  const declaredGenesis =
-    nodeConfigProtocolSettings(nodeConfig).ShelleyGenesisFile;
-  if (typeof declaredGenesis !== "string" || declaredGenesis.length === 0)
-    throw new Error("Node config does not declare ShelleyGenesisFile");
+  const declaredGenesis = nodeConfigShelleyGenesisFile(nodeConfig);
   const genesisPath = normalize(
     isAbsolute(declaredGenesis)
       ? declaredGenesis

@@ -113,7 +113,7 @@ or fixes a gap the spec left open.
   withheld block is the queue head. It is at least the maximum validity range,
   plus the larger of the block maturity and the challenge window with the full
   response window, plus the slash grace. That is 778,080,000 ms on public profiles
-  and 2,340,000 ms on testing profiles.
+  and 2,380,000 ms on testing profiles.
 - **B4, Slash binding (#687).** The pool's Slash arm also requires the correction
   lock to be `Idle`. Without it, the resume steps of a multi-step removal, which
   reuse the same state-queue redeemer, could drain the pool.

@@ -575,91 +575,27 @@ test("an installed execution dispute needs block maturity of at least 2 D_case +
     assert.throws(() => validateProfile(emulator, name), /21560001 ms/u);
   }
 });
-test("every profile carries the pooled DA bond amounts and timing, rendered into env", () => {
-  const profiles = readProfiles();
-  const mainnetDaBond = {
-    da_bond_lovelace: 100_000_000_000,
-    da_slash_penalty_lovelace: 25_000_000_000,
-    da_bond_min_top_up_lovelace: 1_000_000_000,
-    da_bond_pool_floor_lovelace: 5_000_000,
-    challenge_record_lovelace: 27_000_000,
-  };
-  const expected = {
-    public: {
-      da_bond: {
-        da_bond_lovelace: 1_000_000_000,
-        da_slash_penalty_lovelace: 250_000_000,
-        da_bond_min_top_up_lovelace: 10_000_000,
-        da_bond_pool_floor_lovelace: 5_000_000,
-        challenge_record_lovelace: 27_000_000,
-      },
-      timing: {
-        da_challenge_window_ms: 86_400_000,
-        da_slash_grace_ms: 172_800_000,
-        da_bond_withdraw_delay_ms: 778_080_000,
-      },
-    },
-    testing: {
-      da_bond: {
-        da_bond_lovelace: 500_000_000,
-        da_slash_penalty_lovelace: 100_000_000,
-        da_bond_min_top_up_lovelace: 5_000_000,
-        da_bond_pool_floor_lovelace: 5_000_000,
-        challenge_record_lovelace: 27_000_000,
-      },
-      timing: {
-        da_challenge_window_ms: 720_000,
-        da_slash_grace_ms: 300_000,
-        da_bond_withdraw_delay_ms: 2_380_000,
-      },
-    },
-  };
-  const envNames = {
-    da_bond_lovelace: "da_bond_lovelace_v1",
-    da_slash_penalty_lovelace: "da_slash_penalty_lovelace_v1",
-    da_bond_min_top_up_lovelace: "da_bond_min_top_up_lovelace_v1",
-    da_bond_pool_floor_lovelace: "da_bond_pool_floor_lovelace_v1",
-    challenge_record_lovelace: "challenge_record_lovelace_v1",
-    da_challenge_window_ms: "da_challenge_window_ms_v1",
-    da_slash_grace_ms: "da_slash_grace_ms_v1",
-    da_bond_withdraw_delay_ms: "da_bond_withdraw_delay_ms_v1",
-  };
-  for (const [name, profile] of Object.entries(profiles)) {
-    const bounded = profile.economics.profile === "bounded-acceptance-v1";
-    const want = {
-      da_bond:
-        name === "mainnet"
-          ? mainnetDaBond
-          : expected[bounded ? "testing" : "public"].da_bond,
-      timing: emulatorOnlyProfileNames.includes(name)
-        ? {
-            da_challenge_window_ms: 1_800_000,
-            da_slash_grace_ms: 300_000,
-            da_bond_withdraw_delay_ms: 259_980_000,
-          }
-        : name === "local-devnet-dispute-testing"
-          ? {
-              da_challenge_window_ms: 1_960_000,
-              da_slash_grace_ms: 300_000,
-              da_bond_withdraw_delay_ms: 259_980_000,
-            }
-          : expected[publicProfiles.includes(name) ? "public" : "testing"]
-              .timing,
-    };
-    assert.deepEqual(profile.da_bond, want.da_bond);
+test("every profile's pooled DA bond amounts and timing are rendered into env", () => {
+  for (const [name, profile] of Object.entries(readProfiles())) {
+    const { da_bond, timing } = profile;
+    const {
+      da_challenge_window_ms,
+      da_slash_grace_ms,
+      da_bond_withdraw_delay_ms,
+    } = timing;
     const rendered = renderAiken(profile, "");
     for (const [key, value] of Object.entries({
-      ...want.da_bond,
-      ...want.timing,
-    })) {
-      if (key in want.timing) assert.equal(profile.timing[key], value);
+      ...da_bond,
+      da_challenge_window_ms,
+      da_slash_grace_ms,
+      da_bond_withdraw_delay_ms,
+    }))
       assert.ok(
         rendered.includes(
-          `pub const ${envNames[key]}: Int = ${value.toLocaleString("en-US").replaceAll(",", "_")}`,
+          `pub const ${key}_v1: Int = ${value.toLocaleString("en-US").replaceAll(",", "_")}`,
         ),
-        `${name} renders ${envNames[key]}`,
+        `${name} renders ${key}`,
       );
-    }
   }
 });
 

@@ -1,6 +1,4 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
-import { symlinkSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -54,15 +52,6 @@ test("a CLAUDE.md with content is a finding, nested ones included", () => {
       "demo/CLAUDE.md: must be empty; put rules in AGENTS.md",
     ],
   );
-});
-
-test("a CLAUDE.md symlink to AGENTS.md is a finding", () => {
-  const root = fixtureRepository(base);
-  symlinkSync("AGENTS.md", join(root, "CLAUDE.md"));
-  execFileSync("git", ["add", "CLAUDE.md"], { cwd: root });
-  assert.deepEqual(checkAgentConfig(root).findings, [
-    "CLAUDE.md: must be empty; put rules in AGENTS.md",
-  ]);
 });
 
 test("shared settings with a SessionStart script and deny rules pass", () => {

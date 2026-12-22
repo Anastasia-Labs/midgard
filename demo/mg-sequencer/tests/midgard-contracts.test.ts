@@ -408,15 +408,21 @@ describe("midgard contracts registry", () => {
           HUB_ORACLE_ONE_SHOT_TX_HASH: "ab".repeat(32),
           HUB_ORACLE_ONE_SHOT_OUTPUT_INDEX: 0,
         };
+        const publicEconomics =
+          DEPLOYMENT_MANIFEST_ECONOMICS_BY_PROFILE["public-preprod-launch-v1"];
         expect(() =>
           assertDeploymentManifestMatchesConfig(manifest, tamperedPath, {
             ...commonConfig,
             DEPLOYMENT_ECONOMICS_PROFILE: "public-preprod-launch-v1",
-            OPERATOR_REQUIRED_BOND_LOVELACE: 100_000_000_000n,
-            OPERATOR_SLASHING_PENALTY_LOVELACE: 25_000_000_000n,
+            OPERATOR_REQUIRED_BOND_LOVELACE: BigInt(
+              publicEconomics.requiredBondLovelace,
+            ),
+            OPERATOR_SLASHING_PENALTY_LOVELACE: BigInt(
+              publicEconomics.slashingPenaltyLovelace,
+            ),
           }),
         ).toThrow(
-          /economics\.profile manifest=bounded-acceptance-v1 config=public-preprod-launch-v1; economics\.requiredBondLovelace manifest=900000000 config=100000000000; economics\.slashingPenaltyLovelace manifest=500000000 config=25000000000/u,
+          `economics.profile manifest=bounded-acceptance-v1 config=public-preprod-launch-v1; economics.requiredBondLovelace manifest=900000000 config=${publicEconomics.requiredBondLovelace}; economics.slashingPenaltyLovelace manifest=500000000 config=${publicEconomics.slashingPenaltyLovelace}`,
         );
 
         expect(() =>
