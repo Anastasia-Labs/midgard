@@ -217,6 +217,7 @@ describe("public node containers", () => {
         `/dns4/midgard-node/tcp/39002/p2p/${peerId}`,
       );
       expect(JSON.stringify(reader)).not.toContain(transport);
+      expect(reader.command).toContain("--archive");
       for (const [flag, value] of [
         ["--manifest", "/run/public/release/deployment-manifest.json"],
         ["--http-socket", "/run/midgard-read/read.sock"],

@@ -51,7 +51,9 @@ const READ_ROUTES = [
   "/tx",
   "/tx-status",
   "/txs",
+  "/deposits",
   "/deposit-status",
+  "/withdrawals",
   "/withdrawal-status",
   "/bridged-policies",
 ];

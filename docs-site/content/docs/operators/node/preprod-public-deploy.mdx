@@ -262,11 +262,12 @@ before the node sees the request.
 The sequencer answers no read of L2 state, so the stack also runs `mg-node`
 from `MIDGARD_PUBLIC_READ_IMAGE` (service `public-mg-node`). The ingress sends
 it `/utxos`, `/utxo`, `/blocks`, `/block`, `/tx`, `/txs`, `/tx-status`,
-`/deposit-status`, `/withdrawal-status`, `/bridged-policies` and
-`/tx/evaluate`, over a Unix socket only the two mount, and limits each address
+`/deposits`, `/deposit-status`, `/withdrawals`, `/withdrawal-status`,
+`/bridged-policies` and `/tx/evaluate`, over a Unix socket only the two mount, and limits each address
 to 30 reads a second (burst 60) and 2 evaluations a second (burst 10). It
 holds no key, publishes only its metrics, on the loopback, and keeps its data in `mg-node-data` in the
-run directory. While it is down those routes answer 503 and submissions carry
+run directory. It runs with `--archive`, so it keeps every transaction and
+move for the explorer, at about 1 KB of disk for each simple transfer. While it is down those routes answer 503 and submissions carry
 on. On a new deployment its `/readyz` fails until the first block lands.
 
 ### Monitoring and alerts
