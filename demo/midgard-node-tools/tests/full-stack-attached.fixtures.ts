@@ -423,7 +423,7 @@ function fakePostgres() {
     if (created !== undefined && identity === null)
       identity = { run_id: created[1]!, hub_oracle_policy_id: created[2]! };
     if (query.includes("to_regclass")) return { exists: identity !== null };
-    if (query.includes("full_stack_controller_identity")) return identity;
+    if (query.includes("full_stack.controller_identity")) return identity;
     return { empty: true };
   };
 }

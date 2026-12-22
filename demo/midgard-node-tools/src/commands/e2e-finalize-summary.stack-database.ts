@@ -63,7 +63,7 @@ export const collectStackDatabase = (
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
     const [table] = yield* sql<{ readonly exists: boolean }>`
-      SELECT to_regclass('public.full_stack_controller_identity') IS NOT NULL AS exists
+      SELECT to_regclass('full_stack.controller_identity') IS NOT NULL AS exists
     `;
     const [row] = table?.exists
       ? yield* sql<{
@@ -71,7 +71,7 @@ export const collectStackDatabase = (
           readonly hubOraclePolicyId: string;
         }>`
           SELECT run_id AS "runId", hub_oracle_policy_id AS "hubOraclePolicyId"
-            FROM full_stack_controller_identity
+            FROM full_stack.controller_identity
         `
       : [];
     const settlements = new Map<string, SettlementObservation>();

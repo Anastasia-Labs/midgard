@@ -23,7 +23,9 @@ const marker = {
 
 /** Runs `body` on a never-deployed database with its schema, as the stack finds it. */
 const onNewDatabase = (
-  body: (sql: SqlClient.SqlClient) => Effect.Effect<void, unknown>,
+  body: (
+    sql: SqlClient.SqlClient,
+  ) => Effect.Effect<void, unknown, SqlClient.SqlClient>,
 ) =>
   Effect.runPromise(
     provideDatabaseLayers(
@@ -31,9 +33,7 @@ const onNewDatabase = (
         const sql = yield* SqlClient.SqlClient;
         yield* NodeSchema.ensure;
         const clean = Effect.gen(function* () {
-          yield* sql.unsafe(
-            "DROP TABLE IF EXISTS full_stack_controller_identity",
-          );
+          yield* sql.unsafe("DROP SCHEMA IF EXISTS full_stack CASCADE");
           yield* resetApplicationTables;
           // The reset keeps the follower's writer row; a never-deployed
           // database holds it at its seed.
@@ -101,6 +101,15 @@ describe.skipIf(!dbEnabled)("stack storage queries against Postgres", () => {
         );
       }),
     ));
+  it("records the identity on an empty database, where the node then creates its schema", () =>
+    onNewDatabase((sql) =>
+      Effect.gen(function* () {
+        yield* sql.unsafe("DROP SCHEMA public CASCADE; CREATE SCHEMA public");
+        const row = yield* json(sql, createIdentityQuery(marker));
+        yield* NodeSchema.ensure;
+        expect(yield* json(sql, IDENTITY_ROW_QUERY)).toEqual(row);
+      }),
+    ));
   it("records one controller identity and reports a store without one", () =>
     onNewDatabase((sql) =>
       Effect.gen(function* () {
@@ -108,7 +117,7 @@ describe.skipIf(!dbEnabled)("stack storage queries against Postgres", () => {
           exists: false,
         });
         expect(yield* failure(sql, IDENTITY_ROW_QUERY)).toContain(
-          'relation "full_stack_controller_identity" does not exist',
+          'relation "full_stack.controller_identity" does not exist',
         );
         const row = {
           singleton: true,
@@ -126,7 +135,7 @@ describe.skipIf(!dbEnabled)("stack storage queries against Postgres", () => {
           exists: true,
         });
         expect(yield* failure(sql, FRESH_STORAGE_QUERY)).toContain(
-          "full_stack_controller_identity",
+          "Fresh deployment requires empty local storage: controller_identity",
         );
       }),
     ));

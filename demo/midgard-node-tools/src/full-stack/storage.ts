@@ -19,12 +19,17 @@ import type { StackStep } from "./workflow.js";
  * or a gate row a driver has bumped, means a node has run here. Never clear a store.
  */
 export const FRESH_STORAGE_QUERY =
-  "DO $$ DECLARE relation record; populated boolean; BEGIN FOR relation IN SELECT tablename FROM pg_tables WHERE schemaname='public' AND tablename NOT IN ('node_schema', 'l1_follower_schemas', 'l1_follower_tables') LOOP IF relation.tablename = 'l1_follower_writer' THEN SELECT EXISTS(SELECT 1 FROM public.l1_follower_writer WHERE NOT (id = 1 AND writer_epoch = 0 AND next_generation = 0)) INTO populated; ELSIF relation.tablename = 'node_follower_write_gate' THEN SELECT EXISTS(SELECT 1 FROM public.node_follower_write_gate WHERE NOT (singleton AND epoch = 0 AND applied_generation IS NULL AND pending_reason IS NULL)) INTO populated; ELSE EXECUTE format('SELECT EXISTS(SELECT 1 FROM public.%I LIMIT 1)', relation.tablename) INTO populated; END IF; IF populated THEN RAISE EXCEPTION 'Fresh deployment requires empty local storage: %', relation.tablename; END IF; END LOOP; END $$; SELECT '{\"empty\":true}'::json";
+  "DO $$ DECLARE relation record; populated boolean; BEGIN FOR relation IN SELECT schemaname, tablename FROM pg_tables WHERE schemaname IN ('public', 'full_stack') AND tablename NOT IN ('node_schema', 'l1_follower_schemas', 'l1_follower_tables') LOOP IF relation.tablename = 'l1_follower_writer' THEN SELECT EXISTS(SELECT 1 FROM public.l1_follower_writer WHERE NOT (id = 1 AND writer_epoch = 0 AND next_generation = 0)) INTO populated; ELSIF relation.tablename = 'node_follower_write_gate' THEN SELECT EXISTS(SELECT 1 FROM public.node_follower_write_gate WHERE NOT (singleton AND epoch = 0 AND applied_generation IS NULL AND pending_reason IS NULL)) INTO populated; ELSE EXECUTE format('SELECT EXISTS(SELECT 1 FROM %I.%I LIMIT 1)', relation.schemaname, relation.tablename) INTO populated; END IF; IF populated THEN RAISE EXCEPTION 'Fresh deployment requires empty local storage: %', relation.tablename; END IF; END LOOP; END $$; SELECT '{\"empty\":true}'::json";
 
+/**
+ * The stack records which run and deployment own a store before the node first
+ * starts, in a schema of its own: the node creates its schema only while
+ * `public` holds no table.
+ */
 export const IDENTITY_TABLE_QUERY =
-  "SELECT json_build_object('exists', to_regclass('public.full_stack_controller_identity') IS NOT NULL)";
+  "SELECT json_build_object('exists', to_regclass('full_stack.controller_identity') IS NOT NULL)";
 export const IDENTITY_ROW_QUERY =
-  "SELECT row_to_json(identity) FROM full_stack_controller_identity identity";
+  "SELECT row_to_json(identity) FROM full_stack.controller_identity identity";
 /**
  * The protocol initializations the node's L1 follower saw land: the
  * transactions that spent the deployment's one-shot outref
@@ -39,7 +44,7 @@ export const createIdentityQuery = (marker: {
   runId: string;
   hubOraclePolicyId: string;
 }) =>
-  `CREATE TABLE IF NOT EXISTS full_stack_controller_identity (singleton boolean PRIMARY KEY CHECK(singleton), run_id text NOT NULL, hub_oracle_policy_id text NOT NULL); INSERT INTO full_stack_controller_identity VALUES (true,'${marker.runId}','${marker.hubOraclePolicyId}') ON CONFLICT DO NOTHING; ${IDENTITY_ROW_QUERY}`;
+  `CREATE SCHEMA IF NOT EXISTS full_stack; CREATE TABLE IF NOT EXISTS full_stack.controller_identity (singleton boolean PRIMARY KEY CHECK(singleton), run_id text NOT NULL, hub_oracle_policy_id text NOT NULL); INSERT INTO full_stack.controller_identity VALUES (true,'${marker.runId}','${marker.hubOraclePolicyId}') ON CONFLICT DO NOTHING; ${IDENTITY_ROW_QUERY}`;
 
 const markerFile = (processes: StackProcesses) =>
   join(processes.config.nodeRoot, "db/full-stack-identity.json");
