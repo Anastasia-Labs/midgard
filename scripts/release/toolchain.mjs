@@ -72,6 +72,7 @@ export const ENROLLED = [
       tools: ["node", "go", "rust"],
     }),
   ),
+  { path: "demo/midgard-app/Dockerfile", pins: images, tools: ["node"] },
   ...[
     "demo/mg-sequencer/docker-compose.yaml",
     "demo/mg-sequencer/docker-compose.dev.yaml",

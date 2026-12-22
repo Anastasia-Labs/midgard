@@ -12,7 +12,6 @@ on:
       - "!demo/**/*.md"
       - "!demo/**/tests/**"
       - "!demo/midgard-node-tools/**"
-      - "!demo/midgard-user-cli/**"
       - "onchain/aiken/**"
       - "config/deployments/**"
       - "scripts/aiken"
@@ -26,7 +25,6 @@ on:
       - "!demo/**/*.md"
       - "!demo/**/tests/**"
       - "!demo/midgard-node-tools/**"
-      - "!demo/midgard-user-cli/**"
       - "onchain/aiken/**"
       - "config/deployments/**"
       - "scripts/aiken"
@@ -83,6 +81,8 @@ jobs:
             entry: dist/index.js
           - service: da-committee-node
             entry: dist/index.js
+          - service: midgard-app
+            entry: dist/server/main.js
     env:
       SERVICE: ${{ matrix.service }}
       ENTRY: ${{ matrix.entry }}
@@ -135,7 +135,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        service: [mg-node, mg-challenger, mg-sequencer, da-committee-node]
+        service:
+          [mg-node, mg-challenger, mg-sequencer, da-committee-node, midgard-app]
     permissions:
       packages: write
     env:

@@ -1103,6 +1103,22 @@ jobs:
       - name: Build, typecheck, and test the Midgard user CLI
         run: pnpm --dir demo/midgard-user-cli run build && pnpm --dir demo/midgard-user-cli run typecheck && pnpm --dir demo/midgard-user-cli test
 
+  # The public website and its server. Its bridge suite builds deposits and
+  # withdrawals on an emulator with the blueprint the `blueprint` job built.
+  midgard-app:
+    name: midgard-app
+    needs: [aiken-fork, blueprint]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: ./.github/actions/demo-setup
+        with:
+          blueprint: "true"
+          prebuild: lucid-midgard midgard-core midgard-sdk midgard-user-cli
+      - name: Build, typecheck, and test the website
+        run: pnpm --dir demo/midgard-app run build && pnpm --dir demo/midgard-app run typecheck && pnpm --dir demo/midgard-app test
+
   # The L1 fork simulator: seeded fork scenarios through the follower's
   # sequential writer, on SQLite and Postgres and once through the node
   # transport's frame client. After every operation the store and every
@@ -1393,6 +1409,7 @@ jobs:
       - da-committee-node
       - midgard-l1-follower
       - midgard-user-cli
+      - midgard-app
       - l1-fork-simulator
       - midgard-node-typecheck
       - midgard-node

@@ -1,6 +1,6 @@
 {
   "pnpm-deps": {
-    "hash": "sha256-i29sh2/9cQPntum5jO87ATYArQw/4jn0mGBWcVUGyXA=",
+    "hash": "sha256-+WiYRtTMNZB/0U5XGZZ3gnflFQMR/V9JhcoiAzJwTwc=",
     "inputs": {
       "node": "24.22.3",
       "pnpm": "pnpm@11.18.0+sha512.33d83c77da82f49fba836925c6f1b841181ec3132b670639bd012f7075f5c7cf634c5f870147c19aae7478fac01df09d8892e880454896edd23ee9b33757563c",
@@ -10,8 +10,8 @@
       "demo/nix/workspace.nix": "263b79e3c627c61fb4828cf7fbc49a3b3b74d9412989cdc4b21f543dea5afab3",
       "demo/patches/blake2b@2.1.4.patch": "60bf56e2de63ded86d3f87168a61edeabc0fed189a9d3d020a4f334fd2bf2686",
       "demo/patches/postgres@3.4.9.patch": "ccfcb3f12ffaa2fb06c98d3b9ca3ed086a25a7f06856f83641923680bdd5ce13",
-      "demo/pnpm-lock.yaml": "42f69b4214aa98db1be1a843cb9957aba683017edd9023af10c72e0763a7d02b",
-      "demo/pnpm-workspace.yaml": "dac68a2f2fd852aff1770282f938e25b7e74987b352183fba016482f09fb0c43"
+      "demo/pnpm-lock.yaml": "a52e47a942d6e7183938db05cc90217fd0b14cad6fb6cb8880c8c0df2160962b",
+      "demo/pnpm-workspace.yaml": "2e0230b49236facf7eb5f504ad03be64b0adc49443e8e3a4af28d707b3738384"
     }
   },
   "go-modules": {

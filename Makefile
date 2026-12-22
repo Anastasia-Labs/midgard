@@ -132,6 +132,7 @@ test-unit:
 	$(PNPM) --dir demo --filter @al-ft/midgard-sdk run test
 	$(PNPM) --dir demo --filter @al-ft/mg-node run test
 	$(PNPM) --dir demo --filter @al-ft/midgard-user-cli run test
+	$(PNPM) --dir demo --filter @al-ft/midgard-app run test
 
 test-pkg:
 	@if [ -z "$(PKG)" ]; then \
