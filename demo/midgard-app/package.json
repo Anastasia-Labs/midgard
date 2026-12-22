@@ -1,0 +1,104 @@
+{
+  "name": "@al-ft/midgard-app",
+  "version": "0.1.0",
+  "private": true,
+  "description": "midgard-app: the public website for a Midgard network, with its wallet, explorer, status page and L1 transaction builder",
+  "type": "module",
+  "bin": {
+    "midgard-app": "./dist/server/main.js"
+  },
+  "scripts": {
+    "build": "node ../../scripts/contrib.mjs build --package @al-ft/midgard-app",
+    "build:contrib-raw": "node ../scripts/package-tasks.mjs build",
+    "clean": "rimraf dist",
+    "start": "node dist/server/main.js",
+    "test": "node ../scripts/package-test.mjs",
+    "typecheck": "tsc --noEmit"
+  },
+  "author": "Anastasia Labs",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Anastasia-Labs/midgard.git",
+    "directory": "demo/midgard-app"
+  },
+  "dependencies": {
+    "@al-ft/midgard-core": "workspace:*",
+    "@al-ft/midgard-sdk": "workspace:*",
+    "@al-ft/midgard-user-cli": "workspace:*",
+    "@lucid-evolution/lucid": "0.8.9",
+    "effect": "^3.14.22"
+  },
+  "devDependencies": {
+    "@al-ft/lucid-midgard": "workspace:*",
+    "@al-ft/midgard-test-support": "workspace:*",
+    "@fontsource-variable/inter": "^5.3.2",
+    "@fontsource-variable/jetbrains-mono": "^5.3.1",
+    "@fontsource-variable/space-grotesk": "^5.3.1",
+    "@tanstack/react-query": "^5.108.9",
+    "@types/node": "^24.10.0",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^4.7.0",
+    "buffer": "^6.0.3",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "rimraf": "^6.0.1",
+    "tsup": "^8.4.0",
+    "typescript": "^5.7.3",
+    "vite": "^6.4.2",
+    "vite-plugin-wasm": "^3.6.0",
+    "vitest": "^5.0.3",
+    "wouter": "^3.13.0"
+  },
+  "engines": {
+    "node": ">=24.0.0"
+  },
+  "midgardTasks": {
+    "build": {
+      "steps": [
+        {
+          "command": [
+            "tsup",
+            "src/server/main.ts",
+            "--format",
+            "esm",
+            "--out-dir",
+            "dist/server",
+            "--clean"
+          ]
+        },
+        {
+          "command": [
+            "vite",
+            "build"
+          ]
+        }
+      ],
+      "outputs": [
+        "dist"
+      ],
+      "prerequisites": [
+        {
+          "kind": "build",
+          "package": "@al-ft/lucid-midgard"
+        }
+      ]
+    },
+    "test": {
+      "command": [
+        "vitest",
+        "run"
+      ],
+      "prerequisites": [
+        {
+          "kind": "build",
+          "package": "@al-ft/midgard-core"
+        },
+        {
+          "kind": "blueprint"
+        }
+      ]
+    }
+  }
+}
