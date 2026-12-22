@@ -13,6 +13,8 @@ import { type Assets, Data, type OutRef } from "@lucid-evolution/lucid";
 import { type UserNode } from "./node.js";
 import { cardanoDatumCbor, parseAddressData, refuse } from "./options.js";
 
+export { connectMidgardNode, type UserNode } from "./node.js";
+
 export const nonAdaPolicyIds = (assets: Assets): string[] => {
   const policies = new Set<string>();
   for (const [unit, amount] of Object.entries(assets)) {
