@@ -1,8 +1,8 @@
 import {
   decodeSoftFeedEnvelope,
+  isSoftFeedBatchEnvelope,
   SOFT_FEED_GOSSIP_MAX_INBOUND_BYTES,
   softFeedGossipTopic,
-  softFeedHeadState,
   softFeedOriginProtocol,
   SoftFeedReplay,
   softFeedReplayProtocol,
@@ -195,7 +195,7 @@ export const startSoftFeedRelay = async (
               async (wire) => {
                 const envelope = decodeSoftFeedEnvelope(wire);
                 if (
-                  softFeedHeadState(envelope) !== undefined ||
+                  !isSoftFeedBatchEnvelope(envelope) ||
                   envelope.parentHeaderHash.toString("hex") !== parent ||
                   verifySoftFeedEnvelope(envelope, normalizedPolicyId) !==
                     signer
@@ -248,9 +248,9 @@ export const startSoftFeedRelay = async (
           return TopicValidatorResult.Ignore;
         }
       }
-      // A head announces a batch cursor. It must never occupy that
-      // batch's replay slot, even when the announcement arrives first.
-      if (softFeedHeadState(envelope) === undefined)
+      // A head announces a batch cursor and a rejection notice has none.
+      // Neither may occupy a batch's replay slot, even arriving first.
+      if (isSoftFeedBatchEnvelope(envelope))
         replay.remember(
           signerKeyHash,
           envelope.parentHeaderHash.toString("hex"),

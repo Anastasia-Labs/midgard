@@ -1,6 +1,6 @@
 import type { ReplicaHeadLevel } from "@al-ft/midgard-replica";
 
-export const PROJECTION_SCHEMA_VERSION = "4";
+export const PROJECTION_SCHEMA_VERSION = "5";
 
 export const HEAD_LEVEL_RANK: Readonly<Record<ReplicaHeadLevel, number>> = {
   landed: 0,
@@ -108,13 +108,21 @@ CREATE INDEX IF NOT EXISTS idx_landed_blocks_seq
 CREATE TABLE IF NOT EXISTS tx_inclusions (
   tx_id BLOB PRIMARY KEY,
   header_hash BLOB NOT NULL,
-  tx_cbor BLOB NOT NULL,
   seq INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_tx_inclusions_header_tx
   ON tx_inclusions (header_hash, tx_id);
 CREATE INDEX IF NOT EXISTS idx_tx_inclusions_seq
   ON tx_inclusions (seq);
+
+-- Apart from the inclusions, which outlive them. Keyed by block first, so a
+-- block appends its bodies and a prune drops a leading range.
+CREATE TABLE IF NOT EXISTS tx_bodies (
+  seq INTEGER NOT NULL,
+  tx_id BLOB NOT NULL,
+  tx_cbor BLOB NOT NULL,
+  PRIMARY KEY (seq, tx_id)
+) WITHOUT ROWID;
 
 CREATE TABLE IF NOT EXISTS block_deposits (
   event_id BLOB PRIMARY KEY,

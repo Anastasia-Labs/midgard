@@ -6,6 +6,7 @@ import {
 } from "@al-ft/midgard-core/codec";
 import { MIDGARD_CONSENSUS_LIMITS } from "@al-ft/midgard-core/consensus-profile";
 import {
+  signSoftFeedRejections,
   SOFT_FEED_GOSSIP_MAX_INBOUND_BYTES,
   type SoftFeedSigner,
 } from "@al-ft/midgard-core/soft-feed";
@@ -129,3 +130,23 @@ export const startTestSoftFeedPublisherNode = async (topic: string) => {
   node.services.pubsub.subscribe(topic);
   return node;
 };
+
+/** The operator's signed refusal of `txIds`, on the parent `parentHex`. */
+export const refusalNotice = (
+  signer: SoftFeedSigner,
+  parentHex: string,
+  txIds: readonly Buffer[],
+): Uint8Array =>
+  signSoftFeedRejections(
+    {
+      hubOraclePolicyId: Buffer.from(HUB_ORACLE_POLICY_ID, "hex"),
+      parentHeaderHash: Buffer.from(parentHex, "hex"),
+      publishedAtMs: BigInt(Date.now()),
+    },
+    txIds.map((txId) => ({
+      txId,
+      code: "E_INPUT_NOT_FOUND",
+      detail: "input spent",
+    })),
+    signer,
+  );

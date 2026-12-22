@@ -62,7 +62,11 @@ import {
   type StartupStepFailedError,
 } from "../services/startup-waiting.js";
 import { acquireSubmitCheckPool } from "../services/submit-check-pool.acquire-submit-check-pool.js";
-import { pendingSoftPage, startPendingSoftFeed } from "../soft-feed/pending.js";
+import {
+  pendingSoftPage,
+  recentSoftRejections,
+  startPendingSoftFeed,
+} from "../soft-feed/pending.js";
 import { errorMessage } from "./cli-options.js";
 import { buildListenRouter } from "./http/router.js";
 import { makeSubmitRequestHandler } from "./http/submit.js";
@@ -394,6 +398,7 @@ export const runNode = (
                           transport,
                         );
                         if (operatorSigner === undefined) return;
+                        const runPeer = Runtime.runPromise(peerRuntime);
                         const publisher = yield* Effect.promise(() =>
                           startPendingSoftFeed({
                             hubOraclePolicyId: contracts.hubOracle.policyId,
@@ -403,9 +408,8 @@ export const runNode = (
                             publish: (topic, payload) =>
                               transport.publish(topic, payload),
                             readPage: (after) =>
-                              Runtime.runPromise(peerRuntime)(
-                                pendingSoftPage(after),
-                              ),
+                              runPeer(pendingSoftPage(after)),
+                            readRejections: () => runPeer(recentSoftRejections),
                             onError: (context, error) =>
                               console.warn(context, errorMessage(error)),
                           }),

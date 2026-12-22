@@ -12,6 +12,7 @@ import {
   signAndEncodeSoftFeedBatch,
   signAndEncodeSoftFeedBatchCbor,
   signPreEncodedSoftFeedBatch,
+  signSoftFeedRejections,
   SOFT_FEED_MAX_MESSAGE_BYTES,
   SOFT_FEED_MAX_TXS_PER_BATCH,
   SOFT_FEED_MAX_UNCOMPRESSED_PAYLOAD_BYTES,
@@ -23,6 +24,7 @@ import {
   type SoftFeedSigner,
   type SoftFeedTxDelta,
   verifyAndDecodeSoftFeedBatch,
+  verifyAndDecodeSoftFeedMessage,
   verifySoftFeedBatch,
   verifySoftFeedEnvelope,
 } from "@al-ft/midgard-core/soft-feed";
@@ -193,6 +195,47 @@ describe("soft-feed wire v2 zstd codec & pre-decompression security", () => {
       { compression: "auto", minCompressBytes: 64 },
     );
     expect(autoRand.contentEncoding).toBe(SoftFeedContentEncoding.identity);
+  });
+
+  it("carries signed refusals, cutting long reasons at a character boundary", async () => {
+    const { signer, operatorKeyHash } = makeSigner();
+    const wire = signSoftFeedRejections(
+      {
+        hubOraclePolicyId: POLICY_BUF,
+        parentHeaderHash: PARENT_BUF,
+        publishedAtMs: BigInt(Date.now()),
+      },
+      [
+        { txId: Buffer.alloc(32, 1), code: "E_FEE", detail: null },
+        { txId: Buffer.alloc(32, 2), code: "E_LONG", detail: "é".repeat(999) },
+        {
+          txId: Buffer.alloc(32, 3),
+          code: "E_ODD",
+          detail: `x${"é".repeat(999)}`,
+        },
+      ],
+      signer,
+    );
+    const context = {
+      expectedHubOraclePolicyId: POLICY_ID,
+      expectedActiveOperatorKey: operatorKeyHash,
+      expectedParentHeaderHash: PARENT_HEX,
+    };
+    const message = await verifyAndDecodeSoftFeedMessage(wire, context);
+    expect(message).toMatchObject({
+      ok: true,
+      rejections: [
+        { txId: Buffer.alloc(32, 1), code: "E_FEE", detail: null },
+        { code: "E_LONG", detail: "é".repeat(256) },
+        { code: "E_ODD", detail: `x${"é".repeat(255)}` },
+      ],
+    });
+
+    const tampered = Buffer.from(wire);
+    tampered[tampered.indexOf("E_FEE")] ^= 1;
+    expect(
+      await verifyAndDecodeSoftFeedMessage(tampered, context),
+    ).toMatchObject({ ok: false });
   });
 
   it("rejects forged/unauthorized zstd decompression bombs BEFORE decompressing, and caps signed bombs via maxOutputLength", async () => {

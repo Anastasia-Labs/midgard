@@ -12,10 +12,13 @@ import { verify } from "node:crypto";
 
 import { encodeCbor, encodeCborArrayRaw } from "./codec/cbor.js";
 import {
+  decodeSoftFeedRejectionsCbor,
   decodeSoftFeedTxsCbor,
   decompressSoftFeedPayload,
   decompressSoftFeedPayloadSync,
+  encodeSoftFeedRejectionsCbor,
   encodeSoftFeedTxsCbor,
+  isSoftFeedRejectionsCbor,
   normalizeMaxUncompressedBytes,
   prepareSoftFeedTxsPayload,
   requireLength,
@@ -47,6 +50,7 @@ import {
   type SoftFeedEnvelope,
   type SoftFeedHeaderSignInput,
   SoftFeedMessageTooLargeError,
+  type SoftFeedRejection,
   type SoftFeedSigner,
   type SoftFeedWireRejectReason,
   type VerifyAndDecodeSoftFeedOptions,
@@ -63,9 +67,10 @@ export {
 export * from "./soft-feed.replay.js";
 export * from "./soft-feed.types.js";
 
-// A v2 identity payload is either a non-empty CBOR transaction array or
-// a CBOR text announcement. The latter signs the publisher's current cursor,
-// including the base of an empty session, without consuming a batch number.
+// A v2 identity payload is a non-empty CBOR transaction array, a CBOR text
+// announcement or a rejection notice. An announcement signs the publisher's
+// current cursor, including the base of an empty session, without consuming a
+// batch number. A notice stands outside the stream and has no cursor.
 export const SOFT_FEED_HEAD_INTERVAL_MS = 5_000;
 const headPayload = {
   rebuilding: encodeCbor("rebuilding"),
@@ -100,6 +105,30 @@ export const softFeedHeadState = (
     return "rebuilding";
   return undefined;
 };
+
+/** Signs a notice that the operator refused `rejections`. */
+export const signSoftFeedRejections = (
+  header: Omit<SoftFeedHeaderSignInput, "seq">,
+  rejections: readonly SoftFeedRejection[],
+  signer: SoftFeedSigner,
+) =>
+  signSoftFeedWire(
+    { ...header, seq: 1n },
+    {
+      contentEncoding: SoftFeedContentEncoding.identity,
+      txsPayloadBytes: encodeSoftFeedRejectionsCbor(rejections),
+    },
+    signer,
+  );
+
+const isRejectionNotice = (envelope: SoftFeedEnvelope): boolean =>
+  envelope.version === SOFT_FEED_SCHEMA_VERSION_V2 &&
+  envelope.contentEncoding === SoftFeedContentEncoding.identity &&
+  isSoftFeedRejectionsCbor(envelope.txsPayloadBytes);
+
+/** Whether `envelope` is a numbered batch, so replay may store it. */
+export const isSoftFeedBatchEnvelope = (envelope: SoftFeedEnvelope): boolean =>
+  softFeedHeadState(envelope) === undefined && !isRejectionNotice(envelope);
 
 export const softFeedGossipTopic = (hubOraclePolicyIdHex: string): string => {
   const normalized = hubOraclePolicyIdHex.trim().toLowerCase();
@@ -266,7 +295,11 @@ const preVerifyEnvelope = (
       return { ok: false, reason: "not_active_operator" };
     }
   }
-  if (options.expectedParentHeaderHash !== undefined) {
+  // A refusal holds whichever landed block the receiver is on.
+  if (
+    options.expectedParentHeaderHash !== undefined &&
+    !isRejectionNotice(envelope)
+  ) {
     if (
       envelope.parentHeaderHash.toString("hex") !==
       options.expectedParentHeaderHash.trim().toLowerCase()
@@ -309,6 +342,18 @@ export const verifyAndDecodeSoftFeedMessage = async (
   if (!checked.ok) return checked;
   const head = softFeedHeadState(checked.envelope);
   if (head !== undefined) return { ...checked, head };
+  if (isRejectionNotice(checked.envelope)) {
+    try {
+      return {
+        ...checked,
+        rejections: decodeSoftFeedRejectionsCbor(
+          checked.envelope.txsPayloadBytes,
+        ),
+      };
+    } catch {
+      return { ok: false as const, reason: "invalid_tx_delta" as const };
+    }
+  }
   return decodeVerifiedBatch(checked, options);
 };
 

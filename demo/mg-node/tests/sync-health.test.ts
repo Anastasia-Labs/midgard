@@ -1,0 +1,176 @@
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import { NAMED_NETWORK_L1_SLOT_CONFIGS } from "@al-ft/midgard-core/l1-slot-config";
+import {
+  buildTestBlock,
+  type BuiltTestBlock,
+  queuedFrom,
+} from "@al-ft/midgard-replica/tests/test-block-builder";
+import * as SDK from "@al-ft/midgard-sdk/core";
+import { Effect } from "effect";
+import { expect, it } from "vitest";
+
+import { startMgNodeMetricsServer } from "../src/http/metrics-server.js";
+import { startMgNodeRuntime } from "../src/runtime.js";
+import {
+  createSyncHealth,
+  MAX_LANDED_LAG_MS,
+  type MgNodeDispute,
+} from "../src/sync-health.js";
+import {
+  ALICE_ADDR,
+  makeOutRef,
+  MutableTestChainSource,
+} from "./support/chain-fixture.js";
+import {
+  CONFIRMED_GENESIS,
+  SOFT_FEED_PROTOCOL_INFO,
+} from "./support/soft-feed-fixture.js";
+
+const DEPOSIT_TX = "d7".repeat(32);
+
+const metric = async (port: number, name: string): Promise<number> => {
+  const text = await (
+    await fetch(`http://127.0.0.1:${port.toString()}/metrics`)
+  ).text();
+  return Number(new RegExp(`^${name} (.+)$`, "m").exec(text)?.[1]);
+};
+
+it("keeps serving the last valid state, marked disputed, while a refused block is landed", async () => {
+  const good = await buildTestBlock({
+    prevHeaderHash: SDK.GENESIS_HEADER_HASH,
+    preLedger: new Map(),
+    endTime: 10_000n,
+    actions: [
+      {
+        kind: "deposit",
+        outRef: makeOutRef(DEPOSIT_TX),
+        txHashHex: DEPOSIT_TX,
+      },
+    ],
+  });
+  const next = await buildTestBlock({
+    prevHeaderHash: good.headerHash,
+    preLedger: good.postLedger,
+    endTime: 20_000n,
+    actions: [{ kind: "tx", spend: [makeOutRef(DEPOSIT_TX, 0)] }],
+  });
+  // The operator commits a ledger root its own transactions do not produce.
+  const header = { ...next.header, utxosRoot: "ee".repeat(32) };
+  const bad: BuiltTestBlock = {
+    ...next,
+    header,
+    headerHash: await Effect.runPromise(SDK.hashBlockHeader(header)),
+  };
+  const chain = new MutableTestChainSource();
+  for (const block of [good, bad]) chain.addBlock(block);
+  const canonical = (queue: ReturnType<typeof queuedFrom>[]) => ({
+    tipHeight: 100,
+    tipSlot: 1_000,
+    confirmed: CONFIRMED_GENESIS,
+    queue,
+  });
+  const goodQueued = queuedFrom(good, "landed", 900, 90);
+  chain.setCanonical(canonical([goodQueued]));
+
+  const dataDir = mkdtempSync(join(tmpdir(), "mg-node-disputed-"));
+  const runtime = await startMgNodeRuntime({
+    dataDir,
+    source: chain.source(),
+    l1SlotConfig: NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod,
+    protocolInfo: SOFT_FEED_PROTOCOL_INFO,
+    http: { port: 0 },
+  });
+  try {
+    const url = `http://127.0.0.1:${runtime.httpAddress!.port}`;
+    const read = async () => {
+      const ready = await fetch(`${url}/readyz`);
+      const utxos = await fetch(
+        `${url}/utxos?address=${encodeURIComponent(ALICE_ADDR)}`,
+      );
+      return {
+        ready: ready.status,
+        disputed: ((await ready.json()) as { disputed?: MgNodeDispute })
+          .disputed,
+        outrefs: (
+          (await utxos.json()) as { utxos: { outref: string }[] }
+        ).utxos.map(({ outref }) => outref),
+        landedHead: utxos.headers.get("x-midgard-landed-head"),
+      };
+    };
+    const outrefs = [makeOutRef(DEPOSIT_TX, 0).toString("hex")];
+
+    await runtime.sync();
+    expect(await read()).toEqual({
+      ready: 200,
+      disputed: undefined,
+      outrefs,
+      landedHead: "lag=0",
+    });
+
+    chain.setCanonical(
+      canonical([goodQueued, queuedFrom(bad, "landed", 950, 95)]),
+    );
+    await runtime.sync();
+    const disputed = await read();
+    expect(disputed).toMatchObject({
+      ready: 200,
+      disputed: { headerHash: bad.headerHash },
+      outrefs,
+    });
+    expect(disputed.landedHead).toContain(`disputed=${bad.headerHash}`);
+
+    // Fraud removal takes the block back off the queue.
+    chain.setCanonical(canonical([goodQueued]), true);
+    await runtime.sync();
+    expect(await read()).toMatchObject({ ready: 200, disputed: undefined });
+  } finally {
+    await runtime.close();
+    rmSync(dataDir, { recursive: true, force: true });
+  }
+});
+
+it("stops being ready only when it falls behind for a reason other than a refused block", async () => {
+  let now = 0;
+  const alerts: string[] = [];
+  const health = createSyncHealth({
+    nowMs: () => now,
+    onDisputed: ({ headerHash }) => alerts.push(headerHash),
+  });
+  const refuse = (headerHash: string) =>
+    health.observe({
+      kind: "refused",
+      dispute: { headerHash, kind: "utxos_root_mismatch", detail: "" },
+    });
+  const metrics = await startMgNodeMetricsServer({
+    host: "127.0.0.1",
+    port: 0,
+    ready: () => health.notReadyReason() === undefined,
+    syncHealth: health,
+  });
+  try {
+    refuse("aa");
+    now += MAX_LANDED_LAG_MS;
+    refuse("aa");
+    now += MAX_LANDED_LAG_MS;
+    expect(health.notReadyReason()).toBeUndefined();
+    expect(alerts).toEqual(["aa"]);
+    const port = metrics.address.port;
+    expect(await metric(port, "mg_node_disputed")).toBe(1);
+
+    now += 1_000;
+    health.observe({ kind: "behind" });
+    expect(health.notReadyReason()).toMatch(/^landed_lag/);
+    expect(await metric(port, "mg_node_ready")).toBe(0);
+    expect(await metric(port, "mg_node_landed_lag_seconds")).toBe(601);
+
+    health.observe({ kind: "current" });
+    expect(health.notReadyReason()).toBeUndefined();
+    expect(await metric(port, "mg_node_ready")).toBe(1);
+    expect(await metric(port, "mg_node_disputed")).toBe(0);
+  } finally {
+    await metrics.close();
+  }
+});

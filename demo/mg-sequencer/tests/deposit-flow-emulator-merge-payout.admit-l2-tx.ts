@@ -14,6 +14,7 @@ import { stateReconciliationProgram } from "../src/commands/state-reconciliation
 import { daLocalSigners } from "../src/da/local-signers.js";
 import {
   pendingSoftPage,
+  recentSoftRejections,
   startPendingSoftFeed,
 } from "../src/soft-feed/pending.js";
 import {
@@ -115,6 +116,7 @@ export const observePendingSoftFeed = async ({
   const signer = daLocalSigners(production.nodeConfig)[0]!;
   const replay = new SoftFeedReplay();
   const txIds: Buffer[] = [];
+  const refusals = new Map<string, string>();
   let lastBatch = 0n;
   let cleared = false;
   const feed = await startPendingSoftFeed({
@@ -123,6 +125,7 @@ export const observePendingSoftFeed = async ({
     relayPeers: [],
     replay,
     readPage: (after) => runNodeDatabaseEffect(pendingSoftPage(after)),
+    readRejections: () => runNodeDatabaseEffect(recentSoftRejections),
     publish: async (_, wire) => {
       const message = await verifyAndDecodeSoftFeedMessage(wire, {
         expectedHubOraclePolicyId: hubOraclePolicyId,
@@ -133,6 +136,9 @@ export const observePendingSoftFeed = async ({
       if ("batch" in message) {
         lastBatch = message.batch.seq;
         txIds.push(...message.batch.txs.map((tx) => tx.txId));
+      } else if ("rejections" in message) {
+        for (const { txId, code } of message.rejections)
+          refusals.set(txId.toString("hex"), code);
       } else if (
         message.head === "live" &&
         lastBatch > 0n &&
@@ -154,6 +160,7 @@ export const observePendingSoftFeed = async ({
   });
   return {
     txIds,
+    refusals,
     async expectCleared() {
       await vi.waitFor(() => expect(cleared).toBe(true));
       Effect.runSync(Ref.set(globals.SOFT_FEED_PUBLISHER, undefined));

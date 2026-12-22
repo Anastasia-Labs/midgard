@@ -12,7 +12,7 @@ import type {
 
 import {
   bulkDeleteUtxos,
-  bulkInsertTxInclusions,
+  bulkInsertTxs,
   bulkSpendUtxos,
   bulkUnspendUtxos,
   bulkUpsertUtxos,
@@ -63,7 +63,6 @@ export type {
   ProjectionTip,
 };
 
-export const DEFAULT_TX_RETENTION_BLOCKS = 4_096;
 export const DEFAULT_RETAINED_DA_PAYLOAD_BLOCKS = 512;
 export const DEFAULT_BLOCK_MATURITY_MS = 600_000;
 
@@ -71,9 +70,8 @@ export type MgNodeProjectionOptions = Readonly<{
   path: string;
   indexHistory?: boolean;
   archive?: boolean;
-  txRetentionBlocks?: number;
   retainedDaPayloadBlocks?: number;
-  /** Block maturity duration in ms; `block_deposits` and `block_withdrawals` are retained for `>= 2 * blockMaturityMs`. */
+  /** Block maturity duration in ms. Deposits, withdrawals and transaction inclusions are retained for `>= 2 * blockMaturityMs`; a transaction body only until its block is final, unless history is indexed. */
   blockMaturityMs?: number;
   /** Optional SQLite page cache budget in bytes (default: 128 MiB / `MIDGARD_SQLITE_CACHE_BYTES`). */
   cacheSizeBytes?: number;
@@ -103,7 +101,6 @@ export class MgNodeProjectionStore {
   readonly db: DatabaseSync;
   readonly archive: boolean;
   readonly indexHistory: boolean;
-  private readonly txRetentionBlocks: number;
   private readonly retainedDaPayloadBlocks: number;
   private readonly eventRetentionMs: number;
   private readonly queries: MgNodeProjectionQueries;
@@ -117,8 +114,6 @@ export class MgNodeProjectionStore {
     this.archive = options.archive === true;
     this.indexHistory = this.archive || options.indexHistory === true;
     this.isMemory = options.path === ":memory:";
-    this.txRetentionBlocks =
-      options.txRetentionBlocks ?? DEFAULT_TX_RETENTION_BLOCKS;
     this.retainedDaPayloadBlocks =
       options.retainedDaPayloadBlocks ?? DEFAULT_RETAINED_DA_PAYLOAD_BLOCKS;
     const blockMaturityMs =
@@ -223,7 +218,7 @@ export class MgNodeProjectionStore {
         rows += 1;
       }
       this.db.exec(
-        "DROP TABLE live_utxos; DELETE FROM block_undo; DELETE FROM landed_blocks; DELETE FROM tx_inclusions; DELETE FROM block_deposits; DELETE FROM block_withdrawals; DELETE FROM retained_da_blobs;",
+        "DROP TABLE live_utxos; DELETE FROM block_undo; DELETE FROM landed_blocks; DELETE FROM tx_inclusions; DELETE FROM tx_bodies; DELETE FROM projection_meta WHERE key = 'tx_pruned_seq'; DELETE FROM block_deposits; DELETE FROM block_withdrawals; DELETE FROM retained_da_blobs;",
       );
       if (this.indexHistory) this.db.exec("DELETE FROM address_history;");
       this.db.exec(`ALTER TABLE snapshot_utxos RENAME TO live_utxos;
@@ -276,13 +271,7 @@ export class MgNodeProjectionStore {
         producedOutRefsBlob,
       );
 
-      bulkInsertTxInclusions(
-        this.bulkStmts,
-        this.stmts.insertTx,
-        txRows,
-        headerHashBuf,
-        seq,
-      );
+      bulkInsertTxs(this.bulkStmts, this.stmts, txRows, headerHashBuf, seq);
 
       writeBlockMetadataAndEvents(
         this.stmts,
@@ -292,7 +281,6 @@ export class MgNodeProjectionStore {
         spentAddrByOutRef,
         {
           archive: this.archive,
-          txRetentionBlocks: this.txRetentionBlocks,
           retainedDaPayloadBlocks: this.retainedDaPayloadBlocks,
           eventRetentionMs: this.eventRetentionMs,
         },
@@ -343,6 +331,7 @@ export class MgNodeProjectionStore {
         bulkDeleteUtxos(this.bulkStmts, producedToDrop);
         bulkUnspendUtxos(this.bulkStmts, spentToRestore);
         this.stmts.deleteUndo.run(headerHashBuf);
+        this.stmts.deleteTxBodiesByHeader.run(headerHashBuf);
         this.stmts.deleteBlock.run(headerHashBuf);
         this.stmts.deleteTxsByHeader.run(headerHashBuf);
         this.stmts.deleteDepositsByHeader.run(headerHashBuf);
@@ -415,6 +404,9 @@ export class MgNodeProjectionStore {
           prunedRows += spent.length;
         }
         this.stmts.pruneUndoBelowSeq.run(maxFinalSeq);
+        // Address history serves bodies, so it keeps them with the inclusions.
+        if (!this.indexHistory)
+          this.stmts.pruneTxBodiesBelowSeq.run(maxFinalSeq);
       }
     });
     this.walDirtyRows += prunedRows;

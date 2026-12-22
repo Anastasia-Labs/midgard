@@ -4,6 +4,7 @@
  */
 import {
   encodeCbor,
+  encodeCborArrayRaw,
   readCborArrayHeader,
   readCborBytes,
 } from "./codec/cbor.js";
@@ -12,6 +13,9 @@ import {
   SOFT_FEED_DEFAULT_ZSTD_LEVEL,
   SOFT_FEED_MAX_INPUTS_PER_TX,
   SOFT_FEED_MAX_OUTPUTS_PER_TX,
+  SOFT_FEED_MAX_REJECT_CODE_BYTES,
+  SOFT_FEED_MAX_REJECT_DETAIL_BYTES,
+  SOFT_FEED_MAX_REJECTIONS_PER_NOTICE,
   SOFT_FEED_MAX_TXS_PER_BATCH,
   SOFT_FEED_MAX_UNCOMPRESSED_PAYLOAD_BYTES,
   SoftFeedContentEncoding,
@@ -20,6 +24,7 @@ import {
   type SoftFeedEncodedPayload,
   type SoftFeedEncodeOptions,
   type SoftFeedProducedOutput,
+  type SoftFeedRejection,
   type SoftFeedTxDelta,
 } from "./soft-feed.types.js";
 import {
@@ -272,4 +277,90 @@ export const decodeSoftFeedTxsCbor = (
     throw new Error("soft_feed has trailing bytes");
   }
   return txs;
+};
+
+// `["rejected", [...]]`. A transaction batch's first item is an array, so the
+// text item tells the two apart. Code and detail travel as UTF-8 bytes.
+const REJECTIONS_TAG = encodeCbor("rejected");
+const REJECTIONS_PREFIX = Buffer.concat([Buffer.of(0x82), REJECTIONS_TAG]);
+
+/** Cuts `text` to `maxBytes` of UTF-8 without splitting a character. */
+const boundedUtf8 = (text: string, maxBytes: number): Buffer => {
+  const bytes = Buffer.from(text, "utf8");
+  if (bytes.length <= maxBytes) return bytes;
+  let end = maxBytes;
+  while ((bytes[end]! & 0xc0) === 0x80) end -= 1;
+  return bytes.subarray(0, end);
+};
+
+export const encodeSoftFeedRejectionsCbor = (
+  rejections: readonly SoftFeedRejection[],
+): Buffer => {
+  if (
+    rejections.length === 0 ||
+    rejections.length > SOFT_FEED_MAX_REJECTIONS_PER_NOTICE
+  ) {
+    throw new RangeError(
+      `soft-feed rejection count must be in [1, ${SOFT_FEED_MAX_REJECTIONS_PER_NOTICE.toString()}]`,
+    );
+  }
+  return encodeCborArrayRaw([
+    REJECTIONS_TAG,
+    encodeCbor(
+      rejections.map(({ txId, code, detail }) => [
+        txId,
+        boundedUtf8(code, SOFT_FEED_MAX_REJECT_CODE_BYTES),
+        boundedUtf8(detail ?? "", SOFT_FEED_MAX_REJECT_DETAIL_BYTES),
+      ]),
+    ),
+  ]);
+};
+
+export const isSoftFeedRejectionsCbor = (bytes: Uint8Array): boolean =>
+  REJECTIONS_PREFIX.equals(bytes.subarray(0, REJECTIONS_PREFIX.length));
+
+/** Strictly decodes a rejection notice payload with hard bounds. */
+export const decodeSoftFeedRejectionsCbor = (
+  bytes: Uint8Array,
+): readonly SoftFeedRejection[] => {
+  if (!isSoftFeedRejectionsCbor(bytes))
+    throw new Error("soft_feed.rejections has the wrong tag");
+  const list = readCborArrayHeader(
+    bytes,
+    REJECTIONS_PREFIX.length,
+    "soft_feed.rejections",
+  );
+  if (list.length === 0 || list.length > SOFT_FEED_MAX_REJECTIONS_PER_NOTICE)
+    throw new Error("soft_feed.rejections count out of range");
+  let offset = list.nextOffset;
+  const readBytes = (field: string, max: number): Buffer => {
+    const read = readCborBytes(bytes, offset, field);
+    if (read.value.length > max) throw new Error(`${field} exceeds limit`);
+    offset = read.nextOffset;
+    return read.value;
+  };
+  const rejections: SoftFeedRejection[] = [];
+  for (let i = 0; i < list.length; i += 1) {
+    const entry = readCborArrayHeader(bytes, offset, "soft_feed.rejection");
+    if (entry.length !== 3)
+      throw new Error("soft_feed.rejection must have 3 fields");
+    offset = entry.nextOffset;
+    const txId = requireLength(
+      readBytes("soft_feed.rejection.tx_id", 32),
+      32,
+      "soft_feed.rejection.tx_id",
+    );
+    const code = readBytes(
+      "soft_feed.rejection.code",
+      SOFT_FEED_MAX_REJECT_CODE_BYTES,
+    ).toString("utf8");
+    const detail = readBytes(
+      "soft_feed.rejection.detail",
+      SOFT_FEED_MAX_REJECT_DETAIL_BYTES,
+    ).toString("utf8");
+    rejections.push({ txId, code, detail: detail === "" ? null : detail });
+  }
+  if (offset !== bytes.length)
+    throw new Error("soft_feed.rejections has trailing bytes");
+  return rejections;
 };

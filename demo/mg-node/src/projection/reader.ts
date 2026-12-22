@@ -46,6 +46,7 @@ export type LiveProjection = Pick<
   | "queryRecentBlocks"
   | "queryTxByHash"
   | "queryTxStatus"
+  | "queryTxRecordsFromMs"
 >;
 
 // The sync worker can commit before its rebase message reaches the HTTP

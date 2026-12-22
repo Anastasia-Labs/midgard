@@ -21,6 +21,10 @@ export const SOFT_FEED_MAX_UNCOMPRESSED_PAYLOAD_BYTES = 8 * 1024 * 1024;
 export const SOFT_FEED_MAX_TXS_PER_BATCH = 2_048;
 export const SOFT_FEED_MAX_INPUTS_PER_TX = 1_024;
 export const SOFT_FEED_MAX_OUTPUTS_PER_TX = 1_024;
+/** Rejections one notice carries, and the bytes of code and detail each may use. */
+export const SOFT_FEED_MAX_REJECTIONS_PER_NOTICE = 1_024;
+export const SOFT_FEED_MAX_REJECT_CODE_BYTES = 128;
+export const SOFT_FEED_MAX_REJECT_DETAIL_BYTES = 512;
 export const SOFT_FEED_DEFAULT_ZSTD_LEVEL = 3;
 export const SOFT_FEED_DEFAULT_MIN_COMPRESS_BYTES = 512;
 
@@ -73,6 +77,14 @@ export type SoftFeedTxDelta = Readonly<{
   spentOutRefs: readonly Buffer[];
   /** Outputs produced by this tx. */
   producedOutputs: readonly SoftFeedProducedOutput[];
+}>;
+
+/** The operator's claim that it refused a transaction. */
+export type SoftFeedRejection = Readonly<{
+  /** 32-byte L2 transaction id. */
+  txId: Buffer;
+  code: string;
+  detail: string | null;
 }>;
 
 export type SoftFeedBatchUnsigned = Readonly<{

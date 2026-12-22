@@ -35,6 +35,7 @@ import {
   type EdgeStatelessPreCheck,
 } from "../submit/edge-precheck.js";
 import type { MultiOperatorSubmitRouter } from "../submit/router.js";
+import { formatLandedHead, type MgNodeSyncHealth } from "../sync-health.js";
 import {
   createLocalTxEvaluator,
   MAX_EVALUATE_JSON_BODY_BYTES,
@@ -52,7 +53,8 @@ import {
 
 export const PUBLIC_CORS_HEADERS: Readonly<Record<string, string>> = {
   "access-control-allow-origin": "*",
-  "access-control-expose-headers": "Retry-After, X-Midgard-Soft-Head",
+  "access-control-expose-headers":
+    "Retry-After, X-Midgard-Soft-Head, X-Midgard-Landed-Head",
 };
 
 const ROUTE_METHODS: Readonly<Record<string, readonly string[]>> = {
@@ -104,6 +106,7 @@ export type MgNodeHttpServerOptions = Readonly<{
   /** Pluggable stateless edge pre-check (defaults to canonical CBOR + signature + fee pre-check; pass `false` to disable). */
   edgePreCheck?: EdgeStatelessPreCheck | false;
   readiness?: MgNodeReadinessCheck;
+  syncHealth?: MgNodeSyncHealth;
   maxEvaluateConcurrency?: number;
   evaluateCekVerdict?: NonNullable<PhaseBConfig["evaluateCekVerdict"]>;
 }>;
@@ -232,8 +235,14 @@ const encodeProtocolInfoJson = (cfg: MgNodeProtocolInfoConfig) => ({
 export const createMgNodeHttpServer = (
   options: MgNodeHttpServerOptions,
 ): MgNodeHttpServer => {
-  const { projection, softOverlay, ledgerStore, protocolInfo, submitRouter } =
-    options;
+  const {
+    projection,
+    softOverlay,
+    ledgerStore,
+    protocolInfo,
+    submitRouter,
+    syncHealth,
+  } = options;
   const trustedProxyPeers = options.trustedProxyPeers ?? [];
   const l1Events = options.l1Events ?? emptyL1EventsReader;
   const edgePreCheck: EdgeStatelessPreCheck | undefined =
@@ -294,6 +303,9 @@ export const createMgNodeHttpServer = (
         formatSoftHeadHeader(softOverlay.status()),
       );
     }
+    if (syncHealth !== undefined) {
+      res.setHeader("x-midgard-landed-head", formatLandedHead(syncHealth));
+    }
     let url: URL;
     try {
       url = new URL(req.url ?? "/", "http://127.0.0.1");
@@ -336,16 +348,18 @@ export const createMgNodeHttpServer = (
           : await options.readiness();
       // The feed's state is reported, never gated on: every node hears the
       // same operator, so gating would take them all out of rotation at once.
-      const ready = extra.ready && tip !== undefined;
+      const lag = syncHealth?.notReadyReason();
+      const ready = extra.ready && lag === undefined && tip !== undefined;
+      const reasons = [...(extra.reasons ?? []), ...(lag ? [lag] : [])];
+      const disputed = syncHealth?.dispute();
       sendJson(res, ready ? 200 : 503, {
         status: ready ? "ready" : "not_ready",
         ...(softOverlay === undefined
           ? {}
           : { softHead: softOverlay.status() }),
         ...(tip === undefined ? {} : { head: tip }),
-        ...(extra.reasons === undefined || extra.reasons.length === 0
-          ? {}
-          : { reasons: extra.reasons }),
+        ...(disputed === undefined ? {} : { disputed }),
+        ...(reasons.length === 0 ? {} : { reasons }),
       });
       return;
     }

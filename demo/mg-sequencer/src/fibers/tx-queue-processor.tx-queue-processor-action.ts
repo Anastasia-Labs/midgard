@@ -42,6 +42,7 @@ import {
   ValidationPipelineEpochError,
 } from "../services/mempool-ledger-cache.mempool-ledger-cache-service.js";
 import { PendingPool, type PendingTx } from "../services/pending-pool.js";
+import { softRejection } from "../soft-feed/pending.js";
 import {
   decideAdmissionBatch,
   reservedSpentOutRefs,
@@ -320,6 +321,11 @@ export const txQueueProcessorAction: Effect.Effect<
               pool.settle(
                 rejectedTxs.filter(({ txIdHex }) => !heldAccepted.has(txIdHex)),
                 "rejected",
+              );
+              (yield* Ref.get(globals.SOFT_FEED_PUBLISHER))?.rejected(
+                rejected
+                  .filter(({ tx_id }) => !heldAccepted.has(hex(tx_id)))
+                  .map(softRejection),
               );
               yield* Metric.incrementBy(
                 validationRejectCounter,

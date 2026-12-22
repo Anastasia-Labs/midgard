@@ -8,6 +8,10 @@ import { LedgerNotRetained } from "@al-ft/midgard-fault-proofs/ledger-store";
 import type { EagerLandedTipSyncResult } from "@al-ft/midgard-replica";
 
 import {
+  type MgNodeMetricsServer,
+  startMgNodeMetricsServer,
+} from "./http/metrics-server.js";
+import {
   createMgNodeHttpServer,
   type MgNodeHttpServer,
 } from "./http/server.js";
@@ -28,6 +32,7 @@ import {
   type SubmitBatchingOptions,
   type SubmitFetch,
 } from "./submit/router.js";
+import { createSyncHealth, type MgNodeDispute } from "./sync-health.js";
 import type {
   MainToSyncWorkerMessage,
   SyncFollowerSnapshot,
@@ -60,7 +65,11 @@ export type MgNodeWorkerRuntimeOptions = Readonly<{
     maxSoftBytes?: number;
     maxQueuedMessages?: number;
   }>;
+  /** Serves `GET /metrics` here, apart from the public listener. */
+  metrics?: Readonly<{ host: string; port: number }>;
   onSyncError?: (message: string) => void;
+  /** The node refused a landed block and keeps serving the state before it. */
+  onDisputed?: (dispute: MgNodeDispute) => void;
   /** Fatal after startup. The CLI exits so its supervisor can restart both threads. */
   onWorkerExit?: (error: Error) => void;
 }>;
@@ -69,6 +78,7 @@ export type MgNodeWorkerRuntime = Readonly<{
   httpAddress: Readonly<
     { host: string; port: number } | { socketPath: string }
   >;
+  metricsAddress?: Readonly<{ host: string; port: number }>;
   peerId?: string;
   multiaddrs: readonly string[];
   sync(): Promise<EagerLandedTipSyncResult>;
@@ -147,6 +157,8 @@ export const startMgNodeWorkerRuntime = async (
   let softOverlay: MgNodeSoftOverlay | undefined;
   let softFeedSubscriber: SoftFeedSubscriber | undefined;
   let httpServer: MgNodeHttpServer | undefined;
+  let metricsServer: MgNodeMetricsServer | undefined;
+  const syncHealth = createSyncHealth({ onDisputed: options.onDisputed });
 
   const readyInfo = await new Promise<
     Extract<SyncWorkerToMainMessage, { type: "ready" }>
@@ -200,6 +212,10 @@ export const startMgNodeWorkerRuntime = async (
         } else if (softOverlay !== undefined) {
           softOverlay.onOperatorShiftChanged(msg.snapshot.activeOperatorKey);
         }
+        return;
+      }
+      if (msg.type === "syncOutcome") {
+        syncHealth.observe(msg.outcome);
         return;
       }
       if (msg.type === "syncError") {
@@ -274,6 +290,7 @@ export const startMgNodeWorkerRuntime = async (
     await softFeedSubscriber?.close().catch(() => undefined);
     softOverlay?.clear();
     await httpServer?.close().catch(() => undefined);
+    await metricsServer?.close().catch(() => undefined);
     await submitRouter.close().catch(() => undefined);
     followerEvents?.close();
     projectionReader?.close();
@@ -352,6 +369,7 @@ export const startMgNodeWorkerRuntime = async (
         ready: followerSnapshot.ready,
         reasons: followerSnapshot.reasons,
       }),
+      syncHealth,
     });
     const httpAddress =
       options.http.socketPath === undefined
@@ -369,11 +387,26 @@ export const startMgNodeWorkerRuntime = async (
       });
     }
 
+    if (options.metrics !== undefined) {
+      metricsServer = await startMgNodeMetricsServer({
+        ...options.metrics,
+        ready: () =>
+          followerSnapshot.ready &&
+          syncHealth.notReadyReason() === undefined &&
+          projectionReader?.tip() !== undefined,
+        syncHealth,
+        softOverlay,
+      });
+    }
+
     if (workerExited)
       throw new Error("mg-node sync worker exited during startup");
     serving = true;
     return Object.freeze({
       httpAddress,
+      ...(metricsServer === undefined
+        ? {}
+        : { metricsAddress: metricsServer.address }),
       peerId: readyInfo.peerId ?? softFeedSubscriber?.peerId,
       multiaddrs:
         readyInfo.multiaddrs.length > 0

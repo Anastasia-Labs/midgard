@@ -42,6 +42,7 @@ export type ProjectionBulkStmts = Readonly<{
   spendUtxoBatch: StatementSync;
   unspendUtxoBatch: StatementSync;
   insertTxBatch: StatementSync;
+  insertTxBodyBatch: StatementSync;
 }>;
 
 const repeatedTuple = (tuple: string, count: number): string =>
@@ -68,7 +69,10 @@ export const prepareBulkWriteStmts = (
       `UPDATE live_utxos SET spent_seq = NULL WHERE outref IN (${outRefs})`,
     ),
     insertTxBatch: db.prepare(
-      `INSERT OR REPLACE INTO tx_inclusions (tx_id, header_hash, tx_cbor, seq) VALUES ${repeatedTuple("(?, ?, ?, ?)", PROJECTION_BULK_CHUNK_ROWS)}`,
+      `INSERT OR REPLACE INTO tx_inclusions (tx_id, header_hash, seq) VALUES ${repeatedTuple("(?, ?, ?)", PROJECTION_BULK_CHUNK_ROWS)}`,
+    ),
+    insertTxBodyBatch: db.prepare(
+      `INSERT OR REPLACE INTO tx_bodies (seq, tx_id, tx_cbor) VALUES ${repeatedTuple("(?, ?, ?)", PROJECTION_BULK_CHUNK_ROWS)}`,
     ),
   };
 };
@@ -279,9 +283,9 @@ export const prepareBlockWriteData = (
   };
 };
 
-export const bulkInsertTxInclusions = (
+export const bulkInsertTxs = (
   bulk: ProjectionBulkStmts,
-  single: StatementSync,
+  single: Pick<ProjectionWriteStmts, "insertTx" | "insertTxBody">,
   txRows: readonly PreparedTxRow[],
   headerHashBuf: Buffer,
   seq: number,
@@ -289,25 +293,30 @@ export const bulkInsertTxInclusions = (
   const total = txRows.length;
   let offset = 0;
   if (total >= PROJECTION_BULK_CHUNK_ROWS) {
-    const params = new Array<SQLInputValue>(PROJECTION_BULK_CHUNK_ROWS * 4);
+    const params = new Array<SQLInputValue>(PROJECTION_BULK_CHUNK_ROWS * 3);
+    const bodyParams = new Array<SQLInputValue>(PROJECTION_BULK_CHUNK_ROWS * 3);
     for (let i = 0; i < PROJECTION_BULK_CHUNK_ROWS; i += 1) {
-      params[i * 4 + 1] = headerHashBuf;
-      params[i * 4 + 3] = seq;
+      params[i * 3 + 1] = headerHashBuf;
+      params[i * 3 + 2] = seq;
+      bodyParams[i * 3] = seq;
     }
     while (offset + PROJECTION_BULK_CHUNK_ROWS <= total) {
       for (let i = 0; i < PROJECTION_BULK_CHUNK_ROWS; i += 1) {
         const row = txRows[offset + i]!;
-        const base = i * 4;
+        const base = i * 3;
         params[base] = row.txIdBuf;
-        params[base + 2] = row.txCborBuf;
+        bodyParams[base + 1] = row.txIdBuf;
+        bodyParams[base + 2] = row.txCborBuf;
       }
       bulk.insertTxBatch.run(...params);
+      bulk.insertTxBodyBatch.run(...bodyParams);
       offset += PROJECTION_BULK_CHUNK_ROWS;
     }
   }
   for (; offset < total; offset += 1) {
     const row = txRows[offset]!;
-    single.run(row.txIdBuf, headerHashBuf, row.txCborBuf, seq);
+    single.insertTx.run(row.txIdBuf, headerHashBuf, seq);
+    single.insertTxBody.run(seq, row.txIdBuf, row.txCborBuf);
   }
 };
 
@@ -319,7 +328,6 @@ export const writeBlockMetadataAndEvents = (
   spentAddrByOutRef: ReadonlyMap<string, string> | undefined,
   retention: Readonly<{
     archive: boolean;
-    txRetentionBlocks: number;
     retainedDaPayloadBlocks: number;
     eventRetentionMs: number;
   }>,
@@ -391,12 +399,17 @@ export const writeBlockMetadataAndEvents = (
     );
   }
   if (!retention.archive) {
-    const txFloor = seq - retention.txRetentionBlocks;
-    if (txFloor > 0) stmts.pruneTxsBelowSeq.run(txFloor);
     const daFloor = seq - retention.retainedDaPayloadBlocks;
     if (daFloor > 0) stmts.pruneRetainedBlobsBelowSeq.run(daFloor);
     const eventCutoffMs = endTimeMs - retention.eventRetentionMs;
     if (eventCutoffMs > 0) {
+      // Never below finality, however long that takes.
+      const txFloor = stmts.selectLastFinalSeqBefore.get(eventCutoffMs)?.seq;
+      if (txFloor !== undefined) {
+        stmts.pruneTxsBelowSeq.run(txFloor);
+        stmts.pruneTxBodiesBelowSeq.run(txFloor);
+        stmts.setMeta.run("tx_pruned_seq", String(txFloor));
+      }
       stmts.pruneDepositsBeforeEndTime.run(eventCutoffMs);
       stmts.pruneWithdrawalsBeforeEndTime.run(eventCutoffMs);
     }

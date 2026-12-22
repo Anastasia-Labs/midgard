@@ -258,7 +258,7 @@ export const startMgNodeSoftFeedSubscriber = async (
         : options.activeOperatorKeySync()?.toLowerCase();
     if (!replay) {
       const signedAt = Number(
-        "head" in decoded
+        "envelope" in decoded
           ? decoded.envelope.publishedAtMs
           : decoded.batch.publishedAtMs,
       );
@@ -271,6 +271,11 @@ export const startMgNodeSoftFeedSubscriber = async (
         recordDrop("timestamp_in_future");
         return false;
       }
+    }
+    if ("rejections" in decoded) {
+      if (replay || currentOperator !== decoded.signerKeyHash) return false;
+      options.overlay.refusals.record(decoded.rejections);
+      return true;
     }
     if ("head" in decoded) {
       if (

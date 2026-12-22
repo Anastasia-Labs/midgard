@@ -34,6 +34,7 @@ import {
   createTestSoftFeedPublisher,
   makeOperatorSigner,
   makeOutRef,
+  refusalNotice,
   waitFor,
 } from "./support/soft-feed-fixture.js";
 
@@ -283,6 +284,17 @@ describe("mg-node reactive operator-key cache & 2-tier libp2p relay fanout", () 
         10_000,
       );
       await new Promise((resolve) => setTimeout(resolve, 350));
+
+      // A refusal notice reaches every node without taking a batch's place.
+      const refused = makeTxId(90_000);
+      await pubsub.publish(
+        topic,
+        refusalNotice(op.signer, PARENT_1_HEX, [refused]),
+      );
+      await waitFor(
+        () => overlays.every((overlay) => overlay.refusals.get(refused)),
+        10_000,
+      );
 
       const makeBatchWire = async (seq: number) => {
         const txs: SoftFeedTxDelta[] = Array.from({ length: 10 }, (_, j) => {

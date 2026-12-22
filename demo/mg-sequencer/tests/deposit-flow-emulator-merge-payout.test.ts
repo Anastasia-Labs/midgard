@@ -703,6 +703,25 @@ describe("deposit flow emulator", { concurrent: false }, () => {
         ),
       ).toEqual(outRefAndOutput(committedRecipientEntries));
       await soft.expectCleared();
+      // The one admission refused and the two the commit dropped.
+      await vi.waitFor(() =>
+        expect(soft.refusals).toEqual(
+          new Map([
+            [
+              lateWithdrawalTargetSpend.txId.toString("hex"),
+              RejectCodes.InputNotFound,
+            ],
+            [
+              withdrawalTargetSpend.txId.toString("hex"),
+              COMMIT_REJECT_CODE_WITHDRAWN_REFERENCE_INPUT,
+            ],
+            [
+              cascadedRecipientSpend.txId.toString("hex"),
+              RejectCodes.InputNotFound,
+            ],
+          ]),
+        ),
+      );
       const withdrawalBlock = await commitLandAndMerge({
         ...context,
         submitted,

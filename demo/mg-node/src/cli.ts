@@ -361,6 +361,14 @@ export const runMgNodeCli = async (
         ? {}
         : { maxSoftBytes: softFeedMaxBytes }),
     },
+    ...(opts.metricsListen === undefined
+      ? {}
+      : { metrics: opts.metricsListen }),
+    onDisputed: ({ headerHash, kind, detail }) => {
+      process.stderr.write(
+        `mg-node refuses landed block ${headerHash} (${kind}): ${detail}\n`,
+      );
+    },
     onWorkerExit: (error) => {
       process.stderr.write(error.message + "\n");
       if (registerSignals) process.exit(1);
@@ -374,6 +382,7 @@ export const runMgNodeCli = async (
     `${JSON.stringify({
       event: "mg_node_started",
       http: runtime.httpAddress,
+      metrics: runtime.metricsAddress,
       peerId: runtime.peerId,
       multiaddrs: runtime.multiaddrs,
       softFeed: softFeedEnabled,

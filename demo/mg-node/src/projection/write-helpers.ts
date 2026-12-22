@@ -8,6 +8,8 @@ import {
   encodeMidgardSpendInputItem,
 } from "@al-ft/midgard-core/codec";
 
+import { HEAD_LEVEL_RANK } from "./schema.js";
+
 export type ProjectionWriteStmts = Readonly<{
   setMeta: StatementSync;
   upsertUtxo: StatementSync;
@@ -21,8 +23,12 @@ export type ProjectionWriteStmts = Readonly<{
   updateBlockHead: StatementSync;
   selectBlockSeq: StatementSync;
   insertTx: StatementSync;
+  insertTxBody: StatementSync;
   deleteTxsByHeader: StatementSync;
+  deleteTxBodiesByHeader: StatementSync;
+  selectLastFinalSeqBefore: StatementSync;
   pruneTxsBelowSeq: StatementSync;
+  pruneTxBodiesBelowSeq: StatementSync;
   insertDeposit: StatementSync;
   deleteDepositsByHeader: StatementSync;
   pruneDepositsBeforeEndTime: StatementSync;
@@ -74,12 +80,23 @@ export const prepareWriteStmts = (
     "SELECT seq, head_level FROM landed_blocks WHERE header_hash = ?",
   ),
   insertTx: db.prepare(
-    "INSERT OR REPLACE INTO tx_inclusions (tx_id, header_hash, tx_cbor, seq) VALUES (?, ?, ?, ?)",
+    "INSERT OR REPLACE INTO tx_inclusions (tx_id, header_hash, seq) VALUES (?, ?, ?)",
+  ),
+  insertTxBody: db.prepare(
+    "INSERT OR REPLACE INTO tx_bodies (seq, tx_id, tx_cbor) VALUES (?, ?, ?)",
   ),
   deleteTxsByHeader: db.prepare(
     "DELETE FROM tx_inclusions WHERE header_hash = ?",
   ),
+  deleteTxBodiesByHeader: db.prepare(
+    "DELETE FROM tx_bodies WHERE seq = (SELECT seq FROM landed_blocks WHERE header_hash = ?)",
+  ),
+  selectLastFinalSeqBefore: db.prepare(
+    `SELECT seq FROM landed_blocks WHERE end_time_ms < ? AND head_rank = ${HEAD_LEVEL_RANK.final}
+      ORDER BY end_time_ms DESC, seq DESC LIMIT 1`,
+  ),
   pruneTxsBelowSeq: db.prepare("DELETE FROM tx_inclusions WHERE seq <= ?"),
+  pruneTxBodiesBelowSeq: db.prepare("DELETE FROM tx_bodies WHERE seq <= ?"),
   insertDeposit: db.prepare(
     "INSERT OR REPLACE INTO block_deposits (event_id, header_hash, deposit_info_cbor, end_time_ms, seq) VALUES (?, ?, ?, ?, ?)",
   ),

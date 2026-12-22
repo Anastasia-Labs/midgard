@@ -28,6 +28,7 @@ export type MgNodeCliOptions = Readonly<{
   httpHost: string;
   httpPort: number;
   httpSocketPath?: string;
+  metricsListen?: Readonly<{ host: string; port: number }>;
   verifyScripts: ReplicaScriptVerificationMode;
   indexHistory: boolean;
   archive: boolean;
@@ -76,6 +77,7 @@ Options:
   --http-host <host>          HTTP listen host (default: 127.0.0.1)
   --http-port <port>          HTTP listen port (default: 3001)
   --http-socket <path>        Listen on this Unix socket instead of TCP, behind a reverse proxy
+  --metrics-listen <host:port> Serve Prometheus GET /metrics here (off by default; not for public use)
   --verify-scripts <mode>     Plutus verification mode: full | optimistic (default: full)
   --index-history             Enable opt-in address_history indexing (GET /txs)
   --archive                   Disable tx/DA retention pruning and enable --index-history
@@ -120,6 +122,7 @@ export const parseMgNodeCliArgs = (
   let httpHost = "127.0.0.1";
   let httpPort = 3001;
   let httpSocketPath: string | undefined;
+  let metricsListen: MgNodeCliOptions["metricsListen"];
   let verifyScripts: ReplicaScriptVerificationMode = "full";
   let indexHistory = false;
   let archive = false;
@@ -213,6 +216,18 @@ export const parseMgNodeCliArgs = (
       i += 1;
     } else if (arg === "--http-socket") {
       httpSocketPath = nextValue(i, arg);
+      i += 1;
+    } else if (arg === "--metrics-listen") {
+      const value = nextValue(i, arg);
+      const separator = value.lastIndexOf(":");
+      const portText = value.slice(separator + 1);
+      const port = Number(portText);
+      if (separator < 1 || !/^\d+$/u.test(portText) || port > 65535) {
+        throw new Error(
+          `Invalid --metrics-listen (expected host:port): ${value}`,
+        );
+      }
+      metricsListen = { host: value.slice(0, separator), port };
       i += 1;
     } else if (
       arg === "--verify-scripts" ||
@@ -334,6 +349,7 @@ export const parseMgNodeCliArgs = (
     httpHost,
     httpPort,
     ...(httpSocketPath === undefined ? {} : { httpSocketPath }),
+    ...(metricsListen === undefined ? {} : { metricsListen }),
     verifyScripts,
     indexHistory,
     archive,

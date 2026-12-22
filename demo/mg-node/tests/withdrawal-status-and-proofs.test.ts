@@ -305,7 +305,7 @@ describe("mg-node GET /withdrawal-status, GET /deposit-status MPF proofs, and ti
     }
   });
 
-  it("retains block_deposits and block_withdrawals for >= 2 * blockMaturityMs past txRetentionBlocks, supports archive mode, and rolls back cleanly", async () => {
+  it("retains block_deposits and block_withdrawals for >= 2 * blockMaturityMs past retainedDaPayloadBlocks, supports archive mode, and rolls back cleanly", async () => {
     const depTx = "31".repeat(32);
     const wdTx = "32".repeat(32);
     const wdAltTx = "33".repeat(32);
@@ -375,10 +375,9 @@ describe("mg-node GET /withdrawal-status, GET /deposit-status MPF proofs, and ti
     };
 
     const ledger = openReplicaLedgerStore({ path: join(dir, "ledger.sqlite") });
-    // txRetentionBlocks=1, retainedDaPayloadBlocks=1, blockMaturityMs=10_000 => event window = 20_000ms
+    // retainedDaPayloadBlocks=1, blockMaturityMs=10_000 => event window = 20_000ms
     const projection = new MgNodeProjectionStore({
       path: join(dir, "projection.sqlite"),
-      txRetentionBlocks: 1,
       retainedDaPayloadBlocks: 1,
       blockMaturityMs: 10_000,
     });
@@ -387,7 +386,6 @@ describe("mg-node GET /withdrawal-status, GET /deposit-status MPF proofs, and ti
     });
     const archiveProjection = new MgNodeProjectionStore({
       path: join(dir, "archive-projection.sqlite"),
-      txRetentionBlocks: 1,
       retainedDaPayloadBlocks: 1,
       blockMaturityMs: 10_000,
       archive: true,
@@ -404,7 +402,7 @@ describe("mg-node GET /withdrawal-status, GET /deposit-status MPF proofs, and ti
     });
 
     try {
-      // At b2 (endTime=25_000): b1 (10_000) is only 15_000ms old (< 2*10_000), so BOTH deposit & withdrawal MUST remain even though txRetentionBlocks=1!
+      // At b2 (endTime=25_000): b1 (10_000) is only 15_000ms old (< 2*10_000), so BOTH deposit & withdrawal MUST remain even though retainedDaPayloadBlocks=1!
       chain.setCanonical({
         tipHeight: 100,
         tipSlot: 1_000,

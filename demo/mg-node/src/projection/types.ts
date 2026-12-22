@@ -27,7 +27,8 @@ export type LandedBlockRow = Readonly<{
 
 export type ProjectedTxInclusion = Readonly<{
   headerHash: Buffer;
-  txCbor: Buffer;
+  /** Absent once the block is final and the body was dropped. */
+  txCbor: Buffer | undefined;
   headLevel: ReplicaHeadLevel;
 }>;
 

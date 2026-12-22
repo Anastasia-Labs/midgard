@@ -53,6 +53,7 @@ describe("pending soft feed across a landing", () => {
       seq: bigint;
       head?: string;
       txIds?: string[];
+      rejected?: string[];
     }[] = [];
     let poolReads = 0;
     const feed = await startPendingSoftFeed({
@@ -64,6 +65,9 @@ describe("pending soft feed across a landing", () => {
         poolReads++;
         return { txs: [], lastCursor: undefined };
       },
+      readRejections: async () => [
+        { txId: Buffer.alloc(32, 8), code: "E_COMMIT", detail: null },
+      ],
       publish: async (_, wire) => {
         const parent =
           decodeSoftFeedEnvelope(wire).parentHeaderHash.toString("hex");
@@ -76,11 +80,19 @@ describe("pending soft feed across a landing", () => {
         seen.push(
           "head" in message
             ? { parent, seq: message.envelope.seq, head: message.head }
-            : {
-                parent,
-                seq: message.batch.seq,
-                txIds: message.batch.txs.map((tx) => tx.txId.toString("hex")),
-              },
+            : "rejections" in message
+              ? {
+                  parent,
+                  seq: message.envelope.seq,
+                  rejected: message.rejections.map(
+                    ({ txId, code }) => `${txId.toString("hex")}:${code}`,
+                  ),
+                }
+              : {
+                  parent,
+                  seq: message.batch.seq,
+                  txIds: message.batch.txs.map((tx) => tx.txId.toString("hex")),
+                },
         );
       },
       onError: (context, error) => {
@@ -115,6 +127,23 @@ describe("pending soft feed across a landing", () => {
       txIds: [Buffer.alloc(32, 3).toString("hex")],
     });
     expect(poolReads).toBe(readsBeforeLanding);
+
+    // Admission's refusals and those on record go out signed on the new parent.
+    feed.rejected([
+      { txId: Buffer.alloc(32, 9), code: "E_ADMISSION", detail: "no input" },
+    ]);
+    await vi.waitFor(() =>
+      expect(
+        seen
+          .filter(({ parent }) => parent === PARENT_2)
+          .flatMap(({ rejected = [] }) => rejected),
+      ).toEqual(
+        expect.arrayContaining([
+          `${"08".repeat(32)}:E_COMMIT`,
+          `${"09".repeat(32)}:E_ADMISSION`,
+        ]),
+      ),
+    );
     expect(seen.filter((m) => m.head === "rebuilding")).toHaveLength(1);
   });
 });

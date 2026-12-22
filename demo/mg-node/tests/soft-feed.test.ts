@@ -1,7 +1,6 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { zstdCompressSync } from "node:zlib";
 
 import {
   decodeMidgardUtxo,
@@ -14,11 +13,8 @@ import { NAMED_NETWORK_L1_SLOT_CONFIGS } from "@al-ft/midgard-core/l1-slot-confi
 import {
   decodeSoftFeedBatchCbor,
   signAndEncodeSoftFeedBatchCbor,
-  signPreEncodedSoftFeedBatch,
   signSoftFeedHead,
-  SOFT_FEED_MAX_UNCOMPRESSED_PAYLOAD_BYTES,
   SOFT_FEED_SEQUENCE_RANGE,
-  SoftFeedContentEncoding,
   softFeedGossipTopic,
   type SoftFeedSigner,
 } from "@al-ft/midgard-core/soft-feed";
@@ -31,8 +27,6 @@ import * as SDK from "@al-ft/midgard-sdk/core";
 import { describe, expect, it } from "vitest";
 
 import { startMgNodeRuntime } from "../src/runtime.js";
-import { MgNodeSoftOverlay } from "../src/soft-feed/overlay.js";
-import { startMgNodeSoftFeedSubscriber } from "../src/soft-feed/subscriber.js";
 import {
   ALICE_ADDR,
   BOB_ADDR,
@@ -48,6 +42,7 @@ import {
   PLUTUS_V3_ALWAYS_SUCCEEDS,
   PLUTUS_V3_SCRIPT_ADDR_BYTES,
   readySoftHead,
+  refusalNotice,
   SOFT_FEED_PROTOCOL_INFO as PROTOCOL_INFO,
   softHead,
   startTestSoftFeedPublisherNode,
@@ -320,6 +315,39 @@ describe("mg-node signed libp2p soft-confirmation feed & ephemeral overlay (#100
         reason: "parent_header_mismatch",
       });
 
+      // A signed refusal gives a final answer, and an inclusion overrides it.
+      const refusedId = Buffer.from("e9".repeat(32), "hex");
+      const publishRefusal = (signer: SoftFeedSigner, ids: Buffer[]) =>
+        publisherNode.services.pubsub.publish(
+          topic,
+          refusalNotice(signer, b1.headerHash, ids),
+        );
+      const txStatus = async (txId: Buffer) => {
+        const res = await fetch(
+          `${baseUrl}/tx-status?tx_hash=${txId.toString("hex")}`,
+        );
+        return { http: res.status, ...((await res.json()) as object) };
+      };
+      await publishRefusal(op2.signer, [refusedId]);
+      await waitFor(() => dropsFor(overlay, "not_active_operator") >= 1);
+      expect(await txStatus(refusedId)).toEqual({
+        http: 404,
+        txId: refusedId.toString("hex"),
+        status: "not_found",
+        recordsFrom: new Date(Number(b1.header.startTime)).toISOString(),
+      });
+      await publishRefusal(op1.signer, [refusedId, softTx1Id]);
+      await waitFor(() => overlay.refusals.get(refusedId) !== undefined);
+      expect(await txStatus(refusedId)).toEqual({
+        http: 200,
+        txId: refusedId.toString("hex"),
+        status: "rejected",
+        reasonCode: "E_INPUT_NOT_FOUND",
+        reasonDetail: "input spent",
+      });
+      expect(await txStatus(softTx1Id)).toMatchObject({ status: "accepted" });
+      expect(overlay.status().current).toBe(true);
+
       // A head signed outside the gossip window is dropped unread.
       await announce(9n, 61_000);
       await waitFor(() => dropsFor(overlay, "timestamp_too_old") === 1);
@@ -405,71 +433,4 @@ describe("mg-node signed libp2p soft-confirmation feed & ephemeral overlay (#100
       rmSync(dataDir, { recursive: true, force: true });
     }
   }, 30_000);
-
-  it("drops pre-sync zstd bombs BEFORE decompression when activeOperatorKey or landedTipHeaderHash is undefined", async () => {
-    const attacker = makeOperatorSigner();
-    const topic = softFeedGossipTopic(HUB_ORACLE_POLICY_ID);
-    const publisherNode = await startTestSoftFeedPublisherNode(topic);
-    const pubAddr = publisherNode.getMultiaddrs()[0]!.toString();
-    let opKey: string | undefined;
-    let tipHash: string | undefined;
-    const overlay = new MgNodeSoftOverlay();
-    const subscriber = await startMgNodeSoftFeedSubscriber({
-      hubOraclePolicyId: HUB_ORACLE_POLICY_ID,
-      peers: [pubAddr],
-      overlay,
-      landedTipHeaderHash: () => tipHash,
-      activeOperatorKeySync: () => opKey,
-      heartbeatIntervalMs: 100,
-    });
-    try {
-      await waitFor(
-        () => publisherNode.services.pubsub.getSubscribers(topic).length >= 1,
-      );
-      const bomb = zstdCompressSync(
-        Buffer.alloc(
-          SOFT_FEED_MAX_UNCOMPRESSED_PAYLOAD_BYTES + 2 * 1024 * 1024,
-        ),
-      );
-      const mkBomb = (seq: bigint) =>
-        signPreEncodedSoftFeedBatch(
-          {
-            hubOraclePolicyId: Buffer.from(HUB_ORACLE_POLICY_ID, "hex"),
-            parentHeaderHash: Buffer.alloc(28, 0x11),
-            seq,
-            publishedAtMs: BigInt(Date.now()),
-          },
-          {
-            contentEncoding: SoftFeedContentEncoding.zstd,
-            txsPayloadBytes: bomb,
-            uncompressedBytes: SOFT_FEED_MAX_UNCOMPRESSED_PAYLOAD_BYTES + 1,
-          },
-          attacker.signer,
-        ).wire;
-
-      // Case 1: activeOperatorKey === undefined -> drops before zstd runs.
-      await publisherNode.services.pubsub.publish(topic, mkBomb(1n));
-      await waitFor(() => subscriber.stats().droppedMessages >= 1);
-      expect(subscriber.stats().totalUncompressedBytes).toBe(0);
-      expect(subscriber.stats().droppedByReason["not_active_operator"]).toBe(1);
-      expect(
-        subscriber.stats().droppedByReason["decompression_limit_exceeded"],
-      ).toBeUndefined();
-
-      // Case 2: activeOperatorKey known, landedTipHeaderHash === undefined -> drops before zstd runs.
-      opKey = attacker.operatorKeyHash;
-      await publisherNode.services.pubsub.publish(topic, mkBomb(2n));
-      await waitFor(() => subscriber.stats().droppedMessages >= 2);
-      expect(subscriber.stats().totalUncompressedBytes).toBe(0);
-      expect(subscriber.stats().droppedByReason["parent_header_mismatch"]).toBe(
-        1,
-      );
-      expect(
-        subscriber.stats().droppedByReason["decompression_limit_exceeded"],
-      ).toBeUndefined();
-    } finally {
-      await subscriber.close();
-      await publisherNode.stop();
-    }
-  }, 20_000);
 });

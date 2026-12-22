@@ -22,6 +22,7 @@ import { handleUtxoReadRoute, type ReadRouteContext } from "./routes-utxo.js";
 const txStatusEntry = (
   base: LiveProjection,
   mode: ResolvedHeadMode,
+  softOverlay: ReadRouteContext["softOverlay"],
   txId: Buffer,
 ) => {
   const txIdHex = txId.toString("hex");
@@ -46,7 +47,26 @@ const txStatusEntry = (
       confirmedLedgerFinalized: false,
     };
   }
-  return { txId: txIdHex, status: "not_found" };
+  // Any inclusion overrides a refusal, even one below the requested head.
+  const refused = softOverlay?.refusals.get(txId);
+  if (refused !== undefined && base.queryTxStatus(txId) === undefined) {
+    return {
+      txId: txIdHex,
+      status: "rejected",
+      reasonCode: refused.code,
+      reasonDetail: refused.detail,
+    };
+  }
+  const recordsFromMs = base.queryTxRecordsFromMs();
+  return {
+    txId: txIdHex,
+    status: "not_found",
+    // A transaction in an older block would also be reported as not found.
+    recordsFrom:
+      recordsFromMs === undefined
+        ? null
+        : new Date(recordsFromMs).toISOString(),
+  };
 };
 
 /**
@@ -182,6 +202,14 @@ export const handleReadRoute = async (
       (mode.baseHead === undefined ||
         HEAD_LEVEL_RANK[found.headLevel] >= HEAD_LEVEL_RANK[mode.baseHead])
     ) {
+      if (found.txCbor === undefined) {
+        sendJson(res, 410, {
+          error: "Transaction is final and its body is no longer kept",
+          headerHash: found.headerHash.toString("hex"),
+          headLevel: found.headLevel,
+        });
+        return true;
+      }
       sendJson(res, 200, {
         tx: found.txCbor.toString("hex"),
         headerHash: found.headerHash.toString("hex"),
@@ -224,7 +252,7 @@ export const handleReadRoute = async (
       return true;
     }
     const entry = projection.readAtTip(mode.soft?.parent, (base) =>
-      txStatusEntry(base, mode, txHash),
+      txStatusEntry(base, mode, softOverlay, txHash),
     );
     sendJson(res, entry.status === "not_found" ? 404 : 200, entry);
     return true;
@@ -283,7 +311,7 @@ export const handleReadRoute = async (
       hashes.push(parsed);
     }
     const results = projection.readAtTip(mode.soft?.parent, (base) =>
-      hashes.map((hash) => txStatusEntry(base, mode, hash)),
+      hashes.map((hash) => txStatusEntry(base, mode, softOverlay, hash)),
     );
     sendJson(res, 200, { results });
     return true;

@@ -42,6 +42,7 @@ import {
   type SubmitBatchingOptions,
   type SubmitFetch,
 } from "./submit/router.js";
+import { createSyncHealth, syncOutcome } from "./sync-health.js";
 
 export type MgNodeRuntimeOptions = Readonly<{
   /** Directory for `ledger.sqlite` and `projection.sqlite`, or `:memory:` for in-memory tests. */
@@ -159,6 +160,7 @@ export const startMgNodeRuntime = async (
   let peerServer: MgNodePeerServer | undefined;
   let syncTimer: NodeJS.Timeout | undefined;
   let inFlightSync: Promise<EagerLandedTipSyncResult> | undefined;
+  const syncHealth = createSyncHealth();
 
   try {
     projection = new MgNodeProjectionStore({
@@ -229,6 +231,7 @@ export const startMgNodeRuntime = async (
       inFlightSync = driver
         .sync()
         .then(async (result) => {
+          syncHealth.observe(syncOutcome(result));
           if (softOverlay !== undefined) {
             const opKey =
               options.softFeed?.activeOperatorKeySync !== undefined
@@ -261,6 +264,7 @@ export const startMgNodeRuntime = async (
         trustedProxyPeers: options.http.trustedProxyPeers,
         edgePreCheck: options.http.edgePreCheck,
         readiness: options.readiness,
+        syncHealth,
       });
       httpAddress = await httpServer.listen(
         options.http.port,

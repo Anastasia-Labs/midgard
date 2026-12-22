@@ -107,6 +107,15 @@ describe("mg-node CLI relay manifest resolution, allowlist fail-closed, and conf
     ).toBe(false);
   });
 
+  it("takes the metrics listener from --metrics-listen", () => {
+    expect(
+      parseMgNodeCliArgs(["--metrics-listen", "0.0.0.0:9465"]).metricsListen,
+    ).toEqual({ host: "0.0.0.0", port: 9465 });
+    expect(() =>
+      parseMgNodeCliArgs(["--metrics-listen", "nonsense"]),
+    ).toThrow();
+  });
+
   it("fails closed in --soft-feed-relay without allowed operators and supports config allowlist", () => {
     const dir = scratch("mg-node-cli-allowlist-");
     const manifestPath = join(dir, "manifest.json");

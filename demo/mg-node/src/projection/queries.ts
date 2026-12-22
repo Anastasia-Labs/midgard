@@ -353,12 +353,16 @@ export class MgNodeProjectionQueries {
 
   queryTxByHash(txId: Buffer): ProjectedTxInclusion | undefined {
     const row = this.stmts.selectTxByHash.get(txId) as
-      | { header_hash: Uint8Array; tx_cbor: Uint8Array; head_level: string }
+      | {
+          header_hash: Uint8Array;
+          tx_cbor: Uint8Array | null;
+          head_level: string;
+        }
       | undefined;
     if (row === undefined) return undefined;
     return {
       headerHash: toBuffer(row.header_hash),
-      txCbor: toBuffer(row.tx_cbor),
+      txCbor: row.tx_cbor === null ? undefined : toBuffer(row.tx_cbor),
       headLevel: isReplicaHeadLevel(row.head_level) ? row.head_level : "landed",
     };
   }
@@ -377,6 +381,12 @@ export class MgNodeProjectionQueries {
       headerHashHex: toBuffer(row.header_hash).toString("hex"),
       headLevel: isReplicaHeadLevel(row.head_level) ? row.head_level : "landed",
     };
+  }
+
+  /** Start of the oldest block whose transactions are all still on record. */
+  queryTxRecordsFromMs(): number | undefined {
+    const row = this.stmts.selectTxRecordsFrom.get();
+    return row === undefined ? undefined : Number(row.start_time_ms);
   }
 
   queryDepositProjection = (eventId: Buffer): ProjectedDepositRow | undefined =>

@@ -1,6 +1,7 @@
 import type { ReplicaScriptVerificationMode } from "@al-ft/midgard-replica";
 
 import type { MgNodeConfigFile } from "./manifest-config.js";
+import type { SyncOutcome } from "./sync-health.js";
 
 /** Initial configuration passed via `workerData` to the dedicated `mg-node` sync worker. */
 export type SyncWorkerInitPayload = Readonly<{
@@ -52,6 +53,7 @@ export type SyncWorkerToMainMessage =
       producedOutRefs?: readonly string[];
     }>
   | Readonly<{ type: "followerState"; snapshot: SyncFollowerSnapshot }>
+  | Readonly<{ type: "syncOutcome"; outcome: SyncOutcome }>
   | Readonly<{ type: "syncError"; message: string }>
   | Readonly<{ type: "rpcResult"; id: number; ok: true; value: unknown }>
   | Readonly<{

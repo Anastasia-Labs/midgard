@@ -34,6 +34,7 @@ import {
   startMgNodePeerServer,
 } from "./p2p/peer-server.js";
 import { MgNodeProjectionStore } from "./projection/store.js";
+import { syncOutcome } from "./sync-health.js";
 import type {
   MainToSyncWorkerMessage,
   SyncFollowerSnapshot,
@@ -393,12 +394,20 @@ const startWorker = async (init: SyncWorkerInitPayload): Promise<void> => {
 
     const triggerSync = (): Promise<EagerLandedTipSyncResult> => {
       if (inFlightSync !== undefined) return inFlightSync;
-      inFlightSync = driver.sync().finally(() => {
-        inFlightSync = undefined;
-        if (!closed && !lastReady) {
-          void publishFollowerState().catch(() => undefined);
-        }
-      });
+      inFlightSync = driver
+        .sync()
+        .then((result) => {
+          if (!closed) {
+            send({ type: "syncOutcome", outcome: syncOutcome(result) });
+          }
+          return result;
+        })
+        .finally(() => {
+          inFlightSync = undefined;
+          if (!closed && !lastReady) {
+            void publishFollowerState().catch(() => undefined);
+          }
+        });
       return inFlightSync;
     };
 

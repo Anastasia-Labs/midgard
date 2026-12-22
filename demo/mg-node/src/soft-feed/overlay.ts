@@ -26,6 +26,7 @@ import {
   type SoftTxEntry,
 } from "./overlay.helpers.js";
 import { SoftOverlayStore } from "./overlay-store.js";
+import { SoftFeedRefusals } from "./refusals.js";
 
 export {
   DEFAULT_MAX_SOFT_BYTES,
@@ -59,6 +60,7 @@ export class MgNodeSoftOverlay {
   private headAt: number | undefined;
   private stalled: SoftFeedRejectReason | undefined;
   private readonly batchSizes: number[] = [];
+  readonly refusals = new SoftFeedRefusals();
 
   /**
    * The parent of the signed view, whatever its age. The view is always a
@@ -398,6 +400,7 @@ export class MgNodeSoftOverlay {
     }
     this.stalled = undefined;
     this.store = store;
+    this.refusals.forget(batch.txs);
     this.batchSizes.push(appliedTxs);
     this.lastSeq = batch.seq;
     this.acceptedBatches += 1;

@@ -75,7 +75,7 @@ const snapshotTables = (store: MgNodeProjectionStore) => {
        FROM landed_blocks ORDER BY end_time_ms ASC, header_hash ASC`,
     ),
     txInclusions: dump(
-      "SELECT tx_id, header_hash, tx_cbor FROM tx_inclusions ORDER BY tx_id ASC",
+      "SELECT t.tx_id, t.header_hash, x.tx_cbor FROM tx_inclusions t LEFT JOIN tx_bodies x USING (seq, tx_id) ORDER BY t.tx_id ASC",
     ),
     blockDeposits: dump(
       "SELECT event_id, header_hash, deposit_info_cbor FROM block_deposits ORDER BY event_id ASC",
@@ -338,7 +338,7 @@ describe("MgNodeProjectionStore (#1003)", () => {
     },
   );
 
-  it("bounds tx_inclusions, retained_da_blobs, and block_undo past retention/finality", async () => {
+  it("bounds transactions, retained_da_blobs, and block_undo past retention/finality", async () => {
     const dep1Tx = "b1".repeat(32);
     const dep1Ref = makeOutRef(dep1Tx, 0);
     const b1 = await deposit(dep1Tx);
@@ -363,7 +363,6 @@ describe("MgNodeProjectionStore (#1003)", () => {
     const ledger = openReplicaLedgerStore({ path: join(dir, "ledger.sqlite") });
     const projection = new MgNodeProjectionStore({
       path: join(dir, "projection.sqlite"),
-      txRetentionBlocks: 1,
       retainedDaPayloadBlocks: 1,
       blockMaturityMs: 5_000,
     });
@@ -391,17 +390,17 @@ describe("MgNodeProjectionStore (#1003)", () => {
       });
       await driver.sync();
 
-      // Retention = 1 block: B1 deposit & B2 tx/DA pruned, B3 tx/DA retained
+      // B1's deposit and B2's DA are pruned. No block is final: no tx is.
       expect(
         projection.queryDepositProjection(
           Buffer.from(b1.depositEventIds[0]!, "hex"),
         ),
       ).toBeUndefined();
       expect(
-        projection.queryTxByHash(Buffer.from(b2.txIds[0]!, "hex")),
-      ).toBeUndefined();
+        projection.queryTxByHash(Buffer.from(b2.txIds[0]!, "hex"))?.txCbor,
+      ).toBeDefined();
       expect(
-        projection.queryTxByHash(Buffer.from(b3.txIds[0]!, "hex")),
+        projection.queryTxByHash(Buffer.from(b3.txIds[0]!, "hex"))?.txCbor,
       ).toBeDefined();
       expect(
         projection.queryRetainedManifest(Buffer.from(b2.headerHash, "hex")),
@@ -464,6 +463,13 @@ describe("MgNodeProjectionStore (#1003)", () => {
         }
       ).c;
       expect(undoCount).toBe(2); // only B2 (final anchor) + B3 remain; B1 pruned
+      // B2 is final: its body is gone, but not the record that it is final.
+      expect(
+        projection.queryTxByHash(Buffer.from(b2.txIds[0]!, "hex")),
+      ).toMatchObject({ headLevel: "final", txCbor: undefined });
+      expect(
+        projection.queryTxByHash(Buffer.from(b3.txIds[0]!, "hex"))?.txCbor,
+      ).toBeDefined();
 
       // The merge of B3 rolls back without removing B3 from the live queue.
       // Its transactions remain visible, but the merged head must return to B2.
