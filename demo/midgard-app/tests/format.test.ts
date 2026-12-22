@@ -25,7 +25,7 @@ describe("parseAda", () => {
     ["0x10", "Enter a number"],
     ["1.0000001", "6 decimal places"],
     ["0.0", "greater than zero"],
-    ["999999999999", "more ada than exists"],
+    ["999999999999", "more ADA than exists"],
   ])("refuses %j", (text, message) => {
     expect(() => parseAda(text)).toThrow(message);
   });

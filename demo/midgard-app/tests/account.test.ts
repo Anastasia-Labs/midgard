@@ -135,8 +135,8 @@ describe("a payment signed by the account key", () => {
   });
 
   it.each([
-    ["more than the balance", 11_000_000n, "do not have enough ada"],
-    ["all but dust", 9_500_000n, "would leave less than 1 ada"],
+    ["more than the balance", 11_000_000n, "do not have enough ADA"],
+    ["all but dust", 9_500_000n, "would leave less than 1 ADA"],
     ["dust", 500_000n, "smallest amount"],
   ])("refuses %s in plain words", async (_name, lovelace, message) => {
     const account = await openAccount(1);

@@ -79,7 +79,7 @@ const testnetAddress = (address: string, what: string): string => {
 const readCoins = (coins: WalletCoins): readonly UTxO[] => {
   if (coins.utxos.length === 0)
     return invalid(
-      "This Cardano wallet is empty. Add some test ada to it first.",
+      "This Cardano wallet is empty. Add some test ADA to it first.",
     );
   try {
     return coins.utxos.map((cbor) => {
@@ -109,15 +109,15 @@ const isSignedByOwner = ({ bodyCbor, signature }: WithdrawalRequest) => {
 const LOCAL_FAILURES: readonly (readonly [RegExp, string])[] = [
   [
     /EXCESSIVE_COLLATERAL|collateral/iu,
-    "This wallet needs one coin with at least 5 ada and no tokens to cover Cardano's deposit for the transaction.",
+    "This wallet needs one coin with at least 5 ADA and no tokens to cover Cardano's deposit for the transaction.",
   ],
   [
     /insufficient|not enough|exhausted|UTxO Balance/iu,
-    "This wallet does not hold enough ada for that amount plus the Cardano fee.",
+    "This wallet does not hold enough ADA for that amount plus the Cardano fee.",
   ],
   [
     /plain funding-wallet/iu,
-    "This wallet has no plain ada to spend. Send it some test ada first.",
+    "This wallet has no plain ADA to spend. Send it some test ADA first.",
   ],
 ];
 

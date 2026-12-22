@@ -43,7 +43,7 @@ const isPlain = (utxo: MidgardUtxo): boolean =>
 const userFacing = (cause: unknown): unknown => {
   if (cause instanceof InsufficientFundsError)
     return new UserError(
-      "You do not have enough ada for that amount plus the network fee.",
+      "You do not have enough ADA for that amount plus the network fee.",
     );
   if (cause instanceof ProviderError)
     return new UserError(
@@ -103,7 +103,7 @@ const buildPayment = async (
   if (leavesDust(tx)) tx = await attempt("every coin");
   if (leavesDust(tx))
     throw new UserError(
-      "That would leave less than 1 ada, which Midgard cannot keep. Send a little less, or send everything.",
+      "That would leave less than 1 ADA, which Midgard cannot keep. Send a little less, or send everything.",
     );
   return { tx, lovelace };
 };
@@ -117,7 +117,7 @@ export const preparePayment = (
     const midgard = await openMidgard(provider, account);
     const { tx, lovelace } = await buildPayment(midgard, account, payment);
     if (lovelace < MIN_OUTPUT_LOVELACE)
-      throw new UserError("The smallest amount Midgard can move is 1 ada.");
+      throw new UserError("The smallest amount Midgard can move is 1 ADA.");
     const signed = await tx.sign.withWallet().complete();
     return {
       txHash: signed.txIdHex,

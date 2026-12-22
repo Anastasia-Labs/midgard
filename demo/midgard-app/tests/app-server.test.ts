@@ -278,7 +278,7 @@ describe("moving funds", () => {
         }),
       ).toMatchObject({
         status: 422,
-        body: { error: expect.stringContaining("does not hold enough ada") },
+        body: { error: expect.stringContaining("does not hold enough ADA") },
       });
     },
     TEST_TIMEOUT_MS,

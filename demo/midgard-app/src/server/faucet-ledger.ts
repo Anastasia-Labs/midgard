@@ -92,11 +92,11 @@ export const openFaucetLedger = async ({
       const client = clientOf(clientIp);
       refuseUntilFree(
         recent.filter((payment) => payment.account === account),
-        "This wallet already received test ada today.",
+        "This wallet already received test ADA today.",
       );
       refuseUntilFree(
         recent.filter((payment) => payment.client === client),
-        "Someone on your network already received test ada today.",
+        "Someone on your network already received test ADA today.",
       );
       const paid = recent.reduce(
         (total, payment) => total + BigInt(payment.lovelace),
@@ -105,7 +105,7 @@ export const openFaucetLedger = async ({
       if (paid + dripLovelace > dailyLovelace)
         refuseUntilFree(
           recent,
-          "The faucet has given out all of today's test ada.",
+          "The faucet has given out all of today's test ADA.",
         );
       const payment = {
         at,

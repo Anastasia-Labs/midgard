@@ -20,7 +20,7 @@ export const parseAda = (text: string): bigint => {
   if (fraction.length > 6)
     throw new UserError("Ada has at most 6 decimal places.");
   if (whole.replace(/^0+/u, "").length > MAX_WHOLE_DIGITS)
-    throw new UserError("That is more ada than exists.");
+    throw new UserError("That is more ADA than exists.");
   const lovelace =
     BigInt(whole || "0") * LOVELACE_PER_ADA + BigInt(fraction.padEnd(6, "0"));
   if (lovelace === 0n)

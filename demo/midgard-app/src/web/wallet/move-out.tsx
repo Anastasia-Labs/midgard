@@ -203,7 +203,7 @@ export const MoveOut = ({ wallet }: { readonly wallet: ConnectedWallet }) => {
   const start = async () => {
     const lovelace = parseAda(amount);
     if (lovelace < MIN_WITHDRAWAL)
-      throw new UserError("Move at least 2 ada at a time.");
+      throw new UserError("Move at least 2 ADA at a time.");
     setStep("Opening your Midgard account");
     const account = await openAccount();
     if (account === null) return;
@@ -238,7 +238,7 @@ export const MoveOut = ({ wallet }: { readonly wallet: ConnectedWallet }) => {
       },
     );
     if (payment.lovelace < MIN_WITHDRAWAL)
-      throw new UserError("Move at least 2 ada at a time.");
+      throw new UserError("Move at least 2 ADA at a time.");
     await payment.submit();
     recordActivity(account.address, {
       kind: "prepared-withdrawal",

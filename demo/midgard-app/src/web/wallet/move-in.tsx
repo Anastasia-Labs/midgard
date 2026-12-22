@@ -33,7 +33,7 @@ export const MoveIn = ({ wallet }: { readonly wallet: ConnectedWallet }) => {
     const lovelace = parseAda(amount);
     if (lovelace < MIN_DEPOSIT)
       throw new UserError(
-        "Move at least 2 ada, so you can move it back later.",
+        "Move at least 2 ADA, so you can move it back later.",
       );
     if (balance.data !== undefined && lovelace > balance.data)
       throw new UserError(
