@@ -63,7 +63,9 @@ each one:
   blocks above it from retained DA. The public window is 15 days. Only nodes
   serve that ledger, so a deployment with one node cannot rebuild that node's
   lost database.
-- Inactivity strikes skip an operator's shift but never eject the operator.
+- An inactivity strike skips an operator's shift. The count never goes down, and
+  anyone can retire an operator that has five. Its key cannot register again
+  until its bond unlocks, a little over seven days later.
 - Every watcher submits the proofs it finds with its own key.
 - The operator allow-list is fixed for this testnet's life. A new operator, or
   an operator's new key, waits for the regenesis.

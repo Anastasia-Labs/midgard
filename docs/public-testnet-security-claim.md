@@ -85,8 +85,9 @@ manifest.
   Any other challenger may still prove the fault while the challenge window is
   open.
 - Strikes are permissionless and rotate operator shifts. They can still rotate
-  shifts during catch-up and slow its progress. The public ejection threshold
-  is set out of reach, so strikes do not provide an operator ejection mechanism.
+  shifts during catch-up and slow its progress. The count never goes
+  down, and anyone can retire an operator that has five, so occasional outages
+  add up to a removal of a little over seven days.
 - L2 Plutus scripts are evaluated with Cardano's protocol-version-11 budget
   rules and the pinned PlutusV3 cost model. The node's evaluation endpoint
   reports advisory budgets; evaluation does not guarantee admission or

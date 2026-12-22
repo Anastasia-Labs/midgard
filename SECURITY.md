@@ -157,8 +157,7 @@ directly, and the public profile enables all nine. Watchers submit proofs
 automatically; a watcher that reaches a proof after its latest safe start
 still runs it until the block matures, and raises a late-start alert. At
 maturity it holds the objective visibly, and no command re-drives it. Strikes
-rotate shifts; the public profile sets the ejection threshold out of reach for
-testnet operation.
+rotate shifts, and anyone can retire an operator that has five.
 
 A forced exit cannot execute Plutus or satisfy a native script's expiry branch,
 and its L1 order carries a closed validity range of at most ten minutes. A

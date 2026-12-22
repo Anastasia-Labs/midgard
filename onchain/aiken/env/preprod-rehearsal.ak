@@ -76,7 +76,7 @@ pub const challenge_record_lovelace_v1: Int = 27_000_000
 
 pub const max_bisection_rounds: Int = 32
 
-pub const max_inactivity_strikes: Int = 1_000_000
+pub const max_inactivity_strikes: Int = 5
 
 pub const coins_per_utxo_byte: Int = 4_310
 

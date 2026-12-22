@@ -125,7 +125,7 @@ export const DEPLOYMENT_PROFILES = {
     },
     limits: {
       max_bisection_rounds: 32,
-      max_inactivity_strikes: 1000000,
+      max_inactivity_strikes: 5,
       coins_per_utxo_byte: 4310,
       max_dispute_move_fee_lovelace: 1200000,
       fraud_proof_output_lovelace: 2000000,
@@ -207,7 +207,7 @@ export const DEPLOYMENT_PROFILES = {
     },
     limits: {
       max_bisection_rounds: 32,
-      max_inactivity_strikes: 1000000,
+      max_inactivity_strikes: 5,
       coins_per_utxo_byte: 4310,
       max_dispute_move_fee_lovelace: 1200000,
       fraud_proof_output_lovelace: 2000000,
@@ -623,9 +623,9 @@ export const DEPLOYMENT_PROFILES = {
 export const DEPLOYMENT_PROFILE_DIGESTS = {
   mainnet: "ba97d48d415a2c092003a9a8954458197c0568a52be1bb7ef69ecc23a6287c90",
   "preprod-public":
-    "f73e9e147786742de464b303315d60344de5bd1c977f23cb567a29ef8b11e1d5",
+    "0ce496e44625cfb21caed3a5ba3498c8257ed5981e1954747854cc45c0e8515e",
   "preprod-rehearsal":
-    "214b94f9e99151a57703442444b370f7404900e711f9ebce38cbcb8976ee34e7",
+    "929bf29fd41dd329ee002cff39c4b61280643339612f7c1b7e6a95cab65a4537",
   "preprod-testing":
     "77424a4246d0ebe1ef7d33268a5bcabd01095a3ae595a9e5ded41293961a1616",
   "local-devnet-testing":
