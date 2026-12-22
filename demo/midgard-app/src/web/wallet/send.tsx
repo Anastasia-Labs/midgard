@@ -74,7 +74,7 @@ const ReviewSend = ({
           ],
           ["Network fee", <Ada key="fee" lovelace={payment.fee} />],
           [
-            "Leaves your balance",
+            "Total",
             <Ada key="total" lovelace={payment.lovelace + payment.fee} />,
           ],
         ]}

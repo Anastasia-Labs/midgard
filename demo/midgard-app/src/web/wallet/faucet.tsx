@@ -22,7 +22,9 @@ export const Faucet = ({
 }) => {
   const { busy, error, run } = useAction();
   const [grant, setGrant] = useState<FaucetGrant | null>(null);
-  const [balanceBefore, setBalanceBefore] = useState(balance);
+  const [lowest, setLowest] = useState(balance);
+  // Moving funds out meanwhile must not hide that the payment arrived.
+  if (balance < lowest) setLowest(balance);
   const [isOver, setIsOver] = useState(false);
   useEffect(() => {
     if (grant === null) return;
@@ -30,7 +32,7 @@ export const Faucet = ({
     return () => clearTimeout(timer);
   }, [grant]);
   if (grant !== null)
-    return isOver || balance > balanceBefore ? null : (
+    return isOver || balance > lowest ? null : (
       <Note tone="good">
         <p>
           <Ada lovelace={BigInt(grant.lovelace)} /> is on its way to{" "}
@@ -59,7 +61,7 @@ export const Faucet = ({
           disabled={busy}
           onClick={() =>
             void run(async () => {
-              setBalanceBefore(balance);
+              setLowest(balance);
               setGrant(await appApi.faucet({ address: wallet.address }));
             })
           }
