@@ -75,7 +75,8 @@ const readJson = async <A>(
 export type AppServerOptions = {
   readonly site: Site;
   readonly nodeUrl: string;
-  readonly trustedProxyPeers: readonly string[];
+  /** Whether only the ingress can reach this server. */
+  readonly behindIngress: boolean;
   readonly bridge: Bridge;
   readonly faucet: Faucet | null;
   readonly status: () => Promise<AppStatus>;
@@ -84,7 +85,7 @@ export type AppServerOptions = {
 export const createAppServer = ({
   site,
   nodeUrl,
-  trustedProxyPeers,
+  behindIngress,
   bridge,
   faucet,
   status,
@@ -178,7 +179,7 @@ export const createAppServer = ({
       const { address } = await readJson(request, FaucetPayment);
       if (faucet === null)
         throw new Refusal(404, "This site has no faucet of its own.");
-      return faucet.pay(address, clientIp(request, trustedProxyPeers));
+      return faucet.pay(address, clientIp(request, behindIngress));
     },
   };
 

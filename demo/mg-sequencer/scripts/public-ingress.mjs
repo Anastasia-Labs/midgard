@@ -6,10 +6,13 @@ import { isIP } from "node:net";
  * node. TLS ends here; nginx forwards plain HTTP to the node's Unix socket
  * (HTTP_SOCKET_PATH), and the node takes the client address from the
  * X-Midgard-Client-IP header only on that socket. Reads of L2 state go to a
- * separate read node (`mg-node`) on a second socket.
+ * separate read node (`mg-node`) on a second socket, and the website
+ * (`midgard-app`), when there is one, has a hostname and a socket of its own.
  */
-export const publicApiHostname = (env) => {
-  const value = env.MIDGARD_PUBLIC_API_ORIGIN;
+export const publicApiHostname = (env) =>
+  originHostname(env.MIDGARD_PUBLIC_API_ORIGIN);
+
+const originHostname = (value) => {
   let origin;
   try {
     origin = new URL(value);
@@ -60,6 +63,8 @@ const READ_ROUTES = [
 const EVALUATE_ROUTE = "/tx/evaluate";
 const READ_BODY_BYTES = 128 * 1024;
 const EVALUATE_BODY_BYTES = 1024 * 1024;
+/** The website's largest body: a wallet's coins (MAX_BODY_BYTES in midgard-app). */
+const SITE_BODY_BYTES = 512 * 1024;
 
 const ipv6Words = (part) =>
   part === ""
@@ -216,6 +221,10 @@ const parseAccessLogConfig = (modeOption, sampleOption, envMode, envSample) => {
  * address for reads and a lower one for /tx/evaluate, which runs scripts. The
  * read node being down fails those routes alone.
  *
+ * `site` is the website's `{ origin, socketPath }`. It answers on its own
+ * hostname only, with a rate per address for pages and a much lower one for
+ * the requests that build a transaction, submit one or pay from the faucet.
+ *
  * nginx reads a whole `/submit` or `/submit/batch` body before it opens the
  * request to the node: a slow upload holds an nginx buffer (a temp file past
  * `client_body_buffer_size`), never a node ingress or check slot, and the
@@ -227,6 +236,7 @@ export const renderPublicIngress = (
   {
     socketPath,
     readSocketPath,
+    site,
     submitBodyBytes,
     clientActiveMax,
     submitBatchBodyBytes = DEFAULT_SUBMIT_BATCH_BODY_BYTES,
@@ -238,9 +248,13 @@ export const renderPublicIngress = (
   },
 ) => {
   const hostname = publicApiHostname(env);
+  const siteHostname =
+    site === undefined ? undefined : originHostname(site.origin);
+  if (siteHostname === hostname) throw new Error("E_PUBLIC_INGRESS_ORIGIN");
   for (const path of [
     socketPath,
     ...(readSocketPath === undefined ? [] : [readSocketPath]),
+    ...(site === undefined ? [] : [site.socketPath]),
   ])
     if (
       typeof path !== "string" ||
@@ -328,6 +342,45 @@ export const renderPublicIngress = (
     location ~ ^(${READ_ROUTES.join("|")})$ { client_max_body_size ${READ_BODY_BYTES.toString()}; limit_req zone=read_ip burst=60 nodelay; proxy_request_buffering on; proxy_pass http://midgard_read; }
     location = ${EVALUATE_ROUTE} { client_max_body_size ${EVALUATE_BODY_BYTES.toString()}; limit_req zone=evaluate_ip burst=10 nodelay; proxy_request_buffering on; proxy_pass http://midgard_read; }`,
         };
+  const siteUnavailable =
+    "The site is restarting. Please try again in a moment.";
+  const website =
+    site === undefined
+      ? ""
+      : `
+  limit_req_zone $forwarded_client_ip zone=site_ip:4m rate=30r/s;
+  limit_req_zone $forwarded_client_ip zone=site_action_ip:4m rate=1r/s;
+  limit_conn_zone $forwarded_client_ip zone=site_connections:1m;
+  upstream midgard_site {
+    server unix:${site.socketPath};
+    keepalive 32;
+  }
+  server {
+    listen 8443 ssl;
+    http2 on;
+    server_name ${siteHostname};
+    client_max_body_size ${SITE_BODY_BYTES.toString()};
+    limit_conn site_connections 64;
+    limit_conn_status 503;
+    limit_req_status 429;
+    error_page 429 503 = @site_busy;
+    error_page 502 504 = @site_unavailable;
+    error_page 413 = @site_too_large;
+    add_header Strict-Transport-Security "max-age=31536000" always;
+    proxy_http_version 1.1;
+    proxy_set_header Host ${siteHostname};
+    proxy_set_header Connection "";
+    proxy_set_header X-Midgard-Client-IP $forwarded_client_ip;
+    proxy_connect_timeout 3s;
+    proxy_read_timeout 60s;
+    location ~ ^/api/(deposit|withdrawal|submit|faucet)$ { limit_req zone=site_action_ip burst=10 nodelay; proxy_pass http://midgard_site; }
+    location /api/ { limit_req zone=site_ip burst=120 nodelay; proxy_pass http://midgard_site; }
+    location / { limit_req zone=site_ip burst=120 nodelay; error_page 429 503 = @site_busy; error_page 502 504 = @site_unavailable_page; error_page 413 = @site_too_large; proxy_pass http://midgard_site; }
+    location @site_busy { default_type application/json; add_header Retry-After 2 always; return 429 '${JSON.stringify({ error: "Too many requests at once. Please try again in a moment.", retryAfterMs: 2_000 })}'; }
+    location @site_unavailable { default_type application/json; return 503 '${JSON.stringify({ error: siteUnavailable })}'; }
+    location @site_unavailable_page { default_type "text/html; charset=utf-8"; return 503 '<!doctype html><meta name="viewport" content="width=device-width"><meta http-equiv="refresh" content="5"><title>Midgard</title><p>${siteUnavailable}</p>'; }
+    location @site_too_large { default_type application/json; return 413 '${JSON.stringify({ error: "That request is too large." })}'; }
+  }`;
   return `pid /tmp/nginx.pid;
 error_log /dev/stderr warn;
 worker_processes ${workers};
@@ -375,14 +428,14 @@ ${accessLogBlock}
     keepalive_requests 100000;
     keepalive_timeout 60s;
   }${reads.http}
+  ssl_certificate /run/public/tls-cert.pem;
+  ssl_certificate_key /run/secrets/tls-key.pem;
+  ssl_protocols TLSv1.3;
+  ssl_session_cache shared:TLS:1m;
   server {
     listen 8443 ssl;
     http2 on;
     server_name ${hostname};
-    ssl_certificate /run/public/tls-cert.pem;
-    ssl_certificate_key /run/secrets/tls-key.pem;
-    ssl_protocols TLSv1.3;
-    ssl_session_cache shared:TLS:1m;
     client_max_body_size 64k;
     limit_conn connections ${clientActiveMax.toString()};
     limit_conn_status 503;
@@ -426,7 +479,7 @@ ${accessLogBlock}
     location @limited { default_type application/json; add_header Retry-After 1 always; add_header Access-Control-Allow-Origin $cors_origin always; add_header Access-Control-Expose-Headers $cors_expose always; return 429 '${limited}'; }
     location @unavailable { default_type application/json; add_header Retry-After 5 always; add_header Access-Control-Allow-Origin $cors_origin always; add_header Access-Control-Expose-Headers $cors_expose always; return 503 '${unavailable}'; }
     location @too_large { default_type application/json; add_header Access-Control-Allow-Origin $cors_origin always; add_header Access-Control-Expose-Headers $cors_expose always; return 413 '${tooLarge}'; }
-  }
+  }${website}
 }
 `;
 };

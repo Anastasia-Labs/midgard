@@ -4,6 +4,7 @@ import { describe, test } from "node:test";
 import {
   DEFAULT_SUBMIT_BATCH_BODY_BYTES,
   DEFAULT_UPSTREAM_KEEPALIVE,
+  publicApiHostname,
   renderPublicIngress,
 } from "./public-ingress.mjs";
 
@@ -21,6 +22,57 @@ export const registerPublicIngressTuningTests = () => {
       clientActiveMax: CLIENT_ACTIVE,
       ...overrides,
     });
+
+  describe("public ingress inputs", () => {
+    test("refuses an origin that is not a bare HTTPS hostname", () => {
+      for (const origin of [
+        undefined,
+        "http://api.example.org",
+        "https://api.example.org:8443",
+        "https://api.example.org/v1",
+        "https://user@api.example.org",
+        "https://api.example.org?x=1",
+        "https://api_example.org",
+      ])
+        assert.throws(
+          () => publicApiHostname({ MIDGARD_PUBLIC_API_ORIGIN: origin }),
+          /E_PUBLIC_INGRESS_ORIGIN/u,
+          String(origin),
+        );
+      assert.equal(publicApiHostname(ENV), HOST);
+    });
+
+    test("refuses a socket path or body cap that could change the configuration", () => {
+      for (const socketPath of [
+        undefined,
+        "node.sock",
+        "/run/midgard-http/../node.sock",
+        "/run/midgard http/node.sock",
+        "/run/node.sock; include /etc/passwd",
+        "/run/node.sock'",
+        `/run/${"a".repeat(100)}`,
+      ])
+        assert.throws(() => render({ socketPath }), /E_PUBLIC_INGRESS_SOCKET/u);
+      for (const readSocketPath of [
+        "read.sock",
+        "/run/read.sock; include /etc/passwd",
+      ])
+        assert.throws(
+          () => render({ readSocketPath }),
+          /E_PUBLIC_INGRESS_SOCKET/u,
+        );
+      for (const submitBodyBytes of [undefined, 0, -1, 1.5, "295048", 2 ** 53])
+        assert.throws(
+          () => render({ submitBodyBytes }),
+          /E_PUBLIC_INGRESS_BODY/u,
+        );
+      for (const clientActiveMax of [undefined, 0, -1, 1.5, "4", 2 ** 53])
+        assert.throws(
+          () => render({ clientActiveMax }),
+          /E_PUBLIC_INGRESS_CLIENT_ACTIVE/u,
+        );
+    });
+  });
 
   describe("public ingress HTTP/2, keepalive, trusted proxy and batch routing", () => {
     test("enables HTTP/2, auto workers, upstream keepalive >= 256, and /submit/batch route", () => {

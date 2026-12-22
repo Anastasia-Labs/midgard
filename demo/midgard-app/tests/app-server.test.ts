@@ -85,18 +85,18 @@ type Request = {
 };
 
 const startServer = async ({
-  trustedProxyPeers = [],
+  behindIngress = false,
   faucet = null,
   config = testConfig,
 }: {
-  readonly trustedProxyPeers?: readonly string[];
+  readonly behindIngress?: boolean;
   readonly faucet?: Parameters<typeof createAppServer>[0]["faucet"];
   readonly config?: Parameters<typeof loadSite>[1];
 } = {}) => {
   const server = createAppServer({
     site: await loadSite(siteDirectory(), config),
     nodeUrl: config.nodeUrl,
-    trustedProxyPeers,
+    behindIngress,
     bridge,
     faucet,
     status: async () => ({ cardano: { ok: false } }),
@@ -292,12 +292,12 @@ describe("the faucet", () => {
   const startFaucet = async ({
     ledgerFile,
     later = 0,
-    trustedProxyPeers,
+    behindIngress,
     dailyLovelace = 100n * DRIP,
   }: {
     readonly ledgerFile: string;
     readonly later?: number;
-    readonly trustedProxyPeers?: readonly string[];
+    readonly behindIngress?: boolean;
     readonly dailyLovelace?: bigint;
   }) => {
     const ledger = await openFaucetLedger({
@@ -307,7 +307,7 @@ describe("the faucet", () => {
       now: () => Date.now() + later,
     });
     const { post } = await startServer({
-      trustedProxyPeers,
+      behindIngress,
       faucet: createFaucet({
         openWallet: async () =>
           (await openView(harness.scene.user.seedPhrase)).lucid,
@@ -332,8 +332,7 @@ describe("the faucet", () => {
     "pays one drip per wallet and per client a day, also after a restart",
     async () => {
       const file = ledgerFile();
-      const trustedProxyPeers = ["127.0.0.1"];
-      const ask = await startFaucet({ ledgerFile: file, trustedProxyPeers });
+      const ask = await startFaucet({ ledgerFile: file, behindIngress: true });
       const [first, second, third] = [newAddress(), newAddress(), newAddress()];
       expect(await ask(first, "198.51.100.1")).toMatchObject({
         status: 200,
@@ -358,7 +357,7 @@ describe("the faucet", () => {
 
       const restarted = await startFaucet({
         ledgerFile: file,
-        trustedProxyPeers,
+        behindIngress: true,
       });
       expect(await restarted(first, "198.51.100.3")).toMatchObject({
         status: 429,
@@ -370,7 +369,7 @@ describe("the faucet", () => {
 
       const nextDay = await startFaucet({
         ledgerFile: file,
-        trustedProxyPeers,
+        behindIngress: true,
         later: DAY_MS,
       });
       expect(await nextDay(first, "198.51.100.1")).toMatchObject({
@@ -393,7 +392,7 @@ describe("the faucet", () => {
       // The ingress always names the client; without that, nobody is paid.
       const misconfigured = await startFaucet({
         ledgerFile: ledgerFile(),
-        trustedProxyPeers: ["127.0.0.1"],
+        behindIngress: true,
       });
       expect(await misconfigured(newAddress())).toMatchObject({ status: 503 });
     },
@@ -405,7 +404,7 @@ describe("the faucet", () => {
     async () => {
       const ask = await startFaucet({
         ledgerFile: ledgerFile(),
-        trustedProxyPeers: ["127.0.0.1"],
+        behindIngress: true,
         dailyLovelace: 2n * DRIP,
       });
       const answers = await Promise.all(

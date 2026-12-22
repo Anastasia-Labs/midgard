@@ -88,6 +88,7 @@
     "alertWebhookUrlFile": "/absolute/path/to/private/alert-webhook-url",
     "alertHeartbeatUrlFile": "/absolute/path/to/private/alert-heartbeat-url",
     "transferCheckSeedFile": null,
+    "site": null,
     "retainedDaHost": "retained-da.node.example.com"
   }
 }

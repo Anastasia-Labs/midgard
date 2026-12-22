@@ -91,6 +91,7 @@
     "alertWebhookUrlFile": "/absolute/path/to/private-rehearsal/alert-webhook-url",
     "alertHeartbeatUrlFile": "/absolute/path/to/private-rehearsal/alert-heartbeat-url",
     "transferCheckSeedFile": null,
+    "site": null,
     "retainedDaHost": "retained-da.rehearsal.example.com"
   }
 }

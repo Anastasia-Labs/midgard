@@ -246,19 +246,21 @@ export async function checkPublicInputs(
   assertPublicNodeEnvFile(config.envFile, env, "public.nodeConfigFile");
   const context = resolve(config.nodeRoot, "..");
   const ignored = join(config.nodeRoot, "logs");
-  for (const key of [
-    "nodeConfigFile",
-    "tlsKeyFile",
-    "releaseDirectory",
-    "alertWebhookUrlFile",
-    "alertHeartbeatUrlFile",
-    "transferCheckSeedFile",
-  ] as const)
-    if (
-      inputs[key] !== null &&
-      inside(inputs[key], context) &&
-      !inside(inputs[key], ignored)
-    )
+  const faucetSeedFile = inputs.site?.faucetSeedFile ?? null;
+  for (const [key, path] of [
+    ...(
+      [
+        "nodeConfigFile",
+        "tlsKeyFile",
+        "releaseDirectory",
+        "alertWebhookUrlFile",
+        "alertHeartbeatUrlFile",
+        "transferCheckSeedFile",
+      ] as const
+    ).map((key) => [key, inputs[key]] as const),
+    ["site.faucetSeedFile", faucetSeedFile] as const,
+  ])
+    if (path !== null && inside(path, context) && !inside(path, ignored))
       throw new Error(
         `public.${key} is inside the Docker build context ${context}; use a path under ${ignored} or outside the checkout`,
       );
@@ -277,6 +279,8 @@ export async function checkPublicInputs(
       "public.transferCheckSeedFile",
       inputs.transferCheckSeedFile,
     );
+  if (faucetSeedFile !== null)
+    await assertPrivateFile("public.site.faucetSeedFile", faucetSeedFile);
   await loadPublicNodeSecrets(
     "public.nodeConfigFile",
     inputs.nodeConfigFile,
@@ -295,6 +299,14 @@ export async function checkPublicInputs(
     readMountedHttpFile(inputs.tlsCaFile, false),
   );
   await assertCaVerifiesCertificate(tls, ca, publicOriginHost(env));
+  if (inputs.site !== null) {
+    const siteHost = new URL(inputs.site.origin).hostname;
+    if (siteHost === publicOriginHost(env))
+      throw new Error(
+        "public.site.origin must have another hostname than MIDGARD_PUBLIC_API_ORIGIN",
+      );
+    await assertCaVerifiesCertificate(tls, ca, siteHost);
+  }
   const roots = refuse("public.trustRootsFile", () => {
     const value = JSON.parse(
       readMountedHttpFile(

@@ -114,6 +114,7 @@ async function monitoredStack(
     alertWebhookUrlFile: file("webhook"),
     alertHeartbeatUrlFile: file("heartbeat"),
     transferCheckSeedFile: file("seed"),
+    site: null,
     retainedDaHost: "retained-da.example.test",
   };
   edit(config, directory);

@@ -10,6 +10,8 @@ export const CONTAINER = {
   readSocketDirectory: "/run/midgard-read",
   readSocket: "/run/midgard-read/read.sock",
   readData: "/var/lib/mg-node",
+  siteSocketDirectory: "/run/midgard-site",
+  siteSocket: "/run/midgard-site/site.sock",
   trustRoots: "/run/public/release-trust-roots.json",
   release: "/run/public/release",
   transport: "/usr/local/bin/midgard-l1-node-transport",

@@ -1,8 +1,6 @@
 /** Every setting the process reads, from the environment. */
 import { isAbsolute } from "node:path";
 
-import { parseHttpTrustedProxyPeers } from "@al-ft/midgard-core/http-address";
-
 export type Env = Readonly<Record<string, string | undefined>>;
 
 export type FaucetSettings = {
@@ -13,12 +11,13 @@ export type FaucetSettings = {
 };
 
 export type Settings = {
-  readonly host: string;
-  readonly port: number;
+  /** Where to listen: a Unix socket for the ingress alone, or a TCP port. */
+  readonly listen:
+    | { readonly socket: string }
+    | { readonly host: string; readonly port: number };
   readonly origin: string;
   readonly nodeUrl: string;
   readonly manifestPath: string;
-  readonly trustedProxyPeers: readonly string[];
   readonly faucet: FaucetSettings | null;
 };
 
@@ -34,11 +33,10 @@ Settings (environment):
   L1_KUPO_URL, L1_OGMIOS_URL     Private Kupo and Ogmios, for kupmios.
   L1_BLOCKFROST_PROJECT_ID       Blockfrost project, for blockfrost.
   L1_BLOCKFROST_URL              Blockfrost URL (default: the network's public one).
-  MIDGARD_APP_HOST               Listen address (default 127.0.0.1).
-  MIDGARD_APP_PORT               Listen port (default 3080).
-  MIDGARD_APP_TRUSTED_PROXY_PEERS
-                                 Addresses or ranges of the ingress, comma separated. Only a connection
-                                 from one of them may name the client, in X-Midgard-Client-IP.
+  MIDGARD_APP_SOCKET             Absolute path of a Unix socket to listen on, for an ingress on this host.
+                                 The ingress names each client in X-Midgard-Client-IP.
+  MIDGARD_APP_HOST               Without a socket: listen address (default 127.0.0.1).
+  MIDGARD_APP_PORT               Without a socket: listen port (default 3080).
   MIDGARD_APP_FAUCET_SEED_FILE   Absolute path to the faucet wallet's seed phrase, mode 0600.
                                  Without it the faucet is off.
   MIDGARD_APP_FAUCET_LEDGER_FILE Absolute path of the file that remembers payments (required with a seed).
@@ -110,14 +108,15 @@ const faucetSettings = (env: Env): FaucetSettings | null => {
 };
 
 export const readSettings = (env: Env): Settings => ({
-  host: present(env, "MIDGARD_APP_HOST") ?? "127.0.0.1",
-  port: integer(env, "MIDGARD_APP_PORT", 3080, 65_535),
+  listen:
+    present(env, "MIDGARD_APP_SOCKET") === undefined
+      ? {
+          host: present(env, "MIDGARD_APP_HOST") ?? "127.0.0.1",
+          port: integer(env, "MIDGARD_APP_PORT", 3080, 65_535),
+        }
+      : { socket: absolutePath(env, "MIDGARD_APP_SOCKET") },
   origin: url(env, "MIDGARD_APP_ORIGIN").origin,
   nodeUrl: url(env, "MIDGARD_APP_NODE_URL").href.replace(/\/+$/u, ""),
   manifestPath: required(env, "MIDGARD_DEPLOYMENT_MANIFEST"),
-  trustedProxyPeers: parseHttpTrustedProxyPeers(
-    env.MIDGARD_APP_TRUSTED_PROXY_PEERS ?? "",
-    "MIDGARD_APP_TRUSTED_PROXY_PEERS",
-  ),
   faucet: faucetSettings(env),
 });
