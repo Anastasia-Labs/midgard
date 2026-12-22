@@ -1,0 +1,121 @@
+#!/usr/bin/env node
+import { fileURLToPath } from "node:url";
+
+import {
+  loadUserDeployment,
+  openProviderL1View,
+  requireKupoCoverage,
+  resolveL1Access,
+  resolveSeedPhrase,
+} from "@al-ft/midgard-user-cli";
+
+import { type AppConfig, type AppStatus } from "../shared/api.js";
+import { createAppServer } from "./app-server.js";
+import { createBridge } from "./bridge.js";
+import { createFaucet, type Faucet } from "./faucet.js";
+import { openFaucetLedger } from "./faucet-ledger.js";
+import { readSettings, SETTINGS_HELP } from "./settings.js";
+import { loadSite } from "./site.js";
+
+const SHUTDOWN_GRACE_MS = 10_000;
+
+const main = async (): Promise<void> => {
+  const settings = readSettings(process.env);
+  const deployment = await loadUserDeployment(settings.manifestPath);
+  if (deployment.network === "Mainnet")
+    throw new Error("midgard-app serves test networks only.");
+  const access = resolveL1Access({}, process.env, deployment.network);
+  const openView = (seedPhrase?: string) =>
+    openProviderL1View(
+      {
+        access,
+        network: deployment.network,
+        slotConfig: deployment.slotConfig,
+        seedPhrase,
+      },
+      fetch,
+    );
+  if (access.kind === "kupmios")
+    await requireKupoCoverage(fetch, access.kupoUrl, [
+      {
+        role: "deposit list address",
+        address: deployment.contracts.deposit.spendingScriptAddress,
+      },
+      {
+        role: "withdrawal list address",
+        address: deployment.contracts.withdrawal.spendingScriptAddress,
+      },
+    ]);
+
+  const openFaucet = async (): Promise<Faucet | null> => {
+    if (settings.faucet === null) return null;
+    const { seedFile, ledgerFile, dripLovelace, dailyLovelace } =
+      settings.faucet;
+    const seedPhrase = resolveSeedPhrase({ file: seedFile }, {});
+    return createFaucet({
+      openWallet: async () => (await openView(seedPhrase)).lucid,
+      ledger: await openFaucetLedger({
+        file: ledgerFile,
+        dripLovelace,
+        dailyLovelace,
+      }),
+      dripLovelace,
+    });
+  };
+
+  const view = await openView();
+  const status = async (): Promise<AppStatus> => {
+    try {
+      const slotTime = view.lucid.slotToUnixTime(await view.indexedSlot());
+      return { cardano: { ok: true, slotTime } };
+    } catch (cause) {
+      console.error("could not read Cardano's tip:", cause);
+      return { cardano: { ok: false } };
+    }
+  };
+
+  const config: AppConfig = {
+    network: deployment.network,
+    origin: settings.origin,
+    nodeUrl: settings.nodeUrl,
+    hubOraclePolicyId: deployment.hubOraclePolicyId,
+    timing: {
+      blockMaturityMs: deployment.timing.block_maturity_ms,
+      eventWaitMs: deployment.timing.event_wait_ms,
+    },
+    faucet:
+      settings.faucet === null
+        ? null
+        : { dripLovelace: settings.faucet.dripLovelace.toString() },
+  };
+  const server = createAppServer({
+    site: await loadSite(
+      fileURLToPath(new URL("../site", import.meta.url)),
+      config,
+    ),
+    nodeUrl: settings.nodeUrl,
+    trustedProxyPeers: settings.trustedProxyPeers,
+    bridge: createBridge({ deployment, openView: () => openView() }),
+    faucet: await openFaucet(),
+    status,
+  });
+  server.listen(settings.port, settings.host, () => {
+    console.log(
+      `midgard-app serves ${deployment.network} on http://${settings.host}:${String(settings.port)}`,
+    );
+  });
+  const stop = (): void => {
+    server.close(() => process.exit(0));
+    server.closeIdleConnections();
+    setTimeout(() => process.exit(0), SHUTDOWN_GRACE_MS).unref();
+  };
+  process.once("SIGTERM", stop);
+  process.once("SIGINT", stop);
+};
+
+if (process.argv.includes("--help")) console.log(SETTINGS_HELP);
+else
+  main().catch((cause: unknown) => {
+    console.error(cause instanceof Error ? cause.message : cause);
+    process.exitCode = 1;
+  });
