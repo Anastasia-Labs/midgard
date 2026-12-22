@@ -260,7 +260,6 @@ const scenarios = {
     files: ["demo/mg-challenger/src/index.ts"],
     runs: [
       "midgard-node-ci:*",
-      "midgard-watcher-ci:watcher",
       "repo-tools-ci:repo-tools",
       "agent-skills-ci:skills",
       ...publicImageChecks,
@@ -291,7 +290,6 @@ const scenarios = {
       "docs-site-ci:build",
       "latex-ci:generate_pdf",
       "midgard-node-ci:*",
-      "midgard-watcher-ci:watcher",
       "nix-ci:nix",
       "onchain-review-surface:review-surface",
       "repo-tools-ci:repo-tools",

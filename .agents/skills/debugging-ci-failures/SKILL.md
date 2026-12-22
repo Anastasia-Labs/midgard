@@ -55,9 +55,8 @@ files; such workflows are reported `UNDETERMINED` (exit 2), not passed.
 
 Why a run can be missing:
 
-- **Triggers.** `aiken-ci.yml`, `midgard-node-ci.yml` and
-  `midgard-watcher-ci.yml` trigger on push to `main` and on `pull_request`,
-  each behind a `paths:` filter (and on `workflow_dispatch`). A push to any
+- **Triggers.** `aiken-ci.yml` and `midgard-node-ci.yml` trigger on push to
+  `main` and on `pull_request`, each behind a `paths:` filter (and on `workflow_dispatch`). A push to any
   other branch runs nothing until a pull request exists.
 - **Merge conflicts.** GitHub creates no `pull_request` run while the pull
   request is conflicting.

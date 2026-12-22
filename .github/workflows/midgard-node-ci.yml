@@ -291,6 +291,10 @@ jobs:
         if: ${{ !cancelled() }}
         working-directory: demo/mg-node
         run: docker compose --env-file .env.example -f compose.yaml config --quiet
+      - name: Render the watcher compose stack from .env.example
+        if: ${{ !cancelled() }}
+        working-directory: demo/mg-challenger
+        run: docker compose --env-file .env.example -f compose.yaml config --quiet
 
   # Every cross-language golden channel, one step each. Each generator
   # regenerates its artifacts from the TypeScript twins in `--check` mode and
@@ -804,8 +808,8 @@ jobs:
       - name: Typecheck Midgard watcher
         run: pnpm --dir demo/mg-challenger run typecheck
 
-  # The watcher suite. Its compose stack and image are covered by
-  # midgard-watcher-ci.yml; its node reads go through the node transport,
+  # The watcher suite. The compose-render job covers its compose stack and
+  # public-images.yml its image; its node reads go through the node transport,
   # which the suite replaces with the transport's fake sidecar.
   # Every test file runs in its own fork and re-imports the SDK and validation
   # graph, so on a two-fork hosted runner wall time grows with the file count.

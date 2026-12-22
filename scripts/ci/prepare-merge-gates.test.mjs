@@ -55,7 +55,6 @@ test("proposal requires explicit literal branches and always leaves enforcement 
       "skills",
       "Aiken CI gate",
       "Node CI gate",
-      "watcher",
       "Public images gate",
     ],
   );
@@ -68,7 +67,6 @@ test("candidate patch applies and removes PR filters without changing jobs or pu
     [
       ".github/workflows/aiken-ci.yml",
       ".github/workflows/midgard-node-ci.yml",
-      ".github/workflows/midgard-watcher-ci.yml",
       ".github/workflows/public-images.yml",
     ],
   );

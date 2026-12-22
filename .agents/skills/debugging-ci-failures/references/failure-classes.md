@@ -10,7 +10,7 @@ Read-only, from the repository root of any clone:
 
 ```bash
 REPO=Anastasia-Labs/midgard
-for wf in aiken-ci.yml midgard-node-ci.yml midgard-watcher-ci.yml; do
+for wf in aiken-ci.yml midgard-node-ci.yml; do
   gh run list -R "$REPO" --workflow "$wf" --status failure --limit 60 \
     --json databaseId --jq '.[].databaseId' > "ids-$wf.txt"
 done

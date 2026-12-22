@@ -123,45 +123,42 @@ jobs:
           retention-days: 1
 
   # The only job with a write token. It checks out and builds nothing: it
-  # pushes the images the job above checked.
+  # pushes the image the job above checked. One job for each image, so a
+  # package that refuses the push does not hold back the others.
   publish:
-    name: Publish to GHCR
+    name: Publish to GHCR (${{ matrix.service }})
     # workflow-lint: allow gate-coverage — the gate decides pull requests, which publish nothing
     if: ${{ github.event_name == 'push' }}
     needs: [images]
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        service: [mg-node, mg-challenger, mg-sequencer, da-committee-node]
     permissions:
       packages: write
+    env:
+      SERVICE: ${{ matrix.service }}
     steps:
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
-          pattern: public-image-*
-          merge-multiple: true
-          path: images
-      - name: Push each image by commit and report its digest
+          name: public-image-${{ matrix.service }}
+      - name: Push the image by commit and report its digest
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin <<<"$GITHUB_TOKEN"
-          {
-            echo "### Published preprod-public images for \`$GITHUB_SHA\`"
-            echo "| Service | Image |"
-            echo "| --- | --- |"
-          } >> "$GITHUB_STEP_SUMMARY"
-          for archive in images/*.tar.gz; do
-            service="$(basename "$archive" .tar.gz)"
-            repository="ghcr.io/${GITHUB_REPOSITORY,,}/$service"
-            # A commit tag never moves: a rerun reports the first digest.
-            if ! docker buildx imagetools inspect "$repository:$GITHUB_SHA" >/dev/null 2>&1; then
-              docker load --input "$archive"
-              docker tag "$service:public" "$repository:$GITHUB_SHA"
-              docker push "$repository:$GITHUB_SHA"
-            fi
-            digest="$(docker buildx imagetools inspect "$repository:$GITHUB_SHA" --format '{{.Manifest.Digest}}')"
-            echo "| $service | \`$repository@$digest\` |" >> "$GITHUB_STEP_SUMMARY"
-          done
+          repository="ghcr.io/${GITHUB_REPOSITORY,,}/$SERVICE"
+          # A commit tag never moves: a rerun reports the first digest.
+          if ! docker buildx imagetools inspect "$repository:$GITHUB_SHA" >/dev/null 2>&1; then
+            docker load --input "$SERVICE.tar.gz"
+            docker tag "$SERVICE:public" "$repository:$GITHUB_SHA"
+            docker push "$repository:$GITHUB_SHA"
+          fi
+          digest="$(docker buildx imagetools inspect "$repository:$GITHUB_SHA" --format '{{.Manifest.Digest}}')"
+          echo "\`$repository@$digest\`" >> "$GITHUB_STEP_SUMMARY"
 
   gate:
     name: Public images gate
