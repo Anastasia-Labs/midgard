@@ -1,8 +1,9 @@
 import { readFileSync } from "node:fs";
-import { dirname, isAbsolute, resolve } from "node:path";
+import { dirname, resolve } from "node:path";
 
 import type { DeploymentManifestDa } from "@al-ft/midgard-core/deployment-manifest-identity";
 import type { EventProjectionConfig } from "@al-ft/midgard-l1-follower/events";
+import { nodeConfigProtocolSettings } from "@al-ft/midgard-l1-follower/native-reward-account";
 import type { ReplicaPublicDaPeer } from "@al-ft/midgard-replica";
 import type {
   WatcherObservationAuthority,
@@ -196,24 +197,15 @@ export const parseDaPeerSpec = (spec: string): ReplicaPublicDaPeer => {
 export const readNetworkMagicFromNodeConfig = (
   nodeConfigPath: string,
 ): number => {
-  const config = JSON.parse(readFileSync(nodeConfigPath, "utf8")) as {
-    ShelleyGenesisFile?: unknown;
-    networkMagic?: unknown;
-  };
-  if (
-    typeof config.networkMagic === "number" &&
-    Number.isSafeInteger(config.networkMagic)
-  ) {
-    return config.networkMagic;
-  }
-  if (typeof config.ShelleyGenesisFile !== "string") {
+  const { ShelleyGenesisFile } = nodeConfigProtocolSettings(
+    JSON.parse(readFileSync(nodeConfigPath, "utf8")),
+  );
+  if (typeof ShelleyGenesisFile !== "string") {
     throw new Error(
       `${nodeConfigPath} must declare ShelleyGenesisFile (or pass --network-magic)`,
     );
   }
-  const shelleyPath = isAbsolute(config.ShelleyGenesisFile)
-    ? config.ShelleyGenesisFile
-    : resolve(dirname(nodeConfigPath), config.ShelleyGenesisFile);
+  const shelleyPath = resolve(dirname(nodeConfigPath), ShelleyGenesisFile);
   const shelley = JSON.parse(readFileSync(shelleyPath, "utf8")) as {
     networkMagic?: unknown;
   };

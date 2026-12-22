@@ -4,8 +4,8 @@
     "inputs": {
       "node": "24.22.3",
       "pnpm": "pnpm@11.18.0+sha512.33d83c77da82f49fba836925c6f1b841181ec3132b670639bd012f7075f5c7cf634c5f870147c19aae7478fac01df09d8892e880454896edd23ee9b33757563c",
-      "demo/flake.lock": "069c2fa2da9b860c58357a4f9440fa7e05de748b22b9d0a0a82ca1aa23302467",
-      "demo/flake.nix": "c97d1d8905be4d3f1043420bee0adae9d83e127b8069e1491df0f2dee2bbfe3b",
+      "demo/flake.lock": "9928ba1a325c65d4e4720a7fdc33254452b51b21b3dbdc8036f0307c5030f616",
+      "demo/flake.nix": "10a92a8f3e9d96a6c9c22f376ec213442c73420116b8f43f82332ec91c8da62e",
       "demo/nix/pnpm-store-side-effect-times.mjs": "3c1c5475c08dd171ae529b521de09ef40a4c02691bed1f1fcbc511b93a574c60",
       "demo/nix/workspace.nix": "263b79e3c627c61fb4828cf7fbc49a3b3b74d9412989cdc4b21f543dea5afab3",
       "demo/patches/blake2b@2.1.4.patch": "60bf56e2de63ded86d3f87168a61edeabc0fed189a9d3d020a4f334fd2bf2686",
@@ -15,14 +15,14 @@
     }
   },
   "go-modules": {
-    "hash": "sha256-4oS0CTBXH4mtRil2hRY3LLZw7oqHXhDYdfWO78DA+cc=",
+    "hash": "sha256-wQzV62832ZX98F2Y2+9jz9sPZisoU7zE32EHNYOhU5g=",
     "inputs": {
-      "go": "1.26.5",
-      "go imports": "253ab7e3b6e716bef4ec26fedb2f2243fbbc2e61108b23a72f7ce7d107611f6e",
-      "demo/flake.lock": "069c2fa2da9b860c58357a4f9440fa7e05de748b22b9d0a0a82ca1aa23302467",
-      "demo/flake.nix": "c97d1d8905be4d3f1043420bee0adae9d83e127b8069e1491df0f2dee2bbfe3b",
-      "demo/l1-node-transport/native/go.mod": "98a34d63adddfb4c10af77dc9d2cc7c048aa93ce233e32e6364cf438bc6f8662",
-      "demo/l1-node-transport/native/go.sum": "65473b8877f8db59650029fb16fd52d1b15a682227ea41525d4311d0dc9e8b99"
+      "go": "1.26.10",
+      "go imports": "3507773fca82bcc7ce911e4501a9064125e8f11c690673417dbf73b10350f15f",
+      "demo/flake.lock": "9928ba1a325c65d4e4720a7fdc33254452b51b21b3dbdc8036f0307c5030f616",
+      "demo/flake.nix": "10a92a8f3e9d96a6c9c22f376ec213442c73420116b8f43f82332ec91c8da62e",
+      "demo/l1-node-transport/native/go.mod": "689796ccbeb476b8037f46b2fe3714d7d66be796802745a7b9ba28bef601a997",
+      "demo/l1-node-transport/native/go.sum": "c0de7e8d90143cab3fda39c72dcaa10071763d89b2a23044fbcd12df223fbb96"
     }
   }
 }

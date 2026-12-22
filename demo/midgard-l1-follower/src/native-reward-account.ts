@@ -98,6 +98,24 @@ const readIdentityFile = async (
 };
 
 /**
+ * The protocol settings of a parsed node configuration: its `*GenesisFile`,
+ * `*GenesisHash` and network-magic keys. cardano-node 11.2 ships them under
+ * `Configuration.Protocol` of a versioned envelope; a flat configuration,
+ * which it still runs, holds them at the top level.
+ */
+export const nodeConfigProtocolSettings = (
+  nodeConfig: unknown,
+): Readonly<Record<string, unknown>> => {
+  const config = record(nodeConfig, "Node config");
+  return config.Configuration === undefined
+    ? config
+    : record(
+        record(config.Configuration, "Node config Configuration").Protocol,
+        "Node config Configuration.Protocol",
+      );
+};
+
+/**
  * The network magic and genesis identity of the node configuration at
  * `nodeConfigPath`, read from that file and the Shelley genesis it declares
  * and checked against `network`. Static files only: the node's socket need
@@ -125,7 +143,8 @@ export const readNativeLedgerGenesis = async (input: {
     ),
     "Node config",
   );
-  const declaredGenesis = nodeConfig.ShelleyGenesisFile;
+  const declaredGenesis =
+    nodeConfigProtocolSettings(nodeConfig).ShelleyGenesisFile;
   if (typeof declaredGenesis !== "string" || declaredGenesis.length === 0)
     throw new Error("Node config does not declare ShelleyGenesisFile");
   const genesisPath = normalize(

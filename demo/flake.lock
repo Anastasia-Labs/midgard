@@ -43,17 +43,17 @@
     },
     "goToolchain": {
       "locked": {
-        "lastModified": 1783488680,
-        "narHash": "sha256-1edEqHzT3zD/PKQ5X9k8Yx7evL+ryMMhtfky5CDk22M=",
+        "lastModified": 1797892221,
+        "narHash": "sha256-prwHy0C0QfNuCFloU3kYw4FWSNToAoMHHJ2wrAoMJSw=",
         "owner": "NixOS",
         "repo": "nixpkgs",
-        "rev": "2f108b9d935fcdfa7aed10e4055dc36765379d8a",
+        "rev": "d2459b10f99a84d4807eb2be29a0bb2ff2330323",
         "type": "github"
       },
       "original": {
         "owner": "NixOS",
         "repo": "nixpkgs",
-        "rev": "2f108b9d935fcdfa7aed10e4055dc36765379d8a",
+        "rev": "d2459b10f99a84d4807eb2be29a0bb2ff2330323",
         "type": "github"
       }
     },

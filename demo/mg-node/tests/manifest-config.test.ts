@@ -75,7 +75,11 @@ describe("buildMgNodeConfigFromManifest", () => {
     writeFileSync(shelleyPath, JSON.stringify({ networkMagic: 42 }));
     writeFileSync(
       nodeConfigPath,
-      JSON.stringify({ ShelleyGenesisFile: "shelley-genesis.json" }),
+      JSON.stringify({
+        Configuration: {
+          Protocol: { ShelleyGenesisFile: "shelley-genesis.json" },
+        },
+      }),
     );
     writeFileSync(
       daManifestPath,

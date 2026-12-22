@@ -106,7 +106,6 @@ func main() {
 			reply["connections"] = node.Connections.Load()
 			reply["mempool"] = len(node.Mempool())
 			reply["acquired"] = node.Acquired()
-			reply["hasTxEras"] = node.HasTxEras()
 		case "sampleTx":
 			tx, id, err := mocknode.SampleTx()
 			if err != nil {

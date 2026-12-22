@@ -152,7 +152,6 @@ type Node struct {
 	answers  map[uint64][]byte
 	mismatch bool
 	acquired []string
-	hasTxEra []uint64
 	first    FirstReply
 	slow     time.Duration
 	slowQ    time.Duration
@@ -330,19 +329,6 @@ func (n *Node) Acquired() []string {
 	return append([]string(nil), n.acquired...)
 }
 
-func (n *Node) recordHasTxEra(era uint64) {
-	n.mu.Lock()
-	n.hasTxEra = append(n.hasTxEra, era)
-	n.mu.Unlock()
-}
-
-// HasTxEras lists the era index of every MsgHasTx received.
-func (n *Node) HasTxEras() []uint64 {
-	n.mu.Lock()
-	defer n.mu.Unlock()
-	return append([]uint64{}, n.hasTxEra...)
-}
-
 // Mempool lists the raw transactions currently in the mempool.
 func (n *Node) Mempool() [][]byte {
 	n.mu.Lock()
@@ -484,7 +470,7 @@ func (n *Node) serve(socket net.Conn) {
 	done := make(chan struct{})
 	errorChan := make(chan error, 8)
 	conn, err := ouroboros.New(
-		ouroboros.WithConnection(&hfcConn{Conn: socket, eras: n.recordHasTxEra}),
+		ouroboros.WithConnection(socket),
 		ouroboros.WithServer(true),
 		ouroboros.WithNodeToNode(false),
 		ouroboros.WithNetworkMagic(n.magic),
