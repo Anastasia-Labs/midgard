@@ -17,6 +17,19 @@
       "midgard-source": "./src/index.ts",
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
+    },
+    "./withdrawal-request": {
+      "midgard-source": "./src/withdrawal-request.ts",
+      "types": "./dist/withdrawal-request.d.ts",
+      "import": "./dist/withdrawal-request.js"
+    },
+    "./test-support/l2-node": {
+      "midgard-source": "./tests/support/l2-node.ts",
+      "types": "./tests/support/l2-node.ts"
+    },
+    "./test-support/user-cli": {
+      "midgard-source": "./tests/support/user-cli.ts",
+      "types": "./tests/support/user-cli.ts"
     }
   },
   "publishConfig": {
@@ -26,6 +39,12 @@
         "import": {
           "types": "./dist/index.d.ts",
           "default": "./dist/index.js"
+        }
+      },
+      "./withdrawal-request": {
+        "import": {
+          "types": "./dist/withdrawal-request.d.ts",
+          "default": "./dist/withdrawal-request.js"
         }
       }
     }
@@ -74,6 +93,7 @@
             "tsup",
             "src/index.ts",
             "src/cli.ts",
+            "src/withdrawal-request.ts",
             "--format",
             "esm",
             "--dts",

@@ -32,22 +32,27 @@ export {
   type L1Access,
   type OpenL1ViewRequest,
   openProviderL1View,
+  requireKupoCoverage,
   resolveL1Access,
 } from "./l1-view.js";
+export { loadUserDeployment, type UserDeployment } from "./manifest.js";
 export {
   connectMidgardNode,
   type UserNode,
   type UserNodeUtxo,
 } from "./node.js";
+export { UserCliRefusal } from "./options.js";
 export {
   EXIT_CONFIRMED,
   EXIT_PENDING,
   EXIT_REFUSED,
   runUserCli,
 } from "./run.js";
+export { resolveSeedPhrase } from "./seed.js";
 export {
   formatSend,
   runSend,
   type SendOptions,
   type SendResult,
 } from "./send.js";
+export { readReferenceScript } from "./submission.js";
