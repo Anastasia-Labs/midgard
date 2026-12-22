@@ -107,13 +107,12 @@ lists their digests in the run's summary. Pin the digest, not the tag. A push
 that touches no image input publishes nothing, so take the digest from the last
 run that did.
 
-Two settings of each GHCR package belong to an organization owner:
+The first push of a new package can fail with `denied` after its layers upload,
+although it creates the package. Rerun the failed job.
 
-- **Write access.** A package that existed before this workflow refuses its push
-  (`denied`) until the package's settings give this repository's Actions the
-  Write role.
-- **Visibility.** GHCR creates a package as private, and nobody outside the
-  organization can pull it until an owner makes it public.
+One manual step remains, once for each image: GHCR creates a package as private.
+An organization owner opens the package's settings on GitHub and changes its
+visibility to public. Until then nobody outside the organization can pull it.
 
 ### Release candidates
 
