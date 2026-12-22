@@ -438,11 +438,12 @@ export async function publicNodeServices(
       ...(input.producer === undefined ? {} : { producer: input.producer }),
     });
   const site = config.attachedTo === undefined ? inputs.site : null;
-  const siteSocketMount = `${join(input.servicesDirectory, "site-socket")}:${CONTAINER.siteSocketDirectory}`;
-  if (site !== null) {
-    await privateDirectory(join(input.servicesDirectory, "site-socket"));
+  const siteSocketMount =
+    site === null
+      ? undefined
+      : `${await privateDirectory(join(input.servicesDirectory, "site-socket"))}:${CONTAINER.siteSocketDirectory}`;
+  if (site !== null && siteSocketMount !== undefined)
     services[SITE] = await publicSite(processes, site, siteSocketMount);
-  }
   services["public-ingress"] = await publicIngress(processes, {
     servicesDirectory: input.servicesDirectory,
     upstreams: {
@@ -452,12 +453,17 @@ export async function publicNodeServices(
         : { readSocketPath: CONTAINER.readSocket }),
       ...(site === null
         ? {}
-        : { site: { origin: site.origin, socketPath: CONTAINER.siteSocket } }),
+        : {
+            site: {
+              hostname: new URL(site.origin).hostname,
+              socketPath: CONTAINER.siteSocket,
+            },
+          }),
     },
     socketMounts: [
       socketMount,
       ...(readSocketMount === undefined ? [] : [readSocketMount]),
-      ...(site === null ? [] : [siteSocketMount]),
+      ...(siteSocketMount === undefined ? [] : [siteSocketMount]),
     ],
   });
   const monitoring =

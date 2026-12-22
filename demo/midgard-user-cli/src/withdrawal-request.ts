@@ -112,14 +112,14 @@ export const requireMatchingNode = async (
     );
 };
 
-/** First contact: the node's view of the selected output, checked. */
+/** First contact: the selected output's value on L1, once the output is checked. */
 export const readSelectedOutput = async (
   node: UserNode,
   hubOraclePolicyId: string,
   outRef: OutRef,
   signerKeyHash: string,
   extraL1Policies: ReadonlyMap<string, string>,
-): Promise<{ readonly owner: string; readonly valueCbor: string }> => {
+): Promise<string> => {
   await requireMatchingNode(node, hubOraclePolicyId);
   const selected = await node.utxoByOutRef(outRef);
   if (selected === undefined)
@@ -143,10 +143,7 @@ export const readSelectedOutput = async (
       `Selected L2 UTxO holds unbridged L2-native policy ${mapped.unbridgedPolicies.join(", ")}, which cannot be withdrawn to L1. Transfer withdrawable ADA/bridged assets into a separate UTxO first (or pass --l1-policy <hex> if bridged from L1).`,
     );
   }
-  return {
-    owner,
-    valueCbor: Data.to(SDKUsers.assetsToValue(mapped.l1Assets), SDK.Value),
-  };
+  return Data.to(SDKUsers.assetsToValue(mapped.l1Assets), SDK.Value);
 };
 
 /** The body the output's owner signs: the whole output, to one L1 address. */

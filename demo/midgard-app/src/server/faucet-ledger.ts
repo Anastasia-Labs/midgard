@@ -1,5 +1,5 @@
 /**
- * The faucet's limits: one payment per account and per client in any 24 hours,
+ * The faucet's limits: one payment per address and per client in any 24 hours,
  * and a total for everyone. Every payment is on disk before the money moves,
  * so a restart cannot reopen a limit.
  */
@@ -7,7 +7,6 @@ import { readFile } from "node:fs/promises";
 
 import { writeTextFileAtomic } from "@al-ft/midgard-core/atomic-write";
 import { httpAddressBytes } from "@al-ft/midgard-core/http-address";
-import { getAddressDetails } from "@lucid-evolution/lucid";
 
 import { Refusal } from "./refusal.js";
 
@@ -15,7 +14,7 @@ const WINDOW_MS = 24 * 60 * 60_000;
 
 type Payment = {
   readonly at: number;
-  readonly account: string;
+  readonly address: string;
   readonly client: string;
   readonly lovelace: string;
 };
@@ -30,12 +29,6 @@ export type FaucetLedger = {
     address: string,
     clientIp: string,
   ) => Promise<FaucetReservation>;
-};
-
-/** One wallet has many addresses, but they share a stake key. */
-const accountOf = (address: string): string => {
-  const { stakeCredential, paymentCredential } = getAddressDetails(address);
-  return (stakeCredential ?? paymentCredential)!.hash;
 };
 
 /** A home network holds a whole IPv6 /64, so that is one client. */
@@ -88,10 +81,9 @@ export const openFaucetLedger = async ({
     reserve: async (address, clientIp) => {
       const at = now();
       const recent = payments.filter((payment) => payment.at > at - WINDOW_MS);
-      const account = accountOf(address);
       const client = clientOf(clientIp);
       refuseUntilFree(
-        recent.filter((payment) => payment.account === account),
+        recent.filter((payment) => payment.address === address),
         "This wallet already received test ADA today.",
       );
       refuseUntilFree(
@@ -109,7 +101,7 @@ export const openFaucetLedger = async ({
         );
       const payment = {
         at,
-        account,
+        address,
         client,
         lovelace: dripLovelace.toString(),
       };

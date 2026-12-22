@@ -21,6 +21,30 @@ export const CONTAINER = {
 /** The public node's container user: the host user, which owns its private files. */
 export const hostUser = () => `${process.getuid!()}:${process.getgid!()}`;
 
+/** Every public container but the node, which needs a writable root. */
+export const HARDENED = {
+  pull_policy: "missing",
+  user: hostUser(),
+  read_only: true,
+  cap_drop: ["ALL"],
+  security_opt: ["no-new-privileges:true"],
+  restart: "unless-stopped",
+};
+
+/** Healthy while the Node service on this Unix socket answers `/healthz`. */
+export const socketHealthcheck = (socketPath: string) => ({
+  test: [
+    "CMD",
+    "node",
+    "-e",
+    `require('node:http').get({socketPath:'${socketPath}',path:'/healthz'},(r)=>process.exit(r.statusCode===200?0:1)).on('error',()=>process.exit(1))`,
+  ],
+  interval: "10s",
+  timeout: "3s",
+  retries: 12,
+  start_period: "30s",
+});
+
 /** A private directory of the host user, which the public containers run as. */
 export async function privateDirectory(path: string) {
   await mkdir(path, { recursive: true, mode: 0o700 });

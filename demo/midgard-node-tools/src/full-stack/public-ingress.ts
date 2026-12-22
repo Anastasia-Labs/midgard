@@ -7,19 +7,23 @@ import { CLIENT_ACTIVE_MAX } from "mg-sequencer/commands/listen-http-rate-limit"
 
 import { publicOriginHost } from "./node-tls.js";
 import type { StackProcesses } from "./process.js";
-import { CONTAINER, hostUser } from "./public-containers.js";
+import { CONTAINER, HARDENED } from "./public-containers.js";
 
-/** The sockets the ingress forwards to: L2 reads and the website only when set. */
+/** What the ingress forwards to: L2 reads and the website only when set. */
 type Upstreams = {
   socketPath: string;
   readSocketPath?: string;
-  site?: { origin: string; socketPath: string };
+  site?: { hostname: string; socketPath: string };
 };
 
 type PublicIngressModule = {
   renderPublicIngress: (
     env: Record<string, string | undefined>,
-    options: Upstreams & { submitBodyBytes: number; clientActiveMax: number },
+    options: Upstreams & {
+      hostname: string;
+      submitBodyBytes: number;
+      clientActiveMax: number;
+    },
   ) => string;
 };
 
@@ -47,6 +51,7 @@ export async function publicIngress(
     configPath,
     renderPublicIngress(env, {
       ...input.upstreams,
+      hostname: publicOriginHost(env),
       submitBodyBytes: SUBMIT_HTTP_BODY_MAX_BYTES,
       clientActiveMax: CLIENT_ACTIVE_MAX,
     }),
@@ -59,11 +64,7 @@ export async function publicIngress(
       : "127.0.0.1:";
   return {
     image: env.MIDGARD_PUBLIC_INGRESS_IMAGE!,
-    pull_policy: "missing",
-    user: hostUser(),
-    read_only: true,
-    cap_drop: ["ALL"],
-    security_opt: ["no-new-privileges:true"],
+    ...HARDENED,
     entrypoint: [],
     command: ["nginx", "-g", "daemon off;"],
     ports: [
@@ -85,6 +86,5 @@ export async function publicIngress(
     // Up before the node is ready, answering 503 with Retry-After until the
     // node's socket serves, so readiness polls through it see the node start.
     depends_on: { "midgard-node": { condition: "service_started" } },
-    restart: "unless-stopped",
   };
 }

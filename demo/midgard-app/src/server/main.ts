@@ -134,7 +134,7 @@ const main = async (): Promise<void> => {
     ),
     nodeUrl: settings.nodeUrl,
     behindIngress: "socket" in settings.listen,
-    bridge: createBridge({ deployment, openView: () => openView() }),
+    bridge: await createBridge({ deployment, openView: () => openView() }),
     faucet: await openFaucet(),
     status,
   });

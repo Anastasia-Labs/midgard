@@ -33,7 +33,6 @@ import { registerPublicIngressTuningTests } from "./public-ingress.tuning-cases.
 registerPublicIngressTuningTests();
 
 const HOST = "api.example.org";
-const ENV = { MIDGARD_PUBLIC_API_ORIGIN: `https://${HOST}` };
 const BODY_BYTES = 295_048;
 // The ingress caps each address at the cap it is given; the stack passes the
 // node's CLIENT_ACTIVE_MAX. A cap other than the node's 4 shows nginx takes
@@ -156,13 +155,17 @@ describe("public ingress served by nginx", { skip }, () => {
     ca = readFileSync(join(directory, "cert.pem"));
     // The rendered configuration, moved into this sandbox: its files, port
     // and logs. Everything that decides how requests are served is kept.
-    const config = renderPublicIngress(ENV, {
-      socketPath,
-      readSocketPath,
-      site: { origin: `https://${SITE_HOST}`, socketPath: siteSocketPath },
-      submitBodyBytes: BODY_BYTES,
-      clientActiveMax: CLIENT_ACTIVE,
-    })
+    const config = renderPublicIngress(
+      {},
+      {
+        hostname: HOST,
+        socketPath,
+        readSocketPath,
+        site: { hostname: SITE_HOST, socketPath: siteSocketPath },
+        submitBodyBytes: BODY_BYTES,
+        clientActiveMax: CLIENT_ACTIVE,
+      },
+    )
       .replace("/run/public/tls-cert.pem", join(directory, "cert.pem"))
       .replace("/run/secrets/tls-key.pem", join(directory, "key.pem"))
       .replace("/tmp/nginx.pid", join(directory, "nginx.pid"))

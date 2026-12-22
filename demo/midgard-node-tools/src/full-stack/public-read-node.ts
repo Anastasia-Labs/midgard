@@ -7,7 +7,12 @@ import { celestiaContainerOverlay, isCelestiaStack } from "./celestia.js";
 import { mountedFilesLabels } from "./compose-yaml.js";
 import { nativeLedgerPaths } from "./native-ledger.js";
 import type { StackProcesses } from "./process.js";
-import { CONTAINER, hostUser, privateDirectory } from "./public-containers.js";
+import {
+  CONTAINER,
+  HARDENED,
+  privateDirectory,
+  socketHealthcheck,
+} from "./public-containers.js";
 import {
   monitoringPorts,
   READ_NODE_METRICS_PORT,
@@ -44,11 +49,7 @@ export async function publicReadNode(
     : { peerId: undefined };
   return {
     image: env.MIDGARD_PUBLIC_READ_IMAGE!,
-    pull_policy: "missing",
-    user: hostUser(),
-    read_only: true,
-    cap_drop: ["ALL"],
-    security_opt: ["no-new-privileges:true"],
+    ...HARDENED,
     command: [
       ...[
         "--manifest",
@@ -92,22 +93,10 @@ export async function publicReadNode(
       input.socketMount,
     ],
     tmpfs: ["/tmp:rw,noexec,nosuid,size=64m"],
-    healthcheck: {
-      test: [
-        "CMD",
-        "node",
-        "-e",
-        `require('node:http').get({socketPath:'${CONTAINER.readSocket}',path:'/healthz'},(r)=>process.exit(r.statusCode===200?0:1)).on('error',()=>process.exit(1))`,
-      ],
-      interval: "10s",
-      timeout: "3s",
-      retries: 12,
-      start_period: "30s",
-    },
+    healthcheck: socketHealthcheck(CONTAINER.readSocket),
     ports: [
       `127.0.0.1:${monitoringPorts(env).readNode}:${READ_NODE_METRICS_PORT}`,
     ],
     networks: { midgard_net: {} },
-    restart: "unless-stopped",
   };
 }

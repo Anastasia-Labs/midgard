@@ -1,6 +1,6 @@
 import { isIP } from "node:net";
 
-/**
+/*
  * The TLS ingress in front of a preprod-public node. The full-stack command
  * (`e2e-stack`) renders it into its run directory and runs it beside the
  * node. TLS ends here; nginx forwards plain HTTP to the node's Unix socket
@@ -9,31 +9,7 @@ import { isIP } from "node:net";
  * separate read node (`mg-node`) on a second socket, and the website
  * (`midgard-app`), when there is one, has a hostname and a socket of its own.
  */
-export const publicApiHostname = (env) =>
-  originHostname(env.MIDGARD_PUBLIC_API_ORIGIN);
 
-const originHostname = (value) => {
-  let origin;
-  try {
-    origin = new URL(value);
-  } catch {
-    throw new Error("E_PUBLIC_INGRESS_ORIGIN");
-  }
-  if (
-    origin.protocol !== "https:" ||
-    origin.port !== "" ||
-    origin.username !== "" ||
-    origin.password !== "" ||
-    origin.pathname !== "/" ||
-    origin.search !== "" ||
-    origin.hash !== "" ||
-    !/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/u.test(
-      origin.hostname,
-    )
-  )
-    throw new Error("E_PUBLIC_INGRESS_ORIGIN");
-  return origin.hostname;
-};
 const UNIX_SOCKET_PATH = /^\/[A-Za-z0-9._/-]{1,99}$/u;
 
 export const DEFAULT_SUBMIT_BATCH_BODY_BYTES = 2 * 1024 * 1024;
@@ -232,6 +208,7 @@ const parseAccessLogConfig = (modeOption, sampleOption, envMode, envSample) => {
 export const renderPublicIngress = (
   env,
   {
+    hostname,
     socketPath,
     readSocketPath,
     site,
@@ -245,10 +222,6 @@ export const renderPublicIngress = (
     submitAccessLogSamplePercent,
   },
 ) => {
-  const hostname = publicApiHostname(env);
-  const siteHostname =
-    site === undefined ? undefined : originHostname(site.origin);
-  if (siteHostname === hostname) throw new Error("E_PUBLIC_INGRESS_ORIGIN");
   for (const path of [
     socketPath,
     ...(readSocketPath === undefined ? [] : [readSocketPath]),
@@ -356,8 +329,8 @@ export const renderPublicIngress = (
   server {
     listen 8443 ssl;
     http2 on;
-    server_name ${siteHostname};
-    client_max_body_size ${SITE_BODY_BYTES.toString()};
+    server_name ${site.hostname};
+    client_max_body_size 1k;
     limit_conn site_connections 64;
     limit_conn_status 503;
     limit_req_status 429;
@@ -366,12 +339,14 @@ export const renderPublicIngress = (
     error_page 413 = @site_too_large;
     add_header Strict-Transport-Security "max-age=31536000" always;
     proxy_http_version 1.1;
-    proxy_set_header Host ${siteHostname};
+    proxy_set_header Host ${site.hostname};
     proxy_set_header Connection "";
     proxy_set_header X-Midgard-Client-IP $forwarded_client_ip;
     proxy_connect_timeout 3s;
     proxy_read_timeout 60s;
-    location ~ ^/api/(deposit|withdrawal|submit|faucet)$ { limit_req zone=site_action_ip burst=10 nodelay; proxy_pass http://midgard_site; }
+    # Nothing of the site's goes to /tmp, which holds the API's large bodies.
+    proxy_max_temp_file_size 0;
+    location ~ ^/api/(deposit|withdrawal|submit|faucet)$ { client_max_body_size ${SITE_BODY_BYTES.toString()}; client_body_buffer_size ${SITE_BODY_BYTES.toString()}; limit_req zone=site_action_ip burst=10 nodelay; proxy_pass http://midgard_site; }
     location /api/ { limit_req zone=site_ip burst=120 nodelay; proxy_pass http://midgard_site; }
     location / { limit_req zone=site_ip burst=120 nodelay; error_page 429 503 = @site_busy; error_page 502 504 = @site_unavailable_page; error_page 413 = @site_too_large; proxy_pass http://midgard_site; }
     location @site_busy { default_type application/json; add_header Retry-After 2 always; return 429 '${JSON.stringify({ error: "Too many requests at once. Please try again in a moment.", retryAfterMs: 2_000 })}'; }

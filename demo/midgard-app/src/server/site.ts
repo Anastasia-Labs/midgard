@@ -1,8 +1,8 @@
-/** The built page, held in memory with its compressed forms. */
+/** The built page, held in memory plain and compressed. */
 import { readdir, readFile } from "node:fs/promises";
 import { extname, join, sep } from "node:path";
 import { promisify } from "node:util";
-import { brotliCompress, constants, gzip } from "node:zlib";
+import { brotliCompress, constants } from "node:zlib";
 
 import { type AppConfig, CONFIG_ELEMENT_ID } from "../shared/api.js";
 
@@ -11,21 +11,18 @@ const CONTENT_TYPES: Readonly<Record<string, string>> = {
   ".html": "text/html; charset=utf-8",
   ".js": "text/javascript; charset=utf-8",
   ".png": "image/png",
-  ".svg": "image/svg+xml",
-  ".txt": "text/plain; charset=utf-8",
   ".wasm": "application/wasm",
   ".webp": "image/webp",
   ".woff2": "font/woff2",
 };
-const COMPRESSED = new Set([".css", ".html", ".js", ".svg", ".txt", ".wasm"]);
+const COMPRESSED = new Set([".css", ".html", ".js", ".wasm"]);
 
 export type SiteFile = {
   readonly contentType: string;
   /** Files Vite names by their content never change. */
   readonly immutable: boolean;
   readonly plain: Buffer;
-  readonly br?: Buffer;
-  readonly gzip?: Buffer;
+  readonly brotli?: Buffer;
 };
 
 export type Site = {
@@ -42,13 +39,10 @@ const siteFile = async (urlPath: string, plain: Buffer): Promise<SiteFile> => {
     plain,
   };
   if (!COMPRESSED.has(extension)) return file;
-  const [br, gz] = await Promise.all([
-    promisify(brotliCompress)(plain, {
-      params: { [constants.BROTLI_PARAM_QUALITY]: 9 },
-    }),
-    promisify(gzip)(plain, { level: 9 }),
-  ]);
-  return { ...file, br, gzip: gz };
+  const brotli = await promisify(brotliCompress)(plain, {
+    params: { [constants.BROTLI_PARAM_QUALITY]: 9 },
+  });
+  return { ...file, brotli };
 };
 
 /** `<` cannot end the script element early once it is written as an escape. */

@@ -25,8 +25,7 @@ import {
   CML,
   coreToUtxo,
   Data,
-  getAddressDetails,
-  OgmiosJsonRpcError,
+  type LucidEvolution,
   type UTxO,
 } from "@lucid-evolution/lucid";
 import { Effect, Either } from "effect";
@@ -39,6 +38,7 @@ import {
   type WithdrawalRequest,
 } from "../shared/api.js";
 import { Refusal } from "./refusal.js";
+import { sendToCardano } from "./send-to-cardano.js";
 
 /** Built transactions held for their signature; each expires in minutes. */
 const MAX_PENDING = 2_000;
@@ -51,7 +51,8 @@ const SIGNING_WINDOW_MS = 240_000;
 /** A built transaction waiting for its wallet's signature. */
 type Pending = {
   readonly cbor: string;
-  readonly changeAddress: string;
+  /** Has the wallet it was built for selected, which adding a signature needs. */
+  readonly lucid: LucidEvolution;
   readonly expiresAt: number;
 };
 
@@ -65,15 +66,6 @@ export type Bridge = {
 
 const invalid = (message: string): never => {
   throw new Refusal(400, message);
-};
-
-const testnetAddress = (address: string, what: string): string => {
-  try {
-    if (getAddressDetails(address).networkId === 0) return address;
-  } catch {
-    // Not an address at all: the same answer.
-  }
-  return invalid(`${what} is not a test network address.`);
 };
 
 const readCoins = (coins: WalletCoins): readonly UTxO[] => {
@@ -108,7 +100,7 @@ const isSignedByOwner = ({ bodyCbor, signature }: WithdrawalRequest) => {
 
 const LOCAL_FAILURES: readonly (readonly [RegExp, string])[] = [
   [
-    /EXCESSIVE_COLLATERAL|collateral/iu,
+    /collateral/iu,
     "This wallet needs one coin with at least 5 ADA and no tokens to cover Cardano's deposit for the transaction.",
   ],
   [
@@ -144,7 +136,7 @@ const buildRefusal = (causes: readonly unknown[]): Refusal => {
   );
 };
 
-export const createBridge = ({
+export const createBridge = async ({
   deployment,
   openView,
   now = Date.now,
@@ -153,8 +145,18 @@ export const createBridge = ({
   /** A fresh view of Cardano: each build selects its own user's wallet. */
   readonly openView: () => Promise<UserL1View>;
   readonly now?: () => number;
-}): Bridge => {
+}): Promise<Bridge> => {
   const pending = new Map<string, Pending>();
+  const scripts = deployment.referenceScripts;
+  const startupView = await openView();
+  const [depositMinting, withdrawalMinting] = await Promise.all([
+    readReferenceScript(startupView, scripts.depositMinting, "deposit minting"),
+    readReferenceScript(
+      startupView,
+      scripts.withdrawalMinting,
+      "withdrawal minting",
+    ),
+  ]);
 
   const remember = (txHash: string, built: Pending): void => {
     for (const [hash, entry] of pending)
@@ -164,7 +166,7 @@ export const createBridge = ({
   };
 
   type Builder<Metadata> = (
-    view: UserL1View,
+    lucid: LucidEvolution,
     walletInputs: readonly UTxO[],
     validity: { readonly validFrom: number; readonly validTo: number },
   ) => Effect.Effect<
@@ -191,24 +193,16 @@ export const createBridge = ({
       readonly heldLovelace: bigint;
     },
   ): Promise<BuiltTransaction> => {
-    const changeAddress = testnetAddress(
-      coins.changeAddress,
-      "The wallet's address",
-    );
     const walletInputs = readCoins(coins);
-    const view = await openView();
-    view.lucid.selectWallet.fromAddress(changeAddress, [...walletInputs]);
+    const { lucid } = await openView();
+    lucid.selectWallet.fromAddress(coins.changeAddress, [...walletInputs]);
     for (let attempt = 0; ; attempt += 1) {
       const validFrom = now() - LOWER_BOUND_BACKOFF_MS;
       const result = await Effect.runPromise(
         Effect.either(
-          builder(view, walletInputs, {
+          builder(lucid, walletInputs, {
             validFrom,
-            validTo: resolveUserEventValidTo(
-              view.lucid,
-              SIGNING_WINDOW_MS,
-              now,
-            ),
+            validTo: resolveUserEventValidTo(lucid, SIGNING_WINDOW_MS, now),
           }),
         ),
       );
@@ -219,7 +213,7 @@ export const createBridge = ({
         const txCbor = tx.toCBOR();
         remember(txHash, {
           cbor: txCbor,
-          changeAddress,
+          lucid,
           expiresAt: metadata.validTo,
         });
         return {
@@ -253,43 +247,28 @@ export const createBridge = ({
   };
 
   return {
-    buildDeposit: (request) => {
-      const l2Address = testnetAddress(
-        request.l2Address,
-        "The Midgard address",
-      );
-      const lovelace = BigInt(request.lovelace);
-      return build(
+    buildDeposit: (request) =>
+      build(
         request,
-        (view, walletInputs, validity) =>
-          Effect.gen(function* () {
-            const depositMinting = yield* Effect.tryPromise(() =>
-              readReferenceScript(
-                view,
-                deployment.referenceScripts.depositMinting,
-                "deposit minting",
-              ),
-            );
-            return yield* buildUnsignedDepositTxWithMetadataProgram(
-              view.lucid,
-              deployment.contracts,
-              {
-                l2Address,
-                l2Datum: null,
-                lovelace,
-                additionalAssets: {},
-                walletInputs,
-                validity,
-                referenceScripts: { depositMinting },
-              },
-            );
-          }),
+        (lucid, walletInputs, validity) =>
+          buildUnsignedDepositTxWithMetadataProgram(
+            lucid,
+            deployment.contracts,
+            {
+              l2Address: request.l2Address,
+              l2Datum: null,
+              lovelace: BigInt(request.lovelace),
+              additionalAssets: {},
+              walletInputs,
+              validity,
+              referenceScripts: { depositMinting },
+            },
+          ),
         ({ depositEventId, structuralLovelace }) => ({
           eventId: depositEventId,
           heldLovelace: structuralLovelace,
         }),
-      );
-    },
+      ),
 
     buildWithdrawal: (request) => {
       const { bodyCbor, signature } = request;
@@ -297,32 +276,24 @@ export const createBridge = ({
         return invalid("The withdrawal is not signed by its owner.");
       return build(
         request,
-        (view, walletInputs, validity) =>
-          Effect.gen(function* () {
-            const refundAddress = yield* addressDataFromBech32(
-              request.changeAddress,
-            );
-            const withdrawalMinting = yield* Effect.tryPromise(() =>
-              readReferenceScript(
-                view,
-                deployment.referenceScripts.withdrawalMinting,
-                "withdrawal minting",
+        (lucid, walletInputs, validity) =>
+          addressDataFromBech32(request.changeAddress).pipe(
+            Effect.flatMap((refundAddress) =>
+              buildUnsignedWithdrawalTxWithMetadataProgram(
+                lucid,
+                deployment.contracts,
+                {
+                  bodyCbor,
+                  signature: [...signature],
+                  refundAddress,
+                  refundDatumCbor: Data.to("NoDatum", CardanoDatum),
+                  walletInputs,
+                  validity,
+                  referenceScripts: { withdrawalMinting },
+                },
               ),
-            );
-            return yield* buildUnsignedWithdrawalTxWithMetadataProgram(
-              view.lucid,
-              deployment.contracts,
-              {
-                bodyCbor,
-                signature: [...signature],
-                refundAddress,
-                refundDatumCbor: Data.to("NoDatum", CardanoDatum),
-                walletInputs,
-                validity,
-                referenceScripts: { withdrawalMinting },
-              },
-            );
-          }),
+            ),
+          ),
         ({ withdrawalEventIdCbor, lockedLovelace }) => ({
           eventId: withdrawalEventIdCbor,
           heldLovelace: lockedLovelace,
@@ -337,12 +308,9 @@ export const createBridge = ({
           410,
           "This transaction waited too long for its signature. Nothing was sent; please start again.",
         );
-      const { lucid } = await openView();
-      // Lucid assembles a signed transaction only with a wallet selected.
-      lucid.selectWallet.fromAddress(built.changeAddress, []);
       let signed;
       try {
-        signed = await lucid
+        signed = await built.lucid
           .fromTx(built.cbor)
           .assemble([witnessSet])
           .complete();
@@ -350,20 +318,17 @@ export const createBridge = ({
         console.error(`could not read the signature for ${txHash}:`, cause);
         return invalid("The wallet's signature could not be read.");
       }
-      try {
-        await signed.submit();
-      } catch (cause) {
-        console.error(`could not submit ${txHash}:`, cause);
-        throw cause instanceof OgmiosJsonRpcError
-          ? new Refusal(
-              409,
-              "Cardano did not accept the transaction, so nothing left your wallet. Your wallet's coins may have just changed; please start again.",
-            )
-          : new Refusal(
-              502,
-              "Cardano could not be reached. Please try sending again.",
-            );
-      }
+      const sent = await sendToCardano(signed);
+      if (sent === "refused")
+        throw new Refusal(
+          409,
+          "Cardano did not accept the transaction, so nothing left your wallet. Your wallet's coins may have just changed; please start again.",
+        );
+      if (sent === "unknown")
+        throw new Refusal(
+          502,
+          "The transaction was sent, but Cardano has not confirmed receiving it. It may still arrive in a few minutes.",
+        );
       return txHash;
     },
   };

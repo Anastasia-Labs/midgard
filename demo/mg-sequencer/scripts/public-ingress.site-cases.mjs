@@ -56,11 +56,13 @@ export const registerPublicIngressSiteTests = ({ site, seen, send, count }) => {
     assert.equal(JSON.parse(refused.body).retryAfterMs, 2_000);
     assert.equal((await visit("/explorer")).status, 200);
 
-    const tooLarge = await visit("/api/other", {
-      method: "POST",
-      body: Buffer.alloc(600_000),
-    });
-    assert.equal(tooLarge.status, 413);
+    for (const [path, bytes] of [
+      ["/api/deposit", 600_000],
+      ["/api/other", 2_000],
+    ]) {
+      const body = Buffer.alloc(bytes);
+      assert.equal((await visit(path, { method: "POST", body })).status, 413);
+    }
 
     await site.stop();
     const down = await visit("/");

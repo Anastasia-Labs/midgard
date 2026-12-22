@@ -6,6 +6,7 @@ import {
   type ServerResponse,
 } from "node:http";
 
+import { getAddressDetails } from "@lucid-evolution/lucid";
 import { Either, Schema } from "effect";
 
 import { type AppStatus, MAX_WALLET_COINS } from "../shared/api.js";
@@ -16,7 +17,7 @@ import { Refusal } from "./refusal.js";
 import { type Site, type SiteFile } from "./site.js";
 
 const MAX_BODY_BYTES = 512 * 1024;
-/** Building a transaction takes a second or so of one core. */
+/** Building a transaction runs its scripts, which holds this process's thread. */
 const MAX_BUILDS_AT_ONCE = 4;
 
 const hex = (maxBytes: number) =>
@@ -24,8 +25,17 @@ const hex = (maxBytes: number) =>
     Schema.pattern(/^(?:[0-9a-f]{2})+$/iu),
     Schema.maxLength(maxBytes * 2),
   );
+/** A test network address that can hold a payment. */
 const Address = Schema.String.pipe(
-  Schema.pattern(/^addr_test1[0-9a-z]{20,150}$/u),
+  Schema.maxLength(200),
+  Schema.filter((text) => {
+    try {
+      const { networkId, paymentCredential } = getAddressDetails(text);
+      return networkId === 0 && paymentCredential !== undefined;
+    } catch {
+      return false;
+    }
+  }),
 );
 const walletCoins = {
   changeAddress: Address,
@@ -101,7 +111,6 @@ export const createAppServer = ({
       // Wallet extensions describe their own icon as a data URI.
       "img-src 'self' data:",
       `connect-src 'self' ${new URL(nodeUrl).origin}`,
-      "manifest-src 'self'",
       "base-uri 'none'",
       "form-action 'none'",
       "frame-ancestors 'none'",
@@ -131,11 +140,11 @@ export const createAppServer = ({
     response: ServerResponse,
     file: SiteFile,
   ): void => {
-    const accepted = String(request.headers["accept-encoding"] ?? "");
-    const encoding = (["br", "gzip"] as const).find(
-      (name) => file[name] !== undefined && accepted.includes(name),
-    );
-    const body = encoding === undefined ? file.plain : file[encoding]!;
+    const { brotli } = file;
+    const compressed =
+      brotli !== undefined &&
+      String(request.headers["accept-encoding"] ?? "").includes("br");
+    const body = compressed ? brotli : file.plain;
     response.writeHead(200, {
       ...securityHeaders,
       "Cache-Control": file.immutable
@@ -144,9 +153,9 @@ export const createAppServer = ({
       "Content-Length": body.length,
       "Content-Type": file.contentType,
       Vary: "Accept-Encoding",
-      ...(encoding === undefined ? {} : { "Content-Encoding": encoding }),
+      ...(compressed ? { "Content-Encoding": "br" } : {}),
     });
-    response.end(request.method === "HEAD" ? undefined : body);
+    response.end(body);
   };
 
   let builds = 0;
@@ -187,7 +196,9 @@ export const createAppServer = ({
     request: IncomingMessage,
     response: ServerResponse,
   ): Promise<void> => {
-    const { pathname } = new URL(request.url ?? "/", "http://localhost");
+    // Matched as sent: a path the ingress did not recognise as an action, and so
+    // did not limit as one, must not become one here.
+    const [pathname] = request.url!.split("?", 1) as [string];
     const reading = request.method === "GET" || request.method === "HEAD";
     if (pathname === "/healthz" && reading)
       return sendJson(response, 200, { status: "ok" });

@@ -1,14 +1,10 @@
 /** Pays test ada on Cardano from the faucet's own wallet, one at a time. */
-import {
-  getAddressDetails,
-  type LucidEvolution,
-  OgmiosJsonRpcError,
-  type UTxO,
-} from "@lucid-evolution/lucid";
+import { type LucidEvolution, type UTxO } from "@lucid-evolution/lucid";
 
 import { type FaucetGrant } from "../shared/api.js";
 import { type FaucetLedger } from "./faucet-ledger.js";
 import { Refusal } from "./refusal.js";
+import { sendToCardano } from "./send-to-cardano.js";
 
 export type Faucet = {
   readonly pay: (
@@ -17,24 +13,12 @@ export type Faucet = {
   ) => Promise<FaucetGrant>;
 };
 
-const requirePayableAddress = (address: string): void => {
-  let payable: boolean;
-  try {
-    const { networkId, paymentCredential } = getAddressDetails(address);
-    payable = networkId === 0 && paymentCredential?.type === "Key";
-  } catch {
-    payable = false;
-  }
-  if (!payable)
-    throw new Refusal(400, "That is not a test network wallet address.");
-};
-
 export const createFaucet = ({
   openWallet,
   ledger,
   dripLovelace,
 }: {
-  /** A Lucid instance with the faucet's wallet selected. */
+  /** A new Lucid instance with the faucet's wallet selected. */
   readonly openWallet: () => Promise<LucidEvolution>;
   readonly ledger: FaucetLedger;
   readonly dripLovelace: bigint;
@@ -42,57 +26,59 @@ export const createFaucet = ({
   /** Coins left by the last payment, which the indexer may not have seen yet. */
   let change: readonly UTxO[] | undefined;
 
-  const send = async (
-    address: string,
-    submission: { started: boolean },
-  ): Promise<string> => {
-    const lucid = await openWallet();
+  /** The payment's hash, or undefined when it certainly was not made. */
+  const send = async (address: string): Promise<string | undefined> => {
+    let signed;
+    let remaining: readonly UTxO[];
     try {
-      if (change !== undefined) lucid.overrideUTxOs([...change]);
-      const [remaining, , tx] = await lucid
+      const lucid = await openWallet();
+      const [left, , tx] = await lucid
         .newTx()
         .pay.ToAddress(address, { lovelace: dripLovelace })
-        .chain({ localUPLCEval: true });
-      const signed = await tx.sign.withWallet().complete();
-      submission.started = true;
-      const txHash = await signed.submit();
-      change = remaining;
-      return txHash;
-    } finally {
-      lucid.clearUTxOOverride();
+        .chain({
+          localUPLCEval: true,
+          ...(change === undefined ? {} : { presetWalletInputs: [...change] }),
+        });
+      remaining = left;
+      signed = await tx.sign.withWallet().complete();
+    } catch (cause) {
+      console.error("could not build a faucet payment:", cause);
+      return undefined;
     }
+    const sent = await sendToCardano(signed);
+    if (sent === "refused") return undefined;
+    if (sent === "unknown") {
+      change = undefined;
+      throw new Refusal(
+        502,
+        "The payment was sent, but Cardano has not confirmed receiving it. It may still arrive in a few minutes.",
+      );
+    }
+    change = remaining;
+    return signed.toHash();
   };
 
   const payNow = async (address: string, clientIp: string) => {
     const reservation = await ledger.reserve(address, clientIp);
-    for (;;) {
-      const submission = { started: false };
-      const remembered = change !== undefined;
-      try {
-        const txHash = await send(address, submission);
-        return { txHash, lovelace: dripLovelace.toString() };
-      } catch (cause) {
-        change = undefined;
-        const unpaid =
-          !submission.started || cause instanceof OgmiosJsonRpcError;
-        // Remembered coins can be out of date, so try once with the wallet's own.
-        if (unpaid && remembered) continue;
-        if (unpaid) await reservation.release();
-        console.error("faucet payment failed:", cause);
-        throw new Refusal(
-          502,
-          unpaid
-            ? "The faucet cannot pay right now. Please try again later."
-            : "The payment was sent, but Cardano has not confirmed receiving it. It may still arrive in a few minutes.",
-        );
-      }
+    let txHash = await send(address);
+    // Remembered coins can be out of date, so try once with the wallet's own.
+    if (txHash === undefined && change !== undefined) {
+      change = undefined;
+      txHash = await send(address);
     }
+    if (txHash === undefined) {
+      await reservation.release();
+      throw new Refusal(
+        502,
+        "The faucet cannot pay right now. Please try again later.",
+      );
+    }
+    return { txHash, lovelace: dripLovelace.toString() };
   };
 
   let queue: Promise<unknown> = Promise.resolve();
   return {
     pay: (address, clientIp) => {
-      requirePayableAddress(address);
       if (clientIp === undefined)
         throw new Refusal(503, "The faucet is not set up correctly.");
       const payment = queue.then(() => payNow(address, clientIp));

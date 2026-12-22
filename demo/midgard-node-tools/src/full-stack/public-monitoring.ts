@@ -6,7 +6,7 @@ import { mountedFilesLabels } from "./compose-yaml.js";
 import type { StackConfig } from "./config.js";
 import { publicOriginHost } from "./node-tls.js";
 import type { StackProcesses } from "./process.js";
-import { hostUser, privateDirectory } from "./public-containers.js";
+import { HARDENED, privateDirectory } from "./public-containers.js";
 import type { PublicStackInputs } from "./public-inputs.js";
 
 export const PROMETHEUS_IMAGE =
@@ -177,14 +177,6 @@ const alertmanagerConfig = (inputs: PublicStackInputs) => ({
   ],
 });
 
-const HARDENED = {
-  user: hostUser(),
-  read_only: true,
-  cap_drop: ["ALL"],
-  security_opt: ["no-new-privileges:true"],
-  restart: "unless-stopped",
-};
-
 /** The directories of a workspace package and of every one it depends on. */
 async function workspaceClosure(demo: string, root: string) {
   const found = new Set<string>();
@@ -248,7 +240,6 @@ async function transferCheckService(
   const ca = "/run/public/tls-ca.pem";
   return {
     image: env.MIDGARD_PUBLIC_READ_IMAGE!,
-    pull_policy: "missing",
     ...HARDENED,
     entrypoint: ["node", `/checkout/${TRANSFER_CHECK}`],
     command: [
@@ -320,7 +311,6 @@ export async function publicMonitoringServices(
   const services: Record<string, unknown> = {
     "public-prometheus": {
       image: PROMETHEUS_IMAGE,
-      pull_policy: "missing",
       ...HARDENED,
       network_mode: "host",
       command: [
@@ -343,7 +333,6 @@ export async function publicMonitoringServices(
     },
     "public-alertmanager": {
       image: ALERTMANAGER_IMAGE,
-      pull_policy: "missing",
       ...HARDENED,
       network_mode: "host",
       command: [

@@ -169,15 +169,13 @@ const submitWithdraw = async (
     recorded !== undefined
       ? recordedValueCbor(recorded.intent)
       : (preloaded?.valueCbor ??
-        (
-          await readSelectedOutput(
-            await deps.connectNode(options.nodeEndpoint),
-            deployment.hubOraclePolicyId,
-            l2OutRef,
-            wallet.paymentKeyHash,
-            extraL1Policies,
-          )
-        ).valueCbor);
+        (await readSelectedOutput(
+          await deps.connectNode(options.nodeEndpoint),
+          deployment.hubOraclePolicyId,
+          l2OutRef,
+          wallet.paymentKeyHash,
+          extraL1Policies,
+        )));
   const { config, intentHash } = signed(valueCbor);
   if (recorded !== undefined)
     requireSameIntent(recorded, {

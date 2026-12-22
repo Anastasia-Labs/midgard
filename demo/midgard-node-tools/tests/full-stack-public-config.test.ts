@@ -152,7 +152,7 @@ describe("preprod-public inputs refused before any build or spend", () => {
       ({ env }) => {
         delete env.MIDGARD_PUBLIC_API_ORIGIN;
       },
-      "an explicit HTTPS public origin is required",
+      "a public origin must be https:// and a DNS name only",
     ],
     [
       "a certificate that does not cover the origin",
@@ -220,6 +220,17 @@ describe("preprod-public inputs refused before any build or spend", () => {
         };
       },
       "public.site.origin must have another hostname",
+    ],
+    [
+      "a website origin with a port",
+      ({ config }) => {
+        config.public!.site = {
+          origin: "https://app.example.test:8443",
+          image: SITE_IMAGE,
+          faucetSeedFile: null,
+        };
+      },
+      "public.site.origin: ",
     ],
     [
       "a website the certificate does not cover",

@@ -27,7 +27,7 @@ export const signWithdrawal = async ({
   readonly bodyCbor: string;
   readonly signature: readonly [publicKey: string, signature: string];
 }> => {
-  const selected = await readSelectedOutput(
+  const valueCbor = await readSelectedOutput(
     typeof node === "string" ? await connectMidgardNode(node, fetch) : node,
     hubOraclePolicyId,
     coin,
@@ -36,7 +36,8 @@ export const signWithdrawal = async ({
   );
   const bodyCbor = withdrawalBodyCbor({
     l2OutRef: coin,
-    ...selected,
+    owner: account.keyHash,
+    valueCbor,
     l1Address,
     l1Datum: null,
   });

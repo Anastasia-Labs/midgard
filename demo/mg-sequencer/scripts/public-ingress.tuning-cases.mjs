@@ -4,19 +4,18 @@ import { describe, test } from "node:test";
 import {
   DEFAULT_SUBMIT_BATCH_BODY_BYTES,
   DEFAULT_UPSTREAM_KEEPALIVE,
-  publicApiHostname,
   renderPublicIngress,
 } from "./public-ingress.mjs";
 
 const HOST = "api.example.org";
-const ENV = { MIDGARD_PUBLIC_API_ORIGIN: `https://${HOST}` };
 const BODY_BYTES = 295_048;
 const CLIENT_ACTIVE = 16;
 const SOCKET = "/run/midgard-http/node.sock";
 
 export const registerPublicIngressTuningTests = () => {
-  const render = (overrides = {}, env = ENV) =>
+  const render = (overrides = {}, env = {}) =>
     renderPublicIngress(env, {
+      hostname: HOST,
       socketPath: SOCKET,
       submitBodyBytes: BODY_BYTES,
       clientActiveMax: CLIENT_ACTIVE,
@@ -24,24 +23,6 @@ export const registerPublicIngressTuningTests = () => {
     });
 
   describe("public ingress inputs", () => {
-    test("refuses an origin that is not a bare HTTPS hostname", () => {
-      for (const origin of [
-        undefined,
-        "http://api.example.org",
-        "https://api.example.org:8443",
-        "https://api.example.org/v1",
-        "https://user@api.example.org",
-        "https://api.example.org?x=1",
-        "https://api_example.org",
-      ])
-        assert.throws(
-          () => publicApiHostname({ MIDGARD_PUBLIC_API_ORIGIN: origin }),
-          /E_PUBLIC_INGRESS_ORIGIN/u,
-          String(origin),
-        );
-      assert.equal(publicApiHostname(ENV), HOST);
-    });
-
     test("refuses a socket path or body cap that could change the configuration", () => {
       for (const socketPath of [
         undefined,
@@ -197,7 +178,6 @@ export const registerPublicIngressTuningTests = () => {
       const fromEnv = render(
         {},
         {
-          ...ENV,
           MIDGARD_PUBLIC_INGRESS_TRUSTED_PROXY_CIDRS: "10.1.0.0/16, 127.0.0.2",
           MIDGARD_PUBLIC_INGRESS_WORKER_PROCESSES: "8",
           MIDGARD_PUBLIC_INGRESS_UPSTREAM_KEEPALIVE: "512",

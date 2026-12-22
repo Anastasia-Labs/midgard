@@ -16,6 +16,7 @@ import {
   loadPublicTls,
   PUBLIC_NODE_SECRET_NAMES,
   PUBLIC_RELEASE_INPUT_LIMITS,
+  publicHostname,
   type PublicHttpProfile,
   readMountedHttpFile,
 } from "mg-sequencer/commands/listen-public-http";
@@ -300,7 +301,8 @@ export async function checkPublicInputs(
   );
   await assertCaVerifiesCertificate(tls, ca, publicOriginHost(env));
   if (inputs.site !== null) {
-    const siteHost = new URL(inputs.site.origin).hostname;
+    const { origin } = inputs.site;
+    const siteHost = refuse("public.site.origin", () => publicHostname(origin));
     if (siteHost === publicOriginHost(env))
       throw new Error(
         "public.site.origin must have another hostname than MIDGARD_PUBLIC_API_ORIGIN",

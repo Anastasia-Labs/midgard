@@ -172,7 +172,7 @@ listener (the node itself serves only a Unix socket), and its `public` section n
 `MIDGARD_PUBLIC_API_ORIGIN`, the release trust roots, the blueprint
 classification, the release directory, an optional extra ingress port, the
 optional private files holding the alert webhook and heartbeat URLs, an optional seed for
-the user check, and
+the user check, `site`, the website's origin, image and faucet seed or `null`, and
 `retainedDaHost`, the public DNS name the stack announces its retained DA at
 (`/dns4`, on `da.ports.retainedTransport`, listening on every interface);
 `--check` refuses it missing, local, private or an IP address. A

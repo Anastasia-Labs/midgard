@@ -92,13 +92,8 @@ function parsePublicSite(value: unknown): PublicSite | null {
     throw new Error(
       "public.site must be null or hold exactly origin, image and faucetSeedFile",
     );
-  if (
-    typeof origin !== "string" ||
-    !URL.canParse(origin) ||
-    new URL(origin).protocol !== "https:" ||
-    new URL(origin).origin !== origin
-  )
-    throw new Error("public.site.origin must be https:// and a hostname only");
+  if (typeof origin !== "string")
+    throw new Error("public.site.origin must be a string");
   if (
     typeof image !== "string" ||
     !/^[-a-zA-Z0-9._/:]+@sha256:[0-9a-f]{64}$/u.test(image)

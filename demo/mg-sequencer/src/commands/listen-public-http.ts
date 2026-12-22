@@ -1,5 +1,6 @@
 import { X509Certificate } from "node:crypto";
 import { closeSync, constants, fstatSync, openSync, readSync } from "node:fs";
+import { isIP } from "node:net";
 import { isAbsolute } from "node:path";
 import { createSecureContext } from "node:tls";
 
@@ -349,6 +350,23 @@ export const assertPublicReleaseIdentity = (env: NodeJS.ProcessEnv): void => {
   }
 };
 
+/** The hostname of a public origin, which must be `https://<DNS name>` alone. */
+export const publicHostname = (origin: string | undefined): string => {
+  const hostname = URL.canParse(origin ?? "")
+    ? new URL(origin!).hostname
+    : undefined;
+  if (
+    hostname === undefined ||
+    origin !== `https://${hostname}` ||
+    isIP(hostname) !== 0 ||
+    !/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/u.test(
+      hostname,
+    )
+  )
+    return fail("a public origin must be https:// and a DNS name only");
+  return hostname;
+};
+
 /**
  * The HTTPS origin and a current TLSv1.3 certificate and key that cover it.
  * The node itself serves plain HTTP on its socket; the public stack checks
@@ -357,30 +375,13 @@ export const assertPublicReleaseIdentity = (env: NodeJS.ProcessEnv): void => {
 export const loadPublicTls = (
   env: NodeJS.ProcessEnv,
 ): { readonly cert: Buffer; readonly key: Buffer } => {
-  let origin: URL;
-  try {
-    origin = new URL(env.MIDGARD_PUBLIC_API_ORIGIN ?? "");
-  } catch {
-    return fail("an explicit HTTPS public origin is required");
-  }
-  if (
-    origin.protocol !== "https:" ||
-    origin.port !== "" ||
-    origin.username !== "" ||
-    origin.password !== "" ||
-    origin.pathname !== "/" ||
-    origin.search !== "" ||
-    origin.hash !== ""
-  )
-    return fail(
-      "public origin must be an HTTPS origin without credentials, path or query",
-    );
+  const hostname = publicHostname(env.MIDGARD_PUBLIC_API_ORIGIN);
   const cert = readMountedHttpFile(env.MIDGARD_PUBLIC_TLS_CERT_FILE, false);
   const key = readMountedHttpFile(env.MIDGARD_PUBLIC_TLS_KEY_FILE, true);
   try {
     const identity = new X509Certificate(cert);
     if (
-      identity.checkHost(origin.hostname) === undefined ||
+      identity.checkHost(hostname) === undefined ||
       Date.parse(identity.validFrom) > Date.now() ||
       Date.parse(identity.validTo) <= Date.now()
     )
