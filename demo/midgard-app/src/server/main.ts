@@ -19,6 +19,14 @@ import { loadSite } from "./site.js";
 
 const SHUTDOWN_GRACE_MS = 10_000;
 
+/** A failed fetch says why, and to which host, only in its cause. */
+const describe = (error: unknown): string => {
+  if (!(error instanceof Error)) return String(error);
+  return error.cause === undefined
+    ? error.message
+    : `${error.message}: ${describe(error.cause)}`;
+};
+
 const main = async (): Promise<void> => {
   const settings = readSettings(process.env);
   const deployment = await loadUserDeployment(settings.manifestPath);
@@ -116,6 +124,6 @@ const main = async (): Promise<void> => {
 if (process.argv.includes("--help")) console.log(SETTINGS_HELP);
 else
   main().catch((cause: unknown) => {
-    console.error(cause instanceof Error ? cause.message : cause);
+    console.error("midgard-app could not start:", describe(cause));
     process.exitCode = 1;
   });
