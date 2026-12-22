@@ -61,21 +61,66 @@ source archives, profile identities, raw logs and a receipt.
 A readiness-cache copy is not an independent compiler run. An existing evidence
 destination is refused rather than overwritten.
 
-The sequencer (`demo/mg-sequencer/Dockerfile`, target `mg-sequencer`),
-read/RPC replica (`demo/mg-node/Dockerfile`, target `mg-node`), challenger
-(`demo/mg-challenger/Dockerfile`, binary `mg-challenger`), and DA committee
-(`demo/da-committee-node/Dockerfile`) build as four independent role images.
-The node, watcher and DA Docker recipes expose `public-final` targets. Build
-from the frozen archive's `demo` context with named `release-source` pointing to
-that archive root and `onchain` pointing to the verified public blueprint output.
+## Runtime images
+
+The sequencer (`demo/mg-sequencer`), read/RPC replica (`demo/mg-node`),
+challenger (`demo/mg-challenger`) and DA committee member
+(`demo/da-committee-node`) build as four independent role images. A service
+compiles in its network profile and refuses a deployment made for another.
+
+**The default image is the public one.** A build that names no target gives
+`public-final`, compiled for `preprod-public`. It needs two named build
+contexts, `release-source` (the repository root) and `onchain` (the directory of
+the public `plutus.json` and its `plutus.json.deployment.json`), and
+`MIDGARD_RELEASE_REVISION`. It stops with a message when one is missing. From
+the repository root:
+
+```bash
+node demo/midgard-test-support/preprod-public-profile.js
+docker build --file demo/mg-node/Dockerfile \
+  --build-context release-source=. \
+  --build-context onchain=onchain/aiken/build/preprod-public \
+  --build-arg MIDGARD_RELEASE_REVISION="$(git rev-parse HEAD)" \
+  --tag mg-node:public demo
+```
+
+The first command builds the public blueprint without changing the checkout's
+own profile. `demo/mg-node/compose.yaml` and `demo/mg-challenger/compose.yaml`
+pass the same contexts; `MG_NODE_IMAGE` and `MIDGARD_WATCHER_IMAGE` name a
+published image to run instead of building.
+
+**A testing image is asked for by name**: `--target checkout-profile` compiles
+the profile the checkout selects (`preprod-testing` unless regenerated). The
+devnet and testing stacks name it.
+
+**Published images.** `.github/workflows/public-images.yml` builds all four on
+every pull request that changes them, starts each, and checks its compiled
+profile. On a push to `tx-validation` or a `v*` tag it pushes the images it
+checked to `ghcr.io/anastasia-labs/midgard/<service>`, tagged with the full
+commit SHA, and lists their digests in the run's summary. Pin the digest, not
+the tag. A push that touches no image input publishes nothing, so take the
+digest from the last run that did.
+
+One manual step remains, once for each image: GHCR creates a package as private.
+After the first publish, an organization owner opens the package's settings on
+GitHub and changes its visibility to public. Until then nobody outside the
+organization can pull it.
+
+The images run as UID and GID 10001. A file mounted into one, such as a key or a
+configuration, and a mounted Cardano node socket must be accessible to that
+user.
+
+### Release candidates
+
+Build from the frozen archive's `demo` context, with `release-source` pointing to
+that archive's root and `onchain` to the verified public blueprint output.
 Supply `MIDGARD_DEPLOYMENT_PROFILE`, `MIDGARD_RELEASE_REVISION` and immutable
 `MIDGARD_NODE_BUILD_IMAGE`, `MIDGARD_NODE_RUNTIME_IMAGE`,
 `MIDGARD_GO_BUILD_IMAGE`, and `MIDGARD_RUST_BUILD_IMAGE` references as build
 arguments. The targets run profile generation inside the image build, verify its
 source/profile/compiler binding, rebuild the production closure and carry
-`/app/release/build-inputs.json`. They use UID/GID10001; the node has an owned
-`/app/db` directory for its durable volume. The generic developer target remains
-separate. Retain frozen install/build/test receipts and inspect the actual image
+`/app/release/build-inputs.json`. The sequencer has an owned `/app/db` directory
+for its durable volume. Retain frozen install/build/test receipts and inspect the actual image
 contents before assigning release digests; metadata alone does not prove that a
 running binary matches source.
 

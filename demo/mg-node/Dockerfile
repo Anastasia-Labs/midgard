@@ -92,13 +92,41 @@ RUN pnpm --filter @al-ft/mg-node run build:contrib-raw
 RUN --mount=type=cache,id=pnpm,target=/root/.local/share/pnpm/store \
   pnpm --filter @al-ft/mg-node deploy --prod /prod/mg-node
 
-# Explicit public target: generate its actual profile in the image build,
+# The named build contexts of the public build. BuildKit replaces a stage with
+# the context of the same name, so these run only when it was not passed.
+FROM ${MIDGARD_NODE_RUNTIME_IMAGE} AS release-source
+RUN echo "The default image is the public build. Pass --build-context release-source=<repository root>, --build-context onchain=<directory of the public plutus.json> and --build-arg MIDGARD_RELEASE_REVISION=<40-hex commit>, or build --target checkout-profile for a testing image." >&2; exit 1
+
+FROM ${MIDGARD_NODE_RUNTIME_IMAGE} AS onchain
+RUN echo "Pass --build-context onchain=<directory holding plutus.json and plutus.json.deployment.json>." >&2; exit 1
+
+# Compiles the deployment profile the checkout selects (preprod-testing unless
+# regenerated). Never the default: stacks that want it name this target.
+FROM ${MIDGARD_NODE_RUNTIME_IMAGE} AS checkout-profile
+LABEL org.opencontainers.image.title="mg-node"
+WORKDIR /app
+RUN groupadd --gid 10001 midgard \
+  && useradd --uid 10001 --gid 10001 --no-create-home midgard \
+  && mkdir -p /var/lib/mg-node \
+  && chown 10001:10001 /var/lib/mg-node
+COPY --from=build /prod/mg-node ./
+COPY --from=l1-node-transport /out/midgard-l1-node-transport /usr/local/bin/midgard-l1-node-transport
+COPY --from=native-mpf-owner /native /app/native
+COPY --from=native-uplc-evaluator /native/midgard-uplc-evaluator.node /app/native/midgard-uplc-evaluator.node
+ENV NODE_ENV=production
+ENV MPF_NATIVE_OWNER_BINARY_PATH=/app/native/architecture-g-owner
+USER 10001:10001
+ENTRYPOINT ["node", "./dist/cli.js"]
+CMD ["--help"]
+
+# The default image: generate the public profile in the image build,
 # authenticate the independent onchain input, and rebuild the production closure.
 FROM build AS public-build
 ARG MIDGARD_DEPLOYMENT_PROFILE=preprod-public
 ARG MIDGARD_RELEASE_REVISION
 COPY --from=release-source /config/deployments /workspace/config/deployments
 COPY --from=release-source /demo/flake.lock /workspace/demo/flake.lock
+COPY --from=release-source /demo/toolchain.json /workspace/demo/toolchain.json
 COPY --from=release-source /demo/scripts /workspace/demo/scripts
 COPY --from=release-source /onchain/aiken /workspace/onchain/aiken
 COPY --from=release-source /scripts/lib/aiken.mjs /workspace/scripts/lib/aiken.mjs
@@ -123,6 +151,9 @@ RUN --mount=type=cache,id=pnpm,target=/root/.local/share/pnpm/store \
 FROM ${MIDGARD_NODE_RUNTIME_IMAGE} AS public-final
 ARG MIDGARD_DEPLOYMENT_PROFILE=preprod-public
 ARG MIDGARD_RELEASE_REVISION
+# First, so a missing revision fails before the build stages finish.
+RUN echo "$MIDGARD_RELEASE_REVISION" | grep -Eqx '[0-9a-f]{40}' \
+  || { echo "Pass --build-arg MIDGARD_RELEASE_REVISION=<40-hex commit of this checkout>." >&2; exit 1; }
 LABEL org.opencontainers.image.revision=$MIDGARD_RELEASE_REVISION
 LABEL org.opencontainers.image.title="mg-node"
 WORKDIR /app
@@ -142,22 +173,3 @@ ENV MPF_NATIVE_OWNER_BINARY_PATH=/app/native/architecture-g-owner
 USER 10001:10001
 ENTRYPOINT ["node", "./dist/cli.js"]
 CMD ["--help"]
-
-FROM ${MIDGARD_NODE_RUNTIME_IMAGE} AS final
-LABEL org.opencontainers.image.title="mg-node"
-WORKDIR /app
-RUN groupadd --gid 10001 midgard \
-  && useradd --uid 10001 --gid 10001 --no-create-home midgard \
-  && mkdir -p /var/lib/mg-node \
-  && chown 10001:10001 /var/lib/mg-node
-COPY --from=build /prod/mg-node ./
-COPY --from=l1-node-transport /out/midgard-l1-node-transport /usr/local/bin/midgard-l1-node-transport
-COPY --from=native-mpf-owner /native /app/native
-COPY --from=native-uplc-evaluator /native/midgard-uplc-evaluator.node /app/native/midgard-uplc-evaluator.node
-ENV NODE_ENV=production
-ENV MPF_NATIVE_OWNER_BINARY_PATH=/app/native/architecture-g-owner
-USER 10001:10001
-ENTRYPOINT ["node", "./dist/cli.js"]
-CMD ["--help"]
-
-FROM final AS mg-node

@@ -1,5 +1,5 @@
 import { chmod, mkdir } from "node:fs/promises";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 
 import { writeTextFileAtomic } from "@al-ft/midgard-core/atomic-write";
 import { formatL1Origin } from "@al-ft/midgard-core/l1-origin";
@@ -11,7 +11,7 @@ import {
 import { L1OriginUndeterminedError } from "../l1-origin.js";
 import { requireCommitteeDa } from "./celestia.js";
 import { configureStackCommittee } from "./committee.js";
-import { mountedFilesLabels } from "./compose-yaml.js";
+import { checkoutImageBuild, mountedFilesLabels } from "./compose-yaml.js";
 import { stackPaths } from "./deployment.js";
 import { readJsonIfPresent } from "./journal.js";
 import {
@@ -135,10 +135,7 @@ export async function generateDaServices(processes: StackProcesses) {
     }),
   );
   const mount = (source: string, target: string) => `${source}:${target}:ro`;
-  const build = {
-    context: resolve(config.nodeRoot, ".."),
-    dockerfile: "da-committee-node/Dockerfile",
-  };
+  const build = checkoutImageBuild(config.nodeRoot, "da-committee-node");
   const services: Record<string, unknown> = {};
   const writerPassword = env[da.databasePasswordEnv]!;
   const readerPassword = env[da.readerPasswordEnv]!;

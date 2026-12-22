@@ -89,8 +89,10 @@ jobs:
             echo "unpinned image in compose.yaml" >&2
             exit 1
           fi
-      - name: Build watcher production image
+      # The testing build; public-images.yml builds the default, public one.
+      - name: Build the watcher testing image
         working-directory: demo
         run: |
-          docker build --file mg-challenger/Dockerfile --tag mg-challenger:ci .
+          docker build --file mg-challenger/Dockerfile \
+            --target checkout-profile --tag mg-challenger:ci .
           docker run --rm mg-challenger:ci --help >/dev/null

@@ -310,6 +310,7 @@ jobs:
         with:
           name: testnet-blueprint
           path: onchain/aiken
+      # The testing build; public-images.yml builds the default, public one.
       - name: Build and start the runtime image
         working-directory: demo
         env:
@@ -317,6 +318,7 @@ jobs:
         run: |
           set -euo pipefail
           docker build --file "$IMAGE_PACKAGE/Dockerfile" \
+            --target checkout-profile \
             --build-context onchain=../onchain/aiken \
             --tag "$IMAGE_PACKAGE:ci" .
           if [ "$IMAGE_PACKAGE" = "mg-node" ]; then

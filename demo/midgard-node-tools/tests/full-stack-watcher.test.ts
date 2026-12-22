@@ -32,6 +32,12 @@ const rendered = (files: Record<string, string>) => ({
   services: {
     watcher: {
       image: "midgard-watcher:local",
+      // The standalone default: the public build and its release inputs.
+      build: {
+        context: "/checkout/demo",
+        dockerfile: "mg-challenger/Dockerfile",
+        additional_contexts: { "release-source": "/checkout" },
+      },
       volumes: [
         mount(
           "/checkout/config/watcher-process.json",
@@ -62,7 +68,7 @@ async function watcher(files = secrets) {
     ...stackEnvironment(config),
     // A node environment key the watcher must never see.
     WATCHER_PROVER_KEY_FILE: "/node/prover",
-    MIDGARD_WATCHER_IMAGE_TAG: "node-tag",
+    MIDGARD_WATCHER_IMAGE: "watcher:node-env",
   };
   const processes = new RecordingProcesses(config, env);
   processes.responses["watcher-compose-configuration"] = rendered(files);
@@ -92,6 +98,11 @@ it("renders the watcher from its own env file and the template ports only", asyn
   expect(source.services.watcher!.image).toBe(
     "midgard-watcher:${COMPOSE_PROJECT_NAME}",
   );
+  expect(source.services.watcher!.build).toEqual({
+    context: join(config.nodeRoot, ".."),
+    dockerfile: "mg-challenger/Dockerfile",
+    target: "checkout-profile",
+  });
   expect(source.volumes["watcher-state"]).toEqual({});
 });
 it("refuses a secret mount that differs from the validated env file", async () => {

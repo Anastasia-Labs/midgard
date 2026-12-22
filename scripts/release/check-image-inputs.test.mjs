@@ -45,7 +45,8 @@ const fixture = () => {
   };
   write(
     "demo/midgard-core/src/generated-deployment-profiles.ts",
-    `export const DEPLOYMENT_PROFILES = ${JSON.stringify(profiles)} as const;\nexport const SELECTED_DEPLOYMENT_PROFILE = DEPLOYMENT_PROFILES["${profile}"];\n`,
+    // The generator formats the module, which leaves property names unquoted.
+    `export const DEPLOYMENT_PROFILES = ${JSON.stringify(profiles).replace(/"([a-z_]+)":/gu, "$1:")} as const;\nexport const SELECTED_DEPLOYMENT_PROFILE = DEPLOYMENT_PROFILES["${profile}"];\n`,
   );
   const blueprint = {
     validators: [{ title: "known.spend.spend", compiledCode: "00" }],
@@ -66,35 +67,35 @@ const fixture = () => {
     remove: () => rmSync(root, { recursive: true, force: true }),
   };
 };
-const withFixture = (run) => {
+const withFixture = async (run) => {
   const value = fixture();
   try {
-    run(value);
+    await run(value);
   } finally {
     value.remove();
   }
 };
 
 test("binds the selected public module, blueprint and frozen source inputs", () =>
-  withFixture(({ root, stamp }) => {
-    const result = verifyPublicImageInputs({ root, revision, profile });
+  withFixture(async ({ root, stamp }) => {
+    const result = await verifyPublicImageInputs({ root, revision, profile });
     assert.equal(result.sourceRevision, revision);
     assert.equal(result.deploymentProfileDigest, stamp.profileDigest);
     assert.equal(result.blueprintHash, stamp.blueprintHash);
     assert.match(result.pnpmLockHash, /^[0-9a-f]{64}$/u);
   }));
 test("refuses moving revision and a testing-profile selection", () =>
-  withFixture(({ root }) => {
+  withFixture(async ({ root }) => {
     for (const args of [
       { root, revision: "main", profile },
       { root, revision, profile: "preprod-testing" },
     ])
-      assert.throws(
+      await assert.rejects(
         () => verifyPublicImageInputs(args),
         /full source revision/,
       );
   }));
-test("refuses changed blueprint bytes, source and profile object", () => {
+test("refuses changed blueprint bytes, source and profile object", async () => {
   for (const mutate of [
     ({ write }) =>
       write("onchain/aiken/plutus.json", {
@@ -107,70 +108,93 @@ test("refuses changed blueprint bytes, source and profile object", () => {
         profile: { ...stamp.profile, network: "Mainnet" },
       }),
   ])
-    withFixture((value) => {
+    await withFixture(async (value) => {
       mutate(value);
-      assert.throws(
+      await assert.rejects(
         () => verifyPublicImageInputs({ root: value.root, revision, profile }),
         /differs from frozen source/,
       );
     });
 });
 test("refuses a testing core module beside a public blueprint", () =>
-  withFixture(({ root, write }) => {
+  withFixture(async ({ root, write }) => {
     write(
       "demo/midgard-core/src/generated-deployment-profiles.ts",
-      'export const SELECTED_DEPLOYMENT_PROFILE = DEPLOYMENT_PROFILES["preprod-testing"];',
+      'export const DEPLOYMENT_PROFILES = {};\nexport const SELECTED_DEPLOYMENT_PROFILE = { name: "preprod-testing" };',
     );
-    assert.throws(
+    await assert.rejects(
       () => verifyPublicImageInputs({ root, revision, profile }),
       /does not select/,
     );
   }));
 test("refuses a stale public profile object in the actual generated module", () =>
-  withFixture(({ root, write }) => {
+  withFixture(async ({ root, write }) => {
     write(
       "demo/midgard-core/src/generated-deployment-profiles.ts",
       'export const DEPLOYMENT_PROFILES = {"preprod-public":{"name":"preprod-public"}} as const;\nexport const SELECTED_DEPLOYMENT_PROFILE = DEPLOYMENT_PROFILES["preprod-public"];',
     );
-    assert.throws(
+    await assert.rejects(
       () => verifyPublicImageInputs({ root, revision, profile }),
       /generated profile differs/,
     );
   }));
-test("refuses zero, duplicate and malformed validator censuses", () => {
+test("refuses zero, duplicate and malformed validator censuses", async () => {
   for (const validators of [
     [],
     [{ title: "duplicate" }, { title: "duplicate" }],
     [{ title: 1 }],
     [{ title: "" }],
   ])
-    withFixture(({ root, write }) => {
+    await withFixture(async ({ root, write }) => {
       write("onchain/aiken/plutus.json", { validators });
-      assert.throws(
+      await assert.rejects(
         () => verifyPublicImageInputs({ root, revision, profile }),
         /complete unique validator census/,
       );
     });
 });
 
-test("every public-build Dockerfile copies demo/flake.lock and installs root workspace deps", () => {
-  for (const service of [
-    "mg-sequencer",
-    "mg-challenger",
-    "da-committee-node",
-    "mg-node",
-  ]) {
+const services = [
+  "mg-sequencer",
+  "mg-challenger",
+  "da-committee-node",
+  "mg-node",
+];
+test("a build that names no target gives the public image", () => {
+  for (const service of services) {
+    const dockerfile = readFileSync(
+      resolve(source, `demo/${service}/Dockerfile`),
+      "utf8",
+    );
+    const stages = [...dockerfile.matchAll(/^FROM \S+(?: AS (\S+))?$/gmu)].map(
+      ([, name]) => name,
+    );
+    assert.equal(stages.at(-1), "public-final", service);
+    // Without their build contexts these stages run, and refuse.
+    for (const context of ["release-source", "onchain"])
+      assert.match(
+        dockerfile,
+        new RegExp(` AS ${context}\nRUN echo "[^"]+" >&2; exit 1\n`, "u"),
+        `${service} ${context}`,
+      );
+  }
+});
+
+test("every public-build Dockerfile copies the files its input check reads and installs root workspace deps", () => {
+  for (const service of services) {
     const dockerfile = readFileSync(
       resolve(source, `demo/${service}/Dockerfile`),
       "utf8",
     );
     assert.match(dockerfile, /FROM build AS public-build/u, service);
     assert.match(dockerfile, /AS public-final/u, service);
-    assert.match(
-      dockerfile,
-      /COPY --from=release-source \/demo\/flake\.lock \/workspace\/demo\/flake\.lock/u,
-      service,
-    );
+    for (const file of ["flake.lock", "toolchain.json"])
+      assert.ok(
+        dockerfile.includes(
+          `COPY --from=release-source /demo/${file} /workspace/demo/${file}\n`,
+        ),
+        `${service} ${file}`,
+      );
     assert.match(
       dockerfile,
       /pnpm install --frozen-lockfile --filter \. --filter /u,

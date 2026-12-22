@@ -13,7 +13,7 @@ services:
       additional_contexts:
         - onchain=../../onchain/aiken
       dockerfile: mg-sequencer/Dockerfile
-      target: mg-sequencer
+      target: checkout-profile
     env_file:
       - .env
     labels:
@@ -216,6 +216,7 @@ services:
       additional_contexts:
         - onchain=../../onchain/aiken
       dockerfile: mg-sequencer/Dockerfile
+      target: checkout-profile
     env_file:
       - .env
     command: ["sh", "-c", "yes | pnpm test"]
@@ -236,7 +237,7 @@ services:
     build:
       context: ..
       dockerfile: mg-node/Dockerfile
-      target: mg-node
+      target: checkout-profile
     profiles:
       - mg-node
     command:

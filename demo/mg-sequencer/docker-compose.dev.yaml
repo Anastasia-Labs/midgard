@@ -5,7 +5,7 @@ services:
       additional_contexts:
         - onchain=../../onchain/aiken
       dockerfile: mg-sequencer/Dockerfile
-      target: mg-sequencer
+      target: checkout-profile
     env_file:
       - .env
     labels:

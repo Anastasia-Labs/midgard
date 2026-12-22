@@ -67,6 +67,7 @@ services:
       additional_contexts:
         - onchain=../../onchain/aiken
       dockerfile: mg-sequencer/Dockerfile
+      target: checkout-profile
     profiles: ["load-generator-cohosted"]
     entrypoint: ["node", "scripts/throughput-valid-stress.mjs"]
     env_file:
@@ -101,6 +102,7 @@ services:
       additional_contexts:
         - onchain=../../onchain/aiken
       dockerfile: mg-sequencer/Dockerfile
+      target: checkout-profile
     profiles: ["load-generator-cohosted"]
     entrypoint: ["node", "scripts/stress-noop-echo-server.mjs"]
     environment:

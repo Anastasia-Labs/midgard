@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
+import { resolve } from "node:path";
 
 /** A value Compose replaces instead of merging with the base file's (`!override`). */
 const OVERRIDE = Symbol("override");
@@ -19,6 +20,16 @@ export function composeYaml(value: unknown): string {
       .join(", ")}}`;
   return JSON.stringify(value);
 }
+
+/**
+ * An image built from this checkout, compiled for the profile it selects. A
+ * Dockerfile's default is the public release image, which takes frozen inputs.
+ */
+export const checkoutImageBuild = (nodeRoot: string, service: string) => ({
+  context: resolve(nodeRoot, ".."),
+  dockerfile: `${service}/Dockerfile`,
+  target: "checkout-profile",
+});
 
 /**
  * Labels that carry the digest of files a service bind-mounts. Compose

@@ -47,6 +47,19 @@ const scenarios = {
     event: "push",
     branch: workingBranch,
     files: ["demo/mg-sequencer/src/index.ts", "onchain/aiken/lib/x.ak"],
+    runs: ["public-images:*"],
+  },
+  // GitHub evaluates no path filter for a tag.
+  "push of a release tag": {
+    event: "push",
+    tag: "v1.0.0",
+    files: [],
+    runs: ["public-images:*"],
+  },
+  "push of any other tag": {
+    event: "push",
+    tag: "milestone-1",
+    files: [],
     runs: [],
   },
   "docs-only pull request": {
@@ -105,6 +118,7 @@ const scenarios = {
       "onchain-review-surface:review-surface",
       "repo-tools-ci:repo-tools",
       "agent-skills-ci:skills",
+      "public-images:*",
     ],
   },
   "demo/** pull request": {
@@ -115,6 +129,7 @@ const scenarios = {
       "midgard-node-ci:*",
       "repo-tools-ci:repo-tools",
       "agent-skills-ci:skills",
+      "public-images:*",
     ],
   },
   // The watcher image ships the transport sidecar; watcher CI vets, tests and
@@ -129,6 +144,7 @@ const scenarios = {
       "nix-ci:nix",
       "repo-tools-ci:repo-tools",
       "agent-skills-ci:skills",
+      "public-images:*",
     ],
   },
   "L1 follower pull request": {
@@ -140,6 +156,7 @@ const scenarios = {
       "midgard-watcher-ci:watcher",
       "repo-tools-ci:repo-tools",
       "agent-skills-ci:skills",
+      "public-images:*",
     ],
   },
   "lifecycle-test-only pull request": {
@@ -196,6 +213,7 @@ const scenarios = {
       "docs-site-ci:build",
       "repo-tools-ci:repo-tools",
       "agent-skills-ci:skills",
+      "public-images:*",
     ],
   },
   "shared package task helper pull request": {
@@ -210,6 +228,7 @@ const scenarios = {
       "docs-site-ci:build",
       "repo-tools-ci:repo-tools",
       "agent-skills-ci:skills",
+      "public-images:*",
     ],
   },
   "shared package task helper push to main": {
@@ -237,6 +256,7 @@ const scenarios = {
       "docs-site-ci:build",
       "repo-tools-ci:repo-tools",
       "agent-skills-ci:skills",
+      "public-images:*",
     ],
   },
   "workspace settings push to main": {
@@ -261,6 +281,7 @@ const scenarios = {
       "midgard-watcher-ci:watcher",
       "repo-tools-ci:repo-tools",
       "agent-skills-ci:skills",
+      "public-images:*",
     ],
   },
   "shared contributor runner pull request": {
@@ -294,6 +315,7 @@ const scenarios = {
       "onchain-review-surface:review-surface",
       "repo-tools-ci:repo-tools",
       "agent-skills-ci:skills",
+      "public-images:*",
     ],
   },
   "push to main touching the specification": {
@@ -309,7 +331,12 @@ const scenarios = {
   },
 };
 
-const understoodFilters = new Set(["branches", "paths", "paths-ignore"]);
+const understoodFilters = new Set([
+  "branches",
+  "tags",
+  "paths",
+  "paths-ignore",
+]);
 const triggerFor = (on, event) => {
   if (typeof on === "string") return on === event ? {} : undefined;
   if (Array.isArray(on)) return on.includes(event) ? {} : undefined;
@@ -326,6 +353,12 @@ const triggerFor = (on, event) => {
 const workflowRuns = (on, scenario) => {
   const filters = triggerFor(on, scenario.event);
   if (filters === undefined) return false;
+  if (scenario.tag !== undefined) {
+    // A `branches` filter alone excludes every tag.
+    return filters.tags
+      ? matchesFilter(filters.tags, scenario.tag)
+      : filters.branches === undefined;
+  }
   if (filters.branches && !matchesFilter(filters.branches, scenario.branch)) {
     return false;
   }
@@ -422,7 +455,7 @@ test("the evaluator fails rather than guesses", { skip }, () => {
   assert.throws(
     () =>
       workflowRuns(
-        { push: { tags: ["v*"] } },
+        { push: { "branches-ignore": ["v*"] } },
         scenarios["push to the working branch"],
       ),
     /unsupported/u,

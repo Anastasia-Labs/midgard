@@ -2,7 +2,7 @@
 import { createHash } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 import {
   productionProfileNames,
@@ -14,13 +14,10 @@ import {
 } from "../../demo/scripts/lib/blueprint-stamp.mjs";
 
 const { node: pinnedNode } = JSON.parse(
-  readFileSync(
-    new URL("../../demo/toolchain.json", import.meta.url),
-    "utf8",
-  ),
+  readFileSync(new URL("../../demo/toolchain.json", import.meta.url), "utf8"),
 );
 
-export const verifyPublicImageInputs = ({ root, profile, revision }) => {
+export const verifyPublicImageInputs = async ({ root, profile, revision }) => {
   if (
     !/^[0-9a-f]{40}$/u.test(revision) ||
     !productionProfileNames.includes(profile)
@@ -56,26 +53,16 @@ export const verifyPublicImageInputs = ({ root, profile, revision }) => {
     throw new Error(
       "Public image blueprint differs from frozen source/profile",
     );
-  const selected = readFileSync(
-    resolve(root, "demo/midgard-core/src/generated-deployment-profiles.ts"),
-    "utf8",
+  const { DEPLOYMENT_PROFILES, SELECTED_DEPLOYMENT_PROFILE } = await import(
+    pathToFileURL(
+      resolve(root, "demo/midgard-core/src/generated-deployment-profiles.ts"),
+    ).href
   );
-  if (
-    !new RegExp(
-      `SELECTED_DEPLOYMENT_PROFILE\\s*=\\s*DEPLOYMENT_PROFILES\\[\\s*"${profile}"\\s*\\]`,
-      "u",
-    ).test(selected)
-  )
+  if (SELECTED_DEPLOYMENT_PROFILE.name !== profile)
     throw new Error(
       "Public image core module does not select its declared public profile",
     );
-  const profiles = selected.match(
-    /export const DEPLOYMENT_PROFILES = ([\s\S]+?) as const;/u,
-  )?.[1];
-  if (
-    profiles === undefined ||
-    profileDigest(JSON.parse(profiles)[profile]) !== record.profileDigest
-  )
+  if (profileDigest(DEPLOYMENT_PROFILES[profile]) !== record.profileDigest)
     throw new Error(
       "Public image generated profile differs from blueprint profile metadata",
     );
@@ -110,7 +97,7 @@ if (
     );
   writeFileSync(
     output,
-    `${JSON.stringify(verifyPublicImageInputs({ root, profile, revision }), null, 2)}\n`,
+    `${JSON.stringify(await verifyPublicImageInputs({ root, profile, revision }), null, 2)}\n`,
     { flag: "wx" },
   );
 }

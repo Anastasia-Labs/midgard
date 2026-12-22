@@ -1,0 +1,171 @@
+name: Public Images CI
+
+# Builds the default (preprod-public) image of each service, checks the
+# compiled profile in the running image, and publishes that same image to GHCR
+# on a push to tx-validation or a `v*` release tag. Operator steps:
+# docs/deployment-release-tooling.md, "Runtime images".
+on:
+  push:
+    branches: ["tx-validation"]
+    tags: ["v*"]
+    # Not evaluated for a tag push.
+    paths: &image-inputs
+      - "demo/**"
+      - "!demo/**/*.md"
+      - "!demo/**/tests/**"
+      - "!demo/midgard-node-tools/**"
+      - "!demo/midgard-user-cli/**"
+      - "onchain/aiken/**"
+      - "config/deployments/**"
+      - "scripts/aiken"
+      - "scripts/lib/aiken.mjs"
+      - "scripts/release/check-image-inputs.mjs"
+      - ".github/actions/**"
+      - ".github/workflows/public-images.yml"
+  pull_request:
+    paths: *image-inputs
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  blueprint:
+    name: Public blueprint
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: ./.github/actions/demo-setup
+        with:
+          aiken: "true"
+          install-filter: midgard-demo
+      - name: Build the preprod-public blueprint and its build record
+        run: node demo/midgard-test-support/preprod-public-profile.js
+      - name: Share the blueprint and its build record with the image builds
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: public-blueprint
+          path: |
+            onchain/aiken/build/preprod-public/plutus.json
+            onchain/aiken/build/preprod-public/plutus.json.deployment.json
+          if-no-files-found: error
+          retention-days: 3
+
+  images:
+    name: Public image (${{ matrix.service }})
+    needs: [blueprint]
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - service: mg-node
+            entry: dist/cli.js
+          - service: mg-challenger
+            entry: dist/cli.js
+          - service: mg-sequencer
+            entry: dist/index.js
+          - service: da-committee-node
+            entry: dist/index.js
+    env:
+      SERVICE: ${{ matrix.service }}
+      ENTRY: ${{ matrix.entry }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: public-blueprint
+          path: onchain/aiken/build/preprod-public
+      # No --target: this is the image a plain build gives.
+      - name: Build the default image
+        run: |
+          docker build --file "demo/$SERVICE/Dockerfile" \
+            --build-context release-source=. \
+            --build-context onchain=onchain/aiken/build/preprod-public \
+            --build-arg MIDGARD_RELEASE_REVISION="$(git rev-parse HEAD)" \
+            --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+            --tag "$SERVICE:public" demo
+      - name: Start it and check the compiled profile
+        run: |
+          set -euo pipefail
+          docker run --rm --entrypoint node "$SERVICE:public" "$ENTRY" --help >/dev/null
+          profile="$(docker run --rm --entrypoint node "$SERVICE:public" --input-type=module --eval \
+            'import { SELECTED_DEPLOYMENT_PROFILE as p } from "@al-ft/midgard-core/deployment-profile"; console.log(p.name)')"
+          echo "$SERVICE is compiled for $profile"
+          test "$profile" = preprod-public
+      - name: Save the checked image
+        if: ${{ github.event_name == 'push' }}
+        run: docker save "$SERVICE:public" | gzip > "$RUNNER_TEMP/$SERVICE.tar.gz"
+      - name: Hand the checked image to the publish job
+        if: ${{ github.event_name == 'push' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: public-image-${{ matrix.service }}
+          path: ${{ runner.temp }}/${{ matrix.service }}.tar.gz
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
+
+  # The only job with a write token. It checks out and builds nothing: it
+  # pushes the images the job above checked. Its steps, not the job, are
+  # conditional, so the gate can require it to have succeeded.
+  publish:
+    name: Publish to GHCR
+    needs: [images]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      packages: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        if: ${{ github.event_name == 'push' }}
+        with:
+          pattern: public-image-*
+          merge-multiple: true
+          path: images
+      - name: Push each image by commit and report its digest
+        if: ${{ github.event_name == 'push' }}
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin <<<"$GITHUB_TOKEN"
+          {
+            echo "### Published preprod-public images for \`$GITHUB_SHA\`"
+            echo "| Service | Image |"
+            echo "| --- | --- |"
+          } >> "$GITHUB_STEP_SUMMARY"
+          for archive in images/*.tar.gz; do
+            service="$(basename "$archive" .tar.gz)"
+            repository="ghcr.io/${GITHUB_REPOSITORY,,}/$service"
+            # A commit tag never moves: a rerun, or a release tag on a commit
+            # tx-validation already published, reports the first digest.
+            if ! docker buildx imagetools inspect "$repository:$GITHUB_SHA" >/dev/null 2>&1; then
+              docker load --input "$archive"
+              docker tag "$service:public" "$repository:$GITHUB_SHA"
+              docker push "$repository:$GITHUB_SHA"
+            fi
+            digest="$(docker buildx imagetools inspect "$repository:$GITHUB_SHA" --format '{{.Manifest.Digest}}')"
+            echo "| $service | \`$repository@$digest\` |" >> "$GITHUB_STEP_SUMMARY"
+          done
+
+  gate:
+    name: Public images gate
+    if: ${{ !cancelled() }}
+    needs: [blueprint, images, publish]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          sparse-checkout: scripts/ci
+      - name: Require every job to have succeeded
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: node scripts/ci/check-needs-results.mjs --allow success

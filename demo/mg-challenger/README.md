@@ -552,6 +552,14 @@ Prerequisites on the host:
   operations server binds; no restart clears that. Copy
   [.env.example](.env.example) to `.env` and point each variable at its file.
 
+The image runs as UID 10001, which must be able to read those files and connect
+to the node socket.
+
+Set `MIDGARD_WATCHER_IMAGE` in `.env` to a
+[published image](../../docs/deployment-release-tooling.md#runtime-images) by
+digest, or run `docker compose build` with the public build inputs described
+there. Either is compiled for `preprod-public`.
+
 Then `docker compose up -d`. The service restarts `unless-stopped`: restarting
 is the supervision, so do not cap restarts.
 

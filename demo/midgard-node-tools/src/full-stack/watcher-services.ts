@@ -16,7 +16,7 @@ import {
   celestiaContainerOverlay,
   isCelestiaStack,
 } from "./celestia.js";
-import { mountedFilesLabels } from "./compose-yaml.js";
+import { checkoutImageBuild, mountedFilesLabels } from "./compose-yaml.js";
 import { localUrl, stackDaPorts } from "./config.js";
 import { readJsonIfPresent, writeDurableJson } from "./journal.js";
 import { nativeLedgerPaths } from "./native-ledger.js";
@@ -229,6 +229,7 @@ export async function renderWatcherCompose(
       string,
       {
         image?: string;
+        build?: unknown;
         labels?: Record<string, string>;
         environment?: Record<string, string>;
         volumes: {
@@ -298,7 +299,8 @@ export async function renderWatcherCompose(
   ] as const)
     volume(target).source = path;
   // One image per Compose project, as for the node and DA images.
-  source.services.watcher!.image = "midgard-watcher:${COMPOSE_PROJECT_NAME}";
+  watcherService.image = "midgard-watcher:${COMPOSE_PROJECT_NAME}";
+  watcherService.build = checkoutImageBuild(config.nodeRoot, "mg-challenger");
   // Project-scoped on purpose: the stack's watcher keeps its own state, never
   // a standalone mg-challenger deployment's volumes.
   for (const value of Object.values(source.volumes)) delete value.name;

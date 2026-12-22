@@ -8,8 +8,14 @@ services:
     build:
       context: ..
       dockerfile: mg-node/Dockerfile
-      target: mg-node
-    image: mg-node:${MG_NODE_IMAGE_TAG:-local}
+      # The default image is the public build (docs/deployment-release-tooling.md,
+      # "Runtime images"). Set MG_NODE_IMAGE to run a published one instead.
+      additional_contexts:
+        release-source: ../..
+        onchain: ../../onchain/aiken/build/preprod-public
+      args:
+        MIDGARD_RELEASE_REVISION: ${MIDGARD_RELEASE_REVISION:-}
+    image: ${MG_NODE_IMAGE:-mg-node:local}
     restart: unless-stopped
     command:
       - --config

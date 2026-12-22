@@ -11,8 +11,17 @@
 #   config/watcher-runtime.json  the `watcherConfig` object of watcher-process.json
 #   bundles/                     the six release artifacts that config names
 x-image: &image
-  build: { context: .., dockerfile: mg-challenger/Dockerfile }
-  image: midgard-watcher:${MIDGARD_WATCHER_IMAGE_TAG:-local}
+  # The default image is the public build (docs/deployment-release-tooling.md,
+  # "Runtime images"). Set MIDGARD_WATCHER_IMAGE to run a published one instead.
+  build:
+    context: ..
+    dockerfile: mg-challenger/Dockerfile
+    additional_contexts:
+      release-source: ../..
+      onchain: ../../onchain/aiken/build/preprod-public
+    args:
+      MIDGARD_RELEASE_REVISION: ${MIDGARD_RELEASE_REVISION:-}
+  image: ${MIDGARD_WATCHER_IMAGE:-midgard-watcher:local}
   network_mode: host
   environment:
     MALLOC_MMAP_THRESHOLD_: "131072"
@@ -43,7 +52,8 @@ services:
       - ${MIDGARD_L1_IPC_DIR:-../mg-sequencer/cardano/ipc}:/ipc
       - ${MIDGARD_L1_CONFIG_DIR:?}:/cardano-config:ro
       # Regular files, not compose `secrets:`: the loader refuses a secret path
-      # that resolves through a symlink.
+      # that resolves through a symlink. The image runs as uid 10001, which must
+      # be able to read them.
       - ${WATCHER_PROVER_KEY_FILE:?}:/run/secrets/prover_key:ro
       - ${WATCHER_AVAILABILITY_KEY_FILE:?}:/run/secrets/availability_key:ro
     healthcheck:
