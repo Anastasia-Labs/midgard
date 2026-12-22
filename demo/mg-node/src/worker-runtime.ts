@@ -107,7 +107,7 @@ const resolveSyncWorkerUrl = (): URL => {
 export const startMgNodeWorkerRuntime = async (
   options: MgNodeWorkerRuntimeOptions,
 ): Promise<MgNodeWorkerRuntime> => {
-  const { cfg, dataDir, indexHistory, archive } = options.sync;
+  const { cfg, dataDir, archive } = options.sync;
   const softFeedEnabled = options.softFeed?.enabled !== false;
   const worker = new Worker(resolveSyncWorkerUrl(), {
     workerData: options.sync,
@@ -289,7 +289,7 @@ export const startMgNodeWorkerRuntime = async (
   try {
     projectionReader = new MgNodeProjectionReader({
       path: join(dataDir, "projection.sqlite"),
-      indexHistory: archive || indexHistory,
+      archive,
     });
     followerEvents = openReadOnlyFollowerEventsReader({
       followerPath: join(dataDir, "follower.sqlite"),

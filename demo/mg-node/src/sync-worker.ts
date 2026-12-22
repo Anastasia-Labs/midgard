@@ -279,7 +279,6 @@ const startWorker = async (init: SyncWorkerInitPayload): Promise<void> => {
     });
     projection = new MgNodeProjectionStore({
       path: join(init.dataDir, "projection.sqlite"),
-      indexHistory: init.indexHistory,
       archive: init.archive,
       blockMaturityMs: Number(cfg.retention?.maturityMs ?? 600_000),
     });

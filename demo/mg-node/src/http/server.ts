@@ -15,6 +15,7 @@ import {
   MIDGARD_CONSENSUS_PROFILE,
   MIDGARD_PROTOCOL_INFO_API_VERSION,
 } from "@al-ft/midgard-core/consensus-profile";
+import { SELECTED_DEPLOYMENT_PROFILE } from "@al-ft/midgard-core/deployment-profile";
 import type { L1SlotConfig } from "@al-ft/midgard-core/l1-slot-config";
 import type { PhaseBConfig } from "@al-ft/midgard-validation/types";
 import type { Network } from "@lucid-evolution/lucid";
@@ -69,6 +70,8 @@ const ROUTE_METHODS: Readonly<Record<string, readonly string[]>> = {
   "/tx-status": ["GET", "POST"],
   "/deposit-status": ["GET"],
   "/withdrawal-status": ["GET"],
+  "/deposits": ["GET"],
+  "/withdrawals": ["GET"],
   "/bridged-policies": ["GET"],
   "/txs": ["GET"],
   "/tx/evaluate": ["POST"],
@@ -215,6 +218,10 @@ const encodeProtocolInfoJson = (cfg: MgNodeProtocolInfoConfig) => ({
     minFeeA: cfg.minFeeA.toString(10),
     minFeeB: cfg.minFeeB.toString(10),
   },
+  timing: {
+    blockMaturityMs: SELECTED_DEPLOYMENT_PROFILE.timing.block_maturity_ms,
+    eventWaitMs: SELECTED_DEPLOYMENT_PROFILE.timing.event_wait_ms,
+  },
   submissionLimits: {
     maxSubmitTxCborBytes: cfg.maxSubmitTxCborBytes,
   },
@@ -266,6 +273,7 @@ export const createMgNodeHttpServer = (
     softOverlay,
     ledgerStore,
     l1Events,
+    network: protocolInfo.network,
     readBoundedJson: async (req: IncomingMessage): Promise<unknown> => {
       const raw = await readBoundedBody(req, MAX_JSON_BODY_BYTES);
       return JSON.parse(raw.toString("utf8")) as unknown;

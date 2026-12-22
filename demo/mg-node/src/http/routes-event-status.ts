@@ -4,8 +4,41 @@ import {
   computeEventMembershipProof,
   decodeWithdrawalValidityFields,
 } from "../projection/event-proofs.js";
+import type { FollowedEvent } from "../projection/l1-events.js";
+import type { BlockPlace } from "../projection/types.js";
 import { parseEventStatusLookup } from "./params.js";
 import type { ReadRouteContext } from "./routes-utxo.js";
+
+type Followed = Pick<FollowedEvent, "retiredReason"> | undefined;
+type InBlock = Pick<BlockPlace, "headLevel"> | undefined;
+
+/**
+ * L1 holds an event until its block has merged, and the follower forgets it
+ * some time later: gone from the follower and merged means retired.
+ */
+const isForgotten = (followed: Followed, block: InBlock): boolean =>
+  followed === undefined &&
+  (block?.headLevel === "merged" || block?.headLevel === "final");
+
+export const depositStatus = (followed: Followed, block: InBlock) =>
+  (followed?.retiredReason ?? null) !== null || isForgotten(followed, block)
+    ? "consumed"
+    : block === undefined
+      ? "awaiting"
+      : "projected";
+
+/** `validity` is the verdict of the block that decided the order. */
+export const withdrawalStatus = (
+  followed: Followed,
+  block: InBlock,
+  validity: string | null,
+) => {
+  const reason = followed?.retiredReason;
+  if (reason === "settled" || reason === "refunded") return reason;
+  if (isForgotten(followed, block))
+    return validity === "WithdrawalIsValid" ? "settled" : "refunded";
+  return block === undefined ? "awaiting" : "projected";
+};
 
 /**
  * Handles `GET /deposit-status` and `GET /withdrawal-status` on `mg-node`,
@@ -49,12 +82,6 @@ export const handleEventStatusRoute = async (
       return true;
     }
     const eventIdHex = dep?.eventIdHex ?? eventIdBuf!.toString("hex");
-    const status =
-      dep !== undefined && dep.retiredReason !== null
-        ? "consumed"
-        : projected !== undefined
-          ? "projected"
-          : "awaiting";
     sendJson(res, 200, {
       eventId: eventIdHex,
       eventInfo:
@@ -73,7 +100,7 @@ export const handleEventStatusRoute = async (
         projected !== undefined && projected.depositsRootHex.length === 64
           ? projected.depositsRootHex
           : null,
-      status,
+      status: depositStatus(dep, projected),
       ...(projected === undefined ? {} : { headLevel: projected.headLevel }),
     });
     return true;
@@ -109,14 +136,6 @@ export const handleEventStatusRoute = async (
       return true;
     }
     const eventIdHex = wd?.eventIdHex ?? eventIdBuf!.toString("hex");
-    const status =
-      wd?.retiredReason === "settled"
-        ? "settled"
-        : wd?.retiredReason === "refunded"
-          ? "refunded"
-          : projected !== undefined
-            ? "projected"
-            : "awaiting";
     const validityFields =
       projected === undefined
         ? { validity: null, validityCbor: null }
@@ -144,7 +163,7 @@ export const handleEventStatusRoute = async (
       inclusionTime:
         wd === undefined ? null : new Date(wd.inclusionTimeMs).toISOString(),
       retiredReason: wd?.retiredReason ?? null,
-      status,
+      status: withdrawalStatus(wd, projected, validityFields.validity),
       headerHash: projected?.headerHashHex ?? null,
       withdrawalsRoot:
         projected !== undefined && projected.withdrawalsRootHex.length === 64

@@ -1,5 +1,7 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 
+import type { Network } from "@lucid-evolution/lucid";
+
 import type {
   L1EventsReader,
   OutputExclusion,
@@ -26,6 +28,7 @@ export type ReadRouteContext = Readonly<{
   softOverlay?: MgNodeSoftOverlay;
   ledgerStore?: HistoricalLedgerStore;
   l1Events: L1EventsReader;
+  network: Network;
   readBoundedJson: (req: IncomingMessage) => Promise<unknown>;
   sendJson: (
     res: ServerResponse,

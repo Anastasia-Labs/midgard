@@ -75,7 +75,7 @@ const snapshotTables = (store: MgNodeProjectionStore) => {
        FROM landed_blocks ORDER BY end_time_ms ASC, header_hash ASC`,
     ),
     txInclusions: dump(
-      "SELECT t.tx_id, t.header_hash, x.tx_cbor FROM tx_inclusions t LEFT JOIN tx_bodies x USING (seq, tx_id) ORDER BY t.tx_id ASC",
+      "SELECT t.tx_id, b.header_hash, x.tx_cbor FROM tx_inclusions t JOIN landed_blocks b USING (seq) LEFT JOIN tx_bodies x USING (seq, tx_id) ORDER BY t.tx_id ASC",
     ),
     blockDeposits: dump(
       "SELECT event_id, header_hash, deposit_info_cbor FROM block_deposits ORDER BY event_id ASC",
@@ -83,9 +83,9 @@ const snapshotTables = (store: MgNodeProjectionStore) => {
     blockWithdrawals: dump(
       "SELECT event_id, header_hash, withdrawal_info_cbor FROM block_withdrawals ORDER BY event_id ASC",
     ),
-    addressHistory: store.indexHistory
+    addressHistory: store.archive
       ? dump(
-          "SELECT address, tx_id, header_hash FROM address_history ORDER BY address ASC, tx_id ASC",
+          "SELECT h.address, h.tx_id, b.header_hash FROM address_history h JOIN landed_blocks b USING (seq) ORDER BY h.address ASC, h.tx_id ASC",
         )
       : [],
   };
@@ -161,7 +161,7 @@ describe("MgNodeProjectionStore (#1003)", () => {
     const ledger = openReplicaLedgerStore({ path: join(dir, "ledger.sqlite") });
     const projection = new MgNodeProjectionStore({
       path: join(dir, "projection.sqlite"),
-      indexHistory: true,
+      archive: true,
     });
     const driver = createEagerLandedTipDriver({
       store: ledger.store,
@@ -252,7 +252,7 @@ describe("MgNodeProjectionStore (#1003)", () => {
       });
       const freshProjection = new MgNodeProjectionStore({
         path: join(dir, "fresh-projection.sqlite"),
-        indexHistory: true,
+        archive: true,
       });
       try {
         const freshDriver = createEagerLandedTipDriver({
