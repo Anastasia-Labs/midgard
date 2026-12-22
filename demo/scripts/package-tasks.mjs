@@ -169,7 +169,7 @@ export const taskProcess = (step, cwd, env = process.env) => {
       cwd,
       env: taskEnvironment(step, env),
     };
-  if (program === "tsup" || program === "vitest") {
+  if (["tsup", "vite", "vitest"].includes(program)) {
     const require = createRequire(resolve(cwd, "package.json"));
     const manifestPath = require.resolve(`${program}/package.json`);
     const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
