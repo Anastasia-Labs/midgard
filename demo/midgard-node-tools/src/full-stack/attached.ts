@@ -238,7 +238,7 @@ async function attachedInputDigest(processes: StackProcesses) {
     join(services, "producer.json"),
     join(services, "producer-host.json"),
     // A public stack's release and TLS, and this node's own configuration.
-    ...publicRuntimeInputs(processes.config),
+    ...(await publicRuntimeInputs(processes.config)),
   ])
     hash.update(`\0${path}\0`).update(
       createHash("sha256")

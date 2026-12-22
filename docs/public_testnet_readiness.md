@@ -338,8 +338,8 @@ release evidence:
   settlements, and expose readiness, worker staleness, admission depth,
   provider lag, database saturation, disk and payout state. Node and watcher
   alert rules ship (`700811aca`, `cf9303980`). The public stack runs Prometheus
-  and Alertmanager and refuses to start without an alert webhook and an external
-  heartbeat URL. Open: prove on the rehearsal that an alert
+  and Alertmanager, and warns at the start when it has no alert webhook or no
+  external heartbeat URL. Open: set both, and prove on the rehearsal that an alert
   [reaches a person](../docs-site/content/docs/operators/node/preprod-public-deploy.mdx#prove-that-alerts-reach-a-person).
 - **Runbooks.** In progress. [Alert runbooks](operations/alerts.md), linked
   from each alert rule (`0b29bce56`), cover commit lag,

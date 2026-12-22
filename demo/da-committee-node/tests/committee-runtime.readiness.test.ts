@@ -203,7 +203,7 @@ describe("the committee runtime's readiness and health", () => {
         unheldHeaders: { count: 0, comparisonStopped: false },
         lastAttestations: {},
         rejectedBlocks: { count: 0, lastReason: null },
-        lastSignedAt: null,
+        signedBlocks: 0,
       };
 
       expect(await get(port, "/healthz")).toEqual({

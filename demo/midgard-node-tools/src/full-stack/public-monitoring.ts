@@ -1,4 +1,4 @@
-import { readFile, writeFile } from "node:fs/promises";
+import { readdir, readFile, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 
 import { isCelestiaStack, requireCommitteeDa } from "./celestia.js";
@@ -43,24 +43,49 @@ export const alertRuleFiles = (nodeRoot: string) => ({
   ),
 });
 
-/** The files whose contents the monitoring services read or are given. */
-export const monitoringInputs = (
-  nodeRoot: string,
-  inputs: PublicStackInputs,
-) => [
-  inputs.alertWebhookUrlFile,
-  inputs.alertHeartbeatUrlFile,
-  ...(inputs.transferCheckSeedFile === null
-    ? []
-    : [inputs.transferCheckSeedFile]),
-  ...Object.values(alertRuleFiles(nodeRoot)),
-];
-
-/** An alert URL file: one https URL, which the refusal never prints. */
-export async function assertAlertUrlFile(label: string, path: string) {
+/**
+ * An alert URL file: one https URL, which the refusal never prints. The webhook
+ * may also be plain HTTP on this host's loopback, for a forwarder that runs
+ * here. The heartbeat may not: it reports the loss of this host.
+ */
+export async function assertAlertUrlFile(
+  key: "alertWebhookUrlFile" | "alertHeartbeatUrlFile",
+  path: string,
+) {
   const text = (await readFile(path, "utf8")).trim();
-  if (!URL.canParse(text) || new URL(text).protocol !== "https:")
-    throw new Error(`${label} ${path} must hold one https:// URL`);
+  const url = URL.canParse(text) ? new URL(text) : undefined;
+  const forwarder =
+    key === "alertWebhookUrlFile" &&
+    url?.protocol === "http:" &&
+    ["127.0.0.1", "localhost"].includes(url.hostname);
+  if (url?.protocol !== "https:" && !forwarder)
+    throw new Error(
+      `public.${key} ${path} must hold one https:// URL${key === "alertWebhookUrlFile" ? ", or an http:// one on 127.0.0.1" : ""}`,
+    );
+}
+
+/**
+ * The inputs of the monitoring that `config` runs. A second operator's instance
+ * holds the inputs of the stack it attaches to and runs none.
+ */
+const monitoredInputs = (config: StackConfig) =>
+  config.attachedTo === undefined ? config.public : undefined;
+
+/** What goes unreported without an alert URL, told to the operator at the start. */
+export function missingAlertWarnings(config: StackConfig) {
+  const inputs = monitoredInputs(config);
+  return [
+    ...(inputs?.alertWebhookUrlFile === null
+      ? [
+          "public.alertWebhookUrlFile is null: alerts notify nobody and show only on this host, in Alertmanager",
+        ]
+      : []),
+    ...(inputs?.alertHeartbeatUrlFile === null
+      ? [
+          "public.alertHeartbeatUrlFile is null: nothing reports it when this host or its monitoring stops",
+        ]
+      : []),
+  ];
 }
 
 const prometheusConfig = (
@@ -113,9 +138,10 @@ const SECRETS = {
 /**
  * Pages repeat hourly and warnings daily until they resolve. The Watchdog
  * goes to the heartbeat URL alone, about every four minutes: when it stops, the
- * service behind that URL raises the alarm this host no longer can.
+ * service behind that URL raises the alarm this host no longer can. A receiver
+ * without a URL sends nothing; Alertmanager still lists its alerts.
  */
-const alertmanagerConfig = {
+const alertmanagerConfig = (inputs: PublicStackInputs) => ({
   route: {
     receiver: "operator",
     group_by: ["alertname", "severity"],
@@ -134,13 +160,22 @@ const alertmanagerConfig = {
     ],
   },
   receivers: [
-    { name: "operator", webhook_configs: [{ url_file: SECRETS.webhook }] },
+    {
+      name: "operator",
+      webhook_configs:
+        inputs.alertWebhookUrlFile === null
+          ? []
+          : [{ url_file: SECRETS.webhook }],
+    },
     {
       name: "heartbeat",
-      webhook_configs: [{ url_file: SECRETS.heartbeat, send_resolved: false }],
+      webhook_configs:
+        inputs.alertHeartbeatUrlFile === null
+          ? []
+          : [{ url_file: SECRETS.heartbeat, send_resolved: false }],
     },
   ],
-};
+});
 
 const HARDENED = {
   user: hostUser(),
@@ -167,6 +202,38 @@ async function workspaceClosure(demo: string, root: string) {
   return [...found];
 }
 
+const TRANSFER_CHECK = "midgard-node-tools/dist/transfer-check.js";
+const transferCheckPackages = (demo: string) =>
+  workspaceClosure(demo, "midgard-user-cli");
+
+/** The built code the user check runs: its script and its packages. */
+async function transferCheckBuild(demo: string) {
+  const files = [join(demo, TRANSFER_CHECK)];
+  for (const name of await transferCheckPackages(demo)) {
+    const dist = join(demo, name, "dist");
+    for (const file of (await readdir(dist, { recursive: true })).sort())
+      if (file.endsWith(".js")) files.push(join(dist, file));
+  }
+  return files;
+}
+
+/** The files whose contents the monitoring services read or are given. */
+export async function monitoringInputs(config: StackConfig) {
+  const inputs = monitoredInputs(config);
+  if (inputs === undefined) return [];
+  return [
+    ...[
+      inputs.alertWebhookUrlFile,
+      inputs.alertHeartbeatUrlFile,
+      inputs.transferCheckSeedFile,
+    ].filter((path) => path !== null),
+    ...(inputs.transferCheckSeedFile === null
+      ? []
+      : await transferCheckBuild(resolve(config.nodeRoot, ".."))),
+    ...Object.values(alertRuleFiles(config.nodeRoot)),
+  ];
+}
+
 /**
  * The user check (transfer-check.ts), from this checkout's build in the read
  * node's image. It reaches the ingress by the public origin's name, over a
@@ -179,12 +246,11 @@ async function transferCheckService(
   const demo = resolve(config.nodeRoot, "..");
   const seed = "/run/secrets/transfer-check-seed";
   const ca = "/run/public/tls-ca.pem";
-  const script = "midgard-node-tools/dist/transfer-check.js";
   return {
     image: env.MIDGARD_PUBLIC_READ_IMAGE!,
     pull_policy: "missing",
     ...HARDENED,
-    entrypoint: ["node", `/checkout/${script}`],
+    entrypoint: ["node", `/checkout/${TRANSFER_CHECK}`],
     command: [
       ...["--node-endpoint", `https://${publicOriginHost(env)}:8443`],
       ...["--wallet-seed-phrase-file", seed],
@@ -192,7 +258,7 @@ async function transferCheckService(
     ],
     environment: { NODE_EXTRA_CA_CERTS: ca },
     labels: await mountedFilesLabels([
-      join(demo, script),
+      ...(await transferCheckBuild(demo)),
       seedFile,
       config.public!.tlsCaFile,
     ]),
@@ -201,8 +267,8 @@ async function transferCheckService(
         "node_modules",
         "midgard-node-tools/package.json",
         "midgard-node-tools/node_modules",
-        script,
-        ...(await workspaceClosure(demo, "midgard-user-cli")),
+        TRANSFER_CHECK,
+        ...(await transferCheckPackages(demo)),
       ].map((path) => `${join(demo, path)}:/checkout/${path}:ro`),
       `${seedFile}:${seed}:ro`,
       `${config.public!.tlsCaFile}:${ca}:ro`,
@@ -240,7 +306,14 @@ export async function publicMonitoringServices(
     "prometheus.yml",
     prometheusConfig(config, env, operationsEndpoint),
   );
-  const alertmanager = await generated("alertmanager.yml", alertmanagerConfig);
+  const alertmanager = await generated(
+    "alertmanager.yml",
+    alertmanagerConfig(inputs),
+  );
+  const alertUrls = [
+    [inputs.alertWebhookUrlFile, SECRETS.webhook],
+    [inputs.alertHeartbeatUrlFile, SECRETS.heartbeat],
+  ].filter((entry): entry is [string, string] => entry[0] !== null);
   const rules = Object.entries(alertRuleFiles(config.nodeRoot));
   const data = (name: string) =>
     privateDirectory(join(config.runDirectory, name));
@@ -282,13 +355,11 @@ export async function publicMonitoringServices(
       ],
       labels: await mountedFilesLabels([
         alertmanager,
-        inputs.alertWebhookUrlFile,
-        inputs.alertHeartbeatUrlFile,
+        ...alertUrls.map(([path]) => path),
       ]),
       volumes: [
         `${alertmanager}:/etc/alertmanager/alertmanager.yml:ro`,
-        `${inputs.alertWebhookUrlFile}:${SECRETS.webhook}:ro`,
-        `${inputs.alertHeartbeatUrlFile}:${SECRETS.heartbeat}:ro`,
+        ...alertUrls.map(([path, secret]) => `${path}:${secret}:ro`),
         `${await data("alertmanager-data")}:/alertmanager`,
       ],
       mem_limit: "256m",

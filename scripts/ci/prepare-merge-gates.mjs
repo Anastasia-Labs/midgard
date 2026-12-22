@@ -16,6 +16,7 @@ export const gates = [
   ["aiken-ci.yml", "gate"],
   ["midgard-node-ci.yml", "gate"],
   ["midgard-watcher-ci.yml", "watcher"],
+  ["public-images.yml", "gate"],
 ];
 
 export function prepareMergeGates(

@@ -80,7 +80,7 @@ export async function runtimeInputDigest(processes: StackProcesses) {
     config.watcher.composeEnvFile,
     config.watcher.processTemplate,
     ...(config.watcher.releaseInput ? [config.watcher.releaseInput] : []),
-    ...publicRuntimeInputs(config),
+    ...(await publicRuntimeInputs(config)),
     ...(isCelestiaStack(config)
       ? celestiaContainerOverlay(processes.env, "publish").labelFiles
       : []),

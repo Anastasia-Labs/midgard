@@ -5,8 +5,9 @@
 //
 // The evaluator handles exactly what the workflows use: `on:` as a string,
 // list or map; `branches`, `paths` and `paths-ignore` globs (with `!`
-// negation); and job `if:`s of `!cancelled()` / `always()`. Anything else
-// fails loudly instead of being guessed at — there is no expression evaluator.
+// negation); and job `if:`s of `!cancelled()` / `always()` and of one event
+// name. Anything else fails loudly instead of being guessed at — there is no
+// expression evaluator.
 
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
@@ -41,6 +42,11 @@ const everyWorkflowFile = readdirSync(workflowsDir)
   .filter((name) => /\.ya?ml$/u.test(name))
   .map((name) => `.github/workflows/${name}`);
 
+// A pull request builds and checks the public images and publishes none.
+const publicImageChecks = ["blueprint", "images", "gate"].map(
+  (job) => `public-images:${job}`,
+);
+
 // Each scenario: the event, and the jobs ("workflow-file:job") that must run.
 const scenarios = {
   "push to the working branch": {
@@ -48,19 +54,6 @@ const scenarios = {
     branch: workingBranch,
     files: ["demo/mg-sequencer/src/index.ts", "onchain/aiken/lib/x.ak"],
     runs: ["public-images:*"],
-  },
-  // GitHub evaluates no path filter for a tag.
-  "push of a release tag": {
-    event: "push",
-    tag: "v1.0.0",
-    files: [],
-    runs: ["public-images:*"],
-  },
-  "push of any other tag": {
-    event: "push",
-    tag: "milestone-1",
-    files: [],
-    runs: [],
   },
   "docs-only pull request": {
     event: "pull_request",
@@ -89,7 +82,6 @@ const scenarios = {
         "blueprint",
         "test-blueprints",
         "compose-render",
-        "node-image",
         "golden-channels",
         "lucid-midgard",
         "l1-node-transport",
@@ -118,7 +110,7 @@ const scenarios = {
       "onchain-review-surface:review-surface",
       "repo-tools-ci:repo-tools",
       "agent-skills-ci:skills",
-      "public-images:*",
+      ...publicImageChecks,
     ],
   },
   "demo/** pull request": {
@@ -129,22 +121,19 @@ const scenarios = {
       "midgard-node-ci:*",
       "repo-tools-ci:repo-tools",
       "agent-skills-ci:skills",
-      "public-images:*",
+      ...publicImageChecks,
     ],
   },
-  // The watcher image ships the transport sidecar; watcher CI vets, tests and
-  // builds it.
   "node transport pull request": {
     event: "pull_request",
     branch: "main",
     files: ["demo/l1-node-transport/native/session.go"],
     runs: [
       "midgard-node-ci:*",
-      "midgard-watcher-ci:watcher",
       "nix-ci:nix",
       "repo-tools-ci:repo-tools",
       "agent-skills-ci:skills",
-      "public-images:*",
+      ...publicImageChecks,
     ],
   },
   "L1 follower pull request": {
@@ -153,10 +142,9 @@ const scenarios = {
     files: ["demo/midgard-l1-follower/src/index.ts"],
     runs: [
       "midgard-node-ci:*",
-      "midgard-watcher-ci:watcher",
       "repo-tools-ci:repo-tools",
       "agent-skills-ci:skills",
-      "public-images:*",
+      ...publicImageChecks,
     ],
   },
   "lifecycle-test-only pull request": {
@@ -167,7 +155,6 @@ const scenarios = {
     ],
     runs: [
       "midgard-node-ci:*",
-      "midgard-watcher-ci:watcher",
       "repo-tools-ci:repo-tools",
       "agent-skills-ci:skills",
     ],
@@ -209,11 +196,10 @@ const scenarios = {
     runs: [
       "aiken-ci:*",
       "midgard-node-ci:*",
-      "midgard-watcher-ci:watcher",
       "docs-site-ci:build",
       "repo-tools-ci:repo-tools",
       "agent-skills-ci:skills",
-      "public-images:*",
+      ...publicImageChecks,
     ],
   },
   "shared package task helper pull request": {
@@ -223,12 +209,11 @@ const scenarios = {
     runs: [
       "aiken-ci:*",
       "midgard-node-ci:*",
-      "midgard-watcher-ci:watcher",
       "nix-ci:nix",
       "docs-site-ci:build",
       "repo-tools-ci:repo-tools",
       "agent-skills-ci:skills",
-      "public-images:*",
+      ...publicImageChecks,
     ],
   },
   "shared package task helper push to main": {
@@ -238,7 +223,6 @@ const scenarios = {
     runs: [
       "aiken-ci:*",
       "midgard-node-ci:*",
-      "midgard-watcher-ci:watcher",
       "nix-ci:nix",
       "docs-site-ci:build",
       "repo-tools-ci:repo-tools",
@@ -251,12 +235,11 @@ const scenarios = {
     files: ["demo/pnpm-workspace.yaml"],
     runs: [
       "midgard-node-ci:*",
-      "midgard-watcher-ci:watcher",
       "nix-ci:nix",
       "docs-site-ci:build",
       "repo-tools-ci:repo-tools",
       "agent-skills-ci:skills",
-      "public-images:*",
+      ...publicImageChecks,
     ],
   },
   "workspace settings push to main": {
@@ -265,7 +248,6 @@ const scenarios = {
     files: ["demo/pnpm-workspace.yaml"],
     runs: [
       "midgard-node-ci:*",
-      "midgard-watcher-ci:watcher",
       "nix-ci:nix",
       "docs-site-ci:build",
       "repo-tools-ci:repo-tools",
@@ -281,7 +263,7 @@ const scenarios = {
       "midgard-watcher-ci:watcher",
       "repo-tools-ci:repo-tools",
       "agent-skills-ci:skills",
-      "public-images:*",
+      ...publicImageChecks,
     ],
   },
   "shared contributor runner pull request": {
@@ -295,7 +277,6 @@ const scenarios = {
     runs: [
       // process.mjs is also a module of the by-id runner.
       "midgard-node-ci:*",
-      "midgard-watcher-ci:watcher",
       "docs-site-ci:build",
       "repo-tools-ci:repo-tools",
       "agent-skills-ci:skills",
@@ -315,7 +296,7 @@ const scenarios = {
       "onchain-review-surface:review-surface",
       "repo-tools-ci:repo-tools",
       "agent-skills-ci:skills",
-      "public-images:*",
+      ...publicImageChecks,
     ],
   },
   "push to main touching the specification": {
@@ -331,12 +312,7 @@ const scenarios = {
   },
 };
 
-const understoodFilters = new Set([
-  "branches",
-  "tags",
-  "paths",
-  "paths-ignore",
-]);
+const understoodFilters = new Set(["branches", "paths", "paths-ignore"]);
 const triggerFor = (on, event) => {
   if (typeof on === "string") return on === event ? {} : undefined;
   if (Array.isArray(on)) return on.includes(event) ? {} : undefined;
@@ -353,12 +329,6 @@ const triggerFor = (on, event) => {
 const workflowRuns = (on, scenario) => {
   const filters = triggerFor(on, scenario.event);
   if (filters === undefined) return false;
-  if (scenario.tag !== undefined) {
-    // A `branches` filter alone excludes every tag.
-    return filters.tags
-      ? matchesFilter(filters.tags, scenario.tag)
-      : filters.branches === undefined;
-  }
   if (filters.branches && !matchesFilter(filters.branches, scenario.branch)) {
     return false;
   }
@@ -378,9 +348,13 @@ const workflowRuns = (on, scenario) => {
 
 const alwaysTrue =
   /^\$\{\{\s*(!\s*cancelled\(\)|always\(\))\s*\}\}$|^(!\s*cancelled\(\)|always\(\))$/u;
-const jobRuns = (file, name, job) => {
+const onlyOnEvent = /^\$\{\{\s*github\.event_name == '(\w+)'\s*\}\}$/u;
+const jobRuns = (file, name, job, event) => {
   if (job.if === undefined) return true;
-  if (alwaysTrue.test(String(job.if).trim())) return true;
+  const condition = String(job.if).trim();
+  if (alwaysTrue.test(condition)) return true;
+  const only = onlyOnEvent.exec(condition);
+  if (only !== null) return only[1] === event;
   throw new Error(
     `${file}:${name} has 'if: ${String(job.if)}', which this test cannot evaluate; teach it`,
   );
@@ -413,7 +387,9 @@ const running = (workflows, scenario) =>
     .filter((workflow) => workflowRuns(workflow.on, scenario))
     .flatMap((workflow) =>
       Object.entries(workflow.jobs)
-        .filter(([name, job]) => jobRuns(workflow.path, name, job))
+        .filter(([name, job]) =>
+          jobRuns(workflow.path, name, job, scenario.event),
+        )
         .map(([name]) => `${workflow.id}:${name}`),
     )
     .sort();
@@ -455,13 +431,13 @@ test("the evaluator fails rather than guesses", { skip }, () => {
   assert.throws(
     () =>
       workflowRuns(
-        { push: { "branches-ignore": ["v*"] } },
+        { push: { tags: ["v*"] } },
         scenarios["push to the working branch"],
       ),
     /unsupported/u,
   );
   assert.throws(
-    () => jobRuns("w.yml", "j", { if: "github.event_name == 'push'" }),
+    () => jobRuns("w.yml", "j", { if: "github.ref == 'refs/heads/x'" }, "push"),
     /cannot evaluate/u,
   );
   assert.equal(

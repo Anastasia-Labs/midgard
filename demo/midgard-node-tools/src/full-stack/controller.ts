@@ -48,6 +48,12 @@ export async function runStackController(options: {
     await (
       await import("./public-inputs.js")
     ).assertRetainedDaHostResolves(config.public.retainedDaHost);
+  // A full run starts this command again under the lock; only that one warns.
+  if (options.check || process.env[CONTROLLER_LOCK_ENV] !== undefined)
+    for (const warning of (
+      await import("./public-monitoring.js")
+    ).missingAlertWarnings(config))
+      console.warn(`warning: ${warning}`);
   if (options.check) {
     console.log(
       JSON.stringify({

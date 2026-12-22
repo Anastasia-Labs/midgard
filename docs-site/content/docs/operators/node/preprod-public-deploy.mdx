@@ -50,7 +50,9 @@ set `MIDGARD_DEPLOYMENT_PROFILE=preprod-rehearsal` wherever this page says
     `MIDGARD_PUBLIC_RELEASE_REVISION` (40-hex commit) and the digest-pinned
     `MIDGARD_PUBLIC_NODE_IMAGE`, `MIDGARD_PUBLIC_POSTGRES_IMAGE`,
     `MIDGARD_PUBLIC_INGRESS_IMAGE` and `MIDGARD_PUBLIC_READ_IMAGE` (the
-    `mg-node` image). The `.env` must not hold the node secrets,
+    `mg-node` image). [Published
+    images](https://github.com/Anastasia-Labs/midgard/blob/main/docs/deployment-release-tooling.md#published-images)
+    says where to find the digests of the Midgard images. The `.env` must not hold the node secrets,
     `L1_USER_SEED_PHRASE`, or any setting the stack derives
     (`MIDGARD_CONFIG_FILE`, the `MIDGARD_PUBLIC_*_FILE` paths,
     `MIDGARD_PUBLIC_HUB_ORACLE_POLICY_ID`,
@@ -87,8 +89,8 @@ set `MIDGARD_DEPLOYMENT_PROFILE=preprod-rehearsal` wherever this page says
 | `blueprintClassificationFile` | `blueprint-classification.json`: the classification of the blueprint's unused validators, which the reference-script deployment uses. The signed release must classify them the same way.                                                                                                                           |
 | `releaseDirectory`            | Where the stack writes the signed public release. Its parent must exist; the directory itself must not, or must hold a complete release signed before.                                                                                                                                                              |
 | `ingressHostPort`             | An extra host port, on every interface, for the TLS ingress, or `null` for none. The ingress always runs; see [TLS ingress](#tls-ingress).                                                                                                                                                                          |
-| `alertWebhookUrlFile`         | Required. Private file (mode 0600, owned by you) holding the one `https://` URL that receives every alert. See [Monitoring and alerts](#monitoring-and-alerts).                                                                                                                                                     |
-| `alertHeartbeatUrlFile`       | Required. The same, for the external heartbeat monitor that raises the alarm when this host stops calling it.                                                                                                                                                                                                       |
+| `alertWebhookUrlFile`         | Private file (mode 0600, owned by you) holding the one URL that receives every alert, or `null` to notify nobody. `https://`, or `http://` on `127.0.0.1`. See [Monitoring and alerts](#monitoring-and-alerts).                                                                                                     |
+| `alertHeartbeatUrlFile`       | The same, `https://` only, for the external heartbeat monitor that raises the alarm when this host stops calling it, or `null` for none.                                                                                                                                                                            |
 | `transferCheckSeedFile`       | Private file holding the seed phrase of [the user check](#the-user-check)'s own wallet, or `null` to run no check.                                                                                                                                                                                                  |
 | `retainedDaHost`              | Required. The public DNS name of the stack's retained DA, announced as `/dns4/<name>/tcp/<da.ports.retainedTransport>`; it must resolve to this host. The retained DA listens on every interface on that port. A local, private or IP address is refused.                                                           |
 
@@ -151,8 +153,8 @@ refuses, naming the input, when one of these is wrong:
 - `demo/mg-sequencer/db` belongs to another user (the refusal prints the
   `chown` command);
 - `VALIDATION_WORKER_POOL_SIZE` is below 2, or HTTP rate limits are disabled;
-- an alert URL file is missing, readable by others, or holds no `https://` URL,
-  or the user check's seed file is missing or readable by others;
+- a named alert URL file is missing, readable by others, or holds no URL of the
+  kind the table above allows, or the user check's seed file is missing or readable by others;
 - the ingress port, or a metrics or monitoring port, collides with another port
   of the stack;
 - `retainedDaHost` does not resolve to an IPv4 address (the one check that
@@ -274,7 +276,9 @@ The stack runs Prometheus and Alertmanager, digest-pinned, with their data in
 scrapes the sequencer, the watcher, `mg-node`, each DA member and the user
 check, and loads the sequencer's, the watcher's and the stack's alert rules.
 Alertmanager sends every alert to the URL in `alertWebhookUrlFile`, and an
-always-firing `Watchdog` to the URL in `alertHeartbeatUrlFile`.
+always-firing `Watchdog` to the URL in `alertHeartbeatUrlFile`. Either may be
+`null`: the stack prints a warning, and the alerts show only in Alertmanager on
+this host. Set both before sharing the deployment.
 [Operations alerts](https://github.com/Anastasia-Labs/midgard/blob/main/docs/operations/alerts.md)
 says what each URL must accept, how to point one at a chat or on-call service,
 and what to do for each alert.
@@ -294,10 +298,14 @@ stack's does not scrape it.
 
 ### The user check
 
-With `transferCheckSeedFile` set, the stack runs `transfer-check`: every five
-minutes it sends an L2 transfer from its wallet to itself through the public
-ingress, and follows it on `/tx-status` until it is accepted and then
-committed. It pages when two checks in a row fail.
+With `transferCheckSeedFile` set, the stack runs `transfer-check`: it sends an
+L2 transfer from its wallet to itself through the public ingress, and follows it
+on `/tx-status` until it is accepted and then committed. The next check starts
+five minutes after the last one ends. It pages when two checks in a row fail.
+
+A chain with no traffic commits no blocks. This check is traffic: on an idle
+network it causes an L1 block commit about every 15 minutes, the production
+commit interval, and the operator pays for each.
 
 Give it a new wallet that nothing else uses: each check spends all of the
 wallet's outputs. Print its address and deposit 20 ADA to it once the
@@ -316,7 +324,8 @@ the check says that it is low.
 Do this once on the rehearsal and again before announcing the public
 deployment. Repeat it after changing an alert URL. A person other than the one
 running these commands confirms each notification, on the device that they
-carry.
+carry. Skip steps 1 and 2 without `alertWebhookUrlFile`, and step 3 without
+`alertHeartbeatUrlFile`.
 
 1. Fire a test page:
 
@@ -420,8 +429,8 @@ Before a run, the owner supplies, by name:
   `MIDGARD_PUBLIC_READ_IMAGE`.
 - **Public files**: `tlsCertFile`, `tlsKeyFile`, `tlsCaFile`,
   `trustRootsFile` and `blueprintClassificationFile`.
-- **Alert destinations**: `alertWebhookUrlFile` and `alertHeartbeatUrlFile`, and
-  optionally `transferCheckSeedFile`.
+- **Alert destinations**, optional: `alertWebhookUrlFile`,
+  `alertHeartbeatUrlFile` and `transferCheckSeedFile`.
 - **Release input**: the release signing key (listed in `trustRootsFile`)
   and the release provenance; the stack signs the release itself.
 - **Secrets** in `nodeConfigFile`: `L1_OPERATOR_SEED_PHRASE` and

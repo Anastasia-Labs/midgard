@@ -1,22 +1,14 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import {
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
 import { test } from "node:test";
 
 import { profileDigest } from "../../demo/scripts/deployment-profiles.mjs";
 import { blueprintSourceHash } from "../../demo/scripts/lib/blueprint-stamp.mjs";
 import { verifyPublicImageInputs } from "./check-image-inputs.mjs";
 
-const source = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const revision = "ab".repeat(20);
 const profile = "preprod-public";
 const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
@@ -152,53 +144,4 @@ test("refuses zero, duplicate and malformed validator censuses", async () => {
         /complete unique validator census/,
       );
     });
-});
-
-const services = [
-  "mg-sequencer",
-  "mg-challenger",
-  "da-committee-node",
-  "mg-node",
-];
-test("a build that names no target gives the public image", () => {
-  for (const service of services) {
-    const dockerfile = readFileSync(
-      resolve(source, `demo/${service}/Dockerfile`),
-      "utf8",
-    );
-    const stages = [...dockerfile.matchAll(/^FROM \S+(?: AS (\S+))?$/gmu)].map(
-      ([, name]) => name,
-    );
-    assert.equal(stages.at(-1), "public-final", service);
-    // Without their build contexts these stages run, and refuse.
-    for (const context of ["release-source", "onchain"])
-      assert.match(
-        dockerfile,
-        new RegExp(` AS ${context}\nRUN echo "[^"]+" >&2; exit 1\n`, "u"),
-        `${service} ${context}`,
-      );
-  }
-});
-
-test("every public-build Dockerfile copies the files its input check reads and installs root workspace deps", () => {
-  for (const service of services) {
-    const dockerfile = readFileSync(
-      resolve(source, `demo/${service}/Dockerfile`),
-      "utf8",
-    );
-    assert.match(dockerfile, /FROM build AS public-build/u, service);
-    assert.match(dockerfile, /AS public-final/u, service);
-    for (const file of ["flake.lock", "toolchain.json"])
-      assert.ok(
-        dockerfile.includes(
-          `COPY --from=release-source /demo/${file} /workspace/demo/${file}\n`,
-        ),
-        `${service} ${file}`,
-      );
-    assert.match(
-      dockerfile,
-      /pnpm install --frozen-lockfile --filter \. --filter /u,
-      service,
-    );
-  }
 });

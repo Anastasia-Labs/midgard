@@ -72,7 +72,6 @@ describe("committee node API", () => {
 
   it("serves readiness and the member's health numbers as metrics", async () => {
     let ready = true;
-    let lastSignedAt: string | null = null;
     const api = createCommitteeApiServer({
       readiness: () => readinessSnapshot(ready),
       health: () => ({
@@ -81,7 +80,7 @@ describe("committee node API", () => {
           unheldHeaders: { count: 2, comparisonStopped: false },
           lastAttestations: {},
           rejectedBlocks: { count: 3, lastReason: "root_mismatch" },
-          lastSignedAt,
+          signedBlocks: 0,
         },
       }),
     });
@@ -100,16 +99,12 @@ describe("committee node API", () => {
       const counts = [
         "da_committee_unheld_headers 2",
         "da_committee_rejected_blocks_total 3",
+        // The counter starts at 0, so the first block signed is an increase.
+        "da_committee_signed_blocks_total 0",
       ];
-      // A member that has not signed yet reports no time, never the epoch.
       expect(await samples()).toEqual(["da_committee_ready 1", ...counts]);
       ready = false;
-      lastSignedAt = "2026-01-02T03:04:05.000Z";
-      expect(await samples()).toEqual([
-        "da_committee_ready 0",
-        ...counts,
-        "da_committee_last_signed_timestamp_seconds 1767323045",
-      ]);
+      expect(await samples()).toEqual(["da_committee_ready 0", ...counts]);
     } finally {
       await api.close();
     }

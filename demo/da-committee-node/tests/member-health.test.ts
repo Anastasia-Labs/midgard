@@ -34,7 +34,7 @@ const ENTRIES_PER_BLOB = 3;
 const NO_MEMBER = {
   lastAttestations: new Map<number, Buffer>(),
   rejections: { count: 0, lastReason: undefined },
-  lastSignedAt: undefined,
+  signedBlocks: 0,
 };
 
 let committee: TestCommittee;
@@ -78,7 +78,7 @@ describe("a member's health", () => {
   );
 
   it(
-    "keeps the last attestation seen from each other member, and when it last signed itself",
+    "keeps the last attestation seen from each other member, and counts the blocks it signed itself",
     async () => {
       const { members, producer } = committee;
       const [first] = members;
@@ -87,11 +87,10 @@ describe("a member's health", () => {
           .lastAttestations.get(signerIndex)
           ?.toString("hex");
       expect(lastFrom(1)).toBeUndefined();
-      const signedAt = () =>
+      const signed = () =>
         memberHealth({ wantedCount: 0, listFull: false }, first!.member)
-          .lastSignedAt;
-      expect(signedAt()).toBeUndefined();
-      const before = Date.now();
+          .signedBlocks;
+      expect(signed()).toBe(0);
 
       for (const transactions of [1, 2]) {
         const block = await blockOverPayloadAt(
@@ -103,7 +102,7 @@ describe("a member's health", () => {
         await untilAttested(producer, block, 2);
         await until(() => lastFrom(1) === block.headerHash.toString("hex"));
       }
-      expect(signedAt()!.getTime()).toBeGreaterThanOrEqual(before);
+      expect(signed()).toBe(2);
     },
     TIMEOUT_MS,
   );

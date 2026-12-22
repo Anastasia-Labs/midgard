@@ -175,30 +175,39 @@ describe("preprod-public inputs refused before any build or spend", () => {
     ],
     [
       "a missing alert webhook",
-      ({ config }) => rm(config.public!.alertWebhookUrlFile),
+      ({ config }) => rm(config.public!.alertWebhookUrlFile!),
       "alert-webhook-url is missing",
     ],
     [
       "a missing alert heartbeat",
-      ({ config }) => rm(config.public!.alertHeartbeatUrlFile),
+      ({ config }) => rm(config.public!.alertHeartbeatUrlFile!),
       "alert-heartbeat-url is missing",
     ],
     [
       "an alert webhook other users can read",
-      ({ config }) => chmod(config.public!.alertWebhookUrlFile, 0o644),
+      ({ config }) => chmod(config.public!.alertWebhookUrlFile!, 0o644),
       "must be private: chmod 600",
     ],
     [
       "an alert webhook file left empty",
-      ({ config }) => writeFile(config.public!.alertWebhookUrlFile, ""),
+      ({ config }) => writeFile(config.public!.alertWebhookUrlFile!, ""),
       "alert-webhook-url must hold one https:// URL",
     ],
     [
-      "a plain HTTP alert heartbeat",
+      "a plain HTTP alert webhook on another host",
       ({ config }) =>
         writeFile(
-          config.public!.alertHeartbeatUrlFile,
-          "http://heartbeat.example.test",
+          config.public!.alertWebhookUrlFile!,
+          "http://alerts.example.test/hook",
+        ),
+      "alert-webhook-url must hold one https:// URL",
+    ],
+    [
+      "an alert heartbeat on this host",
+      ({ config }) =>
+        writeFile(
+          config.public!.alertHeartbeatUrlFile!,
+          "http://127.0.0.1:9000",
         ),
       "alert-heartbeat-url must hold one https:// URL",
     ],
@@ -398,6 +407,24 @@ describe("preprod-public inputs refused before any build or spend", () => {
     for (const name of Object.values(SIGNED_RELEASE_FILES))
       await writeFile(join(value.config.public!.releaseDirectory, name), "{}");
     value.config.public!.ingressHostPort = 18443;
+    await value.writeConfig();
+    await expect(loadStackConfig(value.path)).resolves.toBeDefined();
+  });
+  it("accepts an alert webhook served by a forwarder on this host", async () => {
+    const value = await publicFixture();
+    await writeFile(
+      value.config.public!.alertWebhookUrlFile!,
+      "http://127.0.0.1:9000/alerts",
+    );
+    await writeFile(value.config.envFile, value.envText());
+    await value.writeConfig();
+    await expect(loadStackConfig(value.path)).resolves.toBeDefined();
+  });
+  it("accepts a public input without alert URLs", async () => {
+    const value = await publicFixture();
+    value.config.public!.alertWebhookUrlFile = null;
+    value.config.public!.alertHeartbeatUrlFile = null;
+    await writeFile(value.config.envFile, value.envText());
     await value.writeConfig();
     await expect(loadStackConfig(value.path)).resolves.toBeDefined();
   });

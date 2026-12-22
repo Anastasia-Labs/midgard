@@ -25,12 +25,13 @@ export type PublicStackInputs = {
   /** An extra host port, on every interface, for the TLS ingress; null publishes only the node API host port. */
   ingressHostPort: number | null;
   /**
-   * Private files (0600) holding one https:// URL each: the receiver of every
-   * alert (Alertmanager's webhook JSON), and the external heartbeat monitor
-   * the always-firing Watchdog alert keeps calling.
+   * Private files (0600) holding one URL each: the receiver of every alert
+   * (Alertmanager's webhook JSON), and the external heartbeat monitor the
+   * always-firing Watchdog alert keeps calling. With null, alerts show only on
+   * this host.
    */
-  alertWebhookUrlFile: string;
-  alertHeartbeatUrlFile: string;
+  alertWebhookUrlFile: string | null;
+  alertHeartbeatUrlFile: string | null;
   /** The user check's own wallet seed, a private file; null runs no check. */
   transferCheckSeedFile: string | null;
   /**
@@ -48,15 +49,20 @@ const PATH_KEYS = [
   "trustRootsFile",
   "blueprintClassificationFile",
   "releaseDirectory",
+] as const;
+
+/** Files the stack does without when they are null. */
+const OPTIONAL_PATH_KEYS = [
   "alertWebhookUrlFile",
   "alertHeartbeatUrlFile",
+  "transferCheckSeedFile",
 ] as const;
 
 /** Every field of the `public` section (omitting `retainedDaHost` under `celestia-v1`). */
 export const PUBLIC_INPUT_KEYS = [
   ...PATH_KEYS,
+  ...OPTIONAL_PATH_KEYS,
   "ingressHostPort",
-  "transferCheckSeedFile",
   "retainedDaHost",
 ] as const;
 
@@ -99,10 +105,12 @@ export function parsePublicStackInputs(
     ...(Object.fromEntries(
       PATH_KEYS.map((key) => [key, absolute(key)]),
     ) as Record<(typeof PATH_KEYS)[number], string>),
-    transferCheckSeedFile:
-      input.transferCheckSeedFile === null
-        ? null
-        : absolute("transferCheckSeedFile"),
+    ...(Object.fromEntries(
+      OPTIONAL_PATH_KEYS.map((key) => [
+        key,
+        input[key] === null ? null : absolute(key),
+      ]),
+    ) as Record<(typeof OPTIONAL_PATH_KEYS)[number], string | null>),
   };
   const port = input.ingressHostPort;
   if (
@@ -142,7 +150,7 @@ export async function assertRetainedDaHostResolves(host: string) {
 }
 
 /** The public files whose contents the generated runtime configuration depends on. */
-export const publicRuntimeInputs = (config: StackConfig) =>
+export const publicRuntimeInputs = async (config: StackConfig) =>
   config.public === undefined
     ? []
     : [
@@ -152,7 +160,7 @@ export const publicRuntimeInputs = (config: StackConfig) =>
         config.public.tlsCaFile,
         config.public.trustRootsFile,
         config.public.blueprintClassificationFile,
-        ...monitoringInputs(config.nodeRoot, config.public),
+        ...(await monitoringInputs(config)),
         ...Object.values(SIGNED_RELEASE_FILES).map((name) =>
           join(config.public!.releaseDirectory, name),
         ),

@@ -36,7 +36,7 @@ RUN --mount=type=cache,id=midgard-l1-node-transport-go-mod,target=/go/pkg/mod \
     -ldflags="-s -w -buildid=" \
     -o /out/midgard-l1-node-transport .
 
-FROM ${MIDGARD_NODE_BUILD_IMAGE} AS build
+FROM ${MIDGARD_NODE_BUILD_IMAGE} AS sources
 RUN corepack enable
 WORKDIR /workspace/demo
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
@@ -70,6 +70,8 @@ COPY midgard-sdk ./midgard-sdk
 COPY midgard-l1-follower ./midgard-l1-follower
 COPY midgard-validation ./midgard-validation
 COPY da-committee-node ./da-committee-node
+
+FROM sources AS build
 RUN pnpm --filter @al-ft/l1-node-transport run build:contrib-raw
 RUN pnpm --filter @al-ft/midgard-core run build:contrib-raw
 RUN pnpm --filter @al-ft/midgard-da run build:contrib-raw
@@ -104,9 +106,9 @@ ENV NODE_ENV=production
 ENTRYPOINT ["node"]
 CMD ["--env-file=/app/native/owner.env", "dist/index.js"]
 
-# The default image: generate the public profile in the image build,
-# authenticate the independent onchain input, and rebuild the production closure.
-FROM build AS public-build
+# The default image: generate the public profile, authenticate the independent
+# onchain input, then build the workspace with that profile.
+FROM sources AS public-build
 ARG MIDGARD_DEPLOYMENT_PROFILE=preprod-public
 ARG MIDGARD_RELEASE_REVISION
 COPY --from=release-source /config/deployments /workspace/config/deployments
@@ -132,11 +134,7 @@ RUN --mount=type=cache,id=pnpm,target=/root/.local/share/pnpm/store \
   pnpm --filter da-committee-node deploy --prod /prod/public-da-committee-node
 
 FROM ${MIDGARD_NODE_RUNTIME_IMAGE} AS public-final
-ARG MIDGARD_DEPLOYMENT_PROFILE=preprod-public
 ARG MIDGARD_RELEASE_REVISION
-# First, so a missing revision fails before the build stages finish.
-RUN echo "$MIDGARD_RELEASE_REVISION" | grep -Eqx '[0-9a-f]{40}' \
-  || { echo "Pass --build-arg MIDGARD_RELEASE_REVISION=<40-hex commit of this checkout>." >&2; exit 1; }
 LABEL org.opencontainers.image.revision=$MIDGARD_RELEASE_REVISION
 WORKDIR /app
 COPY --from=native-mpf-owner /native /app/native

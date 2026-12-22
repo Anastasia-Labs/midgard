@@ -23,13 +23,8 @@ export const writeCommitteeMetrics = (
         "counter",
         member.rejectedBlocks.count,
       ],
+      ["da_committee_signed_blocks_total", "counter", member.signedBlocks],
     );
-    if (member.lastSignedAt !== null)
-      families.push([
-        "da_committee_last_signed_timestamp_seconds",
-        "gauge",
-        Date.parse(member.lastSignedAt) / 1_000,
-      ]);
   }
   response.writeHead(200, {
     "content-type": "text/plain; version=0.0.4; charset=utf-8",

@@ -237,10 +237,8 @@ jobs:
           retention-days: 3
 
   # The launch surface. Every compose stack an operator can be told to run
-  # must render from `.env.example` alone, and the node image must build from
-  # a fresh checkout plus the blueprint the `blueprint` job produced, so a
-  # gitignored COPY source or a mistyped overlay fails here before it reaches
-  # operators.
+  # must render from `.env.example` alone, so a mistyped overlay fails here
+  # before it reaches operators. public-images.yml builds the images.
   compose-render:
     name: Operator compose stacks
     runs-on: ubuntu-latest
@@ -293,39 +291,6 @@ jobs:
         if: ${{ !cancelled() }}
         working-directory: demo/mg-node
         run: docker compose --env-file .env.example -f compose.yaml config --quiet
-
-  node-image:
-    name: Runtime image (${{ matrix.package }})
-    needs: [aiken-fork, blueprint]
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
-    strategy:
-      fail-fast: false
-      matrix:
-        package: [mg-sequencer, mg-node, da-committee-node]
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      - name: Download the testnet blueprint and its build record
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
-        with:
-          name: testnet-blueprint
-          path: onchain/aiken
-      # The testing build; public-images.yml builds the default, public one.
-      - name: Build and start the runtime image
-        working-directory: demo
-        env:
-          IMAGE_PACKAGE: ${{ matrix.package }}
-        run: |
-          set -euo pipefail
-          docker build --file "$IMAGE_PACKAGE/Dockerfile" \
-            --target checkout-profile \
-            --build-context onchain=../onchain/aiken \
-            --tag "$IMAGE_PACKAGE:ci" .
-          if [ "$IMAGE_PACKAGE" = "mg-node" ]; then
-            docker run --rm --entrypoint node "$IMAGE_PACKAGE:ci" ./dist/cli.js --help >/dev/null
-          else
-            docker run --rm --entrypoint node "$IMAGE_PACKAGE:ci" ./dist/index.js --help >/dev/null
-          fi
 
   # Every cross-language golden channel, one step each. Each generator
   # regenerates its artifacts from the TypeScript twins in `--check` mode and
@@ -1405,7 +1370,6 @@ jobs:
       - blueprint
       - test-blueprints
       - compose-render
-      - node-image
       - golden-channels
       - lucid-midgard
       - l1-node-transport

@@ -103,7 +103,7 @@ describe("the public stack's transfer check", () => {
       [10_000_000n],
       ["queued", "accepted", "unreadable", "pending_commit", "committed"],
     );
-    expect(result).toEqual({ acceptedSeconds: 1, committedSeconds: 4 });
+    expect(result).toEqual({ acceptedSeconds: 1, committedSeconds: 46 });
     expect(submitted).toHaveLength(1);
   });
   it("spends every output of its wallet, so the wallet never fragments", async () => {
@@ -141,7 +141,7 @@ describe("the public stack's transfer check", () => {
     expect(result.failure).toContain(`${address} holds 3000000 lovelace`);
     expect(submitted).toEqual([]);
   });
-  it("serves the failure of the last check, and the times each stage last took", async () => {
+  it("counts failures since the last success, and serves the times each stage last took", async () => {
     const metrics = transferCheckMetrics();
     await new Promise<void>((resolve) =>
       metrics.server.listen(0, "127.0.0.1", resolve),
@@ -153,10 +153,12 @@ describe("the public stack's transfer check", () => {
         .filter((line) => line !== "" && !line.startsWith("#"));
     try {
       expect(await samples()).toEqual([]);
+      metrics.record({ failure: "gave up" });
       metrics.record({ acceptedSeconds: 2, committedSeconds: 40 });
+      metrics.record({ failure: "gave up" });
       metrics.record({ acceptedSeconds: 3, failure: "gave up" });
       expect(await samples()).toEqual([
-        "midgard_transfer_check_failed 1",
+        "midgard_transfer_check_consecutive_failures 2",
         "midgard_transfer_check_accepted_seconds 3",
         "midgard_transfer_check_committed_seconds 40",
       ]);

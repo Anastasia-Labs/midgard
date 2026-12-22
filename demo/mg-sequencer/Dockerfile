@@ -76,7 +76,7 @@ RUN --mount=type=cache,id=pnpm,target=/root/.local/share/pnpm/store \
 # This isolated image owns its copied source and output tree. Use the same
 # compiler recipes directly; shared-checkout leases and Git receipts belong to
 # contributor builds, and the repository tooling is outside this demo context.
-FROM workspace AS build
+FROM workspace AS sources
 COPY scripts/package-tasks.mjs ./scripts/package-tasks.mjs
 COPY scripts/lib/vendored-imports.mjs ./scripts/lib/vendored-imports.mjs
 COPY l1-node-transport ./l1-node-transport
@@ -89,6 +89,8 @@ COPY midgard-sdk ./midgard-sdk
 COPY midgard-l1-follower ./midgard-l1-follower
 COPY midgard-fault-proofs ./midgard-fault-proofs
 COPY mg-sequencer ./mg-sequencer
+
+FROM sources AS build
 RUN pnpm --filter @al-ft/l1-node-transport run build:contrib-raw
 RUN pnpm --filter @al-ft/midgard-core run build:contrib-raw
 RUN pnpm --filter @al-ft/midgard-da run build:contrib-raw
@@ -129,9 +131,9 @@ COPY --from=onchain /plutus.json.deployment.json /onchain/aiken/plutus.json.depl
 ENV NODE_ENV=production
 CMD ["node", "./dist/index.js", "listen"]
 
-# The default image: generate the public profile in the image build,
-# authenticate the independent onchain input, and rebuild the production closure.
-FROM build AS public-build
+# The default image: generate the public profile, authenticate the independent
+# onchain input, then build the workspace with that profile.
+FROM sources AS public-build
 ARG MIDGARD_DEPLOYMENT_PROFILE=preprod-public
 ARG MIDGARD_RELEASE_REVISION
 COPY --from=release-source /config/deployments /workspace/config/deployments
@@ -159,11 +161,7 @@ RUN --mount=type=cache,id=pnpm,target=/root/.local/share/pnpm/store \
   pnpm --filter mg-sequencer deploy --prod /prod/public-mg-sequencer
 
 FROM ${MIDGARD_NODE_RUNTIME_IMAGE} AS public-final
-ARG MIDGARD_DEPLOYMENT_PROFILE=preprod-public
 ARG MIDGARD_RELEASE_REVISION
-# First, so a missing revision fails before the build stages finish.
-RUN echo "$MIDGARD_RELEASE_REVISION" | grep -Eqx '[0-9a-f]{40}' \
-  || { echo "Pass --build-arg MIDGARD_RELEASE_REVISION=<40-hex commit of this checkout>." >&2; exit 1; }
 LABEL org.opencontainers.image.revision=$MIDGARD_RELEASE_REVISION
 WORKDIR /app
 RUN groupadd --gid 10001 midgard \

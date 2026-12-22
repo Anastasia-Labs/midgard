@@ -6,7 +6,13 @@
  * the rules themselves are tested by config/public-alert-rules.test.yml.
  */
 import { execFile } from "node:child_process";
-import { mkdir, readdir, symlink, writeFile } from "node:fs/promises";
+import {
+  copyFile,
+  mkdir,
+  readFile,
+  symlink,
+  writeFile,
+} from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
@@ -14,10 +20,13 @@ import { promisify } from "node:util";
 import { afterEach, describe, expect, it } from "vitest";
 
 import type { StackConfig } from "../src/full-stack/config.js";
+import { publicRuntimeInputs } from "../src/full-stack/public-inputs.js";
 import {
+  missingAlertWarnings,
   PROMETHEUS_IMAGE,
   publicMonitoringServices,
 } from "../src/full-stack/public-monitoring.js";
+import { runtimeInputDigest } from "../src/full-stack/runtime.js";
 import {
   RecordingProcesses,
   removeStackFixtures,
@@ -41,20 +50,36 @@ type Service = {
 
 const packageRoot = fileURLToPath(new URL("..", import.meta.url));
 
-/** This checkout's packages, whose user check a test can build. */
-async function checkoutWithCheck(demo: string) {
+/** `midgard-user-cli` and the workspace packages it depends on. */
+const USER_CLI_PACKAGES = [
+  "midgard-user-cli",
+  "lucid-midgard",
+  "midgard-core",
+  "midgard-sdk",
+  "midgard-validation",
+];
+
+/** A checkout with this one's rules and manifests, whose builds are empty. */
+async function builtCheckout(demo: string) {
   const packages = join(packageRoot, "..");
-  const check = join(demo, "midgard-node-tools/dist/transfer-check.js");
-  await mkdir(dirname(check), { recursive: true });
-  await writeFile(check, "");
-  for (const name of await readdir(packages))
-    if (name !== "midgard-node-tools")
-      await symlink(join(packages, name), join(demo, name));
+  const build = async (path: string) => {
+    await mkdir(dirname(join(demo, path)), { recursive: true });
+    await writeFile(join(demo, path), "");
+  };
+  await build("midgard-node-tools/dist/transfer-check.js");
   await symlink(
     join(packageRoot, "config"),
     join(demo, "midgard-node-tools/config"),
   );
-  return { nodeRoot: join(demo, "mg-sequencer"), check };
+  for (const name of ["mg-sequencer", "mg-challenger"])
+    await symlink(join(packages, name), join(demo, name));
+  for (const name of USER_CLI_PACKAGES) {
+    await build(`${name}/dist/index.js`);
+    await copyFile(
+      join(packages, name, "package.json"),
+      join(demo, name, "package.json"),
+    );
+  }
 }
 
 /** A stack in such a checkout: `services()` generates its monitoring. */
@@ -68,8 +93,8 @@ async function monitoredStack(
     MIDGARD_PUBLIC_READ_IMAGE: "registry.example/mg-node@sha256:00",
   };
   const file = (name: string) => join(directory, name);
-  const checkout = await checkoutWithCheck(file("demo"));
-  config.nodeRoot = checkout.nodeRoot;
+  await builtCheckout(file("demo"));
+  config.nodeRoot = file("demo/mg-sequencer");
   for (const [name, text] of [
     ["webhook", "https://alerts.example.test/hook"],
     ["heartbeat", "https://heartbeat.example.test/ping"],
@@ -96,7 +121,9 @@ async function monitoredStack(
   await mkdir(servicesDirectory);
   const processes = new RecordingProcesses(config, env);
   return {
-    check: checkout.check,
+    config,
+    demo: file("demo"),
+    inputDigest: () => runtimeInputDigest(processes),
     services: async () =>
       (await publicMonitoringServices(
         processes,
@@ -121,10 +148,12 @@ const tool = async (service: Service, name: string, ...args: string[]) =>
 
 /** `job target` of every target the generated Prometheus configuration scrapes. */
 async function targets(service: Service) {
-  const config = "/etc/prometheus/prometheus.yml";
-  await tool(service, "promtool", "check", "config", config);
-  const text = await tool(service, "cat", config);
-  const { scrape_configs: jobs } = JSON.parse(text) as {
+  const [config] = service.volumes
+    .find((volume) => volume.includes(":/etc/prometheus/prometheus.yml:"))!
+    .split(":");
+  const { scrape_configs: jobs } = JSON.parse(
+    await readFile(config!, "utf8"),
+  ) as {
     scrape_configs: {
       job_name: string;
       static_configs: { targets: string[] }[];
@@ -135,6 +164,21 @@ async function targets(service: Service) {
       entry.targets.map((target) => `${job_name} ${target}`),
     ),
   );
+}
+
+/** Where the generated Alertmanager configuration sends an alert with the labels. */
+async function routes(service: Service) {
+  const config = "/etc/alertmanager/alertmanager.yml";
+  await tool(service, "amtool", "check-config", config);
+  return async (...labels: string[]) =>
+    (
+      await tool(
+        service,
+        ...(["amtool", "config", "routes", "test"] as const),
+        `--config.file=${config}`,
+        ...labels,
+      )
+    ).trim();
 }
 
 describe("a public stack's monitoring", () => {
@@ -175,19 +219,26 @@ describe("a public stack's monitoring", () => {
   });
   it("sends pages and warnings to the operator and the Watchdog to the heartbeat alone", async () => {
     const { "public-alertmanager": alertmanager } = await monitoring();
-    const config = "/etc/alertmanager/alertmanager.yml";
-    await tool(alertmanager!, "amtool", "check-config", config);
-    const route = async (...labels: string[]) =>
-      (
-        await tool(
-          alertmanager!,
-          ...(["amtool", "config", "routes", "test"] as const),
-          `--config.file=${config}`,
-          ...labels,
-        )
-      ).trim();
+    const route = await routes(alertmanager!);
     expect(await route("alertname=Any", "severity=critical")).toBe("operator");
     expect(await route("alertname=Any", "severity=warning")).toBe("operator");
+    expect(await route("alertname=Watchdog", "severity=none")).toBe(
+      "heartbeat",
+    );
+  });
+  it("starts without alert URLs, and never sends the Watchdog to the webhook", async () => {
+    const { "public-alertmanager": silent } = await monitoring((config) => {
+      config.public!.alertWebhookUrlFile = null;
+      config.public!.alertHeartbeatUrlFile = null;
+    });
+    await routes(silent!);
+    expect(silent!.volumes.join("\n")).not.toContain("/run/secrets");
+    const { "public-alertmanager": noHeartbeat } = await monitoring(
+      (config) => {
+        config.public!.alertHeartbeatUrlFile = null;
+      },
+    );
+    const route = await routes(noHeartbeat!);
     expect(await route("alertname=Watchdog", "severity=none")).toBe(
       "heartbeat",
     );
@@ -210,13 +261,44 @@ describe("a public stack's monitoring", () => {
     // The sequencer's directory holds the stack's .env.
     expect(check!.volumes.join("\n")).not.toContain("mg-sequencer:");
   });
-  it("changes the user check's definition, on which Compose recreates it, when its build changes", async () => {
-    const { services, check } = await monitoredStack();
-    const labels = async () => (await services())["transfer-check"]!.labels;
-    const before = await labels();
-    expect(await labels()).toEqual(before);
-    await writeFile(check, "a new build");
-    expect(await labels()).not.toEqual(before);
+  it.each([
+    "midgard-node-tools/dist/transfer-check.js",
+    ...USER_CLI_PACKAGES.map((name) => `${name}/dist/index.js`),
+  ])(
+    "generates the services again, and Compose recreates the user check, when %s is rebuilt",
+    async (built) => {
+      const { services, inputDigest, demo } = await monitoredStack();
+      const state = async () => ({
+        digest: await inputDigest(),
+        labels: (await services())["transfer-check"]!.labels,
+      });
+      const before = await state();
+      expect(await state()).toEqual(before);
+      await writeFile(join(demo, built), "a new build");
+      const after = await state();
+      expect(after.digest).not.toBe(before.digest);
+      expect(after.labels).not.toEqual(before.labels);
+    },
+  );
+  it("neither warns a second operator attached to the stack nor reads the stack's monitoring inputs for it", async () => {
+    const { config } = await monitoredStack();
+    const attached = { ...config, attachedTo: config };
+    const own = await publicRuntimeInputs(attached);
+    const monitored = [
+      config.public!.alertWebhookUrlFile,
+      config.public!.alertHeartbeatUrlFile,
+      config.public!.transferCheckSeedFile,
+      join(config.nodeRoot, "alert-rules.yml"),
+    ];
+    expect(await publicRuntimeInputs(config)).toEqual(
+      expect.arrayContaining([...own, ...monitored]),
+    );
+    for (const path of monitored) expect(own).not.toContain(path);
+
+    config.public!.alertWebhookUrlFile = null;
+    config.public!.alertHeartbeatUrlFile = null;
+    expect(missingAlertWarnings(config)).toHaveLength(2);
+    expect(missingAlertWarnings(attached)).toEqual([]);
   });
   it("alerts as config/public-alert-rules.test.yml expects", async () => {
     await promisify(execFile)("docker", [

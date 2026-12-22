@@ -74,15 +74,17 @@ groups:
           runbook: "docs/operations/alerts.md#midgarddamembernotready"
 
       - alert: MidgardDaMemberNotSigning
-        # Against the member that signed last, so an idle chain does not fire it.
+        # Two blocks of another member, so an idle chain or one missed block does
+        # not fire it; increase() extrapolates one block to a little over 1. The
+        # `for` lets a member that comes back sign its first block.
         expr: >-
-          da_committee_last_signed_timestamp_seconds
-          < scalar(max(da_committee_last_signed_timestamp_seconds)) - 1800
-        for: 5m
+          increase(da_committee_signed_blocks_total[1h]) == 0
+          and on () max(increase(da_committee_signed_blocks_total[1h])) > 1.5
+        for: 20m
         labels:
           severity: critical
         annotations:
-          summary: "DA member {{ $labels.instance }} last signed 30 minutes before another member did"
+          summary: "DA member {{ $labels.instance }} has signed no block for an hour while another member signed several"
           runbook: "docs/operations/alerts.md#midgarddamembernotsigning"
 
       - alert: MidgardDaMemberMissingBlocks
@@ -105,10 +107,7 @@ groups:
   - name: midgard-transfer-check
     rules:
       - alert: MidgardTransferCheckFailing
-        # Longer than the pause between checks: a second check failed too, or is
-        # still waiting.
-        expr: midgard_transfer_check_failed == 1
-        for: 10m
+        expr: midgard_transfer_check_consecutive_failures >= 2
         labels:
           severity: critical
         annotations:
@@ -118,7 +117,7 @@ groups:
       - alert: MidgardTransferCheckSlow
         expr: >-
           midgard_transfer_check_accepted_seconds > 30
-          or midgard_transfer_check_committed_seconds > 900
+          or midgard_transfer_check_committed_seconds > 1200
         for: 10m
         labels:
           severity: warning

@@ -5,55 +5,11 @@ on:
   push:
     branches: ["main"]
     paths:
-      - "scripts/contrib.mjs"
-      - "scripts/contrib/**"
-      - "scripts/pnpm.mjs"
-      - "scripts/bin/**"
       - "demo/mg-challenger/**"
-      - "demo/midgard-replica/**"
-      - "demo/midgard-mpf-native/**"
-      - "demo/l1-node-transport/**"
-      - "demo/midgard-l1-follower/**"
-      - "demo/midgard-fault-proofs/**"
-      - "demo/midgard-sdk/**"
-      - "demo/midgard-core/**"
-      - "demo/midgard-da/**"
-      - "demo/midgard-validation/**"
-      - "demo/lucid-midgard/**"
-      - "demo/scripts/package-tasks.mjs"
-      - "demo/scripts/lib/vendored-imports.mjs"
-      - "demo/patches/**"
-      - "demo/.dockerignore"
-      - "demo/package.json"
-      - "demo/pnpm-lock.yaml"
-      - "demo/pnpm-workspace.yaml"
-      - "demo/.nvmrc"
       - ".github/workflows/midgard-watcher-ci.yml"
   pull_request:
     paths:
-      - "scripts/contrib.mjs"
-      - "scripts/contrib/**"
-      - "scripts/pnpm.mjs"
-      - "scripts/bin/**"
       - "demo/mg-challenger/**"
-      - "demo/midgard-replica/**"
-      - "demo/midgard-mpf-native/**"
-      - "demo/l1-node-transport/**"
-      - "demo/midgard-l1-follower/**"
-      - "demo/midgard-fault-proofs/**"
-      - "demo/midgard-sdk/**"
-      - "demo/midgard-core/**"
-      - "demo/midgard-da/**"
-      - "demo/midgard-validation/**"
-      - "demo/lucid-midgard/**"
-      - "demo/scripts/package-tasks.mjs"
-      - "demo/scripts/lib/vendored-imports.mjs"
-      - "demo/patches/**"
-      - "demo/.dockerignore"
-      - "demo/package.json"
-      - "demo/pnpm-lock.yaml"
-      - "demo/pnpm-workspace.yaml"
-      - "demo/.nvmrc"
       - ".github/workflows/midgard-watcher-ci.yml"
 
 concurrency:
@@ -66,17 +22,14 @@ permissions:
 jobs:
   watcher:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       # The watcher's TypeScript build, typecheck, format check and test suite
-      # run in midgard-node-ci.yml (its lint in that workflow's workspace lint
-      # job), which triggers on a superset of these paths and builds the Aiken
-      # blueprint those tests read. This job covers what that one does not:
-      # the compose stack and the production image (which also builds the
-      # transport sidecar).
-      # The operator launch surface: the compose file must render from
-      # `.env.example` alone, like the node stacks in midgard-node-ci.yml.
+      # run in midgard-node-ci.yml, and its image builds in public-images.yml.
+      # This job covers the operator launch surface: the compose file must
+      # render from `.env.example` alone, like the node stacks in
+      # midgard-node-ci.yml.
       - name: Render the watcher compose stack from .env.example
         working-directory: demo/mg-challenger
         run: |
@@ -89,10 +42,3 @@ jobs:
             echo "unpinned image in compose.yaml" >&2
             exit 1
           fi
-      # The testing build; public-images.yml builds the default, public one.
-      - name: Build the watcher testing image
-        working-directory: demo
-        run: |
-          docker build --file mg-challenger/Dockerfile \
-            --target checkout-profile --tag mg-challenger:ci .
-          docker run --rm mg-challenger:ci --help >/dev/null

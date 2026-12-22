@@ -93,22 +93,24 @@ published image to run instead of building.
 the profile the checkout selects (`preprod-testing` unless regenerated). The
 devnet and testing stacks name it.
 
-**Published images.** `.github/workflows/public-images.yml` builds all four on
-every pull request that changes them, starts each, and checks its compiled
-profile. On a push to `tx-validation` or a `v*` tag it pushes the images it
-checked to `ghcr.io/anastasia-labs/midgard/<service>`, tagged with the full
-commit SHA, and lists their digests in the run's summary. Pin the digest, not
-the tag. A push that touches no image input publishes nothing, so take the
-digest from the last run that did.
+The images run as UID and GID 10001. A file mounted into one, such as a key or a
+configuration, and a mounted Cardano node socket must be accessible to that
+user.
+
+### Published images
+
+`.github/workflows/public-images.yml` builds all four on every pull request that
+changes them, starts each, and checks its compiled profile. On a push to
+`tx-validation` it pushes the images it checked to
+`ghcr.io/anastasia-labs/midgard/<service>`, tagged with the full commit SHA, and
+lists their digests in the run's summary. Pin the digest, not the tag. A push
+that touches no image input publishes nothing, so take the digest from the last
+run that did.
 
 One manual step remains, once for each image: GHCR creates a package as private.
 After the first publish, an organization owner opens the package's settings on
 GitHub and changes its visibility to public. Until then nobody outside the
 organization can pull it.
-
-The images run as UID and GID 10001. A file mounted into one, such as a key or a
-configuration, and a mounted Cardano node socket must be accessible to that
-user.
 
 ### Release candidates
 
@@ -118,7 +120,7 @@ Supply `MIDGARD_DEPLOYMENT_PROFILE`, `MIDGARD_RELEASE_REVISION` and immutable
 `MIDGARD_NODE_BUILD_IMAGE`, `MIDGARD_NODE_RUNTIME_IMAGE`,
 `MIDGARD_GO_BUILD_IMAGE`, and `MIDGARD_RUST_BUILD_IMAGE` references as build
 arguments. The targets run profile generation inside the image build, verify its
-source/profile/compiler binding, rebuild the production closure and carry
+source/profile/compiler binding, build the production closure and carry
 `/app/release/build-inputs.json`. The sequencer has an owned `/app/db` directory
 for its durable volume. Retain frozen install/build/test receipts and inspect the actual image
 contents before assigning release digests; metadata alone does not prove that a

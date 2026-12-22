@@ -1,8 +1,8 @@
 # Operations alerts
 
-Each alert in the node's and the watcher's Prometheus rules has one section
-here: what it means, what to check first, what to run, and when to escalate.
-The rules live beside the services they watch:
+Each alert in the Prometheus rules of the node, the watcher and the public stack
+has one section here: what it means, what to check first, what to run, and when
+to escalate. The rules live beside the services they watch:
 
 - [`demo/mg-sequencer/alert-rules.yml`](../../demo/mg-sequencer/alert-rules.yml)
   reads the node's metrics. The node exports them only when started with
@@ -14,7 +14,6 @@ The rules live beside the services they watch:
   loopback operations server (`operationsEndpoint` in the watcher process
   configuration), so the Prometheus that loads these rules runs on the
   watcher's host.
-
 - [`demo/midgard-node-tools/config/public-alert-rules.yml`](../../demo/midgard-node-tools/config/public-alert-rules.yml)
   covers a public stack as a whole: that every service answers its scrape, and
   what `mg-node`, the DA members and the user check report. The public stack's
@@ -33,13 +32,17 @@ each detail's code and drops its free text; the node log carries the rest.
 ## Where alerts go
 
 A public stack runs Prometheus (`127.0.0.1:9090`) and Alertmanager
-(`127.0.0.1:9093`) on the stack's host. The stack reads two URLs from private
-files and does not start without them:
+(`127.0.0.1:9093`) on the stack's host. Every firing alert shows there. To
+notify a person as well, give the stack two URLs in private files:
 
 - `public.alertWebhookUrlFile` receives every alert. `critical` alerts are
   pages: they repeat hourly until they resolve. `warning` alerts repeat daily.
 - `public.alertHeartbeatUrlFile` receives the always-firing `Watchdog` about
   every four minutes, and nothing else.
+
+Either may be `null`. The stack then starts and prints a warning: without the
+webhook nobody is notified, and without the heartbeat nothing reports the loss
+of the host. Set both before sharing a deployment with others.
 
 **The webhook.** Alertmanager sends its
 [webhook JSON](https://prometheus.io/docs/alerting/latest/configuration/#webhook_config)
@@ -52,7 +55,8 @@ for `critical`.
 - A chat endpoint (Slack, Telegram, Discord) expects its own message format and
   refuses this JSON. Put a relay in between: a small service of yours, or a
   hosted automation, that takes the POST and sends the summary on. The file
-  holds the relay's URL.
+  holds the relay's URL, which may be plain `http://` when the relay listens on
+  `127.0.0.1` of this host. Any other URL must be `https://`.
 
 The URL usually carries a token, so keep the file at mode 0600. The stack never
 prints its contents.
@@ -60,8 +64,10 @@ prints its contents.
 **The heartbeat.** Alerts cannot report the loss of the host they run on.
 Create a check at a heartbeat (dead-man's switch) service that accepts a POST,
 with a period of 5 minutes and a grace of 10, and put its ping URL in the file.
+Use one check per stack: a check two stacks share stays quiet while either calls.
 Have that service notify the same people by a route that does not depend on
-this host.
+this host. Its URL must be `https://`: a monitor on this host would stop with
+it.
 
 After a change to either file, rerun the stack: it recreates Alertmanager. Then
 [prove that alerts reach a person](../../docs-site/content/docs/operators/node/preprod-public-deploy.mdx#prove-that-alerts-reach-a-person).
@@ -710,7 +716,8 @@ curl -s http://127.0.0.1:9093/-/healthy
 docker logs --tail 50 <public-alertmanager container>
 ```
 
-The Alertmanager log names a heartbeat URL that refuses its calls.
+The Alertmanager log names a heartbeat URL that refuses its calls. With
+`alertHeartbeatUrlFile` set to `null`, Alertmanager sends this alert nowhere.
 
 **Action.** Bring back the host or the container. Then read
 `http://127.0.0.1:9090/alerts` for whatever fired while nobody was told.
@@ -808,8 +815,9 @@ threshold: no block can then be committed.
 
 ### MidgardDaMemberNotSigning
 
-**Meaning.** This member last signed a block at least 30 minutes before the
-member that signed most recently did. An idle chain does not cause this.
+**Meaning.** For at least 20 minutes, this member's last hour has held no
+signature while another member's held two or more. An idle chain does not cause
+this.
 
 **First checks.** Its `/readyz` and log: refused requests, a full disk, or no
 connection from the producer.
@@ -875,14 +883,13 @@ Each line is one check; `failure` says where it stopped.
 ### MidgardTransferCheckSlow
 
 **Meaning.** The last check succeeded, but took more than 30 seconds to be
-accepted or 15 minutes to be committed.
+accepted or 20 minutes to be committed.
 
 **First checks.** `midgard_transfer_check_accepted_seconds` and
 `midgard_transfer_check_committed_seconds` at `http://127.0.0.1:9466/metrics`
 say which stage was slow.
 
-**Action.** For a slow acceptance, look at the sequencer's load. A slow commit
-is normal while traffic is low if the production commit cadence is close to the
-threshold: raise the threshold rather than ignore the alert.
+**Action.** For a slow acceptance, look at the sequencer's load. For a slow
+commit, go to [MidgardCommitLag](#midgardcommitlag).
 
 **Escalate** when it grows from day to day.

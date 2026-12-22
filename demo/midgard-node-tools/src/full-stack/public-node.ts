@@ -268,8 +268,9 @@ export async function checkPublicInputs(
     );
   await assertPrivateFile("public.tlsKeyFile", inputs.tlsKeyFile);
   for (const key of ["alertWebhookUrlFile", "alertHeartbeatUrlFile"] as const) {
+    if (inputs[key] === null) continue;
     await assertPrivateFile(`public.${key}`, inputs[key]);
-    await assertAlertUrlFile(`public.${key}`, inputs[key]);
+    await assertAlertUrlFile(key, inputs[key]);
   }
   if (inputs.transferCheckSeedFile !== null)
     await assertPrivateFile(

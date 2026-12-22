@@ -15,7 +15,9 @@ import {
 
 /** Left out of the transfer for its fee and a change output. */
 const CHANGE_LOVELACE = 2_000_000n;
-const POLL_MS = 1_000;
+/** Between status reads: a commit takes minutes, an acceptance seconds. */
+const ACCEPT_POLL_MS = 1_000;
+const COMMIT_POLL_MS = 15_000;
 const HELD: readonly string[] = ["accepted", "pending_commit", "committed"];
 
 export type TransferCheckResult = {
@@ -90,7 +92,9 @@ export async function checkTransfer(
         result.committedSeconds = seconds();
         return;
       }
-      await deps.sleep(POLL_MS);
+      await deps.sleep(
+        result.acceptedSeconds === undefined ? ACCEPT_POLL_MS : COMMIT_POLL_MS,
+      );
     }
   };
   try {
@@ -110,9 +114,11 @@ export async function checkTransfer(
   return result;
 }
 
-/** Serves the last check's result; before the first ends it has no samples. */
+/** Serves the last check's result and the failures in a row; before the first
+ * check ends it has no samples. */
 export function transferCheckMetrics() {
   const values = new Map<string, number>();
+  let consecutiveFailures = 0;
   const server = createServer((request, response) => {
     if (request.url !== "/metrics") {
       response.writeHead(404).end();
@@ -129,9 +135,11 @@ export function transferCheckMetrics() {
     server,
     /** A stage the check did not reach keeps the time it last took. */
     record: (result: TransferCheckResult) => {
+      consecutiveFailures =
+        result.failure === undefined ? 0 : consecutiveFailures + 1;
       values.set(
-        "midgard_transfer_check_failed",
-        result.failure === undefined ? 0 : 1,
+        "midgard_transfer_check_consecutive_failures",
+        consecutiveFailures,
       );
       if (result.acceptedSeconds !== undefined)
         values.set(

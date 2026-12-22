@@ -25,17 +25,13 @@ tests:
         values: 0x60
       - series: da_committee_rejected_blocks_total{instance="d0"}
         values: 3x60
-      # Both members last signed long ago: the chain is idle.
-      - series: da_committee_last_signed_timestamp_seconds{instance="d0"}
-        values: 0x60
-      - series: da_committee_last_signed_timestamp_seconds{instance="d1"}
-        values: 1800x60
-      - series: midgard_transfer_check_failed{instance="t"}
-        values: 0x60
+      # One check failed.
+      - series: midgard_transfer_check_consecutive_failures{instance="t"}
+        values: 0x30 1x30
       - series: midgard_transfer_check_accepted_seconds{instance="t"}
         values: 3x60
       - series: midgard_transfer_check_committed_seconds{instance="t"}
-        values: 400x60
+        values: 1200x60
     promql_expr_test:
       - expr: count by (alertname) (ALERTS{alertstate="firing"})
         eval_time: 60m
@@ -85,23 +81,20 @@ tests:
         values: 2x60
       - series: da_committee_rejected_blocks_total{instance="d0"}
         values: 0x50 1x10
-      # d0 stops signing while d1 goes on.
-      - series: da_committee_last_signed_timestamp_seconds{instance="d0"}
-        values: 0x60
-      - series: da_committee_last_signed_timestamp_seconds{instance="d1"}
-        values: 0+60x60
-      - series: midgard_transfer_check_failed{instance="t"}
-        values: 1x60
+      - series: midgard_transfer_check_consecutive_failures{instance="t"}
+        values: 2x60
       - series: midgard_transfer_check_accepted_seconds{instance="t"}
         values: 3x60
       - series: midgard_transfer_check_committed_seconds{instance="t"}
-        values: 901x60
+        values: 1201x60
     promql_expr_test:
-      # A refused block pages at once.
+      # A refused block and a second failed check page at once.
       - expr: count by (alertname) (ALERTS{alertstate="firing", severity="critical"})
         eval_time: 1m
         exp_samples:
           - labels: '{alertname="MidgardReadNodeDisputed"}'
+            value: 1
+          - labels: '{alertname="MidgardTransferCheckFailing"}'
             value: 1
       - expr: count by (alertname, instance) (ALERTS{alertstate="firing", severity="critical"})
         eval_time: 60m
@@ -111,8 +104,6 @@ tests:
           - labels: '{alertname="MidgardReadNodeNotReady", instance="c"}'
             value: 1
           - labels: '{alertname="MidgardDaMemberNotReady", instance="d0"}'
-            value: 1
-          - labels: '{alertname="MidgardDaMemberNotSigning", instance="d0"}'
             value: 1
           - labels: '{alertname="MidgardTransferCheckFailing", instance="t"}'
             value: 1
@@ -127,3 +118,42 @@ tests:
             value: 1
           - labels: '{alertname="MidgardTransferCheckSlow", instance="t"}'
             value: 1
+
+  - name: a DA member that stops signing while another goes on
+    interval: 1m
+    input_series:
+      # A block lands every 15 minutes. Restarted at 35m, this member never signs
+      # again: its last signature is an hour old at 80m.
+      - series: da_committee_signed_blocks_total{instance="stopped"}
+        values: 4x4 5x14 6x14 0x145
+      # Down from 35m to 125m, this one signs the next block.
+      - series: da_committee_signed_blocks_total{instance="returned"}
+        values: 4x4 5x14 6x14 _x90 0x9 1x14 2x14 3x14
+      - series: da_committee_signed_blocks_total{instance="signing"}
+        values: 4x4 5x14 6x14 7x14 8x14 9x14 10x14 11x14 12x14 13x14 14x14 15x14
+    promql_expr_test:
+      - expr: count by (instance) (count_over_time(ALERTS{alertname="MidgardDaMemberNotSigning", alertstate="firing"}[95m]))
+        eval_time: 95m
+        exp_samples: []
+      - expr: count by (instance) (ALERTS{alertname="MidgardDaMemberNotSigning", alertstate="firing", severity="critical"})
+        eval_time: 105m
+        exp_samples:
+          - labels: '{instance="stopped"}'
+            value: 1
+      - expr: count by (instance) (count_over_time(ALERTS{alertname="MidgardDaMemberNotSigning", alertstate="firing"}[3h]))
+        eval_time: 179m
+        exp_samples:
+          - labels: '{instance="stopped"}'
+            value: 1
+
+  - name: an idle chain, and one block a DA member missed before it went idle
+    interval: 1m
+    input_series:
+      - series: da_committee_signed_blocks_total{instance="missed"}
+        values: 0x240
+      - series: da_committee_signed_blocks_total{instance="signed"}
+        values: 0x30 1x210
+    promql_expr_test:
+      - expr: count_over_time(ALERTS{alertname="MidgardDaMemberNotSigning", alertstate="firing"}[4h])
+        eval_time: 240m
+        exp_samples: []

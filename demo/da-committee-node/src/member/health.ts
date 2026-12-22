@@ -15,9 +15,8 @@ export type MemberHealth = {
   /** The blocks the member refused since it started, at the per-header
    * check or in its accounting, and the reason of the last. */
   readonly rejectedBlocks: MemberRejections;
-  /** When the member last stored a block with its signature, since it
-   * started. */
-  readonly lastSignedAt: Date | undefined;
+  /** The blocks the member stored with its signature since it started. */
+  readonly signedBlocks: number;
 };
 
 /** The member's health now. It keeps nothing of its own. */
@@ -25,7 +24,7 @@ export const memberHealth = (
   landing: Pick<LandingComparison, "wantedCount" | "listFull">,
   member: Pick<
     CommitteeMember,
-    "lastAttestations" | "rejections" | "lastSignedAt"
+    "lastAttestations" | "rejections" | "signedBlocks"
   >,
 ): MemberHealth => ({
   unheldHeaders: {
@@ -34,5 +33,5 @@ export const memberHealth = (
   },
   lastAttestations: member.lastAttestations,
   rejectedBlocks: member.rejections,
-  lastSignedAt: member.lastSignedAt,
+  signedBlocks: member.signedBlocks,
 });

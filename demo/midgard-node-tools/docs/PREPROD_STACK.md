@@ -171,7 +171,7 @@ listener (the node itself serves only a Unix socket), and its `public` section n
 (the six node secrets, mode 0600), the TLS certificate, key and CA for
 `MIDGARD_PUBLIC_API_ORIGIN`, the release trust roots, the blueprint
 classification, the release directory, an optional extra ingress port, the
-private files holding the alert webhook and heartbeat URLs, an optional seed for
+optional private files holding the alert webhook and heartbeat URLs, an optional seed for
 the user check, and
 `retainedDaHost`, the public DNS name the stack announces its retained DA at
 (`/dns4`, on `da.ports.retainedTransport`, listening on every interface);
