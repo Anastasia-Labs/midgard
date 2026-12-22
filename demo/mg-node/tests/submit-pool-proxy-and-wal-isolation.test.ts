@@ -420,7 +420,7 @@ describe("SQLite WAL projection reader under concurrent worker writes", () => {
     const concurrentReads = await Promise.all(
       Array.from({ length: 20 }, (_, i) =>
         i % 2 === 0
-          ? followerEvents.l1Events.pendingWithdrawalOutRefs()
+          ? followerEvents.l1Events.pendingWithdrawals()
           : followerEvents.l1Events.bridgedPolicies(["aa".repeat(28)]),
       ),
     );

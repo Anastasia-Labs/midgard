@@ -1,7 +1,7 @@
 import {
   ledgerEd25519SignatureReady,
   ledgerSignatureVerifierUnavailable,
-  type LedgerSignatureVerifierUnavailableError,
+  LedgerSignatureVerifierUnavailableError,
 } from "@al-ft/midgard-core";
 import { assetUnitFromParts } from "@al-ft/midgard-core/assets";
 import {
@@ -18,7 +18,7 @@ import {
   replacePlutusConstrFieldCbor,
 } from "@al-ft/midgard-core/plutus-data-cbor";
 import { Data as LucidData } from "@lucid-evolution/lucid";
-import { Data as EffectData, Effect } from "effect";
+import { Cause, Data as EffectData, Effect, Exit, Option } from "effect";
 
 import { Value } from "./common.js";
 import { WITHDRAWAL_MISTAG_MAXIMUM_ASSET_COUNT } from "./fraud-proof/withdrawal-mistag.js";
@@ -136,24 +136,20 @@ const assetQuantities = (value: MidgardValue): Record<string, string> =>
     ),
   ]);
 
-/**
- * An asynchronous entry point: it waits for the ledger's verifier first. A
- * fault of the verifier (libsodium not initialising, or raising) fails with
- * `LedgerSignatureVerifierUnavailableError`, a fault of this process and
- * never a classification of the withdrawal.
- */
-export const classifyWithdrawalFromLedger = (
+type WithdrawalVerdict = Pick<
+  WithdrawalLedgerClassification,
+  "validity" | "validityDetail"
+>;
+
+/** Judges an order. The caller has awaited `ledgerEd25519SignatureReady()`. */
+const judgeWithdrawal = (
   input: WithdrawalLedgerClassificationInput,
 ): Effect.Effect<
-  WithdrawalLedgerClassification,
+  WithdrawalVerdict,
   WithdrawalValidationError | LedgerSignatureVerifierUnavailableError,
   never
 > =>
   Effect.gen(function* () {
-    yield* Effect.tryPromise({
-      try: () => ledgerEd25519SignatureReady(),
-      catch: ledgerSignatureVerifierUnavailable,
-    });
     const { ledgerOutRef, ledgerOutput } = input;
     let validity: WithdrawalLedgerClassification["validity"];
     let validityDetail: unknown = {};
@@ -247,6 +243,28 @@ export const classifyWithdrawalFromLedger = (
       }
     }
 
+    return { validity, validityDetail };
+  });
+
+/**
+ * An asynchronous entry point: it waits for the ledger's verifier first. A
+ * fault of the verifier (libsodium not initialising, or raising) fails with
+ * `LedgerSignatureVerifierUnavailableError`, a fault of this process and
+ * never a classification of the withdrawal.
+ */
+export const classifyWithdrawalFromLedger = (
+  input: WithdrawalLedgerClassificationInput,
+): Effect.Effect<
+  WithdrawalLedgerClassification,
+  WithdrawalValidationError | LedgerSignatureVerifierUnavailableError,
+  never
+> =>
+  Effect.gen(function* () {
+    yield* Effect.tryPromise({
+      try: () => ledgerEd25519SignatureReady(),
+      catch: ledgerSignatureVerifierUnavailable,
+    });
+    const { validity, validityDetail } = yield* judgeWithdrawal(input);
     const settlementEventInfo = yield* encodeWithdrawalSettlementInfo(
       input,
       validity,
@@ -258,3 +276,25 @@ export const classifyWithdrawalFromLedger = (
       shouldDeleteLedgerUtxo: validity === "WithdrawalIsValid",
     };
   });
+
+/**
+ * Whether a pending order would really take `ledgerOutput`, the rule by which
+ * it may hold that output back from other spends. Anyone can post an order
+ * naming anyone's output, so an order that cannot be read holds nothing back.
+ *
+ * Synchronous: the caller has awaited `ledgerEd25519SignatureReady()`. Throws
+ * only on a fault of the verifier.
+ */
+export const withdrawalReservesOutput = (
+  input: WithdrawalLedgerClassificationInput,
+): boolean => {
+  const exit = Effect.runSyncExit(judgeWithdrawal(input));
+  if (Exit.isSuccess(exit)) return exit.value.validity === "WithdrawalIsValid";
+  const failure = Cause.failureOption(exit.cause);
+  if (
+    Option.isSome(failure) &&
+    failure.value instanceof LedgerSignatureVerifierUnavailableError
+  )
+    throw failure.value;
+  return false;
+};

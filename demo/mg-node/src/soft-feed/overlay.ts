@@ -7,6 +7,7 @@ import {
   verifySoftFeedBatch,
 } from "@al-ft/midgard-core/soft-feed";
 
+import type { OutputExclusion } from "../projection/l1-events.js";
 import type { LiveUtxoRow } from "../projection/schema.js";
 import {
   decodeSoftFeedBatchTxs,
@@ -457,7 +458,7 @@ export class MgNodeSoftOverlay {
     options: Readonly<{
       cursor?: Buffer;
       limit: number;
-      excludeOutRefs?: ReadonlySet<string>;
+      exclude?: OutputExclusion;
     }>,
   ): readonly LiveUtxoRow[] {
     const need = options.limit + 1;
@@ -466,7 +467,7 @@ export class MgNodeSoftOverlay {
         address,
         options.cursor ?? Buffer.alloc(0),
         need,
-        options.excludeOutRefs,
+        options.exclude,
       ) ?? [];
     // The projection already excludes soft spends. Merge at most one page from each.
     return [...soft, ...baseRows]

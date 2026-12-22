@@ -1,3 +1,4 @@
+import { ledgerEd25519SignatureReady } from "@al-ft/midgard-core";
 import {
   decodeMidgardTxOutput,
   encodeMidgardAddressText,
@@ -57,13 +58,23 @@ export type WithdrawalLookupResult =
   | Readonly<{ kind: "not_found"; message: string }>
   | Readonly<{ kind: "conflict"; message: string }>;
 
+/** Outputs a read leaves out: decided from the outref (hex) and the output held there. */
+export type OutputExclusion = Readonly<{
+  /** How many outputs it could leave out, for sizing a page. */
+  size: number;
+  excludes(outRefHex: string, output: Buffer): boolean;
+}>;
+
 /**
  * Keyless L1 user-event facts consumed by `mg-node` for spendable-UTxO
  * pending-withdrawal filtering, `GET /deposit-status`, and `GET /withdrawal-status`.
  */
 export type L1EventsReader = Readonly<{
-  /** Canonical 38-byte ledger outref hexes named by unretired L1 withdrawal orders. */
-  pendingWithdrawalOutRefs(): Promise<ReadonlySet<string>>;
+  /**
+   * The outputs that unretired L1 withdrawal orders would really take. An
+   * order that only names someone else's output leaves it in the reads.
+   */
+  pendingWithdrawals(): Promise<OutputExclusion>;
   /** Resolves one L1 deposit by `eventId` and/or `cardanoTxHash`. */
   lookupDeposit(query: DepositLookupQuery): Promise<DepositLookupResult>;
   /** Resolves one L1 withdrawal by `eventId` and/or `cardanoTxHash`. */
@@ -151,17 +162,62 @@ const decodeDepositRow = (
   };
 };
 
-const decodeWithdrawalOutRefHex = (payloadCborHex: string): string | null => {
+type PendingWithdrawal = {
+  readonly order: Omit<SDK.WithdrawalLedgerClassificationInput, "ledgerOutput">;
+  /** The order's verdict on the output it was last judged against. */
+  verdict?: Readonly<{ output: Buffer; reserves: boolean }>;
+};
+
+/** `null` for an order that cannot be read: it takes no output. */
+const decodePendingWithdrawal = (
+  payloadCborHex: string,
+): PendingWithdrawal | null => {
   try {
-    const infoCbor = plutusConstrFieldCbor(payloadCborHex, [0, 1]);
-    const { body } = Data.from(infoCbor, SDK.WithdrawalInfo);
-    return encodeMidgardSpendInputItem({
-      txId: Buffer.from(body.l2_outref.transactionId, "hex"),
-      outputIndex: Number(body.l2_outref.outputIndex),
-    }).toString("hex");
+    const eventInfoCbor = normalised(payloadCborHex, [0, 1]);
+    const { body } = Data.from(eventInfoCbor, SDK.WithdrawalInfo);
+    return {
+      order: {
+        l2Owner: body.l2_owner,
+        l2ValueCbor: plutusConstrFieldCbor(eventInfoCbor, [0, 2]),
+        eventInfoCbor,
+        ledgerOutRef: encodeMidgardSpendInputItem({
+          txId: Buffer.from(body.l2_outref.transactionId, "hex"),
+          outputIndex: Number(body.l2_outref.outputIndex),
+        }),
+      },
+    };
   } catch {
     return null;
   }
+};
+
+const withdrawalExclusion = (
+  pending: Iterable<PendingWithdrawal | null>,
+): OutputExclusion => {
+  const byOutRef = new Map<string, PendingWithdrawal[]>();
+  for (const withdrawal of pending) {
+    if (withdrawal === null) continue;
+    const outRefHex = withdrawal.order.ledgerOutRef.toString("hex");
+    const named = byOutRef.get(outRefHex);
+    if (named === undefined) byOutRef.set(outRefHex, [withdrawal]);
+    else named.push(withdrawal);
+  }
+  return Object.freeze({
+    size: byOutRef.size,
+    excludes: (outRefHex: string, output: Buffer) =>
+      (byOutRef.get(outRefHex) ?? []).some((withdrawal) => {
+        // An L1 rollback can put another output at a deposit's outref.
+        if (withdrawal.verdict?.output.equals(output) !== true)
+          withdrawal.verdict = {
+            output,
+            reserves: SDK.withdrawalReservesOutput({
+              ...withdrawal.order,
+              ledgerOutput: output,
+            }),
+          };
+        return withdrawal.verdict.reserves;
+      }),
+  });
 };
 
 const lookupEventRow = async (
@@ -249,35 +305,49 @@ export const createFollowerL1EventsReader = (
 ): L1EventsReader => {
   const { store, network } = input;
   let cachedWithdrawals:
-    | Readonly<{ key: string; outRefs: ReadonlySet<string> }>
+    | Readonly<{
+        key: string;
+        /** By the L1 output that admitted the order, which fixes its content. */
+        pending: ReadonlyMap<string, PendingWithdrawal | null>;
+        exclusion: OutputExclusion;
+      }>
     | undefined;
 
   return Object.freeze({
-    pendingWithdrawalOutRefs: async (): Promise<ReadonlySet<string>> => {
+    pendingWithdrawals: async (): Promise<OutputExclusion> => {
       const cursor = await store.cursor();
       const key =
         cursor === null
           ? "empty"
           : `${cursor.generation.toString()}:${cursor.point.slot.toString()}:${cursor.point.hash.toString("hex")}`;
-      if (cachedWithdrawals !== undefined && cachedWithdrawals.key === key) {
-        return cachedWithdrawals.outRefs;
-      }
-      const rows = await store.transaction("read", (tx) =>
-        tx.query(
-          `SELECT payload_cbor FROM ${EVENTS_TABLE}
-            WHERE kind = 'withdrawal' AND retired_slot IS NULL`,
-          [],
+      if (cachedWithdrawals?.key === key) return cachedWithdrawals.exclusion;
+      const [rows] = await Promise.all([
+        store.transaction("read", (tx) =>
+          tx.query(
+            `SELECT admission_tx_hash, admission_output_index, payload_cbor
+              FROM ${EVENTS_TABLE}
+              WHERE kind = 'withdrawal' AND retired_slot IS NULL`,
+            [],
+          ),
         ),
-      );
-      const outRefs = new Set<string>();
+        ledgerEd25519SignatureReady(),
+      ]);
+      const pending = new Map<string, PendingWithdrawal | null>();
       for (const row of rows) {
-        const outRefHex = decodeWithdrawalOutRefHex(
-          toBuffer(row.payload_cbor).toString("hex"),
+        const admission = `${toBuffer(row.admission_tx_hash).toString("hex")}#${String(row.admission_output_index)}`;
+        const known = cachedWithdrawals?.pending.get(admission);
+        pending.set(
+          admission,
+          known === undefined
+            ? decodePendingWithdrawal(
+                toBuffer(row.payload_cbor).toString("hex"),
+              )
+            : known,
         );
-        if (outRefHex !== null) outRefs.add(outRefHex);
       }
-      cachedWithdrawals = { key, outRefs };
-      return outRefs;
+      const exclusion = withdrawalExclusion(pending.values());
+      cachedWithdrawals = { key, pending, exclusion };
+      return exclusion;
     },
 
     lookupDeposit: async (
@@ -345,8 +415,10 @@ export const createFollowerL1EventsReader = (
 };
 
 export const emptyL1EventsReader: L1EventsReader = Object.freeze({
-  pendingWithdrawalOutRefs: async (): Promise<ReadonlySet<string>> =>
-    new Set<string>(),
+  pendingWithdrawals: async (): Promise<OutputExclusion> => ({
+    size: 0,
+    excludes: () => false,
+  }),
   lookupDeposit: async (): Promise<DepositLookupResult> => ({
     kind: "not_found",
     message: "Deposit not found",

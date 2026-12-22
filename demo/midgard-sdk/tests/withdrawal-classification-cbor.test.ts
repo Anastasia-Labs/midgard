@@ -23,7 +23,11 @@ import {
   signWithdrawalBodyCbor,
   verifyWithdrawalSignature,
 } from "../src/withdrawal-signature.js";
-import { classifyWithdrawalFromLedger } from "../src/withdrawal-validation.js";
+import {
+  classifyWithdrawalFromLedger,
+  withdrawalReservesOutput,
+} from "../src/withdrawal-validation.js";
+import { signedWithdrawal } from "./support/signed-withdrawal.js";
 
 // The ledger's Ed25519 check is libsodium's, which initialises
 // asynchronously; production entry points await it, and so does this file.
@@ -139,5 +143,30 @@ describe("raw withdrawal classification", () => {
         [0, 4, 0],
       ),
     ).toBe("a301d8798002010201");
+  });
+});
+
+describe("the output a withdrawal order reserves", () => {
+  it("reserves only an output the order would pay out", () => {
+    const { order, output } = signedWithdrawal();
+    const reserves = (change: Partial<typeof order>, ledgerOutput = output) =>
+      withdrawalReservesOutput({ ...order, ...change, ledgerOutput });
+    expect(reserves({})).toBe(true);
+    // Signed by its author, but the output belongs to somebody else.
+    const hostile = signedWithdrawal({ signer: 0x31, holder: 0x32 });
+    expect(reserves({}, hostile.output)).toBe(false);
+    expect(
+      reserves({
+        eventInfoCbor: replacePlutusConstrFieldCbor(
+          order.eventInfoCbor,
+          [1],
+          plutusConstrFieldCbor(
+            signedWithdrawal({ txId: "cd".repeat(32) }).order.eventInfoCbor,
+            [1],
+          ),
+        ),
+      }),
+    ).toBe(false);
+    expect(reserves({ eventInfoCbor: "ff" })).toBe(false);
   });
 });

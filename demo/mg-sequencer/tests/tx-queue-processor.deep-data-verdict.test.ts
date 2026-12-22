@@ -40,7 +40,7 @@ const admit = (spends: readonly ProgramSpend[]) =>
     Effect.either(
       decideAdmissionBatch({
         candidates: spends.map((spend) => spend.candidate),
-        pendingWithdrawalOutRefHexes: new Set(),
+        reservedOutRefHexes: new Set(),
         ledgerState: new Map(
           spends.flatMap((spend) => [...spend.preState.entries()]),
         ),

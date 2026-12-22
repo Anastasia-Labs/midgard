@@ -126,7 +126,7 @@ describe("tx queue processor pending-withdrawal admission refusal", () => {
       graph: { spentOutRefHexes, referenceOutRefHexes: [], produced: [] },
     }) as unknown as PhaseAValidatedTx;
 
-  it("refuses only candidates that spend an outref a pending withdrawal names", () => {
+  it("refuses only candidates that spend an outref a pending withdrawal will take", () => {
     const untouched = candidate("01", ["a1", "a2"]);
     const spendsWithdrawn = candidate("02", ["a3", "b1"]);
     expect(
@@ -141,7 +141,7 @@ describe("tx queue processor pending-withdrawal admission refusal", () => {
           txId: Buffer.from("02".repeat(32), "hex"),
           code: ADMISSION_REJECT_CODE_PENDING_WITHDRAWAL_INPUT,
           detail:
-            "Transaction spends L2 outref b1, which a pending withdrawal names",
+            "Transaction spends L2 outref b1, which a pending withdrawal will take",
         },
       ],
     });

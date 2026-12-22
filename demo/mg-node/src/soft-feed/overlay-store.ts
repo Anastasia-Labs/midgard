@@ -1,5 +1,6 @@
 import { DatabaseSync } from "node:sqlite";
 
+import type { OutputExclusion } from "../projection/l1-events.js";
 import { toLiveUtxoRow } from "../projection/queries.js";
 import type { LiveUtxoRow } from "../projection/schema.js";
 import { toBuffer } from "../projection/types.js";
@@ -220,14 +221,15 @@ export class SoftOverlayStore {
     address: string,
     cursor: Buffer,
     limit: number,
-    excluded?: ReadonlySet<string>,
+    exclude?: OutputExclusion,
   ) {
     const rows: LiveUtxoRow[] = [];
     for (const raw of this.sql(
       "SELECT ref AS outref,address,output_cbor FROM live WHERE address = ? AND ref > ? AND pos > ? ORDER BY ref",
     ).iterate(address, cursor, this.head)) {
       const row = toLiveUtxoRow(raw);
-      if (excluded?.has(row.outref.toString("hex"))) continue;
+      if (exclude?.excludes(row.outref.toString("hex"), row.outputCbor))
+        continue;
       rows.push(row);
       if (rows.length >= limit) break;
     }

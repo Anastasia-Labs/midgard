@@ -1,6 +1,9 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 
-import type { L1EventsReader } from "../projection/l1-events.js";
+import type {
+  L1EventsReader,
+  OutputExclusion,
+} from "../projection/l1-events.js";
 import type {
   HistoricalLedgerStore,
   MgNodeProjectionReadView,
@@ -41,13 +44,13 @@ export const queryOutputs = (
   }: Pick<ReadRouteContext, "projection" | "ledgerStore">,
   mode: ResolvedHeadMode,
   outRefs: readonly Buffer[],
-  excludeOutRefs?: ReadonlySet<string>,
+  exclude?: OutputExclusion,
 ) => {
   const { soft } = mode;
   if (!soft) {
     return projection.querySpendableUtxosByOutRefs({
       outRefs,
-      excludeOutRefs,
+      exclude,
       head: mode.baseHead,
       ledgerStore,
     });
@@ -55,14 +58,12 @@ export const queryOutputs = (
   return projection.readAtTip(soft.parent, (base) => {
     const rows: { outref: Buffer; output: Buffer }[] = [];
     for (const outref of outRefs) {
-      if (
-        excludeOutRefs?.has(outref.toString("hex")) ||
-        soft.overlay.isSpent(outref)
-      )
-        continue;
+      if (soft.overlay.isSpent(outref)) continue;
       const output =
         soft.overlay.getProduced(outref) ?? base.getLiveOutput(outref);
-      if (output !== undefined) rows.push({ outref, output });
+      if (output === undefined) continue;
+      if (exclude?.excludes(outref.toString("hex"), output)) continue;
+      rows.push({ outref, output });
     }
     return { rows, headLevel: "soft" as const };
   });
@@ -96,19 +97,19 @@ export const handleUtxoReadRoute = async (
       sendJson(res, 400, { error: "Invalid page or head parameter" });
       return true;
     }
-    const pendingWithdrawals = await l1Events.pendingWithdrawalOutRefs();
+    const pendingWithdrawals = await l1Events.pendingWithdrawals();
     const mode = resolveHeadMode(head, softOverlay, projection);
     if (!mode.ok) {
       sendJson(res, mode.status, mode.body);
       return true;
     }
     const overlay = mode.soft?.overlay;
-    const excludeOutRefs = overlay
+    const exclude: OutputExclusion = overlay
       ? {
           size: pendingWithdrawals.size + overlay.spentCount,
-          has: (ref: string) =>
-            pendingWithdrawals.has(ref) ||
-            overlay.isSpent(Buffer.from(ref, "hex")),
+          excludes: (ref, output) =>
+            overlay.isSpent(Buffer.from(ref, "hex")) ||
+            pendingWithdrawals.excludes(ref, output),
         }
       : pendingWithdrawals;
     const base = projection.readAtTip(mode.soft?.parent, (view) =>
@@ -116,7 +117,7 @@ export const handleUtxoReadRoute = async (
         address,
         cursor: page.cursor,
         limit: page.limit,
-        excludeOutRefs,
+        exclude,
         head: mode.baseHead,
       }),
     );
@@ -124,7 +125,7 @@ export const handleUtxoReadRoute = async (
       ? overlay.overlayAddressUtxos(address, base.rows, {
           cursor: page.cursor,
           limit: page.limit,
-          excludeOutRefs: pendingWithdrawals,
+          exclude: pendingWithdrawals,
         })
       : base.rows;
     const encoded = encodeReadPage(
@@ -155,7 +156,7 @@ export const handleUtxoReadRoute = async (
       sendJson(res, 400, { error: "Invalid request" });
       return true;
     }
-    const pendingWithdrawals = await l1Events.pendingWithdrawalOutRefs();
+    const pendingWithdrawals = await l1Events.pendingWithdrawals();
     const mode = resolveHeadMode(head, softOverlay, projection);
     if (!mode.ok) {
       sendJson(res, mode.status, mode.body);
@@ -209,7 +210,7 @@ export const handleUtxoReadRoute = async (
       sendJson(res, 400, { error: "Invalid request" });
       return true;
     }
-    const pendingWithdrawals = await l1Events.pendingWithdrawalOutRefs();
+    const pendingWithdrawals = await l1Events.pendingWithdrawals();
     const mode = resolveHeadMode(head, softOverlay, projection);
     if (!mode.ok) {
       sendJson(res, mode.status, mode.body);

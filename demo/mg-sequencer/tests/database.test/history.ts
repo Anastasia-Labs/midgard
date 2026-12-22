@@ -237,8 +237,8 @@ export const registerHistoryTests = () => {
             expect(yield* WithdrawalsDB.retrieveAllEntries()).toHaveLength(5);
 
             const pending =
-              yield* WithdrawalsDB.retrievePendingLedgerOutRefHexes;
-            expect([...pending].sort()).toEqual(
+              yield* WithdrawalsDB.retrievePendingWithdrawalOrders;
+            expect([...pending.keys()].sort()).toEqual(
               (yield* Effect.forEach(
                 [unclassified, projectedValid],
                 WithdrawalsDB.toLedgerOutRef,

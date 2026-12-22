@@ -1,6 +1,12 @@
-import { runPhaseBValidationWithPatch } from "@al-ft/midgard-validation/phase-b";
+import {
+  runPhaseBValidationWithPatch,
+  type UTxOLookup,
+} from "@al-ft/midgard-validation/phase-b";
 import type { PhaseAValidatedTx } from "@al-ft/midgard-validation/types";
 import { Effect, Metric } from "effect";
+
+import { reservedOutRefs } from "../database/withdrawals.js";
+import type { PendingWithdrawalOrders } from "../database/withdrawals.reservations.js";
 
 /**
  * Background validation loop for queued L2 transactions.
@@ -68,29 +74,72 @@ export type AdmissionRejection = {
 };
 
 /**
- * Refuses Phase-A survivors that spend an outref named by a pending
- * withdrawal. The commit stage rejects such a spend, and by then its effects
+ * The outputs the candidates spend that a pending withdrawal names, from the
+ * ledger or from this batch. This runs for every batch, so it costs one map
+ * lookup per input and nothing while no withdrawal is pending. An outref found
+ * in neither place is left to Phase B, which reports the missing input.
+ */
+const namedSpentOutputs = (
+  candidates: readonly PhaseAValidatedTx[],
+  pending: { readonly size: number; readonly has: (hex: string) => boolean },
+  ledgerState: UTxOLookup,
+): ReadonlyMap<string, Buffer> => {
+  const outputs = new Map<string, Buffer>();
+  if (pending.size === 0) return outputs;
+  let produced: ReadonlyMap<string, Buffer> | undefined;
+  for (const candidate of candidates)
+    for (const outRef of candidate.graph.spentOutRefHexes) {
+      if (!pending.has(outRef)) continue;
+      let output = ledgerState.get(outRef);
+      if (output === undefined) {
+        produced ??= new Map(
+          candidates.flatMap(({ graph }) =>
+            graph.produced.map(
+              (entry) => [entry.outref.toString("hex"), entry.output] as const,
+            ),
+          ),
+        );
+        output = produced.get(outRef);
+      }
+      if (output !== undefined) outputs.set(outRef, output);
+    }
+  return outputs;
+};
+
+/** The outrefs the candidates spend that a pending withdrawal will take. */
+export const reservedSpentOutRefs = (
+  candidates: readonly PhaseAValidatedTx[],
+  pending: PendingWithdrawalOrders,
+  ledgerState: UTxOLookup,
+) =>
+  reservedOutRefs(pending, namedSpentOutputs(candidates, pending, ledgerState));
+
+/**
+ * Refuses Phase-A survivors that spend an outref a pending withdrawal will
+ * take. The commit stage rejects such a spend, and by then its effects
  * would already be in mempool_ledger.
  */
 export const refusePendingWithdrawalInputs = (
   candidates: readonly PhaseAValidatedTx[],
-  pendingWithdrawalOutRefHexes: ReadonlySet<string>,
+  reservedOutRefHexes: ReadonlySet<string>,
 ): {
   readonly accepted: readonly PhaseAValidatedTx[];
   readonly rejected: readonly AdmissionRejection[];
 } => {
+  if (reservedOutRefHexes.size === 0)
+    return { accepted: candidates, rejected: [] };
   const accepted: PhaseAValidatedTx[] = [];
   const rejected: AdmissionRejection[] = [];
   for (const candidate of candidates) {
     const outRef = candidate.graph.spentOutRefHexes.find((spent) =>
-      pendingWithdrawalOutRefHexes.has(spent),
+      reservedOutRefHexes.has(spent),
     );
     if (outRef === undefined) accepted.push(candidate);
     else
       rejected.push({
         txId: Buffer.from(candidate.ledgerTx.txId),
         code: ADMISSION_REJECT_CODE_PENDING_WITHDRAWAL_INPUT,
-        detail: `Transaction spends L2 outref ${outRef}, which a pending withdrawal names`,
+        detail: `Transaction spends L2 outref ${outRef}, which a pending withdrawal will take`,
       });
   }
   return { accepted, rejected };
@@ -98,24 +147,24 @@ export const refusePendingWithdrawalInputs = (
 
 /**
  * Decides one admission batch against the ledger state: Phase-A survivors
- * that spend an outref named by a pending withdrawal are refused, and the rest
+ * that spend an outref a pending withdrawal will take are refused, and the rest
  * run Phase B. Returns Phase B's result and every rejection of the batch.
  */
 export const decideAdmissionBatch = ({
   candidates,
-  pendingWithdrawalOutRefHexes,
+  reservedOutRefHexes,
   ledgerState,
   phaseBConfig,
 }: {
   readonly candidates: readonly PhaseAValidatedTx[];
-  readonly pendingWithdrawalOutRefHexes: ReadonlySet<string>;
+  readonly reservedOutRefHexes: ReadonlySet<string>;
   readonly ledgerState: Parameters<typeof runPhaseBValidationWithPatch>[1];
   readonly phaseBConfig: Parameters<typeof runPhaseBValidationWithPatch>[2];
 }) =>
   Effect.gen(function* () {
     const admissible = refusePendingWithdrawalInputs(
       candidates,
-      pendingWithdrawalOutRefHexes,
+      reservedOutRefHexes,
     );
     const phaseB = yield* runPhaseBValidationWithPatch(
       admissible.accepted,

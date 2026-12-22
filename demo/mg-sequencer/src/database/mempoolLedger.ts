@@ -1,3 +1,4 @@
+import type { LedgerSignatureVerifierUnavailableError } from "@al-ft/midgard-core";
 import { SqlClient } from "@effect/sql";
 import { Address } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
@@ -13,7 +14,10 @@ import {
 } from "./utils/common.js";
 import * as Ledger from "./utils/ledger.js";
 import { byteaArray, insertableParts } from "./utils/statement-size.js";
-import { retrievePendingLedgerOutRefHexes } from "./withdrawals.restore-corrected-classification.js";
+import {
+  reservedOutRefs,
+  retrievePendingWithdrawalOrders,
+} from "./withdrawals.reservations.js";
 
 export const tableName = "mempool_ledger";
 
@@ -212,13 +216,17 @@ export const retrieveSpendable: Effect.Effect<
 
 /**
  * The wallet view of an address: its spendable entries, minus every outref a
- * pending withdrawal names. Admission refuses any spend of those
- * (`retrievePendingLedgerOutRefHexes` is the set it checks), so offering one
- * to a wallet only yields a transaction that is certain to be rejected.
+ * pending withdrawal will take. Admission refuses any spend of those by the
+ * same rule (`reservedOutRefs`), so offering one to a wallet only yields a
+ * transaction that is certain to be rejected.
  */
 export const retrieveSpendableByAddress = (
   address: string,
-): Effect.Effect<readonly EntryWithTimeStamp[], DatabaseError, Database> =>
+): Effect.Effect<
+  readonly EntryWithTimeStamp[],
+  DatabaseError | LedgerSignatureVerifierUnavailableError,
+  Database
+> =>
   Effect.gen(function* () {
     yield* Effect.logDebug(
       `${tableName} db: attempt to retrieve spendable Ledger UTxOs`,
@@ -233,13 +241,15 @@ export const retrieveSpendableByAddress = (
       WHERE ${sql(tableName)}.${sql(Columns.ADDRESS)} = ${address}
         AND ${spendablePredicate(sql)}`;
     if (entries.length === 0) return entries;
-    const pendingWithdrawalOutRefHexes =
-      yield* retrievePendingLedgerOutRefHexes;
+    const reserved = yield* reservedOutRefs(
+      yield* retrievePendingWithdrawalOrders,
+      entries.map((entry) => [
+        entry[Columns.OUTREF].toString("hex"),
+        entry[Columns.OUTPUT],
+      ]),
+    );
     return entries.filter(
-      (entry) =>
-        !pendingWithdrawalOutRefHexes.has(
-          entry[Columns.OUTREF].toString("hex"),
-        ),
+      (entry) => !reserved.has(entry[Columns.OUTREF].toString("hex")),
     );
   }).pipe(
     Effect.withLogSpan(`retrieveSpendableByAddress ${tableName}`),

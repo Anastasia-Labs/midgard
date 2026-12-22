@@ -12,6 +12,7 @@ import {
   queryDepositProjectionRow,
   queryWithdrawalProjectionRow,
 } from "./event-proofs.js";
+import type { OutputExclusion } from "./l1-events.js";
 import { prepareReadStmts, type ProjectionReadStmts } from "./read-stmts.js";
 import type { HistoricalLedgerStore } from "./reader.js";
 import {
@@ -178,12 +179,12 @@ export class MgNodeProjectionQueries {
       address: string;
       cursor?: Buffer;
       limit: number;
-      excludeOutRefs?: Pick<ReadonlySet<string>, "has" | "size">;
+      exclude?: OutputExclusion;
       head?: ReplicaHeadLevel;
     }>,
   ): Readonly<{ rows: readonly LiveUtxoRow[]; headLevel: ReplicaHeadLevel }> {
     const currentTip = this.tip();
-    const exclude = input.excludeOutRefs;
+    const { exclude } = input;
     const targetHead =
       input.head !== undefined && currentTip !== undefined
         ? this.headAt(input.head)
@@ -215,9 +216,8 @@ export class MgNodeProjectionQueries {
       for (const raw of batch) {
         const row = toLiveUtxoRow(raw);
         cursor = row.outref;
-        if (exclude !== undefined && exclude.has(row.outref.toString("hex"))) {
+        if (exclude?.excludes(row.outref.toString("hex"), row.outputCbor))
           continue;
-        }
         rows.push(row);
         if (rows.length === need) break;
       }
@@ -229,7 +229,7 @@ export class MgNodeProjectionQueries {
   async querySpendableUtxosByOutRefs(
     input: Readonly<{
       outRefs: readonly Buffer[];
-      excludeOutRefs?: ReadonlySet<string>;
+      exclude?: OutputExclusion;
       head?: ReplicaHeadLevel;
       ledgerStore?: HistoricalLedgerStore;
     }>,
@@ -255,7 +255,7 @@ export class MgNodeProjectionQueries {
     }
     const headLevel: ReplicaHeadLevel =
       targetHead?.headLevel ?? input.head ?? "landed";
-    const exclude = input.excludeOutRefs;
+    const { exclude } = input;
 
     if (
       currentTip !== undefined &&
@@ -264,27 +264,27 @@ export class MgNodeProjectionQueries {
       input.ledgerStore !== undefined
     ) {
       const ledger = await input.ledgerStore.at(targetHead.utxosRoot);
-      const requested = input.outRefs.filter(
-        (outRef) =>
-          exclude === undefined || !exclude.has(outRef.toString("hex")),
-      );
-      const readMap = await ledger.read(requested);
+      const readMap = await ledger.read(input.outRefs);
       const rows: { readonly outref: Buffer; readonly output: Buffer }[] = [];
-      for (const outRef of requested) {
-        const entry = readMap.get(outRef.toString("hex"));
-        if (entry?.output !== undefined) {
-          rows.push({ outref: outRef, output: toBuffer(entry.output) });
-        }
+      for (const outRef of input.outRefs) {
+        const outRefHex = outRef.toString("hex");
+        const held = readMap.get(outRefHex)?.output;
+        if (held === undefined) continue;
+        const output = toBuffer(held);
+        if (!exclude?.excludes(outRefHex, output))
+          rows.push({ outref: outRef, output });
       }
       return { rows, headLevel };
     }
 
     const rows: { readonly outref: Buffer; readonly output: Buffer }[] = [];
     for (const outRef of input.outRefs) {
-      if (exclude !== undefined && exclude.has(outRef.toString("hex")))
-        continue;
       const output = this.getLiveOutput(outRef);
-      if (output !== undefined) rows.push({ outref: outRef, output });
+      if (
+        output !== undefined &&
+        !exclude?.excludes(outRef.toString("hex"), output)
+      )
+        rows.push({ outref: outRef, output });
     }
     return { rows, headLevel };
   }

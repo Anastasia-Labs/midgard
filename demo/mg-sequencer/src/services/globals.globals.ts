@@ -4,6 +4,7 @@ import { Deferred, Effect, MutableRef, Ref, SubscriptionRef } from "effect";
 
 import type { DaThreadHost } from "../da/da-thread.host.js";
 import type { DaProducerTransport } from "../da/libp2p-producer.parse-committee-peers.js";
+import type { PendingWithdrawalOrders } from "../database/withdrawals.reservations.js";
 import {
   type CommitWorkerHost,
   makeCommitWorkerHost,
@@ -51,10 +52,10 @@ import type {
   TransientExhaustion,
 } from "./transient-exhaustion.js";
 
-export type PendingWithdrawalOutRefsCacheEntry = {
+export type PendingWithdrawalOrdersCacheEntry = {
   readonly withdrawalsVersion: number;
   readonly gateEpoch: string | undefined;
-  readonly outRefs: ReadonlySet<string>;
+  readonly orders: PendingWithdrawalOrders;
 };
 
 /**
@@ -226,8 +227,8 @@ export class Globals extends Effect.Service<Globals>()("Globals", {
     );
     // Cached pending withdrawal ledger outrefs for tx-queue-processor Phase B,
     // invalidated whenever withdrawal_utxos or the applied L1 follower view changes.
-    const PENDING_WITHDRAWAL_OUTREFS = MutableRef.make<
-      PendingWithdrawalOutRefsCacheEntry | undefined
+    const PENDING_WITHDRAWAL_ORDERS = MutableRef.make<
+      PendingWithdrawalOrdersCacheEntry | undefined
     >(undefined);
 
     // Worker liveness signals used by readiness checks.
@@ -322,7 +323,7 @@ export class Globals extends Effect.Service<Globals>()("Globals", {
       L1_HEAD_SEQUENCE,
       L2_PEER_FORWARD_GENERATION,
       L2_PEER_HELD_TXS,
-      PENDING_WITHDRAWAL_OUTREFS,
+      PENDING_WITHDRAWAL_ORDERS,
       HEARTBEAT_BLOCK_COMMITMENT,
       HEARTBEAT_MERGE,
       HEARTBEAT_TX_QUEUE_PROCESSOR,

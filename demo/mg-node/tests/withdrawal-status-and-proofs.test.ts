@@ -19,9 +19,10 @@ import * as SDK from "@al-ft/midgard-sdk/core";
 import { Data } from "@lucid-evolution/lucid";
 import { describe, expect, it } from "vitest";
 
-import type {
-  L1EventsReader,
-  WithdrawalLookupResult,
+import {
+  emptyL1EventsReader,
+  type L1EventsReader,
+  type WithdrawalLookupResult,
 } from "../src/projection/l1-events.js";
 import { MgNodeProjectionStore } from "../src/projection/store.js";
 import { startMgNodeRuntime } from "../src/runtime.js";
@@ -124,7 +125,7 @@ describe("mg-node GET /withdrawal-status, GET /deposit-status MPF proofs, and ti
     let wd2Retired: "settled" | "refunded" | null = null;
 
     const l1Events: L1EventsReader = {
-      pendingWithdrawalOutRefs: async () => new Set(),
+      pendingWithdrawals: emptyL1EventsReader.pendingWithdrawals,
       bridgedPolicies: async () => ({}),
       lookupDeposit: async () => ({
         kind: "not_found",

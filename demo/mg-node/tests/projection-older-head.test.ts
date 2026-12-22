@@ -36,7 +36,7 @@ const pages = (
       limit: 3,
       head,
       cursor,
-      excludeOutRefs: excluded,
+      exclude: { size: excluded.size, excludes: (ref) => excluded.has(ref) },
     });
     all.push(...rows.slice(0, 3).map((row) => row.outref.toString("hex")));
     cursor = rows.length > 3 ? rows[2]!.outref : undefined;

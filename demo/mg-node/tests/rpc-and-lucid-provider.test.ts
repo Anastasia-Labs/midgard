@@ -125,7 +125,10 @@ describe("mg-node public HTTP RPC, local /tx/evaluate (+additionalUtxos), and /s
     let spoofBridgedPolicies = false;
     const l1Events: L1EventsReader = {
       ...emptyL1EventsReader,
-      pendingWithdrawalOutRefs: async () => pendingWithdrawals,
+      pendingWithdrawals: async () => ({
+        size: pendingWithdrawals.size,
+        excludes: (ref) => pendingWithdrawals.has(ref),
+      }),
       bridgedPolicies: async (l2PolicyIds) => {
         if (spoofBridgedPolicies) {
           return { [bridgedL2Policy]: "bb".repeat(28) };

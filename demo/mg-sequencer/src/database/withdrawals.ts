@@ -9,11 +9,14 @@ export {
   Validity,
 } from "./withdrawals.insert-entries.js";
 export {
+  reservedOutRefs,
+  retrievePendingWithdrawalOrders,
+} from "./withdrawals.reservations.js";
+export {
   clear,
   getPendingWithdrawalsVersion,
   invalidatePendingWithdrawalsCache,
   markFinalizedByEventIds,
-  retrievePendingLedgerOutRefHexes,
   toLedgerOutRef,
   toRootKeyValue,
 } from "./withdrawals.restore-corrected-classification.js";

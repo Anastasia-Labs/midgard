@@ -8,7 +8,6 @@ import { RejectCodes } from "@al-ft/midgard-validation/types";
 import { describe, expect, it, vi } from "vitest";
 
 import { TxRejectionsDB } from "../src/database/index.js";
-import { ADMISSION_REJECT_CODE_PENDING_WITHDRAWAL_INPUT } from "../src/fibers/tx-queue-processor.classify-plutus-evaluation-failure.js";
 import { COMMIT_REJECT_CODE_WITHDRAWN_REFERENCE_INPUT } from "../src/mpf/commit-rejection.js";
 import { HISTORY_COMMIT_MINIMUM_FUTURE_BUFFER_MS } from "../src/services/history-commit-window.js";
 import {
@@ -643,12 +642,15 @@ describe("deposit flow emulator", { concurrent: false }, () => {
       );
       // The node follows the chain to the withdrawal.
       await h.synchronize();
-      // Once the withdrawal is pending, admission refuses a new spend of its
-      // outref durably, before it touches mempool_ledger.
+      // The withdrawal is pending. Its target is already spent in the mempool,
+      // so admission refuses a new spend of it as a missing input, durably and
+      // before it touches mempool_ledger.
       expect([
-        ...(await runNodeDatabaseEffect(
-          WithdrawalsDB.retrievePendingLedgerOutRefHexes,
-        )),
+        ...(
+          await runNodeDatabaseEffect(
+            WithdrawalsDB.retrievePendingWithdrawalOrders,
+          )
+        ).keys(),
       ]).toEqual([withdrawalTargetOutRefHex]);
       const ledgerBeforeLateSpend = await runNodeDatabaseEffect(
         MempoolLedgerDB.retrieveSpendable,
@@ -662,16 +664,8 @@ describe("deposit flow emulator", { concurrent: false }, () => {
           await runNodeDatabaseEffect(
             TxRejectionsDB.retrieveByTxId(lateWithdrawalTargetSpend.txId),
           )
-        ).map((row) => [
-          row[TxRejectionsDB.Columns.REJECT_CODE],
-          row[TxRejectionsDB.Columns.REJECT_DETAIL],
-        ]),
-      ).toEqual([
-        [
-          ADMISSION_REJECT_CODE_PENDING_WITHDRAWAL_INPUT,
-          `Transaction spends L2 outref ${withdrawalTargetOutRefHex}, which a pending withdrawal names`,
-        ],
-      ]);
+        ).map((row) => row[TxRejectionsDB.Columns.REJECT_CODE]),
+      ).toEqual([RejectCodes.InputNotFound]);
       expect(
         await runNodeDatabaseEffect(MempoolLedgerDB.retrieveSpendable),
       ).toEqual(ledgerBeforeLateSpend);

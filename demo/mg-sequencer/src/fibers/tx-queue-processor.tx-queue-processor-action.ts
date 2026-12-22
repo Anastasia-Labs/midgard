@@ -44,6 +44,7 @@ import {
 import { PendingPool, type PendingTx } from "../services/pending-pool.js";
 import {
   decideAdmissionBatch,
+  reservedSpentOutRefs,
   summarizeRejections,
   validationAcceptCounter,
   validationBatchDurationTimer,
@@ -64,25 +65,25 @@ const PEER_RETRYABLE_CODES: ReadonlySet<string> = new Set([
   RejectCodes.DependsOnRejectedTx,
 ]);
 
-const readPendingWithdrawalOutRefHexes = (globals: Globals) =>
+const readPendingWithdrawalOrders = (globals: Globals) =>
   Effect.gen(function* () {
     const withdrawalsVersion = WithdrawalsDB.getPendingWithdrawalsVersion();
     const gateEpoch = (yield* Ref.get(globals.FOLLOWER_WRITE_GATE)).epoch;
-    const cached = MutableRef.get(globals.PENDING_WITHDRAWAL_OUTREFS);
+    const cached = MutableRef.get(globals.PENDING_WITHDRAWAL_ORDERS);
     if (
       cached !== undefined &&
       cached.withdrawalsVersion === withdrawalsVersion &&
       cached.gateEpoch === gateEpoch
     ) {
-      return cached.outRefs;
+      return cached.orders;
     }
-    const outRefs = yield* WithdrawalsDB.retrievePendingLedgerOutRefHexes;
-    MutableRef.set(globals.PENDING_WITHDRAWAL_OUTREFS, {
+    const orders = yield* WithdrawalsDB.retrievePendingWithdrawalOrders;
+    MutableRef.set(globals.PENDING_WITHDRAWAL_ORDERS, {
       withdrawalsVersion,
       gateEpoch,
-      outRefs,
+      orders,
     });
-    return outRefs;
+    return orders;
   });
 
 const hex = (txId: Buffer) => txId.toString("hex");
@@ -215,8 +216,7 @@ export const txQueueProcessorAction: Effect.Effect<
           }),
         );
 
-        const pendingWithdrawalOutRefHexes =
-          yield* readPendingWithdrawalOutRefHexes(globals);
+        const pendingWithdrawals = yield* readPendingWithdrawalOrders(globals);
         const certRulesKey = admissionCertRulesKey(
           admissionRulesKey({
             expectedNetworkId: nodeConfig.NETWORK === "Mainnet" ? 1n : 0n,
@@ -231,7 +231,11 @@ export const txQueueProcessorAction: Effect.Effect<
             const phaseBStart = Date.now();
             const { phaseB, allRejected } = yield* decideAdmissionBatch({
               candidates,
-              pendingWithdrawalOutRefHexes,
+              reservedOutRefHexes: yield* reservedSpentOutRefs(
+                candidates,
+                pendingWithdrawals,
+                cachedState,
+              ),
               ledgerState: cachedState,
               phaseBConfig: {
                 nowCardanoSlotNo: BigInt(nowSlot.right),
