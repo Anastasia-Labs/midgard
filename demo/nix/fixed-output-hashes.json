@@ -10,7 +10,7 @@
       "demo/nix/workspace.nix": "263b79e3c627c61fb4828cf7fbc49a3b3b74d9412989cdc4b21f543dea5afab3",
       "demo/patches/blake2b@2.1.4.patch": "60bf56e2de63ded86d3f87168a61edeabc0fed189a9d3d020a4f334fd2bf2686",
       "demo/patches/postgres@3.4.9.patch": "ccfcb3f12ffaa2fb06c98d3b9ca3ed086a25a7f06856f83641923680bdd5ce13",
-      "demo/pnpm-lock.yaml": "1520e8147f0a89a7f7a86c724dbfe4df4d4774f51183ff2573fe9d9607e8e6a6",
+      "demo/pnpm-lock.yaml": "f76b1a19cced0962647e60d052bb4621721e471469ee8b2127a9b62509c25b83",
       "demo/pnpm-workspace.yaml": "2e0230b49236facf7eb5f504ad03be64b0adc49443e8e3a4af28d707b3738384"
     }
   },
