@@ -158,7 +158,7 @@ describe("hangUpOnLostGossipStream", () => {
     const log = eventLog();
     const kept = keepDaConnection(
       node,
-      { id: peer.peerId, addresses: peer.getMultiaddrs() },
+      peer.getMultiaddrs(),
       log.onChange,
       timers.timer,
     );

@@ -10,7 +10,7 @@ import { yamux } from "@chainsafe/libp2p-yamux";
 import { type GossipSub, gossipsub } from "@libp2p/gossipsub";
 import { type Identify, identify } from "@libp2p/identify";
 import type { PrivateKey } from "@libp2p/interface";
-import { peerIdFromPrivateKey, peerIdFromString } from "@libp2p/peer-id";
+import { peerIdFromPrivateKey } from "@libp2p/peer-id";
 import { tcp } from "@libp2p/tcp";
 import { multiaddr } from "@multiformats/multiaddr";
 import { createLibp2p, type Libp2p } from "libp2p";
@@ -137,10 +137,7 @@ export const startMemberNetwork = async (
     .map((entry) =>
       keepDaConnection(
         node,
-        {
-          id: peerIdFromString(entry.peerId),
-          addresses: entry.multiaddrs.map((address) => multiaddr(address)),
-        },
+        entry.multiaddrs.map((address) => multiaddr(address)),
         () => undefined,
         clock.timer,
       ),

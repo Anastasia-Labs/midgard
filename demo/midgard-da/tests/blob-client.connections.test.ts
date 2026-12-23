@@ -1,4 +1,5 @@
 import type { Libp2p, PeerId } from "@libp2p/interface";
+import { type Multiaddr, multiaddr } from "@multiformats/multiaddr";
 import { describe, expect, it, vi } from "vitest";
 
 import {
@@ -17,25 +18,25 @@ const unclosable = () => ({
 });
 
 const member = (signerIndex: number): DaBlobClientMember => ({
-  id: { toString: () => `member-${signerIndex}` } as unknown as PeerId,
-  addresses: [],
+  id: {} as PeerId,
+  addresses: [multiaddr(`/ip4/127.0.0.1/tcp/${(signerIndex + 1).toString()}`)],
   signerIndex,
 });
 
 describe("keepDaFirstHopConnections", () => {
   it("stops without failing when a close fails, aborting each connection it opened, and one whose dial ends after the stop", async () => {
+    const first = member(0);
     const early = unclosable();
     const late = unclosable();
     let endLateDial: (connection: typeof late) => void = () => {};
     const node = {
-      peerStore: { merge: () => Promise.resolve() },
-      dial: (id: PeerId) =>
-        id.toString() === "member-0"
+      dial: (addresses: readonly Multiaddr[]) =>
+        addresses[0] === first.addresses[0]
           ? Promise.resolve(early)
           : new Promise((resolve) => {
               endLateDial = resolve;
             }),
-    } as unknown as Pick<Libp2p, "dial" | "peerStore">;
+    } as unknown as Pick<Libp2p, "dial">;
     let connected: () => void = () => {};
     const firstConnected = new Promise<void>((resolve) => {
       connected = resolve;
@@ -43,7 +44,7 @@ describe("keepDaFirstHopConnections", () => {
 
     const keeper = keepDaFirstHopConnections(
       node,
-      [member(0), member(1)],
+      [first, member(1)],
       2,
       (event) => {
         if (event.status === "connected") {

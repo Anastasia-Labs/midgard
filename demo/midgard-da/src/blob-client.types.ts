@@ -32,7 +32,7 @@ export type DaBlobClientInit = {
    * installs `hangUpOnLostGossipStream` on it; the caller does not. */
   readonly node: Pick<
     Libp2p<{ pubsub: GossipSub }>,
-    "services" | "use" | "handle" | "unhandle" | "dial" | "peerStore"
+    "services" | "use" | "handle" | "unhandle" | "dial"
   >;
   readonly deploymentFingerprint: Uint8Array;
   /** What `CommitmentV1` binds: the deployment identity and geometry. */
