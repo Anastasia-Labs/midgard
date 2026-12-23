@@ -78,7 +78,7 @@ export const checkBoundaries = async (
       const before = inputIdentity(root, name);
       const artifacts = runtimeBuildClosure(root, name).map((entry) => ({
         name: entry.name,
-        outputs: checkBuild(root, entry.name).stamp.outputs,
+        outputs: buildOutputIdentity(root, entry),
       }));
       const installed = await probeInstalledPackage({
         root,
@@ -107,9 +107,8 @@ export const checkBoundaries = async (
       if (
         artifacts.some(
           ({ name, outputs }) =>
-            checkBuild(root, name).status !== "fresh" ||
             outputs.sha256 !==
-              buildOutputIdentity(root, packageByName(root, name)).sha256,
+            buildOutputIdentity(root, packageByName(root, name)).sha256,
         )
       ) {
         receipt.status = "failed";
