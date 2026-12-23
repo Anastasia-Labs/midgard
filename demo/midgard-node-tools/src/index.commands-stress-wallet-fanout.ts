@@ -38,6 +38,10 @@ export const registerStressWalletFanoutCommand = (program: Command): void => {
       DEFAULT_WALLET_SEED_ENV,
     )
     .option(
+      "--treasury-wallet-seed-phrase-file <path>",
+      "Absolute path of a mode-0600 file holding that seed phrase instead; public profiles accept only this",
+    )
+    .option(
       "--endpoint <url>",
       "Midgard sequencer HTTP endpoint used for /submit",
       defaultMidgardNodeEndpoint(),
@@ -86,6 +90,7 @@ export const registerStressWalletFanoutCommand = (program: Command): void => {
         readonly count: string;
         readonly lovelacePerWallet: string;
         readonly treasuryWalletSeedPhraseEnv: string;
+        readonly treasuryWalletSeedPhraseFile?: string;
         readonly endpoint: string;
         readonly readEndpoint?: string;
         readonly startIndex: string;
@@ -104,6 +109,7 @@ export const registerStressWalletFanoutCommand = (program: Command): void => {
         try {
           treasurySeedPhrase = resolveWalletSeedPhrase({
             walletSeedPhraseEnv: options.treasuryWalletSeedPhraseEnv,
+            walletSeedPhraseFile: options.treasuryWalletSeedPhraseFile,
           });
         } catch (error) {
           failCli("stress-wallets:fanout", error);

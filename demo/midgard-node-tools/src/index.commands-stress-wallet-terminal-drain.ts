@@ -37,6 +37,10 @@ export const registerStressWalletTerminalDrainCommand = (
       DEFAULT_WALLET_SEED_ENV,
     )
     .option(
+      "--treasury-wallet-seed-phrase-file <path>",
+      "Absolute path of a mode-0600 file holding that seed phrase instead; public profiles accept only this",
+    )
+    .option(
       "--endpoint <url>",
       "Midgard sequencer endpoint used for /submit and /readyz",
       defaultMidgardNodeEndpoint(),
@@ -97,6 +101,7 @@ export const registerStressWalletTerminalDrainCommand = (
       async (options: {
         readonly count: string;
         readonly treasuryWalletSeedPhraseEnv: string;
+        readonly treasuryWalletSeedPhraseFile?: string;
         readonly endpoint: string;
         readonly readEndpoint?: string;
         readonly startIndex: string;
@@ -117,6 +122,7 @@ export const registerStressWalletTerminalDrainCommand = (
         try {
           treasurySeedPhrase = resolveWalletSeedPhrase({
             walletSeedPhraseEnv: options.treasuryWalletSeedPhraseEnv,
+            walletSeedPhraseFile: options.treasuryWalletSeedPhraseFile,
           });
         } catch (error) {
           failCli("stress-wallets:terminal-drain", error);
