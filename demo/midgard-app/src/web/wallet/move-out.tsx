@@ -1,4 +1,3 @@
-import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
 import { type PreparedWithdrawal } from "../activity.js";
@@ -159,7 +158,6 @@ export const MoveOut = ({ wallet }: { readonly wallet: ConnectedWallet }) => {
   const { accountAddress } = useSession();
   const { openAccount } = useDoors();
   const funds = useFunds(accountAddress);
-  const queries = useQueryClient();
   const waiting = useActivity(accountAddress)
     .items.map(({ item }) => item)
     .find(
@@ -225,7 +223,6 @@ export const MoveOut = ({ wallet }: { readonly wallet: ConnectedWallet }) => {
       },
       payment.submit,
     );
-    void queries.invalidateQueries({ queryKey: ["coins"] });
     setAmount("");
     setEverything(false);
   };

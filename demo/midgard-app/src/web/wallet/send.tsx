@@ -1,4 +1,3 @@
-import { useQueryClient } from "@tanstack/react-query";
 import { useId, useState } from "react";
 
 import { sendRecorded } from "../asked.js";
@@ -35,7 +34,6 @@ const ReviewSend = ({
   readonly onBack: () => void;
 }) => {
   const { busy, error, run } = useAction();
-  const queries = useQueryClient();
   const [understood, setUnderstood] = useState(recipient.opensHere);
   return (
     <form
@@ -56,7 +54,6 @@ const ReviewSend = ({
             },
             payment.submit,
           );
-          void queries.invalidateQueries({ queryKey: ["coins"] });
           onSent({
             txHash: payment.txHash,
             lovelace: payment.lovelace,

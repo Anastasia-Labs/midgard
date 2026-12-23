@@ -1,5 +1,9 @@
 /** What the account holds, what is leaving it, and what happened to it. */
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import {
+  keepPreviousData,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import { useEffect, useMemo } from "react";
 
 import {
@@ -233,6 +237,7 @@ const isSafe = ({ status }: Observation): boolean =>
  */
 export const useProgress = (address: string, item: Activity): Progress => {
   const now = useNow();
+  const queries = useQueryClient();
   const { data } = useQuery({
     queryKey: ["progress", activityId(item)],
     queryFn: () => observe(item),
@@ -242,6 +247,13 @@ export const useProgress = (address: string, item: Activity): Progress => {
   const progress = progressOf(item, data, now, useTiming());
   const { outcome, headline } = progress;
   const safe = data !== undefined && isSafe(data);
+  // The public node hears of a payment a moment after the operator took it.
+  // Coins read before that still show the old balance.
+  const accepted =
+    data?.kind === "transaction" && data.status?.status === "accepted";
+  useEffect(() => {
+    if (accepted) void queries.invalidateQueries({ queryKey: ["coins"] });
+  }, [accepted, queries]);
   useEffect(() => {
     if (item.failed !== undefined) return;
     if (outcome === "failed") failActivity(address, activityId(item), headline);
