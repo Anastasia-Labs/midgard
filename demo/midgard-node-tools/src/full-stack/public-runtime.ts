@@ -344,6 +344,10 @@ export async function publicNodeEnvironment(
     // The release image carries its own pinned L1 transport.
     L1_NODE_TRANSPORT_BINARY_PATH: CONTAINER.transport,
     L2_TX_PEERS: (await l2Peers(processes.config, env.L2_TX_PEERS)).join(","),
+    // The same nodes serve the ledger to this one when it starts on empty stores.
+    LEDGER_SNAPSHOT_PEERS: (
+      await l2Peers(processes.config, env.LEDGER_SNAPSHOT_PEERS)
+    ).join(","),
   };
 }
 

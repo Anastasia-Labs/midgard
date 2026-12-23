@@ -254,6 +254,7 @@ export const runMgNodeCli = async (
         ? {}
         : { daManifestPath: opts.daManifestPath }),
       daPeers: opts.daPeers,
+      snapshotPeers: opts.snapshotPeers,
       ...(opts.nodeSocketPath === undefined
         ? {}
         : { nodeSocketPath: opts.nodeSocketPath }),

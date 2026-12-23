@@ -75,7 +75,11 @@ export async function publicReadNode(
         : [
             `/dns4/midgard-node/tcp/39002/p2p/${peerId}`,
             ...(await l2Peers(config, env.L2_TX_PEERS)),
-          ].flatMap((peer) => ["--soft-feed-peer", peer])),
+          ].flatMap((peer) => [
+            ...["--soft-feed-peer", peer],
+            // Each also serves the ledger to a read node starting on an empty data directory.
+            ...["--snapshot-peer", peer],
+          ])),
     ],
     ...(celestia === undefined
       ? {}

@@ -1,6 +1,6 @@
 /**
- * L2 transaction sharing between a public stack and the instance attached to
- * it on the same host (attached-config.ts), whose producer the stack's
+ * L2 transaction and ledger sharing between a public stack and the instance
+ * attached to it on the same host (attached-config.ts), whose producer the stack's
  * committee admits on the loopback. Each node publishes its libp2p listener
  * on the host's loopback only, which the other's container cannot reach, so
  * one Docker network holds both nodes and each dials the other there by

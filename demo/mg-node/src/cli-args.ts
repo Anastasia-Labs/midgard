@@ -15,6 +15,7 @@ export type MgNodeCliOptions = Readonly<{
   manifestPath?: string;
   daManifestPath?: string;
   daPeers: readonly string[];
+  snapshotPeers: readonly string[];
   nodeSocketPath?: string;
   nodeConfigPath?: string;
   transportBinaryPath?: string;
@@ -63,6 +64,7 @@ Options:
   --config <path>             Explicit deployment & L1 follower JSON config file (alternative to --manifest)
   --da-manifest <path>        Committee DA runtime manifest (committee-v1; or MIDGARD_DEPLOYMENT_MANIFEST_PATH)
   --da-peer <spec>            Public DA peer multiaddr or <id>=<multiaddr> (repeatable)
+  --snapshot-peer <spec>      Node that serves the confirmed ledger to an empty data dir, as --da-peer (repeatable)
   --node-socket <path>        Local Cardano node socket path (or L1_NODE_SOCKET_PATH)
   --node-config <path>        Local Cardano node config.json for networkMagic (or L1_NODE_CONFIG_PATH)
   --transport-binary <path>   midgard-l1-node-transport binary (or L1_NODE_TRANSPORT_BINARY_PATH)
@@ -107,6 +109,7 @@ export const parseMgNodeCliArgs = (
   let manifestPath: string | undefined;
   let daManifestPath: string | undefined;
   const daPeers: string[] = [];
+  const snapshotPeers: string[] = [];
   let nodeSocketPath: string | undefined;
   let nodeConfigPath: string | undefined;
   let transportBinaryPath: string | undefined;
@@ -166,6 +169,9 @@ export const parseMgNodeCliArgs = (
       i += 1;
     } else if (arg === "--da-peer") {
       daPeers.push(nextValue(i, arg));
+      i += 1;
+    } else if (arg === "--snapshot-peer") {
+      snapshotPeers.push(nextValue(i, arg));
       i += 1;
     } else if (arg === "--node-socket") {
       nodeSocketPath = nextValue(i, arg);
@@ -330,6 +336,7 @@ export const parseMgNodeCliArgs = (
     ...(manifestPath === undefined ? {} : { manifestPath }),
     ...(daManifestPath === undefined ? {} : { daManifestPath }),
     daPeers,
+    snapshotPeers,
     ...(nodeSocketPath === undefined ? {} : { nodeSocketPath }),
     ...(nodeConfigPath === undefined ? {} : { nodeConfigPath }),
     ...(transportBinaryPath === undefined ? {} : { transportBinaryPath }),

@@ -92,6 +92,34 @@ async function renderedCompose(config: StackConfig, servicesFile?: string) {
   };
 }
 
+/** A public stack whose DA producer manifest is in place; `write` generates its node's services into `compose`. */
+async function stackWithProducer(
+  name: string,
+  ingressHostPort: number | null = null,
+) {
+  const { processes } = await publicStack(name, ingressHostPort);
+  const { config } = processes;
+  await preparePublicImages(processes);
+  const services = join(config.runDirectory, "services");
+  await mkdir(services, { recursive: true });
+  const producer = join(services, "producer.json");
+  await writeFile(producer, "{}");
+  const compose = join(services, "compose.json");
+  const write = async () => {
+    const node = await publicNodeServices(processes, {
+      servicesDirectory: services,
+      envFile: [{ path: join(services, "node.env"), required: false }],
+      producer,
+    });
+    await writeFile(
+      compose,
+      JSON.stringify({ services: node.services, networks: node.networks }),
+    );
+    return node;
+  };
+  return { processes, config, services, compose, write };
+}
+
 /** Compose's configuration hash of one service. */
 const renderedHash = (
   config: StackConfig,
@@ -114,25 +142,9 @@ describe("public node containers", () => {
   ])(
     "publishes the node API only through the TLS ingress, %s",
     async (_, ingressHostPort, apiHost) => {
-      const stack = await publicStack(
-        `ports-${ingressHostPort}`,
-        ingressHostPort,
-      );
-      const { config } = stack.processes;
-      await preparePublicImages(stack.processes);
-      const services = join(config.runDirectory, "services");
-      await mkdir(services, { recursive: true });
-      await writeFile(join(services, "producer.json"), "{}");
-      const node = await publicNodeServices(stack.processes, {
-        servicesDirectory: services,
-        envFile: [{ path: join(services, "node.env"), required: false }],
-        producer: join(services, "producer.json"),
-      });
-      const compose = join(services, "compose.json");
-      await writeFile(
-        compose,
-        JSON.stringify({ services: node.services, networks: node.networks }),
-      );
+      const { processes, config, services, compose, write } =
+        await stackWithProducer(`ports-${ingressHostPort}`, ingressHostPort);
+      const node = await write();
       const model = await renderedCompose(config, compose);
       const ports = (service: string) =>
         model.services[service]!.ports!.map((port) => ({
@@ -200,7 +212,7 @@ describe("public node containers", () => {
           }),
         );
       const transport =
-        stack.processes.env[requireCommitteeDa(config).producerTransportEnv]!;
+        processes.env[requireCommitteeDa(config).producerTransportEnv]!;
       const { peerId } = await loadDaLibp2pIdentity(transport);
       expect(reader.command).toContain(
         `/dns4/midgard-node/tcp/39002/p2p/${peerId}`,
@@ -211,8 +223,8 @@ describe("public node containers", () => {
         ["--manifest", "/run/public/release/deployment-manifest.json"],
         ["--http-socket", "/run/midgard-read/read.sock"],
         ["--metrics-listen", "0.0.0.0:9465"],
-        ["--min-fee-a", stack.processes.env.MIN_FEE_A],
-        ["--min-fee-b", stack.processes.env.MIN_FEE_B],
+        ["--min-fee-a", processes.env.MIN_FEE_A],
+        ["--min-fee-b", processes.env.MIN_FEE_B],
       ] as const)
         expect(reader.command![reader.command!.indexOf(flag) + 1]).toBe(value);
       expect(
@@ -377,25 +389,11 @@ describe("public node containers", () => {
   });
 
   it("recreates the node when its private node configuration changes", async () => {
-    const stack = await publicStack("node-config", null);
-    const { processes } = stack;
-    const { config } = processes;
-    await preparePublicImages(processes);
-    const services = join(config.runDirectory, "services");
-    await mkdir(services, { recursive: true });
-    await writeFile(join(services, "producer.json"), "{}");
-    const compose = join(services, "compose.json");
+    const { processes, config, compose, write } =
+      await stackWithProducer("node-config");
     /** Compose's configuration hash of the node as the configuration step generates it: `up -d` recreates its container exactly when this changes. */
     const hash = async () => {
-      const node = await publicNodeServices(processes, {
-        servicesDirectory: services,
-        envFile: [{ path: join(services, "node.env"), required: false }],
-        producer: join(services, "producer.json"),
-      });
-      await writeFile(
-        compose,
-        JSON.stringify({ services: node.services, networks: node.networks }),
-      );
+      await write();
       return renderedHash(config, compose, "midgard-node");
     };
     const before = await hash();
@@ -404,29 +402,18 @@ describe("public node containers", () => {
     expect(await hash()).not.toBe(before);
   });
 
-  it("shares L2 transactions with the instance attached on its host, dialing that node's libp2p listener on a network the two nodes share", async () => {
-    const stack = await publicStack("l2-peers", null);
-    const { processes } = stack;
-    const { config } = processes;
-    await preparePublicImages(processes);
-    const services = join(config.runDirectory, "services");
-    await mkdir(services, { recursive: true });
-    await writeFile(join(services, "producer.json"), "{}");
-    const compose = join(services, "compose.json");
+  it("shares L2 transactions and the ledger with the instance attached on its host, dialing that node's libp2p listener on a network the two nodes share", async () => {
+    const { processes, config, services, compose, write } =
+      await stackWithProducer("l2-peers");
     /** The node's services and node.env as the configuration and services steps generate them, rendered. */
     const generated = async () => {
-      const node = await publicNodeServices(processes, {
-        servicesDirectory: services,
-        envFile: [{ path: join(services, "node.env"), required: false }],
-        producer: join(services, "producer.json"),
-      });
-      await writeFile(
-        compose,
-        JSON.stringify({ services: node.services, networks: node.networks }),
-      );
+      await write();
       await writePrivateEnv(
         join(services, "node.env"),
-        await publicNodeEnvironment(processes, { L2_TX_PEERS: "" }),
+        await publicNodeEnvironment(processes, {
+          L2_TX_PEERS: "",
+          LEDGER_SNAPSHOT_PEERS: "",
+        }),
       );
       return renderedCompose(config, compose);
     };
@@ -434,6 +421,7 @@ describe("public node containers", () => {
     const alone = await generated();
     expect(alone.services["midgard-node"]!.environment).toMatchObject({
       L2_TX_PEERS: "",
+      LEDGER_SNAPSHOT_PEERS: "",
     });
     expect(Object.keys(alone.networks!).sort()).toEqual([
       "midgard_net",
@@ -448,8 +436,10 @@ describe("public node containers", () => {
     const node = model.services["midgard-node"]!;
     // The node dials operator-2's node by its name on the network and the
     // peer id the stack admits.
+    const peer = `/dns4/l2-peer-attached/tcp/39002/p2p/${peerId}`;
     expect(node.environment).toMatchObject({
-      L2_TX_PEERS: `/dns4/l2-peer-attached/tcp/39002/p2p/${peerId}`,
+      L2_TX_PEERS: peer,
+      LEDGER_SNAPSHOT_PEERS: peer,
     });
     // One network, named for this stack so operator-2's Compose project
     // joins it, holds the node under the name operator-2's node dials. The
@@ -460,26 +450,24 @@ describe("public node containers", () => {
     });
     expect(model.networks!.l2_peers!.external).not.toBe(true);
     // The read node hears both soft feeds: each node signs only its own shifts.
-    expect(model.services["public-mg-node"]).toMatchObject({
-      command: expect.arrayContaining([
+    // Either node serves it the ledger when it starts on an empty data directory.
+    const reader = model.services["public-mg-node"]!;
+    for (const flag of ["--soft-feed-peer", "--snapshot-peer"])
+      expect(
+        reader.command!.filter((_, index, all) => all[index - 1] === flag),
+        flag,
+      ).toEqual([
         expect.stringMatching(/^\/dns4\/midgard-node\/tcp\/39002\/p2p\//),
-        `/dns4/l2-peer-attached/tcp/39002/p2p/${peerId}`,
-      ]),
-      networks: { l2_peers: {} },
-    });
+        peer,
+      ]);
+    expect(reader.networks).toMatchObject({ l2_peers: {} });
     expect(Object.keys(model.services["public-ingress"]!.networks!)).toEqual([
       "public_ingress",
     ]);
   });
 
   it("refuses to share with more than one instance attached on its host", async () => {
-    const stack = await publicStack("l2-peers-two", null);
-    const { processes } = stack;
-    const { config } = processes;
-    await preparePublicImages(processes);
-    const services = join(config.runDirectory, "services");
-    await mkdir(services, { recursive: true });
-    await writeFile(join(services, "producer.json"), "{}");
+    const { config, write } = await stackWithProducer("l2-peers-two");
     const peers = await Promise.all(
       ["0b", "0c"].map((byte) =>
         loadDaLibp2pIdentity(`seed:${byte.repeat(32)}`),
@@ -489,12 +477,8 @@ describe("public node containers", () => {
       ({ peerId }, index) =>
         `/ip4/127.0.0.1/tcp/${39012 + index}/p2p/${peerId}`,
     );
-    await expect(
-      publicNodeServices(processes, {
-        servicesDirectory: services,
-        envFile: [{ path: join(services, "node.env"), required: false }],
-        producer: join(services, "producer.json"),
-      }),
-    ).rejects.toThrow("at most one instance attached on its host");
+    await expect(write()).rejects.toThrow(
+      "at most one instance attached on its host",
+    );
   });
 });

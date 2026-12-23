@@ -86,6 +86,7 @@ export type MgNodeManifestOverrides = Readonly<{
   manifestPath: string;
   daManifestPath?: string;
   daPeers?: readonly string[];
+  snapshotPeers?: readonly string[];
   nodeSocketPath?: string;
   nodeConfigPath?: string;
   transportBinaryPath?: string;

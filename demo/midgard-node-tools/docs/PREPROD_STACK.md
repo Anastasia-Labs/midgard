@@ -316,8 +316,10 @@ stack sets this up when its `da.admittedProducers` names a producer on
 `/ip4/127.0.0.1/` (the second instance on its host), and refuses more than one
 such producer. Run the stack again after admitting the second instance, before
 attaching it: the stack's Compose project creates the network and the second
-instance's project joins it. An `L2_TX_PEERS` already in either `.env` is kept
-beside the generated peer. The stack's read node listens to its own node and to
+instance's project joins it. Each node also asks the other for the ledger when
+it starts on empty stores (`LEDGER_SNAPSHOT_PEERS`). An `L2_TX_PEERS` or
+`LEDGER_SNAPSHOT_PEERS` already in either `.env` is kept beside the generated
+peer. The stack's read node listens to its own node and to
 every one of these peers: only the operator on shift signs the soft feed, so a
 read node that misses one reports no soft confirmations during its shifts.
 

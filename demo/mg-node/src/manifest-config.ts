@@ -248,6 +248,7 @@ export const buildMgNodeConfigFromManifest = (
     ...(overrides.daPeers ?? []).map(parseDaPeerSpec),
     ...(daManifestPath ? readDaManifestPeers(daManifestPath) : []),
   ];
+  const snapshotPeers = (overrides.snapshotPeers ?? []).map(parseDaPeerSpec);
   const celestiaRpcUrl =
     overrides.celestiaRpcUrl ??
     env.CELESTIA_RPC_URL ??
@@ -352,6 +353,7 @@ export const buildMgNodeConfigFromManifest = (
     ...(celestiaRpcUrl === undefined ? {} : { celestiaRpcUrl }),
     ...(celestiaAuthToken === undefined ? {} : { celestiaAuthToken }),
     ...(daPeers.length === 0 ? {} : { daPeers }),
+    ...(snapshotPeers.length === 0 ? {} : { snapshotPeers }),
     ...(geometry &&
     typeof geometry.chunkByteLength === "number" &&
     typeof geometry.trancheByteLength === "number" &&
