@@ -59,8 +59,7 @@ export const publicPostgresPasswordPath = (config: StackConfig) =>
  * its environment. The node drops the base files' env_file: Compose appends env_file lists across files, and
  * the stack's .env holds other roles' secrets, so it reads only the node.env
  * the services file adds (publicNodeServices). The node publishes no API
- * port: it serves HTTP only on its socket, behind the TLS ingress. The DA
- * port serves the stack's own committee, which dials the loopback.
+ * port: it serves HTTP only on its socket, behind the TLS ingress.
  */
 async function writePublicRoles(processes: StackProcesses) {
   const { env, config } = processes;

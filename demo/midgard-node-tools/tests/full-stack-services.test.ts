@@ -36,6 +36,7 @@ import {
 import { StackProcesses } from "../src/full-stack/process.js";
 import { L1OriginUndeterminedError } from "../src/l1-origin.js";
 import {
+  DOCKER_GATEWAY,
   RecordingProcesses,
   removeStackFixtures,
   stackEnvironment,
@@ -153,11 +154,11 @@ it("generates committee configurations accepted by the real loader: the run's L1
     // Before the origin step restored the run's origin, no committee
     // environment is written.
     await expect(
-      generateDaServices(new StackProcesses(config, env)),
+      generateDaServices(new RecordingProcesses(config, env)),
     ).rejects.toBeInstanceOf(L1OriginUndeterminedError);
     env.L1_ORIGIN = `100.${"ab".repeat(32)}`;
     const generated = await generateDaServices(
-      new StackProcesses(config, env),
+      new RecordingProcesses(config, env),
     ).finally(() => process.umask(umask));
     // The init script runs before any table exists, so it grants the reader
     // no table: no default privilege that would reach every future table.
@@ -298,7 +299,7 @@ async function committeeStack(admittedProducers?: string[]) {
     config,
     committee,
     manifest,
-    generate: () => generateDaServices(new StackProcesses(config, env)),
+    generate: () => generateDaServices(new RecordingProcesses(config, env)),
   };
 }
 
@@ -332,6 +333,34 @@ it("admits a second operator's producer to every committee member by its address
       operator2,
     ]);
   }
+});
+
+it("has every committee member listen where the node's container dials it", async () => {
+  const { committee, manifest, generate } = await committeeStack();
+  const { producer } = await generate();
+  const { da_transport } = JSON.parse(await readFile(producer, "utf8")) as {
+    da_transport: { bootstrap_multiaddrs: string[] };
+  };
+  const listening = await Promise.all(
+    committee.map(async (member) => {
+      const { loaded } = await loadGeneratedMember(
+        join(producer, ".."),
+        member.signerIndex,
+        manifest,
+      );
+      return loaded.daTransport.listenMultiaddrs;
+    }),
+  );
+  // Compose maps host.docker.internal to Docker's gateway address.
+  const dialled = da_transport.bootstrap_multiaddrs.map((address) =>
+    address
+      .replace("/dns4/host.docker.internal/", `/ip4/${DOCKER_GATEWAY}/`)
+      .replace(/\/p2p\/.*$/u, ""),
+  );
+  expect(dialled).toHaveLength(committee.length);
+  dialled.forEach((address, index) =>
+    expect(listening[index]).toContain(address),
+  );
 });
 
 it("recreates the committee and retained-DA containers when their manifest changes", async () => {

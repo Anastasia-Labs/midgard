@@ -3,12 +3,13 @@ import { type Activity, type CardanoEvent } from "../activity.js";
 import { appApi } from "../app-api.js";
 import { sendRecorded } from "../asked.js";
 import { askWallet } from "../cardano-wallet.js";
+import { formatDuration } from "../format.js";
 import { type ConnectedWallet, readWalletCoins } from "../session.js";
 import { NoAnswerError, UserError } from "../user-error.js";
 
 const MAX_WAITS = 5;
 
-/** Someone else's transfer can be in the way for some seconds: wait it out. */
+/** Someone else's transfer can be in the way for some minutes: wait it out. */
 const patiently = async <T>(
   attempt: () => Promise<T>,
   onStep: (step: string) => void,
@@ -23,7 +24,9 @@ const patiently = async <T>(
         waits === MAX_WAITS
       )
         throw cause;
-      onStep("Another transfer is just being recorded. Yours is next");
+      onStep(
+        `Another transfer is just being recorded. Yours is next, in about ${formatDuration(cause.retryAfterMs)}`,
+      );
       await new Promise((resolve) => setTimeout(resolve, cause.retryAfterMs));
     }
   }

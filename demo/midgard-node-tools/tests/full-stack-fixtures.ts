@@ -37,10 +37,14 @@ export type RecordedCall = {
   env: Record<string, string>;
   scope: "stack" | "host";
 };
+/** The host's address on Docker's default bridge. */
+export const DOCKER_GATEWAY = "172.17.0.1";
 /** Records every command instead of running it; responses are keyed by command id. */
 export class RecordingProcesses extends StackProcesses {
   calls: RecordedCall[] = [];
-  responses: Record<string, unknown | ((call: RecordedCall) => unknown)> = {};
+  responses: Record<string, unknown | ((call: RecordedCall) => unknown)> = {
+    "docker-bridge-network": { Config: [{ Gateway: DOCKER_GATEWAY }] },
+  };
   override async command(
     id: string,
     _command: string,

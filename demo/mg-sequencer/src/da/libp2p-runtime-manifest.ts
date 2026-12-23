@@ -61,6 +61,8 @@ export type DaLibp2pRuntimeManifestOptions = {
   readonly committeePublicHost?: string;
   readonly publicRetainedDaPort?: number;
   readonly publicRetainedDaPublicHost?: string;
+  /** IPv4 addresses the target listens on besides its profile's. */
+  readonly alsoListenOn?: readonly string[];
   /** Further producers a committee target admits (see admitted-producers). */
   readonly admittedProducerMultiaddrs?: readonly string[];
 };
@@ -160,10 +162,6 @@ export const generateDaLibp2pRuntimeManifest = async (
   });
   const localEndpoint =
     localMember === undefined ? undefined : endpointOf(localMember);
-  const localListen = listenAddr(
-    listenHostForProfile(options.profile),
-    localEndpoint?.port ?? ports.producer,
-  );
   const localAnnounce =
     localEndpoint === undefined
       ? producerAddr
@@ -227,7 +225,10 @@ export const generateDaLibp2pRuntimeManifest = async (
     da_transport: {
       kind: "libp2p",
       no_http_da_transport: true,
-      listen_multiaddrs: [localListen],
+      listen_multiaddrs: [
+        listenHostForProfile(options.profile),
+        ...(options.alsoListenOn ?? []),
+      ].map((host) => listenAddr(host, localEndpoint?.port ?? ports.producer)),
       announce_multiaddrs: [localAnnounce],
       bootstrap_multiaddrs: bootstrapMultiaddrs,
       gossip: {

@@ -267,10 +267,11 @@ it `/utxos`, `/utxo`, `/blocks`, `/block`, `/tx`, `/txs`, `/tx-status`,
 `/bridged-policies`, `/sync-status` and `/tx/evaluate`, over a Unix socket only
 the two mount, and limits each address to 30 reads a second (burst 60) and 2
 evaluations a second (burst 10). It
-holds no key, publishes only its metrics, on the loopback, and keeps its data in `mg-node-data` in the
-run directory. It runs with `--archive`, so it keeps every transaction and
-move for the explorer, at about 1 KB of disk for each simple transfer. While it is down those routes answer 503 and submissions carry
-on. On a new deployment its `/readyz` fails until the first block lands.
+holds no key, publishes only its metrics, on the loopback, and keeps its data in
+`mg-node-data` in the run directory. It runs with `--archive`, so it keeps every
+transaction and move for the explorer, at about 1 KB of disk for each simple
+transfer. While it is down those routes answer 503 and submissions carry on. On
+a new deployment its `/readyz` fails until the first block lands.
 
 ### Website
 
@@ -388,9 +389,15 @@ go-live.
 The ingress publishes the node API host port (`MIDGARD_NODE_API_HOST_PORT`,
 else `PORT`) on every host interface when `ingressHostPort` is `null`, and on
 `127.0.0.1` when `ingressHostPort` names the public port. The metrics and
-monitoring ports, the DA port (the stack's own committee dials the node there) and Postgres
-always bind to `127.0.0.1`. The Postgres container reads its
-password from a mode 0600 file in the run directory
+monitoring ports, the node's DA port and Postgres always bind to `127.0.0.1`.
+
+The DA members run on the host's network. The node, in its container, dials them
+at the host's address on Docker's default bridge (usually `172.17.0.1`), so each
+member listens there and on `127.0.0.1`, at `da.ports.committeeTransportBase`
+plus its signer index. A host firewall must let containers reach those ports; no
+block can be made until enough members answer.
+
+The Postgres container reads its password from a mode 0600 file in the run directory
 (`POSTGRES_PASSWORD_FILE`), never from its environment.
 
 ## Watcher process configuration

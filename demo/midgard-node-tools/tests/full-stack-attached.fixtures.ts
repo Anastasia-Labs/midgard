@@ -21,7 +21,6 @@ import { loadAttachedStackConfig } from "../src/full-stack/attached-config.js";
 import { configureStackCommittee } from "../src/full-stack/committee.js";
 import type { StackConfig } from "../src/full-stack/config.js";
 import { generateDaServices } from "../src/full-stack/da-services.js";
-import { StackProcesses } from "../src/full-stack/process.js";
 import { preparePublicImages } from "../src/full-stack/public-runtime.js";
 import { runStackWorkflow } from "../src/full-stack/workflow.js";
 import { SIGNED_RELEASE_FILES } from "../src/sign-deployment-release.js";
@@ -160,7 +159,7 @@ async function deployStack(
     }),
   );
   await generateDaServices(
-    new StackProcesses(primary.config, {
+    new RecordingProcesses(primary.config, {
       ...primaryEnv,
       L1_ORIGIN: formatL1Origin(origin),
     }),
