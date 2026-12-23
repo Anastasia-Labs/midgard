@@ -96,6 +96,7 @@ export type MgNodeManifestOverrides = Readonly<{
   celestiaAuthToken?: string;
   minFeeA?: string;
   minFeeB?: string;
+  maxSubmitTxCborBytes?: number;
   env?: NodeJS.ProcessEnv;
 }>;
 

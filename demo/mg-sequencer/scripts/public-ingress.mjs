@@ -37,6 +37,7 @@ const READ_ROUTES = [
   "/forced-transactions",
   "/bridged-policies",
   "/sync-status",
+  "/protocol-info",
 ];
 const EVALUATE_ROUTE = "/tx/evaluate";
 const READ_BODY_BYTES = 128 * 1024;
@@ -295,7 +296,7 @@ export const renderPublicIngress = (
   access_log /dev/stdout public if=$access_log_enabled;`;
   const reads =
     readSocketPath === undefined
-      ? { log: "", cors: "", http: "", server: "" }
+      ? { log: "", cors: ' /protocol-info "*";', http: "", server: "" }
       : {
           log: [...READ_ROUTES, EVALUATE_ROUTE]
             .map((route) => ` ${route} ${route.slice(1).replace("/", "_")};`)
@@ -378,7 +379,7 @@ http {
   scgi_temp_path /tmp/scgi;
   map $request_method $log_method { default other; GET GET; POST POST; OPTIONS OPTIONS; }
   map $uri $log_route { default unknown; /healthz healthz; /readyz readyz; /submit submit; /submit/batch submit_batch; /init init; /commit commit;${reads.log} }
-  map $uri $cors_origin { default ""; /healthz "*"; /readyz "*"; /pipeline-status "*"; /protocol-info "*"; /submit "*"; /submit/batch "*";${reads.cors} }
+  map $uri $cors_origin { default ""; /healthz "*"; /readyz "*"; /pipeline-status "*"; /submit "*"; /submit/batch "*";${reads.cors} }
   map $cors_origin $cors_expose { default ""; "*" "Retry-After"; }
   log_format public escape=json '{"method":"$log_method","route":"$log_route","status":$status,"bytes":$body_bytes_sent,"seconds":$request_time}';
 ${accessLogBlock}

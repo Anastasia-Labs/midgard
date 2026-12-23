@@ -349,6 +349,9 @@ export const buildMgNodeConfigFromManifest = (
       : {}),
     ...(minFeeA === undefined ? {} : { minFeeA }),
     ...(minFeeB === undefined ? {} : { minFeeB }),
+    ...(overrides.maxSubmitTxCborBytes === undefined
+      ? {}
+      : { maxSubmitTxCborBytes: overrides.maxSubmitTxCborBytes }),
     ...(raw.da === undefined ? {} : { da: raw.da }),
     ...(celestiaRpcUrl === undefined ? {} : { celestiaRpcUrl }),
     ...(celestiaAuthToken === undefined ? {} : { celestiaAuthToken }),

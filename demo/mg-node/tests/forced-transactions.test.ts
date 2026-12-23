@@ -190,7 +190,6 @@ it("serves a forced transaction as any other once a block applies it, and its re
       minFeeA: 0n,
       minFeeB: 0n,
       maxSubmitTxCborBytes: 16_384,
-      currentSlot: () => 1_000n,
     },
     http: { host: "127.0.0.1", port: 0 },
   });

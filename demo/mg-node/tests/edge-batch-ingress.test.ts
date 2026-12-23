@@ -195,7 +195,6 @@ describe("mg-node edge stateless pre-check, coalesced batching & failover", () =
         minFeeA: 44n,
         minFeeB: 155_381n,
         maxSubmitTxCborBytes: 2_048,
-        currentSlot: () => 500,
       },
       submitRouter: router,
     });
@@ -313,7 +312,6 @@ describe("mg-node edge stateless pre-check, coalesced batching & failover", () =
         minFeeA: 0n,
         minFeeB: 0n,
         maxSubmitTxCborBytes: MIDGARD_CONSENSUS_LIMITS.maxTxCanonicalCborBytes,
-        currentSlot: () => 500,
       },
       submitRouter: router,
       edgePreCheck: customPreCheck,

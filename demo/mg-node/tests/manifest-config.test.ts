@@ -241,7 +241,6 @@ describe("mg-node ?head=final fail-closed guard and persisted restart hydration"
         minFeeA: 0n,
         minFeeB: 0n,
         maxSubmitTxCborBytes: MIDGARD_CONSENSUS_LIMITS.maxTxCanonicalCborBytes,
-        currentSlot: () => 2_000n,
       },
       http: { host: "127.0.0.1", port: 0 },
     });
@@ -305,7 +304,6 @@ describe("mg-node ?head=final fail-closed guard and persisted restart hydration"
         minFeeA: 0n,
         minFeeB: 0n,
         maxSubmitTxCborBytes: MIDGARD_CONSENSUS_LIMITS.maxTxCanonicalCborBytes,
-        currentSlot: () => 2_000n,
       },
       http: { host: "127.0.0.1", port: 0 },
     });

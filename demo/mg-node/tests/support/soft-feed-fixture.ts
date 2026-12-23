@@ -90,7 +90,6 @@ export const SOFT_FEED_PROTOCOL_INFO = {
   minFeeA: 44n,
   minFeeB: 155_381n,
   maxSubmitTxCborBytes: MIDGARD_CONSENSUS_LIMITS.maxTxCanonicalCborBytes,
-  currentSlot: () => 1_000,
 };
 
 export const CONFIRMED_GENESIS = {

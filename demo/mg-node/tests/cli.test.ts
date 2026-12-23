@@ -174,6 +174,8 @@ describe("mg-node CLI relay manifest resolution, allowlist fail-closed, and conf
     const badCases: readonly Record<string, unknown>[] = [
       { softFeedMaxTxs: Number.NaN },
       { softFeedMaxTxs: 0 },
+      { maxSubmitTxCborBytes: Number.NaN },
+      { maxSubmitTxCborBytes: 295_042 },
       { softFeedMaxTxs: -10 },
       { softFeedMaxTxs: "100" },
       { softFeedMaxOutputs: 1.5 },

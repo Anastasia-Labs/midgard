@@ -34,6 +34,7 @@ import type { MgNodeSoftOverlay } from "../soft-feed/overlay.js";
 import {
   createDefaultEdgeStatelessPreCheck,
   type EdgeStatelessPreCheck,
+  wallSlotAt,
 } from "../submit/edge-precheck.js";
 import type { MultiOperatorSubmitRouter } from "../submit/router.js";
 import { formatLandedHead, type MgNodeSyncHealth } from "../sync-health.js";
@@ -69,7 +70,6 @@ export type MgNodeProtocolInfoConfig = Readonly<{
   minFeeA: bigint;
   minFeeB: bigint;
   maxSubmitTxCborBytes: number;
-  currentSlot: () => number | bigint;
 }>;
 
 export type MgNodeHttpServerOptions = Readonly<{
@@ -186,11 +186,14 @@ const sendRaw = (
   res.end(bodyText);
 };
 
-const encodeProtocolInfoJson = (cfg: MgNodeProtocolInfoConfig) => ({
+const encodeProtocolInfoJson = (
+  cfg: MgNodeProtocolInfoConfig,
+  l1SlotConfig: L1SlotConfig,
+) => ({
   apiVersion: MIDGARD_PROTOCOL_INFO_API_VERSION,
   network: cfg.network,
   midgardNativeTxVersion: Number(MIDGARD_NATIVE_TX_VERSION) as 1,
-  currentSlot: BigInt(cfg.currentSlot()).toString(10),
+  currentSlot: wallSlotAt(l1SlotConfig, Date.now()).toString(10),
   consensusProfile: MIDGARD_CONSENSUS_PROFILE,
   hubOraclePolicyId: cfg.hubOraclePolicyId,
   supportedScriptLanguages: MIDGARD_SUPPORTED_SCRIPT_LANGUAGES,
@@ -346,7 +349,11 @@ export const createMgNodeHttpServer = (
     }
 
     if (method === "GET" && pathname === "/protocol-info") {
-      sendJson(res, 200, encodeProtocolInfoJson(protocolInfo));
+      sendJson(
+        res,
+        200,
+        encodeProtocolInfoJson(protocolInfo, options.l1SlotConfig),
+      );
       return;
     }
 

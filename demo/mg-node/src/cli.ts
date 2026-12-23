@@ -10,6 +10,7 @@ import {
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { MIDGARD_CONSENSUS_LIMITS } from "@al-ft/midgard-core/consensus-profile";
 import { identityFromSeedHex } from "@al-ft/midgard-core/da-libp2p-identity";
 
 import {
@@ -92,6 +93,12 @@ export const validateMgNodeConfigNumerics = (
   submitBatchWindowMs?: number;
   submitBatchMaxTxs?: number;
 }> => {
+  validateOptionalConfigInt(
+    cfg.maxSubmitTxCborBytes,
+    "maxSubmitTxCborBytes",
+    1,
+    MIDGARD_CONSENSUS_LIMITS.maxTxCanonicalCborBytes,
+  );
   const softFeedMaxTxs = validateOptionalConfigInt(
     cfg.softFeedMaxTxs,
     "softFeedMaxTxs",
@@ -276,6 +283,9 @@ export const runMgNodeCli = async (
         : { celestiaAuthToken: opts.celestiaAuthToken }),
       ...(opts.minFeeA === undefined ? {} : { minFeeA: opts.minFeeA }),
       ...(opts.minFeeB === undefined ? {} : { minFeeB: opts.minFeeB }),
+      ...(opts.maxSubmitTxCborBytes === undefined
+        ? {}
+        : { maxSubmitTxCborBytes: opts.maxSubmitTxCborBytes }),
     });
   } else if (opts.configPath !== undefined) {
     cfg = JSON.parse(readFileSync(opts.configPath, "utf8")) as MgNodeConfigFile;

@@ -107,12 +107,9 @@ describe("public ingress served by nginx", { skip }, () => {
           res.end('{"error":"Request rate exceeded"}');
         } else {
           const path = (req.url ?? "").split("?", 1)[0];
-          const cors = [
-            "/healthz",
-            "/pipeline-status",
-            "/protocol-info",
-            "/submit",
-          ].includes(path)
+          const cors = ["/healthz", "/pipeline-status", "/submit"].includes(
+            path,
+          )
             ? {
                 "access-control-allow-origin": "*",
                 "access-control-expose-headers": "Retry-After",
@@ -402,7 +399,7 @@ describe("public ingress served by nginx", { skip }, () => {
   });
 
   test("answers 503 with Retry-After while the node's socket is gone, and serves again once it is back", async () => {
-    const pub = await send("/protocol-info");
+    const pub = await send("/pipeline-status");
     assert.equal(headerCount(pub, "access-control-allow-origin"), 1);
     assert.equal(pub.headers["access-control-allow-origin"], "*");
     assert.equal(

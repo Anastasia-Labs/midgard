@@ -147,7 +147,6 @@ export const startMgNodeWorkerRuntime = async (
   };
 
   let followerSnapshot: SyncFollowerSnapshot = {
-    currentSlot: 0,
     reasons: ["initializing: sync worker starting"],
   };
   let projectionReader: MgNodeProjectionReader | undefined;
@@ -219,7 +218,6 @@ export const startMgNodeWorkerRuntime = async (
     const onError = (error: Error): void => {
       workerExited = true;
       followerSnapshot = {
-        currentSlot: followerSnapshot.currentSlot,
         reasons: [`sync_worker_error: ${error.message}`],
       };
       rejectAllRpcs(error);
@@ -233,7 +231,6 @@ export const startMgNodeWorkerRuntime = async (
     const onExit = (code: number): void => {
       workerExited = true;
       followerSnapshot = {
-        currentSlot: followerSnapshot.currentSlot,
         reasons: [`sync_worker_exited: worker exited with code ${code}`],
       };
       const err = new Error(`mg-node sync worker exited with code ${code}`);
@@ -339,7 +336,6 @@ export const startMgNodeWorkerRuntime = async (
         maxSubmitTxCborBytes:
           cfg.maxSubmitTxCborBytes ??
           MIDGARD_CONSENSUS_LIMITS.maxTxCanonicalCborBytes,
-        currentSlot: () => followerSnapshot.currentSlot,
       },
       submitRouter,
       trustedProxyPeers: options.http.trustedProxyPeers,

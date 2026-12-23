@@ -124,7 +124,6 @@ beforeEach(async () => {
       minFeeA: 0n,
       minFeeB: 0n,
       maxSubmitTxCborBytes: 16_384,
-      currentSlot: () => 1_000n,
     },
     http: { host: "127.0.0.1", port: 0 },
   });

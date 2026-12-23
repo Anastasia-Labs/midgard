@@ -307,14 +307,6 @@ const startWorker = async (init: SyncWorkerInitPayload): Promise<void> => {
     }
 
     const readFollowerSnapshot = async (): Promise<SyncFollowerSnapshot> => {
-      const status = follower.status();
-      const currentSlot =
-        status !== null &&
-        "tip" in status &&
-        status.tip !== undefined &&
-        status.tip !== null
-          ? status.tip.slot
-          : 0;
       const readinessReasons = await follower.readiness().catch(() => [
         {
           reason: "follower_readiness_error",
@@ -326,7 +318,6 @@ const startWorker = async (init: SyncWorkerInitPayload): Promise<void> => {
         cfg.schedulerPolicyId,
       ).catch(() => null);
       return {
-        currentSlot,
         reasons: readinessReasons.map((r) => `${r.reason}: ${r.detail}`),
         ...(schedule?.operatorKeyHash == null
           ? {}

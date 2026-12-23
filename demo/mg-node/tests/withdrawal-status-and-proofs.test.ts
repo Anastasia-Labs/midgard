@@ -178,7 +178,6 @@ describe("mg-node GET /withdrawal-status, GET /deposit-status MPF proofs, and ti
         minFeeA: 0n,
         minFeeB: 0n,
         maxSubmitTxCborBytes: MIDGARD_CONSENSUS_LIMITS.maxTxCanonicalCborBytes,
-        currentSlot: () => 1_000n,
       },
       http: { host: "127.0.0.1", port: 0 },
     });
