@@ -317,10 +317,9 @@ describe("ledger-snapshot on the node's libp2p listener", () => {
     const dialerIdentity = await loadDaLibp2pIdentity(dialerKey);
     const dialer = await createDaLibp2pProducerTransport(
       parseDaProducerPublicationManifest(
-        runtimeManifestFixture(dialerIdentity.peerId, port),
+        runtimeManifestFixture(dialerIdentity.peerId, 0),
         { DA_LIBP2P_PRIVATE_KEY_SOURCE: dialerKey },
       ),
-      { mode: "dial-only" },
     );
     onTestFinished(() => dialer.close?.());
     const node = {

@@ -115,7 +115,7 @@ describe("runtime services step", () => {
       "runtime-start",
     );
   }, 30_000);
-  it("dials the producer's live listener whenever its container is up, even before it is ready", async () => {
+  it("never runs the producer preflight beside its container, even one that is not ready", async () => {
     const { processes, services } = await stack();
     processes.responses["producer-container-state"] = {
       Service: "midgard-node",
@@ -129,11 +129,9 @@ describe("runtime services step", () => {
     expect(state.args.join(" ")).toContain(
       "--status running --status restarting",
     );
-    const preflight = processes.calls.find(
-      (call) => call.id === "producer-da-preflight",
-    )!;
-    expect(preflight.args).toContain("dial-only");
-    expect(preflight.args).not.toContain("bind-listen");
+    expect(processes.calls.map((call) => call.id)).not.toContain(
+      "producer-da-preflight",
+    );
   });
   it("starts the public reader only after granting it exactly its two tables in the migrated database", async () => {
     const { processes, services } = await stack();
@@ -158,13 +156,13 @@ describe("runtime services step", () => {
       sql.match(/GRANT SELECT ON ([^;]+) TO midgard_da_reader;/u)?.[1],
     ).toBe("committee_blocks, committee_block_blobs");
   });
-  it("binds the producer port only before its container first starts", async () => {
+  it("runs the producer preflight before its container first starts", async () => {
     const { processes, services } = await stack();
     await services.execute(undefined);
-    const preflight = processes.calls.find(
-      (call) => call.id === "producer-da-preflight",
-    )!;
-    expect(preflight.args).toContain("bind-listen");
+    const ids = processes.calls.map((call) => call.id);
+    const preflight = ids.indexOf("producer-da-preflight");
+    expect(preflight).toBeGreaterThan(-1);
+    expect(ids.indexOf("runtime-start")).toBeGreaterThan(preflight);
   });
   it("writes node.env once, already pinned to the built owner and without other roles' secrets", async () => {
     const { directory, processes, services } = await stack();

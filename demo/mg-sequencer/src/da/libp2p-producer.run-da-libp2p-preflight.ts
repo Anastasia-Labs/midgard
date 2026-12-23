@@ -14,7 +14,6 @@ import { loadAndValidateProducerIdentity } from "./libp2p-producer.create-da-lib
 import {
   type DaLibp2pPreflightFailure,
   type DaLibp2pPreflightListenCheck,
-  type DaLibp2pPreflightMode,
   type DaLibp2pPreflightReport,
   type DaProducerProbeTransport,
   type DaProducerPublicationManifest,
@@ -25,7 +24,6 @@ import {
   preflightCommitteePeer,
   preflightIdentityFailure,
   preflightPeerFailures,
-  preflightWarnings,
   skippedListenCheck,
   uniqueReachableSignerIndexes,
 } from "./libp2p-producer.preflight-helpers.js";
@@ -33,13 +31,9 @@ import {
 export const runDaLibp2pPreflight = async ({
   manifest,
   transport,
-  mode = "bind-listen",
-  listenCheck,
 }: {
   readonly manifest: DaProducerPublicationManifest;
   readonly transport: DaProducerProbeTransport;
-  readonly mode?: DaLibp2pPreflightMode;
-  readonly listenCheck?: DaLibp2pPreflightListenCheck;
 }): Promise<DaLibp2pPreflightReport> => {
   const protocolId = daBlobProtocolId(
     manifest.deploymentFingerprint,
@@ -51,22 +45,13 @@ export const runDaLibp2pPreflight = async ({
   if (identityFailure !== undefined) {
     return {
       configured: true,
-      mode,
       deploymentFingerprint: manifest.deploymentFingerprint,
       localPeerId,
       threshold: manifest.threshold,
       reachableCommitteePeers: 0,
       reachableCommitteeSignerIndexes: [],
-      listenCheck:
-        listenCheck ??
-        (mode === "bind-listen"
-          ? boundListenCheck(manifest)
-          : skippedListenCheck(
-              manifest.listenMultiaddrs,
-              manifest.announceMultiaddrs,
-            )),
+      listenCheck: boundListenCheck(manifest),
       failures: [identityFailure],
-      warnings: preflightWarnings(mode),
       passed: false,
       peerResults: [],
       reason: identityFailure.error,
@@ -102,22 +87,13 @@ export const runDaLibp2pPreflight = async ({
   const passed = reachableCommitteePeers >= manifest.threshold;
   return {
     configured: true,
-    mode,
     deploymentFingerprint: manifest.deploymentFingerprint,
     localPeerId,
     threshold: manifest.threshold,
     reachableCommitteePeers,
     reachableCommitteeSignerIndexes,
-    listenCheck:
-      listenCheck ??
-      (mode === "bind-listen"
-        ? boundListenCheck(manifest)
-        : skippedListenCheck(
-            manifest.listenMultiaddrs,
-            manifest.announceMultiaddrs,
-          )),
+    listenCheck: boundListenCheck(manifest),
     failures,
-    warnings: preflightWarnings(mode),
     passed,
     peerResults,
     ...(passed
@@ -130,11 +106,6 @@ export const runDaLibp2pPreflight = async ({
 
 export const createDaLibp2pProducerProbeTransport = async (
   manifest: DaProducerPublicationManifest,
-  {
-    mode = "bind-listen",
-  }: {
-    readonly mode?: DaLibp2pPreflightMode;
-  } = {},
 ): Promise<DaProducerProbeTransport> => {
   const [
     { createLibp2p },
@@ -159,14 +130,14 @@ export const createDaLibp2pProducerProbeTransport = async (
   const node = await createLibp2p({
     privateKey,
     addresses: {
-      listen: mode === "bind-listen" ? [...manifest.listenMultiaddrs] : [],
-      announce: mode === "bind-listen" ? [...manifest.announceMultiaddrs] : [],
+      listen: [...manifest.listenMultiaddrs],
+      announce: [...manifest.announceMultiaddrs],
     },
     transports: [tcp()],
     connectionEncrypters: [noise()],
     streamMuxers: [yamux()],
     peerDiscovery:
-      mode === "bind-listen" && manifest.bootstrapMultiaddrs.length > 0
+      manifest.bootstrapMultiaddrs.length > 0
         ? [bootstrap({ list: [...manifest.bootstrapMultiaddrs] })]
         : [],
     services: {
@@ -204,14 +175,12 @@ export const createDaLibp2pProducerProbeTransport = async (
 
 export const preflightStartupFailureReport = ({
   manifest,
-  mode,
   error,
 }: {
   readonly manifest: DaProducerPublicationManifest;
-  readonly mode: DaLibp2pPreflightMode;
   readonly error: unknown;
 }): DaLibp2pPreflightReport => {
-  const failure = classifyPreflightStartupFailure(error, mode);
+  const failure = classifyPreflightStartupFailure(error);
   const listenCheck =
     failure.phase === "listen"
       ? failedListenCheck(manifest, failure.error)
@@ -221,14 +190,12 @@ export const preflightStartupFailureReport = ({
         );
   return {
     configured: true,
-    mode,
     deploymentFingerprint: manifest.deploymentFingerprint,
     threshold: manifest.threshold,
     reachableCommitteePeers: 0,
     reachableCommitteeSignerIndexes: [],
     listenCheck,
     failures: [failure],
-    warnings: preflightWarnings(mode),
     passed: false,
     peerResults: [],
     reason: failure.error,
@@ -237,7 +204,6 @@ export const preflightStartupFailureReport = ({
 
 const classifyPreflightStartupFailure = (
   error: unknown,
-  mode: DaLibp2pPreflightMode,
 ): DaLibp2pPreflightFailure => {
   const message = formatUnknownError(error);
   if (isProducerPortAlreadyBound(error, message)) {
@@ -246,7 +212,7 @@ const classifyPreflightStartupFailure = (
       kind: "producer_port_already_bound",
       error: message,
       remediation:
-        "Stop the stale producer or run bind-listen preflight before starting the producer; do not use dial-only as fresh-deployment listener proof.",
+        "Stop the producer that holds the port; the preflight runs only before the producer starts.",
     };
   }
   if (message.includes("is not present in announce_multiaddrs")) {
@@ -259,7 +225,7 @@ const classifyPreflightStartupFailure = (
     };
   }
   return {
-    phase: mode === "bind-listen" ? "listen" : "identity",
+    phase: "listen",
     kind: "unexpected",
     error: message,
   };

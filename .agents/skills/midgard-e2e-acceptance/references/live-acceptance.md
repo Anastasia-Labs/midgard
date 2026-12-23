@@ -151,7 +151,8 @@ reconciled against Cardano and its saved records, never repeated.
 The generated node environment uses the existing automatic merge worker, which
 merges any mature queued block as soon as its maturity elapses. No merge, payout
 or repair command is ever run. The committee is started and ready before the
-producer's DA preflight, and the node starts only after that preflight.
+producer's DA preflight, and the node starts only after that preflight. A rerun
+whose node container is already up skips the preflight.
 
 ## Evidence
 

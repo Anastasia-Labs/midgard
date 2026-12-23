@@ -56,14 +56,12 @@ describe("DA libp2p producer transport partial start", () => {
 
     await expect(
       createDaLibp2pProducerTransport(manifest, {
-        mode: "bind-listen",
         requestHandlers: new DuplicateYieldingHandlers(),
       }),
     ).rejects.toThrow(/already registered/u);
     expect(await probePort(port)).toBe("free");
 
     const retried = await createDaLibp2pProducerTransport(manifest, {
-      mode: "bind-listen",
       requestHandlers: new Map([["/midgard/test/single/1", noopHandler]]),
     });
     await retried.close?.();
@@ -74,14 +72,13 @@ describe("DA libp2p producer transport partial start", () => {
     const manifest = await bindListenManifest(port);
 
     const transport = await createDaLibp2pProducerTransport(manifest, {
-      mode: "bind-listen",
       requestHandlers: new Map([["/midgard/test/single/1", noopHandler]]),
     });
     try {
       expect(await probePort(port)).toBe("EADDRINUSE");
-      await expect(
-        createDaLibp2pProducerTransport(manifest, { mode: "bind-listen" }),
-      ).rejects.toThrow(/EADDRINUSE|address already in use/iu);
+      await expect(createDaLibp2pProducerTransport(manifest)).rejects.toThrow(
+        /EADDRINUSE|address already in use/iu,
+      );
       expect(await probePort(port)).toBe("EADDRINUSE");
     } finally {
       await transport.close?.();

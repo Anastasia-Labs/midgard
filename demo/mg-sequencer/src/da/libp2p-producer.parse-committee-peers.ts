@@ -99,8 +99,6 @@ export type DaLibp2pPreflightPeerResult = {
   readonly error?: string;
 };
 
-export type DaLibp2pPreflightMode = "bind-listen" | "dial-only";
-
 export type DaLibp2pPreflightFailure = {
   readonly phase: "listen" | "identity" | "dial" | "protocol" | "ordering";
   readonly kind?:
@@ -125,7 +123,6 @@ export type DaLibp2pPreflightListenCheck = {
 
 export type DaLibp2pPreflightReport = {
   readonly configured: boolean;
-  readonly mode: DaLibp2pPreflightMode;
   readonly deploymentFingerprint?: string;
   readonly localPeerId?: string;
   readonly threshold?: number;
@@ -133,7 +130,6 @@ export type DaLibp2pPreflightReport = {
   readonly reachableCommitteeSignerIndexes: readonly number[];
   readonly listenCheck: DaLibp2pPreflightListenCheck;
   readonly failures: readonly DaLibp2pPreflightFailure[];
-  readonly warnings: readonly string[];
   readonly passed: boolean;
   readonly peerResults: readonly DaLibp2pPreflightPeerResult[];
   readonly reason?: string;
@@ -177,7 +173,6 @@ export type DaProducerStreamHandler = (
 ) => Promise<void>;
 
 export type DaProducerTransportOptions = {
-  readonly mode?: DaLibp2pPreflightMode;
   readonly requestHandlers?: ReadonlyMap<string, DaProducerStreamHandler>;
   readonly extraAllowedTopics?: readonly string[];
 };

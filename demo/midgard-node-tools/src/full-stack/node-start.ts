@@ -47,40 +47,37 @@ export async function pinNativeOwner(
 }
 
 /**
- * Checks the producer's DA transport before the node container serves it:
- * binding its host port only before the container first starts. Docker holds
- * its port even while the node restarts or is not ready yet, so ask Compose.
- * `ps --format json` prints one object per container, and nothing when none
- * match.
+ * Checks the producer's DA transport before the node container first starts:
+ * it binds the node's host port and probes the committee with the node's own
+ * identity. Never beside a container that is up. That one holds the port, and
+ * a member keeps one connection to a peer, so the probe and the node would
+ * cut each other off. Docker holds the port even while the node restarts or
+ * is not ready yet, so ask Compose: `ps --format json` prints one object per
+ * container, and nothing when none match.
  */
 export async function preflightProducerTransport(
   processes: StackProcesses,
   servicesDirectory: string,
   compose: string,
 ) {
-  const alreadyRunning =
-    (await processes.compose(
-      "producer-container-state",
-      [
-        "ps",
-        "--format",
-        "json",
-        "--status",
-        "running",
-        "--status",
-        "restarting",
-        "midgard-node",
-      ],
-      compose,
-    )) !== null;
+  const running = await processes.compose(
+    "producer-container-state",
+    [
+      "ps",
+      "--format",
+      "json",
+      "--status",
+      "running",
+      "--status",
+      "restarting",
+      "midgard-node",
+    ],
+    compose,
+  );
+  if (running !== null) return;
   await processes.node(
     "producer-da-preflight",
-    [
-      "da-libp2p-preflight",
-      "--mode",
-      alreadyRunning ? "dial-only" : "bind-listen",
-      "--json",
-    ],
+    ["da-libp2p-preflight", "--json"],
     {
       MIDGARD_DEPLOYMENT_MANIFEST_PATH: join(
         servicesDirectory,

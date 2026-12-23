@@ -11,7 +11,6 @@ import {
   parseStringListOption,
   writeJson,
 } from "./commands/cli-runtime.js";
-import { type DaLibp2pPreflightMode } from "./da/libp2p-producer.js";
 import { runDaLibp2pPreflightFromEnv } from "./da/libp2p-producer.preflight-from-env.js";
 import {
   DA_LIBP2P_RUNTIME_PROFILES,
@@ -21,12 +20,6 @@ import {
   writeDaLibp2pRuntimeManifest,
 } from "./da/libp2p-runtime-manifest.js";
 import { buildE2EProcessEnv, parseEnvOverrides } from "./e2e/env.js";
-const parseDaLibp2pPreflightMode = (value: unknown): DaLibp2pPreflightMode => {
-  if (value === "bind-listen" || value === "dial-only") {
-    return value;
-  }
-  throw new Error("--mode must be bind-listen or dial-only");
-};
 
 const DA_LIBP2P_RUNTIME_TARGETS = new Set(["producer", "committee"]);
 
@@ -348,13 +341,10 @@ export const registerDaCommands = (program: Command): void => {
 
   program
     .command("da-libp2p-preflight")
-    .description("Probe libp2p DA committee reachability from the producer")
-    .option("--json", "Print machine-readable JSON", true)
-    .option(
-      "--mode <mode>",
-      "Preflight mode: bind-listen validates producer listener binding before startup; dial-only probes peers without binding after startup",
-      "bind-listen",
+    .description(
+      "Before the producer starts, bind its libp2p listener and probe the DA committee with its identity",
     )
+    .option("--json", "Print machine-readable JSON", true)
     .option(
       "--env-file <path>",
       "Dotenv-compatible env file to apply before explicit --env overrides; repeatable",
@@ -384,9 +374,7 @@ export const registerDaCommands = (program: Command): void => {
           ),
           inherit: parseE2EEnvInheritanceOption(opts.envInheritance),
         });
-        const report = await runDaLibp2pPreflightFromEnv(env, {
-          mode: parseDaLibp2pPreflightMode(opts.mode),
-        });
+        const report = await runDaLibp2pPreflightFromEnv(env);
         writeJson(report);
         if (!report.passed) {
           process.exitCode = 1;
