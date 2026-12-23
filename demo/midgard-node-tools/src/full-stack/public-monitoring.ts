@@ -94,6 +94,7 @@ const prometheusConfig = (
   operationsEndpoint: string,
 ) => {
   const ports = monitoringPorts(env);
+  const attachedNode = env.MIDGARD_ATTACHED_NODE_METRICS_HOST_PORT;
   const loopback = (port: number) => `127.0.0.1:${port}`;
   const job = (name: string, targets: string[]) => ({
     job_name: name,
@@ -108,7 +109,11 @@ const prometheusConfig = (
     },
     rule_files: ["/etc/prometheus/rules/*.yml"],
     scrape_configs: [
-      job("midgard_nodes", [loopback(ports.sequencer)]),
+      job("midgard_nodes", [
+        loopback(ports.sequencer),
+        // The second operator's node, attached on this host.
+        ...(attachedNode === undefined ? [] : [`127.0.0.1:${attachedNode}`]),
+      ]),
       job("watcher", [new URL(operationsEndpoint).host]),
       job("mg-node", [loopback(ports.readNode)]),
       ...(isCelestiaStack(config)

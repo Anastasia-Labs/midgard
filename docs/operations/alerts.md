@@ -728,9 +728,10 @@ The Alertmanager log names a heartbeat URL that refuses its calls. With
 
 **Meaning.** Prometheus could not read a service's metrics for more than half of
 the last ten minutes. A service that stops fires this after about eight minutes.
-The `job` label names it: `midgard_nodes` (the sequencer), `watcher`, `mg-node`,
-`da-committee` (`instance` is the member's API port) or `transfer-check`. The
-service stopped, hangs, or restarts in a loop.
+The `job` label names it: `midgard_nodes` (a sequencer; `instance` is its
+metrics port), `watcher`, `mg-node`, `da-committee` (`instance` is the member's
+API port) or `transfer-check`. The service stopped, hangs, or restarts in a
+loop.
 
 **First checks.** `docker ps -a` for the container's state and restart count,
 then `docker logs --tail 100` for why it stopped.
@@ -738,7 +739,8 @@ then `docker logs --tail 100` for why it stopped.
 **Action.** Every service restarts by itself (`unless-stopped`), so a stopped
 container was stopped by hand, or the daemon is failing. `docker start` it. For a restart loop, fix what the log names. By service:
 
-- the sequencer: no transaction is accepted and no block is committed;
+- a sequencer: no transaction is accepted and no block is committed while the
+  shift is its own;
 - the watcher: no fault is detected or proven, so treat it as urgent;
 - `mg-node`: wallets cannot read balances or statuses; submissions carry on;
 - a DA member: blocks go on while the others reach the signing threshold.

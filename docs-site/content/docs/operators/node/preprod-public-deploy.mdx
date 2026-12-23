@@ -308,16 +308,19 @@ says what each URL receives and what to do for each alert.
 
 Both listen on the host's loopback only. The ports come from the `.env`:
 
-| Setting                                    | Default | Serves                   |
-| ------------------------------------------ | ------- | ------------------------ |
-| `MIDGARD_NODE_METRICS_HOST_PORT`           | 9464    | The sequencer's metrics  |
-| `MIDGARD_PUBLIC_READ_METRICS_HOST_PORT`    | 9465    | `mg-node`'s metrics      |
-| `MIDGARD_TRANSFER_CHECK_METRICS_HOST_PORT` | 9466    | The user check's metrics |
-| `MIDGARD_PROMETHEUS_HOST_PORT`             | 9090    | Prometheus               |
-| `MIDGARD_ALERTMANAGER_HOST_PORT`           | 9093    | Alertmanager             |
+| Setting                                    | Default | Serves                        |
+| ------------------------------------------ | ------- | ----------------------------- |
+| `MIDGARD_NODE_METRICS_HOST_PORT`           | 9464    | The sequencer's metrics       |
+| `MIDGARD_ATTACHED_NODE_METRICS_HOST_PORT`  | None    | The second operator's metrics |
+| `MIDGARD_PUBLIC_READ_METRICS_HOST_PORT`    | 9465    | `mg-node`'s metrics           |
+| `MIDGARD_TRANSFER_CHECK_METRICS_HOST_PORT` | 9466    | The user check's metrics      |
+| `MIDGARD_PROMETHEUS_HOST_PORT`             | 9090    | Prometheus                    |
+| `MIDGARD_ALERTMANAGER_HOST_PORT`           | 9093    | Alertmanager                  |
 
-A second operator's instance attached to the stack runs no monitoring, and the
-stack's does not scrape it.
+A second operator's instance attached to the stack runs no monitoring of its
+own. To have the stack's watch it, set `MIDGARD_ATTACHED_NODE_METRICS_HOST_PORT`
+in the stack's `.env` to the instance's `MIDGARD_NODE_METRICS_HOST_PORT`, then
+run the stack again. Without it, no alert fires when that operator stops.
 
 ### The user check
 
