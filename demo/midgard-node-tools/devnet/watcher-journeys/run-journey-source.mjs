@@ -37,3 +37,5 @@ const runner = createServerModuleRunner(server.environments.ssr, {
   hmr: false,
 });
 await runner.import(resolve(packageRoot, entry));
+// The server above and an entry's L1 connections would keep the process alive.
+process.exit();

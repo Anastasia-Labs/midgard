@@ -26,14 +26,4 @@ const warmUp = async () => {
   process.stdout.write(`${describeJourneyReplayWarmth(warmed)}\n`);
 };
 
-// The stack context keeps L1 provider connections open; the command ends
-// with its result.
-warmUp().then(
-  () => process.exit(0),
-  (error: unknown) => {
-    process.stderr.write(
-      `Journey replay warm-up failed: ${error instanceof Error ? error.message : String(error)}\n`,
-    );
-    process.exit(1);
-  },
-);
+await warmUp();
