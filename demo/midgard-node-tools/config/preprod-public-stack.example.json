@@ -7,7 +7,7 @@
   "wallets": {
     "operator": {
       "seedEnv": "L1_OPERATOR_SEED_PHRASE",
-      "minimumLovelace": "2010000000"
+      "minimumLovelace": "2250000000"
     },
     "merge": {
       "seedEnv": "L1_OPERATOR_SEED_PHRASE_FOR_MERGE_TX",
