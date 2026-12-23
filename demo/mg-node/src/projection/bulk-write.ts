@@ -16,6 +16,8 @@ import type { ReplicaAppliedBlock } from "@al-ft/midgard-replica";
 import { encodeHeaderCbor, OutputReference } from "@al-ft/midgard-sdk/core";
 import { Data } from "@lucid-evolution/lucid";
 
+import { withdrawnOutRef } from "./event-proofs.js";
+import { type PreparedForcedTx, prepareForcedTxs } from "./forced-txs.js";
 import {
   encodeOutRefList,
   HEAD_LEVEL_RANK,
@@ -208,7 +210,13 @@ export const bulkUpsertUtxos = (
   );
 
 export type ProjectionBlock = Omit<ReplicaAppliedBlock, "ledger" | "view"> & {
-  readonly view: Pick<ReplicaAppliedBlock["view"], "deposits" | "withdrawals">;
+  readonly view: Pick<
+    ReplicaAppliedBlock["view"],
+    | "deposits"
+    | "withdrawals"
+    | "forced_transactions"
+    | "forced_transaction_preimages"
+  >;
 };
 
 export type PreparedTxRow = Readonly<{
@@ -258,7 +266,10 @@ export type PreparedBlockWriteData = Readonly<{
     /** The output the deposit became on L2, which holds its value. */
     readonly outputCbor: Buffer | null;
   })[];
-  withdrawals: readonly PreparedEvent[];
+  withdrawals: readonly (PreparedEvent & {
+    readonly outRef: Buffer | null;
+  })[];
+  forcedTxs: readonly PreparedForcedTx[];
   headerCbor: Buffer;
   blobs: readonly Readonly<{ blob: Buffer; blobId: Buffer }>[];
 }>;
@@ -288,6 +299,8 @@ export const prepareBlockWriteData = (
       txCborBuf: Buffer.from(txCborHex, "hex"),
     };
   }
+  const forced = prepareForcedTxs(block.view);
+  for (const row of forced.applied) txRows.push(row);
 
   const blobs = splitDaBlockBytes(block.payloadEnvelopeCbor).map((blob) => ({
     blob,
@@ -312,9 +325,11 @@ export const prepareBlockWriteData = (
       ...prepareEvent("deposit", entry),
       outputCbor: block.produced.get(depositOutRef(entry[0])) ?? null,
     })),
-    withdrawals: block.view.withdrawals.map((entry) =>
-      prepareEvent("withdrawal", entry),
-    ),
+    withdrawals: block.view.withdrawals.map((entry) => ({
+      ...prepareEvent("withdrawal", entry),
+      outRef: withdrawnOutRef(entry[1]),
+    })),
+    forcedTxs: forced.orders,
     headerCbor: encodeHeaderCbor(block.header),
     blobs,
   };
@@ -343,6 +358,8 @@ export const writeBlockMetadataAndEvents = (
   block: ProjectionBlock,
   prepared: PreparedBlockWriteData,
   seq: number,
+  /** The address of each output `prepared.withdrawals` names, in that order. */
+  withdrawnAddresses: readonly (string | null)[],
   retention: Readonly<{
     archive: boolean;
     retainedDaPayloadBlocks: number;
@@ -372,6 +389,9 @@ export const writeBlockMetadataAndEvents = (
     block.headLevel,
     HEAD_LEVEL_RANK[block.headLevel],
     seq,
+    block.commitTxHash === undefined
+      ? null
+      : Buffer.from(block.commitTxHash, "hex"),
   );
   for (const event of prepared.deposits) {
     stmts.insertDeposit.run(
@@ -384,7 +404,7 @@ export const writeBlockMetadataAndEvents = (
       event.outputCbor,
     );
   }
-  for (const event of prepared.withdrawals) {
+  for (const [index, event] of prepared.withdrawals.entries()) {
     stmts.insertWithdrawal.run(
       event.eventId,
       headerHashBuf,
@@ -392,6 +412,18 @@ export const writeBlockMetadataAndEvents = (
       endTimeMs,
       seq,
       event.owner,
+      withdrawnAddresses[index]!,
+    );
+  }
+  for (const forced of prepared.forcedTxs) {
+    stmts.insertForcedTx.run(
+      forced.orderId,
+      headerHashBuf,
+      forced.inclusionCbor,
+      endTimeMs,
+      seq,
+      forced.txId,
+      forced.applied ? 1 : 0,
     );
   }
   for (const [position, { blob, blobId }] of prepared.blobs.entries()) {
@@ -410,9 +442,11 @@ export const writeBlockMetadataAndEvents = (
     const eventCutoffMs = endTimeMs - retention.eventRetentionMs;
     if (eventCutoffMs > 0) {
       // Never below finality, however long that takes.
-      const txFloor = stmts.selectLastFinalSeqBefore.get(eventCutoffMs)?.seq;
-      if (txFloor !== undefined) {
+      const lastFinal = stmts.selectLastFinalBefore.get(eventCutoffMs);
+      if (lastFinal !== undefined) {
+        const txFloor = lastFinal.seq!;
         stmts.pruneTxsBelowSeq.run(txFloor);
+        stmts.pruneForcedTxs.run(lastFinal.end_time_ms!, txFloor);
         stmts.pruneTxBodiesBelowSeq.run(txFloor);
         stmts.setMeta.run("tx_pruned_seq", String(txFloor));
       }

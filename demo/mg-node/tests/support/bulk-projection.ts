@@ -74,7 +74,12 @@ export const bulkProjectionBlock = async (
     depositIds: [],
     withdrawalIds: [],
     forcedTxIds: [],
-    view: { deposits: [], withdrawals: [] },
+    view: {
+      deposits: [],
+      withdrawals: [],
+      forced_transactions: [],
+      forced_transaction_preimages: [],
+    },
     payloadEnvelopeCbor,
   };
 };

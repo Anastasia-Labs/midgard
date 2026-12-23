@@ -19,7 +19,7 @@ export type ProjectionWriteStmts = Readonly<{
   deleteTxsBySeq: StatementSync;
   selectTxBodiesBySeq: StatementSync;
   deleteTxBodiesBySeq: StatementSync;
-  selectLastFinalSeqBefore: StatementSync;
+  selectLastFinalBefore: StatementSync;
   pruneTxsBelowSeq: StatementSync;
   pruneTxBodiesBelowSeq: StatementSync;
   insertDeposit: StatementSync;
@@ -28,6 +28,10 @@ export type ProjectionWriteStmts = Readonly<{
   insertWithdrawal: StatementSync;
   deleteWithdrawalsByHeader: StatementSync;
   pruneWithdrawalsBeforeEndTime: StatementSync;
+  selectLiveAddress: StatementSync;
+  insertForcedTx: StatementSync;
+  deleteForcedTxsByHeader: StatementSync;
+  pruneForcedTxs: StatementSync;
   /** Present on an archive node only. */
   addressHistory?: Readonly<{ insert: StatementSync; delete: StatementSync }>;
   insertRetainedBlob: StatementSync;
@@ -62,8 +66,8 @@ export const prepareWriteStmts = (
       forced_transactions_root,
       start_time_ms, end_time_ms, block_time_ms,
       l2_transaction_count, deposit_count, withdrawal_count, forced_transaction_count,
-      total_event_count, head_level, head_rank, seq
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      total_event_count, head_level, head_rank, seq, cardano_tx_hash
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   ),
   deleteBlock: db.prepare("DELETE FROM landed_blocks WHERE header_hash = ?"),
   updateBlockHead: db.prepare(
@@ -83,8 +87,8 @@ export const prepareWriteStmts = (
     "SELECT tx_id, tx_cbor FROM tx_bodies WHERE seq = ?",
   ),
   deleteTxBodiesBySeq: db.prepare("DELETE FROM tx_bodies WHERE seq = ?"),
-  selectLastFinalSeqBefore: db.prepare(
-    `SELECT seq FROM landed_blocks WHERE end_time_ms < ? AND head_rank = ${HEAD_LEVEL_RANK.final}
+  selectLastFinalBefore: db.prepare(
+    `SELECT seq, end_time_ms FROM landed_blocks WHERE end_time_ms < ? AND head_rank = ${HEAD_LEVEL_RANK.final}
       ORDER BY end_time_ms DESC, seq DESC LIMIT 1`,
   ),
   pruneTxsBelowSeq: db.prepare("DELETE FROM tx_inclusions WHERE seq <= ?"),
@@ -99,13 +103,27 @@ export const prepareWriteStmts = (
     "DELETE FROM block_deposits WHERE end_time_ms < ?",
   ),
   insertWithdrawal: db.prepare(
-    "INSERT OR REPLACE INTO block_withdrawals (event_id, header_hash, withdrawal_info_cbor, end_time_ms, seq, owner) VALUES (?, ?, ?, ?, ?, ?)",
+    "INSERT OR REPLACE INTO block_withdrawals (event_id, header_hash, withdrawal_info_cbor, end_time_ms, seq, owner, owner_address) VALUES (?, ?, ?, ?, ?, ?, ?)",
   ),
   deleteWithdrawalsByHeader: db.prepare(
     "DELETE FROM block_withdrawals WHERE header_hash = ?",
   ),
   pruneWithdrawalsBeforeEndTime: db.prepare(
     "DELETE FROM block_withdrawals WHERE end_time_ms < ?",
+  ),
+  selectLiveAddress: db.prepare(
+    "SELECT address FROM live_utxos WHERE outref = ? AND spent_seq IS NULL",
+  ),
+  insertForcedTx: db.prepare(
+    "INSERT OR REPLACE INTO block_forced_transactions (event_id, header_hash, inclusion_cbor, end_time_ms, seq, tx_id, applied) VALUES (?, ?, ?, ?, ?, ?, ?)",
+  ),
+  deleteForcedTxsByHeader: db.prepare(
+    "DELETE FROM block_forced_transactions WHERE header_hash = ?",
+  ),
+  // The time names the rows in the index; the seq spares a later block that
+  // shares it.
+  pruneForcedTxs: db.prepare(
+    "DELETE FROM block_forced_transactions WHERE end_time_ms <= ? AND seq <= ?",
   ),
   ...(options.archive
     ? {

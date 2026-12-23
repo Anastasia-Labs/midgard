@@ -46,6 +46,7 @@ import {
   parseHeadParam,
   PublicReadDataLimitError,
 } from "./params.js";
+import { ROUTE_METHODS } from "./route-methods.js";
 import { handleReadRoute } from "./routes-read.js";
 import {
   handleBatchSubmitRoute,
@@ -56,28 +57,6 @@ export const PUBLIC_CORS_HEADERS: Readonly<Record<string, string>> = {
   "access-control-allow-origin": "*",
   "access-control-expose-headers":
     "Retry-After, X-Midgard-Soft-Head, X-Midgard-Landed-Head",
-};
-
-const ROUTE_METHODS: Readonly<Record<string, readonly string[]>> = {
-  "/healthz": ["GET"],
-  "/readyz": ["GET"],
-  "/sync-status": ["GET"],
-  "/protocol-info": ["GET"],
-  "/utxos": ["GET", "POST"],
-  "/utxo": ["GET"],
-  "/blocks": ["GET"],
-  "/block": ["GET"],
-  "/tx": ["GET"],
-  "/tx-status": ["GET", "POST"],
-  "/deposit-status": ["GET"],
-  "/withdrawal-status": ["GET"],
-  "/deposits": ["GET"],
-  "/withdrawals": ["GET"],
-  "/bridged-policies": ["GET"],
-  "/txs": ["GET"],
-  "/tx/evaluate": ["POST"],
-  "/submit": ["POST"],
-  "/submit/batch": ["POST"],
 };
 
 const MAX_JSON_BODY_BYTES = 128 * 1024;

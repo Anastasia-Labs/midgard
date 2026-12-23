@@ -229,3 +229,14 @@ export const decodeWithdrawalValidityFields = (
     return { validity: null, validityCbor: null };
   }
 };
+
+/** The ledger key of the output a withdrawal names; null when its info cannot be read. */
+export const withdrawnOutRef = (
+  withdrawalInfoCborHex: string,
+): Buffer | null => {
+  try {
+    return SDK.withdrawalOrderOfEventInfo(withdrawalInfoCborHex).ledgerOutRef;
+  } catch {
+    return null;
+  }
+};

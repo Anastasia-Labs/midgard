@@ -52,7 +52,8 @@ Reads, explorer queries and evaluation are served by mg-node
 (`demo/mg-node`, default port 3002, compose profile `mg-node`), at `/healthz`,
 `/readyz`, `/protocol-info`, `/utxos` (`GET` and `POST`), `/utxo`, `/blocks`,
 `/block`, `/tx`, `/tx-status` (`GET` and `POST`), `/txs`, `/deposits`,
-`/deposit-status`, `/withdrawals`, `/withdrawal-status`, `/bridged-policies`,
+`/deposit-status`, `/withdrawals`, `/withdrawal-status`,
+`/forced-transactions`, `/bridged-policies`,
 `/sync-status`, `/tx/evaluate` and `/submit`; its `/submit` forwards to the
 sequencer.
 
@@ -70,11 +71,14 @@ node first catches up. `/sync-status` answers the body of `/readyz`, always with
 `/tx-status` answers `rejected`, with `reasonCode` and `reasonDetail`, for a
 transaction the operator refused, until it is accepted or committed after all.
 mg-node learns refusals from the soft feed and keeps them in memory, so one
-that was not connected at the time answers `not_found`. A `not_found` answer
-carries `recordsFrom`, the time this node's records start: an older transaction
-is unknown, not missing. Records last at least twice the block maturity. `/tx`
-answers `410` once a final transaction's bytes are dropped. With `--archive`
-the node drops neither, and also keeps the address history `/txs` reads.
+that was not connected at the time answers `not_found`. A forced transaction
+that blocks have only judged invalid is `rejected` too, with the `headerHash`
+and `headLevel` of the last block that did. A `not_found` answer, and such a
+rejection, carries `recordsFrom`, the time this node's records start: an older
+transaction is unknown, not missing. Records last at least twice the block
+maturity. `/tx` answers `410` once a final transaction's bytes are dropped. With
+`--archive` the node drops neither, and also keeps the address history `/txs`
+reads.
 
 ### Explorer reads
 
@@ -82,17 +86,26 @@ These lists run newest first. `limit` is 1 to 100, and `cursor` is the
 `nextCursor` of the page before; a `nextCursor` of `null` ends the list. A page
 costs the same wherever it lies in the list.
 
-| Method | Route                   | Answer                                                                                                                                                                                                                                               |
-| ------ | ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `GET`  | `/blocks`               | `blocks`: each block's `headerHash`, `blockTime`, head level and its transaction, deposit, withdrawal and forced-transaction counts.                                                                                                                 |
-| `GET`  | `/block?header_hash=`   | One block's entry from `/blocks`, with a page of its transaction ids in `hashes`. `404` for a block that is not on the landed chain.                                                                                                                 |
-| `GET`  | `/tx?tx_hash=`          | One transaction's bytes, with its `headerHash`, `blockTime` and head level.                                                                                                                                                                          |
-| `GET`  | `/txs`                  | `txs`: the latest transactions with their bytes, `headerHash`, `blockTime` and `headLevel`. Those no block holds yet come first, with a `null` block. Needs `--archive`; `501` otherwise.                                                            |
-| `GET`  | `/txs?address=`         | The same for the transactions that spend from or pay one address, once a block holds them.                                                                                                                                                           |
-| `GET`  | `/deposits?address=`    | `deposits` paying one L2 address: `status`, `assets`, `inclusionTime` (when a block may take it), `cardanoTxHash`, and the block that credited it. Those no block holds yet come first.                                                              |
-| `GET`  | `/withdrawals?address=` | `withdrawals` signed by one L2 address's key, with the same fields, the L2 output they take (`l2OutRef`), the L1 address they pay and, once a block has decided, its `validity`. An order that only names the key, without its signature, is absent. |
+| Method | Route                  | Answer                                                                                                                                                                                                                                                                              |
+| ------ | ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET`  | `/blocks`              | `blocks`: each block's `headerHash`, `parentHash`, `cardanoTxHash` (the Cardano transaction that committed it), times, head level, `utxosRoot`, `depositsRoot`, `withdrawalsRoot`, `forcedTransactionsRoot` and its transaction, deposit, withdrawal and forced-transaction counts. |
+| `GET`  | `/block?header_hash=`  | One block's entry from `/blocks`, with a page of its transaction ids in `hashes`. `hashes` and `l2TransactionCount` both leave out forced transactions. `404` for a block that is not on the landed chain.                                                                          |
+| `GET`  | `/tx?tx_hash=`         | One transaction's bytes, with its `headerHash`, `blockTime` and head level.                                                                                                                                                                                                         |
+| `GET`  | `/txs`                 | `txs`: the latest transactions with their bytes, `headerHash`, `blockTime` and `headLevel`. Those no block holds yet come first, with a `null` block. `forced` is `true` for one a block applied from an L1 order. Needs `--archive`; `501` otherwise.                              |
+| `GET`  | `/txs?address=`        | The same for the transactions that spend from or pay one address, once a block holds them.                                                                                                                                                                                          |
+| `GET`  | `/txs?header_hash=`    | The same for the transactions of one block, applied forced ones included. Not together with `address`.                                                                                                                                                                              |
+| `GET`  | `/deposits`            | `deposits`: `status`, `owner` (the L2 address paid), `assets`, `inclusionTime` (when a block may take it), `cardanoTxHash`, and the block that credited it. Those no block holds yet come first.                                                                                    |
+| `GET`  | `/withdrawals`         | `withdrawals`, with the same fields, the L2 output they take (`l2OutRef`), the L1 address they pay and, once a block has decided, its `validity`. `owner` is the address that held the output, `null` when the ledger holds no such output.                                         |
+| `GET`  | `/forced-transactions` | `forcedTransactions`: the L1 orders to include a transaction that blocks have judged. Each has its `orderId`, `txId`, `verdict` (`applied` or `rejected`), `reason` and `reasonDetail` when rejected, `cardanoTxHash` (the transaction that posted the order) and its block.        |
 
-`assets` is `null` for a deposit that cannot be credited. `status` is
+`/deposits` and `/withdrawals` take `address`, for the deposits paying one L2
+address or the withdrawals its key signed; an order that only names the key,
+without its signature, is absent. All three take `header_hash`, for the events
+of one block.
+
+In these three, `cardanoTxHash` is `null` once the node no longer follows the
+event on L1. `assets` and `owner` are `null` for a deposit that cannot be
+credited. `status` is
 `awaiting` before a block, `projected` once one holds the move, then
 `consumed` for a deposit, and `settled` or `refunded` for a withdrawal. A node
 that joined from a snapshot lists what it has followed since. A move that gets

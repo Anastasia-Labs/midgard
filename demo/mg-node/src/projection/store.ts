@@ -225,7 +225,7 @@ export class MgNodeProjectionStore {
         rows += 1;
       }
       this.db.exec(
-        "DROP TABLE live_utxos; DELETE FROM block_undo; DELETE FROM landed_blocks; DELETE FROM tx_inclusions; DELETE FROM tx_bodies; DELETE FROM projection_meta WHERE key = 'tx_pruned_seq'; DELETE FROM block_deposits; DELETE FROM block_withdrawals; DELETE FROM retained_da_blobs;",
+        "DROP TABLE live_utxos; DELETE FROM block_undo; DELETE FROM landed_blocks; DELETE FROM tx_inclusions; DELETE FROM tx_bodies; DELETE FROM projection_meta WHERE key = 'tx_pruned_seq'; DELETE FROM block_deposits; DELETE FROM block_withdrawals; DELETE FROM block_forced_transactions; DELETE FROM retained_da_blobs;",
       );
       if (this.archive) this.db.exec("DELETE FROM address_history;");
       this.db.exec(`ALTER TABLE snapshot_utxos RENAME TO live_utxos;
@@ -265,6 +265,14 @@ export class MgNodeProjectionStore {
       seq,
     };
     this.inTransaction(() => {
+      // A withdrawal takes from the parent's ledger, before this block spends.
+      const withdrawnAddresses = prepared.withdrawals.map(({ outRef }) =>
+        outRef === null
+          ? null
+          : ((this.stmts.selectLiveAddress.get(outRef)?.address as
+              | string
+              | undefined) ?? null),
+      );
       const spentAddresses =
         moves === undefined ? undefined : new Map<string, string>();
       bulkMarkSpent(this.bulkStmts, spentOutRefs, seq, spentAddresses);
@@ -288,11 +296,18 @@ export class MgNodeProjectionStore {
           seq,
         );
 
-      writeBlockMetadataAndEvents(this.stmts, block, prepared, seq, {
-        archive: this.archive,
-        retainedDaPayloadBlocks: this.retainedDaPayloadBlocks,
-        eventRetentionMs: this.eventRetentionMs,
-      });
+      writeBlockMetadataAndEvents(
+        this.stmts,
+        block,
+        prepared,
+        seq,
+        withdrawnAddresses,
+        {
+          archive: this.archive,
+          retainedDaPayloadBlocks: this.retainedDaPayloadBlocks,
+          eventRetentionMs: this.eventRetentionMs,
+        },
+      );
 
       if (seq === 1 && this.queries.anchor() === undefined) {
         newAnchor = {
@@ -362,6 +377,7 @@ export class MgNodeProjectionStore {
         this.stmts.deleteBlock.run(headerHashBuf);
         this.stmts.deleteDepositsByHeader.run(headerHashBuf);
         this.stmts.deleteWithdrawalsByHeader.run(headerHashBuf);
+        this.stmts.deleteForcedTxsByHeader.run(headerHashBuf);
         this.stmts.deleteRetainedBlobsByHeader.run(headerHashBuf);
       }
       const targetRow = this.stmts.selectBlockSeq.get(
@@ -471,9 +487,8 @@ export class MgNodeProjectionStore {
     this.queries.queryMergedEventBlockProof(headerHashHex);
   queryTxs = (input: Parameters<MgNodeProjectionQueries["queryTxs"]>[0]) =>
     this.queries.queryTxs(input);
-  queryEventsOf = (
-    ...page: Parameters<MgNodeProjectionQueries["queryEventsOf"]>
-  ) => this.queries.queryEventsOf(...page);
+  queryEvents = (...page: Parameters<MgNodeProjectionQueries["queryEvents"]>) =>
+    this.queries.queryEvents(...page);
   queryRetainedManifest = (headerHash: Buffer) =>
     this.queries.queryRetainedManifest(headerHash);
   queryRetainedBlob = (blobId: Buffer) =>

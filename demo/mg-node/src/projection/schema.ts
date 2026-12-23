@@ -1,6 +1,6 @@
 import type { ReplicaHeadLevel } from "@al-ft/midgard-replica";
 
-export const PROJECTION_SCHEMA_VERSION = "6";
+export const PROJECTION_SCHEMA_VERSION = "7";
 
 export const HEAD_LEVEL_RANK: Readonly<Record<ReplicaHeadLevel, number>> = {
   landed: 0,
@@ -125,7 +125,8 @@ CREATE TABLE IF NOT EXISTS landed_blocks (
   total_event_count INTEGER NOT NULL,
   head_level TEXT NOT NULL,
   head_rank INTEGER NOT NULL,
-  seq INTEGER NOT NULL
+  seq INTEGER NOT NULL,
+  cardano_tx_hash BLOB
 );
 CREATE INDEX IF NOT EXISTS idx_landed_blocks_end_time_seq
   ON landed_blocks (end_time_ms DESC, seq DESC);
@@ -159,9 +160,9 @@ CREATE TABLE IF NOT EXISTS block_deposits (
   output_cbor BLOB
 );
 CREATE INDEX IF NOT EXISTS idx_block_deposits_header
-  ON block_deposits (header_hash);
+  ON block_deposits (header_hash, end_time_ms, event_id);
 CREATE INDEX IF NOT EXISTS idx_block_deposits_end_time
-  ON block_deposits (end_time_ms);
+  ON block_deposits (end_time_ms, event_id);
 CREATE INDEX IF NOT EXISTS idx_block_deposits_owner
   ON block_deposits (owner, end_time_ms, event_id) WHERE owner IS NOT NULL;
 
@@ -171,14 +172,33 @@ CREATE TABLE IF NOT EXISTS block_withdrawals (
   withdrawal_info_cbor BLOB NOT NULL,
   end_time_ms INTEGER NOT NULL,
   seq INTEGER NOT NULL,
-  owner BLOB
+  owner BLOB,
+  owner_address TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_block_withdrawals_header
-  ON block_withdrawals (header_hash);
+  ON block_withdrawals (header_hash, end_time_ms, event_id);
 CREATE INDEX IF NOT EXISTS idx_block_withdrawals_end_time
-  ON block_withdrawals (end_time_ms);
+  ON block_withdrawals (end_time_ms, event_id);
 CREATE INDEX IF NOT EXISTS idx_block_withdrawals_owner
   ON block_withdrawals (owner, end_time_ms, event_id) WHERE owner IS NOT NULL;
+
+-- One row for each forced order a block judged. An applied one also has its
+-- inclusion and body with the block's other transactions.
+CREATE TABLE IF NOT EXISTS block_forced_transactions (
+  event_id BLOB PRIMARY KEY,
+  header_hash BLOB NOT NULL,
+  inclusion_cbor BLOB NOT NULL,
+  end_time_ms INTEGER NOT NULL,
+  seq INTEGER NOT NULL,
+  tx_id BLOB NOT NULL,
+  applied INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_block_forced_transactions_header
+  ON block_forced_transactions (header_hash, end_time_ms, event_id);
+CREATE INDEX IF NOT EXISTS idx_block_forced_transactions_end_time
+  ON block_forced_transactions (end_time_ms, event_id);
+CREATE INDEX IF NOT EXISTS idx_block_forced_transactions_tx
+  ON block_forced_transactions (tx_id, seq);
 `;
 
 // Newest first within an address, and every row of a block can be found from

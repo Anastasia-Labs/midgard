@@ -18,16 +18,20 @@ export type ProjectionReadStmts = Readonly<{
   selectDepositByEventId: StatementSync;
   selectWithdrawalByEventId: StatementSync;
   selectWithdrawalsByHeader: StatementSync;
-  selectDepositsByOwner: StatementSync;
-  selectWithdrawalsByOwner: StatementSync;
+  selectForcedRejection: StatementSync;
   selectLatestTxs: StatementSync;
+  selectBlockTxs: StatementSync;
   /** Present on an archive node only. */
   selectAddressTxs?: StatementSync;
   selectRetainedManifest: StatementSync;
   selectRetainedBlob: StatementSync;
 }>;
 
-const BLOCK_PLACE = "b.header_hash, b.block_time_ms, b.head_level";
+export const BLOCK_PLACE = "b.header_hash, b.block_time_ms, b.head_level";
+
+const isForced = (tx: string): string =>
+  `EXISTS (SELECT 1 FROM block_forced_transactions f
+    WHERE f.tx_id = ${tx}.tx_id AND f.seq = ${tx}.seq AND f.applied)`;
 
 // A list names its driving table first and forbids SQLite to reorder the join,
 // so each page is one range of that table's key.
@@ -83,7 +87,7 @@ export const prepareReadStmts = (
   ),
   selectBlockTxHashes: db.prepare(
     `SELECT t.tx_id FROM landed_blocks b CROSS JOIN tx_inclusions t ON t.seq = b.seq
-      WHERE b.header_hash = ? AND t.tx_id > ? ORDER BY t.tx_id ASC LIMIT ?`,
+      WHERE b.header_hash = ? AND t.tx_id > ? AND NOT ${isForced("t")} ORDER BY t.tx_id ASC LIMIT ?`,
   ),
   selectTxByHash: db.prepare(
     `SELECT b.header_hash, b.block_time_ms, x.tx_cbor, b.head_level
@@ -115,20 +119,20 @@ export const prepareReadStmts = (
     `SELECT event_id, withdrawal_info_cbor
       FROM block_withdrawals WHERE header_hash = ? ORDER BY event_id ASC`,
   ),
-  selectDepositsByOwner: db.prepare(
-    `SELECT e.event_id, e.end_time_ms, e.output_cbor AS content, ${BLOCK_PLACE}
-      FROM block_deposits e CROSS JOIN landed_blocks b ON b.seq = e.seq
-      WHERE e.owner = ? AND (e.end_time_ms, e.event_id) < (?, ?)
-      ORDER BY e.end_time_ms DESC, e.event_id DESC LIMIT ?`,
+  selectForcedRejection: db.prepare(
+    `SELECT f.inclusion_cbor, ${BLOCK_PLACE}
+      FROM block_forced_transactions f CROSS JOIN landed_blocks b ON b.seq = f.seq
+      WHERE f.tx_id = ? AND b.head_rank >= ?
+      ORDER BY f.seq DESC LIMIT 1`,
   ),
-  selectWithdrawalsByOwner: db.prepare(
-    `SELECT e.event_id, e.end_time_ms, e.withdrawal_info_cbor AS content, ${BLOCK_PLACE}
-      FROM block_withdrawals e CROSS JOIN landed_blocks b ON b.seq = e.seq
-      WHERE e.owner = ? AND (e.end_time_ms, e.event_id) < (?, ?)
-      ORDER BY e.end_time_ms DESC, e.event_id DESC LIMIT ?`,
+  selectBlockTxs: db.prepare(
+    `SELECT x.seq, x.tx_id, x.tx_cbor, ${isForced("x")} AS forced, ${BLOCK_PLACE}
+      FROM landed_blocks b CROSS JOIN tx_bodies x ON x.seq = b.seq
+      WHERE b.header_hash = ? AND x.tx_id < ?
+      ORDER BY x.tx_id DESC LIMIT ?`,
   ),
   selectLatestTxs: db.prepare(
-    `SELECT x.seq, x.tx_id, x.tx_cbor, ${BLOCK_PLACE}
+    `SELECT x.seq, x.tx_id, x.tx_cbor, ${isForced("x")} AS forced, ${BLOCK_PLACE}
       FROM tx_bodies x CROSS JOIN landed_blocks b ON b.seq = x.seq
       WHERE (x.seq, x.tx_id) < (?, ?)
       ORDER BY x.seq DESC, x.tx_id DESC LIMIT ?`,
@@ -136,7 +140,7 @@ export const prepareReadStmts = (
   ...(options.archive
     ? {
         selectAddressTxs: db.prepare(
-          `SELECT h.seq, h.tx_id, x.tx_cbor, ${BLOCK_PLACE}
+          `SELECT h.seq, h.tx_id, x.tx_cbor, ${isForced("h")} AS forced, ${BLOCK_PLACE}
             FROM address_history h
             CROSS JOIN tx_bodies x ON x.seq = h.seq AND x.tx_id = h.tx_id
             CROSS JOIN landed_blocks b ON b.seq = h.seq

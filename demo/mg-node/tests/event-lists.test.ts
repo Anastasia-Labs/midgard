@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { ledgerEd25519SignatureReady } from "@al-ft/midgard-core";
+import { midgardAddressFromText } from "@al-ft/midgard-core/codec";
 import { EMPTY_LEDGER_ROOT } from "@al-ft/midgard-fault-proofs/ledger-store";
 import { openSqliteFactStore } from "@al-ft/midgard-l1-follower";
 import {
@@ -21,6 +22,8 @@ import { afterEach, beforeEach, expect, it } from "vitest";
 import { createFollowerL1EventsReader } from "../src/projection/l1-events.js";
 import { type MgNodeRuntime, startMgNodeRuntime } from "../src/runtime.js";
 import {
+  BOB_ADDR,
+  BOB_ADDR_BYTES,
   HUB_ORACLE_POLICY_ID,
   makeOutRef,
   MutableTestChainSource,
@@ -74,11 +77,10 @@ const admit = (
 
 const list = async (
   kind: EventKind,
-  address: string,
-  query = "",
+  query: string,
 ): Promise<{ moves: Move[]; nextCursor: string | null }> => {
   const response = await fetch(
-    `http://127.0.0.1:${runtime.httpAddress!.port}/${kind}s?address=${address}${query}`,
+    `http://127.0.0.1:${runtime.httpAddress!.port}/${kind}s?${query}`,
   );
   expect(response.status).toBe(200);
   const body = (await response.json()) as Record<string, unknown>;
@@ -113,6 +115,7 @@ beforeEach(async () => {
     l1Events: createFollowerL1EventsReader({
       store: events,
       network: "Preprod",
+      forcedOrderPolicyId: "f0".repeat(28),
       projection: { queryWithdrawalProjection: () => undefined },
     }),
     protocolInfo: {
@@ -170,7 +173,7 @@ it("lists an address's deposits from L1 to the block that credits them", async (
     1_000_000n,
   );
 
-  expect(statuses(await list("deposit", PAID))).toEqual([
+  expect(statuses(await list("deposit", `address=${PAID}`))).toEqual([
     [eventIdOf(waiting), "awaiting"],
     [eventIdOf(unreadable), "awaiting"],
     [eventIdOf(credited), "awaiting"],
@@ -187,6 +190,7 @@ it("lists an address's deposits from L1 to the block that credits them", async (
         outputIndex: 0,
         outRef: makeOutRef(credited),
         infoCbor: info,
+        addressBytes: BOB_ADDR_BYTES,
       },
     ],
   });
@@ -204,8 +208,7 @@ it("lists an address's deposits from L1 to the block that credits them", async (
   do {
     const page = await list(
       "deposit",
-      PAID,
-      `&limit=1${cursor === null ? "" : `&cursor=${cursor}`}`,
+      `address=${PAID}&limit=1${cursor === null ? "" : `&cursor=${cursor}`}`,
     );
     expect(page.moves).toHaveLength(1);
     pages.push(...page.moves);
@@ -219,9 +222,10 @@ it("lists an address's deposits from L1 to the block that credits them", async (
       cardanoTxHash: waiting,
       headerHash: null,
       headLevel: null,
+      owner: PAID,
       assets: { lovelace: "7000000" },
     },
-    { eventId: eventIdOf(unreadable), assets: null },
+    { eventId: eventIdOf(unreadable), owner: null, assets: null },
     {
       eventId: eventIdOf(credited),
       status: "projected",
@@ -229,12 +233,52 @@ it("lists an address's deposits from L1 to the block that credits them", async (
       headerHash: block.headerHash,
       blockTime: new Date(10_000).toISOString(),
       headLevel: "safe",
+      // Of the output on L2, whatever the L1 datum said.
+      owner: BOB_ADDR,
     },
   ]);
+
+  expect(statuses(await list("deposit", ""))).toEqual([
+    [eventIdOf(someoneElses), "awaiting"],
+    [eventIdOf(waiting), "awaiting"],
+    [eventIdOf(unreadable), "awaiting"],
+    [eventIdOf(credited), "projected"],
+  ]);
+  const inBlock = `header_hash=${block.headerHash}`;
+  expect(statuses(await list("deposit", inBlock))).toEqual([
+    [eventIdOf(credited), "projected"],
+  ]);
+  const inBlockOf = (address: string) =>
+    list("deposit", `${inBlock}&address=${address}`);
+  expect((await inBlockOf(PAID)).moves).toHaveLength(1);
+  expect((await inBlockOf(BOB_ADDR)).moves).toEqual([]);
 });
 
 it("lists the withdrawals an address signed until they are paid, and none it did not", async () => {
   const own = signedWithdrawal({ txId: "a1".repeat(32) });
+  const funding = await buildEventBlock({
+    prevHeaderHash: SDK.GENESIS_HEADER_HASH,
+    preLedger: new Map(),
+    endTime: 5_000n,
+    actions: [
+      {
+        kind: "deposit",
+        txHashHex: "a1".repeat(32),
+        outputIndex: 0,
+        outRef: own.order.ledgerOutRef,
+        infoCbor: "00",
+        addressBytes: midgardAddressFromText(own.holderAddress),
+      },
+    ],
+  });
+  chain.addBlock(funding);
+  chain.setCanonical({
+    tipHeight: 90,
+    tipSlot: 900,
+    confirmed: GENESIS,
+    queue: [queuedFrom(funding, "safe", 800, 80)],
+  });
+  expect((await runtime.sync()).status).toBe("synced");
   const orderTx = "c1".repeat(32);
   await admit("withdrawal", orderTx, 9_000, own.order.eventInfoCbor);
   // The same order with its signature zeroed still names the address.
@@ -249,7 +293,7 @@ it("lists the withdrawals an address signed until they are paid, and none it did
   await admit("withdrawal", "c2".repeat(32), 9_500, unsigned);
 
   const move = async () => {
-    const { moves } = await list("withdrawal", own.holderAddress);
+    const { moves } = await list("withdrawal", `address=${own.holderAddress}`);
     expect(moves).toHaveLength(1);
     return moves[0]!;
   };
@@ -259,13 +303,14 @@ it("lists the withdrawals an address signed until they are paid, and none it did
     validity: null,
     headerHash: null,
     assets: { lovelace: "7000000" },
+    owner: own.holderAddress,
     l2OutRef: `${"a1".repeat(32)}#0`,
     l1Address: own.holderAddress,
   });
 
   const block = await buildEventBlock({
-    prevHeaderHash: SDK.GENESIS_HEADER_HASH,
-    preLedger: new Map(),
+    prevHeaderHash: funding.headerHash,
+    preLedger: funding.postLedger,
     endTime: 10_000n,
     actions: [
       {
@@ -273,12 +318,19 @@ it("lists the withdrawals an address signed until they are paid, and none it did
         txHashHex: orderTx,
         outputIndex: 0,
         infoCbor: own.order.eventInfoCbor,
+        spendOutRef: own.order.ledgerOutRef,
       },
       {
         kind: "withdrawal",
         txHashHex: "c2".repeat(32),
         outputIndex: 0,
         infoCbor: unsigned,
+      },
+      {
+        kind: "withdrawal",
+        txHashHex: "c3".repeat(32),
+        outputIndex: 0,
+        infoCbor: "00",
       },
     ],
   });
@@ -287,13 +339,28 @@ it("lists the withdrawals an address signed until they are paid, and none it did
     tipHeight: 100,
     tipSlot: 1_000,
     confirmed: GENESIS,
-    queue: [queuedFrom(block, "safe", 900, 90)],
+    queue: [
+      queuedFrom(funding, "safe", 800, 80),
+      queuedFrom(block, "safe", 900, 90),
+    ],
   });
   expect((await runtime.sync()).status).toBe("synced");
   expect(await move()).toMatchObject({
     status: "projected",
     validity: "WithdrawalIsValid",
+    owner: own.holderAddress,
     headerHash: block.headerHash,
+  });
+  // An order nobody can read is listed, with nothing to say about it.
+  const [unreadable] = (
+    await list("withdrawal", `header_hash=${block.headerHash}`)
+  ).moves;
+  expect(unreadable).toMatchObject({
+    eventId: eventIdOf("c3".repeat(32)),
+    owner: null,
+    assets: null,
+    l2OutRef: null,
+    l1Address: null,
   });
 
   // Merged and paid; the follower drops what L1 finished long ago.

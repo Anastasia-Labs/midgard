@@ -1,12 +1,12 @@
 import type { DatabaseSync } from "node:sqlite";
 
 import type { EventBlockProofJson } from "@al-ft/midgard-core/mmr";
-import type { EventKind } from "@al-ft/midgard-l1-follower/events";
 import type {
   ReplicaHeadLevel,
   ReplicaTrackedTip,
 } from "@al-ft/midgard-replica";
 
+import { createEventListReader } from "./event-lists.js";
 import {
   MergedMmrProofCache,
   queryBlockWithdrawalEntryRows,
@@ -24,8 +24,7 @@ import {
 } from "./schema.js";
 import {
   type BlockEventEntryRow,
-  type EventsPage,
-  type IncludedEvent,
+  type ForcedRejection,
   type LandedBlockRow,
   type ListedTx,
   type ProjectedDepositRow,
@@ -38,6 +37,8 @@ import {
   toLandedBlockRow,
 } from "./types.js";
 
+const AFTER_EVERY_TX_ID = Buffer.alloc(33, 0xff);
+
 export const toLiveUtxoRow = (raw: Record<string, unknown>): LiveUtxoRow => ({
   outref: toBuffer(raw.outref),
   address: String(raw.address),
@@ -46,12 +47,14 @@ export const toLiveUtxoRow = (raw: Record<string, unknown>): LiveUtxoRow => ({
 
 export class MgNodeProjectionQueries {
   private readonly stmts: ProjectionReadStmts;
+  readonly queryEvents: ReturnType<typeof createEventListReader>;
   private readonly mergedMmrCache = new MergedMmrProofCache();
   private cachedTip: ProjectionTip | undefined;
   private cachedAnchor: ProjectionTip | undefined;
 
   constructor(db: DatabaseSync, options: Readonly<{ archive: boolean }>) {
     this.stmts = prepareReadStmts(db, options);
+    this.queryEvents = createEventListReader(db);
     this.cachedTip = this.loadTip();
     this.cachedAnchor = this.loadAnchor();
   }
@@ -360,6 +363,23 @@ export class MgNodeProjectionQueries {
     };
   }
 
+  /**
+   * The latest rejection, at `minHeadLevel` or above, of a forced transaction.
+   * Meaningful only for one with no `queryTxStatus`: an application outweighs it.
+   */
+  queryForcedRejection(
+    txId: Buffer,
+    minHeadLevel: ReplicaHeadLevel = "landed",
+  ): ForcedRejection | undefined {
+    const row = this.stmts.selectForcedRejection.get(
+      txId,
+      HEAD_LEVEL_RANK[minHeadLevel],
+    );
+    return row === undefined
+      ? undefined
+      : { ...toBlockPlace(row), inclusionCbor: toBuffer(row.inclusion_cbor) };
+  }
+
   /** Start of the oldest block whose transactions are all still on record. */
   queryTxRecordsFromMs(): number | undefined {
     const row = this.stmts.selectTxRecordsFrom.get();
@@ -389,55 +409,40 @@ export class MgNodeProjectionQueries {
   };
 
   /**
-   * Landed transactions, newest block first: every one, or those of one address.
-   * Complete on an archive node only.
+   * Landed transactions, newest block first: every one, or those of one address
+   * or of one block. Complete on an archive node only.
    */
   queryTxs(
     input: Readonly<{
-      address?: string;
+      of?: Readonly<{ address: string } | { headerHash: Buffer }>;
       before?: TxPosition;
       limit: number;
     }>,
   ): readonly ListedTx[] {
-    const page = [
-      input.before?.seq ?? Number.MAX_SAFE_INTEGER,
-      input.before?.txId ?? Buffer.alloc(0),
-      input.limit + 1,
+    const { of, before } = input;
+    const limit = input.limit + 1;
+    const position = [
+      before?.seq ?? Number.MAX_SAFE_INTEGER,
+      before?.txId ?? Buffer.alloc(0),
     ] as const;
     const rows =
-      input.address === undefined
-        ? this.stmts.selectLatestTxs.all(...page)
-        : (this.stmts.selectAddressTxs?.all(input.address, ...page) ?? []);
+      of === undefined
+        ? this.stmts.selectLatestTxs.all(...position, limit)
+        : "address" in of
+          ? (this.stmts.selectAddressTxs?.all(of.address, ...position, limit) ??
+            [])
+          : this.stmts.selectBlockTxs.all(
+              of.headerHash,
+              before?.txId ?? AFTER_EVERY_TX_ID,
+              limit,
+            );
     return rows.map((row) => ({
       ...toBlockPlace(row),
       seq: Number(row.seq),
       txId: toBuffer(row.tx_id),
       txCbor: toBuffer(row.tx_cbor),
+      forced: row.forced === 1,
     }));
-  }
-
-  /** One owner's deposits or withdrawals that are in blocks, newest block first. */
-  queryEventsOf(
-    kind: EventKind,
-    { owner, before, limit }: EventsPage,
-  ): readonly IncludedEvent[] {
-    const statement =
-      kind === "deposit"
-        ? this.stmts.selectDepositsByOwner
-        : this.stmts.selectWithdrawalsByOwner;
-    return statement
-      .all(
-        owner,
-        before?.timeMs ?? Number.MAX_SAFE_INTEGER,
-        before?.eventId ?? Buffer.alloc(0),
-        limit + 1,
-      )
-      .map((row) => ({
-        block: toBlockPlace(row),
-        timeMs: Number(row.end_time_ms),
-        eventId: toBuffer(row.event_id),
-        content: row.content === null ? null : toBuffer(row.content),
-      }));
   }
 
   queryRetainedManifest(headerHash: Buffer) {

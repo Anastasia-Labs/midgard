@@ -47,6 +47,7 @@ export type LiveProjection = Pick<
   | "queryTxByHash"
   | "queryTxs"
   | "queryTxStatus"
+  | "queryForcedRejection"
   | "queryTxRecordsFromMs"
 >;
 
@@ -86,7 +87,7 @@ export type MgNodeProjectionReadView = Pick<
   | "queryBlockWithdrawalEntries"
   | "queryMergedEventBlockProof"
   | "queryTxs"
-  | "queryEventsOf"
+  | "queryEvents"
   | "queryRetainedManifest"
   | "queryRetainedBlob"
 >;
@@ -166,9 +167,8 @@ export class MgNodeProjectionReader implements MgNodeProjectionReadView {
     this.queries.queryMergedEventBlockProof(headerHashHex);
   queryTxs = (input: Parameters<MgNodeProjectionQueries["queryTxs"]>[0]) =>
     this.queries.queryTxs(input);
-  queryEventsOf = (
-    ...page: Parameters<MgNodeProjectionQueries["queryEventsOf"]>
-  ) => this.queries.queryEventsOf(...page);
+  queryEvents = (...page: Parameters<MgNodeProjectionQueries["queryEvents"]>) =>
+    this.queries.queryEvents(...page);
   queryRetainedManifest = (headerHash: Buffer) =>
     this.queries.queryRetainedManifest(headerHash);
   queryRetainedBlob = (blobId: Buffer) =>
@@ -200,6 +200,7 @@ export const openReadOnlyFollowerEventsReader = (
   input: Readonly<{
     followerPath: string;
     network: Network;
+    forcedOrderPolicyId: string;
     projection: Pick<MgNodeProjectionReader, "queryWithdrawalProjection">;
   }>,
 ): Readonly<{ l1Events: L1EventsReader; close: () => void }> => {
@@ -287,6 +288,7 @@ export const openReadOnlyFollowerEventsReader = (
     l1Events: createFollowerL1EventsReader({
       store: readOnlyStore,
       network: input.network,
+      forcedOrderPolicyId: input.forcedOrderPolicyId,
       projection: input.projection,
     }),
     close: () => {

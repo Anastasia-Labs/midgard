@@ -22,8 +22,9 @@ import { deriveCanonicalOriginalDepositTransitionEffect } from "@al-ft/midgard-v
 import { Data, type Network } from "@lucid-evolution/lucid";
 
 import { decodeWithdrawalValidityFields } from "./event-proofs.js";
+import { readForcedOrderTxHashes } from "./forced-txs.js";
 import type { MgNodeProjectionReader } from "./reader.js";
-import { type EventsPage, type OwnedEvent, toBuffer } from "./types.js";
+import { type EventEntry, type EventsPage, toBuffer } from "./types.js";
 
 /** What L1 says of an event. */
 export type FollowedEvent = Readonly<{
@@ -32,7 +33,7 @@ export type FollowedEvent = Readonly<{
   retiredReason: "absorbed" | "settled" | "refunded" | null;
 }>;
 
-export type PendingEvent = OwnedEvent & FollowedEvent;
+export type PendingEvent = EventEntry & FollowedEvent;
 
 export type FollowerDepositRecord = FollowedEvent &
   Readonly<{
@@ -86,8 +87,8 @@ export type L1EventsReader = Readonly<{
   lookupWithdrawal(
     query: WithdrawalLookupQuery,
   ): Promise<WithdrawalLookupResult>;
-  /** One owner's events due after `afterMs`, latest first. */
-  pendingEventsOf(
+  /** The events due after `afterMs`, latest first. */
+  pendingEvents(
     kind: EventKind,
     page: EventsPage & Readonly<{ afterMs: number }>,
   ): Promise<readonly PendingEvent[]>;
@@ -96,6 +97,10 @@ export type L1EventsReader = Readonly<{
     kind: EventKind,
     eventIds: readonly Buffer[],
   ): Promise<ReadonlyMap<string, FollowedEvent>>;
+  /** The Cardano transaction that posted each forced order, by order id (hex). */
+  forcedOrderTxHashes(
+    orderIds: readonly Buffer[],
+  ): Promise<ReadonlyMap<string, string>>;
   /** Maps derived L2 bridged policy IDs (56-char lowercase hex) back to their L1 policy IDs. */
   bridgedPolicies(
     l2PolicyIds: readonly string[],
@@ -289,11 +294,12 @@ export const createFollowerL1EventsReader = (
   input: Readonly<{
     store: Pick<FactStore, "transaction" | "cursor">;
     network: Network;
+    forcedOrderPolicyId: string;
     /** Holds the verdict of the block that decided an order. */
     projection: Pick<MgNodeProjectionReader, "queryWithdrawalProjection">;
   }>,
 ): L1EventsReader => {
-  const { store, network, projection } = input;
+  const { store, network, forcedOrderPolicyId, projection } = input;
   // An order a block refused takes nothing, though L1 holds it until its refund.
   const isUnrefused = ({ eventId }: FollowedWithdrawal): boolean => {
     const { validity } = decodeWithdrawalValidityFields(
@@ -389,19 +395,19 @@ export const createFollowerL1EventsReader = (
       };
     },
 
-    pendingEventsOf: async (kind, { owner, afterMs, before, limit }) => {
+    pendingEvents: async (kind, { owner, afterMs, before, limit }) => {
       const rows = await store.transaction("read", (tx) =>
         tx.query(
           `SELECT e.event_id, e.inclusion_time, e.payload_cbor, e.original_assets_cbor, e.admission_tx_hash, r.reason
             FROM ${EVENTS_TABLE} e
             LEFT JOIN ${RETIREMENTS_TABLE} r
               ON r.kind = e.kind AND r.event_key = e.event_key
-            WHERE e.kind = ? AND e.owner = ? AND e.inclusion_time > ?
+            WHERE e.kind = ? ${owner === undefined ? "" : "AND e.owner = ?"} AND e.inclusion_time > ?
               AND (e.inclusion_time, e.event_id) < (?, ?)
             ORDER BY e.inclusion_time DESC, e.event_id DESC LIMIT ?`,
           [
             kind,
-            owner,
+            ...(owner === undefined ? [] : [owner]),
             afterMs,
             before?.timeMs ?? Number.MAX_SAFE_INTEGER,
             before?.eventId ?? Buffer.alloc(0),
@@ -440,6 +446,9 @@ export const createFollowerL1EventsReader = (
       );
     },
 
+    forcedOrderTxHashes: (orderIds) =>
+      readForcedOrderTxHashes(store, forcedOrderPolicyId, orderIds),
+
     bridgedPolicies: async (
       l2PolicyIds: readonly string[],
     ): Promise<Readonly<Record<string, string>>> => {
@@ -476,7 +485,8 @@ export const emptyL1EventsReader: L1EventsReader = Object.freeze({
     kind: "not_found",
     message: "Withdrawal not found",
   }),
-  pendingEventsOf: async () => [],
+  pendingEvents: async () => [],
   followedEvents: async () => new Map(),
+  forcedOrderTxHashes: async () => new Map(),
   bridgedPolicies: async (): Promise<Readonly<Record<string, string>>> => ({}),
 });

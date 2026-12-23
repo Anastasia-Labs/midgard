@@ -2,6 +2,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 
 import type { ReplicaHeadLevel } from "@al-ft/midgard-replica";
 
+import { decodeForcedVerdict } from "../projection/forced-txs.js";
 import type { LiveProjection } from "../projection/reader.js";
 import {
   decodeTxCursor,
@@ -24,7 +25,7 @@ import {
   type ResolvedHeadMode,
   resolveHeadMode,
 } from "./params.js";
-import { handleAddressEventsRoute } from "./routes-address-events.js";
+import { handleEventListRoute } from "./routes-event-lists.js";
 import { handleEventStatusRoute } from "./routes-event-status.js";
 import { handleUtxoReadRoute, type ReadRouteContext } from "./routes-utxo.js";
 
@@ -67,20 +68,31 @@ const txStatusEntries = (
         confirmedLedgerFinalized: false,
       };
     }
-    // An inclusion or the soft view overrides a refusal, even when the
+    // An inclusion or the soft view overrides every rejection, even when the
     // requested head shows neither.
-    const refused = softOverlay?.refusals.get(txId);
-    if (
-      refused !== undefined &&
-      found === undefined &&
-      !softOverlay?.hasTx(txId)
-    ) {
-      return {
-        txId: txIdHex,
-        status: "rejected",
-        reasonCode: refused.code,
-        reasonDetail: refused.detail,
-      };
+    if (found === undefined && !softOverlay?.hasTx(txId)) {
+      const judged = base.queryForcedRejection(txId, mode.baseHead);
+      if (judged !== undefined) {
+        const { rejection } = decodeForcedVerdict(judged.inclusionCbor);
+        return {
+          txId: txIdHex,
+          status: "rejected",
+          reasonCode: rejection!.code,
+          reasonDetail: rejection!.detail,
+          headerHash: judged.headerHash.toString("hex"),
+          headLevel: judged.headLevel,
+          recordsFrom,
+        };
+      }
+      const refused = softOverlay?.refusals.get(txId);
+      if (refused !== undefined) {
+        return {
+          txId: txIdHex,
+          status: "rejected",
+          reasonCode: refused.code,
+          reasonDetail: refused.detail,
+        };
+      }
     }
     return { txId: txIdHex, status: "not_found", recordsFrom };
   });
@@ -88,6 +100,12 @@ const txStatusEntries = (
 
 const blockSummary = (row: LandedBlockRow) => ({
   headerHash: row.headerHash.toString("hex"),
+  parentHash: row.parentHash.toString("hex"),
+  cardanoTxHash: row.cardanoTxHash?.toString("hex") ?? null,
+  utxosRoot: row.utxosRoot.toString("hex"),
+  depositsRoot: row.depositsRoot.toString("hex"),
+  withdrawalsRoot: row.withdrawalsRoot.toString("hex"),
+  forcedTransactionsRoot: row.forcedTransactionsRoot.toString("hex"),
   blockStartTime: new Date(row.startTimeMs).toISOString(),
   blockEndTime: new Date(row.endTimeMs).toISOString(),
   blockTime: new Date(row.blockTimeMs).toISOString(),
@@ -102,19 +120,20 @@ const blockSummary = (row: LandedBlockRow) => ({
 type TxListEntry = TxCursor &
   Readonly<{
     txCbor: Buffer;
+    forced: boolean;
     /** Absent while the transaction is accepted but in no block yet. */
     block?: BlockPlace;
   }>;
 
-/** Newest first. Without an address, the transactions no block holds yet lead the list. */
+/** Newest first. Without an address or a block, the transactions no block holds yet lead the list. */
 const listTxs = (
   { projection, softOverlay }: ReadRouteContext,
-  address: string | undefined,
+  of: Parameters<LiveProjection["queryTxs"]>[0]["of"],
   after: TxCursor | undefined,
   limit: number,
 ): readonly TxListEntry[] => {
   const overlay =
-    address === undefined && (after === undefined || after.soft)
+    of === undefined && (after === undefined || after.soft)
       ? softOverlay
       : undefined;
   const parent = overlay?.currentParent;
@@ -124,10 +143,10 @@ const listTxs = (
         ? []
         : overlay
             .latestTxs(after?.seq, limit + 1)
-            .map((tx) => ({ ...tx, soft: true }));
+            .map((tx) => ({ ...tx, soft: true, forced: false }));
     if (soft.length > limit) return soft;
     const landed = base.queryTxs({
-      address,
+      of,
       before: after?.soft ? undefined : after,
       limit: limit - soft.length,
     });
@@ -155,7 +174,7 @@ export const handleReadRoute = async (
   }
   if (
     (await handleEventStatusRoute(method, pathname, params, res, ctx)) ||
-    (await handleAddressEventsRoute(method, pathname, params, res, ctx))
+    (await handleEventListRoute(method, pathname, params, res, ctx))
   ) {
     return true;
   }
@@ -413,11 +432,23 @@ export const handleReadRoute = async (
       });
       return true;
     }
+    const rawAddress = params.get("address");
+    const rawHash = params.get("header_hash");
+    if (rawAddress !== null && rawHash !== null) {
+      sendJson(res, 400, {
+        error: "Ask for the transactions of an address or of a block, not both",
+      });
+      return true;
+    }
+    const headerHash = parseFixedHexParam(rawHash, 28);
+    if (rawHash !== null && headerHash === null) {
+      sendJson(res, 400, { error: "Invalid block hash" });
+      return true;
+    }
     let address: string | undefined;
     let page: ReadPage;
     let after: TxCursor | undefined;
     try {
-      const rawAddress = params.get("address");
       address = rawAddress === null ? undefined : parseAddressParam(rawAddress);
       page = parseReadPage(params, TX_CURSOR_BYTES);
       after =
@@ -427,12 +458,22 @@ export const handleReadRoute = async (
       return true;
     }
     const encoded = encodeReadPage(
-      listTxs(ctx, address, after, page.limit),
+      listTxs(
+        ctx,
+        headerHash !== null
+          ? { headerHash }
+          : address === undefined
+            ? undefined
+            : { address },
+        after,
+        page.limit,
+      ),
       page,
       encodeTxCursor,
-      ({ txId, txCbor, block }) => ({
+      ({ txId, txCbor, forced, block }) => ({
         txId: txId.toString("hex"),
         tx: txCbor.toString("hex"),
+        forced,
         headerHash: block?.headerHash.toString("hex") ?? null,
         blockTime:
           block === undefined

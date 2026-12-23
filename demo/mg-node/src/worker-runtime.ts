@@ -294,6 +294,7 @@ export const startMgNodeWorkerRuntime = async (
     followerEvents = openReadOnlyFollowerEventsReader({
       followerPath: join(dataDir, "follower.sqlite"),
       network: cfg.network,
+      forcedOrderPolicyId: cfg.userEventScripts.forcedOrderPolicyId,
       projection: projectionReader,
     });
     if (softFeedEnabled) {

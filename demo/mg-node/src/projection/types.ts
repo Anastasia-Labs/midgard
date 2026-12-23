@@ -13,6 +13,11 @@ export type LandedBlockRow = Readonly<{
   headerHash: Buffer;
   parentHash: Buffer;
   utxosRoot: Buffer;
+  depositsRoot: Buffer;
+  withdrawalsRoot: Buffer;
+  forcedTransactionsRoot: Buffer;
+  /** The Cardano transaction that committed the block; null when L1 no longer named it. */
+  cardanoTxHash: Buffer | null;
   startTimeMs: number;
   endTimeMs: number;
   blockTimeMs: number;
@@ -33,25 +38,41 @@ export type BlockPlace = Readonly<{
   headLevel: ReplicaHeadLevel;
 }>;
 
-export type ListedTx = BlockPlace & TxPosition & Readonly<{ txCbor: Buffer }>;
+export type ListedTx = BlockPlace &
+  TxPosition &
+  Readonly<{
+    txCbor: Buffer;
+    /** Applied from a forced order on L1. */
+    forced: boolean;
+  }>;
 
 /** The place of an event in a newest-first list. */
 export type EventPosition = Readonly<{ timeMs: number; eventId: Buffer }>;
 
-/** A page of one owner's events; `owner` as `eventOwnerOfAddress` gives it. */
+/** A page of events, of one owner when given; `owner` as `eventOwnerOfAddress` gives it. */
 export type EventsPage = Readonly<{
-  owner: Buffer;
+  owner?: Buffer;
   before?: EventPosition;
   limit: number;
 }>;
 
-export type OwnedEvent = EventPosition &
+export type EventEntry = EventPosition &
   Readonly<{
-    /** The L2 output of a deposit or the info of a withdrawal; null when unreadable. */
+    /**
+     * The L2 output of a deposit, the info of a withdrawal or the inclusion of
+     * a forced transaction; null when unreadable.
+     */
     content: Buffer | null;
   }>;
 
-export type IncludedEvent = OwnedEvent & Readonly<{ block: BlockPlace }>;
+export type IncludedEvent = EventEntry &
+  Readonly<{
+    block: BlockPlace;
+    /** Of a withdrawal: the address that held the output it names. */
+    withdrawnFrom: string | null;
+  }>;
+
+export type ForcedRejection = BlockPlace & Readonly<{ inclusionCbor: Buffer }>;
 
 export type ProjectedTxInclusion = BlockPlace &
   Readonly<{
@@ -101,6 +122,11 @@ export const toLandedBlockRow = (
   headerHash: toBuffer(row.header_hash),
   parentHash: toBuffer(row.parent_hash),
   utxosRoot: toBuffer(row.utxos_root),
+  depositsRoot: toBuffer(row.deposits_root),
+  withdrawalsRoot: toBuffer(row.withdrawals_root),
+  forcedTransactionsRoot: toBuffer(row.forced_transactions_root),
+  cardanoTxHash:
+    row.cardano_tx_hash === null ? null : toBuffer(row.cardano_tx_hash),
   startTimeMs: Number(row.start_time_ms),
   endTimeMs: Number(row.end_time_ms),
   blockTimeMs: Number(row.block_time_ms),

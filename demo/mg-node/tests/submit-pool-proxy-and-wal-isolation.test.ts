@@ -418,6 +418,7 @@ describe("SQLite WAL projection reader under concurrent worker writes", () => {
     const followerEvents = openReadOnlyFollowerEventsReader({
       followerPath,
       network: "Preprod",
+      forcedOrderPolicyId: "f0".repeat(28),
       projection: reader,
     });
     cleanups.push(() => followerEvents.close());
