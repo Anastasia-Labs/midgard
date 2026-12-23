@@ -10,8 +10,11 @@ import { monitoringInputs } from "./public-monitoring.js";
 
 /** The website the ingress serves on its own hostname. */
 export type PublicSite = {
-  /** Its public origin, https://<host>. Users' keys depend on it, so it is chosen once per deployment. */
+  /** Its public origin, https://<host>. */
   origin: string;
+  /** The wallet and the explorer it sends visitors to, on sites of their own. */
+  walletUrl: string;
+  explorerUrl: string;
   /** The digest-pinned `midgard-app` image. */
   image: string;
   /** The faucet's own wallet seed, a private file; null runs no faucet. */
@@ -84,16 +87,19 @@ export const publicInputKeys = (celestia: boolean): readonly string[] =>
 
 function parsePublicSite(value: unknown): PublicSite | null {
   if (value === null) return null;
-  const { origin, image, faucetSeedFile, ...rest } = Object(value) as Record<
-    string,
-    unknown
-  >;
+  const { origin, walletUrl, explorerUrl, image, faucetSeedFile, ...rest } =
+    Object(value) as Record<string, unknown>;
   if (faucetSeedFile === undefined || Object.keys(rest).length > 0)
     throw new Error(
-      "public.site must be null or hold exactly origin, image and faucetSeedFile",
+      "public.site must be null or hold exactly origin, walletUrl, explorerUrl, image and faucetSeedFile",
     );
   if (typeof origin !== "string")
     throw new Error("public.site.origin must be a string");
+  const link = (name: string, url: unknown): string => {
+    if (typeof url !== "string" || !/^https:\/\/[^/]/u.test(url))
+      throw new Error(`public.site.${name} must be an https:// URL`);
+    return url;
+  };
   if (
     typeof image !== "string" ||
     !/^[-a-zA-Z0-9._/:]+@sha256:[0-9a-f]{64}$/u.test(image)
@@ -108,6 +114,8 @@ function parsePublicSite(value: unknown): PublicSite | null {
     );
   return {
     origin,
+    walletUrl: link("walletUrl", walletUrl),
+    explorerUrl: link("explorerUrl", explorerUrl),
     image,
     faucetSeedFile: faucetSeedFile === null ? null : resolve(faucetSeedFile),
   };

@@ -78,7 +78,7 @@ ones; `make help` lists its targets.
 | Run a private devnet                | `pnpm --dir demo --filter midgard-node-tools run devnet up --run-dir /ABS/DIR` (Node 24, built)   |
 | Run the Preprod stack               | `pnpm --dir demo --filter midgard-node-tools run e2e-stack`                                       |
 | Deposit, transfer, withdraw, claim  | `node demo/midgard-user-cli/dist/cli.js deposit\|send\|withdraw\|claim-payout --help`             |
-| Run the website (wallet, explorer)  | `node demo/midgard-app/dist/server/main.js --help` (its README lists the settings)                |
+| Run the website (faucet, status)    | `node demo/midgard-app/dist/server/main.js --help` (its README lists the settings)                |
 | Fund a deployment's role wallets    | `node demo/midgard-node-tools/dist/index.js wallets:fund --help`                                  |
 | Inspect a deployment                | `node demo/mg-sequencer/dist/index.js inspect --help`                                             |
 | Tear down and reclaim its ADA       | `node demo/mg-sequencer/dist/index.js teardown --help`                                            |

@@ -94,8 +94,7 @@ export const recordDirectoryOf = (
     submissionId,
   );
 
-/** The minting reference script, read by its exact outref. */
-export const readReferenceScript = async (
+const readReferenceScript = async (
   view: UserL1View,
   outRef: OutRef,
   role: string,

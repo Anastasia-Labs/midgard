@@ -92,7 +92,7 @@ set `MIDGARD_DEPLOYMENT_PROFILE=preprod-rehearsal` wherever this page says
 | `alertWebhookUrlFile`         | Private file (mode 0600, owned by you) holding the one URL that receives every alert, or `null` to notify nobody. `https://`, or `http://` on `127.0.0.1`. See [Monitoring and alerts](#monitoring-and-alerts).                                                                   |
 | `alertHeartbeatUrlFile`       | The same, `https://` only, for the external heartbeat monitor that raises the alarm when this host stops calling it, or `null` for none.                                                                                                                                          |
 | `transferCheckSeedFile`       | Private file holding the seed phrase of [the user check](#the-user-check)'s own wallet, or `null` to run no check.                                                                                                                                                                |
-| `site`                        | `null` for no website, or `origin`, `image` and `faucetSeedFile`. See [Website](#website).                                                                                                                                                                                        |
+| `site`                        | `null` for no website, or `origin`, `walletUrl`, `explorerUrl`, `image` and `faucetSeedFile`. See [Website](#website).                                                                                                                                                                                        |
 | `retainedDaHost`              | Required. The public DNS name of the stack's retained DA, announced as `/dns4/<name>/tcp/<da.ports.retainedTransport>`; it must resolve to this host. The retained DA listens on every interface on that port. A local, private or IP address is refused.                         |
 
 Keep `nodeConfigFile`, `tlsKeyFile`, `releaseDirectory`, the two alert URL files,
@@ -276,14 +276,16 @@ a new deployment its `/readyz` fails until the first block lands.
 ### Website
 
 With `public.site` set, the stack also runs the website, `midgard-app` (service
-`public-site`): wallet, deposits, sends, withdrawals, explorer and network
-status. The ingress serves it on its own hostname, over a Unix socket only the
+`public-site`): a start page, a test ADA faucet and the network's status. The
+wallet and the explorer are separate services that this stack does not run; the
+website links to them. The ingress serves it on its own hostname, over a Unix socket only the
 two mount, so the TLS certificate must cover that hostname as well.
 
 - `origin`: `https://<host>`, another hostname than
-  `MIDGARD_PUBLIC_API_ORIGIN`. Each user's Midgard key is derived from it, so
-  changing it on a running deployment gives every user a new, empty account.
-  Settle the name before anybody uses the site.
+  `MIDGARD_PUBLIC_API_ORIGIN`.
+- `walletUrl` and `explorerUrl`: the `https://` addresses of the wallet and the
+  explorer. The website links to `/block/<hash>` and `/transaction/<hash>` on the
+  explorer.
 - `image`: the digest-pinned `midgard-app` image, built with this deployment's
   profile. It is not part of the signed release.
 - `faucetSeedFile`: a private file (mode 0600, owned by you) with the seed
@@ -292,8 +294,7 @@ two mount, so the TLS certificate must cover that hostname as well.
   Its record of payments is in `site-data` in the run directory.
 
 The ingress limits each address to 30 site requests a second (burst 120), and to
-one a second (burst 10) for those that build or submit a transaction or ask the
-faucet.
+one a second (burst 10) for those that ask the faucet.
 
 ### Monitoring and alerts
 
@@ -469,7 +470,8 @@ Before a run, the owner supplies, by name:
   `L1_OPERATOR_SEED_PHRASE_FOR_MERGE_TX` (on the operator allow-list),
   `L1_SETTLEMENT_SEED_PHRASE`, `ADMIN_API_KEY`, `POSTGRES_PASSWORD`. The
   reference publisher's `L1_REFERENCE_SCRIPT_SEED_PHRASE` goes in the `.env`.
-- **Website**, optional: `site`, with its image and the faucet's seed file.
+- **Website**, optional: `site`, with its image, the wallet and explorer
+  addresses, and the faucet's seed file.
 - **Deployment values**: `MIN_FEE_A`, `MIN_FEE_B`, `DA_COMMITTEE_HEX` and
   `DA_OWNERS_HEX` when used, and the `MIDGARD_DA_AVAILABILITY_*` and
   `MIDGARD_EVENT_HISTORY_*` settings.

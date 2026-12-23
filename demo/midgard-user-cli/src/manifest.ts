@@ -38,8 +38,6 @@ export type UserDeployment = {
   readonly hubOraclePolicyId: string;
   readonly network: Network;
   readonly slotConfig: L1SlotConfig;
-  /** How long this deployment's blocks and events wait, as its profile says. */
-  readonly timing: DeploymentManifest["deploymentProfile"]["timing"];
   readonly contracts: UserHistoryContracts;
   readonly referenceScripts: UserHistoryReferenceScripts;
 };
@@ -98,7 +96,6 @@ const userDeploymentOf = (
         (value as { l1SlotConfig?: unknown }).l1SlotConfig,
         "Deployment manifest l1SlotConfig",
       ),
-      timing: manifest.deploymentProfile.timing,
       contracts,
       referenceScripts,
     };

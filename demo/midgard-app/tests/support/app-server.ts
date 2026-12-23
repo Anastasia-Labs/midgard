@@ -7,17 +7,16 @@ import { join } from "node:path";
 import { afterEach } from "vitest";
 
 import { createAppServer } from "../../src/server/app-server.js";
-import { type Bridge } from "../../src/server/bridge.js";
 import { loadSite } from "../../src/server/site.js";
-import { testConfig } from "./browser-wallet.js";
+import { type AppConfig } from "../../src/shared/api.js";
 
-const unused = async (): Promise<never> => {
-  throw new Error("This test moves no funds");
-};
-const noBridge: Bridge = {
-  buildDeposit: unused,
-  buildWithdrawal: unused,
-  submit: unused,
+const testConfig: AppConfig = {
+  network: "Preprod",
+  nodeUrl: "https://node.example.org",
+  walletUrl: "https://wallet.example.org",
+  explorerUrl: "https://explorer.example.org",
+  hubOraclePolicyId: "ab".repeat(28),
+  faucet: null,
 };
 
 const siteDirectory = () => {
@@ -43,21 +42,18 @@ afterEach(() => {
 
 /** The running server on a loopback port, closed when the test ends. */
 export const startServer = async ({
-  bridge = noBridge,
   behindIngress = false,
   faucet = null,
-  config = testConfig,
+  network = testConfig.network,
 }: {
-  readonly bridge?: Bridge;
   readonly behindIngress?: boolean;
   readonly faucet?: Parameters<typeof createAppServer>[0]["faucet"];
-  readonly config?: Parameters<typeof loadSite>[1];
+  readonly network?: string;
 } = {}) => {
   const server = createAppServer({
-    site: await loadSite(siteDirectory(), config),
-    nodeUrl: config.nodeUrl,
+    site: await loadSite(siteDirectory(), { ...testConfig, network }),
+    nodeUrl: testConfig.nodeUrl,
     behindIngress,
-    bridge,
     faucet,
     status: async () => ({ cardano: { ok: false } }),
   });

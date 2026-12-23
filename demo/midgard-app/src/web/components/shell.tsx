@@ -1,37 +1,41 @@
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Link, useLocation } from "wouter";
 
-import { DISCORD, DOCS_REPOSITORY } from "../config.js";
-import { useSession } from "../session.js";
-import { useDoors } from "../wallet/doors.js";
+import { config, DISCORD, DOCS_REPOSITORY } from "../config.js";
 import { Icon, type IconName } from "./icons.js";
 
-const PAGES: readonly {
+type NavigationItem = {
   readonly href: string;
   readonly name: string;
   readonly icon: IconName;
-  readonly owns: RegExp;
-}[] = [
-  { href: "/", name: "Wallet", icon: "wallet", owns: /^\/$/u },
-  {
-    href: "/explorer",
-    name: "Explorer",
-    icon: "blocks",
-    owns: /^\/(?:explorer|block|tx|address|move)/u,
-  },
-  { href: "/status", name: "Status", icon: "pulse", owns: /^\/status/u },
-  { href: "/about", name: "How it works", icon: "book", owns: /^\/about/u },
+};
+
+const PAGES: readonly NavigationItem[] = [
+  { href: "/faucet", name: "Faucet", icon: "drop" },
+  { href: "/status", name: "Status", icon: "pulse" },
+  { href: "/about", name: "About", icon: "book" },
+];
+/** Sites of their own, beside this one. */
+const APPS: readonly NavigationItem[] = [
+  { href: config.walletUrl, name: "Wallet", icon: "wallet" },
+  { href: config.explorerUrl, name: "Explorer", icon: "blocks" },
 ];
 
 const Navigation = ({ className }: { readonly className: string }) => {
   const [path] = useLocation();
   return (
     <nav className={className} aria-label="Pages">
-      {PAGES.map(({ href, name, icon, owns }) => (
+      {APPS.map(({ href, name, icon }) => (
+        <a key={href} href={href}>
+          <Icon name={icon} />
+          <span>{name}</span>
+        </a>
+      ))}
+      {PAGES.map(({ href, name, icon }) => (
         <Link
           key={href}
           href={href}
-          aria-current={owns.test(path) ? "page" : undefined}
+          aria-current={href === path ? "page" : undefined}
         >
           <Icon name={icon} />
           <span>{name}</span>
@@ -62,36 +66,6 @@ const ThemeButton = () => {
       }}
     >
       <Icon name={theme === "dark" ? "sun" : "moon"} />
-    </button>
-  );
-};
-
-const WalletButton = () => {
-  const { restoring, wallet, account } = useSession();
-  const { connect, showAccount } = useDoors();
-  if (wallet === null)
-    return (
-      <button
-        type="button"
-        className="wallet-button"
-        disabled={restoring}
-        onClick={connect}
-      >
-        {restoring ? "Connecting" : "Connect wallet"}
-      </button>
-    );
-  return (
-    <button
-      type="button"
-      className="wallet-button wallet-connected"
-      onClick={showAccount}
-      aria-label={`Your account, ${account === null ? "locked" : "unlocked"}`}
-    >
-      {wallet.icon === undefined ? null : (
-        <img src={wallet.icon} alt="" width="18" height="18" />
-      )}
-      <span>{wallet.name}</span>
-      <Icon name={account === null ? "lock" : "unlock"} />
     </button>
   );
 };
@@ -129,7 +103,6 @@ export const Shell = ({ children }: { readonly children: ReactNode }) => {
           <Navigation className="nav" />
           <div className="top-end">
             <ThemeButton />
-            <WalletButton />
           </div>
         </div>
       </header>

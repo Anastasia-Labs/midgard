@@ -1,6 +1,5 @@
 /** The small parts every page is made of. */
-import { type ReactNode, useEffect, useId, useRef, useState } from "react";
-import { Link } from "wouter";
+import { type ReactNode, useEffect, useState } from "react";
 
 import {
   formatAda,
@@ -14,16 +13,10 @@ import { useNow, useTiming } from "../queries.js";
 import { describeError } from "../user-error.js";
 import { Icon } from "./icons.js";
 
-export const Ada = ({
-  lovelace,
-  className = "",
-}: {
-  readonly lovelace: bigint;
-  readonly className?: string;
-}) => {
+export const Ada = ({ lovelace }: { readonly lovelace: bigint }) => {
   const [whole, fraction] = formatAda(lovelace).split(".");
   return (
-    <span className={`ada ${className}`}>
+    <span className="ada">
       {whole}
       {fraction === undefined ? null : (
         <span className="ada-fraction">.{fraction}</span>
@@ -90,9 +83,9 @@ export const Code = ({
       {href === undefined ? (
         <span title={text}>{body}</span>
       ) : (
-        <Link href={href} title={text}>
+        <a href={href} title={text}>
           {body}
-        </Link>
+        </a>
       )}
       {copy ? <CopyButton text={text} label={label} /> : null}
     </span>
@@ -207,63 +200,21 @@ export const PageTitle = ({
   );
 };
 
-/** The browser's own modal dialog: it traps focus and closes on Escape. */
-export const Dialog = ({
-  title,
-  onClose,
-  children,
-}: {
-  readonly title: string;
-  readonly onClose: () => void;
-  readonly children: ReactNode;
-}) => {
-  const dialog = useRef<HTMLDialogElement>(null);
-  const titleId = useId();
-  useEffect(() => {
-    dialog.current?.showModal();
-  }, []);
-  return (
-    <dialog
-      ref={dialog}
-      aria-labelledby={titleId}
-      onClose={onClose}
-      onClick={(event) => {
-        if (event.target === dialog.current) dialog.current.close();
-      }}
-    >
-      <div className="dialog-body">
-        <div className="dialog-head">
-          <h2 id={titleId}>{title}</h2>
-          <button
-            type="button"
-            className="icon-button"
-            aria-label="Close"
-            onClick={() => dialog.current?.close()}
-          >
-            <Icon name="cross" />
-          </button>
-        </div>
-        {children}
-      </div>
-    </dialog>
-  );
-};
-
-/** Runs one action at a time and keeps what it said when it failed. */
+/** Runs one action at a time and says in words how the last one failed. */
 export const useAction = () => {
-  const [error, setError] = useState<unknown>(null);
+  const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
   const run = async (action: () => Promise<void>): Promise<void> => {
-    setError(null);
+    setError(undefined);
     setBusy(true);
     try {
       await action();
     } catch (cause) {
       console.error(cause);
-      setError(cause);
+      setError(describeError(cause));
     } finally {
       setBusy(false);
     }
   };
-  return { busy, error, run, clear: () => setError(null) };
+  return { busy, error, run };
 };

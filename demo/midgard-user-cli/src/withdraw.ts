@@ -13,13 +13,16 @@ import {
   deriveBridgedL1PolicyId,
   isPolicyIdHex,
 } from "@al-ft/midgard-core/bridged-assets";
+import { decodeMidgardAddressText } from "@al-ft/midgard-core/codec";
+import { replacePlutusConstrFieldCbor } from "@al-ft/midgard-core/plutus-data-cbor";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKUsers from "@al-ft/midgard-sdk/users";
-import { type Assets, CML, Data } from "@lucid-evolution/lucid";
+import { type Assets, CML, Data, type OutRef } from "@lucid-evolution/lucid";
 
 import { type UserCliDeps } from "./deps.js";
 import { resolveL1Access } from "./l1-view.js";
 import { loadUserDeployment } from "./manifest.js";
+import { type UserNode } from "./node.js";
 import {
   cardanoDatumCbor,
   parseAddress,
@@ -38,14 +41,6 @@ import {
   runSubmission,
   type SubmitOptions,
 } from "./submission.js";
-import {
-  mapWithdrawableAssetsToL1,
-  nonAdaPolicyIds,
-  readSelectedOutput,
-  requireMatchingNode,
-  resolveBridgedPolicyMap,
-  withdrawalBodyCbor,
-} from "./withdrawal-request.js";
 
 export type WithdrawOptions = SubmitOptions & {
   readonly l2OutRef?: string;
@@ -74,6 +69,140 @@ const parseExtraL1Policies = (
     map.set(deriveBridgedL1PolicyId(normalized), normalized);
   }
   return map;
+};
+
+const nonAdaPolicyIds = (assets: Assets): string[] => {
+  const policies = new Set<string>();
+  for (const [unit, amount] of Object.entries(assets)) {
+    if (unit === "lovelace" || amount <= 0n) continue;
+    policies.add(unit.slice(0, 56).toLowerCase());
+  }
+  return [...policies];
+};
+
+const resolveBridgedPolicyMap = async (
+  l2PolicyIds: readonly string[],
+  node: UserNode,
+  extraPolicies: ReadonlyMap<string, string>,
+): Promise<ReadonlyMap<string, string>> => {
+  const missing = l2PolicyIds.filter(
+    (policyId) => !extraPolicies.has(policyId),
+  );
+  if (missing.length === 0 || node.bridgedPolicies === undefined) {
+    return extraPolicies;
+  }
+  // MidgardNodeProvider.getBridgedPolicies already verifies every
+  // (l2PolicyId, l1PolicyId) preimage at the HTTP trust boundary.
+  const resolved = new Map(extraPolicies);
+  const remote = await node.bridgedPolicies(missing);
+  for (const [l2PolicyId, l1PolicyId] of Object.entries(remote)) {
+    resolved.set(l2PolicyId.toLowerCase(), l1PolicyId.toLowerCase());
+  }
+  return resolved;
+};
+
+const mapWithdrawableAssetsToL1 = (
+  l2Assets: Assets,
+  bridgedPolicies: ReadonlyMap<string, string>,
+):
+  | { readonly ok: true; readonly l1Assets: Assets }
+  | { readonly ok: false; readonly unbridgedPolicies: readonly string[] } => {
+  const l1Assets: Record<string, bigint> = {};
+  const unbridged = new Set<string>();
+  for (const [unit, amount] of Object.entries(l2Assets)) {
+    if (amount <= 0n) continue;
+    if (unit === "lovelace") {
+      l1Assets.lovelace = amount;
+      continue;
+    }
+    const l2PolicyId = unit.slice(0, 56).toLowerCase();
+    const assetName = unit.slice(56).toLowerCase();
+    const l1PolicyId = bridgedPolicies.get(l2PolicyId);
+    if (l1PolicyId === undefined) {
+      unbridged.add(l2PolicyId);
+      continue;
+    }
+    l1Assets[`${l1PolicyId}${assetName}`] = amount;
+  }
+  if (unbridged.size > 0) {
+    return { ok: false, unbridgedPolicies: [...unbridged].sort() };
+  }
+  return { ok: true, l1Assets };
+};
+
+const errorText = (cause: unknown) =>
+  cause instanceof Error ? cause.message : String(cause);
+
+/** The output's owning key hash; a script-owned output cannot be withdrawn
+ * by a key signature. */
+export const selectedOutputOwner = (address: string): string => {
+  let credential: ReturnType<
+    typeof decodeMidgardAddressText
+  >["paymentCredential"];
+  try {
+    credential = decodeMidgardAddressText(address).paymentCredential;
+  } catch (cause) {
+    return refuse(`Selected L2 UTxO address is invalid: ${errorText(cause)}`);
+  }
+  return credential.kind === "PubKey"
+    ? credential.hash.toString("hex")
+    : refuse("Selected L2 UTxO must be owned by a key credential.");
+};
+
+/** A withdrawal is classified against the committed ledger. */
+const requireCommittedProducer = (txHash: string, status: string): void => {
+  if (status === "committed" || status === "not_found") return;
+  refuse(
+    `Producing L2 tx ${txHash} is ${status}, not committed; wait for the producing tx to commit before withdrawing its output.`,
+  );
+};
+
+const requireMatchingNode = async (
+  node: UserNode,
+  hubOraclePolicyId: string,
+): Promise<void> => {
+  const served = await node.hubOraclePolicyId();
+  if (served !== hubOraclePolicyId)
+    refuse(
+      `The node serves hubOraclePolicyId ${served ?? "(none reported)"}, not this manifest's ${hubOraclePolicyId}.`,
+    );
+};
+
+/** First contact: the node's view of the selected output, checked. */
+const readSelectedOutput = async (
+  node: UserNode,
+  hubOraclePolicyId: string,
+  outRef: OutRef,
+  signerKeyHash: string,
+  extraL1Policies: ReadonlyMap<string, string>,
+): Promise<{ readonly owner: string; readonly valueCbor: string }> => {
+  await requireMatchingNode(node, hubOraclePolicyId);
+  const selected = await node.utxoByOutRef(outRef);
+  if (selected === undefined)
+    return refuse(
+      `The node has no unspent L2 output ${outRef.txHash}#${outRef.outputIndex.toString()}.`,
+    );
+  requireCommittedProducer(outRef.txHash, await node.txStatus(outRef.txHash));
+  const owner = selectedOutputOwner(selected.address);
+  if (owner !== signerKeyHash)
+    refuse(
+      `Selected L2 UTxO is owned by ${owner}, not withdrawal signer ${signerKeyHash}.`,
+    );
+  const bridgedMap = await resolveBridgedPolicyMap(
+    nonAdaPolicyIds(selected.assets),
+    node,
+    extraL1Policies,
+  );
+  const mapped = mapWithdrawableAssetsToL1(selected.assets, bridgedMap);
+  if (!mapped.ok) {
+    return refuse(
+      `Selected L2 UTxO holds unbridged L2-native policy ${mapped.unbridgedPolicies.join(", ")}, which cannot be withdrawn to L1. Transfer withdrawable ADA/bridged assets into a separate UTxO first (or pass --l1-policy <hex> if bridged from L1).`,
+    );
+  }
+  return {
+    owner,
+    valueCbor: Data.to(SDKUsers.assetsToValue(mapped.l1Assets), SDK.Value),
+  };
 };
 
 const recordedValueCbor = (intent: Readonly<Record<string, unknown>>) => {
@@ -128,6 +257,7 @@ const submitWithdraw = async (
     options.refundAddress === undefined
       ? l1Address
       : parseAddress(options.refundAddress, "--refund-address", network);
+  const l1AddressData = parseAddressData(l1Address, "--l1-address");
   const refundAddressData = parseAddressData(refundAddress, "--refund-address");
   const access =
     preloaded?.access ?? resolveL1Access(options, deps.env, network);
@@ -141,13 +271,25 @@ const submitWithdraw = async (
   );
 
   const signed = (valueCbor: string) => {
-    const bodyCbor = withdrawalBodyCbor({
-      l2OutRef,
-      owner: wallet.paymentKeyHash,
-      valueCbor,
-      l1Address,
-      l1Datum,
-    });
+    const placeholder: SDK.WithdrawalBody = {
+      l2_outref: {
+        transactionId: l2OutRef.txHash,
+        outputIndex: BigInt(l2OutRef.outputIndex),
+      },
+      l2_owner: wallet.paymentKeyHash,
+      l2_value: new Map(),
+      l1_address: l1AddressData,
+      l1_datum: "NoDatum",
+    };
+    const bodyCbor = replacePlutusConstrFieldCbor(
+      replacePlutusConstrFieldCbor(
+        Data.to(placeholder, SDK.WithdrawalBody),
+        [2],
+        valueCbor,
+      ),
+      [4],
+      cardanoDatumCbor(l1Datum),
+    );
     const config = {
       bodyCbor,
       signature: SDK.signWithdrawalBodyCbor(
@@ -169,13 +311,15 @@ const submitWithdraw = async (
     recorded !== undefined
       ? recordedValueCbor(recorded.intent)
       : (preloaded?.valueCbor ??
-        (await readSelectedOutput(
-          await deps.connectNode(options.nodeEndpoint),
-          deployment.hubOraclePolicyId,
-          l2OutRef,
-          wallet.paymentKeyHash,
-          extraL1Policies,
-        )));
+        (
+          await readSelectedOutput(
+            await deps.connectNode(options.nodeEndpoint),
+            deployment.hubOraclePolicyId,
+            l2OutRef,
+            wallet.paymentKeyHash,
+            extraL1Policies,
+          )
+        ).valueCbor);
   const { config, intentHash } = signed(valueCbor);
   if (recorded !== undefined)
     requireSameIntent(recorded, {

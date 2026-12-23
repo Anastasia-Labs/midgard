@@ -1103,8 +1103,7 @@ jobs:
       - name: Build, typecheck, and test the Midgard user CLI
         run: pnpm --dir demo/midgard-user-cli run build && pnpm --dir demo/midgard-user-cli run typecheck && pnpm --dir demo/midgard-user-cli test
 
-  # The public website and its server. Its bridge suite builds deposits and
-  # withdrawals on an emulator with the blueprint the `blueprint` job built.
+  # The public website and its server, with its faucet on an emulator.
   midgard-app:
     name: midgard-app
     needs: [aiken-fork, blueprint]

@@ -11,11 +11,10 @@ const CONTENT_TYPES: Readonly<Record<string, string>> = {
   ".html": "text/html; charset=utf-8",
   ".js": "text/javascript; charset=utf-8",
   ".png": "image/png",
-  ".wasm": "application/wasm",
   ".webp": "image/webp",
   ".woff2": "font/woff2",
 };
-const COMPRESSED = new Set([".css", ".html", ".js", ".wasm"]);
+const COMPRESSED = new Set([".css", ".html", ".js"]);
 
 export type SiteFile = {
   readonly contentType: string;

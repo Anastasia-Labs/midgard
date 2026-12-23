@@ -2,8 +2,7 @@
  * Recent blocks as ground: accepted ones above the horizon, then deeper and
  * more settled in Cardano with every line.
  */
-import { Link } from "wouter";
-
+import { explorerLink } from "../config.js";
 import { formatAgo, shorten } from "../format.js";
 import { type BlockSummary, type ListedTransaction } from "../node-api.js";
 import { useNow } from "../queries.js";
@@ -37,17 +36,17 @@ export const Strata = ({
     <ol className="strata">
       {waiting.map(({ txId, headLevel }) => (
         <li key={txId} data-level={headLevel}>
-          <Link href={`/tx/${txId}`}>
+          <a href={explorerLink("transaction", txId)}>
             <span className="strata-contents">Transaction</span>
             <Level level={headLevel} />
             <span className="strata-hash">{shorten(txId)}</span>
             <span className="strata-age">In the next block</span>
-          </Link>
+          </a>
         </li>
       ))}
       {blocks.map((block) => (
         <li key={block.headerHash} data-level={block.headLevel}>
-          <Link href={`/block/${block.headerHash}`}>
+          <a href={explorerLink("block", block.headerHash)}>
             <span className="strata-contents">{describeContents(block)}</span>
             <Level level={block.headLevel} />
             <span className="strata-hash">
@@ -57,7 +56,7 @@ export const Strata = ({
             <span className="strata-age">
               {formatAgo(Date.parse(block.blockTime), now)}
             </span>
-          </Link>
+          </a>
         </li>
       ))}
     </ol>

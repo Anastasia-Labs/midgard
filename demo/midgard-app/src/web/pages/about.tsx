@@ -74,9 +74,9 @@ export const AboutPage = () => (
     </PageTitle>
     <Question title="Move in">
       <p>
-        Your Cardano wallet locks ADA in Midgard's contract. After about{" "}
-        <Wait for="eventWaitMs" />, a Midgard block takes it and the same amount
-        appears in your Midgard balance.
+        The <a href={config.walletUrl}>wallet</a> locks ADA in Midgard's
+        contract on Cardano. After about <Wait for="eventWaitMs" />, a Midgard
+        block takes it and the same amount appears in your Midgard balance.
       </p>
     </Question>
     <Question title="Send">
@@ -92,17 +92,6 @@ export const AboutPage = () => (
         <Wait for="blockMaturityMs" /> Cardano pays your wallet. In that time
         anyone can check the block and prove it wrong; a wrong block is removed,
         and its operator loses a deposit.
-      </p>
-    </Question>
-    <Question title="Your key">
-      <p>
-        Cardano wallets cannot sign Midgard transactions, so this site makes a
-        key from a message your wallet signs. The key stays in this browser. The
-        site's server never sees it. Anyone who gets that signature or your
-        backup key can take your Midgard funds, so sign the message only here:
-      </p>
-      <p>
-        <code>{config.origin}</code>
       </p>
     </Question>
     <Question title="For developers">

@@ -31,7 +31,7 @@ export const createSite = () => {
 
 /** Registers the website's tests in the running nginx suite. */
 export const registerPublicIngressSiteTests = ({ site, seen, send, count }) => {
-  test("serves the website on its own hostname, limits its actions apart from its pages, and explains an outage", async () => {
+  test("serves the website on its own hostname, limits its faucet apart from its pages, and explains an outage", async () => {
     const via = new Agent({ maxSockets: 8 });
     const visit = (path, options = {}) =>
       send(path, { host: SITE_HOST, via, ...options });
@@ -54,15 +54,10 @@ export const registerPublicIngressSiteTests = ({ site, seen, send, count }) => {
     const refused = faucet.find(({ status }) => status === 429);
     assert.equal(refused.retryAfter, "2");
     assert.equal(JSON.parse(refused.body).retryAfterMs, 2_000);
-    assert.equal((await visit("/explorer")).status, 200);
+    assert.equal((await visit("/status")).status, 200);
 
-    for (const [path, bytes] of [
-      ["/api/deposit", 600_000],
-      ["/api/other", 2_000],
-    ]) {
-      const body = Buffer.alloc(bytes);
-      assert.equal((await visit(path, { method: "POST", body })).status, 413);
-    }
+    const body = Buffer.alloc(2_000);
+    assert.equal((await visit("/api", { method: "POST", body })).status, 413);
 
     await site.stop();
     const down = await visit("/");

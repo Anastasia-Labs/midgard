@@ -7,13 +7,13 @@ import {
   Emulator,
   generateEmulatorAccount,
   Lucid,
+  OgmiosJsonRpcError,
 } from "@lucid-evolution/lucid";
 import { describe, expect, it, vi } from "vitest";
 
 import { createFaucet } from "../src/server/faucet.js";
 import { openFaucetLedger } from "../src/server/faucet-ledger.js";
 import { startServer } from "./support/app-server.js";
-import { nodeRefusal } from "./support/node-refusal.js";
 
 const DAY_MS = 86_400_000;
 const DRIP = 5_000_000n;
@@ -24,6 +24,15 @@ const openWallet = async () => {
   lucid.selectWallet.fromSeed(owner.seedPhrase);
   return lucid;
 };
+
+/** How the Cardano node, through Ogmios, answers a transaction it refuses. */
+const nodeRefusal = () =>
+  new OgmiosJsonRpcError({
+    code: 3117,
+    message: "The transaction contains unknown UTxO references as inputs.",
+    method: "submitTransaction",
+    id: null,
+  });
 
 describe("the faucet", () => {
   const newAddress = () => generateEmulatorAccount({}).address;

@@ -23,7 +23,13 @@ afterEach(removeConfigFixtures);
 beforeAll(createPublicTls);
 afterAll(removePublicTls);
 
-const SITE_IMAGE = `registry.example.test/midgard-app@sha256:${"5".repeat(64)}`;
+const siteAt = (origin: string) => ({
+  origin,
+  walletUrl: "https://wallet.example.test",
+  explorerUrl: "https://explorer.example.test",
+  image: `registry.example.test/midgard-app@sha256:${"5".repeat(64)}`,
+  faucetSeedFile: null,
+});
 
 describe("preprod-public inputs refused before any build or spend", () => {
   const rows: [
@@ -213,33 +219,21 @@ describe("preprod-public inputs refused before any build or spend", () => {
     [
       "a website on the API's hostname",
       ({ config, env }) => {
-        config.public!.site = {
-          origin: env.MIDGARD_PUBLIC_API_ORIGIN!,
-          image: SITE_IMAGE,
-          faucetSeedFile: null,
-        };
+        config.public!.site = siteAt(env.MIDGARD_PUBLIC_API_ORIGIN!);
       },
       "public.site.origin must have another hostname",
     ],
     [
       "a website origin with a port",
       ({ config }) => {
-        config.public!.site = {
-          origin: "https://app.example.test:8443",
-          image: SITE_IMAGE,
-          faucetSeedFile: null,
-        };
+        config.public!.site = siteAt("https://app.example.test:8443");
       },
       "public.site.origin: ",
     ],
     [
       "a website the certificate does not cover",
       ({ config }) => {
-        config.public!.site = {
-          origin: "https://app.example.test",
-          image: SITE_IMAGE,
-          faucetSeedFile: null,
-        };
+        config.public!.site = siteAt("https://app.example.test");
       },
       "does not verify the TLS certificate for app.example.test",
     ],

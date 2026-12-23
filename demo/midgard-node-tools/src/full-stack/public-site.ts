@@ -33,8 +33,9 @@ export async function publicSite(
     image: site.image,
     ...HARDENED,
     environment: {
-      MIDGARD_APP_ORIGIN: site.origin,
       MIDGARD_APP_NODE_URL: env.MIDGARD_PUBLIC_API_ORIGIN!,
+      MIDGARD_APP_WALLET_URL: site.walletUrl,
+      MIDGARD_APP_EXPLORER_URL: site.explorerUrl,
       MIDGARD_APP_SOCKET: CONTAINER.siteSocket,
       MIDGARD_DEPLOYMENT_MANIFEST: `${CONTAINER.release}/${SIGNED_RELEASE_FILES.manifest}`,
       L1_ACCESS: "kupmios",

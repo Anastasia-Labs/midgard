@@ -5,6 +5,10 @@ export const config = JSON.parse(
   document.getElementById(CONFIG_ELEMENT_ID)?.textContent ?? "null",
 ) as AppConfig;
 
+/** Where the explorer shows one block or transaction. */
+export const explorerLink = (kind: "block" | "transaction", hash: string) =>
+  `${config.explorerUrl}/${kind}/${hash}`;
+
 export const CARDANO_EXPLORER = "https://preprod.cardanoscan.io";
 export const PUBLIC_FAUCET =
   "https://docs.cardano.org/cardano-testnets/tools/faucet";

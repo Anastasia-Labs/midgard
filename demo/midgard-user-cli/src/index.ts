@@ -35,13 +35,12 @@ export {
   requireKupoCoverage,
   resolveL1Access,
 } from "./l1-view.js";
-export { loadUserDeployment, type UserDeployment } from "./manifest.js";
+export { loadUserDeployment } from "./manifest.js";
 export {
   connectMidgardNode,
   type UserNode,
   type UserNodeUtxo,
 } from "./node.js";
-export { UserCliRefusal } from "./options.js";
 export {
   EXIT_CONFIRMED,
   EXIT_PENDING,
@@ -55,4 +54,3 @@ export {
   type SendOptions,
   type SendResult,
 } from "./send.js";
-export { readReferenceScript } from "./submission.js";

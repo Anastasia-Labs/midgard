@@ -1,5 +1,4 @@
 import { type ReactNode } from "react";
-import { Link } from "wouter";
 
 import { describeContents } from "../components/strata.js";
 import {
@@ -11,6 +10,7 @@ import {
   TimeAgo,
   Wait,
 } from "../components/ui.js";
+import { explorerLink } from "../config.js";
 import { formatDuration, formatTime } from "../format.js";
 import { type BlockSummary } from "../node-api.js";
 import {
@@ -63,8 +63,8 @@ const BlockBars = ({
     <ol className="bars">
       {blocks.toReversed().map((block) => (
         <li key={block.headerHash}>
-          <Link
-            href={`/block/${block.headerHash}`}
+          <a
+            href={explorerLink("block", block.headerHash)}
             className={`bar level-${block.headLevel}`}
             title={`${describeContents(block)}, ${formatTime(Date.parse(block.blockTime))}`}
             aria-label={`Block of ${formatTime(Date.parse(block.blockTime))}: ${describeContents(block)}`}
@@ -74,7 +74,7 @@ const BlockBars = ({
                 height: `${Math.max(8, (block.totalEventCount / tallest) * 100).toString()}%`,
               }}
             />
-          </Link>
+          </a>
         </li>
       ))}
     </ol>
@@ -100,7 +100,7 @@ const LastMove = ({
       <Code
         text={block.headerHash}
         label="Block"
-        href={`/block/${block.headerHash}`}
+        href={explorerLink("block", block.headerHash)}
       />
     </>
   );
@@ -192,7 +192,7 @@ export const StatusPage = () => {
           : "good";
   // A move needs every part, so the parts together are also how moves fare.
   const overall = worst(reading, sending, onCardano);
-  const recent = blocks.data?.blocks;
+  const recent = blocks.data;
   const latest = recent?.[0];
 
   return (
@@ -206,7 +206,7 @@ export const StatusPage = () => {
         <Check name="Sending on Midgard" health={sending}>
           {SENDING[sending]}
         </Check>
-        <Check name="Balances and explorer" health={reading}>
+        <Check name="Reading the network" health={reading}>
           {READING[reading]}
         </Check>
         <Check name="Moving in" health={overall}>

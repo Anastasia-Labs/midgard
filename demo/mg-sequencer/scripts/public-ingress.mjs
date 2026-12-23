@@ -41,8 +41,6 @@ const READ_ROUTES = [
 const EVALUATE_ROUTE = "/tx/evaluate";
 const READ_BODY_BYTES = 128 * 1024;
 const EVALUATE_BODY_BYTES = 1024 * 1024;
-/** The website's largest body: a wallet's coins (MAX_BODY_BYTES in midgard-app). */
-const SITE_BODY_BYTES = 512 * 1024;
 
 const ipv6Words = (part) =>
   part === ""
@@ -202,7 +200,7 @@ const parseAccessLogConfig = (modeOption, sampleOption, envMode, envSample) => {
  *
  * `site` is the website's `{ hostname, socketPath }`. It answers on its own
  * hostname only, with a rate per address for pages and a much lower one for
- * the requests that build a transaction, submit one or pay from the faucet.
+ * the faucet.
  *
  * nginx reads a whole `/submit` or `/submit/batch` body before it opens the
  * request to the node: a slow upload holds an nginx buffer (a temp file past
@@ -325,7 +323,7 @@ export const renderPublicIngress = (
       ? ""
       : `
   limit_req_zone $forwarded_client_ip zone=site_ip:4m rate=30r/s;
-  limit_req_zone $forwarded_client_ip zone=site_action_ip:4m rate=1r/s;
+  limit_req_zone $forwarded_client_ip zone=site_faucet_ip:4m rate=1r/s;
   limit_conn_zone $forwarded_client_ip zone=site_connections:1m;
   upstream midgard_site {
     server unix:${site.socketPath};
@@ -351,7 +349,7 @@ export const renderPublicIngress = (
     proxy_read_timeout 60s;
     # Nothing of the site's goes to /tmp, which holds the API's large bodies.
     proxy_max_temp_file_size 0;
-    location ~ ^/api/(deposit|withdrawal|submit|faucet)$ { client_max_body_size ${SITE_BODY_BYTES.toString()}; client_body_buffer_size ${SITE_BODY_BYTES.toString()}; limit_req zone=site_action_ip burst=10 nodelay; proxy_pass http://midgard_site; }
+    location = /api/faucet { limit_req zone=site_faucet_ip burst=10 nodelay; proxy_pass http://midgard_site; }
     location /api/ { limit_req zone=site_ip burst=120 nodelay; proxy_pass http://midgard_site; }
     location / { limit_req zone=site_ip burst=120 nodelay; error_page 429 503 = @site_busy; error_page 502 504 = @site_unavailable_page; error_page 413 = @site_too_large; proxy_pass http://midgard_site; }
     location @site_busy { default_type application/json; add_header Retry-After 2 always; return 429 '${JSON.stringify({ error: "Too many requests at once. Please try again in a moment.", retryAfterMs: 2_000 })}'; }

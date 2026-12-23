@@ -13,7 +13,6 @@ import {
 
 import { type AppConfig, type AppStatus } from "../shared/api.js";
 import { createAppServer } from "./app-server.js";
-import { createBridge } from "./bridge.js";
 import { createFaucet, type Faucet } from "./faucet.js";
 import { openFaucetLedger } from "./faucet-ledger.js";
 import { readSettings, type Settings, SETTINGS_HELP } from "./settings.js";
@@ -66,23 +65,6 @@ const main = async (): Promise<void> => {
       },
       fetch,
     );
-  const requireIndexed = async (
-    addresses: Parameters<typeof requireKupoCoverage>[2],
-  ): Promise<void> => {
-    if (access.kind === "kupmios")
-      await requireKupoCoverage(fetch, access.kupoUrl, addresses);
-  };
-  await requireIndexed([
-    {
-      role: "deposit list address",
-      address: deployment.contracts.deposit.spendingScriptAddress,
-    },
-    {
-      role: "withdrawal list address",
-      address: deployment.contracts.withdrawal.spendingScriptAddress,
-    },
-  ]);
-
   const openFaucet = async (): Promise<Faucet | null> => {
     if (settings.faucet === null) return null;
     const { seedFile, ledgerFile, dripLovelace, dailyLovelace } =
@@ -90,7 +72,10 @@ const main = async (): Promise<void> => {
     const seedPhrase = resolveSeedPhrase({ file: seedFile }, {});
     const openWallet = async () => (await openView(seedPhrase)).lucid;
     const address = await (await openWallet()).wallet().address();
-    await requireIndexed([{ role: "faucet wallet", address }]);
+    if (access.kind === "kupmios")
+      await requireKupoCoverage(fetch, access.kupoUrl, [
+        { role: "faucet wallet", address },
+      ]);
     return createFaucet({
       openWallet,
       ledger: await openFaucetLedger({
@@ -115,8 +100,9 @@ const main = async (): Promise<void> => {
 
   const config: AppConfig = {
     network: deployment.network,
-    origin: settings.origin,
     nodeUrl: settings.nodeUrl,
+    walletUrl: settings.walletUrl,
+    explorerUrl: settings.explorerUrl,
     hubOraclePolicyId: deployment.hubOraclePolicyId,
     faucet:
       settings.faucet === null
@@ -130,7 +116,6 @@ const main = async (): Promise<void> => {
     ),
     nodeUrl: settings.nodeUrl,
     behindIngress: "socket" in settings.listen,
-    bridge: await createBridge({ deployment, openView: () => openView() }),
     faucet: await openFaucet(),
     status,
   });

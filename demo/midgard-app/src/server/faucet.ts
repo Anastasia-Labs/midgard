@@ -1,10 +1,30 @@
 /** Pays test ada on Cardano from the faucet's own wallet, one at a time. */
-import { type LucidEvolution, type UTxO } from "@lucid-evolution/lucid";
+import {
+  type LucidEvolution,
+  OgmiosJsonRpcError,
+  type TxSigned,
+  type UTxO,
+} from "@lucid-evolution/lucid";
+import { Either } from "effect";
 
 import { type FaucetGrant } from "../shared/api.js";
 import { type FaucetLedger } from "./faucet-ledger.js";
 import { Refusal } from "./refusal.js";
-import { sendToCardano } from "./send-to-cardano.js";
+
+/**
+ * Submits a signed transaction. "refused" is the node's own answer, so nothing
+ * was spent. After any other failure, such as a timeout, the transaction may
+ * have reached Cardano: that is "unknown".
+ */
+const sendToCardano = async (
+  signed: TxSigned,
+): Promise<"accepted" | "refused" | "unknown"> => {
+  const sent = await signed.submitSafe();
+  if (Either.isRight(sent)) return "accepted";
+  const { cause } = sent.left;
+  console.error(`could not submit ${signed.toHash()}:`, cause);
+  return cause instanceof OgmiosJsonRpcError ? "refused" : "unknown";
+};
 
 export type Faucet = {
   readonly pay: (

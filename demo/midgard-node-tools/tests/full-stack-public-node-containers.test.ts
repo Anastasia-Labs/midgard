@@ -229,6 +229,8 @@ describe("public node containers", () => {
     const image = `registry.example.test/midgard-app@sha256:${"5".repeat(64)}`;
     config.public!.site = {
       origin: "https://app.example.test",
+      walletUrl: "https://wallet.example.test",
+      explorerUrl: "https://explorer.example.test",
       image,
       faucetSeedFile,
     };

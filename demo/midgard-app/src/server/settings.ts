@@ -15,8 +15,9 @@ export type Settings = {
   readonly listen:
     | { readonly socket: string }
     | { readonly host: string; readonly port: number };
-  readonly origin: string;
   readonly nodeUrl: string;
+  readonly walletUrl: string;
+  readonly explorerUrl: string;
   readonly manifestPath: string;
   readonly faucet: FaucetSettings | null;
 };
@@ -24,10 +25,9 @@ export type Settings = {
 export const SETTINGS_HELP = `midgard-app: the public website for a Midgard network
 
 Settings (environment):
-  MIDGARD_APP_ORIGIN             Public origin of this site, such as https://app.example.org (required).
-                                 The message that opens a user's account names it.
   MIDGARD_APP_NODE_URL           Public URL of the Midgard read node browsers use (required).
-                                 It must run with --archive: the explorer reads its history.
+  MIDGARD_APP_WALLET_URL         Public URL of the wallet this site opens (required).
+  MIDGARD_APP_EXPLORER_URL       Public URL of the explorer this site opens (required).
   MIDGARD_DEPLOYMENT_MANIFEST    Path to the deployment manifest (required).
   L1_ACCESS                      kupmios or blockfrost (required).
   L1_KUPO_URL, L1_OGMIOS_URL     Private Kupo and Ogmios, for kupmios.
@@ -55,12 +55,13 @@ const required = (env: Env, name: string): string => {
   return value;
 };
 
-const url = (env: Env, name: string): URL => {
+/** An http or https URL, without the slash paths are added to. */
+const url = (env: Env, name: string): string => {
   const value = required(env, name);
   const parsed = URL.canParse(value) ? new URL(value) : undefined;
   if (parsed?.protocol !== "https:" && parsed?.protocol !== "http:")
     throw new Error(`${name} must be an http or https URL.`);
-  return parsed;
+  return parsed.href.replace(/\/+$/u, "");
 };
 
 const integer = (
@@ -115,8 +116,9 @@ export const readSettings = (env: Env): Settings => ({
           port: integer(env, "MIDGARD_APP_PORT", 3080, 65_535),
         }
       : { socket: absolutePath(env, "MIDGARD_APP_SOCKET") },
-  origin: url(env, "MIDGARD_APP_ORIGIN").origin,
-  nodeUrl: url(env, "MIDGARD_APP_NODE_URL").href.replace(/\/+$/u, ""),
+  nodeUrl: url(env, "MIDGARD_APP_NODE_URL"),
+  walletUrl: url(env, "MIDGARD_APP_WALLET_URL"),
+  explorerUrl: url(env, "MIDGARD_APP_EXPLORER_URL"),
   manifestPath: required(env, "MIDGARD_DEPLOYMENT_MANIFEST"),
   faucet: faucetSettings(env),
 });
