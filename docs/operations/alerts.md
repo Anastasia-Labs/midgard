@@ -787,10 +787,11 @@ it rebuilds from L1 and DA.
 
 **Meaning.** For ten minutes `mg-node` has had no live feed of the sequencer's
 accepted transactions. Users still see landed blocks, but not their own
-transactions between acceptance and landing.
+transactions between acceptance and landing. On a new deployment it also fires
+until the first block lands, because the feed builds on a landed block.
 
-**First checks.** Is the sequencer up? Then read the `mg-node` log for its
-connection to the sequencer.
+**First checks.** Has a block landed? Is the sequencer up? Then read the
+`mg-node` log for its connection to the sequencer.
 
 **Action.** Restore the sequencer; the feed reconnects by itself. If it does
 not, restart `mg-node`.
