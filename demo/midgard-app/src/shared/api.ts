@@ -21,6 +21,12 @@ export type ApiError = {
   readonly retryAfterMs?: number;
 };
 
+/**
+ * The least that can move either way. A request to be paid out locks almost
+ * 4 ada of its own on Cardano, and may not lock more than it pays out.
+ */
+export const MIN_MOVE_LOVELACE = 5_000_000n;
+
 /** The largest request the server reads. */
 export const MAX_BODY_BYTES = 512 * 1024;
 

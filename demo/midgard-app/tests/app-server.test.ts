@@ -21,7 +21,7 @@ import { Effect } from "effect";
 import { beforeAll, describe, expect, it, onTestFinished, vi } from "vitest";
 
 import { type Bridge, createBridge } from "../src/server/bridge.js";
-import { type BuiltTransaction } from "../src/shared/api.js";
+import { type BuiltTransaction, MIN_MOVE_LOVELACE } from "../src/shared/api.js";
 import { signWithdrawal } from "../src/web/chain/withdrawal.js";
 import { startServer } from "./support/app-server.js";
 import { openAccount, testConfig } from "./support/browser-wallet.js";
@@ -138,7 +138,7 @@ describe("moving funds", () => {
   );
 
   it(
-    "lands a withdrawal signed only by the account key, and refuses a forged one",
+    "lands the smallest withdrawal signed only by the account key, and refuses a forged one",
     async () => {
       const { post, build } = await startBridgeServer();
       const wallet = (await openView(harness.scene.user.seedPhrase)).lucid;
@@ -147,7 +147,7 @@ describe("moving funds", () => {
       const request = await signWithdrawal({
         node: stubNode(harness.hubOraclePolicyId, {
           address: account.address,
-          assets: { lovelace: 9_000_000n },
+          assets: { lovelace: MIN_MOVE_LOVELACE },
         }),
         hubOraclePolicyId: harness.hubOraclePolicyId,
         account,

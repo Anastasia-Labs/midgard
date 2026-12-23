@@ -1,5 +1,6 @@
 import { useState } from "react";
 
+import { MIN_MOVE_LOVELACE } from "../../shared/api.js";
 import { type PreparedWithdrawal } from "../activity.js";
 import { appApi } from "../app-api.js";
 import { forgetActivity, sendRecorded } from "../asked.js";
@@ -22,9 +23,6 @@ import {
   useFunds,
   useProgress,
 } from "./funds.js";
-
-/** Cardano keeps about 1 ada in any payment, so less could not be paid out. */
-const MIN_WITHDRAWAL = 2_000_000n;
 
 type Requested = {
   readonly lovelace: bigint;
@@ -154,6 +152,9 @@ const exactCoin = (funds: Funds, lovelace: bigint): Coin | undefined =>
       !funds.reserved.has(coinId(coin)),
   );
 
+const tooLittle = () =>
+  new UserError(`Move at least ${formatAda(MIN_MOVE_LOVELACE)} ADA at a time.`);
+
 export const MoveOut = ({ wallet }: { readonly wallet: ConnectedWallet }) => {
   const { accountAddress } = useSession();
   const { openAccount } = useDoors();
@@ -176,8 +177,7 @@ export const MoveOut = ({ wallet }: { readonly wallet: ConnectedWallet }) => {
 
   const start = async () => {
     const lovelace = parseAda(amount);
-    if (lovelace < MIN_WITHDRAWAL)
-      throw new UserError("Move at least 2 ADA at a time.");
+    if (lovelace < MIN_MOVE_LOVELACE) throw tooLittle();
     setStep("Opening your Midgard account");
     const account = await openAccount();
     if (account === null) return;
@@ -210,8 +210,7 @@ export const MoveOut = ({ wallet }: { readonly wallet: ConnectedWallet }) => {
         reserved: held.reserved,
       },
     );
-    if (payment.lovelace < MIN_WITHDRAWAL)
-      throw new UserError("Move at least 2 ADA at a time.");
+    if (payment.lovelace < MIN_MOVE_LOVELACE) throw tooLittle();
     await sendRecorded(
       account.address,
       {

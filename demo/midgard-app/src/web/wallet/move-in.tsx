@@ -1,7 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
-import { type BuiltTransaction } from "../../shared/api.js";
+import { type BuiltTransaction, MIN_MOVE_LOVELACE } from "../../shared/api.js";
 import { activityId } from "../activity.js";
 import { appApi } from "../app-api.js";
 import { Ada, useAction, Wait } from "../components/ui.js";
@@ -14,9 +14,6 @@ import { sendFromWallet } from "./cardano-transaction.js";
 import { useDoors } from "./doors.js";
 import { AmountField, Facts, Held, Sent, Submit } from "./form-parts.js";
 import { useActivity } from "./funds.js";
-
-/** Less could not be moved on or back out once it arrives. */
-const MIN_DEPOSIT = 2_000_000n;
 
 export const MoveIn = ({ wallet }: { readonly wallet: ConnectedWallet }) => {
   const { accountAddress } = useSession();
@@ -32,9 +29,9 @@ export const MoveIn = ({ wallet }: { readonly wallet: ConnectedWallet }) => {
 
   const move = async () => {
     const lovelace = parseAda(amount);
-    if (lovelace < MIN_DEPOSIT)
+    if (lovelace < MIN_MOVE_LOVELACE)
       throw new UserError(
-        "Move at least 2 ADA, so you can move it back later.",
+        `Move at least ${formatAda(MIN_MOVE_LOVELACE)} ADA, so you can move it back later.`,
       );
     if (balance.data !== undefined && lovelace > balance.data)
       throw new UserError(
