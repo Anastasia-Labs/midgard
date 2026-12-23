@@ -198,26 +198,28 @@ export const redactPublicLogger = <O>(
         ? [descriptor.value]
         : [];
     });
+    const annotations = HashMap.fromIterable<string, unknown>(
+      [...options.annotations].map(
+        ([key, entry]) =>
+          [
+            diagnosticKey(key),
+            !knownFields.has(key) || sensitiveNames.test(key)
+              ? REDACTED
+              : safeDiagnostic(redact.value(entry, 0, key), key),
+          ] as const,
+      ),
+    );
     return {
       ...options,
       message: safeDiagnostic(redact.value(options.message)),
       cause: Cause.empty,
-      annotations: HashMap.fromIterable(
-        [...options.annotations].map(
-          ([key, entry]) =>
-            [
-              diagnosticKey(key),
-              !knownFields.has(key) || sensitiveNames.test(key)
-                ? REDACTED
-                : safeDiagnostic(redact.value(entry, 0, key), key),
-            ] as const,
-        ),
-      ).pipe(
-        HashMap.set<string, unknown>(
-          "failure_types",
-          tags.length === 0 ? "unknown" : tags.join(","),
-        ),
-      ),
+      annotations: Cause.isEmpty(options.cause)
+        ? annotations
+        : HashMap.set(
+            annotations,
+            "failure_types",
+            tags.length === 0 ? "unknown" : tags.join(","),
+          ),
       spans: List.map(options.spans, (span) => ({
         ...span,
         label: "runtime",

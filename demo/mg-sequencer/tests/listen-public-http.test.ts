@@ -390,6 +390,8 @@ describe("public diagnostic rendering", () => {
     for (const unsafe of [prefixedHex, base64, freeform])
       expect(output).not.toContain(unsafe);
     expect(output).toContain("E_HTTP_INTERNAL");
+    // This line reported no failure, so it must not be labelled with one.
+    expect(output).not.toContain("failure_types");
     expect(output).toContain('"count":7');
   });
 
