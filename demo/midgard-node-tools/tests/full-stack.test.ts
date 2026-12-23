@@ -319,6 +319,19 @@ describe("published stack readiness schemas", () => {
     expect(awaiting(["operator_not_yet_active"])).toBe(true);
     expect(awaiting(["operator_not_yet_active", "db_unhealthy"])).toBe(false);
   });
+  it("waits out a settlement error while the node still starts", () => {
+    expect(
+      stackIsReady({
+        ...ready,
+        node: {
+          ...ready.node,
+          ready: false,
+          reasons: ["wallet_seed_pending"],
+          settlement: { state: "error" },
+        },
+      }),
+    ).toBe(false);
+  });
   it("refuses settlement errors even when node HTTP reports ready", () =>
     expect(() =>
       stackIsReady({

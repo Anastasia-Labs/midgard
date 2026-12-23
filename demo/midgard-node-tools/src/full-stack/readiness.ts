@@ -57,13 +57,14 @@ export const onlyAwaitingActivation = (reasons: unknown) =>
 
 /**
  * The node is ready, with no reasons but its operator awaiting activation,
- * and its settlement is healthy.
+ * and its settlement is healthy. Settlement retries, and its first pass can
+ * fail while the node still starts, so an error counts once the node is ready.
  */
 export function nodeIsReady(value: unknown) {
   const node = value as
     | { ready?: boolean; reasons?: unknown[]; settlement?: { state?: string } }
     | undefined;
-  if (node?.settlement?.state === "error")
+  if (node?.ready === true && node.settlement?.state === "error")
     throw new Error("Automatic settlement is unhealthy");
   return (
     ((node?.ready === true && node.reasons?.length === 0) ||
