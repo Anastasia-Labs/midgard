@@ -286,7 +286,8 @@ from `limit_conn` so `mg-node` edge fleets can multiplex coalesced batches,
 samples 2xx/3xx `/submit` and `/submit/batch` stdout access logs by default
 (configurable via `MIDGARD_PUBLIC_INGRESS_ACCESS_LOG` while retaining all 4xx/5xx
 logs and stderr warnings), and rate limits the health, readiness and admin
-routes; the node's limiter decides submit routes. L2 reads and `/tx/evaluate`
+routes per client, which behind a trusted proxy is the one it names in
+`X-Midgard-Client-IP`; the node's limiter decides submit routes. L2 reads and `/tx/evaluate`
 go to the stack's own `mg-node`, over a second socket, at 30 reads and 2
 evaluations a second per address, since `mg-node` limits no client itself. On `/submit` and
 `/submit/batch` it reads the whole body (spooling past its 256 KiB memory

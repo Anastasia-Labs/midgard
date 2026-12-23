@@ -38,6 +38,8 @@ const BODY_BYTES = 295_048;
 // node's CLIENT_ACTIVE_MAX. A cap other than the node's 4 shows nginx takes
 // the argument.
 const CLIENT_ACTIVE = 5;
+/** A reverse proxy's address, which may name the client it forwards for. */
+const PROXY = "127.0.0.2";
 
 const nginxBinary = () => {
   for (const candidate of [
@@ -164,6 +166,7 @@ describe("public ingress served by nginx", { skip }, () => {
         site: { hostname: SITE_HOST, socketPath: siteSocketPath },
         submitBodyBytes: BODY_BYTES,
         clientActiveMax: CLIENT_ACTIVE,
+        trustedProxyCidrs: [PROXY],
       },
     )
       .replace("/run/public/tls-cert.pem", join(directory, "cert.pem"))
@@ -219,12 +222,20 @@ describe("public ingress served by nginx", { skip }, () => {
   const agent = new Agent({ keepAlive: true, maxSockets: 4 });
   const send = (
     path,
-    { method = "GET", body, headers = {}, via = agent, host = HOST } = {},
+    {
+      method = "GET",
+      body,
+      headers = {},
+      via = agent,
+      host = HOST,
+      from = "127.0.0.1",
+    } = {},
   ) =>
     new Promise((resolve, reject) => {
       const outgoing = request(
         {
           host: "127.0.0.1",
+          localAddress: from,
           port,
           servername: host,
           ca,
@@ -427,6 +438,19 @@ describe("public ingress served by nginx", { skip }, () => {
     headerCount,
   });
   registerPublicIngressSiteTests({ site, seen, send, count });
+
+  test("limits health checks for each client a trusted proxy names, not for the proxy", async () => {
+    const check = (client) =>
+      send("/healthz", {
+        from: PROXY,
+        headers: { "x-midgard-client-ip": client },
+      });
+    const flood = await Promise.all(
+      Array.from({ length: 60 }, () => check("203.0.113.1")),
+    );
+    assert.ok(count(flood)[429] > 0, JSON.stringify(count(flood)));
+    assert.equal((await check("203.0.113.2")).status, 200);
+  });
 
   // Last: the flood drains this address's rate on health and admin routes.
   test("refuses a concurrent request past the client cap from one address, and floods of health checks, in the node's JSON shape", async () => {

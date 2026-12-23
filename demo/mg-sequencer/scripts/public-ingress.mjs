@@ -189,10 +189,11 @@ const parseAccessLogConfig = (modeOption, sampleOption, envMode, envSample) => {
  * address at `clientActiveMax`, exempts explicitly configured trusted proxy
  * CIDRs (`trustedProxyCidrs`) from `limit_conn` so `mg-node` edge fleets can
  * multiplex high-RPS traffic without hitting the 16-connection proxy cap, and
- * keeps a per-address rate on health, readiness and admin routes, which no
- * public flood can drain. The refusals nginx makes itself answer in the
- * node's JSON shape with Retry-After; responses from the node pass through
- * untouched.
+ * keeps a rate on health, readiness and admin routes, which no public flood can
+ * drain. That rate, like every other, is per client: the connecting address, or
+ * the one a trusted proxy names in X-Midgard-Client-IP. The refusals nginx
+ * makes itself answer in the node's JSON shape with Retry-After; responses from
+ * the node pass through untouched.
  *
  * `readSocketPath` is the read node's socket; without it the ingress serves no
  * reads. The read node limits no client itself, so nginx does: a rate per
@@ -394,7 +395,7 @@ ${accessLogBlock}
     default $remote_addr;
     ~^1:(.+)$ $1;
   }
-  limit_req_zone $binary_remote_addr zone=liveness_ip:1m rate=10r/s;
+  limit_req_zone $forwarded_client_ip zone=liveness_ip:1m rate=10r/s;
   limit_conn_zone $limit_conn_key zone=connections:1m;
   # Plain HTTP to the node over its socket. Idle connections stay open for
   # reuse; the node keeps them 65 s, longer than nginx does, so nginx closes
