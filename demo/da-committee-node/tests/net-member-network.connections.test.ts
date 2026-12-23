@@ -1,18 +1,35 @@
+import { randomBytes } from "node:crypto";
+
 import {
   DA_REDIAL_DELAYS_MS,
   DaBlobGossipTopic,
 } from "@al-ft/midgard-core/da-blob";
-import { openDaBlobHaveSender } from "@al-ft/midgard-da/blob-net";
+import {
+  type DaBlockAttestation,
+  decodeDaBlockAttestation,
+} from "@al-ft/midgard-core/da-messages";
+import {
+  keepDaConnection,
+  openDaBlobHaveSender,
+} from "@al-ft/midgard-da/blob-net";
+import { freeLoopbackPort } from "@al-ft/midgard-test-support/free-port";
+import { noise } from "@chainsafe/libp2p-noise";
+import { yamux } from "@chainsafe/libp2p-yamux";
+import { identify } from "@libp2p/identify";
 import { peerIdFromString } from "@libp2p/peer-id";
+import { tcp } from "@libp2p/tcp";
 import { multiaddr } from "@multiformats/multiaddr";
+import { createLibp2p } from "libp2p";
 import { describe, expect, it } from "vitest";
 
 import {
   FINGERPRINT,
+  notify,
   until,
   untilClosed,
   untilConnections,
   untilMeshed,
+  untilSubscribed,
 } from "./helpers/member-network-waits.js";
 import {
   hex,
@@ -23,9 +40,42 @@ import {
   registryOf,
   serves,
   silent,
+  type TestMember,
+  type TestPeer,
 } from "./helpers/member-networks.js";
 
 const { startCommittee, startTestPeer } = memberNetworks();
+
+const attestation = (): DaBlockAttestation => ({
+  headerHash: randomBytes(28),
+  signerIndex: 0,
+  signature: randomBytes(64),
+});
+
+/** The attestations `peer` has heard. */
+const attestationsHeard = (peer: TestPeer): DaBlockAttestation[] => {
+  const heard: DaBlockAttestation[] = [];
+  peer.node.services.pubsub.addEventListener("message", ({ detail }) => {
+    heard.push(decodeDaBlockAttestation(detail.data));
+    notify();
+  });
+  return heard;
+};
+
+/** Resolves once `member`'s gossip stream to `peer` is open: the member
+ * sends its subscriptions on it, and publishes on it from then on. */
+const untilHearsAttestations = async (member: TestMember, peer: TestPeer) => {
+  await untilSubscribed(
+    peer.node.services.pubsub,
+    DaBlobGossipTopic.attestations,
+    member.peer.peerId,
+  );
+  await untilSubscribed(
+    member.network.node.services.pubsub,
+    DaBlobGossipTopic.attestations,
+    peer.peer.peerId,
+  );
+};
 
 describe("connections", () => {
   it("redials from the lower signer index on its clock, and gossip and announcements flow again", async () => {
@@ -71,7 +121,7 @@ describe("connections", () => {
     expect(p.requests).toHaveLength(1);
   });
 
-  it("uses a second connection from a peer as soon as it opens", async () => {
+  it("hangs up a peer's older connection when it opens another, and asks on the new one", async () => {
     const [member, producer] = [await newPeer(), await newPeer()];
     const [m0] = await startCommittee(
       [member],
@@ -86,67 +136,74 @@ describe("connections", () => {
     const second = await p.node.dial(multiaddr(m0.peer.address), {
       force: true,
     });
-    // The first connection stays open, but the request on it ends.
     await untilClosed(p.requests[0]);
+    await untilConnections(m0.network.node, producer.peerId, 1);
     openDaBlobHaveSender(second, FINGERPRINT).announce([blob.id]);
     await until(() => p.requests.length === 2);
     expect(second.streams).toContain(p.requests[1]);
   });
 
-  it("keeps what a peer announced on its newest connection when an older one closes", async () => {
+  // Gossipsub keeps one stream to a peer, whatever the peer's connections.
+  it("still sends a producer attestations after its DA preflight has come and gone", async () => {
     const [member, producer] = [await newPeer(), await newPeer()];
     const [m0] = await startCommittee(
       [member],
       registryOf([member], [producer]),
     );
-    const [wanted, later] = [newBlob(), newBlob()];
-    const p = await startTestPeer(producer, serves([wanted, later]));
-    await p.connect(m0);
-    const [first] = p.node.getConnections(peerIdFromString(m0.peer.peerId));
-    const second = await p.node.dial(multiaddr(m0.peer.address), {
-      force: true,
-    });
-    await untilConnections(m0.network.node, producer.peerId, 2);
-    m0.network.want(wanted.id);
-    // One frame carries both ids, so once the member has the blob it wants,
-    // it has taken in the other as well.
-    openDaBlobHaveSender(second, FINGERPRINT).announce([wanted.id, later.id]);
-    await until(() => m0.blobs.has(hex(wanted.id)));
+    const p = await startTestPeer(producer, silent);
+    const heard = attestationsHeard(p);
+    const kept = keepDaConnection(
+      p.node,
+      [multiaddr(m0.peer.address)],
+      () => undefined,
+    );
+    await untilHearsAttestations(m0, p);
 
-    // The peer announces nothing when its older connection closes.
-    await first.close();
-    await untilConnections(m0.network.node, producer.peerId, 1);
-    m0.network.want(later.id);
-    await until(() => m0.blobs.has(hex(later.id)));
-    expect(p.requests).toHaveLength(2);
+    // The preflight has the producer's identity and no gossip.
+    const preflight = await createLibp2p({
+      privateKey: producer.privateKey,
+      transports: [tcp()],
+      connectionEncrypters: [noise()],
+      streamMuxers: [yamux()],
+      services: { identify: identify() },
+    });
+    const identified = new Promise((resolve) => {
+      m0.network.node.addEventListener("peer:identify", resolve, {
+        once: true,
+      });
+    });
+    await preflight.dial(multiaddr(m0.peer.address));
+    await identified;
+    await preflight.stop();
+
+    await untilHearsAttestations(m0, p);
+    const sent = attestation();
+    await m0.network.publishAttestation(sent);
+    await until(() => heard.length > 0);
+    expect(heard).toEqual([sent]);
+    kept.stop();
   });
 
-  it("falls back to an older open connection when the newest closes, and announces again on it", async () => {
-    const [member, relay, producer] = [
-      await newPeer(),
-      await newPeer(),
-      await newPeer(),
-    ];
+  it("sends attestations to a producer that is back before its lost connection has closed", async () => {
+    const [member, producer] = [await newPeer(), await newPeer()];
     const [m0] = await startCommittee(
       [member],
-      registryOf([relay, member], [producer]),
+      registryOf([member], [producer]),
     );
-    const held = newBlob();
-    m0.blobs.set(hex(held.id), held.bytes);
-    const source = await startTestPeer(producer, serves([]));
-    await source.connect(m0);
-    const p = await startTestPeer(relay, serves([]));
-    await p.connect(m0);
-    const second = await p.node.dial(multiaddr(m0.peer.address), {
-      force: true,
-    });
-    // The member tells the peer what it holds on each connection it uses.
-    await until(() => p.haves.length === 2);
+    const lost = await startTestPeer(producer, silent);
+    await lost.connect(m0);
 
-    // It falls back to the first, and tells the peer again on it.
-    await second.close();
-    await until(() => p.haves.length === 3);
-    // A producer supplies blobs but has no inbound announcement protocol.
-    expect(source.haves).toEqual([]);
+    const back = await startTestPeer(
+      { ...producer, port: await freeLoopbackPort() },
+      silent,
+    );
+    const heard = attestationsHeard(back);
+    await back.node.dial(multiaddr(m0.peer.address));
+    await untilConnections(m0.network.node, producer.peerId, 1);
+    await untilHearsAttestations(m0, back);
+    const sent = attestation();
+    await m0.network.publishAttestation(sent);
+    await until(() => heard.length > 0);
+    expect(heard).toEqual([sent]);
   });
 });
