@@ -44,17 +44,22 @@ export function l2PeerRoute(config: StackConfig) {
 }
 
 /**
- * The node's L2_TX_PEERS with the other instance's node added to
- * `configuredPeers`, the peers the operator set: the attached node by the
- * peer id the stack admits, the stack's by its producer manifest.
+ * The libp2p addresses of the other operators' nodes: `configured`, the
+ * comma-separated peers the operator set, then the other instance's node on
+ * this host. The stack knows the attached node by the peer id it admits; the
+ * attached instance knows the stack's by its producer manifest.
  */
-export async function l2PeerEnvironment(
+export async function l2Peers(
   config: StackConfig,
-  configuredPeers: string | undefined,
-): Promise<Record<string, string>> {
+  configured: string | undefined,
+): Promise<string[]> {
+  const peers = (configured ?? "")
+    .split(",")
+    .map((peer) => peer.trim())
+    .filter(Boolean);
   const stack = config.attachedTo;
   const [attached] = attachedProducers(stack ?? config);
-  if (attached === undefined) return {};
+  if (attached === undefined) return peers;
   const peerId =
     stack === undefined
       ? attached.split("/p2p/")[1]!
@@ -66,10 +71,11 @@ export async function l2PeerEnvironment(
             ),
           ) as { runtime_topology: { producer_peer_id: string } }
         ).runtime_topology.producer_peer_id;
-  const peer = `/dns4/${stack === undefined ? ATTACHED_NODE : STACK_NODE}/tcp/${LIBP2P_PORT.toString()}/p2p/${peerId}`;
-  return {
-    L2_TX_PEERS: [configuredPeers, peer].filter(Boolean).join(","),
-  };
+  const node = stack === undefined ? ATTACHED_NODE : STACK_NODE;
+  return [
+    ...peers,
+    `/dns4/${node}/tcp/${LIBP2P_PORT.toString()}/p2p/${peerId}`,
+  ];
 }
 
 /** The node's place on the peer network, under the name its peer dials. */

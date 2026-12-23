@@ -27,11 +27,7 @@ import { nativeLedgerPaths } from "./native-ledger.js";
 import { publicRolesPath, type StackProcesses } from "./process.js";
 import { CONTAINER, hostUser, privateDirectory } from "./public-containers.js";
 import { publicIngress } from "./public-ingress.js";
-import {
-  l2PeerEnvironment,
-  l2PeerNodeNetworks,
-  l2PeerRoute,
-} from "./public-l2-peers.js";
+import { l2PeerNodeNetworks, l2PeerRoute, l2Peers } from "./public-l2-peers.js";
 import {
   MONITORING_IMAGES,
   monitoringPorts,
@@ -347,7 +343,7 @@ export async function publicNodeEnvironment(
     MIDGARD_PUBLIC_HUB_ORACLE_POLICY_ID: hubOraclePolicyId,
     // The release image carries its own pinned L1 transport.
     L1_NODE_TRANSPORT_BINARY_PATH: CONTAINER.transport,
-    ...(await l2PeerEnvironment(processes.config, env.L2_TX_PEERS)),
+    L2_TX_PEERS: (await l2Peers(processes.config, env.L2_TX_PEERS)).join(","),
   };
 }
 

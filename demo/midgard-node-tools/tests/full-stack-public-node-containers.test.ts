@@ -457,6 +457,14 @@ describe("public node containers", () => {
       l2_peers: { aliases: ["l2-peer-stack"] },
     });
     expect(model.networks!.l2_peers!.external).not.toBe(true);
+    // The read node hears both soft feeds: each node signs only its own shifts.
+    expect(model.services["public-mg-node"]).toMatchObject({
+      command: expect.arrayContaining([
+        expect.stringMatching(/^\/dns4\/midgard-node\/tcp\/39002\/p2p\//),
+        `/dns4/l2-peer-attached/tcp/39002/p2p/${peerId}`,
+      ]),
+      networks: { l2_peers: {} },
+    });
     expect(Object.keys(model.services["public-ingress"]!.networks!)).toEqual([
       "public_ingress",
     ]);

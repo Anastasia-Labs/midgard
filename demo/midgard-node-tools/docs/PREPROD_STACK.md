@@ -317,7 +317,9 @@ stack sets this up when its `da.admittedProducers` names a producer on
 such producer. Run the stack again after admitting the second instance, before
 attaching it: the stack's Compose project creates the network and the second
 instance's project joins it. An `L2_TX_PEERS` already in either `.env` is kept
-beside the generated peer.
+beside the generated peer. The stack's read node listens to its own node and to
+every one of these peers: only the operator on shift signs the soft feed, so a
+read node that misses one reports no soft confirmations during its shifts.
 
 A second instance of a public stack (`preprod-rehearsal` or `preprod-public`)
 runs from a linked worktree built for the stack's profile, with

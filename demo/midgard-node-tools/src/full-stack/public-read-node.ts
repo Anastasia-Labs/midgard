@@ -13,6 +13,7 @@ import {
   privateDirectory,
   socketHealthcheck,
 } from "./public-containers.js";
+import { l2PeerRoute, l2Peers } from "./public-l2-peers.js";
 import {
   monitoringPorts,
   READ_NODE_METRICS_PORT,
@@ -24,7 +25,7 @@ export const READ_NODE = "public-mg-node";
 /**
  * The read node (`mg-node`) behind the ingress: it holds no key, follows L1
  * through the stack's Cardano node, reads blocks from the public DA and hears
- * the node's soft feed. It serves its API only on its own socket, and its
+ * the soft feed of every operator's node, since only the one on shift signs it. It serves its API only on its own socket, and its
  * metrics on a port published to the host's loopback for Prometheus.
  */
 export async function publicReadNode(
@@ -40,7 +41,7 @@ export async function publicReadNode(
   const data = await privateDirectory(
     join(config.runDirectory, "mg-node-data"),
   );
-  // The node's libp2p identity: the peer that signs the soft feed.
+  // The libp2p identity of the stack's own node.
   const identity = isCelestiaStack(config)
     ? env.P2P_PRIVATE_KEY_SOURCE?.trim()
     : env[config.da.producerTransportEnv];
@@ -71,7 +72,10 @@ export async function publicReadNode(
       ...["--metrics-listen", `0.0.0.0:${READ_NODE_METRICS_PORT}`],
       ...(peerId === undefined
         ? ["--no-soft-feed"]
-        : ["--soft-feed-peer", `/dns4/midgard-node/tcp/39002/p2p/${peerId}`]),
+        : [
+            `/dns4/midgard-node/tcp/39002/p2p/${peerId}`,
+            ...(await l2Peers(config, env.L2_TX_PEERS)),
+          ].flatMap((peer) => ["--soft-feed-peer", peer])),
     ],
     ...(celestia === undefined
       ? {}
@@ -99,6 +103,9 @@ export async function publicReadNode(
     ports: [
       `127.0.0.1:${monitoringPorts(env).readNode}:${READ_NODE_METRICS_PORT}`,
     ],
-    networks: { midgard_net: {} },
+    networks: {
+      midgard_net: {},
+      ...(l2PeerRoute(config) === undefined ? {} : { l2_peers: {} }),
+    },
   };
 }
