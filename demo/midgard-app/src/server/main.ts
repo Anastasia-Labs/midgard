@@ -6,15 +6,11 @@ import { fileURLToPath } from "node:url";
 import {
   loadUserDeployment,
   openProviderL1View,
-  requireKupoCoverage,
   resolveL1Access,
-  resolveSeedPhrase,
 } from "@al-ft/midgard-user-cli";
 
 import { type AppConfig, type AppStatus } from "../shared/api.js";
 import { createAppServer } from "./app-server.js";
-import { createFaucet, type Faucet } from "./faucet.js";
-import { openFaucetLedger } from "./faucet-ledger.js";
 import { readSettings, type Settings, SETTINGS_HELP } from "./settings.js";
 import { loadSite } from "./site.js";
 
@@ -54,40 +50,14 @@ const main = async (): Promise<void> => {
   const deployment = await loadUserDeployment(settings.manifestPath);
   if (deployment.network === "Mainnet")
     throw new Error("midgard-app serves test networks only.");
-  const access = resolveL1Access({}, process.env, deployment.network);
-  const openView = (seedPhrase?: string) =>
-    openProviderL1View(
-      {
-        access,
-        network: deployment.network,
-        slotConfig: deployment.slotConfig,
-        seedPhrase,
-      },
-      fetch,
-    );
-  const openFaucet = async (): Promise<Faucet | null> => {
-    if (settings.faucet === null) return null;
-    const { seedFile, ledgerFile, dripLovelace, dailyLovelace } =
-      settings.faucet;
-    const seedPhrase = resolveSeedPhrase({ file: seedFile }, {});
-    const openWallet = async () => (await openView(seedPhrase)).lucid;
-    const address = await (await openWallet()).wallet().address();
-    if (access.kind === "kupmios")
-      await requireKupoCoverage(fetch, access.kupoUrl, [
-        { role: "faucet wallet", address },
-      ]);
-    return createFaucet({
-      openWallet,
-      ledger: await openFaucetLedger({
-        file: ledgerFile,
-        dripLovelace,
-        dailyLovelace,
-      }),
-      dripLovelace,
-    });
-  };
-
-  const view = await openView();
+  const view = await openProviderL1View(
+    {
+      access: resolveL1Access({}, process.env, deployment.network),
+      network: deployment.network,
+      slotConfig: deployment.slotConfig,
+    },
+    fetch,
+  );
   const status = async (): Promise<AppStatus> => {
     try {
       const slotTime = view.lucid.slotToUnixTime(await view.indexedSlot());
@@ -104,10 +74,6 @@ const main = async (): Promise<void> => {
     walletUrl: settings.walletUrl,
     explorerUrl: settings.explorerUrl,
     hubOraclePolicyId: deployment.hubOraclePolicyId,
-    faucet:
-      settings.faucet === null
-        ? null
-        : { dripLovelace: settings.faucet.dripLovelace.toString() },
   };
   const server = createAppServer({
     site: await loadSite(
@@ -115,8 +81,6 @@ const main = async (): Promise<void> => {
       config,
     ),
     nodeUrl: settings.nodeUrl,
-    behindIngress: "socket" in settings.listen,
-    faucet: await openFaucet(),
     status,
   });
   const place = await listen(server, settings.listen);

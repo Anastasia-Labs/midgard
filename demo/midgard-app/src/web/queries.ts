@@ -2,7 +2,7 @@
 import { QueryCache, QueryClient, useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 
-import { appApi } from "./app-api.js";
+import { readStatus } from "./app-api.js";
 import { config } from "./config.js";
 import { createNodeApi } from "./node-api.js";
 
@@ -58,6 +58,6 @@ export const useReadiness = () =>
 export const useCardanoStatus = () =>
   useQuery({
     queryKey: ["cardano-status"],
-    queryFn: appApi.status,
+    queryFn: readStatus,
     refetchInterval: 30_000,
   });

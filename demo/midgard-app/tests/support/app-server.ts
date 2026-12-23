@@ -16,7 +16,6 @@ const testConfig: AppConfig = {
   walletUrl: "https://wallet.example.org",
   explorerUrl: "https://explorer.example.org",
   hubOraclePolicyId: "ab".repeat(28),
-  faucet: null,
 };
 
 const siteDirectory = () => {
@@ -30,31 +29,20 @@ const siteDirectory = () => {
   return directory;
 };
 
-type Request = {
-  readonly body?: unknown;
-  readonly headers?: Readonly<Record<string, string>>;
-};
-
 const servers: Server[] = [];
 afterEach(() => {
   for (const server of servers.splice(0)) server.close();
 });
 
-/** The running server on a loopback port, closed when the test ends. */
+/** Requests to a server on a loopback port, closed when the test ends. */
 export const startServer = async ({
-  behindIngress = false,
-  faucet = null,
   network = testConfig.network,
 }: {
-  readonly behindIngress?: boolean;
-  readonly faucet?: Parameters<typeof createAppServer>[0]["faucet"];
   readonly network?: string;
 } = {}) => {
   const server = createAppServer({
     site: await loadSite(siteDirectory(), { ...testConfig, network }),
     nodeUrl: testConfig.nodeUrl,
-    behindIngress,
-    faucet,
     status: async () => ({ cardano: { ok: false } }),
   });
   servers.push(server);
@@ -62,15 +50,9 @@ export const startServer = async ({
     server.listen(0, "127.0.0.1", resolve);
   });
   const { port } = server.address() as AddressInfo;
-  const request = async (path: string, { body, headers }: Request = {}) => {
+  return async (path: string, method = "GET") => {
     const response = await fetch(`http://127.0.0.1:${port.toString()}${path}`, {
-      headers: { "Content-Type": "application/json", ...headers },
-      ...(body === undefined
-        ? {}
-        : {
-            method: "POST",
-            body: typeof body === "string" ? body : JSON.stringify(body),
-          }),
+      method,
     });
     return {
       status: response.status,
@@ -78,9 +60,4 @@ export const startServer = async ({
       text: await response.text(),
     };
   };
-  const post = async (path: string, body: unknown, headers = {}) => {
-    const { status, text } = await request(path, { body, headers });
-    return { status, body: JSON.parse(text) as Record<string, unknown> };
-  };
-  return { port, request, post };
 };

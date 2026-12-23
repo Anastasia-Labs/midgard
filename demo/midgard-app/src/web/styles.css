@@ -132,18 +132,10 @@ a:hover {
   text-decoration-color: currentColor;
 }
 
-button,
-input {
+button {
   font: inherit;
   color: inherit;
-}
-
-button {
   cursor: pointer;
-}
-
-button:disabled {
-  cursor: default;
 }
 
 :focus-visible {
@@ -389,14 +381,8 @@ main:has(> .earth) + .foot {
   color: var(--on-colour);
 }
 
-.button-midgard:hover:not(:disabled) {
+.button-midgard:hover {
   background: var(--midgard-press);
-}
-
-.button:disabled {
-  background: var(--sunk);
-  color: var(--ink);
-  border-color: var(--line);
 }
 
 .button-quiet {
@@ -408,13 +394,8 @@ main:has(> .earth) + .foot {
   min-height: 50px;
 }
 
-.button-quiet:hover:not(:disabled) {
+.button-quiet:hover {
   background: var(--sunk);
-}
-
-.button-quiet:disabled {
-  color: var(--soft-ink);
-  border-color: var(--line);
 }
 
 .icon-button {
@@ -438,11 +419,6 @@ main:has(> .earth) + .foot {
 .top-end .icon-button {
   width: 40px;
   height: 40px;
-}
-
-.ada {
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
 }
 
 .code {
@@ -510,25 +486,8 @@ main:has(> .earth) + .foot {
   border-radius: 10px;
   font-size: 0.9375rem;
   color: var(--ink);
-  background: color-mix(
-    in srgb,
-    var(--tone, var(--strong-line)) 10%,
-    var(--panel)
-  );
-  border: 1px solid
-    color-mix(in srgb, var(--tone, var(--strong-line)) 40%, var(--panel));
-}
-
-.note-warning {
-  --tone: var(--waiting);
-}
-
-.note-danger {
-  --tone: var(--danger);
-}
-
-.note-good {
-  --tone: var(--midgard);
+  background: color-mix(in srgb, var(--danger) 10%, var(--panel));
+  border: 1px solid color-mix(in srgb, var(--danger) 40%, var(--panel));
 }
 
 .empty {
@@ -594,37 +553,6 @@ main:has(> .earth) + .foot {
 
 .more[open] summary {
   margin-bottom: 12px;
-}
-
-.form {
-  display: grid;
-  gap: 20px;
-}
-
-.field {
-  display: grid;
-  gap: 6px;
-  font-size: 0.9375rem;
-}
-
-.field > span {
-  color: var(--soft-ink);
-  font-size: 0.9375rem;
-}
-
-.field input {
-  width: 100%;
-  min-height: 48px;
-  padding: 10px 14px;
-  font: 0.9375rem var(--mono);
-  background: var(--page);
-  border: 1px solid var(--strong-line);
-  border-radius: 10px;
-}
-
-::placeholder {
-  color: var(--soft-ink);
-  opacity: 0.65;
 }
 
 /* Strata: blocks as ground */

@@ -1,5 +1,3 @@
-import { Link } from "wouter";
-
 import { Roots } from "../components/roots.js";
 import { Strata } from "../components/strata.js";
 import {
@@ -9,7 +7,7 @@ import {
   Skeleton,
   Wait,
 } from "../components/ui.js";
-import { config } from "../config.js";
+import { config, FAUCET } from "../config.js";
 import { useLatestBlocks, useLatestTransactions } from "../queries.js";
 
 const LiveGround = () => {
@@ -55,9 +53,9 @@ export const HomePage = () => (
           <a className="button button-midgard" href={config.walletUrl}>
             Open the wallet
           </a>
-          <Link className="button-quiet" href="/faucet">
+          <a className="button-quiet" href={FAUCET}>
             Get test ADA
-          </Link>
+          </a>
         </div>
       </PageTitle>
       <LiveGround />

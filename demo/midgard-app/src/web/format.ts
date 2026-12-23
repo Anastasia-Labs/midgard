@@ -1,17 +1,4 @@
-/** Amounts, times and hashes, as people read them. */
-
-const LOVELACE_PER_ADA = 1_000_000n;
-/** Exact ada text with grouped thousands: 1,250.5 */
-export const formatAda = (lovelace: bigint): string => {
-  const whole = (lovelace / LOVELACE_PER_ADA)
-    .toString()
-    .replace(/\B(?=(?:\d{3})+$)/gu, ",");
-  const fraction = (lovelace % LOVELACE_PER_ADA)
-    .toString()
-    .padStart(6, "0")
-    .replace(/0+$/u, "");
-  return fraction === "" ? whole : `${whole}.${fraction}`;
-};
+/** Times and hashes, as people read them. */
 
 export const shorten = (text: string, lead = 8, tail = 6): string =>
   text.length <= lead + tail + 1

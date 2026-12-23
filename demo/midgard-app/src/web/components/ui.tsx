@@ -1,30 +1,11 @@
 /** The small parts every page is made of. */
 import { type ReactNode, useEffect, useState } from "react";
 
-import {
-  formatAda,
-  formatAgo,
-  formatDuration,
-  formatTime,
-  shorten,
-} from "../format.js";
+import { formatAgo, formatDuration, formatTime, shorten } from "../format.js";
 import { type HeadLevel, type Timing } from "../node-api.js";
 import { useNow, useTiming } from "../queries.js";
 import { describeError } from "../user-error.js";
 import { Icon } from "./icons.js";
-
-export const Ada = ({ lovelace }: { readonly lovelace: bigint }) => {
-  const [whole, fraction] = formatAda(lovelace).split(".");
-  return (
-    <span className="ada">
-      {whole}
-      {fraction === undefined ? null : (
-        <span className="ada-fraction">.{fraction}</span>
-      )}
-      <span className="ada-unit"> ADA</span>
-    </span>
-  );
-};
 
 export const CopyButton = ({
   text,
@@ -136,24 +117,6 @@ export const Skeleton = ({ lines = 3 }: { readonly lines?: number }) => (
   </div>
 );
 
-export const Note = ({
-  tone = "plain",
-  title,
-  children,
-}: {
-  readonly tone?: "plain" | "warning" | "danger" | "good";
-  readonly title?: string;
-  readonly children?: ReactNode;
-}) => (
-  <div
-    className={`note note-${tone}`}
-    role={tone === "danger" ? "alert" : undefined}
-  >
-    {title === undefined ? null : <strong>{title}</strong>}
-    {children}
-  </div>
-);
-
 export const LoadError = ({
   error,
   retry,
@@ -161,12 +124,12 @@ export const LoadError = ({
   readonly error: unknown;
   readonly retry: () => unknown;
 }) => (
-  <Note tone="danger">
+  <div className="note" role="alert">
     <p>{describeError(error)}</p>
     <button type="button" className="button-quiet" onClick={() => void retry()}>
       Try again
     </button>
-  </Note>
+  </div>
 );
 
 export const Empty = ({
@@ -198,23 +161,4 @@ export const PageTitle = ({
       {children}
     </header>
   );
-};
-
-/** Runs one action at a time and says in words how the last one failed. */
-export const useAction = () => {
-  const [error, setError] = useState<string>();
-  const [busy, setBusy] = useState(false);
-  const run = async (action: () => Promise<void>): Promise<void> => {
-    setError(undefined);
-    setBusy(true);
-    try {
-      await action();
-    } catch (cause) {
-      console.error(cause);
-      setError(describeError(cause));
-    } finally {
-      setBusy(false);
-    }
-  };
-  return { busy, error, run };
 };

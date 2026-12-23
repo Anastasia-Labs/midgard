@@ -1,7 +1,7 @@
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Link, useLocation } from "wouter";
 
-import { config, DISCORD, DOCS_REPOSITORY } from "../config.js";
+import { config, DISCORD, DOCS_REPOSITORY, FAUCET } from "../config.js";
 import { Icon, type IconName } from "./icons.js";
 
 type NavigationItem = {
@@ -11,7 +11,6 @@ type NavigationItem = {
 };
 
 const PAGES: readonly NavigationItem[] = [
-  { href: "/faucet", name: "Faucet", icon: "drop" },
   { href: "/status", name: "Status", icon: "pulse" },
   { href: "/about", name: "About", icon: "book" },
 ];
@@ -19,6 +18,7 @@ const PAGES: readonly NavigationItem[] = [
 const APPS: readonly NavigationItem[] = [
   { href: config.walletUrl, name: "Wallet", icon: "wallet" },
   { href: config.explorerUrl, name: "Explorer", icon: "blocks" },
+  { href: FAUCET, name: "Faucet", icon: "drop" },
 ];
 
 const Navigation = ({ className }: { readonly className: string }) => {

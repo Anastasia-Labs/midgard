@@ -11,7 +11,6 @@ import { Link, Route, Switch } from "wouter";
 import { Shell } from "./components/shell.js";
 import { Empty, PageTitle } from "./components/ui.js";
 import { AboutPage } from "./pages/about.js";
-import { FaucetPage } from "./pages/faucet.js";
 import { HomePage } from "./pages/home.js";
 import { StatusPage } from "./pages/status.js";
 import { queryClient } from "./queries.js";
@@ -33,7 +32,6 @@ createRoot(document.getElementById("root")!).render(
       <Shell>
         <Switch>
           <Route path="/" component={HomePage} />
-          <Route path="/faucet" component={FaucetPage} />
           <Route path="/status" component={StatusPage} />
           <Route path="/about" component={AboutPage} />
           <Route component={NotFound} />

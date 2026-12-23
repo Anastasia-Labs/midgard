@@ -2,7 +2,7 @@
   "name": "@al-ft/midgard-app",
   "version": "0.1.0",
   "private": true,
-  "description": "midgard-app: the public start page of a Midgard network, with its faucet and status page",
+  "description": "midgard-app: the public start page of a Midgard network, with its status page",
   "type": "module",
   "bin": {
     "midgard-app": "./dist/server/main.js"
@@ -23,10 +23,7 @@
     "directory": "demo/midgard-app"
   },
   "dependencies": {
-    "@al-ft/midgard-core": "workspace:*",
-    "@al-ft/midgard-user-cli": "workspace:*",
-    "@lucid-evolution/lucid": "0.8.9",
-    "effect": "^3.14.22"
+    "@al-ft/midgard-user-cli": "workspace:*"
   },
   "devDependencies": {
     "@al-ft/midgard-test-support": "workspace:*",
@@ -85,12 +82,6 @@
       "command": [
         "vitest",
         "run"
-      ],
-      "prerequisites": [
-        {
-          "kind": "build",
-          "package": "@al-ft/midgard-core"
-        }
       ]
     }
   }

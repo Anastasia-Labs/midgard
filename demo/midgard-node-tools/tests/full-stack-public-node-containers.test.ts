@@ -1,7 +1,7 @@
 import { execFile } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { appendFile, mkdir, readFile, stat, writeFile } from "node:fs/promises";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import { promisify } from "node:util";
 
 import { loadDaLibp2pIdentity } from "@al-ft/midgard-core/da-libp2p-identity";
@@ -234,18 +234,15 @@ describe("public node containers", () => {
     },
   );
 
-  it("runs the website on its own socket behind the ingress, with a faucet record that outlives the container", async () => {
+  it("runs the website on its own socket behind the ingress", async () => {
     const stack = await publicStack("site", null);
     const { config } = stack.processes;
-    const faucetSeedFile = join(config.runDirectory, "../private/faucet.seed");
-    await writeFile(faucetSeedFile, "faucet words", { mode: 0o600 });
     const image = `registry.example.test/midgard-app@sha256:${"5".repeat(64)}`;
     config.public!.site = {
       origin: "https://app.example.test",
       walletUrl: "https://wallet.example.test",
       explorerUrl: "https://explorer.example.test",
       image,
-      faucetSeedFile,
     };
     await preparePublicImages(stack.processes);
     const services = join(config.runDirectory, "services");
@@ -277,14 +274,6 @@ describe("public node containers", () => {
     expect(
       await readFile(join(services, "public-ingress.conf"), "utf8"),
     ).toContain(`server unix:${site.environment!.MIDGARD_APP_SOCKET};`);
-    const ledger = site.environment!.MIDGARD_APP_FAUCET_LEDGER_FILE!;
-    expect(site.volumes).toContainEqual(
-      expect.objectContaining({
-        source: join(config.runDirectory, "site-data"),
-        target: dirname(ledger),
-      }),
-    );
-    expect(JSON.stringify(site)).not.toContain("faucet words");
   });
 
   it("keeps every secret out of node.env and the containers' environment", async () => {

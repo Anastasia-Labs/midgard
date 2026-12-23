@@ -28,7 +28,6 @@ const siteAt = (origin: string) => ({
   walletUrl: "https://wallet.example.test",
   explorerUrl: "https://explorer.example.test",
   image: `registry.example.test/midgard-app@sha256:${"5".repeat(64)}`,
-  faucetSeedFile: null,
 });
 
 describe("preprod-public inputs refused before any build or spend", () => {

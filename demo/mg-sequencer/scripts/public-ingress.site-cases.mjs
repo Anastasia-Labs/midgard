@@ -13,7 +13,7 @@ export const createSite = () => {
     seen,
     start: async (path) => {
       server = createServer((req, res) => {
-        seen.push({ url: req.url, client: req.headers["x-midgard-client-ip"] });
+        seen.push(req.url);
         req.resume();
         req.once("end", () => res.end("site"));
       });
@@ -31,30 +31,16 @@ export const createSite = () => {
 
 /** Registers the website's tests in the running nginx suite. */
 export const registerPublicIngressSiteTests = ({ site, seen, send, count }) => {
-  test("serves the website on its own hostname, limits its faucet apart from its pages, and explains an outage", async () => {
+  test("serves the website on its own hostname, limits each visitor, and explains an outage", async () => {
     const via = new Agent({ maxSockets: 8 });
     const visit = (path, options = {}) =>
       send(path, { host: SITE_HOST, via, ...options });
     seen.requests.length = 0;
-    // The API's paths mean nothing here, and a visitor cannot name an address.
-    const page = await visit("/submit", {
-      headers: { "x-midgard-client-ip": "198.51.100.1" },
-    });
+    // The API's paths mean nothing here.
+    const page = await visit("/submit");
     assert.equal(page.body, "site");
-    assert.deepEqual(site.seen, [{ url: "/submit", client: "127.0.0.1" }]);
+    assert.deepEqual(site.seen, ["/submit"]);
     assert.equal(seen.requests.length, 0);
-
-    const faucet = await Promise.all(
-      Array.from({ length: 30 }, () =>
-        visit("/api/faucet", { method: "POST", body: "{}" }),
-      ),
-    );
-    const tally = count(faucet);
-    assert.ok(tally[429] >= 15, JSON.stringify(tally));
-    const refused = faucet.find(({ status }) => status === 429);
-    assert.equal(refused.retryAfter, "2");
-    assert.equal(JSON.parse(refused.body).retryAfterMs, 2_000);
-    assert.equal((await visit("/status")).status, 200);
 
     const body = Buffer.alloc(2_000);
     assert.equal((await visit("/api", { method: "POST", body })).status, 413);
@@ -68,6 +54,16 @@ export const registerPublicIngressSiteTests = ({ site, seen, send, count }) => {
       /restarting/u,
     );
     assert.equal((await send("/healthz")).status, 200);
+
+    // Last: it uses up this address's allowance.
+    const burst = await Promise.all(
+      Array.from({ length: 250 }, () => visit("/api/status")),
+    );
+    const tally = count(burst);
+    assert.ok(tally[503] >= 100 && tally[429] > 0, JSON.stringify(tally));
+    const refused = burst.find(({ status }) => status === 429);
+    assert.equal(refused.retryAfter, "2");
+    assert.equal(JSON.parse(refused.body).retryAfterMs, 2_000);
     via.destroy();
   });
 };

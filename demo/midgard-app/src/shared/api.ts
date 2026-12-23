@@ -9,22 +9,11 @@ export type AppConfig = {
   readonly explorerUrl: string;
   /** The deployment's identity. */
   readonly hubOraclePolicyId: string;
-  /** Null when this site pays no test ada itself. */
-  readonly faucet: { readonly dripLovelace: string } | null;
 };
 
 export const CONFIG_ELEMENT_ID = "midgard-config";
 
-export type ApiError = {
-  readonly error: string;
-  /** Set when the same request can work after this long. */
-  readonly retryAfterMs?: number;
-};
-
-export type FaucetGrant = {
-  readonly txHash: string;
-  readonly lovelace: string;
-};
+export type ApiError = { readonly error: string };
 
 export type AppStatus = {
   readonly cardano:

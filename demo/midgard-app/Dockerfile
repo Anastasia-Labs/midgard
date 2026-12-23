@@ -62,9 +62,7 @@ FROM ${MIDGARD_NODE_RUNTIME_IMAGE} AS checkout-profile
 LABEL org.opencontainers.image.title="midgard-app"
 WORKDIR /app
 RUN groupadd --gid 10001 midgard \
-  && useradd --uid 10001 --gid 10001 --no-create-home midgard \
-  && mkdir -p /var/lib/midgard-app \
-  && chown 10001:10001 /var/lib/midgard-app
+  && useradd --uid 10001 --gid 10001 --no-create-home midgard
 COPY --from=build /prod/midgard-app ./
 ENV NODE_ENV=production
 USER 10001:10001
@@ -102,8 +100,7 @@ LABEL org.opencontainers.image.title="midgard-app"
 WORKDIR /app
 RUN groupadd --gid 10001 midgard \
   && useradd --uid 10001 --gid 10001 --no-create-home midgard \
-  && mkdir -p /app/release /var/lib/midgard-app \
-  && chown 10001:10001 /var/lib/midgard-app
+  && mkdir -p /app/release
 COPY --from=public-build /prod/public-midgard-app ./
 COPY --from=public-build /workspace/public-build-inputs.json /app/release/build-inputs.json
 ENV NODE_ENV=production

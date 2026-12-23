@@ -9,8 +9,8 @@ export const config = JSON.parse(
 export const explorerLink = (kind: "block" | "transaction", hash: string) =>
   `${config.explorerUrl}/${kind}/${hash}`;
 
-export const CARDANO_EXPLORER = "https://preprod.cardanoscan.io";
-export const PUBLIC_FAUCET =
-  "https://docs.cardano.org/cardano-testnets/tools/faucet";
+/** Cardano's own faucet for Preprod. Its main page starts on Preview instead. */
+export const FAUCET =
+  "https://faucet.preprod.world.dev.cardano.org/basic-faucet";
 export const DOCS_REPOSITORY = "https://github.com/Anastasia-Labs/midgard";
 export const DISCORD = "https://discord.gg/ZpjgHKWaZx";

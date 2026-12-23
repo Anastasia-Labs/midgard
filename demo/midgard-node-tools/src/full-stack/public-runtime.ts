@@ -442,7 +442,7 @@ export async function publicNodeServices(
       ? undefined
       : `${await privateDirectory(join(input.servicesDirectory, "site-socket"))}:${CONTAINER.siteSocketDirectory}`;
   if (site !== null && siteSocketMount !== undefined)
-    services[SITE] = await publicSite(processes, site, siteSocketMount);
+    services[SITE] = publicSite(processes, site, siteSocketMount);
   services["public-ingress"] = await publicIngress(processes, {
     servicesDirectory: input.servicesDirectory,
     upstreams: {

@@ -247,24 +247,20 @@ export async function checkPublicInputs(
   assertPublicNodeEnvFile(config.envFile, env, "public.nodeConfigFile");
   const context = resolve(config.nodeRoot, "..");
   const ignored = join(config.nodeRoot, "logs");
-  const faucetSeedFile = inputs.site?.faucetSeedFile ?? null;
-  for (const [key, path] of [
-    ...(
-      [
-        "nodeConfigFile",
-        "tlsKeyFile",
-        "releaseDirectory",
-        "alertWebhookUrlFile",
-        "alertHeartbeatUrlFile",
-        "transferCheckSeedFile",
-      ] as const
-    ).map((key) => [key, inputs[key]] as const),
-    ["site.faucetSeedFile", faucetSeedFile] as const,
-  ])
+  for (const key of [
+    "nodeConfigFile",
+    "tlsKeyFile",
+    "releaseDirectory",
+    "alertWebhookUrlFile",
+    "alertHeartbeatUrlFile",
+    "transferCheckSeedFile",
+  ] as const) {
+    const path = inputs[key];
     if (path !== null && inside(path, context) && !inside(path, ignored))
       throw new Error(
         `public.${key} is inside the Docker build context ${context}; use a path under ${ignored} or outside the checkout`,
       );
+  }
   if (inputs.releaseDirectory === config.watcher.releaseDirectory)
     throw new Error(
       "public.releaseDirectory must differ from watcher.releaseDirectory",
@@ -280,8 +276,6 @@ export async function checkPublicInputs(
       "public.transferCheckSeedFile",
       inputs.transferCheckSeedFile,
     );
-  if (faucetSeedFile !== null)
-    await assertPrivateFile("public.site.faucetSeedFile", faucetSeedFile);
   await loadPublicNodeSecrets(
     "public.nodeConfigFile",
     inputs.nodeConfigFile,

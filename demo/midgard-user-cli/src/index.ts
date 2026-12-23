@@ -32,7 +32,6 @@ export {
   type L1Access,
   type OpenL1ViewRequest,
   openProviderL1View,
-  requireKupoCoverage,
   resolveL1Access,
 } from "./l1-view.js";
 export { loadUserDeployment } from "./manifest.js";
@@ -47,7 +46,6 @@ export {
   EXIT_REFUSED,
   runUserCli,
 } from "./run.js";
-export { resolveSeedPhrase } from "./seed.js";
 export {
   formatSend,
   runSend,

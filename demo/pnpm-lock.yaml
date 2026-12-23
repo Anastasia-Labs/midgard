@@ -564,18 +564,9 @@ importers:
 
   midgard-app:
     dependencies:
-      '@al-ft/midgard-core':
-        specifier: workspace:*
-        version: link:../midgard-core
       '@al-ft/midgard-user-cli':
         specifier: workspace:*
         version: link:../midgard-user-cli
-      '@lucid-evolution/lucid':
-        specifier: 0.8.9
-        version: 0.8.9(fast-check@3.23.2)
-      effect:
-        specifier: ^3.14.22
-        version: 3.21.2
     devDependencies:
       '@al-ft/midgard-test-support':
         specifier: workspace:*

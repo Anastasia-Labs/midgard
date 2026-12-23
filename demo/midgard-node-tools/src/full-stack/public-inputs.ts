@@ -17,8 +17,6 @@ export type PublicSite = {
   explorerUrl: string;
   /** The digest-pinned `midgard-app` image. */
   image: string;
-  /** The faucet's own wallet seed, a private file; null runs no faucet. */
-  faucetSeedFile: string | null;
 };
 
 /** A production profile's public node inputs, the stack configuration's `public` section. */
@@ -87,11 +85,12 @@ export const publicInputKeys = (celestia: boolean): readonly string[] =>
 
 function parsePublicSite(value: unknown): PublicSite | null {
   if (value === null) return null;
-  const { origin, walletUrl, explorerUrl, image, faucetSeedFile, ...rest } =
-    Object(value) as Record<string, unknown>;
-  if (faucetSeedFile === undefined || Object.keys(rest).length > 0)
+  const { origin, walletUrl, explorerUrl, image, ...rest } = Object(
+    value,
+  ) as Record<string, unknown>;
+  if (Object.keys(rest).length > 0)
     throw new Error(
-      "public.site must be null or hold exactly origin, walletUrl, explorerUrl, image and faucetSeedFile",
+      "public.site must be null or hold exactly origin, walletUrl, explorerUrl and image",
     );
   if (typeof origin !== "string")
     throw new Error("public.site.origin must be a string");
@@ -105,19 +104,11 @@ function parsePublicSite(value: unknown): PublicSite | null {
     !/^[-a-zA-Z0-9._/:]+@sha256:[0-9a-f]{64}$/u.test(image)
   )
     throw new Error("public.site.image must be digest-pinned");
-  if (
-    faucetSeedFile !== null &&
-    (typeof faucetSeedFile !== "string" || !isAbsolute(faucetSeedFile))
-  )
-    throw new Error(
-      "public.site.faucetSeedFile must be an absolute path or null",
-    );
   return {
     origin,
     walletUrl: link("walletUrl", walletUrl),
     explorerUrl: link("explorerUrl", explorerUrl),
     image,
-    faucetSeedFile: faucetSeedFile === null ? null : resolve(faucetSeedFile),
   };
 }
 
@@ -218,9 +209,6 @@ export const publicRuntimeInputs = async (config: StackConfig) =>
         config.public.trustRootsFile,
         config.public.blueprintClassificationFile,
         ...(await monitoringInputs(config)),
-        ...(config.public.site?.faucetSeedFile
-          ? [config.public.site.faucetSeedFile]
-          : []),
         ...Object.values(SIGNED_RELEASE_FILES).map((name) =>
           join(config.public!.releaseDirectory, name),
         ),
