@@ -1,9 +1,13 @@
 /**
- * Builds L2 blocks for the replica and mg-node test chains: deposits and
- * native transactions replayed through the validation machine, the header and
+ * Builds L2 blocks for the replica and mg-node test chains: deposits, native
+ * and forced transactions replayed through the validation machine, the header and
  * DA payload they commit to, and the replay material a replica needs.
  */
 import { decodeMidgardNativeTxFullFromCanonicalCbor } from "@al-ft/midgard-core/codec";
+import {
+  encodeMidgardForcedTxCanonical,
+  materializeMidgardForcedTxFromCanonical,
+} from "@al-ft/midgard-core/codec/forced";
 import { NAMED_NETWORK_L1_SLOT_CONFIGS } from "@al-ft/midgard-core/l1-slot-config";
 import {
   encodeEventToStepValueCbor,
@@ -13,10 +17,10 @@ import {
 import { EMPTY_LEDGER_ROOT } from "@al-ft/midgard-fault-proofs/ledger-store";
 import type { BlockReplayMaterial } from "@al-ft/midgard-fault-proofs/replayed-ledger";
 import * as SDK from "@al-ft/midgard-sdk/core";
-import * as SDKDa from "@al-ft/midgard-sdk/da";
 import {
   type DaBlockEntry,
   daBlockEnvelope,
+  type DaBlockForcedTransaction,
   type DaBlockTransaction,
 } from "@al-ft/midgard-sdk/test-support/da-block-bytes";
 import {
@@ -25,11 +29,7 @@ import {
   makeOutput,
 } from "@al-ft/midgard-validation/tests/validation-fixtures";
 import { ledgerRootOver } from "@al-ft/midgard-validation/tests/validation-ledger-trie";
-import {
-  placeholderValidationTraceDescriptorV1,
-  replayValidationVerdictEvent,
-  validationTransactionCommitmentV1,
-} from "@al-ft/midgard-validation/validation-machine";
+import { replayValidationVerdictEvent } from "@al-ft/midgard-validation/validation-machine";
 import { CML, Data } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 
@@ -77,7 +77,18 @@ export type TestBlockAction =
       recipientBytes?: Buffer;
       signer?: CML.PrivateKey;
       lovelace?: bigint;
+      /** Forced by an L1 order, and the reason the block gives when it is invalid. */
+      forced?: Readonly<{
+        orderTxHashHex: string;
+        rejection?: SDK.RejectionReason;
+      }>;
     }>;
+
+export const testOrderId = (orderTxHashHex: string): string =>
+  Data.to(
+    { transactionId: orderTxHashHex, outputIndex: 0n },
+    SDK.OutputReference,
+  );
 
 export const buildTestBlock = async (
   input: Readonly<{
@@ -109,10 +120,10 @@ export const buildTestBlock = async (
   >();
   const body = {
     transactions: [] as DaBlockTransaction[],
+    forcedTransactions: [] as DaBlockForcedTransaction[],
     deposits: [] as DaBlockEntry[],
     transitionTrace: [] as DaBlockEntry[],
     eventToStep: [] as DaBlockEntry[],
-    validationTraces: [] as DaBlockEntry[],
   };
   const txIds: string[] = [];
   const depositEventIds: string[] = [];
@@ -142,18 +153,27 @@ export const buildTestBlock = async (
       userEvents.set(idCbor, { key: keyHex, output });
       ledger.set(keyHex, output);
     } else {
-      phase = "L2Transaction";
+      const { forced } = action;
+      phase = forced === undefined ? "L2Transaction" : "ForcedTransaction";
+      const sourceKind = forced === undefined ? "normal" : "forced";
       const output = makeOutput(
         action.lovelace ?? FUNDED_OUTPUT_LOVELACE * BigInt(action.spend.length),
         action.recipientBytes ?? ALICE_ADDR_BYTES,
       );
-      const { txId, txCbor: cbor } = makeNativeTx({
+      const { txId, txCbor } = makeNativeTx({
         spendInputs: [...action.spend].sort(Buffer.compare),
         referenceInputs: [],
         outputs: [output],
         privateKey: action.signer ?? ALICE_KEY,
       });
-      stepFee = decodeMidgardNativeTxFullFromCanonicalCbor(cbor).body.fee;
+      const native = decodeMidgardNativeTxFullFromCanonicalCbor(txCbor);
+      stepFee = native.body.fee;
+      const cbor =
+        forced === undefined
+          ? txCbor
+          : encodeMidgardForcedTxCanonical(
+              materializeMidgardForcedTxFromCanonical(native),
+            );
       const txIdHex = txId.toString("hex");
       txIds.push(txIdHex);
       const replay = await Effect.runPromise(
@@ -169,11 +189,14 @@ export const buildTestBlock = async (
           minFeeA: 0n,
           minFeeB: 0n,
           blockSlot: 0n,
-          sourceKind: "normal",
+          sourceKind,
         }),
       );
-      if (replay.verdict !== "accepted") {
-        throw new Error(`test tx rejected: ${replay.verdict}`);
+      if (
+        (replay.verdict === "accepted") !==
+        (forced?.rejection === undefined)
+      ) {
+        throw new Error(`test tx replays as ${replay.verdict}`);
       }
       for (const deleted of replay.statePatch.deletedOutRefs) {
         ledger.delete(deleted);
@@ -181,28 +204,36 @@ export const buildTestBlock = async (
       for (const [key, value] of replay.statePatch.upsertedOutRefs) {
         ledger.set(key, value);
       }
-      eventKey = { L2TransactionEventKey: { tx_id: txIdHex } };
-      body.transactions.push({ id: txIdHex, tx: cbor.toString("hex") });
-      const eventKeyCbor = Data.to(eventKey, SDK.EventKey);
-      body.validationTraces.push([
-        eventKeyCbor,
-        Data.to(
-          SDKDa.validationTraceDescriptorDataFromCore(
-            placeholderValidationTraceDescriptorV1(
-              {
-                eventKeyCbor: Buffer.from(eventKeyCbor, "hex"),
-                transactionCommitment: validationTransactionCommitmentV1({
-                  canonicalTransactionCbor: cbor,
-                  sourceKind: "normal",
-                }),
+      if (forced === undefined) {
+        eventKey = { L2TransactionEventKey: { tx_id: txIdHex } };
+        body.transactions.push({ id: txIdHex, tx: cbor.toString("hex") });
+      } else {
+        const key = testOrderId(forced.orderTxHashHex);
+        eventKey = {
+          ForcedTransactionEventKey: {
+            tx_order_id: Data.from(key, SDK.OutputReference),
+          },
+        };
+        body.forcedTransactions.push({
+          key,
+          value: Data.to(
+            {
+              tx_id: txIdHex,
+              submitted_source: {
+                compact_cbor: "",
+                witness_set_compact_cbor: "",
+                field_preimage_lengths_cbor: "",
               },
-              replay.verdict,
-              null,
-            ),
+              verdict:
+                forced.rejection === undefined
+                  ? "ForcedTxValid"
+                  : { ForcedTxInvalid: { reason: forced.rejection } },
+            },
+            SDK.ForcedInclusionTxV1,
           ),
-          SDK.ValidationTraceDescriptor,
-        ),
-      ]);
+          tx: cbor.toString("hex"),
+        });
+      }
     }
     const postRoot = await rootOf(ledger);
     const preFees = runningFees;
@@ -241,12 +272,12 @@ export const buildTestBlock = async (
     eventToStepRoot: ZERO_ROOT,
     validationTracesRoot: ZERO_ROOT,
     withdrawalCount: 0n,
-    forcedTransactionCount: 0n,
+    forcedTransactionCount: BigInt(body.forcedTransactions.length),
     l2TransactionCount: BigInt(body.transactions.length),
     depositCount: BigInt(body.deposits.length),
     totalEventCount: BigInt(input.actions.length),
     transitionStepCount: BigInt(body.transitionTrace.length),
-    validationTraceCount: BigInt(body.validationTraces.length),
+    validationTraceCount: BigInt(txIds.length),
     startTime: input.endTime - 1_000n,
     endTime: input.endTime,
     blockSlot: 0n,

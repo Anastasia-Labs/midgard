@@ -23,6 +23,7 @@ import { Cause, Effect, Exit } from "effect";
 
 import type { WatcherLedgerSnapshotPeer } from "./da/ledger-snapshot-fetch.js";
 import { isWatcherL1TransientFailure } from "./l1/transient-failure.js";
+import type { ReplicaBlockMaterial } from "./l1-follower/replay-source.js";
 
 /** Explicit L1+DA head finality levels (`U1` in l1-architecture-plan.md). */
 export type ReplicaHeadLevel = "landed" | "safe" | "merged" | "final";
@@ -69,7 +70,7 @@ export type ReplicaChainSource = Readonly<{
   /** The block's DA payload envelope bytes as a DA source served them; undefined when unavailable. */
   payloadAt(headerHash: string): Promise<Buffer | undefined>;
   /** Authenticated L1 material for replaying `block`, whose header is the one on L1. */
-  materialFor(block: ReplayedBlock): Promise<BlockReplayMaterial>;
+  materialFor(block: ReplayedBlock): Promise<ReplicaBlockMaterial>;
   l1SlotConfig: L1SlotConfig;
   /** Optional snapshot peers used when cold-starting past DA retention. */
   snapshotPeers?: () => readonly WatcherLedgerSnapshotPeer[];
@@ -83,6 +84,8 @@ export type ReplicaAppliedBlock = Readonly<{
   anchorSlot: number;
   anchorHeight: number;
   headLevel: ReplicaHeadLevel;
+  /** The Cardano transaction that committed the block, when the source names it. */
+  commitTxHash?: string;
   /** Net pre-state out-refs deleted by this block (intra-block create+spend cancelled). */
   spent: readonly string[];
   /** Net post-state outputs created by this block, keyed by out-ref CBOR hex. */
@@ -252,13 +255,14 @@ export const replayCanonicalBlock = async (
   }
   if (payloadEnvelopeCbor === undefined) return { kind: "pending" };
   const view = await SDKDa.decodeDaBlockView(payloadEnvelopeCbor);
+  let commitTxHash: string | undefined;
   let material: BlockReplayMaterial;
   try {
-    material = await source.materialFor({
+    ({ commitTxHash, ...material } = await source.materialFor({
       headerHash: block.headerHash,
       header: block.header,
       view,
-    });
+    }));
   } catch (error) {
     if (isSourcePending(error)) return { kind: "pending" };
     throw error;
@@ -333,6 +337,7 @@ export const replayCanonicalBlock = async (
       anchorSlot: block.anchorSlot,
       anchorHeight: block.anchorHeight,
       headLevel: block.headLevel,
+      commitTxHash,
       spent,
       produced,
       txIds: view.transactions.map(([txId]) => txId),
