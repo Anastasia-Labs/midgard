@@ -137,6 +137,15 @@ export function journeySteps(
   });
   const utxos = (address: string) => ledger.utxos(address);
   const balance = async (address: string) => lovelaceOf(await utxos(address));
+  /** The transfer as the read node knows it: undefined before it does. */
+  const transferStatus = async (txId: string) => {
+    const status = (await getJson(
+      `${readEndpoint}/tx-status?tx_hash=${txId}`,
+    )) as ResolvedTxStatus | undefined;
+    if (status?.status === "rejected")
+      throw new Error(`Transfer rejected: ${status.reasonCode}`);
+    return status?.status === "not_found" ? undefined : status;
+  };
   const journal = () =>
     readJsonIfPresent(
       join(config.runDirectory, "stack-journal.json"),
@@ -232,22 +241,13 @@ export function journeySteps(
           | TransferIntent
           | undefined;
         if (!intent) return { status: "retry" };
-        const status = (await getJson(
-          `${readEndpoint}/tx-status?tx_hash=${intent.txId}`,
-        )) as ResolvedTxStatus | undefined;
-        if (status?.status === "rejected")
-          throw new Error(`Transfer rejected: ${status.reasonCode}`);
-        if (!status || status.status === "not_found")
+        if ((await transferStatus(intent.txId)) === undefined)
           return { status: "retry" };
         const committed = await poll(
           "transfer commitment",
           config.timeoutMs,
           async () => {
-            const value = (await getJson(
-              `${readEndpoint}/tx-status?tx_hash=${intent.txId}`,
-            )) as ResolvedTxStatus | undefined;
-            if (value?.status === "rejected")
-              throw new Error(`Transfer rejected: ${value.reasonCode}`);
+            const value = await transferStatus(intent.txId);
             return value?.status === "committed" && value.headerHash
               ? value
               : undefined;
@@ -318,7 +318,13 @@ export function journeySteps(
           throw new Error(
             "Saved transfer differs from its exact transaction identity or fee",
           );
-        return ledger.submitTransfer(intent.signedTxCbor, intent.txId);
+        const { txId, signedTxCbor } = intent;
+        const submitted = await ledger.submitTransfer(signedTxCbor, txId);
+        // The read node learns of the transfer from the feed, after the answer.
+        await poll("transfer visibility", config.timeoutMs, () =>
+          transferStatus(txId),
+        );
+        return submitted;
       },
     });
     steps.push({
