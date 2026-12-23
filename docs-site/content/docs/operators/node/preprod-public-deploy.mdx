@@ -404,6 +404,19 @@ block can be made until enough members answer.
 The Postgres container reads its password from a mode 0600 file in the run directory
 (`POSTGRES_PASSWORD_FILE`), never from its environment.
 
+### Restarting after a reboot
+
+Docker starts every service again after a reboot except the operator node. The
+node's restart policy is `on-failure`, so that an operator removed from the
+active set stays stopped, and a clean shutdown is not a failure. Have the host
+run this at boot, once Docker is up, for each operator instance on it:
+
+```bash
+docker start "$(docker ps -aq --filter name=<compose project>-midgard-node)"
+```
+
+A removed operator's node exits again by itself.
+
 ## Watcher process configuration
 
 The process file is strict JSON and takes no comments. The stack keeps the
