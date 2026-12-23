@@ -34,6 +34,7 @@ const READ_ROUTES = [
   "/deposit-status",
   "/withdrawals",
   "/withdrawal-status",
+  "/forced-transactions",
   "/bridged-policies",
   "/sync-status",
 ];

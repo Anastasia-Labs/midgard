@@ -92,7 +92,6 @@ export const handleEventStatusRoute = async (
       inclusionTime:
         dep === undefined ? null : new Date(dep.inclusionTimeMs).toISOString(),
       cardanoTxHash: dep?.cardanoTxHashHex ?? null,
-      ledgerTxId: dep?.ledgerTxIdHex ?? null,
       ledgerOutput: dep?.ledgerOutputHex ?? null,
       ledgerAddress: dep?.ledgerAddress ?? null,
       projectedHeaderHash: projected?.headerHashHex ?? null,

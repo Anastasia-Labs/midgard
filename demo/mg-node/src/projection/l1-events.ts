@@ -3,7 +3,6 @@ import {
   decodeMidgardTxOutput,
   encodeMidgardAddressText,
 } from "@al-ft/midgard-core/codec";
-import { computeHash32 } from "@al-ft/midgard-core/codec/hash";
 import {
   aikenSerialisedPlutusDataCborPreservingMapOrder,
   plutusConstrFieldCbor,
@@ -39,7 +38,6 @@ export type FollowerDepositRecord = FollowedEvent &
   Readonly<{
     eventIdHex: string;
     eventInfoHex: string;
-    ledgerTxIdHex: string;
     ledgerOutputHex: string;
     ledgerAddress: string;
   }>;
@@ -189,7 +187,6 @@ const decodeDepositRow = (
     eventIdHex,
     eventInfoHex: infoCbor,
     ...followedEvent(row),
-    ledgerTxIdHex: computeHash32(eventIdBuf).toString("hex"),
     ledgerOutputHex: output.toString("hex"),
     ledgerAddress: encodeMidgardAddressText(
       decodeMidgardTxOutput(output).address,

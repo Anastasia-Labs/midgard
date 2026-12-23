@@ -264,7 +264,7 @@ The sequencer answers no read of L2 state, so the stack also runs `mg-node`
 from `MIDGARD_PUBLIC_READ_IMAGE` (service `public-mg-node`). The ingress sends
 it `/utxos`, `/utxo`, `/blocks`, `/block`, `/tx`, `/txs`, `/tx-status`,
 `/deposits`, `/deposit-status`, `/withdrawals`, `/withdrawal-status`,
-`/bridged-policies`, `/sync-status` and `/tx/evaluate`, over a Unix socket only
+`/forced-transactions`, `/bridged-policies`, `/sync-status` and `/tx/evaluate`, over a Unix socket only
 the two mount, and limits each address to 30 reads a second (burst 60) and 2
 evaluations a second (burst 10). It
 holds no key, publishes only its metrics, on the loopback, and keeps its data in

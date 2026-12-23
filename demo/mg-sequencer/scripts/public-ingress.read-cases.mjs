@@ -63,6 +63,7 @@ export const registerPublicIngressReadTests = ({
       "/deposit-status?event_id=00",
       "/withdrawals?address=a",
       "/withdrawal-status?event_id=00",
+      "/forced-transactions?header_hash=00",
       "/bridged-policies",
       "/sync-status",
     ];

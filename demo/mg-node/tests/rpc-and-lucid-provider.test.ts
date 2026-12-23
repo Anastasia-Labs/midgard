@@ -157,7 +157,6 @@ describe("mg-node public HTTP RPC, local /tx/evaluate (+additionalUtxos), and /s
               eventInfoHex: "d87980",
               inclusionTimeMs: 10_000,
               cardanoTxHashHex: dep1Tx,
-              ledgerTxIdHex: dep1Tx,
               ledgerOutputHex: b1.postLedger
                 .get(dep1Ref.toString("hex"))!
                 .toString("hex"),
