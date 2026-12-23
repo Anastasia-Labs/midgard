@@ -153,6 +153,10 @@ export const registerStressThroughputCommand = (program: Command): void => {
       "Optional primary seed phrase used directly instead of reading from an environment variable",
     )
     .option(
+      "--wallet-seed-phrase-file <path>",
+      "Private file holding the primary wallet seed phrase; public deployment profiles accept no other source",
+    )
+    .option(
       "--wallet-seed-phrase-env <envVar>",
       "Environment variable containing the primary wallet seed phrase",
       DEFAULT_WALLET_SEED_ENV,
@@ -257,6 +261,7 @@ export const registerStressThroughputCommand = (program: Command): void => {
             lovelace: options.lovelace,
             feeHeadroomLovelace: options.feeHeadroomLovelace,
             walletSeedPhrase: options.walletSeedPhrase,
+            walletSeedPhraseFile: options.walletSeedPhraseFile,
             walletSeedPhraseEnv: options.walletSeedPhraseEnv,
             stressWalletSeedPhraseEnvs: parseStringListOption(
               options.stressWalletSeedPhraseEnv,

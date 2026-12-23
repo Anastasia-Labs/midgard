@@ -378,7 +378,7 @@ MIDGARD_STACK_NODE_TLS_SERVERNAME=<host of MIDGARD_PUBLIC_API_ORIGIN> \
 node ../midgard-node-tools/dist/index.js e2e-stress-l2-throughput \
   --route public-ingress --endpoint https://127.0.0.1:<ingress port> \
   --load-model closed-loop-smoke --mode serial-chain --count 25 \
-  --wallet-seed-phrase-env <variable naming an independent, L2-funded wallet> \
+  --wallet-seed-phrase-file <seed file of an independent, L2-funded wallet> \
   --out-dir <directory beside runDirectory> --json
 ```
 

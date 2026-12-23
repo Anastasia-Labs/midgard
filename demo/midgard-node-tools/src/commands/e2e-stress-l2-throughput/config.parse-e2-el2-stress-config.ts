@@ -80,6 +80,7 @@ export const parseE2EL2StressConfig = ({
   lovelace: rawLovelace,
   feeHeadroomLovelace: rawFeeHeadroomLovelace,
   walletSeedPhrase,
+  walletSeedPhraseFile,
   walletSeedPhraseEnv = DEFAULT_WALLET_SEED_ENV,
   stressWalletSeedPhraseEnvs = [],
   l2Address,
@@ -263,6 +264,7 @@ export const parseE2EL2StressConfig = ({
     loadModel === "closed-loop-smoke" && mode === "serial-chain"
       ? resolveStressWallet({
           walletSeedPhrase,
+          walletSeedPhraseFile,
           walletSeedPhraseEnv,
           env,
           network,

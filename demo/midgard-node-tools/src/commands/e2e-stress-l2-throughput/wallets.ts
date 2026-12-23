@@ -16,17 +16,20 @@ const deriveWalletAddress = (
 
 export const resolveStressWallet = ({
   walletSeedPhrase,
+  walletSeedPhraseFile,
   walletSeedPhraseEnv,
   env,
   network,
 }: {
   readonly walletSeedPhrase?: string;
+  readonly walletSeedPhraseFile?: string;
   readonly walletSeedPhraseEnv: string;
   readonly env: NodeJS.ProcessEnv;
   readonly network: Network;
 }): StressWallet => {
   const resolvedWalletSeedPhrase = resolveWalletSeedPhrase({
     walletSeedPhrase,
+    walletSeedPhraseFile,
     walletSeedPhraseEnv,
     env,
   });
