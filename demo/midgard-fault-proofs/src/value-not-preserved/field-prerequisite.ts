@@ -10,6 +10,7 @@ import type { FieldCarriageRequirement } from "../workflow/field-carriage-prereq
 import { workflowJsonDigest } from "../workflow/identity.js";
 import { admitValueConservationArtifact } from "./artifact.js";
 import type { ValueNotPreservedContracts } from "./contracts.js";
+import { isForcedConservationClaim } from "./union-schemas.js";
 
 /** The installed runner's exact publication/certificate plan, rebuilt from retained DA. */
 export const createValueConservationFieldPrerequisite = ({
@@ -54,15 +55,15 @@ export const createValueConservationFieldPrerequisite = ({
         selected.fieldIndex ??
         (selected.position === "unionOutputScan" ? 2 : undefined);
       if (fieldIndex === undefined) return null;
+      const isForced = isForcedConservationClaim(admitted.source.claim);
       const proofSource = (
-        admitted.source.claim === "ForcedConservation"
+        isForced
           ? deriveMidgardForcedTxProofSourceFromCanonicalCbor
           : deriveMidgardNativeTxProofSourceFromCanonicalCbor
       )(Buffer.from(admitted.artifact.transactionCbor, "hex"));
       return {
         planned: planFaultProofFieldOpening({
-          anchorSourceKind:
-            admitted.source.claim === "ForcedConservation" ? 1n : 0n,
+          anchorSourceKind: isForced ? 1n : 0n,
           fieldIndex,
           anchorTxId: admitted.source.transaction_id,
           nativeTxCompactCbor: admitted.nativeTxCompactCbor,

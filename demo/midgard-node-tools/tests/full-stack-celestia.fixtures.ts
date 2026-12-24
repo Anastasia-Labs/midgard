@@ -51,7 +51,7 @@ const EXAMPLE_WATCHER_TEMPLATE = join(
   REPO_ROOT,
   "demo/mg-challenger/watcher-process.example.json",
 );
-const BLUEPRINT_SOURCE = join(REPO_ROOT, "onchain/aiken/plutus.json");
+const BLUEPRINT_SOURCE = join(REPO_ROOT, "onchain/plutarch/plutus.json");
 
 const dirs: string[] = [];
 
@@ -82,7 +82,7 @@ export async function celestiaConfigFixture(options?: {
   const nodeRoot = join(dir, "demo/mg-sequencer");
   await mkdir(join(nodeRoot, "scripts"), { recursive: true });
   await mkdir(join(nodeRoot, "deploymentInfo"), { recursive: true });
-  await mkdir(join(dir, "onchain/aiken"), { recursive: true });
+  await mkdir(join(dir, "onchain/plutarch"), { recursive: true });
   await writeFile(
     join(nodeRoot, "scripts/operator-compose.sh"),
     "#!/bin/sh\nexit 0\n",
@@ -91,7 +91,7 @@ export async function celestiaConfigFixture(options?: {
     join(nodeRoot, "scripts/operator-compose.mjs"),
     `export { OPERATOR_HOST_PORTS } from ${JSON.stringify(OPERATOR_COMPOSE)};\n`,
   );
-  await symlink(BLUEPRINT_SOURCE, join(dir, "onchain/aiken/plutus.json"));
+  await symlink(BLUEPRINT_SOURCE, join(dir, "onchain/plutarch/plutus.json"));
 
   const sample = JSON.parse(
     await readFile(

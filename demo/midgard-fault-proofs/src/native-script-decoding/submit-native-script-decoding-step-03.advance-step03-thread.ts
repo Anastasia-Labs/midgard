@@ -7,20 +7,20 @@ import {
   requireOwnSpendPurpose,
   requireUniqueOutputIndex,
 } from "@al-ft/midgard-sdk/core";
-import type { NativeScriptDecodingScanThreadState } from "@al-ft/midgard-sdk/fraud-proof";
+import type { NativeScriptDecodingAnyScanThreadState } from "@al-ft/midgard-sdk/fraud-proof";
 import {
+  decodeNativeScriptDecodingScanStepDatum,
+  encodeNativeScriptDecodingScanStepDatum,
   NATIVE_SCRIPT_DECODING_CLASS_PENDING,
-  NativeScriptDecodingStep03OpenSubjectDatum,
 } from "@al-ft/midgard-sdk/fraud-proof";
 import {
   type BuildTxWithRedeemer,
-  Data,
   type LucidEvolution,
   type RedeemerContext,
   type UTxO,
 } from "@lucid-evolution/lucid";
 
-import { type ResolvedProverSigner } from "../runtime.js";
+import { outRefLabel, type ResolvedProverSigner } from "../runtime.js";
 import { completeStep, finishStep, fundStep } from "../step-completion.js";
 import { computationThreadOutputPredicate } from "../tx-layout.js";
 import { type LocallyEvaluatedTransaction } from "../workflow/transaction-boundary.js";
@@ -29,7 +29,6 @@ import {
   nativeScriptDecodingStepLabel,
   nativeScriptDecodingSubmitError,
   requireNativeScriptDecodingReferenceScript,
-  requireNativeScriptDecodingStepState,
 } from "./submit-common.js";
 
 export const OPEN_SUBJECT_INDEX = 2 as const;
@@ -54,8 +53,8 @@ export type NativeScriptDecodingStep03Build = {
   readonly computationThreadUnit: string;
   /** Where the thread now sits: step-03's own address, or step-04's. */
   readonly destinationAddress: string;
-  /** The `ScanThreadStateV1` the thread now carries. */
-  readonly scanState: NativeScriptDecodingScanThreadState;
+  /** The `ScanThreadStateV1` (15-field or 17-field compound) the thread now carries. */
+  readonly scanState: NativeScriptDecodingAnyScanThreadState;
   readonly inputIndex: number;
   readonly outputIndex: number;
 };
@@ -75,16 +74,29 @@ export const requireStep03State = ({
   readonly threadUtxo: UTxO;
   readonly signer: ResolvedProverSigner;
   readonly stepIndex: 2 | 3 | 4;
-}): NativeScriptDecodingScanThreadState =>
-  requireNativeScriptDecodingStepState({
-    threadUtxo,
-    signer,
-    schema: NativeScriptDecodingStep03OpenSubjectDatum,
-    stepIndex,
-  });
+}): NativeScriptDecodingAnyScanThreadState => {
+  const label = nativeScriptDecodingStepLabel(stepIndex);
+  if (threadUtxo.datum == null) {
+    throw nativeScriptDecodingSubmitError(
+      `thread UTxO ${outRefLabel(threadUtxo)} at ${label} has no inline datum.`,
+    );
+  }
+  const datum = decodeNativeScriptDecodingScanStepDatum(threadUtxo.datum);
+  if (datum.fraud_prover !== signer.paymentKeyHash) {
+    throw nativeScriptDecodingSubmitError(
+      `${label} thread names fraud prover ${datum.fraud_prover}, not the signing wallet ${signer.paymentKeyHash}.`,
+    );
+  }
+  if (datum.data === null) {
+    throw nativeScriptDecodingSubmitError(
+      `${label} thread datum carries no step state.`,
+    );
+  }
+  return datum.data;
+};
 
 export const requirePreOpenState = (
-  state: NativeScriptDecodingScanThreadState,
+  state: NativeScriptDecodingAnyScanThreadState,
 ): void => {
   if (
     state.machine_state_hash !== "" ||
@@ -98,7 +110,7 @@ export const requirePreOpenState = (
 };
 
 export const requireOpenedState = (
-  state: NativeScriptDecodingScanThreadState,
+  state: NativeScriptDecodingAnyScanThreadState,
 ): void => {
   if (
     state.outpoint_key_hash === "" ||
@@ -113,7 +125,7 @@ export const requireOpenedState = (
 };
 
 export const requireBoundPendingState = (
-  state: NativeScriptDecodingScanThreadState,
+  state: NativeScriptDecodingAnyScanThreadState,
 ): void => {
   if (
     state.machine_state_hash === "" ||
@@ -183,7 +195,7 @@ export const advanceStep03Thread = async ({
   readonly threadUtxo: UTxO;
   readonly threadUnit: string;
   readonly destinationAddress: string;
-  readonly nextState: NativeScriptDecodingScanThreadState;
+  readonly nextState: NativeScriptDecodingAnyScanThreadState;
   readonly spendingStepIndex: 2 | 3 | 4;
   /** The redeemer, given the resolved layout and the builder context. */
   readonly buildRedeemer: (
@@ -201,10 +213,10 @@ export const advanceStep03Thread = async ({
     signer,
     excluding: carriageUtxos,
   });
-  const nextDatum = Data.to(
-    { fraud_prover: signer.paymentKeyHash, data: nextState },
-    NativeScriptDecodingStep03OpenSubjectDatum,
-  );
+  const nextDatum = encodeNativeScriptDecodingScanStepDatum({
+    fraud_prover: signer.paymentKeyHash,
+    data: nextState,
+  });
   const outputMatches = computationThreadOutputPredicate({
     address: destinationAddress,
     datum: nextDatum,
@@ -291,7 +303,7 @@ export const step03Result = ({
     readonly fraudulentHeaderHash: string;
   };
   readonly destinationAddress: string;
-  readonly scanState: NativeScriptDecodingScanThreadState;
+  readonly scanState: NativeScriptDecodingAnyScanThreadState;
 }): NativeScriptDecodingStep03Build => ({
   transaction,
   walletSource: signer.source,

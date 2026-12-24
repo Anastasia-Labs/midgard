@@ -9,6 +9,7 @@ import {
   requireUniqueOutputIndex,
 } from "@al-ft/midgard-sdk/core";
 import {
+  FabricatedWithdrawalStep01CarriedSpendRedeemer,
   FabricatedWithdrawalStep01SpendRedeemer,
   FabricatedWithdrawalStep02Datum,
 } from "@al-ft/midgard-sdk/fraud-proof";
@@ -24,8 +25,13 @@ import {
 } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 
+import {
+  type FabricatedEventLeafCarriage,
+  prepareFabricatedEventArm1Carriage,
+} from "./fabricated-event-arm1-carriage.js";
 import { fabricatedProofValidity } from "./fabricated-proof-validity.js";
 import { requireFabricatedReferenceScript } from "./fabricated-reference-script.js";
+import type { PublishedProofChunk } from "./proof-chunk-carriage.js";
 import {
   fetchUtxoByOutRef,
   outRefLabel,
@@ -42,6 +48,8 @@ import {
 } from "./step-support.js";
 import type { FabricatedWithdrawalStep01Build } from "./submit-fabricated-withdrawal-step-01.derive-fabricated-withdrawal-step01-handoff.js";
 import {
+  canUseFabricatedWithdrawalStep01InlineArm,
+  deriveFabricatedWithdrawalStep01CarriedHandoff,
   deriveFabricatedWithdrawalStep01Handoff,
   FABRICATED_WITHDRAWAL_CATEGORY_LABEL,
   type FabricatedWithdrawalContracts,
@@ -49,6 +57,7 @@ import {
   type SubmitFabricatedWithdrawalInclusion,
 } from "./submit-fabricated-withdrawal-step-01.derive-fabricated-withdrawal-step01-handoff.js";
 import { computationThreadOutputPredicate } from "./tx-layout.js";
+import type { FaultProofWitnessReferenceScripts } from "./witness-reference-scripts.js";
 import { workflowReferenceScript } from "./workflow/transaction-boundary.js";
 
 export const buildFabricatedWithdrawalStep01 = async ({
@@ -60,6 +69,10 @@ export const buildFabricatedWithdrawalStep01 = async ({
   stateQueueBlockOutRef,
   withdrawalInclusion,
   referenceScriptUtxo,
+  valueCarriage,
+  publishedProofChunks = [],
+  blueprint,
+  witnessReferenceScripts,
   now = Date.now,
 }: {
   readonly now?: () => number;
@@ -71,6 +84,14 @@ export const buildFabricatedWithdrawalStep01 = async ({
   readonly stateQueueBlockOutRef: string;
   readonly withdrawalInclusion: SubmitFabricatedWithdrawalInclusion;
   readonly referenceScriptUtxo: UTxO;
+  /** Optional Arm 1 leaf value carriage (`InlineValueBytes` | `RefChunkValueBytes` | `RefInlineData`). */
+  readonly valueCarriage?: FabricatedEventLeafCarriage;
+  /** Optional published MPF proof chunks verified via `mpf_chunked_verify` on Arm 1. */
+  readonly publishedProofChunks?: readonly PublishedProofChunk[];
+  /** Blueprint containing `mpf_chunked_verify.verify.withdraw` when `publishedProofChunks` is non-empty. */
+  readonly blueprint?: unknown;
+  /** Witness reference scripts (required for `mpf_chunked_verify` when `publishedProofChunks` is non-empty). */
+  readonly witnessReferenceScripts?: FaultProofWitnessReferenceScripts;
 }): Promise<FabricatedWithdrawalStep01Build> => {
   const parsedThreadOutRef = parseOutRef(threadOutRef, "--thread-out-ref");
   const parsedStateQueueBlockOutRef = parseOutRef(
@@ -127,21 +148,72 @@ export const buildFabricatedWithdrawalStep01 = async ({
     getStateQueueNodeFromStateQueueDatum(stateQueueNodeView),
   );
   const header = stateQueueNode.header;
-  const { committedWithdrawal, step02State } =
-    await deriveFabricatedWithdrawalStep01Handoff({
-      stateQueuePolicyId: contracts.stateQueuePolicyId,
-      header,
-      blockTime: stateQueueNode.block_time,
-      headerHash: stateQueueHeaderHash,
-      inclusion: withdrawalInclusion,
-    });
+  const useArm1 =
+    valueCarriage !== undefined ||
+    publishedProofChunks.length > 0 ||
+    !canUseFabricatedWithdrawalStep01InlineArm(
+      withdrawalInclusion.committedWithdrawalInfoCbor,
+    );
+  const resolvedValueCarriage: FabricatedEventLeafCarriage = valueCarriage ?? {
+    mode: "inline_bytes",
+  };
+  const stepReference = requireFabricatedReferenceScript({
+    utxo: referenceScriptUtxo,
+    expectedScriptHash: contracts.steps[0].spendingScriptHash,
+    categoryLabel: FABRICATED_WITHDRAWAL_CATEGORY_LABEL,
+    stepIndex: 0,
+  });
+  const baseReferenceInputs = [
+    hubOracleUtxo,
+    stateQueueBlockUtxo,
+    stepReference,
+  ];
+  const arm0Handoff = useArm1
+    ? undefined
+    : await deriveFabricatedWithdrawalStep01Handoff({
+        stateQueuePolicyId: contracts.stateQueuePolicyId,
+        header,
+        blockTime: stateQueueNode.block_time,
+        headerHash: stateQueueHeaderHash,
+        inclusion: withdrawalInclusion,
+      });
+  const arm1Handoff = useArm1
+    ? await deriveFabricatedWithdrawalStep01CarriedHandoff({
+        stateQueuePolicyId: contracts.stateQueuePolicyId,
+        header,
+        blockTime: stateQueueNode.block_time,
+        headerHash: stateQueueHeaderHash,
+        inclusion: withdrawalInclusion,
+        valueCarriageMode: resolvedValueCarriage.mode,
+      })
+    : undefined;
+  const step02State = (arm1Handoff ?? arm0Handoff!).step02State;
+  const arm1Carriage = useArm1
+    ? prepareFabricatedEventArm1Carriage({
+        rawLeafHex: withdrawalInclusion.committedWithdrawalInfoCbor,
+        keyCbor: withdrawalInclusion.committedWithdrawalIdCbor,
+        phasRoot: withdrawalInclusion.withdrawalsPhasRoot,
+        membershipProof: withdrawalInclusion.withdrawalMembershipProof,
+        valueCarriage: resolvedValueCarriage,
+        publishedProofChunks,
+        blueprint,
+        network,
+        baseReferenceInputs,
+        witnessReferenceScripts,
+        label: "fabricated-withdrawal step 01",
+      })
+    : undefined;
 
   const validity = fabricatedProofValidity({
     nodeBlockTime: stateQueueNode.block_time,
     now: now(),
   });
-  const funding = await fundStep(lucid, { signer });
-  const referenceInputs = [hubOracleUtxo, stateQueueBlockUtxo];
+  const funding = await fundStep(lucid, {
+    signer,
+    ...(arm1Carriage === undefined || arm1Carriage.excludedUtxos.length === 0
+      ? {}
+      : { excluding: arm1Carriage.excludedUtxos }),
+  });
   const step02Datum = Data.to(
     { fraud_prover: signer.paymentKeyHash, data: step02State },
     FabricatedWithdrawalStep02Datum,
@@ -177,6 +249,27 @@ export const buildFabricatedWithdrawalStep01 = async ({
       ),
     };
     resolvedLayout = layout;
+    if (arm1Carriage !== undefined && arm1Handoff !== undefined) {
+      return Data.to(
+        {
+          Continue: [
+            {
+              CarriedWithdrawalLeaf: {
+                input_index: layout.inputIndex,
+                output_index: layout.outputIndex,
+                hub_ref_input_index: layout.hubOracleRefInputIndex,
+                state_queue_node_ref_input_index:
+                  layout.stateQueueNodeRefInputIndex,
+                committed_withdrawal_id: arm1Handoff.committedWithdrawalId,
+                value_carriage: arm1Carriage.valueCarriageData(ctx),
+                membership_carriage: arm1Carriage.membershipCarriageData(ctx),
+              },
+            },
+          ],
+        },
+        FabricatedWithdrawalStep01CarriedSpendRedeemer,
+      );
+    }
     return replacePlutusConstrFieldCbor(
       Data.to(
         {
@@ -187,7 +280,7 @@ export const buildFabricatedWithdrawalStep01 = async ({
               hub_ref_input_index: layout.hubOracleRefInputIndex,
               state_queue_node_ref_input_index:
                 layout.stateQueueNodeRefInputIndex,
-              committed_withdrawal: committedWithdrawal,
+              committed_withdrawal: arm0Handoff!.committedWithdrawal,
             },
           ],
         },
@@ -202,17 +295,13 @@ export const buildFabricatedWithdrawalStep01 = async ({
     [threadToken.unit]: 1n,
   };
 
-  const tx = funding.tx
+  const baseTx = funding.tx
     .collectFrom([threadUtxo], redeemer)
-    .readFrom([
-      ...referenceInputs,
-      requireFabricatedReferenceScript({
-        utxo: referenceScriptUtxo,
-        expectedScriptHash: contracts.steps[0].spendingScriptHash,
-        categoryLabel: FABRICATED_WITHDRAWAL_CATEGORY_LABEL,
-        stepIndex: 0,
-      }),
-    ])
+    .readFrom(
+      arm1Carriage === undefined
+        ? baseReferenceInputs
+        : arm1Carriage.referenceInputs,
+    )
     .pay.ToContract(
       contracts.steps[1].spendingScriptAddress,
       { kind: "inline", value: step02Datum },
@@ -220,6 +309,8 @@ export const buildFabricatedWithdrawalStep01 = async ({
     )
     .validFrom(validity.validFrom)
     .validTo(validity.validTo);
+  const tx =
+    arm1Carriage === undefined ? baseTx : arm1Carriage.attachWithdrawal(baseTx);
 
   const signed = await completeStep(tx, funding);
   if (resolvedLayout === undefined) {
@@ -227,15 +318,28 @@ export const buildFabricatedWithdrawalStep01 = async ({
       "BuildTxWithRedeemer did not resolve fabricated-withdrawal step 01 layout.",
     );
   }
-  const transaction = finishStep(signed, {
-    referenceScripts: [
-      workflowReferenceScript({
-        role: "V1 fraud-proof fabricated-withdrawal step-01",
-        utxo: referenceScriptUtxo,
-        expectedScript: contracts.steps[0].spendingScript,
-      }),
-    ],
-  });
+  const transaction =
+    arm1Carriage !== undefined &&
+    arm1Carriage.referenceScriptCandidates.length > 0
+      ? finishStep(signed, {
+          referenceScriptCandidates: [
+            {
+              role: "V1 fraud-proof fabricated-withdrawal step-01",
+              utxo: referenceScriptUtxo,
+              expectedScript: contracts.steps[0].spendingScript,
+            },
+            ...arm1Carriage.referenceScriptCandidates,
+          ],
+        })
+      : finishStep(signed, {
+          referenceScripts: [
+            workflowReferenceScript({
+              role: "V1 fraud-proof fabricated-withdrawal step-01",
+              utxo: referenceScriptUtxo,
+              expectedScript: contracts.steps[0].spendingScript,
+            }),
+          ],
+        });
 
   return {
     transaction,

@@ -13,7 +13,10 @@ declare const value: unknown;
 // ruleid: midgard/tests-observe-behavior
 readFileSync("../src/entry.ts", "utf8");
 
-const validator = join(repoRoot, "onchain/aiken/validators/hub.ak");
+const validator = join(
+  repoRoot,
+  "onchain/plutarch/src/Midgard/Validators/HubOracle.hs",
+);
 // ruleid: midgard/tests-observe-behavior
 readFileSync(validator, "utf8");
 
@@ -29,7 +32,7 @@ for (const path of ["../src/a.ts", "../src/b.mjs"]) {
 }
 
 // ruleid: midgard/tests-observe-behavior
-readFileSync(join(repoRoot, "config/deployments/env.ak.template"), "utf8");
+readFileSync(join(repoRoot, "config/deployments/profiles.hs.template"), "utf8");
 
 // ruleid: midgard/tests-observe-behavior
 expect(JSON.stringify(value)).toMatch(/secret/u);
@@ -39,7 +42,7 @@ assert.match(JSON.stringify(value).toLowerCase(), /secret/u);
 
 // JSON vectors, fixtures and build outputs are data.
 // ok: midgard/tests-observe-behavior
-readFileSync(join(repoRoot, "onchain/aiken/plutus.json"), "utf8");
+readFileSync(join(repoRoot, "onchain/plutarch/plutus.json"), "utf8");
 
 // A file the code under test wrote is its output, not source.
 const summary = join(repoRoot, "summary.md");

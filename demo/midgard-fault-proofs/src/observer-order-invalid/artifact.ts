@@ -235,6 +235,7 @@ export const admitObserverOrderInvalidArtifact = (
       transactionId: artifact.transactionId,
       fieldPreimageCbor: artifact.fieldPreimageCbor,
       observerIndex,
+      direction: subject.direction,
     }),
   });
 };

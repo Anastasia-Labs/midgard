@@ -147,6 +147,7 @@ export const transactionPort = (
                 "stateQueueBlockOutRef",
               ),
               txInclusion: parseSubmitStep01TxInclusion(txInclusion),
+              publishedProofChunks: chunks,
               referenceScriptUtxo: config.references.steps[0],
               witnessReferenceScripts: config.references.witnesses,
             }),
@@ -216,10 +217,6 @@ export const transactionPort = (
               const args = {
                 ...common,
                 threadOutRef: threadOutRef(),
-                scriptItemCbor: Buffer.from(
-                  admitted.prepared.scriptItemCbor,
-                  "hex",
-                ),
                 addressWitnessItems: buffers(
                   admitted.prepared.addrWitnessItemCbors,
                 ),
@@ -233,6 +230,10 @@ export const transactionPort = (
               if (direct) {
                 return await buildNativeScriptInvalidStep03({
                   ...args,
+                  scriptItemCbor: Buffer.from(
+                    admitted.prepared.scriptItemCbor,
+                    "hex",
+                  ),
                   addressWitnessVerificationKeys:
                     admitted.prepared.addrWitnessItemCbors.map(
                       (item) =>
@@ -290,6 +291,7 @@ export const transactionPort = (
               categoryId,
               signer: config.signer,
               threadOutRef: threadOutRef(),
+              scriptIndex: admitted.prepared.scriptIndex,
               scriptItemCbor: Buffer.from(
                 admitted.prepared.scriptItemCbor,
                 "hex",

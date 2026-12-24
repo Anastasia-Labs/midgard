@@ -265,9 +265,9 @@ export const evaluateMidgardCekBlsFinal = (
   ) {
     throw new Error("BLS finalVerify expression root mismatch");
   }
-  if (left.leaves + right.leaves > 10 || left.depth > 10 || right.depth > 10) {
+  if (left.leaves + right.leaves > 20 || left.depth > 20 || right.depth > 20) {
     throw new Error(
-      "BLS finalVerify expression exceeds the ten-leaf L1 proof reserve",
+      "BLS finalVerify expression exceeds the twenty-leaf direct L1 proof reserve",
     );
   }
   const result = UPLCConst.bool(cardanoBlsFinalVerify(left.value, right.value));

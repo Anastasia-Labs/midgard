@@ -13,7 +13,6 @@ import { missingSignatureSubmitError } from "../../src/missing-signature/submit-
 import { buildMissingSignatureInit } from "../../src/missing-signature/submit-missing-signature-init.js";
 import { buildMissingSignatureStep01 } from "../../src/missing-signature/submit-missing-signature-step-01.js";
 import { buildMissingSignatureStep02 } from "../../src/missing-signature/submit-missing-signature-step-02.js";
-import { buildMissingSignatureStep03 } from "../../src/missing-signature/submit-missing-signature-step-03.js";
 import { buildMissingSignatureStep04 } from "../../src/missing-signature/submit-missing-signature-step-04.submit-missing-signature-step04.js";
 import { outRefLabel } from "../../src/runtime.js";
 import type { SubmitStep01TxInclusion } from "../../src/step-support.js";
@@ -161,7 +160,7 @@ export const runMissingSignatureProver = async (
         Math.max(0, subject.addrTxWits.length - 1) /
           MISSING_SIGNATURE_WITNESS_SCAN_BATCH_SIZE,
       );
-      const projected = BigInt(6 + extraScans) * policy.assumedFeePerTxLovelace;
+      const projected = BigInt(5 + extraScans) * policy.assumedFeePerTxLovelace;
       if (projected > policy.maxThreadBudgetLovelace) {
         return refused(
           "policy",
@@ -171,7 +170,7 @@ export const runMissingSignatureProver = async (
     }
   }
 
-  type Cursor = "init" | "step01" | "step02" | "step03" | "step04";
+  type Cursor = "init" | "step01" | "step02" | "step04";
   let cursor: Cursor = position.step === "none" ? "init" : position.step;
   let currentOutRef =
     position.step === "none" ? null : outRefLabel(position.threadUtxo);
@@ -255,27 +254,6 @@ export const runMissingSignatureProver = async (
           await journal({
             phase: "step02",
             message: "required signer selected",
-            txHash: result.txHash,
-            threadOutRef: currentOutRef,
-          });
-          cursor = "step03";
-          break;
-        }
-        case "step03": {
-          const result = await buildAndSubmit(buildMissingSignatureStep03, {
-            lucid,
-            contracts,
-            categoryId: deps.category.categoryId,
-            signer,
-            threadOutRef: currentOutRef!,
-            missingRequiredSignerVkey: finding.resolvedVkey!,
-            referenceScriptUtxo: deps.referenceScriptUtxos.step03,
-          });
-          txHashes.push(result.txHash);
-          currentOutRef = result.nextThreadOutRef;
-          await journal({
-            phase: "step03",
-            message: "verification-key preimage lifted",
             txHash: result.txHash,
             threadOutRef: currentOutRef,
           });

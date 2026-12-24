@@ -40,7 +40,7 @@
     "postpack": "node ../../scripts/release/pack-files.mjs remove"
   },
   "author": "Anastasia Labs",
-  "license": "Apache-2.0",
+  "license": "BUSL-1.1",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/Anastasia-Labs/midgard.git",

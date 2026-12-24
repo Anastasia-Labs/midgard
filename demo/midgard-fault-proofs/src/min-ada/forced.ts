@@ -76,12 +76,16 @@ export const detectMinAdaForcedReplay = (block: CanonicalBlockEvidence) =>
                 OutputBelowMinAda: { output_index: bigint };
               }
             ).OutputBelowMinAda.output_index;
-            if (claimedItem(outputs, outputIndex) === undefined)
-              return [{ outputIndex }];
+            const item = claimedItem(outputs, outputIndex);
+            if (item === undefined) return [{ outputIndex }];
+            if (item.length > 16_384) return [];
             const opened = outputMaterial(outputIndex);
-            return opened === undefined || !opened.meets
-              ? []
-              : [{ outputIndex }];
+            // Non-canonical output on Direction B exits cleanly to `step_04`
+            // (`MinAda.hs` `exitNonCanon`); canonical outputs contradict when
+            // they meet the floor.
+            return opened === undefined || opened.meets
+              ? [{ outputIndex }]
+              : [];
           })();
       const direction = accepted ? 0n : 1n;
       const subject = forcedVerdictSubject({

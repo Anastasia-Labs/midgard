@@ -6,12 +6,13 @@
  *
  * A commit on an empty queue spends the root as its anchor, with no
  * confirmed-state or head reference inputs
- * (onchain/aiken/validators/state-queue.ak:1157-1191). The new header must
- * continue the root's confirmed state: its previous header hash, previous
- * UTxO root, start time and protocol version follow the root's
- * (state-queue.ak:124-138). A merge sets the root to the merged block's
- * header hash, UTxO root and end time (state-queue.ak:401-409), so a block
- * built on a block that has since merged commits unchanged on the root.
+ * (`onchain/plutarch/src/Midgard/Validators/StateQueueYields/Commit.hs`). The
+ * new header must continue the root's confirmed state: its previous header
+ * hash, previous UTxO root, start time and protocol version follow the root's.
+ * A merge sets the root to the merged block's header hash, UTxO root and end
+ * time (`onchain/plutarch/src/Midgard/Validators/StateQueueYields/MergeToConfirmed.hs`),
+ * so a block built on a block that has since merged commits unchanged on the
+ * root.
  */
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKStateQueue from "@al-ft/midgard-sdk/state-queue";

@@ -96,52 +96,12 @@ export const applyBlueprintParams = (
   return applied;
 };
 
-/** The parameter through which a thread holder releases its thread at expiry. */
-export const THREAD_EXPIRY_PARAMETER_TITLE = "thread_expiry_script_hash";
-
 /**
- * Applies a validation-trace thread holder's parameters. A holder that
- * declares the thread expiry script hash takes it as its LAST parameter, after
- * the parameters the caller passes; a validator that does not declare it is
- * applied with the caller's parameters alone. The declared list stays the only
- * authority, so a holder declaring the hash anywhere but last is refused, and
- * {@link applyBlueprintParams} still refuses any other arity mismatch.
- */
-export const applyThreadHolderParams = (
-  blueprint: FaultProofBlueprint,
-  title: string,
-  params: readonly Data[],
-  threadExpiryScriptHash: string,
-): string => {
-  const declared = declaredParameters(getBlueprintValidator(blueprint, title));
-  const expiryPosition = declared.findIndex(
-    ({ title: parameterTitle }) =>
-      parameterTitle === THREAD_EXPIRY_PARAMETER_TITLE,
-  );
-  if (expiryPosition === -1) {
-    return applyBlueprintParams(blueprint, title, params);
-  }
-  if (expiryPosition !== declared.length - 1) {
-    throw new Error(
-      `Blueprint validator "${title}" declares ` +
-        `${THREAD_EXPIRY_PARAMETER_TITLE} at position ` +
-        `${expiryPosition.toString()}, not last`,
-    );
-  }
-  return applyBlueprintParams(blueprint, title, [
-    ...params,
-    threadExpiryScriptHash,
-  ]);
-};
-
-/**
- * Applies parameters with the Aiken `uplc` crate — the code `aiken blueprint
- * apply` itself runs — compiled to wasm, rather than with Lucid's JavaScript
- * `applyParamsToScript`. The two produce byte-identical scripts (checked over
- * every parameterised validator of the blueprint with four parameter samples
- * each: 4,536 applications, no difference), and the wasm path is roughly ten
- * times faster, which matters because every fault-proof test process applies
- * a whole family's validators once before its first transaction.
+ * Applies parameters with the UPLC evaluator compiled to wasm, rather than with
+ * Lucid's JavaScript `applyParamsToScript`. The two produce byte-identical
+ * scripts, and the wasm path is roughly ten times faster, which matters
+ * because every fault-proof test process applies a whole family's validators
+ * once before its first transaction.
  *
  * The blueprint's `compiledCode` is the flat program wrapped in one CBOR
  * bytestring; `apply_params_to_script` takes exactly that and the parameters

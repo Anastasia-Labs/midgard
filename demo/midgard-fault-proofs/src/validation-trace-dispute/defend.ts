@@ -230,7 +230,15 @@ export const buildValidationTraceDefend = ({
       {
         kind: "inline",
         value: Data.to(
-          { fraud_prover: caseDatum.bounty_claimant, data: thread },
+          {
+            fraud_prover: caseDatum.bounty_claimant,
+            data: thread,
+            expiry_header: {
+              started_at: caseDatum.started_at,
+              defender_vkh: defenderVkh,
+              thread_expiry_v1: config.thread_expiry_v1,
+            },
+          },
           SDKDa.CaseThreadDatum,
         ),
       },

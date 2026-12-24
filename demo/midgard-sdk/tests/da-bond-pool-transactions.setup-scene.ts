@@ -11,7 +11,6 @@ import {
   type LucidEvolution,
   mintingPolicyToId,
   type Network,
-  PROTOCOL_PARAMETERS_DEFAULT,
   type Script,
   type TxSigned,
   type UTxO,
@@ -36,15 +35,13 @@ import {
   type DaBondPoolBuildFailureReason,
 } from "../src/da-bond-pool-transactions.js";
 import * as Sdk from "../src/index.js";
+import { PV11_PROTOCOL_PARAMETERS } from "./support/protocol-parameters.js";
 
 export const ADA = 1_000_000n;
 
 export const NETWORK: Network = "Custom";
 
-const PROTOCOL_PARAMETERS = {
-  ...PROTOCOL_PARAMETERS_DEFAULT,
-  maxCollateralInputs: 3,
-} as const;
+const PROTOCOL_PARAMETERS = PV11_PROTOCOL_PARAMETERS;
 
 // Any positive delay: the always-succeeds stand-in does not compile one in.
 export const WITHDRAW_DELAY_MS = 60_000n;

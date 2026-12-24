@@ -1,5 +1,3 @@
-import { readFileSync, writeFileSync } from "node:fs";
-
 import {
   decodeSingleCbor,
   encodeMidgardTxOutput,
@@ -12,13 +10,11 @@ import {
   RejectCodes,
 } from "../src/index.js";
 import {
-  AIKEN_ROWS_PATH,
   executionScanVectors,
   KEY,
   machineTrace,
   oneStepVector,
   phaseB,
-  renderAikenRows,
   type TraceCase,
 } from "./script-source-lookup.machine-rows.support.js";
 import {
@@ -39,15 +35,10 @@ import {
  * sources after them, and its lookup visits the resolved-output sources first.
  *
  * Every script-source step of stages 3, 9 and 11 of each row's trace, and
- * every ValueAndMint resolved-input replay, is exported to
- * `script-source-lookup-rows.test.ak`, where the Aiken machine checks it
- * through the one-step dispatcher and the deployed split verifiers.
- * The native rows export every execution scan step of a native spend, of a
- * native mint, and of a native mint whose script evaluates false, which the
- * Aiken machine checks through the one-step dispatcher: such a step binds its
- * NativeScripts continuation by that continuation's hash.
- * Set `MIDGARD_WRITE_SCRIPT_SOURCE_LOOKUP_ROWS=1` to rewrite that file;
- * otherwise this suite fails when the checked-in vectors are stale.
+ * every ValueAndMint resolved-input replay, is built as a one-step vector.
+ * The native rows build every execution scan step of a native spend, of a
+ * native mint, and of a native mint whose script evaluates false, verifying
+ * that each step binds its NativeScripts continuation.
  */
 
 const ADDRESS = Buffer.from(
@@ -356,10 +347,7 @@ const oneStepVectors = (trace: DeterministicValidationMachineTrace) =>
       : [];
   });
 
-describe("script-source lookup: Phase B, trace builder and on-chain one-step agree", () => {
-  const exported: Parameters<typeof renderAikenRows>[0][number][] = [];
-  const exportedNative: Parameters<typeof renderAikenRows>[1][number][] = [];
-
+describe("script-source lookup: Phase B, trace builder and one-step vectors agree", () => {
   it.each(ROWS)(
     "$name",
     async (row) => {
@@ -388,13 +376,12 @@ describe("script-source lookup: Phase B, trace builder and on-chain one-step agr
         expect(
           vectors.filter(({ stage }) => stage === VALUE_REPLAY_STAGE),
         ).toHaveLength(row.spent.length + row.referenceInputs.length);
-      exported.push({ name: row.name, rejection: row.rejection, vectors });
     },
     120_000,
   );
 
   it.each(NATIVE_ROWS)(
-    "$name: every execution scan step is exported",
+    "$name: every execution scan step is built",
     async (row) => {
       const verdict = await phaseB(row.traceCase);
       if (row.falseAtIndex === null) {
@@ -417,26 +404,7 @@ describe("script-source lookup: Phase B, trace builder and on-chain one-step agr
       expect(
         new Set(vectors.map(({ purposeKind }) => purposeKind)),
       ).toStrictEqual(new Set([row.purposeKind]));
-      exportedNative.push({
-        name: row.name,
-        purposeKind: row.purposeKind,
-        falseAtIndex: row.falseAtIndex,
-        vectors,
-      });
     },
     120_000,
   );
-
-  it("the on-chain one-step vectors are the ones this table produces", () => {
-    expect(exported.map(({ name }) => name)).toStrictEqual(
-      ROWS.map(({ name }) => name),
-    );
-    expect(exportedNative.map(({ name }) => name)).toStrictEqual(
-      NATIVE_ROWS.map(({ name }) => name),
-    );
-    const rendered = renderAikenRows(exported, exportedNative);
-    if (process.env.MIDGARD_WRITE_SCRIPT_SOURCE_LOOKUP_ROWS === "1")
-      writeFileSync(AIKEN_ROWS_PATH, rendered);
-    expect(readFileSync(AIKEN_ROWS_PATH, "utf8")).toBe(rendered);
-  });
 });

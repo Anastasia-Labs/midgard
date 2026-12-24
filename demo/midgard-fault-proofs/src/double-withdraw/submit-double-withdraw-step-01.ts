@@ -17,6 +17,7 @@ import {
 import {
   committedWithdrawalKeyBytes,
   committedWithdrawalValueBytes,
+  DoubleWithdrawStep01CarriedSpendRedeemer,
   DoubleWithdrawStep01SpendRedeemer,
   DoubleWithdrawStep02Datum,
   type DoubleWithdrawStep02State,
@@ -51,14 +52,19 @@ import {
 import { completeStep, fundStep } from "../step-completion.js";
 import { finishStep } from "../step-completion.js";
 import { requireInitialStepDatum } from "../step-support.js";
-import { computationThreadOutputPredicate } from "../tx-layout.js";
+import { computationThreadOutputPredicate, uniqueUtxos } from "../tx-layout.js";
 import { workflowReferenceScript } from "../workflow/transaction-boundary.js";
 import { type LocallyEvaluatedTransaction } from "../workflow/transaction-boundary.js";
 import {
   DOUBLE_WITHDRAW_CATEGORY_LABEL,
   type DoubleWithdrawContracts,
 } from "./contracts.js";
-import { doubleWithdrawSubmitError } from "./submit-common.js";
+import {
+  buildDoubleWithdrawStructuredEvidenceTree,
+  type DoubleWithdrawMembershipCarriageMode,
+  doubleWithdrawSubmitError,
+  resolveDoubleWithdrawStructuredEvidence,
+} from "./submit-common.js";
 
 export type SubmitDoubleWithdrawInclusion = PreparedDoubleWithdrawInclusion & {
   readonly withdrawalMembershipProof: Proof;
@@ -167,6 +173,8 @@ export const buildDoubleWithdrawStep01 = async ({
   threadOutRef,
   stateQueueBlockOutRef,
   inclusion,
+  evidenceReferences,
+  membershipCarriageMode,
   referenceScriptUtxo,
 }: {
   readonly lucid: LucidEvolution;
@@ -177,6 +185,10 @@ export const buildDoubleWithdrawStep01 = async ({
   readonly threadOutRef: string;
   readonly stateQueueBlockOutRef: string;
   readonly inclusion: SubmitDoubleWithdrawInclusion;
+  /** Published `StructuredDataCarriage` inline-datum UTxOs; when present, step-01 sends `StructuredEvidence`. */
+  readonly evidenceReferences?: readonly UTxO[];
+  /** Optional inline envelope selector when `evidenceReferences` is omitted (`"bare"` by default). */
+  readonly membershipCarriageMode?: DoubleWithdrawMembershipCarriageMode;
   readonly referenceScriptUtxo: UTxO;
 }): Promise<DoubleWithdrawStep01Build> => {
   const [{ threadUtxo, threadToken }, hubOracleUtxo, stateQueueBlockUtxo] =
@@ -234,8 +246,18 @@ export const buildDoubleWithdrawStep01 = async ({
     challengedHeaderHash: stateQueueHeaderHash,
     committedWithdrawal,
   });
+  const structuredPlan = resolveDoubleWithdrawStructuredEvidence({
+    membership: committedWithdrawal,
+    evidenceReferences,
+    membershipCarriageMode,
+  });
 
-  const funding = await fundStep(lucid, { signer });
+  const funding = await fundStep(lucid, {
+    signer,
+    ...(evidenceReferences === undefined
+      ? {}
+      : { excluding: evidenceReferences }),
+  });
   const step02Datum = Data.to(
     { fraud_prover: signer.paymentKeyHash, data: step02State },
     DoubleWithdrawStep02Datum,
@@ -273,6 +295,51 @@ export const buildDoubleWithdrawStep01 = async ({
         "double-withdraw step-01 state-queue node",
       ),
     };
+    if (structuredPlan !== undefined && evidenceReferences !== undefined) {
+      return Data.to(
+        {
+          Continue: [
+            {
+              input_index: layout.inputIndex,
+              output_index: layout.outputIndex,
+              hub_ref_input_index: layout.hubOracleRefInputIndex,
+              state_queue_node_ref_input_index:
+                layout.stateQueueNodeRefInputIndex,
+              committed_withdrawal: {
+                StructuredEvidence: {
+                  tree: buildDoubleWithdrawStructuredEvidenceTree({
+                    planned: structuredPlan,
+                    evidenceReferences,
+                    ctx,
+                    stepLabel: "double-withdraw step-01",
+                  }),
+                },
+              },
+            },
+          ],
+        },
+        DoubleWithdrawStep01CarriedSpendRedeemer,
+      );
+    }
+    if (membershipCarriageMode === "inline") {
+      return Data.to(
+        {
+          Continue: [
+            {
+              input_index: layout.inputIndex,
+              output_index: layout.outputIndex,
+              hub_ref_input_index: layout.hubOracleRefInputIndex,
+              state_queue_node_ref_input_index:
+                layout.stateQueueNodeRefInputIndex,
+              committed_withdrawal: {
+                InlineEvidence: { value: committedWithdrawal },
+              },
+            },
+          ],
+        },
+        DoubleWithdrawStep01CarriedSpendRedeemer,
+      );
+    }
     return Data.to(
       {
         Continue: [
@@ -289,9 +356,22 @@ export const buildDoubleWithdrawStep01 = async ({
       DoubleWithdrawStep01SpendRedeemer,
     );
   }) satisfies BuildTxWithRedeemer;
-  const base = funding.tx
+  const stepReference = requireLinearFaultReferenceScript({
+    family: DOUBLE_WITHDRAW_CATEGORY_LABEL,
+    utxo: referenceScriptUtxo,
+    expectedScriptHash: contracts.steps[0].spendingScriptHash,
+    stepIndex: 0,
+  });
+  const tx = funding.tx
     .collectFrom([threadUtxo], redeemer)
-    .readFrom([hubOracleUtxo, stateQueueBlockUtxo])
+    .readFrom([
+      ...uniqueUtxos([
+        ...(evidenceReferences ?? []),
+        hubOracleUtxo,
+        stateQueueBlockUtxo,
+        stepReference,
+      ]),
+    ])
     .pay.ToContract(
       contracts.steps[1].spendingScriptAddress,
       { kind: "inline", value: step02Datum },
@@ -300,14 +380,6 @@ export const buildDoubleWithdrawStep01 = async ({
         [threadToken.unit]: 1n,
       },
     );
-  const tx = base.readFrom([
-    requireLinearFaultReferenceScript({
-      family: DOUBLE_WITHDRAW_CATEGORY_LABEL,
-      utxo: referenceScriptUtxo,
-      expectedScriptHash: contracts.steps[0].spendingScriptHash,
-      stepIndex: 0,
-    }),
-  ]);
   const signed = await completeStep(tx, funding);
   if (layout === undefined) {
     throw doubleWithdrawSubmitError("step-01 layout was not resolved.");

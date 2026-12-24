@@ -140,21 +140,109 @@ export const buildMinAdaStep03 = async ({
         ),
     );
     if (index < 0) throw new Error("min-ada output scan checkpoint changed");
+    const current = evidence.scanControls[index]!;
     let end = index;
+    let hitNonCanonical = false;
     for (let count = 0; count < 4; count++) {
-      const prior = evidence.scanControls[end]!;
       const next = evidence.scanControls[end + 1];
-      if (!next) throw new Error("min-ada output scan is noncanonical");
+      if (!next) {
+        if (
+          scanState.direction === PROOF_THREAD_DIRECTION_WRONGFUL_REJECTION &&
+          !evidence.envelopeCanonical
+        ) {
+          hitNonCanonical = true;
+          break;
+        }
+        throw new Error("min-ada output scan is noncanonical");
+      }
       end++;
       if (
-        end === evidence.scanControls.length - 1 ||
-        Math.floor(prior.cursor / 4095) !== Math.floor(next.cursor / 4095) ||
-        prior.stage <= 4 !== next.stage <= 4
+        (evidence.envelopeCanonical &&
+          end === evidence.scanControls.length - 1) ||
+        Math.floor(current.cursor / 4095) !== Math.floor(next.cursor / 4095) ||
+        current.stage <= 4 !== next.stage <= 4
       )
         break;
     }
+    const start = Math.floor(current.cursor / 4095) * 4095;
+    const bytes = Buffer.from(evidence.itemHex, "hex");
+    const window =
+      current.cursor >= evidence.itemLength
+        ? ""
+        : bytes
+            .subarray(start, start + (current.stage <= 4 ? 8190 : 4095))
+            .toString("hex");
+    const active = await requireLinearFaultThreadUtxo({
+      lucid,
+      contracts,
+      categoryId,
+      family: FAMILY,
+      stepIndex,
+      threadOutRef,
+    });
+    const reference = requireLinearFaultReferenceScript({
+      utxo: referenceScriptUtxo,
+      expectedScriptHash: contracts.steps[stepIndex].spendingScriptHash,
+      family: FAMILY,
+      stepIndex,
+    });
+    if (hitNonCanonical) {
+      // Matches `MinAda.hs` `exitNonCanon`: Direction-B scan hitting a
+      // non-canonical output exits directly to `step_04` with
+      // `PredicateAuthenticated`.
+      const nextStepIndex = 3;
+      const nextDatum = Data.to(
+        {
+          fraud_prover: signer.paymentKeyHash,
+          data: "PredicateAuthenticated",
+        },
+        Step04Datum,
+      );
+      const matches = computationThreadOutputPredicate({
+        address: contracts.steps[nextStepIndex].spendingScriptAddress,
+        datum: nextDatum,
+        unit: active.threadToken.unit,
+      });
+      let outputIndex: bigint | undefined;
+      const redeemer = ((ctx) => {
+        requireOwnSpendPurpose(ctx, active.threadUtxo, label);
+        outputIndex = requireUniqueOutputIndex(ctx.outputs, matches, label);
+        return Data.to(
+          {
+            Continue: [
+              {
+                window,
+                input_index: requireInputIndex(ctx, active.threadUtxo, label),
+                output_index: outputIndex,
+              },
+            ],
+          },
+          Redeemer,
+        );
+      }) satisfies BuildTxWithRedeemer;
+      const transaction = await buildLinearFaultContinue({
+        lucid,
+        signer,
+        threadUtxo: active.threadUtxo,
+        threadUnit: active.threadToken.unit,
+        stepReference: reference,
+        stepScript: contracts.steps[stepIndex].spendingScript,
+        stepRole: label,
+        nextAddress: contracts.steps[nextStepIndex].spendingScriptAddress,
+        nextDatum,
+        redeemer,
+      });
+      if (outputIndex === undefined)
+        throw new Error("min-ada noncanonical scan layout unresolved");
+      return {
+        transaction,
+        nextThreadOutRef: `${transaction.txHash}#${outputIndex.toString()}`,
+        nextStepIndex,
+      };
+    }
     const control = evidence.scanControls[end]!;
-    const terminal = end === evidence.scanControls.length - 1;
+    const terminal =
+      evidence.envelopeCanonical && end === evidence.scanControls.length - 1;
     const nextState: State = terminal
       ? {
           MinAdaTxDescriptor: {
@@ -173,26 +261,6 @@ export const buildMinAdaStep03 = async ({
             },
           },
         };
-    const current = evidence.scanControls[index]!;
-    const start = Math.floor(current.cursor / 4095) * 4095;
-    const bytes = Buffer.from(evidence.itemHex, "hex");
-    const window = bytes
-      .subarray(start, start + (current.stage <= 4 ? 8190 : 4095))
-      .toString("hex");
-    const active = await requireLinearFaultThreadUtxo({
-      lucid,
-      contracts,
-      categoryId,
-      family: FAMILY,
-      stepIndex,
-      threadOutRef,
-    });
-    const reference = requireLinearFaultReferenceScript({
-      utxo: referenceScriptUtxo,
-      expectedScriptHash: contracts.steps[stepIndex].spendingScriptHash,
-      family: FAMILY,
-      stepIndex,
-    });
     const nextDatum = Data.to(
       { fraud_prover: signer.paymentKeyHash, data: nextState },
       Step03Datum,

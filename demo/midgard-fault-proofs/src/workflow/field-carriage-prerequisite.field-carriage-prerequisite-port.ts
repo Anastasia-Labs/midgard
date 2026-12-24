@@ -42,12 +42,14 @@ export const createRawCommittedFieldCarriagePlan = ({
   nativeTxId,
   fieldIndex,
   preimage,
+  allowOversized = false,
 }: {
   readonly owner: string;
   readonly nativeTxId: string;
   readonly sourceKind: 0n | 1n;
   readonly fieldIndex: number;
   readonly preimage: Uint8Array;
+  readonly allowOversized?: boolean;
 }): RawCommittedFieldCarriagePlan => {
   if (!/^[0-9a-f]{56}$/u.test(owner) || !/^[0-9a-f]{64}$/u.test(nativeTxId)) {
     throw new Error("raw committed field carriage identity is malformed");
@@ -58,6 +60,7 @@ export const createRawCommittedFieldCarriagePlan = ({
     txId: Buffer.from(nativeTxId, "hex"),
     fieldIndex,
     preimage: bytes,
+    allowOversized,
   });
   return Object.freeze({
     kind: "raw_committed_preimage_v1",

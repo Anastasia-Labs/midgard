@@ -7,10 +7,11 @@ import { faultProofStepRedeemerSchema } from "./native.js";
 import {
   NATIVE_SCRIPT_DECODING_CLASS_PENDING,
   NATIVE_SCRIPT_DECODING_LANGUAGE_UNBOUND,
-  NativeScriptDecodingScanThreadState,
+  type NativeScriptDecodingScanThreadState,
   NativeScriptDecodingStep03AdvanceOrCloseSpendRedeemerSchema,
   NativeScriptDecodingStep03DatumSchema,
 } from "./native-script-decoding.native-script-decoding-scan-thread-state-schema.js";
+import type { NativeScriptDecodingAnyScanThreadState } from "./native-script-decoding.staged-and-compound.js";
 
 export type NativeScriptDecodingStep03AdvanceOrCloseSpendRedeemer = Data.Static<
   typeof NativeScriptDecodingStep03AdvanceOrCloseSpendRedeemerSchema
@@ -107,18 +108,20 @@ export const nativeScriptDecodingPreBindScanState = ({
 
 /**
  * `OpenSubject` freezes the accused outpoint's exact trie-key hash and output
- * index without widening the 15-field datum.
+ * index while preserving any trailing compound fields.
  */
-export const nativeScriptDecodingOpenedSubjectState = ({
+export const nativeScriptDecodingOpenedSubjectState = <
+  S extends NativeScriptDecodingAnyScanThreadState,
+>({
   state,
   outpointKeyBytes,
   outputIndex,
 }: {
-  readonly state: NativeScriptDecodingScanThreadState;
+  readonly state: S;
   /** The accused outpoint's canonical trie-key bytes, as hex. */
   readonly outpointKeyBytes: string;
   readonly outputIndex: bigint;
-}): Effect.Effect<NativeScriptDecodingScanThreadState, HashingError> =>
+}): Effect.Effect<S, HashingError> =>
   Effect.map(hashHexWithBlake2b(outpointKeyBytes, 32), (outpoint_key_hash) => ({
     ...state,
     outpoint_key_hash,
@@ -126,17 +129,19 @@ export const nativeScriptDecodingOpenedSubjectState = ({
   }));
 
 /** `BindDescriptor` freezes the authenticated reference-script item anchor. */
-export const nativeScriptDecodingBoundDescriptorState = ({
+export const nativeScriptDecodingBoundDescriptorState = <
+  S extends NativeScriptDecodingAnyScanThreadState,
+>({
   state,
   referenceScriptLanguage,
   referenceScriptTotalLength,
   referenceScriptItemCommitment,
 }: {
-  readonly state: NativeScriptDecodingScanThreadState;
+  readonly state: S;
   readonly referenceScriptLanguage: bigint;
   readonly referenceScriptTotalLength: bigint;
   readonly referenceScriptItemCommitment: string;
-}): NativeScriptDecodingScanThreadState => ({
+}): S => ({
   ...state,
   reference_script_language: referenceScriptLanguage,
   total_length: referenceScriptTotalLength,

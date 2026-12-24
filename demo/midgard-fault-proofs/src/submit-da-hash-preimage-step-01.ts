@@ -15,6 +15,18 @@
  */
 
 export {
+  buildDaHashPreimageStep01CountedRootLeaf,
+  type DaHashPreimageCountedRootSubArm,
+  type DaHashPreimageStep01CountedRootBuild,
+  planDaHashPreimageCountedRootBlake2bBatch,
+  type SubmitDaHashPreimageCountedRootInclusion,
+} from "./da-hash-preimage/submit-counted-root.js";
+export { planDaHashPreimageBlake2bBatch } from "./submit-da-hash-preimage-step-01.oversized-blake2b.js";
+export {
+  encodeDaHashPreimageLeafChunkDatum,
+  splitDaHashPreimageLeafChunks,
+} from "./submit-da-hash-preimage-step-01.oversized-chunks.js";
+export {
   type DaHashPreimageStep01Build,
   parseSubmitDaHashPreimageTxInclusion,
   type SubmitDaHashPreimageTxInclusion,

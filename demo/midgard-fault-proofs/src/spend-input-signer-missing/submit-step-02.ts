@@ -26,6 +26,12 @@ import {
   requireLinearFaultThreadUtxo,
 } from "../linear-fault-family.js";
 import {
+  builtChunkReferenceIndices,
+  chunkedMembershipClaimRedeemer,
+  chunkedVerifyWithdrawalScript,
+  type PublishedProofChunk,
+} from "../proof-chunk-carriage.js";
+import {
   encodeRawPhasMembershipProofRedeemer,
   phasMembershipRewardAddress,
   type ResolvedProverSigner,
@@ -36,7 +42,10 @@ import {
 } from "../signer-witness-scan/schemas.js";
 import { completeStep, finishStep, fundStep } from "../step-completion.js";
 import { computationThreadOutputPredicate } from "../tx-layout.js";
-import { witnessWithdrawalValidatorCarriage } from "../witness-reference-scripts.js";
+import {
+  type FaultProofWitnessReferenceScripts,
+  witnessWithdrawalValidatorCarriage,
+} from "../witness-reference-scripts.js";
 import type { ProofMaterialsAccess } from "../workflow/proof-materials-view.js";
 import { workflowReferenceScript } from "../workflow/transaction-boundary.js";
 import {
@@ -64,6 +73,7 @@ import {
  */
 export const buildSpendInputSignerMissingStep02 = async ({
   lucid,
+  blueprint,
   network,
   contracts,
   categoryId,
@@ -75,10 +85,14 @@ export const buildSpendInputSignerMissingStep02 = async ({
   referenceScriptUtxo,
   certificateReferenceScriptUtxo,
   membershipReferenceScriptUtxo,
+  chunkedVerifyReferenceScriptUtxo,
+  witnessReferenceScripts,
+  publishedProofChunks = [],
   publishCarriage = false,
   materials,
 }: {
   readonly lucid: LucidEvolution;
+  readonly blueprint?: unknown;
   readonly network: Network;
   readonly contracts: SpendInputSignerMissingContracts;
   readonly categoryId: string;
@@ -90,6 +104,9 @@ export const buildSpendInputSignerMissingStep02 = async ({
   readonly referenceScriptUtxo: UTxO;
   readonly certificateReferenceScriptUtxo?: UTxO;
   readonly membershipReferenceScriptUtxo: UTxO;
+  readonly chunkedVerifyReferenceScriptUtxo?: UTxO;
+  readonly witnessReferenceScripts?: FaultProofWitnessReferenceScripts;
+  readonly publishedProofChunks?: readonly PublishedProofChunk[];
   readonly publishCarriage?: boolean;
   /** The workflow's view of its proof-materials address, on a workflow. */
   readonly materials?: ProofMaterialsAccess;
@@ -127,7 +144,16 @@ export const buildSpendInputSignerMissingStep02 = async ({
   const resolved = outOfRange
     ? undefined
     : requireSpendInputSignerResolvedOutput(evidence);
-  if (resolved !== undefined && resolved.membershipProof === undefined)
+  if (resolved === undefined && publishedProofChunks.length > 0)
+    throw new Error(
+      "spend-input-signer-missing: out-of-range step-02 has no prior-ledger membership proof",
+    );
+  const published = resolved !== undefined && publishedProofChunks.length > 0;
+  if (
+    resolved !== undefined &&
+    !published &&
+    resolved.membershipProof === undefined
+  )
     throw new Error(
       "spend-input-signer-missing: production predecessor membership object is absent",
     );
@@ -171,24 +197,41 @@ export const buildSpendInputSignerMissingStep02 = async ({
     family: "spend-input-signer-missing",
     stepIndex,
   });
-  if (membershipReferenceScriptUtxo.scriptRef == null)
+  const chunkedVerifyRefUtxo =
+    chunkedVerifyReferenceScriptUtxo ??
+    witnessReferenceScripts?.chunkedVerifyWithdraw;
+  if (!published && membershipReferenceScriptUtxo.scriptRef == null)
     throw new Error(
       "spend-input-signer-missing: predecessor membership reference script is absent",
     );
-  const membershipScript = membershipReferenceScriptUtxo.scriptRef;
+  const membershipRefUtxo = published
+    ? chunkedVerifyRefUtxo
+    : membershipReferenceScriptUtxo;
+  const membershipScript = published
+    ? blueprint !== undefined
+      ? chunkedVerifyWithdrawalScript(blueprint)
+      : chunkedVerifyRefUtxo?.scriptRef != null
+        ? chunkedVerifyRefUtxo.scriptRef
+        : (() => {
+            throw new Error(
+              "spend-input-signer-missing: chunked prior-ledger membership requires blueprint or chunkedVerifyWithdraw reference script",
+            );
+          })()
+    : membershipReferenceScriptUtxo.scriptRef!;
   const membershipAddress = phasMembershipRewardAddress(
     network,
     membershipScript,
   );
   const membershipCarriage = witnessWithdrawalValidatorCarriage({
     script: membershipScript,
-    referenceUtxo: membershipReferenceScriptUtxo,
+    referenceUtxo: membershipRefUtxo,
     label: "spend-input-signer-missing predecessor membership",
   });
   const referenceInputs = [
     ...carriageUtxos,
     ...(certificateUtxo === undefined ? [] : [certificateUtxo]),
     stepReference,
+    ...(published ? publishedProofChunks.map(({ utxo }) => utxo) : []),
     ...(resolved === undefined ? [] : membershipCarriage.referenceInputs),
   ];
   // The witness-scan route writes the unopened scan state (`start`); every
@@ -262,11 +305,24 @@ export const buildSpendInputSignerMissingStep02 = async ({
             // Past the field's count no membership is read; the carriage
             // slot is filled with an empty proof the validator never opens.
             descriptor_cbor: resolved?.descriptorCborHex ?? "",
-            membership: {
-              RedeemerCarriedMembership: {
-                membership_proof: resolved?.membershipProof ?? [],
-              },
-            },
+            membership: published
+              ? {
+                  PublishedChunkMembership: [
+                    {
+                      ordered_chunk_reference_input_indices:
+                        builtChunkReferenceIndices({
+                          ctx,
+                          chunks: publishedProofChunks,
+                          label: "spend-input-signer-missing prior-ledger",
+                        }),
+                    },
+                  ],
+                }
+              : {
+                  RedeemerCarriedMembership: {
+                    membership_proof: resolved?.membershipProof ?? [],
+                  },
+                },
           },
         ],
       } as never,
@@ -275,25 +331,46 @@ export const buildSpendInputSignerMissingStep02 = async ({
   }) satisfies BuildTxWithRedeemer;
   const funding = await fundStep(lucid, {
     signer,
-    excluding: carriageUtxos,
+    excluding: [
+      ...carriageUtxos,
+      ...publishedProofChunks.map(({ utxo }) => utxo),
+    ],
   });
+  const keyBytes =
+    resolved === undefined
+      ? ""
+      : encodeMidgardSpendInputItem({
+          txId: Buffer.from(resolved.transactionId, "hex"),
+          outputIndex: resolved.outputIndex,
+        }).toString("hex");
   const withMembership = (tx: TxBuilder): TxBuilder =>
     resolved === undefined
       ? tx
       : membershipCarriage.attach(
-          tx.withdraw(
-            membershipAddress,
-            0n,
-            encodeRawPhasMembershipProofRedeemer({
-              root: evidence.priorRoot,
-              keyBytes: encodeMidgardSpendInputItem({
-                txId: Buffer.from(resolved.transactionId, "hex"),
-                outputIndex: resolved.outputIndex,
-              }).toString("hex"),
-              valueBytes: resolved.descriptorCborHex,
-              membershipProofCbor: resolved.membershipProofCborHex,
-            }),
-          ),
+          published
+            ? tx.withdraw(membershipAddress, 0n, ((ctx) =>
+                chunkedMembershipClaimRedeemer({
+                  merkleRoot: evidence.priorRoot,
+                  keyBytes,
+                  valueBytes: resolved.descriptorCborHex,
+                  orderedChunkReferenceInputIndices: builtChunkReferenceIndices(
+                    {
+                      ctx,
+                      chunks: publishedProofChunks,
+                      label: "spend-input-signer-missing prior-ledger",
+                    },
+                  ),
+                })) satisfies BuildTxWithRedeemer)
+            : tx.withdraw(
+                membershipAddress,
+                0n,
+                encodeRawPhasMembershipProofRedeemer({
+                  root: evidence.priorRoot,
+                  keyBytes,
+                  valueBytes: resolved.descriptorCborHex,
+                  membershipProofCbor: resolved.membershipProofCborHex,
+                }),
+              ),
         );
   const signed = await completeStep(
     withMembership(
@@ -320,12 +397,12 @@ export const buildSpendInputSignerMissingStep02 = async ({
         utxo: stepReference,
         expectedScript: contracts.steps[2].spendingScript,
       }),
-      ...(resolved === undefined
+      ...(resolved === undefined || membershipRefUtxo === undefined
         ? []
         : [
             workflowReferenceScript({
               role: "spend-input-signer-missing-membership",
-              utxo: membershipReferenceScriptUtxo,
+              utxo: membershipRefUtxo,
               expectedScript: membershipScript,
             }),
           ]),

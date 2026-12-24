@@ -16,7 +16,6 @@ import {
 import { CML, Emulator } from "@lucid-evolution/lucid";
 import { describe, expect, it } from "vitest";
 
-import { publishAikenVector } from "./helpers/aiken-vector-channel.js";
 import {
   buildSignedCardanoNestedValueCandidate,
   CARDANO_BOUNDARY_MAX_TX_SIZE,
@@ -359,73 +358,12 @@ describe("canonical V1 nested Cardano Value boundary", () => {
         remainingAfter: 227,
       },
     ]);
-    const policyTransitionStep = policyTransitionSteps.at(-1)!;
     expect(
       encodeMidgardLedgerOutputValueControl(outputProof.terminal.value!),
     ).toEqual(encodeMidgardLedgerOutputValueControl(valueTrace.terminal));
     expect(
       finalizeMidgardLedgerOutputValue(valueTrace.terminal),
     ).not.toBeNull();
-    const finalizeStep = valueTrace.steps.at(-1)!;
-    const terminalResult = finalizeMidgardLedgerOutputValue(
-      valueTrace.terminal,
-    )!;
-    const terminalVector = {
-      protocolMajor: CARDANO_BOUNDARY_PROTOCOL_MAJOR,
-      maxTxSize: CARDANO_BOUNDARY_MAX_TX_SIZE,
-      maxValueSize: CARDANO_BOUNDARY_MAX_VALUE_SIZE,
-      signedCardanoBytes: acceptedCandidate.signedBytes,
-      adjacentSignedCardanoBytes: adjacentCandidate.signedBytes,
-      cardanoValueBytes: accepted.valueCborBytes,
-      adjacentCardanoValueBytes: adjacent.valueCborBytes,
-      nativeCanonicalBytes: acceptedCanonical.length,
-      outputsFieldBytes: acceptedNative.body.outputsPreimageCbor.length,
-      outputItemBytes: outputCbors[0]!.length,
-      outputProofSteps: outputProof.steps.length,
-      valueAssetCount: valueTrace.assets.length,
-      valueProofSteps: valueTrace.steps.length,
-      maxValueWitnessBytes,
-      valueFrontier: valueTrace.frontier.peaks.map((peak) => ({
-        height: peak.height,
-        hashHex: peak.hash.toString("hex"),
-      })),
-      preTerminalControlCborHex: encodeMidgardLedgerOutputValueControl(
-        finalizeStep.control,
-      ).toString("hex"),
-      terminalControlCborHex: encodeMidgardLedgerOutputValueControl(
-        finalizeStep.next,
-      ).toString("hex"),
-      terminalResult: {
-        rootHex: Buffer.from(terminalResult.root).toString("hex"),
-        cborLength: terminalResult.cborLength.toString(),
-        memory: terminalResult.memory.toString(),
-      },
-      policyTransition: {
-        controlCborHex: encodeMidgardLedgerOutputValueControl(
-          policyTransitionStep.control,
-        ).toString("hex"),
-        nextControlCborHex: encodeMidgardLedgerOutputValueControl(
-          policyTransitionStep.next,
-        ).toString("hex"),
-        policyIdHex: policyTransitionStep.witness!.policyId.toString("hex"),
-        assetNameHex: policyTransitionStep.witness!.assetName.toString("hex"),
-        quantity: policyTransitionStep.witness!.quantity.toString(),
-        siblingHexes: policyTransitionStep.witness!.siblings.map((sibling) =>
-          Buffer.from(sibling).toString("hex"),
-        ),
-      },
-    };
-    // The Aiken twin's `typescript_maximum_value_*` constants are rebound from
-    // this vector by `scripts/generate-nested-boundary-aiken-goldens.mjs`,
-    // whose `--check` run is a required CI job. Publishing happens after every
-    // assertion above, so the generator can only ever see a vector this suite
-    // has already accepted, and no environment variable can remove an
-    // assertion.
-    publishAikenVector("nested-value-boundary-v1", {
-      ...terminalVector,
-      lovelace: CARDANO_BOUNDARY_NESTED_VALUE_LOVELACE.toString(),
-    });
-
     const midgard = exerciseMidgardOrderedCollectionBoundary({
       signedCardanoCborHex: acceptedCandidate.cborHex,
       fieldIndex: 2,

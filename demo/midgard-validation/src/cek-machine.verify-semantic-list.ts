@@ -34,7 +34,7 @@ import {
   sameDataSummary,
   semanticSummary,
 } from "./cek-machine.verify-semantic-builtin-control.js";
-import { DataConstr, DataList } from "./uplc-data.js";
+import { DataConstr, DataI, DataList } from "./uplc-data.js";
 
 export const semanticListSource = (
   source: MidgardCekDirectValueWitness,
@@ -114,6 +114,113 @@ const listItemSummaryMemoryIsBound = (
   return words !== null && parts.payload.memory === parts.memory + words;
 };
 
+const semanticListConstructSource = (
+  source: MidgardCekDirectValueWitness,
+  node: MidgardCekDataNode,
+  lists: readonly MidgardCekDataListNode[],
+): {
+  readonly element: MidgardCekConstantType;
+  readonly sequence: DataSequenceSummary;
+  readonly memory: bigint;
+} | null => {
+  const parts = constantParts(source);
+  const sequence = listSequenceFromNode(node);
+  if (
+    parts === null ||
+    parts.type.kind !== "list" ||
+    sequence === null ||
+    parts.memory < 0n ||
+    (sequence.length === 0n && parts.memory !== 0n) ||
+    !exactTopMaterial(parts.payload, node, lists, [])
+  ) {
+    return null;
+  }
+  return {
+    element: parts.type.element,
+    sequence,
+    memory: parts.memory,
+  };
+};
+
+export const verifySemanticTrace = (
+  arguments_: readonly MidgardCekDirectValueWitness[],
+  result: MidgardCekDirectValueWitness,
+  material: MidgardCekSemanticBuiltinWitness,
+): boolean => {
+  if (
+    arguments_.length !== 2 ||
+    material.dataNodes.length !== 0 ||
+    material.listNodes.length !== 0 ||
+    material.pairNodes.length !== 0 ||
+    material.scalarPreimages.length !== 0
+  ) {
+    return false;
+  }
+  const msg = constantParts(arguments_[0]!);
+  return (
+    msg !== null &&
+    msg.type.kind === "string" &&
+    msg.memory >= 0n &&
+    sameBytes(
+      hashMidgardCekDirectValueWitness(result),
+      hashMidgardCekDirectValueWitness(arguments_[1]!),
+    )
+  );
+};
+
+export const verifySemanticArraySelect = (
+  tag: bigint,
+  arguments_: readonly MidgardCekDirectValueWitness[],
+  result: MidgardCekDirectValueWitness,
+  material: MidgardCekSemanticBuiltinWitness,
+): boolean => {
+  if (
+    (tag !== 89n && tag !== 90n) ||
+    arguments_.length !== 1 ||
+    material.dataNodes.length !== 1 ||
+    material.pairNodes.length !== 0 ||
+    material.scalarPreimages.length !== 0
+  ) {
+    return false;
+  }
+  const node = material.dataNodes[0]!;
+  const sequence = listSequenceFromNode(node);
+  const expectedListCount =
+    node.kind === "list" && node.itemsCount > 0n ? 1 : 0;
+  if (sequence === null || material.listNodes.length !== expectedListCount) {
+    return false;
+  }
+  const source = constantParts(arguments_[0]!);
+  if (
+    source === null ||
+    source.memory < 0n ||
+    !exactTopMaterial(source.payload, node, material.listNodes, [])
+  ) {
+    return false;
+  }
+  if (tag === 89n) {
+    return (
+      source.type.kind === "array" &&
+      source.memory === sequence.length &&
+      resultMatchesParts(
+        result,
+        { kind: "integer" },
+        semanticSummary(new DataI(sequence.length)),
+        1n,
+      )
+    );
+  }
+  return (
+    source.type.kind === "list" &&
+    resultMatchesParts(
+      result,
+      { kind: "array", element: source.type.element },
+      source.payload,
+      sequence.length,
+    )
+  );
+};
+
 export const verifySemanticList = (
   tag: bigint,
   arguments_: readonly MidgardCekDirectValueWitness[],
@@ -132,7 +239,11 @@ export const verifySemanticList = (
     const expectedListCount =
       node.kind === "list" && node.itemsCount > 0n ? 1 : 0;
     if (material.listNodes.length !== expectedListCount) return false;
-    const source = semanticListSource(arguments_[0]!, node, material.listNodes);
+    const source = semanticListConstructSource(
+      arguments_[0]!,
+      node,
+      material.listNodes,
+    );
     if (source === null) return false;
     if (tag === 31n) {
       if (arguments_.length !== 3) return false;
@@ -163,11 +274,16 @@ export const verifySemanticList = (
     const expectedListCount =
       node.kind === "list" && node.itemsCount > 0n ? 1 : 0;
     if (material.listNodes.length !== expectedListCount) return false;
-    const source = semanticListSource(arguments_[1]!, node, material.listNodes);
+    const source = semanticListConstructSource(
+      arguments_[1]!,
+      node,
+      material.listNodes,
+    );
     const item = constantParts(arguments_[0]!);
     if (
       source === null ||
       item === null ||
+      item.memory < 0n ||
       !sameConstantType(item.type, source.element) ||
       !listItemSummaryMemoryIsBound(arguments_[0]!, source.element, item)
     ) {

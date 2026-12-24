@@ -30,10 +30,13 @@ import {
   requireUniqueOutputIndex,
 } from "@al-ft/midgard-sdk/core";
 import type {
-  NativeScriptDecodingBindState,
-  NativeScriptDecodingScanThreadState,
+  NativeScriptDecodingAnyScanThreadState,
+  NativeScriptDecodingStagedBindState,
+  VerdictSubject,
 } from "@al-ft/midgard-sdk/fraud-proof";
 import {
+  encodeNativeScriptDecodingScanStepDatum,
+  forcedVerdictSubject,
   NATIVE_SCRIPT_DECODING_CLASS_PENDING,
   NATIVE_SCRIPT_DECODING_DIRECTION_WRONGFUL_ACCEPTANCE,
   NATIVE_SCRIPT_DECODING_DIRECTION_WRONGFUL_REJECTION,
@@ -41,29 +44,34 @@ import {
   NATIVE_SCRIPT_DECODING_OUTPOINT_SOURCE_SPEND,
   NATIVE_SCRIPT_DECODING_SOURCE_KIND_FORCED,
   NATIVE_SCRIPT_DECODING_SOURCE_KIND_NORMAL,
+  nativeScriptDecodingCompoundPreBindScanState,
   nativeScriptDecodingPreBindScanState,
-  NativeScriptDecodingStep02Datum,
   NativeScriptDecodingStep02SpendRedeemer,
-  NativeScriptDecodingStep03OpenSubjectDatum,
+  NativeScriptDecodingStep02StagedDatum,
 } from "@al-ft/midgard-sdk/fraud-proof";
 import {
   type BuildTxWithRedeemer,
   Data,
   type LucidEvolution,
+  type Network,
   type UTxO,
 } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 
+import type { PublishedProofChunk } from "../proof-chunk-carriage.js";
 import { type ResolvedProverSigner } from "../runtime.js";
 import { completeStep, fundStep } from "../step-completion.js";
 import { finishStep } from "../step-completion.js";
 import type { TransitionTraceReconstruction } from "../transition-trace/reconstruct.js";
 import { computationThreadOutputPredicate } from "../tx-layout.js";
+import type { FaultProofWitnessReferenceScripts } from "../witness-reference-scripts.js";
 import { type LocallyEvaluatedTransaction } from "../workflow/transaction-boundary.js";
 import type { NativeScriptDecodingContracts } from "./contracts.js";
 import {
   buildNativeScriptDecodingStep02Evidence,
-  nativeScriptDecodingScanAccusationOf,
+  nativeScriptDecodingBodyNetworkMismatch,
+  nativeScriptDecodingCompoundFaultAdmitted,
+  nativeScriptDecodingScanAccusationOrNull,
 } from "./evidence.js";
 import {
   nativeScriptDecodingStepLabel,
@@ -72,6 +80,9 @@ import {
   requireNativeScriptDecodingStepState,
   requireNativeScriptDecodingThreadUtxo,
 } from "./submit-common.js";
+import { buildNativeScriptDecodingStep02Staged } from "./submit-native-script-decoding-step-02.staged.js";
+
+export { buildNativeScriptDecodingStep02Staged } from "./submit-native-script-decoding-step-02.staged.js";
 
 const STEP_LABEL = nativeScriptDecodingStepLabel(1);
 
@@ -91,14 +102,20 @@ export type NativeScriptDecodingStep02Build = {
   readonly fraudulentHeaderHash: string;
   readonly computationThreadUnit: string;
   readonly thirdStepAddress: string;
-  /** The pre-bind `ScanThreadStateV1` the thread now carries. */
-  readonly scanState: NativeScriptDecodingScanThreadState;
+  /** Whether the thread stayed on step 02 (Arms 1–2) or entered step 03 (Arms 0, 3). */
+  readonly nextStage: "step02" | "openSubject";
+  /** Populated when Arms 1–2 self-loop on step 02. */
+  readonly stagedBindState?: NativeScriptDecodingStagedBindState;
+  /** The pre-bind `ScanThreadStateV1` (15-field or 17-field compound). */
+  readonly scanState: NativeScriptDecodingAnyScanThreadState;
   readonly inputIndex: number;
   readonly outputIndex: number;
 };
 
 export const buildNativeScriptDecodingStep02 = async ({
   lucid,
+  blueprint,
+  network,
   contracts,
   categoryId,
   signer,
@@ -106,9 +123,14 @@ export const buildNativeScriptDecodingStep02 = async ({
   reconstruction,
   forcedOrderKey,
   chosenOutpoint,
+  publishedProofChunks = [],
+  staged = false,
   referenceScriptUtxo,
+  witnessReferenceScripts,
 }: {
   readonly lucid: LucidEvolution;
+  readonly blueprint?: unknown;
+  readonly network?: Network;
   readonly contracts: NativeScriptDecodingContracts;
   readonly categoryId: string;
   readonly signer: ResolvedProverSigner;
@@ -118,12 +140,16 @@ export const buildNativeScriptDecodingStep02 = async ({
   /** Forced threads: the disputed forced transaction's order key. */
   readonly forcedOrderKey?: OutputReference;
   /**
-   * Direction A: the prover-chosen accused `(source_kind, ordinal)` pair.
-   * Must be absent for direction B, where the accusation names the pair.
+   * Direction A or Phase-7 compound direction B: the prover-chosen accused
+   * `(source_kind, ordinal)` pair. Must be absent for direct direction B.
    */
   readonly chosenOutpoint?: NativeScriptDecodingChosenOutpoint;
+  readonly publishedProofChunks?: readonly PublishedProofChunk[];
+  /** Force the resumable self-loop (Arm 1 / Arm 2) instead of Arm 0. */
+  readonly staged?: boolean;
   /** The mandatory published step-02 reference script. */
   readonly referenceScriptUtxo: UTxO;
+  readonly witnessReferenceScripts?: FaultProofWitnessReferenceScripts;
 }): Promise<NativeScriptDecodingStep02Build> => {
   const { threadUtxo, threadToken } =
     await requireNativeScriptDecodingThreadUtxo({
@@ -133,19 +159,25 @@ export const buildNativeScriptDecodingStep02 = async ({
       stepIndex: 1,
       threadOutRef,
     });
-  const bindState: NativeScriptDecodingBindState =
+  const bindState: NativeScriptDecodingStagedBindState =
     requireNativeScriptDecodingStepState({
       threadUtxo,
       signer,
-      schema: NativeScriptDecodingStep02Datum,
+      schema: NativeScriptDecodingStep02StagedDatum,
       stepIndex: 1,
     });
-  const acceptedSubject =
-    bindState === "PendingForced" ? undefined : bindState.BoundAccepted.subject;
+  const carriedSubject: VerdictSubject | undefined =
+    bindState === "PendingForced"
+      ? undefined
+      : "BoundAccepted" in bindState
+        ? bindState.BoundAccepted.subject
+        : "OpenedForced" in bindState
+          ? bindState.OpenedForced.subject
+          : bindState.StagedEvent.subject;
   const sourceKind =
-    acceptedSubject === undefined
+    carriedSubject === undefined
       ? NATIVE_SCRIPT_DECODING_SOURCE_KIND_FORCED
-      : acceptedSubject.source_kind;
+      : carriedSubject.source_kind;
 
   // The header must be the thread NFT's: category id ‖ blake2b-224(header).
   const headerHash = await Effect.runPromise(
@@ -180,7 +212,7 @@ export const buildNativeScriptDecodingStep02 = async ({
   let eventKey: EventKey;
   if (sourceKind === NATIVE_SCRIPT_DECODING_SOURCE_KIND_NORMAL) {
     if (
-      acceptedSubject?.direction !==
+      carriedSubject?.direction !==
       NATIVE_SCRIPT_DECODING_DIRECTION_WRONGFUL_ACCEPTANCE
     ) {
       throw nativeScriptDecodingSubmitError(
@@ -193,7 +225,7 @@ export const buildNativeScriptDecodingStep02 = async ({
       );
     }
     eventKey = {
-      L2TransactionEventKey: { tx_id: acceptedSubject.transaction_id },
+      L2TransactionEventKey: { tx_id: carriedSubject.transaction_id },
     };
   } else {
     if (sourceKind !== NATIVE_SCRIPT_DECODING_SOURCE_KIND_FORCED) {
@@ -201,12 +233,28 @@ export const buildNativeScriptDecodingStep02 = async ({
         `thread state carries source kind ${sourceKind.toString()}, outside {normal, forced}.`,
       );
     }
-    if (forcedOrderKey === undefined) {
+    const resolvedForcedKey =
+      forcedOrderKey ??
+      (carriedSubject !== undefined
+        ? Data.from(carriedSubject.source_key, OutputReferenceSchema)
+        : undefined);
+    if (resolvedForcedKey === undefined) {
       throw nativeScriptDecodingSubmitError(
         "a forced thread needs the disputed forced transaction's order key (--forced-order-key).",
       );
     }
-    eventKey = { ForcedTransactionEventKey: { tx_order_id: forcedOrderKey } };
+    if (
+      carriedSubject !== undefined &&
+      Data.to(resolvedForcedKey, OutputReferenceSchema) !==
+        carriedSubject.source_key
+    ) {
+      throw nativeScriptDecodingSubmitError(
+        "supplied forced order key differs from the staged step-02 subject.",
+      );
+    }
+    eventKey = {
+      ForcedTransactionEventKey: { tx_order_id: resolvedForcedKey },
+    };
   }
 
   const evidence = await buildNativeScriptDecodingStep02Evidence({
@@ -222,9 +270,9 @@ export const buildNativeScriptDecodingStep02 = async ({
       : evidence.forcedMembership.value.verdict === "ForcedTxValid"
         ? NATIVE_SCRIPT_DECODING_DIRECTION_WRONGFUL_ACCEPTANCE
         : NATIVE_SCRIPT_DECODING_DIRECTION_WRONGFUL_REJECTION;
-  let scanState: NativeScriptDecodingScanThreadState;
+  let scanState: NativeScriptDecodingAnyScanThreadState;
   if (evidence.forcedMembership === null) {
-    if (acceptedSubject === undefined) {
+    if (carriedSubject === undefined) {
       throw nativeScriptDecodingSubmitError(
         "normal event evidence requires the authenticated accepted subject",
       );
@@ -233,7 +281,7 @@ export const buildNativeScriptDecodingStep02 = async ({
     scanState = nativeScriptDecodingPreBindScanState({
       direction,
       sourceKind,
-      verifiedTxId: acceptedSubject.transaction_id,
+      verifiedTxId: carriedSubject.transaction_id,
       txOrderId: "",
       scanReasonClass: NATIVE_SCRIPT_DECODING_CLASS_PENDING,
       priorLedgerRoot,
@@ -269,32 +317,85 @@ export const buildNativeScriptDecodingStep02 = async ({
           "direction B disputes an explicit rejection, but the forced leaf's verdict is an acceptance.",
         );
       }
-      if (chosenOutpoint !== undefined) {
-        throw nativeScriptDecodingSubmitError(
-          "direction B copies the accused pair verbatim from the leaf's accusation; drop --chosen-outpoint.",
+      const reason = leaf.verdict.ForcedTxInvalid.reason;
+      const accusation = nativeScriptDecodingScanAccusationOrNull(reason);
+      if (accusation !== null) {
+        if (chosenOutpoint !== undefined) {
+          throw nativeScriptDecodingSubmitError(
+            "direction B copies the accused pair verbatim from the leaf's accusation; drop --chosen-outpoint.",
+          );
+        }
+        scanState = nativeScriptDecodingPreBindScanState({
+          direction,
+          sourceKind,
+          verifiedTxId: leaf.tx_id,
+          txOrderId,
+          scanReasonClass: accusation.scanReasonClass,
+          priorLedgerRoot,
+          outpointSourceKind: accusation.outpointSourceKind,
+          outpointCursor: accusation.outpointCursor,
+        });
+      } else {
+        const bodyNetworkMismatch = nativeScriptDecodingBodyNetworkMismatch(
+          Buffer.from(leaf.submitted_source.compact_cbor, "hex"),
+          reconstruction.header,
         );
+        if (
+          !nativeScriptDecodingCompoundFaultAdmitted(
+            reason,
+            bodyNetworkMismatch,
+          )
+        ) {
+          throw nativeScriptDecodingSubmitError(
+            "the disputed rejection is neither one of the family's three decoding arms nor a Phase 8..12 compound fault.",
+          );
+        }
+        const pair = requireChosenPair();
+        const subject = forcedVerdictSubject({
+          transactionId: leaf.tx_id,
+          sourceKey: evidence.forcedMembership.key,
+          rejectionReason: reason,
+        });
+        scanState = nativeScriptDecodingCompoundPreBindScanState({
+          verifiedTxId: leaf.tx_id,
+          txOrderId,
+          priorLedgerRoot,
+          outpointSourceKind: pair.sourceKind,
+          outpointCursor: pair.cursor,
+          subject,
+          bodyNetworkMismatch,
+        });
       }
-      const accusation = nativeScriptDecodingScanAccusationOf(
-        leaf.verdict.ForcedTxInvalid.reason,
-      );
-      scanState = nativeScriptDecodingPreBindScanState({
-        direction,
-        sourceKind,
-        verifiedTxId: leaf.tx_id,
-        txOrderId,
-        scanReasonClass: accusation.scanReasonClass,
-        priorLedgerRoot,
-        outpointSourceKind: accusation.outpointSourceKind,
-        outpointCursor: accusation.outpointCursor,
-      });
     }
   }
 
+  const isStagedInput =
+    bindState !== "PendingForced" && !("BoundAccepted" in bindState);
+  if (isStagedInput || staged || publishedProofChunks.length > 0) {
+    return await buildNativeScriptDecodingStep02Staged({
+      lucid,
+      blueprint,
+      network,
+      contracts,
+      signer,
+      threadOutRef,
+      threadUtxo,
+      threadToken,
+      bindState,
+      header: reconstruction.header,
+      evidence,
+      scanState,
+      publishedProofChunks,
+      referenceScriptUtxo,
+      witnessReferenceScripts,
+    });
+  }
+
   const funding = await fundStep(lucid, { signer });
-  const step03Datum = Data.to(
-    { fraud_prover: signer.paymentKeyHash, data: scanState },
-    NativeScriptDecodingStep03OpenSubjectDatum,
-  );
+  const step03Datum = encodeNativeScriptDecodingScanStepDatum({
+    fraud_prover: signer.paymentKeyHash,
+    data: scanState,
+  });
   const step03OutputMatches = computationThreadOutputPredicate({
     address: contracts.steps[2].spendingScriptAddress,
     datum: step03Datum,
@@ -381,6 +482,7 @@ export const buildNativeScriptDecodingStep02 = async ({
     fraudulentHeaderHash: threadToken.fraudulentHeaderHash,
     computationThreadUnit: threadToken.unit,
     thirdStepAddress: contracts.steps[2].spendingScriptAddress,
+    nextStage: "openSubject",
     scanState,
     inputIndex: Number(resolvedLayout.inputIndex),
     outputIndex: Number(resolvedLayout.outputIndex),

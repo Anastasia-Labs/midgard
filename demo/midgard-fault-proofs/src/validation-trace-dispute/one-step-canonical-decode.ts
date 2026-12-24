@@ -44,6 +44,7 @@ import {
   bytes,
   constr,
   continued,
+  expiryHeaderOf,
   integer,
   stepDatum,
 } from "./one-step-data.js";
@@ -77,7 +78,7 @@ const INLINE_CARRIAGE = 0;
  * The observe move of an item of a longer field reads the field from our
  * publications of it instead: one (`RawUtxo`) up to
  * §8.4's chunk, past it its chunks under their certificate (`Certified`). */
-export const VALIDATION_TRACE_INLINE_OBSERVE_MAX_PREIMAGE_BYTES = 13_617;
+export const VALIDATION_TRACE_INLINE_OBSERVE_MAX_PREIMAGE_BYTES = 13_546;
 
 /** The carriage a canonical-decode step's evidence names for its field.
  * The canonical-decode resolver commits none of it, and the observe move
@@ -354,7 +355,8 @@ export const canonicalDecodeHop = ({
       );
     return step.item;
   };
-  const won = stepDatum(prover, constr(0, [integer(1)]));
+  const expiry = expiryHeaderOf(datum);
+  const won = stepDatum(prover, constr(0, [integer(1)]), expiry);
   switch (holder) {
     case "canonicalDecodePrepare":
       return {
@@ -369,6 +371,7 @@ export const canonicalDecodeHop = ({
             plutusConstrFieldCbor(datum, [1, 0]),
             bytes(step.preparedEvidenceHash),
           ]),
+          expiry,
         ),
         redeemer: (inputIndex, outputIndex) =>
           continued(
@@ -394,7 +397,7 @@ export const canonicalDecodeHop = ({
       item();
       return {
         next: "canonicalDecodeItemSource",
-        datum: stepDatum(prover, staged(datum, transitionCbor)),
+        datum: stepDatum(prover, staged(datum, transitionCbor), expiry),
         redeemer: (inputIndex, outputIndex) =>
           continued(
             constr(0, [...indices(inputIndex, outputIndex), transitionCbor]),
@@ -404,7 +407,7 @@ export const canonicalDecodeHop = ({
     case "canonicalDecodeItemSource":
       return {
         next: "canonicalDecodeItemObserve",
-        datum: stepDatum(prover, staged(datum, item().sourceCbor)),
+        datum: stepDatum(prover, staged(datum, item().sourceCbor), expiry),
         redeemer: (inputIndex, outputIndex) =>
           continued(constr(0, indices(inputIndex, outputIndex))),
         proverOnly: true,
@@ -420,7 +423,7 @@ export const canonicalDecodeHop = ({
       if (carried === undefined)
         return {
           next: "canonicalDecodeItemProof",
-          datum: stepDatum(prover, staged(datum, observationCbor)),
+          datum: stepDatum(prover, staged(datum, observationCbor), expiry),
           redeemer: (inputIndex, outputIndex, context) =>
             continued(
               constr(0, [
@@ -440,7 +443,7 @@ export const canonicalDecodeHop = ({
         );
       return {
         next: "canonicalDecodeItemProof",
-        datum: stepDatum(prover, staged(datum, observationCbor)),
+        datum: stepDatum(prover, staged(datum, observationCbor), expiry),
         redeemer: (inputIndex, outputIndex, context) =>
           continued(
             constr(0, [
@@ -459,7 +462,7 @@ export const canonicalDecodeHop = ({
     case "canonicalDecodeItemProof":
       return {
         next: "canonicalDecodeItemSettlement",
-        datum: stepDatum(prover, staged(datum, item().proofCbor)),
+        datum: stepDatum(prover, staged(datum, item().proofCbor), expiry),
         redeemer: (inputIndex, outputIndex) =>
           continued(constr(0, indices(inputIndex, outputIndex))),
         proverOnly: true,

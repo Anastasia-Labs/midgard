@@ -28,6 +28,7 @@ import {
   forcedPrepared,
   forcedSetup,
   inlineBodyClaim,
+  prepareOverBoundForcedRejection,
 } from "./field-preimage-length-mismatch-lifecycle.forced-prepared.js";
 import {
   coverage,
@@ -315,19 +316,14 @@ describe("field-preimage-length-mismatch registered-chain lifecycle", () => {
     expectFit("accepted-certified-remove", removal.measurement);
     coverage.reason(REASON, "accepted_invalid");
     coverage.scenario("maximum_supported_evidence");
-    // No admissible carriage; refusal precedes transaction construction.
+    // Wrongful rejection refuses > 32,768 B (oversized wrongful acceptance uses
+    // Arm 1); default carriage also refuses > 32,768 B unless allowOversized.
     expect(() =>
-      prepareFieldPreimageLengthWorkflow({
-        headerHash: fixture.fraudulent.headerHash,
-        transactionId: fixture.scenario.nativeTxId,
-        direction: "wrongfulAcceptance",
-        sourceKind: "normal",
-        fieldIndex: fixture.scenario.fieldIndex,
-        fieldPreimageLengthsCbor: encodeMidgardNativeTxProofFieldLengths([
-          32_768, 0, 0, 0, 0, 0, 0, 0, 0,
-        ]),
-        fieldPreimage: Buffer.alloc(32_769),
-      }),
+      prepareOverBoundForcedRejection(
+        fixture.fraudulent.headerHash,
+        fixture.scenario.nativeTxId,
+        fixture.scenario.fieldIndex,
+      ),
     ).toThrow(/consensus bound/u);
     expect(() =>
       planMidgardFieldCarriage({

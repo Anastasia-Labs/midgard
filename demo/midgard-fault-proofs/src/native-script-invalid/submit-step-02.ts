@@ -145,9 +145,16 @@ export const buildNativeScriptInvalidStep02 = async ({
   if (item === undefined && !absent) {
     throw new Error(`${label}: script index is outside field 6`);
   }
+  const decoded =
+    item === undefined ? undefined : decodeMidgardVersionedScript(item);
+  const nonNativeAbsent =
+    decoded !== undefined &&
+    decoded.language !== "NativeCardano" &&
+    state.subject.direction === PROOF_THREAD_DIRECTION_WRONGFUL_REJECTION;
   if (
-    item !== undefined &&
-    decodeMidgardVersionedScript(item).language !== "NativeCardano"
+    decoded !== undefined &&
+    decoded.language !== "NativeCardano" &&
+    !nonNativeAbsent
   ) {
     throw new Error(`${label}: selected witness is not a native script`);
   }
@@ -192,10 +199,15 @@ export const buildNativeScriptInvalidStep02 = async ({
     subject: state.subject,
     bad_tx_id: state.bad_tx_id,
     bad_tx_witness_set_hash: state.bad_tx_witness_set_hash,
-    script_item_hash:
-      item === undefined
+    item_commitment:
+      item === undefined || nonNativeAbsent
         ? NATIVE_SCRIPT_INVALID_ABSENT_SCRIPT_ITEM_HASH
-        : nativeScriptItemCommitment(item),
+        : nativeScriptItemCommitment(item, scriptIndex),
+    script_index: item === undefined || nonNativeAbsent ? 0n : scriptIndex,
+    payload_length:
+      decoded === undefined || nonNativeAbsent
+        ? 0n
+        : BigInt(decoded.scriptBytes.length),
     validity_interval_start: state.validity_interval_start,
     validity_interval_end: state.validity_interval_end,
   };
@@ -399,7 +411,10 @@ export const buildNativeScriptInvalidStep02 = async ({
   return {
     transaction,
     nextThreadOutRef: `${transaction.txHash}#${outputIndex.toString()}`,
-    scriptItemCbor: item === undefined ? "" : Buffer.from(item).toString("hex"),
+    scriptItemCbor:
+      item === undefined || nonNativeAbsent
+        ? ""
+        : Buffer.from(item).toString("hex"),
     carriageTier: planned.plan.tier,
     nextStepIndex: nextStep,
   };

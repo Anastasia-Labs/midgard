@@ -39,11 +39,12 @@ import {
 import { witnessMintingPolicyCarriage } from "../witness-reference-scripts.js";
 import { transitionTraceError } from "./errors.js";
 import type { TransitionDepositOpening } from "./history-opening.js";
-import {
-  resolveTransitionTraceProofCarriage,
-  transitionTraceTimedProofNeedsChunks,
-} from "./proof-carriage.js";
 import { readTransitionProof } from "./proof-material.js";
+import {
+  isStructuredTransitionThreadDatum,
+  resolveTransitionProofStepCarriage,
+  transitionTraceProofNeedsStructuredCarriage,
+} from "./structured-carriage.js";
 import {
   makeTransitionTraceFinalSpendRedeemer,
   transitionTraceFinalIndex,
@@ -87,6 +88,7 @@ export const buildTransitionTraceProof = async ({
   fieldCertificateReferenceScript,
   publishCarriage = false,
   materials,
+  useStructuredCarriage,
   routeOutRef,
   checkpointOutRef,
 }: SubmitTransitionTraceProofConfig & {
@@ -139,18 +141,9 @@ export const buildTransitionTraceProof = async ({
     }
     return threadToken;
   };
-  const resolveProofReferences = async () =>
-    finalIndex === 4 ||
-    finalIndex === 5 ||
-    transitionTraceTimedProofNeedsChunks(proofInput)
-      ? await resolveTransitionTraceProofCarriage({
-          lucid,
-          address: signer.proofMaterialsAddress,
-          proof: proofInput,
-          materials,
-          publish: publishCarriage,
-        })
-      : [];
+  const structured =
+    useStructuredCarriage ??
+    transitionTraceProofNeedsStructuredCarriage(proofInput);
   if (routeOutRef === undefined) {
     const [threadUtxo, routeReferenceScript] = await Promise.all([
       fetchUtxoByOutRef({
@@ -178,18 +171,32 @@ export const buildTransitionTraceProof = async ({
     const threadToken = requireThreadToken(threadUtxo);
     requireInitialStepDatum({ threadUtxo, signer });
     signer.selectWallet(lucid);
-    const proofReferences = await resolveProofReferences();
-    if (isPrerequisiteTurn(proofReferences)) return proofReferences;
+    const stepCarriage = await resolveTransitionProofStepCarriage({
+      lucid,
+      address: signer.proofMaterialsAddress,
+      proof: proofInput,
+      finalIndex,
+      structured,
+      isRoute: true,
+      materials,
+      publish: publishCarriage,
+    });
+    if (isPrerequisiteTurn(stepCarriage)) return stepCarriage;
+    const { proofReferences, structuredCarriage } = stepCarriage;
     const routeDatum = transitionTraceRouteDatum(
       proofInput,
       signer.paymentKeyHash,
+      structured,
     );
     const routeAssets = {
       lovelace: threadUtxo.assets.lovelace ?? 0n,
       [threadToken.unit]: 1n,
     };
     let routeLayout: TransitionTraceRouteSpendLayout | undefined;
-    const routeFunding = await fundStep(lucid, { signer });
+    const routeFunding = await fundStep(lucid, {
+      signer,
+      ...(proofReferences.length > 0 ? { excluding: proofReferences } : {}),
+    });
     const routeTx = routeFunding.tx
       .collectFrom(
         [threadUtxo],
@@ -199,6 +206,7 @@ export const buildTransitionTraceProof = async ({
           routeDatum,
           computationThreadUnit: threadToken.unit,
           proofReferences,
+          ...(structuredCarriage === undefined ? {} : { structuredCarriage }),
           proof: proofInput,
           onLayout: (layout) => {
             routeLayout = layout;
@@ -265,10 +273,14 @@ export const buildTransitionTraceProof = async ({
   }
   const threadToken = requireThreadToken(routedThreadUtxo);
   signer.selectWallet(lucid);
-  const proofReferences = await resolveProofReferences();
-  if (isPrerequisiteTurn(proofReferences)) return proofReferences;
 
-  if (finalIndex === 4 || finalIndex === 5 || finalIndex === 6) {
+  if (
+    finalIndex === 4 ||
+    finalIndex === 5 ||
+    finalIndex === 6 ||
+    (routedThreadUtxo.datum != null &&
+      isStructuredTransitionThreadDatum(routedThreadUtxo.datum, finalIndex))
+  ) {
     const result = await buildTransitionTraceFinal({
       lucid,
       blueprint,
@@ -356,7 +368,6 @@ export const buildTransitionTraceProof = async ({
     finalReferenceScript,
     ...additionalReferenceInputs,
     ...semanticYields.map((item) => item.reference),
-    ...proofReferences,
     ...computationThreadMintCarriage.referenceInputs,
     ...fraudProofMintCarriage.referenceInputs,
   ];
@@ -373,7 +384,7 @@ export const buildTransitionTraceProof = async ({
         fraudProofUnit,
         fraudProofDatum,
         yieldReferences: semanticYields.map((item) => item.reference),
-        proofReferences,
+        proofReferences: [],
         onLayout: (layout) => {
           spendLayout = layout;
         },

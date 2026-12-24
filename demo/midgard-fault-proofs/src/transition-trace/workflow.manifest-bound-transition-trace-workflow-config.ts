@@ -17,14 +17,14 @@ import { TRANSITION_TRACE_YIELD_REFERENCES } from "./yield-references.js";
 
 export const TRANSITION_TRACE_WORKFLOW_DATUM_SCHEMAS = Object.freeze([
   SDK.FraudProofComputationThreadStepDatum,
-  SDK.TransitionTraceStepDatum,
-  SDK.TransitionTraceStepDatum,
-  SDK.TransitionTraceStepDatum,
-  SDK.TransitionTraceStepDatum,
-  SDK.TransitionTraceProofCommitmentDatum,
-  SDK.TransitionTraceProofCommitmentDatum,
-  SDK.TransitionTraceStepDatum,
-  SDK.TransitionTraceStepDatum,
+  SDK.TransitionTraceCarriedDirectStepDatum,
+  SDK.TransitionTraceCarriedDirectStepDatum,
+  SDK.TransitionTraceCarriedDirectStepDatum,
+  SDK.TransitionTraceCarriedDirectStepDatum,
+  SDK.TransitionTraceStructuredProofCommitmentDatum,
+  SDK.TransitionTraceStructuredProofCommitmentDatum,
+  SDK.TransitionTraceCarriedL1EventStepDatum,
+  SDK.TransitionTraceCarriedDirectStepDatum,
 ] as const);
 
 export const TRANSITION_TRACE_WORKFLOW_REFERENCE_CONTRACT_NAMES = Object.freeze(
@@ -72,6 +72,8 @@ export type ManifestBoundTransitionTraceWorkflowConfig = Readonly<{
   /** The classifier-admitted context carrying the authenticated predecessor. */
   replayContext?: CompleteCanonicalReplayContext;
   stateQueueMutationLeaseCoordinator: StateQueueMutationLeaseCoordinator;
+  /** Force `route_v1` Arm 1 (`StructuredCarriage`) or Arm 0 legacy; auto-selected when omitted. */
+  useStructuredCarriage?: boolean;
 }>;
 
 export type TransitionRuntime = Readonly<{

@@ -70,12 +70,15 @@ export const decodeSemanticConstantType = (
     else if (tag === 9n) stack.push({ kind: "blsG1" });
     else if (tag === 10n) stack.push({ kind: "blsG2" });
     else if (tag === 11n) stack.push({ kind: "blsMillerLoop" });
-    else if (tag === 5n) {
+    else if (tag === 13n) stack.push({ kind: "value" });
+    else if (tag === 5n || tag === 12n) {
       const element = stack.pop();
       if (element === undefined) {
-        throw new Error("CEK constant list type is missing its element type");
+        throw new Error(
+          `CEK constant ${tag === 5n ? "list" : "array"} type is missing its element type`,
+        );
       }
-      stack.push({ kind: "list", element });
+      stack.push({ kind: tag === 5n ? "list" : "array", element });
     } else if (tag === 6n) {
       const first = stack.pop();
       const second = stack.pop();

@@ -15,7 +15,7 @@
 // parameters are applied; the deployed script is larger by their encoding.
 //
 // usage: node demo/scripts/check-validator-publication-sizes.mjs [<plutus.json>]
-// The blueprint defaults to onchain/aiken/plutus.json. Exit 0 when every
+// The blueprint defaults to onchain/plutarch/plutus.json. Exit 0 when every
 // validator is at or under the limit, 1 when one is over it or the blueprint
 // cannot be read, 2 on usage errors.
 
@@ -36,9 +36,9 @@ const isHex = (text) =>
   text.length % 2 === 0 &&
   /^[0-9a-f]+$/iu.test(text);
 
-// The blueprint's distinct scripts, largest first. Aiken lists a validator's
-// `else` handler as its own entry with the same code, so entries sharing code
-// are one script published once.
+// The blueprint's distinct scripts, largest first. A validator's `else`
+// handler shares the same compiled code as its spend/mint/withdraw handler,
+// so entries sharing code are one script published once.
 const scriptSizes = (blueprint) => {
   const validators = blueprint?.validators;
   if (!Array.isArray(validators) || validators.length === 0)
@@ -95,7 +95,7 @@ if (args.length > 1 || args[0]?.startsWith("-")) {
   process.exit(2);
 }
 const blueprintPath = resolve(
-  args[0] ?? resolve(repositoryRoot, "onchain/aiken/plutus.json"),
+  args[0] ?? resolve(repositoryRoot, "onchain/plutarch/plutus.json"),
 );
 try {
   const { MIDGARD_CONSENSUS_LIMITS } = await import(

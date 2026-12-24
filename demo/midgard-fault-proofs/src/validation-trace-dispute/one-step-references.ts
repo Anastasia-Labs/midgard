@@ -134,6 +134,8 @@ export const validationTraceOneStepReferences = (
       machine: holder("machine"),
       mapConversion: holder("mapConversion"),
       caseConstant: holder("caseConstant"),
+      semanticMemoryLoop: holder("semanticMemoryLoop"),
+      stagedBlsFinalLoop: holder("stagedBlsFinalLoop"),
     }),
     cekBuiltins: holders(CEK_CORE_BUILTIN_ARM_HOLDERS),
     ...(authenticate === undefined || successor === undefined

@@ -29,10 +29,6 @@
     "strip-operator-wallet-script-refs": "pnpm run build && node dist/index.js strip-operator-wallet-script-refs",
     "init": "pnpm run build && node dist/index.js init",
     "bench:fixtures:generate": "node tests/benchmarks/scripts/generate-validation-fixtures.mjs",
-    "fixtures:transition-trace-abi": "node scripts/generate-transition-trace-abi-fixture.mjs",
-    "fixtures:transition-trace-abi:check": "node scripts/generate-transition-trace-abi-fixture.mjs --check",
-    "fixtures:transaction-root-v1": "pnpm --dir ../midgard-core run build && pnpm run build && node scripts/generate-transaction-root-v1-fixture.mjs",
-    "fixtures:transaction-root-v1:check": "pnpm --dir ../midgard-core run build && pnpm run build && node scripts/generate-transaction-root-v1-fixture.mjs --check",
     "bench:codec": "export NODE_ENV='emulator' && export BENCH_QUICK=1 && vitest run --config vitest.bench.config.ts tests/benchmarks/midgard-tx-codec.bench.ts --disableConsoleIntercept",
     "bench:codec:full": "export NODE_ENV='emulator' && vitest run --config vitest.bench.config.ts tests/benchmarks/midgard-tx-codec.bench.ts --disableConsoleIntercept",
     "bench:phase-a:native": "export NODE_ENV='emulator' && export BENCH_QUICK=1 && vitest run --config vitest.bench.config.ts tests/benchmarks/native-phase-a.bench.ts --disableConsoleIntercept",
@@ -63,7 +59,7 @@
     "anastasia-labs"
   ],
   "author": "Anastasia Labs",
-  "license": "Apache-2.0",
+  "license": "BUSL-1.1",
   "dependencies": {
     "@aiken-lang/merkle-patricia-forestry": "github:Anastasia-Labs/merkle-patricia-forestry#b139785f7c118854f9824c26cc443e2df95cb50e&path:/off-chain",
     "@al-ft/l1-node-transport": "workspace:*",

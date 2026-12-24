@@ -12,8 +12,7 @@ import { phaseDrive } from "./validation-trace-dispute-one-step-phase-drive.js";
  * `drive.from`; the drive returned for further rows. `refuses` declares,
  * inside the rows, the case that pins the step's semantic resolver
  * refusing `drive.otherTransition()`. That case and its `refusedBy` pin sit
- * in the test file, where the traced refusal run plans it and records it
- * (scripts/run-traced-refusals.mjs).
+ * in the test file.
  */
 export const describePhaseStep = (
   {

@@ -1,11 +1,9 @@
 import { type MidgardTxInput } from "@al-ft/midgard-sdk/core";
 import {
-  NATIVE_SCRIPT_DECODING_DIRECTION_WRONGFUL_ACCEPTANCE,
-  type NativeScriptDecodingScanThreadState,
-  NativeScriptDecodingStep03OpenSubjectDatum,
+  decodeNativeScriptDecodingScanStepDatum,
+  type NativeScriptDecodingAnyScanThreadState,
 } from "@al-ft/midgard-sdk/fraud-proof";
 import {
-  Data,
   type LucidEvolution,
   type Network,
   type UTxO,
@@ -213,7 +211,7 @@ export type NativeScriptDecodingThreadPosition =
         | "step03BindDescriptor"
         | "step03AdvanceOrClose";
       readonly threadUtxo: UTxO;
-      readonly state: NativeScriptDecodingScanThreadState;
+      readonly state: NativeScriptDecodingAnyScanThreadState;
     };
 
 /** Locates the live thread by its NFT across all six custody addresses. */
@@ -236,9 +234,8 @@ export const locateNativeScriptDecodingThread = async ({
       continue;
     }
     if (stepIndex >= 2 && stepIndex <= 4) {
-      const datum = Data.from(
+      const datum = decodeNativeScriptDecodingScanStepDatum(
         requireDatum(threadUtxo),
-        NativeScriptDecodingStep03OpenSubjectDatum,
       );
       if (datum.data === null) {
         throw nativeScriptDecodingSubmitError(
@@ -298,9 +295,6 @@ export const step03TxCount = (
   if (plan?.route !== NativeScriptDecodingPlanRoutes.Machine) {
     return 2;
   }
-  const explicitClose =
-    finding.direction === NATIVE_SCRIPT_DECODING_DIRECTION_WRONGFUL_ACCEPTANCE
-      ? 1
-      : 0;
+  const explicitClose = plan.verdict.refusalClass !== null ? 1 : 0;
   return 2 + plan.segments.length + explicitClose;
 };

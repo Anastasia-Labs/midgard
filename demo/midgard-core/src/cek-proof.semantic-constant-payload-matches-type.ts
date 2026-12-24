@@ -13,9 +13,58 @@ import {
   isSemanticCommittedLeaf,
   isSemanticConstr,
   isSemanticList,
+  isSemanticMap,
   type SemanticConstantType,
   type SemanticDataValue,
 } from "./cek-proof.program-material-task.js";
+
+const MAX_VALUE_KEY_BYTES = 32;
+const MIN_VALUE_QUANTITY = -(1n << 127n);
+const MAX_VALUE_QUANTITY = (1n << 127n) - 1n;
+
+const valueKeyFollows = (
+  key: SemanticDataValue,
+  previous: Buffer | undefined,
+): Buffer | null => {
+  if (typeof key !== "string") return null;
+  const bytes = Buffer.from(key, "hex");
+  if (bytes.length > MAX_VALUE_KEY_BYTES) return null;
+  if (previous !== undefined && Buffer.compare(previous, bytes) >= 0) {
+    return null;
+  }
+  return bytes;
+};
+
+const isCanonicalSemanticValue = (value: SemanticDataValue): boolean => {
+  if (!isSemanticMap(value)) return false;
+  let previousPolicy: Buffer | undefined;
+  for (const [policy, tokens] of value.entries) {
+    const policyBytes = valueKeyFollows(policy, previousPolicy);
+    if (
+      policyBytes === null ||
+      !isSemanticMap(tokens) ||
+      tokens.entries.length === 0
+    ) {
+      return false;
+    }
+    let previousToken: Buffer | undefined;
+    for (const [token, quantity] of tokens.entries) {
+      const tokenBytes = valueKeyFollows(token, previousToken);
+      if (
+        tokenBytes === null ||
+        typeof quantity !== "bigint" ||
+        quantity === 0n ||
+        quantity < MIN_VALUE_QUANTITY ||
+        quantity > MAX_VALUE_QUANTITY
+      ) {
+        return false;
+      }
+      previousToken = tokenBytes;
+    }
+    previousPolicy = policyBytes;
+  }
+  return true;
+};
 
 /** The node of a committed bytes leaf, past the direct payload bound. */
 const committedBytesLeaf = (value: SemanticDataValue) =>
@@ -70,7 +119,7 @@ export const semanticConstantPayloadMatchesType = (
       value.fields.length === 0
     );
   }
-  if (type.kind === "list") {
+  if (type.kind === "list" || type.kind === "array") {
     return (
       isSemanticList(value) &&
       value.every((item) =>
@@ -93,6 +142,9 @@ export const semanticConstantPayloadMatchesType = (
   }
   if (type.kind === "blsG2") {
     return typeof value === "string" && Buffer.from(value, "hex").length === 96;
+  }
+  if (type.kind === "value") {
+    return isCanonicalSemanticValue(value);
   }
   return false;
 };
@@ -143,6 +195,25 @@ export const semanticConstantMemory = (
       semanticConstantMemory(type.first, value.fields[0]!) +
       semanticConstantMemory(type.second, value.fields[1]!)
     );
+  }
+  if (type.kind === "array") {
+    if (!isSemanticList(value)) {
+      throw new Error("CEK array payload is not a list");
+    }
+    return BigInt(value.length);
+  }
+  if (type.kind === "value") {
+    if (!isSemanticMap(value)) {
+      throw new Error("CEK value payload is not a map");
+    }
+    let total = 0n;
+    for (const [, tokens] of value.entries) {
+      if (!isSemanticMap(tokens)) {
+        throw new Error("CEK value token map is not a map");
+      }
+      total += BigInt(tokens.entries.length);
+    }
+    return total;
   }
   if (type.kind === "data") return commitSemanticData(value).memory;
   if (type.kind === "blsG1") return MIDGARD_CEK_BLS_G1_MEMORY;

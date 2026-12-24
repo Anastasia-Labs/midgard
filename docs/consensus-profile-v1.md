@@ -488,7 +488,7 @@ families, and the profile digest cannot drift from source.
 
 <!-- BEGIN MIDGARD_CONSENSUS_PROFILE_V1_GENERATED: do not edit -->
 
-Profile digest: `ba33b62db940df859c9a1e41dc2fed18157fb88249dae68cfc53a617abc8b089`
+Profile digest: `83de3ac2c03140e5eaa06a81afa7b1ae40ca2dd26710fa3b09e6aaf3d1e5610c`
 
 ```json
 {
@@ -525,8 +525,8 @@ Profile digest: `ba33b62db940df859c9a1e41dc2fed18157fb88249dae68cfc53a617abc8b08
     "maxCanonicalTransactionBytesPerBlock": 134217728,
     "maxCekBlobChunkBytes": 4095,
     "maxCekBuiltinTag": 100,
-    "maxCekDirectBlsExpressionDepth": 10,
-    "maxCekDirectBlsMillerLoopLeaves": 10,
+    "maxCekDirectBlsExpressionDepth": 20,
+    "maxCekDirectBlsMillerLoopLeaves": 20,
     "maxDaPayloadBytes": 67108864,
     "maxDepositCount": 10000,
     "maxDistinctAssetCount": 16384,

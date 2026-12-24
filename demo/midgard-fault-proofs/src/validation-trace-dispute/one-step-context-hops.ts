@@ -37,6 +37,7 @@ import {
   bytes,
   constr,
   continued,
+  expiryHeaderOf,
   integer,
   stepDatum,
 } from "./one-step-data.js";
@@ -131,12 +132,13 @@ export const validationTraceContextHop = ({
         plan.auxiliaryCbor,
       ]),
     );
+  const expiry = expiryHeaderOf(datum);
   const hop = (
     next: ValidationTraceHop["next"],
     fields: readonly string[],
   ): ValidationTraceHop => ({
     next,
-    datum: stepDatum(prover, constr(0, fields)),
+    datum: stepDatum(prover, constr(0, fields), expiry),
     redeemer,
     proverOnly: true,
   });

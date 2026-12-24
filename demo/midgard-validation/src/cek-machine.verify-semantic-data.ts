@@ -38,6 +38,25 @@ export const verifySemanticData = (
   result: MidgardCekDirectValueWitness,
   material: MidgardCekSemanticBuiltinWitness,
 ): boolean => {
+  if (tag === 98n) {
+    if (
+      arguments_.length !== 1 ||
+      material.dataNodes.length !== 0 ||
+      material.listNodes.length !== 0 ||
+      material.pairNodes.length !== 0 ||
+      material.scalarPreimages.length !== 0
+    ) {
+      return false;
+    }
+    const source = constantParts(arguments_[0]!);
+    if (source?.type.kind !== "value" || source.memory < 0n) return false;
+    return resultMatchesParts(
+      result,
+      { kind: "data" },
+      source.payload,
+      source.payload.memory,
+    );
+  }
   if (tag === 47n) {
     if (
       arguments_.length !== 2 ||

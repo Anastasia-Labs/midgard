@@ -19,6 +19,7 @@ import {
 import {
   prepareScriptIntegrityHashMissingEvidence,
   type ScriptIntegrityHashMissingEvidence,
+  scriptIntegrityHashMissingUsesDirectNonEmptyHash,
 } from "./family.js";
 import {
   deriveScriptIntegrityHashMissingAuthenticatedSource,
@@ -124,9 +125,9 @@ export type AdmittedScriptIntegrityHashMissingArtifact = Readonly<{
   artifact: ScriptIntegrityHashMissingArtifact;
   evidence: ScriptIntegrityHashMissingEvidence;
   source: ScriptIntegrityHashMissingAuthenticatedSource;
-  scriptPlan: FaultProofFieldOpeningPlan;
-  redeemerPlan: FaultProofFieldOpeningPlan;
-  staged: ReturnType<typeof planScriptIntegrityHashMissingStagedWalk>;
+  scriptPlan: FaultProofFieldOpeningPlan | null;
+  redeemerPlan: FaultProofFieldOpeningPlan | null;
+  staged: ReturnType<typeof planScriptIntegrityHashMissingStagedWalk> | null;
 }>;
 
 export const scriptIntegrityHashMissingWitnessSet = (compactCbor: string) => {
@@ -185,6 +186,16 @@ export const admitScriptIntegrityHashMissingArtifact = (
     throw new Error(
       "scriptIntegrityHashMissing artifact changed header or owner",
     );
+  if (scriptIntegrityHashMissingUsesDirectNonEmptyHash(evidence)) {
+    return Object.freeze({
+      artifact: Object.freeze(record) as ScriptIntegrityHashMissingArtifact,
+      evidence,
+      source,
+      staged: null,
+      scriptPlan: null,
+      redeemerPlan: null,
+    });
+  }
   const staged = planScriptIntegrityHashMissingStagedWalk({
     transactionId: evidence.finding.transactionId,
     scriptWitnessesPreimageCbor: evidence.scriptWitnessesPreimageCbor,

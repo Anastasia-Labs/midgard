@@ -1,3 +1,4 @@
+import { ledgerEd25519SignatureReady } from "@al-ft/midgard-core";
 import {
   type MidgardAddressWitness,
   type NativeTxWitnessSetCompact,
@@ -8,15 +9,16 @@ import {
   requireUniqueOutputIndex,
 } from "@al-ft/midgard-sdk/core";
 import {
+  decodeMissingSignatureStep04Datum,
+  encodeMissingSignatureStep04Datum,
   FraudProofComputationThreadRedeemer,
   FraudProofTokenDatum,
   FraudProofTokenMintRedeemer,
   MISSING_SIGNATURE_WITNESS_SCAN_BATCH_SIZE,
   missingSignatureFieldWalkCheckpoint,
   missingSignatureRequiredSignerIsPresent,
-  MissingSignatureStep04Datum,
+  type MissingSignatureStep04ResolvedState,
   MissingSignatureStep04SpendRedeemer,
-  type MissingSignatureStep04State,
   resolveMissingSignatureFieldWalkCheckpoint,
 } from "@al-ft/midgard-sdk/fraud-proof";
 import {
@@ -37,8 +39,8 @@ import {
   resolveFaultProofFieldPreimageCertificate,
 } from "../field-opening.js";
 import {
+  linearFaultStepLabel,
   requireLinearFaultReferenceScript,
-  requireLinearFaultStepState,
   requireLinearFaultThreadUtxo,
 } from "../linear-fault-family.js";
 import { type ResolvedProverSigner } from "../runtime.js";
@@ -109,34 +111,44 @@ export const buildMissingSignatureStep04 = async ({
     lucid,
     contracts,
     categoryId,
-    stepIndex: 3,
+    stepIndex: 2,
     threadOutRef,
   });
-  const state: MissingSignatureStep04State = requireLinearFaultStepState({
-    family: MISSING_SIGNATURE_CATEGORY_LABEL,
-    threadUtxo,
-    signer,
-    schema: MissingSignatureStep04Datum,
-    stepIndex: 3,
-  });
+  if (threadUtxo.datum == null) {
+    throw new Error(
+      `${MISSING_SIGNATURE_CATEGORY_LABEL}: thread carries no inline datum`,
+    );
+  }
+  const decodedDatum = decodeMissingSignatureStep04Datum(threadUtxo.datum);
+  if (
+    decodedDatum.fraud_prover !== signer.paymentKeyHash ||
+    decodedDatum.data === null
+  ) {
+    throw new Error(
+      `${MISSING_SIGNATURE_CATEGORY_LABEL}: ${linearFaultStepLabel(MISSING_SIGNATURE_CATEGORY_LABEL, 2)} datum does not name the signer and a state`,
+    );
+  }
+  const state = decodedDatum.data;
 
-  // The absence fold, locally first: a present key — valid or
-  // not — is not this family's fault, and the validator would refuse it.
+  // The absence fold, locally first: a validly signed witness for the accused
+  // hash is no fault at all, and the validator would refuse it.
+  await ledgerEd25519SignatureReady();
   if (
     missingSignatureRequiredSignerIsPresent({
-      verificationKey: state.missing_required_signer_vkey,
+      signerHash: state.missing_required_signer_hash,
+      txId: state.verified_tx_id,
       addrTxWits,
     })
   ) {
     throw missingSignatureSubmitError(
-      `the accused verification key ${state.missing_required_signer_vkey} appears in the address-witness preimage — a present-but-invalid witness is invalid-signature's fault, and a valid one is no fault at all.`,
+      `a valid witness for the accused signer hash ${state.missing_required_signer_hash} appears in the address-witness preimage — no missing-signature fault exists.`,
     );
   }
 
   // The §8.8 door: plan against the thread-anchored witness-set hash,
   // publish whatever the tier demands, open.
   const planned = planMissingSignatureAddressWitnessesOpening({
-    anchorSourceKind: 0n,
+    anchorSourceKind: state.source_kind,
     anchorTxId: state.verified_tx_id,
     nativeTxCompactCbor,
     addrTxWits,
@@ -200,8 +212,8 @@ export const buildMissingSignatureStep04 = async ({
     requireLinearFaultReferenceScript({
       family: MISSING_SIGNATURE_CATEGORY_LABEL,
       utxo: referenceScriptUtxo,
-      expectedScriptHash: contracts.steps[3].spendingScriptHash,
-      stepIndex: 3,
+      expectedScriptHash: contracts.steps[2].spendingScriptHash,
+      stepIndex: 2,
     }),
     ...(willFinalize
       ? [
@@ -235,7 +247,7 @@ export const buildMissingSignatureStep04 = async ({
   let spendLayout: Step04SpendLayout | undefined;
   let computationThreadMintRedeemerIndex: bigint | undefined;
 
-  const nextState: MissingSignatureStep04State | null =
+  const nextState: MissingSignatureStep04ResolvedState | null =
     nextCheckpoint === null
       ? null
       : {
@@ -245,15 +257,15 @@ export const buildMissingSignatureStep04 = async ({
   const nextDatum =
     nextState === null
       ? null
-      : Data.to(
-          { fraud_prover: signer.paymentKeyHash, data: nextState },
-          MissingSignatureStep04Datum,
-        );
+      : encodeMissingSignatureStep04Datum({
+          fraud_prover: signer.paymentKeyHash,
+          data: nextState,
+        });
   const nextOutputMatches =
     nextDatum === null
       ? null
       : computationThreadOutputPredicate({
-          address: contracts.steps[3].spendingScriptAddress,
+          address: contracts.steps[2].spendingScriptAddress,
           datum: nextDatum,
           unit: threadToken.unit,
         });
@@ -373,7 +385,7 @@ export const buildMissingSignatureStep04 = async ({
         ),
       )
     : withReferences.pay.ToContract(
-        contracts.steps[3].spendingScriptAddress,
+        contracts.steps[2].spendingScriptAddress,
         { kind: "inline", value: nextDatum! },
         {
           lovelace: threadUtxo.assets.lovelace ?? 0n,
@@ -394,7 +406,7 @@ export const buildMissingSignatureStep04 = async ({
       {
         role: "V1 fraud-proof missing-signature step-04",
         utxo: referenceScriptUtxo,
-        expectedScript: contracts.steps[3].spendingScript,
+        expectedScript: contracts.steps[2].spendingScript,
       },
       {
         role: "V1 fraud-proof computation-thread minting",

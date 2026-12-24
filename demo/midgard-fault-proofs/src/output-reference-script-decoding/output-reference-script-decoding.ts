@@ -34,6 +34,11 @@ import {
   type PlutusScriptRefusedResultClass,
   plutusUndecodableAccusedClass,
 } from "../script-decode/item-record.js";
+import {
+  buildNoFaultEvidenceBase,
+  deriveNonCanonicalOutputScanControls,
+  outputChunkHashesOf,
+} from "./output-reference-script-decoding.non-canonical.js";
 
 export {
   outputReferenceScriptCheckpoint,
@@ -218,6 +223,18 @@ export type OutputReferenceScriptDecodingEvidence =
        * reading the field's count for a coordinate past it.
        */
       absent: boolean;
+      /**
+       * Dir B where the present output is empty (`0` bytes) or oversized
+       * (`> 16_384` bytes): step 02 opens the item (`coordinate_absent = false`)
+       * and routes directly to step 06 with `NoFault (-2)`.
+       */
+      outputDirectNoFault?: boolean;
+      /**
+       * Dir B where `0 < output.length <= 16_384` and the output descriptor is
+       * non-canonical: step 03 exits to step 04 with `outcome = 2` and step 04
+       * routes to step 05 with `NoFault (-2)` and `absentOutputCommitment`.
+       */
+      outputNonCanonical?: boolean;
     }>;
 
 type DecoderInput = OutputReferenceScriptDecodingFinding & {
@@ -246,46 +263,50 @@ const inspectReferenceScript = ({
     return fail("transaction identity was substituted");
   const field = material.fieldPreimages[2]!;
   const output = claimedItem(decodeMidgardFieldPreimage(field), outputIndex);
+  const dirB = subject.direction === PROOF_THREAD_DIRECTION_WRONGFUL_REJECTION;
+  const noFault = (outputBytes: Buffer, includeEmptyHash = false) =>
+    buildNoFaultEvidenceBase({
+      subject,
+      outputIndex,
+      accusedClass: accusedClass(subject),
+      canonicalTransactionCbor,
+      field,
+      outputBytes,
+      includeEmptyHash,
+    });
   if (output === undefined) {
     // Canonical validation decodes no reference script at a position field 2
     // lacks, so only a rejection naming one is wrong.
-    if (subject.direction !== PROOF_THREAD_DIRECTION_WRONGFUL_REJECTION)
-      return "output coordinate is out of range";
-    return Object.freeze({
-      subject,
-      outputIndex,
-      canonicalTransactionCborHex: Buffer.from(
-        canonicalTransactionCbor,
-      ).toString("hex"),
-      outputFieldPreimageHex: field.toString("hex"),
-      outputCborHex: "",
-      outputLength: 0,
-      outputHashHex: "",
-      outputChunkHashes: Object.freeze([]),
-      outputScanControls: Object.freeze([]),
-      referenceScriptItemHex: "",
-      // The closed state commits an empty item at position 0, as
-      // `rule.absent_output_state_v1` does.
-      referenceScriptItemCommitmentHex: buildMidgardBoundedItem({
-        fieldIndex: 2,
-        itemIndex: 0,
-        bytes: Buffer.alloc(0),
-      }).commitment.toString("hex"),
-      resultClass: OutputReferenceScriptResultClasses.NoFault,
-      accusedClass: accusedClass(subject),
-      carriage: selectMidgardFieldCarriageTier(field.length),
-      chunkProofCount: 0,
-      initialControlCbor: "",
-      absent: true,
-    });
+    if (!dirB) return "output coordinate is out of range";
+    return Object.freeze({ ...noFault(Buffer.alloc(0)), absent: true });
   }
-  if (output.length > OUTPUT_REFERENCE_SCRIPT_DECODING_MAX_OUTPUT_BYTES)
-    return fail("output exceeds canonical size bound");
+  if (
+    output.length === 0 ||
+    output.length > OUTPUT_REFERENCE_SCRIPT_DECODING_MAX_OUTPUT_BYTES
+  ) {
+    if (dirB) {
+      return Object.freeze({
+        ...noFault(output, true),
+        absent: false,
+        outputDirectNoFault: true,
+      });
+    }
+    if (output.length > OUTPUT_REFERENCE_SCRIPT_DECODING_MAX_OUTPUT_BYTES)
+      return fail("output exceeds canonical size bound");
+    return "selected output descriptor is not canonical";
+  }
   let trace;
   try {
     trace = buildMidgardLedgerOutputScanTrace(output);
   } catch {
-    return "selected output descriptor is not canonical";
+    if (!dirB) return "selected output descriptor is not canonical";
+    return Object.freeze({
+      ...noFault(output),
+      outputChunkHashes: outputChunkHashesOf(output),
+      outputScanControls: deriveNonCanonicalOutputScanControls(output),
+      absent: false,
+      outputNonCanonical: true,
+    });
   }
   // An output without a reference script binds the empty item and closes
   // no-fault at step 04 (the twin of `bind_reference_script_v1`'s language
@@ -330,13 +351,7 @@ const inspectReferenceScript = ({
     outputCborHex: output.toString("hex"),
     outputLength: output.length,
     outputHashHex: computeHash32(output).toString("hex"),
-    outputChunkHashes: Object.freeze(
-      Array.from({ length: Math.ceil(output.length / 4_095) }, (_, index) =>
-        computeHash32(
-          output.subarray(index * 4_095, (index + 1) * 4_095),
-        ).toString("hex"),
-      ),
-    ),
+    outputChunkHashes: outputChunkHashesOf(output),
     outputScanControls: Object.freeze([
       trace.initial,
       ...trace.steps.map((step) => step.next),

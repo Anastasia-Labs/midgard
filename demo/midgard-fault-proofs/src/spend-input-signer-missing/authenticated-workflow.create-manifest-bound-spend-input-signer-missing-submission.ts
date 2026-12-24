@@ -91,6 +91,7 @@ export const createManifestBoundSpendInputSignerMissingSubmission = ({
             "state-queue block out-ref",
           ),
           txInclusion: required(stage.acceptedInclusion, "accepted inclusion"),
+          publishedProofChunks: stage.publishedProofChunks,
           referenceScriptUtxo: config.referenceScripts.step01,
           witnessReferenceScripts: config.referenceScripts.witnesses,
         });
@@ -128,17 +129,22 @@ export const createManifestBoundSpendInputSignerMissingSubmission = ({
     if (action === "submitStep01PreState") {
       const result = await buildSpendInputSignerMissingStep01PreState({
         lucid: config.lucid,
+        blueprint: config.binding.blueprint,
+        network: config.binding.network,
         contracts: config.contracts,
         categoryId: config.binding.resolvedContracts.category.categoryId,
         signer: config.signer,
         threadOutRef: required(stage.threadOutRef, "pre-state thread out-ref"),
         evidence,
         preState: required(stage.preState, "subject event pre-state openings"),
+        publishedProofChunks: stage.publishedProofChunks,
+        staged: stage.stagedPreState,
         referenceScriptUtxo: config.referenceScripts.step01PreState,
+        witnessReferenceScripts: config.referenceScripts.witnesses,
       });
       return {
         transaction: result.transaction,
-        stage: "step02" as const,
+        stage: result.stage,
         txHash: result.transaction.txHash,
         outputReference: result.nextThreadOutRef,
       };
@@ -147,6 +153,7 @@ export const createManifestBoundSpendInputSignerMissingSubmission = ({
       const result = await buildSpendInputSignerMissingStep02({
         materials,
         lucid: config.lucid,
+        blueprint: config.binding.blueprint,
         network: config.binding.network,
         contracts: config.contracts,
         categoryId: config.binding.resolvedContracts.category.categoryId,
@@ -165,6 +172,10 @@ export const createManifestBoundSpendInputSignerMissingSubmission = ({
           config.referenceScripts.fieldPreimageCertificateMint,
         membershipReferenceScriptUtxo:
           config.referenceScripts.witnesses.phasMembershipWithdraw,
+        chunkedVerifyReferenceScriptUtxo:
+          config.referenceScripts.witnesses.chunkedVerifyWithdraw,
+        witnessReferenceScripts: config.referenceScripts.witnesses,
+        publishedProofChunks: stage.publishedProofChunks,
         referenceScriptUtxo: config.referenceScripts.step02,
       });
       if (isPrerequisiteTurn(result)) return result;

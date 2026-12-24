@@ -72,11 +72,35 @@ export const buildMinAdaStep01Forced = async ({
   readonly forcedSource: ForcedPayload;
   readonly referenceScriptUtxo: UTxO;
 }) => {
+  const leaf = forcedSource.membership.value;
+  const leafDirection = proofThreadDirectionOfForcedLeaf(leaf);
+  const compoundDirBAllowed = (() => {
+    if (state.direction !== 0n || leaf.verdict === "ForcedTxValid") {
+      return false;
+    }
+    const claimedIndex = state.fault.output_index;
+    if (claimedIndex < 0n) return false;
+    const reason = leaf.verdict.ForcedTxInvalid.reason;
+    if (reason === "ValueNotPreserved") return true;
+    if (typeof reason === "string") return false;
+    if ("OutputBelowMinAda" in reason) {
+      return claimedIndex < reason.OutputBelowMinAda.output_index;
+    }
+    if ("OutputAssetAccumulationLimit" in reason) {
+      return (
+        claimedIndex <= reason.OutputAssetAccumulationLimit.output_index &&
+        reason.OutputAssetAccumulationLimit.asset_index >= 0n
+      );
+    }
+    if ("MintAssetAccumulationLimit" in reason) {
+      return reason.MintAssetAccumulationLimit.mint_index >= 0n;
+    }
+    return false;
+  })();
   if (
     state.source_kind !== 1n ||
-    state.direction !==
-      proofThreadDirectionOfForcedLeaf(forcedSource.membership.value) ||
-    (state.direction !== 0n && state.direction !== 1n)
+    (state.direction !== 0n && state.direction !== 1n) ||
+    (state.direction !== leafDirection && !compoundDirBAllowed)
   )
     throw new Error("minAda: expected an exact forced verdict subject");
   const { threadUtxo, threadToken } = await requireLinearFaultThreadUtxo({

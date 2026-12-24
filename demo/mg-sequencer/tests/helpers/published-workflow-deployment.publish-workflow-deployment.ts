@@ -5,16 +5,12 @@ import {
   Emulator,
   Lucid,
   type Network,
-  PROTOCOL_PARAMETERS_DEFAULT,
   SLOT_CONFIG_NETWORK,
   unixTimeToEnclosingSlot,
 } from "@lucid-evolution/lucid";
 
 import { TEST_CARDANO_PROTOCOL_PARAMETERS } from "./cardano-protocol-parameters.js";
-import {
-  MAINNET_PROTOCOL_PARAMETERS,
-  MAINNET_PROTOCOL_PARAMETERS_SOURCE,
-} from "./mainnet-protocol-parameters.js";
+import { pv11EmulatorProtocolParameters } from "./mainnet-protocol-parameters.js";
 import { publishWorkflowDeploymentOnChain } from "./published-workflow-deployment.publish-workflow-deployment-on-chain.js";
 import {
   createPublishedWorkflowDeploymentAccounts,
@@ -40,14 +36,14 @@ export const publishWorkflowDeployment = async (
   // The protocol version and cost models are mainnet's (protocol 11). Lucid's
   // defaults name no version and stop before the protocol 11 builtins, so its
   // evaluator would refuse the state queue validators.
-  const emulator = new Emulator([accounts.operator, accounts.publisher], {
-    ...PROTOCOL_PARAMETERS_DEFAULT,
-    protocolMajorVersion: MAINNET_PROTOCOL_PARAMETERS_SOURCE.protocolMajor,
-    costModels: MAINNET_PROTOCOL_PARAMETERS.costModels,
-    maxTxSize: 16_384,
-    maxTxExMem: 16_500_000n,
-    maxTxExSteps: 10_000_000_000n,
-  });
+  const emulator = new Emulator(
+    [accounts.operator, accounts.publisher],
+    pv11EmulatorProtocolParameters({
+      maxTxSize: 16_384,
+      maxTxExMem: 16_500_000n,
+      maxTxExSteps: 10_000_000_000n,
+    }),
+  );
   emulator.time = 1_788_739_200_000;
   if (isPreprodNetwork(network)) {
     emulator.slot = unixTimeToEnclosingSlot(

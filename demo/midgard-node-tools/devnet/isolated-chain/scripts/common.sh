@@ -15,8 +15,8 @@ ISOLATED_CHAIN_KUPO_IMAGE="cardanosolutions/kupo:v2.11.0@sha256:0a8cd8b5e373103e
 ISOLATED_CHAIN_POSTGRES_IMAGE="postgres:15.15-alpine@sha256:d4c38e1c60871a1e8fe5d05b639980ac7827c9e6920a5df663a16f86f398aca6"
 ISOLATED_CHAIN_POSTGRES_TUNING_VARS="MIDGARD_ISOLATED_CHAIN_POSTGRES_MAX_CONNECTIONS MIDGARD_ISOLATED_CHAIN_POSTGRES_SHARED_BUFFERS MIDGARD_ISOLATED_CHAIN_POSTGRES_EFFECTIVE_CACHE_SIZE MIDGARD_ISOLATED_CHAIN_POSTGRES_WORK_MEM MIDGARD_ISOLATED_CHAIN_POSTGRES_MAINTENANCE_WORK_MEM MIDGARD_ISOLATED_CHAIN_POSTGRES_MAX_WAL_SIZE MIDGARD_ISOLATED_CHAIN_POSTGRES_SYNCHRONOUS_COMMIT"
 # The devnet is preprod-matched, so the active protocol major is a
-# pinned part of the environment just like the node and provider images.  The
-# current Aiken bundle uses Plutus V3 builtins (for example CountSetBits) that
+# pinned part of the environment just like the node and provider images. The
+# current Plutarch bundle uses Plutus V3 builtins (for example CountSetBits) that
 # are unavailable at Conway's introductory major 9 but are accepted by the
 # target preprod major 11 ledger.
 ISOLATED_CHAIN_TARGET_PROTOCOL_MAJOR=11

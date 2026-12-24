@@ -42,6 +42,7 @@ import {
 import {
   readDefenseAnchors,
   readWalletFacts,
+  resolveExpiryHolderReference,
   type ValidationTraceDefensePort,
 } from "./deployment.js";
 import { validationTraceDefenseChain } from "./discovery.js";
@@ -184,6 +185,7 @@ export const validationTraceDefenseTick = (port: ValidationTraceDefensePort) =>
       cache: port.cache,
       ledgers: port.ledgers,
       stateQueuePolicyId: port.stateQueuePolicyId,
+      lucid: port.lucid,
       materialWorker: port.materialWorker,
     });
     const casePolicyId = port.dispute.case.policyId;
@@ -191,13 +193,15 @@ export const validationTraceDefenseTick = (port: ValidationTraceDefensePort) =>
       const orphan = survey.orphanThreads.find(
         (thread) => thread.unit === unit,
       );
-      return orphan === undefined
+      return orphan?.caseId === undefined
         ? undefined
         : port.cache.get(casePolicyId + orphan.caseId);
     });
     const kept = new Set([
       ...survey.cases.map(({ caseUnit }) => caseUnit),
-      ...survey.orphanThreads.map(({ caseId }) => casePolicyId + caseId),
+      ...survey.orphanThreads.flatMap(({ caseId }) =>
+        caseId === undefined ? [] : [casePolicyId + caseId],
+      ),
     ]);
     for (const caseUnit of [...port.cache.keys()])
       if (!kept.has(caseUnit)) port.cache.delete(caseUnit);
@@ -244,21 +248,63 @@ export const validationTraceDefenseTick = (port: ValidationTraceDefensePort) =>
     // Read once, before any item takes the control plane; every play of
     // this tick reads the same result.
     const references = yield* Effect.cached(port.references);
-    const unresolved = candidates.some((item) => !live.get(item))
-      ? Either.getLeft(yield* Effect.either(references))
-      : Option.none();
-    const playable = Option.isNone(unresolved)
-      ? candidates
-      : candidates.filter((item) => {
-          if (live.get(item)) return true;
+    const resolvedBase = candidates.some((item) => !live.get(item))
+      ? yield* Effect.either(references)
+      : undefined;
+    const unresolved =
+      resolvedBase !== undefined && Either.isLeft(resolvedBase)
+        ? Option.some(resolvedBase.left)
+        : Option.none();
+    const resolvedHolderRefs: Record<string, UTxO> = {
+      ...port.holderReferences,
+    };
+    const playable: ValidationTraceDefenseWork[] = [];
+    for (const item of candidates) {
+      if (live.get(item)) {
+        playable.push(item);
+        continue;
+      }
+      if (Option.isSome(unresolved)) {
+        states.push(
+          referencesUnresolved(
+            item,
+            formatUnknownError(unresolved.value, { includeCause: true }),
+          ),
+        );
+        continue;
+      }
+      if (
+        item.kind === "expiry" &&
+        (item.thread.at === "award" || item.thread.at === "resolution") &&
+        resolvedBase !== undefined &&
+        Either.isRight(resolvedBase)
+      ) {
+        const holderRef = yield* Effect.either(
+          resolveExpiryHolderReference(
+            { ...port, holderReferences: resolvedHolderRefs },
+            resolvedBase.right,
+            item.thread,
+          ),
+        );
+        if (Either.isLeft(holderRef)) {
           states.push(
             referencesUnresolved(
               item,
-              formatUnknownError(unresolved.value, { includeCause: true }),
+              formatUnknownError(holderRef.left, { includeCause: true }),
             ),
           );
-          return false;
-        });
+          continue;
+        }
+        const holderKey = (
+          item.thread.at === "award"
+            ? item.thread.holderScriptHash ||
+              port.dispute.award.spendingScriptHash
+            : item.thread.holderScriptHash
+        ).toLowerCase();
+        resolvedHolderRefs[holderKey] = holderRef.right;
+      }
+      playable.push(item);
+    }
     const due: ValidationTraceDefenseDue[] = playable.flatMap((item) =>
       item.kind === "defend" && l1Now <= item.deadline
         ? [{ subject: subjectOf(item), deadline: item.deadline }]
@@ -284,7 +330,11 @@ export const validationTraceDefenseTick = (port: ValidationTraceDefensePort) =>
         l1OffsetMs: l1Now - wallNow,
       }),
     );
-    const playPort: ValidationTraceDefensePort = { ...port, references };
+    const playPort: ValidationTraceDefensePort = {
+      ...port,
+      references,
+      holderReferences: resolvedHolderRefs,
+    };
 
     const played: TickPlay[] = [];
     const failures: string[] = [];

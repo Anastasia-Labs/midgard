@@ -55,7 +55,6 @@ it("executes every shared item executor through the exact CEK Pending to Verifie
     computationThreadPolicyId: policy,
     deploymentId,
     returnScriptHash: returnHash,
-    threadExpiryScriptHash: "74".repeat(28),
   });
   const traces = [
     "00",
@@ -100,8 +99,9 @@ it("executes every shared item executor through the exact CEK Pending to Verifie
   ];
   const account = generateEmulatorAccount({ lovelace: 40_000_000_000n });
   const prover = getAddressDetails(account.address).paymentCredential!.hash;
+  const expiryHeader = new Constr(0, [0n, "75".repeat(28), "74".repeat(28)]);
   const datum = (state: Data) =>
-    Data.to(new Constr(0, [prover, new Constr(0, [state])]));
+    Data.to(new Constr(0, [prover, new Constr(0, [state]), expiryHeader]));
   const cases = steps.map(([index, step], position) => {
     const witness = Data.from(
       Data.to<unknown>(redeemerItemProofWitnessData(step.witness)),
@@ -242,8 +242,6 @@ it("builds registered ScriptSources and CEK carriers with one identical shared e
     computationThreadPolicyId: contracts.validationTraceDispute.case.policyId,
     deploymentId: deriveValidationTraceDeploymentId(catalogue),
     returnScriptHash: contracts.validationTraceDispute.award.spendingScriptHash,
-    threadExpiryScriptHash:
-      contracts.validationTraceDispute.threadExpiry.withdrawalScriptHash,
   });
   expect(registered.executors.slice(0, 17)).toEqual(cek.executors);
   expect(registered.outerNormalizer).toEqual(cek.outerNormalizer);

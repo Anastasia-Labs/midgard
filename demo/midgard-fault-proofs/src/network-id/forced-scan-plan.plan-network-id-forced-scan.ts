@@ -28,6 +28,7 @@ import {
   type NetworkIdForcedScanWalkCheckpoint,
 } from "./forced-scan-plan.advance-grammar-by.js";
 import { networkIdSubmitError } from "./submit-common.js";
+import { networkIdOfOutput } from "./wrongful-rejection.js";
 
 /**
  * The exact action sequence, with its budgets, that walks `outputsCarriagePlan`
@@ -120,13 +121,20 @@ export const planNetworkIdForcedScan = ({
   let walkCursor = initialWalk;
   const advanceBudgets: number[] = [];
   while (walkCursor.nextItemIndex < walkCursor.itemCount) {
-    const budget = Math.min(
-      scan,
-      walkCursor.itemCount - walkCursor.nextItemIndex,
-    );
+    const batchStart = walkCursor.nextItemIndex;
+    const budget = Math.min(scan, walkCursor.itemCount - batchStart);
     advanceBudgets.push(budget);
     walkCursor = advanceWalkBy({ checkpoint: walkCursor, txId, items, budget });
     walk.push(walkCursor);
+    // Matches `NetworkId.hs` `forced_scan`: encountering a non-canonical output
+    // sets `status = 1` and exits directly to `step_02` on this batch.
+    if (
+      items
+        .slice(batchStart, batchStart + budget)
+        .some((item) => networkIdOfOutput(item) === null)
+    ) {
+      break;
+    }
   }
   const steps: NetworkIdForcedScanStep[] = requiresGrammar
     ? [

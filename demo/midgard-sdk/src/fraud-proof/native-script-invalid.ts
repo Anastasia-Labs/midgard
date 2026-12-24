@@ -1,8 +1,9 @@
 /** `native-script-invalid` non-interactive wire types. */
+import { buildMidgardBoundedItem } from "@al-ft/midgard-core";
 import { Data } from "@lucid-evolution/lucid";
-import { blake2b } from "@noble/hashes/blake2.js";
 
 import { H32Schema } from "../common.js";
+import { BoundedItemChunkProofSchema } from "../ledger-state.js";
 import { FieldOpeningSchema } from "./field-opening.js";
 import {
   faultProofStepDatumSchema,
@@ -15,16 +16,23 @@ import {
 import { VerdictSubjectSchema } from "./proof-thread-substrate.js";
 import {
   FrontierPeakSchema,
-  NativeScriptPushdownFrameSchema,
+  NativeScriptFrameSchema,
   SignerSetProofSchema,
 } from "./validation-auxiliary-witness.js";
 
 export const NATIVE_SCRIPT_INVALID_VIOLATION_ID =
   "native-script-invalid" as const;
 
-/** Exact twin of Aiken `blake2b_256(script_item_cbor)`. */
-export const nativeScriptItemCommitment = (item: Uint8Array): string =>
-  Buffer.from(blake2b(item, { dkLen: 32 })).toString("hex");
+/** Exact twin of Plutarch `BoundedItem.pfromBytes # 6 # scriptIdx # item`. */
+export const nativeScriptItemCommitment = (
+  item: Uint8Array,
+  scriptIndex: bigint | number,
+): string =>
+  buildMidgardBoundedItem({
+    fieldIndex: 6,
+    itemIndex: Number(scriptIndex),
+    bytes: item,
+  }).commitment.toString("hex");
 
 export const NativeScriptInvalidVerdictSubjectSchema = VerdictSubjectSchema;
 export const NativeScriptInvalidStep01SourceSchema =
@@ -96,8 +104,10 @@ export const NativeScriptInvalidStep03StateSchema = Data.Object({
   subject: NativeScriptInvalidVerdictSubjectSchema,
   bad_tx_id: H32Schema,
   bad_tx_witness_set_hash: H32Schema,
-  /** The selected script's commitment, or empty for a script field 6 lacks. */
-  script_item_hash: Data.Bytes({ maxLength: 32 }),
+  /** The selected script's `BoundedItem` commitment, or empty when absent. */
+  item_commitment: Data.Bytes({ maxLength: 32 }),
+  script_index: Data.Integer(),
+  payload_length: Data.Integer(),
   validity_interval_start: Data.Integer(),
   validity_interval_end: Data.Integer(),
 });
@@ -118,7 +128,6 @@ export const NativeScriptInvalidStep03ArgsSchema = Data.Enum([
     StartSignerScan: Data.Object({
       input_index: Data.Integer(),
       output_index: Data.Integer(),
-      script_item_cbor: Data.Bytes(),
       addr_tx_wits_opening: FieldOpeningSchema,
       item_budget: Data.Integer(),
     }),
@@ -138,7 +147,7 @@ export const NativeScriptInvalidStep04StateSchema = Data.Object({
   subject: NativeScriptInvalidVerdictSubjectSchema,
   bad_tx_id: H32Schema,
   bad_tx_witness_set_hash: H32Schema,
-  script_item_hash: H32Schema,
+  item_commitment: H32Schema,
   validity_interval_start: Data.Integer(),
   validity_interval_end: Data.Integer(),
   signer_checkpoint_hash: H32Schema,
@@ -172,69 +181,43 @@ export const NativeScriptInvalidStep04ArgsSchema = Data.Enum([
 export const NativeScriptInvalidStep04SpendRedeemerSchema =
   faultProofStepRedeemerSchema(NativeScriptInvalidStep04ArgsSchema);
 
-export const NativeScriptInvalidStep05PhaseSchema = Data.Enum([
-  Data.Literal("ScriptReady"),
-  Data.Object({ ScriptWalk: Data.Object({ cursor_hash: H32Schema }) }),
-]);
 export const NativeScriptInvalidStep05StateSchema = Data.Object({
   subject: NativeScriptInvalidVerdictSubjectSchema,
   bad_tx_id: H32Schema,
-  script_item_hash: H32Schema,
+  item_commitment: H32Schema,
   validity_interval_start: Data.Integer(),
   validity_interval_end: Data.Integer(),
   signer_count: Data.Integer(),
   signer_peaks: Data.Array(FrontierPeakSchema),
-  phase: NativeScriptInvalidStep05PhaseSchema,
-});
-export const NativeScriptInvalidSignerQuerySchema = Data.Object({
-  signer_hash: Data.Bytes(),
-  proof: SignerSetProofSchema,
+  total_length: Data.Integer(),
+  cursor: Data.Integer(),
+  stack_root: Data.Bytes(),
+  stack_depth: Data.Integer(),
+  pending: Data.Nullable(Data.Boolean()),
 });
 export const NativeScriptInvalidStep05DatumSchema = faultProofStepDatumSchema(
   NativeScriptInvalidStep05StateSchema,
 );
-const NativeScriptInvalidScriptScanBaseSchema = {
-  input_index: Data.Integer(),
-  output_index: Data.Integer(),
-  script_item_cbor: Data.Bytes(),
-  node_budget: Data.Integer(),
-  signer_queries: Data.Array(NativeScriptInvalidSignerQuerySchema),
+const NativeScriptInvalidStep05EvalPageFields = {
+  chunks: Data.Array(BoundedItemChunkProofSchema),
+  frames: Data.Array(NativeScriptFrameSchema),
+  signers: Data.Array(SignerSetProofSchema),
+  budget: Data.Integer(),
 };
 export const NativeScriptInvalidStep05ArgsSchema = Data.Enum([
   Data.Object({
-    StartScriptScan: Data.Object(NativeScriptInvalidScriptScanBaseSchema),
-  }),
-  Data.Object({
-    ResumeScriptScan: Data.Object({
+    EvaluateStep: Data.Object({
       input_index: Data.Integer(),
       output_index: Data.Integer(),
-      script_item_cbor: Data.Bytes(),
-      cursor_bytes: Data.Bytes(),
-      frames: Data.Array(NativeScriptPushdownFrameSchema),
-      node_budget: Data.Integer(),
-      signer_queries: Data.Array(NativeScriptInvalidSignerQuerySchema),
+      ...NativeScriptInvalidStep05EvalPageFields,
     }),
   }),
   Data.Object({
-    StartScriptFinalize: Data.Object({
+    Finalize: Data.Object({
       input_index: Data.Integer(),
       output_index: Data.Integer(),
       fraud_proof_mint_redeemer_index: Data.Integer(),
-      script_item_cbor: Data.Bytes(),
-      node_budget: Data.Integer(),
-      signer_queries: Data.Array(NativeScriptInvalidSignerQuerySchema),
-    }),
-  }),
-  Data.Object({
-    FinalizeScriptScan: Data.Object({
-      input_index: Data.Integer(),
-      output_index: Data.Integer(),
-      fraud_proof_mint_redeemer_index: Data.Integer(),
-      script_item_cbor: Data.Bytes(),
-      cursor_bytes: Data.Bytes(),
-      frames: Data.Array(NativeScriptPushdownFrameSchema),
-      node_budget: Data.Integer(),
-      signer_queries: Data.Array(NativeScriptInvalidSignerQuerySchema),
+      ...NativeScriptInvalidStep05EvalPageFields,
     }),
   }),
 ]);

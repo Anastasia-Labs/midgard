@@ -17,6 +17,7 @@ import {
 import {
   advanceMintDeclaredFold,
   foldMintDeclaredAssetLimit,
+  MintDeclaredAssetLimitAuthenticationStateSchema,
   mintDeclaredAssetLimitEvidenceCloses,
   MintDeclaredAssetLimitFoldStateSchema,
   prepareMintDeclaredAssetLimitEvidence,
@@ -37,8 +38,13 @@ import {
   encodeMintDeclaredWalkCheckpoint,
   hashMintDeclaredGrammarCheckpoint,
   hashMintDeclaredWalkCheckpoint,
+  mintDeclaredGrammarTargetExtent,
+  mintDeclaredItemPayloadExtent,
+  mintDeclaredTargetExtentData,
+  planMintDeclaredAbsentPolicy,
   planMintDeclaredAssetLimitStagedWalk,
 } from "../src/mint-declared-asset-limit/staged-plan.js";
+import { mintDeclaredStep02WirePlan } from "../src/mint-declared-asset-limit/submit-step-02.js";
 import { acceptedTransactionSubject } from "../src/workflow/detection-subject.js";
 
 const txId = "00".repeat(31).concat("01");
@@ -372,6 +378,108 @@ describe("mintDeclaredAssetLimit V1 semantics", () => {
         fieldPreimageCbor: `${artifact.fieldPreimageCbor.slice(0, -2)}ff`,
       }),
     ).toThrow(/commitment changed/u);
+  });
+
+  it("encodes 3-field Grammar state with None before target and Some(payloadOffset, payloadLength) once reached", () => {
+    const items = [
+      ...Array.from({ length: 30 }, (_, index) => singleton(index + 1)),
+      crossing(31),
+    ];
+    const field = encodeMidgardFieldPreimage(items);
+    const staged = planMintDeclaredAssetLimitStagedWalk({
+      transactionId: txId,
+      fieldPreimageCbor: field.toString("hex"),
+      policyIndex: 30,
+    });
+    expect(staged.grammar).toHaveLength(2);
+    const startWire = mintDeclaredStep02WirePlan({
+      staged,
+      action: { kind: "grammar_start" },
+    });
+    expect(startWire.next).toEqual({
+      kind: "grammar",
+      checkpointHash: hashMintDeclaredGrammarCheckpoint(staged.grammar[0]!),
+      targetExtent: null,
+    });
+    const resumeWire = mintDeclaredStep02WirePlan({
+      staged,
+      action: { kind: "grammar_resume", nextOrdinal: 1 },
+    });
+    const expectedExtent = mintDeclaredItemPayloadExtent({
+      items,
+      policyIndex: 30,
+    });
+    expect(
+      field.subarray(
+        Number(expectedExtent.payloadOffset),
+        Number(expectedExtent.payloadOffset + expectedExtent.payloadLength),
+      ),
+    ).toEqual(items[30]);
+    expect(resumeWire.next).toEqual({
+      kind: "grammar",
+      checkpointHash: hashMintDeclaredGrammarCheckpoint(staged.grammar[1]!),
+      targetExtent: expectedExtent,
+    });
+    const bound = { subject: accepted, policy_index: 30n };
+    const noneEncoded = Data.to(
+      {
+        Grammar: {
+          bound,
+          checkpoint_hash: "aa".repeat(32),
+          target_extent: mintDeclaredTargetExtentData(null),
+        },
+      } as never,
+      MintDeclaredAssetLimitAuthenticationStateSchema as never,
+    );
+    expect(noneEncoded.endsWith("d87a80ff")).toBe(true);
+    const someEncoded = Data.to(
+      {
+        Grammar: {
+          bound,
+          checkpoint_hash: "aa".repeat(32),
+          target_extent: mintDeclaredTargetExtentData(expectedExtent),
+        },
+      } as never,
+      MintDeclaredAssetLimitAuthenticationStateSchema as never,
+    );
+    const roundTripped = Data.from(
+      someEncoded,
+      MintDeclaredAssetLimitAuthenticationStateSchema as never,
+    ) as {
+      Grammar: {
+        target_extent: {
+          payload_offset: bigint;
+          payload_length: bigint;
+        } | null;
+      };
+    };
+    expect(roundTripped.Grammar.target_extent).toEqual({
+      payload_offset: expectedExtent.payloadOffset,
+      payload_length: expectedExtent.payloadLength,
+    });
+    const absentPlan = planMintDeclaredAbsentPolicy({
+      transactionId: txId,
+      fieldPreimageCbor: field.toString("hex"),
+      policyIndex: 99n,
+    });
+    expect(
+      mintDeclaredGrammarTargetExtent({
+        items: absentPlan.items,
+        checkpoint: absentPlan.grammar.at(-1)!,
+        policyIndex: 99n,
+      }),
+    ).toBeNull();
+    expect(
+      mintDeclaredStep02WirePlan({
+        staged: absentPlan,
+        action: { kind: "grammar_resume", nextOrdinal: 1 },
+        policyIndex: 99n,
+      }).next,
+    ).toEqual({
+      kind: "grammar",
+      checkpointHash: hashMintDeclaredGrammarCheckpoint(absentPlan.grammar[1]!),
+      targetExtent: null,
+    });
   });
 });
 

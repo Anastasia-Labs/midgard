@@ -33,6 +33,7 @@ import {
 import type { DrivenCekContextStage } from "../../src/validation-trace-dispute/one-step-context.js";
 import {
   constr,
+  expiryHeaderOf,
   stepDatum,
 } from "../../src/validation-trace-dispute/one-step-data.js";
 import {
@@ -396,15 +397,20 @@ export const contextStageDrive = (
           utxo: before.utxo,
           prover,
         });
+        const expiry = expiryHeaderOf(before.utxo.datum!);
         const staged = plutusConstrFieldCbor(before.utxo.datum!, [1, 0]);
         const unchanged = constr(0, [plan.context.contextCbor]);
         expect(unchanged).not.toBe(plan.context.successorCbor);
         expect(honest.datum).toBe(
-          stepDatum(prover, constr(0, [staged, plan.context.successorCbor])),
+          stepDatum(
+            prover,
+            constr(0, [staged, plan.context.successorCbor]),
+            expiry,
+          ),
         );
         return {
           ...honest,
-          datum: stepDatum(prover, constr(0, [staged, unchanged])),
+          datum: stepDatum(prover, constr(0, [staged, unchanged]), expiry),
         };
       }, "contextSettle");
     },

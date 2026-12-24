@@ -1,6 +1,7 @@
 import {
   type NormalizedTimeRange,
   normalizeNativeTxValidityRange,
+  rejectionReasonPhase,
   type VerdictSubject,
   verdictSubjectIsCanonical,
 } from "@al-ft/midgard-sdk/fraud-proof";
@@ -32,19 +33,29 @@ export const prepareInvalidRangeEvidence = ({
   subject,
   blockSlot,
   txBody,
+  bodyNetworkMismatch = false,
 }: Readonly<{
   subject: VerdictSubject;
   blockSlot: bigint;
   txBody: Parameters<typeof normalizeNativeTxValidityRange>[0];
+  bodyNetworkMismatch?: boolean;
 }>): InvalidRangeEvidence => {
   if (!verdictSubjectIsCanonical(subject))
     throw new Error("invalidRange: verdict subject is not canonical");
   if (subject.direction === 1n) {
-    if (
-      subject.rejection_reason !== "ValidityIntervalMalformed" &&
-      subject.rejection_reason !== "ValidityIntervalExcludesBlockSlot"
-    )
+    const reason = subject.rejection_reason;
+    if (reason === null)
       throw new Error("invalidRange: typed rejection reason changed");
+    if (
+      reason !== "ValidityIntervalMalformed" &&
+      reason !== "ValidityIntervalExcludesBlockSlot"
+    ) {
+      const phase = rejectionReasonPhase(reason, {
+        body_network_mismatch: bodyNetworkMismatch,
+      });
+      if (phase <= 3)
+        throw new Error("invalidRange: typed rejection reason changed");
+    }
   } else if (subject.direction !== 0n || subject.rejection_reason !== null) {
     throw new Error("invalidRange: direction/reason polarity changed");
   }
@@ -59,18 +70,20 @@ export const invalidRangeEvidenceCloses = (
   evidence: InvalidRangeEvidence,
 ): boolean => {
   const reason = evidence.subject.rejection_reason;
-  const fault =
-    reason === null
-      ? evidence.normalizedRange === "InvalidRange" ||
-        invalidRangeFaultForReason(
-          "ValidityIntervalExcludesBlockSlot",
-          evidence.normalizedRange,
-          evidence.blockSlot,
-        )
-      : invalidRangeFaultForReason(
-          reason as InvalidRangeReason,
-          evidence.normalizedRange,
-          evidence.blockSlot,
-        );
-  return evidence.subject.direction === 0n ? fault : !fault;
+  const isInvalidRange = evidence.normalizedRange === "InvalidRange";
+  const excludesSlot = invalidRangeFaultForReason(
+    "ValidityIntervalExcludesBlockSlot",
+    evidence.normalizedRange,
+    evidence.blockSlot,
+  );
+  if (evidence.subject.direction === 0n) {
+    return isInvalidRange || excludesSlot;
+  }
+  if (reason === null) return false;
+  if (reason === "ValidityIntervalMalformed") return !isInvalidRange;
+  if (reason === "ValidityIntervalExcludesBlockSlot") return !excludesSlot;
+  // Compound Direction-B fault (`InvalidRange.hs` `step_02`):
+  // `InvalidRange` beats `phase > 3`, `excludesSlot` beats `phase >= 7`.
+  const phase = rejectionReasonPhase(reason, { body_network_mismatch: false });
+  return (isInvalidRange && phase > 3) || (excludesSlot && phase >= 7);
 };

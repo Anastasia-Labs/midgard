@@ -2,6 +2,7 @@ import { aikenSerialisedPlutusDataCborPreservingMapOrder } from "@al-ft/midgard-
 import {
   commitCountedRootProgram,
   DepositInfo,
+  EMPTY_MERKLE_TREE_ROOT,
   type Header,
   OutputReference,
   Proof,
@@ -9,7 +10,10 @@ import {
   type RootMembershipProof,
 } from "@al-ft/midgard-sdk/core";
 import {
+  depositCommittedInfoHashFromInlineDataCbor,
+  depositCommittedInfoHashTotalCbor,
   depositInfoCommitmentCbor,
+  FABRICATED_DEPOSIT_MAX_EVENT_LEAF_BYTES,
   type FabricatedDepositStep02State,
 } from "@al-ft/midgard-sdk/fraud-proof";
 import { Data, type Script } from "@lucid-evolution/lucid";
@@ -170,6 +174,94 @@ export const deriveFabricatedDepositStep01Handoff = async ({
     ),
   };
   return { committedDeposit, step02State };
+};
+
+/** Whether a deposit leaf can be submitted via Step-01 Arm 0 (inline `DepositInfo` membership). */
+export const canUseFabricatedDepositStep01InlineArm = (
+  committedDepositInfoCbor: string,
+): boolean => {
+  const normalized = committedDepositInfoCbor.toLowerCase();
+  if (normalized.length / 2 > FABRICATED_DEPOSIT_MAX_EVENT_LEAF_BYTES) {
+    return false;
+  }
+  try {
+    Data.from(normalized, DepositInfo);
+    return (
+      aikenSerialisedPlutusDataCborPreservingMapOrder(normalized) === normalized
+    );
+  } catch {
+    return false;
+  }
+};
+
+/** Step-01 Arm 1 handoff (carried leaf bytes/Data + carried membership-by-hash). */
+export type FabricatedDepositStep01CarriedHandoff = {
+  readonly committedDepositId: OutputReference;
+  readonly step02State: FabricatedDepositStep02State;
+};
+
+/**
+ * Re-derives the step-01 Arm 1 handoff from the on-chain header.
+ * Supports oversized (> 16,384 B -> `""` sentinel), raw-byte, and `RefInlineData`
+ * deposit leaves as well as 64-depth `mpf_chunked_verify` proofs.
+ */
+export const deriveFabricatedDepositStep01CarriedHandoff = async ({
+  stateQueuePolicyId,
+  header,
+  blockTime,
+  headerHash,
+  inclusion,
+  valueCarriageMode = "inline_bytes",
+}: {
+  readonly stateQueuePolicyId: string;
+  readonly header: Header;
+  readonly blockTime: bigint;
+  readonly headerHash: string;
+  readonly inclusion: SubmitFabricatedDepositInclusion;
+  readonly valueCarriageMode?:
+    | "inline_bytes"
+    | "ref_chunks"
+    | "ref_inline_data";
+}): Promise<FabricatedDepositStep01CarriedHandoff> => {
+  if (
+    header.depositCount <= 0n ||
+    inclusion.depositsPhasRoot === EMPTY_MERKLE_TREE_ROOT ||
+    header.depositsRoot === EMPTY_MERKLE_TREE_ROOT
+  ) {
+    throw new Error(
+      "--deposit-inclusion: Arm 1 requires non-empty deposits_root and deposit_count > 0.",
+    );
+  }
+  const countedDepositsRoot = await Effect.runPromise(
+    commitCountedRootProgram({
+      domain: ROOT_DOMAINS.deposits,
+      phasRoot: inclusion.depositsPhasRoot,
+      count: header.depositCount,
+    }),
+  );
+  if (countedDepositsRoot !== header.depositsRoot) {
+    throw new Error(
+      `--deposit-inclusion.depositsPhasRoot does not open the committed deposits_root: derived=${countedDepositsRoot}, header=${header.depositsRoot}.`,
+    );
+  }
+  const key = Data.from(inclusion.committedDepositIdCbor, OutputReference);
+  const committedDepositInfoHash = await Effect.runPromise(
+    valueCarriageMode === "ref_inline_data"
+      ? depositCommittedInfoHashFromInlineDataCbor(
+          inclusion.committedDepositInfoCbor,
+        )
+      : depositCommittedInfoHashTotalCbor(inclusion.committedDepositInfoCbor),
+  );
+  const step02State: FabricatedDepositStep02State = {
+    state_queue_policy: stateQueuePolicyId,
+    challenged_header_hash: headerHash,
+    header_start_time: header.startTime,
+    header_end_time: header.endTime,
+    header_block_time: blockTime,
+    committed_deposit_id: key,
+    committed_deposit_info_hash: committedDepositInfoHash,
+  };
+  return { committedDepositId: key, step02State };
 };
 
 export type FabricatedDepositStep01Build = {

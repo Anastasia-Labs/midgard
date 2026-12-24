@@ -11,8 +11,10 @@ import {
 } from "@al-ft/midgard-sdk/core";
 import { FrontierPeakSchema } from "@al-ft/midgard-sdk/da";
 import {
+  EventToStepCarriedMembershipSchema,
   FieldOpeningSchema,
   ProofThreadSubjectSourceSchema,
+  TransitionCarriedMembershipSchema,
   VerdictSubjectSchema,
 } from "@al-ft/midgard-sdk/fraud-proof";
 import { Data } from "@lucid-evolution/lucid";
@@ -22,6 +24,16 @@ export const ResolvedOutputPendingInputSchema = Data.Object({
   source_kind: Data.Integer(),
   input_index: Data.Integer(),
 });
+export const ResolvedOutputStagedEventSchema = Data.Object({
+  subject: VerdictSubjectSchema,
+  source_kind: Data.Integer(),
+  input_index: Data.Integer(),
+  step_index: Data.Integer(),
+});
+export const ResolvedOutputStep01PreStateStateSchema = Data.Enum([
+  Data.Object({ PendingInput: ResolvedOutputPendingInputSchema }),
+  Data.Object({ StagedEvent: ResolvedOutputStagedEventSchema }),
+]);
 export const ResolvedOutputBoundInputSchema = Data.Object({
   subject: VerdictSubjectSchema,
   source_kind: Data.Integer(),
@@ -77,6 +89,9 @@ export const ResolvedOutputStep01RedeemerSchema = faultProofStepRedeemerSchema(
 );
 export const ResolvedOutputStep01PreStateDatumSchema =
   faultProofStepDatumSchema(ResolvedOutputPendingInputSchema);
+/** Accepts both `PendingInput` (`Constr 0`) and `StagedEvent` (`Constr 1`) at `step_01_pre_state`. */
+export const ResolvedOutputStep01PreStateEitherDatumSchema =
+  faultProofStepDatumSchema(ResolvedOutputStep01PreStateStateSchema);
 /** `header` is the challenged header; the memberships open the subject's own
  * event and its transition step under that header's roots. */
 export const ResolvedOutputStep01PreStateArgsSchema = Data.Object({
@@ -88,6 +103,33 @@ export const ResolvedOutputStep01PreStateArgsSchema = Data.Object({
 });
 export const ResolvedOutputStep01PreStateRedeemerSchema =
   faultProofStepRedeemerSchema(ResolvedOutputStep01PreStateArgsSchema);
+/**
+ * Full three-arm `step_01_pre_state` redeemer matching Plutarch
+ * `ResolvedOutputNonCanonical.resolvedOutputNonCanonicalStep01PreState`:
+ * Arm 0 `BindInline`, Arm 1 `StageEvent` (self-loop to `StagedEvent`),
+ * Arm 2 `FinishStep` (carried transition step to `step_02`).
+ */
+export const ResolvedOutputStep01PreStateStagedArgsSchema = Data.Enum([
+  Data.Object({ BindInline: ResolvedOutputStep01PreStateArgsSchema }),
+  Data.Object({
+    StageEvent: Data.Object({
+      input_index: Data.Integer(),
+      output_index: Data.Integer(),
+      header: HeaderSchema,
+      event_membership: EventToStepCarriedMembershipSchema,
+    }),
+  }),
+  Data.Object({
+    FinishStep: Data.Object({
+      input_index: Data.Integer(),
+      output_index: Data.Integer(),
+      header: HeaderSchema,
+      step_membership: TransitionCarriedMembershipSchema,
+    }),
+  }),
+]);
+export const ResolvedOutputStep01PreStateStagedRedeemerSchema =
+  faultProofStepRedeemerSchema(ResolvedOutputStep01PreStateStagedArgsSchema);
 export const ResolvedOutputStep02DatumSchema = faultProofStepDatumSchema(
   ResolvedOutputBoundInputSchema,
 );

@@ -1,8 +1,8 @@
 {
   # One of the two ways to get everything Midgard needs; the other is the
   # Dockerfiles and compose files. Both take their versions from
-  # toolchain.json, pnpm from package.json's packageManager and aiken from
-  # flake.lock. This flake builds natively and makes no images.
+  # toolchain.json and pnpm from package.json's packageManager. This flake
+  # builds natively and makes no images.
   description = "Midgard's toolchain, runtime services and native builds, with Nix";
   nixConfig = {
     bash-prompt = "\\[\\e[0;92m\\][\\[\\e[0;92m\\]nix develop:\\[\\e[0;92m\\]\\w\\[\\e[0;92m\\]]\\[\\e[0;92m\\]$ \\[\\e[0m\\]";
@@ -16,12 +16,9 @@
     # Pin nixpkgs 26.05 for Go 1.26.10; nixpkgs 26.11 dropped Intel Mac support.
     goToolchain.url = "github:NixOS/nixpkgs/d2459b10f99a84d4807eb2be29a0bb2ff2330323";
     flake-utils.url = "github:numtide/flake-utils";
-    # The one Aiken compiler this repository compiles, formats and tests with.
-    # flake.lock pins its exact commit; everything else reads the pin from there.
-    aiken.url = "github:colll78/aiken/midgard-c08fcece";
-    aiken.inputs.flake-utils.follows = "flake-utils";
+    rust-overlay.url = "github:oxalica/rust-overlay";
   };
-  outputs = { self, nixpkgs, nodeToolchain, goToolchain, flake-utils, aiken }:
+  outputs = { self, nixpkgs, nodeToolchain, goToolchain, flake-utils, rust-overlay }:
     flake-utils.lib.eachDefaultSystem (system:
       let
         versions = builtins.fromJSON (builtins.readFile ./toolchain.json);
@@ -29,11 +26,10 @@
         # of what it was taken from. scripts/release/nix-hashes.mjs checks the
         # records and takes a stale hash again.
         fixedOutputHashes = builtins.fromJSON (builtins.readFile ./nix/fixed-output-hashes.json);
-        # Rust comes from the rust-overlay aiken's lock already pins, so the
-        # exact toolchain.json release needs no input of its own.
+        # Rust comes from rust-overlay so the exact toolchain.json release is pinned.
         pkgs = import nodeToolchain {
           inherit system;
-          overlays = [ (import aiken.inputs.rust-overlay) ];
+          overlays = [ (import rust-overlay) ];
         };
         inherit (pkgs) lib;
         goToolchainPkgs = import goToolchain { inherit system; };
@@ -51,7 +47,6 @@
           (lib.versions.major pkgs.postgresql_15.version == versions.postgres)
           "postgresql is ${pkgs.postgresql_15.version}; toolchain.json pins ${versions.postgres}";
           pkgs.postgresql_15;
-        aikenPackage = aiken.packages.${system}.aiken;
 
         # The exact pnpm package.json's packageManager names (corepack's
         # `pnpm@<version>+sha512.<hex>` is the npm tarball's digest).
@@ -103,7 +98,6 @@
       in
       {
         packages = runtimeServices // workspace // {
-          aiken = aikenPackage;
           inherit postgresql;
           midgard-l1-node-transport = l1NodeTransport;
           architecture-g-owner = architectureGOwner;
@@ -116,7 +110,6 @@
             pnpm
             rust
             go
-            aikenPackage
             postgresql
           ] ++ builtins.attrValues runtimeServices;
           shellHook = ''
@@ -124,7 +117,6 @@
             echo "pnpm `${pnpm}/bin/pnpm --version`"
             ${rust}/bin/cargo --version
             ${go}/bin/go version
-            ${aikenPackage}/bin/aiken --version
           '';
         };
       }

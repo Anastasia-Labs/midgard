@@ -1,4 +1,4 @@
-/** Operator amounts compiled into Aiken; validateProfile checks their integer shapes first. */
+/** Operator amounts compiled into Plutarch; validateProfile checks their integer shapes first. */
 export const validateOperatorEconomics = (economics) => {
   if (
     BigInt(economics.requiredBondLovelace) !==

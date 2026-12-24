@@ -1,4 +1,5 @@
 import { computeHash32, decodeMidgardFieldPreimage } from "@al-ft/midgard-core";
+import { PROOF_THREAD_DIRECTION_WRONGFUL_REJECTION } from "@al-ft/midgard-sdk/fraud-proof";
 
 import {
   advanceFieldGrammarCheckpoint,
@@ -66,11 +67,13 @@ export const planObserverOrderInvalidStagedWalk = ({
   fieldPreimageCbor,
   observerIndex,
   itemBudget = OBSERVER_ORDER_INVALID_ITEM_BUDGET,
+  direction,
 }: {
   readonly transactionId: string;
   readonly fieldPreimageCbor: string;
   readonly observerIndex: bigint;
   readonly itemBudget?: number;
+  readonly direction?: bigint;
 }): ObserverOrderInvalidStagedPlan => {
   if (!Number.isSafeInteger(itemBudget) || itemBudget <= 0 || itemBudget > 24)
     throw new Error("observerOrderInvalid item budget must be in 1..24");
@@ -99,34 +102,47 @@ export const planObserverOrderInvalidStagedWalk = ({
       items,
     }),
   );
-  // The walk stops at the cited ordinal, or at the engine's own end when the
-  // field is shorter: the validator then exhausts the scan as ordered. An
-  // empty field, or a negative ordinal, still needs one scan transaction to
-  // reach that decision.
-  const target =
-    observerIndex + 1n < BigInt(items.length)
-      ? Number(observerIndex + 1n)
-      : items.length;
+  const isDirB = direction === PROOF_THREAD_DIRECTION_WRONGFUL_REJECTION;
+  // In Dir B, an out-of-range coordinate (`obsIdx < 0 || count <= obsIdx`)
+  // exits step_03 in O(1) on the very first transaction; an earlier violation
+  // at `k < obsIdx` exits cleanly on the batch hitting `k`.
   const walk: ObserverOrderWalkCheckpoint[] = [];
-  let walkCursor = initialWalk;
-  while (walkCursor.nextItemIndex < target) {
-    const remaining = target - walkCursor.nextItemIndex;
-    walkCursor = walk3(
-      advanceFieldSemanticCheckpoint({
-        checkpoint: walk6(walkCursor),
-        txId: transactionId,
-        items,
-        budget: Math.min(itemBudget, remaining),
-      }),
-    );
-    walk.push(walkCursor);
+  if (isDirB && (observerIndex < 0n || observerIndex >= BigInt(items.length))) {
+    walk.push(initialWalk);
+  } else {
+    let target =
+      observerIndex + 1n < BigInt(items.length)
+        ? Number(observerIndex + 1n)
+        : items.length;
+    if (isDirB && observerIndex > 0n && observerIndex < BigInt(items.length)) {
+      const cited = Number(observerIndex);
+      for (let index = 1; index < cited; index += 1) {
+        if (Buffer.compare(items[index - 1]!, items[index]!) >= 0) {
+          target = index + 1;
+          break;
+        }
+      }
+    }
+    let walkCursor = initialWalk;
+    while (walkCursor.nextItemIndex < target) {
+      const remaining = target - walkCursor.nextItemIndex;
+      walkCursor = walk3(
+        advanceFieldSemanticCheckpoint({
+          checkpoint: walk6(walkCursor),
+          txId: transactionId,
+          items,
+          budget: Math.min(itemBudget, remaining),
+        }),
+      );
+      walk.push(walkCursor);
+    }
+    if (walk.length === 0) walk.push(initialWalk);
   }
-  if (walk.length === 0) walk.push(initialWalk);
   return Object.freeze({
     items: Object.freeze(items),
     initialWalk,
     walk: Object.freeze(walk),
-    ...scanObserverOrderInvalid(items, observerIndex),
+    ...scanObserverOrderInvalid(items, observerIndex, { direction }),
   });
 };
 

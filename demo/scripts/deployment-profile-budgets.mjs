@@ -145,7 +145,7 @@ export const daBondWithdrawDelayFloorMs = (timing) =>
   timing.da_slash_grace_ms;
 
 // The Plutus execution dispute (validationTraceDispute, 00000006), as
-// onchain/aiken/lib/midgard/validation-dispute-v1.ak derives it. A thread
+// Midgard.Lib.FraudProofs.ValidationDisputeV1 derives it. A thread
 // charges at most 2 * max_bisection_rounds + 3 moves (max_thread_charged_moves,
 // :22). D_case = 2 C + 2 * moves * L_d + R bounds every thread from its case's
 // started_at to its last move (max_dispute_duration_milliseconds, :27-28). A

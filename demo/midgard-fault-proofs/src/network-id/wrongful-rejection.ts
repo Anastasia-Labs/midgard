@@ -5,13 +5,11 @@ import {
 import { deriveMidgardForcedTxFaultEvidenceMaterial } from "@al-ft/midgard-core/codec/forced";
 import {
   forcedVerdictSubject,
-  isAnyNetworkIdMismatch,
   type NetworkIdFault,
   type VerdictSubject,
 } from "@al-ft/midgard-sdk/fraud-proof";
 
 import type { CanonicalBlockEvidence } from "../evidence/canonical-block-evidence.js";
-import { deriveTransactionOutputScan } from "../transaction-output-non-canonical/transaction-output-non-canonical.js";
 import { buildForcedTransactionLeafMembershipProof } from "../transition-trace/witnesses.build-source-membership-proof.js";
 import { verdictDetectionSubject } from "../workflow/detection-subject.js";
 
@@ -117,15 +115,21 @@ const evidenceFor = ({
 
 export const networkIdWrongfulRejectionCloses = (
   evidence: NetworkIdWrongfulRejectionEvidence,
-): boolean =>
-  evidence.outputNetworkIds.every(
-    (network): network is bigint => network !== null,
-  ) &&
-  !isAnyNetworkIdMismatch({
-    committedNetworkId: evidence.committedNetworkId,
-    outputNetworkIds: evidence.outputNetworkIds,
-    expectedNetworkId: evidence.expectedNetworkId,
-  });
+): boolean => {
+  if (
+    evidence.committedNetworkId !== 255n &&
+    evidence.committedNetworkId !== evidence.expectedNetworkId
+  ) {
+    return false;
+  }
+  for (const network of evidence.outputNetworkIds) {
+    // Matches `NetworkId.hs` `forced_scan`: hitting a non-canonical output
+    // before any foreign network exits cleanly to `step_02` (status = 1).
+    if (network === null) return true;
+    if (network !== evidence.expectedNetworkId) return false;
+  }
+  return true;
+};
 
 export const detectNetworkIdWrongfulRejections = ({
   block,
@@ -197,14 +201,26 @@ export const createNetworkIdWrongfulRejectionPlanner =
     });
   };
 
-/** An unreadable output remains the output-shape family's claim. */
+/** O(1) prefix twin of Plutarch `pdecodeMidgardTxOutputNetworkIdCbor`. */
 export const networkIdOfOutput = (item: Buffer): bigint | null => {
-  const scan = deriveTransactionOutputScan(item);
-  return scan.canonical
-    ? BigInt(
-        decodeMidgardAddressBytes(
-          scan.controls[scan.controls.length - 1]!.address,
-        ).networkId,
-      )
-    : null;
+  if (
+    item.length < 5 ||
+    item[0]! < 0xa2 ||
+    item[0]! > 0xa4 ||
+    item[1] !== 0x00 ||
+    item[2] !== 0x58
+  ) {
+    return null;
+  }
+  const addrLen = item[3]!;
+  if (4 + addrLen > item.length) {
+    return null;
+  }
+  try {
+    return BigInt(
+      decodeMidgardAddressBytes(item.subarray(4, 4 + addrLen)).networkId,
+    );
+  } catch {
+    return null;
+  }
 };

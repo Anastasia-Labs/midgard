@@ -1,7 +1,7 @@
 import type { LocallyEvaluatedTransaction } from "../workflow/transaction-boundary.js";
 import { missingSignatureStepLabel } from "./submit-common.js";
 
-export const STEP_LABEL = missingSignatureStepLabel(3);
+export const STEP_LABEL = missingSignatureStepLabel(2);
 
 type MissingSignatureStep04CommonBuild = {
   readonly transaction: LocallyEvaluatedTransaction;

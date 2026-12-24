@@ -6,10 +6,6 @@
  *
  * The emulator itself checks neither bound: transaction size is only refused
  * by the Lucid builder, and execution units not at all.
- *
- * The traced-refusal run is exempt: its validators carry verbose traces, so
- * its transactions are larger and costlier by design, and the plain run is
- * the one that proves every transaction fits.
  */
 import { layerMethod } from "@al-ft/midgard-test-support/method-layer";
 import { CML, Emulator } from "@lucid-evolution/lucid";
@@ -18,7 +14,6 @@ import {
   assertFitsVanRossem,
   type VanRossemCost,
 } from "../../../src/proof-fit/van-rossem.js";
-import { TRACED_REFUSALS } from "./traced-refusals.js";
 
 const signedCost = (
   transactionCbor: string,
@@ -57,15 +52,13 @@ const signedCost = (
   }
 };
 
-if (!TRACED_REFUSALS) {
-  layerMethod(
-    Emulator.prototype,
-    "submitTx",
-    (next) =>
-      async function (this: Emulator, transactionCbor: string) {
-        const { txHash, ...cost } = signedCost(transactionCbor);
-        assertFitsVanRossem(cost, `emulator submission ${txHash}`);
-        return next.call(this, transactionCbor);
-      },
-  );
-}
+layerMethod(
+  Emulator.prototype,
+  "submitTx",
+  (next) =>
+    async function (this: Emulator, transactionCbor: string) {
+      const { txHash, ...cost } = signedCost(transactionCbor);
+      assertFitsVanRossem(cost, `emulator submission ${txHash}`);
+      return next.call(this, transactionCbor);
+    },
+);

@@ -205,15 +205,15 @@ export const assertLucidL1SlotConfigMatchesDeployment = (
 const moduleDir = path.dirname(fileURLToPath(import.meta.url));
 
 const DEFAULT_REAL_BLUEPRINT_CANDIDATES = [
-  path.resolve(moduleDir, "../../../../onchain/aiken/plutus.json"),
-  path.resolve(moduleDir, "../../../onchain/aiken/plutus.json"),
-  path.resolve(process.cwd(), "../../onchain/aiken/plutus.json"),
-  path.resolve(process.cwd(), "onchain/aiken/plutus.json"),
+  path.resolve(moduleDir, "../../../../onchain/plutarch/plutus.json"),
+  path.resolve(moduleDir, "../../../onchain/plutarch/plutus.json"),
+  path.resolve(process.cwd(), "../../onchain/plutarch/plutus.json"),
+  path.resolve(process.cwd(), "onchain/plutarch/plutus.json"),
 ] as const;
 
 /**
  * Cached real blueprint loaded from either `MIDGARD_REAL_BLUEPRINT_PATH` or
- * the canonical onchain Aiken build output.
+ * the canonical onchain Plutarch build output.
  */
 export let cachedRealBlueprint:
   | {

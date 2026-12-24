@@ -9,6 +9,8 @@ export {
   type MintDeclaredAssetLimitFoldResult,
   type MintDeclaredAssetLimitFoldStateData,
   MintDeclaredAssetLimitFoldStateSchema,
+  type MintDeclaredAssetLimitTargetExtentData,
+  MintDeclaredAssetLimitTargetExtentSchema,
   MintDeclaredAssetLimitVerdictSubjectSchema,
   prepareMintDeclaredAssetLimitEvidence,
 } from "./family.advance-mint-declared-fold.js";

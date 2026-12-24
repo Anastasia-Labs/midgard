@@ -3,8 +3,9 @@
  * releases it to the thread-expiry withdrawal, the case policy burns its
  * token, and its value goes to its defender's key address tagged with the
  * thread's out-ref. No case input takes part. Every script runs from its
- * published reference. Expiry is built from the game, timeout and boundary
- * holders. */
+ * published reference. Expiry is supported from every post-Defend holder:
+ * `game`, `timeout`, `boundary`, `award`, and any one-step `resolution` /
+ * staging / context / CEK holder. */
 import { MIDGARD_VALIDATION_DISPUTE_MAX_DURATION_MS } from "@al-ft/midgard-core";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKDa from "@al-ft/midgard-sdk/da";
@@ -20,18 +21,22 @@ import {
   type UTxO,
 } from "@lucid-evolution/lucid";
 
-/** The validators a thread can expire from. */
-export type ValidationTraceExpiryHolder = "game" | "timeout" | "boundary";
+/** The validators a thread can expire from. `"resolution"` covers all 209
+ * one-step prepare/semantic/staging/context/CEK spend holders whose `rTag == 0`
+ * arm releases directly to `expiry_header.thread_expiry_v1`. */
+export type ValidationTraceExpiryHolder =
+  | "game"
+  | "timeout"
+  | "boundary"
+  | "award"
+  | "resolution";
 
 /**
  * The spend redeemer with which `holder` releases `thread`, the input at
- * `inputIndex`, in the expiry whose context is `ctx`. Each holder's spend is
- * `holder_releases_to_expiry(..) or ..`, and that clause reads only the
- * transaction's withdrawals and the holder's own input
- * (validation-thread-expiry-v1 `holder_releases_to_expiry`; game-v1,
- * timeout-v1 and boundary-v1 `spend`), so the redeemer only has to
- * decode as the holder's own redeemer type. Its mint redeemer index names
- * the expiry's one mint, the thread token's burn.
+ * `inputIndex`, in the expiry whose context is `ctx`. Direct-expiry holders
+ * (`game`, `timeout`, `boundary`, `award`) check `pholderReleasesToExpiry`
+ * before inspecting their redeemer; all 209 `"resolution"` holders dispatch
+ * `rTag == 0` (`Constr 0 []`) to `pholderReleasesToExpiryUnpacked`.
  */
 const releaseRedeemer = (
   holder: ValidationTraceExpiryHolder,
@@ -39,6 +44,9 @@ const releaseRedeemer = (
   thread: UTxO,
   threadPolicyId: string,
 ): string => {
+  if (holder === "resolution") return Data.to(new Constr(0, []));
+  if (holder === "award")
+    return Data.to("SpendReceipt", SDKDa.ValidationAwardSpendRedeemer);
   const inputIndex = SDK.requireInputIndex(ctx, thread, "thread");
   const cancel = {
     Cancel: {
@@ -65,33 +73,31 @@ const releaseRedeemer = (
 };
 
 /**
- * The header of a thread holder datum `StepDatum { fraud_prover, data:
- * Some(state) }`: the first field of `state`, the game, timeout or boundary
- * holder's (validation-thread-expiry-v1 `thread_header_of`).
+ * The `ThreadExpiryHeaderV1` (field 2) of a 3-field post-Defend validation-trace
+ * thread datum `StepDatum { fraud_prover, data, expiry_header }`
+ * (`Expiry.hs` `pthreadHeaderOf`). Works for every holder and for both
+ * `Some(state)` and `None`.
  */
 export const validationTraceThreadHeader = (
   datum: string,
-): SDKDa.ThreadHeader => {
+): SDKDa.ThreadExpiryHeader => {
   const step = Data.from(datum);
-  if (!(step instanceof Constr) || step.fields.length !== 2)
+  if (!(step instanceof Constr) || step.fields.length !== 3)
     throw new Error("validation-trace expiry: not a thread holder datum");
-  const data = step.fields[1];
-  if (!(data instanceof Constr) || data.index !== 0)
-    throw new Error("validation-trace expiry: the thread holds no state");
-  const state = data.fields[0];
-  if (!(state instanceof Constr) || state.fields[0] === undefined)
-    throw new Error("validation-trace expiry: the state has no header");
+  const header = step.fields[2];
+  if (header === undefined)
+    throw new Error("validation-trace expiry: the datum has no expiry header");
   try {
-    return Data.castFrom(state.fields[0], SDKDa.ThreadHeader);
+    return Data.castFrom(header, SDKDa.ThreadExpiryHeader);
   } catch {
-    throw new Error("validation-trace expiry: the state has no header");
+    throw new Error("validation-trace expiry: the datum has no expiry header");
   }
 };
 
 /** The first instant a thread with `header` may expire at: a lower bound
  * past `started_at + D_case`. */
 export const validationTraceThreadExpiresAfterMs = (
-  header: SDKDa.ThreadHeader,
+  header: Pick<SDKDa.ThreadHeader, "started_at">,
 ): number =>
   Number(header.started_at) + MIDGARD_VALIDATION_DISPUTE_MAX_DURATION_MS;
 

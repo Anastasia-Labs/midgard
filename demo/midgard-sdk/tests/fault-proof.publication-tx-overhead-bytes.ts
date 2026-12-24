@@ -26,7 +26,7 @@ const repoRoot = resolve(moduleDir, "../../..");
 const currentTreeBlueprintPath = process.env.MIDGARD_REAL_BLUEPRINT_PATH;
 
 export const blueprintPath =
-  currentTreeBlueprintPath ?? resolve(repoRoot, "onchain/aiken/plutus.json");
+  currentTreeBlueprintPath ?? resolve(repoRoot, "onchain/plutarch/plutus.json");
 
 export const h32 = "00".repeat(32);
 

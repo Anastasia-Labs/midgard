@@ -6,7 +6,7 @@ import {
 import { Constr, type Data, type Network } from "@lucid-evolution/lucid";
 
 import {
-  applyThreadHolderParams,
+  applyBlueprintParams,
   type FaultProofBlueprint,
   makeSpendingValidator,
 } from "./blueprint.js";
@@ -106,17 +106,11 @@ export const buildCekContextTail = (
   ctPolicy: string,
   fieldPreimagePolicy: string,
   l1SlotConfig: L1SlotConfig,
-  threadExpiryHash: string,
 ) => {
   const build = (key: keyof typeof CEK_CONTEXT_STAGE_TITLES, params: Data[]) =>
     makeSpendingValidator(
       network,
-      applyThreadHolderParams(
-        blueprint,
-        CEK_CONTEXT_STAGE_TITLES[key],
-        params,
-        threadExpiryHash,
-      ),
+      applyBlueprintParams(blueprint, CEK_CONTEXT_STAGE_TITLES[key], params),
     );
   const settle = build("settle", [awardHash, ctPolicy]);
   const terminal = (key: keyof typeof CEK_CONTEXT_STAGE_TITLES) =>
@@ -244,16 +238,13 @@ export const completeCekContextStages = (
   tail: CekContextTail,
   itemEntryHash: string,
   ctPolicy: string,
-  threadExpiryHash: string,
 ) => {
   const itemBind = makeSpendingValidator(
     network,
-    applyThreadHolderParams(
-      blueprint,
-      CEK_CONTEXT_STAGE_TITLES.itemBind,
-      [itemEntryHash, ctPolicy],
-      threadExpiryHash,
-    ),
+    applyBlueprintParams(blueprint, CEK_CONTEXT_STAGE_TITLES.itemBind, [
+      itemEntryHash,
+      ctPolicy,
+    ]),
   );
   const entries = [
     tail.redeemerBegin,
@@ -273,12 +264,10 @@ export const completeCekContextStages = (
   ];
   const control = makeSpendingValidator(
     network,
-    applyThreadHolderParams(
-      blueprint,
-      CEK_CONTEXT_STAGE_TITLES.control,
-      [entries.map((stage) => stage.spendingScriptHash), ctPolicy],
-      threadExpiryHash,
-    ),
+    applyBlueprintParams(blueprint, CEK_CONTEXT_STAGE_TITLES.control, [
+      entries.map((stage) => stage.spendingScriptHash),
+      ctPolicy,
+    ]),
   );
   return { ...tail, itemBind, control };
 };

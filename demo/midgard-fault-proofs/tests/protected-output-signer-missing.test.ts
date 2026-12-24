@@ -18,6 +18,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 
 import {
   classifyProtectedOutputSignerMissingFinding,
+  decodeMidgardTxOutputAddressPrefix,
   detectProtectedOutputSignerMissingCompleteReplay,
   prepareProtectedOutputSignerMissingEvidence,
 } from "../src/protected-output-signer-missing/protected-output-signer-missing.js";
@@ -329,5 +330,34 @@ describe("protectedOutputSignerMissing V1 binding", () => {
     expect(scan.route).toBe("witness_scan");
     expect(scan.signerRequired).toBe(true);
     expect(scan.signerPresent).toBe(false);
+  });
+
+  it("decodes the output address prefix in O(1) even when the value/datum tail is non-canonical", () => {
+    // a2 00 58 1d <29B protected pubkey addr> 01 <malformed/non-canonical tail>
+    const nonCanonicalTailOutput = Buffer.concat([
+      Buffer.from("a200581d68", "hex"),
+      Buffer.from(paymentCredential, "hex"),
+      Buffer.from("01821a00000001a0", "hex"),
+    ]);
+    const addr = decodeMidgardTxOutputAddressPrefix(nonCanonicalTailOutput);
+    expect(addr.protected).toBe(true);
+    expect(addr.paymentCredential.kind).toBe("PubKey");
+    expect(addr.paymentCredential.hash.toString("hex")).toBe(paymentCredential);
+
+    const tx = makeNativeTx({
+      spendInputCbors: [],
+      fee: 7n,
+      outputCbor: nonCanonicalTailOutput,
+      addrTxWitsPreimageCbor: encodeCbor([]),
+    });
+    const id = computeMidgardNativeTxId(tx).toString("hex");
+    const evidence = prepareProtectedOutputSignerMissingEvidence({
+      subject: acceptedVerdictSubject(id),
+      outputIndex: 0n,
+      canonicalTransactionCbor: encodeMidgardNativeTxCanonical(tx),
+    });
+    expect(evidence.route).toBe("witness_scan");
+    expect(evidence.paymentCredentialHex).toBe(paymentCredential);
+    expect(evidence.signerPresent).toBe(false);
   });
 });

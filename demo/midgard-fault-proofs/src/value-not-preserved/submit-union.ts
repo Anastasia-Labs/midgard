@@ -41,6 +41,7 @@ import {
   ConservationSource,
   ConservationTerminalArgs,
   ConservationTerminalRedeemer,
+  isForcedConservationClaim,
 } from "./union-schemas.js";
 
 export const ConservationRawDatumSchema = faultProofStepDatumSchema(Data.Any());
@@ -277,7 +278,7 @@ export const buildConservationAcceptedSource = async (
   },
 ) => {
   if (
-    params.source.claim === "ForcedConservation" ||
+    isForcedConservationClaim(params.source.claim) ||
     params.txInclusion.nativeTx.validity_code !== 0n ||
     params.source.transaction_id !== params.txInclusion.nativeTxId
   )

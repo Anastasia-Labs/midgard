@@ -31,6 +31,7 @@ import {
   type MidgardBoundedItemChunkProof,
   type MidgardNativeScriptScanFrame,
 } from "@al-ft/midgard-core";
+import { decodeMidgardForcedTxCompact } from "@al-ft/midgard-core/codec/forced";
 import type * as SDK from "@al-ft/midgard-sdk/core";
 import { Proof } from "@al-ft/midgard-sdk/core";
 import type * as SDKDa from "@al-ft/midgard-sdk/da";
@@ -41,6 +42,7 @@ import {
   NATIVE_SCRIPT_DECODING_REFUSAL_CLASS_DEPTH_LIMIT,
   NATIVE_SCRIPT_DECODING_REFUSAL_CLASS_MALFORMED,
   NATIVE_SCRIPT_DECODING_REFUSAL_CLASS_NODE_LIMIT,
+  rejectionReasonPhase,
 } from "@al-ft/midgard-sdk/fraud-proof";
 import { Data } from "@lucid-evolution/lucid";
 
@@ -341,16 +343,12 @@ export type NativeScriptDecodingScanAccusation = {
 };
 
 /**
- * Twin of `engine.scan_accusation_of_v1` (2026-08-24 ruling): the three
- * decoding rejection arms map onto refusal classes 0/1/2 with the accused
- * pair copied verbatim; any other rejection is a foreign arm this family
- * cannot dispute in direction B. Deliberately no domain filtering — an
- * out-of-domain pair is OpenSubject's direction-B close, not a refusal
- * here.
+ * Returns the decoding accusation for one of the family's three decoding
+ * rejection arms, or `null` for any other rejection reason.
  */
-export const nativeScriptDecodingScanAccusationOf = (
+export const nativeScriptDecodingScanAccusationOrNull = (
   reason: SDK.RejectionReason,
-): NativeScriptDecodingScanAccusation => {
+): NativeScriptDecodingScanAccusation | null => {
   if (
     typeof reason === "object" &&
     "ResolvedReferenceScriptMalformed" in reason
@@ -384,6 +382,43 @@ export const nativeScriptDecodingScanAccusationOf = (
       outpointCursor: arm.input_index,
     };
   }
+  return null;
+};
+
+/** Twin of `FirstFault.pnetworkOrderContext` over a forced leaf's compact CBOR. */
+export const nativeScriptDecodingBodyNetworkMismatch = (
+  compactCbor: Uint8Array,
+  header: SDK.Header,
+): boolean => {
+  const { networkId } =
+    decodeMidgardForcedTxCompact(compactCbor).transactionBody;
+  return networkId !== 255n && networkId !== header.expectedNetworkId;
+};
+
+/**
+ * Twin of `not (pleafAdmitsPhase subject mismatch 7)` for Phase-7 compound
+ * faults: true when a forced rejection's recorded reason belongs to Phase 8..12.
+ */
+export const nativeScriptDecodingCompoundFaultAdmitted = (
+  reason: SDK.RejectionReason,
+  bodyNetworkMismatch: boolean,
+): boolean =>
+  nativeScriptDecodingScanAccusationOrNull(reason) === null &&
+  rejectionReasonPhase(reason, {
+    body_network_mismatch: bodyNetworkMismatch,
+  }) > 7;
+
+/**
+ * Twin of `engine.scan_accusation_of_v1` (2026-08-24 ruling): the three
+ * decoding rejection arms map onto refusal classes 0/1/2 with the accused
+ * pair copied verbatim; any other rejection is a foreign arm this family
+ * cannot dispute directly in direction B.
+ */
+export const nativeScriptDecodingScanAccusationOf = (
+  reason: SDK.RejectionReason,
+): NativeScriptDecodingScanAccusation => {
+  const accusation = nativeScriptDecodingScanAccusationOrNull(reason);
+  if (accusation !== null) return accusation;
   throw evidenceError(
     "the disputed rejection is not one of the family's three decoding arms, so a direction-B thread cannot dispute it.",
   );

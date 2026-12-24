@@ -32,9 +32,11 @@ import {
 } from "./support/native-script-decoding-emulator.setup-decoding-scenario.js";
 import { nativeDecodingFixture } from "./support/native-script-decoding-retained.js";
 
+// Exact maximum canonical ledger output (16,384 B = 38 B output envelope +
+// 16,346 B versioned native script across 4 BoundedItem chunks).
 const maximumItem = encodeCbor([
   0n,
-  Buffer.concat([Buffer.from("8109", "hex"), Buffer.alloc(16_377)]),
+  Buffer.concat([Buffer.from("8109", "hex"), Buffer.alloc(16_339)]),
 ]);
 
 describe("nativeScriptDecoding installed cursor actuator", () => {

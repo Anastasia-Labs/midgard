@@ -52,7 +52,7 @@ export const createMissingSignatureFieldPrerequisite = ({
    * carriage either needs is published before the step.
    */
   const acceptedRequirement = (
-    stage: "step_02" | "step_04",
+    stage: "step_02" | "step_03",
     admitted: AdmittedMissingSignatureArtifact,
   ) => {
     const anchorTxId = admitted.txInclusion.nativeTxId;
@@ -99,18 +99,18 @@ export const createMissingSignatureFieldPrerequisite = ({
         "missing-signature prerequisite action",
       );
       if (artifact.schemaVersion !== MISSING_SIGNATURE_FORCED_ARTIFACT) {
-        if (input.stage !== "step_02" && input.stage !== "step_04") return null;
+        if (input.stage !== "step_02" && input.stage !== "step_03") return null;
         return acceptedRequirement(
           input.stage,
           await admitMissingSignatureArtifact(artifact),
         );
       }
-      if (input.stage !== "step_06" && input.stage !== "step_07") return null;
+      if (input.stage !== "step_05" && input.stage !== "step_06") return null;
       const prepared = await admitMissingSignatureForcedArtifact(artifact);
-      if (input.stage === "step_07" && prepared.witnessIndex === -1n)
+      if (input.stage === "step_06" && prepared.witnessIndex === -1n)
         return null;
       const planned =
-        input.stage === "step_06"
+        input.stage === "step_05"
           ? planMissingSignatureRequiredSignersOpening({
               anchorSourceKind: 1n,
               anchorTxId: prepared.transactionId,

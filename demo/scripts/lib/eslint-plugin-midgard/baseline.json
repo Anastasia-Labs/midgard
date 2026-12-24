@@ -442,13 +442,6 @@
       "reason": "At its module-size cap: one import per SDK layer would push it past the cap, so it keeps the SDK root entry until the file is split.",
       "sites": ["import * as SDK from \"@al-ft/midgard-sdk\";"]
     },
-    "mg-sequencer/scripts/generate-transaction-root-v1-fixture.mjs": {
-      "reason": "A JavaScript script outside the consumer package's TypeScript program; it keeps the root until it is narrowed by hand.",
-      "sites": [
-        "import \"@al-ft/midgard-sdk\";",
-        "import * as SDK from \"@al-ft/midgard-sdk\";"
-      ]
-    },
     "mg-sequencer/src/mpf/event-window.classify-forced-transactions.ts": {
       "reason": "Kept on the root because mg-sequencer/tests/commit-stage-eviction.test.ts, mg-sequencer/tests/foreign-block-import.local-fault-sites.test.ts, mg-sequencer/tests/foreign-block-import.phase-a-throw.test.ts stub runPhaseAValidation, runPhaseBValidationWithPatch on the root entry, and the stub reaches this module only through the root import. Narrowing waits on retargeting the stub.",
       "sites": ["} from \"@al-ft/midgard-validation\";"]
@@ -527,16 +520,6 @@
     "mg-sequencer/tests/withdrawal-classification-semantics.test.ts": {
       "reason": "At its module-size cap: one import per SDK layer would push it past the cap, so it keeps the SDK root entry until the file is split.",
       "sites": ["import * as SDK from \"@al-ft/midgard-sdk\";"]
-    },
-    "midgard-validation/scripts/generate-cek-core-routing-v1-goldens.mjs": {
-      "reason": "A JavaScript script outside the consumer package's TypeScript program; it keeps the root until it is narrowed by hand.",
-      "sites": [
-        "import { cekCoreFailureRoute, cekCoreGroup } from \"@al-ft/midgard-sdk\";"
-      ]
-    },
-    "midgard-validation/scripts/generate-validation-one-step-aiken-fixture.mjs": {
-      "reason": "A JavaScript script outside the consumer package's TypeScript program; it keeps the root until it is narrowed by hand.",
-      "sites": ["} from \"@al-ft/midgard-sdk\";"]
     },
     "mg-challenger/src/fault-proofs/fault-proof-application.create-application.ts": {
       "reason": "Kept on the root because mg-challenger/tests/fault-proofs/fault-proof-application-decision-time.test.ts stubs bindFraudProofTerminalDeployment, bindFraudProofWorkflowDeployment, createHeaderClassifier, createTransitionTraceEventAuthority, headerDecisionReplayContext on the root entry, and the stub reaches this module only through the root import. Narrowing waits on retargeting the stub. createTransitionTraceEventAuthority also has no subpath.",

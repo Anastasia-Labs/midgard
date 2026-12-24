@@ -51,7 +51,7 @@ const admitStage = ({
   if (stage.kind === "pending") return stage;
   canonicalOutRef(stage.stateQueueBlockOutRef, "state-queue block outRef");
   if (stage.kind === "step") {
-    if (stage.step < 1 || stage.step > 7) {
+    if (stage.step < 1 || stage.step > 6) {
       throw new Error(
         `missingSignature authenticated L1 reported step ${stage.step.toString()} outside its exact production chain`,
       );

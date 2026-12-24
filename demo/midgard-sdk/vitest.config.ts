@@ -8,7 +8,7 @@ import { defineConfig } from "vitest/config";
 
 export default defineConfig({
   test: {
-    // Refuses the run when onchain/aiken/plutus.json is stale.
+    // Refuses the run when onchain/plutarch/plutus.json is stale.
     globalSetup: [blueprintStampGlobalSetup],
     reporters: "verbose",
     include: ["./tests/**/*.test.{ts,tsx}"],

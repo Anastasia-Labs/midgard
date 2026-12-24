@@ -68,28 +68,23 @@ const RELEASE_MAX_EXECUTION_STEPS = 8_000_000_000n;
  * each step is parameterised by the next step's applied hash, so the four
  * applied hashes must differ and every parameter must be load-bearing.
  */
-const MISSING_SIGNATURE_STEP_COUNT = 4;
+const MISSING_SIGNATURE_STEP_COUNT = 3;
 
 /**
  * Transaction counts for the two prover journeys. These are the exact number
  * of L1 transactions the prover is allowed to submit end to end -- one per
- * proof step plus the carriage transactions the witness tier forces. They are
- * pinned exactly (not as an upper bound) because an extra submission is a
- * cost and liveness regression the reserve checks cannot see, and a missing
- * one means a step was skipped.
+ * proof step plus the carriage transactions the witness tier forces.
  *
- * First automatic tier-2 frontier: 4 proof steps + init + the tier-2 raw-utxo
- * carriage publications the frontier witness count forces = 9.
- * Maximum admissible field-7 vector: the same journey with certified carriage
- * for field 7, which adds five further publications = 14.
+ * First automatic tier-2 frontier: 3 proof steps + init + 4 bounded scans = 8.
+ * Maximum admissible field-7 vector: +5 certified scans = 13.
  */
-const TIER2_FRONTIER_JOURNEY_TX_COUNT = 9;
-const MAX_FIELD07_JOURNEY_TX_COUNT = 14;
+const TIER2_FRONTIER_JOURNEY_TX_COUNT = 8;
+const MAX_FIELD07_JOURNEY_TX_COUNT = 13;
 
 describe("missing-signature compiled envelope", () => {
   const blueprint = readBlueprint(realBlueprintPath);
 
-  it("applies four parameter-distinct steps that fit reference-script deployment", async () => {
+  it("applies three parameter-distinct steps that fit reference-script deployment", async () => {
     const {
       missingSignature: { steps: chain },
     } = await Effect.runPromise(
@@ -313,7 +308,7 @@ describe("missing-signature compiled envelope", () => {
       harness,
       decoyWitnessCount: MISSING_SIGNATURE_FIRST_RAW_WITNESS_COUNT,
     });
-    const [step01, step02, step03, step04] =
+    const [step01, step02, step04] =
       await publishMissingSignatureReferenceScripts({
         lucid: harness.funderLucid,
         contracts: harness.missingSignature,
@@ -325,7 +320,7 @@ describe("missing-signature compiled envelope", () => {
           missingSignatureProverDeps({
             harness,
             scenario,
-            referenceScriptUtxos: { step01, step02, step03, step04 },
+            referenceScriptUtxos: { step01, step02, step04 },
           }),
         ),
       ),
@@ -362,7 +357,7 @@ describe("missing-signature compiled envelope", () => {
       harness,
       decoyWitnessCount: MISSING_SIGNATURE_MAX_ADMISSIBLE_WITNESS_COUNT,
     });
-    const [step01, step02, step03, step04] =
+    const [step01, step02, step04] =
       await publishMissingSignatureReferenceScripts({
         lucid: harness.funderLucid,
         contracts: harness.missingSignature,
@@ -374,7 +369,7 @@ describe("missing-signature compiled envelope", () => {
     const deps = missingSignatureProverDeps({
       harness,
       scenario,
-      referenceScriptUtxos: { step01, step02, step03, step04 },
+      referenceScriptUtxos: { step01, step02, step04 },
     });
     const capture = await captureEmulatorSubmission(harness.emulator, () =>
       Effect.runPromise(

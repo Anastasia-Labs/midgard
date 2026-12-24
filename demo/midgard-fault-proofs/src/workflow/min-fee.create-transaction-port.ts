@@ -45,31 +45,34 @@ const resolveFieldCarriages = async (
   const publications: UTxO[] = [];
   const certificates: UTxO[] = [];
   for (const plan of admitted.fieldPlans) {
-    const resolvedPublications =
-      await resolveFaultProofFieldCarriagePublications({
-        materials,
+    if (plan.plan.tier === "RawUtxo") {
+      const resolvedPublications =
+        await resolveFaultProofFieldCarriagePublications({
+          materials,
+          lucid: config.lucid,
+          publisherAddress: config.signer.proofMaterialsAddress,
+          planned: plan,
+        });
+      if (resolvedPublications === undefined) {
+        throw new Error(
+          `min-fee field ${plan.fieldIndex.toString()} publication disappeared after authenticated prerequisite`,
+        );
+      }
+      publications.push(...resolvedPublications);
+    } else if (plan.plan.tier === "Certified") {
+      const certificate = await resolveFaultProofFieldPreimageCertificate({
         lucid: config.lucid,
-        publisherAddress: config.signer.proofMaterialsAddress,
+        network: config.network,
         planned: plan,
+        certificatePolicyId: config.contracts.fieldPreimageCertificatePolicyId,
       });
-    if (resolvedPublications === undefined) {
-      throw new Error(
-        `min-fee field ${plan.fieldIndex.toString()} publication disappeared after authenticated prerequisite`,
-      );
+      if (certificate === undefined) {
+        throw new Error(
+          `min-fee field ${plan.fieldIndex.toString()} certificate disappeared after authenticated prerequisite`,
+        );
+      }
+      certificates.push(certificate);
     }
-    publications.push(...resolvedPublications);
-    const certificate = await resolveFaultProofFieldPreimageCertificate({
-      lucid: config.lucid,
-      network: config.network,
-      planned: plan,
-      certificatePolicyId: config.contracts.fieldPreimageCertificatePolicyId,
-    });
-    if (plan.plan.tier === "Certified" && certificate === undefined) {
-      throw new Error(
-        `min-fee field ${plan.fieldIndex.toString()} certificate disappeared after authenticated prerequisite`,
-      );
-    }
-    if (certificate !== undefined) certificates.push(certificate);
   }
   return Object.freeze({
     publications: Object.freeze(publications),

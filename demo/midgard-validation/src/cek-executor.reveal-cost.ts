@@ -102,7 +102,16 @@ export const midgardCekRevealIsCostly = (
 ): boolean => {
   const node = material.node(dataRoot);
   if (
-    (type.kind !== "data" && type.kind !== "list" && type.kind !== "pair") ||
+    type.kind !== "data" &&
+    type.kind !== "list" &&
+    type.kind !== "pair" &&
+    type.kind !== "array" &&
+    type.kind !== "value"
+  ) {
+    return false;
+  }
+  if (
+    (type.kind === "list" || type.kind === "pair") &&
     constantMemoryFromPayloadNode(type, node) === null
   ) {
     return false;

@@ -11,7 +11,7 @@ const WORKER_THREAD_TESTS = "./tests/**/*.worker-thread.test.ts";
 
 export default defineConfig({
   test: {
-    // Refuses the run when onchain/aiken/plutus.json is stale.
+    // Refuses the run when onchain/plutarch/plutus.json is stale.
     globalSetup: [blueprintStampGlobalSetup],
     reporters: "verbose",
     projects: [

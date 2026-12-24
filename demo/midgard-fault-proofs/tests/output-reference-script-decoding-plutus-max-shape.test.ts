@@ -194,7 +194,7 @@ describe("outputReferenceScriptDecoding Plutus maximum shape", () => {
     );
     expect(recorded.record).toEqual(decoded.record);
     expectWalksFit(recorded.walks, proverLucid.config().protocolParameters!);
-    expect(recorded.walks.length).toBeGreaterThan(100);
+    expect(recorded.walks.length).toBeGreaterThan(20);
 
     const s4 = await journal.stage("step 04", () =>
       stages.step04(

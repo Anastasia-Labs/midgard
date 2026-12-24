@@ -13,9 +13,7 @@ import {
   FraudProofTokenDatum,
   FraudProofTokenMintRedeemer,
   InputSetUniquenessStep02Args,
-  InputSetUniquenessStep02Datum,
   InputSetUniquenessStep02SpendRedeemer,
-  type InputSetUniquenessStep02State,
   MIDGARD_FIELD_INDEX,
 } from "@al-ft/midgard-sdk/fraud-proof";
 import {
@@ -42,7 +40,6 @@ import {
 } from "../field-opening.publish-fault-proof-field-carriage.js";
 import {
   requireLinearFaultReferenceScript,
-  requireLinearFaultStepState,
   requireLinearFaultThreadUtxo,
 } from "../linear-fault-family.js";
 import { type ResolvedProverSigner } from "../runtime.js";
@@ -63,6 +60,7 @@ import { inputSetUniquenessSubmitError } from "./submit-common.js";
 import {
   assertInputSetUniquenessClaimConvicts,
   type InputSetUniquenessStep02Build,
+  requireInputSetUniquenessStep02State,
   STEP_LABEL,
   type Step02SpendLayout,
 } from "./submit-input-set-uniqueness-step-02.assert-input-set-uniqueness-claim-convicts.js";
@@ -132,14 +130,11 @@ export const buildInputSetUniquenessStep02 = async ({
     stepIndex: 1,
     threadOutRef,
   });
-  const state: InputSetUniquenessStep02State = requireLinearFaultStepState({
-    family: INPUT_SET_UNIQUENESS_CATEGORY_LABEL,
-    threadUtxo,
-    signer,
-    schema: InputSetUniquenessStep02Datum,
-    stepIndex: 1,
-  });
-  const badTxId = state.bad_tx_id;
+  const { bad_tx_id: badTxId, source_kind: anchorSourceKind } =
+    requireInputSetUniquenessStep02State({
+      threadUtxo,
+      signer,
+    });
 
   // Local twin of the validator's conviction predicate, before any planning.
   assertInputSetUniquenessClaimConvicts({
@@ -158,7 +153,7 @@ export const buildInputSetUniquenessStep02 = async ({
   // is published below and consumed as a reference input.
   const planField = (fieldIndex: number, items: readonly string[]) =>
     planFaultProofFieldOpening({
-      anchorSourceKind: 0n,
+      anchorSourceKind,
       fieldIndex,
       anchorTxId: badTxId,
       nativeTxCompactCbor,

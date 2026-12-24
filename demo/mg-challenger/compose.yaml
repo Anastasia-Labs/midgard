@@ -18,7 +18,7 @@ x-image: &image
     dockerfile: mg-challenger/Dockerfile
     additional_contexts:
       release-source: ../..
-      onchain: ../../onchain/aiken/build/preprod-public
+      onchain: ../../onchain/plutarch/build/preprod-public
     args:
       MIDGARD_RELEASE_REVISION: ${MIDGARD_RELEASE_REVISION:-}
   image: ${MIDGARD_WATCHER_IMAGE:-midgard-watcher:local}

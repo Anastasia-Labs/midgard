@@ -5,7 +5,6 @@ import {
 import { CML, Emulator } from "@lucid-evolution/lucid";
 import { describe, expect, it } from "vitest";
 
-import { publishAikenVector } from "./helpers/aiken-vector-channel.js";
 import {
   buildSignedCardanoMintNativePoliciesCandidate,
   CARDANO_BOUNDARY_MAX_TX_SIZE,
@@ -278,33 +277,6 @@ describe("canonical V1 mint Cardano boundary", () => {
     // boundary's terminal fold. Its §8 carriage is the field's whole §5.1
     // preimage, which no human is going to retype.
     //
-    // Published after the assertions above, so the generator can only ever see a
-    // vector this suite has already accepted.
-    publishAikenVector("mint-boundary-v1", {
-      fieldIndex: mintField.terminalFoldVector.collectionProof.fieldIndex,
-      itemCount: mintField.terminalFoldVector.collectionProof.itemCount,
-      itemIndex: mintField.terminalFoldVector.collectionProof.itemIndex,
-      terminalChunkIndex: mintField.terminalFoldVector.chunkProof.chunkIndex,
-      encodedLengthBeforeItem:
-        mintField.terminalFoldVector.encodedLengthBeforeItem,
-      // §8.1's tier-1 carriage: the field's whole §5.1 preimage, which the door
-      // hashes once against the flat commitment below.
-      fieldPreimageCborHex: mintField.fieldPreimageCborHex,
-      fieldCommitmentHex: mintField.fieldCommitmentHex,
-      transactionIdHex: mintField.terminalFoldVector.transactionIdHex,
-      transactionCommitmentHex:
-        mintField.terminalFoldVector.transactionCommitmentHex,
-      compactCborHex: mintField.terminalFoldVector.compactCborHex,
-      witnessSetCompactCborHex:
-        mintField.terminalFoldVector.witnessSetCompactCborHex,
-      fieldPreimageLengthsCborHex:
-        mintField.terminalFoldVector.fieldPreimageLengthsCborHex,
-      validationContextCborHex:
-        mintField.terminalFoldVector.validationContextCborHex,
-      preWorkRootHex: mintField.terminalFoldVector.preWorkRootHex,
-      postWorkRootHex: mintField.terminalFoldVector.postWorkRootHex,
-    });
-
     const txHash = await emulator.submitTx(boundary.accepted.cborHex);
     await expect(emulator.awaitTx(txHash)).resolves.toBe(true);
 

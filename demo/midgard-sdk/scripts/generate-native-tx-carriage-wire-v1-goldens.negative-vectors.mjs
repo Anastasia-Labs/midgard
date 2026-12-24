@@ -1,4 +1,3 @@
-import { hex } from "@al-ft/midgard-core/scripts/golden-channel.mjs";
 import { Constr, Data } from "@lucid-evolution/lucid";
 
 import {
@@ -20,6 +19,7 @@ import {
   vectors,
   withTrailingItem,
 } from "./generate-native-tx-carriage-wire-v1-goldens.vectors.mjs";
+import { hex } from "@al-ft/midgard-core/scripts/golden-channel.mjs";
 
 /**
  * Each negative vector names the layer that must refuse it, because "something
@@ -261,37 +261,3 @@ export const buildGolden = () => ({
     rejectedBy: vector.rejectedBy,
   })),
 });
-
-// ---------------------------------------------------------------------------
-// Aiken rendering
-// ---------------------------------------------------------------------------
-
-/**
- * `///` doc lines wrapped to the same width the rest of the tree reads at.
- * `aiken fmt` reflows code but never comments, so a generator that emits a
- * paragraph on one line leaves one on one line forever.
- */
-export const docComment = (text, width = 74) => {
-  const lines = [];
-  let current = "";
-  for (const word of text.split(/\s+/u)) {
-    const candidate = current === "" ? word : `${current} ${word}`;
-    if (candidate.length + "/// ".length > width && current !== "") {
-      lines.push(`/// ${current}`);
-      current = word;
-    } else {
-      current = candidate;
-    }
-  }
-  if (current !== "") {
-    lines.push(`/// ${current}`);
-  }
-  return lines;
-};
-
-export const section = (title) => [
-  "// ---------------------------------------------------------------------------",
-  `// ${title}`,
-  "// ---------------------------------------------------------------------------",
-  "",
-];

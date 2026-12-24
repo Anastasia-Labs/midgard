@@ -3,6 +3,7 @@ import {
   Lucid,
   type LucidEvolution,
   type Network,
+  PROTOCOL_PARAMETERS_DEFAULT,
   type ProtocolParameters,
 } from "@lucid-evolution/lucid";
 import { createScalusEvaluator } from "@lucid-evolution/scalus-uplc";
@@ -39,12 +40,23 @@ export const MAINNET_PROTOCOL_PARAMETERS: ProtocolParameters = {
   collateralPercentage: parameters.collateral_percent,
   maxCollateralInputs: parameters.max_collateral_inputs,
   minFeeRefScriptCostPerByte: parameters.min_fee_ref_script_cost_per_byte,
+  protocolMajorVersion: parameters.protocol_major,
   costModels: {
     PlutusV1: [...parameters.cost_models.PlutusV1],
     PlutusV2: [...parameters.cost_models.PlutusV2],
     PlutusV3: [...parameters.cost_models.PlutusV3],
   },
 };
+
+/** Lucid default parameters upgraded to mainnet protocol 11 (Van Rossem) cost models. */
+export const pv11EmulatorProtocolParameters = (
+  overrides: Partial<ProtocolParameters> = {},
+): ProtocolParameters => ({
+  ...PROTOCOL_PARAMETERS_DEFAULT,
+  protocolMajorVersion: MAINNET_PROTOCOL_PARAMETERS_SOURCE.protocolMajor,
+  costModels: MAINNET_PROTOCOL_PARAMETERS.costModels,
+  ...overrides,
+});
 
 /** Protocol 11 costing requires a version-aware evaluator for the complete cost model. */
 export const createMainnetEmulatorLucid = (

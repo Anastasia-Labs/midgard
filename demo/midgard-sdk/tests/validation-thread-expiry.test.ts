@@ -2,9 +2,9 @@ import { MIDGARD_VALIDATION_DISPUTE_MAX_DURATION_MS } from "@al-ft/midgard-core/
 import { describe, expect, it } from "vitest";
 
 import {
-  applyBlueprintParams,
-  applyThreadHolderParams,
   buildValidationThreadExpiry,
+  CEK_CORE_STAGE_TITLES,
+  getBlueprintValidator,
   VALIDATION_TRACE_DISPUTE_FAULT_PROOF_TITLES,
 } from "../src/index.js";
 import { applyExpectedScriptParams } from "./fault-proof.expected-parameter-application.js";
@@ -44,64 +44,31 @@ describe("validation-case thread expiry", () => {
       ),
     );
   });
-});
 
-describe("validation-trace thread holder parameters", () => {
-  const resolverHashes = ["c1".repeat(28)];
-  const awardHash = "a1".repeat(28);
-  const expiryHash = "e1".repeat(28);
-  const boundaryTitle = VALIDATION_TRACE_DISPUTE_FAULT_PROOF_TITLES.boundary;
-
-  it("appends the expiry hash last where the holder declares it", () => {
+  it("declares thread_expiry_script_hash last only on the 4 direct-expiry holders", () => {
     const blueprint = loadBlueprint();
-    expect(
-      applyThreadHolderParams(
-        blueprint,
-        boundaryTitle,
-        [resolverHashes, awardHash, threadPolicyId],
-        expiryHash,
-      ),
-    ).toBe(
-      applyBlueprintParams(blueprint, boundaryTitle, [
-        resolverHashes,
-        awardHash,
-        threadPolicyId,
-        expiryHash,
-      ]),
-    );
-  });
-
-  it("leaves a validator that does not declare it unchanged", () => {
-    const blueprint = loadBlueprint();
-    const title = VALIDATION_TRACE_DISPUTE_FAULT_PROOF_TITLES.disputeBond;
-    expect(
-      applyThreadHolderParams(blueprint, title, [threadPolicyId], expiryHash),
-    ).toBe(applyBlueprintParams(blueprint, title, [threadPolicyId]));
-  });
-
-  it("refuses a holder that declares it anywhere but last", () => {
-    const blueprint = loadBlueprint();
-    const reordered = {
-      ...blueprint,
-      validators: blueprint.validators.map((validator) =>
-        validator.title === boundaryTitle
-          ? {
-              ...validator,
-              parameters: [
-                validator.parameters.at(-1)!,
-                ...validator.parameters.slice(0, -1),
-              ],
-            }
-          : validator,
-      ),
-    };
-    expect(() =>
-      applyThreadHolderParams(
-        reordered,
-        boundaryTitle,
-        [resolverHashes, awardHash, threadPolicyId],
-        expiryHash,
-      ),
-    ).toThrow(/thread_expiry_script_hash at position 0, not last/);
+    for (const title of [
+      VALIDATION_TRACE_DISPUTE_FAULT_PROOF_TITLES.award,
+      VALIDATION_TRACE_DISPUTE_FAULT_PROOF_TITLES.boundary,
+      VALIDATION_TRACE_DISPUTE_FAULT_PROOF_TITLES.game,
+      VALIDATION_TRACE_DISPUTE_FAULT_PROOF_TITLES.timeout,
+    ]) {
+      const params =
+        getBlueprintValidator(blueprint, title).parameters?.map(
+          (p) => p.title,
+        ) ?? [];
+      expect(params.at(-1), title).toBe("thread_expiry_script_hash");
+    }
+    for (const title of [
+      VALIDATION_TRACE_DISPUTE_FAULT_PROOF_TITLES.disputeBond,
+      CEK_CORE_STAGE_TITLES.settle,
+      CEK_CORE_STAGE_TITLES.semanticFailureRoots,
+    ]) {
+      const params =
+        getBlueprintValidator(blueprint, title).parameters?.map(
+          (p) => p.title,
+        ) ?? [];
+      expect(params, title).not.toContain("thread_expiry_script_hash");
+    }
   });
 });

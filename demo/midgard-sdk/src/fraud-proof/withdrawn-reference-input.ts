@@ -27,6 +27,7 @@ import {
   faultProofStepRedeemerSchema,
   MidgardTxInputSchema,
   NativeTxInclusionArgsSchema,
+  NativeTxInclusionCarriageSchema,
 } from "./native.js";
 
 /** Normative violation identifier. */
@@ -37,21 +38,39 @@ export const WITHDRAWN_REFERENCE_INPUT_VIOLATION_ID =
 //
 // The step-01 UTxO is the initialized fraud proof (its `data` is `None`), so
 // it is read with the generic computation-thread step datum. The Continue arm
-// carries the bare `NativeTxInclusionArgs`, not the carriage sum; the produced
-// UTxO carries step-02's state plus the header's
-// counted withdrawals commitment.
+// carries `NativeTxInclusionCarriage` (`RedeemerCarriedInclusion` or
+// `PublishedChunkInclusion`), matching `WithdrawnInput.hs` (`nativeTxStep`).
 
+// Legacy blueprint-parity step-01 redeemer (bare `NativeTxInclusionArgs`),
+// retained alongside the carried companion schema while the tracked CIP-57
+// `blueprint-schema.json` declares bare `NativeTxInclusionArgs`.
+export const WithdrawnReferenceInputStep01ArgsSchema =
+  NativeTxInclusionArgsSchema;
 export const WithdrawnReferenceInputTxInclusionArgsSchema =
   NativeTxInclusionArgsSchema;
 
 export const WithdrawnReferenceInputStep01SpendRedeemerSchema =
-  faultProofStepRedeemerSchema(WithdrawnReferenceInputTxInclusionArgsSchema);
+  faultProofStepRedeemerSchema(WithdrawnReferenceInputStep01ArgsSchema);
 export type WithdrawnReferenceInputStep01SpendRedeemer = Data.Static<
   typeof WithdrawnReferenceInputStep01SpendRedeemerSchema
 >;
 export const WithdrawnReferenceInputStep01SpendRedeemer =
   asDataType<WithdrawnReferenceInputStep01SpendRedeemer>(
     WithdrawnReferenceInputStep01SpendRedeemerSchema,
+  );
+
+// Carried step-01 redeemer matching Wave-1 Plutarch `WithdrawnInput.hs`
+// (`nativeTxStep` over `NativeTxInclusionCarriage`).
+export const WithdrawnReferenceInputStep01CarriedArgsSchema =
+  NativeTxInclusionCarriageSchema;
+export const WithdrawnReferenceInputStep01CarriedSpendRedeemerSchema =
+  faultProofStepRedeemerSchema(WithdrawnReferenceInputStep01CarriedArgsSchema);
+export type WithdrawnReferenceInputStep01CarriedSpendRedeemer = Data.Static<
+  typeof WithdrawnReferenceInputStep01CarriedSpendRedeemerSchema
+>;
+export const WithdrawnReferenceInputStep01CarriedSpendRedeemer =
+  asDataType<WithdrawnReferenceInputStep01CarriedSpendRedeemer>(
+    WithdrawnReferenceInputStep01CarriedSpendRedeemerSchema,
   );
 
 // ## Step 02 — open the reference-inputs preimage and select the bad input
@@ -160,4 +179,54 @@ export type WithdrawnReferenceInputStep03SpendRedeemer = Data.Static<
 export const WithdrawnReferenceInputStep03SpendRedeemer =
   asDataType<WithdrawnReferenceInputStep03SpendRedeemer>(
     WithdrawnReferenceInputStep03SpendRedeemerSchema,
+  );
+
+/**
+ * `StructuredDataCarriage` envelope accepted by
+ * `withdrawn_reference_input/step_03` alongside legacy bare
+ * `RootMembershipProof`: `InlineEvidence` (`Constr 0`) or
+ * `StructuredEvidence` (`Constr 1 [tree]`) resolved from reference inputs.
+ */
+export const WithdrawnReferenceInputWithdrawalMembershipCarriageSchema =
+  Data.Enum([
+    Data.Object({
+      InlineEvidence: Data.Object({
+        value: WithdrawalSourceMembershipProofSchema,
+      }),
+    }),
+    Data.Object({
+      StructuredEvidence: Data.Object({ tree: Data.Any() }),
+    }),
+  ]);
+export type WithdrawnReferenceInputWithdrawalMembershipCarriage = Data.Static<
+  typeof WithdrawnReferenceInputWithdrawalMembershipCarriageSchema
+>;
+export const WithdrawnReferenceInputWithdrawalMembershipCarriage =
+  asDataType<WithdrawnReferenceInputWithdrawalMembershipCarriage>(
+    WithdrawnReferenceInputWithdrawalMembershipCarriageSchema,
+  );
+
+export const WithdrawnReferenceInputStep03CarriedArgsSchema = Data.Object({
+  input_index: Data.Integer(),
+  output_index: Data.Integer(),
+  fraud_proof_mint_redeemer_index: Data.Integer(),
+  withdrawal_membership:
+    WithdrawnReferenceInputWithdrawalMembershipCarriageSchema,
+});
+export type WithdrawnReferenceInputStep03CarriedArgs = Data.Static<
+  typeof WithdrawnReferenceInputStep03CarriedArgsSchema
+>;
+export const WithdrawnReferenceInputStep03CarriedArgs =
+  asDataType<WithdrawnReferenceInputStep03CarriedArgs>(
+    WithdrawnReferenceInputStep03CarriedArgsSchema,
+  );
+
+export const WithdrawnReferenceInputStep03CarriedSpendRedeemerSchema =
+  faultProofStepRedeemerSchema(WithdrawnReferenceInputStep03CarriedArgsSchema);
+export type WithdrawnReferenceInputStep03CarriedSpendRedeemer = Data.Static<
+  typeof WithdrawnReferenceInputStep03CarriedSpendRedeemerSchema
+>;
+export const WithdrawnReferenceInputStep03CarriedSpendRedeemer =
+  asDataType<WithdrawnReferenceInputStep03CarriedSpendRedeemer>(
+    WithdrawnReferenceInputStep03CarriedSpendRedeemerSchema,
   );

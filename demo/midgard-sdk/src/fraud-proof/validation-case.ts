@@ -5,10 +5,14 @@ import { Data } from "@lucid-evolution/lucid";
 import { H32Schema, ProofSchema, PubKeyHashSchema } from "../common.js";
 import { EventKeySchema, HeaderHashSchema } from "../ledger-state.js";
 import {
+  ThreadExpiryHeader,
+  ThreadExpiryHeaderSchema,
   ValidationDisputeTurnSchema,
   ValidationMachineStateSchema,
   ValidationTraceProofSchema,
 } from "./validation-dispute.validation-machine-phase-schema.js";
+
+export { ThreadExpiryHeader, ThreadExpiryHeaderSchema };
 import { bytesHex } from "./validation-dispute.validation-machine-state-data-from-core.js";
 
 const ScriptHashSchema = Data.Bytes({ minLength: 28, maxLength: 28 });
@@ -85,10 +89,11 @@ export type CaseThread = Data.Static<typeof CaseThreadSchema>;
 
 export const CaseThread = asDataType<CaseThread>(CaseThreadSchema);
 
-/** The thread datum at the game, timeout and boundary validators. */
+/** The 3-field thread datum at the game, timeout and boundary validators. */
 export const CaseThreadDatumSchema = Data.Object({
   fraud_prover: PubKeyHashSchema,
   data: Data.Nullable(CaseThreadSchema),
+  expiry_header: ThreadExpiryHeaderSchema,
 });
 
 export type CaseThreadDatum = Data.Static<typeof CaseThreadDatumSchema>;

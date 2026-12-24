@@ -38,10 +38,19 @@ import {
 export const buildNativeScriptDecodingScanPlan = ({
   itemBytes,
   direction,
+  scanReasonClass,
   maxStepsPerTx = NATIVE_SCRIPT_DECODING_DEFAULT_MAX_STEPS_PER_TX,
 }: {
   readonly itemBytes: Uint8Array;
   readonly direction: MidgardNativeScriptDecodingDirection;
+  /**
+   * Optional accused refusal class for direction B:
+   * - `undefined`: legacy exact-terminal / non-native direction B only;
+   * - `0n | 1n | 2n`: direct direction B, also admitting wrong refusal class
+   *   (`actual !== scanReasonClass`, including `BindMalformed` when `scanReasonClass !== 0n`);
+   * - `null`: direction A or Phase-7 compound direction B (expects refusal).
+   */
+  readonly scanReasonClass?: bigint | null;
   /**
    * Policy override for the per-transaction primitive-step budget. Widening
    * past the default is allowed only as far as the basis prediction admits;
@@ -61,11 +70,22 @@ export const buildNativeScriptDecodingScanPlan = ({
   const costs = NATIVE_SCRIPT_DECODING_PLAN_COSTS;
   const wrongfulAcceptance =
     direction === MidgardNativeScriptDecodingDirections.WrongfulAcceptance;
+  const compoundDirectionB = !wrongfulAcceptance && scanReasonClass === null;
+  const directAccusedClass =
+    !wrongfulAcceptance &&
+    scanReasonClass !== undefined &&
+    scanReasonClass !== null
+      ? scanReasonClass
+      : null;
   const chunkCount = midgardBoundedItemChunkCount(itemBytes.length);
   const trace = buildMidgardNativeScriptDecodingTrace(itemBytes);
 
   if (trace.bind.kind === MidgardNativeScriptDecodingBindKinds.Malformed) {
-    if (!wrongfulAcceptance) {
+    const bindMalformedCloses =
+      wrongfulAcceptance ||
+      compoundDirectionB ||
+      (directAccusedClass !== null && directAccusedClass !== 0n);
+    if (!bindMalformedCloses) {
       throw planError(
         "the item is malformed at bind — that is a wrongful-acceptance " +
           "fault, not a wrongful rejection",
@@ -91,7 +111,7 @@ export const buildNativeScriptDecodingScanPlan = ({
     };
   }
   if (trace.bind.kind === MidgardNativeScriptDecodingBindKinds.NonNative) {
-    if (wrongfulAcceptance) {
+    if (wrongfulAcceptance || compoundDirectionB) {
       throw planError(
         "the item carries a non-native language tag — closing against a " +
           "native-script accusation is a wrongful-rejection contradiction, " +
@@ -122,7 +142,7 @@ export const buildNativeScriptDecodingScanPlan = ({
     throw planError("bound trace carried no outcome");
   }
   if (
-    wrongfulAcceptance &&
+    (wrongfulAcceptance || compoundDirectionB) &&
     outcome.kind !== MidgardNativeScriptDecodingTraceOutcomeKinds.Refused
   ) {
     throw planError(
@@ -132,7 +152,10 @@ export const buildNativeScriptDecodingScanPlan = ({
   }
   if (
     !wrongfulAcceptance &&
-    outcome.kind !== MidgardNativeScriptDecodingTraceOutcomeKinds.Terminal
+    !compoundDirectionB &&
+    outcome.kind === MidgardNativeScriptDecodingTraceOutcomeKinds.Refused &&
+    (directAccusedClass === null ||
+      BigInt(outcome.refusalClass) === directAccusedClass)
   ) {
     throw planError(
       "the machine refuses the item — there is no wrongful rejection to prove",

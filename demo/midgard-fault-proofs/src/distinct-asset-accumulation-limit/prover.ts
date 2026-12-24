@@ -29,7 +29,7 @@ import {
   distinctAssetAccumulationLimitFieldPlans,
   sharedBindTransition,
 } from "./custody.js";
-import { distinctAssetUnits } from "./fold.js";
+import { distinctAssetFoldOutcome } from "./fold.js";
 import {
   type DistinctAssetAccumulationLimitWalk,
   type DistinctAssetAccumulationLimitWalkBatch,
@@ -122,9 +122,18 @@ export const requireConvictingDistinctAssetAccumulationLimitProof = async (
 export const distinctAssetAccumulationLimitDetection = (
   material: DirectScriptMaterial,
 ): { readonly crossing: SDK.ValueFaultPosition | null } | null => {
-  const units = distinctAssetUnits(material);
-  if (units === null) return null;
-  const result = verdict(material, SDK.distinctAssetCrossing(units));
+  const folded = distinctAssetFoldOutcome(material);
+  if (folded.kind === "unopened") return null;
+  if (folded.kind === "malformed") {
+    if (
+      material.bound.subject.direction !==
+      SDK.PROOF_THREAD_DIRECTION_WRONGFUL_REJECTION
+    )
+      return null;
+    const result = verdict(material, null);
+    return result.convicts ? { crossing: null } : null;
+  }
+  const result = verdict(material, folded.crossing);
   return result.convicts ? { crossing: result.crossing } : null;
 };
 

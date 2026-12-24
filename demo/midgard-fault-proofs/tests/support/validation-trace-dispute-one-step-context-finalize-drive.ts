@@ -18,6 +18,7 @@ import type { ValidationTraceContextFinalizeHolder } from "../../src/validation-
 import { CONTEXT_FOLLOWER_STAGES } from "../../src/validation-trace-dispute/one-step-context-followers.js";
 import {
   constr,
+  expiryHeaderOf,
   stepDatum,
 } from "../../src/validation-trace-dispute/one-step-data.js";
 import {
@@ -103,12 +104,14 @@ export const contextFinalizeDrive = (
           utxo: before.utxo,
           prover,
         });
+        const expiry = expiryHeaderOf(before.utxo.datum!);
         const staged = plutusConstrFieldCbor(before.utxo.datum!, [1, 0]);
         const { redeemerItemsCbor, redeemerCbor } = plan.context.finalization!;
         expect(honest.datum).toBe(
           stepDatum(
             prover,
             constr(0, [staged, redeemerItemsCbor, redeemerCbor]),
+            expiry,
           ),
         );
         const redeemer = Data.from(redeemerCbor) as Constr<Data>;
@@ -121,6 +124,7 @@ export const contextFinalizeDrive = (
           datum: stepDatum(
             prover,
             constr(0, [staged, redeemerItemsCbor, other]),
+            expiry,
           ),
         };
       }, follower);

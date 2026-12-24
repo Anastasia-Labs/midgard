@@ -25,6 +25,7 @@ import {
 } from "./cek-builtin.pinned-evaluator.js";
 import {
   evaluateMidgardCekPv11SequenceBuiltin,
+  isMidgardCekPv11BuiltinTag,
   midgardCekPv11FailureIsCharged,
 } from "./cek-builtin.pv11.js";
 import {
@@ -110,22 +111,35 @@ const cardanoExactResult = (value: CardanoExactValue): UPLCConst =>
       ? UPLCConst.byteString(value.value)
       : UPLCConst.bool(value.value);
 
+const semanticConstantTrees = new WeakMap<
+  object,
+  ReturnType<typeof commitMidgardCekDataTree>
+>();
+
+/** The Data tree built when compacting a direct constant witness, if any. */
+export const midgardCekSemanticConstantTree = (
+  witness: object,
+): ReturnType<typeof commitMidgardCekDataTree> | undefined =>
+  semanticConstantTrees.get(witness);
+
 const semanticConstantFromCanonical = (
   canonical: ReturnType<typeof encodeMidgardCekCanonicalConstant>,
 ): MidgardCekDirectValueWitness => {
   const payload = plutusDataFromCborIterative(canonical.payloadCbor);
   const tree = commitMidgardCekDataTree(payload);
+  const witness = Object.freeze({
+    typeCbor: canonical.typeCbor,
+    payload: Object.freeze({
+      root: tree.root,
+      cborLength: tree.cborLength,
+      memory: tree.memory,
+    }),
+    memory: midgardCekConstantMemorySize(canonical.type, payload),
+  });
+  semanticConstantTrees.set(witness, tree);
   return Object.freeze({
     kind: "semanticConstant" as const,
-    witness: Object.freeze({
-      typeCbor: canonical.typeCbor,
-      payload: Object.freeze({
-        root: tree.root,
-        cborLength: tree.cborLength,
-        memory: tree.memory,
-      }),
-      memory: midgardCekConstantMemorySize(canonical.type, payload),
-    }),
+    witness,
   });
 };
 
@@ -135,17 +149,19 @@ export const semanticizeMidgardCekDirectConstant = (
   if (value.kind !== "constant") return value;
   const decoded = decodeMidgardCekConstantWitness(value.witness);
   const tree = commitMidgardCekDataTree(decoded.payload);
+  const witness = Object.freeze({
+    typeCbor: value.witness.typeCbor,
+    payload: Object.freeze({
+      root: tree.root,
+      cborLength: tree.cborLength,
+      memory: tree.memory,
+    }),
+    memory: midgardCekConstantMemorySize(decoded.type, decoded.payload),
+  });
+  semanticConstantTrees.set(witness, tree);
   return Object.freeze({
     kind: "semanticConstant" as const,
-    witness: Object.freeze({
-      typeCbor: value.witness.typeCbor,
-      payload: Object.freeze({
-        root: tree.root,
-        cborLength: tree.cborLength,
-        memory: tree.memory,
-      }),
-      memory: midgardCekConstantMemorySize(decoded.type, decoded.payload),
-    }),
+    witness,
   });
 };
 
@@ -158,7 +174,7 @@ export const builtinValueToDirectWitness = (
     tag !== ConstTyTag.bls12_381_G1_element &&
     tag !== ConstTyTag.bls12_381_G2_element
   ) {
-    const canonical = encodeMidgardCekCanonicalConstant(constant);
+    const canonical = encodeMidgardCekCanonicalConstant(constant, true);
     const witness = Object.freeze({
       typeCbor: canonical.typeCbor,
       payloadCbor: canonical.payloadCbor,
@@ -326,7 +342,9 @@ const evaluateDirectBuiltinResult = (
     Number(tag),
     builtinArguments,
   );
-  return result === "failure" ? "failure" : builtinValueToDirectWitness(result);
+  return result === "failure"
+    ? "failure"
+    : builtinValueToDirectWitness(result, isMidgardCekPv11BuiltinTag(tag));
 };
 
 const directFailureIsCharged = (
@@ -394,7 +412,8 @@ export const midgardCekDirectBuiltinFits = (
   const result = applicationOf(tag, arguments_, application).result();
   return (
     result === "failure" ||
-    directWitnessPayloadBytes([...arguments_, result]) <= bound
+    directWitnessPayloadBytes([...arguments_, result]) <= bound ||
+    (isMidgardCekPv11BuiltinTag(tag) && result.kind === "constant")
   );
 };
 
@@ -432,7 +451,7 @@ export const evaluateMidgardCekDirectBuiltin = (
     directWitnessPayloadBytes([...arguments_, result]) >
     BigInt(MIDGARD_CEK_MAX_DIRECT_CONSTANT_PAYLOAD_BYTES)
   ) {
-    if (tag !== 51n) {
+    if (tag !== 51n && !isMidgardCekPv11BuiltinTag(tag)) {
       throw new Error(
         "V1 builtin result exceeds aggregate direct payload bound",
       );

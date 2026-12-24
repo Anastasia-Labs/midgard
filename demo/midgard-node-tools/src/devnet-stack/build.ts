@@ -60,7 +60,7 @@ export const validateEnvironment = async (logDir: string): Promise<void> => {
 
 /**
  * Pinned dependencies, the profile's contracts and every runtime the stack
- * executes: lockfile install, profile build (Aiken blueprint + generated
+ * executes: lockfile install, profile build (Plutarch blueprint + generated
  * profile), workspace dist, native MPF owner and node transport sidecar. Its logs
  * go to `logDir`, outside the run directory: on a fresh run the directory is
  * still to be generated, and generation moves any earlier content aside.
@@ -158,7 +158,7 @@ export const buildInputs = (layout: Layout, logDir: string): BuildInputs => {
     targets: [...runtimeDistTargets(layout), ...nativeBuildTargets(layout)],
     blueprintRecord: join(
       layout.repoRoot,
-      "onchain/aiken/plutus.json.deployment.json",
+      "onchain/plutarch/plutus.json.deployment.json",
     ),
     check: async (args, label) =>
       (

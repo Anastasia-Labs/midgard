@@ -52,7 +52,7 @@ const terminal = (
 
 const step04 = (threadOutRef: string) => ({
   kind: "step" as const,
-  step: 4 as const,
+  step: 3 as const,
   threadOutRef,
   stateQueueBlockOutRef: outRef("10"),
 });
@@ -72,13 +72,13 @@ describe("production missing-signature authenticated cursor V1", () => {
     expect(first).toMatchObject({
       kind: "action_required",
       action: {
-        actionId: `step_04:${outRef("41")}:${outRef("10")}`,
+        actionId: `step_03:${outRef("41")}:${outRef("10")}`,
       },
     });
     expect(second).toMatchObject({
       kind: "action_required",
       action: {
-        actionId: `step_04:${outRef("42")}:${outRef("10")}`,
+        actionId: `step_03:${outRef("42")}:${outRef("10")}`,
       },
     });
   });
@@ -90,7 +90,7 @@ describe("production missing-signature authenticated cursor V1", () => {
         provenance,
         stage: {
           kind: "step",
-          step: 8,
+          step: 7,
           threadOutRef: outRef("51"),
           stateQueueBlockOutRef: outRef("10"),
         },

@@ -1,12 +1,10 @@
 import {
   hashMidgardCekMachineState,
-  hashMidgardCekTermNode,
-  MIDGARD_CEK_EMPTY_CONTINUATION_ROOT,
   MIDGARD_CEK_EMPTY_ENVIRONMENT_ROOT,
   type MidgardCekMachineState,
 } from "@al-ft/midgard-core";
 
-import { constrIndexIsOutOfRange } from "./cek-builtin.constr-data-index.js";
+import { verifyBlsFinalStagedStep } from "./cek-bls-final-loop.js";
 import {
   evaluateMidgardCekBlsFinal,
   evaluateMidgardCekDirectBuiltin,
@@ -18,12 +16,12 @@ import {
   verifyMidgardCekDirectBuiltin,
   verifyMidgardCekDirectBuiltinFailure,
 } from "./cek-builtin.js";
-import type { MidgardCekBuiltinBudget } from "./cek-cost.js";
 import {
-  canonicalIntegerLeaf,
-  exactTopMaterial,
-  verifySemanticPair,
-} from "./cek-machine.data-node-topology-matches.js";
+  computeMidgardCekBuiltinBudget,
+  type MidgardCekBuiltinBudget,
+} from "./cek-cost.js";
+import { verifyPv11LoopStep } from "./cek-executor.pv11-loops.js";
+import { verifySemanticPair } from "./cek-machine.data-node-topology-matches.js";
 import {
   errorSuccessor,
   exactState,
@@ -48,10 +46,16 @@ import { verifyReturn } from "./cek-machine.verify-return.js";
 import { verifySemanticBuiltinControl } from "./cek-machine.verify-semantic-builtin-control.js";
 import { verifySemanticData } from "./cek-machine.verify-semantic-data.js";
 import {
-  semanticListSource,
+  verifyExpModSuccess,
+  verifySemanticBuiltinFailure,
+} from "./cek-machine.verify-semantic-failures.js";
+import {
+  verifySemanticArraySelect,
   verifySemanticChooseData,
   verifySemanticList,
+  verifySemanticTrace,
 } from "./cek-machine.verify-semantic-list.js";
+import { verifySemanticMemoryBuiltinStep } from "./cek-semantic-memory-loop.js";
 import { verifyMidgardCekSerialiseBuiltin } from "./cek-serialise-builtin.js";
 import { midgardCekStagedBuiltinBudget } from "./cek-staged-builtin.budget.js";
 import { midgardCekStagedBuiltinFailureBudget } from "./cek-staged-builtin.failure.js";
@@ -72,6 +76,7 @@ const verifySemanticBuiltin = (
   material: MidgardCekSemanticBuiltinWitness,
 ): boolean => {
   if (!builtinRootMatches(pre, tag, arguments_)) return false;
+  if (tag === 28n) return verifySemanticTrace(arguments_, result, material);
   if (tag === 29n || tag === 30n) {
     return verifySemanticPair(tag, arguments_, result, material);
   }
@@ -81,11 +86,12 @@ const verifySemanticBuiltin = (
   if (tag === 36n) {
     return verifySemanticChooseData(arguments_, result, material);
   }
+  if (tag === 87n) return verifyExpModSuccess(arguments_, result, material);
+  if (tag === 89n || tag === 90n) {
+    return verifySemanticArraySelect(tag, arguments_, result, material);
+  }
   return (
-    tag >= 37n &&
-    tag <= 50n &&
-    tag !== 38n &&
-    tag !== 43n &&
+    ((tag >= 37n && tag <= 50n && tag !== 38n && tag !== 43n) || tag === 98n) &&
     verifySemanticData(tag, arguments_, result, material)
   );
 };
@@ -147,91 +153,41 @@ const verifyStagedBuiltinFailure = (
   );
 };
 
-/**
- * constrData fails on an index outside the unsigned 64-bit range. The index
- * is read from its revealed leaf or, with no leaf, from its node memory: an
- * integer of two or more words has magnitude at least 2^64.
- */
-const constrDataIndexFails = (
+const semanticBuiltinBudget = (
+  tag: bigint,
   arguments_: readonly MidgardCekDirectValueWitness[],
-  material: MidgardCekSemanticBuiltinWitness,
-): boolean => {
-  if (
-    arguments_.length !== 2 ||
-    material.dataNodes.length !== 1 ||
-    material.listNodes.length !== 0 ||
-    material.pairNodes.length !== 0
-  ) {
-    return false;
+  result: MidgardCekDirectValueWitness,
+): MidgardCekBuiltinBudget => {
+  if (tag === 90n && arguments_[0]?.kind === "semanticConstant") {
+    const parts = constantParts(result);
+    if (parts === null) throw new Error("listToArray semantic result missing");
+    return computeMidgardCekBuiltinBudget(90, [parts.memory]);
   }
-  const index = constantParts(arguments_[0]!);
-  const node = material.dataNodes[0]!;
-  if (index === null || index.type.kind !== "integer") return false;
-  if (material.scalarPreimages.length === 0) {
-    return (
-      node.kind === "integer" &&
-      exactTopMaterial(index.payload, node, [], []) &&
-      index.payload.memory >= 6n
-    );
-  }
-  if (material.scalarPreimages.length !== 1) return false;
-  const value = canonicalIntegerLeaf(
-    index.payload,
-    node,
-    material.scalarPreimages[0]!,
-  );
-  return value !== null && constrIndexIsOutOfRange(value);
+  return midgardCekDirectBuiltinBudget(tag, arguments_);
 };
 
-const verifySemanticBuiltinFailure = (
-  tag: bigint,
+const CHARGED_SEMANTIC_FAILURE_TAGS = new Set<bigint>([
+  56n,
+  60n,
+  63n,
+  67n,
+  87n,
+]);
+
+const builtinReturnState = (
   pre: MidgardCekMachineState,
-  arguments_: readonly MidgardCekDirectValueWitness[],
-  material: MidgardCekSemanticBuiltinWitness,
-): boolean => {
-  if (tag === 37n) {
-    return (
-      builtinRootMatches(pre, tag, arguments_) &&
-      constrDataIndexFails(arguments_, material)
-    );
-  }
-  if (
-    !builtinRootMatches(pre, tag, arguments_) ||
-    arguments_.length !== 1 ||
-    material.dataNodes.length !== 1 ||
-    material.scalarPreimages.length !== 0
-  ) {
-    return false;
-  }
-  const source = constantParts(arguments_[0]!);
-  const node = material.dataNodes[0]!;
-  if (source === null) return false;
-  if (tag === 33n || tag === 34n) {
-    const list = semanticListSource(arguments_[0]!, node, material.listNodes);
-    return material.pairNodes.length === 0 && list?.sequence.length === 0n;
-  }
-  if (
-    tag < 42n ||
-    tag > 46n ||
-    source.type.kind !== "data" ||
-    source.memory !== source.payload.memory ||
-    !exactTopMaterial(
-      source.payload,
-      node,
-      material.listNodes,
-      material.pairNodes,
-    )
-  ) {
-    return false;
-  }
-  if (tag === 42n) {
-    return node.kind !== "constrSmall" && node.kind !== "constrLarge";
-  }
-  if (tag === 43n) return node.kind !== "map";
-  if (tag === 44n) return node.kind !== "list";
-  if (tag === 45n) return node.kind !== "integer";
-  return node.kind !== "bytes";
-};
+  result: MidgardCekDirectValueWitness,
+  budget: MidgardCekBuiltinBudget,
+): MidgardCekMachineState =>
+  exactState(pre, {
+    mode: "return",
+    focusRoot: hashMidgardCekDirectValueWitness(result),
+    environmentRoot: MIDGARD_CEK_EMPTY_ENVIRONMENT_ROOT,
+    continuationRoot: pre.continuationRoot,
+    auxiliary: 0n,
+    cpuDelta: budget.cpu,
+    memoryDelta: budget.memory,
+  });
 
 const verifyBuiltin = (
   pre: MidgardCekMachineState,
@@ -253,22 +209,24 @@ const verifyBuiltin = (
     ) {
       return false;
     }
-    const budget = midgardCekDirectBuiltinBudget(
+    const budget = semanticBuiltinBudget(
       witness.tag,
       witness.arguments,
+      witness.result,
     );
-    return sameState(
-      post,
-      exactState(pre, {
-        mode: "return",
-        focusRoot: hashMidgardCekDirectValueWitness(witness.result),
-        environmentRoot: MIDGARD_CEK_EMPTY_ENVIRONMENT_ROOT,
-        continuationRoot: pre.continuationRoot,
-        auxiliary: 0n,
-        cpuDelta: budget.cpu,
-        memoryDelta: budget.memory,
-      }),
-    );
+    return sameState(post, builtinReturnState(pre, witness.result, budget));
+  }
+  if (witness.kind === "executeBuiltinSemanticMemory") {
+    return verifySemanticMemoryBuiltinStep(pre, post, witness);
+  }
+  if (
+    witness.kind === "executeBuiltinPv11Loop" ||
+    witness.kind === "executeBuiltinPv11LoopFailure"
+  ) {
+    return verifyPv11LoopStep(pre, post, witness);
+  }
+  if (witness.kind === "executeBuiltinBlsFinalStaged") {
+    return verifyBlsFinalStagedStep(pre, post, witness);
   }
   if (
     witness.kind === "executeBuiltinStaged" ||
@@ -288,37 +246,25 @@ const verifyBuiltin = (
       witness.arguments,
       witness.result,
     );
-    return sameState(
-      post,
-      exactState(pre, {
-        mode: "return",
-        focusRoot: hashMidgardCekDirectValueWitness(witness.result),
-        environmentRoot: MIDGARD_CEK_EMPTY_ENVIRONMENT_ROOT,
-        continuationRoot: pre.continuationRoot,
-        auxiliary: 0n,
-        cpuDelta: budget.cpu,
-        memoryDelta: budget.memory,
-      }),
-    );
+    return sameState(post, builtinReturnState(pre, witness.result, budget));
   }
   if (witness.kind === "executeBuiltinSemanticFailure") {
-    return (
-      verifySemanticBuiltinFailure(
+    if (
+      !verifySemanticBuiltinFailure(
         witness.tag,
         pre,
         witness.arguments,
         witness.material,
-      ) &&
-      sameState(
-        post,
-        exactState(pre, {
-          mode: "haltError",
-          focusRoot: hashMidgardCekTermNode({ kind: "error" }),
-          environmentRoot: MIDGARD_CEK_EMPTY_ENVIRONMENT_ROOT,
-          continuationRoot: MIDGARD_CEK_EMPTY_CONTINUATION_ROOT,
-          auxiliary: MidgardCekErrorCodes.BuiltinFailure,
-        }),
       )
+    ) {
+      return false;
+    }
+    const budget = CHARGED_SEMANTIC_FAILURE_TAGS.has(witness.tag)
+      ? midgardCekDirectBuiltinBudget(witness.tag, witness.arguments)
+      : undefined;
+    return sameState(
+      post,
+      errorSuccessor(pre, MidgardCekErrorCodes.BuiltinFailure, budget),
     );
   }
   if (
@@ -376,15 +322,7 @@ const verifyBuiltin = (
     );
     return sameState(
       post,
-      exactState(pre, {
-        mode: "return",
-        focusRoot: hashMidgardCekDirectValueWitness(witness.result),
-        environmentRoot: MIDGARD_CEK_EMPTY_ENVIRONMENT_ROOT,
-        continuationRoot: pre.continuationRoot,
-        auxiliary: 0n,
-        cpuDelta: evaluated.budget.cpu,
-        memoryDelta: evaluated.budget.memory,
-      }),
+      builtinReturnState(pre, witness.result, evaluated.budget),
     );
   }
   if (witness.kind === "executeBuiltinDirect") {
@@ -398,22 +336,12 @@ const verifyBuiltin = (
     ) {
       return false;
     }
-    const budget = midgardCekDirectBuiltinBudget(
+    const budget = semanticBuiltinBudget(
       witness.tag,
       witness.arguments,
+      witness.result,
     );
-    return sameState(
-      post,
-      exactState(pre, {
-        mode: "return",
-        focusRoot: hashMidgardCekDirectValueWitness(witness.result),
-        environmentRoot: MIDGARD_CEK_EMPTY_ENVIRONMENT_ROOT,
-        continuationRoot: pre.continuationRoot,
-        auxiliary: 0n,
-        cpuDelta: budget.cpu,
-        memoryDelta: budget.memory,
-      }),
-    );
+    return sameState(post, builtinReturnState(pre, witness.result, budget));
   }
   if (witness.kind === "executeBuiltinFailure") {
     if (
@@ -432,22 +360,18 @@ const verifyBuiltin = (
     if (evaluated.kind !== "failure") return false;
     return sameState(
       post,
-      exactState(pre, {
-        mode: "haltError",
-        focusRoot: hashMidgardCekTermNode({ kind: "error" }),
-        environmentRoot: MIDGARD_CEK_EMPTY_ENVIRONMENT_ROOT,
-        continuationRoot: MIDGARD_CEK_EMPTY_CONTINUATION_ROOT,
-        auxiliary: MidgardCekErrorCodes.BuiltinFailure,
-        cpuDelta: evaluated.budget.cpu,
-        memoryDelta: evaluated.budget.memory,
-      }),
+      errorSuccessor(
+        pre,
+        MidgardCekErrorCodes.BuiltinFailure,
+        evaluated.budget,
+      ),
     );
   }
   return false;
 };
 
 /**
- * Mirrors the Aiken structural CEK one-step verifier. The authenticated
+ * Mirrors the on-chain structural CEK one-step verifier. The authenticated
  * zero-cost runtime-type failures and direct semantic success/failure rules
  * are active. BLS final verification retains its dedicated expression
  * witness path and remains separate from the direct evaluator.

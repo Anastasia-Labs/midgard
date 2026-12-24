@@ -6,7 +6,10 @@ import {
 } from "@al-ft/midgard-sdk/core";
 import {
   encodeProofThreadForcedSourceKey,
+  PROOF_THREAD_DIRECTION_WRONGFUL_ACCEPTANCE,
+  PROOF_THREAD_DIRECTION_WRONGFUL_REJECTION,
   PROOF_THREAD_SOURCE_KIND_ACCEPTED,
+  verdictSubjectIsCanonical,
 } from "@al-ft/midgard-sdk/fraud-proof";
 import { Data } from "@lucid-evolution/lucid";
 
@@ -29,7 +32,10 @@ import {
   detectProtectedOutputSignerMissingCompleteReplay,
   type ProtectedOutputSignerMissingEvidence,
 } from "./protected-output-signer-missing.js";
-import { type ProtectedOutputSignerStage } from "./workflow.js";
+import {
+  protectedOutputSignerEvidenceIdentity,
+  type ProtectedOutputSignerStage,
+} from "./workflow.js";
 
 /** Rebuilds all accepted/forced submitter material from the authenticated block. */
 export const deriveProtectedOutputSignerMissingAuthenticatedSource = async ({
@@ -87,23 +93,41 @@ export const deriveProtectedOutputSignerMissingAuthenticatedSource = async ({
       encodeProofThreadForcedSourceKey(key).toString("hex") ===
         evidence.subject.source_key,
   );
-  if (forced === undefined || forced.value.verdict === "ForcedTxValid") {
+  if (forced === undefined) {
     throw new Error(
       "protectedOutputSignerMissing forced subject disappeared from retained DA",
     );
   }
-  const reason = forced.value.verdict.ForcedTxInvalid.reason;
-  if (
-    evidence.subject.rejection_reason === null ||
-    Data.to(reason as never, RejectionReasonSchema as never) !==
-      Data.to(
-        evidence.subject.rejection_reason as never,
-        RejectionReasonSchema as never,
-      )
-  ) {
-    throw new Error(
-      "protectedOutputSignerMissing forced reason differs from authenticated source",
-    );
+  let forcedDirection: bigint;
+  if (forced.value.verdict === "ForcedTxValid") {
+    if (
+      !verdictSubjectIsCanonical(evidence.subject) ||
+      evidence.subject.direction !==
+        PROOF_THREAD_DIRECTION_WRONGFUL_ACCEPTANCE ||
+      evidence.subject.rejection_reason !== null
+    ) {
+      throw new Error(
+        "protectedOutputSignerMissing forced verdict differs from authenticated source",
+      );
+    }
+    forcedDirection = PROOF_THREAD_DIRECTION_WRONGFUL_ACCEPTANCE;
+  } else {
+    const reason = forced.value.verdict.ForcedTxInvalid.reason;
+    if (
+      evidence.subject.direction !==
+        PROOF_THREAD_DIRECTION_WRONGFUL_REJECTION ||
+      evidence.subject.rejection_reason === null ||
+      Data.to(reason as never, RejectionReasonSchema as never) !==
+        Data.to(
+          evidence.subject.rejection_reason as never,
+          RejectionReasonSchema as never,
+        )
+    ) {
+      throw new Error(
+        "protectedOutputSignerMissing forced reason differs from authenticated source",
+      );
+    }
+    forcedDirection = PROOF_THREAD_DIRECTION_WRONGFUL_REJECTION;
   }
   const material = deriveMidgardForcedTxFaultEvidenceMaterial(
     forced.fullTransactionCbor,
@@ -132,7 +156,7 @@ export const deriveProtectedOutputSignerMissingAuthenticatedSource = async ({
       reconstruction: block.reconstruction,
       eventKey,
     }),
-    forcedDirection: 1n,
+    forcedDirection,
   });
 };
 
@@ -171,11 +195,21 @@ export const prepareProtectedOutputSignerMissingRecoveryMaterial = async (
   detectionId: string,
 ) => {
   const findings = detectProtectedOutputSignerMissingCompleteReplay(canonical);
-  if (findings.length !== 1)
-    throw new Error(
-      "protectedOutputSignerMissing public replay requires one exact finding",
-    );
-  const evidence = findings[0]!;
+  const matching = findings.filter(
+    (finding) =>
+      `protected-output-signer-missing:${protectedOutputSignerEvidenceIdentity(finding)}` ===
+      detectionId,
+  );
+  const evidence =
+    matching.length === 1
+      ? matching[0]!
+      : findings.length === 1
+        ? findings[0]!
+        : (() => {
+            throw new Error(
+              "protectedOutputSignerMissing public replay requires one exact finding",
+            );
+          })();
   const source = await deriveProtectedOutputSignerMissingAuthenticatedSource({
     block: canonical,
     evidence,

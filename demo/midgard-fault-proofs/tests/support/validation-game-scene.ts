@@ -78,6 +78,7 @@ export type GameScene = {
   readonly proverKey: string;
   readonly proverAddress: string;
   readonly threadPolicyId: string;
+  readonly threadExpiryHash: string;
   readonly game: DeployedScript;
   readonly boundary: DeployedScript;
   readonly timeout: DeployedScript;
@@ -201,6 +202,7 @@ export const setUpGameScene = async (): Promise<SeededGameScene> => {
     proverKey: prover.hash,
     proverAddress: prover.address,
     threadPolicyId,
+    threadExpiryHash: threadExpiry.hash,
     threadPolicy,
     ...deployThreadHolders(threadPolicyId, threadExpiry.hash, award.hash),
     scriptReferences: new Map(),
@@ -238,6 +240,11 @@ export const threadDatum = (
         startedAt: BigInt(identity.startedAt),
         defenderVkh: identity.defenderVkh,
       }),
+      expiry_header: {
+        started_at: BigInt(identity.startedAt),
+        defender_vkh: identity.defenderVkh,
+        thread_expiry_v1: scene.threadExpiryHash,
+      },
     },
     CaseThreadDatum,
   );

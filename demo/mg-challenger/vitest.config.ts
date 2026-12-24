@@ -67,7 +67,7 @@ const durationTablePath = fileURLToPath(
 const config = defineConfig({
   plugins: [rawSqlLoaderPlugin()],
   test: {
-    // Refuses the run when onchain/aiken/plutus.json is stale.
+    // Refuses the run when onchain/plutarch/plutus.json is stale.
     projects: [
       // Workspace packages load from a per-run source bundle; files that need
       // them module-by-module run in `testing-profile:source`.

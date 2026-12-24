@@ -30,7 +30,6 @@ import {
   authenticatedHeaderObservation,
   buildCanonicalBlockFixture,
   type FixtureTransaction,
-  h32,
   outRefCbor,
 } from "./helpers/canonical-block-evidence-fixture.js";
 
@@ -171,7 +170,6 @@ describe("production missing-signature workflow evidence", () => {
       classification,
     });
     const admitted = await admitMissingSignatureArtifact(artifact);
-    expect(admitted.resolvedVkey).toBe(TARGET_VKEY);
     expect(admitted.requiredSignerHashes).toEqual([TARGET_HASH]);
     expect(admitted.addrTxWits).toEqual([]);
     expect(admitted.txInclusion.nativeTxId).toBe(
@@ -179,8 +177,8 @@ describe("production missing-signature workflow evidence", () => {
     );
   });
 
-  it("refuses an operator-substituted vkey even when it is well formed", async () => {
-    const evidence = await canonicalEvidence([missing(), publicVkeySource()]);
+  it("admits a missing signer with no public verification-key preimage", async () => {
+    const evidence = await canonicalEvidence([missing()]);
     const decision =
       await MISSING_SIGNATURE_COMPLETE_CANONICAL_REPLAY.replay(evidence);
     const classification = requireMissingSignatureClassification(
@@ -193,31 +191,9 @@ describe("production missing-signature workflow evidence", () => {
       evidence,
       classification,
     });
-    const poisoned: MissingSignatureArtifact = {
-      ...artifact,
-      resolvedVkey: h32(0x22),
-    };
-    await expect(admitMissingSignatureArtifact(poisoned)).rejects.toThrow(
-      "not the deterministic committed public preimage",
-    );
-  });
-
-  it("routes an unknown public vkey preimage away from the direct family", async () => {
-    const evidence = await canonicalEvidence([missing()]);
-    const decision =
-      await MISSING_SIGNATURE_COMPLETE_CANONICAL_REPLAY.replay(evidence);
-    const classification = requireMissingSignatureClassification(
-      await classifyCanonicalBlockViolations({
-        evidence,
-        detections: decision.detections,
-      }),
-    );
-    await expect(
-      prepareMissingSignatureArtifact({
-        evidence,
-        classification,
-      }),
-    ).rejects.toThrow("requires validationTraceDispute");
+    const admitted = await admitMissingSignatureArtifact(artifact);
+    expect(admitted.requiredSignerHashes).toEqual([TARGET_HASH]);
+    expect(admitted.addrTxWits).toEqual([]);
   });
 
   it("rejects a durable transaction/source substitution before proof construction", async () => {

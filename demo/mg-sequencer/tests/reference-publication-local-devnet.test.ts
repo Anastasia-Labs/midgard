@@ -82,7 +82,7 @@ it.skipIf(runDirectory === undefined)(
     );
     const blueprint = JSON.parse(
       await readFile(
-        new URL("../../../onchain/aiken/plutus.json", import.meta.url),
+        new URL("../../../onchain/plutarch/plutus.json", import.meta.url),
         "utf8",
       ),
     );

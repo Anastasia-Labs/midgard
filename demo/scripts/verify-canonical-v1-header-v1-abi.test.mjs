@@ -12,7 +12,7 @@ import {
 } from "./verify-canonical-v1-header-v1-abi.mjs";
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
-const realBlueprintPath = resolve(repoRoot, "onchain/aiken/plutus.json");
+const realBlueprintPath = resolve(repoRoot, "onchain/plutarch/plutus.json");
 const realSdkModulePath = resolve(repoRoot, "demo/midgard-sdk/dist/index.js");
 
 const contract = JSON.parse(
@@ -73,13 +73,13 @@ const makeSdkSchema = (source = contract) => ({
 
 // Every other case in this file builds both "projections" out of the contract
 // under test, so they prove only that the contract agrees with itself. This case consumes the two projections it does NOT own —
-// the blueprint the Aiken compiler generated and the Data schema the built SDK
+// the blueprint midgard-export generated and the Data schema the built SDK
 // exports at runtime. It fails closed when either artifact is absent: a missing build must
 // redden the suite, not silently delete its only real comparison.
-test("agrees with the real Aiken blueprint and the real SDK runtime schema", async () => {
+test("agrees with the real Plutarch blueprint and the real SDK runtime schema", async () => {
   assert.ok(
     existsSync(realBlueprintPath),
-    `the generated Aiken blueprint is required: ${realBlueprintPath}; run \`aiken build\` in onchain/aiken`,
+    `the generated Plutarch blueprint is required: ${realBlueprintPath}; run \`pnpm --dir demo deployment:build preprod-testing\``,
   );
   assert.ok(
     existsSync(realSdkModulePath),
@@ -111,7 +111,7 @@ test("agrees with the real Aiken blueprint and the real SDK runtime schema", asy
   assert.equal(sdkProjection.fields.length, contract.fields.length);
 });
 
-test("accepts the canonical contract and matching SDK/Aiken projections", () => {
+test("accepts the canonical contract and matching SDK/blueprint projections", () => {
   assert.doesNotThrow(() =>
     verifyHeaderV1Abi({
       contract,
@@ -166,7 +166,7 @@ test("rejects reordered, missing, extra, type, group, tag, and arity mutations",
       },
     ],
     [
-      "Aiken type mutation",
+      "blueprint type mutation",
       () => {
         const blueprint = makeBlueprint();
         blueprint.definitions[contract.fields[0].aikenRef].dataType = "integer";

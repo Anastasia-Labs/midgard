@@ -30,10 +30,11 @@ import {
   daBondConstants,
   economicsConstants,
   limitConstants,
-  renderAiken,
-  renderTemplateExports,
+  renderPinExports,
+  renderPlutarchProfiles,
   timingConstants,
-} from "./deployment-profile-aiken.mjs";
+  verifyBlueprintVerifierPins,
+} from "./deployment-profile-plutarch.mjs";
 import { validateOperatorEconomics } from "./deployment-profile-operator-economics.mjs";
 import {
   canonicalJson,
@@ -60,7 +61,7 @@ import {
   specDaBondWithdrawDelayFloorMs,
   validationTraceDisputeInstalled,
 } from "./deployment-profile-budgets.mjs";
-import { aikenBinary } from "../../scripts/lib/aiken.mjs";
+import { plutarchExporterBinary } from "../../scripts/lib/plutarch.mjs";
 export {
   COMMIT_TTL_FUTURE_BUFFER_MS,
   DA_RESPONSE_CHUNK_BYTES,
@@ -141,8 +142,8 @@ const validateExcludedFraudProofCategories = (categories) => {
     );
 };
 
-// Timing keys read only off chain. Every other timing key is an Aiken constant
-// (timingConstants); renderAiken never reads these.
+// Timing keys read only off chain. Every other timing key is a Plutarch
+// ProfileConfig constant (timingConstants); renderPlutarchProfiles never reads these.
 const offChainTimingKeys = ["ledger_retention_ms"];
 const timingKeys = [...Object.keys(timingConstants), ...offChainTimingKeys];
 
@@ -496,20 +497,14 @@ export const generateProfiles = async (selected, check = false) => {
       throw new Error(`Conflicting economics schedule ${key}`);
     economics[key] = profile.economics;
   }
-  const template = readFileSync(
-    resolve(root, "config/deployments/env.ak.template"),
+  const pinsText = readFileSync(
+    resolve(root, "config/deployments/plutarch-pins.json"),
     "utf8",
   );
-  const outputs = Object.fromEntries(
-    Object.entries(profiles).map(([name, profile]) => [
-      `onchain/aiken/env/${name}.ak`,
-      renderAiken(profile, template),
-    ]),
-  );
-  outputs["onchain/aiken/env/default.ak"] =
-    outputs["onchain/aiken/env/mainnet.ak"];
-  outputs["onchain/aiken/env/testnet.ak"] =
-    outputs["onchain/aiken/env/preprod-testing.ak"];
+  const outputs = {
+    "onchain/plutarch/src/Midgard/Env/Profiles.hs":
+      renderPlutarchProfiles(profiles),
+  };
   outputs["demo/midgard-core/src/generated-deployment-profiles.ts"] =
     `export const DEPLOYMENT_PROFILES = ${JSON.stringify(profiles, null, 2)} as const;\n\n` +
     `export const DEPLOYMENT_PROFILE_DIGESTS = ${JSON.stringify(Object.fromEntries(Object.entries(profiles).map(([name, profile]) => [name, profileDigest(profile)])), null, 2)} as const;\n\n` +
@@ -518,7 +513,7 @@ export const generateProfiles = async (selected, check = false) => {
     `export const PRODUCTION_DEPLOYMENT_PROFILE_NAMES = ${JSON.stringify(productionProfileNames)} as const;\n\n` +
     `/** The least span from planning a commit to its TTL (\`deployment-profiles.mjs\`). */\n` +
     `export const COMMIT_TTL_FUTURE_BUFFER_MS = ${COMMIT_TTL_FUTURE_BUFFER_MS};\n\n` +
-    renderTemplateExports(template) +
+    renderPinExports(pinsText) +
     `export const SELECTED_DEPLOYMENT_PROFILE = DEPLOYMENT_PROFILES[${JSON.stringify(selected)}];\n` +
     `export const SELECTED_DEPLOYMENT_PROFILE_DIGEST = DEPLOYMENT_PROFILE_DIGESTS[${JSON.stringify(selected)}];\n` +
     `const freezeNativeScript = (script: object): void => {\n  for (const child of Object.values(script) as unknown[]) if (typeof child === "object" && child !== null) freezeNativeScript(child);\n  Object.freeze(script);\n};\n` +
@@ -544,16 +539,15 @@ if (
   resolve(process.argv[1]) === fileURLToPath(import.meta.url)
 ) {
   const [command, requested, ...extra] = process.argv.slice(2);
+  const pinsPath = resolve(root, "config/deployments/plutarch-pins.json");
+  const coreGeneratedPath = resolve(
+    root,
+    "demo/midgard-core/src/generated-deployment-profiles.ts",
+  );
   const selected =
     requested ??
     (command === "check" || command === "build"
-      ? readFileSync(
-          resolve(
-            root,
-            "demo/midgard-core/src/generated-deployment-profiles.ts",
-          ),
-          "utf8",
-        ).match(
+      ? readFileSync(coreGeneratedPath, "utf8").match(
           /SELECTED_DEPLOYMENT_PROFILE\s*=\s*DEPLOYMENT_PROFILES\[\s*"([^"]+)"\s*\]/u,
         )?.[1]
       : undefined);
@@ -563,31 +557,32 @@ if (
     );
   const profile = await generateProfiles(selected, command === "check");
   if (command === "build") {
-    const blueprintPath = resolve(root, "onchain/aiken/plutus.json");
+    const blueprintPath = resolve(root, "onchain/plutarch/plutus.json");
     if (existsSync(buildRecordPath(blueprintPath)))
       unlinkSync(buildRecordPath(blueprintPath));
-    // Hashed before the build: `aiken build` only reads these, and a record
+    // Hashed before the build: `midgard-export` only reads these, and a record
     // must describe the inputs the compiler actually saw.
     const sourceHash = blueprintSourceHash(root);
     const result = spawnSync(
-      aikenBinary(),
-      ["build", "--env", selected.replaceAll("-", "_")],
-      { cwd: resolve(root, "onchain/aiken"), stdio: "inherit" },
+      plutarchExporterBinary({ root }),
+      ["--profile", selected, blueprintPath],
+      { cwd: resolve(root, "onchain/plutarch"), stdio: "inherit" },
     );
     if (result.error) throw result.error;
     if (result.status !== 0) process.exit(result.status ?? 1);
+    verifyBlueprintVerifierPins(
+      JSON.parse(readFileSync(blueprintPath, "utf8")),
+      readFileSync(pinsPath, "utf8"),
+    );
+    const record = {
+      profile,
+      profileDigest: profileDigest(profile),
+      blueprintHash: blueprintHash(blueprintPath),
+      sourceHash,
+    };
     writeFileSync(
       buildRecordPath(blueprintPath),
-      JSON.stringify(
-        {
-          profile,
-          profileDigest: profileDigest(profile),
-          blueprintHash: blueprintHash(blueprintPath),
-          sourceHash,
-        },
-        null,
-        2,
-      ) + "\n",
+      `${JSON.stringify(record, null, 2)}\n`,
     );
   }
 }

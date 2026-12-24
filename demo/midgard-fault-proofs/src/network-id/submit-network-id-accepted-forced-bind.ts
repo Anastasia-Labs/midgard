@@ -4,13 +4,14 @@ import {
   requireOwnSpendPurpose,
   requireUniqueOutputIndex,
 } from "@al-ft/midgard-sdk/core";
-import { proofThreadDirectionOfForcedLeaf } from "@al-ft/midgard-sdk/fraud-proof";
 import {
   isAnyNetworkIdMismatch,
   NetworkIdForcedStepDatum,
   NetworkIdForcedStepSpendRedeemerSchema,
   NetworkIdStep02Datum,
   type NetworkIdStep02State,
+  proofThreadDirectionOfForcedLeaf,
+  rejectionReasonPhase,
 } from "@al-ft/midgard-sdk/fraud-proof";
 import {
   type BuildTxWithRedeemer,
@@ -38,6 +39,35 @@ import { networkIdSubmitError } from "./submit-common.js";
 import { sameFault } from "./submit-network-id-step-02.same-fault.js";
 
 const STEP_LABEL = "network-id accepted forced step";
+
+const AFTER_OUTPUT_NETWORK_PHASE8_ARMS = new Set([
+  "MintDeclaredAssetLimit",
+  "ScriptSourceMissing",
+  "RedeemerMissing",
+  "UnusedScriptWitness",
+  "UnusedRedeemer",
+  "MintItemMalformed",
+]);
+
+const forcedStepAllowsDirBCompound = (
+  faultClaim: PreparedNetworkIdAcceptedForced["faultClaim"],
+  reason: Exclude<
+    PreparedNetworkIdAcceptedForced["forcedSource"]["membership"]["value"]["verdict"],
+    "ForcedTxValid"
+  >["ForcedTxInvalid"]["reason"],
+): boolean => {
+  if (faultClaim.kind === "transaction-network") {
+    return (
+      reason !== "NetworkIdMismatch" &&
+      rejectionReasonPhase(reason, { body_network_mismatch: true }) >= 2
+    );
+  }
+  if (rejectionReasonPhase(reason, { body_network_mismatch: true }) > 8) {
+    return true;
+  }
+  const arm = typeof reason === "string" ? reason : Object.keys(reason)[0];
+  return arm !== undefined && AFTER_OUTPUT_NETWORK_PHASE8_ARMS.has(arm);
+};
 
 /**
  * Spends the thread step 01 parked at the forced door with an accepted forced
@@ -71,10 +101,15 @@ export const buildNetworkIdAcceptedForcedBind = async ({
     throw networkIdSubmitError("forced binding step is not deployed");
   if (prepared.expectedNetworkId !== contracts.expectedNetworkId)
     throw networkIdSubmitError("forced evidence targets another deployment");
-  if (
-    proofThreadDirectionOfForcedLeaf(prepared.forcedSource.membership.value) !==
-    0n
-  )
+  const leaf = prepared.forcedSource.membership.value;
+  const leafDirection = proofThreadDirectionOfForcedLeaf(leaf);
+  const compoundAllowed =
+    leaf.verdict !== "ForcedTxValid" &&
+    forcedStepAllowsDirBCompound(
+      prepared.faultClaim,
+      leaf.verdict.ForcedTxInvalid.reason,
+    );
+  if (leafDirection !== 0n && !compoundAllowed)
     throw networkIdSubmitError("accepted forced binding requires direction 0");
   const claimed =
     prepared.faultClaim.kind === "transaction-network"

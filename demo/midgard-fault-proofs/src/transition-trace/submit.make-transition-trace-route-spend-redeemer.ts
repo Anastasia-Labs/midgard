@@ -5,7 +5,10 @@ import {
   requireReferenceInputIndex,
   requireUniqueOutputIndex,
 } from "@al-ft/midgard-sdk/core";
-import { TransitionTraceRouteSpendRedeemer } from "@al-ft/midgard-sdk/fraud-proof";
+import {
+  TransitionTraceRouteCarriedSpendRedeemer,
+  TransitionTraceRouteSpendRedeemer,
+} from "@al-ft/midgard-sdk/fraud-proof";
 import {
   type BuildTxWithRedeemer,
   Data,
@@ -28,6 +31,7 @@ import {
   transitionProofCbor,
   type TransitionProofInput,
 } from "./proof-material.js";
+import type { TransitionTraceStructuredCarriagePlan } from "./structured-carriage.js";
 
 export type SubmitTransitionTraceProofConfig = {
   readonly lucid: LucidEvolution;
@@ -56,6 +60,8 @@ export type SubmitTransitionTraceProofConfig = {
   readonly publishCarriage?: boolean;
   /** The workflow's view of its proof-materials address, on a workflow. */
   readonly materials?: ProofMaterialsAccess;
+  /** Force `route_v1` Arm 1 (`StructuredCarriage`) or Arm 0 legacy; auto-selected when omitted. */
+  readonly useStructuredCarriage?: boolean;
 };
 
 export type TransitionTraceProofBuild = {
@@ -142,6 +148,7 @@ export const makeTransitionTraceRouteSpendRedeemer = ({
   computationThreadUnit,
   proof,
   proofReferences,
+  structuredCarriage,
   onLayout,
 }: {
   readonly threadUtxo: UTxO;
@@ -150,6 +157,10 @@ export const makeTransitionTraceRouteSpendRedeemer = ({
   readonly computationThreadUnit: string;
   readonly proof: TransitionProofInput;
   readonly proofReferences: readonly UTxO[];
+  readonly structuredCarriage?: {
+    readonly plan: TransitionTraceStructuredCarriagePlan;
+    readonly utxos: readonly UTxO[];
+  };
   readonly onLayout: (layout: TransitionTraceRouteSpendLayout) => void;
 }): BuildTxWithRedeemer =>
   ((ctx) => {
@@ -167,6 +178,25 @@ export const makeTransitionTraceRouteSpendRedeemer = ({
       ),
     };
     onLayout(layout);
+    if (structuredCarriage !== undefined) {
+      return Data.to(
+        {
+          Continue: [
+            {
+              StructuredCarriage: {
+                input_index: layout.inputIndex,
+                output_index: layout.outputIndex,
+                evidence: structuredCarriage.plan.evidenceData(
+                  ctx,
+                  structuredCarriage.utxos,
+                ),
+              },
+            },
+          ],
+        },
+        TransitionTraceRouteCarriedSpendRedeemer,
+      );
+    }
     const encoded = Data.to(
       {
         Continue: [

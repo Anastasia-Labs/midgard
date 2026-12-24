@@ -9,10 +9,10 @@ import { realBlueprintPathOverride } from "./environment.js";
 
 const moduleDir = path.dirname(fileURLToPath(import.meta.url));
 const blueprintCandidates = [
-  path.resolve(moduleDir, "../../../onchain/aiken/plutus.json"),
-  path.resolve(moduleDir, "../../../../onchain/aiken/plutus.json"),
-  path.resolve(process.cwd(), "../../onchain/aiken/plutus.json"),
-  path.resolve(process.cwd(), "onchain/aiken/plutus.json"),
+  path.resolve(moduleDir, "../../../onchain/plutarch/plutus.json"),
+  path.resolve(moduleDir, "../../../../onchain/plutarch/plutus.json"),
+  path.resolve(process.cwd(), "../../onchain/plutarch/plutus.json"),
+  path.resolve(process.cwd(), "onchain/plutarch/plutus.json"),
 ] as const;
 
 export const loadPhasMembershipWithdrawalScript = (): Script => {
@@ -21,7 +21,7 @@ export const loadPhasMembershipWithdrawalScript = (): Script => {
     blueprintCandidates.find((candidate) => existsSync(candidate));
   if (blueprintPath === undefined) {
     throw new Error(
-      `Failed to locate Aiken blueprint for PHAS membership validator. Looked in: ${blueprintCandidates.join(", ")}`,
+      `Failed to locate Plutarch blueprint for PHAS membership validator. Looked in: ${blueprintCandidates.join(", ")}`,
     );
   }
   const blueprint = SDK.parsePhasMembershipBlueprint(

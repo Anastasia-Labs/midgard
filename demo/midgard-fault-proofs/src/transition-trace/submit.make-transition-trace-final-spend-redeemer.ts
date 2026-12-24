@@ -7,8 +7,12 @@ import {
 } from "@al-ft/midgard-sdk/core";
 import {
   TransitionFaultProof,
+  TransitionTraceCarriedFinalSpendRedeemer,
+  TransitionTraceCarriedL1EventFinalSpendRedeemer,
+  TransitionTraceCarriedYieldFinalSpendRedeemer,
   TransitionTraceFinalSpendRedeemer,
   TransitionTraceL1EventFinalSpendRedeemer,
+  TransitionTraceStructuredEvidence,
   TransitionTraceYieldFinalSpendRedeemer,
 } from "@al-ft/midgard-sdk/fraud-proof";
 import { CompletedFraudWitness } from "@al-ft/midgard-sdk/state-queue";
@@ -36,6 +40,8 @@ export const makeTransitionTraceFinalSpendRedeemer = ({
   fraudProofDatum,
   yieldReferences = [],
   proofReferences = [],
+  structuredEvidence,
+  yieldFinal,
   completedFraudWitness,
   l1Event = false,
   eventReference,
@@ -49,6 +55,10 @@ export const makeTransitionTraceFinalSpendRedeemer = ({
   readonly fraudProofDatum: string;
   readonly yieldReferences?: readonly UTxO[];
   readonly proofReferences?: readonly UTxO[];
+  readonly structuredEvidence?: (
+    ctx: RedeemerContext,
+  ) => TransitionTraceStructuredEvidence;
+  readonly yieldFinal?: boolean;
   readonly l1Event?: boolean;
   readonly eventReference?: { readonly order: UTxO; readonly external?: UTxO };
   readonly completedFraudWitness?: (
@@ -100,67 +110,99 @@ export const makeTransitionTraceFinalSpendRedeemer = ({
         throw new Error(
           "Timed transition final requires its event reference and completed-fraud queue witness",
         );
-      return Data.to(
-        {
-          Continue: [
-            {
-              ...args,
-              event_reference: {
-                order_index: requireReferenceInputIndex(
+      const l1Common = {
+        ...args,
+        event_reference: {
+          order_index: requireReferenceInputIndex(
+            ctx,
+            eventReference.order,
+            "timed transition Order",
+          ),
+          external_data_index:
+            eventReference.external === undefined
+              ? null
+              : requireReferenceInputIndex(
                   ctx,
-                  eventReference.order,
-                  "timed transition Order",
+                  eventReference.external,
+                  "timed transition retained data",
                 ),
-                external_data_index:
-                  eventReference.external === undefined
-                    ? null
-                    : requireReferenceInputIndex(
-                        ctx,
-                        eventReference.external,
-                        "timed transition retained data",
-                      ),
-              },
-              completed_fraud_witness: Data.from<Data>(
-                Data.to(completedFraudWitness(ctx), CompletedFraudWitness),
-              ),
-              yield_ref_input_index: requireReferenceInputIndex(
-                ctx,
-                yieldReferences[0]!,
-                "timed transition semantic yield",
-              ),
-            },
-          ],
         },
-        TransitionTraceL1EventFinalSpendRedeemer,
-      );
+        completed_fraud_witness: Data.from<Data>(
+          Data.to(completedFraudWitness(ctx), CompletedFraudWitness),
+        ),
+        yield_ref_input_index: requireReferenceInputIndex(
+          ctx,
+          yieldReferences[0]!,
+          "timed transition semantic yield",
+        ),
+      };
+      return structuredEvidence !== undefined
+        ? Data.to(
+            {
+              Continue: [{ ...l1Common, evidence: structuredEvidence(ctx) }],
+            },
+            TransitionTraceCarriedL1EventFinalSpendRedeemer,
+          )
+        : Data.to(
+            { Continue: [l1Common] },
+            TransitionTraceL1EventFinalSpendRedeemer,
+          );
     }
-    return proofReferences.length === 0
-      ? Data.to({ Continue: [args] }, TransitionTraceFinalSpendRedeemer)
+    const isYieldFinal =
+      yieldFinal ??
+      (proofReferences.length > 0 && structuredEvidence === undefined);
+    if (!isYieldFinal) {
+      return structuredEvidence !== undefined
+        ? Data.to(
+            {
+              Continue: [{ ...args, evidence: structuredEvidence(ctx) }],
+            },
+            TransitionTraceCarriedFinalSpendRedeemer,
+          )
+        : Data.to({ Continue: [args] }, TransitionTraceFinalSpendRedeemer);
+    }
+    const yieldCommon = {
+      ...args,
+      output_ref_indices: [],
+      deposit_event_ref_index: 0n,
+      deposit_external_ref_index: null,
+      deposit_opening: null,
+      completed_fraud_witness:
+        completedFraudWitness === undefined
+          ? null
+          : Data.from<Data>(
+              Data.to(completedFraudWitness(ctx), CompletedFraudWitness),
+            ),
+      yield_ref_input_indices: yieldReferences.map((utxo) =>
+        requireReferenceInputIndex(
+          ctx,
+          utxo,
+          "transition-trace semantic yield",
+        ),
+      ),
+    };
+    return structuredEvidence !== undefined
+      ? Data.to(
+          {
+            Continue: [
+              {
+                ...yieldCommon,
+                proof_carrier: Data.from(
+                  Data.to(
+                    structuredEvidence(ctx),
+                    TransitionTraceStructuredEvidence,
+                  ),
+                ),
+              },
+            ],
+          },
+          TransitionTraceCarriedYieldFinalSpendRedeemer,
+        )
       : Data.to(
           {
             Continue: [
               {
-                ...args,
-                output_ref_indices: [],
-                deposit_event_ref_index: 0n,
-                deposit_external_ref_index: null,
-                deposit_opening: null,
-                completed_fraud_witness:
-                  completedFraudWitness === undefined
-                    ? null
-                    : Data.from<Data>(
-                        Data.to(
-                          completedFraudWitness(ctx),
-                          CompletedFraudWitness,
-                        ),
-                      ),
-                yield_ref_input_indices: yieldReferences.map((utxo) =>
-                  requireReferenceInputIndex(
-                    ctx,
-                    utxo,
-                    "transition-trace semantic yield",
-                  ),
-                ),
+                ...yieldCommon,
                 proof_ref_indices: proofReferences.map((utxo) =>
                   requireReferenceInputIndex(
                     ctx,

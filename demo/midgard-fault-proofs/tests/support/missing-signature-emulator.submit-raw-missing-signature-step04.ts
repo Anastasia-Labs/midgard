@@ -133,7 +133,7 @@ export const submitRawMissingSignatureStep04 = async ({
     lucid: harness.proverLucid,
     contracts: harness.missingSignature,
     categoryId: harness.category.categoryId,
-    stepIndex: 3,
+    stepIndex: 2,
     threadOutRef,
   });
   const state = requireLinearFaultStepState({
@@ -141,7 +141,7 @@ export const submitRawMissingSignatureStep04 = async ({
     threadUtxo,
     signer: harness.proverSigner,
     schema: SDKFraudProof.MissingSignatureStep04Datum,
-    stepIndex: 3,
+    stepIndex: 2,
   });
   const planned = planMissingSignatureAddressWitnessesOpening({
     anchorSourceKind: 0n,

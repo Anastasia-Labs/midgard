@@ -2,10 +2,11 @@ import { type MidgardTxInput } from "@al-ft/midgard-sdk/core";
 import {
   encodeMidgardTxInputCanonical,
   type FieldOpening,
+  NATIVE_SCRIPT_DECODING_CLASS_PENDING,
   NATIVE_SCRIPT_DECODING_DIRECTION_WRONGFUL_REJECTION,
   NATIVE_SCRIPT_DECODING_REFUSAL_CLASS_MALFORMED,
+  type NativeScriptDecodingAnyScanThreadState,
   nativeScriptDecodingOpenedSubjectState,
-  type NativeScriptDecodingScanThreadState,
   NativeScriptDecodingStep03OpenSubjectSpendRedeemer,
 } from "@al-ft/midgard-sdk/fraud-proof";
 import {
@@ -105,10 +106,11 @@ export const buildNativeScriptDecodingStep03OpenSubject = async ({
   });
   if (
     face !== null &&
-    state.direction !== NATIVE_SCRIPT_DECODING_DIRECTION_WRONGFUL_REJECTION
+    (state.direction !== NATIVE_SCRIPT_DECODING_DIRECTION_WRONGFUL_REJECTION ||
+      state.scan_reason_class === NATIVE_SCRIPT_DECODING_CLASS_PENDING)
   ) {
     throw nativeScriptDecodingSubmitError(
-      "an out-of-domain accusation can close only for direction B.",
+      "an out-of-domain accusation can close only for direct direction B.",
     );
   }
 
@@ -161,7 +163,7 @@ export const buildNativeScriptDecodingStep03OpenSubject = async ({
     ];
   }
 
-  let nextState: NativeScriptDecodingScanThreadState;
+  let nextState: NativeScriptDecodingAnyScanThreadState;
   let destinationAddress: string;
   if (face === null) {
     if (subjectFieldInputs === undefined) {

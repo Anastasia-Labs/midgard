@@ -18,6 +18,7 @@ import type { ValidationTraceContextItemHolder } from "../../src/validation-trac
 import {
   bytes,
   constr,
+  expiryHeaderOf,
   stepDatum,
 } from "../../src/validation-trace-dispute/one-step-data.js";
 import { contextStepDrive } from "./validation-trace-dispute-one-step-context-drive.js";
@@ -144,6 +145,7 @@ export const contextItemDrive = (from: keyof typeof CONTEXT_ITEM_STEPS) => {
           prover,
         });
         const item = plan.context.item!;
+        const expiry = expiryHeaderOf(before.utxo.datum!);
         const staged = plutusConstrFieldCbor(before.utxo.datum!, [1, 0]);
         const pending = (control: string) =>
           stepDatum(
@@ -154,6 +156,7 @@ export const contextItemDrive = (from: keyof typeof CONTEXT_ITEM_STEPS) => {
               bytes(item.witnessHash),
               item.claimedNextCbor,
             ]),
+            expiry,
           );
         expect(item.claimedNextCbor).not.toBe(item.controlCbor);
         expect(honest.datum).toBe(pending(item.controlCbor));
@@ -170,8 +173,7 @@ export const contextItemDrive = (from: keyof typeof CONTEXT_ITEM_STEPS) => {
  * The rows of the CEK context item step after our trace's state `from`; the
  * drive returned for further rows. `refuses` declares, inside the rows, the
  * case that pins the stage refusing an unbound item step: it and its
- * `refusedBy` pin sit in the test file, where the traced refusal run plans
- * it and records it (scripts/run-traced-refusals.mjs).
+ * `refusedBy` pin sit in the test file.
  */
 export const describeContextItemStep = (
   from: Parameters<typeof contextItemDrive>[0],

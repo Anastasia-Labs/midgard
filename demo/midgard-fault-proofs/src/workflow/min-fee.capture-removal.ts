@@ -12,7 +12,7 @@ import {
   type CanonicalEvidenceBuilderInput,
   prepareMinFeeFromCanonicalEvidence,
 } from "../evidence/prepare-from-evidence.js";
-import { planFaultProofFieldOpening } from "../field-opening.plan-fault-proof-field-opening.js";
+import { planMinFeeFieldOpenings } from "../min-fee/field-planning.js";
 import type { MinFeeContracts } from "../min-fee-contracts.js";
 import {
   admitMinFeeForcedArtifact,
@@ -54,24 +54,17 @@ export const admitMinFeeArtifact = (
     throw new Error("min-fee carriage owner must be a 28-byte key hash");
   }
   const parsed = parseArtifact(value);
-  const fieldPlans = parsed.fieldItemCbors.map((items, fieldIndex) =>
-    planFaultProofFieldOpening({
-      anchorSourceKind: 0n,
-      fieldIndex,
-      anchorTxId: parsed.artifact.nativeTxId,
-      nativeTxCompactCbor: parsed.artifact.nativeTxCompactCbor,
-      itemCbors: items,
-      owner: carriageOwner,
-      publish: false,
-      ...(fieldIndex < 6
-        ? {}
-        : {
-            witnessSet: parsed.witnessSet,
-            anchorWitnessSetHash: parsed.inclusion.nativeTx.witness_set_hash,
-          }),
-      label: `min-fee artifact field ${fieldIndex.toString()}`,
-    }),
-  );
+  const fieldPlans = planMinFeeFieldOpenings({
+    anchorSourceKind: 0n,
+    anchorTxId: parsed.artifact.nativeTxId,
+    anchorWitnessSetHash: parsed.inclusion.nativeTx.witness_set_hash,
+    nativeTxCompactCbor: parsed.artifact.nativeTxCompactCbor,
+    witnessSet: parsed.witnessSet,
+    fieldItemCbors: parsed.fieldItemCbors,
+    owner: carriageOwner,
+    publishCarriages: false,
+    labelPrefix: "min-fee artifact",
+  });
   const boundary = minimumFeeFromProofSource({
     sourceKind: "normal",
     source: {
@@ -121,24 +114,17 @@ export const admitWorkflowArtifact = async (
       nativeTxCompactCbor: evidence.nativeTxCompactCbor,
       txMembershipProofCbor: "",
     },
-    fieldPlans: fieldItemCbors.map((items, fieldIndex) =>
-      planFaultProofFieldOpening({
-        anchorSourceKind: 1n,
-        fieldIndex,
-        anchorTxId: forced.transactionId,
-        nativeTxCompactCbor: evidence.nativeTxCompactCbor,
-        itemCbors: items,
-        owner,
-        publish: true,
-        ...(fieldIndex < 6
-          ? {}
-          : {
-              witnessSet: evidence.witnessSet,
-              anchorWitnessSetHash: evidence.state.bad_tx.witness_set_hash,
-            }),
-        label: `min-fee forced field ${fieldIndex}`,
-      }),
-    ),
+    fieldPlans: planMinFeeFieldOpenings({
+      anchorSourceKind: 1n,
+      anchorTxId: forced.transactionId,
+      anchorWitnessSetHash: evidence.state.bad_tx.witness_set_hash,
+      nativeTxCompactCbor: evidence.nativeTxCompactCbor,
+      witnessSet: evidence.witnessSet,
+      fieldItemCbors,
+      owner,
+      publishCarriages: true,
+      labelPrefix: "min-fee forced",
+    }),
   };
 };
 

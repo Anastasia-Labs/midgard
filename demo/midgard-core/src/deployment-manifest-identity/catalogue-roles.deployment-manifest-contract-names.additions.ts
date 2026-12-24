@@ -48,6 +48,13 @@ const DEPLOYMENT_MANIFEST_CONTRACT_NAME_ADDITIONS = [
   // item of a variable-width field without walking the whole field.
   "fieldGrammarCertificateSpend",
   "fieldGrammarCertificateMint",
+  "validationTraceDisputeCekCoreStagedMsmLoop",
+  "validationTraceDisputeCekCoreStagedPv11SeqLoop",
+  "validationTraceDisputeCekCoreStagedPv11ValueCoinLoop",
+  "validationTraceDisputeCekCoreStagedPv11ValueMapLoop",
+  "validationTraceDisputeCekCoreStagedExpModGcd",
+  "validationTraceDisputeCekCoreSemanticMemoryLoop",
+  "validationTraceDisputeCekCoreStagedBlsFinalLoop",
 ] as const;
 
 export const DEPLOYMENT_MANIFEST_CONTRACT_NAMES = Object.freeze([
