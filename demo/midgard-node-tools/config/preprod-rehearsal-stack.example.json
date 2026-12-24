@@ -7,7 +7,7 @@
   "wallets": {
     "operator": {
       "seedEnv": "L1_OPERATOR_SEED_PHRASE",
-      "minimumLovelace": "1410000000"
+      "minimumLovelace": "1650000000"
     },
     "merge": {
       "seedEnv": "L1_OPERATOR_SEED_PHRASE_FOR_MERGE_TX",
@@ -35,7 +35,7 @@
     },
     "availability": {
       "seedEnv": "STACK_AVAILABILITY_SEED",
-      "minimumLovelace": "7540000000"
+      "minimumLovelace": "7750000000"
     },
     "daResponder": {
       "seedEnv": "STACK_DA_RESPONDER_SEED",
@@ -91,6 +91,7 @@
     "alertWebhookUrlFile": "/absolute/path/to/private-rehearsal/alert-webhook-url",
     "alertHeartbeatUrlFile": "/absolute/path/to/private-rehearsal/alert-heartbeat-url",
     "transferCheckSeedFile": null,
+    "site": null,
     "retainedDaHost": "retained-da.rehearsal.example.com"
   }
 }

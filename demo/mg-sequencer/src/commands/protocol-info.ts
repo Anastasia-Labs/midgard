@@ -8,6 +8,7 @@ import {
   MIDGARD_PROTOCOL_INFO_API_VERSION,
   type MidgardConsensusProfile,
 } from "@al-ft/midgard-core/consensus-profile";
+import { SELECTED_DEPLOYMENT_PROFILE } from "@al-ft/midgard-core/deployment-profile";
 import type { Network } from "@lucid-evolution/lucid";
 
 import { positiveSafeInteger } from "../artifact-schema.js";
@@ -29,6 +30,10 @@ type ProtocolInfoCommon = {
   readonly protocolFeeParameters: {
     readonly minFeeA: string;
     readonly minFeeB: string;
+  };
+  readonly timing: {
+    readonly blockMaturityMs: number;
+    readonly eventWaitMs: number;
   };
   readonly submissionLimits: {
     readonly maxSubmitTxCborBytes: number;
@@ -100,6 +105,10 @@ export const encodeProtocolInfo = ({
     protocolFeeParameters: {
       minFeeA: stringifyNonNegativeBigInt(nodeConfig.MIN_FEE_A, "MIN_FEE_A"),
       minFeeB: stringifyNonNegativeBigInt(nodeConfig.MIN_FEE_B, "MIN_FEE_B"),
+    },
+    timing: {
+      blockMaturityMs: SELECTED_DEPLOYMENT_PROFILE.timing.block_maturity_ms,
+      eventWaitMs: SELECTED_DEPLOYMENT_PROFILE.timing.event_wait_ms,
     },
     submissionLimits: {
       maxSubmitTxCborBytes: configuredMax,

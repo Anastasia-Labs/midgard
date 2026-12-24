@@ -137,7 +137,6 @@ describe("mg-node submit coalescer & unbatched router hardening", () => {
         minFeeA: 0n,
         minFeeB: 0n,
         maxSubmitTxCborBytes: MIDGARD_CONSENSUS_LIMITS.maxTxCanonicalCborBytes,
-        currentSlot: () => 100,
       },
       submitRouter: router,
       edgePreCheck: false,

@@ -21,7 +21,6 @@ import { loadAttachedStackConfig } from "../src/full-stack/attached-config.js";
 import { configureStackCommittee } from "../src/full-stack/committee.js";
 import type { StackConfig } from "../src/full-stack/config.js";
 import { generateDaServices } from "../src/full-stack/da-services.js";
-import { StackProcesses } from "../src/full-stack/process.js";
 import { preparePublicImages } from "../src/full-stack/public-runtime.js";
 import { runStackWorkflow } from "../src/full-stack/workflow.js";
 import { SIGNED_RELEASE_FILES } from "../src/sign-deployment-release.js";
@@ -160,7 +159,7 @@ async function deployStack(
     }),
   );
   await generateDaServices(
-    new StackProcesses(primary.config, {
+    new RecordingProcesses(primary.config, {
       ...primaryEnv,
       L1_ORIGIN: formatL1Origin(origin),
     }),
@@ -423,7 +422,7 @@ function fakePostgres() {
     if (created !== undefined && identity === null)
       identity = { run_id: created[1]!, hub_oracle_policy_id: created[2]! };
     if (query.includes("to_regclass")) return { exists: identity !== null };
-    if (query.includes("full_stack_controller_identity")) return identity;
+    if (query.includes("full_stack.controller_identity")) return identity;
     return { empty: true };
   };
 }

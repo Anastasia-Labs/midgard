@@ -2,11 +2,17 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 
 import type { ReplicaHeadLevel } from "@al-ft/midgard-replica";
 
+import { decodeForcedVerdict } from "../projection/forced-txs.js";
 import type { LiveProjection } from "../projection/reader.js";
 import {
+  decodeTxCursor,
   encodeRecentBlockCursor,
+  encodeTxCursor,
   HEAD_LEVEL_RANK,
+  TX_CURSOR_BYTES,
+  type TxCursor,
 } from "../projection/schema.js";
+import type { BlockPlace, LandedBlockRow } from "../projection/types.js";
 import {
   encodeReadPage,
   type MgNodeHeadParam,
@@ -15,9 +21,11 @@ import {
   parseHeadParam,
   parseReadPage,
   parseRecentBlocksPage,
+  type ReadPage,
   type ResolvedHeadMode,
   resolveHeadMode,
 } from "./params.js";
+import { handleEventListRoute } from "./routes-event-lists.js";
 import { handleEventStatusRoute } from "./routes-event-status.js";
 import { handleUtxoReadRoute, type ReadRouteContext } from "./routes-utxo.js";
 
@@ -60,22 +68,94 @@ const txStatusEntries = (
         confirmedLedgerFinalized: false,
       };
     }
-    // An inclusion or the soft view overrides a refusal, even when the
+    // An inclusion or the soft view overrides every rejection, even when the
     // requested head shows neither.
-    const refused = softOverlay?.refusals.get(txId);
-    if (
-      refused !== undefined &&
-      found === undefined &&
-      !softOverlay?.hasTx(txId)
-    ) {
-      return {
-        txId: txIdHex,
-        status: "rejected",
-        reasonCode: refused.code,
-        reasonDetail: refused.detail,
-      };
+    if (found === undefined && !softOverlay?.hasTx(txId)) {
+      const judged = base.queryForcedRejection(txId, mode.baseHead);
+      if (judged !== undefined) {
+        const { rejection } = decodeForcedVerdict(judged.inclusionCbor);
+        return {
+          txId: txIdHex,
+          status: "rejected",
+          reasonCode: rejection!.code,
+          reasonDetail: rejection!.detail,
+          headerHash: judged.headerHash.toString("hex"),
+          headLevel: judged.headLevel,
+          recordsFrom,
+        };
+      }
+      const refused = softOverlay?.refusals.get(txId);
+      if (refused !== undefined) {
+        return {
+          txId: txIdHex,
+          status: "rejected",
+          reasonCode: refused.code,
+          reasonDetail: refused.detail,
+        };
+      }
     }
     return { txId: txIdHex, status: "not_found", recordsFrom };
+  });
+};
+
+const blockSummary = (row: LandedBlockRow) => ({
+  headerHash: row.headerHash.toString("hex"),
+  parentHash: row.parentHash.toString("hex"),
+  cardanoTxHash: row.cardanoTxHash?.toString("hex") ?? null,
+  utxosRoot: row.utxosRoot.toString("hex"),
+  depositsRoot: row.depositsRoot.toString("hex"),
+  withdrawalsRoot: row.withdrawalsRoot.toString("hex"),
+  forcedTransactionsRoot: row.forcedTransactionsRoot.toString("hex"),
+  blockStartTime: new Date(row.startTimeMs).toISOString(),
+  blockEndTime: new Date(row.endTimeMs).toISOString(),
+  blockTime: new Date(row.blockTimeMs).toISOString(),
+  l2TransactionCount: row.l2TransactionCount,
+  depositCount: row.depositCount,
+  withdrawalCount: row.withdrawalCount,
+  forcedTransactionCount: row.forcedTransactionCount,
+  totalEventCount: row.totalEventCount,
+  headLevel: row.headLevel,
+});
+
+type TxListEntry = TxCursor &
+  Readonly<{
+    txCbor: Buffer;
+    forced: boolean;
+    /** Absent while the transaction is accepted but in no block yet. */
+    block?: BlockPlace;
+  }>;
+
+/** Newest first: the accepted transactions no block holds yet, unless one block is asked for, then the rest. */
+const listTxs = (
+  { projection, softOverlay }: ReadRouteContext,
+  of: Parameters<LiveProjection["queryTxs"]>[0]["of"],
+  after: TxCursor | undefined,
+  limit: number,
+): readonly TxListEntry[] => {
+  const address = of !== undefined && "address" in of ? of.address : undefined;
+  const overlay =
+    (of === undefined || address !== undefined) &&
+    (after === undefined || after.soft)
+      ? softOverlay
+      : undefined;
+  const parent = overlay?.currentParent;
+  return projection.readAtTip(parent, (base) => {
+    const soft: readonly TxListEntry[] =
+      overlay === undefined || parent === undefined
+        ? []
+        : overlay
+            .latestTxs(after?.seq, limit + 1, address)
+            .map((tx) => ({ ...tx, soft: true, forced: false }));
+    if (soft.length > limit) return soft;
+    const landed = base.queryTxs({
+      of,
+      before: after?.soft ? undefined : after,
+      limit: limit - soft.length,
+    });
+    return [
+      ...soft,
+      ...landed.map((tx) => ({ ...tx, soft: false, block: tx })),
+    ];
   });
 };
 
@@ -94,7 +174,10 @@ export const handleReadRoute = async (
   if (await handleUtxoReadRoute(method, pathname, params, req, res, ctx)) {
     return true;
   }
-  if (await handleEventStatusRoute(method, pathname, params, res, ctx)) {
+  if (
+    (await handleEventStatusRoute(method, pathname, params, res, ctx)) ||
+    (await handleEventListRoute(method, pathname, params, res, ctx))
+  ) {
     return true;
   }
 
@@ -129,18 +212,7 @@ export const handleReadRoute = async (
       rows,
       parsed.page,
       (row) => encodeRecentBlockCursor(row),
-      (row) => ({
-        headerHash: row.headerHash.toString("hex"),
-        blockStartTime: new Date(row.startTimeMs).toISOString(),
-        blockEndTime: new Date(row.endTimeMs).toISOString(),
-        blockTime: new Date(row.blockTimeMs).toISOString(),
-        l2TransactionCount: row.l2TransactionCount,
-        depositCount: row.depositCount,
-        withdrawalCount: row.withdrawalCount,
-        forcedTransactionCount: row.forcedTransactionCount,
-        totalEventCount: row.totalEventCount,
-        headLevel: row.headLevel,
-      }),
+      blockSummary,
     );
     sendRawJson(
       res,
@@ -156,32 +228,33 @@ export const handleReadRoute = async (
       sendJson(res, 400, { error: "Invalid block hash" });
       return true;
     }
-    let page;
+    let page: ReadPage;
     try {
-      page = parseReadPage(params, 32);
+      page = parseReadPage(params);
     } catch {
       sendJson(res, 400, { error: "Invalid page" });
       return true;
     }
-    const { hashes, headLevel } = projection.queryBlockTxHashes({
-      headerHash,
-      cursor: page.cursor,
-      limit: page.limit,
-    });
-    const encoded = encodeReadPage(
-      hashes,
+    const block = projection.queryBlock(headerHash);
+    if (block === undefined) {
+      sendJson(res, 404, { error: "Block not found" });
+      return true;
+    }
+    const { entriesArrayJson, nextCursor } = encodeReadPage(
+      projection.queryBlockTxHashes({
+        headerHash,
+        cursor: page.cursor,
+        limit: page.limit,
+      }),
       page,
-      (h) => h,
-      (h) => h.toString("hex"),
+      (hash) => hash,
+      (hash) => hash.toString("hex"),
     );
-    const headField =
-      headLevel === undefined
-        ? ""
-        : `,"headLevel":${JSON.stringify(headLevel)}`;
+    const summary = JSON.stringify(blockSummary(block)).slice(1, -1);
     sendRawJson(
       res,
       200,
-      `{"hashes":${encoded.entriesArrayJson},"nextCursor":${JSON.stringify(encoded.nextCursor)}${headField}}`,
+      `{${summary},"hashes":${entriesArrayJson},"nextCursor":${JSON.stringify(nextCursor)}}`,
     );
     return true;
   }
@@ -212,6 +285,7 @@ export const handleReadRoute = async (
         sendJson(res, 410, {
           error: "Transaction is final and its body is no longer kept",
           headerHash: found.headerHash.toString("hex"),
+          blockTime: new Date(found.blockTimeMs).toISOString(),
           headLevel: found.headLevel,
         });
         return true;
@@ -219,6 +293,7 @@ export const handleReadRoute = async (
       sendJson(res, 200, {
         tx: found.txCbor.toString("hex"),
         headerHash: found.headerHash.toString("hex"),
+        blockTime: new Date(found.blockTimeMs).toISOString(),
         headLevel: found.headLevel,
       });
       return true;
@@ -229,6 +304,7 @@ export const handleReadRoute = async (
         sendJson(res, 200, {
           tx: soft.txCbor.toString("hex"),
           headerHash: null,
+          blockTime: null,
           parentHeaderHash: soft.parentHeaderHash,
           headLevel: "soft",
         });
@@ -351,32 +427,62 @@ export const handleReadRoute = async (
   }
 
   if (method === "GET" && pathname === "/txs") {
-    if (!projection.indexHistory) {
+    if (!projection.archive) {
       sendJson(res, 501, {
         error:
-          "Address history indexing is disabled; start mg-node with --index-history or --archive",
+          "This node keeps no transaction history; start it with --archive",
       });
       return true;
     }
-    let address: string;
-    let page;
-    try {
-      address = parseAddressParam(params.get("address"));
-      page = parseReadPage(params, 32);
-    } catch {
-      sendJson(res, 400, { error: "Invalid address" });
+    const rawAddress = params.get("address");
+    const rawHash = params.get("header_hash");
+    if (rawAddress !== null && rawHash !== null) {
+      sendJson(res, 400, {
+        error: "Ask for the transactions of an address or of a block, not both",
+      });
       return true;
     }
-    const rows = projection.queryAddressHistory({
-      address,
-      cursor: page.cursor,
-      limit: page.limit,
-    });
+    const headerHash = parseFixedHexParam(rawHash, 28);
+    if (rawHash !== null && headerHash === null) {
+      sendJson(res, 400, { error: "Invalid block hash" });
+      return true;
+    }
+    let address: string | undefined;
+    let page: ReadPage;
+    let after: TxCursor | undefined;
+    try {
+      address = rawAddress === null ? undefined : parseAddressParam(rawAddress);
+      page = parseReadPage(params, TX_CURSOR_BYTES);
+      after =
+        page.cursor === undefined ? undefined : decodeTxCursor(page.cursor);
+    } catch {
+      sendJson(res, 400, { error: "Invalid address or page" });
+      return true;
+    }
     const encoded = encodeReadPage(
-      rows,
+      listTxs(
+        ctx,
+        headerHash !== null
+          ? { headerHash }
+          : address === undefined
+            ? undefined
+            : { address },
+        after,
+        page.limit,
+      ),
       page,
-      (row) => row.txId,
-      (row) => row.txCbor.toString("hex"),
+      encodeTxCursor,
+      ({ txId, txCbor, forced, block }) => ({
+        txId: txId.toString("hex"),
+        tx: txCbor.toString("hex"),
+        forced,
+        headerHash: block?.headerHash.toString("hex") ?? null,
+        blockTime:
+          block === undefined
+            ? null
+            : new Date(block.blockTimeMs).toISOString(),
+        headLevel: block?.headLevel ?? "soft",
+      }),
     );
     sendRawJson(
       res,

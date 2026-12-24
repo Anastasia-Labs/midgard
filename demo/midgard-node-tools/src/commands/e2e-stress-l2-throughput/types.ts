@@ -298,6 +298,7 @@ export type ParseE2EL2StressOptions = {
   readonly lovelace?: string;
   readonly feeHeadroomLovelace?: string;
   readonly walletSeedPhrase?: string;
+  readonly walletSeedPhraseFile?: string;
   readonly walletSeedPhraseEnv?: string;
   readonly stressWalletSeedPhraseEnvs?: readonly string[];
   readonly l2Address?: string;

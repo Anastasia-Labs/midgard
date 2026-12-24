@@ -37,6 +37,10 @@ export const registerStressWalletConsolidateCommand = (
       DEFAULT_WALLET_SEED_ENV,
     )
     .option(
+      "--treasury-wallet-seed-phrase-file <path>",
+      "Absolute path of a mode-0600 file holding that seed phrase instead; public profiles accept only this",
+    )
+    .option(
       "--endpoint <url>",
       "Midgard sequencer endpoint used for /submit and /readyz",
       defaultMidgardNodeEndpoint(),
@@ -101,6 +105,7 @@ export const registerStressWalletConsolidateCommand = (
       async (options: {
         readonly count: string;
         readonly treasuryWalletSeedPhraseEnv: string;
+        readonly treasuryWalletSeedPhraseFile?: string;
         readonly endpoint: string;
         readonly readEndpoint?: string;
         readonly startIndex: string;
@@ -121,6 +126,7 @@ export const registerStressWalletConsolidateCommand = (
         try {
           treasurySeedPhrase = resolveWalletSeedPhrase({
             walletSeedPhraseEnv: options.treasuryWalletSeedPhraseEnv,
+            walletSeedPhraseFile: options.treasuryWalletSeedPhraseFile,
           });
         } catch (error) {
           failCli("stress-wallets:consolidate", error);

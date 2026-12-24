@@ -9,7 +9,7 @@ tools_root=$(CDPATH= cd -- "$chain_root/../.." && pwd)
 # official immutable digest. compose.yaml repeats these pins for the compose
 # graph; change both together (scripts/release/toolchain.mjs checks the tags
 # in both).
-ISOLATED_CHAIN_CARDANO_NODE_IMAGE="ghcr.io/intersectmbo/cardano-node:11.1.3@sha256:b863d5751bf691588995a8e12509057076e207270db65e88bb16bd543aaa9347"
+ISOLATED_CHAIN_CARDANO_NODE_IMAGE="ghcr.io/intersectmbo/cardano-node:11.2.4@sha256:66b992215ca8d7249b6e5ec7e14a6cc038ce609521e80784d3e27eeb8cdae3f1"
 ISOLATED_CHAIN_OGMIOS_IMAGE="cardanosolutions/ogmios:v7.0.0@sha256:8892ef5f77b94f1c95427cf9f2b40e6235a32b27a8b1e378db02289f3991617f"
 ISOLATED_CHAIN_KUPO_IMAGE="cardanosolutions/kupo:v2.11.0@sha256:0a8cd8b5e373103e9e0a68b162d82c69a6f76042bb073c31912724034e51ca9e"
 ISOLATED_CHAIN_POSTGRES_IMAGE="postgres:15.15-alpine@sha256:d4c38e1c60871a1e8fe5d05b639980ac7827c9e6920a5df663a16f86f398aca6"

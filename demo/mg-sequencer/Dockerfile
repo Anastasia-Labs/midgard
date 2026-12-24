@@ -2,7 +2,7 @@
 
 ARG MIDGARD_NODE_BUILD_IMAGE=node:24.22.3
 ARG MIDGARD_NODE_RUNTIME_IMAGE=node:24.22.3-bookworm-slim
-ARG MIDGARD_GO_BUILD_IMAGE=golang:1.26.5-bookworm
+ARG MIDGARD_GO_BUILD_IMAGE=golang:1.26.10-bookworm
 ARG MIDGARD_RUST_BUILD_IMAGE=rust:1.94.1-bookworm
 
 FROM ${MIDGARD_NODE_BUILD_IMAGE} AS base
@@ -37,7 +37,7 @@ RUN --mount=type=cache,id=midgard-l1-node-transport-go-mod,target=/go/pkg/mod \
 COPY l1-node-transport/native ./
 RUN --mount=type=cache,id=midgard-l1-node-transport-go-mod,target=/go/pkg/mod \
   --mount=type=cache,id=midgard-l1-node-transport-go-build,target=/root/.cache/go-build \
-  test "$(go version | awk '{print $3}')" = "go1.26.5" \
+  test "$(go version | awk '{print $3}')" = "go1.26.10" \
   && go test ./... \
   && CGO_ENABLED=0 go build -trimpath \
     -ldflags="-s -w -buildid=" \
@@ -57,6 +57,7 @@ COPY da-committee-node/package.json ./da-committee-node/package.json
 COPY l1-node-transport/package.json ./l1-node-transport/package.json
 COPY lucid-midgard/package.json ./lucid-midgard/package.json
 COPY mg-node/package.json ./mg-node/package.json
+COPY midgard-app/package.json ./midgard-app/package.json
 COPY midgard-core/package.json ./midgard-core/package.json
 COPY midgard-da/package.json ./midgard-da/package.json
 COPY midgard-mpf-native/package.json ./midgard-mpf-native/package.json

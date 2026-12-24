@@ -34,6 +34,7 @@ export {
   openProviderL1View,
   resolveL1Access,
 } from "./l1-view.js";
+export { loadUserDeployment } from "./manifest.js";
 export {
   connectMidgardNode,
   type UserNode,

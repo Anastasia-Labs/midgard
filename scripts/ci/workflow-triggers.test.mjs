@@ -101,6 +101,7 @@ const scenarios = {
         "da-committee-node",
         "midgard-l1-follower",
         "midgard-user-cli",
+        "midgard-app",
         "l1-fork-simulator",
         "midgard-node-typecheck",
         "midgard-node",

@@ -228,25 +228,41 @@ describe("wallet journey resume", () => {
       ),
     );
   });
-  it("resends the saved signed transfer after a lost response without rebuilding", async () => {
+  it("resends the saved transfer after a lost response and waits for the read node to show it", async () => {
     const value = await journey();
     value.txStatus({ status: "not_found" });
     const transfer = [value.byId("cycle-0-transfer")];
     await expect(runStackWorkflow(value.context, transfer)).rejects.toThrow(
       "response lost",
     );
-    const saved = await readJsonIfPresent(value.transferFile);
-    expect(saved).toMatchObject({ txId: value.sent[0]!.txId });
-    value.setSubmit(async () => ({ accepted: true }));
-    // The node never saw it, so confirmation stays open; the resend is what matters.
-    await expect(runStackWorkflow(value.context, transfer)).rejects.toThrow(
-      "completion has not been confirmed",
-    );
+    const saved = (await readJsonIfPresent(value.transferFile)) as {
+      txId: string;
+      fee: string;
+      senderBalanceBefore: string;
+    };
+    value.setSubmit(async () => {
+      // The feed reaches the read node only after its next status answer.
+      const answers = [new Response(JSON.stringify({ status: "not_found" }))];
+      const committed = { ...committedTransfer(false), txId: saved.txId };
+      vi.stubGlobal(
+        "fetch",
+        async () => answers.shift() ?? new Response(JSON.stringify(committed)),
+      );
+      vi.stubGlobal("setTimeout", (next: () => void) => setImmediate(next));
+      const amount = BigInt(value.config.journey.transferLovelace);
+      const change =
+        BigInt(saved.senderBalanceBefore) - amount - BigInt(saved.fee);
+      value.hold(value.user, [{ txHash: saved.txId, lovelace: change }]);
+      value.hold(value.recipient, [{ txHash: saved.txId, lovelace: amount }]);
+      return { accepted: true };
+    });
+    const journal = await runStackWorkflow(value.context, transfer);
+    expect(journal.steps["cycle-0-transfer"]).toMatchObject({
+      status: "complete",
+      attempts: 2,
+    });
     expect(value.sent).toHaveLength(2);
     expect(value.sent[1]).toEqual(value.sent[0]);
-    expect(
-      value.reads.filter((address) => address === value.user),
-    ).toHaveLength(1);
     expect(await readJsonIfPresent(value.transferFile)).toEqual(saved);
   });
   it("refuses a saved transfer whose fee was changed", async () => {
@@ -296,6 +312,7 @@ describe("wallet journey resume", () => {
       alertWebhookUrlFile: join(root, "alert-webhook-url"),
       alertHeartbeatUrlFile: join(root, "alert-heartbeat-url"),
       transferCheckSeedFile: null,
+      site: null,
       retainedDaHost: "retained-da.node.example.test",
     };
     value.processes.env.MIDGARD_PUBLIC_API_ORIGIN = "https://node.example.test";

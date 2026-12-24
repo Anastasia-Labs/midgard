@@ -26,10 +26,10 @@ let
     };
 
   cardanoNodeAssets = {
-    x86_64-linux = { asset = "linux-amd64"; sha256 = "530fb99986fbdccc46f9ee0dd86cabb1393b015feac9173cb731d89fa748365f"; };
-    aarch64-linux = { asset = "linux-arm64"; sha256 = "3b638c87448bf08d3680f9116ca92e876579b865c0540f8f33b5c586a02ebf8a"; };
-    x86_64-darwin = { asset = "macos-amd64"; sha256 = "f8cc4181a16ffab896e3b981819fbd8865e9b0838e4eef09a48542090332403b"; };
-    aarch64-darwin = { asset = "macos-arm64"; sha256 = "8c3162031d63838709a5d59117130ddf8059b3456a367ea374b054cf2161a960"; };
+    x86_64-linux = { asset = "linux-amd64"; sha256 = "fb69ec27ecf7ccaa9b44cdc0d4b3cc1e1a97898947b649a451faa9cd48ed5540"; };
+    aarch64-linux = { asset = "linux-arm64"; sha256 = "f0bb8b864ec1e44f2b28effe051f17479672dfc50ad46e66d44cf0db6e51032b"; };
+    x86_64-darwin = { asset = "macos-amd64"; sha256 = "2677ceed90525177b81dc6ab2c0f56d32ad3b754c6f31324ffd4497b7ea3675f"; };
+    aarch64-darwin = { asset = "macos-arm64"; sha256 = "1a0f34befea7e98190a2ce4f78bc70aa6a3c89a1441e01e8e9d9a4f2fb5bca38"; };
   };
   # Ogmios, Kupo and Mithril publish no Intel macOS build.
   ogmiosAssets = {

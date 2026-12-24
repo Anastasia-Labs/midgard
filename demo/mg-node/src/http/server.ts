@@ -15,6 +15,7 @@ import {
   MIDGARD_CONSENSUS_PROFILE,
   MIDGARD_PROTOCOL_INFO_API_VERSION,
 } from "@al-ft/midgard-core/consensus-profile";
+import { SELECTED_DEPLOYMENT_PROFILE } from "@al-ft/midgard-core/deployment-profile";
 import type { L1SlotConfig } from "@al-ft/midgard-core/l1-slot-config";
 import type { PhaseBConfig } from "@al-ft/midgard-validation/types";
 import type { Network } from "@lucid-evolution/lucid";
@@ -33,6 +34,7 @@ import type { MgNodeSoftOverlay } from "../soft-feed/overlay.js";
 import {
   createDefaultEdgeStatelessPreCheck,
   type EdgeStatelessPreCheck,
+  wallSlotAt,
 } from "../submit/edge-precheck.js";
 import type { MultiOperatorSubmitRouter } from "../submit/router.js";
 import { formatLandedHead, type MgNodeSyncHealth } from "../sync-health.js";
@@ -45,6 +47,7 @@ import {
   parseHeadParam,
   PublicReadDataLimitError,
 } from "./params.js";
+import { ROUTE_METHODS } from "./route-methods.js";
 import { handleReadRoute } from "./routes-read.js";
 import {
   handleBatchSubmitRoute,
@@ -57,25 +60,6 @@ export const PUBLIC_CORS_HEADERS: Readonly<Record<string, string>> = {
     "Retry-After, X-Midgard-Soft-Head, X-Midgard-Landed-Head",
 };
 
-const ROUTE_METHODS: Readonly<Record<string, readonly string[]>> = {
-  "/healthz": ["GET"],
-  "/readyz": ["GET"],
-  "/protocol-info": ["GET"],
-  "/utxos": ["GET", "POST"],
-  "/utxo": ["GET"],
-  "/blocks": ["GET"],
-  "/block": ["GET"],
-  "/tx": ["GET"],
-  "/tx-status": ["GET", "POST"],
-  "/deposit-status": ["GET"],
-  "/withdrawal-status": ["GET"],
-  "/bridged-policies": ["GET"],
-  "/txs": ["GET"],
-  "/tx/evaluate": ["POST"],
-  "/submit": ["POST"],
-  "/submit/batch": ["POST"],
-};
-
 const MAX_JSON_BODY_BYTES = 128 * 1024;
 const MAX_SUBMIT_BODY_BYTES =
   MIDGARD_CONSENSUS_LIMITS.maxTxCanonicalCborBytes + 64 * 1024;
@@ -86,7 +70,6 @@ export type MgNodeProtocolInfoConfig = Readonly<{
   minFeeA: bigint;
   minFeeB: bigint;
   maxSubmitTxCborBytes: number;
-  currentSlot: () => number | bigint;
 }>;
 
 export type MgNodeHttpServerOptions = Readonly<{
@@ -203,17 +186,24 @@ const sendRaw = (
   res.end(bodyText);
 };
 
-const encodeProtocolInfoJson = (cfg: MgNodeProtocolInfoConfig) => ({
+const encodeProtocolInfoJson = (
+  cfg: MgNodeProtocolInfoConfig,
+  l1SlotConfig: L1SlotConfig,
+) => ({
   apiVersion: MIDGARD_PROTOCOL_INFO_API_VERSION,
   network: cfg.network,
   midgardNativeTxVersion: Number(MIDGARD_NATIVE_TX_VERSION) as 1,
-  currentSlot: BigInt(cfg.currentSlot()).toString(10),
+  currentSlot: wallSlotAt(l1SlotConfig, Date.now()).toString(10),
   consensusProfile: MIDGARD_CONSENSUS_PROFILE,
   hubOraclePolicyId: cfg.hubOraclePolicyId,
   supportedScriptLanguages: MIDGARD_SUPPORTED_SCRIPT_LANGUAGES,
   protocolFeeParameters: {
     minFeeA: cfg.minFeeA.toString(10),
     minFeeB: cfg.minFeeB.toString(10),
+  },
+  timing: {
+    blockMaturityMs: SELECTED_DEPLOYMENT_PROFILE.timing.block_maturity_ms,
+    eventWaitMs: SELECTED_DEPLOYMENT_PROFILE.timing.event_wait_ms,
   },
   submissionLimits: {
     maxSubmitTxCborBytes: cfg.maxSubmitTxCborBytes,
@@ -261,11 +251,26 @@ export const createMgNodeHttpServer = (
     evaluateCekVerdict: options.evaluateCekVerdict,
   });
 
+  /** What this node knows about how current it is. */
+  const syncStatus = () => {
+    const tip = projection.tip();
+    const { ready, reasons } = syncHealth.readiness();
+    const disputed = syncHealth.dispute();
+    return {
+      status: ready ? ("ready" as const) : ("not_ready" as const),
+      ...(softOverlay === undefined ? {} : { softHead: softOverlay.status() }),
+      ...(tip === undefined ? {} : { head: tip }),
+      ...(disputed === undefined ? {} : { disputed }),
+      ...(reasons.length === 0 ? {} : { reasons }),
+    };
+  };
+
   const readCtx = {
     projection,
     softOverlay,
     ledgerStore,
     l1Events,
+    network: protocolInfo.network,
     readBoundedJson: async (req: IncomingMessage): Promise<unknown> => {
       const raw = await readBoundedBody(req, MAX_JSON_BODY_BYTES);
       return JSON.parse(raw.toString("utf8")) as unknown;
@@ -333,24 +338,22 @@ export const createMgNodeHttpServer = (
       return;
     }
 
-    if (method === "GET" && pathname === "/readyz") {
-      const tip = projection.tip();
-      const { ready, reasons } = syncHealth.readiness();
-      const disputed = syncHealth.dispute();
-      sendJson(res, ready ? 200 : 503, {
-        status: ready ? "ready" : "not_ready",
-        ...(softOverlay === undefined
-          ? {}
-          : { softHead: softOverlay.status() }),
-        ...(tip === undefined ? {} : { head: tip }),
-        ...(disputed === undefined ? {} : { disputed }),
-        ...(reasons.length === 0 ? {} : { reasons }),
-      });
+    if (
+      method === "GET" &&
+      (pathname === "/readyz" || pathname === "/sync-status")
+    ) {
+      const body = syncStatus();
+      const isRefusal = pathname === "/readyz" && body.status !== "ready";
+      sendJson(res, isRefusal ? 503 : 200, body);
       return;
     }
 
     if (method === "GET" && pathname === "/protocol-info") {
-      sendJson(res, 200, encodeProtocolInfoJson(protocolInfo));
+      sendJson(
+        res,
+        200,
+        encodeProtocolInfoJson(protocolInfo, options.l1SlotConfig),
+      );
       return;
     }
 

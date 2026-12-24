@@ -8,7 +8,6 @@ export type SyncWorkerInitPayload = Readonly<{
   cfg: MgNodeConfigFile;
   dataDir: string;
   verifyScripts: ReplicaScriptVerificationMode;
-  indexHistory: boolean;
   archive: boolean;
   p2pListen: readonly string[];
   syncIntervalMs: number;
@@ -17,7 +16,6 @@ export type SyncWorkerInitPayload = Readonly<{
 
 /** Snapshot of follower-backed metadata pushed from the sync worker to the HTTP thread. */
 export type SyncFollowerSnapshot = Readonly<{
-  currentSlot: number;
   /** Why the L1 follower is not ready; empty while it is. */
   reasons: readonly string[];
   activeOperatorKey?: string;

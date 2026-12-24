@@ -13,6 +13,7 @@
  * function of the block, the stored facts and the config: no clock, no
  * network. The rewind of everything written here is the registry's.
  */
+import { ledgerEd25519SignatureReady } from "@al-ft/midgard-core";
 import { deriveBridgedL1PolicyId } from "@al-ft/midgard-core/bridged-assets";
 import {
   aikenSerialisedPlutusDataCborPreservingMapOrder,
@@ -31,6 +32,7 @@ import {
   type RetirementEvidence,
   type RetirementReason,
 } from "./derive-retirement.js";
+import { eventOwner } from "./owner.js";
 import {
   RETENTION_OUTPUT_UNSEEN,
   retentionUnseenDetail,
@@ -347,12 +349,13 @@ const admit = async (
     return;
   }
   const { block } = context;
+  if (list.kind === "withdrawal") await ledgerEd25519SignatureReady();
   await context.tx.query(
     "INSERT INTO l1_event_keys (kind, key, origin_outref, first_canonical_slot) VALUES (?, ?, ?, ?)",
     [list.kind, key, encodeOutRef(created.outRef), block.point.slot],
   );
   await context.tx.query(
-    `INSERT INTO ${EVENTS_TABLE} (kind, event_key, event_id, inclusion_time, facts_cbor, payload_cbor, original_assets_cbor, admission_tx_hash, admission_output_index, admission_tx_index, admitted_block_hash, admitted_height, admitted_slot, retired_slot, retained_tx_hash, retained_output_index) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?)`,
+    `INSERT INTO ${EVENTS_TABLE} (kind, event_key, event_id, inclusion_time, facts_cbor, payload_cbor, original_assets_cbor, admission_tx_hash, admission_output_index, admission_tx_index, admitted_block_hash, admitted_height, admitted_slot, retired_slot, retained_tx_hash, retained_output_index, owner) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?)`,
     [
       list.kind,
       key,
@@ -371,6 +374,7 @@ const admit = async (
         ? null
         : Buffer.from(event.retained.txHash, "hex"),
       event.retained?.index ?? null,
+      eventOwner(list.kind, plutusConstrFieldCbor(event.payloadCbor, [0, 1])),
     ],
   );
   for (const [l2PolicyId, l1PolicyId] of event.bridgedPolicies) {

@@ -64,8 +64,9 @@ destination is refused rather than overwritten.
 ## Runtime images
 
 The sequencer (`demo/mg-sequencer`), read/RPC replica (`demo/mg-node`),
-challenger (`demo/mg-challenger`) and DA committee member
-(`demo/da-committee-node`) build as four independent role images. A service
+challenger (`demo/mg-challenger`), DA committee member
+(`demo/da-committee-node`) and website (`demo/midgard-app`) build as five
+independent images. A service
 compiles in its network profile and refuses a deployment made for another.
 
 **The default image is the public one.** A build that names no target gives
@@ -99,7 +100,7 @@ user.
 
 ### Published images
 
-`.github/workflows/public-images.yml` builds all four on every pull request that
+`.github/workflows/public-images.yml` builds all five on every pull request that
 changes them, starts each, and checks its compiled profile. On a push to
 `tx-validation` it pushes the images it checked to
 `ghcr.io/anastasia-labs/midgard/<service>`, tagged with the full commit SHA, and

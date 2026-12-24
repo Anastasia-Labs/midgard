@@ -91,6 +91,7 @@ async function monitoredStack(
     ...stackEnvironment(config),
     MIDGARD_PUBLIC_API_ORIGIN: "https://node.example.test",
     MIDGARD_PUBLIC_READ_IMAGE: "registry.example/mg-node@sha256:00",
+    MIDGARD_ATTACHED_NODE_METRICS_HOST_PORT: "9564",
   };
   const file = (name: string) => join(directory, name);
   await builtCheckout(file("demo"));
@@ -114,6 +115,7 @@ async function monitoredStack(
     alertWebhookUrlFile: file("webhook"),
     alertHeartbeatUrlFile: file("heartbeat"),
     transferCheckSeedFile: file("seed"),
+    site: null,
     retainedDaHost: "retained-da.example.test",
   };
   edit(config, directory);
@@ -210,6 +212,8 @@ describe("a public stack's monitoring", () => {
     );
     expect(await targets(prometheus!)).toEqual([
       "midgard_nodes 127.0.0.1:9464",
+      // The second operator's node.
+      "midgard_nodes 127.0.0.1:9564",
       "watcher 127.0.0.1:3500",
       "mg-node 127.0.0.1:9465",
       // The two members of the example configuration.

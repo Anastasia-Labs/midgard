@@ -64,7 +64,7 @@ The ledger forecast horizon with these parameters is `ceil(3k/f)=25920` slots
 **not** a maximum supported outage for a follower of a continuing network. See
 the [consensus forecast explanation](https://ouroboros-consensus.cardano.intersectmbo.org/docs/references/miscellaneous/hard_won_wisdom/).
 
-Cardano-node 11.1.3, Ogmios v7.0.0, Kupo v2.11.0, and Postgres 15.15 are
+Cardano-node 11.2.4, Ogmios v7.0.0, Kupo v2.11.0, and Postgres 15.15 are
 fixed to official immutable image digests. The node pin includes the genesis
 cost-model override fix. The generated `run.env` records them.
 

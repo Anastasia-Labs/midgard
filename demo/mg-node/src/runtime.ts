@@ -50,7 +50,6 @@ export type MgNodeRuntimeOptions = Readonly<{
   /** Why the L1 state `source` reads may be stale; empty while it is current. */
   followerReasons?: () => readonly string[];
   verifyScripts?: ReplicaScriptVerificationMode;
-  indexHistory?: boolean;
   archive?: boolean;
   /** Block maturity duration in ms; event proof tables retain `>= 2 * blockMaturityMs`. */
   blockMaturityMs?: number;
@@ -134,7 +133,6 @@ export const startMgNodeRuntime = async (
   try {
     projection = new MgNodeProjectionStore({
       path: projectionPath,
-      indexHistory: options.indexHistory,
       archive: options.archive,
       blockMaturityMs: options.blockMaturityMs,
     });

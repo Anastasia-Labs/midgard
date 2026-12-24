@@ -79,7 +79,7 @@ limits:
   # 1,327,480 lovelace (1,448,160 with a stake credential on the address).
   fraud_proof_output_lovelace: 2000000
 economics:
-  profile: public-preprod-launch-v1
+  profile: mainnet-launch-v1
   requiredBondLovelace: 100000000000
   slashingPenaltyLovelace: 25000000000
   inactivitySlashingPenaltyLovelace: 10000000000

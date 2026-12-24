@@ -120,8 +120,19 @@ describe("native ledger authority", () => {
     await rm(directory, { recursive: true, force: true });
   });
 
-  it("binds the authority to the Shelley genesis the node runs", async () => {
+  it.each([
+    ["flat", { ShelleyGenesisFile: "shelley.json" }],
+    [
+      "enveloped",
+      {
+        Version: 2,
+        MinNodeVersion: "11.2.0",
+        Configuration: { Protocol: { ShelleyGenesisFile: "shelley.json" } },
+      },
+    ],
+  ])("binds the authority to a %s config's genesis", async (_form, config) => {
     await writeNode(1);
+    await writeFile(join(directory, "config.json"), JSON.stringify(config));
     const { nodeConfigPath: _, ...rest } = input();
     expect(await resolveNativeLedgerAuthority(input())).toEqual({
       ...rest,

@@ -59,9 +59,14 @@ export const registerPublicIngressReadTests = ({
       "/tx?tx_hash=00",
       "/tx-status?tx_hash=00",
       "/txs",
+      "/deposits?address=a",
       "/deposit-status?event_id=00",
+      "/withdrawals?address=a",
       "/withdrawal-status?event_id=00",
+      "/forced-transactions?header_hash=00",
       "/bridged-policies",
+      "/sync-status",
+      "/protocol-info",
     ];
     for (const path of paths) {
       const reply = await send(path);
@@ -88,11 +93,11 @@ export const registerPublicIngressReadTests = ({
       "POST /tx/evaluate",
     ]);
     // The sequencer keeps every other route, a longer path included.
-    assert.equal((await send("/protocol-info")).body, '{"ok":true}');
+    assert.equal((await send("/pipeline-status")).body, '{"ok":true}');
     assert.equal((await send("/txs/other")).body, '{"ok":true}');
     assert.deepEqual(
       seen.requests.map(({ url }) => url),
-      ["/protocol-info", "/txs/other"],
+      ["/pipeline-status", "/txs/other"],
     );
     for (const [path, requests] of [
       ["/utxos?address=a", 150],

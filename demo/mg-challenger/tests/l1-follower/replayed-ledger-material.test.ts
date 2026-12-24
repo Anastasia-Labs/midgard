@@ -221,6 +221,7 @@ it("checks only the commit for (T,T] and rejects L1 events in that child", async
     };
     const material = await source.materialFor({ ...h.block, view });
     expect(material.blockTimeMs).toBe(Number(endTime));
+    expect(material.commitTxHash).toBe(h.commitHash);
     // The forced mint is in the same L1 slot and would enter the lookback.
     const hashes = reads.mock.calls.map(([hash]) => hash.toString("hex"));
     expect(new Set(hashes)).toEqual(new Set([h.commitHash]));

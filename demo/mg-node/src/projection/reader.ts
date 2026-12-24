@@ -45,7 +45,9 @@ export type LiveProjection = Pick<
   | "querySpendableUtxosByAddress"
   | "queryRecentBlocks"
   | "queryTxByHash"
+  | "queryTxs"
   | "queryTxStatus"
+  | "queryForcedRejection"
   | "queryTxRecordsFromMs"
 >;
 
@@ -69,7 +71,7 @@ export const createTipReader =
 /** Read-only query surface shared by `MgNodeProjectionStore` and `MgNodeProjectionReader`. */
 export type MgNodeProjectionReadView = Pick<
   MgNodeProjectionStore,
-  | "indexHistory"
+  | "archive"
   | "tip"
   | "readAtTip"
   | "persistedChain"
@@ -77,13 +79,15 @@ export type MgNodeProjectionReadView = Pick<
   | "querySpendableUtxosByAddress"
   | "querySpendableUtxosByOutRefs"
   | "queryRecentBlocks"
+  | "queryBlock"
   | "queryBlockTxHashes"
   | "queryTxByHash"
   | "queryDepositProjection"
   | "queryWithdrawalProjection"
   | "queryBlockWithdrawalEntries"
   | "queryMergedEventBlockProof"
-  | "queryAddressHistory"
+  | "queryTxs"
+  | "queryEvents"
   | "queryRetainedManifest"
   | "queryRetainedBlob"
 >;
@@ -93,7 +97,7 @@ export type MgNodeProjectionReadView = Pick<
  * `MgNodeProjectionStore` writes blocks on the dedicated sync worker thread.
  */
 export class MgNodeProjectionReader implements MgNodeProjectionReadView {
-  readonly indexHistory: boolean;
+  readonly archive: boolean;
   private readonly db: DatabaseSync;
   private readonly queries: MgNodeProjectionQueries;
   readonly readAtTip: ReturnType<typeof createTipReader>;
@@ -101,12 +105,12 @@ export class MgNodeProjectionReader implements MgNodeProjectionReadView {
   constructor(
     options: Readonly<{
       path: string;
-      indexHistory?: boolean;
+      archive?: boolean;
       cacheSizeBytes?: number;
       mmapSizeBytes?: number;
     }>,
   ) {
-    this.indexHistory = options.indexHistory === true;
+    this.archive = options.archive === true;
     const cachePragmas = buildSqliteCachePragmaSql({
       cacheSizeBytes: options.cacheSizeBytes,
       mmapSizeBytes: options.mmapSizeBytes,
@@ -118,7 +122,7 @@ export class MgNodeProjectionReader implements MgNodeProjectionReadView {
       `PRAGMA busy_timeout = 5000; PRAGMA query_only = ON; PRAGMA temp_store = MEMORY; ${cachePragmas}`,
     );
     this.queries = new MgNodeProjectionQueries(this.db, {
-      indexHistory: this.indexHistory,
+      archive: this.archive,
     });
     this.readAtTip = createTipReader(this.db, this.queries);
   }
@@ -148,6 +152,7 @@ export class MgNodeProjectionReader implements MgNodeProjectionReadView {
   queryRecentBlocks = (
     input: Parameters<MgNodeProjectionQueries["queryRecentBlocks"]>[0],
   ) => this.queries.queryRecentBlocks(input);
+  queryBlock = (headerHash: Buffer) => this.queries.queryBlock(headerHash);
   queryBlockTxHashes = (
     input: Parameters<MgNodeProjectionQueries["queryBlockTxHashes"]>[0],
   ) => this.queries.queryBlockTxHashes(input);
@@ -160,9 +165,10 @@ export class MgNodeProjectionReader implements MgNodeProjectionReadView {
     this.queries.queryBlockWithdrawalEntries(headerHash);
   queryMergedEventBlockProof = (headerHashHex: string) =>
     this.queries.queryMergedEventBlockProof(headerHashHex);
-  queryAddressHistory = (
-    input: Parameters<MgNodeProjectionQueries["queryAddressHistory"]>[0],
-  ) => this.queries.queryAddressHistory(input);
+  queryTxs = (input: Parameters<MgNodeProjectionQueries["queryTxs"]>[0]) =>
+    this.queries.queryTxs(input);
+  queryEvents = (...page: Parameters<MgNodeProjectionQueries["queryEvents"]>) =>
+    this.queries.queryEvents(...page);
   queryRetainedManifest = (headerHash: Buffer) =>
     this.queries.queryRetainedManifest(headerHash);
   queryRetainedBlob = (blobId: Buffer) =>
@@ -194,6 +200,7 @@ export const openReadOnlyFollowerEventsReader = (
   input: Readonly<{
     followerPath: string;
     network: Network;
+    forcedOrderPolicyId: string;
     projection: Pick<MgNodeProjectionReader, "queryWithdrawalProjection">;
   }>,
 ): Readonly<{ l1Events: L1EventsReader; close: () => void }> => {
@@ -281,6 +288,7 @@ export const openReadOnlyFollowerEventsReader = (
     l1Events: createFollowerL1EventsReader({
       store: readOnlyStore,
       network: input.network,
+      forcedOrderPolicyId: input.forcedOrderPolicyId,
       projection: input.projection,
     }),
     close: () => {

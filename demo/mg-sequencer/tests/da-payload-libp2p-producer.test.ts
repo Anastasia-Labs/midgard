@@ -17,7 +17,6 @@ import { describe, expect, it } from "vitest";
 
 import { writeSharedFrameChunks } from "../src/da/libp2p-producer.create-da-libp2p-producer-transport.js";
 import {
-  createDaLibp2pProducerProbeTransport,
   createDaLibp2pRetainedPayloadRequestHandlers,
   type DaProducerProbeTransport,
   type DaProducerStream,
@@ -170,7 +169,6 @@ describe("libp2p DA producer", () => {
 
     expect(report).toMatchObject({
       configured: true,
-      mode: "bind-listen",
       passed: true,
       reachableCommitteePeers: 2,
       reachableCommitteeSignerIndexes: [0, 1],
@@ -182,7 +180,6 @@ describe("libp2p DA producer", () => {
         announceMultiaddrs: [`/dns4/producer.example/tcp/4001/p2p/${PEER_C}`],
       },
       failures: [],
-      warnings: [],
     });
     expect(requests.map((request) => request.peerId)).toEqual([PEER_A, PEER_B]);
     expect(requests[0]?.protocolId).toBe(
@@ -194,7 +191,7 @@ describe("libp2p DA producer", () => {
     ]);
   });
 
-  it("reports dial-only preflight as a probe without listener validation", async () => {
+  it("fails below the threshold, naming the member it could not reach", async () => {
     const manifest = parseManifestFixture();
     if (manifest === null) {
       throw new Error("expected libp2p publication manifest");
@@ -209,24 +206,13 @@ describe("libp2p DA producer", () => {
       },
     };
 
-    const report = await runDaLibp2pPreflight({
-      manifest,
-      transport,
-      mode: "dial-only",
-    });
+    const report = await runDaLibp2pPreflight({ manifest, transport });
 
     expect(report).toMatchObject({
       configured: true,
-      mode: "dial-only",
       passed: false,
       reachableCommitteePeers: 1,
       reachableCommitteeSignerIndexes: [0],
-      listenCheck: {
-        checked: false,
-        status: "skipped",
-        listenMultiaddrs: ["/ip4/0.0.0.0/tcp/0"],
-        announceMultiaddrs: [`/dns4/producer.example/tcp/4001/p2p/${PEER_C}`],
-      },
       failures: expect.arrayContaining([
         expect.objectContaining({
           phase: "dial",
@@ -241,9 +227,6 @@ describe("libp2p DA producer", () => {
         }),
       ]),
     });
-    expect(report.warnings).toEqual([
-      expect.stringContaining("does not bind, announce, or validate"),
-    ]);
   });
 
   it("fails closed when an injected preflight transport has the wrong peer id", async () => {
@@ -258,22 +241,13 @@ describe("libp2p DA producer", () => {
       },
     };
 
-    const report = await runDaLibp2pPreflight({
-      manifest,
-      transport,
-      mode: "dial-only",
-    });
+    const report = await runDaLibp2pPreflight({ manifest, transport });
 
     expect(report).toMatchObject({
       configured: true,
-      mode: "dial-only",
       passed: false,
       reachableCommitteeSignerIndexes: [],
       peerResults: [],
-      listenCheck: {
-        checked: false,
-        status: "skipped",
-      },
       failures: [
         expect.objectContaining({
           phase: "identity",
@@ -283,7 +257,7 @@ describe("libp2p DA producer", () => {
     });
   });
 
-  it("classifies bind-listen startup port conflicts as structured preflight JSON", async () => {
+  it("reports a producer port already in use as a structured listen failure", async () => {
     const server = await listenOnLoopback();
     const tmp = await mkdtemp(join(tmpdir(), "midgard-da-libp2p-"));
     try {
@@ -302,7 +276,6 @@ describe("libp2p DA producer", () => {
 
       expect(report).toMatchObject({
         configured: true,
-        mode: "bind-listen",
         passed: false,
         reachableCommitteeSignerIndexes: [],
         listenCheck: {
@@ -320,33 +293,6 @@ describe("libp2p DA producer", () => {
     } finally {
       await closeServer(server);
       await rm(tmp, { recursive: true, force: true });
-    }
-  });
-
-  it("starts dial-only probe transport without binding the producer listen address", async () => {
-    const server = await listenOnLoopback();
-    try {
-      const port = serverPort(server);
-      const identity = await loadDaLibp2pIdentity(PRODUCER_PRIVATE_KEY_SOURCE);
-      const manifest = parseDaProducerPublicationManifest(
-        runtimeManifestFixture(identity.peerId, port),
-        { DA_LIBP2P_PRIVATE_KEY_SOURCE: PRODUCER_PRIVATE_KEY_SOURCE },
-      );
-      if (manifest === null) {
-        throw new Error("expected libp2p publication manifest");
-      }
-
-      const transport = await createDaLibp2pProducerProbeTransport(manifest, {
-        mode: "dial-only",
-      });
-      try {
-        expect("publish" in transport).toBe(false);
-        expect("sign" in transport).toBe(false);
-      } finally {
-        await transport.close?.();
-      }
-    } finally {
-      await closeServer(server);
     }
   });
 

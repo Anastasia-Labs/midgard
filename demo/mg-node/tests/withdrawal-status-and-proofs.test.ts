@@ -125,12 +125,7 @@ describe("mg-node GET /withdrawal-status, GET /deposit-status MPF proofs, and ti
     let wd2Retired: "settled" | "refunded" | null = null;
 
     const l1Events: L1EventsReader = {
-      pendingWithdrawals: emptyL1EventsReader.pendingWithdrawals,
-      bridgedPolicies: async () => ({}),
-      lookupDeposit: async () => ({
-        kind: "not_found",
-        message: "Deposit not found",
-      }),
+      ...emptyL1EventsReader,
       lookupWithdrawal: async (query): Promise<WithdrawalLookupResult> => {
         const idHex = query.eventId?.toString("hex");
         const txHex = query.cardanoTxHash?.toString("hex");
@@ -183,7 +178,6 @@ describe("mg-node GET /withdrawal-status, GET /deposit-status MPF proofs, and ti
         minFeeA: 0n,
         minFeeB: 0n,
         maxSubmitTxCborBytes: MIDGARD_CONSENSUS_LIMITS.maxTxCanonicalCborBytes,
-        currentSlot: () => 1_000n,
       },
       http: { host: "127.0.0.1", port: 0 },
     });
@@ -296,7 +290,8 @@ describe("mg-node GET /withdrawal-status, GET /deposit-status MPF proofs, and ti
       // 6. Deposit status works even when L1 follower returns not_found (zero-MPF Tier 1: no MPF proof needed).
       const dep1Status = await provider.getDepositStatus(dep1EventId);
       expect(dep1Status).toBeDefined();
-      expect(dep1Status!.status).toBe("projected");
+      // Merged and gone from the follower: it was retired some time ago.
+      expect(dep1Status!.status).toBe("consumed");
       expect(dep1Status!.projectedHeaderHash).toBe(b1.headerHash);
       expect(dep1Status!.depositsRoot).toBe(b1.header.depositsRoot);
     } finally {

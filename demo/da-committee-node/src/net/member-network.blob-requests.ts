@@ -103,7 +103,7 @@ export type MemberBlobs = {
 
 /**
  * Serves `blob-have`, `blob-by-id` and `manifest-by-header` on every
- * connection. Requests to each peer use its newest open connection.
+ * connection, and keeps one connection to each peer: its newest.
  * Only other members consume announcements. The producer only sends them.
  * Register before the node starts so every connection is covered.
  */
@@ -114,12 +114,11 @@ export const exchangeMemberBlobs = async (
   options: MemberBlobOptions & { readonly registry: DaPeerRegistry },
 ): Promise<MemberBlobs & { stop(): void }> => {
   const rules = new BlobRequestRules();
-  // The connection in use to each peer, for `blob-have` and requests.
-  const current = new Map<string, Connection>();
-  // Each connection keeps its `blob-have` sender for its life: the peer
-  // resets a second `blob-have` stream on a connection, and a connection is
-  // in use again when a newer one closes before it.
-  const senders = new WeakMap<Connection, DaBlobHaveSender>();
+  // The connection to each peer, and to a member its `blob-have` sender.
+  const current = new Map<
+    string,
+    { readonly connection: Connection; readonly sender?: DaBlobHaveSender }
+  >();
   const requests = new Map<number, AbortController>();
   const manifestRequests = new Set<AbortController>();
   let landed: LandedBlobHandlers | undefined;
@@ -130,7 +129,7 @@ export const exchangeMemberBlobs = async (
     const controller = new AbortController();
     requests.set(request, controller);
     void requestDaBlob(
-      current.get(peer)!,
+      current.get(peer)!.connection,
       deploymentFingerprint,
       blobId,
       controller.signal,
@@ -173,7 +172,7 @@ export const exchangeMemberBlobs = async (
         requests.get(action.request)!.abort();
         requests.delete(action.request);
       } else if (action.kind === "announce") {
-        senders.get(current.get(action.peer)!)?.announce(action.blobIds);
+        current.get(action.peer)!.sender?.announce(action.blobIds);
       } else if (action.kind === "landed_file") {
         tell.push(() => {
           landed!.onFile(Buffer.from(action.blobId));
@@ -206,49 +205,41 @@ export const exchangeMemberBlobs = async (
     }
   };
 
-  const adopt = (connection: Connection) => {
-    const peer = connection.remotePeer.toString();
-    current.set(peer, connection);
-    const member =
-      options.registry.getByPeerId(peer)?.signerIndex !== undefined;
-    if (member && !senders.has(connection)) {
-      senders.set(
-        connection,
-        openDaBlobHaveSender(connection, deploymentFingerprint),
-      );
-    }
-    apply(
-      rules.connected(peer, member ? options.heldBlobIds() : [], clock.now()),
-    );
-  };
   node.addEventListener("connection:open", ({ detail: connection }) => {
     if (stopped) {
       return;
     }
-    // The newest connection to a peer is the one in use. The peer announces
-    // on it again, and nothing it sends on it is handled before this event,
-    // so what it announced before is forgotten here, and the requests open
-    // on the older connection, which stays open, end as errors.
     const peer = connection.remotePeer.toString();
-    if (current.delete(peer)) {
+    const older = current.get(peer);
+    if (older !== undefined) {
+      // Gossipsub keeps one stream to a peer, not one to each connection, so
+      // what ends on one connection silences gossip on the other for good. A
+      // peer has two when it is back before its lost connection closed, or
+      // when a producer's DA preflight runs beside it. A peer that still
+      // wanted the older one dials again.
+      current.delete(peer);
+      older.connection.abort(new Error("the peer opened a newer connection"));
       apply(rules.disconnected(peer, clock.now()));
     }
-    adopt(connection);
+    const member =
+      options.registry.getByPeerId(peer)?.signerIndex !== undefined;
+    current.set(peer, {
+      connection,
+      ...(member
+        ? { sender: openDaBlobHaveSender(connection, deploymentFingerprint) }
+        : {}),
+    });
+    apply(
+      rules.connected(peer, member ? options.heldBlobIds() : [], clock.now()),
+    );
   });
   node.addEventListener("connection:close", ({ detail: connection }) => {
     const peer = connection.remotePeer.toString();
-    if (stopped || current.get(peer) !== connection) {
+    if (stopped || current.get(peer)?.connection !== connection) {
       return;
     }
     current.delete(peer);
     apply(rules.disconnected(peer, clock.now()));
-    // An older connection to the peer may still be open: it is in use again.
-    const other = node
-      .getConnections(connection.remotePeer)
-      .find((open) => open.status === "open");
-    if (other !== undefined) {
-      adopt(other);
-    }
   });
 
   await Promise.all([
@@ -308,7 +299,7 @@ export const exchangeMemberBlobs = async (
         controller.abort();
       }, DA_READER_REQUEST_LIMIT_MS);
       return requestDaManifest(
-        open,
+        open.connection,
         deploymentFingerprint,
         headerHash,
         controller.signal,

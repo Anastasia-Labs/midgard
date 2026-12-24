@@ -15,6 +15,7 @@ export type MgNodeCliOptions = Readonly<{
   manifestPath?: string;
   daManifestPath?: string;
   daPeers: readonly string[];
+  snapshotPeers: readonly string[];
   nodeSocketPath?: string;
   nodeConfigPath?: string;
   transportBinaryPath?: string;
@@ -24,13 +25,13 @@ export type MgNodeCliOptions = Readonly<{
   celestiaAuthToken?: string;
   minFeeA?: string;
   minFeeB?: string;
+  maxSubmitTxCborBytes?: number;
   dataDir: string;
   httpHost: string;
   httpPort: number;
   httpSocketPath?: string;
   metricsListen?: Readonly<{ host: string; port: number }>;
   verifyScripts: ReplicaScriptVerificationMode;
-  indexHistory: boolean;
   archive: boolean;
   sequencers: readonly SequencerEndpoint[];
   p2pListen: readonly string[];
@@ -64,6 +65,7 @@ Options:
   --config <path>             Explicit deployment & L1 follower JSON config file (alternative to --manifest)
   --da-manifest <path>        Committee DA runtime manifest (committee-v1; or MIDGARD_DEPLOYMENT_MANIFEST_PATH)
   --da-peer <spec>            Public DA peer multiaddr or <id>=<multiaddr> (repeatable)
+  --snapshot-peer <spec>      Node that serves the confirmed ledger to an empty data dir, as --da-peer (repeatable)
   --node-socket <path>        Local Cardano node socket path (or L1_NODE_SOCKET_PATH)
   --node-config <path>        Local Cardano node config.json for networkMagic (or L1_NODE_CONFIG_PATH)
   --transport-binary <path>   midgard-l1-node-transport binary (or L1_NODE_TRANSPORT_BINARY_PATH)
@@ -73,15 +75,14 @@ Options:
   --celestia-auth-token <tok> Celestia bearer token (or CELESTIA_AUTH_TOKEN / CELESTIA_AUTH_TOKEN_FILE)
   --min-fee-a <lovelace>      L2 min fee linear coefficient (or MIN_FEE_A)
   --min-fee-b <lovelace>      L2 min fee constant coefficient (or MIN_FEE_B)
+  --max-submit-tx-cbor-bytes <n>  Largest transaction the operator accepts (default: the consensus limit)
   --data-dir <path>           State directory including relay identity (default: ./mg-node-data)
   --http-host <host>          HTTP listen host (default: 127.0.0.1)
   --http-port <port>          HTTP listen port (default: 3001)
   --http-socket <path>        Listen on this Unix socket instead of TCP, behind a reverse proxy
   --metrics-listen <host:port> Serve Prometheus GET /metrics here (off by default; not for public use)
   --verify-scripts <mode>     Plutus verification mode: full | optimistic (default: full)
-  --index-history             Index transactions by address (GET /txs) and keep their bytes
-                              as long as their records, at least twice the block maturity
-  --archive                   Never prune transactions, events or DA payloads, and enable --index-history
+  --archive                   Never prune transactions, events or DA payloads, and serve their history (GET /txs)
   --sequencer-url <spec>      Upstream mg-sequencer URL or <operatorKey>=<url> (repeatable)
   --p2p-listen <multiaddr>    Libp2p listen multiaddr for peer DA/snapshot serving (repeatable)
   --no-soft-feed              Disable the ephemeral libp2p soft-confirmation overlay (on by default)
@@ -110,6 +111,7 @@ export const parseMgNodeCliArgs = (
   let manifestPath: string | undefined;
   let daManifestPath: string | undefined;
   const daPeers: string[] = [];
+  const snapshotPeers: string[] = [];
   let nodeSocketPath: string | undefined;
   let nodeConfigPath: string | undefined;
   let transportBinaryPath: string | undefined;
@@ -119,13 +121,13 @@ export const parseMgNodeCliArgs = (
   let celestiaAuthToken: string | undefined;
   let minFeeA: string | undefined;
   let minFeeB: string | undefined;
+  let maxSubmitTxCborBytes: number | undefined;
   let dataDir = "./mg-node-data";
   let httpHost = "127.0.0.1";
   let httpPort = 3001;
   let httpSocketPath: string | undefined;
   let metricsListen: MgNodeCliOptions["metricsListen"];
   let verifyScripts: ReplicaScriptVerificationMode = "full";
-  let indexHistory = false;
   let archive = false;
   const sequencers: SequencerEndpoint[] = [];
   const p2pListen: string[] = [];
@@ -171,6 +173,9 @@ export const parseMgNodeCliArgs = (
     } else if (arg === "--da-peer") {
       daPeers.push(nextValue(i, arg));
       i += 1;
+    } else if (arg === "--snapshot-peer") {
+      snapshotPeers.push(nextValue(i, arg));
+      i += 1;
     } else if (arg === "--node-socket") {
       nodeSocketPath = nextValue(i, arg);
       i += 1;
@@ -201,6 +206,9 @@ export const parseMgNodeCliArgs = (
       i += 1;
     } else if (arg === "--min-fee-b") {
       minFeeB = nextValue(i, arg);
+      i += 1;
+    } else if (arg === "--max-submit-tx-cbor-bytes") {
+      maxSubmitTxCborBytes = Number(nextValue(i, arg));
       i += 1;
     } else if (arg === "--data-dir") {
       dataDir = nextValue(i, arg);
@@ -242,11 +250,8 @@ export const parseMgNodeCliArgs = (
         throw new Error(`Invalid --verify-scripts mode: ${mode}`);
       }
       verifyScripts = mode;
-    } else if (arg === "--index-history") {
-      indexHistory = true;
     } else if (arg === "--archive") {
       archive = true;
-      indexHistory = true;
     } else if (arg === "--sequencer-url") {
       sequencers.push(parseSequencerEndpointSpec(nextValue(i, arg)));
       i += 1;
@@ -337,6 +342,7 @@ export const parseMgNodeCliArgs = (
     ...(manifestPath === undefined ? {} : { manifestPath }),
     ...(daManifestPath === undefined ? {} : { daManifestPath }),
     daPeers,
+    snapshotPeers,
     ...(nodeSocketPath === undefined ? {} : { nodeSocketPath }),
     ...(nodeConfigPath === undefined ? {} : { nodeConfigPath }),
     ...(transportBinaryPath === undefined ? {} : { transportBinaryPath }),
@@ -346,13 +352,13 @@ export const parseMgNodeCliArgs = (
     ...(celestiaAuthToken === undefined ? {} : { celestiaAuthToken }),
     ...(minFeeA === undefined ? {} : { minFeeA }),
     ...(minFeeB === undefined ? {} : { minFeeB }),
+    ...(maxSubmitTxCborBytes === undefined ? {} : { maxSubmitTxCborBytes }),
     dataDir,
     httpHost,
     httpPort,
     ...(httpSocketPath === undefined ? {} : { httpSocketPath }),
     ...(metricsListen === undefined ? {} : { metricsListen }),
     verifyScripts,
-    indexHistory,
     archive,
     sequencers,
     p2pListen,

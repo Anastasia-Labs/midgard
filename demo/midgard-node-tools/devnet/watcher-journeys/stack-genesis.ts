@@ -1,5 +1,7 @@
 import { readFile } from "node:fs/promises";
-import { dirname, isAbsolute, normalize, resolve } from "node:path";
+import { dirname, resolve } from "node:path";
+
+import { nodeConfigShelleyGenesisFile } from "@al-ft/midgard-l1-follower/native-reward-account";
 
 /**
  * The Shelley genesis an attached stack's node configuration declares, as
@@ -8,18 +10,8 @@ import { dirname, isAbsolute, normalize, resolve } from "node:path";
 export const readStackShelleyGenesisText = async (
   nodeConfigPath: string,
 ): Promise<string> => {
-  const nodeConfig = JSON.parse(await readFile(nodeConfigPath, "utf8")) as {
-    ShelleyGenesisFile?: unknown;
-  } | null;
-  const declared = nodeConfig?.ShelleyGenesisFile;
-  if (typeof declared !== "string" || declared.length === 0)
-    throw new Error("Node config does not declare ShelleyGenesisFile");
-  return await readFile(
-    normalize(
-      isAbsolute(declared)
-        ? declared
-        : resolve(dirname(nodeConfigPath), declared),
-    ),
-    "utf8",
+  const declared = nodeConfigShelleyGenesisFile(
+    JSON.parse(await readFile(nodeConfigPath, "utf8")),
   );
+  return await readFile(resolve(dirname(nodeConfigPath), declared), "utf8");
 };

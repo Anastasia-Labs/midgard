@@ -1,7 +1,5 @@
 import { createHash } from "node:crypto";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { readFileSync } from "node:fs";
 
 import {
   DEPLOYMENT_MANIFEST_ECONOMICS_BY_PROFILE,
@@ -10,7 +8,6 @@ import {
 } from "@al-ft/midgard-core/deployment-manifest-identity";
 import { SELECTED_DEPLOYMENT_PROFILE } from "@al-ft/midgard-core/deployment-profile";
 import * as SDK from "@al-ft/midgard-sdk/core";
-import * as SDKDeployment from "@al-ft/midgard-sdk/deployment";
 import {
   applyDoubleCborEncoding,
   validatorToScriptHash,
@@ -20,8 +17,7 @@ import { expect } from "vitest";
 
 import { buildDeploymentManifest } from "../../src/commands/contract-deployment-info.build-deployment-manifest.js";
 import { deploymentDaTransportProfile } from "../../src/commands/contract-deployment-info.exact-protocol-parameter-snapshot.js";
-import { isPublicDeploymentProfile } from "../../src/commands/listen-public-http.js";
-import { loadPhasMembershipWithdrawalScript } from "../../src/phas-membership.js";
+import { manifestDeployableScripts } from "../../src/deployable-scripts.js";
 import {
   cachedRealBlueprint,
   loadRealBlueprint,
@@ -32,32 +28,6 @@ import {
   testReferenceScriptAuthPolicy,
 } from "../contract-deployment-info.validator-hashes-by-path.js";
 import { loadRealMidgardContractsForTest } from "./real-midgard-contracts.js";
-
-/**
- * A public profile's deployment tooling reads the unused-validator census
- * from MIDGARD_BLUEPRINT_CLASSIFICATION_FILE; mount this probe's census there
- * while the manifest is built. Other profiles need none.
- */
-const withPublicClassification = async <T>(
-  classifications: Readonly<Record<string, string>>,
-  build: () => Promise<T>,
-): Promise<T> => {
-  if (!isPublicDeploymentProfile(SELECTED_DEPLOYMENT_PROFILE.name))
-    return build();
-  const directory = mkdtempSync(join(tmpdir(), "midgard-classification-"));
-  const path = join(directory, "blueprint-classification.json");
-  writeFileSync(path, JSON.stringify(classifications));
-  const previous = process.env.MIDGARD_BLUEPRINT_CLASSIFICATION_FILE;
-  process.env.MIDGARD_BLUEPRINT_CLASSIFICATION_FILE = path;
-  try {
-    return await build();
-  } finally {
-    if (previous === undefined)
-      delete process.env.MIDGARD_BLUEPRINT_CLASSIFICATION_FILE;
-    else process.env.MIDGARD_BLUEPRINT_CLASSIFICATION_FILE = previous;
-    rmSync(directory, { recursive: true, force: true });
-  }
-};
 
 /** Genuine current applied scripts/parameters; publication references remain
  * deterministic codec fixtures, never evidence of a live deployment. */
@@ -77,11 +47,7 @@ export const makeGenuineDeploymentRegistryForTest = async (published?: {
       },
     ));
   const blueprint = await Effect.runPromise(loadRealBlueprint());
-  // The members alone: a public profile's deployment tooling also checks them
-  // against the census below, which this probe has not built yet.
-  const scripts = SDKDeployment.manifestDeploymentScripts(contracts, {
-    phasMembership: loadPhasMembershipWithdrawalScript,
-  }).map((entry) => {
+  const scripts = manifestDeployableScripts(contracts).map((entry) => {
     if (entry.script.type !== "PlutusV3" && entry.script.type !== "Native")
       throw new Error("Unexpected script language in real registry");
     return {
@@ -149,38 +115,36 @@ export const makeGenuineDeploymentRegistryForTest = async (published?: {
   const blueprintJson = readFileSync(cachedRealBlueprint.path, "utf8");
   const manifest =
     published?.manifest ??
-    (await withPublicClassification(classifications, async () =>
-      buildDeploymentManifest(
-        await Effect.runPromise(
-          buildFinalizedContractDeploymentInfo(
-            contracts,
-            testReferenceScriptAuthPolicy(
-              contracts.referenceScriptAuth.policyId,
-              contracts.referenceScriptAuth.mintingScriptCBOR,
-            ),
+    buildDeploymentManifest(
+      await Effect.runPromise(
+        buildFinalizedContractDeploymentInfo(
+          contracts,
+          testReferenceScriptAuthPolicy(
+            contracts.referenceScriptAuth.policyId,
+            contracts.referenceScriptAuth.mintingScriptCBOR,
           ),
         ),
-        {
-          ...TEST_FINALIZED_MANIFEST_BUILD_CONTEXT,
-          economics:
-            DEPLOYMENT_MANIFEST_ECONOMICS_BY_PROFILE[
-              SELECTED_DEPLOYMENT_PROFILE.economics.profile
-            ],
-          da:
-            TEST_FINALIZED_MANIFEST_BUILD_CONTEXT.da.scheme === "committee-v1"
-              ? {
-                  ...TEST_FINALIZED_MANIFEST_BUILD_CONTEXT.da,
-                  transportProfile: deploymentDaTransportProfile(),
-                }
-              : TEST_FINALIZED_MANIFEST_BUILD_CONTEXT.da,
-          artifacts: {
-            blueprintHash: createHash("sha256")
-              .update(blueprintJson)
-              .digest("hex"),
-          },
-        },
       ),
-    ));
+      {
+        ...TEST_FINALIZED_MANIFEST_BUILD_CONTEXT,
+        economics:
+          DEPLOYMENT_MANIFEST_ECONOMICS_BY_PROFILE[
+            SELECTED_DEPLOYMENT_PROFILE.economics.profile
+          ],
+        da:
+          TEST_FINALIZED_MANIFEST_BUILD_CONTEXT.da.scheme === "committee-v1"
+            ? {
+                ...TEST_FINALIZED_MANIFEST_BUILD_CONTEXT.da,
+                transportProfile: deploymentDaTransportProfile(),
+              }
+            : TEST_FINALIZED_MANIFEST_BUILD_CONTEXT.da,
+        artifacts: {
+          blueprintHash: createHash("sha256")
+            .update(blueprintJson)
+            .digest("hex"),
+        },
+      },
+    );
   const retained = {
     schemaVersion: "midgard-deployment-parameter-registry-v1",
     hubOraclePolicyId: deploymentManifestHubOraclePolicyId(manifest),
@@ -188,5 +152,13 @@ export const makeGenuineDeploymentRegistryForTest = async (published?: {
     deployment: registry,
     referenceScripts: manifest.referenceScripts,
   };
-  return { blueprint, registry, contracts, manifest, retained, blueprintJson };
+  return {
+    blueprint,
+    registry,
+    contracts,
+    manifest,
+    retained,
+    blueprintJson,
+    classifications,
+  };
 };

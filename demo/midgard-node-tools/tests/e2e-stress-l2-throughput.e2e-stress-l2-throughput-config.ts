@@ -1,4 +1,5 @@
 import { writeFile } from "node:fs/promises";
+import { join } from "node:path";
 
 import {
   computeMidgardNativeTxId,
@@ -170,6 +171,17 @@ describe("e2e-stress-l2-throughput config", () => {
         },
       }),
     ).toThrow("requires at least 2 independent");
+  });
+
+  // The only source a public deployment profile accepts.
+  it("reads the primary wallet from a private seed file", async () => {
+    const path = join(await makeTempDir(), "wallet.seed");
+    await writeFile(path, `${TEST_SEED}\n`, { mode: 0o600 });
+
+    expect(
+      parseE2EL2StressConfig({ walletSeedPhraseFile: path, env: {} })
+        .primaryWallet?.address,
+    ).toBe(walletFromSeed(TEST_SEED, { network: "Preprod" }).address);
   });
 
   it("accepts pre-funded independent wallet seeds for bounded fanout", () => {

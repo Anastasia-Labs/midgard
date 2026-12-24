@@ -8,19 +8,52 @@ import {
 } from "./public-ingress.mjs";
 
 const HOST = "api.example.org";
-const ENV = { MIDGARD_PUBLIC_API_ORIGIN: `https://${HOST}` };
 const BODY_BYTES = 295_048;
 const CLIENT_ACTIVE = 16;
 const SOCKET = "/run/midgard-http/node.sock";
 
 export const registerPublicIngressTuningTests = () => {
-  const render = (overrides = {}, env = ENV) =>
+  const render = (overrides = {}, env = {}) =>
     renderPublicIngress(env, {
+      hostname: HOST,
       socketPath: SOCKET,
       submitBodyBytes: BODY_BYTES,
       clientActiveMax: CLIENT_ACTIVE,
       ...overrides,
     });
+
+  describe("public ingress inputs", () => {
+    test("refuses a socket path or body cap that could change the configuration", () => {
+      for (const socketPath of [
+        undefined,
+        "node.sock",
+        "/run/midgard-http/../node.sock",
+        "/run/midgard http/node.sock",
+        "/run/node.sock; include /etc/passwd",
+        "/run/node.sock'",
+        `/run/${"a".repeat(100)}`,
+      ])
+        assert.throws(() => render({ socketPath }), /E_PUBLIC_INGRESS_SOCKET/u);
+      for (const readSocketPath of [
+        "read.sock",
+        "/run/read.sock; include /etc/passwd",
+      ])
+        assert.throws(
+          () => render({ readSocketPath }),
+          /E_PUBLIC_INGRESS_SOCKET/u,
+        );
+      for (const submitBodyBytes of [undefined, 0, -1, 1.5, "295048", 2 ** 53])
+        assert.throws(
+          () => render({ submitBodyBytes }),
+          /E_PUBLIC_INGRESS_BODY/u,
+        );
+      for (const clientActiveMax of [undefined, 0, -1, 1.5, "4", 2 ** 53])
+        assert.throws(
+          () => render({ clientActiveMax }),
+          /E_PUBLIC_INGRESS_CLIENT_ACTIVE/u,
+        );
+    });
+  });
 
   describe("public ingress HTTP/2, keepalive, trusted proxy and batch routing", () => {
     test("enables HTTP/2, auto workers, upstream keepalive >= 256, and /submit/batch route", () => {
@@ -145,7 +178,6 @@ export const registerPublicIngressTuningTests = () => {
       const fromEnv = render(
         {},
         {
-          ...ENV,
           MIDGARD_PUBLIC_INGRESS_TRUSTED_PROXY_CIDRS: "10.1.0.0/16, 127.0.0.2",
           MIDGARD_PUBLIC_INGRESS_WORKER_PROCESSES: "8",
           MIDGARD_PUBLIC_INGRESS_UPSTREAM_KEEPALIVE: "512",

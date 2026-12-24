@@ -20,7 +20,7 @@ this document specifies the configuration and behavior it relies on.
 
 Use Node 24, the repository's pnpm, its pinned Aiken compiler, Docker
 Compose 2.21 or newer (setup refuses older versions), Go (setup selects
-1.26.5), Rust/Cargo and Linux `flock`. Install the workspace dependencies first. Setup builds
+1.26.10), Rust/Cargo and Linux `flock`. Install the workspace dependencies first. Setup builds
 the Preprod contract profile and the workspace runtimes. Provider startup may
 need several hours to download and synchronize the Preprod snapshots.
 
@@ -168,11 +168,11 @@ the stack refuses a `.env` naming another profile than the compiled one), then
 copy `config/preprod-public-stack.example.json` instead. Its `endpoint` is
 the `https://` loopback address of the TLS ingress, the node's only public
 listener (the node itself serves only a Unix socket), and its `public` section names the private node configuration file
-(the six node secrets, mode 0600), the TLS certificate, key and CA for
+(the five node secrets, mode 0600), the TLS certificate, key and CA for
 `MIDGARD_PUBLIC_API_ORIGIN`, the release trust roots, the blueprint
 classification, the release directory, an optional extra ingress port, the
 optional private files holding the alert webhook and heartbeat URLs, an optional seed for
-the user check, and
+the user check, `site` (the website's origin, wallet and explorer addresses, and image) or `null`, and
 `retainedDaHost`, the public DNS name the stack announces its retained DA at
 (`/dns4`, on `da.ports.retainedTransport`, listening on every interface);
 `--check` refuses it missing, local, private or an IP address. A
@@ -183,7 +183,8 @@ the digest-pinned images, but none of the node secrets and none of the public
 file paths; the stack derives those. `--check` refuses a missing or wrong
 public input before anything is built or spent. The node runs from
 `MIDGARD_PUBLIC_NODE_IMAGE` over HTTPS, and `mg-node` from
-`MIDGARD_PUBLIC_READ_IMAGE` serves its L2 reads through the same ingress. The
+`MIDGARD_PUBLIC_READ_IMAGE` serves its L2 reads through the same ingress. With
+`public.site` set, the ingress also serves the website on its own hostname. The
 stack also runs Prometheus and Alertmanager
 ([alerts](../../../docs/operations/alerts.md)). The release input also names a
 `provenanceFile`, the release provenance without
@@ -315,15 +316,19 @@ stack sets this up when its `da.admittedProducers` names a producer on
 `/ip4/127.0.0.1/` (the second instance on its host), and refuses more than one
 such producer. Run the stack again after admitting the second instance, before
 attaching it: the stack's Compose project creates the network and the second
-instance's project joins it. An `L2_TX_PEERS` already in either `.env` is kept
-beside the generated peer.
+instance's project joins it. Each node also asks the other for the ledger when
+it starts on empty stores (`LEDGER_SNAPSHOT_PEERS`). An `L2_TX_PEERS` or
+`LEDGER_SNAPSHOT_PEERS` already in either `.env` is kept beside the generated
+peer. The stack's read node listens to its own node and to
+every one of these peers: only the operator on shift signs the soft feed, so a
+read node that misses one reports no soft confirmations during its shifts.
 
 A second instance of a public stack (`preprod-rehearsal` or `preprod-public`)
 runs from a linked worktree built for the stack's profile, with
 `MIDGARD_DEPLOYMENT_PROFILE` naming it; copy
 `config/preprod-rehearsal-operator2.example.json`. Its configuration also names
 `nodeConfigFile`, its own private node configuration (mode 0600: its admin API
-key, Postgres password and four node seeds, none of them in its `.env`, which
+key, Postgres password and three node seeds, none of them in its `.env`, which
 also holds none of the settings the stack derives), and an `https://` loopback
 `endpoint`. It shares the stack's release, never builds one: the release
 revision, the public origin and the role images come from
@@ -375,7 +380,7 @@ MIDGARD_STACK_NODE_TLS_SERVERNAME=<host of MIDGARD_PUBLIC_API_ORIGIN> \
 node ../midgard-node-tools/dist/index.js e2e-stress-l2-throughput \
   --route public-ingress --endpoint https://127.0.0.1:<ingress port> \
   --load-model closed-loop-smoke --mode serial-chain --count 25 \
-  --wallet-seed-phrase-env <variable naming an independent, L2-funded wallet> \
+  --wallet-seed-phrase-file <seed file of an independent, L2-funded wallet> \
   --out-dir <directory beside runDirectory> --json
 ```
 

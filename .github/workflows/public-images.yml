@@ -12,7 +12,6 @@ on:
       - "!demo/**/*.md"
       - "!demo/**/tests/**"
       - "!demo/midgard-node-tools/**"
-      - "!demo/midgard-user-cli/**"
       - "onchain/aiken/**"
       - "config/deployments/**"
       - "scripts/aiken"
@@ -26,7 +25,6 @@ on:
       - "!demo/**/*.md"
       - "!demo/**/tests/**"
       - "!demo/midgard-node-tools/**"
-      - "!demo/midgard-user-cli/**"
       - "onchain/aiken/**"
       - "config/deployments/**"
       - "scripts/aiken"
@@ -83,6 +81,8 @@ jobs:
             entry: dist/index.js
           - service: da-committee-node
             entry: dist/index.js
+          - service: midgard-app
+            entry: dist/server/main.js
     env:
       SERVICE: ${{ matrix.service }}
       ENTRY: ${{ matrix.entry }}
@@ -105,7 +105,9 @@ jobs:
         run: |
           set -euo pipefail
           docker run --rm --entrypoint node "$SERVICE:public" "$ENTRY" --help >/dev/null
-          profile="$(docker run --rm --entrypoint node "$SERVICE:public" --input-type=module --eval \
+          # From pnpm's own directory, which sees every package in the image: not
+          # every service depends on midgard-core directly.
+          profile="$(docker run --rm --workdir /app/node_modules/.pnpm --entrypoint node "$SERVICE:public" --input-type=module --eval \
             'import { SELECTED_DEPLOYMENT_PROFILE as p } from "@al-ft/midgard-core/deployment-profile"; console.log(p.name)')"
           echo "$SERVICE is compiled for $profile"
           test "$profile" = preprod-public
@@ -135,7 +137,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        service: [mg-node, mg-challenger, mg-sequencer, da-committee-node]
+        service:
+          [mg-node, mg-challenger, mg-sequencer, da-committee-node, midgard-app]
     permissions:
       packages: write
     env:

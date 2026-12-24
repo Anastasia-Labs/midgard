@@ -1,36 +1,15 @@
 import { isIP } from "node:net";
 
-/**
+/*
  * The TLS ingress in front of a preprod-public node. The full-stack command
  * (`e2e-stack`) renders it into its run directory and runs it beside the
  * node. TLS ends here; nginx forwards plain HTTP to the node's Unix socket
  * (HTTP_SOCKET_PATH), and the node takes the client address from the
  * X-Midgard-Client-IP header only on that socket. Reads of L2 state go to a
- * separate read node (`mg-node`) on a second socket.
+ * separate read node (`mg-node`) on a second socket, and the website
+ * (`midgard-app`), when there is one, has a hostname and a socket of its own.
  */
-export const publicApiHostname = (env) => {
-  const value = env.MIDGARD_PUBLIC_API_ORIGIN;
-  let origin;
-  try {
-    origin = new URL(value);
-  } catch {
-    throw new Error("E_PUBLIC_INGRESS_ORIGIN");
-  }
-  if (
-    origin.protocol !== "https:" ||
-    origin.port !== "" ||
-    origin.username !== "" ||
-    origin.password !== "" ||
-    origin.pathname !== "/" ||
-    origin.search !== "" ||
-    origin.hash !== "" ||
-    !/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/u.test(
-      origin.hostname,
-    )
-  )
-    throw new Error("E_PUBLIC_INGRESS_ORIGIN");
-  return origin.hostname;
-};
+
 const UNIX_SOCKET_PATH = /^\/[A-Za-z0-9._/-]{1,99}$/u;
 
 export const DEFAULT_SUBMIT_BATCH_BODY_BYTES = 2 * 1024 * 1024;
@@ -51,9 +30,14 @@ const READ_ROUTES = [
   "/tx",
   "/tx-status",
   "/txs",
+  "/deposits",
   "/deposit-status",
+  "/withdrawals",
   "/withdrawal-status",
+  "/forced-transactions",
   "/bridged-policies",
+  "/sync-status",
+  "/protocol-info",
 ];
 const EVALUATE_ROUTE = "/tx/evaluate";
 const READ_BODY_BYTES = 128 * 1024;
@@ -204,15 +188,19 @@ const parseAccessLogConfig = (modeOption, sampleOption, envMode, envSample) => {
  * address at `clientActiveMax`, exempts explicitly configured trusted proxy
  * CIDRs (`trustedProxyCidrs`) from `limit_conn` so `mg-node` edge fleets can
  * multiplex high-RPS traffic without hitting the 16-connection proxy cap, and
- * keeps a per-address rate on health, readiness and admin routes, which no
- * public flood can drain. The refusals nginx makes itself answer in the
- * node's JSON shape with Retry-After; responses from the node pass through
- * untouched.
+ * keeps a rate on health, readiness and admin routes, which no public flood can
+ * drain. That rate, like every other, is per client: the connecting address, or
+ * the one a trusted proxy names in X-Midgard-Client-IP. The refusals nginx
+ * makes itself answer in the node's JSON shape with Retry-After; responses from
+ * the node pass through untouched.
  *
  * `readSocketPath` is the read node's socket; without it the ingress serves no
  * reads. The read node limits no client itself, so nginx does: a rate per
  * address for reads and a lower one for /tx/evaluate, which runs scripts. The
  * read node being down fails those routes alone.
+ *
+ * `site` is the website's `{ hostname, socketPath }`. It answers on its own
+ * hostname only, with a rate per address.
  *
  * nginx reads a whole `/submit` or `/submit/batch` body before it opens the
  * request to the node: a slow upload holds an nginx buffer (a temp file past
@@ -223,8 +211,10 @@ const parseAccessLogConfig = (modeOption, sampleOption, envMode, envSample) => {
 export const renderPublicIngress = (
   env,
   {
+    hostname,
     socketPath,
     readSocketPath,
+    site,
     submitBodyBytes,
     clientActiveMax,
     submitBatchBodyBytes = DEFAULT_SUBMIT_BATCH_BODY_BYTES,
@@ -235,10 +225,10 @@ export const renderPublicIngress = (
     submitAccessLogSamplePercent,
   },
 ) => {
-  const hostname = publicApiHostname(env);
   for (const path of [
     socketPath,
     ...(readSocketPath === undefined ? [] : [readSocketPath]),
+    ...(site === undefined ? [] : [site.socketPath]),
   ])
     if (
       typeof path !== "string" ||
@@ -305,7 +295,7 @@ export const renderPublicIngress = (
   access_log /dev/stdout public if=$access_log_enabled;`;
   const reads =
     readSocketPath === undefined
-      ? { log: "", cors: "", http: "", server: "" }
+      ? { log: "", cors: ' /protocol-info "*";', http: "", server: "" }
       : {
           log: [...READ_ROUTES, EVALUATE_ROUTE]
             .map((route) => ` ${route} ${route.slice(1).replace("/", "_")};`)
@@ -326,6 +316,42 @@ export const renderPublicIngress = (
     location ~ ^(${READ_ROUTES.join("|")})$ { client_max_body_size ${READ_BODY_BYTES.toString()}; limit_req zone=read_ip burst=60 nodelay; proxy_request_buffering on; proxy_pass http://midgard_read; }
     location = ${EVALUATE_ROUTE} { client_max_body_size ${EVALUATE_BODY_BYTES.toString()}; limit_req zone=evaluate_ip burst=10 nodelay; proxy_request_buffering on; proxy_pass http://midgard_read; }`,
         };
+  const siteUnavailable =
+    "The site is restarting. Please try again in a moment.";
+  const website =
+    site === undefined
+      ? ""
+      : `
+  limit_req_zone $forwarded_client_ip zone=site_ip:4m rate=30r/s;
+  limit_conn_zone $forwarded_client_ip zone=site_connections:1m;
+  upstream midgard_site {
+    server unix:${site.socketPath};
+    keepalive 32;
+  }
+  server {
+    listen 8443 ssl;
+    http2 on;
+    server_name ${site.hostname};
+    client_max_body_size 1k;
+    limit_conn site_connections 64;
+    limit_conn_status 503;
+    limit_req_status 429;
+    error_page 429 503 = @site_busy;
+    error_page 502 504 = @site_unavailable;
+    add_header Strict-Transport-Security "max-age=31536000" always;
+    proxy_http_version 1.1;
+    proxy_set_header Host ${site.hostname};
+    proxy_set_header Connection "";
+    proxy_connect_timeout 3s;
+    proxy_read_timeout 60s;
+    # Nothing of the site's goes to /tmp, which holds the API's large bodies.
+    proxy_max_temp_file_size 0;
+    location /api/ { limit_req zone=site_ip burst=120 nodelay; proxy_pass http://midgard_site; }
+    location / { limit_req zone=site_ip burst=120 nodelay; error_page 429 503 = @site_busy; error_page 502 504 = @site_unavailable_page; proxy_pass http://midgard_site; }
+    location @site_busy { default_type application/json; add_header Retry-After 2 always; return 429 '${JSON.stringify({ error: "Too many requests at once. Please try again in a moment.", retryAfterMs: 2_000 })}'; }
+    location @site_unavailable { default_type application/json; return 503 '${JSON.stringify({ error: siteUnavailable })}'; }
+    location @site_unavailable_page { default_type "text/html; charset=utf-8"; return 503 '<!doctype html><meta name="viewport" content="width=device-width"><meta http-equiv="refresh" content="5"><title>Midgard</title><p>${siteUnavailable}</p>'; }
+  }`;
   return `pid /tmp/nginx.pid;
 error_log /dev/stderr warn;
 worker_processes ${workers};
@@ -347,7 +373,7 @@ http {
   scgi_temp_path /tmp/scgi;
   map $request_method $log_method { default other; GET GET; POST POST; OPTIONS OPTIONS; }
   map $uri $log_route { default unknown; /healthz healthz; /readyz readyz; /submit submit; /submit/batch submit_batch; /init init; /commit commit;${reads.log} }
-  map $uri $cors_origin { default ""; /healthz "*"; /readyz "*"; /pipeline-status "*"; /protocol-info "*"; /submit "*"; /submit/batch "*";${reads.cors} }
+  map $uri $cors_origin { default ""; /healthz "*"; /readyz "*"; /pipeline-status "*"; /submit "*"; /submit/batch "*";${reads.cors} }
   map $cors_origin $cors_expose { default ""; "*" "Retry-After"; }
   log_format public escape=json '{"method":"$log_method","route":"$log_route","status":$status,"bytes":$body_bytes_sent,"seconds":$request_time}';
 ${accessLogBlock}
@@ -362,7 +388,7 @@ ${accessLogBlock}
     default $remote_addr;
     ~^1:(.+)$ $1;
   }
-  limit_req_zone $binary_remote_addr zone=liveness_ip:1m rate=10r/s;
+  limit_req_zone $forwarded_client_ip zone=liveness_ip:1m rate=10r/s;
   limit_conn_zone $limit_conn_key zone=connections:1m;
   # Plain HTTP to the node over its socket. Idle connections stay open for
   # reuse; the node keeps them 65 s, longer than nginx does, so nginx closes
@@ -373,14 +399,14 @@ ${accessLogBlock}
     keepalive_requests 100000;
     keepalive_timeout 60s;
   }${reads.http}
+  ssl_certificate /run/public/tls-cert.pem;
+  ssl_certificate_key /run/secrets/tls-key.pem;
+  ssl_protocols TLSv1.3;
+  ssl_session_cache shared:TLS:1m;
   server {
     listen 8443 ssl;
     http2 on;
     server_name ${hostname};
-    ssl_certificate /run/public/tls-cert.pem;
-    ssl_certificate_key /run/secrets/tls-key.pem;
-    ssl_protocols TLSv1.3;
-    ssl_session_cache shared:TLS:1m;
     client_max_body_size 64k;
     limit_conn connections ${clientActiveMax.toString()};
     limit_conn_status 503;
@@ -424,7 +450,7 @@ ${accessLogBlock}
     location @limited { default_type application/json; add_header Retry-After 1 always; add_header Access-Control-Allow-Origin $cors_origin always; add_header Access-Control-Expose-Headers $cors_expose always; return 429 '${limited}'; }
     location @unavailable { default_type application/json; add_header Retry-After 5 always; add_header Access-Control-Allow-Origin $cors_origin always; add_header Access-Control-Expose-Headers $cors_expose always; return 503 '${unavailable}'; }
     location @too_large { default_type application/json; add_header Access-Control-Allow-Origin $cors_origin always; add_header Access-Control-Expose-Headers $cors_expose always; return 413 '${tooLarge}'; }
-  }
+  }${website}
 }
 `;
 };

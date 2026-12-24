@@ -46,7 +46,7 @@ function applyPreprodConfiguration(genesis, profile) {
     // Babbage derives coins per byte by dividing this historical value by eight.
     lovelacePerUTxOWord: p.utxoCostPerByte * 8,
     // Preserve historical cost-model arities in genesis's era-specific fields.
-    // Node 11.1.0 applies the current models through this supported override.
+    // The node applies the current models through this supported override.
     extraConfig: { ...genesis.alonzo.extraConfig, costModels: p.costModels },
   };
   const conway = { ...genesis.conway };

@@ -106,6 +106,10 @@ export default tseslint.config(
     },
   },
   {
+    files: ["midgard-app/public/*.js"],
+    languageOptions: { globals: globals.browser },
+  },
+  {
     files: ["**/*.{ts,tsx}"],
     extends: [...tseslint.configs.recommendedTypeChecked],
     languageOptions: {

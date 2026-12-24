@@ -13,7 +13,7 @@ import * as SDKDeployment from "@al-ft/midgard-sdk/deployment";
 import { applyDoubleCborEncoding } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 
-import { type DeployableScript } from "./deployable-scripts.js";
+import { manifestDeployableScripts } from "./deployable-scripts.js";
 import {
   cachedRealBlueprint,
   loadRealBlueprint,
@@ -30,9 +30,13 @@ const byContract = <Entry extends Readonly<{ contract: string }>>(
         : 0,
   );
 
-/** Public publication has no implicit bucket for an unrequested raw validator. */
+/**
+ * What a public deployment binds before it publishes scripts or writes its
+ * final manifest: every script to its blueprint application, and every unused
+ * raw validator to an explicit reason. Undefined on a non-public profile.
+ */
 export const publicDeploymentBlueprintRegistry = (
-  scripts: readonly DeployableScript[],
+  contracts: SDK.MidgardValidators,
 ) => {
   if (!isProductionDeploymentProfileName(SELECTED_DEPLOYMENT_PROFILE.name))
     return undefined;
@@ -41,12 +45,7 @@ export const publicDeploymentBlueprintRegistry = (
     throw new Error(
       "Public deployment requires MIDGARD_BLUEPRINT_CLASSIFICATION_FILE as an absolute explicit validator-classification file",
     );
-  const blueprint =
-    cachedRealBlueprint?.blueprint ?? Effect.runSync(loadRealBlueprint());
-  if (blueprint === undefined)
-    throw new Error(
-      "Public deployment has no authenticated real blueprint application context",
-    );
+  const blueprint = Effect.runSync(loadRealBlueprint());
   const nonDeployedValidators: unknown = JSON.parse(readFileSync(path, "utf8"));
   if (
     typeof nonDeployedValidators !== "object" ||
@@ -59,6 +58,7 @@ export const publicDeploymentBlueprintRegistry = (
     throw new Error(
       "Blueprint classifications must map exact unused validator titles to nonempty reasons",
     );
+  const scripts = manifestDeployableScripts(contracts);
   // PHAS is loaded through its own parser. Zero declared parameters and exact
   // raw bytes suffice to record that same application on this shared context.
   for (const entry of scripts) {
@@ -86,7 +86,6 @@ export const publicDeploymentBlueprintRegistry = (
           : [];
     if (bare.length === 1) SDK.getUnappliedScript(blueprint, bare[0]!.title);
   }
-  SDKDeployment.verifyDeploymentScriptBindings(blueprint, scripts);
   const deployed = scripts.map((entry) => {
     if (entry.script.type !== "PlutusV3" && entry.script.type !== "Native")
       throw new Error(
@@ -144,6 +143,9 @@ export const publicDeploymentBlueprintRegistry = (
         "Retained parameter registry differs from the actual deployment contracts",
       );
   }
+  // Contracts restored from a manifest have only the applications the retained
+  // registry above reapplied.
+  SDKDeployment.verifyDeploymentScriptBindings(blueprint, scripts);
   return SDK.buildBlueprintDeploymentRegistry(
     blueprint,
     deployed,

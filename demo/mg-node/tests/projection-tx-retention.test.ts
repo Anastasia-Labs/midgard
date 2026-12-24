@@ -1,17 +1,21 @@
 import { encodeMidgardTxOutput } from "@al-ft/midgard-core/codec";
-import { ALICE_ADDR_BYTES } from "@al-ft/midgard-replica/tests/test-block-builder";
+import {
+  ALICE_ADDR_BYTES,
+  testOrderId,
+} from "@al-ft/midgard-replica/tests/test-block-builder";
+import { ForcedInclusionTxV1 } from "@al-ft/midgard-sdk/core";
+import { Data } from "@lucid-evolution/lucid";
 import { expect, it } from "vitest";
 
 import { MgNodeProjectionStore } from "../src/projection/store.js";
 import { bulkProjectionBlock } from "./support/bulk-projection.js";
 import { makeOutRef } from "./support/chain-fixture.js";
 
-it("keeps a transaction for two maturities and until its block is final, with its body when history is indexed", async () => {
+it("keeps a transaction for two maturities and until its block is final, and its body only until then", async () => {
   const maturityMs = 10_000;
   const store = new MgNodeProjectionStore({
     path: ":memory:",
     blockMaturityMs: maturityMs,
-    indexHistory: true,
   });
   const template = await bulkProjectionBlock(
     [makeOutRef("c1".repeat(32))],
@@ -24,6 +28,21 @@ it("keeps a transaction for two maturities and until its block is final, with it
   );
   const hash = (n: number) => n.toString(16).padStart(56, "0");
   const txId = (n: number) => n.toString(16).padStart(64, "f");
+  const refusedTxId = (n: number) => n.toString(16).padStart(64, "e");
+  const orderId = (n: number) => testOrderId(n.toString(16).padStart(64, "0"));
+  const rejectionOf = (tx_id: string) =>
+    Data.to(
+      {
+        tx_id,
+        submitted_source: {
+          compact_cbor: "",
+          witness_set_compact_cbor: "",
+          field_preimage_lengths_cbor: "",
+        },
+        verdict: { ForcedTxInvalid: { reason: "EmptyInputs" } },
+      },
+      ForcedInclusionTxV1,
+    );
   const apply = (n: number, startMs: number) =>
     store.applyBlock({
       ...template,
@@ -38,12 +57,22 @@ it("keeps a transaction for two maturities and until its block is final, with it
       produced: new Map(),
       txIds: [txId(n)],
       transactions: [[txId(n), template.transactions[0]![1]]],
+      view: {
+        ...template.view,
+        forced_transactions: [[orderId(n), rejectionOf(refusedTxId(n))]],
+        forced_transaction_preimages: [[orderId(n), ""]],
+      },
     });
+  /** Of the transaction block `n` holds, which the one it judged invalid shares. */
   const levelOf = (n: number) =>
-    store.readAtTip(
-      undefined,
-      (view) => view.queryTxStatus(Buffer.from(txId(n), "hex"))?.headLevel,
-    );
+    store.readAtTip(undefined, (view) => {
+      const level = view.queryTxStatus(Buffer.from(txId(n), "hex"))?.headLevel;
+      expect(
+        view.queryForcedRejection(Buffer.from(refusedTxId(n), "hex"))
+          ?.headLevel,
+      ).toBe(level);
+      return level;
+    });
   const recordsFrom = () =>
     store.readAtTip(undefined, (view) => view.queryTxRecordsFromMs());
   try {
@@ -72,6 +101,12 @@ it("keeps a transaction for two maturities and until its block is final, with it
       store.readAtTip(
         undefined,
         (view) => view.queryTxByHash(Buffer.from(txId(3), "hex"))?.txCbor,
+      ),
+    ).toBeUndefined();
+    expect(
+      store.readAtTip(
+        undefined,
+        (view) => view.queryTxByHash(Buffer.from(txId(4), "hex"))?.txCbor,
       ),
     ).toBeDefined();
   } finally {

@@ -9,7 +9,6 @@ export {
 } from "./blob-net.gossip.js";
 export {
   type DaKeptConnectionEvent,
-  type DaKeptPeer,
   daRedialDelayMs,
   type DaTimer,
   keepDaConnection,

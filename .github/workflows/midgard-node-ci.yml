@@ -563,13 +563,13 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
         with:
-          go-version: "1.26.5"
+          go-version: "1.26.10"
           cache-dependency-path: demo/l1-node-transport/native/go.sum
       - uses: ./.github/actions/demo-setup
       - name: Vet and test the transport sidecar
         run: |
           set -euo pipefail
-          test "$(go version | awk '{print $3}')" = "go1.26.5"
+          test "$(go version | awk '{print $3}')" = "go1.26.10"
           go -C demo/l1-node-transport/native mod verify
           pnpm --dir demo/l1-node-transport run native:test
       # The guarded build stamps the binary with its source and compiler
@@ -1103,6 +1103,21 @@ jobs:
       - name: Build, typecheck, and test the Midgard user CLI
         run: pnpm --dir demo/midgard-user-cli run build && pnpm --dir demo/midgard-user-cli run typecheck && pnpm --dir demo/midgard-user-cli test
 
+  # The public website and its server.
+  midgard-app:
+    name: midgard-app
+    needs: [aiken-fork, blueprint]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: ./.github/actions/demo-setup
+        with:
+          blueprint: "true"
+          prebuild: lucid-midgard midgard-core midgard-sdk midgard-user-cli
+      - name: Build, typecheck, and test the website
+        run: pnpm --dir demo/midgard-app run build && pnpm --dir demo/midgard-app run typecheck && pnpm --dir demo/midgard-app test
+
   # The L1 fork simulator: seeded fork scenarios through the follower's
   # sequential writer, on SQLite and Postgres and once through the node
   # transport's frame client. After every operation the store and every
@@ -1393,6 +1408,7 @@ jobs:
       - da-committee-node
       - midgard-l1-follower
       - midgard-user-cli
+      - midgard-app
       - l1-fork-simulator
       - midgard-node-typecheck
       - midgard-node

@@ -37,6 +37,7 @@ export const protocolInfo: MidgardProtocolInfo = {
     minFeeA: 44n,
     minFeeB: 155381n,
   },
+  timing: { blockMaturityMs: 600_000, eventWaitMs: 60_000 },
   submissionLimits: {
     maxSubmitTxCborBytes:
       MIDGARD_CONSENSUS_PROFILE.limits.maxTxCanonicalCborBytes,
@@ -59,6 +60,7 @@ export const protocolInfoJson = {
     minFeeA: "44",
     minFeeB: "155381",
   },
+  timing: { blockMaturityMs: 600_000, eventWaitMs: 60_000 },
   submissionLimits: {
     maxSubmitTxCborBytes:
       MIDGARD_CONSENSUS_PROFILE.limits.maxTxCanonicalCborBytes,
@@ -116,7 +118,9 @@ export const makeProvider = (
 ): Promise<MidgardNodeProvider> =>
   MidgardNodeProvider.create({
     endpoint: "http://127.0.0.1:3000/",
-    fetch: async (input, init) => {
+    fetch: async function (this: unknown, input, init) {
+      // A browser's fetch refuses to run as another object's method.
+      if (this !== undefined) throw new TypeError("Illegal invocation");
       const url = new URL(String(input));
       if (url.pathname === "/protocol-info") {
         return jsonResponse(protocolInfoJson);

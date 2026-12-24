@@ -107,7 +107,7 @@ const resolveSyncWorkerUrl = (): URL => {
 export const startMgNodeWorkerRuntime = async (
   options: MgNodeWorkerRuntimeOptions,
 ): Promise<MgNodeWorkerRuntime> => {
-  const { cfg, dataDir, indexHistory, archive } = options.sync;
+  const { cfg, dataDir, archive } = options.sync;
   const softFeedEnabled = options.softFeed?.enabled !== false;
   const worker = new Worker(resolveSyncWorkerUrl(), {
     workerData: options.sync,
@@ -147,7 +147,6 @@ export const startMgNodeWorkerRuntime = async (
   };
 
   let followerSnapshot: SyncFollowerSnapshot = {
-    currentSlot: 0,
     reasons: ["initializing: sync worker starting"],
   };
   let projectionReader: MgNodeProjectionReader | undefined;
@@ -219,7 +218,6 @@ export const startMgNodeWorkerRuntime = async (
     const onError = (error: Error): void => {
       workerExited = true;
       followerSnapshot = {
-        currentSlot: followerSnapshot.currentSlot,
         reasons: [`sync_worker_error: ${error.message}`],
       };
       rejectAllRpcs(error);
@@ -233,7 +231,6 @@ export const startMgNodeWorkerRuntime = async (
     const onExit = (code: number): void => {
       workerExited = true;
       followerSnapshot = {
-        currentSlot: followerSnapshot.currentSlot,
         reasons: [`sync_worker_exited: worker exited with code ${code}`],
       };
       const err = new Error(`mg-node sync worker exited with code ${code}`);
@@ -289,11 +286,12 @@ export const startMgNodeWorkerRuntime = async (
   try {
     projectionReader = new MgNodeProjectionReader({
       path: join(dataDir, "projection.sqlite"),
-      indexHistory: archive || indexHistory,
+      archive,
     });
     followerEvents = openReadOnlyFollowerEventsReader({
       followerPath: join(dataDir, "follower.sqlite"),
       network: cfg.network,
+      forcedOrderPolicyId: cfg.userEventScripts.forcedOrderPolicyId,
       projection: projectionReader,
     });
     if (softFeedEnabled) {
@@ -338,7 +336,6 @@ export const startMgNodeWorkerRuntime = async (
         maxSubmitTxCborBytes:
           cfg.maxSubmitTxCborBytes ??
           MIDGARD_CONSENSUS_LIMITS.maxTxCanonicalCborBytes,
-        currentSlot: () => followerSnapshot.currentSlot,
       },
       submitRouter,
       trustedProxyPeers: options.http.trustedProxyPeers,

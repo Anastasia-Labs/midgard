@@ -1,6 +1,4 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
-import { symlinkSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -17,9 +15,6 @@ isolateGit();
 
 const here = dirname(fileURLToPath(import.meta.url));
 const script = join(here, "check-agent-config.mjs");
-
-const pointer =
-  "# CLAUDE.md\n\nFollow [AGENTS.md](AGENTS.md).\n\nTerminology is in `CONTEXT.md`.\n";
 
 const base = {
   "AGENTS.md": "# Agents\n",
@@ -42,75 +37,19 @@ const sessionStart = (command, extra = {}) => ({
   },
 });
 
-test("a thin CLAUDE.md pointer passes", () => {
-  assert.deepEqual(findingsFor({ "CLAUDE.md": pointer }), []);
+test("an empty CLAUDE.md passes", () => {
+  assert.deepEqual(findingsFor({ "CLAUDE.md": "" }), []);
 });
 
-test("a CLAUDE.md symlink to AGENTS.md passes", () => {
-  const root = fixtureRepository(base);
-  symlinkSync("AGENTS.md", join(root, "CLAUDE.md"));
-  execFileSync("git", ["add", "CLAUDE.md"], { cwd: root });
-  assert.deepEqual(checkAgentConfig(root).findings, []);
-});
-
-test("CLAUDE.md that does not link AGENTS.md is a finding", () => {
+test("a CLAUDE.md with content is a finding, nested ones included", () => {
   assert.deepEqual(
     findingsFor({
-      "CLAUDE.md": "# CLAUDE.md\n\nTerminology is in `CONTEXT.md`.\n",
+      "CLAUDE.md": "Follow [AGENTS.md](AGENTS.md).\n",
+      "demo/CLAUDE.md": "\n",
     }),
-    ["CLAUDE.md: does not link to a tracked AGENTS.md"],
-  );
-});
-
-test("CLAUDE.md that states a rule is a finding", () => {
-  const findings = findingsFor({
-    "CLAUDE.md": `${pointer}\nNever push to \`AGENTS.md\` directly.\n`,
-  });
-  assert.deepEqual(findings, [
-    'CLAUDE.md:7: states a rule ("Never"); rules belong in AGENTS.md',
-  ]);
-});
-
-test("CLAUDE.md that carries an enforcement tag is a finding", () => {
-  const findings = findingsFor({
-    "CLAUDE.md": `${pointer}\nRun \`CONTEXT.md\` checks. [review]\n`,
-  });
-  assert.deepEqual(findings, [
-    "CLAUDE.md:7: carries an enforcement tag; rules belong in AGENTS.md",
-  ]);
-});
-
-test("a CLAUDE.md paragraph that points nowhere is a finding", () => {
-  const findings = findingsFor({
-    "CLAUDE.md": `${pointer}\nPrefer small commits.\n`,
-  });
-  assert.deepEqual(findings, [
-    "CLAUDE.md:7: points at no tracked repository path; CLAUDE.md only routes",
-  ]);
-});
-
-test("CLAUDE.md over its line budget is a finding", () => {
-  const extra = Array.from({ length: 20 }, () => "See `CONTEXT.md`.").join(
-    "\n\n",
-  );
-  const findings = findingsFor({ "CLAUDE.md": `${pointer}\n${extra}\n` });
-  assert.equal(findings.length, 1);
-  assert.match(findings[0], /over its budget of 40/u);
-});
-
-test("a nested CLAUDE.md is checked against its own directory", () => {
-  assert.deepEqual(
-    findingsFor({
-      "demo/AGENTS.md": "# Demo\n",
-      "demo/CLAUDE.md": "Follow [the guide](AGENTS.md).\n",
-    }),
-    [],
-  );
-  assert.deepEqual(
-    findingsFor({ "demo/CLAUDE.md": "Follow [the guide](AGENTS.md).\n" }),
     [
-      "demo/CLAUDE.md: does not link to a tracked AGENTS.md",
-      "demo/CLAUDE.md:1: points at no tracked repository path; CLAUDE.md only routes",
+      "CLAUDE.md: must be empty; put rules in AGENTS.md",
+      "demo/CLAUDE.md: must be empty; put rules in AGENTS.md",
     ],
   );
 });
@@ -212,7 +151,7 @@ test("tracked personal settings are a finding", () => {
 test("the command line exits 1 on findings, 0 when clean, 2 when it cannot look", () => {
   const dirty = fixtureRepository({ ...base, "CLAUDE.md": "Never.\n" });
   assert.equal(runScript(script, ["--root", dirty]).status, 1);
-  const clean = fixtureRepository({ ...base, "CLAUDE.md": pointer });
+  const clean = fixtureRepository({ ...base, "CLAUDE.md": "" });
   const passed = runScript(script, ["--root", clean]);
   assert.equal(passed.status, 0, passed.stderr);
   const blind = runScript(script, [
@@ -222,4 +161,3 @@ test("the command line exits 1 on findings, 0 when clean, 2 when it cannot look"
   assert.equal(blind.status, 2, blind.stderr);
   assert.match(blind.stderr, /could not look/u);
 });
-

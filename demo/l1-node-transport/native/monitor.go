@@ -2,8 +2,8 @@ package main
 
 import (
 	"errors"
+	"slices"
 
-	gcbor "github.com/blinklabs-io/gouroboros/cbor"
 	"github.com/blinklabs-io/gouroboros/protocol"
 	"github.com/blinklabs-io/gouroboros/protocol/localtxmonitor"
 )
@@ -11,21 +11,19 @@ import (
 // conwayEra is the hard-fork era index of Conway.
 const conwayEra = 6
 
-// genTxID is a hard-fork-combinator transaction id: the era index and the
-// transaction hash. The node matches ids by hash alone, so any Shelley-based
-// era index finds a transaction of any Shelley-based era.
-type genTxID struct {
-	gcbor.StructAsArray
-	Era  uint64
-	Hash []byte
-}
-
-// msgHasTxHFC is MsgHasTx as the node decodes it: [7, [era, txId]]. The
-// stock gouroboros message sends the bare hash, which the node refuses by
-// closing the connection.
-type msgHasTxHFC struct {
-	protocol.MessageBase
-	TxID genTxID
+// monitorStateMap is LocalTxMonitor's state map without gouroboros's
+// per-query matching, which needs a context only its own client can build.
+// Each call below checks the type of the reply it gets.
+func monitorStateMap() protocol.StateMap {
+	stateMap := localtxmonitor.StateMap.Copy()
+	for state, entry := range stateMap {
+		entry.Transitions = slices.Clone(entry.Transitions)
+		for i := range entry.Transitions {
+			entry.Transitions[i].MatchFunc = nil
+		}
+		stateMap[state] = entry
+	}
+	return stateMap
 }
 
 // monitorClient drives LocalTxMonitor: each call acquires a fresh mempool
@@ -109,12 +107,8 @@ func (c *monitorClient) txs() ([][]byte, error) {
 // hasTx asks under the Conway era index: the node matches ids by hash, so
 // this finds a transaction of any Shelley-based era.
 func (c *monitorClient) hasTx(txID []byte) (bool, error) {
-	ask := &msgHasTxHFC{
-		MessageBase: protocol.MessageBase{MessageType: localtxmonitor.MessageTypeHasTx},
-		TxID:        genTxID{Era: conwayEra, Hash: txID},
-	}
 	var has bool
-	err := c.snapshot(ask, func(msg protocol.Message) error {
+	err := c.snapshot(localtxmonitor.NewMsgHasTxForEra(conwayEra, txID), func(msg protocol.Message) error {
 		reply, ok := msg.(*localtxmonitor.MsgReplyHasTx)
 		if !ok {
 			return errors.New("unexpected reply to MsgHasTx")

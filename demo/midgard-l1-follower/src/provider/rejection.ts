@@ -19,10 +19,10 @@ import {
  * structurally instead of guessed at, and bytes that do not decode at all
  * come back as `undecodable`. It never throws.
  *
- * Tags follow the `EncCBOR` instances of cardano-ledger-conway 1.22.1.0, the
- * ledger of cardano-node 11.1.0 (eras/conway/impl/src/Cardano/Ledger/Conway/
- * Rules/{Ledger,Utxow,Utxo,Utxos,Certs,Cert,Deleg,GovCert,Gov}.hs, Shelley
- * Rules/Pool.hs, Alonzo Rules/Utxos.hs); they are unchanged through 1.24.0.0.
+ * Tags follow the `EncCBOR` instances of cardano-ledger-conway 1.22.1.0
+ * (eras/conway/impl/src/Cardano/Ledger/Conway/Rules/{Ledger,Utxow,Utxo,Utxos,
+ * Certs,Cert,Deleg,GovCert,Gov}.hs, Shelley Rules/Pool.hs, Alonzo
+ * Rules/Utxos.hs); they are unchanged through 1.24.0.0.
  */
 export const describeLedgerRejection = (rejection: Uint8Array): string => {
   let item: Item;

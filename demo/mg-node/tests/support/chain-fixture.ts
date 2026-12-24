@@ -34,6 +34,10 @@ export const makeOutRef = (txHashHex: string, outputIndex = 0): Buffer =>
     outputIndex,
   });
 
+/** The Cardano transaction the test chain says committed a block. */
+export const commitTxHashOf = (headerHash: string): string =>
+  headerHash.padEnd(64, "0");
+
 export class MutableTestChainSource {
   private currentEpoch = 1;
   private canonical: ReplicaCanonicalChainState | undefined;
@@ -62,7 +66,7 @@ export class MutableTestChainSource {
         if (block === undefined) {
           throw new Error(`missing material for ${headerHash}`);
         }
-        return block.material;
+        return { ...block.material, commitTxHash: commitTxHashOf(headerHash) };
       },
       l1SlotConfig: NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod,
     };

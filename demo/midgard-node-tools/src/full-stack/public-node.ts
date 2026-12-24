@@ -16,6 +16,7 @@ import {
   loadPublicTls,
   PUBLIC_NODE_SECRET_NAMES,
   PUBLIC_RELEASE_INPUT_LIMITS,
+  publicHostname,
   type PublicHttpProfile,
   readMountedHttpFile,
 } from "mg-sequencer/commands/listen-public-http";
@@ -253,15 +254,13 @@ export async function checkPublicInputs(
     "alertWebhookUrlFile",
     "alertHeartbeatUrlFile",
     "transferCheckSeedFile",
-  ] as const)
-    if (
-      inputs[key] !== null &&
-      inside(inputs[key], context) &&
-      !inside(inputs[key], ignored)
-    )
+  ] as const) {
+    const path = inputs[key];
+    if (path !== null && inside(path, context) && !inside(path, ignored))
       throw new Error(
         `public.${key} is inside the Docker build context ${context}; use a path under ${ignored} or outside the checkout`,
       );
+  }
   if (inputs.releaseDirectory === config.watcher.releaseDirectory)
     throw new Error(
       "public.releaseDirectory must differ from watcher.releaseDirectory",
@@ -295,6 +294,15 @@ export async function checkPublicInputs(
     readMountedHttpFile(inputs.tlsCaFile, false),
   );
   await assertCaVerifiesCertificate(tls, ca, publicOriginHost(env));
+  if (inputs.site !== null) {
+    const { origin } = inputs.site;
+    const siteHost = refuse("public.site.origin", () => publicHostname(origin));
+    if (siteHost === publicOriginHost(env))
+      throw new Error(
+        "public.site.origin must have another hostname than MIDGARD_PUBLIC_API_ORIGIN",
+      );
+    await assertCaVerifiesCertificate(tls, ca, siteHost);
+  }
   const roots = refuse("public.trustRootsFile", () => {
     const value = JSON.parse(
       readMountedHttpFile(

@@ -184,11 +184,13 @@ node dist/index.js utxos --address "$USER_L2_ADDRESS" | jq .
 The wait has a 20-minute deadline plus the final request/poll interval. A `404`
 or `awaiting` before the deposit is due is expected. `projected` alone does not
 satisfy this wait. Before spending, confirm the ledger view contains the
-expected deposit output (`ledgerTxId` from the status) and value. Deposits are
-applied after transactions within a block, so projection does not permit a
-same-block deposit spend. A locally spent deposit can also have `consumed` status, so the unspent output
-and exact value check are required for this fresh sequence. The deposit ledger ID is not a submitted L2
-transaction ID; query `/deposit-status` for its lifecycle.
+deposit's output and value: its out-ref is the one the event ID encodes, the L1
+output the deposit transaction spent as its nonce. Deposits are applied after
+transactions within a block, so projection does not permit a same-block deposit
+spend. A locally spent deposit can also have `consumed` status, so the unspent
+output and exact value check are required for this fresh sequence. The out-ref's
+transaction ID is not a submitted L2 transaction ID; query `/deposit-status` for
+the deposit's lifecycle.
 
 ## 3. Submit The L2 Send Transaction
 

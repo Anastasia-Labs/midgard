@@ -11,7 +11,6 @@ import {
 } from "../src/full-stack/attached-config.js";
 import { parseStackConfig } from "../src/full-stack/config.js";
 import { generateDaServices } from "../src/full-stack/da-services.js";
-import { StackProcesses } from "../src/full-stack/process.js";
 import {
   attachedFixture,
   attachedRun,
@@ -21,7 +20,10 @@ import {
   removeAttachedFixtures,
   runAttached,
 } from "./full-stack-attached.fixtures.js";
-import type { RecordedCall } from "./full-stack-fixtures.js";
+import {
+  type RecordedCall,
+  RecordingProcesses,
+} from "./full-stack-fixtures.js";
 import { nodeFollowerPlan } from "./node-follower-plan.js";
 
 afterEach(removeAttachedFixtures);
@@ -308,7 +310,7 @@ describe("second-instance workflow", () => {
     // producer manifests; operator-2's node environment stays the same.
     fixture.primary.config.da.ports.committeeTransportBase += 100;
     await generateDaServices(
-      new StackProcesses(fixture.primary.config, {
+      new RecordingProcesses(fixture.primary.config, {
         ...fixture.primary.env,
         L1_ORIGIN: formatL1Origin(fixture.origin),
       }),

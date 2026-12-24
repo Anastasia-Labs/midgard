@@ -5,7 +5,6 @@ import { assertProducerIdentityInManifest } from "./libp2p-producer.create-da-li
 import {
   type DaLibp2pPreflightFailure,
   type DaLibp2pPreflightListenCheck,
-  type DaLibp2pPreflightMode,
   type DaLibp2pPreflightPeerResult,
   type DaProducerCommitteePeer,
   type DaProducerProbeTransport,
@@ -48,15 +47,6 @@ export const skippedListenCheck = (
   listenMultiaddrs,
   announceMultiaddrs,
 });
-
-export const preflightWarnings = (
-  mode: DaLibp2pPreflightMode,
-): readonly string[] =>
-  mode === "dial-only"
-    ? [
-        "dial-only preflight does not bind, announce, or validate the producer listener; use bind-listen before producer startup for listener validation.",
-      ]
-    : [];
 
 export const uniqueReachableSignerIndexes = (
   peerResults: readonly DaLibp2pPreflightPeerResult[],

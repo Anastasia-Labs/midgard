@@ -1,4 +1,5 @@
 import { chmod, mkdir } from "node:fs/promises";
+import { isIPv4 } from "node:net";
 import { join } from "node:path";
 
 import { writeTextFileAtomic } from "@al-ft/midgard-core/atomic-write";
@@ -66,6 +67,31 @@ export async function writePrivateEnv(
     .join("\n");
   await writeTextFileAtomic(path, `${body}\n`, { mode: 0o600 });
 }
+
+/**
+ * The host's address on Docker's default bridge, which containers reach as
+ * host.docker.internal. The members listen there because, outside Docker
+ * Desktop, the node's container cannot reach the host's loopback.
+ */
+async function dockerGateway(processes: StackProcesses) {
+  const network = (await processes.command(
+    "docker-bridge-network",
+    "docker",
+    ["network", "inspect", "bridge", "--format", "{{json .IPAM}}"],
+    {},
+    processes.config.nodeRoot,
+    "host",
+  )) as { Config?: { Gateway?: string }[] } | null;
+  const gateway = network?.Config?.map(({ Gateway }) => Gateway).find(
+    (address) => address !== undefined && isIPv4(address),
+  );
+  if (gateway === undefined)
+    throw new Error(
+      "Docker's default bridge network has no IPv4 gateway, so the node's container could not reach the DA committee on this host",
+    );
+  return gateway;
+}
+
 export async function generateDaServices(processes: StackProcesses) {
   const { config, env } = processes;
   const da = requireCommitteeDa(config);
@@ -171,6 +197,7 @@ export async function generateDaServices(processes: StackProcesses) {
       retries: 60,
     },
   };
+  const gateway = await dockerGateway(processes);
   for (const member of members) {
     const memberManifest = join(
       directory,
@@ -183,6 +210,7 @@ export async function generateDaServices(processes: StackProcesses) {
         target: "committee",
         profile: "host",
         localSignerIndex: member.signerIndex,
+        alsoListenOn: [gateway],
         admittedProducerMultiaddrs: da.admittedProducers ?? [],
         producerPort: Number(env.MIDGARD_NODE_DA_HOST_PORT ?? 39002),
       }),

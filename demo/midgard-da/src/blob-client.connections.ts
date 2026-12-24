@@ -33,7 +33,7 @@ export type DaFirstHopConnectionEvent =
  * aborting any whose close fails.
  */
 export const keepDaFirstHopConnections = (
-  node: Pick<Libp2p, "dial" | "peerStore">,
+  node: Pick<Libp2p, "dial">,
   members: readonly DaBlobClientMember[],
   count: number,
   onChange: (event: DaFirstHopConnectionEvent) => void,
@@ -92,10 +92,10 @@ export const keepDaFirstHopConnections = (
       cancels.add(abort);
       let connection: Connection | undefined;
       try {
-        await node.peerStore.merge(member.id, {
-          multiaddrs: [...member.addresses],
+        // Its addresses, not its id: see keepDaConnection.
+        connection = await node.dial([...member.addresses], {
+          signal: dialing.signal,
         });
-        connection = await node.dial(member.id, { signal: dialing.signal });
       } catch {
         connection = undefined;
       } finally {

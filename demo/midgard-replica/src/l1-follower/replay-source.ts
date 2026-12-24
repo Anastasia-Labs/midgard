@@ -102,6 +102,10 @@ export const watcherReplayCheckpointPrecedesInit = (
   });
 };
 
+/** Authenticated L1 material for replaying a block, and the transaction that committed it. */
+export type ReplicaBlockMaterial = BlockReplayMaterial &
+  Readonly<{ commitTxHash?: string }>;
+
 export type WatcherFollowerReplaySource = Readonly<{
   epoch(): number;
   /** The header as its authenticated admission carries it, or `undefined`
@@ -124,7 +128,7 @@ export type WatcherFollowerReplaySource = Readonly<{
     Readonly<{ state: SDK.ConfirmedState | null; current(): boolean }>
   >;
   /** Authenticated L1 material for replaying `block`, whose header is the one on L1. */
-  materialFor(block: ReplayedBlock): Promise<BlockReplayMaterial>;
+  materialFor(block: ReplayedBlock): Promise<ReplicaBlockMaterial>;
   /** The immutable `da_commitment` and `availability_challenge` the block's latest state-queue node carries. */
   daBinding(headerHash: string): Promise<
     Readonly<{
@@ -356,7 +360,7 @@ export const createWatcherFollowerReplaySource = (
             );
         await fence.refresh();
         const activeFence = fence;
-        return watcherReplayMaterial({
+        const material = watcherReplayMaterial({
           network: input.identity.network,
           header: block.header,
           blockTimeMs,
@@ -373,6 +377,7 @@ export const createWatcherFollowerReplaySource = (
             return read;
           },
         });
+        return { ...material, commitTxHash: header.observedTransactionHash };
       } catch (cause) {
         if (before !== generation || (fence !== undefined && !fence.current()))
           throw new FraudProofL1CheckpointChangedError(

@@ -28,6 +28,7 @@ export const libp2pNodes = (limits: Libp2pNodeLimits) => {
   return async <T extends ServiceMap = ServiceMap>(
     options: {
       readonly connectionGater?: ConnectionGater;
+      readonly peerStore?: Libp2pOptions<T>["peerStore"];
       readonly services?: Libp2pOptions<T>["services"];
     } = {},
   ): Promise<Libp2p<T>> => {
@@ -45,6 +46,9 @@ export const libp2pNodes = (limits: Libp2pNodeLimits) => {
           maxMessageSize: limits.maxChunkBytes,
         }),
       ],
+      ...(options.peerStore === undefined
+        ? {}
+        : { peerStore: options.peerStore }),
       ...(options.services === undefined ? {} : { services: options.services }),
     });
     started.push(node as Libp2p<ServiceMap>);

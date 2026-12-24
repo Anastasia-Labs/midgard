@@ -41,7 +41,7 @@ describe("keepDaConnection", () => {
     const firstOpen = peerOpens();
     const kept = keepDaConnection(
       node,
-      { id: peer.peerId, addresses: peer.getMultiaddrs() },
+      peer.getMultiaddrs(),
       log.onChange,
       timers.timer,
     );
@@ -85,21 +85,35 @@ describe("keepDaConnection", () => {
     ]);
   });
 
+  it("dials a peer whose addresses the node's peer store has expired", async () => {
+    // libp2p forgets an address an hour after it first saw it, and adding the
+    // address again does not renew it. Here it forgets at once.
+    const [peer, node] = await Promise.all([
+      startNode(),
+      startNode({ peerStore: { maxAddressAge: 0 } }),
+    ]);
+    const log = eventLog();
+
+    const kept = keepDaConnection(
+      node,
+      peer.getMultiaddrs(),
+      log.onChange,
+      handTimer().timer,
+    );
+    await log.until(1);
+    expect(log.events).toEqual(["connected"]);
+    kept.stop();
+  });
+
   it("counts a failed first dial as a drop and stops cleanly while waiting", async () => {
     const peer = await startNode();
     const addresses = peer.getMultiaddrs();
-    const id = peer.peerId;
     await peer.stop();
     const node = await startNode();
     const timers = handTimer();
     const log = eventLog();
 
-    const kept = keepDaConnection(
-      node,
-      { id, addresses },
-      log.onChange,
-      timers.timer,
-    );
+    const kept = keepDaConnection(node, addresses, log.onChange, timers.timer);
     const first = await timers.nth(1);
     expect(first.delayMs).toBe(1_000);
 
@@ -112,8 +126,7 @@ describe("keepDaConnection", () => {
     const [peer, node] = await Promise.all([startNode(), startNode()]);
     const timers = handTimer();
     const log = eventLog();
-    const closing: Pick<Libp2p, "dial" | "peerStore"> = {
-      peerStore: node.peerStore,
+    const closing: Pick<Libp2p, "dial"> = {
       dial: async (target, options) => {
         const opened = await node.dial(target, options);
         await opened.close();
@@ -123,7 +136,7 @@ describe("keepDaConnection", () => {
 
     const kept = keepDaConnection(
       closing,
-      { id: peer.peerId, addresses: peer.getMultiaddrs() },
+      peer.getMultiaddrs(),
       log.onChange,
       timers.timer,
     );
@@ -139,7 +152,7 @@ describe("keepDaConnection", () => {
     const log = eventLog();
     const kept = keepDaConnection(
       node,
-      { id: peer.peerId, addresses: peer.getMultiaddrs() },
+      peer.getMultiaddrs(),
       log.onChange,
       timers.timer,
     );
@@ -168,8 +181,7 @@ describe("keepDaConnection", () => {
       const timers = handTimer();
       const log = eventLog();
       const dialed = deferred<{ opened: Promise<Connection> }>();
-      const dialing: Pick<Libp2p, "dial" | "peerStore"> = {
-        peerStore: node.peerStore,
+      const dialing: Pick<Libp2p, "dial"> = {
         dial: (target, options) => {
           const opened = node.dial(target, passSignal ? options : {});
           dialed.resolve({ opened });
@@ -179,7 +191,7 @@ describe("keepDaConnection", () => {
 
       keepDaConnection(
         dialing,
-        { id: peer.peerId, addresses: peer.getMultiaddrs() },
+        peer.getMultiaddrs(),
         log.onChange,
         timers.timer,
       ).stop();

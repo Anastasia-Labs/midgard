@@ -157,7 +157,6 @@ describe("mg-node public HTTP RPC, local /tx/evaluate (+additionalUtxos), and /s
               eventInfoHex: "d87980",
               inclusionTimeMs: 10_000,
               cardanoTxHashHex: dep1Tx,
-              ledgerTxIdHex: dep1Tx,
               ledgerOutputHex: b1.postLedger
                 .get(dep1Ref.toString("hex"))!
                 .toString("hex"),
@@ -222,7 +221,6 @@ describe("mg-node public HTTP RPC, local /tx/evaluate (+additionalUtxos), and /s
         minFeeA: 0n,
         minFeeB: 0n,
         maxSubmitTxCborBytes: MIDGARD_CONSENSUS_LIMITS.maxTxCanonicalCborBytes,
-        currentSlot: () => 2_000n,
       },
       http: { host: "127.0.0.1", port: 0 },
       submit: {
@@ -244,8 +242,10 @@ describe("mg-node public HTTP RPC, local /tx/evaluate (+additionalUtxos), and /s
       const provider = await MidgardNodeProvider.create({ endpoint: baseUrl });
       const info = await provider.getProtocolInfo();
       expect(info.hubOraclePolicyId).toBe(HUB_ORACLE_POLICY_ID);
-      expect(info.currentSlot).toBe(2_000n);
-      expect(await provider.getCurrentSlot()).toBe(2_000n);
+      // The clock's slot, whatever block the node has followed to.
+      const { zeroTime, zeroSlot } = NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod;
+      const clockSlot = zeroSlot + Math.floor((Date.now() - zeroTime) / 1_000);
+      expect(Math.abs(Number(info.currentSlot) - clockSlot)).toBeLessThan(5);
 
       // Alice sees dep2Ref; Bob's output is filtered out while pending withdrawal is active
       const aliceUtxos = await provider.getUtxos(ALICE_ADDR);

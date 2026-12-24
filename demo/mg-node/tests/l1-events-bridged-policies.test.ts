@@ -41,6 +41,7 @@ describe("createFollowerL1EventsReader.bridgedPolicies", () => {
       const reader = createFollowerL1EventsReader({
         store,
         network: "Preprod",
+        forcedOrderPolicyId: "f0".repeat(28),
         projection: { queryWithdrawalProjection: () => undefined },
       });
       expect(await reader.bridgedPolicies([])).toEqual({});

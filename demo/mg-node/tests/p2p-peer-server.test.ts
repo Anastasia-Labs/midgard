@@ -89,7 +89,6 @@ describe("mg-node libp2p peer server (#1004)", () => {
         minFeeA: 0n,
         minFeeB: 0n,
         maxSubmitTxCborBytes: MIDGARD_CONSENSUS_LIMITS.maxTxCanonicalCborBytes,
-        currentSlot: () => 1_000n,
       },
       p2p: {
         deploymentFingerprint: HUB_ORACLE_POLICY_ID,

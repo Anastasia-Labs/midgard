@@ -6,6 +6,7 @@ import {
 import type { FactStore, OutRef } from "@al-ft/midgard-l1-follower";
 import {
   BRIDGED_POLICIES_TABLE,
+  eventOwnerOfAddress,
   eventProjection,
   EVENTS_TABLE,
   eventsAt,
@@ -128,6 +129,30 @@ describe.each(["sqlite", "postgres"] as const)(
         "WithdrawalPayload" in
           Data.from(external[0]!.payloadCbor, SDKUsers.EventHistoryPayload),
       ).toBe(true);
+      // Each event is stored with its L2 owner, and an order its key did not
+      // sign with none.
+      expect(
+        (
+          await d.store.transaction("read", (tx) =>
+            tx.query(`SELECT kind, owner FROM ${EVENTS_TABLE} ORDER BY kind`),
+          )
+        ).map(({ kind, owner }) => ({
+          kind,
+          owner: owner === null ? null : Buffer.from(owner as Uint8Array),
+        })),
+      ).toEqual([
+        {
+          kind: "deposit",
+          owner: eventOwnerOfAddress(
+            "deposit",
+            SDKUsers.addressDataToBech32("Preprod", {
+              paymentCredential: { PublicKeyCredential: ["cd".repeat(28)] },
+              stakeCredential: null,
+            }),
+          ),
+        },
+        { kind: "withdrawal", owner: null },
+      ]);
 
       // A continuation moves the Order; it admits nothing new.
       const [moved] = await d.forward([

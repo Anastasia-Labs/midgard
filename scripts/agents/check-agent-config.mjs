@@ -2,14 +2,9 @@
 
 // Checks the shape of the shared agent configuration.
 //
-// CLAUDE.md (every tracked one) is a thin pointer to AGENTS.md, so the
-// repository's rules have one source:
-//   - it is a symlink to AGENTS.md, or
-//   - it links to a tracked AGENTS.md, stays within CLAUDE_MD_LINE_BUDGET
-//     lines, states no rule (no directive word outside inline code, see
-//     check-enforcement-tags.mjs, and no enforcement tag), and every paragraph
-//     or list item points at a tracked repository path (a link or a backticked
-//     path), so each one routes rather than instructs.
+// Every tracked CLAUDE.md is empty: Claude models take no instructions from it,
+// and AGENTS.md is for other models. A symlink to AGENTS.md has its content, so
+// it fails too.
 //
 // A tracked .claude/settings.json uses only allowlisted keys and cannot widen
 // what an agent may do:
@@ -28,19 +23,11 @@
 //
 // Usage: node scripts/agents/check-agent-config.mjs [--root <dir>]
 
-import { lstatSync, readFileSync, readlinkSync } from "node:fs";
-import { dirname, join, normalize, posix, resolve } from "node:path";
+import { readFileSync } from "node:fs";
+import { dirname, join, normalize, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import {
-  CouldNotLook,
-  repositoryIndex,
-  trackedFiles,
-} from "./check-doc-links.mjs";
-import { DIRECTIVE, TAG_KINDS } from "./check-enforcement-tags.mjs";
-import { markdownBlocks, withoutInlineCode } from "./markdown-blocks.mjs";
-
-export const CLAUDE_MD_LINE_BUDGET = 40;
+import { CouldNotLook, trackedFiles } from "./check-doc-links.mjs";
 
 const SETTINGS_KEYS = [
   "$schema",
@@ -58,68 +45,6 @@ const read = (root, path) => {
   } catch (error) {
     throw new CouldNotLook(`cannot read ${path}: ${error.message}`);
   }
-};
-
-const directoryOf = (path) =>
-  posix.dirname(path) === "." ? "" : posix.dirname(path);
-
-const linkTargets = (text) =>
-  [...withoutInlineCode(text).matchAll(/\]\(\s*<?([^)\s>]+)>?\s*\)/gu)].map(
-    ([, target]) => target.replace(/[#?].*$/u, ""),
-  );
-
-const backticked = (text) =>
-  [...text.matchAll(/(`+)([^`]+?)\1/gu)].map(([, , token]) =>
-    token.trim().replace(/[.,;:]+$/u, ""),
-  );
-
-export const checkClaudeMd = (path, source, index) => {
-  const findings = [];
-  const directory = directoryOf(path);
-  const lines = source.split("\n").length - (source.endsWith("\n") ? 1 : 0);
-  if (lines > CLAUDE_MD_LINE_BUDGET)
-    findings.push(
-      `${path}: ${lines} lines is over its budget of ${CLAUDE_MD_LINE_BUDGET}; move rules to AGENTS.md`,
-    );
-
-  const blocks = markdownBlocks(source);
-  const linksAgents = blocks.some((block) =>
-    linkTargets(block.text).some((target) => {
-      const resolved = posix.normalize(posix.join(directory, target));
-      return posix.basename(resolved) === "AGENTS.md" && index.exists(resolved);
-    }),
-  );
-  if (!linksAgents)
-    findings.push(`${path}: does not link to a tracked AGENTS.md`);
-
-  const tag = new RegExp(`\\[(?:${TAG_KINDS.join("|")})[\\]:]`, "u");
-  for (const block of blocks) {
-    const where = `${path}:${block.line}`;
-    const prose = withoutInlineCode(block.text);
-    const word = DIRECTIVE.exec(prose)?.[0];
-    if (word !== undefined)
-      findings.push(
-        `${where}: states a rule ("${word}"); rules belong in AGENTS.md`,
-      );
-    else if (tag.test(prose))
-      findings.push(
-        `${where}: carries an enforcement tag; rules belong in AGENTS.md`,
-      );
-    const cites = [
-      ...linkTargets(block.text).map((target) =>
-        posix.normalize(posix.join(directory, target)),
-      ),
-      ...backticked(block.text).flatMap((token) => [
-        posix.normalize(posix.join(directory, token)),
-        posix.normalize(token),
-      ]),
-    ].some((candidate) => candidate !== "." && index.exists(candidate));
-    if (!cites)
-      findings.push(
-        `${where}: points at no tracked repository path; CLAUDE.md only routes`,
-      );
-  }
-  return findings;
 };
 
 const isObject = (value) =>
@@ -229,27 +154,15 @@ export const checkSettings = (path, source, tracked) => {
   return findings;
 };
 
-const isSymlinkTo = (root, path, target) => {
-  try {
-    return (
-      lstatSync(join(root, path)).isSymbolicLink() &&
-      posix.basename(readlinkSync(join(root, path))) === target
-    );
-  } catch (error) {
-    throw new CouldNotLook(`cannot inspect ${path}: ${error.message}`);
-  }
-};
-
 export const checkAgentConfig = (root) => {
   const tracked = trackedFiles(root);
-  const index = repositoryIndex(tracked);
   const findings = [];
   const claudeFiles = [...tracked].filter(
     (path) => path === "CLAUDE.md" || path.endsWith("/CLAUDE.md"),
   );
   for (const path of claudeFiles.sort()) {
-    if (isSymlinkTo(root, path, "AGENTS.md")) continue;
-    findings.push(...checkClaudeMd(path, read(root, path), index));
+    if (read(root, path) !== "")
+      findings.push(`${path}: must be empty; put rules in AGENTS.md`);
   }
   const settingsFiles = [...tracked].filter((path) =>
     /(?:^|\/)\.claude\/settings(?:\.local)?\.json$/u.test(path),

@@ -79,20 +79,21 @@ set `MIDGARD_DEPLOYMENT_PROFILE=preprod-rehearsal` wherever this page says
 
 ### The `public` section
 
-| Field                         | What it holds                                                                                                                                                                                                                                                                                                       |
-| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `nodeConfigFile`              | Private file (mode 0600, owned by you, YAML or JSON) holding exactly the six node secrets: `L1_OPERATOR_SEED_PHRASE`, `L1_OPERATOR_SEED_PHRASE_FOR_MERGE_TX`, `L1_REFERENCE_SCRIPT_SEED_PHRASE`, `L1_SETTLEMENT_SEED_PHRASE`, `ADMIN_API_KEY`, `POSTGRES_PASSWORD`. Any other key is refused; put it in the `.env`. |
-| `tlsCertFile`                 | Certificate for the host of `MIDGARD_PUBLIC_API_ORIGIN`.                                                                                                                                                                                                                                                            |
-| `tlsKeyFile`                  | Its private key, mode 0600, owned by you.                                                                                                                                                                                                                                                                           |
-| `tlsCaFile`                   | The CA that issued the certificate. The stack and its health checks reach the node through the TLS ingress on loopback with this CA, checking the origin's host name.                                                                                                                                               |
-| `trustRootsFile`              | JSON list of one to sixteen external Ed25519 release trust roots. It must list the public key of the release input's signing key.                                                                                                                                                                                   |
-| `blueprintClassificationFile` | `blueprint-classification.json`: the classification of the blueprint's unused validators, which the reference-script deployment uses. The signed release must classify them the same way.                                                                                                                           |
-| `releaseDirectory`            | Where the stack writes the signed public release. Its parent must exist; the directory itself must not, or must hold a complete release signed before.                                                                                                                                                              |
-| `ingressHostPort`             | An extra host port, on every interface, for the TLS ingress, or `null` for none. The ingress always runs; see [TLS ingress](#tls-ingress).                                                                                                                                                                          |
-| `alertWebhookUrlFile`         | Private file (mode 0600, owned by you) holding the one URL that receives every alert, or `null` to notify nobody. `https://`, or `http://` on `127.0.0.1`. See [Monitoring and alerts](#monitoring-and-alerts).                                                                                                     |
-| `alertHeartbeatUrlFile`       | The same, `https://` only, for the external heartbeat monitor that raises the alarm when this host stops calling it, or `null` for none.                                                                                                                                                                            |
-| `transferCheckSeedFile`       | Private file holding the seed phrase of [the user check](#the-user-check)'s own wallet, or `null` to run no check.                                                                                                                                                                                                  |
-| `retainedDaHost`              | Required. The public DNS name of the stack's retained DA, announced as `/dns4/<name>/tcp/<da.ports.retainedTransport>`; it must resolve to this host. The retained DA listens on every interface on that port. A local, private or IP address is refused.                                                           |
+| Field                         | What it holds                                                                                                                                                                                                                                                                     |
+| ----------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `nodeConfigFile`              | Private file (mode 0600, owned by you, YAML or JSON) holding exactly the five node secrets: `L1_OPERATOR_SEED_PHRASE`, `L1_OPERATOR_SEED_PHRASE_FOR_MERGE_TX`, `L1_SETTLEMENT_SEED_PHRASE`, `ADMIN_API_KEY`, `POSTGRES_PASSWORD`. Any other key is refused; put it in the `.env`. |
+| `tlsCertFile`                 | Certificate for the host of `MIDGARD_PUBLIC_API_ORIGIN` and, with a website, of `site.origin`.                                                                                                                                                                                    |
+| `tlsKeyFile`                  | Its private key, mode 0600, owned by you.                                                                                                                                                                                                                                         |
+| `tlsCaFile`                   | The CA that issued the certificate. The stack and its health checks reach the node through the TLS ingress on loopback with this CA, checking the origin's host name.                                                                                                             |
+| `trustRootsFile`              | JSON list of one to sixteen external Ed25519 release trust roots. It must list the public key of the release input's signing key.                                                                                                                                                 |
+| `blueprintClassificationFile` | `blueprint-classification.json`: the classification of the blueprint's unused validators, which the reference-script deployment uses. The signed release must classify them the same way.                                                                                         |
+| `releaseDirectory`            | Where the stack writes the signed public release. Its parent must exist; the directory itself must not, or must hold a complete release signed before.                                                                                                                            |
+| `ingressHostPort`             | An extra host port, on every interface, for the TLS ingress, or `null` for none. The ingress always runs; see [TLS ingress](#tls-ingress).                                                                                                                                        |
+| `alertWebhookUrlFile`         | Private file (mode 0600, owned by you) holding the one URL that receives every alert, or `null` to notify nobody. `https://`, or `http://` on `127.0.0.1`. See [Monitoring and alerts](#monitoring-and-alerts).                                                                   |
+| `alertHeartbeatUrlFile`       | The same, `https://` only, for the external heartbeat monitor that raises the alarm when this host stops calling it, or `null` for none.                                                                                                                                          |
+| `transferCheckSeedFile`       | Private file holding the seed phrase of [the user check](#the-user-check)'s own wallet, or `null` to run no check.                                                                                                                                                                |
+| `site`                        | `null` for no website, or `origin`, `walletUrl`, `explorerUrl` and `image`. See [Website](#website).                                                                                                                                                                              |
+| `retainedDaHost`              | Required. The public DNS name of the stack's retained DA, announced as `/dns4/<name>/tcp/<da.ports.retainedTransport>`; it must resolve to this host. The retained DA listens on every interface on that port. A local, private or IP address is refused.                         |
 
 Keep `nodeConfigFile`, `tlsKeyFile`, `releaseDirectory`, the two alert URL files
 and the check's seed file outside the checkout, or under `demo/mg-sequencer/logs/`, so they never enter a Docker
@@ -123,7 +124,7 @@ confirms it against Cardano and the saved records and never repeats it.
 | `public-release`        | public stacks only: signs the public release for this deployment into `releaseDirectory` (see below). A rerun verifies the signed release and never signs again.                                  |
 | `runtime-configuration` | Generates the node, DA committee, retained DA and watcher services, binding the signed release files.                                                                                             |
 | `storage-identity`      | Checks the local storage belongs to this deployment.                                                                                                                                              |
-| `services`              | Starts the node, DA committee, retained DA, watcher and monitoring, and waits until the first four are ready.                                                                                     |
+| `services`              | Starts the node, DA committee, retained DA, watcher, website and monitoring, and waits until the first four are ready.                                                                            |
 | `cycle-N-*`             | The acceptance journey: deposit, transfer and withdrawal per cycle, with payout.                                                                                                                  |
 
 ### Refusals before any spend
@@ -262,12 +263,33 @@ before the node sees the request.
 The sequencer answers no read of L2 state, so the stack also runs `mg-node`
 from `MIDGARD_PUBLIC_READ_IMAGE` (service `public-mg-node`). The ingress sends
 it `/utxos`, `/utxo`, `/blocks`, `/block`, `/tx`, `/txs`, `/tx-status`,
-`/deposit-status`, `/withdrawal-status`, `/bridged-policies` and
-`/tx/evaluate`, over a Unix socket only the two mount, and limits each address
-to 30 reads a second (burst 60) and 2 evaluations a second (burst 10). It
-holds no key, publishes only its metrics, on the loopback, and keeps its data in `mg-node-data` in the
-run directory. While it is down those routes answer 503 and submissions carry
-on. On a new deployment its `/readyz` fails until the first block lands.
+`/deposits`, `/deposit-status`, `/withdrawals`, `/withdrawal-status`,
+`/forced-transactions`, `/bridged-policies`, `/sync-status` and `/tx/evaluate`, over a Unix socket only
+the two mount, and limits each address to 30 reads a second (burst 60) and 2
+evaluations a second (burst 10). It
+holds no key, publishes only its metrics, on the loopback, and keeps its data in
+`mg-node-data` in the run directory. It runs with `--archive`, so it keeps every
+transaction and move for the explorer, at about 1 KB of disk for each simple
+transfer. While it is down those routes answer 503 and submissions carry on. On
+a new deployment its `/readyz` fails until the first block lands.
+
+### Website
+
+With `public.site` set, the stack also runs the website, `midgard-app` (service
+`public-site`): a start page and the network's status. The wallet and the
+explorer are separate services that this stack does not run; the website links to
+them, and to Cardano's Preprod faucet for test ADA. The ingress serves it on its own hostname, over a Unix socket only the
+two mount, so the TLS certificate must cover that hostname as well.
+
+- `origin`: `https://<host>`, another hostname than
+  `MIDGARD_PUBLIC_API_ORIGIN`.
+- `walletUrl` and `explorerUrl`: the `https://` addresses of the wallet and the
+  explorer. The website links to `/block/<hash>` and `/transaction/<hash>` on the
+  explorer.
+- `image`: the digest-pinned `midgard-app` image, built with this deployment's
+  profile. It is not part of the signed release.
+
+The ingress limits each address to 30 site requests a second (burst 120).
 
 ### Monitoring and alerts
 
@@ -282,16 +304,19 @@ says what each URL receives and what to do for each alert.
 
 Both listen on the host's loopback only. The ports come from the `.env`:
 
-| Setting                                    | Default | Serves                   |
-| ------------------------------------------ | ------- | ------------------------ |
-| `MIDGARD_NODE_METRICS_HOST_PORT`           | 9464    | The sequencer's metrics  |
-| `MIDGARD_PUBLIC_READ_METRICS_HOST_PORT`    | 9465    | `mg-node`'s metrics      |
-| `MIDGARD_TRANSFER_CHECK_METRICS_HOST_PORT` | 9466    | The user check's metrics |
-| `MIDGARD_PROMETHEUS_HOST_PORT`             | 9090    | Prometheus               |
-| `MIDGARD_ALERTMANAGER_HOST_PORT`           | 9093    | Alertmanager             |
+| Setting                                    | Default | Serves                        |
+| ------------------------------------------ | ------- | ----------------------------- |
+| `MIDGARD_NODE_METRICS_HOST_PORT`           | 9464    | The sequencer's metrics       |
+| `MIDGARD_ATTACHED_NODE_METRICS_HOST_PORT`  | None    | The second operator's metrics |
+| `MIDGARD_PUBLIC_READ_METRICS_HOST_PORT`    | 9465    | `mg-node`'s metrics           |
+| `MIDGARD_TRANSFER_CHECK_METRICS_HOST_PORT` | 9466    | The user check's metrics      |
+| `MIDGARD_PROMETHEUS_HOST_PORT`             | 9090    | Prometheus                    |
+| `MIDGARD_ALERTMANAGER_HOST_PORT`           | 9093    | Alertmanager                  |
 
-A second operator's instance attached to the stack runs no monitoring, and the
-stack's does not scrape it.
+A second operator's instance attached to the stack runs no monitoring of its
+own. To have the stack's watch it, set `MIDGARD_ATTACHED_NODE_METRICS_HOST_PORT`
+in the stack's `.env` to the instance's `MIDGARD_NODE_METRICS_HOST_PORT`, then
+run the stack again. Without it, no alert fires when that operator stops.
 
 ### The user check
 
@@ -363,10 +388,29 @@ go-live.
 The ingress publishes the node API host port (`MIDGARD_NODE_API_HOST_PORT`,
 else `PORT`) on every host interface when `ingressHostPort` is `null`, and on
 `127.0.0.1` when `ingressHostPort` names the public port. The metrics and
-monitoring ports, the DA port (the stack's own committee dials the node there) and Postgres
-always bind to `127.0.0.1`. The Postgres container reads its
-password from a mode 0600 file in the run directory
+monitoring ports, the node's DA port and Postgres always bind to `127.0.0.1`.
+
+The DA members run on the host's network. The node, in its container, dials them
+at the host's address on Docker's default bridge (usually `172.17.0.1`), so each
+member listens there and on `127.0.0.1`, at `da.ports.committeeTransportBase`
+plus its signer index. A host firewall must let containers reach those ports; no
+block can be made until enough members answer.
+
+The Postgres container reads its password from a mode 0600 file in the run directory
 (`POSTGRES_PASSWORD_FILE`), never from its environment.
+
+### Restarting after a reboot
+
+Docker starts every service again after a reboot except the operator node. The
+node's restart policy is `on-failure`, so that an operator removed from the
+active set stays stopped, and a clean shutdown is not a failure. Have the host
+run this at boot, once Docker is up, for each operator instance on it:
+
+```bash
+docker start "$(docker ps -aq --filter name=<compose project>-midgard-node)"
+```
+
+A removed operator's node exits again by itself.
 
 ## Watcher process configuration
 
@@ -400,18 +444,18 @@ Figures come from `config/deployments/preprod-public.yaml` (profile keys) or
 the node's DA availability settings, which the manifest binds. Every wallet
 also needs fees and a plain output of at least 5 ADA for collateral.
 
-| Wallet                                                                                                    | Needs                                                                                                                                                                                                | From                                                                                                                                                                                            |
-| --------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Operator (`L1_OPERATOR_SEED_PHRASE`, on the allow-list)                                                   | 200,005 ADA, plus the init outputs' min-ADA and fees. The public stack example sets its `minimumLovelace` to 200,010 ADA.                                                                            | Init funds the DA bond pool with `da_bond.da_bond_pool_floor_lovelace` (5 ADA) + `da_bond.da_bond_lovelace` (100,000 ADA); the operator bond is `economics.requiredBondLovelace` (100,000 ADA). |
-| A second operator, from the other operator's allow-listed wallet                                          | 100,000 ADA, if registered.                                                                                                                                                                          | `economics.requiredBondLovelace`                                                                                                                                                                |
-| Merge (`L1_OPERATOR_SEED_PHRASE_FOR_MERGE_TX`, each operator's own allow-listed merge wallet), settlement | Fees only.                                                                                                                                                                                           | Working capital.                                                                                                                                                                                |
-| Reference publisher (`L1_REFERENCE_SCRIPT_SEED_PHRASE`)                                                   | The sum, over the published scripts, of (160 + output bytes) × 4,310 lovelace, plus fees. Depends on the built script sizes.                                                                         | `limits.coins_per_utxo_byte`                                                                                                                                                                    |
-| Prover (watcher)                                                                                          | Per validation-trace dispute: a 10,000 ADA bond, a 5 ADA collateral floor and a 2 ADA proof output, plus fees. The public stack example sets its `minimumLovelace` to 10,010 ADA.                    | `MIDGARD_DA_AVAILABILITY_CHALLENGER_BOND_LOVELACE`, `economics.proverCollateralFloorLovelace`, `limits.fraud_proof_output_lovelace`                                                             |
-| Availability challenger (watcher)                                                                         | Per challenge: a 10,000 ADA bond, a 27 ADA challenge record, up to 2 ADA of timeout fee and a 5 ADA collateral output, plus fees. The public stack example sets its `minimumLovelace` to 10,040 ADA. | `MIDGARD_DA_AVAILABILITY_CHALLENGER_BOND_LOVELACE`, `da_bond.challenge_record_lovelace`, `MIDGARD_DA_AVAILABILITY_MAX_TIMEOUT_FEE_LOVELACE`                                                     |
-| DA submitter                                                                                              | Attestation fees and collateral.                                                                                                                                                                     | `DA_L1_MIN_PLAIN_ADA_LOVELACE`, `DA_L1_MIN_COLLATERAL_LOVELACE`                                                                                                                                 |
-| Any wallet topping up the DA bond pool                                                                    | At least 1,000 ADA per top-up. A slash removes 25,000 ADA from the pool.                                                                                                                             | `da_bond.da_bond_min_top_up_lovelace`, `da_bond.da_slash_penalty_lovelace`                                                                                                                      |
-| Journey user (`STACK_USER_SEED`)                                                                          | Every deposit plus 10 ADA for fees: `journey.depositLovelace` × `journey.cycles` + 10 ADA; the stack refuses a smaller `minimumLovelace`. Each deposit also checks 5 ADA of fee headroom.            | Stack `journey` settings                                                                                                                                                                        |
-| Journey recipient (`STACK_RECIPIENT_SEED`)                                                                | Per cycle, the withdrawal order's locked ADA and its fee; the order's ADA returns with the payout. The example sets 100 ADA.                                                                         | The withdrawal order quote                                                                                                                                                                      |
+| Wallet                                                                                                    | Needs                                                                                                                                                                                                                                                                                                                         | From                                                                                                                                                                                        |
+| --------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Operator (`L1_OPERATOR_SEED_PHRASE`, on the allow-list)                                                   | 2,005 ADA for the two bonds, plus about 180 ADA that init spends on output min-ADA, a 2 ADA deposit per registered reward account, and fees. The public stack example sets its `minimumLovelace` to 2,250 ADA.                                                                                                                | Init funds the DA bond pool with `da_bond.da_bond_pool_floor_lovelace` (5 ADA) + `da_bond.da_bond_lovelace` (1,000 ADA); the operator bond is `economics.requiredBondLovelace` (1,000 ADA). |
+| A second operator, from the other operator's allow-listed wallet                                          | 1,000 ADA, if registered.                                                                                                                                                                                                                                                                                                     | `economics.requiredBondLovelace`                                                                                                                                                            |
+| Merge (`L1_OPERATOR_SEED_PHRASE_FOR_MERGE_TX`, each operator's own allow-listed merge wallet), settlement | Fees only.                                                                                                                                                                                                                                                                                                                    | Working capital.                                                                                                                                                                            |
+| Reference publisher (`L1_REFERENCE_SCRIPT_SEED_PHRASE`)                                                   | The sum, over the published scripts, of (160 + output bytes) × 4,310 lovelace, plus fees. Depends on the built script sizes.                                                                                                                                                                                                  | `limits.coins_per_utxo_byte`                                                                                                                                                                |
+| Prover (watcher)                                                                                          | Per validation-trace dispute: a 10,000 ADA bond, a 5 ADA collateral floor and a 2 ADA proof output, plus up to about 604 ADA of dispute-step fees. The public stack example sets its `minimumLovelace` to 10,615 ADA. The bond is back before the fraudulent block is removed, whose 250 ADA fee needs 375 ADA of collateral. | `MIDGARD_DA_AVAILABILITY_CHALLENGER_BOND_LOVELACE`, `economics.proverCollateralFloorLovelace`, `limits.fraud_proof_output_lovelace`                                                         |
+| Availability challenger (watcher)                                                                         | Per challenge: a 10,000 ADA bond, a 27 ADA challenge record, up to 2 ADA of timeout fee for each unmerged block, and 378 ADA of collateral, since the timeout transaction burns the 250 ADA fee. The public stack example sets its `minimumLovelace` to 10,500 ADA.                                                           | `MIDGARD_DA_AVAILABILITY_CHALLENGER_BOND_LOVELACE`, `da_bond.challenge_record_lovelace`, `MIDGARD_DA_AVAILABILITY_MAX_TIMEOUT_FEE_LOVELACE`                                                 |
+| DA submitter                                                                                              | Attestation fees and collateral.                                                                                                                                                                                                                                                                                              | `DA_L1_MIN_PLAIN_ADA_LOVELACE`, `DA_L1_MIN_COLLATERAL_LOVELACE`                                                                                                                             |
+| Any wallet topping up the DA bond pool                                                                    | At least 10 ADA per top-up. A slash removes 1,000 ADA from the pool: 250 ADA is burned as fee and 750 ADA goes to the challenger.                                                                                                                                                                                             | `da_bond.da_bond_min_top_up_lovelace`, `da_bond.da_slash_penalty_lovelace`                                                                                                                  |
+| Journey user (`STACK_USER_SEED`)                                                                          | Every deposit plus 10 ADA for fees: `journey.depositLovelace` × `journey.cycles` + 10 ADA; the stack refuses a smaller `minimumLovelace`. Each deposit also checks 5 ADA of fee headroom.                                                                                                                                     | Stack `journey` settings                                                                                                                                                                    |
+| Journey recipient (`STACK_RECIPIENT_SEED`)                                                                | Per cycle, the withdrawal order's locked ADA and its fee; the order's ADA returns with the payout. The example sets 100 ADA.                                                                                                                                                                                                  | The withdrawal order quote                                                                                                                                                                  |
 
 The prover and availability bonds are needed only to act on a dispute; the
 acceptance journey opens none.
@@ -432,8 +476,10 @@ Before a run, the owner supplies, by name:
   and the release provenance; the stack signs the release itself.
 - **Secrets** in `nodeConfigFile`: `L1_OPERATOR_SEED_PHRASE` and
   `L1_OPERATOR_SEED_PHRASE_FOR_MERGE_TX` (on the operator allow-list),
-  `L1_REFERENCE_SCRIPT_SEED_PHRASE`, `L1_SETTLEMENT_SEED_PHRASE`,
-  `ADMIN_API_KEY`, `POSTGRES_PASSWORD`.
+  `L1_SETTLEMENT_SEED_PHRASE`, `ADMIN_API_KEY`, `POSTGRES_PASSWORD`. The
+  reference publisher's `L1_REFERENCE_SCRIPT_SEED_PHRASE` goes in the `.env`.
+- **Website**, optional: `site`, with its image and the wallet and explorer
+  addresses.
 - **Deployment values**: `MIN_FEE_A`, `MIN_FEE_B`, `DA_COMMITTEE_HEX` and
   `DA_OWNERS_HEX` when used, and the `MIDGARD_DA_AVAILABILITY_*` and
   `MIDGARD_EVENT_HISTORY_*` settings.

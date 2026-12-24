@@ -13,8 +13,8 @@
     # nixpkgs 26.05 with Node 24.22.3; every package not pinned elsewhere
     # comes from here.
     nodeToolchain.url = "github:NixOS/nixpkgs/30b364446a7aa3aeffd1995c318a599063e6d541";
-    # Pin nixpkgs 26.05 for Go 1.26.5; nixpkgs 26.11 dropped Intel Mac support.
-    goToolchain.url = "github:NixOS/nixpkgs/2f108b9d935fcdfa7aed10e4055dc36765379d8a";
+    # Pin nixpkgs 26.05 for Go 1.26.10; nixpkgs 26.11 dropped Intel Mac support.
+    goToolchain.url = "github:NixOS/nixpkgs/d2459b10f99a84d4807eb2be29a0bb2ff2330323";
     flake-utils.url = "github:numtide/flake-utils";
     # The one Aiken compiler this repository compiles, formats and tests with.
     # flake.lock pins its exact commit; everything else reads the pin from there.

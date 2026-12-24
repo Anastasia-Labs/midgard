@@ -456,6 +456,12 @@ export class MgNodeSoftOverlay {
     return this.view?.hasTx(txId) ?? false;
   }
 
+  latestTxs(
+    ...page: Parameters<SoftOverlayStore["latestTxs"]>
+  ): ReturnType<SoftOverlayStore["latestTxs"]> {
+    return this.view?.latestTxs(...page) ?? [];
+  }
+
   getSoftTx(txId: Buffer): SoftTxEntry | undefined {
     const txCbor = this.view?.getTx(txId);
     if (txCbor === undefined || this.parentHeaderHash === undefined) {

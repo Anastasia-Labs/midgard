@@ -44,6 +44,15 @@ export type MidgardProtocolInfo = MidgardProtocolInfoCommon & {
   readonly consensusProfile: MidgardConsensusProfile;
   /** The deployment's hub-oracle policy id, 56 lowercase hex characters. */
   readonly hubOraclePolicyId?: string;
+  /** How long the deployment makes its slow steps wait. */
+  readonly timing?: MidgardTiming;
+};
+
+export type MidgardTiming = {
+  /** From a block's commit on L1 until nothing can undo it, in milliseconds. */
+  readonly blockMaturityMs: number;
+  /** From a deposit or withdrawal reaching L1 until a block may take it. */
+  readonly eventWaitMs: number;
 };
 
 export type ProviderDiagnostics = {

@@ -75,7 +75,11 @@ describe("buildMgNodeConfigFromManifest", () => {
     writeFileSync(shelleyPath, JSON.stringify({ networkMagic: 42 }));
     writeFileSync(
       nodeConfigPath,
-      JSON.stringify({ ShelleyGenesisFile: "shelley-genesis.json" }),
+      JSON.stringify({
+        Configuration: {
+          Protocol: { ShelleyGenesisFile: "shelley-genesis.json" },
+        },
+      }),
     );
     writeFileSync(
       daManifestPath,
@@ -110,6 +114,7 @@ describe("buildMgNodeConfigFromManifest", () => {
     const cfg = buildMgNodeConfigFromManifest({
       manifestPath,
       daManifestPath,
+      snapshotPeers: ["/dns4/midgard-node/tcp/39002/p2p/12D3KooWOperator"],
       nodeSocketPath: "/tmp/node.socket",
       nodeConfigPath,
       transportBinaryPath: "/usr/local/bin/l1-node-transport",
@@ -136,6 +141,13 @@ describe("buildMgNodeConfigFromManifest", () => {
         identity: "public-retained-da",
         peerId: "12D3KooWExample",
         multiaddr: "/ip4/127.0.0.1/tcp/7100/p2p/12D3KooWExample",
+      },
+    ]);
+    expect(cfg.snapshotPeers).toEqual([
+      {
+        identity: "12D3KooWOperator",
+        peerId: "12D3KooWOperator",
+        multiaddr: "/dns4/midgard-node/tcp/39002/p2p/12D3KooWOperator",
       },
     ]);
     expect(cfg.eventProjection?.lists).toHaveLength(2);
@@ -229,7 +241,6 @@ describe("mg-node ?head=final fail-closed guard and persisted restart hydration"
         minFeeA: 0n,
         minFeeB: 0n,
         maxSubmitTxCborBytes: MIDGARD_CONSENSUS_LIMITS.maxTxCanonicalCborBytes,
-        currentSlot: () => 2_000n,
       },
       http: { host: "127.0.0.1", port: 0 },
     });
@@ -293,7 +304,6 @@ describe("mg-node ?head=final fail-closed guard and persisted restart hydration"
         minFeeA: 0n,
         minFeeB: 0n,
         maxSubmitTxCborBytes: MIDGARD_CONSENSUS_LIMITS.maxTxCanonicalCborBytes,
-        currentSlot: () => 2_000n,
       },
       http: { host: "127.0.0.1", port: 0 },
     });

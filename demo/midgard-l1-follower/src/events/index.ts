@@ -26,6 +26,7 @@ export {
   openOrder,
   type RetirementReason,
 } from "./derive.js";
+export { eventOwner, eventOwnerOfAddress } from "./owner.js";
 export { eventProjection } from "./projection.js";
 export {
   type AdmittedEventAt,

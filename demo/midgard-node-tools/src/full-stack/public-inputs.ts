@@ -8,6 +8,17 @@ import { SIGNED_RELEASE_FILES } from "../sign-deployment-release.js";
 import type { StackConfig } from "./config.js";
 import { monitoringInputs } from "./public-monitoring.js";
 
+/** The website the ingress serves on its own hostname. */
+export type PublicSite = {
+  /** Its public origin, https://<host>. */
+  origin: string;
+  /** The wallet and the explorer it sends visitors to, on sites of their own. */
+  walletUrl: string;
+  explorerUrl: string;
+  /** The digest-pinned `midgard-app` image. */
+  image: string;
+};
+
 /** A production profile's public node inputs, the stack configuration's `public` section. */
 export type PublicStackInputs = {
   /** Private file (0600, YAML or JSON) holding exactly the node's five secrets. */
@@ -34,6 +45,8 @@ export type PublicStackInputs = {
   alertHeartbeatUrlFile: string | null;
   /** The user check's own wallet seed, a private file; null runs no check. */
   transferCheckSeedFile: string | null;
+  /** null serves no website. */
+  site: PublicSite | null;
   /**
    * The public DNS name the stack's retained DA is announced at (/dns4), on
    * the DA retained-transport port; it must resolve to this host. Absent under `celestia-v1`.
@@ -63,11 +76,41 @@ export const PUBLIC_INPUT_KEYS = [
   ...PATH_KEYS,
   ...OPTIONAL_PATH_KEYS,
   "ingressHostPort",
+  "site",
   "retainedDaHost",
 ] as const;
 
 export const publicInputKeys = (celestia: boolean): readonly string[] =>
   PUBLIC_INPUT_KEYS.filter((key) => !celestia || key !== "retainedDaHost");
+
+function parsePublicSite(value: unknown): PublicSite | null {
+  if (value === null) return null;
+  const { origin, walletUrl, explorerUrl, image, ...rest } = Object(
+    value,
+  ) as Record<string, unknown>;
+  if (Object.keys(rest).length > 0)
+    throw new Error(
+      "public.site must be null or hold exactly origin, walletUrl, explorerUrl and image",
+    );
+  if (typeof origin !== "string")
+    throw new Error("public.site.origin must be a string");
+  const link = (name: string, url: unknown): string => {
+    if (typeof url !== "string" || !/^https:\/\/[^/]/u.test(url))
+      throw new Error(`public.site.${name} must be an https:// URL`);
+    return url;
+  };
+  if (
+    typeof image !== "string" ||
+    !/^[-a-zA-Z0-9._/:]+@sha256:[0-9a-f]{64}$/u.test(image)
+  )
+    throw new Error("public.site.image must be digest-pinned");
+  return {
+    origin,
+    walletUrl: link("walletUrl", walletUrl),
+    explorerUrl: link("explorerUrl", explorerUrl),
+    image,
+  };
+}
 
 export function parsePublicStackInputs(
   value: unknown,
@@ -121,7 +164,12 @@ export function parsePublicStackInputs(
       port > 65535)
   )
     throw new Error("public.ingressHostPort must be a TCP port or null");
-  if (options.celestia === true) return { ...paths, ingressHostPort: port };
+  const inputs = {
+    ...paths,
+    ingressHostPort: port,
+    site: parsePublicSite(input.site),
+  };
+  if (options.celestia === true) return inputs;
   const host = input.retainedDaHost;
   // The watcher dials it as /dns4: a public name, never an address.
   if (
@@ -132,7 +180,7 @@ export function parsePublicStackInputs(
     throw new Error(
       `public.retainedDaHost must be the public DNS name the stack's retained DA is announced at, not ${JSON.stringify(host)}`,
     );
-  return { ...paths, ingressHostPort: port, retainedDaHost: host };
+  return { ...inputs, retainedDaHost: host };
 }
 
 /**

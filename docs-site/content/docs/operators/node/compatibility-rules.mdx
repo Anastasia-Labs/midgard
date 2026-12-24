@@ -43,8 +43,9 @@ Such a node can no longer fetch the blocks it missed, and a sequencer's
    `--data-dir`, with their `-wal` and `-shm` files. Keep keys, configuration
    and identity seed files.
 4. Start it with the snapshot peer configured (`LEDGER_SNAPSHOT_PEERS` for a
-   sequencer). `/readyz` reports `ledger_snapshot_pending` until a peer serves
-   the ledger.
+   sequencer, `--snapshot-peer` for `mg-node`; a public stack names the nodes
+   on its own host itself). `/readyz` reports `ledger_snapshot_pending` until a
+   peer serves the ledger.
 
 The wipe loses the transactions the node had admitted but not yet committed,
 and the soft confirmations it gave for them. Users submit those again.

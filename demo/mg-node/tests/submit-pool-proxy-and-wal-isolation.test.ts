@@ -236,7 +236,6 @@ describe("mg-node trusted-proxy client IP resolution", () => {
         minFeeA: 44n,
         minFeeB: 155_381n,
         maxSubmitTxCborBytes: 16_384,
-        currentSlot: () => 100,
       },
       submitRouter,
       trustedProxyPeers: ["127.0.0.1"],
@@ -317,7 +316,6 @@ describe("SQLite WAL projection reader under concurrent worker writes", () => {
         minFeeA: 44n,
         minFeeB: 155_381n,
         maxSubmitTxCborBytes: 16_384,
-        currentSlot: () => 200,
       },
       submitRouter,
       edgePreCheck: false,
@@ -418,6 +416,7 @@ describe("SQLite WAL projection reader under concurrent worker writes", () => {
     const followerEvents = openReadOnlyFollowerEventsReader({
       followerPath,
       network: "Preprod",
+      forcedOrderPolicyId: "f0".repeat(28),
       projection: reader,
     });
     cleanups.push(() => followerEvents.close());

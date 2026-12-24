@@ -183,6 +183,7 @@ export async function publicStack(
     alertWebhookUrlFile: file("alert-webhook-url"),
     alertHeartbeatUrlFile: file("alert-heartbeat-url"),
     transferCheckSeedFile: null,
+    site: null,
     retainedDaHost: "retained-da.node.example.test",
   };
   const env: Record<string, string> = {
@@ -202,6 +203,7 @@ export async function publicStack(
     L1_ORIGIN: `7.${"cd".repeat(32)}`,
     MIN_FEE_A: "1",
     MIN_FEE_B: "2000",
+    MAX_SUBMIT_TX_CBOR_BYTES: "32768",
   };
   // The stack refuses the node's secrets in its .env (checkPublicInputs).
   const secretNames: readonly string[] = PUBLIC_NODE_SECRET_NAMES;

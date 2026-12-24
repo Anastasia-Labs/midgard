@@ -1,6 +1,6 @@
 import type { ReplicaHeadLevel } from "@al-ft/midgard-replica";
 
-export const PROJECTION_SCHEMA_VERSION = "5";
+export const PROJECTION_SCHEMA_VERSION = "7";
 
 export const HEAD_LEVEL_RANK: Readonly<Record<ReplicaHeadLevel, number>> = {
   landed: 0,
@@ -14,6 +14,33 @@ export const isReplicaHeadLevel = (value: unknown): value is ReplicaHeadLevel =>
   value === "safe" ||
   value === "merged" ||
   value === "final";
+
+/** Keyset cursor of a transaction list: 8-byte big-endian rank + 32-byte transaction id. */
+export const TX_CURSOR_BYTES = 40;
+
+/** The place of a transaction in a newest-first list: its block's `seq`, then its id. */
+export type TxPosition = Readonly<{ seq: number; txId: Buffer }>;
+
+/**
+ * A place in a list of transactions. Those in no block yet (`soft`) are placed
+ * by the order in which they were accepted, above every block.
+ */
+export type TxCursor = TxPosition & Readonly<{ soft: boolean }>;
+
+const SOFT_RANK = 1n << 63n;
+
+export const encodeTxCursor = ({ soft, seq, txId }: TxCursor): Buffer => {
+  const rank = Buffer.allocUnsafe(8);
+  rank.writeBigUInt64BE((soft ? SOFT_RANK : 0n) | BigInt(seq));
+  return Buffer.concat([rank, txId]);
+};
+
+export const decodeTxCursor = (cursor: Buffer): TxCursor => {
+  const rank = cursor.readBigUInt64BE(0);
+  const seq = Number(rank & ~SOFT_RANK);
+  if (!Number.isSafeInteger(seq)) throw new Error("Invalid transaction cursor");
+  return { soft: rank >= SOFT_RANK, seq, txId: cursor.subarray(8) };
+};
 
 /** 36-byte keyset cursor: 8-byte big-endian epoch-ms + 28-byte header_hash. */
 export const RECENT_BLOCK_CURSOR_BYTES = 36;
@@ -98,22 +125,21 @@ CREATE TABLE IF NOT EXISTS landed_blocks (
   total_event_count INTEGER NOT NULL,
   head_level TEXT NOT NULL,
   head_rank INTEGER NOT NULL,
-  seq INTEGER NOT NULL
+  seq INTEGER NOT NULL,
+  cardano_tx_hash BLOB
 );
 CREATE INDEX IF NOT EXISTS idx_landed_blocks_end_time_seq
   ON landed_blocks (end_time_ms DESC, seq DESC);
 CREATE INDEX IF NOT EXISTS idx_landed_blocks_seq
   ON landed_blocks (seq DESC);
 
+-- A block's seq names it: no two stored blocks share one.
 CREATE TABLE IF NOT EXISTS tx_inclusions (
   tx_id BLOB PRIMARY KEY,
-  header_hash BLOB NOT NULL,
   seq INTEGER NOT NULL
-);
-CREATE INDEX IF NOT EXISTS idx_tx_inclusions_header_tx
-  ON tx_inclusions (header_hash, tx_id);
+) WITHOUT ROWID;
 CREATE INDEX IF NOT EXISTS idx_tx_inclusions_seq
-  ON tx_inclusions (seq);
+  ON tx_inclusions (seq, tx_id);
 
 -- Apart from the inclusions, which outlive them. Keyed by block first, so a
 -- block appends its bodies and a prune drops a leading range.
@@ -127,37 +153,63 @@ CREATE TABLE IF NOT EXISTS tx_bodies (
 CREATE TABLE IF NOT EXISTS block_deposits (
   event_id BLOB PRIMARY KEY,
   header_hash BLOB NOT NULL,
-  deposit_info_cbor BLOB NOT NULL DEFAULT X'',
-  end_time_ms INTEGER NOT NULL DEFAULT 0,
-  seq INTEGER NOT NULL
+  deposit_info_cbor BLOB NOT NULL,
+  end_time_ms INTEGER NOT NULL,
+  seq INTEGER NOT NULL,
+  owner BLOB,
+  output_cbor BLOB
 );
 CREATE INDEX IF NOT EXISTS idx_block_deposits_header
-  ON block_deposits (header_hash);
+  ON block_deposits (header_hash, end_time_ms, event_id);
 CREATE INDEX IF NOT EXISTS idx_block_deposits_end_time
-  ON block_deposits (end_time_ms);
+  ON block_deposits (end_time_ms, event_id);
+CREATE INDEX IF NOT EXISTS idx_block_deposits_owner
+  ON block_deposits (owner, end_time_ms, event_id) WHERE owner IS NOT NULL;
 
 CREATE TABLE IF NOT EXISTS block_withdrawals (
   event_id BLOB PRIMARY KEY,
   header_hash BLOB NOT NULL,
   withdrawal_info_cbor BLOB NOT NULL,
   end_time_ms INTEGER NOT NULL,
-  seq INTEGER NOT NULL
+  seq INTEGER NOT NULL,
+  owner BLOB,
+  owner_address TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_block_withdrawals_header
-  ON block_withdrawals (header_hash);
+  ON block_withdrawals (header_hash, end_time_ms, event_id);
 CREATE INDEX IF NOT EXISTS idx_block_withdrawals_end_time
-  ON block_withdrawals (end_time_ms);
+  ON block_withdrawals (end_time_ms, event_id);
+CREATE INDEX IF NOT EXISTS idx_block_withdrawals_owner
+  ON block_withdrawals (owner, end_time_ms, event_id) WHERE owner IS NOT NULL;
+
+-- One row for each forced order a block judged. An applied one also has its
+-- inclusion and body with the block's other transactions.
+CREATE TABLE IF NOT EXISTS block_forced_transactions (
+  event_id BLOB PRIMARY KEY,
+  header_hash BLOB NOT NULL,
+  inclusion_cbor BLOB NOT NULL,
+  end_time_ms INTEGER NOT NULL,
+  seq INTEGER NOT NULL,
+  tx_id BLOB NOT NULL,
+  applied INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_block_forced_transactions_header
+  ON block_forced_transactions (header_hash, end_time_ms, event_id);
+CREATE INDEX IF NOT EXISTS idx_block_forced_transactions_end_time
+  ON block_forced_transactions (end_time_ms, event_id);
+CREATE INDEX IF NOT EXISTS idx_block_forced_transactions_tx
+  ON block_forced_transactions (tx_id, seq);
 `;
 
+// Newest first within an address, and every row of a block can be found from
+// the addresses its transactions name, so neither needs a second index.
 export const ADDRESS_HISTORY_DDL = `
 CREATE TABLE IF NOT EXISTS address_history (
   address TEXT NOT NULL,
+  seq INTEGER NOT NULL,
   tx_id BLOB NOT NULL,
-  header_hash BLOB NOT NULL,
-  PRIMARY KEY (address, tx_id)
-);
-CREATE INDEX IF NOT EXISTS idx_address_history_header
-  ON address_history (header_hash);
+  PRIMARY KEY (address, seq, tx_id)
+) WITHOUT ROWID;
 `;
 
 // The first blob carries the block header. The manifest reads only ids

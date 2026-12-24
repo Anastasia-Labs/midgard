@@ -212,7 +212,7 @@ func dialNode(ctx context.Context, socketPath string, networkMagic uint32, prima
 		node.submit.proto.Start()
 		if conn.LocalTxMonitor() != nil {
 			node.monitor = newRawProtocol(conn, errorChan, logger, localtxmonitor.ProtocolName, localtxmonitor.ProtocolId,
-				localtxmonitor.StateMap.Copy(), idleState(localtxmonitor.StateMap), localtxmonitor.NewMsgFromCbor, 4)
+				monitorStateMap(), idleState(localtxmonitor.StateMap), localtxmonitor.NewMsgFromCbor, 4)
 			node.monitor.proto.Start()
 		}
 	}

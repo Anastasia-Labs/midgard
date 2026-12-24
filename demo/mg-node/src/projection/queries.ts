@@ -6,6 +6,7 @@ import type {
   ReplicaTrackedTip,
 } from "@al-ft/midgard-replica";
 
+import { createEventListReader } from "./event-lists.js";
 import {
   MergedMmrProofCache,
   queryBlockWithdrawalEntryRows,
@@ -19,18 +20,24 @@ import {
   HEAD_LEVEL_RANK,
   isReplicaHeadLevel,
   type LiveUtxoRow,
+  type TxPosition,
 } from "./schema.js";
 import {
   type BlockEventEntryRow,
+  type ForcedRejection,
   type LandedBlockRow,
+  type ListedTx,
   type ProjectedDepositRow,
   type ProjectedTxInclusion,
   type ProjectedTxStatusRow,
   type ProjectedWithdrawalRow,
   type ProjectionTip,
+  toBlockPlace,
   toBuffer,
   toLandedBlockRow,
 } from "./types.js";
+
+const AFTER_EVERY_TX_ID = Buffer.alloc(33, 0xff);
 
 export const toLiveUtxoRow = (raw: Record<string, unknown>): LiveUtxoRow => ({
   outref: toBuffer(raw.outref),
@@ -40,12 +47,14 @@ export const toLiveUtxoRow = (raw: Record<string, unknown>): LiveUtxoRow => ({
 
 export class MgNodeProjectionQueries {
   private readonly stmts: ProjectionReadStmts;
+  readonly queryEvents: ReturnType<typeof createEventListReader>;
   private readonly mergedMmrCache = new MergedMmrProofCache();
   private cachedTip: ProjectionTip | undefined;
   private cachedAnchor: ProjectionTip | undefined;
 
-  constructor(db: DatabaseSync, options: Readonly<{ indexHistory: boolean }>) {
+  constructor(db: DatabaseSync, options: Readonly<{ archive: boolean }>) {
     this.stmts = prepareReadStmts(db, options);
+    this.queryEvents = createEventListReader(db);
     this.cachedTip = this.loadTip();
     this.cachedAnchor = this.loadAnchor();
   }
@@ -322,49 +331,27 @@ export class MgNodeProjectionQueries {
     return rows.map(toLandedBlockRow);
   }
 
+  queryBlock(headerHash: Buffer): LandedBlockRow | undefined {
+    const row = this.stmts.selectBlockByHash.get(headerHash);
+    return row === undefined ? undefined : toLandedBlockRow(row);
+  }
+
   queryBlockTxHashes(
-    input: Readonly<{
-      headerHash: Buffer;
-      cursor?: Buffer;
-      limit: number;
-    }>,
-  ): Readonly<{
-    hashes: readonly Buffer[];
-    headLevel: ReplicaHeadLevel | undefined;
-  }> {
-    const block = this.stmts.selectBlockHeadByHash.get(input.headerHash) as
-      | { head_level: string }
-      | undefined;
-    if (block === undefined) {
-      return { hashes: [], headLevel: undefined };
-    }
-    const rows = this.stmts.selectBlockTxHashes.all(
-      input.headerHash,
-      input.cursor ?? Buffer.alloc(0),
-      input.limit + 1,
-    ) as { tx_id: Uint8Array }[];
-    return {
-      hashes: rows.map((row) => toBuffer(row.tx_id)),
-      headLevel: isReplicaHeadLevel(block.head_level)
-        ? block.head_level
-        : undefined,
-    };
+    input: Readonly<{ headerHash: Buffer; cursor?: Buffer; limit: number }>,
+  ): readonly Buffer[] {
+    return this.stmts.selectBlockTxHashes
+      .all(input.headerHash, input.cursor ?? Buffer.alloc(0), input.limit + 1)
+      .map((row) => toBuffer(row.tx_id));
   }
 
   queryTxByHash(txId: Buffer): ProjectedTxInclusion | undefined {
-    const row = this.stmts.selectTxByHash.get(txId) as
-      | {
-          header_hash: Uint8Array;
-          tx_cbor: Uint8Array | null;
-          head_level: string;
-        }
-      | undefined;
-    if (row === undefined) return undefined;
-    return {
-      headerHash: toBuffer(row.header_hash),
-      txCbor: row.tx_cbor === null ? undefined : toBuffer(row.tx_cbor),
-      headLevel: isReplicaHeadLevel(row.head_level) ? row.head_level : "landed",
-    };
+    const row = this.stmts.selectTxByHash.get(txId);
+    return row === undefined
+      ? undefined
+      : {
+          ...toBlockPlace(row),
+          txCbor: row.tx_cbor === null ? undefined : toBuffer(row.tx_cbor),
+        };
   }
 
   queryTxStatus(txId: Buffer): ProjectedTxStatusRow | undefined {
@@ -374,6 +361,23 @@ export class MgNodeProjectionQueries {
       headerHashHex: toBuffer(row.header_hash).toString("hex"),
       headLevel: isReplicaHeadLevel(row.head_level) ? row.head_level : "landed",
     };
+  }
+
+  /**
+   * The latest rejection, at `minHeadLevel` or above, of a forced transaction.
+   * Meaningful only for one with no `queryTxStatus`: an application outweighs it.
+   */
+  queryForcedRejection(
+    txId: Buffer,
+    minHeadLevel: ReplicaHeadLevel = "landed",
+  ): ForcedRejection | undefined {
+    const row = this.stmts.selectForcedRejection.get(
+      txId,
+      HEAD_LEVEL_RANK[minHeadLevel],
+    );
+    return row === undefined
+      ? undefined
+      : { ...toBlockPlace(row), inclusionCbor: toBuffer(row.inclusion_cbor) };
   }
 
   /** Start of the oldest block whose transactions are all still on record. */
@@ -404,22 +408,40 @@ export class MgNodeProjectionQueries {
     this.mergedMmrCache.invalidate();
   };
 
-  queryAddressHistory(
+  /**
+   * Landed transactions, newest block first: every one, or those of one address
+   * or of one block. Complete on an archive node only.
+   */
+  queryTxs(
     input: Readonly<{
-      address: string;
-      cursor?: Buffer;
+      of?: Readonly<{ address: string } | { headerHash: Buffer }>;
+      before?: TxPosition;
       limit: number;
     }>,
-  ): readonly { readonly txId: Buffer; readonly txCbor: Buffer }[] {
-    if (this.stmts.selectAddressHistory === undefined) return [];
-    const rows = this.stmts.selectAddressHistory.all(
-      input.address,
-      input.cursor ?? Buffer.alloc(0),
-      input.limit + 1,
-    ) as { tx_id: Uint8Array; tx_cbor: Uint8Array }[];
+  ): readonly ListedTx[] {
+    const { of, before } = input;
+    const limit = input.limit + 1;
+    const position = [
+      before?.seq ?? Number.MAX_SAFE_INTEGER,
+      before?.txId ?? Buffer.alloc(0),
+    ] as const;
+    const rows =
+      of === undefined
+        ? this.stmts.selectLatestTxs.all(...position, limit)
+        : "address" in of
+          ? (this.stmts.selectAddressTxs?.all(of.address, ...position, limit) ??
+            [])
+          : this.stmts.selectBlockTxs.all(
+              of.headerHash,
+              before?.txId ?? AFTER_EVERY_TX_ID,
+              limit,
+            );
     return rows.map((row) => ({
+      ...toBlockPlace(row),
+      seq: Number(row.seq),
       txId: toBuffer(row.tx_id),
       txCbor: toBuffer(row.tx_cbor),
+      forced: row.forced === 1,
     }));
   }
 

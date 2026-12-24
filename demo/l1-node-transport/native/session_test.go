@@ -16,7 +16,6 @@ import (
 	gcbor "github.com/blinklabs-io/gouroboros/cbor"
 	"github.com/blinklabs-io/gouroboros/muxer"
 	"github.com/blinklabs-io/gouroboros/protocol/handshake"
-	"github.com/blinklabs-io/gouroboros/protocol/localtxmonitor"
 	"github.com/fxamacker/cbor/v2"
 )
 
@@ -794,11 +793,6 @@ func TestSubmitAndMonitor(t *testing.T) {
 	if hasTx() {
 		t.Fatal("has_tx answered from a stale snapshot")
 	}
-	// The node decodes only the hard-fork transaction id; the mock refuses
-	// the bare hash as the node does.
-	if eras := node.HasTxEras(); len(eras) != 3 || eras[0] != conwayEra || eras[2] != conwayEra {
-		t.Fatalf("MsgHasTx era indices %v", eras)
-	}
 }
 
 func TestMempoolListing(t *testing.T) {
@@ -900,32 +894,4 @@ func mustFrame(t *testing.T, header any, payload []byte) []byte {
 	binary.BigEndian.PutUint32(lengths[0:4], uint32(len(encoded)))
 	binary.BigEndian.PutUint32(lengths[4:8], uint32(len(payload)))
 	return append(append(lengths[:], encoded...), payload...)
-}
-
-// The bare-hash MsgHasTx that stock gouroboros sends is what cardano-node
-// cannot decode; the mock refuses it the same way, so a regression to it
-// fails here rather than only against a real node.
-func TestMockRefusesBareHasTx(t *testing.T) {
-	_, socket := startNode(t)
-	node, err := dialNode(t.Context(), socket, testMagic, true, io.Discard)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer node.close()
-	if err := node.monitor.send(localtxmonitor.NewMsgAcquire()); err != nil {
-		t.Fatal(err)
-	}
-	if _, ok := (<-node.monitor.messages).(*localtxmonitor.MsgAcquired); !ok {
-		t.Fatal("no MsgAcquired")
-	}
-	if err := node.monitor.send(localtxmonitor.NewMsgHasTx(make([]byte, 32))); err != nil {
-		t.Fatal(err)
-	}
-	select {
-	case <-node.dead:
-	case msg := <-node.monitor.messages:
-		t.Fatalf("the mock answered a bare-hash MsgHasTx: %T", msg)
-	case <-time.After(10 * time.Second):
-		t.Fatal("the mock kept the connection open")
-	}
 }

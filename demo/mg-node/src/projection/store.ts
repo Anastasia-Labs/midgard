@@ -1,5 +1,6 @@
 import { DatabaseSync } from "node:sqlite";
 
+import { ledgerEd25519SignatureReady } from "@al-ft/midgard-core";
 import { buildSqliteCachePragmaSql } from "@al-ft/midgard-fault-proofs/ledger-store/sqlite";
 import type {
   EagerLandedTipHandlers,
@@ -11,10 +12,14 @@ import type {
 } from "@al-ft/midgard-replica";
 
 import {
+  deleteAddressHistory,
+  insertAddressHistory,
+  readTxMoves,
+} from "./address-history.js";
+import {
   bulkDeleteUtxos,
   bulkInsertTxs,
-  bulkSpendUtxos,
-  bulkUnspendUtxos,
+  bulkMarkSpent,
   bulkUpsertUtxos,
   extractOutputAddressFast,
   prepareBlockWriteData,
@@ -47,6 +52,7 @@ import {
   type ProjectedTxStatusRow,
   type ProjectedWithdrawalRow,
   type ProjectionTip,
+  toBuffer,
 } from "./types.js";
 import {
   prepareWriteStmts,
@@ -68,10 +74,9 @@ export const DEFAULT_BLOCK_MATURITY_MS = 600_000;
 
 export type MgNodeProjectionOptions = Readonly<{
   path: string;
-  indexHistory?: boolean;
   archive?: boolean;
   retainedDaPayloadBlocks?: number;
-  /** Block maturity duration in ms. Deposits, withdrawals and transaction inclusions are retained for `>= 2 * blockMaturityMs`; a transaction body only until its block is final, unless history is indexed. */
+  /** Block maturity duration in ms. Deposits, withdrawals and transaction inclusions are retained for `>= 2 * blockMaturityMs`; a transaction body only until its block is final. An archive keeps everything. */
   blockMaturityMs?: number;
   /** Optional SQLite page cache budget in bytes (default: 128 MiB / `MIDGARD_SQLITE_CACHE_BYTES`). */
   cacheSizeBytes?: number;
@@ -100,7 +105,6 @@ const assertProjectionSchemaVersion = (
 export class MgNodeProjectionStore {
   readonly db: DatabaseSync;
   readonly archive: boolean;
-  readonly indexHistory: boolean;
   private readonly retainedDaPayloadBlocks: number;
   private readonly eventRetentionMs: number;
   private readonly queries: MgNodeProjectionQueries;
@@ -112,7 +116,6 @@ export class MgNodeProjectionStore {
 
   constructor(options: MgNodeProjectionOptions) {
     this.archive = options.archive === true;
-    this.indexHistory = this.archive || options.indexHistory === true;
     this.isMemory = options.path === ":memory:";
     this.retainedDaPayloadBlocks =
       options.retainedDaPayloadBlocks ?? DEFAULT_RETAINED_DA_PAYLOAD_BLOCKS;
@@ -136,14 +139,14 @@ export class MgNodeProjectionStore {
     );
     assertProjectionSchemaVersion(this.db, options.path);
     this.db.exec(PROJECTION_CORE_DDL);
-    if (this.indexHistory) this.db.exec(ADDRESS_HISTORY_DDL);
+    if (this.archive) this.db.exec(ADDRESS_HISTORY_DDL);
     this.db.exec(RETAINED_DA_BLOBS_DDL);
 
-    const flags = { indexHistory: this.indexHistory };
+    const flags = { archive: this.archive };
     this.queries = new MgNodeProjectionQueries(this.db, flags);
     this.readAtTip = createTipReader(this.db, this.queries);
     this.stmts = prepareWriteStmts(this.db, flags);
-    this.bulkStmts = prepareBulkWriteStmts(this.db);
+    this.bulkStmts = prepareBulkWriteStmts(this.db, flags);
     this.stmts.setMeta.run("schema_version", PROJECTION_SCHEMA_VERSION);
   }
 
@@ -187,7 +190,11 @@ export class MgNodeProjectionStore {
     return Object.freeze({
       onSnapshotBootstrapped: (event: ReplicaSnapshotBootstrapEvent) =>
         this.applySnapshotBootstrap(event),
-      onBlockApplied: (block: ReplicaAppliedBlock) => this.applyBlock(block),
+      onBlockApplied: async (block: ReplicaAppliedBlock) => {
+        if (block.view.withdrawals.length > 0)
+          await ledgerEd25519SignatureReady();
+        this.applyBlock(block);
+      },
       onRollback: (event: ReplicaRollbackEvent) => this.applyRollback(event),
       onHeadLevelsChanged: (changes: readonly ReplicaHeadLevelChange[]) =>
         this.applyHeadLevelChanges(changes),
@@ -218,9 +225,9 @@ export class MgNodeProjectionStore {
         rows += 1;
       }
       this.db.exec(
-        "DROP TABLE live_utxos; DELETE FROM block_undo; DELETE FROM landed_blocks; DELETE FROM tx_inclusions; DELETE FROM tx_bodies; DELETE FROM projection_meta WHERE key = 'tx_pruned_seq'; DELETE FROM block_deposits; DELETE FROM block_withdrawals; DELETE FROM retained_da_blobs;",
+        "DROP TABLE live_utxos; DELETE FROM block_undo; DELETE FROM landed_blocks; DELETE FROM tx_inclusions; DELETE FROM tx_bodies; DELETE FROM projection_meta WHERE key = 'tx_pruned_seq'; DELETE FROM block_deposits; DELETE FROM block_withdrawals; DELETE FROM block_forced_transactions; DELETE FROM retained_da_blobs;",
       );
-      if (this.indexHistory) this.db.exec("DELETE FROM address_history;");
+      if (this.archive) this.db.exec("DELETE FROM address_history;");
       this.db.exec(`ALTER TABLE snapshot_utxos RENAME TO live_utxos;
         ${LIVE_UTXO_INDEX}`);
       this.stmts.setMeta.run("anchor_header_hash", anchor.headerHash);
@@ -240,6 +247,7 @@ export class MgNodeProjectionStore {
 
   applyBlock(block: ProjectionBlock): void {
     const prepared = prepareBlockWriteData(block);
+    const moves = this.archive ? readTxMoves(prepared.txRows) : undefined;
     const {
       headerHashBuf,
       producedRows,
@@ -257,10 +265,17 @@ export class MgNodeProjectionStore {
       seq,
     };
     this.inTransaction(() => {
-      const spentAddrByOutRef = this.indexHistory
-        ? new Map<string, string>()
-        : undefined;
-      bulkSpendUtxos(this.bulkStmts, spentOutRefs, seq, spentAddrByOutRef);
+      // A withdrawal takes from the parent's ledger, before this block spends.
+      const withdrawnAddresses = prepared.withdrawals.map(({ outRef }) =>
+        outRef === null
+          ? null
+          : ((this.stmts.selectLiveAddress.get(outRef)?.address as
+              | string
+              | undefined) ?? null),
+      );
+      const spentAddresses =
+        moves === undefined ? undefined : new Map<string, string>();
+      bulkMarkSpent(this.bulkStmts, spentOutRefs, seq, spentAddresses);
 
       bulkUpsertUtxos(this.bulkStmts, this.stmts.upsertUtxo, producedRows, seq);
 
@@ -271,14 +286,22 @@ export class MgNodeProjectionStore {
         producedOutRefsBlob,
       );
 
-      bulkInsertTxs(this.bulkStmts, this.stmts, txRows, headerHashBuf, seq);
+      bulkInsertTxs(this.bulkStmts, this.stmts, txRows, seq);
+      if (moves !== undefined && spentAddresses !== undefined)
+        insertAddressHistory(
+          this.bulkStmts,
+          this.stmts,
+          moves,
+          spentAddresses,
+          seq,
+        );
 
       writeBlockMetadataAndEvents(
         this.stmts,
         block,
         prepared,
         seq,
-        spentAddrByOutRef,
+        withdrawnAddresses,
         {
           archive: this.archive,
           retainedDaPayloadBlocks: this.retainedDaPayloadBlocks,
@@ -318,25 +341,43 @@ export class MgNodeProjectionStore {
       for (const headerHashHex of event.rolledBackHeaders) {
         const headerHashBuf = Buffer.from(headerHashHex, "hex");
         const undoRow = this.stmts.selectUndo.get(headerHashBuf) as
-          | { spent_outrefs: Uint8Array; produced_outrefs: Uint8Array }
+          | {
+              seq: number;
+              spent_outrefs: Uint8Array;
+              produced_outrefs: Uint8Array;
+            }
           | undefined;
         if (undoRow === undefined) {
           throw new Error(
             `Cannot rollback projection across ${headerHashHex}: missing block_undo row`,
           );
         }
+        const seq = Number(undoRow.seq);
         const producedToDrop = decodeOutRefList(undoRow.produced_outrefs);
         const spentToRestore = decodeOutRefList(undoRow.spent_outrefs);
         rolledBackRows += producedToDrop.length + spentToRestore.length;
         bulkDeleteUtxos(this.bulkStmts, producedToDrop);
-        bulkUnspendUtxos(this.bulkStmts, spentToRestore);
+        const spentAddresses = this.archive
+          ? new Map<string, string>()
+          : undefined;
+        bulkMarkSpent(this.bulkStmts, spentToRestore, null, spentAddresses);
+        if (spentAddresses !== undefined)
+          deleteAddressHistory(
+            this.stmts,
+            this.stmts.selectTxBodiesBySeq.all(seq).map((row) => ({
+              txIdBuf: toBuffer(row.tx_id),
+              txCborBuf: toBuffer(row.tx_cbor),
+            })),
+            spentAddresses,
+            seq,
+          );
         this.stmts.deleteUndo.run(headerHashBuf);
-        this.stmts.deleteTxBodiesByHeader.run(headerHashBuf);
+        this.stmts.deleteTxBodiesBySeq.run(seq);
+        this.stmts.deleteTxsBySeq.run(seq);
         this.stmts.deleteBlock.run(headerHashBuf);
-        this.stmts.deleteTxsByHeader.run(headerHashBuf);
         this.stmts.deleteDepositsByHeader.run(headerHashBuf);
         this.stmts.deleteWithdrawalsByHeader.run(headerHashBuf);
-        this.stmts.deleteAddressHistoryByHeader?.run(headerHashBuf);
+        this.stmts.deleteForcedTxsByHeader.run(headerHashBuf);
         this.stmts.deleteRetainedBlobsByHeader.run(headerHashBuf);
       }
       const targetRow = this.stmts.selectBlockSeq.get(
@@ -404,9 +445,7 @@ export class MgNodeProjectionStore {
           prunedRows += spent.length;
         }
         this.stmts.pruneUndoBelowSeq.run(maxFinalSeq);
-        // Address history serves bodies, so it keeps them with the inclusions.
-        if (!this.indexHistory)
-          this.stmts.pruneTxBodiesBelowSeq.run(maxFinalSeq);
+        if (!this.archive) this.stmts.pruneTxBodiesBelowSeq.run(maxFinalSeq);
       }
     });
     this.walDirtyRows += prunedRows;
@@ -433,6 +472,7 @@ export class MgNodeProjectionStore {
   queryRecentBlocks = (
     input: Parameters<MgNodeProjectionQueries["queryRecentBlocks"]>[0],
   ) => this.queries.queryRecentBlocks(input);
+  queryBlock = (headerHash: Buffer) => this.queries.queryBlock(headerHash);
   queryBlockTxHashes = (
     input: Parameters<MgNodeProjectionQueries["queryBlockTxHashes"]>[0],
   ) => this.queries.queryBlockTxHashes(input);
@@ -445,9 +485,10 @@ export class MgNodeProjectionStore {
     this.queries.queryBlockWithdrawalEntries(headerHash);
   queryMergedEventBlockProof = (headerHashHex: string) =>
     this.queries.queryMergedEventBlockProof(headerHashHex);
-  queryAddressHistory = (
-    input: Parameters<MgNodeProjectionQueries["queryAddressHistory"]>[0],
-  ) => this.queries.queryAddressHistory(input);
+  queryTxs = (input: Parameters<MgNodeProjectionQueries["queryTxs"]>[0]) =>
+    this.queries.queryTxs(input);
+  queryEvents = (...page: Parameters<MgNodeProjectionQueries["queryEvents"]>) =>
+    this.queries.queryEvents(...page);
   queryRetainedManifest = (headerHash: Buffer) =>
     this.queries.queryRetainedManifest(headerHash);
   queryRetainedBlob = (blobId: Buffer) =>

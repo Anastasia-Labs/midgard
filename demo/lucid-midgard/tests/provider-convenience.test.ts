@@ -124,6 +124,7 @@ describe("LucidMidgard provider convenience methods", () => {
           ...protocolInfo,
           currentSlot: "987654",
           protocolFeeParameters: { minFeeA: "0", minFeeB: "0" },
+          timing: { blockMaturityMs: 600_000, eventWaitMs: 60_000 },
         }),
     });
     const midgard = await LucidMidgard.new(node, {

@@ -18,82 +18,28 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, describe, test } from "node:test";
 
-import { publicApiHostname, renderPublicIngress } from "./public-ingress.mjs";
+import { renderPublicIngress } from "./public-ingress.mjs";
 import {
   createReadNode,
   registerPublicIngressReadTests,
 } from "./public-ingress.read-cases.mjs";
+import {
+  createSite,
+  registerPublicIngressSiteTests,
+  SITE_HOST,
+} from "./public-ingress.site-cases.mjs";
 import { registerPublicIngressTuningTests } from "./public-ingress.tuning-cases.mjs";
 
 registerPublicIngressTuningTests();
 
 const HOST = "api.example.org";
-const ENV = { MIDGARD_PUBLIC_API_ORIGIN: `https://${HOST}` };
 const BODY_BYTES = 295_048;
 // The ingress caps each address at the cap it is given; the stack passes the
 // node's CLIENT_ACTIVE_MAX. A cap other than the node's 4 shows nginx takes
 // the argument.
 const CLIENT_ACTIVE = 5;
-const SOCKET = "/run/midgard-http/node.sock";
-
-describe("public ingress inputs", () => {
-  test("refuses an origin that is not a bare HTTPS hostname", () => {
-    for (const origin of [
-      undefined,
-      "http://api.example.org",
-      "https://api.example.org:8443",
-      "https://api.example.org/v1",
-      "https://user@api.example.org",
-      "https://api.example.org?x=1",
-      "https://api_example.org",
-    ])
-      assert.throws(
-        () => publicApiHostname({ MIDGARD_PUBLIC_API_ORIGIN: origin }),
-        /E_PUBLIC_INGRESS_ORIGIN/u,
-        String(origin),
-      );
-    assert.equal(publicApiHostname(ENV), HOST);
-  });
-
-  const render = (overrides = {}) =>
-    renderPublicIngress(ENV, {
-      socketPath: SOCKET,
-      submitBodyBytes: BODY_BYTES,
-      clientActiveMax: CLIENT_ACTIVE,
-      ...overrides,
-    });
-
-  test("refuses a socket path or body cap that could change the configuration", () => {
-    for (const socketPath of [
-      undefined,
-      "node.sock",
-      "/run/midgard-http/../node.sock",
-      "/run/midgard http/node.sock",
-      "/run/node.sock; include /etc/passwd",
-      "/run/node.sock'",
-      `/run/${"a".repeat(100)}`,
-    ])
-      assert.throws(() => render({ socketPath }), /E_PUBLIC_INGRESS_SOCKET/u);
-    for (const readSocketPath of [
-      "read.sock",
-      "/run/read.sock; include /etc/passwd",
-    ])
-      assert.throws(
-        () => render({ readSocketPath }),
-        /E_PUBLIC_INGRESS_SOCKET/u,
-      );
-    for (const submitBodyBytes of [undefined, 0, -1, 1.5, "295048", 2 ** 53])
-      assert.throws(
-        () => render({ submitBodyBytes }),
-        /E_PUBLIC_INGRESS_BODY/u,
-      );
-    for (const clientActiveMax of [undefined, 0, -1, 1.5, "4", 2 ** 53])
-      assert.throws(
-        () => render({ clientActiveMax }),
-        /E_PUBLIC_INGRESS_CLIENT_ACTIVE/u,
-      );
-  });
-});
+/** A reverse proxy's address, which may name the client it forwards for. */
+const PROXY = "127.0.0.2";
 
 const nginxBinary = () => {
   for (const candidate of [
@@ -134,6 +80,7 @@ describe("public ingress served by nginx", { skip }, () => {
   let ca;
   let node;
   const reads = createReadNode();
+  const site = createSite();
   const run = (...args) =>
     spawnSync(
       nginx,
@@ -160,12 +107,9 @@ describe("public ingress served by nginx", { skip }, () => {
           res.end('{"error":"Request rate exceeded"}');
         } else {
           const path = (req.url ?? "").split("?", 1)[0];
-          const cors = [
-            "/healthz",
-            "/pipeline-status",
-            "/protocol-info",
-            "/submit",
-          ].includes(path)
+          const cors = ["/healthz", "/pipeline-status", "/submit"].includes(
+            path,
+          )
             ? {
                 "access-control-allow-origin": "*",
                 "access-control-expose-headers": "Retry-After",
@@ -188,6 +132,7 @@ describe("public ingress served by nginx", { skip }, () => {
     mkdirSync(join(directory, "tmp"));
     socketPath = join(directory, "node.sock");
     const readSocketPath = join(directory, "read.sock");
+    const siteSocketPath = join(directory, "site.sock");
     port = await freePort();
     const openssl = spawnSync(
       "openssl",
@@ -196,7 +141,12 @@ describe("public ingress served by nginx", { skip }, () => {
         ...["-pkeyopt", "ec_paramgen_curve:P-256", "-nodes", "-days", "1"],
         ...["-keyout", join(directory, "key.pem")],
         ...["-out", join(directory, "cert.pem")],
-        ...["-subj", `/CN=${HOST}`, "-addext", `subjectAltName=DNS:${HOST}`],
+        ...[
+          "-subj",
+          `/CN=${HOST}`,
+          "-addext",
+          `subjectAltName=DNS:${HOST},DNS:${SITE_HOST}`,
+        ],
       ],
       { encoding: "utf8" },
     );
@@ -204,24 +154,31 @@ describe("public ingress served by nginx", { skip }, () => {
     ca = readFileSync(join(directory, "cert.pem"));
     // The rendered configuration, moved into this sandbox: its files, port
     // and logs. Everything that decides how requests are served is kept.
-    const config = renderPublicIngress(ENV, {
-      socketPath,
-      readSocketPath,
-      submitBodyBytes: BODY_BYTES,
-      clientActiveMax: CLIENT_ACTIVE,
-    })
+    const config = renderPublicIngress(
+      {},
+      {
+        hostname: HOST,
+        socketPath,
+        readSocketPath,
+        site: { hostname: SITE_HOST, socketPath: siteSocketPath },
+        submitBodyBytes: BODY_BYTES,
+        clientActiveMax: CLIENT_ACTIVE,
+        trustedProxyCidrs: [PROXY],
+      },
+    )
       .replace("/run/public/tls-cert.pem", join(directory, "cert.pem"))
       .replace("/run/secrets/tls-key.pem", join(directory, "key.pem"))
       .replace("/tmp/nginx.pid", join(directory, "nginx.pid"))
       .replaceAll(/(_temp_path) \/tmp\//gu, `$1 ${directory}/tmp/`)
       .replace("error_log /dev/stderr warn", `error_log ${directory}/error.log`)
       .replace("access_log /dev/stdout", `access_log ${directory}/access.log`)
-      .replace("listen 8443 ssl", `listen 127.0.0.1:${port} ssl`);
+      .replaceAll("listen 8443 ssl", `listen 127.0.0.1:${port} ssl`);
     writeFileSync(join(directory, "nginx.conf"), config);
     const checked = run("-e", join(directory, "error.log"), "-t");
     assert.equal(checked.status, 0, checked.stderr);
     await startNode();
     await reads.start(readSocketPath);
+    await site.start(siteSocketPath);
     const started = run("-e", join(directory, "error.log"));
     assert.equal(started.status, 0, started.stderr);
     // nginx accepts once its workers listen.
@@ -255,25 +212,34 @@ describe("public ingress served by nginx", { skip }, () => {
     node?.close();
     node?.closeAllConnections();
     await reads.stop();
+    await site.stop();
     rmSync(directory, { recursive: true, force: true });
   });
 
   const agent = new Agent({ keepAlive: true, maxSockets: 4 });
   const send = (
     path,
-    { method = "GET", body, headers = {}, via = agent } = {},
+    {
+      method = "GET",
+      body,
+      headers = {},
+      via = agent,
+      host = HOST,
+      from = "127.0.0.1",
+    } = {},
   ) =>
     new Promise((resolve, reject) => {
       const outgoing = request(
         {
           host: "127.0.0.1",
+          localAddress: from,
           port,
-          servername: HOST,
+          servername: host,
           ca,
           agent: via,
           path,
           method,
-          headers: { host: HOST, ...headers },
+          headers: { host, ...headers },
         },
         (response) => {
           const chunks = [];
@@ -433,7 +399,7 @@ describe("public ingress served by nginx", { skip }, () => {
   });
 
   test("answers 503 with Retry-After while the node's socket is gone, and serves again once it is back", async () => {
-    const pub = await send("/protocol-info");
+    const pub = await send("/pipeline-status");
     assert.equal(headerCount(pub, "access-control-allow-origin"), 1);
     assert.equal(pub.headers["access-control-allow-origin"], "*");
     assert.equal(
@@ -467,6 +433,20 @@ describe("public ingress served by nginx", { skip }, () => {
     send,
     count,
     headerCount,
+  });
+  registerPublicIngressSiteTests({ site, seen, send, count });
+
+  test("limits health checks for each client a trusted proxy names, not for the proxy", async () => {
+    const check = (client) =>
+      send("/healthz", {
+        from: PROXY,
+        headers: { "x-midgard-client-ip": client },
+      });
+    const flood = await Promise.all(
+      Array.from({ length: 60 }, () => check("203.0.113.1")),
+    );
+    assert.ok(count(flood)[429] > 0, JSON.stringify(count(flood)));
+    assert.equal((await check("203.0.113.2")).status, 200);
   });
 
   // Last: the flood drains this address's rate on health and admin routes.

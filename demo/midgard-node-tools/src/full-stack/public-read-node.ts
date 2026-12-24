@@ -7,7 +7,13 @@ import { celestiaContainerOverlay, isCelestiaStack } from "./celestia.js";
 import { mountedFilesLabels } from "./compose-yaml.js";
 import { nativeLedgerPaths } from "./native-ledger.js";
 import type { StackProcesses } from "./process.js";
-import { CONTAINER, hostUser, privateDirectory } from "./public-containers.js";
+import {
+  CONTAINER,
+  HARDENED,
+  privateDirectory,
+  socketHealthcheck,
+} from "./public-containers.js";
+import { l2PeerRoute, l2Peers } from "./public-l2-peers.js";
 import {
   monitoringPorts,
   READ_NODE_METRICS_PORT,
@@ -19,8 +25,9 @@ export const READ_NODE = "public-mg-node";
 /**
  * The read node (`mg-node`) behind the ingress: it holds no key, follows L1
  * through the stack's Cardano node, reads blocks from the public DA and hears
- * the node's soft feed. It serves its API only on its own socket, and its
- * metrics on a port published to the host's loopback for Prometheus.
+ * the soft feed of every operator's node, since only the one on shift signs it.
+ * It serves its API only on its own socket, and its metrics on a port published
+ * to the host's loopback for Prometheus.
  */
 export async function publicReadNode(
   processes: StackProcesses,
@@ -35,7 +42,7 @@ export async function publicReadNode(
   const data = await privateDirectory(
     join(config.runDirectory, "mg-node-data"),
   );
-  // The node's libp2p identity: the peer that signs the soft feed.
+  // The libp2p identity of the stack's own node.
   const identity = isCelestiaStack(config)
     ? env.P2P_PRIVATE_KEY_SOURCE?.trim()
     : env[config.da.producerTransportEnv];
@@ -44,11 +51,7 @@ export async function publicReadNode(
     : { peerId: undefined };
   return {
     image: env.MIDGARD_PUBLIC_READ_IMAGE!,
-    pull_policy: "missing",
-    user: hostUser(),
-    read_only: true,
-    cap_drop: ["ALL"],
-    security_opt: ["no-new-privileges:true"],
+    ...HARDENED,
     command: [
       ...[
         "--manifest",
@@ -61,14 +64,26 @@ export async function publicReadNode(
       ...["--node-config", "/cardano-config/config.json"],
       ...["--transport-binary", CONTAINER.transport],
       ...["--l1-origin", env.L1_ORIGIN!],
-      // The fee the sequencer charges, which the read node evaluates and reports.
+      // The sequencer's fee and size limit, which the read node reports to wallets.
       ...["--min-fee-a", env.MIN_FEE_A!, "--min-fee-b", env.MIN_FEE_B!],
+      ...(env.MAX_SUBMIT_TX_CBOR_BYTES === undefined
+        ? []
+        : ["--max-submit-tx-cbor-bytes", env.MAX_SUBMIT_TX_CBOR_BYTES]),
       ...["--data-dir", CONTAINER.readData],
+      // The explorer lists every transaction and move, final ones included.
+      "--archive",
       ...["--http-socket", CONTAINER.readSocket],
       ...["--metrics-listen", `0.0.0.0:${READ_NODE_METRICS_PORT}`],
       ...(peerId === undefined
         ? ["--no-soft-feed"]
-        : ["--soft-feed-peer", `/dns4/midgard-node/tcp/39002/p2p/${peerId}`]),
+        : [
+            `/dns4/midgard-node/tcp/39002/p2p/${peerId}`,
+            ...(await l2Peers(config, env.L2_TX_PEERS)),
+          ].flatMap((peer) => [
+            ...["--soft-feed-peer", peer],
+            // Each also serves the ledger to a read node starting on an empty data directory.
+            ...["--snapshot-peer", peer],
+          ])),
     ],
     ...(celestia === undefined
       ? {}
@@ -92,22 +107,13 @@ export async function publicReadNode(
       input.socketMount,
     ],
     tmpfs: ["/tmp:rw,noexec,nosuid,size=64m"],
-    healthcheck: {
-      test: [
-        "CMD",
-        "node",
-        "-e",
-        `require('node:http').get({socketPath:'${CONTAINER.readSocket}',path:'/healthz'},(r)=>process.exit(r.statusCode===200?0:1)).on('error',()=>process.exit(1))`,
-      ],
-      interval: "10s",
-      timeout: "3s",
-      retries: 12,
-      start_period: "30s",
-    },
+    healthcheck: socketHealthcheck(CONTAINER.readSocket),
     ports: [
       `127.0.0.1:${monitoringPorts(env).readNode}:${READ_NODE_METRICS_PORT}`,
     ],
-    networks: { midgard_net: {} },
-    restart: "unless-stopped",
+    networks: {
+      midgard_net: {},
+      ...(l2PeerRoute(config) === undefined ? {} : { l2_peers: {} }),
+    },
   };
 }

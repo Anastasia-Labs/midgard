@@ -156,8 +156,10 @@ describe("a public stack's second-instance workflow", () => {
     const stackPeer = await loadDaLibp2pIdentity(
       primaryEnv[primary.da.producerTransportEnv]!,
     );
+    const peer = `/dns4/l2-peer-stack/tcp/39002/p2p/${stackPeer.peerId}`;
     expect(node.environment).toMatchObject({
-      L2_TX_PEERS: `/dns4/l2-peer-stack/tcp/39002/p2p/${stackPeer.peerId}`,
+      L2_TX_PEERS: peer,
+      LEDGER_SNAPSHOT_PEERS: peer,
     });
     // The stack's services, as its configuration step generates them.
     const primaryServices = join(primary.runDirectory, "services");

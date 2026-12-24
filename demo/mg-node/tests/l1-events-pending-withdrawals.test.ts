@@ -70,6 +70,7 @@ it("leaves out an output only for a withdrawal that would pay it out", async () 
     const pending = await createFollowerL1EventsReader({
       store,
       network: "Preprod",
+      forcedOrderPolicyId: "f0".repeat(28),
       projection: {
         queryWithdrawalProjection: (eventId) => {
           const withdrawalInfoCborHex = verdicts.get(eventId[0]!);

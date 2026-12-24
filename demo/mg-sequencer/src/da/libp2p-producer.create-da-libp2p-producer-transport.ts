@@ -63,7 +63,6 @@ export const startDaLibp2pRetainedPayloadServerFromEnv = async ({
       requestHandlers.set(protocolId, handler);
     }
     const transport = await createDaLibp2pProducerTransport(manifest, {
-      mode: "bind-listen",
       requestHandlers,
       extraAllowedTopics: lookups.extraAllowedTopics,
     });
@@ -170,11 +169,7 @@ export const startDaLibp2pRetainedPayloadServerFromEnv = async ({
 
 export const createDaLibp2pProducerTransport = async (
   manifest: DaProducerPublicationManifest,
-  {
-    mode = "bind-listen",
-    requestHandlers,
-    extraAllowedTopics,
-  }: DaProducerTransportOptions = {},
+  { requestHandlers, extraAllowedTopics }: DaProducerTransportOptions = {},
 ): Promise<DaProducerTransport> => {
   const allowedTopics = new Set<string>(extraAllowedTopics);
   const maxGossipBytes =
@@ -185,9 +180,8 @@ export const createDaLibp2pProducerTransport = async (
   return createNodeLibp2pTransport({
     privateKey: identity.privateKey,
     localPeerId: identity.peerId,
-    listenMultiaddrs: mode === "bind-listen" ? manifest.listenMultiaddrs : [],
-    announceMultiaddrs:
-      mode === "bind-listen" ? manifest.announceMultiaddrs : [],
+    listenMultiaddrs: manifest.listenMultiaddrs,
+    announceMultiaddrs: manifest.announceMultiaddrs,
     // The DA thread owns committee dials for this peer id.
     bootstrapMultiaddrs: manifest.bootstrapMultiaddrs.filter(
       (address) =>

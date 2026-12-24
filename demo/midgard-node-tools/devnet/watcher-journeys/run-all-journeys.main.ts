@@ -234,6 +234,12 @@ const main = async (): Promise<void> => {
         );
       }
     }
+
+    if (session.mode === "attached") {
+      const resumed = await session.operator2.resume();
+      if (resumed !== undefined)
+        console.info(`Operator-2's node came back: ${resumed.terminal}`);
+    }
   } finally {
     await session.close();
   }

@@ -7,7 +7,6 @@ export {
   type DaLedgerSnapshotLookup,
   type DaLibp2pPreflightFailure,
   type DaLibp2pPreflightListenCheck,
-  type DaLibp2pPreflightMode,
   type DaLibp2pPreflightPeerResult,
   type DaLibp2pPreflightPeerStatus,
   type DaLibp2pPreflightReport,

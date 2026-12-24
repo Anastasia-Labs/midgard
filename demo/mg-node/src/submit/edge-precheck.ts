@@ -60,7 +60,8 @@ export type EdgeStatelessPreCheckConfig = Readonly<{
   nowMs?: () => number;
 }>;
 
-const wallSlotAt = (slotConfig: L1SlotConfig, unixMs: number): number =>
+/** The L1 slot at a wall-clock time. */
+export const wallSlotAt = (slotConfig: L1SlotConfig, unixMs: number): number =>
   slotConfig.zeroSlot +
   Math.floor((unixMs - slotConfig.zeroTime) / slotConfig.slotLength);
 
