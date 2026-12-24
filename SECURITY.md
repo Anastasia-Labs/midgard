@@ -41,7 +41,7 @@ the reporter.
 
 We welcome good-faith security research on Midgard code in systems you own or
 are authorized to use. Research within this boundary that follows this policy
-is authorized by Anastasia Labs. We will not initiate or support legal action
+is authorized by Midgard Labs, Inc. We will not initiate or support legal action
 for accidental good-faith policy violations, or bring anti-circumvention claims
 for that research. We waive restrictions in our own service or acceptable-use
 terms only to the extent needed for research covered by this policy. This
@@ -57,7 +57,7 @@ make known that the work complied with this policy.
 
 ## Scope
 
-Midgard is an optimistic rollup for Cardano. This policy covers its Aiken
+Midgard is an optimistic rollup for Cardano. This policy covers its Plutarch
 contracts, transaction builders, node and follower, DA committee, watcher,
 operational commands, and the interfaces that connect them. The deployment
 manifest and profile identify the contracts and parameters of an actual
