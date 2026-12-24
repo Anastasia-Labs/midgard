@@ -12,10 +12,9 @@ on:
       - "!demo/**/*.md"
       - "!demo/**/tests/**"
       - "!demo/midgard-node-tools/**"
-      - "onchain/aiken/**"
+      - "onchain/plutarch/**"
       - "config/deployments/**"
-      - "scripts/aiken"
-      - "scripts/lib/aiken.mjs"
+      - "scripts/lib/plutarch.mjs"
       - "scripts/release/check-image-inputs.mjs"
       - ".github/actions/**"
       - ".github/workflows/public-images.yml"
@@ -25,10 +24,9 @@ on:
       - "!demo/**/*.md"
       - "!demo/**/tests/**"
       - "!demo/midgard-node-tools/**"
-      - "onchain/aiken/**"
+      - "onchain/plutarch/**"
       - "config/deployments/**"
-      - "scripts/aiken"
-      - "scripts/lib/aiken.mjs"
+      - "scripts/lib/plutarch.mjs"
       - "scripts/release/check-image-inputs.mjs"
       - ".github/actions/**"
       - ".github/workflows/public-images.yml"
@@ -50,17 +48,36 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: ./.github/actions/demo-setup
         with:
-          aiken: "true"
           install-filter: midgard-demo
+      - uses: cachix/install-nix-action@13d8dd58da0234aa297dedd986986ccb8e7f3e24 # v31.11.1
+        with:
+          github_access_token: ${{ github.token }}
+          extra_nix_config: |
+            accept-flake-config = true
+            allow-import-from-derivation = true
+      - uses: nix-community/cache-nix-action@7df957e333c1e5da7721f60227dbba6d06080569 # v7.0.2
+        with:
+          primary-key: plutarch-nix-${{ runner.os }}-${{ hashFiles('onchain/plutarch/flake.nix', 'onchain/plutarch/flake.lock', 'onchain/plutarch/nix/**', 'onchain/plutarch/cabal.project', 'onchain/plutarch/midgard-plutarch.cabal') }}
+          restore-prefixes-first-match: plutarch-nix-${{ runner.os }}-
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: |
+            ~/.cabal/packages
+            ~/.cabal/store
+          key: plutarch-cabal-${{ runner.os }}-${{ hashFiles('onchain/plutarch/cabal.project', 'onchain/plutarch/midgard-plutarch.cabal') }}
+          restore-keys: |
+            plutarch-cabal-${{ runner.os }}-
       - name: Build the preprod-public blueprint and its build record
-        run: node demo/midgard-test-support/preprod-public-profile.js
+        run: >-
+          nix develop --accept-flake-config ./onchain/plutarch#ci --command bash -euo pipefail -c
+          'cd onchain/plutarch && cabal update && cabal build exe:midgard-export && bin="$(cabal list-bin exe:midgard-export)" && cd ../.. && MIDGARD_EXPORT_BIN="$bin" node demo/midgard-test-support/preprod-public-profile.js'
       - name: Share the blueprint and its build record with the image builds
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: public-blueprint
           path: |
-            onchain/aiken/build/preprod-public/plutus.json
-            onchain/aiken/build/preprod-public/plutus.json.deployment.json
+            onchain/plutarch/build/preprod-public/plutus.json
+            onchain/plutarch/build/preprod-public/plutus.json.deployment.json
           if-no-files-found: error
           retention-days: 3
 
@@ -91,13 +108,13 @@ jobs:
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: public-blueprint
-          path: onchain/aiken/build/preprod-public
+          path: onchain/plutarch/build/preprod-public
       # No --target: this is the image a plain build gives.
       - name: Build the default image
         run: |
           docker build --file "demo/$SERVICE/Dockerfile" \
             --build-context release-source=. \
-            --build-context onchain=onchain/aiken/build/preprod-public \
+            --build-context onchain=onchain/plutarch/build/preprod-public \
             --build-arg MIDGARD_RELEASE_REVISION="$(git rev-parse HEAD)" \
             --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
             --tag "$SERVICE:public" demo

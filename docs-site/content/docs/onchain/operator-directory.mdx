@@ -5,7 +5,8 @@ description: "The linked-list operator directory validators, active, registered,
 
 The operator directory tracks the set of operators as an on-chain **linked list**
 (see [Data Structures](/docs/spec/data-structures)). It lives under
-`onchain/aiken/validators/operator-directory/` and is split into three lifecycle
+`onchain/plutarch/src/Midgard/Validators/` (`RegisteredOperators.hs`,
+`ActiveOperators.hs`, `RetiredOperators.hs`) and is split into three lifecycle
 stages:
 
 - **`registered-operators`**: operators that have registered and bonded but are not

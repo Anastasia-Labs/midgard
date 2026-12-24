@@ -36,8 +36,8 @@ Rung 4 is the last resort, not the default. `[review]`
 - **A hook rung needs a CI twin.** `[review]` The hook is opt-in
   (`bash .githooks/install`) and `MIDGARD_SKIP_HOOKS=1` skips it
   (the hook's escape hatch), so a rule enforced only there is enforced only
-  for whoever installed it. Its current CI twins are the lint, format and Aiken
-  formatter steps named at `.githooks/pre-commit:3-6`.
+  for whoever installed it. Its current CI twins are the lint and format
+  steps named at `.githooks/pre-commit:3-6`.
 - **A rule that stays `[review]` is a candidate for rung 1.** That visibility is
   half the reason the tags exist. `[review]`
 
@@ -68,9 +68,9 @@ it is written down. Read it top to bottom and take the first match.
   table needs a new row. Each record states context, decision, consequences,
   status and links. A superseded decision keeps its rationale and links to its
   replacement.
-- **Nested `AGENTS.md` wins locally.** Four exist as of 2026-11-23:
-  `demo/`, `demo/mg-sequencer/`, `demo/midgard-node-tools/devnet/`,
-  `onchain/aiken/`. Move a directory-specific rule down, never up. [review]
+- **Nested `AGENTS.md` wins locally.** Three exist as of 2026-12-22:
+  `demo/`, `demo/mg-sequencer/`, `demo/midgard-node-tools/devnet/`.
+  Move a directory-specific rule down, never up. [review]
 - **One meaning, one place.** Never state a rule in two files; point at the
   owner instead. Grep for the subject before adding. Two copies drift into the
   conflicting-instructions smell. [review]
@@ -83,13 +83,13 @@ it is written down. Read it top to bottom and take the first match.
 - **Tag what enforces it, inline, and state the blind spot beside it.** Use
   the forms `[eslint: <rule>]`, `[hook: pre-commit]`,
   `[ci: <workflow>/<step name>]`, `[script: <path>]`,
-  `[aiken-test: <module>/]`, `[runtime: <symbol>]` or `[review]`, defined in
+  `[plutarch-test: <module>]`, `[runtime: <symbol>]` or `[review]`, defined in
   [docs/agents/README.md](../../../docs/agents/README.md). Never claim a check
   that does not exist: a stale tag is worse than none, because a reviewer
   trusts it and skips the look. Example blind spot:
-  `onchain/aiken/scripts/run-focused-check.mjs` fails unless exactly the named
-  tests are collected; a raw `aiken check -m` still exits 0 when it collects
-  none. [ci: repo-tools-ci/Check agent rule enforcement tags]
+  `scripts/contrib/vitest-command.mjs` fails a `--name` filter that executes
+  zero tests; a raw `vitest run -t` still exits 0 when it skips every test.
+  [ci: repo-tools-ci/Check agent rule enforcement tags]
 - **Every link says when to read it.** "Read `contracts.md` before editing
   contracts, builders or fixtures", not "see `contracts.md`". Without the
   clause an agent has no reason to spend a tool call on it. [review]
@@ -116,7 +116,7 @@ it is written down. Read it top to bottom and take the first match.
   still true.
 - **Codex metadata.** Each skill has `agents/openai.yaml` with `display_name`,
   `short_description` and `default_prompt`, in the shape of
-  [aiken-contract-build's](../aiken-contract-build/agents/openai.yaml).
+  [committing-safely's](../committing-safely/agents/openai.yaml).
   `[review]` The checker does not look for it.
 - **A skill script ships a test that can fail.** A sibling `<name>.test.mjs`
   under `scripts/`, with at least one negative case; a verifier that cannot

@@ -12,12 +12,12 @@
 //     and either starts with a top-level directory of the repository or ends
 //     in a known file extension (rooted and relative tokens). Both resolve
 //     from the repository root, the citing file's directory, or any project
-//     root (a directory holding package.json, aiken.toml, cabal.project,
+//     root (a directory holding package.json, cabal.project,
 //     flake.nix or a Makefile), since command examples run from those. Tokens with placeholders or globs (`<`, `*`, `{`, `$`,
 //     `...`) are skipped.
 // A path resolves when it is tracked by git or is a directory holding tracked
 // files. A relative-kind token also resolves when it is the tail of a tracked
-// path (`transition-trace/proof.ak`). Local outputs are accepted without
+// path (`Validators/HubOracle.hs`). Local outputs are accepted without
 // existing: paths git ignores (`artifacts/`, private `config.yaml` files) and
 // the generated outputs in GENERATED_OUTPUTS. Blind spot: a reference to an
 // ignored path is never checked for existence, because a clean checkout (and
@@ -39,7 +39,7 @@
 // Usage: node scripts/agents/check-doc-links.mjs [--root <dir>]
 
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { dirname, join, normalize, posix, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -55,7 +55,7 @@ export const RUN_RELATIVE_MARKER = /^<!--\s*doc-links:run-relative\s*-->$/mu;
 
 // Build outputs that documentation names but that are neither tracked nor
 // ignored.
-export const GENERATED_OUTPUTS = ["onchain/aiken/plutus.json"];
+export const GENERATED_OUTPUTS = ["onchain/plutarch/plutus.json"];
 
 export const KNOWN_EXTENSIONS = [
   "ak",
@@ -83,7 +83,6 @@ export const KNOWN_EXTENSIONS = [
 
 const PROJECT_MARKERS = [
   "package.json",
-  "aiken.toml",
   "cabal.project",
   "flake.nix",
   "Makefile",
@@ -101,7 +100,7 @@ export const trackedFiles = (root) => {
         stdio: ["ignore", "pipe", "pipe"],
       })
         .split("\0")
-        .filter(Boolean),
+        .filter((path) => Boolean(path) && existsSync(join(root, path))),
     );
   } catch (error) {
     throw new CouldNotLook(
@@ -247,7 +246,7 @@ export const unresolvedReferences = (file, source, index) => {
         (candidate.kind === "relative" && index.isTail(clean(candidate.path)));
       // A rooted token may name an ignored path only from the repository
       // root: from a project root it would hit generated directories such as
-      // onchain/aiken/docs.
+      // onchain/plutarch/dist-newstyle.
       if (!found)
         unresolved.push({
           where,

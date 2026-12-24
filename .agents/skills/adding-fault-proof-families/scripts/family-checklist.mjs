@@ -105,5 +105,5 @@ export {
   objectStringPairs,
   SOURCES,
   topLevelElements,
-  validatorFileCandidates,
+  readBlueprintValidatorTitles,
 } from "./family-checklist.top-level-elements.mjs";

@@ -1,9 +1,6 @@
-# Aiken compilation artifacts
+# Build artifacts
 artifacts/
-# Aiken's project working directory
 build/
-# Aiken documentation exports are ignored by each Aiken project's local
-# .gitignore; repository documentation directories remain trackable here.
 .env
 # Component-local credentials; examples remain tracked.
 /demo/**/config.yaml
@@ -21,6 +18,8 @@ deploymentInfo/
 # Point-in-time local review artifacts (durable policy/status docs stay tracked)
 /docs/DOCUMENTATION_AUDIT_*.md
 /MIDGARD_PR_*_DIFFERENTIAL_REVIEW_*.md
-onchain/aiken/plutus.json.deployment.json
+onchain/plutarch/plutus.json
+onchain/plutarch/plutus.json.deployment.json
+onchain/plutarch/build/
 # Validation's build writes its vendored package copies beside dist.
 /demo/midgard-validation/vendor/

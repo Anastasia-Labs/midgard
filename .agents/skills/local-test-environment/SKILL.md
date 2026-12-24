@@ -17,7 +17,7 @@ runs the package task under its own database family, and counts what ran. When p
 
 `node scripts/doctor.mjs` (`--json` for machine-readable output) is
 read-only: it starts, installs and writes nothing, and prints a fix under each
-failure. It checks the pinned Aiken, the test Postgres, the test-database prefix, `demo/node_modules`, the
+failure. It checks the Plutarch toolchain, the test Postgres, the test-database prefix, `demo/node_modules`, the
 blueprint stamp, the `midgard-core`, `midgard-sdk` and `midgard-validation`
 dist, the installed hooks, `core.bare` (true makes the main checkout refuse
 every work-tree command; doctor names the file and never repairs it, so find
@@ -96,12 +96,12 @@ shape and caller flags, read [focused tests and builds](../../../docs/agents/con
 
 ## The blueprint stamp
 
-Suites that read the untracked `onchain/aiken/plutus.json` run
+Suites that read the untracked `onchain/plutarch/plutus.json` run
 `demo/midgard-test-support/blueprint-stamp-setup.js` before any file starts.
 A missing default blueprint, or one built from other sources or by another
-compiler, is rebuilt there under a lock in `onchain/aiken/build/`, so parallel
+compiler, is rebuilt there under a lock in `onchain/plutarch/build/`, so parallel
 runs wait for one build. It refuses with a `[blueprint-stamp]` error only when
-the pinned compiler is unavailable, or when `MIDGARD_REAL_BLUEPRINT_PATH` names
+the Plutarch export tool is unavailable, or when `MIDGARD_REAL_BLUEPRINT_PATH` names
 a blueprint without a fresh build record. [script: demo/midgard-test-support/blueprint-stamp-setup.js]
 
 - **Nobody chooses between copying and building.** `contrib prepare`,

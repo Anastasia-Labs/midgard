@@ -23,7 +23,7 @@ working-tree paths. Continue through `commit-paths` below for the commit.
 ```bash
 node .agents/skills/committing-safely/scripts/commit-paths.mjs \
   -m "Imperative subject line" -m "Body paragraph explaining why." \
-  -- path/one.ts path/two.ak
+  -- path/one.ts path/two.hs
 ```
 
 It builds a temporary index from `HEAD`, adds exactly the named paths, checks
@@ -32,17 +32,15 @@ Other sessions' staged and unstaged work stays out of the commit and
 untouched. It runs no git hooks at all, so the Nix stash shim cannot fire.
 
 Refusals (nothing is committed, exit 1): a directory or the repository root,
-a path outside the repository, `onchain/aiken/plutus.json`, a path with no
+a path outside the repository, `onchain/plutarch/plutus.json`, a path with no
 change against `HEAD`, a path whose real-index entry is a staged version that
 is neither `HEAD`'s nor the one being committed, unformatted content, an
 in-progress merge/rebase/cherry-pick/revert, a message carrying a tool attribution trailer, and `HEAD` moving
 while it ran. No paths or no message is a usage error (exit 2).
 
 Formatting is checked on exactly the content being committed, not
-rewritten: demo's `format-check` scope (`demo/**/*.{ts,tsx,md,mjs,cjs}`, `package.json`, `tsconfig*.json`) against demo's prettier, `*.ak` against the
-formatter of the aiken `demo/flake.lock` pins (`scripts/lib/aiken.mjs`) with the trailing-whitespace normalization the
-`aiken-ci.yml` "Run normalized Aiken auto-formatter check" step applies. A
-missing tool (for `.ak`, no nix to build the pinned aiken with) exits 3
+rewritten: demo's `format-check` scope (`demo/**/*.{ts,tsx,md,mjs,cjs}`, `package.json`, `tsconfig*.json`) against demo's prettier. A
+missing tool exits 3
 ("could not check", nothing committed); re-run with
 `--allow-unchecked` only when you have formatted by other means.
 
@@ -70,10 +68,9 @@ deliberately left hunks uncommitted.
    `rm`, they name the wrong files and delete real ones.
    List candidates with `git ls-files --others --exclude-standard` or `ls`,
    read the list, then delete by explicit path. [review]
-3. **`onchain/aiken/plutus.json` is never committed.** It is a build output
-   of whichever compiler and deployment profile last ran, and it is not
-   gitignored, so a sweep picks it up. The hook refuses it when staged
-   (`.githooks/pre-commit`); `commit-paths` refuses it. Blind
+3. **`onchain/plutarch/plutus.json` is never committed.** It is a gitignored
+   build output of whichever deployment profile last ran, and both
+   `.githooks/pre-commit` and `commit-paths` refuse it if force-staged. Blind
    spots: `MIDGARD_SKIP_HOOKS=1` and `--no-verify` bypass the hook, a clone
    without `bash .githooks/install` has no hook, and no CI step checks for a
    tracked blueprint. [hook: pre-commit]
@@ -87,13 +84,12 @@ deliberately left hunks uncommitted.
    Details in [references/pre-commit-hook.md](references/pre-commit-hook.md).
    [review]
 5. **When hooks are skipped, format first.** `MIDGARD_SKIP_HOOKS=1` also skips
-   the hook's prettier, eslint and `aiken fmt`. `commit-paths` refuses
-   unformatted TS/MD/`.ak` content but does not run eslint. The pre-push
+   the hook's prettier and eslint. `commit-paths` refuses
+   unformatted TS/MD content but does not run eslint. The pre-push
    preflight lints the TypeScript the push touches (`demo-lint`), and the
    whole workspace when the push changes a dependency, the toolchain or the
    lint configuration; CI lints the whole workspace after the push: `midgard-node-ci` "Lint the demo
-   workspace", and `aiken-ci` "Run normalized Aiken auto-formatter check" for
-   `.ak`.
+   workspace".
    [ci: midgard-node-ci/Format-check the demo workspace]
 6. **Commit through a temporary index when the tree holds other sessions'
    work, then resync the real index for exactly your paths** so they do not

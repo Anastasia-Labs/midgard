@@ -34,11 +34,12 @@ const checkout = (t, { validator = "validator probe { }\n" } = {}) => {
     mkdirSync(dirname(join(root, path)), { recursive: true });
     writeFileSync(join(root, path), contents);
   };
-  write("onchain/aiken/aiken.toml", 'name = "midgard/selftest"\n');
-  write("onchain/aiken/aiken.lock", "# lock\n");
-  write("onchain/aiken/lib/midgard/probe.ak", "pub const x = 1\n");
-  write("onchain/aiken/validators/probe.ak", validator);
-  write("onchain/aiken/env/default.ak", "pub const network = 0\n");
+  write("onchain/plutarch/midgard-plutarch.cabal", "name: midgard-plutarch\n");
+  write("onchain/plutarch/cabal.project", "packages: .\n");
+  write("onchain/plutarch/blueprint-schema.json", "{}\n");
+  write("onchain/plutarch/src/Midgard/Probe.hs", validator);
+  write("onchain/plutarch/app/Main.hs", "module Main where\n");
+  write("onchain/plutarch/flake.lock", "{}\n");
   write(
     "demo/midgard-core/src/generated-deployment-profiles.ts",
     `export const DEPLOYMENT_PROFILE_DIGESTS = {\n` +
@@ -53,7 +54,7 @@ const checkout = (t, { validator = "validator probe { }\n" } = {}) => {
 
 // What `deployment-profiles.mjs build` leaves: a blueprint and its record.
 const build = (root, profile = "preprod-testing", contents = "{}\n") => {
-  const blueprint = join(root, "onchain/aiken/plutus.json");
+  const blueprint = join(root, "onchain/plutarch/plutus.json");
   writeFileSync(blueprint, contents);
   writeFileSync(
     buildRecordPath(blueprint),

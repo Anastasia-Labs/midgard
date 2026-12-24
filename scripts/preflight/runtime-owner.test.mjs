@@ -45,7 +45,7 @@ for (const [label, changed] of [
       runtimeOwner: "local",
     });
     const ordinary = planPreflight(registry, changed, { runtimeOwner: "ci" });
-    // A check with a handOff (traced-refusals) leaves the scope these paths
+    // A check with a handOff leaves the scope these paths
     // give it to CI, as the runtime checks do.
     const handedOff = (id) => {
       if (RUNTIME_CHECKS.includes(id)) return true;
@@ -104,7 +104,7 @@ test("unmatched paths and unverifiable workflows keep local runtime obligations"
   for (const [candidate, changed] of [
     // A full-run preflight path Node CI does not run for (not a module of
     // the by-id runner).
-    [registry, ["scripts/preflight/aiken-fmt-check.mjs"]],
+    [registry, ["scripts/preflight/plutarch-build-check.mjs"]],
     [
       { ...registry, runtimeWorkflow: undefined },
       ["demo/midgard-sdk/src/index.ts"],

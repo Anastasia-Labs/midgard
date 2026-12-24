@@ -18,9 +18,10 @@ cd midgard
 Have these installed before you start:
 
 - **Git** and a **POSIX shell**.
-- **Nix**. Aiken is not installed separately: `scripts/aiken` builds and runs
-  the compiler commit that `demo/flake.lock` pins, and the test suites rebuild
-  the contract blueprint through it.
+- **Nix** (or a local GHC 9.6 / Cabal toolchain). `nix develop ./onchain/plutarch`
+  provides the pinned toolchain used to build `onchain/plutarch/plutus.json` via
+  `midgard-export` (`nix develop ./demo` provides Node, pnpm, Rust, Go, and
+  Postgres).
 - **Node.js 24** (pinned in `demo/.nvmrc`) and **pnpm** (`pnpm@11.18.0`, pinned in
   `demo/package.json`), for the TypeScript workspace under `demo/`.
 - **Docker with the Compose v2 plugin**, for the
@@ -41,12 +42,12 @@ The root `Makefile` wraps the everyday ones; `make help` lists them all:
 
 ```sh
 make doctor          # check toolchain, hooks, and local test prerequisites
-make build           # build everything: Aiken contracts, Rust/Go native binaries, and TS packages
+make build           # build everything: Plutarch contracts, Rust/Go native binaries, and TS packages
 make build-ts        # build TypeScript workspace packages only
 make test            # run every workspace package's tests
-make test-aiken      # run on-chain Aiken tests via scripts/aiken
+make test-plutarch   # run on-chain Plutarch tests via cabal
 make lint            # ESLint
-make fmt-check       # Prettier + Aiken formatting check
+make fmt-check       # Prettier formatting check
 make check           # run the full local preflight suite
 ```
 

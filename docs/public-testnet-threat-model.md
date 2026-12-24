@@ -21,7 +21,7 @@ intent and settlement journals, signing keys, API/admin credentials, and service
 availability. Preprod is a test network; corrupted state, credential disclosure and
 honest-operator conviction remain meaningful.
 
-The covered boundary includes Aiken validators, SDK and Lucid builders, native
+The covered boundary includes Plutarch validators, SDK and Lucid builders, native
 ledger and follower processes, node and workers, committee transport/storage,
 watcher and proof tooling, operator CLI, public/admin HTTP, deployment and
 release tooling. Reference-only code and third-party services are not claimed

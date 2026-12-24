@@ -15,7 +15,12 @@ import { join, resolve } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { buildSteps, campaignPlan, pinCheck, runCampaign } from "./campaign.mjs";
+import {
+  buildSteps,
+  campaignPlan,
+  pinCheck,
+  runCampaign,
+} from "./campaign.mjs";
 import {
   definitionDigest,
   parseCampaign,
@@ -96,12 +101,12 @@ const fixture = (t) => {
   const base = join(scratch, `fixture-${(fixtureIndex += 1)}`);
   const root = join(base, "checkout");
   mkdirSync(join(root, "demo/midgard-node-tools/dist"), { recursive: true });
-  mkdirSync(join(root, "onchain/aiken"), { recursive: true });
+  mkdirSync(join(root, "onchain/plutarch"), { recursive: true });
   git(root, "init", "-q", "-b", "trunk");
   writeFileSync(join(root, "README"), "fixture\n");
   writeFileSync(
     join(root, ".gitignore"),
-    "onchain/aiken/plutus.json.deployment.json\n",
+    "onchain/plutarch/plutus.json.deployment.json\n",
   );
   writeFileSync(
     join(root, "demo/midgard-node-tools/dist/devnet-stack.js"),
@@ -114,9 +119,12 @@ const fixture = (t) => {
   writeFileSync(join(root, TRANSPORT), "transport build\n");
   const head = commitAll(root, "base");
   // Untracked, as in a real checkout.
-  writeFileSync(join(root, "onchain/aiken/plutus.json"), '{"validators":[]}\n');
   writeFileSync(
-    join(root, "onchain/aiken/plutus.json.deployment.json"),
+    join(root, "onchain/plutarch/plutus.json"),
+    '{"validators":[]}\n',
+  );
+  writeFileSync(
+    join(root, "onchain/plutarch/plutus.json.deployment.json"),
     '{"profile":"local-devnet-testing"}\n',
   );
   t.after(() => rmSync(base, { recursive: true, force: true }));
@@ -145,7 +153,10 @@ const journeyRun = (f, name = "journey-run") => {
   const runDir = join(f.base, name);
   mkdirSync(join(runDir, "config"), { recursive: true });
   mkdirSync(join(runDir, "work"), { recursive: true });
-  writeFileSync(join(runDir, "run.env"), `MIDGARD_ISOLATED_CHAIN_RUN_DIR=${runDir}\n`);
+  writeFileSync(
+    join(runDir, "run.env"),
+    `MIDGARD_ISOLATED_CHAIN_RUN_DIR=${runDir}\n`,
+  );
   writeFileSync(join(runDir, "config/config.json"), "{}\n");
   writeFileSync(join(runDir, "compose.host-paths.json"), "{}\n");
   return runDir;
@@ -445,7 +456,7 @@ test("stages run strictly in order into one receipt with per-stage logs", async 
   // The blueprint and its build record are frozen and digested once.
   assert.equal(
     receipt.blueprint.sha256,
-    sha256(readFileSync(join(f.root, "onchain/aiken/plutus.json"))),
+    sha256(readFileSync(join(f.root, "onchain/plutarch/plutus.json"))),
   );
   assert.equal(
     readFileSync(join(f.directory, "plutus.json.deployment.json"), "utf8"),
@@ -737,7 +748,7 @@ test("a changed checkout blueprint is refused on resume", async (t) => {
   const path = campaignFile(f, [stack("fails", ["fail"])]);
   assert.equal((await run(f, path)).exitCode, 1);
   writeFileSync(
-    join(f.root, "onchain/aiken/plutus.json"),
+    join(f.root, "onchain/plutarch/plutus.json"),
     '{"validators":[1]}\n',
   );
   await assert.rejects(

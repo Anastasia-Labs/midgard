@@ -65,9 +65,9 @@ coverage alone does not establish coverage of every semantic execution route.
 
 ## Authorities
 
-- [Control frame](../../../onchain/aiken/lib/midgard/ledger-output-proof-raw.ak)
-- [Stages and attachments](../../../onchain/aiken/lib/midgard/ledger-output-proof-stages.ak)
-- [Descriptor facts](../../../onchain/aiken/lib/midgard/ledger-output-proof-descriptor.ak)
-- [Yield claims and dispatch](../../../onchain/aiken/lib/midgard/ledger-output-proof-yield.ak)
+- [Control frame](../../../onchain/plutarch/src/Midgard/Lib/LedgerOutput/Proof/Raw.hs)
+- [Stages and attachments](../../../onchain/plutarch/src/Midgard/Lib/LedgerOutput/Proof/Stages.hs)
+- [Descriptor facts](../../../onchain/plutarch/src/Midgard/Lib/LedgerOutput/Proof/Descriptor.hs)
+- [Yield claims and dispatch](../../../onchain/plutarch/src/Midgard/FaultProof/ValidationTrace/LedgerOutputProofRestYields.hs)
 - [Installed validation workflow](../validation-trace-dispute-installed-workflow.md)
 - [Verification requirements](../testing-status.md)

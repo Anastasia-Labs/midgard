@@ -96,10 +96,10 @@ over the retained payload using the hub oracle policy ID, header hash and
 deployment response geometry. Chunks and tranches can cross blob boundaries.
 The member signs `attestation_message_v1(commitment)` and publishes its
 signature only after the block and signature are durable. The queue node stores
-`commitment_hash_v1(commitment)`. The [committee verifier](../onchain/aiken/validators/da-verifier.ak)
+`commitment_hash_v1(commitment)`. The [committee verifier](../onchain/plutarch/src/Midgard/Validators/DaVerifier.hs)
 checks the commitment, governed signature threshold and bonded pool at commit.
 
-The [L1 header rule](../onchain/aiken/lib/midgard/ledger-state.ak) enforces
+The [L1 header rule](../onchain/plutarch/src/Midgard/Validators/StateQueueYields/Commit.hs) enforces
 the protocol version, per-source count bounds, the sum of the event counts,
 and equality of the step and event counts. It requires an empty
 `validation_traces_root` and zero `validation_trace_count`. Transition-trace
@@ -198,10 +198,10 @@ each forced value preserves the exact operator verdict constructor. The
 normal map is committed under `TransactionsV1RootDomain`; the forced map is
 committed under `ForcedTransactionsV1RootDomain`. These domains are distinct
 and are part of the counted-root preimage.
-The canonical input and generated TypeScript/Aiken golden are maintained at
+The canonical input and generated TypeScript/Plutarch golden are maintained at
 `demo/mg-sequencer/tests/fixtures/transaction-root-v1.canonical.json`; run
 `pnpm --dir demo run fixtures:transaction-root-v1:check` to verify that the
-derived JSON and Aiken projection are fresh.
+derived JSON and Plutarch projection are fresh.
 
 Normal DA carries every canonical field preimage. Forced-order material follows
 [MidgardTx §8.11](spec/midgard-tx.md#811-forced-order-material-carriage-normative):
@@ -216,8 +216,7 @@ order settlement does not consume the carriage UTxOs. Raw material remains in
 the publisher's custody and can be reclaimed after minting. A later dispute
 re-publishes identical bytes when needed. The burn carries an empty material
 vector. The implementation is in
-[`tx-order-v1.ak`](../onchain/aiken/validators/user-events/tx-order-v1.ak) and its
-[material verification library](../onchain/aiken/lib/midgard/user-events/tx-order-v1.ak).
+[`TxOrder.hs`](../onchain/plutarch/src/Midgard/Validators/UserEvents/TxOrder.hs).
 
 The variable-width field walk still has the execution-budget limitation documented in §8.11;
 release acceptance must resolve that limitation for the required capability floor.
@@ -247,8 +246,8 @@ inputs. It has these ordered phases:
 
 The phase code order above is consensus data. The sole pre-launch machine
 version is `1`; it includes authenticated source constants, a distinct
-runtime-only script-context term, and work-witness hashing using Aiken's exact
-`cbor.serialise` byte-string chunking. See
+runtime-only script-context term, and work-witness hashing using Plutus Data's exact
+`serialiseData` byte-string chunking. See
 [`consensus-profile.ts`](../demo/midgard-core/src/consensus-profile.ts).
 
 Every state commits the phase, program counter, immutable transaction/source
@@ -268,7 +267,7 @@ transactions. Source authentication differs; transaction semantics do not.
 Script witnesses and reference scripts carry their Cardano bytes and are
 identified by `H = blake2b_224(language ‖ bytes)`. A dispute takes a script's
 term graph from the permissionless script-decode record for `H`
-([`script-decode-v1.ak`](../onchain/aiken/validators/script-decode-v1.ak)),
+([`ScriptDecode.hs`](../onchain/plutarch/src/Midgard/Validators/ScriptDecode.hs)),
 which holds `Decoded` (term root and program version) or `Refused` (class and
 bit offset).
 
@@ -366,7 +365,7 @@ state field. Concretely it is enforced two ways: the rejection work witness
 itself commits `post root = prior root` with an empty operation list
 (`encode_terminal_rejection_witness`); and any actual ledger movement on a
 forced transaction committed as `ForcedTxInvalid` is a unilateral fault
-(`fraud-proofs/transition-trace/proof.ak`).
+(`onchain/plutarch/src/Midgard/FaultProof/TransitionTrace/Proof.hs`).
 
 V1 requires the same accepted-transaction transition witness for valid forced
 transactions as for normal L2 transactions, with forced-source membership and
@@ -463,7 +462,7 @@ support.
 
 The support claim requires:
 
-- Aiken positive/negative tests for every machine instruction and terminal
+- Plutarch positive/negative tests for every machine instruction and terminal
   rule;
 - differential traces against the off-chain evaluator for all UPLC terms and
   Plutus V3 builtin tags supported by the version;

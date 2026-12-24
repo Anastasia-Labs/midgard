@@ -36,9 +36,9 @@ From the repository root, build the real blueprint using the pinned compiler:
 pnpm --dir demo deployment:build preprod-testing
 ```
 
-Use the [Aiken build skill](../../.agents/skills/aiken-contract-build/SKILL.md)
-for focused selectors and cache isolation. Selectors must collect a nonzero
-number of tests. For package suites, also from the repository root:
+Run Plutarch unit tests inside `nix develop ./onchain/plutarch` via
+`cabal test midgard-tests` (verify a nonzero test count when filtering with
+`--test-option=-p`). For package suites, also from the repository root:
 
 ```sh
 pnpm --dir demo/midgard-fault-proofs run typecheck

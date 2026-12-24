@@ -104,7 +104,7 @@ test("packet paths protect blueprint, secrets and the git index", (t) => {
   const root = fixture(t);
   for (const path of [
     ".git/index",
-    "onchain/aiken/plutus.json",
+    "onchain/plutarch/plutus.json",
     "demo/.env",
     "demo/secrets/key.json",
     "demo/example/dist/index.js",

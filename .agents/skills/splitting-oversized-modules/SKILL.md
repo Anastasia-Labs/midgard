@@ -1,6 +1,6 @@
 ---
 name: splitting-oversized-modules
-description: Split an oversized Midgard TypeScript or Aiken module as a proven pure move in its own commit. Use when a file is too big to work in or review, when asked to modularize or extract, when moving declarations between files or packages, or to check that an earlier split changed nothing.
+description: Split an oversized Midgard TypeScript or Plutarch module as a proven pure move in its own commit. Use when a file is too big to work in or review, when asked to modularize or extract, when moving declarations between files or packages, or to check that an earlier split changed nothing.
 ---
 
 # Splitting oversized modules
@@ -37,7 +37,7 @@ message.
   under someone else's edit turns their diff into a conflict against moved
   code.
 - **It is not generated.** A generated file (for example
-  `onchain/aiken/lib/midgard/cek-core-step-v1-golden.test.ak`, "Do not edit")
+  `onchain/plutarch/src/Midgard/Env/Profiles.hs`, "Do not edit")
   is split by changing its generator. Use
   [regenerating-goldens-and-ledgers](../regenerating-goldens-and-ledgers/SKILL.md).
   [review]
@@ -64,9 +64,9 @@ imports.
 - TypeScript: turn the file into a directory whose `index.ts` re-exports the
   old public surface, so importers change only their path. A private helper
   that a new module needs becomes an export of the module that owns it.
-- Aiken: move into new `lib/` modules and update every consumer's `use`
-  lines; `fn` becomes `pub fn` where a new module reaches across. Leave
-  validator files where they are.
+- Plutarch: move helpers into internal Haskell modules under
+  `onchain/plutarch/src/Midgard/`, update `midgard-plutarch.cabal` and imports,
+  and keep every exported blueprint validator title unchanged.
 - Change nothing else. A needed non-move edit (a path depth, a re-pointed
   test) is listed for the commit message.
 
@@ -87,18 +87,17 @@ one line per differing name; each is either a mistake to undo or a necessary
 edit to name in the commit. Exit 3 means it could not look. Then run the
 package's typecheck, lint and tests.
 
-**Aiken**: build the parent and the split commit in fresh scratch copies with
-the pinned fork, then
+**Plutarch**: build the parent and the split commit's blueprints via
+`midgard-export` (same profile, outside the shared checkout's `plutus.json`),
+then
 
 ```bash
 node .agents/skills/splitting-oversized-modules/scripts/compare-blueprint-hashes.mjs \
   before.json after.json
 ```
 
-Exit 0 prints `Blueprint validators identical: …`. The full procedure, and why
-`pnpm --dir demo deployment:build` cannot do this, is in
-[references/aiken-split.md](references/aiken-split.md); read it before any
-Aiken build. For moved tests, also compare the `aiken check` test total.
+Exit 0 prints `Blueprint validators identical: …`. For moved tests, also run
+`cabal test midgard-tests` and compare the test count.
 
 Done when: the verifier or the comparison exits 0 (or every reported
 difference is a named necessary edit), and typecheck, lint and tests pass for
@@ -126,27 +125,23 @@ them.
 3. **A TypeScript split is proved by the verifier**, with the before side
    read from git and never from a copy or an earlier output.
    [script: .agents/skills/splitting-oversized-modules/scripts/verify-pure-move.mjs]
-4. **An Aiken split leaves every validator title and hash identical.**
-   Moving code between files under `validators/` changes titles and is a
-   contract change, not a split.
+4. **A Plutarch split leaves every validator title and hash identical.**
+   Renaming an exported blueprint validator title is a contract change, not a
+   split.
    [script: .agents/skills/splitting-oversized-modules/scripts/compare-blueprint-hashes.mjs]
-5. **Aiken builds use the pinned fork**: run `"$REPO/scripts/aiken"`, which
-   builds the commit `demo/flake.lock` pins, never a bare `aiken` from `PATH`.
-   [script: scripts/lib/aiken.mjs]
-6. **Build Aiken in fresh copies outside the checkout, niced, with the same
-   `--env` and trace level on both sides.** The checkout's `plutus.json` is
-   shared. [review]
-7. **Cross-package moves respect the package boundaries**: import siblings
+5. **Build both blueprints with the same deployment profile and toolchain,
+   outside the shared `onchain/plutarch/plutus.json`.** [review]
+6. **Cross-package moves respect the package boundaries**: import siblings
    by package name, never through `../<package>/src`; nothing in the watcher
    imports the node, node tools or the DA committee node.
    [eslint: no-restricted-imports]
-8. **Everything that pins the old path moves in the same commit**: exports
+7. **Everything that pins the old path moves in the same commit**: exports
    maps, `tsup` entries, text-reading tests and scripts, path guards, CI
    filters, evidence. [review]
-9. **Moved Aiken tests keep the same total** in `aiken check`; nothing
-   compares it for you. [review]
-10. **Generated files are split through their generator.** [review]
-11. **The commit message carries the proof**: counts, the verifier's first
+8. **Moved Plutarch tests keep the same total** in `cabal test midgard-tests`;
+   nothing compares it for you. [review]
+9. **Generated files are split through their generator.** [review]
+10. **The commit message carries the proof**: counts, the verifier's first
     line, new exports, non-move edits. [review]
 
 ## Blind spots
@@ -167,6 +162,3 @@ the rest. Both scripts need their inputs; the TypeScript verifier also needs
 - [references/typescript-split.md](references/typescript-split.md): read this
   for any TypeScript split. Package boundaries, what moves with the code,
   the verifier's options, output and blind spots.
-- [references/aiken-split.md](references/aiken-split.md): read this for any
-  Aiken split. The build-and-compare procedure, what a pure move may change,
-  and test modules.

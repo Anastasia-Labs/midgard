@@ -74,10 +74,10 @@ bound to `AdvanceTranche`. Readiness fails while a role publication or reward
 registration is missing.
 
 <Callout type="info" title="Blueprint note">
-  These validators exist in the Aiken source and in the checked-in
-  `onchain/aiken/plutus.json`. After a validator or parameter change, run `aiken
-  build --env testnet` in `onchain/aiken`, review the generated diff, and verify
-  the deployment manifest uses the intended script hashes.
+  These validators live in `onchain/plutarch/src/Midgard/Validators/` and are
+  exported into `onchain/plutarch/plutus.json`. After a validator or parameter
+  change, run `pnpm --dir demo deployment:build <profile>` and verify the
+  deployment manifest uses the intended script hashes.
 </Callout>
 
 ## Related

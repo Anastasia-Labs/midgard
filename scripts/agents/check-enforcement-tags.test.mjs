@@ -28,9 +28,8 @@ const enforcers = {
     "name: Unit CI\njobs:\n  test:\n    steps:\n      - name: Run the unit tests\n        run: true\n",
   ".githooks/pre-commit": "#!/bin/sh\n",
   "scripts/guard.mjs": "export {};\n",
-  "onchain/aiken/lib/midgard/sample.ak":
-    "pub fn id(x) {\n  x\n}\n\ntest id_is_identity() {\n  id(1) == 1\n}\n",
-  "onchain/aiken/lib/midgard/untested.ak": "pub fn id(x) {\n  x\n}\n",
+  "onchain/plutarch/tests/Midgard/SampleSpec.hs":
+    "module Midgard.SampleSpec where\n",
   "src/config.ts": "export const loadConfig = () => ({});\n",
 };
 
@@ -52,7 +51,7 @@ test("a rule tagged with an enforcer that exists passes, for every tag kind", ()
         "- Always run them in CI. [ci: Unit CI/Run the unit tests]",
         "- Never commit the build output. [hook: pre-commit]",
         "- Always run the guard. [script: scripts/guard.mjs]",
-        "- Never break identity. [aiken-test: midgard/sample]",
+        "- Never break identity. [plutarch-test: Midgard/SampleSpec]",
         "- Configuration must load. [runtime: loadConfig]",
         "- Always ask before deleting data. [review]",
         "",
@@ -121,8 +120,7 @@ test("each tag kind that does not resolve is a finding", () => {
       "[script: scripts/missing.mjs]",
       /scripts\/missing\.mjs is not a tracked file/u,
     ],
-    ["[aiken-test: midgard/untested]", /defines no test/u],
-    ["[aiken-test: midgard/absent]", /no tracked Aiken module/u],
+    ["[plutarch-test: Midgard/Absent]", /no tracked Plutarch test module/u],
     ["[runtime: loadMissing]", /no tracked source file defines loadMissing/u],
     ["[review: someone]", /\[review\] takes no value/u],
   ];
@@ -225,4 +223,3 @@ test("could not look is exit 2, never a pass", () => {
   assert.equal(nothingTracked.status, 2, nothingTracked.stderr);
   assert.match(nothingTracked.stderr, /no agent-facing files are tracked/u);
 });
-

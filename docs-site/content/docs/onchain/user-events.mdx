@@ -3,7 +3,7 @@ title: "User-Event Validators"
 description: "The on-chain validators for deposits, withdrawals, transaction orders, and witnesses."
 ---
 
-These validators, under `onchain/aiken/validators/user-events/`, enforce the
+These validators, under `onchain/plutarch/src/Midgard/Validators/UserEvents/`, enforce the
 [User-Event Protocol](/docs/spec/user-event-protocol) on Layer 1, the points where
 users and L1 interact with the rollup.
 
@@ -21,7 +21,7 @@ users and L1 interact with the rollup.
   transactions into blocks, including their exact canonical source commitments.
 - **`witness`**: the per-event certificate script binding registration and
   unregistration to event mint/burn or proving prior non-registration. It uses
-  Aiken's `publish` handler, not a rewarding withdrawal handler.
+  the Plutus V3 certifying (`publish`) handler, not a rewarding withdrawal handler.
 
 ## Related
 

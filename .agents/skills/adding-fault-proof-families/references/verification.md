@@ -6,7 +6,7 @@ root unless a line says otherwise, and anything longer than a few seconds
 under `nice -n 19` with a `timeout`.
 
 CI step names below are those in `.github/workflows/midgard-node-ci.yml` and
-`.github/workflows/aiken-ci.yml` as of 2026-11-23.
+`.github/workflows/plutarch-ci.yml`.
 
 ## 1. Presence
 
@@ -17,28 +17,25 @@ node .agents/skills/adding-fault-proof-families/scripts/family-checklist.mjs <ca
 Exit 0 before anything else. Exit 2 means the script could not read a source
 (a moved file or renamed table), not that the family is complete.
 
-## 2. Aiken
+## 2. Plutarch
 
-Run the compiler only as `scripts/aiken` (the commit `demo/flake.lock` pins),
-never a bare `aiken` from `PATH`. Focused module checks and the
-zero-tests trap are in
-[aiken-contract-build](../../aiken-contract-build/SKILL.md); use its guarded
-selector (`onchain/aiken/scripts/guard-focused-selector.mjs`) rather than a
-bare `aiken check -m`, which exits 0 when it collects nothing.
+Run Plutarch builds and tests inside the pinned Nix shell:
 
-Format your new `.ak` files the way "Run normalized Aiken auto-formatter
-check" in `.github/workflows/aiken-ci.yml` does: `aiken fmt` on each
-file, then strip trailing whitespace; a second pass must change nothing. The
-CI step formats only tracked files, so an untracked file is not
-checked until it is committed.
+```bash
+nix develop ./onchain/plutarch --command bash -euo pipefail -c \
+  'cd onchain/plutarch && cabal build all && cabal test midgard-tests --test-option=-p --test-option="<pattern>"'
+```
+
+Read the tasty summary (`All N tests passed`) and verify `N > 0`: a pattern
+that matches nothing exits 0 with zero tests run.
 
 ## 3. Blueprint
 
-The fault-proofs emulator tests load `onchain/aiken/plutus.json`
+The fault-proofs emulator tests load `onchain/plutarch/plutus.json`
 (`realBlueprintPath` in
 `demo/midgard-fault-proofs/tests/support/emulator/blueprints.ts`).
-`contrib test` rebuilds it after an Aiken change (`deployment:build`, as CI
-does in "Build testnet Aiken blueprint"), or copies a matching one from
+`contrib test` rebuilds it after a Plutarch change (`deployment:build`, as CI
+does in "Build testnet Plutarch blueprint"), or copies a matching one from
 another checkout; the suites' global setup refuses a stale one. Never commit
 it.
 
@@ -81,9 +78,9 @@ node scripts/contrib.mjs test --package da-committee-node --file tests/deploymen
 
 | CI step                                                              | Covers                                         |
 | -------------------------------------------------------------------- | ---------------------------------------------- |
-| Aiken CI / Compile and run the Aiken test suite with the pinned fork | every Aiken test                               |
-| Aiken CI / Run normalized Aiken auto-formatter check                 | `aiken fmt`                                    |
-| Midgard Node CI / Build testnet Aiken blueprint                      | `plutus.json` for later steps                  |
+| Plutarch CI / Build and run Plutarch tests                           | every Plutarch unit test                       |
+| Plutarch CI / Verify pure-Plutarch pins and blueprint export         | blueprint export & delegated verifier pins     |
+| Midgard Node CI / Build testnet Plutarch blueprint                   | `plutus.json` for later steps                  |
 | Midgard Node CI / Build and test Midgard core DA transport           | core identity tables                           |
 | Midgard Node CI / Build, typecheck, and test Midgard SDK             | catalogue, token names, contract chain         |
 | Midgard Node CI / Typecheck fault-proof tooling                      | registry category coverage                     |

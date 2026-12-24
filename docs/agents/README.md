@@ -33,7 +33,6 @@ single agent turn.
 - `demo/AGENTS.md`: workspace imports, builds, and operational guidance pointers.
 - `demo/mg-sequencer/AGENTS.md`: operator command placement and source consumers.
 - `demo/midgard-node-tools/devnet/AGENTS.md`: devnet acceptance configuration.
-- `onchain/aiken/AGENTS.md`: Aiken constraints, builds, and validator guidance.
 
 Keep directory-specific rules in the nearest applicable `AGENTS.md`. Shared
 procedures such as contract parameter changes stay here because they span
@@ -63,7 +62,7 @@ heading names rules. Routing pointers ("read X before Y") are not rules.
 | `[hook: pre-commit]`           | A tracked hook in `.githooks/`; it runs only where the hooks are installed.             |
 | `[ci: <workflow>/<step name>]` | The step with that exact name in the workflow, named by its file or its `name:`.        |
 | `[script: <path>]`             | A tracked script or test file, by repository path.                                      |
-| `[aiken-test: <module>/]`      | Tests in the Aiken module (or directory) under `onchain/aiken/lib` or `validators`.     |
+| `[plutarch-test: <module>]`    | Tests in the Plutarch module (or directory) under `onchain/plutarch/tests`.             |
 | `[runtime: <symbol>]`          | Code that refuses the broken state when it runs; the symbol is defined in tracked code. |
 | `[review]`                     | Nothing automatic. A reviewer has to catch it.                                          |
 

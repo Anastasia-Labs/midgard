@@ -53,7 +53,7 @@ test("proposal requires explicit literal branches and always leaves enforcement 
     [
       "Repository tool tests and workflow lint",
       "skills",
-      "Aiken CI gate",
+      "Plutarch CI gate",
       "Node CI gate",
       "Public images gate",
     ],
@@ -65,7 +65,7 @@ test("candidate patch applies and removes PR filters without changing jobs or pu
   assert.deepEqual(
     changes.map((c) => c.path),
     [
-      ".github/workflows/aiken-ci.yml",
+      ".github/workflows/plutarch-ci.yml",
       ".github/workflows/midgard-node-ci.yml",
       ".github/workflows/public-images.yml",
     ],

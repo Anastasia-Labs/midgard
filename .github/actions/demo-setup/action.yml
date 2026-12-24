@@ -1,29 +1,15 @@
 name: Midgard demo workspace setup
 description: >-
   pnpm and Node from the demo workspace pins and a frozen install; optionally
-  the pinned Aiken fork and the testnet blueprint an earlier job of the same
-  run built, and an ordered list of workspace packages to build first. Run
+  the Plutarch testnet and profile blueprints an earlier job of the same run
+  built, and an ordered list of workspace packages to build first. Run
   actions/checkout before this action.
 
 inputs:
-  aiken:
-    description: >-
-      "true" makes the aiken demo/flake.lock pins available to scripts/aiken
-      (nix, with the build restored from the cache the `aiken-fork` job
-      saved).
-    default: "false"
   blueprint:
     description: >-
-      "true" restores onchain/aiken/plutus.json and its build record
+      "true" restores onchain/plutarch/plutus.json and its build record
       plutus.json.deployment.json from the run's `testnet-blueprint` artifact.
-      Implies "aiken", since blueprint freshness checks may ask the compiler.
-    default: "false"
-  aiken-exports:
-    description: >-
-      "true" restores the Aiken function evaluator's exports from the run's
-      `aiken-exports` artifact and sets
-      MIDGARD_REQUIRE_PREFETCHED_AIKEN_EXPORTS=1, so a suite that misses one
-      fails instead of compiling it. Implies "aiken", which evaluates them.
     default: "false"
   interactive-blueprint:
     description: >-
@@ -31,20 +17,13 @@ inputs:
       their build records from the run's `test-blueprint-interactive-emulator`
       and `test-blueprint-curated-emulator` artifacts and sets
       MIDGARD_REQUIRE_PREBUILT_BLUEPRINTS=1, so the suites' setup fails on a
-      stale copy instead of rebuilding it. Implies "aiken".
+      stale copy instead of rebuilding it.
     default: "false"
   preprod-public-blueprint:
     description: >-
       "true" restores the preprod-public test blueprint and its build record
       from the run's `test-blueprint-preprod-public` artifact under the same
-      MIDGARD_REQUIRE_PREBUILT_BLUEPRINTS=1. Implies "aiken".
-    default: "false"
-  traced-blueprints:
-    description: >-
-      "true" restores both verbose-traced blueprints the traced-refusal step
-      reads, with their build records, from the run's
-      `test-blueprint-traced-*` artifacts, under the same
-      MIDGARD_REQUIRE_PREBUILT_BLUEPRINTS=1. Implies "aiken".
+      MIDGARD_REQUIRE_PREBUILT_BLUEPRINTS=1.
     default: "false"
   install-filter:
     description: Optional `pnpm install --filter` selector (default installs every package).
@@ -94,59 +73,34 @@ runs:
     - name: Fetch corepack's pinned pnpm
       shell: bash
       run: cd demo && corepack pnpm --version
-    - name: Pinned Aiken
-      if: inputs.aiken == 'true' || inputs.aiken-exports == 'true' || inputs.blueprint == 'true' || inputs.interactive-blueprint == 'true' || inputs.preprod-public-blueprint == 'true' || inputs.traced-blueprints == 'true'
-      uses: ./.github/actions/aiken
     - name: Download the testnet blueprint and its build record
       if: inputs.blueprint == 'true'
       uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
       with:
         name: testnet-blueprint
-        path: onchain/aiken
+        path: onchain/plutarch
     - name: Download the interactive-emulator blueprint and its build record
       if: inputs.interactive-blueprint == 'true'
       uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
       with:
         name: test-blueprint-interactive-emulator
-        path: onchain/aiken/build/interactive-emulator
+        path: onchain/plutarch/build/interactive-emulator
     - name: Download the curated-emulator blueprint and its build record
       if: inputs.interactive-blueprint == 'true'
       uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
       with:
         name: test-blueprint-curated-emulator
-        path: onchain/aiken/build/curated-emulator
+        path: onchain/plutarch/build/curated-emulator
     - name: Download the preprod-public blueprint and its build record
       if: inputs.preprod-public-blueprint == 'true'
       uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
       with:
         name: test-blueprint-preprod-public
-        path: onchain/aiken/build/preprod-public
-    - name: Download the traced preprod-testing blueprint and its build record
-      if: inputs.traced-blueprints == 'true'
-      uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
-      with:
-        name: test-blueprint-traced-preprod-testing
-        path: onchain/aiken/build/traced-refusals/preprod-testing
-    - name: Download the traced preprod-emulator-testing blueprint and its build record
-      if: inputs.traced-blueprints == 'true'
-      uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
-      with:
-        name: test-blueprint-traced-preprod-emulator-testing
-        path: onchain/aiken/build/traced-refusals/preprod-emulator-testing
-    - name: Download the Aiken function evaluator's exports
-      if: inputs.aiken-exports == 'true'
-      uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
-      with:
-        name: aiken-exports
-        path: onchain/aiken/build/aiken-exports
-    - name: Forbid compiling an Aiken export the blueprint job did not prefetch
-      if: inputs.aiken-exports == 'true'
-      shell: bash
-      run: echo "MIDGARD_REQUIRE_PREFETCHED_AIKEN_EXPORTS=1" >> "$GITHUB_ENV"
+        path: onchain/plutarch/build/preprod-public
     # The suites never rebuild what an earlier job built: a restored copy that
     # does not match the checkout fails them.
     - name: Forbid rebuilding the restored test blueprints
-      if: inputs.interactive-blueprint == 'true' || inputs.preprod-public-blueprint == 'true' || inputs.traced-blueprints == 'true'
+      if: inputs.interactive-blueprint == 'true' || inputs.preprod-public-blueprint == 'true'
       shell: bash
       run: echo "MIDGARD_REQUIRE_PREBUILT_BLUEPRINTS=1" >> "$GITHUB_ENV"
     - name: Build prerequisite workspace packages

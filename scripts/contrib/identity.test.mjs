@@ -134,15 +134,15 @@ test("source directories named like outputs remain bound while owned outputs are
   mkdirSync(resolve(root, "demo/example/native/target"), { recursive: true });
   writeFileSync(resolve(root, "demo/example/native/Cargo.toml"), "[package]");
   writeFileSync(resolve(root, "demo/example/native/target/generated"), "one");
-  mkdirSync(resolve(root, "onchain/aiken/build"), { recursive: true });
-  writeFileSync(resolve(root, "onchain/aiken/aiken.toml"), "name='test'");
-  writeFileSync(resolve(root, "onchain/aiken/build/generated"), "one");
+  mkdirSync(resolve(root, "onchain/plutarch/build"), { recursive: true });
+  writeFileSync(resolve(root, "onchain/plutarch/cabal.project"), "packages: .");
+  writeFileSync(resolve(root, "onchain/plutarch/build/generated"), "one");
   stamp(root);
   const before = inputIdentity(root, "@repository").sha256;
   for (const path of [
     "demo/example/dist/index.js",
     "demo/example/native/target/generated",
-    "onchain/aiken/build/generated",
+    "onchain/plutarch/build/generated",
   ]) {
     writeFileSync(resolve(root, path), "two");
   }

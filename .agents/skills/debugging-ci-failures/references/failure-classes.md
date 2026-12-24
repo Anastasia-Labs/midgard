@@ -10,7 +10,7 @@ Read-only, from the repository root of any clone:
 
 ```bash
 REPO=Anastasia-Labs/midgard
-for wf in aiken-ci.yml midgard-node-ci.yml; do
+for wf in plutarch-ci.yml midgard-node-ci.yml; do
   gh run list -R "$REPO" --workflow "$wf" --status failure --limit 60 \
     --json databaseId --jq '.[].databaseId' > "ids-$wf.txt"
 done
@@ -32,42 +32,25 @@ between the last `##[group]Run ` before the first `##[error]` and that
 passing test names such as "rejects the same commitment mismatch", which match
 naive `mismatch|drift|error` greps.
 
-## Aiken CI
+## Plutarch CI
 
-**Script budget over ceiling.** Every execution cost is a ceiling in
-`demo/midgard-core/src/script-budgets.json`, judged `measured <= ceiling` by
-`onchain/aiken/scripts/script-budgets.mjs` in the shard-collector job's step
-`Hold every script budget to its ceiling`. Signal:
+**Deployment profile drift.** Step `Check deployment profiles` in
+`plutarch-ci.yml` runs `pnpm --dir demo deployment:check preprod-testing` and
+the profile tests. A failure means `onchain/plutarch/src/Midgard/Env/Profiles.hs`
+or `demo/midgard-core/src/generated-deployment-profiles.ts` drifted from
+`config/deployments/*.yaml` or `config/deployments/plutarch-pins.json`.
 
-```text
-over         midgard/user_events/tx_order_v1.test/<test> - <control>  read 5340508 mem / 1580803513 cpu  ceiling 5340507 mem / 1580803513 cpu  above its ceiling on mem
-A script budget failed. Shrink the script, or if the cost is accepted run `node onchain/aiken/scripts/script-budgets.mjs raise <name> --reason <why>`.
-```
+**Plutarch test failure.** Step `Build and run Plutarch tests` runs
+`cabal build all && cabal test midgard-tests`. Search the failing step's log
+for `FAIL` lines to locate the tasty test path and reproduce it inside
+`nix develop ./onchain/plutarch`.
 
-`missing` means a budgeted test or its control did not run (renamed or
-deleted). `now-fits` means an `aboveBasis` entry's reading fits the basis, so
-its infeasibility claim is stale. `out-of-band` means a growth claim's two
-budgets moved apart. "If the cost is accepted" is the question the verdict must
-answer, not an instruction.
-
-**Formatter drift.** Step `Run normalized Aiken auto-formatter check` in
-`.github/workflows/aiken-ci.yml`. The log is the output of
-`git diff --name-only --exit-code -- '*.ak'`: a bare list of `.ak` paths, then
-`##[error]Process completed with exit code 1.`
-
-**Aiken test failure.** `aiken check` prints a JSON report; a failing test has
-`"status": "fail"` and the top-level `"summary"` has `"failed": N`. The tail of
-the log is usually a _passing_ module's traces, so read the summary and grep
-for the failing titles:
-
-```bash
-grep -n -B8 '"status": "fail"' <id>.log | grep '"title"'
-```
-
-**Silent compile exit.** The step prints `Compiling …` lines for the
-dependencies and then `##[error]Process completed with exit code 1.` with no
-diagnostic. The cause is not in the log. Reproduce with the pinned fork at
-that commit before naming one.
+**Verifier pin or blueprint export drift.** Step
+`Verify pure-Plutarch pins and blueprint export` runs
+`scripts/preflight/plutarch-build-check.mjs` and diffs
+`config/deployments/plutarch-pins.json` against `midgard-export --print-pins`.
+If the verifier change is intended, refresh pins with
+`node scripts/update-plutarch-pins.mjs` and regenerate deployment profiles.
 
 ## Midgard Node CI
 
@@ -79,12 +62,11 @@ documentation`. Signal, from
 Error: docs/consensus-profile-v1.md is stale; run the profile documentation sync command
 ```
 
-**Golden drift.** Any `Check … golden vectors` or `Check … Aiken constants`
-step. Signal, from `goldenChannelEmitter` in
-`demo/midgard-core/scripts/golden-channel.mjs`:
+**Golden drift.** Any `Check … golden vectors` step. Signal, from
+`goldenChannelEmitter` in `demo/midgard-core/scripts/golden-channel.mjs`:
 
 ```text
-Error: stale generated artifact: onchain/aiken/lib/midgard/native-tx-field-items-v1-golden.test.ak
+Error: stale generated artifact: demo/midgard-sdk/tests/fixtures/da-commitment-v1.generated.json
 ```
 
 The path names the artifact the generator would rewrite.
@@ -98,7 +80,7 @@ the expectation is wrong is the verdict to earn.
 from the `Testnet blueprint` job fails with:
 
 ```text
-Error: ENOENT: no such file or directory, open '/home/runner/work/midgard/midgard/onchain/aiken/plutus.json'
+Error: ENOENT: no such file or directory, open '/home/runner/work/midgard/midgard/onchain/plutarch/plutus.json'
 ```
 
 ## Lint and typecheck

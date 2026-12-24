@@ -64,9 +64,9 @@ libraries, witness frontier, or protocol limits.
 
 ## Authorities
 
-- [Semantic yield handshake](../../../onchain/aiken/lib/midgard/validation-semantic-yield-v1.ak)
-- [Transition final yields](../../../onchain/aiken/lib/midgard/fraud-proofs/transition-trace/final-yield.ak)
-- [CEK context chain](../../../onchain/aiken/lib/midgard/cek-context-chain.ak)
+- [Semantic yield handshake](../../../onchain/plutarch/src/Midgard/FaultProof/ValidationTrace/Yields.hs)
+- [Transition final yields](../../../onchain/plutarch/src/Midgard/FaultProof/TransitionTrace/Yields.hs)
+- [CEK context chain](../../../onchain/plutarch/src/Midgard/FaultProof/ValidationTrace/CekContextFinalize.hs)
 - [Installed validation dispute](../validation-trace-dispute-installed-workflow.md)
 - [Installed transition replay](../transition-trace-installed-replay.md)
 - [Size evidence and active availability work](../size-plans/README.md)

@@ -11,13 +11,12 @@ throwaway repository on 2026-09-25.
 ```bash
 # 1. Format your files first; this commit skips the hook that would.
 #    demo TS/MD:  (cd demo && ./node_modules/.bin/prettier --write <paths relative to demo/>)
-#    .ak:         scripts/aiken fmt <files> && sed -i 's/[[:space:]]\+$//' <files>
 
 # 2. Build a private index from HEAD and stage only your paths into it.
 base=$(git rev-parse HEAD)
 tmp=$(mktemp -d)/index                      # must be an absolute path
 GIT_INDEX_FILE=$tmp git read-tree HEAD
-GIT_INDEX_FILE=$tmp git add -- path/one.ts path/two.ak
+GIT_INDEX_FILE=$tmp git add -- path/one.ts path/two.hs
 
 # 3. Check the commit contains your paths and nothing else.
 GIT_INDEX_FILE=$tmp git diff --cached --stat HEAD
@@ -28,7 +27,7 @@ test "$(git rev-parse HEAD)" = "$base" &&
   GIT_INDEX_FILE=$tmp MIDGARD_SKIP_HOOKS=1 git commit -m "Subject" -m "Body"
 
 # 5. Resync the real index for exactly those paths, then clean up.
-git reset -q -- path/one.ts path/two.ak
+git reset -q -- path/one.ts path/two.hs
 rm -rf "$(dirname "$tmp")"
 ```
 

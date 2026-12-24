@@ -90,9 +90,13 @@ export const BAZ_FOO_BAR_TITLES = {
   step01: deployedTitle("fraudProofBazFooBar"),
 } as const;
 `,
-  "onchain/aiken/validators/fraud-proofs/foo-bar/step-01.ak": "",
-  "onchain/aiken/validators/fraud-proofs/foo-bar/step-02.ak": "",
-  "onchain/aiken/validators/fraud-proofs/baz-foo-bar/step-01.ak": "",
+  [SOURCES.blueprintSchema]: JSON.stringify({
+    validators: [
+      { title: "fraud_proofs/foo_bar/step_01.main.spend" },
+      { title: "fraud_proofs/foo_bar/step_02.main.spend" },
+      { title: "fraud_proofs/baz_foo_bar/step_01.main.spend" },
+    ],
+  }),
   [SOURCES.registry]: `
 export const FOO_BAR_FAMILY_APPLICATION_RECORD =
   bundleCursorFamilyApplicationRecord<
@@ -453,9 +457,14 @@ export const DEPLOYMENT_MANIFEST_CONTRACT_NAMES = Object.freeze([
     );
   });
 
-  it("fails when a blueprint title has no validator file", () => {
+  it("fails when a blueprint title has no blueprint schema entry", () => {
     const tree = completeTree();
-    tree["onchain/aiken/validators/fraud-proofs/foo-bar/step-02.ak"] = null;
+    tree[SOURCES.blueprintSchema] = JSON.stringify({
+      validators: [
+        { title: "fraud_proofs/foo_bar/step_01.main.spend" },
+        { title: "fraud_proofs/baz_foo_bar/step_01.main.spend" },
+      ],
+    });
     const result = run(writeTree(tree), "fooBar");
     assert.equal(result.code, EXIT_GAPS);
     assert.match(result.out, /GAP\s+sdk-chain.*step_02/u);

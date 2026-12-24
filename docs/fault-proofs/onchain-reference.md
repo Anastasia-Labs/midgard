@@ -8,29 +8,30 @@ Last reviewed: 2026-11-23 (source map paths and family step layout).
 
 See [catalogue status](catalogue-status.md) for source category IDs and how to
 bind a generated blueprint to deployment acceptance. The generated
-`onchain/aiken/plutus.json` is not a checked-in release artifact. Counts and
+`onchain/plutarch/plutus.json` is not a checked-in release artifact. Counts and
 hashes from older builds do not identify the current deployment.
 
 ## Shared validators and libraries
 
-| Surface                                | Source                                                                                                |
-| -------------------------------------- | ----------------------------------------------------------------------------------------------------- |
-| Catalogue policy/validator             | `onchain/aiken/validators/fraud-proof-catalogue.ak`                                                   |
-| Computation-thread policy              | `onchain/aiken/validators/computation-thread.ak`                                                      |
-| Permanent proof token                  | `onchain/aiken/validators/fraud-proof.ak`                                                             |
-| State-queue dispatch, init, and deinit | `onchain/aiken/validators/state-queue.ak`                                                             |
-| State-queue operational arms           | `onchain/aiken/validators/state-queue-yields.ak`                                                      |
-| Common family binding/cancel/finalize  | `onchain/aiken/lib/midgard/fraud-proofs/common.ak`                                                    |
-| Native transaction commitments/codecs  | `onchain/aiken/lib/midgard/fraud-proofs/native-tx/`                                                   |
-| Transition-trace proof logic           | `onchain/aiken/lib/midgard/fraud-proofs/transition-trace/`                                            |
-| Validation machine and dispute types   | `onchain/aiken/lib/midgard/validation-machine/`, `onchain/aiken/lib/midgard/validation-dispute-v1.ak` |
-| Large-field verifier support           | `onchain/aiken/validators/fraud-proofs/mpf-chunked-proof/`                                            |
+| Surface                                | Source                                                                                                                               |
+| -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| Catalogue policy/validator             | `onchain/plutarch/src/Midgard/Validators/FraudProofCatalogue.hs`                                                                     |
+| Computation-thread policy              | `onchain/plutarch/src/Midgard/Validators/ComputationThread.hs`                                                                       |
+| Permanent proof token                  | `onchain/plutarch/src/Midgard/Validators/FraudProof.hs`                                                                              |
+| State-queue dispatch, init, and deinit | `onchain/plutarch/src/Midgard/Validators/StateQueue.hs`                                                                              |
+| State-queue operational arms           | `onchain/plutarch/src/Midgard/Validators/StateQueueYields/`                                                                          |
+| Common family binding/cancel/finalize  | `onchain/plutarch/src/Midgard/FaultProof/Common.hs`                                                                                  |
+| Native transaction commitments/codecs  | `onchain/plutarch/src/Midgard/Lib/NativeTx/`                                                                                         |
+| Transition-trace proof logic           | `onchain/plutarch/src/Midgard/FaultProof/TransitionTrace/`                                                                           |
+| Validation machine and dispute types   | `onchain/plutarch/src/Midgard/FaultProof/ValidationMachine/`, `onchain/plutarch/src/Midgard/FaultProof/ValidationTrace/`             |
+| Large-field verifier support           | `onchain/plutarch/src/Midgard/FaultProof/MpfChunkedProof.hs`                                                                         |
 
-## Catalogue validator directories
+## Catalogue validator modules
 
-Family validators live under `onchain/aiken/validators/fraud-proofs/`. The
+Family validators live under `onchain/plutarch/src/Midgard/FaultProof/` and
+`onchain/plutarch/src/Midgard/Validators/FaultProofs/`. The
 catalogue's explicit ID map determines category identity; filesystem order and
-shared-helper directories do not. See [catalogue status](catalogue-status.md)
+shared-helper modules do not. See [catalogue status](catalogue-status.md)
 for the complete inventory.
 
 ## Native-script and minimum-Ada families
@@ -74,10 +75,10 @@ in `family-v1.test.ak`.
 Build and deploy with:
 
 ```bash
-cd onchain/aiken
-aiken check --env testnet
+cd onchain/plutarch
+cabal test midgard-tests
 cd ../..
 pnpm --dir demo deployment:build <profile>
 ```
 
-The default Aiken environment is not the demo/preprod/e2e deployment identity.
+The default Plutarch build profile is not the demo/preprod/e2e deployment identity.

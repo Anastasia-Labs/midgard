@@ -1,15 +1,13 @@
 import {
   IGNORED_PATHS,
-  indexAikenModules,
   matchesAny,
   workflowText,
   workspacePackages,
 } from "./derive.mjs";
 import {
-  aikenChecks,
   demoChecks,
   fullRunPaths,
-  scriptBudgetCheck,
+  plutarchChecks,
   validatorPublicationSizeCheck,
   VERIFICATION_ONLY,
 } from "./registry.demo-checks.mjs";
@@ -17,36 +15,29 @@ import {
   goldenChecks,
   independentChecks,
   toolingChecks,
-  txFuzzReferenceCheck,
 } from "./registry.tooling-checks.mjs";
-import { tracedRefusalCheck } from "./registry.traced-refusals.mjs";
 import { readRuntimeWorkflow, sdkLaneMatches } from "./runtime-owner.mjs";
 
 // The registry, in run order: cheap and independent first, then builds, then
 // the checks that consume what the builds produced.
 export const buildRegistry = (root) => {
   const packages = workspacePackages(root);
-  const index = indexAikenModules(root);
   const ciText = workflowText(root);
   const runtimeWorkflow = readRuntimeWorkflow(root);
   const demo = demoChecks(root, packages);
-  const [fmt, focused, blueprint] = aikenChecks(root, index);
+  const [plutarchTests, plutarchBlueprint] = plutarchChecks();
   const checks = [
     ...toolingChecks(root),
-    fmt,
     demo.format,
     demo.lint,
     demo.build,
     demo.typecheck,
     demo.boundary,
     ...goldenChecks(root, packages, ciText),
-    focused,
-    blueprint,
+    plutarchTests,
+    plutarchBlueprint,
     validatorPublicationSizeCheck(ciText),
-    txFuzzReferenceCheck(packages),
     ...independentChecks(),
-    scriptBudgetCheck(root, index, ciText),
-    tracedRefusalCheck(root, index),
     demo.test,
     demo.testDb,
   ].map((check) => ({
@@ -68,7 +59,6 @@ export const buildRegistry = (root) => {
     checks,
     fullRun: fullRunPaths(root),
     packages,
-    index,
     runtimeWorkflow,
     sdkLane: sdkLaneMatches(root),
   };

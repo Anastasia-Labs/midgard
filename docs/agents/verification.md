@@ -37,9 +37,7 @@ Deployment checks remain manual; preparation lanes are selected by preflight. [r
    owner; a changed recipe runs locally. Required jobs follow actual workflow paths:
    wait for them with `ci-status.mjs <pr> --wait` (debugging-ci-failures skill),
    which verifies census, exact head and conclusions, never a `gh run watch` or
-   sleep loop. Node CI gate requires every dependency to succeed. Traced refusals
-   are selected by the preflight registry (`traced-refusals`): a changed validator
-   selects the pin files that reach it. CI imports the same trigger set. [review]
+   sleep loop. Node CI gate requires every dependency to succeed. [review]
 3. Complete genuinely distinct gates: deployment parameters and both emulator
    polarities when changed; all three transaction-preparation lanes for L1
    builder changes; applicable installed/runtime, retained-data and live
@@ -57,8 +55,9 @@ Deployment checks remain manual; preparation lanes are selected by preflight. [r
 The command for each repeated task is in the
 [README task table](../../README.md#tasks).
 
-- **Aiken.** Needs only nix. Every script runs the aiken `demo/flake.lock`
-  pins, through `scripts/aiken`; nothing reads `aiken` from `PATH`.
+- **Plutarch.** Builds and tests run inside `nix develop ./onchain/plutarch`
+  (`cabal build all && cabal test midgard-tests`); blueprints are built via
+  `pnpm --dir demo deployment:build <profile>`.
 - **Test Postgres, test databases, dist and the blueprint stamp.** Read the
   [local-test-environment](../../.agents/skills/local-test-environment/SKILL.md)
   skill before running a Postgres-backed or blueprint-reading suite in a fresh

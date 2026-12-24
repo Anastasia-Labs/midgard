@@ -121,6 +121,7 @@ policy. No validator enforces them.
 
 ## Not verified
 
+<!-- doc-links:historical -->
 - No mutant was run against the lock check in the commit arm. The refusing
   test is `state_queue_commit_rejects_locked_correction_lock`, and the
   accepting control behind a `Challenged` head is

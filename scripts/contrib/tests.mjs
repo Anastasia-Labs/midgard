@@ -234,7 +234,7 @@ export const testCommand = (pkg) => {
 };
 
 const blueprintHash = (root) => {
-  const path = resolve(root, "onchain/aiken/plutus.json");
+  const path = resolve(root, "onchain/plutarch/plutus.json");
   return existsSync(path) ? sha256(readFileSync(path)) : undefined;
 };
 

@@ -1,7 +1,7 @@
 # Fraud-proof invariants
 
-Scope: `onchain/aiken/validators/fraud-proofs/`,
-`onchain/aiken/lib/midgard/fraud-proofs/`, the computation thread and
+Scope: `onchain/plutarch/src/Midgard/FaultProof/`,
+`onchain/plutarch/src/Midgard/Validators/FaultProofs/`, the computation thread and
 fraud-proof policies, `demo/midgard-sdk/src/fraud-proof/`, and
 `demo/midgard-fault-proofs/`.
 
@@ -60,20 +60,16 @@ Blind spot: the lint (`midgard/fault-proof-reference-scripts-only`) bans
 inline attach only in the fault-proof source trees it lists; a fault-proof
 script attached from another tree is not caught.
 
-## FP4. Only the pinned compiler builds consensus code
+## FP4. Only the pinned Plutarch toolchain builds consensus code
 
 Status: VERIFIED.
 
-Rule: blueprints and gate results come from the pinned Aiken fork, never
-stock Aiken.
+Rule: blueprints and gate results come from the pinned Nix shell in
+`onchain/plutarch/flake.lock`, and delegated verifier hashes match
+`config/deployments/plutarch-pins.json`.
 
-Enforced: every script, the pre-commit hook and CI run the compiler only
-through `scripts/aiken`, which builds the commit `demo/flake.lock` pins
-`[script: scripts/lib/aiken.mjs]`, `[hook: pre-commit]`.
-
-Blind spot: the pre-commit hook skips formatting when nix
-cannot build the pinned compiler, and a hand-typed bare `aiken` runs whatever
-is on `PATH`.
+Enforced: `scripts/preflight/plutarch-build-check.mjs` and
+`[ci: Plutarch CI/Verify pure-Plutarch pins and blueprint export]`.
 
 ## FP5. Witness-field openings check the anchored witness-set hash
 
@@ -84,13 +80,9 @@ Rule: a step opening a witness-set field compares the recomputed
 transaction id. The transaction id does not cover the witness set
 ([midgard-tx.md](../../../../docs/spec/midgard-tx.md) §3, lines 159-170).
 
-Enforced: `expect verified.tx_compact.witness_set_hash == witness_set_hash`
-(`lib/midgard/fraud-proofs/field-opening-v1.ak`)
-`[aiken-test: midgard/fraud-proofs/field-opening-v1.test/]`:
-`forged_witness_set_hash_re_derives_the_same_tx_id` (the premise),
-`forged_witness_set_and_compact_is_refused_under_the_anchor` (fail),
-`tier_three_certificate_over_a_witness_field_binds_to_nothing_committed`,
-`certified_carriage_opens_the_address_witness_field_with_the_welded_hash`.
+Enforced: witness-set hash equality in
+`onchain/plutarch/src/Midgard/FaultProof/FieldOpening.hs`
+`[plutarch-test: Validators/FieldPreimageCertificate]`.
 
 The preimage-certificate mint welds `field_hash`, so a certificate minted
 over a fabricated witness set carries the fabricated hash and fails the door
@@ -104,12 +96,10 @@ Rule: every family that binds a versioned script decides "malformed", "not
 native" and "empty native payload" in the frozen engine, so an adversary
 cannot make a coordinate both unprovable as a fault and unprovable as valid.
 
-Enforced: `bind_machine_v1`
-(`lib/midgard/fraud-proofs/native-script-decoding/engine.ak`,
-`payload_length == 0` refused), called from the
-execution-source, output-reference and witness-script decoding rules and
-native-script-decoding step-03
-`[aiken-test: midgard/fraud-proofs/native-script-decoding/engine.test/]`.
+Enforced: `onchain/plutarch/src/Midgard/FaultProof/NativeScriptDecoding.hs`,
+called from the execution-source, output-reference and witness-script decoding
+rules and native-script-decoding steps
+`[plutarch-test: Validators/FaultProofs/NativeScriptDecoding]`.
 
 Easy to miss when a family hand-rolls its own header parser: each copy needs
 its own empty-payload arm.
@@ -123,31 +113,25 @@ against the item commitment, whatever stage (frame or token) the segment
 starts on. Authenticating only on some stages either admits an unauthenticated
 chunk or leaves honest segments unsubmittable.
 
-Enforced: `witness-script-decoding/step-03.ak`,
-`output-reference-script-decoding/step-05.ak` (under
-`onchain/aiken/validators/fraud-proofs/`)
-`[aiken-test: midgard/fraud-proofs/witness-script-decoding/rule.test/]`
-(`refuses_a_substituted_item_chunk`),
-`[aiken-test: midgard/fraud-proofs/output-reference-script-decoding/rule.test/]`
-(`window_refuses_substituted_chunk_coordinate`).
+Enforced: `onchain/plutarch/src/Midgard/FaultProof/WitnessScriptDecoding.hs`,
+`onchain/plutarch/src/Midgard/FaultProof/OutputReferenceScriptDecoding.hs`
+`[plutarch-test: Validators/FaultProofs/WitnessScriptDecoding]`,
+`[plutarch-test: Validators/FaultProofs/OutputReferenceScriptDecoding]`.
 
 Easy to miss for a segment that opens on a frame step and runs into token
 steps: with the window checked only on token stages, it cannot be submitted,
-which stalls any proof over a container with eight or more children (comment
-at `validators/fraud-proofs/witness-script-decoding/step-03.ak`).
+which stalls any proof over a container with eight or more children.
 
 ## FP8. Gates fail when they collect nothing
 
 Status: VERIFIED.
 
-Rule: a focused Aiken selector that collects zero tests fails the gate.
+Rule: a focused test filter that collects zero tests is not a pass.
 
-Enforced: `onchain/aiken/scripts/guard-focused-selector.mjs`
-`[script: onchain/aiken/scripts/guard-focused-selector.mjs]`.
-
-Easy to miss because a loose selector looks right: a bare
-`-m native_script_decoding` matches no module. Blind spot: a selector that
-collects the wrong tests still passes.
+Enforced: `contrib test` fails when a `--name` filter executes zero tests
+`[script: scripts/contrib/vitest-command.mjs]`; for Plutarch tasty runs
+(`cabal test midgard-tests --test-option=-p ...`), read the summary count and
+verify `N > 0` `[review]`.
 
 ## FP9. A forced source carries no verdict
 
@@ -157,31 +141,27 @@ Rule: the forced-transaction proof-source commitment is independent of the
 operator's verdict; accepted and rejected leaves share the source and differ
 only in the enclosing adjudicated value.
 
-Enforced: `[aiken-test: midgard/forced-submission.test/]`
-(`forced_source_verdict_independence`,
-`forced_source_rejects_a_four_element_envelope`, fail) and
-`[aiken-test: midgard/forced-source-bindings.test/]`
-(`forced_source_binds_both_verdicts`).
+Enforced: `onchain/plutarch/src/Midgard/FaultProof/Inclusion.hs`
+`[plutarch-test: Validators/FaultProofs/InputExistence]`.
 
 ## FP10. On-chain and off-chain decoders agree
 
 Status: PARTIAL (a known divergence is open).
 
-Rule: for every byte string both sides decode, the Aiken decoder and its
+Rule: for every byte string both sides decode, the Plutarch decoder and its
 TypeScript twin accept the same set and produce the same structure.
 
 Enforced:
-`[ci: midgard-node-ci.yml/Check native V1 field-access golden vectors]` for
-the field-access channel only.
+`[ci: midgard-node-ci.yml/Check native V1 carriage wire golden vectors]` and
+the sibling golden and emulator suites.
 
 Open: tag-0 native reference-script bytes are opaque on chain
-(`parse_script_ref`, `lib/midgard/ledger-output-v1.ak`) but structurally
+(`onchain/plutarch/src/Midgard/Lib/LedgerOutput.hs`) but structurally
 parsed off chain (`demo/midgard-core/src/codec/versioned-script.ts`), #633;
 the reference challenger cannot prove any fraud in a transaction carrying an
 output its codec refuses, #635. Lens 10 has both.
 
-Blind spot: the transaction-root and native-compact golden checks are not in
-CI, and regenerating a golden file makes both sides green together.
+Blind spot: regenerating a golden file makes both sides green together.
 
 ## Miss patterns in this subtree
 

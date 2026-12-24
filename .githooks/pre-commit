@@ -1,19 +1,12 @@
 #!/usr/bin/env bash
 #
 # Formats and lints what you are about to commit, in place, so the CI gates
-# (`pnpm --dir demo run lint` and `format-check` in midgard-node-ci.yml and
-# the aiken-ci.yml "normalized Aiken auto-formatter check") cannot go red on
-# formatting alone.
+# (`pnpm --dir demo run lint` and `format-check` in midgard-node-ci.yml)
+# cannot go red on formatting alone.
 #
 # Scope is deliberately the same as those gates and no wider:
 #   - demo/**/*.{ts,tsx,md,mjs,cjs}, demo/**/package.json and
 #     demo/**/tsconfig*.json -> prettier --write, then (ts, tsx) eslint --fix
-#   - **/*.ak                -> `aiken fmt` (the aiken demo/flake.lock pins, via
-#                               scripts/lib/aiken.mjs), then the trailing-
-#                               whitespace normalization the CI step applies
-#                               (the formatter itself emits trailing spaces for
-#                               monadic let/expect syntax, so the two run as a
-#                               pair or the check can never be clean)
 #
 # Only staged paths are touched, and only staged paths are re-staged. A file
 # with both staged and unstaged changes is REPORTED AND SKIPPED rather than
@@ -21,11 +14,10 @@
 # committing work you did not stage is worse than a formatting miss.
 #
 # One refusal blocks the commit outright rather than fixing anything: a staged
-# onchain/aiken/plutus.json. The blueprint is a build output of whichever
+# onchain/plutarch/plutus.json. The blueprint is a build output of whichever
 # profile last ran, and it is never committed.
 #
 # Escape hatch: MIDGARD_SKIP_HOOKS=1 git commit ...
-# Formatting .ak sources does not change compiled output, so the blueprint is unaffected.
 
 set -uo pipefail
 
@@ -45,12 +37,12 @@ if [[ ${#staged[@]} -eq 0 ]]; then
 fi
 
 for path in "${staged[@]}"; do
-  if [[ "$path" == "onchain/aiken/plutus.json" ]]; then
+  if [[ "$path" == "onchain/plutarch/plutus.json" ]]; then
     cat >&2 <<'MSG'
-[midgard hooks] BLOCKED: onchain/aiken/plutus.json is staged.
+[midgard hooks] BLOCKED: onchain/plutarch/plutus.json is staged.
 The blueprint is a build output of whichever compiler and deployment profile
 last ran; it is never committed. To proceed:
-  1. git restore --staged onchain/aiken/plutus.json
+  1. git restore --staged onchain/plutarch/plutus.json
   2. Re-run the commit. Stage explicit paths; never stage from a git status list.
 MSG
     exit 1
@@ -69,7 +61,6 @@ is_partial() {
 }
 
 ts_files=()
-ak_files=()
 skipped=()
 for path in "${staged[@]}"; do
   [[ -f "$path" ]] || continue
@@ -78,9 +69,6 @@ for path in "${staged[@]}"; do
       demo/package.json | demo/*/package.json | \
       demo/tsconfig*.json | demo/*/tsconfig*.json)
       if is_partial "$path"; then skipped+=("$path"); else ts_files+=("$path"); fi
-      ;;
-    *.ak)
-      if is_partial "$path"; then skipped+=("$path"); else ak_files+=("$path"); fi
       ;;
   esac
 done
@@ -129,26 +117,11 @@ if [[ ${#ts_files[@]} -gt 0 ]]; then
   fi
 fi
 
-# --------------------------------------------------------------------- Aiken
-if [[ ${#ak_files[@]} -gt 0 ]]; then
-  if aiken_bin="$(node "$repo_root/scripts/lib/aiken.mjs" 2>/dev/null)"; then
-    "$aiken_bin" fmt "${ak_files[@]}" >/dev/null 2>&1 || {
-      echo "[midgard hooks] aiken fmt failed; commit the .ak change only once it parses" >&2
-      status=1
-    }
-    # The formatter's own trailing-space artifact, normalized exactly as CI does.
-    sed -i 's/[[:space:]]\+$//' "${ak_files[@]}"
-  else
-    echo "[midgard hooks] could not get aiken from demo/flake.lock (is nix installed?) — .ak formatting skipped" >&2
-  fi
-fi
-
 # Re-stage only the exact paths we touched. Build the list explicitly: an
 # empty array expanded with :- yields an empty-string pathspec, which git
 # rejects, which would silently drop every fix on the floor.
 to_stage=()
 [[ ${#ts_files[@]} -gt 0 ]] && to_stage+=("${ts_files[@]}")
-[[ ${#ak_files[@]} -gt 0 ]] && to_stage+=("${ak_files[@]}")
 if [[ ${#to_stage[@]} -gt 0 ]]; then
   if ! git add -- "${to_stage[@]}"; then
     echo "[midgard hooks] could not re-stage formatted files" >&2

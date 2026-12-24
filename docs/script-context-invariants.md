@@ -52,7 +52,7 @@ A Midgard L2 script context orders its redeemer map as Cardano does, and the ord
 2. Midgard's redeemer tags are `Spend` 0, `Mint` 1, `Reward` 3 and `Receive` 6, so the map holds spends, then mints, then observers, then receives, each by pointer index ascending. A pointer index is the purpose's position among the transaction's sorted spent inputs, mint policies, observers or receive hashes.
 3. `MidgardV1` contexts include the `Receive` entries last. `PlutusV3` contexts have no receiving purpose and omit them.
 4. Native scripts take no redeemer, so a native-script purpose has no map entry, and a redeemer that points at one is refused as extraneous.
-5. The node builds the map in this order (`redeemersData`, `demo/midgard-validation/src/script-context.ts`). The fault proof folds the redeemers down the purpose frontier, which is itself in ledger order, so the committed map is ascending. The fold is documented on `CekRedeemerContextControlV1` in `onchain/aiken/lib/midgard/validation-machine/machine-types.ak`.
+5. The node builds the map in this order (`redeemersData`, `demo/midgard-validation/src/script-context.ts`). The fault proof folds the redeemers down the purpose frontier, which is itself in ledger order, so the committed map is ascending. The fold is implemented in `onchain/plutarch/src/Midgard/FaultProof/ValidationMachine/CekContext.hs`.
 6. Duplicate pointers differ from Cardano: Cardano's decoder does not reject duplicate redeemer keys and keeps a single entry for the key, while Midgard rejects a transaction with two redeemers at one pointer.
 
 ### Governance-Specific Ordered Fields

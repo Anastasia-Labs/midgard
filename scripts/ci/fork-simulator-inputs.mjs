@@ -18,8 +18,8 @@
 //   - what installs and pins them: the workspace manifest, lockfile, Node
 //     version, patches and vendored packages, the demo setup action, this
 //     workflow, this file, the workspace reader it shares with preflight and
-//     the pull-request decision it shares with the traced-refusal check
-//     (pull-request-decision.mjs, which says how the diff is read).
+//     the pull-request decision helper (pull-request-decision.mjs, which says
+//     how the diff is read).
 //
 // Writes `run=true` or `run=false` to $GITHUB_OUTPUT and prints why.
 //

@@ -20,7 +20,7 @@ the commit message or the report. [review]
    fails". "Coverage", "good practice" and "the
    function exists" are not answers. If you cannot answer, do not write it. [review]
 2. **Why can't this be a case in the nearest existing test?** Search first
-   (`rg -l '<function or redeemer name>' demo/*/tests onchain/aiken`). Add a
+   (`rg -l '<function or redeemer name>' demo/*/tests onchain/plutarch/tests`). Add a
    row to an existing `it.each` table, a vector to an existing golden channel,
    or a negative next to its positive in an existing emulator scenario. A new
    file needs one of three reasons: the setup differs, the behavior belongs to
@@ -56,9 +56,9 @@ composition itself.
 
 | Level                         | Catches                                                                              | Lives in                                                                       |
 | ----------------------------- | ------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------ |
-| 1. Aiken unit test            | A predicate or transition in one validator or library module                         | `test` blocks under `onchain/aiken/{lib,validators}`                           |
+| 1. Plutarch unit test         | A predicate or transition in one validator or library module                         | tasty suites under `onchain/plutarch/tests`                                    |
 | 2. TypeScript unit test       | Codecs, digests, builders' pure parts, decision tables, parsers                      | vitest in `midgard-core`, `midgard-sdk`, `midgard-validation`, `lucid-midgard` |
-| 3. Golden-vector channel      | TypeScript and Aiken disagreeing on the same bytes                                   | a `fixtures:<name>:check` generator plus its vitest and generated `.ak` module |
+| 3. Golden-vector channel      | Off-chain and schema/codec encoders disagreeing on the same bytes                    | a `fixtures:<name>:check` generator plus its vitest suite                      |
 | 4. lucid-evolution emulator   | The deployed, parameterized validator accepting or refusing a real transaction       | `*-emulator.test.ts`, `submit-init-emulator*` suites                           |
 | 5. Postgres-backed node suite | Durable state: journals, schema, claims, recovery across restarts                    | `demo/mg-sequencer/tests`, each worker on its own database shard               |
 | 6. Devnet / live acceptance   | Runtime composition, transport, provider behavior, durable recovery on real services | [midgard-e2e-acceptance](../midgard-e2e-acceptance/SKILL.md)                   |
@@ -116,17 +116,13 @@ A test that fails only sometimes is a different problem: read
 [fixing-flaky-tests](../fixing-flaky-tests/SKILL.md) before retrying, raising
 a timeout or skipping it.
 
-- **`aiken check -m` with no `/` in the selector, or a dotted module name.**
-  Collects zero tests and exits 0; a selector with a `/` over-collects
-  instead ([the rules](../aiken-contract-build/references/cli-traps.md)). Run
-  `node onchain/aiken/scripts/run-focused-check.mjs <module> <test>...`, which
-  fails unless exactly N tests from that one module pass
-  [script: onchain/aiken/scripts/run-focused-check.mjs]. Blind spot: a raw
-  `aiken check -m` is still unguarded. Repo Tools CI runs the runner's own
-  `run-focused-check.test.mjs`.
-- **`test t() fail { and { a, b, c } }` in Aiken.** Green as soon as any
-  conjunct is false or setup aborts, so it cannot tell the intended rejection
-  from an unrelated one. Pin one disposition per test, asserted directly. [review]
+- **Plutarch tasty `-p` pattern matching nothing.** Exits 0 with `0 tests`
+  executed. Read the summary line (`All N tests passed`) and verify `N > 0`.
+  [review]
+- **Unpinned refusal in a Plutarch unit test.** Asserting only that a compound
+  validator fails can pass because an earlier guard rejected setup instead of
+  the target check. Pair each negative with a passing control differing in one
+  field. [review]
 - **vitest `-t "<name>"` matching nothing.** Exits 0 with every test reported
   skipped (vitest 3.0.7 and 5.0.3, checked 2026-10-06). Read `Tests N passed` in the
   summary and check N. [review]
@@ -215,9 +211,9 @@ a timeout or skipping it.
 A gate, verifier or scan script that cannot fail is indistinguishable from a
 healthy one, and no end-to-end run will reveal it. Give each one a self-test
 that feeds it the failing case and asserts a nonzero exit or a refusal:
-`onchain/aiken/scripts/guard-focused-selector.test.mjs` drives the guard
-against a stub that returns a well-formed report with zero tests collected
-[ci: Aiken CI/Self-test the fail-closed focused-selector guard].
+`scripts/agents/check-doc-links.test.mjs` and
+`scripts/agents/check-enforcement-tags.test.mjs` drive each gate against
+broken fixtures [ci: Repo Tools CI/Run the repository tool tests].
 Scripts under `.agents/skills/*/scripts/` follow the same rule.
 
 When a gate refuses a claim, change the claim or the trigger; never widen its

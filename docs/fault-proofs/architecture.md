@@ -114,7 +114,7 @@ a root from a prior blueprint is not a current deployment pin.
 
 ## Computation threads
 
-`onchain/aiken/validators/computation-thread.ak` mints a family-specific thread
+`onchain/plutarch/src/Midgard/Validators/ComputationThread.hs` mints a family-specific thread
 NFT for `Init`, advances it between exact step validators, and burns it on
 success or authenticated cancellation. Each family step binds:
 

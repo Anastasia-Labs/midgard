@@ -1,6 +1,6 @@
 ---
 title: "On-Chain Overview"
-description: "How Midgard's on-chain code is laid out across Aiken and Plutarch, how to build the plutus.json blueprint, and a map of the top-level validators."
+description: "How Midgard's on-chain Plutarch code is laid out, how to build the plutus.json blueprint, and a map of the top-level validators."
 ---
 
 Midgard is Cardano's first optimistic rollup protocol. Its on-chain layer is the
@@ -9,64 +9,49 @@ state queue, the operator directory, user-visible deposit/withdrawal events, dat
 availability, and the fraud-proof machinery that resolves challenges against
 invalid blocks.
 
-The on-chain code lives under `onchain/` and is split across two languages.
+The on-chain code lives under `onchain/plutarch` and is written in Plutarch
+(Plutus V3).
 
 <Cards>
   <Card
-    title="onchain/aiken"
+    title="onchain/plutarch"
     href="/docs/onchain/conventions"
-    description="Primary Aiken validators, minting policies, and shared protocol libraries. This is the source of the plutus.json blueprint."
+    description="Plutarch validators, minting policies, fault-proof machines, and shared protocol libraries. This is the source of the plutus.json blueprint."
   />
   <Card
-    title="onchain/plutarch"
+    title="Merkle proofs (Plutarch)"
     href="/docs/onchain/merkle-plutarch"
-    description="Historical Plutarch Merkle Patricia Forestry experiments; current protocol proofs use Aiken."
+    description="Merkle Patricia Forestry membership and exclusion verification in Plutarch."
   />
 </Cards>
 
 ## Layout
 
-The Aiken project is organized "vertically": each file targets one concrete
-purpose rather than grouping by language construct, and most validators have a
-one-to-one library counterpart under `lib/` that defines their `Datum`,
-`SpendRedeemer`, `MintRedeemer`, and helpers. See
-[Conventions](/docs/onchain/conventions) for the full rules.
-
-The Plutarch package (`onchain/plutarch`) retains historical membership and
-non-membership experiments. Current protocol proof routes use Aiken. Its build
-is independent and uses Nix. See [Merkle proofs (Plutarch)](/docs/onchain/merkle-plutarch).
+The Plutarch project (`onchain/plutarch`) exports every protocol validator,
+yield script, and fault-proof step handler through `midgard-export`, organized
+under `src/Midgard/Validators/`, `src/Midgard/FaultProof/`, and
+`src/Midgard/Lib/`. See [Conventions](/docs/onchain/conventions) for protocol
+invariants and [Merkle proofs (Plutarch)](/docs/onchain/merkle-plutarch) for
+the MPF layer.
 
 ## Building the blueprint
 
-Install the patched Aiken fork pinned in `.github/workflows/aiken-ci.yml`,
-verify `aiken --version` matches that pin, and from `onchain/aiken` run:
+From the repository root, build a deployment profile's CIP-57 blueprint and
+deployment record with:
 
 ```sh
-aiken build --env testnet
+pnpm --dir demo deployment:build preprod-testing
 ```
 
-The explicit `testnet` environment is the default for demo, emulator, and
-Preprod work. This compiles every validator into `onchain/aiken/plutus.json`, a CIP-57 blueprint
-containing the compiled code, parameters, and datum/redeemer schemas for each
-validator entrypoint. The project pins its toolchain in `aiken.toml`:
+This compiles `midgard-export` (Plutarch 1.14 / Plutus V3) and writes
+`onchain/plutarch/plutus.json` along with
+`onchain/plutarch/plutus.json.deployment.json`, embedding the selected profile's
+parameters from `config/deployments/<profile>.yaml`.
 
-```toml
-name = "al-ft/midgard"
-compiler = "v1.1.24"
-plutus = "v3"
-```
-
-The compiler is the Aiken fork `v1.1.24+c08fcec`, built from the repository
-`colll78/aiken` at the annotated tag `midgard-c08fcece`. It is the sole authority for `build`, `check` and `fmt`;
-stock Aiken has no role in this repository.
-
-It depends on `aiken-lang/stdlib`, `aiken-lang/fuzz`,
-`anastasia-labs/aiken-design-patterns`, `keyan-m/aiken-scott-utils`, and
-`anastasia-labs/merkle-patricia-forestry`, a fork of the upstream 2.1.0 release
-in which leaf and branch node preimages are disjoint: an odd-cursor leaf
-commits the marker byte `0x10` before its cursor nibble (an even-cursor leaf
-keeps `0xff`), while every branch preimage starts with a prefix nibble below
-`0x10` or is exactly 32 bytes.
+Merkle Patricia Forestry commitments follow the Midgard disjoint leaf/branch
+preimage layout: an odd-cursor leaf commits the marker byte `0x10` before its
+cursor nibble (an even-cursor leaf keeps `0xff`), while every branch preimage
+starts with a prefix nibble below `0x10` or is exactly 32 bytes.
 
 <Callout type="info" title="Blueprint entrypoint naming">
   In `plutus.json`, each validator entrypoint is titled `<module>.<validator>.<purpose>`, for example `state_queue.spend.spend`, `hub_oracle.mint.mint`, or
@@ -76,7 +61,7 @@ keeps `0xff`), while every branch preimage starts with a prefix nibble below
 
 ## Top-level validators
 
-This orientation table is not an exhaustive blueprint inventory. The following validators live under `onchain/aiken/validators/`. Purposes are
+This orientation table is not an exhaustive blueprint inventory. The following validators live under `onchain/plutarch/src/Midgard/`. Purposes are
 summarized at a high level from each file; follow the linked pages for the
 datum/redeemer intent.
 
@@ -103,11 +88,12 @@ datum/redeemer intent.
 | `fraud_proofs/<category>/step-0N`         | Per-category multi-step fraud-proof validators.                                             | [Fraud-proof machines](/docs/onchain/fraud-proof-machines) |
 | `phas`                                    | PHAS membership staking validator (Merkle membership check).                                | [PHAS membership](/docs/onchain/phas-membership)           |
 
-<Callout type="info" title="DA validators and the committed blueprint">
-  `da_attestation` and `da_params_governor` are present in the source tree under
-  `onchain/aiken/validators/` and their entrypoints are present in the
-  checked-in `onchain/aiken/plutus.json`. Rebuild the blueprint after any
-  validator or parameter change and review the generated diff before deployment.
+<Callout type="info" title="DA validators and the blueprint">
+  `da_attestation` and `da_params_governor` live under
+  `onchain/plutarch/src/Midgard/Validators/` and are exported into
+  `onchain/plutarch/plutus.json`. Rebuild the blueprint with
+  `pnpm --dir demo deployment:build <profile>` after any validator or parameter
+  change before deployment.
 </Callout>
 
 ## Reading order
