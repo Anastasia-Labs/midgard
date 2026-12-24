@@ -105,7 +105,9 @@ jobs:
         run: |
           set -euo pipefail
           docker run --rm --entrypoint node "$SERVICE:public" "$ENTRY" --help >/dev/null
-          profile="$(docker run --rm --entrypoint node "$SERVICE:public" --input-type=module --eval \
+          # From pnpm's own directory, which sees every package in the image: not
+          # every service depends on midgard-core directly.
+          profile="$(docker run --rm --workdir /app/node_modules/.pnpm --entrypoint node "$SERVICE:public" --input-type=module --eval \
             'import { SELECTED_DEPLOYMENT_PROFILE as p } from "@al-ft/midgard-core/deployment-profile"; console.log(p.name)')"
           echo "$SERVICE is compiled for $profile"
           test "$profile" = preprod-public
