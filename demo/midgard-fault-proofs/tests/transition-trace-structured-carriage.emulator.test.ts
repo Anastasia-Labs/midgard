@@ -76,6 +76,7 @@ import {
 import { makeFaultProofEmulatorHarness } from "./support/emulator/harness.js";
 import {
   publishFraudProofChainReferenceScripts,
+  publishPlainReferenceScriptUtxo,
   publishRemovalReferenceScripts,
 } from "./support/emulator/reference-scripts.js";
 import { buildRemovalDeploymentInfo } from "./support/emulator/removal-deployment.build-removal-deployment-info.js";
@@ -153,6 +154,11 @@ const runWorkflowWithStructuredCarriage = async ({
     });
     const yields = await publishTransitionTraceYields(lucid, contracts);
     const removal = await publishRemovalReferenceScripts({ lucid, contracts });
+    const fieldCertificate = await publishPlainReferenceScriptUtxo({
+      lucid,
+      script: contracts.fieldPreimageCertificate.mintingScript,
+      label: "transition-trace field certificate",
+    });
     const now =
       alignUnixTimeToEmulatorSlotBoundary(
         h.funderLucid,
@@ -244,6 +250,7 @@ const runWorkflowWithStructuredCarriage = async ({
       computationThreadMint: h.witnessReferenceScripts.computationThreadMint!,
       fraudProofMint: h.witnessReferenceScripts.fraudProofMint!,
       phasMembershipWithdraw: h.witnessReferenceScripts.phasMembershipWithdraw!,
+      fieldPreimageCertificateMint: fieldCertificate.utxo,
     };
     const definition = {
       category: "transitionTrace" as const,
@@ -287,6 +294,7 @@ const runWorkflowWithStructuredCarriage = async ({
         hubOraclePolicyId: contracts.hubOracle.policyId,
         contracts: contracts.fraudProofContracts,
       },
+      fieldPreimageCertificate: contracts.fieldPreimageCertificate,
       referenceScriptsByContract: Object.fromEntries(
         Object.entries(referenceScripts).map(([name, utxo]) => [
           name,

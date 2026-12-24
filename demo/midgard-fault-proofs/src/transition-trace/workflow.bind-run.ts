@@ -2,6 +2,7 @@ import { aikenSerialisedPlutusDataCborPreservingMapOrder } from "@al-ft/midgard-
 import * as SDK from "@al-ft/midgard-sdk/fraud-proof";
 import { Data } from "@lucid-evolution/lucid";
 
+import { planFaultProofFieldOpening } from "../field-opening.plan-fault-proof-field-opening.js";
 import { fetchUtxoByOutRef, parseOutRef } from "../runtime.js";
 import { buildInit } from "../submit-init.submit-init.js";
 import type { FaultProofWitnessReferenceScripts } from "../witness-reference-scripts.js";
@@ -11,6 +12,7 @@ import {
   cursorFamilyActionInput,
   cursorStringField,
 } from "../workflow/cursor-family-runtime.js";
+import { type FieldCarriageRequirement } from "../workflow/field-carriage-prerequisite.js";
 import type { WorkflowJsonObject } from "../workflow/identity.js";
 import { type FraudProofWorkflowAction } from "../workflow/orchestrator.js";
 import { findCarriage } from "../workflow/own-outputs.js";
@@ -20,11 +22,17 @@ import {
   createStructuredDataPreimageRequirement,
 } from "../workflow/raw-datum-preimage.js";
 import { workflowStepTransaction } from "../workflow/step-transaction.js";
+import { transitionTracePhaseField } from "./phases.js";
 import {
   transitionTraceProofChunks,
   transitionTraceRouteProofNeedsCarriage,
 } from "./proof-carriage.js";
-import { transitionProofCbor } from "./proof-material.js";
+import {
+  readTransitionProof,
+  transitionL2Replay,
+  transitionProofCbor,
+  transitionReplayedTransaction,
+} from "./proof-material.js";
 import {
   computeYieldStructuredCommitment,
   isStructuredTransitionThreadDatum,
@@ -223,6 +231,69 @@ const bindRun = (context: TransitionContext) => {
       });
     return proofReq;
   };
+  const fieldRequirementForAction = async ({
+    action,
+    artifact,
+  }: {
+    action: FraudProofWorkflowAction;
+    artifact: WorkflowJsonObject;
+  }): Promise<FieldCarriageRequirement | null> => {
+    const input = cursorFamilyActionInput({
+      category: "transitionTrace",
+      action,
+    });
+    if (input.stage !== "step_06") return null;
+    const prepared = admit(artifact);
+    const proof = readTransitionProof(prepared.proof);
+    const replay = transitionL2Replay(prepared.proof);
+    const replayed =
+      "InvalidOneStepTransition" in proof.fault
+        ? transitionReplayedTransaction(
+            proof.fault.InvalidOneStepTransition.witness,
+          )
+        : null;
+    if (replayed === null || replay === undefined) return null;
+    const thread = await fetchUtxoByOutRef({
+      label: "transition workflow field checkpoint",
+      lucid: config.lucid,
+      outRef: parseOutRef(
+        cursorStringField(input, "threadOutRef"),
+        "transition workflow field checkpoint",
+      ),
+    });
+    if (thread.datum == null) return null;
+    const datum = Data.from(
+      thread.datum,
+      SDK.TransitionTraceStructuredProofCommitmentDatum,
+    );
+    const state = datum.data;
+    if (state === null) return null;
+    const field = transitionTracePhaseField(state);
+    if (field === null) return null;
+    const planned = planFaultProofFieldOpening({
+      anchorSourceKind: replayed.sourceKind,
+      fieldIndex: field,
+      anchorTxId: replayed.txId,
+      nativeTxCompactCbor: replayed.compactCbor,
+      itemCbors: (field === 0
+        ? replay.spendInputCbors
+        : replay.outputCbors
+      ).map((item) => Buffer.from(item, "hex")),
+      owner: config.signer.paymentKeyHash,
+      publish: true,
+      label: `transition-trace field ${field.toString()}`,
+    });
+    return {
+      planned,
+      compactCbor: replayed.compactCbor,
+      witnessSetCompactCbor: replayed.witnessSetCompactCbor,
+      certificate: {
+        policyId: context.certificate.policyId,
+        mintingScript: context.certificate.mintingScript,
+        referenceScriptUtxo: context.references.fieldPreimageCertificateMint,
+      },
+    };
+  };
   const transactions: CursorFamilyTransactionPort<"transitionTrace"> = {
     category: "transitionTrace",
     prepare: async ({ evidence, classification }) => {
@@ -328,6 +399,8 @@ const bindRun = (context: TransitionContext) => {
             proof: prepared.proof,
             additionalReferenceInputs: prepared.references,
             depositOpening: prepared.depositOpening,
+            fieldCertificateReferenceScript:
+              context.references.fieldPreimageCertificateMint,
           });
         })();
         const { transaction } = await workflowStepTransaction(
@@ -351,6 +424,7 @@ const bindRun = (context: TransitionContext) => {
   return {
     transactions,
     requirementForAction,
+    fieldRequirementForAction,
     references,
     witnesses,
     refineAction,

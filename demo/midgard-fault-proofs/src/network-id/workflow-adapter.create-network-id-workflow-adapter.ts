@@ -1015,7 +1015,10 @@ export const createNetworkIdWorkflowAdapter = (
         {
           actionId: context.action.actionId,
           txHash: transaction.txHash,
-          scriptExecution: "reference_scripts",
+          scriptExecution:
+            transaction.referenceScripts.length === 0
+              ? "none"
+              : "reference_scripts",
           localUplcEvaluation: {
             status: "passed",
             evaluator: LOCAL_UPLC_EVALUATOR,

@@ -28,6 +28,13 @@ export const PROTECTED_OUTPUT_SIGNER_MISSING_CATEGORY =
 export const PROTECTED_OUTPUT_SIGNER_MISSING_ID = "0000002b" as const;
 export const PROTECTED_OUTPUT_SIGNER_MAX_WITNESSES = 318;
 
+class NonCanonicalOutputPrefixError extends Error {
+  constructor(message: string) {
+    super(`${PROTECTED_OUTPUT_SIGNER_MISSING_CATEGORY}: ${message}`);
+    this.name = "NonCanonicalOutputPrefixError";
+  }
+}
+
 const fail = (message: string): never => {
   throw new Error(`${PROTECTED_OUTPUT_SIGNER_MISSING_CATEGORY}: ${message}`);
 };
@@ -128,11 +135,15 @@ export const decodeMidgardTxOutputAddressPrefix = (outputCbor: Uint8Array) => {
     outputCbor[1] !== 0x00 ||
     outputCbor[2] !== 0x58
   ) {
-    return fail("selected output does not carry a canonical address prefix");
+    throw new NonCanonicalOutputPrefixError(
+      "selected output does not carry a canonical address prefix",
+    );
   }
   const addrLen = outputCbor[3]!;
   if (4 + addrLen > outputCbor.length) {
-    return fail("selected output address prefix is truncated");
+    throw new NonCanonicalOutputPrefixError(
+      "selected output address prefix is truncated",
+    );
   }
   return decodeMidgardAddressBytes(outputCbor.subarray(4, 4 + addrLen));
 };
@@ -249,11 +260,22 @@ export const detectProtectedOutputSignerMissingCompleteReplay = (
     transaction: Uint8Array,
     outputIndex: bigint,
   ): void => {
-    const result = inspectSigner({
-      subject,
-      outputIndex,
-      canonicalTransactionCbor: transaction,
-    });
+    let result: ProtectedOutputSignerMissingEvidence | string;
+    try {
+      result = inspectSigner({
+        subject,
+        outputIndex,
+        canonicalTransactionCbor: transaction,
+      });
+    } catch (error) {
+      if (
+        error instanceof NonCanonicalOutputPrefixError &&
+        subject.direction !== PROOF_THREAD_DIRECTION_WRONGFUL_REJECTION
+      ) {
+        return;
+      }
+      throw error;
+    }
     if (typeof result !== "string") detections.push(result);
   };
   block.transactions.forEach((transaction) => {

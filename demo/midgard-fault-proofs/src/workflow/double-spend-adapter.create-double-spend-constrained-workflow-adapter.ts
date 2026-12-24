@@ -138,12 +138,16 @@ export const createDoubleSpendConstrainedWorkflowAdapter = (
         readonly kind: "completed";
         readonly terminal: FraudProofWorkflowTerminal;
       }
+    | { readonly kind: "pending"; readonly reason: string }
     | { readonly kind: "conflict"; readonly reason: string }
     | { readonly kind: "action"; readonly action: FraudProofWorkflowAction }
   > => {
     const stage = await snapshot(artifact.headerHash);
     if (stage.kind === "removed") {
       return { kind: "completed", terminal: stage.terminal };
+    }
+    if (stage.kind === "pending") {
+      return { kind: "pending", reason: stage.reason };
     }
     if (stage.kind === "not_started") {
       return {
@@ -676,9 +680,11 @@ export const createDoubleSpendConstrainedWorkflowAdapter = (
       });
       return next.kind === "completed"
         ? { kind: "completed", terminal: next.terminal }
-        : next.kind === "conflict"
-          ? { kind: "conflict", reason: next.reason }
-          : { kind: "action_required", action: next.action };
+        : next.kind === "pending"
+          ? { kind: "pending", reason: next.reason }
+          : next.kind === "conflict"
+            ? { kind: "conflict", reason: next.reason }
+            : { kind: "action_required", action: next.action };
     },
     preflight: async ({
       action: requested,

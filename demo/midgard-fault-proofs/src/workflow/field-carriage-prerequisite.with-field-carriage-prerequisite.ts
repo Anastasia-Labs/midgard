@@ -21,6 +21,14 @@ import {
 const cacheKey = (workflowId: string, actionId: string): string =>
   `${workflowId}\u0000${actionId}`;
 
+const carriageWrappedAdapters = new WeakSet<FraudProofFamilyWorkflowAdapter>();
+
+const isAnyCarriagePrerequisiteAction = (
+  action: FraudProofWorkflowAction,
+): boolean =>
+  isCarriagePrerequisiteAction(action, false) ||
+  isCarriagePrerequisiteAction(action, true);
+
 // The workflow, and the objective it serves, that the step's needs belong to.
 const holderOf = (
   workflowId: string,
@@ -70,7 +78,10 @@ export const withFieldCarriagePrerequisite = <
         }),
     observe: async (context) => {
       const observed = await base.observe(context);
-      if (observed.kind !== "action_required") {
+      if (
+        observed.kind !== "action_required" ||
+        isAnyCarriagePrerequisiteAction(observed.action)
+      ) {
         return observed;
       }
       const step = {
@@ -92,7 +103,7 @@ export const withFieldCarriagePrerequisite = <
         : observed;
     },
     preflight: async (context) => {
-      if (!isPrerequisiteAction(context.action)) {
+      if (!isAnyCarriagePrerequisiteAction(context.action)) {
         const inspection = await prerequisite.inspect({
           headerHash: context.identity.target.headerHash,
           holder: holderOf(
@@ -111,6 +122,15 @@ export const withFieldCarriagePrerequisite = <
         return await base.preflight(context);
       }
       const observed = await base.observe(context);
+      if (
+        observed.kind === "action_required" &&
+        isAnyCarriagePrerequisiteAction(observed.action)
+      ) {
+        return await base.preflight(context);
+      }
+      if (!isPrerequisiteAction(context.action)) {
+        return await base.preflight(context);
+      }
       if (observed.kind !== "action_required") {
         throw new WorkflowActionChangedError(
           `${category} field prerequisite has no base action`,
@@ -173,10 +193,13 @@ export const withFieldCarriagePrerequisite = <
       );
     },
     submit: async (context) => {
-      if (!isPrerequisiteAction(context.action)) {
+      const key = cacheKey(context.workflowId, context.action.actionId);
+      if (
+        !isPrerequisiteAction(context.action) ||
+        (!prepared.has(key) && carriageWrappedAdapters.has(base))
+      ) {
         return await base.submit(context);
       }
-      const key = cacheKey(context.workflowId, context.action.actionId);
       const captured = prepared.get(key);
       if (
         captured === undefined ||
@@ -196,5 +219,7 @@ export const withFieldCarriagePrerequisite = <
       }
     },
   };
-  return Object.freeze(adapter);
+  const frozen = Object.freeze(adapter);
+  carriageWrappedAdapters.add(frozen);
+  return frozen;
 };

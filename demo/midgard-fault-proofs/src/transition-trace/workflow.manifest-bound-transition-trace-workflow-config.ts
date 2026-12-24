@@ -37,6 +37,7 @@ export const TRANSITION_TRACE_WORKFLOW_REFERENCE_CONTRACT_NAMES = Object.freeze(
     "computationThreadMint",
     "fraudProofMint",
     "phasMembershipWithdraw",
+    "fieldPreimageCertificateMint",
     "stateQueueSpend",
   ],
 );
@@ -84,7 +85,7 @@ export type TransitionRuntime = Readonly<{
 export type TransitionContext = FamilyAssemblyContext<
   "transitionTrace",
   "computationThreadMint" | "fraudProofMint" | "phasMembershipWithdraw",
-  false,
+  true,
   9,
   TransitionRuntime
 >;

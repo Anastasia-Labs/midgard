@@ -2,6 +2,7 @@ import {
   decodeMidgardFieldPreimage,
   decodeMidgardSpendInputItem,
 } from "@al-ft/midgard-core";
+import { MidgardTxCodecError } from "@al-ft/midgard-core/codec/errors";
 import { EMPTY_MERKLE_TREE_ROOT } from "@al-ft/midgard-sdk/core";
 
 import { ledgerBeforeStep, readingLedger } from "../event-ledger.ledger.js";
@@ -367,15 +368,22 @@ const detectNetworkIdWrongfulRejectionsForHeader = (
 const detectAcceptedNetworkIds = (
   evidence: CanonicalBlockEvidence,
 ): readonly CanonicalViolationDetection[] =>
-  evidence.transactions.flatMap((transaction, transactionIndex) =>
-    findNetworkIdFaults({
-      evidence: {
-        source: "retained-da",
-        evidenceSourceId: evidence.provenance.da.sourceId,
-        nativeTxCanonicalCbor: transaction.txCbor,
-      },
-      expectedNetworkId: evidence.header.expectedNetworkId,
-    }).map((fault) => ({
+  evidence.transactions.flatMap((transaction, transactionIndex) => {
+    let faults: ReturnType<typeof findNetworkIdFaults>;
+    try {
+      faults = findNetworkIdFaults({
+        evidence: {
+          source: "retained-da",
+          evidenceSourceId: evidence.provenance.da.sourceId,
+          nativeTxCanonicalCbor: transaction.txCbor,
+        },
+        expectedNetworkId: evidence.header.expectedNetworkId,
+      });
+    } catch (error) {
+      if (error instanceof MidgardTxCodecError) return [];
+      throw error;
+    }
+    return faults.map((fault) => ({
       ...acceptedTransactionSubject(transaction.nodeTxId),
       detectionId:
         fault.kind === "transaction-network"
@@ -388,5 +396,5 @@ const detectAcceptedNetworkIds = (
         fault.kind === "transaction-network"
           ? `transaction ${transaction.nodeTxId} carries the wrong explicit network id`
           : `transaction ${transaction.nodeTxId} output ${fault.outputIndex.toString()} carries the wrong network id`,
-    })),
-  );
+    }));
+  });
