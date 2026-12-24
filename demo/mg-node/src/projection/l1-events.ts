@@ -396,7 +396,7 @@ export const createFollowerL1EventsReader = (
       const rows = await store.transaction("read", (tx) =>
         tx.query(
           `SELECT e.event_id, e.inclusion_time, e.payload_cbor, e.original_assets_cbor, e.admission_tx_hash, r.reason
-            FROM ${EVENTS_TABLE} e
+            FROM ${EVENTS_TABLE} e ${owner === undefined ? "" : `INDEXED BY ${EVENTS_TABLE}_owner`}
             LEFT JOIN ${RETIREMENTS_TABLE} r
               ON r.kind = e.kind AND r.event_key = e.event_key
             WHERE e.kind = ? ${owner === undefined ? "" : "AND e.owner = ?"} AND e.inclusion_time > ?

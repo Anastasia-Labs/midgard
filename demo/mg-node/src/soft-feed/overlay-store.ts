@@ -41,6 +41,8 @@ export class SoftOverlayStore {
       CREATE TABLE spends(pos INTEGER, ref BLOB UNIQUE, source INTEGER);
       CREATE INDEX spend_position ON spends(pos);
       CREATE INDEX spend_source ON spends(source) WHERE source > 0;
+      CREATE TABLE paid(address TEXT, pos INTEGER, PRIMARY KEY(address,pos)) WITHOUT ROWID;
+      CREATE INDEX paid_position ON paid(pos);
     `);
   }
 
@@ -78,6 +80,7 @@ export class SoftOverlayStore {
     );
     const spend = this.sql("INSERT INTO spends VALUES (?,?,?)");
     const produce = this.sql("INSERT INTO live VALUES (?,?,?,?,?)");
+    const pay = this.sql("INSERT OR IGNORE INTO paid VALUES (?,?)");
     this.db.exec("BEGIN");
     try {
       for (const tx of txs) {
@@ -99,6 +102,7 @@ export class SoftOverlayStore {
         for (const row of tx.producedRows) {
           const cost = producedRowBytes(row);
           produce.run(tail, row.outref, row.address, row.outputCbor, cost);
+          pay.run(row.address, tail);
           bytes += cost;
           outputs++;
         }
@@ -179,7 +183,7 @@ export class SoftOverlayStore {
   // Yield to RPC and gossip between chunks, even when twenty headers land together.
   private readonly trim = () => {
     const end = Math.min(this.head, this.trimmed + 1_000);
-    for (const table of ["tx", "live", "spends"])
+    for (const table of ["tx", "live", "spends", "paid"])
       this.sql(`DELETE FROM ${table} WHERE pos <= ?`).run(end);
     this.trimmed = end;
     this.trimTask = end < this.head ? setImmediate(this.trim) : undefined;
@@ -217,17 +221,25 @@ export class SoftOverlayStore {
     return row && toBuffer(row.body);
   }
 
-  /** The newest accepted transactions; `seq` is their acceptance position. */
-  latestTxs(before: number | undefined, limit: number) {
-    return this.sql(
-      "SELECT pos,id,body FROM tx WHERE pos > ? AND pos < ? ORDER BY pos DESC LIMIT ?",
-    )
-      .all(this.head, before ?? this.tail + 1, limit)
-      .map((row) => ({
-        seq: Number(row.pos),
-        txId: toBuffer(row.id),
-        txCbor: toBuffer(row.body),
-      }));
+  /**
+   * The newest accepted transactions, those that pay `address` when it is
+   * given; `seq` is their acceptance position.
+   */
+  latestTxs(before: number | undefined, limit: number, address?: string) {
+    const page = [this.head, before ?? this.tail + 1, limit];
+    const rows =
+      address === undefined
+        ? this.sql(
+            "SELECT pos,id,body FROM tx WHERE pos > ? AND pos < ? ORDER BY pos DESC LIMIT ?",
+          ).all(...page)
+        : this.sql(
+            "SELECT pos,id,body FROM paid JOIN tx USING (pos) WHERE address = ? AND pos > ? AND pos < ? ORDER BY pos DESC LIMIT ?",
+          ).all(address, ...page);
+    return rows.map((row) => ({
+      seq: Number(row.pos),
+      txId: toBuffer(row.id),
+      txCbor: toBuffer(row.body),
+    }));
   }
 
   byAddress(

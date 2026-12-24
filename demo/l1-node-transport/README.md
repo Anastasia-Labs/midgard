@@ -352,10 +352,7 @@ node_connection_lost` and the supervisor restarts it.
   `error result_too_large`.
 - **Transaction ids.** `MsgHasTx` carries the hard-fork transaction id
   `[era, txId]`, using the Conway index. The node matches ids by hash, so
-  this finds a transaction of any Shelley-based era. The stock gouroboros
-  `HasTx` sends the bare hash, which the node cannot decode, so the sidecar
-  drives LocalTxMonitor itself. The mock node refuses the bare form as the
-  node does.
+  this finds a transaction of any Shelley-based era.
 
 ### Codes
 

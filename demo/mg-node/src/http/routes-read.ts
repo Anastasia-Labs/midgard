@@ -125,15 +125,17 @@ type TxListEntry = TxCursor &
     block?: BlockPlace;
   }>;
 
-/** Newest first. Without an address or a block, the transactions no block holds yet lead the list. */
+/** Newest first: the accepted transactions no block holds yet, unless one block is asked for, then the rest. */
 const listTxs = (
   { projection, softOverlay }: ReadRouteContext,
   of: Parameters<LiveProjection["queryTxs"]>[0]["of"],
   after: TxCursor | undefined,
   limit: number,
 ): readonly TxListEntry[] => {
+  const address = of !== undefined && "address" in of ? of.address : undefined;
   const overlay =
-    of === undefined && (after === undefined || after.soft)
+    (of === undefined || address !== undefined) &&
+    (after === undefined || after.soft)
       ? softOverlay
       : undefined;
   const parent = overlay?.currentParent;
@@ -142,7 +144,7 @@ const listTxs = (
       overlay === undefined || parent === undefined
         ? []
         : overlay
-            .latestTxs(after?.seq, limit + 1)
+            .latestTxs(after?.seq, limit + 1, address)
             .map((tx) => ({ ...tx, soft: true, forced: false }));
     if (soft.length > limit) return soft;
     const landed = base.queryTxs({

@@ -2,6 +2,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { encodeMidgardTxOutput } from "@al-ft/midgard-core/codec";
 import { EMPTY_LEDGER_ROOT } from "@al-ft/midgard-fault-proofs/ledger-store";
 import {
   ALICE_ADDR_BYTES,
@@ -162,7 +163,19 @@ it("lists transactions newest first with their block, for everyone and for one a
             txId: Buffer.from(id, "hex"),
             txCbor: Buffer.from([index]),
             spentOutRefs: [makeOutRef("ee".repeat(32), index)],
-            producedOutputs: [],
+            // Bob is paid by the first and the last of them.
+            producedOutputs:
+              index === 1
+                ? []
+                : [
+                    {
+                      outRef: makeOutRef(id),
+                      outputCbor: encodeMidgardTxOutput({
+                        address: BOB_ADDR_BYTES,
+                        value: { lovelace: 1_000_000n, assets: new Map() },
+                      }),
+                    },
+                  ],
           })),
         },
       } as unknown as Parameters<
@@ -181,6 +194,11 @@ it("lists transactions newest first with their block, for everyone and for one a
       ...places(landed),
     ]);
     expect(all[0]).toMatchObject({ blockTime: null, headLevel: "soft" });
+    expect(places(await walk(`&address=${BOB_ADDR}`))).toEqual([
+      [softIds[2], null],
+      [softIds[0], null],
+      ...inB2,
+    ]);
 
     // One block says what the list of blocks says of it.
     const { blocks } = (await (await get("/blocks?limit=2")).json()) as {

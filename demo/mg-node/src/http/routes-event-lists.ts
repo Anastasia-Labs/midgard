@@ -38,16 +38,32 @@ const TIME_BYTES = 8;
 /** An output reference as Plutus data, its index being one byte or eight. */
 const EVENT_ID_BYTES = [39, 47] as const;
 
-const encodeEventCursor = ({ timeMs, eventId }: EventPosition): Buffer => {
+/** Set in the cursor of an event that no block held yet. */
+const PENDING_RANK = 1n << 63n;
+
+type EventCursor = EventPosition & Readonly<{ pending: boolean }>;
+
+const encodeEventCursor = ({
+  timeMs,
+  eventId,
+  block,
+}: EventPosition & Readonly<{ block?: BlockPlace }>): Buffer => {
   const time = Buffer.allocUnsafe(TIME_BYTES);
-  time.writeBigUInt64BE(BigInt(timeMs));
+  time.writeBigUInt64BE(
+    (block === undefined ? PENDING_RANK : 0n) | BigInt(timeMs),
+  );
   return Buffer.concat([time, eventId]);
 };
 
-const decodeEventCursor = (cursor: Buffer): EventPosition => {
-  const timeMs = Number(cursor.readBigUInt64BE(0));
+const decodeEventCursor = (cursor: Buffer): EventCursor => {
+  const rank = cursor.readBigUInt64BE(0);
+  const timeMs = Number(rank & ~PENDING_RANK);
   if (!Number.isSafeInteger(timeMs)) throw new Error("Invalid event cursor");
-  return { timeMs, eventId: cursor.subarray(TIME_BYTES) };
+  return {
+    pending: rank >= PENDING_RANK,
+    timeMs,
+    eventId: cursor.subarray(TIME_BYTES),
+  };
 };
 
 type ListedEvent = EventEntry &
@@ -85,21 +101,28 @@ const listEvents = async (
   { limit, cursor }: ReadPage,
 ): Promise<readonly ListedEvent[]> => {
   if (owner === null) return [];
-  const page = {
-    owner,
-    limit,
-    before: cursor === undefined ? undefined : decodeEventCursor(cursor),
-  };
+  const before = cursor === undefined ? undefined : decodeEventCursor(cursor);
   // A block takes every event due by its end.
   const landedUntil = () =>
     projection.queryRecentBlocks({ limit: 1 })[0]?.endTimeMs ?? 0;
   const pending =
-    headerHash === undefined
-      ? await l1Events.pendingEvents(kind, { ...page, afterMs: landedUntil() })
+    headerHash === undefined && before?.pending !== false
+      ? await l1Events.pendingEvents(kind, {
+          owner,
+          limit,
+          before,
+          afterMs: landedUntil(),
+        })
       : [];
   // A block that landed while the follower answered lists its events itself.
   const until = landedUntil();
-  const included = projection.queryEvents(kind, { ...page, headerHash });
+  const included = projection.queryEvents(kind, {
+    owner,
+    headerHash,
+    limit,
+    // A block may have taken events this list was still to show as pending.
+    before: before?.pending === true ? undefined : before,
+  });
   const events: readonly ListedEvent[] = [
     ...pending
       .filter(({ timeMs }) => timeMs > until)

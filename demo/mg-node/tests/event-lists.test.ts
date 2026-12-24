@@ -253,6 +253,45 @@ it("lists an address's deposits from L1 to the block that credits them", async (
   expect((await inBlockOf(BOB_ADDR)).moves).toEqual([]);
 });
 
+it("skips no deposit when a block credits it between two pages", async () => {
+  const [older, newer] = ["b1", "b2"].map((byte) => byte.repeat(32)) as [
+    string,
+    string,
+  ];
+  const infoCbor = sampleDepositInfoCbor(PAID_TAG);
+  await admit("deposit", older, 9_000, infoCbor);
+  await admit("deposit", newer, 9_500, infoCbor);
+  const first = await list("deposit", `address=${PAID}&limit=1`);
+  expect(statuses(first)).toEqual([[eventIdOf(newer), "awaiting"]]);
+
+  const block = await buildEventBlock({
+    prevHeaderHash: SDK.GENESIS_HEADER_HASH,
+    preLedger: new Map(),
+    endTime: 10_000n,
+    actions: [older, newer].map((txHashHex) => ({
+      kind: "deposit",
+      txHashHex,
+      outputIndex: 0,
+      outRef: makeOutRef(txHashHex),
+      infoCbor,
+      addressBytes: BOB_ADDR_BYTES,
+    })),
+  });
+  chain.addBlock(block);
+  chain.setCanonical({
+    tipHeight: 100,
+    tipSlot: 1_000,
+    confirmed: GENESIS,
+    queue: [queuedFrom(block, "safe", 900, 90)],
+  });
+  expect((await runtime.sync()).status).toBe("synced");
+  const second = await list(
+    "deposit",
+    `address=${PAID}&cursor=${first.nextCursor!}`,
+  );
+  expect(statuses(second)).toContainEqual([eventIdOf(older), "projected"]);
+});
+
 it("lists the withdrawals an address signed until they are paid, and none it did not", async () => {
   const own = signedWithdrawal({ txId: "a1".repeat(32) });
   const funding = await buildEventBlock({

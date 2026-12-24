@@ -457,10 +457,9 @@ export class MgNodeSoftOverlay {
   }
 
   latestTxs(
-    before: number | undefined,
-    limit: number,
+    ...page: Parameters<SoftOverlayStore["latestTxs"]>
   ): ReturnType<SoftOverlayStore["latestTxs"]> {
-    return this.view?.latestTxs(before, limit) ?? [];
+    return this.view?.latestTxs(...page) ?? [];
   }
 
   getSoftTx(txId: Buffer): SoftTxEntry | undefined {
