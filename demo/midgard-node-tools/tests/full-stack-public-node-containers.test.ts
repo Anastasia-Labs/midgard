@@ -235,8 +235,8 @@ describe("public node containers", () => {
   );
 
   it("runs the website on its own socket behind the ingress", async () => {
-    const stack = await publicStack("site", null);
-    const { config } = stack.processes;
+    const { config, services, compose, write } =
+      await stackWithProducer("site");
     const image = `registry.example.test/midgard-app@sha256:${"5".repeat(64)}`;
     config.public!.site = {
       origin: "https://app.example.test",
@@ -244,18 +244,7 @@ describe("public node containers", () => {
       explorerUrl: "https://explorer.example.test",
       image,
     };
-    await preparePublicImages(stack.processes);
-    const services = join(config.runDirectory, "services");
-    await mkdir(services, { recursive: true });
-    const node = await publicNodeServices(stack.processes, {
-      servicesDirectory: services,
-      envFile: [{ path: join(services, "node.env"), required: false }],
-    });
-    const compose = join(services, "compose.json");
-    await writeFile(
-      compose,
-      JSON.stringify({ services: node.services, networks: node.networks }),
-    );
+    const node = await write();
     const model = await renderedCompose(config, compose);
     const site = model.services["public-site"]!;
     expect(node.startServices).toContain("public-site");

@@ -1,7 +1,7 @@
 /** Every setting the process reads, from the environment. */
 import { isAbsolute } from "node:path";
 
-export type Env = Readonly<Record<string, string | undefined>>;
+type Env = Readonly<Record<string, string | undefined>>;
 
 export type Settings = {
   /** Where to listen: a Unix socket for the ingress alone, or a TCP port. */

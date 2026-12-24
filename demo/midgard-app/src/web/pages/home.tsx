@@ -4,6 +4,7 @@ import {
   Empty,
   LoadError,
   PageTitle,
+  SendFee,
   Skeleton,
   Wait,
 } from "../components/ui.js";
@@ -12,7 +13,7 @@ import { useLatestBlocks, useLatestTransactions } from "../queries.js";
 
 const LiveGround = () => {
   const { data, error, refetch } = useLatestBlocks();
-  const waiting = useLatestTransactions(3).data?.filter(
+  const waiting = useLatestTransactions().data?.filter(
     ({ headLevel }) => headLevel === "soft",
   );
   return (
@@ -73,7 +74,9 @@ export const HomePage = () => (
         <div>
           <dt>Send</dt>
           <dd>About a second</dd>
-          <dd>They can spend it at once.</dd>
+          <dd>
+            It costs about <SendFee />, and they can spend it at once.
+          </dd>
         </div>
         <div>
           <dt>Move out</dt>

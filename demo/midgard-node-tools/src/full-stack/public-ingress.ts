@@ -10,7 +10,7 @@ import type { StackProcesses } from "./process.js";
 import { CONTAINER, HARDENED } from "./public-containers.js";
 
 /** What the ingress forwards to: L2 reads and the website only when set. */
-type Upstreams = {
+export type Upstreams = {
   socketPath: string;
   readSocketPath?: string;
   site?: { hostname: string; socketPath: string };

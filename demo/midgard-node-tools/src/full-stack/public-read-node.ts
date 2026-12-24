@@ -25,8 +25,9 @@ export const READ_NODE = "public-mg-node";
 /**
  * The read node (`mg-node`) behind the ingress: it holds no key, follows L1
  * through the stack's Cardano node, reads blocks from the public DA and hears
- * the soft feed of every operator's node, since only the one on shift signs it. It serves its API only on its own socket, and its
- * metrics on a port published to the host's loopback for Prometheus.
+ * the soft feed of every operator's node, since only the one on shift signs it.
+ * It serves its API only on its own socket, and its metrics on a port published
+ * to the host's loopback for Prometheus.
  */
 export async function publicReadNode(
   processes: StackProcesses,

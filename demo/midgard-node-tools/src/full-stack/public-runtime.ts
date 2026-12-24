@@ -26,7 +26,7 @@ import { readJsonIfPresent } from "./journal.js";
 import { nativeLedgerPaths } from "./native-ledger.js";
 import { publicRolesPath, type StackProcesses } from "./process.js";
 import { CONTAINER, hostUser, privateDirectory } from "./public-containers.js";
-import { publicIngress } from "./public-ingress.js";
+import { publicIngress, type Upstreams } from "./public-ingress.js";
 import { l2PeerNodeNetworks, l2PeerRoute, l2Peers } from "./public-l2-peers.js";
 import {
   MONITORING_IMAGES,
@@ -426,44 +426,42 @@ export async function publicNodeServices(
       ...l2PeerNodeNetworks(peerRoute),
     },
   };
-  // A second instance (attached-config.ts) serves no reads: the stack's do.
-  const readSocketMount =
-    config.attachedTo === undefined
-      ? `${await privateDirectory(join(input.servicesDirectory, "read-socket"))}:${CONTAINER.readSocketDirectory}`
-      : undefined;
-  if (readSocketMount !== undefined)
+  const upstreams: Upstreams = { socketPath: CONTAINER.httpSocket };
+  const socketMounts = [socketMount];
+  const startServices = ["public-ingress"];
+  const mountSocket = async (name: string, directory: string) => {
+    const mount = `${await privateDirectory(join(input.servicesDirectory, name))}:${directory}`;
+    socketMounts.push(mount);
+    return mount;
+  };
+  // A second instance (attached-config.ts) serves neither: the stack's do.
+  if (config.attachedTo === undefined) {
     services[READ_NODE] = await publicReadNode(processes, {
-      socketMount: readSocketMount,
+      socketMount: await mountSocket(
+        "read-socket",
+        CONTAINER.readSocketDirectory,
+      ),
       ...(input.producer === undefined ? {} : { producer: input.producer }),
     });
-  const site = config.attachedTo === undefined ? inputs.site : null;
-  const siteSocketMount =
-    site === null
-      ? undefined
-      : `${await privateDirectory(join(input.servicesDirectory, "site-socket"))}:${CONTAINER.siteSocketDirectory}`;
-  if (site !== null && siteSocketMount !== undefined)
-    services[SITE] = publicSite(processes, site, siteSocketMount);
+    startServices.push(READ_NODE);
+    upstreams.readSocketPath = CONTAINER.readSocket;
+    if (inputs.site !== null) {
+      services[SITE] = publicSite(
+        processes,
+        inputs.site,
+        await mountSocket("site-socket", CONTAINER.siteSocketDirectory),
+      );
+      startServices.push(SITE);
+      upstreams.site = {
+        hostname: new URL(inputs.site.origin).hostname,
+        socketPath: CONTAINER.siteSocket,
+      };
+    }
+  }
   services["public-ingress"] = await publicIngress(processes, {
     servicesDirectory: input.servicesDirectory,
-    upstreams: {
-      socketPath: CONTAINER.httpSocket,
-      ...(readSocketMount === undefined
-        ? {}
-        : { readSocketPath: CONTAINER.readSocket }),
-      ...(site === null
-        ? {}
-        : {
-            site: {
-              hostname: new URL(site.origin).hostname,
-              socketPath: CONTAINER.siteSocket,
-            },
-          }),
-    },
-    socketMounts: [
-      socketMount,
-      ...(readSocketMount === undefined ? [] : [readSocketMount]),
-      ...(siteSocketMount === undefined ? [] : [siteSocketMount]),
-    ],
+    upstreams,
+    socketMounts,
   });
   const monitoring =
     input.operationsEndpoint === undefined
@@ -476,11 +474,6 @@ export async function publicNodeServices(
   return {
     services: { ...services, ...monitoring },
     networks: { public_ingress: {}, ...peerRoute?.networks },
-    startServices: [
-      "public-ingress",
-      ...(readSocketMount === undefined ? [] : [READ_NODE]),
-      ...(site === null ? [] : [SITE]),
-      ...Object.keys(monitoring),
-    ],
+    startServices: [...startServices, ...Object.keys(monitoring)],
   };
 }

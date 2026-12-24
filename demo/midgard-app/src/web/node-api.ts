@@ -29,6 +29,16 @@ export type Timing = {
   readonly eventWaitMs: number;
 };
 
+/** What the deployment fixes: it never changes while a page is open. */
+export type Protocol = {
+  readonly timing: Timing;
+  /** A transaction costs `minFeeA` lovelace a byte, and `minFeeB` once. */
+  readonly protocolFeeParameters: {
+    readonly minFeeA: string;
+    readonly minFeeB: string;
+  };
+};
+
 export type Readiness = {
   readonly ready: boolean;
   readonly reasons: readonly string[];
@@ -80,8 +90,7 @@ export const createNodeApi = (nodeUrl: string) => {
       };
     },
 
-    timing: async (): Promise<Timing> =>
-      (await read<{ readonly timing: Timing }>("/protocol-info")).timing,
+    protocol: () => read<Protocol>("/protocol-info"),
 
     /** The latest blocks, newest first. */
     blocks: async (): Promise<readonly BlockSummary[]> =>
@@ -92,12 +101,10 @@ export const createNodeApi = (nodeUrl: string) => {
       ).blocks,
 
     /** The latest transactions, newest first. */
-    transactions: async (
-      limit: number,
-    ): Promise<readonly ListedTransaction[]> =>
+    transactions: async (): Promise<readonly ListedTransaction[]> =>
       (
         await read<{ readonly txs: readonly ListedTransaction[] }>(
-          `/txs?limit=${limit.toString()}`,
+          "/txs?limit=3",
         )
       ).txs,
   };

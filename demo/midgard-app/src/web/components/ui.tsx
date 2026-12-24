@@ -3,7 +3,7 @@ import { type ReactNode, useEffect, useState } from "react";
 
 import { formatAgo, formatDuration, formatTime, shorten } from "../format.js";
 import { type HeadLevel, type Timing } from "../node-api.js";
-import { useNow, useTiming } from "../queries.js";
+import { useNow, useProtocol } from "../queries.js";
 import { describeError } from "../user-error.js";
 import { Icon } from "./icons.js";
 
@@ -81,11 +81,24 @@ export const TimeAgo = ({ time }: { readonly time: number }) => (
 
 /** One of the deployment's waits, once the node has said how long it is. */
 export const Wait = ({ for: name }: { readonly for: keyof Timing }) => {
-  const timing = useTiming();
+  const timing = useProtocol()?.timing;
   return timing === undefined ? (
     <span aria-label="a while">…</span>
   ) : (
     formatDuration(timing[name])
+  );
+};
+
+/** A plain send, one coin in and two out, is this many bytes. */
+const SEND_BYTES = 357;
+
+/** What a plain send costs, once the node has said its rates. */
+export const SendFee = () => {
+  const fee = useProtocol()?.protocolFeeParameters;
+  return fee === undefined ? (
+    <span aria-label="little">…</span>
+  ) : (
+    `${((Number(fee.minFeeA) * SEND_BYTES + Number(fee.minFeeB)) / 1_000_000).toFixed(3)} ADA`
   );
 };
 

@@ -624,16 +624,6 @@ main:has(> .earth) + .foot {
   color: var(--earth-soft);
 }
 
-.panel > .strata {
-  margin-inline: -24px;
-}
-
-.panel > .strata:last-child {
-  margin-bottom: -24px;
-  border-radius: 0 0 var(--radius) var(--radius);
-  overflow: hidden;
-}
-
 /* Home */
 
 .welcome {

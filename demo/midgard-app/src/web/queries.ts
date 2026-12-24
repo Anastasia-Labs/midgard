@@ -15,6 +15,8 @@ export const queryClient = new QueryClient({
 });
 
 const NEW_BLOCKS_MS = 8_000;
+/** A send is accepted in about a second, so it should show about as fast. */
+const NEW_TRANSACTIONS_MS = 2_000;
 
 /** The time, moving, so ages and countdowns stay true. */
 export const useNow = (everyMs = 5_000): number => {
@@ -26,11 +28,11 @@ export const useNow = (everyMs = 5_000): number => {
   return now;
 };
 
-/** The deployment's waits; undefined until the node answered. */
-export const useTiming = () =>
+/** What the deployment fixes; undefined until the node answered. */
+export const useProtocol = () =>
   useQuery({
-    queryKey: ["timing"],
-    queryFn: nodeApi.timing,
+    queryKey: ["protocol"],
+    queryFn: nodeApi.protocol,
     staleTime: Infinity,
   }).data;
 
@@ -41,11 +43,11 @@ export const useLatestBlocks = () =>
     refetchInterval: NEW_BLOCKS_MS,
   });
 
-export const useLatestTransactions = (limit: number) =>
+export const useLatestTransactions = () =>
   useQuery({
     queryKey: ["transactions", "latest"],
-    queryFn: () => nodeApi.transactions(limit),
-    refetchInterval: NEW_BLOCKS_MS,
+    queryFn: nodeApi.transactions,
+    refetchInterval: NEW_TRANSACTIONS_MS,
   });
 
 export const useReadiness = () =>

@@ -338,7 +338,6 @@ export const renderPublicIngress = (
     limit_req_status 429;
     error_page 429 503 = @site_busy;
     error_page 502 504 = @site_unavailable;
-    error_page 413 = @site_too_large;
     add_header Strict-Transport-Security "max-age=31536000" always;
     proxy_http_version 1.1;
     proxy_set_header Host ${site.hostname};
@@ -348,11 +347,10 @@ export const renderPublicIngress = (
     # Nothing of the site's goes to /tmp, which holds the API's large bodies.
     proxy_max_temp_file_size 0;
     location /api/ { limit_req zone=site_ip burst=120 nodelay; proxy_pass http://midgard_site; }
-    location / { limit_req zone=site_ip burst=120 nodelay; error_page 429 503 = @site_busy; error_page 502 504 = @site_unavailable_page; error_page 413 = @site_too_large; proxy_pass http://midgard_site; }
+    location / { limit_req zone=site_ip burst=120 nodelay; error_page 429 503 = @site_busy; error_page 502 504 = @site_unavailable_page; proxy_pass http://midgard_site; }
     location @site_busy { default_type application/json; add_header Retry-After 2 always; return 429 '${JSON.stringify({ error: "Too many requests at once. Please try again in a moment.", retryAfterMs: 2_000 })}'; }
     location @site_unavailable { default_type application/json; return 503 '${JSON.stringify({ error: siteUnavailable })}'; }
     location @site_unavailable_page { default_type "text/html; charset=utf-8"; return 503 '<!doctype html><meta name="viewport" content="width=device-width"><meta http-equiv="refresh" content="5"><title>Midgard</title><p>${siteUnavailable}</p>'; }
-    location @site_too_large { default_type application/json; return 413 '${JSON.stringify({ error: "That request is too large." })}'; }
   }`;
   return `pid /tmp/nginx.pid;
 error_log /dev/stderr warn;
