@@ -29,8 +29,8 @@ import {
   sameStringSet,
 } from "./raw-l1-snapshot.history-entry.js";
 import {
+  unitBalancesOf,
   unitsHeldBy,
-  unitsTouchedBy,
 } from "./raw-l1-snapshot.units-touched.js";
 import type { VerifiedFraudProofReleaseFinalityPolicy } from "./release-finality-policy.js";
 
@@ -384,7 +384,7 @@ export const admitFraudProofRawL1Snapshot = ({
       "raw L1 snapshot omitted or duplicated unit history coverage",
     );
   }
-  const touched = transactions.map(unitsTouchedBy);
+  const balances = transactions.map(unitBalancesOf);
   const held = scopes.map((scope) =>
     scope.utxos.map((candidate) => {
       const units = unitsHeldBy(candidate.outputCbor);
@@ -393,7 +393,7 @@ export const admitFraudProofRawL1Snapshot = ({
   );
   for (const [index, entry] of history.entries()) {
     const actualHashes = transactions
-      .filter((_candidate, position) => touched[position]!.has(entry.unit))
+      .filter((_candidate, position) => balances[position]!.has(entry.unit))
       .map((candidate) => candidate.txHash);
     if (
       entry.completeThroughPointId !== cursor.point.pointId ||
@@ -404,6 +404,16 @@ export const admitFraudProofRawL1Snapshot = ({
     ) {
       throw new Error(
         `raw L1 snapshot history[${index.toString()}] is incomplete or references a transaction that does not touch its unit`,
+      );
+    }
+    // An input may be left unresolved only when it holds none of the
+    // history's unit: a missed spend would read as a unit still standing.
+    const unbalanced = balances.findIndex(
+      (balance) => (balance.get(entry.unit) ?? 0n) !== 0n,
+    );
+    if (unbalanced >= 0) {
+      throw new Error(
+        `raw L1 snapshot transactions[${unbalanced.toString()}] leaves an input holding ${entry.unit} unresolved`,
       );
     }
   }

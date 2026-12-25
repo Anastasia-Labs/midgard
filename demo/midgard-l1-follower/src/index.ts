@@ -9,6 +9,7 @@ export {
 } from "./codec.js";
 export { BlockDecodeError, decodeBlock } from "./decode/block.js";
 export {
+  createdOutputCbor,
   type DecodedTransaction,
   decodeTransaction,
   transactionOutputAt,

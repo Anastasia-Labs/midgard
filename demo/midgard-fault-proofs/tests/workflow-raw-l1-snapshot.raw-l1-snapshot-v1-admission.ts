@@ -93,10 +93,6 @@ describe("raw L1 snapshot V1 admission", () => {
         expectedReferenceOutRef: `${"33".repeat(32)}#1`,
       }),
     ).resolves.toEqual({ kind: "not_found" });
-    row.resolvedReferenceInputs = [];
-    await expect(observer.observeExact(request)).rejects.toThrow(
-      /resolvedReferenceInputs do not exactly resolve/u,
-    );
   });
 
   it("observes a publication by its out-ref alone, at an address holding more outputs than one snapshot carries", async () => {
@@ -267,18 +263,47 @@ describe("raw L1 snapshot V1 admission", () => {
     expect(() => admit(forged, value.request)).toThrow(/different address/u);
   });
 
-  it("rejects omitted or substituted reference-input resolutions", () => {
+  it("admits an input left out only while it holds none of the history's unit", () => {
     const value = fixture();
-    const omitted = mutable(value.snapshot);
-    omitted.transactions[0]!.resolvedReferenceInputs = [];
-    expect(() => admit(omitted, value.request)).toThrow(
-      /resolvedReferenceInputs do not exactly resolve/u,
-    );
+    const plain = mutable(value.snapshot);
+    plain.transactions[0]!.resolvedReferenceInputs = [];
+    expect(() => admit(plain, value.request)).not.toThrow();
 
+    // The same transaction without its mint can only have spent the unit.
+    const moved = mutable(value.snapshot);
+    const [row] = moved.transactions;
+    const minting = CML.TransactionBody.from_cbor_hex(row!.bodyCbor);
+    const body = CML.TransactionBody.new(
+      minting.inputs(),
+      minting.outputs(),
+      minting.fee(),
+    );
+    body.set_reference_inputs(minting.reference_inputs()!);
+    row!.bodyCbor = body.to_canonical_cbor_hex();
+    row!.txHash = CML.hash_transaction(body).to_hex();
+    moved.history[0]!.transactionHashes = [row!.txHash];
+    moved.scopes[0]!.utxos[0]!.outRef = `${row!.txHash}#0`;
+    row!.resolvedInputs[0]!.outputCbor = body.outputs().get(0).to_cbor_hex();
+    expect(() => admit(moved, value.request)).not.toThrow();
+    row!.resolvedInputs = [];
+    expect(() => admit(moved, value.request)).toThrow(
+      /leaves an input holding .* unresolved/u,
+    );
+  });
+
+  it("rejects a resolution the body does not name, or names once", () => {
+    const value = fixture();
     const substituted = mutable(value.snapshot);
     substituted.transactions[0]!.resolvedReferenceInputs[0]!.outRef = `${"33".repeat(32)}#1`;
     expect(() => admit(substituted, value.request)).toThrow(
-      /resolvedReferenceInputs do not exactly resolve/u,
+      /resolvedReferenceInputs names .* the body does not/u,
+    );
+    const twice = mutable(value.snapshot);
+    twice.transactions[0]!.resolvedReferenceInputs.push(
+      twice.transactions[0]!.resolvedReferenceInputs[0]!,
+    );
+    expect(() => admit(twice, value.request)).toThrow(
+      /resolvedReferenceInputs names .* twice/u,
     );
   });
 

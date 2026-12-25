@@ -72,11 +72,7 @@ export const availabilityFollowerL1 = (
       });
       return transaction === undefined
         ? refused("not_stored", `${txHash} is not stored`)
-        : ok({
-            transaction,
-            unresolvedInputs: [],
-            unresolvedReferenceInputs: [],
-          });
+        : ok(transaction);
     },
     predecessorPoint: async (point) => ok(await io.predecessor({ point })),
   },

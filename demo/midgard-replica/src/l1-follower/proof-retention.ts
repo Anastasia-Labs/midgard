@@ -1,5 +1,6 @@
 import type { PinResult, SqlTx } from "@al-ft/midgard-l1-follower";
 
+import type { WatcherL1Degradation } from "./degradation.js";
 import { recordsUnitHistory, stateQueueNodeUnitPattern } from "./projection.js";
 import {
   followerBlockDepth,
@@ -28,7 +29,6 @@ import {
   WATCHER_QUEUE_UNIT_HISTORY_TABLE,
   WATCHER_UNIT_HISTORY_TABLE,
 } from "./tables.js";
-import type { WatcherL1Degradation } from "./tx-inputs.js";
 
 /**
  * Proof retention: while a proof objective over a

@@ -462,6 +462,28 @@ and pruned.
 **Escalate** every `l1_user_event_refused` to the protocol developers with the
 newest refusal's detail.
 
+### MidgardWatcherChecksStopped
+
+**Meaning.** The watcher's L1 follower refuses a read that classifying a block
+needs, so neither that block nor any after it is checked, and the watcher is
+not ready (`classification_l1_refused:<reason>`). Faults in those blocks go
+unproven by this watcher, whatever its wallet holds.
+
+**First checks.** `l1Readiness` in `GET /v1/status` names the block and the
+refused read. `<reason>` is `beyond_retention` or `point_beyond_retention`
+when the history was pruned. Any other reason is a follower or configuration
+defect.
+
+**Action.** The watcher retries on its own and clears the reason once the block
+is classified. While the refusal repeats, start another watcher with an empty
+state directory: it reads the whole deployment from the manifest's L1 origin
+and checks every block still open to challenge. Keep the first one's state
+directory if it holds an open proof.
+
+**Escalate** with the detail when the reason is not one of those two, when a
+freshly started watcher is refused the same read, or when a block's challenge
+window would close first.
+
 ### MidgardWatcherProofSubmissionFailure
 
 **Meaning.** The watcher could not land a fault-proof transaction
@@ -736,8 +758,11 @@ loop.
 **First checks.** `docker ps -a` for the container's state and restart count,
 then `docker logs --tail 100` for why it stopped.
 
-**Action.** Every service restarts by itself (`unless-stopped`), so a stopped
-container was stopped by hand, or the daemon is failing. `docker start` it. For a restart loop, fix what the log names. By service:
+**Action.** Every service but a sequencer restarts by itself (`unless-stopped`),
+so a stopped container was stopped by hand, or was left down by a reboot of the
+host (see "Restarting after a reboot" in the public Preprod deployment guide),
+or the daemon is failing. `docker start` it. For a restart loop, fix what the
+log names. By service:
 
 - a sequencer: no transaction is accepted and no block is committed while the
   shift is its own;

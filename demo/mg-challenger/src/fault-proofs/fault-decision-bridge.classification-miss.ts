@@ -10,7 +10,10 @@ import {
   validationTraceCaseOpenAtRisk,
   validationTraceCaseOpenWindowEndMs,
 } from "@al-ft/midgard-fault-proofs/validation-trace-dispute/stage-unbuilt";
-import { isFraudProofL1WaitError } from "@al-ft/midgard-fault-proofs/workflow/l1-source";
+import {
+  FraudProofL1RefusedError,
+  isFraudProofL1WaitError,
+} from "@al-ft/midgard-fault-proofs/workflow/l1-source";
 import { isWatcherRetainedDaTransportUnavailable } from "@al-ft/midgard-replica/da";
 import { isWatcherL1TransientFailure } from "@al-ft/midgard-replica/l1";
 import type {
@@ -58,6 +61,7 @@ export type WatcherClassificationWarning = Readonly<
       event: "classification_deferred";
       headerHash: string;
       cause:
+        | "l1_source_refused"
         | "l1_source_unavailable"
         | "retained_da_transport_unavailable"
         | "retained_da_payload_unavailable"
@@ -143,8 +147,9 @@ const caseOpenWindowEndMs = (
 /**
  * The classification failures `handle` defers or settles on their own terms,
  * rather than failing the header: a replay held on a local fault, an L1
- * source or this watcher's DA node that did not answer, a local replay fault,
- * a held script re-execution, and a retained-DA payload that was not served.
+ * source or this watcher's DA node that did not answer, a refused L1 read, a
+ * local replay fault, a held script re-execution, and a retained-DA payload
+ * that was not served.
  * Every other failure fails the header. A fault detector failing with one of
  * these fails its decision pass rather than being withheld
  * (fault-detector-isolation.ts).
@@ -161,13 +166,11 @@ export const isClassificationMissHandled = (error: unknown): boolean =>
 const MAXIMUM_WARNED_HEADERS = 4_096;
 
 /**
- * A header whose classification waits on held script re-executions, or on a
- * local replay fault, names its hold on readiness while its classification
- * keeps being retried: each retry renews it, so one never retried again
- * (classified, merged, removed or rolled back) stops holding readiness on
- * its own once this old.
+ * Readiness reason prefix: a header, and every one after it, is not checked
+ * because the follower refuses a read its classification needs
+ * (`<prefix>:<refusal>`).
  */
-export const WATCHER_REPLAY_HOLD_MAXIMUM_AGE_MS = 180_000;
+export const WATCHER_CLASSIFICATION_L1_REFUSED = "classification_l1_refused";
 
 type MissInput = Readonly<{
   error: unknown;
@@ -187,7 +190,8 @@ export const classificationMissRecorder = (
   const pastHorizon = new Set<string>();
   const warned = new Set<string>();
   const warnOnce = (warning: WatcherClassificationWarning): void => {
-    const key = `${warning.event}:${warning.headerHash}`;
+    const cause = "cause" in warning ? warning.cause : "";
+    const key = `${warning.event}:${warning.headerHash}:${cause}`;
     if (warned.has(key)) return;
     if (warned.size >= MAXIMUM_WARNED_HEADERS) warned.clear();
     warned.add(key);
@@ -198,9 +202,11 @@ export const classificationMissRecorder = (
     dependencies.monotonicNowMs ?? (() => performance.now()),
   );
   let localFaultPass = { token: -1, waiting: localFaults.pass() };
-  const replayHolds = new Map<
+  /** Why each header's latest attempt left it unclassified, for the misses
+   * readiness names. */
+  const readinessHolds = new Map<
     string,
-    Readonly<{ reason: string; detail: string; atMs: bigint }>
+    Readonly<{ reason: string; detail: string }>
   >();
   /**
    * The missing payload is now accounted for by this header's own record, so
@@ -210,20 +216,30 @@ export const classificationMissRecorder = (
    */
   const accountFor = (missingHeaderHash: string): void =>
     dependencies.daFetchAlert?.settle(missingHeaderHash);
-  const holdOnReadiness = (
-    headerHash: string,
-    hold: Readonly<{ reason: string; detail: string }>,
-  ): void => {
-    replayHolds.delete(headerHash);
-    if (replayHolds.size >= MAXIMUM_WARNED_HEADERS)
-      replayHolds.delete(replayHolds.keys().next().value!);
-    replayHolds.set(headerHash, { ...hold, atMs: nowMs() });
-  };
   const handle = (input: MissInput): WatcherClassificationMiss => {
     const { error, subjectDigest, verification } = input;
     const header = input.observation.finalizedHeaders[input.index]!;
-    if (!isClassificationMissHandled(error)) return "fail";
+    // Held back without an attempt: what the last one found still stands.
     if (error instanceof WatcherReplayLocalFaultWaiting) return "defer";
+    readinessHolds.delete(header.headerHash);
+    if (!isClassificationMissHandled(error)) return "fail";
+    // The follower answered, and cannot give the read: it says nothing about
+    // the header, but no wait is known to change it, so nothing from this
+    // header on is checked until it does, and readiness says so.
+    if (error instanceof FraudProofL1RefusedError) {
+      if (subjectDigest !== null)
+        verification.record(subjectDigest, "pending_l1");
+      warnOnce({
+        event: "classification_deferred",
+        headerHash: header.headerHash,
+        cause: "l1_source_refused",
+      });
+      readinessHolds.set(header.headerHash, {
+        reason: `${WATCHER_CLASSIFICATION_L1_REFUSED}:${error.reason}`,
+        detail: `${header.headerHash}: ${error.detail}`,
+      });
+      return "defer";
+    }
     // The follower, the node or a provider did not answer, or moved while a
     // snapshot was read (see `isWatcherL1TransientFailure`); or this
     // watcher's own DA node is not up, so no source was asked. Either way
@@ -247,7 +263,7 @@ export const classificationMissRecorder = (
         headerHash: header.headerHash,
         cause: "replay_local_fault",
       });
-      holdOnReadiness(
+      readinessHolds.set(
         header.headerHash,
         localFaults.fault(header.headerHash, error.message),
       );
@@ -270,7 +286,7 @@ export const classificationMissRecorder = (
             ? error.message
             : `${error.message}, and its case must open by ${by}`,
       };
-      holdOnReadiness(header.headerHash, hold);
+      readinessHolds.set(header.headerHash, hold);
       if (by !== undefined)
         process.stderr.write(
           `${JSON.stringify({ packageName: WATCHER_PACKAGE_NAME, level: "error", ...hold })}\n`,
@@ -345,25 +361,23 @@ export const classificationMissRecorder = (
       const hold = localFaultPass.waiting(headerHash);
       if (hold !== undefined) throw new WatcherReplayLocalFaultWaiting(hold);
     },
-    /** `headerHash` was classified: it no longer waits on a hold, and its
-     * local-fault hold is released. */
-    classified: (headerHash: string): void => {
-      replayHolds.delete(headerHash);
-      localFaults.progressed(headerHash);
+    /** Drops the readiness hold of every header no longer to be classified:
+     * out of the queue, skipped, or waiting on its availability. */
+    retain: (due: (headerHash: string) => boolean): void => {
+      for (const headerHash of readinessHolds.keys())
+        if (!due(headerHash)) readinessHolds.delete(headerHash);
     },
-    /** The headers whose classification waits on held re-executions or a
-     * local replay fault. */
-    readiness: (): readonly Readonly<{ reason: string; detail: string }>[] => {
-      const now = nowMs();
-      for (const [headerHash, { atMs }] of replayHolds)
-        if (now - atMs > BigInt(WATCHER_REPLAY_HOLD_MAXIMUM_AGE_MS))
-          replayHolds.delete(headerHash);
-      return Object.freeze(
-        [...replayHolds.values()].map(({ reason, detail }) =>
-          Object.freeze({ reason, detail }),
-        ),
-      );
+    /** Drops `headerHash`'s readiness hold: its latest attempt was no miss. */
+    attempted: (headerHash: string): void => {
+      readinessHolds.delete(headerHash);
     },
+    /** `headerHash` was classified: its local-fault hold is released. */
+    classified: (headerHash: string): void =>
+      localFaults.progressed(headerHash),
+    /** The headers whose classification waits on held re-executions, a local
+     * replay fault or a refused L1 read. */
+    readiness: (): readonly Readonly<{ reason: string; detail: string }>[] =>
+      Object.freeze([...readinessHolds.values()]),
     /**
      * A header already skipped past its horizon stays skipped: time only
      * moves it further past, so its DA is not read again.

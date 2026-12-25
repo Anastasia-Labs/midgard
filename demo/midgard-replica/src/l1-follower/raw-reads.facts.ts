@@ -1,13 +1,13 @@
 import type { FraudProofRawL1Point } from "@al-ft/midgard-fault-proofs/workflow/raw-l1-snapshot";
-import type {
-  FactStore,
-  OutRef,
-  StoredBlock,
+import {
+  createdOutputCbor,
+  type FactStore,
+  type OutRef,
+  type StoredBlock,
 } from "@al-ft/midgard-l1-follower";
 import { CML } from "@lucid-evolution/lucid";
 
 import { ok, rawPointOf, type RawRead, refused } from "./raw-reads.types.js";
-import { createdOutputOf } from "./reads.js";
 
 /**
  * The fact-store lookups the raw reads share: whether a point is a
@@ -90,14 +90,18 @@ export const missingRowReason = async (
   if ((await prunedSinceOrigin(store)) === null) return "unknown";
   const creating = await store.txByHash(outRef.txHash);
   if (creating === null) return "beyond_retention";
-  const body = CML.TransactionBody.from_cbor_bytes(creating.bodyCbor);
+  const cbor = createdOutputCbor(
+    creating.bodyCbor,
+    creating.isValid,
+    outRef.index,
+  );
+  if (cbor === null) return "unknown";
+  const output = CML.TransactionOutput.from_cbor_bytes(cbor);
   try {
-    const output = createdOutputOf(body, creating.isValid, outRef.index);
-    if (output === undefined) return "unknown";
     return isTrackedOutput(store.trackedSet(), output)
       ? "beyond_retention"
       : "unknown";
   } finally {
-    body.free();
+    output.free();
   }
 };

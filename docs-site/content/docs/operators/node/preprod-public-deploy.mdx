@@ -401,16 +401,20 @@ The Postgres container reads its password from a mode 0600 file in the run direc
 
 ### Restarting after a reboot
 
-Docker starts every service again after a reboot except the operator node. The
+Docker alone does not bring the whole stack back after a reboot. The operator
 node's restart policy is `on-failure`, so that an operator removed from the
-active set stays stopped, and a clean shutdown is not a failure. Have the host
-run this at boot, once Docker is up, for each operator instance on it:
+active set stays stopped, and a clean shutdown is not a failure. Any other
+service stays down when Docker counts it as stopped by hand, which a shutdown
+of the host can cause. Have the host run this at boot, once Docker is up, for
+each operator instance on it:
 
 ```bash
-docker start "$(docker ps -aq --filter name=<compose project>-midgard-node)"
+docker ps -aq --filter label=com.docker.compose.project=<compose project> | xargs docker inspect -f '{{if ne .HostConfig.RestartPolicy.Name "no"}}{{.Id}}{{end}}' | xargs -r docker start
 ```
 
-A removed operator's node exits again by itself.
+It starts every service and leaves out the one-time setup containers, whose
+restart policy is `no`. A removed operator's node exits again by itself, and a
+container that already runs is left as it is.
 
 ## Watcher process configuration
 

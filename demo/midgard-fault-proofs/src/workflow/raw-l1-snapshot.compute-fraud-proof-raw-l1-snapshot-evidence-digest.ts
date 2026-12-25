@@ -81,9 +81,15 @@ export type FraudProofRawL1Transaction = {
   readonly isValid: true;
   readonly inclusionPoint: FraudProofRawL1Point;
   readonly confirmationDepth: number;
-  /** Every ordinary input resolved to the exact output bytes it consumed. */
+  /**
+   * The exact bytes of each output it spends that the source holds. The
+   * source follows every address of the deployment, so an input left out is
+   * a plain output outside it (an operator's fee coin), or one of our own
+   * wallets' made before the source followed the wallet. Which out-refs the
+   * body names, held or not, is `outRefsOf`.
+   */
   readonly resolvedInputs: readonly FraudProofRawL1Utxo[];
-  /** Every reference input resolved to the exact output bytes it referenced. */
+  /** The same for each output it reads. */
   readonly resolvedReferenceInputs: readonly FraudProofRawL1Utxo[];
 };
 

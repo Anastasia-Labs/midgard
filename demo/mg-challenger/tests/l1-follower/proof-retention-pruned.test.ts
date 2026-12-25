@@ -29,7 +29,7 @@ afterEach(closeRemovedHeaders);
 
 describe("proof retention: pins and holds pruning beat", () => {
   it("reports already_pruned for a pin that lands after pruning removed the history, and holds nothing", async () => {
-    const r = await removedHeader({ pin: false, resolveAtIngest: true });
+    const r = await removedHeader({ pin: false });
     await r.passK();
     expect(await historyRows(r)).toBe(0);
     expect((await r.retention.pin(r.target)).kind).toBe("already_pruned");
@@ -37,7 +37,7 @@ describe("proof retention: pins and holds pruning beat", () => {
   });
 
   it("names an objective whose pin pruning beat as a degradation until it is released", async () => {
-    const r = await removedHeader({ pin: false, resolveAtIngest: true });
+    const r = await removedHeader({ pin: false });
     await r.passK();
     expect(r.retention.degradations()).toEqual([]);
     await r.retention.pin(r.target);
@@ -53,7 +53,6 @@ describe("proof retention: pins and holds pruning beat", () => {
   it("reports every unit of a header whose own pin pruning beat", async () => {
     const r = await removedHeader({
       pin: false,
-      resolveAtIngest: true,
       followUnit: true,
     });
     await r.passK();
@@ -67,7 +66,6 @@ describe("proof retention: pins and holds pruning beat", () => {
   it("reports the units pruning removed before a hold landed, degraded until the header's last pin releases", async () => {
     const r = await removedHeader({
       pin: true,
-      resolveAtIngest: true,
       followUnit: true,
     });
     await r.passKOneStep();
@@ -94,7 +92,6 @@ describe("proof retention: a header no pin holds", () => {
   it("writes no unit hold for an unpinned header", async () => {
     const r = await removedHeader({
       pin: false,
-      resolveAtIngest: true,
       followUnit: true,
     });
     expect(await r.retention.holdUnits(r.header, [FOLLOWED_UNIT])).toEqual({
@@ -109,7 +106,7 @@ describe("proof retention: a header no pin holds", () => {
 
 describe("proof retention: a history the store holds none of", () => {
   it("pins it before any pruning (empty, not gone), and refuses it once pruning has passed the origin", async () => {
-    const r = await removedHeader({ pin: false, resolveAtIngest: true });
+    const r = await removedHeader({ pin: false });
     const unseen = (byte: string) => ({
       category: "doubleSpend",
       headerHash: byte.repeat(28),
@@ -127,7 +124,7 @@ const unitHolds = (r: Removed, unit: string) =>
 
 describe("proof retention: units held by the header pin, or with no history rows", () => {
   it("holds a pinned header's own state-queue node unit through the header pin after pruning, with no unit hold and no degradation", async () => {
-    const r = await removedHeader({ pin: true, resolveAtIngest: true });
+    const r = await removedHeader({ pin: true });
     await r.passK();
     expect(await historyRows(r)).toBeGreaterThan(0);
     expect(await r.retention.holdUnits(r.header, [nodeUnit(r.header)])).toEqual(
@@ -145,7 +142,7 @@ describe("proof retention: units held by the header pin, or with no history rows
   });
 
   it("reports a header no pin holds for its own state-queue node unit", async () => {
-    const r = await removedHeader({ pin: false, resolveAtIngest: true });
+    const r = await removedHeader({ pin: false });
     expect(await r.retention.holdUnits(r.header, [nodeUnit(r.header)])).toEqual(
       { kind: "not_pinned" },
     );
@@ -154,7 +151,6 @@ describe("proof retention: units held by the header pin, or with no history rows
   it("writes the hold for a unit with no history rows and reads it empty, and reports a unit a prune step deleted rows of, whose raw read refuses", async () => {
     const r = await removedHeader({
       pin: true,
-      resolveAtIngest: true,
       followUnit: true,
     });
     await r.passK();
@@ -183,7 +179,6 @@ describe("proof retention: units held by the header pin, or with no history rows
   it("keeps a unit's degradation once pruning has deleted the rest of its history", async () => {
     const r = await removedHeader({
       pin: true,
-      resolveAtIngest: true,
       followUnit: true,
     });
     await r.passKOneStep();
@@ -210,7 +205,7 @@ describe("proof retention: units held by the header pin, or with no history rows
 
 describe("proof retention: a budget-cut prune step never yields a false pinned", () => {
   it("refuses a header pin while a prune step has deleted part of the header's history", async () => {
-    const r = await removedHeader({ pin: false, resolveAtIngest: true });
+    const r = await removedHeader({ pin: false });
     expect(await historyRows(r)).toBe(2);
     await r.passKOneStep();
     expect(await historyRows(r)).toBe(1);
@@ -223,7 +218,6 @@ describe("proof retention: a budget-cut prune step never yields a false pinned",
   it("refuses a unit hold while a prune step has deleted part of the unit's history", async () => {
     const r = await removedHeader({
       pin: true,
-      resolveAtIngest: true,
       followUnit: true,
     });
     expect(
@@ -245,7 +239,6 @@ describe("raw unit history reads inside a budget-cut prune step", () => {
   it("refuses beyond_retention an unpinned history a prune step has deleted part of", async () => {
     const r = await removedHeader({
       pin: false,
-      resolveAtIngest: true,
       followUnit: true,
     });
     await r.passKOneStep();
@@ -263,7 +256,6 @@ describe("raw unit history reads inside a budget-cut prune step", () => {
   it("reads a held history whole past the prune step", async () => {
     const r = await removedHeader({
       pin: true,
-      resolveAtIngest: true,
       followUnit: true,
     });
     expect(await r.retention.holdUnits(r.header, [FOLLOWED_UNIT])).toEqual({

@@ -21,6 +21,7 @@ import type {
   FraudProofRawL1Snapshot,
   FraudProofRawL1Utxo,
 } from "./raw-l1-snapshot.js";
+import { outRefsOf } from "./raw-l1-snapshot.units-touched.js";
 
 /** One place a family's thread can stand, in the family's physical chain
  * order: its address and the datum the thread carries there. */
@@ -70,9 +71,7 @@ export const deriveFraudProofRawL1OwnThreadsAtPositions = ({
     return index >= 0 && isComputationThreadStep(step) ? step : undefined;
   };
   const spent = new Set(
-    history.flatMap(({ resolvedInputs }) =>
-      resolvedInputs.map(({ outRef }) => outRef),
-    ),
+    history.flatMap((transaction) => outRefsOf(transaction).spends),
   );
   const standing = history.flatMap((transaction) => {
     const outputs = CML.TransactionBody.from_cbor_hex(

@@ -41,7 +41,6 @@ describe.each(["sqlite", "postgres"] as const)(
     const following = async (pin: boolean) => {
       const r = await removedHeader({
         pin,
-        resolveAtIngest: true,
         followUnit: true,
         ...(dialect === "postgres" ? { open: await schemas.open() } : {}),
       });
@@ -100,7 +99,6 @@ describe("proof retention: a hold over no rows after pruning", () => {
   it("keeps a unit's degradation through a hold that finds no rows after pruning and no record of the unit", async () => {
     const r = await removedHeader({
       pin: true,
-      resolveAtIngest: true,
       followUnit: true,
     });
     await r.passKOneStep();
@@ -128,7 +126,7 @@ describe("proof retention: units neither followed nor the header's own node unit
   const UNFOLLOWED_UNIT = `${"71".repeat(28)}aa`;
 
   it("answers not_pinned for another header's node unit and for an unfollowed unit, and held for the header's own node unit", async () => {
-    const r = await removedHeader({ pin: true, resolveAtIngest: true });
+    const r = await removedHeader({ pin: true });
     for (const unit of [nodeUnit(OTHER_HEADER), UNFOLLOWED_UNIT])
       expect(await r.retention.holdUnits(r.header, [unit])).toEqual({
         kind: "not_pinned",
@@ -149,7 +147,6 @@ describe("proof retention: units neither followed nor the header's own node unit
   it("holds the followed units of a request that also names another header's node unit, and answers not_pinned", async () => {
     const r = await removedHeader({
       pin: true,
-      resolveAtIngest: true,
       followUnit: true,
     });
     expect(

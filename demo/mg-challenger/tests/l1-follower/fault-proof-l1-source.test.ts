@@ -219,7 +219,6 @@ const REFUSALS: readonly RawReadRefusal[] = [
   "not_initialized",
   "beyond_retention",
   "l1_input_before_origin",
-  "l1_input_unresolved",
   "not_stored",
   "not_at_point",
   "phase2_invalid",

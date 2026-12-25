@@ -87,7 +87,6 @@ describe("proof roster floor: pruning holds at the origin until the first pass a
     const roster = createWatcherProofRosterRetention();
     const r = await removedHeader({
       pin: false,
-      resolveAtIngest: true,
       roster,
     });
     await r.passK(2 * K + 4);
@@ -124,7 +123,6 @@ describe("proof roster floor: pruning holds at the origin until the first pass a
   it("is lifted only by a pass at tip: not before the follower reports atTip, nor over a block below its first tip, nor off the chain", async () => {
     const r = await removedHeader({
       pin: false,
-      resolveAtIngest: true,
       roster: createWatcherProofRosterRetention(),
     });
     const early = r.h.tipPoint();
@@ -162,7 +160,6 @@ describe("proof roster floor: pruning holds at the origin until the first pass a
   it("over a lost follower store: the replay holds every fact until the first pass at tip pins the roster", async () => {
     const r = await removedHeader({
       pin: false,
-      resolveAtIngest: true,
       roster: createWatcherProofRosterRetention(),
     });
     // The replay from the origin reaches far past the header's removal.
@@ -183,7 +180,6 @@ describe("holds no objective owns: released only in a pass at tip, once nothing 
   it("keeps nothing it is not asked to release, and releases nothing before the floor is lifted", async () => {
     const r = await removedHeader({
       pin: true,
-      resolveAtIngest: true,
       roster: createWatcherProofRosterRetention(),
     });
     await advance(r, K + 4);
@@ -200,7 +196,6 @@ describe("holds no objective owns: released only in a pass at tip, once nothing 
   it("keeps a hold whose header is still queued, and releases it once the header has left the queue beyond completion depth", async () => {
     const r = await removedHeader({
       pin: true,
-      resolveAtIngest: true,
       roster: createWatcherProofRosterRetention(),
     });
     expect(await passAtTip(r)).toBe(true);
@@ -222,7 +217,6 @@ describe("holds no objective owns: released only in a pass at tip, once nothing 
   it("keeps a departed header's hold until its departure is beyond completion depth (k + 1)", async () => {
     const r = await removedHeader({
       pin: true,
-      resolveAtIngest: true,
       roster: createWatcherProofRosterRetention(),
     });
     expect(await passAtTip(r)).toBe(true);
@@ -238,7 +232,6 @@ describe("holds no objective owns: released only in a pass at tip, once nothing 
   it("keeps the hold of a header a rollback returns to the queue", async () => {
     const r = await removedHeader({
       pin: true,
-      resolveAtIngest: true,
       roster: createWatcherProofRosterRetention(),
     });
     expect(await passAtTip(r)).toBe(true);
@@ -255,7 +248,6 @@ describe("holds no objective owns: released only in a pass at tip, once nothing 
   it("keeps a departed header's hold while a held thread unit is live, through passes and a forced prune; releases it once the unit is spent beyond completion depth", async () => {
     const r = await removedHeader({
       pin: true,
-      resolveAtIngest: true,
       followUnit: true,
       roster: createWatcherProofRosterRetention(),
     });
@@ -299,7 +291,6 @@ describe("holds no objective owns: released only in a pass at tip, once nothing 
   it("does not count a held unit live at the fraud-proof spend address, whose open history no hold keeps", async () => {
     const r = await removedHeader({
       pin: true,
-      resolveAtIngest: true,
       followUnit: true,
       roster: createWatcherProofRosterRetention(),
     });

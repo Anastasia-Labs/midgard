@@ -30,6 +30,7 @@ import type {
   FraudProofRawL1Snapshot,
   FraudProofRawL1Utxo,
 } from "./raw-l1-snapshot.js";
+import { outRefsOf } from "./raw-l1-snapshot.units-touched.js";
 import { type VerifiedFraudProofReleaseEconomicsPolicy } from "./release-economics-policy.js";
 import {
   FraudProofResolvedByAnotherRecordError,
@@ -72,11 +73,7 @@ const ownProof = ({
                 stateUnit,
               ) === -1n,
           )
-          .flatMap((transaction) =>
-            transaction.resolvedReferenceInputs.map(
-              (candidate) => candidate.outRef,
-            ),
-          ),
+          .flatMap((transaction) => outRefsOf(transaction).reads),
       ),
   });
 

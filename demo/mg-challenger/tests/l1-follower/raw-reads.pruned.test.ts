@@ -3,7 +3,6 @@ import { describe, expect, it } from "vitest";
 
 import {
   bech32,
-  byOutRef,
   D,
   expected,
   fixture,
@@ -11,7 +10,6 @@ import {
   pruneFixture,
   random,
   reasonOf,
-  SEED_LABEL,
   T,
 } from "../support/l1-follower-raw-reads-fixture.js";
 
@@ -117,34 +115,21 @@ describe("follower raw reads after pruning: beyond_retention, never missing", ()
     }
   });
 
-  it("rawTransaction refuses pruned bodies and pruned inputs as beyond_retention", async () => {
+  it("rawTransaction refuses a pruned body, and leaves out the inputs whose creating tx is pruned", async () => {
     const fx = await fixture();
     await pruneFixture(fx);
-    const { a, b, v } = fx.hashes;
-    for (const reads of [fx.reads(), fx.reads(true)]) {
-      expect(reasonOf(await reads.rawTransaction(a, fx.points.p1))).toBe(
-        "beyond_retention",
-      );
-      expect(
-        reasonOf(await reads.rawTransaction(random(9), fx.points.p1)),
-      ).toBe("beyond_retention");
-      // B is retained (its output is live); its inputs' bodies and the seed row are gone.
-      const raw = okValue(await reads.rawTransaction(b, fx.points.p2));
-      expect(raw.transaction.resolvedInputs).toEqual([]);
-      expect(byOutRef(raw.unresolvedInputs)).toEqual(
-        byOutRef([
-          { outRef: `${a}#0`, reason: "beyond_retention" },
-          { outRef: `${a}#1`, reason: "beyond_retention" },
-          { outRef: SEED_LABEL, reason: "beyond_retention" },
-        ]),
-      );
-      expect(raw.unresolvedReferenceInputs).toEqual([
-        { outRef: `${a}#2`, reason: "beyond_retention" },
-      ]);
-      // b2 is no longer acquirable: U#0 cannot come from the ledger either.
-      expect(
-        okValue(await reads.rawTransaction(v, fx.points.p3)).unresolvedInputs,
-      ).toEqual([{ outRef: `${fx.hashes.u}#0`, reason: "beyond_retention" }]);
-    }
+    const reads = fx.reads();
+    const { a, b } = fx.hashes;
+    expect(reasonOf(await reads.rawTransaction(a, fx.points.p1))).toBe(
+      "beyond_retention",
+    );
+    expect(reasonOf(await reads.rawTransaction(random(9), fx.points.p1))).toBe(
+      "beyond_retention",
+    );
+    // B is retained (its output is live) and in no unit history: nothing
+    // copied its inputs, whose creating tx and seed row are gone.
+    const raw = okValue(await reads.rawTransaction(b, fx.points.p2));
+    expect(raw.resolvedInputs).toEqual([]);
+    expect(raw.resolvedReferenceInputs).toEqual([]);
   });
 });

@@ -74,8 +74,7 @@ export const readAtPoint = async <T>(
 
 /**
  * One stored transaction at its inclusion point, at least
- * `minimumConfirmationDepth` deep. Its bytes are what availability reads;
- * inputs the follower cannot resolve are left out of `resolvedInputs`.
+ * `minimumConfirmationDepth` deep.
  */
 export const rawTransactionAt = async (
   reads: FollowerRawReads,
@@ -83,7 +82,7 @@ export const rawTransactionAt = async (
   inclusionPoint: FraudProofRawL1Point,
   minimumConfirmationDepth: number,
 ): Promise<FraudProofRawL1Transaction> => {
-  const { transaction } = required(
+  const transaction = required(
     await reads.rawTransaction(txHash, inclusionPoint),
   );
   if (transaction.confirmationDepth < minimumConfirmationDepth)

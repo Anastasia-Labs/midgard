@@ -14,7 +14,7 @@ import { WATCHER_UNIT_HISTORY_TABLE } from "@al-ft/midgard-replica/l1-follower";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { createWatcherFaultProofL1Source } from "../../src/l1-follower/fault-proof-l1-source.js";
-import { K, X } from "../support/l1-follower-raw-reads-fixture.js";
+import { K } from "../support/l1-follower-raw-reads-fixture.js";
 import {
   pendingOver,
   RELEASE,
@@ -39,30 +39,14 @@ const at = (): Buffer =>
 const assets = (name: string, quantity = 1n) =>
   new Map([[FOLLOWED, new Map([[name, quantity]])]]);
 
-const forward = async (r: Removed, tx: SimTx): Promise<string> => {
-  const hash = (await r.h.forward([tx])).hashes[0]!;
-  // Its inputs are stored at ingest, while the node's window still has them.
-  const failed = await r.resolver.step();
-  expect(failed.filter(({ txHash }) => txHash === hash)).toEqual([]);
-  return hash;
-};
-
-/** An output at X, in the node's ledger, for a mint to spend. */
-const funded = async (r: Removed) => {
-  const tx: SimTx = {
-    inputs: [r.h.chain.outsideInput()],
-    outputs: [{ address: X, lovelace: 4_000_000n }],
-    nonce: r.h.chain.nonce(),
-  };
-  const [hash] = (await r.h.forward([tx])).hashes as [string];
-  return { txHash: Buffer.from(hash, "hex"), index: 0 };
-};
+const forward = async (r: Removed, tx: SimTx): Promise<string> =>
+  (await r.h.forward([tx])).hashes[0]!;
 
 /** The slash-due read: the case token's history, with the receipt held alongside. */
 const slashDueCapture = (r: Removed) =>
   createWatcherFaultProofL1Source({
     store: r.h.store,
-    rawReads: r.h.reads(true),
+    rawReads: r.h.reads(),
     pending: pendingOver(r.h.store),
     sourceId: SOURCE_ID,
     proofRetention: r.retention,
@@ -83,13 +67,11 @@ describe("a closed case's history, held by its live receipt", () => {
   it("stays readable past the retained depth after a close that is no conviction burns the case token", async () => {
     const r = await removedHeader({
       pin: true,
-      resolveAtIngest: true,
       followUnit: true,
       roster: createWatcherProofRosterRetention(),
     });
-    const funding = await funded(r);
     const opened = await forward(r, {
-      inputs: [funding],
+      inputs: [r.h.chain.outsideInput()],
       outputs: [{ address: at(), lovelace: 2_000_000n, assets: assets("c1") }],
       mint: assets("c1"),
       nonce: r.h.chain.nonce(),

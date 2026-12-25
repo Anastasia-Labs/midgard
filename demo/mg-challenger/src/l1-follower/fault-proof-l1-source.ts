@@ -21,7 +21,6 @@ import { isTrackedAddress } from "@al-ft/midgard-replica/l1-follower";
 import {
   type FollowerRawReads,
   rawPointOf,
-  requireResolvedInputs,
 } from "@al-ft/midgard-replica/l1-follower";
 import { CML } from "@lucid-evolution/lucid";
 
@@ -224,11 +223,7 @@ const captureOnce = async (
     const transaction =
       known !== undefined && samePoint(known.inclusionPoint, inclusionPoint)
         ? known
-        : required(
-            requireResolvedInputs(
-              await rawReads.rawTransaction(txHash, inclusionPoint),
-            ),
-          );
+        : required(await rawReads.rawTransaction(txHash, inclusionPoint));
     // Depth against this capture's tip, as the snapshot cursor counts it.
     transactions.push({
       ...transaction,

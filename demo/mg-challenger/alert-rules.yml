@@ -59,6 +59,18 @@ groups:
           summary: "Watcher {{ $labels.instance }} follower refuses L1 user events ({{ $labels.reason }})"
           runbook: "docs/operations/alerts.md#midgardwatcherl1eventrefusals"
 
+      - alert: MidgardWatcherChecksStopped
+        # The follower refuses an L1 read a block's classification needs:
+        # neither that block nor any after it is checked.
+        expr: >-
+          midgard_watcher_readiness_reason{reason=~"classification_l1_refused:.*"} > 0
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Watcher {{ $labels.instance }} is not checking blocks ({{ $labels.reason }})"
+          runbook: "docs/operations/alerts.md#midgardwatcherchecksstopped"
+
       - alert: MidgardWatcherProofSubmissionFailure
         expr: midgard_watcher_active_alerts{code="proof_submission_failure"} > 0
         labels:

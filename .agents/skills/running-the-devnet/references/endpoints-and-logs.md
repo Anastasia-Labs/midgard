@@ -817,6 +817,10 @@ follower's reasons `[review]`.
   retry is known to repair: the loop is not restarted, and the reason stands
   until the watcher is restarted. Report the detail, then restart the
   watcher.
+- `classification_l1_refused:<reason>`: the follower refuses an L1 read a
+  block's classification needs, so neither that block nor any after it is
+  checked. It is retried and clears once the block is classified. Runbook:
+  `MidgardWatcherChecksStopped` in `docs/operations/alerts.md`.
 - `deadline_at_risk`, `deadline_unsafe`: a proof deadline is near or past its
   safe start. The watcher keeps running and keeps proving; read
   `deadlineHealth` and `remainingSafeStartMs` in `/v1/metrics`.
@@ -861,8 +865,8 @@ follower's reasons `[review]`.
   60 s; the detail names the header and the held transactions. `_stuck`
   means the same failure repeated five times in a row, and raises the
   informational `validation_trace_replay_stuck` alert. A classification hold
-  clears when the header is classified, or 180 s after its last retry; an
-  objective's hold clears at its next run that meets something else. Check
+  clears when the header is classified, leaves the queue, or its next retry
+  meets something else; an objective's hold clears at its next run that meets something else. Check
   the watcher's memory if it lasts; report it with the detail. Once half the
   header's case open window (`block_time + M/2`) or less is left, or its
   block time cannot be read, a classification hold is an alarm logged at
@@ -879,8 +883,8 @@ follower's reasons `[review]`.
   whatever their message (`LOCAL_FAULT_RUN_LIMIT`); it is logged once at
   error level (`reason` `replayed_ledger_local_fault_stuck`, its detail
   `<headerHash>: <failure>`) and still retried every 60 s. It clears once the header is classified or
-  the ledger advances past the head (a header's hold also 180 s after its
-  last retry). When it is stuck: read the error line and the detail, check
+  the ledger advances past the head (a header's hold also once the header
+  leaves the queue). When it is stuck: read the error line and the detail, check
   the watcher's memory and evaluator, and report it with the detail; a
   restart retries at once but is not needed for the watcher to keep
   serving.
@@ -941,9 +945,8 @@ follower's reasons `[review]`.
   alarm; it clears at the first run that meets something else.
 
 Degradations (`l1Degradations`, status and metrics only):
-`l1_tx_inputs_unreadable` and `l1_event_refusals_unreadable` name a failed
-read of the tx-inputs assessment or of the refusals table, with count 1 and
-the error as detail; they clear on the next good read.
+`l1_event_refusals_unreadable` names a failed read of the refusals table,
+with count 1 and the error as detail; it clears on the next good read.
 `fault_proof_own_thread_unreclaimed` counts our computation threads whose
 header left the queue at least the reclaim depth ago and whose last two
 header-free cancels in a row could not be built, funded or sent; the detail

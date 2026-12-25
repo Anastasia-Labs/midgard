@@ -14,7 +14,10 @@ import {
   OUT_REF,
   string,
 } from "./raw-l1-snapshot.compute-fraud-proof-raw-l1-snapshot-evidence-digest.js";
-import { carryAdmittedFacts } from "./raw-l1-snapshot.units-touched.js";
+import {
+  carryAdmittedFacts,
+  inputOutRefs,
+} from "./raw-l1-snapshot.units-touched.js";
 
 export const address = (value: unknown, label: string): string => {
   const parsed = string(value, label);
@@ -161,33 +164,6 @@ export const outputAddress = (candidate: FraudProofRawL1Utxo): string => {
   }
 };
 
-const bodyInputOutRefs = (body: CML.TransactionBody): readonly string[] => {
-  const result: string[] = [];
-  const inputs = body.inputs();
-  for (let index = 0; index < inputs.len(); index += 1) {
-    const input = inputs.get(index);
-    result.push(
-      `${input.transaction_id().to_hex()}#${input.index().toString()}`,
-    );
-  }
-  return result;
-};
-
-const bodyReferenceInputOutRefs = (
-  body: CML.TransactionBody,
-): readonly string[] => {
-  const result: string[] = [];
-  const inputs = body.reference_inputs();
-  if (inputs === undefined) return result;
-  for (let index = 0; index < inputs.len(); index += 1) {
-    const input = inputs.get(index);
-    result.push(
-      `${input.transaction_id().to_hex()}#${input.index().toString()}`,
-    );
-  }
-  return result;
-};
-
 /** Whether `value` is, field for field, one of `admitted`'s resolved
  * outputs in order: the same exact bytes that were admitted. */
 const sameUtxos = (
@@ -213,6 +189,18 @@ const sameUtxos = (
       fields.referenceScriptCbor === entry.referenceScriptCbor
     );
   });
+
+/** Throws unless `resolved` are outputs of the body's `inputs`, each once. */
+const assertResolves = (
+  inputs: readonly string[],
+  resolved: readonly FraudProofRawL1Utxo[],
+  label: string,
+): void => {
+  const unread = new Set(inputs);
+  for (const { outRef } of resolved)
+    if (!unread.delete(outRef))
+      throw new Error(`${label} names ${outRef} twice, or the body does not`);
+};
 
 const confirmationDepthOf = (
   parsed: Readonly<Record<string, unknown>>,
@@ -370,30 +358,16 @@ const admitDecoded = ({
   ).map((candidate, index) =>
     utxo(candidate, `${label}.resolvedReferenceInputs[${index.toString()}]`),
   );
-  const expectedInputs = [...bodyInputOutRefs(body)].sort();
-  const actualInputs = resolvedInputs.map((input) => input.outRef).sort();
-  if (
-    expectedInputs.length !== actualInputs.length ||
-    expectedInputs.some((outRef, index) => outRef !== actualInputs[index])
-  ) {
-    throw new Error(
-      `${label}.resolvedInputs do not exactly resolve body inputs`,
-    );
-  }
-  const expectedReferenceInputs = [...bodyReferenceInputOutRefs(body)].sort();
-  const actualReferenceInputs = resolvedReferenceInputs
-    .map((input) => input.outRef)
-    .sort();
-  if (
-    expectedReferenceInputs.length !== actualReferenceInputs.length ||
-    expectedReferenceInputs.some(
-      (outRef, index) => outRef !== actualReferenceInputs[index],
-    )
-  ) {
-    throw new Error(
-      `${label}.resolvedReferenceInputs do not exactly resolve body reference inputs`,
-    );
-  }
+  assertResolves(
+    inputOutRefs(body.inputs()),
+    resolvedInputs,
+    `${label}.resolvedInputs`,
+  );
+  assertResolves(
+    inputOutRefs(body.reference_inputs()),
+    resolvedReferenceInputs,
+    `${label}.resolvedReferenceInputs`,
+  );
   return {
     txHash,
     bodyCbor,

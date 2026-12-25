@@ -256,24 +256,10 @@ export const decodeLockOutputs = ({
   return result;
 };
 
-export const orderedResolved = (
-  labels: readonly string[],
-  values: FraudProofRawL1Transaction["resolvedInputs"],
-): readonly FraudProofRawL1Transaction["resolvedInputs"][number][] => {
-  const byRef = new Map(values.map((value) => [value.outRef, value]));
-  return labels.map((label) => {
-    const value = byRef.get(label);
-    if (value === undefined)
-      throw new Error("resolved input order is incomplete");
-    return value;
-  });
-};
-
 /**
- * The values of `labels` that resolved, in label order. For a reader whose
- * unresolved inputs are known to carry no protocol unit (the follower's
- * tracked set covers every queue, lock and fraud-proof output), so a missing
- * label is a plain input rather than an incomplete read.
+ * The values of `labels` that resolved, in label order. The follower's
+ * tracked set covers every queue, lock and fraud-proof output, so a missing
+ * label is a plain input that carries no protocol unit.
  */
 export const resolvedInOrder = (
   labels: readonly string[],

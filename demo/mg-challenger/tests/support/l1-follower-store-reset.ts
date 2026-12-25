@@ -1,6 +1,5 @@
 /**
- * Shared fixture of the watcher's store-reset tests
- * (`tests/l1-follower/tracked-set-reset*.test.ts`): the simulated protocol
+ * Shared fixture of the watcher's store-reset tests: the simulated protocol
  * chain, a scripted node, and a decision driver over stub collaborators
  * that count what it asks of them.
  */
@@ -22,7 +21,6 @@ import {
   SimChain,
   simStoreOptions,
   simUniverse,
-  type SimUtxo,
 } from "@al-ft/midgard-l1-follower/testing";
 import type { WatcherObservationAuthority } from "@al-ft/midgard-replica/l1-follower";
 import { watcherRetainedDepth } from "@al-ft/midgard-replica/l1-follower";
@@ -34,7 +32,6 @@ import {
   commitTx,
   initTx,
   queueState,
-  SIM_HUB_ORACLE_ONE_SHOT,
   SIM_WATCHER_DEPLOYMENT,
 } from "./l1-follower-state-queue-traffic.js";
 
@@ -45,10 +42,6 @@ export const K = RECOVERY_DEPTH;
 export const RETAINED_DEPTH = watcherRetainedDepth(RECOVERY_DEPTH);
 export const RELEASE_DEPTH = 2;
 export const SOURCE_ID = "tracked-set-reset";
-export const ONE_SHOT: SimUtxo = {
-  outRef: SIM_HUB_ORACLE_ONE_SHOT,
-  output: { address: simUniverse().untrackedAddress, lovelace: 5_000_000n },
-};
 export const AUTHORITY: WatcherObservationAuthority = {
   authorityDigest: "a1".repeat(32),
   protocolScriptHashes: {
@@ -211,7 +204,7 @@ export const decideOnce = async (
   return status;
 };
 
-/** A node that serves `events` from `state.acked` on; any ledger read answers the one-shot. */
+/** A node that serves `events` from `state.acked` on; its ledger holds no output. */
 export const scriptedTransport = (
   events: readonly ChainSyncEvent[],
   state: { acked: number },
@@ -240,7 +233,7 @@ export const scriptedTransport = (
       } as unknown as ChainSyncStream;
     },
     withLedgerState: (_at, use) =>
-      use({ query: () => Promise.resolve(encodeUtxoAnswer([ONE_SHOT])) }),
+      use({ query: () => Promise.resolve(encodeUtxoAnswer([])) }),
     // The scripted node is always reachable: no readiness change to report.
     readiness: { ready: true, nodeToClientVersion: 32784 },
     onReadiness: () => () => undefined,

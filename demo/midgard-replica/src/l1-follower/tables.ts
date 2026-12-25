@@ -13,7 +13,7 @@ export const WATCHER_PROOF_PINS_TABLE = "watcher_proof_pins";
 export const WATCHER_PROOF_PIN_UNITS_TABLE = "watcher_proof_pin_units";
 /** Owner-managed (class B): the deposit and withdrawal events a held objective's proof reads. */
 export const WATCHER_PROOF_PIN_EVENTS_TABLE = "watcher_proof_pin_events";
-/** Class C: the resolved inputs of every tx a unit history records. */
+/** Class C: the outputs of the deployment that each tx a unit history records spends and reads. */
 export const WATCHER_TX_INPUTS_TABLE = "watcher_tx_inputs";
 /** Class B: the followed units a prune step deleted closed history rows of. */
 export const WATCHER_PRUNED_UNITS_TABLE = "watcher_pruned_units";

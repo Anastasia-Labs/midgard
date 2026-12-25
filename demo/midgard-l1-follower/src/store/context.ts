@@ -30,8 +30,9 @@ export type SeedDerivationContext = Readonly<{
 /**
  * An S3 derivation: a pure function of facts, class B/C content
  * and the manifest, run in the writer's transaction after the block's facts
- * are inserted. It writes only the D-t tables it lists, all registered, so
- * the generated rewind covers every row it writes.
+ * are inserted. The D-t tables it writes are those it lists, all registered,
+ * so the generated rewind covers their rows; it may also write class C
+ * content, whose bytes no rewind changes.
  */
 export type DerivationHook = Readonly<{
   name: string;
@@ -63,8 +64,8 @@ export type PruneHookContext = Readonly<{
  * to delete. Each hook declares its kind:
  *
  * - `retention`: decides, from the facts, which rows of its role's class B
- *   table to delete (the intent journal), deletes them and returns how
- *   many; it is not budgeted. It is skipped while a store reset replays
+ *   or class C table to delete, deletes them and returns how many; it is
+ *   not budgeted. It is skipped while a store reset replays
  *   (the tracked-set record's `replaying` mark): the facts below the cursor
  *   are incomplete until the replay passes them.
  * - `record`: deletes nothing; it writes, in the same transaction, what the

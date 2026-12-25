@@ -1,6 +1,7 @@
 export * from "./availability-pins.js";
 export * from "./checkpoints.js";
 export * from "./checkpoints.read.js";
+export * from "./degradation.js";
 export * from "./event-refusals.js";
 export * from "./follower-generation.js";
 export * from "./follower-runtime.js";
@@ -22,7 +23,6 @@ export * from "./proof-roster-retention.js";
 export * from "./pruned-keys.js";
 export * from "./raw-reads.facts.js";
 export * from "./raw-reads.js";
-export * from "./raw-reads.ledger.js";
 export * from "./raw-reads.types.js";
 export * from "./reads.js";
 export * from "./replay-events.js";

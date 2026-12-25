@@ -88,13 +88,13 @@ CREATE INDEX ${WATCHER_UNIT_HISTORY_TABLE}_tx ON ${WATCHER_UNIT_HISTORY_TABLE} (
  * re-outputting. Only tracked outputs are seen: a protocol unit sits at
  * its script's address, which is followed, so its moves are recorded; a
  * unit sent to an untracked address leaves the history there (the spend
- * reads as a burn).
+ * reads as a burn). Returns whether the tx moved a followed unit.
  */
 export const recordTrackedUnits = async (
   context: DerivationContext,
   entry: DerivationContext["qualified"][number],
   policies: ReadonlySet<string>,
-): Promise<void> => {
+): Promise<boolean> => {
   const { tx, block } = context;
   const slot = block.point.slot;
   const spent = new Set<string>();
@@ -125,7 +125,8 @@ export const recordTrackedUnits = async (
         );
       }
     }
-  for (const unit of new Set([...spent, ...created])) {
+  const moved = new Set([...spent, ...created]);
+  for (const unit of moved) {
     await tx.query(
       `INSERT INTO ${WATCHER_UNIT_HISTORY_TABLE} (unit, tx_hash, block_hash, block_height, from_slot, to_slot) VALUES (?, ?, ?, ?, ?, NULL)`,
       [
@@ -142,4 +143,5 @@ export const recordTrackedUnits = async (
         [slot, Buffer.from(unit, "hex")],
       );
   }
+  return moved.size > 0;
 };

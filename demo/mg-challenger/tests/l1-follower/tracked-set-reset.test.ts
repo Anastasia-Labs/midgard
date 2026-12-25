@@ -4,8 +4,7 @@
  * reset at a start before it subscribed, a rewind its process stopped
  * before handling) pulls it from the rollback log by generation, once; and
  * the driver makes no pass until the follower in this process has finished
- * its store start. The tx-input sweep's side is in
- * `tracked-set-reset-inputs.test.ts`.
+ * its store start.
  */
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";

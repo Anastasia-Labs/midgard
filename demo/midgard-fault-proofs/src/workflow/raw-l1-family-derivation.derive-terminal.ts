@@ -40,6 +40,7 @@ import type {
   FraudProofRawL1SnapshotRequest,
   FraudProofRawL1Utxo,
 } from "./raw-l1-snapshot.js";
+import { outRefsOf } from "./raw-l1-snapshot.units-touched.js";
 import {
   validateVerifiedFraudProofReleaseEconomicsPolicy,
   type VerifiedFraudProofReleaseEconomicsPolicy,
@@ -114,9 +115,7 @@ export const deriveTerminal = async ({
   );
   const stateHistory = historicalTransactions({ snapshot, unit: stateUnit });
   const proofReferencing = stateHistory.filter((transaction) =>
-    transaction.resolvedReferenceInputs.some(
-      (candidate) => candidate.outRef === proof.outRef,
-    ),
+    outRefsOf(transaction).reads.includes(proof.outRef),
   );
   const slashCandidates = proofReferencing.flatMap((transaction) => {
     const inputs = operatorBondInputs({

@@ -2,6 +2,8 @@ import {
   CborReadError,
   readArray,
   readHead,
+  readMap,
+  readSmallUint,
   skipItem,
   slice,
 } from "../cbor/reader.js";
@@ -64,3 +66,32 @@ export const transactionOutputAt = (
 ): OutputSummary | null =>
   tx.outputs[index] ??
   (index === tx.outputs.length ? tx.collateralReturn : null);
+
+/**
+ * The exact CBOR of the output a transaction created at `index`, from its
+ * body's bytes: one of its outputs, or for a phase-2 failure its collateral
+ * return at index `outputs.length`. Null when it created none there. Nothing
+ * else in the body is decoded, so what a caller makes of this output never
+ * depends on the outputs beside it.
+ */
+export const createdOutputCbor = (
+  body: Uint8Array,
+  isValid: boolean,
+  index: number,
+): Buffer | null => {
+  const fields = new Map(
+    readMap(body, 0).entries.map(({ key, value }) => [
+      readSmallUint(body, key),
+      value,
+    ]),
+  );
+  const outputsAt = fields.get(1);
+  const outputs =
+    outputsAt === undefined ? [] : readArray(body, outputsAt).items;
+  const at = isValid
+    ? outputs[index]
+    : index === outputs.length
+      ? fields.get(16)
+      : undefined;
+  return at === undefined ? null : slice(body, at, skipItem(body, at));
+};

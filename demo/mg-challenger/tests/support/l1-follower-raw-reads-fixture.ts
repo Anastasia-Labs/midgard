@@ -1,4 +1,3 @@
-import { TransportRequestError } from "@al-ft/l1-node-transport";
 import type {
   FraudProofRawL1Point,
   FraudProofRawL1Utxo,
@@ -10,7 +9,6 @@ import {
   type FactStore,
   type FactStoreOptions,
   openSqliteFactStore,
-  type WalletLedger,
 } from "@al-ft/midgard-l1-follower";
 import {
   encodeTxBody,
@@ -29,7 +27,6 @@ import {
   watcherUnitHistoryPolicies,
 } from "@al-ft/midgard-replica/l1-follower";
 import { createFollowerRawReads } from "@al-ft/midgard-replica/l1-follower";
-import { ledgerOutputsFromTransport } from "@al-ft/midgard-replica/l1-follower";
 import {
   type FollowerRawReads,
   rawPointOf,
@@ -103,11 +100,6 @@ export const SEED: SimUtxo = {
   output: { address: T, lovelace: 5_000_000n },
 };
 export const SEED_LABEL = `${"33".repeat(32)}#0`;
-export const seedExpected = (): FraudProofRawL1Utxo => ({
-  ...expected({ inputs: [], outputs: [SEED.output], nonce: 0 }, "", 0),
-  outRef: SEED_LABEL,
-});
-
 export const byOutRef = <T extends Readonly<{ outRef: string }>>(
   items: readonly T[],
 ): T[] =>
@@ -126,11 +118,7 @@ export const reasonOf = (read: RawRead<unknown>): string =>
 
 type Landed = Readonly<{ hashes: string[]; point: FraudProofRawL1Point }>;
 
-/**
- * A store following a simulator chain, plus the node's ledger state at each
- * block of the current chain (for the LocalStateQuery seam): acquirable only
- * within k of the tip, as the node's volatile window.
- */
+/** A store following a simulator chain. */
 export const harness = async (
   deployment: WatcherProjectionDeployment = D,
   /** Opens the store on another dialect (default: in-memory SQLite). */
@@ -164,25 +152,16 @@ export const harness = async (
   );
   expect(seeded?.kind).toBe("seeded");
   const chain = new SimChain(U, SIM_ORIGIN, store.trackedSet(), [SEED]);
-  const ledger = new Map<string, { height: number; utxos: SimUtxo[] }>([
-    [hex(SIM_ORIGIN.point.hash), { height: SIM_ORIGIN.height, utxos: [SEED] }],
-  ]);
   const tipPoint = (): FraudProofRawL1Point =>
     rawPointOf({
       slot: chain.tip.point.slot,
       hash: chain.tip.point.hash,
       height: chain.tip.height,
     });
-  const onChain: string[] = [];
   const forward = async (txs: readonly SimTx[]): Promise<Landed> => {
     const { event, encoded } = chain.forward(txs);
     const applied = await applyChainSyncEvent(store, event);
     expect(applied.result.kind).toBe("applied");
-    onChain.push(hex(encoded.hash));
-    ledger.set(hex(encoded.hash), {
-      height: chain.tip.height,
-      utxos: chain.live(),
-    });
     return { hashes: encoded.txHashes.map(hex), point: tipPoint() };
   };
   const backward = async (depth: number): Promise<void> => {
@@ -190,7 +169,6 @@ export const harness = async (
     expect((await applyChainSyncEvent(store, event)).result.kind).toBe(
       "rewound",
     );
-    for (const hash of onChain.splice(-depth)) ledger.delete(hash);
   };
   const pruneAll = async (): Promise<number> => {
     for (;;) {
@@ -199,40 +177,12 @@ export const harness = async (
       if (pruned.done) return pruned.prunedThroughSlot;
     }
   };
-  const node: WalletLedger = {
-    withLedgerState: async (at, use) => {
-      const state =
-        at !== "tip" && at.kind === "point" ? ledger.get(at.hash) : undefined;
-      if (state === undefined || state.height < chain.tip.height - K)
-        throw new TransportRequestError(
-          "acquire_point_too_old",
-          "the point is more than k blocks below the tip",
-        );
-      return await use({
-        query: async (query) => {
-          if (query.query !== "utxo_by_txin")
-            throw new Error(`unexpected query ${query.query}`);
-          const wanted = new Set(
-            query.txIns.map(({ txId, index }) => `${txId}#${index.toString()}`),
-          );
-          return encodeUtxoAnswer(
-            state.utxos.filter(({ outRef }) =>
-              wanted.has(`${hex(outRef.txHash)}#${outRef.index.toString()}`),
-            ),
-          );
-        },
-      });
-    },
-  };
-  const reads = (withLedger = false): FollowerRawReads =>
+  const reads = (): FollowerRawReads =>
     createFollowerRawReads(store, {
       stateQueuePolicyId: deployment.stateQueueMint,
       unitHistoryPolicies: watcherUnitHistoryPolicies(deployment),
-      ...(withLedger
-        ? { ledgerOutputsAt: ledgerOutputsFromTransport(node) }
-        : {}),
     });
-  return { store, chain, forward, backward, pruneAll, reads, tipPoint, node };
+  return { store, chain, forward, backward, pruneAll, reads, tipPoint };
 };
 
 /**

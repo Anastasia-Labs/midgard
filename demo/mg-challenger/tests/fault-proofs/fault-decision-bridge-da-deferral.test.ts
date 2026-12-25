@@ -155,7 +155,7 @@ describe("fault decision bridge public-DA fail-closed behavior", () => {
   });
 });
 
-it("defers unavailable follower replay facts and retries the same header when they return", async () => {
+it("defers a header whose follower facts are refused, names the refusal in readiness, and retries it when they return", async () => {
   const current = observation([headerFixture("01")]);
   const header = current.finalizedHeaders[0]!;
   let available = false;
@@ -178,6 +178,12 @@ it("defers unavailable follower replay facts and retries the same header when th
   });
   expect((await h.bridge.reconcileAndDispatch(current)).target).toBeNull();
   expect(h.enqueued).toEqual([]);
+  expect(h.bridge.readiness()).toEqual([
+    {
+      reason: "classification_l1_refused:point_beyond_retention",
+      detail: `${header.headerHash}: replay admission is unavailable`,
+    },
+  ]);
   available = true;
   clock += 10_000;
   expect((await h.bridge.reconcileAndDispatch(current)).target).toEqual(
@@ -186,4 +192,89 @@ it("defers unavailable follower replay facts and retries the same header when th
   expect(h.enqueued.map(({ headerHash }) => headerHash)).toEqual([
     header.headerHash,
   ]);
+  expect(h.bridge.readiness()).toEqual([]);
+});
+
+describe("the readiness hold of a refused read", () => {
+  const refusal = () =>
+    new FraudProofL1RefusedError(
+      "point_beyond_retention",
+      "replay admission is unavailable",
+    );
+  const held = (headerHash: string) => [
+    {
+      reason: "classification_l1_refused:point_beyond_retention",
+      detail: `${headerHash}: replay admission is unavailable`,
+    },
+  ];
+
+  it("ends when the header's earlier healthy finding is reused", async () => {
+    const current = observation([headerFixture("01")]);
+    const { headerHash } = current.finalizedHeaders[0]!;
+    let refused = false;
+    const h = harness({
+      current,
+      categoryByHeader: { [headerHash]: "transitionTrace" },
+      replayEventWindows: {
+        verified: () => () => "policies",
+        capture: async () => {
+          if (refused) throw refusal();
+          return () => "policies";
+        },
+      },
+      classifyOverride: (fresh) => ({ ...fresh, decision: "healthy" }),
+    });
+    await h.bridge.reconcileAndDispatch(current);
+    refused = true;
+    await h.bridge.reconcileAndDispatch(current);
+    expect(h.bridge.readiness()).toEqual(held(headerHash));
+    refused = false;
+    await h.bridge.reconcileAndDispatch(current);
+    expect(h.application.classifyHeader).toHaveBeenCalledTimes(1);
+    expect(h.bridge.readiness()).toEqual([]);
+  });
+
+  it("ends when the next attempt fails for another reason", async () => {
+    const current = observation([headerFixture("01")]);
+    const { headerHash } = current.finalizedHeaders[0]!;
+    const failure = new Error("replay threw");
+    let error: Error = refusal();
+    const h = harness({
+      current,
+      categoryByHeader: { [headerHash]: "transitionTrace" },
+      classifyOverride: () => {
+        throw error;
+      },
+    });
+    await h.bridge.reconcileAndDispatch(current);
+    expect(h.bridge.readiness()).toEqual(held(headerHash));
+    error = failure;
+    await expect(h.bridge.reconcileAndDispatch(current)).rejects.toBe(failure);
+    expect(h.bridge.readiness()).toEqual([]);
+  });
+
+  it("ends when the header only waits for its payload to be served", async () => {
+    const current = observation([headerFixture("01"), headerFixture("02")]);
+    const [late, live] = current.finalizedHeaders;
+    let error: Error = refusal();
+    const h = harness({
+      current,
+      categoryByHeader: {
+        [late!.headerHash]: "doubleSpend",
+        [live!.headerHash]: "transitionTrace",
+      },
+      pendingAvailabilityHeaders: () =>
+        new Map([[late!.headerHash, "open_expired"]]),
+      classifyOverride: (fresh) => {
+        if (fresh.headerHash === late!.headerHash) throw error;
+        return { ...fresh, decision: "healthy" };
+      },
+    });
+    await h.bridge.reconcileAndDispatch(current);
+    expect(h.bridge.readiness()).toEqual(held(late!.headerHash));
+    error = unavailable(late!.headerHash);
+    const pass = await h.bridge.reconcileAndDispatch(current);
+    expect(pass.decisionDigests).toHaveLength(1);
+    expect(h.bridge.readiness()).toEqual([]);
+  });
 });

@@ -3,7 +3,12 @@ import { readFileSync } from "node:fs";
 import { CML } from "@lucid-evolution/lucid";
 import { describe, expect, it } from "vitest";
 
-import { blake2b256, BlockDecodeError, decodeBlock } from "../src/index.js";
+import {
+  blake2b256,
+  BlockDecodeError,
+  createdOutputCbor,
+  decodeBlock,
+} from "../src/index.js";
 import {
   encodeBlock,
   encodeTxBody,
@@ -429,4 +434,36 @@ describe("decodeBlock on simulator redeemers", () => {
       witness.redeemers()?.as_map_redeemer_key_to_redeemer_val()?.keys().len(),
     ).toBe(2);
   });
+});
+
+it("cuts out exactly the output a transaction created at an index", () => {
+  const at = (index: number) => ({
+    address: Buffer.concat([Buffer.of(0x60), Buffer.alloc(28, index)]),
+    lovelace: BigInt(index + 1) * 1_000_000n,
+  });
+  const body = encodeTxBody({
+    inputs: [{ txHash: Buffer.alloc(32, 1), index: 0 }],
+    outputs: [at(0), at(1)],
+    collateralReturn: at(2),
+    nonce: 0,
+  });
+  const cml = CML.TransactionBody.from_cbor_bytes(body);
+  const created = (isValid: boolean) =>
+    [0, 1, 2, 3].map(
+      (index) =>
+        createdOutputCbor(body, isValid, index)?.toString("hex") ?? null,
+    );
+  expect(created(true)).toEqual([
+    cml.outputs().get(0).to_cbor_hex(),
+    cml.outputs().get(1).to_cbor_hex(),
+    null,
+    null,
+  ]);
+  // A phase-2 failure creates its collateral return only.
+  expect(created(false)).toEqual([
+    null,
+    null,
+    cml.collateral_return()!.to_cbor_hex(),
+    null,
+  ]);
 });

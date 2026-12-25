@@ -2,18 +2,14 @@ import type { ChainSyncEvent, ChainSyncStream } from "@al-ft/l1-node-transport";
 import { fakeL1NodeTransport } from "@al-ft/l1-node-transport/testing";
 import { decodeBlock, openSqliteFactStore } from "@al-ft/midgard-l1-follower";
 import {
-  encodeUtxoAnswer,
   SIM_ORIGIN,
   SimChain,
   simStoreOptions,
   simUniverse,
-  type SimUtxo,
 } from "@al-ft/midgard-l1-follower/testing";
 import { openWatcherFollowerRuntime } from "@al-ft/midgard-replica/l1-follower";
 import { readWatcherObservation } from "@al-ft/midgard-replica/l1-follower";
 import { watcherProjection } from "@al-ft/midgard-replica/l1-follower";
-import { WATCHER_UNIT_HISTORY_TABLE } from "@al-ft/midgard-replica/l1-follower";
-import { L1_TX_INPUTS_UNRESOLVABLE } from "@al-ft/midgard-replica/l1-follower";
 import type { WatcherAuthenticatedStateQueueObservation } from "@al-ft/midgard-replica/state-queue";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -45,10 +41,6 @@ const RECOVERY_DEPTH = 4;
 const K = RECOVERY_DEPTH;
 const RELEASE_DEPTH = 2;
 const SOURCE_ID = "decision-driver-fork-sim";
-const ONE_SHOT: SimUtxo = {
-  outRef: SIM_HUB_ORACLE_ONE_SHOT,
-  output: { address: simUniverse().untrackedAddress, lovelace: 5_000_000n },
-};
 
 type Pause = Readonly<{
   /** Events served up to here. */
@@ -96,10 +88,7 @@ const until = async (what: string, holds: () => boolean, ms = 20_000) => {
  * A node serving the script up to `limit`: every stream resumes after the
  * last acknowledged event, as a node intersecting at the follower's cursor.
  */
-const scriptedNode = (
-  events: readonly ChainSyncEvent[],
-  ledger: readonly SimUtxo[] = [ONE_SHOT],
-) => {
+const scriptedNode = (events: readonly ChainSyncEvent[]) => {
   const state = { limit: 0, acked: 0 };
   const transport = fakeL1NodeTransport({
     openChainSync: (): ChainSyncStream => {
@@ -125,10 +114,6 @@ const scriptedNode = (
         },
       } as unknown as ChainSyncStream;
     },
-    // Its ledger state holds the one-shot the init spends (created before
-    // the scripted chain), which the follower stores at ingest.
-    withLedgerState: (_at, use) =>
-      use({ query: () => Promise.resolve(encodeUtxoAnswer([...ledger])) }),
     // The scripted node is always reachable: no readiness change to report.
     readiness: { ready: true, nodeToClientVersion: 32784 },
     onReadiness: () => () => undefined,
@@ -164,11 +149,8 @@ const freshObservation = async (
 };
 
 /** The follower runtime over the scripted node, with the decision driver. */
-const watcherOver = (
-  events: readonly ChainSyncEvent[],
-  ledger?: readonly SimUtxo[],
-) => {
-  const node = scriptedNode(events, ledger);
+const watcherOver = (events: readonly ChainSyncEvent[]) => {
+  const node = scriptedNode(events);
   const follower = openWatcherFollowerRuntime({
     deployment: D,
     storePath: ":memory:",
@@ -384,78 +366,5 @@ describe("decision driver over the follower: rollbacks", () => {
       before.observationDigest,
     );
     expect(exit).not.toHaveBeenCalled();
-  });
-
-  it("reports an unresolvable input as a degradation while /readyz stays ready, and fails /readyz by name only while a proof pin holds it", async () => {
-    // A node whose ledger lacks the one-shot the init spends: the init's
-    // input can never resolve.
-    const { events, pauses } = nodeScript((chain, events, pause) => {
-      events.push(chain.forward([initTx(D)]).event);
-      forward(chain, events, 3);
-      pause();
-    });
-    const watcher = watcherOver(events, []);
-    const observability = createWatcherOperationsObservability({
-      hubOraclePolicyId: D.hubOracleMint,
-      supervisor: supervisor().runtime,
-      launchScopeStatus: () => ({
-        installedCategoryCount: 1,
-        requiredCategoryCount: 1,
-      }),
-      retainedDaTransportStatus: () => ({ state: "idle", failure: null }),
-      l1Readiness: () => watcher.l1.read(),
-      l1Degradations: () => watcher.l1.degradations(),
-    });
-    const server = await startWatcherOperationsHttpServer({
-      endpoint: "http://127.0.0.1:0",
-      observability,
-    });
-    opened.push(async () => {
-      await server.close();
-      await watcher.driver.close();
-      await watcher.follower.close();
-    });
-    const l1Reasons = async () => {
-      await watcher.l1.refresh();
-      const body = (await (
-        await fetch(`${server.endpoint}/readyz`)
-      ).json()) as {
-        l1: { reason: string }[];
-      };
-      return body.l1.map(({ reason }) => reason);
-    };
-
-    await watcher.serve(pauses[0]!.events);
-    const deadline = Date.now() + 20_000;
-    while ((await watcher.follower.degradations()).length === 0) {
-      if (Date.now() > deadline) throw new Error("no degradation reported");
-      await new Promise((resolve) => setTimeout(resolve, 5));
-    }
-    expect(await watcher.follower.readiness()).toEqual([]);
-    expect(await l1Reasons()).not.toContain(L1_TX_INPUTS_UNRESOLVABLE);
-    const metrics = (await (
-      await fetch(`${server.endpoint}/v1/metrics`)
-    ).json()) as { l1Degradations: Record<string, string> };
-    expect(metrics.l1Degradations).toEqual({
-      [L1_TX_INPUTS_UNRESOLVABLE]: "1",
-    });
-
-    // A proof pin holding the init's hub-oracle history makes it blocking.
-    const [hubOracle] = await watcher.follower.store.transaction("read", (tx) =>
-      tx.query(`SELECT DISTINCT unit FROM ${WATCHER_UNIT_HISTORY_TABLE}`),
-    );
-    const target = { category: "doubleSpend", headerHash: "ab".repeat(28) };
-    await watcher.follower.proofRetention.pin(target);
-    await watcher.follower.proofRetention.holdUnits(target.headerHash, [
-      Buffer.from(hubOracle!.unit as Uint8Array).toString("hex"),
-    ]);
-    expect(await l1Reasons()).toContain(L1_TX_INPUTS_UNRESOLVABLE);
-    expect((await fetch(`${server.endpoint}/readyz`)).status).toBe(503);
-
-    await watcher.follower.proofRetention.release(target);
-    expect(await l1Reasons()).not.toContain(L1_TX_INPUTS_UNRESOLVABLE);
-    expect(watcher.l1.degradations()).toMatchObject([
-      { reason: L1_TX_INPUTS_UNRESOLVABLE, count: 1 },
-    ]);
   });
 });

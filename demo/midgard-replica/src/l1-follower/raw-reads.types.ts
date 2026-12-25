@@ -4,7 +4,6 @@ import {
   type FraudProofRawL1Transaction,
   type FraudProofRawL1Utxo,
 } from "@al-ft/midgard-fault-proofs/workflow/raw-l1-snapshot";
-import type { OutRef, Point } from "@al-ft/midgard-l1-follower";
 
 /** The shapes and refusals of the follower-backed raw reads (see raw-reads.ts). */
 
@@ -23,8 +22,6 @@ export type RawReadRefusal =
   | "beyond_retention"
   /** The read needs the exact bytes of an output created before the origin. */
   | "l1_input_before_origin"
-  /** An input's creating body is not stored and the ledger state could not answer. */
-  | "l1_input_unresolved"
   /** The transaction is not stored, and nothing that could have held it was pruned. */
   | "not_stored"
   /** The transaction is stored at another point than the one expected. */
@@ -107,32 +104,6 @@ export type FollowerUnitHistory = Readonly<{
   }>[];
 }>;
 
-/** An input of a raw transaction the read could not resolve, and why. */
-export type FollowerUnresolvedInput = Readonly<{
-  outRef: string;
-  reason: Extract<
-    RawReadRefusal,
-    "beyond_retention" | "l1_input_before_origin" | "l1_input_unresolved"
-  >;
-}>;
-
-export type FollowerRawTransaction = Readonly<{
-  transaction: FraudProofRawL1Transaction;
-  /** Inputs left out of `resolvedInputs`, with the reason. */
-  unresolvedInputs: readonly FollowerUnresolvedInput[];
-  unresolvedReferenceInputs: readonly FollowerUnresolvedInput[];
-}>;
-
-/**
- * The exact outputs the node's ledger holds at `point` for `outRefs`, by
- * outref label; outrefs it does not hold are absent. Null when the node
- * cannot acquire the point (more than k blocks deep, or off its chain).
- */
-export type LedgerOutputsAt = (
-  point: Point,
-  outRefs: readonly OutRef[],
-) => Promise<ReadonlyMap<string, FraudProofRawL1Utxo> | null>;
-
 export type FollowerRawReads = Readonly<{
   addressUtxosAtPoint: (
     address: string,
@@ -167,29 +138,16 @@ export type FollowerRawReads = Readonly<{
     txHash: string,
     landedNoEarlierThanSlot?: number,
   ) => Promise<RawRead<FraudProofRawL1Point | null>>;
-  /** The stored tx, with every input resolved that the order above can resolve. */
+  /**
+   * The stored tx, with every input resolved whose bytes the store holds
+   * (`FraudProofRawL1Transaction.resolvedInputs`): for a tx a unit history
+   * records, every output of the deployment's it spends or reads.
+   */
   rawTransaction: (
     txHash: string,
     expectedInclusionPoint: FraudProofRawL1Point,
-  ) => Promise<RawRead<FollowerRawTransaction>>;
+  ) => Promise<RawRead<FraudProofRawL1Transaction>>;
   predecessorPoint: (
     point: FraudProofRawL1Point,
   ) => Promise<RawRead<FraudProofRawL1Point>>;
 }>;
-
-/** A raw transaction with an unresolved input becomes that input's refusal. */
-export const requireResolvedInputs = (
-  read: RawRead<FollowerRawTransaction>,
-): RawRead<FraudProofRawL1Transaction> => {
-  if (read.kind !== "ok") return read;
-  const unresolved = [
-    ...read.value.unresolvedInputs,
-    ...read.value.unresolvedReferenceInputs,
-  ][0];
-  return unresolved === undefined
-    ? ok(read.value.transaction)
-    : refused(
-        unresolved.reason,
-        `input ${unresolved.outRef} of ${read.value.transaction.txHash} is unresolved`,
-      );
-};

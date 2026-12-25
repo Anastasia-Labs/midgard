@@ -31,17 +31,18 @@ const describe = (error: unknown): string =>
   error instanceof Error ? error.message : String(error);
 
 /**
- * Decodes one created output. Null: neither a queue nor a lock output (for
- * example a payment to the queue address without the policy, or the
- * hub-oracle output).
+ * Decodes one created output from its CBOR. Null: neither a queue nor a lock
+ * output (the hub-oracle output, for example).
  */
 export const decodeOutput = (
-  output: CML.TransactionOutput,
+  outputCbor: Uint8Array,
   outRef: string,
   addresses: Readonly<{ stateQueue: string; correctionLock: string }>,
   deployment: WatcherProjectionDeployment,
 ): DecodedRow | null => {
+  let output: CML.TransactionOutput | undefined;
   try {
+    output = CML.TransactionOutput.from_cbor_bytes(outputCbor);
     const queue = queueOutput({
       output,
       outRef,
@@ -87,5 +88,7 @@ export const decodeOutput = (
     };
   } catch (error) {
     return { kind: "malformed", reason: describe(error) };
+  } finally {
+    output?.free();
   }
 };

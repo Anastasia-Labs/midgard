@@ -9,7 +9,7 @@ import {
 
 /**
  * The proof-retention tables (see proof-retention.ts and tx-inputs.ts). The pins are the watcher's own records (class B: a rewind
- * or a reset never touches them); the resolved inputs are immutable output
+ * or a reset never touches them); the copied inputs are immutable output
  * bytes per outref (class C), kept while their tx is retained.
  */
 export const proofRetentionSchemaSql = (dialect: DialectName): string => {

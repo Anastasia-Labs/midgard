@@ -173,7 +173,7 @@ const captured = async (r: Removed, retention = r.retention) => {
   const snapshot = (
     await createWatcherFaultProofL1Source({
       store: r.h.store,
-      rawReads: r.h.reads(true),
+      rawReads: r.h.reads(),
       pending: pendingOver(r.h.store),
       sourceId: SOURCE_ID,
       proofRetention: retention,
@@ -193,7 +193,7 @@ const captured = async (r: Removed, retention = r.retention) => {
 describe("startup forgets the rows and releases no hold", () => {
   it("restarted over an open objective's row, forgets the row but keeps its history through a forced prune, and its capture reads it", async () => {
     // No roster floor in this store: only the pin holds the rows.
-    const r = await removedHeader({ pin: true, resolveAtIngest: true });
+    const r = await removedHeader({ pin: true });
     await r.passK();
     const journalRoot = await journalOver(r);
     const authority = authorityOver(journalRoot, r.retention);
@@ -211,7 +211,7 @@ describe("startup forgets the rows and releases no hold", () => {
 
 describe("history across restarts", () => {
   it("holds history older than the retained depth across a restart", async () => {
-    const r = await removedHeader({ pin: true, resolveAtIngest: true });
+    const r = await removedHeader({ pin: true });
     await r.passK(3 * K + 4);
     // A restart: a new retention and roster over the same store.
     const restarted = createWatcherProofRetention(r.h.store, {
@@ -237,7 +237,6 @@ describe("history across restarts", () => {
   it("keeps a completion short of depth held across a restart, a pass at tip and a forced prune, and a rollback returning its header admits the fault again over that history", async () => {
     const r = await removedHeader({
       pin: true,
-      resolveAtIngest: true,
       roster: createWatcherProofRosterRetention(),
     });
     const journalRoot = await journalDirectory("watcher-history-holds");

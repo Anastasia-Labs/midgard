@@ -1,6 +1,6 @@
 /**
- * The follower names what it cannot read or run: a failed refusals or
- * tx-inputs read is a degradation of its own rather than nothing to report,
+ * The follower names what it cannot read or run: a failed refusals read is
+ * a degradation of its own rather than nothing to report,
  * and a follow loop that throws is named in readiness and not restarted: a
  * throw is a defect, not a transient failure. A refused order the chain
  * admitted is named in readiness too.
@@ -21,7 +21,6 @@ const faults = vi.hoisted(() => ({
   refusals: false,
   /** The refusals read reports one refused order. */
   refused: false,
-  txInputs: false,
   /** Follow runs that throw before one runs until aborted. */
   loopThrows: 0,
   loopRuns: 0,
@@ -75,34 +74,10 @@ vi.mock(
     };
   },
 );
-vi.mock(
-  "../../../midgard-replica/src/l1-follower/tx-inputs.js",
-  async (load) => {
-    const actual =
-      await load<typeof import("@al-ft/midgard-replica/l1-follower")>();
-    return {
-      ...actual,
-      createTxInputsResolver: (
-        ...args: Parameters<typeof actual.createTxInputsResolver>
-      ) => {
-        const resolver = actual.createTxInputsResolver(...args);
-        return {
-          ...resolver,
-          assess: async () => {
-            if (faults.txInputs) throw new Error("tx inputs table is locked");
-            return await resolver.assess();
-          },
-        };
-      },
-    };
-  },
-);
-
 afterEach(() => {
   Object.assign(faults, {
     refusals: false,
     refused: false,
-    txInputs: false,
     loopThrows: 0,
     loopRuns: 0,
   });
@@ -137,7 +112,7 @@ const reasons = async (follower: ReturnType<typeof open>) =>
   }));
 
 describe("follower runtime liveness", () => {
-  it("names a failed refusals read and a failed tx-inputs read as degradations, and clears them", async () => {
+  it("names a failed refusals read as a degradation, and clears it", async () => {
     const follower = open(false);
     try {
       // With no origin nothing starts the store; the test does.
@@ -151,21 +126,7 @@ describe("follower runtime liveness", () => {
           detail: "refusals table is locked",
         },
       ]);
-      faults.txInputs = true;
-      expect(await reasons(follower)).toEqual([
-        {
-          reason: "l1_tx_inputs_unreadable",
-          count: 1,
-          detail: "tx inputs table is locked",
-        },
-        {
-          reason: "l1_event_refusals_unreadable",
-          count: 1,
-          detail: "refusals table is locked",
-        },
-      ]);
       faults.refusals = false;
-      faults.txInputs = false;
       expect(await reasons(follower)).toEqual([]);
     } finally {
       await follower.close();

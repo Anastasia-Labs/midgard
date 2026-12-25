@@ -357,9 +357,7 @@ export const validationTraceChainOwnView = ({
         for (const { receiptUnit } of threads) {
           const transactions = history(receiptUnit);
           const consumed = new Set(
-            transactions.flatMap(({ resolvedInputs }) =>
-              resolvedInputs.map(({ outRef }) => outRef),
-            ),
+            transactions.flatMap(({ spentInputs }) => spentInputs),
           );
           for (const { outRef, output, transaction } of transactions.flatMap(
             outputsOf,

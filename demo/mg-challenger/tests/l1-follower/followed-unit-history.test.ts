@@ -127,8 +127,7 @@ describe("watcher projection: followed deployment units", () => {
       ]);
       for (const { txHash, inclusionPoint } of history.transactions)
         expect(
-          okValue(await reads.rawTransaction(txHash, inclusionPoint))
-            .transaction.txHash,
+          okValue(await reads.rawTransaction(txHash, inclusionPoint)).txHash,
         ).toBe(txHash);
       const atScript = okValue(
         await reads.addressUtxosAtPoint(

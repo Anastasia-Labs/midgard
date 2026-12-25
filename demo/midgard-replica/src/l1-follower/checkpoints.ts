@@ -31,7 +31,6 @@ import {
 import {
   decodeLockOutputs,
   reconstructQueueDelta,
-  resolvedInOrder,
 } from "../state-queue/authenticated-state-queue-observation.reconstruct-queue.js";
 import {
   applyDeltaToOverlay,
@@ -169,6 +168,20 @@ const resolveTracked = async (
   ).filter((utxo): utxo is FraudProofRawL1Utxo => utxo !== null);
 
 /**
+ * Whether a tx mints, burns or creates an output holding a state-queue or
+ * hub-oracle token. By conservation of value one that does not spends none
+ * either, so it can move neither the queue nor the CorrectionLock.
+ */
+const movesQueueOrHubToken = (
+  { mint, outputs }: DerivationContext["qualified"][number]["tx"],
+  deployment: WatcherProjectionDeployment,
+): boolean =>
+  [deployment.stateQueueMint, deployment.hubOracleMint].some(
+    (policy) =>
+      mint.has(policy) || outputs.some(({ assets }) => assets.has(policy)),
+  );
+
+/**
  * Evaluates one transaction in O(1). Returns null when the tx neither touches
  * the state queue nor moves the CorrectionLock.
  */
@@ -278,7 +291,6 @@ const transition = async (
       fraudProofPolicyId: deployment.fraudProofMint,
       fraudProofAddress: addresses.fraudProof,
       availabilityChallengePolicyId: deployment.availabilityChallengeMint,
-      inOrder: resolvedInOrder,
     });
     applyDeltaToOverlay(overlay, queueDelta);
     return {
@@ -349,8 +361,9 @@ export const checkpointDerivation = (
       };
       for (const entry of context.qualified) {
         // A phase-2 failure creates only its collateral return: no queue
-        // transition (the old raw reads admit valid transactions only).
-        if (!entry.tx.isValid) continue;
+        // transition.
+        if (!entry.tx.isValid || !movesQueueOrHubToken(entry.tx, deployment))
+          continue;
         try {
           const outcome = await transition(
             context.tx,

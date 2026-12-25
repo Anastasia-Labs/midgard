@@ -226,8 +226,7 @@ export type WatcherOperationsStatus = Readonly<{
   /** The named L1 reasons with their detail; empty when L1 holds nothing. */
   l1Readiness: readonly Readonly<{ reason: string; detail: string }>[];
   /**
-   * Named L1 degradations, for example `l1_tx_inputs_unresolvable` for
-   * recorded txs no open proof needs whose inputs can never resolve, or
+   * Named L1 degradations, for example
    * `l1_proof_history_pruned` for open proofs whose history pruning removed
    * before a pin held it, or `fault_proof_own_thread_unreclaimed` for
    * threads of ours due for reclaim whose cancels keep failing. Reported

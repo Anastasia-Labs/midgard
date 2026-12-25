@@ -1,7 +1,7 @@
 /**
  * The proof-retention fixture on the fork simulator with pruning on: one
  * header committed on an untracked operator UTxO and then removed as
- * fraudulent, with the proof-retention and tx-input seams over its store.
+ * fraudulent, with the proof-retention seam over its store.
  */
 import { openSqliteFactStore, type OutRef } from "@al-ft/midgard-l1-follower";
 import type { SimTx } from "@al-ft/midgard-l1-follower/testing";
@@ -15,18 +15,13 @@ import {
   type WatcherProofRosterRetention,
 } from "@al-ft/midgard-replica/l1-follower";
 import {
-  type LedgerOutputsQuery,
-  ledgerOutputsQueryFromTransport,
-} from "@al-ft/midgard-replica/l1-follower";
-import {
   WATCHER_DEPARTED_HEADERS_TABLE,
   WATCHER_QUEUE_UNIT_HISTORY_TABLE,
 } from "@al-ft/midgard-replica/l1-follower";
-import { createTxInputsResolver } from "@al-ft/midgard-replica/l1-follower";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import { expect } from "vitest";
 
-import { D, harness, K, SEED, X } from "./l1-follower-raw-reads-fixture.js";
+import { D, harness, K, X } from "./l1-follower-raw-reads-fixture.js";
 import { removeTailTx } from "./l1-follower-state-queue-removal.js";
 import {
   commitHeader,
@@ -60,27 +55,15 @@ export const closeRemovedHeaders = async (): Promise<void> => {
   for (const close of closers.splice(0).reverse()) await close();
 };
 
-type Ledger = Readonly<{
-  query: LedgerOutputsQuery;
-  down: (on: boolean) => void;
-  /** Answers with a failure that is not transient (an undecodable answer). */
-  failing: (on: boolean) => void;
-  /** How many queries reached the ledger. */
-  calls: () => number;
-}>;
-
 /**
- * A follower with the proof-retention and tx-input seams, and a chain with
+ * A follower with the proof-retention seam, and a chain with
  * one header committed on an untracked operator UTxO (U#0, paid to X by a
  * tx the follower never stores) and then removed as fraudulent.
  */
 export const removedHeader = async (
   options: Readonly<{
     pin: boolean;
-    resolveAtIngest: boolean;
     followUnit?: boolean;
-    /** Resolve the init's inputs while its parent is in the window. */
-    resolveInit?: boolean;
     open?: Parameters<typeof harness>[1];
     /**
      * A proof roster whose floor the store's pruning holds to (SQLite in
@@ -107,32 +90,6 @@ export const removedHeader = async (
           }),
   );
   closers.push(() => h.store.close());
-  const real = ledgerOutputsQueryFromTransport(h.node);
-  let isDown = false;
-  let isFailing = false;
-  let calls = 0;
-  const ledger: Ledger = {
-    query: async (point, outRefs) => {
-      calls += 1;
-      if (calls > 200) throw new Error("retried without bound");
-      if (isDown) return { kind: "unavailable", detail: "the node is down" };
-      if (isFailing)
-        return { kind: "failed", detail: "the answer does not decode" };
-      return await real(point, outRefs);
-    },
-    down: (on) => {
-      isDown = on;
-    },
-    failing: (on) => {
-      isFailing = on;
-    },
-    calls: () => calls,
-  };
-  const resolver = createTxInputsResolver({
-    store: h.store,
-    ledger: ledger.query,
-  });
-  closers.push(() => resolver.close());
   const retention = createWatcherProofRetention(h.store, {
     unitHistoryPolicies: watcherUnitHistoryPolicies(deployment),
     stateQueuePolicyId: deployment.stateQueueMint,
@@ -147,11 +104,7 @@ export const removedHeader = async (
   };
   const [u] = (await h.forward([funding])).hashes as [string];
   const operatorUtxo: OutRef = { txHash: Buffer.from(u, "hex"), index: 0 };
-  // The init spends the wallet seed: an input the model ledger holds.
-  await h.forward([initTx(D, undefined, SEED.outRef)]);
-  // The follower is within the node's window at the init: its seed input
-  // resolves from the ledger.
-  if (options.resolveInit !== false) expect(await resolver.step()).toEqual([]);
+  await h.forward([initTx(D)]);
   const before = queueState(h.chain, D)!;
   const commit = commitTx(before, D, operatorUtxo);
   const header = headerOf(commit);
@@ -159,7 +112,6 @@ export const removedHeader = async (
   const headerBody = commitHeader(before);
   const committed = await h.forward([commit]);
   const commitHash = committed.hashes[0]!;
-  if (options.resolveAtIngest) expect(await resolver.step()).toEqual([]);
   const target = { category: "doubleSpend", headerHash: header } as const;
   if (options.pin)
     expect(await retention.pin(target)).toEqual({ kind: "pinned" });
@@ -253,8 +205,6 @@ export const removedHeader = async (
   };
   return {
     h,
-    ledger,
-    resolver,
     retention,
     roster,
     remint,
@@ -266,7 +216,6 @@ export const removedHeader = async (
     commitPoint: committed.point,
     removalPoint: removal.point,
     removalHash: removal.hashes[0]!,
-    operatorUtxo: `${u}#0`,
     unitTxs,
     count,
     passK,

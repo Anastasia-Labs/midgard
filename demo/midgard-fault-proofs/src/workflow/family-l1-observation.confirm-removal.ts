@@ -13,6 +13,7 @@ import type {
   FraudProofRawL1Transaction,
   FraudProofRawL1Utxo,
 } from "./raw-l1-snapshot.js";
+import { outRefsOf } from "./raw-l1-snapshot.units-touched.js";
 
 export type RemovalConfirmation = Readonly<{
   inputOutRef: string;
@@ -42,9 +43,7 @@ export const confirmRemoval = async ({
   if (
     target === undefined ||
     removed === undefined ||
-    !transaction.resolvedReferenceInputs.some(
-      (input) => input.outRef === removal.proofOutRef,
-    )
+    !outRefsOf(transaction).reads.includes(removal.proofOutRef)
   )
     return false;
   if (removal.continuation === undefined) return true;

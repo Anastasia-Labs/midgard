@@ -1,7 +1,7 @@
 import type { SqlTx } from "@al-ft/midgard-l1-follower";
 import { REFUSALS_TABLE } from "@al-ft/midgard-l1-follower/events";
 
-import type { WatcherL1Degradation } from "./tx-inputs.js";
+import type { WatcherL1Degradation } from "./degradation.js";
 
 /** A user order output the event projection refused to admit. */
 export const L1_USER_EVENT_REFUSED = "l1_user_event_refused";

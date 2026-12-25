@@ -77,7 +77,9 @@ own; among them `l1_user_event_refused` counts, by reason, the user orders the
 follower refused to admit within k and names the newest. Every such order was
 admitted by the on-chain observer, so a refusal is a disagreement between the
 node's decoder and the chain, and `/readyz` also names it until it is k deep
-and pruned. `GET /metrics` serves readiness, the L1 readiness and
+and pruned. While the follower refuses an L1 read a block's classification
+needs, no block from it on is checked and `/readyz` names
+`classification_l1_refused:<reason>`. `GET /metrics` serves readiness, the L1 readiness and
 degradation counts, active alerts and replayed-ledger refusals in the
 Prometheus text format for the rules in
 [`alert-rules.yml`](alert-rules.yml) (runbooks in
@@ -448,9 +450,12 @@ Forced submissions are adjudicated per
 the L1 order authenticates the immutable submission and the operator's
 `OperatorVerdictV1` is the sole committed classification.
 
-A watcher that joins late, or restarts after its local state is lost, does not
-replay history from genesis. It reads the `ConfirmedState` datum at the root of
-the L1 state queue (confirmed header hash, UTxO root, end time) and asks its
+A watcher that joins late, or restarts after its local state is lost, reads L1
+from the deployment's origin, block by block; it needs nothing of the node's
+past ledger states, which a node serves for the last k blocks only. It does not
+replay Midgard's own history from genesis: it reads the `ConfirmedState` datum
+at the root of the L1 state queue (confirmed header hash, UTxO root, end time)
+and asks its
 configured `da.peers`, in order, for the ledger with that UTxO root
 (`ledger-snapshot`, served by nodes; a DA committee peer does not serve it and
 is passed over). The ledger arrives in pages and is checked as a whole against

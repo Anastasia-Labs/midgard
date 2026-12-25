@@ -52,7 +52,7 @@ export const queueHistorySpend = async (
   )
     throw unretained(`the queue history of ${unit} is not retained`);
   for (const { txHash, inclusionPoint } of required(history).transactions) {
-    const { transaction } = required(
+    const transaction = required(
       await reads.rawTransaction(txHash, inclusionPoint),
     );
     if (

@@ -280,7 +280,7 @@ flag in the store the first time it reports the cursor at the node tip with
 the node available, once the cursor is back at the height it held before
 the reset. The process never exits and no operator step is needed. A role
 reads the flag with `trackedSetRecord()`, for work that must wait out the
-replay (the watcher keeps its tx-input sweep off while it is set). Prune
+replay. Prune
 runs no `retention` prune hook while it is set; `record` hooks run with the
 deletes they record (`PruneHook` in `store/context.ts`).
 
@@ -398,7 +398,9 @@ createTemporalRegistry(specs): TemporalRegistry // throws RegistryError
 ```
 
 A derivation must be a pure function of the block, the facts and the role's
-own class B/C content: no clock, randomness or network. A rewind deletes rows
+own class B/C content: no clock, randomness or network. It may also insert
+class C content, which no rewind or reset removes and a retention prune hook
+of the role deletes. A rewind deletes rows
 whose start or slot is above the target and reopens versioned rows closed above
 it, children before parents. Pruning deletes rows k deep per their
 `retention`. A role may also insert

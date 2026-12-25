@@ -41,7 +41,6 @@ describe.each(["sqlite", "postgres"] as const)(
     it("with the replay mark set, a prune step past k records the keys whose closed history rows it deletes, and the unpinned read of the unit minted again is beyond_retention", async () => {
       const r = await removedHeader({
         pin: false,
-        resolveAtIngest: true,
         followUnit: true,
         ...(dialect === "postgres" ? { open: await schemas.open() } : {}),
       });

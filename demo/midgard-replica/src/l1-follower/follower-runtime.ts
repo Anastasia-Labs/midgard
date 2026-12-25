@@ -20,6 +20,7 @@ import {
 import { L1FollowerProvider } from "@al-ft/midgard-l1-follower/provider";
 import { getAddressDetails } from "@lucid-evolution/lucid";
 
+import type { WatcherL1Degradation } from "./degradation.js";
 import {
   eventRefusalDegradationsIn,
   L1_EVENT_REFUSALS_UNREADABLE,
@@ -35,17 +36,8 @@ import {
 } from "./proof-retention.js";
 import { createWatcherProofRosterRetention } from "./proof-roster-retention.js";
 import { createFollowerRawReads } from "./raw-reads.js";
-import {
-  ledgerOutputsFromTransport,
-  ledgerOutputsQueryFromTransport,
-} from "./raw-reads.ledger.js";
 import type { FollowerRawReads } from "./raw-reads.types.js";
 import { WATCHER_PROOF_PIN_EVENTS_TABLE } from "./tables.js";
-import {
-  createTxInputsResolver,
-  L1_TX_INPUTS_UNREADABLE,
-  type WatcherL1Degradation,
-} from "./tx-inputs.js";
 import { readWatcherQueueView } from "./view.js";
 
 /**
@@ -256,7 +248,6 @@ export const openWatcherFollowerRuntime = (
   const rawReads = createFollowerRawReads(store, {
     stateQueuePolicyId: input.deployment.stateQueueMint,
     unitHistoryPolicies,
-    ledgerOutputsAt: ledgerOutputsFromTransport(transport),
   });
   const provider = new L1FollowerProvider({ store, transport });
   // `l1_node_behind` needs the node's slot configuration. Its read queues
@@ -268,13 +259,6 @@ export const openWatcherFollowerRuntime = (
     stateQueuePolicyId: input.deployment.stateQueueMint,
     roster,
     fraudProofSpend: input.deployment.fraudProofSpend,
-  });
-  // Resolves recorded txs' inputs at ingest, while the node still serves
-  // the predecessor's ledger state.
-  const txInputs = createTxInputsResolver({
-    store,
-    ledger: ledgerOutputsQueryFromTransport(transport),
-    log: (line) => log(`L1 follower: ${line}`),
   });
   const seeder =
     wallets.length === 0
@@ -298,7 +282,6 @@ export const openWatcherFollowerRuntime = (
   // A rewind below the seed point owes the seed again (the seeder hears it).
   const unsubscribeRewind = store.onGeneration(() => {
     if (seeder !== undefined && !seeder.ready()) stepSeed();
-    txInputs.trigger();
   });
 
   // Set once the follow loop threw; it is not restarted.
@@ -318,7 +301,6 @@ export const openWatcherFollowerRuntime = (
         roster.observe(status);
         if (status.cursor !== null && seeder !== undefined && !seeder.ready())
           stepSeed();
-        if (status.cursor !== null) txInputs.trigger();
         for (const listener of listeners) {
           try {
             listener(status);
@@ -382,7 +364,6 @@ export const openWatcherFollowerRuntime = (
     // A user event an open proof reads, pruned before a hold held it.
     reasons.push(...proofRetention.readiness());
     try {
-      reasons.push(...(await txInputs.assess()).readiness);
       // An admitted order the follower refused is a node/chain disagreement,
       // never a user fault (event-refusals.ts).
       if (input.eventProjection !== undefined)
@@ -418,15 +399,8 @@ export const openWatcherFollowerRuntime = (
     status: () => latest,
     readiness,
     degradations: async () => {
-      // A failed read is named (`l1_tx_inputs_unreadable`,
-      // `l1_event_refusals_unreadable`) rather than read as nothing to
-      // report, and never hides the other degradations.
-      const inputs = await txInputs
-        .assess()
-        .then(
-          ({ degradations }) => degradations,
-          unreadable(L1_TX_INPUTS_UNREADABLE),
-        );
+      // A failed read is named (`l1_event_refusals_unreadable`) rather than
+      // read as nothing to report, and never hides the other degradations.
       // The refusals table exists only with the event projection.
       const refusals =
         input.eventProjection === undefined
@@ -435,7 +409,6 @@ export const openWatcherFollowerRuntime = (
               .transaction("read", eventRefusalDegradationsIn)
               .catch(unreadable(L1_EVENT_REFUSALS_UNREADABLE));
       return [
-        ...inputs,
         ...proofRetention.degradations(),
         ...pruneFloorDegradations(latest),
         ...refusals,
@@ -454,7 +427,6 @@ export const openWatcherFollowerRuntime = (
         // parked behind it returns only once the read ends.
         await transport.close().catch(() => undefined);
         await done.catch(() => undefined);
-        await txInputs.close();
         unsubscribeRewind();
         seeder?.close();
         listeners.clear();

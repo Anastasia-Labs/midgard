@@ -38,7 +38,6 @@ describe.each(["sqlite", "postgres"] as const)(
     const removed = async (pin: boolean) => {
       const r = await removedHeader({
         pin,
-        resolveAtIngest: true,
         ...(dialect === "postgres" ? { open: await schemas.open() } : {}),
       });
       expect(r.h.store.dialect.name).toBe(dialect);
@@ -126,7 +125,6 @@ describe("releasing a pin while a prune step is in flight (postgres)", () => {
   it("waits for the step to commit before deleting the pin", async () => {
     const r = await removedHeader({
       pin: true,
-      resolveAtIngest: true,
       open: await schemas.open(),
     });
     let locked!: (pid: number) => void;

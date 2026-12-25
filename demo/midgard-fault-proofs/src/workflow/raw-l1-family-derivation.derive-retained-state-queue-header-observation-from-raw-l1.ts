@@ -30,6 +30,7 @@ import type {
   FraudProofRawL1Transaction,
   FraudProofRawL1Utxo,
 } from "./raw-l1-snapshot.js";
+import { outRefsOf } from "./raw-l1-snapshot.units-touched.js";
 
 /**
  * Derives the canonical evidence header observation from the same admitted
@@ -228,9 +229,7 @@ export const exactRemoval = ({
       : [];
   });
   const matches = removals.filter(({ transaction }) =>
-    transaction.resolvedReferenceInputs.some(
-      (candidate) => candidate.outRef === proofOutRef,
-    ),
+    outRefsOf(transaction).reads.includes(proofOutRef),
   );
   if (matches.length === 0 && removals.length === 1) return undefined;
   if (matches.length !== 1) {

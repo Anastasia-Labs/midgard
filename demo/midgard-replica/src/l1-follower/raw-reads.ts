@@ -8,8 +8,6 @@ import {
   type OutRef,
   type SqlRow,
   type SqlTx,
-  type StoredBlock,
-  type StoredTx,
 } from "@al-ft/midgard-l1-follower";
 import { CML } from "@lucid-evolution/lucid";
 
@@ -26,22 +24,26 @@ import {
 import {
   type FollowerOutRefLiveness,
   type FollowerRawReads,
-  type FollowerUnresolvedInput,
   type FollowerVerifiedSpend,
-  type LedgerOutputsAt,
   ok,
   rawPointOf,
   type RawRead,
   refused,
 } from "./raw-reads.types.js";
-import { outRefLabel, parseOutRefLabel, resolveRawUtxoIn } from "./reads.js";
+import {
+  createdOutputCborIn,
+  outRefLabel,
+  parseOutRefLabel,
+  rawUtxo,
+  resolveRawUtxoIn,
+} from "./reads.js";
 import {
   WATCHER_PROOF_PIN_UNITS_TABLE,
   WATCHER_PROOF_PINS_TABLE,
   WATCHER_QUEUE_UNIT_HISTORY_TABLE,
   WATCHER_UNIT_HISTORY_TABLE,
 } from "./tables.js";
-import { resolveStoredInputIn } from "./tx-inputs.js";
+import { copiedInputCborIn } from "./tx-inputs.js";
 
 /**
  * The fraud-proof raw L1 reads, answered from the follower's facts and the
@@ -54,12 +56,9 @@ import { resolveStoredInputIn } from "./tx-inputs.js";
  * `l1_input_before_origin`, never a stand-in value. Whether it is unspent
  * needs no bytes, so `outRefLivenessAtPoint` answers it.
  *
- * Input resolution order: the stored creating body, then the input bytes
- * resolved at ingest for a tx a unit history records (tx-inputs.ts), then
- * the node's ledger state at the inclusion block's predecessor
- * (`ledgerOutputsAt`, only while that point is acquirable), then a named
- * refusal. Nothing is fetched by tx
- * id. Otherwise pure reads: no clock and no write.
+ * A transaction's inputs resolve from the stored creating body, then from
+ * the copy taken when its block was applied (tx-inputs.ts). Pure reads: no
+ * clock, no write, and nothing is asked of the node.
  */
 
 const hex = (value: unknown): string =>
@@ -69,16 +68,13 @@ const hex = (value: unknown): string =>
  * The follower-backed raw reads for one store. `stateQueuePolicyId` names
  * the node units whose history the watcher projection records, and
  * `unitHistoryPolicies` the policies whose units' histories it records
- * (`watcherUnitHistoryPolicies`);
- * `ledgerOutputsAt` is the node's ledger state (absent: inputs resolve from
- * stored bodies only).
+ * (`watcherUnitHistoryPolicies`).
  */
 export const createFollowerRawReads = (
   store: FactStore,
   options: Readonly<{
     stateQueuePolicyId: string;
     unitHistoryPolicies?: ReadonlySet<string>;
-    ledgerOutputsAt?: LedgerOutputsAt;
   }>,
 ): FollowerRawReads => {
   const nodeUnit = stateQueueNodeUnitPattern(options.stateQueuePolicyId);
@@ -354,60 +350,20 @@ export const createFollowerRawReads = (
     return ok(rawPointOf(block));
   };
 
-  /** Inputs from stored bodies or ingest-resolved bytes, then the ledger at the predecessor, then a reason. */
-  const resolveInputs = async (
-    stored: StoredTx,
-    block: StoredBlock,
+  /** The outputs among `outRefs` whose bytes the store holds. */
+  const resolveInputs = (
     outRefs: readonly OutRef[],
-    prunedThroughSlot: number,
-  ): Promise<{
-    resolved: FraudProofRawL1Utxo[];
-    unresolved: FollowerUnresolvedInput[];
-  }> => {
-    const fromBodies = await store.transaction("read", async (tx) => {
-      const utxos: (FraudProofRawL1Utxo | null)[] = [];
-      for (const outRef of outRefs)
-        utxos.push(
-          (await resolveRawUtxoIn(tx, outRef)) ??
-            (await resolveStoredInputIn(tx, outRef)),
-        );
+  ): Promise<FraudProofRawL1Utxo[]> =>
+    store.transaction("read", async (tx) => {
+      const utxos: FraudProofRawL1Utxo[] = [];
+      for (const outRef of outRefs) {
+        const cbor =
+          (await createdOutputCborIn(tx, outRef)) ??
+          (await copiedInputCborIn(tx, outRef));
+        if (cbor !== null) utxos.push(rawUtxo(outRef, cbor));
+      }
       return utxos;
     });
-    const missing = outRefs.filter((_, i) => fromBodies[i] === null);
-    const parent =
-      missing.length === 0 ||
-      block.parentHash === null ||
-      options.ledgerOutputsAt === undefined
-        ? null
-        : await store.blockByHash(block.parentHash);
-    const fromLedger =
-      parent === null || options.ledgerOutputsAt === undefined
-        ? null
-        : await options
-            .ledgerOutputsAt({ slot: parent.slot, hash: parent.hash }, missing)
-            .catch(() => null);
-    const resolved: FraudProofRawL1Utxo[] = [];
-    const unresolved: FollowerUnresolvedInput[] = [];
-    for (const [i, outRef] of outRefs.entries()) {
-      const label = outRefLabel(outRef);
-      const utxo = fromBodies[i] ?? fromLedger?.get(label) ?? null;
-      if (utxo !== null) {
-        resolved.push(utxo);
-        continue;
-      }
-      const row = await store.output(outRef);
-      unresolved.push({
-        outRef: label,
-        reason:
-          row !== null && row.created === null
-            ? "l1_input_before_origin"
-            : stored.blockSlot <= prunedThroughSlot
-              ? "beyond_retention"
-              : "l1_input_unresolved",
-      });
-    }
-    return { resolved, unresolved };
-  };
 
   const rawTransaction: FollowerRawReads["rawTransaction"] = async (
     txHash,
@@ -441,32 +397,16 @@ export const createFollowerRawReads = (
     );
     const redeemersCbor = witness.redeemers()?.to_canonical_cbor_hex() ?? null;
     witness.free();
-    const inputs = await resolveInputs(
-      stored,
-      block,
-      stored.inputs,
-      cursor.prunedThroughSlot,
-    );
-    const references = await resolveInputs(
-      stored,
-      block,
-      stored.referenceInputs,
-      cursor.prunedThroughSlot,
-    );
     return ok({
-      transaction: {
-        txHash,
-        bodyCbor: stored.bodyCbor.toString("hex"),
-        witnessSetCbor: stored.witnessCbor.toString("hex"),
-        redeemersCbor,
-        isValid: true,
-        inclusionPoint: expectedInclusionPoint,
-        confirmationDepth: depth(cursor.height, block.height),
-        resolvedInputs: inputs.resolved,
-        resolvedReferenceInputs: references.resolved,
-      },
-      unresolvedInputs: inputs.unresolved,
-      unresolvedReferenceInputs: references.unresolved,
+      txHash,
+      bodyCbor: stored.bodyCbor.toString("hex"),
+      witnessSetCbor: stored.witnessCbor.toString("hex"),
+      redeemersCbor,
+      isValid: true,
+      inclusionPoint: expectedInclusionPoint,
+      confirmationDepth: depth(cursor.height, block.height),
+      resolvedInputs: await resolveInputs(stored.inputs),
+      resolvedReferenceInputs: await resolveInputs(stored.referenceInputs),
     });
   };
 

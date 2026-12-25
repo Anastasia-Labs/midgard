@@ -27,6 +27,7 @@ import type {
   FraudProofRawL1Utxo,
 } from "./raw-l1-snapshot.compute-fraud-proof-raw-l1-snapshot-evidence-digest.js";
 import { admitFraudProofRawL1Snapshot } from "./raw-l1-snapshot.js";
+import { outRefsOf } from "./raw-l1-snapshot.units-touched.js";
 import type { VerifiedFraudProofReleaseFinalityPolicy } from "./release-finality-policy.js";
 
 /** One token's complete authenticated L1 history. */
@@ -108,8 +109,9 @@ const includedBefore = (
     BigInt(inclusionPoint.blockNo),
   );
   if (a! !== b!) return a! < b!;
-  return [...later.resolvedInputs, ...later.resolvedReferenceInputs].some(
-    ({ outRef }) => outRef.startsWith(`${earlier.txHash}#`),
+  const { spends, reads } = outRefsOf(later);
+  return [...spends, ...reads].some((outRef) =>
+    outRef.startsWith(`${earlier.txHash}#`),
   );
 };
 

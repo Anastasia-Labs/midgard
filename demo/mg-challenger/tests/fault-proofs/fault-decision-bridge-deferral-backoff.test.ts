@@ -9,7 +9,6 @@ import {
 import { FraudProofL1UnavailableError } from "@al-ft/midgard-fault-proofs/workflow/l1-source";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { WATCHER_REPLAY_HOLD_MAXIMUM_AGE_MS } from "../../src/fault-proofs/fault-decision-bridge.classification-miss.js";
 import { watcherDaFetchAlertSubject } from "../../src/runtime/operations-observability.alert-book.js";
 import {
   closeDaFetchAlerts,
@@ -324,7 +323,7 @@ describe("fault decision bridge deferral on a held script re-execution", () => {
     expect(h.bridge.readiness()).toEqual([]);
   });
 
-  it("stops naming a hold that is no longer retried once it is too old", async () => {
+  it("names a hold for as long as the header is queued and unclassified, and no longer", async () => {
     const current = observation([headerFixture("01")], "Idle", [ATTESTED]);
     const [faulty] = current.finalizedHeaders;
     let now = 3n;
@@ -337,9 +336,12 @@ describe("fault decision bridge deferral on a held script re-execution", () => {
       },
     });
     await h.bridge.reconcileAndDispatch(current);
-    now += BigInt(WATCHER_REPLAY_HOLD_MAXIMUM_AGE_MS);
+    // No block for an hour, so no retry either: nothing has changed.
+    now += 3_600_000n;
     expect(h.bridge.readiness()).toHaveLength(1);
-    now += 1n;
+    const emptied = observation([]);
+    h.admitted.add(emptied);
+    await h.bridge.reconcileAndDispatch(emptied);
     expect(h.bridge.readiness()).toEqual([]);
   });
 });

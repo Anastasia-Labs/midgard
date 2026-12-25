@@ -31,6 +31,7 @@ import type {
   FraudProofRawL1Transaction,
   FraudProofRawL1Utxo,
 } from "../workflow/raw-l1-snapshot.js";
+import { outRefsOf } from "../workflow/raw-l1-snapshot.units-touched.js";
 import type { ValidationTraceDisputeArtifact } from "./artifact.js";
 import {
   recordedValidationTraceDefenders,
@@ -49,7 +50,9 @@ export type ValidationTraceHistoryTransaction = Readonly<{
   txHash: string;
   bodyCbor: string;
   witnessSetCbor: string;
-  /** The inputs it spends that the capture resolves, as their outputs. */
+  /** The inputs it spends, as out-refs. */
+  spentInputs: readonly string[];
+  /** Those of its spent inputs the capture resolves, as their outputs. */
   resolvedInputs: readonly FraudProofRawL1Utxo[];
   /** The reference inputs it reads, as out-refs. */
   referenceInputs: readonly string[];
@@ -130,20 +133,21 @@ const paidBy = (transaction: ValidationTraceHistoryTransaction): Paid => {
 const ledgerTransaction = (
   transaction: FraudProofRawL1Transaction,
   rank: bigint,
-): ValidationTraceHistoryTransaction =>
-  Object.freeze({
+): ValidationTraceHistoryTransaction => {
+  const { spends, reads } = outRefsOf(transaction);
+  return Object.freeze({
     txHash: transaction.txHash,
     bodyCbor: transaction.bodyCbor,
     witnessSetCbor: transaction.witnessSetCbor,
+    spentInputs: spends,
     resolvedInputs: transaction.resolvedInputs,
-    referenceInputs: transaction.resolvedReferenceInputs.map(
-      ({ outRef }) => outRef,
-    ),
+    referenceInputs: reads,
     resolvedReferenceInputs: transaction.resolvedReferenceInputs,
     rank,
     pending: false,
     confirmationDepth: transaction.confirmationDepth,
   });
+};
 
 /** Whether `raw` holds the unit `unit`. */
 const holds = (raw: FraudProofRawL1Utxo, unit: string): boolean =>
@@ -245,6 +249,7 @@ const resolvePending = (
       txHash: pending.txHash,
       bodyCbor: pending.bodyCbor,
       witnessSetCbor: pending.witnessSetCbor,
+      spentInputs: pending.spends,
       resolvedInputs: resolved(pending.spends),
       referenceInputs: pending.reads,
       resolvedReferenceInputs: resolved(pending.reads),

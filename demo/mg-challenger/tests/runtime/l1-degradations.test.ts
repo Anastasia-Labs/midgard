@@ -1,9 +1,8 @@
 /**
  * The follower's L1 degradations, and the own-thread sweep's beside them,
- * reach status and metrics without failing
- * readiness (permanently unresolvable tx inputs included), while the same
- * name as a follower readiness reason makes the watcher not ready; the
- * decision driver's reasons reach readiness the same way.
+ * reach status and metrics without failing readiness, while the same name as
+ * a follower readiness reason makes the watcher not ready; the decision
+ * driver's reasons reach readiness the same way.
  */
 import {
   FOLLOWER_NODE_BEHIND,
@@ -11,7 +10,8 @@ import {
 } from "@al-ft/midgard-l1-follower";
 import type { WatcherFollowerReadiness } from "@al-ft/midgard-replica/l1-follower";
 import {
-  L1_TX_INPUTS_UNRESOLVABLE,
+  L1_PROOF_HISTORY_PRUNED,
+  L1_USER_EVENT_REFUSED,
   type WatcherL1Degradation,
 } from "@al-ft/midgard-replica/l1-follower";
 import { describe, expect, it } from "vitest";
@@ -81,11 +81,11 @@ const watcher = (
 };
 
 describe("L1 degradations in operations observability", () => {
-  it("reports an unpinned unresolvable input in status and metrics and stays ready", async () => {
+  it("reports a degradation in status and metrics and stays ready", async () => {
     const w = watcher({
       readiness: [],
       degradations: [
-        { reason: L1_TX_INPUTS_UNRESOLVABLE, count: 3, detail: "no proof" },
+        { reason: L1_PROOF_HISTORY_PRUNED, count: 3, detail: "no proof" },
       ],
     });
     await w.l1.refresh();
@@ -93,11 +93,11 @@ describe("L1 degradations in operations observability", () => {
       readiness: "ready",
       readinessReasons: [],
       l1Degradations: [
-        { reason: L1_TX_INPUTS_UNRESOLVABLE, count: "3", detail: "no proof" },
+        { reason: L1_PROOF_HISTORY_PRUNED, count: "3", detail: "no proof" },
       ],
     });
     expect(w.api.metrics().l1Degradations).toEqual({
-      [L1_TX_INPUTS_UNRESOLVABLE]: "3",
+      [L1_PROOF_HISTORY_PRUNED]: "3",
     });
   });
 
@@ -111,7 +111,7 @@ describe("L1 degradations in operations observability", () => {
       {
         readiness: [],
         degradations: [
-          { reason: L1_TX_INPUTS_UNRESOLVABLE, count: 3, detail: "no proof" },
+          { reason: L1_PROOF_HISTORY_PRUNED, count: 3, detail: "no proof" },
         ],
       },
       [],
@@ -122,12 +122,12 @@ describe("L1 degradations in operations observability", () => {
       readiness: "ready",
       readinessReasons: [],
       l1Degradations: [
-        { reason: L1_TX_INPUTS_UNRESOLVABLE, count: "3", detail: "no proof" },
+        { reason: L1_PROOF_HISTORY_PRUNED, count: "3", detail: "no proof" },
         { ...unreclaimed, count: "1" },
       ],
     });
     expect(w.api.metrics().l1Degradations).toEqual({
-      [L1_TX_INPUTS_UNRESOLVABLE]: "3",
+      [L1_PROOF_HISTORY_PRUNED]: "3",
       [FAULT_PROOF_OWN_THREAD_UNRECLAIMED]: "1",
     });
   });
@@ -148,15 +148,15 @@ describe("L1 degradations in operations observability", () => {
     });
   });
 
-  it("fails readiness by name when the follower reports a pinned unresolvable input", async () => {
+  it("fails readiness by name when the follower names a refused order in readiness", async () => {
     const w = watcher({
-      readiness: [{ reason: L1_TX_INPUTS_UNRESOLVABLE, detail: "pinned" }],
+      readiness: [{ reason: L1_USER_EVENT_REFUSED, detail: "held" }],
       degradations: [],
     });
     await w.l1.refresh();
     expect(w.api.status()).toMatchObject({
       readiness: "not_ready",
-      readinessReasons: [L1_TX_INPUTS_UNRESOLVABLE],
+      readinessReasons: [L1_USER_EVENT_REFUSED],
       l1Degradations: [],
     });
     expect(w.api.metrics().l1Degradations).toEqual({});

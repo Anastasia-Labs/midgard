@@ -14,6 +14,7 @@ import {
 import { alertRuleSelectors } from "mg-sequencer/tests/helpers/alert-rule-selectors";
 import { describe, expect, it } from "vitest";
 
+import { WATCHER_CLASSIFICATION_L1_REFUSED } from "../../src/fault-proofs/fault-decision-bridge.classification-miss.js";
 import { WATCHER_FAULT_PROOF_L1_REFUSED } from "../../src/fault-proofs/fault-proof-execution-holds.js";
 import { WATCHER_PROVER_FUNDING_UNAVAILABLE } from "../../src/fault-proofs/fault-proof-funding-hold.js";
 import { WATCHER_FAULT_PROOF_QUARANTINED } from "../../src/fault-proofs/fault-proof-quarantine.js";
@@ -42,6 +43,8 @@ const PROOF_HOLD_REASONS = [
  * `<WATCHER_FAULT_PROOF_L1_REFUSED>:<refusal reason>`: a rule matches the
  * family with this pattern. */
 const PROOF_L1_REFUSED = `${WATCHER_FAULT_PROOF_L1_REFUSED}:.*`;
+/** The same for a block whose classification a refused L1 read holds. */
+const CHECKS_L1_REFUSED = `${WATCHER_CLASSIFICATION_L1_REFUSED}:.*`;
 const L1_REASONS = [L1_USER_EVENT_REFUSED];
 
 /** The label values the watcher names, per family and label. */
@@ -58,6 +61,7 @@ const NAMED: Readonly<
       ...WATCHER_OPERATIONS_READINESS_REASONS,
       ...PROOF_HOLD_REASONS,
       PROOF_L1_REFUSED,
+      CHECKS_L1_REFUSED,
       ...L1_REASONS,
     ],
   },

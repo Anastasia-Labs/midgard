@@ -8,7 +8,7 @@ import { lockOutput } from "./authenticated-state-queue-observation.queue-output
 import {
   decodeLockOutputs,
   fraudProofIdentity,
-  orderedResolved,
+  resolvedInOrder,
 } from "./authenticated-state-queue-observation.reconstruct-queue.js";
 
 export const correctionLockWitness = ({
@@ -22,7 +22,6 @@ export const correctionLockWitness = ({
   fraudProofPolicyId,
   fraudProofAddress,
   availabilityChallengePolicyId,
-  inOrder = orderedResolved,
 }: {
   raw: FraudProofRawL1Transaction;
   body: CML.TransactionBody;
@@ -34,13 +33,14 @@ export const correctionLockWitness = ({
   fraudProofPolicyId: string;
   fraudProofAddress: string;
   availabilityChallengePolicyId?: string | undefined;
-  /** How resolved inputs are ordered; the default refuses an unresolved one. */
-  inOrder?: typeof orderedResolved;
 }): SDK.StateQueueCorrectionLockWitness => {
   const spentRefs = outputReferences(body.inputs());
   const referenceRefs = outputReferences(body.reference_inputs());
-  const spentResolved = inOrder(spentRefs, raw.resolvedInputs);
-  const referenceResolved = inOrder(referenceRefs, raw.resolvedReferenceInputs);
+  const spentResolved = resolvedInOrder(spentRefs, raw.resolvedInputs);
+  const referenceResolved = resolvedInOrder(
+    referenceRefs,
+    raw.resolvedReferenceInputs,
+  );
   const locksIn = spentResolved.flatMap((input) => {
     const decoded = lockOutput({
       output: CML.TransactionOutput.from_cbor_hex(input.outputCbor),

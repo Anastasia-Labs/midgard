@@ -153,6 +153,15 @@ export const createBridge = (input: {
           "retained classification cannot replace or revive fault submission authority",
         );
     };
+    const queued = new Set(
+      candidate.finalizedHeaders.map(({ headerHash }) => headerHash),
+    );
+    misses.retain(
+      (headerHash) =>
+        queued.has(headerHash) &&
+        !skipped.has(headerHash) &&
+        pendingAvailability?.get(headerHash) !== "pending",
+    );
     const classifications: (HeaderDecision | null)[] = [];
     let more = false;
     let failed: { failure: unknown } | null = null;
@@ -227,6 +236,7 @@ export const createBridge = (input: {
               "state-queue authority changed during fault classification",
             );
           }
+          misses.attempted(headerHash);
           if (decision !== null) {
             if (!pass.reused(decision)) {
               verification.recordDecision(

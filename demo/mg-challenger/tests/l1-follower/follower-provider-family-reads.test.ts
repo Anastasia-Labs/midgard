@@ -30,8 +30,6 @@ import {
   type VerifiedFraudProofReleaseFinalityPolicy,
 } from "@al-ft/midgard-fault-proofs/workflow/release-finality-policy";
 import { L1FollowerProvider } from "@al-ft/midgard-l1-follower/provider";
-import { rawUtxo } from "@al-ft/midgard-replica/l1-follower";
-import { createTxInputsResolver } from "@al-ft/midgard-replica/l1-follower";
 import { RELEASE_FINALITY_DEPTH } from "@al-ft/midgard-replica/state-queue";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKUsers from "@al-ft/midgard-sdk/users";
@@ -52,7 +50,6 @@ import {
 } from "../../src/l1-follower/fault-proof-l1-source.js";
 import { WATCHER_EMULATOR_HISTORY_RECIPE } from "../support/deployment-authority-fixture.build-watcher-authority-contracts.js";
 import {
-  ELSEWHERE_ADDRESS_HEX,
   type FollowerUserEvents,
   followerUserEventsDeployment,
   forcedOrderTransaction,
@@ -158,61 +155,6 @@ const nodeDouble = () => {
   return { transport, queries };
 };
 
-/**
- * The node's ledger at a predecessor, for the follower's input resolution:
- * an output the activation's creating transactions made, else a plain one
- * (a synthetic nonce or wallet input no store holds).
- */
-const creatingOutputs = new Map<string, string>(
-  INITIALIZATION.creatingTransactions.flatMap(
-    ({ transactionCbor }: { transactionCbor: string }) => {
-      const transaction = CML.Transaction.from_cbor_hex(transactionCbor);
-      const hash = CML.hash_transaction(transaction.body()).to_hex();
-      const outputs = transaction.body().outputs();
-      return Array.from(
-        { length: outputs.len() },
-        (_, index) =>
-          [
-            `${hash}#${index.toString()}`,
-            outputs.get(index).to_canonical_cbor_hex(),
-          ] as const,
-      );
-    },
-  ),
-);
-const plainOutput = CML.TransactionOutput.new(
-  CML.Address.from_hex(ELSEWHERE_ADDRESS_HEX),
-  CML.Value.from_coin(2_000_000n),
-).to_canonical_cbor_hex();
-
-const resolveInputs = async (follower: FollowerUserEvents) => {
-  const resolver = createTxInputsResolver({
-    store: follower.store,
-    ledger: async (_point, outRefs) => ({
-      kind: "ok",
-      outputs: new Map(
-        outRefs.map((outRef) => {
-          const label = `${outRef.txHash.toString("hex")}#${outRef.index.toString()}`;
-          return [
-            label,
-            rawUtxo(
-              label,
-              CML.TransactionOutput.from_cbor_hex(
-                creatingOutputs.get(label) ?? plainOutput,
-              ),
-            ),
-          ] as const;
-        }),
-      ),
-    }),
-  });
-  try {
-    expect(await resolver.step()).toEqual([]);
-  } finally {
-    await resolver.close();
-  }
-};
-
 const opened: FollowerUserEvents[] = [];
 afterEach(async () => {
   await Promise.all(opened.splice(0).map((follower) => follower.close()));
@@ -283,7 +225,6 @@ const listedChain = async () => {
   ]);
   chain.empties(2);
   await follower.apply(chain.blocks.slice(1));
-  await resolveInputs(follower);
   const source = createWatcherFaultProofL1Source({
     store: follower.store,
     rawReads: follower.rawReads,

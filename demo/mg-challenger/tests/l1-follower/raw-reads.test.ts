@@ -11,10 +11,7 @@ import {
 } from "@al-ft/midgard-l1-follower/testing";
 import { watcherProjection } from "@al-ft/midgard-replica/l1-follower";
 import { createFollowerRawReads } from "@al-ft/midgard-replica/l1-follower";
-import {
-  rawPointOf,
-  requireResolvedInputs,
-} from "@al-ft/midgard-replica/l1-follower";
+import { rawPointOf } from "@al-ft/midgard-replica/l1-follower";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKStateQueue from "@al-ft/midgard-sdk/state-queue";
 import { describe, expect, it } from "vitest";
@@ -32,9 +29,7 @@ import {
   okValue,
   random,
   reasonOf,
-  SEED,
   SEED_LABEL,
-  seedExpected,
   T,
   X,
 } from "../support/l1-follower-raw-reads-fixture.js";
@@ -197,14 +192,14 @@ describe("follower raw reads on the simulator chain", () => {
     expect(okValue(await reads.transactionInclusion(random(7)))).toBeNull();
   });
 
-  it("rawTransaction: the stored body, inputs from stored bodies, named refusals", async () => {
+  it("rawTransaction: the stored body, inputs from stored bodies, the rest left out, named refusals", async () => {
     const fx = await fixture();
     const reads = fx.reads();
     const { A, B, F } = fx.specs;
     const { a, b, f, g, v } = fx.hashes;
     const tipHeight = fx.chain.tip.height;
     const raw = okValue(await reads.rawTransaction(b, fx.points.p2));
-    expect(raw.transaction).toEqual({
+    expect(raw).toEqual({
       txHash: b,
       bodyCbor: hex(encodeTxBody(B)),
       witnessSetCbor: hex(encodeWitnessSet(B)),
@@ -212,31 +207,22 @@ describe("follower raw reads on the simulator chain", () => {
       isValid: true,
       inclusionPoint: fx.points.p2,
       confirmationDepth: tipHeight - Number(fx.points.p2.blockNo) + 1,
-      resolvedInputs: raw.transaction.resolvedInputs,
+      resolvedInputs: raw.resolvedInputs,
       resolvedReferenceInputs: [expected(A, a, 2)],
     });
-    // A#1 is untracked but its creating body is stored: it resolves.
-    expect(byOutRef(raw.transaction.resolvedInputs)).toEqual(
+    // A#1 is untracked but its creating body is stored: it resolves. The
+    // seed, made before the origin, has no stored body.
+    expect(byOutRef(raw.resolvedInputs)).toEqual(
       byOutRef([expected(A, a, 0), expected(A, a, 1)]),
     );
-    expect(raw.unresolvedInputs).toEqual([
-      { outRef: SEED_LABEL, reason: "l1_input_before_origin" },
-    ]);
-    expect(raw.unresolvedReferenceInputs).toEqual([]);
-    expect(
-      reasonOf(
-        requireResolvedInputs(await reads.rawTransaction(b, fx.points.p2)),
-      ),
-    ).toBe("l1_input_before_origin");
     // The collateral return resolves from the failed tx's body at outputs.len().
     expect(
-      okValue(await reads.rawTransaction(g, fx.points.p3)).transaction
-        .resolvedInputs,
+      okValue(await reads.rawTransaction(g, fx.points.p3)).resolvedInputs,
     ).toEqual([expected(F, f, 1)]);
-    // U#0's creating tx is not stored and no ledger state was given.
+    // U#0's creating tx touched nothing followed and is not stored.
     expect(
-      okValue(await reads.rawTransaction(v, fx.points.p3)).unresolvedInputs,
-    ).toEqual([{ outRef: `${fx.hashes.u}#0`, reason: "l1_input_unresolved" }]);
+      okValue(await reads.rawTransaction(v, fx.points.p3)).resolvedInputs,
+    ).toEqual([]);
     expect(reasonOf(await reads.rawTransaction(f, fx.points.p2))).toBe(
       "phase2_invalid",
     );
@@ -246,48 +232,6 @@ describe("follower raw reads on the simulator chain", () => {
     expect(reasonOf(await reads.rawTransaction(random(9), fx.tipPoint()))).toBe(
       "not_stored",
     );
-  });
-
-  it("rawTransaction: inputs without a stored body resolve from the ledger at the predecessor", async () => {
-    const fx = await fixture();
-    const reads = fx.reads(true);
-    const { U: Utx } = fx.specs;
-    const { b, u, v } = fx.hashes;
-    const viaLedger = okValue(await reads.rawTransaction(v, fx.points.p3));
-    expect(viaLedger.transaction.resolvedInputs).toEqual([expected(Utx, u, 0)]);
-    expect(viaLedger.unresolvedInputs).toEqual([]);
-    // b1 is more than k below the tip: the seed B spends is not acquirable.
-    expect(
-      okValue(await reads.rawTransaction(b, fx.points.p2)).unresolvedInputs,
-    ).toEqual([{ outRef: SEED_LABEL, reason: "l1_input_before_origin" }]);
-    // Once b2 is more than k below the tip the node cannot acquire it.
-    for (let i = 0; i < K + 1; i += 1) await fx.forward([]);
-    expect(
-      okValue(await reads.rawTransaction(v, fx.points.p3)).unresolvedInputs,
-    ).toEqual([{ outRef: `${u}#0`, reason: "l1_input_unresolved" }]);
-  });
-
-  it("rawTransaction: a seed's exact bytes come from the ledger while its spend is within k", async () => {
-    const h = await harness();
-    const spend: SimTx = {
-      inputs: [SEED.outRef],
-      outputs: [{ address: T, lovelace: 4_000_000n }],
-      nonce: h.chain.nonce(),
-    };
-    const landed = await h.forward([spend]);
-    const txHash = landed.hashes[0]!;
-    const withLedger = okValue(
-      await h.reads(true).rawTransaction(txHash, landed.point),
-    );
-    expect(withLedger.transaction.resolvedInputs).toEqual([seedExpected()]);
-    expect(withLedger.unresolvedInputs).toEqual([]);
-    expect(
-      reasonOf(
-        requireResolvedInputs(
-          await h.reads().rawTransaction(txHash, landed.point),
-        ),
-      ),
-    ).toBe("l1_input_before_origin");
   });
 
   it("predecessorPoint: the parent block, down to the origin", async () => {
@@ -384,7 +328,7 @@ describe("follower raw reads: collateral returns and pruning across rollbacks", 
     ).toEqual([expected(F, f, 3)]);
     expect(
       okValue(await reads.rawTransaction(landedG.hashes[0]!, landedG.point))
-        .transaction.resolvedInputs,
+        .resolvedInputs,
     ).toEqual([expected(F, f, 3)]);
     expect(reasonOf(await reads.rawTransaction(f, landedF.point))).toBe(
       "phase2_invalid",
@@ -455,8 +399,7 @@ describe("follower raw reads: collateral returns and pruning across rollbacks", 
       byOutRef(okValue(await reads.addressUtxosAtPoint(bech32(C), tip))),
     ).toEqual(atC);
     expect(
-      okValue(await reads.rawTransaction(r2, landedR2.point)).transaction
-        .resolvedInputs,
+      okValue(await reads.rawTransaction(r2, landedR2.point)).resolvedInputs,
     ).toEqual([expected(A, a, 1)]);
     expect(
       okValue(await reads.unitHistoryAtPoint(unit, tip)).transactions,

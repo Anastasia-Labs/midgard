@@ -1,13 +1,14 @@
-import type {
-  DerivationContext,
-  DerivationHook,
-  DialectName,
-  PruneHook,
-  RetentionPins,
-  SchemaSet,
-  SqlTx,
-  TemporalTableSpec,
-  TrackedSet,
+import {
+  createdOutputCbor,
+  type DerivationContext,
+  type DerivationHook,
+  type DialectName,
+  type PruneHook,
+  type RetentionPins,
+  type SchemaSet,
+  type SqlTx,
+  type TemporalTableSpec,
+  type TrackedSet,
 } from "@al-ft/midgard-l1-follower";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import {
@@ -17,7 +18,7 @@ import {
 } from "@lucid-evolution/lucid";
 
 import { checkpointDerivation } from "./checkpoints.js";
-import { type DecodedRow, decodeOutput } from "./projection.decode-output.js";
+import { decodeOutput } from "./projection.decode-output.js";
 import {
   closeUnreferencedDepartures,
   departureKinds,
@@ -27,7 +28,6 @@ import { recordTrackedUnits } from "./projection.followed-units.js";
 import { recordProtocolInitFaults } from "./projection.protocol-init.js";
 import { WATCHER_TEMPORAL_TABLES, watcherSchema } from "./projection.schema.js";
 import { prunedKeyHooks } from "./pruned-keys.js";
-import { createdOutputOf } from "./reads.js";
 import {
   WATCHER_AVAILABILITY_TX_PINS_TABLE,
   WATCHER_DEPARTED_HEADERS_TABLE,
@@ -37,6 +37,7 @@ import {
   WATCHER_UNIT_CARRIERS_TABLE,
   WATCHER_UNIT_HISTORY_TABLE,
 } from "./tables.js";
+import { recordTxInputs, txInputsPruneHook } from "./tx-inputs.js";
 
 /**
  * The watcher's state-queue projection over the L1 follower's facts. One
@@ -271,7 +272,11 @@ const derivation = (
       const { tx, block } = context;
       let departed = false;
       for (const entry of context.qualified) {
-        await recordTrackedUnits(context, entry, unitPolicies);
+        const movedUnits = await recordTrackedUnits(
+          context,
+          entry,
+          unitPolicies,
+        );
         await recordProtocolInitFaults(
           context,
           entry,
@@ -280,64 +285,64 @@ const derivation = (
         );
         const { inherited, roots } = await closeSpent(tx, context, entry.spent);
         const created = new Set<string>();
+        // Only an output that holds a queue or hub-oracle token can be a
+        // queue output or the lock. Anyone can pay these addresses anything
+        // else, and none of that is decoded further.
         const candidates = entry.created.filter(
           ({ output }) =>
             output.paymentCredential !== null &&
-            credentials.has(output.paymentCredential.hash.toString("hex")),
+            credentials.has(output.paymentCredential.hash.toString("hex")) &&
+            (output.assets.has(deployment.stateQueueMint) ||
+              output.assets.has(deployment.hubOracleMint)),
         );
-        const body =
-          candidates.length === 0
-            ? null
-            : CML.TransactionBody.from_cbor_bytes(entry.tx.bodyCbor);
-        try {
-          for (const { outRef } of candidates) {
-            const output = createdOutputOf(
-              body!,
+        for (const { outRef } of candidates) {
+          const label = `${outRef.txHash.toString("hex")}#${outRef.index.toString()}`;
+          const decoded = decodeOutput(
+            createdOutputCbor(
+              entry.tx.bodyCbor,
               entry.tx.isValid,
               outRef.index,
-            );
-            const label = `${outRef.txHash.toString("hex")}#${outRef.index.toString()}`;
-            const decoded: DecodedRow | null =
-              output === undefined
-                ? { kind: "malformed", reason: "created output is missing" }
-                : decodeOutput(output, label, addresses, deployment);
-            if (decoded === null) continue;
-            const own: Anchor = {
-              txHash: entry.tx.hash,
-              slot: block.point.slot,
-              blockHash: block.point.hash,
-              height: block.height,
-            };
-            const anchor =
-              decoded.kind === "node" && decoded.headerHash !== null
-                ? (inherited.get(decoded.headerHash.toString("hex")) ?? own)
-                : own;
-            if (decoded.kind === "node" && decoded.headerHash !== null)
-              created.add(decoded.headerHash.toString("hex"));
-            const queue = decoded.kind === "root" || decoded.kind === "node";
-            await tx.query(
-              `INSERT INTO ${WATCHER_QUEUE_OUTPUTS_TABLE} (tx_hash, output_index, kind, header_hash, next_header_hash, header_cbor, state_queue_node_cbor, datum_cbor, malformed, anchor_tx_hash, anchor_slot, anchor_block_hash, anchor_height, from_slot, to_slot) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)`,
-              [
-                outRef.txHash,
-                outRef.index,
-                decoded.kind,
-                queue ? decoded.headerHash : null,
-                queue ? decoded.nextHeaderHash : null,
-                queue ? decoded.headerCbor : null,
-                queue ? decoded.stateQueueNodeCbor : null,
-                decoded.kind === "malformed" ? null : decoded.datumCbor,
-                decoded.kind === "malformed" ? decoded.reason : null,
-                anchor.txHash,
-                anchor.slot,
-                anchor.blockHash,
-                anchor.height,
-                block.point.slot,
-              ],
-            );
-          }
-        } finally {
-          body?.free();
+            )!,
+            label,
+            addresses,
+            deployment,
+          );
+          if (decoded === null) continue;
+          const own: Anchor = {
+            txHash: entry.tx.hash,
+            slot: block.point.slot,
+            blockHash: block.point.hash,
+            height: block.height,
+          };
+          const anchor =
+            decoded.kind === "node" && decoded.headerHash !== null
+              ? (inherited.get(decoded.headerHash.toString("hex")) ?? own)
+              : own;
+          if (decoded.kind === "node" && decoded.headerHash !== null)
+            created.add(decoded.headerHash.toString("hex"));
+          const queue = decoded.kind === "root" || decoded.kind === "node";
+          await tx.query(
+            `INSERT INTO ${WATCHER_QUEUE_OUTPUTS_TABLE} (tx_hash, output_index, kind, header_hash, next_header_hash, header_cbor, state_queue_node_cbor, datum_cbor, malformed, anchor_tx_hash, anchor_slot, anchor_block_hash, anchor_height, from_slot, to_slot) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)`,
+            [
+              outRef.txHash,
+              outRef.index,
+              decoded.kind,
+              queue ? decoded.headerHash : null,
+              queue ? decoded.nextHeaderHash : null,
+              queue ? decoded.headerCbor : null,
+              queue ? decoded.stateQueueNodeCbor : null,
+              decoded.kind === "malformed" ? null : decoded.datumCbor,
+              decoded.kind === "malformed" ? decoded.reason : null,
+              anchor.txHash,
+              anchor.slot,
+              anchor.blockHash,
+              anchor.height,
+              block.point.slot,
+            ],
+          );
         }
+        if (movedUnits || inherited.size > 0 || created.size > 0)
+          await recordTxInputs(context, entry);
         if (
           await recordUnitHistory(
             context,
@@ -419,6 +424,6 @@ export const watcherProjection = (
         { table: WATCHER_AVAILABILITY_TX_PINS_TABLE, column: "tx_hash" },
       ],
     },
-    pruneHooks: prunedKeyHooks(WATCHER_TEMPORAL_TABLES),
+    pruneHooks: [...prunedKeyHooks(WATCHER_TEMPORAL_TABLES), txInputsPruneHook],
   };
 };
