@@ -85,8 +85,13 @@ describe("the decision driver after a partial recovery preparation", () => {
     const c = collaborators();
     const order: string[] = [];
     const dispatch = c.bridge.reconcileAndDispatch;
+    const prepare = c.bridge.prepareForRecovery;
     c.availability.reconcile = async () => {
       order.push("release");
+    };
+    c.bridge.prepareForRecovery = async (observation) => {
+      order.push("prepare");
+      return { ...(await prepare(observation)), more: true };
     };
     c.bridge.reconcileAndDispatch = async (observation) => {
       order.push("dispatch");
@@ -102,6 +107,8 @@ describe("the decision driver after a partial recovery preparation", () => {
     driver.wake();
     await driver.idle();
     expect(order).toEqual([
+      "release",
+      "prepare",
       "release",
       "dispatch",
       "release",

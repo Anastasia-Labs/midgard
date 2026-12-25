@@ -151,6 +151,78 @@ describe("fault decision bridge durable evidence", () => {
     expect(h.supersessions).toEqual([]);
   });
 
+  it("reaches a fault behind a header it must classify on every pass, however long that takes", async () => {
+    const current = observation(["01", "02", "03"].map(headerFixture));
+    const [stale, , last] = current.finalizedHeaders;
+    let clock = 0;
+    const h = harness({
+      current,
+      monotonicNowMs: () => clock,
+      // An older observation's fault, so no fresh decision supersedes it.
+      records: [
+        record(
+          {
+            ...decision(stale!.headerHash, "doubleSpend"),
+            authenticatedObservationDigest: "32".repeat(32),
+          },
+          0,
+        ),
+      ],
+      replayEventWindows: {
+        verified: () => () => "policies",
+        capture: async () => () => "policies",
+      },
+      categoryByHeader: Object.fromEntries(
+        current.finalizedHeaders.map(({ headerHash }) => [
+          headerHash,
+          "doubleSpend",
+        ]),
+      ),
+      classifyOverride: (fresh) => {
+        clock += 11_000;
+        return fresh.headerHash === last!.headerHash
+          ? fresh
+          : { ...fresh, decision: "healthy" };
+      },
+    });
+    let passes = 0;
+    while (passes++ < 3 && h.enqueued.length === 0)
+      await h.bridge.reconcileAndDispatch(current);
+    expect(h.enqueued.map(({ headerHash }) => headerHash)).toEqual([
+      last!.headerHash,
+    ]);
+  });
+
+  it("ends a pass that made progress at a header whose payload is unconfirmed, and passes it on the next", async () => {
+    const current = observation(["01", "02", "03"].map(headerFixture));
+    const [first, unconfirmed, last] = current.finalizedHeaders;
+    const h = harness({
+      current,
+      pendingAvailabilityHeaders: async () =>
+        new Map([[unconfirmed!.headerHash, "pending" as const]]),
+      replayEventWindows: {
+        verified: () => () => "policies",
+        capture: async () => () => "policies",
+      },
+      categoryByHeader: Object.fromEntries(
+        current.finalizedHeaders.map(({ headerHash }) => [
+          headerHash,
+          "doubleSpend",
+        ]),
+      ),
+      classifyOverride: (fresh) => ({ ...fresh, decision: "healthy" }),
+    });
+    const classified = () =>
+      h.application.classifyHeader.mock.calls.map(
+        ([request]) => request.header.headerHash,
+      );
+    // Skipping ahead here would replay the gap's whole ledger in one pass.
+    expect((await h.bridge.prepareForRecovery(current)).more).toBe(true);
+    expect(classified()).toEqual([first!.headerHash]);
+    expect((await h.bridge.prepareForRecovery(current)).more).toBeUndefined();
+    expect(classified()).toEqual([first!.headerHash, last!.headerHash]);
+  });
+
   it("supersedes a journaled fault the fresh replay finds healthy and dispatches the other headers", async () => {
     const current = observation([headerFixture("01"), headerFixture("02")]);
     const [first, second] = current.finalizedHeaders;

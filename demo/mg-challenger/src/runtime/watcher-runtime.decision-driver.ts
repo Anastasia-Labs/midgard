@@ -40,7 +40,8 @@ import {
  * A follower rewind (any depth below k) revokes the bridge's and the
  * availability runtime's authority synchronously, inside the store's
  * generation notification, so no action decided on the removed blocks
- * proceeds; the next pass recomputes everything from the facts. Nothing is
+ * proceeds; the next pass decides from the facts again, keeping only the
+ * healthy findings whose facts did not change. Nothing is
  * quarantined and nothing needs a restart. A rewind the follower refuses
  * (beyond k) stops the follower with an intervention, which the follower's
  * readiness reports; this driver keeps serving the last facts.
@@ -289,7 +290,11 @@ export const createWatcherDecisionDriver = (
     if (recoveryPending) {
       recoveryPending = false;
       try {
-        await input.bridge.prepareForRecovery(tip.observation);
+        // Later headers wait for a fresh view, as after a reconciliation.
+        if ((await input.bridge.prepareForRecovery(tip.observation)).more) {
+          owed = true;
+          return;
+        }
       } catch (error) {
         // A later header's classification failure leaves the decided prefix
         // of this tip prepared: recovery is done, and the reconciliation

@@ -6,7 +6,7 @@ import {
   requireTransitionTraceEventAuthority,
   type TransitionTraceEventAuthority,
 } from "../transition-trace/l1-events.js";
-import { emptyReplayEventWindow } from "../transition-trace/replay-authority.js";
+import { replayEventWindow } from "../transition-trace/replay-event-window.js";
 import { requireCompleteCanonicalReplayBundle } from "./complete-replay.detect-double-withdraws.js";
 import type {
   CompleteCanonicalReplay,
@@ -151,12 +151,12 @@ export const headerDecisionCanonicalEvidence = async (
   return evidence;
 };
 
-/** Inspect only event-free healthy findings. This grants no replay or actuation
+/** Inspect only healthy findings. This grants no replay or actuation
  * authority and keeps no reference to the source payload or ledger. */
 export const healthyHeaderEventWindow = (decision: HeaderDecision) => {
   const events = headerDecisionReplayContext(decision)?.transitionTraceEvents;
   if (decision.decision !== "healthy" || events === undefined) return undefined;
-  return emptyReplayEventWindow(events);
+  return replayEventWindow(events);
 };
 
 export const captureHeaderEventWindows = async (
@@ -168,5 +168,5 @@ export const captureHeaderEventWindows = async (
   if (source === undefined)
     throw new Error("Transition event authority was lost");
   const events = await requireTransitionTraceEventAuthority(source)(headerHash);
-  return emptyReplayEventWindow(events);
+  return replayEventWindow(events);
 };

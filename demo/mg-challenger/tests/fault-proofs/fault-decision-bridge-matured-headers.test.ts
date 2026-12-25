@@ -73,7 +73,7 @@ describe("fault decision bridge over a matured header", () => {
     ]);
   });
 
-  it("records nothing and warns nothing when a header it verified matures", async () => {
+  it("records nothing and warns nothing when a header it verified matures and merges, whatever rollbacks come between", async () => {
     const { maturityMs } = MIDGARD_RETENTION_WINDOW;
     const current = observation(
       [headerFixture("01"), headerFixture("02")],
@@ -84,6 +84,8 @@ describe("fault decision bridge over a matured header", () => {
     const [header, later] = current.finalizedHeaders;
     const observability = operations();
     const warnings: string[] = [];
+    let mergedOnL1 = false;
+    const window = () => "policies";
     // One millisecond before the header matures, then at its maturity.
     let tipMs = 1_000_000 + maturityMs - 1;
     const h = harness({
@@ -94,18 +96,40 @@ describe("fault decision bridge over a matured header", () => {
       },
       operationsSink: observability.sink,
       warn: ({ event }) => warnings.push(event),
-      mergedHeaders: async () => new Map(),
+      mergedHeaders: async () =>
+        new Map(
+          mergedOnL1 ? [[header!.headerHash, proof(header!.headerHash)]] : [],
+        ),
       l1TipTimeMs: async () => tipMs,
+      replayEventWindows: {
+        verified: () => window,
+        capture: async () => window,
+      },
       classifyOverride: (fresh) => ({ ...fresh, decision: "healthy" }),
     });
     await h.bridge.reconcileAndDispatch(current);
+    h.bridge.invalidateForRollback();
+    await h.bridge.reconcileAndDispatch(current);
     tipMs += 1;
+    await h.bridge.reconcileAndDispatch(current);
+    // The tip block merges the header, then a rollback takes the merge back.
+    const merged = observation(
+      [headerFixture("02")],
+      "Idle",
+      [ATTESTED],
+      [1_000_001n],
+    );
+    h.admitted.add(merged);
+    await h.bridge.reconcileAndDispatch(merged);
+    h.bridge.invalidateForRollback();
+    await h.bridge.reconcileAndDispatch(current);
+    mergedOnL1 = true;
     await h.bridge.reconcileAndDispatch(current);
     expect(
       h.application.classifyHeader.mock.calls.map(
         ([request]) => request.header.headerHash,
       ),
-    ).toEqual([header!.headerHash, later!.headerHash, later!.headerHash]);
+    ).toEqual([header!.headerHash, later!.headerHash]);
     expect(
       records(observability)
         .filter(({ headerHash }) => headerHash === header!.headerHash)
@@ -113,6 +137,62 @@ describe("fault decision bridge over a matured header", () => {
     ).toEqual(["verified"]);
     expect(warnings).toEqual([]);
   });
+
+  it.each(["events", "L1 block"] as const)(
+    "records a header unverified when it matures after a rollback changed its %s and no replay followed",
+    async (change) => {
+      const { maturityMs } = MIDGARD_RETENTION_WINDOW;
+      const current = observation(
+        [headerFixture("01")],
+        "Idle",
+        [ATTESTED],
+        [1_000_000n],
+      );
+      const [header] = current.finalizedHeaders;
+      const observability = operations();
+      let tipMs = 1_000_000 + maturityMs - 1;
+      let due = "before";
+      let replays = 0;
+      const h = harness({
+        current,
+        categoryByHeader: { [header!.headerHash]: "doubleSpend" },
+        operationsSink: observability.sink,
+        mergedHeaders: async () => new Map(),
+        l1TipTimeMs: async () => tipMs,
+        replayEventWindows: {
+          verified: () => () => due,
+          capture: async () => () => due,
+        },
+        classifyOverride: (fresh) => {
+          replays += 1;
+          if (replays > 1) throw new Error("the replay is interrupted");
+          return { ...fresh, decision: "healthy" };
+        },
+      });
+      await h.bridge.reconcileAndDispatch(current);
+      h.bridge.invalidateForRollback();
+      if (change === "events") due = "after";
+      const after =
+        change === "events"
+          ? current
+          : {
+              ...current,
+              finalizedHeaders: [
+                { ...header!, observedChainPointId: "ca".repeat(32) },
+              ],
+            };
+      h.admitted.add(after);
+      if (change === "events")
+        await expect(h.bridge.reconcileAndDispatch(after)).rejects.toThrow(
+          "interrupted",
+        );
+      tipMs += 1;
+      await h.bridge.reconcileAndDispatch(after);
+      expect(records(observability).map(({ outcome }) => outcome)).toContain(
+        "unverified_past_horizon",
+      );
+    },
+  );
 
   it("revokes a detected fault's submission authority once its header matures, holds nothing for it and reports its merge unverified", async () => {
     const { maturityMs } = MIDGARD_RETENTION_WINDOW;

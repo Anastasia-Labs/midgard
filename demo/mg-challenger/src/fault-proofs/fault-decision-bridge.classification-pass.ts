@@ -19,39 +19,61 @@ import {
   WATCHER_INSTALLED_WORKFLOW_CATEGORIES,
   type WatcherFaultProofHeaderClassificationInput,
 } from "./fault-proof-application.production-dependencies.js";
-import type { WatcherFaultProofDeadline } from "./fault-proof-supervisor.validate-job.js";
 
 type Verified = Readonly<{
-  header: WatcherStateQueueHeaderObservation;
-  predecessor: WatcherStateQueueHeaderObservation | undefined;
-  deadline: WatcherFaultProofDeadline;
-  expired: boolean;
-  policies: string;
+  inclusion: string;
+  events: string;
   decision: HeaderHealthyDecision;
 }>;
 
-// Appending a child spends the terminal list output. The follower inherits
-// the original mint point and transaction across the link edit. Never
-// transfer a finding to a new inclusion, even under the same header hash.
-const sameMint = (
-  prior: Verified["predecessor"],
-  current: Verified["predecessor"],
-) =>
-  prior === current ||
-  (prior !== undefined &&
-    current !== undefined &&
-    prior.headerHash === current.headerHash &&
-    prior.observedTransactionHash === current.observedTransactionHash &&
-    (prior.queueOutRef === current.queueOutRef ||
-      (prior.nextHeaderHash === null && current.nextHeaderHash !== null)) &&
-    prior.daCommitment === current.daCommitment &&
-    prior.observedChainPointId === current.observedChainPointId &&
-    prior.stateQueueNodeCborHex === current.stateQueueNodeCborHex &&
-    BigInt(prior.finalityDepth) <= BigInt(current.finalityDepth));
+/** The header's L1 inclusion: the minting transaction, its chain point and the
+ * node's current data, which carries the header, block time, DA commitment,
+ * challenge status and proof state. The header commits its predecessor's
+ * ledger root. Depth and the list output's location are left out: a rollback
+ * above the mint or a child's append moves them, not the verdict. */
+const inclusionOf = (header: WatcherStateQueueHeaderObservation): string =>
+  [
+    header.observedTransactionHash,
+    header.observedChainPointId,
+    header.stateQueueNodeCborHex,
+  ].join(":");
 
-/** A pass carries only detached negative findings for unchanged, event-free
- * headers. Its caller retires them with the observation on rollback. An entry
- * is copied forward only if visited again, so departures and misses drop it. */
+/** How long one pass extends the verified prefix before the L1 view, the DA
+ * probes and earlier faults get their turn. */
+const PASS_BUDGET_MS = 10_000;
+
+/** Headers that left the queue and keep their finding: a rollback of the merge
+ * returns the header, matured, and no pass would classify it again. */
+const DEPARTED_FINDINGS = 64;
+
+/** The detached healthy findings of the queue's headers. They outlive passes
+ * and rollbacks, since each is reused only for its exact inclusion and events.
+ * Process memory only, so a new release rechecks every queued header once. */
+export const verifiedHeaders = () => {
+  const entries = new Map<string, Verified>();
+  return Object.freeze({
+    entries,
+    /** The healthy finding of exactly this header inclusion, if any. */
+    find: (
+      header: WatcherStateQueueHeaderObservation,
+    ): HeaderHealthyDecision | undefined => {
+      const entry = entries.get(header.headerHash);
+      return entry?.inclusion === inclusionOf(header)
+        ? entry.decision
+        : undefined;
+    },
+    /** Keeps the queue's findings and the newest departed ones. */
+    retain: (candidate: WatcherAuthenticatedStateQueueObservation): void => {
+      const queued = new Set(
+        candidate.finalizedHeaders.map(({ headerHash }) => headerHash),
+      );
+      const departed = [...entries.keys()].filter((hash) => !queued.has(hash));
+      for (const headerHash of departed.slice(0, -DEPARTED_FINDINGS))
+        entries.delete(headerHash);
+    },
+  });
+};
+
 export const classificationPass = (
   {
     application,
@@ -60,17 +82,20 @@ export const classificationPass = (
     readonly application: BridgeApplication;
     readonly dependencies: Pick<
       BridgeDependencies,
-      "readRecords" | "resolvePredecessorHeader"
+      "monotonicNowMs" | "readRecords" | "resolvePredecessorHeader"
     >;
   },
   candidate: WatcherAuthenticatedStateQueueObservation,
   target: WatcherFaultDecisionTarget | null,
-  previous?: ReadonlyMap<string, Verified>,
+  verified: Map<string, Verified>,
 ) => {
-  const verified = new Map<string, Verified>();
-  // Only reusable results advance the prefix. Counting attempts could
-  // strand later headers behind the same event-bearing first page forever.
-  const previousSize = previous?.size ?? 0;
+  const monotonicNowMs =
+    dependencies.monotonicNowMs ?? (() => performance.now());
+  const startedMs = monotonicNowMs();
+  // Only a finding no earlier pass had lets a pass yield. Counting repeats
+  // would strand every header behind one that each pass must classify again.
+  let extended = false;
+  const reused = new WeakSet<HeaderDecision>();
   const lock = candidate.finalizedCorrectionLock;
   const required =
     target?.headerHash ?? (lock && exactLockedFraudProof(lock)?.headerHash);
@@ -93,34 +118,20 @@ export const classificationPass = (
 
   const classify = async (
     input: WatcherFaultProofHeaderClassificationInput,
-    deadline: WatcherFaultProofDeadline,
     expired: boolean,
   ): Promise<HeaderDecision | null> => {
-    const { header, observation, authenticatedObservationDigest, predecessor } =
-      input;
+    const { header, observation, authenticatedObservationDigest } = input;
     const { headerHash } = header;
-    const eligible =
-      events !== undefined && header.availabilityChallenge === null;
-    const prior = eligible ? previous?.get(headerHash) : undefined;
-    if (
-      prior !== undefined &&
-      prior.expired === expired &&
-      sameMint(prior.header, header) &&
-      sameMint(prior.predecessor, predecessor) &&
-      (prior.decision.authenticatedObservationDigest ===
-        authenticatedObservationDigest ||
-        prior.header.finalityDepth !== header.finalityDepth) &&
-      prior.deadline.headerBlockTimeMs === deadline.headerBlockTimeMs &&
-      prior.deadline.maturityAtMs === deadline.maturityAtMs &&
-      prior.deadline.latestSafeStartAtMs === deadline.latestSafeStartAtMs
-    ) {
+    const inclusion = inclusionOf(header);
+    const prior = verified.get(headerHash);
+    if (prior?.inclusion === inclusion) {
       const { windows, durable } = await (snapshot ??= refresh(headerHash));
       if (
         !durable.has(headerHash) &&
-        windows(observation.header) === prior.policies
+        windows(observation.header) === prior.events
       ) {
         // The authenticated observation includes depth. Only the detached
-        // healthy summary follows a deeper observation. It cannot authorize
+        // healthy summary follows a new depth. It cannot authorize
         // a proof, acknowledge availability or enter the decision journal.
         let decision = prior.decision;
         if (
@@ -134,15 +145,12 @@ export const classificationPass = (
             decisionDigest: canonicalDigest(current),
           });
         }
-        verified.set(
-          headerHash,
-          prior.header === header && prior.predecessor === predecessor
-            ? prior
-            : { ...prior, header, predecessor, decision },
-        );
+        verified.set(headerHash, { ...prior, decision });
+        reused.add(decision);
         return decision;
       }
     }
+    verified.delete(headerHash);
 
     const decision = await application
       .classifyHeader(input)
@@ -173,30 +181,27 @@ export const classificationPass = (
     // The SDK's live decision keys the whole DA payload and predecessor
     // ledger. Only a fault can start a proof and needs that authority.
     const summary = Object.freeze({ ...decision });
-    if (eligible && summary.decision === "healthy") {
-      const policies = events.verified(decision)?.(observation.header);
-      if (policies !== undefined)
-        verified.set(headerHash, {
-          header,
-          predecessor,
-          deadline,
-          policies,
-          expired,
-          decision: summary,
-        });
+    if (summary.decision === "healthy") {
+      const due = events?.verified(decision)?.(observation.header);
+      if (due !== undefined) {
+        extended ||= prior?.inclusion !== inclusion || prior.events !== due;
+        verified.set(headerHash, { inclusion, events: due, decision: summary });
+      }
     }
     return summary;
   };
   return {
     classify,
-    verified,
     targetIndex: target === null ? -1 : through,
     // Refresh L1 after extending the verified prefix, always reaching the
-    // current target or lock before yielding.
-    shouldYield: (next: number) =>
-      verified.size > previousSize && next > through,
-    reused: (decision: HeaderDecision) =>
-      previous?.get(decision.headerHash)?.decision === decision,
+    // current target or lock before yielding. A pending payload is usually
+    // confirmed by the next pass. Going past it replays its whole gap's ledger
+    // at once, so only a pass that found nothing new before it does that.
+    shouldYield: (next: number, pending: boolean) =>
+      extended &&
+      next > through &&
+      (pending || monotonicNowMs() - startedMs >= PASS_BUDGET_MS),
+    reused: (decision: HeaderDecision) => reused.has(decision),
     // The same authenticated view already supplies the interior links. Only
     // a departed parent or one lacking its attestation needs a history read.
     predecessor: async (index: number, hash: string) => {
