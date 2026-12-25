@@ -20,6 +20,7 @@ import {
   computeTransitionTraceL1EventEvidenceDigest,
   readTransitionTraceEventCoverage,
 } from "../src/transition-trace/replay-authority.js";
+import { replayEventWindow } from "../src/transition-trace/replay-event-window.js";
 import { TRANSITION_TRACE_COMPLETE_CANONICAL_REPLAY } from "../src/workflow/complete-replay.create-complete-canonical-replay-union.js";
 import { FraudProofL1CheckpointChangedError } from "../src/workflow/l1-source.js";
 import { computeFraudProofRawL1PointId } from "../src/workflow/raw-l1-snapshot.admit-fraud-proof-raw-l1-transaction.js";
@@ -1085,6 +1086,25 @@ describe("authenticated history Order capture", () => {
       );
       expect(event.retainedDataUtxo !== undefined).toBe(external);
       expect(Object.isFrozen(event.history)).toBe(true);
+    },
+  );
+  it.each(["deposit", "withdrawal"] as const)(
+    "binds an event window to its $0's content, not only its key and time",
+    async (kind) => {
+      const windowOf = async (external: boolean) => {
+        const { snapshot } = await historyDepositSnapshot(external, kind);
+        return replayEventWindow(await capture(snapshot))({
+          ...retained.block.header,
+          startTime: 1_749_999_998_999n,
+          endTime: 1_749_999_999_000n,
+          depositCount: kind === "deposit" ? 1n : 0n,
+          withdrawalCount: kind === "withdrawal" ? 1n : 0n,
+        });
+      };
+      const inline = await windowOf(false);
+      expect(inline).toBeDefined();
+      expect(await windowOf(false)).toBe(inline);
+      expect(await windowOf(true)).not.toBe(inline);
     },
   );
   it("rejects a hash promise without the existing retained output", async () => {

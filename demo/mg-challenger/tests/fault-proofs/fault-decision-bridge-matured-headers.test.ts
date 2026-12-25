@@ -73,7 +73,7 @@ describe("fault decision bridge over a matured header", () => {
     ]);
   });
 
-  it("records nothing and warns nothing when a header it verified matures", async () => {
+  it("records nothing and warns nothing when a header it verified matures and merges, whatever rollbacks come between", async () => {
     const { maturityMs } = MIDGARD_RETENTION_WINDOW;
     const current = observation(
       [headerFixture("01"), headerFixture("02")],
@@ -84,7 +84,9 @@ describe("fault decision bridge over a matured header", () => {
     const [header, later] = current.finalizedHeaders;
     const observability = operations();
     const warnings: string[] = [];
+    let mergedOnL1 = false;
     // One millisecond before the header matures, then at its maturity.
+    const window = () => "policies";
     let tipMs = 1_000_000 + maturityMs - 1;
     const h = harness({
       current,
@@ -94,18 +96,32 @@ describe("fault decision bridge over a matured header", () => {
       },
       operationsSink: observability.sink,
       warn: ({ event }) => warnings.push(event),
-      mergedHeaders: async () => new Map(),
+      mergedHeaders: async () =>
+        new Map(
+          mergedOnL1 ? [[header!.headerHash, proof(header!.headerHash)]] : [],
+        ),
       l1TipTimeMs: async () => tipMs,
+      replayEventWindows: {
+        verified: () => window,
+        capture: async () => window,
+      },
       classifyOverride: (fresh) => ({ ...fresh, decision: "healthy" }),
     });
     await h.bridge.reconcileAndDispatch(current);
+    h.bridge.invalidateForRollback();
+    await h.bridge.reconcileAndDispatch(current);
     tipMs += 1;
+    await h.bridge.reconcileAndDispatch(current);
+    h.bridge.invalidateForRollback();
+    await h.bridge.reconcileAndDispatch(current);
+    mergedOnL1 = true;
+    h.bridge.invalidateForRollback();
     await h.bridge.reconcileAndDispatch(current);
     expect(
       h.application.classifyHeader.mock.calls.map(
         ([request]) => request.header.headerHash,
       ),
-    ).toEqual([header!.headerHash, later!.headerHash, later!.headerHash]);
+    ).toEqual([header!.headerHash, later!.headerHash]);
     expect(
       records(observability)
         .filter(({ headerHash }) => headerHash === header!.headerHash)

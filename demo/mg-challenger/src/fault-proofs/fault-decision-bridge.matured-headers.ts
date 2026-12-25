@@ -31,10 +31,11 @@ const maturedAtMs = (header: WatcherStateQueueHeaderObservation): number =>
  *
  * Released headers are recorded by `unverifiedMergedRecorder`. A matured
  * header this watcher never decided on, in this process since the last
- * rollback or in a durable fault decision, and did not already skip past its
- * horizon, is recorded `unverified_past_horizon` like a header skipped past
- * its horizon, and warned `unverified_matured` once. Its later merge is then
- * recorded `unverified_merged`, as a past-horizon header's is.
+ * rollback, in a healthy finding of the same inclusion or in a durable fault
+ * decision, and did not already skip past its horizon, is recorded
+ * `unverified_past_horizon` like a header skipped past its horizon, and warned
+ * `unverified_matured` once. Its later merge is then recorded
+ * `unverified_merged`, as a past-horizon header's is.
  */
 export const skippedHeadersRecorder = (
   dependencies: Parameters<typeof unverifiedMergedRecorder>[0] &
@@ -43,10 +44,17 @@ export const skippedHeadersRecorder = (
     ReturnType<typeof classificationMissRecorder>,
     "skippedPastHorizon"
   >,
+  verified: (
+    header: WatcherStateQueueHeaderObservation,
+  ) => HeaderDecision | undefined,
 ) => {
   const merged = unverifiedMergedRecorder(dependencies);
   const decided = new Set<string>();
   const recorded = new Set<string>();
+  const decide = (headerHash: string, decision: HeaderDecision): void => {
+    decided.add(headerHash);
+    merged.decided(headerHash, decision);
+  };
   return Object.freeze({
     /** Records the released and the newly matured unverified headers of
      * `observation`, in queue order, and resolves to every header it skips. */
@@ -55,6 +63,15 @@ export const skippedHeadersRecorder = (
       released: ReadonlyMap<string, WatcherReleasedHeaderProof>,
     ): Promise<ReadonlySet<string>> => {
       const tipMs = await dependencies.l1TipTimeMs?.();
+      // No pass classifies a matured header again, so after a rollback its
+      // surviving finding is taken from here.
+      if (tipMs !== undefined)
+        for (const header of observation.finalizedHeaders) {
+          if (decided.has(header.headerHash) || maturedAtMs(header) > tipMs)
+            continue;
+          const finding = verified(header);
+          if (finding !== undefined) decide(header.headerHash, finding);
+        }
       await merged.recordAll(observation, released);
       const queued = new Set(
         observation.finalizedHeaders.map(({ headerHash }) => headerHash),
@@ -101,10 +118,7 @@ export const skippedHeadersRecorder = (
       return skipped;
     },
     /** The header's latest classification decision in this process. */
-    decided: (headerHash: string, decision: HeaderDecision): void => {
-      decided.add(headerHash);
-      merged.decided(headerHash, decision);
-    },
+    decided: decide,
     /** A rollback may return a header to the queue: it is recorded afresh. */
     reset: (): void => {
       decided.clear();

@@ -10,7 +10,13 @@ import {
   OBSERVATION_DIGEST,
 } from "./fault-decision-bridge.observation.js";
 
-describe("event-free healthy header replay", () => {
+// Every read of the clock is a whole pass budget after the last.
+const slowClock = () => {
+  let ms = 0;
+  return () => (ms += 10_000);
+};
+
+describe("healthy header replay", () => {
   it("checks the entire queue against one fresh event capture and lets a newly due event displace a later fault", async () => {
     const current = observation([
       headerFixture("01"),
@@ -25,6 +31,7 @@ describe("event-free healthy header replay", () => {
     );
     const h = harness({
       current,
+      monotonicNowMs: slowClock(),
       replayEventWindows: { verified: () => () => "policies", capture },
       categoryByHeader: {
         [first!.headerHash]: "transitionTrace",
@@ -62,6 +69,7 @@ describe("event-free healthy header replay", () => {
     const fault = headers[0]!.headerHash;
     const h = harness({
       current,
+      monotonicNowMs: slowClock(),
       replayEventWindows: {
         verified: () => () => "policies",
         capture: async () => () => "policies",
@@ -107,6 +115,7 @@ describe("event-free healthy header replay", () => {
     };
     const h = harness({
       current,
+      monotonicNowMs: slowClock(),
       replayEventWindows: {
         verified: () => () => "policies",
         capture: async () => () => "policies",
@@ -198,8 +207,8 @@ describe("event-free healthy header replay", () => {
     expect(settled.decisionDigests[0]).not.toBe(linked.decisionDigests[0]);
     expect(h.application.classifyHeader).toHaveBeenCalledTimes(2);
 
-    // A different mint at the same point invalidates this finding and
-    // the child that used this mint as its predecessor.
+    // A different mint at the same point invalidates this finding, not its
+    // child's: the child commits the parent's ledger root itself.
     const replaced = {
       ...released,
       finalizedHeaders: released.finalizedHeaders.map((header, index) =>
@@ -211,11 +220,11 @@ describe("event-free healthy header replay", () => {
     h.admitted.add(replaced);
     const cold = await h.bridge.prepareForRecovery(replaced);
     expect(cold.decisionDigests).toEqual(settled.decisionDigests);
-    expect(h.application.classifyHeader).toHaveBeenCalledTimes(4);
+    expect(h.application.classifyHeader).toHaveBeenCalledTimes(3);
     expect(h.appended).toEqual([]);
   });
 
-  it("drops prior success on rollback, a missing payload, or changed policy or commitment", async () => {
+  it("keeps prior success across a rollback that left the mint alone, and drops it on a changed policy, commitment or mint", async () => {
     const one = headerFixture("01");
     const current = observation([one]);
     const hash = current.finalizedHeaders[0]!.headerHash;
@@ -240,12 +249,32 @@ describe("event-free healthy header replay", () => {
     expect((await prepare()).decisionDigests).toHaveLength(0);
     pending = false;
     await prepare();
+    // One block came off the tip: the same mint, one confirmation shallower.
+    const [header] = current.finalizedHeaders;
+    const shallower = {
+      ...current,
+      finalizedHeaders: [{ ...header!, finalityDepth: "29" }],
+    };
+    h.admitted.add(shallower);
     h.bridge.invalidateForRollback();
-    await prepare();
+    const kept = await h.bridge.prepareForRecovery(shallower);
+    expect(kept.decisionDigests).toHaveLength(1);
+    expect(h.application.classifyHeader).toHaveBeenCalledTimes(2);
+    // The rollback put the same block in another transaction.
+    const moved = {
+      ...current,
+      finalizedHeaders: [
+        { ...header!, observedTransactionHash: "ca".repeat(32) },
+      ],
+    };
+    h.admitted.add(moved);
+    h.bridge.invalidateForRollback();
+    await h.bridge.prepareForRecovery(moved);
+    expect(h.application.classifyHeader).toHaveBeenCalledTimes(3);
     const changed = observation([one], "Idle", [], [], [], ["cd".repeat(32)]);
     h.admitted.add(changed);
     await h.bridge.prepareForRecovery(changed);
-    expect(h.application.classifyHeader).toHaveBeenCalledTimes(5);
+    expect(h.application.classifyHeader).toHaveBeenCalledTimes(4);
     expect(h.appended).toEqual([]);
     expect(h.controllerGenerations).toEqual([]);
   });

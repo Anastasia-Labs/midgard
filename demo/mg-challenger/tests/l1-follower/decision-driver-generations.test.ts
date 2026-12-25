@@ -207,4 +207,35 @@ describe("the decision driver's failure classes", () => {
     await driver.idle();
     expect(passes).toBeGreaterThan(transientAt);
   });
+
+  it("runs again without naming a failure when a rewind broke the pass", async () => {
+    const s = await decidedStore("rewind-breaks-pass");
+    const reconcile = s.c.bridge.reconcileAndDispatch;
+    const named: string[] = [];
+    let interrupted = false;
+    const driver = driverOn(
+      s.store,
+      {
+        ...s.c,
+        bridge: {
+          ...s.c.bridge,
+          reconcileAndDispatch: async (observation) => {
+            if (!interrupted) {
+              interrupted = true;
+              await s.rewind(1);
+              throw storeBroken();
+            }
+            named.push(...driver.readiness().map(({ reason }) => reason));
+            return await reconcile(observation);
+          },
+        },
+      },
+      { retryDelayMs: 10 },
+    );
+    driver.wake();
+    await until("the next pass", () => driver.readiness().length === 0);
+    await driver.idle();
+    expect(named).not.toContain(WATCHER_DECISION_PASS_FAILED);
+    expect(driver.status()).toMatchObject({ rewinds: 1, lastError: null });
+  });
 });

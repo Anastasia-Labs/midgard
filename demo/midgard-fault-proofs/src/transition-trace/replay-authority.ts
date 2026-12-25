@@ -115,7 +115,7 @@ const parsedEventFacts = new WeakMap<
   TransitionTraceL1Events,
   ReturnType<typeof parseEventFacts>
 >();
-const readEventFacts = (
+export const readEventFacts = (
   handle: TransitionTraceL1Events,
   l1: ReturnType<typeof readFreshTransitionTraceL1Events>,
 ) => {
@@ -125,38 +125,6 @@ const readEventFacts = (
     parsedEventFacts.set(handle, facts);
   }
   return facts;
-};
-
-/** For a block with no user events the only moving replay inputs are the
- * hub's event policies and whether any admission falls in (start, end].
- * Index one freshly authenticated capture across a queue of such windows. */
-export const emptyReplayEventWindow = (handle: TransitionTraceL1Events) => {
-  const { hub, events } = readEventFacts(
-    handle,
-    readFreshTransitionTraceL1Events(handle),
-  );
-  const policies = [hub.deposit, hub.withdrawal, hub.tx_order].join("/");
-  const times = events
-    .map(({ time }) => time)
-    .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
-  return (header: SDK.Header): string | undefined => {
-    if (
-      header.depositCount !== 0n ||
-      header.withdrawalCount !== 0n ||
-      header.forcedTransactionCount !== 0n
-    )
-      return undefined;
-    let first = 0;
-    let end = times.length;
-    while (first < end) {
-      const mid = first + Math.floor((end - first) / 2);
-      if (times[mid]! <= header.startTime) first = mid + 1;
-      else end = mid;
-    }
-    return first === times.length || times[first]! > header.endTime
-      ? policies
-      : undefined;
-  };
 };
 
 export const readTransitionTraceEventCoverage = ({

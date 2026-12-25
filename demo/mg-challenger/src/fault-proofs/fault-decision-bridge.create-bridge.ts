@@ -7,7 +7,10 @@ import {
 } from "@al-ft/midgard-replica/state-queue";
 
 import { classificationMissRecorder } from "./fault-decision-bridge.classification-miss.js";
-import { classificationPass } from "./fault-decision-bridge.classification-pass.js";
+import {
+  classificationPass,
+  verifiedHeaders,
+} from "./fault-decision-bridge.classification-pass.js";
 import { verificationRecorder } from "./fault-decision-bridge.classification-record.js";
 import { decisionHolds } from "./fault-decision-bridge.decision-holds.js";
 import { skippedHeadersRecorder } from "./fault-decision-bridge.matured-headers.js";
@@ -46,10 +49,15 @@ export const createBridge = (input: {
     predecessor: WatcherStateQueueHeaderObservation | undefined;
     deadline: WatcherFaultProofDeadline;
   }>;
-  let verified: ReturnType<typeof classificationPass>["verified"] | undefined;
+  // Outlives a rollback: each finding is bound to its own L1 inclusion.
+  const verified = verifiedHeaders();
   let targetClassification: ClassificationBinding | null = null;
   const misses = classificationMissRecorder(input.dependencies);
-  const skippedRecorder = skippedHeadersRecorder(input.dependencies, misses);
+  const skippedRecorder = skippedHeadersRecorder(
+    input.dependencies,
+    misses,
+    verified.find,
+  );
   const holds = decisionHolds(input.dependencies);
 
   const invalidate = (reason: string): void => {
@@ -64,7 +72,6 @@ export const createBridge = (input: {
     targetDecision = null;
     targetDeadline = null;
     targetClassification = null;
-    verified = undefined;
     skippedRecorder.reset();
   };
 
@@ -111,13 +118,8 @@ export const createBridge = (input: {
     const previous = observation;
     const continuous =
       previous !== null && preservesObservationAuthority(previous, candidate);
-    const pass = classificationPass(
-      input,
-      candidate,
-      target,
-      continuous ? verified : undefined,
-    );
-    verified = undefined;
+    verified.retain(candidate);
+    const pass = classificationPass(input, candidate, target, verified.entries);
     const sameQueueEvidence =
       target !== null &&
       continuous &&
@@ -158,14 +160,14 @@ export const createBridge = (input: {
     // The keeper is shared. Finish each parent before its child requests
     // the predecessor ledger, or both could replay the same block.
     for (const [index, header] of candidate.finalizedHeaders.entries()) {
-      if (pass.shouldYield(index)) {
+      const { headerHash } = header;
+      const availability = pendingAvailability?.get(headerHash);
+      if (pass.shouldYield(index, availability === "pending")) {
         more = true;
         break;
       }
-      const { headerHash } = header;
       if (skipped.has(headerHash) || misses.skippedPastHorizon(headerHash))
         continue;
-      const availability = pendingAvailability?.get(headerHash);
       if (availability !== "pending") {
         const verification = verificationRecorder(
           input.dependencies,
@@ -219,7 +221,6 @@ export const createBridge = (input: {
               authenticatedObservationDigest,
               ...(predecessor === undefined ? {} : { predecessor }),
             },
-            deadline,
             availability === "open_expired",
           );
           if (token !== classificationEpoch) {
@@ -233,11 +234,11 @@ export const createBridge = (input: {
                 authenticatedObservationDigest,
                 decision,
               );
-              skippedRecorder.decided(headerHash, decision);
               if (decision.decision === "fault_detected")
                 classifiedBindings.set(headerHash, { predecessor, deadline });
               misses.classified(headerHash);
             }
+            skippedRecorder.decided(headerHash, decision);
             classifications.push(decision);
             continue;
           }
@@ -372,7 +373,6 @@ export const createBridge = (input: {
               rollbackGeneration.toString(),
             );
     }
-    verified = pass.verified;
     observation = candidate;
     target = selected;
     targetDecision = selectedDecision;

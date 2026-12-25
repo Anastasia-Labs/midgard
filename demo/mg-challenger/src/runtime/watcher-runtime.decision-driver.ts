@@ -334,15 +334,20 @@ export const createWatcherDecisionDriver = (
     if (closed || running !== null) return;
     owed = false;
     passes += 1;
+    const before = rewinds;
     running = pass().then(
       () => undefined,
       (error: unknown) => {
+        // A rewind retired the work; its notification already owes a pass.
         if (retired(error)) {
-          // A rewind retired the work; its notification already owes a pass.
           owed = true;
           return;
         }
         const { transient, detail } = decisionFailure(error);
+        if (owed && rewinds !== before) {
+          log(`decision pass interrupted by a rewind: ${detail}`);
+          return;
+        }
         lastError = detail;
         held = [{ reason: WATCHER_DECISION_PASS_FAILED, detail: lastError }];
         log(`decision pass failed: ${lastError}`);

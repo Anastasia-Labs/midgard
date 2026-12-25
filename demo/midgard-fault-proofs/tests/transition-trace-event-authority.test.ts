@@ -1,3 +1,5 @@
+import { TxOrderDatum } from "@al-ft/midgard-sdk/users";
+import { Data } from "@lucid-evolution/lucid";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -5,7 +7,7 @@ import {
   requireTransitionTraceL1Events,
   unsafeCreateTransitionTraceEventAuthorityFromRawForTest,
 } from "../src/transition-trace/l1-events.js";
-import { emptyReplayEventWindow } from "../src/transition-trace/replay-authority.js";
+import { replayEventWindow } from "../src/transition-trace/replay-event-window.js";
 import { FRAUD_PROOF_RAW_L1_SNAPSHOT_AUTHORITY } from "../src/workflow/raw-l1-snapshot.compute-fraud-proof-raw-l1-snapshot-evidence-digest.js";
 import {
   computeFraudProofReleaseFinalityPolicyDigest,
@@ -23,6 +25,7 @@ import { captureRetainedPlutusIdentityOrigins } from "./support/retained-reason-
 import {
   advance,
   capture,
+  changeDatum,
   withLaterEvent,
 } from "./support/transition-l1-snapshot.js";
 
@@ -41,8 +44,8 @@ describe("transition event authority raw test transport", () => {
       startTime,
       endTime: startTime + 1n,
     };
-    const original = emptyReplayEventWindow(events);
-    const updated = emptyReplayEventWindow(
+    const original = replayEventWindow(events);
+    const updated = replayEventWindow(
       await capture(withLaterEvent(advance(seed), header.endTime, "02", 1n)),
     );
     expect(original(header)).toBeDefined();
@@ -50,6 +53,29 @@ describe("transition event authority raw test transport", () => {
     const continuation = { ...header, startTime: header.endTime };
     expect(updated(continuation)).toBe(original(header));
     expect(updated({ ...continuation, depositCount: 1n })).toBeUndefined();
+
+    // A block with its own order is bound to that order's content.
+    const own = retained.block.header;
+    const ownWindow = original(own);
+    expect(ownWindow).toBeDefined();
+    expect(updated(own)).toBe(ownWindow);
+    expect(ownWindow).not.toBe(original(header));
+    expect(original({ ...own, forcedTransactionCount: 2n })).toBeUndefined();
+    const order = seed.scopes.find(
+      ({ role }) => role === "forced_transaction_event",
+    )!.utxos[0]!;
+    const datum = Data.from(order.datumCbor!, TxOrderDatum);
+    const edited = changeDatum(
+      seed,
+      Number(order.outRef.split("#")[1]),
+      Data.to(
+        { ...datum, refund_datum: { InlineDatum: { data: 1n } } },
+        TxOrderDatum,
+      ),
+    );
+    const editedWindow = replayEventWindow(await capture(edited))(own);
+    expect(editedWindow).toBeDefined();
+    expect(editedWindow).not.toBe(ownWindow);
   });
 
   it("admits raw observations on every capture and rejects malformed hub output bytes", async () => {
