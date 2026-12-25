@@ -63,15 +63,20 @@ export const skippedHeadersRecorder = (
       released: ReadonlyMap<string, WatcherReleasedHeaderProof>,
     ): Promise<ReadonlySet<string>> => {
       const tipMs = await dependencies.l1TipTimeMs?.();
+      const matured =
+        tipMs === undefined
+          ? []
+          : observation.finalizedHeaders
+              .map((header) => ({ header, at: maturedAtMs(header) }))
+              .filter(({ at }) => at <= tipMs);
       // No pass classifies a matured header again, so after a rollback its
       // surviving finding is taken from here.
-      if (tipMs !== undefined)
-        for (const header of observation.finalizedHeaders) {
-          if (decided.has(header.headerHash) || maturedAtMs(header) > tipMs)
-            continue;
-          const finding = verified(header);
-          if (finding !== undefined) decide(header.headerHash, finding);
-        }
+      for (const { header } of matured) {
+        const finding = decided.has(header.headerHash)
+          ? undefined
+          : verified(header);
+        if (finding !== undefined) decide(header.headerHash, finding);
+      }
       await merged.recordAll(observation, released);
       const queued = new Set(
         observation.finalizedHeaders.map(({ headerHash }) => headerHash),
@@ -79,29 +84,24 @@ export const skippedHeadersRecorder = (
       for (const headers of [decided, recorded])
         for (const headerHash of headers)
           if (!queued.has(headerHash)) headers.delete(headerHash);
-      const skipped = new Set(released.keys());
-      if (tipMs === undefined) return skipped;
-      const unverified: [WatcherStateQueueHeaderObservation, number][] = [];
-      for (const header of observation.finalizedHeaders) {
-        const { headerHash } = header;
-        const at = maturedAtMs(header);
-        if (at > tipMs) continue;
-        skipped.add(headerHash);
-        if (
+      const skipped = new Set([
+        ...released.keys(),
+        ...matured.map(({ header }) => header.headerHash),
+      ]);
+      const unverified = matured.filter(
+        ({ header: { headerHash } }) =>
           !released.has(headerHash) &&
           !decided.has(headerHash) &&
           !recorded.has(headerHash) &&
-          !misses.skippedPastHorizon(headerHash)
-        )
-          unverified.push([header, at]);
-      }
+          !misses.skippedPastHorizon(headerHash),
+      );
       if (unverified.length === 0) return skipped;
       const faults = new Set(
         (await dependencies.readRecords()).flatMap(({ decision }) =>
           decision.decision === "fault_detected" ? [decision.headerHash] : [],
         ),
       );
-      for (const [header, at] of unverified) {
+      for (const { header, at } of unverified) {
         if (faults.has(header.headerHash)) continue;
         verificationRecorder(dependencies, header.headerHash).recordPastHorizon(
           await dependencies.observationDigest(

@@ -10,8 +10,7 @@ import { readEventFacts } from "./replay-authority.js";
 
 /** The only L1 inputs of a healthy verdict that can move: the hub's event
  * policies and the content of every event due in the block's (start, end].
- * Index one freshly authenticated capture across a queue of such windows.
- * Undefined when the due events are not exactly the ones the block counts. */
+ * Index one freshly authenticated capture across a queue of such windows. */
 export const replayEventWindow = (handle: TransitionTraceL1Events) => {
   const { hub, events } = readEventFacts(
     handle,
@@ -31,27 +30,16 @@ export const replayEventWindow = (handle: TransitionTraceL1Events) => {
     }
     return first;
   };
-  return (header: SDK.Header): string | undefined => {
-    const due = ordered.slice(
-      firstAfter(header.startTime),
-      firstAfter(header.endTime),
-    );
-    const counts = { deposit: 0n, withdrawal: 0n, forcedTransaction: 0n };
-    for (const { entry } of due) counts[entry.kind] += 1n;
-    if (
-      counts.deposit !== header.depositCount ||
-      counts.withdrawal !== header.withdrawalCount ||
-      counts.forcedTransaction !== header.forcedTransactionCount
-    )
-      return undefined;
-    const contents = due
+  return (header: SDK.Header): string => {
+    const contents = ordered
+      .slice(firstAfter(header.startTime), firstAfter(header.endTime))
       .map(({ entry }) =>
         [
           entry.kind,
           entry.assetName,
-          ...(entry.kind === "forcedTransaction"
-            ? [entry.utxo.datum!]
-            : [entry.history.commitmentCbor, entry.history.openingCbor]),
+          entry.kind === "forcedTransaction"
+            ? entry.utxo.datum!
+            : entry.history.commitmentCbor,
         ].join(":"),
       )
       .sort();

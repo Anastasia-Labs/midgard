@@ -116,13 +116,12 @@ export const createBridge = (input: {
       targetDeadline = null;
     }
     const previous = observation;
-    const continuous =
-      previous !== null && preservesObservationAuthority(previous, candidate);
     verified.retain(candidate);
     const pass = classificationPass(input, candidate, target, verified.entries);
     const sameQueueEvidence =
       target !== null &&
-      continuous &&
+      previous !== null &&
+      preservesObservationAuthority(previous, candidate) &&
       watcherSameCanonicalJson(
         previous.finalizedHeaders,
         candidate.finalizedHeaders,
@@ -236,9 +235,9 @@ export const createBridge = (input: {
               );
               if (decision.decision === "fault_detected")
                 classifiedBindings.set(headerHash, { predecessor, deadline });
+              skippedRecorder.decided(headerHash, decision);
               misses.classified(headerHash);
             }
-            skippedRecorder.decided(headerHash, decision);
             classifications.push(decision);
             continue;
           }

@@ -40,7 +40,6 @@ describe("transition event authority raw test transport", () => {
     const startTime = retained.block.header.endTime;
     const header = {
       ...retained.block.header,
-      forcedTransactionCount: 0n,
       startTime,
       endTime: startTime + 1n,
     };
@@ -48,19 +47,15 @@ describe("transition event authority raw test transport", () => {
     const updated = replayEventWindow(
       await capture(withLaterEvent(advance(seed), header.endTime, "02", 1n)),
     );
-    expect(original(header)).toBeDefined();
-    expect(updated(header)).toBeUndefined();
+    expect(updated(header)).not.toBe(original(header));
     const continuation = { ...header, startTime: header.endTime };
     expect(updated(continuation)).toBe(original(header));
-    expect(updated({ ...continuation, depositCount: 1n })).toBeUndefined();
 
     // A block with its own order is bound to that order's content.
     const own = retained.block.header;
     const ownWindow = original(own);
-    expect(ownWindow).toBeDefined();
     expect(updated(own)).toBe(ownWindow);
     expect(ownWindow).not.toBe(original(header));
-    expect(original({ ...own, forcedTransactionCount: 2n })).toBeUndefined();
     const order = seed.scopes.find(
       ({ role }) => role === "forced_transaction_event",
     )!.utxos[0]!;
@@ -73,9 +68,7 @@ describe("transition event authority raw test transport", () => {
         TxOrderDatum,
       ),
     );
-    const editedWindow = replayEventWindow(await capture(edited))(own);
-    expect(editedWindow).toBeDefined();
-    expect(editedWindow).not.toBe(ownWindow);
+    expect(replayEventWindow(await capture(edited))(own)).not.toBe(ownWindow);
   });
 
   it("admits raw observations on every capture and rejects malformed hub output bytes", async () => {

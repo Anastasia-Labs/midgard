@@ -1097,12 +1097,9 @@ describe("authenticated history Order capture", () => {
           ...retained.block.header,
           startTime: 1_749_999_998_999n,
           endTime: 1_749_999_999_000n,
-          depositCount: kind === "deposit" ? 1n : 0n,
-          withdrawalCount: kind === "withdrawal" ? 1n : 0n,
         });
       };
       const inline = await windowOf(false);
-      expect(inline).toBeDefined();
       expect(await windowOf(false)).toBe(inline);
       expect(await windowOf(true)).not.toBe(inline);
     },

@@ -504,14 +504,15 @@ evidence under the existing deadline and rollback rules.
 
 Within one process, the watcher reuses a healthy finding for as long as its
 header stays queued. The finding is bound to the header's L1 inclusion: the
-minting transaction, its chain point and the node it wrote, which carries the
-header, DA commitment, availability challenge status and proof state. It is
+minting transaction, its chain point and the node's current data, which carries
+the header, DA commitment, availability challenge status and proof state. It is
 also bound to the hub's event policies and to the content of every event due in
 the header's interval, compared against a fresh L1 capture on every pass. A
 rollback drops no finding by itself: a header it did not move keeps its
-finding, and one that lands again is classified again. A header with a
-conflicting journaled fault is classified on every pass. At a new depth the
-watcher binds the healthy summary to the new observation digest. It never
+finding, and one that lands again is classified again. The 64 headers that left
+the queue last keep theirs too, in case a rollback undoes a merge. A header
+with a conflicting journaled fault is classified on every pass. At a new depth
+the watcher binds the healthy summary to the new observation digest. It never
 carries a proof permit forward this way: a rollback still revokes every permit.
 Findings hold no payload bytes, proof authority or evidence of current public
 availability.

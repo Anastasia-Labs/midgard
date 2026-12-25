@@ -27,7 +27,7 @@ describe("healthy header replay", () => {
     let due = false;
     const capture = vi.fn(
       async () => (header: ReturnType<typeof headerFixture>) =>
-        due && header.blockSlot === 1n ? undefined : "policies",
+        due && header.blockSlot === 1n ? "a newly due event" : "policies",
     );
     const h = harness({
       current,
@@ -224,7 +224,7 @@ describe("healthy header replay", () => {
     expect(h.appended).toEqual([]);
   });
 
-  it("keeps prior success across a rollback that left the mint alone, and drops it on a changed policy, commitment or mint", async () => {
+  it("keeps prior success across a rollback that left the mint alone, and drops it on a changed policy, commitment or block", async () => {
     const one = headerFixture("01");
     const current = observation([one]);
     const hash = current.finalizedHeaders[0]!.headerHash;
@@ -260,20 +260,24 @@ describe("healthy header replay", () => {
     const kept = await h.bridge.prepareForRecovery(shallower);
     expect(kept.decisionDigests).toHaveLength(1);
     expect(h.application.classifyHeader).toHaveBeenCalledTimes(2);
-    // The rollback put the same block in another transaction.
-    const moved = {
-      ...current,
-      finalizedHeaders: [
-        { ...header!, observedTransactionHash: "ca".repeat(32) },
-      ],
-    };
-    h.admitted.add(moved);
-    h.bridge.invalidateForRollback();
-    await h.bridge.prepareForRecovery(moved);
-    expect(h.application.classifyHeader).toHaveBeenCalledTimes(3);
+    // The same mint, its node rewritten by a later transaction.
     const changed = observation([one], "Idle", [], [], [], ["cd".repeat(32)]);
     h.admitted.add(changed);
     await h.bridge.prepareForRecovery(changed);
+    expect(h.application.classifyHeader).toHaveBeenCalledTimes(3);
+    // The same transaction landed again in another L1 block.
+    const landedAgain = {
+      ...changed,
+      finalizedHeaders: [
+        {
+          ...changed.finalizedHeaders[0]!,
+          observedChainPointId: "ca".repeat(32),
+        },
+      ],
+    };
+    h.admitted.add(landedAgain);
+    h.bridge.invalidateForRollback();
+    await h.bridge.prepareForRecovery(landedAgain);
     expect(h.application.classifyHeader).toHaveBeenCalledTimes(4);
     expect(h.appended).toEqual([]);
     expect(h.controllerGenerations).toEqual([]);

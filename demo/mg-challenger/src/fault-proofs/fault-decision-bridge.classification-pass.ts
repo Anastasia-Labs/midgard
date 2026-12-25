@@ -27,11 +27,10 @@ type Verified = Readonly<{
 }>;
 
 /** The header's L1 inclusion: the minting transaction, its chain point and the
- * node it wrote, which carries the header, block time, DA commitment,
+ * node's current data, which carries the header, block time, DA commitment,
  * challenge status and proof state. The header commits its predecessor's
  * ledger root. Depth and the list output's location are left out: a rollback
- * above the mint or a child's append moves them, not the verdict. The same
- * header hash under a new inclusion is a different one. */
+ * above the mint or a child's append moves them, not the verdict. */
 const inclusionOf = (header: WatcherStateQueueHeaderObservation): string =>
   [
     header.observedTransactionHash,
@@ -43,10 +42,13 @@ const inclusionOf = (header: WatcherStateQueueHeaderObservation): string =>
  * probes and earlier faults get their turn. */
 const PASS_BUDGET_MS = 10_000;
 
+/** Headers that left the queue and keep their finding: a rollback of the merge
+ * returns the header, matured, and no pass would classify it again. */
+const DEPARTED_FINDINGS = 64;
+
 /** The detached healthy findings of the queue's headers. They outlive passes
  * and rollbacks, since each is reused only for its exact inclusion and events.
- * Bounded by the queue: `retain` drops the headers that left it. Process
- * memory only, so a new release rechecks every queued header once. */
+ * Process memory only, so a new release rechecks every queued header once. */
 export const verifiedHeaders = () => {
   const entries = new Map<string, Verified>();
   return Object.freeze({
@@ -60,12 +62,14 @@ export const verifiedHeaders = () => {
         ? entry.decision
         : undefined;
     },
+    /** Keeps the queue's findings and the newest departed ones. */
     retain: (candidate: WatcherAuthenticatedStateQueueObservation): void => {
       const queued = new Set(
         candidate.finalizedHeaders.map(({ headerHash }) => headerHash),
       );
-      for (const headerHash of entries.keys())
-        if (!queued.has(headerHash)) entries.delete(headerHash);
+      const departed = [...entries.keys()].filter((hash) => !queued.has(hash));
+      for (const headerHash of departed.slice(0, -DEPARTED_FINDINGS))
+        entries.delete(headerHash);
     },
   });
 };

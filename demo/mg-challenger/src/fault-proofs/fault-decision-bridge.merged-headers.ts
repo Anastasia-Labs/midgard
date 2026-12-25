@@ -45,8 +45,8 @@ export const unverifiedMergedRecorder = (
   >,
 ) => {
   const recorded = new Set<string>();
-  // Queued headers whose last classification since the last rollback was
-  // healthy; one leaves the set once its merge is seen.
+  // Queued headers whose latest decision since the last rollback was healthy;
+  // one leaves the set once its merge is seen.
   const verified = new Set<string>();
   const coverageGaps = coverageGapRecorder(dependencies);
   const unproven = unprovenMergeRecorder(dependencies);
@@ -116,7 +116,8 @@ export const unverifiedMergedRecorder = (
       for (const alert of dependencies.perHeaderAlerts ?? [])
         alert.reconcile(queued, released);
     },
-    /** The header's latest classification decision in this process. */
+    /** The header's latest decision: a classification, or the finding a
+     * matured header kept through a rollback. */
     decided: (headerHash: string, decision: HeaderDecision): void => {
       if (decision.decision === "healthy") verified.add(headerHash);
       else verified.delete(headerHash);
@@ -124,7 +125,7 @@ export const unverifiedMergedRecorder = (
       unproven.decided(headerHash, decision);
     },
     /** A rollback may return a header to the queue, and may move what its
-     * healthy decision read: it is recorded afresh. */
+     * healthy decision read: it is decided and recorded afresh. */
     reset: (): void => {
       recorded.clear();
       verified.clear();
