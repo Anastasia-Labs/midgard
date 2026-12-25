@@ -4,6 +4,7 @@ import {
   WithdrawnInputStep03Datum,
 } from "@al-ft/midgard-sdk/fraud-proof";
 
+import { witnessSetCompactCborOfL2Source } from "../field-opening.certify-fault-proof-field-carriage.js";
 import type { WithdrawnInputContracts } from "../withdrawn-input/contracts.js";
 import { buildWithdrawnInputInit } from "../withdrawn-input/submit-withdrawn-input-init.js";
 import { buildWithdrawnInputStep01 } from "../withdrawn-input/submit-withdrawn-input-step-01.js";
@@ -237,6 +238,9 @@ export const WITHDRAWN_INPUT_FAMILY_DEFINITION = defineLinearFamily({
         return {
           planned: admitted.spendPlan,
           compactCbor: admitted.spendPlan.nativeTxCompactCbor,
+          witnessSetCompactCbor: witnessSetCompactCborOfL2Source(
+            admitted.inclusion.l2TransactionSourceCbor,
+          ),
           certificate: {
             policyId: context.certificate.policyId,
             mintingScript: context.certificate.mintingScript,

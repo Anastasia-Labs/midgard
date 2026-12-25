@@ -53,6 +53,7 @@ import {
 import {
   planNetworkIdOutputsOpening,
   type PreparedNetworkIdProof,
+  witnessSetCompactCborOfNetworkIdPrepared,
 } from "./prepare.js";
 import { buildNetworkIdAcceptedForcedBind } from "./submit-network-id-accepted-forced-bind.js";
 import { buildNetworkIdForcedBind } from "./submit-network-id-forced-bind.js";
@@ -833,21 +834,23 @@ export const createNetworkIdWorkflowAdapter = (
               "network-id certification action changed the observed chunks",
             );
           }
-          const certification = await certifyFaultProofFieldCarriage({
-            lucid: config.lucid,
-            network: config.network,
-            signer: config.signer,
-            planned: opening,
-            certificatePolicyId:
-              config.contracts.fieldPreimageCertificatePolicyId,
-            certificateMintingScript:
-              config.contracts.fieldPreimageCertificateMintingScript,
-            certificateReferenceScriptUtxo:
-              config.fieldPreimageCertificateReferenceScript,
-            chunkUtxos: publications,
-            compactCbor: prepared.nativeTxCompactCbor,
-          });
-          return certification.transaction;
+          const c = config.contracts;
+          return (
+            await certifyFaultProofFieldCarriage({
+              lucid: config.lucid,
+              network: config.network,
+              signer: config.signer,
+              planned: opening,
+              certificatePolicyId: c.fieldPreimageCertificatePolicyId,
+              certificateMintingScript: c.fieldPreimageCertificateMintingScript,
+              certificateReferenceScriptUtxo:
+                config.fieldPreimageCertificateReferenceScript,
+              chunkUtxos: publications,
+              compactCbor: prepared.nativeTxCompactCbor,
+              witnessSetCompactCbor:
+                witnessSetCompactCborOfNetworkIdPrepared(prepared),
+            })
+          ).transaction;
         }
         if (kind === "step02") {
           const opening = finalStepOutputsOpeningPlanFor(admitted);
@@ -1010,15 +1013,12 @@ export const createNetworkIdWorkflowAdapter = (
         transaction,
         ...(mutationLease === undefined ? {} : { mutationLease }),
       });
-      // The runner refuses a preflight that carries no signed body.
+      const hasRefs = transaction.referenceScripts.length > 0;
       return bindWorkflowPreflightTransaction(
         {
           actionId: context.action.actionId,
           txHash: transaction.txHash,
-          scriptExecution:
-            transaction.referenceScripts.length === 0
-              ? "none"
-              : "reference_scripts",
+          scriptExecution: hasRefs ? "reference_scripts" : "none",
           localUplcEvaluation: {
             status: "passed",
             evaluator: LOCAL_UPLC_EVALUATOR,
@@ -1052,8 +1052,7 @@ export const createNetworkIdWorkflowAdapter = (
           detail: cause instanceof Error ? cause.message : String(cause),
         };
       } finally {
-        // The runner follows the submitted transaction on chain, so the
-        // lease ends with its submission.
+        // The lease ends with submission; the runner tracks inclusion on chain.
         await prepared.mutationLease?.release();
       }
     },

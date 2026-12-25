@@ -13,7 +13,40 @@ export type SinglePartyFaultCategory = Exclude<
   "validationTraceDispute"
 >;
 
-export type AdversarialDirection = "A" | "B" | "block" | "compound" | "honest";
+export type AdversarialCategory =
+  | WatcherInstalledWorkflowCategory
+  | "honest"
+  | "compound"
+  | "differential"
+  | "scale"
+  | "dir_b_all"
+  | "multi_block"
+  | "restart";
+
+export type AdversarialDirection =
+  | "A"
+  | "B"
+  | "block"
+  | "compound"
+  | "honest"
+  | "differential"
+  | "scale"
+  | "dir_b_all"
+  | "multi_block"
+  | "restart"
+  | "dispute";
+
+export type OracleBlockVerdict = Readonly<{
+  readonly valid: boolean;
+  readonly reason: string;
+  readonly expectedPhase?: string;
+  readonly unansweredByDesign?: boolean;
+}>;
+
+export type DisputeDefenseMode =
+  | "undefended"
+  | "defended_cek_compute"
+  | "defended_cek_machine";
 
 /** One predecessor UTxO entry in canonical `(outRefCbor, outputCbor)` form. */
 export type CanonicalLedgerEntry = Readonly<{
@@ -96,12 +129,26 @@ export type BuiltHeaderBlock = Readonly<{
   readonly view: SDKDa.DaBlockView;
 }>;
 
+export type HonestChainBlock = Readonly<{
+  readonly block: BuiltHeaderBlock;
+  /** Canonical post-block ledger entries (used for independent verification and child assembly). */
+  readonly ledgerAfter: readonly CanonicalLedgerEntry[];
+  /** When true, host replays this block via real `createReplayedLedger` instead of pre-admitting its root. */
+  readonly replayThroughLedgerStore?: boolean;
+}>;
+
 export type AdversarialBuiltBlocks = Readonly<{
   readonly predecessor: BuiltHeaderBlock;
   readonly predecessorLedger: readonly CanonicalLedgerEntry[];
+  /** Optional honest intermediate blocks committed after `predecessor` and before `candidate`. */
+  readonly honestBlocks?: readonly HonestChainBlock[];
   readonly candidate: BuiltHeaderBlock;
+  /** Optional descendant blocks committed after `candidate` to exercise non-tail peeling. */
+  readonly descendantBlocks?: readonly BuiltHeaderBlock[];
   /** Optional raw committed transactions_root leaves for direct daHashPreimage route. */
   readonly rawTransactionsLeaves?: readonly (readonly [string, string])[];
+  /** Optional independent honest L2 validity oracle verdict for differential checking. */
+  readonly oracleVerdict?: OracleBlockVerdict;
   /** Human-readable summary of injected mutation(s) for failure reports. */
   readonly mutationSummary: string;
 }>;
@@ -110,13 +157,22 @@ export type AdversarialScenario = Readonly<{
   readonly id: string;
   readonly label: string;
   readonly seed: number;
-  readonly family: SinglePartyFaultCategory | "honest" | "compound";
+  readonly family: AdversarialCategory;
   readonly direction: AdversarialDirection;
   /** Acceptable winning categories from mg-challenger's classifier. Empty allows any fault_detected. */
-  readonly expectedCategories: readonly SinglePartyFaultCategory[];
+  readonly expectedCategories: readonly WatcherInstalledWorkflowCategory[];
   readonly expectHealthy?: boolean;
-  /** Standard path runs mg-challenger's full classifier + runner; raw_leaf_direct exercises daHashPreimage raw opening. */
-  readonly mode?: "watcher_e2e" | "da_hash_preimage_raw";
+  /** Optional scale descriptor for telemetry grouping (e.g. "tier3-24kb", "120-assets", "140-node-ns"). */
+  readonly scaleTag?: string;
+  /** When set, revokes permit after the K-th proof tx, closes & recreates watcher, and resumes from L1. */
+  readonly restartAfterTx?: number;
+  /** Interactive defense mode when exercising validationTraceDispute (00000006). */
+  readonly disputeDefense?: DisputeDefenseMode;
+  /** Standard path runs mg-challenger's full classifier + runner; specialized modes exercise raw-leaf or dispute games. */
+  readonly mode?:
+    | "watcher_e2e"
+    | "da_hash_preimage_raw"
+    | "validation_trace_dispute";
   readonly build: (
     ctx: AdversarialBuildContext,
   ) => Promise<AdversarialBuiltBlocks>;
@@ -132,7 +188,7 @@ export type SubmittedTxTelemetry = Readonly<{
 
 export type CaseTelemetry = Readonly<{
   readonly id: string;
-  readonly family: SinglePartyFaultCategory | "honest" | "compound";
+  readonly family: AdversarialCategory;
   readonly direction: AdversarialDirection;
   readonly seed: number;
   readonly classifiedDecision: string;
@@ -142,4 +198,7 @@ export type CaseTelemetry = Readonly<{
   readonly peakMemoryUnits: bigint;
   readonly peakCpuUnits: bigint;
   readonly durationMs: number;
+  readonly restarted?: boolean;
+  readonly oracleValid?: boolean;
+  readonly scaleTag?: string;
 }>;

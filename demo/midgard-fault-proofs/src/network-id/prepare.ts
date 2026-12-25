@@ -1,6 +1,8 @@
 /** Authenticated retained-DA preparation for the network-id family. */
 import { decodeMidgardFieldPreimage } from "@al-ft/midgard-core";
+import { L2TransactionSource } from "@al-ft/midgard-sdk/core";
 import { type NetworkIdFault } from "@al-ft/midgard-sdk/fraud-proof";
+import { Data } from "@lucid-evolution/lucid";
 
 import {
   admitCanonicalEvidenceForProofBuild,
@@ -120,6 +122,20 @@ export const prepareNetworkIdFromCanonicalEvidence = async ({
 };
 
 /** Plans field-2's canonical tier for an output-network claim. */
+export const witnessSetCompactCborOfNetworkIdPrepared = (
+  prepared:
+    | PreparedNetworkIdProof
+    | PreparedNetworkIdWrongfulRejection
+    | PreparedNetworkIdAcceptedForced,
+): string =>
+  "forcedSource" in prepared
+    ? prepared.forcedSource.membership.value.submitted_source
+        .witness_set_compact_cbor
+    : Data.from(
+        prepared.txInclusion.l2TransactionSourceCbor,
+        L2TransactionSource,
+      ).source.witness_set_compact_cbor;
+
 export const planNetworkIdOutputsOpening = ({
   prepared,
   owner,

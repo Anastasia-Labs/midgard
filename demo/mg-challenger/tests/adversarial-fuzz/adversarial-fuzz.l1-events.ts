@@ -3,7 +3,13 @@ import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKStateQueue from "@al-ft/midgard-sdk/state-queue";
 import * as SDKUsers from "@al-ft/midgard-sdk/users";
 import { deriveCanonicalOriginalDepositTransitionEffect } from "@al-ft/midgard-validation/transition-effect";
-import { Data, getAddressDetails, type UTxO } from "@lucid-evolution/lucid";
+import {
+  credentialToAddress,
+  Data,
+  getAddressDetails,
+  type LucidEvolution,
+  type UTxO,
+} from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 import type { publishWorkflowDeployment } from "mg-sequencer/tests/helpers/published-workflow-deployment.publish-workflow-deployment";
 
@@ -61,9 +67,11 @@ const selectPlainNonceUtxo = (utxos: readonly UTxO[]): UTxO => {
 export const createL1EventMinters = ({
   deployment,
   txOrderMintRefUtxo,
+  forcedPublisherLucid,
 }: Readonly<{
   readonly deployment: PublishedEmulatorDeployment;
   readonly txOrderMintRefUtxo: UTxO;
+  readonly forcedPublisherLucid?: LucidEvolution;
 }>) => {
   const { contracts, chain, references, operatorLucid } = deployment;
   const histories = SDKUsers.requireEventHistoryContracts(contracts);
@@ -214,10 +222,13 @@ export const createL1EventMinters = ({
     input: MintForcedTxOrderInput,
   ): Promise<MintedL1ForcedTxOrder> => {
     const operatorAddress = await operatorLucid.wallet().address();
-    const owner = Buffer.from(
-      getAddressDetails(operatorAddress).paymentCredential!.hash,
-      "hex",
+    const operatorPaymentCredential =
+      getAddressDetails(operatorAddress).paymentCredential!;
+    const enterprisePublisherAddress = credentialToAddress(
+      deployment.manifest.network,
+      operatorPaymentCredential,
     );
+    const owner = Buffer.from(operatorPaymentCredential.hash, "hex");
     const material = SDKUsers.deriveTxOrderMaterial({
       submittedTxCbor: input.submittedTxCbor,
       owner,
@@ -233,17 +244,18 @@ export const createL1EventMinters = ({
       for (const publication of SDKStateQueue.fieldPreimagePublicationOutputs(
         field.plan,
       )) {
+        const pubLucid = forcedPublisherLucid ?? operatorLucid;
         const pubTx = await Effect.runPromise(
-          SDKStateQueue.buildUnsignedFieldPreimagePublicationProgram(
-            operatorLucid,
-            { publication, publisherAddress: operatorAddress },
-          ),
+          SDKStateQueue.buildUnsignedFieldPreimagePublicationProgram(pubLucid, {
+            publication,
+            publisherAddress: enterprisePublisherAddress,
+          }),
         );
         const pubHash = await (
           await pubTx.sign.withWallet().complete()
         ).submit();
-        await operatorLucid.awaitTx(pubHash, 500);
-        const [utxo] = await operatorLucid.utxosByOutRef([
+        await pubLucid.awaitTx(pubHash, 500);
+        const [utxo] = await pubLucid.utxosByOutRef([
           { txHash: pubHash, outputIndex: 0 },
         ]);
         if (utxo === undefined) {

@@ -23,6 +23,7 @@ import { admitSnapshot } from "./double-spend-adapter.create-double-spend-raw-l1
 import {
   createDoubleSpendFieldOpeningPlan,
   createDoubleSpendOwnMaterials,
+  witnessSetCompactCborOfDoubleSpendTx,
 } from "./double-spend-adapter.field-opening-plan.js";
 import {
   action,
@@ -401,8 +402,7 @@ export const createDoubleSpendConstrainedWorkflowAdapter = (
         materials,
       });
       if (publications === undefined) {
-        // Observation scheduled this action only once every chunk was on L1,
-        // so a chunk gone now (a rollback or a spend) changes the next action.
+        // Every chunk was on L1 at observation; a missing chunk changes the next action.
         throw new WorkflowActionChangedError(
           "tier-3 field publications are no longer observable on L1",
         );
@@ -422,19 +422,19 @@ export const createDoubleSpendConstrainedWorkflowAdapter = (
           "field certification action does not match the observed chunk UTxOs",
         );
       }
+      const cert = config.fieldPreimageCertificate;
       return (
         await certifyFaultProofFieldCarriage({
           lucid: config.lucid,
           network: config.network,
           signer: config.signer,
           planned: plan,
-          certificatePolicyId: config.fieldPreimageCertificate.policyId,
-          certificateMintingScript:
-            config.fieldPreimageCertificate.mintingScript,
-          certificateReferenceScriptUtxo:
-            config.fieldPreimageCertificate.referenceScriptUtxo,
+          certificatePolicyId: cert.policyId,
+          certificateMintingScript: cert.mintingScript,
+          certificateReferenceScriptUtxo: cert.referenceScriptUtxo,
           chunkUtxos: publications,
           compactCbor: tx.nativeTxCompactCbor,
+          witnessSetCompactCbor: witnessSetCompactCborOfDoubleSpendTx(tx),
         })
       ).transaction;
     }

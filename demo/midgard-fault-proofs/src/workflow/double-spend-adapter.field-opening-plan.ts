@@ -1,7 +1,10 @@
+import { L2TransactionSource } from "@al-ft/midgard-sdk/core";
 import { MIDGARD_FIELD_INDEX } from "@al-ft/midgard-sdk/fraud-proof";
+import { Data } from "@lucid-evolution/lucid";
 
 import { planFaultProofFieldOpening } from "../field-opening.plan-fault-proof-field-opening.js";
 import { resolvePublishedProofChunks } from "../publish-proof-chunks.js";
+import { parseSubmitStep01TxInclusion } from "../step-support.js";
 import type {
   DoubleSpendArtifact,
   DoubleSpendConstrainedWorkflowAdapterConfig,
@@ -10,6 +13,14 @@ import {
   proofMaterialsAccess,
   type ProofMaterialsHolder,
 } from "./proof-materials-view.js";
+
+export const witnessSetCompactCborOfDoubleSpendTx = (
+  tx: DoubleSpendArtifact["tx1"],
+): string =>
+  Data.from(
+    parseSubmitStep01TxInclusion(tx.inclusion).l2TransactionSourceCbor,
+    L2TransactionSource,
+  ).source.witness_set_compact_cbor;
 
 export const createDoubleSpendFieldOpeningPlan = (
   config: DoubleSpendConstrainedWorkflowAdapterConfig,

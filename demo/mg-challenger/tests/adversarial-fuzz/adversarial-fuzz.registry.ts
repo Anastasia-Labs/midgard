@@ -1,5 +1,8 @@
 import { WATCHER_INSTALLED_WORKFLOW_CATEGORIES } from "../../src/fault-proofs/fault-proof-application.production-dependencies.js";
 import { makeExtendedRng } from "./adversarial-fuzz.config.js";
+import { generateOneDifferentialScenario } from "./adversarial-fuzz.differential.js";
+import { generateOneDirBAttackScenario } from "./adversarial-fuzz.dir-b-all.js";
+import { generateRandomizedMultiBlockScenario } from "./adversarial-fuzz.multiblock.js";
 import {
   buildBlockLevelScenarios,
   buildCompoundScenarios,
@@ -13,6 +16,7 @@ import {
   buildLatePhaseScenarios,
   LATE_PHASE_FAMILIES,
 } from "./adversarial-fuzz.mutations-late.js";
+import { generateRandomizedScaleScenario } from "./adversarial-fuzz.scale.js";
 import type {
   AdversarialScenario,
   SinglePartyFaultCategory,
@@ -127,10 +131,14 @@ export const buildFullSinglePartyMatrix = (
 };
 
 /**
- * Generate one randomized cross-stack scenario from a seed, sampling across:
- * - honest randomized blocks (~15%, asserting 0 false positives)
- * - compound multi-fault Dir A / Dir B masking / out-of-domain Dir B (~30%)
- * - randomized single-family Dir A / Dir B / block-level cases (~55%)
+ * Generate one randomized cross-stack scenario from a seed, sampling across
+ * every adversarial generator:
+ * - honest randomized blocks (~10%, asserting 0 false positives)
+ * - unconstrained combinatorial differential oracle mutator (~30%)
+ * - all-vs-all 49-variant Direction B attacks (~20%)
+ * - adversarial-scale Tier-2/Tier-3/multi-chunk/high-fanout (~15%)
+ * - multi-block chains & mid-proof crash/restart (~10%)
+ * - compound / single-family Dir A / Dir B / block-level pool (~15%)
  */
 export const generateRandomizedScenario = (
   seed: number,
@@ -140,6 +148,18 @@ export const generateRandomizedScenario = (
   const rng = makeExtendedRng(seed);
   if (familyFilter !== null) {
     if (familyFilter.has("honest")) return buildHonestRandomScenario(seed);
+    if (familyFilter.has("differential")) {
+      return generateOneDifferentialScenario(seed, index);
+    }
+    if (familyFilter.has("scale")) {
+      return generateRandomizedScaleScenario(seed, index);
+    }
+    if (familyFilter.has("dir_b_all")) {
+      return generateOneDirBAttackScenario(seed, index);
+    }
+    if (familyFilter.has("multi_block") || familyFilter.has("restart")) {
+      return generateRandomizedMultiBlockScenario(seed, index);
+    }
     if (familyFilter.has("compound")) {
       const compounds = buildCompoundScenarios(seed);
       return rng.pick(compounds);
@@ -153,11 +173,23 @@ export const generateRandomizedScenario = (
     return rng.pick(matching);
   }
   const bucket = rng.int(20);
-  if (bucket < 3) {
+  if (bucket < 2) {
     const scenario = buildHonestRandomScenario(seed);
     return { ...scenario, id: `fuzz-${index.toString()}-${scenario.id}` };
   }
-  if (bucket < 9) {
+  if (bucket < 8) {
+    return generateOneDifferentialScenario(seed, index);
+  }
+  if (bucket < 12) {
+    return generateOneDirBAttackScenario(seed, index);
+  }
+  if (bucket < 15) {
+    return generateRandomizedScaleScenario(seed, index);
+  }
+  if (bucket < 17) {
+    return generateRandomizedMultiBlockScenario(seed, index);
+  }
+  if (bucket < 18) {
     const compounds = buildCompoundScenarios(seed);
     const chosen = rng.pick(compounds);
     return { ...chosen, id: `fuzz-${index.toString()}-${chosen.id}` };

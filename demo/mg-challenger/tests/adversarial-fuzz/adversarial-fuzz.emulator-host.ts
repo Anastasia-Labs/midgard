@@ -2,22 +2,17 @@ import { mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { performance } from "node:perf_hooks";
 
-import { DEPLOYMENT_MANIFEST_L1_FINALITY } from "@al-ft/midgard-core/deployment-manifest-identity";
 import { SELECTED_DEPLOYMENT_PROFILE } from "@al-ft/midgard-core/deployment-profile";
 import { resolveProverSigner } from "@al-ft/midgard-fault-proofs/runtime";
 import { recordCrossBlockRawEmulator } from "@al-ft/midgard-fault-proofs/test-support/cross-block-raw-emulator";
+import type { FraudProofWorkflowTerminal } from "@al-ft/midgard-fault-proofs/workflow/identity";
 import {
   FRAUD_PROOF_L1_SOURCE,
   type FraudProofL1Source,
 } from "@al-ft/midgard-fault-proofs/workflow/l1-source";
 import { watcherSha256CanonicalJson } from "@al-ft/midgard-replica/canonical-json";
-import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKDa from "@al-ft/midgard-sdk/da";
-import {
-  generateEmulatorAccount,
-  type Provider,
-  toUnit,
-} from "@lucid-evolution/lucid";
+import { generateEmulatorAccount, Lucid } from "@lucid-evolution/lucid";
 import { publishWorkflowDeployment } from "mg-sequencer/tests/helpers/published-workflow-deployment.publish-workflow-deployment";
 import { createPublishedWorkflowDeploymentAccounts } from "mg-sequencer/tests/helpers/published-workflow-deployment.submit-published-initialization";
 import { vi } from "vitest";
@@ -33,29 +28,40 @@ import {
   installVanRossemTelemetryGuard,
   makeExtendedRng,
 } from "./adversarial-fuzz.config.js";
+import { driveValidationTraceDispute } from "./adversarial-fuzz.emulator-host.dispute.js";
+import {
+  assertDaHashPreimageFailClosed,
+  assertHonestBlocksHealthy,
+  assertPostRemovalMultiBlockInvariants,
+  classifyFromObs,
+  commitScenarioChain,
+  summarizeProofTelemetry,
+} from "./adversarial-fuzz.emulator-host.invariants.js";
 import {
   buildStateQueueObservations,
-  driveWatcherFaultProof,
   runDaHashPreimageRawScenario,
 } from "./adversarial-fuzz.emulator-host.observations.js";
 import {
+  driveWatcherFaultProof,
+  driveWatcherFaultProofWithRestart,
+  type SubmitHook,
+} from "./adversarial-fuzz.emulator-host.restart.js";
+import {
   advancePastHistoryProtection,
-  assertPostRemovalInvariants,
   buildRawWatcherConfig,
   captureEmulatorSnapshot,
+  createEmulatorProvider,
   createScenarioReplayedLedger,
-  ensureCommitWindow,
   fundHostWalletsAndTxOrderRef,
   restoreEmulatorSnapshot,
   settleSchedulerAndReadGenesis,
-  summarizeProofTelemetry,
 } from "./adversarial-fuzz.emulator-host.setup.js";
 import { createL1EventMinters } from "./adversarial-fuzz.l1-events.js";
 import type {
   AdversarialBuildContext,
   AdversarialScenario,
+  BuiltHeaderBlock,
   CaseTelemetry,
-  SinglePartyFaultCategory,
 } from "./adversarial-fuzz.types.js";
 
 export type AdversarialFuzzHost = Readonly<{
@@ -82,11 +88,9 @@ export const createAdversarialFuzzHost =
       dateNowSpy.mockRestore();
       guard.restore();
       recorder.restore();
-      if (previousProverKey === undefined) {
+      if (previousProverKey === undefined)
         delete process.env.MIDGARD_WATCHER_PROVER_KEY;
-      } else {
-        process.env.MIDGARD_WATCHER_PROVER_KEY = previousProverKey;
-      }
+      else process.env.MIDGARD_WATCHER_PROVER_KEY = previousProverKey;
       await rm(directory, { recursive: true, force: true });
     };
 
@@ -107,14 +111,18 @@ export const createAdversarialFuzzHost =
         network: deployment.manifest.network,
         walletSeedPhrase: proverAccount.seedPhrase,
       });
+      const forcedPublisherSigner = resolveProverSigner({
+        network: deployment.manifest.network,
+        walletSeedPhrase: accounts.operator.seedPhrase,
+      });
       const txOrderMintRefUtxo = await fundHostWalletsAndTxOrderRef(
         deployment,
         proverSigner.address,
         actor.address,
+        forcedPublisherSigner.address,
       );
       const { rootUnit, genesisHeaderHash, genesisUtxosRoot, genesisEndTime } =
         await settleSchedulerAndReadGenesis(deployment);
-
       const authority = await createPublishedWatcherDeploymentAuthority({
         deployment,
         directory,
@@ -131,21 +139,19 @@ export const createAdversarialFuzzHost =
       await writeFile(watcherConfigPath, JSON.stringify(rawWatcherConfig));
       const watcherConfig = parseWatcherConfig(rawWatcherConfig);
 
-      const baseSnapshot = captureEmulatorSnapshot(deployment.emulator);
+      const emulator = deployment.emulator;
+      const baseSnapshot = captureEmulatorSnapshot(emulator);
       const baseRowCount = recorder.rows.length;
       const baseSignedKeys = new Set(recorder.signedCbors.keys());
       const baseAcceptedKeys = new Set(recorder.acceptedTransactions.keys());
-
       const restoreBaseState = (): void => {
-        restoreEmulatorSnapshot(deployment.emulator, baseSnapshot);
+        restoreEmulatorSnapshot(emulator, baseSnapshot);
         recorder.rows.length = baseRowCount;
-        for (const key of [...recorder.signedCbors.keys()]) {
-          if (!baseSignedKeys.has(key)) recorder.signedCbors.delete(key);
+        for (const k of [...recorder.signedCbors.keys()]) {
+          if (!baseSignedKeys.has(k)) recorder.signedCbors.delete(k);
         }
-        for (const key of [...recorder.acceptedTransactions.keys()]) {
-          if (!baseAcceptedKeys.has(key)) {
-            recorder.acceptedTransactions.delete(key);
-          }
+        for (const k of [...recorder.acceptedTransactions.keys()]) {
+          if (!baseAcceptedKeys.has(k)) recorder.acceptedTransactions.delete(k);
         }
       };
 
@@ -160,24 +166,14 @@ export const createAdversarialFuzzHost =
         trancheByteLength: Number(geometry.tranche_byte_length),
         maxTrancheCount: Number(geometry.max_tranche_count),
       };
-      const emulator = deployment.emulator;
-      // Delegate through a plain Provider object so Lucid keeps Preprod's
-      // manifest slotConfig instead of overwriting it with Emulator's live slot.
-      const emulatorProvider: Provider = {
-        getProtocolParameters: () => emulator.getProtocolParameters(),
-        getUtxos: (addressOrCredential) =>
-          emulator.getUtxos(addressOrCredential),
-        getUtxosWithUnit: (addressOrCredential, unit) =>
-          emulator.getUtxosWithUnit(addressOrCredential, unit),
-        getUtxoByUnit: (unit) => emulator.getUtxoByUnit(unit),
-        getUtxosByOutRef: (outRefs) => emulator.getUtxosByOutRef(outRefs),
-        getDelegation: (rewardAddress) => emulator.getDelegation(rewardAddress),
-        getDatum: (datumHash) => emulator.getDatum(datumHash),
-        awaitTx: (txHash) => emulator.awaitTx(txHash),
-        submitTx: (tx) => emulator.submitTx(tx),
-        evaluateTx: (tx, additionalUTxOs) =>
-          emulator.evaluateTx(tx, additionalUTxOs),
+      let activeSubmitHook: SubmitHook | undefined;
+      const setSubmitHook = (hook: SubmitHook | undefined): void => {
+        activeSubmitHook = hook;
       };
+      const emulatorProvider = createEmulatorProvider(
+        emulator,
+        () => activeSubmitHook,
+      );
       const l1Source: FraudProofL1Source = {
         sourceVersion: FRAUD_PROOF_L1_SOURCE,
         snapshotAuthority: () => recorder.authority,
@@ -193,13 +189,22 @@ export const createAdversarialFuzzHost =
         let captureActive = false;
         const scenarioDateSpy = vi
           .spyOn(Date, "now")
-          .mockImplementation(() => deployment.emulator.now());
+          .mockImplementation(() => emulator.now());
         try {
           restoreBaseState();
           process.env.MIDGARD_WATCHER_PROVER_KEY = proverAccount.seedPhrase;
+          const forcedPublisherLucid = await Lucid(
+            createEmulatorProvider(emulator, () => undefined),
+            deployment.manifest.network,
+            deployment.manifest.network === "Custom"
+              ? { slotConfig: deployment.manifest.l1SlotConfig }
+              : {},
+          );
+          forcedPublisherSigner.selectWallet(forcedPublisherLucid);
           const minters = createL1EventMinters({
             deployment,
             txOrderMintRefUtxo,
+            forcedPublisherLucid,
           });
           const ctx: AdversarialBuildContext = {
             rng: makeExtendedRng(scenario.seed),
@@ -209,85 +214,116 @@ export const createAdversarialFuzzHost =
             genesisUtxosRoot,
             genesisEndTime,
             l1SlotConfig: deployment.manifest.l1SlotConfig,
-            nowMs: () => deployment.emulator.now(),
-            blockSlotFor: (unixTimeMs) =>
-              BigInt(
-                deployment.operatorLucid.unixTimeToSlot(Number(unixTimeMs)),
-              ),
-            advanceToMs: async (targetUnixTimeMs) => {
-              await deployment.chain.awaitLedgerTime(targetUnixTimeMs);
+            nowMs: () => emulator.now(),
+            blockSlotFor: (ms) =>
+              BigInt(deployment.operatorLucid.unixTimeToSlot(Number(ms))),
+            advanceToMs: async (ms) => {
+              await deployment.chain.awaitLedgerTime(ms);
             },
-            mintDeposit: minters.mintDeposit,
-            mintWithdrawal: minters.mintWithdrawal,
-            mintForcedTxOrder: minters.mintForcedTxOrder,
+            ...minters,
           };
           const built = await scenario.build(ctx);
           mutationSummary = built.mutationSummary;
-
-          const [liveRoot] = await deployment.operatorLucid.utxosAtWithUnit(
-            deployment.contracts.stateQueue.spendingScriptAddress,
+          const honestBlocks = built.honestBlocks ?? [];
+          const commitChain: readonly BuiltHeaderBlock[] = [
+            built.predecessor,
+            ...honestBlocks.map((e) => e.block),
+            built.candidate,
+            ...(built.descendantBlocks ?? []),
+          ];
+          await commitScenarioChain({
+            deployment,
+            commitBlock: (block, anchorUtxo) => actor.commit(block, anchorUtxo),
             rootUnit,
-          );
-          if (liveRoot === undefined) {
-            throw new Error("State queue root UTxO missing before commit");
-          }
-          await ensureCommitWindow(deployment, built.predecessor);
-          await actor.commit(built.predecessor, liveRoot);
-          const predUnit = toUnit(
-            deployment.contracts.stateQueue.policyId,
-            SDK.STATE_QUEUE_NODE_ASSET_NAME_PREFIX +
-              built.predecessor.headerHash,
-          );
-          const [predUtxo] = await deployment.operatorLucid.utxosAtWithUnit(
-            deployment.contracts.stateQueue.spendingScriptAddress,
-            predUnit,
-          );
-          if (predUtxo === undefined) {
-            throw new Error("Committed predecessor state_queue UTxO missing");
-          }
-          await ensureCommitWindow(deployment, built.candidate);
-          await actor.commit(built.candidate, predUtxo);
-          deployment.emulator.awaitBlock(
-            DEPLOYMENT_MANIFEST_L1_FINALITY.confirmationDepth + 1,
-          );
-          const minProofTimeMs = Number(built.candidate.header.endTime) + 5_000;
-          if (deployment.emulator.now() < minProofTimeMs) {
-            await deployment.chain.awaitLedgerTime(minProofTimeMs);
-          }
+            commitChain,
+          });
 
-          const observations = await buildStateQueueObservations({
-            deployment,
-            deploymentAuthority: authority.deploymentAuthority,
-            targetHeaderHash: built.candidate.headerHash,
-          });
-          const replayedLedger = await createScenarioReplayedLedger({
-            deployment,
-            built,
-            publishCandidateToDa: scenario.mode !== "da_hash_preimage_raw",
-            daResponseGeometry,
-            availabilityAuthority,
-            daBindingsByHeaderHash: observations.daBindingsByHeaderHash,
-          });
-          const application = createWatcherFaultProofApplication({
-            watcherConfig,
-            l1: { provider: emulatorProvider, source: () => l1Source },
-            replayedLedger,
-            deploymentAuthority: authority.deploymentAuthority,
-            infrastructure: {
-              manifestPath: authority.manifestPath,
-              blueprintPath: authority.blueprintPath,
-              deploymentInfoPath: authority.deploymentInfoPath,
-            },
-            fundingProfileOverlay: authority.fundingProfileOverlay,
-          });
+          const obsFor = (targetHeaderHash: string) =>
+            buildStateQueueObservations({
+              deployment,
+              deploymentAuthority: authority.deploymentAuthority,
+              targetHeaderHash,
+            });
+          const observations = await obsFor(built.candidate.headerHash);
+          const createFreshApplication = async () =>
+            createWatcherFaultProofApplication({
+              watcherConfig,
+              l1: { provider: emulatorProvider, source: () => l1Source },
+              replayedLedger: await createScenarioReplayedLedger({
+                deployment,
+                built,
+                publishCandidateToDa: true,
+                daResponseGeometry,
+                availabilityAuthority,
+                daBindingsByHeaderHash: observations.daBindingsByHeaderHash,
+              }),
+              deploymentAuthority: authority.deploymentAuthority,
+              infrastructure: {
+                manifestPath: authority.manifestPath,
+                blueprintPath: authority.blueprintPath,
+                deploymentInfoPath: authority.deploymentInfoPath,
+              },
+              fundingProfileOverlay: authority.fundingProfileOverlay,
+            });
+
+          let activeApplication = await createFreshApplication();
+          const finishTelemetry = (
+            classifiedDecision: CaseTelemetry["classifiedDecision"],
+            classifiedCategory: CaseTelemetry["classifiedCategory"],
+            restarted: boolean,
+          ): CaseTelemetry => {
+            const proofTxs = guard.endCapture();
+            captureActive = false;
+            if (classifiedCategory === null && proofTxs.length !== 0) {
+              throw new Error(
+                `Expected 0 proof txs for healthy block, got ${proofTxs.length.toString()}`,
+              );
+            }
+            if (classifiedCategory !== null && proofTxs.length < 1) {
+              throw new Error(
+                `Expected >= 1 proof tx for ${classifiedCategory}`,
+              );
+            }
+            return {
+              id: scenario.id,
+              family: scenario.family,
+              direction: scenario.direction,
+              seed: scenario.seed,
+              classifiedDecision,
+              classifiedCategory,
+              proofTxCount: proofTxs.length,
+              ...summarizeProofTelemetry(proofTxs, scenario.id),
+              durationMs: Math.round(performance.now() - startedAt),
+              ...(restarted ? { restarted: true } : {}),
+              ...(built.oracleVerdict === undefined
+                ? {}
+                : { oracleValid: built.oracleVerdict.valid }),
+              ...(scenario.scaleTag === undefined
+                ? {}
+                : { scaleTag: scenario.scaleTag }),
+            };
+          };
+
           try {
+            await assertHonestBlocksHealthy({
+              application: activeApplication,
+              honestBlocks,
+              obsFor,
+            });
+
             guard.beginCapture(scenario.id);
             captureActive = true;
             if (scenario.mode === "da_hash_preimage_raw") {
+              await assertDaHashPreimageFailClosed(
+                activeApplication,
+                hubOraclePolicyId,
+                built.candidate.headerHash,
+                observations,
+              );
               const leaves = built.rawTransactionsLeaves;
-              if (leaves === undefined || leaves.length === 0) {
+              if (!leaves?.length) {
                 throw new Error(
-                  "da_hash_preimage_raw scenario omitted rawTransactionsLeaves",
+                  "da_hash_preimage_raw omitted rawTransactionsLeaves",
                 );
               }
               const terminal = await runDaHashPreimageRawScenario({
@@ -297,119 +333,120 @@ export const createAdversarialFuzzHost =
                 l1Source,
                 observation: observations.observation,
                 rawTransactionsLeaves: leaves,
-                proofMaterials: application.proofMaterials,
+                proofMaterials: activeApplication.proofMaterials,
               });
-              await assertPostRemovalInvariants(
+              await assertPostRemovalMultiBlockInvariants(
                 deployment,
-                application,
-                built.candidate.headerHash,
+                activeApplication,
+                built,
                 "daHashPreimage",
                 terminal,
               );
-              const proofTxs = guard.endCapture();
-              captureActive = false;
-              if (proofTxs.length < 1) {
-                throw new Error(
-                  "Expected >= 1 proof transaction for daHashPreimage",
-                );
-              }
-              return {
-                id: scenario.id,
-                family: scenario.family,
-                direction: scenario.direction,
-                seed: scenario.seed,
-                classifiedDecision: "fault_detected",
-                classifiedCategory: "daHashPreimage",
-                proofTxCount: proofTxs.length,
-                ...summarizeProofTelemetry(proofTxs, scenario.id),
-                durationMs: Math.round(performance.now() - startedAt),
-              };
+              return finishTelemetry("fault_detected", "daHashPreimage", false);
             }
 
-            const decision = await application.classifyHeader({
-              observation: observations.observation,
-              stateQueueObservation: observations.stateQueueObservation,
-              header: observations.header,
-              authenticatedObservationDigest:
-                observations.authenticatedObservationDigest,
-              ...(observations.predecessor === undefined
-                ? {}
-                : { predecessor: observations.predecessor }),
-            });
-            if (scenario.expectHealthy) {
+            const decision = await classifyFromObs(
+              activeApplication,
+              observations,
+            );
+            const expectHealthy =
+              built.oracleVerdict !== undefined
+                ? built.oracleVerdict.valid ||
+                  built.oracleVerdict.unansweredByDesign === true
+                : scenario.expectHealthy === true;
+            if (expectHealthy) {
               if (decision.decision !== "healthy") {
                 throw new Error(
-                  `Expected healthy classification, got decision=${decision.decision} category=${decision.decision === "fault_detected" ? decision.category : "none"}`,
+                  `Expected healthy${built.oracleVerdict ? ` (oracle: ${built.oracleVerdict.reason})` : ""}, got decision=${decision.decision} category=${decision.decision === "fault_detected" ? decision.category : "none"}`,
                 );
               }
-              const proofTxs = guard.endCapture();
-              captureActive = false;
-              return {
-                id: scenario.id,
-                family: scenario.family,
-                direction: scenario.direction,
-                seed: scenario.seed,
-                classifiedDecision: decision.decision,
-                classifiedCategory: null,
-                proofTxCount: proofTxs.length,
-                ...summarizeProofTelemetry(proofTxs, scenario.id),
-                durationMs: Math.round(performance.now() - startedAt),
-              };
+              return finishTelemetry(decision.decision, null, false);
             }
             if (decision.decision !== "fault_detected") {
+              const oracleDetail =
+                built.oracleVerdict === undefined
+                  ? ""
+                  : ` oracle="${built.oracleVerdict.reason}" mutation="${built.mutationSummary}" seed=${scenario.seed.toString()}`;
               throw new Error(
-                `Expected fault_detected classification, got decision=${decision.decision}${decision.decision === "unprovable" ? ` reason=${decision.reason} violation=${decision.violationId}` : ""}`,
+                `Expected fault_detected, got decision=${decision.decision}${decision.decision === "unprovable" ? ` reason=${decision.reason} violation=${decision.violationId}` : ""}${oracleDetail}`,
               );
             }
             if (
               scenario.expectedCategories.length > 0 &&
-              !scenario.expectedCategories.includes(
-                decision.category as SinglePartyFaultCategory,
-              )
+              !scenario.expectedCategories.includes(decision.category)
             ) {
               throw new Error(
-                `Classified category ${decision.category} not in expected [${scenario.expectedCategories.join(", ")}]`,
+                `Category ${decision.category} not in expected [${scenario.expectedCategories.join(", ")}]`,
               );
             }
-            const terminal = await driveWatcherFaultProof({
+
+            const common = {
               deployment,
-              application,
+              application: activeApplication,
               decision,
               hubOraclePolicyId,
-              headerHash: built.candidate.headerHash,
               watcherConfigPath,
-            });
-            await assertPostRemovalInvariants(
+            };
+            let terminal: FraudProofWorkflowTerminal;
+            let restarted = false;
+            if (
+              decision.category === "validationTraceDispute" ||
+              scenario.mode === "validation_trace_dispute"
+            ) {
+              ({ terminal, activeApplication, restarted } =
+                await driveValidationTraceDispute({
+                  ...common,
+                  built,
+                  observations,
+                  operatorVkey: actor.operatorVkey,
+                  ...(scenario.disputeDefense
+                    ? { disputeDefense: scenario.disputeDefense }
+                    : {}),
+                  ...(scenario.restartAfterTx === undefined
+                    ? {}
+                    : { restartAfterTx: scenario.restartAfterTx }),
+                  setSubmitHook,
+                  createFreshApplication,
+                }));
+            } else if (
+              scenario.restartAfterTx !== undefined &&
+              scenario.restartAfterTx > 0
+            ) {
+              ({ terminal, activeApplication, restarted } =
+                await driveWatcherFaultProofWithRestart({
+                  ...common,
+                  observations,
+                  headerHash: built.candidate.headerHash,
+                  restartAfterTx: scenario.restartAfterTx,
+                  setSubmitHook,
+                  createFreshApplication,
+                }));
+            } else {
+              terminal = await driveWatcherFaultProof({
+                ...common,
+                headerHash: built.candidate.headerHash,
+              });
+            }
+
+            await assertPostRemovalMultiBlockInvariants(
               deployment,
-              application,
-              built.candidate.headerHash,
+              activeApplication,
+              built,
               decision.category,
               terminal,
             );
-            const proofTxs = guard.endCapture();
-            captureActive = false;
-            if (proofTxs.length < 1) {
-              throw new Error(
-                `Expected >= 1 proof transaction for ${decision.category}`,
-              );
-            }
-            return {
-              id: scenario.id,
-              family: scenario.family,
-              direction: scenario.direction,
-              seed: scenario.seed,
-              classifiedDecision: decision.decision,
-              classifiedCategory: decision.category,
-              proofTxCount: proofTxs.length,
-              ...summarizeProofTelemetry(proofTxs, scenario.id),
-              durationMs: Math.round(performance.now() - startedAt),
-            };
+            return finishTelemetry(
+              decision.decision,
+              decision.category,
+              restarted,
+            );
           } finally {
+            setSubmitHook(undefined);
             if (captureActive) {
               guard.endCapture();
               captureActive = false;
             }
-            await application.close();
+            await activeApplication.close();
           }
         } catch (error) {
           throw new Error(

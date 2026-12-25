@@ -84,9 +84,18 @@ export const createMissingSignatureFieldPrerequisite = ({
     return {
       planned,
       compactCbor: admitted.nativeTxCompactCbor,
+      witnessSetCompactCbor: encodeWitnessSet(admitted.witnessSetCompact),
       certificate: certificateOf(),
     };
   };
+  const encodeWitnessSet = (
+    witnessSet: AdmittedMissingSignatureArtifact["witnessSetCompact"],
+  ): string =>
+    encodeMidgardNativeTxWitnessSetCompact({
+      addrTxWitsHash: Buffer.from(witnessSet.addr_tx_wits_hash, "hex"),
+      scriptTxWitsHash: Buffer.from(witnessSet.script_tx_wits_hash, "hex"),
+      redeemerTxWitsHash: Buffer.from(witnessSet.redeemer_tx_wits_hash, "hex"),
+    }).toString("hex");
   return createAuthenticatedFieldCarriagePrerequisitePort({
     category: "missingSignature",
     lucid: lucid,
@@ -130,20 +139,7 @@ export const createMissingSignatureFieldPrerequisite = ({
       return {
         planned,
         compactCbor: prepared.nativeTxCompactCbor,
-        witnessSetCompactCbor: encodeMidgardNativeTxWitnessSetCompact({
-          addrTxWitsHash: Buffer.from(
-            prepared.witnessSetCompact.addr_tx_wits_hash,
-            "hex",
-          ),
-          scriptTxWitsHash: Buffer.from(
-            prepared.witnessSetCompact.script_tx_wits_hash,
-            "hex",
-          ),
-          redeemerTxWitsHash: Buffer.from(
-            prepared.witnessSetCompact.redeemer_tx_wits_hash,
-            "hex",
-          ),
-        }).toString("hex"),
+        witnessSetCompactCbor: encodeWitnessSet(prepared.witnessSetCompact),
         certificate: certificateOf(),
       };
     },

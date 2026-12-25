@@ -5,7 +5,6 @@ import { Data, type LucidEvolution, type UTxO } from "@lucid-evolution/lucid";
 import { resolveFaultProofFieldPreimageCertificate } from "../field-opening.certify-fault-proof-field-carriage.js";
 import { planFaultProofFieldOpening } from "../field-opening.plan-fault-proof-field-opening.js";
 import { resolveFaultProofFieldCarriagePublications } from "../field-opening.publish-fault-proof-field-carriage.js";
-import { resolvePublishedProofChunks } from "../publish-proof-chunks.js";
 import type { StateQueueMutationLeaseCoordinator } from "../remove-fraudulent-block.js";
 import { parseOutRef, type ResolvedProverSigner } from "../runtime.js";
 import {
@@ -28,6 +27,7 @@ import {
 } from "../workflow/cursor-family-runtime.js";
 import { type FraudProofWorkflowDeploymentBinding } from "../workflow/deployment-manifest-binding.js";
 import type { FraudProofL1Source } from "../workflow/l1-source.js";
+import { resolveDirectFirstProofChunks } from "../workflow/proof-chunk-prerequisite.route-action-identity.js";
 import { proofMaterialsAccess } from "../workflow/proof-materials-view.js";
 import { workflowStepTransaction } from "../workflow/step-transaction.js";
 import {
@@ -231,12 +231,10 @@ export const createNativeScriptDecodingTransactionPort = (
                       "stateQueueBlockOutRef",
                     ),
                     txInclusion: inclusion,
-                    publishedProofChunks: await resolvePublishedProofChunks({
-                      lucid: config.lucid,
+                    publishedProofChunks: await resolveDirectFirstProofChunks({
+                      action,
                       address: config.signer.proofMaterialsAddress,
                       proofCbor: inclusion.txMembershipProofCbor,
-                      view: config.signer.proofMaterials,
-                      holder,
                     }),
                     referenceScriptUtxo: config.references.steps[0],
                     witnessReferenceScripts: config.references.witnesses,
@@ -251,13 +249,11 @@ export const createNativeScriptDecodingTransactionPort = (
                 const publishedProofChunks =
                   step02Proof === null
                     ? []
-                    : ((await resolvePublishedProofChunks({
-                        lucid: config.lucid,
+                    : await resolveDirectFirstProofChunks({
+                        action,
                         address: config.signer.proofMaterialsAddress,
                         proofCbor: step02Proof,
-                        view: config.signer.proofMaterials,
-                        holder,
-                      })) ?? []);
+                      });
                 return await buildNativeScriptDecodingStep02({
                   ...common,
                   blueprint: config.binding.blueprint,

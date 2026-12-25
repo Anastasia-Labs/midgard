@@ -50,6 +50,7 @@ const maxForks = parseMaxForks(process.env.MIDGARD_WATCHER_FORKS);
  * because their maturity cannot hold it.
  */
 const interactiveTests = [
+  "./tests/adversarial-fuzz/adversarial-fuzz-validation-trace.test.ts",
   "./tests/fault-proofs/watcher-installed-journey.test.ts",
   "./tests/fault-proofs/follower-validation-dispute-journey.test.ts",
   "./tests/fault-proofs/follower-validation-source-award-journey.test.ts",

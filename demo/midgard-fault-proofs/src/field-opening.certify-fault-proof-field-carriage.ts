@@ -1,11 +1,15 @@
 import type { MidgardFieldCarriagePlan } from "@al-ft/midgard-core";
-import { FIELD_PREIMAGE_CERTIFICATE_ASSET_NAME_HEX } from "@al-ft/midgard-sdk/core";
+import {
+  FIELD_PREIMAGE_CERTIFICATE_ASSET_NAME_HEX,
+  L2TransactionSource,
+} from "@al-ft/midgard-sdk/core";
 import {
   buildUnsignedFieldPreimageCertificationProgram,
   deriveFieldPreimageCertification,
 } from "@al-ft/midgard-sdk/state-queue";
 import {
   credentialToAddress,
+  Data,
   type LucidEvolution,
   type MintingPolicy,
   type Network,
@@ -20,6 +24,12 @@ import { fieldCarriagePlanTransactions } from "./field-opening.publish-fault-pro
 import type { ResolvedProverSigner } from "./runtime.js";
 import { finishStep } from "./step-completion.js";
 import { workflowReferenceScript } from "./workflow/transaction-boundary.js";
+
+export const witnessSetCompactCborOfL2Source = (
+  l2TransactionSourceCbor: string,
+): string =>
+  Data.from(l2TransactionSourceCbor, L2TransactionSource).source
+    .witness_set_compact_cbor;
 
 export const fieldPreimageCertificateAddress = ({
   network,
