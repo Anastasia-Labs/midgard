@@ -77,7 +77,7 @@ export type FieldCarriageRequirement = Readonly<{
   planned: FaultProofFieldOpeningPlan | RawCommittedFieldCarriagePlan;
   /** Exact compact bytes the tier-3 certificate policy welds. */
   compactCbor: string;
-  witnessSetCompactCbor?: string;
+  witnessSetCompactCbor: string;
   certificate: Readonly<{
     policyId: string;
     mintingScript: MintingPolicy;

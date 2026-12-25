@@ -12,16 +12,14 @@ import {
 } from "@al-ft/midgard-fault-proofs/workflow/workflow-run";
 import { CML } from "@lucid-evolution/lucid";
 
-import type {
-  WatcherFaultProofApplication,
-  WatcherInstalledWorkflowCategory,
-} from "../../src/fault-proofs/fault-proof-application.production-dependencies.js";
+import type { WatcherFaultProofApplication } from "../../src/fault-proofs/fault-proof-application.production-dependencies.js";
+import { classifyFromObs } from "./adversarial-fuzz.emulator-host.invariants.js";
 import type { BuiltStateQueueObservations } from "./adversarial-fuzz.emulator-host.observations.js";
 import type { PublishedEmulatorDeployment } from "./adversarial-fuzz.l1-events.js";
 
 export type SubmitHook = (txHash: string, txCbor: string) => void;
 
-export type RecordedSubmittedTx = Readonly<{
+type RecordedSubmittedTx = Readonly<{
   readonly txHash: string;
   readonly mintedPolicies: ReadonlySet<string>;
 }>;
@@ -32,8 +30,15 @@ export type DrivenProofOutcome = Readonly<{
   readonly restarted: boolean;
 }>;
 
+export type WorkflowTurnResult = Readonly<{
+  readonly kind?: string;
+  readonly phase?: string;
+  readonly reason?: string;
+  readonly terminal?: FraudProofWorkflowTerminal;
+}>;
+
 /** Collect policy IDs that `txCbor` mints with strictly positive quantity. */
-export const mintedPositivePolicies = (txCbor: string): ReadonlySet<string> => {
+const mintedPositivePolicies = (txCbor: string): ReadonlySet<string> => {
   const minted = new Set<string>();
   const tx = CML.Transaction.from_cbor_hex(txCbor);
   const body = tx.body();
@@ -79,7 +84,7 @@ export const mintedPositivePolicies = (txCbor: string): ReadonlySet<string> => {
  * Verify that Phase 2 after a simulated crash resumed from standing on-chain
  * state with zero duplicate tx hashes and zero re-submitted init/proof mints.
  */
-export const assertPostRestartResumeInvariants = ({
+const assertPostRestartResumeInvariants = ({
   deployment,
   phase1Txs,
   phase2Txs,
@@ -132,6 +137,69 @@ export const assertPostRestartResumeInvariants = ({
   }
 };
 
+export const driveWorkflowTurns = async <T extends WorkflowTurnResult>({
+  emulator,
+  label,
+  maxTurns = 64,
+  maxPreflightStalls = 3,
+  step,
+  onTerminal,
+  onPending,
+  onUnhandled,
+}: Readonly<{
+  readonly emulator: PublishedEmulatorDeployment["emulator"];
+  readonly label: string;
+  readonly maxTurns?: number;
+  readonly maxPreflightStalls?: number;
+  readonly step: () => Promise<T | "retry">;
+  readonly onTerminal?: (
+    terminal: FraudProofWorkflowTerminal,
+  ) => Promise<"accept" | "continue">;
+  readonly onPending?: (result: T) => Promise<void> | void;
+  readonly onUnhandled?: (result: T, summary: string) => Promise<boolean>;
+}>): Promise<FraudProofWorkflowTerminal> => {
+  let preflightStalls = 0;
+  let lastSummary = "none";
+  for (let turn = 0; turn < maxTurns; turn += 1) {
+    const res = await step();
+    if (res === "retry") continue;
+    lastSummary = `kind=${String(res.kind)} phase=${String(res.phase ?? "none")} reason=${String(res.reason ?? "none")}`;
+    if (
+      (res.kind === "terminal_included" || res.kind === "completed") &&
+      res.terminal !== undefined
+    ) {
+      if (
+        onTerminal !== undefined &&
+        (await onTerminal(res.terminal)) === "continue"
+      ) {
+        continue;
+      }
+      return res.terminal;
+    }
+    if (res.kind === "pending") {
+      if (onPending !== undefined) await onPending(res);
+      emulator.awaitBlock(1);
+      continue;
+    }
+    if (
+      res.kind === "stalled" &&
+      res.phase === "preflight" &&
+      preflightStalls < maxPreflightStalls
+    ) {
+      preflightStalls += 1;
+      emulator.awaitBlock(1);
+      continue;
+    }
+    if (onUnhandled !== undefined && (await onUnhandled(res, lastSummary))) {
+      continue;
+    }
+    throw new Error(`${label} did not progress (${lastSummary})`);
+  }
+  throw new Error(
+    `${label} exceeded ${maxTurns.toString()} turns (${lastSummary})`,
+  );
+};
+
 export type RestartSession = {
   readonly application: () => WatcherFaultProofApplication;
   readonly decision: () => HeaderFaultDecision;
@@ -142,7 +210,7 @@ export type RestartSession = {
   readonly handleRevocation: (error: unknown) => Promise<boolean>;
   readonly restartIfRevoked: () => Promise<boolean>;
   readonly assertCompleted: () => void;
-  readonly cleanup: (hadError: boolean) => Promise<void>;
+  readonly cleanup: () => void;
 };
 
 export const createRestartSession = ({
@@ -154,6 +222,7 @@ export const createRestartSession = ({
   restartAfterTx,
   setSubmitHook,
   createFreshApplication,
+  onApplicationReplaced,
 }: Readonly<{
   readonly deployment: PublishedEmulatorDeployment;
   readonly application: WatcherFaultProofApplication;
@@ -163,6 +232,7 @@ export const createRestartSession = ({
   readonly restartAfterTx: number | undefined;
   readonly setSubmitHook: (hook: SubmitHook | undefined) => void;
   readonly createFreshApplication: () => Promise<WatcherFaultProofApplication>;
+  readonly onApplicationReplaced?: (app: WatcherFaultProofApplication) => void;
 }>): RestartSession => {
   const category = decision.category;
   let activeApp = application;
@@ -204,16 +274,8 @@ export const createRestartSession = ({
     deployment.emulator.awaitBlock(1);
     await activeApp.close();
     activeApp = await createFreshApplication();
-    const decision2 = await activeApp.classifyHeader({
-      observation: observations.observation,
-      stateQueueObservation: observations.stateQueueObservation,
-      header: observations.header,
-      authenticatedObservationDigest:
-        observations.authenticatedObservationDigest,
-      ...(observations.predecessor === undefined
-        ? {}
-        : { predecessor: observations.predecessor }),
-    });
+    onApplicationReplaced?.(activeApp);
+    const decision2 = await classifyFromObs(activeApp, observations);
     if (decision2.decision !== "fault_detected") {
       throw new Error(
         `Post-restart classifyHeader expected fault_detected, got ${decision2.decision}`,
@@ -242,8 +304,9 @@ export const createRestartSession = ({
     isRestarted: () => restarted,
     phase1Count: () => phase1Txs.length,
     handleRevocation: async (error) => {
-      if (!isWorkflowActuationRevokedError(error) || !revoked || restarted)
+      if (!isWorkflowActuationRevokedError(error) || !revoked || restarted) {
         return false;
+      }
       await performRestart();
       return true;
     },
@@ -253,120 +316,17 @@ export const createRestartSession = ({
       return true;
     },
     assertCompleted: () => {
-      if (restarted)
+      if (restarted) {
         assertPostRestartResumeInvariants({ deployment, phase1Txs, phase2Txs });
+      }
     },
-    cleanup: async (hadError) => {
+    cleanup: () => {
       setSubmitHook(undefined);
-      if (hadError && activeApp !== application) await activeApp.close();
     },
   };
 };
 
-const runWatcherTurns = async ({
-  deployment,
-  application,
-  category,
-  hubOraclePolicyId,
-  headerHash,
-  decisionDigest,
-  actuationPermit,
-  objectiveWallet,
-  watcherConfigPath,
-  maxTurns = 64,
-}: Readonly<{
-  readonly deployment: PublishedEmulatorDeployment;
-  readonly application: WatcherFaultProofApplication;
-  readonly category: WatcherInstalledWorkflowCategory;
-  readonly hubOraclePolicyId: string;
-  readonly headerHash: string;
-  readonly decisionDigest: string;
-  readonly actuationPermit: WorkflowActuationPermit;
-  readonly objectiveWallet: WorkflowObjectiveWallet;
-  readonly watcherConfigPath: string;
-  readonly maxTurns?: number;
-}>): Promise<FraudProofWorkflowTerminal> => {
-  let preflightStalls = 0;
-  let lastSummary = "none";
-  for (let turn = 0; turn < maxTurns; turn += 1) {
-    const rawResult = await application.runOrResume({
-      category,
-      hubOraclePolicyId,
-      headerHash,
-      decisionDigest,
-      actuationPermit,
-      objectiveWallet,
-      runtimeConfigPath: watcherConfigPath,
-    });
-    const res = rawResult as Readonly<{
-      kind?: string;
-      phase?: string;
-      reason?: string;
-      terminal?: FraudProofWorkflowTerminal;
-    }>;
-    lastSummary = `kind=${String(res.kind)} phase=${String(res.phase ?? "none")} reason=${String(res.reason ?? "none")}`;
-    if (
-      (res.kind === "terminal_included" || res.kind === "completed") &&
-      res.terminal !== undefined
-    ) {
-      return res.terminal;
-    }
-    if (res.kind === "pending") {
-      deployment.emulator.awaitBlock(1);
-      continue;
-    }
-    if (
-      res.kind === "stalled" &&
-      res.phase === "preflight" &&
-      preflightStalls < 3
-    ) {
-      preflightStalls += 1;
-      deployment.emulator.awaitBlock(1);
-      continue;
-    }
-    throw new Error(`Workflow ${category} did not progress (${lastSummary})`);
-  }
-  throw new Error(
-    `Workflow ${category} exceeded ${maxTurns.toString()} turns (${lastSummary})`,
-  );
-};
-
 export const driveWatcherFaultProof = async ({
-  deployment,
-  application,
-  decision,
-  hubOraclePolicyId,
-  headerHash,
-  watcherConfigPath,
-}: Readonly<{
-  readonly deployment: PublishedEmulatorDeployment;
-  readonly application: WatcherFaultProofApplication;
-  readonly decision: HeaderFaultDecision;
-  readonly hubOraclePolicyId: string;
-  readonly headerHash: string;
-  readonly watcherConfigPath: string;
-}>): Promise<FraudProofWorkflowTerminal> => {
-  const permitController = createWorkflowActuationPermitController({
-    decision,
-    rollbackGeneration: "1",
-  });
-  return await runWatcherTurns({
-    deployment,
-    application,
-    category: decision.category,
-    hubOraclePolicyId,
-    headerHash,
-    decisionDigest: decision.decisionDigest,
-    actuationPermit: permitController.permit,
-    objectiveWallet: createWorkflowObjectiveWallet({
-      category: decision.category,
-      headerHash,
-    }),
-    watcherConfigPath,
-  });
-};
-
-export const driveWatcherFaultProofWithRestart = async ({
   deployment,
   application,
   decision,
@@ -377,18 +337,55 @@ export const driveWatcherFaultProofWithRestart = async ({
   restartAfterTx,
   setSubmitHook,
   createFreshApplication,
+  onApplicationReplaced,
 }: Readonly<{
   readonly deployment: PublishedEmulatorDeployment;
   readonly application: WatcherFaultProofApplication;
   readonly decision: HeaderFaultDecision;
-  readonly observations: BuiltStateQueueObservations;
+  readonly observations?: BuiltStateQueueObservations;
   readonly hubOraclePolicyId: string;
   readonly headerHash: string;
   readonly watcherConfigPath: string;
-  readonly restartAfterTx: number;
-  readonly setSubmitHook: (hook: SubmitHook | undefined) => void;
-  readonly createFreshApplication: () => Promise<WatcherFaultProofApplication>;
+  readonly restartAfterTx?: number;
+  readonly setSubmitHook?: (hook: SubmitHook | undefined) => void;
+  readonly createFreshApplication?: () => Promise<WatcherFaultProofApplication>;
+  readonly onApplicationReplaced?: (app: WatcherFaultProofApplication) => void;
 }>): Promise<DrivenProofOutcome> => {
+  if (restartAfterTx === undefined || restartAfterTx <= 0) {
+    const permitController = createWorkflowActuationPermitController({
+      decision,
+      rollbackGeneration: "1",
+    });
+    const objectiveWallet = createWorkflowObjectiveWallet({
+      category: decision.category,
+      headerHash,
+    });
+    const terminal = await driveWorkflowTurns({
+      emulator: deployment.emulator,
+      label: `Workflow ${decision.category}`,
+      step: async () =>
+        (await application.runOrResume({
+          category: decision.category,
+          hubOraclePolicyId,
+          headerHash,
+          decisionDigest: decision.decisionDigest,
+          actuationPermit: permitController.permit,
+          objectiveWallet,
+          runtimeConfigPath: watcherConfigPath,
+        })) as WorkflowTurnResult,
+    });
+    return { terminal, activeApplication: application, restarted: false };
+  }
+
+  if (
+    observations === undefined ||
+    setSubmitHook === undefined ||
+    createFreshApplication === undefined
+  ) {
+    throw new Error(
+      "driveWatcherFaultProof with restartAfterTx requires observations, setSubmitHook, and createFreshApplication",
+    );
+  }
   const session = createRestartSession({
     deployment,
     application,
@@ -398,29 +395,32 @@ export const driveWatcherFaultProofWithRestart = async ({
     restartAfterTx,
     setSubmitHook,
     createFreshApplication,
+    ...(onApplicationReplaced === undefined ? {} : { onApplicationReplaced }),
   });
-  const runPhase = () =>
-    runWatcherTurns({
-      deployment,
-      application: session.application(),
-      category: session.decision().category,
-      hubOraclePolicyId,
-      headerHash,
-      decisionDigest: session.decision().decisionDigest,
-      actuationPermit: session.permit(),
-      objectiveWallet: session.objectiveWallet(),
-      watcherConfigPath,
-    });
-  let failed = false;
   try {
-    let terminal: FraudProofWorkflowTerminal;
-    try {
-      terminal = await runPhase();
-      if (await session.restartIfRevoked()) terminal = await runPhase();
-    } catch (error) {
-      if (!(await session.handleRevocation(error))) throw error;
-      terminal = await runPhase();
-    }
+    const terminal = await driveWorkflowTurns({
+      emulator: deployment.emulator,
+      label: `Workflow ${decision.category}`,
+      maxTurns: 128,
+      step: async () => {
+        try {
+          return (await session.application().runOrResume({
+            category: session.decision().category,
+            hubOraclePolicyId,
+            headerHash,
+            decisionDigest: session.decision().decisionDigest,
+            actuationPermit: session.permit(),
+            objectiveWallet: session.objectiveWallet(),
+            runtimeConfigPath: watcherConfigPath,
+          })) as WorkflowTurnResult;
+        } catch (error) {
+          if (await session.handleRevocation(error)) return "retry";
+          throw error;
+        }
+      },
+      onTerminal: async () =>
+        (await session.restartIfRevoked()) ? "continue" : "accept",
+    });
     if (!session.isRestarted() && restartAfterTx === 1) {
       throw new Error(
         `Expected simulated crash after tx 1 to trigger restart (submitted ${session.phase1Count().toString()} tx(s))`,
@@ -432,10 +432,7 @@ export const driveWatcherFaultProofWithRestart = async ({
       activeApplication: session.application(),
       restarted: session.isRestarted(),
     };
-  } catch (error) {
-    failed = true;
-    throw error;
   } finally {
-    await session.cleanup(failed);
+    session.cleanup();
   }
 };

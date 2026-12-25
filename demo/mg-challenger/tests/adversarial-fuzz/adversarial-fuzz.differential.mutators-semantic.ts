@@ -12,24 +12,23 @@ import {
 } from "./adversarial-fuzz.differential.mutators.js";
 import {
   buildDaalInputCrossingTx,
-  entryValue,
-  makeBalancedOutput,
   makeDistinctSortedHashes28,
-  makeEnterpriseAddressBytes,
   makeLovelaceOutput,
-  makeSyntheticOutRef,
-  withExtraPredecessorEntries,
 } from "./adversarial-fuzz.mutations-early-tx.js";
 import {
-  corruptFirstAddressWitnessSignature,
+  corruptAddressWitnessAt,
   distinctHash28,
   EMPTY_FIELD_PREIMAGE,
+  entryValue,
+  makeBalancedOutput,
   makeNativeScriptWitness,
   makeRedeemerItem,
-  plutusV3IntegrityHash,
-} from "./adversarial-fuzz.mutations-late-helpers.js";
+  makeSyntheticOutRef,
+  withExtraPredecessorEntries,
+} from "./adversarial-fuzz.tx-helpers.js";
 import type { CanonicalLedgerEntry } from "./adversarial-fuzz.types.js";
 import {
+  makeEnterpriseAddressBytes,
   makeMultiAssetOutputCbor,
   makeSignedNativeTx,
 } from "./adversarial-fuzz.world-builder.js";
@@ -148,7 +147,7 @@ export const SEMANTIC_MUTATORS: readonly DifferentialMutator[] = Object.freeze([
     ];
   }),
   l2Mut("sem_corrupt_ed25519_signature", "pubkey", (w, e) => [
-    corruptFirstAddressWitnessSignature(makePubkeyTxOn(w, e).txCbor),
+    corruptAddressWitnessAt(makePubkeyTxOn(w, e).txCbor, 0),
     "corrupted Ed25519 signature",
   ]),
   l2Mut("sem_add_unsigned_required_signer", "pubkey", (w, e, rng) => [
@@ -227,7 +226,6 @@ export const SEMANTIC_MUTATORS: readonly DifferentialMutator[] = Object.freeze([
   l2Mut("sem_omit_required_redeemer", "plutusV3", (w, e) => [
     makePlutusTxOn(w, e, {
       redeemerTxWitsPreimageCbor: EMPTY_FIELD_PREIMAGE,
-      scriptDataHashOverride: plutusV3IntegrityHash(EMPTY_FIELD_PREIMAGE),
     }),
     "omitted Spend(0) redeemer",
   ]),
@@ -237,10 +235,7 @@ export const SEMANTIC_MUTATORS: readonly DifferentialMutator[] = Object.freeze([
       makeRedeemerItem("Spend", 1n),
     ]);
     return [
-      makePlutusTxOn(w, e, {
-        redeemerTxWitsPreimageCbor: red,
-        scriptDataHashOverride: plutusV3IntegrityHash(red),
-      }),
+      makePlutusTxOn(w, e, { redeemerTxWitsPreimageCbor: red }),
       "extra unused Spend(1) redeemer",
     ];
   }),
@@ -267,7 +262,12 @@ export const SEMANTIC_MUTATORS: readonly DifferentialMutator[] = Object.freeze([
       const red = CoreCodec.encodeMidgardFieldPreimage([
         makeRedeemerItem("Spend", 0n),
       ]);
-      const bad = Buffer.from(plutusV3IntegrityHash(red));
+      const bad = Buffer.from(
+        CoreCodec.computeScriptIntegrityHashForLanguages(
+          CoreCodec.midgardFieldCommitment(red),
+          ["PlutusV3"],
+        ),
+      );
       bad[0] = bad[0]! ^ 0xff;
       if (bad.every((b) => b === 0)) bad[1] = 0x01;
       return [

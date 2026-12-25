@@ -12,7 +12,7 @@ import {
 } from "@al-ft/midgard-fault-proofs/workflow/l1-source";
 import { watcherSha256CanonicalJson } from "@al-ft/midgard-replica/canonical-json";
 import * as SDKDa from "@al-ft/midgard-sdk/da";
-import { generateEmulatorAccount, Lucid } from "@lucid-evolution/lucid";
+import { type Emulator, generateEmulatorAccount } from "@lucid-evolution/lucid";
 import { publishWorkflowDeployment } from "mg-sequencer/tests/helpers/published-workflow-deployment.publish-workflow-deployment";
 import { createPublishedWorkflowDeploymentAccounts } from "mg-sequencer/tests/helpers/published-workflow-deployment.submit-published-initialization";
 import { vi } from "vitest";
@@ -31,19 +31,20 @@ import {
 import { driveValidationTraceDispute } from "./adversarial-fuzz.emulator-host.dispute.js";
 import {
   assertDaHashPreimageFailClosed,
+  assertExpectedDecision,
   assertHonestBlocksHealthy,
   assertPostRemovalMultiBlockInvariants,
+  buildCaseTelemetry,
   classifyFromObs,
   commitScenarioChain,
-  summarizeProofTelemetry,
 } from "./adversarial-fuzz.emulator-host.invariants.js";
 import {
-  buildStateQueueObservations,
+  captureStateQueueSnapshot,
   runDaHashPreimageRawScenario,
+  selectHeaderObservation,
 } from "./adversarial-fuzz.emulator-host.observations.js";
 import {
   driveWatcherFaultProof,
-  driveWatcherFaultProofWithRestart,
   type SubmitHook,
 } from "./adversarial-fuzz.emulator-host.restart.js";
 import {
@@ -56,13 +57,20 @@ import {
   restoreEmulatorSnapshot,
   settleSchedulerAndReadGenesis,
 } from "./adversarial-fuzz.emulator-host.setup.js";
-import { createL1EventMinters } from "./adversarial-fuzz.l1-events.js";
+import {
+  createL1EventMinters,
+  makeEmulatorLucid,
+} from "./adversarial-fuzz.l1-events.js";
 import type {
   AdversarialBuildContext,
   AdversarialScenario,
   BuiltHeaderBlock,
   CaseTelemetry,
 } from "./adversarial-fuzz.types.js";
+
+export type AdversarialFuzzHostOptions = Readonly<{
+  readonly rootSeed?: number;
+}>;
 
 export type AdversarialFuzzHost = Readonly<{
   readonly runScenario: (
@@ -71,32 +79,45 @@ export type AdversarialFuzzHost = Readonly<{
   readonly close: () => Promise<void>;
 }>;
 
-export const createAdversarialFuzzHost =
-  async (): Promise<AdversarialFuzzHost> => {
-    const previousProverKey = process.env.MIDGARD_WATCHER_PROVER_KEY;
-    const recorder = recordCrossBlockRawEmulator();
-    const accounts = createPublishedWorkflowDeploymentAccounts();
-    const deployment = await publishWorkflowDeployment({ accounts });
-    const guard = installVanRossemTelemetryGuard();
-    const dateNowSpy = vi
-      .spyOn(Date, "now")
-      .mockImplementation(() => deployment.emulator.now());
-    const directory = await realpath(
-      await mkdtemp(join(testStorageRoot, "adversarial-fuzz-")),
-    );
-    const cleanup = async (): Promise<void> => {
-      dateNowSpy.mockRestore();
-      guard.restore();
-      recorder.restore();
-      if (previousProverKey === undefined)
-        delete process.env.MIDGARD_WATCHER_PROVER_KEY;
-      else process.env.MIDGARD_WATCHER_PROVER_KEY = previousProverKey;
-      await rm(directory, { recursive: true, force: true });
-    };
+const withEmulatorClock = async <T>(
+  emulator: Emulator,
+  fn: () => Promise<T>,
+): Promise<T> => {
+  const spy = vi.spyOn(Date, "now").mockImplementation(() => emulator.now());
+  try {
+    return await fn();
+  } finally {
+    spy.mockRestore();
+  }
+};
 
-    try {
+export const createAdversarialFuzzHost = async (
+  options?: AdversarialFuzzHostOptions,
+): Promise<AdversarialFuzzHost> => {
+  const previousProverKey = process.env.MIDGARD_WATCHER_PROVER_KEY;
+  const recorder = recordCrossBlockRawEmulator();
+  const accounts = createPublishedWorkflowDeploymentAccounts();
+  const deployment = await publishWorkflowDeployment({ accounts });
+  const guard = installVanRossemTelemetryGuard();
+  const directory = await realpath(
+    await mkdtemp(join(testStorageRoot, "adversarial-fuzz-")),
+  );
+  const cleanup = async (): Promise<void> => {
+    guard.restore();
+    recorder.restore();
+    if (previousProverKey === undefined) {
+      delete process.env.MIDGARD_WATCHER_PROVER_KEY;
+    } else {
+      process.env.MIDGARD_WATCHER_PROVER_KEY = previousProverKey;
+    }
+    await rm(directory, { recursive: true, force: true });
+  };
+
+  try {
+    const emulator = deployment.emulator;
+    const env = await withEmulatorClock(emulator, async () => {
       await advancePastHistoryProtection(deployment);
-      const actor = await createPublishedWatcherBlockActor({
+      const blockActor = await createPublishedWatcherBlockActor({
         deployment,
         lucid: deployment.operatorLucid,
         daSignerConfig: {
@@ -105,11 +126,11 @@ export const createAdversarialFuzzHost =
           NETWORK: SELECTED_DEPLOYMENT_PROFILE.network,
         },
       });
-      await actor.onboardOperator();
-      const proverAccount = generateEmulatorAccount({ lovelace: 0n });
-      const proverSigner = resolveProverSigner({
+      await blockActor.onboardOperator();
+      const proverAcc = generateEmulatorAccount({ lovelace: 0n });
+      const resolvedProver = resolveProverSigner({
         network: deployment.manifest.network,
-        walletSeedPhrase: proverAccount.seedPhrase,
+        walletSeedPhrase: proverAcc.seedPhrase,
       });
       const forcedPublisherSigner = resolveProverSigner({
         network: deployment.manifest.network,
@@ -117,13 +138,22 @@ export const createAdversarialFuzzHost =
       });
       const txOrderMintRefUtxo = await fundHostWalletsAndTxOrderRef(
         deployment,
-        proverSigner.address,
-        actor.address,
+        resolvedProver.address,
+        blockActor.address,
         forcedPublisherSigner.address,
       );
-      const { rootUnit, genesisHeaderHash, genesisUtxosRoot, genesisEndTime } =
-        await settleSchedulerAndReadGenesis(deployment);
-      const authority = await createPublishedWatcherDeploymentAuthority({
+      const forcedLucid = await makeEmulatorLucid(
+        deployment,
+        createEmulatorProvider(emulator, () => undefined),
+      );
+      forcedPublisherSigner.selectWallet(forcedLucid);
+      const l1Minters = createL1EventMinters({
+        deployment,
+        txOrderMintRefUtxo,
+        forcedPublisherLucid: forcedLucid,
+      });
+      const genesis = await settleSchedulerAndReadGenesis(deployment);
+      const depAuthority = await createPublishedWatcherDeploymentAuthority({
         deployment,
         directory,
         fundingProfiles: [],
@@ -135,84 +165,80 @@ export const createAdversarialFuzzHost =
         },
       });
       const rawWatcherConfig = buildRawWatcherConfig(deployment, directory);
-      const watcherConfigPath = join(directory, "watcher.json");
-      await writeFile(watcherConfigPath, JSON.stringify(rawWatcherConfig));
-      const watcherConfig = parseWatcherConfig(rawWatcherConfig);
+      const configPath = join(directory, "watcher.json");
+      await writeFile(configPath, JSON.stringify(rawWatcherConfig));
+      return {
+        actor: blockActor,
+        proverAccount: proverAcc,
+        proverSigner: resolvedProver,
+        forcedPublisherLucid: forcedLucid,
+        minters: l1Minters,
+        ...genesis,
+        authority: depAuthority,
+        watcherConfigPath: configPath,
+        watcherConfig: parseWatcherConfig(rawWatcherConfig),
+        baseSnapshot: captureEmulatorSnapshot(emulator),
+      };
+    });
 
-      const emulator = deployment.emulator;
-      const baseSnapshot = captureEmulatorSnapshot(emulator);
-      const baseRowCount = recorder.rows.length;
-      const baseSignedKeys = new Set(recorder.signedCbors.keys());
-      const baseAcceptedKeys = new Set(recorder.acceptedTransactions.keys());
-      const restoreBaseState = (): void => {
-        restoreEmulatorSnapshot(emulator, baseSnapshot);
-        recorder.rows.length = baseRowCount;
-        for (const k of [...recorder.signedCbors.keys()]) {
-          if (!baseSignedKeys.has(k)) recorder.signedCbors.delete(k);
-        }
-        for (const k of [...recorder.acceptedTransactions.keys()]) {
-          if (!baseAcceptedKeys.has(k)) recorder.acceptedTransactions.delete(k);
-        }
-      };
+    const baseRowCount = recorder.rows.length;
+    const baseSignedKeys = new Set(recorder.signedCbors.keys());
+    const baseAcceptedKeys = new Set(recorder.acceptedTransactions.keys());
+    const restoreBaseState = (): void => {
+      restoreEmulatorSnapshot(emulator, env.baseSnapshot);
+      env.forcedPublisherLucid.clearUTxOOverride();
+      recorder.rows.length = baseRowCount;
+      for (const k of [...recorder.signedCbors.keys()]) {
+        if (!baseSignedKeys.has(k)) recorder.signedCbors.delete(k);
+      }
+      for (const k of [...recorder.acceptedTransactions.keys()]) {
+        if (!baseAcceptedKeys.has(k)) recorder.acceptedTransactions.delete(k);
+      }
+    };
 
-      const availabilityAuthority = watcherReplayAvailabilityAuthority(
-        authority.deploymentAuthority.deploymentIdentity,
-      );
-      const geometry = SDKDa.availabilityResponseGeometry(
-        deployment.manifest.availabilityChallenge!.responseGeometry,
-      );
-      const daResponseGeometry = {
-        chunkByteLength: Number(geometry.chunk_byte_length),
-        trancheByteLength: Number(geometry.tranche_byte_length),
-        maxTrancheCount: Number(geometry.max_tranche_count),
-      };
-      let activeSubmitHook: SubmitHook | undefined;
-      const setSubmitHook = (hook: SubmitHook | undefined): void => {
-        activeSubmitHook = hook;
-      };
-      const emulatorProvider = createEmulatorProvider(
-        emulator,
-        () => activeSubmitHook,
-      );
-      const l1Source: FraudProofL1Source = {
-        sourceVersion: FRAUD_PROOF_L1_SOURCE,
-        snapshotAuthority: () => recorder.authority,
-      };
-      const hubOraclePolicyId =
-        authority.deploymentAuthority.deploymentIdentity.hubOraclePolicyId;
+    const availabilityAuthority = watcherReplayAvailabilityAuthority(
+      env.authority.deploymentAuthority.deploymentIdentity,
+    );
+    const geometry = SDKDa.availabilityResponseGeometry(
+      deployment.manifest.availabilityChallenge!.responseGeometry,
+    );
+    const daResponseGeometry = {
+      chunkByteLength: Number(geometry.chunk_byte_length),
+      trancheByteLength: Number(geometry.tranche_byte_length),
+      maxTrancheCount: Number(geometry.max_tranche_count),
+    };
+    let activeSubmitHook: SubmitHook | undefined;
+    const setSubmitHook = (hook: SubmitHook | undefined): void => {
+      activeSubmitHook = hook;
+    };
+    const emulatorProvider = createEmulatorProvider(
+      emulator,
+      () => activeSubmitHook,
+    );
+    const l1Source: FraudProofL1Source = {
+      sourceVersion: FRAUD_PROOF_L1_SOURCE,
+      snapshotAuthority: () => recorder.authority,
+    };
+    const hubOraclePolicyId =
+      env.authority.deploymentAuthority.deploymentIdentity.hubOraclePolicyId;
 
-      const runScenario = async (
-        scenario: AdversarialScenario,
-      ): Promise<CaseTelemetry> => {
+    const runScenario = async (
+      scenario: AdversarialScenario,
+    ): Promise<CaseTelemetry> =>
+      await withEmulatorClock(emulator, async () => {
         const startedAt = performance.now();
         let mutationSummary: string | undefined;
         let captureActive = false;
-        const scenarioDateSpy = vi
-          .spyOn(Date, "now")
-          .mockImplementation(() => emulator.now());
         try {
           restoreBaseState();
-          process.env.MIDGARD_WATCHER_PROVER_KEY = proverAccount.seedPhrase;
-          const forcedPublisherLucid = await Lucid(
-            createEmulatorProvider(emulator, () => undefined),
-            deployment.manifest.network,
-            deployment.manifest.network === "Custom"
-              ? { slotConfig: deployment.manifest.l1SlotConfig }
-              : {},
-          );
-          forcedPublisherSigner.selectWallet(forcedPublisherLucid);
-          const minters = createL1EventMinters({
-            deployment,
-            txOrderMintRefUtxo,
-            forcedPublisherLucid,
-          });
+          process.env.MIDGARD_WATCHER_PROVER_KEY = env.proverAccount.seedPhrase;
           const ctx: AdversarialBuildContext = {
             rng: makeExtendedRng(scenario.seed),
             seed: scenario.seed,
-            operatorVkey: actor.operatorVkey,
-            genesisHeaderHash,
-            genesisUtxosRoot,
-            genesisEndTime,
+            operatorVkey: env.actor.operatorVkey,
+            genesisHeaderHash: env.genesisHeaderHash,
+            genesisUtxosRoot: env.genesisUtxosRoot,
+            genesisEndTime: env.genesisEndTime,
             l1SlotConfig: deployment.manifest.l1SlotConfig,
             nowMs: () => emulator.now(),
             blockSlotFor: (ms) =>
@@ -220,7 +246,7 @@ export const createAdversarialFuzzHost =
             advanceToMs: async (ms) => {
               await deployment.chain.awaitLedgerTime(ms);
             },
-            ...minters,
+            ...env.minters,
           };
           const built = await scenario.build(ctx);
           mutationSummary = built.mutationSummary;
@@ -233,37 +259,37 @@ export const createAdversarialFuzzHost =
           ];
           await commitScenarioChain({
             deployment,
-            commitBlock: (block, anchorUtxo) => actor.commit(block, anchorUtxo),
-            rootUnit,
+            commitBlock: (block, anchorUtxo) =>
+              env.actor.commit(block, anchorUtxo),
+            rootUnit: env.rootUnit,
             commitChain,
           });
 
+          const stateQueueSnapshot = await captureStateQueueSnapshot({
+            deployment,
+            deploymentAuthority: env.authority.deploymentAuthority,
+          });
           const obsFor = (targetHeaderHash: string) =>
-            buildStateQueueObservations({
-              deployment,
-              deploymentAuthority: authority.deploymentAuthority,
-              targetHeaderHash,
-            });
+            selectHeaderObservation(stateQueueSnapshot, targetHeaderHash);
           const observations = await obsFor(built.candidate.headerHash);
           const createFreshApplication = async () =>
             createWatcherFaultProofApplication({
-              watcherConfig,
+              watcherConfig: env.watcherConfig,
               l1: { provider: emulatorProvider, source: () => l1Source },
               replayedLedger: await createScenarioReplayedLedger({
                 deployment,
                 built,
-                publishCandidateToDa: true,
                 daResponseGeometry,
                 availabilityAuthority,
                 daBindingsByHeaderHash: observations.daBindingsByHeaderHash,
               }),
-              deploymentAuthority: authority.deploymentAuthority,
+              deploymentAuthority: env.authority.deploymentAuthority,
               infrastructure: {
-                manifestPath: authority.manifestPath,
-                blueprintPath: authority.blueprintPath,
-                deploymentInfoPath: authority.deploymentInfoPath,
+                manifestPath: env.authority.manifestPath,
+                blueprintPath: env.authority.blueprintPath,
+                deploymentInfoPath: env.authority.deploymentInfoPath,
               },
-              fundingProfileOverlay: authority.fundingProfileOverlay,
+              fundingProfileOverlay: env.authority.fundingProfileOverlay,
             });
 
           let activeApplication = await createFreshApplication();
@@ -274,34 +300,15 @@ export const createAdversarialFuzzHost =
           ): CaseTelemetry => {
             const proofTxs = guard.endCapture();
             captureActive = false;
-            if (classifiedCategory === null && proofTxs.length !== 0) {
-              throw new Error(
-                `Expected 0 proof txs for healthy block, got ${proofTxs.length.toString()}`,
-              );
-            }
-            if (classifiedCategory !== null && proofTxs.length < 1) {
-              throw new Error(
-                `Expected >= 1 proof tx for ${classifiedCategory}`,
-              );
-            }
-            return {
-              id: scenario.id,
-              family: scenario.family,
-              direction: scenario.direction,
-              seed: scenario.seed,
+            return buildCaseTelemetry({
+              scenario,
+              built,
+              proofTxs,
               classifiedDecision,
               classifiedCategory,
-              proofTxCount: proofTxs.length,
-              ...summarizeProofTelemetry(proofTxs, scenario.id),
+              restarted,
               durationMs: Math.round(performance.now() - startedAt),
-              ...(restarted ? { restarted: true } : {}),
-              ...(built.oracleVerdict === undefined
-                ? {}
-                : { oracleValid: built.oracleVerdict.valid }),
-              ...(scenario.scaleTag === undefined
-                ? {}
-                : { scaleTag: scenario.scaleTag }),
-            };
+            });
           };
 
           try {
@@ -329,7 +336,7 @@ export const createAdversarialFuzzHost =
               const terminal = await runDaHashPreimageRawScenario({
                 deployment,
                 provider: emulatorProvider,
-                proverSigner,
+                proverSigner: env.proverSigner,
                 l1Source,
                 observation: observations.observation,
                 rawTransactionsLeaves: leaves,
@@ -345,47 +352,34 @@ export const createAdversarialFuzzHost =
               return finishTelemetry("fault_detected", "daHashPreimage", false);
             }
 
-            const decision = await classifyFromObs(
+            const rawDecision = await classifyFromObs(
               activeApplication,
               observations,
             );
-            const expectHealthy =
-              built.oracleVerdict !== undefined
-                ? built.oracleVerdict.valid ||
-                  built.oracleVerdict.unansweredByDesign === true
-                : scenario.expectHealthy === true;
-            if (expectHealthy) {
-              if (decision.decision !== "healthy") {
-                throw new Error(
-                  `Expected healthy${built.oracleVerdict ? ` (oracle: ${built.oracleVerdict.reason})` : ""}, got decision=${decision.decision} category=${decision.decision === "fault_detected" ? decision.category : "none"}`,
-                );
-              }
-              return finishTelemetry(decision.decision, null, false);
-            }
-            if (decision.decision !== "fault_detected") {
-              const oracleDetail =
-                built.oracleVerdict === undefined
-                  ? ""
-                  : ` oracle="${built.oracleVerdict.reason}" mutation="${built.mutationSummary}" seed=${scenario.seed.toString()}`;
-              throw new Error(
-                `Expected fault_detected, got decision=${decision.decision}${decision.decision === "unprovable" ? ` reason=${decision.reason} violation=${decision.violationId}` : ""}${oracleDetail}`,
-              );
-            }
-            if (
-              scenario.expectedCategories.length > 0 &&
-              !scenario.expectedCategories.includes(decision.category)
-            ) {
-              throw new Error(
-                `Category ${decision.category} not in expected [${scenario.expectedCategories.join(", ")}]`,
-              );
+            const decision = assertExpectedDecision(
+              scenario,
+              built,
+              rawDecision,
+            );
+            if (decision === null) {
+              return finishTelemetry(rawDecision.decision, null, false);
             }
 
             const common = {
               deployment,
               application: activeApplication,
               decision,
+              observations,
               hubOraclePolicyId,
-              watcherConfigPath,
+              watcherConfigPath: env.watcherConfigPath,
+              ...(scenario.restartAfterTx === undefined
+                ? {}
+                : { restartAfterTx: scenario.restartAfterTx }),
+              setSubmitHook,
+              createFreshApplication,
+              onApplicationReplaced: (app: typeof activeApplication) => {
+                activeApplication = app;
+              },
             };
             let terminal: FraudProofWorkflowTerminal;
             let restarted = false;
@@ -397,35 +391,17 @@ export const createAdversarialFuzzHost =
                 await driveValidationTraceDispute({
                   ...common,
                   built,
-                  observations,
-                  operatorVkey: actor.operatorVkey,
+                  operatorVkey: env.actor.operatorVkey,
                   ...(scenario.disputeDefense
                     ? { disputeDefense: scenario.disputeDefense }
                     : {}),
-                  ...(scenario.restartAfterTx === undefined
-                    ? {}
-                    : { restartAfterTx: scenario.restartAfterTx }),
-                  setSubmitHook,
-                  createFreshApplication,
-                }));
-            } else if (
-              scenario.restartAfterTx !== undefined &&
-              scenario.restartAfterTx > 0
-            ) {
-              ({ terminal, activeApplication, restarted } =
-                await driveWatcherFaultProofWithRestart({
-                  ...common,
-                  observations,
-                  headerHash: built.candidate.headerHash,
-                  restartAfterTx: scenario.restartAfterTx,
-                  setSubmitHook,
-                  createFreshApplication,
                 }));
             } else {
-              terminal = await driveWatcherFaultProof({
-                ...common,
-                headerHash: built.candidate.headerHash,
-              });
+              ({ terminal, activeApplication, restarted } =
+                await driveWatcherFaultProof({
+                  ...common,
+                  headerHash: built.candidate.headerHash,
+                }));
             }
 
             await assertPostRemovalMultiBlockInvariants(
@@ -449,12 +425,15 @@ export const createAdversarialFuzzHost =
             await activeApplication.close();
           }
         } catch (error) {
+          const rootSeed = scenario.rootSeed ?? options?.rootSeed;
           throw new Error(
             formatFuzzFailure({
               id: scenario.id,
               family: scenario.family,
               direction: scenario.direction,
               seed: scenario.seed,
+              ...(rootSeed === undefined ? {} : { rootSeed }),
+              reproFilter: scenario.id,
               ...(mutationSummary === undefined ? {} : { mutationSummary }),
               detail:
                 error instanceof Error
@@ -462,14 +441,12 @@ export const createAdversarialFuzzHost =
                   : String(error),
             }),
           );
-        } finally {
-          scenarioDateSpy.mockRestore();
         }
-      };
+      });
 
-      return Object.freeze({ runScenario, close: cleanup });
-    } catch (error) {
-      await cleanup();
-      throw error;
-    }
-  };
+    return Object.freeze({ runScenario, close: cleanup });
+  } catch (error) {
+    await cleanup();
+    throw error;
+  }
+};

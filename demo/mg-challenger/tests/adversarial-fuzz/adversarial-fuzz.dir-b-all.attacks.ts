@@ -7,25 +7,23 @@ import { makeOutput } from "@al-ft/midgard-validation/tests/validation-fixtures"
 
 import type { ExtendedRng } from "./adversarial-fuzz.config.js";
 import { makeNonCanonicalOutputBait } from "./adversarial-fuzz.dir-b-all.owners.js";
+import { EARLY_DEFAULT_MIN_FEE_B } from "./adversarial-fuzz.mutations-early-helpers.js";
+import {
+  makeDistinctSortedHashes28,
+  makeLovelaceOutput,
+} from "./adversarial-fuzz.mutations-early-tx.js";
 import {
   buildForcedRejectionBlocks,
-  EARLY_DEFAULT_MIN_FEE_B,
-} from "./adversarial-fuzz.mutations-early-helpers.js";
-import {
+  corruptAddressWitnessAt,
+  distinctHash28,
   entryValue,
   feeFor,
   makeBalancedOutput,
-  makeDistinctSortedHashes28,
-  makeLovelaceOutput,
+  makeNativeScriptWitness,
   makeSyntheticOutRef,
   makeValidPubkeySpendTx,
   withExtraPredecessorEntries,
-} from "./adversarial-fuzz.mutations-early-tx.js";
-import {
-  distinctHash28,
-  makeNativeScriptWitness,
-} from "./adversarial-fuzz.mutations-late-helpers.js";
-import { corruptAddressWitnessAt } from "./adversarial-fuzz.scale.helpers.js";
+} from "./adversarial-fuzz.tx-helpers.js";
 import type {
   AdversarialBuildContext,
   AdversarialBuiltBlocks,

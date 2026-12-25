@@ -1,6 +1,7 @@
 import { makeOutput } from "@al-ft/midgard-validation/tests/validation-fixtures";
 
 import { makeExtendedRng } from "./adversarial-fuzz.config.js";
+import { buildAll49DirBMatrixScenarios } from "./adversarial-fuzz.dir-b-all.js";
 import {
   assembleBaseB0B1,
   assembleChildBlock,
@@ -8,7 +9,6 @@ import {
   buildCrossFaultTx,
   buildHonestB1Data,
   CROSS_FAULTS,
-  entryLov,
   FORCED_DIR_B_CHOICES,
   type L1Timing,
   l2Ev,
@@ -20,6 +20,7 @@ import {
 } from "./adversarial-fuzz.multiblock.helpers.js";
 import { buildBlockLevelScenarios } from "./adversarial-fuzz.mutations-block.js";
 import { buildEarlyPhaseP345Scenarios } from "./adversarial-fuzz.mutations-early-p345.js";
+import { entryLovelace } from "./adversarial-fuzz.tx-helpers.js";
 import type {
   AdversarialScenario,
   SinglePartyFaultCategory,
@@ -106,7 +107,7 @@ const buildThreeBlockCrossScenario = (
             spendOwned(
               {
                 outRef: b1Data.spentInB1.outRef,
-                lovelace: entryLov(b1Data.spentInB1.output),
+                lovelace: entryLovelace(b1Data.spentInB1.output),
                 owner: world.primaryKey,
               },
               world.secondaryKey.addressBytes,
@@ -240,7 +241,7 @@ const buildNonTailPeelingScenario = (
       const descTx = spendOwned(
         {
           outRef: pk3.outRef,
-          lovelace: entryLov(pk3.output),
+          lovelace: entryLovelace(pk3.output),
           owner: world.primaryKey,
         },
         world.secondaryKey.addressBytes,
@@ -391,10 +392,11 @@ export const buildCrashRestartScenarios = (
   seed: number,
 ): readonly AdversarialScenario[] => {
   const rng = makeExtendedRng(seed);
-  const pool = [
+  const blockAndDirAPool = [
     ...buildBlockLevelScenarios(rng.int(0x7fff_ffff)),
     ...buildEarlyPhaseP345Scenarios(rng.int(0x7fff_ffff)),
   ];
+  const dirBPool = buildAll49DirBMatrixScenarios(rng.int(0x7fff_ffff));
   const specs: readonly Readonly<{
     family: SinglePartyFaultCategory;
     dir?: "A" | "B";
@@ -407,9 +409,13 @@ export const buildCrashRestartScenarios = (
     { family: "networkId", dir: "B", maxK: 3 },
   ];
   const wrapped = specs.map(({ family, dir, maxK }) => {
-    const base = pool.find(
-      (s) => s.family === family && (dir === undefined || s.direction === dir),
-    );
+    const base =
+      dir === "B"
+        ? dirBPool.find((s) => s.expectedCategories.includes(family))
+        : blockAndDirAPool.find(
+            (s) =>
+              s.family === family && (dir === undefined || s.direction === dir),
+          );
     if (base === undefined) {
       throw new Error(`Missing restart base scenario: ${family}`);
     }
@@ -440,9 +446,15 @@ export const generateRandomizedMultiBlockScenario = (
   index: number,
 ): AdversarialScenario => {
   const rng = makeExtendedRng(seed);
-  const chosen = rng.pick([
-    ...buildMultiBlockChainScenarios(rng.int(0x7fff_ffff)),
-    ...buildCrashRestartScenarios(rng.int(0x7fff_ffff)),
-  ]);
+  const chosen = rng.pick(buildMultiBlockChainScenarios(rng.int(0x7fff_ffff)));
   return { ...chosen, id: `fuzz-mb-${index.toString()}-${chosen.id}` };
+};
+
+export const generateRandomizedRestartScenario = (
+  seed: number,
+  index: number,
+): AdversarialScenario => {
+  const rng = makeExtendedRng(seed);
+  const chosen = rng.pick(buildCrashRestartScenarios(rng.int(0x7fff_ffff)));
+  return { ...chosen, id: `fuzz-restart-${index.toString()}-${chosen.id}` };
 };

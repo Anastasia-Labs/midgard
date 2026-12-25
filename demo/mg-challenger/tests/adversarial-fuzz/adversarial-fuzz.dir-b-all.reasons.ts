@@ -6,11 +6,6 @@ import type * as SDK from "@al-ft/midgard-sdk/core";
 
 import type { ExtendedRng } from "./adversarial-fuzz.config.js";
 
-export {
-  expectedDirBOwnerForArm,
-  makeNonCanonicalOutputBait,
-} from "./adversarial-fuzz.dir-b-all.owners.js";
-
 /** Complete wire-normative inventory of all 49 RejectionReasonV1 arms (0..48). */
 export const ALL_49_REJECTION_REASON_ARMS: readonly MidgardRejectionReasonV1ArmName[] =
   Object.freeze([
@@ -172,6 +167,7 @@ export const makeRejectionReasonByArm = (
   const sk =
     c.sourceKind ??
     (mode === "wrongSourceKind" ? 9n : mode === "negative" ? -1n : 0n);
+  const resolvedSk = c.sourceKind ?? (mode === "inBounds" ? 1n : sk);
   const pk =
     c.purposeKind ??
     (mode === "wrongPurposeKind" ? 9n : mode === "negative" ? -1n : 0n);
@@ -238,7 +234,11 @@ export const makeRejectionReasonByArm = (
     case "ObserversForbiddenOnUntaggedNetwork":
       return "ObserversForbiddenOnUntaggedNetwork";
     case "ObserverOrderInvalid":
-      return { ObserverOrderInvalid: { observer_index: c.observerIndex ?? i } };
+      return {
+        ObserverOrderInvalid: {
+          observer_index: c.observerIndex ?? (mode === "inBounds" ? 1n : i),
+        },
+      };
     case "ValidityIntervalExcludesBlockSlot":
       return "ValidityIntervalExcludesBlockSlot";
     case "InputNotFound":
@@ -255,21 +255,21 @@ export const makeRejectionReasonByArm = (
     case "ResolvedReferenceScriptMalformed":
       return {
         ResolvedReferenceScriptMalformed: {
-          source_kind: sk,
+          source_kind: resolvedSk,
           input_index: c.inputIndex ?? i,
         },
       };
     case "ResolvedReferenceScriptNodeLimit":
       return {
         ResolvedReferenceScriptNodeLimit: {
-          source_kind: sk,
+          source_kind: resolvedSk,
           input_index: c.inputIndex ?? i,
         },
       };
     case "ResolvedReferenceScriptDepthLimit":
       return {
         ResolvedReferenceScriptDepthLimit: {
-          source_kind: sk,
+          source_kind: resolvedSk,
           input_index: c.inputIndex ?? i,
         },
       };

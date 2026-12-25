@@ -1,7 +1,11 @@
-import { encodeMidgardFieldPreimage } from "@al-ft/midgard-core/codec";
-
 import {
-  createLateScenarioBuilders,
+  computeScriptIntegrityHashForLanguages,
+  encodeMidgardFieldPreimage,
+  midgardFieldCommitment,
+} from "@al-ft/midgard-core/codec";
+
+import { createLateScenarioBuilders } from "./adversarial-fuzz.mutations-early-helpers.js";
+import {
   EMPTY_FIELD_PREIMAGE,
   feeFor,
   makeBalancedOutput,
@@ -9,12 +13,10 @@ import {
   makePlutusV3SpendTx,
   makeRedeemerItem,
   makeSyntheticOutRef,
-  makeValidNativeSpendTx,
   makeValidPubkeySpendTx,
   NON_CANONICAL_REDEEMER_DATA,
-  plutusV3IntegrityHash,
   withExtraPredecessorEntries,
-} from "./adversarial-fuzz.mutations-late-helpers.js";
+} from "./adversarial-fuzz.tx-helpers.js";
 import type {
   AdversarialScenario,
   CanonicalLedgerEntry,
@@ -48,12 +50,9 @@ const corruptNonZeroHash32 = (hash: Buffer): Buffer => {
 export const buildLatePhaseP89Scenarios = (
   baseSeed: number,
 ): readonly AdversarialScenario[] => {
-  const { acceptedL2, forcedRejection } = createLateScenarioBuilders(
-    baseSeed,
-    800,
-  );
+  const { acceptedL2 } = createLateScenarioBuilders(baseSeed, 800);
   return [
-    // 9. receivePurposeLanguage (Dir A + Dir B)
+    // 9. receivePurposeLanguage (Dir A; Dir B covered by dir-b-all)
     acceptedL2(
       "receivePurposeLanguage",
       "plutus-v3-receive",
@@ -79,27 +78,14 @@ export const buildLatePhaseP89Scenarios = (
             scriptWitnesses: [world.plutusV3Witness],
             redeemerTxWitsPreimageCbor: redeemerPreimage,
             scriptLanguages: ["PlutusV3"],
-            scriptDataHashOverride: plutusV3IntegrityHash(redeemerPreimage),
           }),
           mutationSummary:
             "protected PlutusV3 receive output with Receive(0) redeemer",
         };
       },
     ),
-    forcedRejection(
-      "receivePurposeLanguage",
-      "wrongful-rejection",
-      "receivePurposeLanguage Dir B: valid forced tx rejected as ReceivePurposePlutusV3Forbidden",
-      {
-        ReceivePurposePlutusV3Forbidden: {
-          purpose_kind: 3n,
-          purpose_index: 0n,
-        },
-      },
-      "valid forced tx rejected as ReceivePurposePlutusV3Forbidden(3, 0)",
-    ),
 
-    // 10. unusedScriptWitness (Dir A + Dir B)
+    // 10. unusedScriptWitness (Dir A; Dir B covered by dir-b-all)
     acceptedL2(
       "unusedScriptWitness",
       "extra-native-witness",
@@ -112,16 +98,8 @@ export const buildLatePhaseP89Scenarios = (
           "attached satisfied NativeCardano script witness unused by any purpose",
       }),
     ),
-    forcedRejection(
-      "unusedScriptWitness",
-      "wrongful-rejection",
-      "unusedScriptWitness Dir B: used native script witness rejected as UnusedScriptWitness",
-      { UnusedScriptWitness: { script_index: 0n } },
-      "valid forced native-spend tx rejected as UnusedScriptWitness(0)",
-      (_rng, world) => makeValidNativeSpendTx(world),
-    ),
 
-    // 11. missingScriptSource (Dir A + Dir B)
+    // 11. missingScriptSource (Dir A; Dir B covered by dir-b-all)
     acceptedL2(
       "missingScriptSource",
       "omitted-plutus-source",
@@ -142,16 +120,8 @@ export const buildLatePhaseP89Scenarios = (
         };
       },
     ),
-    forcedRejection(
-      "missingScriptSource",
-      "wrongful-rejection",
-      "missingScriptSource Dir B: native spend with witness rejected as ScriptSourceMissing",
-      { ScriptSourceMissing: { purpose_kind: 0n, purpose_index: 0n } },
-      "valid forced native-spend tx with witness rejected as ScriptSourceMissing(0, 0)",
-      (_rng, world) => makeValidNativeSpendTx(world),
-    ),
 
-    // 12. redeemerCanonicity (Dir A + Dir B RedeemerMalformed + Dir B 0-redeemer PlutusExecutionFailed)
+    // 12. redeemerCanonicity (Dir A; Dir B covered by dir-b-all)
     acceptedL2(
       "redeemerCanonicity",
       "non-canonical-data",
@@ -163,29 +133,14 @@ export const buildLatePhaseP89Scenarios = (
         return {
           ...makePlutusV3SpendTx(world, {
             redeemerTxWitsPreimageCbor: redeemerPreimage,
-            scriptDataHashOverride: plutusV3IntegrityHash(redeemerPreimage),
           }),
           mutationSummary:
             "Spend(0) redeemer carries non-minimal CBOR integer 0x1800",
         };
       },
     ),
-    forcedRejection(
-      "redeemerCanonicity",
-      "wrongful-rejection-malformed",
-      "redeemerCanonicity Dir B: 0-redeemer forced tx rejected as RedeemerMalformed(0)",
-      { RedeemerMalformed: { redeemer_index: 0n } },
-      "valid 0-redeemer forced tx rejected as RedeemerMalformed(0)",
-    ),
-    forcedRejection(
-      "redeemerCanonicity",
-      "zero-redeemer-plutus-failed",
-      "redeemerCanonicity Dir B: 0-redeemer forced tx rejected as PlutusExecutionFailed(0, 0)",
-      { PlutusExecutionFailed: { purpose_kind: 0n, purpose_index: 0n } },
-      "valid 0-redeemer forced tx rejected as PlutusExecutionFailed(0, 0)",
-    ),
 
-    // 13. missingRedeemer (Dir A + Dir B)
+    // 13. missingRedeemer (Dir A; Dir B covered by dir-b-all)
     acceptedL2(
       "missingRedeemer",
       "omitted-spend-redeemer",
@@ -193,22 +148,13 @@ export const buildLatePhaseP89Scenarios = (
       (_rng, world) => ({
         ...makePlutusV3SpendTx(world, {
           redeemerTxWitsPreimageCbor: EMPTY_FIELD_PREIMAGE,
-          scriptDataHashOverride: plutusV3IntegrityHash(EMPTY_FIELD_PREIMAGE),
         }),
         mutationSummary:
           "PlutusV3 spend with witness and non-zero integrity hash but empty redeemers",
       }),
     ),
-    forcedRejection(
-      "missingRedeemer",
-      "wrongful-rejection",
-      "missingRedeemer Dir B: valid native-script spend rejected as RedeemerMissing(0, 0)",
-      { RedeemerMissing: { purpose_kind: 0n, purpose_index: 0n } },
-      "valid forced native-spend tx (no redeemer required) rejected as RedeemerMissing(0, 0)",
-      (_rng, world) => makeValidNativeSpendTx(world),
-    ),
 
-    // 14. unusedRedeemer (Dir A + Dir B)
+    // 14. unusedRedeemer (Dir A; Dir B covered by dir-b-all)
     acceptedL2(
       "unusedRedeemer",
       "extra-spend-redeemer",
@@ -221,22 +167,14 @@ export const buildLatePhaseP89Scenarios = (
         return {
           ...makePlutusV3SpendTx(world, {
             redeemerTxWitsPreimageCbor: redeemerPreimage,
-            scriptDataHashOverride: plutusV3IntegrityHash(redeemerPreimage),
           }),
           mutationSummary:
             "extra unused Spend(1) redeemer alongside valid Spend(0) redeemer",
         };
       },
     ),
-    forcedRejection(
-      "unusedRedeemer",
-      "wrongful-rejection",
-      "unusedRedeemer Dir B: 0-redeemer forced tx rejected as UnusedRedeemer(0)",
-      { UnusedRedeemer: { redeemer_index: 0n } },
-      "valid 0-redeemer forced tx rejected as UnusedRedeemer(0)",
-    ),
 
-    // 15. executionNativeScriptInvalid (Dir A via ref script + Dir B)
+    // 15. executionNativeScriptInvalid (Dir A via ref script; Dir B covered by dir-b-all)
     acceptedL2(
       "executionNativeScriptInvalid",
       "unsatisfied-ref-native-spend",
@@ -289,16 +227,8 @@ export const buildLatePhaseP89Scenarios = (
         };
       },
     ),
-    forcedRejection(
-      "executionNativeScriptInvalid",
-      "wrongful-rejection",
-      "executionNativeScriptInvalid Dir B: satisfied native spend rejected as ExecutionNativeScriptFalse",
-      { ExecutionNativeScriptFalse: { purpose_kind: 0n, purpose_index: 0n } },
-      "satisfied forced native-spend tx rejected as ExecutionNativeScriptFalse(0, 0)",
-      (_rng, world) => makeValidNativeSpendTx(world),
-    ),
 
-    // 16. scriptIntegrityHashMissing (Dir A + Dir B)
+    // 16. scriptIntegrityHashMissing (Dir A; Dir B covered by dir-b-all)
     acceptedL2(
       "scriptIntegrityHashMissing",
       "zero-hash-with-plutus",
@@ -309,15 +239,8 @@ export const buildLatePhaseP89Scenarios = (
           "PlutusV3 spend with redeemer omits script_integrity_hash (all-zero)",
       }),
     ),
-    forcedRejection(
-      "scriptIntegrityHashMissing",
-      "wrongful-rejection",
-      "scriptIntegrityHashMissing Dir B: script-free forced tx rejected as ScriptIntegrityHashMissing",
-      "ScriptIntegrityHashMissing",
-      "valid script-free forced tx rejected as ScriptIntegrityHashMissing",
-    ),
 
-    // 17. scriptIntegrityHashMismatch (Dir A + Dir B)
+    // 17. scriptIntegrityHashMismatch (Dir A; Dir B covered by dir-b-all)
     acceptedL2(
       "scriptIntegrityHashMismatch",
       "corrupted-hash",
@@ -326,24 +249,19 @@ export const buildLatePhaseP89Scenarios = (
         const redeemerPreimage = encodeMidgardFieldPreimage([
           makeRedeemerItem("Spend", 0n),
         ]);
+        const validHash = computeScriptIntegrityHashForLanguages(
+          midgardFieldCommitment(redeemerPreimage),
+          ["PlutusV3"],
+        );
         return {
           ...makePlutusV3SpendTx(world, {
             redeemerTxWitsPreimageCbor: redeemerPreimage,
-            scriptDataHashOverride: corruptNonZeroHash32(
-              plutusV3IntegrityHash(redeemerPreimage),
-            ),
+            scriptDataHashOverride: corruptNonZeroHash32(validHash),
           }),
           mutationSummary:
             "PlutusV3 spend commits corrupted non-zero 32-byte script_integrity_hash",
         };
       },
-    ),
-    forcedRejection(
-      "scriptIntegrityHashMismatch",
-      "wrongful-rejection",
-      "scriptIntegrityHashMismatch Dir B: script-free forced tx rejected as ScriptIntegrityHashMismatch",
-      "ScriptIntegrityHashMismatch",
-      "valid script-free forced tx (matching empty hash) rejected as ScriptIntegrityHashMismatch",
     ),
   ];
 };

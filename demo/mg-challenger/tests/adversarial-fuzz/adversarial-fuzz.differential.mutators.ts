@@ -5,8 +5,7 @@ import { MidgardRedeemerTag } from "@al-ft/midgard-validation/midgard-redeemers"
 import { makeRedeemersCbor } from "@al-ft/midgard-validation/tests/validation-fixtures";
 
 import type { ExtendedRng } from "./adversarial-fuzz.config.js";
-import { makeBalancedOutput } from "./adversarial-fuzz.mutations-early-tx.js";
-import { plutusV3IntegrityHash } from "./adversarial-fuzz.mutations-late-helpers.js";
+import { makeBalancedOutput } from "./adversarial-fuzz.tx-helpers.js";
 import type {
   AdversarialBuildContext,
   CanonicalLedgerEntry,
@@ -148,7 +147,6 @@ export const makePlutusTxOn = (
     scriptWitnesses: [world.plutusV3Witness],
     redeemerTxWitsPreimageCbor: red,
     scriptLanguages: ["PlutusV3"],
-    scriptDataHashOverride: plutusV3IntegrityHash(red),
     ...overrides,
   });
 };

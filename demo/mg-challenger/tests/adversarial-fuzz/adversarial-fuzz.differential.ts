@@ -1,6 +1,4 @@
-import { SELECTED_DEPLOYMENT_PROFILE } from "@al-ft/midgard-core/deployment-profile";
 import { makeOutput } from "@al-ft/midgard-validation/tests/validation-fixtures";
-import { CML } from "@lucid-evolution/lucid";
 
 import {
   type ExtendedRng,
@@ -23,13 +21,13 @@ import {
 } from "./adversarial-fuzz.differential.mutators-block.js";
 import { CBOR_MUTATORS } from "./adversarial-fuzz.differential.mutators-cbor.js";
 import { SEMANTIC_MUTATORS } from "./adversarial-fuzz.differential.mutators-semantic.js";
+import { verifyBlockWithIndependentOracle } from "./adversarial-fuzz.oracle.js";
 import {
   entryValue,
   makeBalancedOutput,
   makeSyntheticOutRef,
   withExtraPredecessorEntries,
-} from "./adversarial-fuzz.mutations-early-tx.js";
-import { verifyBlockWithIndependentOracle } from "./adversarial-fuzz.oracle.js";
+} from "./adversarial-fuzz.tx-helpers.js";
 import type {
   AdversarialBuildContext,
   AdversarialBuiltBlocks,
@@ -43,6 +41,7 @@ import {
   createFuzzWorld,
   makeMultiAssetOutputCbor,
   makeSignedNativeTx,
+  scriptEnterpriseAddress,
 } from "./adversarial-fuzz.world-builder.js";
 
 const ALL_MUTATORS: readonly DifferentialMutator[] = Object.freeze([
@@ -50,16 +49,6 @@ const ALL_MUTATORS: readonly DifferentialMutator[] = Object.freeze([
   ...SEMANTIC_MUTATORS,
   ...BLOCK_AND_FORCED_MUTATORS,
 ]);
-
-const scriptAddr = (hash: Buffer): Buffer =>
-  Buffer.from(
-    CML.EnterpriseAddress.new(
-      0,
-      CML.Credential.new_script(CML.ScriptHash.from_raw_bytes(hash)),
-    )
-      .to_address()
-      .to_raw_bytes(),
-  );
 
 const initDifferentialState = async (
   ctx: AdversarialBuildContext,
@@ -80,11 +69,11 @@ const initDifferentialState = async (
   );
   const extraPv: CanonicalLedgerEntry[] = Array.from({ length: 5 }, (_, i) => ({
     outRef: makeSyntheticOutRef(rng, i),
-    output: makeOutput(ada(), scriptAddr(base.plutusV3Hash)),
+    output: makeOutput(ada(), scriptEnterpriseAddress(base.plutusV3Hash)),
   }));
   const extraNs: CanonicalLedgerEntry = {
     outRef: makeSyntheticOutRef(rng, 0),
-    output: makeOutput(ada(), scriptAddr(base.nativeScriptHash)),
+    output: makeOutput(ada(), scriptEnterpriseAddress(base.nativeScriptHash)),
   };
   const world = withExtraPredecessorEntries(base, [
     ...extraPk,
@@ -203,10 +192,16 @@ const assembleState = async (
   }
   const events: BlockAssemblyEvent[] = [
     ...state.withdrawals.map(
-      (w): BlockAssemblyEvent => ({ kind: "withdrawal", ...w }),
+      (w): BlockAssemblyEvent => ({
+        kind: "withdrawal",
+        ...w,
+      }),
     ),
     ...state.forcedTxs.map(
-      (f): BlockAssemblyEvent => ({ kind: "forced", ...f }),
+      (f): BlockAssemblyEvent => ({
+        kind: "forced",
+        ...f,
+      }),
     ),
     ...state.l2Txs.map(
       (t): BlockAssemblyEvent => ({
@@ -218,7 +213,10 @@ const assembleState = async (
       }),
     ),
     ...state.deposits.map(
-      (d): BlockAssemblyEvent => ({ kind: "deposit", ...d }),
+      (d): BlockAssemblyEvent => ({
+        kind: "deposit",
+        ...d,
+      }),
     ),
   ];
   return await assembleAdversarialBlocks({
@@ -251,7 +249,6 @@ const oracleCheck = (
     predecessorLedger: built.predecessorLedger,
     candidate: built.candidate,
     l1SlotConfig: ctx.l1SlotConfig,
-    network: SELECTED_DEPLOYMENT_PROFILE.network,
     expectedNetworkId: state.world.expectedNetworkId,
     minFeeA: state.world.minFeeA,
     minFeeB: state.world.minFeeB,

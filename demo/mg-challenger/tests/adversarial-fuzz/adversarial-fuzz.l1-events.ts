@@ -7,7 +7,11 @@ import {
   credentialToAddress,
   Data,
   getAddressDetails,
+  Lucid,
   type LucidEvolution,
+  type Provider,
+  toUnit,
+  type TxSignBuilder,
   type UTxO,
 } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
@@ -40,6 +44,40 @@ export const requireReference = (
   }
   return utxo;
 };
+
+export const makeEmulatorLucid = async (
+  deployment: PublishedEmulatorDeployment,
+  provider: Provider,
+): Promise<LucidEvolution> =>
+  await Lucid(
+    provider,
+    deployment.manifest.network,
+    deployment.manifest.network === "Custom"
+      ? { slotConfig: deployment.manifest.l1SlotConfig }
+      : {},
+  );
+
+export const signSubmitAndAwait = async (
+  lucid: LucidEvolution,
+  unsigned: TxSignBuilder,
+): Promise<string> => {
+  const signed = await unsigned.sign.withWallet().complete();
+  const txHash = await signed.submit();
+  await lucid.awaitTx(txHash, 500);
+  return txHash;
+};
+
+export const stateQueueNodeUtxos = (
+  deployment: PublishedEmulatorDeployment,
+  headerHash: string,
+): Promise<UTxO[]> =>
+  deployment.emulator.getUtxosWithUnit(
+    deployment.contracts.stateQueue.spendingScriptAddress,
+    toUnit(
+      deployment.contracts.stateQueue.policyId,
+      SDK.STATE_QUEUE_NODE_ASSET_NAME_PREFIX + headerHash,
+    ),
+  );
 
 const selectPlainNonceUtxo = (utxos: readonly UTxO[]): UTxO => {
   const plain = utxos
@@ -104,9 +142,7 @@ export const createL1EventMinters = ({
         ),
       ledgerClock(chain),
     );
-    const signed = await built.tx.sign.withWallet().complete();
-    const txHash = await signed.submit();
-    await operatorLucid.awaitTx(txHash, 500);
+    await signSubmitAndAwait(operatorLucid, built.tx);
     const orders = await Effect.runPromise(
       SDKUsers.fetchDepositUTxOsProgram(operatorLucid, depositHistory),
     );
@@ -196,9 +232,7 @@ export const createL1EventMinters = ({
         ),
       ledgerClock(chain),
     );
-    const signed = await built.tx.sign.withWallet().complete();
-    const txHash = await signed.submit();
-    await operatorLucid.awaitTx(txHash, 500);
+    await signSubmitAndAwait(operatorLucid, built.tx);
     const orders = await Effect.runPromise(
       SDKUsers.fetchWithdrawalUTxOsProgram(operatorLucid, withdrawalHistory),
     );
@@ -251,10 +285,7 @@ export const createL1EventMinters = ({
             publisherAddress: enterprisePublisherAddress,
           }),
         );
-        const pubHash = await (
-          await pubTx.sign.withWallet().complete()
-        ).submit();
-        await pubLucid.awaitTx(pubHash, 500);
+        const pubHash = await signSubmitAndAwait(pubLucid, pubTx);
         const [utxo] = await pubLucid.utxosByOutRef([
           { txHash: pubHash, outputIndex: 0 },
         ]);
@@ -282,10 +313,7 @@ export const createL1EventMinters = ({
             },
           ),
         );
-        const certHash = await (
-          await certTx.sign.withWallet().complete()
-        ).submit();
-        await operatorLucid.awaitTx(certHash, 500);
+        const certHash = await signSubmitAndAwait(operatorLucid, certTx);
         const [utxo] = await operatorLucid.utxosByOutRef([
           { txHash: certHash, outputIndex: 0 },
         ]);
@@ -317,9 +345,7 @@ export const createL1EventMinters = ({
         },
       ),
     );
-    const signed = await built.tx.sign.withWallet().complete();
-    const txHash = await signed.submit();
-    await operatorLucid.awaitTx(txHash, 500);
+    await signSubmitAndAwait(operatorLucid, built.tx);
     const [utxo] = await operatorLucid.utxosAtWithUnit(
       contracts.txOrder.spendingScriptAddress,
       built.metadata.txOrderAuthUnit,

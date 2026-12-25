@@ -6,11 +6,11 @@ import {
   plutusV3ScriptWitness,
 } from "@al-ft/midgard-validation/tests/validation-fixtures";
 import { replayValidationVerdictEvent } from "@al-ft/midgard-validation/validation-machine";
-import { CML, Data } from "@lucid-evolution/lucid";
+import { Data } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 
 import { makeExtendedRng } from "./adversarial-fuzz.config.js";
-import { withExtraPredecessorEntries } from "./adversarial-fuzz.mutations-late-helpers.js";
+import { withExtraPredecessorEntries } from "./adversarial-fuzz.tx-helpers.js";
 import type {
   AdversarialBuildContext,
   AdversarialBuiltBlocks,
@@ -23,6 +23,7 @@ import {
   computeBlockWindow,
   createFuzzWorld,
   makeSignedNativeTx,
+  scriptEnterpriseAddress,
 } from "./adversarial-fuzz.world-builder.js";
 
 /** `(program 1.1.0 (lam ctx (con unit ())))` in Flat. */
@@ -51,16 +52,6 @@ const DECODE_UTF8_FAILURE_FLAT_HEX =
  */
 const WRITE_BITS_FAILURE_FLAT_HEX =
   "01010023263337a09101085a5a5a5a5a5a5a5a004bd608052a295e945ca7906a846ac92ebc50a1956905aa697ea444ab926b84ea094e8c58a5976a042aa91eb44caf9468856a496e9c40a9916b04aae93e8454a3966985ea890eac48ad9368052a295e945ca7906a846ac92ebc50a1956905aa697ea444ab926b84ea094e8c58a5976a042aa91eb44caf9468856a496e9c40a9916b04aae93e8454a3966985ea890eac48ad9368052a295e945ca7906a846ac92ebc50a1956905aa697ea444ab926b84ea094e8c58a5976a042aa91eb44caf9468856a496e9c40a9916b04aae93e8454a3966985ea890eac48ad9368052a295e945ca79800125101";
-
-const scriptEnterpriseAddress = (scriptHash: Buffer): Buffer =>
-  Buffer.from(
-    CML.EnterpriseAddress.new(
-      0,
-      CML.Credential.new_script(CML.ScriptHash.from_raw_bytes(scriptHash)),
-    )
-      .to_address()
-      .to_raw_bytes(),
-  );
 
 type PlutusV3BlockSpec = Readonly<{
   readonly seed: number;
@@ -194,20 +185,14 @@ export const buildValidationTraceDisputeScenarios = (
   const sCompute = rng.int(0x7fff_ffff);
   const sMachine = rng.int(0x7fff_ffff);
   const sBudget = rng.int(0x7fff_ffff);
-  const sBuiltin = rng.int(0x7fff_ffff);
-  const sRestart = rng.int(0x7fff_ffff);
+  const sDecodeUtf8 = rng.int(0x7fff_ffff);
+  const sWriteBitsRestart = rng.int(0x7fff_ffff);
 
   const budgetRng = makeExtendedRng(sBudget);
   const budgetExUnits = [
     budgetRng.bigintBetween(2_500n, 6_000n),
     budgetRng.bigintBetween(250_000n, 600_000n),
   ] as const;
-
-  const useDecodeUtf8 = makeExtendedRng(sBuiltin).int(2) === 0;
-  const builtinName = useDecodeUtf8 ? "decodeUtf8" : "writeBits";
-  const builtinFlatHex = useDecodeUtf8
-    ? DECODE_UTF8_FAILURE_FLAT_HEX
-    : WRITE_BITS_FAILURE_FLAT_HEX;
 
   const honestPassing: AdversarialScenario = {
     id: `dispute-honest-plutus-v3-${sHonest.toString()}`,
@@ -272,23 +257,25 @@ export const buildValidationTraceDisputeScenarios = (
       mutationSummary: `passing countdown script declared underfunded exUnits=[${budgetExUnits[0].toString()}, ${budgetExUnits[1].toString()}]`,
     }),
     makeDisputeScenario({
-      id: `dispute-builtin-${builtinName}-failure-${sBuiltin.toString()}`,
-      label: `Failing Plutus V3 builtin (${builtinName}) convicted via validationTraceDispute`,
-      seed: sBuiltin,
-      flatHex: builtinFlatHex,
+      id: `dispute-builtin-decodeUtf8-failure-${sDecodeUtf8.toString()}`,
+      label:
+        "Failing Plutus V3 builtin (decodeUtf8) convicted via validationTraceDispute",
+      seed: sDecodeUtf8,
+      flatHex: DECODE_UTF8_FAILURE_FLAT_HEX,
       disputeDefense: "undefended",
-      mutationSummary: `accepted L2 tx running failing Plutus V3 ${builtinName} builtin script`,
+      mutationSummary:
+        "accepted L2 tx running failing Plutus V3 decodeUtf8 builtin script",
     }),
     makeDisputeScenario({
-      id: `dispute-restart-after-verify-source-${sRestart.toString()}`,
+      id: `dispute-restart-builtin-writeBits-${sWriteBitsRestart.toString()}`,
       label:
-        "Mid-dispute challenger crash/restart after verify_source opens Case UTxO",
-      seed: sRestart,
-      flatHex: FAILING_SCRIPT_FLAT_HEX,
+        "Mid-dispute challenger crash/restart after verify_source on failing writeBits builtin",
+      seed: sWriteBitsRestart,
+      flatHex: WRITE_BITS_FAILURE_FLAT_HEX,
       disputeDefense: "undefended",
       restartAfterTx: 3,
       mutationSummary:
-        "accepted L2 tx spending FAILING_SCRIPT, challenger crashes after tx 3 (verify_source) and resumes to conviction",
+        "accepted L2 tx running failing Plutus V3 writeBits builtin, challenger crashes after tx 3 (verify_source) and resumes to conviction",
     }),
   ]);
 };

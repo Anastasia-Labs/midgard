@@ -21,7 +21,20 @@ import {
 const cacheKey = (workflowId: string, actionId: string): string =>
   `${workflowId}\u0000${actionId}`;
 
-const carriageWrappedAdapters = new WeakSet<FraudProofFamilyWorkflowAdapter>();
+type CarriageLayer = Readonly<{
+  prerequisite: FieldCarriagePrerequisitePort<FraudProofCatalogueCategoryName>;
+  isOwnAction: (action: FraudProofWorkflowAction) => boolean;
+}>;
+
+type CarriageStack = Readonly<{
+  rootBase: FraudProofFamilyWorkflowAdapter;
+  layers: readonly CarriageLayer[];
+}>;
+
+const carriageStacks = new WeakMap<
+  FraudProofFamilyWorkflowAdapter,
+  CarriageStack
+>();
 
 const isAnyCarriagePrerequisiteAction = (
   action: FraudProofWorkflowAction,
@@ -56,28 +69,41 @@ export const withFieldCarriagePrerequisite = <
   if (base.category !== category || prerequisite.category !== category) {
     throw new Error(`${category} field prerequisite ports changed identity`);
   }
-  const isPrerequisiteAction = (action: FraudProofWorkflowAction) =>
-    isCarriagePrerequisiteAction(action, rawDatum);
+  const existing = carriageStacks.get(base);
+  const rootBase = existing === undefined ? base : existing.rootBase;
+  const currentLayer: CarriageLayer = Object.freeze({
+    prerequisite,
+    isOwnAction: (action: FraudProofWorkflowAction) =>
+      isCarriagePrerequisiteAction(action, rawDatum),
+  });
+  const layers: readonly CarriageLayer[] = Object.freeze(
+    existing === undefined
+      ? [currentLayer]
+      : [...existing.layers, currentLayer],
+  );
   const prepared = new Map<
     string,
     Readonly<{ transaction: LocallyEvaluatedTransaction }>
   >();
+  const delegatedCarriageKeys = new Set<string>();
   const adapter: FraudProofFamilyWorkflowAdapter = {
     category,
-    prepare: async (input) => await base.prepare(input),
-    ...(base.prepareRaw === undefined ? {} : { prepareRaw: base.prepareRaw }),
+    prepare: async (input) => await rootBase.prepare(input),
+    ...(rootBase.prepareRaw === undefined
+      ? {}
+      : { prepareRaw: rootBase.prepareRaw }),
     // The base names its own actions' alarm; this wrapper's own pause on
     // the shortfall itself.
-    ...(base.unfunded === undefined
+    ...(rootBase.unfunded === undefined
       ? {}
       : {
           unfunded: async (context) =>
-            isPrerequisiteAction(context.action)
+            layers.some((layer) => layer.isOwnAction(context.action))
               ? context.shortfall
-              : ((await base.unfunded?.(context)) ?? context.shortfall),
+              : ((await rootBase.unfunded?.(context)) ?? context.shortfall),
         }),
     observe: async (context) => {
-      const observed = await base.observe(context);
+      const observed = await rootBase.observe(context);
       if (
         observed.kind !== "action_required" ||
         isAnyCarriagePrerequisiteAction(observed.action)
@@ -94,17 +120,20 @@ export const withFieldCarriagePrerequisite = <
         baseAction: observed.action,
         artifact: context.artifact,
       };
-      const inspection = await prerequisite.inspect(step);
-      if (inspection.kind === "required") {
-        return { kind: "action_required", action: inspection.action };
+      for (const layer of layers) {
+        const inspection = await layer.prerequisite.inspect(step);
+        if (inspection.kind === "required") {
+          return { kind: "action_required", action: inspection.action };
+        }
+        if (inspection.kind === "pending") {
+          return { kind: "pending", reason: inspection.reason };
+        }
       }
-      return inspection.kind === "pending"
-        ? { kind: "pending", reason: inspection.reason }
-        : observed;
+      return observed;
     },
     preflight: async (context) => {
       if (!isAnyCarriagePrerequisiteAction(context.action)) {
-        const inspection = await prerequisite.inspect({
+        const step = {
           headerHash: context.identity.target.headerHash,
           holder: holderOf(
             context.workflowId,
@@ -113,30 +142,33 @@ export const withFieldCarriagePrerequisite = <
           ),
           baseAction: context.action,
           artifact: context.artifact,
-        });
-        if (inspection.kind === "required" || inspection.kind === "pending") {
-          throw new WorkflowActionChangedError(
-            `${category} proof step cannot bypass authenticated field carriage`,
-          );
+        };
+        for (const layer of layers) {
+          const inspection = await layer.prerequisite.inspect(step);
+          if (inspection.kind === "required" || inspection.kind === "pending") {
+            throw new WorkflowActionChangedError(
+              `${category} proof step cannot bypass authenticated field carriage`,
+            );
+          }
         }
-        return await base.preflight(context);
+        return await rootBase.preflight(context);
       }
-      const observed = await base.observe(context);
+      const key = cacheKey(context.workflowId, context.action.actionId);
+      const observed = await rootBase.observe(context);
       if (
         observed.kind === "action_required" &&
         isAnyCarriagePrerequisiteAction(observed.action)
       ) {
-        return await base.preflight(context);
-      }
-      if (!isPrerequisiteAction(context.action)) {
-        return await base.preflight(context);
+        const delegated = await rootBase.preflight(context);
+        delegatedCarriageKeys.add(key);
+        return delegated;
       }
       if (observed.kind !== "action_required") {
         throw new WorkflowActionChangedError(
           `${category} field prerequisite has no base action`,
         );
       }
-      const inspection = await prerequisite.inspect({
+      const step = {
         headerHash: context.identity.target.headerHash,
         holder: holderOf(
           context.workflowId,
@@ -145,22 +177,39 @@ export const withFieldCarriagePrerequisite = <
         ),
         baseAction: observed.action,
         artifact: context.artifact,
-      });
-      if (
-        inspection.kind !== "required" ||
-        !sameJson(inspection.action, context.action)
-      ) {
+      };
+      let targetLayer: CarriageLayer | undefined;
+      for (const layer of layers) {
+        const inspection = await layer.prerequisite.inspect(step);
+        if (inspection.kind === "pending") {
+          throw new WorkflowActionChangedError(
+            `${category} field prerequisite differs from current requirement`,
+          );
+        }
+        if (inspection.kind === "required") {
+          if (
+            layer.isOwnAction(context.action) &&
+            sameJson(inspection.action, context.action)
+          ) {
+            targetLayer = layer;
+            break;
+          }
+          throw new WorkflowActionChangedError(
+            `${category} field prerequisite differs from current requirement`,
+          );
+        }
+      }
+      if (targetLayer === undefined) {
         throw new WorkflowActionChangedError(
           `${category} field prerequisite differs from current requirement`,
         );
       }
-      const key = cacheKey(context.workflowId, context.action.actionId);
       if (prepared.has(key)) {
         throw new Error(
           `${category} field prerequisite already captured this action`,
         );
       }
-      const captured = await prerequisite.capture({
+      const captured = await targetLayer.prerequisite.capture({
         headerHash: context.identity.target.headerHash,
         holder: holderOf(
           context.workflowId,
@@ -194,32 +243,38 @@ export const withFieldCarriagePrerequisite = <
     },
     submit: async (context) => {
       const key = cacheKey(context.workflowId, context.action.actionId);
-      if (
-        !isPrerequisiteAction(context.action) ||
-        (!prepared.has(key) && carriageWrappedAdapters.has(base))
-      ) {
-        return await base.submit(context);
-      }
       const captured = prepared.get(key);
-      if (
-        captured === undefined ||
-        captured.transaction.txHash !== context.preflight.txHash
-      ) {
-        throw new Error(
-          `${category} field prerequisite has no exact captured body`,
-        );
+      if (captured !== undefined) {
+        if (captured.transaction.txHash !== context.preflight.txHash) {
+          throw new Error(
+            `${category} field prerequisite has no exact captured body`,
+          );
+        }
+        try {
+          return {
+            kind: "submitted",
+            txHash: await submitCapturedTransaction(captured.transaction),
+          };
+        } finally {
+          prepared.delete(key);
+        }
       }
-      try {
-        return {
-          kind: "submitted",
-          txHash: await submitCapturedTransaction(captured.transaction),
-        };
-      } finally {
-        prepared.delete(key);
+      if (!isAnyCarriagePrerequisiteAction(context.action)) {
+        return await rootBase.submit(context);
       }
+      if (delegatedCarriageKeys.has(key)) {
+        try {
+          return await rootBase.submit(context);
+        } finally {
+          delegatedCarriageKeys.delete(key);
+        }
+      }
+      throw new Error(
+        `${category} field prerequisite has no exact captured body`,
+      );
     },
   };
   const frozen = Object.freeze(adapter);
-  carriageWrappedAdapters.add(frozen);
+  carriageStacks.set(frozen, Object.freeze({ rootBase, layers }));
   return frozen;
 };

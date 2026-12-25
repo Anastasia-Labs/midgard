@@ -140,6 +140,8 @@ export type HonestChainBlock = Readonly<{
 export type AdversarialBuiltBlocks = Readonly<{
   readonly predecessor: BuiltHeaderBlock;
   readonly predecessorLedger: readonly CanonicalLedgerEntry[];
+  /** Canonical post-candidate ledger entries sorted by outRef (populated by `assembleAdversarialBlocks`). */
+  readonly candidateLedger?: readonly CanonicalLedgerEntry[];
   /** Optional honest intermediate blocks committed after `predecessor` and before `candidate`. */
   readonly honestBlocks?: readonly HonestChainBlock[];
   readonly candidate: BuiltHeaderBlock;
@@ -157,6 +159,8 @@ export type AdversarialScenario = Readonly<{
   readonly id: string;
   readonly label: string;
   readonly seed: number;
+  /** Optional top-level suite seed printed in failure repro commands. */
+  readonly rootSeed?: number;
   readonly family: AdversarialCategory;
   readonly direction: AdversarialDirection;
   /** Acceptable winning categories from mg-challenger's classifier. Empty allows any fault_detected. */

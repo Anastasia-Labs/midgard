@@ -4,14 +4,13 @@ import {
   type ExtendedRng,
   makeExtendedRng,
 } from "./adversarial-fuzz.config.js";
+import { mutateForcedFieldPreimageLength } from "./adversarial-fuzz.mutations-early-tx.js";
 import {
-  makeBalancedMultiAssetSpendTx,
+  buildForcedRejectionBlocks,
   makeValidPubkeySpendTx,
-  mutateForcedFieldPreimageLength,
-} from "./adversarial-fuzz.mutations-early-tx.js";
+} from "./adversarial-fuzz.tx-helpers.js";
 import type {
   AdversarialBuildContext,
-  AdversarialBuiltBlocks,
   AdversarialScenario,
   SinglePartyFaultCategory,
 } from "./adversarial-fuzz.types.js";
@@ -38,40 +37,6 @@ type AcceptedL2BuildResult = Readonly<{
   readonly expectedNetworkIdOverride?: bigint;
   readonly minFeeBOverride?: bigint;
 }>;
-
-export const buildForcedRejectionBlocks = async (input: {
-  readonly ctx: AdversarialBuildContext;
-  readonly world: FuzzWorld;
-  readonly builtTx: Readonly<{
-    readonly txId: Buffer;
-    readonly forcedCbor: Buffer;
-  }>;
-  readonly reason: SDK.RejectionReason;
-  readonly mutationSummary: string;
-}): Promise<AdversarialBuiltBlocks> => {
-  const order = await input.ctx.mintForcedTxOrder({
-    submittedTxCbor: input.builtTx.forcedCbor,
-  });
-  const { startTime, endTime } = await computeBlockWindow(input.ctx, [
-    order.inclusionTimeMs,
-  ]);
-  return await assembleAdversarialBlocks({
-    ctx: input.ctx,
-    world: input.world,
-    events: [
-      {
-        kind: "forced",
-        txOrderId: order.txOrderId,
-        txId: input.builtTx.txId,
-        forcedCbor: input.builtTx.forcedCbor,
-        verdict: { ForcedTxInvalid: { reason: input.reason } },
-      },
-    ],
-    startTimeOverride: startTime,
-    endTimeOverride: endTime,
-    mutationSummary: input.mutationSummary,
-  });
-};
 
 export const createEarlyScenarioFactory = (
   baseSeed: number,
@@ -187,19 +152,6 @@ export const createEarlyScenarioFactory = (
     };
   };
 
-  const forcedRejectionPubkey = (
-    family: SinglePartyFaultCategory,
-    slug: string,
-    label: string,
-    reason: SDK.RejectionReason,
-    mutationSummary: string,
-  ): AdversarialScenario =>
-    forcedRejection(family, slug, label, (_rng, world) => ({
-      builtTx: makeValidPubkeySpendTx(world),
-      reason,
-      mutationSummary,
-    }));
-
   const buildFieldPreimageLengthDirAScenario = (): AdversarialScenario => {
     const seed = nextSeed();
     return {
@@ -243,27 +195,93 @@ export const createEarlyScenarioFactory = (
     };
   };
 
-  const forcedRejectionMultiAsset = (
+  return {
+    acceptedL2,
+    forcedRejection,
+    buildFieldPreimageLengthDirAScenario,
+  };
+};
+
+export const createLateScenarioBuilders = (
+  baseSeed: number,
+  initialSalt: number,
+) => {
+  let salt = initialSalt;
+  const nextSeed = (): number => {
+    salt += 1;
+    return ((baseSeed >>> 0) ^ Math.imul(salt, 0x9e3779b1)) >>> 0;
+  };
+  const acceptedL2 = (
     family: SinglePartyFaultCategory,
-    slug: string,
+    suffix: string,
+    label: string,
+    buildTx: (
+      rng: ExtendedRng,
+      baseWorld: FuzzWorld,
+    ) => Readonly<{
+      readonly world?: FuzzWorld;
+      readonly txId: Buffer;
+      readonly txCbor: Buffer;
+      readonly mutationSummary: string;
+    }>,
+  ): AdversarialScenario => {
+    const seed = nextSeed();
+    return {
+      id: `${family}-A-${suffix}`,
+      label,
+      seed,
+      family,
+      direction: "A",
+      expectedCategories: [family],
+      build: async (ctx) => {
+        const rng = makeExtendedRng(seed);
+        const baseWorld = createFuzzWorld(rng);
+        const built = buildTx(rng, baseWorld);
+        return await assembleAdversarialBlocks({
+          ctx,
+          world: built.world ?? baseWorld,
+          events: [{ kind: "l2", txId: built.txId, txCbor: built.txCbor }],
+          mutationSummary: built.mutationSummary,
+        });
+      },
+    };
+  };
+  const forcedRejection = (
+    family: SinglePartyFaultCategory,
+    suffix: string,
     label: string,
     reason: SDK.RejectionReason,
     mutationSummary: string,
-    extra: Parameters<typeof makeBalancedMultiAssetSpendTx>[1] = {},
-  ): AdversarialScenario =>
-    forcedRejection(family, slug, label, (_rng, world) => ({
-      builtTx: makeBalancedMultiAssetSpendTx(world, extra),
-      reason,
-      mutationSummary,
-    }));
-
-  return {
-    nextSeed,
-    makeWorld,
-    acceptedL2,
-    forcedRejection,
-    forcedRejectionPubkey,
-    forcedRejectionMultiAsset,
-    buildFieldPreimageLengthDirAScenario,
+    buildTx: (
+      rng: ExtendedRng,
+      baseWorld: FuzzWorld,
+    ) => Readonly<{
+      readonly world?: FuzzWorld;
+      readonly txId: Buffer;
+      readonly forcedCbor: Buffer;
+    }> = (_rng, world) => makeValidPubkeySpendTx(world),
+  ): AdversarialScenario => {
+    const seed = nextSeed();
+    return {
+      id: `${family}-B-${suffix}`,
+      label,
+      seed,
+      family,
+      direction: "B",
+      expectedCategories: [family],
+      build: async (ctx) => {
+        const rng = makeExtendedRng(seed);
+        const baseWorld = createFuzzWorld(rng);
+        const built = buildTx(rng, baseWorld);
+        return await buildForcedRejectionBlocks({
+          ctx,
+          world: built.world ?? baseWorld,
+          builtTx: built,
+          reason,
+          mutationSummary,
+        });
+      },
+    };
   };
+  return { acceptedL2, forcedRejection };
 };

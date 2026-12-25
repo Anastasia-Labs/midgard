@@ -13,11 +13,11 @@ import {
   safeFeeFor,
   takeEntry,
 } from "./adversarial-fuzz.differential.mutators.js";
+import { mutateForcedFieldPreimageLength } from "./adversarial-fuzz.mutations-early-tx.js";
 import {
   entryValue,
   makeBalancedOutput,
-  mutateForcedFieldPreimageLength,
-} from "./adversarial-fuzz.mutations-early-tx.js";
+} from "./adversarial-fuzz.tx-helpers.js";
 import type {
   AdversarialBuildContext,
   CanonicalLedgerEntry,

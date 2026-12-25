@@ -87,7 +87,7 @@ export const certifyFaultProofFieldCarriage = async ({
   certificateReferenceScriptUtxo,
   chunkUtxos,
   compactCbor,
-  witnessSetCompactCbor = "",
+  witnessSetCompactCbor,
 }: {
   readonly lucid: LucidEvolution;
   readonly network: Network;
@@ -101,7 +101,7 @@ export const certifyFaultProofFieldCarriage = async ({
   readonly certificateReferenceScriptUtxo: UTxO;
   readonly chunkUtxos: readonly UTxO[];
   readonly compactCbor: string;
-  readonly witnessSetCompactCbor?: string;
+  readonly witnessSetCompactCbor: string;
 }): Promise<PrerequisiteTurn> => {
   if (planned.plan.tier !== "Certified") {
     throw new Error("field-preimage certification requires a tier-3 plan");

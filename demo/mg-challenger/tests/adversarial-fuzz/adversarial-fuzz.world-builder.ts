@@ -1,6 +1,5 @@
 import * as CoreCodec from "@al-ft/midgard-core/codec";
 import { ledgerEntryLeaf } from "@al-ft/midgard-fault-proofs/ledger-at";
-import { keyValuePhasRootWithCount } from "@al-ft/midgard-fault-proofs/transition-trace/phas";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKDa from "@al-ft/midgard-sdk/da";
 import * as SDKFraudProof from "@al-ft/midgard-sdk/fraud-proof";
@@ -8,7 +7,6 @@ import {
   type DaBlockEntry,
   daBlockEnvelope,
   type DaBlockForcedTransaction,
-  type DaBlockTransaction,
 } from "@al-ft/midgard-sdk/test-support/da-block-bytes";
 import { createCanonicalMidgardLedgerDescriptorResolver } from "@al-ft/midgard-validation/ledger-output-descriptor";
 import { Data } from "@lucid-evolution/lucid";
@@ -16,15 +14,17 @@ import { Data } from "@lucid-evolution/lucid";
 import type {
   AdversarialBuildContext,
   AdversarialBuiltBlocks,
+  BuiltHeaderBlock,
+  CanonicalLedgerEntry,
 } from "./adversarial-fuzz.types.js";
 import {
   applyTxLedgerChanges,
   buildPredecessorBlock,
-  byHex,
   countedHexRoot,
+  createIncrementalLedger,
   daBlockFromView,
+  freezeDaEntries,
   headerHashHex,
-  sortEntries,
 } from "./adversarial-fuzz.world-builder.helpers.js";
 import {
   alignToSlotEnd,
@@ -38,10 +38,12 @@ export {
   createFuzzWorld,
   type FuzzKeypair,
   type FuzzWorld,
+  makeEnterpriseAddressBytes,
   makeMultiAssetOutputCbor,
   makeSeededKeypair,
   makeSignedNativeTx,
   nativeToForcedCbor,
+  scriptEnterpriseAddress,
 } from "./adversarial-fuzz.world-builder.primitives.js";
 
 export type BlockAssemblyEvent =
@@ -52,7 +54,6 @@ export type BlockAssemblyEvent =
       readonly outRef: Buffer;
       readonly output: Buffer;
       readonly applyToLedger?: boolean;
-      readonly omitFromLedgerUpdate?: boolean;
     }>
   | Readonly<{
       readonly kind: "withdrawal";
@@ -86,6 +87,7 @@ export type AssembleBlockOptions = Readonly<{
   readonly world: FuzzWorld;
   readonly events: readonly BlockAssemblyEvent[];
   readonly mutationSummary: string;
+  readonly predecessorOverride?: BuiltHeaderBlock;
   readonly startTimeOverride?: bigint;
   readonly endTimeOverride?: bigint;
   readonly blockSlotOverride?: bigint;
@@ -103,6 +105,11 @@ export type AssembleBlockOptions = Readonly<{
     | { readonly view: SDKDa.DaBlockView; readonly header: SDK.Header };
 }>;
 
+export type AssembledAdversarialBlocks = AdversarialBuiltBlocks &
+  Readonly<{
+    readonly candidateLedger: readonly CanonicalLedgerEntry[];
+  }>;
+
 const PHASE_RANK: Readonly<Record<BlockAssemblyEvent["kind"], number>> = {
   withdrawal: 0,
   forced: 1,
@@ -112,32 +119,14 @@ const PHASE_RANK: Readonly<Record<BlockAssemblyEvent["kind"], number>> = {
 
 export const assembleAdversarialBlocks = async (
   options: AssembleBlockOptions,
-): Promise<AdversarialBuiltBlocks> => {
+): Promise<AssembledAdversarialBlocks> => {
   const { ctx, world } = options;
   const resolveDescriptor = createCanonicalMidgardLedgerDescriptorResolver();
-  const ledger = new Map<string, Buffer>(
-    world.predecessorLedger.map((entry) => [
-      entry.outRef.toString("hex"),
-      entry.output,
-    ]),
+  const ledger = await createIncrementalLedger(
+    world.predecessorLedger,
+    resolveDescriptor,
   );
-  const ledgerRoot = async (): Promise<string> =>
-    (
-      await keyValuePhasRootWithCount(
-        [...ledger.entries()].map(([outRefHex, outputCbor]) => {
-          const outRef = Buffer.from(outRefHex, "hex");
-          return {
-            key: outRef,
-            value: ledgerEntryLeaf(
-              { outRef, output: outputCbor },
-              "adversarial-fuzz",
-              resolveDescriptor,
-            ).leaf,
-          };
-        }),
-      )
-    ).root;
-  const predecessorRoot = await ledgerRoot();
+  const predecessorRoot = ledger.root();
   const now = BigInt(ctx.nowMs());
   const defaultPreEnd = alignToSlotEnd(
     ctx.l1SlotConfig,
@@ -145,13 +134,18 @@ export const assembleAdversarialBlocks = async (
       ? ctx.genesisEndTime + 2_000n
       : now + 30_000n,
   );
-  const predecessorEndTime = options.startTimeOverride ?? defaultPreEnd;
-  const predecessor = await buildPredecessorBlock({
-    ctx,
-    expectedNetworkId: world.expectedNetworkId,
-    predecessorRoot,
-    endTime: predecessorEndTime,
-  });
+  const predecessorEndTime =
+    options.startTimeOverride ??
+    options.predecessorOverride?.header.endTime ??
+    defaultPreEnd;
+  const predecessor =
+    options.predecessorOverride ??
+    (await buildPredecessorBlock({
+      ctx,
+      expectedNetworkId: world.expectedNetworkId,
+      predecessorRoot,
+      endTime: predecessorEndTime,
+    }));
 
   const orderedEvents = [...options.events].sort(
     (left, right) => PHASE_RANK[left.kind] - PHASE_RANK[right.kind],
@@ -159,7 +153,8 @@ export const assembleAdversarialBlocks = async (
   const withdrawals: DaBlockEntry[] = [];
   const deposits: DaBlockEntry[] = [];
   const forcedTransactions: DaBlockForcedTransaction[] = [];
-  const transactions: DaBlockTransaction[] = [];
+  const derivedTxLeaves: DaBlockEntry[] = [];
+  const txPreimages: DaBlockEntry[] = [];
   const txLeaves: DaBlockEntry[] = [];
   const transitionTrace: DaBlockEntry[] = [];
   const eventToStep: DaBlockEntry[] = [];
@@ -189,7 +184,7 @@ export const assembleAdversarialBlocks = async (
           SDKFraudProof.committedWithdrawalValueBytes(info),
         ]);
         if (event.applyToLedger ?? info.validity === "WithdrawalIsValid") {
-          ledger.delete(event.outRef.toString("hex"));
+          await ledger.deleteKey(event.outRef.toString("hex"));
         }
         eventKey = {
           WithdrawalEventKey: { withdrawal_id: event.withdrawalId },
@@ -222,7 +217,7 @@ export const assembleAdversarialBlocks = async (
           event.forceNoLedgerChange !== true
         ) {
           stepFee = event.feeOverride ?? material.canonical.body.fee;
-          applyTxLedgerChanges(
+          await applyTxLedgerChanges(
             ledger,
             material.transactionId,
             material.canonical.body.spendInputsPreimageCbor,
@@ -254,7 +249,8 @@ export const assembleAdversarialBlocks = async (
         ) {
           hasRawTxOverride = true;
         }
-        transactions.push({ id: derivedKey, tx: event.txCbor.toString("hex") });
+        derivedTxLeaves.push([derivedKey, derivedValue]);
+        txPreimages.push([derivedKey, event.txCbor.toString("hex")]);
         txLeaves.push([committedKey, committedValue]);
         if (event.skipReplay === true) {
           stepFee = event.feeOverride ?? 0n;
@@ -263,7 +259,7 @@ export const assembleAdversarialBlocks = async (
             event.txCbor,
           );
           stepFee = event.feeOverride ?? canonical.body.fee;
-          applyTxLedgerChanges(
+          await applyTxLedgerChanges(
             ledger,
             event.txId,
             canonical.body.spendInputsPreimageCbor,
@@ -280,18 +276,21 @@ export const assembleAdversarialBlocks = async (
           SDKFraudProof.committedDepositKeyBytes(event.depositId),
           SDKFraudProof.committedDepositValueBytes(event.depositEvent.info),
         ]);
-        const shouldApply =
-          event.omitFromLedgerUpdate === true
-            ? false
-            : (event.applyToLedger ?? true);
-        if (shouldApply) ledger.set(event.outRef.toString("hex"), event.output);
+        if (event.applyToLedger ?? true) {
+          const leaf = ledgerEntryLeaf(
+            { outRef: event.outRef, output: event.output },
+            "adversarial-fuzz",
+            resolveDescriptor,
+          ).leaf;
+          await ledger.setEntry(event.outRef, event.output, leaf);
+        }
         eventKey = { DepositEventKey: { deposit_id: event.depositId } };
         phase = "Deposit";
         break;
       }
     }
 
-    currentRoot = await ledgerRoot();
+    currentRoot = ledger.root();
     runningFees += stepFee;
     transitionTrace.push([
       Data.to(stepIndex),
@@ -315,15 +314,19 @@ export const assembleAdversarialBlocks = async (
     ]);
   }
 
-  const sortedWithdrawals = sortEntries(withdrawals);
-  const sortedDeposits = sortEntries(deposits);
-  const sortedForced = [...forcedTransactions].sort((a, b) =>
-    byHex(a.key, b.key),
+  const sortedWithdrawals = freezeDaEntries(withdrawals);
+  const sortedDeposits = freezeDaEntries(deposits);
+  const sortedForcedLeaves = freezeDaEntries(
+    forcedTransactions.map(({ key, value }) => [key, value] as const),
   );
-  const sortedTxs = [...transactions].sort((a, b) => byHex(a.id, b.id));
-  const sortedTxLeaves = sortEntries(txLeaves);
-  const sortedTrace = sortEntries(transitionTrace);
-  const sortedEventToStep = sortEntries(eventToStep);
+  const sortedForcedPreimages = freezeDaEntries(
+    forcedTransactions.map(({ key, tx }) => [key, tx] as const),
+  );
+  const sortedDerivedTxLeaves = freezeDaEntries(derivedTxLeaves);
+  const sortedTxPreimages = freezeDaEntries(txPreimages);
+  const sortedTxLeaves = freezeDaEntries(txLeaves);
+  const sortedTrace = freezeDaEntries(transitionTrace);
+  const sortedEventToStep = freezeDaEntries(eventToStep);
   const candidateEndTime =
     options.endTimeOverride ??
     alignToSlotEnd(ctx.l1SlotConfig, predecessorEndTime + 30_000n);
@@ -336,7 +339,7 @@ export const assembleAdversarialBlocks = async (
     ),
     forcedTransactionsRoot: await countedHexRoot(
       SDK.ROOT_DOMAINS.forcedTransactionsV1,
-      sortedForced.map(({ key, value }) => [key, value] as const),
+      sortedForcedLeaves,
     ),
     transactionsRoot: await countedHexRoot(
       SDK.ROOT_DOMAINS.transactionsV1,
@@ -356,7 +359,7 @@ export const assembleAdversarialBlocks = async (
     ),
     validationTracesRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
     withdrawalCount: BigInt(sortedWithdrawals.length),
-    forcedTransactionCount: BigInt(sortedForced.length),
+    forcedTransactionCount: BigInt(sortedForcedLeaves.length),
     l2TransactionCount: BigInt(sortedTxLeaves.length),
     depositCount: BigInt(sortedDeposits.length),
     totalEventCount: BigInt(orderedEvents.length),
@@ -374,27 +377,34 @@ export const assembleAdversarialBlocks = async (
     operatorVkey: ctx.operatorVkey,
     protocolVersion: 1n,
   };
-  let payloadEnvelopeCbor: Uint8Array = await daBlockEnvelope({
-    header,
-    transactions: sortedTxs,
+  const initialView: SDKDa.DaBlockView = Object.freeze({
     withdrawals: sortedWithdrawals,
+    forced_transactions: sortedForcedLeaves,
+    transactions: sortedDerivedTxLeaves,
+    transaction_preimages: sortedTxPreimages,
+    forced_transaction_preimages: sortedForcedPreimages,
     deposits: sortedDeposits,
-    forcedTransactions: sortedForced,
-    transitionTrace: sortedTrace,
-    eventToStep: sortedEventToStep,
+    transition_trace: sortedTrace,
+    event_to_step: sortedEventToStep,
   });
-  let view = await SDKDa.decodeDaBlockView(payloadEnvelopeCbor);
+  let view: SDKDa.DaBlockView = initialView;
+  let viewMutated = false;
   if (options.mutateAssembled !== undefined) {
     const mutated = await options.mutateAssembled({ view, header });
     header = mutated.header;
-    payloadEnvelopeCbor = await daBlockEnvelope(
-      daBlockFromView(mutated.view, header),
-    );
+    viewMutated = mutated.view !== initialView;
+    view = mutated.view;
+  }
+  const payloadEnvelopeCbor = await daBlockEnvelope(
+    daBlockFromView(view, header),
+  );
+  if (viewMutated) {
     view = await SDKDa.decodeDaBlockView(payloadEnvelopeCbor);
   }
   return {
     predecessor,
     predecessorLedger: world.predecessorLedger,
+    candidateLedger: ledger.entries(),
     candidate: {
       header,
       headerHash: headerHashHex(header),

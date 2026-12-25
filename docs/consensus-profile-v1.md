@@ -301,7 +301,7 @@ A challenger opens a case against one event of a committed block. The header
 commits no validation-trace descriptor, so the opener authenticates the
 event's transition step, its event-to-step member and its transaction source
 under the challenged header, and derives the initial machine state from them
-(`validation-claim-v1.ak`). Only a normal transaction with a non-empty
+([`Midgard.FaultProof.ValidationTrace.Claim`](../onchain/plutarch/src/Midgard/FaultProof/ValidationTrace/Claim.hs)). Only a normal transaction with a non-empty
 redeemer field opens a case; a forced source is refused. The challenger
 commits a trace root and a step count, proves a Terminal Rejected state at leaf
 `step_count` of that root, and posts a bond.
@@ -324,7 +324,7 @@ transitions, not watcher policy. A reveal is proven under the revealing side's
 trace root, so any party may submit it. A thread closes into its case as a
 challenger win, when the defender's turn timed out or the one-step verifier
 certified the challenger's step, or as a defender win, when one of the
-challenger's turns timed out (`validation-case-v1.ak`). A challenger whose
+challenger's turns timed out ([`Midgard.FaultProof.ValidationTrace.Case`](../onchain/plutarch/src/Midgard/FaultProof/ValidationTrace/Case.hs)). A challenger whose
 step does not verify cannot close the thread and loses it on its clock. The
 case closes once no thread is open and either a
 defender has won or the defense window has passed; a case with a thread still
@@ -338,7 +338,7 @@ challenged block's commit time (its state-queue `block_time`) plus half
 maturity (`case_can_open`), and lasts at
 most D_case = 2 C + 2 (2 rounds + 3) L_d + R, from the profile's side clock C,
 dispute validity range L_d and resolution allowance R
-(`validation-dispute-v1.ak`): `210,480,000` ms on public timing. Public block
+([`Midgard.FaultProof.ValidationTrace.Core`](../onchain/plutarch/src/Midgard/FaultProof/ValidationTrace/Core.hs)): `210,480,000` ms on public timing. Public block
 maturity is seven days (`604,800,000` ms). A profile that installs the
 execution dispute needs maturity of at least 2 D_case + 1
 (`minValidationDisputeMaturityMs`, `420,960,001` ms on public timing); one that

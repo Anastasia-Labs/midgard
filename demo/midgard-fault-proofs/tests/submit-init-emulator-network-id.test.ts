@@ -6,7 +6,10 @@ import {
 import { Data, getAddressDetails, toUnit } from "@lucid-evolution/lucid";
 import { describe, expect, it } from "vitest";
 
-import { planNetworkIdOutputsOpening } from "../src/network-id/prepare.js";
+import {
+  planNetworkIdOutputsOpening,
+  witnessSetCompactCborOfNetworkIdPrepared,
+} from "../src/network-id/prepare.js";
 import { buildNetworkIdCancel } from "../src/network-id/submit-network-id-cancel.js";
 import { buildNetworkIdInit } from "../src/network-id/submit-network-id-init.js";
 import { buildNetworkIdStep01 } from "../src/network-id/submit-network-id-step-01.js";
@@ -147,6 +150,8 @@ describe("network-id real-fault lifecycle", () => {
           outputsOpeningPlan: opening,
           referenceScriptUtxo: step02Ref,
           witnessReferenceScripts: harness.witnessReferenceScripts,
+          witnessSetCompactCbor:
+            witnessSetCompactCborOfNetworkIdPrepared(prepared),
           beforeSubmit: checkBeforeSubmit("step02"),
         }),
       );

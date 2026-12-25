@@ -1,12 +1,6 @@
 import {
-  computeMidgardNativeTxId,
-  decodeMidgardAddressWitnessFieldPreimage,
-  decodeMidgardNativeTxCanonical,
-  encodeMidgardAddressWitnessItem,
   encodeMidgardFieldPreimage,
-  encodeMidgardNativeTxCanonical,
   encodeMidgardTxOutput,
-  materializeMidgardNativeTxFromCanonical,
   type MidgardNativeScript,
 } from "@al-ft/midgard-core/codec";
 import { selectMidgardFieldCarriageTier } from "@al-ft/midgard-core/codec/native-tx-field-access";
@@ -23,18 +17,14 @@ import {
 } from "@al-ft/midgard-validation/value-accounting";
 
 import type { ExtendedRng } from "./adversarial-fuzz.config.js";
+import { EARLY_DEFAULT_MIN_FEE_B } from "./adversarial-fuzz.mutations-early-helpers.js";
 import {
   buildForcedRejectionBlocks,
-  EARLY_DEFAULT_MIN_FEE_B,
-} from "./adversarial-fuzz.mutations-early-helpers.js";
-import {
-  makeSyntheticOutRef,
-  withExtraPredecessorEntries,
-} from "./adversarial-fuzz.mutations-early-tx.js";
-import {
   distinctHash28,
   makeNativeScriptWitness,
-} from "./adversarial-fuzz.mutations-late-helpers.js";
+  makeSyntheticOutRef,
+  withExtraPredecessorEntries,
+} from "./adversarial-fuzz.tx-helpers.js";
 import type {
   AdversarialBuildContext,
   AdversarialBuiltBlocks,
@@ -52,40 +42,6 @@ export const SCALE_MIN_FEE_B = EARLY_DEFAULT_MIN_FEE_B;
 
 export const scaleFeeFor = (world: FuzzWorld, bytes = 4_000n): bigint =>
   world.minFeeA * bytes + world.minFeeB + 25_000n;
-
-export const corruptAddressWitnessAt = (
-  txCbor: Buffer,
-  witnessIndex: number,
-): Readonly<{ readonly txId: Buffer; readonly txCbor: Buffer }> => {
-  const canonical = decodeMidgardNativeTxCanonical(txCbor);
-  const witnesses = decodeMidgardAddressWitnessFieldPreimage(
-    canonical.witnessSet.addrTxWitsPreimageCbor,
-  );
-  const mutated = materializeMidgardNativeTxFromCanonical({
-    version: canonical.version,
-    validity: canonical.validity,
-    body: canonical.body,
-    witnessSet: {
-      ...canonical.witnessSet,
-      addrTxWitsPreimageCbor: encodeMidgardFieldPreimage(
-        witnesses.map((w, idx) => {
-          if (idx !== witnessIndex) return encodeMidgardAddressWitnessItem(w);
-          const signature = Buffer.from(w.signature);
-          signature[signature.length - 1] =
-            signature[signature.length - 1]! ^ 1;
-          return encodeMidgardAddressWitnessItem({
-            verificationKey: w.verificationKey,
-            signature,
-          });
-        }),
-      ),
-    },
-  });
-  return {
-    txId: computeMidgardNativeTxId(mutated),
-    txCbor: encodeMidgardNativeTxCanonical(mutated),
-  };
-};
 
 const finalizeBuiltTx = async (
   ctx: AdversarialBuildContext,

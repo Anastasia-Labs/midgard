@@ -56,7 +56,7 @@ export const buildOutputReferenceScriptDecodingStep04 = async ({
   threadOutRef,
   evidence,
   nativeTxCompactCbor,
-  witnessSetCompactCbor = "",
+  witnessSetCompactCbor,
   publishCarriage = false,
   publishedCarriageUtxos = [],
   certificateUtxo,
@@ -73,7 +73,7 @@ export const buildOutputReferenceScriptDecodingStep04 = async ({
   readonly threadOutRef: string;
   readonly evidence: OutputReferenceScriptDecodingEvidence;
   readonly nativeTxCompactCbor: string;
-  readonly witnessSetCompactCbor?: string;
+  readonly witnessSetCompactCbor: string;
   readonly publishCarriage?: boolean;
   readonly publishedCarriageUtxos?: readonly UTxO[];
   readonly certificateUtxo?: UTxO;

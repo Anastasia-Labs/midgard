@@ -915,8 +915,9 @@ export const createNetworkIdWorkflowAdapter = (
                   : { certificateUtxos: [certificate] }),
                 referenceScriptUtxo: config.stepReferenceScripts[1],
                 witnessReferenceScripts: config.witnessReferenceScripts,
-                // A missing grammar certificate is certified and submitted
-                // inline before the step is built (certifyFaultProofFieldGrammar).
+                witnessSetCompactCbor:
+                  witnessSetCompactCborOfNetworkIdPrepared(prepared),
+                // Missing grammar certificates are certified inline.
                 ...(config.fieldGrammar === undefined
                   ? {}
                   : { fieldGrammar: config.fieldGrammar }),

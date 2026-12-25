@@ -1,27 +1,27 @@
 import {
   encodeMidgardFieldPreimage,
+  encodeMidgardVersionedScript,
   MIDGARD_NATIVE_NETWORK_ID_NONE,
 } from "@al-ft/midgard-core/codec";
 
 import { createEarlyScenarioFactory } from "./adversarial-fuzz.mutations-early-helpers.js";
 import {
   buildDaalInputCrossingTx,
-  encodeMidgardVersionedScript,
+  makeDistinctSortedHashes28,
+  makeLovelaceOutput,
+} from "./adversarial-fuzz.mutations-early-tx.js";
+import {
   entryValue,
   feeFor,
   makeBalancedOutput,
-  makeDistinctSortedHashes28,
-  makeEnterpriseAddressBytes,
-  makeLovelaceOutput,
-  makeValidNativeMintTx,
-  makeValidNativeSpendTx,
   makeValidPubkeySpendTx,
-} from "./adversarial-fuzz.mutations-early-tx.js";
+} from "./adversarial-fuzz.tx-helpers.js";
 import type {
   AdversarialScenario,
   SinglePartyFaultCategory,
 } from "./adversarial-fuzz.types.js";
 import {
+  makeEnterpriseAddressBytes,
   makeMultiAssetOutputCbor,
   makeSignedNativeTx,
 } from "./adversarial-fuzz.world-builder.js";
@@ -50,15 +50,10 @@ const MALFORMED_WITNESS_SCRIPTS: readonly Buffer[] = [
 export const buildEarlyPhaseP345Scenarios = (
   baseSeed: number,
 ): readonly AdversarialScenario[] => {
-  const {
-    acceptedL2,
-    forcedRejection,
-    forcedRejectionMultiAsset,
-    forcedRejectionPubkey,
-  } = createEarlyScenarioFactory(baseSeed, 0x2200);
+  const { acceptedL2 } = createEarlyScenarioFactory(baseSeed, 0x2200);
 
   return [
-    // 13. transactionOutputNonCanonical (Dir A + Dir B)
+    // 13. transactionOutputNonCanonical (Dir A; Dir B covered by dir-b-all)
     acceptedL2(
       "transactionOutputNonCanonical",
       "overlong-output-map-header",
@@ -91,15 +86,8 @@ export const buildEarlyPhaseP345Scenarios = (
         };
       },
     ),
-    forcedRejectionPubkey(
-      "transactionOutputNonCanonical",
-      "canonical-forced-output",
-      "transactionOutputNonCanonical Dir B: valid forced tx rejected as OutputNonCanonical(0)",
-      { OutputNonCanonical: { output_index: 0n } },
-      "valid forced tx with canonical output 0 rejected as OutputNonCanonical(0)",
-    ),
 
-    // 14. networkId (Dir A + Dir B with multi-asset output)
+    // 14. networkId (Dir A; Dir B covered by dir-b-all)
     acceptedL2(
       "networkId",
       "wrong-output-or-body-network-id",
@@ -126,16 +114,8 @@ export const buildEarlyPhaseP345Scenarios = (
         };
       },
     ),
-    forcedRejectionMultiAsset(
-      "networkId",
-      "multi-asset-forced-tx",
-      "networkId Dir B: valid multi-asset forced tx with matching networkId rejected as NetworkIdMismatch",
-      "NetworkIdMismatch",
-      "valid multi-asset forced tx with body.networkId=0 and testnet output address rejected as NetworkIdMismatch",
-      { networkId: 0n },
-    ),
 
-    // 15. minAda (Dir A + Dir B)
+    // 15. minAda (Dir A; Dir B covered by dir-b-all)
     acceptedL2(
       "minAda",
       "output-below-min-ada",
@@ -159,15 +139,8 @@ export const buildEarlyPhaseP345Scenarios = (
         };
       },
     ),
-    forcedRejectionPubkey(
-      "minAda",
-      "adequate-forced-output",
-      "minAda Dir B: valid forced tx meeting min-ADA rejected as OutputBelowMinAda(0)",
-      { OutputBelowMinAda: { output_index: 0n } },
-      "valid forced tx with output 0 >= 4 ADA rejected as OutputBelowMinAda(0)",
-    ),
 
-    // 16. minFee (Dir A + Dir B)
+    // 16. minFee (Dir A; Dir B covered by dir-b-all)
     acceptedL2(
       "minFee",
       "fee-below-minimum",
@@ -188,19 +161,8 @@ export const buildEarlyPhaseP345Scenarios = (
         };
       },
     ),
-    forcedRejection(
-      "minFee",
-      "adequate-forced-fee",
-      "minFee Dir B: valid forced tx paying adequate fee rejected as FeeBelowMinimum",
-      (_rng, world) => ({
-        builtTx: makeValidPubkeySpendTx(world, { fee: feeFor(world, 3_000n) }),
-        reason: "FeeBelowMinimum",
-        mutationSummary:
-          "valid forced tx paying well above exact minimum fee rejected as FeeBelowMinimum",
-      }),
-    ),
 
-    // 17. mintItemNonCanonical (Dir A + Dir B)
+    // 17. mintItemNonCanonical (Dir A; Dir B covered by dir-b-all)
     acceptedL2(
       "mintItemNonCanonical",
       "non-canonical-mint-item",
@@ -224,19 +186,8 @@ export const buildEarlyPhaseP345Scenarios = (
         };
       },
     ),
-    forcedRejection(
-      "mintItemNonCanonical",
-      "canonical-forced-mint",
-      "mintItemNonCanonical Dir B: valid native-script mint forced tx rejected as MintItemMalformed(0)",
-      (rng, world) => ({
-        builtTx: makeValidNativeMintTx(world, rng),
-        reason: { MintItemMalformed: { policy_index: 0n } },
-        mutationSummary:
-          "valid forced tx with canonical native-script mint policy 0 rejected as MintItemMalformed(0)",
-      }),
-    ),
 
-    // 18. mintDeclaredAssetLimit (Dir A + Dir B)
+    // 18. mintDeclaredAssetLimit (Dir A; Dir B covered by dir-b-all)
     acceptedL2(
       "mintDeclaredAssetLimit",
       "declared-count-exceeds-16384",
@@ -256,19 +207,8 @@ export const buildEarlyPhaseP345Scenarios = (
         };
       },
     ),
-    forcedRejection(
-      "mintDeclaredAssetLimit",
-      "singleton-forced-mint",
-      "mintDeclaredAssetLimit Dir B: valid 1-asset native-script mint forced tx rejected as MintDeclaredAssetLimit(0)",
-      (rng, world) => ({
-        builtTx: makeValidNativeMintTx(world, rng),
-        reason: { MintDeclaredAssetLimit: { policy_index: 0n } },
-        mutationSummary:
-          "valid forced tx minting 1 asset under policy 0 rejected as MintDeclaredAssetLimit(0)",
-      }),
-    ),
 
-    // 19. distinctAssetAccumulationLimit (Dir A O(1) 11-input balanced + Dir B)
+    // 19. distinctAssetAccumulationLimit (Dir A O(1) 11-input balanced; Dir B covered by dir-b-all)
     acceptedL2(
       "distinctAssetAccumulationLimit",
       "eleven-inputs-cross-16384",
@@ -279,15 +219,8 @@ export const buildEarlyPhaseP345Scenarios = (
           "value-balanced tx spends 11 canonical 1,536-asset inputs (16,896 > 16,384) into 1 merged output",
       }),
     ),
-    forcedRejectionMultiAsset(
-      "distinctAssetAccumulationLimit",
-      "small-multi-asset-forced-tx",
-      "distinctAssetAccumulationLimit Dir B: small multi-asset forced tx rejected as OutputAssetAccumulationLimit(0, 0)",
-      { OutputAssetAccumulationLimit: { output_index: 0n, asset_index: 0n } },
-      "valid small multi-asset forced tx rejected as OutputAssetAccumulationLimit(0, 0)",
-    ),
 
-    // 20. valueNotPreserved (Dir A + Dir B multi-asset)
+    // 20. valueNotPreserved (Dir A; Dir B covered by dir-b-all)
     acceptedL2(
       "valueNotPreserved",
       "lovelace-imbalance",
@@ -314,15 +247,8 @@ export const buildEarlyPhaseP345Scenarios = (
         };
       },
     ),
-    forcedRejectionMultiAsset(
-      "valueNotPreserved",
-      "balanced-multi-asset-forced-tx",
-      "valueNotPreserved Dir B: valid balanced multi-asset forced tx rejected as ValueNotPreserved",
-      "ValueNotPreserved",
-      "valid balanced multi-asset forced tx rejected as ValueNotPreserved",
-    ),
 
-    // 21. witnessScriptDecoding (Dir A + Dir B)
+    // 21. witnessScriptDecoding (Dir A; Dir B covered by dir-b-all)
     acceptedL2(
       "witnessScriptDecoding",
       "malformed-witness-script",
@@ -336,19 +262,8 @@ export const buildEarlyPhaseP345Scenarios = (
         };
       },
     ),
-    forcedRejection(
-      "witnessScriptDecoding",
-      "valid-native-witness-forced-tx",
-      "witnessScriptDecoding Dir B: valid native-script spend forced tx rejected as WitnessScriptHeaderMalformed(0)",
-      (_rng, world) => ({
-        builtTx: makeValidNativeSpendTx(world),
-        reason: { WitnessScriptHeaderMalformed: { script_index: 0n } },
-        mutationSummary:
-          "valid forced tx with canonical native witness script 0 rejected as WitnessScriptHeaderMalformed(0)",
-      }),
-    ),
 
-    // 22. outputReferenceScriptDecoding (Dir A + Dir B)
+    // 22. outputReferenceScriptDecoding (Dir A; Dir B covered by dir-b-all)
     acceptedL2(
       "outputReferenceScriptDecoding",
       "undecodable-plutus-ref-script",
@@ -377,15 +292,8 @@ export const buildEarlyPhaseP345Scenarios = (
         };
       },
     ),
-    forcedRejectionPubkey(
-      "outputReferenceScriptDecoding",
-      "clean-forced-output",
-      "outputReferenceScriptDecoding Dir B: valid forced tx with clean output 0 rejected as OutputReferenceScriptMalformed(0)",
-      { OutputReferenceScriptMalformed: { output_index: 0n } },
-      "valid forced tx with no reference script on output 0 rejected as OutputReferenceScriptMalformed(0)",
-    ),
 
-    // 23. observersForbiddenOnUntaggedNetwork (Dir A + Dir B)
+    // 23. observersForbiddenOnUntaggedNetwork (Dir A; Dir B covered by dir-b-all)
     acceptedL2(
       "observersForbiddenOnUntaggedNetwork",
       "untagged-network-with-observer",
@@ -404,19 +312,8 @@ export const buildEarlyPhaseP345Scenarios = (
         };
       },
     ),
-    forcedRejection(
-      "observersForbiddenOnUntaggedNetwork",
-      "tagged-network-forced-tx",
-      "observersForbiddenOnUntaggedNetwork Dir B: valid forced tx on tagged networkId=0 rejected as ObserversForbiddenOnUntaggedNetwork",
-      (_rng, world) => ({
-        builtTx: makeValidPubkeySpendTx(world, { networkId: 0n }),
-        reason: "ObserversForbiddenOnUntaggedNetwork",
-        mutationSummary:
-          "valid forced tx with tagged networkId=0 rejected as ObserversForbiddenOnUntaggedNetwork",
-      }),
-    ),
 
-    // 24. observerOrderInvalid (Dir A + Dir B)
+    // 24. observerOrderInvalid (Dir A; Dir B covered by dir-b-all)
     acceptedL2(
       "observerOrderInvalid",
       "descending-or-duplicate-observers",
@@ -433,23 +330,6 @@ export const buildEarlyPhaseP345Scenarios = (
           mutationSummary: duplicate
             ? "tagged networkId=0 tx carries duplicate observer hashes in field 3"
             : "tagged networkId=0 tx carries descending observer hashes in field 3",
-        };
-      },
-    ),
-    forcedRejection(
-      "observerOrderInvalid",
-      "sorted-observers-forced-tx",
-      "observerOrderInvalid Dir B: valid forced tx with strictly sorted observers rejected as ObserverOrderInvalid(1)",
-      (rng, world) => {
-        const [low, high] = makeDistinctSortedHashes28(rng);
-        return {
-          builtTx: makeValidPubkeySpendTx(world, {
-            networkId: 0n,
-            observerItems: [low, high],
-          }),
-          reason: { ObserverOrderInvalid: { observer_index: 1n } },
-          mutationSummary:
-            "valid forced tx with tagged networkId=0 and strictly ascending observers [low, high] rejected as ObserverOrderInvalid(1)",
         };
       },
     ),

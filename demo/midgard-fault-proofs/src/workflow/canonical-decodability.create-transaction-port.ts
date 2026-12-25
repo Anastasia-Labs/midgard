@@ -294,9 +294,7 @@ export const fieldCarriageRequirementForAction = async (
       preimage: admitted.committedPreimage,
     }),
     compactCbor: admitted.txInclusion.nativeTxCompactCbor,
-    ...(admitted.witnessSetCompactCbor === undefined
-      ? {}
-      : { witnessSetCompactCbor: admitted.witnessSetCompactCbor }),
+    witnessSetCompactCbor: admitted.witnessSetCompactCbor,
     certificate: Object.freeze({
       policyId: context.certificate.policyId,
       mintingScript: context.certificate.mintingScript,

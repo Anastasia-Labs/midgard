@@ -3,16 +3,12 @@ import { makeOutput } from "@al-ft/midgard-validation/tests/validation-fixtures"
 
 import { makeExtendedRng } from "./adversarial-fuzz.config.js";
 import {
-  buildDaalInputCrossingTx,
-  makeEnterpriseAddressBytes,
-} from "./adversarial-fuzz.mutations-early-tx.js";
-import {
   buildDeepMpfLateFaultBlock,
   DEEP_MPF_LATE_FAULT_FAMILIES,
 } from "./adversarial-fuzz.scale.deep-mpf.js";
 import {
-  buildChunkedDepositTransitionBlocks,
   buildChunkedL2TransitionBlocks,
+  buildDepositDeepMpfTransitionBlocks,
   buildHighInputDoubleSpendBlocks,
   buildHighWitnessFaultBlocks,
   buildLargeMintDeclaredLimitBlocks,
@@ -22,21 +18,14 @@ import {
   buildHighAssetTxBlocks,
   buildLargeNativeScriptBlocks,
   buildTierTxBlocks,
-  corruptAddressWitnessAt,
   makeHighAssetMap,
   mutateNthAssetQuantity,
-  SCALE_MIN_FEE_B,
 } from "./adversarial-fuzz.scale.helpers.js";
 import type {
   AdversarialScenario,
   SinglePartyFaultCategory,
 } from "./adversarial-fuzz.types.js";
-import {
-  assembleAdversarialBlocks,
-  createFuzzWorld,
-} from "./adversarial-fuzz.world-builder.js";
-
-export { corruptAddressWitnessAt };
+import { makeEnterpriseAddressBytes } from "./adversarial-fuzz.world-builder.js";
 
 const createScaleFactory = (baseSeed: number) => {
   let cursor = 0x5c00;
@@ -204,11 +193,11 @@ export const buildAdversarialScaleScenarios = (
       buildChunkedL2TransitionBlocks,
     ),
     sc(
-      "scale:chunked:transitionTrace-deposit",
-      "deposit-datum-chunked",
+      "scale:deposit-deep-mpf:transitionTrace",
+      "deposit-deep-mpf",
       ["transitionTrace"],
-      "Scale Deposit Datum + Deep MPF: transitionTrace",
-      buildChunkedDepositTransitionBlocks,
+      "Scale Deposit + Deep MPF (52 UTxOs): transitionTrace",
+      buildDepositDeepMpfTransitionBlocks,
     ),
     sc(
       "scale:100-assets:protectedOutput:A",
@@ -265,24 +254,6 @@ export const buildAdversarialScaleScenarios = (
           mutateOutputAssets: (a) => mutateNthAssetQuantity(a, 79, 1n),
           mutationSummary: "100-asset valueNotPreserved off-by-1 at asset 80",
         }),
-    ),
-    sc(
-      "scale:daal:crossing:A",
-      "16896-assets-daal",
-      ["distinctAssetAccumulationLimit"],
-      "Scale DAAL: 16,896 assets cross 16,384 limit",
-      async (ctx, rng) => {
-        const built = buildDaalInputCrossingTx(
-          rng,
-          createFuzzWorld(rng, { minFeeB: SCALE_MIN_FEE_B }),
-        );
-        return await assembleAdversarialBlocks({
-          ctx,
-          world: built.world,
-          events: [{ kind: "l2", txId: built.txId, txCbor: built.txCbor }],
-          mutationSummary: "11 balanced 1,536-asset inputs cross 16,384 limit",
-        });
-      },
     ),
     sc(
       "scale:mint-declared-limit:A",

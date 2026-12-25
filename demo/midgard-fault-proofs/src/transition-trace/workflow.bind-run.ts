@@ -2,7 +2,6 @@ import { aikenSerialisedPlutusDataCborPreservingMapOrder } from "@al-ft/midgard-
 import * as SDK from "@al-ft/midgard-sdk/fraud-proof";
 import { Data } from "@lucid-evolution/lucid";
 
-import { planFaultProofFieldOpening } from "../field-opening.plan-fault-proof-field-opening.js";
 import { fetchUtxoByOutRef, parseOutRef } from "../runtime.js";
 import { buildInit } from "../submit-init.submit-init.js";
 import type { FaultProofWitnessReferenceScripts } from "../witness-reference-scripts.js";
@@ -27,12 +26,7 @@ import {
   transitionTraceProofChunks,
   transitionTraceRouteProofNeedsCarriage,
 } from "./proof-carriage.js";
-import {
-  readTransitionProof,
-  transitionL2Replay,
-  transitionProofCbor,
-  transitionReplayedTransaction,
-} from "./proof-material.js";
+import { transitionProofCbor } from "./proof-material.js";
 import {
   computeYieldStructuredCommitment,
   isStructuredTransitionThreadDatum,
@@ -42,6 +36,7 @@ import { transitionTraceFinalIndex } from "./submit.make-transition-trace-final-
 import { TRANSITION_TRACE_FINAL_REFERENCE_SCRIPT_ENTRIES } from "./submit.make-transition-trace-route-spend-redeemer.js";
 import { buildTransitionTraceFinal } from "./submit.submit-transition-trace-final.js";
 import { buildTransitionTraceRoute } from "./submit.submit-transition-trace-route.js";
+import { planTransitionFieldCarriage } from "./submit.transition-field-step.js";
 import {
   type Prepared,
   type TransitionContext,
@@ -129,6 +124,44 @@ const bindRun = (context: TransitionContext) => {
     );
     return { requiresMutationLease };
   };
+  const readVerifiedCheckpoint = async ({
+    input,
+    prepared,
+    label,
+  }: {
+    readonly input: Readonly<Record<string, unknown>>;
+    readonly prepared: Prepared;
+    readonly label: string;
+  }) => {
+    const thread = await fetchUtxoByOutRef({
+      label,
+      lucid: config.lucid,
+      outRef: parseOutRef(cursorStringField(input, "threadOutRef"), label),
+    });
+    if (thread.datum == null)
+      throw new Error("Transition checkpoint omitted its datum");
+    const datum = Data.from(
+      thread.datum,
+      SDK.TransitionTraceStructuredProofCommitmentDatum,
+    );
+    const state = datum.data;
+    const isStructured =
+      state !== null &&
+      SDK.isStructuredTransitionTraceProofCommitment(state.proof_commitment);
+    const expectedCommitmentHash = isStructured
+      ? computeYieldStructuredCommitment(prepared.proof)
+      : transitionTraceProofChunks(prepared.proof).hash;
+    if (
+      state === null ||
+      datum.fraud_prover !== config.signer.paymentKeyHash ||
+      SDK.transitionTraceProofCommitmentHash(state.proof_commitment) !==
+        expectedCommitmentHash
+    )
+      throw new Error(
+        "Transition prerequisite checkpoint differs from admitted proof",
+      );
+    return { state, isStructured };
+  };
   const requirementForAction = async ({
     action,
     artifact,
@@ -169,42 +202,25 @@ const bindRun = (context: TransitionContext) => {
       return null;
     }
     if (!/^step_0[2-9]$/u.test(input.stage)) return null;
-    const thread = await fetchUtxoByOutRef({
-      label: "transition workflow checkpoint",
-      lucid: config.lucid,
-      outRef: parseOutRef(
-        cursorStringField(input, "threadOutRef"),
-        "transition workflow checkpoint",
-      ),
-    });
     if (input.stage !== "step_06" && input.stage !== "step_07") {
+      const thread = await fetchUtxoByOutRef({
+        label: "transition workflow checkpoint",
+        lucid: config.lucid,
+        outRef: parseOutRef(
+          cursorStringField(input, "threadOutRef"),
+          "transition workflow checkpoint",
+        ),
+      });
       return thread.datum != null &&
         isStructuredTransitionThreadDatum(thread.datum, finalIndex)
         ? structuredRequirement()
         : null;
     }
-    if (thread.datum == null)
-      throw new Error("Transition checkpoint omitted its datum");
-    const datum = Data.from(
-      thread.datum,
-      SDK.TransitionTraceStructuredProofCommitmentDatum,
-    );
-    const state = datum.data;
-    const isStructured =
-      state !== null &&
-      SDK.isStructuredTransitionTraceProofCommitment(state.proof_commitment);
-    const expectedCommitmentHash = isStructured
-      ? computeYieldStructuredCommitment(prepared.proof)
-      : transitionTraceProofChunks(prepared.proof).hash;
-    if (
-      state === null ||
-      datum.fraud_prover !== config.signer.paymentKeyHash ||
-      SDK.transitionTraceProofCommitmentHash(state.proof_commitment) !==
-        expectedCommitmentHash
-    )
-      throw new Error(
-        "Transition prerequisite checkpoint differs from admitted proof",
-      );
+    const { state, isStructured } = await readVerifiedCheckpoint({
+      input,
+      prepared,
+      label: "transition workflow checkpoint",
+    });
     const proofReq = isStructured
       ? structuredRequirement()
       : legacyChunkedRequirement();
@@ -244,49 +260,23 @@ const bindRun = (context: TransitionContext) => {
     });
     if (input.stage !== "step_06") return null;
     const prepared = admit(artifact);
-    const proof = readTransitionProof(prepared.proof);
-    const replay = transitionL2Replay(prepared.proof);
-    const replayed =
-      "InvalidOneStepTransition" in proof.fault
-        ? transitionReplayedTransaction(
-            proof.fault.InvalidOneStepTransition.witness,
-          )
-        : null;
-    if (replayed === null || replay === undefined) return null;
-    const thread = await fetchUtxoByOutRef({
+    const { state } = await readVerifiedCheckpoint({
+      input,
+      prepared,
       label: "transition workflow field checkpoint",
-      lucid: config.lucid,
-      outRef: parseOutRef(
-        cursorStringField(input, "threadOutRef"),
-        "transition workflow field checkpoint",
-      ),
     });
-    if (thread.datum == null) return null;
-    const datum = Data.from(
-      thread.datum,
-      SDK.TransitionTraceStructuredProofCommitmentDatum,
-    );
-    const state = datum.data;
-    if (state === null) return null;
     const field = transitionTracePhaseField(state);
     if (field === null) return null;
-    const planned = planFaultProofFieldOpening({
-      anchorSourceKind: replayed.sourceKind,
-      fieldIndex: field,
-      anchorTxId: replayed.txId,
-      nativeTxCompactCbor: replayed.compactCbor,
-      itemCbors: (field === 0
-        ? replay.spendInputCbors
-        : replay.outputCbors
-      ).map((item) => Buffer.from(item, "hex")),
-      owner: config.signer.paymentKeyHash,
-      publish: true,
-      label: `transition-trace field ${field.toString()}`,
-    });
+    const { planned, compactCbor, witnessSetCompactCbor } =
+      planTransitionFieldCarriage({
+        proof: prepared.proof,
+        field,
+        owner: config.signer.paymentKeyHash,
+      });
     return {
       planned,
-      compactCbor: replayed.compactCbor,
-      witnessSetCompactCbor: replayed.witnessSetCompactCbor,
+      compactCbor,
+      witnessSetCompactCbor,
       certificate: {
         policyId: context.certificate.policyId,
         mintingScript: context.certificate.mintingScript,
@@ -399,8 +389,6 @@ const bindRun = (context: TransitionContext) => {
             proof: prepared.proof,
             additionalReferenceInputs: prepared.references,
             depositOpening: prepared.depositOpening,
-            fieldCertificateReferenceScript:
-              context.references.fieldPreimageCertificateMint,
           });
         })();
         const { transaction } = await workflowStepTransaction(

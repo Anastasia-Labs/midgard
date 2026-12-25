@@ -1,7 +1,7 @@
 # Midgard Plutarch on-chain contracts
 
-Midgard's canonical on-chain Plutus V3 contracts (**592** active validators /
-**1,194** handlers), compiled with Plutarch 1.14.0 (Plutus 1.65.0.0, PV11
+Midgard's canonical on-chain Plutus V3 contracts (**593** active validators /
+**1,196** handlers), compiled with Plutarch 1.14.0 (Plutus 1.65.0.0, PV11
 builtins). See [PORT-STATE.md](PORT-STATE.md) for architecture, invariant
 proofs, and L1-completability details.
 
@@ -22,7 +22,7 @@ proofs, and L1-completability details.
 - `src/Midgard/Scripts.hs`: every compiled validator keyed by CIP-57 blueprint
   title.
 - `blueprint-schema.json`: standalone CIP-57 ABI metadata (`definitions`,
-  `parameters`, `datum`, `redeemer`) for all 1,194 handlers.
+  `parameters`, `datum`, `redeemer`) for all 1,196 handlers.
 - `app/Main.hs`: `midgard-export`, emits CIP-57 `plutus.json` (`--profile <name>`,
   `--schema <path>`) and pure-Plutarch pins (`--print-pins`).
 - `tests/`: standalone Plutarch test suite (`Testing/`, `Validators/`,

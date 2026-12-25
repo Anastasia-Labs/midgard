@@ -12,7 +12,7 @@ a file can contain skipped, uncollected, or failing scenarios.
 
 | Evidence                                   | Establishes                                                                                          |
 | ------------------------------------------ | ---------------------------------------------------------------------------------------------------- |
-| Aiken unit/property results                | Predicate and transition behavior for the collected scenarios                                        |
+| Plutarch unit/property results             | Predicate and transition behavior for the collected scenarios                                        |
 | TypeScript unit/workflow results           | Codecs, evidence, admission, journals, and deterministic workflow behavior                           |
 | Real-blueprint Lucid lifecycles            | Applied scripts, complete transaction fit, refusals, recovery, mint/removal for the exercised shapes |
 | Independent-process / real-node acceptance | Runtime composition, transport, durable recovery, and correction                                     |

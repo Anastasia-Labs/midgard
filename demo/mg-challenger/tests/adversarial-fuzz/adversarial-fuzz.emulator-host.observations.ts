@@ -38,20 +38,35 @@ import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKFraudProof from "@al-ft/midgard-sdk/fraud-proof";
 import * as SDKStateQueue from "@al-ft/midgard-sdk/state-queue";
 import * as SDKUsers from "@al-ft/midgard-sdk/users";
-import { Data, Lucid, type Provider, toUnit } from "@lucid-evolution/lucid";
+import { Data, type Provider } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 
 import { productionDependencies } from "../../src/fault-proofs/fault-proof-application.production-dependencies.js";
 import type { WatcherProofMaterialsViews } from "../../src/fault-proofs/proof-materials-views.js";
 import type { VerifiedWatcherDeploymentAuthority } from "../../src/runtime/deployment-authority.js";
 import { watcherDeploymentProtocolScriptAuthority } from "../../src/runtime/deployment-identity.verify-watcher-user-event-script-binding.js";
-import type { PublishedEmulatorDeployment } from "./adversarial-fuzz.l1-events.js";
-
-export { driveWatcherFaultProof } from "./adversarial-fuzz.emulator-host.restart.js";
+import {
+  driveWorkflowTurns,
+  type WorkflowTurnResult,
+} from "./adversarial-fuzz.emulator-host.restart.js";
+import {
+  makeEmulatorLucid,
+  type PublishedEmulatorDeployment,
+  stateQueueNodeUtxos,
+} from "./adversarial-fuzz.l1-events.js";
 
 export type CachedDaBinding = Readonly<{
   readonly daCommitment: string;
   readonly availabilityChallenge: SDK.DaAvailabilityChallengeStatus | null;
+}>;
+
+export type StateQueueSnapshot = Readonly<{
+  readonly stateQueueObservation: WatcherAuthenticatedStateQueueObservation;
+  readonly daBindingsByHeaderHash: ReadonlyMap<string, CachedDaBinding>;
+  readonly headerDataByHash: ReadonlyMap<string, SDK.Header>;
+  readonly confirmationsByHash: ReadonlyMap<string, number>;
+  readonly tip: ReturnType<typeof syntheticEmulatorPoint>;
+  readonly requiredDepth: number;
 }>;
 
 export type BuiltStateQueueObservations = Readonly<{
@@ -63,15 +78,13 @@ export type BuiltStateQueueObservations = Readonly<{
   readonly daBindingsByHeaderHash: ReadonlyMap<string, CachedDaBinding>;
 }>;
 
-export const buildStateQueueObservations = async ({
+export const captureStateQueueSnapshot = async ({
   deployment,
   deploymentAuthority,
-  targetHeaderHash,
 }: Readonly<{
   readonly deployment: PublishedEmulatorDeployment;
   readonly deploymentAuthority: VerifiedWatcherDeploymentAuthority;
-  readonly targetHeaderHash: string;
-}>): Promise<BuiltStateQueueObservations> => {
+}>): Promise<StateQueueSnapshot> => {
   const { contracts, emulator, operatorLucid } = deployment;
   const sorted = await Effect.runPromise(
     SDKStateQueue.fetchSortedStateQueueUTxOsProgram(operatorLucid, {
@@ -86,9 +99,9 @@ export const buildStateQueueObservations = async ({
   const tip = syntheticEmulatorPoint(emulator.blockHeight, emulator.slot);
   const requiredDepth = DEPLOYMENT_MANIFEST_L1_FINALITY.confirmationDepth;
   const daBindingsByHeaderHash = new Map<string, CachedDaBinding>();
+  const headerDataByHash = new Map<string, SDK.Header>();
+  const confirmationsByHash = new Map<string, number>();
   const finalizedHeaders: WatcherStateQueueHeaderObservation[] = [];
-  let targetHeaderData: SDK.Header | undefined;
-  let targetConfirmations = requiredDepth;
 
   for (const node of sorted.slice(1)) {
     if (node.datum.key === "Empty") {
@@ -100,16 +113,14 @@ export const buildStateQueueObservations = async ({
       daCommitment: stateQueueNode.da_commitment,
       availabilityChallenge: stateQueueNode.availability_challenge,
     });
+    headerDataByHash.set(headerHash, stateQueueNode.header);
     const status = await emulator.getTransactionStatus(node.utxo.txHash);
     const confirmations =
       status.status === "confirmed" &&
       status.confirmation.confirmations !== undefined
         ? Math.max(status.confirmation.confirmations, requiredDepth)
         : requiredDepth;
-    if (headerHash === targetHeaderHash) {
-      targetHeaderData = stateQueueNode.header;
-      targetConfirmations = confirmations;
-    }
+    confirmationsByHash.set(headerHash, confirmations);
     finalizedHeaders.push({
       headerHash,
       headerCborHex: Data.to(stateQueueNode.header, SDK.Header),
@@ -167,9 +178,25 @@ export const buildStateQueueObservations = async ({
       ...canonical,
       observationDigest: watcherSha256CanonicalJson(canonical),
     });
+  return {
+    stateQueueObservation,
+    daBindingsByHeaderHash,
+    headerDataByHash,
+    confirmationsByHash,
+    tip,
+    requiredDepth,
+  };
+};
+
+export const selectHeaderObservation = async (
+  snapshot: StateQueueSnapshot,
+  targetHeaderHash: string,
+): Promise<BuiltStateQueueObservations> => {
+  const { stateQueueObservation, tip, requiredDepth } = snapshot;
   const headerIndex = stateQueueObservation.finalizedHeaders.findIndex(
     (entry) => entry.headerHash === targetHeaderHash,
   );
+  const targetHeaderData = snapshot.headerDataByHash.get(targetHeaderHash);
   if (headerIndex < 0 || targetHeaderData === undefined) {
     throw new Error(
       `Target header ${targetHeaderHash} missing from live emulator state_queue`,
@@ -184,7 +211,8 @@ export const buildStateQueueObservations = async ({
       grade: "security",
     },
     chainPoint: { slot: BigInt(tip.slot), blockHash: tip.blockHash },
-    confirmationDepth: targetConfirmations,
+    confirmationDepth:
+      snapshot.confirmationsByHash.get(targetHeaderHash) ?? requiredDepth,
     headerHash: targetHeaderHash,
     header: targetHeaderData,
   };
@@ -202,7 +230,7 @@ export const buildStateQueueObservations = async ({
         : undefined,
     observation,
     authenticatedObservationDigest,
-    daBindingsByHeaderHash,
+    daBindingsByHeaderHash: snapshot.daBindingsByHeaderHash,
   };
 };
 
@@ -224,14 +252,7 @@ export const buildEmulatorBlockReplayMaterial = async (
   block: ReplayedBlock,
 ): Promise<BlockReplayMaterial> => {
   const { contracts, emulator, operatorLucid } = deployment;
-  const unit = toUnit(
-    contracts.stateQueue.policyId,
-    SDK.STATE_QUEUE_NODE_ASSET_NAME_PREFIX + block.headerHash,
-  );
-  const liveNode = await emulator.getUtxosWithUnit(
-    contracts.stateQueue.spendingScriptAddress,
-    unit,
-  );
+  const liveNode = await stateQueueNodeUtxos(deployment, block.headerHash);
   let blockTimeMs = Number(block.header.endTime);
   if (liveNode.length === 1) {
     const view = await Effect.runPromise(
@@ -248,16 +269,52 @@ export const buildEmulatorBlockReplayMaterial = async (
   const withdrawalHistory = SDKUsers.eventHistoryDeploymentFromContracts(
     histories.withdrawal,
   );
+  let depositsPromise:
+    | Promise<ReadonlyMap<string, SDKUsers.DepositUTxO>>
+    | undefined;
+  let withdrawalsPromise:
+    | Promise<ReadonlyMap<string, SDKUsers.WithdrawalUTxO>>
+    | undefined;
+  let txOrdersByKey: Map<string, SDKUsers.TxOrderDatum> | undefined;
+
+  const getDeposits = () =>
+    (depositsPromise ??= Effect.runPromise(
+      SDKUsers.fetchDepositUTxOsProgram(operatorLucid, depositHistory),
+    ).then(
+      (orders) => new Map(orders.map((o) => [o.idCbor.toString("hex"), o])),
+    ));
+
+  const getWithdrawals = () =>
+    (withdrawalsPromise ??= Effect.runPromise(
+      SDKUsers.fetchWithdrawalUTxOsProgram(operatorLucid, withdrawalHistory),
+    ).then(
+      (orders) => new Map(orders.map((o) => [o.idCbor.toString("hex"), o])),
+    ));
+
+  const getTxOrders = (): ReadonlyMap<string, SDKUsers.TxOrderDatum> => {
+    if (txOrdersByKey === undefined) {
+      txOrdersByKey = new Map();
+      for (const { utxo } of Object.values(emulator.ledger)) {
+        if (
+          utxo.address !== contracts.txOrder.spendingScriptAddress ||
+          typeof utxo.datum !== "string"
+        ) {
+          continue;
+        }
+        const datum = Data.from(utxo.datum, SDKUsers.TxOrderDatum);
+        txOrdersByKey.set(Data.to(datum.event.id, SDK.OutputReference), datum);
+      }
+    }
+    return txOrdersByKey;
+  };
+
   return watcherReplayMaterial({
     network: deployment.manifest.network,
     header: block.header,
     blockTimeMs,
     event: async (kind, id) => {
       if (kind === "deposit") {
-        const orders = await Effect.runPromise(
-          SDKUsers.fetchDepositUTxOsProgram(operatorLucid, depositHistory),
-        );
-        const order = orders.find((o) => o.idCbor.toString("hex") === id);
+        const order = (await getDeposits()).get(id);
         if (order === undefined) throw new Error(`Deposit ${id} missing on L1`);
         return {
           kind,
@@ -275,13 +332,7 @@ export const buildEmulatorBlockReplayMaterial = async (
         };
       }
       if (kind === "withdrawal") {
-        const orders = await Effect.runPromise(
-          SDKUsers.fetchWithdrawalUTxOsProgram(
-            operatorLucid,
-            withdrawalHistory,
-          ),
-        );
-        const order = orders.find((o) => o.idCbor.toString("hex") === id);
+        const order = (await getWithdrawals()).get(id);
         if (order === undefined) {
           throw new Error(`Withdrawal ${id} missing on L1`);
         }
@@ -297,27 +348,19 @@ export const buildEmulatorBlockReplayMaterial = async (
           admission: ZERO_ADMISSION,
         };
       }
-      for (const { utxo } of Object.values(emulator.ledger)) {
-        if (
-          utxo.address !== contracts.txOrder.spendingScriptAddress ||
-          typeof utxo.datum !== "string"
-        ) {
-          continue;
-        }
-        const datum = Data.from(utxo.datum, SDKUsers.TxOrderDatum);
-        if (Data.to(datum.event.id, SDK.OutputReference) === id) {
-          return {
-            kind,
-            eventId: id,
-            nonceOutRef: `${datum.event.id.transactionId}#${datum.event.id.outputIndex.toString()}`,
-            policyId: contracts.txOrder.policyId,
-            assetNameHex: "",
-            inclusionTime: datum.inclusion_time.toString(),
-            eventCborHex: Data.to(datum.event, SDK.TxOrderEvent),
-            originalAssetsCborHex: null,
-            admission: ZERO_ADMISSION,
-          };
-        }
+      const datum = getTxOrders().get(id);
+      if (datum !== undefined) {
+        return {
+          kind,
+          eventId: id,
+          nonceOutRef: `${datum.event.id.transactionId}#${datum.event.id.outputIndex.toString()}`,
+          policyId: contracts.txOrder.policyId,
+          assetNameHex: "",
+          inclusionTime: datum.inclusion_time.toString(),
+          eventCborHex: Data.to(datum.event, SDK.TxOrderEvent),
+          originalAssetsCborHex: null,
+          admission: ZERO_ADMISSION,
+        };
       }
       throw new Error(`Forced order ${id} missing on L1`);
     },
@@ -341,14 +384,7 @@ export const runDaHashPreimageRawScenario = async ({
   readonly rawTransactionsLeaves: readonly (readonly [string, string])[];
   readonly proofMaterials: WatcherProofMaterialsViews | undefined;
 }>): Promise<FraudProofWorkflowTerminal> => {
-  const network = deployment.manifest.network;
-  const lucid = await Lucid(
-    provider,
-    network,
-    network === "Custom"
-      ? { slotConfig: deployment.manifest.l1SlotConfig }
-      : {},
-  );
+  const lucid = await makeEmulatorLucid(deployment, provider);
   const signer: ResolvedProverSigner =
     proofMaterials === undefined
       ? proverSigner
@@ -408,38 +444,18 @@ export const runDaHashPreimageRawScenario = async ({
     category: "daHashPreimage",
     headerHash: observation.headerHash,
   });
-  let preflightStalls = 0;
-  for (let turn = 0; turn < 64; turn += 1) {
-    const result = await runDaHashPreimageWorkflowFromCommittedLeaves({
-      hubOraclePolicyId: deployment.contracts.hubOracle.policyId,
-      observation,
-      entries: rawTransactionsLeaves,
-      registry,
-      run: createWorkflowRun(objectiveWallet),
-      terminalVerifier: applied.workflow.terminalVerifier,
-      releaseFinalityAuthority: applied.workflow.releaseFinalityAuthority,
-    });
-    if (result.kind === "terminal_included" || result.kind === "completed") {
-      return result.terminal;
-    }
-    if (result.kind === "pending") {
-      deployment.emulator.awaitBlock(1);
-      continue;
-    }
-    if (
-      result.kind === "stalled" &&
-      result.phase === "preflight" &&
-      preflightStalls < 3
-    ) {
-      preflightStalls += 1;
-      deployment.emulator.awaitBlock(1);
-      continue;
-    }
-    const detail =
-      "reason" in result
-        ? result.reason
-        : `unexpected outcome kind=${result.kind}`;
-    throw new Error(`daHashPreimage raw workflow did not complete: ${detail}`);
-  }
-  throw new Error("daHashPreimage raw workflow exceeded 64 turns");
+  return await driveWorkflowTurns({
+    emulator: deployment.emulator,
+    label: "daHashPreimage raw workflow",
+    step: async () =>
+      (await runDaHashPreimageWorkflowFromCommittedLeaves({
+        hubOraclePolicyId: deployment.contracts.hubOracle.policyId,
+        observation,
+        entries: rawTransactionsLeaves,
+        registry,
+        run: createWorkflowRun(objectiveWallet),
+        terminalVerifier: applied.workflow.terminalVerifier,
+        releaseFinalityAuthority: applied.workflow.releaseFinalityAuthority,
+      })) as WorkflowTurnResult,
+  });
 };

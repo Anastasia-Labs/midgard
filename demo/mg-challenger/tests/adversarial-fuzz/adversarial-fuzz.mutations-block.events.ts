@@ -1,12 +1,12 @@
 import {
   decodeMidgardSpendInputItem,
-  decodeMidgardTxOutput,
   encodeMidgardSpendInputItem,
 } from "@al-ft/midgard-core/codec";
 import type * as SDK from "@al-ft/midgard-sdk/core";
 import { makeOutput } from "@al-ft/midgard-validation/tests/validation-fixtures";
 
 import { makeExtendedRng } from "./adversarial-fuzz.config.js";
+import { entryLovelace } from "./adversarial-fuzz.tx-helpers.js";
 import type { AdversarialScenario } from "./adversarial-fuzz.types.js";
 import {
   assembleAdversarialBlocks,
@@ -22,9 +22,6 @@ const entryOutRef = (outRefCbor: Buffer): SDK.OutputReference => {
     outputIndex: BigInt(decoded.outputIndex),
   };
 };
-
-const entryLovelace = (output: Buffer): bigint =>
-  decodeMidgardTxOutput(output).value.lovelace;
 
 export const buildUserEventBlockScenarios = (seeds: {
   readonly doubleWithdraw: number;

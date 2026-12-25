@@ -2,7 +2,10 @@ import { WATCHER_INSTALLED_WORKFLOW_CATEGORIES } from "../../src/fault-proofs/fa
 import { makeExtendedRng } from "./adversarial-fuzz.config.js";
 import { generateOneDifferentialScenario } from "./adversarial-fuzz.differential.js";
 import { generateOneDirBAttackScenario } from "./adversarial-fuzz.dir-b-all.js";
-import { generateRandomizedMultiBlockScenario } from "./adversarial-fuzz.multiblock.js";
+import {
+  generateRandomizedMultiBlockScenario,
+  generateRandomizedRestartScenario,
+} from "./adversarial-fuzz.multiblock.js";
 import {
   buildBlockLevelScenarios,
   buildCompoundScenarios,
@@ -31,8 +34,20 @@ export const ALL_SINGLE_PARTY_CATEGORIES: readonly SinglePartyFaultCategory[] =
     ),
   );
 
-export const BLOCK_LEVEL_FAMILIES: readonly SinglePartyFaultCategory[] =
-  Object.freeze([
+/** Family-level filter tags recognized by `MIDGARD_ADVERSARIAL_FUZZ_FAMILIES`. */
+export const KNOWN_ADVERSARIAL_FAMILY_TAGS: ReadonlySet<string> = new Set([
+  ...ALL_SINGLE_PARTY_CATEGORIES,
+  "honest",
+  "compound",
+  "differential",
+  "scale",
+  "dir_b_all",
+  "multi_block",
+  "restart",
+]);
+
+const BLOCK_LEVEL_FAMILIES: readonly SinglePartyFaultCategory[] = Object.freeze(
+  [
     "doubleSpend",
     "l2TxMistag",
     "doubleWithdraw",
@@ -43,7 +58,8 @@ export const BLOCK_LEVEL_FAMILIES: readonly SinglePartyFaultCategory[] =
     "fabricatedWithdrawal",
     "transitionTrace",
     "daHashPreimage",
-  ]);
+  ],
+);
 
 /**
  * Seeds that previously uncovered a real prover, classifier, or validator
@@ -52,35 +68,40 @@ export const BLOCK_LEVEL_FAMILIES: readonly SinglePartyFaultCategory[] =
 export const PINNED_REGRESSION_SEEDS: readonly Readonly<{
   readonly seed: number;
   readonly family: SinglePartyFaultCategory;
+  readonly direction: "A" | "B" | "block";
   readonly reason: string;
 }>[] = Object.freeze([
   {
     seed: 332_987_389,
     family: "doubleSpend",
+    direction: "block",
     reason: "doubleSpend workflow crashed on mempool-pending L1 observation",
   },
   {
     seed: 542_139_492,
     family: "transitionTrace",
+    direction: "block",
     reason:
       "transitionTrace step_06 omitted field-0/field-2 carriage prerequisites",
   },
   {
     seed: 3_167_213_258,
     family: "networkId",
+    direction: "B",
     reason:
       "networkId Dir B omitted forcedScan in adapterConfig and hardcoded scriptExecution on publish-field",
   },
   {
     seed: 606_466_438,
     family: "minFee",
+    direction: "B",
     reason:
       "stacked withFieldCarriagePrerequisite wrappers caused infinite loop on multi-field minFee Dir B",
   },
 ]);
 
-/** Verify at module load that every installed single-party category is registered. */
-export const assertCompleteSinglePartyCoverage = (
+/** Verify that every installed single-party category is registered and built. */
+const assertCompleteSinglePartyCoverage = (
   scenarios: readonly AdversarialScenario[],
 ): void => {
   const registeredFamilies = new Set<string>([
@@ -109,7 +130,11 @@ export const assertCompleteSinglePartyCoverage = (
   }
 };
 
-/** Build the complete deterministic matrix covering all 51 single-party families (Dir A & Dir B). */
+/**
+ * Build the complete deterministic matrix covering all 51 single-party families
+ * (Dir A, block faults, and the 2 Dir-B-only families; full 51-case Dir-B coverage
+ * lives authoritatively in `dir-b-all`).
+ */
 export const buildFullSinglePartyMatrix = (
   baseSeed: number,
   familyFilter: ReadonlySet<string> | null = null,
@@ -137,8 +162,8 @@ export const buildFullSinglePartyMatrix = (
  * - unconstrained combinatorial differential oracle mutator (~30%)
  * - all-vs-all 49-variant Direction B attacks (~20%)
  * - adversarial-scale Tier-2/Tier-3/multi-chunk/high-fanout (~15%)
- * - multi-block chains & mid-proof crash/restart (~10%)
- * - compound / single-family Dir A / Dir B / block-level pool (~15%)
+ * - multi-block chains (~5%) & mid-proof crash/restart (~5%)
+ * - compound / single-family Dir A / block-level pool (~15%)
  */
 export const generateRandomizedScenario = (
   seed: number,
@@ -157,8 +182,11 @@ export const generateRandomizedScenario = (
     if (familyFilter.has("dir_b_all")) {
       return generateOneDirBAttackScenario(seed, index);
     }
-    if (familyFilter.has("multi_block") || familyFilter.has("restart")) {
+    if (familyFilter.has("multi_block")) {
       return generateRandomizedMultiBlockScenario(seed, index);
+    }
+    if (familyFilter.has("restart")) {
+      return generateRandomizedRestartScenario(seed, index);
     }
     if (familyFilter.has("compound")) {
       const compounds = buildCompoundScenarios(seed);
@@ -186,8 +214,11 @@ export const generateRandomizedScenario = (
   if (bucket < 15) {
     return generateRandomizedScaleScenario(seed, index);
   }
-  if (bucket < 17) {
+  if (bucket === 15) {
     return generateRandomizedMultiBlockScenario(seed, index);
+  }
+  if (bucket === 16) {
+    return generateRandomizedRestartScenario(seed, index);
   }
   if (bucket < 18) {
     const compounds = buildCompoundScenarios(seed);

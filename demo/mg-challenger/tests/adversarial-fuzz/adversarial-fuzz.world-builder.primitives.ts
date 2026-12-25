@@ -101,25 +101,60 @@ export const makeSeededKeypair = (seedBytes: Buffer): FuzzKeypair => {
   const normalized =
     seedBytes.length === 32 ? seedBytes : computeHash32(seedBytes);
   const privateKey = CML.PrivateKey.from_normal_bytes(normalized);
-  const pubKeyHash = privateKey.to_public().hash();
-  const keyHash = Buffer.from(pubKeyHash.to_raw_bytes());
-  const keyHashHex = keyHash.toString("hex");
-  const address = CML.EnterpriseAddress.new(
-    0,
-    CML.Credential.new_pub_key(pubKeyHash),
-  ).to_address();
-  const addressData: SDK.AddressData = {
-    paymentCredential: { PublicKeyCredential: [keyHashHex] },
-    stakeCredential: null,
-  };
-  return Object.freeze({
-    privateKey,
-    keyHash,
-    keyHashHex,
-    addressBytes: Buffer.from(address.to_raw_bytes()),
-    addressBech32: address.to_bech32(),
-    addressData,
-  });
+  const publicKey = privateKey.to_public();
+  let pubKeyHash: CML.Ed25519KeyHash | undefined;
+  let credential: CML.Credential | undefined;
+  let enterprise: CML.EnterpriseAddress | undefined;
+  let address: CML.Address | undefined;
+  try {
+    pubKeyHash = publicKey.hash();
+    const keyHash = Buffer.from(pubKeyHash.to_raw_bytes());
+    const keyHashHex = keyHash.toString("hex");
+    credential = CML.Credential.new_pub_key(pubKeyHash);
+    enterprise = CML.EnterpriseAddress.new(0, credential);
+    address = enterprise.to_address();
+    const addressData: SDK.AddressData = {
+      paymentCredential: { PublicKeyCredential: [keyHashHex] },
+      stakeCredential: null,
+    };
+    return Object.freeze({
+      privateKey,
+      keyHash,
+      keyHashHex,
+      addressBytes: Buffer.from(address.to_raw_bytes()),
+      addressBech32: address.to_bech32(),
+      addressData,
+    });
+  } finally {
+    address?.free();
+    enterprise?.free();
+    credential?.free();
+    pubKeyHash?.free();
+    publicKey.free();
+  }
+};
+
+export const makeEnterpriseAddressBytes = (
+  networkTag: 0 | 1,
+  keyHash: Buffer,
+): Buffer => Buffer.concat([Buffer.from([0x60 | networkTag]), keyHash]);
+
+export const scriptEnterpriseAddress = (scriptHash: Buffer): Buffer => {
+  const hash = CML.ScriptHash.from_raw_bytes(scriptHash);
+  let credential: CML.Credential | undefined;
+  let enterprise: CML.EnterpriseAddress | undefined;
+  let address: CML.Address | undefined;
+  try {
+    credential = CML.Credential.new_script(hash);
+    enterprise = CML.EnterpriseAddress.new(0, credential);
+    address = enterprise.to_address();
+    return Buffer.from(address.to_raw_bytes());
+  } finally {
+    address?.free();
+    enterprise?.free();
+    credential?.free();
+    hash.free();
+  }
 };
 
 export const makeMultiAssetOutputCbor = (input: {
@@ -235,21 +270,28 @@ export const makeSignedNativeTx = (input: {
     validity,
   });
   const signers = input.signers ?? [];
-  const addrTxWitsPreimageCbor =
-    signers.length === 0
-      ? EMPTY_CBOR_LIST
-      : CoreCodec.encodeMidgardFieldPreimage(
-          signers
-            .map((key) =>
-              Buffer.from(
-                CML.make_vkey_witness(
-                  CML.TransactionHash.from_raw_bytes(bodyHash),
-                  key,
-                ).to_cbor_bytes(),
-              ),
-            )
-            .sort(CoreCodec.compareMidgardAddressWitnessItems),
-        );
+  let addrTxWitsPreimageCbor: Buffer;
+  if (signers.length === 0) {
+    addrTxWitsPreimageCbor = EMPTY_CBOR_LIST;
+  } else {
+    const txHash = CML.TransactionHash.from_raw_bytes(bodyHash);
+    try {
+      addrTxWitsPreimageCbor = CoreCodec.encodeMidgardFieldPreimage(
+        signers
+          .map((key) => {
+            const witness = CML.make_vkey_witness(txHash, key);
+            try {
+              return Buffer.from(witness.to_cbor_bytes());
+            } finally {
+              witness.free();
+            }
+          })
+          .sort(CoreCodec.compareMidgardAddressWitnessItems),
+      );
+    } finally {
+      txHash.free();
+    }
+  }
   const witnessSet: CoreCodec.MidgardNativeTxWitnessSetCanonical = {
     addrTxWitsPreimageCbor,
     scriptTxWitsPreimageCbor: CoreCodec.encodeMidgardFieldPreimage(
@@ -282,16 +324,6 @@ export const makeSignedNativeTx = (input: {
     ),
   };
 };
-
-const scriptEnterpriseAddress = (scriptHash: Buffer): Buffer =>
-  Buffer.from(
-    CML.EnterpriseAddress.new(
-      0,
-      CML.Credential.new_script(CML.ScriptHash.from_raw_bytes(scriptHash)),
-    )
-      .to_address()
-      .to_raw_bytes(),
-  );
 
 export const createFuzzWorld = (
   rng: ExtendedRng,

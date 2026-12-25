@@ -1,7 +1,6 @@
 import { join } from "node:path";
 
 import { DEPLOYMENT_MANIFEST_L1_FINALITY } from "@al-ft/midgard-core/deployment-manifest-identity";
-import { SELECTED_DEPLOYMENT_PROFILE } from "@al-ft/midgard-core/deployment-profile";
 import { type DaResponseGeometry, InMemoryDaBackend } from "@al-ft/midgard-da";
 import {
   createLedgerStore,
@@ -33,7 +32,11 @@ import {
   type CachedDaBinding,
 } from "./adversarial-fuzz.emulator-host.observations.js";
 import type { SubmitHook } from "./adversarial-fuzz.emulator-host.restart.js";
-import type { PublishedEmulatorDeployment } from "./adversarial-fuzz.l1-events.js";
+import {
+  type PublishedEmulatorDeployment,
+  signSubmitAndAwait,
+  stateQueueNodeUtxos,
+} from "./adversarial-fuzz.l1-events.js";
 import type {
   AdversarialBuiltBlocks,
   BuiltHeaderBlock,
@@ -132,12 +135,10 @@ export const fundHostWalletsAndTxOrderRef = async (
       tx = tx.pay.ToAddress(forcedPublisherAddress, { lovelace: 200_000_000n });
     }
   }
-  const fundHash = await (
-    await (await tx.complete({ localUPLCEval: true })).sign
-      .withWallet()
-      .complete()
-  ).submit();
-  await publisherLucid.awaitTx(fundHash, 500);
+  await signSubmitAndAwait(
+    publisherLucid,
+    await tx.complete({ localUPLCEval: true }),
+  );
 
   const publisherAddress = await publisherLucid.wallet().address();
   const refBuilt = await publisherLucid
@@ -149,8 +150,7 @@ export const fundHostWalletsAndTxOrderRef = async (
       deployment.contracts.txOrder.mintingScript,
     )
     .complete({ localUPLCEval: true });
-  const refHash = await (await refBuilt.sign.withWallet().complete()).submit();
-  await publisherLucid.awaitTx(refHash, 500);
+  const refHash = await signSubmitAndAwait(publisherLucid, refBuilt);
   const [refUtxo] = await publisherLucid.utxosByOutRef([
     { txHash: refHash, outputIndex: 0 },
   ]);
@@ -222,31 +222,15 @@ export const buildRawWatcherConfig = (
   },
 });
 
-export const ensureCommitWindow = async (
-  deployment: PublishedEmulatorDeployment,
-  block: BuiltHeaderBlock,
-): Promise<void> => {
-  const maxLeadMs = Math.max(
-    60_000,
-    SELECTED_DEPLOYMENT_PROFILE.timing.max_validity_range_ms - 120_000,
-  );
-  const minCommitNow = Number(block.header.endTime) - maxLeadMs;
-  if (deployment.emulator.now() < minCommitNow) {
-    await deployment.chain.awaitLedgerTime(minCommitNow);
-  }
-};
-
 export const createScenarioReplayedLedger = async ({
   deployment,
   built,
-  publishCandidateToDa,
   daResponseGeometry,
   availabilityAuthority,
   daBindingsByHeaderHash,
 }: Readonly<{
   deployment: PublishedEmulatorDeployment;
   built: AdversarialBuiltBlocks;
-  publishCandidateToDa: boolean;
   daResponseGeometry: DaResponseGeometry;
   availabilityAuthority:
     | (() => SDKDa.DaPayloadAvailabilityAuthority)
@@ -266,7 +250,6 @@ export const createScenarioReplayedLedger = async ({
     ...(built.descendantBlocks ?? []),
   ];
   for (const block of allBlocks) {
-    if (!publishCandidateToDa && block === built.candidate) continue;
     await daBackend.publish({
       headerHash: block.headerHash,
       payloadEnvelopeCbor: Buffer.from(block.payloadEnvelopeCbor),
@@ -304,14 +287,7 @@ export const createScenarioReplayedLedger = async ({
     },
   });
   const daBinding: WatcherReplayedLedger["daBinding"] = async (headerHash) => {
-    const unit = toUnit(
-      deployment.contracts.stateQueue.policyId,
-      SDK.STATE_QUEUE_NODE_ASSET_NAME_PREFIX + headerHash,
-    );
-    const live = await deployment.emulator.getUtxosWithUnit(
-      deployment.contracts.stateQueue.spendingScriptAddress,
-      unit,
-    );
+    const live = await stateQueueNodeUtxos(deployment, headerHash);
     if (live.length === 1) {
       const view = await Effect.runPromise(
         SDK.getLinkedListNodeViewFromUTxO(live[0]!),
@@ -381,8 +357,6 @@ export const createScenarioReplayedLedger = async ({
     ...(availabilityAuthority === undefined ? {} : { availabilityAuthority }),
   };
 };
-
-export { assertPostRemovalMultiBlockInvariants } from "./adversarial-fuzz.emulator-host.invariants.js";
 
 export const settleSchedulerAndReadGenesis = async (
   deployment: PublishedEmulatorDeployment,

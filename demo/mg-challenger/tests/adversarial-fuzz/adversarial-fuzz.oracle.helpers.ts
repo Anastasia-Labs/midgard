@@ -202,20 +202,6 @@ export const eventKeyPhase = (key: SDK.EventKey): SDK.TransitionPhase => {
   throw new Error(`Unknown EventKey: ${String(exhaustive)}`);
 };
 
-export const operatorVerdictsEqual = (
-  committed: SDK.OperatorVerdict,
-  expected: SDK.OperatorVerdict,
-): boolean =>
-  Data.to(committed, SDK.OperatorVerdict) ===
-  Data.to(expected, SDK.OperatorVerdict);
-
-export const isForcedPlutusExecutionFailedVerdict = (
-  verdict: SDK.OperatorVerdict,
-): boolean =>
-  verdict !== "ForcedTxValid" &&
-  typeof verdict.ForcedTxInvalid.reason === "object" &&
-  "PlutusExecutionFailed" in verdict.ForcedTxInvalid.reason;
-
 export const forcedTxHasNonEmptyRedeemers = (forcedCbor: Buffer): boolean => {
   try {
     const material =
@@ -229,15 +215,6 @@ export const forcedTxHasNonEmptyRedeemers = (forcedCbor: Buffer): boolean => {
     return false;
   }
 };
-
-export const rejectionExpectedPhase = (rejection: {
-  readonly code: string;
-  readonly phase?: string;
-  readonly subject?: { readonly arm: string };
-}): string =>
-  rejection.subject?.arm === "PlutusExecutionFailed"
-    ? "cek"
-    : (rejection.phase ?? rejection.code);
 
 export const verifyDueEventCompleteness = <T>(input: {
   readonly startTime: bigint;
@@ -262,23 +239,26 @@ export const verifyDueEventCompleteness = <T>(input: {
     }
   }
   for (const committedKey of input.committedMap.keys()) {
-    if (outsideKeys.has(committedKey))
+    if (outsideKeys.has(committedKey)) {
       return oracleFail(
         `outside_window_${input.label}:${committedKey.slice(0, 16)}`,
         "l1_events",
       );
-    if (!dueByKey.has(committedKey))
+    }
+    if (!dueByKey.has(committedKey)) {
       return oracleFail(
         `fabricated_${input.label}:${committedKey.slice(0, 16)}`,
         "l1_events",
       );
+    }
   }
   for (const dueKey of dueByKey.keys()) {
-    if (!input.committedMap.has(dueKey))
+    if (!input.committedMap.has(dueKey)) {
       return oracleFail(
         `omitted_due_${input.label}:${dueKey.slice(0, 16)}`,
         "l1_events",
       );
+    }
   }
   return dueByKey;
 };
@@ -362,18 +342,19 @@ export const verifyViewCountsRootsAndLeaves = async (
     "forced_preimages",
   );
   if (typeof fPre === "string") return oracleFail(fPre, "da");
-
   const txLeafMap = mapsByLabel.get("transactions")!;
   for (const [txIdHex, preimageHex] of txPre) {
     const committedLeaf = txLeafMap.get(txIdHex);
-    if (committedLeaf === undefined)
+    if (committedLeaf === undefined) {
       return oracleFail("l2_tx_preimage_missing_leaf", "da");
+    }
     try {
       const derivedHex = SDK.encodeTransactionRootValue(
         Buffer.from(preimageHex, "hex"),
       ).toString("hex");
-      if (derivedHex !== committedLeaf)
+      if (derivedHex !== committedLeaf) {
         return oracleFail("l2_tx_leaf_value_mismatch", "da");
+      }
     } catch (error) {
       return oracleFail(
         `l2_tx_consensus_or_leaf_invalid:${errorMsg(error)}`,
@@ -381,12 +362,12 @@ export const verifyViewCountsRootsAndLeaves = async (
       );
     }
   }
-
   const forcedMap = mapsByLabel.get("forced_transactions")!;
   for (const [orderKeyHex, leafHex] of forcedMap) {
     const preimageHex = fPre.get(orderKeyHex);
-    if (preimageHex === undefined)
+    if (preimageHex === undefined) {
       return oracleFail("forced_tx_missing_preimage", "da");
+    }
     try {
       const leaf = Data.from(leafHex, SDK.ForcedInclusionTxV1);
       const mat = CoreCodec.deriveMidgardForcedTxFaultEvidenceMaterial(
@@ -439,24 +420,35 @@ export const verifyHeaderStage = async (input: {
   readonly minFeeB: bigint;
 }): Promise<OracleBlockVerdict | null> => {
   const { header, headerHash } = input.candidate;
-  if (header.protocolVersion !== 1n)
-    return oracleFail("header_protocol_version_invalid", "header");
-  if (header.prevHeaderHash !== input.predecessorHeaderHash)
-    return oracleFail("header_prev_hash_mismatch", "header");
-  if (header.prevUtxosRoot !== input.predecessorHeader.utxosRoot)
-    return oracleFail("header_prev_utxos_root_mismatch", "header");
-  if (header.startTime !== input.predecessorHeader.endTime)
-    return oracleFail("header_start_time_mismatch", "header");
-  if (header.expectedNetworkId !== input.expectedNetworkId)
-    return oracleFail("header_network_id_mismatch", "header");
-  if (header.minFeeA !== input.minFeeA || header.minFeeB !== input.minFeeB)
-    return oracleFail("header_fee_params_mismatch", "header");
-  if (header.totalEventCount <= 0n)
-    return oracleFail("header_empty_block", "header");
-  if (header.blockSlot < 0n)
-    return oracleFail("header_negative_block_slot", "header");
+  const checks: readonly (readonly [boolean, string])[] = [
+    [header.protocolVersion !== 1n, "header_protocol_version_invalid"],
+    [
+      header.prevHeaderHash !== input.predecessorHeaderHash,
+      "header_prev_hash_mismatch",
+    ],
+    [
+      header.prevUtxosRoot !== input.predecessorHeader.utxosRoot,
+      "header_prev_utxos_root_mismatch",
+    ],
+    [
+      header.startTime !== input.predecessorHeader.endTime,
+      "header_start_time_mismatch",
+    ],
+    [
+      header.expectedNetworkId !== input.expectedNetworkId,
+      "header_network_id_mismatch",
+    ],
+    [
+      header.minFeeA !== input.minFeeA || header.minFeeB !== input.minFeeB,
+      "header_fee_params_mismatch",
+    ],
+    [header.totalEventCount <= 0n, "header_empty_block"],
+    [header.blockSlot < 0n, "header_negative_block_slot"],
+  ];
+  const bad = checks.find(([failed]) => failed);
+  if (bad !== undefined) return oracleFail(bad[1], "header");
   try {
-    const computedHash = await Effect.runPromise(SDK.hashBlockHeader(header));
+    const computedHash = Effect.runSync(SDK.hashBlockHeader(header));
     if (computedHash.toLowerCase() !== headerHash.toLowerCase()) {
       return oracleFail("header_hash_mismatch", "header");
     }

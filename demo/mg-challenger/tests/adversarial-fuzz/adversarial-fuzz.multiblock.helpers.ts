@@ -1,7 +1,6 @@
 import * as CoreCodec from "@al-ft/midgard-core/codec";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import type * as SDKDa from "@al-ft/midgard-sdk/da";
-import { createCanonicalMidgardLedgerDescriptorResolver } from "@al-ft/midgard-validation/ledger-output-descriptor";
 import { makeOutput } from "@al-ft/midgard-validation/tests/validation-fixtures";
 import { replayValidationVerdictEvent } from "@al-ft/midgard-validation/validation-machine";
 import { Data } from "@lucid-evolution/lucid";
@@ -9,16 +8,16 @@ import { Effect } from "effect";
 
 import type { ExtendedRng } from "./adversarial-fuzz.config.js";
 import {
-  corruptFirstAddressWitnessSignature,
+  corruptAddressWitnessAt,
   distinctHash28,
-} from "./adversarial-fuzz.mutations-late-helpers.js";
+  entryLovelace,
+} from "./adversarial-fuzz.tx-helpers.js";
 import type {
   AdversarialBuildContext,
   BuiltHeaderBlock,
   CanonicalLedgerEntry,
   SinglePartyFaultCategory,
 } from "./adversarial-fuzz.types.js";
-import { applyTxLedgerChanges } from "./adversarial-fuzz.world-builder.helpers.js";
 import {
   alignToSlotEnd,
   assembleAdversarialBlocks,
@@ -85,9 +84,6 @@ export const FORCED_DIR_B_CHOICES: readonly Readonly<{
   },
 ];
 
-export const entryLov = (output: Buffer): bigint =>
-  CoreCodec.decodeMidgardTxOutput(output).value.lovelace;
-
 export const outRefOf = (txId: Buffer, outputIndex: number): Buffer =>
   CoreCodec.encodeMidgardSpendInputItem({ txId, outputIndex });
 
@@ -98,52 +94,6 @@ export const l2Ev = (tx: {
 
 const sortByPhase = (events: readonly BlockAssemblyEvent[]) =>
   [...events].sort((a, b) => PHASE_RANK[a.kind] - PHASE_RANK[b.kind]);
-
-export const computeLedgerAfter = (
-  parentLedger: readonly CanonicalLedgerEntry[],
-  events: readonly BlockAssemblyEvent[],
-): readonly CanonicalLedgerEntry[] => {
-  const resolver = createCanonicalMidgardLedgerDescriptorResolver();
-  const ledger = new Map(
-    parentLedger.map((e) => [e.outRef.toString("hex"), e.output]),
-  );
-  for (const e of sortByPhase(events)) {
-    if (
-      e.kind === "forced" &&
-      e.verdict === "ForcedTxValid" &&
-      !e.forceNoLedgerChange
-    ) {
-      const m = CoreCodec.deriveMidgardForcedTxFaultEvidenceMaterial(
-        e.forcedCbor,
-      );
-      applyTxLedgerChanges(
-        ledger,
-        m.transactionId,
-        m.canonical.body.spendInputsPreimageCbor,
-        m.canonical.body.outputsPreimageCbor,
-        resolver,
-      );
-    } else if (e.kind === "l2" && !e.skipReplay) {
-      const c = CoreCodec.decodeMidgardNativeTxCanonical(e.txCbor);
-      applyTxLedgerChanges(
-        ledger,
-        e.txId,
-        c.body.spendInputsPreimageCbor,
-        c.body.outputsPreimageCbor,
-        resolver,
-      );
-    } else if (
-      e.kind === "deposit" &&
-      !e.omitFromLedgerUpdate &&
-      (e.applyToLedger ?? true)
-    ) {
-      ledger.set(e.outRef.toString("hex"), e.output);
-    }
-  }
-  return [...ledger.entries()]
-    .map(([hex, output]) => ({ outRef: Buffer.from(hex, "hex"), output }))
-    .sort((a, b) => Buffer.compare(a.outRef, b.outRef));
-};
 
 export const verifyHonestEvents = async (
   ctx: AdversarialBuildContext,
@@ -247,26 +197,18 @@ export const assembleChildBlock = async (
   const res = await assembleAdversarialBlocks({
     ctx,
     world: { ...world, predecessorLedger: parentLedger },
+    predecessorOverride: parent,
     events,
-    startTimeOverride: parent.header.endTime,
     endTimeOverride: endTime,
     mutationSummary: "child-block",
-    mutateAssembled: async ({ view, header }) => {
-      const linked: SDK.Header = {
-        ...header,
-        prevHeaderHash: parent.headerHash,
-      };
-      return extraMutate === undefined
-        ? { view, header: linked }
-        : await extraMutate({ view, header: linked });
-    },
+    ...(extraMutate === undefined ? {} : { mutateAssembled: extraMutate }),
   });
   if (res.candidate.header.prevUtxosRoot !== parent.header.utxosRoot) {
     throw new Error("Child prevUtxosRoot diverges from parent utxosRoot");
   }
   return {
     block: res.candidate,
-    ledgerAfter: computeLedgerAfter(parentLedger, events),
+    ledgerAfter: res.candidateLedger,
   };
 };
 
@@ -285,7 +227,7 @@ export const buildHonestB1Data = (
   const fee0 = rng.bigintBetween(0n, 150_000n);
   const fee1 = rng.bigintBetween(0n, 150_000n);
   const splitSec = 2_000_000n;
-  const primaryLov = entryLov(pk0.output) - fee0 - splitSec;
+  const primaryLov = entryLovelace(pk0.output) - fee0 - splitSec;
   const tx0 = makeSignedNativeTx({
     spendInputs: [pk0.outRef],
     outputs: [
@@ -298,7 +240,10 @@ export const buildHonestB1Data = (
   const tx1 = makeSignedNativeTx({
     spendInputs: [pk1.outRef],
     outputs: [
-      makeOutput(entryLov(pk1.output) - fee1, world.primaryKey.addressBytes),
+      makeOutput(
+        entryLovelace(pk1.output) - fee1,
+        world.primaryKey.addressBytes,
+      ),
     ],
     fee: fee1,
     signers: [world.primaryKey.privateKey],
@@ -309,7 +254,7 @@ export const buildHonestB1Data = (
           spendInputs: [world.nativeScriptEntry.outRef],
           outputs: [
             makeOutput(
-              entryLov(world.nativeScriptEntry.output),
+              entryLovelace(world.nativeScriptEntry.output),
               world.primaryKey.addressBytes,
             ),
           ],
@@ -363,7 +308,7 @@ export const assembleBaseB0B1 = async (
   return {
     b0: first.predecessor,
     b1: first.candidate,
-    b1Ledger: computeLedgerAfter(world.predecessorLedger, b1Events),
+    b1Ledger: first.candidateLedger,
   };
 };
 
@@ -409,13 +354,14 @@ export const buildCrossFaultTx = (
         requiredSignerItems: [distinctHash28(rng, target.owner.keyHash)],
       });
     case "invalidSignature":
-      return corruptFirstAddressWitnessSignature(
+      return corruptAddressWitnessAt(
         makeSignedNativeTx({
           ...base,
           outputs: [
             makeOutput(target.lovelace - fee, world.secondaryKey.addressBytes),
           ],
         }).txCbor,
+        0,
       );
   }
 };

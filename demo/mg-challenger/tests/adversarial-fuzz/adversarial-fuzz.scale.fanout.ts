@@ -1,6 +1,5 @@
 import {
   decodeMidgardFieldPreimage,
-  decodeMidgardTxOutput,
   encodeMidgardFieldPreimage,
   encodeMidgardFieldPreimageForField,
 } from "@al-ft/midgard-core/codec";
@@ -10,16 +9,17 @@ import { Data } from "@lucid-evolution/lucid";
 
 import type { ExtendedRng } from "./adversarial-fuzz.config.js";
 import {
-  makeSyntheticOutRef,
-  withExtraPredecessorEntries,
-} from "./adversarial-fuzz.mutations-early-tx.js";
-import { distinctHash28 } from "./adversarial-fuzz.mutations-late-helpers.js";
-import {
-  corruptAddressWitnessAt,
   makeExactSizeOutputForAddress,
   SCALE_MIN_FEE_B,
   scaleFeeFor,
 } from "./adversarial-fuzz.scale.helpers.js";
+import {
+  corruptAddressWitnessAt,
+  distinctHash28,
+  entryLovelace,
+  makeSyntheticOutRef,
+  withExtraPredecessorEntries,
+} from "./adversarial-fuzz.tx-helpers.js";
 import type {
   AdversarialBuildContext,
   AdversarialBuiltBlocks,
@@ -48,12 +48,14 @@ export const buildChunkedL2TransitionBlocks: ScaleBuilder = async (
     base.secondaryKey.addressBytes,
     11_500 + rng.int(1_000),
   );
+  if (largeOut.length < 11_500 || Math.ceil(largeOut.length / 4_096) < 3) {
+    throw new Error(
+      `buildChunkedL2TransitionBlocks: output ${largeOut.length.toString()} B does not force multi-chunk proof carriage`,
+    );
+  }
   const entry: CanonicalLedgerEntry = {
     outRef: makeSyntheticOutRef(rng, 0),
-    output: makeOutput(
-      decodeMidgardTxOutput(largeOut).value.lovelace,
-      base.primaryKey.addressBytes,
-    ),
+    output: makeOutput(entryLovelace(largeOut), base.primaryKey.addressBytes),
   };
   const world = withExtraPredecessorEntries(base, [entry]);
   const tx = makeSignedNativeTx({
@@ -94,7 +96,7 @@ export const buildChunkedL2TransitionBlocks: ScaleBuilder = async (
   });
 };
 
-export const buildChunkedDepositTransitionBlocks: ScaleBuilder = async (
+export const buildDepositDeepMpfTransitionBlocks: ScaleBuilder = async (
   ctx,
   rng,
 ) => {
@@ -122,12 +124,12 @@ export const buildChunkedDepositTransitionBlocks: ScaleBuilder = async (
         depositEvent: minted.order.event,
         outRef: minted.outRefCbor,
         output: minted.outputCbor,
-        omitFromLedgerUpdate: true,
+        applyToLedger: false,
       },
     ],
     startTimeOverride: startTime,
     endTimeOverride: endTime,
-    mutationSummary: `deposit transitionTrace (320B l2Datum, ${world.predecessorLedger.length.toString()}-UTxO MPF)`,
+    mutationSummary: `deposit transitionTrace (320B inline l2Datum, ${world.predecessorLedger.length.toString()}-UTxO deep MPF)`,
   });
 };
 
@@ -166,10 +168,7 @@ export const buildLargeMintDeclaredLimitBlocks: ScaleBuilder = async (
   const tx = makeSignedNativeTx({
     spendInputs: [entry.outRef],
     outputs: [
-      makeOutput(
-        decodeMidgardTxOutput(entry.output).value.lovelace - fee,
-        world.primaryKey.addressBytes,
-      ),
+      makeOutput(entryLovelace(entry) - fee, world.primaryKey.addressBytes),
     ],
     fee,
     signers: [world.primaryKey.privateKey],
@@ -199,10 +198,7 @@ export const buildHighWitnessFaultBlocks =
     const signed = makeSignedNativeTx({
       spendInputs: [entry.outRef],
       outputs: [
-        makeOutput(
-          decodeMidgardTxOutput(entry.output).value.lovelace - fee,
-          world.primaryKey.addressBytes,
-        ),
+        makeOutput(entryLovelace(entry) - fee, world.primaryKey.addressBytes),
       ],
       fee,
       ...(mode === "missing"

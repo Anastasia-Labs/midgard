@@ -15,6 +15,7 @@ import * as SDK from "@al-ft/midgard-sdk/core";
 import { type UTxO } from "@lucid-evolution/lucid";
 import { describe, expect, it } from "vitest";
 
+import { witnessSetCompactCborOfL2Source } from "../src/field-opening.certify-fault-proof-field-carriage.js";
 import {
   INPUT_NO_IDX_SUBJECT,
   REFERENCE_INPUT_NO_IDX_SUBJECT,
@@ -244,6 +245,9 @@ const convictWithNoIdxRoute = async ({
       threadOutRef: await thread(step03.fourthStepAddress),
       outputsPreimage: admitted.outputs,
       nativeTxCompactCbor: admitted.producingInclusion.nativeTxCompactCbor,
+      witnessSetCompactCbor: witnessSetCompactCborOfL2Source(
+        admitted.producingInclusion.l2TransactionSourceCbor,
+      ),
     });
   } else {
     const admitted = admitReferenceInputNoIdxArtifact(
@@ -284,6 +288,9 @@ const convictWithNoIdxRoute = async ({
       threadOutRef: await thread(step03.fourthStepAddress),
       outputsPreimage: admitted.outputs,
       nativeTxCompactCbor: admitted.producingInclusion.nativeTxCompactCbor,
+      witnessSetCompactCbor: witnessSetCompactCborOfL2Source(
+        admitted.producingInclusion.l2TransactionSourceCbor,
+      ),
     });
   }
   // Conviction: the permanent proof token is minted at the proof address.

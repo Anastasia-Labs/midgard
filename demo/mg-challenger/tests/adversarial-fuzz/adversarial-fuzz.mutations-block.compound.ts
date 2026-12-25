@@ -1,5 +1,3 @@
-import { decodeMidgardTxOutput } from "@al-ft/midgard-core/codec";
-import type * as SDK from "@al-ft/midgard-sdk/core";
 import { MidgardRedeemerTag } from "@al-ft/midgard-validation/midgard-redeemers";
 import {
   makeOutput,
@@ -9,9 +7,9 @@ import { replayValidationVerdictEvent } from "@al-ft/midgard-validation/validati
 import { Effect } from "effect";
 
 import { makeExtendedRng } from "./adversarial-fuzz.config.js";
+import { entryLovelace, entryValue } from "./adversarial-fuzz.tx-helpers.js";
 import type { AdversarialScenario } from "./adversarial-fuzz.types.js";
 import {
-  alignToSlotEnd,
   assembleAdversarialBlocks,
   type BlockAssemblyEvent,
   computeBlockWindow,
@@ -19,9 +17,6 @@ import {
   makeMultiAssetOutputCbor,
   makeSignedNativeTx,
 } from "./adversarial-fuzz.world-builder.js";
-
-const entryLovelace = (output: Buffer): bigint =>
-  decodeMidgardTxOutput(output).value.lovelace;
 
 const assertReplayAccepted = async (input: {
   readonly ctx: Parameters<AdversarialScenario["build"]>[0];
@@ -100,14 +95,14 @@ export const buildHonestRandomScenario = (
     summaryParts.push(`l2-pubkey(fee=${fee0.toString()})`);
 
     if (txCount >= 2) {
-      const maDecoded = decodeMidgardTxOutput(world.multiAssetEntry.output);
+      const maValue = entryValue(world.multiAssetEntry);
       const tx1 = makeSignedNativeTx({
         spendInputs: [world.multiAssetEntry.outRef],
         outputs: [
           makeMultiAssetOutputCbor({
             addressBytes: world.keys[2]!.addressBytes,
-            lovelace: maDecoded.value.lovelace,
-            assets: maDecoded.value.assets,
+            lovelace: maValue.lovelace,
+            assets: maValue.assets,
           }),
         ],
         signers: [world.primaryKey.privateKey],
@@ -240,8 +235,7 @@ export const buildCompoundScenarios = (
 ): readonly AdversarialScenario[] => {
   const baseRng = makeExtendedRng(seed);
   const sDirA = baseRng.int(0x7fff_ffff);
-  const sMasking = baseRng.int(0x7fff_ffff);
-  const sOod = baseRng.int(0x7fff_ffff);
+  const useMinFee = baseRng.int(2) === 0;
 
   const compoundDirA: AdversarialScenario = {
     id: `compound-dir-a-${sDirA.toString()}`,
@@ -249,7 +243,12 @@ export const buildCompoundScenarios = (
     seed: sDirA,
     family: "compound",
     direction: "compound",
-    expectedCategories: [],
+    expectedCategories: [
+      useMinFee ? "minFee" : "invalidRange",
+      "missingSignature",
+      "minAda",
+      "valueNotPreserved",
+    ],
     mode: "watcher_e2e",
     build: async (ctx) => {
       const rng = makeExtendedRng(sDirA);
@@ -262,7 +261,6 @@ export const buildCompoundScenarios = (
       const l0 = entryLovelace(pk0.output);
       const l1 = entryLovelace(pk1.output);
       const l2 = entryLovelace(pk2.output);
-      const useMinFee = rng.int(2) === 0;
       const tx0 = makeSignedNativeTx({
         spendInputs: [pk0.outRef],
         outputs: [makeOutput(l0, world.secondaryKey.addressBytes)],
@@ -300,135 +298,5 @@ export const buildCompoundScenarios = (
     },
   };
 
-  const compoundDirBMasking: AdversarialScenario = {
-    id: `compound-dir-b-masking-${sMasking.toString()}`,
-    label:
-      "Compound Direction B: forced tx with earlier fault rejected with false later reason",
-    seed: sMasking,
-    family: "compound",
-    direction: "compound",
-    expectedCategories: [],
-    mode: "watcher_e2e",
-    build: async (ctx) => {
-      const rng = makeExtendedRng(sMasking);
-      const world = createFuzzWorld(rng);
-      const pk0 = world.pubkeyEntries[0]!;
-      const l0 = entryLovelace(pk0.output);
-      const earlierKind = rng.int(3);
-      const laterKind = rng.int(3);
-      const approxSlot = ctx.blockSlotFor(
-        alignToSlotEnd(ctx.l1SlotConfig, BigInt(ctx.nowMs()) + 400_000n),
-      );
-      const tx = makeSignedNativeTx({
-        spendInputs: [pk0.outRef],
-        outputs: [makeOutput(l0, world.secondaryKey.addressBytes)],
-        fee: 0n,
-        requiredSignerItems: [world.primaryKey.keyHash],
-        signers: [world.primaryKey.privateKey],
-        validityIntervalStart:
-          earlierKind === 1 ? approxSlot + 1_000n : undefined,
-        networkId: earlierKind === 2 ? 1n : undefined,
-      });
-      const minted = await ctx.mintForcedTxOrder({
-        submittedTxCbor: tx.forcedCbor,
-      });
-      const { startTime, endTime } = await computeBlockWindow(ctx, [
-        minted.inclusionTimeMs,
-      ]);
-      const claimedReason: SDK.RejectionReason =
-        laterKind === 0
-          ? { RequiredSignerUnsigned: { signer_index: 0n } }
-          : laterKind === 1
-            ? { OutputBelowMinAda: { output_index: 0n } }
-            : "ValueNotPreserved";
-      const earlierLabel =
-        earlierKind === 0
-          ? "FeeBelowMinimum"
-          : earlierKind === 1
-            ? "ValidityIntervalExcludesBlockSlot"
-            : "NetworkIdMismatch";
-      const laterLabel =
-        laterKind === 0
-          ? "RequiredSignerUnsigned(0)"
-          : laterKind === 1
-            ? "OutputBelowMinAda(0)"
-            : "ValueNotPreserved";
-      return assembleAdversarialBlocks({
-        ctx,
-        world,
-        events: [
-          {
-            kind: "forced",
-            txOrderId: minted.txOrderId,
-            txId: tx.txId,
-            forcedCbor: tx.forcedCbor,
-            verdict: { ForcedTxInvalid: { reason: claimedReason } },
-          },
-        ],
-        startTimeOverride: startTime,
-        endTimeOverride: endTime,
-        minFeeBOverride: earlierKind === 0 ? 500_000n : 0n,
-        mutationSummary: `compoundDirBMasking: trueEarlier=${earlierLabel}, claimedLater=${laterLabel}`,
-      });
-    },
-  };
-
-  const outOfDomainDirB: AdversarialScenario = {
-    id: `out-of-domain-dir-b-${sOod.toString()}`,
-    label: "Out-of-domain Direction B: valid forced tx rejected with OOB index",
-    seed: sOod,
-    family: "compound",
-    direction: "compound",
-    expectedCategories: [],
-    mode: "watcher_e2e",
-    build: async (ctx) => {
-      const rng = makeExtendedRng(sOod);
-      const world = createFuzzWorld(rng);
-      const pk0 = world.pubkeyEntries[0]!;
-      const l0 = entryLovelace(pk0.output);
-      const tx = makeSignedNativeTx({
-        spendInputs: [pk0.outRef],
-        outputs: [makeOutput(l0, world.secondaryKey.addressBytes)],
-        requiredSignerItems: [world.primaryKey.keyHash],
-        signers: [world.primaryKey.privateKey],
-      });
-      const minted = await ctx.mintForcedTxOrder({
-        submittedTxCbor: tx.forcedCbor,
-      });
-      const { startTime, endTime } = await computeBlockWindow(ctx, [
-        minted.inclusionTimeMs,
-      ]);
-      const variant = rng.int(3);
-      const oobReason: SDK.RejectionReason =
-        variant === 0
-          ? { InputNotFound: { source_kind: 0n, input_index: 99n } }
-          : variant === 1
-            ? { OutputBelowMinAda: { output_index: 7n } }
-            : { RequiredSignerUnsigned: { signer_index: 5n } };
-      const variantLabel =
-        variant === 0
-          ? "InputNotFound(0,99)"
-          : variant === 1
-            ? "OutputBelowMinAda(7)"
-            : "RequiredSignerUnsigned(5)";
-      return assembleAdversarialBlocks({
-        ctx,
-        world,
-        events: [
-          {
-            kind: "forced",
-            txOrderId: minted.txOrderId,
-            txId: tx.txId,
-            forcedCbor: tx.forcedCbor,
-            verdict: { ForcedTxInvalid: { reason: oobReason } },
-          },
-        ],
-        startTimeOverride: startTime,
-        endTimeOverride: endTime,
-        mutationSummary: `outOfDomainDirB: valid forced tx rejected with ${variantLabel}`,
-      });
-    },
-  };
-
-  return Object.freeze([compoundDirA, compoundDirBMasking, outOfDomainDirB]);
+  return Object.freeze([compoundDirA]);
 };

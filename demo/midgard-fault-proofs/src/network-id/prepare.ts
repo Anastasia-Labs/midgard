@@ -1,13 +1,12 @@
 /** Authenticated retained-DA preparation for the network-id family. */
 import { decodeMidgardFieldPreimage } from "@al-ft/midgard-core";
-import { L2TransactionSource } from "@al-ft/midgard-sdk/core";
 import { type NetworkIdFault } from "@al-ft/midgard-sdk/fraud-proof";
-import { Data } from "@lucid-evolution/lucid";
 
 import {
   admitCanonicalEvidenceForProofBuild,
   type CanonicalEvidenceBuilderInput,
 } from "../evidence/prepare-from-evidence.js";
+import { witnessSetCompactCborOfL2Source } from "../field-opening.certify-fault-proof-field-carriage.js";
 import type { FaultProofFieldOpeningPlan } from "../field-opening.js";
 import { planFaultProofFieldOpening } from "../field-opening.plan-fault-proof-field-opening.js";
 import type { PreparedTxInclusionJson } from "../prepare-double-spend.encode-l2-transaction-source-value.js";
@@ -131,10 +130,9 @@ export const witnessSetCompactCborOfNetworkIdPrepared = (
   "forcedSource" in prepared
     ? prepared.forcedSource.membership.value.submitted_source
         .witness_set_compact_cbor
-    : Data.from(
+    : witnessSetCompactCborOfL2Source(
         prepared.txInclusion.l2TransactionSourceCbor,
-        L2TransactionSource,
-      ).source.witness_set_compact_cbor;
+      );
 
 export const planNetworkIdOutputsOpening = ({
   prepared,

@@ -10,16 +10,15 @@ import {
 } from "./adversarial-fuzz.differential.mutators.js";
 import {
   buildValidBodyTemplate,
-  entryValue,
-  makeBalancedOutput,
   makeLovelaceOutput,
   signCustomBodyNativeTx,
 } from "./adversarial-fuzz.mutations-early-tx.js";
 import {
+  entryValue,
+  makeBalancedOutput,
   makeRedeemerItem,
   NON_CANONICAL_REDEEMER_DATA,
-  plutusV3IntegrityHash,
-} from "./adversarial-fuzz.mutations-late-helpers.js";
+} from "./adversarial-fuzz.tx-helpers.js";
 import {
   makeMultiAssetOutputCbor,
   makeSignedNativeTx,
@@ -98,10 +97,7 @@ export const CBOR_MUTATORS: readonly DifferentialMutator[] = Object.freeze([
       makeRedeemerItem("Spend", 0n, NON_CANONICAL_REDEEMER_DATA),
     ]);
     return [
-      makePlutusTxOn(w, e, {
-        redeemerTxWitsPreimageCbor: red,
-        scriptDataHashOverride: plutusV3IntegrityHash(red),
-      }),
+      makePlutusTxOn(w, e, { redeemerTxWitsPreimageCbor: red }),
       "non-canonical redeemer 0x1800",
     ];
   }),

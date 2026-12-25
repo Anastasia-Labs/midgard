@@ -210,6 +210,9 @@ const createTransactionPort = (
                   outputsPreimage: admitted.outputs,
                   nativeTxCompactCbor:
                     admitted.artifact.producingTx.nativeTxCompactCbor,
+                  witnessSetCompactCbor: witnessSetCompactCborOfL2Source(
+                    admitted.artifact.producingTx.l2TransactionSourceCbor,
+                  ),
                   witnessReferenceScripts: config.referenceScripts.witnesses,
                   fieldGrammar: config.fieldGrammar,
                 });

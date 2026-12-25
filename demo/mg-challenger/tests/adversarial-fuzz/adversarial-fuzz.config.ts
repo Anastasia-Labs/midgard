@@ -14,10 +14,10 @@ import type {
 } from "./adversarial-fuzz.types.js";
 
 /** Van Rossem (PV11) per-transaction L1 limits. */
-export const VAN_ROSSEM_MAX_SIGNED_TX_BYTES = 16_384;
-export const VAN_ROSSEM_PUBLICATION_TARGET_BYTES = 16_384 - 512;
-export const VAN_ROSSEM_MAX_MEMORY_UNITS = 16_500_000n;
-export const VAN_ROSSEM_MAX_CPU_UNITS = 10_000_000_000n;
+const VAN_ROSSEM_MAX_SIGNED_TX_BYTES = 16_384;
+const VAN_ROSSEM_PUBLICATION_TARGET_BYTES = 16_384 - 512;
+const VAN_ROSSEM_MAX_MEMORY_UNITS = 16_500_000n;
+const VAN_ROSSEM_MAX_CPU_UNITS = 10_000_000_000n;
 
 export type AdversarialFuzzEnvConfig = Readonly<{
   readonly seed: number;
@@ -143,7 +143,7 @@ const measureSignedTx = (transactionCbor: string): SubmittedTxTelemetry => {
   }
 };
 
-export const assertFitsVanRossemLimits = (
+const assertFitsVanRossemLimits = (
   cost: SubmittedTxTelemetry,
   label: string,
 ): void => {
@@ -222,12 +222,16 @@ export const formatFuzzFailure = (input: {
   readonly family: string;
   readonly direction: string;
   readonly seed: number;
+  readonly rootSeed?: number;
+  readonly reproFilter?: string;
   readonly mutationSummary?: string;
   readonly detail: string;
 }): string => {
-  const repro = `MIDGARD_ADVERSARIAL_FUZZ_SEED=${input.seed.toString()} MIDGARD_ADVERSARIAL_FUZZ_FAMILIES=${input.family} node scripts/contrib.mjs test --package mg-challenger --file tests/adversarial-fuzz/adversarial-fuzz.test.ts`;
+  const reproSeed = input.rootSeed ?? input.seed;
+  const reproFilter = input.reproFilter ?? input.id;
+  const repro = `MIDGARD_ADVERSARIAL_FUZZ_SEED=${reproSeed.toString()} MIDGARD_ADVERSARIAL_FUZZ_FAMILIES=${reproFilter} node scripts/contrib.mjs test --package mg-challenger --file tests/adversarial-fuzz/adversarial-fuzz.test.ts`;
   return [
-    `[adversarial-fuzz FAILURE] id=${input.id} family=${input.family} dir=${input.direction} seed=${input.seed.toString()}`,
+    `[adversarial-fuzz FAILURE] id=${input.id} family=${input.family} dir=${input.direction} seed=${input.seed.toString()}${input.rootSeed === undefined ? "" : ` rootSeed=${input.rootSeed.toString()}`}`,
     ...(input.mutationSummary === undefined
       ? []
       : [`  mutation: ${input.mutationSummary}`]),

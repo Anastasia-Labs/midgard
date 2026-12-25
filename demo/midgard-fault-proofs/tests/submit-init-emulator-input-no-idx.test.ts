@@ -269,6 +269,7 @@ describe("input-no-idx fault-proof emulator lifecycle", () => {
       threadOutRef: outRefLabel(fourthStepUtxo),
       outputsPreimage: { outputsPreimage: [] },
       nativeTxCompactCbor: fixture.producingTxInclusion.nativeTxCompactCbor,
+      witnessSetCompactCbor: fixture.producingWitnessSetCompactCbor,
       awaitConfirmation: true,
     });
     expect(step04Result.producingTxOutputCount).toBe(0);
@@ -645,6 +646,7 @@ describe("input-no-idx fault-proof emulator lifecycle", () => {
         threadOutRef: outRefLabel(fourthStepUtxo),
         outputsPreimage: { outputsPreimage: producingOutputs },
         nativeTxCompactCbor: fixture.producingTxInclusion.nativeTxCompactCbor,
+        witnessSetCompactCbor: fixture.producingWitnessSetCompactCbor,
         awaitConfirmation: true,
       }),
     ).rejects.toThrow(
@@ -667,14 +669,11 @@ describe("input-no-idx fault-proof emulator lifecycle", () => {
         threadOutRef: outRefLabel(fourthStepUtxo),
         outputsPreimage: { outputsPreimage: [] },
         nativeTxCompactCbor: fixture.producingTxInclusion.nativeTxCompactCbor,
+        witnessSetCompactCbor: fixture.producingWitnessSetCompactCbor,
         awaitConfirmation: true,
       }),
-      // The refusal names the slot as well as the mismatch. Stripping
-      // the producer's outputs to fake an empty list produces a §5.1 preimage
-      // that commits to the empty-field constant, which is not what that
-      // transaction commits *at field 2* — and under §4 that constant is the
-      // same 32 bytes in all nine slots, so naming the slot is what makes the
-      // refusal mean anything.
+      // Stripping outputs yields the empty-field constant, which fails the
+      // field-2 commitment check; naming the slot distinguishes field 2.
     ).rejects.toThrow(/the disputed transaction commits at §2\.5 field 2/u);
 
     // The thread is stuck at step 04 and the valid block is still queued.

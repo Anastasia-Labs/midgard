@@ -200,7 +200,7 @@ describe("outputReferenceScriptDecoding Plutus maximum shape", () => {
       stages.step04(
         s3.threadOutRef,
         evidence,
-        subject.compactCborHex,
+        subject,
         opened,
         recorded.recordUtxo,
       ),
@@ -289,16 +289,21 @@ describe("outputReferenceScriptDecoding Plutus maximum shape", () => {
       leaf,
       block.header,
     );
-    const s2 = await stages.step02(s1.result.nextThreadOutRef, evidence, {
+    const forcedSource = {
       compactCborHex: leaf.transaction.submitted_source.compact_cbor,
       witnessSetCompactCborHex:
         leaf.transaction.submitted_source.witness_set_compact_cbor,
-    });
+    };
+    const s2 = await stages.step02(
+      s1.result.nextThreadOutRef,
+      evidence,
+      forcedSource,
+    );
     const s3 = await stages.step03Loop(s2.result.nextThreadOutRef, evidence);
     const s4 = await stages.step04(
       s3.threadOutRef,
       evidence,
-      leaf.transaction.submitted_source.compact_cbor,
+      forcedSource,
       s2.result,
       recorded.recordUtxo,
     );

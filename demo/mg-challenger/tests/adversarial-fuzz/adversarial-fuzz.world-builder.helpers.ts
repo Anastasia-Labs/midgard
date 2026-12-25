@@ -1,8 +1,9 @@
+import { Trie } from "@aiken-lang/merkle-patricia-forestry";
 import * as CoreCodec from "@al-ft/midgard-core/codec";
-import { computeHash28 } from "@al-ft/midgard-core/codec/hash";
+import { ledgerEntryLeaf } from "@al-ft/midgard-fault-proofs/ledger-at";
 import { buildCountedRoot } from "@al-ft/midgard-fault-proofs/transition-trace/phas";
 import * as SDK from "@al-ft/midgard-sdk/core";
-import * as SDKDa from "@al-ft/midgard-sdk/da";
+import type * as SDKDa from "@al-ft/midgard-sdk/da";
 import * as SDKFraudProof from "@al-ft/midgard-sdk/fraud-proof";
 import {
   type DaBlock,
@@ -11,10 +12,12 @@ import {
 } from "@al-ft/midgard-sdk/test-support/da-block-bytes";
 import type { createCanonicalMidgardLedgerDescriptorResolver } from "@al-ft/midgard-validation/ledger-output-descriptor";
 import { Data } from "@lucid-evolution/lucid";
+import { Effect } from "effect";
 
 import type {
   AdversarialBuildContext,
   BuiltHeaderBlock,
+  CanonicalLedgerEntry,
 } from "./adversarial-fuzz.types.js";
 
 const PLACEHOLDER_PREDECESSOR_WITHDRAWAL_ID: SDK.OutputReference = {
@@ -37,11 +40,100 @@ const PLACEHOLDER_PREDECESSOR_WITHDRAWAL_INFO: SDK.WithdrawalInfo = {
   validity: "IncorrectWithdrawalSignature",
 };
 
-export const byHex = (left: string, right: string): number =>
+const EMPTY_DA_ENTRIES: readonly SDKDa.DaPayloadEntry[] = Object.freeze([]);
+
+const normalizeMpfRoot = (hash: Uint8Array | null | undefined): string => {
+  if (hash === null || hash === undefined) return SDK.EMPTY_MERKLE_TREE_ROOT;
+  const hex = Buffer.from(hash).toString("hex");
+  return hex === "00".repeat(32) ? SDK.EMPTY_MERKLE_TREE_ROOT : hex;
+};
+
+export type DescriptorResolver = ReturnType<
+  typeof createCanonicalMidgardLedgerDescriptorResolver
+>;
+
+export type IncrementalLedger = Readonly<{
+  readonly root: () => string;
+  readonly deleteKey: (outRefHex: string) => Promise<void>;
+  readonly setEntry: (
+    outRef: Buffer,
+    output: Buffer,
+    leaf: Buffer,
+  ) => Promise<void>;
+  readonly entries: () => readonly CanonicalLedgerEntry[];
+}>;
+
+export const createIncrementalLedger = async (
+  predecessorLedger: readonly CanonicalLedgerEntry[],
+  resolveDescriptor: DescriptorResolver,
+): Promise<IncrementalLedger> => {
+  const outputs = new Map<string, Buffer>();
+  const trieEntries: { key: Buffer; value: Buffer }[] = [];
+  for (const entry of predecessorLedger) {
+    const outRef = Buffer.from(entry.outRef);
+    const output = Buffer.from(entry.output);
+    const keyHex = outRef.toString("hex");
+    if (outputs.has(keyHex)) continue;
+    const leaf = ledgerEntryLeaf(
+      { outRef, output },
+      "adversarial-fuzz",
+      resolveDescriptor,
+    ).leaf;
+    outputs.set(keyHex, output);
+    trieEntries.push({ key: outRef, value: leaf });
+  }
+  let trie =
+    trieEntries.length === 0 ? new Trie() : await Trie.fromList(trieEntries);
+
+  return {
+    root: () =>
+      outputs.size === 0
+        ? SDK.EMPTY_MERKLE_TREE_ROOT
+        : normalizeMpfRoot(trie.hash),
+    deleteKey: async (outRefHex) => {
+      const keyHex = outRefHex.toLowerCase();
+      if (!outputs.has(keyHex)) return;
+      outputs.delete(keyHex);
+      trie = await trie.delete(Buffer.from(keyHex, "hex"));
+    },
+    setEntry: async (outRef, output, leaf) => {
+      const keyBuf = Buffer.from(outRef);
+      const keyHex = keyBuf.toString("hex");
+      if (outputs.has(keyHex)) {
+        trie = await trie.delete(keyBuf);
+      }
+      outputs.set(keyHex, Buffer.from(output));
+      trie = await trie.insert(keyBuf, Buffer.from(leaf));
+    },
+    entries: () =>
+      Object.freeze(
+        [...outputs.entries()]
+          .map(([keyHex, output]) => ({
+            outRef: Buffer.from(keyHex, "hex"),
+            output,
+          }))
+          .sort((a, b) => Buffer.compare(a.outRef, b.outRef)),
+      ),
+  };
+};
+
+const byHex = (left: string, right: string): number =>
   left < right ? -1 : left > right ? 1 : 0;
 
-export const sortEntries = (entries: readonly DaBlockEntry[]): DaBlockEntry[] =>
-  [...entries].sort(([left], [right]) => byHex(left, right));
+export const freezeDaEntries = (
+  entries: readonly DaBlockEntry[],
+): readonly SDKDa.DaPayloadEntry[] => {
+  const sorted: SDKDa.DaPayloadEntry[] = entries
+    .map(
+      ([key, value]): SDKDa.DaPayloadEntry => [
+        key.toLowerCase(),
+        value.toLowerCase(),
+      ],
+    )
+    .sort(([left], [right]) => byHex(left, right));
+  for (const entry of sorted) Object.freeze(entry);
+  return Object.freeze(sorted);
+};
 
 export const countedHexRoot = async (
   domain: SDK.RootDomain,
@@ -58,9 +150,7 @@ export const countedHexRoot = async (
   ).root;
 
 export const headerHashHex = (header: SDK.Header): string =>
-  computeHash28(Buffer.from(Data.to(header, SDK.Header), "hex")).toString(
-    "hex",
-  );
+  Effect.runSync(SDK.hashBlockHeader(header));
 
 export const daBlockFromView = (
   view: SDKDa.DaBlockView,
@@ -82,37 +172,39 @@ export const daBlockFromView = (
   };
 };
 
-export const applyTxLedgerChanges = (
-  ledger: Map<string, Buffer>,
+export const applyTxLedgerChanges = async (
+  ledger: IncrementalLedger,
   txId: Buffer,
   spendInputsPreimage: Buffer,
   outputsPreimage: Buffer,
-  resolveDescriptor: ReturnType<
-    typeof createCanonicalMidgardLedgerDescriptorResolver
-  >,
-): void => {
+  resolveDescriptor: DescriptorResolver,
+): Promise<void> => {
+  let spendKeys: readonly Uint8Array[];
+  let outputs: readonly Uint8Array[];
   try {
-    for (const spendKey of CoreCodec.decodeMidgardFieldPreimage(
-      spendInputsPreimage,
-    )) {
-      ledger.delete(Buffer.from(spendKey).toString("hex"));
-    }
-    const outputs = CoreCodec.decodeMidgardFieldPreimage(outputsPreimage);
-    for (let index = 0; index < outputs.length; index += 1) {
-      const outputCbor = Buffer.from(outputs[index]!);
-      const outRef = CoreCodec.encodeMidgardSpendInputItem({
-        txId,
-        outputIndex: index,
-      });
-      try {
-        resolveDescriptor({ outRef, outputCbor });
-        ledger.set(outRef.toString("hex"), outputCbor);
-      } catch {
-        // Non-canonical outputs have no ledger descriptor.
-      }
-    }
+    spendKeys = CoreCodec.decodeMidgardFieldPreimage(spendInputsPreimage);
+    outputs = CoreCodec.decodeMidgardFieldPreimage(outputsPreimage);
   } catch {
     // Malformed field preimage; leave ledger unchanged.
+    return;
+  }
+  for (const spendKey of spendKeys) {
+    await ledger.deleteKey(Buffer.from(spendKey).toString("hex"));
+  }
+  for (let index = 0; index < outputs.length; index += 1) {
+    const outputCbor = Buffer.from(outputs[index]!);
+    const outRef = CoreCodec.encodeMidgardSpendInputItem({
+      txId,
+      outputIndex: index,
+    });
+    let descriptor: Buffer;
+    try {
+      descriptor = resolveDescriptor({ outRef, outputCbor });
+    } catch {
+      // Non-canonical outputs have no ledger descriptor.
+      continue;
+    }
+    await ledger.setEntry(outRef, outputCbor, descriptor);
   }
 };
 
@@ -127,7 +219,7 @@ export const buildPredecessorBlock = async (input: {
       withdrawal_id: PLACEHOLDER_PREDECESSOR_WITHDRAWAL_ID,
     },
   };
-  const withdrawals: DaBlockEntry[] = [
+  const withdrawals = freezeDaEntries([
     [
       SDKFraudProof.committedWithdrawalKeyBytes(
         PLACEHOLDER_PREDECESSOR_WITHDRAWAL_ID,
@@ -136,14 +228,14 @@ export const buildPredecessorBlock = async (input: {
         PLACEHOLDER_PREDECESSOR_WITHDRAWAL_INFO,
       ),
     ],
-  ];
-  const eventToStep: DaBlockEntry[] = [
+  ]);
+  const eventToStep = freezeDaEntries([
     [
       Data.to(eventKey, SDK.EventKey),
       Data.to({ step_index: 0n, phase: "Withdrawal" }, SDK.EventToStepValue),
     ],
-  ];
-  const transitionTrace: DaBlockEntry[] = [
+  ]);
+  const transitionTrace = freezeDaEntries([
     [
       Data.to(0n),
       Data.to(
@@ -160,7 +252,7 @@ export const buildPredecessorBlock = async (input: {
         SDK.TransitionStep,
       ),
     ],
-  ];
+  ]);
   const header: SDK.Header = {
     prevUtxosRoot: input.ctx.genesisUtxosRoot,
     utxosRoot: input.predecessorRoot,
@@ -198,16 +290,23 @@ export const buildPredecessorBlock = async (input: {
     operatorVkey: input.ctx.operatorVkey,
     protocolVersion: 1n,
   };
-  const payloadEnvelopeCbor = await daBlockEnvelope({
-    header,
+  const view: SDKDa.DaBlockView = Object.freeze({
     withdrawals,
-    eventToStep,
-    transitionTrace,
+    forced_transactions: EMPTY_DA_ENTRIES,
+    transactions: EMPTY_DA_ENTRIES,
+    transaction_preimages: EMPTY_DA_ENTRIES,
+    forced_transaction_preimages: EMPTY_DA_ENTRIES,
+    deposits: EMPTY_DA_ENTRIES,
+    transition_trace: transitionTrace,
+    event_to_step: eventToStep,
   });
+  const payloadEnvelopeCbor = await daBlockEnvelope(
+    daBlockFromView(view, header),
+  );
   return {
     header,
     headerHash: headerHashHex(header),
     payloadEnvelopeCbor,
-    view: await SDKDa.decodeDaBlockView(payloadEnvelopeCbor),
+    view,
   };
 };

@@ -3,9 +3,9 @@ import {
   protectMidgardAddress,
 } from "@al-ft/midgard-core/codec";
 
+import { createLateScenarioBuilders } from "./adversarial-fuzz.mutations-early-helpers.js";
 import {
-  corruptFirstAddressWitnessSignature,
-  createLateScenarioBuilders,
+  corruptAddressWitnessAt,
   distinctHash28,
   entryValue,
   feeFor,
@@ -13,10 +13,9 @@ import {
   makeMalformedNativeRefOutput,
   makeNativeScriptWitness,
   makeSyntheticOutRef,
-  makeValidNativeSpendTx,
   makeValidPubkeySpendTx,
   withExtraPredecessorEntries,
-} from "./adversarial-fuzz.mutations-late-helpers.js";
+} from "./adversarial-fuzz.tx-helpers.js";
 import type {
   AdversarialScenario,
   CanonicalLedgerEntry,
@@ -47,28 +46,19 @@ export const buildLatePhaseP67Scenarios = (
     600,
   );
   return [
-    // 1. invalidSignature (Dir A + Dir B)
+    // 1. invalidSignature (Dir A; Dir B covered by dir-b-all)
     acceptedL2(
       "invalidSignature",
       "corrupt-ed25519",
       "invalidSignature Dir A: corrupt one byte of Ed25519 witness signature",
       (_rng, world) => ({
-        ...corruptFirstAddressWitnessSignature(
-          makeValidPubkeySpendTx(world).txCbor,
-        ),
+        ...corruptAddressWitnessAt(makeValidPubkeySpendTx(world).txCbor, 0),
         mutationSummary:
           "corrupted Ed25519 signature byte in address witness 0",
       }),
     ),
-    forcedRejection(
-      "invalidSignature",
-      "wrongful-rejection",
-      "invalidSignature Dir B: valid signed forced tx rejected as AddressWitnessSignatureInvalid",
-      { AddressWitnessSignatureInvalid: { witness_index: 0n } },
-      "valid forced tx rejected as AddressWitnessSignatureInvalid(0)",
-    ),
 
-    // 2. missingSignature (Dir A uninvertible 28B hash + Dir B)
+    // 2. missingSignature (Dir A uninvertible 28B hash; Dir B covered by dir-b-all)
     acceptedL2(
       "missingSignature",
       "uninvertible-hash",
@@ -84,19 +74,8 @@ export const buildLatePhaseP67Scenarios = (
         };
       },
     ),
-    forcedRejection(
-      "missingSignature",
-      "wrongful-rejection",
-      "missingSignature Dir B: signed required signer rejected as RequiredSignerUnsigned",
-      { RequiredSignerUnsigned: { signer_index: 0n } },
-      "valid forced tx with signed required_signer rejected as RequiredSignerUnsigned(0)",
-      (_rng, world) =>
-        makeValidPubkeySpendTx(world, {
-          requiredSignerItems: [world.primaryKey.keyHash],
-        }),
-    ),
 
-    // 3. spendInputSignerMissing (Dir A + Dir B)
+    // 3. spendInputSignerMissing (Dir A; Dir B covered by dir-b-all)
     acceptedL2(
       "spendInputSignerMissing",
       "wrong-signer",
@@ -108,15 +87,8 @@ export const buildLatePhaseP67Scenarios = (
         mutationSummary: "pubkey spend signed only by non-owner secondaryKey",
       }),
     ),
-    forcedRejection(
-      "spendInputSignerMissing",
-      "wrongful-rejection",
-      "spendInputSignerMissing Dir B: signed pubkey spend rejected as SpendInputSignerMissing",
-      { SpendInputSignerMissing: { input_index: 0n } },
-      "valid owner-signed forced tx rejected as SpendInputSignerMissing(0)",
-    ),
 
-    // 4. protectedOutputSignerMissing (Dir A + Dir B multi-asset O(1) prefix decoder)
+    // 4. protectedOutputSignerMissing (Dir A; Dir B covered by dir-b-all)
     acceptedL2(
       "protectedOutputSignerMissing",
       "unsigned-protected-output",
@@ -142,31 +114,8 @@ export const buildLatePhaseP67Scenarios = (
         };
       },
     ),
-    forcedRejection(
-      "protectedOutputSignerMissing",
-      "multi-asset-wrongful-rejection",
-      "protectedOutputSignerMissing Dir B: signed multi-asset protected output rejected",
-      { ProtectedOutputSignerMissing: { output_index: 0n } },
-      "signed multi-asset protected output forced tx rejected as ProtectedOutputSignerMissing(0)",
-      (_rng, world) => {
-        const entry = world.multiAssetEntry;
-        const fee = feeFor(world);
-        return makeSignedNativeTx({
-          spendInputs: [entry.outRef],
-          outputs: [
-            makeBalancedOutput(
-              entry,
-              protectMidgardAddress(world.primaryKey.addressBytes),
-              fee,
-            ),
-          ],
-          fee,
-          signers: [world.primaryKey.privateKey],
-        });
-      },
-    ),
 
-    // 5. nativeScriptDecoding (resolved input reference scripts: Dir A + Dir B)
+    // 5. nativeScriptDecoding (resolved input reference scripts: Dir A; Dir B covered by dir-b-all)
     acceptedL2(
       "nativeScriptDecoding",
       "malformed-resolved-ref",
@@ -191,34 +140,8 @@ export const buildLatePhaseP67Scenarios = (
         };
       },
     ),
-    forcedRejection(
-      "nativeScriptDecoding",
-      "wrongful-rejection",
-      "nativeScriptDecoding Dir B: valid NativeCardano ref script rejected as ResolvedReferenceScriptMalformed",
-      {
-        ResolvedReferenceScriptMalformed: { source_kind: 1n, input_index: 0n },
-      },
-      "valid forced tx with canonical NativeCardano script_ref rejected as ResolvedReferenceScriptMalformed",
-      (rng, baseWorld) => {
-        const validRefEntry: CanonicalLedgerEntry = {
-          outRef: makeSyntheticOutRef(rng),
-          output: makeMultiAssetOutputCbor({
-            addressBytes: baseWorld.primaryKey.addressBytes,
-            lovelace: 5_000_000n,
-            referenceScriptCbor: baseWorld.nativeScriptWitness,
-          }),
-        };
-        const world = withExtraPredecessorEntries(baseWorld, [validRefEntry]);
-        return {
-          world,
-          ...makeValidPubkeySpendTx(world, {
-            referenceInputs: [validRefEntry.outRef],
-          }),
-        };
-      },
-    ),
 
-    // 6. nativeScriptInvalid (Dir A 35-node AllOf >32-node scan + Dir B)
+    // 6. nativeScriptInvalid (Dir A 35-node AllOf >32-node scan; Dir B covered by dir-b-all)
     acceptedL2(
       "nativeScriptInvalid",
       "allof-35-nodes",
@@ -244,14 +167,6 @@ export const buildLatePhaseP67Scenarios = (
             "35-node AllOf field-6 native script missing 34th signature (exercises >32-node scan)",
         };
       },
-    ),
-    forcedRejection(
-      "nativeScriptInvalid",
-      "wrongful-rejection",
-      "nativeScriptInvalid Dir B: satisfied native witness rejected as WitnessNativeScriptFalse",
-      { WitnessNativeScriptFalse: { script_index: 0n } },
-      "satisfied field-6 native witness forced tx rejected as WitnessNativeScriptFalse(0)",
-      (_rng, world) => makeValidNativeSpendTx(world),
     ),
 
     // 7. mintAuthorization (Dir A script-absent + Dir A unsatisfied referenced native policy)
@@ -347,7 +262,7 @@ export const buildLatePhaseP67Scenarios = (
       },
     ),
 
-    // 8. executionSourceScriptDecoding (forced-only protocol family: Dir B arms)
+    // 8. executionSourceScriptDecoding (forced-only protocol family; all 3 arms also covered in dir-b-all)
     forcedRejection(
       "executionSourceScriptDecoding",
       "execution-malformed",
@@ -356,15 +271,6 @@ export const buildLatePhaseP67Scenarios = (
         ExecutionNativeScriptMalformed: { purpose_kind: 0n, purpose_index: 0n },
       },
       "valid forced tx rejected as impossible ExecutionNativeScriptMalformed(0, 0)",
-    ),
-    forcedRejection(
-      "executionSourceScriptDecoding",
-      "execution-node-limit",
-      "executionSourceScriptDecoding Dir B: valid forced tx rejected as ExecutionNativeScriptNodeLimit",
-      {
-        ExecutionNativeScriptNodeLimit: { purpose_kind: 0n, purpose_index: 0n },
-      },
-      "valid forced tx rejected as impossible ExecutionNativeScriptNodeLimit(0, 0)",
     ),
   ];
 };

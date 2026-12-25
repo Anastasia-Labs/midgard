@@ -8,15 +8,17 @@ import {
 import { createEarlyScenarioFactory } from "./adversarial-fuzz.mutations-early-helpers.js";
 import {
   buildValidBodyTemplate,
+  makeLovelaceOutput,
+  signCustomBodyNativeTx,
+} from "./adversarial-fuzz.mutations-early-tx.js";
+import {
   entryValue,
   feeFor,
   makeBalancedOutput,
-  makeLovelaceOutput,
   makeSyntheticOutRef,
   makeValidPubkeySpendTx,
-  signCustomBodyNativeTx,
   withExtraPredecessorEntries,
-} from "./adversarial-fuzz.mutations-early-tx.js";
+} from "./adversarial-fuzz.tx-helpers.js";
 import type {
   AdversarialScenario,
   CanonicalLedgerEntry,
@@ -53,12 +55,8 @@ const NON_CANONICAL_ENVELOPES: readonly Buffer[] = [
 export const buildEarlyPhaseP012Scenarios = (
   baseSeed: number,
 ): readonly AdversarialScenario[] => {
-  const {
-    acceptedL2,
-    forcedRejection,
-    forcedRejectionPubkey,
-    buildFieldPreimageLengthDirAScenario,
-  } = createEarlyScenarioFactory(baseSeed, 0x1100);
+  const { acceptedL2, forcedRejection, buildFieldPreimageLengthDirAScenario } =
+    createEarlyScenarioFactory(baseSeed, 0x1100);
 
   return [
     // 1. committedFieldShape (Dir A — no RejectionReason arm)
@@ -83,23 +81,10 @@ export const buildEarlyPhaseP012Scenarios = (
       },
     ),
 
-    // 2. fieldPreimageLengthMismatch (Dir A + Dir B)
+    // 2. fieldPreimageLengthMismatch (Dir A; Dir B covered by dir-b-all)
     buildFieldPreimageLengthDirAScenario(),
-    forcedRejection(
-      "fieldPreimageLengthMismatch",
-      "valid-forced-tx",
-      "fieldPreimageLengthMismatch Dir B: valid forced tx rejected as FieldPreimageLengthMismatch",
-      (rng, world) => {
-        const fieldIndex = BigInt(rng.int(9));
-        return {
-          builtTx: makeValidPubkeySpendTx(world),
-          reason: { FieldPreimageLengthMismatch: { field_index: fieldIndex } },
-          mutationSummary: `valid forced tx rejected as FieldPreimageLengthMismatch(field_index=${fieldIndex.toString()})`,
-        };
-      },
-    ),
 
-    // 3. fieldItemWidthIllegal (Dir A + Dir B)
+    // 3. fieldItemWidthIllegal (Dir A; Dir B covered by dir-b-all)
     acceptedL2(
       "fieldItemWidthIllegal",
       "descending-spend-inputs",
@@ -133,13 +118,6 @@ export const buildEarlyPhaseP012Scenarios = (
         };
       },
     ),
-    forcedRejectionPubkey(
-      "fieldItemWidthIllegal",
-      "valid-forced-tx",
-      "fieldItemWidthIllegal Dir B: valid forced tx rejected as FieldItemWidthIllegal(0, 0)",
-      { FieldItemWidthIllegal: { field_index: 0n, item_index: 0n } },
-      "valid forced tx rejected as FieldItemWidthIllegal(field_index=0, item_index=0)",
-    ),
 
     // 4. canonicalDecodability (Dir A — no RejectionReason arm)
     acceptedL2(
@@ -166,7 +144,7 @@ export const buildEarlyPhaseP012Scenarios = (
       },
     ),
 
-    // 5. zeroInput (Dir A + Dir B)
+    // 5. zeroInput (Dir A; Dir B covered by dir-b-all)
     acceptedL2(
       "zeroInput",
       "empty-spend-inputs",
@@ -182,15 +160,8 @@ export const buildEarlyPhaseP012Scenarios = (
           "accepted L2 tx commits empty spend_inputs ([]) and empty outputs",
       }),
     ),
-    forcedRejectionPubkey(
-      "zeroInput",
-      "valid-forced-tx",
-      "zeroInput Dir B: valid forced tx with spend input rejected as EmptyInputs",
-      "EmptyInputs",
-      "valid forced tx with 1 spend input rejected as EmptyInputs",
-    ),
 
-    // 6. inputSetUniqueness (Dir A + Dir B)
+    // 6. inputSetUniqueness (Dir A; Dir B covered by dir-b-all)
     acceptedL2(
       "inputSetUniqueness",
       "duplicate-or-overlapping-inputs",
@@ -217,28 +188,8 @@ export const buildEarlyPhaseP012Scenarios = (
         };
       },
     ),
-    forcedRejection(
-      "inputSetUniqueness",
-      "distinct-spend-and-ref",
-      "inputSetUniqueness Dir B: valid forced tx with distinct spend & ref rejected as DuplicateInput",
-      (_rng, world) => ({
-        builtTx: makeValidPubkeySpendTx(world, {
-          referenceInputs: [world.pubkeyEntries[1]!.outRef],
-        }),
-        reason: {
-          DuplicateInput: {
-            first_field_index: 0n,
-            first_item_index: 0n,
-            second_field_index: 1n,
-            second_item_index: 0n,
-          },
-        },
-        mutationSummary:
-          "valid forced tx with distinct spend_inputs[0] and reference_inputs[0] rejected as DuplicateInput(0,0,1,0)",
-      }),
-    ),
 
-    // 7. nonExistentInput (Dir A + Dir B)
+    // 7. nonExistentInput (Dir A; Dir B covered by dir-b-all)
     acceptedL2(
       "nonExistentInput",
       "absent-spend-input",
@@ -253,13 +204,6 @@ export const buildEarlyPhaseP012Scenarios = (
         mutationSummary:
           "accepted L2 tx spends a random outRef absent from the predecessor ledger",
       }),
-    ),
-    forcedRejectionPubkey(
-      "nonExistentInput",
-      "present-spend-input",
-      "nonExistentInput Dir B: valid forced tx rejected as InputNotFound(spend, 0)",
-      { InputNotFound: { source_kind: 0n, input_index: 0n } },
-      "valid forced tx spending a present predecessor UTxO rejected as InputNotFound(0, 0)",
     ),
 
     // 8. nonExistentInputNoIndex (Dir A — same-block producer output index out of range)
@@ -291,7 +235,7 @@ export const buildEarlyPhaseP012Scenarios = (
       },
     ),
 
-    // 9. noReferenceInput (Dir A + Dir B)
+    // 9. noReferenceInput (Dir A; Dir B covered by dir-b-all)
     acceptedL2(
       "noReferenceInput",
       "absent-reference-input",
@@ -302,19 +246,6 @@ export const buildEarlyPhaseP012Scenarios = (
         }),
         mutationSummary:
           "accepted L2 tx has a valid spend plus a random reference input absent from the ledger",
-      }),
-    ),
-    forcedRejection(
-      "noReferenceInput",
-      "present-reference-input",
-      "noReferenceInput Dir B: valid forced tx with present ref input rejected as InputNotFound(ref, 0)",
-      (_rng, world) => ({
-        builtTx: makeValidPubkeySpendTx(world, {
-          referenceInputs: [world.pubkeyEntries[1]!.outRef],
-        }),
-        reason: { InputNotFound: { source_kind: 1n, input_index: 0n } },
-        mutationSummary:
-          "valid forced tx referencing a present predecessor UTxO rejected as InputNotFound(1, 0)",
       }),
     ),
 
@@ -352,15 +283,9 @@ export const buildEarlyPhaseP012Scenarios = (
       },
     ),
 
-    // 11. resolvedOutputNonCanonical (Dir B spend + Dir B ref with canonical inline datum;
-    //     note: LedgerStore.admit refuses non-canonical predecessor entries by invariant)
-    forcedRejectionPubkey(
-      "resolvedOutputNonCanonical",
-      "canonical-spend-input",
-      "resolvedOutputNonCanonical Dir B: valid forced tx spending canonical UTxO rejected as InputSpentOutputNonCanonical(0, 0)",
-      { InputSpentOutputNonCanonical: { source_kind: 0n, input_index: 0n } },
-      "valid forced tx spending canonical predecessor output rejected as InputSpentOutputNonCanonical(0, 0)",
-    ),
+    // 11. resolvedOutputNonCanonical (Dir B ref with canonical inline datum;
+    //     note: LedgerStore.admit refuses non-canonical predecessor entries by invariant,
+    //     and dir-b-all covers source_kind=0 spend input)
     forcedRejection(
       "resolvedOutputNonCanonical",
       "canonical-inline-datum-ref",
@@ -389,7 +314,7 @@ export const buildEarlyPhaseP012Scenarios = (
       },
     ),
 
-    // 12. invalidRange (Dir A + Dir B)
+    // 12. invalidRange (Dir A; Dir B covered by dir-b-all)
     acceptedL2(
       "invalidRange",
       "excludes-block-slot-or-malformed",
@@ -424,26 +349,6 @@ export const buildEarlyPhaseP012Scenarios = (
           startTimeOverride: startTime,
           endTimeOverride: endTime,
           mutationSummary: `accepted L2 tx has invalid validity range (${range.desc})`,
-        };
-      },
-    ),
-    forcedRejection(
-      "invalidRange",
-      "valid-forced-range",
-      "invalidRange Dir B: valid L1-admissible forced tx rejected as ValidityIntervalExcludesBlockSlot / Malformed",
-      (rng, world) => {
-        const start = rng.int(2) === 0 ? 0n : MIDGARD_POSIX_TIME_NONE;
-        const reason =
-          rng.int(2) === 0
-            ? ("ValidityIntervalMalformed" as const)
-            : ("ValidityIntervalExcludesBlockSlot" as const);
-        return {
-          builtTx: makeValidPubkeySpendTx(world, {
-            validityIntervalStart: start,
-            validityIntervalEnd: MIDGARD_POSIX_TIME_NONE,
-          }),
-          reason,
-          mutationSummary: `valid forced tx (start=${start.toString()}, end=NONE) rejected as ${reason}`,
         };
       },
     ),

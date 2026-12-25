@@ -38,6 +38,7 @@ import { buildEmulatorBlockReplayMaterial } from "./adversarial-fuzz.emulator-ho
 import {
   type PublishedEmulatorDeployment,
   requireReference,
+  signSubmitAndAwait,
 } from "./adversarial-fuzz.l1-events.js";
 import type {
   AdversarialBuiltBlocks,
@@ -374,10 +375,7 @@ export const submitDefenderDefend = async (
     funding: funding.slice(0, 2),
     pocket: await operatorLucid.wallet().address(),
   });
-  await operatorLucid.awaitTx(
-    await (await unsigned.sign.withWallet().complete()).submit(),
-    500,
-  );
+  await signSubmitAndAwait(operatorLucid, unsigned);
   return { trace, threadUnit: builtDefend.threadUnit };
 };
 
@@ -418,9 +416,6 @@ export const submitDefenderRevealIfTurn = async (
         ...validationTraceMoveWindow(operatorLucid),
       }),
   });
-  await operatorLucid.awaitTx(
-    await (await unsigned.sign.withWallet().complete()).submit(),
-    500,
-  );
+  await signSubmitAndAwait(operatorLucid, unsigned);
   return true;
 };

@@ -1,7 +1,6 @@
 import {
   compareMidgardAddressWitnessItems,
   computeMidgardNativeTxId,
-  decodeMidgardTxOutput,
   deriveMidgardNativeTxBodyCompact,
   deriveMidgardNativeTxCompact,
   EMPTY_NULL_ROOT,
@@ -11,8 +10,6 @@ import {
   encodeMidgardForcedTxCanonical,
   encodeMidgardNativeTxCanonical,
   encodeMidgardNativeTxProofFieldLengths,
-  encodeMidgardSpendInputItem,
-  encodeMidgardVersionedScript,
   materializeMidgardForcedTxFromCanonical,
   MIDGARD_NATIVE_NETWORK_ID_NONE,
   MIDGARD_NATIVE_TX_VERSION,
@@ -22,7 +19,6 @@ import {
   type MidgardNativeTxFull,
   type MidgardNativeTxWitnessSetCanonical,
   type MidgardTxValidity,
-  type MidgardValue,
 } from "@al-ft/midgard-core/codec";
 import { decodeSingleCbor } from "@al-ft/midgard-core/codec/cbor";
 import { buildCountedRoot } from "@al-ft/midgard-fault-proofs/transition-trace/phas";
@@ -32,51 +28,19 @@ import { EMPTY_CBOR_LIST } from "@al-ft/midgard-validation/tests/validation-fixt
 import { CML, Data } from "@lucid-evolution/lucid";
 
 import type { ExtendedRng } from "./adversarial-fuzz.config.js";
+import {
+  entryValue,
+  feeFor,
+  makeBalancedOutput,
+  makeSyntheticOutRef,
+  withExtraPredecessorEntries,
+} from "./adversarial-fuzz.tx-helpers.js";
 import type { CanonicalLedgerEntry } from "./adversarial-fuzz.types.js";
 import {
   type FuzzWorld,
   makeMultiAssetOutputCbor,
   makeSignedNativeTx,
 } from "./adversarial-fuzz.world-builder.js";
-
-export const entryValue = (entry: CanonicalLedgerEntry): MidgardValue =>
-  decodeMidgardTxOutput(entry.output).value;
-
-export const feeFor = (world: FuzzWorld, estimatedBytes = 2_000n): bigint =>
-  world.minFeeA * estimatedBytes + world.minFeeB + 10_000n;
-
-export const makeBalancedOutput = (
-  entry: CanonicalLedgerEntry,
-  addressBytes: Buffer,
-  fee: bigint,
-): Buffer => {
-  const value = entryValue(entry);
-  return makeMultiAssetOutputCbor({
-    addressBytes,
-    lovelace: value.lovelace - fee,
-    ...(value.assets.size === 0 ? {} : { assets: value.assets }),
-  });
-};
-
-export const withExtraPredecessorEntries = (
-  world: FuzzWorld,
-  extra: readonly CanonicalLedgerEntry[],
-): FuzzWorld => ({
-  ...world,
-  predecessorLedger: [...world.predecessorLedger, ...extra].sort((a, b) =>
-    Buffer.compare(a.outRef, b.outRef),
-  ),
-});
-
-export const makeSyntheticOutRef = (
-  rng: ExtendedRng,
-  outputIndex = 0,
-): Buffer => encodeMidgardSpendInputItem({ txId: rng.bytes(32), outputIndex });
-
-export const makeEnterpriseAddressBytes = (
-  networkTag: 0 | 1,
-  keyHash: Buffer,
-): Buffer => Buffer.concat([Buffer.from([0x60 | networkTag]), keyHash]);
 
 export const makeDistinctSortedHashes28 = (
   rng: ExtendedRng,
@@ -87,33 +51,6 @@ export const makeDistinctSortedHashes28 = (
     second = rng.bytes(28);
   }
   return Buffer.compare(first, second) < 0 ? [first, second] : [second, first];
-};
-
-export const makeValidPubkeySpendTx = (
-  world: FuzzWorld,
-  extra: Partial<Parameters<typeof makeSignedNativeTx>[0]> = {},
-) => {
-  const entry = world.pubkeyEntries[0]!;
-  const fee = extra.fee ?? feeFor(world);
-  return makeSignedNativeTx({
-    spendInputs: [entry.outRef],
-    outputs: [makeBalancedOutput(entry, world.primaryKey.addressBytes, fee)],
-    fee,
-    signers: [world.primaryKey.privateKey],
-    ...extra,
-  });
-};
-
-export const makeValidNativeSpendTx = (world: FuzzWorld) => {
-  const entry = world.nativeScriptEntry;
-  const fee = feeFor(world);
-  return makeSignedNativeTx({
-    spendInputs: [entry.outRef],
-    outputs: [makeBalancedOutput(entry, world.primaryKey.addressBytes, fee)],
-    fee,
-    signers: [world.primaryKey.privateKey],
-    scriptWitnesses: [world.nativeScriptWitness],
-  });
 };
 
 export const makeBalancedMultiAssetSpendTx = (
@@ -210,21 +147,28 @@ export const signCustomBodyNativeTx = (input: {
     transactionWitnessSetHash: Buffer.alloc(32),
     validity,
   });
-  const addrTxWitsPreimageCbor =
-    input.signers.length === 0
-      ? EMPTY_CBOR_LIST
-      : encodeMidgardFieldPreimage(
-          input.signers
-            .map((key) =>
-              Buffer.from(
-                CML.make_vkey_witness(
-                  CML.TransactionHash.from_raw_bytes(bodyHash),
-                  key,
-                ).to_cbor_bytes(),
-              ),
-            )
-            .sort(compareMidgardAddressWitnessItems),
-        );
+  let addrTxWitsPreimageCbor: Buffer;
+  if (input.signers.length === 0) {
+    addrTxWitsPreimageCbor = EMPTY_CBOR_LIST;
+  } else {
+    const txHash = CML.TransactionHash.from_raw_bytes(bodyHash);
+    try {
+      addrTxWitsPreimageCbor = encodeMidgardFieldPreimage(
+        input.signers
+          .map((key) => {
+            const witness = CML.make_vkey_witness(txHash, key);
+            try {
+              return Buffer.from(witness.to_cbor_bytes());
+            } finally {
+              witness.free();
+            }
+          })
+          .sort(compareMidgardAddressWitnessItems),
+      );
+    } finally {
+      txHash.free();
+    }
+  }
   const witnessSet: MidgardNativeTxWitnessSetCanonical = {
     addrTxWitsPreimageCbor,
     scriptTxWitsPreimageCbor: encodeMidgardFieldPreimage(
@@ -346,7 +290,7 @@ export const mutateForcedFieldPreimageLength = async (input: {
   };
 };
 
-export const buildDaalAssetMap = (
+const buildDaalAssetMap = (
   policyHexes: readonly string[],
   quantity: bigint,
 ): Map<string, Map<string, bigint>> => {
@@ -408,5 +352,3 @@ export const buildDaalInputCrossingTx = (
     }),
   };
 };
-
-export { encodeMidgardVersionedScript };

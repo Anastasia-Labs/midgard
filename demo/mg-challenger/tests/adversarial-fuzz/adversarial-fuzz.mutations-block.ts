@@ -1,10 +1,10 @@
-import { decodeMidgardTxOutput } from "@al-ft/midgard-core/codec";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import { makeOutput } from "@al-ft/midgard-validation/tests/validation-fixtures";
 import { Data } from "@lucid-evolution/lucid";
 
 import { makeExtendedRng } from "./adversarial-fuzz.config.js";
 import { buildUserEventBlockScenarios } from "./adversarial-fuzz.mutations-block.events.js";
+import { entryLovelace } from "./adversarial-fuzz.tx-helpers.js";
 import type { AdversarialScenario } from "./adversarial-fuzz.types.js";
 import {
   assembleAdversarialBlocks,
@@ -17,9 +17,6 @@ export {
   buildCompoundScenarios,
   buildHonestRandomScenario,
 } from "./adversarial-fuzz.mutations-block.compound.js";
-
-const entryLovelace = (output: Buffer): bigint =>
-  decodeMidgardTxOutput(output).value.lovelace;
 
 export const buildBlockLevelScenarios = (
   baseSeed: number,

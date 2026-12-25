@@ -1,4 +1,5 @@
 import * as CoreCodec from "@al-ft/midgard-core/codec";
+import { findLedgerSignatureVerifierUnavailable } from "@al-ft/midgard-core/ed25519-ledger-signature";
 import type { L1SlotConfig } from "@al-ft/midgard-core/l1-slot-config";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKDa from "@al-ft/midgard-sdk/da";
@@ -14,13 +15,10 @@ import {
   errorMsg,
   eventKeyPhase,
   forcedTxHasNonEmptyRedeemers,
-  isForcedPlutusExecutionFailedVerdict,
   isOracleVerdict,
   type LiveLedgerState,
-  operatorVerdictsEqual,
   oracleFail,
   PHASE_RANK,
-  rejectionExpectedPhase,
   type VerifiedDaViewMaps,
   verifyDueEventCompleteness,
   verifyHeaderStage,
@@ -31,6 +29,34 @@ import type {
   CanonicalLedgerEntry,
   OracleBlockVerdict,
 } from "./adversarial-fuzz.types.js";
+
+const rethrowIfVerifierUnavailable = (error: unknown): void => {
+  const unavailable = findLedgerSignatureVerifierUnavailable(error);
+  if (unavailable !== undefined) throw unavailable;
+};
+
+const operatorVerdictsEqual = (
+  committed: SDK.OperatorVerdict,
+  expected: SDK.OperatorVerdict,
+): boolean =>
+  Data.to(committed, SDK.OperatorVerdict) ===
+  Data.to(expected, SDK.OperatorVerdict);
+
+const isForcedPlutusExecutionFailedVerdict = (
+  verdict: SDK.OperatorVerdict,
+): boolean =>
+  verdict !== "ForcedTxValid" &&
+  typeof verdict.ForcedTxInvalid.reason === "object" &&
+  "PlutusExecutionFailed" in verdict.ForcedTxInvalid.reason;
+
+const rejectionExpectedPhase = (rejection: {
+  readonly code: string;
+  readonly phase?: string;
+  readonly subject?: { readonly arm: string };
+}): string =>
+  rejection.subject?.arm === "PlutusExecutionFailed"
+    ? "cek"
+    : (rejection.phase ?? rejection.code);
 
 type DueDepositItem = Readonly<{
   readonly depositId: SDK.OutputReference;
@@ -59,7 +85,6 @@ export type IndependentOracleInput = Readonly<{
   readonly predecessorLedger: readonly CanonicalLedgerEntry[];
   readonly candidate: BuiltHeaderBlock;
   readonly l1SlotConfig: L1SlotConfig;
-  readonly network: "Preprod" | "Mainnet" | "Preview" | "Custom";
   readonly expectedNetworkId: bigint;
   readonly minFeeA: bigint;
   readonly minFeeB: bigint;
@@ -86,6 +111,10 @@ type StepResult =
       readonly unanswered?: OracleBlockVerdict;
     }>;
 
+type ValidationReplayResult = Effect.Effect.Success<
+  ReturnType<typeof replayValidationVerdictEvent>
+>;
+
 const replayWithdrawalStep = async (
   wId: SDK.OutputReference,
   rc: StepReplayCtx,
@@ -96,6 +125,17 @@ const replayWithdrawalStep = async (
   if (committedHex === undefined || dueW === undefined) {
     return oracleFail("withdrawal_source_missing", "transitionTrace");
   }
+  let committedInfo: SDK.WithdrawalInfo;
+  try {
+    committedInfo = Data.from(committedHex, SDK.WithdrawalInfo);
+  } catch (error) {
+    return oracleFail(
+      `withdrawal_info_decode_failed:${errorMsg(error)}`,
+      "withdrawalMistag",
+    );
+  }
+  let order: ReturnType<typeof SDK.withdrawalOrderOfEventInfo>;
+  let classified: SDK.WithdrawalLedgerClassification;
   try {
     if (
       SDKFraudProof.withdrawalContentBytesCbor(committedHex) !==
@@ -103,28 +143,64 @@ const replayWithdrawalStep = async (
     ) {
       return oracleFail("withdrawal_content_mismatch", "fabricatedWithdrawal");
     }
-    const order = SDK.withdrawalOrderOfEventInfo(
+    order = SDK.withdrawalOrderOfEventInfo(
       SDKFraudProof.committedWithdrawalValueBytes(dueW.withdrawalEvent.info),
     );
     const outRefHex = order.ledgerOutRef.toString("hex");
-    const classified = await Effect.runPromise(
+    classified = await Effect.runPromise(
       SDK.classifyWithdrawalFromLedger({
         ...order,
         ledgerOutput: rc.ledger.outputs.get(outRefHex) ?? null,
       }),
     );
-    if (committedHex !== classified.settlementEventInfo.toString("hex")) {
-      return oracleFail(
-        `withdrawal_verdict_mismatch:expected=${classified.validity}`,
-        "withdrawalMistag",
-      );
-    }
-    if (classified.shouldDeleteLedgerUtxo) await rc.ledger.deleteKey(outRefHex);
-    return { ok: true, feeDelta: 0n };
   } catch (error) {
+    rethrowIfVerifierUnavailable(error);
     return oracleFail(
       `withdrawal_replay_failed:${errorMsg(error)}`,
       "withdrawalMistag",
+    );
+  }
+  if (
+    (committedInfo.validity === "WithdrawalIsValid") !==
+    (classified.validity === "WithdrawalIsValid")
+  ) {
+    return oracleFail(
+      `withdrawal_verdict_mismatch:expected=${classified.validity}`,
+      "withdrawalMistag",
+    );
+  }
+  if (classified.shouldDeleteLedgerUtxo) {
+    await rc.ledger.deleteKey(order.ledgerOutRef.toString("hex"));
+  }
+  return { ok: true, feeDelta: 0n };
+};
+
+const replayTxVerdict = async (
+  txCbor: Buffer,
+  sourceKind: "forced" | "normal",
+  rc: StepReplayCtx,
+): Promise<ValidationReplayResult | OracleBlockVerdict> => {
+  try {
+    return await Effect.runPromise(
+      replayValidationVerdictEvent({
+        canonicalTransactionCbor: txCbor,
+        ledgerWitnessEntries: [],
+        resolvedLedgerOutputs: rc.ledger.outputs,
+        blockTimeMs: Number(rc.header.endTime),
+        expectedNetworkId: rc.header.expectedNetworkId,
+        minFeeA: rc.header.minFeeA,
+        minFeeB: rc.header.minFeeB,
+        blockSlot: rc.header.blockSlot,
+        l1SlotConfig: rc.l1SlotConfig,
+        sourceKind,
+      }),
+    );
+  } catch (error) {
+    rethrowIfVerifierUnavailable(error);
+    const prefix = sourceKind === "forced" ? "forced_tx" : "l2_tx";
+    return oracleFail(
+      `${prefix}_replay_error:${errorMsg(error)}`,
+      "canonicalDecode",
     );
   }
 };
@@ -149,74 +225,55 @@ const replayForcedStep = async (
     return oracleFail("forced_tx_preimage_mismatch_l1", "l1_events");
   }
   const leaf = Data.from(committedLeafHex, SDK.ForcedInclusionTxV1);
-  try {
-    const result = await Effect.runPromise(
-      replayValidationVerdictEvent({
-        canonicalTransactionCbor: txCbor,
-        ledgerWitnessEntries: [],
-        resolvedLedgerOutputs: rc.ledger.outputs,
-        blockTimeMs: Number(rc.header.endTime),
-        expectedNetworkId: rc.header.expectedNetworkId,
-        minFeeA: rc.header.minFeeA,
-        minFeeB: rc.header.minFeeB,
-        blockSlot: rc.header.blockSlot,
-        l1SlotConfig: rc.l1SlotConfig,
-        sourceKind: "forced",
-      }),
-    );
-    let expectedVerdict: SDK.OperatorVerdict;
-    if (result.verdict === "accepted") {
-      expectedVerdict = "ForcedTxValid";
-    } else {
-      const rej = result.rejection!;
-      const resolved = resolveRejectionReason(rej, "subject");
-      if (resolved.kind !== "reason") {
-        return oracleFail(
-          `forced_tx_unresolvable_rejection:${rej.code}`,
-          rejectionExpectedPhase(rej),
-        );
-      }
-      expectedVerdict = { ForcedTxInvalid: { reason: resolved.reason } };
+  const result = await replayTxVerdict(txCbor, "forced", rc);
+  if (isOracleVerdict(result)) return result;
+  let expectedVerdict: SDK.OperatorVerdict;
+  if (result.verdict === "accepted") {
+    expectedVerdict = "ForcedTxValid";
+  } else {
+    const rej = result.rejection!;
+    const resolved = resolveRejectionReason(rej, "subject");
+    if (resolved.kind !== "reason") {
+      return oracleFail(
+        `forced_tx_unresolvable_rejection:${rej.code}`,
+        rejectionExpectedPhase(rej),
+      );
     }
-    let unanswered: OracleBlockVerdict | undefined;
-    if (!operatorVerdictsEqual(leaf.verdict, expectedVerdict)) {
-      if (
-        isForcedPlutusExecutionFailedVerdict(leaf.verdict) &&
-        forcedTxHasNonEmptyRedeemers(txCbor)
-      ) {
-        unanswered = oracleFail(
-          "forced_tx_plutus_execution_failed_unanswered",
-          "cek",
-          true,
-        );
-      } else {
-        const phase =
-          result.rejection !== undefined
-            ? rejectionExpectedPhase(result.rejection)
-            : "forced_verdict";
-        const tag =
-          expectedVerdict === "ForcedTxValid"
-            ? "expected_valid"
-            : `expected_invalid_${result.rejection?.subject?.arm ?? result.rejection?.code ?? "unknown"}`;
-        return oracleFail(`forced_tx_verdict_mismatch:${tag}`, phase);
-      }
-    }
-    if (leaf.verdict === "ForcedTxValid") {
-      await applyStatePatch(rc.ledger, result.statePatch);
-      const mat = CoreCodec.deriveMidgardForcedTxFaultEvidenceMaterial(txCbor);
-      return { ok: true, feeDelta: mat.canonical.body.fee };
-    }
-    return {
-      ok: true,
-      feeDelta: 0n,
-      ...(unanswered === undefined ? {} : { unanswered }),
-    };
-  } catch (error) {
-    return oracleFail(
-      `forced_tx_replay_error:${errorMsg(error)}`,
-      "canonicalDecode",
-    );
+    expectedVerdict = { ForcedTxInvalid: { reason: resolved.reason } };
   }
+  let unanswered: OracleBlockVerdict | undefined;
+  if (!operatorVerdictsEqual(leaf.verdict, expectedVerdict)) {
+    if (
+      isForcedPlutusExecutionFailedVerdict(leaf.verdict) &&
+      forcedTxHasNonEmptyRedeemers(txCbor)
+    ) {
+      unanswered = oracleFail(
+        "forced_tx_plutus_execution_failed_unanswered",
+        "cek",
+        true,
+      );
+    } else {
+      const phase =
+        result.rejection !== undefined
+          ? rejectionExpectedPhase(result.rejection)
+          : "forced_verdict";
+      const tag =
+        expectedVerdict === "ForcedTxValid"
+          ? "expected_valid"
+          : `expected_invalid_${result.rejection?.subject?.arm ?? result.rejection?.code ?? "unknown"}`;
+      return oracleFail(`forced_tx_verdict_mismatch:${tag}`, phase);
+    }
+  }
+  if (leaf.verdict === "ForcedTxValid") {
+    await applyStatePatch(rc.ledger, result.statePatch);
+    const mat = CoreCodec.deriveMidgardForcedTxFaultEvidenceMaterial(txCbor);
+    return { ok: true, feeDelta: mat.canonical.body.fee };
+  }
+  return {
+    ok: true,
+    feeDelta: 0n,
+    ...(unanswered === undefined ? {} : { unanswered }),
+  };
 };
 
 const replayL2Step = async (
@@ -228,39 +285,20 @@ const replayL2Step = async (
     return oracleFail("l2_tx_source_missing", "transitionTrace");
   }
   const txCbor = Buffer.from(preimageHex, "hex");
-  try {
-    const result = await Effect.runPromise(
-      replayValidationVerdictEvent({
-        canonicalTransactionCbor: txCbor,
-        ledgerWitnessEntries: [],
-        resolvedLedgerOutputs: rc.ledger.outputs,
-        blockTimeMs: Number(rc.header.endTime),
-        expectedNetworkId: rc.header.expectedNetworkId,
-        minFeeA: rc.header.minFeeA,
-        minFeeB: rc.header.minFeeB,
-        blockSlot: rc.header.blockSlot,
-        l1SlotConfig: rc.l1SlotConfig,
-        sourceKind: "normal",
-      }),
-    );
-    if (result.verdict !== "accepted") {
-      const rej = result.rejection!;
-      return oracleFail(
-        `l2_tx_rejected:${rej.subject?.arm ?? rej.code}`,
-        rejectionExpectedPhase(rej),
-      );
-    }
-    await applyStatePatch(rc.ledger, result.statePatch);
-    return {
-      ok: true,
-      feeDelta: CoreCodec.decodeMidgardNativeTxCanonical(txCbor).body.fee,
-    };
-  } catch (error) {
+  const result = await replayTxVerdict(txCbor, "normal", rc);
+  if (isOracleVerdict(result)) return result;
+  if (result.verdict !== "accepted") {
+    const rej = result.rejection!;
     return oracleFail(
-      `l2_tx_replay_error:${errorMsg(error)}`,
-      "canonicalDecode",
+      `l2_tx_rejected:${rej.subject?.arm ?? rej.code}`,
+      rejectionExpectedPhase(rej),
     );
   }
+  await applyStatePatch(rc.ledger, result.statePatch);
+  return {
+    ok: true,
+    feeDelta: CoreCodec.decodeMidgardNativeTxCanonical(txCbor).body.fee,
+  };
 };
 
 const replayDepositStep = async (
@@ -323,7 +361,6 @@ export const verifyBlockWithIndependentOracle = async (
     label: "withdrawal",
   });
   if (isOracleVerdict(dueW)) return dueW;
-
   const dueF = verifyDueEventCompleteness({
     startTime: header.startTime,
     endTime: header.endTime,
@@ -336,7 +373,6 @@ export const verifyBlockWithIndependentOracle = async (
     label: "forced_tx",
   });
   if (isOracleVerdict(dueF)) return dueF;
-
   const dueD = verifyDueEventCompleteness({
     startTime: header.startTime,
     endTime: header.endTime,
@@ -355,7 +391,6 @@ export const verifyBlockWithIndependentOracle = async (
   if (ledger.root() !== header.prevUtxosRoot.toLowerCase()) {
     return oracleFail("predecessor_ledger_root_mismatch", "ledger");
   }
-
   const rc: StepReplayCtx = {
     header,
     l1SlotConfig: input.l1SlotConfig,
@@ -374,65 +409,44 @@ export const verifyBlockWithIndependentOracle = async (
   for (let stepNum = 0; stepNum < totalSteps; stepNum += 1) {
     const stepIndex = BigInt(stepNum);
     const stepValueHex = maps.trace.get(Data.to(stepIndex).toLowerCase());
+    const traceFail = (reason: string) => oracleFail(reason, "transitionTrace");
     if (stepValueHex === undefined) {
-      return oracleFail(
-        `transition_trace_missing_step:${stepIndex.toString()}`,
-        "transitionTrace",
-      );
+      return traceFail(`transition_trace_missing_step:${stepIndex.toString()}`);
     }
     let step: SDK.TransitionStep;
     try {
       step = Data.from(stepValueHex, SDK.TransitionStep);
     } catch {
-      return oracleFail(
-        "transition_trace_step_decode_failed",
-        "transitionTrace",
-      );
+      return traceFail("transition_trace_step_decode_failed");
     }
     if (step.schema_version !== SDK.TRANSITION_STEP_SCHEMA_VERSION)
-      return oracleFail("transition_trace_schema_version", "transitionTrace");
+      return traceFail("transition_trace_schema_version");
     if (step.step_index !== stepIndex)
-      return oracleFail(
-        "transition_trace_step_index_mismatch",
-        "transitionTrace",
-      );
+      return traceFail("transition_trace_step_index_mismatch");
     const phaseRank = PHASE_RANK[step.phase];
     if (phaseRank < lastPhaseRank)
-      return oracleFail(
-        "transition_trace_phase_order_invalid",
-        "transitionTrace",
-      );
+      return traceFail("transition_trace_phase_order_invalid");
     lastPhaseRank = phaseRank;
     if (eventKeyPhase(step.event_key) !== step.phase)
-      return oracleFail(
-        "transition_trace_event_key_phase_mismatch",
-        "transitionTrace",
-      );
-
+      return traceFail("transition_trace_event_key_phase_mismatch");
     const eventKeyHex = Data.to(step.event_key, SDK.EventKey).toLowerCase();
     if (seenEventKeys.has(eventKeyHex))
-      return oracleFail(
-        "transition_trace_duplicate_event_key",
-        "transitionTrace",
-      );
+      return traceFail("transition_trace_duplicate_event_key");
     seenEventKeys.add(eventKeyHex);
     const expectedEtsHex = Data.to(
       { step_index: stepIndex, phase: step.phase },
       SDK.EventToStepValue,
     ).toLowerCase();
     if (maps.eventToStep.get(eventKeyHex) !== expectedEtsHex)
-      return oracleFail("event_to_step_mismatch", "transitionTrace");
+      return traceFail("event_to_step_mismatch");
     if (step.pre_utxos_root.toLowerCase() !== ledger.root())
-      return oracleFail(
+      return traceFail(
         `transition_trace_pre_utxos_root_mismatch:${stepIndex.toString()}`,
-        "transitionTrace",
       );
     if (step.pre_fees_collected !== runningFees)
-      return oracleFail(
+      return traceFail(
         `transition_trace_pre_fees_mismatch:${stepIndex.toString()}`,
-        "transitionTrace",
       );
-
     const res =
       "WithdrawalEventKey" in step.event_key
         ? await replayWithdrawalStep(
@@ -450,20 +464,16 @@ export const verifyBlockWithIndependentOracle = async (
                 step.event_key.DepositEventKey.deposit_id,
                 rc,
               );
-
     if (isOracleVerdict(res)) return res;
     if (res.unanswered !== undefined) deferredUnanswered ??= res.unanswered;
     runningFees += res.feeDelta;
-
     if (step.post_utxos_root.toLowerCase() !== ledger.root())
-      return oracleFail(
+      return traceFail(
         `transition_trace_post_utxos_root_mismatch:${stepIndex.toString()}`,
-        "transitionTrace",
       );
     if (step.post_fees_collected !== runningFees)
-      return oracleFail(
+      return traceFail(
         `transition_trace_post_fees_mismatch:${stepIndex.toString()}`,
-        "transitionTrace",
       );
   }
 

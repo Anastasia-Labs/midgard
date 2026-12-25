@@ -1,7 +1,6 @@
 import {
   deriveMidgardNativeTxFaultEvidenceMaterial,
   deriveMidgardNativeTxWitnessSetCompact,
-  encodeMidgardNativeTxWitnessSetCompact,
 } from "@al-ft/midgard-core";
 import {
   type L2TransactionSource,
@@ -165,7 +164,7 @@ type AdmittedCanonicalDecodabilityArtifact = Readonly<{
   artifact: CanonicalDecodabilityArtifact;
   committedPreimage: Buffer;
   witnessSet?: NativeTxWitnessSetCompact;
-  witnessSetCompactCbor?: string;
+  witnessSetCompactCbor: string;
   txInclusion: ReturnType<typeof parseSubmitStep01TxInclusion>;
 }>;
 
@@ -264,16 +263,11 @@ export const admitCanonicalDecodabilityArtifact = async (
   return Object.freeze({
     artifact,
     committedPreimage,
+    witnessSetCompactCbor:
+      selected.material.proofSource.witnessSetCompactCbor.toString("hex"),
     ...(artifact.selectedFieldIndex < MIDGARD_FIRST_WITNESS_SET_FIELD_INDEX
       ? {}
-      : {
-          witnessSet,
-          witnessSetCompactCbor: encodeMidgardNativeTxWitnessSetCompact({
-            addrTxWitsHash: witnessCompact.addrTxWitsHash,
-            scriptTxWitsHash: witnessCompact.scriptTxWitsHash,
-            redeemerTxWitsHash: witnessCompact.redeemerTxWitsHash,
-          }).toString("hex"),
-        }),
+      : { witnessSet }),
     txInclusion: parseSubmitStep01TxInclusion({
       nativeTxId: selected.transaction.nodeTxId,
       nativeTx: nativeTxFromCoreCompact(selected.material.compact),

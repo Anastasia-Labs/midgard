@@ -1,20 +1,17 @@
-import {
-  decodeMidgardSpendInputItem,
-  decodeMidgardTxOutput,
-} from "@al-ft/midgard-core/codec";
+import { decodeMidgardSpendInputItem } from "@al-ft/midgard-core/codec";
 import { makeOutput } from "@al-ft/midgard-validation/tests/validation-fixtures";
 
 import type { ExtendedRng } from "./adversarial-fuzz.config.js";
 import {
-  makeEnterpriseAddressBytes,
-  makeSyntheticOutRef,
-  withExtraPredecessorEntries,
-} from "./adversarial-fuzz.mutations-early-tx.js";
-import { distinctHash28 } from "./adversarial-fuzz.mutations-late-helpers.js";
-import {
   SCALE_MIN_FEE_B,
   scaleFeeFor,
 } from "./adversarial-fuzz.scale.helpers.js";
+import {
+  distinctHash28,
+  entryLovelace,
+  makeSyntheticOutRef,
+  withExtraPredecessorEntries,
+} from "./adversarial-fuzz.tx-helpers.js";
 import type {
   AdversarialBuildContext,
   AdversarialBuiltBlocks,
@@ -27,11 +24,9 @@ import {
   computeBlockWindow,
   createFuzzWorld,
   type FuzzWorld,
+  makeEnterpriseAddressBytes,
   makeSignedNativeTx,
 } from "./adversarial-fuzz.world-builder.js";
-
-const entryLovelace = (entry: CanonicalLedgerEntry): bigint =>
-  decodeMidgardTxOutput(entry.output).value.lovelace;
 
 export const DEEP_MPF_LATE_FAULT_FAMILIES = [
   "minFee",

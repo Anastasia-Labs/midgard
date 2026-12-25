@@ -42,7 +42,7 @@ Five steps bind the transaction and native witness, scan the bounded address-
 witness frontier, carry a resumable evaluator cursor/stack, and finalize only
 when the selected native script contradicts the authenticated verdict: false
 for accepted-invalid evidence, true for wrongful forced rejection. Tests live in
-`staged-v1.test.ak`.
+`onchain/plutarch/tests/Validators/FaultProofs/NativeScriptInvalid.hs`.
 
 ### `min-ada` (`0000001f`)
 
@@ -53,8 +53,8 @@ the same canonical minimum-Ada function and production parameter snapshot as
 the validation machine, authenticate the transaction or forced-leaf membership,
 and reject exact-floor false accusations on the accepted-invalid route. Wrongful forced `OutputBelowMinAda` rejection instead
 requires sufficiency, including the exact floor, at the authenticated output
-index. Tests live
-in `family-v1.test.ak`.
+index. Tests live in
+`onchain/plutarch/tests/Validators/FaultProofs/MinAda.hs`.
 
 ## Invariants for every standalone family
 

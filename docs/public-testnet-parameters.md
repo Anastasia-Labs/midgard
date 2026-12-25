@@ -129,7 +129,7 @@ W is `event_wait_ms`, d is `commit_event_depth` and M is `block_maturity_ms`.
   open by M / 2 = 302,400,000 ms, after the latest DA answer at 259,680,000 ms.
 - `ledger_retention_ms` (8 d 12 h): how long each L2 block's ledger root stays
   readable off-chain, in the watcher and the node. Off-chain only: it is not
-  compiled into Aiken. It must be at least M; here M plus
+  compiled into the on-chain Plutarch validators. It must be at least M; here M plus
   36 hours, 3k/f slots, the longest span of the deepest automatic L1 rollback.
 - `dispute_side_clock_ms` (24 h): each side's total time in an execution
   dispute, a chess clock. This is the real move timer.
