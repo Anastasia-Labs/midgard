@@ -5,6 +5,11 @@ import {
   encodeMidgardNativeTxCanonical,
   midgardAddressFromText,
 } from "@al-ft/midgard-core/codec";
+import {
+  MAX_ADDITIONAL_UTXOS,
+  MAX_EVALUATE_JSON_BODY_BYTES,
+  V1_SUBMISSION_MEDIA_TYPE,
+} from "@al-ft/midgard-core/tx-http";
 
 import { ProviderPayloadError } from "../core/errors.js";
 import { type Address, utxoOutputCbor, utxoOutRefCbor } from "../core/index.js";
@@ -16,10 +21,6 @@ import type {
   MidgardEvaluateTxOptions,
   MidgardRedeemerBudget,
 } from "./types.js";
-
-// Match mg-node's POST /tx/evaluate limits.
-const MAX_ADDITIONAL_UTXOS = 256;
-const MAX_EVALUATE_JSON_BODY_BYTES = 1_048_576;
 
 const DECIMAL = /^(?:0|[1-9][0-9]*)$/u;
 
@@ -104,7 +105,7 @@ export const buildEvaluateTxRequest = (
   return {
     init: {
       method: "POST",
-      headers: { "content-type": "application/vnd.midgard.v1+cbor" },
+      headers: { "content-type": V1_SUBMISSION_MEDIA_TYPE },
       body: encodeMidgardProofSubmission({
         transactionCbor: txCanonicalCbor,
       }),

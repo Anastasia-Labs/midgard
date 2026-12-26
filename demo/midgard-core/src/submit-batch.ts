@@ -25,8 +25,8 @@ export {
   SubmitBatchCodecError,
   type SubmitBatchErrorCode,
 } from "./submit-batch.compression.js";
+export { V1_SUBMISSION_MEDIA_TYPE } from "./tx-http.js";
 
-export const V1_SUBMISSION_MEDIA_TYPE = "application/vnd.midgard.v1+cbor";
 export const V1_SUBMISSION_BATCH_MEDIA_TYPE =
   "application/vnd.midgard.v1.batch+cbor";
 export const V1_PROXY_SUBMISSION_BATCH_MEDIA_TYPE =
