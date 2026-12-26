@@ -279,6 +279,7 @@ export const normalizeUtxo = (utxo: MidgardUtxo): MidgardUtxo => {
   }
 
   return {
+    derivedLocally: utxo.derivedLocally,
     txHash: normalized.txHash,
     outputIndex: normalized.outputIndex,
     output: {

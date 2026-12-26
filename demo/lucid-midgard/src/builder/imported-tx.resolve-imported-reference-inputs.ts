@@ -214,11 +214,14 @@ export const localUtxosFromTx = (
   return validatedNativeOutputs(tx, expectedNetworkId).map(
     ({ outputCbor }, index) => {
       const outRef = { txHash: txId, outputIndex: index };
-      return decodeMidgardUtxo({
-        outRef,
-        outRefCbor: utxoOutRefCbor(outRef),
-        outputCbor,
-      });
+      return {
+        ...decodeMidgardUtxo({
+          outRef,
+          outRefCbor: utxoOutRefCbor(outRef),
+          outputCbor,
+        }),
+        derivedLocally: true,
+      };
     },
   );
 };

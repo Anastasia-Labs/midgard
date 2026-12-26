@@ -359,6 +359,26 @@ describe("fromTx, compose, and local chaining", () => {
     ).toThrow(BuilderInvariantError);
   });
 
+  it("keeps a referenced wallet output for the next transaction", async () => {
+    const funding = makeUtxo(makeOutRef(0x66), address, {
+      lovelace: 10_000_000n,
+    });
+    const midgard = await LucidMidgard.new(makeProvider(), { networkId: 0 });
+    midgard.selectWallet.fromAddress(address, [funding]);
+    const [wallet, outputs] = await midgard
+      .newTx()
+      .pay.ToAddress(address, { lovelace: 6_000_000n })
+      .chain();
+
+    // The larger output is a reference, so only the change can fund this payment.
+    const [remaining] = await midgard
+      .newTx()
+      .readFrom([outputs[0]!])
+      .pay.ToAddress(otherAddress, { lovelace: 4_000_000n })
+      .chain({ presetWalletInputs: wallet });
+    expect(remaining).toEqual([outputs[0]]);
+  });
+
   it("exposes exact local outputs and chains them into dependent builders", async () => {
     const privateKey = CML.PrivateKey.generate_ed25519();
     const walletAddress = enterpriseAddressFor(privateKey);

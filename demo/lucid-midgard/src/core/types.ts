@@ -48,6 +48,8 @@ export type MidgardTxOutput = {
 };
 
 export type MidgardUtxo = MidgardOutRef & {
+  /** A local transaction produced this output. Only draft evaluation uses this hint. */
+  readonly derivedLocally?: true;
   readonly output: MidgardTxOutput;
   readonly cbor?: {
     readonly outRef?: Uint8Array;

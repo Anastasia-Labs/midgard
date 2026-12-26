@@ -221,6 +221,7 @@ export const cloneOutput = (output: AuthoredOutput): AuthoredOutput => ({
 });
 
 export const cloneUtxo = (utxo: MidgardUtxo): MidgardUtxo => ({
+  derivedLocally: utxo.derivedLocally,
   txHash: utxo.txHash,
   outputIndex: utxo.outputIndex,
   output: {

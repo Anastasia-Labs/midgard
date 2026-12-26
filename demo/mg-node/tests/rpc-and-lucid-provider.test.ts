@@ -2,16 +2,13 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import {
-  decodeMidgardUtxo,
-  encodeMidgardTxOutput,
-  LucidMidgard,
-  MidgardNodeProvider,
-  outRefToCbor,
-} from "@al-ft/lucid-midgard";
+import { LucidMidgard, MidgardNodeProvider } from "@al-ft/lucid-midgard";
 import { deriveBridgedL1PolicyId } from "@al-ft/midgard-core/bridged-assets";
 import { encodeMidgardProofSubmission } from "@al-ft/midgard-core/cek-proof";
-import { hashMidgardVersionedScript } from "@al-ft/midgard-core/codec";
+import {
+  decodeMidgardRedeemerWitnessFieldPreimage,
+  hashMidgardVersionedScript,
+} from "@al-ft/midgard-core/codec";
 import { MIDGARD_CONSENSUS_LIMITS } from "@al-ft/midgard-core/consensus-profile";
 import { NAMED_NETWORK_L1_SLOT_CONFIGS } from "@al-ft/midgard-core/l1-slot-config";
 import { EMPTY_LEDGER_ROOT } from "@al-ft/midgard-fault-proofs/ledger-store";
@@ -351,50 +348,53 @@ describe("mg-node public HTTP RPC, local /tx/evaluate (+additionalUtxos), and /s
         501,
       );
 
-      // 2. Chained PlutusV3 local evaluation via `additionalUtxos` on real Rust UPLC pool!
-      // Suppose unconfirmed Tx A produced a PlutusV3 script UTxO `chainedScriptUtxo`.
-      // Without additionalUtxos, mg-node doesn't have it yet; with additionalUtxos,
-      // mg-node evaluates Tx B locally and returns real non-zero Rust CEK ex-units!
-      const chainedOutRef = { txHash: "77".repeat(32), outputIndex: 0 };
-      const chainedScriptUtxo = decodeMidgardUtxo({
-        outRef: chainedOutRef,
-        outRefCbor: outRefToCbor(chainedOutRef),
-        outputCbor: encodeMidgardTxOutput(PLUTUS_V3_SCRIPT_ADDR, {
-          lovelace: 2_000_000n,
-        }),
-      });
+      // Neither output of the local parent is visible to the read node yet.
       const lucid = await LucidMidgard.new(provider, {
         network: "Preprod",
         networkId: 0,
       });
-      const draftTxB = await lucid
+      const [, outputs] = await lucid
+        .newTx()
+        .collectFrom(aliceUtxos)
+        .pay.ToAddress(PLUTUS_V3_SCRIPT_ADDR, { lovelace: 2_000_000n })
+        .pay.ToAddress(ALICE_ADDR, { lovelace: 8_000_000n })
+        .chain({ fee: 0n });
+      const child = await lucid
         .newTx()
         .attach.Script({
           kind: "plutus-v3",
           language: "PlutusV3",
           script: PLUTUS_V3_ALWAYS_SUCCEEDS,
         })
-        .collectFrom([chainedScriptUtxo], {
-          data: Buffer.from([0x80]),
-          exUnits: { mem: 1n, steps: 1n },
-        })
+        .collectFrom([outputs[0]!], { data: Buffer.from([0x80]) })
+        .readFrom([outputs[1]!])
         .pay.ToAddress(ALICE_ADDR, { lovelace: 2_000_000n })
-        .complete({ fee: 0n, localValidation: "none" });
-      const draftTxBHex = draftTxB.toCBOR();
+        .complete({ fee: 0n });
 
-      // Without additionalUtxos -> 422 missing input
-      await expect(provider.evaluateTx(draftTxBHex)).rejects.toMatchObject({
+      await expect(provider.evaluateTx(child.txHex)).rejects.toMatchObject({
         statusCode: 422,
+        message: expect.stringContaining("E_INPUT_NOT_FOUND"),
       });
-      // With additionalUtxos -> 200 real Rust CEK ex-units!
-      const budgets = await provider.evaluateTx(draftTxBHex, {
-        additionalUtxos: [chainedScriptUtxo],
+      const budgets = await provider.evaluateTx(child.txHex, {
+        additionalUtxos: outputs,
       });
       expect(budgets).toHaveLength(1);
       expect(budgets[0]!.tag).toBe(0);
       expect(budgets[0]!.index).toBe(0n);
       expect(budgets[0]!.memory).toBeGreaterThan(0n);
       expect(budgets[0]!.steps).toBeGreaterThan(0n);
+      expect(
+        decodeMidgardRedeemerWitnessFieldPreimage(
+          child.tx.witnessSet.redeemerTxWitsPreimageCbor,
+        ),
+      ).toMatchObject([
+        {
+          executionUnits: {
+            memory: budgets[0]!.memory,
+            steps: budgets[0]!.steps,
+          },
+        },
+      ]);
 
       // 3. Multi-operator POST /submit routing + failover
       const submitSample = makeNativeTx({
