@@ -221,6 +221,82 @@ describe("mg-node submit coalescer & unbatched router hardening", () => {
   });
 
   it.each([
+    {
+      scenario: "the pending batch would exceed its transaction count",
+      maxBatchTxs: 2,
+      maxBatchBytes: 2048,
+      expected: [[1], [2, 3]],
+    },
+    {
+      scenario: "the pending batch would exceed its byte budget",
+      maxBatchTxs: 3,
+      maxBatchBytes: 1024,
+      expected: [[1], [2, 3]],
+    },
+    {
+      scenario: "the pending batch has room",
+      maxBatchTxs: 3,
+      maxBatchBytes: 2048,
+      expected: [[1, 2, 3]],
+    },
+  ])(
+    "keeps a client's parent and child together when $scenario",
+    async ({ maxBatchTxs, maxBatchBytes, expected }) => {
+      const frames: number[][] = [];
+      const coalescer = createSubmitBatchCoalescer({
+        forwardClientIp: true,
+        batching: { maxBatchTxs, maxBatchBytes, compressZstd: false },
+        retryAfterSeconds: 5,
+        sendUpstreamBatch: async (_, body) => {
+          const { entries } = decodeProxySubmitBatch(body);
+          frames.push(entries.map(({ txCbor }) => txCbor[0]!));
+          return {
+            status: 200,
+            contentType: "application/json",
+            bodyText: JSON.stringify({
+              results: entries.map((_, index) => ({ ...accepted, index })),
+              acceptedCount: entries.length,
+              rejectedCount: 0,
+            }),
+          };
+        },
+      });
+      cleanups.push(() => coalescer.close());
+      const other = coalescer.enqueue(Buffer.alloc(400, 1), "198.51.100.1");
+      const chain = coalescer.enqueueMany(
+        [Buffer.alloc(400, 2), Buffer.alloc(400, 3)],
+        "203.0.113.2",
+      );
+      coalescer.flush();
+      await Promise.all([other, chain]);
+      expect(frames).toEqual(expected);
+    },
+  );
+
+  it("does not flush pending transactions for a batch without a client IP", async () => {
+    const coalescer = createSubmitBatchCoalescer({
+      forwardClientIp: true,
+      batching: { maxBatchTxs: 2 },
+      retryAfterSeconds: 5,
+      sendUpstreamBatch: async () => ({
+        status: 503,
+        bodyText: "{}",
+        contentType: "application/json",
+      }),
+    });
+    cleanups.push(() => coalescer.close());
+    const other = coalescer.enqueue(Buffer.from([1]), "198.51.100.1");
+    const refused = await coalescer.enqueueMany(
+      [Buffer.from([2]), Buffer.from([3])],
+      undefined,
+    );
+    expect(refused.map(({ status }) => status)).toEqual([503, 503]);
+    expect(coalescer.stats().batchesDispatched).toBe(0);
+    coalescer.flush();
+    await other;
+  });
+
+  it.each([
     ["missing results", 200, {}],
     [
       "duplicate index",
