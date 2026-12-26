@@ -104,8 +104,9 @@ export const blockCommitmentAction: Effect.Effect<
   yield* Ref.set(globals.HEARTBEAT_BLOCK_COMMITMENT, Date.now());
   yield* publishCommitAnchorReadiness;
   const eventOrphaned = yield* refuseCommitForOrphanedOwnBlockEvent;
-  if (eventOrphaned) return;
+  // Pacing runs even while commits are refused: it times how long work waits.
   if (yield* shouldSkipIdleCommitPipelineBeforeSchedulerAlignment) return;
+  if (eventOrphaned) return;
   if (yield* shouldSkipForActivePendingFinalization) {
     return;
   }

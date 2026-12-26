@@ -260,9 +260,6 @@ describe("the unresolved submission of an own block that lands while its tick ru
           output,
           hold,
           after: yield* shown,
-          blockEndTimeMs: yield* Ref.get(
-            globals.LATEST_LOCAL_BLOCK_END_TIME_MS,
-          ),
         };
       }),
     );
@@ -276,7 +273,6 @@ describe("the unresolved submission of an own block that lands while its tick ru
     });
     // The tick took the worker's output: the branch that sets the hash ran.
     expect(outcome.output.type).toBe("SubmittedAwaitingConfirmationOutput");
-    expect(outcome.blockEndTimeMs).toBe(journal.blockEndTime.getTime());
     // The rebase applied it after the tick set the hash, and cleared it.
     expect(outcome.hold).toBeUndefined();
     expect(outcome.after).toEqual({

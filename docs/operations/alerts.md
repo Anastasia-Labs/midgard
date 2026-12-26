@@ -76,11 +76,11 @@ After a change to either file, rerun the stack: it recreates Alertmanager. Then
 
 ### MidgardCommitLag
 
-**Meaning.** Work is waiting to be committed (`midgard_commit_pipeline_idle`
-is 0), but the end time of the node's latest local block
-(`midgard_local_block_end_time_ms`) is more than twenty minutes old (beyond the
-15-minute production commit cadence). Users' transactions are not reaching
-blocks.
+**Meaning.** The node has had work to commit for more than twenty minutes, and
+no operator's block has landed in that time
+(`midgard_commit_waiting_since_ms`; beyond the 15-minute production commit
+cadence). Users' transactions are not reaching blocks. The wait is counted from
+the node's start after a restart, and a node that is off shift reports it too.
 
 **First checks.**
 

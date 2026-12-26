@@ -51,7 +51,6 @@ import {
   type NodeUtxo,
 } from "../src/commands/command-utils.js";
 import { resolveEventSettlementProofProgram } from "../src/commands/event-settlement-proof.js";
-import { seedLatestLocalBlockBoundaryOnStartup } from "../src/commands/listen-startup.seed-latest-local-block-boundary-on-startup.js";
 import { reserveUtxosProgram } from "../src/commands/reserve-inspection.js";
 import {
   absorbConfirmedDepositToReserveProgram,
@@ -1382,7 +1381,6 @@ export {
   runPhaseAValidation,
   runPhaseBValidationWithPatch,
   SDK,
-  seedLatestLocalBlockBoundaryOnStartup,
   serializeStateQueueUTxO,
   settleWithdrawalProgram,
   SqlClient,

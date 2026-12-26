@@ -100,24 +100,19 @@ const run = <A>(
   );
 
 describe("alert signal metrics", () => {
-  it("exports the local block frontier, the commit pipeline's idleness and the planning mode", async () => {
+  it("exports since when work has waited, and the planning mode", async () => {
     await run((sampleAndScrape) =>
       Effect.gen(function* () {
         const globals = yield* Globals;
-        yield* Ref.set(
-          globals.LATEST_LOCAL_BLOCK_END_TIME_MS,
-          1_700_000_000_000,
-        );
-        yield* Ref.set(globals.COMMIT_PIPELINE_IDLE, false);
+        yield* Ref.set(globals.COMMIT_WAITING_SINCE_MS, 1_700_000_000_000);
         yield* applyCommitPlanningNotice(
           globals,
           makeCommitPlanningNotice(freshSelection("catch_up")),
         );
         const catchingUp = yield* sampleAndScrape;
-        expect(sampleValue(catchingUp, "midgard_local_block_end_time_ms")).toBe(
+        expect(sampleValue(catchingUp, "midgard_commit_waiting_since_ms")).toBe(
           1_700_000_000_000,
         );
-        expect(sampleValue(catchingUp, "midgard_commit_pipeline_idle")).toBe(0);
         expect(
           sampleValue(catchingUp, "midgard_commit_planning_catch_up"),
         ).toBe(1);
@@ -127,17 +122,10 @@ describe("alert signal metrics", () => {
           globals,
           makeCommitPlanningNotice(freshSelection("normal")),
         );
-        yield* Ref.set(
-          globals.LATEST_LOCAL_BLOCK_END_TIME_MS,
-          1_700_000_060_000,
-        );
-        yield* Ref.set(globals.COMMIT_PIPELINE_IDLE, true);
+        yield* Ref.set(globals.COMMIT_WAITING_SINCE_MS, 0);
         const normal = yield* sampleAndScrape;
         expect(sampleValue(normal, "midgard_commit_planning_catch_up")).toBe(0);
-        expect(sampleValue(normal, "midgard_local_block_end_time_ms")).toBe(
-          1_700_000_060_000,
-        );
-        expect(sampleValue(normal, "midgard_commit_pipeline_idle")).toBe(1);
+        expect(sampleValue(normal, "midgard_commit_waiting_since_ms")).toBe(0);
 
         // A new planning attempt clears the plan; the gauge keeps the mode
         // of the last plan selected rather than guessing.
@@ -164,7 +152,7 @@ describe("alert signal metrics", () => {
           Effect.map(sampleAndScrape, (scrape) =>
             sampleValue(scrape, "midgard_commit_planning_catch_up"),
           );
-        yield* Ref.set(globals.COMMIT_PIPELINE_IDLE, false);
+        yield* Ref.set(globals.COMMIT_WAITING_SINCE_MS, Date.now());
         yield* applyCommitPlanningNotice(
           globals,
           makeCommitPlanningNotice(freshSelection("catch_up")),
@@ -173,11 +161,11 @@ describe("alert signal metrics", () => {
 
         // The backlog is committed and the pipeline goes idle: no plan runs,
         // so the last catch-up plan no longer describes the node.
-        yield* Ref.set(globals.COMMIT_PIPELINE_IDLE, true);
+        yield* Ref.set(globals.COMMIT_WAITING_SINCE_MS, 0);
         expect(yield* catchUp()).toBe(0);
 
         // Work returns while the catch-up plan is still current.
-        yield* Ref.set(globals.COMMIT_PIPELINE_IDLE, false);
+        yield* Ref.set(globals.COMMIT_WAITING_SINCE_MS, Date.now());
         expect(yield* catchUp()).toBe(1);
 
         // A catch-up plan older than readiness's age limit asserts nothing.

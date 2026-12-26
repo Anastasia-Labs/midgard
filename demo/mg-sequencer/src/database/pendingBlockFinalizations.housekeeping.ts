@@ -202,7 +202,7 @@ export const withdrawalMemberToAssignment = (
  * journal not folded (an unlanded one that is not dead may still land, a
  * dead one whose intent row or an effect is left is kept until neither is,
  * and an unsigned one is the commit tick's to discard),
- * the newest applied or folded journal (the local block boundary), any journal
+ * the newest applied or folded journal (this node's latest block), any journal
  * whose header is still challenge-relevant (`challengeRelevantHeader`: the
  * confirmed head, a live queue header, or a header DA retention holds for
  * finality: live in the follower's facts, or merged or removed by a landed
