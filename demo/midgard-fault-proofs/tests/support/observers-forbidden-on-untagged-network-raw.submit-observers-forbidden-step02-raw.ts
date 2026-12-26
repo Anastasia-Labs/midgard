@@ -147,10 +147,12 @@ export const submitObserversForbiddenStep02Raw = async ({
       outputIndex,
       fraudProofMintRedeemerIndex,
     }) => ({
-      input_index: inputIndex,
-      output_index: outputIndex,
-      fraud_proof_mint_redeemer_index: fraudProofMintRedeemerIndex,
-      observer_opening: opening,
+      Full: {
+        input_index: inputIndex,
+        output_index: outputIndex,
+        fraud_proof_mint_redeemer_index: fraudProofMintRedeemerIndex,
+        observer_opening: opening,
+      },
     }),
     referenceScriptUtxo,
     carriageUtxos,

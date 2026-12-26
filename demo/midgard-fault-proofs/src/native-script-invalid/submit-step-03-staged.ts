@@ -1,4 +1,3 @@
-import { decodeMidgardVersionedScript } from "@al-ft/midgard-core";
 import { asDataType } from "@al-ft/midgard-core/lucid-data";
 import {
   type NativeTxWitnessSetCompact,
@@ -43,7 +42,6 @@ import {
 import {
   NATIVE_SCRIPT_INVALID_SIGNER_START_BATCH,
   nativeScriptInvalidSignerScanState,
-  nativeScriptInvalidUsesDirectRoute,
 } from "./evidence-machine.native-script-invalid-signer-set.js";
 
 type State = NonNullable<
@@ -72,7 +70,6 @@ export const buildNativeScriptInvalidStep03StartSignerScan = async ({
   threadOutRef,
   nativeTxCompactCbor,
   witnessSet,
-  scriptItemCbor,
   addressWitnessItems,
   publishCarriage = false,
   publishedCarriageUtxos,
@@ -87,7 +84,6 @@ export const buildNativeScriptInvalidStep03StartSignerScan = async ({
   readonly threadOutRef: string;
   readonly nativeTxCompactCbor: string;
   readonly witnessSet: NativeTxWitnessSetCompact;
-  readonly scriptItemCbor: Uint8Array;
   readonly addressWitnessItems: readonly Uint8Array[];
   readonly publishCarriage?: boolean;
   readonly publishedCarriageUtxos?: readonly UTxO[];
@@ -113,19 +109,8 @@ export const buildNativeScriptInvalidStep03StartSignerScan = async ({
     family: FAMILY,
     stepIndex,
   });
-  const script = decodeMidgardVersionedScript(scriptItemCbor);
-  if (script.language !== "NativeCardano") {
-    throw new Error(`${label}: selected witness is not a native script`);
-  }
-  if (
-    nativeScriptInvalidUsesDirectRoute({
-      signerCount: addressWitnessItems.length,
-      scriptBytes: script.scriptBytes.length,
-    })
-  ) {
-    throw new Error(
-      `${label}: direct path fits; staged scan is not admissible`,
-    );
+  if (state.item_commitment === "") {
+    throw new Error(`${label}: absent-script thread must finalize directly`);
   }
   const planned = planFaultProofFieldOpening({
     anchorSourceKind: state.subject.source_kind === 1n ? 1n : 0n,
@@ -171,7 +156,7 @@ export const buildNativeScriptInvalidStep03StartSignerScan = async ({
         subject: state.subject,
         bad_tx_id: state.bad_tx_id,
         bad_tx_witness_set_hash: state.bad_tx_witness_set_hash,
-        script_item_hash: state.script_item_hash,
+        item_commitment: state.item_commitment,
         validity_interval_start: state.validity_interval_start,
         validity_interval_end: state.validity_interval_end,
         signer_checkpoint_hash: next.checkpointHash,
@@ -205,7 +190,6 @@ export const buildNativeScriptInvalidStep03StartSignerScan = async ({
             StartSignerScan: {
               input_index: inputIndex,
               output_index: outputIndex,
-              script_item_cbor: Buffer.from(scriptItemCbor).toString("hex"),
               addr_tx_wits_opening: opening,
               item_budget: BigInt(NATIVE_SCRIPT_INVALID_SIGNER_START_BATCH),
             },

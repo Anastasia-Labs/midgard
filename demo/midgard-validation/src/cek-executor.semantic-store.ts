@@ -320,7 +320,13 @@ export class MidgardCekSemanticStore {
     value: Extract<MidgardCekConstantValueWitness, { kind: "constant" }>,
   ): MidgardCekConstantValueWitness | null {
     const type = this.typeOf(value.witness.typeCbor);
-    if (type.kind !== "data" && type.kind !== "list" && type.kind !== "pair") {
+    if (
+      type.kind !== "data" &&
+      type.kind !== "list" &&
+      type.kind !== "pair" &&
+      type.kind !== "array" &&
+      type.kind !== "value"
+    ) {
       return null;
     }
     const { dataRoot } = this.constant(root, value);

@@ -1,10 +1,10 @@
-/** The CEK core chain's stages, applied over a blueprint from the chain's
- * table (cek-core-chain.ts). */
+/** The 51-role CEK core chain's stages, applied over a blueprint from the
+ * chain's table (cek-core-chain.ts). */
 import { type Data, type Network } from "@lucid-evolution/lucid";
 
 import { type SpendingValidator } from "../../common.js";
 import {
-  applyThreadHolderParams,
+  applyBlueprintParams,
   type FaultProofBlueprint,
   makeSpendingValidator,
 } from "./blueprint.js";
@@ -22,15 +22,15 @@ export { CEK_CORE_ARM_HOP_COUNTS, CEK_CORE_STAGE_TITLES };
 
 export type CekCoreStages = Record<CekCoreRole, SpendingValidator>;
 
-/** Each stage of the chain, applied to the hashes of the stages its row
- * names, then the computation-thread policy `ctPolicy` and the thread
- * expiry; the settle to `awardHash` and the hop counts. */
+/** Each stage of the 51-role chain, applied to the hashes of the stages its
+ * row names and the computation-thread policy `ctPolicy`; the settle to
+ * `awardHash` and the 17 hop counts. Expiry is carried in the 3-field
+ * `StepDatum`'s `ThreadExpiryHeaderV1`. */
 export const buildCekCoreStages = (
   blueprint: FaultProofBlueprint,
   network: Network,
   awardHash: string,
   ctPolicy: string,
-  threadExpiryHash: string,
 ): CekCoreStages => {
   const stages = new Map<CekCoreRole, SpendingValidator>();
   const hash = (role: CekCoreRole): string =>
@@ -42,19 +42,15 @@ export const buildCekCoreStages = (
         ? [awardHash, [...CEK_CORE_ARM_HOP_COUNTS]]
         : row.kind === "next"
           ? [hash(row.to)]
-          : row.kind === "semantics"
-            ? [row.to.map(hash)]
-            : [hash(row.material), hash(row.staged), hash(row.loop)];
+          : [row.to.map(hash)];
     stages.set(
       role,
       makeSpendingValidator(
         network,
-        applyThreadHolderParams(
-          blueprint,
-          CEK_CORE_STAGE_TITLES[role],
-          [...successors, ctPolicy],
-          threadExpiryHash,
-        ),
+        applyBlueprintParams(blueprint, CEK_CORE_STAGE_TITLES[role], [
+          ...successors,
+          ctPolicy,
+        ]),
       ),
     );
   }
@@ -63,6 +59,6 @@ export const buildCekCoreStages = (
   ) as CekCoreStages;
 };
 
-/** The entry stage's hash of each core group, by group. */
+/** The entry stage's hash of each core group (groups 0..16). */
 export const cekCoreEntryHashes = (stages: CekCoreStages) =>
   CEK_CORE_GROUP_ENTRIES.map((role) => stages[role].spendingScriptHash);

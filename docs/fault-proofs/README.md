@@ -8,7 +8,7 @@ Last reviewed: 2026-11-23 (document map, readiness boundary and maintenance rule
 
 The SDK catalogue and watcher application cover the same source category set.
 The [catalogue status](catalogue-status.md) owns the checked inventory and points
-to the exact category-ID and installation authorities. Aiken validators, SDK
+to the exact category-ID and installation authorities. Plutarch validators, SDK
 parameter application, manifest-bound workflows, and emulator scenarios exist
 across that set; their presence is not a deployment or release acceptance claim.
 
@@ -34,7 +34,7 @@ acceptance of the [availability challenge](availability-challenge-operations.md)
 | [`remaining-gaps.md`](remaining-gaps.md)                   | Open non-interactive protocol/category gaps and required fixes              |
 | [`coverage-matrix.md`](coverage-matrix.md)                 | Ledger-rule coverage and remaining proof/release gaps                       |
 | [`architecture.md`](architecture.md)                       | Catalogue, computation-thread, token, removal, DA, and watcher architecture |
-| [`onchain-reference.md`](onchain-reference.md)             | Aiken module map and compiled identity                                      |
+| [`onchain-reference.md`](onchain-reference.md)             | Plutarch module map and compiled identity                                   |
 | [`offchain-reference.md`](offchain-reference.md)           | SDK, fault-proof package, workflow runtime, watcher, and node map           |
 | [`testing-status.md`](testing-status.md)                   | Test fidelity, current gaps, and exact commands                             |
 | [`execution-plan.md`](execution-plan.md)                   | Remaining work only                                                         |

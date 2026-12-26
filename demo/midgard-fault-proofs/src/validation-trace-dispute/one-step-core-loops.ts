@@ -22,6 +22,7 @@ import {
   type MidgardCekStagedOutRef,
   parseMidgardCekCanonicalIntegerCbor,
 } from "@al-ft/midgard-core";
+import { lucidDataFromCborIterative } from "@al-ft/midgard-core/plutus-data-lucid-iterative";
 import type { MidgardCekCoreStepWitness } from "@al-ft/midgard-validation/cek-machine";
 import {
   midgardCekSerialiseHopData,
@@ -50,6 +51,12 @@ export const CEK_CORE_LOOP_STAGES = Object.freeze([
   "stagedProduct",
   "semanticSerialiseLoop",
   "stagedWriteBitsLoop",
+  "stagedMsmLoop",
+  "stagedPv11SeqLoop",
+  "stagedPv11ValueCoinLoop",
+  "stagedPv11ValueMapLoop",
+  "semanticMemoryLoop",
+  "stagedBlsFinalLoop",
 ] as const);
 
 export type CekCoreLoopStage = (typeof CEK_CORE_LOOP_STAGES)[number];
@@ -182,6 +189,42 @@ const hopsKey = (
     ),
   ].join(" ");
 
+const decodePlannedHops = (
+  hops: readonly {
+    readonly end: number;
+    readonly stateCbor: string | null;
+    readonly hopCbor: string;
+  }[],
+): CekCoreLoopHop[] =>
+  hops.map(({ end, stateCbor, hopCbor }) => ({
+    end,
+    state: stateCbor === null ? null : lucidDataFromCborIterative(stateCbor),
+    hop: lucidDataFromCborIterative(hopCbor),
+  }));
+
+/** Pre-planned hops carried directly by Wave-5 / Group-16 loop witnesses. */
+const preplannedHops = (
+  stage: CekCoreLoopStage,
+  witness: MidgardCekCoreStepWitness,
+): readonly CekCoreLoopHop[] => {
+  if (
+    witness.kind === "executeBuiltinPv11Loop" ||
+    witness.kind === "executeBuiltinPv11LoopFailure" ||
+    witness.kind === "executeBuiltinSemanticMemory" ||
+    witness.kind === "executeBuiltinBlsFinalStaged"
+  ) {
+    return decodePlannedHops(witness.hops);
+  }
+  if (
+    stage === "semanticMemoryLoop" &&
+    witness.kind === "returnCaseConstant" &&
+    witness.loopHops !== undefined
+  ) {
+    return decodePlannedHops(witness.loopHops);
+  }
+  throw new Error(`loop stage ${stage} has another witness (${witness.kind})`);
+};
+
 /**
  * The hops of the loop arm `stage` over the step with witness `witness`; the
  * serialise loop reads R from the staging outputs `runs` when given. Throws
@@ -201,7 +244,9 @@ export const cekCoreLoopHops = (
       ? productHops(witness)
       : stage === "semanticSerialiseLoop"
         ? serialiseHops(witness, runs)
-        : writeBitsHops(witness),
+        : stage === "stagedWriteBitsLoop"
+          ? writeBitsHops(witness)
+          : preplannedHops(stage, witness),
   );
   const byKey = plannedHops.get(witness) ?? new Map();
   plannedHops.set(witness, byKey.set(key, hops));

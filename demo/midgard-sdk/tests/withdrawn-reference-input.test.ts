@@ -1,11 +1,15 @@
-import { Data } from "@lucid-evolution/lucid";
+import { Constr, Data } from "@lucid-evolution/lucid";
 import { describe, expect, it } from "vitest";
 
 import {
+  WithdrawnReferenceInputStep01CarriedSpendRedeemer as Step01CarriedSpendRedeemerSchema,
+  type WithdrawnReferenceInputStep01CarriedSpendRedeemer,
   WithdrawnReferenceInputStep02State as Step02StateSchema,
   type WithdrawnReferenceInputStep02State,
   WithdrawnReferenceInputStep03Args as Step03ArgsSchema,
   type WithdrawnReferenceInputStep03Args,
+  WithdrawnReferenceInputStep03CarriedSpendRedeemer as Step03CarriedSpendRedeemerSchema,
+  type WithdrawnReferenceInputStep03CarriedSpendRedeemer,
   WithdrawnReferenceInputStep03State as Step03StateSchema,
   type WithdrawnReferenceInputStep03State,
 } from "../src/index.js";
@@ -19,6 +23,45 @@ const signatureKey = "11".repeat(32);
 const signatureBytes = "22".repeat(64);
 
 describe("withdrawn-reference-input v1 codecs", () => {
+  it("round-trips both NativeTxInclusionCarriage routes in step 01", () => {
+    const common = {
+      input_index: 0n,
+      output_index: 1n,
+      hub_ref_input_index: 2n,
+      state_queue_node_ref_input_index: 3n,
+      native_tx_id: txId,
+      l2_transaction_source_cbor: "d87980",
+      transactions_phas_root: phasRoot,
+    };
+    const direct: WithdrawnReferenceInputStep01CarriedSpendRedeemer = {
+      Continue: [
+        {
+          RedeemerCarriedInclusion: [{ ...common, tx_membership_proof: [] }],
+        },
+      ],
+    };
+    const directCbor = Data.to(direct, Step01CarriedSpendRedeemerSchema);
+    expect(directCbor).toMatch(/^d87a9fd8799fd8799f00010203/u);
+    expect(Data.from(directCbor, Step01CarriedSpendRedeemerSchema)).toEqual(
+      direct,
+    );
+
+    const chunked: WithdrawnReferenceInputStep01CarriedSpendRedeemer = {
+      Continue: [
+        {
+          PublishedChunkInclusion: [
+            { ...common, ordered_chunk_reference_input_indices: [4n, 5n] },
+          ],
+        },
+      ],
+    };
+    const chunkedCbor = Data.to(chunked, Step01CarriedSpendRedeemerSchema);
+    expect(chunkedCbor).toMatch(/^d87a9fd87a9fd8799f00010203/u);
+    expect(Data.from(chunkedCbor, Step01CarriedSpendRedeemerSchema)).toEqual(
+      chunked,
+    );
+  });
+
   it("pins the step-02 state field order", () => {
     const state: WithdrawnReferenceInputStep02State = {
       bad_tx_id: txId,
@@ -114,5 +157,50 @@ describe("withdrawn-reference-input v1 codecs", () => {
     const cbor = Data.to(args, Step03ArgsSchema);
     expect(cbor).toBe(expected);
     expect(Data.from(cbor, Step03ArgsSchema)).toEqual(args);
+
+    const inlineCarried: WithdrawnReferenceInputStep03CarriedSpendRedeemer = {
+      Continue: [
+        {
+          input_index: 0n,
+          output_index: 1n,
+          fraud_proof_mint_redeemer_index: 2n,
+          withdrawal_membership: {
+            InlineEvidence: { value: args.withdrawal_membership },
+          },
+        },
+      ],
+    };
+    const inlineCarriedCbor = Data.to(
+      inlineCarried,
+      Step03CarriedSpendRedeemerSchema,
+    );
+    expect(inlineCarriedCbor).toMatch(/^d87a9fd8799f000102d8799fd8799f/u);
+    expect(
+      Data.from(inlineCarriedCbor, Step03CarriedSpendRedeemerSchema),
+    ).toEqual(inlineCarried);
+
+    const structuredCarried: WithdrawnReferenceInputStep03CarriedSpendRedeemer =
+      {
+        Continue: [
+          {
+            input_index: 0n,
+            output_index: 1n,
+            fraud_proof_mint_redeemer_index: 2n,
+            withdrawal_membership: {
+              StructuredEvidence: { tree: new Constr(0, [6n]) },
+            },
+          },
+        ],
+      };
+    const structuredCarriedCbor = Data.to(
+      structuredCarried,
+      Step03CarriedSpendRedeemerSchema,
+    );
+    expect(structuredCarriedCbor).toBe(
+      "d87a9fd8799f000102d87a9fd8799f06ffffffff",
+    );
+    expect(
+      Data.from(structuredCarriedCbor, Step03CarriedSpendRedeemerSchema),
+    ).toEqual(structuredCarried);
   });
 });

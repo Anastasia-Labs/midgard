@@ -18,10 +18,10 @@
  * output the predecessor ledger holds.
  *
  * A forced transaction the operator rejected for its value is declined the
- * same way, and no family yet convicts what it would mean: an admitted order
- * carries no output reference script, and no forced arm convicts a rejection
- * whose reason ranks after the spent output's fault. The decline stays
- * undischarged, so the union fails closed on it.
+ * same way: an admitted order carries no output reference script (so an
+ * undecodable output of its own stays undischarged), whereas a predecessor
+ * output whose native reference script does not decode is discharged by the
+ * Phase-7 compound arm of `native-script-decoding`.
  */
 import * as SDK from "@al-ft/midgard-sdk/core";
 import { makeOutput } from "@al-ft/midgard-validation/tests/validation-fixtures";
@@ -351,7 +351,7 @@ describe("value-not-preserved declines a forced rejection whose output does not 
     ]);
   });
 
-  it("spent from the predecessor ledger", async () => {
+  it("spent from the predecessor ledger, which native-script-decoding compound arm discharges", async () => {
     const fixture = await forcedRejection({
       input: {
         spendInputs: [NATIVE.outRef],
@@ -361,9 +361,17 @@ describe("value-not-preserved declines a forced rejection whose output does not 
     });
     await declined(fixture, [VNP]);
     await declined(fixture, [
-      NATIVE_SCRIPT_DECODING_COMPLETE_CANONICAL_REPLAY,
       VNP,
       RESOLVED_OUTPUT_NON_CANONICAL_COMPLETE_CANONICAL_REPLAY,
     ]);
+    expect(
+      (
+        await fixture.replay([
+          NATIVE_SCRIPT_DECODING_COMPLETE_CANONICAL_REPLAY,
+          VNP,
+          RESOLVED_OUTPUT_NON_CANONICAL_COMPLETE_CANONICAL_REPLAY,
+        ])
+      ).detections.map(({ violationId }) => violationId),
+    ).toEqual(["native-script-decoding"]);
   });
 });

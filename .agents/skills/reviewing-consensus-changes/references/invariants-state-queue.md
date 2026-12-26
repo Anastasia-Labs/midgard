@@ -1,8 +1,9 @@
 # State queue invariants
 
-Scope: `onchain/aiken/validators/state-queue.ak`,
-`onchain/aiken/lib/midgard/state-queue.ak`, the removal and merge tests next
-to them, and the operator-directory arms the removal path calls into.
+Scope: `onchain/plutarch/src/Midgard/Validators/StateQueue.hs`,
+`onchain/plutarch/src/Midgard/Validators/StateQueueYields/`,
+the removal and merge tests in `onchain/plutarch/tests/Validators/StateQueueYields/`,
+and the operator-directory arms the removal path calls into.
 
 Each entry gives the rule, where it is enforced, and a status:
 
@@ -33,17 +34,12 @@ commit transaction's validity range, and the header's interval ends no later:
 Maturity, the attestation timeout and the fraud-record window run from
 `block_time`, not `end_time`.
 
-Enforced: `commit_bound_header_time_is_valid`
-(`lib/midgard/state-queue.ak`), called from the commit arm
-(`validators/state-queue.ak`)
-`[aiken-test: midgard/state-queue.test/]`. The boundary tests in
-`lib/midgard/state-queue.test.ak` accept a normal block and an
-event-only catch-up block, and refuse a backdated or future `block_time`, an
-end after `block_time`, a non-advancing interval, an L2 block ending before
-`block_time`, a `block_slot` that disagrees and a `block_time` inside a slot.
-The commit arm refuses a backdated `block_time`, an L2 block ending
-before it, a disagreeing `block_slot` and a re-commit of a
-header at a later time `[aiken-test: state-queue-commit.test/]`.
+Enforced: `onchain/plutarch/src/Midgard/Validators/StateQueueYields/Commit.hs`
+`[plutarch-test: Validators/StateQueueYields/Commit]`. The boundary tests accept
+a normal block and an event-only catch-up block, and refuse a backdated or
+future `block_time`, an end after `block_time`, a non-advancing interval, an L2
+block ending before `block_time`, a `block_slot` that disagrees and a
+`block_time` inside a slot.
 
 Easy to miss when an off-chain change edits the commit arm: deleting the
 equality leaves every off-chain test green.
@@ -55,15 +51,13 @@ Status: VERIFIED.
 Rule: a state-queue node's key is `blake2b_224` of the serialised header, and
 the header is a valid V1 header.
 
-Enforced: once, at commit (`validate_commit_block_header_v1` in
-`validators/state-queue.ak`), the only arm that mints a block NFT. Every other
+Enforced: once, at commit (`onchain/plutarch/src/Midgard/Validators/StateQueueYields/Commit.hs`),
+the only arm that mints a block NFT. Every other
 arm that outputs a node keeps its NFT and header (append and remove anchors,
 DA Open/Close, the completed-fraud record), so readers take the authenticated
 header as it is and do not re-hash it
-`[aiken-test: state-queue-commit.test/]` (`state_queue_commit_rejects_node_key_not_header_hash_*`,
-`state_queue_commit_rejects_non_v1_header_*`,
-`state_queue_commit_rejects_invalid_header_*`) and
-`[aiken-test: midgard/state-queue.test/]` (`da_core_*_rejects_a_rewritten_header`).
+`[plutarch-test: Validators/StateQueueYields/Commit]` and
+`[plutarch-test: Validators/StateQueue]`.
 A header that arrives in a redeemer is not authenticated by this, and its
 re-hash stays.
 
@@ -80,9 +74,8 @@ Rule: an appended header carries the previous head's hash, its UTxO root and a
 by SQ2, so the genesis protocol sentinel is never copied into an ordinary
 header.
 
-Enforced: `validators/state-queue.ak`
-`[aiken-test: state-queue/]` (`previous_header_control_and_independent_mutations`, `confirmed_genesis_control_and_independent_mutations`, `confirmed_ordinary_control_and_independent_mutations`); the V1 refusal is
-`header_shape_control_and_protocol_mutations`.
+Enforced: `onchain/plutarch/src/Midgard/Validators/StateQueueYields/Commit.hs`
+`[plutarch-test: Validators/StateQueueYields/Commit]`.
 
 ## SQ4. Merge takes only a matured, available, unproven head
 
@@ -109,9 +102,11 @@ via `CreditFees` (`CreditExistingFeeAccount`) or `CreateAndCredit`
 (`CreateAndCreditFeeAccount`); when `header.total_fees == 0`, `fee_credit`
 must be `None`. The correction lock must be Idle.
 
-Enforced: the merge arm of `validators/state-queue.ak` (unproven and matured,
-producer-priority window, DA status, bagged MMR append/preservation, Idle lock)
-`[aiken-test: state-queue-merge.test/]`. Off-chain readiness refusals:
+Enforced: the merge yield in
+`onchain/plutarch/src/Midgard/Validators/StateQueueYields/Merge.hs` (unproven
+and matured, producer-priority window, DA status, bagged MMR
+append/preservation, Idle lock)
+`[plutarch-test: Validators/StateQueueYields/Merge]`. Off-chain readiness refusals:
 `demo/mg-sequencer/tests/merge-readiness.test.ts`.
 
 Easy to miss: a merge that skips `mmr_append` on a withdrawal/forced-tx block,
@@ -128,21 +123,16 @@ the block that transaction removes. When the removed node is a descendant,
 that is the descendant's own operator, which may differ from the fraud-proved
 block's after scheduler rotation; the fraud proof stays bound to the anchor.
 
-Enforced: both removal arms in `validators/state-queue.ak` decode the removed
-node's header and require
-`removed_header_view.operator_vkey == fraudulent_operator`:
-`remove_fraudulent_blocks_link_v1` for a descendant and
-`remove_last_fraudulent_block_v1` for the fraud-proved block itself.
-`fraudulent_operator` is a redeemer field (`validate_remove_fraudulent_v1`),
-and the slashing arms require the operator-directory redeemer's
-`slashed_operator` to equal it (`cross_validate_slashing_reason`,
-`lib/midgard/operator-directory.ak`).
+Enforced: both removal arms in
+`onchain/plutarch/src/Midgard/Validators/StateQueueYields/Remove.hs` decode the
+removed node's header and require `removed_header_view.operator_vkey == fraudulent_operator`:
+descendant removal and last fraudulent block removal.
+`fraudulent_operator` is a redeemer field, and the slashing arms require the
+operator-directory redeemer's `slashed_operator` to equal it
+(`onchain/plutarch/src/Midgard/Lib/OperatorDirectory.hs`).
 
-Pinned by `state_queue_removal_rejects_wrong_descendant_operator`,
-`state_queue_removal_rejects_wrong_target_operator` and
-`state_queue_removal_prunes_transitive_descendant_from_rotated_operator`
-(`validators/state-queue-removal.test.ak`)
-`[aiken-test: state-queue-removal.test/]`.
+Pinned in `onchain/plutarch/tests/Validators/StateQueueYields/RemoveFraudulent.hs`
+`[plutarch-test: Validators/StateQueueYields/RemoveFraudulent]`.
 
 Review action: a change to either removal arm or to the slashing path keeps the
 operator taken from the removed node's own header.
@@ -155,18 +145,12 @@ Rule: the arm that consumes an operator bond pays exactly
 `env.fraud_prover_reward` to the prover named in the fraud-proof datum. The
 already-slashed arm and the validation-trace descendant exemption pay nothing.
 
-Enforced: the shared `operator_directory.bounty_routing_is_exact_v1`
-(`lib/midgard/operator-directory.ak`, also used by the
-duplicate-registration slash) on the bond-consuming arms
-of `validators/state-queue.ak`, and
-`no_output_pays_fraud_prover_reward_v1` on the already-slashed arm
-and the exemption arm `[aiken-test: state-queue/]`
-(`d3_reward_output_exactness_control_and_mutations`,
-`d3_reward_routing_control_and_mutations`,
-`d4_reward_exclusivity_control_and_double_claim`; through the whole
-handler in `validators/state-queue-removal.test.ak`,
-`bad_state_reward_routing_does_not_require_the_prover_signature` and the
-`bad_state_{active,retired}_slash_rejects_*` refusals).
+Enforced: the shared `pbountyRoutingIsExactV1`
+(`onchain/plutarch/src/Midgard/Lib/OperatorDirectory.hs`, also used by the
+duplicate-registration slash) on the bond-consuming arms of
+`onchain/plutarch/src/Midgard/Validators/StateQueueYields/Remove.hs`, and
+no-reward checks on the already-slashed and exemption arms
+`[plutarch-test: Validators/StateQueueYields/RemoveFraudulent]`.
 
 The reward does not require the prover's signature (#643 item 1, open);
 `bad_state_reward_routing_does_not_require_the_prover_signature` pins that.
@@ -179,7 +163,7 @@ rationale).
 Rule: a fraud-proof token can never be spent. Proving fraud mints exactly one
 proof token and burns exactly one computation-thread token.
 
-Enforced: `validators/fraud-proof.ak` (spend always fails; mint shape) `[aiken-test: fraud-proof/]`.
+Enforced: `onchain/plutarch/src/Midgard/Validators/FraudProof.hs` (spend always fails; mint shape) `[plutarch-test: Validators/FraudProof]`.
 
 ## SQ8. The completed-fraud marker is written once and blocks progress
 
@@ -188,16 +172,16 @@ Status: VERIFIED.
 Rule: `proven_fraud` is set once, from `None`, in a transaction that either
 mints the proof or cites an authenticated proof token for the same header by
 reference (`m_fraud_proof_ref_input_index`), and a head carrying it can
-neither be appended to nor merged. The by-reference record is pinned by
-`completed_fraud_by_reference_*` `[aiken-test: state-queue-removal.test/]` and
+neither be appended to nor merged. The by-reference record is pinned in
+`[plutarch-test: Validators/StateQueueYields/RemoveFraudulent]` and
 by the emulator suite
 `demo/midgard-fault-proofs/tests/submit-init-emulator-record-completed-fraud-by-reference.test.ts`.
 
-Enforced: `validate_completed_fraud_record`
-(`lib/midgard/state-queue.ak`, which requires `None` before and
-`Some(proof_asset)` after) and its reader; the append guard
-`head.proven_fraud == None` in `validators/state-queue.ak`, the merge guard,
-and the commit output `[aiken-test: state-queue-removal.test/]`.
+Enforced: `onchain/plutarch/src/Midgard/Validators/StateQueue.hs` (which
+requires `None` before and `Some(proof_asset)` after), the append guard in
+`onchain/plutarch/src/Midgard/Validators/StateQueueYields/Commit.hs`, and the
+merge guard in `onchain/plutarch/src/Midgard/Validators/StateQueueYields/Merge.hs`
+`[plutarch-test: Validators/StateQueueYields/RemoveFraudulent]`.
 
 ## SQ9. Cross-validator redeemer lookups use the right purpose
 
@@ -220,33 +204,17 @@ again, so by induction no element ever carries a script. It matters because
 and after: a node carrying a script made fraud unprovable, and the fraudulent
 block would merge.
 
-Enforced: one predicate, `element_output_has_no_reference_script`
-(`lib/midgard/state-queue.ak`). Creation: the `InitV1` genesis root
-(`validators/state-queue.ak`) and the commit arm's new node.
-Continuation: the commit arm's anchor, the merge root,
-the fraud link and last removals, the unattested prune and
-last removals, the unavailable prune and head removals, and the DA core used by Apply, Open and Close
-(`da_availability_status_transition`, `lib/midgard/state-queue.ak`).
-`validate_completed_fraud_record` pins `None` itself. Refused,
-each beside its honest control, all fail:
-
-- commit `[aiken-test: state-queue-commit.test/]`:
-  `state_queue_commit_rejects_new_node_reference_script_on_root_anchor`,
-  `..._on_node_anchor`,
-  `state_queue_commit_rejects_continued_root_anchor_reference_script`,
-  `..._continued_tail_anchor_reference_script`,
-  `state_queue_init_rejects_root_reference_script`;
-- merge `[aiken-test: state-queue-merge.test/]`:
-  `merge_rejects_continued_root_reference_script`;
-- removals `[aiken-test: state-queue-removal.test/]`: the six
-  `*_rejects_continued_anchor_reference_script` tests (fraud link, fraud
-  last, unattested prune, unattested last, unavailable prune, unavailable
-  head);
-- the DA core `[aiken-test: midgard/state-queue.test/]`:
-  `da_core_apply_rejects_node_output_reference_script`,
-  `da_core_open_...`, `da_core_close_...`, and through each
-  user (Apply, Open, Close) as listed under DA6 in
-  [invariants-da.md](invariants-da.md).
+Enforced: the no-reference-script check on element outputs in
+`onchain/plutarch/src/Midgard/Validators/StateQueue.hs` and
+`onchain/plutarch/src/Midgard/Validators/StateQueueYields/{Commit,Merge,Remove}.hs`:
+creation (`InitV1` genesis root and the commit arm's new node), continuation
+(commit anchor, merge root, fraud/unattested/unavailable removals, and DA
+Open/Close), and the completed-fraud record all pin `reference_script == None`.
+Refused in `[plutarch-test: Validators/StateQueueYields/Commit]`,
+`[plutarch-test: Validators/StateQueueYields/Merge]`,
+`[plutarch-test: Validators/StateQueueYields/RemoveFraudulent]`,
+`[plutarch-test: Validators/StateQueueYields/RemoveUnavailable]`, and
+`[plutarch-test: Validators/StateQueue]`.
 
 Review action: a new arm that creates or continues an element must call the
 predicate `[review]`.
@@ -258,21 +226,21 @@ Status: VERIFIED.
 Rule: state-queue elements (root and block nodes) carry no script-enforced
 lovelace floor or anchor-lovelace retention check. Operators commit block nodes
 at Cardano's natural ledger min-UTxO, and any later commit link, DA
-availability challenge open (`da_availability_status_transition` in
-`lib/midgard/state-queue.ak` and `validate_open_challenge` in
-`lib/midgard/availability-challenge-validation.ak`), or completed-fraud record
-(`validate_completed_fraud_record` in `lib/midgard/state-queue.ak`) may top up
+availability challenge open (`onchain/plutarch/src/Midgard/Validators/StateQueue.hs`
+and `onchain/plutarch/src/Midgard/Validators/AvailabilityChallengeYields/Open.hs`),
+or completed-fraud record may top up
 whatever min-UTxO delta the larger datum requires while preserving the element's
 single authenticated NFT and zero foreign native tokens (`linked_list` element
 authentication).
 
-Width: `commit_block_header_width_is_bounded_v1` (`validators/state-queue.ak`)
-requires a 32-byte `utxos_root` and `min_fee_a`, `min_fee_b`, and `total_fees`
-below `commit_header_int_exclusive_bound_v1` (2^64), so an operator cannot bloat
+Width: header width bounds in
+`onchain/plutarch/src/Midgard/Validators/StateQueueYields/Commit.hs`
+require a 32-byte `utxos_root` and `min_fee_a`, `min_fee_b`, and `total_fees`
+below `2^64`, so an operator cannot bloat
 a committed header datum with oversized integers or roots. `block_slot` is bounded
 by R3 instead (SQ1): it must name the commit's slot. Tests
-`[aiken-test: state-queue-commit.test/]`,
-`[aiken-test: availability-challenge.test/]`, and
+`[plutarch-test: Validators/StateQueueYields/Commit]`,
+`[plutarch-test: Validators/AvailabilityChallengeYields]`, and
 `demo/mg-sequencer/tests/state-queue-node-floor-challenge-emulator.test.ts`:
 free node/anchor lovelace on commit, challenger node top-up on Open, and header
 width bounds.
@@ -302,11 +270,10 @@ whenever any live queue node carries `proven_fraud != None` (`hasProvenFraud`) t
 avoid appending slashable `SQ5` descendants before removal acquires
 `correction_lock`.
 
-Enforced: `validate_commit_block_header_v1` (`validators/state-queue.ak`) checks
-`correction_lock == Idle` without taking root or head reference inputs. Pinned:
-`state_queue_commit_accepts_node_anchor_behind_challenged_head` and
-`state_queue_commit_rejects_locked_correction_lock`
-(`validators/state-queue-commit.test.ak`) `[aiken-test: state-queue-commit.test/]`.
+Enforced: `onchain/plutarch/src/Midgard/Validators/StateQueueYields/Commit.hs` checks
+`correction_lock == Idle` without taking root or head reference inputs. Pinned in
+`onchain/plutarch/tests/Validators/StateQueueYields/Commit.hs`
+`[plutarch-test: Validators/StateQueueYields/Commit]`.
 
 ## SQ13. A validation-trace conviction prunes its descendants without slashing them
 
@@ -326,37 +293,28 @@ block's own operator is always slashed.
 
 Enforced:
 
-- `slashing_approach_admits_removal_v1` (`lib/midgard/state-queue.ak`),
-  called from `validate_remove_fraudulent_v1`
-  (`validators/state-queue.ak`) after the header equality. The prefix is
-  read only from the asset name of the token under the fraud-proof policy
-  parameter (`get_proven_fraud_record_with_identity`), by
-  `is_validation_trace_dispute` (`lib/midgard/fraud-proof-catalogue.ak`).
-  The arm itself checks `no_output_pays_fraud_prover_reward_v1`
-  (`validators/state-queue.ak`), as `OperatorAlreadySlashed` does. The check stays although neither arm consumes a bond: a
-  directory spend in the same transaction that releases a bond
-  (`SlashDuplicateOperator`, which pays
-  its own claimant, or `RecoverOperatorBond`) could otherwise fund an
-  output of the reward's exact shape to the prover. The guard refuses only
-  that exact shape: such a spend can still move lovelace to the prover in any
-  other shape (one lovelace more than the reward, or change), so the guard
-  states D4 and protects no bond. Because those slashes pay their claimant an
-  exact reward-shaped bounty, one whose claimant is the fraud prover cannot
-  share a transaction with a 2c or 2d removal; the two go through as separate
-  transactions `[aiken-test: state-queue/]`
-  (`d4_refuses_a_bundled_slash_bounty_to_the_fraud_prover`,
-  `validators/state-queue.ak`).
+- `onchain/plutarch/src/Midgard/Validators/StateQueueYields/Remove.hs` checks
+  slashing approach admission after the header equality. The prefix is read
+  only from the asset name of the token under the fraud-proof policy parameter
+  (`onchain/plutarch/src/Midgard/Validators/FraudProofCatalogue.hs`).
+  The arm itself enforces no fraud-prover reward output, as
+  `OperatorAlreadySlashed` does. The check stays although neither arm consumes
+  a bond: a directory spend in the same transaction that releases a bond
+  (`SlashDuplicateOperator`, which pays its own claimant, or
+  `RecoverOperatorBond`) could otherwise fund an output of the reward's exact
+  shape to the prover. Because those slashes pay their claimant an exact
+  reward-shaped bounty, one whose claimant is the fraud prover cannot share a
+  transaction with an exempt or already-slashed removal; the two go through as
+  separate transactions
+  `[plutarch-test: Validators/StateQueueYields/RemoveFraudulent]`.
 - The operator directory's `SlashOperatorForBadState` reads the state-queue
   redeemer's `slashing_approach` and requires its own slash arm
-  (`bad_state_slashing_approach_matches_directory`,
-  `lib/midgard/operator-directory.ak`), so a directory
+  (`onchain/plutarch/src/Midgard/Lib/OperatorDirectory.hs`), so a directory
   slash is never paired with a removal whose arm slashes nothing.
-- Refused `[aiken-test: state-queue-removal.test/]`:
-  `descendant_of_validation_trace_conviction_must_use_the_exemption`,
-  `descendant_of_other_conviction_refuses_the_exemption`,
-  `convicted_block_refuses_the_exemption_under_every_category`,
-  `bad_state_directory_slash_requires_its_own_slash_arm`, and the
-  prefix read `validation_trace_prefix_is_read_from_the_first_four_bytes`.
+- Refused `[plutarch-test: Validators/StateQueueYields/RemoveFraudulent]`:
+  exemption required for validation-trace descendants, refused for other
+  categories and for the convicted block itself, directory slash arm matching,
+  and 4-byte prefix extraction.
 - Refused in built transactions `[runtime: expectOnchainRefusal]`:
   `demo/midgard-fault-proofs/tests/submit-init-emulator-validation-trace-descendant-exemption.test.ts`,
   each refusal paired with the transaction that verifies from the same

@@ -32,6 +32,7 @@
     "start": "env MALLOC_MMAP_THRESHOLD_=131072 node dist/cli.js start",
     "test": "node ../scripts/package-test.mjs",
     "test:fast": "MIDGARD_TEST_TIER=fast node ../scripts/package-test.mjs",
+    "test:fuzz": "node ../../scripts/contrib.mjs test --package mg-challenger --file tests/adversarial-fuzz/adversarial-fuzz.test.ts --file tests/adversarial-fuzz/adversarial-fuzz-validation-trace.test.ts",
     "test:slow": "MIDGARD_TEST_TIER=slow node ../scripts/package-test.mjs",
     "typecheck": "tsc --noEmit",
     "build:contrib-raw": "node ../scripts/package-tasks.mjs build"

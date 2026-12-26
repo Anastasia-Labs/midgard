@@ -50,7 +50,7 @@ const workspaceExports = () => ({
 const cleanManifest = () => ({
   name: "@al-ft/a",
   version: "0.1.0",
-  license: "Apache-2.0",
+  license: "BUSL-1.1",
   repository: { type: "git", url: "git+https://example.invalid/repo.git" },
   main: "./dist/index.js",
   types: "./dist/index.d.ts",

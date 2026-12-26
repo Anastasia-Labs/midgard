@@ -24,8 +24,9 @@ const stampPath = resolve(
   "blueprint-stamp.mjs",
 );
 
-// A minimal tree with everything the stamp reads: the Aiken project inputs, a blueprint, and a build record written the way
-// `deployment-profiles.mjs build` writes it.
+// A minimal tree with everything the stamp reads: the Plutarch project inputs,
+// a blueprint, and a build record written the way `deployment-profiles.mjs
+// build` writes it.
 const withTree = (run) => {
   const root = mkdtempSync(join(tmpdir(), "midgard-blueprint-stamp-"));
   try {
@@ -33,14 +34,20 @@ const withTree = (run) => {
       mkdirSync(dirname(join(root, path)), { recursive: true });
       writeFileSync(join(root, path), contents);
     };
-    write("onchain/aiken/aiken.toml", 'name = "midgard/selftest"\n');
-    write("onchain/aiken/aiken.lock", "# lock\n");
-    write("onchain/aiken/lib/midgard/probe.ak", "pub const x = 1\n");
-    write("onchain/aiken/validators/probe.ak", "validator probe { }\n");
-    write("onchain/aiken/env/default.ak", "pub const network = 0\n");
-    write("demo/flake.lock", '{"nodes":{}}\n');
-    write("onchain/aiken/plutus.json", '{"validators":[]}\n');
-    const blueprintPath = join(root, "onchain/aiken/plutus.json");
+    write(
+      "onchain/plutarch/midgard-plutarch.cabal",
+      "name: midgard-plutarch\n",
+    );
+    write("onchain/plutarch/cabal.project", "packages: .\n");
+    write("onchain/plutarch/blueprint-schema.json", '{"validators":[]}\n');
+    write("onchain/plutarch/flake.lock", '{"nodes":{}}\n');
+    write(
+      "onchain/plutarch/src/Midgard/Probe.hs",
+      "module Midgard.Probe where\n",
+    );
+    write("onchain/plutarch/app/Main.hs", "module Main where\n");
+    write("onchain/plutarch/plutus.json", '{"validators":[]}\n');
+    const blueprintPath = join(root, "onchain/plutarch/plutus.json");
     const writeRecord = (overrides = {}) =>
       writeFileSync(
         buildRecordPath(blueprintPath),
@@ -66,13 +73,13 @@ test("a blueprint built from the current sources is fresh", () => {
 
 test("any change to a compiler input makes the blueprint stale", () => {
   for (const path of [
-    "onchain/aiken/lib/midgard/probe.ak",
-    "onchain/aiken/validators/probe.ak",
-    "onchain/aiken/env/default.ak",
-    "onchain/aiken/aiken.toml",
-    "onchain/aiken/aiken.lock",
-    "onchain/aiken/validators/added.ak",
-    "demo/flake.lock",
+    "onchain/plutarch/src/Midgard/Probe.hs",
+    "onchain/plutarch/app/Main.hs",
+    "onchain/plutarch/midgard-plutarch.cabal",
+    "onchain/plutarch/cabal.project",
+    "onchain/plutarch/blueprint-schema.json",
+    "onchain/plutarch/src/Midgard/Added.hs",
+    "onchain/plutarch/flake.lock",
   ]) {
     withTree(({ root, write }) => {
       write(path, "changed\n");
@@ -89,15 +96,16 @@ test("any change to a compiler input makes the blueprint stale", () => {
 
 test("a change outside the compiler inputs leaves it fresh", () => {
   withTree(({ root, write }) => {
-    write("onchain/aiken/scripts/helper.mjs", "export {};\n");
-    write("onchain/aiken/build/packages/x", "cache\n");
+    write("onchain/plutarch/tests/Test.hs", "module Main where\n");
+    write("onchain/plutarch/dist-newstyle/cache", "cache\n");
+    write("onchain/plutarch/build/interactive/plutus.json", "{}\n");
     assert.equal(checkBlueprintStamp({ root }).status, "fresh");
   });
 });
 
 test("a blueprint edited after its record, or an unstamped record, is stale", () => {
   withTree(({ root, write }) => {
-    write("onchain/aiken/plutus.json", '{"validators":[{}]}\n');
+    write("onchain/plutarch/plutus.json", '{"validators":[{}]}\n');
     assert.match(checkBlueprintStamp({ root }).detail, /modified after/u);
   });
   withTree(({ root, writeRecord }) => {
@@ -128,7 +136,7 @@ test("an unreadable record cannot be judged rather than passing", () => {
 
 test("the CLI exits 1 on a stale blueprint and names the rebuild command", () => {
   withTree(({ blueprintPath, write }) => {
-    write("onchain/aiken/validators/probe.ak", "changed\n");
+    write("onchain/plutarch/src/Midgard/Probe.hs", "changed\n");
     // The CLI judges against its own repository's sources, so point it
     // at a blueprint whose record cannot match them.
     const result = spawnSync(process.execPath, [stampPath, blueprintPath], {

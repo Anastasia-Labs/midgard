@@ -207,8 +207,12 @@ export const midgardExpectedChunkCount = (totalLength: number): number => {
  */
 export const splitMidgardFieldPreimageIntoChunks = (
   preimage: Uint8Array,
+  options?: { readonly allowOversized?: boolean },
 ): readonly Buffer[] => {
-  if (preimage.length > MIDGARD_MAX_TRANSACTION_AGGREGATE_FIELD_BYTES) {
+  if (
+    options?.allowOversized !== true &&
+    preimage.length > MIDGARD_MAX_TRANSACTION_AGGREGATE_FIELD_BYTES
+  ) {
     return failField(
       "field preimage exceeds the §5.4 aggregate bound",
       `length=${preimage.length}`,

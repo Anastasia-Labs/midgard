@@ -8,12 +8,13 @@ import {
   type Proof,
 } from "@al-ft/midgard-sdk/core";
 import {
+  NATIVE_SCRIPT_DECODING_CLASS_PENDING,
   NATIVE_SCRIPT_DECODING_DIRECTION_WRONGFUL_ACCEPTANCE,
   NATIVE_SCRIPT_DECODING_DIRECTION_WRONGFUL_REJECTION,
   NATIVE_SCRIPT_DECODING_REFUSAL_CLASS_MALFORMED,
+  type NativeScriptDecodingAnyScanThreadState,
   nativeScriptDecodingBoundDescriptorState,
   nativeScriptDecodingOpenedSubjectState,
-  type NativeScriptDecodingScanThreadState,
   NativeScriptDecodingStep03BindDescriptorSpendRedeemer,
 } from "@al-ft/midgard-sdk/fraud-proof";
 import { Data, type LucidEvolution, type UTxO } from "@lucid-evolution/lucid";
@@ -127,7 +128,7 @@ export const buildNativeScriptDecodingStep03BindDescriptor = async ({
       descriptor.referenceScriptItemCommitment.toString("hex"),
   });
 
-  let nextState: NativeScriptDecodingScanThreadState;
+  let nextState: NativeScriptDecodingAnyScanThreadState;
   let destinationAddress: string;
   let firstChunkProof: BoundedItemChunkProof | null;
   if (descriptor.referenceScriptLanguage === 0) {
@@ -161,11 +162,14 @@ export const buildNativeScriptDecodingStep03BindDescriptor = async ({
       destinationAddress =
         contracts.steps[ADVANCE_OR_CLOSE_INDEX].spendingScriptAddress;
     } else if (plan.route === NativeScriptDecodingPlanRoutes.BindMalformed) {
-      if (
-        state.direction !== NATIVE_SCRIPT_DECODING_DIRECTION_WRONGFUL_ACCEPTANCE
-      ) {
+      const bindMalformedAllowed =
+        state.direction ===
+          NATIVE_SCRIPT_DECODING_DIRECTION_WRONGFUL_ACCEPTANCE ||
+        state.scan_reason_class !==
+          NATIVE_SCRIPT_DECODING_REFUSAL_CLASS_MALFORMED;
+      if (!bindMalformedAllowed) {
         throw nativeScriptDecodingSubmitError(
-          "a malformed wrapper closes only a wrongful-acceptance claim.",
+          "a malformed wrapper closes only wrongful acceptance, a non-malformed direction-B refusal class, or a Phase-7 compound fault.",
         );
       }
       nextState = {
@@ -180,10 +184,11 @@ export const buildNativeScriptDecodingStep03BindDescriptor = async ({
     }
   } else {
     if (
-      state.direction !== NATIVE_SCRIPT_DECODING_DIRECTION_WRONGFUL_REJECTION
+      state.direction !== NATIVE_SCRIPT_DECODING_DIRECTION_WRONGFUL_REJECTION ||
+      state.scan_reason_class === NATIVE_SCRIPT_DECODING_CLASS_PENDING
     ) {
       throw nativeScriptDecodingSubmitError(
-        "a non-tag-0 descriptor closes only a wrongful-rejection contradiction.",
+        "a non-tag-0 descriptor closes only a direct wrongful-rejection contradiction.",
       );
     }
     firstChunkProof = null;

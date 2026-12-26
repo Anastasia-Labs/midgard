@@ -67,7 +67,6 @@ export type MissingSignatureProverEvent = {
     | "init"
     | "step01"
     | "step02"
-    | "step03"
     | "step04"
     | "outcome";
   readonly message: string;
@@ -79,7 +78,6 @@ export type MissingSignatureProverEvent = {
 export type MissingSignatureReferenceScripts = {
   readonly step01: UTxO;
   readonly step02: UTxO;
-  readonly step03: UTxO;
   readonly step04: UTxO;
 };
 
@@ -144,7 +142,7 @@ export type MissingSignatureProofOutcome =
 export type MissingSignatureThreadPosition =
   | { readonly step: "none" }
   | {
-      readonly step: "step01" | "step02" | "step03" | "step04";
+      readonly step: "step01" | "step02" | "step04";
       readonly threadUtxo: UTxO;
     };
 
@@ -160,16 +158,15 @@ export const locateMissingSignatureThread = async ({
 }): Promise<MissingSignatureThreadPosition> => {
   let found: Exclude<MissingSignatureThreadPosition, { step: "none" }> | null =
     null;
-  for (const stepIndex of [0, 1, 2, 3] as const) {
+  const stepNames = ["step01", "step02", "step04"] as const;
+  for (const stepIndex of [0, 1, 2] as const) {
     const utxos = await lucid.utxosAtWithUnit(
       contracts.steps[stepIndex].spendingScriptAddress,
       threadUnit,
     );
     if (utxos.length > 1) {
       throw missingSignatureSubmitError(
-        `found ${utxos.length.toString()} UTxOs carrying thread ${threadUnit} at step 0${(
-          stepIndex + 1
-        ).toString()} — expected exactly one.`,
+        `found ${utxos.length.toString()} UTxOs carrying thread ${threadUnit} at ${stepNames[stepIndex]} — expected exactly one.`,
       );
     }
     const threadUtxo = utxos[0];
@@ -179,8 +176,7 @@ export const locateMissingSignatureThread = async ({
         `thread ${threadUnit} appears at both ${outRefLabel(found.threadUtxo)} and ${outRefLabel(threadUtxo)}.`,
       );
     }
-    const step = (["step01", "step02", "step03", "step04"] as const)[stepIndex];
-    found = { step, threadUtxo };
+    found = { step: stepNames[stepIndex], threadUtxo };
   }
   return found ?? { step: "none" };
 };

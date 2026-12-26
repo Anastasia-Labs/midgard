@@ -81,6 +81,7 @@ export const inside = (root, path) => {
 const managed = new Set(["node_modules", ".git", ".claude"]);
 const sourceDirectories = new Set([
   "src",
+  "app",
   "lib",
   "validators",
   "env",
@@ -121,7 +122,8 @@ const excludedInput = (directory, name, source) => {
     return true;
   return (
     (name === "target" && existsSync(resolve(directory, "Cargo.toml"))) ||
-    (name === "build" && existsSync(resolve(directory, "aiken.toml")))
+    ((name === "build" || name === "dist-newstyle") &&
+      existsSync(resolve(directory, "cabal.project")))
   );
 };
 const sourceAncestor = (path) => {
@@ -129,7 +131,7 @@ const sourceAncestor = (path) => {
   while (directory !== dirname(directory)) {
     if (sourceDirectories.has(directory.split(sep).at(-1))) return true;
     if (
-      ["package.json", "Cargo.toml", "aiken.toml"].some((file) =>
+      ["package.json", "Cargo.toml", "cabal.project"].some((file) =>
         existsSync(resolve(directory, file)),
       )
     )
@@ -446,10 +448,8 @@ export const SHARED_INPUT_DIRECTORIES = [
   "demo/vendor",
   "demo/scripts",
   "config/deployments",
-  "onchain/aiken/lib",
-  "onchain/aiken/validators",
-  "onchain/aiken/env",
-  "onchain/aiken/scripts",
+  "onchain/plutarch/src",
+  "onchain/plutarch/app",
   "scripts/contrib",
   "scripts/preflight",
   "scripts/lib",
@@ -468,10 +468,12 @@ export const SHARED_INPUT_FILES = [
   "scripts/pnpm.mjs",
   "scripts/bin/pnpm",
   ".agents/skills/regenerating-goldens-and-ledgers/scripts/channels.json",
-  "onchain/aiken/aiken.toml",
-  "onchain/aiken/aiken.lock",
-  "onchain/aiken/plutus.json",
-  "onchain/aiken/plutus.json.deployment.json",
+  "onchain/plutarch/midgard-plutarch.cabal",
+  "onchain/plutarch/cabal.project",
+  "onchain/plutarch/blueprint-schema.json",
+  "onchain/plutarch/flake.lock",
+  "onchain/plutarch/plutus.json",
+  "onchain/plutarch/plutus.json.deployment.json",
 ];
 
 // Conservative closure includes native sources, SQL, generators and fixtures,
@@ -498,7 +500,7 @@ const uncachedInputIdentity = (root, name) => {
         (path) =>
           path &&
           sourceInput(root, path) &&
-          !/onchain\/aiken\/plutus\.json(?:\.|$)/u.test(path),
+          !/onchain\/plutarch\/plutus\.json(?:\.|$)/u.test(path),
       )
       .filter((path) => {
         const absolute = inside(root, path);

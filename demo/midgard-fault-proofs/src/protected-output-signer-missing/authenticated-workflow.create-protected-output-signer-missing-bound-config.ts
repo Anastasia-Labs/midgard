@@ -8,6 +8,7 @@ import {
 import { type LucidEvolution, type UTxO } from "@lucid-evolution/lucid";
 
 import type { FaultProofFieldGrammarDeployment } from "../field-grammar-certificate.route-fault-proof-field-grammar.js";
+import type { PublishedProofChunk } from "../proof-chunk-carriage.js";
 import type { ResolvedProverSigner } from "../runtime.js";
 import { type SubmitStep01TxInclusion } from "../step-support.js";
 import type { FaultProofWitnessReferenceScripts } from "../witness-reference-scripts.js";
@@ -28,6 +29,7 @@ export const PROTECTED_OUTPUT_SIGNER_MISSING_MANIFEST_CONTRACTS = Object.freeze(
     computationThreadMint: "computationThreadMint",
     fraudProofMint: "fraudProofMint",
     phasMembershipWithdraw: "phasMembershipWithdraw",
+    chunkedVerifyWithdraw: "chunkedVerifyWithdraw",
     fieldPreimageCertificateMint: "fieldPreimageCertificateMint",
     fieldGrammarCertificateSpend: "fieldGrammarCertificateSpend",
   } as const,
@@ -44,6 +46,7 @@ export type ProtectedOutputSignerMissingReferenceScripts = Readonly<{
     readonly computationThreadMint: UTxO;
     readonly fraudProofMint: UTxO;
     readonly phasMembershipWithdraw: UTxO;
+    readonly chunkedVerifyWithdraw: UTxO;
   };
 }>;
 
@@ -124,6 +127,7 @@ export type ProtectedOutputSignerMissingStage = Readonly<{
   nativeTxCompactCbor?: string;
   witnessSetCompactCbor?: string;
   publishedCarriageUtxos?: readonly UTxO[];
+  publishedProofChunks?: readonly PublishedProofChunk[];
   certificateUtxo?: UTxO;
   validFrom?: bigint;
   validTo?: bigint;

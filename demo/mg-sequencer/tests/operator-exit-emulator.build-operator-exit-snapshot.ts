@@ -8,7 +8,6 @@ import {
   Lucid,
   type LucidEvolution,
   paymentCredentialOf,
-  PROTOCOL_PARAMETERS_DEFAULT,
   type UTxO,
 } from "@lucid-evolution/lucid";
 import { Cause, Effect, Exit } from "effect";
@@ -22,13 +21,13 @@ import {
 } from "../src/transactions/reference-scripts.js";
 import { ensureEventHistoryRewardAccountsRegisteredProgram } from "../src/transactions/script-reward-registration.js";
 import { withoutFollowerJournal } from "./helpers/intent-journal.js";
+import { pv11EmulatorProtocolParameters } from "./helpers/mainnet-protocol-parameters.js";
 import { loadRealMidgardContractsForTest } from "./helpers/real-midgard-contracts.js";
 
-const EMULATOR_PROTOCOL_PARAMETERS = {
-  ...PROTOCOL_PARAMETERS_DEFAULT,
+const EMULATOR_PROTOCOL_PARAMETERS = pv11EmulatorProtocolParameters({
   maxTxSize: 65_536,
   maxCollateralInputs: 3,
-} as const;
+});
 
 // `env/testnet.ak` — the env this blueprint is built with — sets
 // `required_bond = slashing_penalty (500 ADA) + fraud_prover_reward (400 ADA)`,

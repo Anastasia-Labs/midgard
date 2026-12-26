@@ -25,10 +25,15 @@ import { midgardCekSemanticTopMaterial } from "./cek-executor.semantic-step.js";
 import { type MidgardCekSemanticStore } from "./cek-executor.semantic-store.js";
 import { readMidgardCekSemanticData } from "./cek-executor.structural-executor-data.js";
 import {
+  constantMemoryFromPayloadNode,
+  listMemoryIsReadFromNode,
+} from "./cek-machine.data-node-topology-matches.js";
+import {
   type MidgardCekCoreStepWitness,
   MidgardCekErrorCodes,
   type MidgardCekSemanticBuiltinWitness,
 } from "./cek-machine.js";
+import { planCaseConstantMemoryHops } from "./cek-semantic-memory-loop.js";
 import { type Data, DataConstr, DataI, DataList } from "./uplc-data.js";
 
 type DataTree = ReturnType<typeof commitMidgardCekDataTree>;
@@ -99,6 +104,34 @@ const EMPTY_MATERIAL: MidgardCekSemanticBuiltinWitness = Object.freeze({
   pairNodes: [],
   scalarPreimages: [],
 });
+
+const MEMORY_LOOP_MATERIAL: MidgardCekSemanticBuiltinWitness = Object.freeze({
+  constructorIndex: 1,
+  emptyLoopMarker: true,
+  dataNodes: [],
+  listNodes: [],
+  pairNodes: [],
+  scalarPreimages: [],
+});
+
+const needsSemanticMemoryLoop = (
+  host: CaseConstantHost,
+  type: MidgardCekConstantType,
+  tree: DataTree,
+): boolean => {
+  if (type.kind === "list") return !listMemoryIsReadFromNode(type.element);
+  if (type.kind !== "pair") return false;
+  const top = host.store.node(tree.root);
+  if (top.kind !== "constrSmall" || top.fieldsCount !== 2n) return false;
+  const l1 = host.store.link(top.fieldsRoot);
+  const l2 = host.store.link(l1.tail);
+  return (
+    constantMemoryFromPayloadNode(type.first, host.store.node(l1.head)) ===
+      null ||
+    constantMemoryFromPayloadNode(type.second, host.store.node(l2.head)) ===
+      null
+  );
+};
 
 /** Cardano's `caseBuiltinNoData`: the branch and the values it receives. */
 const select = (
@@ -267,23 +300,17 @@ export const returnCaseConstant = (
         }
       : stored;
   const selected = select(source.type, source.payload, frame.branchesCount);
-  const witness = {
-    kind: "returnCaseConstant",
-    scrutinee,
-    material:
-      scrutinee.kind === "semanticConstant" &&
-      typeof selected !== "string" &&
-      selected.values.length > 0
-        ? semanticMaterial(host, source.type, source.tree)
-        : EMPTY_MATERIAL,
-    branchesCount: frame.branchesCount,
-    branchesRoot: frame.branchesRoot,
-    capturedEnvironment: frame.environment,
-    tail: frame.tail,
-  } as const;
   if (typeof selected === "string") {
     host.record(
-      witness,
+      {
+        kind: "returnCaseConstant",
+        scrutinee,
+        material: EMPTY_MATERIAL,
+        branchesCount: frame.branchesCount,
+        branchesRoot: frame.branchesRoot,
+        capturedEnvironment: frame.environment,
+        tail: frame.tail,
+      },
       errorSuccessor(
         pre,
         selected === "missing"
@@ -296,13 +323,51 @@ export const returnCaseConstant = (
   // Values are pushed so that the first is applied first, as a
   // constructor's fields are.
   let valuesRoot: Bytes = MIDGARD_CEK_EMPTY_SEQUENCE_ROOT;
+  const pushedRoots: Bytes[] = [];
   selected.values.forEach(([type, payload], index) => {
+    const valRoot = addValue(host.store, type, payload);
+    pushedRoots.push(valRoot);
     valuesRoot = host.addSequence({
-      head: Buffer.from(addValue(host.store, type, payload)),
+      head: Buffer.from(valRoot),
       tail: Buffer.from(valuesRoot),
       length: BigInt(index + 1),
     });
   });
+  const usesMemoryLoop =
+    scrutinee.kind === "semanticConstant" &&
+    selected.values.length === 2 &&
+    needsSemanticMemoryLoop(host, source.type, source.tree);
+  const witness: Extract<
+    MidgardCekCoreStepWitness,
+    { readonly kind: "returnCaseConstant" }
+  > = usesMemoryLoop
+    ? {
+        kind: "returnCaseConstant",
+        scrutinee,
+        material: MEMORY_LOOP_MATERIAL,
+        branchesCount: frame.branchesCount,
+        branchesRoot: frame.branchesRoot,
+        capturedEnvironment: frame.environment,
+        tail: frame.tail,
+        loopHops: planCaseConstantMemoryHops(
+          host.store,
+          source.tree.root,
+          scrutinee.witness.typeCbor,
+        ).hops,
+        loopValues: [pushedRoots[0]!, pushedRoots[1]!],
+      }
+    : {
+        kind: "returnCaseConstant",
+        scrutinee,
+        material:
+          scrutinee.kind === "semanticConstant" && selected.values.length > 0
+            ? semanticMaterial(host, source.type, source.tree)
+            : EMPTY_MATERIAL,
+        branchesCount: frame.branchesCount,
+        branchesRoot: frame.branchesRoot,
+        capturedEnvironment: frame.environment,
+        tail: frame.tail,
+      };
   host.record(
     witness,
     exactState(pre, {

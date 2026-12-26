@@ -18,68 +18,74 @@ import {
 } from "../src/native-tx-field-access.js";
 
 /**
- * The off-chain half of the §8.8 wire contract. It cannot execute Plutus, so it
- * never claims to prove the door's behaviour — the Aiken family in
- * `onchain/aiken/lib/midgard/native-tx-field-access-v1.test.ak` does that. What
- * it proves is that the two sides agree on the wire: the constructor order the
- * door decodes, the record field order the certificate datum carries, and the
- * §4/§8.6 values a builder has to reproduce.
+ * The off-chain half of the §8.8 wire contract. What it proves is that the SDK
+ * and the on-chain Plutarch door / CIP-57 blueprint schema agree on the wire:
+ * the constructor order the door decodes, the record field order the
+ * certificate datum carries, and the §4/§8.6 values a builder has to reproduce.
  */
 
 const repositoryRoot = new URL("../../../", import.meta.url);
-const AIKEN_MODULE = "onchain/aiken/lib/midgard/native-tx-field-access-v1.ak";
-/**
- * §8.6's producer half lives with the carriage producer rather than behind the
- * access door, so the mint redeemer's declaration order is read from a second
- * module.
- */
-const AIKEN_CARRIAGE_MODULE =
-  "onchain/aiken/lib/midgard/native-tx-carriage-v1.ak";
+const BLUEPRINT_SCHEMA_PATH = "onchain/plutarch/blueprint-schema.json";
 
 const readRepositoryFile = (relativePath: string): string =>
   readFileSync(new URL(relativePath, repositoryRoot), "utf8");
 
-/**
- * Constructor names of an Aiken sum type, in declaration order.
- *
- * Read out of the Aiken source rather than restated here. Plutus tags a
- * constructor by its *position*, so reordering the declaration silently
- * re-points every encoded carriage at a different tier — a change no type
- * checker on either side would catch.
- *
- * Nullary constructors (`Retire`) are matched as well as record ones, because a
- * parser that only saw `Name {` would read a two-variant sum as a one-variant
- * one and agree with any tag assignment at all.
- */
-const aikenConstructorOrderIn = (
-  module: string,
-  typeName: string,
-): readonly string[] => {
-  const source = readRepositoryFile(module);
-  const opening = new RegExp(`^pub type ${typeName} \\{$`, "mu").exec(source);
-  if (opening?.index === undefined) {
-    throw new Error(`${typeName} is no longer declared in ${module}`);
+type BlueprintVariant = Readonly<{
+  title: string;
+  index: number;
+  fields?: readonly { readonly title?: string }[];
+}>;
+
+const blueprintDefinitions = (
+  JSON.parse(readRepositoryFile(BLUEPRINT_SCHEMA_PATH)) as {
+    readonly definitions: Readonly<
+      Record<string, Readonly<{ anyOf?: readonly BlueprintVariant[] }>>
+    >;
   }
-  const body = source.slice(opening.index + opening[0].length);
-  const end = body.indexOf("\n}");
-  if (end === -1) {
-    throw new Error(`${typeName} has no closing brace`);
+).definitions;
+
+const blueprintVariants = (definition: string): readonly BlueprintVariant[] => {
+  const variants = blueprintDefinitions[definition]?.anyOf;
+  if (variants === undefined || variants.length === 0) {
+    throw new Error(`Missing blueprint definition ${definition}`);
   }
-  return [
-    ...body.slice(0, end).matchAll(/^ {2}([A-Z][A-Za-z0-9]*)(?: \{|\s*$)/gmu),
-  ].map((match) => match[1] as string);
+  return [...variants].sort((a, b) => a.index - b.index);
 };
 
-const aikenConstructorOrder = (typeName: string): readonly string[] =>
-  aikenConstructorOrderIn(AIKEN_MODULE, typeName);
+const blueprintConstructorOrder = (definition: string): readonly string[] =>
+  blueprintVariants(definition).map((variant) => variant.title);
+
+const blueprintVariantFields = (
+  definition: string,
+  variantTitle: string,
+): readonly string[] => {
+  const variant = blueprintVariants(definition).find(
+    (entry) => entry.title === variantTitle,
+  );
+  if (variant?.fields === undefined) {
+    throw new Error(`Missing variant ${definition}.${variantTitle}`);
+  }
+  return variant.fields.map((field) => {
+    if (field.title === undefined) {
+      throw new Error(`Unnamed field on ${definition}.${variantTitle}`);
+    }
+    return field.title;
+  });
+};
+
+const FIELD_CARRIAGE_DEF = "midgard/native_tx_field_access_v1/FieldCarriageV1";
+const FIELD_CERT_DEF =
+  "midgard/native_tx_field_access_v1/FieldPreimageCertificateV1";
+const FIELD_CERT_MINT_REDEEMER_DEF =
+  "midgard/native_tx_carriage_v1/FieldPreimageCertificateMintRedeemerV1";
 
 /** Plutus constructor tag for index `i` (i < 7): 121 + i, CBOR tag `d879 + i`. */
 const constructorTagPrefix = (index: number): string =>
   `d8${(0x79 + index).toString(16)}`;
 
 describe("§8.8 FieldCarriageV1 wire contract", () => {
-  it("keeps the frozen constructor order the Aiken door declares", () => {
-    expect(aikenConstructorOrder("FieldCarriageV1")).toEqual([
+  it("keeps the frozen constructor order the blueprint schema declares", () => {
+    expect(blueprintConstructorOrder(FIELD_CARRIAGE_DEF)).toEqual([
       "Inline",
       "RawUtxo",
       "Certified",
@@ -135,12 +141,7 @@ describe("§8.8 FieldCarriageV1 wire contract", () => {
 });
 
 describe("§8.8 FieldViewV1 wire contract", () => {
-  it("keeps the frozen constructor order the Aiken door declares", () => {
-    expect(aikenConstructorOrder("FieldViewV1")).toEqual([
-      "Whole",
-      "Chunked",
-      "ProvisionalWhole",
-    ]);
+  it("keeps the frozen constructor indices", () => {
     expect(FIELD_VIEW_CONSTRUCTOR_INDEXES).toEqual({
       Whole: 0,
       Chunked: 1,
@@ -183,15 +184,10 @@ describe("§8.8 FieldViewV1 wire contract", () => {
 });
 
 describe("§8.6 FieldPreimageCertificateV1 datum", () => {
-  it("keeps the Aiken record's field order", () => {
-    const source = readRepositoryFile(AIKEN_MODULE);
-    const declaration =
-      /^pub type FieldPreimageCertificateV1 \{\n([\s\S]*?)\n\}/mu.exec(source);
-    expect(declaration).not.toBeNull();
-    const fields = [...declaration![1].matchAll(/^ {2}([a-z_]+):/gmu)].map(
-      (match) => match[1],
-    );
-    expect(fields).toEqual([
+  it("keeps the blueprint record's field order", () => {
+    expect(
+      blueprintVariantFields(FIELD_CERT_DEF, "FieldPreimageCertificateV1"),
+    ).toEqual([
       "owner",
       "tx_id",
       "field_index",
@@ -216,26 +212,20 @@ describe("§8.6 FieldPreimageCertificateV1 datum", () => {
 });
 
 describe("§8.6 FieldPreimageCertificateMintRedeemerV1 wire contract", () => {
-  it("keeps the frozen Certify/Retire order the Aiken producer declares", () => {
-    expect(
-      aikenConstructorOrderIn(
-        AIKEN_CARRIAGE_MODULE,
-        "FieldPreimageCertificateMintRedeemerV1",
-      ),
-    ).toEqual(["Certify", "Retire"]);
+  it("keeps the frozen Certify/Retire order the blueprint schema declares", () => {
+    expect(blueprintConstructorOrder(FIELD_CERT_MINT_REDEEMER_DEF)).toEqual([
+      "Certify",
+      "Retire",
+    ]);
     expect(
       FIELD_PREIMAGE_CERTIFICATE_MINT_REDEEMER_CONSTRUCTOR_INDEXES,
     ).toEqual({ Certify: 0, Retire: 1 });
   });
 
-  it("keeps the Aiken Certify arm's field order", () => {
-    const source = readRepositoryFile(AIKEN_CARRIAGE_MODULE);
-    const declaration = /^ {2}Certify \{\n([\s\S]*?)\n {2}\}/mu.exec(source);
-    expect(declaration).not.toBeNull();
-    const fields = [...declaration![1].matchAll(/^ {4}([a-z_]+):/gmu)].map(
-      (match) => match[1],
-    );
-    expect(fields).toEqual([
+  it("keeps the blueprint Certify arm's field order", () => {
+    expect(
+      blueprintVariantFields(FIELD_CERT_MINT_REDEEMER_DEF, "Certify"),
+    ).toEqual([
       "source_kind",
       "compact_cbor",
       "witness_set_compact_cbor",

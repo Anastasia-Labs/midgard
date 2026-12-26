@@ -50,6 +50,7 @@ const maxForks = parseMaxForks(process.env.MIDGARD_WATCHER_FORKS);
  * because their maturity cannot hold it.
  */
 const interactiveTests = [
+  "./tests/adversarial-fuzz/adversarial-fuzz-validation-trace.test.ts",
   "./tests/fault-proofs/watcher-installed-journey.test.ts",
   "./tests/fault-proofs/follower-validation-dispute-journey.test.ts",
   "./tests/fault-proofs/follower-validation-source-award-journey.test.ts",
@@ -67,7 +68,7 @@ const durationTablePath = fileURLToPath(
 const config = defineConfig({
   plugins: [rawSqlLoaderPlugin()],
   test: {
-    // Refuses the run when onchain/aiken/plutus.json is stale.
+    // Refuses the run when onchain/plutarch/plutus.json is stale.
     projects: [
       // Workspace packages load from a per-run source bundle; files that need
       // them module-by-module run in `testing-profile:source`.

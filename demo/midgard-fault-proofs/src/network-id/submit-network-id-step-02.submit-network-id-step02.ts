@@ -76,7 +76,7 @@ export const buildNetworkIdStep02 = async ({
   witnessReferenceScripts,
   certificateUtxos = [],
   fieldGrammar,
-  witnessSetCompactCbor = "",
+  witnessSetCompactCbor,
   unsafeSkipLocalViolationCheckForTest = false,
   materials,
 }: {
@@ -100,7 +100,7 @@ export const buildNetworkIdStep02 = async ({
    * `witness_set_hash`. The field grammar certificate authenticates the field
    * against the whole compact transaction, so a certified read needs it.
    */
-  readonly witnessSetCompactCbor?: string;
+  readonly witnessSetCompactCbor: string;
   /** Test-only: make an honest body-network claim reach the validator. */
   readonly unsafeSkipLocalViolationCheckForTest?: boolean;
   /** The workflow's view of its proof-materials address, on a workflow. */

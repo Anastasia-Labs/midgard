@@ -7,8 +7,10 @@ import {
   acceptedVerdictSubject,
   forcedVerdictSubject,
 } from "@al-ft/midgard-sdk/fraud-proof";
+import { Constr, Data } from "@lucid-evolution/lucid";
 import { describe, expect, it } from "vitest";
 
+import { observersForbiddenFieldRequirement } from "../src/observers-forbidden-on-untagged-network/actuator.js";
 import {
   admitObserversForbiddenArtifact,
   buildObserversForbiddenArtifact,
@@ -18,6 +20,7 @@ import {
   MIDGARD_ABSENT_SCRIPT_INTEGRITY_HASH,
   observersForbiddenEvidenceCloses,
   observersForbiddenFaultHolds,
+  observersForbiddenUsesShortCircuit,
   prepareObserversForbiddenEvidence,
 } from "../src/observers-forbidden-on-untagged-network/family.js";
 import {
@@ -25,6 +28,7 @@ import {
   type ObserversForbiddenReplayDetection,
   selectCanonicalObserversForbiddenDetection,
 } from "../src/observers-forbidden-on-untagged-network/replay.js";
+import { ObserversForbiddenStep02RedeemerSchema } from "../src/observers-forbidden-on-untagged-network/schemas.js";
 import { acceptedTransactionSubject } from "../src/workflow/detection-subject.js";
 
 const transactionId = "01".repeat(32);
@@ -269,5 +273,91 @@ describe("observersForbiddenOnUntaggedNetwork V1 semantics", () => {
         fieldPreimageCbor: `${artifact.fieldPreimageCbor.slice(0, -2)}ff`,
       }),
     ).toThrow(/commitment changed/u);
+  });
+
+  it("wires Dir-B tagged network or absent script_integrity_hash to step_02 Arm 1 ShortCircuit without opening field 3", () => {
+    expect(
+      observersForbiddenUsesShortCircuit({
+        subject: forced,
+        networkId: 1,
+        scriptIntegrityHash: PRESENT_HASH,
+      }),
+    ).toBe(true);
+    expect(
+      observersForbiddenUsesShortCircuit({
+        subject: forced,
+        networkId: 255,
+        scriptIntegrityHash: ABSENT_HASH,
+      }),
+    ).toBe(true);
+    expect(
+      observersForbiddenUsesShortCircuit({
+        subject: forced,
+        networkId: 255,
+        scriptIntegrityHash: PRESENT_HASH,
+      }),
+    ).toBe(false);
+    expect(
+      observersForbiddenUsesShortCircuit({
+        subject: accepted,
+        networkId: 1,
+        scriptIntegrityHash: ABSENT_HASH,
+      }),
+    ).toBe(false);
+
+    const malformedField = Buffer.from("ff", "hex");
+    const shortCircuitEvidence = prepareObserversForbiddenEvidence({
+      finding: {
+        subject: forced,
+        networkId: 1,
+        scriptIntegrityHash: PRESENT_HASH,
+      },
+      observerFieldPreimage: malformedField,
+      committedFieldHashHex:
+        midgardFieldCommitment(malformedField).toString("hex"),
+    });
+    expect(shortCircuitEvidence.observerCount).toBe(0);
+    expect(observersForbiddenEvidenceCloses(shortCircuitEvidence)).toBe(true);
+
+    const artifact = buildObserversForbiddenArtifact({
+      headerHash: "03".repeat(28),
+      detectionId: "forced:0",
+      position: 0n,
+      evidence: shortCircuitEvidence,
+      sourceKind: "forced",
+      nativeTxCompactCbor: "80",
+      witnessSetCompactCbor: "80",
+      l2TransactionSourceCbor: "80",
+      transactionsPhasRoot: "00".repeat(32),
+      transactionMembershipCbor: "80",
+      forcedSourceCbor: "80",
+    });
+    expect(
+      observersForbiddenFieldRequirement({
+        action: { stage: "step_02", threadOutRef: `${"00".repeat(32)}#0` },
+        artifact,
+        owner: "00".repeat(28),
+        certificate: {} as never,
+      }),
+    ).toBeNull();
+
+    const shortCircuitRedeemer = Data.to(
+      {
+        Continue: [
+          {
+            ShortCircuit: {
+              input_index: 0n,
+              output_index: 1n,
+              fraud_proof_mint_redeemer_index: 2n,
+              native_tx_compact_cbor: "80",
+            },
+          },
+        ],
+      } as never,
+      ObserversForbiddenStep02RedeemerSchema as never,
+    );
+    expect(Data.from(shortCircuitRedeemer)).toEqual(
+      new Constr(1, [new Constr(1, [0n, 1n, 2n, "80"])]),
+    );
   });
 });

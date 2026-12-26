@@ -19,7 +19,7 @@ transition: the rejection derives no operations and retains the prior UTxO
 root. Requiring the immutable claim itself to become empty would contradict
 transition immutability and prevent adjudication of a nonempty claimed delta.
 
-The implementation is `rejected_successor_is_exact` in
-[validation-machine/shared.ak](../../../onchain/aiken/lib/midgard/validation-machine/shared.ak).
+The implementation is in
+[ValidationMachine/Shared.hs](../../../onchain/plutarch/src/Midgard/FaultProof/ValidationMachine/Shared.hs).
 Current coverage is governed by
 [the proof matrix](../../fault-proofs/coverage-matrix.md).

@@ -1,5 +1,6 @@
 import { Store, Trie } from "@aiken-lang/merkle-patricia-forestry";
 import {
+  advanceMidgardLedgerOutputScan,
   buildMidgardLedgerOutputAssetFrontier,
   buildMidgardValidationMerkleMembershipIndex,
   computeHash32,
@@ -10,13 +11,10 @@ import {
   decodeMidgardTxOutput,
   encodeCbor,
   encodeMidgardDefiniteBytes,
-  type MidgardLedgerOutputAsset,
-} from "@al-ft/midgard-core";
-import {
-  advanceMidgardLedgerOutputScan,
   finishMidgardLedgerOutputScan,
   initialMidgardLedgerOutputScanControl,
   isExactMidgardLedgerOutputScanTerminal,
+  type MidgardLedgerOutputAsset,
 } from "@al-ft/midgard-core";
 import {
   type EventToStepMembershipProof,
@@ -596,25 +594,22 @@ export const planConservationFold = async ({
     5,
   );
   let witness: S.ConservationDeltaWitness | null = null;
-  if (source.claim === "ForcedConservation") {
+  const imbalance = S.conservationImbalanceClaim(source.claim);
+  if (imbalance === null) {
     if (balance.lovelace_delta !== 0n || deltas.size !== 0)
       throw new Error("value conservation: honest rejection");
   } else {
-    const { asset, direction } = source.claim.AcceptedImbalance;
+    const { asset, direction } = imbalance;
     let delta = balance.lovelace_delta;
     if (asset !== "AdaAsset") {
       const unit = asset.TokenAsset.policy_id + asset.TokenAsset.asset_name;
       delta = deltas.get(unit) ?? 0n;
-      if (delta !== 0n)
-        witness = {
-          delta,
-          proof: Data.from(
-            (await trie.prove(Buffer.from(unit, "hex")))
-              .toCBOR()
-              .toString("hex"),
-            Proof,
-          ),
-        };
+      if (delta !== 0n) {
+        const proofHex = (await trie.prove(Buffer.from(unit, "hex")))
+          .toCBOR()
+          .toString("hex");
+        witness = { delta, proof: Data.from(proofHex, Proof) };
+      }
     }
     if (direction === "ClaimedAssetInflated" ? delta >= 0n : delta <= 0n)
       throw new Error("value conservation: claimed imbalance is absent");

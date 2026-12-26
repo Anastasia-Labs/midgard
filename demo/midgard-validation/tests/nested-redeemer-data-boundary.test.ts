@@ -4,8 +4,6 @@ import {
   buildMidgardCekDataTraverseTrace,
   cardanoTxBytesToMidgardNativeTxCanonicalCbor,
   decodeMidgardNativeTxFullFromCanonicalCbor,
-  encodeMidgardCekDataFrame,
-  encodeMidgardCekDataTraverseControl,
   finalizeMidgardCekDataTraverse,
   MIDGARD_BOUNDED_ITEM_CHUNK_BYTES,
   MIDGARD_CEK_DATA_TRAVERSE_MAX_SOURCE_SPAN,
@@ -24,7 +22,6 @@ import {
 import { describe, expect, it } from "vitest";
 
 import { decodeMidgardRedeemers } from "../src/midgard-redeemers.js";
-import { publishAikenVector } from "./helpers/aiken-vector-channel.js";
 import {
   buildCollateralFreeMidgardSchemaParallelCandidate,
   buildSignedCardanoSpendRedeemersCandidate,
@@ -394,52 +391,6 @@ describe("canonical V1 nested Cardano redeemer Data boundary", () => {
     if (terminalStep.action?.kind !== "finalizeFrame") {
       throw new Error("Maximum nested redeemer lost its terminal frame");
     }
-    const terminalVector = {
-      maxTxSize: CARDANO_BOUNDARY_MAX_TX_SIZE,
-      nestedLeafCount: boundary.accepted.requestedItemCount,
-      dataNodeCount: boundary.accepted.requestedItemCount * 2 + 2,
-      dataCborBytes: acceptedDataCborHex.length / 2,
-      signedCardanoBytes: boundary.accepted.signedBytes,
-      signedCardanoByteMargin:
-        CARDANO_BOUNDARY_MAX_TX_SIZE - boundary.accepted.signedBytes,
-      adjacentLeafCount: boundary.adjacent.requestedItemCount,
-      adjacentDataCborBytes: adjacentDataCborHex.length / 2,
-      adjacentSignedCardanoBytes: boundary.adjacent.signedBytes,
-      parallelSignedCardanoBytes: parallel.cborHex.length / 2,
-      nativeCanonicalBytes: nativeCanonical.length,
-      redeemerFieldBytes: redeemerField.fieldBytes,
-      redeemerTraverseSteps: trace.steps.length,
-      maximumSourceSpan,
-      terminalPreControlCborHex: encodeMidgardCekDataTraverseControl(
-        terminalStep.control,
-      ).toString("hex"),
-      terminalFrameCborHex: encodeMidgardCekDataFrame(
-        terminalStep.action.frame,
-      ).toString("hex"),
-      terminalPostControlCborHex: encodeMidgardCekDataTraverseControl(
-        terminalStep.next,
-      ).toString("hex"),
-      terminalSummary: {
-        rootHex: Buffer.from(terminalSummary!.root).toString("hex"),
-        cborLength: terminalSummary!.cborLength.toString(),
-        memory: terminalSummary!.memory.toString(),
-      },
-      productionCollateralRejection: collateralRejection,
-    };
-    // The Aiken twin's `maximum_cardano_nested_redeemer_*` constants are
-    // rebound from this vector by
-    // `scripts/generate-nested-boundary-aiken-goldens.mjs`, whose `--check` run
-    // is a required CI job. Publishing happens after every assertion above, and
-    // no environment variable can remove an assertion.
-    publishAikenVector("nested-redeemer-data-boundary-v1", {
-      ...terminalVector,
-      // The frame's own sequence root, which the Aiken twin needs to rebuild
-      // the terminal frame it steps over.
-      terminalFrameSequenceRootHex: Buffer.from(
-        terminalStep.action.frame.sequence.root,
-      ).toString("hex"),
-    });
-
     const retained = await exerciseMidgardRetainedDaBoundary({
       signedCardanoCborHex: parallel.cborHex,
     });

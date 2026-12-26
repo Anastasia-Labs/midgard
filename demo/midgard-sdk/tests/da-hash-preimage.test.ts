@@ -1,5 +1,9 @@
 /** Cross-language vectors for the total da-hash-preimage source-leaf adjudicator. */
-import { computeHash32, encodeCbor } from "@al-ft/midgard-core";
+import {
+  computeHash32,
+  encodeCbor,
+  MIDGARD_MAX_TRANSACTION_AGGREGATE_FIELD_BYTES,
+} from "@al-ft/midgard-core";
 import { Data } from "@lucid-evolution/lucid";
 import { describe, expect, it } from "vitest";
 
@@ -214,16 +218,21 @@ describe("da-hash-preimage total source verdict", () => {
     });
   });
 
-  // `FIELD_LENGTHS_CBOR` with its first length written raw. Field lengths are
-  // unsigned 64-bit integers, as in the Aiken rule: the whole range is a
-  // well-formed source and only a wider integer is malformed. Twin of the Aiken
-  // `da_hash_preimage_*_field_length*` tests.
+  // `FIELD_LENGTHS_CBOR` with its first length written raw. Declared field
+  // lengths are canonical unsigned integers bounded by
+  // `MIDGARD_MAX_TRANSACTION_AGGREGATE_FIELD_BYTES` (32,768), matching
+  // `DaHashPreimage.hs`.
   const lengthsStartingWith = (firstCbor: string): string =>
     `89${firstCbor}${FIELD_LENGTHS_CBOR.slice(6)}`;
 
   it.each([
-    ["2^53", encodeCbor(2n ** 53n).toString("hex")],
-    ["2^64 - 1", encodeCbor(2n ** 64n - 1n).toString("hex")],
+    ["0", encodeCbor(0n).toString("hex")],
+    [
+      "32,768",
+      encodeCbor(
+        BigInt(MIDGARD_MAX_TRANSACTION_AGGREGATE_FIELD_BYTES),
+      ).toString("hex"),
+    ],
   ])("does not convict a field length of %s", (_label, firstCbor) => {
     expect(
       adjudicateCommittedSourceLeaf({
@@ -240,23 +249,34 @@ describe("da-hash-preimage total source verdict", () => {
     ).toBe("NoViolation");
   });
 
-  it("convicts a field length beyond 64 bits as a malformed proof source", () => {
-    expect(
-      adjudicateCommittedSourceLeaf({
-        committedTxId: VALID_TX_ID,
-        committedLeafValue: sourceBytes(
-          source({
-            source: {
-              ...source().source,
-              field_preimage_lengths_cbor: lengthsStartingWith(
-                "c249010000000000000000",
-              ),
-            },
-          }),
-        ),
-      }).verdict,
-    ).toBe("MalformedProofSource");
-  });
+  it.each([
+    [
+      "32,769 (one byte above the aggregate field bound)",
+      encodeCbor(
+        BigInt(MIDGARD_MAX_TRANSACTION_AGGREGATE_FIELD_BYTES + 1),
+      ).toString("hex"),
+    ],
+    ["2^53", encodeCbor(2n ** 53n).toString("hex")],
+    ["2^64 - 1", encodeCbor(2n ** 64n - 1n).toString("hex")],
+    ["beyond 64 bits", "c249010000000000000000"],
+  ])(
+    "convicts a field length of %s as a malformed proof source",
+    (_label, firstCbor) => {
+      expect(
+        adjudicateCommittedSourceLeaf({
+          committedTxId: VALID_TX_ID,
+          committedLeafValue: sourceBytes(
+            source({
+              source: {
+                ...source().source,
+                field_preimage_lengths_cbor: lengthsStartingWith(firstCbor),
+              },
+            }),
+          ),
+        }).verdict,
+      ).toBe("MalformedProofSource");
+    },
+  );
 
   it("derives the pinned id from the raw body bytes", () => {
     expect(rawBodyTxId(COMPACT_CBOR)).toBe(VALID_TX_ID);

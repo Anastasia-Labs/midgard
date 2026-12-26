@@ -1,8 +1,10 @@
 /** Group 7's arm chain: the roots hop goes on to the writeBits loop for
  * writeBits over an input of at most 512 words, to the staged failure hop
- * for a byte-string, string, signature, integer or bitwise builtin and to
- * the material hop for the rest of the protocol version 10 builtins, as the
- * on-chain roots route them by tag, and refuses a later builtin; and the staged semantic stage the budget hop routes a staged builtin to. */
+ * for a byte-string, string, signature, integer or bitwise builtin, to the
+ * material hop for failable Data/List/BLS/expMod builtins, and to the PV11
+ * staged failure loops for failable PV11 builtins, refusing non-failable BLS,
+ * total PV11, and out-of-range tags; and the staged semantic stage the budget
+ * hop routes a staged builtin to. */
 import { CEK_CORE_CHAIN } from "@al-ft/midgard-sdk/fraud-proof";
 import type { MidgardCekCoreStepWitness } from "@al-ft/midgard-validation/cek-machine";
 import { MIDGARD_CEK_WRITE_BITS_LOOP_INPUT_WORDS } from "@al-ft/midgard-validation/cek-write-bits";
@@ -24,6 +26,16 @@ const stagedFailure = (
   arguments: [],
   material: { runs: { refs: [], operands: [] }, sources: [] },
   stagedOperands,
+});
+
+const pv11LoopFailure = (
+  tag: 91n | 92n | 93n | 94n | 96n | 97n | 99n | 100n,
+): MidgardCekCoreStepWitness => ({
+  kind: "executeBuiltinPv11LoopFailure",
+  tag,
+  arguments: [],
+  hops: [{ end: 0, stateCbor: null, hopCbor: "d87980" }],
+  budget: { cpu: 0n, memory: 0n },
 });
 
 describe("group 7's arm chain", () => {
@@ -56,7 +68,7 @@ describe("group 7's arm chain", () => {
     expect(hops.facts).toHaveLength(2);
   });
 
-  it.each([26n, 30n, 51n, 54n, 70n])(
+  it.each([26n, 30n, 51n, 54n, 56n, 59n, 60n, 63n, 66n, 67n, 87n])(
     "takes builtin %s from the roots to the material hop",
     (tag) => {
       expect(cekCoreArmHops(7, stagedFailure(tag), ROOT).holders).toEqual([
@@ -66,6 +78,22 @@ describe("group 7's arm chain", () => {
     },
   );
 
+  it.each([
+    [91n, "stagedPv11SeqLoop"],
+    [92n, "stagedMsmLoop"],
+    [93n, "stagedMsmLoop"],
+    [94n, "stagedPv11ValueCoinLoop"],
+    [96n, "stagedPv11ValueMapLoop"],
+    [97n, "stagedPv11ValueMapLoop"],
+    [99n, "stagedPv11ValueMapLoop"],
+    [100n, "stagedPv11ValueCoinLoop"],
+  ] as const)("takes PV11 builtin %s from the roots to %s", (tag, stage) => {
+    expect(cekCoreArmHops(7, pv11LoopFailure(tag), ROOT).holders).toEqual([
+      "semanticFailureRoots",
+      stage,
+    ]);
+  });
+
   it("takes a staged failure whose material names staged operands from the roots to the staged failure hop", () => {
     expect(
       cekCoreArmHops(7, stagedFailure(25n, [Buffer.alloc(5_000)]), ROOT)
@@ -73,8 +101,8 @@ describe("group 7's arm chain", () => {
     ).toEqual(["semanticFailureRoots", "stagedFailure"]);
   });
 
-  it.each([87n, 128n])(
-    "refuses builtin %s, past the protocol version 10 builtins the roots take",
+  it.each([70n, 88n, 101n, 128n])(
+    "refuses builtin %s, which the failure roots do not accept",
     (tag) => {
       expect(() => cekCoreArmHops(7, stagedFailure(tag), ROOT)).toThrow(
         /refuse builtin/u,

@@ -6,7 +6,7 @@ deployment. It does not create or reset protocol state.
 ## 1. Admit one deployment identity
 
 Work from a clean build of the repository commit named by the deployment
-manifest. Keep the manifest, `onchain/aiken/plutus.json`, deployment-info file,
+manifest. Keep the manifest, `onchain/plutarch/plutus.json`, deployment-info file,
 catalogue root, reference-script outrefs, and protocol-parameter snapshot as
 one immutable evidence set.
 
@@ -16,7 +16,7 @@ point, then run the fail-closed inspection before starting a watcher:
 ```bash
 pnpm --dir demo --filter '@al-ft/midgard-fault-proofs...' build
 node demo/midgard-fault-proofs/dist/bin.js inspect-contracts \
-  --blueprint onchain/aiken/plutus.json \
+  --blueprint onchain/plutarch/plutus.json \
   --deployment-info "$MIDGARD_DEPLOYMENT_INFO" \
   --network Preprod
 ```

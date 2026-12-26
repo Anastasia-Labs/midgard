@@ -24,6 +24,7 @@ import {
   MIDGARD_CEK_EMPTY_DATA_LIST_ROOT,
   midgardCekBytesMemoryWords,
   midgardCekDataBytesCborLength,
+  type MidgardCekDataNode,
   type MidgardCekDataSequenceSummary,
   type MidgardCekDataSummary,
   midgardCekFlatRoot,
@@ -53,13 +54,27 @@ export type MidgardCekWriteBitsStart = {
   readonly itemsRoot: Buffer;
 };
 
-/** One hop: the start on the first hop, the indices it opens, in order, and
- * the summary of the rest of the list. */
-export type MidgardCekWriteBitsHop = {
-  readonly start: MidgardCekWriteBitsStart | null;
-  readonly items: readonly bigint[];
-  readonly tail: MidgardCekDataSequenceSummary;
-};
+/** Integer Data leaf carried by an O(1) huge-int writeBits failure hop. */
+export type MidgardCekWriteBitsHugeIntNode = Extract<
+  MidgardCekDataNode,
+  { readonly kind: "integer" }
+>;
+
+/** One hop: either `Constr 0` opening integer indices onto `tail`, or
+ * `Constr 1` proving an O(1) huge-int (`mem >= 6`) failure node onto `tail`. */
+export type MidgardCekWriteBitsHop =
+  | {
+      readonly kind?: "items";
+      readonly start: MidgardCekWriteBitsStart | null;
+      readonly items: readonly bigint[];
+      readonly tail: MidgardCekDataSequenceSummary;
+    }
+  | {
+      readonly kind: "hugeInt";
+      readonly start: MidgardCekWriteBitsStart | null;
+      readonly badNode: MidgardCekWriteBitsHugeIntNode;
+      readonly tail: MidgardCekDataSequenceSummary;
+    };
 
 /** A success's state between hops: the bytes so far, the root of the rest
  * of the list and the list's index count. */
@@ -230,17 +245,19 @@ const indicesOpen = (
 const typeOf = (value: MidgardCekDirectValueWitness | undefined) =>
   semantic(value)?.typeCbor ?? null;
 
-/** The hop opens the next indices past `cursor`, at least one, and ends
- * after them, onto the root it was handed. */
+/** The hop opens the next indices past `cursor` (at least one, or empty on
+ * hop 0 when `allowEmpty`) and ends after them, onto the root it was handed. */
 const opens = (
   cursor: number,
-  hop: MidgardCekWriteBitsHop,
+  items: readonly bigint[],
+  tail: MidgardCekDataSequenceSummary,
   end: number,
   root: Uint8Array,
+  allowEmpty = false,
 ): boolean =>
-  hop.items.length > 0 &&
-  end === cursor + hop.items.length &&
-  same(midgardCekWriteBitsOpened(hop.items, hop.tail).root, root);
+  (items.length > 0 || allowEmpty) &&
+  end === cursor + items.length &&
+  same(midgardCekWriteBitsOpened(items, tail).root, root);
 
 const TRUE = compactValue(UPLCConst.bool(true));
 const FALSE = compactValue(UPLCConst.bool(false));
@@ -285,7 +302,10 @@ export const advanceMidgardCekWriteBitsHop = (
   } else {
     ({ cursor, state } = from);
   }
-  if (!opens(cursor, hop, end, state.root)) return rejected("opened");
+  if (hop.kind === "hugeInt") return rejected("hugeInt in success hop");
+  const allowEmpty = cursor === 0 && state.count === 0n;
+  if (!opens(cursor, hop.items, hop.tail, end, state.root, allowEmpty))
+    return rejected("opened");
   const committed = semantic(value);
   const set = committed !== null && sameCompacted(committed, TRUE);
   if (!set && (committed === null || !sameCompacted(committed, FALSE)))
@@ -297,6 +317,7 @@ export const advanceMidgardCekWriteBitsHop = (
       kind: "next",
       state: { out, root: Buffer.from(hop.tail.root), count: state.count },
     };
+  if (BigInt(end) !== state.count) return rejected("count");
   const result = semantic(facts.result);
   if (
     result === null ||
@@ -338,7 +359,22 @@ export const advanceMidgardCekWriteBitsFailureHop = (
   } else {
     ({ cursor, walk } = from);
   }
-  if (!opens(cursor, hop, end, walk.root)) return rejected("opened");
+  if (hop.kind === "hugeInt") {
+    const { badNode } = hop;
+    if (badNode.cborLength <= 0n || badNode.memory < 6n)
+      return rejected("hugeInt bounds");
+    const headSum: MidgardCekDataSummary = {
+      root: hashMidgardCekDataNode(badNode),
+      cborLength: badNode.cborLength,
+      memory: badNode.memory,
+    };
+    const opened = prependMidgardCekDataListSummary(headSum, hop.tail);
+    if (end !== cursor + 1 || !same(opened.root, walk.root))
+      return rejected("opened");
+    return { kind: "failed" };
+  }
+  if (!opens(cursor, hop.items, hop.tail, end, walk.root))
+    return rejected("opened");
   if (hop.items.some((index) => !inside(index, walk.length)))
     return { kind: "failed" };
   if (same(hop.tail.root, MIDGARD_CEK_EMPTY_DATA_LIST_ROOT))
@@ -351,26 +387,41 @@ export const advanceMidgardCekWriteBitsFailureHop = (
 
 // ## Data
 
-/** `WriteBitsHopV1` as the hop's redeemer carries it. */
-export const midgardCekWriteBitsHopData = (hop: MidgardCekWriteBitsHop): Data =>
-  new Constr(0, [
-    hop.start === null
-      ? new Constr(1, [])
-      : new Constr(0, [
-          new Constr(0, [
-            hex(hop.start.input),
-            hop.start.itemsCount,
-            hex(hop.start.itemsRoot),
-          ]),
+const startData = (start: MidgardCekWriteBitsStart | null): Data =>
+  start === null
+    ? new Constr(1, [])
+    : new Constr(0, [
+        new Constr(0, [
+          hex(start.input),
+          start.itemsCount,
+          hex(start.itemsRoot),
         ]),
-    [...hop.items],
-    new Constr(0, [
-      hex(hop.tail.root),
-      hop.tail.length,
-      hop.tail.payloadCborLength,
-      hop.tail.memory,
-    ]),
+      ]);
+
+const tailData = (tail: MidgardCekDataSequenceSummary): Data =>
+  new Constr(0, [
+    hex(tail.root),
+    tail.length,
+    tail.payloadCborLength,
+    tail.memory,
   ]);
+
+/** `WriteBitsHopV1` as the hop's redeemer carries it (`Constr 0` items or
+ * `Constr 1` O(1) huge-int failure node). */
+export const midgardCekWriteBitsHopData = (
+  hop: MidgardCekWriteBitsHop,
+): Data =>
+  hop.kind === "hugeInt"
+    ? new Constr(1, [
+        startData(hop.start),
+        new Constr(4, [
+          hex(hop.badNode.cborRoot),
+          hop.badNode.cborLength,
+          hop.badNode.memory,
+        ]),
+        tailData(hop.tail),
+      ])
+    : new Constr(0, [startData(hop.start), [...hop.items], tailData(hop.tail)]);
 
 /** `WriteBitsStateV1` as a success hop's output carries it. */
 export const midgardCekWriteBitsStateData = (

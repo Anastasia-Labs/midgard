@@ -20,7 +20,7 @@ export const root = (byte: number): string =>
 
 const validationBlueprintPath =
   process.env.MIDGARD_REAL_BLUEPRINT_PATH ??
-  resolve(process.cwd(), "../../onchain/aiken/plutus.json");
+  resolve(process.cwd(), "../../onchain/plutarch/plutus.json");
 
 export const validationDisputeBlueprint = JSON.parse(
   readFileSync(validationBlueprintPath, "utf8"),

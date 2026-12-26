@@ -277,6 +277,7 @@ describe("reference-input-no-idx fault-proof emulator lifecycle", () => {
       threadOutRef: outRefLabel(fourthStepUtxo),
       outputsPreimage: { outputsPreimage: fixture.producingOutputs },
       nativeTxCompactCbor: fixture.producingTxInclusion.nativeTxCompactCbor,
+      witnessSetCompactCbor: fixture.producingWitnessSetCompactCbor,
       referenceScriptUtxo: step04Ref,
       awaitConfirmation: true,
     });
@@ -547,6 +548,7 @@ describe("reference-input-no-idx fault-proof emulator lifecycle", () => {
       threadOutRef: outRefLabel(fourthStepUtxo),
       outputsPreimage: { outputsPreimage: fixture.producingOutputs },
       nativeTxCompactCbor: fixture.producingTxInclusion.nativeTxCompactCbor,
+      witnessSetCompactCbor: fixture.producingWitnessSetCompactCbor,
       referenceScriptUtxo: step04Ref,
       awaitConfirmation: true,
     });
@@ -743,6 +745,7 @@ describe("reference-input-no-idx fault-proof emulator lifecycle", () => {
         threadOutRef: outRefLabel(fourthStepUtxo),
         outputsPreimage: { outputsPreimage: fixture.producingOutputs },
         nativeTxCompactCbor: fixture.producingTxInclusion.nativeTxCompactCbor,
+        witnessSetCompactCbor: fixture.producingWitnessSetCompactCbor,
         referenceScriptUtxo: step04Ref,
         awaitConfirmation: true,
       }),
@@ -770,10 +773,8 @@ describe("reference-input-no-idx fault-proof emulator lifecycle", () => {
         }),
     );
 
-    // ## Attack 5 — the obvious way to fake an out-of-range index: strip the
-    // producer's outputs so the count reads zero. The §5.1 preimage then
-    // commits to the empty-field constant, which is not what that transaction
-    // commits AT FIELD 2, so the door refuses before the count is ever read.
+    // ## Attack 5 — stripping outputs commits to the empty-field constant, so
+    // the door refuses at field 2 before reading the count.
     await expect(
       submitTurns(buildReferenceInputNoIdxStep04, {
         lucid: proverLucid,
@@ -785,13 +786,13 @@ describe("reference-input-no-idx fault-proof emulator lifecycle", () => {
         threadOutRef: outRefLabel(fourthStepUtxo),
         outputsPreimage: { outputsPreimage: [] },
         nativeTxCompactCbor: fixture.producingTxInclusion.nativeTxCompactCbor,
+        witnessSetCompactCbor: fixture.producingWitnessSetCompactCbor,
         referenceScriptUtxo: step04Ref,
         awaitConfirmation: true,
       }),
     ).rejects.toThrow(/the disputed transaction commits at §2\.5 field 2/u);
 
-    // The thread is stuck at step 04, no fraud-proof token exists, and the
-    // honest block is still queued.
+    // Thread remains at step 04, no proof token exists, and block stays queued.
     const stillFourthStep = await expectSingleUtxoWithUnit(
       proverLucid,
       step03Result.fourthStepAddress,

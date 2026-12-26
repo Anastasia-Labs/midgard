@@ -9,10 +9,7 @@ import { Effect } from "effect";
 import { expect } from "vitest";
 
 import type { FaultProofFieldGrammarDeployment } from "../src/field-grammar-certificate.js";
-import {
-  type FaultProofFieldOpeningPlan,
-  planFaultProofFieldOpening,
-} from "../src/field-opening.plan-fault-proof-field-opening.js";
+import { planFaultProofFieldOpening } from "../src/field-opening.plan-fault-proof-field-opening.js";
 import { submitRemoveFraudulentBlock } from "../src/remove-fraudulent-block.submit-remove-fraudulent-block.js";
 import type { SubmitStep01TxInclusion } from "../src/step-support.js";
 import { buildForcedTransactionLeafMembershipProof } from "../src/transition-trace/witnesses.build-source-membership-proof.js";
@@ -52,7 +49,6 @@ import {
 } from "./support/emulator/registered-chain.js";
 import { buildRemovalDeploymentInfo } from "./support/emulator/removal-deployment.build-removal-deployment-info.js";
 import { submitSetupTx } from "./support/emulator/setup-tx.submit-setup-tx.js";
-import { TRACED_REFUSALS } from "./support/emulator/traced-refusals.js";
 import { submitFamilyCancel } from "./support/linear-fault-cancel.js";
 import { buildDecodingBlockFixture } from "./support/native-script-decoding-emulator.build-decoding-block-fixture.js";
 import { recordPlutusItem } from "./support/script-decode-emulator.js";
@@ -64,7 +60,7 @@ import {
 } from "./support/submit-steps.js";
 import {
   ADJACENT_FIELD_BYTES,
-  overBoundFieldCarriagePlan,
+  overBoundWitnessOpeningPlan,
   scriptWitnessField,
 } from "./support/witness-script-decoding-raw.over-bound-field-carriage-plan.js";
 import {
@@ -79,6 +75,7 @@ import {
   CANCELLABLE_STEPS,
   CATEGORY_ID,
   coverage,
+  exactOverBoundWitnessScanState,
   exactWitnessScanState,
   record,
   type Shape,
@@ -159,7 +156,7 @@ export const makeHarness = async ({
           label: `witness-script-decoding step ${(index + 1).toString()}`,
         }),
       );
-      if (!publicationsRecorded && !TRACED_REFUSALS) {
+      if (!publicationsRecorded) {
         record(`publish-step0${(index + 1).toString()}`, published.measurement);
       }
       references.push(published.result.utxo);
@@ -500,64 +497,67 @@ export const makeHarness = async ({
     };
   };
 
-  /**
-   * The adjacent-over-bound refusal. The three chunks of a field one byte
-   * past the aggregate bound are real publications; the certificate mint's
-   * `verify_field_preimage_certificate_v1` refuses `total_length` on chain,
-   * so no door can ever open the field. The core planner refuses the same
-   * preimage before any transaction is built, so the plan is derived by the
-   * raw support exactly as an adversarial publisher would derive it.
-   */
-  const certifyOverBoundField = async (shape: Shape) => {
+  /** Over-bound (32,769 B): certifiable for committed_field_shape, refused by step 02. */
+  const certifyOverBoundField = async (
+    shape: Shape,
+    blockOutRef: string,
+    inclusion: Parameters<typeof step01Accepted>[1],
+  ) => {
     const preimage = scriptWitnessField(shape.items);
     expect(preimage).toHaveLength(ADJACENT_FIELD_BYTES);
-    const plan = overBoundFieldCarriagePlan({
+    const planned = overBoundWitnessOpeningPlan({
       owner: signer.paymentKeyHash,
       txId: shape.txId,
       preimage,
+      carriage: shape.carriage,
     });
-    const planned: FaultProofFieldOpeningPlan = {
-      sourceKind: 0n,
-      fieldIndex: SDKFraudProof.MIDGARD_FIELD_INDEX.scriptWitnesses,
-      nativeTxId: shape.txId,
-      nativeTxCompactCbor: shape.carriage.compactCbor,
-      preimage,
-      itemCount: 1,
-      commitment: plan.commitment.toString("hex"),
-      plan,
-      witnessSet: shape.carriage.witnessSet,
-      witnessSetHash: shape.carriage.witnessSetHash,
-    };
-    const chunkUtxos = await publishFieldCarriage({
+    const carriageUtxos = await publishFieldCarriage({
       lucid,
       signer,
       planned,
       publisherAddress: signer.proofMaterialsAddress,
       label: `witness field ${shape.label}`,
     });
-    expect(chunkUtxos).toHaveLength(3);
-    await expectOnchainRefusal(() =>
-      certifyFieldCarriage({
-        lucid,
-        network,
-        signer,
-        planned,
-        certificatePolicyId: contracts.fieldPreimageCertificatePolicyId,
-        certificateMintingScript:
-          contracts.fieldPreimageCertificateMintingScript,
-        certificateReferenceScriptUtxo: requireCertificateReference(),
-        chunkUtxos,
-        compactCbor: shape.carriage.compactCbor,
-        witnessSetCompactCbor: shape.carriage.witnessSetCompactCbor,
-      }),
+    expect(carriageUtxos).toHaveLength(3);
+    const { certificateUtxo } = await certifyFieldCarriage({
+      lucid,
+      network,
+      signer,
+      planned,
+      certificatePolicyId: contracts.fieldPreimageCertificatePolicyId,
+      certificateMintingScript: contracts.fieldPreimageCertificateMintingScript,
+      certificateReferenceScriptUtxo: requireCertificateReference(),
+      chunkUtxos: carriageUtxos,
+      compactCbor: shape.carriage.compactCbor,
+      witnessSetCompactCbor: shape.carriage.witnessSetCompactCbor,
+    });
+    const at02 = await step01Accepted(
+      await init(blockOutRef, null),
+      inclusion,
+      blockOutRef,
+      0n,
     );
+    const nextState = exactOverBoundWitnessScanState(
+      contracts.steps[2].spendingScriptHash,
+      shape,
+    );
+    await expectOnchainRefusal(() =>
+      step02Raw(
+        at02,
+        shape,
+        undefined,
+        { carriageUtxos, certificateUtxo },
+        { nextState, plannedOverride: planned },
+      ),
+    );
+    await cancel(at02, 1, null);
     coverage.adjacentOverBoundRefused();
   };
 
   const step02Raw = (
     threadOutRef: string,
     shape: Shape,
-    evidence: WitnessScriptDecodingEvidence,
+    evidence: WitnessScriptDecodingEvidence | undefined,
     published: Awaited<ReturnType<typeof publishField>>,
     patch: Partial<
       Parameters<typeof submitWitnessScriptDecodingStep02Raw>[0]
@@ -576,7 +576,7 @@ export const makeHarness = async ({
       carriageUtxos: published.carriageUtxos,
       certificateUtxo: published.certificateUtxo,
       referenceScriptUtxo: ref(1),
-      nextState: exactScanState(evidence),
+      nextState: patch.nextState ?? exactScanState(evidence!),
       ...patch,
     });
 

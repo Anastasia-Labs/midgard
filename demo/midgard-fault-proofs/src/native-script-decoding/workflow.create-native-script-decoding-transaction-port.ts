@@ -5,7 +5,6 @@ import { Data, type LucidEvolution, type UTxO } from "@lucid-evolution/lucid";
 import { resolveFaultProofFieldPreimageCertificate } from "../field-opening.certify-fault-proof-field-carriage.js";
 import { planFaultProofFieldOpening } from "../field-opening.plan-fault-proof-field-opening.js";
 import { resolveFaultProofFieldCarriagePublications } from "../field-opening.publish-fault-proof-field-carriage.js";
-import { resolvePublishedProofChunks } from "../publish-proof-chunks.js";
 import type { StateQueueMutationLeaseCoordinator } from "../remove-fraudulent-block.js";
 import { parseOutRef, type ResolvedProverSigner } from "../runtime.js";
 import {
@@ -14,6 +13,10 @@ import {
 } from "../step-support.js";
 import { buildInit } from "../submit-init.submit-init.js";
 import { keyValuePhasProof } from "../transition-trace/phas.js";
+import {
+  buildEventToStepMembershipProof,
+  buildIndexedTraceProof,
+} from "../transition-trace/witnesses.build-source-membership-proof.js";
 import type { FaultProofWitnessReferenceScripts } from "../witness-reference-scripts.js";
 import { type CompleteCanonicalReplayContext } from "../workflow/complete-replay.js";
 import { type CursorFamilyTransactionPort } from "../workflow/cursor-family-adapter.admit-reference-scripts.js";
@@ -24,6 +27,7 @@ import {
 } from "../workflow/cursor-family-runtime.js";
 import { type FraudProofWorkflowDeploymentBinding } from "../workflow/deployment-manifest-binding.js";
 import type { FraudProofL1Source } from "../workflow/l1-source.js";
+import { resolveDirectFirstProofChunks } from "../workflow/proof-chunk-prerequisite.route-action-identity.js";
 import { proofMaterialsAccess } from "../workflow/proof-materials-view.js";
 import { workflowStepTransaction } from "../workflow/step-transaction.js";
 import {
@@ -104,6 +108,44 @@ export const namesField = (a: Prepared) =>
   (a.coordinate.outpointSourceKind === "0" ||
     a.coordinate.outpointSourceKind === "1") &&
   BigInt(a.coordinate.outpointCursor) >= 0n;
+
+export const step02ProofCbor = async ({
+  lucid,
+  threadOutRef,
+  prepared,
+}: {
+  readonly lucid: LucidEvolution;
+  readonly threadOutRef: string;
+  readonly prepared: Prepared;
+}): Promise<string | null> => {
+  const utxos = await lucid.utxosByOutRef([
+    parseOutRef(threadOutRef, "nativeScriptDecoding step-02 thread"),
+  ]);
+  const datumCbor = utxos[0]?.datum;
+  if (datumCbor == null) return null;
+  let bindState: SDKFraudProof.NativeScriptDecodingStagedBindState | null;
+  try {
+    bindState = Data.from(
+      datumCbor,
+      SDKFraudProof.NativeScriptDecodingStep02StagedDatum,
+    ).data;
+  } catch {
+    return null;
+  }
+  if (bindState === null || bindState === "PendingForced") return null;
+  if ("BoundAccepted" in bindState || "OpenedForced" in bindState) {
+    const ev = await buildEventToStepMembershipProof({
+      reconstruction: prepared.current,
+      eventKey: prepared.eventKey,
+    });
+    return Data.to(ev.proof, SDK.Proof);
+  }
+  const step = await buildIndexedTraceProof({
+    reconstruction: prepared.current,
+    stepIndex: bindState.StagedEvent.step_index,
+  });
+  return Data.to(step.proof, SDK.Proof);
+};
 
 export const createNativeScriptDecodingTransactionPort = (
   config: BoundConfig,
@@ -189,34 +231,50 @@ export const createNativeScriptDecodingTransactionPort = (
                       "stateQueueBlockOutRef",
                     ),
                     txInclusion: inclusion,
-                    publishedProofChunks: await resolvePublishedProofChunks({
-                      lucid: config.lucid,
+                    publishedProofChunks: await resolveDirectFirstProofChunks({
+                      action,
                       address: config.signer.proofMaterialsAddress,
                       proofCbor: inclusion.txMembershipProofCbor,
-                      view: config.signer.proofMaterials,
-                      holder,
                     }),
                     referenceScriptUtxo: config.references.steps[0],
                     witnessReferenceScripts: config.references.witnesses,
                   });
                 }
-              case "step_02":
+              case "step_02": {
+                const step02Proof = await step02ProofCbor({
+                  lucid: config.lucid,
+                  threadOutRef,
+                  prepared: a,
+                });
+                const publishedProofChunks =
+                  step02Proof === null
+                    ? []
+                    : await resolveDirectFirstProofChunks({
+                        action,
+                        address: config.signer.proofMaterialsAddress,
+                        proofCbor: step02Proof,
+                      });
                 return await buildNativeScriptDecodingStep02({
                   ...common,
+                  blueprint: config.binding.blueprint,
+                  network: config.binding.network,
                   reconstruction: a.current,
                   forcedOrderKey:
                     "ForcedTransactionEventKey" in a.eventKey
                       ? a.eventKey.ForcedTransactionEventKey.tx_order_id
                       : undefined,
                   chosenOutpoint:
-                    a.direction === 0n
+                    a.direction === 0n || a.scanReasonClass === null
                       ? {
                           sourceKind: BigInt(a.coordinate.outpointSourceKind),
                           cursor: BigInt(a.coordinate.outpointCursor),
                         }
                       : undefined,
+                  publishedProofChunks,
                   referenceScriptUtxo: config.references.steps[1],
+                  witnessReferenceScripts: config.references.witnesses,
                 });
+              }
               case "step_03": {
                 const planned = namesField(a)
                   ? subjectPlan(a, config.signer.paymentKeyHash)
@@ -280,10 +338,10 @@ export const createNativeScriptDecodingTransactionPort = (
                 ]);
                 if (utxos.length !== 1 || !utxos[0]!.datum)
                   throw new Error("nativeScriptDecoding scan thread absent");
-                const datum = Data.from(
-                  utxos[0]!.datum,
-                  SDKFraudProof.NativeScriptDecodingStep03AdvanceOrCloseDatum,
-                );
+                const datum =
+                  SDKFraudProof.decodeNativeScriptDecodingScanStepDatum(
+                    utxos[0]!.datum,
+                  );
                 if (datum.data === null)
                   throw new Error("nativeScriptDecoding absent scan datum");
                 const hash = datum.data.machine_state_hash;

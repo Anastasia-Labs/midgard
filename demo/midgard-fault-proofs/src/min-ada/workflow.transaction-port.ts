@@ -1,6 +1,5 @@
 import { type LucidEvolution } from "@lucid-evolution/lucid";
 
-import { resolvePublishedProofChunks } from "../publish-proof-chunks.js";
 import type { StateQueueMutationLeaseCoordinator } from "../remove-fraudulent-block.js";
 import { type ResolvedProverSigner } from "../runtime.js";
 import type { FaultProofWitnessReferenceScripts } from "../witness-reference-scripts.js";
@@ -15,6 +14,7 @@ import {
   type ManifestBoundFamilyWorkflow,
 } from "../workflow/family-definition.js";
 import type { FraudProofL1Source } from "../workflow/l1-source.js";
+import { resolveDirectFirstProofChunks } from "../workflow/proof-chunk-prerequisite.route-action-identity.js";
 import { proofMaterialsAccess } from "../workflow/proof-materials-view.js";
 import { workflowStepTransaction } from "../workflow/step-transaction.js";
 import { buildMinAdaInit } from "./submit-init.js";
@@ -80,17 +80,12 @@ export const transactionPort = (
     }
     if (input.stage === "step_01") {
       const chunks = !isForced(admitted)
-        ? await resolvePublishedProofChunks({
-            lucid: config.lucid,
+        ? await resolveDirectFirstProofChunks({
+            action,
             address: config.signer.proofMaterialsAddress,
             proofCbor: admitted.prepared.txInclusion.txMembershipProofCbor,
-            view: config.signer.proofMaterials,
-            holder,
           })
         : [];
-      if (chunks === undefined) {
-        throw new Error("min-ada transaction proof disappeared");
-      }
       return Object.freeze({
         transaction: (
           await workflowStepTransaction(

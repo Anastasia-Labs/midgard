@@ -16,7 +16,6 @@ import type { DirectSourceResourceFixture } from "./direct-source-resource-fixtu
 import { setupDirectSourceResourceThread } from "./direct-source-resource-setup.js";
 import { measureCompleteSignedTransaction } from "./emulator/measurement.js";
 import { EMULATOR_PROTOCOL_PARAMETERS } from "./emulator/protocol-parameters.js";
-import { TRACED_REFUSALS } from "./emulator/traced-refusals.js";
 
 type Transition = Parameters<
   ReturnType<typeof createDirectComponentStepper>["complete"]
@@ -59,10 +58,6 @@ export const measureDirectSourceResourcePath = async (
   fixture: DirectSourceResourceFixture,
   budget: 1 | 100,
 ) => {
-  if (TRACED_REFUSALS)
-    throw new Error(
-      "F2 resource measurement requires untraced scripts and unchanged publication limits",
-    );
   const { material, inputs, evidence, root, count } = fixture;
   const setup = await setupDirectSourceResourceThread(fixture);
   const {

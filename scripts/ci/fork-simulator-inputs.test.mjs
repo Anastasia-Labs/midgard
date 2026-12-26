@@ -62,7 +62,7 @@ test("a pull request touching only non-inputs skips the suites", () => {
     inputs: real,
     git: fakeGit({
       changed: [
-        "onchain/aiken/validators/state_queue.ak",
+        "onchain/plutarch/src/Midgard/Validators/StateQueue.hs",
         "demo/midgard-fault-proofs/src/index.ts",
         "demo/midgard-watcher/src/index.ts",
         "docs/agents/contracts.md",

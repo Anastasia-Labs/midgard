@@ -48,7 +48,7 @@ const durationTablePath = fileURLToPath(
 );
 
 /** Every project's global setup: creates one database per worker shard, with
- * the node schema, before any file runs, after refusing a stale onchain/aiken/plutus.json,
+ * the node schema, before any file runs, after refusing a stale onchain/plutarch/plutus.json,
  * and gives the run its shared fixture directory. Each project lists it, and
  * `tests/global-setup.ts` runs its work once per run. */
 const runSetup = [

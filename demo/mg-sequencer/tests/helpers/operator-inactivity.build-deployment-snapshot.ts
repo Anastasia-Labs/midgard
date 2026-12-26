@@ -8,7 +8,6 @@ import {
   Lucid,
   type LucidEvolution,
   paymentCredentialOf,
-  PROTOCOL_PARAMETERS_DEFAULT,
   type TxSignBuilder,
 } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
@@ -30,13 +29,13 @@ import { emulatorGenesisLucid } from "./emulator-genesis-lucid.js";
 import { bindNodeFollower } from "./follower-emulator.host.js";
 import { followerEmulatorInstalled } from "./follower-emulator.js";
 import { runWithoutFollower } from "./intent-journal.js";
+import { pv11EmulatorProtocolParameters } from "./mainnet-protocol-parameters.js";
 import { loadRealMidgardContractsForTest } from "./real-midgard-contracts.js";
 
-export const EMULATOR_PROTOCOL_PARAMETERS = {
-  ...PROTOCOL_PARAMETERS_DEFAULT,
+export const EMULATOR_PROTOCOL_PARAMETERS = pv11EmulatorProtocolParameters({
   maxTxSize: 65_536,
   maxCollateralInputs: 3,
-} as const;
+});
 
 /**
  * `operator-directory/registered-operators.ak` enforces

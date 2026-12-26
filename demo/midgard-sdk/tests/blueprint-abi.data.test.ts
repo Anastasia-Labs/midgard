@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 
 import { Constr, Data } from "@lucid-evolution/lucid";
 import { describe, expect, it } from "vitest";
@@ -6,16 +6,25 @@ import { describe, expect, it } from "vitest";
 import { parseExactAikenDataCbor } from "../src/blueprint-abi/index.js";
 import { ValidationTraceProof } from "../src/index.js";
 
+const builtBlueprintUrl = new URL(
+  "../../../onchain/plutarch/plutus.json",
+  import.meta.url,
+);
+const schemaBlueprintUrl = new URL(
+  "../../../onchain/plutarch/blueprint-schema.json",
+  import.meta.url,
+);
 const blueprint = JSON.parse(
   readFileSync(
-    new URL("../../../onchain/aiken/plutus.json", import.meta.url),
+    process.env.MIDGARD_REAL_BLUEPRINT_PATH ??
+      (existsSync(builtBlueprintUrl) ? builtBlueprintUrl : schemaBlueprintUrl),
     "utf8",
   ),
 ) as unknown;
 
 const DEFINITION = "midgard/validation_trace_v1/ValidationTraceProof";
 
-describe("exact Aiken blueprint data validation", () => {
+describe("exact blueprint data validation", () => {
   it("accepts the generated validation-trace proof ABI", () => {
     const cbor = Data.to(
       {

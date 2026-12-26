@@ -14,11 +14,19 @@ import { listMemoryIsReadFromNode } from "./cek-machine.data-node-topology-match
 import { listItemPayloadWords } from "./cek-machine.verify-semantic-list.js";
 
 /**
- * Whether the builtin is proved as one semantic step: tags 29 to 50 except
- * mapData (38) and unMapData (43), which start the map-conversion steps.
+ * Whether the builtin is always proved as one semantic step: tags 29 to 50
+ * except mapData (38) and unMapData (43), which start the map-conversion steps.
  */
-const isSemanticStepTag = (tag: bigint): boolean =>
+const isAlwaysSemanticTag = (tag: bigint): boolean =>
   tag >= 29n && tag <= 50n && tag !== 38n && tag !== 43n;
+
+/** Wave 6a O(1) semantic builtins that stay direct when small & revealed, and
+ * route to semantic when compacted or past the direct carriage bound. */
+const isCompactedSemanticTag = (tag: bigint): boolean =>
+  tag === 28n || tag === 89n || tag === 90n || tag === 98n;
+
+const isSemanticStepTag = (tag: bigint): boolean =>
+  isAlwaysSemanticTag(tag) || isCompactedSemanticTag(tag);
 
 /**
  * Whether a semantic pair component of this type has its memory derived from
@@ -105,6 +113,13 @@ export const isMidgardCekSemanticStep = (
   application?: MidgardCekDirectBuiltinApplication,
 ): boolean => {
   if (!isSemanticStepTag(tag)) return false;
+  if (isCompactedSemanticTag(tag)) {
+    const primary = arguments_[0];
+    return (
+      primary?.kind !== "constant" ||
+      !midgardCekDirectBuiltinFits(tag, arguments_, application)
+    );
+  }
   const source = arguments_[1];
   if (
     tag !== 32n ||
@@ -122,8 +137,15 @@ export const isMidgardCekSemanticStep = (
   );
 };
 
-const semanticResultType = (type: MidgardCekConstantType): boolean =>
-  type.kind === "data" || type.kind === "list" || type.kind === "pair";
+const semanticResultType = (
+  tag: bigint,
+  type: MidgardCekConstantType,
+): boolean =>
+  type.kind === "data" ||
+  type.kind === "list" ||
+  type.kind === "pair" ||
+  (tag === 89n && type.kind === "integer") ||
+  (tag === 90n && type.kind === "array");
 
 const present = (
   tag: bigint,
@@ -138,29 +160,36 @@ const present = (
 
 /**
  * The presentation of a semantic step's result. A revealed Data, list or pair
- * result is presented by its semantic summary, which has the same value root
- * and memory; a scalar result and every other value are presented as given.
+ * result (plus `lengthOfArray` integer and `listToArray` array results) is
+ * presented by its semantic summary, which has the same value root and memory;
+ * every other value is presented as given.
  */
 export const presentMidgardCekSemanticResult = (
   tag: bigint,
   result: MidgardCekDirectValueWitness,
-): MidgardCekDirectValueWitness => present(tag, result, semanticResultType);
+): MidgardCekDirectValueWitness =>
+  present(tag, result, (type) => semanticResultType(tag, type));
 
 /**
  * The presentation of a semantic step's arguments. A revealed Data argument,
  * and a list or pair argument whose memory the verifier derives from its
  * payload nodes, is presented by its semantic summary, except that a mkCons
- * item is presented only when its type is `listItemArgumentType`; every other
- * argument is presented as given.
+ * item is presented only when its type is `listItemArgumentType`; Wave 6a
+ * compacted tags (`28`, `89`, `90`, `98`) compact their first argument; every
+ * other argument is presented as given.
  */
 export const presentMidgardCekSemanticArguments = (
   tag: bigint,
   arguments_: readonly MidgardCekDirectValueWitness[],
 ): readonly MidgardCekDirectValueWitness[] =>
-  arguments_.map((argument, index) =>
-    present(
+  arguments_.map((argument, index) => {
+    if (index === 0 && isCompactedSemanticTag(tag)) {
+      return present(tag, argument, () => true);
+    }
+    if (tag === 28n) return argument;
+    return present(
       tag,
       argument,
       tag === 32n && index === 0 ? listItemArgumentType : semanticArgumentType,
-    ),
-  );
+    );
+  });

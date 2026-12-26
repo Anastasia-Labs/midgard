@@ -13,6 +13,7 @@ import {
   daHashPreimageEvidenceFromCommittedLeaf,
   DaHashPreimageStep01SpendRedeemer,
   DaHashPreimageStep02Datum,
+  selectDaHashPreimageStep01Route,
 } from "@al-ft/midgard-sdk/fraud-proof";
 import {
   type BuildTxWithRedeemer,
@@ -27,6 +28,7 @@ import {
 } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 
+import { type PublishedProofChunk } from "./proof-chunk-carriage.js";
 import {
   encodeRawPhasMembershipProofRedeemer,
   fetchUtxoByOutRef,
@@ -45,6 +47,11 @@ import {
   requireComputationThreadToken,
   requireInitialStepDatum,
 } from "./step-support.js";
+import {
+  buildDaHashPreimageStep01OversizedBlake2b,
+  tryReadOversizedBlake2bState,
+} from "./submit-da-hash-preimage-step-01.oversized-blake2b.js";
+import { buildDaHashPreimageStep01OversizedChunks } from "./submit-da-hash-preimage-step-01.oversized-chunks.js";
 import {
   type DaHashPreimageStep01Build,
   type DaHashPreimageStep01Layout,
@@ -66,6 +73,9 @@ export const buildDaHashPreimageStep01 = async ({
   threadOutRef,
   stateQueueBlockOutRef,
   txInclusion,
+  publishedLeafChunkUtxos,
+  publishedProofChunks,
+  blake2bBatchBytes,
   referenceScriptUtxo,
   witnessReferenceScripts,
 }: {
@@ -77,6 +87,12 @@ export const buildDaHashPreimageStep01 = async ({
   readonly threadOutRef: string;
   readonly stateQueueBlockOutRef: string;
   readonly txInclusion: SubmitDaHashPreimageTxInclusion;
+  /** Published raw-bytes chunk UTxOs for Arm 1 (`593..60,000 B` leaves). */
+  readonly publishedLeafChunkUtxos?: readonly UTxO[];
+  /** Published MPF proof chunks for Arm 1 / Arm 2 delegated `mpf_chunked_verify`. */
+  readonly publishedProofChunks?: readonly PublishedProofChunk[];
+  /** Positive multiple-of-128 batch size for Arm 2 (`> 60,000 B` leaves). */
+  readonly blake2bBatchBytes?: number;
   /** The mandatory published step-01 reference script. */
   readonly referenceScriptUtxo?: UTxO;
   /** Required published witness reference scripts for this transaction. */
@@ -132,7 +148,13 @@ export const buildDaHashPreimageStep01 = async ({
     categoryId: daHashPreimageCategory.categoryId,
     categoryLabel: "da-hash-preimage",
   });
-  requireInitialStepDatum({ threadUtxo, signer });
+  const existingBlake2bState = tryReadOversizedBlake2bState({
+    threadUtxo,
+    signer,
+  });
+  if (existingBlake2bState === null) {
+    requireInitialStepDatum({ threadUtxo, signer });
+  }
   const stateQueueHeaderHash = resolveFraudulentHeaderHash({
     stateQueuePolicyId,
     fraudulentBlockUtxo: stateQueueBlockUtxo,
@@ -166,14 +188,80 @@ export const buildDaHashPreimageStep01 = async ({
   }
 
   // Re-run the rule over the committed leaf bytes.
+  const leafBytes = Buffer.from(txInclusion.committedLeafValueCbor, "hex");
   const evidence = daHashPreimageEvidenceFromCommittedLeaf({
     committedTxId: txInclusion.committedTxId,
-    committedLeafValue: Buffer.from(txInclusion.committedLeafValueCbor, "hex"),
+    committedLeafValue: leafBytes,
   });
   if (!evidence.isViolation) {
     throw new Error(
       `--tx-inclusion committed leaf ${evidence.committedTxId} derives its own key; a valid block cannot be challenged.`,
     );
+  }
+
+  const stepScriptCarriage = witnessSpendingValidatorCarriage({
+    script: contracts.daHashPreimage.steps[0].spendingScript,
+    referenceUtxo: referenceScriptUtxo,
+    label: "da-hash-preimage step 01 validator",
+  });
+  const route =
+    existingBlake2bState !== null
+      ? "oversizedBlake2b"
+      : selectDaHashPreimageStep01Route(leafBytes.length);
+  if (route === "oversizedChunks") {
+    return await buildDaHashPreimageStep01OversizedChunks({
+      lucid,
+      blueprint,
+      network,
+      signer,
+      threadOutRef,
+      stateQueueBlockOutRef,
+      threadUtxo,
+      threadToken,
+      hubOracleUtxo,
+      stateQueueBlockUtxo,
+      computationThreadPolicyId: contracts.computationThread.policyId,
+      firstStepAddress: contracts.daHashPreimage.steps[0].spendingScriptAddress,
+      secondStepAddress:
+        contracts.daHashPreimage.steps[1].spendingScriptAddress,
+      step01Script: contracts.daHashPreimage.steps[0].spendingScript,
+      stepScriptCarriage,
+      referenceScriptUtxo,
+      witnessReferenceScripts,
+      txInclusion,
+      evidence,
+      leafBytes,
+      publishedLeafChunkUtxos,
+      publishedProofChunks,
+    });
+  }
+  if (route === "oversizedBlake2b") {
+    return await buildDaHashPreimageStep01OversizedBlake2b({
+      lucid,
+      blueprint,
+      network,
+      signer,
+      threadOutRef,
+      stateQueueBlockOutRef,
+      threadUtxo,
+      threadToken,
+      hubOracleUtxo,
+      stateQueueBlockUtxo,
+      computationThreadPolicyId: contracts.computationThread.policyId,
+      firstStepAddress: contracts.daHashPreimage.steps[0].spendingScriptAddress,
+      secondStepAddress:
+        contracts.daHashPreimage.steps[1].spendingScriptAddress,
+      step01Script: contracts.daHashPreimage.steps[0].spendingScript,
+      stepScriptCarriage,
+      referenceScriptUtxo,
+      witnessReferenceScripts,
+      txInclusion,
+      evidence,
+      leafBytes,
+      publishedProofChunks,
+      existingState: existingBlake2bState,
+      blake2bBatchBytes,
+    });
   }
 
   const funding = await fundStep(lucid, { signer });
@@ -185,11 +273,6 @@ export const buildDaHashPreimageStep01 = async ({
     network,
     phasMembershipScript,
   );
-  const stepScriptCarriage = witnessSpendingValidatorCarriage({
-    script: contracts.daHashPreimage.steps[0].spendingScript,
-    referenceUtxo: referenceScriptUtxo,
-    label: "da-hash-preimage step 01 validator",
-  });
   const phasMembershipCarriage = witnessWithdrawalValidatorCarriage({
     script: phasMembershipScript,
     referenceUtxo: witnessReferenceScripts?.phasMembershipWithdraw,
@@ -245,15 +328,17 @@ export const buildDaHashPreimageStep01 = async ({
       {
         Continue: [
           {
-            input_index: layout.inputIndex,
-            output_index: layout.outputIndex,
-            hub_ref_input_index: layout.hubOracleRefInputIndex,
-            state_queue_node_ref_input_index:
-              layout.stateQueueNodeRefInputIndex,
-            native_tx_id: txInclusion.committedTxId,
-            l2_transaction_source_cbor: txInclusion.committedLeafValueCbor,
-            transactions_phas_root: txInclusion.transactionsPhasRoot,
-            tx_membership_proof: txInclusion.txMembershipProof,
+            NativeTxInclusionArgs: {
+              input_index: layout.inputIndex,
+              output_index: layout.outputIndex,
+              hub_ref_input_index: layout.hubOracleRefInputIndex,
+              state_queue_node_ref_input_index:
+                layout.stateQueueNodeRefInputIndex,
+              native_tx_id: txInclusion.committedTxId,
+              l2_transaction_source_cbor: txInclusion.committedLeafValueCbor,
+              transactions_phas_root: txInclusion.transactionsPhasRoot,
+              tx_membership_proof: txInclusion.txMembershipProof,
+            },
           },
         ],
       },
@@ -336,5 +421,7 @@ export const buildDaHashPreimageStep01 = async ({
     stateQueueNodeRefInputIndex: Number(
       resolvedLayout.stateQueueNodeRefInputIndex,
     ),
+    arm: "inline",
+    completedStep01: true,
   };
 };

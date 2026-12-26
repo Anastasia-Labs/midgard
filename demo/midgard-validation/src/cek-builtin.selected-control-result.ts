@@ -23,6 +23,7 @@ import {
   midgardCekPv11BuiltinCostSizes,
 } from "./cek-builtin.pv11.js";
 import {
+  decodeMidgardCekConstantTypeCbor,
   decodeMidgardCekConstantWitness,
   hashMidgardCekConstantWitness,
   hashMidgardCekSemanticConstantWitness,
@@ -283,7 +284,15 @@ export const midgardCekDirectBuiltinCostSizes = (
     if (arguments_.length !== 2) {
       throw new Error("trace requires two arguments");
     }
-    const message = decodedDirectConstant(arguments_[0]!);
+    const arg0 = arguments_[0]!;
+    if (arg0.kind === "semanticConstant") {
+      const type = decodeMidgardCekConstantTypeCbor(arg0.witness.typeCbor);
+      if (type.kind !== "string") {
+        throw new Error("trace requires a string message");
+      }
+      return Object.freeze([arg0.witness.memory, 1n]);
+    }
+    const message = decodedDirectConstant(arg0);
     if (message.type.kind !== "string" || !(message.payload instanceof DataB)) {
       throw new Error("trace requires a string message");
     }

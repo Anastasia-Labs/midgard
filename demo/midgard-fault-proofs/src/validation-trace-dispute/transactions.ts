@@ -70,6 +70,8 @@ export type ValidationTraceOneStepReferences = Readonly<{
     machine: UTxO;
     mapConversion: UTxO;
     caseConstant: UTxO;
+    semanticMemoryLoop: UTxO;
+    stagedBlsFinalLoop: UTxO;
   }>;
   /** The arms of the builtin chains (core groups 3 to 10); without them a
    * thread at a CEK builtin step waits. */

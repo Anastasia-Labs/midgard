@@ -25,7 +25,7 @@ describe("DA bond pool: the real InitPool", () => {
   const blueprint = parseFaultProofBlueprint(
     JSON.parse(
       readFileSync(
-        new URL("../../../onchain/aiken/plutus.json", import.meta.url),
+        new URL("../../../onchain/plutarch/plutus.json", import.meta.url),
         "utf8",
       ),
     ) as unknown,

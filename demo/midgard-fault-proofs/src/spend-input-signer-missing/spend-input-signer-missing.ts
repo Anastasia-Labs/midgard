@@ -1,12 +1,10 @@
 import {
   buildMidgardBoundedItem,
-  decodeMidgardAddressBytes,
   decodeMidgardAddressWitnessFieldPreimage,
   decodeMidgardFieldPreimage,
   decodeMidgardInputFieldPreimage,
   decodeMidgardLedgerOutputCommitment,
   decodeMidgardSpendInputItem,
-  decodeMidgardTxOutput,
   selectMidgardFieldCarriageTier,
 } from "@al-ft/midgard-core";
 import { deriveMidgardForcedTxFaultEvidenceMaterial } from "@al-ft/midgard-core/codec/forced";
@@ -16,8 +14,6 @@ import {
   type TransitionStep,
 } from "@al-ft/midgard-sdk/core";
 import {
-  acceptedVerdictSubject,
-  forcedVerdictSubject,
   PROOF_THREAD_DIRECTION_WRONGFUL_ACCEPTANCE,
   PROOF_THREAD_DIRECTION_WRONGFUL_REJECTION,
   type VerdictSubject,
@@ -32,20 +28,28 @@ import {
 import type { CanonicalBlockEvidence } from "../evidence/canonical-block-evidence.js";
 import { claimedItem } from "../evidence/claimed-coordinate.js";
 import { nativeScanFields } from "../evidence/scan-transaction.js";
-import { ledgerEntryLeaf } from "../ledger-at.js";
 import type { Ledger, LedgerRead } from "../ledger-store/index.js";
 import type { AuthenticatedPriorLedgerOutput } from "../resolved-output-non-canonical/resolved-output-non-canonical.js";
 import {
   type SignerWitnessScanEvidence,
   signerWitnessVerdictCloses,
 } from "../signer-witness-scan/evidence.js";
-import { scanSignerWitnesses } from "../signer-witness-scan/signer-witness-scan.js";
+import { eventKeyFingerprint } from "../transition-trace/reconstruct.transition-trace-reconstruction.js";
 import {
-  type DecodedForcedTransactionEntry,
-  type DecodedTransactionEntry,
-  eventKeyFingerprint,
-} from "../transition-trace/reconstruct.transition-trace-reconstruction.js";
+  resolveSpendInputDescriptor,
+  type SpendInputSignerReplayEvent,
+  spendInputSignerReplayEvents,
+  spendSignerFromAddress,
+} from "./resolved-output.js";
 import { spendInputSignerDetectionId } from "./workflow.js";
+
+export {
+  resolveSpendInputDescriptor,
+  type SpendInputSignerReplayEvent,
+  spendInputSignerReplayEvent,
+  spendInputSignerReplayEvents,
+  spendSignerFromAddress,
+} from "./resolved-output.js";
 
 export const SPEND_INPUT_SIGNER_MISSING_CATEGORY =
   "spendInputSignerMissing" as const;
@@ -177,22 +181,6 @@ const signerWitnesses = (
   return witnesses;
 };
 
-const spendSigner = (
-  output: Buffer,
-  transactionId: string,
-  witnesses: ReturnType<typeof signerWitnesses>,
-) => {
-  const { paymentCredential } = decodeMidgardAddressBytes(
-    decodeMidgardTxOutput(output).address,
-  );
-  if (paymentCredential.kind !== "PubKey") return undefined;
-  const paymentCredentialHex = paymentCredential.hash.toString("hex");
-  return {
-    paymentCredentialHex,
-    ...scanSignerWitnesses({ transactionId, witnesses, paymentCredentialHex }),
-  };
-};
-
 const prepareEvidence = <R extends ResolvedOutput>({
   subject,
   inputIndex,
@@ -278,7 +266,11 @@ const prepareEvidence = <R extends ResolvedOutput>({
     !descriptor.itemCommitment.equals(item.commitment)
   )
     return fail("prior-ledger descriptor does not bind the resolved output");
-  const scan = spendSigner(outputCbor, subject.transaction_id, witnesses);
+  const scan = spendSignerFromAddress(
+    descriptor.address,
+    subject.transaction_id,
+    witnesses,
+  );
   if (scan === undefined) {
     return direct("script_credential");
   }
@@ -296,59 +288,6 @@ const prepareEvidence = <R extends ResolvedOutput>({
 
 export const prepareSpendInputSignerMissingEvidence =
   prepareEvidence<AuthenticatedPriorLedgerOutput>;
-
-/** Inspect every accepted input or the coordinate a forced rejection cites. */
-export type SpendInputSignerReplayEvent = Readonly<{
-  subject: VerdictSubject;
-  eventKey: EventKey;
-  transactionCbor: Uint8Array;
-  claimedInput?: bigint;
-}>;
-
-export const spendInputSignerReplayEvent = (
-  tx: DecodedTransactionEntry | DecodedForcedTransactionEntry,
-): SpendInputSignerReplayEvent | undefined => {
-  if ("txId" in tx)
-    return {
-      subject: acceptedVerdictSubject(tx.txId),
-      eventKey: { L2TransactionEventKey: { tx_id: tx.txId } },
-      transactionCbor: tx.fullTransactionCbor,
-    };
-  const { verdict } = tx.value;
-  const reason =
-    verdict === "ForcedTxValid" ? null : verdict.ForcedTxInvalid.reason;
-  if (
-    reason !== null &&
-    (typeof reason === "string" || !("SpendInputSignerMissing" in reason))
-  )
-    return undefined;
-  return {
-    subject: forcedVerdictSubject({
-      transactionId: tx.value.tx_id,
-      sourceKey: tx.key,
-      rejectionReason: reason,
-    }),
-    eventKey: { ForcedTransactionEventKey: { tx_order_id: tx.key } },
-    transactionCbor: tx.fullTransactionCbor,
-    ...(reason === null
-      ? {}
-      : { claimedInput: reason.SpendInputSignerMissing.input_index }),
-  };
-};
-
-export const spendInputSignerReplayEvents = (
-  block: CanonicalBlockEvidence,
-  verified?: (txId: string) => boolean,
-): readonly SpendInputSignerReplayEvent[] => {
-  const events: SpendInputSignerReplayEvent[] = [];
-  for (const tx of block.reconstruction.transactions)
-    if (!verified?.(tx.txId)) events.push(spendInputSignerReplayEvent(tx)!);
-  for (const tx of block.reconstruction.forcedTransactions) {
-    const event = spendInputSignerReplayEvent(tx);
-    if (event) events.push(event);
-  }
-  return Object.freeze(events);
-};
 
 /** The authenticated transition step that applies `eventKey`. */
 const eventStep = (
@@ -418,7 +357,17 @@ const inspectEvent = async <T>(
     if (selected !== undefined) {
       if (entry?.output === undefined) continue;
       const { output } = entry;
-      const scan = spendSigner(output, event.subject.transaction_id, witnesses);
+      const resolvedDesc = resolveSpendInputDescriptor({
+        outRef: selected,
+        output,
+        label: SPEND_INPUT_SIGNER_MISSING_CATEGORY,
+      });
+      if (resolvedDesc === undefined) continue;
+      const scan = spendSignerFromAddress(
+        resolvedDesc.descriptor.address,
+        event.subject.transaction_id,
+        witnesses,
+      );
       if (
         !signerWitnessVerdictCloses({
           subject: event.subject,
@@ -427,16 +376,12 @@ const inspectEvent = async <T>(
         })
       )
         continue;
-      const { leaf: descriptor } = ledgerEntryLeaf(
-        { outRef: selected, output },
-        SPEND_INPUT_SIGNER_MISSING_CATEGORY,
-      );
       const { txId, outputIndex } = decodeMidgardSpendInputItem(selected);
       resolved = {
         priorRoot: step.pre_utxos_root,
         transactionId: Buffer.from(txId).toString("hex"),
         outputIndex,
-        descriptorCborHex: descriptor.toString("hex"),
+        descriptorCborHex: resolvedDesc.descriptorCbor.toString("hex"),
         outputCborHex: output.toString("hex"),
       };
     }

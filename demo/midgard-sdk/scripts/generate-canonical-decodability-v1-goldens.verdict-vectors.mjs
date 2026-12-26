@@ -2,22 +2,18 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import {
-  aikenBytes,
+  CanonicalDecodabilityStep02State,
+  CommittedFieldClaim,
+  miscountedMidgardFieldPreimage,
+} from "../dist/index.js";
+import {
   goldenChannelEmitter,
   hex,
   parseGoldenChannelArguments,
 } from "@al-ft/midgard-core/scripts/golden-channel.mjs";
 
-import {
-  CanonicalDecodabilityStep02State,
-  CommittedFieldClaim,
-  miscountedMidgardFieldPreimage,
-} from "../dist/index.js";
-
 const scriptDirectory = dirname(fileURLToPath(import.meta.url));
-
 const packageRoot = resolve(scriptDirectory, "..");
-
 export const repositoryRoot = resolve(packageRoot, "../..");
 
 export const generatedJsonPath = join(
@@ -25,33 +21,21 @@ export const generatedJsonPath = join(
   "tests/fixtures/canonical-decodability-v1.generated.json",
 );
 
-export const generatedAikenPath = join(
-  repositoryRoot,
-  "onchain/aiken/lib/midgard/fraud-proofs/canonical-decodability/rule-golden.test.ak",
-);
-
 const { checkOnly } = parseGoldenChannelArguments(
   "usage: node scripts/generate-canonical-decodability-v1-goldens.mjs [--check]",
 );
 
-export const writeOrCheck = goldenChannelEmitter({ repositoryRoot, checkOnly });
+export const writeOrCheck = goldenChannelEmitter({
+  repositoryRoot,
+  checkOnly,
+});
 
 // Verdict vector inputs
 
 const bytes = (...values) => Buffer.from(values);
-
 const filler = (length) => Buffer.alloc(length, 0x5a);
-
-/** The honest §5.1 producer, spelled here so the two twins share no code. */
 const envelope = (items) => miscountedMidgardFieldPreimage(items.length, items);
 
-/**
- * Each vector is built from **inputs** — a declared count and a list of items,
- * or an explicit head — and never transcribed from a hex string someone read
- * off a failing test. The Aiken side then recomputes the verdict from the same
- * bytes, so the two sides are one construction checked twice rather than a
- * construction and a copy of its output.
- */
 export const verdictVectors = [
   {
     label: "empty_field",
@@ -186,7 +170,6 @@ export const verdictVectors = [
 // Wire vector inputs
 
 const repeatedByte = (byte, length) => Buffer.alloc(length, byte);
-
 const badTxId = repeatedByte(0x22, 32);
 
 const witnessSetHashes = {
@@ -195,13 +178,6 @@ const witnessSetHashes = {
   redeemer_tx_wits_hash: hex(repeatedByte(0x33, 32)),
 };
 
-/**
- * The two Data-encoded surfaces this family adds. Both are new types rather
- * than moved ones, so what these vectors pin is the shape the two sides agree
- * on from the start — including the one thing a reader cannot check by
- * inspection, which is that `CommittedFieldClaim`'s constructor order is
- * `BodyFieldClaim` 0 and `WitnessFieldClaim` 1 on both sides.
- */
 export const wireVectors = [
   {
     label: "claim_body_inline",
@@ -213,12 +189,6 @@ export const wireVectors = [
         carriage: { Inline: { preimage: hex(bytes(0x80, 0x41)) } },
       },
     },
-    aiken: [
-      "BodyFieldClaim {",
-      "  field_index: 2,",
-      `  carriage: Inline { preimage: ${aikenBytes(hex(bytes(0x80, 0x41)))} },`,
-      "}",
-    ].join("\n"),
   },
   {
     label: "claim_body_certified",
@@ -235,15 +205,6 @@ export const wireVectors = [
         },
       },
     },
-    aiken: [
-      "BodyFieldClaim {",
-      "  field_index: 0,",
-      "  carriage: Certified {",
-      "    cert_ref_input_index: 2,",
-      "    chunk_ref_input_indices: [3, 4, 5],",
-      "  },",
-      "}",
-    ].join("\n"),
   },
   {
     label: "claim_witness_raw_utxo",
@@ -256,17 +217,6 @@ export const wireVectors = [
         carriage: { RawUtxo: { ref_input_index: 2n } },
       },
     },
-    aiken: [
-      "WitnessFieldClaim {",
-      "  field_index: 6,",
-      "  witness_set: NativeTxWitnessSetCompact {",
-      `    addr_tx_wits_hash: ${aikenBytes(witnessSetHashes.addr_tx_wits_hash)},`,
-      `    script_tx_wits_hash: ${aikenBytes(witnessSetHashes.script_tx_wits_hash)},`,
-      `    redeemer_tx_wits_hash: ${aikenBytes(witnessSetHashes.redeemer_tx_wits_hash)},`,
-      "  },",
-      "  carriage: RawUtxo { ref_input_index: 2 },",
-      "}",
-    ].join("\n"),
   },
   {
     label: "state_convicting",
@@ -277,13 +227,6 @@ export const wireVectors = [
       field_index: 2n,
       verdict: 10n,
     },
-    aiken: [
-      "State {",
-      `  bad_tx_id: ${aikenBytes(hex(badTxId))},`,
-      "  field_index: 2,",
-      "  verdict: 10,",
-      "}",
-    ].join("\n"),
   },
   {
     label: "state_grammatical",
@@ -294,12 +237,5 @@ export const wireVectors = [
       field_index: 8n,
       verdict: 0n,
     },
-    aiken: [
-      "State {",
-      `  bad_tx_id: ${aikenBytes(hex(badTxId))},`,
-      "  field_index: 8,",
-      "  verdict: 0,",
-      "}",
-    ].join("\n"),
   },
 ];

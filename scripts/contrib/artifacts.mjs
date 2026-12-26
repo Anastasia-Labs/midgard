@@ -86,7 +86,7 @@ export const withScratchCheckout = async (root, directory, action) => {
       if (gitlinks.has(path)) continue;
       if (
         !sourceInput(root, path) ||
-        /(?:^|\/)(?:secrets)(?:\/|$)|(?:^|\/)\.env(?:\.|$)|^onchain\/aiken\/plutus\.json(?:\.|$)/u.test(
+        /(?:^|\/)(?:secrets)(?:\/|$)|(?:^|\/)\.env(?:\.|$)|^onchain\/plutarch\/plutus\.json(?:\.|$)/u.test(
           path,
         )
       )
@@ -242,7 +242,7 @@ export const runArtifact = async (
               ["corepack", "pnpm", "install", "--frozen-lockfile"],
               resolve(scratch, "demo"),
             );
-            if (existsSync(resolve(root, "onchain/aiken/plutus.json")))
+            if (existsSync(resolve(root, "onchain/plutarch/plutus.json")))
               await run(
                 [process.execPath, "scripts/sync-blueprint-from.mjs", root],
                 scratch,

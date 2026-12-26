@@ -24,6 +24,7 @@ const excludedDirectories = new Set([
   ".codex",
   ".git",
   ".next",
+  ".notes",
   "build",
   "coverage",
   "dist",

@@ -2,7 +2,8 @@ import {
   decodeMidgardAddressBytes,
   decodeMidgardAddressWitnessItem,
   decodeMidgardFieldPreimage,
-  decodeMidgardTxOutput,
+  MidgardTxCodecError,
+  MidgardTxCodecErrorCodes,
   selectMidgardFieldCarriageTier,
 } from "@al-ft/midgard-core";
 import { deriveMidgardForcedTxFaultEvidenceMaterial } from "@al-ft/midgard-core/codec/forced";
@@ -120,6 +121,30 @@ export const classifyProtectedOutputSignerMissingFinding = ({
   }
 };
 
+/** O(1) prefix twin of Plutarch `pdecodeMidgardTxOutputAddressCbor`. */
+export const decodeMidgardTxOutputAddressPrefix = (outputCbor: Uint8Array) => {
+  if (
+    outputCbor.length < 4 ||
+    outputCbor[0]! < 0xa2 ||
+    outputCbor[0]! > 0xa4 ||
+    outputCbor[1] !== 0x00 ||
+    outputCbor[2] !== 0x58
+  ) {
+    throw new MidgardTxCodecError(
+      MidgardTxCodecErrorCodes.SchemaMismatch,
+      `${PROTECTED_OUTPUT_SIGNER_MISSING_CATEGORY}: selected output does not carry a canonical address prefix`,
+    );
+  }
+  const addrLen = outputCbor[3]!;
+  if (4 + addrLen > outputCbor.length) {
+    throw new MidgardTxCodecError(
+      MidgardTxCodecErrorCodes.SchemaMismatch,
+      `${PROTECTED_OUTPUT_SIGNER_MISSING_CATEGORY}: selected output address prefix is truncated`,
+    );
+  }
+  return decodeMidgardAddressBytes(outputCbor.subarray(4, 4 + addrLen));
+};
+
 // Step 02 scans witnesses only for protected outputs with a key credential.
 // A forced rejection can contradict any of the three direct routes.
 const classifyRoute = (outputCbor: Uint8Array | undefined) => {
@@ -128,9 +153,7 @@ const classifyRoute = (outputCbor: Uint8Array | undefined) => {
       route: "coordinate_out_of_range",
       reason: "output coordinate is out of range",
     } as const;
-  const address = decodeMidgardAddressBytes(
-    decodeMidgardTxOutput(outputCbor).address,
-  );
+  const address = decodeMidgardTxOutputAddressPrefix(outputCbor);
   if (!address.protected)
     return {
       route: "unprotected_output",
@@ -234,40 +257,70 @@ export const detectProtectedOutputSignerMissingCompleteReplay = (
     transaction: Uint8Array,
     outputIndex: bigint,
   ): void => {
-    const result = inspectSigner({
-      subject,
-      outputIndex,
-      canonicalTransactionCbor: transaction,
-    });
+    let result: ProtectedOutputSignerMissingEvidence | string;
+    try {
+      result = inspectSigner({
+        subject,
+        outputIndex,
+        canonicalTransactionCbor: transaction,
+      });
+    } catch (error) {
+      if (error instanceof MidgardTxCodecError) return;
+      throw error;
+    }
     if (typeof result !== "string") detections.push(result);
   };
   block.transactions.forEach((transaction) => {
-    const material = nativeScanFields(transaction);
-    const subject = acceptedVerdictSubject(
-      material.transactionId.toString("hex"),
-    );
-    decodeMidgardFieldPreimage(material.fieldPreimages[2]!).forEach(
-      (_output, outputIndex) =>
-        inspect(subject, material.bytes, BigInt(outputIndex)),
-    );
+    try {
+      const material = nativeScanFields(transaction);
+      const subject = acceptedVerdictSubject(
+        material.transactionId.toString("hex"),
+      );
+      decodeMidgardFieldPreimage(material.fieldPreimages[2]!).forEach(
+        (_output, outputIndex) =>
+          inspect(subject, material.bytes, BigInt(outputIndex)),
+      );
+    } catch (error) {
+      if (error instanceof MidgardTxCodecError) return;
+      throw error;
+    }
   });
   block.reconstruction.forcedTransactions.forEach((forced) => {
-    if (forced.value.verdict === "ForcedTxValid") return;
-    const reason = forced.value.verdict.ForcedTxInvalid.reason;
-    if (
-      typeof reason === "string" ||
-      !("ProtectedOutputSignerMissing" in reason)
-    )
-      return;
-    inspect(
-      forcedVerdictSubject({
-        transactionId: forced.value.tx_id,
-        sourceKey: forced.key,
-        rejectionReason: reason,
-      }),
-      forced.fullTransactionCbor,
-      reason.ProtectedOutputSignerMissing.output_index,
-    );
+    try {
+      if (forced.value.verdict === "ForcedTxValid") {
+        const material = deriveMidgardForcedTxFaultEvidenceMaterial(
+          forced.fullTransactionCbor,
+        );
+        const subject = forcedVerdictSubject({
+          transactionId: forced.value.tx_id,
+          sourceKey: forced.key,
+          rejectionReason: null,
+        });
+        decodeMidgardFieldPreimage(material.fieldPreimages[2]!).forEach(
+          (_output, outputIndex) =>
+            inspect(subject, forced.fullTransactionCbor, BigInt(outputIndex)),
+        );
+        return;
+      }
+      const reason = forced.value.verdict.ForcedTxInvalid.reason;
+      if (
+        typeof reason === "string" ||
+        !("ProtectedOutputSignerMissing" in reason)
+      )
+        return;
+      inspect(
+        forcedVerdictSubject({
+          transactionId: forced.value.tx_id,
+          sourceKey: forced.key,
+          rejectionReason: reason,
+        }),
+        forced.fullTransactionCbor,
+        reason.ProtectedOutputSignerMissing.output_index,
+      );
+    } catch (error) {
+      if (error instanceof MidgardTxCodecError) return;
+      throw error;
+    }
   });
   return Object.freeze(detections);
 };

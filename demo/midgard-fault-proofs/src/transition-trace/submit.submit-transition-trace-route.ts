@@ -20,9 +20,13 @@ import {
 import { transitionTraceError } from "./errors.js";
 import {
   resolveTransitionTraceProofCarriage,
-  transitionTraceTimedProofNeedsChunks,
+  transitionTraceRouteProofNeedsCarriage,
 } from "./proof-carriage.js";
 import { readTransitionProof } from "./proof-material.js";
+import {
+  resolveTransitionTraceStructuredCarriage,
+  transitionTraceProofNeedsStructuredCarriage,
+} from "./structured-carriage.js";
 import { transitionTraceFinalIndex } from "./submit.make-transition-trace-final-spend-redeemer.js";
 import type { TransitionTraceRouteBuild } from "./submit.make-transition-trace-route-spend-redeemer.js";
 import {
@@ -47,6 +51,7 @@ export const buildTransitionTraceRoute = async ({
   proof: proofInput,
   publishCarriage = false,
   materials,
+  useStructuredCarriage,
 }: Omit<
   SubmitTransitionTraceProofConfig,
   "additionalReferenceInputs" | "witnessReferenceScripts"
@@ -108,25 +113,48 @@ export const buildTransitionTraceRoute = async ({
   }
   signer.selectWallet(lucid);
   const finalValidator = contracts.transitionTrace.finals[finalIndex]!;
+  const structured =
+    useStructuredCarriage ??
+    transitionTraceProofNeedsStructuredCarriage(proofInput);
+  const structuredCarriage = structured
+    ? await resolveTransitionTraceStructuredCarriage({
+        lucid,
+        address: signer.proofMaterialsAddress,
+        proof: proofInput,
+        materials,
+        publish: publishCarriage,
+      })
+    : undefined;
+  if (
+    structuredCarriage !== undefined &&
+    isPrerequisiteTurn(structuredCarriage)
+  )
+    return structuredCarriage;
   const proofReferences =
-    finalIndex === 4 ||
-    finalIndex === 5 ||
-    transitionTraceTimedProofNeedsChunks(proofInput)
-      ? await resolveTransitionTraceProofCarriage({
-          lucid,
-          address: signer.proofMaterialsAddress,
-          proof: proofInput,
-          materials,
-          publish: publishCarriage,
-        })
-      : [];
+    structuredCarriage !== undefined
+      ? structuredCarriage.utxos
+      : finalIndex === 4 ||
+          finalIndex === 5 ||
+          transitionTraceRouteProofNeedsCarriage(proofInput)
+        ? await resolveTransitionTraceProofCarriage({
+            lucid,
+            address: signer.proofMaterialsAddress,
+            proof: proofInput,
+            materials,
+            publish: publishCarriage,
+          })
+        : [];
   if (isPrerequisiteTurn(proofReferences)) return proofReferences;
   const routeDatum = transitionTraceRouteDatum(
     proofInput,
     signer.paymentKeyHash,
+    structured,
   );
   let layout: TransitionTraceRouteSpendLayout | undefined;
-  const funding = await fundStep(lucid, { signer });
+  const funding = await fundStep(lucid, {
+    signer,
+    ...(proofReferences.length > 0 ? { excluding: proofReferences } : {}),
+  });
   const routeTx = funding.tx
     .collectFrom(
       [threadUtxo],
@@ -136,6 +164,7 @@ export const buildTransitionTraceRoute = async ({
         routeDatum,
         computationThreadUnit: threadToken.unit,
         proofReferences,
+        ...(structuredCarriage === undefined ? {} : { structuredCarriage }),
         proof: proofInput,
         onLayout: (resolved) => {
           layout = resolved;

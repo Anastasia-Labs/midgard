@@ -23,9 +23,9 @@ import { fullRunPaths } from "./registry.demo-checks.mjs";
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const yaml = loadYaml(root);
 
-const aikenCiPaths = () => {
+const plutarchCiPaths = () => {
   const { on } = yaml.parse(
-    readFileSync(resolve(root, ".github/workflows/aiken-ci.yml"), "utf8"),
+    readFileSync(resolve(root, ".github/workflows/plutarch-ci.yml"), "utf8"),
   );
   return { push: on.push.paths, pull_request: on.pull_request.paths };
 };
@@ -60,12 +60,12 @@ test("a module the profile generator imports is a full-run input without a list 
 });
 
 test(
-  "Aiken CI runs for every deployment-profile input and any new profile module",
+  "Plutarch CI runs for every deployment-profile input and any new profile module",
   {
     skip: yaml === undefined && "install demo dependencies to parse workflows",
   },
   () => {
-    for (const [event, paths] of Object.entries(aikenCiPaths()))
+    for (const [event, paths] of Object.entries(plutarchCiPaths()))
       for (const path of [
         ...deploymentProfileInputs(root),
         "demo/scripts/deployment-profile-new.mjs",

@@ -1,15 +1,8 @@
 import {
   commitMidgardCekBlob,
   hashMidgardCekDataNode,
-  hashMidgardCekMachineState,
-  type MidgardCekMachineState,
 } from "@al-ft/midgard-core";
-import { lucidDataToCborIterative } from "@al-ft/midgard-core/plutus-data-lucid-iterative";
-import {
-  type AikenStepEvaluator,
-  makeAikenStepEvaluator,
-} from "@al-ft/midgard-test-support/aiken-evaluator";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 
 import {
   evaluateMidgardCekDirectBuiltin,
@@ -20,20 +13,14 @@ import {
   decodeMidgardCekConstantWitness,
   encodeMidgardCekCanonicalConstant,
   encodeMidgardCekPlutusData,
-  hashMidgardCekConstantWitness,
   midgardCekConstantMemorySize,
   midgardCekConstantWitnessFromUplc,
   midgardCekIntegerMemorySize,
 } from "../src/cek-constant.js";
 import {
-  midgardCekCoreStepWitnessData,
-  midgardCekMachineStateData,
-} from "../src/cek-data.js";
-import {
   commitMidgardCekDataTree,
   encodeMidgardCekDataTreeInteger,
 } from "../src/cek-data-tree.js";
-import { executeMidgardCekStructuralProgram } from "../src/cek-executor.js";
 import { UPLCConst } from "../src/uplc-constant.js";
 import {
   type Data,
@@ -43,12 +30,6 @@ import {
   DataList,
   DataMap,
 } from "../src/uplc-data.js";
-import {
-  discard,
-  lam,
-  MIDGARD_CEK_TX_BUDGET,
-  prepareMidgardCekProgram,
-} from "./helpers/cek-uplc-terms.js";
 
 const direct = (constant: UPLCConst): MidgardCekDirectValueWitness => ({
   kind: "constant",
@@ -365,82 +346,6 @@ describe("Constants and builtin charges at the 64-bit and constructor-128 bounda
         cpu,
         memory,
       });
-    },
-  );
-});
-
-const stateCbor = (state: MidgardCekMachineState): Uint8Array =>
-  lucidDataToCborIterative(midgardCekMachineStateData(state) as never);
-
-describe("Boundary constant roots against the Aiken machine", () => {
-  let aiken: AikenStepEvaluator | undefined;
-
-  // The exports are cached by their compiler inputs: a cold cache compiles
-  // the on-chain project twice (about 50 s each on a loaded machine, a few
-  // minutes on a loaded CI runner), and a file that starts meanwhile waits
-  // for those compiles.
-  beforeAll(async () => {
-    aiken = await makeAikenStepEvaluator();
-  }, 300_000);
-
-  afterAll(() => aiken?.close());
-
-  it(
-    "commits every boundary constant to the root the Aiken machine derives",
-    { timeout: 600_000 },
-    () => {
-      const runs = BOUNDARY_CONSTANTS.map(([label, constant]) => {
-        const prepared = prepareMidgardCekProgram(
-          lam(discard(constant)),
-          new DataConstr(0n, []),
-        );
-        const execution = executeMidgardCekStructuralProgram({
-          root: prepared.root,
-          material: prepared.material.values(),
-          constantWitnesses: prepared.constantWitnesses,
-          maxSteps: 1_000,
-          executionBudget: MIDGARD_CEK_TX_BUDGET,
-        });
-        expect(execution.terminalState.mode).toBe("haltSuccess");
-        const witness = midgardCekConstantWitnessFromUplc(constant);
-        const root = Buffer.from(hashMidgardCekConstantWitness(witness));
-        const computed = execution.steps.filter(
-          (step) =>
-            step.witness.kind === "computeConstant" &&
-            root.equals(step.post.focusRoot),
-        );
-        expect(computed.map((step) => step.witness)).toEqual([
-          { kind: "computeConstant", valueRoot: root },
-        ]);
-        return { label, steps: execution.steps };
-      });
-      const steps = runs.flatMap(({ label, steps }) =>
-        steps.map((step, index) => ({ label, index, step })),
-      );
-      const verdicts = aiken!.verify(
-        steps.map(({ step }) => ({
-          pre: stateCbor(step.pre),
-          post: stateCbor(step.post),
-          witness: lucidDataToCborIterative(
-            midgardCekCoreStepWitnessData(step.witness) as never,
-          ),
-        })),
-      );
-      expect(
-        verdicts.flatMap((verdict, at) => {
-          const { label, index, step } = steps[at]!;
-          return verdict === "accepted"
-            ? []
-            : [`${label} step ${index.toString()} (${step.witness.kind})`];
-        }),
-      ).toEqual([]);
-      expect(
-        aiken!.hash(steps.map(({ step }) => stateCbor(step.post))),
-      ).toEqual(
-        steps.map(({ step }) =>
-          hashMidgardCekMachineState(step.post).toString("hex"),
-        ),
-      );
     },
   );
 });

@@ -33,7 +33,10 @@ import {
   specDaBondWithdrawDelayFloorMs,
   validateProfile,
 } from "./deployment-profiles.mjs";
-import { renderAiken } from "./deployment-profile-aiken.mjs";
+import {
+  renderPlutarchProfiles,
+  renderProfileConfig,
+} from "./deployment-profile-plutarch.mjs";
 
 const TTL_FLOOR =
   /event_wait_ms - 30000 ms \(the commit TTL floor\) - slot_length_ms >= 3 \(d \+ 1\) slot_length_ms \/ active_slot_coeff; the largest such d is /u;
@@ -286,18 +289,21 @@ test("all profiles have explicit networks and independent deployment identities"
     Object.keys(profiles).length,
   );
   for (const profile of Object.values(profiles)) {
-    const rendered = renderAiken(profile, "");
+    const rendered = renderProfileConfig("testConfig", profile);
     assert.ok(
       rendered.includes(
-        `pub const block_maturity_duration_v1: Int = ${profile.timing.block_maturity_ms.toLocaleString("en-US").replaceAll(",", "_")}`,
+        `blockMaturityDurationV1 = ${profile.timing.block_maturity_ms}`,
       ),
     );
     assert.ok(
       rendered.includes(
-        `pub const required_bond: Int = ${profile.economics.requiredBondLovelace.toLocaleString("en-US").replaceAll(",", "_")}`,
+        `requiredBond = ${profile.economics.requiredBondLovelace}`,
       ),
     );
   }
+  assert.ok(
+    renderPlutarchProfiles(profiles).includes("module Midgard.Env.Profiles"),
+  );
 });
 
 test("emulator-only profiles cannot be selected for generation, checks or builds", async () => {
@@ -575,27 +581,20 @@ test("an installed execution dispute needs block maturity of at least 2 D_case +
     assert.throws(() => validateProfile(emulator, name), /21560001 ms/u);
   }
 });
-test("every profile's pooled DA bond amounts and timing are rendered into env", () => {
-  for (const [name, profile] of Object.entries(readProfiles())) {
-    const { da_bond, timing } = profile;
-    const {
-      da_challenge_window_ms,
-      da_slash_grace_ms,
-      da_bond_withdraw_delay_ms,
-    } = timing;
-    const rendered = renderAiken(profile, "");
-    for (const [key, value] of Object.entries({
-      ...da_bond,
-      da_challenge_window_ms,
-      da_slash_grace_ms,
-      da_bond_withdraw_delay_ms,
-    }))
+test("every profile carries the pooled DA bond amounts and timing, rendered into env", () => {
+  const profiles = readProfiles();
+  const plutarchFields = {
+    da_challenge_window_ms: "daChallengeWindowMsV1",
+    da_bond_withdraw_delay_ms: "daBondWithdrawDelayMs",
+  };
+  for (const [name, profile] of Object.entries(profiles)) {
+    const rendered = renderProfileConfig("testConfig", profile);
+    for (const [key, field] of Object.entries(plutarchFields)) {
       assert.ok(
-        rendered.includes(
-          `pub const ${key}_v1: Int = ${value.toLocaleString("en-US").replaceAll(",", "_")}`,
-        ),
-        `${name} renders ${key}`,
+        rendered.includes(`${field} = ${profile.timing[key]}`),
+        `${name} renders ${field}`,
       );
+    }
   }
 });
 
@@ -884,26 +883,24 @@ test("allow-list keys are distinct 28-byte lowercase hex, never empty", () => {
   );
 });
 
-test("the operator allow-list renders as an Option<List<ByteArray>> env constant in the layout aiken fmt gives", () => {
+test("the operator allow-list renders as a Maybe [ByteString] field in Midgard.Env.Profiles", () => {
   const profile = structuredClone(readProfiles()["preprod-testing"]);
   const one = "ab".repeat(28);
   const two = "cd".repeat(28);
   profile.allow_lists.operators = [one];
-  assert.match(
-    renderAiken(profile, ""),
-    new RegExp(
-      `pub const operator_allow_list: Option<List<ByteArray>> =\\n  Some\\(\\[#"${one}"\\]\\)\\n`,
-      "u",
+  assert.ok(
+    renderProfileConfig("testConfig", profile).includes(
+      `, operatorAllowList = Just [fromHex "${one}"]\n`,
     ),
   );
   profile.allow_lists.operators = [one, two];
-  const rendered = renderAiken(profile, "");
+  const rendered = renderProfileConfig("testConfig", profile);
   assert.ok(
     rendered.includes(
-      `pub const operator_allow_list: Option<List<ByteArray>> =\n  Some(\n    [\n      #"${one}",\n      #"${two}",\n    ],\n  )\n`,
+      `, operatorAllowList = Just\n        [ fromHex "${one}"\n        , fromHex "${two}"\n        ]\n`,
     ),
   );
-  assert.equal(rendered.match(/_allow_list:/gu)?.length, 1);
+  assert.equal(rendered.match(/operatorAllowList =/gu)?.length, 1);
 });
 
 test("the profile digest keeps list order and shape", () => {

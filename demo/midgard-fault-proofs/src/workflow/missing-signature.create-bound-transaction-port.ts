@@ -106,11 +106,11 @@ export const createBoundTransactionPort = ({
         const referenceScriptUtxo =
           input.stage === "step_01"
             ? config.referenceScripts.steps[0]
-            : input.stage === "step_05"
+            : input.stage === "step_04"
               ? refs.bind
-              : input.stage === "step_06"
+              : input.stage === "step_05"
                 ? refs.signer
-                : input.stage === "step_07"
+                : input.stage === "step_06"
                   ? refs.witness
                   : undefined;
         if (referenceScriptUtxo === undefined)
@@ -130,7 +130,7 @@ export const createBoundTransactionPort = ({
               referenceScriptUtxo,
               witnessReferenceScripts: config.referenceScripts.witnesses,
               certificateUtxo:
-                input.stage === "step_06"
+                input.stage === "step_05"
                   ? config.referenceScripts.fieldCertificates?.forcedSigner
                   : config.referenceScripts.fieldCertificates?.forcedWitness,
             }),
@@ -194,25 +194,6 @@ export const createBoundTransactionPort = ({
           throw new Error("missingSignature: accepted artifact missing");
         const transaction = (
           await workflowStepTransaction(
-            await builders.step03({
-              lucid: config.lucid,
-              contracts: config.contracts,
-              categoryId: config.category.categoryId,
-              signer: config.signer,
-              threadOutRef: stringField(input, "threadOutRef"),
-              missingRequiredSignerVkey: admitted.resolvedVkey,
-              referenceScriptUtxo: config.referenceScripts.steps[2],
-            }),
-            "missing-signature step03",
-          )
-        ).transaction;
-        return Object.freeze({ transaction });
-      }
-      if (input.stage === "step_04") {
-        if (admitted === undefined)
-          throw new Error("missingSignature: accepted artifact missing");
-        const transaction = (
-          await workflowStepTransaction(
             await builders.step04({
               materials,
               lucid: config.lucid,
@@ -225,7 +206,7 @@ export const createBoundTransactionPort = ({
               witnessSetCompact: admitted.witnessSetCompact,
               certificateUtxo:
                 config.referenceScripts.fieldCertificates?.step04,
-              referenceScriptUtxo: config.referenceScripts.steps[3],
+              referenceScriptUtxo: config.referenceScripts.steps[2],
               witnessReferenceScripts: config.referenceScripts.witnesses,
             }),
             "missing-signature step04",

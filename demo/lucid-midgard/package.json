@@ -39,8 +39,6 @@
     "fixtures:native-high-cardinality:sync": "MIDGARD_SYNC_FIXTURES=1 vitest run tests/native-high-cardinality-fixture.test.ts",
     "fixtures:native-size-balanced:sync": "MIDGARD_SYNC_FIXTURES=1 vitest run tests/native-size-balanced-fixture.test.ts",
     "fixtures:native-ordinary:sync": "MIDGARD_SYNC_FIXTURES=1 vitest run tests/native-ordinary-fixture.test.ts",
-    "fixtures:native-compact": "node scripts/generate-native-compact-aiken-goldens.mjs",
-    "fixtures:native-compact:check": "node scripts/generate-native-compact-aiken-goldens.mjs --check",
     "lint:fix": "eslint . --fix",
     "typecheck": "tsc --noEmit",
     "test": "node ../scripts/package-test.mjs",
@@ -55,7 +53,7 @@
     "transaction-builder"
   ],
   "author": "Anastasia Labs",
-  "license": "Apache-2.0",
+  "license": "BUSL-1.1",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/Anastasia-Labs/midgard.git",

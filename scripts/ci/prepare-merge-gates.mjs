@@ -13,7 +13,7 @@ const yaml = createRequire(join(root, "demo/package.json"))("yaml");
 export const gates = [
   ["repo-tools-ci.yml", "repo-tools"],
   ["agent-skills-ci.yml", "skills"],
-  ["aiken-ci.yml", "gate"],
+  ["plutarch-ci.yml", "gate"],
   ["midgard-node-ci.yml", "gate"],
   ["public-images.yml", "gate"],
 ];

@@ -152,6 +152,14 @@ export const publishOneStepReferences = async (
         scripts.caseConstant,
         "CEK case-constant arm",
       ),
+      semanticMemoryLoop: await publish(
+        scripts.semanticMemoryLoop,
+        "CEK semantic-memory-loop arm",
+      ),
+      stagedBlsFinalLoop: await publish(
+        scripts.stagedBlsFinalLoop,
+        "CEK staged-bls-final-loop arm",
+      ),
     }),
   });
 };

@@ -4,7 +4,7 @@
 forced-inclusion verdict. The authoritative constructor order and fields are
 implemented in:
 
-- `onchain/aiken/lib/midgard/rejection-reason-v1.ak`
+- `onchain/plutarch/src/Midgard/FaultProof/ValidationMachine/Shared.hs`
 - `demo/midgard-sdk/src/rejection-reason.ts`
 - `docs/spec/midgard-tx.md` §13
 
@@ -60,7 +60,7 @@ universal conservation across the complete authenticated asset domain.
 
 The reason itself is the rejection preimage: the machine's terminal rejection
 binds `hash_rejection_code(reason)` in
-`onchain/aiken/lib/midgard/validation-trace-v1.ak`, the domain-separated
+`onchain/plutarch/src/Midgard/FaultProof/ValidationTrace/Core.hs`, the domain-separated
 blake2b-256 of the reason's Plutus Data CBOR. There is no coarse code.
 
 ## 5. Interaction boundary

@@ -318,7 +318,7 @@ no gauge drift (M7).
 
 The [producer](../../demo/mg-sequencer/src/workers/commit-block-header.continuations.ts)
 can append up to twenty headers in one L1 transaction. Once they mature,
-the [merge validator](../../onchain/aiken/validators/state-queue.ak) can fold
+the [merge validator](../../onchain/plutarch/src/Midgard/Validators/StateQueueYields/Merge.hs) can fold
 a prefix of headers into the confirmed root. The [merge worker](../../demo/mg-sequencer/src/fibers/merge.merge-action.ts)
 waits for that merge to land. Measure transactions per successful commit
 and per successful merge, including partially filled headers in both rates.

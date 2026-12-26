@@ -72,4 +72,4 @@ and review are not acceptance artifacts.
 - [L1 follower runtime](../../../demo/midgard-replica/src/l1-follower/follower-runtime.ts);
   it replaced the trusted-head authority and the rollback engine, both deleted.
 - [Workflow installation](../../../demo/mg-challenger/src/fault-proofs/fault-proof-application.production-dependencies.ts).
-- [Slash/reward checks](../../../onchain/aiken/lib/midgard/operator-directory.ak).
+- [Slash/reward checks](../../../onchain/plutarch/src/Midgard/Lib/OperatorDirectory.hs).

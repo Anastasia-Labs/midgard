@@ -139,7 +139,7 @@ export const unsavedWork = (target, env = process.env) => {
     env,
   )
     .split("\n")
-    .filter((line) => line && line !== "?? onchain/aiken/plutus.json");
+    .filter((line) => line && line !== "?? onchain/plutarch/plutus.json");
   if (changes.length)
     reasons.push(
       `${changes.length} uncommitted change(s), first: ${changes[0].trim()}`,

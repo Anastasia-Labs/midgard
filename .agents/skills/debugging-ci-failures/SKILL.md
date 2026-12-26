@@ -55,7 +55,7 @@ files; such workflows are reported `UNDETERMINED` (exit 2), not passed.
 
 Why a run can be missing:
 
-- **Triggers.** `aiken-ci.yml` and `midgard-node-ci.yml` trigger on push to
+- **Triggers.** `plutarch-ci.yml` and `midgard-node-ci.yml` trigger on push to
   `main` and on `pull_request`, each behind a `paths:` filter (and on `workflow_dispatch`). A push to any
   other branch runs nothing until a pull request exists.
 - **Merge conflicts.** GitHub creates no `pull_request` run while the pull
@@ -91,14 +91,12 @@ between its `##[group]Run` line and the first `##[error]` `[review]`.
 | Log signal in the failing step                                                                 | Class                        | First action                                                                                                                                                     |
 | ---------------------------------------------------------------------------------------------- | ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | No run on the head                                                                             | Not a CI result              | Step 1. Report "not run", never "green".                                                                                                                         |
-| `A script budget failed`, with `over`, `missing`, `now-fits` or `out-of-band` rows             | Script budget over ceiling   | Decide whether the change was meant to move that validator's cost, then follow [regenerating-goldens-and-ledgers](../regenerating-goldens-and-ledgers/SKILL.md). |
-| Formatter step fails; log is a bare list of `.ak` paths                                        | Aiken formatter drift        | Run the commands of "Run normalized Aiken auto-formatter check" in `aiken-ci.yml` with the pinned fork on your tree.                                             |
-| `"status": "fail"` in the `aiken check` JSON                                                   | Aiken test failure           | `grep -B8 '"status": "fail"'` for the titles; reproduce with a focused check.                                                                                    |
-| `Compiling …` lines, then exit 1, no diagnostic                                                | Silent compile exit          | Reproduce with the pinned fork at that commit. Until then: could not determine.                                                                                  |
+| `plutarch-pins.json` diff in `Verify pure-Plutarch pins and blueprint export`                  | Stale Plutarch pins          | Confirm the verifier change is intended, then run `node scripts/update-plutarch-pins.mjs` and `pnpm --dir demo deployment:generate preprod-testing`.         |
+| `FAIL` in `cabal test midgard-tests`                                                           | Plutarch test failure        | Read the failing tasty test path and reproduce with `cabal test midgard-tests --test-option=-p --test-option="<name>"`.                                          |
 | `docs/consensus-profile-v1.md is stale`                                                        | Generated doc drift          | Confirm the profile change is intended, then `pnpm --dir demo/midgard-core run docs:consensus-profile-v1:sync`.                                                  |
 | `stale generated artifact: <path>`                                                             | Golden drift                 | The path names the artifact; follow [regenerating-goldens-and-ledgers](../regenerating-goldens-and-ledgers/SKILL.md).                                            |
 | Vitest `AssertionError`                                                                        | Test regression or stale pin | Read expected against actual; decide which side is wrong before editing either.                                                                                  |
-| `ENOENT … onchain/aiken/plutus.json`                                                           | Missing blueprint in the job | The job read a blueprint no step built: check the job's `needs` and the step that downloads the blueprint.                                                       |
+| `ENOENT … onchain/plutarch/plutus.json`                                                        | Missing blueprint in the job | The job read a blueprint no step built: check the job's `needs` and the step that downloads the blueprint.                                                       |
 | `error TS…` after `ERR_PNPM_RECURSIVE_RUN_FIRST_FAIL … typecheck`                              | Typecheck                    | Reproduce with the package's `typecheck` script after building its workspace dependencies.                                                                       |
 | `<line>:<col>  error  <message>  <rule>`                                                       | Lint                         | Run the package's `lint` script.                                                                                                                                 |
 | Service unhealthy, runner lost, exit 137, out of disk, failure before the repo's first command | Infrastructure               | Quote the line. Without one, this class is not the answer.                                                                                                       |
@@ -128,8 +126,8 @@ For one step, add `STEP="<step name>"` to the exports and use
 `--jq '[.jobs[] | select(.name == env.JOB) | .steps[] | select(.name == env.STEP) | .conclusion] | first // "step-absent"'`.
 A `skipped` count is runs where an earlier step failed: not measured, not
 passed. `JOB` is the job's display name, its `name:` in the workflow with any
-matrix value filled in (`midgard-fault-proofs (3/9)`, `Aiken complete test
-shard 2`). A sharded job is one job per shard; count each shard.
+matrix value filled in (`midgard-fault-proofs (3/9)`, `Plutarch build, test
+suite, and verifier pins`). A sharded job is one job per shard; count each shard.
 
 A step that fails every time with the same message is
 deterministic. Calling it flaky needs the same step on the same commit both
@@ -157,19 +155,18 @@ gate, and the report lists the hidden steps and what you did not check
 CI builds everything fresh on each run. Local trees are not rebuilt, so a
 local run can pass or fail for reasons CI does not see:
 
-- **Stale blueprint.** Suites read `onchain/aiken/plutus.json`, a build output
+- **Stale blueprint.** Suites read `onchain/plutarch/plutus.json`, a build output
   of whichever compiler and profile last ran. Node CI rebuilds it at `Build
-testnet Aiken blueprint` before any suite. Locally the suites' stamp setup
+testnet Plutarch blueprint` before any suite. Locally the suites' stamp setup
   rebuilds a stale default blueprint and refuses a stale one named by
   `MIDGARD_REAL_BLUEPRINT_PATH`
   (`demo/midgard-test-support/blueprint-stamp-setup.js`)
   `[runtime: blueprintStampDecision]`; a script
   run outside a suite gets no such check. The pre-commit hook refuses to
   commit it `[hook: pre-commit]`.
-- **A different Aiken.** CI and every repository script run the aiken
-  `demo/flake.lock` pins, through `scripts/aiken`
-  `[script: scripts/lib/aiken.mjs]`. A bare `aiken` from your `PATH` is not
-  that compiler; reproduce Aiken steps with `scripts/aiken` only.
+- **A different Plutarch toolchain.** CI builds inside the `onchain/plutarch`
+  Nix shell (`nix develop ./onchain/plutarch`). Reproduce Plutarch build and
+  test failures inside that shell. [review]
 - **No local Postgres.** Without a server on 5433 the node suites report "No
   test files found" (`scripts/start-test-postgres.sh`, header). That is a
   setup gap, not a pass.

@@ -72,10 +72,6 @@ export const verifyTable = (tree, table) => {
       if (!workspace(tree).manifests.has(directory))
         problem(channel, `producer ${directory} is not a workspace package`);
     }
-    for (const root of channel.aikenClosure ?? []) {
-      if (!trackedSet.has(root))
-        problem(channel, `Aiken closure root ${root} is not tracked`);
-    }
     for (const reference of channel.packageScripts ?? []) {
       const { directory, script } = parsePackageScript(reference);
       const scripts = packageScripts(tree, directory);
@@ -144,27 +140,6 @@ export const verifyTable = (tree, table) => {
     for (const id of channel.then ?? []) {
       if (!table.channels.some((c) => c.id === id))
         problem(channel, `then names unknown channel ${id}`);
-    }
-    // Every Aiken path a generator names must be one of its outputs or
-    // declared inputs, so a generator that starts writing a new module cannot
-    // drift out of the table.
-    const declared = [...(channel.outputs ?? []), ...(channel.inputs ?? [])];
-    for (const generator of channel.generators ?? []) {
-      const source = tree.read(generator);
-      if (source === undefined) continue;
-      const code = source
-        .replace(/\/\*[\s\S]*?\*\//gu, "")
-        .replace(/^\s*\/\/.*$/gmu, "");
-      for (const match of code.matchAll(
-        /["'`](onchain\/aiken\/[^"'`]+\.ak)["'`]/gu,
-      )) {
-        if (!declared.some((glob) => matchesGlob(match[1], glob))) {
-          problem(
-            channel,
-            `generator ${generator} names ${match[1]}, which is not among the channel's outputs or inputs`,
-          );
-        }
-      }
     }
   }
 

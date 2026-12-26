@@ -1,75 +1,31 @@
 #!/usr/bin/env node
 
 /**
- * Produces the cross-language golden vectors for the pooled DA committee bond
- * and the DA types around it: the `DaBondPoolDatum`, the pool's mint and spend
- * redeemers (`onchain/aiken/lib/midgard/da-bond-pool.ak`), every arm of
- * `ChallengeStatus` and `ParametersV1` at max_tranche_count 1, 16 and 64
- * (`onchain/aiken/lib/midgard/availability-challenge.ak`).
+ * Produces the JSON golden vectors for the pooled DA committee bond and the DA
+ * types around it: `DaBondPoolDatum`, the pool's mint and spend redeemers,
+ * every arm of `ChallengeStatus` and `ParametersV1` at max_tranche_count 1, 16
+ * and 64.
  *
- * **Why this channel exists.** The pool datum decides whether a commit may
- * attest (`Bonded`) and when a withdrawal may complete (`unlock_at`); the spend
- * redeemer's constructor index picks the pool transition the validator runs;
- * `ChallengeStatus` tracks an active challenge or on-chain publication; and
- * `ParametersV1` is applied to the verifier, pool and availability scripts,
- * so its bytes are part of their hashes. An off-chain encoder that swapped two
- * fields or two constructors (BeginWithdraw and CancelWithdraw take the same
- * fields) would build transactions the validators refuse or, worse, read, and
- * only a byte vector pinned on both sides would notice.
- *
- * **The vectors.**
- *
- *   * pool datums: `Bonded`, and `Withdrawing` at 0, a small value, a
- *     realistic unlock time and the largest signed 64-bit integer;
- *   * the pool mint redeemer `InitPool` and all five spend redeemers, each with
- *     distinct field values so a transposed field changes the bytes;
- *   * `ChallengeStatus` in both arms (`Challenged` and `Published`);
- *   * `ParametersV1` at max_tranche_count 1, 16 and 64 with the preprod-testing
- *     profile's `da_bond` amounts (read from
- *     `config/deployments/preprod-testing.yaml`) and the deployed 14,020-byte
- *     response chunk.
- *
- * Two artifacts:
- *
- *   * `demo/midgard-sdk/tests/fixtures/da-bond-pool-v1.generated.json`, which
- *     `tests/da-golden-vectors.test.ts` reproduces with the SDK codecs; and
- *   * `onchain/aiken/lib/midgard/da-bond-pool-v1-golden.test.ak`, which
- *     rebuilds each value as an Aiken literal and asserts, in two named tests
- *     per vector, that `builtin.serialise_data` of the literal is the pinned
- *     hex and that the pinned hex decodes back to the literal.
+ * Emits `demo/midgard-sdk/tests/fixtures/da-bond-pool-v1.generated.json`,
+ * verified by `demo/midgard-sdk/tests/da-golden-vectors.test.ts`.
  *
  * Vectors are regenerated, never hand-edited. The generator needs no built
- * `dist/`: it encodes with `da-vector-support.mjs`, not the SDK codec, so the
- * TypeScript suite is an independent cross-check.
+ * `dist/`: it encodes with `da-vector-support.mjs`, not the SDK codec.
  *
  * usage: node scripts/generate-da-bond-pool-v1-goldens.mjs
- *          [--check] [--aiken-out <path>] [--json-out <path>]
- *
- *   --check              compare both artifacts; exit 1 on any difference
- *   --aiken-out <path>   use <path> instead of the checked-in Aiken module
- *   --json-out <path>    use <path> instead of the checked-in JSON fixture
+ *          [--check] [--json-out <path>]
  */
-
-import "node:path";
-import "node:url";
-import "@al-ft/midgard-core/scripts/golden-channel.mjs";
-import "../../scripts/deployment-profiles.mjs";
-import "./da-vector-support.mjs";
-import "./generate-da-bond-pool-v1-goldens.render-vector.mjs";
 
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-
-import {
-  formatAikenSource,
-  goldenChannelEmitter,
-} from "@al-ft/midgard-core/scripts/golden-channel.mjs";
 
 import {
   DA_RESPONSE_CHUNK_BYTES,
   readProfiles,
 } from "../../scripts/deployment-profiles.mjs";
 import {
+  blake2b224,
+  blake2b256,
   CHALLENGE_ASSET_NAME_PREFIX_V1,
   concatBytes,
   daBondPoolDatumData,
@@ -77,48 +33,62 @@ import {
   daBondPoolSpendRedeemerData,
   parametersV1Data,
   parseGeneratorArguments,
+  serialiseData,
   stateQueueStatusV1Data,
+  toHex,
   utf8,
 } from "./da-vector-support.mjs";
-import {
-  ceilDiv,
-  jsonVectors,
-  renderParameters,
-  renderPoolDatum,
-  renderPoolMintRedeemer,
-  renderPoolSpendRedeemer,
-  renderStatus,
-  renderVector,
-  seeded,
-  withCbor,
-} from "./generate-da-bond-pool-v1-goldens.render-vector.mjs";
+import { goldenChannelEmitter } from "@al-ft/midgard-core/scripts/golden-channel.mjs";
 
 const scriptDirectory = dirname(fileURLToPath(import.meta.url));
-
 const packageRoot = resolve(scriptDirectory, "..");
-
 const repositoryRoot = resolve(packageRoot, "../..");
 
 export const GENERATOR_PATH =
   "demo/midgard-sdk/scripts/generate-da-bond-pool-v1-goldens.mjs";
-
-const AIKEN_MODULE = "onchain/aiken/lib/midgard/da-bond-pool-v1-golden.test.ak";
 
 export const JSON_PATH = join(
   packageRoot,
   "tests/fixtures/da-bond-pool-v1.generated.json",
 );
 
-export const AIKEN_PATH = join(repositoryRoot, AIKEN_MODULE);
-
-/** The profile whose `da_bond` amounts the `ParametersV1` vectors carry. */
 const PARAMETERS_PROFILE = "preprod-testing";
-
 const MiB = 1024n * 1024n;
-
 const FULL_PAYLOAD_MAX_BYTES = 64n * MiB;
-
 const INT64_MAX = (1n << 63n) - 1n;
+
+const seeded = (label, length) =>
+  (length === 28 ? blake2b224 : blake2b256)(
+    utf8(`midgard-da-bond-pool-v1-golden/${label}`),
+  );
+
+const ceilDiv = (numerator, denominator) =>
+  (numerator + denominator - 1n) / denominator;
+
+const withCbor = (shapes, key, toData) =>
+  shapes.map((shape) => ({
+    ...shape,
+    cbor: serialiseData(toData(shape[key])),
+  }));
+
+const jsonValue = (value) => {
+  if (typeof value === "bigint") return value.toString();
+  if (value instanceof Uint8Array) return toHex(value);
+  if (value !== null && typeof value === "object") {
+    return Object.fromEntries(
+      Object.entries(value).map(([key, inner]) => [key, jsonValue(inner)]),
+    );
+  }
+  return value;
+};
+
+const jsonVectors = (vectors, key) =>
+  vectors.map((vector) => ({
+    label: vector.label,
+    ...(vector.note === undefined ? {} : { note: vector.note }),
+    [key]: jsonValue(vector[key]),
+    cborHex: toHex(vector.cbor),
+  }));
 
 // ---------------------------------------------------------------------------
 // Vector shapes
@@ -156,8 +126,6 @@ const POOL_MINT_REDEEMERS = [
   },
 ];
 
-// Distinct values per field, and BeginWithdraw / CancelWithdraw on identical
-// fields, so a transposed field or a swapped constructor changes the bytes.
 const POOL_SPEND_REDEEMERS = [
   {
     label: "pool_spend_top_up",
@@ -220,12 +188,6 @@ const STATUSES = [
   },
 ];
 
-/**
- * Deployment data that is not in a profile: the challenger bond measurement
- * candidate and the fee ceilings the SDK suites use. Each tranche class must
- * still satisfy the fee-reserve relation the SDK enforces, which
- * `assertFeeReserveCovered` checks below.
- */
 const DEPLOYMENT_AMOUNTS = Object.freeze({
   challengerBondLovelace: 10_000_000_000n,
   maxOpenFeeLovelace: 500_000n,
@@ -249,10 +211,6 @@ const profileAmounts = () => {
   };
 };
 
-/**
- * Every maximum-size publication plus every settlement plus the larger
- * terminal fee must stay below the challenger bond.
- */
 const assertFeeReserveCovered = (parameters) => {
   const { chunkByteLength, trancheByteLength, maxTrancheCount } =
     parameters.responseGeometry;
@@ -333,7 +291,6 @@ export const buildVectors = () => ({
 const buildJson = (vectors) => ({
   schema: "midgard-da-bond-pool-v1-goldens",
   generator: GENERATOR_PATH,
-  aikenModule: AIKEN_MODULE,
   parametersProfile: PARAMETERS_PROFILE,
   integerEncoding: "decimal strings",
   poolDatums: jsonVectors(vectors.poolDatums, "datum"),
@@ -343,92 +300,13 @@ const buildJson = (vectors) => ({
   parameters: jsonVectors(vectors.parameters, "parameters"),
 });
 
-const SECTIONS = [
-  {
-    title: "DaBondPoolDatum",
-    group: "poolDatums",
-    key: "datum",
-    type: "pool.DaBondPoolDatum",
-    render: renderPoolDatum,
-  },
-  {
-    title: "pool MintRedeemer",
-    group: "poolMintRedeemers",
-    key: "redeemer",
-    type: "pool.MintRedeemer",
-    render: renderPoolMintRedeemer,
-  },
-  {
-    title: "pool SpendRedeemer",
-    group: "poolSpendRedeemers",
-    key: "redeemer",
-    type: "pool.SpendRedeemer",
-    render: renderPoolSpendRedeemer,
-  },
-  {
-    title: "ChallengeStatus",
-    group: "statuses",
-    key: "status",
-    type: "availability.ChallengeStatus",
-    render: renderStatus,
-  },
-  {
-    title: "ParametersV1",
-    group: "parameters",
-    key: "parameters",
-    type: "availability.ParametersV1",
-    render: renderParameters,
-  },
-];
-
-const renderAiken = (vectors) =>
-  [
-    "//// Generated by",
-    `//// ${GENERATOR_PATH}.`,
-    "//// Do not edit; regenerate with",
-    "//// `pnpm --dir demo/midgard-sdk fixtures:da-bond-pool-v1:sync`.",
-    "////",
-    "//// Cross-language vectors for the pooled DA bond datum and redeemers,",
-    "//// `StateQueueStatusV1` and `ParametersV1`. The TypeScript twin reads the",
-    "//// same values from",
-    "//// demo/midgard-sdk/tests/fixtures/da-bond-pool-v1.generated.json. Each",
-    "//// vector rebuilds its value as a literal and pins, in two named tests,",
-    "//// that `builtin.serialise_data` of the literal is the pinned hex and that",
-    "//// the pinned hex decodes back to the literal.",
-    "",
-    "use aiken/builtin",
-    "use aiken/cbor",
-    "use midgard/availability_challenge as availability",
-    "use midgard/da_bond_pool as pool",
-    "",
-    ...SECTIONS.flatMap((section) => [
-      `// ${section.title}`,
-      "",
-      ...vectors[section.group].flatMap((vector) =>
-        renderVector({ vector, ...section }),
-      ),
-    ]),
-  ].join("\n");
-
-// ---------------------------------------------------------------------------
-// Entry point
-// ---------------------------------------------------------------------------
-
 export const renderGoldenJson = (vectors) =>
   `${JSON.stringify(buildJson(vectors), null, 2)}\n`;
 
-export const renderGoldenAiken = (vectors) =>
-  formatAikenSource({
-    source: renderAiken(vectors),
-    fileName: "da-bond-pool-v1-golden.test.ak",
-    repositoryRoot,
-    tmpPrefix: "midgard-da-bond-pool-v1-aiken-format-",
-  });
-
 const main = () => {
   const options = parseGeneratorArguments(
-    "usage: node scripts/generate-da-bond-pool-v1-goldens.mjs [--check] [--aiken-out <path>] [--json-out <path>]",
-    { "--check": false, "--aiken-out": true, "--json-out": true },
+    "usage: node scripts/generate-da-bond-pool-v1-goldens.mjs [--check] [--json-out <path>]",
+    { "--check": false, "--json-out": true },
   );
   const writeOrCheck = goldenChannelEmitter({
     repositoryRoot,
@@ -438,10 +316,6 @@ const main = () => {
   writeOrCheck(
     options["--json-out"] ? resolve(options["--json-out"]) : JSON_PATH,
     renderGoldenJson(vectors),
-  );
-  writeOrCheck(
-    options["--aiken-out"] ? resolve(options["--aiken-out"]) : AIKEN_PATH,
-    renderGoldenAiken(vectors),
   );
 };
 

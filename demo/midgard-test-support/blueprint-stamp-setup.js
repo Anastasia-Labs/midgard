@@ -2,7 +2,7 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { checkBlueprintStamp } from "../scripts/lib/blueprint-stamp.mjs";
-import { aikenBinary } from "../../scripts/lib/aiken.mjs";
+import { plutarchCompilerCheck } from "../../scripts/lib/plutarch.mjs";
 import { withBuildLock } from "./build-lock.js";
 
 const repositoryRoot = resolve(
@@ -25,7 +25,7 @@ const repositoryRoot = resolve(
  *
  * `MIDGARD_REAL_BLUEPRINT_PATH` names a blueprint explicitly, so it must exist
  * and be fresh: its build record must name this tree's sources (the
- * interactive-emulator build and the traced refusal overlays both write one).
+ * interactive-emulator build writes one).
  * A named blueprint is never rebuilt; it is refused.
  *
  * @returns {{ action: "run" } | { action: "rebuild", reason: string } | { action: "refuse", message: string }}
@@ -63,22 +63,22 @@ const contribEnsureBlueprint = async (root, { build }) => {
 
 /**
  * Makes the default blueprint of `root` fresh: one process rebuilds it under
- * a lock in `onchain/aiken/build/`, and every other run that needs it waits
+ * a lock in `onchain/plutarch/build/`, and every other run that needs it waits
  * for that build and then reads the result. Copying needs no compiler; a
- * build is refused, with the reason, when the pinned compiler is unavailable.
+ * build is refused, with the reason, when the compiler is unavailable.
  */
 export const rebuildBlueprint = async ({
   root = repositoryRoot,
   reason,
   ensure = contribEnsureBlueprint,
-  compiler = aikenBinary,
+  compiler = plutarchCompilerCheck,
   log = (line) => process.stderr.write(`${line}\n`),
   timeoutMs = 1_800_000,
 }) => {
   const fresh = () => checkBlueprintStamp({ root }).status === "fresh";
   await withBuildLock(
     {
-      lock: resolve(root, "onchain/aiken/build/default-blueprint.lock"),
+      lock: resolve(root, "onchain/plutarch/build/default-blueprint.lock"),
       ready: fresh,
       timeoutMs,
     },

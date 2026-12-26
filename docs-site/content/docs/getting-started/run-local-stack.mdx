@@ -20,7 +20,8 @@ answering on its readiness endpoint.
 ### Get the code and toolchain
 
 Follow [Getting the code](/docs/getting-started/local-dev): clone the
-repository and install Node.js, `pnpm`, Docker with Compose v2, and Aiken. A
+repository and install Node.js, `pnpm`, Docker with Compose v2, and the pinned
+Plutarch toolchain (GHC/Cabal, or Nix). A
 host run also builds the native ledger owner, which needs a Rust toolchain
 with `cargo`. Use Rust 1.91.0, the version the node image builds it with (for
 example `rustup default 1.91.0`).
@@ -147,8 +148,8 @@ endpoints.
 
 <Callout type="warn" title="Preprod deployment">
   The backend runs locally but follows the shared Cardano Preprod network.
-  Protocol initialization submits real Preprod transactions using the Aiken
-  `testnet` parameters; this is not an isolated local devnet. See [Project
+  Protocol initialization submits real Preprod transactions using the Plutarch
+  `preprod-testing` parameters; this is not an isolated local devnet. See [Project
   Status](/docs/getting-started/status) for what remains open.
 </Callout>
 

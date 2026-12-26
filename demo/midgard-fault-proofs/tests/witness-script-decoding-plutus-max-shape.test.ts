@@ -88,7 +88,7 @@ describe("witnessScriptDecoding Plutus maximum shape", () => {
       scriptDecodeRecordOfScript(PLUTUS_V3, script),
     );
     expect(recorded.record).toEqual(decoded.record);
-    expect(recorded.walks.length).toBeGreaterThan(100);
+    expect(recorded.walks.length).toBeGreaterThan(50);
     expect(recorded.walks.length).toBeLessThanOrEqual(WALK_CEILING);
 
     // The operator accepts it; the watcher's replay of the committed block

@@ -1,7 +1,9 @@
 import type { LucidEvolution, UTxO } from "@lucid-evolution/lucid";
 import { describe, expect, it, vi } from "vitest";
 
+import { WorkflowActionChangedError } from "../src/workflow/action-changed.js";
 import { createAuthenticatedFieldCarriagePrerequisitePort } from "../src/workflow/field-carriage-prerequisite.create-authenticated-field-carriage-prerequisite-port.js";
+import { RAW_DATUM_PREIMAGE_PREREQUISITE } from "../src/workflow/field-carriage-prerequisite.field-carriage-prerequisite-port.js";
 import { withFieldCarriagePrerequisite } from "../src/workflow/field-carriage-prerequisite.with-field-carriage-prerequisite.js";
 import { createRawDatumPreimageRequirement } from "../src/workflow/raw-datum-preimage.js";
 import { FRAUD_PROOF_AUTHENTICATED_PUBLICATION_OBSERVER } from "../src/workflow/raw-l1-publication-observation.js";
@@ -361,5 +363,92 @@ describe("production field-carriage prerequisite V1", () => {
       }),
     ).rejects.toThrow("differs from current requirement");
     expect(port.capture).toHaveBeenCalledOnce();
+  });
+
+  it("flattens a 3-layer stack to one base observe per turn and rejects out-of-order carriage", async () => {
+    const underlying = base();
+    const action1 = { ...publicationAction, actionId: "layer-1-pub" };
+    const action2 = {
+      ...publicationAction,
+      actionId: "layer-2-raw",
+      input: {
+        ...publicationAction.input,
+        schemaVersion: RAW_DATUM_PREIMAGE_PREREQUISITE,
+      },
+    };
+    const action3 = { ...certificateAction, actionId: "layer-3-cert" };
+    const satisfied = [false, false, false];
+    const actions = [action1, action2, action3] as const;
+    const ports = actions.map((action, index) => {
+      const port = prerequisite();
+      vi.mocked(port.inspect).mockImplementation(async () =>
+        satisfied[index] ? { kind: "satisfied" } : { kind: "required", action },
+      );
+      return port;
+    });
+    const adapter = withFieldCarriagePrerequisite({
+      category: "nonExistentInput",
+      prerequisite: ports[2]!,
+      base: withFieldCarriagePrerequisite({
+        category: "nonExistentInput",
+        rawDatum: true,
+        prerequisite: ports[1]!,
+        base: withFieldCarriagePrerequisite({
+          category: "nonExistentInput",
+          prerequisite: ports[0]!,
+          base: underlying,
+        }),
+      }),
+    });
+    // Out-of-order carriage and base bypass are refused while layer 1 is pending.
+    await expect(
+      adapter.preflight({ ...context, action: action2 }),
+    ).rejects.toBeInstanceOf(WorkflowActionChangedError);
+    expect(underlying.observe).toHaveBeenCalledTimes(1);
+    await expect(
+      adapter.preflight({ ...context, action: action3 }),
+    ).rejects.toBeInstanceOf(WorkflowActionChangedError);
+    expect(underlying.observe).toHaveBeenCalledTimes(2);
+    await expect(
+      adapter.preflight({ ...context, action: baseAction }),
+    ).rejects.toBeInstanceOf(WorkflowActionChangedError);
+    expect(ports[1]!.capture).not.toHaveBeenCalled();
+    expect(ports[2]!.capture).not.toHaveBeenCalled();
+    expect(underlying.preflight).not.toHaveBeenCalled();
+
+    let expectedObserves = 2;
+    for (const [index, action] of actions.entries()) {
+      await expect(adapter.observe(context)).resolves.toEqual({
+        kind: "action_required",
+        action,
+      });
+      expectedObserves += 1;
+      expect(underlying.observe).toHaveBeenCalledTimes(expectedObserves);
+      const preflight = await adapter.preflight({ ...context, action });
+      expectedObserves += 1;
+      expect(underlying.observe).toHaveBeenCalledTimes(expectedObserves);
+      expect(ports[index]!.capture).toHaveBeenCalledOnce();
+      await expect(
+        adapter.submit({ ...context, action, preflight }),
+      ).resolves.toEqual({ kind: "submitted", txHash });
+      satisfied[index] = true;
+    }
+
+    await expect(adapter.observe(context)).resolves.toEqual({
+      kind: "action_required",
+      action: baseAction,
+    });
+    expect(underlying.observe).toHaveBeenCalledTimes(expectedObserves + 1);
+    const basePreflight = await adapter.preflight({
+      ...context,
+      action: baseAction,
+    });
+    expect(underlying.preflight).toHaveBeenCalledOnce();
+    await adapter.submit({
+      ...context,
+      action: baseAction,
+      preflight: basePreflight,
+    });
+    expect(underlying.submit).toHaveBeenCalledOnce();
   });
 });

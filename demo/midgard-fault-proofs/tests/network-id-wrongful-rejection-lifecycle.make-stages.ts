@@ -8,7 +8,10 @@ import type {
   NetworkIdForcedScanStep,
 } from "../src/network-id/forced-scan-plan.advance-grammar-by.js";
 import { planNetworkIdForcedScan } from "../src/network-id/forced-scan-plan.plan-network-id-forced-scan.js";
-import { planNetworkIdOutputsOpening } from "../src/network-id/prepare.js";
+import {
+  planNetworkIdOutputsOpening,
+  witnessSetCompactCborOfNetworkIdPrepared,
+} from "../src/network-id/prepare.js";
 import { buildNetworkIdAcceptedForcedBind } from "../src/network-id/submit-network-id-accepted-forced-bind.js";
 import { buildNetworkIdCancel } from "../src/network-id/submit-network-id-cancel.js";
 import { buildNetworkIdForcedBind } from "../src/network-id/submit-network-id-forced-bind.js";
@@ -243,6 +246,8 @@ export const makeStages = (
           ...(outputsOpeningPlan === undefined ? {} : { outputsOpeningPlan }),
           referenceScriptUtxo: step02Ref,
           witnessReferenceScripts: harness.witnessReferenceScripts,
+          witnessSetCompactCbor:
+            witnessSetCompactCborOfNetworkIdPrepared(prepared),
           unsafeSkipLocalViolationCheckForTest,
         }),
       ),

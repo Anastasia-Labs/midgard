@@ -15,6 +15,7 @@ import type { ValidationTraceClaimMaterial } from "../src/validation-trace-dispu
 import { validationTraceHop } from "../src/validation-trace-dispute/one-step-builders.js";
 import {
   constr,
+  expiryHeaderOf,
   stepDatum,
 } from "../src/validation-trace-dispute/one-step-data.js";
 import {
@@ -47,6 +48,7 @@ const threadUtxo: UTxO = {
     new Constr(0, [
       PROVER,
       new Constr(0, [new Constr(0, [new Constr(0, Array(8).fill(0n))])]),
+      new Constr(0, [0n, "cd".repeat(28), "ef".repeat(28)]),
     ]),
   ),
 };
@@ -149,6 +151,7 @@ describe("our plan of a CEK context finalize step", () => {
         prover: PROVER,
       });
       expect(authenticate.next).toBe(follower);
+      const expiry = expiryHeaderOf(threadUtxo.datum!);
       const staged = Data.to(new Constr(0, [new Constr(0, Array(8).fill(0n))]));
       expect(authenticate.datum).toBe(
         stepDatum(
@@ -158,6 +161,7 @@ describe("our plan of a CEK context finalize step", () => {
             finalization!.redeemerItemsCbor,
             finalization!.redeemerCbor,
           ]),
+          expiry,
         ),
       );
       const finalize = validationTraceHop({
@@ -168,7 +172,11 @@ describe("our plan of a CEK context finalize step", () => {
       });
       expect(finalize.next).toBe("contextSettle");
       expect(finalize.datum).toBe(
-        stepDatum(PROVER, constr(0, [staged, plan.context.successorCbor])),
+        stepDatum(
+          PROVER,
+          constr(0, [staged, plan.context.successorCbor]),
+          expiry,
+        ),
       );
     },
     300_000,

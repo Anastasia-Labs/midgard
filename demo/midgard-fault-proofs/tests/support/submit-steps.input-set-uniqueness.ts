@@ -11,6 +11,7 @@ import { buildInputSetUniquenessStep03 } from "../../src/input-set-uniqueness/su
 import {
   buildInputSetUniquenessStep04Advance,
   buildInputSetUniquenessStep04Finalize,
+  buildInputSetUniquenessStep04ItemDistinct,
 } from "../../src/input-set-uniqueness/submit-input-set-uniqueness-step-04.js";
 import { stepSubmitter, turnsSubmitter } from "./submit-steps.js";
 
@@ -34,4 +35,7 @@ export const submitInputSetUniquenessStep04Advance = turnsSubmitter(
 );
 export const submitInputSetUniquenessStep04Finalize = stepSubmitter(
   buildInputSetUniquenessStep04Finalize,
+);
+export const submitInputSetUniquenessStep04ItemDistinct = turnsSubmitter(
+  buildInputSetUniquenessStep04ItemDistinct,
 );

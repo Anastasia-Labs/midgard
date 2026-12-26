@@ -77,6 +77,7 @@ export const planFieldPreimageLengthCarriage = ({
     nativeTxId: evidence.prepared.transactionId,
     preimage,
     owner: workflow.config.signer.paymentKeyHash,
+    allowOversized: evidence.prepared.direction === "wrongfulAcceptance",
   });
 };
 

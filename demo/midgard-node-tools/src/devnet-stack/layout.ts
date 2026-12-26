@@ -14,7 +14,7 @@ const repoRootFromBundle = (): string => {
     resolve(here, "../../.."),
     resolve(here, "../../../.."),
   ])
-    if (existsSync(join(candidate, "onchain/aiken/aiken.toml")))
+    if (existsSync(join(candidate, "onchain/plutarch/midgard-plutarch.cabal")))
       return candidate;
   throw new Error(`cannot locate the repository root from ${here}`);
 };

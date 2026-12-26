@@ -6,8 +6,6 @@ import {
   decodeMidgardNativeByteListPreimage,
   decodeMidgardNativeTxFullFromCanonicalCbor,
   decodeMidgardTxOutput,
-  encodeMidgardCekDataFrame,
-  encodeMidgardCekDataTraverseControl,
   finalizeMidgardCekDataTraverse,
   MIDGARD_BOUNDED_ITEM_CHUNK_BYTES,
   MIDGARD_CEK_DATA_TRAVERSE_MAX_SOURCE_SPAN,
@@ -18,7 +16,6 @@ import {
 import { CML, Emulator } from "@lucid-evolution/lucid";
 import { describe, expect, it } from "vitest";
 
-import { publishAikenVector } from "./helpers/aiken-vector-channel.js";
 import {
   buildSignedCardanoNestedDatumCandidate,
   CARDANO_BOUNDARY_MAX_TX_SIZE,
@@ -30,48 +27,6 @@ import {
   PREPROD_EPOCH_303_BOUNDARY_PARAMETERS,
 } from "./helpers/ordered-collection-boundary.js";
 import { exerciseMidgardRetainedDaBoundary } from "./helpers/retained-da-boundary.js";
-
-const hex = (bytes: Uint8Array): string => Buffer.from(bytes).toString("hex");
-
-const jsonDataSummary = (summary: {
-  readonly root: Uint8Array;
-  readonly cborLength: bigint;
-  readonly memory: bigint;
-}) => ({
-  rootHex: hex(summary.root),
-  cborLength: summary.cborLength.toString(),
-  memory: summary.memory.toString(),
-});
-
-const jsonDataFrame = (
-  frame: Parameters<typeof encodeMidgardCekDataFrame>[0],
-) => ({
-  cborHex: encodeMidgardCekDataFrame(frame).toString("hex"),
-  kind: frame.kind,
-  ...(frame.kind === "constrSmall"
-    ? { constructor: frame.constructor.toString() }
-    : frame.kind === "constrLarge"
-      ? {
-          constructorCborRootHex: hex(frame.constructorCborRoot),
-          constructorCborLength: frame.constructorCborLength.toString(),
-          constructorMemory: frame.constructorMemory.toString(),
-        }
-      : {}),
-  tailHex: hex(frame.tail),
-  expectedChildren: frame.expectedChildren,
-  childCount: frame.childCount,
-  childPeaks: frame.childFrontier.peaks.map((peak) => ({
-    height: peak.height,
-    hashHex: hex(peak.hash),
-  })),
-  foldCursor: frame.foldCursor,
-  sequence: {
-    rootHex: hex(frame.sequence.root),
-    length: frame.sequence.length.toString(),
-    payloadCborLength: frame.sequence.payloadCborLength.toString(),
-    memory: frame.sequence.memory.toString(),
-  },
-});
 
 // The exact genuine signed-Cardano nested-datum boundary. These four pins are
 // the cardinality and byte count the search must land on, so a silently shrunk
@@ -285,37 +240,6 @@ describe("canonical V1 nested Cardano Data boundary", () => {
     );
     expect(terminalSummary).not.toBeNull();
     expect(terminalSummary!.cborLength).toBe(BigInt(accepted.datumCborBytes));
-    const terminalVector = {
-      maxTxSize: CARDANO_BOUNDARY_MAX_TX_SIZE,
-      nestedLeafCount: boundary.accepted.requestedItemCount,
-      dataNodeCount: boundary.accepted.requestedItemCount * 2 + 2,
-      datumCborBytes: accepted.datumCborBytes,
-      signedCardanoBytes: boundary.accepted.signedBytes,
-      signedCardanoByteMargin:
-        CARDANO_BOUNDARY_MAX_TX_SIZE - boundary.accepted.signedBytes,
-      adjacentLeafCount: boundary.adjacent.requestedItemCount,
-      adjacentDatumCborBytes: adjacent.datumCborBytes,
-      adjacentSignedCardanoBytes: boundary.adjacent.signedBytes,
-      nativeCanonicalBytes: canonical.length,
-      outputItemBytes: outputCbors[0]!.length,
-      outputProofSteps: outputProof.steps.length,
-      datumTraverseSteps: datumSteps.length,
-      maximumSourceSpan,
-      terminalPreControlCborHex: encodeMidgardCekDataTraverseControl(
-        finalDatumStep.control.datum!,
-      ).toString("hex"),
-      terminalFrameCborHex: encodeMidgardCekDataFrame(
-        finalAction.frame,
-      ).toString("hex"),
-      terminalPostControlCborHex: encodeMidgardCekDataTraverseControl(
-        finalDatumStep.next.datum!,
-      ).toString("hex"),
-      terminalSummary: {
-        rootHex: Buffer.from(terminalSummary!.root).toString("hex"),
-        cborLength: terminalSummary!.cborLength.toString(),
-        memory: terminalSummary!.memory.toString(),
-      },
-    };
     const representativeKinds = [
       "headLargeConstructor",
       "headSequence",
@@ -325,7 +249,7 @@ describe("canonical V1 nested Cardano Data boundary", () => {
       "foldMap",
       "finalizeFrame",
     ] as const;
-    const appliedActionVectors = representativeKinds.map((kind) => {
+    for (const kind of representativeKinds) {
       const step = datumSteps.find(({ witness }) =>
         witness?.kind === "datum" ? witness.action?.kind === kind : false,
       );
@@ -354,58 +278,7 @@ describe("canonical V1 nested Cardano Data boundary", () => {
           action,
         }),
       ).toEqual(step.next.datum);
-      return {
-        kind,
-        preControlCborHex: encodeMidgardCekDataTraverseControl(
-          step.control.datum,
-        ).toString("hex"),
-        sourceBytesHex:
-          sourceBytes === null ? null : sourceBytes.toString("hex"),
-        postControlCborHex: encodeMidgardCekDataTraverseControl(
-          step.next.datum,
-        ).toString("hex"),
-        action:
-          action.kind === "foldList"
-            ? {
-                frame: jsonDataFrame(action.frame),
-                childIndex: action.childIndex,
-                child: jsonDataSummary(action.child),
-                siblingHexes: action.siblings.map(hex),
-              }
-            : action.kind === "foldMap"
-              ? {
-                  frame: jsonDataFrame(action.frame),
-                  pairIndex: action.pairIndex,
-                  key: jsonDataSummary(action.key),
-                  value: jsonDataSummary(action.value),
-                  keySiblingHexes: action.keySiblings.map(hex),
-                  valueSiblingHexes: action.valueSiblings.map(hex),
-                }
-              : action.kind === "finalizeFrame"
-                ? {
-                    frame: jsonDataFrame(action.frame),
-                    parent:
-                      action.parent === null
-                        ? null
-                        : jsonDataFrame(action.parent),
-                  }
-                : {},
-      };
-    });
-    // The Aiken twin's `maximum_cardano_nested_data_*` constants are rebound
-    // from this vector by
-    // `scripts/generate-nested-boundary-aiken-goldens.mjs`, whose `--check` run
-    // is a required CI job. Publishing happens after every assertion above, so
-    // the generator can only ever see a vector this suite has already accepted,
-    // and no environment variable can remove an assertion.
-    publishAikenVector("nested-data-boundary-v1", {
-      ...terminalVector,
-      // The frame's own sequence root, which the Aiken twin needs to rebuild
-      // the terminal frame it steps over.
-      terminalFrameSequenceRootHex: hex(finalAction.frame.sequence.root),
-      appliedActions: appliedActionVectors,
-    });
-
+    }
     const field = exerciseMidgardOrderedCollectionBoundary({
       signedCardanoCborHex: boundary.accepted.cborHex,
       fieldIndex: 2,

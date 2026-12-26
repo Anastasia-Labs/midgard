@@ -6,6 +6,7 @@ import {
   admitCanonicalEvidenceForProofBuild,
   type CanonicalEvidenceBuilderInput,
 } from "../evidence/prepare-from-evidence.js";
+import { witnessSetCompactCborOfL2Source } from "../field-opening.certify-fault-proof-field-carriage.js";
 import type { FaultProofFieldOpeningPlan } from "../field-opening.js";
 import { planFaultProofFieldOpening } from "../field-opening.plan-fault-proof-field-opening.js";
 import type { PreparedTxInclusionJson } from "../prepare-double-spend.encode-l2-transaction-source-value.js";
@@ -120,6 +121,19 @@ export const prepareNetworkIdFromCanonicalEvidence = async ({
 };
 
 /** Plans field-2's canonical tier for an output-network claim. */
+export const witnessSetCompactCborOfNetworkIdPrepared = (
+  prepared:
+    | PreparedNetworkIdProof
+    | PreparedNetworkIdWrongfulRejection
+    | PreparedNetworkIdAcceptedForced,
+): string =>
+  "forcedSource" in prepared
+    ? prepared.forcedSource.membership.value.submitted_source
+        .witness_set_compact_cbor
+    : witnessSetCompactCborOfL2Source(
+        prepared.txInclusion.l2TransactionSourceCbor,
+      );
+
 export const planNetworkIdOutputsOpening = ({
   prepared,
   owner,

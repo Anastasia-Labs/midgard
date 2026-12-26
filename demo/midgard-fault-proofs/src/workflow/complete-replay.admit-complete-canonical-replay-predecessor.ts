@@ -2,10 +2,14 @@ import {
   decodeMidgardFieldPreimage,
   decodeMidgardSpendInputItem,
 } from "@al-ft/midgard-core";
+import { MidgardTxCodecError } from "@al-ft/midgard-core/codec/errors";
 import { EMPTY_MERKLE_TREE_ROOT } from "@al-ft/midgard-sdk/core";
 
 import { ledgerBeforeStep, readingLedger } from "../event-ledger.ledger.js";
-import { EventLedgerReplayRefusal } from "../event-ledger.steps.js";
+import {
+  EventLedgerOutputNotCanonical,
+  EventLedgerReplayRefusal,
+} from "../event-ledger.steps.js";
 import { type CanonicalBlockEvidence } from "../evidence/canonical-block-evidence.js";
 import { readInputSource } from "../input-existence/source.js";
 import { type LedgerAt, predecessorLedger } from "../ledger-at.js";
@@ -219,13 +223,20 @@ export const detectLedgerRelativeMissingInputs = async ({
         : event.entry.validity !== "TxIsValid"
     )
       return [];
-    const source = readInputSource({
-      block: evidence,
-      eventKey: event.eventKey,
-    });
-    const items = decodeMidgardFieldPreimage(
-      source.material.fieldPreimages[field]!,
-    );
+    let source: ReturnType<typeof readInputSource>;
+    let items: readonly Buffer[];
+    try {
+      source = readInputSource({
+        block: evidence,
+        eventKey: event.eventKey,
+      });
+      items = decodeMidgardFieldPreimage(
+        source.material.fieldPreimages[field]!,
+      );
+    } catch (error) {
+      if (error instanceof MidgardTxCodecError) return [];
+      throw error;
+    }
     if (items.length === 0) return [];
     const subject = sourceEventSubject(event);
     const gap = (id: string, diagnostic: string) => [
@@ -261,19 +272,33 @@ export const detectLedgerRelativeMissingInputs = async ({
         predecessor,
       });
     } catch (cause) {
-      if (!(cause instanceof EventLedgerReplayRefusal)) throw cause;
-      return gap(
-        EVENT_PRE_STATE_UNAVAILABLE_VIOLATION_ID,
-        `input classification event-pre-state hold: ${cause.reason}`,
-      );
+      if (cause instanceof EventLedgerReplayRefusal) {
+        return gap(
+          EVENT_PRE_STATE_UNAVAILABLE_VIOLATION_ID,
+          `input classification event-pre-state hold: ${cause.reason}`,
+        );
+      }
+      if (cause instanceof EventLedgerOutputNotCanonical) {
+        return gap(
+          EVENT_PRE_STATE_UNAVAILABLE_VIOLATION_ID,
+          `input classification event-pre-state hold: output_not_canonical at step ${cause.step.toString()}`,
+        );
+      }
+      throw cause;
     }
-    const inputKeys = items.map((item) => {
-      const decoded = decodeMidgardSpendInputItem(item);
-      return ledgerKeyBytesHex({
-        tx_id: Buffer.from(decoded.txId).toString("hex"),
-        output_index: BigInt(decoded.outputIndex),
+    let inputKeys: readonly string[];
+    try {
+      inputKeys = items.map((item) => {
+        const decoded = decodeMidgardSpendInputItem(item);
+        return ledgerKeyBytesHex({
+          tx_id: Buffer.from(decoded.txId).toString("hex"),
+          output_index: BigInt(decoded.outputIndex),
+        });
       });
-    });
+    } catch (error) {
+      if (error instanceof MidgardTxCodecError) return [];
+      throw error;
+    }
     const held = await readingLedger(
       "input classification event pre-state",
       async () =>
@@ -367,15 +392,22 @@ const detectNetworkIdWrongfulRejectionsForHeader = (
 const detectAcceptedNetworkIds = (
   evidence: CanonicalBlockEvidence,
 ): readonly CanonicalViolationDetection[] =>
-  evidence.transactions.flatMap((transaction, transactionIndex) =>
-    findNetworkIdFaults({
-      evidence: {
-        source: "retained-da",
-        evidenceSourceId: evidence.provenance.da.sourceId,
-        nativeTxCanonicalCbor: transaction.txCbor,
-      },
-      expectedNetworkId: evidence.header.expectedNetworkId,
-    }).map((fault) => ({
+  evidence.transactions.flatMap((transaction, transactionIndex) => {
+    let faults: ReturnType<typeof findNetworkIdFaults>;
+    try {
+      faults = findNetworkIdFaults({
+        evidence: {
+          source: "retained-da",
+          evidenceSourceId: evidence.provenance.da.sourceId,
+          nativeTxCanonicalCbor: transaction.txCbor,
+        },
+        expectedNetworkId: evidence.header.expectedNetworkId,
+      });
+    } catch (error) {
+      if (error instanceof MidgardTxCodecError) return [];
+      throw error;
+    }
+    return faults.map((fault) => ({
       ...acceptedTransactionSubject(transaction.nodeTxId),
       detectionId:
         fault.kind === "transaction-network"
@@ -388,5 +420,5 @@ const detectAcceptedNetworkIds = (
         fault.kind === "transaction-network"
           ? `transaction ${transaction.nodeTxId} carries the wrong explicit network id`
           : `transaction ${transaction.nodeTxId} output ${fault.outputIndex.toString()} carries the wrong network id`,
-    })),
-  );
+    }));
+  });

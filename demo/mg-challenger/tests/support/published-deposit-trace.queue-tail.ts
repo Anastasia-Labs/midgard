@@ -20,9 +20,9 @@ export type PublishedDepositTraceLiveTail = { ledgerAt: LedgerAt };
  * The output a block whose parent is `headerHash` is committed on: the
  * parent's own node while it is the queue's tail, or the root once the
  * parent merged and nothing follows it. A commit on an empty queue spends
- * the root as its anchor (onchain/aiken/validators/state-queue.ak:1157-1191)
- * and continues the root's confirmed state (state-queue.ak:124-138), which a
- * merge sets to the merged block's (state-queue.ak:401-409); so a block
+ * the root as its anchor (`onchain/plutarch/src/Midgard/Validators/StateQueueYields/Commit.hs`)
+ * and continues the root's confirmed state, which a
+ * merge sets to the merged block's (`onchain/plutarch/src/Midgard/Validators/StateQueueYields/MergeToConfirmed.hs`); so a block
  * built on its parent commits unchanged once that parent merges. `node` is
  * the output holding `headerHash`'s node, if any. Undefined when the parent
  * was removed or a newer block follows it.

@@ -33,6 +33,11 @@ import {
 } from "../transition-trace/reconstruct.transition-trace-reconstruction.js";
 import { eventSubject } from "../workflow/detection-subject.js";
 import { collectReplayFindings } from "../workflow/replay-prerequisite.js";
+import {
+  nativeScriptDecodingBodyNetworkMismatch,
+  nativeScriptDecodingCompoundFaultAdmitted,
+  nativeScriptDecodingScanAccusationOrNull,
+} from "./evidence.js";
 import { buildNativeScriptDecodingScanPlan } from "./scan-plan.build-native-script-decoding-scan-plan.js";
 
 function failure(message: string): never {
@@ -98,24 +103,25 @@ export const prepareNativeScriptDecodingReplay = async ({
     const verdict = forced!.value.verdict;
     if (verdict === "ForcedTxValid") failure("forced verdict changed");
     const reason = verdict.ForcedTxInvalid.reason;
-    const names = [
-      "ResolvedReferenceScriptMalformed",
-      "ResolvedReferenceScriptNodeLimit",
-      "ResolvedReferenceScriptDepthLimit",
-    ] as const;
-    const index = names.findIndex(
-      (name) => typeof reason === "object" && name in reason,
-    );
-    if (index < 0) failure("wrong forced reason");
-    const selected = (
-      reason as unknown as Record<
-        string,
-        { source_kind: bigint; input_index: bigint }
-      >
-    )[names[index]!]!;
-    if (selected.source_kind !== kind || selected.input_index !== cursor)
-      failure("forced reason coordinate changed");
-    scanReasonClass = BigInt(index);
+    const accusation = nativeScriptDecodingScanAccusationOrNull(reason);
+    if (accusation !== null) {
+      if (
+        accusation.outpointSourceKind !== kind ||
+        accusation.outpointCursor !== cursor
+      )
+        failure("forced reason coordinate changed");
+      scanReasonClass = accusation.scanReasonClass;
+    } else {
+      const bodyNetworkMismatch = nativeScriptDecodingBodyNetworkMismatch(
+        Buffer.from(forced!.value.submitted_source.compact_cbor, "hex"),
+        current.header,
+      );
+      if (
+        !nativeScriptDecodingCompoundFaultAdmitted(reason, bodyNetworkMismatch)
+      )
+        failure("wrong forced reason");
+      scanReasonClass = null;
+    }
   }
   const raw = forced?.fullTransactionCbor ?? normal!.fullTransactionCbor;
   const fields =
@@ -146,7 +152,7 @@ export const prepareNativeScriptDecodingReplay = async ({
       ? items[Number(cursor)]
       : undefined;
   if (selected === undefined) {
-    if (direction === 0n) return null;
+    if (direction === 0n || scanReasonClass === null) return null;
     return {
       coordinate,
       direction,
@@ -182,7 +188,7 @@ export const prepareNativeScriptDecodingReplay = async ({
   const referenceScriptItemBytes = retainedOutputReferenceScript(output);
   let plan: ReturnType<typeof buildNativeScriptDecodingScanPlan> | null = null;
   if (descriptor.referenceScriptLanguage !== 0) {
-    if (direction === 0n) return null;
+    if (direction === 0n || scanReasonClass === null) return null;
   } else {
     if (referenceScriptItemBytes === null)
       failure("native descriptor has no retained script bytes");
@@ -191,17 +197,25 @@ export const prepareNativeScriptDecodingReplay = async ({
     );
     if (trace.bind.kind === MidgardNativeScriptDecodingBindKinds.NonNative)
       return null;
-    const malformed =
-      trace.bind.kind === MidgardNativeScriptDecodingBindKinds.Malformed ||
-      trace.outcome?.kind ===
-        MidgardNativeScriptDecodingTraceOutcomeKinds.Refused;
-    if ((direction === 0n) !== malformed) return null;
+    const actualRefusalClass: bigint | null =
+      trace.bind.kind === MidgardNativeScriptDecodingBindKinds.Malformed
+        ? 0n
+        : trace.outcome?.kind ===
+            MidgardNativeScriptDecodingTraceOutcomeKinds.Refused
+          ? BigInt(trace.outcome.refusalClass)
+          : null;
+    const closes =
+      direction === 0n || scanReasonClass === null
+        ? actualRefusalClass !== null
+        : actualRefusalClass === null || actualRefusalClass !== scanReasonClass;
+    if (!closes) return null;
     plan = buildNativeScriptDecodingScanPlan({
       itemBytes: referenceScriptItemBytes,
       direction:
         direction === 0n
           ? MidgardNativeScriptDecodingDirections.WrongfulAcceptance
           : MidgardNativeScriptDecodingDirections.WrongfulRejection,
+      scanReasonClass,
     });
   }
   const ledgerTrie = {
@@ -262,24 +276,40 @@ export const detectNativeScriptDecodingReplay = async ({
           : undefined;
       if (forced !== undefined && forced.value.verdict !== "ForcedTxValid") {
         const reason = forced.value.verdict.ForcedTxInvalid.reason;
-        for (const name of [
-          "ResolvedReferenceScriptMalformed",
-          "ResolvedReferenceScriptNodeLimit",
-          "ResolvedReferenceScriptDepthLimit",
-        ] as const) {
-          if (typeof reason === "object" && name in reason) {
-            const pair = (
-              reason as unknown as Record<
-                string,
-                { source_kind: bigint; input_index: bigint }
-              >
-            )[name]!;
-            candidates.push({
-              sourceKind,
-              sourceIndex,
-              outpointSourceKind: pair.source_kind.toString(),
-              outpointCursor: pair.input_index.toString(),
-            });
+        const accusation = nativeScriptDecodingScanAccusationOrNull(reason);
+        if (accusation !== null) {
+          candidates.push({
+            sourceKind,
+            sourceIndex,
+            outpointSourceKind: accusation.outpointSourceKind.toString(),
+            outpointCursor: accusation.outpointCursor.toString(),
+          });
+        } else {
+          const bodyNetworkMismatch = nativeScriptDecodingBodyNetworkMismatch(
+            Buffer.from(forced.value.submitted_source.compact_cbor, "hex"),
+            block.reconstruction.header,
+          );
+          if (
+            nativeScriptDecodingCompoundFaultAdmitted(
+              reason,
+              bodyNetworkMismatch,
+            )
+          ) {
+            const tx = decodeMidgardForcedTxFullFromCanonicalCbor(
+              source.fullTransactionCbor,
+            );
+            for (const kind of [0, 1] as const)
+              for (const cursor of decodeMidgardFieldPreimage(
+                kind === 0
+                  ? tx.body.spendInputsPreimageCbor
+                  : tx.body.referenceInputsPreimageCbor,
+              ).keys())
+                candidates.push({
+                  sourceKind,
+                  sourceIndex,
+                  outpointSourceKind: String(kind),
+                  outpointCursor: String(cursor),
+                });
           }
         }
       } else {

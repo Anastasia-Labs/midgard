@@ -50,6 +50,7 @@ import type { ValidationTraceDefenseWork } from "./decide.js";
 import {
   readDefenseAnchors,
   readLiveByUnits,
+  resolveExpiryHolderReference,
   type ValidationTraceDefensePort,
 } from "./deployment.js";
 import type { DefendFunding } from "./funding.js";
@@ -351,13 +352,17 @@ export const playExpiry = (
     const { caseConfig } = yield* readDefenseAnchors(port);
     if (caseConfig === undefined) return "moved" as const;
     const references = yield* port.references;
-    const holder = references[thread.at];
+    const holder = yield* resolveExpiryHolderReference(
+      port,
+      references,
+      thread,
+    );
     const window = yield* moveWindowAtTip(port);
     // The thread expires on a lower bound past its expiry time; the tip
     // reaches that a block at a time, and a later tick plays it then.
     if (
       window.validFrom <=
-      validationTraceThreadExpiresAfterMs(thread.thread.header)
+      validationTraceThreadExpiresAfterMs(thread.expiryHeader)
     )
       return "not_due" as const;
     const unsigned = yield* promise("the expiry build", () =>

@@ -10,9 +10,12 @@ import {
 import { proofMaterialsAccess } from "../workflow/proof-materials-view.js";
 import {
   type BoundScriptIntegrityHashMissingActuatorConfig,
+  buildDirectStep03,
   captured,
   direct,
+  directNonEmptyHash,
   phaseHash,
+  requireStaged,
   resolveField,
   threadDatum,
   txWitnessSetHash,
@@ -37,7 +40,6 @@ import {
   buildScriptIntegrityHashMissingStep01Forced,
   buildScriptIntegrityHashMissingStep02Accepted,
   buildScriptIntegrityHashMissingStep02Binding,
-  buildScriptIntegrityHashMissingStep03Direct,
 } from "./submit-direct.js";
 import {
   buildScriptIntegrityHashMissingRedeemerGrammar,
@@ -170,23 +172,20 @@ export const createScriptIntegrityHashMissingTransactionPort = (
     }
 
     if (input.stage === "step_03") {
-      if (direct(admitted))
+      if (directNonEmptyHash(admitted) || direct(admitted))
         return await captured(
-          await buildScriptIntegrityHashMissingStep03Direct({
-            lucid: config.lucid,
-            contracts: config.contracts,
+          await buildDirectStep03({
+            config,
+            admitted,
             categoryId,
-            signer: config.signer,
             threadOutRef: threadOutRef(),
-            evidence: admitted.evidence,
-            nativeTxCompactCbor: admitted.evidence.nativeTxCompactCbor,
             witnessSet,
-            referenceScriptUtxo: config.references.steps[2],
           }),
           "script-integrity-hash-missing step_03",
         );
-      const field = await resolveField(config, admitted.scriptPlan, materials);
-      const first = admitted.staged.grammar[0]!;
+      const { staged, scriptPlan } = requireStaged(admitted);
+      const field = await resolveField(config, scriptPlan, materials);
+      const first = staged.grammar[0]!;
       return await captured(
         await buildScriptIntegrityHashMissingStep03({
           lucid: config.lucid,
@@ -219,20 +218,21 @@ export const createScriptIntegrityHashMissingTransactionPort = (
     }
 
     if (input.stage === "step_04") {
-      const field = await resolveField(config, admitted.scriptPlan, materials);
+      const { staged, scriptPlan } = requireStaged(admitted);
+      const field = await resolveField(config, scriptPlan, materials);
       const currentHash = phaseHash(
         await threadDatum(config, threadOutRef(), 4),
         "ScriptGrammar",
       );
-      const index = admitted.staged.grammar.findIndex(
+      const index = staged.grammar.findIndex(
         (value) => scriptIntegrityGrammarHash(value) === currentHash,
       );
       if (index < 0)
         throw new Error(
           "scriptIntegrityHashMissing grammar checkpoint substitution",
         );
-      const current = admitted.staged.grammar[index]!;
-      const next = admitted.staged.grammar[index + 1];
+      const current = staged.grammar[index]!;
+      const next = staged.grammar[index + 1];
       const closes = next === undefined;
       return await captured(
         await buildScriptIntegrityHashMissingScriptGrammar({
@@ -250,7 +250,7 @@ export const createScriptIntegrityHashMissingTransactionPort = (
               ? {
                   ScriptScan: {
                     checkpoint_hash: scriptIntegritySemanticHash(
-                      admitted.staged.semantic[0]!,
+                      staged.semantic[0]!,
                     ),
                     contains_non_native_script: containsNonNative,
                   },
@@ -297,25 +297,26 @@ export const createScriptIntegrityHashMissingTransactionPort = (
     }
 
     if (input.stage === "step_05") {
-      const field = await resolveField(config, admitted.scriptPlan, materials);
+      const { staged, scriptPlan } = requireStaged(admitted);
+      const field = await resolveField(config, scriptPlan, materials);
       const currentHash = phaseHash(
         await threadDatum(config, threadOutRef(), 5),
         "ScriptScan",
       );
-      const index = admitted.staged.semantic.findIndex(
+      const index = staged.semantic.findIndex(
         (value) => scriptIntegritySemanticHash(value) === currentHash,
       );
       if (index < 0)
         throw new Error(
           "scriptIntegrityHashMissing semantic checkpoint substitution",
         );
-      const current = admitted.staged.semantic[index]!;
-      const next = admitted.staged.semantic[index + 1];
+      const current = staged.semantic[index]!;
+      const next = staged.semantic[index + 1];
       // A walk that completed inside `StartScan` (few or no script witnesses)
       // committed its terminal; this transition resumes it, folds nothing,
       // and closes the field.
       const closes =
-        next === undefined || index + 1 === admitted.staged.semantic.length - 1;
+        next === undefined || index + 1 === staged.semantic.length - 1;
       return await captured(
         await buildScriptIntegrityHashMissingScriptScan({
           lucid: config.lucid,
@@ -355,15 +356,12 @@ export const createScriptIntegrityHashMissingTransactionPort = (
     }
 
     if (input.stage === "step_06") {
-      const field = await resolveField(
-        config,
-        admitted.redeemerPlan,
-        materials,
-      );
+      const { staged, redeemerPlan } = requireStaged(admitted);
+      const field = await resolveField(config, redeemerPlan, materials);
       const state = await threadDatum(config, threadOutRef(), 6);
       const phase = state.data.phase as Record<string, unknown>;
       if ("ScriptComplete" in phase) {
-        const first = admitted.staged.redeemerGrammar[0]!;
+        const first = staged.redeemerGrammar[0]!;
         return await captured(
           await buildScriptIntegrityHashMissingRedeemerGrammar({
             lucid: config.lucid,
@@ -396,15 +394,15 @@ export const createScriptIntegrityHashMissingTransactionPort = (
         );
       }
       const currentHash = phaseHash(state, "RedeemerGrammar");
-      const index = admitted.staged.redeemerGrammar.findIndex(
+      const index = staged.redeemerGrammar.findIndex(
         (value) => hashScriptIntegrityField8Checkpoint(value) === currentHash,
       );
       if (index < 0)
         throw new Error(
           "scriptIntegrityHashMissing redeemer checkpoint substitution",
         );
-      const current = admitted.staged.redeemerGrammar[index]!;
-      const next = admitted.staged.redeemerGrammar[index + 1];
+      const current = staged.redeemerGrammar[index]!;
+      const next = staged.redeemerGrammar[index + 1];
       const closes = next === undefined;
       return await captured(
         await buildScriptIntegrityHashMissingRedeemerGrammar({

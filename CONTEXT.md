@@ -182,10 +182,11 @@ have fixed grammar depth, so no stack is ever needed.
 
 **Canonical-Data Acceptor (CDA)**:
 The byte-level canonicity and interior-access routines for serialized Plutus
-Data. The current recursive scanner distinguishes canonical bytes from forms
-the Aiken stdlib can materialize, and supports typed access to canonical
-bignums and tag-102 constructors. It does not expose a resumable parse-stack
-checkpoint; the native-script pushdown has its own hash-chained frame protocol.
+Data (`Midgard.Lib.CanonicalPlutusData` and `Midgard.Lib.Cbor.Deserialise`).
+Distinguishes canonical `serialiseData` bytes from non-canonical CBOR forms
+that a permissive decoder can still materialize, supports canonical tag-2/3
+bignums and tag-102 constructors, and carries a hash-chained streaming frame
+stack (`pstackRoot` / `prunV1`) across multi-step scans.
 See [MidgardTx §11.2](docs/spec/midgard-tx.md#112-the-canonical-data-acceptor-case-b).
 _Avoid_: full on-chain decode, datum Merkleization
 

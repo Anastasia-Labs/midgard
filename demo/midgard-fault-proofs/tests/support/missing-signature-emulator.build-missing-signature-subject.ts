@@ -1,4 +1,5 @@
 import {
+  computeMidgardNativeTxId,
   deriveMidgardNativeTxWitnessSetCompact,
   EMPTY_CBOR_LIST,
   EMPTY_NULL_ROOT,
@@ -12,7 +13,7 @@ import {
 import { encodeCbor } from "@al-ft/midgard-core/codec/cbor";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKFraudProof from "@al-ft/midgard-sdk/fraud-proof";
-import { type Script, type UTxO } from "@lucid-evolution/lucid";
+import { CML, type Script, type UTxO } from "@lucid-evolution/lucid";
 import { createScalusEvaluator } from "@lucid-evolution/scalus-uplc";
 
 import { MissingSignatureProvability } from "../../src/missing-signature/finding.js";
@@ -34,7 +35,13 @@ import {
 import { buildDecodingBlockFixture } from "./native-script-decoding-emulator.build-decoding-block-fixture.js";
 import type { DecodingBlockFixture } from "./native-script-decoding-emulator.build-decoding-ledger-fixture.js";
 
-export const MISSING_SIGNATURE_TARGET_VKEY = "11".repeat(32);
+const MISSING_SIGNATURE_TARGET_KEY = CML.PrivateKey.from_normal_bytes(
+  Buffer.alloc(32, 0x11),
+);
+
+export const MISSING_SIGNATURE_TARGET_VKEY = Buffer.from(
+  MISSING_SIGNATURE_TARGET_KEY.to_public().to_raw_bytes(),
+).toString("hex");
 
 export const MISSING_SIGNATURE_TARGET_HASH =
   SDKFraudProof.missingSignatureVkeyHash(MISSING_SIGNATURE_TARGET_VKEY);
@@ -74,6 +81,33 @@ export const buildMissingSignatureSubject = ({
   readonly addrTxWits: readonly SDK.MidgardAddressWitness[];
   readonly witnessSetCompact: SDK.NativeTxWitnessSetCompact;
 } => {
+  const body = {
+    spendInputsPreimageCbor: EMPTY_CBOR_LIST,
+    referenceInputsPreimageCbor: EMPTY_CBOR_LIST,
+    outputsPreimageCbor: EMPTY_CBOR_LIST,
+    requiredObserversPreimageCbor: EMPTY_CBOR_LIST,
+    requiredSignersPreimageCbor: encodeCbor([
+      Buffer.from(MISSING_SIGNATURE_TARGET_HASH, "hex"),
+    ]),
+    mintPreimageCbor: EMPTY_CBOR_LIST,
+    scriptIntegrityHash: EMPTY_NULL_ROOT,
+    auxiliaryDataHash: EMPTY_NULL_ROOT,
+    fee,
+    validityIntervalStart: MIDGARD_POSIX_TIME_NONE,
+    validityIntervalEnd: MIDGARD_POSIX_TIME_NONE,
+    networkId: MIDGARD_NATIVE_NETWORK_ID_NONE,
+  };
+  const unsigned = materializeMidgardNativeTxFromCanonical({
+    version: MIDGARD_NATIVE_TX_VERSION,
+    validity: "TxIsValid",
+    body,
+    witnessSet: {
+      addrTxWitsPreimageCbor: EMPTY_CBOR_LIST,
+      scriptTxWitsPreimageCbor: EMPTY_CBOR_LIST,
+      redeemerTxWitsPreimageCbor: EMPTY_CBOR_LIST,
+    },
+  });
+  const txIdBytes = computeMidgardNativeTxId(unsigned);
   const addrTxWits: SDK.MidgardAddressWitness[] = [
     ...Array.from({ length: decoyWitnessCount }, (_unused, index) =>
       decoyWitness(index),
@@ -82,7 +116,9 @@ export const buildMissingSignatureSubject = ({
       ? [
           {
             verification_key: MISSING_SIGNATURE_TARGET_VKEY,
-            signature: "ff".repeat(64),
+            signature: Buffer.from(
+              MISSING_SIGNATURE_TARGET_KEY.sign(txIdBytes).to_raw_bytes(),
+            ).toString("hex"),
           },
         ]
       : []),
@@ -90,22 +126,7 @@ export const buildMissingSignatureSubject = ({
   const nativeTx = materializeMidgardNativeTxFromCanonical({
     version: MIDGARD_NATIVE_TX_VERSION,
     validity: "TxIsValid",
-    body: {
-      spendInputsPreimageCbor: EMPTY_CBOR_LIST,
-      referenceInputsPreimageCbor: EMPTY_CBOR_LIST,
-      outputsPreimageCbor: EMPTY_CBOR_LIST,
-      requiredObserversPreimageCbor: EMPTY_CBOR_LIST,
-      requiredSignersPreimageCbor: encodeCbor([
-        Buffer.from(MISSING_SIGNATURE_TARGET_HASH, "hex"),
-      ]),
-      mintPreimageCbor: EMPTY_CBOR_LIST,
-      scriptIntegrityHash: EMPTY_NULL_ROOT,
-      auxiliaryDataHash: EMPTY_NULL_ROOT,
-      fee,
-      validityIntervalStart: MIDGARD_POSIX_TIME_NONE,
-      validityIntervalEnd: MIDGARD_POSIX_TIME_NONE,
-      networkId: MIDGARD_NATIVE_NETWORK_ID_NONE,
-    },
+    body,
     witnessSet: {
       addrTxWitsPreimageCbor:
         SDKFraudProof.encodeAddressWitnessPreimage(addrTxWits),
@@ -173,18 +194,19 @@ export const publishMissingSignatureReferenceScripts = async ({
   readonly contracts: Awaited<
     ReturnType<typeof makeMissingSignatureEmulatorHarness>
   >["missingSignature"];
-}): Promise<readonly [UTxO, UTxO, UTxO, UTxO]> => {
+}): Promise<readonly [UTxO, UTxO, UTxO]> => {
+  const labels = ["step-01", "step-02", "step-04"] as const;
   const publications: UTxO[] = [];
   for (const [index, step] of contracts.steps.entries()) {
     const script: Script = step.spendingScript;
     const { utxo } = await publishPlainReferenceScriptUtxo({
       lucid,
       script,
-      label: `missing-signature step-0${(index + 1).toString()}`,
+      label: `missing-signature ${labels[index]!}`,
     });
     publications.push(utxo);
   }
-  return publications as unknown as readonly [UTxO, UTxO, UTxO, UTxO];
+  return publications as unknown as readonly [UTxO, UTxO, UTxO];
 };
 
 export type MissingSignatureScenario = {
@@ -247,12 +269,11 @@ export const missingSignatureFinding = (
   nativeTxCompactCbor: scenario.block.nativeTxCompactCbor,
   accusedRequiredSignerIndex: 0n,
   accusedRequiredSignerHash: MISSING_SIGNATURE_TARGET_HASH,
-  resolvedVkey: MISSING_SIGNATURE_TARGET_VKEY,
   committedWitnessSetHash:
     scenario.subject.nativeTx.compact.transactionWitnessSetHash.toString("hex"),
   provability: MissingSignatureProvability.MissingWitness,
   estimatedThreadTxCount:
-    5 +
+    4 +
     Math.floor(
       Math.max(0, scenario.subject.addrTxWits.length - 1) /
         SDKFraudProof.MISSING_SIGNATURE_WITNESS_SCAN_BATCH_SIZE,

@@ -110,7 +110,7 @@ const context = {
 
 const step04 = (threadOutRef: string): FraudProofRawL1FamilyStage => ({
   kind: "step",
-  step: 4,
+  step: 3,
   threadOutRef,
   stateQueueBlockOutRef: outRef("10"),
 });

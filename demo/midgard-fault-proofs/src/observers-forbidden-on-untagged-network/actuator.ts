@@ -27,7 +27,10 @@ import {
   ObserversForbiddenForcedSourcePayloadSchema,
 } from "./artifact.js";
 import type { ObserversForbiddenContracts } from "./contracts.js";
-import { OBSERVERS_FORBIDDEN_ON_UNTAGGED_NETWORK_CATEGORY } from "./family.js";
+import {
+  OBSERVERS_FORBIDDEN_ON_UNTAGGED_NETWORK_CATEGORY,
+  observersForbiddenUsesShortCircuit,
+} from "./family.js";
 import {
   buildObserversForbiddenStep01Accepted,
   buildObserversForbiddenStep01Forced,
@@ -86,6 +89,7 @@ export const observersForbiddenFieldRequirement = ({
 }): FieldCarriageRequirement | null => {
   if (action.stage !== "step_02") return null;
   const admitted = admitObserversForbiddenArtifact(artifact);
+  if (observersForbiddenUsesShortCircuit(admitted.evidence)) return null;
   return {
     planned: planFaultProofFieldOpening({
       anchorSourceKind: admitted.artifact.sourceKind === "forced" ? 1n : 0n,

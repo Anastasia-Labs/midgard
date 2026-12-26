@@ -13,8 +13,7 @@ units, and a publication (a transaction with zero execution units) over the
 maximum. The refusal fails the test that submitted the transaction and names
 the axis and its negative margin. The limits live in
 [`src/proof-fit/van-rossem.ts`](../../../demo/midgard-fault-proofs/src/proof-fit/van-rossem.ts).
-The traced-refusal run is exempt, because its validators carry traces by
-design; the plain run is the one that proves fit.
+Every emulator test run is judged against these limits.
 
 There are no saved fit ledgers: the guard checks every transaction of every
 run against the current build.

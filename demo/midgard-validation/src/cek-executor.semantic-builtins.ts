@@ -1,8 +1,10 @@
 import { sameBytes } from "./bytes.js";
 import { type MidgardCekDirectValueWitness } from "./cek-builtin.js";
 import { type MidgardCekConstantType } from "./cek-constant.js";
+import { encodeCardanoInteger } from "./cek-constant.semantic-data.js";
 import {
   buildMidgardCekDataConstrNode,
+  buildMidgardCekDataIntegerNode,
   buildMidgardCekDataListNode,
 } from "./cek-data-tree.js";
 import { type Bytes } from "./cek-executor.build-midgard-cek-execution-graph.js";
@@ -62,6 +64,48 @@ export const executeMidgardCekSemanticBuiltin = (
   const step = midgardCekSemanticStep(store, arguments_, roots);
   const { resolve, failure, built, selected, cached } = step;
 
+  if (tag === 28n) {
+    const message = resolve(0);
+    if (message.type.kind !== "string") {
+      throw new Error("trace requires a string message");
+    }
+    return selected(arguments_[1]!, MIDGARD_CEK_SEMANTIC_EMPTY_MATERIAL);
+  }
+  if (tag === 89n) {
+    const source = resolve(0);
+    if (source.type.kind !== "array" || source.node.kind !== "list") {
+      throw new Error("lengthOfArray requires an array");
+    }
+    const count = source.node.itemsCount;
+    return built(
+      MIDGARD_CEK_INTEGER_TYPE,
+      store.addDataNode(buildMidgardCekDataIntegerNode(count, store.addBlob)),
+      midgardCekSemanticTopMaterial(store, source.root),
+      () => encodeCardanoInteger(count),
+    );
+  }
+  if (tag === 90n) {
+    const source = resolve(0);
+    if (source.type.kind !== "list" || source.node.kind !== "list") {
+      throw new Error("listToArray requires a list");
+    }
+    return built(
+      { kind: "array", element: source.type.element },
+      source.root,
+      midgardCekSemanticTopMaterial(store, source.root),
+    );
+  }
+  if (tag === 98n) {
+    const source = resolve(0);
+    if (source.type.kind !== "value") {
+      throw new Error("valueData requires a Value");
+    }
+    return built(
+      MIDGARD_CEK_DATA_TYPE,
+      source.root,
+      MIDGARD_CEK_SEMANTIC_EMPTY_MATERIAL,
+    );
+  }
   if (tag === 33n || tag === 34n) {
     const source = resolve(0);
     if (

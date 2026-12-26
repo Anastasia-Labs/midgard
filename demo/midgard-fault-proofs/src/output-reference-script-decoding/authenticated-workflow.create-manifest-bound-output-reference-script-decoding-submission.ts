@@ -181,12 +181,15 @@ export const createManifestBoundOutputReferenceScriptDecodingSubmission = ({
       };
     }
     if (action === "submitReferenceBind") {
-      const scriptDecodeRecordUtxo = await requireScriptDecodeRecordForItem({
-        lucid: config.lucid,
-        deployment: config.scriptDecode,
-        item: Buffer.from(evidence.referenceScriptItemHex, "hex"),
-        label: OUTPUT_REFERENCE_SCRIPT_DECODING_CATEGORY_LABEL,
-      });
+      const scriptDecodeRecordUtxo =
+        evidence.outputNonCanonical === true
+          ? undefined
+          : await requireScriptDecodeRecordForItem({
+              lucid: config.lucid,
+              deployment: config.scriptDecode,
+              item: Buffer.from(evidence.referenceScriptItemHex, "hex"),
+              label: OUTPUT_REFERENCE_SCRIPT_DECODING_CATEGORY_LABEL,
+            });
       const result = await buildOutputReferenceScriptDecodingStep04({
         materials,
         lucid: config.lucid,

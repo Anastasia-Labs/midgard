@@ -375,9 +375,9 @@ test("a failure exits 1 even beside skips, and carries its fix", async () => {
   const report = await run(
     [
       check("bad", { fix: "repair it" }),
-      check("skip", { capabilities: ["aiken"] }),
+      check("skip", { capabilities: ["plutarch"] }),
     ],
-    { statuses: { aiken: "missing" }, outcomes: { bad: { status: 2 } } },
+    { statuses: { plutarch: "missing" }, outcomes: { bad: { status: 2 } } },
   );
   assert.equal(statusOf(report).bad, "failed");
   assert.equal(report.results[0].fix, "repair it");

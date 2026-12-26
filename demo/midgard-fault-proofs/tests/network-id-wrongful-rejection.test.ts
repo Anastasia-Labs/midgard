@@ -12,6 +12,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   detectNetworkIdWrongfulRejections,
+  networkIdOfOutput,
   networkIdWrongfulRejectionCloses,
   type NetworkIdWrongfulRejectionEvidence,
 } from "../src/network-id/wrongful-rejection.js";
@@ -116,5 +117,26 @@ describe("networkId wrongful-rejection V1", () => {
       outputsPreimageCbor: "80",
     };
     expect(networkIdWrongfulRejectionCloses(evidence)).toBe(false);
+  });
+
+  it("reads the output network id from the O(1) address prefix even with non-canonical value/datum tails", () => {
+    const nonCanonicalTailNet0 = Buffer.concat([
+      Buffer.from("a300581d60", "hex"),
+      Buffer.alloc(28, 0x33),
+      Buffer.from("01821a00000001a002ff", "hex"),
+    ]);
+    const nonCanonicalTailNet1Base = Buffer.concat([
+      Buffer.from("a200583901", "hex"),
+      Buffer.alloc(56, 0x77),
+      Buffer.from("01deadbeef", "hex"),
+    ]);
+    expect(networkIdOfOutput(nonCanonicalTailNet0)).toBe(0n);
+    expect(networkIdOfOutput(nonCanonicalTailNet1Base)).toBe(1n);
+    expect(networkIdOfOutput(Buffer.from("a100581d60", "hex"))).toBeNull();
+    expect(
+      networkIdOfOutput(
+        Buffer.concat([Buffer.from("a200581d60", "hex"), Buffer.alloc(10)]),
+      ),
+    ).toBeNull();
   });
 });

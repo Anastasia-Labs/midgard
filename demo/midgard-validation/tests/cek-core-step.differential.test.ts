@@ -1,9 +1,5 @@
 import { hashMidgardCekMachineState } from "@al-ft/midgard-core";
-import {
-  type AikenStepEvaluator,
-  makeAikenStepEvaluator,
-} from "@al-ft/midgard-test-support/aiken-evaluator";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 
 import { encodeMidgardCekPlutusData } from "../src/cek-constant.js";
 import { encodeMidgardCekCoreStepDataCbor } from "../src/cek-data.js";
@@ -16,25 +12,13 @@ import {
 import { verifyMidgardCekCoreStep } from "../src/cek-machine.js";
 import { encodeMidgardCekCardanoFlatProgram } from "../src/cek-program.js";
 import * as vectors from "./fixtures/cek-core-step-v1.vectors.mjs";
-import {
-  adjudicateCases,
-  prepareExecution,
-} from "./fuzz/cek-step-fuzz.harness.js";
 import { buildCekProgramFromRawFlat } from "./validation-fixtures.flat-program.js";
 
 /**
- * The curated V1 CEK core-step programs (`fixtures/cek-core-step-v1.vectors.mjs`)
- * against the Aiken machine. Every step the `src/` trace builder emits for
- * them, and one perturbed copy per negative twist, goes to
- * `cek_machine_v1.verify_core_step_v1` under the pinned Aiken evaluator, and
- * each genuine step's post-state hash to `cek_machine_v1.hash_state_v1`; every
- * disagreement fails. Between them the programs reach all 42 witness arms.
- * A program that names `pinBuiltinStep` is adjudicated at that builtin step
- * alone, as its definition explains.
- *
- * The evaluator passes a step's states and witness as Data, so the evidence's
- * bytes are pinned apart, by the `cek-core-step-v1` channel
- * (`scripts/generate-cek-core-step-v1-goldens.mjs`).
+ * The curated V1 CEK core-step programs (`fixtures/cek-core-step-v1.vectors.mjs`):
+ * verifies unique labels, 42 witness-arm coverage, `constrData` boundaries, and
+ * `verifyMidgardCekCoreStep` acceptance plus twist non-equivalence across every
+ * step.
  */
 
 type Run = {
@@ -90,20 +74,7 @@ const definitionFor = (label: string): vectors.CekCoreStepProgramV1 => {
 const hashOf = (state: MidgardCekExecutionStep["pre"]): string =>
   hashMidgardCekMachineState(state).toString("hex");
 
-const everyStep = (steps: readonly unknown[]): readonly number[] =>
-  steps.map((_, index) => index);
-
-describe("V1 CEK core-step programs against the Aiken machine", () => {
-  let aiken: AikenStepEvaluator | undefined;
-
-  // The exports are cached by their compiler inputs; see
-  // `cek-executor.differential.test.ts` for what a cold cache costs.
-  beforeAll(async () => {
-    aiken = await makeAikenStepEvaluator();
-  }, 300_000);
-
-  afterAll(() => aiken?.close());
-
+describe("V1 CEK core-step programs", () => {
   it("has unique program labels across the curated set", () => {
     expect(
       new Set(vectors.CEK_CORE_STEP_PROGRAMS.map((program) => program.label))
@@ -188,23 +159,10 @@ describe("V1 CEK core-step programs against the Aiken machine", () => {
         expect(encodeMidgardCekCoreStepDataCbor(twisted)).not.toEqual(
           encodeMidgardCekCoreStepDataCbor(step),
         );
+        expect(
+          verifyMidgardCekCoreStep(twisted.pre, twisted.post, twisted.witness),
+        ).toBe(false);
       }
-
-      const [result] = adjudicateCases(aiken!, [
-        prepareExecution(
-          definition,
-          { ...execution, steps: selected },
-          0,
-          everyStep,
-        ),
-      ]);
-      expect(result!.divergences).toStrictEqual([]);
-      expect(result!.steps.filter((step) => step.catalogued !== null)).toEqual(
-        [],
-      );
-      expect(result!.steps).toHaveLength(
-        selected.length + vectors.CEK_CORE_STEP_TWISTS.length,
-      );
     });
   }
 });

@@ -61,14 +61,14 @@ const moduleDirectory = dirname(fileURLToPath(import.meta.url));
 const repositoryRoot = resolve(moduleDirectory, "../../..");
 
 /**
- * `onchain/aiken/plutus.json` is gitignored. A checkout without it cannot
+ * `onchain/plutarch/plutus.json` is gitignored. A checkout without it cannot
  * build a real contract bundle at all, and this check skips there. A skipped
  * measurement is honest — a measurement against the AlwaysSucceeds stand-in
  * would not be.
  */
 const blueprintPath =
   process.env.MIDGARD_REAL_BLUEPRINT_PATH ??
-  resolve(repositoryRoot, "onchain/aiken/plutus.json");
+  resolve(repositoryRoot, "onchain/plutarch/plutus.json");
 const blueprintPresent = existsSync(blueprintPath);
 
 /** The bound is the real L1 limit, not the emulator's relaxed default. */

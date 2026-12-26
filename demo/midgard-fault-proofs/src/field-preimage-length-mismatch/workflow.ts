@@ -84,7 +84,7 @@ export const prepareFieldPreimageLengthWorkflow = ({
     fieldPreimageLengthsCbor,
   )[fieldIndex]!;
   const actualLength = fieldPreimage.length;
-  if (actualLength > 32_768) {
+  if (direction === "wrongfulRejection" && actualLength > 32_768) {
     throw new Error("field preimage exceeds the V1 consensus bound");
   }
   const reason = forcedRejectionReason;
@@ -148,7 +148,9 @@ export const prepareFieldPreimageLengthWorkflow = ({
     declaredLength,
     actualLength,
     preimageHex,
-    carriage: selectMidgardFieldCarriageTier(actualLength),
+    carriage: selectMidgardFieldCarriageTier(actualLength, {
+      allowOversized: direction === "wrongfulAcceptance",
+    }),
     evidenceDigest,
   });
 };

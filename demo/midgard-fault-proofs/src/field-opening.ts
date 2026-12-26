@@ -41,6 +41,7 @@ export {
   fieldPreimageCertificateAddress,
   resolveFaultProofFieldPreimageCertificate,
   reuseOrCertifyFaultProofFieldCarriage,
+  witnessSetCompactCborOfL2Source,
 } from "./field-opening.certify-fault-proof-field-carriage.js";
 export {
   type FaultProofFieldOpeningPlan,

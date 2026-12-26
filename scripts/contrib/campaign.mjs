@@ -43,7 +43,7 @@ import {
 
 export const CAMPAIGN_RECEIPT_SCHEMA = "midgard-devnet-campaign-receipt/v1";
 export const CAMPAIGN_PLAN_SCHEMA = "midgard-devnet-campaign-plan/v1";
-const BLUEPRINT = "onchain/aiken/plutus.json";
+const BLUEPRINT = "onchain/plutarch/plutus.json";
 // The node reads the blueprint's build record beside it.
 const RECORD_SUFFIX = ".deployment.json";
 // `deployment:build <profile>` rewrites this tracked file to select the
@@ -59,7 +59,10 @@ const RUNTIME_PACKAGES = [
   "da-committee-node",
   "mg-challenger",
 ];
-const NATIVE_PACKAGES = ["@al-ft/midgard-mpf-native", "@al-ft/l1-node-transport"];
+const NATIVE_PACKAGES = [
+  "@al-ft/midgard-mpf-native",
+  "@al-ft/l1-node-transport",
+];
 // A stage past its deadline gets SIGTERM, then SIGKILL this much later.
 const GRACE_MS = 120_000;
 // A stage whose output passes this is stopped rather than filling the disk.
@@ -178,7 +181,8 @@ const attemptName = (campaign, receipt, stage) => {
 
 /** The build steps a campaign's stages need, in order. */
 export const buildSteps = (root, campaign) => {
-  if (campaign.stages.every((stage) => stage.kind === "isolated-chain")) return [];
+  if (campaign.stages.every((stage) => stage.kind === "isolated-chain"))
+    return [];
   const packages = [
     ...new Set(
       RUNTIME_PACKAGES.flatMap((name) =>

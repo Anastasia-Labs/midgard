@@ -19,6 +19,7 @@ import { Data } from "@lucid-evolution/lucid";
 
 import { H32Schema } from "../common.js";
 import { FieldCarriageSchema } from "../native-tx-field-access.js";
+import { rejectionReasonPhase } from "./first-fault.js";
 import {
   faultProofStepDatumSchema,
   faultProofStepRedeemerSchema,
@@ -195,17 +196,32 @@ export const hasMinFeeViolation = ({
   requireNonNegative(fee, "fee") <
   minFeeLovelace({ minFeeA, minFeeB, canonicalTxSize });
 
-/** A conviction contradicts the exact authenticated verdict polarity. */
+/** A conviction contradicts the exact authenticated verdict polarity or a strictly later compound phase. */
 export const minFeeTerminalContradiction = (
   subject: VerdictSubject,
   faultHolds: boolean,
 ): boolean => {
   if (!verdictSubjectIsCanonical(subject))
     throw new Error("minFee: noncanonical subject");
-  if (
-    subject.direction === 1n &&
-    subject.rejection_reason !== "FeeBelowMinimum"
-  )
+  if (subject.direction === 1n) {
+    const reason = subject.rejection_reason;
+    if (reason === null)
+      throw new Error("minFee: wrong forced rejection reason");
+    if (reason === "FeeBelowMinimum") {
+      return terminalVerdictContradiction(subject, faultHolds);
+    }
+    if (
+      !(
+        typeof reason === "object" &&
+        "PlutusScriptUndecodable" in reason &&
+        reason.PlutusScriptUndecodable.item_kind !== 0n &&
+        reason.PlutusScriptUndecodable.item_kind !== 1n
+      ) &&
+      rejectionReasonPhase(reason, { body_network_mismatch: false }) > 2
+    ) {
+      return faultHolds;
+    }
     throw new Error("minFee: wrong forced rejection reason");
+  }
   return terminalVerdictContradiction(subject, faultHolds);
 };

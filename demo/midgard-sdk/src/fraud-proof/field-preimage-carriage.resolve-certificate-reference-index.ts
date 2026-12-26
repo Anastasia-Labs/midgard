@@ -1,8 +1,5 @@
 import { type MidgardFieldCarriagePlan } from "@al-ft/midgard-core/codec/native-tx-carriage";
-import {
-  MIDGARD_MAX_TIER3_CHUNK_COUNT,
-  type MidgardFieldPreimageCertificate,
-} from "@al-ft/midgard-core/codec/native-tx-field-access";
+import { type MidgardFieldPreimageCertificate } from "@al-ft/midgard-core/codec/native-tx-field-access";
 import { compareOutRefs } from "@al-ft/midgard-core/out-ref";
 import { CML, Data, type UTxO } from "@lucid-evolution/lucid";
 
@@ -54,8 +51,8 @@ export const deriveFieldPreimageCertification = (
       "only tier-3 carriage is certified — tiers 1–2 authenticate against the flat field hash",
     );
   }
-  if (certificate.chunkDigests.length > MIDGARD_MAX_TIER3_CHUNK_COUNT) {
-    throw new Error("§8.3 bounds tier-3 carriage at three chunks");
+  if (certificate.chunkDigests.length === 0) {
+    throw new Error("tier-3 carriage requires at least one chunk");
   }
   return {
     datumCbor: certificateDatumCbor(certificate),
@@ -114,8 +111,8 @@ export const certifyFieldPreimageRedeemer = ({
   readonly chunkRefInputIndices: readonly number[];
   readonly outputIndex: number;
 }): string => {
-  if (chunkRefInputIndices.length > MIDGARD_MAX_TIER3_CHUNK_COUNT) {
-    throw new Error("§8.3 bounds tier-3 carriage at three chunks");
+  if (chunkRefInputIndices.length === 0) {
+    throw new Error("tier-3 certification requires at least one chunk");
   }
   if (
     chunkRefInputIndices.some(

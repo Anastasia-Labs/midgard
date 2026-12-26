@@ -26,7 +26,7 @@ export default defineConfig({
     // Workspace packages load from a per-run source bundle; files that need
     // them module-by-module run in `da-committee-node:source`. Each project
     // gets its own `tempRoot` from the global setup. The deployment input is
-    // derived from onchain/aiken/plutus.json once per run.
+    // derived from onchain/plutarch/plutus.json once per run.
     projects: workspaceBundleProjects(
       {
         extends: true,

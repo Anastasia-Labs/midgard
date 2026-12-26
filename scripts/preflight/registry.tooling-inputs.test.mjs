@@ -81,7 +81,7 @@ test("editing a workflow runs each wiring check that reads it and no other self-
 
 test("a change under the step's own paths still runs every self-test", () => {
   for (const path of [
-    "scripts/lib/aiken.mjs",
+    "scripts/lib/plutarch.mjs",
     ".githooks/pre-push",
     ".claude/settings.json",
   ])

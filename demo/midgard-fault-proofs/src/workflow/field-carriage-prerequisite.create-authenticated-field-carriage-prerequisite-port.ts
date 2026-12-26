@@ -340,13 +340,8 @@ export const createAuthenticatedFieldCarriagePrerequisitePort = <
           ).certificate.referenceScriptUtxo,
           chunkUtxos,
           compactCbor: certifiedRequirement(parsed.requirement).compactCbor,
-          ...(certifiedRequirement(parsed.requirement).witnessSetCompactCbor ===
-          undefined
-            ? {}
-            : {
-                witnessSetCompactCbor: certifiedRequirement(parsed.requirement)
-                  .witnessSetCompactCbor,
-              }),
+          witnessSetCompactCbor: certifiedRequirement(parsed.requirement)
+            .witnessSetCompactCbor,
         })
       ).transaction;
       return { kind: "certificate" as const, transaction };

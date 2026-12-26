@@ -3,9 +3,6 @@
  * testing-profile project runs every other file. Interactive journeys need
  * enough protocol time to finish, so their project uses a separately stamped
  * blueprint whose emulator clock jumps are instant.
- *
- * Shared by vitest.config.ts and scripts/run-traced-refusals.mjs, which runs
- * each pinned negative against its own project's blueprint.
  */
 export const interactiveTests = [
   // Proves the project's files see the emulator profile.
@@ -16,6 +13,7 @@ export const interactiveTests = [
   "./tests/validation-trace-dispute-bisection.test.ts",
   "./tests/validation-trace-dispute-conviction.test.ts",
   "./tests/validation-trace-dispute-defender-moves.test.ts",
+  "./tests/validation-trace-dispute-expiry-holders.test.ts",
   "./tests/validation-trace-dispute-one-step-canonical-decode-item-proof.test.ts",
   "./tests/validation-trace-dispute-one-step-canonical-decode-empty.test.ts",
   "./tests/validation-trace-dispute-one-step-canonical-decode-item-source.test.ts",

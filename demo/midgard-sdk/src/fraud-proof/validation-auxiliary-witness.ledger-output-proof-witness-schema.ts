@@ -168,26 +168,6 @@ export const NativeScriptFrame = asDataType<NativeScriptFrame>(
   NativeScriptFrameSchema,
 );
 
-/**
- * Twin of `midgard/native_tx_script_pushdown_v1.NativeScriptFrame`.
- * This semantic-evaluation frame is intentionally distinct from the
- * six-field structure-scan frame above.
- */
-export const NativeScriptPushdownFrameSchema = Data.Object({
-  kind: Data.Integer(),
-  remaining: Data.Integer(),
-  satisfied: Data.Integer(),
-  required: Data.Integer(),
-});
-
-export type NativeScriptPushdownFrame = Data.Static<
-  typeof NativeScriptPushdownFrameSchema
->;
-
-export const NativeScriptPushdownFrame = asDataType<NativeScriptPushdownFrame>(
-  NativeScriptPushdownFrameSchema,
-);
-
 export const SignerSetProofSchema = Data.Enum([
   Data.Literal("NoSignerSetProof"),
   Data.Object({

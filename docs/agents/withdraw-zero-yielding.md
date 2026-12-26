@@ -129,14 +129,14 @@ withdrawal redeemer claim. Review their callers for target selection and
 withdrawal construction; invoking a helper alone does not establish all of the
 handshake's requirements. [review]
 
-- `onchain/aiken/lib/midgard/common/utils.ak`:
-  `get_unique_withdraw_redeemer` and the `plutarch_phas*` /
-  `plutarch_pexcludes*` delegation checks.
-- `onchain/aiken/lib/midgard/fraud-proofs/chunked-inclusion-v1.ak`:
+- `onchain/plutarch/src/Midgard/Lib/Context.hs`:
+  withdraw-redeemer lookup and delegated `phas` / `pexcludes` helpers.
+- `onchain/plutarch/src/Midgard/Lib/Mpf/Chunked.hs`:
   a spending-side claim bound to a merkelized rewarding validator.
-- `onchain/aiken/validators/phas.ak` and `pexcludes.ak`: small rewarding
+- `onchain/plutarch/src/Midgard/Validators/Mpf/Phas.hs` and
+  `onchain/plutarch/src/Midgard/Validators/Mpf/Pexcludes.hs`: small rewarding
   validators invoked through withdraw-zero purposes.
-- `onchain/aiken/lib/midgard/script-context-v1.ak`:
+- `onchain/plutarch/src/Midgard/Lib/ScriptContext.hs`:
   Cardano observer representation as zero-valued script withdrawals.
 - `demo/mg-sequencer/src/transactions/initialization.ts`:
   PHAS reward-account registration and initialization completeness checks.

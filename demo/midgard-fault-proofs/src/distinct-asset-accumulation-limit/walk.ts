@@ -13,15 +13,17 @@ import {
 import type { DirectScriptMaterial } from "../direct-script-derivation/material.js";
 import type { FittedPage } from "../page-fit.js";
 import { DISTINCT_ASSET_ACCUMULATION_LIMIT_CATEGORY_LABEL } from "./contracts.js";
-import { countOutput, outputValueStart, spentDescriptor } from "./fold.js";
+import { spentDescriptor } from "./fold.js";
 import {
   type FoldPosition,
+  itemStarts,
   mintStep,
   outputPauses,
   outputsStep,
   rankedCrossing,
   resolveStep,
   spentEntries,
+  START_FOLD_POSITION as START,
 } from "./walk.steps.js";
 import { distinctAssetWire } from "./walk.wire.js";
 
@@ -80,61 +82,6 @@ export type DistinctAssetAccumulationLimitWalk = Readonly<{
   ) => Transition;
 }>;
 
-const START: FoldPosition = {
-  index: 0,
-  entryCount: 0n,
-  resume: null,
-  mintIndex: 0n,
-};
-
-/** Larger than any output's work: counts a whole output in one call. */
-const WHOLE_OUTPUT = 1n << 62n;
-
-/** The fold position at the start of every item of each field, up to the
- * first crossing; a field the fold never reaches has none. */
-const itemStarts = (
-  material: DirectScriptMaterial,
-  entries: readonly bigint[],
-): Readonly<Record<0 | 2 | 5, readonly FoldPosition[]>> => {
-  const inputs: FoldPosition[] = [START];
-  const outputs: FoldPosition[] = [];
-  const mint: FoldPosition[] = [];
-  const starts = { 0: inputs, 2: outputs, 5: mint };
-  let position = START;
-  for (let index = 0; index < entries.length; index += 1) {
-    const step = resolveStep(entries, position, 1);
-    if (step.kind === "crosses") return starts;
-    position = step.position;
-    inputs.push(position);
-  }
-  position = { ...position, index: 0 };
-  outputs.push(position);
-  for (const [index, item] of material.fields[2]!.entries()) {
-    const outcome = countOutput(
-      item,
-      outputValueStart(item),
-      position.entryCount,
-      WHOLE_OUTPUT,
-    );
-    if (outcome.kind !== "counted") return starts;
-    position = {
-      ...position,
-      index: index + 1,
-      entryCount: outcome.entryCount,
-    };
-    outputs.push(position);
-  }
-  position = { ...position, index: 0 };
-  mint.push(position);
-  for (let index = 0; index < material.fields[5]!.length; index += 1) {
-    const step = mintStep(material.fields[5]!, position, 1);
-    if (step.kind !== "walked") return starts;
-    position = step.position;
-    mint.push(position);
-  }
-  return starts;
-};
-
 /** Each spent input's descriptor and its membership under the event
  * pre-root, in field order. */
 const inputWitnesses = async (
@@ -169,6 +116,9 @@ export const distinctAssetAccumulationLimitWalkTransitions = async ({
   readonly batch?: DistinctAssetAccumulationLimitWalkBatch;
 }): Promise<DistinctAssetAccumulationLimitWalk> => {
   const wire = distinctAssetWire({ material, prover, plan });
+  const isDirB =
+    material.bound.subject.direction ===
+    SDK.PROOF_THREAD_DIRECTION_WRONGFUL_REJECTION;
   const { count } = wire;
   const entries = spentEntries(material);
   const witnesses = await inputWitnesses(material);
@@ -233,19 +183,21 @@ export const distinctAssetAccumulationLimitWalkTransitions = async ({
     };
   };
   const outputsAt = (from: FoldPosition, budget: number): Step => {
-    const step = outputsStep(outputs, from, BigInt(budget));
+    const step = outputsStep(outputs, from, BigInt(budget), {
+      allowMalformed: isDirB,
+    });
     const base = {
       label: `outputs ${from.index.toString()} (${budget.toString()})`,
       role: "outputs",
       fields: [2],
       redeemer: wire.fieldRedeemer(2, from.index, BigInt(budget)),
     } as const;
-    if (step.kind === "crosses")
+    if (step.kind === "crosses" || step.kind === "malformed")
       return {
         transition: {
           ...base,
           next: "terminal",
-          datum: wire.terminal(step.crossing),
+          datum: wire.terminal(step.kind === "crosses" ? step.crossing : null),
         },
         after: null,
       };
@@ -259,7 +211,7 @@ export const distinctAssetAccumulationLimitWalkTransitions = async ({
     };
   };
   const mintAt = (from: FoldPosition, size: number): Step => {
-    const step = mintStep(mints, from, size);
+    const step = mintStep(mints, from, size, { allowMalformed: isDirB });
     const base = {
       label: `mint ${from.index.toString()} (${size.toString()})`,
       role: "mint",

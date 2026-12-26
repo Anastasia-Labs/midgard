@@ -110,6 +110,53 @@ export const WithdrawnInputStep03SpendRedeemer =
     WithdrawnInputStep03SpendRedeemerSchema,
   );
 
+/**
+ * `StructuredDataCarriage` envelope accepted by `withdrawn_input/step_03`
+ * alongside legacy bare `RootMembershipProof`: `InlineEvidence` (`Constr 0`)
+ * or `StructuredEvidence` (`Constr 1 [tree]`) resolved from reference inputs.
+ */
+export const WithdrawnInputWithdrawalMembershipCarriageSchema = Data.Enum([
+  Data.Object({
+    InlineEvidence: Data.Object({
+      value: WithdrawalSourceMembershipProofSchema,
+    }),
+  }),
+  Data.Object({
+    StructuredEvidence: Data.Object({ tree: Data.Any() }),
+  }),
+]);
+export type WithdrawnInputWithdrawalMembershipCarriage = Data.Static<
+  typeof WithdrawnInputWithdrawalMembershipCarriageSchema
+>;
+export const WithdrawnInputWithdrawalMembershipCarriage =
+  asDataType<WithdrawnInputWithdrawalMembershipCarriage>(
+    WithdrawnInputWithdrawalMembershipCarriageSchema,
+  );
+
+export const WithdrawnInputStep03CarriedArgsSchema = Data.Object({
+  input_index: Data.Integer(),
+  output_index: Data.Integer(),
+  fraud_proof_mint_redeemer_index: Data.Integer(),
+  withdrawal_membership: WithdrawnInputWithdrawalMembershipCarriageSchema,
+});
+export type WithdrawnInputStep03CarriedArgs = Data.Static<
+  typeof WithdrawnInputStep03CarriedArgsSchema
+>;
+export const WithdrawnInputStep03CarriedArgs =
+  asDataType<WithdrawnInputStep03CarriedArgs>(
+    WithdrawnInputStep03CarriedArgsSchema,
+  );
+
+export const WithdrawnInputStep03CarriedSpendRedeemerSchema =
+  faultProofStepRedeemerSchema(WithdrawnInputStep03CarriedArgsSchema);
+export type WithdrawnInputStep03CarriedSpendRedeemer = Data.Static<
+  typeof WithdrawnInputStep03CarriedSpendRedeemerSchema
+>;
+export const WithdrawnInputStep03CarriedSpendRedeemer =
+  asDataType<WithdrawnInputStep03CarriedSpendRedeemer>(
+    WithdrawnInputStep03CarriedSpendRedeemerSchema,
+  );
+
 export const withdrawnInputStep03State = ({
   input,
   withdrawalsRoot,

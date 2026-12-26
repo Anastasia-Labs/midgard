@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
-import { renderAiken } from "./deployment-profile-aiken.mjs";
+import { renderPlutarchProfiles } from "./deployment-profile-plutarch.mjs";
 import {
   generateProfiles,
   readProfiles,
@@ -78,19 +78,17 @@ test("preprod-rehearsal is held to every production rule preprod-public is", () 
   }
 });
 
-test("preprod-rehearsal generates its own Aiken environment", async () => {
+test("preprod-rehearsal generates its own Plutarch profile config", async () => {
   const profiles = readProfiles();
-  const template = readFileSync(
-    new URL("../../config/deployments/env.ak.template", import.meta.url),
+  const actual = readFileSync(
+    new URL(
+      "../../onchain/plutarch/src/Midgard/Env/Profiles.hs",
+      import.meta.url,
+    ),
     "utf8",
   );
-  assert.equal(
-    readFileSync(
-      new URL("../../onchain/aiken/env/preprod-rehearsal.ak", import.meta.url),
-      "utf8",
-    ),
-    renderAiken(profiles["preprod-rehearsal"], template),
-  );
+  assert.equal(actual, renderPlutarchProfiles(profiles));
+  assert.ok(actual.includes("preprodRehearsalConfig :: ProfileConfig"));
   // Check mode regenerates every output and compares; nothing is written.
   await generateProfiles("preprod-testing", true);
 });

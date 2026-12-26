@@ -44,7 +44,6 @@ import {
   generateEmulatorAccount,
   Lucid,
   type LucidEvolution,
-  PROTOCOL_PARAMETERS_DEFAULT,
   type TxSignBuilder,
 } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
@@ -72,6 +71,7 @@ import {
 } from "./helpers/forced-orders-node-store.js";
 import { realChain } from "./helpers/forced-orders-real-chain.js";
 import { installEmptyLedger } from "./helpers/ledger-install.js";
+import { pv11EmulatorProtocolParameters } from "./helpers/mainnet-protocol-parameters.js";
 import { resetApplicationTables } from "./utils.js";
 
 const K = 4;
@@ -80,7 +80,7 @@ const BLUEPRINT = SDK.parseFaultProofBlueprint(
   JSON.parse(
     readFileSync(
       process.env.MIDGARD_REAL_BLUEPRINT_PATH ??
-        new URL("../../../onchain/aiken/plutus.json", import.meta.url),
+        new URL("../../../onchain/plutarch/plutus.json", import.meta.url),
       "utf8",
     ),
   ),
@@ -118,10 +118,10 @@ const submit = async (h: Harness, tx: TxSignBuilder): Promise<Buffer> => {
  */
 const harness = async (): Promise<Harness> => {
   const creator = generateEmulatorAccount({ lovelace: 60_000_000_000n });
-  const emulator = new Emulator([creator], {
-    ...PROTOCOL_PARAMETERS_DEFAULT,
-    maxCollateralInputs: 3,
-  });
+  const emulator = new Emulator(
+    [creator],
+    pv11EmulatorProtocolParameters({ maxCollateralInputs: 3 }),
+  );
   const lucid = await Lucid(emulator, NETWORK);
   lucid.selectWallet.fromSeed(creator.seedPhrase);
   const placeholder = (await Effect.runPromise(

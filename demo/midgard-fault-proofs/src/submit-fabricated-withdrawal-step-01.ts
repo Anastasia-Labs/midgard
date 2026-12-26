@@ -1,7 +1,10 @@
 export {
+  canUseFabricatedWithdrawalStep01InlineArm,
+  deriveFabricatedWithdrawalStep01CarriedHandoff,
   deriveFabricatedWithdrawalStep01Handoff,
   FABRICATED_WITHDRAWAL_CATEGORY_LABEL,
   type FabricatedWithdrawalContracts,
+  type FabricatedWithdrawalStep01CarriedHandoff,
   type FabricatedWithdrawalStep01Handoff,
   type FabricatedWithdrawalStepContract,
   parseSubmitFabricatedWithdrawalInclusion,

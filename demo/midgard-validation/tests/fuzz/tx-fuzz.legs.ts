@@ -8,13 +8,8 @@ import {
   type ValidationMachineReplayInput,
   ValidationTraceStopped,
 } from "../../src/index.js";
-import { plutusDataFromCborIterative } from "../../src/plutus-data-iterative.decode.js";
 import { buildDeterministicValidationMachineTrace } from "../helpers/trace-commit-golden.js";
 import { replayValidationMachineEvent } from "../validation-machine-event-replay.trace.js";
-import {
-  type PreparedCase,
-  prepareExecution,
-} from "./cek-step-fuzz.harness.js";
 import type { Reference } from "./tx-fuzz.reference.js";
 import type { TxFuzzScenario } from "./tx-fuzz.scenario.js";
 
@@ -29,8 +24,7 @@ import type { TxFuzzScenario } from "./tx-fuzz.scenario.js";
  *   the disagreement;
  * - cost: proof mode spends exactly what verdict mode spends;
  * - reference (opt-in): the external evaluator's verdict and, on accept, its
- *   spent budget equal Phase B's;
- * - steps: the proof run's steps, sampled for the Aiken step evaluator.
+ *   spent budget equal Phase B's.
  */
 
 export type TxCaseResult = {
@@ -40,8 +34,6 @@ export type TxCaseResult = {
   readonly divergences: readonly string[];
   /** Whether the reference leg ran. */
   readonly referenced: boolean;
-  /** The proof run's steps for the Aiken step evaluator, when the script ran. */
-  readonly steps: PreparedCase | null;
 };
 
 const withoutCaptures = (
@@ -135,7 +127,6 @@ const settle = <A, E>(leg: Effect.Effect<A, E>) =>
 /** Runs every leg of one case. */
 export const runTxCase = async (
   scenario: TxFuzzScenario,
-  sampleSeed: number,
   reference: Reference | undefined,
 ): Promise<TxCaseResult> => {
   const divergences: string[] = [];
@@ -153,13 +144,11 @@ export const runTxCase = async (
       rejectionCode: null,
       divergences,
       referenced: false,
-      steps: null,
     };
   }
   const verdict = verdictLeg.right;
   const rejectionCode = verdict.rejection?.code ?? null;
   const replay = await settle(replayValidationMachineEvent(scenario.event));
-  let steps: PreparedCase | null = null;
   if (Either.isLeft(replay)) {
     divergences.push(`trace replay stopped: ${String(replay.left)}`);
   } else {
@@ -209,21 +198,6 @@ export const runTxCase = async (
         );
       }
     });
-    const execution = proofEvaluations[0]?.execution;
-    if (execution != null) {
-      steps = prepareExecution(
-        {
-          label: scenario.label,
-          term: scenario.scriptTerm,
-          context: plutusDataFromCborIterative(
-            proofEvaluations[0]!.contextCbor,
-          ),
-          tightBudget: false,
-        },
-        execution,
-        sampleSeed,
-      );
-    }
   }
   const evaluation = verdict.scriptEvaluations[0];
   const referenced = reference !== undefined && evaluation !== undefined;
@@ -236,6 +210,5 @@ export const runTxCase = async (
     rejectionCode,
     divergences,
     referenced,
-    steps,
   };
 };

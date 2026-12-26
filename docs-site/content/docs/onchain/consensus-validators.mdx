@@ -4,11 +4,9 @@ description: "The validators that run Midgard's consensus on L1, from the hub or
 ---
 
 These validators, under
-[`onchain/aiken/validators/`](https://github.com/Anastasia-Labs/midgard/tree/main/onchain/aiken/validators),
+[`onchain/plutarch/src/Midgard/Validators/`](https://github.com/Anastasia-Labs/midgard/tree/main/onchain/plutarch/src/Midgard/Validators),
 enforce the consensus and settlement machinery described in the
-[Consensus Protocol](/docs/spec/consensus-protocol) chapter. Most have a corresponding
-`lib/` module following the repository's
-[one-to-one convention](/docs/onchain/conventions).
+[Consensus Protocol](/docs/spec/consensus-protocol) chapter.
 
 ## Validators
 
@@ -25,7 +23,8 @@ enforce the consensus and settlement machinery described in the
 <Callout type="info" title="Datums and redeemers">
   Each validator defines its own datum (the state it protects) and redeemer (the
   allowed transitions). For exact type definitions and validation logic, read
-  the corresponding `.ak` file and its `lib/` module.
+  the corresponding `.hs` module under `onchain/plutarch/src/Midgard/Validators/`
+  and its helpers under `onchain/plutarch/src/Midgard/Lib/`.
 </Callout>
 
 ## Related

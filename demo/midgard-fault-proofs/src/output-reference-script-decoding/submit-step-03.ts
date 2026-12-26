@@ -109,13 +109,20 @@ export const buildOutputReferenceScriptDecodingStep03 = async ({
       `${FAMILY}: output scan checkpoint is outside authenticated trace`,
     );
   const nextControl = evidence.outputScanControls[controlIndex + 1];
-  if (nextControl === undefined)
+  const nonCanonicalExit =
+    evidence.outputNonCanonical === true && nextControl === undefined;
+  if (!nonCanonicalExit && nextControl === undefined)
     throw new Error(`${FAMILY}: canonical output trace ended early`);
-  const terminal = controlIndex + 1 === evidence.outputScanControls.length - 1;
+  const terminal =
+    nonCanonicalExit ||
+    (evidence.outputNonCanonical !== true &&
+      controlIndex + 1 === evidence.outputScanControls.length - 1);
   const nextState = {
     ...state,
-    control: outputReferenceScriptControlData(nextControl),
-    outcome: terminal ? 1n : 0n,
+    control: nonCanonicalExit
+      ? state.control
+      : outputReferenceScriptControlData(nextControl!),
+    outcome: nonCanonicalExit ? 2n : terminal ? 1n : 0n,
   };
   const nextStepIndex = terminal ? 3 : 2;
   const nextDatum = Data.to(
@@ -145,13 +152,17 @@ export const buildOutputReferenceScriptDecodingStep03 = async ({
       `${FAMILY} step03 output`,
     );
     const item = Buffer.from(evidence.outputCborHex, "hex");
-    const chunkStart = Math.floor(Number(state.control.cursor) / 4_095) * 4_095;
-    const window = item
-      .subarray(
-        chunkStart,
-        chunkStart + (state.control.stage <= 4n ? 8_190 : 4_095),
-      )
-      .toString("hex");
+    const cursor = Number(state.control.cursor);
+    const chunkStart = Math.floor(cursor / 4_095) * 4_095;
+    const window =
+      cursor < item.length
+        ? item
+            .subarray(
+              chunkStart,
+              chunkStart + (state.control.stage <= 4n ? 8_190 : 4_095),
+            )
+            .toString("hex")
+        : "";
     return Data.to(
       {
         Continue: [

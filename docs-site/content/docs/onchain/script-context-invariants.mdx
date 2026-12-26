@@ -1,12 +1,12 @@
 ---
 title: "ScriptContext Invariants"
-description: "Ledger and Aiken guarantees that Midgard validators may safely rely on when inspecting the Transaction / ScriptContext, and the non-guarantees they must not assume."
+description: "Ledger and Plutus V3 guarantees that Midgard validators may safely rely on when inspecting the Transaction / ScriptContext, and the non-guarantees they must not assume."
 ---
 
-Exactly which properties of Aiken's `cardano/transaction.Transaction` a Midgard
+Exactly which properties of Plutus V3's `ScriptContext` / `TxInfo` a Midgard
 validator may treat as guaranteed. The list is intentionally strict: only
-ledger/runtime guarantees, or invariants enforced by Aiken's opaque on-chain
-types, are included. Source:
+ledger/runtime guarantees, or invariants enforced by Plutus V3's on-chain
+ledger representation, are included. Source:
 [`docs/script-context-invariants.md`](https://github.com/Anastasia-Labs/midgard/blob/main/docs/script-context-invariants.md).
 
 <Callout type="warn" title="Rule of thumb">
@@ -21,7 +21,7 @@ hand-built test contexts, or all Midgard L2 context fields.
 
 ## Scope
 
-1. Aiken's `Transaction` is not a byte-for-byte copy of the full transaction
+1. Plutus V3's `TxInfo` is not a byte-for-byte copy of the full transaction
    body. On-chain scripts cannot see bootstrap inputs, bootstrap outputs, or
    transaction metadata.
 2. `transaction.redeemers` only contains **script** witnesses. Pubkey witnesses
@@ -54,7 +54,7 @@ hand-built test contexts, or all Midgard L2 context fields.
 ### Redeemers
 
 - `transaction.redeemers` preserves ledger redeemer-pointer order (purpose
-  tag, then index); it is not sorted by Aiken `ScriptPurpose` constructor order.
+  tag, then index); it is not sorted by Plutus V3 `ScriptPurpose` constructor order.
 - For the subset used by this repository, the effective purpose ordering is
   `Spend`, then `Mint`, then `Withdraw`.
 - Within `Spend`, entries are ordered lexicographically by the
@@ -76,7 +76,7 @@ hand-built test contexts, or all Midgard L2 context fields.
 
 ## `Value` invariants
 
-These apply to any Aiken `Value` in script context, including `Output.value` and
+These apply to any Plutus V3 `Value` in script context, including `Output.value` and
 `transaction.mint`.
 
 1. A `Value` is a normalized nested map: `PolicyId -> AssetName -> Int`.
@@ -99,7 +99,7 @@ through `transaction.inputs[*].output.value`.
 3. All output values carry lovelace, so Ada is the first entry in an output
    `Value`.
 4. Contracts may rely on "Ada first" only because outputs carry lovelace, Ada
-   uses the empty policy ID and empty asset name, and Aiken `Value` ordering is
+   uses the empty policy ID and empty asset name, and Plutus V3 `Value` ordering is
    lexicographic.
 
 ## Important non-guarantees

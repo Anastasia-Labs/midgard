@@ -1,6 +1,7 @@
 import { aikenSerialisedPlutusDataCborPreservingMapOrder } from "@al-ft/midgard-core/plutus-data-cbor";
 import {
   commitCountedRootProgram,
+  EMPTY_MERKLE_TREE_ROOT,
   type Header,
   OutputReference,
   Proof,
@@ -9,7 +10,11 @@ import {
   WithdrawalInfo,
 } from "@al-ft/midgard-sdk/core";
 import {
+  FABRICATED_WITHDRAWAL_MAX_EVENT_LEAF_BYTES,
   type FabricatedWithdrawalStep02State,
+  isCanonicalWithdrawalInfoDataShape,
+  withdrawalCommittedContentHashFromInlineDataCbor,
+  withdrawalCommittedContentHashTotalCbor,
   withdrawalContentCommitmentCbor,
 } from "@al-ft/midgard-sdk/fraud-proof";
 import { Data, type Script } from "@lucid-evolution/lucid";
@@ -185,6 +190,98 @@ export const deriveFabricatedWithdrawalStep01Handoff = async ({
     ),
   };
   return { committedWithdrawal, step02State };
+};
+
+/** Whether a withdrawal leaf can be submitted via Step-01 Arm 0 (inline canonical `WithdrawalInfo` membership). */
+export const canUseFabricatedWithdrawalStep01InlineArm = (
+  committedWithdrawalInfoCbor: string,
+): boolean => {
+  const normalized = committedWithdrawalInfoCbor.toLowerCase();
+  if (normalized.length / 2 > FABRICATED_WITHDRAWAL_MAX_EVENT_LEAF_BYTES) {
+    return false;
+  }
+  try {
+    Data.from(normalized, WithdrawalInfo);
+    return (
+      aikenSerialisedPlutusDataCborPreservingMapOrder(normalized) ===
+        normalized && isCanonicalWithdrawalInfoDataShape(Data.from(normalized))
+    );
+  } catch {
+    return false;
+  }
+};
+
+/** Step-01 Arm 1 handoff (carried leaf bytes/Data + carried membership-by-hash). */
+export type FabricatedWithdrawalStep01CarriedHandoff = {
+  readonly committedWithdrawalId: OutputReference;
+  readonly step02State: FabricatedWithdrawalStep02State;
+};
+
+/**
+ * Re-derives the step-01 Arm 1 handoff from the on-chain header.
+ * Supports oversized (> 16,384 B -> `""` sentinel), tampered `WithdrawalValidity`
+ * (non-canonical tag/arity/txId length -> `""` sentinel), `RefInlineData`, and
+ * 64-depth `mpf_chunked_verify` proofs.
+ */
+export const deriveFabricatedWithdrawalStep01CarriedHandoff = async ({
+  stateQueuePolicyId,
+  header,
+  blockTime,
+  headerHash,
+  inclusion,
+  valueCarriageMode = "inline_bytes",
+}: {
+  readonly stateQueuePolicyId: string;
+  readonly header: Header;
+  readonly blockTime: bigint;
+  readonly headerHash: string;
+  readonly inclusion: SubmitFabricatedWithdrawalInclusion;
+  readonly valueCarriageMode?:
+    | "inline_bytes"
+    | "ref_chunks"
+    | "ref_inline_data";
+}): Promise<FabricatedWithdrawalStep01CarriedHandoff> => {
+  if (
+    header.withdrawalCount <= 0n ||
+    inclusion.withdrawalsPhasRoot === EMPTY_MERKLE_TREE_ROOT ||
+    header.withdrawalsRoot === EMPTY_MERKLE_TREE_ROOT
+  ) {
+    throw new Error(
+      "--withdrawal-inclusion: Arm 1 requires non-empty withdrawals_root and withdrawal_count > 0.",
+    );
+  }
+  const countedWithdrawalsRoot = await Effect.runPromise(
+    commitCountedRootProgram({
+      domain: ROOT_DOMAINS.withdrawals,
+      phasRoot: inclusion.withdrawalsPhasRoot,
+      count: header.withdrawalCount,
+    }),
+  );
+  if (countedWithdrawalsRoot !== header.withdrawalsRoot) {
+    throw new Error(
+      `--withdrawal-inclusion.withdrawalsPhasRoot does not open the committed withdrawals_root: derived=${countedWithdrawalsRoot}, header=${header.withdrawalsRoot}.`,
+    );
+  }
+  const key = Data.from(inclusion.committedWithdrawalIdCbor, OutputReference);
+  const committedWithdrawalContentHash = await Effect.runPromise(
+    valueCarriageMode === "ref_inline_data"
+      ? withdrawalCommittedContentHashFromInlineDataCbor(
+          inclusion.committedWithdrawalInfoCbor,
+        )
+      : withdrawalCommittedContentHashTotalCbor(
+          inclusion.committedWithdrawalInfoCbor,
+        ),
+  );
+  const step02State: FabricatedWithdrawalStep02State = {
+    state_queue_policy: stateQueuePolicyId,
+    challenged_header_hash: headerHash,
+    header_start_time: header.startTime,
+    header_end_time: header.endTime,
+    header_block_time: blockTime,
+    committed_withdrawal_id: key,
+    committed_withdrawal_content_hash: committedWithdrawalContentHash,
+  };
+  return { committedWithdrawalId: key, step02State };
 };
 
 export type FabricatedWithdrawalStep01Build = {

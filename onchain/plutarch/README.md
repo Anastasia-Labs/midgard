@@ -1,43 +1,52 @@
-# Midgard Plutarch Merkle Helpers
+# Midgard Plutarch on-chain contracts
 
-Status: unmaintained reference package. Aiken under `onchain/aiken` is the primary
-on-chain implementation; this package supplies Plutarch Merkle Patricia
-Forestry experiments and generated membership/non-membership scripts retained
-for reference. The current Aiken membership route is `../aiken/validators/phas.ak`;
-the presence of these generated scripts does not establish deployment use.
-
-Last reviewed: 2026-11-23
+Midgard's canonical on-chain Plutus V3 contracts (**593** active validators /
+**1,196** handlers), compiled with Plutarch 1.14.0 (Plutus 1.65.0.0, PV11
+builtins). See [PORT-STATE.md](PORT-STATE.md) for architecture, invariant
+proofs, and L1-completability details.
 
 ## Code map
 
-- `src/Validators/Membership.hs`: membership and non-membership validators.
-- `src/Types/`: block, state-commitment, membership, and shared Plutarch types.
-- `tests/Testing/`: MPF, validator, transaction-proof, crypto, and evaluation
-  tests.
-- `generated/`: generated Plutus JSON for the membership staking scripts.
-- `app/Main.hs`: script-generation executable.
+- `src/Midgard/Env.hs` & `src/Midgard/Env/Profiles.hs`: deployment-profile
+  constants generated from `config/deployments/*.yaml` plus pure-Plutarch
+  verifier script hashes (`phas`, `pexcludes`, `mpf_chunked_verify`) and
+  `user_events_witness_script_prefix` derived directly from Plutarch's leaf
+  validators.
+- `src/Midgard/Validators/`: core protocol validators and step finalizers.
+- `src/Midgard/FaultProof/`: fault-proof step skeleton, validation-machine
+  libraries, and validation-trace validators (including the 6 Wave-5 CEK loops
+  and 3-field `StepDatum` `thread_expiry_v1` support across all 209 dispute
+  holders).
+- `src/Midgard/Lib/`: shared helpers (script-context access, values, validity
+  ranges, linked list, DA params reader, MPF, CBOR, CEK).
+- `src/Midgard/Scripts.hs`: every compiled validator keyed by CIP-57 blueprint
+  title.
+- `blueprint-schema.json`: standalone CIP-57 ABI metadata (`definitions`,
+  `parameters`, `datum`, `redeemer`) for all 1,196 handlers.
+- `app/Main.hs`: `midgard-export`, emits CIP-57 `plutus.json` (`--profile <name>`,
+  `--schema <path>`) and pure-Plutarch pins (`--print-pins`).
+- `tests/`: standalone Plutarch test suite (`Testing/`, `Validators/`,
+  `Kernels/`, `Captured.hs` + `tests/fixtures/captured/`).
+- `docs/ledger-invariants.md`: ledger invariants (`L1`–`L18`) with upstream
+  cardano-ledger sources.
+- `docs/cross-validator-facts.md`: state-token (`S1`–`S6`) and co-execution
+  (`C1`–`C4`) invariants with proofs.
 
-## Build and test
+## Build, export, and test
 
-The package is built independently from the Aiken project. From this directory:
+The toolchain is GHC 9.6.6 with the pins in `cabal.project` (Plutus 1.65.0.0,
+Plutarch 1.14.0, PV11 builtins). Everything builds and tests standalone with
+zero external compiler dependencies:
 
 ```sh
-nix develop
 cabal build all
-cabal test all --test-show-details=direct
+cabal test midgard-tests --test-show-details=direct
+cabal run midgard-export -- [--profile <name>] [--schema <path>] plutus.json
+cabal run midgard-export -- --print-pins
 ```
 
-No workflow in `.github/workflows/` builds or tests this package. A proof or release claim that depends on these helpers must record a
-successful run and verify the generated script hashes against the deployment
-manifest. Regenerating files under `generated/` requires review of the resulting
-script bytes and hashes; do not treat generated changes as formatting output.
+## Rules
 
-## Scope and safety
-
-These helpers prove MPF membership properties. They do not establish complete
-Midgard fraud-proof coverage, data availability, transition validity, or safe
-challenge timing. See `../../docs/fault-proofs/` for the current coverage audit.
-
-## License
-
-See [LICENSE](LICENSE) for the MIT license.
+Read [PORT-STATE.md](PORT-STATE.md), [docs/ledger-invariants.md](docs/ledger-invariants.md),
+and [docs/cross-validator-facts.md](docs/cross-validator-facts.md) before
+changing validator checks or ABI layouts.

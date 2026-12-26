@@ -5,7 +5,6 @@ import {
   CML,
   coreToTxOutput,
   Data,
-  PROTOCOL_PARAMETERS_DEFAULT,
   type Script,
   type TxSignBuilder,
   type UTxO,
@@ -14,6 +13,7 @@ import {
 import { Effect } from "effect";
 import { expect } from "vitest";
 
+import { pv11EmulatorProtocolParameters } from "./helpers/mainnet-protocol-parameters.js";
 import {
   findRedeemerDataCbor,
   type RedeemerPointer,
@@ -31,11 +31,9 @@ export const mkUtxo = (
   assets,
 });
 
-export const EMULATOR_PROTOCOL_PARAMETERS = {
-  ...PROTOCOL_PARAMETERS_DEFAULT,
-  maxTxSize: PROTOCOL_PARAMETERS_DEFAULT.maxTxSize,
+export const EMULATOR_PROTOCOL_PARAMETERS = pv11EmulatorProtocolParameters({
   maxCollateralInputs: 3,
-} as const;
+});
 
 const hashHexBlake2b256 = (hex: string): Promise<string> =>
   Effect.runPromise(SDK.hashHexWithBlake2b(hex, 32));
@@ -156,7 +154,7 @@ export const submitWithWallet = async (tx: TxSignBuilder): Promise<string> => {
   try {
     const signed = await tx.sign.withWallet().complete();
     expect(signed.toCBOR().length / 2).toBeLessThanOrEqual(
-      PROTOCOL_PARAMETERS_DEFAULT.maxTxSize,
+      EMULATOR_PROTOCOL_PARAMETERS.maxTxSize,
     );
     const transaction = CML.Transaction.from_cbor_hex(signed.toCBOR());
     const redeemers = transaction.witness_set().redeemers()?.to_flat_format();
@@ -166,8 +164,10 @@ export const submitWithWallet = async (tx: TxSignBuilder): Promise<string> => {
       memory += redeemers!.get(index).ex_units().mem();
       steps += redeemers!.get(index).ex_units().steps();
     }
-    expect(memory).toBeLessThanOrEqual(PROTOCOL_PARAMETERS_DEFAULT.maxTxExMem);
-    expect(steps).toBeLessThanOrEqual(PROTOCOL_PARAMETERS_DEFAULT.maxTxExSteps);
+    expect(memory).toBeLessThanOrEqual(EMULATOR_PROTOCOL_PARAMETERS.maxTxExMem);
+    expect(steps).toBeLessThanOrEqual(
+      EMULATOR_PROTOCOL_PARAMETERS.maxTxExSteps,
+    );
     return await signed.submit();
   } catch (cause) {
     const message =

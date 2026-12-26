@@ -99,17 +99,12 @@ Ask:
   delegate can be any script
   ([withdraw-zero-yielding.md](../../../../docs/agents/withdraw-zero-yielding.md)).
 
-### 3. Decoders and the pinned compiler
+### 3. Decoders and Plutus Data validation
 
-Every `expect` over `Data` is a decoder, and its domain is the set of values
-it accepts. Stock Aiken v1.1.22 names generated decoders by the local type
-name only, so two same-named types in different modules share one decoder and
-the blueprint gets under-strict decoders on the adjudication path
-(`MintRedeemer` alone is declared in 12 modules). The fork that
-`demo/flake.lock` pins fixes it, and every script, the pre-commit hook and CI
-run only that compiler, through `scripts/aiken`
-`[script: scripts/lib/aiken.mjs]` `[hook: pre-commit]`. Blind spot: a
-hand-typed bare `aiken` runs whatever is on `PATH`.
+Every on-chain `PData` decoder defines the domain of values it accepts. A
+decoder that ignores extra constructor fields, accepts unvalidated constructor
+indices, or uses `punsafeCoerce` on adversary-controlled inputs opens soundness
+holes on the adjudication path.
 
 Ask:
 
@@ -124,7 +119,8 @@ Ask:
 - Where the protocol must adjudicate an out-of-domain input rather than
   refuse it (a fault proof about malformed bytes), is there an explicit arm
   for it?
-- Were the change's Aiken results produced by the pinned fork?
+- Were the change's Plutarch results produced inside the pinned Nix shell
+  (`onchain/plutarch/flake.lock`)?
 
 ### 4. Value conservation
 
@@ -132,10 +128,10 @@ Every lovelace and token a transaction moves must be accounted for exactly.
 The fraud-prover reward is paid to the prover's enterprise address, ADA only,
 with no datum or reference script, and over- and under-payment are refused
 alike
-`[aiken-test: state-queue/]` (predicate `bounty_routing_is_exact_v1`,
-`onchain/aiken/lib/midgard/operator-directory.ak`). The duplicate-registration
+`[plutarch-test: Validators/StateQueueYields/RemoveFraudulent]` (predicate
+`pbountyRoutingIsExactV1`, `onchain/plutarch/src/Midgard/Lib/OperatorDirectory.hs`). The duplicate-registration
 slash pays its bounty through the same predicate. A
-transaction carries one operator slash (`other_directory_is_untouched_v1`), so one pinned fee and one bounty account for one bond.
+transaction carries one operator slash (`potherDirectoryIsUntouchedV1`), so one pinned fee and one bounty account for one bond.
 
 Ask:
 
@@ -158,7 +154,7 @@ When a proof reads bytes, the question is whether those bytes are tied to a
 commitment the block authenticated. A preimage that hashes correctly to a
 hash the prover also supplied proves nothing `[review]`. For witness-set
 fields the anchor equality is pinned by tests
-`[aiken-test: midgard/fraud-proofs/field-opening-v1.test/]`
+`[plutarch-test: Validators/FieldPreimageCertificate]`
 ([invariants-fraud-proofs.md](invariants-fraud-proofs.md) FP5); a new reader
 of committed bytes has no such test until its author writes one.
 
@@ -234,11 +230,9 @@ Ask:
 
 A gate that cannot fail looks exactly like a healthy one. Its shapes:
 
-- a zero-collection Aiken selector that exits 0
-  (`[script: onchain/aiken/scripts/run-focused-check.mjs]` and
-  `guard-focused-selector.mjs` fail closed on zero);
-- an Aiken `test ... fail` over an `and { }`, which passes as soon as any one
-  conjunct is false, including the one the test meant to exercise;
+- a tasty `-p` or vitest `-t` filter that collects zero tests and exits 0;
+- a negative validator test without a single-field differential control, which
+  passes as soon as any unrelated guard or setup step fails;
 - a runtime gate whose condition is always met in production, such as an
   `=== undefined` test of a field every production caller sets;
 - a check whose expected value comes from the artifact under test;
@@ -260,13 +254,11 @@ Ask:
 Every flat-reversion measurement is judged against 13,200,000 memory units:
 the 20% reserve off Cardano's 16,500,000 `maxTxExUnits` memory cap
 ([execution basis](../../../../docs/spec/protocol-decisions.md#execution-basis)). The script
-budgets in `demo/midgard-core/src/script-budgets.json` hold measured units for
-the budgeted tests to ceilings at or under this basis
-`[ci: aiken-ci.yml/Hold every script budget to its ceiling]`, judged by
-`[script: onchain/aiken/scripts/script-budgets.mjs]`. The Aiken guards print
-each run's largest unit-test units as a share of this basis, but only a budget
-gates them. Blind spot: a validator without a budgeted test can grow past the
-basis with every suite green.
+budgets in `demo/midgard-core/src/script-budgets.json` hold ceilings read by
+production planners, and CI holds every compiled validator under the L1
+publication limit `[ci: midgard-node-ci.yml/Hold every compiled validator to the L1 publication limit]`.
+Emulator suites additionally enforce the Van Rossem transaction limits
+(16,384 bytes, 16.5M memory, 10G CPU) on every submission.
 
 Ask:
 
@@ -278,19 +270,17 @@ Ask:
 - Does the transaction still fit `maxTxSize` with its evidence, once it
   carries every witness and datum?
 
-### 10. TypeScript and Aiken twins
+### 10. TypeScript and Plutarch twins
 
 Canonical codecs and several proof computations exist twice, in TypeScript
-and in Aiken, tied by generated golden channels: a TypeScript generator emits
-a JSON fixture and an Aiken test module, and `:check` fails when either
-differs from what the generator produces
-`[ci: midgard-node-ci.yml/Check native V1 field-access golden vectors]` and
+and in Plutarch, tied by shared golden fixtures and emulator suites
+`[ci: midgard-node-ci.yml/Check native V1 carriage wire golden vectors]` and
 the sibling `Check ... golden vectors` steps. Blind spot: editing a producer
-then regenerating re-greens both suites, so the channel shows drift only when
-the goldens are not regenerated.
+then regenerating re-greens the golden check, so the channel shows drift only
+when the goldens are not regenerated.
 
-Open instances: on-chain `parse_script_ref`
-(`onchain/aiken/lib/midgard/ledger-output-v1.ak`) accepts tag-0
+Open instances: on-chain `parseScriptRef`
+(`onchain/plutarch/src/Midgard/Lib/LedgerOutput.hs`) accepts tag-0
 reference-script bytes as opaque, while the TypeScript codec parses them and
 throws on malformed bytes (`demo/midgard-core/src/codec/versioned-script.ts`),
 so the two sides disagree about the honest post-state root for a transaction
@@ -303,11 +293,11 @@ Ask:
 
 - Does the change edit one twin without the other?
 - If goldens changed in the diff, which producer change explains each changed
-  vector, and does the Aiken side agree for a reason other than having been
+  vector, and does the Plutarch side agree for a reason other than having been
   regenerated?
-- Does the TypeScript side accept anything the Aiken side refuses, or the
+- Does the TypeScript side accept anything the Plutarch side refuses, or the
   reverse? The watcher decides from the TypeScript side and the chain from the
-  Aiken side; a disagreement is a false accusation or a missed fault.
+  Plutarch side; a disagreement is a false accusation or a missed fault.
 
 ### 11. Ledger facts, not builder assumptions
 

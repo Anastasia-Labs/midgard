@@ -18,10 +18,12 @@ import {
   classifyValidationTraceThread,
   type ValidationTraceThread,
   validationTraceThreadExpiresAfterMs,
+  validationTraceThreadHeader,
 } from "@al-ft/midgard-fault-proofs/validation-trace-dispute/defender";
 
 import type { OurThreadFacts } from "./discovery.js";
 import { VALIDATION_TRACE_DEFENSE_LATE_MARGIN_MS } from "./health.js";
+import type { ValidationTraceExpirableThread } from "./holders.js";
 import type { ValidationTraceDefenseOutcome } from "./material.js";
 import type { DefenseCase, DefenseSurvey } from "./survey.js";
 
@@ -84,7 +86,7 @@ export type ValidationTraceDefenseWork =
       kind: "expiry";
       /** Expiries have no deadline: they come after every other item. */
       deadline: number;
-      thread: ValidationTraceThread;
+      thread: ValidationTraceExpirableThread;
     }>;
 
 export type ValidationTraceDefenseDecision = Readonly<{
@@ -134,9 +136,53 @@ const materialState = (
   }
 };
 
+const expiryWork = (
+  thread: ValidationTraceExpirableThread,
+): {
+  work: ValidationTraceDefenseWork[];
+  states: ValidationTraceDefenseState[];
+} => ({
+  work: [
+    {
+      kind: "expiry",
+      deadline: Number.MAX_SAFE_INTEGER,
+      thread,
+    },
+  ],
+  states: [],
+});
+
+const expirableFromLive = (
+  thread: ValidationTraceThread,
+  expirable: ValidationTraceExpirableThread | undefined,
+): ValidationTraceExpirableThread => {
+  if (expirable !== undefined) return expirable;
+  let expiryHeader;
+  if (typeof thread.utxo.datum === "string") {
+    try {
+      expiryHeader = validationTraceThreadHeader(thread.utxo.datum);
+    } catch {
+      expiryHeader = undefined;
+    }
+  }
+  return {
+    utxo: thread.utxo,
+    outRef: thread.outRef,
+    unit: thread.unit,
+    at: thread.at,
+    holderScriptHash: "",
+    expiryHeader: expiryHeader ?? {
+      started_at: thread.thread.header.started_at,
+      defender_vkh: thread.thread.header.defender_vkh,
+      thread_expiry_v1: "",
+    },
+  };
+};
+
 /** Our live thread's work and state at `now`. */
 const threadDecision = (
   thread: ValidationTraceThread,
+  expirable: ValidationTraceExpirableThread,
   material: ValidationTraceDefenseOutcome | undefined,
   now: number,
 ): {
@@ -144,17 +190,8 @@ const threadDecision = (
   states: ValidationTraceDefenseState[];
 } => {
   const subject = thread.unit;
-  if (now > validationTraceThreadExpiresAfterMs(thread.thread.header))
-    return {
-      work: [
-        {
-          kind: "expiry",
-          deadline: Number.MAX_SAFE_INTEGER,
-          thread,
-        },
-      ],
-      states: [],
-    };
+  if (now > validationTraceThreadExpiresAfterMs(expirable.expiryHeader))
+    return expiryWork(expirable);
   const standing = classifyValidationTraceThread({
     thread: thread.thread,
     at: thread.at,
@@ -249,14 +286,29 @@ const standingDecision = (
   });
   switch (facts.kind) {
     case "live":
-      return threadDecision(facts.thread, material, now);
+      return threadDecision(
+        facts.thread,
+        expirableFromLive(facts.thread, facts.expirable),
+        material,
+        now,
+      );
     case "awarded":
+      if (
+        facts.thread !== undefined &&
+        now > validationTraceThreadExpiresAfterMs(facts.thread.expiryHeader)
+      )
+        return expiryWork(facts.thread);
       return lost("the thread is at the award");
     case "closed":
       return facts.lost
         ? lost("the thread closed with a lost-defense receipt")
         : { work: [], states: [] };
     case "resolving":
+      if (
+        facts.thread !== undefined &&
+        now > validationTraceThreadExpiresAfterMs(facts.thread.expiryHeader)
+      )
+        return expiryWork(facts.thread);
       return {
         work: [],
         states: [

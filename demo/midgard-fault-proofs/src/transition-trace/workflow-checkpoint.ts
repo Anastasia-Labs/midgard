@@ -29,13 +29,14 @@ export const transitionDepositCheckpointRequiresQueueLease = ({
     throw new Error("Transition deposit checkpoint authentication changed");
   const datum = Data.from(
     thread.datum,
-    SDK.TransitionTraceProofCommitmentDatum,
+    SDK.TransitionTraceStructuredProofCommitmentDatum,
   );
   if (
     datum.fraud_prover !== prover ||
     datum.data === null ||
     datum.data.kind !== 1n ||
-    datum.data.proof_commitment.hash !== proofHash
+    SDK.transitionTraceProofCommitmentHash(datum.data.proof_commitment) !==
+      proofHash
   )
     throw new Error(
       "Transition deposit checkpoint differs from admitted proof",

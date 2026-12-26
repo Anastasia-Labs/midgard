@@ -22,11 +22,15 @@ const fixture = () => {
       typeof value === "string" ? value : JSON.stringify(value),
     );
   };
-  for (const directory of ["lib", "validators", "env"])
-    write(`onchain/aiken/${directory}/test.ak`, "// isolated verifier control");
-  write("onchain/aiken/aiken.lock", "locked");
-  write("onchain/aiken/aiken.toml", "project");
-  write("demo/flake.lock", JSON.stringify({ version: 7 }));
+  for (const directory of ["src", "app"])
+    write(
+      `onchain/plutarch/${directory}/Test.hs`,
+      "-- isolated verifier control",
+    );
+  write("onchain/plutarch/midgard-plutarch.cabal", "cabal-version: 3.0\n");
+  write("onchain/plutarch/cabal.project", "packages: .\n");
+  write("onchain/plutarch/blueprint-schema.json", "{}");
+  write("onchain/plutarch/flake.lock", JSON.stringify({ version: 7 }));
   write("demo/pnpm-lock.yaml", "locked");
   const profiles = {
     [profile]: {
@@ -43,14 +47,14 @@ const fixture = () => {
   const blueprint = {
     validators: [{ title: "known.spend.spend", compiledCode: "00" }],
   };
-  write("onchain/aiken/plutus.json", blueprint);
+  write("onchain/plutarch/plutus.json", blueprint);
   const stamp = {
     profile: profiles[profile],
     profileDigest: profileDigest(profiles[profile]),
     blueprintHash: sha256(JSON.stringify(blueprint)),
     sourceHash: blueprintSourceHash(root),
   };
-  write("onchain/aiken/plutus.json.deployment.json", stamp);
+  write("onchain/plutarch/plutus.json.deployment.json", stamp);
   return {
     root,
     write,
@@ -90,12 +94,12 @@ test("refuses moving revision and a testing-profile selection", () =>
 test("refuses changed blueprint bytes, source and profile object", async () => {
   for (const mutate of [
     ({ write }) =>
-      write("onchain/aiken/plutus.json", {
+      write("onchain/plutarch/plutus.json", {
         validators: [{ title: "known.spend.spend", compiledCode: "01" }],
       }),
-    ({ write }) => write("onchain/aiken/lib/test.ak", "// different source"),
+    ({ write }) => write("onchain/plutarch/src/Test.hs", "-- different source"),
     ({ write, stamp }) =>
-      write("onchain/aiken/plutus.json.deployment.json", {
+      write("onchain/plutarch/plutus.json.deployment.json", {
         ...stamp,
         profile: { ...stamp.profile, network: "Mainnet" },
       }),
@@ -138,7 +142,7 @@ test("refuses zero, duplicate and malformed validator censuses", async () => {
     [{ title: "" }],
   ])
     await withFixture(async ({ root, write }) => {
-      write("onchain/aiken/plutus.json", { validators });
+      write("onchain/plutarch/plutus.json", { validators });
       await assert.rejects(
         () => verifyPublicImageInputs({ root, revision, profile }),
         /complete unique validator census/,

@@ -85,9 +85,9 @@ blueprint entrypoints (multiple entrypoints can share one compiled body).
 
 ## Deployment identity
 
-`onchain/aiken/plutus.json` is generated and gitignored. Rebuild with the pinned
-compiler and explicit `testnet` environment before blueprint-dependent acceptance;
-see the [build skill](../../.agents/skills/aiken-contract-build/SKILL.md).
+`onchain/plutarch/plutus.json` is generated and never committed. Rebuild with
+`pnpm --dir demo deployment:build preprod-testing` before blueprint-dependent
+acceptance.
 Record the source revision, compiler, build flags, blueprint digest, applied
 script hashes, and catalogue root together in the acceptance/release artifact.
 This page deliberately does not maintain a second deployment hash pin.

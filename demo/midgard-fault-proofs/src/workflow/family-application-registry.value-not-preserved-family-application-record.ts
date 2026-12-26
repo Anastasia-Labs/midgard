@@ -53,7 +53,7 @@ import {
 } from "./own-thread-reclaim.special-families.js";
 
 /**
- * Missing-signature has no `FamilyDefinition`: its four-step accepted chain
+ * Missing-signature has no `FamilyDefinition`: its three-step accepted chain
  * is joined by the forced (wrongful-rejection) door, signer and witness
  * scripts, which its config makes optional so a deployment without the
  * forced direction still binds. The roster resolves all three always — a
@@ -80,7 +80,7 @@ export const MISSING_SIGNATURE_FAMILY_APPLICATION_RECORD =
       Object.freeze({
         ...commonBoundConfigFields(infrastructure),
         referenceScripts: Object.freeze({
-          steps: resolvedSteps(references, 4),
+          steps: resolvedSteps(references, 3),
           forced: Object.freeze({
             bind: requiredReference(references, "forcedStep"),
             signer: requiredReference(references, "forcedSigner"),

@@ -165,7 +165,7 @@ describe("contract deployment info", () => {
         expect(
           manifest.contracts.fraudProofMissingSignatureStep04.scriptHash,
         ).toEqual(
-          contracts.fraudProofContracts.missingSignature.steps[3]
+          contracts.fraudProofContracts.missingSignature.steps[2]
             .spendingScriptHash,
         );
         expect(

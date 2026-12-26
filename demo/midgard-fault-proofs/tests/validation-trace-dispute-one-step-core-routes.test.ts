@@ -1,23 +1,5 @@
-/** The CEK core's routes.
- *
- * At route level: for each core group, the routes from its entry stage to
- * the settle that the SDK wires over the real blueprint (midgard-sdk
- * contracts/cek-core.ts) are the routes our planner builds an arm chain
- * through over a pool of witnesses, so every wired route has a planned
- * route and every planned route is wired. A wired route our planner cannot
- * build is a step an honest challenger cannot prove. The pool holds the
- * witnesses our executor writes in the runs of the builtin step and loop
- * scripts and, for every tag, a direct builtin's, a semantic builtin's and
- * a semantic failure's witness over no operands.
- *
- * Per step: for each arm that routes by the builtin's tag (30, 31, 36 and
- * 38), each tag and, on group 7, each size class of the first argument,
- * our planner builds the route the validators take the step on, in the
- * witness our executor writes there; and each witness our executor writes
- * in the runs takes the route its arm, tag and size select. The route the
- * validators take is the SDK's chain table's under `cekCoreGroup`,
- * `midgardCekSemanticGroup` and `cekCoreFailureRoute`, which the
- * `cek-core-routing-v1` golden holds to the Aiken routing. */
+/** The CEK core's routes: every SDK-wired route matches our planner over a
+ * witness pool, and every arm/tag/size class routes identically to Plutarch. */
 import {
   blueprintApplicationRecords,
   parseFaultProofBlueprint,
@@ -27,9 +9,10 @@ import {
   CEK_CORE_ARM_HOP_COUNTS,
   type CekCoreChoice,
   cekCoreEntryHashes,
-  cekCoreFailureRoute,
+  cekCoreFailureSlot,
   cekCoreGroup,
   cekCoreRoute,
+  cekCoreSemanticGroup,
 } from "@al-ft/midgard-sdk/fraud-proof";
 import type { MidgardCekDirectValueWitness } from "@al-ft/midgard-validation/cek-builtin";
 import type {
@@ -38,7 +21,7 @@ import type {
 } from "@al-ft/midgard-validation/cek-machine";
 import { midgardCekSemanticGroup } from "@al-ft/midgard-validation/cek-semantic-group";
 import type { MidgardCekStagedBuiltinMaterial } from "@al-ft/midgard-validation/cek-staged-builtin";
-import { Data, validatorToScriptHash } from "@lucid-evolution/lucid";
+import { Constr, Data, validatorToScriptHash } from "@lucid-evolution/lucid";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -72,7 +55,6 @@ const wiring = () => {
     network,
     "a0".repeat(28),
     "b0".repeat(28),
-    "c0".repeat(28),
   );
   const stageOf = new Map(
     Object.entries(stages).map(([stage, { spendingScriptHash }]) => [
@@ -129,12 +111,11 @@ const NO_STAGED_MATERIAL: MidgardCekStagedBuiltinMaterial = {
   runs: { refs: [], operands: [] },
   sources: [],
 };
-
-/** Every builtin tag, and some past the last. */
+const ONE_HOP = Object.freeze([
+  { end: 1, stateCbor: null, hopCbor: Data.to(new Constr(0, [])) },
+]);
+const ZERO_BUDGET = Object.freeze({ cpu: 0n, memory: 0n });
 const TAGS = Array.from({ length: 128 }, (_, tag) => BigInt(tag));
-
-/** The witnesses our executor writes in the runs of the builtin step
- * scripts and the loop scripts. */
 const runPool = (): readonly MidgardCekCoreStepWitness[] =>
   [
     ...Object.values(CEK_BUILTIN_STEP_SCRIPTS),
@@ -145,11 +126,67 @@ const runPool = (): readonly MidgardCekCoreStepWitness[] =>
     WRITE_BITS_WIDE_FAILURE_SCRIPT,
     DECODE_UTF8_FAILURE_SCRIPT,
   ].flatMap(runWitnesses);
-
-/** The run pool, and for every tag a direct builtin's, a semantic builtin's
- * and a semantic failure's witness over no operands. */
+const pv11Loop = (
+  kind: "executeBuiltinPv11Loop" | "executeBuiltinPv11LoopFailure",
+  tag: 88n | 91n | 92n | 94n | 96n,
+): MidgardCekCoreStepWitness =>
+  ({
+    kind,
+    tag,
+    arguments: [OPAQUE],
+    ...(kind === "executeBuiltinPv11Loop" ? { result: OPAQUE } : {}),
+    hops: ONE_HOP,
+    budget: ZERO_BUDGET,
+  }) as MidgardCekCoreStepWitness;
+const stagedFail = (
+  tag: bigint,
+  arguments_: readonly MidgardCekDirectValueWitness[],
+): MidgardCekCoreStepWitness => ({
+  kind: "executeBuiltinStagedFailure",
+  tag,
+  arguments: arguments_,
+  material: NO_STAGED_MATERIAL,
+  stagedOperands: [],
+});
 const witnesses = (): readonly MidgardCekCoreStepWitness[] => [
   ...runPool(),
+  {
+    kind: "executeBuiltinSemanticMemory",
+    tag: 29n,
+    arguments: [OPAQUE],
+    result: OPAQUE,
+    hops: ONE_HOP,
+  },
+  {
+    kind: "executeBuiltinSemanticFailure",
+    tag: 87n,
+    arguments: [OPAQUE, OPAQUE, OPAQUE],
+    material: { ...NO_MATERIAL, constructorIndex: 1 },
+  },
+  {
+    kind: "executeBuiltinBlsFinalStaged",
+    leftRoot: ROOT,
+    rightRoot: ROOT,
+    result: OPAQUE,
+    hops: ONE_HOP,
+  },
+  {
+    kind: "returnCaseConstant",
+    scrutinee: OPAQUE,
+    material: { ...NO_MATERIAL, constructorIndex: 1, emptyLoopMarker: true },
+    branchesCount: 1n,
+    branchesRoot: ROOT,
+    capturedEnvironment: ROOT,
+    tail: ROOT,
+    loopHops: ONE_HOP,
+    loopValues: [ROOT, ROOT],
+  },
+  ...([88n, 92n, 94n, 96n] as const).map((t) =>
+    pv11Loop("executeBuiltinPv11Loop", t),
+  ),
+  ...([91n, 92n, 94n, 96n] as const).map((t) =>
+    pv11Loop("executeBuiltinPv11LoopFailure", t),
+  ),
   ...TAGS.flatMap((tag): MidgardCekCoreStepWitness[] => [
     { kind: "executeBuiltinDirect", tag, arguments: [], result: OPAQUE },
     {
@@ -167,13 +204,8 @@ const witnesses = (): readonly MidgardCekCoreStepWitness[] => [
     },
   ]),
 ];
-
-/** The route of `holders`, a loop arm once. */
 const routeOf = (holders: readonly string[]): string[] =>
   holders.filter((holder, at) => holders[at - 1] !== holder);
-
-/** The routes our planner builds an arm chain through for core group
- * `group` over `pool`, a loop arm once. */
 const planned = (
   group: number,
   pool: readonly MidgardCekCoreStepWitness[],
@@ -181,14 +213,12 @@ const planned = (
   if (!isCekCoreGroup(group)) throw new Error("no such core group");
   const routes = new Map<string, string[]>();
   for (const witness of pool) {
-    let holders: readonly string[];
     try {
-      ({ holders } = cekCoreArmHops(group, witness, ROOT));
+      const route = routeOf(cekCoreArmHops(group, witness, ROOT).holders);
+      routes.set(route.join(" "), route);
     } catch {
       continue;
     }
-    const route = routeOf(holders);
-    routes.set(route.join(" "), route);
   }
   return [...routes.values()];
 };
@@ -209,13 +239,17 @@ describe("the CEK core's routes", () => {
           CEK_CORE_ARM_HOP_COUNTS[group],
         );
     });
-    // Group 5's budget hop routes a builtin to each of its stages, and
-    // group 7's roots to the material hop, the staged failure hop or the
-    // writeBits loop.
-    expect(wired[5]).toHaveLength(13);
+    // Group 5's budget hop routes a builtin to each of its 19 semantic slots,
+    // and group 7's roots to each of its 8 failure slots.
+    expect(wired[5]).toHaveLength(19);
     expect(sorted(wired[7]!)).toEqual([
       "semanticFailureRoots semanticFailureMaterial",
+      "semanticFailureRoots stagedExpModGcd",
       "semanticFailureRoots stagedFailure",
+      "semanticFailureRoots stagedMsmLoop",
+      "semanticFailureRoots stagedPv11SeqLoop",
+      "semanticFailureRoots stagedPv11ValueCoinLoop",
+      "semanticFailureRoots stagedPv11ValueMapLoop",
       "semanticFailureRoots stagedWriteBitsLoop",
     ]);
   });
@@ -226,11 +260,13 @@ describe("the CEK core's routes", () => {
         sorted(routes),
       ),
     );
+    expect(cekCoreSemanticGroup(29n, 1)).toBe(18);
+    expect(cekCoreFailureSlot(87n, null, 1)).toBe(7);
+    expect(cekCoreGroup(1n, 41, undefined, 1)).toBe(15);
+    expect(cekCoreGroup(3n, 37, undefined, 2)).toBe(16);
   });
 });
 
-/** The route our planner builds for a step of core group `group` with
- * `witness`, or undefined when it refuses it. */
 const plannedRoute = (
   group: number | undefined,
   witness: MidgardCekCoreStepWitness,
@@ -242,36 +278,30 @@ const plannedRoute = (
     return undefined;
   }
 };
-
-/** The first argument's words when it is a semantic constant, which group
- * 7's roots route writeBits by. */
 const inputWords = (
   arguments_: readonly MidgardCekDirectValueWitness[],
-): bigint | null => {
-  const [input] = arguments_;
-  return input?.kind === "semanticConstant" ? input.witness.memory : null;
-};
-
-/** The core group and the choice along its chain the validators take a
- * builtin mode step with `witness` on, by its arm, tag and size; undefined
- * for a witness that routes by none of them. */
+): bigint | null =>
+  arguments_[0]?.kind === "semanticConstant"
+    ? arguments_[0].witness.memory
+    : null;
 const validatorChoice = (
   witness: MidgardCekCoreStepWitness,
 ):
   | Readonly<{ group: number | undefined; choice?: CekCoreChoice | null }>
   | undefined => {
-  const semantics = (tag: bigint) => {
-    const group = midgardCekSemanticGroup(tag);
+  const semantics = (tag: bigint, materialTag = 0) => {
+    const group = midgardCekSemanticGroup(tag, materialTag);
     return { group: 5, choice: group === null ? null : { semantics: group } };
   };
   const failure = (
     tag: bigint,
     arguments_: readonly MidgardCekDirectValueWitness[],
+    materialTag = 0,
   ) => {
-    const route = cekCoreFailureRoute(tag, inputWords(arguments_));
+    const slot = cekCoreFailureSlot(tag, inputWords(arguments_), materialTag);
     return {
       group: cekCoreGroup(3n, 36, tag),
-      choice: route === undefined ? null : { failure: route },
+      choice: slot === undefined ? null : { failureSlot: slot },
     };
   };
   const { kind } = witness;
@@ -279,22 +309,30 @@ const validatorChoice = (
     return { group: cekCoreGroup(3n, 30, witness.tag) };
   if (kind === "executeBuiltinFailure")
     return { group: cekCoreGroup(3n, 38, witness.tag) };
-  if (kind === "executeBuiltinSemantic" || kind === "executeBuiltinStaged")
+  if (kind === "executeBuiltinSemanticMemory") return semantics(witness.tag, 1);
+  if (
+    kind === "executeBuiltinSemantic" ||
+    kind === "executeBuiltinStaged" ||
+    kind === "executeBuiltinPv11Loop"
+  )
     return semantics(witness.tag);
   if (kind === "executeBuiltinSerialise") return semantics(51n);
   if (kind === "executeBuiltinWriteBits") return semantics(80n);
+  if (kind === "executeBuiltinSemanticFailure")
+    return failure(
+      witness.tag,
+      witness.arguments,
+      witness.material.constructorIndex ?? 0,
+    );
   if (
-    kind === "executeBuiltinSemanticFailure" ||
-    kind === "executeBuiltinStagedFailure"
+    kind === "executeBuiltinStagedFailure" ||
+    kind === "executeBuiltinPv11LoopFailure"
   )
     return failure(witness.tag, witness.arguments);
   if (kind === "executeBuiltinWriteBitsFailure")
     return failure(80n, witness.arguments);
   return undefined;
 };
-
-/** The route the validators take a step with `witness` on, or undefined
- * for one they refuse. */
 const validatorRoute = (
   witness: MidgardCekCoreStepWitness,
 ): string[] | undefined => {
@@ -321,6 +359,8 @@ const FIRST_ARGUMENTS: readonly (readonly MidgardCekDirectValueWitness[])[] = [
   [OPAQUE],
   [semanticBytes(512n)],
   [semanticBytes(513n)],
+  [semanticBytes(8_192n)],
+  [semanticBytes(8_193n)],
 ];
 
 /** For each arm that routes by the tag, the witness our executor writes for
@@ -363,16 +403,11 @@ const ARM_WITNESSES: Readonly<
         };
   },
   36: (tag, arguments_) => {
-    const route = cekCoreFailureRoute(tag, inputWords(arguments_));
-    if (route === "loop") return undefined;
-    return route === "staged"
-      ? {
-          kind: "executeBuiltinStagedFailure",
-          tag,
-          arguments: arguments_,
-          material: NO_STAGED_MATERIAL,
-          stagedOperands: [],
-        }
+    const slot = cekCoreFailureSlot(tag, inputWords(arguments_));
+    if (slot === 2 || (slot !== undefined && slot >= 3 && slot <= 6))
+      return undefined;
+    return slot === 1
+      ? stagedFail(tag, arguments_)
       : {
           kind: "executeBuiltinSemanticFailure",
           tag,
@@ -436,22 +471,9 @@ describe("the CEK core's routes, per arm, tag and size class", () => {
   });
 
   it("refuses a failure whose witness the route group 7's roots take it on does not take, and a builtin the roots refuse", () => {
-    const stagedOf = (
-      tag: bigint,
-      arguments_: readonly MidgardCekDirectValueWitness[],
-    ): MidgardCekCoreStepWitness => ({
-      kind: "executeBuiltinStagedFailure",
-      tag,
-      arguments: arguments_,
-      material: NO_STAGED_MATERIAL,
-      stagedOperands: [],
-    });
-    // writeBits over an input of at most 512 words goes to the loop, which
-    // proves the failure from the walk of a writeBits failure's indices.
     expect(
-      plannedRoute(7, stagedOf(80n, [semanticBytes(512n)])),
+      plannedRoute(7, stagedFail(80n, [semanticBytes(512n)])),
     ).toBeUndefined();
-    // A writeBits failure over a longer input goes to the staged failure hop.
     expect(
       plannedRoute(7, {
         kind: "executeBuiltinWriteBitsFailure",
@@ -460,8 +482,10 @@ describe("the CEK core's routes, per arm, tag and size class", () => {
         indices: [],
       }),
     ).toBeUndefined();
-    // The roots take the protocol version 10 builtins only.
-    expect(cekCoreFailureRoute(87n, null)).toBeUndefined();
-    expect(plannedRoute(7, stagedOf(87n, [OPAQUE]))).toBeUndefined();
+    expect(cekCoreFailureSlot(87n, null, 0)).toBe(0);
+    expect(cekCoreFailureSlot(87n, null, 1)).toBe(7);
+    expect(cekCoreFailureSlot(88n, null)).toBeUndefined();
+    expect(cekCoreFailureSlot(101n, null)).toBeUndefined();
+    expect(plannedRoute(7, stagedFail(101n, [OPAQUE]))).toBeUndefined();
   });
 });

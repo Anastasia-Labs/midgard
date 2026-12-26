@@ -294,7 +294,7 @@ describe("honest Plutus at the maximum shape", () => {
       stages.step04(
         s3.threadOutRef,
         evidence,
-        accepted.compactCborHex,
+        accepted,
         s2.result,
         recorded.recordUtxo,
       ),

@@ -27,7 +27,7 @@ export const verifyPublicImageInputs = async ({ root, profile, revision }) => {
     );
   if (process.versions.node !== pinnedNode)
     throw new Error(`Public image must use pinned Node ${pinnedNode}`);
-  const blueprintPath = resolve(root, "onchain/aiken/plutus.json");
+  const blueprintPath = resolve(root, "onchain/plutarch/plutus.json");
   const record = JSON.parse(
     readFileSync(`${blueprintPath}.deployment.json`, "utf8"),
   );
@@ -76,12 +76,12 @@ export const verifyPublicImageInputs = async ({ root, profile, revision }) => {
     deploymentProfileName: profile,
     deploymentProfileDigest: record.profileDigest,
     blueprintHash: record.blueprintHash,
-    aikenSourceHash: record.sourceHash,
+    plutarchSourceHash: record.sourceHash,
     selectedCoreProfileHash: sha256(
       "demo/midgard-core/src/generated-deployment-profiles.ts",
     ),
     pnpmLockHash: sha256("demo/pnpm-lock.yaml"),
-    aikenLockHash: sha256("onchain/aiken/aiken.lock"),
+    plutarchLockHash: sha256("onchain/plutarch/flake.lock"),
   };
 };
 

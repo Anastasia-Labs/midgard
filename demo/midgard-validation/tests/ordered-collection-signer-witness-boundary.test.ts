@@ -1,7 +1,6 @@
 import { CML, Emulator } from "@lucid-evolution/lucid";
 import { describe, expect, it } from "vitest";
 
-import { publishAikenVector } from "./helpers/aiken-vector-channel.js";
 import {
   buildSignedCardanoSignersCandidate,
   CARDANO_BOUNDARY_MAX_TX_SIZE,
@@ -213,33 +212,6 @@ describe("canonical V1 coupled signer/witness Cardano boundary", () => {
     // the vector here — after every assertion above has already checked it — is
     // what lets `generate-ordered-collection-boundary-aiken-goldens.mjs` rebind
     // those constants instead of a human retyping them.
-    publishAikenVector("coupled-signer-witness-boundary-v1", {
-      vkeyWitnessCount: boundary.accepted.requestedItemCount,
-      acceptedSignedCardanoBytes: boundary.accepted.signedBytes,
-      adjacentSignedCardanoBytes: boundary.adjacent.signedBytes,
-      cardanoMaxTransactionBytes: CARDANO_BOUNDARY_MAX_TX_SIZE,
-      addressWitnessFieldBytes: witnessField.fieldBytes,
-      nativeCanonicalBytes: witnessField.nativeCanonicalBytes,
-      addressWitnessFieldPreimageCborHex: witnessField.fieldPreimageCborHex,
-      addressWitnessFieldPreimageHashHex: witnessField.fieldPreimageHashHex,
-      addressWitnessFieldCommitmentHex: witnessField.fieldCommitmentHex,
-      transactionIdHex: witnessField.terminalFoldVector.transactionIdHex,
-      transactionCommitmentHex:
-        witnessField.terminalFoldVector.transactionCommitmentHex,
-      compactCborHex: witnessField.terminalFoldVector.compactCborHex,
-      witnessSetCompactCborHex:
-        witnessField.terminalFoldVector.witnessSetCompactCborHex,
-      fieldPreimageLengthsCborHex:
-        witnessField.terminalFoldVector.fieldPreimageLengthsCborHex,
-      signerFieldTerminalFoldVector: signerField.terminalFoldVector,
-      // The field-4 terminal fixture in `validation-machine-tests/`
-      // carries §8's tier-1 carriage, which is the field's whole §5.1
-      // preimage rather than a per-item opening. Published from the same
-      // measurement the pinned expectations above already checked.
-      signerFieldPreimageCborHex: signerField.fieldPreimageCborHex,
-      signerFieldCommitmentHex: signerField.fieldCommitmentHex,
-    });
-
     const txHash = await emulator.submitTx(boundary.accepted.cborHex);
     await expect(emulator.awaitTx(txHash)).resolves.toBe(true);
 

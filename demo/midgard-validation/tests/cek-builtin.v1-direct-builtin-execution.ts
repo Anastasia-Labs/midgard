@@ -284,7 +284,7 @@ describe("V1 direct builtin execution", () => {
 
     let overLimit: MidgardCekBlsExpressionWitness = leaf;
     let overLimitRoot = expressionRoot;
-    for (let index = 1; index < 10; index += 1) {
+    for (let index = 1; index < 20; index += 1) {
       overLimit = {
         kind: "multiply",
         left: overLimit,
@@ -303,7 +303,7 @@ describe("V1 direct builtin execution", () => {
         overLimit,
         leaf,
       ),
-    ).toThrow(/ten-leaf L1 proof reserve/);
+    ).toThrow(/twenty-leaf direct L1 proof reserve/);
   });
 
   it("rejects an over-cap runtime type-failure witness", () => {

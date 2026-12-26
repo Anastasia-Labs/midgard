@@ -282,6 +282,16 @@ export const MintDeclaredAssetLimitBoundPolicySchema = Data.Object({
   policy_index: Data.Integer(),
 });
 
+export const MintDeclaredAssetLimitTargetExtentSchema = Data.Object({
+  payload_offset: Data.Integer(),
+  payload_length: Data.Integer(),
+});
+
+export type MintDeclaredAssetLimitTargetExtentData = Readonly<{
+  payload_offset: bigint;
+  payload_length: bigint;
+}>;
+
 export const MintDeclaredAssetLimitAuthenticationStateSchema = Data.Enum([
   Data.Object({
     Bound: Data.Object({ bound: MintDeclaredAssetLimitBoundPolicySchema }),
@@ -290,6 +300,7 @@ export const MintDeclaredAssetLimitAuthenticationStateSchema = Data.Enum([
     Grammar: Data.Object({
       bound: MintDeclaredAssetLimitBoundPolicySchema,
       checkpoint_hash: Data.Bytes(),
+      target_extent: Data.Nullable(MintDeclaredAssetLimitTargetExtentSchema),
     }),
   }),
 ]);

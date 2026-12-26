@@ -18,6 +18,7 @@ import { encodeCbor } from "@al-ft/midgard-core/codec/cbor";
 import { type NativeTxWitnessSetCompact } from "@al-ft/midgard-sdk/core";
 import { MIDGARD_FIELD_INDEX } from "@al-ft/midgard-sdk/fraud-proof";
 
+import { type FaultProofFieldOpeningPlan } from "../../src/field-opening.plan-fault-proof-field-opening.js";
 import {
   DECODING_SIGNER_KEY,
   decodingItemFromPayload,
@@ -96,10 +97,12 @@ export const overBoundFieldCarriagePlan = ({
   owner,
   txId,
   preimage,
+  fieldIndex = MIDGARD_FIELD_INDEX.scriptWitnesses,
 }: {
   readonly owner: string;
   readonly txId: string;
   readonly preimage: Buffer;
+  readonly fieldIndex?: number;
 }): MidgardFieldCarriagePlan => {
   if (preimage.length <= MAXIMUM_FIELD_BYTES)
     throw new Error("the over-bound plan is only for a field past the bound");
@@ -114,7 +117,7 @@ export const overBoundFieldCarriagePlan = ({
   const chunkDigests = chunks.map((chunk) => midgardFieldCommitment(chunk));
   return {
     tier: "Certified",
-    fieldIndex: MIDGARD_FIELD_INDEX.scriptWitnesses,
+    fieldIndex,
     txId: Buffer.from(txId, "hex"),
     totalLength: preimage.length,
     commitment,
@@ -127,7 +130,7 @@ export const overBoundFieldCarriagePlan = ({
     certificate: {
       owner: Buffer.from(owner, "hex"),
       txId: Buffer.from(txId, "hex"),
-      fieldIndex: MIDGARD_FIELD_INDEX.scriptWitnesses,
+      fieldIndex,
       fieldHash: commitment,
       totalLength: preimage.length,
       chunkDigests,
@@ -135,6 +138,32 @@ export const overBoundFieldCarriagePlan = ({
     certificateAssetName: Buffer.from(
       MIDGARD_FIELD_PREIMAGE_CERTIFICATE_ASSET_NAME,
     ),
+  };
+};
+
+export const overBoundWitnessOpeningPlan = ({
+  owner,
+  txId,
+  preimage,
+  carriage,
+}: {
+  readonly owner: string;
+  readonly txId: string;
+  readonly preimage: Buffer;
+  readonly carriage: WitnessSetCarriage;
+}): FaultProofFieldOpeningPlan => {
+  const plan = overBoundFieldCarriagePlan({ owner, txId, preimage });
+  return {
+    sourceKind: 0n,
+    fieldIndex: MIDGARD_FIELD_INDEX.scriptWitnesses,
+    nativeTxId: txId,
+    nativeTxCompactCbor: carriage.compactCbor,
+    preimage,
+    itemCount: 1,
+    commitment: plan.commitment.toString("hex"),
+    plan,
+    witnessSet: carriage.witnessSet,
+    witnessSetHash: carriage.witnessSetHash,
   };
 };
 

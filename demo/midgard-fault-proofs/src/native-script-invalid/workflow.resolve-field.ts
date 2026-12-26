@@ -16,7 +16,10 @@ import type { FaultProofWitnessReferenceScripts } from "../witness-reference-scr
 import { type FraudProofWorkflowDeploymentBinding } from "../workflow/deployment-manifest-binding.js";
 import type { ProofMaterialsAccess } from "../workflow/proof-materials-view.js";
 import type { NativeScriptInvalidContracts } from "./contracts.js";
-import { nativeScriptInvalidUsesDirectRoute } from "./evidence-machine.native-script-invalid-signer-set.js";
+import {
+  measureMidgardNativeScriptShape,
+  nativeScriptInvalidUsesDirectRoute,
+} from "./evidence-machine.native-script-invalid-signer-set.js";
 import { admitNativeScriptInvalidWorkflowArtifact } from "./workflow-artifact.js";
 
 export type NativeScriptInvalidWorkflowReferenceScripts = Readonly<{
@@ -100,13 +103,21 @@ export const isDirect = (
   admitted: Awaited<
     ReturnType<typeof admitNativeScriptInvalidWorkflowArtifact>
   >,
-): boolean =>
-  nativeScriptInvalidUsesDirectRoute({
+): boolean => {
+  const decoded = decodeMidgardVersionedScript(
+    Buffer.from(admitted.prepared.scriptItemCbor, "hex"),
+  );
+  if (decoded.language !== "NativeCardano") return false;
+  const { depth, nodeCount } = measureMidgardNativeScriptShape(
+    decoded.nativeScript,
+  );
+  return nativeScriptInvalidUsesDirectRoute({
     signerCount: admitted.prepared.addrWitnessItemCbors.length,
-    scriptBytes: decodeMidgardVersionedScript(
-      Buffer.from(admitted.prepared.scriptItemCbor, "hex"),
-    ).scriptBytes.length,
+    scriptBytes: decoded.scriptBytes.length,
+    scriptDepth: depth,
+    scriptNodeCount: nodeCount,
   });
+};
 
 export const resolveField = async ({
   config,

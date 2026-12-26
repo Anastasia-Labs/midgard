@@ -16,7 +16,21 @@ import { FRAUD_PROOF_CATALOGUE_CATEGORY_IDS } from "./catalogue.js";
 import {
   faultProofStepDatumSchema,
   faultProofStepRedeemerSchema,
+  MembershipCarriageSchema,
 } from "./native.js";
+
+/** Hard L1 impossibility upper bound in bytes on any authentic WithdrawalInfo leaf. */
+export const FABRICATED_WITHDRAWAL_MAX_EVENT_LEAF_BYTES = 16_384;
+
+/**
+ * Committed withdrawal content hash carried in step-02..04: 32-byte Blake2b-256
+ * digest, or empty `""` sentinel for oversized (> 16,384 B) or malformed /
+ * non-canonical `WithdrawalInfo` leaves.
+ */
+export const FabricatedWithdrawalCommittedHashSchema = Data.Bytes({
+  minLength: 0,
+  maxLength: 32,
+});
 
 /** Normative violation identifier. */
 export const FABRICATED_WITHDRAWAL_VIOLATION_ID =
@@ -104,6 +118,95 @@ export const FabricatedWithdrawalStep01SpendRedeemer =
     FabricatedWithdrawalStep01SpendRedeemerSchema,
   );
 
+/** How step-01 Arm 1 carries a committed withdrawal leaf value (`ValueBytesCarriage`). */
+export const FabricatedWithdrawalValueBytesCarriageSchema = Data.Enum([
+  Data.Object({
+    InlineValueBytes: Data.Object({
+      bytes: Data.Bytes(),
+    }),
+  }),
+  Data.Object({
+    RefChunkValueBytes: Data.Object({
+      ordered_chunk_reference_input_indices: Data.Array(Data.Integer()),
+    }),
+  }),
+  Data.Object({
+    RefInlineData: Data.Object({
+      data_ref_input_index: Data.Integer(),
+    }),
+  }),
+]);
+
+export type FabricatedWithdrawalValueBytesCarriage = Data.Static<
+  typeof FabricatedWithdrawalValueBytesCarriageSchema
+>;
+
+export const FabricatedWithdrawalValueBytesCarriage =
+  asDataType<FabricatedWithdrawalValueBytesCarriage>(
+    FabricatedWithdrawalValueBytesCarriageSchema,
+  );
+
+/** Counted `withdrawals_root` PHAS membership by value hash (inline or `mpf_chunked_verify`). */
+export const FabricatedWithdrawalCarriedMembershipSchema = Data.Object({
+  phas_root: H32Schema,
+  membership: MembershipCarriageSchema,
+});
+
+export type FabricatedWithdrawalCarriedMembership = Data.Static<
+  typeof FabricatedWithdrawalCarriedMembershipSchema
+>;
+
+export const FabricatedWithdrawalCarriedMembership =
+  asDataType<FabricatedWithdrawalCarriedMembership>(
+    FabricatedWithdrawalCarriedMembershipSchema,
+  );
+
+/** Step-01 Arm 1 (`Constr 1`) payload: carried leaf bytes/Data + carried membership-by-hash. */
+export const FabricatedWithdrawalStep01CarriedArgsSchema = Data.Object({
+  input_index: Data.Integer(),
+  output_index: Data.Integer(),
+  hub_ref_input_index: Data.Integer(),
+  state_queue_node_ref_input_index: Data.Integer(),
+  committed_withdrawal_id: OutputReferenceSchema,
+  value_carriage: FabricatedWithdrawalValueBytesCarriageSchema,
+  membership_carriage: FabricatedWithdrawalCarriedMembershipSchema,
+});
+
+export type FabricatedWithdrawalStep01CarriedArgs = Data.Static<
+  typeof FabricatedWithdrawalStep01CarriedArgsSchema
+>;
+
+export const FabricatedWithdrawalStep01CarriedArgs =
+  asDataType<FabricatedWithdrawalStep01CarriedArgs>(
+    FabricatedWithdrawalStep01CarriedArgsSchema,
+  );
+
+/** Two-arm step-01 Continue payload: Arm 0 inline membership OR Arm 1 carried leaf + membership. */
+export const FabricatedWithdrawalStep01ActionSchema = Data.Enum([
+  Data.Object({
+    InlineWithdrawalLeaf: FabricatedWithdrawalStep01ArgsSchema,
+  }),
+  Data.Object({
+    CarriedWithdrawalLeaf: FabricatedWithdrawalStep01CarriedArgsSchema,
+  }),
+]);
+
+export type FabricatedWithdrawalStep01Action = Data.Static<
+  typeof FabricatedWithdrawalStep01ActionSchema
+>;
+
+export const FabricatedWithdrawalStep01CarriedSpendRedeemerSchema =
+  faultProofStepRedeemerSchema(FabricatedWithdrawalStep01ActionSchema);
+
+export type FabricatedWithdrawalStep01CarriedSpendRedeemer = Data.Static<
+  typeof FabricatedWithdrawalStep01CarriedSpendRedeemerSchema
+>;
+
+export const FabricatedWithdrawalStep01CarriedSpendRedeemer =
+  asDataType<FabricatedWithdrawalStep01CarriedSpendRedeemer>(
+    FabricatedWithdrawalStep01CarriedSpendRedeemerSchema,
+  );
+
 // ## Step 02 — authenticated L1 withdrawal evidence
 
 export const FabricatedWithdrawalStep02StateSchema = Data.Object({
@@ -118,8 +221,8 @@ export const FabricatedWithdrawalStep02StateSchema = Data.Object({
   header_block_time: POSIXTimeSchema,
   /** The committed withdrawal identity — an L1 output reference. */
   committed_withdrawal_id: OutputReferenceSchema,
-  /** Blake2b-256 of the committed withdrawal's `(body, signature)` bytes. */
-  committed_withdrawal_content_hash: H32Schema,
+  /** Blake2b-256 of the committed withdrawal's `(body, signature)` bytes, or `""` sentinel if oversized/malformed. */
+  committed_withdrawal_content_hash: FabricatedWithdrawalCommittedHashSchema,
 });
 
 export type FabricatedWithdrawalStep02State = Data.Static<
@@ -222,8 +325,8 @@ export const FabricatedWithdrawalStep03StateSchema = Data.Object({
   header_block_time: POSIXTimeSchema,
   /** The committed withdrawal identity — an L1 output reference. */
   committed_withdrawal_id: OutputReferenceSchema,
-  /** Blake2b-256 of the committed withdrawal's `(body, signature)` bytes. */
-  committed_withdrawal_content_hash: H32Schema,
+  /** Blake2b-256 of the committed withdrawal's `(body, signature)` bytes, or `""` sentinel if oversized/malformed. */
+  committed_withdrawal_content_hash: FabricatedWithdrawalCommittedHashSchema,
   /** The authenticated verdict about L1. */
   verdict: FabricatedWithdrawalEvidenceVerdictSchema,
 });
@@ -298,7 +401,8 @@ export const FabricatedWithdrawalFaultSchema = Data.Enum([
   Data.Literal("NonexistentWithdrawalIdentity"),
   Data.Object({
     MismatchedWithdrawalContent: Data.Object({
-      committed_withdrawal_content_hash: H32Schema,
+      committed_withdrawal_content_hash:
+        FabricatedWithdrawalCommittedHashSchema,
       authentic_withdrawal_content_hash: H32Schema,
       event_inclusion_time: POSIXTimeSchema,
     }),

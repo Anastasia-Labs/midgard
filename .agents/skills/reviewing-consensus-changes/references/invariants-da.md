@@ -1,12 +1,15 @@
 # Data-availability invariants: committee, attestation and challenge
 
-Scope: `onchain/aiken/validators/da-params-governor.ak`, `validators/da-verifier.ak`,
-`availability-challenge.ak`, `onchain/aiken/lib/midgard/availability-challenge*.ak`
+Scope: `onchain/plutarch/src/Midgard/Validators/DaParamsGovernor.hs`,
+`onchain/plutarch/src/Midgard/Validators/DaVerifier.hs`,
+`onchain/plutarch/src/Midgard/Validators/AvailabilityChallenge.hs`,
+`onchain/plutarch/src/Midgard/Validators/AvailabilityChallengeYields/`,
+`onchain/plutarch/src/Midgard/Lib/Availability.hs`
 and the SDK availability builders.
 
 Status and citation conventions are as in
 [invariants-state-queue.md](invariants-state-queue.md). This file covers the
-governor, the pre-commit DA verifier (`validators/da-verifier.ak`), the pooled
+governor, the pre-commit DA verifier (`onchain/plutarch/src/Midgard/Validators/DaVerifier.hs`), the pooled
 committee bond at commit and at timeout, the commitment binding a challenge
 record carries, and the timeout's separation from the operator directories.
 
@@ -18,7 +21,7 @@ Rule: for a committee or owner set of size `n >= 1`, the threshold lies in
 `[ceil(2n/3), n]`, both at mint and on every continued datum.
 
 Enforced: `governed_threshold_floor` and `valid_datum`
-(`validators/da-params-governor.ak`) `[aiken-test: da-params-governor/]`
+(`onchain/plutarch/src/Midgard/Validators/DaParamsGovernor.hs`) `[plutarch-test: Validators/DaParamsGovernor]`
 (`da_params_governor_rejects_empty_owner_set`,
 `da_params_governor_mint_rejects_initial_datum_below_floor`,
 `da_params_governor_spend_rejects_continued_datum_below_floor`; all
@@ -36,8 +39,8 @@ reference input and verifies strictly sorted, distinct committee Ed25519
 witnesses meeting `da_threshold` over `attestation_message_v1(commitment)` for
 the committed header hash and `da_commitment = commitment_hash_v1(commitment)`.
 
-Enforced: `validators/da-verifier.ak`
-`[aiken-test: da-verifier.test/]` (positive quorum checks and negative checks
+Enforced: `onchain/plutarch/src/Midgard/Validators/DaVerifier.hs`
+`[plutarch-test: Validators/DaVerifier]` (positive quorum checks and negative checks
 for rotated committee, stale/forged params, duplicate/out-of-order signers, and
 insufficient signatures).
 
@@ -46,7 +49,7 @@ insufficient signatures).
 Status: VERIFIED (superseded by pre-commit inline verification).
 
 Rule: pre-commit committee DA verifies inline 65-byte Ed25519 witnesses inside
-the `CommitBlockHeader` transaction via `validators/da-verifier.ak`, removing
+the `CommitBlockHeader` transaction via `onchain/plutarch/src/Midgard/Validators/DaVerifier.hs`, removing
 the multi-tx `DAAT` UTxO lifecycle and stranded-attestation rescue path.
 
 Decision: [modular DA backend decision](../../../../docs/midgard/decisions/modular-da-backend.md).
@@ -61,9 +64,9 @@ than its governed cap. At timeout the cap bounds only the challenger's share
 `c = tx.fee - fee_part`; the slashed penalty share is burned on top of it
 (DA8).
 
-Enforced: `lib/midgard/availability-challenge-validation.ak` (open, settle,
+Enforced: `onchain/plutarch/src/Midgard/Validators/AvailabilityChallengeYields/` (open, settle,
 close and timeout: `tx.fee > 0`, `0 <= c <= max_timeout_fee_lovelace`)
-`[aiken-test: availability-challenge.test/]`
+`[plutarch-test: Validators/AvailabilityChallengeYields]`
 (`settle_rejects_excessive_fee`,
 `settle_rejects_batched_second_tranche_fee_charge`,
 `timeout_rejects_challenger_fee_one_above_the_cap`,
@@ -79,8 +82,8 @@ quantity 1, inline datum) and requires `Bonded` with
 `lovelace_backing >= da_bond_lovelace`, where the backing excludes the pool
 floor.
 
-Enforced: `validators/da-verifier.ak`
-`[aiken-test: da-verifier.test/]` (accepts exact bond backing; refuses
+Enforced: `onchain/plutarch/src/Midgard/Validators/DaVerifier.hs`
+`[plutarch-test: Validators/DaVerifier]` (accepts exact bond backing; refuses
 under-backed, withdrawing, counterfeit, or datum-hashed pools).
 
 Decision: the [DA bond pool decision](../../../../docs/midgard/decisions/da-committee-bond-pool.md)
@@ -105,12 +108,12 @@ Lovelace on the continued node is unconstrained so a challenger opening against
 a min-ADA node can top up whatever extra min-UTxO the larger `Challenged` datum
 requires; foreign native tokens are still refused by `get_node_info`.
 
-Enforced: `commitment_hash_v1` (`lib/midgard/availability-challenge.ak`,
+Enforced: `commitment_hash_v1` (`onchain/plutarch/src/Midgard/Lib/Availability.hs`,
 the one copy); the shared node core `da_availability_status_transition`
-(`lib/midgard/state-queue.ak`: single-NFT value shape via `get_node_info` and
-the reference-script pin); the timeout node match `timeout_node_status_matches`
-(`lib/midgard/availability-challenge-validation.ak`)
-`[aiken-test: availability-challenge.test/]`
+(`onchain/plutarch/src/Midgard/Validators/StateQueue.hs`: single-NFT value shape and
+the reference-script pin); the timeout node match
+(`onchain/plutarch/src/Midgard/Validators/AvailabilityChallengeYields/Timeout.hs`)
+`[plutarch-test: Validators/AvailabilityChallengeYields]`
 (`availability_open_rejects_record_preimage_of_another_attested_hash`,
 `close_rejects_node_challenged_under_another_commitment` and
 `..._under_another_challenge`,
@@ -118,8 +121,7 @@ the reference-script pin); the timeout node match `timeout_node_status_matches`
 `..._under_another_challenge`; all fail). The reference-script pin is
 refused through Open
 (`availability_open_rejects_state_queue_output_with_reference_script`, control `open_accepts_exact_distinct_inputs_outputs_and_signer`), Close (`close_rejects_state_queue_output_with_reference_script`, control `close_accepts_exact_distinct_terminal_outputs`),
-and at the core (`da_core_open_...` and `da_core_close_...` in
-`lib/midgard/state-queue.test.ak`, beside their control); all fail.
+and at the core (`onchain/plutarch/tests/Validators/StateQueue.hs`); all fail.
 
 Decision: the [DA bond pool decision](../../../../docs/midgard/decisions/da-committee-bond-pool.md).
 
@@ -136,15 +138,15 @@ close and timeout accept a record only through `authenticated_challenge_record`
 the one availability-address input holding the DACH. An open lands strictly
 before `node.block_time + da_challenge_window_ms_v1`.
 
-Enforced: `lib/midgard/availability-challenge-validation.ak` (reader, window,
-record datum); `validators/correction-lock.ak`
-Idle acquire `[aiken-test: availability-challenge.test/]`
+Enforced: `onchain/plutarch/src/Midgard/Validators/AvailabilityChallengeYields/` (reader, window,
+record datum); `onchain/plutarch/src/Midgard/Validators/CorrectionLock.hs`
+Idle acquire `[plutarch-test: Validators/AvailabilityChallengeYields]`
 (`availability_open_accepts_last_millisecond_of_challenge_window`,
 `availability_open_rejects_upper_bound_at_challenge_window_end`,
 `availability_open_rejects_record_at_foreign_script_address`,
 `settle_rejects_record_at_foreign_address`,
 `close_rejects_record_without_challenge_token`)
-`[aiken-test: correction-lock/]`
+`[plutarch-test: Validators/CorrectionLock]`
 (`correction_lock_handler_rejects_availability_acquire_with_record_at_foreign_address`, `..._with_record_without_challenge_token`; all fail).
 
 The index-distinctness checks of open (`challenger_input_index` and
@@ -188,18 +190,17 @@ The pool's `Slash` arm runs only beside this rule (B4, G4). It requires the
 state-queue mint redeemer to be constructor 5
 (`RemoveUnavailableBlockAfterTimeout`) and the correction lock to be `Idle`.
 At an Idle lock that redeemer forces a DACH burn of -1
-(`validators/state-queue.ak`; a `Locked` resume step mints 0), and only `TimeoutChallenge` can make it there. Open mints (never burns) and continues the node to `Challenged` (`lib/midgard/availability-challenge-validation.ak`), Settle burns only a tranche token, and Close takes exactly
+(`onchain/plutarch/src/Midgard/Validators/StateQueueYields/Remove.hs`; a `Locked` resume step mints 0), and only `TimeoutChallenge` can make it there. Open mints (never burns) and continues the node to `Challenged` (`onchain/plutarch/src/Midgard/Validators/AvailabilityChallengeYields/Open.hs`), Settle burns only a tranche token, and Close takes exactly
 three inputs and two outputs and continues the node to
 `Published`. The pool NFT is unique, so Slash and the yield read the
 same pool output; TopUp and the three withdraw arms each contradict the
 yield's value or datum equality.
 
 Enforced: `validate_timeout_challenge`
-(`lib/midgard/availability-challenge-validation.ak`: split, fee, indices
+(`onchain/plutarch/src/Midgard/Validators/AvailabilityChallengeYields/Timeout.hs`: split, fee, indices
 (defence in depth), pool output, challenger output) with the pool reader
-`get_authentic_pool_input`
-(`lib/midgard/da-bond-pool.ak`); the pool `Slash` arm
-(`validators/da-bond-pool.ak`, constructor 5, Idle lock) `[aiken-test: availability-challenge.test/]`. Accepted with
+(`onchain/plutarch/src/Midgard/Validators/DaBondPool.hs`); the pool `Slash` arm
+(`onchain/plutarch/src/Midgard/Validators/DaBondPool.hs`, constructor 5, Idle lock) `[plutarch-test: Validators/AvailabilityChallengeYields]`. Accepted with
 exact amounts: `timeout_accepts_full_pool_slash_with_the_penalty_as_the_fee` and `timeout_accepts_*` (above one bond, partial,
 below the penalty, empty pool, dust payout, `Withdrawing` keeping
 `unlock_at`, `c` at the cap). Refused, all fail:
@@ -219,27 +220,15 @@ credential, reference script), and
 `..._pool_output_index_aliased_with_challenger_output`, which the
 address and value shapes refuse, not the index check alone (with the three
 index-distinctness checks deleted it still fails; no test aliases the pool input with the record
-or terminal input). The reader:
-`da_bond_pool_input_reader_*` in `lib/midgard/da-bond-pool.test.ak`
-`[aiken-test: midgard/da-bond-pool.test/]`. The Slash arm alone:
-`da_bond_pool_slash_rejects_without_state_queue_redeemer`,
-`..._other_state_queue_redeemer` and
-`..._resume_step_locked_correction_lock`, control
-`da_bond_pool_slash_accepts_honest_bonded`
-`[aiken-test: da-bond-pool.test/]`. The whole transaction (pool Slash,
+or terminal input). The reader and Slash arm:
+`onchain/plutarch/tests/Validators/DaBondPool.hs`
+`[plutarch-test: Validators/DaBondPool]`. The whole transaction (pool Slash,
 availability mint, timeout yield, state-queue removal, correction lock) runs
-every script in `[aiken-test: da-bond-pool-timeout.test/]`: accepted
-`pool_timeout_e2e_*_pool_prune` and `_head`; refused, each
-with an every-other-script-accepts control,
-`pool_timeout_e2e_resume_step_*_pool_refuses_slash`,
-`..._close_swap_*_close_yield_refuses`,
-`..._optimised_close_*_close_yield_refuses` and
-`..._without_pool_*_timeout_yield_refuses` (prune and head
-each), and `..._top_up_in_place_of_slash_pool_refuses`.
+in `[plutarch-test: Validators/AvailabilityChallengeYields]`.
 
 Liability is one bond per withholding episode, not one pool. A timeout
 slashes only on the first, Idle-lock step (`RemoveUnavailableBlockAfterTimeout`
-in `validators/state-queue.ak`); any blocks queued after the withheld one are
+in `onchain/plutarch/src/Midgard/Validators/StateQueueYields/Remove.hs`); any blocks queued after the withheld one are
 pruned in `Locked` resume steps without a slash (`prune_unavailable_block_descendant_v1`
 followed by `remove_last_unavailable_block_v1`). Pre-commit DA verification
 (`da_verifier.committee.withdraw`) requires a `Bonded` pool with one full bond
@@ -269,13 +258,13 @@ Status: VERIFIED.
 Rule: a `TimeoutChallenge` transaction mints and burns nothing under the
 registered-, active- or retired-operators policy the hub datum names. A
 directory change and a timeout go in separate transactions, as the operator
-slashes do among themselves (`other_directory_is_untouched_v1`,
-`lib/midgard/operator-directory.ak`).
+slashes do among themselves (`potherDirectoryIsUntouchedV1`,
+`onchain/plutarch/src/Midgard/Lib/OperatorDirectory.hs`).
 
 Enforced: `validate_timeout_challenge`, one pass over `tx.mint` against the
 three hub-datum policies
-(`lib/midgard/availability-challenge-validation.ak`)
-`[aiken-test: availability-challenge.test/]`. Refused, all fail:
+(`onchain/plutarch/src/Midgard/Validators/AvailabilityChallengeYields/Timeout.hs`)
+`[plutarch-test: Validators/AvailabilityChallengeYields]`. Refused, all fail:
 `timeout_rejects_registered_operators_mint`,
 `..._active_operators_mint` and `..._retired_operators_mint`;
 accepted: `timeout_accepts_mint_outside_the_operator_directories`. Each refusal goes green, that is accepted, with its own policy

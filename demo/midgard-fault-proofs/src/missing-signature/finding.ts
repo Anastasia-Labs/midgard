@@ -7,35 +7,28 @@
  * operator's manual CLI invocation alike.
  */
 import type { EventKey } from "@al-ft/midgard-sdk/core";
-import { missingSignatureVkeyHash } from "@al-ft/midgard-sdk/fraud-proof";
 
 import { missingSignatureSubmitError } from "./submit-common.js";
 
 /**
- * The provability classification. Only `MissingWitness` is provable;
- * the other three are refused at the proving core's API boundary regardless
- * of policy — the classification, not the consumer, is the gate.
+ * The provability classification. Both `MissingWitness` and
+ * `PresentButInvalid` are provable directly by `step_04` (which verifies
+ * Ed25519 signatures for any matching key hash without requiring a vkey
+ * preimage); `NotAFault` is refused at the proving core's API boundary.
  */
 export const MissingSignatureProvability = Object.freeze({
   /**
-   * A required signer's witness is absent and a vkey preimage for its hash
-   * is known: provable end-to-end.
+   * A required signer has no witness in field 7: provable end-to-end without
+   * any verification-key preimage.
    */
   MissingWitness: "missingWitness",
   /**
-   * The required signer's witness is present but its signature fails
-   * verification — `invalidSignature`'s fault, not this family's;
-   * step-04's fold would find the key present and refuse.
+   * A witness matches the required signer hash but its Ed25519 signature fails
+   * verification: also provable directly by `step_04` (as well as
+   * `invalidSignature`).
    */
   PresentButInvalid: "presentButInvalid",
-  /**
-   * The witness is absent but no vkey preimage of the
-   * accused hash is recoverable, so no single-party prover can walk
-   * step-03. Journaled, never routed to proving; the interactive
-   * `validationTraceDispute` machine covers the rule preimage-free.
-   */
-  UnknownVkeyPreimage: "unknownVkeyPreimage",
-  /** Every required signer is witnessed — the commitment is honest. */
+  /** Every required signer is validly witnessed — the commitment is honest. */
   NotAFault: "notAFault",
 } as const);
 export type MissingSignatureProvability =
@@ -43,7 +36,10 @@ export type MissingSignatureProvability =
 
 /** The provability classes the proving core accepts. */
 export const MISSING_SIGNATURE_PROVABLE_CLASSES: readonly MissingSignatureProvability[] =
-  [MissingSignatureProvability.MissingWitness];
+  [
+    MissingSignatureProvability.MissingWitness,
+    MissingSignatureProvability.PresentButInvalid,
+  ];
 
 export type MissingSignatureFinding = {
   /** The faulted block's 28-byte header hash, lowercase hex. */
@@ -63,12 +59,6 @@ export type MissingSignatureFinding = {
   readonly accusedRequiredSignerIndex: bigint;
   /** The accused required signer hash (28 bytes, lowercase hex). */
   readonly accusedRequiredSignerHash: string;
-  /**
-   * The recovered verification-key preimage of the accused hash, or
-   * `null` for the `UnknownVkeyPreimage` class. The finding carries the
-   * resolved vkey so the proving core never searches.
-   */
-  readonly resolvedVkey: string | null;
   /**
    * The `witness_set_hash` read off the committed compact structure — the
    * second half of the §2.5 anchor step-01 writes into thread state.
@@ -122,19 +112,6 @@ export const assertMissingSignatureFindingProvable = (
   if (finding.accusedRequiredSignerIndex < 0n) {
     throw missingSignatureSubmitError(
       `accused required-signer ordinal ${finding.accusedRequiredSignerIndex.toString()} is negative — field 4 ordinals abort on-chain outside the domain.`,
-    );
-  }
-  if (finding.resolvedVkey === null) {
-    throw missingSignatureSubmitError(
-      "a provable finding must carry the resolved verification key — step-03 demands the preimage.",
-    );
-  }
-  // Step-03's exact check, made before anything is paid for: the resolved
-  // vkey must be the accused hash's preimage under blake2b-224.
-  const derived = missingSignatureVkeyHash(finding.resolvedVkey);
-  if (derived !== finding.accusedRequiredSignerHash) {
-    throw missingSignatureSubmitError(
-      `resolved vkey hashes to ${derived}, not the accused required signer ${finding.accusedRequiredSignerHash}.`,
     );
   }
 };

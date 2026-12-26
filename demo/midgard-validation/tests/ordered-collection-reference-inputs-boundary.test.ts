@@ -5,7 +5,6 @@ import {
 import { CML, Emulator } from "@lucid-evolution/lucid";
 import { describe, expect, it } from "vitest";
 
-import { publishAikenVector } from "./helpers/aiken-vector-channel.js";
 import {
   buildSignedCardanoReferenceInputsCandidate,
   CARDANO_BOUNDARY_MAX_TX_SIZE,
@@ -315,37 +314,6 @@ describe("canonical V1 reference-inputs Cardano boundary", () => {
     // boundary's terminal fold. Its §8 carriage is the field's whole §5.1
     // preimage, which no human is going to retype.
     //
-    // Published after the assertions above, so the generator can only ever see a
-    // vector this suite has already accepted.
-    publishAikenVector("reference-inputs-boundary-v1", {
-      fieldIndex:
-        referenceInputField.terminalFoldVector.collectionProof.fieldIndex,
-      itemCount:
-        referenceInputField.terminalFoldVector.collectionProof.itemCount,
-      itemIndex:
-        referenceInputField.terminalFoldVector.collectionProof.itemIndex,
-      terminalChunkIndex:
-        referenceInputField.terminalFoldVector.chunkProof.chunkIndex,
-      encodedLengthBeforeItem:
-        referenceInputField.terminalFoldVector.encodedLengthBeforeItem,
-      // §8.1's tier-1 carriage: the field's whole §5.1 preimage, which the door
-      // hashes once against the flat commitment below.
-      fieldPreimageCborHex: referenceInputField.fieldPreimageCborHex,
-      fieldCommitmentHex: referenceInputField.fieldCommitmentHex,
-      transactionIdHex: referenceInputField.terminalFoldVector.transactionIdHex,
-      transactionCommitmentHex:
-        referenceInputField.terminalFoldVector.transactionCommitmentHex,
-      compactCborHex: referenceInputField.terminalFoldVector.compactCborHex,
-      witnessSetCompactCborHex:
-        referenceInputField.terminalFoldVector.witnessSetCompactCborHex,
-      fieldPreimageLengthsCborHex:
-        referenceInputField.terminalFoldVector.fieldPreimageLengthsCborHex,
-      validationContextCborHex:
-        referenceInputField.terminalFoldVector.validationContextCborHex,
-      preWorkRootHex: referenceInputField.terminalFoldVector.preWorkRootHex,
-      postWorkRootHex: referenceInputField.terminalFoldVector.postWorkRootHex,
-    });
-
     const txHash = await emulator.submitTx(boundary.accepted.cborHex);
     await expect(emulator.awaitTx(txHash)).resolves.toBe(true);
 

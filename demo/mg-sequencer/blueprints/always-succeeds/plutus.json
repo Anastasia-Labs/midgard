@@ -1,14 +1,14 @@
 {
   "preamble": {
-    "title": "anastasia-labs/aiken-always-succeeds",
-    "description": "Aiken contracts for project 'anastasia-labs/aiken-always-succeeds'",
+    "title": "midgard/always-succeeds-fixture",
+    "description": "Static PlutusV3 always-succeeds script fixture for emulator tests",
     "version": "0.0.0",
     "plutusVersion": "v3",
     "compiler": {
-      "name": "Aiken",
-      "version": "v1.1.24+bacbeb3"
+      "name": "Plutarch",
+      "version": "1.14.0"
     },
-    "license": "Apache-2.0"
+    "license": "BUSL-1.1"
   },
   "validators": [
     {

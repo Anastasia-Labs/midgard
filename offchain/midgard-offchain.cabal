@@ -1,6 +1,7 @@
 cabal-version: 3.0
 name:          midgard-offchain
 version:       0.1.0.0
+license:       LicenseRef-BUSL-1.1
 
 common lang
   ghc-options:

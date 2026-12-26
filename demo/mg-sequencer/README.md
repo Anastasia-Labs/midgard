@@ -158,10 +158,9 @@ Bringing up a node is three phases: build, one-time protocol bring-up, run.
 
 0. If you don't have Docker yet or want to update, follow this [GUIDE](https://docs.docker.com/engine/install/). After installation, do not forget to execute also the [POST-INSTALLATION STEPS](https://docs.docker.com/engine/install/linux-postinstall/#manage-docker-as-a-non-root-user) to avoid using sudo with Docker. Compose v2 is required.
 
-1. Build the on-chain blueprint. `onchain/aiken/plutus.json` is gitignored and
+1. Build the on-chain blueprint. `onchain/plutarch/plutus.json` is gitignored and
    the image build copies it, so a fresh clone fails at `docker compose build`
-   without this step (see
-   [build paths](../../.agents/skills/aiken-contract-build/references/build-paths.md)):
+   without this step:
 
    ```sh
    pnpm --dir demo deployment:build preprod-testing

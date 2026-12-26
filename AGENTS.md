@@ -10,7 +10,7 @@ Each rule ends with one tag naming what enforces it; the vocabulary is in
 
 ## Project Context
 
-Midgard is an optimistic rollup for Cardano: Plutus V3/Aiken validators on
+Midgard is an optimistic rollup for Cardano: Plutus V3/Plutarch validators on
 chain, a TypeScript node, watcher and SDK off chain, and a technical
 specification. It is production L2 infrastructure.
 
@@ -47,8 +47,8 @@ proof cost are product requirements, not afterthoughts.
 
 ## Repo Shape
 
-- `onchain/aiken`: Plutus V3 contracts; read `onchain/aiken/AGENTS.md` for work
-  in this tree.
+- `onchain/plutarch`: Plutus V3 Plutarch contracts, blueprint exporter
+  (`midgard-export`), and Haskell tasty test suite (`cabal test midgard-tests`).
 - `demo`: pnpm TypeScript workspace (SDKs, node, watcher, CLI, tests, e2e
   tooling); read `demo/AGENTS.md` for work in this tree.
 - `technical-spec`: protocol specification, built by the root `Makefile`. Its
@@ -56,8 +56,6 @@ proof cost are product requirements, not afterthoughts.
   builds it.
 - `offchain`: Haskell library for operator-directory transactions. No CI
   workflow builds or tests it.
-- `onchain/plutarch`: unmaintained Plutarch reference; the Aiken tree is the
-  implementation.
 - `docs-site`: documentation site with its own pnpm version and CI.
 - `docs/agents`: guidance by topic; open only the relevant doc.
 

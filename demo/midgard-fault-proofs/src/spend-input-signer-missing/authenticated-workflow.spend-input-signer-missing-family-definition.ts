@@ -1,5 +1,12 @@
-import { type FraudProofCatalogueCategoryName } from "@al-ft/midgard-sdk/core";
-import { FraudProofComputationThreadStepDatum } from "@al-ft/midgard-sdk/fraud-proof";
+import {
+  type FraudProofCatalogueCategoryName,
+  Proof,
+} from "@al-ft/midgard-sdk/core";
+import {
+  FraudProofComputationThreadStepDatum,
+  PROOF_THREAD_SOURCE_KIND_ACCEPTED,
+} from "@al-ft/midgard-sdk/fraud-proof";
+import { Data, type LucidEvolution } from "@lucid-evolution/lucid";
 
 import type { StateQueueMutationLeaseCoordinator } from "../remove-fraudulent-block.js";
 import { planSignerWitnessOpening } from "../signer-witness-scan/field-plans.js";
@@ -16,7 +23,7 @@ import {
   cursorStringField,
 } from "../workflow/cursor-family-runtime.js";
 import {
-  CORE_WITNESS_ROLES,
+  CHUNKED_VERIFY_WITNESS_ROLES,
   type FamilyDeploymentContext,
 } from "../workflow/family-definition.family-adapter-arm.js";
 import {
@@ -25,6 +32,7 @@ import {
 } from "../workflow/family-definition.family-definition.js";
 import { type FraudProofFamilyL1ObservationPort } from "../workflow/family-l1-observation.js";
 import type { FraudProofL1Source } from "../workflow/l1-source.js";
+import { resolveDirectFirstProofChunks } from "../workflow/proof-chunk-prerequisite.js";
 import { proofMaterialsAccess } from "../workflow/proof-materials-view.js";
 import { workflowStepTransaction } from "../workflow/step-transaction.js";
 import { workflowTransactionInputOutRefs } from "../workflow/transaction-boundary.js";
@@ -43,9 +51,68 @@ import {
 import { planSpendInputSignerInputOpening } from "./field-plans.js";
 import {
   SpendInputSignerStep01PreStateDatumSchema,
+  SpendInputSignerStep01PreStateStagedDatumSchema,
   SpendInputSignerStep02DatumSchema,
 } from "./schemas.js";
+import type { SpendInputSignerPreStateStagedState } from "./submit-step-01-pre-state.staged.js";
 import { SPEND_INPUT_SIGNER_MISSING_CURSOR_SPEC } from "./workflow-spec.js";
+
+const preStateThreadIsStaged = async (
+  lucid: LucidEvolution,
+  outRef: unknown,
+): Promise<boolean> => {
+  if (typeof outRef !== "string" || !outRef.includes("#")) return false;
+  const [txHash, outputIndex] = outRef.split("#");
+  const [utxo] = await lucid.utxosByOutRef([
+    { txHash: txHash!, outputIndex: Number(outputIndex) },
+  ]);
+  if (utxo?.datum == null) return false;
+  try {
+    const decoded = Data.from(
+      utxo.datum,
+      SpendInputSignerStep01PreStateStagedDatumSchema as never,
+    ) as unknown as {
+      readonly data: SpendInputSignerPreStateStagedState | null;
+    };
+    return decoded.data !== null && "StagedEvent" in decoded.data;
+  } catch {
+    return false;
+  }
+};
+
+const stepProofCbor = async ({
+  lucid,
+  stage,
+  threadOutRef,
+  admitted,
+}: {
+  readonly lucid: LucidEvolution;
+  readonly stage: unknown;
+  readonly threadOutRef: unknown;
+  readonly admitted: ReturnType<
+    SpendInputSignerMissingAssemblyRuntime["material"]["require"]
+  >;
+}): Promise<string | null> => {
+  if (
+    stage === "step_01" &&
+    admitted.evidence.subject.source_kind === PROOF_THREAD_SOURCE_KIND_ACCEPTED
+  ) {
+    return admitted.source.acceptedInclusion?.txMembershipProofCbor ?? null;
+  }
+  if (stage === "step_02") {
+    const isStaged = await preStateThreadIsStaged(lucid, threadOutRef);
+    return Data.to(
+      isStaged
+        ? admitted.source.preState.stepMembership.proof
+        : admitted.source.preState.eventMembership.proof,
+      Proof,
+    );
+  }
+  if (stage === "step_03" && admitted.evidence.resolved !== undefined) {
+    return admitted.evidence.resolved.membershipProofCborHex;
+  }
+  return null;
+};
 
 export type ManifestBoundSpendInputSignerMissingWorkflowConfig =
   LoadManifestBoundSpendInputSignerMissingConfig &
@@ -61,7 +128,10 @@ export type ManifestBoundSpendInputSignerMissingWorkflowConfig =
 export type ManifestBoundSpendInputSignerMissingInstallation = Readonly<{
   deployment: FamilyDeploymentContext<
     "spendInputSignerMissing",
-    "computationThreadMint" | "fraudProofMint" | "phasMembershipWithdraw",
+    | "computationThreadMint"
+    | "fraudProofMint"
+    | "phasMembershipWithdraw"
+    | "chunkedVerifyWithdraw",
     true,
     5
   >;
@@ -76,7 +146,10 @@ export type ManifestBoundSpendInputSignerMissingInstallation = Readonly<{
 
 export const SPEND_INPUT_SIGNER_MISSING_FAMILY_DEFINITION = defineFamily<
   "spendInputSignerMissing",
-  "computationThreadMint" | "fraudProofMint" | "phasMembershipWithdraw",
+  | "computationThreadMint"
+  | "fraudProofMint"
+  | "phasMembershipWithdraw"
+  | "chunkedVerifyWithdraw",
   true,
   5,
   SpendInputSignerMissingAssemblyRuntime
@@ -89,7 +162,7 @@ export const SPEND_INPUT_SIGNER_MISSING_FAMILY_DEFINITION = defineFamily<
     SignerWitnessScanDatumSchema,
     SignerWitnessTerminalDatumSchema,
   ],
-  witnessRoles: CORE_WITNESS_ROLES,
+  witnessRoles: CHUNKED_VERIFY_WITNESS_ROLES,
   fieldPreimageCertificate: true,
   // Recovery has only this family. Apply the catalogue's rule that an
   // earlier provable fault can discharge a later ledger prerequisite.
@@ -141,6 +214,26 @@ export const SPEND_INPUT_SIGNER_MISSING_FAMILY_DEFINITION = defineFamily<
             throw new Error(
               `${category} cursor action is outside its exact topology`,
             );
+          const proofCbor = await stepProofCbor({
+            lucid: config.lucid,
+            stage: input.stage,
+            threadOutRef: input.threadOutRef,
+            admitted,
+          });
+          const publishedProofChunks =
+            proofCbor === null
+              ? []
+              : await resolveDirectFirstProofChunks({
+                  action,
+                  address: config.signer.proofMaterialsAddress,
+                  proofCbor,
+                });
+          const baseResolveStage =
+            createSpendInputSignerMissingRawL1StageResolver({
+              config,
+              l1,
+              source: admitted.source,
+            });
           const submission =
             createManifestBoundSpendInputSignerMissingSubmission({
               materials: proofMaterialsAccess({
@@ -157,10 +250,9 @@ export const SPEND_INPUT_SIGNER_MISSING_FAMILY_DEFINITION = defineFamily<
                     })
                   ).stage,
                 ),
-              resolveStage: createSpendInputSignerMissingRawL1StageResolver({
-                config,
-                l1,
-                source: admitted.source,
+              resolveStage: async (request) => ({
+                ...(await baseResolveStage(request)),
+                publishedProofChunks,
               }),
             });
           const { transaction } = await workflowStepTransaction(
@@ -225,4 +317,11 @@ export const SPEND_INPUT_SIGNER_MISSING_FAMILY_DEFINITION = defineFamily<
       },
     },
   ],
+  proofChunk: async (context, { action, artifact }) =>
+    await stepProofCbor({
+      lucid: context.runtime.config.lucid,
+      stage: action.input.stage,
+      threadOutRef: action.input.threadOutRef,
+      admitted: context.runtime.material.require(artifact),
+    }),
 });

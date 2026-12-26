@@ -87,7 +87,7 @@ await submitted.awaitStatus({ until: "accepted" });`}</code>
             icon={<ShieldCheck className="h-5 w-5" />}
             title="Understand fraud proofs"
             href="/docs/onchain/overview"
-            body="The optimistic security model: fraud-proof state machines and the Aiken on-chain validators that resolve challenges."
+            body="The optimistic security model: fraud-proof state machines and the Plutarch on-chain validators that resolve challenges."
           />
         </div>
       </div>

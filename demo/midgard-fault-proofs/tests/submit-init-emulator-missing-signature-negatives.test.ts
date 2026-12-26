@@ -8,12 +8,10 @@ import { MISSING_SIGNATURE_CATEGORY_LABEL } from "../src/missing-signature/contr
 import { buildMissingSignatureInit } from "../src/missing-signature/submit-missing-signature-init.js";
 import { buildMissingSignatureStep01 } from "../src/missing-signature/submit-missing-signature-step-01.js";
 import { buildMissingSignatureStep02 } from "../src/missing-signature/submit-missing-signature-step-02.js";
-import { buildMissingSignatureStep03 } from "../src/missing-signature/submit-missing-signature-step-03.js";
 import { buildMissingSignatureStep04 } from "../src/missing-signature/submit-missing-signature-step-04.submit-missing-signature-step04.js";
 import { network } from "./support/emulator/blueprints.js";
 import {
   makeMissingSignatureEmulatorHarness,
-  MISSING_SIGNATURE_TARGET_VKEY,
   missingSignatureFinding,
   missingSignatureProverDeps,
   publishMissingSignatureReferenceScripts,
@@ -24,7 +22,7 @@ import { buildAndSubmit, submitTurns } from "./support/submit-steps.js";
 
 type Harness = Awaited<ReturnType<typeof makeMissingSignatureEmulatorHarness>>;
 type Scenario = Awaited<ReturnType<typeof setupMissingSignatureScenario>>;
-type References = readonly [UTxO, UTxO, UTxO, UTxO];
+type References = readonly [UTxO, UTxO, UTxO];
 
 const init = async (harness: Harness, scenario: Scenario) =>
   buildAndSubmit(buildMissingSignatureInit, {
@@ -48,7 +46,7 @@ const advanceTo = async (
   harness: Harness,
   scenario: Scenario,
   references: References,
-  stepIndex: 0 | 1 | 2 | 3,
+  stepIndex: 0 | 1 | 2,
 ): Promise<string> => {
   if (scenario.block.txInclusion === null) throw new Error("missing inclusion");
   let outRef = (await init(harness, scenario)).nextThreadOutRef;
@@ -69,7 +67,7 @@ const advanceTo = async (
     })
   ).nextThreadOutRef;
   if (stepIndex === 1) return outRef;
-  outRef = (
+  return (
     await submitTurns(buildMissingSignatureStep02, {
       lucid: harness.proverLucid,
       contracts: harness.missingSignature,
@@ -80,18 +78,6 @@ const advanceTo = async (
       nativeTxCompactCbor: scenario.block.nativeTxCompactCbor,
       badRequiredSignerHashIndex: 0n,
       referenceScriptUtxo: references[1],
-    })
-  ).nextThreadOutRef;
-  if (stepIndex === 2) return outRef;
-  return (
-    await buildAndSubmit(buildMissingSignatureStep03, {
-      lucid: harness.proverLucid,
-      contracts: harness.missingSignature,
-      categoryId: harness.category.categoryId,
-      signer: harness.proverSigner,
-      threadOutRef: outRef,
-      missingRequiredSignerVkey: MISSING_SIGNATURE_TARGET_VKEY,
-      referenceScriptUtxo: references[2],
     })
   ).nextThreadOutRef;
 };
@@ -108,7 +94,7 @@ describe("missing-signature negatives and resume", () => {
       harness.missingSignature.computationThread.policyId,
       `${harness.category.categoryId}${scenario.setup.headerHash}`,
     );
-    for (const stepIndex of [0, 1, 2, 3] as const) {
+    for (const stepIndex of [0, 1, 2] as const) {
       const threadOutRef = await advanceTo(
         harness,
         scenario,
@@ -135,8 +121,8 @@ describe("missing-signature negatives and resume", () => {
     }
   }, 600_000);
 
-  it("reconstructs and completes from each of the four holding addresses", async () => {
-    for (const stepIndex of [0, 1, 2, 3] as const) {
+  it("reconstructs and completes from each of the three holding addresses", async () => {
+    for (const stepIndex of [0, 1, 2] as const) {
       const harness = await makeMissingSignatureEmulatorHarness();
       const scenario = await setupMissingSignatureScenario({ harness });
       const references = await publishMissingSignatureReferenceScripts({
@@ -153,15 +139,14 @@ describe("missing-signature negatives and resume", () => {
             referenceScriptUtxos: {
               step01: references[0],
               step02: references[1],
-              step03: references[2],
-              step04: references[3],
+              step04: references[2],
             },
           }),
         ),
       );
       expect(outcome.kind).toBe("proven");
       if (outcome.kind === "proven") {
-        expect(outcome.txHashes).toHaveLength(4 - stepIndex);
+        expect(outcome.txHashes).toHaveLength(3 - stepIndex);
       }
     }
   }, 600_000);
@@ -177,7 +162,7 @@ describe("missing-signature negatives and resume", () => {
         lucid: harness.funderLucid,
         contracts: harness.missingSignature,
       });
-      const step04OutRef = await advanceTo(harness, scenario, references, 3);
+      const step04OutRef = await advanceTo(harness, scenario, references, 2);
       const scan = await submitTurns(buildMissingSignatureStep04, {
         lucid: harness.proverLucid,
         contracts: harness.missingSignature,
@@ -187,7 +172,7 @@ describe("missing-signature negatives and resume", () => {
         addrTxWits: scenario.subject.addrTxWits,
         nativeTxCompactCbor: scenario.block.nativeTxCompactCbor,
         witnessSetCompact: scenario.subject.witnessSetCompact,
-        referenceScriptUtxo: references[3],
+        referenceScriptUtxo: references[2],
         witnessReferenceScripts: harness.witnessReferenceScripts,
       });
       if (scan.kind !== "advanced") {
@@ -207,8 +192,7 @@ describe("missing-signature negatives and resume", () => {
           referenceScriptUtxos: {
             step01: resumable.references[0],
             step02: resumable.references[1],
-            step03: resumable.references[2],
-            step04: resumable.references[3],
+            step04: resumable.references[2],
           },
         }),
       ),
@@ -225,23 +209,23 @@ describe("missing-signature negatives and resume", () => {
       categoryId: cancellable.harness.category.categoryId,
       signer: cancellable.harness.proverSigner,
       threadOutRef: cancellable.scan.nextThreadOutRef,
-      referenceScriptUtxo: cancellable.references[3],
+      referenceScriptUtxo: cancellable.references[2],
       witnessReferenceScripts: cancellable.harness.witnessReferenceScripts,
     });
-    expect(cancelled.cancelledStepIndex).toBe(3);
+    expect(cancelled.cancelledStepIndex).toBe(2);
     const unit = toUnit(
       cancellable.harness.missingSignature.computationThread.policyId,
       `${cancellable.harness.category.categoryId}${cancellable.scenario.setup.headerHash}`,
     );
     await expect(
       cancellable.harness.proverLucid.utxosAtWithUnit(
-        cancellable.harness.missingSignature.steps[3].spendingScriptAddress,
+        cancellable.harness.missingSignature.steps[2].spendingScriptAddress,
         unit,
       ),
     ).resolves.toHaveLength(0);
   }, 600_000);
 
-  it("refuses out-of-range, stale compact, wrong-vkey, and foreign witness evidence before submission", async () => {
+  it("refuses out-of-range, stale compact, and foreign witness evidence before submission", async () => {
     const harness = await makeMissingSignatureEmulatorHarness();
     const scenario = await setupMissingSignatureScenario({ harness });
     const references = await publishMissingSignatureReferenceScripts({
@@ -276,7 +260,7 @@ describe("missing-signature negatives and resume", () => {
         referenceScriptUtxo: references[1],
       }),
     ).rejects.toThrow(/re-derives|cbor|compact/iu);
-    const step03 = await submitTurns(buildMissingSignatureStep02, {
+    const step04 = await submitTurns(buildMissingSignatureStep02, {
       lucid: harness.proverLucid,
       contracts: harness.missingSignature,
       categoryId: harness.category.categoryId,
@@ -286,26 +270,6 @@ describe("missing-signature negatives and resume", () => {
       nativeTxCompactCbor: scenario.block.nativeTxCompactCbor,
       badRequiredSignerHashIndex: 0n,
       referenceScriptUtxo: references[1],
-    });
-    await expect(
-      buildAndSubmit(buildMissingSignatureStep03, {
-        lucid: harness.proverLucid,
-        contracts: harness.missingSignature,
-        categoryId: harness.category.categoryId,
-        signer: harness.proverSigner,
-        threadOutRef: step03.nextThreadOutRef,
-        missingRequiredSignerVkey: "ff".repeat(32),
-        referenceScriptUtxo: references[2],
-      }),
-    ).rejects.toThrow(/not the thread's accused/u);
-    const step04 = await buildAndSubmit(buildMissingSignatureStep03, {
-      lucid: harness.proverLucid,
-      contracts: harness.missingSignature,
-      categoryId: harness.category.categoryId,
-      signer: harness.proverSigner,
-      threadOutRef: step03.nextThreadOutRef,
-      missingRequiredSignerVkey: MISSING_SIGNATURE_TARGET_VKEY,
-      referenceScriptUtxo: references[2],
     });
     await expect(
       submitTurns(buildMissingSignatureStep04, {
@@ -320,7 +284,7 @@ describe("missing-signature negatives and resume", () => {
           ...scenario.subject.witnessSetCompact,
           addr_tx_wits_hash: "ff".repeat(32),
         },
-        referenceScriptUtxo: references[3],
+        referenceScriptUtxo: references[2],
         witnessReferenceScripts: harness.witnessReferenceScripts,
       }),
     ).rejects.toThrow(/compact witness set hashes|not the/u);

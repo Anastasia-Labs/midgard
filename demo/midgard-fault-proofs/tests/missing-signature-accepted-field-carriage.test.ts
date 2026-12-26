@@ -35,7 +35,6 @@ import {
   buildMissingSignatureSubject,
   makeMissingSignatureEmulatorHarness,
   MISSING_SIGNATURE_TARGET_HASH,
-  MISSING_SIGNATURE_TARGET_VKEY,
   type MissingSignatureScenario,
   publishMissingSignatureReferenceScripts,
   setupMissingSignatureScenario,
@@ -83,7 +82,6 @@ const acceptedArtifact = (scenario: MissingSignatureScenario) => {
     ),
     accusedRequiredSignerIndex: 0,
     accusedRequiredSignerHash: MISSING_SIGNATURE_TARGET_HASH,
-    resolvedVkey: MISSING_SIGNATURE_TARGET_VKEY,
     transactions,
   }) as never;
 };
@@ -153,7 +151,6 @@ describe("missing-signature accepted-path field carriage", () => {
           init: family.buildMissingSignatureInit,
           step01: family.buildMissingSignatureStep01,
           step02: family.buildMissingSignatureStep02,
-          step03: family.buildMissingSignatureStep03,
           step04: family.buildMissingSignatureStep04,
           remove: buildRemoveFraudulentBlock,
         },
@@ -252,7 +249,7 @@ describe("missing-signature accepted-path field carriage", () => {
       await capture(actionAt({ kind: "not_started", stateQueueBlockOutRef })),
       stepAddress(0),
     );
-    for (const step of [1, 2, 3] as const) {
+    for (const step of [1, 2] as const) {
       const action = actionAt({
         kind: "step",
         step,
@@ -266,7 +263,7 @@ describe("missing-signature accepted-path field carriage", () => {
 
     const step04 = actionAt({
       kind: "step",
-      step: 4,
+      step: 3,
       threadOutRef: thread,
       stateQueueBlockOutRef,
     });
@@ -276,7 +273,7 @@ describe("missing-signature accepted-path field carriage", () => {
     // A process that captured the step stops before sending it; the next
     // one captures it again.
     await capture(step04);
-    const next = await submit(await capture(step04), stepAddress(3));
+    const next = await submit(await capture(step04), stepAddress(2));
     expect(next).not.toBe(thread);
     expect((await datumOutputsAtProver()).map(outRefLabel)).toEqual(
       published.map(outRefLabel),

@@ -9,7 +9,7 @@ export const EXIT = {
   resyncFailed: 4,
 };
 
-const BLUEPRINT = "onchain/aiken/plutus.json";
+const BLUEPRINT = "onchain/plutarch/plutus.json";
 
 export const MAX_BUFFER = 256 * 1024 * 1024;
 
@@ -145,5 +145,3 @@ export const isPrettierPath = (path) =>
   /(?:\.(?:ts|tsx|md|mjs|cjs)|\/package\.json|\/tsconfig[^/]*\.json)$/u.test(
     path,
   );
-
-export const isAikenPath = (path) => path.endsWith(".ak");

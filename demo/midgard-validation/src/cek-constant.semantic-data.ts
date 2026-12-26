@@ -146,6 +146,7 @@ export const asByteArray = (value: unknown): Uint8Array => {
 export const semanticData = (
   type: MidgardCekConstantType,
   value: ConstValue,
+  allowRuntimeBls = false,
 ): Data => {
   switch (type.kind) {
     case "integer":
@@ -176,7 +177,7 @@ export const semanticData = (
       }
       return new DataList(
         (value as readonly ConstValue[]).map((item) =>
-          semanticData(type.element, item),
+          semanticData(type.element, item, allowRuntimeBls),
         ),
       );
     case "pair": {
@@ -189,8 +190,8 @@ export const semanticData = (
         throw new Error("V1 pair constant has an invalid value");
       }
       return new DataConstr(0, [
-        semanticData(type.first, value.fst as ConstValue),
-        semanticData(type.second, value.snd as ConstValue),
+        semanticData(type.first, value.fst as ConstValue, allowRuntimeBls),
+        semanticData(type.second, value.snd as ConstValue, allowRuntimeBls),
       ]);
     }
     case "data":
@@ -200,6 +201,13 @@ export const semanticData = (
       return value;
     case "blsG1":
     case "blsG2":
+      if (allowRuntimeBls && value instanceof Uint8Array) {
+        const expected = type.kind === "blsG1" ? 48 : 96;
+        if (value.length === expected) return new DataB(Buffer.from(value));
+      }
+      throw new Error(
+        "V1 source programs cannot contain encoded BLS constants",
+      );
     case "blsMillerLoopResult":
       // Flat does not permit BLS values as source constants. Runtime BLS
       // results use dedicated proof nodes produced by their builtin rules.
@@ -212,7 +220,7 @@ export const semanticData = (
       }
       return new DataList(
         (value as readonly ConstValue[]).map((item) =>
-          semanticData(type.element, item),
+          semanticData(type.element, item, allowRuntimeBls),
         ),
       );
     case "value":

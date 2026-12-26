@@ -49,9 +49,8 @@ import {
 } from "./contracts.js";
 import { createValueConservationFieldPrerequisite } from "./field-prerequisite.js";
 import {
+  parseValueConservationDetection,
   prepareValueConservationArtifact,
-  VALUE_NOT_PRESERVED_REJECTION_VIOLATION,
-  VALUE_NOT_PRESERVED_VIOLATION,
 } from "./replay.js";
 import {
   ValueNotPreservedStep02Datum,
@@ -65,6 +64,7 @@ import {
   ConservationRawDatumSchema,
   conservationStep,
 } from "./submit-union.js";
+import { isForcedConservationClaim } from "./union-schemas.js";
 import {
   fromRaw,
   type ManifestBoundValueConservationWorkflowConfig,
@@ -338,26 +338,12 @@ export const createManifestBoundValueConservationWorkflow = async (
   };
   let adapter = createValueConservationAdapter({
     prepare: async ({ evidence, replayContext, classification }) => {
-      const forced =
-        classification.selected.violationId ===
-        VALUE_NOT_PRESERVED_REJECTION_VIOLATION;
-      const prefix = forced
-        ? VALUE_NOT_PRESERVED_REJECTION_VIOLATION
-        : VALUE_NOT_PRESERVED_VIOLATION;
-      if (
-        classification.category !== "valueNotPreserved" ||
-        !classification.selected.detectionId.startsWith(`${prefix}:`)
-      )
+      if (classification.category !== "valueNotPreserved")
         throw new Error("value conservation: selected classification changed");
-      const sourceIndex = Number(
-        classification.selected.detectionId.slice(prefix.length + 1),
+      const { forced, sourceIndex } = parseValueConservationDetection(
+        classification.selected.violationId,
+        classification.selected.detectionId,
       );
-      if (
-        !Number.isSafeInteger(sourceIndex) ||
-        sourceIndex < 0 ||
-        `${prefix}:${sourceIndex}` !== classification.selected.detectionId
-      )
-        throw new Error("value conservation: noncanonical source coordinate");
       const artifact = await prepareValueConservationArtifact({
         block: evidence,
         predecessor: completeCanonicalReplayPredecessorStoreLedger({
@@ -478,10 +464,11 @@ export const createManifestBoundValueConservationWorkflow = async (
                   ? undefined
                   : {
                       planned: planFaultProofFieldOpening({
-                        anchorSourceKind:
-                          admitted.source.claim === "ForcedConservation"
-                            ? 1n
-                            : 0n,
+                        anchorSourceKind: isForcedConservationClaim(
+                          admitted.source.claim,
+                        )
+                          ? 1n
+                          : 0n,
                         fieldIndex,
                         anchorTxId: admitted.source.transaction_id,
                         nativeTxCompactCbor: admitted.nativeTxCompactCbor,

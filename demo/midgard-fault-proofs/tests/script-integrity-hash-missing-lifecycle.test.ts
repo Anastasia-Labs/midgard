@@ -1705,6 +1705,7 @@ describe("script-integrity-hash-missing real lifecycle", () => {
           requirement: {
             planned,
             compactCbor: s.compactCbor,
+            witnessSetCompactCbor: s.witnessSetCbor,
             certificate: {
               policyId: s.family.fieldPreimageCertificatePolicyId,
               mintingScript: s.family.fieldPreimageCertificateMintingScript!,

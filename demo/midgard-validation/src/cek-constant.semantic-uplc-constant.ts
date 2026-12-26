@@ -273,6 +273,7 @@ export const midgardCekConstantMemorySize = (
 const encodeCanonicalConstant = (
   typeTags: ConstType,
   value: ConstValue,
+  allowRuntimeBls = false,
 ): MidgardCekCanonicalConstant => {
   const type = parseMidgardCekConstantType(typeTags);
   return Object.freeze({
@@ -280,14 +281,17 @@ const encodeCanonicalConstant = (
     typeCbor: encodeMidgardCekPlutusData(
       new DataList(typeTags.map((tag) => new DataI(BigInt(tag)))),
     ),
-    payloadCbor: encodeMidgardCekPlutusData(semanticData(type, value)),
+    payloadCbor: encodeMidgardCekPlutusData(
+      semanticData(type, value, allowRuntimeBls),
+    ),
   });
 };
 
 export const encodeMidgardCekCanonicalConstant = (
   constant: UPLCConst,
+  allowRuntimeBls = false,
 ): MidgardCekCanonicalConstant =>
-  encodeCanonicalConstant(constant.type, constant.value);
+  encodeCanonicalConstant(constant.type, constant.value, allowRuntimeBls);
 
 /**
  * `encodeMidgardCekCanonicalConstant(UPLCConst.data(data))` without building

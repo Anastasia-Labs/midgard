@@ -21,15 +21,6 @@ export const missingSignatureMembers = defineDeploymentFamily(
       validatorTitle: "fraud_proofs/missing_signature/step_02.main.spend",
       familyPaths: [["steps", "1"]],
     },
-    fraudProofMissingSignatureStep03: {
-      purpose: "spend",
-      reference: {
-        role: "V1 fraud-proof missing-signature step-03",
-        token: "V1FpMissingSignatureS03",
-      },
-      validatorTitle: "fraud_proofs/missing_signature/step_03.main.spend",
-      familyPaths: [["steps", "2"]],
-    },
     fraudProofMissingSignatureStep04: {
       purpose: "spend",
       reference: {
@@ -37,7 +28,7 @@ export const missingSignatureMembers = defineDeploymentFamily(
         token: "V1FpMissingSignatureS04",
       },
       validatorTitle: "fraud_proofs/missing_signature/step_04.main.spend",
-      familyPaths: [["steps", "3"]],
+      familyPaths: [["steps", "2"]],
     },
     fraudProofMissingSignatureForcedStep: {
       purpose: "spend",

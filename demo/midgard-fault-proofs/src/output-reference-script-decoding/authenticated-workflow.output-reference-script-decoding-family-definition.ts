@@ -102,15 +102,20 @@ export const OUTPUT_REFERENCE_SCRIPT_DECODING_FAMILY_DEFINITION = defineFamily<
   auxiliaryReferenceScripts: SCRIPT_DECODE_REFERENCE_SCRIPTS,
   // The record is made before Init, so no thread deadline runs meanwhile;
   // past step 04 the proof no longer reads it.
-  scriptDecodeRecord: (context, { action, artifact }) =>
-    typeof action.input.stage === "string" &&
-    SCRIPT_DECODE_RECORDED_BEFORE.has(action.input.stage)
-      ? Buffer.from(
-          context.runtime.material.require(artifact).evidence
-            .referenceScriptItemHex,
-          "hex",
-        )
-      : null,
+  scriptDecodeRecord: (context, { action, artifact }) => {
+    if (
+      typeof action.input.stage !== "string" ||
+      !SCRIPT_DECODE_RECORDED_BEFORE.has(action.input.stage)
+    )
+      return null;
+    const { evidence } = context.runtime.material.require(artifact);
+    if (
+      evidence.outputDirectNoFault === true ||
+      evidence.outputNonCanonical === true
+    )
+      return null;
+    return Buffer.from(evidence.referenceScriptItemHex, "hex");
+  },
   replayer: () => OUTPUT_REFERENCE_SCRIPT_DECODING_COMPLETE_CANONICAL_REPLAY,
   adapter: {
     kind: "cursor",
@@ -210,6 +215,11 @@ export const OUTPUT_REFERENCE_SCRIPT_DECODING_FAMILY_DEFINITION = defineFamily<
         )
           return null;
         const { evidence, source } = material.require(artifact);
+        if (
+          action.input.stage === "step_04" &&
+          evidence.outputNonCanonical === true
+        )
+          return null;
         const certificate = binding.fieldPreimageCertificate;
         if (certificate === null)
           throw new Error(`${category} omitted field certificate authority`);

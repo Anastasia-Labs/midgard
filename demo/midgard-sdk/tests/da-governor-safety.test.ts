@@ -1,5 +1,3 @@
-import { readFileSync } from "node:fs";
-
 import { describe, expect, it } from "vitest";
 
 import {
@@ -9,33 +7,11 @@ import {
   MIN_DA_OWNER_COUNT,
 } from "../src/index.js";
 
-const repositoryRoot = new URL("../../../", import.meta.url);
-
-const readRepositoryFile = (relativePath: string): string =>
-  readFileSync(new URL(relativePath, repositoryRoot), "utf8");
-
 /**
- * `max_indexed_signer_count` is read out of the Aiken constant rather than
- * restated here, so this suite's range endpoint cannot silently drift from the
- * on-chain one. The value is additionally pinned to 256 in the provenance test
- * below, so changing it stays a deliberate, visible edit on both sides.
+ * Witness signer indices in `DaVerifier.hs` are encoded as one byte (`0..255`),
+ * bounding the attested-signer committee index space to 256 members.
  */
-const aikenMaxIndexedSignerCount = (): number => {
-  const source = readRepositoryFile(
-    "onchain/aiken/lib/midgard/da-attestation-types.ak",
-  );
-  const match = /^pub const max_indexed_signer_count: Int = (\d+)$/mu.exec(
-    source,
-  );
-  if (match?.[1] === undefined) {
-    throw new Error(
-      "max_indexed_signer_count is no longer declared in onchain/aiken/lib/midgard/da-attestation-types.ak",
-    );
-  }
-  return Number(match[1]);
-};
-
-const MAX_INDEXED_SIGNER_COUNT = aikenMaxIndexedSignerCount();
+const MAX_INDEXED_SIGNER_COUNT = 256;
 
 // Every number here is the governed floor from
 // `docs/midgard/decisions/0002-canonical-v1-goal-economics-and-margins.md` §4:
@@ -43,12 +19,11 @@ const MAX_INDEXED_SIGNER_COUNT = aikenMaxIndexedSignerCount();
 //   da_threshold     >= ceil(2*committee_len/3)   (committee_len >= 1)
 //   update_threshold >= ceil(2*owner_len/3)       (owner_len >= 1)
 //
-// The vectors are byte-for-byte the same absolute pins asserted by
-// `da_params_governor_invariant_da_threshold_majority_floor` in
-// `onchain/aiken/validators/da-params-governor.ak`, so a drift between the
-// off-chain guard and the on-chain governor fails here rather than at a script
-// evaluation. The `[1, 1]` row pins a floor a one-member committee can
-// satisfy.
+// The vectors are byte-for-byte the same absolute pins enforced by
+// `pfloorOf` in `onchain/plutarch/src/Midgard/Validators/DaParamsGovernor.hs`,
+// so a drift between the off-chain guard and the on-chain governor fails here
+// rather than at a script evaluation. The `[1, 1]` row pins a floor a
+// one-member committee can satisfy.
 const SHARED_FLOOR_VECTORS: ReadonlyArray<readonly [number, number]> = [
   [1, 1],
   [2, 2],
@@ -381,8 +356,8 @@ describe("single-owner governance consequence", () => {
 // transcription error in the implementation breaks this leg.
 describe("floor arithmetic provenance", () => {
   it("provenance — the SDK floor reproduces the F04 arithmetic over every representable set size", () => {
-    // The Aiken constant and the size the attested-signer bitmap can index
-    // are the same number.
+    // The on-chain one-byte signer index width and the size the attested-signer
+    // bitmap can index are the same number.
     expect(MAX_INDEXED_SIGNER_COUNT).toBe(256);
 
     for (

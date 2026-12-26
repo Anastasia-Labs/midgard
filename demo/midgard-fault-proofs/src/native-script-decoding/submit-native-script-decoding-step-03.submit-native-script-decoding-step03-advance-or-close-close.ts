@@ -3,8 +3,9 @@ import {
   MIDGARD_LEDGER_OUTPUT_FIELD_INDEX,
 } from "@al-ft/midgard-core";
 import type { BoundedItemChunkProof } from "@al-ft/midgard-sdk/core";
-import type { NativeScriptDecodingScanThreadState } from "@al-ft/midgard-sdk/fraud-proof";
+import type { NativeScriptDecodingAnyScanThreadState } from "@al-ft/midgard-sdk/fraud-proof";
 import {
+  NATIVE_SCRIPT_DECODING_CLASS_PENDING,
   NATIVE_SCRIPT_DECODING_DIRECTION_WRONGFUL_ACCEPTANCE,
   NATIVE_SCRIPT_DECODING_DIRECTION_WRONGFUL_REJECTION,
   NATIVE_SCRIPT_DECODING_REFUSAL_CLASS_MALFORMED,
@@ -92,8 +93,9 @@ export const buildNativeScriptDecodingStep03AdvanceOrCloseSegment = async ({
 
   const closesTerminal =
     state.direction === NATIVE_SCRIPT_DECODING_DIRECTION_WRONGFUL_REJECTION &&
+    state.scan_reason_class !== NATIVE_SCRIPT_DECODING_CLASS_PENDING &&
     isExactMidgardNativeScriptStructureTerminal(segment.controlAfter.control);
-  const nextState: NativeScriptDecodingScanThreadState = closesTerminal
+  const nextState: NativeScriptDecodingAnyScanThreadState = closesTerminal
     ? {
         ...state,
         refusal_class: NATIVE_SCRIPT_DECODING_REFUSAL_CLASS_MALFORMED,
@@ -191,28 +193,21 @@ export const buildNativeScriptDecodingStep03AdvanceOrCloseClose = async ({
   let stepBudget: bigint;
   let chunkProof: BoundedItemChunkProof | null = null;
   let nextChunkProof: BoundedItemChunkProof | null = null;
-  if (state.direction === NATIVE_SCRIPT_DECODING_DIRECTION_WRONGFUL_REJECTION) {
-    if (
-      verdict.window !== null ||
-      !isExactMidgardNativeScriptStructureTerminal(verdict.control.control)
-    ) {
-      throw nativeScriptDecodingSubmitError(
-        "direction B closes only an exact, windowless terminal.",
-      );
-    }
-    refusalClass = NATIVE_SCRIPT_DECODING_REFUSAL_CLASS_MALFORMED;
-    stepBudget = 0n;
-  } else {
-    if (
-      state.direction !==
+  const isExactDirB =
+    state.direction === NATIVE_SCRIPT_DECODING_DIRECTION_WRONGFUL_REJECTION &&
+    state.scan_reason_class !== NATIVE_SCRIPT_DECODING_CLASS_PENDING;
+  if (verdict.refusalClass !== null) {
+    const candidateRefusal = BigInt(verdict.refusalClass);
+    const refusalAllowed =
+      state.direction ===
         NATIVE_SCRIPT_DECODING_DIRECTION_WRONGFUL_ACCEPTANCE ||
-      verdict.refusalClass === null
-    ) {
+      candidateRefusal !== state.scan_reason_class;
+    if (!refusalAllowed) {
       throw nativeScriptDecodingSubmitError(
-        "direction A closes only with the planner's refusing primitive step.",
+        `refusal class ${candidateRefusal.toString()} agrees with the accused direction-B class ${state.scan_reason_class.toString()}.`,
       );
     }
-    refusalClass = BigInt(verdict.refusalClass);
+    refusalClass = candidateRefusal;
     stepBudget = 1n;
     if (verdict.window !== null) {
       if (referenceScriptItemBytes === undefined) {
@@ -235,9 +230,23 @@ export const buildNativeScriptDecodingStep03AdvanceOrCloseClose = async ({
       chunkProof = proofs.chunk_proof;
       nextChunkProof = proofs.next_chunk_proof;
     }
+  } else {
+    if (
+      !isExactDirB ||
+      verdict.window !== null ||
+      !isExactMidgardNativeScriptStructureTerminal(verdict.control.control)
+    ) {
+      throw nativeScriptDecodingSubmitError(
+        state.direction === NATIVE_SCRIPT_DECODING_DIRECTION_WRONGFUL_REJECTION
+          ? "direct direction B closes an exact, windowless terminal only."
+          : "direction A closes only with the planner's refusing primitive step.",
+      );
+    }
+    refusalClass = NATIVE_SCRIPT_DECODING_REFUSAL_CLASS_MALFORMED;
+    stepBudget = 0n;
   }
 
-  const nextState: NativeScriptDecodingScanThreadState = {
+  const nextState: NativeScriptDecodingAnyScanThreadState = {
     ...state,
     refusal_class: refusalClass,
   };

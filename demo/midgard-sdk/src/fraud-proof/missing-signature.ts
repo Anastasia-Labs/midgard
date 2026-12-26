@@ -12,29 +12,30 @@
  * RequiredSignerUnsigned and proves that exact required signer genuinely
  * signed, or that the reason coordinate names no required signer.
  *
- * The accepted-invalid proof is a four-step computation thread:
+ * The accepted-invalid proof is a three-step computation thread (`step_01`,
+ * `step_02`, `step_04`):
  *
  * 1. bind the bad transaction to the block's counted `transactions_root` and
  *    forward the §2.5 anchor — the transaction id plus the `witness_set_hash`
  *    read off the block-committed compact structure (§3's id preimage is the
  *    body alone, so the id says nothing about the witness set);
- * 2. open body field 4 (`required_signers`) through the §8.8 door and select
- *    the accused signer hash by its fixed-28-byte-stride ordinal;
- * 3. lift the accused hash to its verification-key preimage
- *    (`blake2b_224(vkey) == hash`); and
- * 4. open witness field 7 (`address_witnesses`) through the door against the
- *    thread-anchored `witness_set_hash`, then walk the authenticated preimage
- *    in bounded batches, requiring the vkey to appear in no witness. Each
- *    non-terminal batch commits a canonical checkpoint into the thread datum;
- *    the terminal batch burns the thread and mints the permanent proof.
+ * 2. open body field 4 (`required_signers`) through the §8.8 door, select
+ *    the accused 28-byte signer hash by its fixed-28-byte-stride ordinal, and
+ *    hand it directly to `step_04` with an empty walk checkpoint; and
+ * 3. (`step_04`) open witness field 7 (`address_witnesses`) through the door
+ *    against the thread-anchored `witness_set_hash`, then walk the
+ *    authenticated preimage in bounded batches, proving no witness carries a
+ *    valid Ed25519 signature for the accused signer hash. Each non-terminal
+ *    batch commits a canonical checkpoint into the thread datum; the terminal
+ *    batch burns the thread and mints the permanent proof.
  *
  * Production catalogue category: `missingSignature` (`0000000e`). The
  * asset-name helper accepts the deployed category id so callers remain bound
  * to the manifest they are submitting against.
  *
  * This module is the strict TypeScript twin of
- * `onchain/aiken/lib/midgard/fraud-proofs/missing-signature/step-0{1..4}.ak`.
- * Field order in every `Data.Object` mirrors the aiken record declarations
+ * `onchain/plutarch/src/Midgard/FaultProof/MissingSignature.hs`.
+ * Field order in every `Data.Object` mirrors the on-chain record declarations
  * 1:1 — the PlutusData encoding is positional, so re-ordering here would
  * silently produce redeemers the validators reject.
  */
@@ -44,6 +45,10 @@ export {
   missingSignatureRequiredSignerIsPresent,
   MissingSignatureStep01Args,
   MissingSignatureStep01ArgsSchema,
+  MissingSignatureStep01CarriedSpendRedeemer,
+  MissingSignatureStep01CarriedSpendRedeemerSchema,
+  MissingSignatureStep01ForcedAcceptedContinue,
+  MissingSignatureStep01ForcedAcceptedContinueSchema,
   MissingSignatureStep01SpendRedeemer,
   MissingSignatureStep01SpendRedeemerSchema,
   MissingSignatureStep02Args,
@@ -54,14 +59,6 @@ export {
   MissingSignatureStep02SpendRedeemerSchema,
   MissingSignatureStep02State,
   MissingSignatureStep02StateSchema,
-  MissingSignatureStep03Args,
-  MissingSignatureStep03ArgsSchema,
-  MissingSignatureStep03Datum,
-  MissingSignatureStep03DatumSchema,
-  MissingSignatureStep03SpendRedeemer,
-  MissingSignatureStep03SpendRedeemerSchema,
-  MissingSignatureStep03State,
-  MissingSignatureStep03StateSchema,
   MissingSignatureStep04Datum,
   MissingSignatureStep04DatumSchema,
   MissingSignatureStep04State,
@@ -93,10 +90,25 @@ export {
   resolveMissingSignatureFieldWalkCheckpoint,
 } from "./missing-signature.missing-signature-field-walk-checkpoint.js";
 export {
+  decodeMissingSignatureStep02Datum,
+  decodeMissingSignatureStep04Datum,
+  encodeMissingSignatureStep02Datum,
+  encodeMissingSignatureStep04Datum,
   MissingSignatureForcedSignerDatum,
   MissingSignatureForcedSignerSpendRedeemer,
   MissingSignatureForcedWitnessDatum,
   MissingSignatureForcedWitnessDatumSchema,
   MissingSignatureForcedWitnessSpendRedeemer,
   MissingSignatureForcedWitnessSpendRedeemerSchema,
+  type MissingSignatureSourceKind,
+  MissingSignatureStep02ForcedAcceptedDatum,
+  MissingSignatureStep02ForcedAcceptedDatumSchema,
+  MissingSignatureStep02ForcedAcceptedState,
+  MissingSignatureStep02ForcedAcceptedStateSchema,
+  type MissingSignatureStep02ResolvedState,
+  MissingSignatureStep04ForcedAcceptedDatum,
+  MissingSignatureStep04ForcedAcceptedDatumSchema,
+  MissingSignatureStep04ForcedAcceptedState,
+  MissingSignatureStep04ForcedAcceptedStateSchema,
+  type MissingSignatureStep04ResolvedState,
 } from "./missing-signature.missing-signature-forced-signer-datum.js";

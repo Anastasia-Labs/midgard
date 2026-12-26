@@ -23,6 +23,7 @@ import { admitSnapshot } from "./double-spend-adapter.create-double-spend-raw-l1
 import {
   createDoubleSpendFieldOpeningPlan,
   createDoubleSpendOwnMaterials,
+  witnessSetCompactCborOfDoubleSpendTx,
 } from "./double-spend-adapter.field-opening-plan.js";
 import {
   action,
@@ -138,12 +139,16 @@ export const createDoubleSpendConstrainedWorkflowAdapter = (
         readonly kind: "completed";
         readonly terminal: FraudProofWorkflowTerminal;
       }
+    | { readonly kind: "pending"; readonly reason: string }
     | { readonly kind: "conflict"; readonly reason: string }
     | { readonly kind: "action"; readonly action: FraudProofWorkflowAction }
   > => {
     const stage = await snapshot(artifact.headerHash);
     if (stage.kind === "removed") {
       return { kind: "completed", terminal: stage.terminal };
+    }
+    if (stage.kind === "pending") {
+      return { kind: "pending", reason: stage.reason };
     }
     if (stage.kind === "not_started") {
       return {
@@ -397,8 +402,7 @@ export const createDoubleSpendConstrainedWorkflowAdapter = (
         materials,
       });
       if (publications === undefined) {
-        // Observation scheduled this action only once every chunk was on L1,
-        // so a chunk gone now (a rollback or a spend) changes the next action.
+        // Every chunk was on L1 at observation; a missing chunk changes the next action.
         throw new WorkflowActionChangedError(
           "tier-3 field publications are no longer observable on L1",
         );
@@ -418,19 +422,19 @@ export const createDoubleSpendConstrainedWorkflowAdapter = (
           "field certification action does not match the observed chunk UTxOs",
         );
       }
+      const cert = config.fieldPreimageCertificate;
       return (
         await certifyFaultProofFieldCarriage({
           lucid: config.lucid,
           network: config.network,
           signer: config.signer,
           planned: plan,
-          certificatePolicyId: config.fieldPreimageCertificate.policyId,
-          certificateMintingScript:
-            config.fieldPreimageCertificate.mintingScript,
-          certificateReferenceScriptUtxo:
-            config.fieldPreimageCertificate.referenceScriptUtxo,
+          certificatePolicyId: cert.policyId,
+          certificateMintingScript: cert.mintingScript,
+          certificateReferenceScriptUtxo: cert.referenceScriptUtxo,
           chunkUtxos: publications,
           compactCbor: tx.nativeTxCompactCbor,
+          witnessSetCompactCbor: witnessSetCompactCborOfDoubleSpendTx(tx),
         })
       ).transaction;
     }
@@ -676,9 +680,11 @@ export const createDoubleSpendConstrainedWorkflowAdapter = (
       });
       return next.kind === "completed"
         ? { kind: "completed", terminal: next.terminal }
-        : next.kind === "conflict"
-          ? { kind: "conflict", reason: next.reason }
-          : { kind: "action_required", action: next.action };
+        : next.kind === "pending"
+          ? { kind: "pending", reason: next.reason }
+          : next.kind === "conflict"
+            ? { kind: "conflict", reason: next.reason }
+            : { kind: "action_required", action: next.action };
     },
     preflight: async ({
       action: requested,

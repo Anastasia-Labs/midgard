@@ -67,7 +67,7 @@ export const stepRoster = (
 
 /**
  * The resolved step references of a hand-written record, as the tuple its
- * family's config declares (a two- or four-step chain).
+ * family's config declares (a two-, three- or four-step chain).
  */
 export function resolvedSteps(
   references: FamilyResolvedReferenceScripts,
@@ -76,12 +76,17 @@ export function resolvedSteps(
 
 export function resolvedSteps(
   references: FamilyResolvedReferenceScripts,
+  count: 3,
+): readonly [UTxO, UTxO, UTxO];
+
+export function resolvedSteps(
+  references: FamilyResolvedReferenceScripts,
   count: 4,
 ): readonly [UTxO, UTxO, UTxO, UTxO];
 
 export function resolvedSteps(
   references: FamilyResolvedReferenceScripts,
-  count: 2 | 4,
+  count: 2 | 3 | 4,
 ): readonly UTxO[] {
   return Object.freeze(
     Array.from({ length: count }, (_, index) =>

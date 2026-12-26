@@ -6,7 +6,6 @@ import {
   type MidgardAddressWitness,
   type NativeTxWitnessSetCompact,
 } from "@al-ft/midgard-sdk/core";
-import { missingSignatureVkeyHash } from "@al-ft/midgard-sdk/fraud-proof";
 
 import { type SubmitStep01TxInclusion } from "../step-support.js";
 import { type WorkflowJsonObject } from "./identity.js";
@@ -33,7 +32,6 @@ export type MissingSignatureArtifact = WorkflowJsonObject & {
   readonly selectedTransactionIndex: number;
   readonly accusedRequiredSignerIndex: number;
   readonly accusedRequiredSignerHash: string;
-  readonly resolvedVkey: string;
   readonly transactions: readonly MissingSignatureArtifactTransaction[];
 };
 
@@ -45,7 +43,6 @@ export type AdmittedMissingSignatureArtifact = Readonly<{
   addrTxWits: readonly MidgardAddressWitness[];
   witnessSetCompact: NativeTxWitnessSetCompact;
   accusedRequiredSignerIndex: bigint;
-  resolvedVkey: string;
 }>;
 
 export const record = (
@@ -96,7 +93,6 @@ export const parseArtifact = (value: unknown): MissingSignatureArtifact => {
       "selectedTransactionIndex",
       "accusedRequiredSignerIndex",
       "accusedRequiredSignerHash",
-      "resolvedVkey",
       "transactions",
     ],
     "missing-signature artifact",
@@ -165,11 +161,6 @@ export const parseArtifact = (value: unknown): MissingSignatureArtifact => {
       HEX_28,
       "missing-signature accused signer hash",
     ),
-    resolvedVkey: canonicalHex(
-      artifact.resolvedVkey,
-      HEX_32,
-      "missing-signature resolved verification key",
-    ),
     transactions,
   });
 };
@@ -198,22 +189,4 @@ export const witnessSetCompact = (
     script_tx_wits_hash: compact.scriptTxWitsHash.toString("hex"),
     redeemer_tx_wits_hash: compact.redeemerTxWitsHash.toString("hex"),
   };
-};
-
-export const publicCommittedVkeyFor = ({
-  hash,
-  witnesses,
-}: {
-  readonly hash: string;
-  readonly witnesses: readonly (readonly MidgardAddressWitness[])[];
-}): string | undefined => {
-  for (const list of witnesses) {
-    for (const witness of list) {
-      const verificationKey = witness.verification_key.toLowerCase();
-      if (missingSignatureVkeyHash(verificationKey) === hash) {
-        return verificationKey;
-      }
-    }
-  }
-  return undefined;
 };

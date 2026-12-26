@@ -1,7 +1,10 @@
 import type { LucidEvolution } from "@lucid-evolution/lucid";
 
 import type { FaultProofFieldGrammarDeployment } from "../field-grammar-certificate.js";
-import { resolveFaultProofFieldPreimageCertificate } from "../field-opening.certify-fault-proof-field-carriage.js";
+import {
+  resolveFaultProofFieldPreimageCertificate,
+  witnessSetCompactCborOfL2Source,
+} from "../field-opening.certify-fault-proof-field-carriage.js";
 import type { FaultProofFieldOpeningPlan } from "../field-opening.plan-fault-proof-field-opening.js";
 import { resolveFaultProofFieldCarriagePublications } from "../field-opening.publish-fault-proof-field-carriage.js";
 import { REFERENCE_INPUT_NO_IDX_SUBJECT } from "../input-no-idx-subject.js";
@@ -283,6 +286,9 @@ export const createTransactionPort = (
                   outputsPreimage: admitted.outputs,
                   nativeTxCompactCbor:
                     admitted.artifact.producingTx.nativeTxCompactCbor,
+                  witnessSetCompactCbor: witnessSetCompactCborOfL2Source(
+                    admitted.artifact.producingTx.l2TransactionSourceCbor,
+                  ),
                   witnessReferenceScripts: config.referenceScripts.witnesses,
                   fieldGrammar: config.fieldGrammar,
                 });

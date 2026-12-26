@@ -6,6 +6,7 @@ import {
 } from "@al-ft/midgard-sdk/fraud-proof";
 
 import { requireFaultProofFieldGrammarDeployment } from "../field-grammar-certificate.resolve-fault-proof-field-grammar-deployment.js";
+import { witnessSetCompactCborOfL2Source } from "../field-opening.certify-fault-proof-field-carriage.js";
 import { INPUT_NO_IDX_SUBJECT } from "../input-no-idx-subject.js";
 import { buildRemoveFraudulentBlock } from "../remove-fraudulent-block.build-remove-fraudulent-block.js";
 import { buildInit } from "../submit-init.submit-init.js";
@@ -209,6 +210,9 @@ const createTransactionPort = (
                   outputsPreimage: admitted.outputs,
                   nativeTxCompactCbor:
                     admitted.artifact.producingTx.nativeTxCompactCbor,
+                  witnessSetCompactCbor: witnessSetCompactCborOfL2Source(
+                    admitted.artifact.producingTx.l2TransactionSourceCbor,
+                  ),
                   witnessReferenceScripts: config.referenceScripts.witnesses,
                   fieldGrammar: config.fieldGrammar,
                 });
@@ -292,6 +296,11 @@ export const INPUT_NO_IDX_FAMILY_DEFINITION = defineLinearFamily({
             input.stage === "step_02"
               ? admitted.artifact.badTx.nativeTxCompactCbor
               : admitted.artifact.producingTx.nativeTxCompactCbor,
+          witnessSetCompactCbor: witnessSetCompactCborOfL2Source(
+            input.stage === "step_02"
+              ? admitted.artifact.badTx.l2TransactionSourceCbor
+              : admitted.artifact.producingTx.l2TransactionSourceCbor,
+          ),
           certificate: fieldPreimageCertificate(context),
         } satisfies FieldCarriageRequirement;
       },

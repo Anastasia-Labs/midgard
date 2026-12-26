@@ -16,7 +16,7 @@ const encode = (data: Data) =>
 /** Publish already decoded Data, so consumers never reparse large asset maps. */
 export const structuredDataPublicationPlan = (preimageHex: string) => {
   const root = Data.from(preimageHex);
-  if (encode(root) !== preimageHex || preimageHex.length > 65536 * 2)
+  if (encode(root) !== preimageHex || preimageHex.length > 262144 * 2)
     throw new Error("structured evidence is not bounded typed Data");
   const publicationDatums: string[] = [];
   const visit = (value: Data): StructuredDataTree => {

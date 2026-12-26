@@ -39,6 +39,7 @@ the vectors and proof-fit evidence. This unblocks a single bounded Q27
 assignment once C42/C49 are ready; it does **not** authorize a fallback that
 shrinks supported Cardano output capability.
 
+<!-- doc-links:historical -->
 **Implementation update (2026-09-07):** the gap described above has been
 implemented. `demo/midgard-validation/src/phase-b.ts` rejects underfunded
 outputs with `E_MIN_ADA`; `value-accounting.ts` provides the exact output-cost
@@ -60,6 +61,7 @@ remains separately covered by ResolveInputs/Signatures.
 
 **Executable evidence:**
 
+<!-- doc-links:historical -->
 - Aiken `signatures_proves_a_missing_required_signer_is_an_exact_no_op` builds
   a 28-byte required signer, an empty authenticated signer frontier, and
   accepts only the exact `E_MISSING_REQUIRED_WITNESS` successor:
@@ -91,6 +93,7 @@ post-root, so it catches the harder equal-root case: `claimed post = pre`.
 
 **Executable totality evidence:**
 
+<!-- doc-links:historical -->
 - Aiken
   `accepts_valid_l2_transaction_no_op_transition_fault` constructs one valid
   authenticated L2 spend-and-produce transaction, sets its claimed post-root
@@ -100,6 +103,7 @@ post-root, so it catches the harder equal-root case: `claimed post = pre`.
 - Its adjacent control
   `rejects_l2_transaction_when_trace_matches_expected_post_root` uses the
   recomputed root and rejects the same proof.
+<!-- doc-links:historical -->
 - `onchain/aiken/validators/fraud-proofs/transition-trace/route-v1.ak` maps
   `L2TransactionTransition` and `AcceptedTransactionTransitionMismatch` to
   final route 4; `accepted-transaction-v1.ak` invokes

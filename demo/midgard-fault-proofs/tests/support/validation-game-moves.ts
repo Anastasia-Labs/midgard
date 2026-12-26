@@ -190,6 +190,11 @@ export const prepareResolutionMove = (
           challenger_successor_hash:
             thread.dispute.challengerHighHash.toString("hex"),
         },
+        expiry_header: {
+          started_at: BigInt(thread.identity.startedAt),
+          defender_vkh: thread.identity.defenderVkh,
+          thread_expiry_v1: scene.threadExpiryHash,
+        },
       },
       ValidationResolutionDatum,
     ),
