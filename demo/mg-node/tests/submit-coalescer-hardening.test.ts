@@ -264,24 +264,43 @@ describe("mg-node submit coalescer & unbatched router hardening", () => {
     },
   );
 
-  it("refuses an ordered batch over the byte limit before forwarding any item", async () => {
-    const coalescer = createSubmitBatchCoalescer({
-      forwardClientIp: false,
-      batching: { maxBatchBytes: 1024, compressZstd: false },
-      retryAfterSeconds: 5,
-      sendUpstreamBatch: async () => {
-        throw new Error("unexpected upstream call");
-      },
-    });
-    cleanups.push(() => coalescer.close());
-    const group = await coalescer.enqueueMany(
-      [Buffer.alloc(600), Buffer.alloc(600)],
-      undefined,
-      true,
-    );
-    expect(group.map(({ status }) => status)).toEqual([413, 413]);
-    expect(coalescer.stats().batchesDispatched).toBe(0);
-  });
+  it.each([
+    [undefined, 507],
+    ["203.0.113.2", 501],
+    ["2001:db8::1", 489],
+  ] as const)(
+    "uses the encoded size at the ordered byte limit with client IP %s",
+    async (clientIp, size) => {
+      const frames: number[] = [];
+      const coalescer = createSubmitBatchCoalescer({
+        forwardClientIp: clientIp !== undefined,
+        batching: { maxBatchBytes: 1024, compressZstd: false },
+        retryAfterSeconds: 5,
+        sendUpstreamBatch: async (_, body) => {
+          frames.push(body.length);
+          return {
+            status: 207,
+            bodyText: JSON.stringify(mixed),
+            contentType: "application/json",
+          };
+        },
+      });
+      cleanups.push(() => coalescer.close());
+      const send = async (extra: number) => {
+        const group = coalescer.enqueueMany(
+          [Buffer.alloc(size), Buffer.alloc(size + extra)],
+          clientIp,
+          true,
+        );
+        coalescer.flush();
+        return (await group).map(({ status }) => status);
+      };
+      expect(await send(1)).toEqual([202, 429]);
+      expect(await send(2)).toEqual([413, 413]);
+      expect(frames).toEqual([1024]);
+      expect(coalescer.stats().batchesDispatched).toBe(1);
+    },
+  );
 
   it("returns oversized requests in client order when the last chunk finishes first", async () => {
     let calls = 0;

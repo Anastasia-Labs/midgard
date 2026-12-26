@@ -7,6 +7,7 @@ import {
   SUBMIT_BATCH_MAX_TXS,
   SUBMIT_BATCH_MAX_UNCOMPRESSED_BYTES,
   SUBMIT_PROXY_BATCH_MAX_UNCOMPRESSED_BYTES,
+  SubmitBatchCodecError,
   type SubmitBatchResponse,
   V1_PROXY_SUBMISSION_BATCH_MEDIA_TYPE,
   V1_SUBMISSION_BATCH_MEDIA_TYPE,
@@ -217,8 +218,6 @@ export const createSubmitBatchCoalescer = (
 
   const dispatchChunk = (chunk: readonly QueuedTx[]): void => {
     if (chunk.length === 0) return;
-    batchesDispatched += 1;
-    txsCoalesced += chunk.length;
 
     const task = (async () => {
       let encoded: Buffer;
@@ -248,7 +247,11 @@ export const createSubmitBatchCoalescer = (
               : "Failed to encode submit batch",
         };
         const failure: CoalescedForwardResult = {
-          status: 400,
+          status:
+            error instanceof SubmitBatchCodecError &&
+            (error.code === "batch_too_large" || error.code === "too_many_txs")
+              ? 413
+              : 400,
           bodyObject,
           bodyText: JSON.stringify(bodyObject),
           contentType: "application/json",
@@ -257,6 +260,8 @@ export const createSubmitBatchCoalescer = (
         return;
       }
 
+      batchesDispatched += 1;
+      txsCoalesced += chunk.length;
       uncompressedBytes += encoded.byteLength;
       const headers: Record<string, string> = { "content-type": contentType };
       let wireBody = encoded;
@@ -363,16 +368,12 @@ export const createSubmitBatchCoalescer = (
       : undefined;
   };
 
-  const queueTx = (
-    txCbor: Buffer,
-    clientIp: string | undefined,
-    resolve: QueuedTx["resolve"],
-  ): void => {
-    const itemWeight = estimatedItemBytes(txCbor);
+  const queueTx = (item: QueuedTx): void => {
+    const itemWeight = estimatedItemBytes(item.txCbor);
     if (pending.length > 0 && pendingBytes + itemWeight > maxBatchBytes) {
       flushNow();
     }
-    pending.push({ txCbor, clientIp, resolve });
+    pending.push(item);
     pendingBytes += itemWeight;
     if (pending.length >= maxBatchTxs || pendingBytes >= maxBatchBytes) {
       flushNow();
@@ -386,7 +387,7 @@ export const createSubmitBatchCoalescer = (
       const error = refusal(clientIp);
       if (error) return Promise.resolve(error);
       return new Promise<CoalescedForwardResult>((resolve) =>
-        queueTx(txCbor, clientIp, resolve),
+        queueTx({ txCbor, clientIp, resolve }),
       );
     },
     enqueueMany(
@@ -400,20 +401,14 @@ export const createSubmitBatchCoalescer = (
 
       // Chunks run concurrently. Reserve the whole chain before enqueuing its
       // first transaction so a child cannot reach admission before its parent.
+      let standalone: QueuedTx[] | undefined;
       if (ordered) {
         const bytes = txs.reduce((sum, tx) => sum + estimatedItemBytes(tx), 0);
         if (txs.length > maxBatchTxs || envelopeBytes + bytes > maxBatchBytes) {
-          const tooLarge: CoalescedForwardResult = {
-            status: 413,
-            bodyObject: {
-              error:
-                "Ordered batch exceeds router limits. Send a smaller group.",
-            },
-            contentType: "application/json",
-          };
-          return Promise.resolve(txs.map(() => tooLarge));
-        }
-        if (
+          // Estimates include padding. Let the encoder enforce the actual limits
+          // on this group without flushing or rejecting unrelated pending items.
+          standalone = [];
+        } else if (
           pending.length + txs.length > maxBatchTxs ||
           pendingBytes + bytes > maxBatchBytes
         ) {
@@ -424,12 +419,19 @@ export const createSubmitBatchCoalescer = (
         const results = new Array<CoalescedForwardResult>(txs.length);
         let remaining = txs.length;
         for (let index = 0; index < txs.length; index += 1) {
-          queueTx(txs[index]!, clientIp, (result) => {
-            results[index] = result;
-            remaining -= 1;
-            if (remaining === 0) resolve(results);
-          });
+          const item: QueuedTx = {
+            txCbor: txs[index]!,
+            clientIp,
+            resolve: (result) => {
+              results[index] = result;
+              remaining -= 1;
+              if (remaining === 0) resolve(results);
+            },
+          };
+          if (standalone) standalone.push(item);
+          else queueTx(item);
         }
+        if (standalone) dispatchChunk(standalone);
       });
     },
     flush: flushNow,
