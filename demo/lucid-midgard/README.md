@@ -144,7 +144,11 @@ local outputs it spends or reads in automatic budget evaluation. Outputs from
 `CompleteTx.producedOutputs()` work the same way.
 
 Sign both transactions. Await the parent's `submit()` response before submitting
-the child and stop on rejection. Admission is provisional. Check both statuses.
+the child and stop on rejection. Check both statuses. A `202` means queued.
+
+If a transaction reads a wallet input with `readFrom`, the wallet can still
+spend it later. To order that spend after the reader, spend or reference an
+output of the reader, or wait for the reader's acceptance first.
 
 ## Safe And Effect APIs
 

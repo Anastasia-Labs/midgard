@@ -141,10 +141,6 @@ export const validatedNativeInputs = (
   return { spendInputRefs, referenceInputRefs };
 };
 
-export const nativeInputOutRefs = (
-  tx: MidgardNativeTxFull,
-): readonly OutRef[] => validatedNativeInputs(tx).spendInputRefs;
-
 const nativeOutputBytes = (tx: MidgardNativeTxFull): readonly Buffer[] =>
   decodeMidgardNativeByteListPreimage(
     tx.body.outputsPreimageCbor,

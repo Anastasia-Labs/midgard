@@ -303,6 +303,35 @@ describe("TxBuilder balancing and fees", () => {
     expect(completed.metadata.changeAssets).toEqual({ lovelace: 800_000n });
   });
 
+  it.each(["provider", "preset", "override"])(
+    "keeps a foreign reference from the %s out of the next wallet",
+    async (source) => {
+      const { address: changeAddress } = walletFixture();
+      const funding = makeUtxo(makeOutRef(0x11), { lovelace: 3_000_000n });
+      const reference = makeUtxo(
+        makeOutRef(0x22),
+        { lovelace: 5_000_000n },
+        changeAddress,
+      );
+      const midgard = await LucidMidgard.new(makeProvider([reference]), {
+        networkId: 0,
+      });
+      midgard.selectWallet.fromAddress(address);
+      if (source === "override") midgard.overrideUTxOs([reference]);
+
+      const [wallet, outputs] = await midgard
+        .newTx()
+        .collectFrom([funding])
+        .readFrom([reference])
+        .pay.ToAddress(address, { lovelace: 2_000_000n })
+        .chain({
+          changeAddress,
+          presetWalletInputs: source === "preset" ? [reference] : undefined,
+        });
+      expect(wallet).toEqual([outputs[0]]);
+    },
+  );
+
   it("prefers token-covering UTxOs before unrelated lovelace inputs", async () => {
     const unit = `${"ab".repeat(28)}${"cd".repeat(2)}`;
     const midgard = await LucidMidgard.new(

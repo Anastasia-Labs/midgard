@@ -5,7 +5,7 @@ import {
   BuilderInvariantError,
   ProviderCapabilityError,
 } from "../core/errors.js";
-import { outRefLabel } from "../core/out-ref.js";
+import { compareOutRefs, outRefLabel } from "../core/out-ref.js";
 import {
   outputAddressPaymentScriptHash,
   outputAddressProtected,
@@ -17,7 +17,6 @@ import type {
   MidgardRedeemerBudget,
 } from "../provider/types.js";
 import type { BuilderState } from "./context.js";
-import { nativeInputOutRefs } from "./imported-tx.normalize-resolved-spend-inputs.js";
 import {
   effectiveMints,
   redeemerIntentKey,
@@ -118,12 +117,12 @@ const withRedeemerExUnits = (
  */
 const exUnitsByIntent = (
   state: BuilderState,
-  draft: MidgardNativeTxFull,
+  spendInputs: readonly MidgardUtxo[],
   budgets: readonly MidgardRedeemerBudget[],
 ): ExUnitsByIntent => {
-  const spends = nativeInputOutRefs(draft).map((outRef) =>
-    redeemerIntentKey("spend", outRefLabel(outRef)),
-  );
+  const spends = [...spendInputs]
+    .sort(compareOutRefs)
+    .map((outRef) => redeemerIntentKey("spend", outRefLabel(outRef)));
   const mints = effectiveMints(state.scripts.mints).map(({ policyId }) =>
     redeemerIntentKey("mint", policyId),
   );
@@ -217,9 +216,16 @@ const txBodyUnchanged = (
   ) &&
   left.body.outputsPreimageCbor.equals(right.body.outputsPreimageCbor);
 
+type EvaluationDraft = {
+  readonly state: BuilderState;
+  readonly tx: MidgardNativeTxFull;
+  readonly completed: CompleteTx;
+  readonly spendInputs: readonly MidgardUtxo[];
+};
+
 /**
- * `state` with every redeemer that has no exUnits given the budget the
- * provider evaluates for it. Round 0 seeds uint32 placeholders so that when
+ * Return the settled draft so completion and chaining can reuse the transaction
+ * and its selected inputs. Round 0 seeds uint32 placeholders so that when
  * fee, inputs, and outputs do not move after substituting evaluated budgets,
  * evaluation settles in a single `/tx/evaluate` roundtrip; otherwise it
  * re-evaluates until every script fits what its draft declares.
@@ -227,14 +233,12 @@ const txBodyUnchanged = (
 export const evaluateMissingExUnits = async (
   state: BuilderState,
   provider: MidgardProvider,
-  completeDraft: (draft: BuilderState) => Promise<{
-    readonly completed: CompleteTx;
-    readonly spendInputs: readonly MidgardUtxo[];
-  }>,
-): Promise<BuilderState> => {
+  completeDraft: (state: BuilderState) => EvaluationDraft,
+): Promise<EvaluationDraft> => {
   let declared: ExUnitsByIntent = new Map();
-  let candidate = withRedeemerExUnits(state, declared, PLACEHOLDER_EX_UNITS);
-  let draft = await completeDraft(candidate);
+  let draft = completeDraft(
+    withRedeemerExUnits(state, declared, PLACEHOLDER_EX_UNITS),
+  );
   for (let round = 0; round < MAX_REDEEMER_EVALUATION_ROUNDS; round += 1) {
     // The draft is built first so that a malformed transaction reports its
     // own error rather than the provider's.
@@ -248,28 +252,25 @@ export const evaluateMissingExUnits = async (
     const additionalUtxos = [...draft.spendInputs, ...state.referenceInputs]
       .filter((input) => input.derivedLocally === true)
       .map(cloneUtxo);
-    const tx = draft.completed.tx;
     const evaluated = exUnitsByIntent(
       state,
-      tx,
+      draft.spendInputs,
       await provider.evaluateTx(
         draft.completed.txHex,
         additionalUtxos.length === 0 ? undefined : { additionalUtxos },
       ),
     );
     if (round > 0 && budgetsFitDeclared(declared, evaluated)) {
-      return candidate;
+      return draft;
     }
     if (round + 1 === MAX_REDEEMER_EVALUATION_ROUNDS) {
       break;
     }
     declared = round === 0 ? evaluated : maxExUnits(declared, evaluated);
-    const nextCandidate = withRedeemerExUnits(state, declared);
-    const nextDraft = await completeDraft(nextCandidate);
-    if (round === 0 && txBodyUnchanged(tx, nextDraft.completed.tx)) {
-      return nextCandidate;
+    const nextDraft = completeDraft(withRedeemerExUnits(state, declared));
+    if (round === 0 && txBodyUnchanged(draft.tx, nextDraft.tx)) {
+      return nextDraft;
     }
-    candidate = nextCandidate;
     draft = nextDraft;
   }
   throw new BuilderInvariantError(

@@ -25,7 +25,6 @@ import {
   validatedNativeOutputs,
 } from "./imported-tx.normalize-resolved-spend-inputs.js";
 import { type CompleteTxMetadata } from "./metadata.js";
-import { cloneUtxo } from "./state.js";
 import {
   addrWitnessKeyHashes,
   addrWitnessMetadata,
@@ -245,7 +244,7 @@ export const localUtxoAt = (
       outputIndex.toString(),
     );
   }
-  return cloneUtxo(output);
+  return output;
 };
 
 export type ResolvedReferenceInputContext = {

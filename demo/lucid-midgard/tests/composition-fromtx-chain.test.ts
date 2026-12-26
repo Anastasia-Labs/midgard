@@ -359,24 +359,43 @@ describe("fromTx, compose, and local chaining", () => {
     ).toThrow(BuilderInvariantError);
   });
 
-  it("keeps a referenced wallet output for the next transaction", async () => {
+  it("keeps a wallet reference available to a dependent third transaction", async () => {
     const funding = makeUtxo(makeOutRef(0x66), address, {
-      lovelace: 10_000_000n,
+      lovelace: 4_000_000n,
+    });
+    const feeInput = makeUtxo(makeOutRef(0x55), address, {
+      lovelace: 1_000_000n,
+    });
+    const reference = makeUtxo(makeOutRef(0x77), address, {
+      lovelace: 6_000_000n,
     });
     const midgard = await LucidMidgard.new(makeProvider(), { networkId: 0 });
-    midgard.selectWallet.fromAddress(address, [funding]);
-    const [wallet, outputs] = await midgard
+    midgard.selectWallet.fromAddress(address);
+    const [wallet] = await midgard
       .newTx()
-      .pay.ToAddress(address, { lovelace: 6_000_000n })
-      .chain();
+      .collectFrom([funding])
+      .pay.ToAddress(address, { lovelace: 4_000_000n })
+      .chain({ presetWalletInputs: [reference, feeInput] });
 
-    // The larger output is a reference, so only the change can fund this payment.
-    const [remaining] = await midgard
+    // The payment uses the parent. The next fee iteration must add the smaller
+    // input, even though the larger reference could cover both on its own.
+    const [remaining, readerOutputs] = await midgard
       .newTx()
-      .readFrom([outputs[0]!])
+      .readFrom([reference])
       .pay.ToAddress(otherAddress, { lovelace: 4_000_000n })
-      .chain({ presetWalletInputs: wallet });
-    expect(remaining).toEqual([outputs[0]]);
+      .chain({
+        presetWalletInputs: wallet,
+        feePolicy: { minFeeA: 0n, minFeeB: 1_000_000n },
+      });
+    expect(remaining).toEqual([reference]);
+
+    // Depend on the reader so this spend cannot run ahead of it.
+    const [lastWallet] = await midgard
+      .newTx()
+      .readFrom([readerOutputs[0]!])
+      .pay.ToAddress(otherAddress, { lovelace: 6_000_000n })
+      .chain({ presetWalletInputs: remaining });
+    expect(lastWallet).toEqual([]);
   });
 
   it("exposes exact local outputs and chains them into dependent builders", async () => {
@@ -420,15 +439,18 @@ describe("fromTx, compose, and local chaining", () => {
     );
     expect(() => completed.producedOutput(99)).toThrow(BuilderInvariantError);
     expect(newWalletUtxos).toHaveLength(2);
+    const change = newWalletUtxos.find(
+      (utxo) => utxo.txHash === completed.txIdHex,
+    );
+    derivedOutputs[1]!.cbor!.output!.fill(0);
+    expect(change!.cbor!.output).toEqual(outputBytes[1]);
+    expect(completed.producedOutput(1).cbor!.output).toEqual(outputBytes[1]);
     expect(
       newWalletUtxos.reduce(
         (total, utxo) => total + (utxo.output.assets.lovelace ?? 0n),
         0n,
       ),
     ).toBe(10_000_000n);
-    expect(
-      newWalletUtxos.some((utxo) => utxo.txHash === completed.txIdHex),
-    ).toBe(true);
     expect(
       newWalletUtxos.some(
         (utxo) =>

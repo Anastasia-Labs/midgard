@@ -45,8 +45,12 @@ Evaluation uses the node's current state. For a [chained transaction](/docs/sdk/
 the builder also supplies the exact output bytes of local spends and references
 as `additionalUtxos` on each draft. This lets the node estimate script costs
 before it sees the parent. The extra inputs apply only to that evaluation.
-Complete, sign and submit the resulting transaction, then observe its status.
-Explicit local validation below is a separate check.
+Sign and submit the completed transaction and check its status separately.
+
+The node accepts up to 256 additional UTxOs and a 1 MiB JSON request body.
+If a draft would exceed either limit, refresh confirmed inputs with
+`midgard.utxosByOutRef(...)` so the node can look them up itself, or split
+the transaction. Locally derived outputs keep their hint after confirmation.
 
 ## Two ways to invoke local validation
 

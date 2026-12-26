@@ -121,21 +121,27 @@ const secondTx = await midgard
   .complete({ presetWalletInputs: [] });
 ```
 
-For automatic coin selection, use the first result of `chain()` as
-`presetWalletInputs` instead of collecting a specific output. It includes
-unspent wallet inputs and new outputs owned by the wallet. A wallet input
-used by `readFrom` stays available for the next transaction. Pass references
-owned by others only to `readFrom`. Keep passing the updated wallet inputs
-to each subsequent `chain()`.
+For automatic coin selection, pass the first result of each `chain()` as
+`presetWalletInputs` to the next builder. It includes unspent wallet inputs
+and new outputs owned by the wallet. Use `collectFrom` as shown above when
+the child must spend a particular output.
 
 For a script child, [automatic budget evaluation](/docs/sdk/lucid-midgard/validation-simulation)
 includes locally produced inputs used by the draft, including `readFrom`
 references and selected change. You can build and sign both transactions
 before submitting either one.
 
-Await the parent's `submit()` response before submitting the child. Stop if
-the parent is rejected and [check both statuses](/docs/sdk/lucid-midgard/submission-observability)
-after submission.
+Await the parent's `submit()` response before submitting the child. A `202`
+means queued. To admit a short chain in one round trip, send the signed
+bytes in an [ordered batch](/docs/operators/node/server-http-api#submitting-a-chain).
+[Check both statuses](/docs/sdk/lucid-midgard/submission-observability) and
+stop on rejection.
+
+A wallet input used by `readFrom` stays available. Spending that input alone
+doesn't tell the sequencer that the reader must run first. To enforce that
+order, spend or reference an output of the reader in the later transaction.
+Alternatively, wait for the reader's `awaitStatus()` to return `accepted` or
+`committed` before submitting the spend.
 
 <Callout type="warn" title="Chained outputs are optimistic">
   Local chained outputs are optimistic until node status reports acceptance or a

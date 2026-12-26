@@ -179,7 +179,9 @@ describe("redeemer evaluation", () => {
 
   it("sends only the selected local change on every evaluation round", async () => {
     const overlays: (readonly MidgardUtxo[] | undefined)[] = [];
-    const provider = makeProvider(async (_, options) => {
+    let lastDraft: string | undefined;
+    const provider = makeProvider(async (txHex, options) => {
+      lastDraft = txHex;
       overlays.push(options?.additionalUtxos);
       return [{ tag: 1, index: 0n, memory: 500n, steps: 64_100n }];
     }, 10n);
@@ -196,7 +198,7 @@ describe("redeemer evaluation", () => {
       .pay.ToAddress(pubkeyAddress, { lovelace: 2_000_000n })
       .chain();
 
-    await lucid
+    const [remaining, , child] = await lucid
       .newTx()
       .readFrom([scriptUtxo(0x33, 1_000_000n)])
       .attach.Script({
@@ -206,22 +208,25 @@ describe("redeemer evaluation", () => {
       })
       .mintAssets(plutusV3Hash, { ab: 1n }, { data: redeemer })
       .pay.ToAddress(pubkeyAddress, { lovelace: 4_000_000n })
-      .complete({ presetWalletInputs: wallet });
+      .chain({ presetWalletInputs: wallet });
 
     expect(overlays).toEqual([[outputs[1]], [outputs[1]]]);
+    expect(child.txHex).toBe(lastDraft);
+    expect(remaining).toContainEqual(outputs[0]);
+    expect(remaining).not.toContainEqual(outputs[1]);
   });
 
   it("re-drafts when evaluated exUnits move the fee until budgets fit declared ones", async () => {
     let calls = 0;
-    const completed = await (
-      await buildBalanced(
-        makeProvider(async () => {
-          calls += 1;
-          const memory = calls === 1 ? 1000n : 1100n;
-          return [{ tag: 0, index: 0n, memory, steps: 1n }];
-        }, 100n),
-      )
-    ).complete();
+    const builder = await buildBalanced(
+      makeProvider(async () => {
+        calls += 1;
+        const memory = calls === 1 ? 1000n : 1100n;
+        return [{ tag: 0, index: 0n, memory, steps: 1n }];
+      }, 100n),
+    );
+    const evaluated = await builder.evaluate();
+    const completed = await evaluated.complete();
     expect(calls).toBe(3);
     expect(declaredUnits(completed.txCbor)["0:0"]).toBe("1100/1");
   });

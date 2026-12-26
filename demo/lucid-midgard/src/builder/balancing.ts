@@ -27,7 +27,6 @@ import {
   type CompleteTxMetadata,
   expectedAddrWitnessKeyHashes,
 } from "./metadata.js";
-import { cloneOutput, cloneUtxo } from "./state.js";
 import {
   buildCanonicalUnsignedTx,
   type ScriptWitnesses,
@@ -166,17 +165,6 @@ const subtractAssetsWithFeeContext = (
   }
 };
 
-const trySubtractAssets = (left: Assets, right: Assets): Assets | undefined => {
-  try {
-    return subtractAssets(left, right);
-  } catch (cause) {
-    if (cause instanceof InsufficientFundsError) {
-      return undefined;
-    }
-    throw cause;
-  }
-};
-
 const assetCoverageScore = (
   assets: Assets,
   required: Assets,
@@ -237,9 +225,17 @@ const selectDeterministicInputs = (
   candidateInputs: readonly MidgardUtxo[],
   required: Assets,
   fee: bigint,
-): readonly MidgardUtxo[] => {
-  const selected = [...explicitInputs].sort(compareOutRefs);
-  const selectedLabels = new Set(selected.map(outRefLabel));
+) => {
+  const inputs = [...explicitInputs].sort(compareOutRefs);
+  let total = utxoAssets(inputs);
+  const requirements = Object.entries(required);
+  const covered = () =>
+    requirements.every(([unit, amount]) => (total[unit] ?? 0n) >= amount);
+
+  // Later fee iterations usually need no additional wallet inputs.
+  if (covered()) return { inputs, total };
+
+  const selectedLabels = new Set(inputs.map(outRefLabel));
   const candidates = candidateInputs
     .filter(
       (candidate) =>
@@ -249,17 +245,14 @@ const selectDeterministicInputs = (
     .sort((left, right) => compareUtxosByCoverage(left, right, required));
 
   for (const candidate of candidates) {
-    if (trySubtractAssets(utxoAssets(selected), required) !== undefined) {
-      break;
-    }
-    selected.push(candidate);
+    inputs.push(candidate);
+    total = addAssets(total, utxoOutputAssets(candidate));
+    if (covered()) return { inputs, total };
   }
 
-  if (trySubtractAssets(utxoAssets(selected), required) === undefined) {
-    subtractAssetsWithFeeContext(utxoAssets(selected), required, fee);
-  }
-
-  return selected;
+  // Report the wallet shortfall after accounting for minted assets.
+  subtractAssetsWithFeeContext(total, required, fee);
+  return { inputs, total };
 };
 
 export const assertNoPresetInputOverlap = (
@@ -287,10 +280,10 @@ const addChangeOutput = (
   readonly changeOutputIndex?: number;
 } =>
   isZeroAssets(changeAssets)
-    ? { outputs: state.outputs.map(cloneOutput) }
+    ? { outputs: state.outputs }
     : {
         outputs: [
-          ...state.outputs.map(cloneOutput),
+          ...state.outputs,
           authoredOutput({
             kind: "ordinary",
             address: changeAddress,
@@ -334,14 +327,15 @@ export const buildBalancedCompletion = ({
       addAssets(addFeeToAssets(outputsTotal, fee), mint.negative),
       mint.positive,
     );
-    selectedInputs = selectDeterministicInputs(
+    const selection = selectDeterministicInputs(
       selectedInputs,
       candidateInputs,
       required,
       fee,
     );
+    selectedInputs = selection.inputs;
     const sides = balanceSides({
-      inputs: utxoAssets(selectedInputs),
+      inputs: selection.total,
       outputs: outputsTotal,
       fee,
       mintDelta,
@@ -358,7 +352,7 @@ export const buildBalancedCompletion = ({
     );
     const candidateState: BuilderState = {
       ...state,
-      spendInputs: selectedInputs.map(cloneUtxo),
+      spendInputs: selectedInputs,
       outputs,
     };
     const candidateTx = materializeMidgardNativeTxFromCanonical(
