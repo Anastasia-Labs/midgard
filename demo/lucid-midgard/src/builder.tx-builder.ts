@@ -582,25 +582,27 @@ export class TxBuilder {
     options: CompleteOptions,
   ): Promise<ResolvedWalletInputs> {
     const preset = options.presetWalletInputs;
-    const overrides = this.context.utxoOverrides;
-    const supplied = preset ?? overrides?.utxos;
-    if (supplied !== undefined) {
-      const source =
-        preset === undefined ? "instance-override" : "completion-preset";
-      return {
+    const overrides =
+      preset === undefined ? this.context.utxoOverrides : undefined;
+    const source =
+      preset !== undefined
+        ? "completion-preset"
+        : overrides !== undefined
+          ? "instance-override"
+          : "provider";
+    const utxos =
+      preset ??
+      overrides?.utxos ??
+      (await this.context.provider.provider.getUtxos(changeAddress));
+    return {
+      source,
+      inputs: normalizeWalletInputUtxos(
+        utxos,
         source,
-        inputs: normalizeWalletInputUtxos(
-          supplied,
-          source,
-          this.context.config.networkId,
-        ),
-        overrideGeneration:
-          preset === undefined ? overrides?.generation : undefined,
-      };
-    }
-    const fetched =
-      await this.context.provider.provider.getUtxos(changeAddress);
-    return { source: "provider", inputs: fetched.map(normalizeUtxo) };
+        this.context.config.networkId,
+      ),
+      overrideGeneration: overrides?.generation,
+    };
   }
 
   private async resolveBalancedCompletionInputs(

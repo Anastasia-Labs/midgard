@@ -23,7 +23,7 @@ import type {
   BuilderScriptState,
   TrustedReferenceScriptMetadata,
 } from "./core/scripts.js";
-import { type MidgardUtxo, type WalletInputSource } from "./core/types.js";
+import type { Address, MidgardUtxo, WalletInputSource } from "./core/types.js";
 import { assertAddressNetwork } from "./wallet.js";
 
 export type FromTxInput = CompleteTx | ImportedTxInput;
@@ -302,9 +302,14 @@ export const normalizeWalletInputUtxos = (
   expectedNetworkId: number | undefined,
 ): readonly MidgardUtxo[] => {
   const seen = new Set<string>();
+  let checkedAddress: Address | undefined;
   return utxos.map((utxo) => {
     const normalized = normalizeUtxo(utxo);
-    assertAddressNetwork(utxoAddress(normalized), expectedNetworkId);
+    const address = utxoAddress(normalized);
+    if (address !== checkedAddress) {
+      assertAddressNetwork(address, expectedNetworkId);
+      checkedAddress = address;
+    }
     const label = outRefLabel(normalized);
     if (seen.has(label)) {
       throw new InvalidUtxoError(`Duplicate ${source} UTxO outref`, label);

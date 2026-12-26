@@ -283,6 +283,19 @@ describe("TxBuilder balancing and fees", () => {
     ).rejects.toThrow(BuilderInvariantError);
   });
 
+  it("rejects a repeated provider output before it can fund a chain twice", async () => {
+    const coin = makeUtxo(makeOutRef(0x11), { lovelace: 2_000_000n });
+    const midgard = await LucidMidgard.new(makeProvider([coin, { ...coin }]), {
+      network: "Preview",
+      networkId: 0,
+    });
+    midgard.selectWallet.fromAddress(address);
+
+    await expect(
+      midgard.newTx().pay.ToAddress(address, { lovelace: 4_000_000n }).chain(),
+    ).rejects.toThrow("Duplicate provider UTxO outref");
+  });
+
   it("uses provider balancing by default when a wallet is selected", async () => {
     const midgard = await LucidMidgard.new(
       makeProvider([makeUtxo(makeOutRef(0x11), { lovelace: 2_000_000n })], {
