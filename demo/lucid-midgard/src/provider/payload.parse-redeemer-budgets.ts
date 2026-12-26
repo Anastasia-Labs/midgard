@@ -17,6 +17,10 @@ import type {
   MidgardRedeemerBudget,
 } from "./types.js";
 
+// Match mg-node's POST /tx/evaluate limits.
+const MAX_ADDITIONAL_UTXOS = 256;
+const MAX_EVALUATE_JSON_BODY_BYTES = 1_048_576;
+
 const DECIMAL = /^(?:0|[1-9][0-9]*)$/u;
 
 export const normalizeAddressForUtxoQuery = (
@@ -72,21 +76,30 @@ export const buildEvaluateTxRequest = (
   const params =
     options?.head === undefined ? undefined : { head: options.head };
   const additional = options?.additionalUtxos;
-  if (additional !== undefined && additional.length > 0) {
-    return {
-      init: {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          txCbor: txCanonicalCbor.toString("hex"),
-          additionalUtxos: additional.map((utxo) => ({
-            outref: utxoOutRefCbor(utxo).toString("hex"),
-            outputCbor: utxoOutputCbor(utxo).toString("hex"),
-          })),
-        }),
-      },
-      params,
-    };
+  const allowLedgerFallback = options?.allowLedgerFallback === true;
+  if (
+    additional !== undefined &&
+    additional.length > 0 &&
+    (!allowLedgerFallback || additional.length <= MAX_ADDITIONAL_UTXOS)
+  ) {
+    const body = JSON.stringify({
+      txCbor: txCanonicalCbor.toString("hex"),
+      additionalUtxos: additional.map((utxo) => ({
+        outref: utxoOutRefCbor(utxo).toString("hex"),
+        outputCbor: utxoOutputCbor(utxo).toString("hex"),
+      })),
+    });
+    // All values are hex, so the string length is the UTF-8 byte length.
+    if (!allowLedgerFallback || body.length <= MAX_EVALUATE_JSON_BODY_BYTES) {
+      return {
+        init: {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body,
+        },
+        params,
+      };
+    }
   }
   return {
     init: {

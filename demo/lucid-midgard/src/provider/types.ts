@@ -83,6 +83,8 @@ export type MidgardBlocksPage = {
 export type MidgardEvaluateTxOptions = Readonly<{
   /** Extra UTxOs overlaid onto the node's ledger state (Ogmios pattern for intra-block chaining). */
   additionalUtxos?: readonly MidgardUtxo[];
+  /** Let the HTTP provider use ledger inputs alone if the overlay exceeds its request limits. */
+  allowLedgerFallback?: boolean;
   /** Explicit head finality level to evaluate against (`landed`, `safe`, `merged`, `final`). */
   head?: MidgardHeadLevel;
 }>;

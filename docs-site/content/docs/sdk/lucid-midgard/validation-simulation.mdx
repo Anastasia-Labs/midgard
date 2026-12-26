@@ -48,9 +48,12 @@ before it sees the parent. The extra inputs apply only to that evaluation.
 Sign and submit the completed transaction and check its status separately.
 
 The node accepts up to 256 additional UTxOs and a 1 MiB JSON request body.
-If a draft would exceed either limit, refresh confirmed inputs with
-`midgard.utxosByOutRef(...)` so the node can look them up itself, or split
-the transaction. Locally derived outputs keep their hint after confirmation.
+If the automatic overlay exceeds either limit, the HTTP provider sends one
+binary request. The node must already see every input. For a mix of confirmed
+and pending outputs, refresh the confirmed ones with
+`midgard.utxosByOutRef(...)` in groups of up to 100, or split the transaction.
+Explicit `evaluateTx` overrides are always sent unless you opt into
+`allowLedgerFallback`.
 
 ## Two ways to invoke local validation
 

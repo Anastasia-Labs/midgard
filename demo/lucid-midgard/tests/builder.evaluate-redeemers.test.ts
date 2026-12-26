@@ -182,6 +182,7 @@ describe("redeemer evaluation", () => {
     let lastDraft: string | undefined;
     const provider = makeProvider(async (txHex, options) => {
       lastDraft = txHex;
+      expect(options?.allowLedgerFallback).toBe(true);
       overlays.push(options?.additionalUtxos);
       return [{ tag: 1, index: 0n, memory: 500n, steps: 64_100n }];
     }, 10n);

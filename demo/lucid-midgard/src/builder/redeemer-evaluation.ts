@@ -257,7 +257,9 @@ export const evaluateMissingExUnits = async (
       draft.spendInputs,
       await provider.evaluateTx(
         draft.completed.txHex,
-        additionalUtxos.length === 0 ? undefined : { additionalUtxos },
+        additionalUtxos.length === 0
+          ? undefined
+          : { additionalUtxos, allowLedgerFallback: true },
       ),
     );
     if (round > 0 && budgetsFitDeclared(declared, evaluated)) {
