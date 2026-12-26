@@ -413,7 +413,7 @@ export const createMgNodeHttpServer = (
     }
 
     if (method === "POST" && pathname === "/submit/batch") {
-      await handleBatchSubmitRoute(req, res, submitCtx);
+      await handleBatchSubmitRoute(req, res, submitCtx, params);
       return;
     }
 

@@ -122,7 +122,13 @@ export const handleBatchSubmitRoute = async (
   req: IncomingMessage,
   res: ServerResponse,
   ctx: SubmitRouteContext,
+  params: URLSearchParams,
 ): Promise<void> => {
+  const ordered = params.get("ordered");
+  if (ordered !== null && ordered !== "true" && ordered !== "false") {
+    ctx.sendJson(res, 400, { error: "ordered must be true or false" });
+    return;
+  }
   if (
     requestMediaType(req.headers["content-type"]) !==
     V1_SUBMISSION_BATCH_MEDIA_TYPE
@@ -228,6 +234,7 @@ export const handleBatchSubmitRoute = async (
     const forwarded = await ctx.submitRouter.forwardBatch({
       transactions: validTxs,
       clientIp,
+      ordered: ordered === "true",
     });
     for (let k = 0; k < validIndices.length; k += 1) {
       const idx = validIndices[k]!;

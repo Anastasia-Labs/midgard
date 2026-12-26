@@ -441,6 +441,7 @@ export const createMultiOperatorSubmitRouter = (
       input: Readonly<{
         transactions: readonly Uint8Array[];
         clientIp?: string;
+        ordered?: boolean;
       }>,
     ): Promise<readonly CoalescedForwardResult[]> {
       if (input.transactions.length === 0) return [];
@@ -460,6 +461,7 @@ export const createMultiOperatorSubmitRouter = (
       return coalescer.enqueueMany(
         input.transactions.map(toBuf),
         input.clientIp,
+        input.ordered,
       );
     },
 

@@ -221,27 +221,14 @@ describe("mg-node submit coalescer & unbatched router hardening", () => {
   });
 
   it.each([
-    {
-      scenario: "the pending batch would exceed its transaction count",
-      maxBatchTxs: 2,
-      maxBatchBytes: 2048,
-      expected: [[1], [2, 3]],
-    },
-    {
-      scenario: "the pending batch would exceed its byte budget",
-      maxBatchTxs: 3,
-      maxBatchBytes: 1024,
-      expected: [[1], [2, 3]],
-    },
-    {
-      scenario: "the pending batch has room",
-      maxBatchTxs: 3,
-      maxBatchBytes: 2048,
-      expected: [[1, 2, 3]],
-    },
-  ])(
-    "keeps a client's parent and child together when $scenario",
-    async ({ maxBatchTxs, maxBatchBytes, expected }) => {
+    [true, 2, 2048, [[1], [2, 3]]],
+    [true, 3, 1024, [[1], [2, 3]]],
+    [true, 3, 2048, [[1, 2, 3]]],
+    [false, 2, 2048, [[1, 2], [3]]],
+    [false, 3, 1024, [[1, 2], [3]]],
+  ] as const)(
+    "packs batches with ordered=%s and limits of %i transactions and %i bytes",
+    async (ordered, maxBatchTxs, maxBatchBytes, expected) => {
       const frames: number[][] = [];
       const coalescer = createSubmitBatchCoalescer({
         forwardClientIp: true,
@@ -266,12 +253,64 @@ describe("mg-node submit coalescer & unbatched router hardening", () => {
       const chain = coalescer.enqueueMany(
         [Buffer.alloc(400, 2), Buffer.alloc(400, 3)],
         "203.0.113.2",
+        ordered,
       );
       coalescer.flush();
-      await Promise.all([other, chain]);
+      const [single, group] = await Promise.all([other, chain]);
+      expect([single, ...group].map(({ status }) => status)).toEqual([
+        202, 202, 202,
+      ]);
       expect(frames).toEqual(expected);
     },
   );
+
+  it("refuses an ordered batch over the byte limit before forwarding any item", async () => {
+    const coalescer = createSubmitBatchCoalescer({
+      forwardClientIp: false,
+      batching: { maxBatchBytes: 1024, compressZstd: false },
+      retryAfterSeconds: 5,
+      sendUpstreamBatch: async () => {
+        throw new Error("unexpected upstream call");
+      },
+    });
+    cleanups.push(() => coalescer.close());
+    const group = await coalescer.enqueueMany(
+      [Buffer.alloc(600), Buffer.alloc(600)],
+      undefined,
+      true,
+    );
+    expect(group.map(({ status }) => status)).toEqual([413, 413]);
+    expect(coalescer.stats().batchesDispatched).toBe(0);
+  });
+
+  it("returns oversized requests in client order when the last chunk finishes first", async () => {
+    let calls = 0;
+    const coalescer = createSubmitBatchCoalescer({
+      forwardClientIp: false,
+      batching: { maxBatchTxs: 2, compressZstd: false },
+      retryAfterSeconds: 5,
+      sendUpstreamBatch: async () => {
+        const first = calls++ === 0;
+        if (first) await Promise.resolve();
+        return {
+          status: first ? 400 : 429,
+          bodyText: "{}",
+          contentType: "application/json",
+        };
+      },
+    });
+    cleanups.push(() => coalescer.close());
+    expect(await coalescer.enqueueMany([], undefined)).toEqual([]);
+    const response = coalescer.enqueueMany(
+      [Buffer.from([1]), Buffer.from([2]), Buffer.from([3])],
+      undefined,
+    );
+    coalescer.flush();
+    expect(calls).toBe(2);
+    expect((await response).map(({ status }) => status)).toEqual([
+      400, 400, 429,
+    ]);
+  });
 
   it("does not flush pending transactions for a batch without a client IP", async () => {
     const coalescer = createSubmitBatchCoalescer({
@@ -289,6 +328,7 @@ describe("mg-node submit coalescer & unbatched router hardening", () => {
     const refused = await coalescer.enqueueMany(
       [Buffer.from([2]), Buffer.from([3])],
       undefined,
+      true,
     );
     expect(refused.map(({ status }) => status)).toEqual([503, 503]);
     expect(coalescer.stats().batchesDispatched).toBe(0);
