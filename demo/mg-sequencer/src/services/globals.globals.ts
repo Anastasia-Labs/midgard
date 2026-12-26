@@ -173,11 +173,6 @@ export class Globals extends Effect.Service<Globals>()("Globals", {
     );
     const UNCONFIRMED_SUBMITTED_BLOCK_SINCE_MS = yield* Ref.make<number>(0);
 
-    // The end time of the latest block the node has locally accepted as the
-    // pre-state boundary for the next block (confirmed on startup, then
-    // advanced optimistically on successful submissions).
-    const LATEST_LOCAL_BLOCK_END_TIME_MS = yield* Ref.make<number>(0);
-
     // Every writer of mempool_ledger outside the validation cache marks the
     // keys it changed, once its write has committed, or every key when it
     // cannot name them.
@@ -263,9 +258,10 @@ export class Globals extends Effect.Service<Globals>()("Globals", {
       readonly runs: number;
       readonly row: string | undefined;
     }>({ runs: 0, row: undefined });
-    // Set by the commitment fiber each tick: true while it found no pending
-    // tx or user-event work, so the confirmation fiber may back off.
-    const COMMIT_PIPELINE_IDLE = yield* Ref.make<boolean>(false);
+    // Set by the commitment fiber each tick: since when pending tx or
+    // user-event work has waited with no block landing, whichever operator
+    // committed it; 0 while nothing is pending.
+    const COMMIT_WAITING_SINCE_MS = yield* Ref.make<number>(0);
     // Estimate for the size trigger. A ledger refusal lowers it. A larger
     // successful prefix raises it, even within the same operator shift.
     const COMMIT_BLOCK_FIT = yield* Ref.make<number>(MAX_COMMIT_BLOCKS);
@@ -313,7 +309,6 @@ export class Globals extends Effect.Service<Globals>()("Globals", {
       SOFT_FEED_PUBLISHER,
       UNCONFIRMED_SUBMITTED_BLOCK_TX_HASH,
       UNCONFIRMED_SUBMITTED_BLOCK_SINCE_MS,
-      LATEST_LOCAL_BLOCK_END_TIME_MS,
       MEMPOOL_LEDGER_STALE,
       TX_QUEUE_PROCESSOR_ACTIVE,
       TX_QUEUE_WAKE_GENERATION,
@@ -332,7 +327,7 @@ export class Globals extends Effect.Service<Globals>()("Globals", {
       LIVENESS_REASONS,
       TRANSIENT_EXHAUSTION,
       COMMIT_WORKER_LOCAL_FAULT_RUNS,
-      COMMIT_PIPELINE_IDLE,
+      COMMIT_WAITING_SINCE_MS,
       COMMIT_BLOCK_FIT,
       COMMIT_PIPELINE_BACKLOG,
       IDLE_BACKOFF,

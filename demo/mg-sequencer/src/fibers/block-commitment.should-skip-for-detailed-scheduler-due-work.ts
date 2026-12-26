@@ -195,10 +195,10 @@ const COMMIT_PIPELINE_SKIP_LOG_KEY = "block_commitment_idle_skip";
 
 /**
  * True when the tick should skip before the L1 control plane: either there is
- * no pending work (marks `COMMIT_PIPELINE_IDLE = true`), a live queue node
- * holds `proven_fraud` awaiting removal, or hybrid size-or-time commit pacing
- * is waiting for either a full commit or the commit interval (`900_000 ms` on
- * production profiles, `600_000 ms` clamp for pending L1 user events).
+ * no pending work, a live queue node holds `proven_fraud` awaiting removal, or
+ * hybrid size-or-time commit pacing is waiting for either a full commit or the
+ * commit interval (`900_000 ms` on production profiles, `600_000 ms` clamp for
+ * pending L1 user events). Records since when work has waited.
  * Skipping never exposes the operator to a strike: production strike grace
  * (20 min) and negligence timeout (30 min) both exceed the 10-min event clamp
  * plus `max_validity_range_ms` (8 min).
@@ -219,7 +219,7 @@ export const shouldSkipIdleCommitPipelineBeforeSchedulerAlignment = Effect.gen(
     });
     const hasPendingWork = mempoolTxCount > 0n || pendingUserEventCount > 0;
     if (!hasPendingWork) {
-      yield* Ref.set(globals.COMMIT_PIPELINE_IDLE, true);
+      yield* Ref.set(globals.COMMIT_WAITING_SINCE_MS, 0);
       yield* clearCommitWorkerFailure(globals);
       yield* Ref.update(globals.COMMIT_BUILD_ALARMS, idleCommitBuildAlarms);
       yield* logOnStateChange(
@@ -234,7 +234,7 @@ export const shouldSkipIdleCommitPipelineBeforeSchedulerAlignment = Effect.gen(
 
     const pacingRead = yield* Effect.either(readLandedStateQueuePacing());
     let hasProvenFraud = false;
-    let elapsedMs = Number.POSITIVE_INFINITY;
+    let lastLandedMs = Number.NEGATIVE_INFINITY;
     if (
       pacingRead._tag === "Right" &&
       pacingRead.right.kind === "ok" &&
@@ -246,12 +246,14 @@ export const shouldSkipIdleCommitPipelineBeforeSchedulerAlignment = Effect.gen(
         // block_time is the commit TTL, often minutes after inclusion.
         // Only use it to cap a later re-output (e.g. a DA status update).
         const landedAt = (yield* Lucid).api.slotToUnixTime(tail.fromSlot);
-        elapsedMs = Math.max(
-          0,
-          Date.now() - Math.min(landedAt, tail.blockTimeMs),
-        );
+        lastLandedMs = Math.min(landedAt, tail.blockTimeMs);
       }
     }
+    const nowMs = Date.now();
+    const elapsedMs = Math.max(0, nowMs - lastLandedMs);
+    yield* Ref.update(globals.COMMIT_WAITING_SINCE_MS, (sinceMs) =>
+      Math.max(sinceMs === 0 ? nowMs : sinceMs, lastLandedMs),
+    );
 
     const deploymentIdentity = Option.getOrUndefined(
       yield* Effect.serviceOption(ContractDeploymentIdentity),
@@ -277,12 +279,10 @@ export const shouldSkipIdleCommitPipelineBeforeSchedulerAlignment = Effect.gen(
     });
 
     if (decision === "attempt") {
-      yield* Ref.set(globals.COMMIT_PIPELINE_IDLE, false);
       yield* forgetLoggedState(globals, COMMIT_PIPELINE_SKIP_LOG_KEY);
       return false;
     }
 
-    yield* Ref.set(globals.COMMIT_PIPELINE_IDLE, false);
     if (decision === "proven_fraud_present") {
       yield* logOnStateChange(
         globals,

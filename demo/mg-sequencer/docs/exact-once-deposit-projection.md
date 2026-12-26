@@ -130,9 +130,6 @@ On startup:
 - reconcile any active pending-finalization journal
 - rebuild missing trie state from SQL-backed current state
 
-`LATEST_LOCAL_BLOCK_END_TIME_MS` is not a correctness primitive for deposit
-projection.
-
 ## Safety Invariants
 
 - `deposits_utxos.status IN ('awaiting', 'projected', 'consumed')`

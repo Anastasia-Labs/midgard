@@ -7,18 +7,17 @@ groups:
   - name: midgard-node
     rules:
       - alert: MidgardCommitLag
-        # Work is waiting, but the local block frontier has not moved for
-        # twenty minutes (exceeding the 15-minute production commit cadence and
-        # matching `new_shift_inactivity_grace_period_ms`).
+        # Work has waited twenty minutes with no operator's block landing
+        # (exceeding the 15-minute production commit cadence and matching
+        # `new_shift_inactivity_grace_period_ms`).
         expr: >-
-          (time() * 1000 - midgard_local_block_end_time_ms) > 1200000
-          and midgard_local_block_end_time_ms > 0
-          and midgard_commit_pipeline_idle == 0
+          (time() * 1000 - midgard_commit_waiting_since_ms) > 1200000
+          and midgard_commit_waiting_since_ms > 0
         for: 5m
         labels:
           severity: critical
         annotations:
-          summary: "Node {{ $labels.instance }} has not advanced its block frontier while work is pending"
+          summary: "Node {{ $labels.instance }} has pending work and has seen no block land for twenty minutes"
           runbook: "docs/operations/alerts.md#midgardcommitlag"
 
       - alert: MidgardCommitSchedulerAlignmentFailing

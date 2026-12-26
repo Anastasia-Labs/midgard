@@ -15,23 +15,19 @@ import {
 
 /**
  * Gauges the alert rules (`demo/mg-sequencer/alert-rules.yml`) read for state
- * the node otherwise reports only on `/readyz`: the local block frontier and
- * whether the commit pipeline has work (commit lag), the last planning mode
- * (catch-up), the follower's event refusals, and stuck settlement work; and
- * the role wallets' balances (`alert-signals.wallet-balances.ts`). One
- * sampler publishes them under `listen --with-monitoring`; it reads, never
- * changes, the state it reports.
+ * the node otherwise reports only on `/readyz`: since when work has waited for
+ * a block (commit lag), the last planning mode (catch-up), the follower's event
+ * refusals, and stuck settlement work; and the role wallets' balances
+ * (`alert-signals.wallet-balances.ts`). One sampler publishes them under
+ * `listen --with-monitoring`; it reads, never changes, the state it reports.
  */
-const localBlockEndTimeGauge = Metric.gauge("midgard_local_block_end_time_ms", {
-  description:
-    "End time (POSIX ms) of the latest block the node accepted as its local frontier; 0 until startup reads it",
-});
-
-const commitPipelineIdleGauge = Metric.gauge("midgard_commit_pipeline_idle", {
-  description:
-    "1 when the last block-commitment tick found no work to commit, 0 when it did",
-  bigint: true,
-});
+const commitWaitingSinceGauge = Metric.gauge(
+  "midgard_commit_waiting_since_ms",
+  {
+    description:
+      "Time (POSIX ms) since when pending work has waited with no operator's block landing; 0 while nothing is pending",
+  },
+);
 
 const commitPlanningCatchUpGauge = Metric.gauge(
   "midgard_commit_planning_catch_up",
@@ -54,22 +50,19 @@ export const ALERT_SIGNALS_SAMPLE_INTERVAL_MS = 5_000;
 const flag = (value: boolean) => Effect.succeed(value ? 1n : 0n);
 
 /**
- * The in-memory signals: frontier, pipeline, planning mode, follower.
+ * The in-memory signals: waiting work, planning mode, follower.
  * `planMaxAgeMs` is the age past which `/readyz` expires a selected plan.
  */
 const sampleInMemorySignals = (planMaxAgeMs: number) =>
   Effect.gen(function* () {
     const globals = yield* Globals;
-    yield* localBlockEndTimeGauge(
-      Effect.succeed(yield* Ref.get(globals.LATEST_LOCAL_BLOCK_END_TIME_MS)),
-    );
-    const idle = yield* Ref.get(globals.COMMIT_PIPELINE_IDLE);
-    yield* commitPipelineIdleGauge(flag(idle));
+    const waitingSinceMs = yield* Ref.get(globals.COMMIT_WAITING_SINCE_MS);
+    yield* commitWaitingSinceGauge(Effect.succeed(waitingSinceMs));
     // An idle pipeline plans nothing, and readiness gives an expired plan no
     // active mode, so neither reports catch-up. A new planning attempt clears
     // the plan; while it runs the gauge keeps the last plan's mode.
     const planning = yield* Ref.get(globals.COMMIT_PLANNING);
-    if (idle) yield* commitPlanningCatchUpGauge(flag(false));
+    if (waitingSinceMs === 0) yield* commitPlanningCatchUpGauge(flag(false));
     else if (planning !== null)
       yield* commitPlanningCatchUpGauge(
         flag(

@@ -202,10 +202,6 @@ export const buildAndSubmitCommitmentBlockAction = (
           globals.UNCONFIRMED_SUBMITTED_BLOCK_SINCE_MS,
           Date.now(),
         );
-        yield* Ref.set(
-          globals.LATEST_LOCAL_BLOCK_END_TIME_MS,
-          workerOutput.blockEndTimeMs,
-        );
         const fit = workerOutput.commitBlockFit ?? Math.max(target, count);
         if (fit !== target) yield* Ref.set(globals.COMMIT_BLOCK_FIT, fit);
         yield* commitBlockTxSizeGauge(Effect.succeed(workerOutput.txSize));

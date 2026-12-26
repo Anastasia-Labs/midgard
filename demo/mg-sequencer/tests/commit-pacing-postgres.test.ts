@@ -143,6 +143,7 @@ describe("shouldSkipIdleCommitPipelineBeforeSchedulerAlignment (real Postgres)",
       readonly fit?: number;
       readonly withDeposit?: boolean;
       readonly fraud?: boolean;
+      readonly waitingSinceMs?: number;
     }) => {
       vi.spyOn(Date, "now").mockReturnValue(options.nowMs);
       return Effect.runPromise(
@@ -179,10 +180,16 @@ describe("shouldSkipIdleCommitPipelineBeforeSchedulerAlignment (real Postgres)",
             }
             const globals = yield* Globals;
             yield* Ref.set(globals.COMMIT_BLOCK_FIT, options.fit ?? 1);
+            yield* Ref.set(
+              globals.COMMIT_WAITING_SINCE_MS,
+              options.waitingSinceMs ?? 0,
+            );
             const skipped =
               yield* shouldSkipIdleCommitPipelineBeforeSchedulerAlignment;
-            const idle = yield* Ref.get(globals.COMMIT_PIPELINE_IDLE);
-            return { skipped, idle };
+            const waitingSinceMs = yield* Ref.get(
+              globals.COMMIT_WAITING_SINCE_MS,
+            );
+            return { skipped, waitingSinceMs };
           }).pipe(
             Effect.ensuring(Effect.orDie(resetApplicationTables)),
             Effect.provide(Globals.Default),
@@ -200,39 +207,64 @@ describe("shouldSkipIdleCommitPipelineBeforeSchedulerAlignment (real Postgres)",
     expect((await runCase({ ...load, count: 12 })).skipped).toBe(false);
     expect((await runCase({ ...load, fit: 2, count: 8 })).skipped).toBe(false);
 
-    // Light mempool tx before 15 min -> pacing_wait (skips, but stays non-idle).
+    // Light mempool tx before 15 min -> pacing_wait.
+    const light = { nowMs: landedAt + 300_000, mempoolBytes: 512 };
+    expect((await runCase(light)).skipped).toBe(true);
     expect(
-      await runCase({ nowMs: landedAt + 300_000, mempoolBytes: 512 }),
-    ).toEqual({ skipped: true, idle: false });
-
-    expect(
-      await runCase({ nowMs: landedAt + 900_000, mempoolBytes: 512 }),
-    ).toEqual({ skipped: false, idle: false });
+      (await runCase({ ...light, nowMs: landedAt + 900_000 })).skipped,
+    ).toBe(false);
 
     // A full payload bypasses the time ceiling.
     expect(
-      await runCase({
-        nowMs: landedAt + 1_000,
-        mempoolBytes: targetBytes,
-      }),
-    ).toEqual({ skipped: false, idle: false });
+      (
+        await runCase({
+          nowMs: landedAt + 1_000,
+          mempoolBytes: targetBytes,
+        })
+      ).skipped,
+    ).toBe(false);
 
     // A deposit shortens the ceiling to ten minutes.
     expect(
-      await runCase({
-        nowMs: landedAt + 600_000,
-        mempoolBytes: 0,
-        withDeposit: true,
-      }),
-    ).toEqual({ skipped: false, idle: false });
+      (
+        await runCase({
+          nowMs: landedAt + 600_000,
+          mempoolBytes: 0,
+          withDeposit: true,
+        })
+      ).skipped,
+    ).toBe(false);
 
     // Proven fraud holds even after the full interval.
     expect(
+      (
+        await runCase({
+          nowMs: landedAt + 950_000,
+          mempoolBytes: 512,
+          fraud: true,
+        })
+      ).skipped,
+    ).toBe(true);
+
+    // Work that arrives long after the last block waits from its arrival.
+    const late = { nowMs: landedAt + 50_000_000, mempoolBytes: 512 };
+    expect((await runCase(late)).waitingSinceMs).toBe(late.nowMs);
+    // It keeps waiting from there until a block lands, then from the landing.
+    const arrivedMs = landedAt + 120_000;
+    expect(
+      (await runCase({ ...light, waitingSinceMs: arrivedMs })).waitingSinceMs,
+    ).toBe(arrivedMs);
+    expect(
+      (await runCase({ ...light, waitingSinceMs: landedAt - 120_000 }))
+        .waitingSinceMs,
+    ).toBe(landedAt);
+    // With nothing pending, nothing waits.
+    expect(
       await runCase({
-        nowMs: landedAt + 950_000,
-        mempoolBytes: 512,
-        fraud: true,
+        ...light,
+        mempoolBytes: 0,
+        waitingSinceMs: arrivedMs,
       }),
-    ).toEqual({ skipped: true, idle: false });
+    ).toEqual({ skipped: true, waitingSinceMs: 0 });
   });
 });

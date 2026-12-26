@@ -21,6 +21,7 @@ import {
   runCommitWorkerUntilSubmitted,
   runNodeDatabaseEffect,
   SDK,
+  serializeStateQueueUTxO,
   submitDepositWithDiagnostics,
   toUnit,
   UserEventsUtils,
@@ -214,12 +215,16 @@ describe("deposit flow emulator", { concurrent: false }, () => {
         ),
       ).toBe(PendingBlockFinalizationsDB.OwnBlockStatus.Applied);
 
-      // A cold start seeds the local block boundary from the landed block.
+      // A cold start takes its commit base from the landed block.
       h = await initial.restartRuntime();
-      const coldStartBoundary = await Effect.runPromise(
-        Ref.get(h.globals.LATEST_LOCAL_BLOCK_END_TIME_MS),
+      const coldStartBase = await Effect.runPromise(
+        Ref.get(h.globals.AVAILABLE_CONFIRMED_BLOCK),
       );
-      expect(coldStartBoundary).toBe(commitOutput.blockEndTimeMs);
+      expect(coldStartBase).toEqual(
+        await Effect.runPromise(
+          serializeStateQueueUTxO(latestBlockAfterCommit),
+        ),
+      );
 
       expect(latestBlockAfterCommit.utxo.txHash).toEqual(
         commitOutput.submittedTxHash,

@@ -18,12 +18,12 @@ import { formatUnknownError } from "@al-ft/midgard-core/error-format";
 import { Effect } from "effect";
 
 import { landedStateQueueStartupReasons } from "./listen-startup.await-landed-state-queue.js";
-import { releaseLedgerStoreLeaseOfPreviousNodeProcess } from "./listen-startup.release-ledger-store-lease-of-previous-node-process.js";
-import { releaseStateQueueLeasesOfPreviousNodeProcess } from "./listen-startup.release-state-queue-leases-of-previous-node-process.js";
 import {
   hydratePendingBlockFinalizationOnStartup,
-  seedLatestLocalBlockBoundaryOnStartup,
-} from "./listen-startup.seed-latest-local-block-boundary-on-startup.js";
+  hydrateStateQueueGlobalsOnStartup,
+} from "./listen-startup.hydrate-globals-on-startup.js";
+import { releaseLedgerStoreLeaseOfPreviousNodeProcess } from "./listen-startup.release-ledger-store-lease-of-previous-node-process.js";
+import { releaseStateQueueLeasesOfPreviousNodeProcess } from "./listen-startup.release-state-queue-leases-of-previous-node-process.js";
 
 /** Names the step that failed in the failure the recompute holds on. */
 const step = <A, E, R>(label: string, effect: Effect.Effect<A, E, R>) =>
@@ -49,8 +49,8 @@ export const prepareNodeOnStartup = Effect.gen(function* () {
       ),
     );
   yield* step(
-    "state-queue boundary seed",
-    seedLatestLocalBlockBoundaryOnStartup,
+    "state-queue snapshot hydration",
+    hydrateStateQueueGlobalsOnStartup,
   );
   yield* step(
     "pending block finalization hydration",
