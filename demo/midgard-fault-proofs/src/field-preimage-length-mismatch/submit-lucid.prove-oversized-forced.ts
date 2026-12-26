@@ -21,10 +21,10 @@ import {
   FieldPreimageLengthStep03DatumSchema,
   forcedVerdictSubject,
   initialBlake2b256ChainingValue,
-  rejectionReasonPhase,
 } from "@al-ft/midgard-sdk/fraud-proof";
 import { type BuildTxWithRedeemer, Data } from "@lucid-evolution/lucid";
 
+import { claimedReasonReachesPhase } from "../evidence/claimed-coordinate.js";
 import { completeStep, finishStep, fundStep } from "../step-completion.js";
 import { computationThreadOutputPredicate } from "../tx-layout.js";
 import type { ManifestBoundFieldPreimageLengthConfig } from "./config.js";
@@ -58,7 +58,7 @@ const allowsForcedOversizedReason = (
   if (typeof reason !== "string" && "FieldPreimageLengthMismatch" in reason) {
     return BigInt(fieldIndex) < reason.FieldPreimageLengthMismatch.field_index;
   }
-  return rejectionReasonPhase(reason, { body_network_mismatch: true }) > 0;
+  return claimedReasonReachesPhase(reason, { body_network_mismatch: true }, 1);
 };
 
 /**

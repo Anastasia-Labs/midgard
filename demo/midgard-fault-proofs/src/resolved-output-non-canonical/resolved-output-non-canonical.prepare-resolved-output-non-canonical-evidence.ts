@@ -17,7 +17,6 @@ import { type Proof } from "@al-ft/midgard-sdk/core";
 import {
   PROOF_THREAD_DIRECTION_WRONGFUL_ACCEPTANCE,
   PROOF_THREAD_DIRECTION_WRONGFUL_REJECTION,
-  rejectionReasonPhase,
   resolutionCoordinateOfReason,
   terminalVerdictContradiction,
   type VerdictSubject,
@@ -25,6 +24,7 @@ import {
 } from "@al-ft/midgard-sdk/fraud-proof";
 import { buildCanonicalMidgardLedgerOutputMaterial } from "@al-ft/midgard-validation/ledger-output-descriptor";
 
+import { claimedReasonReachesPhase } from "../evidence/claimed-coordinate.js";
 import {
   planResolvedOutputDatum,
   type ResolvedOutputDatumPlan,
@@ -168,7 +168,7 @@ const isResolvedOutputCompoundReason = (
   reason: NonNullable<VerdictSubject["rejection_reason"]>,
   coordinate?: ResolvedOutputCoordinate,
 ): boolean => {
-  if (rejectionReasonPhase(reason, { body_network_mismatch: false }) > 7) {
+  if (claimedReasonReachesPhase(reason, { body_network_mismatch: false }, 8)) {
     return true;
   }
   const resCoord = resolutionCoordinateOfReason(reason);

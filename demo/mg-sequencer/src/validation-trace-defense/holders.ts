@@ -14,11 +14,6 @@
  * role with no hand-maintained list.
  */
 import {
-  DEPLOYMENT_MEMBERS,
-  type DeploymentContract,
-  deploymentMembersForFamily,
-} from "@al-ft/midgard-core/deployment-manifest-identity";
-import {
   type ValidationTraceExpiryHolder,
   validationTraceThreadHeader,
   type ValidationTraceThreadHolder,
@@ -29,23 +24,19 @@ import {
   type StoredTx,
 } from "@al-ft/midgard-l1-follower";
 import type * as SDK from "@al-ft/midgard-sdk/da";
-import type { Script, UTxO } from "@lucid-evolution/lucid";
+import type { UTxO } from "@lucid-evolution/lucid";
 
-/** The reference-script publication role of `award_v1`. */
-export const VALIDATION_TRACE_AWARD_ROLE: string =
-  DEPLOYMENT_MEMBERS.validationTraceDisputeAward.reference.role;
+import {
+  VALIDATION_TRACE_AWARD_ROLE,
+  type ValidationTraceResolutionHolder,
+  validationTraceResolutionHolders,
+} from "./resolution-holders.js";
 
-/** A one-step resolution spend holder in the deployment catalog. */
-export type ValidationTraceResolutionHolder = Readonly<{
-  /** The deployment manifest contract name. */
-  contract: DeploymentContract;
-  /** The spending validator's script hash (56-char lowercase hex). */
-  scriptHash: string;
-  /** The reference-script publication role, when defined in the catalog. */
-  role: string | undefined;
-  /** The applied spending script, when present on the contract bundle. */
-  script?: Script | undefined;
-}>;
+export {
+  VALIDATION_TRACE_AWARD_ROLE,
+  type ValidationTraceResolutionHolder,
+  validationTraceResolutionHolders,
+};
 
 /**
  * A live thread of ours at any post-Defend holder (`game`, `timeout`,
@@ -65,103 +56,6 @@ export type ValidationTraceExpirableThread = Readonly<{
   /** Field 2 (`ThreadExpiryHeaderV1`) of the 3-field `StepDatum`. */
   expiryHeader: SDK.ThreadExpiryHeader;
 }>;
-
-/** Validation-trace spend contracts that are NOT one-step resolution holders. */
-const NON_RESOLUTION_SPEND_CONTRACTS: ReadonlySet<string> = new Set([
-  "validationTraceDispute",
-  "validationTraceDisputeSource",
-  "validationTraceDisputeGame",
-  "validationTraceDisputeBoundary",
-  "validationTraceDisputeTimeout",
-  "validationTraceDisputeAward",
-  "validationTraceDisputeCase",
-  "validationTraceDisputeBond",
-  "validationTraceDisputeProofItem",
-]);
-
-type SpendingValidatorLike = Readonly<{
-  spendingScriptHash: string;
-  spendingScript?: Script | undefined;
-}>;
-
-const isScript = (value: unknown): value is Script =>
-  value !== null &&
-  typeof value === "object" &&
-  "type" in value &&
-  "script" in value &&
-  typeof (value as { type: unknown }).type === "string" &&
-  typeof (value as { script: unknown }).script === "string";
-
-/**
- * Walks `path` into `root`, swallowing manifest-subset getter refusals so
- * partial contract bundles degrade cleanly instead of throwing.
- */
-const validatorAtPath = (
-  root: unknown,
-  path: readonly string[],
-): SpendingValidatorLike | undefined => {
-  let current: unknown = root;
-  for (const segment of path) {
-    if (current === null || typeof current !== "object") return undefined;
-    try {
-      if (!(segment in current)) return undefined;
-      current = (current as Record<string, unknown>)[segment];
-    } catch {
-      return undefined;
-    }
-  }
-  if (
-    current === null ||
-    typeof current !== "object" ||
-    !("spendingScriptHash" in current)
-  )
-    return undefined;
-  const hash = (current as { spendingScriptHash: unknown }).spendingScriptHash;
-  if (typeof hash !== "string") return undefined;
-  const maybeScript =
-    "spendingScript" in current
-      ? (current as { spendingScript: unknown }).spendingScript
-      : undefined;
-  return {
-    spendingScriptHash: hash,
-    ...(isScript(maybeScript) ? { spendingScript: maybeScript } : {}),
-  };
-};
-
-/**
- * All one-step resolution/staging/context/CEK spend holders present on
- * `dispute`, keyed by lowercase spending script hash.
- */
-export const validationTraceResolutionHolders = (
-  dispute: unknown,
-): ReadonlyMap<string, ValidationTraceResolutionHolder> => {
-  const holders = new Map<string, ValidationTraceResolutionHolder>();
-  for (const contract of deploymentMembersForFamily("validationTraceDispute")) {
-    if (NON_RESOLUTION_SPEND_CONTRACTS.has(contract)) continue;
-    const member = DEPLOYMENT_MEMBERS[contract];
-    if (member.purpose !== "spend") continue;
-    let found: SpendingValidatorLike | undefined;
-    for (const path of member.familyPaths) {
-      found = validatorAtPath(dispute, path);
-      if (found !== undefined) break;
-    }
-    if (found === undefined) continue;
-    const scriptHash = found.spendingScriptHash.toLowerCase();
-    if (holders.has(scriptHash)) continue;
-    holders.set(
-      scriptHash,
-      Object.freeze({
-        contract,
-        scriptHash,
-        role: member.reference?.role,
-        ...(found.spendingScript === undefined
-          ? {}
-          : { script: found.spendingScript }),
-      }),
-    );
-  }
-  return holders;
-};
 
 /**
  * Reads `utxo` as an expirable thread of ours (`ourVkh`) holding `unit` at

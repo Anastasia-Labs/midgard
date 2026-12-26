@@ -11,7 +11,6 @@ import {
   NetworkIdStep02Datum,
   type NetworkIdStep02State,
   proofThreadDirectionOfForcedLeaf,
-  rejectionReasonPhase,
 } from "@al-ft/midgard-sdk/fraud-proof";
 import {
   type BuildTxWithRedeemer,
@@ -21,6 +20,7 @@ import {
   validatorToScriptHash,
 } from "@lucid-evolution/lucid";
 
+import { claimedReasonReachesPhase } from "../evidence/claimed-coordinate.js";
 import { buildLinearFaultContinue } from "../linear-fault-submit.js";
 import {
   fetchUtxoByOutRef,
@@ -59,10 +59,10 @@ const forcedStepAllowsDirBCompound = (
   if (faultClaim.kind === "transaction-network") {
     return (
       reason !== "NetworkIdMismatch" &&
-      rejectionReasonPhase(reason, { body_network_mismatch: true }) >= 2
+      claimedReasonReachesPhase(reason, { body_network_mismatch: true }, 2)
     );
   }
-  if (rejectionReasonPhase(reason, { body_network_mismatch: true }) > 8) {
+  if (claimedReasonReachesPhase(reason, { body_network_mismatch: true }, 9)) {
     return true;
   }
   const arm = typeof reason === "string" ? reason : Object.keys(reason)[0];

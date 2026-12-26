@@ -13,7 +13,6 @@ import { type RejectionReason } from "@al-ft/midgard-sdk/core";
 import {
   PROOF_THREAD_DIRECTION_WRONGFUL_ACCEPTANCE,
   PROOF_THREAD_DIRECTION_WRONGFUL_REJECTION,
-  rejectionReasonPhase,
   terminalVerdictContradiction,
   type VerdictSubject,
   verdictSubjectIsCanonical,
@@ -21,7 +20,10 @@ import {
 } from "@al-ft/midgard-sdk/fraud-proof";
 import { Data } from "@lucid-evolution/lucid";
 
-import { claimedItem } from "../evidence/claimed-coordinate.js";
+import {
+  claimedItem,
+  claimedReasonReachesPhase,
+} from "../evidence/claimed-coordinate.js";
 import {
   planTransactionOutputDatum,
   type TransactionOutputDatumPlan,
@@ -65,9 +67,11 @@ export const isReasonAfterOutputNonCanonical = (
   bodyNetworkMismatch = false,
 ): boolean => {
   if (
-    rejectionReasonPhase(reason, {
-      body_network_mismatch: bodyNetworkMismatch,
-    }) > 8
+    claimedReasonReachesPhase(
+      reason,
+      { body_network_mismatch: bodyNetworkMismatch },
+      9,
+    )
   ) {
     return true;
   }

@@ -7,7 +7,7 @@
 import type * as SDK from "@al-ft/midgard-sdk/core";
 import { credentialToAddress, getAddressDetails } from "@lucid-evolution/lucid";
 
-import { validationTraceResolutionHolders } from "../validation-trace-defense/holders.js";
+import { validationTraceResolutionHolders } from "../validation-trace-defense/resolution-holders.js";
 import type { NodeConfigDep } from "./config.js";
 import { seedPhraseAddress } from "./config.operational-wallets.js";
 

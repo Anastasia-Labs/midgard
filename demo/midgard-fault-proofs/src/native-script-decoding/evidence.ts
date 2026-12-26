@@ -42,10 +42,10 @@ import {
   NATIVE_SCRIPT_DECODING_REFUSAL_CLASS_DEPTH_LIMIT,
   NATIVE_SCRIPT_DECODING_REFUSAL_CLASS_MALFORMED,
   NATIVE_SCRIPT_DECODING_REFUSAL_CLASS_NODE_LIMIT,
-  rejectionReasonPhase,
 } from "@al-ft/midgard-sdk/fraud-proof";
 import { Data } from "@lucid-evolution/lucid";
 
+import { claimedReasonReachesPhase } from "../evidence/claimed-coordinate.js";
 import type { TransitionTraceReconstruction } from "../transition-trace/reconstruct.js";
 import {
   buildEventToStepMembershipProof,
@@ -404,9 +404,11 @@ export const nativeScriptDecodingCompoundFaultAdmitted = (
   bodyNetworkMismatch: boolean,
 ): boolean =>
   nativeScriptDecodingScanAccusationOrNull(reason) === null &&
-  rejectionReasonPhase(reason, {
-    body_network_mismatch: bodyNetworkMismatch,
-  }) > 7;
+  claimedReasonReachesPhase(
+    reason,
+    { body_network_mismatch: bodyNetworkMismatch },
+    8,
+  );
 
 /**
  * Twin of `engine.scan_accusation_of_v1` (2026-08-24 ruling): the three

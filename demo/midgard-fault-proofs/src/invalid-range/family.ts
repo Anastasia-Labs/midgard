@@ -1,10 +1,11 @@
 import {
   type NormalizedTimeRange,
   normalizeNativeTxValidityRange,
-  rejectionReasonPhase,
   type VerdictSubject,
   verdictSubjectIsCanonical,
 } from "@al-ft/midgard-sdk/fraud-proof";
+
+import { claimedReasonReachesPhase } from "../evidence/claimed-coordinate.js";
 
 export type InvalidRangeReason =
   | "ValidityIntervalMalformed"
@@ -50,10 +51,13 @@ export const prepareInvalidRangeEvidence = ({
       reason !== "ValidityIntervalMalformed" &&
       reason !== "ValidityIntervalExcludesBlockSlot"
     ) {
-      const phase = rejectionReasonPhase(reason, {
-        body_network_mismatch: bodyNetworkMismatch,
-      });
-      if (phase <= 3)
+      if (
+        !claimedReasonReachesPhase(
+          reason,
+          { body_network_mismatch: bodyNetworkMismatch },
+          4,
+        )
+      )
         throw new Error("invalidRange: typed rejection reason changed");
     }
   } else if (subject.direction !== 0n || subject.rejection_reason !== null) {
@@ -84,6 +88,10 @@ export const invalidRangeEvidenceCloses = (
   if (reason === "ValidityIntervalExcludesBlockSlot") return !excludesSlot;
   // Compound Direction-B fault (`InvalidRange.hs` `step_02`):
   // `InvalidRange` beats `phase > 3`, `excludesSlot` beats `phase >= 7`.
-  const phase = rejectionReasonPhase(reason, { body_network_mismatch: false });
-  return (isInvalidRange && phase > 3) || (excludesSlot && phase >= 7);
+  return (
+    (isInvalidRange &&
+      claimedReasonReachesPhase(reason, { body_network_mismatch: false }, 4)) ||
+    (excludesSlot &&
+      claimedReasonReachesPhase(reason, { body_network_mismatch: false }, 7))
+  );
 };

@@ -210,7 +210,15 @@ export const minFeeTerminalContradiction = (
     if (reason === "FeeBelowMinimum") {
       return terminalVerdictContradiction(subject, faultHolds);
     }
-    if (rejectionReasonPhase(reason, { body_network_mismatch: false }) > 2) {
+    if (
+      !(
+        typeof reason === "object" &&
+        "PlutusScriptUndecodable" in reason &&
+        reason.PlutusScriptUndecodable.item_kind !== 0n &&
+        reason.PlutusScriptUndecodable.item_kind !== 1n
+      ) &&
+      rejectionReasonPhase(reason, { body_network_mismatch: false }) > 2
+    ) {
       return faultHolds;
     }
     throw new Error("minFee: wrong forced rejection reason");
