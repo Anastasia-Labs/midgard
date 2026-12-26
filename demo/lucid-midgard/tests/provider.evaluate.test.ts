@@ -1,11 +1,7 @@
 import { decodeMidgardProofSubmission } from "@al-ft/midgard-core/cek-proof";
 import { describe, expect, it } from "vitest";
 
-import {
-  type MidgardUtxo,
-  ProviderHttpError,
-  ProviderPayloadError,
-} from "../src/index.js";
+import { ProviderHttpError, ProviderPayloadError } from "../src/index.js";
 import {
   address,
   jsonResponse,
@@ -53,29 +49,25 @@ describe("MidgardNodeProvider.evaluateTx", () => {
       );
       return jsonResponse({ redeemers: [] });
     });
-    const overlay = (count: number, script = ""): MidgardUtxo[] =>
-      Array.from({ length: count }, (_, outputIndex) => ({
-        ...outRef,
-        outputIndex,
-        derivedLocally: true,
-        output: {
-          address,
-          assets: { lovelace: 2_000_000n },
-          scriptRef: script ? { type: "PlutusV3", script } : null,
-        },
-      }));
-    const evaluate = (additionalUtxos: readonly MidgardUtxo[]) =>
+    const evaluate = (count: number, automatic?: boolean, script?: string) =>
       provider.evaluateTx(submitTx.txHex, {
-        additionalUtxos,
-        allowLedgerFallback: true,
+        allowLedgerFallback: automatic,
+        additionalUtxos: Array.from({ length: count }, (_, outputIndex) => ({
+          ...outRef,
+          outputIndex,
+          derivedLocally: true,
+          output: {
+            address,
+            assets: { lovelace: 2_000_000n },
+            scriptRef: script ? { type: "PlutusV3", script } : null,
+          },
+        })),
       });
 
-    await evaluate(overlay(256));
-    await evaluate(overlay(257));
-    await evaluate(overlay(256, "4d".repeat(2048)));
-    await provider.evaluateTx(submitTx.txHex, {
-      additionalUtxos: overlay(257),
-    });
+    await evaluate(256, true);
+    await evaluate(257, true);
+    await evaluate(256, true, "4d".repeat(2048));
+    await evaluate(257);
     expect(sent).toEqual([256, 0, 0, 257]);
   });
 

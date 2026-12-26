@@ -3,12 +3,8 @@ import {
   decodeMidgardRedeemerWitnessFieldPreimage,
   hashMidgardVersionedScript,
   MIDGARD_REDEEMER_PURPOSE_TAGS,
-  MIDGARD_SUPPORTED_SCRIPT_LANGUAGES,
 } from "@al-ft/midgard-core/codec";
-import {
-  MIDGARD_CONSENSUS_LIMITS,
-  MIDGARD_CONSENSUS_PROFILE,
-} from "@al-ft/midgard-core/consensus-profile";
+import { MIDGARD_CONSENSUS_LIMITS } from "@al-ft/midgard-core/consensus-profile";
 import { NAMED_NETWORK_L1_SLOT_CONFIGS } from "@al-ft/midgard-core/l1-slot-config";
 import { evaluateMidgardTxRedeemers } from "@al-ft/midgard-validation/phase-b";
 import { CML } from "@lucid-evolution/lucid";
@@ -17,24 +13,29 @@ import { describe, expect, it } from "vitest";
 
 import {
   BuilderInvariantError,
-  decodeMidgardUtxo,
-  encodeMidgardTxOutput,
   LucidMidgard,
   type MidgardProvider,
   type MidgardRedeemerBudget,
   type MidgardUtxo,
-  type OutRef,
-  outRefToCbor,
   ProviderCapabilityError,
 } from "../src/index.js";
+import {
+  address as pubkeyAddress,
+  makeOutRef,
+  makeUtxo,
+  zeroFeeProvider,
+} from "./finalization.fake-provider.js";
 
 // Redeemers without exUnits are given the budgets the provider evaluates for
 // a draft of the same transaction.
 
-const pubkeyAddress =
-  "addr_test1qq4jrrcfzylccwgqu3su865es52jkf7yzrdu9cw3z84nycnn3zz9lvqj7vs95tej896xkekzkufhpuk64ja7pga2g8ksdf8km4";
 // (program 1.1.0 (lam context (con unit ()))): accepts any context.
 const storedPlutusV3Script = Buffer.from("450101002499", "hex");
+const plutusV3 = {
+  kind: "plutus-v3",
+  language: "PlutusV3",
+  script: storedPlutusV3Script,
+} as const;
 const plutusV3Hash = hashMidgardVersionedScript({
   language: "PlutusV3",
   scriptBytes: storedPlutusV3Script,
@@ -44,20 +45,10 @@ const makeProvider = (
   evaluateTx?: MidgardProvider["evaluateTx"],
   minFeeA = 0n,
 ): MidgardProvider => ({
-  getUtxos: async () => [],
-  getUtxoByOutRef: async () => undefined,
+  ...zeroFeeProvider,
   getProtocolInfo: async () => ({
-    apiVersion: 1,
-    network: "Preview",
-    midgardNativeTxVersion: 1,
-    currentSlot: 0n,
-    consensusProfile: MIDGARD_CONSENSUS_PROFILE,
-    supportedScriptLanguages: MIDGARD_SUPPORTED_SCRIPT_LANGUAGES,
+    ...(await zeroFeeProvider.getProtocolInfo()),
     protocolFeeParameters: { minFeeA, minFeeB: 0n },
-    submissionLimits: {
-      maxSubmitTxCborBytes:
-        MIDGARD_CONSENSUS_PROFILE.limits.maxTxCanonicalCborBytes,
-    },
     validation: {
       strictnessProfile: "production",
       localValidationIsAuthoritative: false,
@@ -68,14 +59,6 @@ const makeProvider = (
     minFeeB: 0n,
     networkId: 0n,
   }),
-  getCurrentSlot: async () => 0n,
-  submitTx: async () => ({
-    txId: "00".repeat(32),
-    status: "queued",
-    httpStatus: 202,
-    duplicate: false,
-  }),
-  getTxStatus: async (txId) => ({ kind: "queued", txId }),
   diagnostics: () => ({
     endpoint: "memory://canonical-v1",
     protocolInfoSource: "node",
@@ -90,17 +73,8 @@ const spendAddress = CML.EnterpriseAddress.new(
   .to_address()
   .to_bech32();
 
-const scriptUtxo = (byte: number, lovelace: bigint) => {
-  const outRef: OutRef = {
-    txHash: byte.toString(16).padStart(2, "0").repeat(32),
-    outputIndex: 0,
-  };
-  return decodeMidgardUtxo({
-    outRef,
-    outRefCbor: outRefToCbor(outRef),
-    outputCbor: encodeMidgardTxOutput(spendAddress, { lovelace }),
-  });
-};
+const scriptUtxo = (byte: number, lovelace: bigint) =>
+  makeUtxo(makeOutRef(byte), { lovelace }, spendAddress);
 
 /** `tag:index` → declared units, as the transaction commits them. */
 const declaredUnits = (txCbor: Uint8Array): Record<string, string> =>
@@ -118,20 +92,21 @@ const redeemer = Buffer.from([0x80]);
 
 // The 0x22 input is given exUnits and the 0x11 input is not; inputs sort by
 // out-ref, so 0x11 is spend index 0.
-const build = async (provider: MidgardProvider) =>
-  (await LucidMidgard.new(provider, { network: "Preview", networkId: 0 }))
+const spendScripts = (lucid: LucidMidgard, lovelace: bigint) =>
+  lucid
     .newTx()
-    .attach.Script({
-      kind: "plutus-v3",
-      language: "PlutusV3",
-      script: storedPlutusV3Script,
-    })
+    .attach.Script(plutusV3)
     .collectFrom([scriptUtxo(0x22, 2_000_000n)], {
       data: redeemer,
       exUnits: { mem: 7n, steps: 9n },
     })
-    .collectFrom([scriptUtxo(0x11, 1_000_000n)], { data: redeemer })
-    .pay.ToAddress(pubkeyAddress, { lovelace: 3_000_000n });
+    .collectFrom([scriptUtxo(0x11, lovelace)], { data: redeemer });
+
+const build = async (provider: MidgardProvider) =>
+  spendScripts(
+    await LucidMidgard.new(provider, { network: "Preview", networkId: 0 }),
+    1_000_000n,
+  ).pay.ToAddress(pubkeyAddress, { lovelace: 3_000_000n });
 
 const buildBalanced = async (provider: MidgardProvider) => {
   const lucid = await LucidMidgard.new(provider, {
@@ -139,19 +114,9 @@ const buildBalanced = async (provider: MidgardProvider) => {
     networkId: 0,
   });
   lucid.selectWallet.fromAddress(pubkeyAddress, []);
-  return lucid
-    .newTx()
-    .attach.Script({
-      kind: "plutus-v3",
-      language: "PlutusV3",
-      script: storedPlutusV3Script,
-    })
-    .collectFrom([scriptUtxo(0x22, 2_000_000n)], {
-      data: redeemer,
-      exUnits: { mem: 7n, steps: 9n },
-    })
-    .collectFrom([scriptUtxo(0x11, 2_000_000n)], { data: redeemer })
-    .pay.ToAddress(pubkeyAddress, { lovelace: 2_000_000n });
+  return spendScripts(lucid, 2_000_000n).pay.ToAddress(pubkeyAddress, {
+    lovelace: 2_000_000n,
+  });
 };
 
 describe("redeemer evaluation", () => {
@@ -187,12 +152,7 @@ describe("redeemer evaluation", () => {
       return [{ tag: 1, index: 0n, memory: 500n, steps: 64_100n }];
     }, 10n);
     const lucid = await LucidMidgard.new(provider, { networkId: 0 });
-    const funding = decodeMidgardUtxo({
-      outRefCbor: outRefToCbor({ txHash: "55".repeat(32), outputIndex: 0 }),
-      outputCbor: encodeMidgardTxOutput(pubkeyAddress, {
-        lovelace: 10_000_000n,
-      }),
-    });
+    const funding = makeUtxo(makeOutRef(0x55), { lovelace: 10_000_000n });
     lucid.selectWallet.fromAddress(pubkeyAddress, [funding]);
     const [wallet, outputs] = await lucid
       .newTx()
@@ -202,11 +162,7 @@ describe("redeemer evaluation", () => {
     const [remaining, , child] = await lucid
       .newTx()
       .readFrom([scriptUtxo(0x33, 1_000_000n)])
-      .attach.Script({
-        kind: "plutus-v3",
-        language: "PlutusV3",
-        script: storedPlutusV3Script,
-      })
+      .attach.Script(plutusV3)
       .mintAssets(plutusV3Hash, { ab: 1n }, { data: redeemer })
       .pay.ToAddress(pubkeyAddress, { lovelace: 4_000_000n })
       .chain({ presetWalletInputs: wallet });
@@ -219,14 +175,15 @@ describe("redeemer evaluation", () => {
 
   it("re-drafts when evaluated exUnits move the fee until budgets fit declared ones", async () => {
     let calls = 0;
-    const builder = await buildBalanced(
-      makeProvider(async () => {
-        calls += 1;
-        const memory = calls === 1 ? 1000n : 1100n;
-        return [{ tag: 0, index: 0n, memory, steps: 1n }];
-      }, 100n),
-    );
-    const evaluated = await builder.evaluate();
+    const evaluated = await (
+      await buildBalanced(
+        makeProvider(async () => {
+          calls += 1;
+          const memory = calls === 1 ? 1000n : 1100n;
+          return [{ tag: 0, index: 0n, memory, steps: 1n }];
+        }, 100n),
+      )
+    ).evaluate();
     const completed = await evaluated.complete();
     expect(calls).toBe(3);
     expect(declaredUnits(completed.txCbor)["0:0"]).toBe("1100/1");
@@ -280,11 +237,7 @@ describe("redeemer evaluation", () => {
       await LucidMidgard.new(provider, { network: "Preview", networkId: 0 })
     )
       .newTx()
-      .attach.Script({
-        kind: "plutus-v3",
-        language: "PlutusV3",
-        script: storedPlutusV3Script,
-      })
+      .attach.Script(plutusV3)
       .collectFrom(inputs, { data: redeemer })
       .pay.ToAddress(pubkeyAddress, { lovelace: 3_000_000n })
       .complete({

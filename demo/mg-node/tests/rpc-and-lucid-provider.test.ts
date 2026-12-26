@@ -383,18 +383,12 @@ describe("mg-node public HTTP RPC, local /tx/evaluate (+additionalUtxos), and /s
       expect(budgets[0]!.index).toBe(0n);
       expect(budgets[0]!.memory).toBeGreaterThan(0n);
       expect(budgets[0]!.steps).toBeGreaterThan(0n);
+      const { memory, steps } = budgets[0]!;
       expect(
         decodeMidgardRedeemerWitnessFieldPreimage(
           child.tx.witnessSet.redeemerTxWitsPreimageCbor,
         ),
-      ).toMatchObject([
-        {
-          executionUnits: {
-            memory: budgets[0]!.memory,
-            steps: budgets[0]!.steps,
-          },
-        },
-      ]);
+      ).toMatchObject([{ executionUnits: { memory, steps } }]);
 
       // 3. Multi-operator POST /submit routing + failover
       const submitSample = makeNativeTx({

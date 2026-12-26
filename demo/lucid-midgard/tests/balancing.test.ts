@@ -1,83 +1,39 @@
 import {
   decodeMidgardNativeByteListPreimage,
   decodeMidgardNativeTxFullFromCanonicalCbor,
-  MIDGARD_SUPPORTED_SCRIPT_LANGUAGES,
 } from "@al-ft/midgard-core/codec";
-import { MIDGARD_CONSENSUS_PROFILE } from "@al-ft/midgard-core/consensus-profile";
 import { CML, valueToAssets } from "@lucid-evolution/lucid";
 import { describe, expect, it } from "vitest";
 
 import {
   BuilderInvariantError,
-  decodeMidgardUtxo,
-  encodeMidgardTxOutput,
   InsufficientFundsError,
   LucidMidgard,
   makeVKeyWitness,
   type MidgardProvider,
   type MidgardUtxo,
-  type OutRef,
-  outRefToCbor,
   walletFromExternalSigner,
 } from "../src/index.js";
-import { address, makeOutRef } from "./finalization.fake-provider.js";
-
-const addressFromKeyHash = (keyHash: CML.Ed25519KeyHash): string =>
-  CML.EnterpriseAddress.new(0, CML.Credential.new_pub_key(keyHash))
-    .to_address()
-    .to_bech32();
-
-const makeUtxo = (
-  ref: OutRef,
-  assets: Readonly<Record<string, bigint>>,
-  utxoAddress = address,
-): MidgardUtxo =>
-  decodeMidgardUtxo({
-    outRef: ref,
-    outRefCbor: outRefToCbor(ref),
-    outputCbor: encodeMidgardTxOutput(utxoAddress, assets),
-  });
+import {
+  address,
+  makeOutRef,
+  makeUtxo,
+  zeroFeeProvider,
+} from "./finalization.fake-provider.js";
+import {
+  makeWalletFixture,
+  protocolInfo,
+} from "./provider-switching-overrides.make-provider.js";
 
 const makeProvider = (
   utxos: readonly MidgardUtxo[],
   feePolicy = { minFeeA: 0n, minFeeB: 0n },
 ): MidgardProvider => ({
+  ...zeroFeeProvider,
   getUtxos: async (requestedAddress) =>
     utxos.filter((utxo) => utxo.output.address === requestedAddress),
-  getUtxoByOutRef: async () => undefined,
-  getProtocolInfo: async () => ({
-    apiVersion: 1,
-    network: "Preview",
-    midgardNativeTxVersion: 1,
-    currentSlot: 0n,
-    consensusProfile: MIDGARD_CONSENSUS_PROFILE,
-    supportedScriptLanguages: MIDGARD_SUPPORTED_SCRIPT_LANGUAGES,
-    protocolFeeParameters: feePolicy,
-    submissionLimits: {
-      maxSubmitTxCborBytes:
-        MIDGARD_CONSENSUS_PROFILE.limits.maxTxCanonicalCborBytes,
-    },
-    validation: {
-      strictnessProfile: "phase1_midgard",
-      localValidationIsAuthoritative: false,
-    },
-  }),
-  getProtocolParameters: async () => ({
-    ...feePolicy,
-    networkId: 0n,
-  }),
-  getCurrentSlot: async () => 0n,
-  submitTx: async () => ({
-    txId: "00".repeat(32),
-    status: "queued",
-    httpStatus: 202,
-    duplicate: false,
-  }),
-  getTxStatus: async (txId) => ({ kind: "queued", txId }),
-  diagnostics: () => ({
-    endpoint: "memory://test",
-    protocolInfoSource: "node",
-  }),
+  getProtocolInfo: async () => protocolInfo(feePolicy),
+  getProtocolParameters: async () => ({ ...feePolicy, networkId: 0n }),
 });
 
 const decodedOutputAssets = (outputBytes: Uint8Array) =>
@@ -92,18 +48,6 @@ const walletForAddress = () => {
     keyHash: privateKey.to_public().hash().to_hex(),
     signBodyHash: (bodyHash) => makeVKeyWitness(bodyHash, privateKey),
   });
-};
-
-const walletFixture = () => {
-  const privateKey = CML.PrivateKey.generate_ed25519();
-  const keyHash = privateKey.to_public().hash();
-  const walletAddress = addressFromKeyHash(keyHash);
-  const wallet = walletFromExternalSigner({
-    address: walletAddress,
-    keyHash: keyHash.to_hex(),
-    signBodyHash: (bodyHash) => makeVKeyWitness(bodyHash, privateKey),
-  });
-  return { address: walletAddress, wallet };
 };
 
 describe("TxBuilder balancing and fees", () => {
@@ -136,7 +80,7 @@ describe("TxBuilder balancing and fees", () => {
   });
 
   it("converges selected-wallet fees against the signed byte length", async () => {
-    const fixture = walletFixture();
+    const fixture = makeWalletFixture();
     const midgard = await LucidMidgard.new(
       makeProvider(
         [makeUtxo(makeOutRef(0x12), { lovelace: 5_000_000n }, fixture.address)],
@@ -319,27 +263,23 @@ describe("TxBuilder balancing and fees", () => {
   it.each(["provider", "preset", "override"])(
     "keeps a foreign reference from the %s out of the next wallet",
     async (source) => {
-      const { address: changeAddress } = walletFixture();
+      const { address: owner } = makeWalletFixture();
       const funding = makeUtxo(makeOutRef(0x11), { lovelace: 3_000_000n });
-      const reference = makeUtxo(
-        makeOutRef(0x22),
-        { lovelace: 5_000_000n },
-        changeAddress,
-      );
-      const midgard = await LucidMidgard.new(makeProvider([reference]), {
+      const ref = makeUtxo(makeOutRef(0x22), { lovelace: 5_000_000n }, owner);
+      const midgard = await LucidMidgard.new(makeProvider([ref]), {
         networkId: 0,
       });
       midgard.selectWallet.fromAddress(address);
-      if (source === "override") midgard.overrideUTxOs([reference]);
+      if (source === "override") midgard.overrideUTxOs([ref]);
 
       const [wallet, outputs] = await midgard
         .newTx()
         .collectFrom([funding])
-        .readFrom([reference])
+        .readFrom([ref])
         .pay.ToAddress(address, { lovelace: 2_000_000n })
         .chain({
-          changeAddress,
-          presetWalletInputs: source === "preset" ? [reference] : undefined,
+          changeAddress: owner,
+          presetWalletInputs: source === "preset" ? [ref] : undefined,
         });
       expect(wallet).toEqual([outputs[0]]);
     },
