@@ -48,14 +48,14 @@ import { TRANSITION_TRACE_YIELD_REFERENCES } from "./yield-references.js";
 export const TRANSITION_TRACE_FAMILY_DEFINITION = defineFamily<
   "transitionTrace",
   "computationThreadMint" | "fraudProofMint" | "phasMembershipWithdraw",
-  false,
+  true,
   9,
   TransitionRuntime
 >({
   category: "transitionTrace",
   stepDatumSchemas: TRANSITION_TRACE_WORKFLOW_DATUM_SCHEMAS,
   witnessRoles: CORE_WITNESS_ROLES,
-  fieldPreimageCertificate: false,
+  fieldPreimageCertificate: true,
   auxiliaryReferenceScripts: {
     ...Object.fromEntries(
       Object.values(TRANSITION_TRACE_YIELD_REFERENCES).map(({ entry }) => [
@@ -92,6 +92,10 @@ export const TRANSITION_TRACE_FAMILY_DEFINITION = defineFamily<
   },
   fieldCarriage: [
     {
+      requirementForAction: (context, input) =>
+        runFor(context).fieldRequirementForAction(input),
+    },
+    {
       rawDatum: true,
       requirementForAction: (context, input) =>
         runFor(context).requirementForAction(input),
@@ -120,7 +124,7 @@ export const createManifestBoundTransitionTraceWorkflow = async (
         steps: steps as unknown as FamilyReferenceScripts<
           "transitionTrace",
           "computationThreadMint" | "fraudProofMint" | "phasMembershipWithdraw",
-          false,
+          true,
           9
         >["steps"],
         witnesses: {
@@ -129,6 +133,8 @@ export const createManifestBoundTransitionTraceWorkflow = async (
           phasMembershipWithdraw:
             config.referenceScripts.phasMembershipWithdraw!,
         },
+        fieldPreimageCertificateMint:
+          config.referenceScripts.fieldPreimageCertificateMint!,
       },
       auxiliaryReferenceScripts: config.referenceScripts,
     },

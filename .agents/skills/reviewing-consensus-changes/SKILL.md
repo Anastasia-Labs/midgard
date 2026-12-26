@@ -1,6 +1,6 @@
 ---
 name: reviewing-consensus-changes
-description: Two-pass adversarial review of Midgard consensus-critical code, for defects and for excess. Use before committing a change to onchain/aiken, a fraud-proof family, the state queue, DA, deposits, withdrawals, watcher adjudication or a canonical codec; or when deciding whether a review finding is real.
+description: Two-pass adversarial review of Midgard consensus-critical code, for defects and for excess. Use before committing a change to onchain/plutarch, a fraud-proof family, the state queue, DA, deposits, withdrawals, watcher adjudication or a canonical codec; or when deciding whether a review finding is real.
 ---
 
 # Reviewing consensus changes
@@ -21,21 +21,23 @@ process whose cost is fees is not a finding, and machinery built for one is
 
 The skill applies when a change touches any of these:
 
-- `onchain/aiken/validators/**` and `onchain/aiken/lib/**`;
-- the fraud-proof families: `onchain/aiken/lib/midgard/fraud-proofs/**`,
+- `onchain/plutarch/src/**` and `onchain/plutarch/app/**`;
+- the fraud-proof families: `onchain/plutarch/src/Midgard/FaultProof/**`,
+  `onchain/plutarch/src/Midgard/Validators/FaultProofs/**`,
   `demo/midgard-fault-proofs/**`, `demo/midgard-sdk/src/fraud-proof/**`;
 - the state queue, scheduler, operator directory and hub oracle,
   on chain and in their SDK builders (`demo/midgard-sdk/src/state-queue*.ts`,
   `hub-oracle.ts`, `mmr.ts`, `scheduler.ts`);
 - DA bond and availability: `availability-challenge*`, `da-verifier*`,
   `da-params-governor`, and their SDK and watcher code;
-- deposits and withdrawals: `validators/user-events/**`, `reserve`,
+- deposits and withdrawals: `onchain/plutarch/src/Midgard/Validators/UserEvents/**`,
+  `onchain/plutarch/src/Midgard/Validators/Reserve.hs`,
   `demo/midgard-sdk/src/user-events/**`, `demo/midgard-sdk/src/reserve-payout/**`,
   `withdrawal-*.ts`;
 - watcher adjudication: `demo/mg-challenger/src/fault-proofs/**` and
   `demo/mg-challenger/src/verification/**`;
-- canonical codecs and their twins: `demo/midgard-core/src/codec/**`, the
-  `*-golden.test.ak` modules, and every `fixtures:*:check` generator;
+- canonical codecs and their twins: `demo/midgard-core/src/codec/**`,
+  `onchain/plutarch/src/Midgard/Lib/**`, and every `fixtures:*:check` generator;
 - parameter application: `demo/midgard-sdk/src/fraud-proof/contracts/**`,
   `protocol-contracts.ts`, `state-queue-contracts.ts`.
 
@@ -51,8 +53,8 @@ Each step ends on the condition written after "Done when".
 Fix the base (`git merge-base HEAD origin/main`, or the commit the task names)
 and produce the full diff, committed and uncommitted. List every touched
 subtree and pick its invariants file from the table below. List the gates that
-cover the touched paths (golden `:check` channels, script budgets, focused
-Aiken modules, emulator suites).
+cover the touched paths (golden `:check` channels, focused Plutarch tasty
+suites, emulator suites).
 
 Done when: the diff, the invariants files, and the gate list are written down.
 
@@ -97,8 +99,8 @@ Done when: every finding is CONFIRMED, PLAUSIBLE, or rejected with a reason.
 
 ### 5. Fix, and red-check every fix
 
-For each fix, one regression test at the cheapest level that catches it: an
-Aiken unit test for a validator predicate, an emulator scenario when the
+For each fix, one regression test at the cheapest level that catches it: a
+Plutarch unit test for a validator predicate, an emulator scenario when the
 defect only shows in a built transaction. Then red-check it `[review]`:
 reintroduce the bug in a scratch copy, run the test, and watch it fail for
 the predicted reason. A test that stays green with the bug back in proves
@@ -108,26 +110,11 @@ Do the temporary revert in a scratch copy, never with `git checkout`,
 `git stash` or `git restore` on the working tree: other sessions share it,
 and those commands destroy uncommitted work. [review]
 
-- **Aiken.** Copy the tracked and new files, without `build/` or
-  `plutus.json`, and run the copy's own focused-check script, which compiles
-  in its own directory:
-
-  ```bash
-  # S: a fresh directory outside the repository
-  S=/path/to/scratch/redcheck-<topic> && mkdir -p "$S"
-  git ls-files -z --cached --others --exclude-standard \
-    -- onchain/aiken scripts/aiken scripts/lib/aiken.mjs demo/flake.lock \
-    ':!onchain/aiken/plutus.json' |
-    xargs -0 cp --parents -t "$S"
-  # edit "$S/onchain/aiken/..." to put the bug back, then:
-  node "$S/onchain/aiken/scripts/run-focused-check.mjs" <module> <test>
-  ```
-
-  The copy needs `scripts/lib/aiken.mjs` and `demo/flake.lock` because the
-  script builds the pinned compiler from the lock `[script: scripts/lib/aiken.mjs]`.
-  The copy has no `build/`, so the first run fetches the Aiken dependencies.
-  See the disposable-build rules in
-  [aiken-contract-build](../aiken-contract-build/SKILL.md).
+- **Plutarch.** Copy `onchain/plutarch` (without `dist-newstyle/` or
+  `plutus.json`) to a scratch directory, reintroduce the bug there, and run
+  `cabal test midgard-tests --test-option=-p --test-option="<pattern>"` inside
+  `nix develop ./onchain/plutarch`, verifying a nonzero test count fails at the
+  predicted assertion.
 
 - **TypeScript.** Red-check only in a worktree no other session uses, with
   `contrib mutate`: it puts the bug back as a mutant, refuses one that changes
@@ -144,13 +131,9 @@ and those commands destroy uncommitted work. [review]
 
 A negative test must fail at the check it names, not somewhere earlier. For
 emulator negatives, `expectOnchainRefusal` rejects a failure that did not come
-from script execution, and `pnpm --dir demo/midgard-fault-proofs run
-test:traced-refusals` (run in CI on every push to main, and on a pull request
-that touches one of its inputs, which `scripts/preflight/registry.traced-refusals.mjs`
-derives; local preflight runs the pins a changed validator reaches)
-checks each `{ refusedBy, check }` pin against the named module's verbose
-trace. Blind spot: a negative without a pin
-still shows only that some validator refused, so pin the check when it matters.
+from script execution. Blind spot: a negative without a differential control
+still shows only that some validator refused, so pair each negative with a
+control differing in one field.
 [runtime: expectOnchainRefusal]
 
 Done when: every fix has a test, and the red-check output (red with the bug,
@@ -176,11 +159,9 @@ Done when: every pass-1 finding has a verdict.
 ### 7. Re-run the gates yourself
 
 Run the gates listed in step 1 and read their output. A report, including a
-subagent's, is a claim, not evidence. Aiken evidence must show a nonzero
-collected count; `run-focused-check.mjs` fails unless exactly the named tests
-ran, and an `aiken check -m` selector can collect zero tests and exit 0. A
-local Aiken result counts only from `scripts/aiken` or the repository scripts,
-never a bare `aiken` from `PATH`. [script: onchain/aiken/scripts/run-focused-check.mjs]
+subagent's, is a claim, not evidence. Plutarch evidence must show a nonzero
+collected test count in `cabal test midgard-tests`, because a tasty `-p` filter
+that matches nothing exits 0 with zero tests run. [review]
 
 Done when: each gate's command and its observed result are in the report.
 

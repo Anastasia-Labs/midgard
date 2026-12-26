@@ -191,7 +191,7 @@ export const TransitionTraceDeleteStep = asDataType<TransitionTraceDeleteStep>(
   TransitionTraceDeleteStepSchema,
 );
 
-const TransitionTraceDataSummarySchema = Data.Object({
+export const TransitionTraceDataSummarySchema = Data.Object({
   root: Data.Bytes(),
   cbor_length: Data.Integer(),
   memory: Data.Integer(),

@@ -4,10 +4,17 @@ import {
   MIDGARD_CEK_BLS_ML_RESULT_MEMORY,
   type MidgardCekDataListNode,
   type MidgardCekDataNode,
+  type MidgardCekDataPairNode,
   midgardCekStringMemoryWords,
 } from "@al-ft/midgard-core";
 
+import { compareBytes } from "./bytes.js";
 import { type MidgardCekConstantType } from "./cek-constant.js";
+import {
+  MIDGARD_CEK_MAX_VALUE_KEY_BYTES,
+  MIDGARD_CEK_MAX_VALUE_QUANTITY,
+  MIDGARD_CEK_MIN_VALUE_QUANTITY,
+} from "./cek-constant.value.js";
 import {
   type Bytes,
   rootHex,
@@ -26,7 +33,9 @@ export type MidgardCekTypedSize = {
 export type MidgardCekSizingSource = {
   readonly node: (root: Bytes) => MidgardCekDataNode;
   readonly link: (root: Bytes) => MidgardCekDataListNode;
+  readonly pairLink: (root: Bytes) => MidgardCekDataPairNode;
   readonly blob: (root: Bytes) => Buffer;
+  readonly integer: (root: Bytes) => bigint;
 };
 
 const REFUSED: MidgardCekTypedSize = Object.freeze({
@@ -156,10 +165,8 @@ export class MidgardCekSemanticSizing {
         };
       case "blsMillerLoopResult":
         return { memory: MIDGARD_CEK_BLS_ML_RESULT_MEMORY, exact: false };
-      // The PV 11 kinds are not sized from installed nodes.
       case "array":
       case "value":
-        return REFUSED;
       case "string":
       case "list":
       case "pair":
@@ -181,6 +188,23 @@ export class MidgardCekSemanticSizing {
       size =
         node.kind === "list"
           ? this.sizedItems(type.element, node.itemsRoot, node.itemsCount)
+          : REFUSED;
+    } else if (type.kind === "array") {
+      size =
+        node.kind === "list"
+          ? {
+              memory: node.itemsCount,
+              exact: this.sizedItems(
+                type.element,
+                node.itemsRoot,
+                node.itemsCount,
+              ).exact,
+            }
+          : REFUSED;
+    } else if (type.kind === "value") {
+      size =
+        node.kind === "map"
+          ? this.sizedValue(node.entriesRoot, node.entriesCount)
           : REFUSED;
     } else if (
       type.kind === "pair" &&
@@ -235,5 +259,73 @@ export class MidgardCekSemanticSizing {
       );
     }
     return size;
+  }
+
+  private sizedValue(root: Bytes, count: bigint): MidgardCekTypedSize {
+    let total = 0n;
+    let exact = true;
+    let prevPolicy: Uint8Array | undefined;
+    let cursor = root;
+    for (let remaining = count; remaining > 0n; remaining -= 1n) {
+      const pair = this.source.pairLink(cursor);
+      const policyNode = this.node(pair.key);
+      const tokensNode = this.node(pair.value);
+      if (tokensNode.kind !== "map") return REFUSED;
+      total += tokensNode.entriesCount;
+      if (exact) {
+        if (
+          policyNode.kind !== "bytes" ||
+          policyNode.bytesLength > BigInt(MIDGARD_CEK_MAX_VALUE_KEY_BYTES) ||
+          tokensNode.entriesCount === 0n
+        ) {
+          exact = false;
+        } else {
+          const policyBytes = this.blob(policyNode.bytesRoot);
+          if (
+            prevPolicy !== undefined &&
+            compareBytes(prevPolicy, policyBytes) >= 0
+          ) {
+            exact = false;
+          }
+          prevPolicy = policyBytes;
+        }
+      }
+      if (exact) {
+        let prevToken: Uint8Array | undefined;
+        let tokCursor = tokensNode.entriesRoot;
+        for (
+          let tokRem = tokensNode.entriesCount;
+          tokRem > 0n && exact;
+          tokRem -= 1n
+        ) {
+          const tokPair = this.source.pairLink(tokCursor);
+          const tokNode = this.node(tokPair.key);
+          const qtyNode = this.node(tokPair.value);
+          if (
+            tokNode.kind !== "bytes" ||
+            tokNode.bytesLength > BigInt(MIDGARD_CEK_MAX_VALUE_KEY_BYTES) ||
+            qtyNode.kind !== "integer"
+          ) {
+            exact = false;
+          } else {
+            const tokBytes = this.blob(tokNode.bytesRoot);
+            const qty = this.source.integer(tokPair.value);
+            if (
+              (prevToken !== undefined &&
+                compareBytes(prevToken, tokBytes) >= 0) ||
+              qty === 0n ||
+              qty < MIDGARD_CEK_MIN_VALUE_QUANTITY ||
+              qty > MIDGARD_CEK_MAX_VALUE_QUANTITY
+            ) {
+              exact = false;
+            }
+            prevToken = tokBytes;
+          }
+          tokCursor = tokPair.tail;
+        }
+      }
+      cursor = pair.tail;
+    }
+    return { memory: total, exact };
   }
 }

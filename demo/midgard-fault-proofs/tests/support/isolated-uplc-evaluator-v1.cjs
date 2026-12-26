@@ -37,6 +37,7 @@ const result = uplc.eval_phase_two_raw(
   BigInt(request.zeroTime),
   BigInt(request.zeroSlot),
   request.slotLength,
+  request.protocolMajorVersion,
 );
 
 fs.writeFileSync(

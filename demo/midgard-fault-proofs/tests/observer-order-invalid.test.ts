@@ -348,4 +348,54 @@ describe("observerOrderInvalid V1 semantics", () => {
       admitObserverOrderInvalidArtifact({ ...artifact, observerIndex }),
     ).toThrow(/observer index/u);
   });
+
+  it("uses O(1) out-of-range and clean earlier-violation exits in Dir B while preserving Dir-A refusal", () => {
+    const many = Array.from({ length: 48 }, (_, index) => observer(index + 1));
+    const manyField = encodeMidgardFieldPreimage(many);
+    const outOfRange = planObserverOrderInvalidStagedWalk({
+      transactionId: txId,
+      fieldPreimageCbor: manyField.toString("hex"),
+      observerIndex: 60n,
+      direction: 1n,
+    });
+    expect(outOfRange.walk).toHaveLength(1);
+    expect(outOfRange.walk[0]).toEqual(outOfRange.initialWalk);
+    expect(outOfRange.violation).toBe(false);
+
+    const unordered = [observer(2), observer(1), observer(3)];
+    const unorderedField = encodeMidgardFieldPreimage(unordered);
+    const outOfRangeUnordered = evidence(rejected(5), unordered, 5);
+    expect(outOfRangeUnordered.violation).toBe(false);
+    expect(observerOrderInvalidEvidenceCloses(outOfRangeUnordered)).toBe(true);
+    const earlierDirB = evidence(rejected(2), unordered, 2);
+    expect(earlierDirB.violation).toBe(false);
+    expect(observerOrderInvalidEvidenceCloses(earlierDirB)).toBe(true);
+    const earlierPlan = planObserverOrderInvalidStagedWalk({
+      transactionId: txId,
+      fieldPreimageCbor: unorderedField.toString("hex"),
+      observerIndex: 2n,
+      direction: 1n,
+    });
+    expect(earlierPlan.walk.map(({ nextItemIndex }) => nextItemIndex)).toEqual([
+      2,
+    ]);
+    expect(earlierPlan.violation).toBe(false);
+
+    const multiBatch = Array.from({ length: 30 }, (_, index) =>
+      observer(index + 1),
+    );
+    multiBatch[25] = observer(25);
+    const multiBatchPlan = planObserverOrderInvalidStagedWalk({
+      transactionId: txId,
+      fieldPreimageCbor: encodeMidgardFieldPreimage(multiBatch).toString("hex"),
+      observerIndex: 28n,
+      direction: 1n,
+    });
+    expect(
+      multiBatchPlan.walk.map(({ nextItemIndex }) => nextItemIndex),
+    ).toEqual([24, 26]);
+    expect(multiBatchPlan.violation).toBe(false);
+
+    expect(() => evidence(accepted, unordered, 2)).toThrow(/earlier/u);
+  });
 });

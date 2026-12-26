@@ -24,9 +24,38 @@ export const ConservationClaimSchema = Data.Enum([
     }),
   }),
   Data.Literal("ForcedConservation"),
+  Data.Object({
+    ForcedAcceptedImbalance: Data.Object({
+      asset: ClaimedAssetSchema,
+      direction: ClaimedImbalanceDirectionSchema,
+    }),
+  }),
 ]);
 
 export type ConservationClaim = Data.Static<typeof ConservationClaimSchema>;
+
+export type ConservationAcceptedClaim = Extract<
+  ConservationClaim,
+  { AcceptedImbalance: unknown }
+>;
+
+export type ConservationForcedClaim =
+  | "ForcedConservation"
+  | Extract<ConservationClaim, { ForcedAcceptedImbalance: unknown }>;
+
+export const isForcedConservationClaim = (
+  claim: ConservationClaim,
+): claim is ConservationForcedClaim =>
+  claim === "ForcedConservation" || "ForcedAcceptedImbalance" in claim;
+
+export const conservationImbalanceClaim = (
+  claim: ConservationClaim,
+): ConservationAcceptedClaim["AcceptedImbalance"] | null =>
+  claim === "ForcedConservation"
+    ? null
+    : "AcceptedImbalance" in claim
+      ? claim.AcceptedImbalance
+      : claim.ForcedAcceptedImbalance;
 
 export const ConservationClaim = asDataType<ConservationClaim>(
   ConservationClaimSchema,

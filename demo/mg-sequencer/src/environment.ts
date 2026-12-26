@@ -106,7 +106,7 @@ export const contractDeploymentInfoPathOverride = (): string | undefined =>
   trimmedEnvironmentValue("MIDGARD_CONTRACT_DEPLOYMENT_INFO_PATH");
 
 /**
- * Override for the Aiken blueprint. Both readers fall back to their own
+ * Override for the Plutarch blueprint. Both readers fall back to their own
  * candidate list, which legitimately differs by module depth, so only the
  * override is shared.
  */

@@ -24,8 +24,11 @@ import type { ResolvedProverSigner } from "../runtime.js";
 import type { SubmitStep01TxInclusion } from "../step-support.js";
 import type { FaultProofWitnessReferenceScripts } from "../witness-reference-scripts.js";
 import type { ScriptIntegrityHashMissingContracts } from "./contracts.js";
-import type { ScriptIntegrityHashMissingEvidence } from "./family.js";
-import { prepareScriptIntegrityHashMissingEvidence } from "./family.js";
+import {
+  prepareScriptIntegrityHashMissingEvidence,
+  type ScriptIntegrityHashMissingEvidence,
+  scriptIntegrityHashMissingUsesDirectNonEmptyHash,
+} from "./family.js";
 import {
   ScriptIntegritySpendRedeemers,
   ScriptIntegrityStep02DatumSchema,
@@ -245,6 +248,44 @@ export const buildScriptIntegrityHashMissingStep03Direct = async ({
         witness_set: witnessSet,
         script_witnesses: scriptCarriage,
         redeemers: redeemerCarriage,
+      },
+    }),
+  });
+};
+
+export const buildScriptIntegrityHashMissingStep03DirectNonEmptyHash = async ({
+  evidence: rawEvidence,
+  nativeTxCompactCbor,
+  ...args
+}: Common & {
+  readonly evidence: ScriptIntegrityHashMissingEvidence;
+  readonly nativeTxCompactCbor: string;
+}) => {
+  const evidence = prepareScriptIntegrityHashMissingEvidence(rawEvidence);
+  if (!scriptIntegrityHashMissingUsesDirectNonEmptyHash(evidence))
+    throw new Error(
+      "scriptIntegrityHashMissing DirectNonEmptyHash requires Dir B with non-empty script_integrity_hash",
+    );
+  const nextDatum = Data.to(
+    {
+      fraud_prover: args.signer.paymentKeyHash,
+      data: {
+        subject: evidence.subject,
+        script_integrity_hash: evidence.scriptIntegrityHash,
+        contains_non_native_script: false,
+        has_redeemers: false,
+      },
+    } as never,
+    ScriptIntegrityStep04DatumSchema as never,
+  );
+  return await buildScriptIntegrityHashMissingStep03({
+    ...args,
+    nextDatum,
+    buildArgs: ({ input_index, output_index }) => ({
+      DirectNonEmptyHash: {
+        input_index,
+        output_index,
+        native_tx_compact_cbor: nativeTxCompactCbor,
       },
     }),
   });

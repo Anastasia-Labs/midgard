@@ -1,4 +1,4 @@
-module Midgard.Scripts (MidgardScripts (..), MidgardRefScripts (..), readAikenScripts) where
+module Midgard.Scripts (MidgardScripts (..), MidgardRefScripts (..), readPlutarchScripts) where
 
 import Cardano.Api qualified as C
 import Convex.PlutusLedger.V1 (transScriptHash)
@@ -7,7 +7,7 @@ import PlutusLedgerApi.V1 (scriptHashAddress)
 import PlutusTx.Builtins qualified as PlutusTx
 import Ply
 
-import Midgard.Constants (hubOracleMintingPolicyId)
+import Midgard.Constants (hubOracleMintingPolicyId, lostDefenseReceiptPolicyId)
 import Midgard.ScriptUtils (mintingPolicyId, policyIdBytes, validatorHash)
 import Midgard.Types.ActiveOperators qualified as ActiveOperators
 import Midgard.Types.RegisteredOperators qualified as RegisteredOperators
@@ -69,20 +69,21 @@ data MidgardRefScripts = MidgardRefScripts
   }
   deriving stock (Show)
 
-readAikenScripts :: IO MidgardScripts
-readAikenScripts = do
-  aikenBp <- readBlueprint "../onchain/aiken/plutus.json"
-  registeredOperatorsValidator' <- getTypedScript aikenBp "operator_directory/registered_operators.spend.spend"
-  registeredOperatorsPolicy' <- getTypedScript aikenBp "operator_directory/registered_operators.mint.mint"
-  activeOperatorsValidator' <- getTypedScript aikenBp "operator_directory/active_operators.spend.spend"
-  activeOperatorsPolicy' <- getTypedScript aikenBp "operator_directory/active_operators.mint.mint"
-  retiredOperatorsValidator' <- getTypedScript aikenBp "operator_directory/retired_operators.spend.spend"
-  retiredOperatorsPolicy' <- getTypedScript aikenBp "operator_directory/retired_operators.mint.mint"
-  schedulerPolicy' <- getTypedScript aikenBp "scheduler.mint.mint"
-  schedulerValidator' <- getTypedScript aikenBp "scheduler.spend.spend"
+readPlutarchScripts :: IO MidgardScripts
+readPlutarchScripts = do
+  bp <- readBlueprint "../onchain/plutarch/plutus.json"
+  registeredOperatorsValidator' <- getTypedScript bp "operator_directory/registered_operators.spend.spend"
+  registeredOperatorsPolicy' <- getTypedScript bp "operator_directory/registered_operators.mint.mint"
+  activeOperatorsValidator' <- getTypedScript bp "operator_directory/active_operators.spend.spend"
+  activeOperatorsPolicy' <- getTypedScript bp "operator_directory/active_operators.mint.mint"
+  retiredOperatorsValidator' <- getTypedScript bp "operator_directory/retired_operators.spend.spend"
+  retiredOperatorsPolicy' <- getTypedScript bp "operator_directory/retired_operators.mint.mint"
+  schedulerPolicy' <- getTypedScript bp "scheduler.mint.mint"
+  schedulerValidator' <- getTypedScript bp "scheduler.spend.spend"
   let retiredOperatorsPolicy =
         retiredOperatorsPolicy'
           #! PlutusTx.toBuiltin (policyIdBytes hubOracleMintingPolicyId)
+          #! PlutusTx.toBuiltin (policyIdBytes lostDefenseReceiptPolicyId)
   let registeredOperatorsPolicy =
         registeredOperatorsPolicy'
           #! PlutusTx.toBuiltin (policyIdBytes $ mintingPolicyId retiredOperatorsPolicy)
@@ -92,6 +93,7 @@ readAikenScripts = do
           #! PlutusTx.toBuiltin (policyIdBytes hubOracleMintingPolicyId)
           #! PlutusTx.toBuiltin (policyIdBytes $ mintingPolicyId registeredOperatorsPolicy)
           #! PlutusTx.toBuiltin (policyIdBytes $ mintingPolicyId retiredOperatorsPolicy)
+          #! PlutusTx.toBuiltin (policyIdBytes lostDefenseReceiptPolicyId)
   let registeredOperatorsValidator =
         registeredOperatorsValidator'
           #$! PlutusTx.toBuiltin

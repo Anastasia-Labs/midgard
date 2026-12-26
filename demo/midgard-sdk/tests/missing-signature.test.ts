@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 import { h28, h32 } from "@al-ft/midgard-test-support/hex";
-import { Data } from "@lucid-evolution/lucid";
+import { Constr, Data } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 import { describe, expect, it } from "vitest";
 
@@ -33,7 +33,7 @@ const roundTrip = <T>(value: T, schema: Parameters<typeof Data.to>[1]): T =>
   Data.from(Data.to(value, schema), schema) as T;
 
 describe("missing-signature v1 SDK wire twins", () => {
-  it("round-trips every step state and argument in Aiken field order", () => {
+  it("round-trips every step state and argument in Plutarch field order", () => {
     const step01 = {
       input_index: 0n,
       output_index: 1n,
@@ -63,24 +63,8 @@ describe("missing-signature v1 SDK wire twins", () => {
       step02Args,
     );
 
-    const step03State = {
-      missing_required_signer_hash: h28(0x77),
-      ...step02State,
-    };
-    const step03Args = {
-      input_index: 0n,
-      output_index: 1n,
-      missing_required_signer_vkey: h32(0x88),
-    };
-    expect(roundTrip(step03State, SDK.MissingSignatureStep03State)).toEqual(
-      step03State,
-    );
-    expect(roundTrip(step03Args, SDK.MissingSignatureStep03Args)).toEqual(
-      step03Args,
-    );
-
     const step04State = {
-      missing_required_signer_vkey: h32(0x88),
+      missing_required_signer_hash: h28(0x77),
       ...step02State,
       field_walk_checkpoint_hash: "",
     };
@@ -110,6 +94,174 @@ describe("missing-signature v1 SDK wire twins", () => {
     expect(roundTrip(step04Finalize, SDK.MissingSignatureStep04Args)).toEqual(
       step04Finalize,
     );
+
+    expect(
+      (
+        SDK.MissingSignatureStep01SpendRedeemerSchema as {
+          anyOf: readonly unknown[];
+        }
+      ).anyOf,
+    ).toHaveLength(3);
+
+    const chunkedStep01: SDK.MissingSignatureStep01CarriedSpendRedeemer = {
+      Continue: [
+        {
+          PublishedChunkInclusion: [
+            {
+              input_index: 0n,
+              output_index: 1n,
+              hub_ref_input_index: 2n,
+              state_queue_node_ref_input_index: 3n,
+              native_tx_id: h32(0x44),
+              l2_transaction_source_cbor: "80",
+              transactions_phas_root: h32(0x55),
+              ordered_chunk_reference_input_indices: [4n, 5n, 6n, 7n],
+            },
+          ],
+        },
+      ],
+    };
+    const chunkedRaw = Data.from(
+      Data.to(chunkedStep01, SDK.MissingSignatureStep01CarriedSpendRedeemer),
+    );
+    expect(chunkedRaw).toBeInstanceOf(Constr);
+    expect((chunkedRaw as Constr<Data>).index).toBe(1);
+    expect(
+      roundTrip(chunkedStep01, SDK.MissingSignatureStep01CarriedSpendRedeemer),
+    ).toEqual(chunkedStep01);
+
+    const forcedAcceptedStep01: SDK.MissingSignatureStep01CarriedSpendRedeemer =
+      {
+        ForcedAcceptedContinue: {
+          input_index: 0n,
+          output_index: 1n,
+          header: {
+            prevUtxosRoot: h32(0x01),
+            utxosRoot: h32(0x02),
+            withdrawalsRoot: h32(0x03),
+            forcedTransactionsRoot: h32(0x04),
+            transactionsRoot: h32(0x05),
+            depositsRoot: h32(0x06),
+            transitionTraceRoot: h32(0x07),
+            eventToStepRoot: h32(0x08),
+            validationTracesRoot: h32(0x0d),
+            withdrawalCount: 0n,
+            forcedTransactionCount: 1n,
+            l2TransactionCount: 1n,
+            depositCount: 0n,
+            totalEventCount: 1n,
+            transitionStepCount: 1n,
+            validationTraceCount: 0n,
+            startTime: 1000n,
+            endTime: 2000n,
+            blockSlot: 10n,
+            expectedNetworkId: 0n,
+            minFeeA: 0n,
+            minFeeB: 0n,
+            totalFees: 0n,
+            prevHeaderHash: h28(0x09),
+            operatorVkey: h28(0x0a),
+            protocolVersion: 1n,
+          },
+          membership: {
+            phas_root: h32(0x0b),
+            key: { transactionId: h32(0x0c), outputIndex: 0n },
+            value: {
+              tx_id: h32(0x44),
+              submitted_source: {
+                compact_cbor: "80",
+                witness_set_compact_cbor: "80",
+                field_preimage_lengths_cbor: "80",
+              },
+              verdict: "ForcedTxValid",
+            },
+            proof,
+          },
+        },
+      };
+    const forcedAcceptedRaw = Data.from(
+      Data.to(
+        forcedAcceptedStep01,
+        SDK.MissingSignatureStep01CarriedSpendRedeemer,
+      ),
+    );
+    expect(forcedAcceptedRaw).toBeInstanceOf(Constr);
+    expect((forcedAcceptedRaw as Constr<Data>).index).toBe(3);
+    expect(
+      roundTrip(
+        forcedAcceptedStep01,
+        SDK.MissingSignatureStep01CarriedSpendRedeemer,
+      ),
+    ).toEqual(forcedAcceptedStep01);
+
+    // Dual-arity step-02 & step-04 datum codecs: legacy 2-/4-field (srcKind=0)
+    // and forced-accepted 3-/5-field (srcKind=1).
+    const prover = h28(0xaa);
+    const legacyStep02Cbor = SDK.encodeMissingSignatureStep02Datum({
+      fraud_prover: prover,
+      data: step02State,
+    });
+    const forcedStep02Cbor = SDK.encodeMissingSignatureStep02Datum({
+      fraud_prover: prover,
+      data: { ...step02State, source_kind: 1n },
+    });
+    expect(
+      (
+        (
+          (Data.from(legacyStep02Cbor) as Constr<Data>)
+            .fields[1] as Constr<Data>
+        ).fields[0] as Constr<Data>
+      ).fields,
+    ).toHaveLength(2);
+    expect(
+      (
+        (
+          (Data.from(forcedStep02Cbor) as Constr<Data>)
+            .fields[1] as Constr<Data>
+        ).fields[0] as Constr<Data>
+      ).fields,
+    ).toHaveLength(3);
+    expect(SDK.decodeMissingSignatureStep02Datum(legacyStep02Cbor)).toEqual({
+      fraud_prover: prover,
+      data: { ...step02State, source_kind: 0n },
+    });
+    expect(SDK.decodeMissingSignatureStep02Datum(forcedStep02Cbor)).toEqual({
+      fraud_prover: prover,
+      data: { ...step02State, source_kind: 1n },
+    });
+
+    const legacyStep04Cbor = SDK.encodeMissingSignatureStep04Datum({
+      fraud_prover: prover,
+      data: step04State,
+    });
+    const forcedStep04Cbor = SDK.encodeMissingSignatureStep04Datum({
+      fraud_prover: prover,
+      data: { ...step04State, source_kind: 1n },
+    });
+    expect(
+      (
+        (
+          (Data.from(legacyStep04Cbor) as Constr<Data>)
+            .fields[1] as Constr<Data>
+        ).fields[0] as Constr<Data>
+      ).fields,
+    ).toHaveLength(4);
+    expect(
+      (
+        (
+          (Data.from(forcedStep04Cbor) as Constr<Data>)
+            .fields[1] as Constr<Data>
+        ).fields[0] as Constr<Data>
+      ).fields,
+    ).toHaveLength(5);
+    expect(SDK.decodeMissingSignatureStep04Datum(legacyStep04Cbor)).toEqual({
+      fraud_prover: prover,
+      data: { ...step04State, source_kind: 0n },
+    });
+    expect(SDK.decodeMissingSignatureStep04Datum(forcedStep04Cbor)).toEqual({
+      fraud_prover: prover,
+      data: { ...step04State, source_kind: 1n },
+    });
   });
 
   it("pins canonical field-7 checkpoints and rejects unreachable thread state", () => {
@@ -159,7 +311,7 @@ describe("missing-signature deployment parameter sensitivity", () => {
         readFileSync(
           process.env.MIDGARD_REAL_BLUEPRINT_PATH ??
             fileURLToPath(
-              new URL("../../../onchain/aiken/plutus.json", import.meta.url),
+              new URL("../../../onchain/plutarch/plutus.json", import.meta.url),
             ),
           "utf8",
         ),
@@ -186,8 +338,8 @@ describe("missing-signature deployment parameter sensitivity", () => {
         fraudProof: { ...shared.fraudProof, policyId: h28(0x99) },
       }),
     );
-    expect(chain.steps).toHaveLength(4);
-    expect(rebound.steps).toHaveLength(4);
+    expect(chain.steps).toHaveLength(3);
+    expect(rebound.steps).toHaveLength(3);
     const hashes = chain.steps.map((step) => step.spendingScriptHash);
     for (const [index, step] of rebound.steps.entries()) {
       expect(

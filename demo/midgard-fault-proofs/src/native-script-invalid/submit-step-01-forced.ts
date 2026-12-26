@@ -74,10 +74,11 @@ export const buildNativeScriptInvalidStep01Forced = async ({
   readonly forcedSource: ForcedPayload;
   readonly referenceScriptUtxo: UTxO;
 }) => {
-  if (state.subject.direction !== 1n)
-    throw new Error(
-      "nativeScriptInvalid: expected exact wrongful rejection subject",
-    );
+  if (
+    state.subject.source_kind !== 1n ||
+    (state.subject.direction !== 0n && state.subject.direction !== 1n)
+  )
+    throw new Error("nativeScriptInvalid: expected forced verdict subject");
   const { threadUtxo, threadToken } = await requireLinearFaultThreadUtxo({
     lucid,
     contracts,

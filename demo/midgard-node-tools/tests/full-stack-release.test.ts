@@ -57,12 +57,12 @@ async function finalizedStack(name: string) {
     sample.watcher.releaseInput = join(checkout, "release-input.json");
   });
   config.nodeRoot = join(checkout, "demo/mg-sequencer");
-  const blueprint = join(checkout, "onchain/aiken/plutus.json");
+  const blueprint = join(checkout, "onchain/plutarch/plutus.json");
   const manifest = join(
     config.nodeRoot,
     "deploymentInfo/contract-deployment-info.json",
   );
-  await mkdir(join(checkout, "onchain/aiken"), { recursive: true });
+  await mkdir(join(checkout, "onchain/plutarch"), { recursive: true });
   await mkdir(join(config.nodeRoot, "deploymentInfo"), { recursive: true });
   await writeFile(blueprint, fixture.blueprintJson);
   await writeFile(manifest, JSON.stringify(fixture.manifest));

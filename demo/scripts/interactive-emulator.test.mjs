@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import {
+  chmod,
   cp,
   mkdir,
   mkdtemp,
@@ -20,23 +21,32 @@ import { deploymentProfileInputs } from "../../scripts/preflight/derive.mjs";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
 
+/**
+ * Set `name` in process.env for the rest of the test (undefined deletes it).
+ */
+const withEnv = (t, name, value) => {
+  const previous = process.env[name];
+  t.after(() => {
+    if (previous === undefined) delete process.env[name];
+    else process.env[name] = previous;
+  });
+  if (value === undefined) delete process.env[name];
+  else process.env[name] = value;
+};
+
 const makeFixture = async (t) => {
   const fixture = await mkdtemp(join(tmpdir(), "midgard-interactive-setup-"));
   t.after(() => rm(fixture, { recursive: true, force: true }));
-  // A minimal isolated producer tree: the real aiken from demo/flake.lock
-  // builds one trivial validator against the generated env modules, without
-  // compiling the contracts or changing the working checkout's profile.
+  // A minimal isolated producer tree with a stub midgard-export executable
+  // that writes a minimal CIP-57 blueprint for the requested profile without
+  // compiling the full Haskell package or mutating the working checkout.
   for (const path of [
     "config/deployments",
     "demo/package.json",
     "demo/midgard-test-support/interactive-emulator.js",
     "demo/midgard-test-support/build-lock.js",
-    "demo/midgard-fault-proofs/scripts/traced-blueprint.mjs",
     // The profile generator and every file it names, derived.
     ...deploymentProfileInputs(root),
-    "onchain/aiken/aiken.toml",
-    "onchain/aiken/aiken.lock",
-    "onchain/aiken/lib/midgard/common/types.ak",
   ]) {
     const target = join(fixture, path);
     await mkdir(dirname(target), { recursive: true });
@@ -49,23 +59,48 @@ const makeFixture = async (t) => {
   );
   for (const directory of [
     "demo/midgard-core/src",
-    "onchain/aiken/env",
-    "onchain/aiken/validators",
-    "onchain/aiken/build/interactive-emulator",
+    "onchain/plutarch/src/Midgard/Env",
+    "onchain/plutarch/app",
+    "onchain/plutarch/build/interactive-emulator",
   ])
     await mkdir(join(fixture, directory), { recursive: true });
   await writeFile(
-    join(fixture, "onchain/aiken/validators/always.ak"),
-    "validator always {\n  spend(_d: Option<Data>, _r: Data, _o: Data, _t: Data) {\n    True\n  }\n}\n",
+    join(fixture, "onchain/plutarch/midgard-plutarch.cabal"),
+    "cabal-version: 3.0\nname: midgard-plutarch\n",
   );
-  // The checkout's fetched dependencies, when present, save a download.
-  await cp(
-    join(root, "onchain/aiken/build/packages"),
-    join(fixture, "onchain/aiken/build/packages"),
-    { recursive: true },
-  ).catch((error) => {
-    if (error.code !== "ENOENT") throw error;
-  });
+  await writeFile(
+    join(fixture, "onchain/plutarch/cabal.project"),
+    "packages: .\n",
+  );
+  await writeFile(
+    join(fixture, "onchain/plutarch/blueprint-schema.json"),
+    JSON.stringify({ validators: [], definitions: {} }),
+  );
+  await writeFile(
+    join(fixture, "onchain/plutarch/app/Main.hs"),
+    "module Main where\nmain :: IO ()\nmain = pure ()\n",
+  );
+  const exporter = join(fixture, "stub-midgard-export.mjs");
+  await writeFile(
+    exporter,
+    `#!/usr/bin/env node
+import { mkdirSync, writeFileSync } from "node:fs";
+import { dirname } from "node:path";
+const args = process.argv.slice(2);
+const out = args.at(-1);
+mkdirSync(dirname(out), { recursive: true });
+writeFileSync(
+  out,
+  JSON.stringify({
+    preamble: { title: "stub", version: "0.0.0", plutusVersion: "v3" },
+    validators: [{ title: "always.always.spend", compiledCode: "00", hash: "00".repeat(28) }],
+  }) + "\\n",
+);
+`,
+  );
+  await chmod(exporter, 0o755);
+  withEnv(t, "MIDGARD_EXPORT_BIN", exporter);
+
   const load = (path) => import(pathToFileURL(join(fixture, path)).href);
   const profiles = await load("demo/scripts/deployment-profiles.mjs");
   const stamp = await load("demo/scripts/lib/blueprint-stamp.mjs");
@@ -86,20 +121,7 @@ const makeFixture = async (t) => {
   return { fixture, profiles, stamp, setup, blueprint, record };
 };
 
-/**
- * Set `name` in process.env for the rest of the test (undefined deletes it).
- */
-const withEnv = (t, name, value) => {
-  const previous = process.env[name];
-  t.after(() => {
-    if (previous === undefined) delete process.env[name];
-    else process.env[name] = previous;
-  });
-  if (value === undefined) delete process.env[name];
-  else process.env[name] = value;
-};
-
-/** Whether `path` holds a blueprint the real compiler wrote. */
+/** Whether `path` holds a blueprint the exporter wrote. */
 const isBuilt = async (path) => {
   try {
     return JSON.parse(await readFile(path, "utf8")).validators.length > 0;
@@ -110,7 +132,7 @@ const isBuilt = async (path) => {
 
 for (const generated of [
   "demo/midgard-core/src/generated-deployment-profiles.ts",
-  "onchain/aiken/env/preprod-emulator-testing.ak",
+  "onchain/plutarch/src/Midgard/Env/Profiles.hs",
 ]) {
   test(`interactive setup refuses stale ${generated} despite a fresh cache stamp`, async (t) => {
     const { fixture, stamp, setup, blueprint, record } = await makeFixture(t);
@@ -121,7 +143,7 @@ for (const generated of [
     const target = join(fixture, generated);
     await writeFile(
       target,
-      (await readFile(target, "utf8")) + "\n// stale producer output\n",
+      (await readFile(target, "utf8")) + "\n-- stale producer output\n",
     );
     await record();
     assert.equal(
@@ -211,7 +233,10 @@ for (const [name, corrupt] of [
   [
     "built from other sources",
     async ({ fixture }) =>
-      writeFile(join(fixture, "onchain/aiken/aiken.toml"), "changed\n"),
+      writeFile(
+        join(fixture, "onchain/plutarch/cabal.project"),
+        "packages: .\n-- changed\n",
+      ),
   ],
 ]) {
   test(`required prebuilt interactive blueprint: ${name} fails instead of rebuilding`, async (t) => {
@@ -227,66 +252,5 @@ for (const [name, corrupt] of [
       /MIDGARD_REQUIRE_PREBUILT_BLUEPRINTS=1 forbids rebuilding the interactive emulator blueprint/u,
     );
     assert.equal(await isBuilt(blueprint), false);
-  });
-}
-
-test("traced blueprint is built, then reused only while its record matches", async (t) => {
-  const { fixture } = await makeFixture(t);
-  withEnv(t, "MIDGARD_REQUIRE_PREBUILT_BLUEPRINTS", undefined);
-  const traced = await import(
-    pathToFileURL(
-      join(fixture, "demo/midgard-fault-proofs/scripts/traced-blueprint.mjs"),
-    ).href
-  );
-  const path = traced.tracedBlueprint("preprod-testing");
-  assert.equal(await isBuilt(path), true);
-  const built = await readFile(path, "utf8");
-  assert.equal(traced.tracedBlueprint("preprod-testing"), path);
-  assert.equal(await readFile(path, "utf8"), built);
-  // A blueprint swapped under its record is rebuilt, not trusted.
-  await writeFile(path, "swapped");
-  traced.tracedBlueprint("preprod-testing");
-  assert.equal(await readFile(path, "utf8"), built);
-});
-
-for (const [name, corrupt] of [
-  ["missing", async (path) => rm(path)],
-  ["modified after its record", async (path) => writeFile(path, "swapped")],
-  [
-    "recorded for another profile",
-    async (path) => {
-      const record = join(dirname(path), "traced-build.json");
-      const recorded = JSON.parse(await readFile(record, "utf8"));
-      await writeFile(
-        record,
-        JSON.stringify({ ...recorded, profile: "preprod-emulator-testing" }),
-      );
-    },
-  ],
-  [
-    "built from other sources",
-    async (path) =>
-      writeFile(join(dirname(path), "../../../aiken.toml"), "changed\n"),
-  ],
-]) {
-  test(`required prebuilt traced blueprint: ${name} fails instead of rebuilding`, async (t) => {
-    const { fixture } = await makeFixture(t);
-    const traced = await import(
-      pathToFileURL(
-        join(fixture, "demo/midgard-fault-proofs/scripts/traced-blueprint.mjs"),
-      ).href
-    );
-    withEnv(t, "MIDGARD_REQUIRE_PREBUILT_BLUEPRINTS", undefined);
-    const path = traced.tracedBlueprint("preprod-testing");
-    withEnv(t, "MIDGARD_REQUIRE_PREBUILT_BLUEPRINTS", "1");
-    assert.equal(traced.tracedBlueprint("preprod-testing"), path);
-    await corrupt(path);
-    const corrupted = await readFile(path, "utf8").catch(() => null);
-    assert.throws(
-      () => traced.tracedBlueprint("preprod-testing"),
-      /MIDGARD_REQUIRE_PREBUILT_BLUEPRINTS=1 forbids rebuilding the traced preprod-testing blueprint/u,
-    );
-    // Not rebuilt: the blueprint is exactly as the corruption left it.
-    assert.equal(await readFile(path, "utf8").catch(() => null), corrupted);
   });
 }

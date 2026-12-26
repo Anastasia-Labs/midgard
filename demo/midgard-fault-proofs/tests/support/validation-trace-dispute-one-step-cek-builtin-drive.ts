@@ -227,8 +227,7 @@ export const cekBuiltinDrive = ({
  * The rows of the CEK builtin step `drive` sets up, with `cekBuiltinDrive`'s
  * options; the drive returned for further rows. `refuses` declares, inside
  * the rows, the case that pins a hop refused: it and its `refusedBy` pin sit
- * in the test file, where the traced refusal run plans it and records it
- * (scripts/run-traced-refusals.mjs).
+ * in the test file.
  */
 export const describeCekBuiltinStep = (
   options: Parameters<typeof cekBuiltinDrive>[0],

@@ -152,7 +152,7 @@ export const requirementIdentity = (
         requirement.certificate.mintingScript,
       ),
       compactCbor: requirement.compactCbor,
-      witnessSetCompactCbor: requirement.witnessSetCompactCbor ?? null,
+      witnessSetCompactCbor: requirement.witnessSetCompactCbor,
     }),
   );
   return Object.freeze({

@@ -29,10 +29,10 @@ export const ensureArtifacts = (layout: Layout): Artifacts => {
       throw new Error(`${source} is missing; run the build step first`);
     writeDurableFile(target, readFileSync(source), mode);
   };
-  const aiken = join(layout.repoRoot, "onchain/aiken");
-  copyOnce(join(aiken, "plutus.json"), layout.blueprint, 0o644);
+  const plutarch = join(layout.repoRoot, "onchain/plutarch");
+  copyOnce(join(plutarch, "plutus.json"), layout.blueprint, 0o644);
   copyOnce(
-    join(aiken, "plutus.json.deployment.json"),
+    join(plutarch, "plutus.json.deployment.json"),
     `${layout.blueprint}.deployment.json`,
     0o644,
   );

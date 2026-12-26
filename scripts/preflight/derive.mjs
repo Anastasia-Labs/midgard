@@ -66,8 +66,8 @@ export const isInput = (inputs, path) =>
 
 // Build outputs are neither changed-source triggers nor stable documentation inputs.
 export const IGNORED_PATHS = [
-  "onchain/aiken/plutus.json",
-  "onchain/aiken/plutus.json.deployment.json",
+  "onchain/plutarch/plutus.json",
+  "onchain/plutarch/plutus.json.deployment.json",
 ];
 
 // --- source references -------------------------------------------------------
@@ -319,87 +319,6 @@ export const goldenChannels = (root, packages = workspacePackages(root)) => {
   return channels;
 };
 
-// --- Aiken modules -----------------------------------------------------------
+// --- Plutarch project --------------------------------------------------------
 
-export const AIKEN_PROJECT = "onchain/aiken";
-export const AIKEN_SOURCE_ROOTS = ["lib", "validators"];
-
-// Aiken names a module after its path under lib/ or validators/ with hyphens
-// folded to underscores; `run-focused-check.mjs` and the ledgers accept either
-// spelling, so both resolve here.
-export const toAikenModuleName = (sourcePath) =>
-  sourcePath.replaceAll("-", "_");
-
-export const indexAikenModules = (root) => {
-  const modules = [];
-  for (const sourceRoot of AIKEN_SOURCE_ROOTS) {
-    const directory = resolve(root, AIKEN_PROJECT, sourceRoot);
-    if (!existsSync(directory)) {
-      continue;
-    }
-    for (const entry of readdirSync(directory, { recursive: true })) {
-      const path = toPosix(String(entry));
-      if (!path.endsWith(".ak")) {
-        continue;
-      }
-      const source = readFileSync(join(directory, path), "utf8");
-      const sourcePath = path.slice(0, -".ak".length);
-      modules.push({
-        file: `${AIKEN_PROJECT}/${sourceRoot}/${path}`,
-        sourcePath,
-        name: toAikenModuleName(sourcePath),
-        imports: [...source.matchAll(/^use\s+([A-Za-z0-9_/-]+)/gmu)].map(
-          ([, name]) => toAikenModuleName(name),
-        ),
-        hasTests: /^test\s+[a-z0-9_]+/mu.test(source),
-      });
-    }
-  }
-  modules.sort((a, b) => a.file.localeCompare(b.file));
-  const byAlias = new Map();
-  for (const module of modules) {
-    for (const alias of [module.sourcePath, module.name]) {
-      if (!byAlias.has(alias)) {
-        byAlias.set(alias, module);
-      }
-    }
-  }
-  return { modules, byAlias, byFile: new Map(modules.map((m) => [m.file, m])) };
-};
-
-// Every source file a module's compiled code can depend on: itself and what it
-// imports, transitively. Standard-library imports resolve to nothing and drop.
-export const aikenImportClosure = (index, moduleNames) => {
-  const start = moduleNames.map((name) => {
-    const module = index.byAlias.get(name);
-    if (module === undefined) {
-      throw new Error(`no Aiken module '${name}' under lib/ or validators/`);
-    }
-    return module.file;
-  });
-  return closure(start, (file) =>
-    index.byFile
-      .get(file)
-      .imports.map((name) => index.byAlias.get(name)?.file)
-      .filter((next) => next !== undefined),
-  );
-};
-
-// --- script budgets ----------------------------------------------------------
-
-export const SCRIPT_BUDGET_TABLE = `${DEMO}/midgard-core/src/script-budgets.json`;
-export const SCRIPT_BUDGET_JUDGE = `${AIKEN_PROJECT}/scripts/script-budgets.mjs`;
-
-// The Aiken modules the script-budget table measures, in table order.
-export const scriptBudgetModules = (root) => {
-  const budgets = JSON.parse(readText(root, SCRIPT_BUDGET_TABLE)).budgets ?? {};
-  const modules = new Set(
-    Object.values(budgets).map((entry) =>
-      entry.test.slice(0, entry.test.lastIndexOf("/")),
-    ),
-  );
-  if (modules.size === 0) {
-    throw new Error(`${SCRIPT_BUDGET_TABLE} measures no modules`);
-  }
-  return [...modules];
-};
+export const PLUTARCH_PROJECT = "onchain/plutarch";

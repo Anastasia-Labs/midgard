@@ -14,6 +14,7 @@ No validator compares committee signatures across headers. The only path that
 takes the committee's bond is an availability timeout on a header that landed
 in the state queue.
 
+<!-- doc-links:historical -->
 - **The bond has one slash.** `onchain/aiken/validators/da-bond-pool.ak:5`
   states that only an availability timeout slashes the pool. The
   `pool.Slash` branch (`:182`) requires two things. The state-queue mint
@@ -21,10 +22,12 @@ in the state queue.
   must be `Idle` (`:205`). The remaining branches are TopUp, which anyone can
   submit, and Begin/Cancel/CompleteWithdraw, which need the owner quorum.
   None of them reads a committee signature.
+<!-- doc-links:historical -->
 - **Attestations bind one header.** The pre-commit verifier
   (`onchain/aiken/validators/da-verifier.ak`) verifies inline quorum
   witnesses against the committed header's `attestation_message_v1`
   during `CommitBlockHeader`.
+<!-- doc-links:historical -->
 - **Challenges target landed, attested headers.** `TimeoutChallenge`
   (`onchain/aiken/lib/midgard/availability-challenge.ak:123`) is keyed by
   header hash. `validate_open_challenge`

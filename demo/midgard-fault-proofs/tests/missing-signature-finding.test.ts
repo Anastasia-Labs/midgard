@@ -16,33 +16,30 @@ const finding: MissingSignatureFinding = {
   nativeTxCompactCbor: "80",
   accusedRequiredSignerIndex: 0n,
   accusedRequiredSignerHash: missingSignatureVkeyHash(VKEY),
-  resolvedVkey: VKEY,
   committedWitnessSetHash: "55".repeat(32),
   provability: MissingSignatureProvability.MissingWitness,
-  estimatedThreadTxCount: 6,
+  estimatedThreadTxCount: 5,
 };
 
 describe("missing-signature finding v1", () => {
-  it("accepts only the coherent provable classification", () => {
-    expect(() => assertMissingSignatureFindingProvable(finding)).not.toThrow();
+  it("accepts only the coherent provable classifications", () => {
     for (const provability of [
+      MissingSignatureProvability.MissingWitness,
       MissingSignatureProvability.PresentButInvalid,
-      MissingSignatureProvability.UnknownVkeyPreimage,
-      MissingSignatureProvability.NotAFault,
     ]) {
       expect(() =>
         assertMissingSignatureFindingProvable({ ...finding, provability }),
-      ).toThrow(/not provable by this family/u);
+      ).not.toThrow();
     }
-  });
-
-  it("refuses a wrong vkey, negative ordinal, or malformed compact reference", () => {
     expect(() =>
       assertMissingSignatureFindingProvable({
         ...finding,
-        resolvedVkey: "66".repeat(32),
+        provability: MissingSignatureProvability.NotAFault,
       }),
-    ).toThrow(/resolved vkey hashes/u);
+    ).toThrow(/not provable by this family/u);
+  });
+
+  it("refuses a negative ordinal or malformed compact reference", () => {
     expect(() =>
       assertMissingSignatureFindingProvable({
         ...finding,

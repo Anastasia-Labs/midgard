@@ -52,13 +52,16 @@ export type CommittedDepositLeaf = {
   readonly index: number;
   /** Canonical CBOR of the leaf key — a `DepositId` output reference. */
   readonly committedDepositIdCbor: string;
-  /** Canonical CBOR of the leaf value — the committed `DepositInfo`. */
+  /** Raw CBOR of the leaf value — a canonical `DepositInfo` or oversized/fabricated leaf bytes. */
   readonly committedDepositInfoCbor: string;
   readonly committedDepositId: SDK.OutputReference;
-  readonly committedDepositInfo: SDK.DepositInfo;
-  /** Blake2b-256 of the committed `DepositInfo`'s canonical bytes. */
+  /** `null` when the leaf exceeds 16,384 B or does not decode as `DepositInfo` (proved via Step-01 Arm 1). */
+  readonly committedDepositInfo: SDK.DepositInfo | null;
+  /** Blake2b-256 of the committed leaf bytes, or `""` sentinel when oversized (> 16,384 B). */
   readonly committedDepositInfoHash: string;
   readonly committedLeafByteCount: number;
+  /** Whether step-01 must use Arm 1 (`ValueBytesCarriage`). */
+  readonly requiresCarriedStep01: boolean;
 };
 
 export const decodeCommittedDepositLeaf = async (
@@ -72,19 +75,54 @@ export const decodeCommittedDepositLeaf = async (
   const committedDepositIdCbor = key.toString("hex");
   const committedDepositInfoCbor = value.toString("hex");
   let committedDepositId: SDK.OutputReference;
-  let committedDepositInfo: SDK.DepositInfo;
   try {
     committedDepositId = Data.from(committedDepositIdCbor, SDK.OutputReference);
-    committedDepositInfo = Data.from(committedDepositInfoCbor, SDK.DepositInfo);
   } catch (cause) {
     throw new FabricatedDepositRejection(
       "malformed_da_payload",
-      `${label} does not decode as (DepositId, DepositInfo): ${String(cause)}`,
+      `${label}.key does not decode as DepositId: ${String(cause)}`,
     );
   }
   if (
     SDKFraudProof.committedDepositKeyBytes(committedDepositId) !==
-      committedDepositIdCbor ||
+    committedDepositIdCbor
+  ) {
+    throw new FabricatedDepositRejection(
+      "non_canonical_da_payload",
+      `${label} leaf key bytes are not canonical for DepositId`,
+    );
+  }
+  if (value.length > SDKFraudProof.FABRICATED_DEPOSIT_MAX_EVENT_LEAF_BYTES) {
+    return {
+      index,
+      committedDepositIdCbor,
+      committedDepositInfoCbor,
+      committedDepositId,
+      committedDepositInfo: null,
+      committedDepositInfoHash: "",
+      committedLeafByteCount: value.length,
+      requiresCarriedStep01: true,
+    };
+  }
+  let committedDepositInfo: SDK.DepositInfo | null = null;
+  try {
+    committedDepositInfo = Data.from(committedDepositInfoCbor, SDK.DepositInfo);
+  } catch {
+    const committedDepositInfoHash = await Effect.runPromise(
+      SDKFraudProof.depositCommittedInfoHashTotalCbor(committedDepositInfoCbor),
+    );
+    return {
+      index,
+      committedDepositIdCbor,
+      committedDepositInfoCbor,
+      committedDepositId,
+      committedDepositInfo: null,
+      committedDepositInfoHash,
+      committedLeafByteCount: value.length,
+      requiresCarriedStep01: true,
+    };
+  }
+  if (
     aikenSerialisedPlutusDataCborPreservingMapOrder(
       committedDepositInfoCbor,
     ) !== committedDepositInfoCbor
@@ -105,6 +143,7 @@ export const decodeCommittedDepositLeaf = async (
     committedDepositInfo,
     committedDepositInfoHash,
     committedLeafByteCount: value.length,
+    requiresCarriedStep01: false,
   };
 };
 

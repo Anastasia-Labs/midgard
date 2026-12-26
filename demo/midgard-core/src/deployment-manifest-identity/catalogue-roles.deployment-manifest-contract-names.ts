@@ -216,7 +216,6 @@ export const DEPLOYMENT_MANIFEST_BASE_CONTRACT_NAMES = Object.freeze([
   "fraudProofNativeScriptDecodingStep04",
   "fraudProofMissingSignature",
   "fraudProofMissingSignatureStep02",
-  "fraudProofMissingSignatureStep03",
   "fraudProofMissingSignatureStep04",
   "fraudProofWithdrawnReferenceInput",
   "fraudProofWithdrawnReferenceInputStep02",

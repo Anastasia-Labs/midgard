@@ -129,7 +129,7 @@ W is `event_wait_ms`, d is `commit_event_depth` and M is `block_maturity_ms`.
   open by M / 2 = 302,400,000 ms, after the latest DA answer at 259,680,000 ms.
 - `ledger_retention_ms` (8 d 12 h): how long each L2 block's ledger root stays
   readable off-chain, in the watcher and the node. Off-chain only: it is not
-  compiled into Aiken. It must be at least M; here M plus
+  compiled into the on-chain Plutarch validators. It must be at least M; here M plus
   36 hours, 3k/f slots, the longest span of the deepest automatic L1 rollback.
 - `dispute_side_clock_ms` (24 h): each side's total time in an execution
   dispute, a chess clock. This is the real move timer.
@@ -158,7 +158,7 @@ W is `event_wait_ms`, d is `commit_event_depth` and M is `block_maturity_ms`.
   shift the node schedules.
 - `registration_ms` (30 s): how long after its registration an operator
   becomes active (`registration_duration` in
-  `onchain/aiken/validators/operator-directory/registered-operators.ak`).
+  `onchain/plutarch/src/Midgard/Validators/OperatorDirectory/RegisteredOperators.hs`).
 - `user_events_negligence_timeout_ms` (N = 30 min): how long a deposit,
   withdrawal or forced transaction may wait for inclusion before the shift's
   operator can be struck. A strike always cites such an event. N must be shorter than the shift and at least L.
@@ -181,7 +181,7 @@ W is `event_wait_ms`, d is `commit_event_depth` and M is `block_maturity_ms`.
   deposit or withdrawal.
 - `max_event_validity_range_ms` (10 min): the widest closed validity range a
   tx-order may carry, enforced at the tx-order mint
-  (`onchain/aiken/validators/user-events/tx-order-v1.ak`). About 10 minutes, so
+  (`onchain/plutarch/src/Midgard/Validators/UserEvents/TxOrder.hs`). About 10 minutes, so
   orders do not go invalid in flight.
 
 The commit-timing relations hold on this profile: N ≥ L (30 ≥ 8 min);

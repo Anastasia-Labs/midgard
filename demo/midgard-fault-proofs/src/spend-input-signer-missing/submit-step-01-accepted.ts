@@ -6,6 +6,7 @@ import {
 } from "@lucid-evolution/lucid";
 
 import { buildNativeTxBinding } from "../native-tx-binding.js";
+import type { PublishedProofChunk } from "../proof-chunk-carriage.js";
 import type { ResolvedProverSigner } from "../runtime.js";
 import type { SubmitStep01TxInclusion } from "../step-support.js";
 import type { FaultProofWitnessReferenceScripts } from "../witness-reference-scripts.js";
@@ -30,6 +31,7 @@ export const buildSpendInputSignerMissingStep01Accepted = async ({
   threadToken,
   stateQueueBlockOutRef,
   txInclusion,
+  publishedProofChunks = [],
   referenceScriptUtxo,
   witnessReferenceScripts,
 }: {
@@ -46,6 +48,7 @@ export const buildSpendInputSignerMissingStep01Accepted = async ({
   };
   readonly stateQueueBlockOutRef: string;
   readonly txInclusion: SubmitStep01TxInclusion;
+  readonly publishedProofChunks?: readonly PublishedProofChunk[];
   readonly referenceScriptUtxo: UTxO;
   readonly witnessReferenceScripts?: FaultProofWitnessReferenceScripts;
 }) => {
@@ -74,14 +77,13 @@ export const buildSpendInputSignerMissingStep01Accepted = async ({
     txInclusion,
     nextDatum,
     spendRedeemerSchema: SpendInputSignerStep01RedeemerSchema,
-    wrapInclusionArgs: (inclusion) => ({
+    wrapInclusionCarriage: (inclusion) => ({
       source: {
-        AcceptedSource: {
-          inclusion: { RedeemerCarriedInclusion: [inclusion] },
-        },
+        AcceptedSource: { inclusion },
       },
       input_index: evidence.inputIndex,
     }),
+    publishedProofChunks,
     referenceScriptUtxo,
     witnessReferenceScripts,
   });

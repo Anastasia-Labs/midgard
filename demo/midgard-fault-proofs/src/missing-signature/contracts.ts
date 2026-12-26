@@ -12,9 +12,8 @@ export type MissingSignatureContracts = {
   readonly forcedStep: LinearFaultStepContract;
   readonly forcedSigner: LinearFaultStepContract;
   readonly forcedWitness: LinearFaultStepContract;
-  /** Steps 01..04, in order. */
+  /** Accepted steps (`step_01`, `step_02`, `step_04`), in order. */
   readonly steps: readonly [
-    LinearFaultStepContract,
     LinearFaultStepContract,
     LinearFaultStepContract,
     LinearFaultStepContract,

@@ -9,10 +9,9 @@ implementations, and the LaTeX technical specification in a single repository.
 
 ## Repository Map
 
-- `onchain/aiken`: primary Aiken validators, minting policies, and shared
-  protocol libraries.
-- `onchain/plutarch`: Plutarch Merkle membership/exclusion validators and their
-  shared proof utilities.
+- `onchain/plutarch`: Plutarch validators, minting policies, fault-proof
+  machines, and shared protocol libraries (`midgard-export` builds
+  `onchain/plutarch/plutus.json`).
 - `demo/midgard-sdk`: off-chain TypeScript SDK for building Midgard
   transactions and decoding protocol data.
 - `demo/midgard-da`: modular block Data Availability (`DaReader` / `DaPublisher`)
@@ -55,8 +54,8 @@ implementations, and the LaTeX technical specification in a single repository.
 ## Tasks
 
 Prerequisites: Git, Nix, Docker with Compose v2, Node.js 24 (pinned in
-`demo/.nvmrc`) and pnpm (the workspace pins `pnpm@11.18.0`). Aiken needs no separate install:
-`scripts/aiken` builds and runs the fork that `demo/flake.lock` pins.
+`demo/.nvmrc`), pnpm (the workspace pins `pnpm@11.18.0`), and GHC 9.6 / Cabal
+(provided by `nix develop ./onchain/plutarch`).
 Commands run from the repository root. The root `Makefile` wraps the everyday
 ones; `make help` lists its targets.
 
@@ -72,7 +71,7 @@ ones; `make help` lists its targets.
 | Test every package                  | `pnpm --dir demo test`                                                                            |
 | Lint / format / typecheck           | `pnpm --dir demo lint` / `pnpm --dir demo format` / `pnpm --dir demo typecheck`                   |
 | Checks before pushing               | `node scripts/preflight.mjs`                                                                      |
-| Test the contracts (one module)     | `cd onchain/aiken && ../../scripts/aiken check -m MODULE`                                         |
+| Test the contracts (one pattern)    | `cd onchain/plutarch && cabal test midgard-tests --test-options="-p PATTERN"`                     |
 | Check or regenerate a golden        | `node scripts/contrib.mjs artifacts check\|sync --channel ID`                                     |
 | Generate a devnet                   | `node scripts/contrib.mjs devnet generate --run-id ID`                                            |
 | Run a private devnet                | `pnpm --dir demo --filter midgard-node-tools run devnet up --run-dir /ABS/DIR` (Node 24, built)   |
@@ -85,7 +84,7 @@ ones; `make help` lists its targets.
 | Build the technical specification   | `make spec`, then open `technical-spec/midgard.pdf`                                               |
 
 `pnpm --dir demo deployment:build` also writes the `plutus.json.deployment.json`
-record the node checks; a plain `scripts/aiken build` writes none.
+record the node checks; invoking `midgard-export` directly writes none.
 
 ## Contributor guidelines
 

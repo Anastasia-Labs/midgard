@@ -114,8 +114,8 @@ test("uncommitted work blocks removal; the blueprint contrib placed does not", (
   const { add } = repository(t);
   const lane = add("lane", "-b", "lane");
   git(lane, "branch", "kept"); // its commits are shared
-  mkdirSync(join(lane, "onchain/aiken"), { recursive: true });
-  writeFileSync(join(lane, "onchain/aiken/plutus.json"), "{}");
+  mkdirSync(join(lane, "onchain/plutarch"), { recursive: true });
+  writeFileSync(join(lane, "onchain/plutarch/plutus.json"), "{}");
   assert.deepEqual(unsavedWork(lane, env), []);
   writeFileSync(join(lane, "notes.txt"), "draft");
   assert.match(

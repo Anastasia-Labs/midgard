@@ -5,7 +5,10 @@ import {
   InputSetUniquenessStep04DatumSchema,
 } from "@al-ft/midgard-sdk/fraud-proof";
 
-import { type FaultProofFieldOpeningPlan } from "../field-opening.js";
+import {
+  type FaultProofFieldOpeningPlan,
+  witnessSetCompactCborOfL2Source,
+} from "../field-opening.js";
 import { INPUT_SET_UNIQUENESS_COMPLETE_CANONICAL_REPLAY } from "./complete-replay.resolved-output-non-canonical-complete-canonical-replay.js";
 import type { LinearFamilyFieldCarriageRequirement } from "./family-definition.family-adapter-arm.js";
 import { defineLinearFamily } from "./family-definition.family-definition.js";
@@ -53,6 +56,13 @@ const fieldCarriageFor = (
       : ({
           planned: plan,
           compactCbor: plan.nativeTxCompactCbor,
+          witnessSetCompactCbor:
+            admitted.sourceKind === "forced"
+              ? admitted.forcedSource.membership.value.submitted_source
+                  .witness_set_compact_cbor
+              : witnessSetCompactCborOfL2Source(
+                  admitted.inclusion.l2TransactionSourceCbor,
+                ),
           certificate: {
             policyId: context.certificate.policyId,
             mintingScript: context.certificate.mintingScript,

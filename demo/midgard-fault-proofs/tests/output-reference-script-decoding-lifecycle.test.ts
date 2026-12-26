@@ -286,12 +286,7 @@ describe("outputReferenceScriptDecoding registered-chain lifecycle", () => {
     );
     expect(s3.windows).toBeGreaterThan(1);
     coverage.resumed();
-    const s4 = await stages.step04(
-      s3.threadOutRef,
-      evidence,
-      subject.compactCborHex,
-      opened,
-    );
+    const s4 = await stages.step04(s3.threadOutRef, evidence, subject, opened);
     record("step04-certified-reference-bind", s4.measurement);
 
     const scanThread = s4.result.nextThreadOutRef;
@@ -360,14 +355,8 @@ describe("outputReferenceScriptDecoding registered-chain lifecycle", () => {
       if (upTo === 2) return b2.result.nextThreadOutRef;
       const b3 = await stages.step03Loop(b2.result.nextThreadOutRef, evidence);
       if (upTo === 3) return b3.threadOutRef;
-      return (
-        await stages.step04(
-          b3.threadOutRef,
-          evidence,
-          subject.compactCborHex,
-          opened,
-        )
-      ).result.nextThreadOutRef;
+      return (await stages.step04(b3.threadOutRef, evidence, subject, opened))
+        .result.nextThreadOutRef;
     };
     record(
       "cancel-step03",
@@ -432,12 +421,7 @@ describe("outputReferenceScriptDecoding registered-chain lifecycle", () => {
     const s2 = await stages.step02(s1.result.nextThreadOutRef, evidence, empty);
     record("small-step02", s2.measurement);
     const s3 = await stages.step03Loop(s2.result.nextThreadOutRef, evidence);
-    const s4 = await stages.step04(
-      s3.threadOutRef,
-      evidence,
-      empty.compactCborHex,
-      s2.result,
-    );
+    const s4 = await stages.step04(s3.threadOutRef, evidence, empty, s2.result);
     record("small-step04-bind-malformed", s4.measurement);
     const s5 = await stages.step05(s4.result.nextThreadOutRef, evidence);
     expect(s5.result.closed).toBe(true);
@@ -468,12 +452,7 @@ describe("outputReferenceScriptDecoding registered-chain lifecycle", () => {
     );
     const h2 = await stages.step02(h1.result.nextThreadOutRef, lying, honest);
     const h3 = await stages.step03Loop(h2.result.nextThreadOutRef, lying);
-    const h4 = await stages.step04(
-      h3.threadOutRef,
-      lying,
-      honest.compactCborHex,
-      h2.result,
-    );
+    const h4 = await stages.step04(h3.threadOutRef, lying, honest, h2.result);
     // The only admissible scan closure of a decodable item is no-fault at the
     // exact terminal; the step-06 validator then refuses to mint under an
     // accepted subject.
@@ -661,7 +640,7 @@ describe("outputReferenceScriptDecoding registered-chain lifecycle", () => {
     const s4 = await stages.step04(
       s3.threadOutRef,
       evidence,
-      accused.transaction.submitted_source.compact_cbor,
+      forcedSourceOf(accused),
       s2.result,
     );
     record("forced-step04-certified-reference-bind", s4.measurement);
@@ -752,7 +731,7 @@ describe("outputReferenceScriptDecoding registered-chain lifecycle", () => {
     const h4 = await stages.step04(
       h3.threadOutRef,
       lying,
-      honestLeaf.transaction.submitted_source.compact_cbor,
+      forcedSourceOf(honestLeaf),
       h2.result,
     );
     const honestState = await scanStateOf(context, h4.result.nextThreadOutRef);
@@ -844,7 +823,7 @@ describe("outputReferenceScriptDecoding registered-chain lifecycle", () => {
     const s4 = await stages.step04(
       s3.threadOutRef,
       evidence,
-      leaf.transaction.submitted_source.compact_cbor,
+      forcedSourceOf(leaf),
       s2.result,
     );
     record("forced-depth-step04", s4.measurement);
@@ -930,7 +909,7 @@ describe("outputReferenceScriptDecoding registered-chain lifecycle", () => {
     const s4 = await stages.step04(
       s3.threadOutRef,
       evidence,
-      leaf.transaction.submitted_source.compact_cbor,
+      forcedSourceOf(leaf),
       s2.result,
     );
     record("forced-sig-step04", s4.measurement);
@@ -985,7 +964,7 @@ describe("outputReferenceScriptDecoding registered-chain lifecycle", () => {
     const s4 = await stages.step04(
       s3.threadOutRef,
       evidence,
-      leaf.transaction.submitted_source.compact_cbor,
+      forcedSourceOf(leaf),
       s2.result,
     );
     const s5 = await stages.step05(s4.result.nextThreadOutRef, evidence);

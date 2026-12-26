@@ -88,7 +88,7 @@ export async function publicStack(
   config.runDirectory = join(checkout, "run");
   const file = (path: string) => join(checkout, "private", path);
   await mkdir(join(checkout, "private"), { recursive: true });
-  await mkdir(join(checkout, "onchain/aiken"), { recursive: true });
+  await mkdir(join(checkout, "onchain/plutarch"), { recursive: true });
   await mkdir(join(config.nodeRoot, "deploymentInfo"), { recursive: true });
   // The stack renders its TLS ingress with the node directory's generator.
   await mkdir(join(config.nodeRoot, "scripts"), { recursive: true });
@@ -110,7 +110,7 @@ export async function publicStack(
       mode: 0o600,
     });
   await writeFile(
-    join(checkout, "onchain/aiken/plutus.json"),
+    join(checkout, "onchain/plutarch/plutus.json"),
     fixture.blueprintJson,
   );
   await writeFile(

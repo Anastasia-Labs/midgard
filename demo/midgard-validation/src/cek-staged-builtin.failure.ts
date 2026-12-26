@@ -263,6 +263,12 @@ export const verifyMidgardCekStagedBuiltinFailure = (
           integerPastRange(arguments_, material, referenceInputs))
       );
     }
+    if (tag === 60n || tag === 67n) {
+      const message = arguments_[0] ?? refuse("argument count");
+      return (
+        arguments_.length === 2 && memoryPast(message, MAX_BOUNDED_BYTES_WORDS)
+      );
+    }
     if (tag === 21n || tag === 53n || tag === 74n) {
       // The signature builtins bound only their message, and
       // byteStringToInteger its input: both the second argument.

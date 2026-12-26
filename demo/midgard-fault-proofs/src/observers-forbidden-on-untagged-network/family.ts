@@ -65,6 +65,23 @@ export type ObserversForbiddenEvidence = ObserversForbiddenFinding &
     carriage: "Inline" | "RawUtxo" | "Certified";
   }>;
 
+/**
+ * Dir B (`wrongfulRejection` for `ObserversForbiddenOnUntaggedNetwork`) with a
+ * tagged network id (`!= 255`) or absent `script_integrity_hash` proves
+ * contradiction in `step_02` Arm 1 (`ShortCircuit`) without opening field 3.
+ */
+export const observersForbiddenUsesShortCircuit = (
+  finding: Pick<
+    ObserversForbiddenFinding,
+    "subject" | "networkId" | "scriptIntegrityHash"
+  >,
+): boolean =>
+  finding.subject.direction === PROOF_THREAD_DIRECTION_WRONGFUL_REJECTION &&
+  finding.subject.rejection_reason ===
+    OBSERVERS_FORBIDDEN_ON_UNTAGGED_NETWORK_ID &&
+  (finding.networkId !== MIDGARD_UNTAGGED_NETWORK_ID ||
+    finding.scriptIntegrityHash === MIDGARD_ABSENT_SCRIPT_INTEGRITY_HASH);
+
 export const prepareObserversForbiddenEvidence = ({
   finding: rawFinding,
   observerFieldPreimage,
@@ -78,12 +95,25 @@ export const prepareObserversForbiddenEvidence = ({
   const actual = midgardFieldCommitment(observerFieldPreimage).toString("hex");
   if (actual !== committedFieldHashHex)
     throw new Error("observersForbidden: retained field 3 changed commitment");
-  const observers = decodeMidgardFieldPreimage(observerFieldPreimage);
-  if (observers.some((observer) => observer.length !== 28))
-    throw new Error("observersForbidden: observer is not a 28-byte hash");
+  let observerCount = 0;
+  if (observersForbiddenUsesShortCircuit(finding)) {
+    try {
+      const observers = decodeMidgardFieldPreimage(observerFieldPreimage);
+      if (observers.every((observer) => observer.length === 28)) {
+        observerCount = observers.length;
+      }
+    } catch {
+      observerCount = 0;
+    }
+  } else {
+    const observers = decodeMidgardFieldPreimage(observerFieldPreimage);
+    if (observers.some((observer) => observer.length !== 28))
+      throw new Error("observersForbidden: observer is not a 28-byte hash");
+    observerCount = observers.length;
+  }
   return Object.freeze({
     ...finding,
-    observerCount: observers.length,
+    observerCount,
     observerFieldPreimageCbor: Buffer.from(observerFieldPreimage).toString(
       "hex",
     ),

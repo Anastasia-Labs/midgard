@@ -239,7 +239,7 @@ beforeAll(async () => {
 
   mkdirSync(dirname(layout.blueprint), { recursive: true });
   copyFileSync(
-    join(layout.repoRoot, "onchain/aiken/plutus.json"),
+    join(layout.repoRoot, "onchain/plutarch/plutus.json"),
     layout.blueprint,
   );
   const blueprintHash = createHash("sha256")
@@ -419,7 +419,7 @@ describe("devnet watcher release bundle", () => {
     const bundleLayout = makeLayout(join(runDir, "bundle"));
     mkdirSync(dirname(bundleLayout.blueprint), { recursive: true });
     copyFileSync(
-      join(bundleLayout.repoRoot, "onchain/aiken/plutus.json"),
+      join(bundleLayout.repoRoot, "onchain/plutarch/plutus.json"),
       bundleLayout.blueprint,
     );
     const signed = await makeDevnetManifest(

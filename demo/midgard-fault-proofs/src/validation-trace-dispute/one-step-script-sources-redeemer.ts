@@ -22,7 +22,7 @@ import {
   CONTEXT_ITEM_EXECUTOR_HOLDERS,
   type ValidationTraceContextItemHolder,
 } from "./one-step-context-item-holders.js";
-import { stepDatum } from "./one-step-data.js";
+import { expiryHeaderOf, stepDatum } from "./one-step-data.js";
 import type { ValidationTraceDisputeDeployment } from "./transactions.js";
 
 /** The phase holder of the redeemer normalization semantic resolver, the
@@ -228,7 +228,7 @@ export const scriptSourcesRedeemerHop = ({
     );
   return {
     next,
-    datum: stepDatum(prover, Data.to(stage.outputState)),
+    datum: stepDatum(prover, Data.to(stage.outputState), expiryHeaderOf(datum)),
     redeemer: (inputIndex, outputIndex) =>
       Data.to(stage.spendRedeemer(inputIndex, outputIndex)),
     proverOnly: true,

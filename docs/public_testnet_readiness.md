@@ -157,9 +157,9 @@ Every contract item merges before the validator freeze.
 
 ### Contract release and deployment identity
 
-- **Reproducible blueprint.** Open. Rebuild the release blueprint with the fork
-  compiler locked in `demo/flake.lock`; CI's rebuild must equal it. Record the
-  source revision, compiler, flags, `aiken.lock`, blueprint, script hashes, protocol
+- **Reproducible blueprint.** Open. Rebuild the release blueprint with the Plutarch
+  toolchain locked in `onchain/plutarch/flake.lock`; CI's rebuild must equal it. Record the
+  source revision, compiler, flags, `flake.lock`, blueprint, script hashes, protocol
   parameters and rule bundle.
 - **Signed manifest.** In progress. Publish a manifest with script hashes and
   parameters, signed by one release key, and say how anyone verifies it. The
@@ -368,7 +368,7 @@ release evidence:
 - **Versioned publish.** Open. Publish versioned packages from CI. Reject
   `latest`, local file dependencies and unresolved workspace specifiers.
 - **Frozen build.** Open. Run frozen install, builds, typechecks and tests for
-  every package, plus the pinned Aiken checks, on the tagged release
+  every package, plus the pinned Plutarch checks, on the tagged release
   candidate. Retain exact commands and results.
 - **Tag and digests.** Open. Build public artifacts from a tagged revision with
   immutable SHAs and digests for actions, images and release inputs. Release

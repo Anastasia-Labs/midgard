@@ -11,7 +11,7 @@ import { INPUT_SET_UNIQUENESS_VIOLATION_ID } from "../input-set-uniqueness/scan.
 import {
   bindForcedDuplicateInput,
   inputSetPairNamesNoDuplicate,
-  inputSetUnionIsStrictlyIncreasing,
+  inputSetsAreStrictlyIncreasingAndDisjoint,
 } from "../input-set-uniqueness/wrongful-rejection.js";
 import type { CanonicalBlockClassification } from "./classification.js";
 import {
@@ -140,7 +140,7 @@ export const admitInputSetUniquenessForcedArtifact = (
   });
   if (
     !namesNoDuplicate &&
-    !inputSetUnionIsStrictlyIncreasing({
+    !inputSetsAreStrictlyIncreasingAndDisjoint({
       spendInputItemCbors: spends,
       referenceInputItemCbors: references,
     })

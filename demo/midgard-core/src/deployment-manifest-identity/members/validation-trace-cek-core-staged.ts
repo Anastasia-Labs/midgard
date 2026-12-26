@@ -85,5 +85,89 @@ export const validationTraceCekCoreStagedMembers = defineDeploymentFamily(
         "fraud_proofs/validation_trace/cek_core_staged_write_bits_loop.main.spend",
       familyPaths: [["cekCoreStages", "stagedWriteBitsLoop"]],
     },
+    /** PV11 multi-scalar multiplication loop (semantic budget index 13,
+     * failure slot 3). */
+    validationTraceDisputeCekCoreStagedMsmLoop: {
+      purpose: "spend",
+      reference: {
+        role: "V1 validation-trace CEK core staged msm loop",
+        token: "V1VtCekCoreStaMsmLoo",
+      },
+      validatorTitle:
+        "fraud_proofs/validation_trace/cek_core_staged_msm_loop.main.spend",
+      familyPaths: [["cekCoreStages", "stagedMsmLoop"]],
+    },
+    /** PV11 dropList / indexArray loop (semantic budget index 14, failure
+     * slot 4). */
+    validationTraceDisputeCekCoreStagedPv11SeqLoop: {
+      purpose: "spend",
+      reference: {
+        role: "V1 validation-trace CEK core staged pv11 seq loop",
+        token: "V1VtCekCoreStaSeqLoo",
+      },
+      validatorTitle:
+        "fraud_proofs/validation_trace/cek_core_staged_pv11_seq_loop.main.spend",
+      familyPaths: [["cekCoreStages", "stagedPv11SeqLoop"]],
+    },
+    /** PV11 insertCoin / lookupCoin / scaleValue loop (semantic budget
+     * index 15, failure slot 5). */
+    validationTraceDisputeCekCoreStagedPv11ValueCoinLoop: {
+      purpose: "spend",
+      reference: {
+        role: "V1 validation-trace CEK core staged pv11 value coin loop",
+        token: "V1VtCekCoreStaValCoi",
+      },
+      validatorTitle:
+        "fraud_proofs/validation_trace/cek_core_staged_pv11_value_coin_loop.main.spend",
+      familyPaths: [["cekCoreStages", "stagedPv11ValueCoinLoop"]],
+    },
+    /** PV11 unionValue / valueContains / unValueData loop (semantic budget
+     * index 17, failure slot 6). */
+    validationTraceDisputeCekCoreStagedPv11ValueMapLoop: {
+      purpose: "spend",
+      reference: {
+        role: "V1 validation-trace CEK core staged pv11 value map loop",
+        token: "V1VtCekCoreStaValMap",
+      },
+      validatorTitle:
+        "fraud_proofs/validation_trace/cek_core_staged_pv11_value_map_loop.main.spend",
+      familyPaths: [["cekCoreStages", "stagedPv11ValueMapLoop"]],
+    },
+    /** PV11 expModInteger / GCD loop (semantic budget index 16, failure
+     * slot 7). */
+    validationTraceDisputeCekCoreStagedExpModGcd: {
+      purpose: "spend",
+      reference: {
+        role: "V1 validation-trace CEK core staged exp mod gcd",
+        token: "V1VtCekCoreStaExpGcd",
+      },
+      validatorTitle:
+        "fraud_proofs/validation_trace/cek_core_staged_expmod_gcd.main.spend",
+      familyPaths: [["cekCoreStages", "stagedExpModGcd"]],
+    },
+    /** Recursive multi-hop ExMemory fold loop (semantic budget index 18,
+     * core group 15). */
+    validationTraceDisputeCekCoreSemanticMemoryLoop: {
+      purpose: "spend",
+      reference: {
+        role: "V1 validation-trace CEK core semantic memory loop",
+        token: "V1VtCekCoreSemMemLoo",
+      },
+      validatorTitle:
+        "fraud_proofs/validation_trace/cek_core_semantic_memory_loop.main.spend",
+      familyPaths: [["cekCoreStages", "semanticMemoryLoop"]],
+    },
+    /** Resumable multi-hop BLS12-381 finalVerify loop for expressions exceeding
+     * the 20-leaf direct cap (core group 16). */
+    validationTraceDisputeCekCoreStagedBlsFinalLoop: {
+      purpose: "spend",
+      reference: {
+        role: "V1 validation-trace CEK core staged bls final loop",
+        token: "V1VtCekCoreStaBlsFin",
+      },
+      validatorTitle:
+        "fraud_proofs/validation_trace/cek_core_staged_bls_final_loop.main.spend",
+      familyPaths: [["cekCoreStages", "stagedBlsFinalLoop"]],
+    },
   },
 );

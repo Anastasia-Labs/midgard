@@ -117,12 +117,12 @@ export const publishWorkflowDeploymentOnChain = async ({
   const blueprintPath =
     process.env.MIDGARD_REAL_BLUEPRINT_PATH ??
     fileURLToPath(
-      new URL("../../../../onchain/aiken/plutus.json", import.meta.url),
+      new URL("../../../../onchain/plutarch/plutus.json", import.meta.url),
     );
   const blueprintJson = await readFile(blueprintPath, "utf8").catch(
     (cause: unknown) => {
       throw new Error(
-        `Missing Aiken blueprint at ${blueprintPath}. Run \`aiken build --env testnet\` in onchain/aiken, or point MIDGARD_REAL_BLUEPRINT_PATH at one.`,
+        `Missing Plutarch blueprint at ${blueprintPath}. Run \`pnpm --dir demo deployment:build preprod-testing\`, or point MIDGARD_REAL_BLUEPRINT_PATH at one.`,
         { cause },
       );
     },

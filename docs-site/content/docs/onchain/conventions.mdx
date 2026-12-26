@@ -1,11 +1,11 @@
 ---
 title: "Conventions"
-description: "Vertical file layout, one-to-one library-to-validator mapping, naming rules, and the review workflow that all Midgard Aiken code follows."
+description: "Vertical file layout, one-to-one library-to-validator mapping, naming rules, and the review workflow that all Midgard Plutarch code follows."
 ---
 
 These conventions are defined in the repository's
 [`CONTRIBUTING.md`](https://github.com/Anastasia-Labs/midgard/blob/main/CONTRIBUTING.md). They keep the
-Aiken codebase consistent and make it possible for one validator to reason about
+Plutarch codebase consistent and make it possible for one validator to reason about
 another's redeemers and endpoints.
 
 ## Vertical file layout
@@ -42,12 +42,13 @@ being invoked at a given redeemer index.
   readable names.
 - **Filenames:** `kebab-case` only.
 
-<Callout type="info" title="Filenames are kebab-case; blueprint entries are snake_case">
-Aiken module names come from the filename, but the compiled blueprint reports them with
-underscores. The validator in `validators/state-queue.ak` appears in `plutus.json` as
-`state_queue.spend.spend`, and `validators/fraud-proof.ak` as `fraud_proof.*`.
+<Callout type="info" title="Module paths are PascalCase; blueprint entries are snake_case">
+Plutarch modules live under `onchain/plutarch/src/Midgard/` in Haskell `PascalCase`,
+while the compiled CIP-57 blueprint reports validator titles with underscores. The
+state-queue validator in `Midgard/Validators/StateQueue.hs` appears in `plutus.json` as
+`state_queue.spend.spend`, and `Midgard/Validators/FraudProof.hs` as `fraud_proof.*`.
 
-These docs use the **filename** when pointing at a file and the **blueprint title** when
+These docs use the **module path** when pointing at a file and the **blueprint title** when
 naming an entrypoint. A blueprint entrypoint is titled `<module>.<validator>.<purpose>`,
 and the trailing `.else` entries are the fallback handlers that reject every other
 purpose.
@@ -55,29 +56,27 @@ purpose.
 </Callout>
 - **Types and data constructors:** `PascalCase`, and avoid `_`. If you find
   yourself wanting a prefix or postfix, that is a signal to split the file.
-- **Variables, constants, functions, field names:** `snake_case`.
+- **Blueprint schema field names:** `snake_case` (Haskell bindings use `camelCase`).
 - In Cardano, "asset name" and "token name" are used interchangeably. For
-  consistency with Aiken, use **"asset name"** everywhere in code and docs.
+  consistency across the codebase and blueprint, use **"asset name"** everywhere in code and docs.
 
 ## Validation style
 
-- When pattern matching on a record type, always use curly-bracket syntax
-  (`Datum { field, .. }`), never positional parentheses. Curly brackets let the
-  compiler catch field-name changes.
-- Perform `expect`s **as early as possible** rather than collecting them all in
-  one large `and { }` at the end of a validator or function.
-- Put an enumerated comment directly above each `expect` / validation describing
+- Decode record constructors through explicit positional helpers or field binders
+  so schema field-order changes are caught immediately by parity tests.
+- Guard cheap structural preconditions **as early as possible** with `pguard`
+  rather than deferring all checks to the end of a validator.
+- Put an enumerated comment directly above each guard / validation describing
   its purpose. Comments can go stale, but numbered checks make it far easier to
   discuss a specific piece of logic during review.
 
 The following excerpt shows the numbered-check style in practice:
 
-```rust
-// 1. The transaction must be signed by the appointed operator.
-expect operator |> utils.has_signed(extra_signatories)
-
-// 2. The transaction validity interval must be bounded.
-expect Finite(valid_to) = validity_range.upper_bound.bound_type
+```haskell
+-- 1. The transaction must be signed by the appointed operator.
+pguard (phasSigned # operator # extraSignatories) $
+  -- 2. The transaction validity interval must be bounded.
+  pwithFiniteUpperBound validityRange $ \validTo -> ...
 ```
 
 ## Review workflow
@@ -97,7 +96,7 @@ for the authoritative list.
   <Card
     title="ScriptContext invariants"
     href="/docs/onchain/script-context-invariants"
-    description="What validators may safely assume about Aiken's Transaction / ScriptContext."
+    description="What validators may safely assume about Plutus V3's TxInfo / ScriptContext."
   />
   <Card
     title="On-Chain Overview"

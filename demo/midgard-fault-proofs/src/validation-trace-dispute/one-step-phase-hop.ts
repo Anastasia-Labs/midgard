@@ -3,7 +3,13 @@
 import * as SDK from "@al-ft/midgard-sdk/core";
 import { Data, type RedeemerContext, type UTxO } from "@lucid-evolution/lucid";
 
-import { constr, continued, integer, stepDatum } from "./one-step-data.js";
+import {
+  constr,
+  continued,
+  expiryHeaderOf,
+  integer,
+  stepDatum,
+} from "./one-step-data.js";
 import {
   fieldItemCertificateIndexCbor,
   fieldItemRouteCbor,
@@ -25,6 +31,7 @@ import type {
  * door takes `route` beside the evidence: in its redeemer, as the
  * certificate's bare index, or as the item yield's withdraw redeemer. */
 export const phaseSemanticHop = ({
+  datum,
   prover,
   action = 0,
   transitionCbor,
@@ -33,6 +40,7 @@ export const phaseSemanticHop = ({
   yieldList,
   route,
 }: {
+  readonly datum: string;
   readonly prover: string;
   readonly action?: number;
   readonly transitionCbor: string;
@@ -61,7 +69,7 @@ export const phaseSemanticHop = ({
   const certificate = fieldItemRouteReferences(route);
   return {
     next: "award" as const,
-    datum: stepDatum(prover, constr(0, [integer(1)])),
+    datum: stepDatum(prover, constr(0, [integer(1)]), expiryHeaderOf(datum)),
     redeemer: (
       inputIndex: bigint,
       outputIndex: bigint,

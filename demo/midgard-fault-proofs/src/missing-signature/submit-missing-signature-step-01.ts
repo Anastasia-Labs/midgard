@@ -2,17 +2,12 @@
  * `missing-signature` step-01 submitter.
  *
  * Binds the accused transaction to the disputed block's counted
- * `transactions_root` (`verify_native_tx_in_state_queue_node_with` on-chain — the
- * family's single binding path) and forwards the §2.5 anchor into thread
- * state: the transaction id plus the `witness_set_hash` read off the
- * block-committed compact structure. §3's id preimage is the body alone, so
- * this forwarded hash is the only bridge step-04's witness-field opening can
- * anchor to.
- *
- * The redeemer is a **bare `NativeTxInclusionArgs`** (plan D3): the subject's
- * compact CBOR rides the redeemer itself, tier-1 always — the ~“few hundred
- * bytes” frontier-1 subject needs no carriage machinery, and the on-chain
- * `Args` type admits no other shape.
+ * `transactions_root` (supporting both `RedeemerCarriedInclusion` and
+ * `PublishedChunkInclusion` via `mpf_chunked_verify`) and forwards the §2.5
+ * anchor into thread state: the transaction id plus the `witness_set_hash`
+ * read off the block-committed compact structure. §3's id preimage is the
+ * body alone, so this forwarded hash is the only bridge step-04's
+ * witness-field opening can anchor to.
  *
  * Unlike `invalid-signature` step-01, no witness-set compact is taken here:
  * this family touches the witness set only at step-04, which opens field 7
@@ -27,7 +22,7 @@ import {
   requireUniqueOutputIndex,
 } from "@al-ft/midgard-sdk/core";
 import {
-  MissingSignatureStep01SpendRedeemer,
+  MissingSignatureStep01CarriedSpendRedeemer,
   MissingSignatureStep02Datum,
   type MissingSignatureStep02State,
   missingSignatureStep02StateFromVerifiedTx,
@@ -38,7 +33,6 @@ import {
   Data,
   type LucidEvolution,
   type Network,
-  type Script,
   scriptHashToCredential,
   toUnit,
   type UTxO,
@@ -48,29 +42,23 @@ import {
   requireLinearFaultReferenceScript,
   requireLinearFaultThreadUtxo,
 } from "../linear-fault-family.js";
+import { prepareNativeTxInclusionCarriage } from "../native-inclusion-carriage.js";
+import type { PublishedProofChunk } from "../proof-chunk-carriage.js";
 import {
-  encodeRawPhasMembershipProofRedeemer,
   fetchUtxoByOutRef,
-  getCompiledScript,
   parseOutRef,
-  phasMembershipRewardAddress,
   requireSingletonUtxo,
   type ResolvedProverSigner,
   resolveFraudulentHeaderHash,
 } from "../runtime.js";
-import { completeStep, fundStep } from "../step-completion.js";
-import { finishStep } from "../step-completion.js";
+import { completeStep, finishStep, fundStep } from "../step-completion.js";
 import {
-  PHAS_MEMBERSHIP_WITHDRAW_TITLE,
   requireInitialStepDatum,
   requireNativeTxMatchesCompactCbor,
   type SubmitStep01TxInclusion,
 } from "../step-support.js";
 import { computationThreadOutputPredicate } from "../tx-layout.js";
-import {
-  type FaultProofWitnessReferenceScripts,
-  witnessWithdrawalValidatorCarriage,
-} from "../witness-reference-scripts.js";
+import { type FaultProofWitnessReferenceScripts } from "../witness-reference-scripts.js";
 import { type LocallyEvaluatedTransaction } from "../workflow/transaction-boundary.js";
 import {
   MISSING_SIGNATURE_CATEGORY_LABEL,
@@ -122,6 +110,7 @@ export const buildMissingSignatureStep01 = async ({
   threadOutRef,
   stateQueueBlockOutRef,
   txInclusion,
+  publishedProofChunks,
   referenceScriptUtxo,
   witnessReferenceScripts,
 }: {
@@ -134,6 +123,8 @@ export const buildMissingSignatureStep01 = async ({
   readonly threadOutRef: string;
   readonly stateQueueBlockOutRef: string;
   readonly txInclusion: SubmitStep01TxInclusion;
+  /** Published MPF proof chunks for tier-3 `PublishedChunkInclusion`. */
+  readonly publishedProofChunks?: readonly PublishedProofChunk[];
   /** §2.3: the published step-01 reference script (required; never inline). */
   readonly referenceScriptUtxo: UTxO;
   /** Required published witness reference scripts for this transaction. */
@@ -186,31 +177,26 @@ export const buildMissingSignatureStep01 = async ({
       verifiedWitnessSetHash,
     });
 
-  const funding = await fundStep(lucid, { signer });
-  const phasMembershipScript: Script = {
-    type: "PlutusV3",
-    script: getCompiledScript(blueprint, PHAS_MEMBERSHIP_WITHDRAW_TITLE),
-  };
-  const phasRewardAddress = phasMembershipRewardAddress(
-    network,
-    phasMembershipScript,
-  );
-  const phasMembershipCarriage = witnessWithdrawalValidatorCarriage({
-    script: phasMembershipScript,
-    referenceUtxo: witnessReferenceScripts?.phasMembershipWithdraw,
-    label: `${STEP_LABEL} PHAS membership`,
+  const chunks = publishedProofChunks ?? [];
+  const funding = await fundStep(lucid, {
+    signer,
+    excluding: chunks.map(({ utxo }) => utxo),
   });
-  const referenceInputs = [
-    hubOracleUtxo,
-    stateQueueBlockUtxo,
-    requireLinearFaultReferenceScript({
-      family: MISSING_SIGNATURE_CATEGORY_LABEL,
-      utxo: referenceScriptUtxo,
-      expectedScriptHash: contracts.steps[0].spendingScriptHash,
-      stepIndex: 0,
-    }),
-    ...phasMembershipCarriage.referenceInputs,
-  ];
+  const stepReference = requireLinearFaultReferenceScript({
+    family: MISSING_SIGNATURE_CATEGORY_LABEL,
+    utxo: referenceScriptUtxo,
+    expectedScriptHash: contracts.steps[0].spendingScriptHash,
+    stepIndex: 0,
+  });
+  const inclusionCarriage = prepareNativeTxInclusionCarriage({
+    blueprint,
+    network,
+    txInclusion,
+    publishedProofChunks: chunks,
+    baseReferenceInputs: [hubOracleUtxo, stateQueueBlockUtxo, stepReference],
+    witnessReferenceScripts,
+    label: STEP_LABEL,
+  });
   const step02Datum = Data.to(
     { fraud_prover: signer.paymentKeyHash, data: step02State },
     MissingSignatureStep02Datum,
@@ -242,23 +228,17 @@ export const buildMissingSignatureStep01 = async ({
       ),
     };
     resolvedLayout = layout;
+    const inclusion = inclusionCarriage.redeemer(ctx, {
+      input_index: layout.inputIndex,
+      output_index: layout.outputIndex,
+      hub_ref_input_index: layout.hubOracleRefInputIndex,
+      state_queue_node_ref_input_index: layout.stateQueueNodeRefInputIndex,
+    });
     return Data.to(
       {
-        Continue: [
-          {
-            input_index: layout.inputIndex,
-            output_index: layout.outputIndex,
-            hub_ref_input_index: layout.hubOracleRefInputIndex,
-            state_queue_node_ref_input_index:
-              layout.stateQueueNodeRefInputIndex,
-            native_tx_id: txInclusion.nativeTxId,
-            l2_transaction_source_cbor: txInclusion.l2TransactionSourceCbor,
-            transactions_phas_root: txInclusion.transactionsPhasRoot,
-            tx_membership_proof: txInclusion.txMembershipProof,
-          },
-        ],
+        Continue: [inclusion],
       },
-      MissingSignatureStep01SpendRedeemer,
+      MissingSignatureStep01CarriedSpendRedeemer,
     );
   }) satisfies BuildTxWithRedeemer;
   const threadAssets = {
@@ -268,23 +248,13 @@ export const buildMissingSignatureStep01 = async ({
 
   const base = funding.tx
     .collectFrom([threadUtxo], redeemer)
-    .readFrom(referenceInputs)
-    .withdraw(
-      phasRewardAddress,
-      0n,
-      encodeRawPhasMembershipProofRedeemer({
-        root: txInclusion.transactionsPhasRoot,
-        keyBytes: txInclusion.nativeTxId,
-        valueBytes: txInclusion.l2TransactionSourceCbor,
-        membershipProofCbor: txInclusion.txMembershipProofCbor,
-      }),
-    )
+    .readFrom(inclusionCarriage.referenceInputs)
     .pay.ToContract(
       contracts.steps[1].spendingScriptAddress,
       { kind: "inline", value: step02Datum },
       threadAssets,
     );
-  const tx = phasMembershipCarriage.attach(base);
+  const tx = inclusionCarriage.attachWithdrawal(base);
   const signed = await completeStep(tx, funding);
   if (resolvedLayout === undefined) {
     throw missingSignatureSubmitError(
@@ -298,11 +268,7 @@ export const buildMissingSignatureStep01 = async ({
         utxo: referenceScriptUtxo,
         expectedScript: contracts.steps[0].spendingScript,
       },
-      {
-        role: "membership proof withdrawal",
-        utxo: witnessReferenceScripts?.phasMembershipWithdraw,
-        expectedScript: phasMembershipScript,
-      },
+      ...inclusionCarriage.referenceScriptCandidates,
     ],
   });
 

@@ -1,7 +1,6 @@
 import { CML, Emulator } from "@lucid-evolution/lucid";
 import { describe, expect, it } from "vitest";
 
-import { publishAikenVector } from "./helpers/aiken-vector-channel.js";
 import {
   buildSignedCardanoSpendInputsCandidate,
   CARDANO_BOUNDARY_MAX_TX_SIZE,
@@ -247,33 +246,6 @@ describe("canonical V1 spend-inputs Cardano boundary", () => {
     // boundary's terminal fold. Its §8 carriage is the field's whole §5.1
     // preimage, which no human is going to retype.
     //
-    // Published after the assertions above, so the generator can only ever see a
-    // vector this suite has already accepted.
-    publishAikenVector("spend-inputs-boundary-v1", {
-      fieldIndex: inputField.terminalFoldVector.collectionProof.fieldIndex,
-      itemCount: inputField.terminalFoldVector.collectionProof.itemCount,
-      itemIndex: inputField.terminalFoldVector.collectionProof.itemIndex,
-      terminalChunkIndex: inputField.terminalFoldVector.chunkProof.chunkIndex,
-      encodedLengthBeforeItem:
-        inputField.terminalFoldVector.encodedLengthBeforeItem,
-      // §8.1's tier-1 carriage: the field's whole §5.1 preimage, which the door
-      // hashes once against the flat commitment below.
-      fieldPreimageCborHex: inputField.fieldPreimageCborHex,
-      fieldCommitmentHex: inputField.fieldCommitmentHex,
-      transactionIdHex: inputField.terminalFoldVector.transactionIdHex,
-      transactionCommitmentHex:
-        inputField.terminalFoldVector.transactionCommitmentHex,
-      compactCborHex: inputField.terminalFoldVector.compactCborHex,
-      witnessSetCompactCborHex:
-        inputField.terminalFoldVector.witnessSetCompactCborHex,
-      fieldPreimageLengthsCborHex:
-        inputField.terminalFoldVector.fieldPreimageLengthsCborHex,
-      validationContextCborHex:
-        inputField.terminalFoldVector.validationContextCborHex,
-      preWorkRootHex: inputField.terminalFoldVector.preWorkRootHex,
-      postWorkRootHex: inputField.terminalFoldVector.postWorkRootHex,
-    });
-
     const txHash = await emulator.submitTx(boundary.accepted.cborHex);
     await expect(emulator.awaitTx(txHash)).resolves.toBe(true);
 

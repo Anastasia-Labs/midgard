@@ -33,10 +33,7 @@ export const remainingTxCount = (
       return step03;
     case "advanceOrClose": {
       const explicitClose =
-        finding.direction ===
-        NATIVE_SCRIPT_DECODING_DIRECTION_WRONGFUL_ACCEPTANCE
-          ? 1
-          : 0;
+        plan !== null && plan.verdict.refusalClass !== null ? 1 : 0;
       return (
         (plan?.segments.length ?? 0) - cursor.segmentIndex + explicitClose + 1
       );
@@ -54,6 +51,15 @@ export const coreDirectionOf = (
   finding.direction === NATIVE_SCRIPT_DECODING_DIRECTION_WRONGFUL_REJECTION
     ? MidgardNativeScriptDecodingDirections.WrongfulRejection
     : MidgardNativeScriptDecodingDirections.WrongfulAcceptance;
+
+export const chosenOutpointOf = (finding: NativeScriptDecodingFinding) =>
+  finding.direction === NATIVE_SCRIPT_DECODING_DIRECTION_WRONGFUL_ACCEPTANCE ||
+  finding.compoundFault === true
+    ? {
+        sourceKind: finding.accusedOutpointSourceKind,
+        cursor: finding.accusedOutpointCursor,
+      }
+    : undefined;
 
 export const toError = (cause: unknown): Error =>
   cause instanceof Error ? cause : new Error(String(cause));

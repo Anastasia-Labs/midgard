@@ -2,7 +2,6 @@ import { readFileSync } from "node:fs";
 import { posix, resolve } from "node:path";
 
 import {
-  AIKEN_PROJECT,
   DEMO,
   deploymentProfileInputs,
   goldenChannels,
@@ -14,10 +13,10 @@ import { formatCommand, node, step } from "./registry.demo-checks.mjs";
 
 // --- golden channels -----------------------------------------------------
 
-// The files a channel writes: the generated Aiken module or rebound constants,
-// the generated JSON fixture, a generated document. Used only for advisories.
+// The files a channel writes: the generated JSON fixture or a generated
+// document. Used only for advisories.
 const isGeneratedArtifact = (path) =>
-  /\.ak$|\.generated\.json$|\.canonical\.json$/u.test(path) ||
+  /\.generated\.json$|\.canonical\.json$/u.test(path) ||
   /^docs\/(?!spec\/)/u.test(path) ||
   /tests\/fixtures\/[^/]+\.json$/u.test(path);
 
@@ -31,10 +30,8 @@ const DEMO_SCRIPT_TESTS = [
 const DEMO_SCRIPT_TEST_INPUTS = [
   "config/deployments/**",
   "demo/midgard-test-support/interactive-emulator.js",
-  "demo/midgard-fault-proofs/scripts/traced-blueprint.mjs",
   "demo/midgard-core/src/generated-deployment-profiles.ts",
-  "onchain/aiken/env/*.ak",
-  "demo/flake.lock",
+  "onchain/plutarch/src/Midgard/Env/Profiles.hs",
 ];
 
 export const goldenChecks = (root, packages, ciText) =>
@@ -68,11 +65,7 @@ export const goldenChecks = (root, packages, ciText) =>
           ? `Generated document ${rest.join(":")} matches its producer`
           : `Golden channel ${rest.join(":")} (${pkg.name})`,
       triggers: [channel.generator, ...channel.references, ...sourceGlobs],
-      capabilities: [
-        "node-modules",
-        ...(kind === "fixtures" ? ["aiken"] : []),
-        ...(readsCoreDist ? ["core-dist"] : []),
-      ],
+      capabilities: ["node-modules", ...(readsCoreDist ? ["core-dist"] : [])],
       warnOnly: !gated,
       warnReason: gated
         ? undefined
@@ -88,52 +81,6 @@ export const goldenChecks = (root, packages, ciText) =>
       plan: () => [command],
     };
   });
-
-// --- the transaction differential's reference leg --------------------------
-
-// The tx-fuzz rows again with the reference leg on: every generated spend is
-// also evaluated by the pinned aiken's `uplc eval`, which the test-support
-// Aiken evaluator resolves through scripts/lib/aiken.mjs. With the leg on,
-// each row's pins include the leg's own classes per seed, so its verdicts are
-// pinned too.
-const VALIDATION = "@al-ft/midgard-validation";
-const TX_FUZZ_TEST = "tests/fuzz/tx-fuzz.test.ts";
-
-export const txFuzzReferenceCheck = (packages) => {
-  const dependencies = workspaceDependencyClosure(packages, [VALIDATION]);
-  const validation = packages.find((pkg) => pkg.name === VALIDATION);
-  const command = step(
-    [
-      "pnpm",
-      "--dir",
-      validation.directory,
-      "exec",
-      "vitest",
-      "run",
-      TX_FUZZ_TEST,
-    ],
-    { env: { MIDGARD_TX_FUZZ_UPLC_BIN: "pinned" } },
-  );
-  return {
-    id: "tx-fuzz-reference",
-    title: "Transaction differential with the pinned aiken reference leg",
-    triggers: [
-      ...packages
-        .filter((candidate) => dependencies.has(candidate.name))
-        .map((candidate) => `${candidate.directory}/src/**`),
-      `${validation.directory}/tests/fuzz/**`,
-      "demo/midgard-test-support/aiken-export-cache.js",
-      `${validation.directory}/vitest.config.ts`,
-      `${AIKEN_PROJECT}/lib/**`,
-      `${AIKEN_PROJECT}/aiken.toml`,
-      "scripts/lib/aiken.mjs",
-      "demo/flake.lock",
-    ],
-    capabilities: ["node-modules", "aiken", "blueprint"],
-    display: formatCommand(command),
-    plan: () => [command],
-  };
-};
 
 // --- independent documentation and devnet validation ----------------------
 
@@ -294,12 +241,7 @@ const toolingTestInputs = (root) => {
     ".agents/skills/running-the-devnet/references/endpoints-and-logs.md";
   // The preflight modules import these, so every test that loads them reads
   // them.
-  const PREFLIGHT_IMPORTS = [
-    `${AIKEN_PROJECT}/scripts/guard-focused-selector.mjs`,
-    `${AIKEN_PROJECT}/scripts/complete-test-shards.mjs`,
-    `${DEMO}/midgard-core/src/script-budgets.{ts,json}`,
-    PACKAGE_TASKS,
-  ];
+  const PREFLIGHT_IMPORTS = [PACKAGE_TASKS];
   return {
     "scripts/agents/check-agent-config.test.mjs": [
       ...AGENT_FILES,
@@ -317,18 +259,6 @@ const toolingTestInputs = (root) => {
     ],
     "scripts/ci/lint-workflows.test.mjs": [WORKFLOWS, ".github/actions/**"],
     "scripts/ci/prepare-merge-gates.test.mjs": [WORKFLOWS],
-    "scripts/ci/traced-refusal-inputs.test.mjs": [
-      NODE_CI,
-      ".github/actions/demo-setup/**",
-      `${DEMO}/midgard-fault-proofs/**`,
-      ...MANIFESTS,
-      PACKAGE_TASKS,
-      ...deploymentProfileInputs(root),
-    ],
-    "scripts/ci/traced-refusal-plan.test.mjs": [
-      `${DEMO}/midgard-fault-proofs/tests/**`,
-      `${DEMO}/midgard-fault-proofs/scripts/traced-refusal-plan.mjs`,
-    ],
     "scripts/ci/workflow-triggers.test.mjs": [WORKFLOWS],
     "scripts/contrib/campaign.test.mjs": [
       `${DEMO}/midgard-node-tools/config/devnet-campaign.example.json`,
@@ -341,11 +271,12 @@ const toolingTestInputs = (root) => {
       ...MANIFESTS,
       "docs-site/package.json",
       `${DEMO}/midgard-core/scripts/**`,
+      `${DEMO}/midgard-sdk/scripts/**`,
       PACKAGE_TASKS,
       BLUEPRINT_STAMP,
     ],
     "scripts/preflight/deployment-profile-inputs.test.mjs": [
-      ".github/workflows/aiken-ci.yml",
+      ".github/workflows/plutarch-ci.yml",
       `${DEMO}/package.json`,
       `${DEMO}/midgard-core/package.json`,
       ...PREFLIGHT_IMPORTS,
@@ -515,18 +446,6 @@ export const toolingChecks = (root) => [
     ],
   },
   {
-    // Kept out of the pre-push slice: the focused-check tests drive a stub
-    // compiler through many subprocesses and take minutes.
-    id: "aiken-script-tests",
-    title:
-      "Self-tests of the Aiken helper scripts (pin, focused checks, ledgers)",
-    triggers: [`${AIKEN_PROJECT}/scripts/**`],
-    display: `node --test "${AIKEN_PROJECT}/scripts/*.test.mjs"`,
-    plan: () => [
-      step(["node", "--test", `${AIKEN_PROJECT}/scripts/*.test.mjs`]),
-    ],
-  },
-  {
     id: "workflow-lint",
     title: "Workflow lint",
     triggers: [".github/workflows/**", ".github/actions/**", "scripts/ci/**"],
@@ -550,7 +469,6 @@ export const toolingChecks = (root) => [
       "demo/scripts/lib/blueprint-stamp.mjs",
       "demo/scripts/assert-midgard-core-dist-current.mjs",
       "demo/midgard-core/scripts/write-dist-source-digest.mjs",
-      "onchain/aiken/scripts/**",
     ],
     requiresFiles: [
       "scripts/ci/workflow-triggers.test.mjs",

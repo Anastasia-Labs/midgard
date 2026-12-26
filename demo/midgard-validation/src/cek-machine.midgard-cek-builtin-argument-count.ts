@@ -206,7 +206,8 @@ export const returnEmptySuccessor = (
 };
 
 export const isLambdaOrBuiltin = (value: MidgardCekValueNode): boolean =>
-  value.kind === "lambda" || value.kind === "builtin";
+  value.kind === "lambda" ||
+  (value.kind === "builtin" && value.forcesRemaining === 0n);
 
 export const isDelayOrForceableBuiltin = (
   value: MidgardCekValueNode,

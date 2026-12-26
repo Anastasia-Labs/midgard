@@ -30,7 +30,10 @@ import {
   type UTxO,
 } from "@lucid-evolution/lucid";
 
-import { planFaultProofFieldOpening } from "../../src/field-opening.plan-fault-proof-field-opening.js";
+import {
+  type FaultProofFieldOpeningPlan,
+  planFaultProofFieldOpening,
+} from "../../src/field-opening.plan-fault-proof-field-opening.js";
 import { faultProofFieldOpening } from "../../src/field-opening.publish-fault-proof-field-carriage.js";
 import {
   requireLinearFaultInitialDatum,
@@ -188,6 +191,7 @@ export const submitWitnessScriptDecodingStep02Raw = async ({
   mutateOpening = (opening) => opening,
   nextStepIndex = 2,
   coordinateAbsent = false,
+  plannedOverride,
 }: {
   readonly lucid: LucidEvolution;
   readonly contracts: WitnessScriptDecodingContracts;
@@ -213,6 +217,8 @@ export const submitWitnessScriptDecodingStep02Raw = async ({
   readonly nextStepIndex?: 0 | 1 | 2 | 3;
   /** Claims the bound script position is outside field 6. */
   readonly coordinateAbsent?: boolean;
+  /** Optional pre-built field-opening plan (used for over-bound door tests). */
+  readonly plannedOverride?: FaultProofFieldOpeningPlan;
 }) => {
   const stepIndex = 1;
   const { threadUtxo, threadToken } = await requireLinearFaultThreadUtxo({
@@ -230,25 +236,27 @@ export const submitWitnessScriptDecodingStep02Raw = async ({
     family: FAMILY,
     stepIndex,
   });
-  const planned = planFaultProofFieldOpening({
-    anchorSourceKind: bound.subject.source_kind === 1n ? 1n : 0n,
-    fieldIndex: MIDGARD_FIELD_INDEX.scriptWitnesses,
-    anchorTxId,
-    nativeTxCompactCbor:
-      bound.subject.source_kind === 1n
-        ? encodeMidgardForcedTxCompact(
-            decodeMidgardNativeTxCompact(
-              Buffer.from(carriage.compactCbor, "hex"),
-            ),
-          ).toString("hex")
-        : carriage.compactCbor,
-    itemCbors: scriptWitnessItems,
-    owner: signer.paymentKeyHash,
-    publish: carriageUtxos.length > 0,
-    witnessSet: carriage.witnessSet,
-    anchorWitnessSetHash,
-    label: `${FAMILY} raw step 02 field 6`,
-  });
+  const planned =
+    plannedOverride ??
+    planFaultProofFieldOpening({
+      anchorSourceKind: bound.subject.source_kind === 1n ? 1n : 0n,
+      fieldIndex: MIDGARD_FIELD_INDEX.scriptWitnesses,
+      anchorTxId,
+      nativeTxCompactCbor:
+        bound.subject.source_kind === 1n
+          ? encodeMidgardForcedTxCompact(
+              decodeMidgardNativeTxCompact(
+                Buffer.from(carriage.compactCbor, "hex"),
+              ),
+            ).toString("hex")
+          : carriage.compactCbor,
+      itemCbors: scriptWitnessItems,
+      owner: signer.paymentKeyHash,
+      publish: carriageUtxos.length > 0,
+      witnessSet: carriage.witnessSet,
+      anchorWitnessSetHash,
+      label: `${FAMILY} raw step 02 field 6`,
+    });
   const stepReference = requireLinearFaultReferenceScript({
     utxo: referenceScriptUtxo,
     expectedScriptHash: contracts.steps[stepIndex].spendingScriptHash,

@@ -10,8 +10,11 @@ import {
 } from "@al-ft/midgard-sdk/core";
 import {
   forcedVerdictSubject,
+  InputSetUniquenessForcedStep02Datum,
+  type InputSetUniquenessForcedStep02State,
   InputSetUniquenessStep01SpendRedeemerSchema,
   InputSetUniquenessStep03DatumSchema,
+  PROOF_THREAD_SOURCE_KIND_FORCED,
 } from "@al-ft/midgard-sdk/fraud-proof";
 import {
   type BuildTxWithRedeemer,
@@ -32,7 +35,10 @@ import {
   INPUT_SET_UNIQUENESS_CATEGORY_LABEL,
   type InputSetUniquenessContracts,
 } from "./contracts.js";
-import { bindForcedDuplicateInput } from "./wrongful-rejection.js";
+import {
+  bindForcedDuplicateInput,
+  type BoundDuplicateInput,
+} from "./wrongful-rejection.js";
 
 export const buildInputSetUniquenessForcedStep01 = async ({
   lucid,
@@ -57,15 +63,35 @@ export const buildInputSetUniquenessForcedStep01 = async ({
   readonly referenceScriptUtxo: UTxO;
 }) => {
   const verdict = membership.value.verdict;
+  let bound: BoundDuplicateInput | undefined;
+  let stepState: InputSetUniquenessForcedStep02State | undefined;
+  let nextStepIndex: 1 | 2;
+  let nextDatum: string;
   if (verdict === "ForcedTxValid") {
-    throw new Error("input-set-uniqueness: forced leaf is not rejected");
+    // Direction A on a forced transaction: route to step-02 with 2-field
+    // `[bad_tx_id, source_kind = 1]` matching `InputSetUniqueness.hs`.
+    stepState = {
+      bad_tx_id: membership.value.tx_id,
+      source_kind: PROOF_THREAD_SOURCE_KIND_FORCED,
+    };
+    nextStepIndex = 1;
+    nextDatum = Data.to(
+      { fraud_prover: signer.paymentKeyHash, data: stepState },
+      InputSetUniquenessForcedStep02Datum,
+    );
+  } else {
+    const subject = forcedVerdictSubject({
+      transactionId: membership.value.tx_id,
+      sourceKey: membership.key,
+      rejectionReason: verdict.ForcedTxInvalid.reason,
+    });
+    bound = bindForcedDuplicateInput(subject);
+    nextStepIndex = 2;
+    nextDatum = Data.to(
+      { fraud_prover: signer.paymentKeyHash, data: { bound } } as never,
+      InputSetUniquenessStep03DatumSchema as never,
+    );
   }
-  const subject = forcedVerdictSubject({
-    transactionId: membership.value.tx_id,
-    sourceKey: membership.key,
-    rejectionReason: verdict.ForcedTxInvalid.reason,
-  });
-  const bound = bindForcedDuplicateInput(subject);
   const { threadUtxo, threadToken } = await requireLinearFaultThreadUtxo({
     family: INPUT_SET_UNIQUENESS_CATEGORY_LABEL,
     lucid,
@@ -75,12 +101,9 @@ export const buildInputSetUniquenessForcedStep01 = async ({
     threadOutRef,
   });
   requireInitialStepDatum({ threadUtxo, signer });
-  const nextDatum = Data.to(
-    { fraud_prover: signer.paymentKeyHash, data: { bound } } as never,
-    InputSetUniquenessStep03DatumSchema as never,
-  );
+  const nextAddress = contracts.steps[nextStepIndex].spendingScriptAddress;
   const outputMatches = computationThreadOutputPredicate({
-    address: contracts.steps[2].spendingScriptAddress,
+    address: nextAddress,
     datum: nextDatum,
     unit: threadToken.unit,
   });
@@ -133,7 +156,7 @@ export const buildInputSetUniquenessForcedStep01 = async ({
     stepReference,
     stepScript: contracts.steps[0].spendingScript,
     stepRole: "input-set-uniqueness forced step-01",
-    nextAddress: contracts.steps[2].spendingScriptAddress,
+    nextAddress,
     nextDatum,
     redeemer,
   });
@@ -142,6 +165,8 @@ export const buildInputSetUniquenessForcedStep01 = async ({
   return Object.freeze({
     transaction,
     nextThreadOutRef: `${transaction.txHash}#${outputIndex.toString()}`,
+    nextStepIndex,
     bound,
+    stepState,
   });
 };

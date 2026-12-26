@@ -5,7 +5,6 @@ import {
   generateEmulatorAccount,
   Lucid,
   paymentCredentialOf,
-  PROTOCOL_PARAMETERS_DEFAULT,
   toUnit,
   UTxO,
 } from "@lucid-evolution/lucid";
@@ -22,13 +21,13 @@ import {
 } from "./helpers/emulator-chain-capture.js";
 import { emulatorGenesisLucid } from "./helpers/emulator-genesis-lucid.js";
 import { runWithoutFollower } from "./helpers/intent-journal.js";
+import { pv11EmulatorProtocolParameters } from "./helpers/mainnet-protocol-parameters.js";
 import { loadRealMidgardContractsForTest } from "./helpers/real-midgard-contracts.js";
 
-export const EMULATOR_PROTOCOL_PARAMETERS = {
-  ...PROTOCOL_PARAMETERS_DEFAULT,
+export const EMULATOR_PROTOCOL_PARAMETERS = pv11EmulatorProtocolParameters({
   maxTxSize: 65_536,
   maxCollateralInputs: 3,
-} as const;
+});
 
 // Keep fragmented UTxOs large enough so Lucid's default collateral selector
 // can satisfy collateral + collateral-return constraints within max inputs (3).

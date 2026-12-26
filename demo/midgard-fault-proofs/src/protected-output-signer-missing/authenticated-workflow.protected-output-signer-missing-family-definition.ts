@@ -1,5 +1,8 @@
 import { type FraudProofCatalogueCategoryName } from "@al-ft/midgard-sdk/core";
-import { FraudProofComputationThreadStepDatum } from "@al-ft/midgard-sdk/fraud-proof";
+import {
+  FraudProofComputationThreadStepDatum,
+  PROOF_THREAD_SOURCE_KIND_ACCEPTED,
+} from "@al-ft/midgard-sdk/fraud-proof";
 
 import type { StateQueueMutationLeaseCoordinator } from "../remove-fraudulent-block.js";
 import { planSignerWitnessOpening } from "../signer-witness-scan/field-plans.js";
@@ -14,7 +17,7 @@ import {
   cursorStringField,
 } from "../workflow/cursor-family-runtime.js";
 import {
-  CORE_WITNESS_ROLES,
+  CHUNKED_VERIFY_WITNESS_ROLES,
   type FamilyDeploymentContext,
 } from "../workflow/family-definition.family-adapter-arm.js";
 import {
@@ -23,6 +26,7 @@ import {
 } from "../workflow/family-definition.family-definition.js";
 import { type FraudProofFamilyL1ObservationPort } from "../workflow/family-l1-observation.js";
 import type { FraudProofL1Source } from "../workflow/l1-source.js";
+import { resolveDirectFirstProofChunks } from "../workflow/proof-chunk-prerequisite.js";
 import { proofMaterialsAccess } from "../workflow/proof-materials-view.js";
 import { workflowStepTransaction } from "../workflow/step-transaction.js";
 import { workflowTransactionInputOutRefs } from "../workflow/transaction-boundary.js";
@@ -54,7 +58,10 @@ export type ManifestBoundProtectedOutputSignerMissingWorkflowConfig =
 export type ManifestBoundProtectedOutputSignerMissingInstallation = Readonly<{
   deployment: FamilyDeploymentContext<
     "protectedOutputSignerMissing",
-    "computationThreadMint" | "fraudProofMint" | "phasMembershipWithdraw",
+    | "computationThreadMint"
+    | "fraudProofMint"
+    | "phasMembershipWithdraw"
+    | "chunkedVerifyWithdraw",
     true,
     4
   >;
@@ -68,7 +75,10 @@ export type ManifestBoundProtectedOutputSignerMissingInstallation = Readonly<{
 
 export const PROTECTED_OUTPUT_SIGNER_MISSING_FAMILY_DEFINITION = defineFamily<
   "protectedOutputSignerMissing",
-  "computationThreadMint" | "fraudProofMint" | "phasMembershipWithdraw",
+  | "computationThreadMint"
+  | "fraudProofMint"
+  | "phasMembershipWithdraw"
+  | "chunkedVerifyWithdraw",
   true,
   4,
   ProtectedOutputSignerMissingAssemblyRuntime
@@ -80,7 +90,7 @@ export const PROTECTED_OUTPUT_SIGNER_MISSING_FAMILY_DEFINITION = defineFamily<
     SignerWitnessScanDatumSchema,
     SignerWitnessTerminalDatumSchema,
   ],
-  witnessRoles: CORE_WITNESS_ROLES,
+  witnessRoles: CHUNKED_VERIFY_WITNESS_ROLES,
   fieldPreimageCertificate: true,
   fieldGrammarCertificate: true,
   replayer: () => PROTECTED_OUTPUT_SIGNER_MISSING_COMPLETE_CANONICAL_REPLAY,
@@ -127,6 +137,27 @@ export const PROTECTED_OUTPUT_SIGNER_MISSING_FAMILY_DEFINITION = defineFamily<
             throw new Error(
               `${category} cursor action is outside its exact topology`,
             );
+          const proofCbor =
+            input.stage === "step_01" &&
+            admitted.evidence.subject.source_kind ===
+              PROOF_THREAD_SOURCE_KIND_ACCEPTED
+              ? (admitted.source.acceptedInclusion?.txMembershipProofCbor ??
+                null)
+              : null;
+          const publishedProofChunks =
+            proofCbor === null
+              ? []
+              : await resolveDirectFirstProofChunks({
+                  action,
+                  address: config.signer.proofMaterialsAddress,
+                  proofCbor,
+                });
+          const baseResolveStage =
+            createProtectedOutputSignerMissingRawL1StageResolver({
+              config,
+              l1,
+              source: admitted.source,
+            });
           const submission =
             createManifestBoundProtectedOutputSignerMissingSubmission({
               materials: proofMaterialsAccess({
@@ -143,12 +174,10 @@ export const PROTECTED_OUTPUT_SIGNER_MISSING_FAMILY_DEFINITION = defineFamily<
                     })
                   ).stage,
                 ),
-              resolveStage:
-                createProtectedOutputSignerMissingRawL1StageResolver({
-                  config,
-                  l1,
-                  source: admitted.source,
-                }),
+              resolveStage: async (request) => ({
+                ...(await baseResolveStage(request)),
+                publishedProofChunks,
+              }),
             });
           const { transaction } = await workflowStepTransaction(
             await submission.submit(familyAction, admitted.evidence),
@@ -212,4 +241,12 @@ export const PROTECTED_OUTPUT_SIGNER_MISSING_FAMILY_DEFINITION = defineFamily<
       },
     },
   ],
+  proofChunk: (context, { action, artifact }) => {
+    if (action.input.stage !== "step_01") return null;
+    const admitted = context.runtime.material.require(artifact);
+    return admitted.evidence.subject.source_kind ===
+      PROOF_THREAD_SOURCE_KIND_ACCEPTED
+      ? (admitted.source.acceptedInclusion?.txMembershipProofCbor ?? null)
+      : null;
+  },
 });

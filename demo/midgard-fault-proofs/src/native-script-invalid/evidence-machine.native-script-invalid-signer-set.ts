@@ -1,17 +1,13 @@
 import {
   appendMidgardValidationMerkleLeaf,
   buildMidgardValidationMerkleMembershipIndex,
-  computeHash32,
   decodeMidgardAddressWitnessItem,
   emptyMidgardValidationMerkleFrontier,
   hashMidgardSignerLeaf,
+  type MidgardNativeScript,
   type MidgardValidationMerkleFrontier,
 } from "@al-ft/midgard-core";
-import {
-  type FrontierPeak,
-  type NativeScriptPushdownFrame,
-  type SignerSetProof,
-} from "@al-ft/midgard-sdk/da";
+import { type FrontierPeak, type SignerSetProof } from "@al-ft/midgard-sdk/da";
 import {
   missingSignatureFieldWalkCheckpoint,
   missingSignatureVkeyHash,
@@ -28,15 +24,53 @@ export const NATIVE_SCRIPT_INVALID_SIGNER_FINALIZE_BATCH = 16;
 
 export const NATIVE_SCRIPT_INVALID_NODE_BATCH = 16;
 
+export const NATIVE_SCRIPT_INVALID_DIRECT_SCRIPT_BYTES_LIMIT = 1_024;
+
+export const NATIVE_SCRIPT_INVALID_DIRECT_DEPTH_LIMIT = 16;
+
+export const NATIVE_SCRIPT_INVALID_DIRECT_NODE_LIMIT = 32;
+
+export const measureMidgardNativeScriptShape = (
+  script: MidgardNativeScript,
+): Readonly<{ depth: number; nodeCount: number }> => {
+  let maxDepth = 0;
+  let nodeCount = 0;
+  const stack: {
+    readonly script: MidgardNativeScript;
+    readonly depth: number;
+  }[] = [{ script, depth: 1 }];
+  while (stack.length > 0) {
+    const current = stack.pop()!;
+    nodeCount += 1;
+    if (current.depth > maxDepth) maxDepth = current.depth;
+    if (
+      current.script.type === "all" ||
+      current.script.type === "any" ||
+      current.script.type === "atLeast"
+    ) {
+      for (const child of current.script.scripts) {
+        stack.push({ script: child, depth: current.depth + 1 });
+      }
+    }
+  }
+  return Object.freeze({ depth: maxDepth, nodeCount });
+};
+
 export const nativeScriptInvalidUsesDirectRoute = ({
   signerCount,
   scriptBytes,
+  scriptDepth = 1,
+  scriptNodeCount = 1,
 }: {
   readonly signerCount: number;
   readonly scriptBytes: number;
+  readonly scriptDepth?: number;
+  readonly scriptNodeCount?: number;
 }): boolean =>
   signerCount <= NATIVE_SCRIPT_INVALID_DIRECT_SIGNER_LIMIT &&
-  scriptBytes <= 1_024;
+  scriptBytes <= NATIVE_SCRIPT_INVALID_DIRECT_SCRIPT_BYTES_LIMIT &&
+  scriptDepth <= NATIVE_SCRIPT_INVALID_DIRECT_DEPTH_LIMIT &&
+  scriptNodeCount <= NATIVE_SCRIPT_INVALID_DIRECT_NODE_LIMIT;
 
 export const assertNativeScriptInvalidDirectRoute = (signerCount: number) => {
   if (signerCount > NATIVE_SCRIPT_INVALID_DIRECT_SIGNER_LIMIT) {
@@ -44,17 +78,6 @@ export const assertNativeScriptInvalidDirectRoute = (signerCount: number) => {
       `native-script-invalid: direct signer limit is ${NATIVE_SCRIPT_INVALID_DIRECT_SIGNER_LIMIT.toString()}; use the staged route`,
     );
   }
-};
-
-export const hash32 = (bytes: Uint8Array): Buffer => computeHash32(bytes);
-
-export const u24 = (value: number, label: string): Buffer => {
-  if (!Number.isSafeInteger(value) || value < 0 || value > 0xff_ffff) {
-    throw new Error(`${label} must fit an unsigned 24-bit word`);
-  }
-  const result = Buffer.alloc(3);
-  result.writeUIntBE(value, 0, 3);
-  return result;
 };
 
 const exactSignerHashes = (
@@ -135,6 +158,15 @@ export const resolveNativeScriptInvalidSignerCheckpoint = ({
       "native-script-invalid checkpoint commitment must be 32-byte lowercase hex",
     );
   }
+  if (itemCount <= NATIVE_SCRIPT_INVALID_SIGNER_START_BATCH) {
+    const terminal = missingSignatureFieldWalkCheckpoint({
+      txId,
+      itemCount,
+      totalLength,
+      nextItemIndex: itemCount,
+    });
+    if (terminal.checkpointHash === committedHash) return terminal;
+  }
   for (
     let cursor = NATIVE_SCRIPT_INVALID_SIGNER_START_BATCH;
     cursor < itemCount;
@@ -168,13 +200,6 @@ export const nativeScriptInvalidSignerScanState = ({
   readonly batchSize?: number;
   readonly verifySignatures?: boolean;
 }): NativeScriptInvalidSignerScanState => {
-  if (
-    !Number.isSafeInteger(batchSize) ||
-    batchSize <= 0 ||
-    batchSize > NATIVE_SCRIPT_INVALID_SIGNER_RESUME_BATCH
-  ) {
-    throw new Error("native-script-invalid: signer batch size must be 1..16");
-  }
   const current = resolveNativeScriptInvalidSignerCheckpoint({
     txId,
     itemCount: addressWitnessItems.length,
@@ -182,6 +207,15 @@ export const nativeScriptInvalidSignerScanState = ({
     committedHash: committedCheckpointHash,
   });
   const currentIndex = current?.nextItemIndex ?? 0;
+  const remaining = addressWitnessItems.length - currentIndex;
+  if (
+    !Number.isSafeInteger(batchSize) ||
+    batchSize < 0 ||
+    (batchSize === 0 && (current === null || remaining > 0)) ||
+    batchSize > NATIVE_SCRIPT_INVALID_SIGNER_RESUME_BATCH
+  ) {
+    throw new Error("native-script-invalid: signer batch size must be 1..16");
+  }
   const nextItemIndex = Math.min(
     addressWitnessItems.length,
     currentIndex + batchSize,
@@ -228,7 +262,10 @@ export const nativeScriptInvalidSignerSet = (
   const hashes = exactSignerHashes(addressWitnessItems, verifiedTxId);
   const leafHashes = hashes.map(hashMidgardSignerLeaf);
   const membership = buildMidgardValidationMerkleMembershipIndex(leafHashes);
-  const peaks = frontierWire(membership.frontier);
+  // `NativeScriptInvalid.hs:psignerHoldsStep05` verifies every proof directly
+  // against the step-05 datum's `signer_peaks` and ignores the proof's own
+  // `peaks` field; leaving it empty keeps step-05 redeemers compact.
+  const peaks: FrontierPeak[] = [];
   const proofFor = (raw: Uint8Array): SignerSetProof => {
     const signerHash = Buffer.from(raw);
     if (signerHash.length !== 28) {
@@ -295,42 +332,3 @@ export const nativeScriptInvalidSignerSet = (
   };
   return { hashes, frontier: membership.frontier, proofFor };
 };
-
-export const SCRIPT_CURSOR_DOMAIN = Buffer.from(
-  "MidgardNativeScriptWalkV1",
-  "ascii",
-);
-
-export const SCRIPT_FRAME_DOMAIN = Buffer.from(
-  "MidgardNativeScriptFrameV1",
-  "ascii",
-);
-
-export const MAX_NODES = 32;
-
-export const MAX_FRAMES = 15;
-
-export const UNSATISFIABLE_REQUIRED = MAX_NODES + 1;
-
-export type PushdownState = {
-  readonly scriptDigest: Buffer;
-  readonly scriptLength: number;
-  readonly offset: number;
-  readonly frames: readonly NativeScriptPushdownFrame[];
-  readonly nodesVisited: number;
-  readonly pending: 0 | 1 | 2;
-};
-
-const encodeFrame = (frame: NativeScriptPushdownFrame): Buffer =>
-  Buffer.concat([
-    Buffer.from([Number(frame.kind)]),
-    u24(Number(frame.remaining), "native script frame remaining"),
-    u24(Number(frame.satisfied), "native script frame satisfied"),
-    u24(Number(frame.required), "native script frame required"),
-  ]);
-
-export const chainFrame = (
-  below: Buffer,
-  frame: NativeScriptPushdownFrame,
-): Buffer =>
-  hash32(Buffer.concat([SCRIPT_FRAME_DOMAIN, below, encodeFrame(frame)]));

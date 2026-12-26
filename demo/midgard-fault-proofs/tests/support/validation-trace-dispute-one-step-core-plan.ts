@@ -103,6 +103,10 @@ export const threadUtxo: UTxO = {
   address: "addr_test1wz",
   assets: { lovelace: 5_000_000n },
   datum: Data.to(
-    new Constr(0, [PROVER, new Constr(0, [new Constr(0, Array(8).fill(0n))])]),
+    new Constr(0, [
+      PROVER,
+      new Constr(0, [new Constr(0, Array(8).fill(0n))]),
+      new Constr(0, [0n, "cd".repeat(28), "ef".repeat(28)]),
+    ]),
   ),
 };

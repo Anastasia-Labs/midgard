@@ -1,12 +1,12 @@
 /**
- * Types for `cek-core-routing-v1.vectors.mjs` (plain ESM so the golden
- * generator loads it on bare `node`).
+ * Types for `cek-core-routing-v1.vectors.mjs`.
  */
 
 export type CekCoreRoutedRow = {
   readonly mode: number;
   readonly arm: number;
   readonly tag: number;
+  readonly materialTag: number;
   readonly group: number;
 };
 
@@ -14,17 +14,20 @@ export type CekCoreRefusedRow = {
   readonly mode: number;
   readonly arm: number;
   readonly tag: number;
+  readonly materialTag: number;
 };
 
 export type CekSemanticRoutedRow = {
   readonly tag: number;
+  readonly materialTag: number;
   readonly group: number;
 };
 
 export type CekFailureRoutedRow = {
   readonly tag: number;
   readonly inputWords: number | null;
-  readonly route: "material" | "staged" | "loop";
+  readonly materialTag: number;
+  readonly slot: number;
 };
 
 export type CekCoreRoutingRows = {
@@ -36,7 +39,7 @@ export type CekCoreRoutingRows = {
     readonly routed: readonly CekSemanticRoutedRow[];
     readonly refused: readonly { readonly tag: number }[];
   };
-  readonly failureRoute: {
+  readonly failureSlot: {
     readonly routed: readonly CekFailureRoutedRow[];
     readonly refused: readonly { readonly tag: number }[];
   };
@@ -47,10 +50,12 @@ export declare const routingRows: (twins: {
     mode: bigint,
     arm: number,
     builtinTag?: bigint,
+    materialTag?: number,
   ) => number | undefined;
-  readonly semanticGroup: (tag: bigint) => number | null;
-  readonly failureRoute: (
+  readonly semanticGroup: (tag: bigint, materialTag?: number) => number | null;
+  readonly failureSlot: (
     tag: bigint,
     inputWords: bigint | null,
-  ) => CekFailureRoutedRow["route"] | undefined;
+    materialTag?: number,
+  ) => number | undefined;
 }) => CekCoreRoutingRows;

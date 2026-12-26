@@ -53,10 +53,11 @@ import type {
  * longest of them lands within the transaction size limit less its
  * 512-byte reserve even when our wallet pays it
  * (the validation-trace dispute one-step CEK observer inline-cap test). */
-export const VALIDATION_TRACE_CEK_OBSERVER_INLINE_MAX_PREIMAGE_BYTES = 8_913;
+export const VALIDATION_TRACE_CEK_OBSERVER_INLINE_MAX_PREIMAGE_BYTES = 8_853;
 
 /** That limit, with what its longest move, the observer fold, carried
- * beside the field there (at 297 observers): its transition and auxiliary
+ * beside the field there (at 295 observers; 296 overflows the 15,872 B cap
+ * at 15,883 B): its transition and auxiliary
  * evidence, and the step's control, context, native facts and successor it
  * carries on. What a CEK observer step carries beside the field varies from
  * one observer count to the next, as well as with the transaction's other
@@ -65,7 +66,7 @@ export const VALIDATION_TRACE_CEK_OBSERVER_INLINE_LIMIT: ValidationTraceInlineLi
   measuredAt(
     VALIDATION_TRACE_CEK_OBSERVER_INLINE_MAX_PREIMAGE_BYTES,
     5_576,
-    55_351,
+    55_017,
   );
 
 /** The bytes the moves of the step from state `stateIndex` whose evidence

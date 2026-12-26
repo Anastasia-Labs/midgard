@@ -225,6 +225,11 @@ describe("validation dispute ABI", () => {
         ValidationOneStepWitness,
       ),
     ).toEqual(transition);
+    const expiryHeader = {
+      started_at: 1000n,
+      defender_vkh: "0c".repeat(28),
+      thread_expiry_v1: "0d".repeat(28),
+    };
     const prepared: PreparedValidationResolutionDatumData = {
       fraud_prover: "0a".repeat(28),
       data: {
@@ -232,6 +237,7 @@ describe("validation dispute ABI", () => {
         resolution,
         evidence_hash: "0b".repeat(32),
       },
+      expiry_header: expiryHeader,
     };
     expect(
       Data.from(
@@ -349,6 +355,7 @@ describe("validation dispute ABI", () => {
     const winning: WinningValidationResolutionDatumData = {
       fraud_prover: prepared.fraud_prover,
       data: { version: 1n },
+      expiry_header: expiryHeader,
     };
     expect(
       Data.from(

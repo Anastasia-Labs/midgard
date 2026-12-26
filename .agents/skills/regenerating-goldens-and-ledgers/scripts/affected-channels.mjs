@@ -37,7 +37,6 @@ export {
   matchesGlob,
   parseArguments,
   producerClosure,
-  resolveAikenModule,
 } from "./affected-channels.parse-arguments.mjs";
 export {
   affectedChannels,

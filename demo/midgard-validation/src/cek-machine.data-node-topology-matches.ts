@@ -187,6 +187,7 @@ export const constantMemoryFromPayloadNode = (
       : null;
   }
   if (type.kind === "list" && node.kind === "list") {
+    if (node.itemsCount === 0n) return 0n;
     if (!listMemoryIsReadFromNode(type.element)) return null;
     // An integer, bytestring or data-pair item costs its data node less the
     // node's four words; a unit or boolean item costs one word.

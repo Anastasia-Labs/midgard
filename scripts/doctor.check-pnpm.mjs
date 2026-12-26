@@ -17,7 +17,7 @@ import {
   probeDbPrefix,
   probeNodeModules,
   probePackageDist,
-  probeAiken,
+  probePlutarch,
   probePostgres,
 } from "./preflight/probes.mjs";
 
@@ -72,7 +72,7 @@ export const checkPnpm = ({ root, run = defaultPnpmVersion }) => {
 };
 
 export const defaultChecks = {
-  aiken: () => fromProbe(probeAiken()),
+  plutarch: ({ env }) => fromProbe(probePlutarch({ env })),
   postgres: ({ env }) =>
     probePostgres({ env }).then((probe) => fromProbe(probe)),
   "db-prefix": ({ root, env }) =>

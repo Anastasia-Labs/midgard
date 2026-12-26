@@ -44,6 +44,29 @@ export const VALUE_NOT_PRESERVED_VIOLATION = "value-not-preserved";
 export const VALUE_NOT_PRESERVED_REJECTION_VIOLATION =
   "value-not-preserved-wrongful-rejection";
 
+/** Parses the canonical detection identifier produced by `detectValueConservationFaults`. */
+export const parseValueConservationDetection = (
+  violationId: string,
+  detectionId: string,
+): { readonly forced: boolean; readonly sourceIndex: number } => {
+  const isRejection = violationId === VALUE_NOT_PRESERVED_REJECTION_VIOLATION;
+  if (!isRejection && violationId !== VALUE_NOT_PRESERVED_VIOLATION)
+    throw new Error("value conservation: selected classification changed");
+  const forcedValidPrefix = `${VALUE_NOT_PRESERVED_VIOLATION}:forced:`;
+  const forcedValid = !isRejection && detectionId.startsWith(forcedValidPrefix);
+  const prefix = forcedValid ? forcedValidPrefix : `${violationId}:`;
+  if (!detectionId.startsWith(prefix))
+    throw new Error("value conservation: selected classification changed");
+  const sourceIndex = Number(detectionId.slice(prefix.length));
+  if (
+    !Number.isSafeInteger(sourceIndex) ||
+    sourceIndex < 0 ||
+    `${prefix}${sourceIndex}` !== detectionId
+  )
+    throw new Error("value conservation: noncanonical source coordinate");
+  return { forced: isRejection || forcedValid, sourceIndex };
+};
+
 /** An output the ledger-output scan refuses has no ledger descriptor, and
  * the on-chain conservation fold cannot read it; the output canonicality
  * finding at that event proves it. */
@@ -95,14 +118,15 @@ export const prepareValueConservationArtifact = async ({
           tx_id: block.reconstruction.transactions[sourceIndex]!.txId,
         },
       };
+  let forcedValid = false;
   if (forced) {
     const verdict =
       block.reconstruction.forcedTransactions[sourceIndex]!.value.verdict;
-    if (
-      verdict === "ForcedTxValid" ||
-      verdict.ForcedTxInvalid.reason !== "ValueNotPreserved"
-    )
+    if (verdict === "ForcedTxValid") {
+      forcedValid = true;
+    } else if (verdict.ForcedTxInvalid.reason !== "ValueNotPreserved") {
       return null;
+    }
   } else if (
     block.reconstruction.transactions[sourceIndex]!.validity !== "TxIsValid"
   )
@@ -121,8 +145,9 @@ export const prepareValueConservationArtifact = async ({
   // decline holds the block.
   if (
     (!forced &&
-      (transactionHasNonCanonicalMintItem(source.fullTransactionCbor) ||
-        outputsScanRefused(transaction.body.outputsPreimageCbor))) ||
+      transactionHasNonCanonicalMintItem(source.fullTransactionCbor)) ||
+    ((!forced || forcedValid) &&
+      outputsScanRefused(transaction.body.outputsPreimageCbor)) ||
     !decodeMidgardFieldPreimage(transaction.body.outputsPreimageCbor).every(
       readsAsTransactionOutput,
     )
@@ -181,7 +206,8 @@ export const prepareValueConservationArtifact = async ({
       transaction.body.mintPreimageCbor,
     ).map(decodeMidgardMintPolicyItem),
   });
-  if (forced ? finding.kind !== "balanced" : finding.kind !== "fault")
+  const expectsBalanced = forced && !forcedValid;
+  if (expectsBalanced ? finding.kind !== "balanced" : finding.kind !== "fault")
     return null;
   const event = await buildEventToStepMembershipProof({
     reconstruction: block.reconstruction,
@@ -191,15 +217,22 @@ export const prepareValueConservationArtifact = async ({
     reconstruction: block.reconstruction,
     stepIndex: event.value.step_index,
   });
-  const claim: ConservationClaim = forced
+  const claim: ConservationClaim = expectsBalanced
     ? "ForcedConservation"
     : finding.kind === "fault"
-      ? {
-          AcceptedImbalance: {
-            asset: finding.claimedAsset,
-            direction: finding.claimedDirection,
-          },
-        }
+      ? forced
+        ? {
+            ForcedAcceptedImbalance: {
+              asset: finding.claimedAsset,
+              direction: finding.claimedDirection,
+            },
+          }
+        : {
+            AcceptedImbalance: {
+              asset: finding.claimedAsset,
+              direction: finding.claimedDirection,
+            },
+          }
       : (() => {
           throw new Error("value conservation: inconsistent finding");
         })();
@@ -284,9 +317,17 @@ export const detectValueConservationFaults = async ({
       forced,
     });
     if (artifact === null) return null;
-    const violationId = forced
-      ? VALUE_NOT_PRESERVED_REJECTION_VIOLATION
-      : VALUE_NOT_PRESERVED_VIOLATION;
+    const forcedValid =
+      forced &&
+      block.reconstruction.forcedTransactions[index]!.value.verdict ===
+        "ForcedTxValid";
+    const violationId =
+      forced && !forcedValid
+        ? VALUE_NOT_PRESERVED_REJECTION_VIOLATION
+        : VALUE_NOT_PRESERVED_VIOLATION;
+    const detectionId = forcedValid
+      ? `${VALUE_NOT_PRESERVED_VIOLATION}:forced:${index}`
+      : `${violationId}:${index}`;
     return {
       ...(forced
         ? forcedTransactionSubject(
@@ -295,11 +336,11 @@ export const detectValueConservationFaults = async ({
         : acceptedTransactionSubject(
             block.reconstruction.transactions[index]!.txId,
           )),
-      detectionId: `${violationId}:${index}`,
+      detectionId,
       headerHash: block.headerHash,
       violationId,
       position: BigInt((forced ? block.transactions.length : 0) + index),
-      diagnostic: `authenticated value conservation contradiction at ${forced ? "forced" : "accepted"} source ${index}`,
+      diagnostic: `authenticated value conservation contradiction at ${forced ? (forcedValid ? "forced accepted" : "forced") : "accepted"} source ${index}`,
     };
   });
 };

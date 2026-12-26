@@ -12,6 +12,7 @@ import { expect } from "vitest";
 import { validationTraceHop } from "../../src/validation-trace-dispute/one-step-builders.js";
 import {
   constr,
+  expiryHeaderOf,
   stepDatum,
 } from "../../src/validation-trace-dispute/one-step-data.js";
 import {
@@ -110,13 +111,18 @@ export const contextObserverDrive = ({
           utxo: before.utxo,
           prover,
         });
+        const expiry = expiryHeaderOf(before.utxo.datum!);
         const staged = plutusConstrFieldCbor(before.utxo.datum!, [1, 0]);
         expect(honest.datum).toBe(
-          stepDatum(prover, constr(0, [staged, opening])),
+          stepDatum(prover, constr(0, [staged, opening]), expiry),
         );
         return {
           ...honest,
-          datum: stepDatum(prover, constr(0, [staged, FINISHED_OBSERVERS])),
+          datum: stepDatum(
+            prover,
+            constr(0, [staged, FINISHED_OBSERVERS]),
+            expiry,
+          ),
         };
       }, "contextObserverFold");
     },

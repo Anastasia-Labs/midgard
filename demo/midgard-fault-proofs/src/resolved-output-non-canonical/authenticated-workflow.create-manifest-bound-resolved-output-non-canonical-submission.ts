@@ -137,6 +137,8 @@ export const createManifestBoundResolvedOutputNonCanonicalSubmission = ({
     if (action === "submitStep01PreState") {
       const result = await buildResolvedOutputNonCanonicalStep01PreState({
         lucid: config.lucid,
+        blueprint: config.binding.blueprint,
+        network: config.binding.network,
         contracts: config.contracts,
         categoryId: config.binding.resolvedContracts.category.categoryId,
         signer: config.signer,
@@ -144,10 +146,13 @@ export const createManifestBoundResolvedOutputNonCanonicalSubmission = ({
         evidence,
         preState: required(stage.preState, "event pre-state material"),
         referenceScriptUtxo: config.referenceScripts.step01PreState,
+        witnessReferenceScripts: config.referenceScripts.witnesses,
       });
       return {
         transaction: result.transaction,
-        stage: "step02" as const,
+        stage: result.staged
+          ? ("step01PreState" as const)
+          : ("step02" as const),
         txHash: result.transaction.txHash,
         outputReference: result.nextThreadOutRef,
       };

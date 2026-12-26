@@ -1,28 +1,5 @@
 {
   "nodes": {
-    "aiken": {
-      "inputs": {
-        "flake-utils": [
-          "flake-utils"
-        ],
-        "nixpkgs": "nixpkgs",
-        "rust-overlay": "rust-overlay"
-      },
-      "locked": {
-        "lastModified": 1792932353,
-        "narHash": "sha256-C7NfSKn1A8N3mj9KOe9kWlyOQDmDRD7pofa0ACnu6eI=",
-        "owner": "colll78",
-        "repo": "aiken",
-        "rev": "c08fcecea4b63d064e09c816a2999eed524d1f11",
-        "type": "github"
-      },
-      "original": {
-        "owner": "colll78",
-        "ref": "midgard-c08fcece",
-        "repo": "aiken",
-        "type": "github"
-      }
-    },
     "flake-utils": {
       "inputs": {
         "systems": "systems"
@@ -54,22 +31,6 @@
         "owner": "NixOS",
         "repo": "nixpkgs",
         "rev": "d2459b10f99a84d4807eb2be29a0bb2ff2330323",
-        "type": "github"
-      }
-    },
-    "nixpkgs": {
-      "locked": {
-        "lastModified": 1788179007,
-        "narHash": "sha256-hn1oU2rue2SYK8dAr8+WNZWtbsz1S2W5mnHlSEuh3bo=",
-        "owner": "nixos",
-        "repo": "nixpkgs",
-        "rev": "34ab99075ac4f7e40cf037eef32cb1c360bb85e9",
-        "type": "github"
-      },
-      "original": {
-        "owner": "nixos",
-        "ref": "nixos-unstable",
-        "repo": "nixpkgs",
         "type": "github"
       }
     },
@@ -123,11 +84,11 @@
     },
     "root": {
       "inputs": {
-        "aiken": "aiken",
         "flake-utils": "flake-utils",
         "goToolchain": "goToolchain",
         "nixpkgs": "nixpkgs_3",
-        "nodeToolchain": "nodeToolchain"
+        "nodeToolchain": "nodeToolchain",
+        "rust-overlay": "rust-overlay"
       }
     },
     "rust-overlay": {

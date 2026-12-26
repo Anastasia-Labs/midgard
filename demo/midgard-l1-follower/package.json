@@ -68,7 +68,7 @@
     "test:fork-sim": "vitest run tests/fork-sim"
   },
   "author": "Anastasia Labs",
-  "license": "ISC",
+  "license": "BUSL-1.1",
   "dependencies": {
     "@al-ft/l1-node-transport": "workspace:*",
     "@al-ft/midgard-core": "workspace:*",

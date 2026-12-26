@@ -4,7 +4,7 @@ import {
   plutusConstrFieldCbor,
   replacePlutusConstrFieldCbor,
 } from "@al-ft/midgard-core/plutus-data-cbor";
-import { Data } from "@lucid-evolution/lucid";
+import { Constr, Data } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 
 import {
@@ -24,6 +24,7 @@ import {
 import { CompletedFraudWitnessSchema } from "../state-queue.js";
 import { WithdrawalOrderDatum } from "../user-events/withdrawal.js";
 import {
+  FABRICATED_WITHDRAWAL_MAX_EVENT_LEAF_BYTES,
   FabricatedWithdrawalChallengedHeaderHashSchema,
   FabricatedWithdrawalEvidenceVerdict,
   FabricatedWithdrawalFault,
@@ -188,6 +189,97 @@ export const withdrawalContentCommitmentCbor = (
   infoCbor: string,
 ): Effect.Effect<string, HashingError> =>
   hashHexWithBlake2b(withdrawalContentBytesCbor(infoCbor), 32);
+
+/**
+ * Twin of `FabricatedEvents.pisCanonicalWithdrawalValidity`:
+ * requires `Constr vTag vFs` with `0 <= vTag <= 7`; when `vTag === 2`
+ * (`SpentWithdrawalUtxo`), `vFs` must hold exact 1 field `[B txId32]`
+ * (32-byte bytestring); otherwise `vFs` must be empty.
+ */
+export const isCanonicalWithdrawalValidityData = (data: Data): boolean => {
+  if (!(data instanceof Constr)) return false;
+  if (data.index < 0 || data.index > 7) return false;
+  if (data.index === 2) {
+    return (
+      data.fields.length === 1 &&
+      typeof data.fields[0] === "string" &&
+      /^(?:[0-9a-fA-F]{2}){32}$/u.test(data.fields[0])
+    );
+  }
+  return data.fields.length === 0;
+};
+
+/**
+ * Twin of `FabricatedEvents.pwithdrawalContentHashTotal` shape predicate:
+ * requires exact `Constr 0 [body, sig, valD]` with canonical `WithdrawalValidity`.
+ */
+export const isCanonicalWithdrawalInfoDataShape = (data: Data): boolean =>
+  data instanceof Constr &&
+  data.index === 0 &&
+  data.fields.length === 3 &&
+  isCanonicalWithdrawalValidityData(data.fields[2]!);
+
+const withdrawalContentHashFromCanonicalCbor = (
+  canonicalInfoCbor: string,
+): Effect.Effect<string, HashingError> => {
+  const decoded = Data.from(canonicalInfoCbor);
+  if (!isCanonicalWithdrawalInfoDataShape(decoded)) {
+    return Effect.succeed("");
+  }
+  const content = replacePlutusConstrFieldCbor(
+    "d8799f0000ff",
+    [0],
+    plutusConstrFieldCbor(canonicalInfoCbor, [0]),
+  );
+  const canonicalContent = aikenSerialisedPlutusDataCborPreservingMapOrder(
+    replacePlutusConstrFieldCbor(
+      content,
+      [1],
+      plutusConstrFieldCbor(canonicalInfoCbor, [1]),
+    ),
+  );
+  return hashHexWithBlake2b(canonicalContent, 32);
+};
+
+/**
+ * Total committed withdrawal content hash for Arm 1 `InlineValueBytes` / `RefChunkValueBytes`.
+ * Twin of `FabricatedEvents.withdrawalFamily.infoHashOfValueBytes`:
+ * returns `""` sentinel when bytes exceed 16,384 B, fail CBOR deserialisation,
+ * are not in canonical `serialiseData` form, or fail `isCanonicalWithdrawalInfoDataShape`
+ * (including tampered `WithdrawalValidity` tag/arity/txId length).
+ */
+export const withdrawalCommittedContentHashTotalCbor = (
+  rawValueHex: string,
+): Effect.Effect<string, HashingError> => {
+  const normalized = rawValueHex.toLowerCase();
+  if (normalized.length / 2 > FABRICATED_WITHDRAWAL_MAX_EVENT_LEAF_BYTES) {
+    return Effect.succeed("");
+  }
+  try {
+    const canonical =
+      aikenSerialisedPlutusDataCborPreservingMapOrder(normalized);
+    if (canonical !== normalized) {
+      return Effect.succeed("");
+    }
+    return withdrawalContentHashFromCanonicalCbor(canonical);
+  } catch {
+    return Effect.succeed("");
+  }
+};
+
+/**
+ * Total committed withdrawal content hash for Arm 1 `RefInlineData`.
+ * Twin of `FabricatedEvents.withdrawalFamily.infoHashOfValue`:
+ * evaluates `pwithdrawalContentHashTotal` directly on the Plutus Data inline datum.
+ */
+export const withdrawalCommittedContentHashFromInlineDataCbor = (
+  inlineDatumCbor: string,
+): Effect.Effect<string, HashingError> => {
+  const canonical = aikenSerialisedPlutusDataCborPreservingMapOrder(
+    inlineDatumCbor.toLowerCase(),
+  );
+  return withdrawalContentHashFromCanonicalCbor(canonical);
+};
 
 /**
  * Blake2b-256 of a withdrawal event datum's canonical bytes — step-02's retained

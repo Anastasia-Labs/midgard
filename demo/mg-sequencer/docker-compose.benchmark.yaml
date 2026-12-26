@@ -65,7 +65,7 @@ services:
     build:
       context: ..
       additional_contexts:
-        - onchain=../../onchain/aiken
+        - onchain=../../onchain/plutarch
       dockerfile: mg-sequencer/Dockerfile
       target: checkout-profile
     profiles: ["load-generator-cohosted"]
@@ -100,7 +100,7 @@ services:
     build:
       context: ..
       additional_contexts:
-        - onchain=../../onchain/aiken
+        - onchain=../../onchain/plutarch
       dockerfile: mg-sequencer/Dockerfile
       target: checkout-profile
     profiles: ["load-generator-cohosted"]

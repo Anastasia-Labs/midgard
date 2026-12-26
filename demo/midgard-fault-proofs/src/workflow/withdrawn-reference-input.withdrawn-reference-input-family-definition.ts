@@ -4,6 +4,7 @@ import {
   WithdrawnReferenceInputStep03Datum,
 } from "@al-ft/midgard-sdk/fraud-proof";
 
+import { witnessSetCompactCborOfL2Source } from "../field-opening.certify-fault-proof-field-carriage.js";
 import { WITHDRAWN_REFERENCE_INPUT_COMPLETE_CANONICAL_REPLAY } from "./complete-replay.create-complete-canonical-replay-union.js";
 import { defineLinearFamily } from "./family-definition.family-definition.js";
 import { type FieldCarriageRequirement } from "./field-carriage-prerequisite.js";
@@ -61,6 +62,9 @@ export const WITHDRAWN_REFERENCE_INPUT_FAMILY_DEFINITION = defineLinearFamily({
         return {
           planned: admitted.referencePlan,
           compactCbor: admitted.referencePlan.nativeTxCompactCbor,
+          witnessSetCompactCbor: witnessSetCompactCborOfL2Source(
+            admitted.inclusion.l2TransactionSourceCbor,
+          ),
           certificate: {
             policyId: context.certificate.policyId,
             mintingScript: context.certificate.mintingScript,

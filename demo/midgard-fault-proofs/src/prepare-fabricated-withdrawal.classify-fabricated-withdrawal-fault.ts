@@ -52,13 +52,16 @@ export type CommittedWithdrawalLeaf = {
   readonly index: number;
   /** Canonical CBOR of the leaf key — a `WithdrawalId` output reference. */
   readonly committedWithdrawalIdCbor: string;
-  /** Canonical CBOR of the leaf value — the committed `WithdrawalInfo`. */
+  /** Raw CBOR of the leaf value — canonical `WithdrawalInfo` or oversized/validity-tampered leaf bytes. */
   readonly committedWithdrawalInfoCbor: string;
   readonly committedWithdrawalId: SDK.OutputReference;
-  readonly committedWithdrawalInfo: SDK.WithdrawalInfo;
-  /** Blake2b-256 of the committed `WithdrawalInfo`'s canonical bytes. */
+  /** `null` when oversized (> 16,384 B) or malformed/tampered `WithdrawalValidity` (proved via Step-01 Arm 1). */
+  readonly committedWithdrawalInfo: SDK.WithdrawalInfo | null;
+  /** Blake2b-256 of `(body, signature)` canonical bytes, or `""` sentinel when oversized/malformed/validity-tampered. */
   readonly committedWithdrawalContentHash: string;
   readonly committedLeafByteCount: number;
+  /** Whether step-01 must use Arm 1 (`ValueBytesCarriage`). */
+  readonly requiresCarriedStep01: boolean;
 };
 
 export const decodeCommittedWithdrawalLeaf = async (
@@ -72,25 +75,64 @@ export const decodeCommittedWithdrawalLeaf = async (
   const committedWithdrawalIdCbor = key.toString("hex");
   const committedWithdrawalInfoCbor = value.toString("hex");
   let committedWithdrawalId: SDK.OutputReference;
-  let committedWithdrawalInfo: SDK.WithdrawalInfo;
   try {
     committedWithdrawalId = Data.from(
       committedWithdrawalIdCbor,
       SDK.OutputReference,
     );
-    committedWithdrawalInfo = Data.from(
-      committedWithdrawalInfoCbor,
-      SDK.WithdrawalInfo,
-    );
   } catch (cause) {
     throw new FabricatedWithdrawalRejection(
       "malformed_da_payload",
-      `${label} does not decode as (WithdrawalId, WithdrawalInfo): ${String(cause)}`,
+      `${label}.key does not decode as WithdrawalId: ${String(cause)}`,
     );
   }
   if (
     SDKFraudProof.committedWithdrawalKeyBytes(committedWithdrawalId) !==
-      committedWithdrawalIdCbor ||
+    committedWithdrawalIdCbor
+  ) {
+    throw new FabricatedWithdrawalRejection(
+      "non_canonical_da_payload",
+      `${label} leaf key bytes are not canonical for WithdrawalId`,
+    );
+  }
+  if (value.length > SDKFraudProof.FABRICATED_WITHDRAWAL_MAX_EVENT_LEAF_BYTES) {
+    return {
+      index,
+      committedWithdrawalIdCbor,
+      committedWithdrawalInfoCbor,
+      committedWithdrawalId,
+      committedWithdrawalInfo: null,
+      committedWithdrawalContentHash: "",
+      committedLeafByteCount: value.length,
+      requiresCarriedStep01: true,
+    };
+  }
+  let committedWithdrawalInfo: SDK.WithdrawalInfo | null = null;
+  try {
+    committedWithdrawalInfo = Data.from(
+      committedWithdrawalInfoCbor,
+      SDK.WithdrawalInfo,
+    );
+  } catch {
+    // Tampered WithdrawalValidity (e.g. tag outside 0..7, extra fields, wrong SpentWithdrawalUtxo txId length)
+    // or non-WithdrawalInfo bytes map to the `""` sentinel via Step-01 Arm 1 so step-03 convicts unconditionally.
+    const committedWithdrawalContentHash = await Effect.runPromise(
+      SDKFraudProof.withdrawalCommittedContentHashTotalCbor(
+        committedWithdrawalInfoCbor,
+      ),
+    );
+    return {
+      index,
+      committedWithdrawalIdCbor,
+      committedWithdrawalInfoCbor,
+      committedWithdrawalId,
+      committedWithdrawalInfo: null,
+      committedWithdrawalContentHash,
+      committedLeafByteCount: value.length,
+      requiresCarriedStep01: true,
+    };
+  }
+  if (
     aikenSerialisedPlutusDataCborPreservingMapOrder(
       committedWithdrawalInfoCbor,
     ) !== committedWithdrawalInfoCbor
@@ -99,6 +141,22 @@ export const decodeCommittedWithdrawalLeaf = async (
       "non_canonical_da_payload",
       `${label} leaf bytes are not canonical for (WithdrawalId, WithdrawalInfo)`,
     );
+  }
+  if (
+    !SDKFraudProof.isCanonicalWithdrawalInfoDataShape(
+      Data.from(committedWithdrawalInfoCbor),
+    )
+  ) {
+    return {
+      index,
+      committedWithdrawalIdCbor,
+      committedWithdrawalInfoCbor,
+      committedWithdrawalId,
+      committedWithdrawalInfo: null,
+      committedWithdrawalContentHash: "",
+      committedLeafByteCount: value.length,
+      requiresCarriedStep01: true,
+    };
   }
   const committedWithdrawalContentHash = await Effect.runPromise(
     SDKFraudProof.withdrawalContentCommitmentCbor(committedWithdrawalInfoCbor),
@@ -111,6 +169,7 @@ export const decodeCommittedWithdrawalLeaf = async (
     committedWithdrawalInfo,
     committedWithdrawalContentHash,
     committedLeafByteCount: value.length,
+    requiresCarriedStep01: false,
   };
 };
 

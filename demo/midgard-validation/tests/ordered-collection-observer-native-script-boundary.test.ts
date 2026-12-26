@@ -2,7 +2,6 @@ import { midgardFieldHeaderLengthForCount } from "@al-ft/midgard-core";
 import { CML, Emulator } from "@lucid-evolution/lucid";
 import { describe, expect, it } from "vitest";
 
-import { publishAikenVector } from "./helpers/aiken-vector-channel.js";
 import {
   buildSignedCardanoObserverNativeScriptsCandidate,
   CARDANO_BOUNDARY_MAX_TX_SIZE,
@@ -330,33 +329,6 @@ describe("canonical V1 observer/native-script Cardano boundary", () => {
         midgardFieldHeaderLengthForCount(scriptField.itemCount)) /
       scriptField.itemCount;
     expect(Number.isInteger(scriptWitnessItemStrideBytesV1)).toBe(true);
-    publishAikenVector("observer-native-script-boundary-v1", {
-      nativeScriptWitnessCount: acceptedCardano.nativeScriptWitnessCount,
-      acceptedSignedCardanoBytes: boundary.accepted.signedBytes,
-      adjacentSignedCardanoBytes: boundary.adjacent.signedBytes,
-      cardanoMaxTransactionBytes: CARDANO_BOUNDARY_MAX_TX_SIZE,
-      observerExpiryBase: Number(CARDANO_BOUNDARY_OBSERVER_EXPIRY_BASE),
-      scriptWitnessFieldBytes: scriptField.fieldBytes,
-      scriptWitnessItemStrideBytes: scriptWitnessItemStrideBytesV1,
-      nativeCanonicalBytes: scriptField.nativeCanonicalBytes,
-      scriptWitnessFieldPreimageCborHex: scriptField.fieldPreimageCborHex,
-      scriptWitnessFieldPreimageHashHex: scriptField.fieldPreimageHashHex,
-      scriptWitnessFieldCommitmentHex: scriptField.fieldCommitmentHex,
-      transactionIdHex: scriptField.terminalFoldVector.transactionIdHex,
-      transactionCommitmentHex:
-        scriptField.terminalFoldVector.transactionCommitmentHex,
-      compactCborHex: scriptField.terminalFoldVector.compactCborHex,
-      witnessSetCompactCborHex:
-        scriptField.terminalFoldVector.witnessSetCompactCborHex,
-      fieldPreimageLengthsCborHex:
-        scriptField.terminalFoldVector.fieldPreimageLengthsCborHex,
-      observerFieldTerminalFoldVector: observerField.terminalFoldVector,
-      // The field-3 carriage for both the observer terminal fixture and
-      // `cek_context_observer_cardano_maximum_224_first_item_and_terminal_agree`,
-      // which replay the same signed transaction.
-      observerFieldPreimageCborHex: observerField.fieldPreimageCborHex,
-      observerFieldCommitmentHex: observerField.fieldCommitmentHex,
-    });
 
     for (const rewardAddress of acceptedCardano.rewardAddressBech32s) {
       emulator.chain[rewardAddress] = {

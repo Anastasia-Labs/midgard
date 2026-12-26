@@ -116,11 +116,13 @@ export const buildOutputReferenceScriptDecodingStep02Raw = async ({
     family: FAMILY,
     stepIndex,
   });
-  // An absent output reads no item: the thread closes with no fault and goes
-  // straight to the terminal (`rule.absent_output_state_v1`).
-  const nextStepIndex = evidence.absent ? 5 : 2;
+  // An absent output (or a Dir-B empty/oversized output) closes with no fault
+  // and goes straight to step 06 (`rule.absent_output_state_v1`).
+  const directNoFault =
+    evidence.absent || evidence.outputDirectNoFault === true;
+  const nextStepIndex = directNoFault ? 5 : 2;
   const nextHash = contracts.steps[nextStepIndex].spendingScriptHash;
-  const nextDatum = evidence.absent
+  const nextDatum = directNoFault
     ? Data.to(
         {
           fraud_prover: signer.paymentKeyHash,
@@ -218,7 +220,7 @@ export const buildOutputReferenceScriptDecodingStep02Raw = async ({
     carriageTier: planned.plan.tier,
     carriageUtxos,
     certificateUtxo,
-    nextStage: evidence.absent ? ("step06" as const) : ("outputScan" as const),
+    nextStage: directNoFault ? ("step06" as const) : ("outputScan" as const),
   };
 };
 

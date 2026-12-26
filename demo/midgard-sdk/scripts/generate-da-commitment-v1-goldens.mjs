@@ -1,67 +1,24 @@
 #!/usr/bin/env node
 
 /**
- * Produces the cross-language golden vectors for the DA availability
- * commitment types of `onchain/aiken/lib/midgard/availability-challenge.ak`:
+ * Produces the JSON golden vectors for the DA availability commitment types:
  * the `CommitmentV1` bytes, `commitment_hash_v1`, `attestation_message_v1`, the
  * `ChallengeRecordV1` bytes and `challenge_asset_name_v1`.
  *
- * **Why this channel exists.** The commitment hash is what a state-queue node's
- * `Attested` / `Challenged` status carries, and Open accepts a challenge record
- * only when the hash of its commitment equals that status. The TypeScript
- * builders compute the same hash off-chain. An encoding difference between the
- * two sides (a field order, an integer width, a definite- versus
- * indefinite-length list) would let the node attest a commitment that no
- * challenger can open against, and nothing but a pinned byte vector on both
- * sides would notice.
- *
- * **The vectors.** One per tranche-count class:
- *
- *   * `tranches_1`: a small payload, one short tranche, deployed geometry;
- *   * `tranches_16`: a 64 MiB payload in the deployed 4 MiB tranches;
- *   * `tranches_64`: a 64 MiB payload in 1 MiB tranches with 16-byte chunks,
- *     the widest encoding a canonical commitment admits (every chunk count and
- *     every offset past the first takes a 5-byte CBOR integer, both times a
- *     9-byte one). Its record is the shape `challenge_record_lovelace` is
- *     measured on.
- *
- * Every descriptor list is canonical (contiguous, exact lengths, 32-byte
- * hashes); the generator refuses to emit one that is not.
- *
- * Two artifacts:
- *
- *   * `demo/midgard-sdk/tests/fixtures/da-commitment-v1.generated.json`, the
- *     one place an SDK test is to read the vectors from. The SDK side is
- *     `demo/midgard-sdk/tests/da-golden-vectors.test.ts` (run by the SDK test
- *     step), which reproduces every hex with the SDK codecs; `--check` compares
- *     only this fixture with this generator's encoder and the Aiken module;
- *     and
- *   * `onchain/aiken/lib/midgard/availability-challenge-commitment-v1-golden.test.ak`,
- *     which rebuilds each value as an Aiken literal and asserts every byte
- *     string, one named test per field and vector.
+ * Emits `demo/midgard-sdk/tests/fixtures/da-commitment-v1.generated.json`,
+ * verified by `demo/midgard-sdk/tests/da-golden-vectors.test.ts`.
  *
  * Vectors are regenerated, never hand-edited. The generator needs no built
  * `dist/`: it encodes with `da-vector-support.mjs`, not the SDK codec.
  *
  * usage: node scripts/generate-da-commitment-v1-goldens.mjs
- *          [--check] [--aiken-out <path>] [--json-out <path>]
- *
- *   --check              compare both artifacts; exit 1 on any difference
- *   --aiken-out <path>   use <path> instead of the checked-in Aiken module
- *   --json-out <path>    use <path> instead of the checked-in JSON fixture
+ *          [--check] [--json-out <path>]
  */
 
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import {
-  formatAikenSource,
-  goldenChannelEmitter,
-} from "@al-ft/midgard-core/scripts/golden-channel.mjs";
-
-import {
-  aikenBytesLiteral,
-  aikenIntLiteral,
   assertCommitmentCanonical,
   ATTESTATION_MESSAGE_DOMAIN_V1,
   attestationMessageV1,
@@ -78,6 +35,7 @@ import {
   toHex,
   utf8,
 } from "./da-vector-support.mjs";
+import { goldenChannelEmitter } from "@al-ft/midgard-core/scripts/golden-channel.mjs";
 
 const scriptDirectory = dirname(fileURLToPath(import.meta.url));
 const packageRoot = resolve(scriptDirectory, "..");
@@ -91,20 +49,13 @@ export const JSON_PATH = join(
   "tests/fixtures/da-commitment-v1.generated.json",
 );
 
-export const AIKEN_PATH = join(
-  repositoryRoot,
-  "onchain/aiken/lib/midgard/availability-challenge-commitment-v1-golden.test.ak",
-);
-
 const MiB = 1024n * 1024n;
 
-/** A labelled, deterministic stand-in for a hash the vectors need. */
 const seeded = (label, suffix, length) =>
   (length === 28 ? blake2b224 : blake2b256)(
     utf8(`midgard-da-commitment-v1-golden/${label}/${suffix}`),
   );
 
-/** The deployed geometry (`DA_AVAILABILITY_RESPONSE_GEOMETRY_MEASUREMENT_CANDIDATE`). */
 const DEPLOYED_GEOMETRY = Object.freeze({
   chunkByteLength: 14_020n,
   trancheByteLength: 4n * MiB,
@@ -191,10 +142,6 @@ const buildVector = (shape) => {
   };
 };
 
-// ---------------------------------------------------------------------------
-// JSON
-// ---------------------------------------------------------------------------
-
 const jsonInt = (value) => {
   const number = Number(value);
   if (!Number.isSafeInteger(number)) {
@@ -226,8 +173,6 @@ const commitmentJson = (commitment) => ({
 const buildJson = (vectors) => ({
   schema: "midgard-da-commitment-v1-goldens",
   generator: GENERATOR_PATH,
-  aikenModule:
-    "onchain/aiken/lib/midgard/availability-challenge-commitment-v1-golden.test.ak",
   attestationMessageDomain: ATTESTATION_MESSAGE_DOMAIN_V1,
   challengeAssetNamePrefixHex: toHex(utf8(CHALLENGE_ASSET_NAME_PREFIX_V1)),
   vectors: vectors.map((vector) => ({
@@ -255,135 +200,15 @@ const buildJson = (vectors) => ({
   })),
 });
 
-// ---------------------------------------------------------------------------
-// Aiken
-// ---------------------------------------------------------------------------
-
-const renderCommitment = (commitment) => {
-  const geometry = commitment.responseGeometry;
-  return [
-    "availability.CommitmentV1 {",
-    `  version: ${aikenIntLiteral(commitment.version)},`,
-    `  deployment_identity: ${aikenBytesLiteral(commitment.deploymentIdentity)},`,
-    `  header_hash: ${aikenBytesLiteral(commitment.headerHash)},`,
-    `  payload_byte_length: ${aikenIntLiteral(commitment.payloadByteLength)},`,
-    "  response_geometry: availability.ResponseGeometryV1 {",
-    `    chunk_byte_length: ${aikenIntLiteral(geometry.chunkByteLength)},`,
-    `    tranche_byte_length: ${aikenIntLiteral(geometry.trancheByteLength)},`,
-    `    max_tranche_count: ${aikenIntLiteral(geometry.maxTrancheCount)},`,
-    "  },",
-    "  tranche_descriptors: [",
-    ...commitment.trancheDescriptors.flatMap((descriptor) => [
-      "    availability.TrancheDescriptorV1 {",
-      `      tranche_index: ${aikenIntLiteral(descriptor.trancheIndex)},`,
-      `      start_offset: ${aikenIntLiteral(descriptor.startOffset)},`,
-      `      byte_length: ${aikenIntLiteral(descriptor.byteLength)},`,
-      `      chunk_count: ${aikenIntLiteral(descriptor.chunkCount)},`,
-      `      chunk_commitment: ${aikenBytesLiteral(descriptor.chunkCommitment)},`,
-      `      terminal_accumulator: ${aikenBytesLiteral(descriptor.terminalAccumulator)},`,
-      "    },",
-    ]),
-    "  ],",
-    "}",
-  ];
-};
-
-const indent = (lines, by) => lines.map((line) => `${" ".repeat(by)}${line}`);
-
-const renderVector = (vector) => {
-  const { label, note } = vector.shape;
-  const prefix = `da_commitment_v1_golden_${label}`;
-  const { record, outputReference } = vector;
-  return [
-    `// ${label}: ${note}.`,
-    `fn ${label}_commitment() -> availability.CommitmentV1 {`,
-    ...indent(renderCommitment(vector.commitment), 2),
-    "}",
-    "",
-    `fn ${label}_record() -> availability.ChallengeRecordV1 {`,
-    "  availability.ChallengeRecordV1 {",
-    `    commitment: ${label}_commitment(),`,
-    `    challenge_asset_name: ${aikenBytesLiteral(record.challengeAssetName)},`,
-    `    challenger: ${aikenBytesLiteral(record.challenger)},`,
-    `    opened_at: ${aikenIntLiteral(record.openedAt)},`,
-    `    response_deadline: ${aikenIntLiteral(record.responseDeadline)},`,
-    "  }",
-    "}",
-    "",
-    `const ${label}_output_reference: OutputReference =`,
-    "  OutputReference {",
-    `    transaction_id: ${aikenBytesLiteral(outputReference.transactionId)},`,
-    `    output_index: ${aikenIntLiteral(outputReference.outputIndex)},`,
-    "  }",
-    "",
-    `test ${prefix}_commitment_cbor() {`,
-    `  let commitment: Data = ${label}_commitment()`,
-    `  builtin.serialise_data(commitment) == ${aikenBytesLiteral(vector.commitmentCbor)}`,
-    "}",
-    "",
-    `test ${prefix}_commitment_hash() {`,
-    `  availability.commitment_hash_v1(${label}_commitment()) == ${aikenBytesLiteral(vector.commitmentHash)}`,
-    "}",
-    "",
-    `test ${prefix}_attestation_message() {`,
-    `  availability.attestation_message_v1(${label}_commitment()) == ${aikenBytesLiteral(vector.attestationMessage)}`,
-    "}",
-    "",
-    `test ${prefix}_record_cbor() {`,
-    `  let record: Data = ${label}_record()`,
-    `  builtin.serialise_data(record) == ${aikenBytesLiteral(vector.recordCbor)}`,
-    "}",
-    "",
-    `test ${prefix}_challenge_asset_name() {`,
-    `  availability.challenge_asset_name_v1(${label}_output_reference) == ${aikenBytesLiteral(vector.challengeAssetName)}`,
-    "}",
-    "",
-  ];
-};
-
-const renderAiken = (vectors) =>
-  [
-    "//// Generated by",
-    `//// ${GENERATOR_PATH}.`,
-    "//// Do not edit; regenerate with",
-    "//// `pnpm --dir demo/midgard-sdk fixtures:da-commitment-v1:sync`.",
-    "////",
-    "//// Cross-language vectors for the DA commitment types. The TypeScript twin",
-    "//// reads the same values from",
-    "//// demo/midgard-sdk/tests/fixtures/da-commitment-v1.generated.json. Each",
-    "//// vector rebuilds a `CommitmentV1`, its `ChallengeRecordV1` and the",
-    "//// challenger input's `OutputReference` as literals and pins, in its own",
-    "//// named test, the commitment bytes, `commitment_hash_v1`,",
-    "//// `attestation_message_v1`, the record bytes and `challenge_asset_name_v1`.",
-    "",
-    "use aiken/builtin",
-    "use cardano/transaction.{OutputReference}",
-    "use midgard/availability_challenge as availability",
-    "",
-    ...vectors.flatMap(renderVector),
-  ].join("\n");
-
-// ---------------------------------------------------------------------------
-// Entry point
-// ---------------------------------------------------------------------------
-
 export const buildVectors = () => VECTOR_SHAPES.map(buildVector);
 
 export const renderGoldenJson = (vectors) =>
   `${JSON.stringify(buildJson(vectors), null, 2)}\n`;
 
-export const renderGoldenAiken = (vectors) =>
-  formatAikenSource({
-    source: renderAiken(vectors),
-    fileName: "availability-challenge-commitment-v1-golden.test.ak",
-    repositoryRoot,
-    tmpPrefix: "midgard-da-commitment-v1-aiken-format-",
-  });
-
 const main = () => {
   const options = parseGeneratorArguments(
-    "usage: node scripts/generate-da-commitment-v1-goldens.mjs [--check] [--aiken-out <path>] [--json-out <path>]",
-    { "--check": false, "--aiken-out": true, "--json-out": true },
+    "usage: node scripts/generate-da-commitment-v1-goldens.mjs [--check] [--json-out <path>]",
+    { "--check": false, "--json-out": true },
   );
   const writeOrCheck = goldenChannelEmitter({
     repositoryRoot,
@@ -393,10 +218,6 @@ const main = () => {
   writeOrCheck(
     options["--json-out"] ? resolve(options["--json-out"]) : JSON_PATH,
     renderGoldenJson(vectors),
-  );
-  writeOrCheck(
-    options["--aiken-out"] ? resolve(options["--aiken-out"]) : AIKEN_PATH,
-    renderGoldenAiken(vectors),
   );
 };
 

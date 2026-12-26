@@ -61,7 +61,6 @@ export type ValidationInitialStateGoldenV1 = {
   readonly schema: string;
   readonly version: number;
   readonly generator: string;
-  readonly aikenModule: string;
   readonly profileId: string;
   readonly headers: readonly ValidationInitialStateHeaderV1[];
   readonly transactions: readonly ValidationInitialStateTransactionV1[];

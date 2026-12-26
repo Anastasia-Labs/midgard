@@ -60,8 +60,7 @@ prerequisite failure, or a reason to disqualify the block from classification.
 
 ## Authorities
 
-- [Fabricated-withdrawal step 03](../../../onchain/aiken/validators/fraud-proofs/fabricated-withdrawal/step-03.ak)
-- [Fabricated-withdrawal step 04](../../../onchain/aiken/validators/fraud-proofs/fabricated-withdrawal/step-04.ak)
+- [Fabricated-withdrawal validators](../../../onchain/plutarch/src/Midgard/FaultProof/FabricatedEvents.hs)
 - [SDK fabricated-withdrawal rule](../../../demo/midgard-sdk/src/fraud-proof/fabricated-withdrawal.ts)
 - [SDK withdrawal order construction](../../../demo/midgard-sdk/src/user-events/withdrawal.ts)
 - [Classification rule order](../../../demo/midgard-fault-proofs/src/workflow/classification.ts)

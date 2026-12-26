@@ -123,7 +123,7 @@ export const transitionTracePhaseYield = (
  * any. Kind 2 (an accepted forced transaction) takes kind 0's phases.
  */
 export const transitionTracePhaseField = (
-  state: SDKFraudProof.TransitionTraceFinalState,
+  state: Pick<SDKFraudProof.TransitionTraceFinalState, "kind" | "phase">,
 ): TransitionTraceField | null =>
   state.kind === 1n
     ? null

@@ -62,7 +62,7 @@ the rendered sample. Plain `ts` fences are not checked by twoslash. Type
 checking verifies API shape, not balancing, state-dependent validation, or live
 network behavior. The homepage's string sample has a separate fixture in
 `app/(home)/homepage-sample.check.ts`; keep its calls aligned with the rendered
-sample. The site uses `rust` fences for Aiken highlighting.
+sample. The site uses `haskell` fences for Plutarch source highlighting.
 
 Run the documentation link check from this directory:
 

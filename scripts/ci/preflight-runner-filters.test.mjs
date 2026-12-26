@@ -129,7 +129,7 @@ test("the runner closure follows imports and pins every computed import", () => 
   // Spawned check commands and tests are not the runner.
   for (const path of files) {
     assert.ok(!path.endsWith(".test.mjs"), path);
-    assert.notEqual(path, "scripts/preflight/aiken-fmt-check.mjs");
+    assert.notEqual(path, "scripts/preflight/plutarch-build-check.mjs");
   }
   assert.ok(
     !runnerClosure(root).files.includes(

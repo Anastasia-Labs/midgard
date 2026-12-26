@@ -82,11 +82,7 @@ const config = defineConfig({
             include: interactiveTests,
             globalSetup: [interactiveEmulatorSetup],
             env: {
-              // scripts/run-traced-refusals.mjs swaps in a blueprint whose
-              // pinned validators carry their traces.
-              MIDGARD_REAL_BLUEPRINT_PATH:
-                process.env.MIDGARD_TRACED_INTERACTIVE_BLUEPRINT ??
-                interactiveEmulatorBlueprint,
+              MIDGARD_REAL_BLUEPRINT_PATH: interactiveEmulatorBlueprint,
             },
           },
         },

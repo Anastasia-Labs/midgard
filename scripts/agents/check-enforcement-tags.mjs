@@ -17,8 +17,8 @@
 //   - an unknown tag kind;
 //   - a tag that does not resolve: the ESLint rule is not configured in any
 //     tracked eslint.config.*, the workflow has no step with that exact name,
-//     the hook or script is not a tracked file, the Aiken module has no `test`
-//     definition, or no tracked source file defines the runtime symbol;
+//     the hook or script is not a tracked file, the Plutarch test module is
+//     not tracked, or no tracked source file defines the runtime symbol;
 //   - an under-claim: a `[review]` rule that mentions something a known check
 //     enforces (`KNOWN_ENFORCERS`);
 //   - a file over its line budget (`LINE_BUDGETS`).
@@ -29,7 +29,7 @@
 // Usage: node scripts/agents/check-enforcement-tags.mjs [--root <dir>]
 
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -43,7 +43,7 @@ export const TAG_KINDS = [
   "hook",
   "ci",
   "script",
-  "aiken-test",
+  "plutarch-test",
   "runtime",
   "review",
 ];
@@ -82,10 +82,6 @@ export const KNOWN_ENFORCERS = [
     tag: "[hook: pre-commit]",
   },
   {
-    pattern: /run-focused-check|guard-focused-selector/u,
-    tag: "[script: onchain/aiken/scripts/run-focused-check.mjs]",
-  },
-  {
     pattern: /validate-runbook/u,
     tag: "[script: .agents/skills/midgard-e2e-acceptance/scripts/validate-runbook.mjs]",
   },
@@ -105,7 +101,7 @@ export const LINE_BUDGETS = {
   "demo/AGENTS.md": 30,
   "demo/mg-sequencer/AGENTS.md": 30,
   "demo/midgard-node-tools/devnet/AGENTS.md": 20,
-  "onchain/aiken/AGENTS.md": 30,
+  "onchain/plutarch/AGENTS.md": 30,
   "docs/agents/README.md": 80,
   "docs/agents/component-configuration.md": 70,
   "docs/agents/contracts.md": 40,
@@ -121,7 +117,6 @@ export const LINE_BUDGETS = {
   ".agents/skills/midgard-e2e-acceptance/SKILL.md": 230,
   ".agents/skills/midgard-typescript-cleanup/SKILL.md": 80,
   ".agents/skills/adding-fault-proof-families/SKILL.md": 260,
-  ".agents/skills/aiken-contract-build/SKILL.md": 260,
   ".agents/skills/committing-safely/SKILL.md": 140,
   ".agents/skills/debugging-ci-failures/SKILL.md": 230,
   ".agents/skills/editing-agent-instructions/SKILL.md": 160,
@@ -153,7 +148,11 @@ const git = (root, args) => {
 };
 
 export const trackedFiles = (root) =>
-  new Set(git(root, ["ls-files", "-z"]).split("\0").filter(Boolean));
+  new Set(
+    git(root, ["ls-files", "-z"])
+      .split("\0")
+      .filter((path) => Boolean(path) && existsSync(join(root, path))),
+  );
 
 export const agentFacingFiles = (tracked) =>
   [...tracked]
@@ -218,8 +217,8 @@ export const resolveTag = ({ kind, value }, { root, tracked }) => {
       if (slash <= 0) return "[ci] needs <workflow>/<step name>";
       const workflow = value.slice(0, slash);
       const step = value.slice(slash + 1).trim();
-      // The workflow is named by its file (`aiken-ci`) or by its top-level
-      // `name:` (`Aiken CI`), which is what the Actions UI and a failing
+      // The workflow is named by its file (`plutarch-ci`) or by its top-level
+      // `name:` (`Plutarch CI`), which is what the Actions UI and a failing
       // check show.
       const workflows = [...tracked].filter((path) =>
         /^\.github\/workflows\/[^/]+\.ya?ml$/u.test(path),
@@ -241,29 +240,23 @@ export const resolveTag = ({ kind, value }, { root, tracked }) => {
     }
     case "script":
       return tracked.has(value) ? undefined : `${value} is not a tracked file`;
-    case "aiken-test": {
+    case "plutarch-test": {
       const module = value.replace(/\/+$/u, "");
-      if (module === "") return "[aiken-test] needs a module path";
-      const candidates = ["lib", "validators"].map(
-        (directory) => `onchain/aiken/${directory}/${module}.ak`,
-      );
+      if (module === "") return "[plutarch-test] needs a module path";
+      const modulePath = module.replaceAll(".", "/");
+      const candidate = `onchain/plutarch/tests/${modulePath}.hs`;
       const inDirectory = [...tracked].filter(
         (path) =>
-          path.endsWith(".ak") &&
-          ["lib", "validators"].some((directory) =>
-            path.startsWith(`onchain/aiken/${directory}/${module}/`),
-          ),
+          path.endsWith(".hs") &&
+          path.startsWith(`onchain/plutarch/tests/${modulePath}/`),
       );
       const files = [
-        ...candidates.filter((path) => tracked.has(path)),
+        ...(tracked.has(candidate) ? [candidate] : []),
         ...inDirectory,
       ];
-      if (files.length === 0) return `no tracked Aiken module ${module}`;
-      return files.some((path) =>
-        /^test\s+[a-z_][a-z0-9_]*/mu.test(readTracked(root, path)),
-      )
-        ? undefined
-        : `Aiken module ${module} defines no test`;
+      if (files.length === 0)
+        return `no tracked Plutarch test module ${module}`;
+      return undefined;
     }
     case "runtime": {
       if (!/^[A-Za-z_$][\w$]*$/u.test(value))

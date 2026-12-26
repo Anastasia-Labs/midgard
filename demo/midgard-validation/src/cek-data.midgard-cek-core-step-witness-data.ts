@@ -214,6 +214,20 @@ export const midgardCekCoreStepWitnessData = (
         directValueData(witness.result),
         semanticBuiltinWitnessData(witness.material),
       ]);
+    case "executeBuiltinSemanticMemory":
+      return new Constr(31, [
+        witness.tag,
+        witness.arguments.map(directValueData),
+        directValueData(witness.result),
+        new Constr(1, []),
+      ]);
+    case "executeBuiltinPv11Loop":
+      return new Constr(31, [
+        witness.tag,
+        witness.arguments.map(directValueData),
+        directValueData(witness.result),
+        new Constr(0, [[], [], [], []]),
+      ]);
     case "executeBuiltinStaged":
       return new Constr(31, [
         witness.tag,
@@ -288,12 +302,26 @@ export const midgardCekCoreStepWitnessData = (
         witness.arguments.map(directValueData),
         midgardCekStagedBuiltinMaterialData(EMPTY_STAGED_MATERIAL),
       ]);
+    case "executeBuiltinPv11LoopFailure":
+      return new Constr(36, [
+        witness.tag,
+        witness.arguments.map(directValueData),
+        new Constr(0, [[], [], [], []]),
+      ]);
     case "executeBuiltinBlsFinal":
       return new Constr(37, [
         bytesData(witness.leftRoot),
         bytesData(witness.rightRoot),
         blsExpressionData(witness.leftExpression),
         blsExpressionData(witness.rightExpression),
+        directValueData(witness.result),
+      ]);
+    case "executeBuiltinBlsFinalStaged":
+      return new Constr(37, [
+        bytesData(witness.leftRoot),
+        bytesData(witness.rightRoot),
+        new Constr(2, []),
+        new Constr(2, []),
         directValueData(witness.result),
       ]);
     case "executeBuiltinFailure":

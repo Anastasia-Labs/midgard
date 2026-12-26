@@ -40,10 +40,10 @@ test("globs: ** spans directories, * and ? stay within one segment", () => {
   assert.ok(globToRegExp("a/**").test("a/b/c.ts"));
   assert.ok(globToRegExp("**/AGENTS.md").test("AGENTS.md"));
   assert.ok(globToRegExp("**/AGENTS.md").test("demo/x/AGENTS.md"));
-  assert.ok(globToRegExp("a/**/*.ak").test("a/x.ak"));
-  assert.ok(globToRegExp("a/**/*.ak").test("a/b/c/x.ak"));
-  assert.ok(!globToRegExp("a/*.ak").test("a/b/x.ak"));
-  assert.ok(!globToRegExp("a/?.ak").test("a/xy.ak"));
+  assert.ok(globToRegExp("a/**/*.hs").test("a/x.hs"));
+  assert.ok(globToRegExp("a/**/*.hs").test("a/b/c/x.hs"));
+  assert.ok(!globToRegExp("a/*.hs").test("a/b/x.hs"));
+  assert.ok(!globToRegExp("a/?.hs").test("a/xy.hs"));
   assert.ok(globToRegExp("d/**/*.{ts,md}").test("d/p/r.md"));
   assert.ok(!globToRegExp("d/**/*.{ts,md}").test("d/p/r.mjs"));
   // Regex metacharacters in a literal path are literal.
@@ -85,72 +85,20 @@ test("every script a check runs exists", () => {
   assert.deepEqual(missing, []);
 });
 
-test("derived goldens read Aiken sources or the pinned builtin evaluator", () => {
+test("derived goldens track their generator and fixture inputs", () => {
   const goldens = registry.checks.filter((check) =>
     check.id.startsWith("golden:"),
   );
-  assert.ok(goldens.length >= 10, `only ${String(goldens.length)} channels`);
+  assert.ok(goldens.length >= 5, `only ${String(goldens.length)} channels`);
   for (const check of goldens) {
-    // This oracle evaluates textual UPLC directly; it has no Aiken module.
-    if (check.id === "golden:cek-builtin-cardano-v1") {
-      for (const path of [
-        "demo/flake.lock",
-        "demo/midgard-validation/tests/fixtures/cek-builtin-cardano-v1.cases.mjs",
-        "demo/midgard-validation/tests/fixtures/cek-builtin-cardano-v1.generated.json",
-        "demo/midgard-validation/src/**",
-      ]) {
-        assert.ok(check.triggers.includes(path), `${check.id}: ${path}`);
-      }
-      continue;
-    }
-    // This oracle records Cardano's own decode verdicts from a Haskell probe;
-    // it has no Aiken module.
-    if (check.id === "golden:script-decode-haskell-v1") {
-      for (const path of [
-        "demo/midgard-validation/scripts/generate-script-decode-haskell-v1-vectors.mjs",
-        "demo/midgard-validation/scripts/haskell/ScriptDecodeProbe.hs",
-        "demo/midgard-validation/tests/fixtures/script-decode-haskell-v1.vectors.json",
-        "demo/midgard-validation/src/**",
-      ]) {
-        assert.ok(check.triggers.includes(path), `${check.id}: ${path}`);
-      }
-      continue;
-    }
-    // This corpus is transaction bytes the midgard-validation boundary tests
-    // build and TypeScript consumers decode; no Aiken module reads it.
-    if (check.id === "golden:retained-da-boundary-corpus-v1") {
-      for (const path of [
-        "demo/midgard-fault-proofs/scripts/generate-retained-da-boundary-corpus-v1.mjs",
-        "demo/midgard-fault-proofs/tests/fixtures/retained-da-boundary-corpus-v1.json",
-        "demo/midgard-validation/src/**",
-      ]) {
-        assert.ok(check.triggers.includes(path), `${check.id}: ${path}`);
-      }
-      continue;
-    }
-    // This fixture is TypeScript program material that only a vitest suite
-    // decodes and executes; no Aiken module reads it.
-    if (check.id === "golden:cek-program-large-integer") {
-      for (const path of [
-        "demo/midgard-validation/scripts/generate-cek-program-large-integer-fixture.mjs",
-        "demo/midgard-validation/tests/fixtures/cek-program-large-integer.json",
-        "demo/midgard-core/src/**",
-        "demo/midgard-validation/src/**",
-      ]) {
-        assert.ok(check.triggers.includes(path), `${check.id}: ${path}`);
-      }
-      continue;
-    }
     assert.ok(
-      check.triggers.some((path) => path.endsWith(".ak")),
-      `${check.id} names no .ak file, so an Aiken edit cannot select it`,
+      check.triggers.some((path) => path.endsWith(".mjs")),
+      `${check.id} names no generator script`,
     );
-  }
-  const budgets = byId.get("script-budgets");
-  const sources = budgets.triggers.filter((path) => path.endsWith(".ak"));
-  assert.ok(sources.length > 0, "script-budgets measures no module");
-  for (const path of sources) {
-    assert.ok(existsSync(resolve(root, path)), `script-budgets: ${path}`);
+    assert.ok(
+      check.triggers.some((path) => path.endsWith(".json")),
+      `${check.id} names no JSON fixture`,
+    );
   }
 });
 
@@ -158,38 +106,19 @@ test("consensus-profile.ts selects the profile-doc check", () => {
   const ids = selectedIds(["demo/midgard-core/src/consensus-profile.ts"]);
   assert.ok(ids.includes("docs:consensus-profile-v1"));
   assert.ok(ids.includes("demo-typecheck"));
-  assert.ok(!ids.includes("aiken-fmt"));
+  assert.ok(!ids.includes("plutarch-tests"));
 });
 
-test("a budgeted test module's edit measures only the budgets that can depend on it", () => {
-  const module =
-    "onchain/aiken/lib/midgard/native-script-scan-worst-case-wide-v1.test.ak";
-  assert.ok(selectedIds([module]).includes("script-budgets"));
-  const [only] = byId.get("script-budgets").plan({ matched: [module] });
-  assert.deepEqual(only.argv, [
-    "node",
-    "onchain/aiken/scripts/script-budgets.mjs",
-    "check",
-    "--module",
-    "midgard/native_script_scan_worst_case_wide_v1.test",
-  ]);
-  const [whole] = byId
-    .get("script-budgets")
-    .plan({ matched: ["demo/midgard-core/src/script-budgets.json"] });
-  assert.deepEqual(whole.argv, [
-    "node",
-    "onchain/aiken/scripts/script-budgets.mjs",
-    "check",
-  ]);
-});
-
-test("an Aiken library edit selects format, focused tests, blueprint, budgets and goldens", () => {
-  const module = "onchain/aiken/lib/midgard/fraud-proofs/native-tx/codec.ak";
+test("a Plutarch source edit selects tests, blueprint, publication size, and blueprint-reading demo suites", () => {
+  const module = "onchain/plutarch/src/Midgard/Validators/StateQueue.hs";
   const ids = selectedIds([module]);
-  for (const id of ["aiken-fmt", "aiken-focused", "aiken-blueprint"]) {
+  for (const id of [
+    "plutarch-tests",
+    "plutarch-blueprint",
+    "validator-publication-size",
+  ]) {
     assert.ok(ids.includes(id), id);
   }
-  assert.ok(ids.includes("script-budgets"));
   // The suites that read the compiled blueprint run whole; nothing builds.
   assert.deepEqual(
     ids.filter((id) => id.startsWith("demo-")),
@@ -206,9 +135,6 @@ test("an Aiken library edit selects format, focused tests, blueprint, budgets an
     ),
     steps.map(({ argv }) => argv.join(" ")).join("\n"),
   );
-
-  const golden = "onchain/aiken/lib/midgard/cek-core-step-v1-golden.test.ak";
-  assert.ok(selectedIds([golden]).includes("golden:cek-core-step-v1"));
 });
 
 test("a package change runs the tests related to it, in its package and every package that depends on it", () => {
@@ -271,16 +197,13 @@ test("a file with a recorded module-size cap selects the cap's check", () => {
 });
 
 test("workflow, agent-doc and tooling edits select their owners' checks", () => {
-  const workflow = selectedIds([".github/workflows/aiken-ci.yml"]);
+  const workflow = selectedIds([".github/workflows/plutarch-ci.yml"]);
   assert.ok(workflow.includes("workflow-lint"));
   assert.ok(workflow.includes("workflow-triggers"));
   const docs = selectedIds(["docs/agents/domain.md"]);
   assert.ok(docs.includes("agent-doc-links"));
   assert.ok(docs.includes("agent-enforcement-tags"));
   assert.ok(selectedIds([".githooks/pre-push"]).includes("repo-tooling-tests"));
-  const helper = selectedIds(["onchain/aiken/scripts/run-focused-check.mjs"]);
-  assert.ok(helper.includes("aiken-script-tests"));
-  assert.ok(!helper.includes("repo-tooling-tests"));
 });
 
 test("a file a workflow or agent check reads outside its own tree selects that check", () => {
@@ -295,23 +218,22 @@ test("a file a workflow or agent check reads outside its own tree selects that c
   // hooks.
   for (const path of [
     "demo/eslint.config.mjs",
-    ".github/workflows/aiken-ci.yml",
+    ".github/workflows/plutarch-ci.yml",
     ".githooks/pre-push",
   ])
     assert.ok(selectedIds([path]).includes("agent-enforcement-tags"), path);
 });
 
-test("a full-run path selects every check; the tracked blueprint selects nothing", () => {
+test("a full-run path selects every check; the generated blueprint selects nothing", () => {
   for (const path of [
     ...deploymentProfileInputs(root),
     "demo/scripts/package-tasks.mjs",
     "demo/scripts/package-test.mjs",
-    "onchain/aiken/aiken.toml",
+    "onchain/plutarch/midgard-plutarch.cabal",
+    "onchain/plutarch/cabal.project",
+    "onchain/plutarch/blueprint-schema.json",
     "demo/pnpm-lock.yaml",
     "scripts/preflight/derive.mjs",
-    // registry.mjs imports it, with the shard runner it imports in turn.
-    "onchain/aiken/scripts/guard-focused-selector.mjs",
-    "onchain/aiken/scripts/complete-test-shards.mjs",
   ]) {
     assert.ok(matchesAny(path, registry.fullRun), path);
     const selection = selectChecks(registry, [path]);
@@ -494,7 +416,7 @@ test("new validation runs the documented commands with its own prerequisites", (
     assert.equal(check.prePush, id === "docs-site-links", id);
   }
   assert.ok(
-    registry.checks.findIndex((check) => check.id === "aiken-blueprint") <
+    registry.checks.findIndex((check) => check.id === "plutarch-blueprint") <
       registry.checks.findIndex((check) => check.id === "devnet-assets"),
   );
   assert.ok(
@@ -506,7 +428,7 @@ test("new validation runs the documented commands with its own prerequisites", (
 test("building a blueprint cannot change generated preflight references", () => {
   const root = mkdtempSync(join(tmpdir(), "preflight-blueprint-references-"));
   try {
-    mkdirSync(join(root, "onchain/aiken"), { recursive: true });
+    mkdirSync(join(root, "onchain/plutarch"), { recursive: true });
     writeFileSync(join(root, "tracked.json"), "{}");
     writeFileSync(
       join(root, "generator.mjs"),

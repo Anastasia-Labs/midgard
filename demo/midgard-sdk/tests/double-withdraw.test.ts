@@ -1,5 +1,5 @@
 /** Aiken/TypeScript codec and rule twins for `double-withdraw`. */
-import { Data } from "@lucid-evolution/lucid";
+import { Constr, Data } from "@lucid-evolution/lucid";
 import { describe, expect, it } from "vitest";
 
 import type { OutputReference } from "../src/common.js";
@@ -7,8 +7,12 @@ import {
   committedWithdrawalKeyBytes,
   committedWithdrawalValueBytes,
   type DoubleWithdrawSourceProof,
+  type DoubleWithdrawStep01CarriedSpendRedeemer,
+  DoubleWithdrawStep01CarriedSpendRedeemer as DoubleWithdrawStep01CarriedSpendRedeemerSchema,
   type DoubleWithdrawStep02Args,
   DoubleWithdrawStep02Args as DoubleWithdrawStep02ArgsSchema,
+  type DoubleWithdrawStep02CarriedSpendRedeemer,
+  DoubleWithdrawStep02CarriedSpendRedeemer as DoubleWithdrawStep02CarriedSpendRedeemerSchema,
   type DoubleWithdrawStep02State,
   DoubleWithdrawStep02State as DoubleWithdrawStep02StateSchema,
   doubleWithdrawStep02State,
@@ -101,6 +105,87 @@ describe("double-withdraw v1 codec twin", () => {
     const canonical = committedWithdrawalValueBytes(PAYABLE_INFO);
     expect(canonical).toMatch(/^d8799f/u);
     expect(canonical).not.toBe("");
+  });
+
+  it("round-trips InlineEvidence and StructuredEvidence carriages for steps 01 and 02", () => {
+    const first = proof(FIRST_ID, PAYABLE_INFO);
+    const step01Inline: DoubleWithdrawStep01CarriedSpendRedeemer = {
+      Continue: [
+        {
+          input_index: 0n,
+          output_index: 1n,
+          hub_ref_input_index: 2n,
+          state_queue_node_ref_input_index: 3n,
+          committed_withdrawal: { InlineEvidence: { value: first } },
+        },
+      ],
+    };
+    const step01InlineCbor = Data.to(
+      step01Inline,
+      DoubleWithdrawStep01CarriedSpendRedeemerSchema,
+    );
+    expect(step01InlineCbor).toMatch(/^d87a9fd8799f00010203d8799fd8799f/u);
+    expect(
+      Data.from(
+        step01InlineCbor,
+        DoubleWithdrawStep01CarriedSpendRedeemerSchema,
+      ),
+    ).toEqual(step01Inline);
+
+    const step01Structured: DoubleWithdrawStep01CarriedSpendRedeemer = {
+      Continue: [
+        {
+          input_index: 0n,
+          output_index: 1n,
+          hub_ref_input_index: 2n,
+          state_queue_node_ref_input_index: 3n,
+          committed_withdrawal: {
+            StructuredEvidence: { tree: new Constr(0, [4n]) },
+          },
+        },
+      ],
+    };
+    const step01StructuredCbor = Data.to(
+      step01Structured,
+      DoubleWithdrawStep01CarriedSpendRedeemerSchema,
+    );
+    expect(step01StructuredCbor).toBe(
+      "d87a9fd8799f00010203d87a9fd8799f04ffffffff",
+    );
+    expect(
+      Data.from(
+        step01StructuredCbor,
+        DoubleWithdrawStep01CarriedSpendRedeemerSchema,
+      ),
+    ).toEqual(step01Structured);
+
+    const step02Structured: DoubleWithdrawStep02CarriedSpendRedeemer = {
+      Continue: [
+        {
+          input_index: 0n,
+          output_index: 1n,
+          fraud_proof_mint_redeemer_index: 2n,
+          hub_ref_input_index: 3n,
+          state_queue_node_ref_input_index: 4n,
+          committed_withdrawal: {
+            StructuredEvidence: { tree: new Constr(0, [5n]) },
+          },
+        },
+      ],
+    };
+    const step02StructuredCbor = Data.to(
+      step02Structured,
+      DoubleWithdrawStep02CarriedSpendRedeemerSchema,
+    );
+    expect(step02StructuredCbor).toBe(
+      "d87a9fd8799f0001020304d87a9fd8799f05ffffffff",
+    );
+    expect(
+      Data.from(
+        step02StructuredCbor,
+        DoubleWithdrawStep02CarriedSpendRedeemerSchema,
+      ),
+    ).toEqual(step02Structured);
   });
 });
 

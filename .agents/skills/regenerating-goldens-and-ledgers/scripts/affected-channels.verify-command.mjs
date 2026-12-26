@@ -15,8 +15,8 @@ export const affectedChannels = (tree, table, changed) => {
     ]),
   );
   // Changed files first, then outputs of affected channels, until nothing
-  // new is affected: a regenerated env/*.ak or generated-deployment-profiles.ts
-  // is itself an input to other channels.
+  // new is affected: a regenerated generated-deployment-profiles.ts or
+  // Plutarch generated env module is itself an input to other channels.
   let frontier = changed.map((file) => ({ file, via: undefined }));
   const seenFrontier = new Set(changed);
   while (frontier.length) {

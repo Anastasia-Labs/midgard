@@ -10,17 +10,20 @@ export {
   type CekCoreStages,
 } from "./cek-core.js";
 export {
+  CEK_CORE_APPLIED_ORDER,
   CEK_CORE_CHAIN,
   CEK_CORE_GROUP_ENTRIES,
   CEK_CORE_ROLES,
   type CekCoreChoice,
   cekCoreContractName,
   type CekCoreFacts,
-  type CekCoreFailureRoute,
-  cekCoreFailureRoute,
+  cekCoreFailureSlot,
   cekCoreGroup,
   type CekCoreRole,
   cekCoreRoute,
+  cekCoreSemanticGroup,
+  type CekCoreSuccessor,
+  cekCoreSuccessors,
 } from "./cek-core-chain.js";
 export {
   buildCanonicalDecodabilityFaultProofContracts,

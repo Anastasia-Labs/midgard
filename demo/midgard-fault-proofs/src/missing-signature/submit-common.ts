@@ -17,6 +17,8 @@ export type MissingSignatureCatalogueCategory = {
 export const missingSignatureSubmitError = (message: string): Error =>
   new Error(`${MISSING_SIGNATURE_CATEGORY_LABEL}: ${message}`);
 
-/** One-based step number → human label used in failure messages. */
-export const missingSignatureStepLabel = (stepIndex: 0 | 1 | 2 | 3) =>
-  `${MISSING_SIGNATURE_CATEGORY_LABEL} step 0${(stepIndex + 1).toString()}`;
+const STEP_NUMBERS = ["01", "02", "04"] as const;
+
+/** Zero-based chain index (`0` = step 01, `1` = step 02, `2` = step 04) → human label. */
+export const missingSignatureStepLabel = (stepIndex: 0 | 1 | 2) =>
+  `${MISSING_SIGNATURE_CATEGORY_LABEL} step ${STEP_NUMBERS[stepIndex]}`;

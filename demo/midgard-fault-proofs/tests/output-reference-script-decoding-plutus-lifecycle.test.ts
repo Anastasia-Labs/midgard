@@ -126,18 +126,12 @@ describe("outputReferenceScriptDecoding Plutus reference scripts", () => {
     const s3 = await stages.step03Loop(s2.result.nextThreadOutRef, evidence);
     for (const wrong of [null, foreign])
       await expectOnchainRefusal(() =>
-        stages.step04(
-          s3.threadOutRef,
-          evidence,
-          subject.compactCborHex,
-          s2.result,
-          wrong,
-        ),
+        stages.step04(s3.threadOutRef, evidence, subject, s2.result, wrong),
       );
     const s4 = await stages.step04(
       s3.threadOutRef,
       evidence,
-      subject.compactCborHex,
+      subject,
       s2.result,
       record,
     );
@@ -193,7 +187,7 @@ describe("outputReferenceScriptDecoding Plutus reference scripts", () => {
       const s4 = await stages.step04(
         s3.threadOutRef,
         evidence,
-        leaf.transaction.submitted_source.compact_cbor,
+        forcedSourceOf(leaf),
         s2.result,
       );
       expect(await resultClassOf(context, s4.result.nextThreadOutRef)).toBe(
@@ -274,7 +268,7 @@ describe("outputReferenceScriptDecoding Plutus reference scripts", () => {
       const s4 = await stages.step04(
         s3.threadOutRef,
         evidence,
-        leaf.transaction.submitted_source.compact_cbor,
+        forcedSourceOf(leaf),
         s2.result,
       );
       expect(await resultClassOf(context, s4.result.nextThreadOutRef)).toBe(

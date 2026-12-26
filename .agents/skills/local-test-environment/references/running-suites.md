@@ -57,7 +57,7 @@ lists each check's receipts. The rules below are for suites run by
 hand, as in a fix loop.
 
 - **One process per suite, in parallel.** Start the node, watcher,
-  fault-proofs and Aiken runs as separate processes, not one after another in
+  fault-proofs and Plutarch runs as separate processes, not one after another in
   one shell. Every `contrib test` invocation has its own database prefix.
 - **Keep each suite's receipt.** `--output <dir>/<suite>.json` writes it; its
   `report.path` is Vitest's JSON report and its `steps[].logPath` the logs, the
@@ -82,7 +82,7 @@ hand, as in a fix loop.
 
 ## Blueprint and dist in another checkout
 
-Each checkout has its own `onchain/aiken/plutus.json` and its own `dist/`
+Each checkout has its own `onchain/plutarch/plutus.json` and its own `dist/`
 directories; neither is shared through git. A fresh worktree has neither, and
 switching branches leaves both describing the old sources.
 

@@ -3,31 +3,13 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { aikenBinary } from "@al-ft/midgard-test-support/aiken-evaluator";
-
 /**
- * The reference leg of the transaction differential: a UPLC evaluator outside
- * this repository, `<bin> uplc eval`, given by `MIDGARD_TX_FUZZ_UPLC_BIN`.
- * The leg and its pins are taken against the PV 11 fork build of the Aiken
- * CLI the repository pins (`demo/flake.lock`, `aiken v1.1.24+c08fcec`, the
- * binary `scripts/aiken` runs); another build may report other spends. It
- * reads the script's own flat bytes, applies them to the script context the
- * trace builder derived (`contextArgument`), runs the result under its default
- * budget (the Cardano per-transaction maximum), and reports the result and the
- * spent budget. Nothing in the leg passes through this repository's Flat or
- * Data decoders, so a fault in either shows as a divergence. Its verdict under the declared ex-units
- * is: the result is unit (PlutusV3) and the spend is within them.
- * The value `pinned` names that build, resolved as the Aiken evaluator resolves
- * it; CI runs the leg so (the `tx-fuzz-reference` preflight check). Unset,
+ * Optional reference leg of the transaction differential: an external UPLC
+ * evaluator `<bin> uplc eval`, given by `MIDGARD_TX_FUZZ_UPLC_BIN`. Unset,
  * the leg is off.
  */
-
-const PINNED_REFERENCE = "pinned";
-
-export const referenceBinary = (): string | undefined => {
-  const configured = process.env.MIDGARD_TX_FUZZ_UPLC_BIN;
-  return configured === PINNED_REFERENCE ? aikenBinary() : configured;
-};
+export const referenceBinary = (): string | undefined =>
+  process.env.MIDGARD_TX_FUZZ_UPLC_BIN;
 
 export type ReferenceRun =
   | {

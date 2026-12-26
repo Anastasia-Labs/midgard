@@ -15,7 +15,6 @@ import {
   readFileSync,
   realpathSync,
   rmSync,
-  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -242,23 +241,27 @@ describe("refusals leave HEAD, the index and the tree alone", () => {
     assert.equal(repo.status(), before.status, "index and tree unchanged");
   };
 
-  test("onchain/aiken/plutus.json is refused, by path and by patch", () => {
+  test("onchain/plutarch/plutus.json is refused, by path and by patch", () => {
     const repo = makeRepo({ "a.txt": "a\n" });
-    repo.write("onchain/aiken/plutus.json", "{}\n");
+    repo.write("onchain/plutarch/plutus.json", "{}\n");
     refused(
       repo,
-      ["-m", "Blueprint", "--", "onchain/aiken/plutus.json"],
+      ["-m", "Blueprint", "--", "onchain/plutarch/plutus.json"],
       /plutus\.json .*never committed/u,
     );
     repo.write("a.txt", "a changed\n");
     refused(
       repo,
-      ["-m", "Blueprint", "--", "a.txt", "onchain/aiken/plutus.json"],
+      ["-m", "Blueprint", "--", "a.txt", "onchain/plutarch/plutus.json"],
       /never committed/u,
     );
-    repo.git(["add", "-N", "--", "onchain/aiken/plutus.json"]);
-    const patch = repo.git(["diff", "--", "onchain/aiken/plutus.json"]).stdout;
-    repo.git(["rm", "-q", "--cached", "--", "onchain/aiken/plutus.json"]);
+    repo.git(["add", "-N", "--", "onchain/plutarch/plutus.json"]);
+    const patch = repo.git([
+      "diff",
+      "--",
+      "onchain/plutarch/plutus.json",
+    ]).stdout;
+    repo.git(["rm", "-q", "--cached", "--", "onchain/plutarch/plutus.json"]);
     writeFileSync(join(repo.dir, ".git/blueprint.patch"), patch);
     refused(
       repo,
@@ -503,57 +506,6 @@ describe("formatting of the committed content", () => {
       assert.equal(good.code, 0, good.stderr);
     },
   );
-
-  // The real aiken from demo/flake.lock formats; nothing is stubbed.
-  const aikenRepo = (source) => {
-    const repo = makeRepo({ "onchain/aiken/lib/a.ak": "fn a() {\n  1\n}\n" });
-    repo.write("onchain/aiken/lib/a.ak", source);
-    return repo;
-  };
-
-  test("a formatted .ak file is committed", () => {
-    const repo = aikenRepo("fn a() {\n  2\n}\n");
-    const result = repo.commitPaths([
-      "-m",
-      "Two",
-      "--",
-      "onchain/aiken/lib/a.ak",
-    ]);
-    assert.equal(result.code, 0, result.stderr);
-  });
-
-  test("an unformatted .ak file is refused", () => {
-    const repo = aikenRepo("fn a() {\n2\n}\n");
-    const result = repo.commitPaths([
-      "-m",
-      "Two",
-      "--",
-      "onchain/aiken/lib/a.ak",
-    ]);
-    assert.equal(result.code, 1, result.stderr);
-    assert.match(result.stderr, /a\.ak \(aiken fmt, CI-normalized\)/u);
-  });
-
-  test("without nix, an .ak file is 'could not check'", () => {
-    const repo = aikenRepo("fn a() {\n  2\n}\n");
-    // PATH holds git and node only, so the flake's aiken cannot be built.
-    const bin = join(repo.dir, ".tools/bin");
-    mkdirSync(bin, { recursive: true });
-    for (const tool of ["git", "node"]) {
-      const found = spawnSync("sh", ["-c", `command -v ${tool}`], {
-        encoding: "utf8",
-      }).stdout.trim();
-      symlinkSync(found, join(bin, tool));
-    }
-    const result = repo.commitPaths(
-      ["-m", "Two", "--", "onchain/aiken/lib/a.ak"],
-      {
-        env: { PATH: bin },
-      },
-    );
-    assert.equal(result.code, 3, result.stderr);
-    assert.match(result.stderr, /could not get aiken from demo\/flake\.lock/u);
-  });
 });
 
 describe("concurrent commits", () => {

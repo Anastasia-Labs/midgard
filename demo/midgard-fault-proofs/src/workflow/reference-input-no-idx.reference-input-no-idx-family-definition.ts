@@ -6,6 +6,7 @@ import {
 } from "@al-ft/midgard-sdk/fraud-proof";
 
 import { requireFaultProofFieldGrammarDeployment } from "../field-grammar-certificate.resolve-fault-proof-field-grammar-deployment.js";
+import { witnessSetCompactCborOfL2Source } from "../field-opening.certify-fault-proof-field-carriage.js";
 import { REFERENCE_INPUT_NO_IDX_COMPLETE_CANONICAL_REPLAY } from "./complete-replay.resolved-output-non-canonical-complete-canonical-replay.js";
 import { defineLinearFamily } from "./family-definition.family-definition.js";
 import { type FieldCarriageRequirement } from "./field-carriage-prerequisite.js";
@@ -77,6 +78,11 @@ export const REFERENCE_INPUT_NO_IDX_FAMILY_DEFINITION = defineLinearFamily({
             input.stage === "step_02"
               ? admitted.artifact.badTx.nativeTxCompactCbor
               : admitted.artifact.producingTx.nativeTxCompactCbor,
+          witnessSetCompactCbor: witnessSetCompactCborOfL2Source(
+            input.stage === "step_02"
+              ? admitted.artifact.badTx.l2TransactionSourceCbor
+              : admitted.artifact.producingTx.l2TransactionSourceCbor,
+          ),
           certificate: fieldPreimageCertificate(context),
         } satisfies FieldCarriageRequirement;
       },

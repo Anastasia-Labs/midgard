@@ -1,10 +1,10 @@
 name: Repo Tools CI
 
-# The repository's own tooling: the plain-node test suites under scripts/,
-# onchain/aiken/scripts/ and demo/scripts/lib/, the e2e acceptance runbook
-# validator, the workflow linter, and the agent-documentation checks. They are
-# cheap, so this runs on every pull request and every push to main rather than
-# behind a path filter that would need to track every file those tools read.
+# The repository's own tooling: the plain-node test suites under scripts/
+# and demo/scripts/lib/, the e2e acceptance runbook validator, the workflow
+# linter, and the agent-documentation checks. They are cheap, so this runs on
+# every pull request and every push to main rather than behind a path filter
+# that would need to track every file those tools read.
 
 on:
   push:
@@ -30,7 +30,6 @@ jobs:
       # linter and its tests load.
       - uses: ./.github/actions/demo-setup
         with:
-          aiken: "true"
           install-filter: midgard-demo
       # `node --test` given a glob that matches nothing runs zero tests and
       # exits 0, so a moved or renamed directory would turn this job into a
@@ -41,7 +40,7 @@ jobs:
           set -euo pipefail
           shopt -s globstar nullglob
           status=0
-          for glob in "scripts/**/*.test.mjs" "onchain/aiken/scripts/*.test.mjs" "demo/scripts/lib/*.test.mjs"; do
+          for glob in "scripts/**/*.test.mjs" "demo/scripts/lib/*.test.mjs"; do
             # shellcheck disable=SC2206
             matches=($glob)
             printf '%-40s %d file(s)\n' "$glob" "${#matches[@]}"
@@ -54,7 +53,7 @@ jobs:
       # missing capability) exits 3 and fails its step.
       - name: Run the repository tool tests
         if: ${{ !cancelled() }}
-        run: node scripts/preflight.mjs --run repo-tooling-tests --run aiken-script-tests --run demo-script-tests
+        run: node scripts/preflight.mjs --run repo-tooling-tests --run demo-script-tests
       - name: Validate the e2e acceptance runbook
         if: ${{ !cancelled() }}
         run: node scripts/preflight.mjs --run e2e-runbook

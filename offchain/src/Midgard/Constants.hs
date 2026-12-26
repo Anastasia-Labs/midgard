@@ -3,6 +3,7 @@ module Midgard.Constants (
   hubOracleScriptHash,
   hubOracleMintingPolicyId,
   hubOracleAssetName,
+  lostDefenseReceiptPolicyId,
   shiftDuration,
   registrationDuration,
   blockMaturityDuration,
@@ -40,6 +41,9 @@ hubOracleMintingPolicyId = C.PolicyId . C.hashScript $ C.PlutusScript C.plutusSc
 
 hubOracleAssetName :: C.AssetName
 hubOracleAssetName = C.UnsafeAssetName $ BS8.pack "MIDGARD_HUB_ORACLE"
+
+lostDefenseReceiptPolicyId :: C.PolicyId
+lostDefenseReceiptPolicyId = C.PolicyId . C.hashScript . C.PlutusScript C.plutusScriptVersion . C.PlutusScriptSerialised $ serialiseUPLC alwaysFailsUPLC
 
 -- | Mimicking aiken testnet. An hour.
 shiftDuration :: NominalDiffTime

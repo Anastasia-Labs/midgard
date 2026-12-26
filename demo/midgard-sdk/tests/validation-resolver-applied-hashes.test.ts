@@ -23,7 +23,7 @@ const repositoryRoot = resolve(moduleDirectory, "../../..");
  */
 const currentTreeBlueprintPath =
   process.env.MIDGARD_REAL_BLUEPRINT_PATH ??
-  resolve(repositoryRoot, "onchain/aiken/plutus.json");
+  resolve(repositoryRoot, "onchain/plutarch/plutus.json");
 
 const referenceScriptAuthPolicyId = "dd".repeat(28);
 
@@ -149,7 +149,6 @@ describe("validation resolver production-builder parameter application", () => {
     const bindings: Readonly<Record<string, string>> = {
       award_script_hash: dispute.award.spendingScriptHash,
       computation_thread_policy_id: dispute.case.policyId,
-      thread_expiry_script_hash: dispute.threadExpiry.withdrawalScriptHash,
       reference_script_auth_policy_id: referenceScriptAuthPolicyId,
       cek_context_control_script_hash:
         dispute.cekContextStages.control.spendingScriptHash,

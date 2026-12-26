@@ -1,7 +1,6 @@
 {
   "schema": "midgard-da-bond-pool-v1-goldens",
   "generator": "demo/midgard-sdk/scripts/generate-da-bond-pool-v1-goldens.mjs",
-  "aikenModule": "onchain/aiken/lib/midgard/da-bond-pool-v1-golden.test.ak",
   "parametersProfile": "preprod-testing",
   "integerEncoding": "decimal strings",
   "poolDatums": [

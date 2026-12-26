@@ -12,7 +12,7 @@ import { expect } from "vitest";
 import {
   limitConstants,
   timingConstants,
-} from "../../scripts/deployment-profile-aiken.mjs";
+} from "../../scripts/deployment-profile-plutarch.mjs";
 
 type GoldenAbiFixture = {
   readonly schema: string;
@@ -38,9 +38,9 @@ const transitionTraceAbiGoldenPath = path.join(
 
 const blueprintPath =
   process.env.MIDGARD_REAL_BLUEPRINT_PATH ??
-  path.join(repoRoot, "onchain/aiken/plutus.json");
+  path.join(repoRoot, "onchain/plutarch/plutus.json");
 
-/** The compiled Aiken blueprint's ABI; every lookup throws when absent. */
+/** The compiled Plutarch blueprint's ABI; every lookup throws when absent. */
 export const blueprintAbi = parseBlueprintAbi(
   JSON.parse(readFileSync(blueprintPath, "utf8")) as unknown,
 );
@@ -49,11 +49,11 @@ export const transitionTraceAbiGolden = JSON.parse(
   readFileSync(transitionTraceAbiGoldenPath, "utf8"),
 ) as GoldenAbiFixtureFile;
 
-// The value the generator compiles into the selected profile's Aiken env
-// constant `name`. deployment-profiles.mjs renders every env from the profile
-// YAML through these tables, so looking the name up here is reading what the
-// validators are compiled with, without parsing the rendered Aiken.
-export const aikenEnvConst = (name: string): bigint => {
+// The value the generator compiles into the selected profile's Plutarch env
+// constant `name`. deployment-profiles.mjs renders every profile from the YAML
+// through these tables, so looking the name up here is reading what the
+// validators are compiled with, without parsing the rendered Haskell.
+export const plutarchEnvConst = (name: string): bigint => {
   for (const [values, names] of [
     [SELECTED_DEPLOYMENT_PROFILE.timing, timingConstants],
     [SELECTED_DEPLOYMENT_PROFILE.limits, limitConstants],
@@ -61,7 +61,7 @@ export const aikenEnvConst = (name: string): bigint => {
     const key = Object.keys(names).find((field) => names[field] === name);
     if (key !== undefined) return BigInt(values[key as keyof typeof values]);
   }
-  throw new Error(`no profile field renders the Aiken env constant ${name}`);
+  throw new Error(`no profile field renders the Plutarch env constant ${name}`);
 };
 
 export const h28 = "11".repeat(28);

@@ -9,7 +9,7 @@
 //
 // What it does, in order:
 //   1. Refuses: no paths, a directory, a path outside the repository,
-//      onchain/aiken/plutus.json, a path with no change against HEAD, a path
+//      onchain/plutarch/plutus.json, a path with no change against HEAD, a path
 //      whose real-index entry holds a staged version that is neither HEAD's
 //      nor the one being committed (someone else's staged work), an
 //      in-progress merge/rebase/cherry-pick/revert, and a message that carries
@@ -17,11 +17,9 @@
 //   2. Builds a temporary index from HEAD and adds only those paths (or, with
 //      --patch, applies only that patch).
 //   3. Checks the formatting of exactly the content being committed: prettier
-//      for demo's format-check scope (demo's own prettier), and for *.ak the
-//      pinned Aiken fork's formatter plus the trailing-whitespace
-//      normalization CI applies. It refuses unformatted content; it never
-//      rewrites anything. A missing tool is reported as "could not check",
-//      separately from "unformatted".
+//      for demo's format-check scope (demo's own prettier). It refuses
+//      unformatted content; it never rewrites anything. A missing tool is
+//      reported as "could not check", separately from "unformatted".
 //   4. Writes the commit with `git commit-tree` and moves HEAD with a
 //      compare-and-swap `git update-ref`, so a commit another session lands
 //      in the meantime is never silently reverted. No git hooks run: neither

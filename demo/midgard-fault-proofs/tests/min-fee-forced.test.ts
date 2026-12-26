@@ -107,14 +107,27 @@ describe("minFee authenticated forced detection", () => {
       }),
     ).rejects.toThrow(/no authenticated/);
   });
-  it("refuses reason substitution at the terminal twin", () => {
-    const subject = forcedVerdictSubject({
+  it("refuses earlier-phase reason substitution and enforces compound polarity at the terminal twin", () => {
+    const earlierPhaseSubject = forcedVerdictSubject({
+      transactionId: "01".repeat(32),
+      sourceKey: { transactionId: "02".repeat(32), outputIndex: 0n },
+      rejectionReason: { FieldPreimageLengthMismatch: { field_index: 0n } },
+    });
+    expect(() =>
+      minFeeTerminalContradiction(earlierPhaseSubject, false),
+    ).toThrow(/wrong forced rejection reason/);
+    expect(() =>
+      minFeeTerminalContradiction(earlierPhaseSubject, true),
+    ).toThrow(/wrong forced rejection reason/);
+
+    // Strictly later phase (Phase 3 > Phase 2): only contradicts when the
+    // Phase-2 fee fault actually holds (`faultHolds = true`), matching MinFee.hs.
+    const laterPhaseSubject = forcedVerdictSubject({
       transactionId: "01".repeat(32),
       sourceKey: { transactionId: "02".repeat(32), outputIndex: 0n },
       rejectionReason: "EmptyInputs",
     });
-    expect(() => minFeeTerminalContradiction(subject, false)).toThrow(
-      /wrong forced rejection reason/,
-    );
+    expect(minFeeTerminalContradiction(laterPhaseSubject, false)).toBe(false);
+    expect(minFeeTerminalContradiction(laterPhaseSubject, true)).toBe(true);
   });
 });

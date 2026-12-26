@@ -39,6 +39,7 @@ import {
 } from "../workflow/detection-subject.js";
 import {
   prepareScriptIntegrityHashMissingEvidence,
+  SCRIPT_INTEGRITY_HASH_MISSING_ABSENT_HASH,
   type ScriptIntegrityHashMissingEvidence,
   scriptIntegrityHashMissingFaultHolds,
 } from "./family.js";
@@ -89,6 +90,7 @@ const decodeSemantics = (
       ? decodeMidgardForcedTxFullFromCanonicalCbor
       : decodeMidgardNativeTxFullFromCanonicalCbor
   )(canonicalTxCbor);
+  const scriptIntegrityHash = full.body.scriptIntegrityHash.toString("hex");
   try {
     const scriptLanguages = decodeMidgardNativeByteListPreimage(
       full.witnessSet.scriptTxWitsPreimageCbor,
@@ -105,7 +107,6 @@ const decodeSemantics = (
       full.witnessSet.redeemerTxWitsPreimageCbor,
       "scriptIntegrityHashMissing redeemers",
     ).length;
-    const scriptIntegrityHash = full.body.scriptIntegrityHash.toString("hex");
     return {
       full,
       scriptLanguages,
@@ -117,6 +118,20 @@ const decodeSemantics = (
       }),
     };
   } catch {
+    if (
+      sourceKind === "forced" &&
+      scriptIntegrityHash !== SCRIPT_INTEGRITY_HASH_MISSING_ABSENT_HASH
+    ) {
+      // Dir B with a non-empty script_integrity_hash contradicts
+      // ScriptIntegrityHashMissing unconditionally via step_03 Arm 2
+      // (`DirectNonEmptyHash`) even if fields 6 or 8 are unreadable.
+      return {
+        full,
+        scriptLanguages: [],
+        redeemerCount: 0,
+        faultHolds: false,
+      };
+    }
     // Malformed script/redeemer fields are owned by their earlier, narrower
     // decoding/canonicity families. This detector remains total and does not
     // steal those failures merely because the integrity scalar is zero.

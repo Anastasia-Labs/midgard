@@ -29,7 +29,10 @@ import {
   conservationForcedSource,
 } from "./source-plan.js";
 import { planConservationFold } from "./union-plan.plan-conservation-fold.js";
-import { ConservationClaim } from "./union-schemas.js";
+import {
+  ConservationClaim,
+  isForcedConservationClaim,
+} from "./union-schemas.js";
 
 export const VALUE_CONSERVATION_ARTIFACT =
   "midgard-value-conservation-artifact-v1";
@@ -159,8 +162,9 @@ export const admitValueConservationArtifact = async (
   const artifact = normalizeWorkflowJson(value) as ValueConservationArtifact;
   const header = decode(artifact.headerCbor, SDK.Header);
   const claim = decode(artifact.claimCbor, ConservationClaim);
+  const forcedClaim = isForcedConservationClaim(claim);
   const transaction = (
-    claim === "ForcedConservation"
+    forcedClaim
       ? decodeMidgardForcedTxFullFromCanonicalCbor
       : decodeMidgardNativeTxFullFromCanonicalCbor
   )(Buffer.from(artifact.transactionCbor, "hex"));
@@ -170,7 +174,7 @@ export const admitValueConservationArtifact = async (
   let nativeTxCompactCbor: string;
   if (artifact.forcedMembershipCbor !== null) {
     if (
-      claim !== "ForcedConservation" ||
+      !forcedClaim ||
       artifact.acceptedSourceCbor !== null ||
       artifact.acceptedPhasRoot !== null ||
       artifact.acceptedProofCbor !== null
@@ -192,6 +196,7 @@ export const admitValueConservationArtifact = async (
       header,
       membership,
       transactionCbor: artifact.transactionCbor,
+      claim,
     });
     preparedSource = prepared;
     nativeTxCompactCbor = prepared.nativeTxCompactCbor;
@@ -200,7 +205,7 @@ export const admitValueConservationArtifact = async (
       Buffer.from(artifact.transactionCbor, "hex"),
     );
     if (
-      claim === "ForcedConservation" ||
+      forcedClaim ||
       artifact.acceptedSourceCbor === null ||
       artifact.acceptedPhasRoot === null ||
       artifact.acceptedProofCbor === null ||
@@ -271,8 +276,7 @@ export const admitValueConservationArtifact = async (
     Buffer.from(Data.to(traceMembership.key), "hex"),
     Buffer.from(Data.to(traceMembership.value, SDK.TransitionStep), "hex"),
   );
-  const phase =
-    claim === "ForcedConservation" ? "ForcedTransaction" : "L2Transaction";
+  const phase = forcedClaim ? "ForcedTransaction" : "L2Transaction";
   if (
     Data.to(eventMembership.key, SDK.EventKey) !==
       Data.to(preparedSource.source.event_key, SDK.EventKey) ||

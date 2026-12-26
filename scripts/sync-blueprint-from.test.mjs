@@ -48,11 +48,15 @@ const writeTree = (root, { selected = "preprod-testing" } = {}) => {
     mkdirSync(dirname(join(root, path)), { recursive: true });
     writeFileSync(join(root, path), contents);
   };
-  write("onchain/aiken/aiken.toml", 'name = "midgard/selftest"\n');
-  write("onchain/aiken/aiken.lock", "# lock\n");
-  write("onchain/aiken/lib/midgard/probe.ak", "pub const x = 1\n");
-  write("onchain/aiken/validators/probe.ak", "validator probe { }\n");
-  write("onchain/aiken/env/default.ak", "pub const network = 0\n");
+  write("onchain/plutarch/midgard-plutarch.cabal", "name: midgard-plutarch\n");
+  write("onchain/plutarch/cabal.project", "packages: .\n");
+  write("onchain/plutarch/blueprint-schema.json", "{}\n");
+  write(
+    "onchain/plutarch/src/Midgard/Probe.hs",
+    "module Midgard.Probe where\n",
+  );
+  write("onchain/plutarch/app/Main.hs", "module Main where\n");
+  write("onchain/plutarch/flake.lock", "{}\n");
   write(
     "demo/midgard-core/src/generated-deployment-profiles.ts",
     profilesModule(selected),
@@ -67,7 +71,7 @@ const buildIn = (
   blueprint = '{"validators":["built"]}\n',
   profile = "preprod-testing",
 ) => {
-  const blueprintPath = join(root, "onchain/aiken/plutus.json");
+  const blueprintPath = join(root, "onchain/plutarch/plutus.json");
   writeFileSync(blueprintPath, blueprint);
   writeFileSync(
     buildRecordPath(blueprintPath),
@@ -105,7 +109,7 @@ const withTrees = (run, { sourceProfile, copyFile } = {}) => {
       source,
       destination,
       sourceBlueprint,
-      destinationBlueprint: join(destination, "onchain/aiken/plutus.json"),
+      destinationBlueprint: join(destination, "onchain/plutarch/plutus.json"),
       writeSource,
       writeDestination,
       sync,
@@ -164,17 +168,17 @@ test("refuses when an input differs, naming the first differing file", () => {
   withTrees(
     ({ source, destinationBlueprint, writeDestination, sync, output }) => {
       writeDestination(
-        "onchain/aiken/validators/probe.ak",
-        "validator probe { changed }\n",
+        "onchain/plutarch/src/Midgard/Probe.hs",
+        "module Midgard.Probe where\nx = 2\n",
       );
       writeDestination(
-        "onchain/aiken/lib/midgard/probe.ak",
-        "pub const x = 2\n",
+        "onchain/plutarch/app/Main.hs",
+        "module Main where\nmain = pure ()\n",
       );
       assert.equal(sync(source), EXIT.refused);
       assert.match(
         output.stderr,
-        /First differing input: onchain\/aiken\/lib\/midgard\/probe\.ak: contents differ/u,
+        /First differing input: onchain\/plutarch\/app\/Main\.hs: contents differ/u,
       );
       assert.equal(existsSync(destinationBlueprint), false);
     },
@@ -183,18 +187,24 @@ test("refuses when an input differs, naming the first differing file", () => {
 
 test("refuses when an input exists in only one tree", () => {
   withTrees(({ source, writeDestination, sync, output }) => {
-    writeDestination("onchain/aiken/env/extra.ak", "pub const y = 1\n");
+    writeDestination(
+      "onchain/plutarch/src/Midgard/Extra.hs",
+      "module Midgard.Extra where\n",
+    );
     assert.equal(sync(source), EXIT.refused);
     assert.match(
       output.stderr,
-      /onchain\/aiken\/env\/extra\.ak: exists here, not in the source/u,
+      /onchain\/plutarch\/src\/Midgard\/Extra\.hs: exists here, not in the source/u,
     );
   });
 });
 
 test("refuses a source whose own stamp is stale, and copies nothing", () => {
   withTrees(({ source, destinationBlueprint, writeSource, sync, output }) => {
-    writeSource("onchain/aiken/lib/midgard/probe.ak", "pub const x = 3\n");
+    writeSource(
+      "onchain/plutarch/src/Midgard/Probe.hs",
+      "module Midgard.Probe where\nx = 3\n",
+    );
     assert.equal(sync(source), EXIT.refused);
     assert.match(output.stderr, /source blueprint is not fresh/u);
     assert.equal(existsSync(destinationBlueprint), false);
@@ -255,7 +265,7 @@ test("a source that changes during the copy replaces nothing here", () => {
         beforeRecord,
       );
       assert.deepEqual(
-        readdirSync(join(destination, "onchain/aiken")).filter((name) =>
+        readdirSync(join(destination, "onchain/plutarch")).filter((name) =>
           name.includes(".tmp"),
         ),
         [],
@@ -288,7 +298,7 @@ const syncWithStagedRecord = (rewriteRecord, check) =>
         beforeRecord,
       );
       assert.deepEqual(
-        readdirSync(join(destination, "onchain/aiken")).filter((name) =>
+        readdirSync(join(destination, "onchain/plutarch")).filter((name) =>
           name.includes(".tmp"),
         ),
         [],
@@ -345,7 +355,7 @@ test("a copy that throws removes what it staged and replaces nothing", () => {
       assert.throws(() => sync(source), /disk full/u);
       assert.deepEqual(readFileSync(destinationBlueprint), before);
       assert.deepEqual(
-        readdirSync(join(destination, "onchain/aiken")).filter((name) =>
+        readdirSync(join(destination, "onchain/plutarch")).filter((name) =>
           name.includes(".tmp"),
         ),
         [],
@@ -378,7 +388,7 @@ test("the command line exits 2 on a path that is not a checkout", () => {
       encoding: "utf8",
     });
     assert.equal(run.status, EXIT.usage);
-    assert.match(run.stderr, /has no onchain\/aiken/u);
+    assert.match(run.stderr, /has no onchain\/plutarch/u);
   } finally {
     rmSync(scratch, { recursive: true, force: true });
   }

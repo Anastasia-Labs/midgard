@@ -7,6 +7,7 @@ import {
 } from "@al-ft/midgard-sdk/core";
 import { type LucidEvolution, type UTxO } from "@lucid-evolution/lucid";
 
+import type { PublishedProofChunk } from "../proof-chunk-carriage.js";
 import type { ResolvedProverSigner } from "../runtime.js";
 import { type SubmitStep01TxInclusion } from "../step-support.js";
 import type { FaultProofWitnessReferenceScripts } from "../witness-reference-scripts.js";
@@ -28,6 +29,7 @@ export const SPEND_INPUT_SIGNER_MISSING_MANIFEST_CONTRACTS = Object.freeze({
   computationThreadMint: "computationThreadMint",
   fraudProofMint: "fraudProofMint",
   phasMembershipWithdraw: "phasMembershipWithdraw",
+  chunkedVerifyWithdraw: "chunkedVerifyWithdraw",
   fieldPreimageCertificateMint: "fieldPreimageCertificateMint",
 } as const);
 
@@ -42,6 +44,7 @@ export type SpendInputSignerMissingReferenceScripts = Readonly<{
     readonly computationThreadMint: UTxO;
     readonly fraudProofMint: UTxO;
     readonly phasMembershipWithdraw: UTxO;
+    readonly chunkedVerifyWithdraw: UTxO;
   };
 }>;
 
@@ -117,6 +120,8 @@ export type SpendInputSignerMissingStage = Readonly<{
   nativeTxCompactCbor?: string;
   witnessSetCompactCbor?: string;
   publishedCarriageUtxos?: readonly UTxO[];
+  publishedProofChunks?: readonly PublishedProofChunk[];
+  stagedPreState?: boolean;
   certificateUtxo?: UTxO;
   validFrom?: bigint;
   validTo?: bigint;

@@ -63,6 +63,54 @@ export type TransitionFieldCarriage = {
   readonly references: readonly UTxO[];
 };
 
+/** Plan field carriage for one accepted-transaction field of a transition proof. */
+export const planTransitionFieldCarriage = ({
+  proof: proofInput,
+  field,
+  owner,
+}: {
+  readonly proof: TransitionProofInput;
+  readonly field: TransitionTraceField;
+  readonly owner: string;
+}): Readonly<{
+  planned: FaultProofFieldOpeningPlan;
+  compactCbor: string;
+  witnessSetCompactCbor: string;
+  label: string;
+}> => {
+  const proof = readTransitionProof(proofInput);
+  const replay = transitionL2Replay(proofInput);
+  const replayed =
+    "InvalidOneStepTransition" in proof.fault
+      ? transitionReplayedTransaction(
+          proof.fault.InvalidOneStepTransition.witness,
+        )
+      : null;
+  if (replayed === null)
+    throw new Error(
+      "transition field carriage requires an accepted transaction",
+    );
+  if (replay === undefined)
+    throw new Error(
+      "Transition L2 replay requires its field items and ledger witnesses",
+    );
+  const { compactCbor, witnessSetCompactCbor } = replayed;
+  const label = `transition-trace field ${field.toString()}`;
+  const planned = planFaultProofFieldOpening({
+    anchorSourceKind: replayed.sourceKind,
+    fieldIndex: field,
+    anchorTxId: replayed.txId,
+    nativeTxCompactCbor: compactCbor,
+    itemCbors: (field === 0 ? replay.spendInputCbors : replay.outputCbors).map(
+      (item) => Buffer.from(item, "hex"),
+    ),
+    owner,
+    publish: true,
+    label,
+  });
+  return { planned, compactCbor, witnessSetCompactCbor, label };
+};
+
 /**
  * Resolve the carriage of `field` of the accepted transaction `proof`
  * disputes: its live publications and (at tier 3) certificate, which are
@@ -94,36 +142,12 @@ export const prepareTransitionFieldCarriage = async ({
   /** The workflow's view of its proof-materials address, on a workflow. */
   readonly materials?: ProofMaterialsAccess;
 }): Promise<FaultProofTurn<TransitionFieldCarriage>> => {
-  const proof = readTransitionProof(proofInput);
-  const replay = transitionL2Replay(proofInput);
-  const replayed =
-    "InvalidOneStepTransition" in proof.fault
-      ? transitionReplayedTransaction(
-          proof.fault.InvalidOneStepTransition.witness,
-        )
-      : null;
-  if (replayed === null)
-    throw new Error(
-      "transition field carriage requires an accepted transaction",
-    );
-  if (replay === undefined)
-    throw new Error(
-      "Transition L2 replay requires its field items and ledger witnesses",
-    );
-  const { compactCbor, witnessSetCompactCbor: witnessSet } = replayed;
-  const label = `transition-trace field ${field.toString()}`;
-  const planned = planFaultProofFieldOpening({
-    anchorSourceKind: replayed.sourceKind,
-    fieldIndex: field,
-    anchorTxId: replayed.txId,
-    nativeTxCompactCbor: compactCbor,
-    itemCbors: (field === 0 ? replay.spendInputCbors : replay.outputCbors).map(
-      (item) => Buffer.from(item, "hex"),
-    ),
-    owner: signer.paymentKeyHash,
-    publish: true,
-    label,
-  });
+  const { planned, compactCbor, witnessSetCompactCbor, label } =
+    planTransitionFieldCarriage({
+      proof: proofInput,
+      field,
+      owner: signer.paymentKeyHash,
+    });
   const chunks = publish
     ? await publishFaultProofFieldCarriage({
         materials,
@@ -162,7 +186,7 @@ export const prepareTransitionFieldCarriage = async ({
       certificateReferenceScriptUtxo: await certificateReferenceScript(),
       chunkUtxos: chunks,
       compactCbor,
-      witnessSetCompactCbor: witnessSet,
+      witnessSetCompactCbor,
     });
   }
   return { planned, references: [...chunks, certificate] };

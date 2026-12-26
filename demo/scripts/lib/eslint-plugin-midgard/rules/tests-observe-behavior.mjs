@@ -6,7 +6,7 @@
 // `*.test.*` file) this reports:
 //
 // - a file read (`readFileSync`, `readFile`) whose path names source or
-//   prose: a string ending in .ts/.tsx/.js/.mjs/.cjs/.md/.ak, reached
+//   prose: a string ending in .ts/.tsx/.js/.mjs/.cjs/.md/.hs, reached
 //   directly, through a constant, through `join`/`resolve`/`new URL`
 //   arguments, or as an element of an array literal mapped into the read.
 //   JSON data, fixtures and build outputs stay readable. A path the same file
@@ -38,7 +38,7 @@ import {
   unwrap,
 } from "../ast.mjs";
 
-const SOURCE_PATH = /\.(?:[cm]?[jt]sx?|md|ak)(?:\.template)?$/u;
+const SOURCE_PATH = /\.(?:[cm]?[jt]sx?|md|hs)(?:\.template)?$/u;
 const READS = new Set(["readFileSync", "readFile"]);
 // `writeFileSync`, `appendFile`, and the code under test's own writers
 // (`writeSummaryMarkdownAtomic(path, ...)`).

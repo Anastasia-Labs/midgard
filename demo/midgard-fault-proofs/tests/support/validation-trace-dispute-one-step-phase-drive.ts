@@ -280,8 +280,9 @@ export const phaseDrive = ({
         ...honest,
         phase: { ...honest.phase, itemYield: other },
       });
-      return await drive.rewrittenHop((_, plan) => {
+      return await drive.rewrittenHop((honest, plan) => {
         const hop = phaseSemanticHop({
+          datum: honest.datum,
           prover: "",
           transitionCbor: plan.transitionCbor,
           evidenceCbors: plan.phase.evidenceCbors,
@@ -298,8 +299,9 @@ export const phaseDrive = ({
     /** The semantic resolver's hop invoking the yields `other` in place of
      * those its evidence names. */
     otherYieldList: async (other: readonly ValidationTracePhaseYield[]) =>
-      await drive.rewrittenHop((_, plan) => {
+      await drive.rewrittenHop((honest, plan) => {
         const hop = phaseSemanticHop({
+          datum: honest.datum,
           prover: "",
           transitionCbor: plan.transitionCbor,
           evidenceCbors: plan.phase.evidenceCbors,

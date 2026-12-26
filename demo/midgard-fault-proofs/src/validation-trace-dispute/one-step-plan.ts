@@ -375,10 +375,17 @@ export const planValidationTraceOneStep = async ({
   const arm = Number(witness.index);
   const mode = constrOf(preCbor).fields[0];
   const tag = witness.fields[0];
+  const materialTag =
+    arm === 41 && witness.fields[1] instanceof Constr
+      ? Number(witness.fields[1].index)
+      : arm === 37 && witness.fields[2] instanceof Constr
+        ? Number(witness.fields[2].index)
+        : undefined;
   const group = cekCoreGroup(
     typeof mode === "bigint" ? mode : -1n,
     arm,
     typeof tag === "bigint" ? tag : undefined,
+    materialTag,
   );
   if (group === undefined || !isCekCoreGroup(group))
     return unsupported(

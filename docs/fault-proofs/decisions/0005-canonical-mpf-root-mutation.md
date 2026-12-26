@@ -35,10 +35,10 @@ blueprint, deployment identity, and regenerated fit evidence.
 
 ## Authorities and regression evidence
 
-- [Canonical wrappers](../../../onchain/aiken/lib/midgard/mpf-proof-v1.ak)
-- [Exclusion validator](../../../onchain/aiken/validators/pexcludes.ak)
-- [Transition root verification](../../../onchain/aiken/lib/midgard/transition-trace.ak)
-- [Transition proof mutation](../../../onchain/aiken/lib/midgard/fraud-proofs/transition-trace/proof.ak)
+- [Canonical wrappers](../../../onchain/plutarch/src/Midgard/Lib/Mpf.hs)
+- [Exclusion validator](../../../onchain/plutarch/src/Midgard/Validators/Mpf/Pexcludes.hs)
+- [Transition root verification](../../../onchain/plutarch/src/Midgard/Lib/TransitionTrace.hs)
+- [Transition proof mutation](../../../onchain/plutarch/src/Midgard/FaultProof/TransitionTrace/Proof.hs)
 - [Published consumer scenarios](../../../demo/midgard-fault-proofs/tests/mpf-prefix-consumers-emulator.test.ts)
 
 The scenarios exercise real reference-script publication and execution for both

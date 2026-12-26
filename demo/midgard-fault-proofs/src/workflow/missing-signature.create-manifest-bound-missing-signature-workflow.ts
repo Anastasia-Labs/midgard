@@ -4,7 +4,6 @@ import {
   MissingSignatureForcedStepDatum,
   MissingSignatureForcedWitnessDatum,
   MissingSignatureStep02Datum,
-  MissingSignatureStep03Datum,
   MissingSignatureStep04Datum,
 } from "@al-ft/midgard-sdk/fraud-proof";
 
@@ -61,7 +60,6 @@ export const createManifestBoundMissingSignatureWorkflow = async (
     stepDatumSchemas: [
       FraudProofComputationThreadStepDatum,
       MissingSignatureStep02Datum,
-      MissingSignatureStep03Datum,
       MissingSignatureStep04Datum,
     ],
   });
@@ -96,13 +94,8 @@ export const createManifestBoundMissingSignatureWorkflow = async (
       }),
       requireManifestBoundReferenceScriptUtxo({
         binding,
-        contractName: "fraudProofMissingSignatureStep03",
-        utxo: config.referenceScripts.steps[2],
-      }),
-      requireManifestBoundReferenceScriptUtxo({
-        binding,
         contractName: "fraudProofMissingSignatureStep04",
-        utxo: config.referenceScripts.steps[3],
+        utxo: config.referenceScripts.steps[2],
       }),
     ] as const),
     ...(config.referenceScripts.forced === undefined
@@ -186,17 +179,17 @@ export const createManifestBoundMissingSignatureWorkflow = async (
         steps: [
           ...binding.definition.computationThread.steps,
           {
-            role: "computation_thread_step_05",
+            role: "computation_thread_step_04",
             address: chain.forcedStep.spendingScriptAddress,
             datumSchema: MissingSignatureForcedStepDatum,
           },
           {
-            role: "computation_thread_step_06",
+            role: "computation_thread_step_05",
             address: chain.forcedSigner.spendingScriptAddress,
             datumSchema: MissingSignatureForcedSignerDatum,
           },
           {
-            role: "computation_thread_step_07",
+            role: "computation_thread_step_06",
             address: chain.forcedWitness.spendingScriptAddress,
             datumSchema: MissingSignatureForcedWitnessDatum,
           },

@@ -76,6 +76,30 @@ export type DoubleWithdrawSourceProof = RootMembershipProof<
   WithdrawalInfo
 >;
 
+/**
+ * `StructuredDataCarriage` envelope accepted by `double_withdraw/step_01` and
+ * `step_02` alongside legacy bare `RootMembershipProof`: `InlineEvidence`
+ * (`Constr 0`) or `StructuredEvidence` (`Constr 1 [tree]`) resolved from
+ * reference inputs.
+ */
+export const DoubleWithdrawSourceProofCarriageSchema = Data.Enum([
+  Data.Object({
+    InlineEvidence: Data.Object({
+      value: DoubleWithdrawSourceProofSchema,
+    }),
+  }),
+  Data.Object({
+    StructuredEvidence: Data.Object({ tree: Data.Any() }),
+  }),
+]);
+export type DoubleWithdrawSourceProofCarriage = Data.Static<
+  typeof DoubleWithdrawSourceProofCarriageSchema
+>;
+export const DoubleWithdrawSourceProofCarriage =
+  asDataType<DoubleWithdrawSourceProofCarriage>(
+    DoubleWithdrawSourceProofCarriageSchema,
+  );
+
 // ## Step 01 — first payable withdrawal leaf
 
 export const DoubleWithdrawStep01ArgsSchema = Data.Object({
@@ -99,6 +123,36 @@ export type DoubleWithdrawStep01SpendRedeemer = Data.Static<
 export const DoubleWithdrawStep01SpendRedeemer =
   asDataType<DoubleWithdrawStep01SpendRedeemer>(
     DoubleWithdrawStep01SpendRedeemerSchema,
+  );
+
+export const DoubleWithdrawStep01CarriedArgsSchema = Data.Object({
+  /** Own input index. */
+  input_index: Data.Integer(),
+  /** Produced output index. */
+  output_index: Data.Integer(),
+  /** Reference-input index of the hub oracle. */
+  hub_ref_input_index: Data.Integer(),
+  /** Reference-input index of the challenged block's state-queue node. */
+  state_queue_node_ref_input_index: Data.Integer(),
+  /** The first committed payable withdrawal leaf carried via StructuredDataCarriage. */
+  committed_withdrawal: DoubleWithdrawSourceProofCarriageSchema,
+});
+export type DoubleWithdrawStep01CarriedArgs = Data.Static<
+  typeof DoubleWithdrawStep01CarriedArgsSchema
+>;
+export const DoubleWithdrawStep01CarriedArgs =
+  asDataType<DoubleWithdrawStep01CarriedArgs>(
+    DoubleWithdrawStep01CarriedArgsSchema,
+  );
+
+export const DoubleWithdrawStep01CarriedSpendRedeemerSchema =
+  faultProofStepRedeemerSchema(DoubleWithdrawStep01CarriedArgsSchema);
+export type DoubleWithdrawStep01CarriedSpendRedeemer = Data.Static<
+  typeof DoubleWithdrawStep01CarriedSpendRedeemerSchema
+>;
+export const DoubleWithdrawStep01CarriedSpendRedeemer =
+  asDataType<DoubleWithdrawStep01CarriedSpendRedeemer>(
+    DoubleWithdrawStep01CarriedSpendRedeemerSchema,
   );
 
 // ## Step 02 — second payable leaf and finalization
@@ -157,6 +211,38 @@ export type DoubleWithdrawStep02SpendRedeemer = Data.Static<
 export const DoubleWithdrawStep02SpendRedeemer =
   asDataType<DoubleWithdrawStep02SpendRedeemer>(
     DoubleWithdrawStep02SpendRedeemerSchema,
+  );
+
+export const DoubleWithdrawStep02CarriedArgsSchema = Data.Object({
+  /** Own input index. */
+  input_index: Data.Integer(),
+  /** Produced output index. */
+  output_index: Data.Integer(),
+  /** Index of the fraud-proof mint redeemer. */
+  fraud_proof_mint_redeemer_index: Data.Integer(),
+  /** Reference-input index of the hub oracle. */
+  hub_ref_input_index: Data.Integer(),
+  /** Reference-input index of the challenged block's state-queue node. */
+  state_queue_node_ref_input_index: Data.Integer(),
+  /** The second committed payable withdrawal leaf carried via StructuredDataCarriage. */
+  committed_withdrawal: DoubleWithdrawSourceProofCarriageSchema,
+});
+export type DoubleWithdrawStep02CarriedArgs = Data.Static<
+  typeof DoubleWithdrawStep02CarriedArgsSchema
+>;
+export const DoubleWithdrawStep02CarriedArgs =
+  asDataType<DoubleWithdrawStep02CarriedArgs>(
+    DoubleWithdrawStep02CarriedArgsSchema,
+  );
+
+export const DoubleWithdrawStep02CarriedSpendRedeemerSchema =
+  faultProofStepRedeemerSchema(DoubleWithdrawStep02CarriedArgsSchema);
+export type DoubleWithdrawStep02CarriedSpendRedeemer = Data.Static<
+  typeof DoubleWithdrawStep02CarriedSpendRedeemerSchema
+>;
+export const DoubleWithdrawStep02CarriedSpendRedeemer =
+  asDataType<DoubleWithdrawStep02CarriedSpendRedeemer>(
+    DoubleWithdrawStep02CarriedSpendRedeemerSchema,
   );
 
 // ## Step resolver

@@ -13,7 +13,6 @@ import { describe, expect, it } from "vitest";
 import { buildMissingSignatureInit } from "../src/missing-signature/submit-missing-signature-init.js";
 import { buildMissingSignatureStep01 } from "../src/missing-signature/submit-missing-signature-step-01.js";
 import { buildMissingSignatureStep02 } from "../src/missing-signature/submit-missing-signature-step-02.js";
-import { buildMissingSignatureStep03 } from "../src/missing-signature/submit-missing-signature-step-03.js";
 import { buildMissingSignatureStep04 } from "../src/missing-signature/submit-missing-signature-step-04.submit-missing-signature-step04.js";
 import { submitRemoveFraudulentBlock } from "../src/remove-fraudulent-block.submit-remove-fraudulent-block.js";
 import { network } from "./support/emulator/blueprints.js";
@@ -34,7 +33,7 @@ describe("missing-signature positive emulator lifecycle", () => {
   it("proves through the core, refuses a duplicate proof, and removes/slashes the fraudulent block", async () => {
     const harness = await makeMissingSignatureEmulatorHarness();
     const scenario = await setupMissingSignatureScenario({ harness });
-    const [step01, step02, step03, step04] =
+    const [step01, step02, step04] =
       await publishMissingSignatureReferenceScripts({
         lucid: harness.funderLucid,
         contracts: harness.missingSignature,
@@ -44,7 +43,7 @@ describe("missing-signature positive emulator lifecycle", () => {
     const deps = missingSignatureProverDeps({
       harness,
       scenario,
-      referenceScriptUtxos: { step01, step02, step03, step04 },
+      referenceScriptUtxos: { step01, step02, step04 },
       journal: (event) => events.push(`${event.phase}:${event.message}`),
     });
 
@@ -56,7 +55,7 @@ describe("missing-signature positive emulator lifecycle", () => {
         `expected proven, got ${outcome.kind}: ${outcome.reason}`,
       );
     }
-    expect(outcome.txHashes).toHaveLength(5);
+    expect(outcome.txHashes).toHaveLength(4);
     expect(events).toContain("outcome:proven");
 
     const threadUnit = toUnit(
@@ -170,7 +169,7 @@ describe("missing-signature positive emulator lifecycle", () => {
     if (scenario.block.txInclusion === null) {
       throw new Error("normal subject has no counted-root inclusion");
     }
-    const [step01Ref, step02Ref, step03Ref, step04Ref] =
+    const [step01Ref, step02Ref, step04Ref] =
       await publishMissingSignatureReferenceScripts({
         lucid: harness.funderLucid,
         contracts: harness.missingSignature,
@@ -215,21 +214,12 @@ describe("missing-signature positive emulator lifecycle", () => {
       badRequiredSignerHashIndex: 0n,
       referenceScriptUtxo: step02Ref,
     });
-    const three = await buildAndSubmit(buildMissingSignatureStep03, {
-      lucid: harness.proverLucid,
-      contracts: harness.missingSignature,
-      categoryId: harness.category.categoryId,
-      signer: harness.proverSigner,
-      threadOutRef: two.nextThreadOutRef,
-      missingRequiredSignerVkey: findingVkey(),
-      referenceScriptUtxo: step03Ref,
-    });
     const four = await submitTurns(buildMissingSignatureStep04, {
       lucid: harness.proverLucid,
       contracts: harness.missingSignature,
       categoryId: harness.category.categoryId,
       signer: harness.proverSigner,
-      threadOutRef: three.nextThreadOutRef,
+      threadOutRef: two.nextThreadOutRef,
       addrTxWits: scenario.subject.addrTxWits,
       nativeTxCompactCbor: scenario.block.nativeTxCompactCbor,
       witnessSetCompact: scenario.subject.witnessSetCompact,
@@ -267,7 +257,7 @@ describe("missing-signature positive emulator lifecycle", () => {
       MIDGARD_MAX_TIER1_REDEEMER_PREIMAGE_BYTES,
     );
     expect(preimageBytes).toBeLessThanOrEqual(MIDGARD_CHUNK_BYTES_K);
-    const [step01, step02, step03, step04] =
+    const [step01, step02, step04] =
       await publishMissingSignatureReferenceScripts({
         lucid: harness.funderLucid,
         contracts: harness.missingSignature,
@@ -275,7 +265,7 @@ describe("missing-signature positive emulator lifecycle", () => {
     const deps = missingSignatureProverDeps({
       harness,
       scenario,
-      referenceScriptUtxos: { step01, step02, step03, step04 },
+      referenceScriptUtxos: { step01, step02, step04 },
     });
     const outcome = await Effect.runPromise(
       proveMissingSignatureFault(missingSignatureFinding(scenario), deps),
@@ -302,5 +292,3 @@ describe("missing-signature positive emulator lifecycle", () => {
  * tier-2 window `(14,336, 15,148]` — the size alone selects `RawUtxo`.
  */
 const TIER2_DECOY_WITNESS_COUNT = 142;
-
-const findingVkey = (): string => "11".repeat(32);

@@ -32,6 +32,30 @@ export const transitionTraceTimedProofNeedsChunks = (
     "OutOfWindowSourceEvent" in readTransitionProof(proof).fault) &&
   transitionTraceProofChunks(proof).chunks.length > 1;
 
+const isWithdrawalTransitionProof = (proof: TransitionProofInput): boolean => {
+  const fault = readTransitionProof(proof).fault;
+  if (!("InvalidOneStepTransition" in fault)) return false;
+  const witness = fault.InvalidOneStepTransition.witness;
+  return (
+    "ValidWithdrawalTransition" in witness ||
+    "InvalidWithdrawalNoOpTransition" in witness
+  );
+};
+
+/** Avoid duplicating large withdrawal proofs in the route redeemer and output. */
+export const transitionTraceWithdrawalProofNeedsChunks = (
+  proof: TransitionProofInput,
+): boolean =>
+  isWithdrawalTransitionProof(proof) &&
+  transitionTraceProofChunks(proof).chunks.length > 1;
+
+/** Direct 3-field route proofs that open via Arm 1 `proof_carriage.open`. */
+export const transitionTraceRouteProofNeedsCarriage = (
+  proof: TransitionProofInput,
+): boolean =>
+  transitionTraceTimedProofNeedsChunks(proof) ||
+  transitionTraceWithdrawalProofNeedsChunks(proof);
+
 export const resolveTransitionTraceProofCarriage = async ({
   lucid,
   address,

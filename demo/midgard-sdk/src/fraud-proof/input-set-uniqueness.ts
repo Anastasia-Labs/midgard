@@ -15,7 +15,7 @@
  * native-script-decoding, this family predates its catalogue registration.
  */
 import { asDataType } from "@al-ft/midgard-core/lucid-data";
-import { Data } from "@lucid-evolution/lucid";
+import { Constr, Data } from "@lucid-evolution/lucid";
 
 import { H32Schema } from "../common.js";
 import { FieldCarriageSchema } from "../native-tx-field-access.js";
@@ -67,6 +67,109 @@ export const InputSetUniquenessStep02Datum =
   asDataType<InputSetUniquenessStep02Datum>(
     InputSetUniquenessStep02DatumSchema,
   );
+
+/**
+ * Two-field step-02 state written by `ForcedSource` on `ForcedTxValid`
+ * (Direction A on a forced transaction): `[bad_tx_id, source_kind]` with
+ * `source_kind = 1`. Legacy one-field `[bad_tx_id]` continues to decode as
+ * `source_kind = 0`.
+ */
+export const InputSetUniquenessForcedStep02StateSchema = Data.Object({
+  bad_tx_id: H32Schema,
+  source_kind: Data.Integer(),
+});
+export type InputSetUniquenessForcedStep02State = Data.Static<
+  typeof InputSetUniquenessForcedStep02StateSchema
+>;
+export const InputSetUniquenessForcedStep02State =
+  asDataType<InputSetUniquenessForcedStep02State>(
+    InputSetUniquenessForcedStep02StateSchema,
+  );
+
+export const InputSetUniquenessForcedStep02DatumSchema =
+  faultProofStepDatumSchema(InputSetUniquenessForcedStep02StateSchema);
+export type InputSetUniquenessForcedStep02Datum = Data.Static<
+  typeof InputSetUniquenessForcedStep02DatumSchema
+>;
+export const InputSetUniquenessForcedStep02Datum =
+  asDataType<InputSetUniquenessForcedStep02Datum>(
+    InputSetUniquenessForcedStep02DatumSchema,
+  );
+
+export type DecodedInputSetUniquenessStep02State = Readonly<{
+  bad_tx_id: string;
+  source_kind: 0n | 1n;
+}>;
+
+/**
+ * Decodes either the legacy 1-field accepted step-02 datum (`[bad_tx_id]`,
+ * `source_kind = 0`) or the 2-field forced step-02 datum (`[bad_tx_id,
+ * source_kind]`), matching `InputSetUniqueness.hs` (`step_02`).
+ */
+export const decodeInputSetUniquenessStep02Datum = (
+  datumCbor: string,
+): Readonly<{
+  fraud_prover: string;
+  data: DecodedInputSetUniquenessStep02State | null;
+}> => {
+  const raw = Data.from(datumCbor);
+  if (!(raw instanceof Constr) || raw.index !== 0 || raw.fields.length !== 2) {
+    throw new Error("input-set-uniqueness step-02 datum is malformed");
+  }
+  const optState = raw.fields[1];
+  if (
+    optState instanceof Constr &&
+    optState.index === 1 &&
+    optState.fields.length === 0
+  ) {
+    const empty = Data.from(datumCbor, InputSetUniquenessStep02Datum);
+    return { fraud_prover: empty.fraud_prover, data: null };
+  }
+  if (
+    !(optState instanceof Constr) ||
+    optState.index !== 0 ||
+    optState.fields.length !== 1
+  ) {
+    throw new Error("input-set-uniqueness step-02 state option is malformed");
+  }
+  const inner = optState.fields[0];
+  if (!(inner instanceof Constr) || inner.index !== 0) {
+    throw new Error(
+      "input-set-uniqueness step-02 state constructor is invalid",
+    );
+  }
+  if (inner.fields.length === 1) {
+    const decoded = Data.from(datumCbor, InputSetUniquenessStep02Datum);
+    if (decoded.data === null) {
+      throw new Error("input-set-uniqueness step-02 state unexpectedly absent");
+    }
+    return {
+      fraud_prover: decoded.fraud_prover,
+      data: { bad_tx_id: decoded.data.bad_tx_id, source_kind: 0n },
+    };
+  }
+  if (inner.fields.length === 2) {
+    const decoded = Data.from(datumCbor, InputSetUniquenessForcedStep02Datum);
+    if (decoded.data === null) {
+      throw new Error("input-set-uniqueness step-02 state unexpectedly absent");
+    }
+    if (decoded.data.source_kind !== 0n && decoded.data.source_kind !== 1n) {
+      throw new Error(
+        `input-set-uniqueness step-02 source_kind must be 0 or 1; got ${decoded.data.source_kind.toString()}`,
+      );
+    }
+    return {
+      fraud_prover: decoded.fraud_prover,
+      data: {
+        bad_tx_id: decoded.data.bad_tx_id,
+        source_kind: decoded.data.source_kind,
+      },
+    };
+  }
+  throw new Error(
+    `input-set-uniqueness step-02 state expects 1 or 2 fields; got ${inner.fields.length.toString()}`,
+  );
+};
 
 /**
  * Mirrors `midgard/fraud_proofs/input_set_uniqueness/step_02.Args`.
@@ -160,7 +263,8 @@ export const InputSetUniquenessUniqueScanStateSchema = Data.Object({
   bound: InputSetUniquenessBoundDuplicateInputSchema,
   spend_count: Data.Integer(),
   reference_count: Data.Integer(),
-  cursor: Data.Integer(),
+  spend_cursor: Data.Integer(),
+  reference_cursor: Data.Integer(),
   previous_item: Data.Bytes(),
   next_expected_script_hash: Data.Bytes({ minLength: 28, maxLength: 28 }),
   checkpoint_hash: H32Schema,
@@ -173,7 +277,9 @@ export const InputSetUniquenessStep04ArgsSchema = Data.Enum([
     Advance: Data.Object({
       input_index: Data.Integer(),
       output_index: Data.Integer(),
-      field_opening: FieldOpeningSchema,
+      native_tx_compact_cbor: Data.Bytes(),
+      spend_inputs_carriage: FieldCarriageSchema,
+      reference_inputs_carriage: FieldCarriageSchema,
     }),
   }),
   Data.Object({
@@ -186,3 +292,62 @@ export const InputSetUniquenessStep04ArgsSchema = Data.Enum([
 ]);
 export const InputSetUniquenessStep04SpendRedeemerSchema =
   faultProofStepRedeemerSchema(InputSetUniquenessStep04ArgsSchema);
+
+/**
+ * Arm 2 of `input_set_uniqueness/step_04` (`ItemDistinct`): proves in O(1)
+ * that the two in-range coordinates accused by a forced `DuplicateInput`
+ * rejection hold byte-unequal out-ref items, without scanning the input union.
+ *
+ * Kept alongside the 2-arm `InputSetUniquenessStep04ArgsSchema` while the
+ * tracked CIP-57 `blueprint-schema.json` declares 2 arms.
+ */
+export const InputSetUniquenessStep04ItemDistinctArgsSchema = Data.Object({
+  input_index: Data.Integer(),
+  output_index: Data.Integer(),
+  fraud_proof_mint_redeemer_index: Data.Integer(),
+  native_tx_compact_cbor: Data.Bytes(),
+  field1_carriage: FieldCarriageSchema,
+  field2_carriage: FieldCarriageSchema,
+});
+export type InputSetUniquenessStep04ItemDistinctArgs = Data.Static<
+  typeof InputSetUniquenessStep04ItemDistinctArgsSchema
+>;
+
+export const InputSetUniquenessStep04FullArgsSchema = Data.Enum([
+  Data.Object({
+    Advance: Data.Object({
+      input_index: Data.Integer(),
+      output_index: Data.Integer(),
+      native_tx_compact_cbor: Data.Bytes(),
+      spend_inputs_carriage: FieldCarriageSchema,
+      reference_inputs_carriage: FieldCarriageSchema,
+    }),
+  }),
+  Data.Object({
+    Finalize: Data.Object({
+      input_index: Data.Integer(),
+      output_index: Data.Integer(),
+      fraud_proof_mint_redeemer_index: Data.Integer(),
+    }),
+  }),
+  Data.Object({
+    ItemDistinct: InputSetUniquenessStep04ItemDistinctArgsSchema,
+  }),
+]);
+export type InputSetUniquenessStep04FullArgs = Data.Static<
+  typeof InputSetUniquenessStep04FullArgsSchema
+>;
+export const InputSetUniquenessStep04FullArgs =
+  asDataType<InputSetUniquenessStep04FullArgs>(
+    InputSetUniquenessStep04FullArgsSchema,
+  );
+
+export const InputSetUniquenessStep04FullSpendRedeemerSchema =
+  faultProofStepRedeemerSchema(InputSetUniquenessStep04FullArgsSchema);
+export type InputSetUniquenessStep04FullSpendRedeemer = Data.Static<
+  typeof InputSetUniquenessStep04FullSpendRedeemerSchema
+>;
+export const InputSetUniquenessStep04FullSpendRedeemer =
+  asDataType<InputSetUniquenessStep04FullSpendRedeemer>(
+    InputSetUniquenessStep04FullSpendRedeemerSchema,
+  );

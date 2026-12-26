@@ -144,6 +144,19 @@ export const CARDANO_ACCEPTED = [
     "16100/200 (con (pair integer bool) (-3, True))",
     "0101004bded0a017",
   ],
+  [
+    "an empty integer array",
+    "0101004bf201",
+    "16100/200 (con (array integer) [])",
+    "0101004bf201",
+  ],
+  ["an empty Value", "0101004e81", "16100/200 (con value [])", "0101004e81"],
+  [
+    "a Value of one",
+    "0101004ea10081000201",
+    "16100/200 (con value [(#, [(#, 1)])])",
+    "0101004ea10081000201",
+  ],
 ] as const;
 
 // [label, raw Flat, Cardano decode error, refusal class, bit offset]
@@ -386,18 +399,5 @@ export const OUTSIDE_PROFILE = [
     "8002000061",
     "rejected PlutusCoreLanguageNotAvailableError",
     0,
-  ],
-  [
-    "an empty integer array",
-    "0101004bf201",
-    "ok 16100/200 (con (array integer) [])",
-    28,
-  ],
-  ["an empty Value", "0101004e81", "ok 16100/200 (con value [])", 28],
-  [
-    "a Value of one",
-    "0101004ea10081000201",
-    "ok 16100/200 (con value [(#, [(#, 1)])])",
-    28,
   ],
 ] as const;

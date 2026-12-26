@@ -1,64 +1,25 @@
 /**
- * The CEK core routing the TypeScript twins give, as rows the Aiken routing
- * (`cek_semantic_chain.core_group`, `semantic_group` and group 7's roots,
- * `cek_core_semantic_failure_roots`) must give too:
- *
- * - each machine mode from compute to one past the semantic builtin mode,
- *   with each witness constructor from 0 to one past the last arm, and for
- *   arms 30 and 38 in builtin mode each builtin tag from 0 to one past the
- *   last; a pair the twin routes is a routed row, and a pair it refuses is a
- *   refused row when it is in builtin mode or borders a routed arm of its
- *   mode, or is the first arm of a mode that routes none;
- * - each builtin tag from -1 to one past the last, routed by its semantics
- *   group, and refused where it borders a routed tag;
- * - each builtin tag from -1 to one past the last with each size class of a
- *   failure's first argument, routed by group 7's roots to the hop they hand
- *   the failure on to, and refused where every class of a tag is refused and
- *   the tag borders a routed one.
- *
- * `scripts/generate-cek-core-routing-v1-goldens.mjs` renders the rows as an
- * Aiken module, and `tests/cek-core-routing-v1.golden.test.ts` checks the
- * twins against them. This module holds data only and takes the twins as
- * arguments, so that each caller passes the build it runs.
+ * Sweeps the unified Plutarch CEK core routing tables (`cekCoreGroup`,
+ * `midgardCekSemanticGroup`, `cekCoreFailureSlot`) over all modes, arms,
+ * builtin tags, first-argument sizes, and Wave-5 `materialTag` overrides.
  */
 
-/** The modes swept: compute (0) to the semantic builtin mode (8), and one
- * past it. */
 const MODES = Array.from({ length: 10 }, (_, mode) => mode);
-
-/** The builtin mode, in which every arm is swept. */
 const BUILTIN_MODE = 3;
-
-/** The witness constructors swept: the arms 0 to 41, and one past them. */
+const RETURN_MODE = 1;
 const ARMS = Array.from({ length: 43 }, (_, arm) => arm);
-
-/** The arms whose witness carries the builtin tag the mode routes by. */
 const TAGGED_ARMS = new Set([30, 38]);
-
-/** The builtin tags swept: 0 to 100, and one past them. */
 const TAGS = Array.from({ length: 102 }, (_, tag) => tag);
-
-/** The tags `semantic_group` is swept over: one below the first, then
- * `TAGS`. */
 const SEMANTIC_TAGS = [-1, ...TAGS];
-
-/** The size classes of a failure's first argument group 7's roots are
- * swept over: no semantic constant (null), then a semantic constant of the
- * writeBits loop's longest input in words and of one word past it. */
-const INPUT_WORDS = [null, 512, 513];
+const INPUT_WORDS = [null, 512, 513, 8192, 8193];
+const MATERIAL_TAGS = [0, 1];
+const BLS_FINAL_MATERIAL_TAGS = [0, 1, 2];
 
 const borders = (routes, at) => routes(at - 1) || routes(at + 1);
 
-/**
- * The rows, given `coreGroup(mode, arm, tag)` (`cekCoreGroup`),
- * `semanticGroup(tag)` (`midgardCekSemanticGroup`) and
- * `failureRoute(tag, inputWords)` (`cekCoreFailureRoute`), each taking and
- * returning bigints or numbers as its twin does and giving undefined or null
- * for a refusal.
- */
-export const routingRows = ({ coreGroup, semanticGroup, failureRoute }) => {
-  const groupOf = (mode, arm, tag) => {
-    const group = coreGroup(BigInt(mode), arm, BigInt(tag));
+export const routingRows = ({ coreGroup, semanticGroup, failureSlot }) => {
+  const groupOf = (mode, arm, tag, materialTag = 0) => {
+    const group = coreGroup(BigInt(mode), arm, BigInt(tag), materialTag);
     return group === undefined ? null : Number(group);
   };
   const routedCore = [];
@@ -68,44 +29,63 @@ export const routingRows = ({ coreGroup, semanticGroup, failureRoute }) => {
     const routesNone = !ARMS.some(routesArm);
     for (const arm of ARMS) {
       const tags = mode === BUILTIN_MODE && TAGGED_ARMS.has(arm) ? TAGS : [0];
+      const materials =
+        mode === RETURN_MODE && arm === 41
+          ? MATERIAL_TAGS
+          : mode === BUILTIN_MODE && arm === 37
+            ? BLS_FINAL_MATERIAL_TAGS
+            : [0];
       for (const tag of tags) {
-        const group = groupOf(mode, arm, tag);
-        if (group !== null) routedCore.push({ mode, arm, tag, group });
-        else if (
-          mode === BUILTIN_MODE ||
-          borders(routesArm, arm) ||
-          (routesNone && arm === 0)
-        )
-          refusedCore.push({ mode, arm, tag });
+        for (const materialTag of materials) {
+          const group = groupOf(mode, arm, tag, materialTag);
+          if (group !== null)
+            routedCore.push({ mode, arm, tag, materialTag, group });
+          else if (
+            mode === BUILTIN_MODE ||
+            borders(routesArm, arm) ||
+            (routesNone && arm === 0)
+          )
+            refusedCore.push({ mode, arm, tag, materialTag });
+        }
       }
     }
   }
-  const semanticOf = (tag) => {
-    const group = semanticGroup(BigInt(tag));
+  const semanticOf = (tag, materialTag = 0) => {
+    const group = semanticGroup(BigInt(tag), materialTag);
     return group === null ? null : Number(group);
   };
-  const routesTag = (tag) => semanticOf(tag) !== null;
-  const routeOf = (tag, inputWords) =>
-    failureRoute(BigInt(tag), inputWords === null ? null : BigInt(inputWords));
+  const routesTag = (tag) => semanticOf(tag, 0) !== null;
+  const slotOf = (tag, inputWords, materialTag = 0) =>
+    failureSlot(
+      BigInt(tag),
+      inputWords === null ? null : BigInt(inputWords),
+      materialTag,
+    );
   const failureRoutes = (tag) =>
-    INPUT_WORDS.some((inputWords) => routeOf(tag, inputWords) !== undefined);
+    INPUT_WORDS.some((inputWords) => slotOf(tag, inputWords, 0) !== undefined);
   return {
     coreGroup: { routed: routedCore, refused: refusedCore },
     semanticGroup: {
-      routed: SEMANTIC_TAGS.filter(routesTag).map((tag) => ({
-        tag,
-        group: semanticOf(tag),
-      })),
+      routed: SEMANTIC_TAGS.flatMap((tag) =>
+        MATERIAL_TAGS.flatMap((materialTag) => {
+          const group = semanticOf(tag, materialTag);
+          return group === null ? [] : [{ tag, materialTag, group }];
+        }),
+      ),
       refused: SEMANTIC_TAGS.filter(
         (tag) => !routesTag(tag) && borders(routesTag, tag),
       ).map((tag) => ({ tag })),
     },
-    failureRoute: {
+    failureSlot: {
       routed: SEMANTIC_TAGS.flatMap((tag) =>
-        INPUT_WORDS.flatMap((inputWords) => {
-          const route = routeOf(tag, inputWords);
-          return route === undefined ? [] : [{ tag, inputWords, route }];
-        }),
+        INPUT_WORDS.flatMap((inputWords) =>
+          (tag === 87 ? MATERIAL_TAGS : [0]).flatMap((materialTag) => {
+            const slot = slotOf(tag, inputWords, materialTag);
+            return slot === undefined
+              ? []
+              : [{ tag, inputWords, materialTag, slot }];
+          }),
+        ),
       ),
       refused: SEMANTIC_TAGS.filter(
         (tag) => !failureRoutes(tag) && borders(failureRoutes, tag),

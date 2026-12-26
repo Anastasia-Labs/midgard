@@ -1,8 +1,5 @@
 import { formatUnknownError } from "@al-ft/midgard-core/error-format";
-import {
-  aikenSerialisedPlutusDataCborPreservingMapOrder,
-  replacePlutusConstrFieldCbor,
-} from "@al-ft/midgard-core/plutus-data-cbor";
+import { replacePlutusConstrFieldCbor } from "@al-ft/midgard-core/plutus-data-cbor";
 import {
   hashBlockHeader,
   HUB_ORACLE_ASSET_NAME,
@@ -11,11 +8,7 @@ import {
   requireReferenceInputIndex,
   requireUniqueOutputIndex,
 } from "@al-ft/midgard-sdk/core";
-import {
-  FraudProofTokenDatum,
-  TransitionTraceProofCommitmentDatum,
-  TransitionTraceYieldFinalSpendRedeemer,
-} from "@al-ft/midgard-sdk/fraud-proof";
+import { FraudProofTokenDatum } from "@al-ft/midgard-sdk/fraud-proof";
 import {
   type BuildTxWithRedeemer,
   credentialToAddress,
@@ -61,7 +54,6 @@ import {
   transitionDepositOpening,
 } from "./history-opening.js";
 import {
-  initialTransitionTraceState,
   transitionTracePhaseIsTerminal,
   transitionTracePhaseYield,
 } from "./phases.js";
@@ -69,11 +61,13 @@ import {
   resolveTransitionTraceByteCarriage,
   transitionTraceByteChunks,
 } from "./proof-carriage.js";
-import {
-  resolveTransitionTraceProofCarriage,
-  transitionTraceProofChunks,
-} from "./proof-carriage.js";
 import { depositSourceView, readTransitionProof } from "./proof-material.js";
+import {
+  authenticateTransitionThreadDatum,
+  buildTransitionCheckpointRedeemerCbor,
+  encodeTransitionCheckpointDatum,
+  resolveTransitionProofStepCarriage,
+} from "./structured-carriage.js";
 import {
   makeTransitionTraceFinalSpendRedeemer,
   transitionTraceFinalIndex,
@@ -182,39 +176,29 @@ export const buildTransitionTraceFinal = async ({
       "Transition-trace routed thread omitted its inline proof datum.",
     );
   }
-  const checkpoint =
-    finalIndex === 4 || finalIndex === 5
-      ? Data.from(threadUtxo.datum, TransitionTraceProofCommitmentDatum)
-      : null;
-  if (
-    checkpoint === null
-      ? aikenSerialisedPlutusDataCborPreservingMapOrder(threadUtxo.datum) !==
-        aikenSerialisedPlutusDataCborPreservingMapOrder(
-          transitionTraceRouteDatum(proofInput, signer.paymentKeyHash),
-        )
-      : checkpoint.fraud_prover !== signer.paymentKeyHash ||
-        checkpoint.data === null ||
-        checkpoint.data.proof_commitment.hash !==
-          transitionTraceProofChunks(proofInput).hash ||
-        checkpoint.data.kind !== initialTransitionTraceState(proofInput).kind
-  ) {
-    throw transitionTraceError(
-      "submissionRejected",
-      "Transition-trace routed thread changed its prover or proof commitment.",
-    );
-  }
+  const { structured, checkpoint } = authenticateTransitionThreadDatum({
+    datumCbor: threadUtxo.datum,
+    finalIndex,
+    proofInput,
+    prover: signer.paymentKeyHash,
+    legacyRouteDatum: transitionTraceRouteDatum(
+      proofInput,
+      signer.paymentKeyHash,
+    ),
+  });
   signer.selectWallet(lucid);
-  const proofReferences =
-    finalIndex === 4 || finalIndex === 5
-      ? await resolveTransitionTraceProofCarriage({
-          lucid,
-          address: signer.proofMaterialsAddress,
-          proof: proofInput,
-          materials,
-          publish: false,
-        })
-      : [];
-  if (isPrerequisiteTurn(proofReferences)) return proofReferences;
+  const stepCarriage = await resolveTransitionProofStepCarriage({
+    lucid,
+    address: signer.proofMaterialsAddress,
+    proof: proofInput,
+    finalIndex,
+    structured,
+    isRoute: false,
+    materials,
+    publish: false,
+  });
+  if (isPrerequisiteTurn(stepCarriage)) return stepCarriage;
+  const { proofReferences, structuredEvidence } = stepCarriage;
   const threadToken = requireComputationThreadToken({
     utxo: threadUtxo,
     computationThreadPolicyId: contracts.computationThread.policyId,
@@ -462,9 +446,10 @@ export const buildTransitionTraceFinal = async ({
     // The next state and the verifier claims read no opening; the step
     // redeemer is re-planned below against the final reference inputs.
     const planned = fieldStep.plan(fieldStep.referenceInputs);
-    const nextDatum = Data.to(
-      { fraud_prover: signer.paymentKeyHash, data: planned.state },
-      TransitionTraceProofCommitmentDatum,
+    const nextDatum = encodeTransitionCheckpointDatum(
+      signer.paymentKeyHash,
+      planned.state,
+      structured,
     );
     let nextIndex: bigint | undefined;
     const redeemer = ((ctx) => {
@@ -477,72 +462,61 @@ export const buildTransitionTraceFinal = async ({
         }),
         "transition checkpoint output",
       );
-      const encoded = Data.to(
-        {
-          Continue: [
-            {
-              input_index: requireInputIndex(
-                ctx,
-                threadUtxo,
-                "transition checkpoint",
-              ),
-              output_index: nextIndex,
-              hub_ref_input_index: requireReferenceInputIndex(
-                ctx,
-                hubOracleUtxo,
-                "transition hub",
-              ),
-              fraud_proof_mint_redeemer_index: 0n,
-              deposit_event_ref_index:
-                depositReference === undefined ||
-                continuationReferences.length === 0
-                  ? 0n
-                  : requireReferenceInputIndex(
-                      ctx,
-                      depositReference,
-                      "transition deposit event",
-                    ),
-              deposit_external_ref_index:
-                depositExternalReference === undefined
-                  ? null
-                  : requireReferenceInputIndex(
-                      ctx,
-                      depositExternalReference,
-                      "transition retained deposit data",
-                    ),
-              completed_fraud_witness: null,
-              // The opening's own bytes replace this placeholder below: a
-              // Lucid Data value cannot hold every constructor index.
-              deposit_opening:
-                retainedDeposit !== undefined &&
-                [7n, 10n].includes(checkpoint.data!.phase)
-                  ? 0n
-                  : null,
-              output_ref_indices: outputReferences.map((utxo) =>
-                requireReferenceInputIndex(
+      const encoded = buildTransitionCheckpointRedeemerCbor({
+        ctx,
+        proofReferences,
+        ...(structuredEvidence === undefined ? {} : { structuredEvidence }),
+        commonArgs: {
+          input_index: requireInputIndex(
+            ctx,
+            threadUtxo,
+            "transition checkpoint",
+          ),
+          output_index: nextIndex,
+          hub_ref_input_index: requireReferenceInputIndex(
+            ctx,
+            hubOracleUtxo,
+            "transition hub",
+          ),
+          fraud_proof_mint_redeemer_index: 0n,
+          deposit_event_ref_index:
+            depositReference === undefined ||
+            continuationReferences.length === 0
+              ? 0n
+              : requireReferenceInputIndex(
                   ctx,
-                  utxo,
-                  "transition output chunk",
+                  depositReference,
+                  "transition deposit event",
                 ),
-              ),
-              yield_ref_input_indices:
-                semantic === undefined
-                  ? []
-                  : [
-                      requireReferenceInputIndex(
-                        ctx,
-                        semantic.reference,
-                        "transition yield",
-                      ),
-                    ],
-              proof_ref_indices: proofReferences.map((utxo) =>
-                requireReferenceInputIndex(ctx, utxo, "transition proof chunk"),
-              ),
-            },
-          ],
+          deposit_external_ref_index:
+            depositExternalReference === undefined
+              ? null
+              : requireReferenceInputIndex(
+                  ctx,
+                  depositExternalReference,
+                  "transition retained deposit data",
+                ),
+          completed_fraud_witness: null,
+          deposit_opening:
+            retainedDeposit !== undefined &&
+            [7n, 10n].includes(checkpoint.data!.phase)
+              ? 0n
+              : null,
+          output_ref_indices: outputReferences.map((utxo) =>
+            requireReferenceInputIndex(ctx, utxo, "transition output chunk"),
+          ),
+          yield_ref_input_indices:
+            semantic === undefined
+              ? []
+              : [
+                  requireReferenceInputIndex(
+                    ctx,
+                    semantic.reference,
+                    "transition yield",
+                  ),
+                ],
         },
-        TransitionTraceYieldFinalSpendRedeemer,
-      );
+      });
       return retainedDeposit !== undefined &&
         [7n, 10n].includes(checkpoint.data!.phase)
         ? replacePlutusConstrFieldCbor(
@@ -552,7 +526,10 @@ export const buildTransitionTraceFinal = async ({
           )
         : encoded;
     }) satisfies BuildTxWithRedeemer;
-    const checkpointFunding = await fundStep(lucid, { signer });
+    const checkpointFunding = await fundStep(lucid, {
+      signer,
+      ...(proofReferences.length > 0 ? { excluding: proofReferences } : {}),
+    });
     let checkpointBuilder = checkpointFunding.tx
       .collectFrom([threadUtxo], redeemer)
       .readFrom([...fieldStep.referenceInputs]);
@@ -656,7 +633,10 @@ export const buildTransitionTraceFinal = async ({
     referenceUtxo: witnessReferenceScripts?.fraudProofMint,
     label: "transition-trace fraud-proof mint",
   });
-  const funding = await fundStep(lucid, { signer });
+  const funding = await fundStep(lucid, {
+    signer,
+    ...(proofReferences.length > 0 ? { excluding: proofReferences } : {}),
+  });
   let base = funding.tx
     .collectFrom(
       [threadUtxo],
@@ -669,6 +649,8 @@ export const buildTransitionTraceFinal = async ({
         fraudProofDatum,
         yieldReferences: semanticYields.map((item) => item.reference),
         proofReferences,
+        ...(structuredEvidence === undefined ? {} : { structuredEvidence }),
+        yieldFinal: finalIndex === 4 || finalIndex === 5,
         completedFraudWitness: completedFraud?.witness,
         l1Event: finalIndex === 6,
         eventReference,

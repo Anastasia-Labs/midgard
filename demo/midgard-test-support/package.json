@@ -61,10 +61,6 @@
       "midgard-source": "./src/duration-shards-contract.ts",
       "types": "./src/duration-shards-contract.ts"
     },
-    "./aiken-evaluator": {
-      "midgard-source": "./src/aiken-evaluator.ts",
-      "types": "./src/aiken-evaluator.ts"
-    },
     "./libp2p-nodes": {
       "midgard-source": "./src/libp2p-nodes.ts",
       "types": "./src/libp2p-nodes.ts"
@@ -93,9 +89,7 @@
     "database-identity.d.ts",
     "duration-shards.js",
     "duration-shards.d.ts",
-    "duration-plan.js",
-    "aiken-export-cache.js",
-    "aiken-export-cache.d.ts"
+    "duration-plan.js"
   ],
   "scripts": {
     "capture:l1-recordings": "node scripts/capture-l1-recordings.mjs",

@@ -26,7 +26,7 @@ export const repoRoot = resolve(moduleDir, "../../../../..");
  */
 export const realBlueprintPath =
   process.env.MIDGARD_REAL_BLUEPRINT_PATH ??
-  resolve(repoRoot, "onchain/aiken/plutus.json");
+  resolve(repoRoot, "onchain/plutarch/plutus.json");
 
 export const alwaysSucceedsBlueprintPath = resolve(
   repoRoot,

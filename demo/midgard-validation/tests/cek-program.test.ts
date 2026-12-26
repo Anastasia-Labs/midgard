@@ -170,7 +170,7 @@ describe("local Flat dispute material", () => {
   it("derives the deployed history spending program", () => {
     const blueprint = JSON.parse(
       readFileSync(
-        new URL("../../../onchain/aiken/plutus.json", import.meta.url),
+        new URL("../../../onchain/plutarch/plutus.json", import.meta.url),
         "utf8",
       ),
     ) as { validators: readonly { title: string; compiledCode: string }[] };

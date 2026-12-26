@@ -1,4 +1,3 @@
-import { midgardFieldCommitment } from "@al-ft/midgard-core";
 import {
   acceptedVerdictSubject,
   forcedVerdictSubject,
@@ -8,18 +7,14 @@ import { describe, expect, it, vi } from "vitest";
 import { createObserverOrderInvalidActuator } from "../src/observer-order-invalid/actuator.js";
 import { buildObserverOrderInvalidArtifact } from "../src/observer-order-invalid/artifact.js";
 import {
-  classifyObserverOrderInvalidFinding,
   OBSERVER_ORDER_INVALID_ITEM_BUDGET,
-  type ObserverOrderInvalidEvidence,
   observerOrderInvalidEvidenceCloses,
   type ObserverOrderInvalidFinding,
 } from "../src/observer-order-invalid/family.js";
 import {
   encodeObserverOrderWalkCheckpoint,
   hashObserverOrderWalkCheckpoint,
-  type ObserverOrderInvalidStagedPlan,
 } from "../src/observer-order-invalid/staged-plan.js";
-import { advanceFieldSemanticCheckpoint } from "../src/staged-field-walk/semantic-checkpoint.js";
 import { submitCapturedTransaction } from "../src/workflow/transaction-boundary.js";
 import { acceptedSuccess } from "./observer-order-invalid-lifecycle.accepted-success.js";
 import {
@@ -614,44 +609,21 @@ describe("observerOrderInvalid registered-chain lifecycle", () => {
     await h.cancel(decided.result.nextThreadOutRef, 3);
   }, 900_000);
 
-  it("refuses to walk past an earlier offending pair toward a later cited ordinal", async () => {
+  it("convicts a forced rejection citing a later ordinal past an earlier offending pair while refusing Dir A", async () => {
     // The leaf names ordinal 2 of a field whose ordinal 1 already descends:
-    // the rejection is inexact, the transaction is invalid, and the family
-    // must not convict. The off-chain twin refuses to prepare evidence; the
-    // hand-built plan reaches the scan validator, which refuses at item 1.
+    // Dir A still refuses the later coordinate, while Dir B exits step_03
+    // cleanly at the earlier offending pair (`violation = false`) and convicts.
     const shape = earlierViolationShape();
+    expect(() => evidenceOf(shape, acceptedFinding(shape, 2))).toThrow(
+      /earlier/u,
+    );
     const h = await makeHarness();
     const { setup, finding, source } = await forcedBlock(h, shape, 2);
-    expect(() => evidenceOf(shape, finding)).toThrow(/earlier/u);
-    const evidence: ObserverOrderInvalidEvidence = {
-      ...classifyObserverOrderInvalidFinding(finding),
-      violation: false,
-      previousObserverHex: observerAt(0).toString("hex"),
-      observerHex: observerAt(2).toString("hex"),
-      fieldPreimageHex: Buffer.from(shape.fieldPreimage).toString("hex"),
-      fieldCommitmentHex: midgardFieldCommitment(shape.fieldPreimage).toString(
-        "hex",
-      ),
-      carriage: "Inline",
-    };
-    // Ordinal 1 is a legitimate plan over the same field; only the walk
-    // length differs from the cited ordinal's.
-    const base = stagedOf(shape, 1);
-    const staged: ObserverOrderInvalidStagedPlan = {
-      ...base,
-      walk: [
-        {
-          ...advanceFieldSemanticCheckpoint({
-            checkpoint: { ...base.initialWalk, fieldIndex: 6 },
-            txId: transactionIdOf(shape),
-            items: base.items,
-            budget: 3,
-          }),
-          fieldIndex: 3 as const,
-        },
-      ],
-      violation: false,
-    };
+    const evidence = evidenceOf(shape, finding);
+    expect(evidence.violation).toBe(false);
+    expect(observerOrderInvalidEvidenceCloses(evidence)).toBe(true);
+    const staged = stagedOf(shape, 2, 1n);
+    expect(staged.walk.map(({ nextItemIndex }) => nextItemIndex)).toEqual([2]);
     const bound = await h.step01Forced(
       h.threadOf(
         (await h.init(setup.fraudulentBlockOutRef, setup.headerHash)).result,
@@ -660,16 +632,21 @@ describe("observerOrderInvalid registered-chain lifecycle", () => {
       source,
     );
     await h.publishField(shape);
-    const opened = await h.threadAfter(
-      await h.step02Raw(bound.result.nextThreadOutRef, evidence, shape, staged),
-      h.contracts.steps[2].spendingScriptAddress,
+    const opened = await h.step02(
+      bound.result.nextThreadOutRef,
+      evidence,
+      shape,
+      staged,
     );
-    await expectOnchainRefusal(() =>
-      h.step03Raw(opened, evidence, shape, staged, 0, {
-        successor: { kind: "decision", violation: false },
-      }),
+    const decided = await h.scanAll(
+      opened.result.nextThreadOutRef,
+      evidence,
+      shape,
+      staged,
+      "earlier-violation-dirb",
     );
-    await h.cancel(opened, 2);
+    const proven = await h.step04(decided, evidence);
+    expect(proven.result.fraudProofUnit).toBeTruthy();
   }, 900_000);
 
   it("refuses to bind a forced rejection whose authenticated leaf carries the sibling observer reason", async () => {

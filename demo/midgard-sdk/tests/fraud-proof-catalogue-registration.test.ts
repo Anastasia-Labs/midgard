@@ -69,17 +69,26 @@ const sourceFiles = (directory: string): string[] =>
     }
     const path = join(directory, entry.name);
     if (entry.isDirectory()) return sourceFiles(path);
-    return /\.(?:ts|mts|cts|js|mjs|cjs|ak)$/u.test(entry.name) ? [path] : [];
+    return /\.(?:ts|mts|cts|js|mjs|cjs|hs)$/u.test(entry.name) ? [path] : [];
   });
 
 // A TypeScript identifier ending in `categoryId`/`CATEGORY_ID`, or any
-// `..._ID`, then within one expression a quoted eight-hex literal. An Aiken
-// identifier containing `category_id` then a `#"........"` literal. Blind
-// spot: an id literal bound to an unrelated name (`const x = #"00000014"`) or
-// passed positionally is not seen.
+// `..._ID`, then within one expression a quoted eight-hex literal. A Haskell
+// identifier containing `CategoryId`/`Category` bound to a 4-byte `BS.pack`,
+// `\x..` escape string, or `phexByteStr "........"` literal.
 const TYPESCRIPT_USE =
   /\b(\w*(?:categoryId|CategoryId|CATEGORY_ID|_ID))\b[^"'`;,]{0,80}["'`]([0-9a-f]{8})["'`]/gu;
-const AIKEN_USE = /\b(\w*category_id\w*)\b[^#;\n]{0,60}#"([0-9a-f]{8})"/gu;
+const HASKELL_BS_PACK_USE =
+  /\b(\w*Category(?:Id)?)\s*=\s*BS\.pack\s*\[\s*(0x[0-9a-f]+|\d+)\s*,\s*(0x[0-9a-f]+|\d+)\s*,\s*(0x[0-9a-f]+|\d+)\s*,\s*(0x[0-9a-f]+|\d+)\s*\]/gu;
+const HASKELL_HEX_ESCAPE_USE =
+  /\b(\w*Category(?:Id)?)\s*=\s*"\\x([0-9a-f]{2})\\x([0-9a-f]{2})\\x([0-9a-f]{2})\\x([0-9a-f]{2})"/gu;
+const HASKELL_PHEX_USE =
+  /\b(\w*Category(?:Id)?)\s*=\s*phexByteStr\s+"([0-9a-f]{8})"/gu;
+
+const byteHex = (token: string): string =>
+  Number.parseInt(token, token.startsWith("0x") ? 16 : 10)
+    .toString(16)
+    .padStart(2, "0");
 
 const familyKey = (name: string): string =>
   name.replace(/[-_]/gu, "").toLowerCase();
@@ -109,9 +118,14 @@ const familyNamedBy = (identifier: string): string | undefined => {
     .split("_")
     .filter((token) => token !== "");
   if (tokens.at(-1) === "v1") tokens.pop();
-  if (tokens.at(-1) !== "id") return undefined;
-  tokens.pop();
-  if (tokens.at(-1) === "category") tokens.pop();
+  if (tokens.at(-1) === "id") {
+    tokens.pop();
+    if (tokens.at(-1) === "category") tokens.pop();
+  } else if (tokens.at(-1) === "category") {
+    tokens.pop();
+  } else {
+    return undefined;
+  }
   while (["fraud", "test", "proposed"].includes(tokens.at(-1) ?? "")) {
     tokens.pop();
   }
@@ -129,15 +143,37 @@ const familyOwningSource = (path: string): string | undefined => {
     /^demo\/midgard-sdk\/src\/fraud-proof\/([a-z0-9-]+)\.ts$/u.exec(
       path,
     )?.[1] ??
-    (path.endsWith(".test.ak")
-      ? undefined
-      : /^onchain\/aiken\/(?:lib\/midgard|validators)\/fraud-proofs\/([a-z0-9-]+)\//u.exec(
-          path,
-        )?.[1]);
+    /^onchain\/plutarch\/src\/Midgard\/FaultProof\/([A-Za-z0-9]+)(?:\/|\.hs$)/u.exec(
+      path,
+    )?.[1];
   return directory === undefined
     ? undefined
     : FAMILY_BY_KEY.get(familyKey(directory));
 };
+
+const scanHaskellMatches = (
+  text: string,
+): {
+  readonly index: number;
+  readonly name: string;
+  readonly categoryId: string;
+}[] => [
+  ...[...text.matchAll(HASKELL_BS_PACK_USE)].map((match) => ({
+    index: match.index,
+    name: match[1]!,
+    categoryId: `${byteHex(match[2]!)}${byteHex(match[3]!)}${byteHex(match[4]!)}${byteHex(match[5]!)}`,
+  })),
+  ...[...text.matchAll(HASKELL_HEX_ESCAPE_USE)].map((match) => ({
+    index: match.index,
+    name: match[1]!,
+    categoryId: `${match[2]!}${match[3]!}${match[4]!}${match[5]!}`,
+  })),
+  ...[...text.matchAll(HASKELL_PHEX_USE)].map((match) => ({
+    index: match.index,
+    name: match[1]!,
+    categoryId: match[2]!,
+  })),
+];
 
 const scanCategoryIdUses = (): CategoryIdUse[] => {
   const roots = [
@@ -149,8 +185,7 @@ const scanCategoryIdUses = (): CategoryIdUse[] => {
           !SKIPPED_DIRECTORIES.has(entry.name),
       )
       .map((entry) => join(REPOSITORY_ROOT, "demo", entry.name)),
-    join(REPOSITORY_ROOT, "onchain/aiken/lib"),
-    join(REPOSITORY_ROOT, "onchain/aiken/validators"),
+    join(REPOSITORY_ROOT, "onchain/plutarch/src"),
   ];
   // This file names the reserved ids itself, as data.
   const self = fileURLToPath(import.meta.url);
@@ -160,9 +195,14 @@ const scanCategoryIdUses = (): CategoryIdUse[] => {
     .flatMap((file) => {
       const path = relative(REPOSITORY_ROOT, file).split("\\").join("/");
       const text = readFileSync(file, "utf8");
-      const pattern = file.endsWith(".ak") ? AIKEN_USE : TYPESCRIPT_USE;
-      return [...text.matchAll(pattern)].flatMap((match): CategoryIdUse[] => {
-        const [, name, categoryId] = match;
+      const matches = file.endsWith(".hs")
+        ? scanHaskellMatches(text)
+        : [...text.matchAll(TYPESCRIPT_USE)].map((match) => ({
+            index: match.index,
+            name: match[1]!,
+            categoryId: match[2]!,
+          }));
+      return matches.flatMap(({ index, name, categoryId }): CategoryIdUse[] => {
         const namedFamily = familyNamedBy(name);
         // A `..._ID` that neither says "category" nor names a family is some
         // other identifier (a policy id, a key id), not a category id.
@@ -170,7 +210,7 @@ const scanCategoryIdUses = (): CategoryIdUse[] => {
         return [
           {
             path,
-            line: text.slice(0, match.index).split("\n").length,
+            line: text.slice(0, index).split("\n").length,
             name,
             categoryId,
             family: namedFamily ?? familyOwningSource(path),
@@ -226,7 +266,8 @@ describe("production fraud-proof catalogue registration", () => {
         uses.find(
           (use) =>
             use.path ===
-            "onchain/aiken/lib/midgard/fraud-proofs/fabricated-deposit/step-01.ak",
+              "onchain/plutarch/src/Midgard/FaultProof/FabricatedEvents.hs" &&
+            use.name === "fabricatedDepositCategoryId",
         ),
       ).toMatchObject({
         categoryId: FRAUD_PROOF_CATALOGUE_CATEGORY_IDS.fabricatedDeposit,

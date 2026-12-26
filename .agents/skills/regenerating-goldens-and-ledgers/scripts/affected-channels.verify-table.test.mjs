@@ -73,7 +73,9 @@ describe("--verify-table", () => {
     const table = structuredClone(fixtureTable);
     table.channels[0].ci.step = "Renamed step";
     table.channels[0].check.run = "pnpm --dir demo/pkg-a run fixtures:x:gone";
-    table.channels[0].outputs.push("onchain/aiken/lib/m/deleted.ak");
+    table.channels[0].outputs.push(
+      "demo/pkg-a/tests/fixtures/deleted.generated.json",
+    );
     table.channels[1].sync = {
       run: "make no-such-target && node demo/missing.mjs",
     };
@@ -85,42 +87,11 @@ describe("--verify-table", () => {
     assert.match(result.out, /no script "fixtures:x:gone"/u);
     assert.match(
       result.out,
-      /output onchain\/aiken\/lib\/m\/deleted\.ak matches no tracked file/u,
+      /output demo\/pkg-a\/tests\/fixtures\/deleted\.generated\.json matches no tracked file/u,
     );
     assert.match(result.out, /make: no target no-such-target/u);
     assert.match(result.out, /node: demo\/missing\.mjs does not exist/u);
     assert.match(result.out, /ignored path demo\/gone\.mjs is gone/u);
-  });
-
-  test("a generator naming an Aiken path outside its outputs fails", () => {
-    const root = makeRepository("verify-generator-target");
-    write(
-      root,
-      "demo/pkg-a/scripts/generate-x.mjs",
-      'const a = "onchain/aiken/lib/m/x-golden.test.ak";\nconst b = "onchain/aiken/lib/m/helper.ak";\n',
-    );
-    git(root, "add", "-A");
-    const result = invoke(withRoot(root, "--verify-table"));
-    assert.equal(result.code, 1);
-    assert.match(
-      result.out,
-      /names onchain\/aiken\/lib\/m\/helper\.ak, which is not among the channel's outputs/u,
-    );
-  });
-
-  test("a generator naming an Aiken path among its declared inputs passes", () => {
-    const table = structuredClone(fixtureTable);
-    table.channels[0].inputs.push("onchain/aiken/lib/m/helper.ak");
-    const root = makeRepository("verify-generator-input", { table });
-    write(
-      root,
-      "demo/pkg-a/scripts/generate-x.mjs",
-      'const a = "onchain/aiken/lib/m/x-golden.test.ak";\nconst b = "onchain/aiken/lib/m/helper.ak";\n',
-    );
-    git(root, "add", "-A");
-    const result = invoke(withRoot(root, "--verify-table"));
-    assert.equal(result.code, 0, result.out);
-    assert.match(result.out, /verify-table: ok/u);
   });
 
   test("a CI step that runs something else fails", () => {

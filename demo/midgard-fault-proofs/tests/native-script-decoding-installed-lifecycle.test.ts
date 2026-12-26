@@ -16,6 +16,8 @@ import {
   computeFraudProofWorkflowId,
   type FraudProofWorkflowIdentity,
 } from "../src/workflow/identity.js";
+import { createAuthenticatedProofChunkPrerequisitePort } from "../src/workflow/proof-chunk-prerequisite.create-authenticated-proof-chunk-prerequisite-port.js";
+import { withProofChunkPrerequisite } from "../src/workflow/proof-chunk-prerequisite.with-proof-chunk-prerequisite.js";
 import { alignUnixTimeToEmulatorSlotBoundary } from "./support/emulator/emulator-context.js";
 import { captureEmulatorSubmission } from "./support/emulator/measurement.js";
 import { publishRemovalReferenceScripts } from "./support/emulator/reference-scripts.publish-fault-proof-witness-reference-scripts.js";
@@ -32,9 +34,11 @@ import {
 } from "./support/native-script-decoding-emulator.setup-decoding-scenario.js";
 import { nativeDecodingFixture } from "./support/native-script-decoding-retained.js";
 
+// Exact maximum canonical ledger output (16,384 B = 38 B output envelope +
+// 16,346 B versioned native script across 4 BoundedItem chunks).
 const maximumItem = encodeCbor([
   0n,
-  Buffer.concat([Buffer.from("8109", "hex"), Buffer.alloc(16_377)]),
+  Buffer.concat([Buffer.from("8109", "hex"), Buffer.alloc(16_339)]),
 ]);
 
 describe("nativeScriptDecoding installed cursor actuator", () => {
@@ -221,13 +225,14 @@ describe("nativeScriptDecoding installed cursor actuator", () => {
       // that reads it.
       const [subjectField] =
         NATIVE_SCRIPT_DECODING_FAMILY_DEFINITION.fieldCarriage!;
+      const publicationObserver = emulatorPublicationObserver(h.proverLucid);
       const fieldPrerequisite =
         createAuthenticatedFieldCarriagePrerequisitePort({
           category: "nativeScriptDecoding",
           lucid: h.proverLucid,
           network: "Custom",
           signer: h.proverSigner,
-          publications: emulatorPublicationObserver(h.proverLucid),
+          publications: publicationObserver,
           requirementForAction: (input) =>
             subjectField!.requirementForAction(
               {
@@ -238,14 +243,32 @@ describe("nativeScriptDecoding installed cursor actuator", () => {
               input,
             ),
         });
-      const adapter = () =>
-        withFieldCarriagePrerequisite({
+      const proofChunkPrerequisite =
+        createAuthenticatedProofChunkPrerequisitePort({
           category: "nativeScriptDecoding",
-          prerequisite: fieldPrerequisite,
-          base: createCursorFamilyWorkflowAdapter({
-            spec: NATIVE_SCRIPT_DECODING_CURSOR_SPEC,
-            l1,
-            transactions: port,
+          lucid: h.proverLucid,
+          signer: h.proverSigner,
+          publications: publicationObserver,
+          maximumTransactionBytes:
+            h.proverLucid.config().protocolParameters!.maxTxSize,
+          proofCborForAction: (input) =>
+            NATIVE_SCRIPT_DECODING_FAMILY_DEFINITION.proofChunk!(
+              { lucid: h.proverLucid } as never,
+              input,
+            ),
+        });
+      const adapter = () =>
+        withProofChunkPrerequisite({
+          category: "nativeScriptDecoding",
+          prerequisite: proofChunkPrerequisite,
+          base: withFieldCarriagePrerequisite({
+            category: "nativeScriptDecoding",
+            prerequisite: fieldPrerequisite,
+            base: createCursorFamilyWorkflowAdapter({
+              spec: NATIVE_SCRIPT_DECODING_CURSOR_SPEC,
+              l1,
+              transactions: port,
+            }),
           }),
         });
       for (let n = 0; n < 30; n++) {

@@ -16,7 +16,6 @@ import {
 } from "@lucid-evolution/lucid";
 import { describe, expect, it } from "vitest";
 
-import { publishAikenVector } from "./helpers/aiken-vector-channel.js";
 import {
   buildCollateralFreeMidgardSchemaParallelCandidate,
   buildSignedCardanoSpendRedeemersCandidate,
@@ -470,39 +469,6 @@ describe("canonical V1 spend-redeemer Cardano boundary", () => {
     // forms). Publishing the vector after the assertions above is what lets
     // `generate-ordered-collection-boundary-aiken-goldens.mjs` rebind those
     // constants instead of a human retyping them.
-    publishAikenVector("spend-redeemer-boundary-v1", {
-      redeemerCount: redeemerField.itemCount,
-      // §5.1 bytes of field 8 completed before the terminal item begins — the
-      // `encoded_length_before_item` the Aiken scan witness carries. Published
-      // because the envelope moved it: every preceding item gained its wrapper.
-      terminalEncodedLengthBeforeItem:
-        redeemerField.terminalFoldVector.encodedLengthBeforeItem,
-      redeemerFieldBytes: redeemerField.fieldBytes,
-      redeemerFieldPreimageCborHex: redeemerField.fieldPreimageCborHex,
-      redeemerFieldPreimageHashHex: redeemerField.fieldPreimageHashHex,
-      redeemerFieldCommitmentHex: redeemerField.fieldCommitmentHex,
-      transactionIdHex: redeemerField.terminalFoldVector.transactionIdHex,
-      transactionCommitmentHex:
-        redeemerField.terminalFoldVector.transactionCommitmentHex,
-      compactCborHex: redeemerField.terminalFoldVector.compactCborHex,
-      witnessSetCompactCborHex:
-        redeemerField.terminalFoldVector.witnessSetCompactCborHex,
-      fieldPreimageLengthsCborHex:
-        redeemerField.terminalFoldVector.fieldPreimageLengthsCborHex,
-      validationContextCborHex:
-        redeemerField.terminalFoldVector.validationContextCborHex,
-      preWorkRootHex: redeemerField.terminalFoldVector.preWorkRootHex,
-      postWorkRootHex: redeemerField.terminalFoldVector.postWorkRootHex,
-      // The whole terminal fold, beyond the flat fields the generator binds
-      // today. `native-tx.max-redeemers.test.ak`'s second test and the
-      // `maximum_*_field_terminal_fixture_v1` family in
-      // `validation-machine-tests/` still spell these proof structures out by
-      // hand — they are struct literals inside functions rather than named
-      // constants, so the name-keyed rebinder cannot reach them. Publishing them
-      // here means the follow-up that gives them a producer has nothing left to
-      // find out.
-      terminalFoldVector: redeemerField.terminalFoldVector,
-    });
     const parallelNative = decodeMidgardNativeTxFullFromCanonicalCbor(
       cardanoTxBytesToMidgardNativeTxCanonicalCbor(
         Buffer.from(parallel.cborHex, "hex"),

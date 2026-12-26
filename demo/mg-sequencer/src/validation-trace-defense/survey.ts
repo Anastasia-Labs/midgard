@@ -13,9 +13,13 @@
  *   `cache` by case, and an unavailable one is retried at the next survey.
  */
 import type { L1SlotConfig } from "@al-ft/midgard-core/l1-slot-config";
-import { recordedValidationTraceDefenders } from "@al-ft/midgard-fault-proofs/validation-trace-dispute/defender";
+import {
+  recordedValidationTraceDefenders,
+  validationTraceThreadTokenName,
+} from "@al-ft/midgard-fault-proofs/validation-trace-dispute/defender";
 import { postgresDialect } from "@al-ft/midgard-l1-follower";
 import { SqlClient } from "@effect/sql";
+import { getAddressDetails, type LucidEvolution } from "@lucid-evolution/lucid";
 import { Data, Effect } from "effect";
 
 import { followerSqlTx } from "../database/follower-schema.js";
@@ -28,6 +32,7 @@ import {
   readDefenseFactsIn,
   type ValidationTraceDefenseChain,
 } from "./discovery.js";
+import { readExpirableThread } from "./holders.js";
 import {
   type DefenseLedgers,
   type DefenseMaterialWorker,
@@ -75,6 +80,59 @@ const needsMaterial = (
     ? thread.thread.at === "game"
     : thread.kind === "none" && defended !== true;
 
+const isExpirableOrLiveOrphan = (standing: OurThreadFacts): boolean =>
+  standing.kind === "live" ||
+  (standing.kind === "awarded" && standing.thread !== undefined) ||
+  (standing.kind === "resolving" && standing.thread !== undefined);
+
+/**
+ * When a thread sits at a resolution holder outside the follower's tracked
+ * set, confirms its candidate out-ref is still live on the ledger via
+ * `lucid.utxosByOutRef` (which works for untracked outputs without scanning).
+ */
+const confirmUntrackedResolution = async (
+  lucid: LucidEvolution | undefined,
+  chain: ValidationTraceDefenseChain,
+  ourVkh: string,
+  thread: OurThread,
+): Promise<OurThread> => {
+  const { facts, unit } = thread;
+  if (
+    lucid === undefined ||
+    facts.kind !== "resolving" ||
+    facts.thread !== undefined ||
+    facts.untrackedOutRef === undefined
+  )
+    return thread;
+  try {
+    const [utxo] = await lucid.utxosByOutRef([facts.untrackedOutRef]);
+    if (utxo === undefined) return { ...thread, facts: { kind: "resolving" } };
+    const payment = getAddressDetails(utxo.address).paymentCredential;
+    if (payment?.type !== "Script")
+      return { ...thread, facts: { kind: "resolving" } };
+    const holder = chain.resolutionHolders?.get(payment.hash.toLowerCase());
+    if (holder === undefined)
+      return { ...thread, facts: { kind: "resolving" } };
+    const expirable = readExpirableThread({
+      utxo,
+      unit,
+      ourVkh,
+      at: "resolution",
+      holderScriptHash: holder.scriptHash,
+      holderRole: holder.role,
+    });
+    return {
+      ...thread,
+      facts:
+        expirable === undefined
+          ? { kind: "resolving" }
+          : { kind: "resolving", thread: expirable },
+    };
+  } catch {
+    return thread;
+  }
+};
+
 /** The survey now. */
 export const surveyValidationTraceDefense = (
   input: Readonly<{
@@ -86,6 +144,8 @@ export const surveyValidationTraceDefense = (
     ledgers: DefenseLedgers;
     /** The state queue's policy, which names a block's node token. */
     stateQueuePolicyId: string;
+    /** Optional Lucid client for out-ref confirmation of untracked resolution hops. */
+    lucid?: LucidEvolution | undefined;
     /** The worker material is built in; the node's own by default. */
     materialWorker?: DefenseMaterialWorker | undefined;
   }>,
@@ -102,23 +162,38 @@ export const surveyValidationTraceDefense = (
         ),
       ),
     );
+    const resolvedThreads = yield* Effect.tryPromise(() =>
+      Promise.all(
+        facts.threads.map((thread) =>
+          confirmUntrackedResolution(
+            input.lucid,
+            input.chain,
+            input.ourVkh,
+            thread,
+          ),
+        ),
+      ),
+    );
     const chain = (yield* landedChain(yield* retrieveHeads))?.chain ?? [];
     const targets = new Map(
       chain.map((row, index) => [row.headerHash, { row, index }] as const),
     );
     const threads = new Map(
-      facts.threads.map((thread) => [thread.unit, thread] as const),
+      resolvedThreads.map((thread) => [thread.unit, thread] as const),
     );
     const cases: DefenseCase[] = [];
-    const caseIds = new Set<string>();
+    const caseThreadUnits = new Set<string>();
     for (const found of facts.cases) {
-      caseIds.add(found.caseId);
       const onChain = targets.get(found.datum.block_header_hash);
       if (onChain === undefined) continue;
       const target = onChain.row;
-      const thread = [...threads.values()].find(
-        ({ caseId }) => caseId === found.caseId,
-      )?.facts ?? { kind: "none" as const };
+      const threadUnit =
+        input.chain.casePolicyId +
+        validationTraceThreadTokenName(found.caseId, input.ourVkh);
+      caseThreadUnits.add(threadUnit);
+      const thread = threads.get(threadUnit)?.facts ?? {
+        kind: "none" as const,
+      };
       const priorDefenders =
         found.history === undefined
           ? undefined
@@ -155,9 +230,9 @@ export const surveyValidationTraceDefense = (
     return {
       point: facts.point,
       cases,
-      orphanThreads: facts.threads.filter(
-        ({ caseId, facts: standing }) =>
-          !caseIds.has(caseId) && standing.kind === "live",
+      orphanThreads: resolvedThreads.filter(
+        ({ unit, facts: standing }) =>
+          !caseThreadUnits.has(unit) && isExpirableOrLiveOrphan(standing),
       ),
     } satisfies DefenseSurvey;
   }).pipe(

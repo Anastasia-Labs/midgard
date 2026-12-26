@@ -1,5 +1,13 @@
 # Cabal builds
 dist-newstyle/
 
+# Generated CIP-57 blueprints and per-profile builds
+plutus.json
+plutus.json.deployment.json
+build/
+
 # VSCode user settings
 .vscode/
+
+# Program working notes, never committed
+.notes/

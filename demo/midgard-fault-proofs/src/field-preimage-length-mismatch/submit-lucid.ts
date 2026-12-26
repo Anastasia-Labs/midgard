@@ -1,4 +1,14 @@
 export {
+  buildFieldPreimageLengthOversizedAccepted,
+  FIELD_PREIMAGE_LENGTH_OVERSIZED_BLAKE2B_DEFAULT_BATCH_BYTES,
+  type FieldPreimageLengthOversizedAcceptedBuild,
+  planFieldPreimageLengthOversizedBlake2bBatch,
+} from "./submit-lucid.prove-oversized-accepted.js";
+export {
+  buildFieldPreimageLengthOversizedForced,
+  type FieldPreimageLengthOversizedForcedBuild,
+} from "./submit-lucid.prove-oversized-forced.js";
+export {
   buildFieldPreimageLengthAcceptedAuthentication,
   buildFieldPreimageLengthForcedDispatch,
 } from "./submit-lucid.submit-field-preimage-length-accepted-authentication.js";

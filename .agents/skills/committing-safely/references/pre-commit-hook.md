@@ -11,41 +11,27 @@ pre-existing real hook file as `<hook>.local`.
    Everything below is skipped, including the `pre-commit.local` shim.
 2. **Nothing added, copied, modified or renamed is staged → exit 0**. A commit that only stages deletions runs nothing else, not even the
    shim.
-3. **Blueprint refusal.** A staged `onchain/aiken/plutus.json` blocks the
+3. **Blueprint refusal.** A staged `onchain/plutarch/plutus.json` blocks the
    commit with instructions to `git restore --staged` it.
 4. **Partially staged files are reported and skipped.** A staged path that
    also has unstaged changes is not formatted: formatting it would stage the
    unstaged half too. The hook lists it ("partially staged — not formatted")
    and continues; the commit still goes through unformatted.
-5. **TypeScript and Markdown under `demo/`** (`*.ts`, `*.tsx`, `*.md` at any
-   depth): `demo/node_modules/.bin/prettier --write`, then
+5. **TypeScript and Markdown under `demo/`** (`*.ts`, `*.tsx`, `*.md`, `*.mjs`,
+   `*.cjs`, `package.json`, `tsconfig*.json` at any depth):
+   `demo/node_modules/.bin/prettier --write`, then
    `eslint --fix --max-warnings=0` on the `.ts`/`.tsx` subset, both run from
    `demo/`. Problems eslint cannot fix block the commit. A missing prettier or
    eslint prints a warning and **the commit proceeds unformatted/unlinted**.
-6. **Aiken sources** (`*.ak` anywhere). The compiler is the one
-   `demo/flake.lock` pins, built with nix by `scripts/lib/aiken.mjs`; the hook
-   never looks at `PATH`.
-   - `aiken fmt <files>`, then `sed -i 's/[[:space:]]\+$//'` on the
-     same files: the formatter emits trailing spaces for monadic `let`/`expect`
-     syntax, and CI strips them the same way before comparing. A parse failure
-     blocks the commit.
-   - The pinned aiken cannot be built (no nix) → warning, **commit proceeds
-     unformatted**.
-7. **Re-stage** exactly the files it formatted (`git add -- <those paths>`).
-8. **Chain to `pre-commit.local`** if `pre-commit.local` in the common hooks
+6. **Re-stage** exactly the files it formatted (`git add -- <those paths>`).
+7. **Chain to `pre-commit.local`** if `pre-commit.local` in the common hooks
    directory is executable and this checkout has a `.pre-commit-config.yaml`;
    without the config the hook prints that it skipped the shim. This runs even
    when an earlier step failed.
 
 Every "proceeds" above means the hook cannot be trusted to have formatted
-anything; the CI format gates are the backstop
-(`midgard-node-ci.yml` "Format-check the demo workspace",
-`aiken-ci.yml` "Run normalized Aiken auto-formatter check").
-
-A bare `aiken fmt --check` is not the CI check: on 2026-09-25, 33 of the first
-400 tracked `.ak` files differ from raw formatter output only by that
-trailing-space artifact, so `--check` rejects files CI accepts.
-`commit-paths` compares against the normalized output instead.
+anything; the CI format gate is the backstop
+(`midgard-node-ci.yml` "Format-check the demo workspace").
 
 ## The `pre-commit.local` shim
 

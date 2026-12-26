@@ -16,7 +16,7 @@ whether a change needs a relaunch or a redeploy.
   `Contract source selected: deployment-manifest`. A manifest that does not
   match the config or run state is refused with
   `Configured deployment manifest cannot be used as contract source`.
-- **Derived**: otherwise the scripts are built from `onchain/aiken/plutus.json`
+- **Derived**: otherwise the scripts are built from `onchain/plutarch/plutus.json`
   and the configured hub-oracle one-shot. The log says
   `Contract source selected: state_queue=real, …`.
 
@@ -43,11 +43,10 @@ existing deployment. Redeploy.
 
 `config/deployments/<name>.yaml` sets network, finality depth, timings, limits
 and economics. `pnpm --dir demo deployment:build <name>` validates it,
-generates `demo/midgard-core/src/generated-deployment-profiles.ts` and the Aiken
-environments, compiles with `aiken build --env <name with underscores>`, and
-writes `onchain/aiken/plutus.json.deployment.json` with the profile, its
+generates `demo/midgard-core/src/generated-deployment-profiles.ts` and
+`onchain/plutarch/src/Midgard/Env/Profiles.hs`, compiles via `midgard-export`,
+and writes `onchain/plutarch/plutus.json.deployment.json` with the profile, its
 SHA-256 digest and the blueprint hash [script: `demo/scripts/deployment-profiles.mjs`].
-It refuses a compiler other than the one pinned in `.github/workflows/aiken-ci.yml`.
 
 - `MIDGARD_DEPLOYMENT_PROFILE` must name the compiled profile
   [runtime: `requireSelectedDeploymentProfile`].
@@ -60,7 +59,7 @@ It refuses a compiler other than the one pinned in `.github/workflows/aiken-ci.y
   attach changed constants to an existing deployment
   ([`config/deployments/README.md`](../../../../config/deployments/README.md)).
 - Generated files that drift from the YAML fail `deployment:check`
-  [ci: Aiken CI/Check deployment profiles], which CI runs for
+  [ci: Plutarch CI/Check deployment profiles], which CI runs for
   `preprod-testing` only.
 
 The local devnet uses `local-devnet-testing` with `NETWORK=Custom`. The
@@ -74,7 +73,7 @@ rebuild of the TypeScript workspace (deployments README).
   `blueprintHash` in its adjacent build record: "Blueprint does not match its
   deployment profile build record" [runtime: `verifyBlueprintDeploymentProfile`
   in `demo/mg-sequencer/src/services/midgard-contracts.ts`]. A raw
-  `aiken build` therefore makes the node refuse to start until
+  `midgard-export` run therefore makes the node refuse to start until
   `deployment:build` is rerun.
 - **Blind spot.** The startup manifest check
   (`verifyDeploymentManifestAgainstConfig` in

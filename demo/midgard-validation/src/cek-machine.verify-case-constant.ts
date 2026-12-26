@@ -33,6 +33,7 @@ import {
   semanticSummary,
 } from "./cek-machine.verify-semantic-builtin-control.js";
 import { semanticListHeadAndTail } from "./cek-machine.verify-semantic-list.js";
+import { verifyCaseConstantMemoryLoopStep } from "./cek-semantic-memory-loop.js";
 import { DataConstr, DataI, DataList } from "./uplc-data.js";
 
 /**
@@ -267,6 +268,9 @@ export const verifyReturnCaseConstant = (
   post: MidgardCekMachineState,
   witness: Extract<MidgardCekCoreStepWitness, { kind: "returnCaseConstant" }>,
 ): boolean => {
+  if (witness.material.emptyLoopMarker) {
+    return verifyCaseConstantMemoryLoopStep(pre, post, witness);
+  }
   const opened = caseConstantSelection(
     witness.scrutinee,
     witness.material,

@@ -10,6 +10,7 @@ import {
   requireUniqueOutputIndex,
 } from "@al-ft/midgard-sdk/core";
 import {
+  DoubleWithdrawStep02CarriedSpendRedeemer,
   DoubleWithdrawStep02Datum,
   DoubleWithdrawStep02SpendRedeemer,
   type DoubleWithdrawStep02State,
@@ -44,7 +45,7 @@ import {
 } from "../runtime.js";
 import { completeStep, fundStep } from "../step-completion.js";
 import { finishStep } from "../step-completion.js";
-import { outputWithDatumAndUnitPredicate } from "../tx-layout.js";
+import { outputWithDatumAndUnitPredicate, uniqueUtxos } from "../tx-layout.js";
 import {
   type FaultProofWitnessReferenceScripts,
   witnessMintingPolicyCarriage,
@@ -54,7 +55,12 @@ import {
   DOUBLE_WITHDRAW_CATEGORY_LABEL,
   type DoubleWithdrawContracts,
 } from "./contracts.js";
-import { doubleWithdrawSubmitError } from "./submit-common.js";
+import {
+  buildDoubleWithdrawStructuredEvidenceTree,
+  type DoubleWithdrawMembershipCarriageMode,
+  doubleWithdrawSubmitError,
+  resolveDoubleWithdrawStructuredEvidence,
+} from "./submit-common.js";
 import {
   deriveDoubleWithdrawMembership,
   type SubmitDoubleWithdrawInclusion,
@@ -104,6 +110,8 @@ export const buildDoubleWithdrawStep02 = async ({
   threadOutRef,
   stateQueueBlockOutRef,
   inclusion,
+  evidenceReferences,
+  membershipCarriageMode,
   referenceScriptUtxo,
   witnessReferenceScripts,
 }: {
@@ -115,6 +123,10 @@ export const buildDoubleWithdrawStep02 = async ({
   readonly threadOutRef: string;
   readonly stateQueueBlockOutRef: string;
   readonly inclusion: SubmitDoubleWithdrawInclusion;
+  /** Published `StructuredDataCarriage` inline-datum UTxOs; when present, step-02 sends `StructuredEvidence`. */
+  readonly evidenceReferences?: readonly UTxO[];
+  /** Optional inline envelope selector when `evidenceReferences` is omitted (`"bare"` by default). */
+  readonly membershipCarriageMode?: DoubleWithdrawMembershipCarriageMode;
   readonly referenceScriptUtxo: UTxO;
   /** Required published witness reference scripts for this transaction. */
   readonly witnessReferenceScripts?: FaultProofWitnessReferenceScripts;
@@ -176,8 +188,18 @@ export const buildDoubleWithdrawStep02 = async ({
     fraudulentHeaderHash: threadToken.fraudulentHeaderHash,
     second: committedWithdrawal,
   });
+  const structuredPlan = resolveDoubleWithdrawStructuredEvidence({
+    membership: committedWithdrawal,
+    evidenceReferences,
+    membershipCarriageMode,
+  });
 
-  const funding = await fundStep(lucid, { signer });
+  const funding = await fundStep(lucid, {
+    signer,
+    ...(evidenceReferences === undefined
+      ? {}
+      : { excluding: evidenceReferences }),
+  });
   const fraudProofUnit = toUnit(
     contracts.fraudProof.policyId,
     threadToken.assetName,
@@ -226,6 +248,55 @@ export const buildDoubleWithdrawStep02 = async ({
         "double-withdraw step-02 fraud-proof mint",
       ),
     };
+    if (structuredPlan !== undefined && evidenceReferences !== undefined) {
+      return Data.to(
+        {
+          Continue: [
+            {
+              input_index: layout.inputIndex,
+              output_index: layout.outputIndex,
+              fraud_proof_mint_redeemer_index:
+                layout.fraudProofMintRedeemerIndex,
+              hub_ref_input_index: layout.hubOracleRefInputIndex,
+              state_queue_node_ref_input_index:
+                layout.stateQueueNodeRefInputIndex,
+              committed_withdrawal: {
+                StructuredEvidence: {
+                  tree: buildDoubleWithdrawStructuredEvidenceTree({
+                    planned: structuredPlan,
+                    evidenceReferences,
+                    ctx,
+                    stepLabel: "double-withdraw step-02",
+                  }),
+                },
+              },
+            },
+          ],
+        },
+        DoubleWithdrawStep02CarriedSpendRedeemer,
+      );
+    }
+    if (membershipCarriageMode === "inline") {
+      return Data.to(
+        {
+          Continue: [
+            {
+              input_index: layout.inputIndex,
+              output_index: layout.outputIndex,
+              fraud_proof_mint_redeemer_index:
+                layout.fraudProofMintRedeemerIndex,
+              hub_ref_input_index: layout.hubOracleRefInputIndex,
+              state_queue_node_ref_input_index:
+                layout.stateQueueNodeRefInputIndex,
+              committed_withdrawal: {
+                InlineEvidence: { value: committedWithdrawal },
+              },
+            },
+          ],
+        },
+        DoubleWithdrawStep02CarriedSpendRedeemer,
+      );
+    }
     return Data.to(
       {
         Continue: [
@@ -285,7 +356,8 @@ export const buildDoubleWithdrawStep02 = async ({
     referenceUtxo: witnessReferenceScripts?.fraudProofMint,
     label: "double-withdraw step-02 fraud-proof mint",
   });
-  const referenceInputs = [
+  const referenceInputs = uniqueUtxos([
+    ...(evidenceReferences ?? []),
     hubOracleUtxo,
     stateQueueBlockUtxo,
     requireLinearFaultReferenceScript({
@@ -296,10 +368,10 @@ export const buildDoubleWithdrawStep02 = async ({
     }),
     ...computationThreadMintCarriage.referenceInputs,
     ...fraudProofMintCarriage.referenceInputs,
-  ];
+  ]);
   const base = funding.tx
     .collectFrom([threadUtxo], spendRedeemer)
-    .readFrom(referenceInputs)
+    .readFrom([...referenceInputs])
     .mintAssets({ [threadToken.unit]: -1n }, threadBurnRedeemer)
     .mintAssets({ [fraudProofUnit]: 1n }, fraudProofMintRedeemer)
     .pay.ToContract(

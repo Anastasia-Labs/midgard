@@ -17,12 +17,14 @@ import { type Proof } from "@al-ft/midgard-sdk/core";
 import {
   PROOF_THREAD_DIRECTION_WRONGFUL_ACCEPTANCE,
   PROOF_THREAD_DIRECTION_WRONGFUL_REJECTION,
+  resolutionCoordinateOfReason,
   terminalVerdictContradiction,
   type VerdictSubject,
   verdictSubjectIsCanonical,
 } from "@al-ft/midgard-sdk/fraud-proof";
 import { buildCanonicalMidgardLedgerOutputMaterial } from "@al-ft/midgard-validation/ledger-output-descriptor";
 
+import { claimedReasonReachesPhase } from "../evidence/claimed-coordinate.js";
 import {
   planResolvedOutputDatum,
   type ResolvedOutputDatumPlan,
@@ -162,6 +164,22 @@ const exactForcedCoordinate = (
   };
 };
 
+const isResolvedOutputCompoundReason = (
+  reason: NonNullable<VerdictSubject["rejection_reason"]>,
+  coordinate?: ResolvedOutputCoordinate,
+): boolean => {
+  if (claimedReasonReachesPhase(reason, { body_network_mismatch: false }, 8)) {
+    return true;
+  }
+  const resCoord = resolutionCoordinateOfReason(reason);
+  if (resCoord === null || resCoord.subcheck <= 1) return false;
+  if (coordinate === undefined) return true;
+  return (
+    resCoord.sourceKind === BigInt(coordinate.sourceKind) &&
+    resCoord.inputIndex === BigInt(coordinate.inputIndex)
+  );
+};
+
 export const classifyResolvedOutputNonCanonicalFinding = ({
   subject,
   coordinate,
@@ -175,12 +193,22 @@ export const classifyResolvedOutputNonCanonicalFinding = ({
     return fail("source kind must select spend or reference inputs");
   index(coordinate.inputIndex, "input index");
   if (subject.direction === PROOF_THREAD_DIRECTION_WRONGFUL_REJECTION) {
-    const exact = exactForcedCoordinate(subject);
+    const reason = subject.rejection_reason;
+    if (reason === null)
+      return fail("forced subject has the wrong typed rejection reason");
     if (
-      exact.sourceKind !== coordinate.sourceKind ||
-      exact.inputIndex !== coordinate.inputIndex
-    )
-      return fail("reason coordinate was substituted");
+      typeof reason !== "string" &&
+      "InputSpentOutputNonCanonical" in reason
+    ) {
+      const exact = exactForcedCoordinate(subject);
+      if (
+        exact.sourceKind !== coordinate.sourceKind ||
+        exact.inputIndex !== coordinate.inputIndex
+      )
+        return fail("reason coordinate was substituted");
+    } else if (!isResolvedOutputCompoundReason(reason, coordinate)) {
+      return fail("forced subject has the wrong typed rejection reason");
+    }
   } else if (
     subject.direction !== PROOF_THREAD_DIRECTION_WRONGFUL_ACCEPTANCE ||
     subject.rejection_reason !== null
@@ -283,7 +311,7 @@ export const prepareResolvedOutputNonCanonicalEvidence = ({
     scanControls,
     datumPlan,
   });
-  if (!terminalVerdictContradiction(subject, outputIsNonCanonical))
+  if (!resolvedOutputEvidenceCloses(evidence))
     return fail("authenticated output agrees with the operator verdict");
   return evidence;
 };
@@ -428,5 +456,16 @@ export const resolvedOutputEvidenceCloses = (
     ResolvedOutputNonCanonicalEvidence,
     "subject" | "outputIsNonCanonical"
   >,
-): boolean =>
-  terminalVerdictContradiction(evidence.subject, evidence.outputIsNonCanonical);
+): boolean => {
+  const { subject, outputIsNonCanonical } = evidence;
+  if (!verdictSubjectIsCanonical(subject)) return false;
+  if (subject.direction === PROOF_THREAD_DIRECTION_WRONGFUL_ACCEPTANCE) {
+    return terminalVerdictContradiction(subject, outputIsNonCanonical);
+  }
+  const reason = subject.rejection_reason;
+  if (reason === null) return false;
+  if (typeof reason !== "string" && "InputSpentOutputNonCanonical" in reason) {
+    return terminalVerdictContradiction(subject, outputIsNonCanonical);
+  }
+  return outputIsNonCanonical && isResolvedOutputCompoundReason(reason);
+};

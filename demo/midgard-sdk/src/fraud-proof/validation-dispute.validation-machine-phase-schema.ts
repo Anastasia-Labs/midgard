@@ -3,6 +3,26 @@ import { Data } from "@lucid-evolution/lucid";
 
 import { H32Schema, PubKeyHashSchema } from "../common.js";
 
+const ScriptHashSchema = Data.Bytes({ minLength: 28, maxLength: 28 });
+
+/**
+ * `ThreadExpiryHeaderV1`: field 2 of every post-Defend validation-trace
+ * 3-field `StepDatum`, carried unchanged across every game, resolution,
+ * staging, and CEK hop so `thread_expiry_v1` can refund the defender past
+ * `started_at + D_case` from any holder (including `data = None`).
+ */
+export const ThreadExpiryHeaderSchema = Data.Object({
+  started_at: Data.Integer(),
+  defender_vkh: PubKeyHashSchema,
+  thread_expiry_v1: ScriptHashSchema,
+});
+
+export type ThreadExpiryHeader = Data.Static<typeof ThreadExpiryHeaderSchema>;
+
+export const ThreadExpiryHeader = asDataType<ThreadExpiryHeader>(
+  ThreadExpiryHeaderSchema,
+);
+
 export const ValidationMachinePhaseSchema = Data.Enum([
   Data.Literal("CanonicalDecode"),
   Data.Literal("CompactBinding"),
@@ -101,6 +121,7 @@ export const ValidationResolutionState = asDataType<ValidationResolutionState>(
 export const ValidationResolutionDatumSchema = Data.Object({
   fraud_prover: PubKeyHashSchema,
   data: Data.Nullable(ValidationResolutionStateSchema),
+  expiry_header: ThreadExpiryHeaderSchema,
 });
 
 export type ValidationResolutionDatum = Data.Static<
@@ -120,6 +141,7 @@ export const PreparedValidationResolutionStateSchema = Data.Object({
 export const PreparedValidationResolutionDatumSchema = Data.Object({
   fraud_prover: PubKeyHashSchema,
   data: Data.Nullable(PreparedValidationResolutionStateSchema),
+  expiry_header: ThreadExpiryHeaderSchema,
 });
 
 export type PreparedValidationResolutionDatum = Data.Static<
@@ -138,6 +160,7 @@ export const WinningValidationResolutionStateSchema = Data.Object({
 export const WinningValidationResolutionDatumSchema = Data.Object({
   fraud_prover: PubKeyHashSchema,
   data: Data.Nullable(WinningValidationResolutionStateSchema),
+  expiry_header: ThreadExpiryHeaderSchema,
 });
 
 export type WinningValidationResolutionDatum = Data.Static<

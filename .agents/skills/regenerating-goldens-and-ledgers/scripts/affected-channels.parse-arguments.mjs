@@ -174,55 +174,12 @@ export const createTree = (root) => {
         `could not list tracked files (git ls-files in ${root}): ${(result.stderr || result.error?.message || "").trim()}`,
       );
     }
-    tracked = result.stdout.split("\0").filter(Boolean);
+    tracked = result.stdout
+      .split("\0")
+      .filter((file) => Boolean(file) && exists(file));
     return tracked;
   };
   return { root, read, exists, trackedFiles };
-};
-
-// Aiken module index: module name (hyphens normalized to underscores) to
-// file. `lib/<m>.ak` and `validators/<m>.ak` both answer to `<m>`.
-const aikenIndex = (tree) => {
-  if (tree.aikenModules) return tree.aikenModules;
-  const modules = new Map();
-  for (const file of tree.trackedFiles()) {
-    const match = /^onchain\/aiken\/(lib|validators)\/(.+)\.ak$/u.exec(file);
-    if (!match) continue;
-    const name = match[2].replaceAll("-", "_");
-    const key = `${match[1]}:${name}`;
-    modules.set(key, file);
-  }
-  tree.aikenModules = modules;
-  return modules;
-};
-
-export const resolveAikenModule = (tree, moduleName) => {
-  const modules = aikenIndex(tree);
-  const name = moduleName.replaceAll("-", "_");
-  return modules.get(`lib:${name}`) ?? modules.get(`validators:${name}`);
-};
-
-export const directAikenImports = (tree, file) => {
-  const source = tree.read(file);
-  if (source === undefined) return [];
-  const out = [];
-  for (const match of source.matchAll(/^\s*use\s+([a-z0-9_/]+)/gmu)) {
-    const target = resolveAikenModule(tree, match[1]);
-    if (target) out.push(target);
-  }
-  return out;
-};
-
-export const aikenClosure = (tree, roots) => {
-  const seen = new Set();
-  const queue = [...roots];
-  while (queue.length) {
-    const file = queue.pop();
-    if (seen.has(file)) continue;
-    seen.add(file);
-    queue.push(...directAikenImports(tree, file));
-  }
-  return seen;
 };
 
 // Workspace packages under demo/: package name to directory, and each

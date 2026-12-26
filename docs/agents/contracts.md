@@ -29,6 +29,6 @@ deployment path and reporting exactly which checks ran. [review]
 
 ## Builds
 
-When compiling or debugging Aiken contracts, use
-`.agents/skills/aiken-contract-build/SKILL.md` for the pinned compiler, build
-environment, trace settings, and focused test commands.
+Compile and test Plutarch contracts inside `nix develop ./onchain/plutarch`
+(`cabal build all && cabal test midgard-tests`), and export blueprints via
+`pnpm --dir demo deployment:build <profile>`.

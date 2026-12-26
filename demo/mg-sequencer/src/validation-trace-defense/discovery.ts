@@ -40,6 +40,19 @@ import { toLucidUtxo } from "@al-ft/midgard-l1-follower/provider";
 import * as SDK from "@al-ft/midgard-sdk/da";
 import { Data, type UTxO } from "@lucid-evolution/lucid";
 
+import {
+  classifyThreadHolder,
+  readClassifiedPostBoundary,
+  readExpirableThread,
+  untrackedResolutionOutRefOf,
+  type ValidationTraceExpirableThread,
+  type ValidationTraceResolutionHolder,
+  validationTraceResolutionHolders,
+} from "./holders.js";
+
+export type { ValidationTraceExpirableThread, ValidationTraceResolutionHolder };
+export { validationTraceResolutionHolders };
+
 /** The dispute contracts a defense reads, by hash. */
 export type ValidationTraceDefenseChain = Readonly<{
   /** The case validator's policy: case and thread tokens. */
@@ -47,6 +60,8 @@ export type ValidationTraceDefenseChain = Readonly<{
   /** The case validator's payment credential. */
   caseCredential: string;
   holders: Readonly<Record<ValidationTraceThreadHolder | "award", string>>;
+  /** All one-step resolution spend holders, keyed by lowercase spending script hash. */
+  resolutionHolders?: ReadonlyMap<string, ValidationTraceResolutionHolder>;
   /** The lost-defense receipts' policy. */
   awardPolicyId: string;
 }>;
@@ -72,6 +87,7 @@ export const validationTraceDefenseChain = (
     boundary: dispute.boundary.spendingScriptHash,
     award: dispute.award.spendingScriptHash,
   },
+  resolutionHolders: validationTraceResolutionHolders(dispute),
   awardPolicyId: dispute.award.policyId,
 });
 
@@ -92,17 +108,36 @@ export type DiscoveredCase = Readonly<{
 export type OurThreadFacts =
   /** No thread of ours was ever seen. */
   | Readonly<{ kind: "none" }>
-  | Readonly<{ kind: "live"; thread: ValidationTraceThread }>
-  /** At the award: the challenger won it. */
-  | Readonly<{ kind: "awarded" }>
-  /** Spent past the boundary, into the one-step resolution. */
-  | Readonly<{ kind: "resolving" }>
+  | Readonly<{
+      kind: "live";
+      thread: ValidationTraceThread;
+      expirable?: ValidationTraceExpirableThread | undefined;
+    }>
+  /** At the award: the challenger won it; still expirable past `D_case`. */
+  | Readonly<{
+      kind: "awarded";
+      thread?: ValidationTraceExpirableThread | undefined;
+    }>
+  /** Spent past the boundary, into the one-step resolution; expirable past `D_case`. */
+  | Readonly<{
+      kind: "resolving";
+      thread?: ValidationTraceExpirableThread | undefined;
+      /**
+       * Candidate out-ref from the last tracked spend when the resolution
+       * holder itself is not in the follower's tracked set.
+       */
+      untrackedOutRef?:
+        | Readonly<{ txHash: string; outputIndex: number }>
+        | undefined;
+    }>
   /** Burned; `lost` when the burn minted our lost-defense receipt. */
   | Readonly<{ kind: "closed"; lost: boolean }>;
 
 /** Our thread of a case: its token and where it stands. */
 export type OurThread = Readonly<{
-  caseId: string;
+  /** The case id when known; undefined for orphan threads at `award` or
+   * `resolution` whose 3-field `StepDatum` carries only `expiry_header`. */
+  caseId: string | undefined;
   unit: string;
   facts: OurThreadFacts;
 }>;
@@ -204,16 +239,21 @@ const liveAt = async (
   return read.utxos;
 };
 
-const holderOf = (
+const ourCaseThread = (
   chain: ValidationTraceDefenseChain,
   stored: StoredOutput,
-): ValidationTraceThreadHolder | "award" | undefined => {
-  const credential = stored.output.paymentCredential;
-  if (credential === null || !credential.isScript) return;
-  const hash = hexOf(credential.hash);
-  return (["game", "timeout", "boundary", "award"] as const).find(
-    (holder) => chain.holders[holder] === hash,
+  ourVkh: string,
+): Readonly<{ caseId: string; unit: string }> | undefined => {
+  const datum = decoded(stored.output.datum, (hex) =>
+    Data.from(hex, SDK.CaseThreadDatum),
   );
+  const thread = datum?.data;
+  if (thread == null || thread.header.defender_vkh !== ourVkh) return;
+  const unit =
+    chain.casePolicyId + validationTraceThreadTokenName(thread.case_id, ourVkh);
+  return quantityOf(stored, unit) === 1n
+    ? { caseId: thread.case_id, unit }
+    : undefined;
 };
 
 /** Where our thread `unit` of case `caseId` stands. */
@@ -240,10 +280,27 @@ const ourThreadIn = async (
     throw new Error(`the follower cannot read our thread: ${rows.kind}`);
   const live = rows.utxos.find((row) => row.spent === null);
   if (live !== undefined) {
-    const at = holderOf(chain, live);
-    if (at === "award") return { kind: "awarded" };
-    if (at === undefined) return { kind: "resolving" };
+    const classified = classifyThreadHolder(
+      chain,
+      live.output.paymentCredential,
+    );
+    if (classified === undefined) return { kind: "resolving" };
     const utxo = toLucidUtxo(live.outRef, live.output);
+    if (classified.kind !== "core") {
+      const expirable = readClassifiedPostBoundary(
+        classified,
+        utxo,
+        unit,
+        ourVkh,
+      );
+      if (expirable === undefined)
+        throw new Error(
+          `our thread ${unit} at ${outRefLabel(live.outRef)} at ${classified.kind} does not carry a valid expiry header`,
+        );
+      return classified.kind === "award"
+        ? { kind: "awarded", thread: expirable }
+        : { kind: "resolving", thread: expirable };
+    }
     const datum = decoded(live.output.datum, (hex) =>
       Data.from(hex, SDK.CaseThreadDatum),
     );
@@ -253,13 +310,23 @@ const ourThreadIn = async (
       caseId,
       defenderVkh: ourVkh,
       prover: input.prover ?? datum?.fraud_prover ?? "",
-      at,
+      at: classified.at,
     });
     if (thread === undefined)
       throw new Error(
         `our thread ${unit} at ${outRefLabel(live.outRef)} does not read as a thread`,
       );
-    return { kind: "live", thread };
+    return {
+      kind: "live",
+      thread,
+      expirable: readExpirableThread({
+        utxo,
+        unit,
+        ourVkh,
+        at: classified.at,
+        holderScriptHash: classified.scriptHash,
+      }),
+    };
   }
   const created = (row: StoredOutput) =>
     row.created === null ? -1 : row.created.slot * 1e6 + row.created.txIndex;
@@ -272,7 +339,11 @@ const ourThreadIn = async (
       kind: "closed",
       lost: minted(spender, chain.awardPolicyId + unit.slice(56)) === 1n,
     };
-  return { kind: "resolving" };
+  const untrackedOutRef = untrackedResolutionOutRefOf(chain, spender, unit);
+  return {
+    kind: "resolving",
+    ...(untrackedOutRef === undefined ? {} : { untrackedOutRef }),
+  };
 };
 
 /**
@@ -317,31 +388,89 @@ export const readDefenseFactsIn = async (
       }),
     });
   }
-  // Our live threads whose case is gone: by their datum's case and key,
-  // proven ours by the token only our Defend mints.
-  for (const holder of ["game", "timeout", "boundary"] as const)
-    for (const stored of await liveAt(tx, dialect, chain.holders[holder])) {
-      const datum = decoded(stored.output.datum, (hex) =>
-        Data.from(hex, SDK.CaseThreadDatum),
-      );
-      const thread = datum?.data;
-      if (thread == null || thread.header.defender_vkh !== ourVkh) continue;
-      const unit =
-        chain.casePolicyId +
-        validationTraceThreadTokenName(thread.case_id, ourVkh);
-      if (threads.has(unit) || quantityOf(stored, unit) !== 1n) continue;
-      threads.set(unit, {
-        caseId: thread.case_id,
-        unit,
+  // Our live threads whose case is gone, across game, timeout, boundary,
+  // award, and all one-step resolution holders in one indexed policy scan.
+  const livePolicyUtxos = await liveUtxosIn(tx, dialect, {
+    by: "unit",
+    policyId: Buffer.from(chain.casePolicyId, "hex"),
+  });
+  if (livePolicyUtxos.kind !== "ok")
+    throw new Error(
+      `the follower cannot read live outputs: ${livePolicyUtxos.kind}`,
+    );
+  for (const stored of livePolicyUtxos.utxos) {
+    const classified = classifyThreadHolder(
+      chain,
+      stored.output.paymentCredential,
+    );
+    if (classified === undefined) continue;
+    if (classified.kind === "core") {
+      const match = ourCaseThread(chain, stored, ourVkh);
+      if (match === undefined || threads.has(match.unit)) continue;
+      threads.set(match.unit, {
+        caseId: match.caseId,
+        unit: match.unit,
         facts: await ourThreadIn(tx, dialect, {
           chain,
           ourVkh,
-          caseId: thread.case_id,
-          unit,
+          caseId: match.caseId,
+          unit: match.unit,
           prover: undefined,
         }),
       });
+      continue;
     }
+    const unit = caseUnitOf(stored, chain.casePolicyId);
+    if (unit === undefined || threads.has(unit)) continue;
+    const expirable = readClassifiedPostBoundary(
+      classified,
+      toLucidUtxo(stored.outRef, stored.output),
+      unit,
+      ourVkh,
+    );
+    if (expirable === undefined) continue;
+    threads.set(unit, {
+      caseId: undefined,
+      unit,
+      facts:
+        classified.kind === "award"
+          ? { kind: "awarded", thread: expirable }
+          : { kind: "resolving", thread: expirable },
+    });
+  }
+  // Spent boundary threads whose case is gone and whose resolution holder is
+  // outside the tracked set: surface their candidate resolution out-ref.
+  const boundaryRows = await changedUtxosIn(
+    tx,
+    dialect,
+    {
+      by: "payment_credential",
+      hash: Buffer.from(chain.holders.boundary, "hex"),
+    },
+    null,
+  );
+  if (boundaryRows.kind !== "ok")
+    throw new Error(
+      `the follower cannot read boundary outputs: ${boundaryRows.kind}`,
+    );
+  for (const stored of boundaryRows.utxos) {
+    if (stored.spent === null) continue;
+    const match = ourCaseThread(chain, stored, ourVkh);
+    if (match === undefined || threads.has(match.unit)) continue;
+    const facts = await ourThreadIn(tx, dialect, {
+      chain,
+      ourVkh,
+      caseId: match.caseId,
+      unit: match.unit,
+      prover: undefined,
+    });
+    if (facts.kind === "resolving" && facts.untrackedOutRef !== undefined)
+      threads.set(match.unit, {
+        caseId: match.caseId,
+        unit: match.unit,
+        facts,
+      });
+  }
   return {
     point: { slot: tip.point.slot, hash: hexOf(tip.point.hash) },
     cases,

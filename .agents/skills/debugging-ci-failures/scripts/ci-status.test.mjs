@@ -34,15 +34,15 @@ const SHA = "a".repeat(40);
 const OLD_SHA = "b".repeat(40);
 
 const WORKFLOWS = {
-  "aiken-ci.yml": `name: Aiken CI
+  "plutarch-ci.yml": `name: Plutarch CI
 on:
   push:
     branches: ["main"]
     paths:
-      - onchain/aiken/**
+      - onchain/plutarch/**
   pull_request:
     paths:
-      - onchain/aiken/**
+      - onchain/plutarch/**
 jobs: {}
 `,
   "midgard-node-ci.yml": `name: Midgard Node CI
@@ -51,11 +51,11 @@ on:
     branches: ["main"]
     paths:
       - "demo/midgard-node/**"
-      - "onchain/aiken/**"
+      - "onchain/plutarch/**"
   pull_request:
     paths:
       - "demo/midgard-node/**"
-      - "onchain/aiken/**"
+      - "onchain/plutarch/**"
 jobs: {}
 `,
   "docs-site-ci.yml": `name: Docs Site CI
@@ -77,7 +77,7 @@ jobs: {}
 };
 
 const WORKFLOW_IDS = [
-  { id: 1, name: "Aiken CI", path: ".github/workflows/aiken-ci.yml" },
+  { id: 1, name: "Plutarch CI", path: ".github/workflows/plutarch-ci.yml" },
   {
     id: 2,
     name: "Midgard Node CI",
@@ -113,13 +113,13 @@ const runOf = (id, workflowId, name, conclusion, status = "completed") => ({
 const baseWorld = (overrides = {}) => ({
   prs: { 7: pr() },
   prList: [],
-  prFiles: ["onchain/aiken/lib/a.ak", "demo/midgard-node/src/b.ts"],
+  prFiles: ["onchain/plutarch/src/A.hs", "demo/midgard-node/src/b.ts"],
   branchSha: SHA,
   commitFiles: [],
   workflows: WORKFLOWS,
   workflowIds: WORKFLOW_IDS,
   runs: [
-    runOf(101, 1, "Aiken CI", "success"),
+    runOf(101, 1, "Plutarch CI", "success"),
     runOf(102, 2, "Midgard Node CI", "success"),
   ],
   branchRuns: [],
@@ -221,7 +221,7 @@ describe("verdicts", () => {
   test("negative: a failed run makes it exit 1 and names the step and what it hid", () => {
     const world = baseWorld({
       runs: [
-        runOf(101, 1, "Aiken CI", "success"),
+        runOf(101, 1, "Plutarch CI", "success"),
         runOf(102, 2, "Midgard Node CI", "failure"),
       ],
       jobs: { 102: REAL_JOBS },
@@ -241,7 +241,7 @@ describe("verdicts", () => {
     });
     const { code, report } = jsonReport(world);
     assert.equal(code, EXIT.noRun);
-    assert.equal(rowFor(report, "Aiken CI").state, "missing");
+    assert.equal(rowFor(report, "Plutarch CI").state, "missing");
   });
 
   test("a CONFLICTING pull request with no runs on its head is exit 2 and says why", () => {
@@ -265,7 +265,7 @@ describe("verdicts", () => {
       out,
       /pull request is CONFLICTING: GitHub creates no pull_request runs/u,
     );
-    assert.match(out, /MISSING\s+Aiken CI/u);
+    assert.match(out, /MISSING\s+Plutarch CI/u);
     assert.match(
       out,
       /latest\s+2026-09-22T01:39:04Z Midgard Node CI on bbbbbbbbbb/u,
@@ -279,9 +279,9 @@ describe("verdicts", () => {
     });
     const { code, report, calls } = jsonReport(world);
     assert.equal(code, EXIT.noRun);
-    assert.equal(rowFor(report, "Aiken CI").state, "undetermined");
+    assert.equal(rowFor(report, "Plutarch CI").state, "undetermined");
     assert.match(
-      rowFor(report, "Aiken CI").reason,
+      rowFor(report, "Plutarch CI").reason,
       /4919 changed files cannot be evaluated/u,
     );
     assert.ok(
@@ -293,7 +293,7 @@ describe("verdicts", () => {
   test("runs still in progress with nothing failed or missing: exit 4", () => {
     const world = baseWorld({
       runs: [
-        runOf(101, 1, "Aiken CI", "success"),
+        runOf(101, 1, "Plutarch CI", "success"),
         runOf(102, 2, "Midgard Node CI", "", "in_progress"),
       ],
     });
@@ -306,21 +306,21 @@ describe("verdicts", () => {
     assert.equal(code, EXIT.noRun);
     assert.ok(report.workflows.every((row) => row.state === "not-triggered"));
     assert.match(
-      rowFor(report, "Aiken CI").reason,
+      rowFor(report, "Plutarch CI").reason,
       /branch feature\/x not in filter/u,
     );
   });
 
   test("main judges push path filters on the head commit's files", () => {
     const world = baseWorld({
-      commitFiles: ["onchain/aiken/validators/x.ak"],
-      runs: [runOf(101, 1, "Aiken CI", "success")],
+      commitFiles: ["onchain/plutarch/src/X.hs"],
+      runs: [runOf(101, 1, "Plutarch CI", "success")],
     });
     const { code, report } = jsonReport(world, ["main"]);
     assert.equal(
       code,
       EXIT.noRun,
-      "node CI matches onchain/aiken/** and did not run",
+      "node CI matches onchain/plutarch/** and did not run",
     );
     assert.equal(rowFor(report, "Midgard Node CI").state, "missing");
     assert.equal(rowFor(report, "Docs Site CI").state, "not-triggered");
@@ -377,7 +377,7 @@ describe("could not look is not found nothing", () => {
     const { calls } = invoke(
       baseWorld({
         runs: [
-          runOf(101, 1, "Aiken CI", "success"),
+          runOf(101, 1, "Plutarch CI", "success"),
           runOf(102, 2, "Midgard Node CI", "failure"),
         ],
         jobs: { 102: REAL_JOBS },
@@ -434,8 +434,10 @@ describe("trigger parsing and matching", () => {
   });
 
   test("filter globs follow GitHub's rules, including negation", () => {
-    assert.ok(matchesPatterns("onchain/aiken/lib/a.ak", ["onchain/aiken/**"]));
-    assert.ok(!matchesPatterns("onchain/other/a.ak", ["onchain/aiken/**"]));
+    assert.ok(
+      matchesPatterns("onchain/plutarch/src/A.hs", ["onchain/plutarch/**"]),
+    );
+    assert.ok(!matchesPatterns("onchain/other/A.hs", ["onchain/plutarch/**"]));
     assert.ok(matchesPatterns("README.md", ["**/*.md"]));
     assert.ok(matchesPatterns("docs/agents/a.md", ["**/*.md"]));
     assert.ok(!matchesPatterns("docs/a.mdx", ["**/*.md"]));
@@ -492,7 +494,7 @@ const waiting = (world, { onSleep = () => {}, argv = [] } = {}) => {
 };
 
 const pendingRuns = () => [
-  runOf(101, 1, "Aiken CI", "success"),
+  runOf(101, 1, "Plutarch CI", "success"),
   runOf(102, 2, "Midgard Node CI", "", "in_progress"),
 ];
 
@@ -504,7 +506,7 @@ describe("--wait", () => {
         onSleep: (count, world) => {
           if (count === 2)
             world.runs = [
-              runOf(101, 1, "Aiken CI", "success"),
+              runOf(101, 1, "Plutarch CI", "success"),
               runOf(102, 2, "Midgard Node CI", "success"),
             ];
         },
@@ -527,7 +529,7 @@ describe("--wait", () => {
     const { code, sleeps } = waiting(
       baseWorld({
         runs: [
-          runOf(101, 1, "Aiken CI", "failure"),
+          runOf(101, 1, "Plutarch CI", "failure"),
           runOf(102, 2, "Midgard Node CI", "", "in_progress"),
         ],
         jobs: { 101: { jobs: [] } },
@@ -553,7 +555,7 @@ describe("--wait", () => {
       onSleep: (count, world) => {
         if (count === 2)
           world.runs = [
-            runOf(101, 1, "Aiken CI", "success"),
+            runOf(101, 1, "Plutarch CI", "success"),
             runOf(102, 2, "Midgard Node CI", "success"),
           ];
       },
@@ -587,7 +589,7 @@ describe("--wait", () => {
         if (count === 1 + MAX_QUERY_FAILURES) {
           w.fail = undefined;
           w.runs = [
-            runOf(101, 1, "Aiken CI", "success"),
+            runOf(101, 1, "Plutarch CI", "success"),
             runOf(102, 2, "Midgard Node CI", "success"),
           ];
         }

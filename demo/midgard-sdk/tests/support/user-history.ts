@@ -52,7 +52,7 @@ export const loadUserHistoryBlueprint = (): FaultProofBlueprint =>
     JSON.parse(
       readFileSync(
         process.env.MIDGARD_REAL_BLUEPRINT_PATH ??
-          new URL("../../../../onchain/aiken/plutus.json", import.meta.url),
+          new URL("../../../../onchain/plutarch/plutus.json", import.meta.url),
         "utf8",
       ),
     ),

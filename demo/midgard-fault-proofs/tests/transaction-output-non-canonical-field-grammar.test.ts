@@ -1,8 +1,8 @@
 /**
  * The item-reader end to end, through the production workflow entry: an
- * accepted transaction whose outputs field carries 761 items under tier 3, the
- * malformed one at 751. The config is built from a deployment that names the
- * field grammar certificate's members, so step 02 reads the accused output
+ * accepted transaction whose outputs field carries 5,000 items under tier 3,
+ * the malformed one at 4,990. The config is built from a deployment that names
+ * the field grammar certificate's members, so step 02 reads the accused output
  * through the field grammar certificate, and its cost does not grow with the
  * field's item count; the scan and step 04 then convict. A direct step-02 call
  * without the certificate walks, and at this size the walk fails on chain.
@@ -44,16 +44,18 @@ import {
   registeredContracts,
 } from "./transaction-output-non-canonical-lifecycle.registered-contracts.js";
 
-/** 761 outputs fill field 2 to the tier-3 maximum; the accused one is 751. */
-const OUTPUT_COUNT = 761;
-const ACCUSED_INDEX = 751;
+/** 5,000 compact outputs fill field 2 to the tier-3 maximum; the accused one is
+ * 4,990 (Plutarch's compiled walker handles far more items per budget than
+ * Aiken's 761, so the uncertified walk budget cliff sits around ~5,000 items). */
+const OUTPUT_COUNT = 5_000;
+const ACCUSED_INDEX = 4_990;
 const RESERVED_MEMORY = (VAN_ROSSEM_MAX_MEMORY_UNITS * 4n) / 5n;
 const RESERVED_CPU = (VAN_ROSSEM_MAX_CPU_UNITS * 4n) / 5n;
 
 const outputCbors = (): Buffer[] =>
   Array.from({ length: OUTPUT_COUNT }, (_, index) => {
     if (index === ACCUSED_INDEX) return MALFORMED_OUTPUT;
-    const filler = Buffer.alloc(41, 0xa1);
+    const filler = Buffer.alloc(4, 0xa1);
     filler.writeUInt16BE(index, 0);
     return filler;
   });
@@ -208,7 +210,7 @@ let scenario: ReturnType<typeof buildScenario> | undefined;
 const scenarioOf = () => (scenario ??= buildScenario());
 
 describe("transactionOutputNonCanonical step 02 through the field grammar certificate", () => {
-  it("fails on chain when step 02 walks a 761-output field without the certificate", async () => {
+  it("fails on chain when step 02 walks a 5,000-output field without the certificate", async () => {
     const { config, evidence, step02Stage } = await scenarioOf();
     // The submitter's walked route, reached only by a direct call that passes
     // no certificate deployment: at this size the walk runs the step over its
@@ -230,7 +232,7 @@ describe("transactionOutputNonCanonical step 02 through the field grammar certif
     ).rejects.toThrow(/went over budget/u);
   }, 1_800_000);
 
-  it("certifies a 761-output field through the production entry, reads the accused output through the certificate and convicts", async () => {
+  it("certifies a 5,000-output field through the production entry, reads the accused output through the certificate and convicts", async () => {
     const { harness, config, grammar, evidence, submission, advanceStage } =
       await scenarioOf();
     const authenticated = await captureEmulatorSubmission(

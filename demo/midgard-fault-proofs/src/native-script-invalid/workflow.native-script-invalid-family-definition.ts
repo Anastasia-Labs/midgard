@@ -6,6 +6,7 @@ import {
   NativeScriptInvalidStep05DatumSchema,
 } from "@al-ft/midgard-sdk/fraud-proof";
 
+import { witnessSetCompactCborOfL2Source } from "../field-opening.certify-fault-proof-field-carriage.js";
 import { NATIVE_SCRIPT_INVALID_COMPLETE_CANONICAL_REPLAY } from "../workflow/complete-replay.resolved-output-non-canonical-complete-canonical-replay.js";
 import { cursorFamilyActionInput } from "../workflow/cursor-family-runtime.js";
 import { MEMBERSHIP_WITNESS_ROLES } from "../workflow/family-definition.family-adapter-arm.js";
@@ -102,6 +103,13 @@ export const NATIVE_SCRIPT_INVALID_FAMILY_DEFINITION = defineFamily({
         return {
           planned,
           compactCbor: admitted.prepared.nativeTxCompactCbor,
+          witnessSetCompactCbor:
+            admitted.forced !== undefined
+              ? admitted.forced.forcedSource.membership.value.submitted_source
+                  .witness_set_compact_cbor
+              : witnessSetCompactCborOfL2Source(
+                  admitted.prepared.txInclusion!.l2TransactionSourceCbor,
+                ),
           certificate: {
             policyId: certificate.policyId,
             mintingScript: certificate.mintingScript,

@@ -20,7 +20,7 @@ export const docs = defineDocs({
 export default defineConfig({
   mdxOptions: {
     rehypeCodeOptions: {
-      // Aiken has no Shiki grammar. Use a ```rust fence for Aiken source.
+      // Highlight Plutarch/Haskell validator snippets with ```haskell fences.
       themes: {
         light: 'github-light',
         dark: 'github-dark',

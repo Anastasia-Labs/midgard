@@ -27,9 +27,12 @@ import {
 } from "@al-ft/midgard-core";
 
 import { sameBytes } from "./bytes.js";
-import { midgardCekDirectBuiltinApplication } from "./cek-builtin.evaluate-direct-builtin.js";
 import {
-  evaluateMidgardCekBlsFinal,
+  midgardCekDirectBuiltinApplication,
+  midgardCekDirectBuiltinFits,
+  midgardCekSemanticConstantTree,
+} from "./cek-builtin.evaluate-direct-builtin.js";
+import {
   evaluateMidgardCekDirectBuiltin,
   hashMidgardCekDirectValueWitness,
   hashMidgardCekRuntimeValueWitness,
@@ -48,6 +51,7 @@ import {
   midgardCekConstantMemorySize,
   type MidgardCekConstantType,
 } from "./cek-constant.js";
+import { computeMidgardCekBuiltinBudget } from "./cek-cost.js";
 import { commitMidgardCekDataTree } from "./cek-data-tree.js";
 import {
   builtinReturnSuccessor,
@@ -73,6 +77,12 @@ import {
   midgardCekMapConversionControl,
   midgardCekMapPairMaterial,
 } from "./cek-executor.map-conversion.js";
+import {
+  dispatchPv11OrCompactBuiltin,
+  executeBlsFinalStep,
+  recordBlsDirectExpression,
+  tryExecuteSemanticMemoryBuiltin,
+} from "./cek-executor.pv11-loops.js";
 import {
   executeMidgardCekSemanticBuiltin,
   type MidgardCekSemanticStepMaterial,
@@ -384,6 +394,8 @@ export class StructuralExecutor {
     const resultRoot = hashMidgardCekDirectValueWitness(result);
     if (result.kind === "semanticConstant") {
       const witness = result.witness;
+      const tree = midgardCekSemanticConstantTree(witness);
+      if (tree !== undefined) this.store.installTree(tree);
       const node = {
         kind: "constant",
         typeRoot: hashMidgardCekBlobChunk(witness.typeCbor),
@@ -392,22 +404,16 @@ export class StructuralExecutor {
         semanticRoot: witness.payload.root,
         memory: witness.memory,
       } as const;
-      if (!sameBytes(this.addValue(node), resultRoot)) {
+      if (!sameBytes(this.addValue(node), resultRoot))
         throw new Error("CEK semantic builtin result constant root mismatch");
-      }
       this.setConstant(rootHex(resultRoot), result);
     } else if (result.kind === "blsMillerLoop") {
-      if (
-        !sameBytes(
-          this.addValue({
-            kind: "blsMillerLoop",
-            expressionRoot: result.expressionRoot,
-          }),
-          resultRoot,
-        )
-      ) {
+      const node = {
+        kind: "blsMillerLoop",
+        expressionRoot: result.expressionRoot,
+      } as const;
+      if (!sameBytes(this.addValue(node), resultRoot))
         throw new Error("CEK builtin BLS expression root mismatch");
-      }
     } else {
       this.value(resultRoot);
     }
@@ -1041,13 +1047,18 @@ export class StructuralExecutor {
     resultRoot: Bytes,
     material: MidgardCekSemanticStepMaterial,
   ): void {
-    const budget = this.budget(tag, arguments_);
+    const presentedArgs = presentMidgardCekSemanticArguments(tag, arguments_);
+    const presentedResult = presentMidgardCekSemanticResult(tag, result);
+    const budget =
+      tag === 90n && presentedResult.kind === "semanticConstant"
+        ? computeMidgardCekBuiltinBudget(90, [presentedResult.witness.memory])
+        : this.budget(tag, arguments_);
     this.record(
       {
         kind: "executeBuiltinSemantic",
         tag,
-        arguments: presentMidgardCekSemanticArguments(tag, arguments_),
-        result: presentMidgardCekSemanticResult(tag, result),
+        arguments: presentedArgs,
+        result: presentedResult,
         material,
       },
       builtinReturnSuccessor(pre, resultRoot, budget),
@@ -1077,6 +1088,19 @@ export class StructuralExecutor {
     arguments_: readonly MidgardCekDirectValueWitness[],
     roots: readonly Bytes[],
   ): void {
+    const memLoop = tryExecuteSemanticMemoryBuiltin(
+      this.store,
+      tag,
+      arguments_,
+      roots,
+    );
+    if (memLoop !== null) {
+      this.record(
+        memLoop.witness,
+        builtinReturnSuccessor(pre, memLoop.resultRoot, memLoop.budget),
+      );
+      return;
+    }
     const outcome = executeMidgardCekSemanticBuiltin(
       this.store,
       tag,
@@ -1175,41 +1199,40 @@ export class StructuralExecutor {
       return;
     }
     if (builtin.tag === 70n) {
-      const left = directArguments[0];
-      const right = directArguments[1];
-      if (left?.kind !== "blsMillerLoop" || right?.kind !== "blsMillerLoop") {
-        throw new Error(
-          "CEK BLS finalVerify requires two authenticated expression values",
-        );
-      }
-      const leftExpression = this.blsExpressions.get(
-        rootHex(left.expressionRoot),
+      const bls = executeBlsFinalStep(
+        directArguments,
+        this.blsExpressions,
+        (res) => this.addDirectResult(res),
       );
-      const rightExpression = this.blsExpressions.get(
-        rootHex(right.expressionRoot),
-      );
-      if (leftExpression === undefined || rightExpression === undefined) {
-        throw new Error(
-          "CEK BLS finalVerify is missing an authenticated expression witness",
-        );
-      }
-      const evaluated = evaluateMidgardCekBlsFinal(
-        left.expressionRoot,
-        right.expressionRoot,
-        leftExpression,
-        rightExpression,
-      );
-      const resultRoot = this.addDirectResult(evaluated.result);
       this.record(
-        {
-          kind: "executeBuiltinBlsFinal",
-          leftRoot: left.expressionRoot,
-          rightRoot: right.expressionRoot,
-          leftExpression,
-          rightExpression,
-          result: evaluated.result,
-        },
-        builtinReturnSuccessor(pre, resultRoot, evaluated.budget),
+        bls.witness,
+        builtinReturnSuccessor(pre, bls.resultRoot, bls.budget),
+      );
+      return;
+    }
+    const dispatched = dispatchPv11OrCompactBuiltin(
+      this.store,
+      builtin.tag,
+      directArguments,
+      roots,
+      () =>
+        directArguments.every((arg) => arg.kind === "constant") &&
+        midgardCekDirectBuiltinFits(builtin.tag, directArguments, application),
+    );
+    if (dispatched?.kind === "handled") {
+      this.record(
+        dispatched.witness,
+        dispatched.resultRoot === undefined
+          ? errorSuccessor(
+              pre,
+              MidgardCekErrorCodes.BuiltinFailure,
+              dispatched.budget,
+            )
+          : builtinReturnSuccessor(
+              pre,
+              dispatched.resultRoot,
+              dispatched.budget,
+            ),
       );
       return;
     }
@@ -1236,10 +1259,9 @@ export class StructuralExecutor {
       );
       return;
     }
-    const presented = midgardCekDirectStepArguments(
-      builtin.tag,
-      directArguments,
-    );
+    const effectiveArgs =
+      dispatched?.kind === "reveal" ? dispatched.arguments : directArguments;
+    const presented = midgardCekDirectStepArguments(builtin.tag, effectiveArgs);
     const evaluated = evaluateMidgardCekDirectBuiltin(
       builtin.tag,
       presented,
@@ -1265,59 +1287,17 @@ export class StructuralExecutor {
       return;
     }
     const resultRoot = this.addDirectResult(evaluated.result);
-    if (builtin.tag === 68n) {
-      const left = directArguments[0];
-      const right = directArguments[1];
-      if (
-        evaluated.result.kind !== "blsMillerLoop" ||
-        left?.kind !== "constant" ||
-        right?.kind !== "constant"
-      ) {
-        throw new Error("CEK millerLoop returned an invalid expression value");
-      }
-      this.blsExpressions.set(
-        rootHex(evaluated.result.expressionRoot),
-        Object.freeze({
-          kind: "millerLoop",
-          g1: left.witness,
-          g2: right.witness,
-        }),
-      );
-    } else if (builtin.tag === 69n) {
-      const left = directArguments[0];
-      const right = directArguments[1];
-      if (
-        evaluated.result.kind !== "blsMillerLoop" ||
-        left?.kind !== "blsMillerLoop" ||
-        right?.kind !== "blsMillerLoop"
-      ) {
-        throw new Error("CEK mulMlResult returned an invalid expression value");
-      }
-      const leftExpression = this.blsExpressions.get(
-        rootHex(left.expressionRoot),
-      );
-      const rightExpression = this.blsExpressions.get(
-        rootHex(right.expressionRoot),
-      );
-      if (leftExpression === undefined || rightExpression === undefined) {
-        throw new Error(
-          "CEK mulMlResult is missing an authenticated child expression",
-        );
-      }
-      this.blsExpressions.set(
-        rootHex(evaluated.result.expressionRoot),
-        Object.freeze({
-          kind: "multiply",
-          left: leftExpression,
-          right: rightExpression,
-        }),
-      );
-    }
+    recordBlsDirectExpression(
+      builtin.tag,
+      directArguments,
+      evaluated.result,
+      this.blsExpressions,
+    );
     this.record(
       {
         kind: "executeBuiltinDirect",
         tag: builtin.tag,
-        arguments: directArguments,
+        arguments: effectiveArgs,
         result: evaluated.result,
       },
       builtinReturnSuccessor(pre, resultRoot, evaluated.budget),
@@ -1386,7 +1366,10 @@ export class StructuralExecutor {
           );
           return;
         }
-        if (functionValue.kind === "builtin") {
+        if (
+          functionValue.kind === "builtin" &&
+          functionValue.forcesRemaining === 0n
+        ) {
           this.record(
             {
               kind: "returnApplyBuiltin",
@@ -1437,7 +1420,7 @@ export class StructuralExecutor {
           );
           return;
         }
-        if (value.kind === "builtin") {
+        if (value.kind === "builtin" && value.forcesRemaining === 0n) {
           this.record(
             {
               kind: "returnApplyValueBuiltin",

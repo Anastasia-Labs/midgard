@@ -108,6 +108,13 @@ export const ScriptIntegrityStep03ArgsSchema = Data.Enum([
       item_budget: Data.Integer(),
     }),
   }),
+  Data.Object({
+    DirectNonEmptyHash: Data.Object({
+      input_index: Data.Integer(),
+      output_index: Data.Integer(),
+      native_tx_compact_cbor: Data.Bytes(),
+    }),
+  }),
 ]);
 export const ScriptIntegrityScriptGrammarArgsSchema = Data.Enum([
   Data.Object({

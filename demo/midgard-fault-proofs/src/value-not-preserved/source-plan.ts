@@ -13,7 +13,9 @@ import { Constr, Data } from "@lucid-evolution/lucid";
 
 import type { ConservationSubmissionAction } from "./submit-union.js";
 import {
+  type ConservationAcceptedClaim,
   ConservationClaim,
+  type ConservationForcedClaim,
   ConservationForcedSourceArgs,
   ConservationSource,
 } from "./union-schemas.js";
@@ -23,18 +25,22 @@ export const conservationForcedSource = ({
   header,
   membership,
   transactionCbor,
+  claim = "ForcedConservation",
 }: {
   readonly header: Header;
   readonly membership: ForcedTransactionSourceMembershipProof;
   readonly transactionCbor: string;
+  readonly claim?: ConservationForcedClaim;
 }) => {
   const tx = decodeMidgardForcedTxFullFromCanonicalCbor(
     Buffer.from(transactionCbor, "hex"),
   );
-  if (
-    membership.value.verdict === "ForcedTxValid" ||
-    membership.value.verdict.ForcedTxInvalid.reason !== "ValueNotPreserved"
-  )
+  const verdictOk =
+    claim === "ForcedConservation"
+      ? membership.value.verdict !== "ForcedTxValid" &&
+        membership.value.verdict.ForcedTxInvalid.reason === "ValueNotPreserved"
+      : membership.value.verdict === "ForcedTxValid";
+  if (!verdictOk)
     throw new Error(
       "value conservation: wrong forced verdict or submitted validity",
     );
@@ -57,7 +63,7 @@ export const conservationForcedSource = ({
     );
   const source: ConservationSource = {
     transaction_id: membership.value.tx_id,
-    claim: "ForcedConservation",
+    claim,
     fee: tx.body.fee,
     event_key: { ForcedTransactionEventKey: { tx_order_id: membership.key } },
     event_root: header.eventToStepRoot,
@@ -65,18 +71,18 @@ export const conservationForcedSource = ({
     trace_root: header.transitionTraceRoot,
     trace_count: header.transitionStepCount,
   };
-  const claim = Data.to("ForcedConservation", ConservationClaim);
+  const claimCbor = Data.to(claim, ConservationClaim);
   const actions: readonly ConservationSubmissionAction[] = [
     {
       position: "entry",
       inputState: null,
       nextPosition: "unionForcedSource",
-      outputState: claim,
-      args: Data.to(new Constr(1, [0n, 0n, Data.from(claim)])),
+      outputState: claimCbor,
+      args: Data.to(new Constr(1, [0n, 0n, Data.from(claimCbor)])),
     },
     {
       position: "unionForcedSource",
-      inputState: claim,
+      inputState: claimCbor,
       nextPosition: "unionEvent",
       outputState: Data.to(source, ConservationSource),
       args: Data.to(
@@ -108,7 +114,7 @@ export const conservationAcceptedSource = ({
   readonly header: Header;
   readonly transactionId: string;
   readonly fee: bigint;
-  readonly claim: Exclude<ConservationClaim, string>;
+  readonly claim: ConservationAcceptedClaim;
 }) => {
   const source: ConservationSource = {
     transaction_id: transactionId,

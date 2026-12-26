@@ -273,8 +273,7 @@ export const exerciseForcedLifecycle = async ({
     measurements.push(captured.measurement);
     return captured.result.nextThreadOutRef;
   };
-  const advance = async (threadOutRef: string, cursor: number) => {
-    const readingSpend = cursor < fixture.spendInputItemCbors.length;
+  const advance = async (threadOutRef: string) => {
     const captured = await captureEmulatorSubmission(harness.emulator, () =>
       submitInputSetUniquenessStep04Advance({
         lucid: harness.proverLucid,
@@ -285,17 +284,17 @@ export const exerciseForcedLifecycle = async ({
         nativeTxCompactCbor: fixture.forcedSource.compact_cbor,
         spendInputItemCbors: fixture.spendInputItemCbors,
         referenceInputItemCbors: fixture.referenceInputItemCbors,
-        publishedCarriageUtxos: readingSpend
-          ? spendPublication.result
-          : referencePublication.result,
-        certificateUtxo: readingSpend
-          ? undefined
-          : referenceCertificate.result.certificateUtxo,
+        publishedSpendCarriageUtxos: spendPublication.result,
+        publishedReferenceCarriageUtxos: referencePublication.result,
+        referenceCertificateUtxo: referenceCertificate.result.certificateUtxo,
         referenceScriptUtxo: references[3],
       }),
     );
     measurements.push(captured.measurement);
-    observedCursors.push(captured.result.state.cursor);
+    observedCursors.push(
+      captured.result.state.spend_cursor +
+        captured.result.state.reference_cursor,
+    );
     return captured.result.nextThreadOutRef;
   };
   const cancel = async (threadOutRef: string, stepIndex: 0 | 2 | 3) => {
@@ -332,10 +331,7 @@ export const exerciseForcedLifecycle = async ({
     ).rejects.toThrow(/reference script/i);
     await cancel(substitutionThread, 2);
     await cancel(await seed(await bind(await initialize())), 3);
-    await cancel(
-      await advance(await seed(await bind(await initialize())), 0),
-      3,
-    );
+    await cancel(await advance(await seed(await bind(await initialize()))), 3);
   }
 
   const initializedThread = await initialize();
@@ -346,7 +342,7 @@ export const exerciseForcedLifecycle = async ({
   let cursor = 0;
   const terminalCursor = finalizeAtSeed ? 0 : complete ? frontier.length : 1;
   while (cursor < terminalCursor) {
-    threadOutRef = await advance(threadOutRef, cursor);
+    threadOutRef = await advance(threadOutRef);
     expect(visitedOutRefs.has(threadOutRef)).toBe(false);
     visitedOutRefs.add(threadOutRef);
     cursor = Number(observedCursors.at(-1));

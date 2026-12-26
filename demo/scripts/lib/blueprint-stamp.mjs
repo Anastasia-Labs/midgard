@@ -1,11 +1,11 @@
 #!/usr/bin/env node
 
-// Whether `onchain/aiken/plutus.json` still describes the tree it sits in.
+// Whether `onchain/plutarch/plutus.json` still describes the tree it sits in.
 //
-// The blueprint is untracked build output. Editing a validator or an env
+// The blueprint is untracked build output. Editing a validator or profile
 // module does not rebuild it, so without a check a suite would load a
-// blueprint compiled from last week's sources and report hundreds of reds (or
-// greens) that say nothing about the code under test.
+// blueprint compiled from stale sources and report unrelated reds (or greens)
+// that say nothing about the code under test.
 // `deployment-profiles.mjs build` therefore records, beside the blueprint, a
 // hash of every compiler input; this module computes that stamp and judges an
 // existing one against the tree. The test suites' global setup
@@ -25,11 +25,17 @@ const repositoryRoot = resolve(
   "../../..",
 );
 
-// Everything `aiken build` reads. `build/` and `scripts/` are not inputs.
-const sourceDirectories = ["lib", "validators", "env"];
-const sourceFiles = ["aiken.toml", "aiken.lock"];
-// The compiler itself: scripts/aiken builds the commit this lock pins.
-const compilerLock = "demo/flake.lock";
+// Everything `midgard-export` reads. `dist-newstyle/`, `build/`, `tests/`,
+// `docs/`, `.notes/`, and `tools/` are not blueprint inputs.
+const sourceDirectories = ["src", "app"];
+const sourceFiles = [
+  "midgard-plutarch.cabal",
+  "cabal.project",
+  "blueprint-schema.json",
+];
+// Optional toolchain lockfile in the Plutarch project (repo-relative so static
+// input derivation resolves it to onchain/plutarch/flake.lock, not demo/).
+const optionalRootFiles = ["onchain/plutarch/flake.lock"];
 
 export const buildRecordPath = (blueprintPath) =>
   `${blueprintPath}.deployment.json`;
@@ -48,16 +54,18 @@ const listFiles = (directory, found) => {
 
 /**
  * Every compiler input the stamp covers, as `{ path, name }` with `name`
- * relative to `onchain/aiken`, in the order the hash reads them.
+ * relative to `onchain/plutarch`, in the order the hash reads them.
  */
 export const blueprintSourceFiles = (root = repositoryRoot) => {
-  const project = resolve(root, "onchain/aiken");
+  const project = resolve(root, "onchain/plutarch");
   return [
     ...sourceDirectories.flatMap((directory) =>
       listFiles(resolve(project, directory), []),
     ),
     ...sourceFiles.map((file) => resolve(project, file)),
-    ...[resolve(root, compilerLock)].filter((path) => existsSync(path)),
+    ...optionalRootFiles
+      .map((file) => resolve(root, file))
+      .filter((path) => existsSync(path)),
   ]
     .map((path) => ({ path, name: relative(project, path) }))
     .sort((left, right) =>
@@ -90,7 +98,7 @@ const rebuildCommand = (profileName) =>
  */
 export const checkBlueprintStamp = ({
   root = repositoryRoot,
-  blueprintPath = resolve(root, "onchain/aiken/plutus.json"),
+  blueprintPath = resolve(root, "onchain/plutarch/plutus.json"),
 } = {}) => {
   if (!existsSync(blueprintPath)) {
     return {
@@ -133,7 +141,7 @@ export const checkBlueprintStamp = ({
     mismatches.push("the build record predates source stamping");
   } else if (record.sourceHash !== sourceHash) {
     mismatches.push(
-      "onchain/aiken sources (lib, validators, env, aiken.toml, aiken.lock) or the compiler pin (demo/flake.lock) changed since it was built",
+      "onchain/plutarch sources (src, app, midgard-plutarch.cabal, cabal.project, blueprint-schema.json, flake.lock) changed since it was built",
     );
   }
   if (mismatches.length > 0) {

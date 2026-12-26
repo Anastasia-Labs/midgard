@@ -53,6 +53,7 @@ export const nativeDecodingFixture = async ({
   item = Buffer.from("820043820400", "hex"),
   direction = 1,
   reasonName = "ResolvedReferenceScriptMalformed",
+  rejectionReason,
   now = 1_000_000,
   operatorVkey = "aa".repeat(28),
   sourceKind = 1,
@@ -69,6 +70,7 @@ export const nativeDecodingFixture = async ({
     | "ResolvedReferenceScriptNodeLimit"
     | "ResolvedReferenceScriptDepthLimit"
     | "InputSpentOutputNonCanonical";
+  rejectionReason?: SDK.RejectionReason;
 } = {}) => {
   const base = await buildInvalidForcedTransitionTraceFixture({
     operatorVkey,
@@ -199,12 +201,14 @@ export const nativeDecodingFixture = async ({
         ? "ForcedTxValid"
         : {
             ForcedTxInvalid: {
-              reason: {
-                [reasonName]: {
-                  source_kind: BigInt(sourceKind),
-                  input_index: index,
-                },
-              },
+              reason:
+                rejectionReason ??
+                ({
+                  [reasonName]: {
+                    source_kind: BigInt(sourceKind),
+                    input_index: index,
+                  },
+                } as SDK.RejectionReason),
             },
           },
   } as const;

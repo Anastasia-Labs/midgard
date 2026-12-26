@@ -79,7 +79,7 @@ describe("missingSignature wrongful rejection real lifecycle", () => {
       }),
     ).rejects.toThrow();
     let thread = await s.init();
-    for (const [position, ordinal] of ([1, 5, 6, 7] as const).entries()) {
+    for (const [position, ordinal] of ([1, 4, 5, 6] as const).entries()) {
       // Each stage starts from a fresh port and the artifact as the
       // evidence prepares it again.
       const prepared = { artifact: JSON.parse(JSON.stringify(artifact)) };
@@ -103,7 +103,7 @@ describe("missingSignature wrongful rejection real lifecycle", () => {
             root: s.harness.catalogue.root,
           },
           referenceScripts: {
-            steps: [s.refs[0]!, s.refs[0]!, s.refs[0]!, s.refs[0]!],
+            steps: [s.refs[0]!, s.refs[0]!, s.refs[0]!],
             forced: {
               bind: s.refs[1]!,
               signer: s.refs[2]!,
@@ -130,7 +130,6 @@ describe("missingSignature wrongful rejection real lifecycle", () => {
           init: family.buildMissingSignatureInit,
           step01: family.buildMissingSignatureStep01,
           step02: family.buildMissingSignatureStep02,
-          step03: family.buildMissingSignatureStep03,
           step04: family.buildMissingSignatureStep04,
           remove: buildRemoveFraudulentBlock,
         },
@@ -272,7 +271,7 @@ describe("missingSignature wrongful rejection real lifecycle", () => {
       let thread = await s.init();
       thread = await s.advance(thread, 0);
       thread = await s.advance(thread, 1);
-      for (const ordinal of [6, 7] as const) {
+      for (const ordinal of [5, 6] as const) {
         const observation = missingSignatureObservation({
           headerHash: s.prepared.headerHash,
           provenance: {
@@ -319,7 +318,7 @@ describe("missingSignature wrongful rejection real lifecycle", () => {
         if (resolved.requirement?.planned.plan.tier === "Certified")
           expect(resolved.certificate).toBeDefined();
         // The step reads the carriage the prerequisite published.
-        if (ordinal === 6) thread = await s.advance(thread, 2);
+        if (ordinal === 5) thread = await s.advance(thread, 2);
         else expect((await s.action(thread, 3)).kind).toBe("proven");
       }
       // The forced steps' builders asked for exactly the carriage slots the

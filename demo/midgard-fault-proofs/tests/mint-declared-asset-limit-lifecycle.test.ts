@@ -454,8 +454,7 @@ describe("mintDeclaredAssetLimit registered-chain lifecycle", () => {
         return `${next.txHash}#${next.outputIndex.toString()}`;
       });
 
-    // Grammar: a substituted successor is refused before the first
-    // certification; a substituted grammar checkpoint is refused at resume.
+    // Grammar: substituted successor and checkpoint are refused.
     await refused("wrong_successor: grammar start to the fold script", () =>
       step02Raw(xOutRef, xEvidence, x.compactCbor, {
         ...mintDeclaredStep02WirePlan({
@@ -491,6 +490,7 @@ describe("mintDeclaredAssetLimit registered-chain lifecycle", () => {
             checkpointHash: hashMintDeclaredGrammarCheckpoint(
               xStaged.grammar[1]!,
             ),
+            targetExtent: null,
           },
         }),
     );

@@ -170,22 +170,37 @@ export type NativeEvaluationContext = {
 const done = (position: NativeEvaluationPosition) =>
   position.pending !== null && position.frames.length === 0;
 
-/** One page from `position` of at most `budget` token reads and pops. */
-export const nativeEvaluationPage = (
-  context: NativeEvaluationContext,
+/** One page from `position` of at most `budget` token reads and pops,
+ * parameterized by the family's signer-query resolver. */
+export const runNativeEvaluationPage = <TSignerQuery>(
+  context: {
+    readonly item: MidgardBoundedItem;
+    readonly validityIntervalStart: bigint;
+    readonly validityIntervalEnd: bigint;
+    readonly resolveSigner: (keyHash: Buffer) => {
+      readonly query: TSignerQuery;
+      readonly present: boolean;
+    };
+  },
   position: NativeEvaluationPosition,
   budget: number,
+  errorPrefix = "execution-native-script-invalid evaluation",
 ): {
-  readonly page: Omit<
-    SDKFraudProof.ExecutionNativeScriptInvalidEvaluatePage,
-    "input_index" | "output_index"
-  >;
+  readonly page: {
+    readonly chunks: SDK.BoundedItemChunkProof[];
+    readonly frames: SDKDa.NativeScriptFrame[];
+    readonly signers: TSignerQuery[];
+    readonly budget: bigint;
+  };
   readonly next: NativeEvaluationPosition;
   /** The root result once the walk ends on this page. */
   readonly satisfied: boolean | null;
 } => {
+  const failWith = (message: string): never => {
+    throw new Error(`${errorPrefix}: ${message}`);
+  };
   if (!Number.isSafeInteger(budget) || budget <= 0)
-    fail("page budget must be positive");
+    failWith("page budget must be positive");
   const bytes = context.item.bytes;
   let read: [number, number] | null = null;
   const touch = (from: number, to: number) => {
@@ -201,7 +216,7 @@ export const nativeEvaluationPage = (
   const roots = [...position.roots];
   let carried = frames.length;
   const carriedFrames: SDKDa.NativeScriptFrame[] = [];
-  const signers: SDKFraudProof.ExecutionNativeScriptInvalidSignerQuery[] = [];
+  const signers: TSignerQuery[] = [];
   const push = (frame: Frame) => {
     roots[frames.length + 1] = frameHash(frame, roots[frames.length]!);
     frames.push(frame);
@@ -241,9 +256,9 @@ export const nativeEvaluationPage = (
     touch(cursor, token.next);
     cursor = token.next;
     if (token.kind === SIGNATURE) {
-      const query = nativeSignerQuery(context.signers, token.keyHash);
-      signers.push(query.query);
-      pending = query.present;
+      const resolved = context.resolveSigner(token.keyHash);
+      signers.push(resolved.query);
+      pending = resolved.present;
     } else if (token.kind === AFTER)
       pending =
         context.validityIntervalStart >= 0n &&
@@ -297,7 +312,7 @@ export const nativeEvaluationPage = (
   };
   const finished = done(next);
   if (finished && cursor !== totalLength)
-    fail("the root ends before the source does");
+    failWith("the root ends before the source does");
   return {
     page: {
       chunks,
@@ -309,6 +324,31 @@ export const nativeEvaluationPage = (
     satisfied: finished ? pending : null,
   };
 };
+
+/** One page from `position` of at most `budget` token reads and pops. */
+export const nativeEvaluationPage = (
+  context: NativeEvaluationContext,
+  position: NativeEvaluationPosition,
+  budget: number,
+): {
+  readonly page: Omit<
+    SDKFraudProof.ExecutionNativeScriptInvalidEvaluatePage,
+    "input_index" | "output_index"
+  >;
+  readonly next: NativeEvaluationPosition;
+  /** The root result once the walk ends on this page. */
+  readonly satisfied: boolean | null;
+} =>
+  runNativeEvaluationPage(
+    {
+      item: context.item,
+      validityIntervalStart: context.validityIntervalStart,
+      validityIntervalEnd: context.validityIntervalEnd,
+      resolveSigner: (keyHash) => nativeSignerQuery(context.signers, keyHash),
+    },
+    position,
+    budget,
+  );
 
 const chunkProofData = (
   proof: ReturnType<typeof buildMidgardBoundedItemChunkProof>,
@@ -357,14 +397,14 @@ export const nativeEvaluationResult = (
   context: NativeEvaluationContext,
 ): boolean => nativeEvaluationPages(context, Number.MAX_SAFE_INTEGER).satisfied;
 
-/** The position a thread holding `state` is at: the walk from its start,
- * one step at a time, to the step whose datum fields `state` holds. */
-export const nativeEvaluationPositionOf = (
-  context: NativeEvaluationContext,
+/** Shared walk-position search from start, stepping by one unit at a time. */
+export const findNativeEvaluationPosition = (
+  stepOne: (position: NativeEvaluationPosition) => NativeEvaluationPosition,
   state: Pick<
     SDKFraudProof.ExecutionNativeScriptInvalidEvalState,
     "cursor" | "stack_root" | "stack_depth" | "pending" | "total_length"
   >,
+  errorPrefix = "execution-native-script-invalid evaluation",
 ): NativeEvaluationPosition => {
   const matches = (position: NativeEvaluationPosition) => {
     const fields = nativeEvaluationStateFields(position);
@@ -379,7 +419,22 @@ export const nativeEvaluationPositionOf = (
   let position = INITIAL_NATIVE_EVALUATION_POSITION;
   for (;;) {
     if (matches(position)) return position;
-    if (done(position)) return fail("no walk step holds the thread's state");
-    position = nativeEvaluationPage(context, position, 1).next;
+    if (done(position))
+      throw new Error(`${errorPrefix}: no walk step holds the thread's state`);
+    position = stepOne(position);
   }
 };
+
+/** The position a thread holding `state` is at: the walk from its start,
+ * one step at a time, to the step whose datum fields `state` holds. */
+export const nativeEvaluationPositionOf = (
+  context: NativeEvaluationContext,
+  state: Pick<
+    SDKFraudProof.ExecutionNativeScriptInvalidEvalState,
+    "cursor" | "stack_root" | "stack_depth" | "pending" | "total_length"
+  >,
+): NativeEvaluationPosition =>
+  findNativeEvaluationPosition(
+    (position) => nativeEvaluationPage(context, position, 1).next,
+    state,
+  );

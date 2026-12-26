@@ -38,9 +38,9 @@ partially applied certificate policy is not an alternative protocol.
 ## Current authorities
 
 - `docs/spec/midgard-tx.md` §§2.5, 5, and 8
-- `onchain/aiken/lib/midgard/fraud-proofs/field-opening-v1.ak`
-- `onchain/aiken/lib/midgard/native-tx-field-access-v1.ak`
-- `onchain/aiken/validators/field-preimage-certificate.ak`
+- `onchain/plutarch/src/Midgard/FaultProof/FieldOpening.hs`
+- `onchain/plutarch/src/Midgard/Lib/NativeTx/FieldAccess.hs`
+- `onchain/plutarch/src/Midgard/Validators/FieldPreimageCertificate.hs`
 - `demo/midgard-core/src/codec/native-tx-field-access.ts`
 - `demo/midgard-core/src/codec/native-tx-carriage.ts`
 - `demo/midgard-sdk/src/fraud-proof/field-preimage-carriage.ts`

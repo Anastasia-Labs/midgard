@@ -25,13 +25,13 @@
         },
         {
           "number": 4,
-          "name": "Cache the pinned Aiken fork",
+          "name": "Cache the pinned Plutarch toolchain",
           "status": "completed",
           "conclusion": "success"
         },
         {
           "number": 5,
-          "name": "Build the pinned Aiken fork",
+          "name": "Build the pinned Plutarch toolchain",
           "status": "completed",
           "conclusion": "skipped"
         },
@@ -67,7 +67,7 @@
         },
         {
           "number": 11,
-          "name": "Build testnet Aiken blueprint",
+          "name": "Build preprod-testing Plutarch blueprint",
           "status": "completed",
           "conclusion": "success"
         },
@@ -145,13 +145,13 @@
         },
         {
           "number": 24,
-          "name": "Check ordered-collection boundary Aiken constants",
+          "name": "Check ordered-collection boundary Plutarch constants",
           "status": "completed",
           "conclusion": "skipped"
         },
         {
           "number": 25,
-          "name": "Check nested boundary Aiken constants",
+          "name": "Check nested boundary Plutarch constants",
           "status": "completed",
           "conclusion": "skipped"
         },
@@ -271,7 +271,7 @@
         },
         {
           "number": 82,
-          "name": "Post Cache the pinned Aiken fork",
+          "name": "Post Cache the pinned Plutarch toolchain",
           "status": "completed",
           "conclusion": "skipped"
         },

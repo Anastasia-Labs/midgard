@@ -19,6 +19,7 @@ import type { ObserversForbiddenContracts } from "./contracts.js";
 import {
   type ObserversForbiddenEvidence,
   observersForbiddenEvidenceCloses,
+  observersForbiddenUsesShortCircuit,
 } from "./family.js";
 import {
   ObserversForbiddenStep02DatumSchema,
@@ -72,6 +73,34 @@ export const buildObserversForbiddenStep02 = async ({
   });
   if (state.network_id !== BigInt(evidence.networkId))
     throw new Error("observersForbidden: bound network scalar changed");
+  if (observersForbiddenUsesShortCircuit(evidence)) {
+    return await buildLinearFaultFinalize({
+      lucid,
+      family: "observers-forbidden-on-untagged-network",
+      stepIndex,
+      step: contracts.steps[1],
+      computationThread: contracts.computationThread,
+      fraudProof: contracts.fraudProof,
+      signer,
+      threadUtxo,
+      threadToken,
+      spendRedeemerSchema: ObserversForbiddenStep02RedeemerSchema,
+      buildFamilyArgs: ({
+        inputIndex,
+        outputIndex,
+        fraudProofMintRedeemerIndex,
+      }) => ({
+        ShortCircuit: {
+          input_index: inputIndex,
+          output_index: outputIndex,
+          fraud_proof_mint_redeemer_index: fraudProofMintRedeemerIndex,
+          native_tx_compact_cbor: nativeTxCompactCbor,
+        },
+      }),
+      referenceScriptUtxo,
+      witnessReferenceScripts,
+    });
+  }
   const planned = planFaultProofFieldOpening({
     anchorSourceKind: evidence.subject.source_kind === 1n ? 1n : 0n,
     fieldIndex: 3,
@@ -120,15 +149,17 @@ export const buildObserversForbiddenStep02 = async ({
       { inputIndex, outputIndex, fraudProofMintRedeemerIndex },
       ctx,
     ) => ({
-      input_index: inputIndex,
-      output_index: outputIndex,
-      fraud_proof_mint_redeemer_index: fraudProofMintRedeemerIndex,
-      observer_opening: faultProofFieldOpening({
-        planned,
-        referenceInputs: ctx.referenceInputs,
-        certificatePolicyId: contracts.fieldPreimageCertificatePolicyId,
-        label: "observers forbidden field 3",
-      }),
+      Full: {
+        input_index: inputIndex,
+        output_index: outputIndex,
+        fraud_proof_mint_redeemer_index: fraudProofMintRedeemerIndex,
+        observer_opening: faultProofFieldOpening({
+          planned,
+          referenceInputs: ctx.referenceInputs,
+          certificatePolicyId: contracts.fieldPreimageCertificatePolicyId,
+          label: "observers forbidden field 3",
+        }),
+      },
     }),
     referenceScriptUtxo,
     carriageUtxos,

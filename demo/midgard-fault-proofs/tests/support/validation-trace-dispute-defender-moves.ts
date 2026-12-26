@@ -290,8 +290,18 @@ const holderReference = (
   scene: Scene,
   references: ExpiryReferences,
   holder: ValidationTraceExpiryHolder,
-): UTxO =>
-  holder === "boundary" ? references.boundary : scene.references[holder];
+  resolutionReference?: UTxO,
+): UTxO => {
+  if (holder === "boundary") return references.boundary;
+  if (holder === "resolution") {
+    if (resolutionReference === undefined)
+      throw new Error(
+        "validation-trace expiry: resolution holder reference required",
+      );
+    return resolutionReference;
+  }
+  return scene.references[holder];
+};
 
 /** The expiry of `thread`, holding `unit` at `holder`, now, submitted from
  * `lucid`'s wallet, before signing. */
@@ -300,6 +310,7 @@ export const threadExpiry = async ({
   references,
   lucid,
   holder,
+  holderRef,
   thread,
   unit,
 }: {
@@ -307,10 +318,11 @@ export const threadExpiry = async ({
   readonly references: ExpiryReferences;
   readonly lucid: LucidEvolution;
   readonly holder: ValidationTraceExpiryHolder;
+  readonly holderRef?: UTxO;
   readonly thread: UTxO;
   readonly unit: string;
 }): Promise<TxSignBuilder> => {
-  const reference = holderReference(scene, references, holder);
+  const reference = holderReference(scene, references, holder, holderRef);
   const window = validationTraceMoveWindow(lucid);
   return await completeValidationTraceMove({
     lucid,

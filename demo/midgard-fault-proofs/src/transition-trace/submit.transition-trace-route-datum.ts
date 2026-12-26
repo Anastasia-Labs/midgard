@@ -11,12 +11,17 @@ import {
   transitionProofCbor,
   type TransitionProofInput,
 } from "./proof-material.js";
+import { transitionTraceStructuredRouteDatum } from "./structured-carriage.js";
 import { transitionTraceFinalIndex } from "./submit.make-transition-trace-final-spend-redeemer.js";
 
 export const transitionTraceRouteDatum = (
   proof: TransitionProofInput,
   prover: string,
+  structured = false,
 ): string => {
+  if (structured) {
+    return transitionTraceStructuredRouteDatum(proof, prover);
+  }
   const index = transitionTraceFinalIndex(proof);
   return index === 4 || index === 5
     ? Data.to(

@@ -19,12 +19,10 @@
  * compact CBOR and its canonical id recomputed, so the `bad_tx_id` forwarded
  * to step 02 is derived from committed bytes rather than a prepared field.
  *
- * Proof carriage: this family's on-chain step-01 args are the flat
- * `NativeTxInclusionArgs` record (see
- * `onchain/aiken/lib/midgard/fraud-proofs/withdrawn-reference-input/step-01.ak` and
- * `WithdrawnReferenceInputStep01SpendRedeemerSchema`), i.e. the
- * redeemer-carried route only. There is no `NativeTxInclusionCarriage` wrapper
- * and therefore no published-chunk route to mirror.
+ * Proof carriage: this family's on-chain step-01 args use
+ * `NativeTxInclusionCarriage` (`RedeemerCarriedInclusion` or
+ * `PublishedChunkInclusion`), matching `WithdrawnInput.hs` (`nativeTxStep`)
+ * and `submit-withdrawn-input-step-01.ts`.
  */
 import {
   commitCountedRootProgram,
@@ -38,7 +36,7 @@ import {
   ROOT_DOMAINS,
 } from "@al-ft/midgard-sdk/core";
 import {
-  WithdrawnReferenceInputStep01SpendRedeemer,
+  WithdrawnReferenceInputStep01CarriedSpendRedeemer,
   WithdrawnReferenceInputStep02Datum,
 } from "@al-ft/midgard-sdk/fraud-proof";
 import {
@@ -47,7 +45,6 @@ import {
   Data,
   type LucidEvolution,
   type Network,
-  type Script,
   scriptHashToCredential,
   toUnit,
   type UTxO,
@@ -58,12 +55,11 @@ import {
   requireLinearFaultReferenceScript,
   requireLinearFaultThreadUtxo,
 } from "../linear-fault-family.js";
+import { prepareNativeTxInclusionCarriage } from "../native-inclusion-carriage.js";
+import { type PublishedProofChunk } from "../proof-chunk-carriage.js";
 import {
-  encodeRawPhasMembershipProofRedeemer,
   fetchUtxoByOutRef,
-  getCompiledScript,
   parseOutRef,
-  phasMembershipRewardAddress,
   requireSingletonUtxo,
   type ResolvedProverSigner,
   resolveFraudulentHeaderHash,
@@ -71,16 +67,12 @@ import {
 import { completeStep, fundStep } from "../step-completion.js";
 import { finishStep } from "../step-completion.js";
 import {
-  PHAS_MEMBERSHIP_WITHDRAW_TITLE,
   requireInitialStepDatum,
   requireNativeTxMatchesCompactCbor,
   type SubmitStep01TxInclusion,
 } from "../step-support.js";
 import { computationThreadOutputPredicate } from "../tx-layout.js";
-import {
-  type FaultProofWitnessReferenceScripts,
-  witnessWithdrawalValidatorCarriage,
-} from "../witness-reference-scripts.js";
+import type { FaultProofWitnessReferenceScripts } from "../witness-reference-scripts.js";
 import { type LocallyEvaluatedTransaction } from "../workflow/transaction-boundary.js";
 import {
   WITHDRAWN_REFERENCE_INPUT_CATEGORY_LABEL,
@@ -139,6 +131,7 @@ export const buildWithdrawnReferenceInputStep01 = async ({
   threadOutRef,
   stateQueueBlockOutRef,
   txInclusion,
+  publishedProofChunks,
   referenceScriptUtxo,
   witnessReferenceScripts,
 }: {
@@ -151,6 +144,8 @@ export const buildWithdrawnReferenceInputStep01 = async ({
   readonly threadOutRef: string;
   readonly stateQueueBlockOutRef: string;
   readonly txInclusion: WithdrawnReferenceInputStep01TxInclusion;
+  /** Present -> `PublishedChunkInclusion` via `mpf_chunked_verify`; absent -> `RedeemerCarriedInclusion`. */
+  readonly publishedProofChunks?: readonly PublishedProofChunk[];
   readonly referenceScriptUtxo: UTxO;
   readonly witnessReferenceScripts: FaultProofWitnessReferenceScripts;
 }): Promise<WithdrawnReferenceInputStep01Build> => {
@@ -218,20 +213,21 @@ export const buildWithdrawnReferenceInputStep01 = async ({
   // `transactions_root` committed — the only provenance `BodyAnchor` accepts.
   const badTxId = txInclusion.nativeTxId;
 
-  const funding = await fundStep(lucid, { signer });
-  const referenceInputs = [hubOracleUtxo, stateQueueBlockUtxo];
-  const phasMembershipScript: Script = {
-    type: "PlutusV3",
-    script: getCompiledScript(blueprint, PHAS_MEMBERSHIP_WITHDRAW_TITLE),
-  };
-  const phasRewardAddress = phasMembershipRewardAddress(
+  const stepReference = requireLinearFaultReferenceScript({
+    family: WITHDRAWN_REFERENCE_INPUT_CATEGORY_LABEL,
+    utxo: referenceScriptUtxo,
+    expectedScriptHash: steps[0].spendingScriptHash,
+    stepIndex: 0,
+  });
+  const chunks = publishedProofChunks ?? [];
+  const inclusionCarriage = prepareNativeTxInclusionCarriage({
+    blueprint,
     network,
-    phasMembershipScript,
-  );
-  const membershipCarriage = witnessWithdrawalValidatorCarriage({
-    script: phasMembershipScript,
-    referenceUtxo: witnessReferenceScripts?.phasMembershipWithdraw,
-    label: "withdrawn-reference-input step 01 PHAS membership",
+    txInclusion,
+    publishedProofChunks: chunks,
+    witnessReferenceScripts,
+    label: "withdrawn-reference-input step 01",
+    baseReferenceInputs: [hubOracleUtxo, stateQueueBlockUtxo, stepReference],
   });
   const step02Datum = Data.to(
     {
@@ -282,20 +278,16 @@ export const buildWithdrawnReferenceInputStep01 = async ({
     return Data.to(
       {
         Continue: [
-          {
+          inclusionCarriage.redeemer(ctx, {
             input_index: layout.inputIndex,
             output_index: layout.outputIndex,
             hub_ref_input_index: layout.hubOracleRefInputIndex,
             state_queue_node_ref_input_index:
               layout.stateQueueNodeRefInputIndex,
-            native_tx_id: txInclusion.nativeTxId,
-            l2_transaction_source_cbor: txInclusion.l2TransactionSourceCbor,
-            transactions_phas_root: txInclusion.transactionsPhasRoot,
-            tx_membership_proof: txInclusion.txMembershipProof,
-          },
+          }),
         ],
       },
-      WithdrawnReferenceInputStep01SpendRedeemer,
+      WithdrawnReferenceInputStep01CarriedSpendRedeemer,
     );
   }) satisfies BuildTxWithRedeemer;
   const threadAssets = {
@@ -303,37 +295,23 @@ export const buildWithdrawnReferenceInputStep01 = async ({
     [threadToken.unit]: 1n,
   };
 
-  const stepReference = requireLinearFaultReferenceScript({
-    family: WITHDRAWN_REFERENCE_INPUT_CATEGORY_LABEL,
-    utxo: referenceScriptUtxo,
-    expectedScriptHash: steps[0].spendingScriptHash,
-    stepIndex: 0,
+  const funding = await fundStep(lucid, {
+    signer,
+    excluding: chunks.map(({ utxo }) => utxo),
   });
   const base = funding.tx
     .collectFrom([threadUtxo], redeemer)
-    .readFrom([
-      ...referenceInputs,
-      stepReference,
-      ...membershipCarriage.referenceInputs,
-    ])
-    .withdraw(
-      phasRewardAddress,
-      0n,
-      encodeRawPhasMembershipProofRedeemer({
-        root: txInclusion.transactionsPhasRoot,
-        keyBytes: txInclusion.nativeTxId,
-        valueBytes: txInclusion.l2TransactionSourceCbor,
-        membershipProofCbor: txInclusion.txMembershipProofCbor,
-      }),
-    )
+    .readFrom(inclusionCarriage.referenceInputs)
     .pay.ToContract(
       steps[1].spendingScriptAddress,
       { kind: "inline", value: step02Datum },
       threadAssets,
     );
-  const tx = membershipCarriage.attach(base);
 
-  const signed = await completeStep(tx, funding);
+  const signed = await completeStep(
+    inclusionCarriage.attachWithdrawal(base),
+    funding,
+  );
   if (resolvedLayout === undefined) {
     throw withdrawnReferenceInputSubmitError(
       "BuildTxWithRedeemer did not resolve withdrawn-reference-input step 01 layout.",
@@ -346,11 +324,7 @@ export const buildWithdrawnReferenceInputStep01 = async ({
         utxo: referenceScriptUtxo,
         expectedScript: contracts.steps[0].spendingScript,
       },
-      {
-        role: "membership proof withdrawal",
-        utxo: witnessReferenceScripts?.phasMembershipWithdraw,
-        expectedScript: phasMembershipScript,
-      },
+      ...inclusionCarriage.referenceScriptCandidates,
     ],
   });
 

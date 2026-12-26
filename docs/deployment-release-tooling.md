@@ -23,8 +23,9 @@ The deployment and reference-publication tools require
 `MIDGARD_BLUEPRINT_CLASSIFICATION_FILE` for a public profile. It is an absolute
 path to a JSON object mapping every raw blueprint title that the deployment does
 not select to an explicit reason. Unknown titles, missing classifications and
-deployed titles marked unused are refused. Aiken can emit identical programs
-under spend, mint and else titles; classify these exact raw entries explicitly.
+deployed titles marked unused are refused. A blueprint can emit identical
+programs under spend, mint and else titles; classify these exact raw entries
+explicitly.
 For an attached deployment, supply `MIDGARD_DEPLOYMENT_PARAMETER_REGISTRY_FILE`
 as the absolute path to its retained registry. The tool independently reapplies
 its parameters against the current authenticated blueprint and compares every
@@ -36,8 +37,8 @@ and binds the complete registry digest in the signed provenance.
 
 The provenance schema is `midgard-deployment-release-provenance-v1`. It carries
 `sourceRevision`, `deploymentProfileName`, `deploymentProfileDigest`,
-`blueprintHash`, `aikenSourceHash`, `compiler` (version, fork repository/revision
-and Cargo lock hash), `roleImages` (`node`, `postgres`, `ingress` and `read`, the `mg-node` image: repository
+`blueprintHash`, `plutarchSourceHash`, `compiler` (version, fork repository/revision
+and `plutarchLockHash`), `roleImages` (`node`, `postgres`, `ingress` and `read`, the `mg-node` image: repository
 references with SHA-256 digests),
 and `evidence` (canonical JSON digests for the independent blueprint rebuild,
 frozen build, and parameter registry). Source revisions are full40 hexadecimal
@@ -56,8 +57,9 @@ node scripts/release/blueprint-rebuild.mjs \
 The command archives that exact commit twice, installs the pinned pnpm lock,
 executes the existing profile build producer in both fresh directories, requires
 nonzero unique validator counts, and compares the complete blueprint bytes.
-It builds with the aiken that commit's `demo/flake.lock` pins and retains
-source archives, profile identities, raw logs and a receipt.
+It builds with the Plutarch toolchain pinned in that commit's
+`onchain/plutarch/flake.lock` and retains source archives, profile identities,
+raw logs and a receipt.
 A readiness-cache copy is not an independent compiler run. An existing evidence
 destination is refused rather than overwritten.
 
@@ -80,7 +82,7 @@ the repository root:
 node demo/midgard-test-support/preprod-public-profile.js
 docker build --file demo/mg-node/Dockerfile \
   --build-context release-source=. \
-  --build-context onchain=onchain/aiken/build/preprod-public \
+  --build-context onchain=onchain/plutarch/build/preprod-public \
   --build-arg MIDGARD_RELEASE_REVISION="$(git rev-parse HEAD)" \
   --tag mg-node:public demo
 ```
@@ -251,7 +253,7 @@ release candidate; these steps are prepared and have not been run.
    there. So the built package, a `pnpm deploy --prod` copy of it (the service
    images) and the registry package all run the vendored code beside its
    MPL-2.0 licence without the package installed, and validation's licence is
-   `Apache-2.0 AND MPL-2.0`. The check compares the packed copy byte for byte
+   `BUSL-1.1 AND MPL-2.0`. The check compares the packed copy byte for byte
    with the installed package, requires the `SOURCE.md`, requires both
    `imports` forms to point at the copy, and requires the copy's dependencies
    in validation's own. Registry consumers get the unpatched `blake2b`: the

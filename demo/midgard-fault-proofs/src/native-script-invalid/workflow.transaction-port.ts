@@ -1,7 +1,6 @@
 import { decodeMidgardAddressWitnessItem } from "@al-ft/midgard-core";
 import { type LucidEvolution } from "@lucid-evolution/lucid";
 
-import { resolvePublishedProofChunks } from "../publish-proof-chunks.js";
 import type { StateQueueMutationLeaseCoordinator } from "../remove-fraudulent-block.js";
 import { type ResolvedProverSigner } from "../runtime.js";
 import { parseSubmitStep01TxInclusion } from "../step-support.js";
@@ -13,6 +12,7 @@ import {
 } from "../workflow/cursor-family-runtime.js";
 import type { ManifestBoundFamilyWorkflow } from "../workflow/family-definition.js";
 import type { FraudProofL1Source } from "../workflow/l1-source.js";
+import { resolveDirectFirstProofChunks } from "../workflow/proof-chunk-prerequisite.route-action-identity.js";
 import { proofMaterialsAccess } from "../workflow/proof-materials-view.js";
 import { workflowStepTransaction } from "../workflow/step-transaction.js";
 import { buildNativeScriptInvalidInit } from "./submit-init.js";
@@ -121,16 +121,11 @@ export const transactionPort = (
       const txInclusion = admitted.prepared.txInclusion;
       if (txInclusion === undefined)
         throw new Error("native-script-invalid: accepted inclusion is absent");
-      const chunks = await resolvePublishedProofChunks({
-        lucid: config.lucid,
+      const chunks = await resolveDirectFirstProofChunks({
+        action,
         address: config.signer.proofMaterialsAddress,
         proofCbor: txInclusion.txMembershipProofCbor,
-        view: config.signer.proofMaterials,
-        holder,
       });
-      if (chunks === undefined) {
-        throw new Error("native-script-invalid transaction proof disappeared");
-      }
       return Object.freeze({
         transaction: (
           await workflowStepTransaction(
@@ -147,6 +142,7 @@ export const transactionPort = (
                 "stateQueueBlockOutRef",
               ),
               txInclusion: parseSubmitStep01TxInclusion(txInclusion),
+              publishedProofChunks: chunks,
               referenceScriptUtxo: config.references.steps[0],
               witnessReferenceScripts: config.references.witnesses,
             }),
@@ -216,10 +212,6 @@ export const transactionPort = (
               const args = {
                 ...common,
                 threadOutRef: threadOutRef(),
-                scriptItemCbor: Buffer.from(
-                  admitted.prepared.scriptItemCbor,
-                  "hex",
-                ),
                 addressWitnessItems: buffers(
                   admitted.prepared.addrWitnessItemCbors,
                 ),
@@ -233,6 +225,10 @@ export const transactionPort = (
               if (direct) {
                 return await buildNativeScriptInvalidStep03({
                   ...args,
+                  scriptItemCbor: Buffer.from(
+                    admitted.prepared.scriptItemCbor,
+                    "hex",
+                  ),
                   addressWitnessVerificationKeys:
                     admitted.prepared.addrWitnessItemCbors.map(
                       (item) =>
@@ -290,6 +286,7 @@ export const transactionPort = (
               categoryId,
               signer: config.signer,
               threadOutRef: threadOutRef(),
+              scriptIndex: admitted.prepared.scriptIndex,
               scriptItemCbor: Buffer.from(
                 admitted.prepared.scriptItemCbor,
                 "hex",

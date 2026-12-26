@@ -35,11 +35,14 @@ export const deriveMidgardFieldPreimageCertificate = ({
   txId,
   fieldIndex,
   preimage,
+  allowOversized = false,
 }: {
   readonly owner: Uint8Array;
   readonly txId: Uint8Array;
   readonly fieldIndex: number;
   readonly preimage: Uint8Array;
+  /** Permit oversized (`> 32,768 B`) field preimages for fraud-proof carriage. */
+  readonly allowOversized?: boolean;
 }): MidgardFieldPreimageCertificate => {
   if (preimage.length <= MIDGARD_CHUNK_BYTES_K) {
     return failField(
@@ -47,7 +50,9 @@ export const deriveMidgardFieldPreimageCertificate = ({
       `length=${preimage.length},k=${MIDGARD_CHUNK_BYTES_K}`,
     );
   }
-  const chunks = splitMidgardFieldPreimageIntoChunks(preimage);
+  const chunks = splitMidgardFieldPreimageIntoChunks(preimage, {
+    allowOversized,
+  });
   return {
     owner: exactBytes(owner, 28, "certificate owner"),
     txId: exactBytes(txId, 32, "certificate tx_id"),
@@ -122,9 +127,13 @@ export type MidgardFieldView =
  */
 export const selectMidgardFieldCarriageTier = (
   preimageLength: number,
+  options?: { readonly allowOversized?: boolean },
 ): (typeof MIDGARD_FIELD_CARRIAGE_CONSTRUCTORS)[number] => {
   const exact = exactCount(preimageLength, "preimage length");
-  if (exact > MIDGARD_MAX_TRANSACTION_AGGREGATE_FIELD_BYTES) {
+  if (
+    options?.allowOversized !== true &&
+    exact > MIDGARD_MAX_TRANSACTION_AGGREGATE_FIELD_BYTES
+  ) {
     return failField(
       "field preimage exceeds the §5.4 aggregate bound",
       `length=${exact}`,

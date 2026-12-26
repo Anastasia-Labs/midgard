@@ -12,6 +12,7 @@ import { expect } from "vitest";
 import { validationTraceHop } from "../../src/validation-trace-dispute/one-step-builders.js";
 import {
   constr,
+  expiryHeaderOf,
   stepDatum,
 } from "../../src/validation-trace-dispute/one-step-data.js";
 import { contextStepDrive } from "./validation-trace-dispute-one-step-context-drive.js";
@@ -69,10 +70,11 @@ export const contextRedeemerSelectDrive = () => {
           utxo: before.utxo,
           prover,
         });
+        const expiry = expiryHeaderOf(before.utxo.datum!);
         const staged = plutusConstrFieldCbor(before.utxo.datum!, [1, 0]);
         const fields = [...plan.context.redeemerSelect!.selectionFieldsCbor];
         expect(honest.datum).toBe(
-          stepDatum(prover, constr(0, [staged, ...fields])),
+          stepDatum(prover, constr(0, [staged, ...fields]), expiry),
         );
         // The control's own purpose bound.
         fields[PURPOSE_FRONTIER] = plutusConstrFieldCbor(fields[0]!, [
@@ -83,7 +85,7 @@ export const contextRedeemerSelectDrive = () => {
         );
         return {
           ...honest,
-          datum: stepDatum(prover, constr(0, [staged, ...fields])),
+          datum: stepDatum(prover, constr(0, [staged, ...fields]), expiry),
         };
       }, "contextRedeemerSelectInitialize");
     },

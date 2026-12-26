@@ -8,7 +8,6 @@ import { MintingValidator, SpendingValidator } from "../../../common.js";
 import { buildFieldGrammarCertificateValidator } from "../../field-grammar-certificate.build-field-grammar-certificate-validator.js";
 import {
   applyBlueprintParams,
-  applyThreadHolderParams,
   declaredParameters,
   deriveValidationTraceDeploymentId,
   type FaultProofBlueprint,
@@ -100,15 +99,11 @@ export const buildValidationTraceDisputeChain = ({
     const { caseConfig, threadExpiry, award } = caseContracts;
     const caseValidator = caseContracts.case;
     const threadPolicyId = caseValidator.policyId;
-    // Every thread holder of the resolution chain releases its thread
-    // through the expiry script, which it takes as its last parameter.
+    // Resolution/staging/context/CEK holders read `thread_expiry_v1` from the
+    // 3-field StepDatum's `ThreadExpiryHeaderV1` rather than taking it as a
+    // script parameter.
     const applyHolder = (title: string, params: readonly Data[]): string =>
-      applyThreadHolderParams(
-        blueprint,
-        title,
-        params,
-        threadExpiry.withdrawalScriptHash,
-      );
+      applyBlueprintParams(blueprint, title, params);
 
     const disputeBond = yield* tryBuild(
       "Failed to build validation-dispute bond validator",
@@ -129,7 +124,6 @@ export const buildValidationTraceDisputeChain = ({
           network,
           award.spendingScriptHash,
           threadPolicyId,
-          threadExpiry.withdrawalScriptHash,
         ),
     );
     const deploymentId = deriveValidationTraceDeploymentId(
@@ -145,7 +139,6 @@ export const buildValidationTraceDisputeChain = ({
           threadPolicyId,
           fieldPreimageCertificatePolicyId,
           l1SlotConfig,
-          threadExpiry.withdrawalScriptHash,
         ),
     );
     const cekContextItemStages = yield* tryBuild(
@@ -155,7 +148,6 @@ export const buildValidationTraceDisputeChain = ({
           blueprint,
           network,
           computationThreadPolicyId: threadPolicyId,
-          threadExpiryScriptHash: threadExpiry.withdrawalScriptHash,
           deploymentId,
           returnScriptHash: cekContextTail.itemReturn.spendingScriptHash,
         }),
@@ -169,7 +161,6 @@ export const buildValidationTraceDisputeChain = ({
           cekContextTail,
           cekContextItemStages.entry.spendingScriptHash,
           threadPolicyId,
-          threadExpiry.withdrawalScriptHash,
         ),
     );
     const sharedItem = yield* tryBuild(
@@ -179,7 +170,6 @@ export const buildValidationTraceDisputeChain = ({
           blueprint,
           network,
           computationThreadPolicyId: threadPolicyId,
-          threadExpiryScriptHash: threadExpiry.withdrawalScriptHash,
           deploymentId,
           awardScriptHash: award.spendingScriptHash,
         }),
@@ -282,7 +272,6 @@ export const buildValidationTraceDisputeChain = ({
       ],
       ["reference_script_auth_policy_id", referenceScriptAuthPolicyId],
       ["computation_thread_policy_id", threadPolicyId],
-      ["thread_expiry_script_hash", threadExpiry.withdrawalScriptHash],
       [
         "field_preimage_certificate_policy_id",
         fieldPreimageCertificatePolicyId,

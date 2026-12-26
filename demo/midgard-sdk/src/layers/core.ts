@@ -19,7 +19,6 @@ export * from "../fee-accounts.js";
 export * from "../fraud-proof/catalogue.js";
 export {
   applyBlueprintParams,
-  applyThreadHolderParams,
   assertParameterShapes,
   deriveValidationTraceDeploymentId,
   type FaultProofBlueprint,
@@ -33,7 +32,6 @@ export {
   makeWithdrawalValidator,
   type ParsedFaultProofBlueprint,
   parseFaultProofBlueprint,
-  THREAD_EXPIRY_PARAMETER_TITLE,
   verifyBlueprintDeploymentRegistry,
 } from "../fraud-proof/contracts/blueprint.js";
 export {

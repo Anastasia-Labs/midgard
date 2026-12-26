@@ -1,15 +1,14 @@
 // Whether a Node CI run runs a gated check: a pull request runs it only when
 // it touches one of the check's inputs; every other event (a push to main, a
-// manual dispatch) always runs it. Shared by fork-simulator-inputs.mjs and
-// traced-refusal-inputs.mjs.
+// manual dispatch) always runs it. Used by fork-simulator-inputs.mjs.
 //
 // On a pull request the checkout is the merge commit, so its first parent is
 // the base branch and `HEAD^1..HEAD` is exactly what merging would change. It
 // needs `fetch-depth: 2`. When the merge commit, the diff or a package
 // manifest cannot be read the check runs: an unreadable input never skips it.
 //
-// This module imports derive.mjs only, so the traced-refusal decision runs
-// before setup installs anything.
+// This module imports derive.mjs only, so the decision runs before setup
+// installs anything.
 
 import { isInput } from "../preflight/derive.mjs";
 

@@ -3,7 +3,10 @@ import { Data } from "@lucid-evolution/lucid";
 import { blake2b } from "@noble/hashes/blake2.js";
 
 import { H32Schema, VerificationKeyHashSchema } from "../common.js";
+import { HeaderSchema } from "../ledger-state.js";
+import { ForcedLeafMembershipV1Schema } from "../transition-trace.js";
 import { FieldOpeningSchema } from "./field-opening.js";
+import { verifyAddressWitness } from "./invalid-signature.js";
 import {
   FaultProofStepCancelSchema,
   faultProofStepDatumSchema,
@@ -11,6 +14,7 @@ import {
   type MidgardAddressWitness as MidgardAddressWitnessData,
   NativeTxInclusionArgs,
   NativeTxInclusionArgsSchema,
+  NativeTxInclusionCarriageSchema,
 } from "./native.js";
 
 /** Catalogue violation identifier adjudicated by this family. */
@@ -37,12 +41,10 @@ export const missingSignatureThreadTokenAssetName = (
   return `${categoryId}${challengedHeaderHash}`;
 };
 
-// ## Rule (twin of the on-chain step-03 lift and bounded step-04 walk)
+// ## Rule (twin of the bounded step-04 witness walk)
 
 /**
- * `blake2b_224` of a raw verification key, hex in and hex out — the exact
- * twin of `common/utils.get_verification_key_hash` (`utils.ak:783`), which
- * step-03 compares against the accused hash.
+ * `blake2b_224` of a raw verification key, hex in and hex out.
  *
  * Deliberately hashes whatever 32-byte value it is handed rather than parsing
  * it as an Ed25519 point: the on-chain twin hashes raw bytes, and a committed
@@ -62,23 +64,28 @@ export const missingSignatureVkeyHash = (verificationKey: string): string => {
 };
 
 /**
- * The step-04 absence predicate: whether any address witness carries the
- * accused verification key. The validator applies the same comparison to one
- * bounded batch at a time. Byte equality on the key, never signature
- * verification — a *present but invalid* witness is `invalid-signature`'s
- * fault, not this family's.
+ * The step-04 presence predicate: whether any address witness carries a key
+ * hashing to `signerHash` AND a valid Ed25519 signature over `txId`. The
+ * validator applies the same short-circuiting check to one bounded batch at a
+ * time, convicting both absent witnesses and forged-signature decoys without
+ * requiring a verification-key preimage.
  */
 export const missingSignatureRequiredSignerIsPresent = ({
-  verificationKey,
+  signerHash,
+  txId,
   addrTxWits,
 }: {
-  readonly verificationKey: string;
+  readonly signerHash: string;
+  readonly txId: string;
   readonly addrTxWits: readonly MidgardAddressWitnessData[];
-}): boolean =>
-  addrTxWits.some(
+}): boolean => {
+  const expected = signerHash.toLowerCase();
+  return addrTxWits.some(
     (witness) =>
-      witness.verification_key.toLowerCase() === verificationKey.toLowerCase(),
+      missingSignatureVkeyHash(witness.verification_key) === expected &&
+      verifyAddressWitness({ txId, witness }),
   );
+};
 
 // ## Step 01 — bind the bad transaction and anchor its witness-set hash
 //
@@ -94,6 +101,27 @@ export type MissingSignatureStep01Args = NativeTxInclusionArgs;
 export const MissingSignatureStep01Args =
   NativeTxInclusionArgs as unknown as MissingSignatureStep01Args;
 
+export const MissingSignatureStep01ForcedAcceptedContinueSchema = Data.Object({
+  input_index: Data.Integer(),
+  output_index: Data.Integer(),
+  header: HeaderSchema,
+  membership: ForcedLeafMembershipV1Schema,
+});
+
+export type MissingSignatureStep01ForcedAcceptedContinue = Data.Static<
+  typeof MissingSignatureStep01ForcedAcceptedContinueSchema
+>;
+
+export const MissingSignatureStep01ForcedAcceptedContinue =
+  asDataType<MissingSignatureStep01ForcedAcceptedContinue>(
+    MissingSignatureStep01ForcedAcceptedContinueSchema,
+  );
+
+/**
+ * Blueprint-parity 3-arm step-01 redeemer (`0: Cancel`, `1: Continue(Args)`,
+ * `2: ForcedDispatch`). Retained alongside the 4-arm carried companion schema
+ * while the tracked CIP-57 `blueprint-schema.json` declares 3 arms.
+ */
 export const MissingSignatureStep01SpendRedeemerSchema = Data.Enum([
   Data.Object({ Cancel: FaultProofStepCancelSchema }),
   Data.Object({ Continue: Data.Tuple([MissingSignatureStep01ArgsSchema]) }),
@@ -112,6 +140,36 @@ export type MissingSignatureStep01SpendRedeemer = Data.Static<
 export const MissingSignatureStep01SpendRedeemer =
   asDataType<MissingSignatureStep01SpendRedeemer>(
     MissingSignatureStep01SpendRedeemerSchema,
+  );
+
+/**
+ * Full 4-arm Wave-1 Plutarch step-01 redeemer: `Continue` carries
+ * `NativeTxInclusionCarriage` (`RedeemerCarriedInclusion` | `PublishedChunkInclusion`)
+ * and Arm 3 (`ForcedAcceptedContinue`) opens `ForcedTxValid` into `step_02`.
+ */
+export const MissingSignatureStep01CarriedSpendRedeemerSchema = Data.Enum([
+  Data.Object({ Cancel: FaultProofStepCancelSchema }),
+  Data.Object({
+    Continue: Data.Tuple([NativeTxInclusionCarriageSchema]),
+  }),
+  Data.Object({
+    ForcedDispatch: Data.Object({
+      input_index: Data.Integer(),
+      output_index: Data.Integer(),
+    }),
+  }),
+  Data.Object({
+    ForcedAcceptedContinue: MissingSignatureStep01ForcedAcceptedContinueSchema,
+  }),
+]);
+
+export type MissingSignatureStep01CarriedSpendRedeemer = Data.Static<
+  typeof MissingSignatureStep01CarriedSpendRedeemerSchema
+>;
+
+export const MissingSignatureStep01CarriedSpendRedeemer =
+  asDataType<MissingSignatureStep01CarriedSpendRedeemer>(
+    MissingSignatureStep01CarriedSpendRedeemerSchema,
   );
 
 // ## Step 02 — open field 4 and select the accused required signer
@@ -179,64 +237,11 @@ export const MissingSignatureStep02SpendRedeemer =
     MissingSignatureStep02SpendRedeemerSchema,
   );
 
-// ## Step 03 — lift the accused hash to its verification-key preimage
-
-/** Mirrors `midgard/fraud_proofs/missing_signature/step_03.State`. */
-export const MissingSignatureStep03StateSchema = Data.Object({
-  missing_required_signer_hash: VerificationKeyHashSchema,
-  verified_tx_id: H32Schema,
-  verified_witness_set_hash: H32Schema,
-});
-
-export type MissingSignatureStep03State = Data.Static<
-  typeof MissingSignatureStep03StateSchema
->;
-
-export const MissingSignatureStep03State =
-  asDataType<MissingSignatureStep03State>(MissingSignatureStep03StateSchema);
-
-export const MissingSignatureStep03DatumSchema = faultProofStepDatumSchema(
-  MissingSignatureStep03StateSchema,
-);
-
-export type MissingSignatureStep03Datum = Data.Static<
-  typeof MissingSignatureStep03DatumSchema
->;
-
-export const MissingSignatureStep03Datum =
-  asDataType<MissingSignatureStep03Datum>(MissingSignatureStep03DatumSchema);
-
-/** Mirrors `midgard/fraud_proofs/missing_signature/step_03.Args`. */
-export const MissingSignatureStep03ArgsSchema = Data.Object({
-  input_index: Data.Integer(),
-  output_index: Data.Integer(),
-  missing_required_signer_vkey: Data.Bytes({ minLength: 32, maxLength: 32 }),
-});
-
-export type MissingSignatureStep03Args = Data.Static<
-  typeof MissingSignatureStep03ArgsSchema
->;
-
-export const MissingSignatureStep03Args =
-  asDataType<MissingSignatureStep03Args>(MissingSignatureStep03ArgsSchema);
-
-export const MissingSignatureStep03SpendRedeemerSchema =
-  faultProofStepRedeemerSchema(MissingSignatureStep03ArgsSchema);
-
-export type MissingSignatureStep03SpendRedeemer = Data.Static<
-  typeof MissingSignatureStep03SpendRedeemerSchema
->;
-
-export const MissingSignatureStep03SpendRedeemer =
-  asDataType<MissingSignatureStep03SpendRedeemer>(
-    MissingSignatureStep03SpendRedeemerSchema,
-  );
-
-// ## Step 04 — open field 7 and prove the witness absent
+// ## Step 04 — open field 7 and prove the signer has no valid witness
 
 /** Mirrors `midgard/fraud_proofs/missing_signature/step_04.State`. */
 export const MissingSignatureStep04StateSchema = Data.Object({
-  missing_required_signer_vkey: Data.Bytes({ minLength: 32, maxLength: 32 }),
+  missing_required_signer_hash: VerificationKeyHashSchema,
   verified_tx_id: H32Schema,
   verified_witness_set_hash: H32Schema,
   // Exactly empty at entry or a 32-byte checkpoint digest thereafter. Lucid's

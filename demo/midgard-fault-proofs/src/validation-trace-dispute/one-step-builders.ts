@@ -53,6 +53,7 @@ import {
   bytes,
   constr,
   continued,
+  expiryHeaderOf,
   integer,
   stepDatum,
 } from "./one-step-data.js";
@@ -139,6 +140,7 @@ const preparedHop = (
       plutusConstrFieldCbor(datum, [1, 0]),
       bytes(plan.evidenceHash),
     ]),
+    expiryHeaderOf(datum),
   ),
   redeemer: (inputIndex, outputIndex) =>
     continued(
@@ -241,6 +243,7 @@ export const validationTraceHop = ({
     return holder === plan.phase.prepare
       ? preparedHop(plan, datum, prover, plan.phase.semantic)
       : phaseSemanticHop({
+          datum,
           prover,
           ...(plan.phase.action === undefined
             ? {}
@@ -267,7 +270,8 @@ export const validationTraceHop = ({
     );
   switch (holder) {
     case "boundary": {
-      const thread = Data.from(datum, SDKDa.CaseThreadDatum).data;
+      const threadDatum = Data.from(datum, SDKDa.CaseThreadDatum);
+      const thread = threadDatum.data;
       if (thread === null)
         throw new Error("validation-trace boundary thread has no state");
       const preState = SDKDa.validationMachineStateDataFromCore(plan.preState);
@@ -287,6 +291,7 @@ export const validationTraceHop = ({
               operator_successor_hash: thread.defender_high_hash,
               challenger_successor_hash: thread.challenger_high_hash,
             },
+            expiry_header: threadDatum.expiry_header,
           },
           SDKDa.ValidationResolutionDatum,
         ),
@@ -332,7 +337,11 @@ export const validationTraceHop = ({
       const { trace, yields, record, scriptDecodePolicyId } = selection;
       return {
         next: "award",
-        datum: stepDatum(prover, constr(0, [integer(1)])),
+        datum: stepDatum(
+          prover,
+          constr(0, [integer(1)]),
+          expiryHeaderOf(datum),
+        ),
         redeemer: (inputIndex, outputIndex, context) =>
           Data.to(
             {

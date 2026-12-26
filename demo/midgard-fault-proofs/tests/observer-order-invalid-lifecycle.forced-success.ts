@@ -146,11 +146,13 @@ export const evidenceOf = (
 export const stagedOf = (
   shape: ObserverFieldShape,
   observerIndex: bigint | number,
+  direction?: bigint,
 ): ObserverOrderInvalidStagedPlan =>
   planObserverOrderInvalidStagedWalk({
     transactionId: transactionIdOf(shape),
     fieldPreimageCbor: Buffer.from(shape.fieldPreimage).toString("hex"),
     observerIndex: BigInt(observerIndex),
+    ...(direction === undefined ? {} : { direction }),
   });
 
 export const forcedFinding = (
@@ -261,7 +263,7 @@ export const forcedSuccess = async (
   const block = await forcedBlock(h, shape, observerIndex);
   const { setup, finding, source } = block;
   const evidence = evidenceOf(shape, finding);
-  const staged = stagedOf(shape, observerIndex);
+  const staged = stagedOf(shape, observerIndex, 1n);
   expect(evidence.violation).toBe(false);
   expect(observerOrderInvalidEvidenceCloses(evidence)).toBe(true);
   const initialized = await h.init(

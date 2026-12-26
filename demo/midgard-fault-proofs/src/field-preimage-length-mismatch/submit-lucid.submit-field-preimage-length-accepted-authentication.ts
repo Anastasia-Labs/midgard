@@ -1,3 +1,4 @@
+import { MIDGARD_MAX_TRANSACTION_AGGREGATE_FIELD_BYTES } from "@al-ft/midgard-core";
 import {
   requireInputIndex,
   requireOwnSpendPurpose,
@@ -7,6 +8,7 @@ import {
   acceptedVerdictSubject,
   type CommittedFieldClaim,
   FieldPreimageLengthStep01RedeemerSchema,
+  FieldPreimageLengthStep02Datum,
   FieldPreimageLengthStep02DatumSchema,
   FieldPreimageLengthStep02RedeemerSchema,
   FieldPreimageLengthStep03DatumSchema,
@@ -17,11 +19,11 @@ import {
   type UTxO,
 } from "@lucid-evolution/lucid";
 
-import { completeStep, fundStep } from "../step-completion.js";
-import { finishStep } from "../step-completion.js";
+import { completeStep, finishStep, fundStep } from "../step-completion.js";
 import { requireInitialStepDatum } from "../step-support.js";
 import { computationThreadOutputPredicate } from "../tx-layout.js";
 import type { ManifestBoundFieldPreimageLengthConfig } from "./config.js";
+import { buildFieldPreimageLengthOversizedAccepted } from "./submit-lucid.prove-oversized-accepted.js";
 import type { FieldPreimageLengthForcedDispatchBuild } from "./submit-lucid.submit-field-preimage-length-cancel.js";
 import {
   type FieldPreimageLengthClaimResolver,
@@ -125,7 +127,7 @@ export const buildFieldPreimageLengthForcedDispatch = async ({
   };
 };
 
-/** Authenticates an accepted source's inline field opening into terminal state. */
+/** Authenticates an accepted source's field opening into terminal state (Arm 0 or Arm 1). */
 export const buildFieldPreimageLengthAcceptedAuthentication = async ({
   config,
   threadOutRef,
@@ -133,6 +135,7 @@ export const buildFieldPreimageLengthAcceptedAuthentication = async ({
   claimResolver,
   prepared,
   carriageReferenceInputs = [],
+  blake2bBatchBytes,
 }: {
   readonly config: ManifestBoundFieldPreimageLengthConfig;
   readonly threadOutRef: string;
@@ -140,6 +143,7 @@ export const buildFieldPreimageLengthAcceptedAuthentication = async ({
   readonly claimResolver?: FieldPreimageLengthClaimResolver;
   readonly prepared: PreparedFieldPreimageLengthWorkflow;
   readonly carriageReferenceInputs?: readonly UTxO[];
+  readonly blake2bBatchBytes?: number;
 }): Promise<FieldPreimageLengthForcedDispatchBuild> => {
   if (prepared.direction !== "wrongfulAcceptance") {
     throw new Error(
@@ -151,6 +155,35 @@ export const buildFieldPreimageLengthAcceptedAuthentication = async ({
     threadOutRef,
     stepIndex: 1,
   });
+  const isOversizedBlake2bInFlight = (() => {
+    if (threadUtxo.datum == null) return false;
+    try {
+      const decoded = Data.from(
+        threadUtxo.datum,
+        FieldPreimageLengthStep02Datum,
+      );
+      return (
+        decoded.data !== null &&
+        typeof decoded.data === "object" &&
+        "OversizedBlake2bState" in decoded.data
+      );
+    } catch {
+      return false;
+    }
+  })();
+  if (
+    isOversizedBlake2bInFlight ||
+    (prepared.actualLength > MIDGARD_MAX_TRANSACTION_AGGREGATE_FIELD_BYTES &&
+      claimResolver === undefined &&
+      claim === undefined)
+  ) {
+    return await buildFieldPreimageLengthOversizedAccepted({
+      config,
+      threadOutRef,
+      prepared,
+      blake2bBatchBytes,
+    });
+  }
   const terminal = config.contracts.fieldPreimageLengthMismatch.steps[3];
   const state = {
     subject: acceptedVerdictSubject(prepared.transactionId),

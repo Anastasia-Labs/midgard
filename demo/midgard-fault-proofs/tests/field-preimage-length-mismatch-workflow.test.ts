@@ -52,17 +52,33 @@ describe("field-preimage-length proof preparation", () => {
       expect(prepare(14_337).carriage).toBe("RawUtxo");
       expect(prepare(32_768).carriage).toBe("Certified");
     }
+    const oversizedAccepted = prepareFieldPreimageLengthWorkflow({
+      headerHash: "11".repeat(28),
+      transactionId: "22".repeat(32),
+      direction: "wrongfulAcceptance",
+      sourceKind: "normal",
+      fieldIndex: 2,
+      fieldPreimageLengthsCbor: encodeMidgardNativeTxProofFieldLengths([
+        1, 1, 1, 1, 1, 1, 1, 1, 1,
+      ]),
+      fieldPreimage: Buffer.alloc(32_769),
+    });
+    expect(oversizedAccepted.carriage).toBe("Certified");
+    expect(oversizedAccepted.actualLength).toBe(32_769);
     expect(() =>
       prepareFieldPreimageLengthWorkflow({
         headerHash: "11".repeat(28),
         transactionId: "22".repeat(32),
-        direction: "wrongfulAcceptance",
-        sourceKind: "normal",
+        direction: "wrongfulRejection",
+        sourceKind: "forced",
         fieldIndex: 2,
         fieldPreimageLengthsCbor: encodeMidgardNativeTxProofFieldLengths([
-          1, 1, 1, 1, 1, 1, 1, 1, 1,
+          1, 1, 32_769, 1, 1, 1, 1, 1, 1,
         ]),
         fieldPreimage: Buffer.alloc(32_769),
+        forcedRejectionReason: {
+          FieldPreimageLengthMismatch: { field_index: 2n },
+        },
       }),
     ).toThrow(/consensus bound/u);
   });

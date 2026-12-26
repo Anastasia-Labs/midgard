@@ -20,11 +20,9 @@ import {
   requireUniqueOutputIndex,
 } from "@al-ft/midgard-sdk/core";
 import {
-  MissingSignatureStep02Datum,
+  decodeMissingSignatureStep02Datum,
+  encodeMissingSignatureStep04Datum,
   MissingSignatureStep02SpendRedeemer,
-  type MissingSignatureStep02State,
-  MissingSignatureStep03Datum,
-  type MissingSignatureStep03State,
 } from "@al-ft/midgard-sdk/fraud-proof";
 import {
   type BuildTxWithRedeemer,
@@ -43,8 +41,8 @@ import {
   resolveFaultProofFieldPreimageCertificate,
 } from "../field-opening.js";
 import {
+  linearFaultStepLabel,
   requireLinearFaultReferenceScript,
-  requireLinearFaultStepState,
   requireLinearFaultThreadUtxo,
 } from "../linear-fault-family.js";
 import type { ResolvedProverSigner } from "../runtime.js";
@@ -127,13 +125,21 @@ export const buildMissingSignatureStep02 = async ({
     stepIndex: 1,
     threadOutRef,
   });
-  const state: MissingSignatureStep02State = requireLinearFaultStepState({
-    family: MISSING_SIGNATURE_CATEGORY_LABEL,
-    threadUtxo,
-    signer,
-    schema: MissingSignatureStep02Datum,
-    stepIndex: 1,
-  });
+  if (threadUtxo.datum == null) {
+    throw new Error(
+      `${MISSING_SIGNATURE_CATEGORY_LABEL}: thread carries no inline datum`,
+    );
+  }
+  const decodedDatum = decodeMissingSignatureStep02Datum(threadUtxo.datum);
+  if (
+    decodedDatum.fraud_prover !== signer.paymentKeyHash ||
+    decodedDatum.data === null
+  ) {
+    throw new Error(
+      `${MISSING_SIGNATURE_CATEGORY_LABEL}: ${linearFaultStepLabel(MISSING_SIGNATURE_CATEGORY_LABEL, 1)} datum does not name the signer and a state`,
+    );
+  }
+  const state = decodedDatum.data;
 
   // The validator's `field_item_at` aborts outside the domain; refuse the
   // same bound before paying for the attempt.
@@ -147,7 +153,7 @@ export const buildMissingSignatureStep02 = async ({
 
   // The §8.8 door: plan, publish whatever the tier demands, open.
   const planned = planMissingSignatureRequiredSignersOpening({
-    anchorSourceKind: 0n,
+    anchorSourceKind: state.source_kind,
     anchorTxId: state.verified_tx_id,
     nativeTxCompactCbor,
     requiredSignerHashes,
@@ -190,18 +196,19 @@ export const buildMissingSignatureStep02 = async ({
     signer,
     excluding: carriageUtxos,
   });
-  const step03State: MissingSignatureStep03State = {
-    missing_required_signer_hash: accusedHash,
-    verified_tx_id: state.verified_tx_id,
-    verified_witness_set_hash: state.verified_witness_set_hash,
-  };
-  const step03Datum = Data.to(
-    { fraud_prover: signer.paymentKeyHash, data: step03State },
-    MissingSignatureStep03Datum,
-  );
-  const step03OutputMatches = computationThreadOutputPredicate({
+  const step04Datum = encodeMissingSignatureStep04Datum({
+    fraud_prover: signer.paymentKeyHash,
+    data: {
+      missing_required_signer_hash: accusedHash,
+      verified_tx_id: state.verified_tx_id,
+      verified_witness_set_hash: state.verified_witness_set_hash,
+      field_walk_checkpoint_hash: "",
+      source_kind: state.source_kind,
+    },
+  });
+  const step04OutputMatches = computationThreadOutputPredicate({
     address: contracts.steps[2].spendingScriptAddress,
-    datum: step03Datum,
+    datum: step04Datum,
     unit: threadToken.unit,
   });
   let resolvedLayout:
@@ -222,7 +229,7 @@ export const buildMissingSignatureStep02 = async ({
       inputIndex: requireInputIndex(ctx, threadUtxo, STEP_LABEL),
       outputIndex: requireUniqueOutputIndex(
         ctx.outputs,
-        step03OutputMatches,
+        step04OutputMatches,
         `${STEP_LABEL} output`,
       ),
     };
@@ -253,7 +260,7 @@ export const buildMissingSignatureStep02 = async ({
       : withInputs.readFrom(referenceInputs);
   const tx = withReferences.pay.ToContract(
     contracts.steps[2].spendingScriptAddress,
-    { kind: "inline", value: step03Datum },
+    { kind: "inline", value: step04Datum },
     threadAssets,
   );
   const signed = await completeStep(tx, funding);

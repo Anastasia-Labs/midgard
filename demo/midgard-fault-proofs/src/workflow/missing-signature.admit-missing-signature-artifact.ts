@@ -1,7 +1,8 @@
+import { ledgerEd25519SignatureReady } from "@al-ft/midgard-core";
 import {
   decodeAddressWitnessPreimage,
   MISSING_SIGNATURE_VIOLATION_ID,
-  missingSignatureVkeyHash,
+  missingSignatureRequiredSignerIsPresent,
 } from "@al-ft/midgard-sdk/fraud-proof";
 import type { LucidEvolution, UTxO } from "@lucid-evolution/lucid";
 
@@ -17,7 +18,6 @@ import {
 import { buildMissingSignatureInit } from "../missing-signature/submit-missing-signature-init.js";
 import { buildMissingSignatureStep01 } from "../missing-signature/submit-missing-signature-step-01.js";
 import { buildMissingSignatureStep02 } from "../missing-signature/submit-missing-signature-step-02.js";
-import { buildMissingSignatureStep03 } from "../missing-signature/submit-missing-signature-step-03.js";
 import { buildMissingSignatureStep04 } from "../missing-signature/submit-missing-signature-step-04.submit-missing-signature-step04.js";
 import {
   MISSING_SIGNATURE_WRONGFUL_REJECTION_VIOLATION_ID,
@@ -44,7 +44,6 @@ import {
   MISSING_SIGNATURE_ARTIFACT,
   type MissingSignatureArtifact,
   parseArtifact,
-  publicCommittedVkeyFor,
   record,
   signerHashes,
   witnessSetCompact,
@@ -54,7 +53,7 @@ import { type FraudProofWorkflowAction } from "./orchestrator.js";
 
 /**
  * Re-authenticates every durable byte, rebuilds the counted transaction root
- * and MPF proof, and recovers the vkey only from committed public L2 evidence.
+ * and MPF proof, and confirms the accused signer has no valid witness.
  */
 export const admitMissingSignatureArtifact = async (
   value: unknown,
@@ -77,34 +76,19 @@ export const admitMissingSignatureArtifact = async (
       "missing-signature artifact accused ordinal differs from the committed required-signer list",
     );
   }
-  const allWitnesses = decoded.map((transaction) =>
-    decodeAddressWitnessPreimage(
-      transaction.nativeTx.witnessSet.addrTxWitsPreimageCbor,
-    ),
+  const addrTxWits = decodeAddressWitnessPreimage(
+    selected.nativeTx.witnessSet.addrTxWitsPreimageCbor,
   );
-  const addrTxWits = allWitnesses[artifact.selectedTransactionIndex]!;
+  await ledgerEd25519SignatureReady();
   if (
-    addrTxWits.some(
-      (witness) =>
-        missingSignatureVkeyHash(witness.verification_key) === accused,
-    )
+    missingSignatureRequiredSignerIsPresent({
+      signerHash: accused,
+      txId: selected.nodeTxId,
+      addrTxWits,
+    })
   ) {
     throw new Error(
-      "missing-signature artifact accused key is present in the committed witness field",
-    );
-  }
-  const resolvedVkey = publicCommittedVkeyFor({
-    hash: accused,
-    witnesses: allWitnesses,
-  });
-  if (resolvedVkey === undefined) {
-    throw new Error(
-      "missing-signature vkey preimage is absent from authenticated public evidence; route this case to validationTraceDispute",
-    );
-  }
-  if (artifact.resolvedVkey !== resolvedVkey) {
-    throw new Error(
-      "missing-signature durable vkey is not the deterministic committed public preimage",
+      "missing-signature artifact accused key has a valid witness in the committed witness field",
     );
   }
   const trie = await buildTrieView(decoded.map(transactionSourceTrieItem));
@@ -135,7 +119,6 @@ export const admitMissingSignatureArtifact = async (
       witnessSetCompact(selected.nativeTx.witnessSet),
     ),
     accusedRequiredSignerIndex: BigInt(artifact.accusedRequiredSignerIndex),
-    resolvedVkey,
   });
 };
 
@@ -210,23 +193,6 @@ export const prepareMissingSignatureArtifact = async ({
       "missing-signature classification transaction differs from committed evidence",
     );
   }
-  const decoded = await Promise.all(
-    transactions.map(decodeTransactionMaterial),
-  );
-  const allWitnesses = decoded.map((transaction) =>
-    decodeAddressWitnessPreimage(
-      transaction.nativeTx.witnessSet.addrTxWitsPreimageCbor,
-    ),
-  );
-  const resolvedVkey = publicCommittedVkeyFor({
-    hash: selected.signerHash,
-    witnesses: allWitnesses,
-  });
-  if (resolvedVkey === undefined) {
-    throw new Error(
-      "missing-signature public evidence has no vkey preimage; the direct family must not accept operator input and this case requires validationTraceDispute",
-    );
-  }
   const artifact = normalizeWorkflowJson({
     schemaVersion: MISSING_SIGNATURE_ARTIFACT,
     headerHash: admitted.headerHash,
@@ -234,7 +200,6 @@ export const prepareMissingSignatureArtifact = async ({
     selectedTransactionIndex: selected.transactionIndex,
     accusedRequiredSignerIndex: selected.signerIndex,
     accusedRequiredSignerHash: selected.signerHash,
-    resolvedVkey,
     transactions,
   }) as MissingSignatureArtifact;
   await admitMissingSignatureArtifact(artifact);
@@ -242,7 +207,7 @@ export const prepareMissingSignatureArtifact = async ({
 };
 
 export type MissingSignatureWorkflowReferenceScripts = Readonly<{
-  steps: readonly [UTxO, UTxO, UTxO, UTxO];
+  steps: readonly [UTxO, UTxO, UTxO];
   fieldPreimageCertificateMint?: UTxO;
   forced?: Readonly<{ bind: UTxO; signer: UTxO; witness: UTxO }>;
   witnesses: FaultProofWitnessReferenceScripts & {
@@ -277,7 +242,6 @@ export type MissingSignatureBuilderSet = Readonly<{
   init: typeof buildMissingSignatureInit;
   step01: typeof buildMissingSignatureStep01;
   step02: typeof buildMissingSignatureStep02;
-  step03: typeof buildMissingSignatureStep03;
   step04: typeof buildMissingSignatureStep04;
   remove: typeof buildRemoveFraudulentBlock;
 }>;
@@ -286,7 +250,6 @@ export const productionBuilders: MissingSignatureBuilderSet = Object.freeze({
   init: buildMissingSignatureInit,
   step01: buildMissingSignatureStep01,
   step02: buildMissingSignatureStep02,
-  step03: buildMissingSignatureStep03,
   step04: buildMissingSignatureStep04,
   remove: buildRemoveFraudulentBlock,
 });

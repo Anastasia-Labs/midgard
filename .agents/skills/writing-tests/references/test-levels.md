@@ -8,27 +8,20 @@ What each level's evidence establishes, for fault proofs in particular, is
 tabulated in
 [docs/fault-proofs/testing-status.md](../../../../docs/fault-proofs/testing-status.md).
 
-## 1. Aiken unit test
+## 1. Plutarch unit test
 
-- **Where:** a `test` block in the module that owns the predicate, under
-  `onchain/aiken/lib` or `onchain/aiken/validators`.
-- **Prerequisite:** nix. The repository scripts run the aiken
-  `demo/flake.lock` pins (`scripts/aiken`); never a bare `aiken` from `PATH`.
+- **Where:** tasty test modules under `onchain/plutarch/tests/`.
+- **Prerequisite:** the Nix dev shell in `onchain/plutarch` (`nix develop ./onchain/plutarch`).
 - **Focused run:**
 
   ```bash
-  node onchain/aiken/scripts/run-focused-check.mjs <module> <test_name> [<test_name> ...]
+  nix develop ./onchain/plutarch --command bash -c \
+    'cd onchain/plutarch && cabal test midgard-tests --test-option=-p --test-option="<pattern>"'
   ```
 
-  `<module>` is the source path under `lib/` or `validators/` without `.ak`
-  (`midgard/bounded-item-v1.test` or its underscore spelling). The runner
-  asserts the pinned compiler, collects from that module only, and fails
-  unless exactly as many tests as names passed. The selector forms, dotted
-  modules and trace builds are in
-  [aiken-contract-build](../../aiken-contract-build/SKILL.md#focused-checks).
+  Verify the summary reports a nonzero test count (`All N tests passed`).
 
-- **CI:** `Aiken CI/Compile and run the Aiken test suite with the pinned fork`
-  runs the full `aiken check`.
+- **CI:** `Plutarch CI/Build and run Plutarch tests` runs `cabal build all && cabal test midgard-tests`.
 - **Does not prove:** that the off-chain builder produces a transaction the
   validator accepts, or that the deployed parameterization is right. That is
   level 4.
@@ -60,32 +53,24 @@ tabulated in
 
 ## 3. Golden-vector channel
 
-A channel is one generator, a JSON fixture that a vitest suite recomputes, and
-one or more generated Aiken test modules that the fork re-verifies. It pins TypeScript
-and Aiken to the same bytes, and each channel's negative vectors keep a
+A channel is one generator and its committed JSON fixture (or doc/config output)
+that a vitest suite or `:check` script recomputes. Negative vectors keep a
 verifier that accepts everything from passing
-(the header of `demo/midgard-validation/scripts/generate-cek-staged-arm-v1-goldens.mjs`,
-shared plumbing in `demo/midgard-core/scripts/golden-channel.mjs`).
+(shared plumbing in `demo/midgard-core/scripts/golden-channel.mjs`).
 
-- **Add a case:** add the vector to the channel's vector source (for example
-  `demo/midgard-validation/tests/fixtures/cek-staged-arm-v1.vectors.mjs`), run
-  the generator without `--check`, and commit all outputs. Never hand-edit a
-  generated fixture or `.ak` module.
+- **Add a case:** add the vector to the channel's vector source, run the
+  generator without `--check`, and commit the updated output. Never hand-edit a
+  generated fixture.
 - **Check:**
 
   ```bash
   pnpm --dir demo/<package> run fixtures:<channel>:check
   ```
 
-  Then run the generated Aiken module through the level 1 runner.
-
 - **Channels CI checks** (`Midgard Node CI`, one step each):
-  `midgard-core` `native-tx-field-access-v1`, `native-tx-field-items-v1`,
-  `native-tx-vector-v1`; `midgard-sdk` `native-tx-carriage-wire-v1`,
-  `canonical-decodability-v1`, `committed-field-shape-v1`;
-  `midgard-validation` `ordered-collection-boundary-aiken`,
-  `nested-boundary-aiken`, `cek-core-step-v1`,
-  `validation-auxiliary-witness-v1`; `mg-sequencer` `transition-trace-abi`.
+  `midgard-sdk` `native-tx-carriage-wire-v1`, `canonical-decodability-v1`,
+  `committed-field-shape-v1`, `da-commitment-v1`, `da-bond-pool-v1`;
+  `lucid-midgard` `lucid-native-fixtures`.
 
 ## 4. lucid-evolution emulator scenario
 
@@ -93,12 +78,12 @@ shared plumbing in `demo/midgard-core/scripts/golden-channel.mjs`).
   `mg-challenger`; `submit-init-emulator*` and the lifecycle suites in
   `midgard-fault-proofs`.
 - **Prerequisite: a blueprint built from the current source.** The suites
-  read `onchain/aiken/plutus.json`, which is build output and untracked.
+  read `onchain/plutarch/plutus.json`, which is build output and untracked.
   `contrib test` makes it ready first: it copies one from a checkout with
-  identical inputs, else runs `pnpm --dir demo deployment:build <profile>`,
-  which refuses any `aiken` but the pinned fork. A raw run gets the same from
-  the suites' global setup, which rebuilds a blueprint whose build record
-  names other sources or another compiler before any file starts.
+  identical inputs, else runs `pnpm --dir demo deployment:build <profile>`.
+  A raw run gets the same from the suites' global setup, which rebuilds a
+  blueprint whose build record names other sources or another compiler before
+  any file starts.
 
 - **Focused run:**
 

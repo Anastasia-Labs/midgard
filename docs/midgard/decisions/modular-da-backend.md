@@ -12,6 +12,7 @@ Related:
 
 Midgard's data availability (DA) layer was previously coupled end-to-end to the home-brew libp2p DA committee:
 
+<!-- doc-links:historical -->
 1. **On-chain (`onchain/aiken`)**: `StateQueueNode.da_attestation` hardcoded the 4-state `StateQueueStatusV1` lifecycle (`Unattested | Attested | Challenged | Published`), forcing every committed block to start `Unattested` and wait for a separate 3-transaction `DAAT` ceremony (`Init -> AddSignatures -> ApplyToStateQueue`), with an `Unattested` append fence and timeout-removal validator. `state-queue.ak` and `correction-lock.ak` unconditionally required both `da_attestation_policy_id` and `availability_policy_id`.
 2. **Off-chain publish (`mg-sequencer`, `da-committee-node`)**: `mg-sequencer` committed `Unattested` headers first and ran a Postgres-backed per-peer outbox (`da_payload_publications`, `da_payload_announcements`, `da-publication-reconciler`) coupled to committee `peer_id` / `signer_index`, while `da-committee-node` ran an L1 `OnChainLifecycleCoordinator`.
 3. **Off-chain retrieval & challenges (`midgard-fault-proofs`, `midgard-replica`, `mg-node`, `mg-challenger`)**: `RetainedDaPayloadSource` and `retainedPayloadReplaySource` hardcoded libp2p peer framing, `Unattested` `unbound`/`RetainedPayloadReleases` retries, and committee `CommitmentV1` geometry. `mg-challenger` unconditionally required an availability wallet and challenge scripts.

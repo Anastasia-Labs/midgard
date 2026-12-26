@@ -152,7 +152,7 @@ test("a compiler version probe cannot be reclassified as a build", (t) => {
     after: identity,
     steps: [
       {
-        argv: ["aiken", "--version"],
+        argv: ["cabal", "--version"],
         exitCode: 0,
         cwd: root,
         startedAt: "2026-10-03T00:00:00Z",

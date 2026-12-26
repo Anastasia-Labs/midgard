@@ -60,6 +60,7 @@ import {
   unsafeCreateTransitionTraceEventAuthorityFromRawForTest,
 } from "../src/transition-trace/l1-events.js";
 import { TRANSITION_TRACE_FINAL_REFERENCE_SCRIPT_ENTRIES } from "../src/transition-trace/submit.make-transition-trace-route-spend-redeemer.js";
+import { TRANSITION_TRACE_WORKFLOW_DATUM_SCHEMAS } from "../src/transition-trace/workflow.manifest-bound-transition-trace-workflow-config.js";
 import {
   createManifestBoundTransitionTraceWorkflow,
   runOrResumeManifestBoundTransitionTraceWorkflow,
@@ -87,6 +88,7 @@ import { insertHistoryFillerAfter } from "./support/emulator/history-pair.js";
 import { measureCompleteSignedTransaction } from "./support/emulator/measurement.js";
 import {
   publishFraudProofChainReferenceScripts,
+  publishPlainReferenceScriptUtxo,
   publishRemovalReferenceScripts,
 } from "./support/emulator/reference-scripts.js";
 import { buildRemovalDeploymentInfo } from "./support/emulator/removal-deployment.build-removal-deployment-info.js";
@@ -237,6 +239,11 @@ describe("transition trace installed retained-history workflow", () => {
         const removal = await publishRemovalReferenceScripts({
           lucid,
           contracts,
+        });
+        const fieldCertificate = await publishPlainReferenceScriptUtxo({
+          lucid,
+          script: contracts.fieldPreimageCertificate.mintingScript,
+          label: "transition-trace field certificate",
         });
         const now =
           alignUnixTimeToEmulatorSlotBoundary(
@@ -424,17 +431,7 @@ describe("transition trace installed retained-history workflow", () => {
           h.witnessReferenceScripts.fraudProofMint!;
         referenceScripts.phasMembershipWithdraw =
           h.witnessReferenceScripts.phasMembershipWithdraw!;
-        const schemas = [
-          SDKFraudProof.FraudProofComputationThreadStepDatum,
-          SDKFraudProof.TransitionTraceStepDatum,
-          SDKFraudProof.TransitionTraceStepDatum,
-          SDKFraudProof.TransitionTraceStepDatum,
-          SDKFraudProof.TransitionTraceStepDatum,
-          SDKFraudProof.TransitionTraceProofCommitmentDatum,
-          SDKFraudProof.TransitionTraceProofCommitmentDatum,
-          SDKFraudProof.TransitionTraceStepDatum,
-          SDKFraudProof.TransitionTraceStepDatum,
-        ];
+        referenceScripts.fieldPreimageCertificateMint = fieldCertificate.utxo;
         const definition = {
           category: "transitionTrace" as const,
           categoryId: "00000004",
@@ -450,7 +447,7 @@ describe("transition trace installed retained-history workflow", () => {
               (step, index) => ({
                 role: `computation_thread_step_${String(index + 1).padStart(2, "0")}`,
                 address: step.spendingScriptAddress,
-                datumSchema: schemas[index]!,
+                datumSchema: TRANSITION_TRACE_WORKFLOW_DATUM_SCHEMAS[index]!,
               }),
             ),
           },
@@ -477,6 +474,7 @@ describe("transition trace installed retained-history workflow", () => {
             hubOraclePolicyId: contracts.hubOracle.policyId,
             contracts: contracts.fraudProofContracts,
           },
+          fieldPreimageCertificate: contracts.fieldPreimageCertificate,
           referenceScriptsByContract: Object.fromEntries(
             Object.entries(referenceScripts).map(([name, utxo]) => [
               name,

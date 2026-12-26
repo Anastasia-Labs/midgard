@@ -28,7 +28,13 @@ import {
   integerOperand,
   presented,
 } from "./helpers/cek-staged-failure-steps.js";
-import { bytes, call, int, run } from "./helpers/cek-staged-route-terms.js";
+import {
+  built,
+  bytes,
+  call,
+  int,
+  run,
+} from "./helpers/cek-staged-route-terms.js";
 import { builtin } from "./helpers/uplc-builtins.js";
 
 /**
@@ -292,6 +298,66 @@ const decodeWithTail = (...tail: readonly number[]): UPLCTerm =>
   );
 
 describe("tampered staged failure steps", () => {
+  it.each([
+    ["bls12_381_G1_hashToGroup", 60n, 52_538_055n, 3_756n, 18n],
+    ["bls12_381_G2_hashToGroup", 67n, 166_917_843n, 4_307n, 36n],
+  ] as const)(
+    "proves oversized %s DST > 255 B failure via executeBuiltinSemanticFailure",
+    (name, tag, intercept, slope, mem) => {
+      const step = lastStep(call(builtin(name), built(10_000), bytes(256)));
+      expect(step.witness.kind).toBe("executeBuiltinSemanticFailure");
+      if (step.witness.kind !== "executeBuiltinSemanticFailure") {
+        throw new Error("expected executeBuiltinSemanticFailure");
+      }
+      expect(step.witness.tag).toBe(tag);
+      expect(step.witness.material.dataNodes).toHaveLength(1);
+      const msgMem = BigInt(Math.ceil(10_000 / 8));
+      expect(step.post.cpu - step.pre.cpu).toBe(intercept + msgMem * slope);
+      expect(step.post.memory - step.pre.memory).toBe(mem);
+      expect(verifies(step)).toBe(true);
+      expect(
+        verifies({ ...step, post: { ...step.post, cpu: step.post.cpu + 1n } }),
+      ).toBe(false);
+    },
+  );
+
+  it.each([
+    ["bls12_381_G1_hashToGroup", 60n, 0],
+    ["bls12_381_G1_hashToGroup", 60n, 256],
+    ["bls12_381_G2_hashToGroup", 67n, 0],
+    ["bls12_381_G2_hashToGroup", 67n, 256],
+  ] as const)(
+    "routes %s msg > 65,536 B (dst=%s B) to uncharged executeBuiltinStagedFailure and refuses semantic failure",
+    (name, tag, dstLen) => {
+      const step = lastStep(call(builtin(name), built(65_537), bytes(dstLen)));
+      expect(step.witness.kind).toBe("executeBuiltinStagedFailure");
+      if (step.witness.kind !== "executeBuiltinStagedFailure") {
+        throw new Error("expected executeBuiltinStagedFailure");
+      }
+      expect(step.witness.tag).toBe(tag);
+      expect(step.post.cpu - step.pre.cpu).toBe(0n);
+      expect(step.post.memory - step.pre.memory).toBe(0n);
+      expect(verifies(step)).toBe(true);
+      // Semantic failure route (slot 0) must reject msg.memory > 8192 even when dst > 255 B.
+      expect(
+        verifies({
+          ...step,
+          witness: {
+            kind: "executeBuiltinSemanticFailure",
+            tag,
+            arguments: step.witness.arguments,
+            material: {
+              dataNodes: [],
+              listNodes: [],
+              pairNodes: [],
+              scalarPreimages: [],
+            },
+          },
+        }),
+      ).toBe(false);
+    },
+  );
+
   it("refuses decodeUtf8's offset moved off the invalid character", () => {
     const step = lastStep(decodeWithTail(0x41, 0xff));
     expect(step.witness.kind).toBe("executeBuiltinStagedFailure");

@@ -117,12 +117,15 @@ export const planMidgardFieldCarriage = ({
   fieldIndex,
   preimage,
   publish = false,
+  allowOversized = false,
 }: {
   readonly owner: Uint8Array;
   readonly txId: Uint8Array;
   readonly fieldIndex: number;
   readonly preimage: Uint8Array;
   readonly publish?: boolean;
+  /** Permit oversized (`> 32,768 B` / `> 3` chunks) field preimages for fraud-proof carriage. */
+  readonly allowOversized?: boolean;
 }): MidgardFieldCarriagePlan => {
   const bytes = Buffer.from(preimage);
   if (bytes.length === 0) {
@@ -141,7 +144,9 @@ export const planMidgardFieldCarriage = ({
   if (exactTxId.length !== 32) {
     fail("a transaction id is 32 bytes", `length=${exactTxId.length}`);
   }
-  const selected = selectMidgardFieldCarriageTier(bytes.length);
+  const selected = selectMidgardFieldCarriageTier(bytes.length, {
+    allowOversized,
+  });
   const tier = publish && selected === "Inline" ? "RawUtxo" : selected;
   const commitment = midgardFieldCommitment(bytes);
   const base = {
@@ -177,9 +182,10 @@ export const planMidgardFieldCarriage = ({
     txId,
     fieldIndex,
     preimage: bytes,
+    allowOversized,
   });
-  const chunks = splitMidgardFieldPreimageIntoChunks(bytes);
-  if (chunks.length > MIDGARD_MAX_TIER3_CHUNK_COUNT) {
+  const chunks = splitMidgardFieldPreimageIntoChunks(bytes, { allowOversized });
+  if (!allowOversized && chunks.length > MIDGARD_MAX_TIER3_CHUNK_COUNT) {
     fail(
       "§8.3 bounds tier-3 carriage at three chunks",
       `chunks=${chunks.length}`,
@@ -227,6 +233,7 @@ export const healMidgardFieldCarriage = ({
   fieldIndex,
   preimage,
   publish = false,
+  allowOversized = false,
 }: {
   readonly healer: Uint8Array;
   readonly txId: Uint8Array;
@@ -238,6 +245,7 @@ export const healMidgardFieldCarriage = ({
    * and produce a plan with no publications — nothing to heal with.
    */
   readonly publish?: boolean;
+  readonly allowOversized?: boolean;
 }): MidgardFieldCarriagePlan =>
   planMidgardFieldCarriage({
     owner: healer,
@@ -245,4 +253,5 @@ export const healMidgardFieldCarriage = ({
     fieldIndex,
     preimage,
     publish,
+    allowOversized,
   });

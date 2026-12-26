@@ -12,7 +12,6 @@ import { describe, expect, it } from "vitest";
 import { buildTransitionTraceAbiFixtures } from "./sdk-abi-fixtures.build-transition-trace-abi-fixtures.js";
 import {
   address,
-  aikenEnvConst,
   blueprintAbi,
   encodedFixture,
   eventKeys,
@@ -24,6 +23,7 @@ import {
   h32,
   h64,
   headerFixture,
+  plutarchEnvConst,
   proof,
   roundTrip,
   transitionPhases,
@@ -32,32 +32,32 @@ import {
 } from "./sdk-abi-fixtures.header-fixture.js";
 
 describe("SDK canonical ABI fixtures", () => {
-  it("reads each SDK timing constant from the profile field rendered into its Aiken constant", () => {
-    expect(SDK.SHIFT_DURATION_MS).toBe(aikenEnvConst("shift_duration"));
+  it("reads each SDK timing constant from the profile field rendered into its Plutarch constant", () => {
+    expect(SDK.SHIFT_DURATION_MS).toBe(plutarchEnvConst("shiftDuration"));
     expect(SDK.REGISTRATION_DURATION_MS).toBe(
-      aikenEnvConst("registration_duration"),
+      plutarchEnvConst("registrationDuration"),
     );
     expect(SDK.MATURITY_DURATION_MS).toBe(
-      aikenEnvConst("block_maturity_duration_v1"),
+      plutarchEnvConst("blockMaturityDurationV1"),
     );
     expect(SDK.USER_EVENTS_NEGLIGENCE_TIMEOUT_MS).toBe(
-      aikenEnvConst("user_events_negligence_timeout"),
+      plutarchEnvConst("userEventsNegligenceTimeout"),
     );
     expect(SDK.NEW_SHIFT_INACTIVITY_GRACE_PERIOD_MS).toBe(
-      aikenEnvConst("new_shift_inactivity_grace_period"),
+      plutarchEnvConst("newShiftInactivityGracePeriod"),
     );
     expect(SDK.MAX_VALIDITY_RANGE_LENGTH_MS).toBe(
-      aikenEnvConst("max_validity_range_length"),
+      plutarchEnvConst("maxValidityRangeLength"),
     );
     expect(SDK.MAX_INACTIVITY_STRIKES).toBe(
-      aikenEnvConst("max_inactivity_strikes"),
+      plutarchEnvConst("maxInactivityStrikes"),
     );
     expect(BigInt(SDK.EVENT_WAIT_DURATION_MS)).toBe(
-      aikenEnvConst("event_wait_duration"),
+      plutarchEnvConst("eventWaitDuration"),
     );
   });
 
-  it("tracks canonical Aiken datum and redeemer field names", () => {
+  it("tracks canonical blueprint datum and redeemer field names", () => {
     expect(
       blueprintAbi
         .ref("midgard/scheduler/SchedDatum")

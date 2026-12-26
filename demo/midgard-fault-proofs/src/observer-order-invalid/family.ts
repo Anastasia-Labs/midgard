@@ -81,8 +81,27 @@ export type ObserverOrderInvalidScanResult = Readonly<{
 export const scanObserverOrderInvalid = (
   items: readonly Uint8Array[],
   observerIndex: bigint,
+  options?: { readonly direction?: bigint },
 ): ObserverOrderInvalidScanResult => {
+  const isDirB =
+    options?.direction === PROOF_THREAD_DIRECTION_WRONGFUL_REJECTION;
   let previous = Buffer.alloc(0);
+  if (isDirB && (observerIndex < 0n || observerIndex >= BigInt(items.length))) {
+    for (let index = 0; index < items.length; index += 1) {
+      const current = Buffer.from(items[index]!);
+      if (
+        current.length !== 28 ||
+        (index > 0 && Buffer.compare(previous, current) >= 0)
+      )
+        break;
+      previous = current;
+    }
+    return Object.freeze({
+      violation: false,
+      previousObserverHex: previous.toString("hex"),
+      observerHex: "",
+    });
+  }
   const scanned =
     observerIndex < BigInt(items.length - 1)
       ? Number(observerIndex)
@@ -97,8 +116,15 @@ export const scanObserverOrderInvalid = (
         previousObserverHex: previous.toString("hex"),
         observerHex: current.toString("hex"),
       });
-    if (violation)
+    if (violation) {
+      if (isDirB)
+        return Object.freeze({
+          violation: false,
+          previousObserverHex: previous.toString("hex"),
+          observerHex: "",
+        });
       return fail("an earlier observer pair is already noncanonical");
+    }
     previous = current;
   }
   return Object.freeze({
@@ -133,7 +159,9 @@ export const prepareObserverOrderInvalidEvidence = ({
   const items = decodeMidgardFieldPreimage(fieldPreimage);
   return Object.freeze({
     ...finding,
-    ...scanObserverOrderInvalid(items, finding.observerIndex),
+    ...scanObserverOrderInvalid(items, finding.observerIndex, {
+      direction: finding.subject.direction,
+    }),
     fieldPreimageHex: Buffer.from(fieldPreimage).toString("hex"),
     fieldCommitmentHex: actual,
     carriage: selectMidgardFieldCarriageTier(fieldPreimage.length),

@@ -397,8 +397,6 @@ export const deriveValidationInitialStateVectorsV1 = (codec) => {
     version: 1,
     generator:
       "demo/midgard-core/scripts/generate-validation-initial-state-v1-goldens.mjs",
-    aikenModule:
-      "onchain/aiken/lib/midgard/validation-initial-state-v1-golden.test.ak",
     profileId: codec.MIDGARD_CONSENSUS_PROFILE_ID,
     headers,
     transactions,

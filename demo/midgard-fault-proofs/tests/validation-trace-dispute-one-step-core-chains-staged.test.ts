@@ -84,7 +84,7 @@ describe("the arm chain of a staged builtin step", () => {
 
   it("refuses a staged step whose tag no semantic group takes", () => {
     expect(() =>
-      cekCoreArmHops(5, { ...SHA2, tag: 60n }, BUILTIN_ROOT),
+      cekCoreArmHops(5, { ...SHA2, tag: 61n }, BUILTIN_ROOT),
     ).toThrow(/no semantic stage/);
   });
 
@@ -134,9 +134,9 @@ describe("the decode of an arm-31 step's material", () => {
   });
 
   it("refuses the material of a tag no semantic group takes", () => {
-    expect(() => decodeCekCoreSemanticMaterial(60n, stagedData)).toThrow();
+    expect(() => decodeCekCoreSemanticMaterial(61n, stagedData)).toThrow();
     expect(() =>
-      decodeCekCoreSemanticMaterial(60n, SEMANTIC_MATERIAL),
+      decodeCekCoreSemanticMaterial(61n, SEMANTIC_MATERIAL),
     ).toThrow();
   });
 });

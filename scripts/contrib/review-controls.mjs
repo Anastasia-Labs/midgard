@@ -274,7 +274,7 @@ try {
       cpSync(resolve(root, "scripts"), resolve(scratch, "scripts"), {
         recursive: true,
       });
-      for (const directory of ["onchain/aiken/scripts", "demo/scripts/lib"])
+      for (const directory of ["demo/scripts/lib"])
         cpSync(resolve(root, directory), resolve(scratch, directory), {
           recursive: true,
         });

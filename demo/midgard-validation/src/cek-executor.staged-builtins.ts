@@ -49,6 +49,7 @@ import {
   midgardCekDirectBuiltinFits,
   semanticizeMidgardCekDirectConstant,
 } from "./cek-builtin.evaluate-direct-builtin.js";
+import { midgardCekDirectBuiltinBudget } from "./cek-builtin.selected-control-result.js";
 import { encodeMidgardCekCanonicalConstant } from "./cek-constant.js";
 import type { MidgardCekBuiltinBudget } from "./cek-cost.js";
 import { commitMidgardCekDataTree } from "./cek-data-tree.js";
@@ -217,7 +218,12 @@ export const executeMidgardCekStagedBuiltin = (
   | ({ readonly kind: "failure" } & (
       | MidgardCekStagedFailure
       | {
-          readonly witness: MidgardCekWriteBitsWitness;
+          readonly witness:
+            | MidgardCekWriteBitsWitness
+            | Extract<
+                MidgardCekCoreStepWitness,
+                { readonly kind: "executeBuiltinSemanticFailure" }
+              >;
           readonly budget: MidgardCekBuiltinBudget;
         }
     )) => {
@@ -270,6 +276,31 @@ export const executeMidgardCekStagedBuiltin = (
             ...operands.map((operand) => operand.value),
           ],
     ));
+  if (
+    (tag === 60n || tag === 67n) &&
+    operands[0]!.bytes.length <= 65_536 &&
+    operands[1]!.bytes.length > 255
+  ) {
+    const compactedArgs = arguments_.map(semanticizeMidgardCekDirectConstant);
+    const dstNode = store.node(
+      store.constant(roots[1]!, arguments_[1]!).dataRoot,
+    );
+    return {
+      kind: "failure",
+      witness: {
+        kind: "executeBuiltinSemanticFailure",
+        tag,
+        arguments: compactedArgs,
+        material: {
+          dataNodes: [dstNode],
+          listNodes: [],
+          pairNodes: [],
+          scalarPreimages: [],
+        },
+      },
+      budget: midgardCekDirectBuiltinBudget(tag, compactedArgs),
+    };
+  }
   const failure = midgardCekStagedFailure(
     tag,
     arguments_,

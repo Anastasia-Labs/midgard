@@ -49,7 +49,7 @@ files in place as PREPROD_STACK.md describes; setup never fabricates funding
 measurements.
 
 Install the workspace dependencies with the repository's pnpm, and use Node
-24 (pinned in `demo/.nvmrc`), the pinned Aiken compiler, Docker Compose 2.21 or newer, Go,
+24 (pinned in `demo/.nvmrc`), the Plutarch toolchain (`onchain/plutarch`), Docker Compose 2.21 or newer, Go,
 Rust/Cargo and Linux `flock`. Setup builds the Preprod contract profile, the
 workspace runtimes and the service images itself.
 

@@ -11,6 +11,7 @@ import {
   FraudProofComputationThreadRedeemer,
   FraudProofTokenDatum,
   FraudProofTokenMintRedeemer,
+  WithdrawnInputStep03CarriedSpendRedeemer,
   WithdrawnInputStep03Datum,
   WithdrawnInputStep03SpendRedeemer,
 } from "@al-ft/midgard-sdk/fraud-proof";
@@ -30,7 +31,7 @@ import {
 import { type ResolvedProverSigner } from "../runtime.js";
 import { completeStep, fundStep } from "../step-completion.js";
 import { finishStep } from "../step-completion.js";
-import { outputWithDatumAndUnitPredicate } from "../tx-layout.js";
+import { outputWithDatumAndUnitPredicate, uniqueUtxos } from "../tx-layout.js";
 import {
   type FaultProofWitnessReferenceScripts,
   witnessMintingPolicyCarriage,
@@ -40,7 +41,12 @@ import {
   WITHDRAWN_INPUT_CATEGORY_LABEL,
   type WithdrawnInputContracts,
 } from "./contracts.js";
-import { withdrawnInputSubmitError } from "./submit-common.js";
+import {
+  buildWithdrawnInputStructuredEvidenceTree,
+  resolveWithdrawnInputStructuredEvidence,
+  type WithdrawnInputMembershipCarriageMode,
+  withdrawnInputSubmitError,
+} from "./submit-common.js";
 
 export type WithdrawnInputStep03Build = {
   readonly transaction: LocallyEvaluatedTransaction;
@@ -57,6 +63,8 @@ export const buildWithdrawnInputStep03 = async ({
   signer,
   threadOutRef,
   withdrawalMembership,
+  evidenceReferences,
+  membershipCarriageMode,
   referenceScriptUtxo,
   witnessReferenceScripts,
 }: {
@@ -66,6 +74,10 @@ export const buildWithdrawnInputStep03 = async ({
   readonly signer: ResolvedProverSigner;
   readonly threadOutRef: string;
   readonly withdrawalMembership: WithdrawalSourceMembershipProof;
+  /** Published `StructuredDataCarriage` inline-datum UTxOs; when present, step-03 sends `StructuredEvidence`. */
+  readonly evidenceReferences?: readonly UTxO[];
+  /** Optional inline envelope selector when `evidenceReferences` is omitted (`"bare"` by default). */
+  readonly membershipCarriageMode?: WithdrawnInputMembershipCarriageMode;
   readonly referenceScriptUtxo: UTxO;
   readonly witnessReferenceScripts: FaultProofWitnessReferenceScripts;
 }): Promise<WithdrawnInputStep03Build> => {
@@ -100,7 +112,18 @@ export const buildWithdrawnInputStep03 = async ({
     );
   }
 
-  const funding = await fundStep(lucid, { signer });
+  const structuredPlan = resolveWithdrawnInputStructuredEvidence({
+    membership: withdrawalMembership,
+    evidenceReferences,
+    membershipCarriageMode,
+  });
+
+  const funding = await fundStep(lucid, {
+    signer,
+    ...(evidenceReferences === undefined
+      ? {}
+      : { excluding: evidenceReferences }),
+  });
   const fraudProofUnit = toUnit(
     contracts.fraudProof.policyId,
     threadToken.assetName,
@@ -145,6 +168,48 @@ export const buildWithdrawnInputStep03 = async ({
         `${WITHDRAWN_INPUT_CATEGORY_LABEL} fraud-proof mint`,
       ),
     };
+    if (structuredPlan !== undefined && evidenceReferences !== undefined) {
+      return Data.to(
+        {
+          Continue: [
+            {
+              input_index: layout.inputIndex,
+              output_index: layout.outputIndex,
+              fraud_proof_mint_redeemer_index:
+                layout.fraudProofMintRedeemerIndex,
+              withdrawal_membership: {
+                StructuredEvidence: {
+                  tree: buildWithdrawnInputStructuredEvidenceTree({
+                    planned: structuredPlan,
+                    evidenceReferences,
+                    ctx,
+                  }),
+                },
+              },
+            },
+          ],
+        },
+        WithdrawnInputStep03CarriedSpendRedeemer,
+      );
+    }
+    if (membershipCarriageMode === "inline") {
+      return Data.to(
+        {
+          Continue: [
+            {
+              input_index: layout.inputIndex,
+              output_index: layout.outputIndex,
+              fraud_proof_mint_redeemer_index:
+                layout.fraudProofMintRedeemerIndex,
+              withdrawal_membership: {
+                InlineEvidence: { value: withdrawalMembership },
+              },
+            },
+          ],
+        },
+        WithdrawnInputStep03CarriedSpendRedeemer,
+      );
+    }
     return Data.to(
       {
         Continue: [
@@ -201,14 +266,15 @@ export const buildWithdrawnInputStep03 = async ({
     referenceUtxo: witnessReferenceScripts?.fraudProofMint,
     label: "withdrawn-input step-03 fraud-proof mint",
   });
-  const referenceInputs = [
+  const referenceInputs = uniqueUtxos([
+    ...(evidenceReferences ?? []),
     stepReference,
     ...computationThreadMintCarriage.referenceInputs,
     ...fraudProofMintCarriage.referenceInputs,
-  ];
+  ]);
   const base = funding.tx
     .collectFrom([threadUtxo], spendRedeemer)
-    .readFrom(referenceInputs)
+    .readFrom([...referenceInputs])
     .mintAssets({ [threadToken.unit]: -1n }, threadBurnRedeemer)
     .mintAssets({ [fraudProofUnit]: 1n }, fraudProofMintRedeemer)
     .pay.ToContract(

@@ -300,7 +300,7 @@ export const stepOptionalField = ({
     });
   }
   const key = readCborUnsigned(window, windowOffset, "ledger_output.key");
-  if (key.value === 2n) {
+  if (key.value === 2n && control.optionalFieldCount === 0) {
     return stepDatumHeader({
       control,
       window,

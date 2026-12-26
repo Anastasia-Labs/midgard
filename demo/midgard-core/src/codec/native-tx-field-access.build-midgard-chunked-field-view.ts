@@ -79,6 +79,7 @@ export const buildMidgardChunkedFieldView = ({
   certificate,
   chunks,
   expectedCommitment,
+  allowOversized = false,
 }: {
   readonly fieldIndex: number;
   readonly txId: Uint8Array;
@@ -91,6 +92,8 @@ export const buildMidgardChunkedFieldView = ({
    * field, so there is no admissible way to build one without it.
    */
   readonly expectedCommitment: Uint8Array;
+  /** Permit oversized (`> 32,768 B` / `> 3` chunks) certified fields for fraud-proof opening. */
+  readonly allowOversized?: boolean;
 }): MidgardFieldView => {
   const exactField = exactMidgardFieldIndex(fieldIndex);
   const stride = midgardFieldStride(exactField);
@@ -129,7 +132,10 @@ export const buildMidgardChunkedFieldView = ({
       `total_length=${totalLength}`,
     );
   }
-  if (totalLength > MIDGARD_MAX_TRANSACTION_AGGREGATE_FIELD_BYTES) {
+  if (
+    !allowOversized &&
+    totalLength > MIDGARD_MAX_TRANSACTION_AGGREGATE_FIELD_BYTES
+  ) {
     return failField(
       "certificate total_length exceeds the §5.4 aggregate bound",
       `total_length=${totalLength}`,
@@ -142,7 +148,7 @@ export const buildMidgardChunkedFieldView = ({
       `digests=${chunkCount},total_length=${totalLength}`,
     );
   }
-  if (chunkCount > MIDGARD_MAX_TIER3_CHUNK_COUNT) {
+  if (!allowOversized && chunkCount > MIDGARD_MAX_TIER3_CHUNK_COUNT) {
     return failField(
       "certificate exceeds the §8.3 maximum tier-3 chunk count",
       `digests=${chunkCount}`,

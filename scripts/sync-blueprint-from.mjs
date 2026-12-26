@@ -5,17 +5,17 @@
 //
 // Usage: node scripts/sync-blueprint-from.mjs <source-checkout> [--dry-run]
 //
-// It copies onchain/aiken/plutus.json and its gitignored build record
-// onchain/aiken/plutus.json.deployment.json from <source-checkout> into the
+// It copies onchain/plutarch/plutus.json and its gitignored build record
+// onchain/plutarch/plutus.json.deployment.json from <source-checkout> into the
 // checkout this script lives in, and only when
 //   (a) the source's blueprint stamp is fresh for the source tree, and
-//   (b) every compiler input the stamp covers (onchain/aiken lib, validators,
-//       env, aiken.toml, aiken.lock, and the compiler pin demo/flake.lock) is
-//       identical in the two trees, and
+//   (b) every compiler input the stamp covers (onchain/plutarch src, app,
+//       midgard-plutarch.cabal, cabal.project, blueprint-schema.json, and
+//       flake.lock) is identical in the two trees, and
 //   (c) the source was built for the deployment profile this checkout selects
 //       (SELECTED_DEPLOYMENT_PROFILE in
 //       demo/midgard-core/src/generated-deployment-profiles.ts), with the same
-//       profile digest. The profile is an `aiken build --env` flag, not a
+//       profile digest. The profile is a `midgard-export --profile` flag, not a
 //       stamped input, so (b) alone cannot see it.
 // (a) and (b) use demo/scripts/lib/blueprint-stamp.mjs, the module the vitest
 // global setup and scripts/doctor.mjs use, so "fresh" means exactly what they
@@ -50,7 +50,7 @@ export const EXIT = { copied: 0, refused: 1, usage: 2 };
 const usage =
   "usage: node scripts/sync-blueprint-from.mjs <source-checkout> [--dry-run]";
 
-const blueprintOf = (root) => resolve(root, "onchain/aiken/plutus.json");
+const blueprintOf = (root) => resolve(root, "onchain/plutarch/plutus.json");
 
 /**
  * The first compiler input that differs between the two trees, as a
@@ -70,13 +70,13 @@ export const firstDifferingInput = (source, destination) => {
     const sourcePath = inSource.get(name);
     const destinationPath = inDestination.get(name);
     if (sourcePath === undefined) {
-      return `onchain/aiken/${name}: exists here, not in the source`;
+      return `onchain/plutarch/${name}: exists here, not in the source`;
     }
     if (destinationPath === undefined) {
-      return `onchain/aiken/${name}: exists in the source, not here`;
+      return `onchain/plutarch/${name}: exists in the source, not here`;
     }
     if (!readFileSync(sourcePath).equals(readFileSync(destinationPath))) {
-      return `onchain/aiken/${name}: contents differ`;
+      return `onchain/plutarch/${name}: contents differ`;
     }
   }
   // The file-by-file walk found nothing; the stamp's own digest must agree.
@@ -146,8 +146,8 @@ export const main = (
     return EXIT.usage;
   }
   const source = resolve(positional[0]);
-  if (!existsSync(resolve(source, "onchain/aiken"))) {
-    stderr(`${source} has no onchain/aiken; is it a Midgard checkout?\n`);
+  if (!existsSync(resolve(source, "onchain/plutarch"))) {
+    stderr(`${source} has no onchain/plutarch; is it a Midgard checkout?\n`);
     return EXIT.usage;
   }
   if (realpathSync(source) === realpathSync(root)) {

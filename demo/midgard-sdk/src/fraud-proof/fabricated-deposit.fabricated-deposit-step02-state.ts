@@ -12,6 +12,7 @@ import { DepositInfo } from "../ledger-state.js";
 import { CompletedFraudWitnessSchema } from "../state-queue.js";
 import { DepositDatum } from "../user-events/deposit.js";
 import {
+  FABRICATED_DEPOSIT_MAX_EVENT_LEAF_BYTES,
   FabricatedDepositEvidenceVerdict,
   FabricatedDepositFault,
   FabricatedDepositStep02State,
@@ -67,6 +68,38 @@ export const depositInfoCommitmentCbor = (
     32,
   );
 };
+
+/**
+ * Total committed deposit info hash for Arm 1 `InlineValueBytes` / `RefChunkValueBytes`.
+ * Twin of `FabricatedEvents.depositFamily.infoHashOfValueBytes`:
+ * leaves exceeding `FABRICATED_DEPOSIT_MAX_EVENT_LEAF_BYTES` (16,384 B) map to
+ * the empty `""` sentinel without CBOR deserialisation; all smaller raw bytes
+ * map directly to `blake2b_256(bytes)`.
+ */
+export const depositCommittedInfoHashTotalCbor = (
+  rawValueHex: string,
+): Effect.Effect<string, HashingError> => {
+  const normalized = rawValueHex.toLowerCase();
+  if (normalized.length / 2 > FABRICATED_DEPOSIT_MAX_EVENT_LEAF_BYTES) {
+    return Effect.succeed("");
+  }
+  return hashHexWithBlake2b(normalized, 32);
+};
+
+/**
+ * Committed deposit info hash for Arm 1 `RefInlineData`.
+ * Twin of `FabricatedEvents.depositFamily.infoHashOfValue`:
+ * serialises the Plutus Data inline datum via `serialiseData` and hashes with `blake2b_256`.
+ */
+export const depositCommittedInfoHashFromInlineDataCbor = (
+  inlineDatumCbor: string,
+): Effect.Effect<string, HashingError> =>
+  hashHexWithBlake2b(
+    aikenSerialisedPlutusDataCborPreservingMapOrder(
+      inlineDatumCbor.toLowerCase(),
+    ),
+    32,
+  );
 
 /**
  * Blake2b-256 of a deposit event datum's canonical bytes — step-02's retained

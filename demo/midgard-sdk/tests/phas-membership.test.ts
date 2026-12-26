@@ -24,7 +24,7 @@ import {
 
 const moduleDir = dirname(fileURLToPath(import.meta.url));
 const repoRoot = resolve(moduleDir, "../../..");
-const realBlueprintPath = resolve(repoRoot, "onchain/aiken/plutus.json");
+const realBlueprintPath = resolve(repoRoot, "onchain/plutarch/plutus.json");
 
 const EMULATOR_PROTOCOL_PARAMETERS = {
   ...PROTOCOL_PARAMETERS_DEFAULT,

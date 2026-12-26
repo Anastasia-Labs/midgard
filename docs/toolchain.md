@@ -9,8 +9,7 @@ Both take their versions from the same places:
 - `demo/toolchain.json`: Node, Go, Rust, the PostgreSQL major, cardano-node,
   Ogmios, Kupo and mithril-client.
 - `packageManager` in `demo/package.json`: pnpm, with its tarball digest.
-- `demo/flake.lock`: the Aiken compiler (both routes run it through Nix, see
-  `onchain/aiken/AGENTS.md`).
+- `onchain/plutarch/flake.lock`: the pinned GHC/Plutarch toolchain (`nix develop ./onchain/plutarch`).
 
 `demo/flake.nix` reads the manifest directly. Everything else that names a
 version cannot: the Dockerfiles, the compose files and `.env.example`, CI's
@@ -33,8 +32,9 @@ observability stack run only under Docker.
 
 From `demo`:
 
-- `nix develop` opens a shell with Node, pnpm, Go, Rust, Aiken, PostgreSQL,
-  cardano-node, cardano-cli, Ogmios, Kupo and mithril-client.
+- `nix develop` opens a shell with Node, pnpm, Go, Rust, PostgreSQL,
+  cardano-node, cardano-cli, Ogmios, Kupo and mithril-client (for GHC/Cabal and
+  `midgard-export`, use `nix develop ./onchain/plutarch`).
 - `nix build .#<package>` builds one of them on its own:
 
 | Package                     | What it is                                                  |
@@ -48,7 +48,6 @@ From `demo`:
 | `cardano-node`              | cardano-node and cardano-cli, plus each network's config.   |
 | `ogmios`, `kupo`            | The chain-index services, from their release binaries.      |
 | `mithril-client`            | The snapshot client, from its release binary.               |
-| `aiken`                     | The pinned compiler.                                        |
 
 As in the images, each Midgard app's output carries its native binaries, each
 with a `.sha256`, under `native/`, and its wrapper sets only the environment
@@ -61,7 +60,7 @@ the apps take the contract blueprint as an input: run them from the
 repository root after building it, or set `MIDGARD_REAL_BLUEPRINT_PATH`.
 
 Nix CI builds and starts everything on `x86_64-linux`; other platforms are
-untested. Aiken, Ogmios, Kupo and mithril-client have no Intel macOS build,
+untested. Ogmios, Kupo and mithril-client have no Intel macOS build,
 so the development shell does not evaluate on `x86_64-darwin`.
 
 Two hashes pin what the Nix packages fetch: the workspace's pnpm store and the

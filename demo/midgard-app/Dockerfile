@@ -74,14 +74,18 @@ FROM sources AS public-build
 ARG MIDGARD_DEPLOYMENT_PROFILE=preprod-public
 ARG MIDGARD_RELEASE_REVISION
 COPY --from=release-source /config/deployments /workspace/config/deployments
-COPY --from=release-source /demo/flake.lock /workspace/demo/flake.lock
 COPY --from=release-source /demo/toolchain.json /workspace/demo/toolchain.json
 COPY --from=release-source /demo/scripts /workspace/demo/scripts
-COPY --from=release-source /onchain/aiken /workspace/onchain/aiken
-COPY --from=release-source /scripts/lib/aiken.mjs /workspace/scripts/lib/aiken.mjs
+COPY --from=release-source /onchain/plutarch/src /workspace/onchain/plutarch/src
+COPY --from=release-source /onchain/plutarch/app /workspace/onchain/plutarch/app
+COPY --from=release-source /onchain/plutarch/midgard-plutarch.cabal /workspace/onchain/plutarch/midgard-plutarch.cabal
+COPY --from=release-source /onchain/plutarch/cabal.project /workspace/onchain/plutarch/cabal.project
+COPY --from=release-source /onchain/plutarch/blueprint-schema.json /workspace/onchain/plutarch/blueprint-schema.json
+COPY --from=release-source /onchain/plutarch/flake.lock /workspace/onchain/plutarch/flake.lock
+COPY --from=release-source /scripts/lib/plutarch.mjs /workspace/scripts/lib/plutarch.mjs
 COPY --from=release-source /scripts/release/check-image-inputs.mjs /workspace/scripts/release/check-image-inputs.mjs
-COPY --from=onchain /plutus.json /workspace/onchain/aiken/plutus.json
-COPY --from=onchain /plutus.json.deployment.json /workspace/onchain/aiken/plutus.json.deployment.json
+COPY --from=onchain /plutus.json /workspace/onchain/plutarch/plutus.json
+COPY --from=onchain /plutus.json.deployment.json /workspace/onchain/plutarch/plutus.json.deployment.json
 RUN node scripts/deployment-profiles.mjs generate "$MIDGARD_DEPLOYMENT_PROFILE" \
   && node ../scripts/release/check-image-inputs.mjs "$MIDGARD_DEPLOYMENT_PROFILE" "$MIDGARD_RELEASE_REVISION" /workspace/public-build-inputs.json
 RUN pnpm --filter @al-ft/midgard-core run build:contrib-raw

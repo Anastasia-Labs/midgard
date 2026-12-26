@@ -19,6 +19,7 @@ import {
   buildNativeTxBinding,
   type NativeTxBindingContracts,
 } from "../native-tx-binding.js";
+import type { PublishedProofChunk } from "../proof-chunk-carriage.js";
 import type { ResolvedProverSigner } from "../runtime.js";
 import type { SubmitStep01TxInclusion } from "../step-support.js";
 import type { FaultProofWitnessReferenceScripts } from "../witness-reference-scripts.js";
@@ -42,6 +43,7 @@ export const buildNativeScriptInvalidStep01 = async ({
   threadOutRef,
   stateQueueBlockOutRef,
   txInclusion,
+  publishedProofChunks,
   referenceScriptUtxo,
   witnessReferenceScripts,
 }: {
@@ -54,6 +56,7 @@ export const buildNativeScriptInvalidStep01 = async ({
   readonly threadOutRef: string;
   readonly stateQueueBlockOutRef: string;
   readonly txInclusion: SubmitStep01TxInclusion;
+  readonly publishedProofChunks?: readonly PublishedProofChunk[];
   readonly referenceScriptUtxo: UTxO;
   readonly witnessReferenceScripts?: FaultProofWitnessReferenceScripts;
 }) => {
@@ -98,11 +101,12 @@ export const buildNativeScriptInvalidStep01 = async ({
     threadToken,
     stateQueueBlockOutRef,
     txInclusion,
+    ...(publishedProofChunks === undefined ? {} : { publishedProofChunks }),
     nextDatum,
     spendRedeemerSchema: NativeScriptInvalidStep01SpendRedeemerSchema,
-    wrapInclusionArgs: (args) => ({
+    wrapInclusionCarriage: (inclusion) => ({
       source: {
-        AcceptedSource: { inclusion: { RedeemerCarriedInclusion: [args] } },
+        AcceptedSource: { inclusion },
       },
     }),
     referenceScriptUtxo,

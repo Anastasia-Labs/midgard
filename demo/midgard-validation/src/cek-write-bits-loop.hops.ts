@@ -13,11 +13,13 @@
 import {
   emptyMidgardCekDataListSummary,
   type MidgardCekDataSequenceSummary,
+  midgardCekFlatRoot,
   prependMidgardCekDataListSummary,
 } from "@al-ft/midgard-core";
 
 import type { MidgardCekDirectValueWitness } from "./cek-builtin.argument-kinds.js";
 import type { MidgardCekBuiltinBudget } from "./cek-cost.js";
+import { buildMidgardCekDataIntegerNode } from "./cek-data-tree.js";
 import {
   MIDGARD_CEK_LOOP_HOP_BUDGET,
   type MidgardCekExUnits,
@@ -102,17 +104,27 @@ export const midgardCekWriteBitsLoopOf = (step: {
 const outside = (index: bigint, length: number): boolean =>
   index < 0n || index >= 8n * BigInt(length);
 
+/** Whether `index`'s `IntegerData` node has `memory >= 6` (`|index| >= 2^64`). */
+const isHugeInt = (index: bigint): boolean =>
+  index >= 1n << 64n || index <= -(1n << 64n);
+
 /**
  * The number of indices the hop from `cursor` opens: the most the model fits
- * in `budget` with the loop margin, at most `limit`, at least one; a
- * failure's hop ends at the first index outside the input it reaches.
+ * in `budget` with the loop margin, at most `limit`, at least one (or zero
+ * on hop 0 of an empty success list); a failure's hop stops before a huge
+ * integer (`|idx| >= 2^64`) so the next hop proves it in O(1) via `Constr 1`,
+ * or ends at the first small out-of-range index it reaches.
  */
 const hopSize = (
   loop: MidgardCekWriteBitsLoop,
   cursor: number,
   limit: number,
   budget: MidgardCekExUnits,
-): { readonly size: number; readonly shape: MidgardCekWriteBitsHopShape } => {
+): {
+  readonly size: number;
+  readonly hugeInt: boolean;
+  readonly shape: MidgardCekWriteBitsHopShape;
+} => {
   const shapeOf = (size: number, bytes: number, ends: boolean) => ({
     failure: loop.failure,
     first: cursor === 0,
@@ -121,11 +133,22 @@ const hopSize = (
     itemBytes: bytes,
     inputBytes: loop.input.length,
   });
+  if (!loop.failure && cursor === 0 && loop.indices.length === 0) {
+    return { size: 0, hugeInt: false, shape: shapeOf(0, 0, true) };
+  }
+  if (
+    loop.failure &&
+    cursor < loop.indices.length &&
+    isHugeInt(loop.indices[cursor]!)
+  ) {
+    return { size: 1, hugeInt: true, shape: shapeOf(1, 0, true) };
+  }
   let size = 0;
   let bytes = 0;
   let shape = shapeOf(0, 0, false);
   while (cursor + size < loop.indices.length && size < limit) {
     const index = loop.indices[cursor + size]!;
+    if (loop.failure && isHugeInt(index)) break;
     const nextBytes = bytes + loop.itemBytes[cursor + size]!;
     const ends = loop.failure
       ? outside(index, loop.input.length)
@@ -142,7 +165,7 @@ const hopSize = (
     if (ends && loop.failure) break;
   }
   if (size === 0) throw new Error("writeBits hop cannot open an index");
-  return { size, shape };
+  return { size, hugeInt: false, shape };
 };
 
 /** Every hop of `loop`, from the start, at most `limit` indices each. */
@@ -159,21 +182,39 @@ export const planMidgardCekWriteBitsHops = (
   let from: MidgardCekWriteBitsPlannedHop["from"] = null;
   let cursor = 0;
   for (;;) {
-    const { size, shape } = hopSize(loop, cursor, limit, budget);
+    const { size, hugeInt, shape } = hopSize(loop, cursor, limit, budget);
     const end = cursor + size;
     const whole = loop.suffixes[0]!;
-    const hop: MidgardCekWriteBitsHop = {
-      start:
-        cursor === 0
-          ? {
-              input: loop.input,
-              itemsCount: whole.length,
-              itemsRoot: Buffer.from(whole.root),
-            }
-          : null,
-      items: loop.indices.slice(cursor, end),
-      tail: loop.suffixes[end]!,
-    };
+    const start =
+      cursor === 0
+        ? {
+            input: loop.input,
+            itemsCount: whole.length,
+            itemsRoot: Buffer.from(whole.root),
+          }
+        : null;
+    const badIntNode = hugeInt
+      ? buildMidgardCekDataIntegerNode(
+          loop.indices[cursor]!,
+          midgardCekFlatRoot,
+        )
+      : null;
+    if (badIntNode !== null && badIntNode.kind !== "integer") {
+      throw new Error("expected integer data node for huge writeBits index");
+    }
+    const hop: MidgardCekWriteBitsHop =
+      badIntNode !== null
+        ? {
+            kind: "hugeInt",
+            start,
+            badNode: badIntNode,
+            tail: loop.suffixes[end]!,
+          }
+        : {
+            start,
+            items: loop.indices.slice(cursor, end),
+            tail: loop.suffixes[end]!,
+          };
     const cost = midgardCekWriteBitsHopCost(shape);
     let next: MidgardCekWriteBitsCarried | null;
     let charge: MidgardCekBuiltinBudget | null = null;

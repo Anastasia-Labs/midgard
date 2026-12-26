@@ -20,7 +20,10 @@ import {
 } from "@al-ft/midgard-sdk/fraud-proof";
 import { Data } from "@lucid-evolution/lucid";
 
-import { claimedItem } from "../evidence/claimed-coordinate.js";
+import {
+  claimedItem,
+  claimedReasonReachesPhase,
+} from "../evidence/claimed-coordinate.js";
 import {
   planTransactionOutputDatum,
   type TransactionOutputDatumPlan,
@@ -45,15 +48,60 @@ export type TransactionOutputFinding = {
   readonly itemIndex: bigint;
 };
 
-const reasonOutputIndex = (reason: RejectionReason | null): bigint => {
+const AFTER_OUTPUT_NON_CANONICAL_PHASE8_ARMS = new Set([
+  "MintDeclaredAssetLimit",
+  "ScriptSourceMissing",
+  "RedeemerMissing",
+  "UnusedScriptWitness",
+  "UnusedRedeemer",
+  "MintItemMalformed",
+]);
+
+/**
+ * Twin of Plutarch `TransactionOutputNonCanonical.pisAfterOutputNonCanonical`:
+ * returns whether `reason` runs strictly after `OutputNonCanonical(outputIndex)`.
+ */
+export const isReasonAfterOutputNonCanonical = (
+  reason: RejectionReason,
+  outputIndex: bigint,
+  bodyNetworkMismatch = false,
+): boolean => {
   if (
-    reason === null ||
-    typeof reason === "string" ||
-    !("OutputNonCanonical" in reason)
+    claimedReasonReachesPhase(
+      reason,
+      { body_network_mismatch: bodyNetworkMismatch },
+      9,
+    )
   ) {
-    return fail("typed rejection reason is not OutputNonCanonical");
+    return true;
   }
-  return reason.OutputNonCanonical.output_index;
+  if (reason === "NetworkIdMismatch") {
+    return !bodyNetworkMismatch && outputIndex === 0n;
+  }
+  if (typeof reason === "string") return false;
+  if ("OutputNonCanonical" in reason) {
+    return outputIndex < reason.OutputNonCanonical.output_index;
+  }
+  if ("OutputReferenceScriptMalformed" in reason) {
+    return outputIndex <= reason.OutputReferenceScriptMalformed.output_index;
+  }
+  if ("OutputReferenceScriptNodeLimit" in reason) {
+    return outputIndex <= reason.OutputReferenceScriptNodeLimit.output_index;
+  }
+  if ("OutputReferenceScriptDepthLimit" in reason) {
+    return outputIndex <= reason.OutputReferenceScriptDepthLimit.output_index;
+  }
+  if ("ProtectedOutputSignerMissing" in reason) {
+    return outputIndex <= reason.ProtectedOutputSignerMissing.output_index;
+  }
+  if ("PlutusScriptUndecodable" in reason) {
+    return (
+      reason.PlutusScriptUndecodable.item_kind === 1n &&
+      outputIndex <= reason.PlutusScriptUndecodable.item_index
+    );
+  }
+  const arm = Object.keys(reason)[0];
+  return arm !== undefined && AFTER_OUTPUT_NON_CANONICAL_PHASE8_ARMS.has(arm);
 };
 
 export const classifyTransactionOutputFinding = ({
@@ -67,9 +115,16 @@ export const classifyTransactionOutputFinding = ({
   if (typeof itemIndex !== "bigint") fail("output index is not an integer");
   if (subject.direction === PROOF_THREAD_DIRECTION_WRONGFUL_REJECTION) {
     const reason = subject.rejection_reason;
-    if (reason === null) fail("forced subject omitted its reason");
-    if (reasonOutputIndex(reason) !== itemIndex)
-      fail("typed reason coordinate differs from output coordinate");
+    if (reason === null) return fail("forced subject omitted its reason");
+    if (typeof reason !== "string" && "OutputNonCanonical" in reason) {
+      if (reason.OutputNonCanonical.output_index !== itemIndex)
+        fail("typed reason coordinate differs from output coordinate");
+    } else if (
+      itemIndex < 0n ||
+      !isReasonAfterOutputNonCanonical(reason, itemIndex, false)
+    ) {
+      fail("typed rejection reason is not OutputNonCanonical");
+    }
   } else if (
     subject.direction !== PROOF_THREAD_DIRECTION_WRONGFUL_ACCEPTANCE ||
     subject.rejection_reason !== null
@@ -225,8 +280,27 @@ export const prepareTransactionOutputEvidence = ({
 
 export const transactionOutputEvidenceCloses = (
   evidence: TransactionOutputEvidence,
-): boolean =>
-  terminalVerdictContradiction(evidence.subject, !evidence.canonical);
+): boolean => {
+  const { subject } = evidence;
+  if (!verdictSubjectIsCanonical(subject)) return false;
+  if (subject.direction === PROOF_THREAD_DIRECTION_WRONGFUL_ACCEPTANCE) {
+    return terminalVerdictContradiction(subject, !evidence.canonical);
+  }
+  const reason = subject.rejection_reason;
+  if (reason === null) return false;
+  if (
+    typeof reason !== "string" &&
+    "OutputNonCanonical" in reason &&
+    reason.OutputNonCanonical.output_index === evidence.itemIndex
+  ) {
+    return terminalVerdictContradiction(subject, !evidence.canonical);
+  }
+  return (
+    !evidence.absent &&
+    !evidence.canonical &&
+    isReasonAfterOutputNonCanonical(reason, evidence.itemIndex, false)
+  );
+};
 
 export const TransactionOutputVerdictSubjectSchema = VerdictSubjectSchema;
 export const TransactionOutputBoundOutputSchema = Data.Object({

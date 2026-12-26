@@ -1,4 +1,12 @@
+import {
+  type DecodedInputSetUniquenessStep02State,
+  decodeInputSetUniquenessStep02Datum,
+} from "@al-ft/midgard-sdk/fraud-proof";
+import type { UTxO } from "@lucid-evolution/lucid";
+
+import type { ResolvedProverSigner } from "../runtime.js";
 import { type LocallyEvaluatedTransaction } from "../workflow/transaction-boundary.js";
+import { INPUT_SET_UNIQUENESS_CATEGORY_LABEL } from "./contracts.js";
 import type { InputSetUniquenessClaim } from "./scan.js";
 import {
   inputSetUniquenessStepLabel,
@@ -6,6 +14,32 @@ import {
 } from "./submit-common.js";
 
 export const STEP_LABEL = inputSetUniquenessStepLabel(1);
+
+/**
+ * Reads either the legacy 1-field accepted state (`source_kind = 0`) or the
+ * 2-field forced Direction-A state (`[bad_tx_id, source_kind]`) from a live
+ * step-02 thread datum, ensuring it belongs to `signer`.
+ */
+export const requireInputSetUniquenessStep02State = ({
+  threadUtxo,
+  signer,
+}: {
+  readonly threadUtxo: UTxO;
+  readonly signer: ResolvedProverSigner;
+}): DecodedInputSetUniquenessStep02State => {
+  if (threadUtxo.datum == null) {
+    throw new Error(
+      `${INPUT_SET_UNIQUENESS_CATEGORY_LABEL}: thread carries no inline datum`,
+    );
+  }
+  const datum = decodeInputSetUniquenessStep02Datum(threadUtxo.datum);
+  if (datum.fraud_prover !== signer.paymentKeyHash || datum.data === null) {
+    throw new Error(
+      `${INPUT_SET_UNIQUENESS_CATEGORY_LABEL}: ${STEP_LABEL} datum does not name the signer and a state`,
+    );
+  }
+  return datum.data;
+};
 
 export type InputSetUniquenessStep02Build = {
   readonly transaction: LocallyEvaluatedTransaction;

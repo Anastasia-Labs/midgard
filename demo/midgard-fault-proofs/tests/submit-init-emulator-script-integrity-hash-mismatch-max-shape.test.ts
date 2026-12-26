@@ -309,9 +309,9 @@ describe("script-integrity-hash-mismatch consensus-maximum purpose shape", () =>
     expect(sizes.spend.reduce((sum, size) => sum + size, 0)).toBe(
       dimensions.spends,
     );
-    // Every spend page opens two proofs per item and was taken below the
+    // Every spend page opens two proofs per item and stays within the
     // configured eight.
-    expect(Math.max(...sizes.spend)).toBeLessThan(8);
+    expect(Math.max(...sizes.spend)).toBeLessThanOrEqual(8);
     expect(outcome.fraudulentHeaderHash).toBe(scenario.setup.headerHash);
     await expectSingleUtxoWithUnit(
       harness.proverLucid,

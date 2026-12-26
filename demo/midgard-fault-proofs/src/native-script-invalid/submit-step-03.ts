@@ -227,7 +227,7 @@ export const buildNativeScriptInvalidStep03AbsentFinalize = async ({
     family: FAMILY,
     stepIndex,
   });
-  if (state.script_item_hash !== NATIVE_SCRIPT_INVALID_ABSENT_SCRIPT_ITEM_HASH)
+  if (state.item_commitment !== NATIVE_SCRIPT_INVALID_ABSENT_SCRIPT_ITEM_HASH)
     throw new Error(`${FAMILY}: thread carries a selected script`);
   signer.selectWallet(lucid);
   return await buildLinearFaultFinalize({

@@ -52,7 +52,10 @@ const scenarios = {
   "push to the working branch": {
     event: "push",
     branch: workingBranch,
-    files: ["demo/mg-sequencer/src/index.ts", "onchain/aiken/lib/x.ak"],
+    files: [
+      "demo/mg-sequencer/src/index.ts",
+      "onchain/plutarch/src/Midgard/Lib/Hub.hs",
+    ],
     runs: ["public-images:*"],
   },
   "docs-only pull request": {
@@ -68,19 +71,13 @@ const scenarios = {
   "onchain/** pull request": {
     event: "pull_request",
     branch: "main",
-    files: ["onchain/aiken/validators/state_queue.ak"],
+    files: ["onchain/plutarch/src/Midgard/Validators/StateQueue.hs"],
     runs: [
-      "aiken-ci:deployment-profiles",
-      "aiken-ci:guard-self-tests",
-      "aiken-ci:aiken",
-      "aiken-ci:shard-plan",
-      "aiken-ci:aiken-tests",
-      "aiken-ci:shard-collector",
-      "aiken-ci:gate",
+      "plutarch-ci:deployment-profiles",
+      "plutarch-ci:plutarch-tests",
+      "plutarch-ci:gate",
       ...[
-        "aiken-fork",
-        "blueprint",
-        "test-blueprints",
+        "blueprints",
         "compose-render",
         "golden-channels",
         "lucid-midgard",
@@ -180,35 +177,17 @@ const scenarios = {
     event: "pull_request",
     branch: workingBranch,
     files: [
-      "scripts/preflight/aiken-fmt-check.mjs",
+      "scripts/preflight/plutarch-build-check.mjs",
       "scripts/preflight/run.test.mjs",
     ],
     runs: ["repo-tools-ci:repo-tools", "agent-skills-ci:skills"],
-  },
-  // Aiken CI holds every script budget to its ceiling, so an edit to the
-  // table or its accessor re-runs it.
-  "script budget table pull request": {
-    event: "pull_request",
-    branch: workingBranch,
-    files: [
-      "demo/midgard-core/src/script-budgets.json",
-      "demo/midgard-core/src/script-budgets.ts",
-    ],
-    runs: [
-      "aiken-ci:*",
-      "midgard-node-ci:*",
-      "docs-site-ci:build",
-      "repo-tools-ci:repo-tools",
-      "agent-skills-ci:skills",
-      ...publicImageChecks,
-    ],
   },
   "shared package task helper pull request": {
     event: "pull_request",
     branch: workingBranch,
     files: ["demo/scripts/package-tasks.mjs"],
     runs: [
-      "aiken-ci:*",
+      "plutarch-ci:*",
       "midgard-node-ci:*",
       "nix-ci:nix",
       "docs-site-ci:build",
@@ -222,7 +201,7 @@ const scenarios = {
     branch: "main",
     files: ["demo/scripts/package-tasks.mjs"],
     runs: [
-      "aiken-ci:*",
+      "plutarch-ci:*",
       "midgard-node-ci:*",
       "nix-ci:nix",
       "docs-site-ci:build",
@@ -287,7 +266,7 @@ const scenarios = {
     branch: "main",
     files: everyWorkflowFile,
     runs: [
-      "aiken-ci:*",
+      "plutarch-ci:*",
       "docs-site-ci:build",
       "latex-ci:generate_pdf",
       "midgard-node-ci:*",

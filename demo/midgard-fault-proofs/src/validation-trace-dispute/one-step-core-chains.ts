@@ -1,41 +1,8 @@
 /** The arm chain each CEK core group's step settles through
- * (cek-semantic-chain): the holders a thread of ours visits from the CEK
- * core step binder to the settle, in order, and the facts each hop writes
- * into the bound it carries on. Every hop is redeemed by the arm witness the
- * binder bound and writes the bound with its progress one higher; only the
- * facts differ, and those are a function of the witness alone.
- *
- * The routes, which hop writes which kind of facts (`CekCoreFacts`) and where
- * group 7's roots route a builtin failure (`cekCoreFailureRoute`) are the
- * rows of the CEK core chain table (midgard-sdk contracts/cek-core-chain.ts),
- * read once here. This module picks group 5's semantic stage by the tag and
- * group 7's route by the tag and the size of the first argument, and writes
- * each kind of facts from the witness. Group 7's roots refuse a builtin past
- * the protocol version 10 ones, and only a writeBits failure takes the
- * writeBits loop.
- *
- * A staged builtin step (arm 31, semantics groups 7 to 9 and 11: a
- * byte-string, string, integer or conversion builtin whose operands do not
- * fit the direct carriage bound) settles through the same group-5 chain, its
- * last stage the staged stage `midgardCekSemanticGroup` picks, with the same
- * facts. Its material names the staging outputs that hold its staged
- * operands; those are read as reference inputs, so the driver stages the
- * operands, waits for their confirmation depth and fills the output
- * references in before the plan commits the step's evidence; a staged
- * builtin failure's (group 7) staged operands are staged and read the same
- * way. The tag also picks how the material decodes
- * (`decodeCekCoreSemanticMaterial`). A tag with no stage leaves the step
- * unresolved, with its reason. `cekCoreStagedSemanticStage` names the staged
- * stage of each staged semantics group (7, 8 and 11).
- *
- * The staged product (group 9), serialise (10, serialiseData) and writeBits
- * (12) stages are loops (one-step-core-loops.ts): the chain visits the stage
- * once per hop of its loop, each visit but the last writing the loop's facts
- * and leaving the progress as it was. The writeBits loop also walks a
- * writeBits failure's indices after group 7's roots, to the hop that opens
- * the index outside the input. A serialiseData step reads R, its result's
- * bytes, from staging outputs the driver stages as it stages a staged step's
- * operands. */
+ * (cek-semantic-chain): the holders a thread visits from the CEK core step
+ * binder to the settle, in order, and the facts each hop writes into the bound.
+ * The routes, facts kinds (`CekCoreFacts`), and group 7's 8-slot failure
+ * dispatch (`cekCoreFailureSlot`) come from `midgard-sdk` `cek-core-chain.ts`. */
 import type { MidgardCekStagedOutRef } from "@al-ft/midgard-core";
 import {
   CEK_CORE_ARM_HOP_COUNTS,
@@ -44,8 +11,7 @@ import {
   CEK_CORE_ROLES,
   cekCoreContractName,
   type CekCoreFacts,
-  type CekCoreFailureRoute,
-  cekCoreFailureRoute,
+  cekCoreFailureSlot,
   type CekCoreRole,
   cekCoreRoute,
   SemanticBuiltinWitness,
@@ -111,9 +77,15 @@ export const decodeCekCoreSemanticMaterial = (
   tag: bigint,
   material: Data,
 ): CekCoreSemanticMaterial => {
-  const group = midgardCekSemanticGroup(tag);
+  const materialTag =
+    material instanceof Constr ? Number(material.index) : undefined;
+  const group = midgardCekSemanticGroup(tag, materialTag);
   if (group === null)
     throw new Error(`builtin ${tag.toString()} has no semantics group`);
+  if (group === 18)
+    throw new Error(
+      `builtin ${tag.toString()} with material tag 1 routes to the semantic memory loop, not a semantic witness`,
+    );
   return (MATERIAL_DECODERS[group] ?? semanticMaterial)(Data.to(material));
 };
 
@@ -124,10 +96,10 @@ const routeOf = (route: readonly CekCoreRole[] | undefined) => {
 };
 
 /** Each core group's route up to the stage its step's witness picks (group
- * 5's through its budget hop), group 7's through the material hop. */
+ * 5's through its budget hop), group 7's through slot 0 (`semanticFailureMaterial`). */
 const CHAINS = Object.freeze(
   CEK_CORE_GROUP_ENTRIES.map((_, group) =>
-    routeOf(cekCoreRoute(group, { failure: "material" })),
+    routeOf(cekCoreRoute(group, { failureSlot: 0 })),
   ),
 );
 
@@ -175,12 +147,14 @@ export const cekCoreStagedSemanticStage = (
 ): ValidationTraceArmHolder | null =>
   STAGED_SEMANTIC_STAGES.get(midgardCekSemanticGroup(tag) ?? -1) ?? null;
 
-/** Group 7's route through each stage its roots go on to. */
-const FAILURE_ROUTES = Object.freeze({
-  material: routeOf(cekCoreRoute(7, { failure: "material" })),
-  staged: routeOf(cekCoreRoute(7, { failure: "staged" })),
-  loop: routeOf(cekCoreRoute(7, { failure: "loop" })),
-} satisfies Record<CekCoreFailureRoute, readonly ValidationTraceArmHolder[]>);
+/** Group 7's route through each of its 8 failure slots (`0..7`). */
+const FAILURE_STAGES = CEK_CORE_CHAIN.semanticFailureRoots.to;
+
+const FAILURE_ROUTES = Object.freeze(
+  FAILURE_STAGES.map((_, failureSlot) =>
+    routeOf(cekCoreRoute(7, { failureSlot })),
+  ),
+);
 
 /** Every arm holder, each once. */
 export const CEK_CORE_ARM_HOLDERS: readonly ValidationTraceArmHolder[] =
@@ -188,7 +162,7 @@ export const CEK_CORE_ARM_HOLDERS: readonly ValidationTraceArmHolder[] =
     ...new Set([
       ...CHAINS.flat(),
       ...SEMANTIC_STAGES,
-      ...Object.values(FAILURE_ROUTES).flat(),
+      ...FAILURE_ROUTES.flat(),
     ]),
   ]);
 
@@ -208,12 +182,12 @@ export const isValidationTraceArmHolder = (
 export const isCekCoreBuiltinGroup = (group: CekCoreGroup): boolean =>
   CEK_CORE_ARM_HOP_COUNTS[group]! > 1n;
 
-/** The single-hop arms' holders (groups 0, 1, 2 and 11), in group order. */
+/** The single-hop arms' holders (groups 0, 1, 2, 11, 15 and 16), in group order. */
 export const CEK_CORE_SINGLE_HOP_ARM_HOLDERS = Object.freeze(
   CHAINS.filter((_, group) => CEK_CORE_ARM_HOP_COUNTS[group] === 1n).map(
     ([holder]) => holder!,
   ),
-) as readonly (typeof CEK_CORE_GROUP_ENTRIES)[0 | 1 | 2 | 11][];
+) as readonly (typeof CEK_CORE_GROUP_ENTRIES)[0 | 1 | 2 | 11 | 15 | 16][];
 
 /** The arm holders of the builtin chains, which a deployment installs
  * apart from the single-hop arms. */
@@ -378,7 +352,9 @@ const factsAlong = (
 const semanticTag = (witness: MidgardCekCoreStepWitness): bigint => {
   if (
     witness.kind === "executeBuiltinSemantic" ||
-    witness.kind === "executeBuiltinStaged"
+    witness.kind === "executeBuiltinStaged" ||
+    witness.kind === "executeBuiltinSemanticMemory" ||
+    witness.kind === "executeBuiltinPv11Loop"
   )
     return witness.tag;
   if (witness.kind === "executeBuiltinSerialise") return 51n;
@@ -398,7 +374,13 @@ const semanticRoute = (
   // the staged verifier (midgard-validation cek-staged-builtin.verify.ts),
   // and our executor writes none (cek-executor.staged-builtins.ts).
   const tag = semanticTag(witness);
-  const group = midgardCekSemanticGroup(tag);
+  const materialTag =
+    witness.kind === "executeBuiltinSemanticMemory"
+      ? 1
+      : witness.kind === "executeBuiltinSemantic"
+        ? (witness.material.constructorIndex ?? 0)
+        : 0;
+  const group = midgardCekSemanticGroup(tag, materialTag);
   const route = group === null ? undefined : SEMANTIC_ROUTES[group];
   if (route === undefined)
     throw new Error(`semantic builtin ${tag.toString()} has no semantic stage`);
@@ -406,16 +388,16 @@ const semanticRoute = (
 };
 
 /** Group 7's route for an arm-36 witness: where its roots route the
- * builtin's failure (`cekCoreFailureRoute`), by its tag and the size of its
- * first argument. Only a writeBits failure takes the writeBits loop, and it
- * takes no other route. */
+ * builtin's failure (`cekCoreFailureSlot`), by its tag, first argument
+ * memory size, and material constructor tag. */
 const failureRoute = (
   witness: MidgardCekCoreStepWitness,
 ): readonly ValidationTraceArmHolder[] => {
   if (
     witness.kind !== "executeBuiltinSemanticFailure" &&
     witness.kind !== "executeBuiltinStagedFailure" &&
-    witness.kind !== "executeBuiltinWriteBitsFailure"
+    witness.kind !== "executeBuiltinWriteBitsFailure" &&
+    witness.kind !== "executeBuiltinPv11LoopFailure"
   )
     throw new Error("a semantic failure step has another witness");
   const tag =
@@ -423,20 +405,26 @@ const failureRoute = (
       ? WRITE_BITS_TAG
       : witness.tag;
   const [input] = witness.arguments;
-  const route = cekCoreFailureRoute(
+  const materialTag =
+    witness.kind === "executeBuiltinSemanticFailure"
+      ? (witness.material.constructorIndex ?? 0)
+      : 0;
+  const slot = cekCoreFailureSlot(
     tag,
     input?.kind === "semanticConstant" ? input.witness.memory : null,
+    materialTag,
   );
-  if (route === undefined)
+  if (slot === undefined)
     throw new Error(`group 7's roots refuse builtin ${tag.toString()}`);
+  const pv11LoopSlot = slot >= 3 && slot <= 6;
   if (
-    (route === "loop") !==
-    (witness.kind === "executeBuiltinWriteBitsFailure")
+    (slot === 2) !== (witness.kind === "executeBuiltinWriteBitsFailure") ||
+    pv11LoopSlot !== (witness.kind === "executeBuiltinPv11LoopFailure")
   )
     throw new Error(
-      `a semantic failure step group 7's roots route to the ${route} hop has another witness`,
+      `a semantic failure step group 7's roots route to slot ${slot.toString()} has another witness`,
     );
-  return FAILURE_ROUTES[route];
+  return FAILURE_ROUTES[slot]!;
 };
 
 /** The chain of `holders`, which write `facts`, then the loop arm `stage`

@@ -40,7 +40,7 @@
     "anastasia-labs"
   ],
   "author": "Anastasia Labs",
-  "license": "ISC",
+  "license": "BUSL-1.1",
   "dependencies": {
     "@aiken-lang/merkle-patricia-forestry": "github:Anastasia-Labs/merkle-patricia-forestry#b139785f7c118854f9824c26cc443e2df95cb50e&path:/off-chain",
     "@al-ft/l1-node-transport": "workspace:*",

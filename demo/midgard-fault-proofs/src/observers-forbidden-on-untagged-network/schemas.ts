@@ -19,11 +19,23 @@ export const ObserversForbiddenStep01RedeemerSchema =
 export const ObserversForbiddenStep02DatumSchema = faultProofStepDatumSchema(
   ObserversForbiddenStateSchema,
 );
-export const ObserversForbiddenStep02ArgsSchema = Data.Object({
-  input_index: Data.Integer(),
-  output_index: Data.Integer(),
-  fraud_proof_mint_redeemer_index: Data.Integer(),
-  observer_opening: FieldOpeningSchema,
-});
+export const ObserversForbiddenStep02ArgsSchema = Data.Enum([
+  Data.Object({
+    Full: Data.Object({
+      input_index: Data.Integer(),
+      output_index: Data.Integer(),
+      fraud_proof_mint_redeemer_index: Data.Integer(),
+      observer_opening: FieldOpeningSchema,
+    }),
+  }),
+  Data.Object({
+    ShortCircuit: Data.Object({
+      input_index: Data.Integer(),
+      output_index: Data.Integer(),
+      fraud_proof_mint_redeemer_index: Data.Integer(),
+      native_tx_compact_cbor: Data.Bytes(),
+    }),
+  }),
+]);
 export const ObserversForbiddenStep02RedeemerSchema =
   faultProofStepRedeemerSchema(ObserversForbiddenStep02ArgsSchema);

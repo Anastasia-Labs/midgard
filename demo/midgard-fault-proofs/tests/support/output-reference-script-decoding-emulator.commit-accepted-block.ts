@@ -35,7 +35,6 @@ import {
   expectRegisteredChainParity,
   familyStepsFromRegisteredChain,
 } from "./emulator/registered-chain.js";
-import { TRACED_REFUSALS } from "./emulator/traced-refusals.js";
 import { setupFraudulentBlock } from "./submit-init/removal.js";
 
 export const network = "Custom" as const;
@@ -234,7 +233,6 @@ export const createMeasurementRecorder = () => {
     }
   };
   const recordPublication = (stepIndex: number, measurement: Measurement) => {
-    if (TRACED_REFUSALS) return;
     const name = `publish-step0${(stepIndex + 1).toString()}`;
     expect(measurement.completeSignedBytes, name).toBeLessThanOrEqual(15_872);
   };

@@ -1,10 +1,13 @@
+import { buildMidgardBoundedItem } from "@al-ft/midgard-core";
 import { type MidgardNativeTxFull } from "@al-ft/midgard-core/codec";
-import type * as SDK from "@al-ft/midgard-sdk/fraud-proof";
+import * as SDK from "@al-ft/midgard-sdk/fraud-proof";
 import { expect } from "vitest";
 
 import {
+  WITNESS_SCRIPT_DECODING_FIELD_INDEX,
   witnessScriptDecodingCheckpoint,
   type WitnessScriptDecodingEvidence,
+  WitnessScriptDecodingResultClasses,
 } from "../src/witness-script-decoding/witness-script-decoding.js";
 import { type CompleteSignedTransactionMeasurement } from "./support/emulator/measurement.js";
 import { createLifecycleCoverageRecorder } from "./support/lifecycle-coverage.js";
@@ -125,3 +128,51 @@ export const exactWitnessScanState = (
   }),
   result_class: BigInt(evidence.initialResultClass),
 });
+
+/**
+ * Exact step-02 successor state for an over-bound (32,769 B) accepted
+ * header-malformed shape so step 02 is exercised with matching subject,
+ * witness-set hash, item commitment and checkpoint, isolating the
+ * `total_length <= 32,768` field-bound refusal.
+ */
+export const exactOverBoundWitnessScanState = (
+  nextExpectedScriptHash: string,
+  shape: Shape,
+): SDK.WitnessScriptDecodingScanState => {
+  const item = shape.items[0]!;
+  const bounded = buildMidgardBoundedItem({
+    fieldIndex: WITNESS_SCRIPT_DECODING_FIELD_INDEX,
+    itemIndex: 0,
+    bytes: item,
+  });
+  const subject = SDK.acceptedVerdictSubject(shape.txId);
+  const itemCommitmentHex = bounded.commitment.toString("hex");
+  const accusedClass = BigInt(WitnessScriptDecodingResultClasses.Pending);
+  return {
+    bound: {
+      subject,
+      witness_set_hash: shape.carriage.witnessSetHash,
+      script_index: 0n,
+      accused_class: accusedClass,
+    },
+    total_length: BigInt(item.length),
+    item_commitment: itemCommitmentHex,
+    control_cbor: "",
+    next_expected_script_hash: nextExpectedScriptHash,
+    checkpoint_hash: witnessScriptDecodingCheckpoint({
+      evidence: {
+        finding: {
+          subject,
+          witnessSetHash: shape.carriage.witnessSetHash,
+          scriptIndex: 0n,
+          accusedClass,
+        },
+        itemLength: item.length,
+        itemCommitmentHex,
+      } as WitnessScriptDecodingEvidence,
+      controlCbor: "",
+      nextExpectedScriptHash,
+    }),
+    result_class: BigInt(WitnessScriptDecodingResultClasses.HeaderMalformed),
+  };
+};

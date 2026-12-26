@@ -33,19 +33,18 @@ import {
 } from "@lucid-evolution/lucid";
 
 import { type FaultProofTurn, isPrerequisiteTurn } from "./fault-proof-turn.js";
-import {
-  type FaultProofFieldOpeningPlan,
-  planFaultProofFieldOpening,
-} from "./field-opening.plan-fault-proof-field-opening.js";
-import {
-  faultProofFieldCarriage,
-  publishFaultProofFieldCarriage,
-} from "./field-opening.publish-fault-proof-field-carriage.js";
+import { type FaultProofFieldOpeningPlan } from "./field-opening.plan-fault-proof-field-opening.js";
+import { publishFaultProofFieldCarriage } from "./field-opening.publish-fault-proof-field-carriage.js";
 import {
   requireLinearFaultReferenceScript,
   requireLinearFaultStepState,
   requireLinearFaultThreadUtxo,
 } from "./linear-fault-family.js";
+import {
+  filterMinFeeRawPublicationUtxos,
+  minFeeFieldCarriage,
+  planMinFeeFieldOpenings,
+} from "./min-fee/field-planning.js";
 import {
   MIN_FEE_CATEGORY_LABEL,
   type MinFeeContracts,
@@ -97,24 +96,17 @@ const planFields = ({
   readonly signer: ResolvedProverSigner;
   readonly publishCarriages: boolean;
 }): readonly FaultProofFieldOpeningPlan[] =>
-  fieldItemCbors.map((itemCbors, fieldIndex) =>
-    planFaultProofFieldOpening({
-      anchorSourceKind: state.subject.source_kind === 1n ? 1n : 0n,
-      fieldIndex,
-      anchorTxId: state.bad_tx_id,
-      nativeTxCompactCbor,
-      itemCbors,
-      owner: signer.paymentKeyHash,
-      publish: publishCarriages,
-      ...(fieldIndex < 6
-        ? {}
-        : {
-            witnessSet,
-            anchorWitnessSetHash: state.bad_tx.witness_set_hash,
-          }),
-      label: `${STEP_LABEL} field ${fieldIndex.toString()}`,
-    }),
-  );
+  planMinFeeFieldOpenings({
+    anchorSourceKind: state.subject.source_kind === 1n ? 1n : 0n,
+    anchorTxId: state.bad_tx_id,
+    anchorWitnessSetHash: state.bad_tx.witness_set_hash,
+    nativeTxCompactCbor,
+    witnessSet,
+    fieldItemCbors,
+    owner: signer.paymentKeyHash,
+    publishCarriages,
+    labelPrefix: STEP_LABEL,
+  });
 
 export type MinFeeStep02Build = {
   readonly transaction: LocallyEvaluatedTransaction;
@@ -239,6 +231,9 @@ export const buildMinFeeStep02 = async ({
     // production workflow disables it so every publication is a distinct,
     // durable, authenticated action before this proof step is built.
     for (const [fieldIndex, planned] of plans.entries()) {
+      // Tier-3 certified fields read only the minted §8.6 certificate in O(1);
+      // chunks are never referenced by `min_fee/step_02`.
+      if (planned.plan.tier !== "RawUtxo") continue;
       const carriage = await publishFaultProofFieldCarriage({
         materials,
         lucid,
@@ -268,9 +263,11 @@ export const buildMinFeeStep02 = async ({
     label: `${STEP_LABEL} fraud-proof mint`,
   });
   // Every reference input the transaction reads; the field carriages index the
-  // built set inside the redeemer.
+  // built set inside the redeemer. Tier-3 certified fields read only their
+  // §8.6 certificate UTxOs, omitting chunk publications completely.
+  const rawPublications = filterMinFeeRawPublicationUtxos(plans, published);
   const referenceInputs = uniqueUtxos([
-    ...published,
+    ...rawPublications,
     ...certificateUtxos,
     stepReference,
     ...computationThreadMintCarriage.referenceInputs,
@@ -305,7 +302,7 @@ export const buildMinFeeStep02 = async ({
   const spendRedeemer = ((ctx) => {
     const fieldCarriages = plans.map(
       (planned, fieldIndex): FieldCarriage =>
-        faultProofFieldCarriage({
+        minFeeFieldCarriage({
           planned,
           referenceInputs: ctx.referenceInputs,
           certificatePolicyId: contracts.fieldPreimageCertificatePolicyId,

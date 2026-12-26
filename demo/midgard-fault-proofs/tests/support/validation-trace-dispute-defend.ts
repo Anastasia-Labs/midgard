@@ -179,6 +179,11 @@ export const withDecoyThreads = (
               ...built.thread,
               header: { ...built.thread.header, defender_vkh: decoy },
             },
+            expiry_header: {
+              started_at: built.thread.header.started_at,
+              defender_vkh: decoy,
+              thread_expiry_v1: config.thread_expiry_v1,
+            },
           },
           SDK.CaseThreadDatum,
         ),

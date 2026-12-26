@@ -1,6 +1,10 @@
+import { encodeMidgardNativeTxProofFieldLengths } from "@al-ft/midgard-core";
 import { type CommittedFieldClaim } from "@al-ft/midgard-sdk/fraud-proof";
 
-import { type PreparedFieldPreimageLengthWorkflow } from "../src/field-preimage-length-mismatch/workflow.js";
+import {
+  type PreparedFieldPreimageLengthWorkflow,
+  prepareFieldPreimageLengthWorkflow,
+} from "../src/field-preimage-length-mismatch/workflow.js";
 import { WORKFLOW } from "./field-preimage-length-mismatch-lifecycle.registered-contracts.js";
 import { setup } from "./field-preimage-length-mismatch-lifecycle.setup.js";
 import { FIELD_PREIMAGE_LENGTH_FORCED_FIELD_INDEX } from "./support/field-preimage-length-mismatch-forced-fixture.js";
@@ -40,6 +44,26 @@ export const inlineBodyClaim = (
     carriage: { Inline: { preimage: Buffer.from(preimage).toString("hex") } },
   },
 });
+
+export const prepareOverBoundForcedRejection = (
+  headerHash: string,
+  transactionId: string,
+  fieldIndex: number,
+) =>
+  prepareFieldPreimageLengthWorkflow({
+    headerHash,
+    transactionId,
+    direction: "wrongfulRejection",
+    sourceKind: "forced",
+    fieldIndex,
+    fieldPreimageLengthsCbor: encodeMidgardNativeTxProofFieldLengths([
+      32_769, 0, 0, 0, 0, 0, 0, 0, 0,
+    ]),
+    fieldPreimage: Buffer.alloc(32_769),
+    forcedRejectionReason: {
+      FieldPreimageLengthMismatch: { field_index: BigInt(fieldIndex) },
+    },
+  });
 
 /**
  * `setup` over a retained-root forced leaf, exposing that leaf directly. A

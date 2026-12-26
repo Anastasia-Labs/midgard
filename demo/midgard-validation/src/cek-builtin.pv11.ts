@@ -6,6 +6,7 @@
  */
 import { type MidgardCekDirectValueWitness } from "./cek-builtin.argument-kinds.js";
 import {
+  decodeMidgardCekConstantTypeCbor,
   decodeMidgardCekConstantWitness,
   encodeMidgardCekConstantTypeCbor,
   encodeMidgardCekPlutusData,
@@ -126,15 +127,36 @@ export const midgardCekPv11BuiltinCostSizes = (
   };
   switch (tag) {
     case 87n:
-      return [0, 1, 2].map((index) =>
-        midgardCekIntegerMemorySize(integerOf(arg(index))),
-      );
+      return [0, 1, 2].map((index) => {
+        const value = arg(index);
+        if (value.kind === "semanticConstant") {
+          if (
+            decodeMidgardCekConstantTypeCbor(value.witness.typeCbor).kind !==
+            "integer"
+          ) {
+            throw new Error("V1 PV 11 builtin requires an integer");
+          }
+          return value.witness.memory;
+        }
+        return midgardCekIntegerMemorySize(integerOf(value));
+      });
     case 88n:
       sequenceOf(arg(1), "list");
       return [literalSize(integerOf(arg(0))), 0n];
-    case 89n:
-      sequenceOf(arg(0), "array");
+    case 89n: {
+      const value = arg(0);
+      if (value.kind === "semanticConstant") {
+        if (
+          decodeMidgardCekConstantTypeCbor(value.witness.typeCbor).kind !==
+          "array"
+        ) {
+          throw new Error("V1 PV 11 builtin requires an array");
+        }
+        return [0n];
+      }
+      sequenceOf(value, "array");
       return [0n];
+    }
     case 90n:
       return [BigInt(sequenceOf(arg(0), "list").items.length)];
     case 91n:
@@ -155,8 +177,19 @@ export const midgardCekPv11BuiltinCostSizes = (
         midgardCekValueEntryCount(valueOf(arg(0))),
         midgardCekValueEntryCount(valueOf(arg(1))),
       ];
-    case 98n:
-      return [midgardCekValueEntryCount(valueOf(arg(0)))];
+    case 98n: {
+      const value = arg(0);
+      if (value.kind === "semanticConstant") {
+        if (
+          decodeMidgardCekConstantTypeCbor(value.witness.typeCbor).kind !==
+          "value"
+        ) {
+          throw new Error("V1 PV 11 builtin requires a Value");
+        }
+        return [value.witness.memory];
+      }
+      return [midgardCekValueEntryCount(valueOf(value))];
+    }
     case 99n: {
       const { type, payload } = decoded(arg(0));
       if (type.kind !== "data") {

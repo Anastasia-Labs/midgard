@@ -80,7 +80,7 @@ export const measuredAt = (
  * (tests/validation-trace-dispute-one-step-input-sets-inline-cap.test.ts).
  * An input-sets field is a whole number of 40-byte out-refs, and this is
  * the longest such field that fits. */
-export const VALIDATION_TRACE_INPUT_SETS_INLINE_MAX_PREIMAGE_BYTES = 13_643;
+export const VALIDATION_TRACE_INPUT_SETS_INLINE_MAX_PREIMAGE_BYTES = 13_603;
 /** That limit, with what its step carried beside the field. */
 export const VALIDATION_TRACE_INPUT_SETS_INLINE_LIMIT = measuredAt(
   VALIDATION_TRACE_INPUT_SETS_INLINE_MAX_PREIMAGE_BYTES,
@@ -92,7 +92,7 @@ export const VALIDATION_TRACE_INPUT_SETS_INLINE_LIMIT = measuredAt(
  * of 103-byte witnesses
  * (the validation-trace dispute one-step signatures-address
  * inline-cap test). */
-export const VALIDATION_TRACE_SIGNATURES_ADDRESS_INLINE_MAX_PREIMAGE_BYTES = 13_701;
+export const VALIDATION_TRACE_SIGNATURES_ADDRESS_INLINE_MAX_PREIMAGE_BYTES = 13_598;
 /** That limit, with what its step carried beside the field. */
 export const VALIDATION_TRACE_SIGNATURES_ADDRESS_INLINE_LIMIT = measuredAt(
   VALIDATION_TRACE_SIGNATURES_ADDRESS_INLINE_MAX_PREIMAGE_BYTES,
@@ -104,7 +104,7 @@ export const VALIDATION_TRACE_SIGNATURES_ADDRESS_INLINE_LIMIT = measuredAt(
  * 30-byte key hashes, which may repeat one signer
  * (the validation-trace dispute one-step signatures-required
  * inline-cap test). */
-export const VALIDATION_TRACE_SIGNATURES_REQUIRED_INLINE_MAX_PREIMAGE_BYTES = 13_623;
+export const VALIDATION_TRACE_SIGNATURES_REQUIRED_INLINE_MAX_PREIMAGE_BYTES = 13_563;
 /** That limit, with what its step carried beside the field. */
 export const VALIDATION_TRACE_SIGNATURES_REQUIRED_INLINE_LIMIT = measuredAt(
   VALIDATION_TRACE_SIGNATURES_REQUIRED_INLINE_MAX_PREIMAGE_BYTES,
@@ -116,7 +116,7 @@ export const VALIDATION_TRACE_SIGNATURES_REQUIRED_INLINE_LIMIT = measuredAt(
  * field of versioned scripts of any length, so measured to the byte
  * (the validation-trace dispute one-step phase-a-native-item
  * inline-cap test). */
-export const VALIDATION_TRACE_PHASE_A_NATIVE_ITEM_INLINE_MAX_PREIMAGE_BYTES = 13_659;
+export const VALIDATION_TRACE_PHASE_A_NATIVE_ITEM_INLINE_MAX_PREIMAGE_BYTES = 13_589;
 /** That limit, with what its step carried beside the field. */
 export const VALIDATION_TRACE_PHASE_A_NATIVE_ITEM_INLINE_LIMIT = measuredAt(
   VALIDATION_TRACE_PHASE_A_NATIVE_ITEM_INLINE_MAX_PREIMAGE_BYTES,
@@ -129,7 +129,7 @@ export const VALIDATION_TRACE_PHASE_A_NATIVE_ITEM_INLINE_LIMIT = measuredAt(
  * phase-A native scripts step's do
  * (the validation-trace dispute one-step script-sources-witness-script
  * inline-cap test). */
-export const VALIDATION_TRACE_SCRIPT_SOURCES_WITNESS_SCRIPT_INLINE_MAX_PREIMAGE_BYTES = 13_612;
+export const VALIDATION_TRACE_SCRIPT_SOURCES_WITNESS_SCRIPT_INLINE_MAX_PREIMAGE_BYTES = 13_541;
 /** That limit, with what its step carried beside the field. */
 export const VALIDATION_TRACE_SCRIPT_SOURCES_WITNESS_SCRIPT_INLINE_LIMIT =
   measuredAt(
@@ -142,7 +142,7 @@ export const VALIDATION_TRACE_SCRIPT_SOURCES_WITNESS_SCRIPT_INLINE_LIMIT =
  * redeemers of any length, so measured to the byte
  * (the validation-trace dispute one-step script-sources-redeemer
  * inline-cap test). */
-export const VALIDATION_TRACE_SCRIPT_SOURCES_REDEEMER_INLINE_MAX_PREIMAGE_BYTES = 13_576;
+export const VALIDATION_TRACE_SCRIPT_SOURCES_REDEEMER_INLINE_MAX_PREIMAGE_BYTES = 13_505;
 /** That limit, with what its step carried beside the field. */
 export const VALIDATION_TRACE_SCRIPT_SOURCES_REDEEMER_INLINE_LIMIT = measuredAt(
   VALIDATION_TRACE_SCRIPT_SOURCES_REDEEMER_INLINE_MAX_PREIMAGE_BYTES,
@@ -154,7 +154,7 @@ export const VALIDATION_TRACE_SCRIPT_SOURCES_REDEEMER_INLINE_LIMIT = measuredAt(
  * observer, a field of 30-byte script hashes
  * (the validation-trace dispute one-step phase-a-script-preconditions
  * observer inline-cap test). */
-export const VALIDATION_TRACE_REQUIRED_OBSERVER_INLINE_MAX_PREIMAGE_BYTES = 13_683;
+export const VALIDATION_TRACE_REQUIRED_OBSERVER_INLINE_MAX_PREIMAGE_BYTES = 13_593;
 /** That limit, with what its step carried beside the field. */
 export const VALIDATION_TRACE_REQUIRED_OBSERVER_INLINE_LIMIT = measuredAt(
   VALIDATION_TRACE_REQUIRED_OBSERVER_INLINE_MAX_PREIMAGE_BYTES,
@@ -167,7 +167,7 @@ export const VALIDATION_TRACE_REQUIRED_OBSERVER_INLINE_LIMIT = measuredAt(
  * step's do
  * (the validation-trace dispute one-step script-sources-observer
  * inline-cap test). */
-export const VALIDATION_TRACE_SCRIPT_SOURCES_OBSERVER_INLINE_MAX_PREIMAGE_BYTES = 13_203;
+export const VALIDATION_TRACE_SCRIPT_SOURCES_OBSERVER_INLINE_MAX_PREIMAGE_BYTES = 13_113;
 /** That limit, with what its step carried beside the field. */
 export const VALIDATION_TRACE_SCRIPT_SOURCES_OBSERVER_INLINE_LIMIT = measuredAt(
   VALIDATION_TRACE_SCRIPT_SOURCES_OBSERVER_INLINE_MAX_PREIMAGE_BYTES,

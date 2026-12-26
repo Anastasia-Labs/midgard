@@ -64,7 +64,7 @@ const fraudProofTokenAddressDataOf = async (spendingScriptAddress: string) =>
   );
 
 describe("fault-proof contract builder", () => {
-  it("builds every implemented fault-proof chain from the Aiken blueprint", async () => {
+  it("builds every implemented fault-proof chain from the Plutarch blueprint", async () => {
     const blueprint = loadBlueprint();
 
     const contracts = await Effect.runPromise(
@@ -95,16 +95,14 @@ describe("fault-proof contract builder", () => {
       contracts.referenceInputNoIdx.steps[0],
     );
     // `reference_input_no_idx` is the reference-input mirror of `input_no_idx`.
-    // Steps 01–03 genuinely differ — step 01 commits the bad tx's
-    // reference-inputs hash instead of its spend-inputs hash, step 02 opens
+    // Steps 01–02 genuinely differ — step 01 commits the bad tx's
+    // reference-inputs hash instead of its spend-inputs hash and step 02 opens
     // consensus field 1 with a flat `Args` rather than the spend side's
-    // Complete/Published/Fold enum, and the carried source refactor left the
-    // step 03 pair compiling to distinct UPLC. Step 04 differs only in record
-    // field *names*, which PlutusData erases, so it compiles to the same UPLC
-    // and the two chains share that one script — exactly like the
-    // `no_input`/`no_reference_input` pair. The threads stay distinguishable
-    // because the computation-thread token asset name binds each thread to its
-    // own category and block.
+    // Complete/Published/Fold enum. Steps 03–04 share the identical Plutarch
+    // UPLC (differing only in record field names erased by PlutusData), so the
+    // two 4-step chains produce 6 distinct scripts across their 8 steps. The
+    // threads stay distinguishable because the computation-thread token asset
+    // name binds each thread to its own category and block.
     expect(
       new Set([
         ...contracts.referenceInputNoIdx.steps.map(
@@ -114,14 +112,14 @@ describe("fault-proof contract builder", () => {
           (step) => step.spendingScriptHash,
         ),
       ]).size,
-    ).toBe(7);
+    ).toBe(6);
     expect(
       contracts.referenceInputNoIdx.steps
-        .slice(3)
+        .slice(2)
         .map((step) => step.spendingScriptHash),
     ).toEqual(
       contracts.nonExistentInputNoIndex.steps
-        .slice(3)
+        .slice(2)
         .map((step) => step.spendingScriptHash),
     );
     expect(contracts.invalidRange.firstStep).toBe(
@@ -230,8 +228,9 @@ describe("fault-proof contract builder", () => {
         // side; its steps 03/04 differ only in field names.
         ["nonExistentInput[2]", "noReferenceInput[2]"],
         ["nonExistentInput[3]", "noReferenceInput[3]"],
-        // `reference_input_no_idx` mirrors `input_no_idx`; only step 04 stayed
-        // identical after the carried native-tx view split step 03.
+        // `reference_input_no_idx` mirrors `input_no_idx`; steps 03 and 04
+        // compile to identical Plutarch UPLC.
+        ["nonExistentInputNoIndex[2]", "referenceInputNoIdx[2]"],
         ["nonExistentInputNoIndex[3]", "referenceInputNoIdx[3]"],
         // The withdrawn spend/reference pair shares its step-03 membership
         // check.
@@ -239,8 +238,6 @@ describe("fault-proof contract builder", () => {
         // The two signer families share one witness scan and its terminal.
         ["spendInputSignerMissing[3]", "protectedOutputSignerMissing[2]"],
         ["spendInputSignerMissing[4]", "protectedOutputSignerMissing[3]"],
-        // Both convict from the same final ordered-collection comparison.
-        ["mintDeclaredAssetLimit[3]", "observerOrderInvalid[3]"],
         // DIRECT shares source auth and map; DIRECT[3..5] claim and terminal.
         ...[5, 6].map((s) => DIRECT.map((n) => `${n}[${s.toString()}]`)),
         ...[
@@ -409,7 +406,7 @@ describe("fault-proof contract builder", () => {
     );
     // Note the parameter order differs from zero-input/invalid-range: this
     // chain's final step takes the computation-thread policy first, matching
-    // the aiken `validator main(...)` signature.
+    // the blueprint validator parameter order.
     const expectedStep02Cbor = applyExpectedScriptParams(
       compiledScript(
         blueprint,
@@ -902,7 +899,6 @@ describe("fault-proof contract builder", () => {
     const semanticParameterBindings: Readonly<Record<string, Data>> = {
       award_script_hash: spendingScriptHash(expectedAward),
       computation_thread_policy_id: threadPolicyId,
-      thread_expiry_script_hash: threadExpiryHash,
       ...certificateParameterBindings(blueprint),
       reference_script_auth_policy_id: h28,
       source_binder_script_hash:

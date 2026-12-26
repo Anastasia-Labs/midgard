@@ -98,6 +98,22 @@ export const scriptIntegrityHashMissingFaultHolds = ({
   );
 };
 
+/**
+ * Dir B (`wrongfulRejection` for `ScriptIntegrityHashMissing`) with a non-empty
+ * `script_integrity_hash` proves contradiction in one step-03 transaction
+ * (`DirectNonEmptyHash`, Arm 2) without opening fields 6 or 8.
+ */
+export const scriptIntegrityHashMissingUsesDirectNonEmptyHash = (
+  evidence: Pick<
+    ScriptIntegrityHashMissingEvidence,
+    "finding" | "scriptIntegrityHash"
+  >,
+): boolean =>
+  evidence.finding.direction === "wrongfulRejection" &&
+  evidence.finding.source === "forced" &&
+  evidence.finding.rejectionReason === SCRIPT_INTEGRITY_HASH_MISSING_REASON &&
+  evidence.scriptIntegrityHash !== SCRIPT_INTEGRITY_HASH_MISSING_ABSENT_HASH;
+
 /** Retained payloads remain evidence; this preparation never trusts a verdict. */
 export const prepareScriptIntegrityHashMissingEvidence = (
   evidence: ScriptIntegrityHashMissingEvidence,
@@ -117,14 +133,25 @@ export const prepareScriptIntegrityHashMissingEvidence = (
       "authenticated subject source/direction differs from finding",
     );
   }
+  const nonEmptyShortCircuit =
+    scriptIntegrityHashMissingUsesDirectNonEmptyHash(evidence);
   for (const [name, value] of Object.entries({
     nativeTxCompactCbor: evidence.nativeTxCompactCbor,
     witnessSetCompactCbor: evidence.witnessSetCompactCbor,
     fieldPreimageLengthsCbor: evidence.fieldPreimageLengthsCbor,
+  })) {
+    if (!/^(?:[0-9a-f]{2})+$/u.test(value)) {
+      throw new Error(`${name} must be non-empty canonical CBOR hex`);
+    }
+  }
+  const fieldPattern = nonEmptyShortCircuit
+    ? /^(?:[0-9a-f]{2})*$/u
+    : /^(?:[0-9a-f]{2})+$/u;
+  for (const [name, value] of Object.entries({
     scriptWitnessesPreimageCbor: evidence.scriptWitnessesPreimageCbor,
     redeemersPreimageCbor: evidence.redeemersPreimageCbor,
   })) {
-    if (!/^(?:[0-9a-f]{2})+$/u.test(value)) {
+    if (!fieldPattern.test(value)) {
       throw new Error(`${name} must be non-empty canonical CBOR hex`);
     }
   }

@@ -1,5 +1,9 @@
 import { Proof } from "@al-ft/midgard-sdk/core";
-import { daHashPreimageEvidenceFromCommittedLeaf } from "@al-ft/midgard-sdk/fraud-proof";
+import {
+  daHashPreimageEvidenceFromCommittedLeaf,
+  type DaHashPreimageStep01OversizedBlake2bState,
+  type DaHashPreimageStep01Route,
+} from "@al-ft/midgard-sdk/fraud-proof";
 import { Data } from "@lucid-evolution/lucid";
 
 import { parseHex, requireRecord } from "./json-file.js";
@@ -71,6 +75,9 @@ export type DaHashPreimageStep01Build = {
   readonly outputIndex: number;
   readonly hubOracleRefInputIndex: number;
   readonly stateQueueNodeRefInputIndex: number;
+  readonly arm?: DaHashPreimageStep01Route;
+  readonly completedStep01?: boolean;
+  readonly oversizedBlake2bState?: DaHashPreimageStep01OversizedBlake2bState;
 };
 
 export type DaHashPreimageStep01Layout = {

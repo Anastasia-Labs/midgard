@@ -52,12 +52,14 @@ export const authenticatedMidgardFieldView = ({
   expectedCommitment,
   carriage,
   referenceInputs = [],
+  allowOversized = false,
 }: {
   readonly fieldIndex: number;
   readonly txId: Uint8Array;
   readonly expectedCommitment: Uint8Array;
   readonly carriage: MidgardFieldCarriage;
   readonly referenceInputs?: readonly ResolvedCarriageReferenceInput[];
+  readonly allowOversized?: boolean;
 }): MidgardFieldView => {
   const exactField = exactMidgardFieldIndex(fieldIndex);
   switch (carriage.carriage) {
@@ -103,6 +105,7 @@ export const authenticatedMidgardFieldView = ({
         chunks: carriage.chunkRefInputIndices.map((index) =>
           rawCarriageBytes(referenceInputs, index),
         ),
+        allowOversized,
       });
     }
   }

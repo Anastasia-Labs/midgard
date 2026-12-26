@@ -1,18 +1,13 @@
 import { existsSync } from "node:fs";
-import { basename, resolve } from "node:path";
+import { resolve } from "node:path";
 import { packageTestTask } from "../../demo/scripts/package-tasks.mjs";
 
 import {
-  AIKEN_PROJECT,
-  aikenImportClosure,
   DEMO,
   deploymentProfileInputs,
   matchesAny,
   packageNeedsPostgres,
-  referencedFiles,
-  SCRIPT_BUDGET_JUDGE,
-  SCRIPT_BUDGET_TABLE,
-  scriptBudgetModules,
+  PLUTARCH_PROJECT,
   workflowRunsCheck,
   workspaceDependentClosure,
 } from "./derive.mjs";
@@ -21,15 +16,15 @@ import {
 // all of them at full scope. Recall beats precision: add to this list when a
 // shared input is found.
 const SHARED_INPUTS = [
-  // Aiken project manifest and dependency lock.
-  `${AIKEN_PROJECT}/aiken.toml`,
-  `${AIKEN_PROJECT}/aiken.lock`,
-  // Blueprint inputs outside lib/ and validators/: the substituted
-  // environment modules and the deployment configuration that generates them.
-  `${AIKEN_PROJECT}/env/**`,
+  // Plutarch project manifest, schema, and toolchain lock.
+  `${PLUTARCH_PROJECT}/midgard-plutarch.cabal`,
+  `${PLUTARCH_PROJECT}/cabal.project`,
+  `${PLUTARCH_PROJECT}/blueprint-schema.json`,
+  `${PLUTARCH_PROJECT}/flake.lock`,
+  // Blueprint profile inputs: the generated Haskell profile module and the
+  // deployment configuration that generates it.
+  `${PLUTARCH_PROJECT}/src/Midgard/Env/**`,
   "config/deployments/**",
-  // The compiler: demo/flake.lock pins the aiken every check runs.
-  `${DEMO}/flake.lock`,
   // Workspace manifests, lockfile, toolchain pin, patched and vendored
   // dependencies.
   `${DEMO}/package.json`,
@@ -46,10 +41,6 @@ const SHARED_INPUTS = [
   // Preflight itself: a selection bug cannot be allowed to select itself out.
   "scripts/preflight.mjs",
   "scripts/preflight/**",
-  // registry.mjs imports the focused Aiken selector, which imports the shard
-  // runner.
-  `${AIKEN_PROJECT}/scripts/guard-focused-selector.mjs`,
-  `${AIKEN_PROJECT}/scripts/complete-test-shards.mjs`,
   // Contributor execution and package-manager dispatch are shared by builds,
   // registered generators and all preflight children.
   "scripts/contrib.mjs",
@@ -128,96 +119,37 @@ const pnpmRun = (filters, script, extra = []) => [
   script,
 ];
 
-// --- Aiken ---------------------------------------------------------------
+// --- Plutarch ------------------------------------------------------------
 
-export const aikenChecks = (root, index) => {
-  const sources = [`${AIKEN_PROJECT}/{lib,validators}/**/*.ak`];
-  return [
-    {
-      id: "aiken-fmt",
-      title: "Aiken formatting under the pinned fork (CI's normalized check)",
-      triggers: [`${AIKEN_PROJECT}/**/*.ak`],
-      capabilities: ["aiken"],
-      prePush: true,
-      display: "node scripts/preflight/aiken-fmt-check.mjs <touched .ak files>",
-      fix: "node scripts/preflight/aiken-fmt-check.mjs --write <files>",
-      plan: ({ matched, full }) => {
-        if (full) {
-          return [step(node("scripts/preflight/aiken-fmt-check.mjs", "--all"))];
-        }
-        const files = existing(root, matched);
-        return files.length === 0
-          ? null
-          : [step(node("scripts/preflight/aiken-fmt-check.mjs", ...files))];
-      },
-    },
-    {
-      id: "aiken-focused",
-      title:
-        "Focused Aiken tests of every touched module (fail-closed selector guard)",
-      triggers: sources,
-      capabilities: ["aiken"],
-      display:
-        "node onchain/aiken/scripts/guard-focused-selector.mjs <selector per touched module>; full run: --all",
-      plan: ({ matched, full, advise }) => {
-        const selectors = new Set();
-        for (const file of existing(root, matched)) {
-          const module = index.byFile.get(file);
-          if (module === undefined) {
-            continue;
-          }
-          // Aiken matches the part before the `.{..}` as a module-name
-          // substring, so this selects the module and its `.test` siblings.
-          const prefix = module.name.split(".")[0];
-          const selector = `${prefix}.{..}`;
-          if (
-            index.modules.some((m) => m.hasTests && m.name.includes(prefix))
-          ) {
-            selectors.add(selector);
-          } else {
-            advise({
-              id: `aiken-untested-module:${module.name}`,
-              message: `no Aiken test selects ${module.name} (${file}); only the full suite and the blueprint build exercise it`,
-              steps: [
-                `If the module carries behaviour, add a test beside it (${file.replace(/\.ak$/u, ".test.ak")}).`,
-                `Run it: node onchain/aiken/scripts/guard-focused-selector.mjs ${selector}`,
-              ],
-            });
-          }
-        }
-        if (full || selectors.size > 64) {
-          return [
-            step(
-              node(
-                `${AIKEN_PROJECT}/scripts/guard-focused-selector.mjs`,
-                "--all",
-              ),
-            ),
-          ];
-        }
-        return selectors.size === 0
-          ? null
-          : [
-              step(
-                node(
-                  `${AIKEN_PROJECT}/scripts/guard-focused-selector.mjs`,
-                  ...[...selectors].sort(),
-                ),
-              ),
-            ];
-      },
-    },
-    {
-      id: "aiken-blueprint",
-      title:
-        "Blueprint rebuild into a temporary file (never the tracked plutus.json)",
-      triggers: [`${AIKEN_PROJECT}/**/*.ak`],
-      capabilities: ["aiken"],
-      display: "node scripts/preflight/aiken-build-check.mjs",
-      plan: () => [step(node("scripts/preflight/aiken-build-check.mjs"))],
-    },
-  ];
-};
+export const plutarchChecks = () => [
+  {
+    id: "plutarch-tests",
+    title: "Plutarch validator and library tests (cabal test midgard-tests)",
+    triggers: [
+      `${PLUTARCH_PROJECT}/src/**`,
+      `${PLUTARCH_PROJECT}/app/**`,
+      `${PLUTARCH_PROJECT}/tests/**`,
+    ],
+    capabilities: ["plutarch"],
+    display: "(cd onchain/plutarch && cabal test midgard-tests)",
+    plan: () => [
+      step(["cabal", "test", "midgard-tests"], { cwd: PLUTARCH_PROJECT }),
+    ],
+  },
+  {
+    id: "plutarch-blueprint",
+    title:
+      "Blueprint export into a temporary file (never the working plutus.json)",
+    triggers: [
+      `${PLUTARCH_PROJECT}/src/**`,
+      `${PLUTARCH_PROJECT}/app/**`,
+      `${PLUTARCH_PROJECT}/blueprint-schema.json`,
+    ],
+    capabilities: ["plutarch"],
+    display: "node scripts/preflight/plutarch-build-check.mjs",
+    plan: () => [step(node("scripts/preflight/plutarch-build-check.mjs"))],
+  },
+];
 
 // Every compiled validator in the stamped blueprint at or under the L1
 // publication limit, which the gate reads from the built midgard-core. Its
@@ -237,7 +169,9 @@ export const validatorPublicationSizeCheck = (ciText) => {
     title:
       "Compiled validators within the L1 reference-script publication limit",
     triggers: [
-      `${AIKEN_PROJECT}/**/*.ak`,
+      `${PLUTARCH_PROJECT}/src/**`,
+      `${PLUTARCH_PROJECT}/app/**`,
+      `${PLUTARCH_PROJECT}/blueprint-schema.json`,
       PUBLICATION_SIZE_GATE,
       PUBLICATION_SIZE_TEST,
       `${DEMO}/midgard-core/src/consensus-profile.ts`,
@@ -249,53 +183,6 @@ export const validatorPublicationSizeCheck = (ciText) => {
       : "no workflow runs the publication size gate, so a red verdict does not block",
     display: steps.map(formatCommand).join(" && "),
     plan: () => steps,
-  };
-};
-
-// One check for every script budget. A change to the table or the judge runs
-// the whole table; a change to Aiken source runs the budgets of every module
-// whose compiled code can depend on it.
-export const scriptBudgetCheck = (root, index, ciText) => {
-  const modules = scriptBudgetModules(root);
-  const closures = new Map(
-    modules.map((module) => [module, aikenImportClosure(index, [module])]),
-  );
-  const tooling = [
-    SCRIPT_BUDGET_TABLE,
-    SCRIPT_BUDGET_JUDGE,
-    ...referencedFiles(root, SCRIPT_BUDGET_JUDGE),
-  ];
-  const gated = ciText.includes(basename(SCRIPT_BUDGET_JUDGE));
-  const judge = (...args) => step(node(SCRIPT_BUDGET_JUDGE, "check", ...args));
-  return {
-    id: "script-budgets",
-    title: "Script budgets: Aiken execution units at or under their ceilings",
-    triggers: [
-      ...new Set([
-        ...tooling,
-        ...[...closures.values()].flatMap((c) => [...c]),
-      ]),
-    ].sort(),
-    triggerNote: `${SCRIPT_BUDGET_TABLE}, the judge, and every .ak module a budgeted module imports, transitively`,
-    capabilities: ["aiken"],
-    warnOnly: !gated,
-    warnReason: gated
-      ? undefined
-      : "no workflow runs the script-budget judge, so a red reading does not block",
-    display: formatCommand(judge()),
-    fix: `node ${SCRIPT_BUDGET_JUDGE} raise <name> --reason <why> — only for a cost you accept; otherwise shrink the script`,
-    plan: ({ matched, full }) => {
-      if (full || matched.some((path) => tooling.includes(path))) {
-        return [judge()];
-      }
-      const touched = new Set(matched);
-      const reached = modules.filter((module) =>
-        [...closures.get(module)].some((file) => touched.has(file)),
-      );
-      return reached.length === 0
-        ? null
-        : [judge(...reached.flatMap((module) => ["--module", module]))];
-    },
   };
 };
 
@@ -354,8 +241,8 @@ export const demoChecks = (root, packages) => {
   // whole suite of every package whose tests read the blueprint. A full run
   // is every package's whole suite.
   const contracts = [
-    `${AIKEN_PROJECT}/lib/**`,
-    `${AIKEN_PROJECT}/validators/**`,
+    `${PLUTARCH_PROJECT}/src/**`,
+    `${PLUTARCH_PROJECT}/app/**`,
   ];
   const readsBlueprint = new Set(
     packages

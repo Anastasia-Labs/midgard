@@ -352,4 +352,79 @@ describe("outputReferenceScriptDecoding V1", () => {
     expect(honest.resultClass).toBe(OutputReferenceScriptResultClasses.NoFault);
     expect(outputReferenceScriptEvidenceCloses(honest)).toBe(false);
   });
+
+  it("closes Dir B with NoFault (-2) on empty, oversized, and non-canonical outputs while Dir A still refuses them", () => {
+    const forcedAt0 = (id: string) =>
+      forcedVerdictSubject({
+        transactionId: id,
+        sourceKey: { transactionId: "66".repeat(32), outputIndex: 0n },
+        rejectionReason: {
+          OutputReferenceScriptMalformed: { output_index: 0n },
+        },
+      });
+
+    // Empty output (0 bytes): Dir B direct NoFault at step_02; Dir A refuses.
+    const emptyTx = subjectTransactionWith(Buffer.alloc(0));
+    const emptyId = computeMidgardNativeTxId(emptyTx).toString("hex");
+    const emptyDirB = prepareOutputReferenceScriptDecodingEvidence({
+      subject: forcedAt0(emptyId),
+      outputIndex: 0n,
+      canonicalTransactionCbor: encodeMidgardForcedTxCanonical(emptyTx),
+    });
+    expect(emptyDirB.absent).toBe(false);
+    expect(emptyDirB.outputDirectNoFault).toBe(true);
+    expect(emptyDirB.outputLength).toBe(0);
+    expect(emptyDirB.resultClass).toBe(
+      OutputReferenceScriptResultClasses.NoFault,
+    );
+    expect(outputReferenceScriptEvidenceCloses(emptyDirB)).toBe(true);
+    expect(() =>
+      prepareOutputReferenceScriptDecodingEvidence({
+        subject: acceptedVerdictSubject(emptyId),
+        outputIndex: 0n,
+        canonicalTransactionCbor: encodeMidgardNativeTxCanonical(emptyTx),
+      }),
+    ).toThrow(/not canonical/u);
+
+    // Oversized output (16,385 bytes): Dir B direct NoFault at step_02; Dir A refuses.
+    const overTx = subjectTransactionWith(
+      rawNativeOutputOfLength(OUTPUT_REFERENCE_MAX_OUTPUT_BYTES + 1),
+    );
+    const overId = computeMidgardNativeTxId(overTx).toString("hex");
+    const overDirB = prepareOutputReferenceScriptDecodingEvidence({
+      subject: forcedAt0(overId),
+      outputIndex: 0n,
+      canonicalTransactionCbor: encodeMidgardForcedTxCanonical(overTx),
+    });
+    expect(overDirB.absent).toBe(false);
+    expect(overDirB.outputDirectNoFault).toBe(true);
+    expect(overDirB.outputLength).toBe(OUTPUT_REFERENCE_MAX_OUTPUT_BYTES + 1);
+    expect(overDirB.resultClass).toBe(
+      OutputReferenceScriptResultClasses.NoFault,
+    );
+    expect(outputReferenceScriptEvidenceCloses(overDirB)).toBe(true);
+
+    // Non-canonical output (0 < len <= 16,384): Dir B step_03 outcome=2 -> step_04 NoFault; Dir A refuses.
+    const badTx = subjectTransactionWith(Buffer.from("00", "hex"));
+    const badId = computeMidgardNativeTxId(badTx).toString("hex");
+    const badDirB = prepareOutputReferenceScriptDecodingEvidence({
+      subject: forcedAt0(badId),
+      outputIndex: 0n,
+      canonicalTransactionCbor: encodeMidgardForcedTxCanonical(badTx),
+    });
+    expect(badDirB.absent).toBe(false);
+    expect(badDirB.outputNonCanonical).toBe(true);
+    expect(badDirB.outputScanControls.length).toBeGreaterThanOrEqual(1);
+    expect(badDirB.resultClass).toBe(
+      OutputReferenceScriptResultClasses.NoFault,
+    );
+    expect(outputReferenceScriptEvidenceCloses(badDirB)).toBe(true);
+    expect(() =>
+      prepareOutputReferenceScriptDecodingEvidence({
+        subject: acceptedVerdictSubject(badId),
+        outputIndex: 0n,
+        canonicalTransactionCbor: encodeMidgardNativeTxCanonical(badTx),
+      }),
+    ).toThrow(/not canonical/u);
+  });
 });

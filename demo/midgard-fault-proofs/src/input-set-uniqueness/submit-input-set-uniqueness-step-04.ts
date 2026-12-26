@@ -18,7 +18,7 @@ import {
 import { isPrerequisiteTurn } from "../fault-proof-turn.js";
 import { planFaultProofFieldOpening } from "../field-opening.plan-fault-proof-field-opening.js";
 import {
-  faultProofFieldOpening,
+  faultProofFieldCarriage,
   publishFaultProofFieldCarriage,
 } from "../field-opening.publish-fault-proof-field-carriage.js";
 import {
@@ -29,7 +29,7 @@ import {
 import { buildLinearFaultFinalize } from "../linear-fault-finalize.js";
 import { buildLinearFaultContinue } from "../linear-fault-submit.js";
 import type { ResolvedProverSigner } from "../runtime.js";
-import { computationThreadOutputPredicate } from "../tx-layout.js";
+import { computationThreadOutputPredicate, uniqueUtxos } from "../tx-layout.js";
 import type { FaultProofWitnessReferenceScripts } from "../witness-reference-scripts.js";
 import type { ProofMaterialsAccess } from "../workflow/proof-materials-view.js";
 import {
@@ -37,25 +37,15 @@ import {
   type InputSetUniquenessContracts,
 } from "./contracts.js";
 import {
+  advanceInputSetUniqueScan,
   inputSetPairNamesNoDuplicate,
-  inputSetUnionIsStrictlyIncreasing,
+  inputSetsAreStrictlyIncreasingAndDisjoint,
   inputSetUniquenessCheckpoint,
   type InputSetUniqueScanState,
+  requireAuthenticInputSetUniqueScanState,
 } from "./wrongful-rejection.js";
 
-const requireAuthenticState = (state: InputSetUniqueScanState) => {
-  const expected = inputSetUniquenessCheckpoint({
-    bound: state.bound,
-    spendCount: state.spend_count,
-    referenceCount: state.reference_count,
-    cursor: state.cursor,
-    previousItem: state.previous_item,
-    nextExpectedScriptHash: state.next_expected_script_hash,
-  });
-  if (expected !== state.checkpoint_hash) {
-    throw new Error("input-set-uniqueness: checkpoint changed");
-  }
-};
+export { buildInputSetUniquenessStep04ItemDistinct } from "./submit-input-set-uniqueness-step-04-item-distinct.js";
 
 export const buildInputSetUniquenessStep04Advance = async ({
   lucid,
@@ -66,8 +56,10 @@ export const buildInputSetUniquenessStep04Advance = async ({
   nativeTxCompactCbor,
   spendInputItemCbors,
   referenceInputItemCbors,
-  publishedCarriageUtxos,
-  certificateUtxo,
+  publishedSpendCarriageUtxos,
+  publishedReferenceCarriageUtxos,
+  spendCertificateUtxo,
+  referenceCertificateUtxo,
   referenceScriptUtxo,
   materials,
 }: {
@@ -79,8 +71,10 @@ export const buildInputSetUniquenessStep04Advance = async ({
   readonly nativeTxCompactCbor: string;
   readonly spendInputItemCbors: readonly string[];
   readonly referenceInputItemCbors: readonly string[];
-  readonly publishedCarriageUtxos?: readonly UTxO[];
-  readonly certificateUtxo?: UTxO;
+  readonly publishedSpendCarriageUtxos?: readonly UTxO[];
+  readonly publishedReferenceCarriageUtxos?: readonly UTxO[];
+  readonly spendCertificateUtxo?: UTxO;
+  readonly referenceCertificateUtxo?: UTxO;
   readonly referenceScriptUtxo: UTxO;
   /** The workflow's view of its proof-materials address, on a workflow. */
   readonly materials?: ProofMaterialsAccess;
@@ -101,7 +95,7 @@ export const buildInputSetUniquenessStep04Advance = async ({
     schema: InputSetUniquenessStep04DatumSchema as never,
     stepIndex,
   });
-  requireAuthenticState(state);
+  requireAuthenticInputSetUniqueScanState(state);
   if (
     state.next_expected_script_hash !== contracts.steps[3].spendingScriptHash
   ) {
@@ -113,51 +107,67 @@ export const buildInputSetUniquenessStep04Advance = async ({
   ) {
     throw new Error("input-set-uniqueness: input counts changed");
   }
-  const readingSpend = state.cursor < state.spend_count;
-  const items = readingSpend ? spendInputItemCbors : referenceInputItemCbors;
-  const itemIndex = readingSpend
-    ? state.cursor
-    : state.cursor - state.spend_count;
-  const batch = items.slice(Number(itemIndex), Number(itemIndex) + 128);
-  if (batch.length === 0)
-    throw new Error("input-set-uniqueness: scan is complete");
-  let previousItem = state.previous_item;
-  for (const item of batch) {
-    if (previousItem !== "" && previousItem >= item) {
-      throw new Error("input-set-uniqueness: union is not strictly increasing");
-    }
-    previousItem = item;
-  }
-  const planned = planFaultProofFieldOpening({
-    anchorSourceKind: state.bound.subject.source_kind === 1n ? 1n : 0n,
-    fieldIndex: readingSpend
-      ? MIDGARD_FIELD_INDEX.spendInputs
-      : MIDGARD_FIELD_INDEX.referenceInputs,
-    anchorTxId: state.bound.subject.transaction_id,
-    nativeTxCompactCbor,
-    itemCbors: items.map((value) => Buffer.from(value, "hex")),
-    owner: signer.paymentKeyHash,
-    label: "input-set-uniqueness step-04",
+  const stepped = advanceInputSetUniqueScan({
+    spendInputItemCbors,
+    referenceInputItemCbors,
+    spendCursor: state.spend_cursor,
+    referenceCursor: state.reference_cursor,
+    previousItem: state.previous_item,
   });
-  const publications =
-    publishedCarriageUtxos ??
-    (await publishFaultProofFieldCarriage({
-      materials,
-      lucid,
-      signer,
-      planned,
-      publisherAddress: signer.proofMaterialsAddress,
-      label: "input-set-uniqueness step-04 field",
-    }));
-  if (isPrerequisiteTurn(publications)) return publications;
-  const carriageUtxos = [
-    ...publications,
-    ...(certificateUtxo === undefined ? [] : [certificateUtxo]),
-  ];
+  const plan = (fieldIndex: number, items: readonly string[]) =>
+    planFaultProofFieldOpening({
+      anchorSourceKind: state.bound.subject.source_kind === 1n ? 1n : 0n,
+      fieldIndex,
+      anchorTxId: state.bound.subject.transaction_id,
+      nativeTxCompactCbor,
+      itemCbors: items.map((value) => Buffer.from(value, "hex")),
+      owner: signer.paymentKeyHash,
+      label: "input-set-uniqueness step-04",
+    });
+  const spendPlan = plan(MIDGARD_FIELD_INDEX.spendInputs, spendInputItemCbors);
+  const referencePlan = plan(
+    MIDGARD_FIELD_INDEX.referenceInputs,
+    referenceInputItemCbors,
+  );
+  const resolve = async (
+    planned: typeof spendPlan,
+    supplied: readonly UTxO[] | undefined,
+    certificate: UTxO | undefined,
+  ) => {
+    const publications =
+      supplied ??
+      (await publishFaultProofFieldCarriage({
+        materials,
+        lucid,
+        signer,
+        planned,
+        publisherAddress: signer.proofMaterialsAddress,
+        label: "input-set-uniqueness step-04 field",
+      }));
+    if (isPrerequisiteTurn(publications)) return publications;
+    return [
+      ...publications,
+      ...(certificate === undefined ? [] : [certificate]),
+    ];
+  };
+  const spendCarriage = await resolve(
+    spendPlan,
+    publishedSpendCarriageUtxos,
+    spendCertificateUtxo,
+  );
+  if (isPrerequisiteTurn(spendCarriage)) return spendCarriage;
+  const referenceCarriage = await resolve(
+    referencePlan,
+    publishedReferenceCarriageUtxos,
+    referenceCertificateUtxo,
+  );
+  if (isPrerequisiteTurn(referenceCarriage)) return referenceCarriage;
+  const carriageUtxos = uniqueUtxos([...spendCarriage, ...referenceCarriage]);
   const nextPartial = {
     ...state,
-    cursor: state.cursor + BigInt(batch.length),
-    previous_item: previousItem,
+    spend_cursor: stepped.spendCursor,
+    reference_cursor: stepped.referenceCursor,
+    previous_item: stepped.previousItem,
   };
   const nextState: InputSetUniqueScanState = {
     ...nextPartial,
@@ -165,8 +175,9 @@ export const buildInputSetUniquenessStep04Advance = async ({
       bound: state.bound,
       spendCount: state.spend_count,
       referenceCount: state.reference_count,
-      cursor: nextPartial.cursor,
-      previousItem,
+      spendCursor: nextPartial.spend_cursor,
+      referenceCursor: nextPartial.reference_cursor,
+      previousItem: nextPartial.previous_item,
       nextExpectedScriptHash: contracts.steps[3].spendingScriptHash,
     }),
   };
@@ -205,11 +216,18 @@ export const buildInputSetUniquenessStep04Advance = async ({
             Advance: {
               input_index: inputIndex,
               output_index: outputIndex,
-              field_opening: faultProofFieldOpening({
-                planned,
+              native_tx_compact_cbor: nativeTxCompactCbor,
+              spend_inputs_carriage: faultProofFieldCarriage({
+                planned: spendPlan,
                 referenceInputs: ctx.referenceInputs,
                 certificatePolicyId: contracts.fieldPreimageCertificatePolicyId,
-                label: "input-set-uniqueness step-04",
+                label: "input-set-uniqueness step-04 spend",
+              }),
+              reference_inputs_carriage: faultProofFieldCarriage({
+                planned: referencePlan,
+                referenceInputs: ctx.referenceInputs,
+                certificatePolicyId: contracts.fieldPreimageCertificatePolicyId,
+                label: "input-set-uniqueness step-04 reference",
               }),
             },
           },
@@ -277,7 +295,7 @@ export const buildInputSetUniquenessStep04Finalize = async ({
     schema: InputSetUniquenessStep04DatumSchema as never,
     stepIndex,
   });
-  requireAuthenticState(state);
+  requireAuthenticInputSetUniqueScanState(state);
   const pairNamesNoDuplicate = inputSetPairNamesNoDuplicate({
     bound: state.bound,
     spendCount: state.spend_count,
@@ -285,8 +303,9 @@ export const buildInputSetUniquenessStep04Finalize = async ({
   });
   if (
     !pairNamesNoDuplicate &&
-    (state.cursor !== state.spend_count + state.reference_count ||
-      !inputSetUnionIsStrictlyIncreasing({
+    (state.spend_cursor !== state.spend_count ||
+      state.reference_cursor !== state.reference_count ||
+      !inputSetsAreStrictlyIncreasingAndDisjoint({
         spendInputItemCbors,
         referenceInputItemCbors,
       }))

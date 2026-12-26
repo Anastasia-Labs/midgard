@@ -159,11 +159,12 @@ export const rebuildReleaseBlueprint = async (options, signal) => {
       if (extract.error || extract.status !== 0)
         throw new Error("Could not extract exact release source archive");
       if (
-        existsSync(resolve(root, "onchain/aiken/plutus.json")) ||
-        existsSync(resolve(root, "onchain/aiken/build"))
+        existsSync(resolve(root, "onchain/plutarch/plutus.json")) ||
+        existsSync(resolve(root, "onchain/plutarch/dist-newstyle")) ||
+        existsSync(resolve(root, "onchain/plutarch/build"))
       )
         throw new Error(
-          "Committed source must not contain a cached blueprint or Aiken build directory",
+          "Committed source must not contain a cached blueprint or Plutarch build directory",
         );
       const step = async (name, argv, cwd, env) => {
         const result = await runProcess({
@@ -206,9 +207,9 @@ export const rebuildReleaseBlueprint = async (options, signal) => {
             demo,
             env,
           );
-          // Direct producer invocation always executes aiken build; readiness/cache synchronization is not used.
+          // Direct producer invocation always executes midgard-export; readiness/cache synchronization is not used.
           const lockBefore = sha256(
-            readFileSync(resolve(root, "onchain/aiken/aiken.lock")),
+            readFileSync(resolve(root, "onchain/plutarch/flake.lock")),
           );
           const compiled = await step(
             "compiler",
@@ -224,24 +225,24 @@ export const rebuildReleaseBlueprint = async (options, signal) => {
           record.compilerExitCode = compiled.exitCode;
           if (
             lockBefore !==
-            sha256(readFileSync(resolve(root, "onchain/aiken/aiken.lock")))
+            sha256(readFileSync(resolve(root, "onchain/plutarch/flake.lock")))
           )
             throw new Error(
-              "Compiler changed the frozen Aiken dependency lock",
+              "Compiler changed the frozen Plutarch dependency lock",
             );
         },
         { signal },
       );
       record.stamp = JSON.parse(
         readFileSync(
-          resolve(root, "onchain/aiken/plutus.json.deployment.json"),
+          resolve(root, "onchain/plutarch/plutus.json.deployment.json"),
           "utf8",
         ),
       );
       if (record.stamp.profile.name !== options.profile)
         throw new Error("Compiler built a different deployment profile");
       record.blueprintHash = sha256(
-        readFileSync(resolve(root, "onchain/aiken/plutus.json")),
+        readFileSync(resolve(root, "onchain/plutarch/plutus.json")),
       );
       record.selectedCoreProfileHash = sha256(
         readFileSync(
@@ -265,7 +266,9 @@ export const rebuildReleaseBlueprint = async (options, signal) => {
     report.identity = compareBlueprintRebuilds(
       report.builds.map((build) => ({
         ...build,
-        bytes: readFileSync(resolve(build.root, "onchain/aiken/plutus.json")),
+        bytes: readFileSync(
+          resolve(build.root, "onchain/plutarch/plutus.json"),
+        ),
       })),
       releaseBytes,
     );

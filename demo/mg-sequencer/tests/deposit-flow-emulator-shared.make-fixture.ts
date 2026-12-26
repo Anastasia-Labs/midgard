@@ -37,17 +37,11 @@ import {
 } from "./helpers/emulator-snapshot.js";
 import { bindNodeFollower } from "./helpers/follower-emulator.host.js";
 import { runWithoutFollower } from "./helpers/intent-journal.js";
-import {
-  MAINNET_PROTOCOL_PARAMETERS,
-  MAINNET_PROTOCOL_PARAMETERS_SOURCE,
-} from "./helpers/mainnet-protocol-parameters.js";
+import { MAINNET_PROTOCOL_PARAMETERS } from "./helpers/mainnet-protocol-parameters.js";
 import { loadRealMidgardContractsForTest } from "./helpers/real-midgard-contracts.js";
 import { resetApplicationTables } from "./utils.js";
 
-export const EMULATOR_PROTOCOL_PARAMETERS = {
-  ...MAINNET_PROTOCOL_PARAMETERS,
-  protocolMajorVersion: MAINNET_PROTOCOL_PARAMETERS_SOURCE.protocolMajor,
-} as const;
+export const EMULATOR_PROTOCOL_PARAMETERS = MAINNET_PROTOCOL_PARAMETERS;
 
 // On-chain bond. `operator-directory/registered-operators.ak` enforces
 // `registered_node_lovelace == env.required_bond`, and `env/testnet.ak` — the env this blueprint is built with, matching

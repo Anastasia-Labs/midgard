@@ -5,11 +5,7 @@ import {
   encodeCbor,
   encodeMidgardNativeTxCanonical,
   encodeMidgardNativeTxCompact,
-  MIDGARD_CHUNK_BYTES_K,
-  MIDGARD_FIELD_PREIMAGE_CERTIFICATE_ASSET_NAME,
-  type MidgardFieldCarriagePlan,
   midgardFieldCommitment,
-  type MidgardFieldPreimageCertificate,
   SCRIPT_BUDGET_BASIS,
 } from "@al-ft/midgard-core";
 import { encodeMidgardForcedTxCanonical } from "@al-ft/midgard-core/codec/forced";
@@ -100,6 +96,7 @@ import {
   publishFieldCarriage,
   submitTurns,
 } from "./support/submit-steps.js";
+import { overBoundFieldCarriagePlan } from "./support/witness-script-decoding-raw.over-bound-field-carriage-plan.js";
 
 describe("protectedOutputSignerMissing registered-chain lifecycle", () => {
   it.each([
@@ -880,44 +877,12 @@ describe("protectedOutputSignerMissing registered-chain lifecycle", () => {
         label: "over-bound address witnesses",
       }),
     ).toThrow(/aggregate bound/u);
-    const chunks: Buffer[] = [];
-    for (
-      let start = 0;
-      start < overBoundPreimage.length;
-      start += MIDGARD_CHUNK_BYTES_K
-    )
-      chunks.push(
-        overBoundPreimage.subarray(
-          start,
-          Math.min(start + MIDGARD_CHUNK_BYTES_K, overBoundPreimage.length),
-        ),
-      );
-    // The §8.6 certificate exactly as the core derives it for an admissible
-    // field (`deriveMidgardFieldPreimageCertificate`), assembled by hand only
-    // because the core refuses to split an over-bound preimage at all.
-    const certificate: MidgardFieldPreimageCertificate = {
-      owner: Buffer.from(owner, "hex"),
-      txId: Buffer.from(overBoundId, "hex"),
+    const overBoundPlan = overBoundFieldCarriagePlan({
+      owner,
+      txId: overBoundId,
+      preimage: overBoundPreimage,
       fieldIndex: 7,
-      fieldHash: midgardFieldCommitment(overBoundPreimage),
-      totalLength: overBoundPreimage.length,
-      chunkDigests: chunks.map((chunk) => midgardFieldCommitment(chunk)),
-    };
-    const overBoundPlan: MidgardFieldCarriagePlan = {
-      tier: "Certified",
-      fieldIndex: 7,
-      txId: Buffer.from(overBoundId, "hex"),
-      totalLength: overBoundPreimage.length,
-      commitment: midgardFieldCommitment(overBoundPreimage),
-      inlinePreimage: null,
-      publications: chunks.map((bytes, chunkIndex) => ({
-        chunkIndex,
-        bytes,
-        digest: certificate.chunkDigests[chunkIndex]!,
-      })),
-      certificate,
-      certificateAssetName: MIDGARD_FIELD_PREIMAGE_CERTIFICATE_ASSET_NAME,
-    };
+    });
     const overBoundPlanned: FaultProofFieldOpeningPlan = {
       sourceKind: 0n,
       fieldIndex: 7,
@@ -938,19 +903,40 @@ describe("protectedOutputSignerMissing registered-chain lifecycle", () => {
       label: "over-bound witness carriage",
     });
     expect(overBoundChunks).toHaveLength(3);
+    // `field_preimage_certificate` permits > 32,768 B preimages so
+    // `committed_field_shape` Verdict 2 can convict oversized committed fields,
+    // while `signer_witness_scan`'s field-access door enforces <= 32,768 B.
+    const { certificateUtxo: overBoundCert } = await certifyFieldCarriage({
+      lucid: s.harness.proverLucid,
+      network,
+      signer: s.harness.proverSigner,
+      planned: overBoundPlanned,
+      certificatePolicyId: s.contracts.fieldPreimageCertificatePolicyId,
+      certificateMintingScript:
+        s.contracts.fieldPreimageCertificateMintingScript,
+      certificateReferenceScriptUtxo: s.certificateRef,
+      chunkUtxos: overBoundChunks,
+      compactCbor: compactHex(overBoundTx),
+      witnessSetCompactCbor: witnessSetCompactHex(overBoundTx),
+    });
+    const overBoundRefs = [s.refs[2]!, overBoundCert, ...overBoundChunks];
     await expectOnchainRefusal(() =>
-      certifyFieldCarriage({
-        lucid: s.harness.proverLucid,
-        network,
-        signer: s.harness.proverSigner,
-        planned: overBoundPlanned,
-        certificatePolicyId: s.contracts.fieldPreimageCertificatePolicyId,
-        certificateMintingScript:
-          s.contracts.fieldPreimageCertificateMintingScript,
-        certificateReferenceScriptUtxo: s.certificateRef,
-        chunkUtxos: overBoundChunks,
-        compactCbor: compactHex(overBoundTx),
-        witnessSetCompactCbor: witnessSetCompactHex(overBoundTx),
+      s.rawScan({
+        threadOutRef: overBoundCredential.nextThreadOutRef,
+        terminal: true,
+        nextDatum: s.datum(SignerWitnessTerminalDatumSchema, {
+          subject: overBoundEvidence.subject,
+          signer_required: true,
+          signer_present: false,
+        }),
+        opening: faultProofFieldOpening({
+          planned: overBoundPlanned,
+          referenceInputs: overBoundRefs,
+          certificatePolicyId: s.contracts.fieldPreimageCertificatePolicyId,
+          label: "over-bound address witnesses",
+        }),
+        checkpointCbor: null,
+        carriageReferenceInputs: overBoundRefs,
       }),
     );
     coverage.adjacentOverBoundRefused();

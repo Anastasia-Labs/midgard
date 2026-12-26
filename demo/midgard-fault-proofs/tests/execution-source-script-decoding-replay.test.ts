@@ -147,22 +147,24 @@ describe("executionSourceScriptDecoding replay over inputs with no predecessor d
 });
 
 describe("executionSourceScriptDecoding replay beside an item no purpose walk reads", () => {
-  // The terminal reads the recorded reason alone, so an output or mint item
-  // that does not decode leaves the finding in place and the replay
-  // completes.
+  // The terminal reads the recorded reason alone, so an output, mint item,
+  // or script witness that does not decode leaves the finding in place and
+  // the replay completes without calling prepareDirectScriptMaterial.
   it.each([
     ["an output", { outputs: [Buffer.alloc(64)] }],
     ["a mint item", { mintPolicyItems: [Buffer.from("00", "hex")] }],
+    [
+      "a malformed script witness",
+      { scriptWitnesses: [Buffer.from("ff", "hex")] },
+    ],
   ] as const)(
     "detects a rejection recording a decoding arm beside %s that does not decode",
     async (_label, items) => {
-      await expect(
-        unreadableItemViolations(
-          ESSD,
-          recording("ExecutionNativeScriptMalformed"),
-          items,
-        ),
-      ).resolves.toEqual(["execution-native-script-malformed"]);
+      for (const [arm, id] of ARMS) {
+        await expect(
+          unreadableItemViolations(ESSD, recording(arm), items),
+        ).resolves.toEqual([id]);
+      }
     },
   );
 });

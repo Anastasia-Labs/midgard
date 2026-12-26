@@ -281,12 +281,14 @@ const optionData = <T>(
 export const semanticBuiltinWitnessData = (
   witness: MidgardCekSemanticBuiltinWitness,
 ): CekData =>
-  new Constr(0, [
-    witness.dataNodes.map(dataNodeData),
-    witness.listNodes.map(dataListNodeData),
-    witness.pairNodes.map(dataPairNodeData),
-    witness.scalarPreimages.map(bytesData),
-  ]);
+  witness.emptyLoopMarker
+    ? new Constr(witness.constructorIndex ?? 1, [])
+    : new Constr(witness.constructorIndex ?? 0, [
+        witness.dataNodes.map(dataNodeData),
+        witness.listNodes.map(dataListNodeData),
+        witness.pairNodes.map(dataPairNodeData),
+        witness.scalarPreimages.map(bytesData),
+      ]);
 
 export const mapConversionControlData = (
   control: MidgardCekMapConversionControl,

@@ -291,6 +291,7 @@ describe("our plan of a staged builtin step", () => {
           new Constr(0, [
             new Constr(0, [0n, 0n, 0n, challengerHighHash, 0n, 0n, 0n, 0n]),
           ]),
+          new Constr(0, [0n, "cd".repeat(28), "ef".repeat(28)]),
         ]),
       );
       const resolved: string[] = [];

@@ -236,10 +236,10 @@ export const createTransactionPort = (
       ) as {
         data: InputSetUniqueScanState;
       };
-      const total = state.data.spend_count + state.data.reference_count;
       // A pair naming no duplicate finalizes without a scan.
       if (
-        state.data.cursor === total ||
+        (state.data.spend_cursor === state.data.spend_count &&
+          state.data.reference_cursor === state.data.reference_count) ||
         inputSetPairNamesNoDuplicate({
           bound: state.data.bound,
           spendCount: state.data.spend_count,
@@ -266,10 +266,10 @@ export const createTransactionPort = (
           ).transaction,
         });
       }
-      const readingSpend = state.data.cursor < state.data.spend_count;
-      const opening = await resolveField(
+      const spend = await resolveField(config, admitted.spendPlan, materials);
+      const reference = await resolveField(
         config,
-        readingSpend ? admitted.spendPlan : admitted.referencePlan,
+        admitted.referencePlan,
         materials,
       );
       return Object.freeze({
@@ -286,10 +286,14 @@ export const createTransactionPort = (
               spendInputItemCbors: admitted.artifact.spendInputItemCbors,
               referenceInputItemCbors:
                 admitted.artifact.referenceInputItemCbors,
-              publishedCarriageUtxos: opening.publications,
-              ...(opening.certificate === undefined
+              publishedSpendCarriageUtxos: spend.publications,
+              publishedReferenceCarriageUtxos: reference.publications,
+              ...(spend.certificate === undefined
                 ? {}
-                : { certificateUtxo: opening.certificate }),
+                : { spendCertificateUtxo: spend.certificate }),
+              ...(reference.certificate === undefined
+                ? {}
+                : { referenceCertificateUtxo: reference.certificate }),
               referenceScriptUtxo: config.referenceScripts.steps[3],
             }),
             "input-set-uniqueness buildInputSetUniquenessStep04Advance",

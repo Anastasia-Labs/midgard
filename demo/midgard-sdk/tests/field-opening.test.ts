@@ -16,96 +16,70 @@ import {
 } from "../src/fraud-proof/field-opening.js";
 
 /**
- * The off-chain half of the field-opening wire shapes. It cannot execute
- * Plutus, so it never claims to prove the door's behaviour — the Aiken family in
- * `onchain/aiken/lib/midgard/fraud-proofs/field-opening-v1.test.ak` does that,
- * and the emulator flows in `demo/midgard-fault-proofs` prove the end-to-end
- * acceptance. What it proves is that the two sides agree on the wire: the
- * constructor order each sum declares, the record field order each variant
- * carries, and the §2.5 pairing a builder must not get wrong.
+ * The off-chain half of the field-opening wire shapes. What it proves is that
+ * the SDK and the on-chain Plutarch door agree on the wire: the constructor
+ * order each sum declares, the record field order each variant carries, and
+ * the §2.5 pairing a builder must not get wrong.
  *
- * The constructor orders are read out of the Aiken source rather than restated,
- * because Plutus tags a constructor by its *position*: reordering the
- * declaration silently re-points every anchor and every opening, and no type
- * checker on either side would catch it.
+ * The constructor orders and field tables are read out of the CIP-57 blueprint
+ * schema (`onchain/plutarch/blueprint-schema.json`) and Plutarch source
+ * (`FieldOpening.hs`) rather than restated, because Plutus tags a constructor
+ * by its *position*.
  */
 
 const repositoryRoot = new URL("../../../", import.meta.url);
-const AIKEN_MODULE =
-  "onchain/aiken/lib/midgard/fraud-proofs/field-opening-v1.ak";
+const PLUTARCH_MODULE =
+  "onchain/plutarch/src/Midgard/FaultProof/FieldOpening.hs";
+const BLUEPRINT_SCHEMA_PATH = "onchain/plutarch/blueprint-schema.json";
 
 const readRepositoryFile = (relativePath: string): string =>
   readFileSync(new URL(relativePath, repositoryRoot), "utf8");
 
-const aikenTypeBody = (typeName: string): string => {
-  const source = readRepositoryFile(AIKEN_MODULE);
-  const opening = new RegExp(`^pub type ${typeName} \\{$`, "mu").exec(source);
-  if (opening?.index === undefined) {
-    throw new Error(`${typeName} is no longer declared in ${AIKEN_MODULE}`);
+type BlueprintVariant = Readonly<{
+  title: string;
+  index: number;
+  fields?: readonly { readonly title?: string }[];
+}>;
+
+const blueprintDefinitions = (
+  JSON.parse(readRepositoryFile(BLUEPRINT_SCHEMA_PATH)) as {
+    readonly definitions: Readonly<
+      Record<string, Readonly<{ anyOf?: readonly BlueprintVariant[] }>>
+    >;
   }
-  const body = source.slice(opening.index + opening[0].length);
-  const end = body.indexOf("\n}");
-  if (end === -1) {
-    throw new Error(`${typeName} has no closing brace`);
+).definitions;
+
+const blueprintVariants = (definition: string): readonly BlueprintVariant[] => {
+  const variants = blueprintDefinitions[definition]?.anyOf;
+  if (variants === undefined || variants.length === 0) {
+    throw new Error(`Missing blueprint definition ${definition}`);
   }
-  return body.slice(0, end);
+  return [...variants].sort((a, b) => a.index - b.index);
 };
 
-/** Constructor names of an Aiken sum type, in declaration order. */
-const aikenConstructorOrder = (typeName: string): readonly string[] =>
-  [
-    ...aikenTypeBody(typeName).matchAll(
-      /^ {2}([A-Z][A-Za-z0-9]*)(?: \{|\s*$)/gmu,
-    ),
-  ].map((match) => match[1] as string);
+const blueprintConstructorOrder = (definition: string): readonly string[] =>
+  blueprintVariants(definition).map((variant) => variant.title);
 
-/**
- * Field names of one variant of an Aiken sum, in declaration order — the order
- * PlutusData encodes them in positionally.
- *
- * Aiken writes a record variant on one line or across several depending on
- * width, and both forms occur in this module (`BodyAnchor { tx_id: ByteArray }`
- * against a multi-line `BodyFieldOpening`). The region is therefore taken by
- * matching braces rather than by looking for a line-terminated `{`: a parser
- * that understood only the multi-line form would throw on half the variants
- * here, and one that silently returned `[]` instead would make every assertion
- * below vacuous.
- */
-const aikenVariantFieldOrder = (
-  typeName: string,
-  variant: string,
+const blueprintVariantFieldOrder = (
+  definition: string,
+  variantTitle: string,
 ): readonly string[] => {
-  const body = aikenTypeBody(typeName);
-  const opening = new RegExp(`^ {2}${variant} \\{`, "mu").exec(body);
-  if (opening?.index === undefined) {
-    throw new Error(`${typeName}.${variant} is no longer a record variant`);
-  }
-  let depth = 0;
-  let end = -1;
-  for (let i = opening.index + opening[0].length - 1; i < body.length; i += 1) {
-    const character = body[i];
-    if (character === "{") {
-      depth += 1;
-    } else if (character === "}") {
-      depth -= 1;
-      if (depth === 0) {
-        end = i;
-        break;
-      }
-    }
-  }
-  if (end === -1) {
-    throw new Error(`${typeName}.${variant} has no closing brace`);
-  }
-  const region = body.slice(opening.index + opening[0].length, end);
-  const fields = [...region.matchAll(/([a-z_][a-z0-9_]*): /gu)].map(
-    (match) => match[1] as string,
+  const variant = blueprintVariants(definition).find(
+    (entry) => entry.title === variantTitle,
   );
-  if (fields.length === 0) {
-    throw new Error(`${typeName}.${variant} parsed as having no fields`);
+  if (variant?.fields === undefined || variant.fields.length === 0) {
+    throw new Error(`Missing variant ${definition}.${variantTitle}`);
   }
-  return fields;
+  return variant.fields.map((field) => {
+    if (field.title === undefined) {
+      throw new Error(`Unnamed field on ${definition}.${variantTitle}`);
+    }
+    return field.title;
+  });
 };
+
+const FIELD_OPENING_DEF =
+  "midgard/fraud_proofs/field_opening_v1/FieldOpeningV1";
 
 /** Plutus constructor tag for index `i` (i < 7): 121 + i, CBOR tag `d879 + i`. */
 const constructorTagPrefix = (index: number): string =>
@@ -121,28 +95,18 @@ const WITNESS_SET = {
 };
 
 describe("NativeTxAnchorV1 wire contract", () => {
-  it("keeps the frozen constructor order the Aiken module declares", () => {
-    expect(aikenConstructorOrder("NativeTxAnchorV1")).toEqual([
-      "BodyAnchor",
-      "WitnessAnchor",
-    ]);
-  });
-
-  it("keeps each variant's frozen field order", () => {
-    expect(aikenVariantFieldOrder("NativeTxAnchorV1", "BodyAnchor")).toEqual([
-      "tx_id",
-      "source_kind",
-    ]);
-    expect(aikenVariantFieldOrder("NativeTxAnchorV1", "WitnessAnchor")).toEqual(
-      ["tx_id", "witness_set_hash", "source_kind"],
-    );
+  it("keeps the frozen constructor order the Plutarch module declares", () => {
+    const source = readRepositoryFile(PLUTARCH_MODULE);
+    const bodyIndex = source.indexOf("BodyAnchor (Term s PByteString)");
+    const witnessIndex = source.indexOf("WitnessAnchor (Term s PByteString)");
+    expect(bodyIndex).toBeGreaterThan(-1);
+    expect(witnessIndex).toBeGreaterThan(bodyIndex);
   });
 
   it("encodes each arm at its frozen tag with the fields flat", () => {
-    // Exact CBOR, not a prefix check. The Aiken variants carry *named* fields,
-    // so the payload sits directly in the constructor: `BodyAnchor { tx_id }` is
-    // `Constr 0 [B]`, never `Constr 0 [Constr 0 [B]]`. A `Data.Tuple` payload
-    // would produce the second shape and this assertion is what catches it.
+    // Exact CBOR, not a prefix check. Each variant carries named fields flat
+    // in the constructor: `BodyAnchor { tx_id, source_kind }` is
+    // `Constr 0 [B, I]`, never `Constr 0 [Constr 0 [B, I]]`.
     const body = Data.to(
       { BodyAnchor: { tx_id: TX_ID, source_kind: 0n } },
       NativeTxAnchor,
@@ -177,8 +141,8 @@ describe("NativeTxAnchorV1 wire contract", () => {
 });
 
 describe("FieldOpeningV1 wire contract", () => {
-  it("keeps the frozen constructor order the Aiken module declares", () => {
-    expect(aikenConstructorOrder("FieldOpeningV1")).toEqual([
+  it("keeps the frozen constructor order the blueprint schema declares", () => {
+    expect(blueprintConstructorOrder(FIELD_OPENING_DEF)).toEqual([
       "BodyFieldOpening",
       "WitnessFieldOpening",
     ]);
@@ -186,10 +150,10 @@ describe("FieldOpeningV1 wire contract", () => {
 
   it("keeps each variant's frozen field order", () => {
     expect(
-      aikenVariantFieldOrder("FieldOpeningV1", "BodyFieldOpening"),
+      blueprintVariantFieldOrder(FIELD_OPENING_DEF, "BodyFieldOpening"),
     ).toEqual(["native_tx_compact_cbor", "carriage"]);
     expect(
-      aikenVariantFieldOrder("FieldOpeningV1", "WitnessFieldOpening"),
+      blueprintVariantFieldOrder(FIELD_OPENING_DEF, "WitnessFieldOpening"),
     ).toEqual(["native_tx_compact_cbor", "witness_set", "carriage"]);
   });
 
@@ -239,36 +203,33 @@ describe("FieldOpeningV1 wire contract", () => {
 });
 
 describe("§2.5 field table", () => {
-  it("mirrors the Aiken index constants exactly", () => {
-    const source = readRepositoryFile(AIKEN_MODULE);
-    const aikenIndex = (name: string): number => {
-      const match = new RegExp(
-        `^pub const ${name}_field_index: Int = (\\d)$`,
-        "mu",
-      ).exec(source);
+  it("mirrors the Plutarch index constants exactly", () => {
+    const source = readRepositoryFile(PLUTARCH_MODULE);
+    const plutarchIndex = (name: string): number => {
+      const match = new RegExp(`^${name}FieldIndex = (\\d)$`, "mu").exec(
+        source,
+      );
       if (match?.[1] === undefined) {
-        throw new Error(`${name}_field_index is no longer declared`);
+        throw new Error(`${name}FieldIndex is no longer declared`);
       }
       return Number(match[1]);
     };
     expect(MIDGARD_FIELD_INDEX).toEqual({
-      spendInputs: aikenIndex("spend_inputs"),
-      referenceInputs: aikenIndex("reference_inputs"),
-      outputs: aikenIndex("outputs"),
-      requiredObservers: aikenIndex("required_observers"),
-      requiredSigners: aikenIndex("required_signers"),
-      mint: aikenIndex("mint"),
-      scriptWitnesses: aikenIndex("script_witnesses"),
-      addressWitnesses: aikenIndex("address_witnesses"),
-      redeemers: aikenIndex("redeemers"),
+      spendInputs: plutarchIndex("spendInputs"),
+      referenceInputs: plutarchIndex("referenceInputs"),
+      outputs: plutarchIndex("outputs"),
+      requiredObservers: plutarchIndex("requiredObservers"),
+      requiredSigners: plutarchIndex("requiredSigners"),
+      mint: plutarchIndex("mint"),
+      scriptWitnesses: plutarchIndex("scriptWitnesses"),
+      addressWitnesses: plutarchIndex("addressWitnesses"),
+      redeemers: plutarchIndex("redeemers"),
     });
     // The boundary is named off the table on both sides rather than restated, so
-    // this pins that the Aiken module still derives it the same way.
+    // this pins that the Plutarch module still derives it the same way.
     expect(MIDGARD_FIRST_WITNESS_SET_FIELD_INDEX).toBe(6);
     expect(
-      /^pub const first_witness_set_field_index: Int = script_witnesses_field_index$/mu.test(
-        source,
-      ),
+      /^firstWitnessSetFieldIndex = scriptWitnessesFieldIndex$/mu.test(source),
     ).toBe(true);
   });
 

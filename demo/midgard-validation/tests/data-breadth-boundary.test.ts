@@ -320,14 +320,7 @@ describe("canonical V1 Cardano Data breadth boundaries", () => {
         broadFrontier: exactBroadFrontierVector(kind, dataSteps),
         terminal: exactTerminalVector(dataSteps),
       };
-
-      if (process.env.MIDGARD_PRINT_AIKEN_VECTOR === "1") {
-        console.info(
-          JSON.stringify({
-            dataBreadthBoundaryV1: { [`datum_${kind}`]: vector },
-          }),
-        );
-      }
+      expect(vector.outputProofSteps).toBeGreaterThan(0);
     },
     600_000,
   );
@@ -979,8 +972,6 @@ describe("canonical V1 Cardano Data breadth boundaries", () => {
       };
     }
 
-    if (process.env.MIDGARD_PRINT_AIKEN_VECTOR === "1") {
-      console.info(JSON.stringify({ dataBreadthBoundaryV1: vectors }));
-    }
+    expect(Object.keys(vectors)).toHaveLength(3);
   }, 600_000);
 });

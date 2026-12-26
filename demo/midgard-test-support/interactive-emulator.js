@@ -1,5 +1,11 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -14,7 +20,7 @@ import {
   buildRecordPath,
   checkBlueprintStamp,
 } from "../scripts/lib/blueprint-stamp.mjs";
-import { aikenBinary } from "../../scripts/lib/aiken.mjs";
+import { plutarchExporterBinary } from "../../scripts/lib/plutarch.mjs";
 import { withBuildLock } from "./build-lock.js";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
@@ -25,7 +31,7 @@ const profilesModule = resolve(
 
 /**
  * One emulator-only profile's separately stamped blueprint, built under
- * `onchain/aiken/build/<directory>/plutus.json`, and the Vitest pieces that
+ * `onchain/plutarch/build/<directory>/plutus.json`, and the Vitest pieces that
  * select it: a plugin that selects the matching TypeScript profile inside the
  * project's module graph, the same selection as a workspace-bundle source
  * transform, and a global setup that builds (or admits) the blueprint. The
@@ -34,7 +40,7 @@ const profilesModule = resolve(
 export const emulatorProfileBlueprint = (profileName, directory) => {
   const blueprintPath = resolve(
     root,
-    `onchain/aiken/build/${directory}/plutus.json`,
+    `onchain/plutarch/build/${directory}/plutus.json`,
   );
 
   const name = `midgard-${directory}-profile`;
@@ -113,17 +119,12 @@ export const emulatorProfileBlueprint = (profileName, directory) => {
         const sourceHash = blueprintSourceHash(root);
         const recordPath = buildRecordPath(blueprintPath);
         if (existsSync(recordPath)) rmSync(recordPath);
+        mkdirSync(dirname(blueprintPath), { recursive: true });
         const result = spawnSync(
-          aikenBinary(),
-          [
-            "build",
-            "--env",
-            profileName.replaceAll("-", "_"),
-            "--out",
-            blueprintPath,
-          ],
+          plutarchExporterBinary({ root }),
+          ["--profile", profileName, blueprintPath],
           {
-            cwd: resolve(root, "onchain/aiken"),
+            cwd: resolve(root, "onchain/plutarch"),
             stdio: "inherit",
           },
         );

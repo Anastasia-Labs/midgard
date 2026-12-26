@@ -4,6 +4,8 @@
   "reservedSeconds": {},
   "defaultSeconds": 1.6,
   "files": {
+    "tests/adversarial-fuzz/adversarial-fuzz-validation-trace.test.ts": 70,
+    "tests/adversarial-fuzz/adversarial-fuzz.test.ts": 485,
     "tests/availability/action.test.ts": 1.1,
     "tests/availability/attempt-refresh.test.ts": 0.7,
     "tests/availability/capture-scope.test.ts": 8.9,

@@ -16,7 +16,7 @@ import { connect } from "node:net";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
-import { aikenBinary } from "../lib/aiken.mjs";
+import { plutarchCompilerCheck } from "../lib/plutarch.mjs";
 import { checkBuild } from "../contrib/build.mjs";
 
 // The local test server. The live end-to-end stack runs its own Postgres on
@@ -27,15 +27,12 @@ export const START_TEST_POSTGRES = "bash scripts/start-test-postgres.sh";
 const CORE_DIST_CHECK = "demo/scripts/assert-midgard-core-dist-current.mjs";
 const BLUEPRINT_STAMP_MODULE = "demo/scripts/lib/blueprint-stamp.mjs";
 const WORKTREE_IDENTITY_MODULE = "scripts/lib/worktree-identity.mjs";
-const TRACED_REFUSAL_VITEST =
-  "demo/midgard-fault-proofs/node_modules/.bin/vitest";
 // The modules a capability's probe loads or runs by path rather than by
 // import, so a static import walk of the runner cannot see them (see
 // scripts/ci/preflight-runner-closure.mjs).
 export const PROBE_MODULES = {
   "core-dist": [CORE_DIST_CHECK],
   blueprint: [BLUEPRINT_STAMP_MODULE],
-  "traced-blueprint": [BLUEPRINT_STAMP_MODULE],
   "db-prefix": [WORKTREE_IDENTITY_MODULE],
 };
 
@@ -110,27 +107,19 @@ export const probePostgres = ({
   });
 };
 
-// Whether the aiken pinned by demo/flake.lock can be built and run.
-export const probeAiken = () => {
-  let binary;
+// Whether a Plutarch exporter or GHC/cabal toolchain is available.
+export const probePlutarch = ({ env = process.env } = {}) => {
   try {
-    binary = aikenBinary();
+    const checked = plutarchCompilerCheck({ env });
+    return result("plutarch", "available", checked.detail);
   } catch (error) {
     return result(
-      "aiken",
+      "plutarch",
       "missing",
-      error.message,
-      "install nix (https://nixos.org/download)",
+      error instanceof Error ? error.message : String(error),
+      "install GHC/cabal (or enter nix develop ./onchain/plutarch) or set MIDGARD_EXPORT_BIN",
     );
   }
-  const run = spawnSync(binary, ["--version"], { encoding: "utf8" });
-  return run.error === undefined && run.status === 0
-    ? result("aiken", "available", run.stdout.trim())
-    : result(
-        "aiken",
-        "missing",
-        `${binary} did not run (${run.error?.message ?? `exit ${String(run.status)}`})`,
-      );
 };
 
 export const probeBlueprintStamp = async ({ root }) => {
@@ -173,34 +162,6 @@ export const probeBlueprintStamp = async ({ root }) => {
     `blueprint stamp ${String(verdict?.status)}${verdict?.detail ? `: ${verdict.detail}` : ""}`,
     status === "available" ? undefined : verdict?.fix,
   );
-};
-
-// Whether the traced-refusal run can start: it swaps traced modules into the
-// stamped plain blueprint, which must be fresh, and runs the fault-proofs
-// package's own Vitest. The run builds or reuses the traced blueprint itself,
-// with the aiken capability.
-export const probeTracedBlueprint = async ({ root }) => {
-  const plain = await probeBlueprintStamp({ root });
-  if (plain.status !== "available") {
-    return result(
-      "traced-blueprint",
-      plain.status,
-      `the plain blueprint traced modules are swapped into: ${plain.detail}`,
-      plain.fix,
-    );
-  }
-  return existsSync(resolve(root, TRACED_REFUSAL_VITEST))
-    ? result(
-        "traced-blueprint",
-        "available",
-        `traced modules swap into the fresh plain blueprint (${plain.detail})`,
-      )
-    : result(
-        "traced-blueprint",
-        "missing",
-        `${TRACED_REFUSAL_VITEST} is absent`,
-        "pnpm --dir demo install --frozen-lockfile",
-      );
 };
 
 export const probeCoreDist = ({ root }) => {
@@ -369,10 +330,9 @@ export const probeMergeTree = ({ root }) => {
 // that looked at the old build.
 export const createProbeSet = ({ root, env = process.env, overrides = {} }) => {
   const probes = {
-    aiken: () => probeAiken(),
+    plutarch: () => probePlutarch({ env }),
     postgres: () => probePostgres({ env }),
     blueprint: () => probeBlueprintStamp({ root }),
-    "traced-blueprint": () => probeTracedBlueprint({ root }),
     "core-dist": () => probeCoreDist({ root }),
     "node-modules": () => probeNodeModules({ root }),
     "docs-site-node-modules": () =>

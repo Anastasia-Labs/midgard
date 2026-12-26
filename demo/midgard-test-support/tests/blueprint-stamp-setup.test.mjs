@@ -16,7 +16,7 @@ import {
 } from "../blueprint-stamp-setup.js";
 
 // A tree with everything the stamp reads, plus a second blueprint outside
-// onchain/aiken standing in for an explicitly named artifact.
+// onchain/plutarch standing in for an explicitly named artifact.
 const withTree = (t) => {
   const root = mkdtempSync(join(tmpdir(), "midgard-stamp-setup-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));
@@ -25,11 +25,14 @@ const withTree = (t) => {
     writeFileSync(join(root, path), contents);
     return join(root, path);
   };
-  write("onchain/aiken/aiken.toml", 'name = "midgard/selftest"\n');
-  write("onchain/aiken/aiken.lock", "# lock\n");
-  write("onchain/aiken/validators/probe.ak", "validator probe { }\n");
-  write("onchain/aiken/lib/midgard/probe.ak", "pub const x = 1\n");
-  write("onchain/aiken/env/default.ak", "pub const network = 0\n");
+  write("onchain/plutarch/midgard-plutarch.cabal", "name: midgard-plutarch\n");
+  write("onchain/plutarch/cabal.project", "packages: .\n");
+  write("onchain/plutarch/blueprint-schema.json", '{"validators":[]}\n');
+  write(
+    "onchain/plutarch/src/Midgard/Probe.hs",
+    "module Midgard.Probe where\n",
+  );
+  write("onchain/plutarch/app/Main.hs", "main :: IO ()\nmain = pure ()\n");
   const record = (blueprintPath, overrides = {}) =>
     writeFileSync(
       buildRecordPath(blueprintPath),
@@ -46,7 +49,7 @@ const withTree = (t) => {
 
 test("a fresh default blueprint lets the run start", (t) => {
   const { root, write, record } = withTree(t);
-  record(write("onchain/aiken/plutus.json", "{}\n"));
+  record(write("onchain/plutarch/plutus.json", "{}\n"));
   assert.deepEqual(blueprintStampDecision({ root, env: {} }), {
     action: "run",
   });
@@ -57,11 +60,11 @@ test("a missing, unrecorded or stale default blueprint is rebuilt, saying why", 
   const decide = () => blueprintStampDecision({ root, env: {} });
   assert.equal(decide().action, "rebuild");
   assert.match(decide().reason, /no blueprint at/u);
-  write("onchain/aiken/plutus.json", "{}\n");
+  write("onchain/plutarch/plutus.json", "{}\n");
   assert.equal(decide().action, "rebuild");
   assert.match(decide().reason, /no build record/u);
-  record(join(root, "onchain/aiken/plutus.json"));
-  write("onchain/aiken/validators/probe.ak", "changed\n");
+  record(join(root, "onchain/plutarch/plutus.json"));
+  write("onchain/plutarch/src/Midgard/Probe.hs", "changed\n");
   assert.equal(decide().action, "rebuild");
   assert.match(decide().reason, /sources .* changed/u);
 });
@@ -108,9 +111,9 @@ const builder = ({ write, record }, { leaveStale = false } = {}) => {
   const calls = [];
   const deploymentBuild = async (root, profile) => {
     calls.push(profile);
-    const blueprint = write("onchain/aiken/plutus.json", '{"built":true}\n');
+    const blueprint = write("onchain/plutarch/plutus.json", '{"built":true}\n');
     record(blueprint);
-    if (leaveStale) write("onchain/aiken/plutus.json", '{"edited":true}\n');
+    if (leaveStale) write("onchain/plutarch/plutus.json", '{"edited":true}\n');
     return { exitCode: 0, logPath: join(root, "build.log") };
   };
   return { calls, deploymentBuild };
@@ -128,8 +131,8 @@ const buildingEnsure =
 const quiet = () => {};
 const staleTree = (t) => {
   const tree = withTree(t);
-  tree.record(tree.write("onchain/aiken/plutus.json", "{}\n"));
-  tree.write("onchain/aiken/validators/probe.ak", "changed\n");
+  tree.record(tree.write("onchain/plutarch/plutus.json", "{}\n"));
+  tree.write("onchain/plutarch/src/Midgard/Probe.hs", "changed\n");
   return tree;
 };
 
@@ -143,7 +146,7 @@ test("concurrent runs against a stale blueprint build it once; the others wait a
     root: tree.root,
     reason: "stale",
     ensure,
-    compiler: () => "aiken",
+    compiler: () => "midgard-export",
     log: quiet,
   };
   const runs = [rebuildBlueprint(options), rebuildBlueprint(options)];
@@ -175,7 +178,7 @@ test("a build without the pinned compiler is refused with the reason, and the ne
     /the sources changed\nIt cannot be rebuilt: the pinned compiler is unavailable \(nix: command not found\)/u,
   );
   assert.deepEqual(calls, []);
-  await rebuildBlueprint({ ...options, compiler: () => "aiken" });
+  await rebuildBlueprint({ ...options, compiler: () => "midgard-export" });
   assert.deepEqual(calls, ["probe-profile"]);
 });
 
@@ -208,7 +211,7 @@ test("a rebuild that leaves the blueprint stale fails the run", async (t) => {
       root: tree.root,
       reason: "stale",
       ensure: buildingEnsure(deploymentBuild),
-      compiler: () => "aiken",
+      compiler: () => "midgard-export",
       log: quiet,
     }),
     /the rebuild left a stale blueprint/u,
@@ -217,7 +220,7 @@ test("a rebuild that leaves the blueprint stale fails the run", async (t) => {
 
 test("a lock left by a run that exited is broken, and a live holder is waited on until its deadline", async (t) => {
   const tree = staleTree(t);
-  const lock = join(tree.root, "onchain/aiken/build/default-blueprint.lock");
+  const lock = join(tree.root, "onchain/plutarch/build/default-blueprint.lock");
   const holdLock = (pid) => {
     rmSync(lock, { recursive: true, force: true });
     mkdirSync(lock, { recursive: true });
@@ -228,7 +231,7 @@ test("a lock left by a run that exited is broken, and a live holder is waited on
     root: tree.root,
     reason: "stale",
     ensure: buildingEnsure(deploymentBuild),
-    compiler: () => "aiken",
+    compiler: () => "midgard-export",
     log: quiet,
     timeoutMs: 600,
   };

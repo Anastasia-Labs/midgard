@@ -6,6 +6,11 @@
 import * as SDK from "@al-ft/midgard-sdk/core";
 import { describe, expect, it } from "vitest";
 
+import {
+  mintStep,
+  outputsStep,
+  START_FOLD_POSITION,
+} from "../src/distinct-asset-accumulation-limit/walk.steps.js";
 import { canonicalBlockEvidenceFromVerifiedPayload } from "../src/evidence/canonical-block-evidence.js";
 import {
   createCompleteCanonicalReplayUnion,
@@ -22,6 +27,7 @@ import {
   buildFixtureTransaction,
   type FixtureTransactionInput,
 } from "./helpers/canonical-block-evidence-fixture.js";
+import { unreadableItemViolations } from "./support/unreadable-item-block.js";
 
 const daProvenance = {
   trustClass: "public_or_permissionless_da",
@@ -91,4 +97,62 @@ describe("distinctAssetAccumulationLimit replay over an item it cannot read", ()
       ).resolves.toEqual([violationId]);
     },
   );
+
+  it.each([
+    [
+      "a malformed output (short map)",
+      { outputs: [Buffer.from("a200400100", "hex")] },
+      { OutputAssetAccumulationLimit: { output_index: 0n, asset_index: 0n } },
+    ],
+    [
+      "a malformed output (zero bytes)",
+      { outputs: [Buffer.alloc(64)] },
+      { OutputAssetAccumulationLimit: { output_index: 0n, asset_index: 0n } },
+    ],
+    [
+      "a malformed mint item",
+      { mintPolicyItems: [Buffer.from("00", "hex")] },
+      { MintAssetAccumulationLimit: { mint_index: 0n } },
+    ],
+  ] as const)(
+    "exits cleanly to terminal crossing=None in Dir B on %s",
+    async (_label, items, reason) => {
+      await expect(
+        unreadableItemViolations(
+          DAAL,
+          { kind: "forced", verdict: { ForcedTxInvalid: { reason } } },
+          items,
+        ),
+      ).resolves.toEqual(["distinct-asset-accumulation-limit"]);
+      // A non-accumulation-limit reason does not convict with crossing=None.
+      await expect(
+        unreadableItemViolations(
+          DAAL,
+          {
+            kind: "forced",
+            verdict: { ForcedTxInvalid: { reason: "ValueNotPreserved" } },
+          },
+          items,
+        ),
+      ).resolves.toEqual([]);
+    },
+  );
+
+  it("exits outputsStep and mintStep cleanly with kind=malformed only when allowMalformed is set", () => {
+    const badOutput = [Buffer.from("a200400100", "hex")];
+    expect(
+      outputsStep(badOutput, START_FOLD_POSITION, 8n, { allowMalformed: true }),
+    ).toEqual({ kind: "malformed" });
+    expect(() => outputsStep(badOutput, START_FOLD_POSITION, 8n)).toThrow(
+      /not canonical/u,
+    );
+
+    const badMint = [Buffer.from("00", "hex")];
+    expect(
+      mintStep(badMint, START_FOLD_POSITION, 1, { allowMalformed: true }),
+    ).toEqual({ kind: "malformed" });
+    expect(() => mintStep(badMint, START_FOLD_POSITION, 1)).toThrow(
+      /not canonical/u,
+    );
+  });
 });

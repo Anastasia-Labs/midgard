@@ -16,7 +16,20 @@ import { FRAUD_PROOF_CATALOGUE_CATEGORY_IDS } from "./catalogue.js";
 import {
   faultProofStepDatumSchema,
   faultProofStepRedeemerSchema,
+  MembershipCarriageSchema,
 } from "./native.js";
+
+/** Hard L1 impossibility upper bound in bytes on any authentic DepositInfo leaf. */
+export const FABRICATED_DEPOSIT_MAX_EVENT_LEAF_BYTES = 16_384;
+
+/**
+ * Committed deposit info hash carried in step-02..04: 32-byte Blake2b-256
+ * digest, or empty `""` sentinel when a committed leaf exceeds 16,384 bytes.
+ */
+export const FabricatedDepositCommittedHashSchema = Data.Bytes({
+  minLength: 0,
+  maxLength: 32,
+});
 
 /** Normative violation identifier. */
 export const FABRICATED_DEPOSIT_VIOLATION_ID = "fabricated-deposit" as const;
@@ -92,6 +105,95 @@ export const FabricatedDepositStep01SpendRedeemer =
     FabricatedDepositStep01SpendRedeemerSchema,
   );
 
+/** How step-01 Arm 1 carries a committed deposit leaf value (`ValueBytesCarriage`). */
+export const FabricatedDepositValueBytesCarriageSchema = Data.Enum([
+  Data.Object({
+    InlineValueBytes: Data.Object({
+      bytes: Data.Bytes(),
+    }),
+  }),
+  Data.Object({
+    RefChunkValueBytes: Data.Object({
+      ordered_chunk_reference_input_indices: Data.Array(Data.Integer()),
+    }),
+  }),
+  Data.Object({
+    RefInlineData: Data.Object({
+      data_ref_input_index: Data.Integer(),
+    }),
+  }),
+]);
+
+export type FabricatedDepositValueBytesCarriage = Data.Static<
+  typeof FabricatedDepositValueBytesCarriageSchema
+>;
+
+export const FabricatedDepositValueBytesCarriage =
+  asDataType<FabricatedDepositValueBytesCarriage>(
+    FabricatedDepositValueBytesCarriageSchema,
+  );
+
+/** Counted `deposits_root` PHAS membership by value hash (inline or `mpf_chunked_verify`). */
+export const FabricatedDepositCarriedMembershipSchema = Data.Object({
+  phas_root: H32Schema,
+  membership: MembershipCarriageSchema,
+});
+
+export type FabricatedDepositCarriedMembership = Data.Static<
+  typeof FabricatedDepositCarriedMembershipSchema
+>;
+
+export const FabricatedDepositCarriedMembership =
+  asDataType<FabricatedDepositCarriedMembership>(
+    FabricatedDepositCarriedMembershipSchema,
+  );
+
+/** Step-01 Arm 1 (`Constr 1`) payload: carried leaf bytes/Data + carried membership-by-hash. */
+export const FabricatedDepositStep01CarriedArgsSchema = Data.Object({
+  input_index: Data.Integer(),
+  output_index: Data.Integer(),
+  hub_ref_input_index: Data.Integer(),
+  state_queue_node_ref_input_index: Data.Integer(),
+  committed_deposit_id: OutputReferenceSchema,
+  value_carriage: FabricatedDepositValueBytesCarriageSchema,
+  membership_carriage: FabricatedDepositCarriedMembershipSchema,
+});
+
+export type FabricatedDepositStep01CarriedArgs = Data.Static<
+  typeof FabricatedDepositStep01CarriedArgsSchema
+>;
+
+export const FabricatedDepositStep01CarriedArgs =
+  asDataType<FabricatedDepositStep01CarriedArgs>(
+    FabricatedDepositStep01CarriedArgsSchema,
+  );
+
+/** Two-arm step-01 Continue payload: Arm 0 inline membership OR Arm 1 carried leaf + membership. */
+export const FabricatedDepositStep01ActionSchema = Data.Enum([
+  Data.Object({
+    InlineDepositLeaf: FabricatedDepositStep01ArgsSchema,
+  }),
+  Data.Object({
+    CarriedDepositLeaf: FabricatedDepositStep01CarriedArgsSchema,
+  }),
+]);
+
+export type FabricatedDepositStep01Action = Data.Static<
+  typeof FabricatedDepositStep01ActionSchema
+>;
+
+export const FabricatedDepositStep01CarriedSpendRedeemerSchema =
+  faultProofStepRedeemerSchema(FabricatedDepositStep01ActionSchema);
+
+export type FabricatedDepositStep01CarriedSpendRedeemer = Data.Static<
+  typeof FabricatedDepositStep01CarriedSpendRedeemerSchema
+>;
+
+export const FabricatedDepositStep01CarriedSpendRedeemer =
+  asDataType<FabricatedDepositStep01CarriedSpendRedeemer>(
+    FabricatedDepositStep01CarriedSpendRedeemerSchema,
+  );
+
 // ## Step 02 — authenticated L1 deposit evidence
 
 export const FabricatedDepositStep02StateSchema = Data.Object({
@@ -106,8 +208,8 @@ export const FabricatedDepositStep02StateSchema = Data.Object({
   header_block_time: POSIXTimeSchema,
   /** The committed deposit identity — an L1 output reference. */
   committed_deposit_id: OutputReferenceSchema,
-  /** Blake2b-256 of the committed `DepositInfo`'s canonical bytes. */
-  committed_deposit_info_hash: H32Schema,
+  /** Blake2b-256 of the committed `DepositInfo`'s canonical bytes, or `""` sentinel if oversized (> 16,384 B). */
+  committed_deposit_info_hash: FabricatedDepositCommittedHashSchema,
 });
 
 export type FabricatedDepositStep02State = Data.Static<
@@ -207,8 +309,8 @@ export const FabricatedDepositStep03StateSchema = Data.Object({
   header_block_time: POSIXTimeSchema,
   /** The committed deposit identity — an L1 output reference. */
   committed_deposit_id: OutputReferenceSchema,
-  /** Blake2b-256 of the committed `DepositInfo`'s canonical bytes. */
-  committed_deposit_info_hash: H32Schema,
+  /** Blake2b-256 of the committed `DepositInfo`'s canonical bytes, or `""` sentinel if oversized (> 16,384 B). */
+  committed_deposit_info_hash: FabricatedDepositCommittedHashSchema,
   /** The authenticated verdict about L1. */
   verdict: FabricatedDepositEvidenceVerdictSchema,
 });
@@ -279,7 +381,7 @@ export const FabricatedDepositFaultSchema = Data.Enum([
   Data.Literal("NonexistentDepositIdentity"),
   Data.Object({
     MismatchedDepositContent: Data.Object({
-      committed_deposit_info_hash: H32Schema,
+      committed_deposit_info_hash: FabricatedDepositCommittedHashSchema,
       authentic_deposit_info_hash: H32Schema,
       event_inclusion_time: POSIXTimeSchema,
     }),

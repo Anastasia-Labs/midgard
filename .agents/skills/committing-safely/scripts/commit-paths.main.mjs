@@ -13,7 +13,6 @@ import {
   buildMessage,
   EXIT,
   gitEnv,
-  isAikenPath,
   isPrettierPath,
   MAX_BUFFER,
   nulFields,
@@ -24,7 +23,6 @@ import {
   USAGE,
   usage,
 } from "./commit-paths.parse-args.mjs";
-import { aikenBinary } from "../../../../scripts/lib/aiken.mjs";
 
 // ------------------------------------------------------------------- git
 
@@ -171,41 +169,6 @@ const checkFormatting = (committed) => {
     }
   }
 
-  const aikenPaths = committed.filter(({ path }) => isAikenPath(path));
-  if (aikenPaths.length > 0) {
-    let aiken;
-    try {
-      aiken = aikenBinary();
-    } catch (error) {
-      for (const { path } of aikenPaths) {
-        report.unchecked.push(`${path}: ${error.message}`);
-      }
-    }
-    if (aiken !== undefined) {
-      for (const { path, entry } of aikenPaths) {
-        const source = blob(entry);
-        const result = run(aiken, ["fmt", "--stdin"], { input: source });
-        if (result.error !== undefined || result.status !== 0) {
-          report.failed.push(
-            `${path}: aiken fmt failed (does it parse?): ${(result.error?.message ?? result.stderr.toString()).trim()}`,
-          );
-          continue;
-        }
-        // CI (aiken-ci.yml "Run normalized Aiken auto-formatter check")
-        // formats, then strips trailing whitespace the formatter itself
-        // emits for monadic let/expect syntax, then compares. A bare
-        // `aiken fmt --check` would refuse files CI accepts.
-        const normalized = result.stdout
-          .toString("utf8")
-          .split("\n")
-          .map((line) => line.replace(/[ \t\r\f\v]+$/u, ""))
-          .join("\n");
-        if (normalized !== source.toString("utf8")) {
-          report.unformatted.push(`${path} (aiken fmt, CI-normalized)`);
-        }
-      }
-    }
-  }
   return report;
 };
 

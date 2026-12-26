@@ -232,7 +232,10 @@ export const makeOutputReferenceStages = ({
   const step04 = async (
     threadOutRef: string,
     evidence: OutputReferenceScriptDecodingEvidence,
-    compactCborHex: string,
+    source: {
+      readonly compactCborHex: string;
+      readonly witnessSetCompactCborHex: string;
+    },
     opened: {
       readonly carriageUtxos: readonly UTxO[];
       readonly certificateUtxo?: UTxO;
@@ -255,7 +258,8 @@ export const makeOutputReferenceStages = ({
         signer,
         threadOutRef,
         evidence,
-        nativeTxCompactCbor: compactCborHex,
+        nativeTxCompactCbor: source.compactCborHex,
+        witnessSetCompactCbor: source.witnessSetCompactCborHex,
         publishedCarriageUtxos: opened.carriageUtxos,
         certificateUtxo: opened.certificateUtxo,
         referenceScriptUtxo: references[3]!,

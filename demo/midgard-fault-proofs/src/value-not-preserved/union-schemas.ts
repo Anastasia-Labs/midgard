@@ -1,4 +1,5 @@
 export {
+  type ConservationAcceptedClaim,
   ConservationAssetAction,
   ConservationAssetActionSchema,
   ConservationAssetCursor,
@@ -25,6 +26,8 @@ export {
   ConservationFoldDatum,
   ConservationFoldDatumSchema,
   ConservationFoldSchema,
+  type ConservationForcedClaim,
+  conservationImbalanceClaim,
   ConservationInputs,
   ConservationInputsSchema,
   ConservationLaunchArgs,
@@ -47,6 +50,7 @@ export {
   ConservationSourceDatum,
   ConservationSourceDatumSchema,
   ConservationSourceSchema,
+  isForcedConservationClaim,
 } from "./union-schemas.conservation-asset-action-schema.js";
 export {
   ConservationAcceptedSourceRedeemer,

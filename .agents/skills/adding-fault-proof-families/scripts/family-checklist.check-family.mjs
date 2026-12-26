@@ -15,11 +15,11 @@ import {
   listFiles,
   objectKeys,
   objectStringPairs,
+  readBlueprintValidatorTitles,
   readSource,
   SOURCES,
   stripComments,
   topLevelElements,
-  validatorFileCandidates,
 } from "./family-checklist.top-level-elements.mjs";
 
 export const checkFamily = (root, category) => {
@@ -256,12 +256,8 @@ export const checkFamily = (root, category) => {
         const missingTitles = familyMembers
           .filter(([, member]) => member.validatorTitle === null)
           .map(([contract]) => contract);
-        const missing = titles.filter(
-          (title) =>
-            !validatorFileCandidates(title).some((path) =>
-              existsSync(join(root, path)),
-            ),
-        );
+        const blueprintTitles = readBlueprintValidatorTitles(root);
+        const missing = titles.filter((title) => !blueprintTitles.has(title));
         validatorDirectories = [
           ...new Set(
             titles.map((title) => title.split("/")[1].replaceAll("_", "-")),
@@ -283,13 +279,13 @@ export const checkFamily = (root, category) => {
           record(
             "sdk-chain",
             "gap",
-            `no validator file for ${missing.join(", ")} under ${SOURCES.validators}`,
+            `no blueprint schema entry for ${missing.join(", ")} in ${SOURCES.blueprintSchema}`,
           );
         } else {
           record(
             "sdk-chain",
             "ok",
-            `${chainCall[1]} in ${familyPath}; ${titles.length} blueprint title(s), each with a validator file`,
+            `${chainCall[1]} in ${familyPath}; ${titles.length} blueprint title(s), each present in ${SOURCES.blueprintSchema}`,
           );
         }
       }

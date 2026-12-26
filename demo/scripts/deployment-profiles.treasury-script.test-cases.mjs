@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { encodeNativeScript } from "./deployment-profile-aiken.mjs";
+import { encodeNativeScript } from "./deployment-profile-plutarch.mjs";
 
 test("the treasury native script renders as its ledger CBOR", () => {
   // The vector `midgard/dispute_bond_v1.test` and the SDK pin too, checked

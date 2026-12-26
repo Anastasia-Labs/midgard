@@ -24,6 +24,7 @@ import {
   bytes,
   constr,
   continued,
+  expiryHeaderOf,
   integer,
   stepDatum,
 } from "./one-step-data.js";
@@ -100,6 +101,7 @@ export const cekCoreHop = ({
           integer(0),
           constr(0, []),
         ]),
+        expiryHeaderOf(datum),
       ),
       redeemer: (inputIndex, outputIndex) =>
         continued(
@@ -115,7 +117,7 @@ export const cekCoreHop = ({
   if (holder === "settle")
     return {
       next: "award",
-      datum: stepDatum(prover, constr(0, [integer(1)])),
+      datum: stepDatum(prover, constr(0, [integer(1)]), expiryHeaderOf(datum)),
       redeemer: (inputIndex, outputIndex) =>
         continued(
           constr(0, [

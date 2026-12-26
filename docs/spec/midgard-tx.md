@@ -50,8 +50,8 @@ Byte strings are written in hex (`82`, `58 20 …`). `array(n)`, `map(n)`,
 minimal-width length/value encodings with fail-closed rejection of any
 non-minimal form, except where this document explicitly pins a fixed-width
 form. `‖` is byte concatenation. `blake2b_256` is the Plutus builtin (32-byte
-digest). "Encoders" means both implementation twins — Aiken
-(`onchain/aiken/lib/midgard/fraud-proofs/native-tx/`) and TypeScript
+digest). "Encoders" means both implementation twins — Plutarch
+(`onchain/plutarch/src/Midgard/Lib/NativeTx/`) and TypeScript
 (`demo/midgard-core/src/codec/`) — which MUST emit byte-identical output for
 every value in this document's domain, pinned by cross-language golden
 vectors including the empty case for every field.
@@ -352,9 +352,9 @@ Item-level rules:
   | ledger MPF trie key                           | the same bytes, unchanged    |
   | ledger database `outref` column / primary key | the same bytes, unchanged    |
 
-  On-chain this is literal: `ledger_outref_key`
-  (`onchain/aiken/lib/midgard/fraud-proofs/transition-trace/proof.ak`) is a
-  direct call to `encode_midgard_tx_input`, the field-0/1 item encoder. In
+  On-chain this is literal: `pledgerOutRefKey`
+  (`onchain/plutarch/src/Midgard/FaultProof/TransitionTrace/Proof.hs`) is a
+  direct call to `pencodeMidgardTxInput`, the field-0/1 item encoder. In
   TypeScript the one spelling is
   `encodeMidgardSpendInputItem`
   (`demo/midgard-core/src/codec/native-tx-field-items.ts`), reached
@@ -392,8 +392,8 @@ Item-level rules:
   | 128   | `MidgardV1`     | `18 80`         | `0x80`             |
 
   Any other value rejects. Twins:
-  `midgard_script_language_to_tag` / `midgard_script_language_from_tag` in
-  `onchain/aiken/lib/midgard/fraud-proofs/native-tx/components.ak`, and
+  `pmidgardScriptLanguageToTag` / `pmidgardScriptLanguageFromTag` in
+  `onchain/plutarch/src/Midgard/Lib/NativeTx/Components.hs`, and
   `MidgardVersionedScriptTags` / `MidgardScriptHashPrefixes` in
   `demo/midgard-core/src/codec/versioned-script.ts`. For `NativeCardano`,
   `script_bytes` carries the canonical Midgard native-script CBOR; for
@@ -642,10 +642,9 @@ one-byte boundary controls; these are fixture-bound measurements.
 
 #### Whole-field walks and witness-set authentication
 
-The current measurement input is the
+The recorded measurement baseline is the
 `fraud_proofs/spend_input_cardinality.test` entries of
-[`script-budgets.json`](../../demo/midgard-core/src/script-budgets.json), judged by
-[`script-budgets.mjs`](../../onchain/aiken/scripts/script-budgets.mjs). They
+[`script-budgets.json`](../../demo/midgard-core/src/script-budgets.json). They
 measure double-spend and missing-signature step-04 and no-input step-02 at one
 item and at the admissible maximum; missing-signature step-04 walks address
 witnesses in 32-item batches with a checkpoint. Those readings do not show that a direct
@@ -673,7 +672,7 @@ constant name specified in §8.6; security comes from the verified datum and
 anchored hash comparison.
 
 Positive and mismatched-certificate scenarios in
-[`field-opening-v1.test.ak`](../../onchain/aiken/lib/midgard/fraud-proofs/field-opening-v1.test.ak)
+[`FieldOpening.hs`](../../onchain/plutarch/tests/Kernels/FieldOpening.hs)
 and the real missing-signature step test cover that comparison. The
 [carriage decision](../midgard/decisions/field-carriage-authentication-and-budgeting.md)
 records why the commitment must be present in the certificate.
@@ -930,14 +929,14 @@ consume them.
 
 | Required artifact or observation                                                                                                                | Current consumer and property                                                                                                                                                                                          |
 | ----------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| The carriage entries of [`script-budgets.json`](../../demo/midgard-core/src/script-budgets.json)                                                | [`script-budgets.mjs`](../../onchain/aiken/scripts/script-budgets.mjs) remeasures corner opening/reads and certificate mint/retire and holds each reading, and each fixture-controlled delta, at or under its ceiling. |
+| The carriage entries of [`script-budgets.json`](../../demo/midgard-core/src/script-budgets.json)                                                | Recorded carriage corner opening/reads and certificate mint/retire baselines; current Plutarch execution budgets are verified in `onchain/plutarch/tests/`. |
 | [`field-preimage-carriage-fit-emulator.test.ts`](../../demo/midgard-validation/tests/field-preimage-carriage-fit-emulator.test.ts) observations | Real signed publication frontiers, certificate min-Ada, and carriage publication/certification journeys.                                                                                                               |
 | [`native-tx-carriage.test.ts`](../../demo/midgard-core/tests/native-tx-carriage.test.ts)                                                        | Checks the publication cost model, byte-string framing boundaries, and derived publishability.                                                                                                                         |
 
-Run the execution comparison from the repository root with the pinned fork:
+Run the Plutarch kernel test suite from `onchain/plutarch/`:
 
 ```sh
-node onchain/aiken/scripts/script-budgets.mjs check --module midgard/native_tx_carriage_v1.test --module midgard/field_preimage_certificate_handlers.test
+cabal test midgard-tests
 ```
 
 Run the publication suite from the repository root after building the current
@@ -1039,11 +1038,9 @@ through the field-access door:
 **Cost and acceptance.** The forced-order mint uses the whole-materialising
 door. Fixed-stride count checks are arithmetic; variable-width fields pay a walk
 per item, so a byte-admissible field may still exceed the transaction execution
-basis. The required current baseline is the
+basis. The recorded baseline is the
 `user_events/tx_order_v1.test` entries of
-[`script-budgets.json`](../../demo/midgard-core/src/script-budgets.json),
-remeasured by
-[`script-budgets.mjs`](../../onchain/aiken/scripts/script-budgets.mjs).
+[`script-budgets.json`](../../demo/midgard-core/src/script-budgets.json).
 They hold fixture controls and the linear item cost (the 500-item reading minus
 the 250-item one), which the forced-order memory estimator reads. An extrapolated
 crossing is not a measured maximum or release acceptance.
@@ -1244,8 +1241,8 @@ Normative for the dispute machine. §7 says what every consumer of the nine
 commitments must observe; this section says how a consumer that cannot finish
 inside one transaction carries its place to the next one. The reference
 implementation is
-`onchain/aiken/lib/midgard/native-tx-machine-walk-v1.ak`, and its seam suite
-is the same path with `.test.ak`.
+`onchain/plutarch/src/Midgard/Lib/NativeTx/MachineWalk.hs`, and its kernel suite
+is `onchain/plutarch/tests/Kernels/NativeTxAdvance.hs`.
 
 ### 10.1 What a walk is
 
@@ -1440,7 +1437,7 @@ is normative rather than structural.
 ### 10.7 Cost claims
 
 Measure walk costs in
-[`native-tx-machine-walk-v1.test.ak`](../../onchain/aiken/lib/midgard/native-tx-machine-walk-v1.test.ak)
+[`NativeTxAdvance.hs`](../../onchain/plutarch/tests/Kernels/NativeTxAdvance.hs)
 under the pinned compiler and the
 [execution basis](protocol-decisions.md#execution-basis). The
 `authenticate_once_*` controls compare single-open access with repeated door
@@ -1538,8 +1535,8 @@ and bind the checkpoint to the reopened field. The original semantic checkpoint
 remains 53 bytes; neither checkpoint decoder nor constructor is public.
 
 The implementation and positive/refusal scenarios are in
-[`native-tx-machine-walk-v1.ak`](../../onchain/aiken/lib/midgard/native-tx-machine-walk-v1.ak)
-and its [seam suite](../../onchain/aiken/lib/midgard/native-tx-machine-walk-v1.test.ak),
+[`MachineWalk.hs`](../../onchain/plutarch/src/Midgard/Lib/NativeTx/MachineWalk.hs)
+and its [kernel suite](../../onchain/plutarch/tests/Kernels/NativeTxAdvance.hs),
 including the `grammar_*` cases. The §10.8 guard inventory does not
 cover this phase. Consumers and frozen-wire conformance channels must be
 reviewed against the actual constructor inventory; source availability and
@@ -1563,18 +1560,17 @@ a different mechanism because each is a different shape:
 | C    | a native script     | §5.3, a field-6 item at `language_tag` 0 | the **checkpointable pushdown** (§11.3) |
 
 The reference implementation of case C is
-`onchain/aiken/lib/midgard/native-tx-script-pushdown-v1.ak`, with its seam
-suite at the same path plus `.test.ak`. Cases A and B have no
-implementation: sections 11.1, 11.2, 11.4 and 11.5 are the design an
-implementation of them must meet. The §6.2 predicate and its
-recursive companion live in
-`onchain/aiken/lib/midgard/canonical-plutus-data-v1.ak`.
+`onchain/plutarch/src/Midgard/FaultProof/NativeScriptDecoding.hs`, with its
+kernel suite at `onchain/plutarch/tests/Kernels/NativeScript.hs`. Cases A and B
+have no implementation: sections 11.1, 11.2, 11.4 and 11.5 are the design an
+implementation of them must meet. The §6.2 predicate and its recursive companion
+live in `onchain/plutarch/src/Midgard/Lib/CanonicalPlutusData.hs`.
 
 All three interiors are three grammars spelled in one CBOR — a definite head of
 a known major type, minimal width, then bytes at an offset — so §6.1's
 one-grammar-one-verdict rule applies across them and not merely within each.
 The shared interior reader is
-`onchain/aiken/lib/midgard/intra-item-bytes-v1.ak`, which case C reads
+`onchain/plutarch/src/Midgard/Lib/Cbor/IntraItemBytes.hs`, which case C reads
 through; an implementation that gave
 each mechanism its own copy of the head reader would have three chances for one
 logical number to acquire a second spelling, and §11.5's guards 14–16 would have
@@ -1850,8 +1846,8 @@ for §10.4's reason: the recursion stops at zero, so a negative budget would mea
 
 ### 11.4 Cost claims
 
-Use the `budget_*` controls in
-[`native-tx-script-pushdown-v1.test.ak`](../../onchain/aiken/lib/midgard/native-tx-script-pushdown-v1.test.ak)
+Use the native-script pushdown tests in
+[`NativeScript.hs`](../../onchain/plutarch/tests/Kernels/NativeScript.hs)
 to measure case C; cases A and B have no suite. Measure these mechanisms under the pinned compiler and the
 [execution basis](protocol-decisions.md#execution-basis).
 
@@ -2532,11 +2528,9 @@ Five further conditions are normative:
 
 #### Cost claims
 
-The required baseline is the `canonical_decodability/rule.test` and
+The recorded baseline is the `canonical_decodability/rule.test` and
 `canonical_decodability/step_01_walk.test` entries of
-[`script-budgets.json`](../../demo/midgard-core/src/script-budgets.json),
-judged by
-[`script-budgets.mjs`](../../onchain/aiken/scripts/script-budgets.mjs).
+[`script-budgets.json`](../../demo/midgard-core/src/script-budgets.json).
 It holds the controlled byte-cost and item-cost rows, the boundary-pair
 measurements and the worst single batch, on the thread's first transaction
 and on a resumed one, at or under ceilings within the [execution basis](protocol-decisions.md#execution-basis). Read current
@@ -2874,11 +2868,9 @@ faults into the DA-only boundary.
 
 #### Cost claims
 
-The required baseline is the `committed_field_shape/rule.test` and
+The recorded baseline is the `committed_field_shape/rule.test` and
 `committed_field_shape/step_01_walk.test` entries of
-[`script-budgets.json`](../../demo/midgard-core/src/script-budgets.json),
-judged by
-[`script-budgets.mjs`](../../onchain/aiken/scripts/script-budgets.mjs).
+[`script-budgets.json`](../../demo/midgard-core/src/script-budgets.json).
 The envelope guard reuses §12.7's batched item walk; shape checks add constant
 work. Both families therefore need independent boundary measurements despite
 sharing the dominant traversal. The baseline holds the worst single batch on
@@ -2958,9 +2950,11 @@ bytes; this section says what an **operator's rejection** of a forced
 transaction commits to.
 
 The reference implementation is
-`onchain/aiken/lib/midgard/rejection-reason-v1.ak` (types) with its vector
-suite at the same path with `.test.ak`; the rejection hash is
-`hash_rejection_code` in `validation-trace-v1.ak`.
+`onchain/plutarch/src/Midgard/FaultProof/ValidationMachine/Shared.hs` (reason
+tags and successor checks) with its kernel suite in
+`onchain/plutarch/tests/Kernels/VmShared.hs`; the rejection hash is
+`phashRejectionCode` in
+`onchain/plutarch/src/Midgard/FaultProof/ValidationTrace/Core.hs`.
 
 ### 13.1 The verdict on the forced leaf
 
@@ -3014,10 +3008,11 @@ rejection_code_hash = blake2b_256("MidgardValidationRejectCodeV1" || cbor(reason
 where `cbor(reason)` is the reason's Plutus Data CBOR and the domain string is
 raw ASCII. There is no coarse code. A rejected machine successor is admitted
 only under the reason its rejection site names
-(`rejected_successor_is_exact`, `validation-machine/shared.ak`). A forced
+(`prejectedSuccessorIsExact`,
+`onchain/plutarch/src/Midgard/FaultProof/ValidationMachine/Shared.hs`). A forced
 leaf's reason reaches a dispute as the verdict subject's `rejection_reason`
-(`proof-thread-substrate-v1.ak`), and the family that owns the reason
-adjudicates it.
+(`onchain/plutarch/src/Midgard/FaultProof/Substrate/Proof.hs`), and the family
+that owns the reason adjudicates it.
 
 ### 13.3 What is frozen
 
@@ -3029,10 +3024,9 @@ replacement-in-place rule; an unshipped version has no migration obligation.
 
 ### 13.4 Conformance
 
-The vector suite (`rejection-reason-v1.test.ak`) pins, for all 49 arms, the
-Plutus Data CBOR and the domain-separated hash, so a reordered or inserted arm
-or a dropped field moves the bytes. The same vectors, produced by
-`demo/midgard-core/scripts/generate-rejection-reason-v1-vectors.mjs`
-independently of either codec, pin the TypeScript encoder. The claim-layer
-suite (`validation-claim-v1.test.ak`) pins the forced and normal source
-verdicts, including the Normal-source acceptance scalar.
+The frozen vector fixture
+(`demo/midgard-core/tests/fixtures/rejection-reason-v1.vectors.json`) pins, for
+all 49 arms, the Plutus Data CBOR and the domain-separated hash, so a reordered
+or inserted arm or a dropped field moves the bytes, pinning the TypeScript
+encoder and Plutarch kernel tests (`onchain/plutarch/tests/Kernels/VmShared.hs`
+and `onchain/plutarch/tests/Kernels/ProofThreadSubstrate.hs`).

@@ -1,5 +1,6 @@
 import { decodeMidgardNativeTxCompact } from "@al-ft/midgard-core";
 import { decodeMidgardForcedTxCompact } from "@al-ft/midgard-core/codec/forced";
+import type { NativeTxWitnessSetCompact } from "@al-ft/midgard-sdk/core";
 import type { FieldOpening } from "@al-ft/midgard-sdk/fraud-proof";
 import {
   Data,
@@ -24,8 +25,13 @@ import { workflowStepTransaction } from "../workflow/step-transaction.js";
 import { type LocallyEvaluatedTransaction } from "../workflow/transaction-boundary.js";
 import { type AdmittedScriptIntegrityHashMissingArtifact } from "./artifact.js";
 import type { ScriptIntegrityHashMissingContracts } from "./contracts.js";
+import { scriptIntegrityHashMissingUsesDirectNonEmptyHash } from "./family.js";
 import { ScriptIntegrityStepDatums } from "./schemas.js";
 import { scriptIntegrityHashMissingUsesDirectRoute } from "./staged-plan.js";
+import {
+  buildScriptIntegrityHashMissingStep03Direct,
+  buildScriptIntegrityHashMissingStep03DirectNonEmptyHash,
+} from "./submit-direct.js";
 
 export type ScriptIntegrityHashMissingWorkflowReferenceScripts = Readonly<{
   steps: readonly [UTxO, UTxO, UTxO, UTxO, UTxO, UTxO, UTxO];
@@ -132,12 +138,18 @@ export const captured = async (
     transaction: (await workflowStepTransaction(built, label)).transaction,
   });
 
+export const directNonEmptyHash = (
+  admitted: Pick<AdmittedScriptIntegrityHashMissingArtifact, "evidence">,
+): boolean =>
+  scriptIntegrityHashMissingUsesDirectNonEmptyHash(admitted.evidence);
+
 export const direct = (
   admitted: Pick<
     AdmittedScriptIntegrityHashMissingArtifact,
     "evidence" | "staged"
   >,
 ): boolean =>
+  admitted.staged !== null &&
   scriptIntegrityHashMissingUsesDirectRoute({
     scriptItemCount: admitted.staged.scriptItems.length,
     redeemerItemCount: admitted.staged.redeemerItems.length,
@@ -145,3 +157,57 @@ export const direct = (
       Buffer.from(admitted.evidence.scriptWitnessesPreimageCbor, "hex").length +
       Buffer.from(admitted.evidence.redeemersPreimageCbor, "hex").length,
   });
+
+export const requireStaged = (
+  admitted: AdmittedScriptIntegrityHashMissingArtifact,
+) => {
+  if (
+    admitted.staged === null ||
+    admitted.scriptPlan === null ||
+    admitted.redeemerPlan === null
+  )
+    throw new Error(
+      "scriptIntegrityHashMissing DirectNonEmptyHash does not use staged plans",
+    );
+  return {
+    staged: admitted.staged,
+    scriptPlan: admitted.scriptPlan,
+    redeemerPlan: admitted.redeemerPlan,
+  };
+};
+
+export const buildDirectStep03 = async ({
+  config,
+  admitted,
+  categoryId,
+  threadOutRef,
+  witnessSet,
+}: {
+  readonly config: BoundScriptIntegrityHashMissingActuatorConfig;
+  readonly admitted: AdmittedScriptIntegrityHashMissingArtifact;
+  readonly categoryId: string;
+  readonly threadOutRef: string;
+  readonly witnessSet: NativeTxWitnessSetCompact;
+}) =>
+  directNonEmptyHash(admitted)
+    ? await buildScriptIntegrityHashMissingStep03DirectNonEmptyHash({
+        lucid: config.lucid,
+        contracts: config.contracts,
+        categoryId,
+        signer: config.signer,
+        threadOutRef,
+        evidence: admitted.evidence,
+        nativeTxCompactCbor: admitted.evidence.nativeTxCompactCbor,
+        referenceScriptUtxo: config.references.steps[2],
+      })
+    : await buildScriptIntegrityHashMissingStep03Direct({
+        lucid: config.lucid,
+        contracts: config.contracts,
+        categoryId,
+        signer: config.signer,
+        threadOutRef,
+        evidence: admitted.evidence,
+        nativeTxCompactCbor: admitted.evidence.nativeTxCompactCbor,
+        witnessSet,
+        referenceScriptUtxo: config.references.steps[2],
+      });

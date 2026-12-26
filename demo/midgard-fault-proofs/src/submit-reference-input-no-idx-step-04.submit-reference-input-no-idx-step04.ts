@@ -59,7 +59,7 @@ export const buildReferenceInputNoIdxStep04 = async ({
   threadOutRef,
   outputsPreimage,
   nativeTxCompactCbor,
-  witnessSetCompactCbor = "",
+  witnessSetCompactCbor,
   publishedCarriageUtxos,
   certificateUtxo,
   referenceScriptUtxo,
@@ -81,7 +81,7 @@ export const buildReferenceInputNoIdxStep04 = async ({
    * `witness_set_hash`. The field grammar certificate authenticates the field
    * against the whole compact transaction, so a certified count needs it.
    */
-  readonly witnessSetCompactCbor?: string;
+  readonly witnessSetCompactCbor: string;
   readonly publishedCarriageUtxos?: readonly UTxO[];
   readonly certificateUtxo?: UTxO;
   /** The mandatory published step-04 reference script. */

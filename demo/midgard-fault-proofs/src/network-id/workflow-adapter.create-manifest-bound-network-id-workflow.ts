@@ -93,6 +93,7 @@ export const createManifestBoundNetworkIdWorkflow = async (
     contracts: {
       steps: networkIdContracts.steps,
       forcedStep: networkIdContracts.forcedStep,
+      forcedScan: networkIdContracts.forcedScan,
       expectedNetworkId: binding.network === "Mainnet" ? 1n : 0n,
       computationThread: {
         policyId: resolved.contracts.computationThread.policyId,

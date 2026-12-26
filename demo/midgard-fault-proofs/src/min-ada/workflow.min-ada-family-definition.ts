@@ -5,6 +5,7 @@ import {
   MinAdaStep04DatumSchema,
 } from "@al-ft/midgard-sdk/fraud-proof";
 
+import { witnessSetCompactCborOfL2Source } from "../field-opening.certify-fault-proof-field-carriage.js";
 import { parseContractDeploymentReferenceScriptAuthPolicyId } from "../inspect-contracts.js";
 import type { FaultProofWitnessReferenceScripts } from "../witness-reference-scripts.js";
 import { MIN_ADA_COMPLETE_CANONICAL_REPLAY } from "../workflow/complete-replay.resolved-output-non-canonical-complete-canonical-replay.js";
@@ -121,6 +122,12 @@ export const MIN_ADA_FAMILY_DEFINITION = defineFamily<
         return {
           planned: txFieldPlan(admitted, context.signer.paymentKeyHash),
           compactCbor: admitted.prepared.nativeTxCompactCbor,
+          witnessSetCompactCbor: isForced(admitted)
+            ? admitted.forcedSource.membership.value.submitted_source
+                .witness_set_compact_cbor
+            : witnessSetCompactCborOfL2Source(
+                admitted.prepared.txInclusion.l2TransactionSourceCbor,
+              ),
           certificate: {
             policyId: certificate.policyId,
             mintingScript: certificate.mintingScript,

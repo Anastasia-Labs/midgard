@@ -197,11 +197,14 @@ validator and removal builder:
 **Implementation update (2026-09-07):** the zero-value and lower-bound
 placeholders described by earlier versions of this record have been replaced:
 
+<!-- doc-links:historical -->
 - `onchain/aiken/env/default.ak` compiles the mainnet profile: 25,000 ADA
   slash, 75,000 ADA reward, 100,000 ADA required bond, and 10,000 ADA
   inactivity slash.
+<!-- doc-links:historical -->
 - `onchain/aiken/env/testnet.ak` compiles the bounded profile: 500 tADA slash,
   400 tADA reward, 900 tADA required bond, and 100 tADA inactivity slash.
+<!-- doc-links:historical -->
 - `onchain/aiken/lib/midgard/operator-directory.ak` checks exact full/partial
   bond and fee allocation; `validators/operator-directory/registered-operators.ak`
   requires the exact registration bond. Reward routing remains in the
@@ -242,6 +245,7 @@ to it).
 | `da_slash_grace_ms`           | 172,800,000 (2 d) — awaiting owner confirmation       | as `mainnet`                  | 300,000 (5 min)                                 |
 | `da_bond_withdraw_delay_ms`   | 778,080,000 (9 d 8 min) — awaiting owner confirmation | as `mainnet`                  | 2,380,000 (39 min 40 s)                         |
 
+<!-- doc-links:historical -->
 Relations, enforced by profile validation and pinned per profile by
 `onchain/aiken/lib/midgard/da-bond-profile.test.ak` (run under every profile in
 Aiken CI):

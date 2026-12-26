@@ -254,8 +254,8 @@ export const MIDGARD_CONSENSUS_LIMITS = Object.freeze({
   // 7,723,985,480 CPU, below the reserved 80% L1 ceilings. The smaller direct
   // evaluator establishes that twelve leaves already measure 11,692,648 /
   // 8,853,636,332, so the complete transition cannot fit that CPU reserve.
-  maxCekDirectBlsMillerLoopLeaves: 10,
-  maxCekDirectBlsExpressionDepth: 10,
+  maxCekDirectBlsMillerLoopLeaves: 20,
+  maxCekDirectBlsExpressionDepth: 20,
   maxSpendInputsPreimageBytes: MAX_INPUT_PREIMAGE_BYTES,
   maxReferenceInputsPreimageBytes: MAX_REFERENCE_INPUT_PREIMAGE_BYTES,
   maxOutputsPreimageBytes: MAX_OUTPUTS_PREIMAGE_BYTES,

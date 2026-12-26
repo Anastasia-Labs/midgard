@@ -1,10 +1,10 @@
 #!/usr/bin/env node
-// Compares the validators of two Aiken blueprints (plutus.json) built from the
+// Compares the validators of two CIP-57 blueprints (plutus.json) built from the
 // tree before and after a module split, and fails on any difference.
 //
 // For every validator it compares the title, the script hash and a SHA-256 of
-// the compiled code. A pure move of Aiken code leaves all three unchanged; a
-// changed title means a validator file moved or was renamed, which changes
+// the compiled code. A pure move of validator code leaves all three unchanged; a
+// changed title means a validator was moved or renamed, which changes
 // what the off-chain packages look up.
 //
 // The blueprint's `definitions` keys follow the module a type is defined in,

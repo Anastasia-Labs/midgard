@@ -3,7 +3,6 @@ import {
   encodeMidgardTxInputCanonical,
   FraudProofComputationThreadStepDatum,
   NATIVE_SCRIPT_DECODING_CLASS_PENDING,
-  NATIVE_SCRIPT_DECODING_DIRECTION_WRONGFUL_ACCEPTANCE,
   NATIVE_SCRIPT_DECODING_SOURCE_KIND_NORMAL,
 } from "@al-ft/midgard-sdk/fraud-proof";
 import { Data, toUnit } from "@lucid-evolution/lucid";
@@ -29,6 +28,7 @@ import {
   requireDatum,
 } from "./native-script-decoding-prover.locate-native-script-decoding-thread.js";
 import {
+  chosenOutpointOf,
   coreDirectionOf,
   remainingTxCount,
   toError,
@@ -165,6 +165,7 @@ export const runNativeScriptDecodingProver = async (
         plan = buildNativeScriptDecodingScanPlan({
           itemBytes: referenceScriptItemBytes,
           direction: coreDirectionOf(finding),
+          scanReasonClass: finding.scanReasonClass,
         });
         if (
           plan.route === NativeScriptDecodingPlanRoutes.DescriptorContradiction
@@ -398,11 +399,10 @@ export const runNativeScriptDecodingProver = async (
           break;
         }
         case "step02": {
-          const isDirectionA =
-            finding.direction ===
-            NATIVE_SCRIPT_DECODING_DIRECTION_WRONGFUL_ACCEPTANCE;
           const result = await submitNativeScriptDecodingStep02({
             lucid,
+            blueprint: deps.blueprint,
+            network: deps.network,
             contracts,
             categoryId: deps.category.categoryId,
             signer,
@@ -412,23 +412,22 @@ export const runNativeScriptDecodingProver = async (
               finding.event.kind === "forcedEvent"
                 ? Data.from(finding.event.orderKeyCbor, OutputReference)
                 : undefined,
-            chosenOutpoint: isDirectionA
-              ? {
-                  sourceKind: finding.accusedOutpointSourceKind,
-                  cursor: finding.accusedOutpointCursor,
-                }
-              : undefined,
+            chosenOutpoint: chosenOutpointOf(finding),
             referenceScriptUtxo: referenceScriptUtxos.step02,
+            witnessReferenceScripts: deps.witnessReferenceScripts,
           });
           txHashes.push(result.txHash);
           currentOutRef = result.nextThreadOutRef;
           await journal({
             phase: "step02",
-            message: "committed claims opened",
+            message:
+              result.nextStage === "step02"
+                ? "step-02 staged"
+                : "committed claims opened",
             txHash: result.txHash,
             threadOutRef: currentOutRef,
           });
-          cursor = { at: "openSubject", threadOutRef: currentOutRef };
+          cursor = { at: result.nextStage, threadOutRef: currentOutRef };
           break;
         }
         case "openSubject": {

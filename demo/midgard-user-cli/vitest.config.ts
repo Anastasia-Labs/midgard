@@ -6,7 +6,7 @@ import { configDefaults, defineConfig } from "vitest/config";
 
 export default defineConfig({
   test: {
-    // The emulator suites read onchain/aiken/plutus.json; refuse a stale one.
+    // The emulator suites read onchain/plutarch/plutus.json; refuse a stale one.
     globalSetup: [blueprintStampGlobalSetup],
     environment: "node",
     include: ["tests/**/*.test.ts"],

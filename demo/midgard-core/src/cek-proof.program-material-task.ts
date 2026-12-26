@@ -157,6 +157,10 @@ export type SemanticConstantType =
       readonly element: SemanticConstantType;
     }
   | {
+      readonly kind: "array";
+      readonly element: SemanticConstantType;
+    }
+  | {
       readonly kind: "pair";
       readonly first: SemanticConstantType;
       readonly second: SemanticConstantType;
@@ -164,7 +168,8 @@ export type SemanticConstantType =
   | { readonly kind: "data" }
   | { readonly kind: "blsG1" }
   | { readonly kind: "blsG2" }
-  | { readonly kind: "blsMillerLoop" };
+  | { readonly kind: "blsMillerLoop" }
+  | { readonly kind: "value" };
 
 type SemanticConstr = {
   readonly kind: "constr";

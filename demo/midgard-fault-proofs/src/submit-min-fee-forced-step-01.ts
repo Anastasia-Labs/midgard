@@ -61,9 +61,11 @@ export const buildMinFeeStep01Forced = async ({
   readonly forcedSource: ForcedPayload;
   readonly referenceScriptUtxo: UTxO;
 }) => {
+  const expectedFaultHolds =
+    state.subject.rejection_reason !== "FeeBelowMinimum";
   if (
     state.subject.direction !== 1n ||
-    !minFeeTerminalContradiction(state.subject, false)
+    !minFeeTerminalContradiction(state.subject, expectedFaultHolds)
   )
     throw new Error("minFee: expected exact wrongful rejection subject");
   const { threadUtxo, threadToken } = await requireLinearFaultThreadUtxo({

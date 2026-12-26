@@ -46,7 +46,7 @@ choice alone cannot make an unbounded absence or canonicality scan fit.
 [MidgardTx §8](../../spec/midgard-tx.md#8-field-preimage-carriage-three-tiers)
 owns the exact rules and current verifier inputs. The
 [publication model](../../../demo/midgard-core/src/codec/native-tx-carriage.ts),
-[certificate validator](../../../onchain/aiken/validators/field-preimage-certificate.ak),
-and [field-access door](../../../onchain/aiken/lib/midgard/fraud-proofs/field-opening-v1.ak)
+[certificate validator](../../../onchain/plutarch/src/Midgard/Validators/FieldPreimageCertificate.hs),
+and [field-access door](../../../onchain/plutarch/src/Midgard/FaultProof/FieldOpening.hs)
 implement these boundaries. Superseded measurements and repair chronology belong
 in Git; this ADR does not certify a release build.

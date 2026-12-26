@@ -239,7 +239,6 @@ describe("native-script-invalid standalone emulator lifecycle", () => {
             threadOutRef: step02.nextThreadOutRef,
             nativeTxCompactCbor: prepared.nativeTxCompactCbor,
             witnessSet: fixture.witnessSet,
-            scriptItemCbor: fixture.scriptItem,
             addressWitnessItems: fixture.addressWitnessItems,
             referenceScriptUtxo: refs[2],
           }),
@@ -280,6 +279,7 @@ describe("native-script-invalid standalone emulator lifecycle", () => {
             await buildAndSubmit(buildNativeScriptInvalidStep05, {
               ...common,
               threadOutRef: evaluatorThreadOutRef,
+              scriptIndex: prepared.scriptIndex,
               scriptItemCbor: fixture.scriptItem,
               addressWitnessItems: fixture.addressWitnessItems,
               referenceScriptUtxo: refs[4],
@@ -300,13 +300,13 @@ describe("native-script-invalid standalone emulator lifecycle", () => {
           ? ["StartSignerScan", "FinalizeSignerScan"]
           : ["StartSignerScan", "ResumeSignerScan", "FinalizeSignerScan"],
       );
-      // Every resumed evaluator call intentionally omits cursor bytes and frames:
-      // the builder must reconstruct them solely from the authenticated thread hash.
+      // Every resumed evaluator call reconstructs the walk position solely from
+      // the authenticated step-05 datum fields.
       expect(evaluatorActions).toEqual([
-        "StartScriptScan",
-        "ResumeScriptScan",
-        "ResumeScriptScan",
-        "FinalizeScriptScan",
+        "EvaluateStep",
+        "EvaluateStep",
+        "EvaluateStep",
+        "Finalize",
       ]);
       const measurements = [...signerMeasurements, ...evaluatorMeasurements];
       expect(measurements).toHaveLength(signerCount === 29 ? 6 : 7);

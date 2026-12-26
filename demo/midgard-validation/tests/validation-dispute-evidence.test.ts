@@ -35,7 +35,7 @@ import { mutationStepsOver } from "./validation-ledger-trie.js";
 
 const blueprint = JSON.parse(
   readFileSync(
-    resolve(process.cwd(), "../../onchain/aiken/plutus.json"),
+    resolve(process.cwd(), "../../onchain/plutarch/plutus.json"),
     "utf8",
   ),
 ) as unknown;

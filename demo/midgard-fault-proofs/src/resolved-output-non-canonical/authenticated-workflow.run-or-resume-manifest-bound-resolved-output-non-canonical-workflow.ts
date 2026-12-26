@@ -30,7 +30,7 @@ import {
   resolvedOutputNonCanonicalConfigFromBinding,
 } from "./authenticated-workflow.resolved-output-non-canonical-config-from-binding.js";
 import {
-  ResolvedOutputStep01PreStateDatumSchema,
+  ResolvedOutputStep01PreStateEitherDatumSchema,
   ResolvedOutputStep02DatumSchema,
   ResolvedOutputStep03DatumSchema,
   ResolvedOutputStep04DatumDatumSchema,
@@ -131,7 +131,7 @@ export const RESOLVED_OUTPUT_NON_CANONICAL_FAMILY_DEFINITION = defineFamily<
   category: "resolvedOutputNonCanonical",
   stepDatumSchemas: [
     FraudProofComputationThreadStepDatum,
-    ResolvedOutputStep01PreStateDatumSchema,
+    ResolvedOutputStep01PreStateEitherDatumSchema,
     ResolvedOutputStep02DatumSchema,
     ResolvedOutputStep03DatumSchema,
     ResolvedOutputStep04DatumSchema,

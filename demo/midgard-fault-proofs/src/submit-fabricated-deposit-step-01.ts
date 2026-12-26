@@ -1,7 +1,10 @@
 export {
+  canUseFabricatedDepositStep01InlineArm,
+  deriveFabricatedDepositStep01CarriedHandoff,
   deriveFabricatedDepositStep01Handoff,
   FABRICATED_DEPOSIT_CATEGORY_LABEL,
   type FabricatedDepositContracts,
+  type FabricatedDepositStep01CarriedHandoff,
   type FabricatedDepositStep01Handoff,
   type FabricatedDepositStepContract,
   parseSubmitFabricatedDepositInclusion,

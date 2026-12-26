@@ -10,7 +10,13 @@ import { describe, expect, it } from "vitest";
 
 import { canonicalBlockEvidenceFromVerifiedPayload } from "../src/evidence/canonical-block-evidence.js";
 import { buildCountedRoot } from "../src/transition-trace/phas.js";
-import { prepareValueConservationArtifact } from "../src/value-not-preserved/replay.js";
+import {
+  parseValueConservationDetection,
+  prepareValueConservationArtifact,
+  VALUE_NOT_PRESERVED_REJECTION_VIOLATION,
+  VALUE_NOT_PRESERVED_VIOLATION,
+} from "../src/value-not-preserved/replay.js";
+import { ConservationClaim } from "../src/value-not-preserved/union-schemas.js";
 import { admitCompleteCanonicalReplayPredecessor } from "../src/workflow/complete-replay.admit-complete-canonical-replay-predecessor.js";
 import { VALUE_NOT_PRESERVED_COMPLETE_CANONICAL_REPLAY } from "../src/workflow/complete-replay.create-complete-canonical-replay-union.js";
 import {
@@ -30,13 +36,25 @@ const provenance = {
   sourceId: "test/value-conservation-retained-da",
   grade: "security",
 } as const;
-const fixture = async (forced: boolean, balanced: boolean) => {
+const fixture = async (
+  forced: boolean,
+  balanced: boolean,
+  forcedVerdict: "ForcedTxValid" | "ValueNotPreserved" = "ValueNotPreserved",
+) => {
   const value = await buildValueNotPreservedFixture({
     spentInputs: [
       { input: vnpOutRef("11", 0), spentValue: vnpValue(5_000_000n) },
     ],
     outputs: [
-      vnpOutput({ value: vnpValue(balanced ? 4_000_000n : 4_000_001n) }),
+      vnpOutput({
+        value: vnpValue(
+          balanced
+            ? 4_000_000n
+            : forcedVerdict === "ForcedTxValid"
+              ? 104_000_000n
+              : 4_000_001n,
+        ),
+      }),
     ],
   });
   const predecessorFixture = await buildCanonicalBlockFixture({
@@ -57,7 +75,10 @@ const fixture = async (forced: boolean, balanced: boolean) => {
           kind: "forced",
           nativeTx: value.nativeTx,
           orderKey: { transactionId: "bb".repeat(32), outputIndex: 0n },
-          verdict: { ForcedTxInvalid: { reason: "ValueNotPreserved" } },
+          verdict:
+            forcedVerdict === "ForcedTxValid"
+              ? "ForcedTxValid"
+              : { ForcedTxInvalid: { reason: "ValueNotPreserved" } },
         }
       : { kind: "normal", nativeTx: value.nativeTx },
   });
@@ -126,6 +147,68 @@ describe("value conservation installed canonical replay", () => {
       }
     },
   );
+
+  it("detects ForcedTxValid imbalance with ForcedAcceptedImbalance (Constr 2) and ignores balanced ForcedTxValid", async () => {
+    const imbalanced = await fixture(true, false, "ForcedTxValid");
+    const imbalancedDecision =
+      await VALUE_NOT_PRESERVED_COMPLETE_CANONICAL_REPLAY.replay(
+        imbalanced.evidence,
+        imbalanced.context,
+      );
+    expect(imbalancedDecision.detections).toHaveLength(1);
+    const detection = imbalancedDecision.detections[0]!;
+    expect(detection.violationId).toBe(VALUE_NOT_PRESERVED_VIOLATION);
+    expect(detection.detectionId).toBe(
+      `${VALUE_NOT_PRESERVED_VIOLATION}:forced:0`,
+    );
+    expect(
+      parseValueConservationDetection(
+        detection.violationId,
+        detection.detectionId,
+      ),
+    ).toEqual({ forced: true, sourceIndex: 0 });
+    expect(
+      parseValueConservationDetection(
+        VALUE_NOT_PRESERVED_VIOLATION,
+        `${VALUE_NOT_PRESERVED_VIOLATION}:2`,
+      ),
+    ).toEqual({ forced: false, sourceIndex: 2 });
+    expect(
+      parseValueConservationDetection(
+        VALUE_NOT_PRESERVED_REJECTION_VIOLATION,
+        `${VALUE_NOT_PRESERVED_REJECTION_VIOLATION}:1`,
+      ),
+    ).toEqual({ forced: true, sourceIndex: 1 });
+    const artifact = await prepareValueConservationArtifact({
+      block: imbalanced.evidence,
+      predecessor: imbalanced.predecessor,
+      sourceIndex: 0,
+      forced: true,
+    });
+    expect(artifact).not.toBeNull();
+    expect(Data.from(artifact!.claimCbor, ConservationClaim)).toEqual({
+      ForcedAcceptedImbalance: {
+        asset: "AdaAsset",
+        direction: "ClaimedAssetInflated",
+      },
+    });
+
+    const balanced = await fixture(true, true, "ForcedTxValid");
+    const balancedDecision =
+      await VALUE_NOT_PRESERVED_COMPLETE_CANONICAL_REPLAY.replay(
+        balanced.evidence,
+        balanced.context,
+      );
+    expect(balancedDecision.detections).toHaveLength(0);
+    expect(
+      await prepareValueConservationArtifact({
+        block: balanced.evidence,
+        predecessor: balanced.predecessor,
+        sourceIndex: 0,
+        forced: true,
+      }),
+    ).toBeNull();
+  });
 });
 
 it.each([true, false])(

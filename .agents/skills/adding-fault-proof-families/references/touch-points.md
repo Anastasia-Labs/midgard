@@ -8,20 +8,20 @@ recognise.
 Line references below are a 2026-09-25 snapshot; rows without line numbers
 were checked against a later tree. The template throughout is
 `mintItemNonCanonical` (catalogue ID `00000036`, four steps); read its files
-in the current tree for the Aiken, SDK, node and registry shape.
+in the current tree for the Plutarch, SDK, node and registry shape.
 
 "Typecheck" in the enforcement column means a `satisfies Record<Category, …>`
 table, or an exhaustive `switch` without a `default`, that fails to compile
 when your category is absent. It runs in the package's CI typecheck step.
 
-## Aiken (`onchain/aiken`)
+## Plutarch (`onchain/plutarch`)
 
-| Surface                                                                | Enforced by                                                                                                        |
-| ---------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
-| `lib/midgard/fraud-proofs/<kebab>/rule.ak`, scan modules, `step-0N.ak` | `[ci: Aiken CI/Compile and run the Aiken test suite with the pinned fork]` for the module's own tests              |
-| `lib/midgard/fraud-proofs/<kebab>/rule.test.ak`                        | same; a focused run must collect a nonzero count (see [aiken-contract-build](../../aiken-contract-build/SKILL.md)) |
-| `validators/fraud-proofs/<kebab>/step-0N.ak`                           | `family-checklist.mjs` `sdk-chain` (a file for each blueprint title the SDK family names)                          |
-| `plutus.json`                                                          | generated; never commit it. Build it with the command in [verification.md](verification.md)                        |
+| Surface                                                                               | Enforced by                                                                                          |
+| ------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| `src/Midgard/FaultProof/<Module>.hs`, `src/Midgard/Validators/FaultProofs/<Module>.hs` | `[ci: Plutarch CI/Build and run Plutarch tests]` for the module's own tests                          |
+| `tests/Validators/FaultProofs/<Module>.hs`                                            | same; a focused `cabal test midgard-tests --test-option=-p ...` run must report a nonzero test count |
+| `app/Main.hs`, `blueprint-schema.json`                                                | `family-checklist.mjs` `sdk-chain` (every blueprint title the SDK family names is in the schema)     |
+| `plutus.json`                                                                         | generated; never commit it. Build it with the command in [verification.md](verification.md)          |
 
 ## SDK (`demo/midgard-sdk`)
 

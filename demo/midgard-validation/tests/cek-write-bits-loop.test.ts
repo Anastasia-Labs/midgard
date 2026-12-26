@@ -1,4 +1,5 @@
 import { emptyMidgardCekDataListSummary } from "@al-ft/midgard-core";
+import { Constr } from "@lucid-evolution/lucid";
 import { describe, expect, it } from "vitest";
 
 import { midgardCekLoopHopFits } from "../src/cek-loop-hop-budget.js";
@@ -14,6 +15,7 @@ import {
   advanceMidgardCekWriteBitsHop,
   midgardCekWriteBits,
   type MidgardCekWriteBitsHop,
+  midgardCekWriteBitsHopData,
   midgardCekWriteBitsItemSummary,
   type MidgardCekWriteBitsState,
   type MidgardCekWriteBitsWalk,
@@ -87,6 +89,11 @@ const advance = (
     end,
   );
 
+const itemsOf = (hop: MidgardCekWriteBitsHop): readonly bigint[] => {
+  if (hop.kind === "hugeInt") throw new Error("expected items hop");
+  return hop.items;
+};
+
 const walk = (
   loop: MidgardCekWriteBitsLoop,
   planned: MidgardCekWriteBitsPlannedHop,
@@ -146,7 +153,9 @@ describe("an honest writeBits loop", () => {
     expect(hops.every(({ cost }) => midgardCekLoopHopFits(cost))).toBe(true);
     // Each hop but the last would not fit with the next hop's first index.
     hops.slice(0, -1).forEach(({ shape }, at) => {
-      const next = midgardCekWriteBitsItemSummary(hops[at + 1]!.hop.items[0]!);
+      const next = midgardCekWriteBitsItemSummary(
+        itemsOf(hops[at + 1]!.hop)[0]!,
+      );
       expect(
         midgardCekLoopHopFits(
           midgardCekWriteBitsHopCost({
@@ -180,6 +189,19 @@ describe("an honest writeBits loop", () => {
       ).toBe(true);
     }
   });
+  it("handles empty indices [] on a compacted <= 4,096 B input in one hop", () => {
+    const input = pattern(4_096, 11);
+    const loop = success(input, [], true);
+    const hops = planMidgardCekWriteBitsHops(loop);
+    expect(hops).toHaveLength(1);
+    expect(hops[0]!.end).toBe(0);
+    expect(itemsOf(hops[0]!.hop)).toEqual([]);
+    expect(hops[0]!.next).toBeNull();
+    const evaluator = evaluatorWriteBits(input, [], true);
+    expect(evaluator.ok && hops[0]!.charge).toEqual(
+      evaluator.ok && evaluator.charge,
+    );
+  });
 });
 
 describe("a writeBits failure's walk", () => {
@@ -188,6 +210,7 @@ describe("a writeBits failure's walk", () => {
     ["negative, in the first hop", 64, 20, 2, -1n, 0],
     ["past the last bit, last in the list", 4_096, 300, 299, 32_768n, 49],
     ["far past the input, first in the list", 1, 9, 0, 2n ** 70n, 0],
+    ["huge negative after valid indices", 64, 10, 4, -(2n ** 128n), 1],
   ] as const)(
     "with an index %s ends on the hop that opens it, as the PV11 evaluator fails",
     (_, length, count, at, bad, endsAt) => {
@@ -199,9 +222,17 @@ describe("a writeBits failure's walk", () => {
         limit: 6,
       });
       expect(hops).toHaveLength(endsAt + 1);
-      expect(hops.at(-1)!.next).toBeNull();
-      expect(hops.at(-1)!.charge).toBeNull();
-      expect(hops.at(-1)!.hop.items.at(-1)).toBe(bad);
+      const lastHop = hops.at(-1)!;
+      expect(lastHop.next).toBeNull();
+      expect(lastHop.charge).toBeNull();
+      if (bad >= 1n << 64n || bad <= -(1n << 64n)) {
+        expect(lastHop.hop.kind).toBe("hugeInt");
+        expect(lastHop.end).toBe(at + 1);
+        const encoded = midgardCekWriteBitsHopData(lastHop.hop);
+        expect(encoded instanceof Constr && encoded.index === 1).toBe(true);
+      } else {
+        expect(itemsOf(lastHop.hop).at(-1)).toBe(bad);
+      }
     },
   );
 
@@ -252,8 +283,9 @@ describe("a forged writeBits hop", () => {
       "reorders the indices it opens",
       () =>
         advance(loop, second!, {
-          ...second!.hop,
-          items: [...second!.hop.items].reverse(),
+          start: second!.hop.start,
+          tail: second!.hop.tail,
+          items: [...itemsOf(second!.hop)].reverse(),
         }),
     ],
     [
@@ -262,7 +294,11 @@ describe("a forged writeBits hop", () => {
         advance(
           loop,
           second!,
-          { ...second!.hop, items: second!.hop.items.slice(1) },
+          {
+            start: second!.hop.start,
+            tail: second!.hop.tail,
+            items: itemsOf(second!.hop).slice(1),
+          },
           second!.end - 1,
         ),
     ],
@@ -289,7 +325,7 @@ describe("a forged writeBits hop", () => {
         advance(
           loop,
           second!,
-          { ...second!.hop, items: [], tail: first!.hop.tail },
+          { start: second!.hop.start, items: [], tail: first!.hop.tail },
           second!.from!.cursor,
         ),
     ],
@@ -380,8 +416,9 @@ describe("a forged writeBits hop", () => {
     const [start, middle] = plan;
     const forgeries = [
       walk(walked, middle!, {
-        ...middle!.hop,
-        items: [...middle!.hop.items].reverse(),
+        start: middle!.hop.start,
+        tail: middle!.hop.tail,
+        items: [...itemsOf(middle!.hop)].reverse(),
       }),
       walk(walked, middle!, start!.hop),
       walk(walked, middle!, middle!.hop, middle!.end + 1),
@@ -392,6 +429,15 @@ describe("a forged writeBits hop", () => {
     ];
     for (const forged of forgeries)
       expect(forged).toEqual({ kind: "rejected", reason: "opened" });
+    const hugeLoop = failure(input, [2n ** 70n]);
+    const [hugeFirst] = planMidgardCekWriteBitsHops(hugeLoop);
+    if (hugeFirst!.hop.kind !== "hugeInt") throw new Error("expected hugeInt");
+    expect(
+      walk(hugeLoop, hugeFirst!, {
+        ...hugeFirst!.hop,
+        badNode: { ...hugeFirst!.hop.badNode, memory: 5n },
+      }),
+    ).toEqual({ kind: "rejected", reason: "hugeInt bounds" });
     expect(walk(walked, start!, { ...start!.hop, start: null })).toEqual({
       kind: "rejected",
       reason: "start",

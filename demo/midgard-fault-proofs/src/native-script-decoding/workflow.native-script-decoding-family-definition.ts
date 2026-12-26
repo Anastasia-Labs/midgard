@@ -26,6 +26,7 @@ import {
   type ManifestBoundNativeScriptDecodingWorkflowConfig,
   namesField,
   sourceInclusion,
+  step02ProofCbor,
   subjectPlan,
 } from "./workflow.create-native-script-decoding-transaction-port.js";
 
@@ -119,12 +120,27 @@ export const NATIVE_SCRIPT_DECODING_FAMILY_DEFINITION = defineFamily({
       },
     },
   ],
-  proofChunk: async (_context, { action, artifact }) => {
-    if (action.input.stage !== "step_01") return null;
-    const admitted = await admitNativeScriptDecodingWorkflowArtifact(artifact);
-    return admitted.coordinate.sourceKind === 0
-      ? (await sourceInclusion(admitted)).txMembershipProofCbor
-      : null;
+  proofChunk: async (context, { action, artifact }) => {
+    if (action.input.stage === "step_01") {
+      const admitted =
+        await admitNativeScriptDecodingWorkflowArtifact(artifact);
+      return admitted.coordinate.sourceKind === 0
+        ? (await sourceInclusion(admitted)).txMembershipProofCbor
+        : null;
+    }
+    if (
+      action.input.stage === "step_02" &&
+      typeof action.input.threadOutRef === "string"
+    ) {
+      const admitted =
+        await admitNativeScriptDecodingWorkflowArtifact(artifact);
+      return await step02ProofCbor({
+        lucid: context.lucid,
+        threadOutRef: action.input.threadOutRef,
+        prepared: admitted,
+      });
+    }
+    return null;
   },
 });
 

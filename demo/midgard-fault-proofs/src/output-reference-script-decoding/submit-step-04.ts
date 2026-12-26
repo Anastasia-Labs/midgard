@@ -56,7 +56,7 @@ export const buildOutputReferenceScriptDecodingStep04 = async ({
   threadOutRef,
   evidence,
   nativeTxCompactCbor,
-  witnessSetCompactCbor = "",
+  witnessSetCompactCbor,
   publishCarriage = false,
   publishedCarriageUtxos = [],
   certificateUtxo,
@@ -73,7 +73,7 @@ export const buildOutputReferenceScriptDecodingStep04 = async ({
   readonly threadOutRef: string;
   readonly evidence: OutputReferenceScriptDecodingEvidence;
   readonly nativeTxCompactCbor: string;
-  readonly witnessSetCompactCbor?: string;
+  readonly witnessSetCompactCbor: string;
   readonly publishCarriage?: boolean;
   readonly publishedCarriageUtxos?: readonly UTxO[];
   readonly certificateUtxo?: UTxO;
@@ -114,12 +114,95 @@ export const buildOutputReferenceScriptDecodingStep04 = async ({
     family: FAMILY,
     stepIndex,
   });
+  const nonCanonical = evidence.outputNonCanonical === true;
   if (
-    state.outcome !== 1n ||
+    state.outcome !== (nonCanonical ? 2n : 1n) ||
     state.item_hash !== evidence.outputHashHex ||
     state.bound.output_index !== evidence.outputIndex
   )
     throw new Error(`${FAMILY}: canonical output binding changed`);
+  const stepReference = requireLinearFaultReferenceScript({
+    utxo: referenceScriptUtxo,
+    expectedScriptHash: contracts.steps[3].spendingScriptHash,
+    family: FAMILY,
+    stepIndex,
+  });
+  signer.selectWallet(lucid);
+  const nextHash = contracts.steps[4].spendingScriptHash;
+  if (nonCanonical) {
+    const nextState = {
+      bound: state.bound,
+      total_length: 0n,
+      item_commitment: evidence.referenceScriptItemCommitmentHex,
+      control_cbor: "",
+      next_expected_script_hash: nextHash,
+      checkpoint_hash: outputReferenceScriptCheckpoint({
+        evidence,
+        controlCbor: "",
+        nextExpectedScriptHash: nextHash,
+      }),
+      result_class: BigInt(OutputReferenceScriptResultClasses.NoFault),
+    };
+    const nextDatum = Data.to(
+      { fraud_prover: signer.paymentKeyHash, data: nextState } as never,
+      OutputReferenceStep05DatumSchema as never,
+    );
+    const outputMatches = computationThreadOutputPredicate({
+      address: contracts.steps[4].spendingScriptAddress,
+      datum: nextDatum,
+      unit: threadToken.unit,
+    });
+    let outputIndex: bigint | undefined;
+    const dummyOpening: FieldOpening = {
+      BodyFieldOpening: {
+        native_tx_compact_cbor: "",
+        carriage: { Inline: { preimage: "" } },
+      },
+    };
+    const redeemer = ((ctx) => {
+      requireOwnSpendPurpose(ctx, threadUtxo, `${FAMILY} step04`);
+      const inputIndex = requireInputIndex(ctx, threadUtxo, `${FAMILY} step04`);
+      outputIndex = requireUniqueOutputIndex(
+        ctx.outputs,
+        outputMatches,
+        `${FAMILY} step04 output`,
+      );
+      return Data.to(
+        {
+          Continue: [
+            {
+              input_index: inputIndex,
+              output_index: outputIndex,
+              opening: dummyOpening,
+              record_reference_input_index: -1n,
+              grammar_ref_input_index: -1n,
+            },
+          ],
+        } as never,
+        OutputReferenceStep04RedeemerSchema as never,
+      );
+    }) satisfies BuildTxWithRedeemer;
+    const transaction = await buildLinearFaultContinue({
+      lucid,
+      signer,
+      threadUtxo,
+      threadUnit: threadToken.unit,
+      stepReference,
+      stepScript: contracts.steps[3].spendingScript,
+      stepRole: `${FAMILY} step04`,
+      nextAddress: contracts.steps[4].spendingScriptAddress,
+      nextDatum,
+      redeemer,
+      carriageUtxos: [],
+      extraReferenceInputs: [],
+    });
+    if (outputIndex === undefined)
+      throw new Error(`${FAMILY}: step04 layout unresolved`);
+    return {
+      transaction,
+      nextThreadOutRef: `${transaction.txHash}#${outputIndex.toString()}`,
+    };
+  }
   const items = decodeMidgardFieldPreimage(
     Buffer.from(evidence.outputFieldPreimageHex, "hex"),
   );
@@ -133,13 +216,6 @@ export const buildOutputReferenceScriptDecodingStep04 = async ({
     publish: publishCarriage || publishedCarriageUtxos.length > 0,
     label: `${FAMILY} reference bind`,
   });
-  const stepReference = requireLinearFaultReferenceScript({
-    utxo: referenceScriptUtxo,
-    expectedScriptHash: contracts.steps[3].spendingScriptHash,
-    family: FAMILY,
-    stepIndex,
-  });
-  signer.selectWallet(lucid);
   const carriageUtxos =
     publishedCarriageUtxos.length > 0
       ? publishedCarriageUtxos
@@ -202,7 +278,6 @@ export const buildOutputReferenceScriptDecodingStep04 = async ({
     evidence.initialControlCbor.length > 0
       ? OutputReferenceScriptResultClasses.Pending
       : evidence.resultClass;
-  const nextHash = contracts.steps[4].spendingScriptHash;
   const nextState = {
     bound: state.bound,
     total_length: BigInt(

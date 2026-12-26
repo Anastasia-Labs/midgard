@@ -35,7 +35,7 @@ can start the run again. Both read every setting from the run's `run.env`.
 ## Chain parameters
 
 Because the devnet is preprod-matched, generation pins the Shelley
-genesis protocol major to 11, matching the target preprod ledger. This matters beyond enabling Plutus V3: the current Aiken bundle
+genesis protocol major to 11, matching the target preprod ledger. This matters beyond enabling Plutus V3: the current Plutarch bundle
 uses builtins such as `CountSetBits` that major 9 rejects as malformed.
 `generate.sh` fails closed unless the genesis protocol major is exactly 11,
 and the node config forces Conway at epoch zero. Treat a

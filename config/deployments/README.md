@@ -60,7 +60,7 @@ an honest block omit an event.
 
 `max_event_validity_range_ms` (600,000 ms on every profile) bounds a tx-order's
 L1 validity range: the tx-order mint requires a closed range no longer than it
-(`validators/user-events/tx-order-v1.ak`), so the orders due at one inclusion time
+(`onchain/plutarch/src/Midgard/Validators/UserEvents/TxOrder.hs`), so the orders due at one inclusion time
 were all submitted within that range. Deposits and withdrawals already carry
 the shorter `max_validity_range_ms`, which their history-list insertion
 enforces. Validation requires `max_validity_range_ms ≤
@@ -68,7 +68,7 @@ max_event_validity_range_ms`.
 
 `timing.ledger_retention_ms` is how long each L2 block's ledger root stays
 readable off-chain, in the watcher and the node. It is off-chain only: it is
-not compiled into the Aiken environment, so it changes no script hash. The only
+not compiled into the Plutarch environment, so it changes no script hash. The only
 rule on its value is `ledger_retention_ms ≥ block_maturity_ms`; equal is
 allowed (owner, 2026-11-21). `mainnet`, `preprod-public` and
 `preprod-rehearsal` use 734,400,000 ms (8.5 days): seven days of maturity plus
@@ -116,7 +116,7 @@ exact rational (`"0.05"` is 5/100) and compares in integers. With W =
 - On every profile, no inactivity strike. A strike cites one undelivered
   event, with inclusion time I = valid_to + W after the state queue's tail end,
   and its validity range must lie after max(shift start + grace, I + N)
-  (`scheduler.ak`, `validate_operator_inactivity_and_get_its_link`). With no
+  (`onchain/plutarch/src/Midgard/Validators/SchedulerSpend.hs`). With no
   such event there is no constraint. A commit whose header end E reaches I
   moves the tail end to at least I, after which the event cannot be cited, so
   it suffices that each event's covering commit lands by I + N. E is capped
@@ -212,7 +212,7 @@ Emulator tests advance the ledger clock directly; 72 hours of protocol time
 adds no wall-clock wait.
 
 The test setup verifies generated profiles and caches a separately stamped
-blueprint at `onchain/aiken/build/interactive-emulator/plutus.json`. Its Vite
+blueprint at `onchain/plutarch/build/interactive-emulator/plutus.json`. Its Vite
 plugin selects the matching TypeScript profile only within that test project's
 module graph. The checked-in selected profile and default `plutus.json` remain
 `preprod-testing`; live testing and devnet timings stay unchanged. New interactive
@@ -225,7 +225,7 @@ operator allow-list and the `preprod-public` catalogue, which holds every
 category. The list names one key derived from a fixed test seed
 (`tests/support/curated-emulator.ts` in `midgard-fault-proofs`). The fault-proof `curated-emulator` Vitest project
 selects it the same way and caches its blueprint at
-`onchain/aiken/build/curated-emulator/plutus.json`; build it directly with
+`onchain/plutarch/build/curated-emulator/plutus.json`; build it directly with
 `node demo/midgard-test-support/curated-emulator.js`. The project's journeys
 register a listed and an unlisted operator, initialise a computation thread and
 open a DA challenge with keys no profile names, and claim a family with another
@@ -237,7 +237,7 @@ config.
 
 The node tools' `preprod-public-release` Vitest project selects `preprod-public`
 the same way and caches its blueprint at
-`onchain/aiken/build/preprod-public/plutus.json`; build it directly with
+`onchain/plutarch/build/preprod-public/plutus.json`; build it directly with
 `node demo/midgard-test-support/preprod-public-profile.js`. Its one file signs a
 release with `sign-deployment-release` and opens it with public listen's release
 check.
@@ -363,7 +363,7 @@ Validation requires:
   and maturity is at least 2 D_case + 1, where D_case = 2 C + 2 (2 rounds + 3)
   L_d + R from `dispute_side_clock_ms`, `max_bisection_rounds`,
   `dispute_max_validity_range_ms` and `dispute_resolution_allowance_ms`
-  (validation-dispute-v1.ak). On preprod-public that is 259,680,000 < 302,400,000
+  (`onchain/plutarch/src/Midgard/FaultProof/ValidationTrace/GameValidators.hs`). On preprod-public that is 259,680,000 < 302,400,000
   and 604,800,000 ≥ 420,960,001. midgard-core repeats this check at load time;
 - on public and interactive emulator profiles, block maturity of at least the
   longest transition-trace thread at twice the 20-second mean block interval:
@@ -372,13 +372,9 @@ Validation requires:
   6,308 chained steps, 252,320,000 ms (`maximumTransitionTraceThreadBudgetMs`).
   The emulator profiles' 72 hours hold it with 6,880,000 ms to spare.
 
-The generated environments carry these values as `da_bond_lovelace_v1`,
-`da_slash_penalty_lovelace_v1`, `da_bond_min_top_up_lovelace_v1`,
-`da_bond_pool_floor_lovelace_v1`, `challenge_record_lovelace_v1`,
-`da_challenge_window_ms_v1`, `da_slash_grace_ms_v1` and
-`da_bond_withdraw_delay_ms_v1`; `onchain/aiken/lib/midgard/da-bond-profile.test.ak`
-checks the relations against each environment, and Aiken CI runs it under every
-profile. The availability `ParametersV1` amounts in a finalized manifest must
+`onchain/plutarch/src/Midgard/Env/Profiles.hs` carries the compiled profile
+constants, and Plutarch CI runs the full `midgard-tests` suite. The availability
+`ParametersV1` amounts in a finalized manifest must
 equal the selected profile's `da_bond` section, so the node takes them from the
 profile rather than from an environment variable. The challenger bond stays a
 deploy-time manifest value (`MIDGARD_DA_AVAILABILITY_CHALLENGER_BOND_LOVELACE`)
@@ -386,7 +382,7 @@ that must cover the maximum publication, settlement and terminal fees.
 
 ## Build
 
-From the repository root, with nix installed:
+From the repository root, with GHC/cabal (or a prebuilt `MIDGARD_EXPORT_BIN`):
 
 ```sh
 pnpm --dir demo deployment:build preprod-testing
@@ -394,18 +390,19 @@ pnpm --dir demo build
 ```
 
 The first command validates the selected profile and the other checked-in
-profiles, generates the Aiken environments and typed off-chain configuration,
-then runs `aiken build --env preprod_testing` with the compiler locked in
-`demo/flake.lock` (`scripts/lib/aiken.mjs`). Hyphens in profile filenames become
-underscores in Aiken environment names. It records the resolved profile, its
-SHA-256 digest, and the blueprint hash in `onchain/aiken/plutus.json.deployment.json`.
+profiles, generates `onchain/plutarch/src/Midgard/Env/Profiles.hs` and typed
+off-chain configuration, then runs `midgard-export --profile preprod-testing`
+(`scripts/lib/plutarch.mjs`). It verifies the emitted delegated verifier hashes
+against `config/deployments/plutarch-pins.json`, and records the resolved
+profile, its SHA-256 digest, and the blueprint hash in
+`onchain/plutarch/plutus.json.deployment.json`.
 It invalidates the previous build record before compiling. The second command checks generated files and builds the TypeScript
 workspace. Rebuild off-chain packages whenever the selected profile changes.
 
 Deploy the blueprint and its adjacent build record together. Node blueprint
 loading verifies the record against the generated off-chain profile and blueprint
-bytes. The Docker image includes both files. A raw `aiken build` is useful for
-contract development but does not produce a deployable profile binding.
+bytes. The Docker image includes both files. A raw `midgard-export` call is
+useful for contract development but does not produce a deployable profile binding.
 
 For generation and drift checking without compilation:
 
@@ -416,11 +413,13 @@ node --test demo/scripts/deployment-profiles.test.mjs demo/scripts/deployment-pr
 ```
 
 The checkout's generated off-chain selection is `preprod-testing`. Production
-builds must explicitly select their deployment. `env/default.ak` is generated
-from mainnet; `env/testnet.ak` remains a generated development alias for
-preprod-testing. Every named environment is generated too. Do not edit
-generated environments or `demo/midgard-core/src/generated-deployment-profiles.ts`.
-`env.ak.template` holds only constants that do not vary by deployment.
+builds must explicitly select their deployment. `defaultProfileConfig` aliases
+`mainnetConfig`; `testnetConfig` aliases `preprodTestingConfig`. Every named
+profile is generated into `onchain/plutarch/src/Midgard/Env/Profiles.hs`. Do not
+edit `Profiles.hs` or `demo/midgard-core/src/generated-deployment-profiles.ts`.
+`config/deployments/plutarch-pins.json` holds the pure-Plutarch witness prefix
+and delegated verifier hashes that do not vary by deployment (update with
+`node scripts/update-plutarch-pins.mjs`).
 
 Validation rejects unknown fields, incorrect network/name combinations, unsafe or
 nonpositive integers, inconsistent bond/reward values, invalid DA timing order,

@@ -23,7 +23,7 @@ in-range verdict. A grammatical field cannot convict. This two-step family does
 not adjudicate wrongful forced rejection; typed rejection families own that
 separate direction.
 
-[Validator source](../../onchain/aiken/validators/fraud-proofs/canonical-decodability).
+[Validator source](../../onchain/plutarch/src/Midgard/Validators/FaultProofs/CanonicalDecodability.hs).
 
 ## Committed-field-shape fault
 
@@ -32,7 +32,7 @@ fixed-stride, item-count, or aggregate-size shape required by the native-V1
 transaction format. It operates on the exact committed field bytes and does
 not accept caller-asserted lengths or verdicts.
 
-[Validator source](../../onchain/aiken/validators/fraud-proofs/committed-field-shape).
+[Validator source](../../onchain/plutarch/src/Midgard/Validators/FaultProofs/CommittedFieldShape.hs).
 
 ## Double-withdraw fault
 
@@ -66,7 +66,7 @@ earlier block is not eligible in the later block's window, so `fabricatedDeposit
 or `fabricatedWithdrawal` convicts it; a later spend after settlement is handled
 by the state-transition/input-validity machinery.
 
-[Validator source](../../onchain/aiken/validators/fraud-proofs/double-withdraw).
+[Validator source](../../onchain/plutarch/src/Midgard/FaultProof/DoubleWithdraw.hs).
 
 ## Input-set-uniqueness fault
 
@@ -84,7 +84,7 @@ Wrongful forced `DuplicateInput` rejection uses the exhaustive authenticated
 spend/reference union scan, with bounded continuations and checkpointed order.
 A pair of unequal items alone cannot establish uniqueness.
 
-[Validator source](../../onchain/aiken/validators/fraud-proofs/input-set-uniqueness).
+[Validator source](../../onchain/plutarch/src/Midgard/FaultProof/InputSetUniqueness.hs).
 
 ## L2-transaction-mistag fault
 
@@ -100,7 +100,7 @@ canonical V1: valid forced transactions apply the authenticated accepted ledger
 delta, invalid forced transactions are exact no-ops, and either wrong verdict
 is challengeable.
 
-[Validator source](../../onchain/aiken/validators/fraud-proofs/l2-tx-mistag).
+[Validator source](../../onchain/plutarch/src/Midgard/Validators/FaultProofs/L2TxMistag.hs).
 
 ## Minimum-Ada fault
 
@@ -128,7 +128,7 @@ selfloops from authenticated L1 checkpoints. Direct submit helpers complete thei
 bounded continuations when confirmation is enabled; without confirmation they
 return the submitted continuation's `nextStepIndex` for later observation.
 
-[Validator source](../../onchain/aiken/validators/fraud-proofs/min-ada).
+[Validator source](../../onchain/plutarch/src/Midgard/FaultProof/MinAda.hs).
 
 ## Min-fee fault
 
@@ -139,13 +139,13 @@ non-negative fee schedule, the family proves:
 fee < min_fee_a * canonical_tx_size + min_fee_b
 ```
 
-`onchain/aiken/lib/midgard/fraud-proofs/native-tx/compact.ak` is the formula
+`onchain/plutarch/src/Midgard/Lib/NativeTx/Compact.hs` is the formula
 authority shared by the standalone family and validation machine. Equality is
 honest and cannot convict on the accepted-invalid route. The forced direction
 binds `FeeBelowMinimum` and proves the authenticated fee meets or exceeds that
 minimum.
 
-[Validator source](../../onchain/aiken/validators/fraud-proofs/min-fee).
+[Validator source](../../onchain/plutarch/src/Midgard/FaultProof/MinFee.hs).
 
 ## Mint-authorization fault
 
@@ -161,7 +161,7 @@ ADA is structurally unmintable in the canonical mint grammar. The family does
 not treat malformed/guardrail-exceeded native scripts as unauthorized; those
 belong to the structural-decoding family for the authenticated script source.
 
-[Validator source](../../onchain/aiken/validators/fraud-proofs/mint-authorization).
+[Validator source](../../onchain/plutarch/src/Midgard/FaultProof/MintAuthorization.hs).
 
 ## Missing-signature fault
 
@@ -173,13 +173,13 @@ credential; `spendInputSignerMissing` owns that reason. The forced route binds
 coordinate is impossible or that a matching valid signature exists. Unbound
 signer/witness bytes cannot convict.
 
-[Validator source](../../onchain/aiken/validators/fraud-proofs/missing-signature).
+[Validator source](../../onchain/plutarch/src/Midgard/FaultProof/MissingSignature.hs).
 
 ## Native-script-decoding fault
 
 The native structural scan proves both accepted-undecodable and rejected-decodable claims. See the [native-script decoding design](native-script-decoding-fault-thread-design-v1.md) for the authenticated source, bounded scan, and terminal rules.
 
-[Validator source](../../onchain/aiken/validators/fraud-proofs/native-script-decoding).
+[Validator source](../../onchain/plutarch/src/Midgard/FaultProof/NativeScriptDecoding.hs).
 
 ## Native-script-invalid fault
 
@@ -192,7 +192,7 @@ The forced direction contradicts the exact `WitnessNativeScriptFalse` reason
 with a satisfied authenticated script. Direct and bounded staged signer/evaluator
 paths share the same predicate.
 
-[Validator source](../../onchain/aiken/validators/fraud-proofs/native-script-invalid).
+[Validator source](../../onchain/plutarch/src/Midgard/FaultProof/NativeScriptInvalid.hs).
 
 ## Out-of-range output index faults
 
@@ -213,8 +213,7 @@ Both families slash the same block. This one needs no ledger proof. An input
 absent from the ledger with no same-block producer stays with the
 ledger-absence family.
 
-[Validator sources](../../onchain/aiken/validators/fraud-proofs/input-no-idx),
-[reference input](../../onchain/aiken/validators/fraud-proofs/reference-input-no-idx).
+[Validator sources](../../onchain/plutarch/src/Midgard/FaultProof/InputIndex.hs).
 
 ## Resolved-output non-canonical fault
 
@@ -233,7 +232,7 @@ the same block is therefore provable, and the block-start root or another
 event's step cannot stand in for it. An input absent from that pre-state is
 not this family's statement; the ledger-absence families own it.
 
-[Validator source](../../onchain/aiken/validators/fraud-proofs/resolved-output-non-canonical).
+[Validator source](../../onchain/plutarch/src/Midgard/FaultProof/ResolvedOutputNonCanonical.hs).
 
 ## Spend-input signer-missing fault
 
@@ -249,7 +248,7 @@ spend of an output created by an earlier event of the same block convicts
 exactly as a spend of a predecessor output does. A cited input absent from
 that pre-state yields no finding here.
 
-[Validator source](../../onchain/aiken/validators/fraud-proofs/spend-input-signer-missing).
+[Validator source](../../onchain/plutarch/src/Midgard/FaultProof/SpendInputSignerMissing.hs).
 
 ## Value-not-preserved fault
 
@@ -273,7 +272,7 @@ requires an exhaustive input/output/mint union fold: zero deltas are deleted
 from a signed-delta MPF, and only an empty terminal map plus Ada/fee equality
 proves conservation. Each asset occurrence is authenticated and consumed once.
 
-[Validator source](../../onchain/aiken/validators/fraud-proofs/value-not-preserved).
+[Validator source](../../onchain/plutarch/src/Midgard/FaultProof/ValueNotPreserved.hs).
 
 ## Withdrawal-mistag fault
 
@@ -295,7 +294,7 @@ with the committed tag, not the truth of the tag itself. When the mistagged
 leaf is the later of two payable leaves naming one L2 output, the watcher
 reports [`doubleWithdraw`](#double-withdraw-fault) instead.
 
-[Validator source](../../onchain/aiken/validators/fraud-proofs/withdrawal-mistag).
+[Validator source](../../onchain/plutarch/src/Midgard/FaultProof/WithdrawalMistag.hs).
 
 ## Withdrawn-input fault
 
@@ -309,7 +308,7 @@ cross-transaction in-block double spend (`double-spend`), an intra-transaction
 duplicate input (`inputSetUniqueness`), and use as a reference input
 (`withdrawnReferenceInput`).
 
-[Validator source](../../onchain/aiken/validators/fraud-proofs/withdrawn-input).
+[Validator source](../../onchain/plutarch/src/Midgard/FaultProof/WithdrawnInput.hs).
 
 ## Withdrawn-reference-input fault
 
@@ -324,7 +323,7 @@ reference input absent from the ledger is handled by
 `noReferenceInput`; an existing transaction with an out-of-range reference
 output index belongs to `referenceInputNoIdx`.
 
-[Validator source](../../onchain/aiken/validators/fraud-proofs/withdrawn-reference-input).
+[Validator source](../../onchain/plutarch/src/Midgard/FaultProof/WithdrawnInput.hs).
 
 ## Mint-item non-canonicity
 

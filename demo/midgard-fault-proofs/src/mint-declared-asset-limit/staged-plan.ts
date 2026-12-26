@@ -1,4 +1,8 @@
-import { computeHash32, decodeMidgardFieldPreimage } from "@al-ft/midgard-core";
+import {
+  computeHash32,
+  decodeMidgardFieldPreimage,
+  encodeMidgardDefiniteBytes,
+} from "@al-ft/midgard-core";
 
 import {
   advanceFieldGrammarCheckpoint,
@@ -7,12 +11,16 @@ import {
   type FieldGrammarCheckpoint,
   type FieldSemanticCheckpoint,
   initialFieldGrammarCheckpoint,
+  offsetAt,
 } from "../staged-field-walk/grammar-checkpoint.js";
 import {
   advanceFieldSemanticCheckpoint,
   initialFieldSemanticCheckpoint,
 } from "../staged-field-walk/semantic-checkpoint.js";
-import { advanceMintDeclaredFold } from "./family.advance-mint-declared-fold.js";
+import {
+  advanceMintDeclaredFold,
+  type MintDeclaredAssetLimitTargetExtentData,
+} from "./family.advance-mint-declared-fold.js";
 import {
   decodeMintDeclaredPolicyHeader,
   initialMintDeclaredFoldCursor,
@@ -78,6 +86,65 @@ export const hashMintDeclaredWalkCheckpoint = (
   computeHash32(
     Buffer.concat([WALK_DOMAIN, encodeMintDeclaredWalkCheckpoint(value)]),
   ).toString("hex");
+
+/** Captured `(payloadOffset, payloadLength)` byte range of the target mint item. */
+export type MintDeclaredTargetExtent = Readonly<{
+  payloadOffset: bigint;
+  payloadLength: bigint;
+}>;
+
+/** Payload byte extent of `items[policyIndex]` inside the encoded field-5 preimage. */
+export const mintDeclaredItemPayloadExtent = ({
+  items,
+  policyIndex,
+}: {
+  readonly items: readonly Uint8Array[];
+  readonly policyIndex: number;
+}): MintDeclaredTargetExtent => {
+  const item = items[policyIndex];
+  if (item === undefined)
+    throw new Error(
+      "mintDeclaredAssetLimit policy coordinate is outside field 5",
+    );
+  const itemStart = offsetAt(items, policyIndex);
+  const wrapLength = encodeMidgardDefiniteBytes(item).length - item.length;
+  return Object.freeze({
+    payloadOffset: BigInt(itemStart + wrapLength),
+    payloadLength: BigInt(item.length),
+  });
+};
+
+/**
+ * `Grammar.target_extent` committed after `checkpoint`: `null` before the
+ * target policy index is reached (or when absent), and the item's payload
+ * extent once `0 <= policyIndex < checkpoint.nextItemIndex`.
+ */
+export const mintDeclaredGrammarTargetExtent = ({
+  items,
+  checkpoint,
+  policyIndex,
+}: {
+  readonly items: readonly Uint8Array[];
+  readonly checkpoint: Pick<MintDeclaredGrammarCheckpoint, "nextItemIndex">;
+  readonly policyIndex: bigint;
+}): MintDeclaredTargetExtent | null => {
+  if (policyIndex < 0n || BigInt(checkpoint.nextItemIndex) <= policyIndex)
+    return null;
+  return mintDeclaredItemPayloadExtent({
+    items,
+    policyIndex: Number(policyIndex),
+  });
+};
+
+export const mintDeclaredTargetExtentData = (
+  extent: MintDeclaredTargetExtent | null,
+): MintDeclaredAssetLimitTargetExtentData | null =>
+  extent === null
+    ? null
+    : {
+        payload_offset: extent.payloadOffset,
+        payload_length: extent.payloadLength,
+      };
 
 /** The fold cursor and walk position committed after one step-03 transaction. */
 export type MintDeclaredFoldSnapshot = Readonly<{

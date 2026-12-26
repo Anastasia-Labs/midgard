@@ -31,7 +31,7 @@ export const git = (root, ...args) =>
     maxBuffer: 64 * 1024 * 1024,
   }).trim();
 const protectedPath =
-  /(?:^|\/)(?:secrets)(?:\/|$)|(?:^|\/)\.env(?:\.|$)|^onchain\/aiken\/plutus\.json(?:\.|$)/u;
+  /(?:^|\/)(?:secrets)(?:\/|$)|(?:^|\/)\.env(?:\.|$)|^onchain\/plutarch\/plutus\.json(?:\.|$)/u;
 const packetPath = (root, path) => {
   if (
     typeof path !== "string" ||

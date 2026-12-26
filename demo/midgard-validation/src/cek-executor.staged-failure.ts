@@ -205,6 +205,11 @@ const classify = (
     }
     return staged([key!.leaf, message!.leaf, signature!.leaf], true);
   }
+  if (number === 60 || number === 67) {
+    return operands[0]!.bytes.length > MAX_BOUNDED_BYTES
+      ? staged([], false)
+      : null;
+  }
   if (number === 73) {
     // The operands are the width and the input; the endianness is committed.
     const [width, input] = operands;

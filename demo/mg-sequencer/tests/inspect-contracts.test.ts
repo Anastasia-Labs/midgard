@@ -33,7 +33,7 @@ const moduleDir = dirname(fileURLToPath(import.meta.url));
 const repoRoot = resolve(moduleDir, "../../..");
 const blueprintPath =
   process.env.MIDGARD_REAL_BLUEPRINT_PATH ??
-  resolve(repoRoot, "onchain/aiken/plutus.json");
+  resolve(repoRoot, "onchain/plutarch/plutus.json");
 
 const buildInspectionFixture = async () => {
   const blueprintJson: unknown = JSON.parse(

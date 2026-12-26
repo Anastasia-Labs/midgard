@@ -24,7 +24,7 @@ import { withResource } from "./resources.mjs";
 // another checkout of the repository (scripts/sync-blueprint-from.mjs, which
 // re-verifies everything after the copy), and build only when none is.
 
-const blueprintOf = (root) => resolve(root, "onchain/aiken/plutus.json");
+const blueprintOf = (root) => resolve(root, "onchain/plutarch/plutus.json");
 
 /** `{ ready: true }`, or `{ ready: false, reason }` saying why not. */
 export const blueprintReadiness = (root) => {

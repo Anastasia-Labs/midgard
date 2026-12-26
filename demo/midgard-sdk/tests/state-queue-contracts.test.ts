@@ -10,7 +10,7 @@ import * as SDK from "../src/index.js";
 const blueprint = SDK.parseFaultProofBlueprint(
   JSON.parse(
     readFileSync(
-      new URL("../../../onchain/aiken/plutus.json", import.meta.url),
+      new URL("../../../onchain/plutarch/plutus.json", import.meta.url),
       "utf8",
     ),
   ),

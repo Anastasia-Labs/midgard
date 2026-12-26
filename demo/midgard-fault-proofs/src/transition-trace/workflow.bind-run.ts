@@ -1,3 +1,4 @@
+import { aikenSerialisedPlutusDataCborPreservingMapOrder } from "@al-ft/midgard-core/plutus-data-cbor";
 import * as SDK from "@al-ft/midgard-sdk/fraud-proof";
 import { Data } from "@lucid-evolution/lucid";
 
@@ -10,19 +11,32 @@ import {
   cursorFamilyActionInput,
   cursorStringField,
 } from "../workflow/cursor-family-runtime.js";
+import { type FieldCarriageRequirement } from "../workflow/field-carriage-prerequisite.js";
 import type { WorkflowJsonObject } from "../workflow/identity.js";
 import { type FraudProofWorkflowAction } from "../workflow/orchestrator.js";
+import { findCarriage } from "../workflow/own-outputs.js";
 import { proofMaterialsAccess } from "../workflow/proof-materials-view.js";
-import { createChunkedRawDatumPreimageRequirement } from "../workflow/raw-datum-preimage.js";
+import {
+  createChunkedRawDatumPreimageRequirement,
+  createStructuredDataPreimageRequirement,
+} from "../workflow/raw-datum-preimage.js";
 import { workflowStepTransaction } from "../workflow/step-transaction.js";
+import { transitionTracePhaseField } from "./phases.js";
 import {
   transitionTraceProofChunks,
-  transitionTraceTimedProofNeedsChunks,
+  transitionTraceRouteProofNeedsCarriage,
 } from "./proof-carriage.js";
+import { transitionProofCbor } from "./proof-material.js";
+import {
+  computeYieldStructuredCommitment,
+  isStructuredTransitionThreadDatum,
+  transitionTraceProofNeedsStructuredCarriage,
+} from "./structured-carriage.js";
 import { transitionTraceFinalIndex } from "./submit.make-transition-trace-final-spend-redeemer.js";
 import { TRANSITION_TRACE_FINAL_REFERENCE_SCRIPT_ENTRIES } from "./submit.make-transition-trace-route-spend-redeemer.js";
 import { buildTransitionTraceFinal } from "./submit.submit-transition-trace-final.js";
 import { buildTransitionTraceRoute } from "./submit.submit-transition-trace-route.js";
+import { planTransitionFieldCarriage } from "./submit.transition-field-step.js";
 import {
   type Prepared,
   type TransitionContext,
@@ -51,7 +65,6 @@ const bindRun = (context: TransitionContext) => {
   });
   const witnesses: FaultProofWitnessReferenceScripts =
     context.references.witnesses;
-  const prerequisite = context.fieldCarriagePrerequisites[0]!;
   const admit = (artifact: WorkflowJsonObject): Prepared => {
     if (typeof artifact.detectionId !== "string")
       throw new Error("Transition artifact has no detection identity");
@@ -92,6 +105,9 @@ const bindRun = (context: TransitionContext) => {
         "transition deposit checkpoint",
       ),
     });
+    const isStructuredDeposit =
+      thread.datum != null &&
+      isStructuredTransitionThreadDatum(thread.datum, 5);
     const requiresMutationLease = transitionDepositCheckpointRequiresQueueLease(
       {
         thread,
@@ -101,10 +117,50 @@ const bindRun = (context: TransitionContext) => {
           binding.definition.categoryId +
           binding.definition.headerHash,
         prover: config.signer.paymentKeyHash,
-        proofHash: transitionTraceProofChunks(prepared.proof).hash,
+        proofHash: isStructuredDeposit
+          ? computeYieldStructuredCommitment(prepared.proof)
+          : transitionTraceProofChunks(prepared.proof).hash,
       },
     );
     return { requiresMutationLease };
+  };
+  const readVerifiedCheckpoint = async ({
+    input,
+    prepared,
+    label,
+  }: {
+    readonly input: Readonly<Record<string, unknown>>;
+    readonly prepared: Prepared;
+    readonly label: string;
+  }) => {
+    const thread = await fetchUtxoByOutRef({
+      label,
+      lucid: config.lucid,
+      outRef: parseOutRef(cursorStringField(input, "threadOutRef"), label),
+    });
+    if (thread.datum == null)
+      throw new Error("Transition checkpoint omitted its datum");
+    const datum = Data.from(
+      thread.datum,
+      SDK.TransitionTraceStructuredProofCommitmentDatum,
+    );
+    const state = datum.data;
+    const isStructured =
+      state !== null &&
+      SDK.isStructuredTransitionTraceProofCommitment(state.proof_commitment);
+    const expectedCommitmentHash = isStructured
+      ? computeYieldStructuredCommitment(prepared.proof)
+      : transitionTraceProofChunks(prepared.proof).hash;
+    if (
+      state === null ||
+      datum.fraud_prover !== config.signer.paymentKeyHash ||
+      SDK.transitionTraceProofCommitmentHash(state.proof_commitment) !==
+        expectedCommitmentHash
+    )
+      throw new Error(
+        "Transition prerequisite checkpoint differs from admitted proof",
+      );
+    return { state, isStructured };
   };
   const requirementForAction = async ({
     action,
@@ -119,43 +175,61 @@ const bindRun = (context: TransitionContext) => {
       action,
     });
     const finalIndex = transitionTraceFinalIndex(prepared.proof);
-    if (
-      input.stage === "step_01" &&
-      (finalIndex === 4 ||
-        finalIndex === 5 ||
-        transitionTraceTimedProofNeedsChunks(prepared.proof))
-    )
-      return createChunkedRawDatumPreimageRequirement({
+    const structuredRequirement = () =>
+      createStructuredDataPreimageRequirement({
+        preimageHex: aikenSerialisedPlutusDataCborPreservingMapOrder(
+          transitionProofCbor(prepared.proof),
+        ),
+      });
+    const legacyChunkedRequirement = () =>
+      createChunkedRawDatumPreimageRequirement({
         preimage: Buffer.from(
           transitionTraceProofChunks(prepared.proof).chunks.join(""),
           "hex",
         ),
       });
-    if (input.stage !== "step_06" && input.stage !== "step_07") return null;
-    const thread = await fetchUtxoByOutRef({
+    if (input.stage === "step_01") {
+      const useStructured =
+        config.useStructuredCarriage ??
+        transitionTraceProofNeedsStructuredCarriage(prepared.proof);
+      if (useStructured) return structuredRequirement();
+      if (
+        finalIndex === 4 ||
+        finalIndex === 5 ||
+        transitionTraceRouteProofNeedsCarriage(prepared.proof)
+      )
+        return legacyChunkedRequirement();
+      return null;
+    }
+    if (!/^step_0[2-9]$/u.test(input.stage)) return null;
+    if (input.stage !== "step_06" && input.stage !== "step_07") {
+      const thread = await fetchUtxoByOutRef({
+        label: "transition workflow checkpoint",
+        lucid: config.lucid,
+        outRef: parseOutRef(
+          cursorStringField(input, "threadOutRef"),
+          "transition workflow checkpoint",
+        ),
+      });
+      return thread.datum != null &&
+        isStructuredTransitionThreadDatum(thread.datum, finalIndex)
+        ? structuredRequirement()
+        : null;
+    }
+    const { state, isStructured } = await readVerifiedCheckpoint({
+      input,
+      prepared,
       label: "transition workflow checkpoint",
-      lucid: config.lucid,
-      outRef: parseOutRef(
-        cursorStringField(input, "threadOutRef"),
-        "transition workflow checkpoint",
-      ),
     });
-    if (thread.datum == null)
-      throw new Error("Transition checkpoint omitted its datum");
-    const datum = Data.from(
-      thread.datum,
-      SDK.TransitionTraceProofCommitmentDatum,
-    );
-    const state = datum.data;
-    if (
-      state === null ||
-      datum.fraud_prover !== config.signer.paymentKeyHash ||
-      state.proof_commitment.hash !==
-        transitionTraceProofChunks(prepared.proof).hash
-    )
-      throw new Error(
-        "Transition prerequisite checkpoint differs from admitted proof",
-      );
+    const proofReq = isStructured
+      ? structuredRequirement()
+      : legacyChunkedRequirement();
+    const proofFound = await findCarriage({
+      lucid: config.lucid,
+      address: config.signer.proofMaterialsAddress,
+      datums: proofReq.publicationDatums,
+    });
+    if (proofFound.some((utxo) => utxo === undefined)) return proofReq;
     const outputs = transitionTraceYieldData({
       proof: prepared.proof,
       network: binding.network,
@@ -163,10 +237,52 @@ const bindRun = (context: TransitionContext) => {
       depositOpening: prepared.depositOpening,
     }).find((item) => item.outputCbors !== undefined)?.outputCbors;
     const output = outputs?.[Number(state.output_index)];
-    if (output === undefined) return null;
-    return createChunkedRawDatumPreimageRequirement({
-      preimage: Buffer.from(output, "hex"),
+    if (
+      output !== undefined &&
+      state.output_hash !== "" &&
+      [2n, 3n, 7n, 8n, 10n].includes(state.phase)
+    )
+      return createChunkedRawDatumPreimageRequirement({
+        preimage: Buffer.from(output, "hex"),
+      });
+    return proofReq;
+  };
+  const fieldRequirementForAction = async ({
+    action,
+    artifact,
+  }: {
+    action: FraudProofWorkflowAction;
+    artifact: WorkflowJsonObject;
+  }): Promise<FieldCarriageRequirement | null> => {
+    const input = cursorFamilyActionInput({
+      category: "transitionTrace",
+      action,
     });
+    if (input.stage !== "step_06") return null;
+    const prepared = admit(artifact);
+    const { state } = await readVerifiedCheckpoint({
+      input,
+      prepared,
+      label: "transition workflow field checkpoint",
+    });
+    const field = transitionTracePhaseField(state);
+    if (field === null) return null;
+    const { planned, compactCbor, witnessSetCompactCbor } =
+      planTransitionFieldCarriage({
+        proof: prepared.proof,
+        field,
+        owner: config.signer.paymentKeyHash,
+      });
+    return {
+      planned,
+      compactCbor,
+      witnessSetCompactCbor,
+      certificate: {
+        policyId: context.certificate.policyId,
+        mintingScript: context.certificate.mintingScript,
+        referenceScriptUtxo: context.references.fieldPreimageCertificateMint,
+      },
+    };
   };
   const transactions: CursorFamilyTransactionPort<"transitionTrace"> = {
     category: "transitionTrace",
@@ -204,13 +320,14 @@ const bindRun = (context: TransitionContext) => {
             binding.releaseEconomics.policy.fraudProverRewardLovelace,
           ),
         });
-      if ((await requirementForAction({ action, artifact })) !== null)
+      for (const prerequisite of context.fieldCarriagePrerequisites) {
         await prerequisite.resolveAuthenticated({
           headerHash: binding.definition.headerHash,
           holder,
           action,
           artifact,
         });
+      }
       const fields = await refineAction({ action, artifact });
       if (fields.requiresMutationLease !== input.requiresMutationLease)
         throw new Error(
@@ -252,6 +369,9 @@ const bindRun = (context: TransitionContext) => {
               }),
               threadOutRef,
               proof: prepared.proof,
+              ...(config.useStructuredCarriage === undefined
+                ? {}
+                : { useStructuredCarriage: config.useStructuredCarriage }),
             });
           const expected = `step_${String(transitionTraceFinalIndex(prepared.proof) + 2).padStart(2, "0")}`;
           if (input.stage !== expected)
@@ -292,6 +412,7 @@ const bindRun = (context: TransitionContext) => {
   return {
     transactions,
     requirementForAction,
+    fieldRequirementForAction,
     references,
     witnesses,
     refineAction,

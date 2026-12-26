@@ -44,10 +44,6 @@ import {
   wideMaximumShape,
 } from "./witness-script-decoding-lifecycle.scan-honest-accepted-to-close.js";
 
-// ---------------------------------------------------------------------------
-// Scenarios
-// ---------------------------------------------------------------------------
-
 describe("witnessScriptDecoding registered-chain lifecycle", () => {
   it("convicts the accepted undecodable wrapper at the maximum item, cancels every step, refuses the membership, coordinate and honest accepted polarities, then mints and removes", async () => {
     const h = await makeHarness();
@@ -69,27 +65,29 @@ describe("witnessScriptDecoding registered-chain lifecycle", () => {
       ["witness-script-header-malformed"],
     );
     const published = await h.publishField(shape, "accepted-header");
-
-    // The consensus bound, one byte over. Off chain the field view refuses
-    // the preimage before any evidence exists; on chain the certificate
-    // policy refuses the length of the real chunk carriage, so the exact
-    // 32,768-byte shape above is the last one any door can open.
+    // Over-bound (32,769 B): certifiable, refused by step 02 (<= 32,768 B).
     expect(() => acceptedEvidence(adjacent)).toThrow(/aggregate bound/u);
-    await h.certifyOverBoundField(adjacent);
-
+    await h.certifyOverBoundField(
+      adjacent,
+      setup.fraudulentBlockOutRef,
+      inclusionOf(adjacent),
+    );
     // Cancel from every physical step.
     await h.cancel(
       await h.init(setup.fraudulentBlockOutRef, null),
       0,
       "accepted-header-cancel-step01",
     );
-    const atStep02 = await h.step01Accepted(
-      await h.init(setup.fraudulentBlockOutRef, null),
-      inclusionOf(shape),
-      setup.fraudulentBlockOutRef,
-      0n,
+    await h.cancel(
+      await h.step01Accepted(
+        await h.init(setup.fraudulentBlockOutRef, null),
+        inclusionOf(shape),
+        setup.fraudulentBlockOutRef,
+        0n,
+      ),
+      1,
+      "accepted-header-cancel-step02",
     );
-    await h.cancel(atStep02, 1, "accepted-header-cancel-step02");
     const atStep03 = (
       await h.step02(
         await h.step01Accepted(

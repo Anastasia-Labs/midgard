@@ -1,4 +1,4 @@
-import { readdirSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { readSourceFacets } from "../../../../scripts/lib/source-facets.mjs";
@@ -24,7 +24,7 @@ export const SOURCES = Object.freeze({
   catalogueStatus: "docs/fault-proofs/catalogue-status.md",
   journeys: "demo/midgard-node-tools/devnet/watcher-journeys/catalogue.ts",
   faultProofTests: "demo/midgard-fault-proofs/tests",
-  validators: "onchain/aiken/validators",
+  blueprintSchema: "onchain/plutarch/blueprint-schema.json",
 });
 
 /** Thrown when a source cannot be read or parsed: exit code 2, not a gap. */
@@ -181,12 +181,25 @@ export const listFiles = (root, relativeDirectory) => {
   }
 };
 
-// Blueprint title `fraud_proofs/a_b/step_01.main.spend` names the Aiken module
-// `fraud_proofs/a_b/step_01`, whose file is validators/fraud-proofs/a-b/step-01.ak
-// (Aiken maps dashes in file names to underscores in module names).
-export const validatorFileCandidates = (title) => {
-  const module = title.split(".")[0];
-  return [
-    ...new Set([`${module.replaceAll("_", "-")}.ak`, `${module}.ak`]),
-  ].map((path) => `${SOURCES.validators}/${path}`);
+// Read all validator titles declared in onchain/plutarch/blueprint-schema.json.
+export const readBlueprintValidatorTitles = (root) => {
+  const path = join(root, SOURCES.blueprintSchema);
+  let parsed;
+  try {
+    parsed = JSON.parse(readFileSync(path, "utf8"));
+  } catch (error) {
+    throw new CannotLook(
+      `cannot read ${SOURCES.blueprintSchema}: ${error.message}`,
+    );
+  }
+  if (!Array.isArray(parsed?.validators)) {
+    throw new CannotLook(
+      `${SOURCES.blueprintSchema}: missing validators array`,
+    );
+  }
+  return new Set(
+    parsed.validators
+      .map((entry) => entry?.title)
+      .filter((title) => typeof title === "string"),
+  );
 };

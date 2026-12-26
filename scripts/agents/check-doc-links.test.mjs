@@ -21,7 +21,7 @@ const layout = {
   "src/index.ts": "export {};\n",
   "pkg/package.json": "{}\n",
   "pkg/.gitignore": "docs/\nbuild/\n",
-  "pkg/lib/proof.ak": "\n",
+  "pkg/src/Proof.hs": "\n",
   "docs/guide/other.md": "# Other\n",
 };
 
@@ -38,7 +38,7 @@ test("references that resolve pass", () => {
     check(
       [
         "See [other](other.md), [root](/src/index.ts) and [section](#guide).",
-        "The entry point is `src/index.ts`; from `pkg`, run `lib/proof.ak`.",
+        "The entry point is `src/index.ts`; from `pkg`, run `src/Proof.hs`.",
         "The directory `src/` holds sources; `other.md` has no slash.",
         "An anchor or line suffix is stripped: `src/index.ts:12`, `src/index.ts#L3`,",
         "`src/index.ts:65-71,93-98`, `src/index.ts:183–187`.",
@@ -83,7 +83,7 @@ test("placeholders, globs, commit-qualified paths and assignments are skipped", 
 });
 
 test("a relative path that is the tail of a tracked path passes", () => {
-  assert.deepEqual(check("The proof lives in `lib/proof.ak`."), []);
+  assert.deepEqual(check("The proof lives in `src/Proof.hs`."), []);
 });
 
 test("paths git ignores are accepted as local outputs", () => {
@@ -99,8 +99,8 @@ test("a rooted path counts as ignored only from the repository root", () => {
 
 test("the generated blueprint is accepted without being tracked", () => {
   assert.deepEqual(
-    check("Build `onchain/aiken/plutus.json` first.", {
-      "onchain/aiken/aiken.toml": "\n",
+    check("Build `onchain/plutarch/plutus.json` first.", {
+      "onchain/plutarch/cabal.project": "\n",
     }),
     [],
   );
@@ -185,4 +185,3 @@ test("could not look is exit 2, never a pass", () => {
   const nothingTracked = runScript(script, ["--root", fixtureRepository({})]);
   assert.equal(nothingTracked.status, 2, nothingTracked.stderr);
 });
-

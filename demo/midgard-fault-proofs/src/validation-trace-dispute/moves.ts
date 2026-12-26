@@ -153,7 +153,12 @@ export const captureValidationTraceReveal = async (
         successor: {
           address,
           datum: Data.to(
-            { fraud_prover: signer.paymentKeyHash, data: next },
+            {
+              fraud_prover: signer.paymentKeyHash,
+              data: next,
+              expiry_header: Data.from(thread.utxo.datum!, SDK.CaseThreadDatum)
+                .expiry_header,
+            },
             SDK.CaseThreadDatum,
           ),
         },

@@ -88,6 +88,7 @@ export const createManifestBoundProtectedOutputSignerMissingSubmission = ({
             "state-queue block out-ref",
           ),
           txInclusion: required(stage.acceptedInclusion, "accepted inclusion"),
+          publishedProofChunks: stage.publishedProofChunks,
           referenceScriptUtxo: config.referenceScripts.step01,
           witnessReferenceScripts: config.referenceScripts.witnesses,
         });

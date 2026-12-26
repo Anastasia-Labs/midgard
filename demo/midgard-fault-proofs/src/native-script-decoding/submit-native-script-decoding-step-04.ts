@@ -16,18 +16,20 @@ import {
   requireOwnSpendPurpose,
   requireUniqueOutputIndex,
 } from "@al-ft/midgard-sdk/core";
-import type { NativeScriptDecodingScanThreadState } from "@al-ft/midgard-sdk/fraud-proof";
+import type { NativeScriptDecodingAnyScanThreadState } from "@al-ft/midgard-sdk/fraud-proof";
 import {
+  decodeNativeScriptDecodingScanStepDatum,
   FraudProofComputationThreadRedeemer,
   FraudProofTokenDatum,
   FraudProofTokenMintRedeemer,
+  isNativeScriptDecodingCompoundScanState,
+  NATIVE_SCRIPT_DECODING_CLASS_PENDING,
   NATIVE_SCRIPT_DECODING_DIRECTION_WRONGFUL_ACCEPTANCE,
   NATIVE_SCRIPT_DECODING_DIRECTION_WRONGFUL_REJECTION,
   NATIVE_SCRIPT_DECODING_REFUSAL_CLASS_DEPTH_LIMIT,
   NATIVE_SCRIPT_DECODING_REFUSAL_CLASS_MALFORMED,
   NATIVE_SCRIPT_DECODING_REFUSAL_CLASS_NODE_LIMIT,
   NATIVE_SCRIPT_DECODING_SOURCE_KIND_FORCED,
-  NativeScriptDecodingStep04Datum,
   NativeScriptDecodingStep04SpendRedeemer,
 } from "@al-ft/midgard-sdk/fraud-proof";
 import {
@@ -38,7 +40,7 @@ import {
   type UTxO,
 } from "@lucid-evolution/lucid";
 
-import { type ResolvedProverSigner } from "../runtime.js";
+import { outRefLabel, type ResolvedProverSigner } from "../runtime.js";
 import { completeStep, fundStep } from "../step-completion.js";
 import { finishStep } from "../step-completion.js";
 import { outputWithDatumAndUnitPredicate } from "../tx-layout.js";
@@ -48,11 +50,11 @@ import {
 } from "../witness-reference-scripts.js";
 import { type LocallyEvaluatedTransaction } from "../workflow/transaction-boundary.js";
 import type { NativeScriptDecodingContracts } from "./contracts.js";
+import { nativeScriptDecodingCompoundFaultAdmitted } from "./evidence.js";
 import {
   nativeScriptDecodingStepLabel,
   nativeScriptDecodingSubmitError,
   requireNativeScriptDecodingReferenceScript,
-  requireNativeScriptDecodingStepState,
   requireNativeScriptDecodingThreadUtxo,
 } from "./submit-common.js";
 
@@ -66,24 +68,56 @@ const IN_DOMAIN_CLASSES: readonly bigint[] = [
 
 /** Twin of the validator's per-direction closed-verdict shape gate. */
 export const assertNativeScriptDecodingStep04Finalizable = (
-  state: NativeScriptDecodingScanThreadState,
+  state: NativeScriptDecodingAnyScanThreadState,
 ): void => {
+  if (!IN_DOMAIN_CLASSES.includes(state.refusal_class)) {
+    throw nativeScriptDecodingSubmitError(
+      `step-04 finalizes a refusal class in {0, 1, 2}; the thread carries ${state.refusal_class.toString()}.`,
+    );
+  }
   if (state.direction === NATIVE_SCRIPT_DECODING_DIRECTION_WRONGFUL_REJECTION) {
     if (state.source_kind !== NATIVE_SCRIPT_DECODING_SOURCE_KIND_FORCED) {
       throw nativeScriptDecodingSubmitError(
         "direction B finalizes forced threads only: nothing but a forced leaf carries an explicit rejection to dispute.",
       );
     }
-    if (
-      state.refusal_class !== NATIVE_SCRIPT_DECODING_REFUSAL_CLASS_MALFORMED
-    ) {
+    if (state.scan_reason_class === NATIVE_SCRIPT_DECODING_CLASS_PENDING) {
+      if (!isNativeScriptDecodingCompoundScanState(state)) {
+        throw nativeScriptDecodingSubmitError(
+          "a Phase-7 compound direction-B thread must carry the 17-field [subject, body_network_mismatch] suffix.",
+        );
+      }
+      if (
+        state.subject.direction !==
+          NATIVE_SCRIPT_DECODING_DIRECTION_WRONGFUL_REJECTION ||
+        state.subject.rejection_reason === null ||
+        !nativeScriptDecodingCompoundFaultAdmitted(
+          state.subject.rejection_reason,
+          state.body_network_mismatch,
+        )
+      ) {
+        throw nativeScriptDecodingSubmitError(
+          "the Phase-7 compound direction-B subject does not name a Phase 8..12 forced rejection.",
+        );
+      }
+      return;
+    }
+    if (isNativeScriptDecodingCompoundScanState(state)) {
       throw nativeScriptDecodingSubmitError(
-        `direction B closes with the class-0 contradiction marker; the thread carries class ${state.refusal_class.toString()}.`,
+        "a direct direction-B thread must carry the 15-field state without trailing compound fields.",
       );
     }
     if (!IN_DOMAIN_CLASSES.includes(state.scan_reason_class)) {
       throw nativeScriptDecodingSubmitError(
         `the accused class ${state.scan_reason_class.toString()} is outside the family's {0, 1, 2} domain.`,
+      );
+    }
+    if (
+      state.refusal_class !== NATIVE_SCRIPT_DECODING_REFUSAL_CLASS_MALFORMED &&
+      state.refusal_class === state.scan_reason_class
+    ) {
+      throw nativeScriptDecodingSubmitError(
+        `direction B cannot finalize refusal class ${state.refusal_class.toString()} matching accused class ${state.scan_reason_class.toString()}.`,
       );
     }
     return;
@@ -95,9 +129,9 @@ export const assertNativeScriptDecodingStep04Finalizable = (
       `thread state carries direction ${state.direction.toString()}, outside {0, 1}.`,
     );
   }
-  if (!IN_DOMAIN_CLASSES.includes(state.refusal_class)) {
+  if (isNativeScriptDecodingCompoundScanState(state)) {
     throw nativeScriptDecodingSubmitError(
-      `direction A finalizes a refusal class in {0, 1, 2}; the thread carries ${state.refusal_class.toString()}.`,
+      "direction A must carry the 15-field state without trailing compound fields.",
     );
   }
 };
@@ -116,7 +150,7 @@ export type NativeScriptDecodingStep04Build = {
   readonly fraudProofUnit: string;
   readonly fraudProofAddress: string;
   /** The closed verdict the token finalized. */
-  readonly scanState: NativeScriptDecodingScanThreadState;
+  readonly scanState: NativeScriptDecodingAnyScanThreadState;
   readonly inputIndex: number;
   readonly outputIndex: number;
   readonly computationThreadMintRedeemerIndex: number;
@@ -156,13 +190,25 @@ export const buildNativeScriptDecodingStep04 = async ({
       stepIndex: 5,
       threadOutRef,
     });
-  const state: NativeScriptDecodingScanThreadState =
-    requireNativeScriptDecodingStepState({
-      threadUtxo,
-      signer,
-      schema: NativeScriptDecodingStep04Datum,
-      stepIndex: 5,
-    });
+  if (threadUtxo.datum == null) {
+    throw nativeScriptDecodingSubmitError(
+      `thread UTxO ${outRefLabel(threadUtxo)} at ${STEP_LABEL} has no inline datum.`,
+    );
+  }
+  const decodedDatum = decodeNativeScriptDecodingScanStepDatum(
+    threadUtxo.datum,
+  );
+  if (decodedDatum.fraud_prover !== signer.paymentKeyHash) {
+    throw nativeScriptDecodingSubmitError(
+      `${STEP_LABEL} thread names fraud prover ${decodedDatum.fraud_prover}, not the signing wallet ${signer.paymentKeyHash}.`,
+    );
+  }
+  if (decodedDatum.data === null) {
+    throw nativeScriptDecodingSubmitError(
+      `${STEP_LABEL} thread datum carries no step state.`,
+    );
+  }
+  const state: NativeScriptDecodingAnyScanThreadState = decodedDatum.data;
   assertNativeScriptDecodingStep04Finalizable(state);
 
   const funding = await fundStep(lucid, { signer });

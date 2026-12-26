@@ -13,8 +13,6 @@ export {
 export {
   NativeScriptFrame,
   NativeScriptFrameSchema,
-  NativeScriptPushdownFrame,
-  NativeScriptPushdownFrameSchema,
   SignerSetProof,
   SignerSetProofSchema,
 } from "./validation-auxiliary-witness.ledger-output-proof-witness-schema.js";

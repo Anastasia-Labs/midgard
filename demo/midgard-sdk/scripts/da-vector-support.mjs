@@ -416,19 +416,6 @@ export const assertCommitmentCanonical = (commitment) => {
 };
 
 // ---------------------------------------------------------------------------
-// Aiken rendering
-// ---------------------------------------------------------------------------
-
-export const aikenBytesLiteral = (value) => `#"${toHex(value)}"`;
-
-/** An Aiken integer literal with `_` thousands separators, as the tree writes them. */
-export const aikenIntLiteral = (value) => {
-  const digits = (value < 0n ? -value : value).toString();
-  const grouped = digits.replace(/\B(?=(?:\d{3})+$)/gu, "_");
-  return value < 0n ? `-${grouped}` : grouped;
-};
-
-// ---------------------------------------------------------------------------
 // Generator plumbing
 // ---------------------------------------------------------------------------
 

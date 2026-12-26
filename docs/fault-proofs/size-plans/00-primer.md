@@ -21,14 +21,16 @@ its role and unique dispatcher and verify the exact claim/successor. Read the
 Any new physical validator changes the applied-parameter graph. Update the SDK,
 role tables, deployment manifest, submit routes, funding requirements, cancellation
 and recovery, and emulator scenarios together. Asset names must remain within
-Cardano's 32-byte bound and match between Aiken and TypeScript. Rebuild and derive
+Cardano's 32-byte bound and match between Plutarch and TypeScript. Rebuild and derive
 the catalogue/deployment identity from the resulting applied scripts.
 
 ## Verification
 
-Follow the repository Aiken build skill for compiler selection, isolated probes,
-and build locking. Do not copy an old build cache or reuse a historical blueprint
-hash as current evidence. Use the declared Node/pnpm toolchain for emulator work.
+Follow [`onchain/plutarch/README.md`](../../../onchain/plutarch/README.md) for the
+pinned Plutarch/GHC toolchain, `cabal test midgard-tests`, and blueprint export
+(`pnpm --dir demo deployment:build <profile>`). Do not copy an old build cache or
+reuse a historical blueprint hash as current evidence. Use the declared Node/pnpm
+toolchain for emulator work.
 
 A family's emulator tests are its fit proof: they must submit every physical
 publication plus the maximum-shape registered lifecycle transactions, and the

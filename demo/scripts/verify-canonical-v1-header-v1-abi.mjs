@@ -217,7 +217,7 @@ const blueprintSchemaKind = (abi, schema, resolving = new Set()) => {
   );
 };
 
-/** Extract Header's constructor shape from the generated Aiken blueprint. */
+/** Extract Header's constructor shape from the generated Plutarch blueprint. */
 export const extractHeaderV1Blueprint = (blueprint) => {
   const abi = parseBlueprintAbi(blueprint);
   const definition = abi.ref("midgard/ledger_state/HeaderV1").schema;
@@ -337,29 +337,29 @@ export const verifyHeaderV1Abi = ({
   compare(
     actualBlueprint.constructorTag,
     normalized.constructorTag,
-    "Aiken constructor tag",
+    "blueprint constructor tag",
   );
   compare(
     actualBlueprint.constructorArity,
     normalized.constructorArity,
-    "Aiken constructor arity",
+    "blueprint constructor arity",
   );
   for (const [index, field] of actualBlueprint.fields.entries()) {
-    compare(field.index, index, `Aiken field ${index.toString()} index`);
+    compare(field.index, index, `blueprint field ${index.toString()} index`);
     compare(
       field.name,
       normalized.names[index],
-      `Aiken field ${index.toString()} name`,
+      `blueprint field ${index.toString()} name`,
     );
     compare(
       field.aikenRef,
       normalized.aikenRefs[index],
-      `Aiken field ${index.toString()} definition`,
+      `blueprint field ${index.toString()} definition`,
     );
     compare(
       field.type,
       normalized.types[index].replace(/(?:28|32)$/u, ""),
-      `Aiken field ${index.toString()} type`,
+      `blueprint field ${index.toString()} type`,
     );
   }
 

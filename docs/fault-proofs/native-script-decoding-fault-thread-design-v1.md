@@ -33,10 +33,8 @@ rejection reason. The family does not universally scan unrelated outpoints.
 
 ## 3. Contract set and state machine
 
-The on-chain implementation is under
-`onchain/aiken/validators/fraud-proofs/native-script-decoding/` with reusable
-state/engine logic under
-`onchain/aiken/lib/midgard/fraud-proofs/native-script-decoding/`.
+The on-chain implementation is in
+`onchain/plutarch/src/Midgard/FaultProof/NativeScriptDecoding.hs`.
 
 The logical chain is Init → step 01 → step 02 → resumable step 03 → step 04:
 
@@ -75,10 +73,8 @@ closes to step 04 without claiming to have decoded a nonexistent script.
 
 The scan is resumable and carries only bounded cursor/stack state between L1
 transactions. The authoritative costs are the script-budget ceilings in
-`demo/midgard-core/src/script-budgets.json` (the
-`native_script_decoding/` entries), which
-`onchain/aiken/scripts/script-budgets.mjs` holds every fresh reading under. The
-scan planner derives its per-step costs from those ceilings.
+`demo/midgard-core/src/script-budgets.json` (the `native_script_decoding/`
+entries). The scan planner derives its per-step costs from those ceilings.
 
 A change to the compiler, validator bytes, decoder, native-script limits, field
 bounds, or Cardano protocol limits that raises a reading needs a recorded

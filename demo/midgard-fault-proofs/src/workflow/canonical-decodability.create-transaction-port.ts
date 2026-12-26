@@ -4,7 +4,6 @@ import type { CanonicalDecodabilityContracts } from "../canonical-decodability/c
 import { buildCanonicalDecodabilityInit } from "../canonical-decodability/submit-canonical-decodability-init.js";
 import { buildCanonicalDecodabilityStep01 } from "../canonical-decodability/submit-canonical-decodability-step-01.js";
 import { buildCanonicalDecodabilityStep02 } from "../canonical-decodability/submit-canonical-decodability-step-02.js";
-import { resolvePublishedProofChunks } from "../publish-proof-chunks.js";
 import { buildRemoveFraudulentBlock } from "../remove-fraudulent-block.build-remove-fraudulent-block.js";
 import { type StateQueueMutationLeaseCoordinator } from "../remove-fraudulent-block.js";
 import type { ResolvedProverSigner } from "../runtime.js";
@@ -29,6 +28,7 @@ import {
   type PreimageCarriageRequirement,
 } from "./field-carriage-prerequisite.field-carriage-prerequisite-port.js";
 import type { FraudProofWorkflowAction } from "./orchestrator.js";
+import { resolveDirectFirstProofChunks } from "./proof-chunk-prerequisite.route-action-identity.js";
 import { admitRemovalTransaction } from "./removal-admission.js";
 import { workflowStepTransaction } from "./step-transaction.js";
 import {
@@ -128,12 +128,10 @@ export const createTransactionPort = (
     }
     if (input.stage === "step_01") {
       const [proofChunks, field] = await Promise.all([
-        resolvePublishedProofChunks({
-          lucid: config.lucid,
+        resolveDirectFirstProofChunks({
+          action,
           address: config.signer.proofMaterialsAddress,
           proofCbor: admitted.artifact.txMembershipProofCbor,
-          view: config.signer.proofMaterials,
-          holder,
         }),
         config.fieldCarriage.resolveAuthenticated({
           headerHash: config.headerHash,
@@ -142,7 +140,7 @@ export const createTransactionPort = (
           artifact,
         }),
       ]);
-      if (proofChunks === undefined || field.requirement === null) {
+      if (field.requirement === null) {
         throw new Error(
           "canonical-decodability prerequisites disappeared before step-01",
         );
@@ -296,9 +294,7 @@ export const fieldCarriageRequirementForAction = async (
       preimage: admitted.committedPreimage,
     }),
     compactCbor: admitted.txInclusion.nativeTxCompactCbor,
-    ...(admitted.witnessSetCompactCbor === undefined
-      ? {}
-      : { witnessSetCompactCbor: admitted.witnessSetCompactCbor }),
+    witnessSetCompactCbor: admitted.witnessSetCompactCbor,
     certificate: Object.freeze({
       policyId: context.certificate.policyId,
       mintingScript: context.certificate.mintingScript,

@@ -74,6 +74,7 @@ export const makeProtectedOutputSignerIsolatedEvaluator = () => ({
           zeroTime: context.slotConfig.zeroTime.toString(),
           zeroSlot: context.slotConfig.zeroSlot.toString(),
           slotLength: context.slotConfig.slotLength,
+          protocolMajorVersion: context.protocolParameters.protocolMajorVersion,
         },
         (_key, value) =>
           typeof value === "bigint" ? { $bigint: value.toString() } : value,

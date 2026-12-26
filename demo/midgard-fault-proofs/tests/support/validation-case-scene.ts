@@ -333,6 +333,7 @@ export const setUpCaseWorld = async (): Promise<CaseWorld> => {
     proverKey: prover.hash,
     proverAddress: prover.address,
     threadPolicyId,
+    threadExpiryHash: threadExpiry.hash,
     ...holders,
     scriptReferences,
     caseValidator,

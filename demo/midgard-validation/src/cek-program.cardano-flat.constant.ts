@@ -9,7 +9,7 @@ import type { CardanoFlatReader } from "./cek-program.cardano-flat.reader.js";
 import { plutusDataFirstItemFromCborIterative } from "./plutus-data-iterative.decode.js";
 import { type ConstType, ConstTyTag, UPLCConst } from "./uplc-constant.js";
 import { type Data, DataB, DataI, DataMap, DataPair } from "./uplc-data.js";
-import { ErrorUPLC, type UPLCTerm } from "./uplc-term.js";
+import { type UPLCTerm } from "./uplc-term.js";
 
 /** `mbHeader` at protocol version 11 (Versions.hs:397-401). */
 const MAX_CONSTANT_TYPE_TAGS = 32;
@@ -136,27 +136,6 @@ const constType = (type: ValueType): ConstType => {
       return [ConstTyTag.array, ...constType(type.element)];
     case "value":
       return [ConstTyTag.value];
-  }
-};
-
-/** Whether a type holds an array or a Value, which the profile excludes. */
-const outsideProfile = (type: ValueType): boolean => {
-  switch (type.kind) {
-    case "array":
-    case "value":
-      return true;
-    case "list":
-      return outsideProfile(type.element);
-    case "pair":
-      return outsideProfile(type.first) || outsideProfile(type.second);
-    case "integer":
-    case "bytestring":
-    case "string":
-    case "unit":
-    case "bool":
-    case "data":
-    case "bls":
-      return false;
   }
 };
 
@@ -327,11 +306,6 @@ export const readConstant = (reader: CardanoFlatReader): DecodedConstant => {
       start,
     );
   const value = readValue(reader, type);
-  if (outsideProfile(type))
-    return {
-      term: new ErrorUPLC(),
-      outsideProfile: "array or Value constant",
-    };
   return { term: new UPLCConst(constType(type), value as never) };
 };
 

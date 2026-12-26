@@ -39,7 +39,10 @@ import {
   type MintDeclaredAssetLimitArtifact,
 } from "./artifact.js";
 import { type MintDeclaredAssetLimitContracts } from "./contracts.js";
-import type { MintDeclaredAssetLimitFoldStateData } from "./family.advance-mint-declared-fold.js";
+import type {
+  MintDeclaredAssetLimitFoldStateData,
+  MintDeclaredAssetLimitTargetExtentData,
+} from "./family.advance-mint-declared-fold.js";
 import { mintDeclaredFoldDataMatches } from "./family.mint-declared-fold-state-data.js";
 import {
   prepareMintDeclaredAssetLimitAcceptedArtifact,
@@ -53,6 +56,7 @@ import {
 import {
   hashMintDeclaredGrammarCheckpoint,
   initialMintDeclaredFoldSnapshot,
+  mintDeclaredGrammarTargetExtent,
 } from "./staged-plan.js";
 import { mintDeclaredFoldSnapshotData } from "./submit-step-03.js";
 
@@ -331,13 +335,33 @@ const currentAction = async ({
               threadOutRef: stage.threadOutRef,
               action: { kind: "direct" },
             };
-    const grammar = (state.data.Grammar as { checkpoint_hash: string })
-      .checkpoint_hash;
+    const grammarState = state.data.Grammar as {
+      checkpoint_hash: string;
+      target_extent: MintDeclaredAssetLimitTargetExtentData | null;
+    };
     const ordinal = admitted.staged.grammar.findIndex(
-      (checkpoint) => hashMintDeclaredGrammarCheckpoint(checkpoint) === grammar,
+      (checkpoint) =>
+        hashMintDeclaredGrammarCheckpoint(checkpoint) ===
+        grammarState.checkpoint_hash,
     );
     if (ordinal < 0)
       throw new Error("mintDeclaredAssetLimit grammar checkpoint substitution");
+    const expectedExtent = mintDeclaredGrammarTargetExtent({
+      items: admitted.staged.items,
+      checkpoint: admitted.staged.grammar[ordinal]!,
+      policyIndex: admitted.evidence.policyIndex,
+    });
+    const actualExtent = grammarState.target_extent;
+    if (
+      expectedExtent === null
+        ? actualExtent !== null
+        : actualExtent === null ||
+          actualExtent.payload_offset !== expectedExtent.payloadOffset ||
+          actualExtent.payload_length !== expectedExtent.payloadLength
+    )
+      throw new Error(
+        "mintDeclaredAssetLimit grammar target extent substitution",
+      );
     return ordinal === admitted.staged.grammar.length - 1
       ? {
           stage: "step_02",

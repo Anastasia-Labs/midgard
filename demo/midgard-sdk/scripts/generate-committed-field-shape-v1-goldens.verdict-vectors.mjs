@@ -6,22 +6,19 @@ import {
   MIDGARD_MAX_TRANSACTION_AGGREGATE_FIELD_BYTES,
   midgardFieldStride,
 } from "@al-ft/midgard-core";
-import {
-  aikenBytes,
-  goldenChannelEmitter,
-  hex,
-  parseGoldenChannelArguments,
-} from "@al-ft/midgard-core/scripts/golden-channel.mjs";
 
 import {
   CommittedFieldShapeStep02State,
   sizedMidgardFieldEnvelope,
 } from "../dist/index.js";
+import {
+  goldenChannelEmitter,
+  hex,
+  parseGoldenChannelArguments,
+} from "@al-ft/midgard-core/scripts/golden-channel.mjs";
 
 const scriptDirectory = dirname(fileURLToPath(import.meta.url));
-
 const packageRoot = resolve(scriptDirectory, "..");
-
 export const repositoryRoot = resolve(packageRoot, "../..");
 
 export const generatedJsonPath = join(
@@ -29,16 +26,14 @@ export const generatedJsonPath = join(
   "tests/fixtures/committed-field-shape-v1.generated.json",
 );
 
-export const generatedAikenPath = join(
-  repositoryRoot,
-  "onchain/aiken/lib/midgard/fraud-proofs/committed-field-shape/rule-golden.test.ak",
-);
-
 const { checkOnly } = parseGoldenChannelArguments(
   "usage: node scripts/generate-committed-field-shape-v1-goldens.mjs [--check]",
 );
 
-export const writeOrCheck = goldenChannelEmitter({ repositoryRoot, checkOnly });
+export const writeOrCheck = goldenChannelEmitter({
+  repositoryRoot,
+  checkOnly,
+});
 
 // ---------------------------------------------------------------------------
 // Constructions
@@ -58,7 +53,6 @@ const sized = (totalLength, fill) => ({ kind: "sized", totalLength, fill });
 
 const filler = (length, byte) => Buffer.alloc(length, byte);
 
-/** Build a construction's bytes. The Aiken renderer builds the same three ways. */
 export const buildPreimage = (construction) => {
   if (construction.kind === "literal") {
     return Buffer.from(construction.hex, "hex");
@@ -71,37 +65,14 @@ export const buildPreimage = (construction) => {
   return sizedMidgardFieldEnvelope(construction.totalLength, construction.fill);
 };
 
-/** The Aiken expression that builds the same bytes. */
-export const renderConstruction = (construction) => {
-  if (construction.kind === "literal") {
-    return aikenBytes(construction.hex);
-  }
-  if (construction.kind === "envelope") {
-    const items = construction.items.map((item) => aikenBytes(item)).join(", ");
-    return `encode_field_preimage([${items}])`;
-  }
-  return `sized_field_envelope_v1(${String(construction.totalLength)}, ${aikenBytes(
-    hex(Buffer.from([construction.fill])),
-  )})`;
-};
-
 // ---------------------------------------------------------------------------
 // Verdict vector inputs
 // ---------------------------------------------------------------------------
 
-/** §5.3's fixed strides, so a vector's expected length is arithmetic in view. */
 const spendInputStride = midgardFieldStride(0);
-
 const addressWitnessStride = midgardFieldStride(7);
-
 const hash28Stride = midgardFieldStride(3);
 
-/**
- * Each vector is a `(field_index, construction)` pair. The Aiken side rebuilds
- * the bytes from the same construction, proves they are the same bytes by §4's
- * own hash, and recomputes both verdicts — so the two sides are one construction
- * checked twice rather than a construction and a copy of its output.
- */
 export const verdictVectors = [
   {
     label: "empty_field_at_a_walked_slot",
@@ -237,51 +208,23 @@ export const verdictVectors = [
 
 const badTxId = Buffer.alloc(32, 0x22);
 
-/**
- * The one Data-encoded surface this family adds. `CommittedFieldClaim` is
- * §12.7's type reused unchanged and is pinned by §12.7's own channel; re-pinning
- * it here would be a second copy of one wire form. What is new is the state,
- * whose three members read identically to §12.7's and whose `verdict` means
- * something else — which is exactly why it is a separate type on both sides.
- */
 export const wireVectors = [
   {
     label: "state_wrong_stride",
     aikenType: "State",
     schema: CommittedFieldShapeStep02State,
     value: { bad_tx_id: hex(badTxId), field_index: 0n, verdict: 3n },
-    aiken: [
-      "State {",
-      `  bad_tx_id: ${aikenBytes(hex(badTxId))},`,
-      "  field_index: 0,",
-      "  verdict: 3,",
-      "}",
-    ].join("\n"),
   },
   {
     label: "state_field_byte_bound",
     aikenType: "State",
     schema: CommittedFieldShapeStep02State,
     value: { bad_tx_id: hex(badTxId), field_index: 2n, verdict: 2n },
-    aiken: [
-      "State {",
-      `  bad_tx_id: ${aikenBytes(hex(badTxId))},`,
-      "  field_index: 2,",
-      "  verdict: 2,",
-      "}",
-    ].join("\n"),
   },
   {
     label: "state_not_an_envelope",
     aikenType: "State",
     schema: CommittedFieldShapeStep02State,
     value: { bad_tx_id: hex(badTxId), field_index: 8n, verdict: 1n },
-    aiken: [
-      "State {",
-      `  bad_tx_id: ${aikenBytes(hex(badTxId))},`,
-      "  field_index: 8,",
-      "  verdict: 1,",
-      "}",
-    ].join("\n"),
   },
 ];

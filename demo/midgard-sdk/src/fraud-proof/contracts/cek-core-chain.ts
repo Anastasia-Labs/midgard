@@ -1,24 +1,15 @@
-/** The CEK core chain (cek-semantic-chain), as one table: each stage's role
- * and the stages it hands a step on to, the entry stage of each core group,
- * and the group a core step's mode and arm witness select. The stage
- * titles, the settle's hop counts and the order the stages are applied in
- * are derived from the table once, here; `buildCekCoreStages` (cek-core.ts)
- * applies it over a blueprint. The Aiken routing stays the authority: the
- * `cek-core-routing-v1` golden holds `cekCoreGroup` to it. */
+/** The unified 51-role, 17-group, 19-semantic-slot, 8-failure-slot CEK core
+ * chain table: each stage's role and the stages it hands a step on to, the
+ * entry stage of each core group, and the group/slot routing for every core
+ * step. The stage titles, the settle's hop counts and the order the stages are
+ * applied in are derived from the table once, here; `buildCekCoreStages`
+ * (cek-core.ts) applies it over a blueprint. */
 import { deploymentValidatorTitle as deployedTitle } from "@al-ft/midgard-core/deployment-manifest-identity";
 
 /**
  * What each hop writes into the bound it carries on, past the binder: a
  * stage whose row names `facts` writes them, and every other hop keeps the
  * last written, none before the first.
- *
- * - `builtinRoots`: a direct builtin's argument, result and builtin roots;
- * - `semanticArguments`: a semantic builtin's compacted arguments with their
- *   roots;
- * - `semanticResult`: those arguments' builtin roots, with the compacted
- *   arguments and result;
- * - `mapStartArguments`: a map conversion's compacted arguments and result;
- * - `mapStartBudget`: those, with the builtin's budget.
  */
 export type CekCoreFacts =
   | "builtinRoots"
@@ -27,34 +18,24 @@ export type CekCoreFacts =
   | "mapStartArguments"
   | "mapStartBudget";
 
-/** Where group 7's roots route a builtin failure: the material hop, the
- * staged failure hop or the writeBits loop. */
-export type CekCoreFailureRoute = "material" | "staged" | "loop";
-
 /**
  * Where a stage hands a step on to, which is what it is applied to before
  * the computation-thread policy:
  *
- * - `settle`: the settle itself, applied to the award hash and the hop
- *   counts;
+ * - `settle`: the settle itself, applied to the award hash and the 16 hop counts;
  * - `next`: one stage, the hop writing `facts` when the row names them;
- * - `semantics`: the semantics list a budget hop picks from by the
- *   builtin's semantics group, in group order;
- * - `branch`: group 7's roots, which take the builtins below `tags` and
- *   route those in a `stagedTags` range (inclusive) to the staged failure
- *   hop, `loopTag` among them to the writeBits loop when its input is a
- *   semantic constant of at most `loopInputWords` words, and the rest to the
- *   material hop.
+ * - `semantics`: the semantics list a budget hop picks from by the builtin's
+ *   semantics group (`0..18`), in group order;
+ * - `failureList`: group 7's 2-parameter `cek_core_semantic_failure_roots`,
+ *   applied to the 8-slot `failure_script_hashes` list before the thread policy.
  */
 export type CekCoreSuccessor<Role extends string = CekCoreRole> =
   | Readonly<{ kind: "settle" }>
   | Readonly<{ kind: "next"; to: Role; facts?: CekCoreFacts }>
   | Readonly<{ kind: "semantics"; to: readonly Role[] }>
   | Readonly<{
-      kind: "branch";
-      material: Role;
-      staged: Role;
-      loop: Role;
+      kind: "failureList";
+      to: readonly Role[];
       tags: bigint;
       stagedTags: readonly (readonly [bigint, bigint])[];
       loopTag: bigint;
@@ -97,6 +78,13 @@ const ROWS = {
   stagedFailure: SETTLES,
   stagedConversion: SETTLES,
   stagedWriteBitsLoop: SETTLES,
+  stagedMsmLoop: SETTLES,
+  stagedPv11SeqLoop: SETTLES,
+  stagedPv11ValueCoinLoop: SETTLES,
+  stagedPv11ValueMapLoop: SETTLES,
+  stagedExpModGcd: SETTLES,
+  semanticMemoryLoop: SETTLES,
+  stagedBlsFinalLoop: SETTLES,
   semanticBudget: {
     kind: "semantics",
     to: [
@@ -113,6 +101,12 @@ const ROWS = {
       "semanticSerialiseLoop",
       "stagedConversion",
       "stagedWriteBitsLoop",
+      "stagedMsmLoop",
+      "stagedPv11SeqLoop",
+      "stagedPv11ValueCoinLoop",
+      "stagedExpModGcd",
+      "stagedPv11ValueMapLoop",
+      "semanticMemoryLoop",
     ],
   },
   semanticResult: {
@@ -138,11 +132,18 @@ const ROWS = {
   },
   semanticFailureMaterial: SETTLES,
   semanticFailureRoots: {
-    kind: "branch",
-    material: "semanticFailureMaterial",
-    staged: "stagedFailure",
-    loop: "stagedWriteBitsLoop",
-    tags: 87n,
+    kind: "failureList",
+    to: [
+      "semanticFailureMaterial",
+      "stagedFailure",
+      "stagedWriteBitsLoop",
+      "stagedMsmLoop",
+      "stagedPv11SeqLoop",
+      "stagedPv11ValueCoinLoop",
+      "stagedPv11ValueMapLoop",
+      "stagedExpModGcd",
+    ],
+    tags: 101n,
     stagedTags: [
       [0n, 25n],
       [52n, 53n],
@@ -164,16 +165,15 @@ const ROWS = {
   pv11Semantics: SETTLES,
 } as const;
 
-/** A CEK core stage, by its role in the chain. */
+/** A CEK core stage, by its role in the chain (51 roles). */
 export type CekCoreRole = keyof typeof ROWS;
 
-/** Each stage's successor, one row a role. */
+/** Each stage's successor, one row per role. */
 export const CEK_CORE_CHAIN = Object.freeze(ROWS) satisfies Readonly<
   Record<CekCoreRole, CekCoreSuccessor>
 >;
 
-/** The entry stage of each core group, by group: the stage the binder hands
- * a step of that group to. */
+/** The entry stage of each core group (groups 0..16). */
 export const CEK_CORE_GROUP_ENTRIES = Object.freeze([
   "compute",
   "machine",
@@ -190,9 +190,11 @@ export const CEK_CORE_GROUP_ENTRIES = Object.freeze([
   "failureBlsUncompress",
   "pv11Roots",
   "pv11Budget",
+  "semanticMemoryLoop",
+  "stagedBlsFinalLoop",
 ] as const satisfies readonly CekCoreRole[]);
 
-/** Every role, in table order. */
+/** Every role, in table order (51 roles). */
 export const CEK_CORE_ROLES = Object.freeze(Object.keys(ROWS) as CekCoreRole[]);
 
 /** The stages `successor` names. */
@@ -205,9 +207,8 @@ export const cekCoreSuccessors = (
     case "next":
       return [successor.to];
     case "semantics":
+    case "failureList":
       return successor.to;
-    case "branch":
-      return [successor.material, successor.staged, successor.loop];
   }
 };
 
@@ -265,22 +266,19 @@ const hopsToSettle = (): ReadonlyMap<CekCoreRole, number> => {
 
 const HOPS_TO_SETTLE = hopsToSettle();
 
-/** The hops of each core group's chain, by group, which the settle is
+/** The hops of each core group's chain (groups 0..16), which `settle` is
  * applied to. */
 export const CEK_CORE_ARM_HOP_COUNTS: readonly bigint[] = Object.freeze(
   CEK_CORE_GROUP_ENTRIES.map((role) => BigInt(HOPS_TO_SETTLE.get(role)!)),
 );
 
-/** The choices a step makes along its group's chain: the semantics group a
- * semantics list picks by, and the route group 7's roots take. */
+/** The choices a step makes along its group's chain: the semantics slot
+ * (`0..18`) and group 7's failure slot (`0..7`). */
 export type CekCoreChoice = Readonly<{
   semantics?: number;
-  failure?: CekCoreFailureRoute;
+  failureSlot?: number;
 }>;
 
-/** The stage `successor` hands a step on to under `choice`: null at the
- * settle or at a pick `choice` leaves open, and undefined for a semantics
- * group the list has no stage for. */
 const nextStage = (
   successor: CekCoreSuccessor,
   choice: CekCoreChoice,
@@ -295,18 +293,17 @@ const nextStage = (
       return choice.semantics === undefined
         ? null
         : successor.to[choice.semantics];
-    case "branch":
-      return choice.failure === undefined ? null : successor[choice.failure];
+    case "failureList":
+      return choice.failureSlot === undefined
+        ? null
+        : successor.to[choice.failureSlot];
   }
 };
 
 /**
  * The stages a step of core group `group` visits from its entry towards the
- * settle, in order, a loop once: a semantics list of one stage is followed,
- * a longer one by `choice.semantics` and group 7's roots by
- * `choice.failure`, and the route ends before the settle or at a pick
- * `choice` leaves open. Undefined for no such group, or a semantics group
- * the list has no stage for.
+ * settle, in order, a loop once. Undefined for no such group, or a slot the
+ * list has no stage for.
  */
 export const cekCoreRoute = (
   group: number,
@@ -322,32 +319,106 @@ export const cekCoreRoute = (
   return Object.freeze(route);
 };
 
-const FAILURE_BRANCH = CEK_CORE_CHAIN.semanticFailureRoots;
+const FAILURE_LIST = CEK_CORE_CHAIN.semanticFailureRoots;
 
 /** The builtins group 7's roots route to the staged failure hop. */
 const STAGED_FAILURE_TAGS: ReadonlySet<bigint> = new Set(
-  FAILURE_BRANCH.stagedTags.flatMap(([low, high]) =>
+  FAILURE_LIST.stagedTags.flatMap(([low, high]) =>
     Array.from({ length: Number(high - low) + 1 }, (_, at) => low + BigInt(at)),
   ),
 );
 
 /**
- * `semantic_failure_roots` (cek-semantic-chain): where group 7's roots route
- * a failure of builtin `tag` whose first argument is a semantic constant of
- * `inputWords` words (null for any other argument), or undefined for a tag
- * the roots refuse.
+ * Mirrors `vtCekCoreSemanticFailureRoots`: returns the slot (`0..7`) into
+ * `failure_script_hashes` for an arm-36 semantic failure step, or undefined
+ * for a tag the roots validator refuses.
  */
-export const cekCoreFailureRoute = (
+export const cekCoreFailureSlot = (
   tag: bigint,
   inputWords: bigint | null,
-): CekCoreFailureRoute | undefined => {
-  if (tag < 0n || tag >= FAILURE_BRANCH.tags) return undefined;
-  if (!STAGED_FAILURE_TAGS.has(tag)) return "material";
-  return tag === FAILURE_BRANCH.loopTag &&
-    inputWords !== null &&
-    inputWords <= FAILURE_BRANCH.loopInputWords
-    ? "loop"
-    : "staged";
+  materialTag = 0,
+): number | undefined => {
+  if (tag < 0n || tag >= FAILURE_LIST.tags) return undefined;
+  if (STAGED_FAILURE_TAGS.has(tag)) {
+    return tag === FAILURE_LIST.loopTag &&
+      inputWords !== null &&
+      inputWords <= FAILURE_LIST.loopInputWords
+      ? 2
+      : 1;
+  }
+  if (tag < 87n) {
+    if (tag === 60n || tag === 67n) {
+      return inputWords !== null && inputWords > 8_192n ? 1 : 0;
+    }
+    return tag < 56n || tag === 56n || tag === 59n || tag === 63n || tag === 66n
+      ? 0
+      : undefined;
+  }
+  switch (tag) {
+    case 87n:
+      return materialTag === 0 ? 0 : materialTag === 1 ? 7 : undefined;
+    case 91n:
+      return 4;
+    case 92n:
+    case 93n:
+      return 3;
+    case 94n:
+    case 100n:
+      return 5;
+    case 96n:
+    case 97n:
+    case 99n:
+      return 6;
+    default:
+      return undefined;
+  }
+};
+
+/**
+ * Mirrors `cek_core_builtin_budget` (slot 18 override + `psemanticGroupV2`):
+ * returns the `semanticBudget` slot (`0..18`) for an arm-31 semantic builtin
+ * step, or undefined for an unsupported tag.
+ */
+export const cekCoreSemanticGroup = (
+  tag: bigint,
+  materialTag?: number,
+): number | undefined => {
+  if (tag < 0n || tag > 100n) return undefined;
+  const t = Number(tag);
+  if ((t === 29 || t === 30 || t === 33 || t === 34) && materialTag === 1)
+    return 18;
+  if (t >= 0 && t <= 9) return t >= 2 && t <= 6 ? 9 : 8;
+  if (t >= 10 && t <= 25) return 7;
+  if (t === 28) return 3;
+  if (t === 29 || t === 30) return 0;
+  if (t === 31 || t === 32 || t === 35) return 1;
+  if (t === 33 || t === 34) return 2;
+  if (t === 36) return 3;
+  if (t === 37 || t === 42) return 4;
+  if (t === 39 || t === 40 || t === 41 || t === 44 || t === 45 || t === 46)
+    return 5;
+  if (t >= 47 && t <= 50) return 6;
+  if (t === 51) return 10;
+  if (t === 53 || t === 60 || t === 67) return 7;
+  if (
+    t === 71 ||
+    t === 72 ||
+    (t >= 75 && t <= 79) ||
+    t === 84 ||
+    t === 85 ||
+    t === 86
+  )
+    return 7;
+  if (t === 73 || t === 74 || t === 82 || t === 83) return 11;
+  if (t === 80) return 12;
+  if (t === 87) return 16;
+  if (t === 88 || t === 91) return 14;
+  if (t === 89 || t === 90) return 2;
+  if (t === 92 || t === 93) return 13;
+  if (t === 94 || t === 95 || t === 100) return 15;
+  if (t === 96 || t === 97 || t === 99) return 17;
+  if (t === 98) return 5;
+  return undefined;
 };
 
 const MODE = {
@@ -361,14 +432,17 @@ const MODE = {
 } as const;
 
 /**
- * `core_group(mode, witness)` (cek-semantic-chain): the arm chain a core
- * step of `mode` with the witness of constructor `arm` runs, or undefined
- * for a pair the chain refuses.
+ * Mirrors `pcoreGroupV2(mode, witness)`: returns the arm chain (`0..16`) for
+ * a core step of `mode` with witness constructor `arm` (`ReturnCaseConstant`
+ * arm 41 with `materialTag === 1` routes to group 15 `semanticMemoryLoop`, and
+ * `ExecuteBuiltinBlsFinal` arm 37 with `materialTag === 2` routes to group 16
+ * `stagedBlsFinalLoop`), or undefined for a pair the chain refuses.
  */
 export const cekCoreGroup = (
   mode: bigint,
   arm: number,
   builtinTag?: bigint,
+  materialTag?: number,
 ): number | undefined => {
   switch (mode) {
     case MODE.compute:
@@ -376,7 +450,11 @@ export const cekCoreGroup = (
     case MODE.lookup:
       return arm === 11 || arm === 12 ? 1 : undefined;
     case MODE.return:
-      return arm === 41 ? 11 : arm >= 13 && arm <= 27 ? 1 : undefined;
+      if (arm === 41) {
+        if (materialTag === undefined || materialTag === 0) return 11;
+        return materialTag === 1 ? 15 : undefined;
+      }
+      return arm >= 13 && arm <= 27 ? 1 : undefined;
     case MODE.caseSelect:
       return arm === 28 ? 1 : undefined;
     case MODE.caseApply:
@@ -384,6 +462,11 @@ export const cekCoreGroup = (
     case MODE.semanticBuiltin:
       return arm >= 33 && arm <= 35 ? 2 : undefined;
     case MODE.builtin: {
+      if (arm === 37) {
+        if (materialTag === undefined || materialTag === 0 || materialTag === 1)
+          return 8;
+        return materialTag === 2 ? 16 : undefined;
+      }
       if (arm === 38)
         return builtinTag === undefined
           ? undefined
@@ -407,7 +490,6 @@ export const cekCoreGroup = (
         31: 5,
         32: 6,
         36: 7,
-        37: 8,
         39: 10,
       };
       return groups[arm];

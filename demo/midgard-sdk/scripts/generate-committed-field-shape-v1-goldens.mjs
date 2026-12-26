@@ -1,53 +1,120 @@
 #!/usr/bin/env node
 
 /**
- * Produces the cross-language golden vectors for the `committed-field-shape`
- * family of `docs/spec/midgard-tx.md` §12.8 — the `(field_index, preimage)`
- * shape verdict and the wire type its two steps carry.
+ * Produces the JSON golden vectors for the `committed-field-shape` family of
+ * `docs/spec/midgard-tx.md` §12.8 — the `(field_index, preimage)` shape verdict
+ * and the wire type its two steps carry.
  *
- * **Why this channel exists at all.** §12.8's verdict decides whether a block is
- * slashed, and it decides it from two arguments rather than one. Two independent
- * implementations of a two-argument decision procedure drift in a way a
- * one-argument one cannot: a twin that transposes the slot, or reads §5.3's
- * stride table one row differently, agrees with its partner on most inputs and
- * disagrees on exactly the ones the fault kind exists for. Every vector below is
- * therefore a `(slot, bytes)` pair and both sides recompute the verdict from it.
- *
- * **The channel also enforces the partition against §12.7.** Each vector carries
- * the §12.7 envelope verdict alongside this section's, and the generator refuses
- * to emit a set in which any vector is convicted by both fault kinds or by
- * neither-when-the-door-refuses. A cross-section boundary that lives only in
- * prose is a boundary one side can drift out of silently.
- *
- * **Why vectors are built rather than transcribed.** Two of the shapes this
- * family adjudicates are 32,768 and 32,769 bytes long. A hex literal for those
- * would be a 65 KB string in two files that nobody can read and neither side
- * could check for transposition. Each vector therefore carries a *construction*
- * — a literal for the small ones, `sizedFieldEnvelope(totalLength, fill)` for the
- * large — and the byte-level agreement is proved by a `blake2b_256` commitment
- * over the built bytes, which both sides recompute. That is §4's own hash, so
- * the check is the one the door itself would make.
- *
- * Two artifacts, the pair every channel emits:
- *
- *   * `demo/midgard-sdk/tests/fixtures/committed-field-shape-v1.generated.json`
- *     — recomputed by `tests/committed-field-shape.test.ts`, so a drifting
- *     TypeScript twin fails on the TypeScript side; and
- *   * `onchain/aiken/lib/midgard/fraud-proofs/committed-field-shape/rule-golden.test.ak`
- *     — recomputed by the Aiken producers under the fork runner, so a divergence
- *     between the two verdicts fails on the Aiken side.
+ * Emits `demo/midgard-sdk/tests/fixtures/committed-field-shape-v1.generated.json`,
+ * recomputed by `tests/committed-field-shape.test.ts`.
  *
  * Vectors are regenerated, never hand-edited. Run with `--check` to assert the
- * checked-in artifacts are exactly what the producers emit today.
+ * checked-in artifact is exactly what the producers emit today.
  *
  * usage: node scripts/generate-committed-field-shape-v1-goldens.mjs [--check]
  */
 
-import "node:path";
-import "node:url";
-import "@lucid-evolution/lucid";
-import "@al-ft/midgard-core/scripts/golden-channel.mjs";
-import "@al-ft/midgard-core";
-import "../dist/index.js";
-import "./generate-committed-field-shape-v1-goldens.verdict-vectors.mjs";
-import "./generate-committed-field-shape-v1-goldens.build-golden.mjs";
+import {
+  MIDGARD_MAX_TRANSACTION_AGGREGATE_FIELD_BYTES,
+  midgardFieldCommitment,
+  midgardFieldStride,
+} from "@al-ft/midgard-core";
+import { Data } from "@lucid-evolution/lucid";
+
+import {
+  isCommittedFieldShapeViolation,
+  MIDGARD_ENVELOPE_VERDICT_GRAMMATICAL,
+  MIDGARD_ENVELOPE_VERDICT_NAMES,
+  MIDGARD_FIELD_SHAPE_VERDICT_CODE_COUNT,
+  MIDGARD_FIELD_SHAPE_VERDICT_NAMES,
+  MIDGARD_FIXED_STRIDE_FIELD_INDICES,
+  midgardCommittedFieldShapeVerdict,
+  midgardEnvelopeVerdict,
+} from "../dist/index.js";
+import {
+  buildPreimage,
+  generatedJsonPath,
+  verdictVectors,
+  wireVectors,
+  writeOrCheck,
+} from "./generate-committed-field-shape-v1-goldens.verdict-vectors.mjs";
+import { hex } from "@al-ft/midgard-core/scripts/golden-channel.mjs";
+
+const buildGolden = () => {
+  const vectors = verdictVectors.map((vector) => {
+    const preimage = buildPreimage(vector.construction);
+    const verdict = midgardCommittedFieldShapeVerdict(
+      vector.fieldIndex,
+      preimage,
+    );
+    const envelopeVerdict = midgardEnvelopeVerdict(preimage);
+    const convicts = isCommittedFieldShapeViolation({
+      fieldIndex: vector.fieldIndex,
+      verdict,
+    });
+    if (convicts && envelopeVerdict !== MIDGARD_ENVELOPE_VERDICT_GRAMMATICAL) {
+      throw new Error(
+        `vector ${vector.label} is convicted by both §12.7 and §12.8`,
+      );
+    }
+    if (
+      envelopeVerdict !== MIDGARD_ENVELOPE_VERDICT_GRAMMATICAL &&
+      verdict !== 1
+    ) {
+      throw new Error(
+        `vector ${vector.label} leaves §5.1 and is not deferred to §12.7`,
+      );
+    }
+    return {
+      label: vector.label,
+      note: vector.note,
+      fieldIndex: vector.fieldIndex,
+      fieldStride: midgardFieldStride(vector.fieldIndex),
+      construction: vector.construction,
+      byteCount: preimage.length,
+      preimageCommitment: hex(midgardFieldCommitment(preimage)),
+      envelopeVerdict,
+      envelopeVerdictName: MIDGARD_ENVELOPE_VERDICT_NAMES[envelopeVerdict],
+      verdict,
+      verdictName: MIDGARD_FIELD_SHAPE_VERDICT_NAMES[verdict],
+      convicts,
+    };
+  });
+  const reached = new Set(vectors.map((vector) => vector.verdict));
+  if (reached.size !== MIDGARD_FIELD_SHAPE_VERDICT_CODE_COUNT) {
+    throw new Error(
+      `verdict vectors reach ${String(reached.size)} of ` +
+        `${String(MIDGARD_FIELD_SHAPE_VERDICT_CODE_COUNT)} codes`,
+    );
+  }
+  const slots = new Set(vectors.map((vector) => vector.fieldIndex));
+  for (const fieldIndex of MIDGARD_FIXED_STRIDE_FIELD_INDICES) {
+    if (!slots.has(fieldIndex)) {
+      throw new Error(`no vector at fixed-stride slot ${String(fieldIndex)}`);
+    }
+  }
+  return {
+    schema: "midgard-committed-field-shape-golden",
+    version: 1,
+    specDocument: "docs/spec/midgard-tx.md",
+    generator:
+      "demo/midgard-sdk/scripts/generate-committed-field-shape-v1-goldens.mjs",
+    verdictCodeCount: MIDGARD_FIELD_SHAPE_VERDICT_CODE_COUNT,
+    verdictNames: [...MIDGARD_FIELD_SHAPE_VERDICT_NAMES],
+    fixedStrideFieldIndices: [...MIDGARD_FIXED_STRIDE_FIELD_INDICES],
+    fieldByteBound: MIDGARD_MAX_TRANSACTION_AGGREGATE_FIELD_BYTES,
+    vectors,
+    wireVectors: wireVectors.map((vector) => ({
+      label: vector.label,
+      aikenType: vector.aikenType,
+      value: JSON.parse(
+        JSON.stringify(vector.value, (_key, entry) =>
+          typeof entry === "bigint" ? `${entry}n` : entry,
+        ),
+      ),
+      cborHex: Data.to(vector.value, vector.schema),
+    })),
+  };
+};
+
+writeOrCheck(generatedJsonPath, `${JSON.stringify(buildGolden(), null, 2)}\n`);

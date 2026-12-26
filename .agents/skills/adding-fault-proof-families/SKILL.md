@@ -1,11 +1,11 @@
 ---
 name: adding-fault-proof-families
-description: Use when adding a fault-proof (fraud-proof) family or catalogue category, completing a partly registered family, or routing a new RejectionReason arm. Covers the Aiken step validators, catalogue and manifest identity, SDK contracts, the family registry, emulator tests, watcher and journey wiring.
+description: Use when adding a fault-proof (fraud-proof) family or catalogue category, completing a partly registered family, or routing a new RejectionReason arm. Covers the Plutarch step validators, catalogue and manifest identity, SDK contracts, the family registry, emulator tests, watcher and journey wiring.
 ---
 
 # Adding fault-proof families
 
-A fault-proof family is one catalogue category carried end to end: Aiken step
+A fault-proof family is one catalogue category carried end to end: Plutarch step
 validators, a catalogue ID, deployment identity, an SDK contract chain, a
 family record the watcher installs, emulator lifecycles, and docs. The pieces
 live in about ten packages, and most gaps typecheck cleanly. Work from the
@@ -42,7 +42,7 @@ Decide before writing code. The authority is decision
 | A registered family missing a record, tests or docs                                                                                               | Completion. Run the script and fill each `GAP`.                                                                                                                                                                                               |
 | Reordering, renumbering or removing a catalogue category                                                                                          | Stop. The order and IDs are append-only; deployment identity and thread asset names derive from them (core `catalogue-roles.protocol-categories.ts`). Ask the owner.                                                                          |
 | A second direct family for a reason and source kind that already has one                                                                          | Stop. At most one direct category per source kind (0002). Ask the owner.                                                                                                                                                                      |
-| A new `RejectionReason` constructor                                                                                                               | Stop. This is a forced-leaf format revision of `rejection-reason-v1.ak`, `midgard-sdk/src/rejection-reason.ts` and `docs/spec/midgard-tx.md` §13.1 ([catalogue](../../../docs/fault-proofs/rejection-reason-catalogue-v1.md)). Ask the owner. |
+| A new `RejectionReason` constructor                                                                                                               | Stop. This is a forced-leaf format revision of `onchain/plutarch/src/Midgard/FaultProof/ValidationMachine/Shared.hs`, `midgard-sdk/src/rejection-reason.ts` and `docs/spec/midgard-tx.md` §13.1 ([catalogue](../../../docs/fault-proofs/rejection-reason-catalogue-v1.md)). Ask the owner. |
 | A new `FamilyApplicationRequirement` value beside `replayContext`                                                                                 | Stop. The set is capped; growing it needs a new design discussion with the owner.                                                                                                                                                             |
 | A family that only fits with raised transaction limits or inline scripts                                                                          | Stop. Split the family instead (0002, "Alternatives and consequences"). The hard rules below apply.                                                                                                                                           |
 
@@ -75,17 +75,7 @@ is stated next to it.
    Assert negatives with `expectOnchainRefusal`
    (`tests/support/emulator/expect-onchain-refusal.ts`). [review]
    Partial machine help: `expectOnchainRefusal` fails a negative that the
-   builder refused (it requires "failed script execution"). On the plain
-   blueprint it cannot tell which check refused, so pin the check with
-   `expectOnchainRefusal(build, { refusedBy: "<module>", check: /<trace>/u })`
-   (`refusedBy` a string literal in the file that calls
-   `expectOnchainRefusal`; a support module's pin runs in every `it` case
-   that reaches it). The fault-proofs script
-   `test:traced-refusals`, which CI runs whenever a change touches one of its
-   inputs (`scripts/preflight/registry.traced-refusals.mjs`), swaps each named
-   module for its verbose-traced build and fails any pin not checked against
-   that trace. Local preflight's `traced-refusals` check runs the pin files a
-   changed validator reaches.
+   builder refused (it requires "failed script execution").
    `assertCompleteLifecycleCoverage`
    (`tests/support/lifecycle-coverage.ts`) fails a lifecycle missing any of
    the seven `COMPLETE_LIFECYCLE_BASE_SCENARIOS`, but only in tests that opt in
@@ -102,21 +92,19 @@ is stated next to it.
    Blind spot: the lint `midgard/apply-params-through-blueprint` misses a
    call through a namespace re-export or a computed name, and nothing flags a
    redundant on-chain parameter check.
-5. **Compile and test Aiken only with the pinned fork.** Stock v1.1.22 has an
-   unsound expect-decoder. Run the compiler as `scripts/aiken`, which builds
-   the commit `demo/flake.lock` pins; never a bare `aiken` from `PATH`. Build
-   commands and focused-test selectors are in
-   [aiken-contract-build](../aiken-contract-build/SKILL.md).
-   [script: scripts/lib/aiken.mjs]
-6. **Never hand-edit generated Aiken.** Files headed "Generated by ... Do not
-   edit" (for example
-   `lib/midgard/fraud-proofs/canonical-decodability/rule-golden.test.ak`) are
-   rewritten by their generator; change the generator and rerun it.
+5. **Compile and test Plutarch inside its pinned Nix shell.** Run
+   `nix develop ./onchain/plutarch --command bash -c 'cd onchain/plutarch && cabal build all && cabal test midgard-tests'`,
+   export the blueprint with `pnpm --dir demo deployment:build preprod-testing`,
+   and keep `config/deployments/plutarch-pins.json` in sync via
+   `node scripts/update-plutarch-pins.mjs`.
+   [ci: Plutarch CI/Build and run Plutarch tests]
+6. **Never hand-edit generated golden fixtures.** Files headed "Generated by ...
+   Do not edit" or ending in `.generated.json` (for example
+   `demo/midgard-sdk/tests/fixtures/canonical-decodability-v1.generated.json`)
+   are rewritten by their generator; change the generator and rerun it.
    [ci: Midgard Node CI/Check canonical-decodability golden vectors]
    Blind spot: only generators with a `:check` step in Midgard Node CI are
-   caught (canonical-decodability, committed-field-shape, CEK core-step,
-   transition-trace ABI, the native-V1 channels). A new family that generates
-   Aiken must add its own check step.
+   caught. A new family that adds a golden channel must add its own check step.
 7. **Never raise transaction limits to make a family fit.** Emulator tests run
    at `VAN_ROSSEM_TRANSACTION_LIMITS` (16,384 bytes, 16.5M memory, 10G steps,
    `tests/support/emulator/protocol-parameters.ts`). Split the family instead.
@@ -147,11 +135,12 @@ by package with what enforces it. Read it before step 2, and again whenever a
    and the nearest sibling in
    [family-reference.md](../../../docs/fault-proofs/family-reference.md).
    Done when you can name the template family and the step count.
-2. **Write the Aiken.** Library rule and scan modules under
-   `onchain/aiken/lib/midgard/fraud-proofs/<kebab>/` with a `rule.test.ak`,
-   and step validators `validators/fraud-proofs/<kebab>/step-0N.ak`. Done when
-   the module's tests pass with a nonzero collected count under the pinned
-   fork, and `aiken fmt` leaves no diff.
+2. **Write the Plutarch.** Rule and validator modules under
+   `onchain/plutarch/src/Midgard/FaultProof/` (and `Validators/FaultProofs/`),
+   registered in `onchain/plutarch/app/Main.hs`, `onchain/plutarch/blueprint-schema.json`,
+   and `onchain/plutarch/midgard-plutarch.cabal`, with tasty tests under
+   `onchain/plutarch/tests/Validators/FaultProofs/`. Done when the module's
+   tests pass with a nonzero count and `midgard-export` exports every title.
 3. **Register the deployment identity in core.** Add one member file in core,
    `members/<kebab>.ts`, spread into `members.data.ts`: every member with its
    reference role and token name, title and family paths (the first is the
@@ -211,7 +200,7 @@ you checked it by reading.
 - [ ] Catalogue order and a unique 8-hex ID are registered in core.
       [ci: Midgard Node CI/Build, typecheck, and test Midgard SDK]
       (`fraud-proof-catalogue-registration.test.ts`)
-- [ ] Every category-ID literal in TypeScript or Aiken is registered and is
+- [ ] Every category-ID literal in TypeScript or Plutarch is registered and is
       its family's ID; a deliberately unregistered ID (a negative-test value)
       is listed with its reason in that test's `UNREGISTERED_CATEGORY_ID_USES`.
       [ci: Midgard Node CI/Build, typecheck, and test Midgard SDK]
@@ -239,9 +228,9 @@ you checked it by reading.
       `requireReferenceOnlyScriptWitnesses`. [review]
 - [ ] Parameters applied through `applyBlueprintParams` only.
       [eslint: midgard/apply-params-through-blueprint]
-- [ ] Aiken compiled and tested under the pinned fork, formatted.
-      [ci: Aiken CI/Compile and run the Aiken test suite with the pinned fork]
-- [ ] No generated Aiken edited by hand. [review]
+- [ ] Plutarch compiled and tested inside `nix develop ./onchain/plutarch`.
+      [ci: Plutarch CI/Build and run Plutarch tests]
+- [ ] No generated fixtures edited by hand. [review]
 - [ ] Watcher deployment identity admits the core-derived category.
       [ci: Midgard Node CI/Test Midgard watcher]
 - [ ] Devnet journey owner assigned.

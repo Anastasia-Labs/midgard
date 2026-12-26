@@ -10,6 +10,8 @@ import {
   type MidgardCekDirectValueWitness,
   type MidgardCekRuntimeValueWitness,
 } from "./cek-builtin.js";
+import { type MidgardCekBuiltinBudget } from "./cek-cost.js";
+import { type MidgardCekPlannedLoopHop } from "./cek-semantic-memory-fold.js";
 import { type MidgardCekStagedBuiltinMaterial } from "./cek-staged-builtin.material.js";
 
 export const MACHINE_STEP_CPU = 16_000n;
@@ -47,6 +49,12 @@ export type MidgardCekEnvironmentSummary =
     };
 
 export type MidgardCekSemanticBuiltinWitness = {
+  /** Optional Plutus Data constructor tag (`0` default; `1` for `expModInteger`
+   * GCD failure slot 7 or empty `Constr 1 []` for `semanticMemoryLoop`). */
+  readonly constructorIndex?: 0 | 1;
+  /** When `true` with `constructorIndex === 1`, encodes `Constr 1 []` (empty)
+   * for `semanticMemoryLoop` (arm 31 slot 18 / arm 41 group 15). */
+  readonly emptyLoopMarker?: boolean;
   readonly dataNodes: readonly MidgardCekDataNode[];
   readonly listNodes: readonly MidgardCekDataListNode[];
   readonly pairNodes: readonly MidgardCekDataPairNode[];
@@ -351,12 +359,41 @@ export type MidgardCekCoreStepWitness =
       readonly indices: readonly bigint[];
     }
   | {
+      readonly kind: "executeBuiltinSemanticMemory";
+      readonly tag: 29n | 30n | 33n | 34n;
+      readonly arguments: readonly MidgardCekDirectValueWitness[];
+      readonly result: MidgardCekDirectValueWitness;
+      readonly hops: readonly MidgardCekPlannedLoopHop[];
+    }
+  | {
+      readonly kind: "executeBuiltinPv11Loop";
+      readonly tag: 88n | 91n | 92n | 93n | 94n | 95n | 96n | 97n | 99n | 100n;
+      readonly arguments: readonly MidgardCekDirectValueWitness[];
+      readonly result: MidgardCekDirectValueWitness;
+      readonly hops: readonly MidgardCekPlannedLoopHop[];
+      readonly budget: MidgardCekBuiltinBudget;
+    }
+  | {
+      readonly kind: "executeBuiltinPv11LoopFailure";
+      readonly tag: 91n | 92n | 93n | 94n | 96n | 97n | 99n | 100n;
+      readonly arguments: readonly MidgardCekDirectValueWitness[];
+      readonly hops: readonly MidgardCekPlannedLoopHop[];
+      readonly budget: MidgardCekBuiltinBudget;
+    }
+  | {
       readonly kind: "executeBuiltinBlsFinal";
       readonly leftRoot: Bytes;
       readonly rightRoot: Bytes;
       readonly leftExpression: MidgardCekBlsExpressionWitness;
       readonly rightExpression: MidgardCekBlsExpressionWitness;
       readonly result: MidgardCekDirectValueWitness;
+    }
+  | {
+      readonly kind: "executeBuiltinBlsFinalStaged";
+      readonly leftRoot: Bytes;
+      readonly rightRoot: Bytes;
+      readonly result: MidgardCekDirectValueWitness;
+      readonly hops: readonly MidgardCekPlannedLoopHop[];
     }
   | { readonly kind: "computeContextConstant"; readonly valueRoot: Bytes }
   | {
@@ -367,4 +404,6 @@ export type MidgardCekCoreStepWitness =
       readonly branchesRoot: Bytes;
       readonly capturedEnvironment: Bytes;
       readonly tail: Bytes;
+      readonly loopHops?: readonly MidgardCekPlannedLoopHop[];
+      readonly loopValues?: readonly [Bytes, Bytes];
     };

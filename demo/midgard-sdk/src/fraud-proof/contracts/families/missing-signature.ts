@@ -22,7 +22,6 @@ export const MISSING_SIGNATURE_FAULT_PROOF_TITLES = {
   forcedWitness: deployedTitle("fraudProofMissingSignatureForcedWitness"),
   step01: deployedTitle("fraudProofMissingSignature"),
   step02: deployedTitle("fraudProofMissingSignatureStep02"),
-  step03: deployedTitle("fraudProofMissingSignatureStep03"),
   step04: deployedTitle("fraudProofMissingSignatureStep04"),
 } as const;
 
@@ -34,7 +33,6 @@ export type MissingSignatureFaultProofContracts = {
     readonly forcedSigner: SpendingValidator;
     readonly forcedWitness: SpendingValidator;
     readonly steps: readonly [
-      SpendingValidator,
       SpendingValidator,
       SpendingValidator,
       SpendingValidator,
@@ -70,17 +68,11 @@ export const buildMissingSignatureChain = ({
       ],
       "Failed to build missing-signature step 04",
     );
-    const step03 = yield* buildFaultProofSpendingStep(
-      context,
-      MISSING_SIGNATURE_FAULT_PROOF_TITLES.step03,
-      [step04.spendingScriptHash, computationThread.policyId],
-      "Failed to build missing-signature step 03",
-    );
     const step02 = yield* buildFaultProofSpendingStep(
       context,
       MISSING_SIGNATURE_FAULT_PROOF_TITLES.step02,
       [
-        step03.spendingScriptHash,
+        step04.spendingScriptHash,
         computationThread.policyId,
         fieldPreimageCertificatePolicyId,
       ],
@@ -129,7 +121,7 @@ export const buildMissingSignatureChain = ({
       forcedStep,
       forcedSigner,
       forcedWitness,
-      steps: [step01, step02, step03, step04],
+      steps: [step01, step02, step04],
     };
   });
 

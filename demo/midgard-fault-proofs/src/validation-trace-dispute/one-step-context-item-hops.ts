@@ -35,6 +35,7 @@ import {
   bytes,
   constr,
   continued,
+  expiryHeaderOf,
   integer,
   stepDatum,
 } from "./one-step-data.js";
@@ -186,13 +187,14 @@ export const validationTraceContextItemHop = ({
   const item = itemOf(plan);
   // The state the thread's holder checked.
   const state = plutusConstrFieldCbor(datum, [1, 0]);
+  const expiry = expiryHeaderOf(datum);
   const hop = (
     next: ValidationTraceHop["next"],
     stateCbor: string,
     redeemer?: ValidationTraceHop["redeemer"],
   ): ValidationTraceHop => ({
     next,
-    datum: stepDatum(prover, stateCbor),
+    datum: stepDatum(prover, stateCbor, expiry),
     redeemer:
       redeemer ??
       ((inputIndex, outputIndex) =>

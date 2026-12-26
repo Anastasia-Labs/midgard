@@ -9,6 +9,8 @@
 import {
   NATIVE_SCRIPT_DECODING_DIRECTION_WRONGFUL_ACCEPTANCE,
   NATIVE_SCRIPT_DECODING_DIRECTION_WRONGFUL_REJECTION,
+  NATIVE_SCRIPT_DECODING_OUTPOINT_SOURCE_REFERENCE,
+  NATIVE_SCRIPT_DECODING_OUTPOINT_SOURCE_SPEND,
   NATIVE_SCRIPT_DECODING_SOURCE_KIND_FORCED,
   NATIVE_SCRIPT_DECODING_SOURCE_KIND_NORMAL,
 } from "@al-ft/midgard-sdk/fraud-proof";
@@ -93,8 +95,17 @@ export type NativeScriptDecodingFinding = {
   /** The accused (direction B) or prover-chosen (direction A) pair. */
   readonly accusedOutpointSourceKind: bigint;
   readonly accusedOutpointCursor: bigint;
-  /** Direction B: the accused scan-reason class {0, 1, 2}. Direction A: null. */
+  /**
+   * Direct direction B: the accused scan-reason class {0, 1, 2}.
+   * Direction A or Phase-7 compound fault: null.
+   */
   readonly scanReasonClass: bigint | null;
+  /**
+   * True for Phase-7 compound faults on Phase 8..12 forced rejections:
+   * direction = 1, sourceKind = 1, scanReasonClass = null, machine route
+   * with a prover-chosen in-domain outpoint.
+   */
+  readonly compoundFault?: boolean;
   readonly provability: NativeScriptDecodingProvability;
   readonly descriptor: NativeScriptDecodingFindingDescriptor | null;
   /** §6 plan-time estimate of the thread's total L1 transaction count. */
@@ -143,12 +154,41 @@ export const assertNativeScriptDecodingFindingProvable = (
         "a forced-source finding must carry the forced event's order key.",
       );
     }
-    if (finding.scanReasonClass === null) {
+    if (finding.compoundFault === true) {
+      if (finding.scanReasonClass !== null) {
+        throw nativeScriptDecodingSubmitError(
+          "a Phase-7 compound fault carries no direct scan-reason class (scanReasonClass must be null).",
+        );
+      }
+      if (
+        finding.provability !== NativeScriptDecodingProvability.MachineRoute
+      ) {
+        throw nativeScriptDecodingSubmitError(
+          "a Phase-7 compound fault takes the machine route only.",
+        );
+      }
+      if (
+        (finding.accusedOutpointSourceKind !==
+          NATIVE_SCRIPT_DECODING_OUTPOINT_SOURCE_SPEND &&
+          finding.accusedOutpointSourceKind !==
+            NATIVE_SCRIPT_DECODING_OUTPOINT_SOURCE_REFERENCE) ||
+        finding.accusedOutpointCursor < 0n
+      ) {
+        throw nativeScriptDecodingSubmitError(
+          "a Phase-7 compound fault must name an in-domain outpoint source and non-negative ordinal.",
+        );
+      }
+    } else if (finding.scanReasonClass === null) {
       throw nativeScriptDecodingSubmitError(
         "a wrongful-rejection finding must carry the accused scan-reason class.",
       );
     }
   } else {
+    if (finding.compoundFault === true) {
+      throw nativeScriptDecodingSubmitError(
+        "a Phase-7 compound fault is direction B's alone.",
+      );
+    }
     if (
       finding.provability ===
       NativeScriptDecodingProvability.OutOfDomainAccusation

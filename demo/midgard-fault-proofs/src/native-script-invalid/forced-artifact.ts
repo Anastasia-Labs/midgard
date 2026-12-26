@@ -74,8 +74,9 @@ export const admitNativeScriptInvalidForcedArtifact = async (
   )
     throw new Error("nativeScriptInvalid: noncanonical forced source");
   const { membership, header } = source;
+  const direction = proofThreadDirectionOfForcedLeaf(source.membership.value);
   if (
-    proofThreadDirectionOfForcedLeaf(source.membership.value) !== 1n ||
+    (direction !== 0n && direction !== 1n) ||
     header.protocolVersion !== 1n ||
     membership.domain !== SDK.ROOT_DOMAINS.forcedTransactionsV1 ||
     membership.root !== header.forcedTransactionsRoot ||
@@ -103,7 +104,7 @@ export const admitNativeScriptInvalidForcedArtifact = async (
   ).verify(true);
   if (opened?.toString("hex") !== membership.phas_root)
     throw new Error("nativeScriptInvalid: artifact membership changed");
-  const detection = detectNativeScriptInvalidForcedReplay({
+  const detections = detectNativeScriptInvalidForcedReplay({
     headerHash: artifact.headerHash,
     header,
     reconstruction: {
@@ -118,13 +119,18 @@ export const admitNativeScriptInvalidForcedArtifact = async (
         },
       ],
     },
-  } as unknown as CanonicalBlockEvidence)[0];
-  if (detection === undefined)
+  } as unknown as CanonicalBlockEvidence);
+  if (detections.length === 0)
     throw new Error("nativeScriptInvalid: artifact has no contradiction");
+  const detection = detections.find(
+    (entry) =>
+      `native-script-invalid:forced:${String(artifact.forcedIndex)}:${membership.value.tx_id}:${entry.evidence.scriptIndex.toString()}` ===
+      artifact.detectionId,
+  );
+  if (detection === undefined)
+    throw new Error("nativeScriptInvalid: detection identity changed");
   const detectionId =
     `native-script-invalid:forced:${String(artifact.forcedIndex)}:${membership.value.tx_id}:${detection.evidence.scriptIndex.toString()}` as const;
-  if (artifact.detectionId !== detectionId)
-    throw new Error("nativeScriptInvalid: detection identity changed");
   return Object.freeze({
     ...detection,
     detectionId,

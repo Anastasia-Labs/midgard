@@ -79,3 +79,22 @@ export {
   NativeScriptDecodingStep03OpenSubjectSpendRedeemerSchema,
   NativeScriptDecodingTransitionStepMembershipSchema,
 } from "./native-script-decoding.native-script-decoding-scan-thread-state-schema.js";
+export {
+  decodeNativeScriptDecodingScanStepDatum,
+  encodeNativeScriptDecodingScanStepDatum,
+  isNativeScriptDecodingCompoundScanState,
+  type NativeScriptDecodingAnyScanThreadState,
+  nativeScriptDecodingCompoundPreBindScanState,
+  NativeScriptDecodingCompoundScanThreadState,
+  NativeScriptDecodingCompoundScanThreadStateSchema,
+  NativeScriptDecodingCompoundStepDatum,
+  NativeScriptDecodingCompoundStepDatumSchema,
+  NativeScriptDecodingStagedBindState,
+  NativeScriptDecodingStagedBindStateSchema,
+  NativeScriptDecodingStep02StagedArgs,
+  NativeScriptDecodingStep02StagedArgsSchema,
+  NativeScriptDecodingStep02StagedDatum,
+  NativeScriptDecodingStep02StagedDatumSchema,
+  NativeScriptDecodingStep02StagedSpendRedeemer,
+  NativeScriptDecodingStep02StagedSpendRedeemerSchema,
+} from "./native-script-decoding.staged-and-compound.js";

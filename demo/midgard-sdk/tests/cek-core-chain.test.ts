@@ -1,6 +1,5 @@
-/** The CEK core chain's table: the shape every derivation from it relies
- * on. The applied wiring itself is the transcript's
- * (cek-core-chain.transcript.test.ts). */
+/** The unified 51-role CEK core chain's table and routing invariants. The
+ * applied wiring itself is pinned in `cek-core-chain.transcript.test.ts`. */
 import { DEPLOYMENT_MEMBERS } from "@al-ft/midgard-core/deployment-manifest-identity";
 import { describe, expect, it } from "vitest";
 
@@ -12,8 +11,11 @@ import {
   CEK_CORE_ROLES,
   CEK_CORE_STAGE_TITLES,
   cekCoreContractName,
+  cekCoreFailureSlot,
+  cekCoreGroup,
   type CekCoreRole,
   cekCoreRoute,
+  cekCoreSemanticGroup,
   cekCoreSuccessors,
 } from "../src/fraud-proof/contracts/cek-core-chain.js";
 
@@ -24,9 +26,10 @@ const rolesWhere = (kind: string) =>
   CEK_CORE_ROLES.filter((role) => CEK_CORE_CHAIN[role].kind === kind);
 
 describe("the CEK core chain's table", () => {
-  it("has 44 roles, with the settle the only stage that names none", () => {
-    expect(CEK_CORE_ROLES).toHaveLength(44);
+  it("has 51 roles across 46 distinct titles, settling only at settle", () => {
+    expect(CEK_CORE_ROLES).toHaveLength(51);
     expect(rolesWhere("settle")).toEqual(["settle"]);
+    expect(new Set(Object.values(CEK_CORE_STAGE_TITLES)).size).toBe(46);
   });
 
   it("applies each stage after every stage it names, each stage once", () => {
@@ -54,8 +57,26 @@ describe("the CEK core chain's table", () => {
     expect([...reached].sort()).toEqual([...CEK_CORE_ROLES].sort());
   });
 
-  it("settles each group after its hop count, on every path", () => {
-    expect(CEK_CORE_ARM_HOP_COUNTS).toHaveLength(15);
+  it("settles each of the 17 core groups after its hop count, on every path", () => {
+    expect(CEK_CORE_ARM_HOP_COUNTS).toEqual([
+      1n,
+      1n,
+      1n,
+      3n,
+      3n,
+      4n,
+      3n,
+      2n,
+      3n,
+      2n,
+      2n,
+      1n,
+      2n,
+      3n,
+      2n,
+      1n,
+      1n,
+    ]);
     const paths = (role: CekCoreRole): number[] =>
       role === "settle"
         ? [0]
@@ -69,13 +90,12 @@ describe("the CEK core chain's table", () => {
     );
   });
 
-  it("gives group 7's entry the only branch, to stages that settle next", () => {
-    expect(rolesWhere("branch")).toEqual([CEK_CORE_GROUP_ENTRIES[7]]);
+  it("wires 19 semanticBudget slots (0..18) and 8 failureList slots (0..7) settling next", () => {
+    expect(CEK_CORE_CHAIN.semanticBudget.to).toHaveLength(19);
+    expect(CEK_CORE_CHAIN.semanticFailureRoots.to).toHaveLength(8);
+    expect(rolesWhere("failureList")).toEqual([CEK_CORE_GROUP_ENTRIES[7]]);
     for (const next of successorsOf(CEK_CORE_GROUP_ENTRIES[7]))
       expect(successorsOf(next), next).toEqual(["settle"]);
-  });
-
-  it("names a semantics list only from a budget hop, each listed stage settling next", () => {
     for (const role of rolesWhere("semantics")) {
       expect(role).toMatch(/Budget$/u);
       for (const next of successorsOf(role))
@@ -93,10 +113,9 @@ describe("the CEK core chain's table", () => {
       );
     }
     for (const [title, kind] of kinds) expect(kind.size, title).toBe(1);
-    expect(new Set(Object.values(CEK_CORE_STAGE_TITLES)).size).toBe(39);
   });
 
-  it("is the manifest's CEK core stage family, one member a role", () => {
+  it("is the manifest's CEK core stage family, one member per role", () => {
     const family = Object.entries(DEPLOYMENT_MEMBERS).flatMap(
       ([contract, member]) =>
         member.familyPaths
@@ -112,35 +131,107 @@ describe("the CEK core chain's table", () => {
   });
 });
 
-describe("a CEK core group's route", () => {
-  it("runs from the group's entry to before the settle, a semantics list of one followed", () => {
+describe("CEK core routing helpers", () => {
+  it("routes each group and stops at an open semantics or failureSlot pick", () => {
     expect(cekCoreRoute(0)).toEqual(["compute"]);
     expect(cekCoreRoute(3)).toEqual([
       "directScalarRoots",
       "directScalarBudget",
       "directScalar",
     ]);
-  });
-
-  it("follows group 5's budget hop and group 7's roots by the choice, and stops at a pick it leaves open", () => {
     expect(cekCoreRoute(5)).toEqual([
       "semanticRoots",
       "semanticResult",
       "semanticBudget",
     ]);
     expect(cekCoreRoute(5, { semantics: 0 })?.at(-1)).toBe("semanticPair");
+    expect(cekCoreRoute(5, { semantics: 18 })?.at(-1)).toBe(
+      "semanticMemoryLoop",
+    );
     expect(cekCoreRoute(7)).toEqual(["semanticFailureRoots"]);
-    expect(cekCoreRoute(7, { failure: "loop" })).toEqual([
+    expect(cekCoreRoute(7, { failureSlot: 2 })).toEqual([
       "semanticFailureRoots",
       "stagedWriteBitsLoop",
     ]);
-  });
-
-  it("is undefined for no such group and for a semantics group the list has no stage for", () => {
+    expect(cekCoreRoute(15)).toEqual(["semanticMemoryLoop"]);
+    expect(cekCoreRoute(16)).toEqual(["stagedBlsFinalLoop"]);
     expect(cekCoreRoute(CEK_CORE_GROUP_ENTRIES.length)).toBeUndefined();
     expect(cekCoreRoute(-1)).toBeUndefined();
     expect(
       cekCoreRoute(5, { semantics: CEK_CORE_CHAIN.semanticBudget.to.length }),
     ).toBeUndefined();
+    expect(
+      cekCoreRoute(7, {
+        failureSlot: CEK_CORE_CHAIN.semanticFailureRoots.to.length,
+      }),
+    ).toBeUndefined();
+  });
+
+  it("routes ReturnCaseConstant material Constr 1 to group 15 and BlsFinal Constr 2 to group 16", () => {
+    expect(cekCoreGroup(1n, 41)).toBe(11);
+    expect(cekCoreGroup(1n, 41, undefined, 0)).toBe(11);
+    expect(cekCoreGroup(1n, 41, undefined, 1)).toBe(15);
+    expect(cekCoreGroup(1n, 41, undefined, 2)).toBeUndefined();
+    expect(cekCoreGroup(3n, 37)).toBe(8);
+    expect(cekCoreGroup(3n, 37, undefined, 0)).toBe(8);
+    expect(cekCoreGroup(3n, 37, undefined, 1)).toBe(8);
+    expect(cekCoreGroup(3n, 37, undefined, 2)).toBe(16);
+    expect(cekCoreGroup(3n, 37, undefined, 3)).toBeUndefined();
+  });
+
+  it("routes PV11, O(1) semantic, hashToGroup, and slot-18 memory-loop tags", () => {
+    expect(cekCoreSemanticGroup(28n)).toBe(3);
+    expect(cekCoreSemanticGroup(32n)).toBe(1);
+    expect(cekCoreSemanticGroup(32n, 1)).toBe(1);
+    expect(cekCoreSemanticGroup(60n)).toBe(7);
+    expect(cekCoreSemanticGroup(67n)).toBe(7);
+    expect(cekCoreSemanticGroup(87n)).toBe(16);
+    expect(cekCoreSemanticGroup(88n)).toBe(14);
+    expect(cekCoreSemanticGroup(89n)).toBe(2);
+    expect(cekCoreSemanticGroup(90n)).toBe(2);
+    expect(cekCoreSemanticGroup(91n)).toBe(14);
+    expect(cekCoreSemanticGroup(92n)).toBe(13);
+    expect(cekCoreSemanticGroup(93n)).toBe(13);
+    expect(cekCoreSemanticGroup(94n)).toBe(15);
+    expect(cekCoreSemanticGroup(95n)).toBe(15);
+    expect(cekCoreSemanticGroup(96n)).toBe(17);
+    expect(cekCoreSemanticGroup(97n)).toBe(17);
+    expect(cekCoreSemanticGroup(98n)).toBe(5);
+    expect(cekCoreSemanticGroup(99n)).toBe(17);
+    expect(cekCoreSemanticGroup(100n)).toBe(15);
+    for (const tag of [29n, 30n, 33n, 34n]) {
+      expect(cekCoreSemanticGroup(tag, 1)).toBe(18);
+    }
+  });
+
+  it("routes all 8 semanticFailureRoots slots including constrData (37) and uncompress (59, 66)", () => {
+    expect(cekCoreFailureSlot(37n, null)).toBe(0);
+    expect(cekCoreFailureSlot(56n, null)).toBe(0);
+    expect(cekCoreFailureSlot(59n, null)).toBe(0);
+    expect(cekCoreFailureSlot(60n, null)).toBe(0);
+    expect(cekCoreFailureSlot(60n, 8_192n)).toBe(0);
+    expect(cekCoreFailureSlot(60n, 8_193n)).toBe(1);
+    expect(cekCoreFailureSlot(63n, null)).toBe(0);
+    expect(cekCoreFailureSlot(66n, null)).toBe(0);
+    expect(cekCoreFailureSlot(67n, null)).toBe(0);
+    expect(cekCoreFailureSlot(67n, 8_192n)).toBe(0);
+    expect(cekCoreFailureSlot(67n, 8_193n)).toBe(1);
+    expect(cekCoreFailureSlot(3n, null)).toBe(1);
+    expect(cekCoreFailureSlot(80n, 513n)).toBe(1);
+    expect(cekCoreFailureSlot(80n, 512n)).toBe(2);
+    expect(cekCoreFailureSlot(92n, null)).toBe(3);
+    expect(cekCoreFailureSlot(93n, null)).toBe(3);
+    expect(cekCoreFailureSlot(91n, null)).toBe(4);
+    expect(cekCoreFailureSlot(94n, null)).toBe(5);
+    expect(cekCoreFailureSlot(100n, null)).toBe(5);
+    expect(cekCoreFailureSlot(96n, null)).toBe(6);
+    expect(cekCoreFailureSlot(97n, null)).toBe(6);
+    expect(cekCoreFailureSlot(99n, null)).toBe(6);
+    expect(cekCoreFailureSlot(87n, null, 0)).toBe(0);
+    expect(cekCoreFailureSlot(87n, null, 1)).toBe(7);
+    expect(cekCoreFailureSlot(87n, null, 2)).toBeUndefined();
+    for (const totalTag of [88n, 89n, 90n, 95n, 98n]) {
+      expect(cekCoreFailureSlot(totalTag, null)).toBeUndefined();
+    }
   });
 });

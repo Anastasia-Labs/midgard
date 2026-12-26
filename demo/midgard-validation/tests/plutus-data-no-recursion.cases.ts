@@ -126,7 +126,7 @@ export const registerNoRecursionDepthCases = (thread: DepthThread): void => {
           chain,
           leaf,
         ),
-      ).toThrow(/ten-leaf/);
+      ).toThrow(/twenty-leaf/);
     },
     CASE_TIMEOUT_MS,
   );

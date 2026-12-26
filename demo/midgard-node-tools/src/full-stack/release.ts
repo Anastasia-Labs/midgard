@@ -224,7 +224,7 @@ export async function checkFreshReleaseInput(processes: StackProcesses) {
 }
 /** The blueprint the stack built and deployed, in the checkout above the node directory. */
 export const stackBlueprintPath = (config: StackConfig) =>
-  resolve(config.nodeRoot, "../../onchain/aiken/plutus.json");
+  resolve(config.nodeRoot, "../../onchain/plutarch/plutus.json");
 /** The payment key hash of the prover wallet, which funds the watcher's proofs. */
 export const proverFundingKeyHash = (processes: StackProcesses) =>
   paymentCredentialOf(
