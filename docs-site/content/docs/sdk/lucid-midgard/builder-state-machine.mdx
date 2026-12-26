@@ -103,8 +103,9 @@ protected-output markers and script references cannot be lost through
 decode/re-encode. Local chaining uses body output indexes, not authored-output
 indexes, as the UTxO index namespace.
 
-The first produced output must cover the child payment and its fee; the child
-builder returns any surplus as change. The selected wallet must own that input.
+In this example the selected wallet owns the first output, which covers the
+child payment and fee. An empty preset prevents the child from selecting funds
+that the parent already spent. The builder returns any surplus as change.
 
 ```ts twoslash
 import type { TxBuilder, LucidMidgard } from "@al-ft/lucid-midgard";
@@ -115,10 +116,26 @@ declare const nextAddress: string;
 const [, produced, firstTx] = await first.chain();
 const secondTx = await midgard
   .newTx()
-  .collectFrom([produced[0]])
+  .collectFrom([produced[0]!])
   .pay.ToAddress(nextAddress, { lovelace: 1_000_000n })
-  .complete();
+  .complete({ presetWalletInputs: [] });
 ```
+
+For automatic coin selection, use the first result of `chain()` as
+`presetWalletInputs` instead of collecting a specific output. It includes
+unspent wallet inputs and new outputs owned by the wallet. A wallet input
+used by `readFrom` stays available for the next transaction. Pass references
+owned by others only to `readFrom`. Keep passing the updated wallet inputs
+to each subsequent `chain()`.
+
+For a script child, [automatic budget evaluation](/docs/sdk/lucid-midgard/validation-simulation)
+includes locally produced inputs used by the draft, including `readFrom`
+references and selected change. You can build and sign both transactions
+before submitting either one.
+
+Await the parent's `submit()` response before submitting the child. Stop if
+the parent is rejected and [check both statuses](/docs/sdk/lucid-midgard/submission-observability)
+after submission.
 
 <Callout type="warn" title="Chained outputs are optimistic">
   Local chained outputs are optimistic until node status reports acceptance or a

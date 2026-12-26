@@ -1,5 +1,6 @@
 import { type MidgardNativeTxFull } from "@al-ft/midgard-core/codec";
 
+import type { CompleteTx } from "../builder.complete-tx.js";
 import {
   BuilderInvariantError,
   ProviderCapabilityError,
@@ -10,6 +11,7 @@ import {
   outputAddressProtected,
 } from "../core/output.js";
 import type { ExUnits, Redeemer } from "../core/scripts.js";
+import type { MidgardUtxo } from "../core/types.js";
 import type {
   MidgardProvider,
   MidgardRedeemerBudget,
@@ -21,6 +23,7 @@ import {
   redeemerIntentKey,
 } from "./script-witnesses.collect-known-script-sources.js";
 import { RedeemerTags } from "./script-witnesses.known-script-source.js";
+import { cloneUtxo } from "./state.js";
 
 /** Rounds of draft-and-evaluate before giving up on stable budgets. */
 const MAX_REDEEMER_EVALUATION_ROUNDS = 4;
@@ -225,8 +228,8 @@ export const evaluateMissingExUnits = async (
   state: BuilderState,
   provider: MidgardProvider,
   completeDraft: (draft: BuilderState) => Promise<{
-    readonly tx: MidgardNativeTxFull;
-    readonly txHex: string;
+    readonly completed: CompleteTx;
+    readonly spendInputs: readonly MidgardUtxo[];
   }>,
 ): Promise<BuilderState> => {
   let declared: ExUnitsByIntent = new Map();
@@ -241,10 +244,18 @@ export const evaluateMissingExUnits = async (
         "Midgard provider cannot evaluate redeemers; give every redeemer exUnits",
       );
     }
+    // Fee changes can select different wallet inputs on each draft.
+    const additionalUtxos = [...draft.spendInputs, ...state.referenceInputs]
+      .filter((input) => input.derivedLocally === true)
+      .map(cloneUtxo);
+    const tx = draft.completed.tx;
     const evaluated = exUnitsByIntent(
       state,
-      draft.tx,
-      await provider.evaluateTx(draft.txHex),
+      tx,
+      await provider.evaluateTx(
+        draft.completed.txHex,
+        additionalUtxos.length === 0 ? undefined : { additionalUtxos },
+      ),
     );
     if (round > 0 && budgetsFitDeclared(declared, evaluated)) {
       return candidate;
@@ -255,7 +266,7 @@ export const evaluateMissingExUnits = async (
     declared = round === 0 ? evaluated : maxExUnits(declared, evaluated);
     const nextCandidate = withRedeemerExUnits(state, declared);
     const nextDraft = await completeDraft(nextCandidate);
-    if (round === 0 && txBodyUnchanged(draft.tx, nextDraft.tx)) {
+    if (round === 0 && txBodyUnchanged(tx, nextDraft.completed.tx)) {
       return nextCandidate;
     }
     candidate = nextCandidate;

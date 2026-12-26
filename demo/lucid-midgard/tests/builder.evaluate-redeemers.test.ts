@@ -22,6 +22,7 @@ import {
   LucidMidgard,
   type MidgardProvider,
   type MidgardRedeemerBudget,
+  type MidgardUtxo,
   type OutRef,
   outRefToCbor,
   ProviderCapabilityError,
@@ -158,7 +159,8 @@ describe("redeemer evaluation", () => {
     const drafts: Record<string, string>[] = [];
     const completed = await (
       await build(
-        makeProvider(async (txHex) => {
+        makeProvider(async (txHex, options) => {
+          expect(options?.additionalUtxos).toBeUndefined();
           drafts.push(declaredUnits(Buffer.from(txHex, "hex")));
           return [
             { tag: 0, index: 0n, memory: 1200n, steps: 34000n },
@@ -173,6 +175,40 @@ describe("redeemer evaluation", () => {
       "0:0": "1200/34000",
       "0:1": "7/9",
     });
+  });
+
+  it("sends only the selected local change on every evaluation round", async () => {
+    const overlays: (readonly MidgardUtxo[] | undefined)[] = [];
+    const provider = makeProvider(async (_, options) => {
+      overlays.push(options?.additionalUtxos);
+      return [{ tag: 1, index: 0n, memory: 500n, steps: 64_100n }];
+    }, 10n);
+    const lucid = await LucidMidgard.new(provider, { networkId: 0 });
+    const funding = decodeMidgardUtxo({
+      outRefCbor: outRefToCbor({ txHash: "55".repeat(32), outputIndex: 0 }),
+      outputCbor: encodeMidgardTxOutput(pubkeyAddress, {
+        lovelace: 10_000_000n,
+      }),
+    });
+    lucid.selectWallet.fromAddress(pubkeyAddress, [funding]);
+    const [wallet, outputs] = await lucid
+      .newTx()
+      .pay.ToAddress(pubkeyAddress, { lovelace: 2_000_000n })
+      .chain();
+
+    await lucid
+      .newTx()
+      .readFrom([scriptUtxo(0x33, 1_000_000n)])
+      .attach.Script({
+        kind: "plutus-v3",
+        language: "PlutusV3",
+        script: storedPlutusV3Script,
+      })
+      .mintAssets(plutusV3Hash, { ab: 1n }, { data: redeemer })
+      .pay.ToAddress(pubkeyAddress, { lovelace: 4_000_000n })
+      .complete({ presetWalletInputs: wallet });
+
+    expect(overlays).toEqual([[outputs[1]], [outputs[1]]]);
   });
 
   it("re-drafts when evaluated exUnits move the fee until budgets fit declared ones", async () => {

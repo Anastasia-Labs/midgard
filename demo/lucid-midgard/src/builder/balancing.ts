@@ -44,6 +44,7 @@ export type BalancedCompletionInputs = {
   readonly changeAddress: Address;
   readonly feePolicy: FeePolicy;
   readonly walletInputs: ResolvedWalletInputs;
+  readonly candidateInputs: readonly MidgardUtxo[];
 };
 
 export type FeePolicy = {
@@ -239,9 +240,12 @@ const selectDeterministicInputs = (
 ): readonly MidgardUtxo[] => {
   const selected = [...explicitInputs].sort(compareOutRefs);
   const selectedLabels = new Set(selected.map(outRefLabel));
-  const candidates = [...candidateInputs]
-    .filter((candidate) => !selectedLabels.has(outRefLabel(candidate)))
-    .filter((candidate) => !utxoProtectedAddress(candidate))
+  const candidates = candidateInputs
+    .filter(
+      (candidate) =>
+        !selectedLabels.has(outRefLabel(candidate)) &&
+        !utxoProtectedAddress(candidate),
+    )
     .sort((left, right) => compareUtxosByCoverage(left, right, required));
 
   for (const candidate of candidates) {
@@ -315,14 +319,14 @@ export const buildBalancedCompletion = ({
   readonly deriveScriptWitnesses: (state: BuilderState) => ScriptWitnesses;
 }): {
   readonly tx: MidgardNativeTxFull;
+  readonly spendInputs: readonly MidgardUtxo[];
   readonly metadata: Omit<CompleteTxMetadata, "localValidation">;
 } => {
-  const { changeAddress, feePolicy, walletInputs } = resolved;
-  const candidateInputs = walletInputs.inputs;
+  const { changeAddress, feePolicy, walletInputs, candidateInputs } = resolved;
   const outputsTotal = sumAssets(state.outputs.map((output) => output.assets));
   const mintDelta = mintDeltaAssets(state.scripts.mints);
   const mint = splitSignedAssets(mintDelta);
-  let selectedInputs = [...state.spendInputs].sort(compareOutRefs);
+  let selectedInputs = state.spendInputs;
   let fee = initialFee;
 
   for (let iteration = 1; iteration <= maxFeeIterations; iteration += 1) {
@@ -330,14 +334,12 @@ export const buildBalancedCompletion = ({
       addAssets(addFeeToAssets(outputsTotal, fee), mint.negative),
       mint.positive,
     );
-    selectedInputs = [
-      ...selectDeterministicInputs(
-        selectedInputs,
-        candidateInputs,
-        required,
-        fee,
-      ),
-    ];
+    selectedInputs = selectDeterministicInputs(
+      selectedInputs,
+      candidateInputs,
+      required,
+      fee,
+    );
     const sides = balanceSides({
       inputs: utxoAssets(selectedInputs),
       outputs: outputsTotal,
@@ -381,6 +383,7 @@ export const buildBalancedCompletion = ({
     if (nextFee === fee) {
       return {
         tx: candidateTx,
+        spendInputs: candidateState.spendInputs,
         metadata: {
           fee,
           inputCount: candidateState.spendInputs.length,

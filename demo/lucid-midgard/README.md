@@ -124,21 +124,27 @@ fully witnessed transaction when the supplied witnesses are complete.
 
 ## Local Chaining
 
-`CompleteTx.producedOutputs()` derives optimistic local UTxOs from the Midgard
-transaction id, native body output index, and exact output CBOR. These outputs
-can feed a later builder before provider confirmation:
+`chain()` returns the updated wallet inputs, all outputs in body order and the
+completed transaction. Build a child immediately using an output owned by the
+selected wallet that covers both the payment and the fee. An empty preset
+keeps the builder from selecting other funds from a stale wallet snapshot.
 
 ```ts
 const [, produced, firstTx] = await first.chain();
 const secondTx = await midgard
   .newTx()
-  .collectFrom([produced[0]])
-  .pay.ToAddress(nextAddress, produced[0].assets ?? {})
-  .complete();
+  .collectFrom([produced[0]!])
+  .pay.ToAddress(nextAddress, { lovelace: 1_000_000n })
+  .complete({ presetWalletInputs: [] });
 ```
 
-Local chained outputs are optimistic until node status reports acceptance or a
-later durable state.
+For automatic coin selection, pass the first result of `chain()` as
+`presetWalletInputs` and omit `collectFrom`. For scripts, the builder includes
+local outputs it spends or reads in automatic budget evaluation. Outputs from
+`CompleteTx.producedOutputs()` work the same way.
+
+Sign both transactions. Await the parent's `submit()` response before submitting
+the child and stop on rejection. Admission is provisional. Check both statuses.
 
 ## Safe And Effect APIs
 

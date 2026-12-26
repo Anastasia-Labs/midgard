@@ -41,10 +41,12 @@ a mismatched response or failure to converge is an explicit error. The HTTP
 provider uses `POST /tx/evaluate`: script/input failures return `422`, while
 unavailable evaluation capacity returns `503` with `Retry-After`.
 
-Evaluation estimates script execution against the node's current state. It
-does not admit the transaction, check its final signatures or establish a
-successful submission. Complete, sign and submit the resulting transaction,
-then observe its status. Explicit local validation below is a separate check.
+Evaluation uses the node's current state. For a [chained transaction](/docs/sdk/lucid-midgard/builder-state-machine#local-chaining),
+the builder also supplies the exact output bytes of local spends and references
+as `additionalUtxos` on each draft. This lets the node estimate script costs
+before it sees the parent. The extra inputs apply only to that evaluation.
+Complete, sign and submit the resulting transaction, then observe its status.
+Explicit local validation below is a separate check.
 
 ## Two ways to invoke local validation
 
