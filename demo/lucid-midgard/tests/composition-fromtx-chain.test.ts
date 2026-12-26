@@ -2,96 +2,31 @@ import {
   decodeMidgardNativeByteListPreimage,
   deriveMidgardNativeTxCompact,
   encodeCbor,
-  MIDGARD_SUPPORTED_SCRIPT_LANGUAGES,
   type MidgardNativeTxFull,
 } from "@al-ft/midgard-core/codec";
-import { MIDGARD_CONSENSUS_PROFILE } from "@al-ft/midgard-core/consensus-profile";
 import { CML } from "@lucid-evolution/lucid";
 import { describe, expect, it } from "vitest";
 
 import {
-  type Address,
   BuilderInvariantError,
   CompleteTx,
-  decodeMidgardUtxo,
-  encodeMidgardTxOutput,
   LucidMidgard,
-  type MidgardProtocolInfo,
   type MidgardProvider,
-  type MidgardUtxo,
-  type OutRef,
   outRefToCbor,
   SigningError,
 } from "../src/index.js";
-import { address, makeOutRef } from "./finalization.fake-provider.js";
+import {
+  address,
+  enterpriseAddressFor,
+  makeOutRef,
+  zeroFeeProvider,
+} from "./finalization.fake-provider.js";
+import { makeUtxo } from "./provider-switching-overrides.make-provider.js";
 
-const protocolInfo = (
-  overrides: Partial<MidgardProtocolInfo> = {},
-): MidgardProtocolInfo => ({
-  apiVersion: 1,
-  network: "Preview",
-  midgardNativeTxVersion: 1,
-  currentSlot: 0n,
-  consensusProfile: MIDGARD_CONSENSUS_PROFILE,
-  supportedScriptLanguages: MIDGARD_SUPPORTED_SCRIPT_LANGUAGES,
-  protocolFeeParameters: { minFeeA: 0n, minFeeB: 0n },
-  submissionLimits: {
-    maxSubmitTxCborBytes:
-      MIDGARD_CONSENSUS_PROFILE.limits.maxTxCanonicalCborBytes,
-  },
-  validation: {
-    strictnessProfile: "phase1_midgard",
-    localValidationIsAuthoritative: false,
-  },
-  ...overrides,
+const makeProvider = (endpoint = "memory://compose-a"): MidgardProvider => ({
+  ...zeroFeeProvider,
+  diagnostics: () => ({ endpoint, protocolInfoSource: "node" }),
 });
-
-const makeProvider = (
-  endpoint = "memory://compose-a",
-  utxos: readonly MidgardUtxo[] = [],
-): MidgardProvider => ({
-  getUtxos: async () => utxos,
-  getUtxoByOutRef: async () => undefined,
-  getProtocolInfo: async () => protocolInfo(),
-  getProtocolParameters: async () => ({
-    minFeeA: 0n,
-    minFeeB: 0n,
-    networkId: 0n,
-    currentSlot: 0n,
-    strictnessProfile: "phase1_midgard",
-  }),
-  getCurrentSlot: async () => 0n,
-  submitTx: async () => ({
-    txId: "00".repeat(32),
-    status: "queued",
-    httpStatus: 202,
-    duplicate: false,
-  }),
-  getTxStatus: async (txId) => ({ kind: "queued", txId }),
-  diagnostics: () => ({
-    endpoint,
-    protocolInfoSource: "node",
-  }),
-});
-
-const enterpriseAddressFor = (privateKey: CML.PrivateKey): Address =>
-  CML.EnterpriseAddress.new(
-    0,
-    CML.Credential.new_pub_key(privateKey.to_public().hash()),
-  )
-    .to_address()
-    .to_bech32();
-
-const makeUtxo = (
-  ref: OutRef,
-  address: Address,
-  assets: Readonly<Record<string, bigint>>,
-): MidgardUtxo =>
-  decodeMidgardUtxo({
-    outRef: ref,
-    outRefCbor: outRefToCbor(ref),
-    outputCbor: encodeMidgardTxOutput(address, assets),
-  });
 
 const otherAddress = enterpriseAddressFor(CML.PrivateKey.generate_ed25519());
 
@@ -359,6 +294,39 @@ describe("fromTx, compose, and local chaining", () => {
     ).toThrow(BuilderInvariantError);
   });
 
+  it("keeps a wallet reference available to a dependent third transaction", async () => {
+    const coin = (byte: number, lovelace: bigint) =>
+      makeUtxo(makeOutRef(byte), address, { lovelace });
+    const feeInput = coin(0x55, 1_000_000n);
+    const reference = coin(0x77, 6_000_000n);
+    const midgard = await LucidMidgard.new(makeProvider(), { networkId: 0 });
+    midgard.selectWallet.fromAddress(address);
+    const [wallet] = await midgard
+      .newTx()
+      .collectFrom([coin(0x66, 4_000_000n)])
+      .pay.ToAddress(address, { lovelace: 4_000_000n })
+      .chain({ presetWalletInputs: [reference, feeInput] });
+
+    // The fee must come from feeInput even though the reference could cover it.
+    const [remaining, readerOutputs] = await midgard
+      .newTx()
+      .readFrom([reference])
+      .pay.ToAddress(otherAddress, { lovelace: 4_000_000n })
+      .chain({
+        presetWalletInputs: wallet,
+        feePolicy: { minFeeA: 0n, minFeeB: 1_000_000n },
+      });
+    expect(remaining).toEqual([reference]);
+
+    // Depend on the reader so this spend cannot run ahead of it.
+    const [lastWallet] = await midgard
+      .newTx()
+      .readFrom([readerOutputs[0]!])
+      .pay.ToAddress(otherAddress, { lovelace: 6_000_000n })
+      .chain({ presetWalletInputs: remaining });
+    expect(lastWallet).toEqual([]);
+  });
+
   it("exposes exact local outputs and chains them into dependent builders", async () => {
     const privateKey = CML.PrivateKey.generate_ed25519();
     const walletAddress = enterpriseAddressFor(privateKey);
@@ -400,15 +368,18 @@ describe("fromTx, compose, and local chaining", () => {
     );
     expect(() => completed.producedOutput(99)).toThrow(BuilderInvariantError);
     expect(newWalletUtxos).toHaveLength(2);
+    const change = newWalletUtxos.find(
+      (utxo) => utxo.txHash === completed.txIdHex,
+    );
+    derivedOutputs[1]!.cbor!.output!.fill(0);
+    expect(change!.cbor!.output).toEqual(outputBytes[1]);
+    expect(completed.producedOutput(1).cbor!.output).toEqual(outputBytes[1]);
     expect(
       newWalletUtxos.reduce(
         (total, utxo) => total + (utxo.output.assets.lovelace ?? 0n),
         0n,
       ),
     ).toBe(10_000_000n);
-    expect(
-      newWalletUtxos.some((utxo) => utxo.txHash === completed.txIdHex),
-    ).toBe(true);
     expect(
       newWalletUtxos.some(
         (utxo) =>

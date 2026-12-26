@@ -7,7 +7,7 @@ import {
   SUBMIT_BATCH_MAX_TXS,
   SUBMIT_BATCH_MAX_UNCOMPRESSED_BYTES,
   SUBMIT_PROXY_BATCH_MAX_UNCOMPRESSED_BYTES,
-  type SubmitBatchItemResult,
+  SubmitBatchCodecError,
   type SubmitBatchResponse,
   V1_PROXY_SUBMISSION_BATCH_MEDIA_TYPE,
   V1_SUBMISSION_BATCH_MEDIA_TYPE,
@@ -82,7 +82,7 @@ export const MISSING_CLIENT_IP_RESULT: CoalescedForwardResult = Object.freeze({
 const parseBatchResponse = (
   { status, bodyText }: UpstreamBatchTransportResult,
   expectedLength: number,
-): readonly SubmitBatchItemResult[] | "refused" | undefined => {
+): readonly CoalescedForwardResult[] | "refused" | undefined => {
   if (status >= 400 && status !== 503) return "refused";
   try {
     const parsed = JSON.parse(bodyText) as Partial<SubmitBatchResponse>;
@@ -99,7 +99,7 @@ const parseBatchResponse = (
       parsed.results.length !== expectedLength
     )
       return undefined;
-    const results = new Array<SubmitBatchItemResult>(expectedLength);
+    const results = new Array<CoalescedForwardResult>(expectedLength);
     let accepted = 0;
     let allRetryable = true;
     for (const item of parsed.results) {
@@ -133,7 +133,14 @@ const parseBatchResponse = (
         return undefined;
       }
       if (item.status !== 503) allRetryable = false;
-      results[item.index] = item;
+      results[item.index] = {
+        status: item.status,
+        bodyObject: item.body,
+        contentType: "application/json",
+        ...(item.retryAfter === undefined
+          ? {}
+          : { retryAfter: item.retryAfter }),
+      };
     }
     return status ===
       (accepted === expectedLength ? 200 : allRetryable ? 503 : 207) &&
@@ -193,8 +200,10 @@ export const createSubmitBatchCoalescer = (
     );
   }
 
+  // Reserve space for the outer CBOR array header and version.
+  const envelopeBytes = 16;
   let pending: QueuedTx[] = [];
-  let pendingBytes = 0;
+  let pendingBytes = envelopeBytes;
   let flushTimer: NodeJS.Timeout | null = null;
   let closed = false;
   const inFlight = new Set<Promise<void>>();
@@ -209,8 +218,6 @@ export const createSubmitBatchCoalescer = (
 
   const dispatchChunk = (chunk: readonly QueuedTx[]): void => {
     if (chunk.length === 0) return;
-    batchesDispatched += 1;
-    txsCoalesced += chunk.length;
 
     const task = (async () => {
       let encoded: Buffer;
@@ -240,7 +247,11 @@ export const createSubmitBatchCoalescer = (
               : "Failed to encode submit batch",
         };
         const failure: CoalescedForwardResult = {
-          status: 400,
+          status:
+            error instanceof SubmitBatchCodecError &&
+            (error.code === "batch_too_large" || error.code === "too_many_txs")
+              ? 413
+              : 400,
           bodyObject,
           bodyText: JSON.stringify(bodyObject),
           contentType: "application/json",
@@ -249,6 +260,8 @@ export const createSubmitBatchCoalescer = (
         return;
       }
 
+      batchesDispatched += 1;
+      txsCoalesced += chunk.length;
       uncompressedBytes += encoded.byteLength;
       const headers: Record<string, string> = { "content-type": contentType };
       let wireBody = encoded;
@@ -306,15 +319,8 @@ export const createSubmitBatchCoalescer = (
       } else if (results === "refused") {
         for (const item of chunk) item.resolve(upstream);
       } else {
-        for (const [index, result] of results.entries()) {
-          chunk[index]!.resolve({
-            status: result.status,
-            bodyObject: result.body,
-            contentType: "application/json",
-            ...(result.retryAfter === undefined
-              ? {}
-              : { retryAfter: result.retryAfter }),
-          });
+        for (let index = 0; index < results.length; index += 1) {
+          chunk[index]!.resolve(results[index]!);
         }
       }
     })();
@@ -331,12 +337,11 @@ export const createSubmitBatchCoalescer = (
     if (pending.length === 0) return;
     const batch = pending;
     pending = [];
-    pendingBytes = 0;
+    pendingBytes = envelopeBytes;
     dispatchChunk(batch);
   };
 
   const scheduleFlush = (): void => {
-    if (flushTimer !== null || pending.length === 0) return;
     if (flushWindowMs === 0) {
       queueMicrotask(flushNow);
       return;
@@ -345,46 +350,89 @@ export const createSubmitBatchCoalescer = (
     flushTimer.unref?.();
   };
 
-  const enqueue = (
-    txCbor: Buffer,
+  const refusal = (
     clientIp: string | undefined,
-  ): Promise<CoalescedForwardResult> => {
+  ): CoalescedForwardResult | undefined => {
     if (closed) {
       const bodyObject = { error: "Submit router is closing" };
-      return Promise.resolve({
+      return {
         status: 503,
         bodyObject,
         bodyText: JSON.stringify(bodyObject),
         contentType: "application/json",
         retryAfter: options.retryAfterSeconds.toString(),
-      });
+      };
     }
-    if (options.forwardClientIp && clientIp === undefined) {
-      return Promise.resolve(MISSING_CLIENT_IP_RESULT);
-    }
-    const itemWeight = estimatedItemBytes(txCbor);
-    // Reserve ~16 bytes for outer CBOR array header + version.
-    if (pending.length > 0 && pendingBytes + itemWeight + 16 > maxBatchBytes) {
+    return options.forwardClientIp && clientIp === undefined
+      ? MISSING_CLIENT_IP_RESULT
+      : undefined;
+  };
+
+  const queueTx = (item: QueuedTx): void => {
+    const itemWeight = estimatedItemBytes(item.txCbor);
+    if (pending.length > 0 && pendingBytes + itemWeight > maxBatchBytes) {
       flushNow();
     }
-    return new Promise<CoalescedForwardResult>((resolve) => {
-      pending.push({ txCbor, clientIp, resolve });
-      pendingBytes += itemWeight;
-      if (pending.length >= maxBatchTxs || pendingBytes + 16 >= maxBatchBytes) {
-        flushNow();
-      } else {
-        scheduleFlush();
-      }
-    });
+    pending.push(item);
+    pendingBytes += itemWeight;
+    if (pending.length >= maxBatchTxs || pendingBytes >= maxBatchBytes) {
+      flushNow();
+    } else if (pending.length === 1) {
+      scheduleFlush();
+    }
   };
 
   return Object.freeze({
-    enqueue,
+    enqueue(txCbor: Buffer, clientIp: string | undefined) {
+      const error = refusal(clientIp);
+      if (error) return Promise.resolve(error);
+      return new Promise<CoalescedForwardResult>((resolve) =>
+        queueTx({ txCbor, clientIp, resolve }),
+      );
+    },
     enqueueMany(
       txs: readonly Buffer[],
       clientIp: string | undefined,
+      ordered = false,
     ): Promise<readonly CoalescedForwardResult[]> {
-      return Promise.all(txs.map((tx) => enqueue(tx, clientIp)));
+      if (txs.length === 0) return Promise.resolve([]);
+      const error = refusal(clientIp);
+      if (error) return Promise.resolve(txs.map(() => error));
+
+      // Chunks run concurrently. Reserve the whole chain before enqueuing its
+      // first transaction so a child cannot reach admission before its parent.
+      let standalone: QueuedTx[] | undefined;
+      if (ordered) {
+        const bytes = txs.reduce((sum, tx) => sum + estimatedItemBytes(tx), 0);
+        if (txs.length > maxBatchTxs || envelopeBytes + bytes > maxBatchBytes) {
+          // Estimates include padding. Let the encoder enforce the actual limits
+          // on this group without flushing or rejecting unrelated pending items.
+          standalone = [];
+        } else if (
+          pending.length + txs.length > maxBatchTxs ||
+          pendingBytes + bytes > maxBatchBytes
+        ) {
+          flushNow();
+        }
+      }
+      return new Promise((resolve) => {
+        const results = new Array<CoalescedForwardResult>(txs.length);
+        let remaining = txs.length;
+        for (let index = 0; index < txs.length; index += 1) {
+          const item: QueuedTx = {
+            txCbor: txs[index]!,
+            clientIp,
+            resolve: (result) => {
+              results[index] = result;
+              remaining -= 1;
+              if (remaining === 0) resolve(results);
+            },
+          };
+          if (standalone) standalone.push(item);
+          else queueTx(item);
+        }
+        if (standalone) dispatchChunk(standalone);
+      });
     },
     flush: flushNow,
     stats: (): CoalescerStats => ({

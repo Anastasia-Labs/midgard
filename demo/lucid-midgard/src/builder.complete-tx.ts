@@ -54,7 +54,6 @@ import {
 } from "./builder/metadata.js";
 import { normalizeNonNegativeBigInt } from "./builder/normalizers.js";
 import { assertResolvedReferenceInputs } from "./builder/script-witnesses.js";
-import { cloneUtxo } from "./builder/state.js";
 import {
   assertSubmitAdmissionMatches,
   assertTxStatusMatches,
@@ -308,9 +307,7 @@ export class CompleteTx {
 
   producedOutputs(): readonly MidgardUtxo[] {
     assertTrustedCompleteTx(this, "derive produced outputs");
-    return localUtxosFromTx(this.tx, this.expectedNetworkIdNumber()).map(
-      cloneUtxo,
-    );
+    return localUtxosFromTx(this.tx, this.expectedNetworkIdNumber());
   }
 
   producedOutput(outputIndex: number): MidgardUtxo {
@@ -681,9 +678,7 @@ export class PartiallySignedTx {
   }
 
   producedOutputs(): readonly MidgardUtxo[] {
-    return localUtxosFromTx(this.tx, this.expectedNetworkIdNumber()).map(
-      cloneUtxo,
-    );
+    return localUtxosFromTx(this.tx, this.expectedNetworkIdNumber());
   }
 
   producedOutput(outputIndex: number): MidgardUtxo {

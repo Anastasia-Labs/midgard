@@ -17,6 +17,7 @@ import {
 } from "@al-ft/midgard-core/consensus-profile";
 import { SELECTED_DEPLOYMENT_PROFILE } from "@al-ft/midgard-core/deployment-profile";
 import type { L1SlotConfig } from "@al-ft/midgard-core/l1-slot-config";
+import { MAX_EVALUATE_JSON_BODY_BYTES } from "@al-ft/midgard-core/tx-http";
 import type { PhaseBConfig } from "@al-ft/midgard-validation/types";
 import type { Network } from "@lucid-evolution/lucid";
 
@@ -38,10 +39,7 @@ import {
 } from "../submit/edge-precheck.js";
 import type { MultiOperatorSubmitRouter } from "../submit/router.js";
 import { formatLandedHead, type MgNodeSyncHealth } from "../sync-health.js";
-import {
-  createLocalTxEvaluator,
-  MAX_EVALUATE_JSON_BODY_BYTES,
-} from "./evaluate.js";
+import { createLocalTxEvaluator } from "./evaluate.js";
 import {
   type MgNodeHeadParam,
   parseHeadParam,
@@ -413,7 +411,7 @@ export const createMgNodeHttpServer = (
     }
 
     if (method === "POST" && pathname === "/submit/batch") {
-      await handleBatchSubmitRoute(req, res, submitCtx);
+      await handleBatchSubmitRoute(req, res, submitCtx, params);
       return;
     }
 

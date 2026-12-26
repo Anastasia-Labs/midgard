@@ -7,6 +7,10 @@ import {
 import { MIDGARD_CONSENSUS_PROFILE } from "@al-ft/midgard-core/consensus-profile";
 import type { L1SlotConfig } from "@al-ft/midgard-core/l1-slot-config";
 import {
+  MAX_ADDITIONAL_UTXOS,
+  V1_SUBMISSION_MEDIA_TYPE,
+} from "@al-ft/midgard-core/tx-http";
+import {
   evaluateMidgardCekVerdictAsync,
   evaluateMidgardTxRedeemers,
   type MidgardTxRedeemerEvaluation,
@@ -20,10 +24,7 @@ import type {
   MgNodeProjectionReadView,
 } from "../projection/reader.js";
 import type { MgNodeSoftOverlay } from "../soft-feed/overlay.js";
-import {
-  SUBMIT_RETRY_AFTER_SECONDS,
-  V1_SUBMISSION_MEDIA_TYPE,
-} from "../submit/router.js";
+import { SUBMIT_RETRY_AFTER_SECONDS } from "../submit/router.js";
 import {
   type MgNodeHeadParam,
   parseFixedHexParam,
@@ -33,9 +34,6 @@ import {
   resolveHeadMode,
 } from "./params.js";
 import { queryOutputs } from "./routes-utxo.js";
-
-export const MAX_ADDITIONAL_UTXOS = 256;
-export const MAX_EVALUATE_JSON_BODY_BYTES = 1_048_576;
 
 export type EvaluateServiceOptions = Readonly<{
   projection: MgNodeProjectionReadView;

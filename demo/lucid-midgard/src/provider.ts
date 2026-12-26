@@ -1,4 +1,5 @@
 import { encodeMidgardProofSubmission } from "@al-ft/midgard-core/cek-proof";
+import { V1_SUBMISSION_MEDIA_TYPE } from "@al-ft/midgard-core/tx-http";
 
 import {
   ProviderCapabilityError,
@@ -325,7 +326,7 @@ export class MidgardNodeProvider implements MidgardProvider {
       {
         method: "POST",
         headers: {
-          "content-type": "application/vnd.midgard.v1+cbor",
+          "content-type": V1_SUBMISSION_MEDIA_TYPE,
         },
         body,
       },

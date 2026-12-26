@@ -5,6 +5,11 @@ import {
   encodeMidgardNativeTxCanonical,
   midgardAddressFromText,
 } from "@al-ft/midgard-core/codec";
+import {
+  MAX_ADDITIONAL_UTXOS,
+  MAX_EVALUATE_JSON_BODY_BYTES,
+  V1_SUBMISSION_MEDIA_TYPE,
+} from "@al-ft/midgard-core/tx-http";
 
 import { ProviderPayloadError } from "../core/errors.js";
 import { type Address, utxoOutputCbor, utxoOutRefCbor } from "../core/index.js";
@@ -72,26 +77,35 @@ export const buildEvaluateTxRequest = (
   const params =
     options?.head === undefined ? undefined : { head: options.head };
   const additional = options?.additionalUtxos;
-  if (additional !== undefined && additional.length > 0) {
-    return {
-      init: {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          txCbor: txCanonicalCbor.toString("hex"),
-          additionalUtxos: additional.map((utxo) => ({
-            outref: utxoOutRefCbor(utxo).toString("hex"),
-            outputCbor: utxoOutputCbor(utxo).toString("hex"),
-          })),
-        }),
-      },
-      params,
-    };
+  const allowLedgerFallback = options?.allowLedgerFallback === true;
+  if (
+    additional !== undefined &&
+    additional.length > 0 &&
+    (!allowLedgerFallback || additional.length <= MAX_ADDITIONAL_UTXOS)
+  ) {
+    const body = JSON.stringify({
+      txCbor: txCanonicalCbor.toString("hex"),
+      additionalUtxos: additional.map((utxo) => ({
+        outref: utxoOutRefCbor(utxo).toString("hex"),
+        outputCbor: utxoOutputCbor(utxo).toString("hex"),
+      })),
+    });
+    // All values are hex, so the string length is the UTF-8 byte length.
+    if (!allowLedgerFallback || body.length <= MAX_EVALUATE_JSON_BODY_BYTES) {
+      return {
+        init: {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body,
+        },
+        params,
+      };
+    }
   }
   return {
     init: {
       method: "POST",
-      headers: { "content-type": "application/vnd.midgard.v1+cbor" },
+      headers: { "content-type": V1_SUBMISSION_MEDIA_TYPE },
       body: encodeMidgardProofSubmission({
         transactionCbor: txCanonicalCbor,
       }),

@@ -277,14 +277,14 @@ describe("mg-node edge stateless pre-check, coalesced batching & failover", () =
     expect(upstream.stats().totalTxsReceived).toBe(1);
   });
 
-  it("supports pluggable batch pre-check seam (Task 02 drop-in)", async () => {
+  it("preserves pre-check results and forwards an ordered group only if it fits", async () => {
     const upstream = await startBatchSequencerStub();
     const projection = new MgNodeProjectionStore({ path: ":memory:" });
     cleanups.push(() => projection.close());
     const router = createMultiOperatorSubmitRouter({
       endpoints: [{ url: upstream.url }],
       forwardClientIp: true,
-      batching: { flushWindowMs: 1 },
+      batching: { flushWindowMs: 1, maxBatchTxs: 2 },
     });
     cleanups.push(() => router.close());
 
@@ -318,22 +318,30 @@ describe("mg-node edge stateless pre-check, coalesced batching & failover", () =
     });
     const addr = await server.listen(0, "127.0.0.1");
     cleanups.push(() => server.close());
-    const res = await fetch(
-      `http://127.0.0.1:${addr.port.toString()}/submit/batch`,
-      {
+    const url = `http://127.0.0.1:${addr.port.toString()}/submit/batch`;
+    const post = (query: string, entries: number[]) =>
+      fetch(url + query, {
         method: "POST",
         headers: { "content-type": V1_SUBMISSION_BATCH_MEDIA_TYPE },
-        body: encodeSubmitBatch([
-          Buffer.from([0x99, 0x01]),
-          Buffer.from([0x01]),
-        ]),
-      },
-    );
+        body: encodeSubmitBatch(entries.map((value) => Buffer.from([value]))),
+      });
+    const res = await post("?ordered=true", [1, 0x99, 2]);
     expect(customCalls).toBe(1);
     expect(res.status).toBe(207);
     const json = (await res.json()) as SubmitBatchResponse;
-    expect(json.results.map((r) => r.status)).toEqual([400, 202]);
-    expect(upstream.stats().totalTxsReceived).toBe(1);
+    expect(json.results.map((r) => r.status)).toEqual([202, 400, 202]);
+    expect(upstream.stats().totalTxsReceived).toBe(2);
+
+    const over = await post("?ordered=true", [1, 2, 3]);
+    expect(over.status).toBe(207);
+    const refused = (await over.json()) as SubmitBatchResponse;
+    expect(refused.results.map((r) => r.status)).toEqual([413, 413, 413]);
+    expect(upstream.stats().totalTxsReceived).toBe(2);
+
+    expect((await post("", [1, 2, 3])).status).toBe(200);
+    expect(upstream.stats().totalTxsReceived).toBe(5);
+    expect((await post("?ordered=typo", [1])).status).toBe(400);
+    expect(upstream.stats().totalTxsReceived).toBe(5);
   });
 
   it("coalesces traffic across 3 mg-node replicas with zstd, zero proxy 503s, and fair 50 tx/s per-IP rate limits", async () => {

@@ -1,7 +1,6 @@
 import {
   encodeMidgardNativeTxCanonical,
   materializeMidgardNativeTxFromCanonical,
-  type MidgardNativeTxFull,
 } from "@al-ft/midgard-core/codec";
 import { CML } from "@lucid-evolution/lucid";
 
@@ -55,14 +54,10 @@ import {
   cloneProtocolInfo,
   configNetworkId,
 } from "./builder/context.js";
-import {
-  nativeInputOutRefs,
-  referenceOutputsByOutRef,
-} from "./builder/imported-tx.js";
+import { referenceOutputsByOutRef } from "./builder/imported-tx.js";
 import {
   attachProviderMetadata,
   type CompleteTxContext,
-  type CompleteTxMetadata,
   expectedAddrWitnessKeyHashes,
   paymentPubKeyHashFromUtxo,
 } from "./builder/metadata.js";
@@ -121,7 +116,6 @@ import {
   type LocalValidationReport,
   type MidgardResult,
   type MidgardUtxo,
-  type WalletInputSource,
 } from "./core/types.js";
 import type { MidgardProtocolInfo } from "./provider.js";
 import { assertAddressNetwork, paymentKeyHashFromAddress } from "./wallet.js";
@@ -583,200 +577,147 @@ export class TxBuilder {
     return report;
   }
 
-  private async finalizeCompleteTx(
-    tx: MidgardNativeTxFull,
-    metadata: Omit<CompleteTxMetadata, "localValidation">,
-    options: CompleteOptions,
-    resolvedReferenceOutputsByOutRef: ReadonlyMap<
-      string,
-      Uint8Array
-    > = new Map(),
-  ): Promise<CompleteTx> {
-    const context: CompleteTxContext = {
-      provider: this.context.provider.provider,
-      wallet: () => this.context.wallet,
-      networkId: configNetworkId(this.context.config),
-      resolvedReferenceOutputsByOutRef,
-    };
-    const enrichedMetadata = attachProviderMetadata(
-      metadata,
-      this.context.provider,
-    );
-    const completed = makeCompleteTx(tx, enrichedMetadata, context);
-    const localValidation = await this.runLocalValidation(completed, options);
-    if (localValidation === undefined) {
-      return completed;
-    }
-    return makeCompleteTx(
-      tx,
-      { ...enrichedMetadata, localValidation },
-      context,
-    );
-  }
-
   private async resolveWalletInputs(
-    state: BuilderState,
     changeAddress: Address,
     options: CompleteOptions,
   ): Promise<ResolvedWalletInputs> {
-    const referenceLabels = new Set(state.referenceInputs.map(outRefLabel));
-    const normalizeCandidates = (
-      inputs: readonly MidgardUtxo[],
-      source: WalletInputSource,
-    ): readonly MidgardUtxo[] =>
-      normalizeWalletInputUtxos(
-        inputs,
+    const preset = options.presetWalletInputs;
+    const overrides =
+      preset === undefined ? this.context.utxoOverrides : undefined;
+    const source =
+      preset !== undefined
+        ? "completion-preset"
+        : overrides !== undefined
+          ? "instance-override"
+          : "provider";
+    const utxos =
+      preset ??
+      overrides?.utxos ??
+      (await this.context.provider.provider.getUtxos(changeAddress));
+    return {
+      source,
+      inputs: normalizeWalletInputUtxos(
+        utxos,
         source,
         this.context.config.networkId,
-      ).filter((utxo) => !referenceLabels.has(outRefLabel(utxo)));
-
-    if (options.presetWalletInputs !== undefined) {
-      const inputs = normalizeCandidates(
-        options.presetWalletInputs,
-        "completion-preset",
-      );
-      assertNoPresetInputOverlap(state.spendInputs, inputs);
-      await assertWalletOwnsInputs(
-        this.context.wallet,
-        inputs,
-        "completion-preset",
-      );
-      return { source: "completion-preset", inputs };
-    }
-
-    if (this.context.utxoOverrides !== undefined) {
-      const inputs = normalizeCandidates(
-        this.context.utxoOverrides.utxos,
-        "instance-override",
-      );
-      await assertWalletOwnsInputs(
-        this.context.wallet,
-        inputs,
-        "instance-override",
-      );
-      return {
-        source: "instance-override",
-        inputs,
-        overrideGeneration: this.context.utxoOverrides.generation,
-      };
-    }
-
-    const fetchedUtxos =
-      await this.context.provider.provider.getUtxos(changeAddress);
-    return {
-      source: "provider",
-      inputs: fetchedUtxos
-        .map(normalizeUtxo)
-        .filter((utxo) => !referenceLabels.has(outRefLabel(utxo))),
+      ),
+      overrideGeneration: overrides?.generation,
     };
   }
 
   private async resolveBalancedCompletionInputs(
-    state: BuilderState,
     options: CompleteOptions,
   ): Promise<BalancedCompletionInputs> {
     const changeAddress = await this.resolveChangeAddress(options);
     const [feePolicy, walletInputs] = await Promise.all([
       this.resolveFeePolicy(options.feePolicy),
-      this.resolveWalletInputs(state, changeAddress, options),
+      this.resolveWalletInputs(changeAddress, options),
     ]);
-    return { changeAddress, feePolicy, walletInputs };
+    // A reference may belong to anyone. Only spend candidates require ownership.
+    const references = new Set(this.state.referenceInputs.map(outRefLabel));
+    const candidateInputs =
+      references.size === 0
+        ? walletInputs.inputs
+        : walletInputs.inputs.filter(
+            (input) => !references.has(outRefLabel(input)),
+          );
+    if (walletInputs.source === "completion-preset") {
+      assertNoPresetInputOverlap(this.state.spendInputs, candidateInputs);
+    }
+    if (walletInputs.source !== "provider") {
+      await assertWalletOwnsInputs(
+        this.context.wallet,
+        candidateInputs,
+        walletInputs.source,
+      );
+    }
+    return { changeAddress, feePolicy, walletInputs, candidateInputs };
   }
 
-  private async completeBalanced(
-    state: BuilderState,
-    options: CompleteOptions,
-    resolved?: BalancedCompletionInputs,
-    resolvedReferenceOutputsByOutRef: ReadonlyMap<
-      string,
-      Uint8Array
-    > = new Map(),
-  ): Promise<CompleteTx> {
-    const completionInputs =
-      resolved ?? (await this.resolveBalancedCompletionInputs(state, options));
-    const balanced = buildBalancedCompletion({
-      state,
-      resolved: completionInputs,
-      initialFee: resolveInitialFee(state, options.fee),
-      maxFeeIterations: resolveMaxFeeIterations(options.maxFeeIterations),
-      nativeTxVersion: BigInt(this.context.config.midgardNativeTxVersion),
-      deriveScriptWitnesses,
-    });
-    return this.finalizeCompleteTx(
-      balanced.tx,
-      balanced.metadata,
-      options,
-      resolvedReferenceOutputsByOutRef,
-    );
-  }
-
-  private async resolveStateAndInputs(
-    options: CompleteOptions,
-    resolved?: BalancedCompletionInputs,
-  ): Promise<{
-    readonly state: BuilderState;
-    readonly balanceRequested: boolean;
-    readonly balancedInputs?: BalancedCompletionInputs;
-  }> {
-    const balanceRequested = shouldBalanceWithWalletDefault(
+  private async build(options: CompleteOptions) {
+    const balancedInputs = shouldBalanceWithWalletDefault(
       options,
       this.context.wallet !== undefined,
-    );
-    const balancedInputs =
-      resolved ??
-      (balanceRequested
-        ? await this.resolveBalancedCompletionInputs(this.state, options)
-        : undefined);
-    const state = hasRedeemerWithoutExUnits(this.state)
+    )
+      ? await this.resolveBalancedCompletionInputs(options)
+      : undefined;
+    const context: CompleteTxContext = {
+      provider: this.context.provider.provider,
+      wallet: () => this.context.wallet,
+      networkId: configNetworkId(this.context.config),
+      resolvedReferenceOutputsByOutRef: referenceOutputsByOutRef(
+        this.state.referenceInputs,
+      ),
+    };
+    const buildDraft = (state: BuilderState) => {
+      const { tx, metadata, spendInputs } =
+        balancedInputs === undefined
+          ? this.buildExplicit(state, options)
+          : buildBalancedCompletion({
+              state,
+              resolved: balancedInputs,
+              initialFee: resolveInitialFee(state, options.fee),
+              maxFeeIterations: resolveMaxFeeIterations(
+                options.maxFeeIterations,
+              ),
+              nativeTxVersion: BigInt(
+                this.context.config.midgardNativeTxVersion,
+              ),
+              deriveScriptWitnesses,
+            });
+      const completed = makeCompleteTx(
+        tx,
+        attachProviderMetadata(metadata, this.context.provider),
+        context,
+      );
+      return { state, tx, spendInputs, completed };
+    };
+    const draft = hasRedeemerWithoutExUnits(this.state)
       ? await evaluateMissingExUnits(
           this.state,
           this.context.provider.provider,
-          (draft) =>
-            makeTxBuilder(this.context, draft).completeWithInputs(
-              { ...options, localValidation: "none" },
-              balancedInputs,
-            ),
+          buildDraft,
         )
-      : this.state;
-    return { state: cloneState(state), balanceRequested, balancedInputs };
+      : buildDraft(this.state);
+    const localValidation = await this.runLocalValidation(
+      draft.completed,
+      options,
+    );
+    const completed =
+      localValidation === undefined
+        ? draft.completed
+        : makeCompleteTx(
+            draft.tx,
+            { ...draft.completed.metadata, localValidation },
+            context,
+          );
+    return {
+      state: draft.state,
+      completed,
+      spendInputs: draft.spendInputs,
+      walletInputs: balancedInputs?.walletInputs,
+    };
   }
 
-  /**
-   * This builder with every redeemer that has no exUnits given the budget
-   * the provider evaluates for it (see `evaluateMissingExUnits`).
-   */
+  /** Fill missing redeemer budgets without changing the original builder. */
   async evaluate(options: CompleteOptions = {}): Promise<TxBuilder> {
     if (!hasRedeemerWithoutExUnits(this.state)) {
       return this;
     }
-    const { state } = await this.resolveStateAndInputs(options);
-    return makeTxBuilder(this.context, state);
+    const { state } = await this.build({ ...options, localValidation: "none" });
+    return makeTxBuilder(this.context, cloneState(state));
   }
 
   async complete(options: CompleteOptions = {}): Promise<CompleteTx> {
-    return this.completeWithInputs(options);
+    return (await this.build(options)).completed;
   }
 
-  private async completeWithInputs(
-    options: CompleteOptions,
-    resolved?: BalancedCompletionInputs,
-  ): Promise<CompleteTx> {
-    const { state, balanceRequested, balancedInputs } =
-      await this.resolveStateAndInputs(options, resolved);
-    if (state.spendInputs.length === 0 && !balanceRequested) {
+  private buildExplicit(state: BuilderState, options: CompleteOptions) {
+    if (state.spendInputs.length === 0) {
       throw new BuilderInvariantError(
         "Cannot complete a transaction with no spend inputs",
       );
     }
-    if (balanceRequested) {
-      return this.completeBalanced(
-        state,
-        options,
-        balancedInputs,
-        referenceOutputsByOutRef(state.referenceInputs),
-      );
-    }
-
     const fee = resolveInitialFee(state, options.fee);
     const scriptWitnesses = deriveScriptWitnesses(state);
     const inputTotal = sumAssets(state.spendInputs.map(utxoOutputAssets));
@@ -799,9 +740,10 @@ export class TxBuilder {
     const expectedWitnessKeyHashes = expectedAddrWitnessKeyHashes(state);
     const expectedAddrWitnessCount = expectedWitnessKeyHashes.length;
 
-    return this.finalizeCompleteTx(
+    return {
       tx,
-      {
+      spendInputs: state.spendInputs,
+      metadata: {
         fee,
         inputCount: state.spendInputs.length,
         referenceInputCount: state.referenceInputs.length,
@@ -817,9 +759,7 @@ export class TxBuilder {
           expectedAddrWitnessCount,
         ),
       },
-      options,
-      referenceOutputsByOutRef(state.referenceInputs),
-    );
+    };
   }
 
   completeProgram(options: CompleteOptions = {}): MidgardEffect<CompleteTx> {
@@ -832,80 +772,28 @@ export class TxBuilder {
     return midgardSafe(() => this.complete(options));
   }
 
-  private async explicitChainBaseWalletInputs(
-    state: BuilderState,
-    options: CompleteOptions,
-  ): Promise<readonly MidgardUtxo[]> {
-    if (this.context.wallet === undefined) {
-      return [];
-    }
-    const referenceLabels = new Set(state.referenceInputs.map(outRefLabel));
-    const normalizeBase = async (
-      inputs: readonly MidgardUtxo[],
-      source: WalletInputSource,
-    ): Promise<readonly MidgardUtxo[]> => {
-      const normalized = normalizeWalletInputUtxos(
-        inputs,
-        source,
-        this.context.config.networkId,
-      ).filter((utxo) => !referenceLabels.has(outRefLabel(utxo)));
-      await assertWalletOwnsInputs(this.context.wallet, normalized, source);
-      return normalized;
-    };
-    if (options.presetWalletInputs !== undefined) {
-      return normalizeBase(options.presetWalletInputs, "completion-preset");
-    }
-    if (this.context.utxoOverrides !== undefined) {
-      return normalizeBase(
-        this.context.utxoOverrides.utxos,
-        "instance-override",
-      );
-    }
-    return [];
-  }
-
-  private async newWalletUtxosAfterChain(
-    completed: CompleteTx,
-    baseWalletInputs: readonly MidgardUtxo[],
-  ): Promise<readonly MidgardUtxo[]> {
-    if (this.context.wallet === undefined) {
-      return [];
+  async chain(options: CompleteOptions = {}): Promise<ChainResult> {
+    const { completed, spendInputs, walletInputs } = await this.build(options);
+    const outputs = completed.producedOutputs();
+    if (this.context.wallet === undefined || walletInputs === undefined) {
+      return [[], outputs, completed];
     }
     const walletKeyHash = await this.context.wallet.keyHash();
-    const spent = new Set(nativeInputOutRefs(completed.tx).map(outRefLabel));
-    const unspent = baseWalletInputs.filter(
-      (utxo) => !spent.has(outRefLabel(utxo)),
-    );
-    const producedForWallet = completed
-      .producedOutputs()
-      .filter((utxo) => paymentPubKeyHashFromUtxo(utxo) === walletKeyHash);
-    return [
-      ...unspent.map(cloneUtxo),
-      ...producedForWallet.map(cloneUtxo),
-    ].sort(compareOutRefs);
-  }
-
-  async chain(options: CompleteOptions = {}): Promise<ChainResult> {
-    const { state, balanceRequested, balancedInputs } =
-      await this.resolveStateAndInputs(options);
-    if (state.spendInputs.length === 0 && !balanceRequested) {
-      throw new BuilderInvariantError(
-        "Cannot chain a transaction with no spend inputs",
-      );
+    const spent = new Set(spendInputs.map(outRefLabel));
+    // A custom change address and read-only inputs can belong to another key.
+    // Decode each wallet address once, even for a large set of unspent inputs.
+    const ownedAddresses = new Set<Address>();
+    const wallet: MidgardUtxo[] = [];
+    for (const utxo of [...walletInputs.inputs, ...outputs]) {
+      if (spent.has(outRefLabel(utxo))) continue;
+      const { address } = utxo.output;
+      if (!ownedAddresses.has(address)) {
+        if (paymentPubKeyHashFromUtxo(utxo) !== walletKeyHash) continue;
+        ownedAddresses.add(address);
+      }
+      wallet.push(cloneUtxo(utxo));
     }
-    const completed = await makeTxBuilder(
-      this.context,
-      state,
-    ).completeWithInputs(options, balancedInputs);
-    const baseWalletInputs =
-      balancedInputs?.walletInputs.inputs ??
-      (await this.explicitChainBaseWalletInputs(state, options));
-    const derivedOutputs = completed.producedOutputs();
-    const newWalletUtxos = await this.newWalletUtxosAfterChain(
-      completed,
-      baseWalletInputs,
-    );
-    return [newWalletUtxos, derivedOutputs, completed] as const;
+    return [wallet.sort(compareOutRefs), outputs, completed];
   }
 
   chainProgram(options: CompleteOptions = {}): MidgardEffect<ChainResult> {

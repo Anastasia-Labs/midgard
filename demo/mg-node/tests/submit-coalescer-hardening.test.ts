@@ -176,18 +176,30 @@ describe("mg-node submit coalescer & unbatched router hardening", () => {
     });
   });
 
-  const forwardPair = async (status: number, response: unknown) => {
+  const reply = (status: number, body: unknown = {}) => ({
+    status,
+    bodyText: JSON.stringify(body),
+    contentType: "application/json",
+  });
+
+  const makeCoalescer = (
+    options: Partial<Parameters<typeof createSubmitBatchCoalescer>[0]>,
+  ) => {
     const coalescer = createSubmitBatchCoalescer({
       forwardClientIp: true,
-      batching: { maxBatchTxs: 2, compressZstd: false },
       retryAfterSeconds: 5,
-      sendUpstreamBatch: async () => ({
-        status,
-        bodyText: JSON.stringify(response),
-        contentType: "application/json",
-      }),
+      sendUpstreamBatch: async () => reply(200),
+      ...options,
     });
     cleanups.push(() => coalescer.close());
+    return coalescer;
+  };
+
+  const forwardPair = (status: number, response: unknown) => {
+    const coalescer = makeCoalescer({
+      batching: { maxBatchTxs: 2, compressZstd: false },
+      sendUpstreamBatch: async () => reply(status, response),
+    });
     return Promise.all([
       coalescer.enqueue(Buffer.from([1]), "198.51.100.1"),
       coalescer.enqueue(Buffer.from([2]), "203.0.113.2"),
@@ -218,6 +230,101 @@ describe("mg-node submit coalescer & unbatched router hardening", () => {
       { status: 202, bodyObject: accepted.body },
       { status: 429, bodyObject: refused.body, retryAfter: "1" },
     ]);
+  });
+
+  it.each([
+    [true, 2, 2048, [[1], [2, 3]]],
+    [true, 3, 1024, [[1], [2, 3]]],
+    [true, 3, 2048, [[1, 2, 3]]],
+    [false, 2, 2048, [[1, 2], [3]]],
+    [false, 3, 1024, [[1, 2], [3]]],
+  ] as const)(
+    "packs batches with ordered=%s and limits of %i transactions and %i bytes",
+    async (ordered, maxBatchTxs, maxBatchBytes, expected) => {
+      const frames: number[][] = [];
+      const { enqueue, enqueueMany, flush } = makeCoalescer({
+        batching: { maxBatchTxs, maxBatchBytes, compressZstd: false },
+        sendUpstreamBatch: async (_, body) => {
+          const { entries } = decodeProxySubmitBatch(body);
+          frames.push(entries.map(({ txCbor }) => txCbor[0]!));
+          return reply(200, {
+            results: entries.map((_, index) => ({ ...accepted, index })),
+            acceptedCount: entries.length,
+            rejectedCount: 0,
+          });
+        },
+      });
+      const other = enqueue(Buffer.alloc(400, 1), "198.51.100.1");
+      const pair = [Buffer.alloc(400, 2), Buffer.alloc(400, 3)];
+      const chain = enqueueMany(pair, "203.0.113.2", ordered);
+      flush();
+      const results = [await other, ...(await chain)];
+      expect(results.map((r) => r.status)).toEqual([202, 202, 202]);
+      expect(frames).toEqual(expected);
+    },
+  );
+
+  it.each([
+    [undefined, 507],
+    ["203.0.113.2", 501],
+    ["2001:db8::1", 489],
+  ] as const)(
+    "uses the encoded size at the ordered byte limit with client IP %s",
+    async (clientIp, size) => {
+      const frames: number[] = [];
+      const { enqueueMany, flush, stats } = makeCoalescer({
+        forwardClientIp: clientIp !== undefined,
+        batching: { maxBatchBytes: 1024, compressZstd: false },
+        sendUpstreamBatch: async (_, body) => {
+          frames.push(body.length);
+          return reply(207, mixed);
+        },
+      });
+      const send = async (extra: number) => {
+        const pair = [Buffer.alloc(size), Buffer.alloc(size + extra)];
+        const group = enqueueMany(pair, clientIp, true);
+        flush();
+        return (await group).map((r) => r.status);
+      };
+      expect(await send(1)).toEqual([202, 429]);
+      expect(await send(2)).toEqual([413, 413]);
+      expect(frames).toEqual([1024]);
+      expect(stats().batchesDispatched).toBe(1);
+    },
+  );
+
+  it("returns oversized requests in client order when the last chunk finishes first", async () => {
+    let calls = 0;
+    const { enqueueMany, flush } = makeCoalescer({
+      forwardClientIp: false,
+      batching: { maxBatchTxs: 2, compressZstd: false },
+      sendUpstreamBatch: async () => {
+        calls += 1;
+        if (calls > 1) return reply(429);
+        await Promise.resolve();
+        return reply(400);
+      },
+    });
+    expect(await enqueueMany([], undefined)).toEqual([]);
+    const txs = [Buffer.from([1]), Buffer.from([2]), Buffer.from([3])];
+    const response = enqueueMany(txs, undefined);
+    flush();
+    expect(calls).toBe(2);
+    expect((await response).map((r) => r.status)).toEqual([400, 400, 429]);
+  });
+
+  it("does not flush pending transactions for a batch without a client IP", async () => {
+    const { enqueue, enqueueMany, flush, stats } = makeCoalescer({
+      batching: { maxBatchTxs: 2 },
+      sendUpstreamBatch: async () => reply(503),
+    });
+    const other = enqueue(Buffer.from([1]), "198.51.100.1");
+    const pair = [Buffer.from([2]), Buffer.from([3])];
+    const refused = await enqueueMany(pair, undefined, true);
+    expect(refused.map((r) => r.status)).toEqual([503, 503]);
+    expect(stats().batchesDispatched).toBe(0);
+    flush();
+    await other;
   });
 
   it.each([
@@ -259,37 +366,24 @@ describe("mg-node submit coalescer & unbatched router hardening", () => {
   it("validates zstdLevel at construction, catches compression errors without hanging, and passes bodyObject without JSON.stringify on batches", async () => {
     for (const badLevel of [0, 20, -1, 1.5, Number.NaN]) {
       expect(() =>
-        createSubmitBatchCoalescer({
+        makeCoalescer({
           forwardClientIp: false,
           batching: { zstdLevel: badLevel },
-          retryAfterSeconds: 5,
-          sendUpstreamBatch: async () => ({
-            status: 200,
-            bodyText: "{}",
-            contentType: "application/json",
-          }),
         }),
       ).toThrow(RangeError);
     }
 
-    const failingCoalescer = createSubmitBatchCoalescer({
+    const failingCoalescer = makeCoalescer({
       forwardClientIp: false,
       batching: {
         flushWindowMs: 0,
         compressZstd: true,
         compressThresholdBytes: 1,
       },
-      retryAfterSeconds: 5,
       compressBatch: async () => {
         throw new Error("simulated zstd failure");
       },
-      sendUpstreamBatch: async () => ({
-        status: 200,
-        bodyText: "{}",
-        contentType: "application/json",
-      }),
     });
-    cleanups.push(() => failingCoalescer.close());
 
     const results = await failingCoalescer.enqueueMany(
       [Buffer.from([0x01, 0x02]), Buffer.from([0x03, 0x04])],
@@ -300,21 +394,16 @@ describe("mg-node submit coalescer & unbatched router hardening", () => {
     expect(results[0]!.bodyObject).toEqual({ error: "simulated zstd failure" });
 
     // Demultiplexed batch items carry bodyObject without pre-stringifying bodyText.
-    const okCoalescer = createSubmitBatchCoalescer({
+    const okCoalescer = makeCoalescer({
       forwardClientIp: false,
       batching: { flushWindowMs: 0, compressZstd: false },
-      retryAfterSeconds: 5,
-      sendUpstreamBatch: async () => ({
-        status: 200,
-        contentType: "application/json",
-        bodyText: JSON.stringify({
+      sendUpstreamBatch: async () =>
+        reply(200, {
           results: [{ index: 0, status: 202, body: { txId: "aa".repeat(32) } }],
           acceptedCount: 1,
           rejectedCount: 0,
         } satisfies SubmitBatchResponse),
-      }),
     });
-    cleanups.push(() => okCoalescer.close());
     const [item] = await okCoalescer.enqueueMany(
       [Buffer.from([0x01])],
       undefined,

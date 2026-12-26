@@ -3,8 +3,10 @@ import { describe, expect, it } from "vitest";
 
 import { ProviderHttpError, ProviderPayloadError } from "../src/index.js";
 import {
+  address,
   jsonResponse,
   makeProvider,
+  outRef,
   submitTx,
 } from "./provider.protocol-info.js";
 
@@ -36,6 +38,37 @@ describe("MidgardNodeProvider.evaluateTx", () => {
       { tag: 0, index: 1n, memory: 1200n, steps: 345678n },
       { tag: 1, index: 0n, memory: 0n, steps: 18446744073709551616n },
     ]);
+  });
+
+  it("uses the ledger for oversized automatic overlays and keeps explicit overrides", async () => {
+    const sent: number[] = [];
+    const provider = await makeProvider(async (_, init) => {
+      const body = init?.body;
+      sent.push(
+        typeof body === "string" ? JSON.parse(body).additionalUtxos.length : 0,
+      );
+      return jsonResponse({ redeemers: [] });
+    });
+    const evaluate = (count: number, automatic?: boolean, script?: string) =>
+      provider.evaluateTx(submitTx.txHex, {
+        allowLedgerFallback: automatic,
+        additionalUtxos: Array.from({ length: count }, (_, outputIndex) => ({
+          ...outRef,
+          outputIndex,
+          derivedLocally: true,
+          output: {
+            address,
+            assets: { lovelace: 2_000_000n },
+            scriptRef: script ? { type: "PlutusV3", script } : null,
+          },
+        })),
+      });
+
+    await evaluate(256, true);
+    await evaluate(257, true);
+    await evaluate(256, true, "4d".repeat(2048));
+    await evaluate(257);
+    expect(sent).toEqual([256, 0, 0, 257]);
   });
 
   it("rejects malformed budget payloads", async () => {

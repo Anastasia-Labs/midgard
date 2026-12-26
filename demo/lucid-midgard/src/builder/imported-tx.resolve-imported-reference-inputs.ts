@@ -25,7 +25,6 @@ import {
   validatedNativeOutputs,
 } from "./imported-tx.normalize-resolved-spend-inputs.js";
 import { type CompleteTxMetadata } from "./metadata.js";
-import { cloneUtxo } from "./state.js";
 import {
   addrWitnessKeyHashes,
   addrWitnessMetadata,
@@ -214,11 +213,14 @@ export const localUtxosFromTx = (
   return validatedNativeOutputs(tx, expectedNetworkId).map(
     ({ outputCbor }, index) => {
       const outRef = { txHash: txId, outputIndex: index };
-      return decodeMidgardUtxo({
-        outRef,
-        outRefCbor: utxoOutRefCbor(outRef),
-        outputCbor,
-      });
+      return {
+        ...decodeMidgardUtxo({
+          outRef,
+          outRefCbor: utxoOutRefCbor(outRef),
+          outputCbor,
+        }),
+        derivedLocally: true,
+      };
     },
   );
 };
@@ -242,7 +244,7 @@ export const localUtxoAt = (
       outputIndex.toString(),
     );
   }
-  return cloneUtxo(output);
+  return output;
 };
 
 export type ResolvedReferenceInputContext = {

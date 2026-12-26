@@ -185,6 +185,34 @@ from peer gossip are never refused for their inputs.
 A `503` from `/submit` carries `Retry-After: 5`. A `429`, `503` or `409`
 keeps the connection open for the retry; other refusals of a `POST` close it.
 
+#### Submitting a chain
+
+To spend a parent's output without waiting for a block, wait for its admission
+before sending the child. Concurrent `/submit` requests can arrive in either
+order. A child that arrives first can get `409` with `reason: "not_in_ledger"`.
+
+For fewer round trips, send parents first in one
+`POST /submit/batch?ordered=true` with
+`Content-Type: application/vnd.midgard.v1.batch+cbor`. Use
+`encodeSubmitBatch([parentCbor, childCbor])` from
+`@al-ft/midgard-core/submit-batch` with signed transaction bytes.
+
+The wire format allows 512 transactions and 1 MiB uncompressed. By default,
+mg-node can split requests and forward the parts in parallel. With
+`ordered=true`, transactions that pass the edge checks must fit in one
+upstream batch (128 by default, subject to the router's byte budget including
+framing). If they do not fit, each gets `413` in the `207` response. Send
+smaller groups. On older nodes that ignore this option, await each parent's
+admission separately.
+
+Check each `results` entry by `index` before sending the next group. The
+response is `200` for all admitted or duplicate items, `503` when every item
+returns `503`, and `207` for other combinations. Inspect each item's `status`
+and `body` as for `/submit`. A duplicate can already be rejected. Admission
+does not guarantee validation, and a refused child does not undo its parent.
+
+#### Submission workers
+
 The envelope decode and the submission check run on a pool of worker threads
 apart from the validation workers (`SUBMIT_INGRESS_WORKER_POOL_SIZE`, default
 4); the main thread only reads the body and hands it over. A `/submit` request

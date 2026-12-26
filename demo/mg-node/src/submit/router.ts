@@ -18,8 +18,8 @@ export {
   DEFAULT_SUBMIT_BATCH_MAX_TXS,
   type SubmitBatchingOptions,
 } from "./batch-coalescer.js";
+export { V1_SUBMISSION_MEDIA_TYPE } from "@al-ft/midgard-core/tx-http";
 
-export const V1_SUBMISSION_MEDIA_TYPE = "application/vnd.midgard.v1+cbor";
 export const SUBMIT_RETRY_AFTER_SECONDS = 5;
 export const DEFAULT_SUBMIT_POOL_CONNECTIONS = 128;
 const DEFAULT_ACTIVE_OPERATOR_CACHE_TTL_MS = 500;
@@ -441,6 +441,7 @@ export const createMultiOperatorSubmitRouter = (
       input: Readonly<{
         transactions: readonly Uint8Array[];
         clientIp?: string;
+        ordered?: boolean;
       }>,
     ): Promise<readonly CoalescedForwardResult[]> {
       if (input.transactions.length === 0) return [];
@@ -460,6 +461,7 @@ export const createMultiOperatorSubmitRouter = (
       return coalescer.enqueueMany(
         input.transactions.map(toBuf),
         input.clientIp,
+        input.ordered,
       );
     },
 
