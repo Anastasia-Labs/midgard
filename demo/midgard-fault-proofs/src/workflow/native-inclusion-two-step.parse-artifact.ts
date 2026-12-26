@@ -1,0 +1,165 @@
+import { type WorkflowJsonObject } from "./identity.js";
+import {
+  canonicalHex,
+  EVEN_HEX,
+  exactArtifactRecord,
+  HEX_28,
+  HEX_32,
+  NATURAL_DECIMAL,
+  safeNaturalNumber,
+} from "./native-index-artifact.js";
+
+export const NATIVE_INCLUSION_TWO_STEP_ARTIFACT =
+  "midgard-production-native-inclusion-two-step-artifact-v1" as const;
+
+export type NativeInclusionTwoStepCategory = "invalidRange" | "zeroInput";
+
+export type NativeInclusionTwoStepArtifact = WorkflowJsonObject &
+  Readonly<{
+    schemaVersion: typeof NATIVE_INCLUSION_TWO_STEP_ARTIFACT;
+    category: NativeInclusionTwoStepCategory;
+    headerHash: string;
+    detectionId: string;
+    position: number;
+    blockSlot: string | null;
+    violationReason: string | null;
+    nativeTxId: string;
+    nativeTxCompactCbor: string;
+    l2TransactionSourceCbor: string;
+    transactionsPhasRoot: string;
+    txMembershipProofCbor: string;
+    sourceKind: "accepted" | "forced";
+    subjectCbor: string;
+    inputFieldPreimageCbor: string;
+    inputFieldCommitment: string;
+    forcedSourceCbor: string;
+  }>;
+
+const OPTIONAL_HEX = /^(?:[0-9a-f]{2})*$/u;
+
+export const record = (
+  value: unknown,
+  label: string,
+): Readonly<Record<string, unknown>> => {
+  if (
+    typeof value !== "object" ||
+    value === null ||
+    Array.isArray(value) ||
+    Object.getPrototypeOf(value) !== Object.prototype ||
+    Reflect.ownKeys(value).length !== Object.keys(value).length
+  ) {
+    throw new Error(`${label} must be a plain string-keyed object`);
+  }
+  return value as Readonly<Record<string, unknown>>;
+};
+
+export const parseArtifact = (
+  value: unknown,
+): NativeInclusionTwoStepArtifact => {
+  const parsed = exactArtifactRecord(
+    value,
+    [
+      "schemaVersion",
+      "category",
+      "headerHash",
+      "detectionId",
+      "position",
+      "blockSlot",
+      "violationReason",
+      "nativeTxId",
+      "nativeTxCompactCbor",
+      "l2TransactionSourceCbor",
+      "transactionsPhasRoot",
+      "txMembershipProofCbor",
+      "sourceKind",
+      "subjectCbor",
+      "inputFieldPreimageCbor",
+      "inputFieldCommitment",
+      "forcedSourceCbor",
+    ],
+    "native-inclusion two-step artifact",
+  );
+  if (
+    parsed.schemaVersion !== NATIVE_INCLUSION_TWO_STEP_ARTIFACT ||
+    (parsed.category !== "invalidRange" && parsed.category !== "zeroInput") ||
+    (parsed.sourceKind !== "accepted" && parsed.sourceKind !== "forced") ||
+    typeof parsed.detectionId !== "string" ||
+    parsed.detectionId.trim() !== parsed.detectionId
+  ) {
+    throw new Error("native-inclusion two-step artifact identity changed");
+  }
+  let blockSlot: string | null;
+  let violationReason: string | null;
+  if (parsed.category === "invalidRange") {
+    if (
+      typeof parsed.blockSlot !== "string" ||
+      !NATURAL_DECIMAL.test(parsed.blockSlot) ||
+      typeof parsed.violationReason !== "string"
+    ) {
+      throw new Error(
+        "native-inclusion two-step artifact family fields changed",
+      );
+    }
+    blockSlot = parsed.blockSlot;
+    violationReason = parsed.violationReason;
+  } else {
+    if (parsed.blockSlot !== null || parsed.violationReason !== null) {
+      throw new Error(
+        "native-inclusion two-step artifact family fields changed",
+      );
+    }
+    blockSlot = null;
+    violationReason = null;
+  }
+  return Object.freeze({
+    schemaVersion: NATIVE_INCLUSION_TWO_STEP_ARTIFACT,
+    category: parsed.category,
+    headerHash: canonicalHex(parsed.headerHash, HEX_28, "artifact header"),
+    detectionId: parsed.detectionId,
+    position: safeNaturalNumber(parsed.position, "artifact position"),
+    blockSlot,
+    violationReason,
+    nativeTxId: canonicalHex(parsed.nativeTxId, HEX_32, "artifact tx id"),
+    nativeTxCompactCbor: canonicalHex(
+      parsed.nativeTxCompactCbor,
+      EVEN_HEX,
+      "artifact compact tx",
+    ),
+    l2TransactionSourceCbor: canonicalHex(
+      parsed.l2TransactionSourceCbor,
+      EVEN_HEX,
+      "artifact transaction source",
+    ),
+    transactionsPhasRoot: canonicalHex(
+      parsed.transactionsPhasRoot,
+      HEX_32,
+      "artifact transaction PHAS root",
+    ),
+    txMembershipProofCbor: canonicalHex(
+      parsed.txMembershipProofCbor,
+      OPTIONAL_HEX,
+      "artifact membership proof",
+    ),
+    sourceKind: parsed.sourceKind,
+    subjectCbor: canonicalHex(
+      parsed.subjectCbor,
+      OPTIONAL_HEX,
+      "artifact subject",
+    ),
+    inputFieldPreimageCbor: canonicalHex(
+      parsed.inputFieldPreimageCbor,
+      OPTIONAL_HEX,
+      "artifact input field preimage",
+    ),
+    inputFieldCommitment: canonicalHex(
+      parsed.inputFieldCommitment,
+      HEX_32,
+      "artifact input field commitment",
+    ),
+    forcedSourceCbor: canonicalHex(
+      parsed.forcedSourceCbor,
+      OPTIONAL_HEX,
+      "artifact forced source",
+    ),
+  });
+};

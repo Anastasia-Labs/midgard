@@ -1,0 +1,230 @@
+import {
+  computeMidgardNativeTxId,
+  decodeMidgardNativeByteListPreimage,
+  decodeMidgardNativeTxWithProofSource,
+  decodeMidgardSpendInputItem,
+  formatUnknownError,
+  type MidgardTxInput,
+} from "@al-ft/midgard-core";
+import {
+  encodeL2TransactionSource,
+  type OutputReference as OutputReferenceData,
+} from "@al-ft/midgard-sdk/core";
+
+import { parseHex } from "./json-file.js";
+import {
+  type DecodedTransactionMaterial,
+  type NodeTransactionPayload,
+} from "./prepare-double-spend.encode-l2-transaction-source-value.js";
+import { nativeTxFromCoreCompact } from "./step-support.js";
+
+/**
+ * Decodes the §5.3 field-0/1 item form — `82 ‖ 58 20 tx_id(32) ‖ 19
+ * index_be16`, a fixed 38 bytes — the same bytes on-chain
+ * `decode_midgard_tx_input_cbor` accepts. CML's minimal-index
+ * `TransactionInput` CBOR is deliberately rejected.
+ */
+const outputReferenceFromNativeInput = (
+  bytes: Uint8Array,
+  label: string,
+): OutputReferenceData => {
+  let input: MidgardTxInput;
+  try {
+    input = decodeMidgardSpendInputItem(bytes);
+  } catch (cause) {
+    throw new Error(
+      `${label} is not a valid Midgard §5.3 TxOutRef CBOR: ${formatUnknownError(cause)}`,
+    );
+  }
+  return {
+    transactionId: Buffer.from(input.txId).toString("hex"),
+    outputIndex: BigInt(input.outputIndex),
+  };
+};
+
+const decodeNativeInputs = (
+  items: readonly Buffer[],
+  label: string,
+): readonly OutputReferenceData[] =>
+  items.map((bytes, index) =>
+    outputReferenceFromNativeInput(bytes, `${label}[${index.toString()}]`),
+  );
+
+const decodedTransactionMaterialCache = new WeakMap<
+  NodeTransactionPayload,
+  Promise<DecodedTransactionMaterial>
+>();
+
+const decodeTransactionMaterialUncached = async (
+  payload: NodeTransactionPayload,
+): Promise<DecodedTransactionMaterial> => {
+  const nodeTxId = parseHex(payload.nodeTxId, "nodeTxId", 32);
+  const txCbor = parseHex(payload.txCbor, `tx ${nodeTxId} CBOR`);
+  let decoded: ReturnType<typeof decodeMidgardNativeTxWithProofSource>;
+  try {
+    decoded = decodeMidgardNativeTxWithProofSource(Buffer.from(txCbor, "hex"));
+  } catch (cause) {
+    throw new Error(
+      `Failed to decode native Midgard tx ${nodeTxId}: ${formatUnknownError(cause)}`,
+    );
+  }
+  const { tx: nativeTx, proofSource } = decoded;
+  const transactionId = computeMidgardNativeTxId(nativeTx);
+  const computedNodeTxId = transactionId.toString("hex");
+  if (computedNodeTxId !== nodeTxId) {
+    throw new Error(
+      `Node tx id mismatch: listed=${nodeTxId}, computed=${computedNodeTxId}.`,
+    );
+  }
+  const spendLabel = `tx ${nodeTxId} spend_inputs`;
+  const referenceLabel = `tx ${nodeTxId} reference_inputs`;
+  const spendItems = decodeMidgardNativeByteListPreimage(
+    nativeTx.body.spendInputsPreimageCbor,
+    spendLabel,
+  );
+  const inputs = decodeNativeInputs(spendItems, spendLabel);
+  const referenceInputs = decodeNativeInputs(
+    decodeMidgardNativeByteListPreimage(
+      nativeTx.body.referenceInputsPreimageCbor,
+      referenceLabel,
+    ),
+    referenceLabel,
+  );
+  const l2TransactionSourceCbor = encodeL2TransactionSource(
+    transactionId,
+    proofSource,
+  ).toString("hex");
+  if (
+    payload.l2TransactionSourceCbor !== undefined &&
+    parseHex(
+      payload.l2TransactionSourceCbor,
+      `tx ${nodeTxId} transaction source CBOR`,
+    ) !== l2TransactionSourceCbor
+  ) {
+    throw new Error(
+      `Transaction source mismatch for ${nodeTxId}: retained DA value does not match the exact native proof-source derivation.`,
+    );
+  }
+  return {
+    nodeTxId,
+    txCbor,
+    nativeTx,
+    nativeTxCompact: nativeTxFromCoreCompact(nativeTx.compact),
+    inputs,
+    referenceInputs,
+    spendInputCbors: spendItems.map((item) => item.toString("hex")),
+    nativeCompactCbor: proofSource.compactCbor.toString("hex"),
+    l2TransactionSourceCbor,
+  };
+};
+
+export const decodeTransactionMaterial = (
+  payload: NodeTransactionPayload,
+): Promise<DecodedTransactionMaterial> => {
+  const cached = decodedTransactionMaterialCache.get(payload);
+  if (cached !== undefined) {
+    return cached;
+  }
+  const pending = decodeTransactionMaterialUncached(payload).catch((error) => {
+    decodedTransactionMaterialCache.delete(payload);
+    throw error;
+  });
+  decodedTransactionMaterialCache.set(payload, pending);
+  return pending;
+};
+
+const outputReferenceKey = (outRef: OutputReferenceData): string =>
+  `${outRef.transactionId}#${outRef.outputIndex.toString()}`;
+
+export const resolveDoubleSpendPair = ({
+  transactions,
+  tx1Id,
+  tx2Id,
+}: {
+  readonly transactions: readonly DecodedTransactionMaterial[];
+  readonly tx1Id?: string;
+  readonly tx2Id?: string;
+}): {
+  readonly tx1: DecodedTransactionMaterial;
+  readonly tx2: DecodedTransactionMaterial;
+  readonly doubleSpentInput: OutputReferenceData;
+  readonly tx1DoubleSpentInputIndex: number;
+  readonly tx2DoubleSpentInputIndex: number;
+} => {
+  if ((tx1Id === undefined) !== (tx2Id === undefined)) {
+    throw new Error("--tx1-id and --tx2-id must be provided together.");
+  }
+
+  if (tx1Id !== undefined && tx2Id !== undefined) {
+    const normalizedTx1 = parseHex(tx1Id, "--tx1-id", 32);
+    const normalizedTx2 = parseHex(tx2Id, "--tx2-id", 32);
+    if (normalizedTx1 === normalizedTx2) {
+      throw new Error(
+        "--tx1-id and --tx2-id must identify distinct transactions.",
+      );
+    }
+    const tx1 = transactions.find((tx) => tx.nodeTxId === normalizedTx1);
+    const tx2 = transactions.find((tx) => tx.nodeTxId === normalizedTx2);
+    if (tx1 === undefined || tx2 === undefined) {
+      throw new Error(
+        "Requested --tx1-id/--tx2-id was not found in the block.",
+      );
+    }
+    for (const [tx1InputIndex, input] of tx1.inputs.entries()) {
+      const tx2InputIndex = tx2.inputs.findIndex(
+        (candidate) =>
+          outputReferenceKey(candidate) === outputReferenceKey(input),
+      );
+      if (tx2InputIndex >= 0) {
+        return {
+          tx1,
+          tx2,
+          doubleSpentInput: input,
+          tx1DoubleSpentInputIndex: tx1InputIndex,
+          tx2DoubleSpentInputIndex: tx2InputIndex,
+        };
+      }
+    }
+    throw new Error("Requested transactions do not spend the same input.");
+  }
+
+  const firstSpendByInput = new Map<
+    string,
+    {
+      readonly tx: DecodedTransactionMaterial;
+      readonly input: OutputReferenceData;
+      readonly inputIndex: number;
+    }
+  >();
+  for (const tx of transactions) {
+    for (const [inputIndex, input] of tx.inputs.entries()) {
+      const key = outputReferenceKey(input);
+      const first = firstSpendByInput.get(key);
+      if (first === undefined) {
+        firstSpendByInput.set(key, { tx, input, inputIndex });
+        continue;
+      }
+      if (first.tx.nodeTxId === tx.nodeTxId) {
+        continue;
+      }
+      return {
+        tx1: first.tx,
+        tx2: tx,
+        doubleSpentInput: first.input,
+        tx1DoubleSpentInputIndex: first.inputIndex,
+        tx2DoubleSpentInputIndex: inputIndex,
+      };
+    }
+  }
+  throw new Error("No double spend found in the selected block.");
+};
+
+export {
+  keyValuePhasRootWithCount as buildTrieView,
+  requireProof,
+} from "./transition-trace/phas.js";
+
+export const transactionSourceTrieItem = (tx: DecodedTransactionMaterial) => ({
+  key: Buffer.from(tx.nodeTxId, "hex"),
+  value: Buffer.from(tx.l2TransactionSourceCbor, "hex"),
+});

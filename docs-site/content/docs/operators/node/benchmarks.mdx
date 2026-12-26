@@ -1,0 +1,39 @@
+---
+title: "Benchmarks & Stress Testing"
+description: "Running the node's benchmark, stress, and end-to-end throughput commands."
+---
+
+Node package scripts measure individual pipeline stages. External stress and
+acceptance commands live in the separate `midgard-node-tools` binary; they do
+not ship in the operator binary. See each package's `package.json` and README
+for the maintained invocation and prerequisites.
+
+<Callout type="warn" title="What a benchmark run does not prove">
+  A throughput measurement proves only its declared workload and environment.
+  Separate process/recovery acceptance gates exercise restart and rollback; a
+  throughput score cannot replace them. Formal scenarios impose exact profile,
+  corpus and environment requirements. Record the artifact identity, conditions
+  and date alongside any number you quote. See [Project
+  Status](/docs/getting-started/status) for what remains unproven.
+</Callout>
+
+## Commands & scripts
+
+The following commands run through `midgard-node-tools`:
+
+- `e2e-stress-l2-throughput`: stress-test L2 transaction throughput.
+- `stress-wallets:prepare`: prepare wallets for stress runs.
+
+For large-scale load generation, use the stress and e2e commands of the
+`demo/midgard-node-tools` package (see its `README.md`).
+
+For a bounded stress run against a live deployment, bring the stack up with
+`e2e-stack --setup-only` (see the
+[End-to-End Testing Flow](/docs/operators/node/e2e-testing-flow)) and use
+independent, pre-funded stress wallets.
+
+## Related
+
+- [End-to-End Testing Flow](/docs/operators/node/e2e-testing-flow)
+- [CLI Reference](/docs/operators/node/cli-reference)
+- [Database &amp; State](/docs/operators/node/database)

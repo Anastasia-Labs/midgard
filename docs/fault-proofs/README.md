@@ -1,0 +1,55 @@
+# Midgard Fault-Proof System
+
+Status: Active
+
+Last reviewed: 2026-11-23 (document map, readiness boundary and maintenance rule).
+
+## Implementation and identity
+
+The SDK catalogue and watcher application cover the same source category set.
+The [catalogue status](catalogue-status.md) owns the checked inventory and points
+to the exact category-ID and installation authorities. Plutarch validators, SDK
+parameter application, manifest-bound workflows, and emulator scenarios exist
+across that set; their presence is not a deployment or release acceptance claim.
+
+The blueprint is generated, not checked in. Build it with the pinned compiler
+and explicit `testnet` environment for demo/preprod/e2e. Bind acceptance to its
+hash and the applied deployment manifest rather than a hash copied into prose.
+Catalogue identity is immutable after genesis; changing it requires a fresh
+development deployment.
+
+## Readiness boundary
+
+Release completion still requires reproducible acceptance of publication and
+maximum-shape lifecycles, independent retained proof-data retrieval, durable
+recovery, economics, real-node execution, and preprod challenges, including live
+acceptance of the [availability challenge](availability-challenge-operations.md).
+[Public-testnet readiness](../public_testnet_readiness.md) owns the launch decision.
+
+## Document map
+
+| Document                                                   | Authority                                                                   |
+| ---------------------------------------------------------- | --------------------------------------------------------------------------- |
+| [`catalogue-status.md`](catalogue-status.md)               | Source category/installation inventory and acceptance boundaries            |
+| [`remaining-gaps.md`](remaining-gaps.md)                   | Open non-interactive protocol/category gaps and required fixes              |
+| [`coverage-matrix.md`](coverage-matrix.md)                 | Ledger-rule coverage and remaining proof/release gaps                       |
+| [`architecture.md`](architecture.md)                       | Catalogue, computation-thread, token, removal, DA, and watcher architecture |
+| [`onchain-reference.md`](onchain-reference.md)             | Plutarch module map and compiled identity                                   |
+| [`offchain-reference.md`](offchain-reference.md)           | SDK, fault-proof package, workflow runtime, watcher, and node map           |
+| [`testing-status.md`](testing-status.md)                   | Test fidelity, current gaps, and exact commands                             |
+| [`execution-plan.md`](execution-plan.md)                   | Remaining work only                                                         |
+| [`challenger-runbook.md`](challenger-runbook.md)           | Supported autonomous challenger procedure and fail-closed boundaries        |
+| [`manual-recovery-runbook.md`](manual-recovery-runbook.md) | Recovery, rollback, and escalation procedure                                |
+
+Family semantics live in the [family reference](family-reference.md), lasting
+rationale in the [architecture decisions](decisions/README.md), and size
+budgets in the [size plans](size-plans/README.md).
+
+## Maintenance rule
+
+Update the catalogue status, coverage matrix, testing status, execution plan,
+and public-testnet readiness checklist in the same change whenever a category,
+runner installation, emulator lifecycle, or release gate changes. Only the
+catalogue status states category counts; the others link to it. Derive
+counts, IDs, blueprint identity, and catalogue root from code and generated
+artifacts; never carry them forward from older documentation.

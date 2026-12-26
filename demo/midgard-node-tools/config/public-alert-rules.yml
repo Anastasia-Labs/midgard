@@ -1,0 +1,120 @@
+# Alert rules for the public stack as a whole: that each service answers its
+# scrape, and what mg-node, the DA members and the user check report. The
+# sequencer's and the watcher's own rules are in ../../mg-sequencer/alert-rules.yml
+# and ../../mg-challenger/alert-rules.yml; the stack's Prometheus loads all three
+# (src/full-stack/public-monitoring.ts). `critical` pages and `warning` does
+# not. Each alert's runbook section is in docs/operations/alerts.md. The `for`
+# durations and thresholds are starting values.
+groups:
+  - name: midgard-stack
+    rules:
+      - alert: Watchdog
+        # Fires always. Alertmanager sends it only to the heartbeat URL, whose
+        # monitor raises the alarm when it stops arriving.
+        expr: vector(1)
+        labels:
+          severity: none
+        annotations:
+          summary: "Always firing: it keeps the external heartbeat monitor quiet"
+          runbook: "docs/operations/alerts.md#watchdog"
+
+      - alert: MidgardServiceDown
+        # Averaged, so a restart loop that answers now and then fires it too.
+        expr: avg_over_time(up[10m]) < 0.5
+        for: 3m
+        labels:
+          severity: critical
+        annotations:
+          summary: "{{ $labels.job }} {{ $labels.instance }} does not answer its metrics scrape"
+          runbook: "docs/operations/alerts.md#midgardservicedown"
+
+  - name: midgard-mg-node
+    rules:
+      - alert: MidgardReadNodeDisputed
+        expr: mg_node_disputed == 1
+        labels:
+          severity: critical
+        annotations:
+          summary: "mg-node {{ $labels.instance }} refused a landed block and serves the state before it"
+          runbook: "docs/operations/alerts.md#midgardreadnodedisputed"
+
+      - alert: MidgardReadNodeNotReady
+        expr: mg_node_ready == 0
+        for: 10m
+        labels:
+          severity: critical
+        annotations:
+          summary: "mg-node {{ $labels.instance }} has not been ready for 10 minutes"
+          runbook: "docs/operations/alerts.md#midgardreadnodenotready"
+
+      - alert: MidgardReadNodeSoftFeedDown
+        expr: mg_node_soft_feed_live == 0
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "mg-node {{ $labels.instance }} has had no live soft feed for 10 minutes"
+          runbook: "docs/operations/alerts.md#midgardreadnodesoftfeeddown"
+
+  - name: midgard-da-committee
+    rules:
+      - alert: MidgardDaMemberNotReady
+        expr: da_committee_ready == 0
+        for: 10m
+        labels:
+          severity: critical
+        annotations:
+          summary: "DA member {{ $labels.instance }} has not been ready for 10 minutes"
+          runbook: "docs/operations/alerts.md#midgarddamembernotready"
+
+      - alert: MidgardDaMemberNotSigning
+        # Two blocks of another member, so an idle chain or one missed block does
+        # not fire it; increase() extrapolates one block to a little over 1. The
+        # `for` lets a member that comes back sign its first block.
+        expr: >-
+          increase(da_committee_signed_blocks_total[1h]) == 0
+          and on () max(increase(da_committee_signed_blocks_total[1h])) > 1.5
+        for: 20m
+        labels:
+          severity: critical
+        annotations:
+          summary: "DA member {{ $labels.instance }} has signed no block for an hour while another member signed several"
+          runbook: "docs/operations/alerts.md#midgarddamembernotsigning"
+
+      - alert: MidgardDaMemberMissingBlocks
+        expr: da_committee_unheld_headers > 0
+        for: 30m
+        labels:
+          severity: warning
+        annotations:
+          summary: "DA member {{ $labels.instance }} holds no data for {{ $value }} landed blocks"
+          runbook: "docs/operations/alerts.md#midgarddamembermissingblocks"
+
+      - alert: MidgardDaMemberRejectedBlock
+        expr: increase(da_committee_rejected_blocks_total[30m]) > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: "DA member {{ $labels.instance }} refused to sign a block it received"
+          runbook: "docs/operations/alerts.md#midgarddamemberrejectedblock"
+
+  - name: midgard-transfer-check
+    rules:
+      - alert: MidgardTransferCheckFailing
+        expr: midgard_transfer_check_consecutive_failures >= 2
+        labels:
+          severity: critical
+        annotations:
+          summary: "A test transfer through the public ingress did not commit, twice in a row"
+          runbook: "docs/operations/alerts.md#midgardtransfercheckfailing"
+
+      - alert: MidgardTransferCheckSlow
+        expr: >-
+          midgard_transfer_check_accepted_seconds > 30
+          or midgard_transfer_check_committed_seconds > 1200
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "A test transfer through the public ingress is slow: {{ $value }} s"
+          runbook: "docs/operations/alerts.md#midgardtransfercheckslow"

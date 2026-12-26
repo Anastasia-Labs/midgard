@@ -1,0 +1,158 @@
+import { MIDGARD_CONSENSUS_LIMITS } from "@al-ft/midgard-core";
+
+import { LedgerColumns } from "../ledger.js";
+import { type RejectSubject } from "../reject-subject.js";
+import { PhaseAValidatedTx, RejectCode, RejectCodes } from "../types.js";
+import {
+  countMidgardValueAssets,
+  describeValueDelta,
+  isZeroValueDelta,
+  outputCborMeetsMinAda,
+  outputCborMinAdaLovelace,
+  valuePreservationDeltaFromSpent,
+} from "../value-accounting.js";
+import { type ResolvedCandidateInputs } from "./input-resolution.js";
+
+/** The first ValueAndMint rule a transaction fails. */
+export type ValueAndMintRejection = {
+  readonly code: RejectCode;
+  readonly detail: string;
+  readonly subject?: RejectSubject;
+};
+
+/**
+ * The ValueAndMint phase, applied in the validation machine's order so that the
+ * rule it names first, and the coordinate it names, are the ones the machine
+ * reaches (`onchain/aiken/lib/midgard/validation-machine/value-and-mint.ak`,
+ * mirrored by `buildDeterministicValidationMachineTrace` in
+ * `./validation-machine/trace-builder-complete.ts`):
+ *
+ * 1. Stage 2, the input fold: every input-resolution schedule node in order
+ *    (`value_and_mint_replay_input` / `value_and_mint_replay_asset`). A spend
+ *    node folds each asset of its resolved value; a reference node takes a
+ *    schedule position and folds nothing.
+ * 2. Stage 3, for each output in field order: the min-ADA check on its
+ *    descriptor (`value_and_mint_output_descriptor`, `output_meets_min_ada_v1`)
+ *    and then each of its assets (`value_and_mint_output_asset`).
+ * 3. Stage 4, each mint-field asset in order (`value_and_mint_mint_asset`).
+ * 4. Stage 5, value preservation (`value_and_mint_stage_five`).
+ *
+ * Every asset step in 1-3 goes through `apply_value_asset_mutation`, which
+ * counts it as one entry in `asset_entry_count`, whether or not its unit was
+ * folded before, and rejects the first step reached once the count is
+ * `max_distinct_asset_count`. The coordinate is the one the direct fold
+ * (`distinct-asset-accumulation-limit/fold.ak`) computes: the
+ * schedule position and asset position for the input fold (the machine's
+ * `replay_cursor` and `replay_asset_cursor - 1`), the output index and asset
+ * position for outputs, and the mint index for mint.
+ *
+ * The phase runs last in Phase B, after every check of the earlier machine
+ * phases (`resolveInputs` through `cek`), and its rejections carry the
+ * `valueAndMint` consensus phase: the rules are stateless, but reaching them
+ * earlier would name a rejection the machine never reaches.
+ *
+ * `spent` holds every resolved spend input in schedule order; the schedule
+ * is the one input resolution walked, ordered by
+ * `orderMidgardInputResolutionSchedule`, the same function the trace builder
+ * orders its schedule with.
+ */
+export const checkValueAndMint = (input: {
+  readonly candidate: PhaseAValidatedTx;
+  readonly schedule: ResolvedCandidateInputs["schedule"];
+  readonly spent: ResolvedCandidateInputs["spent"];
+}): ValueAndMintRejection | null => {
+  const { candidate, schedule, spent } = input;
+  const limit = MIDGARD_CONSENSUS_LIMITS.maxDistinctAssetCount;
+  let entries = 0;
+  /** True when one more asset entry would cross the bound; counts it otherwise. */
+  const crosses = (): boolean => {
+    if (entries >= limit) return true;
+    entries += 1;
+    return false;
+  };
+  const crossingDetail = (where: string): string =>
+    `${where} is an asset entry after ${limit.toString()} have been folded`;
+
+  let spendCursor = 0;
+  for (let index = 0; index < schedule.length; index += 1) {
+    if (schedule[index]!.sourceKind !== "spend") continue;
+    const { value } = spent[spendCursor]!.output;
+    spendCursor += 1;
+    const assetCount = countMidgardValueAssets(value);
+    for (let assetIndex = 0; assetIndex < assetCount; assetIndex += 1) {
+      if (crosses()) {
+        return {
+          code: RejectCodes.AssetCount,
+          detail: crossingDetail(
+            `schedule input[${index.toString()}] asset[${assetIndex.toString()}]`,
+          ),
+          subject: {
+            arm: "InputAssetAccumulationLimit",
+            index: BigInt(index),
+            assetIndex: BigInt(assetIndex),
+          },
+        };
+      }
+    }
+  }
+
+  // The bytes are `graph.produced[i][LedgerColumns.OUTPUT]`, the canonical
+  // encoding of `ledgerTx.outputs[i]` that the on-chain descriptor's
+  // `total_length` binds; the min-ADA price is read from them, the value and
+  // its assets from the decoded output.
+  const produced = candidate.graph.produced;
+  for (let index = 0; index < produced.length; index += 1) {
+    const outputCbor = produced[index]![LedgerColumns.OUTPUT];
+    const value = candidate.ledgerTx.outputs[index]!.value;
+    if (!outputCborMeetsMinAda(outputCbor, value.lovelace)) {
+      return {
+        code: RejectCodes.MinAda,
+        detail: `output[${index.toString()}] ${value.lovelace.toString()} < ${outputCborMinAdaLovelace(
+          outputCbor,
+        ).toString()} for ${outputCbor.length.toString()} serialized bytes`,
+        subject: { arm: "OutputBelowMinAda", index: BigInt(index) },
+      };
+    }
+    const assetCount = countMidgardValueAssets(value);
+    for (let assetIndex = 0; assetIndex < assetCount; assetIndex += 1) {
+      if (crosses()) {
+        return {
+          code: RejectCodes.AssetCount,
+          detail: crossingDetail(
+            `output[${index.toString()}] asset[${assetIndex.toString()}]`,
+          ),
+          subject: {
+            arm: "OutputAssetAccumulationLimit",
+            index: BigInt(index),
+            assetIndex: BigInt(assetIndex),
+          },
+        };
+      }
+    }
+  }
+
+  const mintCount = candidate.ledgerTx.mint.assets.length;
+  for (let index = 0; index < mintCount; index += 1) {
+    if (crosses()) {
+      return {
+        code: RejectCodes.AssetCount,
+        detail: crossingDetail(`mint[${index.toString()}]`),
+        subject: { arm: "MintAssetAccumulationLimit", index: BigInt(index) },
+      };
+    }
+  }
+
+  const delta = valuePreservationDeltaFromSpent(
+    spent,
+    candidate.ledgerTx.fee,
+    candidate.derived.mintDelta,
+    candidate.derived.outputSum,
+  );
+  if (!isZeroValueDelta(delta)) {
+    return {
+      code: RejectCodes.ValueNotPreserved,
+      detail: `equation mismatch: inputs - fee + mint - outputs = ${describeValueDelta(delta)}`,
+    };
+  }
+  return null;
+};

@@ -1,47 +1,52 @@
-# Midgard Merkle Proofs
+# Midgard Plutarch on-chain contracts
 
-This library contains all the utilities required for the construction and onchain verification of the merkle proofs required to interact with 
-Midgard fraud proof system.  
+Midgard's canonical on-chain Plutus V3 contracts (**593** active validators /
+**1,196** handlers), compiled with Plutarch 1.14.0 (Plutus 1.65.0.0, PV11
+builtins). See [PORT-STATE.md](PORT-STATE.md) for architecture, invariant
+proofs, and L1-completability details.
 
-## Features
+## Code map
 
-- TODO
-- TODO
+- `src/Midgard/Env.hs` & `src/Midgard/Env/Profiles.hs`: deployment-profile
+  constants generated from `config/deployments/*.yaml` plus pure-Plutarch
+  verifier script hashes (`phas`, `pexcludes`, `mpf_chunked_verify`) and
+  `user_events_witness_script_prefix` derived directly from Plutarch's leaf
+  validators.
+- `src/Midgard/Validators/`: core protocol validators and step finalizers.
+- `src/Midgard/FaultProof/`: fault-proof step skeleton, validation-machine
+  libraries, and validation-trace validators (including the 6 Wave-5 CEK loops
+  and 3-field `StepDatum` `thread_expiry_v1` support across all 209 dispute
+  holders).
+- `src/Midgard/Lib/`: shared helpers (script-context access, values, validity
+  ranges, linked list, DA params reader, MPF, CBOR, CEK).
+- `src/Midgard/Scripts.hs`: every compiled validator keyed by CIP-57 blueprint
+  title.
+- `blueprint-schema.json`: standalone CIP-57 ABI metadata (`definitions`,
+  `parameters`, `datum`, `redeemer`) for all 1,196 handlers.
+- `app/Main.hs`: `midgard-export`, emits CIP-57 `plutus.json` (`--profile <name>`,
+  `--schema <path>`) and pure-Plutarch pins (`--print-pins`).
+- `tests/`: standalone Plutarch test suite (`Testing/`, `Validators/`,
+  `Kernels/`, `Captured.hs` + `tests/fixtures/captured/`).
+- `docs/ledger-invariants.md`: ledger invariants (`L1`–`L18`) with upstream
+  cardano-ledger sources.
+- `docs/cross-validator-facts.md`: state-token (`S1`–`S6`) and co-execution
+  (`C1`–`C4`) invariants with proofs.
 
-## How It Works
+## Build, export, and test
 
-1. 
+The toolchain is GHC 9.6.6 with the pins in `cabal.project` (Plutus 1.65.0.0,
+Plutarch 1.14.0, PV11 builtins). Everything builds and tests standalone with
+zero external compiler dependencies:
 
-### Creating the Merkle Patricia Forestry for a State Commitment
-
-Here's an example using the `@aiken-lang/merkle-patricia-forestry` library:
-
-```javascript
-import { Store, Trie } from '@aiken-lang/merkle-patricia-forestry';
-const rawData = [
-    { key: '0x049b3472ebe63bff0f092d7e3c464169829c4369', value: '168285894526485760' },
-    { key: '0x4b4dc012894fa59917b1155f348e639059ed6238', value: '204169096277495776' },
-    // ... more key-value pairs ...
-    ];
-console.log("Building Merkle Patricia Trie...");
-const data = rawData.map(item => ({
-    key: Buffer.from(item.key.slice(2), 'hex'),
-    value: item.value
-    }));
-const trie = await Trie.fromList(data);
+```sh
+cabal build all
+cabal test midgard-tests --test-show-details=direct
+cabal run midgard-export -- [--profile <name>] [--schema <path>] plutus.json
+cabal run midgard-export -- --print-pins
 ```
 
-# Set up nix config 
-Put the following lines in your nix configuration file (usually located at /etc/nix/nix.conf)
+## Rules
 
-extra-experimental-features = nix-command flakes ca-derivations
-extra-trusted-substituters = https://cache.iog.io https://cache.nixos.org/ https://public-plutonomicon.cachix.org https://cache.zw3rk
-extra-trusted-public-keys = cache.iog.io:f/Ea+s+dFdN+3Y/G+FDgSq+a5NEWhJGzdjvKNGv0/EQ= cache.nixos.org-1:6NCHdD59X431o0gWypbMrAURkbJ16ZPMQFGspcDShjY= public-plutonomicon.cachix.org-1:3AKJMhCLn32gri1drGuaZmFrmnue+KkKrhhubQk/CWc=
-
-# Installation 
-After setting up nix config, restart your computer or VM. 
-Then run:
-    nix develop 
-
-# License
-See the [LICENSE](LICENSE) file for license rights and limitations (MIT).
+Read [PORT-STATE.md](PORT-STATE.md), [docs/ledger-invariants.md](docs/ledger-invariants.md),
+and [docs/cross-validator-facts.md](docs/cross-validator-facts.md) before
+changing validator checks or ABI layouts.

@@ -1,0 +1,249 @@
+import { mkdirSync, rmdirSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
+import { setTimeout as pause } from "node:timers/promises";
+
+import { MIDGARD_RETENTION_WINDOW } from "@al-ft/midgard-core";
+import { h28 } from "@al-ft/midgard-test-support/hex";
+import { afterEach, describe, expect, it } from "vitest";
+
+import { createWatcherFaultProofSupervisor } from "../../src/fault-proofs/fault-proof-supervisor.create-watcher-fault-proof-supervisor.js";
+import {
+  closeWatcherJournalDatabase,
+  openWatcherJournalDatabase,
+  WATCHER_JOURNAL_DATABASE_FILE,
+} from "../../src/fault-proofs/watcher-journal-database.js";
+import { watcherObjectiveScope } from "../../src/fault-proofs/watcher-journal-schema.js";
+import { handleWatcherOperationsHttpRequest } from "../../src/runtime/operations-observability.handle-http-request.js";
+import { createWatcherOperationsObservability } from "../../src/runtime/operations-observability.js";
+import { progressObservation } from "../support/fault-proof-progress-observation.js";
+import { storelessProofRetention } from "../support/proof-retention.js";
+import {
+  journalDirectory,
+  recordRawObjectiveRow,
+  removeJournalDirectories,
+} from "../support/watcher-journal-fixture.js";
+
+/** The fields of an operations response these probes read. */
+type ProbeBody = {
+  ready?: boolean;
+  reasons?: string[];
+  error?: string;
+  supervisor?: { journalIntegrity: string | null };
+};
+
+afterEach(removeJournalDirectories);
+
+const DEPLOYMENT = "dd".repeat(28);
+
+const startSupervisor = (journalRoot: string) => {
+  const supervisor = createWatcherFaultProofSupervisor({
+    journalRoot,
+    hubOraclePolicyId: DEPLOYMENT,
+    deadlineAlertHeadroomMs: MIDGARD_RETENTION_WINDOW.worstCaseProofTimeBoundMs,
+    proofRetention: storelessProofRetention,
+    execution: {
+      verifyCompleted: async () => {
+        throw new Error("unexpected completed execution");
+      },
+      execute: async () => {
+        throw new Error("unexpected execution");
+      },
+    },
+  });
+  let failure: unknown;
+  void supervisor.done.catch((error: unknown) => {
+    failure = error;
+  });
+  const operations = createWatcherOperationsObservability({
+    hubOraclePolicyId: DEPLOYMENT,
+    supervisor,
+    launchScopeStatus: () => ({
+      installedCategoryCount: 54,
+      requiredCategoryCount: 54,
+    }),
+    retainedDaTransportStatus: () => ({ state: "idle", failure: null }),
+    nowMs: () => 100_000n,
+    monotonicNowMs: () => 1_000,
+    l1FreshnessMaximumAgeMs: 10_000,
+  });
+  const get = async (path: string) => {
+    const response = await handleWatcherOperationsHttpRequest(
+      new Request(`http://127.0.0.1${path}`),
+      operations.api,
+    );
+    return {
+      status: response.status,
+      body: (await response.json()) as ProbeBody,
+    };
+  };
+  return { supervisor, operations, get, failure: () => failure };
+};
+
+/**
+ * Starts the production supervisor over a corrupted journal and drives two
+ * progress passes, as the decision driver's retries would. Each pass must
+ * fail on the refused journal, and the watcher must stay live and report
+ * `journal_integrity` with the failure named, never block or fail `done`.
+ */
+const expectHeldUnready = async (
+  journalRoot: string,
+  detail: string,
+): Promise<void> => {
+  const { supervisor, operations, get, failure } = startSupervisor(journalRoot);
+  for (let pass = 0; pass < 2; pass += 1)
+    await expect(
+      supervisor.requestProgress({
+        observation: progressObservation({ hubOraclePolicyId: DEPLOYMENT }),
+        rollbackGeneration: "0",
+      }),
+    ).rejects.toThrow(detail);
+  await pause(10);
+
+  const status = supervisor.status();
+  expect(status.phase).toBe("accepting");
+  expect(status.journalIntegrity).toContain(detail);
+  const reported = operations.api.status();
+  expect(reported.readinessReasons).toContain("journal_integrity");
+  expect(reported.readiness).toBe("not_ready");
+  expect(reported.liveness).toBe("live");
+  expect(failure()).toBeUndefined();
+  // Probes see the refusal as the watcher's state, never a bad request.
+  expect(await get("/readyz")).toMatchObject({
+    status: 503,
+    body: {
+      ready: false,
+      reasons: expect.arrayContaining(["journal_integrity"]),
+    },
+  });
+  const live = await get("/v1/status");
+  expect(live.status).toBe(200);
+  expect(live.body.supervisor?.journalIntegrity).toContain(detail);
+  await supervisor.close();
+};
+
+describe("watcher journal integrity", () => {
+  it("holds the watcher live and unready on a journal file that is not a database", async () => {
+    const journalRoot = await journalDirectory("midgard-journal-integrity");
+    writeFileSync(
+      join(journalRoot, WATCHER_JOURNAL_DATABASE_FILE),
+      Buffer.alloc(8_192, 0x5a),
+    );
+    await expectHeldUnready(journalRoot, "file is not a database");
+  });
+
+  it("holds the watcher live and unready on an objective body that does not parse", async () => {
+    const journalRoot = await journalDirectory("midgard-journal-integrity");
+    recordRawObjectiveRow(
+      journalRoot,
+      {
+        category: "doubleSpend",
+        headerHash: "not-hex",
+      },
+      DEPLOYMENT,
+    );
+
+    await expectHeldUnready(journalRoot, "proof objective row is malformed");
+  });
+
+  it("holds the watcher live and unready on an objective row that differs from its key", async () => {
+    const journalRoot = await journalDirectory("midgard-journal-integrity");
+    recordRawObjectiveRow(
+      journalRoot,
+      { category: "doubleSpend", headerHash: h28(1) },
+      DEPLOYMENT,
+      watcherObjectiveScope("doubleSpend", h28(2)),
+    );
+
+    await expectHeldUnready(
+      journalRoot,
+      "proof objective row differs from its key",
+    );
+  });
+});
+
+describe("watcher journal open failures", () => {
+  it("holds the watcher unready by name on a file created by a different schema", async () => {
+    const journalRoot = await journalDirectory("midgard-journal-schema");
+    openWatcherJournalDatabase({
+      journalRoot,
+      hubOraclePolicyId: DEPLOYMENT,
+    });
+    closeWatcherJournalDatabase(journalRoot);
+    const database = new DatabaseSync(
+      join(journalRoot, WATCHER_JOURNAL_DATABASE_FILE),
+    );
+    database.exec("UPDATE watcher_journal_schema SET checksum = 'stale'");
+    database.close();
+    await expectHeldUnready(journalRoot, "created by a different schema");
+  });
+
+  it("reports journal_unavailable while the journals cannot be opened and recovers on the next use, without a restart", async () => {
+    const journalRoot = await journalDirectory("midgard-journal-unavailable");
+    // A directory where the database file belongs: SQLite cannot open it.
+    const path = join(journalRoot, WATCHER_JOURNAL_DATABASE_FILE);
+    mkdirSync(path);
+    const { supervisor, operations, failure } = startSupervisor(journalRoot);
+    await expect(
+      supervisor.requestProgress({
+        observation: progressObservation({ hubOraclePolicyId: DEPLOYMENT }),
+        rollbackGeneration: "0",
+      }),
+    ).rejects.toThrow("watcher journals are unavailable");
+    await pause(10);
+    expect(supervisor.status()).toMatchObject({
+      phase: "accepting",
+      journalIntegrity: null,
+      journalUnavailable: expect.stringContaining(
+        "unable to open database file",
+      ),
+    });
+    expect(operations.api.status().readinessReasons).toContain(
+      "journal_unavailable",
+    );
+
+    // The cause clears. The next use opens the journals again and recovers
+    // them in this same process.
+    rmdirSync(path);
+    // A status read is a use: it opens the journals again.
+    const opened = () => supervisor.status().journalUnavailable === null;
+    for (let waited = 0; !opened() && waited < 5_000; waited += 50)
+      await pause(50);
+    expect(supervisor.status()).toMatchObject({
+      phase: "accepting",
+      journalIntegrity: null,
+      journalUnavailable: null,
+    });
+    expect(operations.api.status().readinessReasons).not.toContain(
+      "journal_unavailable",
+    );
+    expect(failure()).toBeUndefined();
+    await supervisor.close();
+  });
+
+  it("keeps an integrity failure latched: no retry clears it", async () => {
+    const journalRoot = await journalDirectory("midgard-journal-integrity");
+    const path = join(journalRoot, WATCHER_JOURNAL_DATABASE_FILE);
+    writeFileSync(path, Buffer.alloc(8_192, 0x5a));
+    const { supervisor, failure } = startSupervisor(journalRoot);
+    await pause(10);
+    expect(supervisor.status().journalIntegrity).toContain(
+      "file is not a database",
+    );
+    // Even a repaired file stays refused until the process restarts.
+    rmSync(path);
+    await expect(
+      supervisor.requestProgress({
+        observation: progressObservation({ hubOraclePolicyId: DEPLOYMENT }),
+        rollbackGeneration: "0",
+      }),
+    ).rejects.toThrow("file is not a database");
+    expect(supervisor.status()).toMatchObject({
+      phase: "accepting",
+      journalIntegrity: expect.stringContaining("file is not a database"),
+      journalUnavailable: null,
+    });
+    expect(failure()).toBeUndefined();
+    await supervisor.close();
+  });
+});

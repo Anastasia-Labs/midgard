@@ -1,0 +1,68 @@
+// Scheduling only: a hosted obligation is pending, never a local pass.
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { loadYaml } from "../ci/lint-workflows.mjs";
+import { matchesAny } from "./derive.mjs";
+
+export const RUNTIME_CHECKS = [
+  "demo-build",
+  "demo-typecheck",
+  "demo-boundary",
+  "demo-test",
+  "demo-test-db",
+  "tx-preparation:sdk",
+];
+export const RUNTIME_WORKFLOW = ".github/workflows/midgard-node-ci.yml";
+
+// The SDK lane runs exactly the two package suites demo-test runs in full.
+export const sdkLaneMatches = (root) => {
+  try {
+    return (
+      JSON.parse(readFileSync(resolve(root, "demo/package.json"), "utf8"))
+        .scripts?.["test:tx-prep:sdk"] ===
+      "pnpm --filter @al-ft/lucid-midgard test && pnpm --filter @al-ft/midgard-sdk test"
+    );
+  } catch {
+    return false;
+  }
+};
+
+// Only unknown routing (an unparseable workflow or a trigger other than plain
+// paths) keeps the work local; workflow-lint enforces the gate's shape.
+export const readRuntimeWorkflow = (root, { yaml = loadYaml(root) } = {}) => {
+  try {
+    if (!yaml) return undefined;
+    const workflow = yaml.parse(
+      readFileSync(resolve(root, RUNTIME_WORKFLOW), "utf8"),
+    );
+    const trigger = workflow.on?.pull_request;
+    if (!trigger || Object.keys(trigger).some((key) => key !== "paths"))
+      return undefined;
+    if (
+      !Array.isArray(trigger.paths) ||
+      trigger.paths.some(
+        (path) => typeof path !== "string" || path.startsWith("!"),
+      )
+    )
+      return undefined;
+    return {
+      paths: trigger.paths,
+      workflow: RUNTIME_WORKFLOW,
+      gate: "Node CI gate",
+      boundaryLane:
+        workflow.jobs?.["installed-boundaries"]?.steps?.some(
+          (step) =>
+            step.run === "node scripts/preflight.mjs --run demo-boundary" &&
+            step.if === undefined &&
+            !step["continue-on-error"],
+        ) === true,
+    };
+  } catch {
+    return undefined;
+  }
+};
+
+export const ciOwnsRuntime = (registry, changed, owner) =>
+  owner === "ci" &&
+  registry.runtimeWorkflow !== undefined &&
+  changed.some((path) => matchesAny(path, registry.runtimeWorkflow.paths));

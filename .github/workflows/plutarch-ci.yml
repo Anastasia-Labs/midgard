@@ -1,0 +1,113 @@
+name: Plutarch CI
+
+on:
+  push:
+    branches: ["main"]
+    paths:
+      - "onchain/plutarch/**"
+      - "config/deployments/**"
+      - "demo/scripts/deployment-profile*.mjs"
+      - "demo/scripts/package-tasks.mjs"
+      - "demo/scripts/lib/**"
+      - "demo/midgard-core/src/generated-deployment-profiles.ts"
+      - "demo/package.json"
+      - "demo/pnpm-lock.yaml"
+      - "scripts/lib/plutarch.mjs"
+      - "scripts/update-plutarch-pins.mjs"
+      - "scripts/ci/**"
+      - ".github/actions/**"
+      - ".github/workflows/plutarch-ci.yml"
+  pull_request:
+    paths:
+      - "onchain/plutarch/**"
+      - "config/deployments/**"
+      - "demo/scripts/deployment-profile*.mjs"
+      - "demo/scripts/package-tasks.mjs"
+      - "demo/scripts/lib/**"
+      - "demo/midgard-core/src/generated-deployment-profiles.ts"
+      - "demo/package.json"
+      - "demo/pnpm-lock.yaml"
+      - "scripts/lib/plutarch.mjs"
+      - "scripts/update-plutarch-pins.mjs"
+      - "scripts/ci/**"
+      - ".github/actions/**"
+      - ".github/workflows/plutarch-ci.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  deployment-profiles:
+    name: Deployment profiles
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: ./.github/actions/demo-setup
+        with:
+          install-filter: midgard-demo
+      - name: Check deployment profiles
+        run: |
+          pnpm --dir demo deployment:check preprod-testing
+          node --test demo/scripts/deployment-profiles.test.mjs demo/scripts/deployment-profiles.retention.test.mjs
+
+  plutarch-tests:
+    name: Plutarch build, test suite, and verifier pins
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version-file: demo/.nvmrc
+      - uses: cachix/install-nix-action@13d8dd58da0234aa297dedd986986ccb8e7f3e24 # v31.11.1
+        with:
+          github_access_token: ${{ github.token }}
+          extra_nix_config: |
+            accept-flake-config = true
+            allow-import-from-derivation = true
+      - uses: nix-community/cache-nix-action@7df957e333c1e5da7721f60227dbba6d06080569 # v7.0.2
+        with:
+          primary-key: plutarch-nix-${{ runner.os }}-${{ hashFiles('onchain/plutarch/flake.nix', 'onchain/plutarch/flake.lock', 'onchain/plutarch/nix/**', 'onchain/plutarch/cabal.project', 'onchain/plutarch/midgard-plutarch.cabal') }}
+          restore-prefixes-first-match: plutarch-nix-${{ runner.os }}-
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: |
+            ~/.cabal/packages
+            ~/.cabal/store
+          key: plutarch-cabal-${{ runner.os }}-${{ hashFiles('onchain/plutarch/cabal.project', 'onchain/plutarch/midgard-plutarch.cabal') }}
+          restore-keys: |
+            plutarch-cabal-${{ runner.os }}-
+      - name: Build and run Plutarch tests
+        run: >-
+          nix develop --accept-flake-config ./onchain/plutarch#ci --command bash -euo pipefail -c
+          'cd onchain/plutarch && cabal update && cabal build all && cabal test midgard-tests'
+      - name: Verify pure-Plutarch pins and blueprint export
+        if: ${{ !cancelled() }}
+        run: |
+          set -euo pipefail
+          nix develop --accept-flake-config ./onchain/plutarch#ci --command bash -euo pipefail -c '
+            bin="$(cd onchain/plutarch && cabal list-bin exe:midgard-export)"
+            MIDGARD_EXPORT_BIN="$bin" node scripts/preflight/plutarch-build-check.mjs
+            MIDGARD_EXPORT_BIN="$bin" node scripts/update-plutarch-pins.mjs --check
+          '
+
+  gate:
+    name: Plutarch CI gate
+    if: ${{ !cancelled() }}
+    needs: [deployment-profiles, plutarch-tests]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          sparse-checkout: scripts/ci
+      - name: Require every job to have succeeded
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: node scripts/ci/check-needs-results.mjs --allow success

@@ -1,0 +1,392 @@
+import { evaluateMidgardCekVerdictAsync } from "@al-ft/midgard-validation/phase-b";
+import { RejectCodes } from "@al-ft/midgard-validation/types";
+import { processedTxFromValidatedTx } from "@al-ft/midgard-validation/validation-candidate";
+import { SqlClient } from "@effect/sql/SqlClient";
+import {
+  Cause,
+  Chunk,
+  Duration,
+  Effect,
+  Exit,
+  Metric,
+  MutableRef,
+  Ref,
+  SubscriptionRef,
+} from "effect";
+
+import {
+  MempoolAcceptDB,
+  TxRejectionsDB,
+  WithdrawalsDB,
+} from "../database/index.js";
+import { DatabaseError } from "../database/utils/common.js";
+import { l1SlotNow } from "../l1-heads.js";
+import { canonicalSlotConfigForLucid } from "../lucid-time.js";
+import {
+  admissionCertRulesKey,
+  admissionRulesKey,
+} from "../mpf/admission-validation-cert.js";
+import {
+  candidateOfEncodedMaterial,
+  encodeAcceptedMaterial,
+} from "../mpf/commit-material.js";
+import {
+  isFollowerWriteHeld,
+  runAtFollowerView,
+} from "../services/follower-write-gate.js";
+import { Globals } from "../services/globals.globals.js";
+import { NodeConfig } from "../services/index.js";
+import { Lucid } from "../services/lucid.js";
+import {
+  MempoolLedgerCache,
+  ValidationPipelineEpochError,
+} from "../services/mempool-ledger-cache.mempool-ledger-cache-service.js";
+import { PendingPool, type PendingTx } from "../services/pending-pool.js";
+import {
+  decideAdmissionBatch,
+  summarizeRejections,
+  validationAcceptCounter,
+  validationBatchDurationTimer,
+  validationBatchSizeGauge,
+  validationPhaseBDurationTimer,
+  validationPhaseBLatencyGauge,
+  validationQueueDepthGauge,
+  validationRejectCounter,
+} from "./tx-queue-processor.classify-plutus-evaluation-failure.js";
+import {
+  selectValidationBatchSize,
+  type TxQueueProcessorActionResult,
+} from "./tx-queue-processor.run-phase-afor-batch.js";
+
+/** The verdicts that only say "not yet" for a peer-forwarded transaction. */
+const PEER_RETRYABLE_CODES: ReadonlySet<string> = new Set([
+  RejectCodes.InputNotFound,
+  RejectCodes.DependsOnRejectedTx,
+]);
+
+const readPendingWithdrawals = (globals: Globals) =>
+  Effect.gen(function* () {
+    const withdrawalsVersion = WithdrawalsDB.getPendingWithdrawalsVersion();
+    const gateEpoch = (yield* Ref.get(globals.FOLLOWER_WRITE_GATE)).epoch;
+    const cached = MutableRef.get(globals.PENDING_WITHDRAWALS);
+    if (
+      cached !== undefined &&
+      cached.withdrawalsVersion === withdrawalsVersion &&
+      cached.gateEpoch === gateEpoch
+    ) {
+      return cached.withdrawals;
+    }
+    const withdrawals = yield* WithdrawalsDB.retrievePendingWithdrawals(
+      cached?.withdrawals,
+    );
+    MutableRef.set(globals.PENDING_WITHDRAWALS, {
+      withdrawalsVersion,
+      gateEpoch,
+      withdrawals,
+    });
+    return withdrawals;
+  });
+
+const hex = (txId: Buffer) => txId.toString("hex");
+
+/**
+ * Expected epoch retirements, follower write gate holds, and fiber
+ * interruptions give their batch back immediately (no backoff delay or attempt
+ * escalation) so `wakeTxQueue` or stop-drain re-runs the parent batch first.
+ */
+const isImmediateGiveBackCause = (cause: Cause.Cause<unknown>): boolean => {
+  if (Cause.isInterruptedOnly(cause)) return true;
+  const failures = Chunk.toReadonlyArray(Cause.failures(cause));
+  return (
+    failures.length > 0 &&
+    Chunk.isEmpty(Cause.defects(cause)) &&
+    failures.every(
+      (error) =>
+        error instanceof ValidationPipelineEpochError ||
+        isFollowerWriteHeld(error),
+    )
+  );
+};
+
+/**
+ * Takes one batch from the pending pool and judges it. Every tx of the
+ * batch ends the action settled (its verdict stored), forgotten (a peer's
+ * "not yet") or given back to the pool for another attempt.
+ */
+export const txQueueProcessorAction: Effect.Effect<
+  TxQueueProcessorActionResult,
+  DatabaseError | Error,
+  SqlClient | NodeConfig | Globals | Lucid | MempoolLedgerCache | PendingPool
+> = Effect.gen(function* () {
+  const globals = yield* Globals;
+  const { api: lucid } = yield* Lucid;
+  const ledgerCache = yield* MempoolLedgerCache;
+  const pool = yield* PendingPool;
+  yield* Ref.set(globals.HEARTBEAT_TX_QUEUE_PROCESSOR, Date.now());
+  const nodeConfig = yield* NodeConfig;
+
+  const { txs: pendingTxs, queued } = pool.size();
+  yield* validationQueueDepthGauge(Effect.succeed(BigInt(pendingTxs)));
+  if (queued === 0) {
+    yield* ledgerCache.refreshStale;
+    yield* validationBatchSizeGauge(Effect.succeed(0n));
+    return { processed: false, claimedCount: 0, batchSize: 0 };
+  }
+  const batchSize = selectValidationBatchSize(
+    nodeConfig.VALIDATION_BATCH_SIZE,
+    queued,
+    nodeConfig.VALIDATION_BATCH_HARD_CAP,
+    nodeConfig.VALIDATION_MIN_BATCH,
+  );
+
+  // Validity intervals are judged at the L1 `slotNow`, read before any tx
+  // is taken: while no L1 tip has been read the tick takes nothing and the
+  // next tick retries.
+  const nowSlot = yield* Effect.either(l1SlotNow(lucid));
+  if (nowSlot._tag === "Left") {
+    yield* Effect.logWarning(
+      `tx-queue processor waiting for the L1 slot: ${nowSlot.left.message}`,
+    );
+    return { processed: false, claimedCount: 0, batchSize: 0 };
+  }
+  // Script contexts carry the validity range in this mapping; startup has
+  // already matched it against the deployment manifest, so a Lucid without
+  // one is a defect, never a state to wait out.
+  const l1SlotConfig = yield* Effect.try(() =>
+    canonicalSlotConfigForLucid(lucid),
+  ).pipe(Effect.orDie);
+  const takeStartedAt = Date.now();
+  return yield* Effect.acquireUseRelease(
+    // Batches are validated against the ledger in the order they are taken:
+    // the take and the Phase B sequence number are one step.
+    ledgerCache.withClaimLock(
+      Effect.gen(function* () {
+        const taken = pool.take(batchSize, takeStartedAt);
+        const phaseBSequence =
+          taken.length === 0
+            ? undefined
+            : yield* ledgerCache.registerPhaseBSequence.pipe(
+                Effect.onError(() =>
+                  Effect.sync(() => pool.giveBackImmediate(taken)),
+                ),
+              );
+        return { taken, phaseBSequence };
+      }),
+    ),
+    ({ taken, phaseBSequence }) =>
+      Effect.gen(function* () {
+        if (phaseBSequence === undefined) {
+          yield* validationBatchSizeGauge(Effect.succeed(0n));
+          return { processed: false, claimedCount: 0, batchSize };
+        }
+
+        const maxQueueWaitMs = taken.reduce(
+          (max, tx) => Math.max(max, takeStartedAt - tx.admittedAtMs),
+          0,
+        );
+        yield* validationBatchSizeGauge(Effect.succeed(BigInt(taken.length)));
+
+        const batchStart = Date.now();
+        // The pool remembers only its recent verdicts. A tx rejected
+        // before that, or before a restart, keeps its rejection: it is
+        // not validated again.
+        const alreadyRejected = new Set(
+          (yield* TxRejectionsDB.rejectedAmong(taken.map((tx) => tx.txId))).map(
+            hex,
+          ),
+        );
+        if (alreadyRejected.size > 0)
+          pool.settle(
+            taken.filter((tx) => alreadyRejected.has(tx.txIdHex)),
+            "rejected",
+          );
+        const batch =
+          alreadyRejected.size === 0
+            ? taken
+            : taken.filter((tx) => !alreadyRejected.has(tx.txIdHex));
+        const batchById = new Map(batch.map((tx) => [tx.txIdHex, tx]));
+        // Every verdict names one of this batch's Phase A candidates.
+        const pendingOf = (txId: Buffer) => batchById.get(hex(txId))!;
+
+        // Phase A ran when each tx was checked; its candidate came with it.
+        const candidates = batch.map((tx) =>
+          candidateOfEncodedMaterial(tx.material, {
+            txCbor: tx.txCbor,
+            arrivalSeq: BigInt(tx.seq),
+            createdAt: new Date(tx.admittedAtMs),
+          }),
+        );
+
+        const { reservations } = yield* readPendingWithdrawals(globals);
+        const certRulesKey = admissionCertRulesKey(
+          admissionRulesKey({
+            expectedNetworkId: nodeConfig.NETWORK === "Mainnet" ? 1n : 0n,
+            minFeeA: nodeConfig.MIN_FEE_A,
+            minFeeB: nodeConfig.MIN_FEE_B,
+          }),
+          l1SlotConfig,
+        );
+        const { phaseB, allRejected } = yield* phaseBSequence.runDecision(
+          Effect.gen(function* () {
+            const cachedState = yield* ledgerCache.currentState;
+            const phaseBStart = Date.now();
+            const { phaseB, allRejected } = yield* decideAdmissionBatch({
+              candidates,
+              reservations,
+              ledgerState: cachedState,
+              phaseBConfig: {
+                nowCardanoSlotNo: BigInt(nowSlot.right),
+                l1SlotConfig,
+                bucketConcurrency: nodeConfig.VALIDATION_G4_BUCKET_CONCURRENCY,
+                enforceScriptBudget: true,
+                evaluateCekVerdict: evaluateMidgardCekVerdictAsync,
+              },
+            });
+            yield* validationPhaseBLatencyGauge(
+              Effect.succeed(Date.now() - phaseBStart),
+            );
+            yield* validationPhaseBDurationTimer(
+              Effect.succeed(Duration.millis(Date.now() - phaseBStart)),
+            );
+
+            yield* ledgerCache.applySpeculativePatch(
+              phaseBSequence.sequence,
+              phaseB.statePatch,
+            );
+            return {
+              phaseB,
+              allRejected,
+            };
+          }),
+        );
+
+        // Prepare the next write while the previous sequence is in PostgreSQL.
+        // Verdicts, peer notifications and ledger promotion stay in sequence.
+        const accepted = phaseB.accepted.map((validated) => {
+          const pending = pendingOf(validated.ledgerTx.txId);
+          return {
+            pending,
+            submitSource: pending.submitSource,
+            tx: processedTxFromValidatedTx(validated),
+            material: encodeAcceptedMaterial(pending, validated, certRulesKey),
+          };
+        });
+        const persistAccepted = MempoolAcceptDB.acceptTxs(accepted);
+
+        yield* phaseBSequence.runPersistence(
+          Effect.gen(function* () {
+            // A peer-forwarded tx whose verdict only says "not yet" is
+            // forgotten, not rejected: the sender offers it again later.
+            const forgotten: PendingTx[] = [];
+            const rejectedTxs: PendingTx[] = [];
+            const rejected: (typeof allRejected)[number][] = [];
+            for (const rejection of allRejected) {
+              const pending = pendingOf(rejection.txId);
+              if (
+                pending.submitSource === "peer" &&
+                PEER_RETRYABLE_CODES.has(rejection.code)
+              ) {
+                forgotten.push(pending);
+                continue;
+              }
+              rejectedTxs.push(pending);
+              rejected.push(rejection);
+            }
+            if (forgotten.length > 0) {
+              pool.forget(forgotten);
+              yield* Effect.logInfo(
+                `Forgot ${forgotten.length.toString()} peer-forwarded L2 txs this node cannot validate yet; the peer-admission log names who sent them`,
+              ).pipe(
+                Effect.annotateLogs({
+                  txIds: forgotten.map(({ txIdHex }) => txIdHex),
+                }),
+              );
+            }
+            if (rejected.length > 0) {
+              const heldAccepted = new Set(
+                (yield* TxRejectionsDB.insertUnlessAccepted(
+                  rejected.map(({ txId, code, detail }) => ({
+                    [TxRejectionsDB.Columns.TX_ID]: txId,
+                    [TxRejectionsDB.Columns.REJECT_CODE]: code,
+                    [TxRejectionsDB.Columns.REJECT_DETAIL]: detail,
+                  })),
+                )).map(hex),
+              );
+              pool.settle(
+                rejectedTxs.filter(({ txIdHex }) => heldAccepted.has(txIdHex)),
+                "accepted",
+              );
+              pool.settle(
+                rejectedTxs.filter(({ txIdHex }) => !heldAccepted.has(txIdHex)),
+                "rejected",
+              );
+              (yield* Ref.get(globals.SOFT_FEED_PUBLISHER))?.rejected(
+                rejected.filter(
+                  (_, i) => !heldAccepted.has(rejectedTxs[i]!.txIdHex),
+                ),
+              );
+              yield* Metric.incrementBy(
+                validationRejectCounter,
+                BigInt(rejected.length - heldAccepted.size),
+              );
+            }
+
+            if (accepted.length > 0) {
+              yield* persistAccepted;
+              pool.settle(
+                accepted.map(({ pending }) => pending),
+                "accepted",
+              );
+              (yield* Ref.get(globals.SOFT_FEED_PUBLISHER))?.accepted(accepted);
+              // The delta query only selects native rows. Peer rows still
+              // participate in inventory repair on every L1 advance.
+              if (
+                accepted.some(({ submitSource }) => submitSource === "native")
+              )
+                yield* SubscriptionRef.update(
+                  globals.L2_PEER_FORWARD_GENERATION,
+                  (generation) => generation + 1,
+                );
+              yield* Metric.incrementBy(
+                validationAcceptCounter,
+                BigInt(phaseB.accepted.length),
+              );
+            }
+          }),
+        );
+
+        yield* Effect.logInfo(
+          `tx-queue validation batch done: queued=${taken.length}, accepted=${phaseB.accepted.length}, rejected=${allRejected.length + alreadyRejected.size}, queue_wait_max_ms=${maxQueueWaitMs.toString()}, rejected_by_code=[${summarizeRejections(allRejected)}]`,
+        );
+        const batchDurationMs = Date.now() - batchStart;
+        yield* validationBatchDurationTimer(
+          Effect.succeed(Duration.millis(batchDurationMs)),
+        );
+        return {
+          processed: true,
+          claimedCount: taken.length,
+          batchSize,
+        };
+      }),
+    ({ taken, phaseBSequence }, exit) => {
+      if (phaseBSequence === undefined) return Effect.void;
+      // Whatever the batch left unjudged goes back to the pool: a failed
+      // batch whole, a judged one not at all.
+      const giveBack = Effect.sync(() =>
+        Exit.isFailure(exit) && isImmediateGiveBackCause(exit.cause)
+          ? pool.giveBackImmediate(taken)
+          : pool.giveBack(taken, Date.now()),
+      );
+      const finish = phaseBSequence.cancel.pipe(Effect.ensuring(giveBack));
+      return Exit.isSuccess(exit)
+        ? finish
+        : finish.pipe(
+            Effect.ensuring(
+              ledgerCache.recoverPoisonedEpoch.pipe(
+                Effect.catchAllCause(Effect.logError),
+              ),
+            ),
+          );
+    },
+  );
+}).pipe(runAtFollowerView);

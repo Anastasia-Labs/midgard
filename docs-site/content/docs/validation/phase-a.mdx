@@ -1,0 +1,169 @@
+---
+title: "Phase A, Structural & Native Validation"
+description: "Phase A decodes each queued Midgard L2 transaction and runs stateless structural, signature, and native-script checks before it can progress to dependency-aware ledger validation."
+---
+
+Phase A is the **stateless, per-transaction** stage of the Midgard validation
+pipeline, implemented in `src/phase-a.ts`. It takes a batch of `QueuedTx`
+records and, for each one independently, decodes the submitted CBOR and applies
+a fixed sequence of checks. Nothing in Phase A depends on other transactions or on
+any UTxO state; that is Phase B's job.
+
+## Entry point
+
+```text
+export const runPhaseAValidation = (
+  queuedTxs: readonly QueuedTx[],
+  config: PhaseAConfig,
+): Effect.Effect<PhaseAResult>
+```
+
+Each queued transaction is validated with `Effect.forEach`, honoring the
+`config.concurrency` knob (values `<= 0` run `"unbounded"`). Results are
+partitioned into `accepted: PhaseAValidatedTx[]` and `rejected: RejectedTx[]`.
+A result is treated as accepted when it carries a `ledgerTx` field.
+
+`PhaseAConfig` supplies the parameters the checks need:
+
+```ts
+type PhaseAConfig = {
+  readonly expectedNetworkId: bigint;
+  readonly minFeeA: bigint;
+  readonly minFeeB: bigint;
+  readonly concurrency: number;
+  readonly consensusProfile?: MidgardConsensusProfile;
+};
+```
+
+## Per-transaction checks
+
+`validatePhaseASingle` runs the checks in order and returns the first rejection it
+encounters. The order matters, later checks assume earlier ones passed.
+
+`validatePhaseASingleDecoded` runs the same checks on a normal transaction the
+caller has already decoded with
+`decodeMidgardSubmittedNativeTxFromCanonicalCbor`, and returns exactly what
+`validatePhaseASingle` returns for those bytes without decoding them again. The
+node's submit check (`checkSubmittedTransaction`) uses it on its own decode.
+
+### 1. Decode
+
+The queued CBOR is decoded with
+`decodeMidgardSubmittedTxFromCanonicalCbor`. A decode failure maps to a specific
+reject code: a ledger-stage failure becomes `E_INVALID_OUTPUT` or
+`E_INVALID_FIELD_TYPE`, and any other failure becomes `E_CBOR_DESERIALIZATION`.
+
+### 2. Consensus and transaction body invariants
+
+After binding the decoded id to the queue id, Phase A requires the exact
+compiled V1 consensus profile and checks consensus size/count/encoding bounds.
+Carried Plutus programs are decoded later, whether or not the transaction runs
+them: witnesses at step 7, output reference scripts in Phase B. Reference
+inputs are resolved in Phase B.
+
+| Check          | Reject code                  | Condition                                                                    |
+| -------------- | ---------------------------- | ---------------------------------------------------------------------------- |
+| Tx id match    | `E_TX_HASH_MISMATCH`         | Decoded `ledgerTx.txId` must equal the queued `txId`.                        |
+| Validity flag  | `E_IS_VALID_FALSE_FORBIDDEN` | `ledgerTx.validity` must be `TxIsValid`.                                     |
+| Auxiliary data | `E_AUX_DATA_FORBIDDEN`       | `auxiliaryDataHash` must equal the canonical empty hash (`EMPTY_NULL_ROOT`). |
+| Network id     | `E_NETWORK_ID_MISMATCH`      | If present, `networkId` must equal `config.expectedNetworkId`.               |
+| Minimum fee    | `E_MIN_FEE`                  | `fee` must be `>= minFeeA * txCbor.length + minFeeB`.                        |
+
+<Callout type="info">
+  The minimum-fee formula is linear in the *serialized transaction size*, the
+  byte length of the queued CBOR, matching Cardano's `minFeeA`/`minFeeB` fee
+  model.
+</Callout>
+
+### 3. Input sets: `validateInputSets`
+
+- Rejects `E_EMPTY_INPUTS` when there are no spend inputs.
+- Rejects `E_DUPLICATE_INPUT_IN_TX` on a duplicated spend input, a duplicated
+  reference input, or an out-ref that appears in **both** the spend and
+  reference sets. Identity comparisons use the transaction id and output
+  index; rejection details render canonical bytes through `midgardOutRefToCborHex`.
+
+### 4. Validity interval: `validateValidityInterval`
+
+Rejects `E_INVALID_VALIDITY_INTERVAL_FORMAT` when a bound is negative, or when
+both bounds are present and `validityIntervalStart >= validityIntervalEnd`. The
+upper bound is exclusive, so such an interval contains no slot.
+
+### 5. Required signers: `validateRequiredSigners`
+
+Every hash in `requiredSignerHashes` must appear in the transaction's
+`witnessKeyHashes`, else `E_MISSING_REQUIRED_WITNESS`.
+
+### 6. VKey witness signatures: `verifyVKeyWitnessSignatures`
+
+Each `MidgardLedgerVKeyWitness` is checked with `verifyLedgerEd25519Signature`
+from `@al-ft/midgard-core`, which verifies exactly as the ledger does: the raw
+`vkey` must verify the `signature` over the transaction body hash (`txId`). A
+signature that does not verify yields `E_INVALID_SIGNATURE`. A failure of the
+check itself is raised and is never a verdict on the transaction.
+
+### 7. Witness scripts: `validateWitnessScripts`
+
+In witness item order, `verifyMidgardNativeScript` evaluates each `NativeCardano`
+script against the transaction's validity interval and the witness signer
+hashes; a failure yields `E_NATIVE_SCRIPT_INVALID`. A Plutus witness's carried
+program must decode, else `E_SCRIPT_PROGRAM_ENCODING`; it is evaluated in
+[Phase B](/docs/validation/phase-b).
+
+### 8. Required observers: `validateRequiredObservers`
+
+Rejects `E_INVALID_FIELD_TYPE` unless required-observer hashes are strictly
+ordered and unique.
+
+### 9. Script-evaluation preconditions: `validateScriptEvaluationPreconditions`
+
+When `requiresPlutusEvaluation` is set:
+
+- The `scriptIntegrityHash` must not be the canonical empty hash, a plutus
+  witness bundle requires a script-data commitment (`E_INVALID_FIELD_TYPE`).
+- If required observers are present, `networkId` must be set
+  (`E_INVALID_FIELD_TYPE`).
+
+### 10. Per-transaction execution cap: `validateDeclaredExUnits`
+
+A normal transaction's declared redeemer ex-units, summed over all its
+redeemers, must not exceed the consensus profile's per-transaction execution
+capability (Cardano's `maxTxExUnits`: 16,500,000 memory and 10,000,000,000
+steps) in either component (`E_TX_EX_UNITS`). Forced transactions carry no
+redeemers in this release.
+
+## Output: `PhaseAValidatedTx`
+
+On success, `buildPhaseAValidatedTx` (from `validation-candidate.ts`)
+materializes the candidate consumed by Phase B. `ledgerTx` is authoritative for
+transaction semantics; the `graph` and `derived` projections must be produced
+from `ledgerTx`, not authored independently by callers.
+
+```text
+type PhaseAValidatedTx = {
+  readonly ledgerTx: MidgardLedgerTx;            // authoritative semantics
+  readonly submission: { txCbor; arrivalSeq; createdAt };
+  readonly graph: {                              // consumed by Phase B
+    readonly spentOutRefHexes: readonly string[];
+    readonly referenceOutRefHexes: readonly string[];
+    readonly produced: readonly LedgerEntry[];
+  };
+  readonly derived: {                            // non-authoritative projections
+    readonly outputSum: MidgardValue;
+    readonly mintDelta: MidgardValueDelta;
+    readonly witnessKeyHashHexes: readonly string[];
+    // ...expectedNetworkId, script-hash projections, redeemerWitnessHash,
+    // requiresLocalScriptDiscovery
+  };
+};
+```
+
+If materialization throws, the transaction is rejected with `E_INVALID_OUTPUT`
+("failed to materialize Phase B candidate").
+
+<Callout type="info">
+  Phase A permits `"unbounded"` concurrency for non-positive configuration
+  values. Choose bounded concurrency for operational resource limits. The
+  dependency and double-spend reasoning that requires ordering is deferred to
+  [Phase B](/docs/validation/phase-b).
+</Callout>

@@ -1,0 +1,82 @@
+name: On-chain Review Surface
+
+# Review information, not a gate. Builds the blueprint at the merge base and at
+# the head and writes their ABI and compiled-size movement to the job summary
+# (scripts/ci/review-surface.mjs). Nothing is committed: a committed file may
+# not be a function of the blueprint, so the reviewer reads the movement off
+# fresh builds instead of a snapshot every on-chain change has to re-sync.
+on:
+  pull_request:
+    paths:
+      - "onchain/plutarch/**"
+      - "scripts/lib/plutarch.mjs"
+      - "scripts/ci/review-surface.mjs"
+      - ".github/workflows/onchain-review-surface.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: onchain-review-surface-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  review-surface:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version-file: demo/.nvmrc
+      - uses: cachix/install-nix-action@13d8dd58da0234aa297dedd986986ccb8e7f3e24 # v31.11.1
+        with:
+          github_access_token: ${{ github.token }}
+          extra_nix_config: |
+            accept-flake-config = true
+            allow-import-from-derivation = true
+      - uses: nix-community/cache-nix-action@7df957e333c1e5da7721f60227dbba6d06080569 # v7.0.2
+        with:
+          primary-key: plutarch-nix-${{ runner.os }}-${{ hashFiles('onchain/plutarch/flake.nix', 'onchain/plutarch/flake.lock', 'onchain/plutarch/nix/**', 'onchain/plutarch/cabal.project', 'onchain/plutarch/midgard-plutarch.cabal') }}
+          restore-prefixes-first-match: plutarch-nix-${{ runner.os }}-
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: |
+            ~/.cabal/packages
+            ~/.cabal/store
+          key: plutarch-cabal-${{ runner.os }}-${{ hashFiles('onchain/plutarch/cabal.project', 'onchain/plutarch/midgard-plutarch.cabal') }}
+          restore-keys: |
+            plutarch-cabal-${{ runner.os }}-
+
+      - name: Test the review surface
+        run: node --test scripts/ci/review-surface.test.mjs
+
+      - name: Build the head blueprint
+        run: >-
+          nix develop --accept-flake-config ./onchain/plutarch#ci --command bash -euo pipefail -c
+          'cd onchain/plutarch && cabal update && cabal run exe:midgard-export -- --profile preprod-testing "$RUNNER_TEMP/head.json"'
+
+      - name: Build the merge-base blueprint
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          merge_base="$(git merge-base "$BASE_SHA" HEAD)"
+          base="$RUNNER_TEMP/base-tree"
+          git worktree add --detach "$base" "$merge_base"
+          if [ ! -f "$base/onchain/plutarch/midgard-plutarch.cabal" ]; then
+            echo "::notice::merge base $merge_base predates midgard-plutarch; skipping diff"
+            exit 0
+          fi
+          nix develop --accept-flake-config "$base/onchain/plutarch#ci" --command bash -euo pipefail -c \
+            "cd '$base/onchain/plutarch' && cabal update && cabal run exe:midgard-export -- --profile preprod-testing '$RUNNER_TEMP/base.json'"
+
+      - name: Write the ABI and compiled-size movement to the summary
+        run: |
+          set -euo pipefail
+          if [ ! -f "$RUNNER_TEMP/base.json" ]; then
+            exit 0
+          fi
+          node scripts/ci/review-surface.mjs "$RUNNER_TEMP/base.json" "$RUNNER_TEMP/head.json" >> "$GITHUB_STEP_SUMMARY"

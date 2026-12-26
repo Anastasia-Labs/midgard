@@ -1,23 +1,33 @@
-{ repoRoot, inputs, pkgs, lib, system }:
+{ inputs, pkgs, lib }:
 
 let
-  modules = [{ }];
+  cabalProject = pkgs.haskell-nix.cabalProject' (
 
-  cabalProject = pkgs.haskell-nix.cabalProject' {
-    inherit modules;
-    src = ../.;
-    name = "midgard-contracts";
-    compiler-nix-name = "ghc966";
-    inputMap = {
-      "https://chap.intersectmbo.org/" = inputs.CHaP;
-    };
-    shell.withHoogle = false;
-  };
+    { config, pkgs, ... }:
 
-  project = lib.iogx.mkHaskellProject {
-    inherit cabalProject;
-    shellArgs = repoRoot.nix.shell;
-  };
+    {
+      name = "midgard-plutarch";
+
+      compiler-nix-name = lib.mkDefault "ghc966";
+
+      src = lib.cleanSource ../.;
+
+      flake.variants = {
+        ghc966 = { }; # Alias for the default variant
+      };
+
+      inputMap = { "https://chap.intersectmbo.org/" = inputs.CHaP; };
+
+      cabalProjectLocal = ''
+        package midgard-plutarch
+          ghc-options: -Werror
+      '';
+      modules = [{
+        packages = { };
+      }];
+    }
+  );
 
 in
-project
+
+cabalProject

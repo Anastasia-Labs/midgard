@@ -1,0 +1,180 @@
+---
+title: "Phase B, Script & Ledger Evaluation"
+description: "How Phase B validates transactions against the ledger: dependency ordering, local script evaluation, and value preservation."
+---
+
+Phase B is the **dependency-aware, stateful** stage of the pipeline,
+implemented in `src/phase-b.ts`. It takes the `PhaseAValidatedTx` candidates
+that survived [Phase A](/docs/validation/phase-a), reasons about how they
+consume and produce UTxOs, and validates each against an evolving ledger state, including local script execution.
+
+## Entry point
+
+```text
+export const runPhaseBValidationWithPatch = (
+  phaseACandidates: readonly PhaseAValidatedTx[],
+  preStateEntries: PreState,
+  config: PhaseBConfig,
+): Effect.Effect<PhaseBResultWithPatch, Error>
+```
+
+`PreState` is either a list of `LedgerEntry` rows or an already-built
+`UTxOState` (`Map<string, Buffer>` from out-ref hex to output CBOR). The result
+extends `PhaseBResult` (`accepted` / `rejected`) with a `statePatch`:
+
+```ts
+type UTxOStatePatch = {
+  readonly deletedOutRefs: readonly string[];
+  readonly upsertedOutRefs: readonly (readonly [string, Buffer])[];
+};
+```
+
+`applyUTxOStatePatch(state, patch)` mutates a `UTxOState` in place: it deletes
+spent out-refs and upserts produced ones, so the caller can advance ledger state
+after a validated batch.
+
+`PhaseBConfig` controls slot context and execution:
+
+```ts
+type PhaseBConfig = {
+  readonly nowCardanoSlotNo: bigint;
+  // The deployment manifest's L1 slot mapping (`l1SlotConfig`).
+  readonly l1SlotConfig: L1SlotConfig;
+  readonly bucketConcurrency: number;
+  readonly enforceScriptBudget?: boolean;
+  // Optional process-local evaluateProofScript callback.
+};
+```
+
+## Dependency ordering
+
+Phase B does not validate candidates in arrival order. It builds a dependency
+graph and processes it so that a transaction spending another's output is
+evaluated after its producer.
+
+<Mermaid
+  chart={`flowchart TD
+  N[buildNodes: candidates to CandidateNodes] --> C[findCycleNodes]
+  C -->|cycle members| RC[reject E_DEPENDENCY_CYCLE]
+  C --> IND[compute indegree from pending parents]
+  IND --> RQ[readyQueue: indegree 0]
+  RQ --> BK[buildConflictComponents]
+  BK --> EV[validateCandidateAgainstState per bucket]
+  EV -->|accepted| PATCH[update spentByAccepted + statePatch]
+  EV -->|rejected| CAS[cascadeRejectDescendants]
+  PATCH --> RQ
+`}
+/>
+
+- **`buildNodes`** wraps each candidate as a `CandidateNode` with its spent and
+  reference out-ref sets and its parent/child links.
+- **`findCycleNodes`** identifies transactions that are part of a dependency
+  cycle; each is rejected with `E_DEPENDENCY_CYCLE`.
+- Remaining nodes are processed by a Kahn-style topological sweep using
+  `indegree` over still-`pending` parents. Nodes with indegree 0 enter the
+  `readyQueue`.
+- **`buildConflictComponents`** groups mutually conflicting transactions into connected
+  components. Transactions within a component run serially; independent
+  components may run concurrently at `config.bucketConcurrency`.
+- When a candidate is rejected, **`cascadeRejectDescendants`** rejects its
+  dependents with `E_DEPENDS_ON_REJECTED_TX`.
+
+## Per-candidate validation
+
+`validateCandidateAgainstState` runs the stateful checks against the current
+state view (base state plus the accumulating patch):
+
+| Check                                        | Reject code                                           |
+| -------------------------------------------- | ----------------------------------------------------- |
+| `start <= nowCardanoSlotNo < end`            | `E_VALIDITY_INTERVAL_MISMATCH`                        |
+| Double-spend against already-accepted spends | `E_DOUBLE_SPEND`                                      |
+| Input resolves in current state              | `E_INPUT_NOT_FOUND`                                   |
+| Missing witness / observer authorization     | `E_MISSING_REQUIRED_WITNESS`                          |
+| Reference input or output decode failure     | `E_INVALID_OUTPUT`                                    |
+| Output reference script does not decode      | `E_SCRIPT_PROGRAM_ENCODING`                           |
+| Script execution failure                     | `E_NATIVE_SCRIPT_INVALID` / `E_PLUTUS_SCRIPT_INVALID` |
+| Output below its size-based minimum Ada      | `E_MIN_ADA`                                           |
+| Value not preserved                          | `E_VALUE_NOT_PRESERVED`                               |
+
+On acceptance, the candidate's spent out-refs are added to `spentByAccepted` and
+recorded as deletions in the state patch, and its produced outputs are upserted, so a later dependent transaction in the same batch can resolve them.
+
+## Local script evaluation
+
+Non-native scripts are executed locally rather than deferred to the L1 ledger.
+The relevant modules:
+
+### Canonical V1 execution
+
+Phase B resolves the exact carried script bytes, builds the script context,
+and evaluates the Flat program with the PV11 evaluator and declared budget.
+Verdict mode can run in process or through the validation worker. Proof mode
+derives the local CEK graph and structural trace from the same script bytes
+when dispute evidence is needed.
+
+Script decoding and evaluation require compatible dependency capabilities.
+Their absence or failure raises an operational error; it does not create a
+script-rejection verdict.
+
+### `script-source.ts`
+
+Resolves where a script comes from. A `ScriptSource` records its `origin`
+(`"inline"` or `"reference"`), a `LocalScriptVersion`
+(`"NativeCardano" | "PlutusV3" | "MidgardV1"`), the script bytes, and its hash.
+`resolveScriptSource(scriptHash, sources)` looks up a source by hash, this is
+how reference scripts on resolved outputs are matched to the hash a redeemer
+points at.
+
+### `script-context.ts`
+
+Builds the Plutus data passed to a script. Two shapes are produced depending on
+the script version:
+
+- **`buildPlutusV3ScriptContext`**: a Cardano Plutus V3 `ScriptContext`
+  (`txInfo`, `redeemer`, `scriptInfo`) using Cardano-encoded addresses.
+- **`buildMidgardScriptContext`**: Midgard's own context shape, using
+  Midgard-encoded addresses and the Midgard script-purpose encoding (including
+  the `receive` purpose that Cardano contexts do not have).
+
+`ScriptContextView` is the intermediate structure the builders read from. It contains
+resolved inputs, reference inputs, outputs, fee, validity bounds, observers,
+signatories, the mint value, and the redeemers with their purposes.
+
+Both builders present the body's slot interval as Cardano does: a POSIX-millisecond
+`validRange` converted with `l1SlotConfig`, with an inclusive lower bound, a strict
+upper bound, and an absent bound as an inclusive `NegInf` or `PosInf`. The deployed
+transaction-info validator is applied with the same mapping, so a different one would
+build contexts the chain never sees.
+
+<Callout type="info">
+  Because scripts evaluate against a context built from the *resolved* inputs,
+  Phase B must first resolve every spend and reference input to a concrete
+  output in the current state. That is why script evaluation is a Phase B
+  concern and not possible in stateless Phase A.
+</Callout>
+
+### Budget enforcement
+
+`runLocalScriptEvaluation` is called with `config.enforceScriptBudget !== false`,
+so budget enforcement is on by default and can be disabled by setting
+`enforceScriptBudget: false` in `PhaseBConfig`.
+
+## Value preservation
+
+After scripts pass, `validateCandidateAgainstState` checks the ledger value
+equation with `valuePreservationDelta`:
+
+```
+inputs − fee + mint − outputs = 0
+```
+
+If the resulting delta is non-zero (`isZeroValueDelta` is false), the
+transaction is rejected `E_VALUE_NOT_PRESERVED` with a human-readable
+`describeValueDelta` detail. See
+[Value Accounting](/docs/validation/value-accounting) for the arithmetic.
+
+<Callout type="warn">
+  Phase B validates L2 ledger semantics off-chain. The authoritative settlement
+  guarantees, and how a mismatch becomes a fraud proof, are defined in [Phase
+  Two Validation](/docs/spec/phase-two-validation) of the specification.
+</Callout>

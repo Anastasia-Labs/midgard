@@ -1,0 +1,428 @@
+{
+  "about": "Every generated-artifact channel committed in this repository. Read by affected-channels.mjs; --verify-table fails when the tree has a generator, ledger or generated file that no channel claims. Commands run from the repository root.",
+  "inputSets": {
+    "@golden-channel": ["demo/midgard-core/scripts/golden-channel.mjs"]
+  },
+  "channels": [
+    {
+      "id": "native-tx-carriage-wire-v1",
+      "kind": "golden",
+      "summary": "Carriage wire (Plutus Data) surface from the SDK schemas: JSON fixture.",
+      "generators": [
+        "demo/midgard-sdk/scripts/generate-native-tx-carriage-wire-v1-goldens.mjs",
+        "demo/midgard-sdk/scripts/generate-native-tx-carriage-wire-v1-goldens.vectors.mjs",
+        "demo/midgard-sdk/scripts/generate-native-tx-carriage-wire-v1-goldens.negative-vectors.mjs"
+      ],
+      "packageScripts": [
+        "demo/midgard-sdk:fixtures:native-tx-carriage-wire-v1:sync",
+        "demo/midgard-sdk:fixtures:native-tx-carriage-wire-v1:check"
+      ],
+      "producers": ["demo/midgard-sdk"],
+      "inputs": ["@golden-channel"],
+      "outputs": [
+        "demo/midgard-sdk/tests/fixtures/native-tx-carriage-wire-v1.generated.json"
+      ],
+      "sync": {
+        "run": "pnpm --dir demo/midgard-sdk run fixtures:native-tx-carriage-wire-v1:sync"
+      },
+      "check": {
+        "run": "pnpm --dir demo/midgard-sdk run fixtures:native-tx-carriage-wire-v1:check"
+      },
+      "ci": {
+        "workflow": ".github/workflows/midgard-node-ci.yml",
+        "step": "Check native V1 carriage wire golden vectors"
+      }
+    },
+    {
+      "id": "canonical-decodability-v1",
+      "kind": "golden",
+      "summary": "Canonical-decodability verdicts and wire vectors: JSON fixture.",
+      "generators": [
+        "demo/midgard-sdk/scripts/generate-canonical-decodability-v1-goldens.mjs",
+        "demo/midgard-sdk/scripts/generate-canonical-decodability-v1-goldens.verdict-vectors.mjs"
+      ],
+      "packageScripts": [
+        "demo/midgard-sdk:fixtures:canonical-decodability-v1:sync",
+        "demo/midgard-sdk:fixtures:canonical-decodability-v1:check"
+      ],
+      "producers": ["demo/midgard-sdk"],
+      "inputs": ["@golden-channel"],
+      "outputs": [
+        "demo/midgard-sdk/tests/fixtures/canonical-decodability-v1.generated.json"
+      ],
+      "sync": {
+        "run": "pnpm --dir demo/midgard-sdk run fixtures:canonical-decodability-v1:sync"
+      },
+      "check": {
+        "run": "pnpm --dir demo/midgard-sdk run fixtures:canonical-decodability-v1:check"
+      },
+      "ci": {
+        "workflow": ".github/workflows/midgard-node-ci.yml",
+        "step": "Check canonical-decodability golden vectors"
+      }
+    },
+    {
+      "id": "committed-field-shape-v1",
+      "kind": "golden",
+      "summary": "Committed-field-shape verdicts and wire vectors: JSON fixture.",
+      "generators": [
+        "demo/midgard-sdk/scripts/generate-committed-field-shape-v1-goldens.mjs",
+        "demo/midgard-sdk/scripts/generate-committed-field-shape-v1-goldens.verdict-vectors.mjs"
+      ],
+      "packageScripts": [
+        "demo/midgard-sdk:fixtures:committed-field-shape-v1:sync",
+        "demo/midgard-sdk:fixtures:committed-field-shape-v1:check"
+      ],
+      "producers": ["demo/midgard-sdk"],
+      "inputs": ["@golden-channel"],
+      "outputs": [
+        "demo/midgard-sdk/tests/fixtures/committed-field-shape-v1.generated.json"
+      ],
+      "sync": {
+        "run": "pnpm --dir demo/midgard-sdk run fixtures:committed-field-shape-v1:sync"
+      },
+      "check": {
+        "run": "pnpm --dir demo/midgard-sdk run fixtures:committed-field-shape-v1:check"
+      },
+      "ci": {
+        "workflow": ".github/workflows/midgard-node-ci.yml",
+        "step": "Check committed-field-shape golden vectors"
+      }
+    },
+    {
+      "id": "da-commitment-v1",
+      "kind": "golden",
+      "summary": "DA CommitmentV1 / commitment_hash_v1 / attestation_message_v1 / ChallengeRecordV1 / challenge_asset_name_v1 vectors at 1, 16 and 64 tranches: JSON fixture.",
+      "generators": [
+        "demo/midgard-sdk/scripts/generate-da-commitment-v1-goldens.mjs"
+      ],
+      "packageScripts": [
+        "demo/midgard-sdk:fixtures:da-commitment-v1:sync",
+        "demo/midgard-sdk:fixtures:da-commitment-v1:check"
+      ],
+      "producers": [],
+      "inputs": [
+        "@golden-channel",
+        "demo/midgard-sdk/scripts/da-vector-support.mjs"
+      ],
+      "outputs": [
+        "demo/midgard-sdk/tests/fixtures/da-commitment-v1.generated.json"
+      ],
+      "sync": {
+        "run": "pnpm --dir demo/midgard-sdk run fixtures:da-commitment-v1:sync"
+      },
+      "check": {
+        "run": "pnpm --dir demo/midgard-sdk run fixtures:da-commitment-v1:check"
+      },
+      "ci": {
+        "workflow": ".github/workflows/midgard-node-ci.yml",
+        "step": "Check DA commitment golden vectors"
+      }
+    },
+    {
+      "id": "da-bond-pool-v1",
+      "kind": "golden",
+      "summary": "Pooled DA bond vectors: DaBondPoolDatum (Bonded, Withdrawing at 0 / small / POSIX ms / 2^63-1), the InitPool mint redeemer and all five pool spend redeemers, AvailabilityChallengeStatus in both arms, and ParametersV1 at max_tranche_count 1, 16 and 64 with the preprod-testing da_bond amounts: JSON fixture. demo/midgard-sdk/tests/da-golden-vectors.test.ts reproduces this fixture and the da-commitment-v1 one with the SDK codecs.",
+      "generators": [
+        "demo/midgard-sdk/scripts/generate-da-bond-pool-v1-goldens.mjs"
+      ],
+      "packageScripts": [
+        "demo/midgard-sdk:fixtures:da-bond-pool-v1:sync",
+        "demo/midgard-sdk:fixtures:da-bond-pool-v1:check"
+      ],
+      "producers": [],
+      "inputs": [
+        "@golden-channel",
+        "demo/midgard-sdk/scripts/da-vector-support.mjs",
+        "demo/scripts/deployment-profiles.mjs",
+        "config/deployments/preprod-testing.yaml"
+      ],
+      "outputs": [
+        "demo/midgard-sdk/tests/fixtures/da-bond-pool-v1.generated.json"
+      ],
+      "sync": {
+        "run": "pnpm --dir demo/midgard-sdk run fixtures:da-bond-pool-v1:sync"
+      },
+      "check": {
+        "run": "pnpm --dir demo/midgard-sdk run fixtures:da-bond-pool-v1:check"
+      },
+      "ci": {
+        "workflow": ".github/workflows/midgard-node-ci.yml",
+        "step": "Check DA bond pool golden vectors"
+      }
+    },
+    {
+      "id": "script-decode-haskell-v1",
+      "kind": "golden",
+      "summary": "Cardano's own verdict (deserialiseScript and mkTermToEvaluate at protocol version 11) on every PlutusV3 script-decode golden script and seeded one-bit flips, as the record the step machine must reach. Sync and check need MIDGARD_SCRIPT_DECODE_PROBE set to the built probe.",
+      "generators": [
+        "demo/midgard-validation/scripts/generate-script-decode-haskell-v1-vectors.mjs"
+      ],
+      "packageScripts": [
+        "demo/midgard-validation:fixtures:script-decode-haskell-v1:sync",
+        "demo/midgard-validation:fixtures:script-decode-haskell-v1:check"
+      ],
+      "producers": ["demo/midgard-validation"],
+      "inputs": [
+        "@golden-channel",
+        "demo/midgard-validation/tests/fixtures/script-decode-step-v1.vectors.mjs",
+        "demo/midgard-validation/scripts/haskell/ScriptDecodeProbe.hs"
+      ],
+      "outputs": [
+        "demo/midgard-validation/tests/fixtures/script-decode-haskell-v1.vectors.json"
+      ],
+      "sync": {
+        "run": "pnpm --dir demo/midgard-validation run fixtures:script-decode-haskell-v1:sync"
+      },
+      "check": {
+        "run": "pnpm --dir demo/midgard-validation run fixtures:script-decode-haskell-v1:check"
+      },
+      "ci": {
+        "none": "The check needs a built Haskell probe, which no workflow builds."
+      }
+    },
+    {
+      "id": "retained-da-boundary-corpus-v1",
+      "kind": "golden",
+      "summary": "The maximum-shape retained-DA transactions the midgard-validation boundary tests build, as the corpus the DA committee and fault-proof consumers decode. The run replays the producer tests in midgard-validation, then both consumer suites against the regenerated corpus, for about 30 minutes.",
+      "generators": [
+        "demo/midgard-fault-proofs/scripts/generate-retained-da-boundary-corpus-v1.mjs"
+      ],
+      "packageScripts": [
+        "demo/midgard-fault-proofs:fixtures:retained-da-boundary-corpus-v1:sync",
+        "demo/midgard-fault-proofs:fixtures:retained-da-boundary-corpus-v1:check"
+      ],
+      "producers": [
+        "demo/midgard-validation",
+        "demo/da-committee-node",
+        "demo/midgard-fault-proofs"
+      ],
+      "inputs": ["@golden-channel", "demo/midgard-validation/tests/**"],
+      "outputs": [
+        "demo/midgard-fault-proofs/tests/fixtures/retained-da-boundary-corpus-v1.json"
+      ],
+      "sync": {
+        "run": "pnpm --dir demo/midgard-fault-proofs run fixtures:retained-da-boundary-corpus-v1:sync"
+      },
+      "check": {
+        "run": "pnpm --dir demo/midgard-fault-proofs run fixtures:retained-da-boundary-corpus-v1:check"
+      },
+      "ci": {
+        "none": "The check replays the midgard-validation boundary producers for about 30 minutes, which no workflow runs."
+      }
+    },
+    {
+      "id": "lucid-native-fixtures",
+      "kind": "fixture",
+      "summary": "The three lucid-midgard native transaction fixtures, written by their own vitest suites under MIDGARD_SYNC_FIXTURES=1 and asserted by the same suites without it.",
+      "generators": [
+        "demo/lucid-midgard/tests/native-high-cardinality-fixture.test.ts",
+        "demo/lucid-midgard/tests/native-size-balanced-fixture.test.ts",
+        "demo/lucid-midgard/tests/native-ordinary-fixture.test.ts"
+      ],
+      "writerEnv": ["MIDGARD_SYNC_FIXTURES"],
+      "packageScripts": [
+        "demo/lucid-midgard:fixtures:native-high-cardinality:sync",
+        "demo/lucid-midgard:fixtures:native-size-balanced:sync",
+        "demo/lucid-midgard:fixtures:native-ordinary:sync"
+      ],
+      "producers": ["demo/lucid-midgard"],
+      "inputs": [],
+      "outputs": [
+        "demo/lucid-midgard/tests/fixtures/native-high-cardinality.json",
+        "demo/lucid-midgard/tests/fixtures/native-size-balanced-15_5k.json",
+        "demo/lucid-midgard/tests/fixtures/native-ordinary-golden.json"
+      ],
+      "sync": {
+        "run": "pnpm --dir demo/lucid-midgard run fixtures:native-high-cardinality:sync && pnpm --dir demo/lucid-midgard run fixtures:native-size-balanced:sync && pnpm --dir demo/lucid-midgard run fixtures:native-ordinary:sync"
+      },
+      "check": {
+        "run": "pnpm --dir demo/lucid-midgard exec vitest run tests/native-high-cardinality-fixture.test.ts tests/native-size-balanced-fixture.test.ts tests/native-ordinary-fixture.test.ts"
+      },
+      "ci": {
+        "workflow": ".github/workflows/midgard-node-ci.yml",
+        "step": "Test lucid-midgard",
+        "via": "demo/lucid-midgard/tests/native-ordinary-fixture.test.ts"
+      }
+    },
+    {
+      "id": "consensus-profile-doc",
+      "kind": "doc",
+      "summary": "The generated block of docs/consensus-profile-v1.md, rendered from the built midgard-core consensus profile.",
+      "generators": [
+        "demo/midgard-core/scripts/sync-consensus-profile-doc-v1.mjs"
+      ],
+      "packageScripts": [
+        "demo/midgard-core:docs:consensus-profile-v1:sync",
+        "demo/midgard-core:docs:consensus-profile-v1:check"
+      ],
+      "producers": ["demo/midgard-core"],
+      "inputs": ["config/deployments/*.yaml"],
+      "outputs": ["docs/consensus-profile-v1.md"],
+      "sync": {
+        "run": "pnpm --dir demo/midgard-core run docs:consensus-profile-v1:sync"
+      },
+      "check": {
+        "run": "pnpm --dir demo/midgard-core run docs:consensus-profile-v1:check"
+      },
+      "ci": {
+        "workflow": ".github/workflows/midgard-node-ci.yml",
+        "step": "Check canonical V1 profile documentation"
+      }
+    },
+    {
+      "id": "public-testnet-parameters-doc",
+      "kind": "doc",
+      "summary": "The generated table of docs/public-testnet-parameters.md, rendered from the preprod-public deployment profile.",
+      "generators": [
+        "demo/midgard-core/scripts/sync-public-testnet-parameters-doc.mjs"
+      ],
+      "packageScripts": [
+        "demo/midgard-core:docs:public-testnet-parameters:sync",
+        "demo/midgard-core:docs:public-testnet-parameters:check"
+      ],
+      "producers": [],
+      "inputs": ["config/deployments/preprod-public.yaml"],
+      "outputs": ["docs/public-testnet-parameters.md"],
+      "sync": {
+        "run": "pnpm --dir demo/midgard-core run docs:public-testnet-parameters:sync"
+      },
+      "check": {
+        "run": "pnpm --dir demo/midgard-core run docs:public-testnet-parameters:check"
+      },
+      "ci": {
+        "workflow": ".github/workflows/midgard-node-ci.yml",
+        "step": "Check public testnet parameter table"
+      }
+    },
+    {
+      "id": "deployment-profiles",
+      "kind": "config",
+      "summary": "Plutarch profile definitions and the typed off-chain profile module, generated from config/deployments/*.yaml and config/deployments/plutarch-pins.json.",
+      "generators": [
+        "demo/scripts/deployment-profiles.mjs",
+        "demo/scripts/deployment-profile-plutarch.mjs",
+        "demo/scripts/deployment-profile-identity.mjs",
+        "demo/scripts/deployment-profile-da.mjs",
+        "demo/scripts/deployment-profile-names.mjs",
+        "demo/scripts/deployment-profile-budgets.mjs",
+        "demo/scripts/deployment-profile-operator-economics.mjs"
+      ],
+      "packageScripts": [
+        "demo:deployment:generate",
+        "demo:deployment:check",
+        "demo:deployment:build"
+      ],
+      "inputs": [
+        "config/deployments/*.yaml",
+        "config/deployments/plutarch-pins.json"
+      ],
+      "outputs": [
+        "onchain/plutarch/src/Midgard/Env/Profiles.hs",
+        "demo/midgard-core/src/generated-deployment-profiles.ts"
+      ],
+      "sync": {
+        "run": "pnpm --dir demo run deployment:generate preprod-testing"
+      },
+      "check": {
+        "run": "pnpm --dir demo run deployment:check preprod-testing && node --test demo/scripts/deployment-profiles.test.mjs demo/scripts/deployment-profiles.retention.test.mjs"
+      },
+      "ci": {
+        "workflow": ".github/workflows/plutarch-ci.yml",
+        "step": "Check deployment profiles"
+      }
+    },
+    {
+      "id": "nix-fixed-output-hashes",
+      "kind": "lockfile",
+      "summary": "The hashes of the pnpm store and Go modules the Nix packages fetch, each with a record of the inputs it was taken from.",
+      "inputs": [
+        "demo/pnpm-lock.yaml",
+        "demo/pnpm-workspace.yaml",
+        "demo/patches/*.patch",
+        "demo/l1-node-transport/native/go.mod",
+        "demo/l1-node-transport/native/go.sum",
+        "demo/toolchain.json",
+        "demo/package.json",
+        "demo/flake.nix",
+        "demo/flake.lock",
+        "demo/nix/workspace.nix",
+        "demo/nix/pnpm-store-side-effect-times.mjs"
+      ],
+      "outputs": ["demo/nix/fixed-output-hashes.json"],
+      "sync": {
+        "run": "node scripts/release/nix-hashes.mjs --write"
+      },
+      "check": {
+        "run": "node scripts/release/nix-hashes.mjs"
+      },
+      "ci": {
+        "workflow": ".github/workflows/repo-tools-ci.yml",
+        "step": "Check the Nix dependency hashes are current"
+      },
+      "generators": ["scripts/release/nix-hashes.mjs"]
+    }
+  ],
+  "ignored": [
+    {
+      "path": "demo/mg-sequencer/tests/benchmarks/scripts/generate-validation-fixtures.mjs",
+      "why": "Writes the validation benchmark's ledger and transaction-sequence fixtures, which are gitignored; nothing it writes is committed."
+    },
+    {
+      "packageScript": "demo/mg-sequencer:bench:fixtures:generate",
+      "why": "Runs generate-validation-fixtures.mjs; nothing it writes is committed."
+    },
+    {
+      "path": "demo/midgard-core/scripts/write-dist-source-digest.mjs",
+      "why": "Stamps the gitignored dist/ after a build; nothing it writes is committed."
+    },
+    {
+      "path": "demo/midgard-sdk/scripts/write-cjs-declarations.mjs",
+      "why": "Writes the CommonJS type declarations into the gitignored dist/ after a build; nothing it writes is committed."
+    },
+    {
+      "path": "scripts/sync-blueprint-from.mjs",
+      "why": "Copies the untracked onchain/plutarch/plutus.json and its gitignored build record from another checkout; nothing it writes is committed."
+    },
+    {
+      "packageScript": "demo/midgard-node-tools:stress-corpus-generate",
+      "why": "Writes a stress corpus to a caller-chosen path at run time; nothing is committed."
+    },
+    {
+      "path": "scripts/release/blueprint-rebuild.mjs",
+      "why": "Writes independent compiler receipts, private source archives and untracked blueprints only to a caller-chosen new release-evidence directory; nothing it writes is committed."
+    },
+    {
+      "path": "scripts/release/check-image-inputs.mjs",
+      "why": "Writes the verified public image build-input identity inside the isolated image build; nothing it writes is committed."
+    },
+    {
+      "path": "demo/mg-sequencer/tests/fixtures/transaction-root-v1.generated.json",
+      "why": "Frozen parity vector fixture retained after the legacy Aiken generator was removed; read by TypeScript tests."
+    },
+    {
+      "path": "demo/midgard-core/tests/fixtures/forced-tx-admission-v1.generated.json",
+      "why": "Frozen parity vector fixture retained after the legacy Aiken generator was removed; read by TypeScript tests."
+    },
+    {
+      "path": "demo/midgard-core/tests/fixtures/mpf-node-encoding-v1.generated.json",
+      "why": "Frozen parity vector fixture retained after the legacy Aiken generator was removed; read by TypeScript tests."
+    },
+    {
+      "path": "demo/midgard-core/tests/fixtures/native-tx-field-items-v1.generated.json",
+      "why": "Frozen parity vector fixture retained after the legacy Aiken generator was removed; read by TypeScript tests."
+    },
+    {
+      "path": "demo/midgard-core/tests/fixtures/native-tx-vector-v1.generated.json",
+      "why": "Frozen parity vector fixture retained after the legacy Aiken generator was removed; read by TypeScript tests."
+    },
+    {
+      "path": "demo/midgard-validation/tests/fixtures/cek-builtin-cardano-v1.generated.json",
+      "why": "Frozen parity vector fixture retained after the legacy Aiken generator was removed; read by TypeScript tests."
+    },
+    {
+      "path": "demo/midgard-validation/tests/fixtures/validation-auxiliary-witness-v1.generated.json",
+      "why": "Frozen parity vector fixture retained after the legacy Aiken generator was removed; read by TypeScript tests."
+    }
+  ]
+}

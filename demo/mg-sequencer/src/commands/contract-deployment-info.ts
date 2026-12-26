@@ -1,0 +1,52 @@
+/**
+ * Builds and writes a deployment manifest for the currently configured Midgard
+ * validator bundle.
+ *
+ * The manifest is keyed by explicit script names such as `depositMint` and
+ * `depositSpend`, because many logical contracts compile to distinct scripts for
+ * different purposes. Each entry records the compiled script bytes, its
+ * corresponding script hash/policy id, and any matching reference-script UTxO
+ * currently published in the dedicated reference-script wallet.
+ */
+
+export {
+  buildContractDeploymentInfoFromContracts,
+  buildContractDeploymentInfoProgram,
+  type LiveContractDeploymentInfoWriteOptions,
+  writeContractDeploymentInfoFileProgram,
+} from "./contract-deployment-info.build-contract-deployment-info-from-contracts.js";
+export {
+  buildDeploymentManifest,
+  configuredContractDeploymentInfoPath,
+  defaultContractDeploymentInfoOutputPath,
+  parseDeploymentManifest,
+  readDeploymentManifestFile,
+  readFinalizedDeploymentIdentity,
+  verifyConfiguredDeploymentManifestIfPresentProgram,
+  verifyConfiguredDeploymentManifestProgram,
+  verifyDeploymentManifestAgainstConfig,
+} from "./contract-deployment-info.build-deployment-manifest.js";
+export {
+  type ReconcileInitializedDeploymentManifestOptions,
+  reconcileInitializedDeploymentManifestProgram,
+  type ReconcileInitializedDeploymentManifestSummary,
+  writeLiveContractDeploymentInfoProgram,
+} from "./contract-deployment-info.build-live-deployment-manifest-program.js";
+export {
+  buildReferenceScriptOutRefMap,
+  collectScriptDescriptors,
+  type ContractDeploymentInfo,
+  type ContractDeploymentInfoEntry,
+  type ContractDeploymentInfoRefScriptUTxO,
+  type DeploymentManifestBuildContext,
+  type DeploymentManifestIdentityContext,
+  type DeploymentManifestVerificationReport,
+  type FinalizedDeploymentIdentity,
+} from "./contract-deployment-info.build-reference-script-out-ref-map.js";
+export {
+  cardanoProtocolParametersIdentity,
+  cardanoProtocolParametersIdentityFromLedger,
+  deploymentDaTransportProfile,
+  ledgerProtocolParametersReader,
+} from "./contract-deployment-info.exact-protocol-parameter-snapshot.js";
+export type { DeploymentManifest } from "@al-ft/midgard-core/deployment-manifest-identity";

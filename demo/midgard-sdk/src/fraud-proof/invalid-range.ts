@@ -1,0 +1,152 @@
+import { MIDGARD_POSIX_TIME_NONE } from "@al-ft/midgard-core";
+import { asDataType } from "@al-ft/midgard-core/lucid-data";
+import { Data } from "@lucid-evolution/lucid";
+
+import {
+  faultProofStepDatumSchema,
+  faultProofStepRedeemerSchema,
+  NativeTxBodyCompact,
+  type NativeTxBodyCompact as NativeTxBodyCompactData,
+} from "./native.js";
+import {
+  ProofThreadForcedSourcePayloadSchema,
+  ProofThreadSubjectSourceSchema,
+} from "./proof-thread-source.js";
+import { VerdictSubjectSchema } from "./proof-thread-substrate.js";
+
+export const InvalidRangeStep01DatumSchema = faultProofStepDatumSchema(
+  Data.Any(),
+);
+export type InvalidRangeStep01Datum = Data.Static<
+  typeof InvalidRangeStep01DatumSchema
+>;
+export const InvalidRangeStep01Datum = asDataType<InvalidRangeStep01Datum>(
+  InvalidRangeStep01DatumSchema,
+);
+
+export const InvalidRangeVerdictSubjectSchema = VerdictSubjectSchema;
+export const InvalidRangeStep01SourceSchema = ProofThreadSubjectSourceSchema;
+export const InvalidRangeForcedSourcePayloadSchema =
+  ProofThreadForcedSourcePayloadSchema;
+export const InvalidRangeStep01SpendRedeemerSchema =
+  faultProofStepRedeemerSchema(
+    Data.Object({ source: InvalidRangeStep01SourceSchema }),
+  );
+export type InvalidRangeStep01SpendRedeemer = Data.Static<
+  typeof InvalidRangeStep01SpendRedeemerSchema
+>;
+export const InvalidRangeStep01SpendRedeemer =
+  asDataType<InvalidRangeStep01SpendRedeemer>(
+    InvalidRangeStep01SpendRedeemerSchema,
+  );
+
+export const NormalizedTimeRangeSchema = Data.Enum([
+  Data.Object({
+    ClosedRange: Data.Object({
+      lower: Data.Integer(),
+      upper: Data.Integer(),
+    }),
+  }),
+  Data.Object({ FromNegInf: Data.Object({ upper: Data.Integer() }) }),
+  Data.Object({ ToPosInf: Data.Object({ lower: Data.Integer() }) }),
+  Data.Literal("Always"),
+  Data.Literal("InvalidRange"),
+]);
+export type NormalizedTimeRange = Data.Static<typeof NormalizedTimeRangeSchema>;
+export const NormalizedTimeRange = asDataType<NormalizedTimeRange>(
+  NormalizedTimeRangeSchema,
+);
+
+export const InvalidRangeStep02StateSchema = Data.Object({
+  subject: InvalidRangeVerdictSubjectSchema,
+  block_slot: Data.Integer(),
+  bad_tx_normalized_validity_range: NormalizedTimeRangeSchema,
+});
+
+export const InvalidRangeStep02DatumSchema = faultProofStepDatumSchema(
+  InvalidRangeStep02StateSchema,
+);
+export type InvalidRangeStep02Datum = Data.Static<
+  typeof InvalidRangeStep02DatumSchema
+>;
+export const InvalidRangeStep02Datum = asDataType<InvalidRangeStep02Datum>(
+  InvalidRangeStep02DatumSchema,
+);
+
+export const InvalidRangeStep02ArgsSchema = Data.Object({
+  input_index: Data.Integer(),
+  output_index: Data.Integer(),
+  fraud_proof_mint_redeemer_index: Data.Integer(),
+});
+
+export const InvalidRangeStep02SpendRedeemerSchema =
+  faultProofStepRedeemerSchema(InvalidRangeStep02ArgsSchema);
+export type InvalidRangeStep02SpendRedeemer = Data.Static<
+  typeof InvalidRangeStep02SpendRedeemerSchema
+>;
+export const InvalidRangeStep02SpendRedeemer =
+  asDataType<InvalidRangeStep02SpendRedeemer>(
+    InvalidRangeStep02SpendRedeemerSchema,
+  );
+
+export const normalizeNativeTxValidityRange = (
+  txBody: NativeTxBodyCompactData,
+): NormalizedTimeRange => {
+  const roundTripped = Data.from(
+    Data.to(txBody, NativeTxBodyCompact),
+    NativeTxBodyCompact,
+  );
+  const lower = roundTripped.validity_interval_start;
+  const exclusiveUpper = roundTripped.validity_interval_end;
+  const hasLower = lower !== MIDGARD_POSIX_TIME_NONE;
+  const hasUpper = exclusiveUpper !== MIDGARD_POSIX_TIME_NONE;
+
+  if (!hasLower && !hasUpper) {
+    return "Always";
+  }
+  if (!hasLower) {
+    return { FromNegInf: { upper: exclusiveUpper - 1n } };
+  }
+  if (!hasUpper) {
+    return { ToPosInf: { lower } };
+  }
+
+  const upper = exclusiveUpper - 1n;
+  if (lower > upper) {
+    return "InvalidRange";
+  }
+  return { ClosedRange: { lower, upper } };
+};
+
+export const invalidRangeViolationReason = ({
+  blockSlot,
+  normalizedRange,
+}: {
+  readonly blockSlot: bigint;
+  readonly normalizedRange: NormalizedTimeRange;
+}):
+  | "starts-after-block-slot"
+  | "ends-before-block-slot"
+  | "invalid-range"
+  | null => {
+  if (typeof normalizedRange === "string") {
+    return normalizedRange === "InvalidRange" ? "invalid-range" : null;
+  }
+  if ("ClosedRange" in normalizedRange) {
+    if (normalizedRange.ClosedRange.lower > blockSlot) {
+      return "starts-after-block-slot";
+    }
+    if (normalizedRange.ClosedRange.upper < blockSlot) {
+      return "ends-before-block-slot";
+    }
+    return null;
+  }
+  if ("FromNegInf" in normalizedRange) {
+    return normalizedRange.FromNegInf.upper < blockSlot
+      ? "ends-before-block-slot"
+      : null;
+  }
+  return normalizedRange.ToPosInf.lower > blockSlot
+    ? "starts-after-block-slot"
+    : null;
+};
