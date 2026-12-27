@@ -287,6 +287,7 @@ export const stagePublishedDepositTrace = async (
         );
     }
     const empty = await depositEventsRetainedBlock({
+      ...attachedStack?.feeSchedule,
       l1SlotConfig: deployment.manifest.l1SlotConfig,
       operatorVkey,
       startTime: base.endTime,

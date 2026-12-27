@@ -1,3 +1,4 @@
+import { MidgardNodeProvider } from "@al-ft/lucid-midgard";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKUsers from "@al-ft/midgard-sdk/users";
 import { protectedPredecessorHoldMs } from "mg-challenger/tests/support/history-predecessor-hold";
@@ -67,10 +68,11 @@ export const stackTraceShiftWorkMs = (
 
 /**
  * The transition trace's attached stack: the stack committee signs each
- * block's commit proof, it holds operator-2's shift for
- * `stackTraceShiftWorkMs`, its trace deposit, which only the fault delivers,
- * waits for the publication floor (`stackUserEventPublicationGate`), and its
- * fault commits in the late-shift window. Refuses, before any L1 work, when
+ * block's commit proof, its blocks carry our node's fee schedule, it holds
+ * operator-2's shift for `stackTraceShiftWorkMs`, its trace deposit, which only
+ * the fault delivers, waits for the publication floor
+ * (`stackUserEventPublicationGate`), and its fault commits in the late-shift
+ * window. Refuses, before any L1 work, when
  * the late-shift lead is unset or too short, or when no shift holds the
  * trace.
  */
@@ -108,7 +110,12 @@ export const stackTraceAttachedStack = async (
     eventHistoryProtectionMs: Number(recipe.protectionDurationMs),
     operatorShiftMs: Number(SDK.SHIFT_DURATION_MS),
   });
+  const provider = await MidgardNodeProvider.create({
+    endpoint: context.stackConfig.endpoint,
+  });
+  const { protocolFeeParameters } = await provider.getProtocolInfo();
   return {
+    feeSchedule: protocolFeeParameters,
     daCommitProof: (block) =>
       context.daProducer.commitProof(block, context.deployment),
     shiftWorkMs,

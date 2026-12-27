@@ -30,6 +30,7 @@ const attachedStack = {
   daCommitProof: async () => {
     throw new Error("The trace reached a commit");
   },
+  feeSchedule: { minFeeA: 44n, minFeeB: 3_000n },
   shiftWorkMs:
     Number(SDK.MAX_EVENT_VALIDITY_RANGE_LENGTH_MS) +
     SDK.EVENT_WAIT_DURATION_MS +
