@@ -86,8 +86,6 @@ const imported = (
         parent,
         view: foreign.view,
         expectedNetworkId: 0n,
-        minFeeA: 0n,
-        minFeeB: 0n,
         blockSlot: 0n,
         // The fixture block's node time; its traces were built at this clock.
         blockTimeMs: 2,

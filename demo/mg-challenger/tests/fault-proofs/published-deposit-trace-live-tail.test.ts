@@ -137,7 +137,9 @@ it("stages the transition trace on an attached stack through its committee", asy
     queue: string[];
     waitedUntil: number;
   }[] = [];
+  const feeSchedule = { minFeeA: 44n, minFeeB: 3_000n };
   const attachedStack = {
+    feeSchedule,
     daCommitProof: async (block: PublishedCommitBlock) => {
       answered.push(block.headerHash);
       return committee.daCommitProof(block);
@@ -199,6 +201,9 @@ it("stages the transition trace on an attached stack through its committee", asy
   expect(staged.predecessor.header.prevHeaderHash).toBe(
     tail.current.headerHash,
   );
+  // A transaction priced on either header pays the stack node's fee.
+  for (const { header } of [staged.predecessor, staged.current])
+    expect(header).toMatchObject(feeSchedule);
   expect(staged.commits).toHaveLength(2);
   // The fault's commit waits for its late-shift window once the empty block
   // is on the queue, and is rebuilt once its interval passed in that wait.

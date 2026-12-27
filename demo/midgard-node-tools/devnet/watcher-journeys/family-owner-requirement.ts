@@ -1,3 +1,4 @@
+import type * as SDKCore from "@al-ft/midgard-sdk/core";
 import * as SDK from "@al-ft/midgard-sdk/users";
 
 import {
@@ -11,6 +12,7 @@ import {
   journeyHistoryTransactionSpend,
 } from "./history-cases.js";
 import {
+  type OwnedOutput,
   type OwnerSpend,
   ownerSpendLeastLovelace,
   ownerSpendShortfall,
@@ -171,6 +173,53 @@ export const familyOwnerRequirement = (
         ownerSpendLeastLovelace(spend, topUpTemplate(topUpAddress)),
       ),
       funds: async (entry) => ownerSpendShortfall(spend, entry) === undefined,
+    };
+  };
+};
+
+/**
+ * What a family needs of the ledger owner's outputs on an attached stack,
+ * whose own node commits the drill's transfer once the fault is removed: what
+ * the family itself needs, and outputs that fund that transfer
+ * (`fundsTransfer`) besides the one the family withdraws or its forced order
+ * spends. A top-up is at least the run's own deposit, which funds a transfer.
+ */
+export const stackFamilyOwnerRequirement = (
+  category: string,
+  input: Parameters<typeof familyOwnerRequirement>[1] &
+    Readonly<{
+      depositLovelace: bigint;
+      fundsTransfer(
+        header: SDKCore.Header,
+        outputs: readonly OwnedOutput[],
+      ): Promise<boolean>;
+    }>,
+) => {
+  const family = familyOwnerRequirement(category, input);
+  const ordersOutput =
+    withdrawalFundingShape(category) !== undefined ||
+    spendKind(category) === "forced";
+  return async (
+    tail: HistoryPredecessor,
+    topUpAddress: Buffer,
+  ): Promise<OwnerFundingRequirement> => {
+    const own = await family?.(tail, topUpAddress);
+    const { depositLovelace } = input;
+    return {
+      purpose:
+        own === undefined
+          ? "our node's transfer"
+          : `${own.purpose} and our node's transfer`,
+      topUpLovelace:
+        own !== undefined && own.topUpLovelace > depositLovelace
+          ? own.topUpLovelace
+          : depositLovelace,
+      funds: async (entry, others) =>
+        (own === undefined || (await own.funds(entry, others))) &&
+        input.fundsTransfer(
+          tail.header,
+          ordersOutput ? others : [entry, ...others],
+        ),
     };
   };
 };

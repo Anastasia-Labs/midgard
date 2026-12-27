@@ -141,9 +141,10 @@ MPF_NATIVE_OWNER_BINARY_PATH: "/app/native/architecture-g-owner"
 MPF_NATIVE_OWNER_BINARY_SHA256: "<64 hex characters>"
 
 # --- L2 fees (required) --------------------------------------------------------
-# Linear L2 fee: MIN_FEE_A per byte plus MIN_FEE_B. Every operator of the
-# deployment must use the same values (owner, 2026-11-06: 1 lovelace per
-# byte plus 2,000 lovelace, about 0.0025 ADA for a 500-byte transfer).
+# Linear L2 fee: MIN_FEE_A per byte plus MIN_FEE_B. Use the same values on
+# every operator of the deployment, so a payment one accepts is accepted on
+# every shift (owner, 2026-11-06: 1 lovelace per byte plus 2,000 lovelace,
+# about 0.0025 ADA for a 500-byte transfer).
 MIN_FEE_A: "1"
 MIN_FEE_B: "2000"
 

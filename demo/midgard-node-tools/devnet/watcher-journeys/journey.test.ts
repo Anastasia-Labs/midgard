@@ -87,10 +87,11 @@ beforeAll(async () => {
 // builds on does, one deposit of exactly what the family needs (never less
 // than the SDK deposits) tops the owner up and the check waits for it to be
 // absorbed (`withdrawalOwnerTopUpBeforeFamily`). It runs after the heal, so
-// no transfer moves the output it found. A top-up adds a block, so the
-// verified-predecessor check then runs once more, without a heal, on the
-// last block the harness caused. None does anything once the session has
-// closed, nor for a family resuming its staging.
+// no transfer moves the output it found. On a stack every family also needs
+// outputs that fund our node's transfer (`stackFamilyOwnerRequirement`). A
+// top-up adds a block, so the verified-predecessor check then runs once more,
+// without a heal, on the last block the harness caused. None does anything
+// once the session has closed, nor for a family resuming its staging.
 //
 // First of all, a family whose dispute posts a bond needs the prover to hold
 // the product's custody for it over the run's actor funding; a devnet tops

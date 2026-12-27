@@ -12,6 +12,11 @@ export type PublishedDepositTraceAttachedStack = Readonly<{
   /** A block's commit proof from the stack's committee, taken before its commit. */
   daCommitProof(block: PublishedCommitBlock): Promise<DaCommitProof>;
   /**
+   * The L2 fee schedule the stack's node commits. The trace's blocks carry
+   * it too: a transaction built on their header must pay the node's fee.
+   */
+  feeSchedule: Readonly<{ minFeeA: bigint; minFeeB: bigint }>;
+  /**
    * The trace's work in operator-2's shift, from its shift wait to the end
    * of its fault's commit; derived from the stack's timing.
    */

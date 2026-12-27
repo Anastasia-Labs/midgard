@@ -120,6 +120,8 @@ export const publishedPredecessorLedger = async (
     blockSlot: header.blockSlot,
     prevHeaderHash: header.prevHeaderHash,
     prevUtxosRoot: header.prevUtxosRoot,
+    minFeeA: header.minFeeA,
+    minFeeB: header.minFeeB,
     priorLedger,
     events: priorDeposits.map((prior) => ({
       ...readPublishedDepositHistory(prior.history, prior.metadata),
@@ -136,7 +138,7 @@ export const publishedPredecessorLedger = async (
   ]);
 };
 
-/** Build a later deposit block from that exact reconstructed predecessor. */
+/** Build a later deposit block from that exact reconstructed predecessor, on its fee schedule. */
 export const buildPublishedDepositBlock = async (input: {
   /** The slot mapping of the chain the block commits on. */
   l1SlotConfig: L1SlotConfig;
@@ -155,6 +157,8 @@ export const buildPublishedDepositBlock = async (input: {
     operatorVkey: input.operatorVkey,
     prevHeaderHash: input.predecessor.headerHash,
     prevUtxosRoot: input.predecessor.header.utxosRoot,
+    minFeeA: input.predecessor.header.minFeeA,
+    minFeeB: input.predecessor.header.minFeeB,
     priorLedger: await publishedPredecessorLedger(
       input.l1SlotConfig,
       input.predecessor,

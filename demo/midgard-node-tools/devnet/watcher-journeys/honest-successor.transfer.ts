@@ -2,6 +2,7 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { setTimeout as pause } from "node:timers/promises";
 
+import { InsufficientFundsError } from "@al-ft/lucid-midgard";
 import {
   computeMidgardNativeTxId,
   decodeMidgardNativeTxFullFromCanonicalCbor,
@@ -9,12 +10,15 @@ import {
   encodeMidgardAddressText,
 } from "@al-ft/midgard-core/codec";
 import { type Network, walletFromSeed } from "@lucid-evolution/lucid";
+import { decodeNodeUtxo } from "mg-sequencer/commands/command-utils";
 import { buildTransferTxWithMinFee } from "mg-sequencer/commands/submit-l2-transfer";
 import type { ResolvedTxStatus } from "mg-sequencer/commands/tx-status";
 
 import { type JourneyLedger } from "../../src/full-stack/journey.js";
 import { readJourneyArtifact, writeJourneyArtifact } from "./artifacts.js";
 import type { JourneyBlock } from "./fixture.js";
+import { journeyForcedOrderSpends } from "./forced-order.js";
+import type { OwnedOutput } from "./owner-output-selection.js";
 import { httpAnswerFailure } from "./transport-failure.js";
 
 /**
@@ -44,6 +48,54 @@ type SuccessorTransferInput = Readonly<{
   transferLovelace: bigint;
   fetchImpl?: typeof fetch;
 }>;
+
+/** The drill's transfer from its L2 owner to itself, spending `utxos`. */
+const buildOwnerTransfer = (
+  input: Pick<
+    SuccessorTransferInput,
+    "ledgerOwner" | "network" | "transferLovelace"
+  >,
+  header: JourneyBlock["header"],
+  utxos: Awaited<ReturnType<JourneyLedger["utxos"]>>,
+) =>
+  buildTransferTxWithMinFee({
+    senderAddress: input.ledgerOwner.address,
+    destinationAddress: input.ledgerOwner.address,
+    signer: walletFromSeed(input.ledgerOwner.seedPhrase, {
+      network: input.network,
+    }).paymentKey,
+    availableUtxos: utxos,
+    requestedAssets: { lovelace: input.transferLovelace },
+    network: input.network,
+    networkId: header.expectedNetworkId,
+    minFeeA: header.minFeeA,
+    minFeeB: header.minFeeB,
+  });
+
+/** Whether those of `outputs` at the L2 owner's address fund its transfer. */
+export const fundsOwnerTransfer =
+  (input: Parameters<typeof buildOwnerTransfer>[0]) =>
+  async (
+    header: JourneyBlock["header"],
+    outputs: readonly OwnedOutput[],
+  ): Promise<boolean> => {
+    const utxos = outputs
+      .map(({ outRef, output }) =>
+        decodeNodeUtxo({
+          outref: outRef.toString("hex"),
+          outputCbor: output.toString("hex"),
+        }),
+      )
+      .filter(({ address }) => address === input.ledgerOwner.address);
+    if (utxos.length === 0) return false;
+    try {
+      await buildOwnerTransfer(input, header, utxos);
+      return true;
+    } catch (cause) {
+      if (cause instanceof InsufficientFundsError) return false;
+      throw cause;
+    }
+  };
 
 /**
  * The drill's one transfer to our node: saved before its first send,
@@ -115,22 +167,20 @@ export const successorTransfer = (input: SuccessorTransferInput) => {
         );
       return intent;
     },
-    /** Builds the transfer on our node's ledger and saves it. */
+    /**
+     * Builds the transfer on our node's ledger and saves it. It leaves the
+     * output the family's own forced order spends: our node executes that
+     * order first, in the same block.
+     */
     build: async (predecessor: JourneyBlock): Promise<TransferIntent> => {
-      const { header } = predecessor;
-      const built = await buildTransferTxWithMinFee({
-        senderAddress: input.ledgerOwner.address,
-        destinationAddress: input.ledgerOwner.address,
-        signer: walletFromSeed(input.ledgerOwner.seedPhrase, {
-          network: input.network,
-        }).paymentKey,
-        availableUtxos: await input.ledger.utxos(input.ledgerOwner.address),
-        requestedAssets: { lovelace: input.transferLovelace },
-        network: input.network,
-        networkId: header.expectedNetworkId,
-        minFeeA: header.minFeeA,
-        minFeeB: header.minFeeB,
-      });
+      const ordered = await journeyForcedOrderSpends(input.directory);
+      const built = await buildOwnerTransfer(
+        input,
+        predecessor.header,
+        (await input.ledger.utxos(input.ledgerOwner.address)).filter(
+          ({ outrefCbor }) => !ordered.includes(outrefCbor.toString("hex")),
+        ),
+      );
       const intent = {
         predecessorHeaderHash: predecessor.headerHash,
         txId: built.txIdHex,

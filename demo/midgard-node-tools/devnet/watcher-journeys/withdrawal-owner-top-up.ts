@@ -18,12 +18,16 @@ import {
 } from "mg-challenger/tests/support/published-deposit-trace";
 
 import { readJourneyArtifact, writeJourneyArtifact } from "./artifacts.js";
-import { familyOwnerRequirement } from "./family-owner-requirement.js";
+import {
+  familyOwnerRequirement,
+  stackFamilyOwnerRequirement,
+} from "./family-owner-requirement.js";
 import type { JourneySuccessor } from "./fixture.js";
 import {
   journeyLedgerOwnerKey,
   journeyWithdrawalQuote,
 } from "./history-event-staging.js";
+import { fundsOwnerTransfer } from "./honest-successor.transfer.js";
 import { journeyDaSignerConfig, journeyNetwork } from "./journey-network.js";
 import type {
   AttachedJourneySession,
@@ -178,10 +182,12 @@ const devnetTopUp = async (
  * builds on meets what the family needs (`ensureWithdrawalOwnerFunding`).
  * A devnet tops up through an honest deposit trace on its head; before the
  * run's first block it has no head and tops nothing up, and only the first
- * family's deposit trace funds the owner. A stack deposits to the owner's wallet address and waits
- * for our node to absorb it and its committee to attest the block, as the
- * run's own funding does. A family that neither withdraws nor spends an
- * output of the owner's needs nothing.
+ * family's deposit trace funds the owner. A stack deposits to the owner's
+ * wallet address and waits for our node to absorb it and its committee to
+ * attest the block, as the run's own funding does. On a devnet, a family that
+ * neither withdraws nor spends an output of the owner's needs nothing; on a
+ * stack, every family needs our node's transfer funded
+ * (`stackFamilyOwnerRequirement`).
  */
 export const withdrawalOwnerTopUpBeforeFamily = async (
   session: JourneySession | AttachedJourneySession,
@@ -189,19 +195,25 @@ export const withdrawalOwnerTopUpBeforeFamily = async (
 ) => {
   const { onStage } = input;
   const { deployment } = session.context;
-  const requirementFor = (seedPhrase: string) =>
-    familyOwnerRequirement(input.category, {
-      ledgerOwnerSeedPhrase: seedPhrase,
-      quote: journeyWithdrawalQuote({
-        deployment,
-        ownerKey: journeyLedgerOwnerKey(seedPhrase),
+  const ownerInput = (seedPhrase: string) => ({
+    ledgerOwnerSeedPhrase: seedPhrase,
+    quote: journeyWithdrawalQuote({
+      deployment,
+      ownerKey: journeyLedgerOwnerKey(seedPhrase),
+    }),
+  });
+  if (session.mode === "attached") {
+    const { ledgerOwner } = session.context.accounts;
+    const { journey } = session.context.stackConfig;
+    const requirement = stackFamilyOwnerRequirement(input.category, {
+      ...ownerInput(ledgerOwner.seedPhrase),
+      depositLovelace: BigInt(journey.depositLovelace),
+      fundsTransfer: fundsOwnerTransfer({
+        ledgerOwner,
+        network: journeyNetwork().network,
+        transferLovelace: BigInt(journey.transferLovelace),
       }),
     });
-  if (session.mode === "attached") {
-    const requirement = requirementFor(
-      session.context.accounts.ledgerOwner.seedPhrase,
-    );
-    if (requirement === undefined) return "spends-no-owner-output" as const;
     const { owner, ourLedger, readTail } = await stackLedgerOwnerFunding(
       session,
       input,
@@ -234,7 +246,10 @@ export const withdrawalOwnerTopUpBeforeFamily = async (
     );
   }
   const { seedPhrase } = session.context.accounts.operator;
-  const requirement = requirementFor(seedPhrase);
+  const requirement = familyOwnerRequirement(
+    input.category,
+    ownerInput(seedPhrase),
+  );
   if (requirement === undefined) return "spends-no-owner-output" as const;
   const owner = journeyLedgerOwnerKey(seedPhrase).to_public().hash().to_hex();
   const address = credentialToAddress(journeyNetwork().network, {
