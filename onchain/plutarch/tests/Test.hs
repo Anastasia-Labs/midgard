@@ -64,6 +64,7 @@ import Kernels.VmSsRedeemer qualified as KernelsVmSsRedeemer
 import Validators.CastProbe qualified as CastProbe
 import Validators.DaBondPool qualified as DaBondPool
 import Validators.DaParamsGovernor qualified as DaParamsGovernor
+import Validators.ProtocolParams qualified as ProtocolParams
 import Validators.DaVerifier qualified as DaVerifier
 import Validators.FraudProof qualified as FraudProof
 import Validators.FraudProofCatalogue qualified as FraudProofCatalogue
@@ -195,7 +196,7 @@ instance FromJSON BlueprintIndex where
   parseJSON = withObject "blueprint" $ \o -> BlueprintIndex <$> o .: "validators"
 
 blueprintCompleteness :: TestTree
-blueprintCompleteness = testCase "Midgard.Scripts matches blueprint-schema.json 1:1 (1,196 handlers, 0 missing/extra/duplicates, all < 15,872 B, all PV11-decodable)" $ do
+blueprintCompleteness = testCase "Midgard.Scripts matches blueprint-schema.json 1:1 (1,201 handlers, 0 missing/extra/duplicates, all < 15,872 B, all PV11-decodable)" $ do
   let path = "blueprint-schema.json"
   BlueprintIndex entries <- eitherDecodeFileStrict path >>= either (\err -> fail $ "cannot read schema at " <> path <> ": " <> err) pure
   let schemaList = [t | BlueprintTitle t <- entries]
@@ -236,6 +237,7 @@ main = do
         , CastProbe.tests ledger
         , DaBondPool.tests ledger
         , DaParamsGovernor.tests ledger
+        , ProtocolParams.tests ledger
         , DaVerifier.tests ledger
         , FraudProof.tests ledger
         , FraudProofCatalogue.tests ledger

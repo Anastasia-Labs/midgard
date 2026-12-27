@@ -239,6 +239,38 @@ rewritten.
 | `availability_challenge_yields.settle` (`Settle.hs`) | canonical re-validation of `record.commitment` and walk of all tranche descriptors on every tranche settlement; reads descriptor `t_next` directly by index (`pindex # tNext # descriptors`) | `lib/midgard/availability-challenge-validation.ak:538` |
 | `availability_challenge_yields.close`, `.timeout` (`Lib/AvailabilityClosing.hs`) | canonical walk of `record.commitment.descriptors` to recompute tranche count; computes `count = (payload + tranche - 1) / tranche` in O(1) from the validated geometry | `lib/midgard/availability-challenge-validation.ak:661`, `:919` |
 
+## S7: the upgradable protocol params NFT (`MIDGARD_PROTOCOL_PARAMS`)
+
+Token: `(protocol_params script hash, "MIDGARD_PROTOCOL_PARAMS")`.
+
+**Fact.** At most one UTxO holds this token; it holds exactly one. Under the
+initial `protocol_params_updater.multisig` rewarding validator (prior to any
+`FullUpgrade`), it sits at `Script(protocol_params)` with Ada and the NFT
+only, no reference script, and an inline `MidgardProtocolParams` datum
+(constructor 0, exact 7 fields) whose `updater_script_hash` is 28 bytes,
+`min_fee_a`/`min_fee_b` and any `ScheduledFeeUpdate` fields lie in `[0, 2^64)`,
+`protocol_treasury_credential` is a valid 28-byte `Credential`, and
+`operator_allow_list` is `None` or a strictly ascending unique list of 28-byte
+key hashes.
+
+**Proof.** `Midgard.Validators.ProtocolParams`,
+`Midgard.Validators.ProtocolParamsUpdater`, `Midgard.Lib.ProtocolParams`:
+
+- Supply. `protocol_params.mint` requires spending `init_ref` and minting
+  strictly `[("MIDGARD_PROTOCOL_PARAMS", 1)]` under its own policy (no burn
+  arm), into the unique output holding the token at `Script(own_policy)` with
+  Ada + NFT only, no reference script, and `pcheckProtocolParamsDatum`.
+- Spend delegation. `protocol_params.spend` requires the spent input to hold
+  the NFT (quantity 1) and delegates via `pwithdrawalOf` to field 0
+  (`updater_script_hash`) of its inline datum (L8, L15, L17).
+- Updates. `protocol_params_updater.multisig.withdraw` requires the spent NFT
+  input's `updater_script_hash == ownHash` and validates output custody and
+  canonical datum shape on `UpdateParameters` and `ActivatePendingFeeUpdate`
+  (preserving `inAda <= outAda` on the permissionless crank). Any future
+  upgraded rewarding validator or `FullUpgrade` spending validator is
+  authorized by the active governance quorum and maintains reader
+  compatibility for the positional prefix fields.
+
 ## Trusted parameters
 
 Not a cross-validator fact, but the same kind of removal:

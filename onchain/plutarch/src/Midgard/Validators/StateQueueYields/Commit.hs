@@ -55,10 +55,6 @@ emptyMerkleTreeRoot = phexByteStr "0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7
 
 -- Library constants -----------------------------------------------------------
 
--- | @state_queue.max_commit_blocks@
-maxCommitBlocks :: Term s PInteger
-maxCommitBlocks = 20
-
 -- | @commit_header_int_exclusive_bound_v1@, 2^64.
 headerIntBound :: Term s PInteger
 headerIntBound = pconstant 18_446_744_073_709_551_616
@@ -291,7 +287,6 @@ pblocks c credentialTag credentialHash =
             pcheck (pmintIsExactly # names # count # c.minted)
       )
       $ \proof rest ->
-        pguard (count #< maxCommitBlocks) $
           pnonEmpty outputs $ \output remaining ->
             pelement c.own output $ \address name elementData link ->
               -- `addr.payment_credential == credential`, by its parts.
@@ -394,10 +389,10 @@ pheaderIsValid expectedNetId h =
       #&& prootMatchesCount # h.transactionsRoot # h.l2Count
       #&& prootMatchesCount # h.depositsRoot # h.depositCount
       #&& prootMatchesCount # h.forcedRoot # h.forcedCount
-      #&& h.withdrawalCount #<= 10_000
-      #&& h.forcedCount #<= 10_000
-      #&& h.l2Count #<= 150_000
-      #&& h.depositCount #<= 10_000
+      -- Every individual count is non-negative by `prootMatchesCount`, so
+      -- bounding their sum below 2^64 bounds all six header count fields to
+      -- uint64 (<= 9 CBOR bytes) without arbitrary throughput ceilings.
+      #&& events #< headerIntBound
       #&& h.totalEventCount #== events
       #&& h.stepCount #== events
       #&& 0 #< events

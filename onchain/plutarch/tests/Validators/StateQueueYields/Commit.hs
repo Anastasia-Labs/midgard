@@ -819,7 +819,7 @@ blockCases =
       fourBlocks {mint = fourBlocks.mint <> [(cs sqHash, tn (blockName (hash28 0xe9)), 1)]}
   , commitCase "block token minted twice" Reject honestRoot {mint = [(cs sqHash, tn (blockName (headerHash rootHeader)), 2)]}
   , commitCase "block token not minted" Reject honestRoot {mint = [(cs sqHash, tn (blockName (hash28 0xe9)), 1)]}
-  , commitCase "twenty-one blocks" Reject (commitTx rootAnchor (children 21) 2_000)
+  , commitCase "twenty-one blocks accepted without arbitrary batch cap" Accept (commitTx rootAnchor (children 21) 2_000)
   , commitCase "new-block index -1" Reject (withCommitField 1 (I (-1)) honestRoot)
   , commitCase "new-block index past the end" Reject (withCommitField 1 (I 9) honestRoot)
   , commitCase "new-block index names the continued anchor" Reject (withCommitField 1 (I 0) honestRoot)
@@ -856,10 +856,12 @@ headerCases =
   , commitCase "a withdrawal with the empty root" Reject (rootWith (\h -> h {withdrawalCount = 1, totalEventCount = 2, stepCount = 2}))
   , commitCase "transactions root of 31 bytes" Reject (commitTx rootAnchor [(l2Header 0) {transactionsRoot = bytes 31 0xd5}] 2_000)
   , commitCase "forced count with the empty root" Reject (rootWith (\h -> h {forcedCount = 1, totalEventCount = 2, stepCount = 2}))
-  , commitCase "withdrawal count above the V1 maximum" Reject (rootWith (maxCounts' (\h -> h {withdrawalCount = 10_001})))
-  , commitCase "forced count above the V1 maximum" Reject (rootWith (maxCounts' (\h -> h {forcedCount = 10_001})))
-  , commitCase "deposit count above the V1 maximum" Reject (rootWith (maxCounts' (\h -> h {depositCount = 10_001})))
-  , commitCase "L2 count above the V1 maximum" Reject (commitTx rootAnchor [l2Count' 150_001] 2_000)
+  , commitCase "withdrawal count above 10,000 accepted (uint64 bounded)" Accept (rootWith (maxCounts' (\h -> h {withdrawalCount = 10_001})))
+  , commitCase "forced count above 10,000 accepted (uint64 bounded)" Accept (rootWith (maxCounts' (\h -> h {forcedCount = 10_001})))
+  , commitCase "deposit count above 10,000 accepted (uint64 bounded)" Accept (rootWith (maxCounts' (\h -> h {depositCount = 10_001})))
+  , commitCase "L2 count above 150,000 accepted (uint64 bounded)" Accept (commitTx rootAnchor [l2Count' 150_001] 2_000)
+  , commitCase "L2 count at uint64 bound rejected" Reject (commitTx rootAnchor [l2Count' wordBound] 2_000)
+  , commitCase "sum of event counts at uint64 bound rejected" Reject (rootWith (maxCounts' (\h -> h {withdrawalCount = wordBound - 1, forcedCount = 1, depositCount = 0})))
   , commitCase "total event count disagrees (root anchor)" Reject (rootWith (\h -> h {totalEventCount = 2, stepCount = 2}))
   , commitCase "total event count disagrees (node anchor)" Reject (nodeWith (\h -> h {totalEventCount = 2, stepCount = 2}))
   , commitCase "step count disagrees" Reject (rootWith (\h -> h {stepCount = 2}))

@@ -9,6 +9,7 @@ module Midgard.Lib.Interval (
   pclosedBounds,
   pclosedUpperBound,
   plowerBound,
+  pupperBound,
 ) where
 
 import Midgard.Lib.Data (pat, pcaseInt, pconstr, pconstrFields, pguard, pnonEmpty, (#&&))
@@ -58,6 +59,23 @@ plowerBound range =
               [ perror
               , pguard (lower #< pasInt # pat 0 upperFields - pif upperInclusive 0 1) lower
               , lower
+              ]
+
+{- | The inclusive upper bound of a range whose upper bound is finite and
+whose lower bound is negative infinity or finite and before it. Any other
+range fails.
+-}
+pupperBound :: Term s PData -> Term s PInteger
+pupperBound range =
+  pnonEmpty (pconstrFields range) $ \lowerBound afterLower ->
+    pbound (pat 0 afterLower) $ \upperTag upperFields upperInclusive ->
+      pguard (upperTag #== 1) $
+        plet (pasInt # pat 0 upperFields - pif upperInclusive 0 1) $ \upper ->
+          pbound lowerBound $ \lowerTag lowerFields lowerInclusive ->
+            pcaseInt
+              lowerTag
+              [ upper
+              , pguard (pasInt # pat 0 lowerFields + pif lowerInclusive 0 1 #< upper) upper
               ]
 
 {- | @interval.is_entirely_after(range, point)@: the lower bound is finite and

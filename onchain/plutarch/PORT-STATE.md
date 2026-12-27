@@ -1,7 +1,7 @@
 # Midgard Plutarch on-chain contracts: technical reference
 
-Status: **canonical pure-Plutarch deployment** (**593** active blueprint
-validators / **1,196** handlers). All deployment profiles, verifier hash pins,
+Status: **canonical pure-Plutarch deployment** (**595** active blueprint
+validators / **1,201** handlers). All deployment profiles, verifier hash pins,
 CIP-57 blueprint exports (`blueprint-schema.json`), off-chain SDK/challenger
 wiring, and Haskell test suites (`midgard-tests`) run 100% standalone on
 Plutarch with zero Aiken dependency.
@@ -100,8 +100,8 @@ Consequences applied across the port:
   1.14.0 fork pin; protocol-version-11 Van Rossem builtins). The Nix flake has
   not been built since the toolchain update; `cabal` is the verified build
   path.
-- **Plutarch blueprint & CIP-57 schema:** `midgard-export` compiles all 593
-  active validators (`1,196` handlers) and attaches CIP-57 metadata from
+- **Plutarch blueprint & CIP-57 schema:** `midgard-export` compiles all 595
+  active validators (`1,201` handlers) and attaches CIP-57 metadata from
   [blueprint-schema.json](blueprint-schema.json). `pnpm --dir demo deployment:build preprod-testing`
   writes `onchain/plutarch/plutus.json` (gitignored) alongside its
   `.deployment.json` stamp.
@@ -284,14 +284,14 @@ byte-aligned before `B nonce` with the exact `\x00\x01` tail expected by
 `TxOrder.pwitnessHash`). `midgard-export --print-pins` emits all four pins as
 JSON for `config/deployments/plutarch-pins.json`.
 
-`midgard-export` merges `blueprint-schema.json` (1,196 validators, 1,814
+`midgard-export` merges `blueprint-schema.json` (1,201 validators, 1,826
 definitions) with the compiled scripts to emit a complete CIP-57 `plutus.json`
 (`preamble`, `definitions`, and `validators[]` with `title`, `datum`,
 `redeemer`, `parameters`, `compiledCode`, `hash`, and `size`).
 
 ## Completion & benchmark summary
 
-All **593** active Midgard validators (**1,196** handlers) are registered in
+All **595** active Midgard validators (**1,201** handlers) are registered in
 `Midgard.Scripts`, exported with CIP-57 schemas by `midgard-export`, and
 verified standalone by `midgard-tests` (`blueprintCompleteness` verifies a 1:1
 bijection with `blueprint-schema.json`, `< 15,872 B` on every validator, and

@@ -31376,6 +31376,103 @@
       }
     },
     {
+      "title": "protocol_params.protocol_params.else",
+      "redeemer": {
+        "schema": {}
+      },
+      "parameters": [
+        {
+          "title": "init_ref",
+          "schema": {
+            "$ref": "#/definitions/cardano~1transaction~1OutputReference"
+          }
+        }
+      ]
+    },
+    {
+      "title": "protocol_params.protocol_params.mint",
+      "redeemer": {
+        "title": "_redeemer",
+        "schema": {
+          "$ref": "#/definitions/Data"
+        }
+      },
+      "parameters": [
+        {
+          "title": "init_ref",
+          "schema": {
+            "$ref": "#/definitions/cardano~1transaction~1OutputReference"
+          }
+        }
+      ]
+    },
+    {
+      "title": "protocol_params.protocol_params.spend",
+      "datum": {
+        "title": "datum",
+        "schema": {
+          "$ref": "#/definitions/midgard~1protocol_params~1MidgardProtocolParams"
+        }
+      },
+      "redeemer": {
+        "title": "_redeemer",
+        "schema": {
+          "$ref": "#/definitions/Data"
+        }
+      },
+      "parameters": [
+        {
+          "title": "init_ref",
+          "schema": {
+            "$ref": "#/definitions/cardano~1transaction~1OutputReference"
+          }
+        }
+      ]
+    },
+    {
+      "title": "protocol_params_updater.multisig.else",
+      "redeemer": {
+        "schema": {}
+      },
+      "parameters": [
+        {
+          "title": "protocol_params_policy_id",
+          "schema": {
+            "$ref": "#/definitions/cardano~1assets~1PolicyId"
+          }
+        },
+        {
+          "title": "min_fee_update_delay_ms",
+          "schema": {
+            "$ref": "#/definitions/Int"
+          }
+        }
+      ]
+    },
+    {
+      "title": "protocol_params_updater.multisig.withdraw",
+      "redeemer": {
+        "title": "redeemer",
+        "schema": {
+          "$ref": "#/definitions/midgard~1protocol_params~1ProtocolParamsUpdaterRedeemer"
+        }
+      },
+      "parameters": [
+        {
+          "title": "protocol_params_policy_id",
+          "schema": {
+            "$ref": "#/definitions/cardano~1assets~1PolicyId"
+          }
+        },
+        {
+          "title": "min_fee_update_delay_ms",
+          "schema": {
+            "$ref": "#/definitions/Int"
+          }
+        }
+      ]
+    },
+    {
       "title": "reserve.spend.else",
       "redeemer": {
         "schema": {}
@@ -86150,6 +86247,162 @@
           "dataType": "constructor",
           "index": 1,
           "fields": []
+        }
+      ]
+    },
+    "Option<List<aiken/crypto/VerificationKeyHash>>": {
+      "title": "Option",
+      "anyOf": [
+        {
+          "title": "Some",
+          "description": "An optional value.",
+          "dataType": "constructor",
+          "index": 0,
+          "fields": [
+            {
+              "$ref": "#/definitions/List<aiken~1crypto~1VerificationKeyHash>"
+            }
+          ]
+        },
+        {
+          "title": "None",
+          "description": "Nothing.",
+          "dataType": "constructor",
+          "index": 1,
+          "fields": []
+        }
+      ]
+    },
+    "Option<midgard/protocol_params/ScheduledFeeUpdate>": {
+      "title": "Option",
+      "anyOf": [
+        {
+          "title": "Some",
+          "description": "An optional value.",
+          "dataType": "constructor",
+          "index": 0,
+          "fields": [
+            {
+              "$ref": "#/definitions/midgard~1protocol_params~1ScheduledFeeUpdate"
+            }
+          ]
+        },
+        {
+          "title": "None",
+          "description": "Nothing.",
+          "dataType": "constructor",
+          "index": 1,
+          "fields": []
+        }
+      ]
+    },
+    "midgard/protocol_params/MidgardProtocolParams": {
+      "title": "MidgardProtocolParams",
+      "anyOf": [
+        {
+          "title": "MidgardProtocolParams",
+          "dataType": "constructor",
+          "index": 0,
+          "fields": [
+            {
+              "title": "updater_script_hash",
+              "description": "28-byte script hash of the active rewarding validator governing protocol_params spends.",
+              "$ref": "#/definitions/aiken~1crypto~1ScriptHash"
+            },
+            {
+              "title": "updater_data",
+              "description": "Opaque configuration owned by the active rewarding validator (initially MultisigConfig).",
+              "$ref": "#/definitions/Data"
+            },
+            {
+              "title": "min_fee_a",
+              "$ref": "#/definitions/Int"
+            },
+            {
+              "title": "min_fee_b",
+              "$ref": "#/definitions/Int"
+            },
+            {
+              "title": "pending_fee_update",
+              "$ref": "#/definitions/Option<midgard~1protocol_params~1ScheduledFeeUpdate>"
+            },
+            {
+              "title": "protocol_treasury_credential",
+              "$ref": "#/definitions/cardano~1address~1Credential"
+            },
+            {
+              "title": "operator_allow_list",
+              "description": "None for permissionless operator registration, or Some(sorted unique 28-byte PKHs).",
+              "$ref": "#/definitions/Option<List<aiken~1crypto~1VerificationKeyHash>>"
+            }
+          ]
+        }
+      ]
+    },
+    "midgard/protocol_params/MultisigConfig": {
+      "title": "MultisigConfig",
+      "anyOf": [
+        {
+          "title": "MultisigConfig",
+          "dataType": "constructor",
+          "index": 0,
+          "fields": [
+            {
+              "title": "owners",
+              "$ref": "#/definitions/List<aiken~1crypto~1VerificationKeyHash>"
+            },
+            {
+              "title": "threshold",
+              "$ref": "#/definitions/Int"
+            }
+          ]
+        }
+      ]
+    },
+    "midgard/protocol_params/ProtocolParamsUpdaterRedeemer": {
+      "title": "ProtocolParamsUpdaterRedeemer",
+      "anyOf": [
+        {
+          "title": "UpdateParameters",
+          "dataType": "constructor",
+          "index": 0,
+          "fields": []
+        },
+        {
+          "title": "ActivatePendingFeeUpdate",
+          "dataType": "constructor",
+          "index": 1,
+          "fields": []
+        },
+        {
+          "title": "FullUpgrade",
+          "dataType": "constructor",
+          "index": 2,
+          "fields": []
+        }
+      ]
+    },
+    "midgard/protocol_params/ScheduledFeeUpdate": {
+      "title": "ScheduledFeeUpdate",
+      "anyOf": [
+        {
+          "title": "ScheduledFeeUpdate",
+          "dataType": "constructor",
+          "index": 0,
+          "fields": [
+            {
+              "title": "min_fee_a",
+              "$ref": "#/definitions/Int"
+            },
+            {
+              "title": "min_fee_b",
+              "$ref": "#/definitions/Int"
+            },
+            {
+              "title": "activates_at",
+              "$ref": "#/definitions/Int"
+            }
+          ]
         }
       ]
     }
