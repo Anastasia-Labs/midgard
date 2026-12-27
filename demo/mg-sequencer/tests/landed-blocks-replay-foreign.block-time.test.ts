@@ -2,7 +2,8 @@
  * The production foreign replayer judges a block's transactions at its block
  * time (its state-queue node's `block_time`), whose slot the header carries,
  * not at its end: a block committed after its end imports at its block time,
- * and at its end its header's slot disagrees.
+ * and at its end its header's slot disagrees. It judges them by the fee
+ * schedule the header commits, which L1 leaves to the block's operator.
  */
 import type { FactStore } from "@al-ft/midgard-l1-follower";
 import { afterEach, beforeEach, expect, it } from "vitest";
@@ -52,4 +53,24 @@ it("judges a block committed after its end at its block time's slot", async () =
     kind: "invalid",
     detail: expect.stringContaining("validation context differs"),
   });
+});
+
+it("replays a block whose fee schedule is not this node's own", async () => {
+  const { store } = await followChain();
+  opened.push(store);
+  const empty = await emptyBlock();
+  const block = await rebind({
+    ...empty.block,
+    header: { ...empty.header, minFeeA: 44n, minFeeB: 155_381n },
+  });
+  await retain(await retainedRow(block));
+  const { endTime } = block.header;
+  expect(
+    await inNode(
+      replayerFor(store)({
+        ...(await inputFor(store, block)),
+        blockTime: endTime,
+      }),
+    ),
+  ).toMatchObject({ kind: "replayed" });
 });

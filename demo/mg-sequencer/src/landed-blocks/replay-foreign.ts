@@ -399,8 +399,6 @@ export const foreignBlockReplayer = (deps: {
         view: block,
         ...(verifiedRoots === undefined ? {} : { verifiedRoots }),
         expectedNetworkId: config.NETWORK === "Mainnet" ? 1n : 0n,
-        minFeeA: config.MIN_FEE_A,
-        minFeeB: config.MIN_FEE_B,
         // Validity is judged at the block's time: its node's block_time.
         blockTimeMs: Number(input.blockTime),
         blockSlot: BigInt(

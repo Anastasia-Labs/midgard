@@ -180,8 +180,6 @@ export const withdrawalFixture = async (
             parent,
             view: foreign.view,
             expectedNetworkId: 0n,
-            minFeeA: 0n,
-            minFeeB: 0n,
             blockSlot: 0n,
             blockTimeMs: 2,
             l1SlotConfig: NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod,

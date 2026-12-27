@@ -25,10 +25,15 @@ import {
   rootMismatches,
 } from "../workers/commit-block-header/da-payload.compute-da-payload-roots.js";
 
-/** The shared block replay's context, on the parent's ledger. */
+/**
+ * The shared block replay's context, on the parent's ledger. The fee
+ * schedule is the block's own: L1 bounds a header's `min_fee_a` and
+ * `min_fee_b` and pins neither to the deployment, so a block that differs
+ * from this node's configuration is valid, and no proof removes it.
+ */
 export type ImportedBlockReplayContext = Omit<
   BlockReplayContext,
-  "committedVerdicts" | "onReplayedEvent"
+  "committedVerdicts" | "onReplayedEvent" | "minFeeA" | "minFeeB"
 >;
 
 /** A block's net delta on its parent's ledger: the out-refs it spent, and
@@ -312,8 +317,6 @@ export const verifyAndImportBlock = (
     if (
       input.header.protocolVersion !== 1n ||
       input.header.expectedNetworkId !== input.expectedNetworkId ||
-      input.header.minFeeA !== input.minFeeA ||
-      input.header.minFeeB !== input.minFeeB ||
       input.header.blockSlot !== input.blockSlot
     )
       return yield* fail(
@@ -359,18 +362,21 @@ export const verifyAndImportBlock = (
         "invalid",
         `foreign DA commitment mismatch: ${mismatches.join(",")}`,
       );
+    const { minFeeA, minFeeB } = input.header;
     const collector = blockChecksCollector({
       blockTimeMs: input.blockTimeMs,
       blockSlot: input.blockSlot,
       expectedNetworkId: input.expectedNetworkId,
-      minFeeA: input.minFeeA,
-      minFeeB: input.minFeeB,
+      minFeeA,
+      minFeeB,
       l1SlotConfig: input.l1SlotConfig,
     });
     const changes = new Map<string, Buffer | null>();
     const transient = new Set<string>();
     const replayed = yield* replayBlockEvents({
       ...input,
+      minFeeA,
+      minFeeB,
       view,
       replayUserEvent: (event) => passThrough(input.replayUserEvent(event)),
       verifyForcedSource: (source) =>

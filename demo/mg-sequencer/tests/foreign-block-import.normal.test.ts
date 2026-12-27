@@ -3,7 +3,10 @@ import * as SDKDa from "@al-ft/midgard-sdk/da";
 import { describe, expect, it } from "vitest";
 
 import { normalFixture } from "./foreign-block-import.normal-fixture.js";
-import { withBuiltValidationTracePair } from "./helpers/foreign-block.js";
+import {
+  rehash,
+  withBuiltValidationTracePair,
+} from "./helpers/foreign-block.js";
 
 describe("normal foreign event identity", () => {
   it("imports an honest signed normal transfer", async () => {
@@ -24,6 +27,20 @@ describe("normal foreign event identity", () => {
     const result = await f.imported();
     if (result._tag === "Left") throw result.left;
     expect(result._tag).toBe("Right");
+  });
+  it("holds a transaction to the fee schedule its own block's header commits", async () => {
+    const f = await normalFixture();
+    expect(f.header.totalFees).toBe(0n);
+    const result = await f.imported(
+      await rehash({ ...f.block, header: { ...f.header, minFeeB: 1n } }),
+    );
+    expect(result).toMatchObject({
+      _tag: "Left",
+      left: {
+        reason: "invalid",
+        detail: expect.stringContaining("rejected by replay"),
+      },
+    });
   });
   it("refuses a block whose header commits its built validation-trace pair", async () => {
     const f = await normalFixture();
