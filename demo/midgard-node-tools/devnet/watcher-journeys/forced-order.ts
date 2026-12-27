@@ -2,6 +2,8 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 
 import {
+  decodeMidgardForcedTxCanonical,
+  decodeMidgardNativeByteListPreimage,
   decodeMidgardNativeTxFullFromCanonicalCbor,
   encodeMidgardForcedTxCanonical,
   submittedForcedTransactionFromNative,
@@ -31,6 +33,25 @@ type ForcedOrderCheckpoint = {
   confirmed: boolean;
 };
 
+const FORCED_ORDER = "forced-order.json";
+
+/**
+ * The L2 outputs (hex references) the forced order a family published in
+ * `directory` spends; none for a family that published none.
+ */
+export const journeyForcedOrderSpends = async (
+  directory: string,
+): Promise<readonly string[]> => {
+  const path = join(directory, FORCED_ORDER);
+  if (!existsSync(path)) return [];
+  const { submittedTxCbor } =
+    await readJourneyArtifact<ForcedOrderCheckpoint>(path);
+  return decodeMidgardNativeByteListPreimage(
+    decodeMidgardForcedTxCanonical(Buffer.from(submittedTxCbor, "hex")).body
+      .spendInputsPreimageCbor,
+  ).map((outRef) => outRef.toString("hex"));
+};
+
 /** Stage the actual order consumed by a forced-verdict fixture and its control. */
 export const publishJourneyForcedOrder = async (
   input: JourneyFaultPreparationInput,
@@ -39,7 +60,7 @@ export const publishJourneyForcedOrder = async (
   const { context, directory, onStage } = input;
   const { deployment, provider } = context;
   const { operatorLucid: lucid, contracts } = deployment;
-  const checkpointPath = join(directory, "forced-order.json");
+  const checkpointPath = join(directory, FORCED_ORDER);
   const buildAttempt = async (): Promise<ForcedOrderCheckpoint> => {
     // A fault's signed header already binds this order's identity. Only an
     // unsigned preparation can choose a new nonce after authenticated retirement.

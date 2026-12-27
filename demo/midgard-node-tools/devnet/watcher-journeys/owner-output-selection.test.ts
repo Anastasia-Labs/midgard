@@ -1,4 +1,13 @@
-import { encodeMidgardTxOutput } from "@al-ft/midgard-core";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import {
+  decodeMidgardNativeByteListPreimage,
+  decodeMidgardNativeTxFullFromCanonicalCbor,
+  encodeMidgardAddressText,
+  encodeMidgardTxOutput,
+} from "@al-ft/midgard-core";
 import {
   buildCanonicalBlockFixture,
   outRefCbor,
@@ -8,10 +17,21 @@ import {
   generateEmulatorAccount,
   walletFromSeed,
 } from "@lucid-evolution/lucid";
+import { decodeNodeUtxo } from "mg-sequencer/commands/command-utils";
 import { describe, expect, it } from "vitest";
 
-import { familyOwnerRequirement } from "./family-owner-requirement.js";
+import { writeJourneyArtifact } from "./artifacts.js";
+import {
+  familyOwnerRequirement,
+  stackFamilyOwnerRequirement,
+} from "./family-owner-requirement.js";
+import { journeyForcedOrderSubmission } from "./forced-order.js";
+import { prepareJourneyForcedTransaction } from "./forced-transaction.js";
 import { buildJourneyHistoryTransaction } from "./history-cases.js";
+import {
+  fundsOwnerTransfer,
+  successorTransfer,
+} from "./honest-successor.transfer.js";
 import { checkedFixtureBlock } from "./journey-fixture-ledger.test-support.js";
 import { buildJourneyScriptForcedFault } from "./script-cases.js";
 import { buildJourneyValidationTraceControl } from "./script-validation-trace-case.js";
@@ -174,6 +194,114 @@ describe("a fixture that spends an output of the ledger owner's, whose first out
       orderKey,
     });
     expect(fault.control.replay.trace.verdict).toBe("accepted");
+  });
+
+  describe("on a stack, whose node also commits the owner's transfer", () => {
+    const deposit = 20_000_000n;
+    const address = encodeMidgardAddressText(ownerAddress);
+    const transfer = {
+      ledgerOwner: { seedPhrase: account.seedPhrase, address },
+      network: "Custom" as const,
+      transferLovelace: 10_000_000n,
+    };
+    /** Funds `category` for an owner holding `initial`. */
+    const fund = async (category: string, initial: readonly OwnedOutput[]) => {
+      let outputs = [...initial];
+      const requirement = stackFamilyOwnerRequirement(category, {
+        ledgerOwnerSeedPhrase: account.seedPhrase,
+        quote: async () => ({
+          orderLovelace: 5_000_000n,
+          targetMinimum: 1_000_000n,
+        }),
+        depositLovelace: deposit,
+        fundsTransfer: fundsOwnerTransfer(transfer),
+      });
+      const outcome = await ensureWithdrawalOwnerFunding({
+        owner,
+        readTail: () => predecessorHolding(outputs),
+        requirement: (tail) => requirement(tail, ownerAddress),
+        topUp: async ({ topUpLovelace }) => {
+          outputs = [
+            ...outputs,
+            ownedOutput(outRefCbor(0x04, 0n), topUpLovelace),
+          ];
+        },
+        settle: async () => undefined,
+        onStage: () => undefined,
+      });
+      return { outcome, outputs };
+    };
+    const single = ownedOutput(outRefCbor(0x05, 0n), deposit);
+    /** What an executed forced order leaves the owner: an L2 token. */
+    const token: OwnedOutput = {
+      outRef: outRefCbor(0x06, 0n),
+      output: encodeMidgardTxOutput({
+        address: ownerAddress,
+        value: {
+          lovelace: 6_000_000n,
+          assets: new Map([["ab".repeat(28), new Map([["", 1n]])]]),
+        },
+      }),
+    };
+
+    it.each([
+      ["networkId", [single], "funded"],
+      // The transfer needs its fee and change besides its 10 ADA.
+      ["networkId", [large], "topped-up"],
+      ["fabricatedDeposit", [large], "topped-up"],
+      // The L1 order takes the one output the transfer would spend.
+      ["fabricatedWithdrawal", [single], "topped-up"],
+      ["fabricatedWithdrawal", [token, single], "topped-up"],
+    ] as const)(
+      "%s (case %#) is funded first, as needed",
+      async (category, initial, outcome) => {
+        expect((await fund(category, initial)).outcome).toBe(outcome);
+      },
+    );
+
+    it("spends another output in the transfer than the family's forced order does", async () => {
+      const { outcome, outputs } = await fund("nativeScriptInvalid", [single]);
+      expect(outcome).toBe("topped-up");
+      const predecessor = await predecessorHolding(outputs);
+      const { transaction } = prepareJourneyForcedTransaction(
+        timed(predecessor),
+      );
+      const directory = await mkdtemp(join(tmpdir(), "forced-and-transfer-"));
+      try {
+        await writeJourneyArtifact(join(directory, "forced-order.json"), {
+          submittedTxCbor:
+            journeyForcedOrderSubmission(transaction).toString("hex"),
+        });
+        const { signedTxCbor } = await successorTransfer({
+          ...transfer,
+          directory,
+          nodeEndpoint: "http://127.0.0.1:1",
+          ledger: {
+            utxos: async () =>
+              outputs.map(({ outRef, output }) =>
+                decodeNodeUtxo({
+                  outref: outRef.toString("hex"),
+                  outputCbor: output.toString("hex"),
+                }),
+              ),
+            submitTransfer: () => Promise.reject(new Error("never sent")),
+          },
+        }).build(predecessor);
+        const spends = (cbor: Buffer) =>
+          decodeMidgardNativeByteListPreimage(
+            decodeMidgardNativeTxFullFromCanonicalCbor(cbor).body
+              .spendInputsPreimageCbor,
+          ).map((outRef) => outRef.toString("hex"));
+        expect(
+          [
+            ...spends(transaction.canonicalCbor),
+            ...spends(Buffer.from(signedTxCbor, "hex")),
+          ].sort(),
+        ).toEqual(outputs.map(({ outRef }) => outRef.toString("hex")).sort());
+      } finally {
+        await rm(directory, { recursive: true, force: true });
+      }
+    });
   });
 
   it("refuses a forced-order fixture whose owner holds only dust, naming why each output falls short", async () => {

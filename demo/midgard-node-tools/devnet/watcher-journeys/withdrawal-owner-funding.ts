@@ -255,8 +255,8 @@ export type OwnerFundingRequirement = Readonly<{
   purpose: string;
   /** The lovelace an output at the top-up's address needs to qualify. */
   topUpLovelace: bigint;
-  /** Whether `entry` qualifies. */
-  funds(entry: OwnedOutput): Promise<boolean>;
+  /** Whether `entry` qualifies, the owner also holding `others`. */
+  funds(entry: OwnedOutput, others: readonly OwnedOutput[]): Promise<boolean>;
 }>;
 
 /** A withdrawal family's requirement, with what each output needs. */
@@ -330,14 +330,23 @@ export const withdrawalOwnerRequirement = async (
 
 /**
  * The owner's smallest output that meets `requirement`, so a family leaves
- * the larger ones to later families; undefined when none does.
+ * the larger ones to later families; undefined when none does. Only outputs
+ * of ADA alone qualify: a withdrawal names no L2 token, and a forced order's
+ * output holds one.
  */
 export const smallestQualifyingOutput = async (
   entries: readonly OwnedOutput[],
   requirement: Pick<OwnerFundingRequirement, "funds">,
 ): Promise<OwnedOutput | undefined> => {
   for (const entry of ascendingByLovelace(entries))
-    if (await requirement.funds(entry)) return entry;
+    if (
+      decodeMidgardTxOutput(entry.output).value.assets.size === 0 &&
+      (await requirement.funds(
+        entry,
+        entries.filter((other) => other !== entry),
+      ))
+    )
+      return entry;
   return undefined;
 };
 
