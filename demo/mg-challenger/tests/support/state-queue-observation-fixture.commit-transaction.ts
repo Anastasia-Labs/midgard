@@ -6,6 +6,7 @@ import {
   createCostModels,
   credentialToAddress,
   Data,
+  fromText,
   PROTOCOL_PARAMETERS_DEFAULT,
   scriptHashToCredential,
 } from "@lucid-evolution/lucid";
@@ -74,6 +75,23 @@ export const initializationTransaction = (
     }),
     SDK.LinkedListDatum,
   );
+  const protocolParamsAddress = credentialToAddress(
+    authority.network,
+    scriptHashToCredential(authority.protocolScriptHashes.protocolParamsMint),
+  );
+  const protocolParamsDatum = Data.to(
+    {
+      updater_script_hash: h28("ee"),
+      updater_data: Data.to([]),
+      min_fee_a: 44n,
+      min_fee_b: 155_381n,
+      pending_fee_update: null,
+      l1_slot_config: { zero_time: 0n, zero_slot: 0n, slot_length: 1000n },
+      protocol_treasury_credential: { ScriptCredential: [h28("ef")] },
+      operator_allow_list: null,
+    },
+    SDK.MidgardProtocolParams,
+  );
   const outputs = CML.TransactionOutputList.new();
   outputs.add(
     CML.TransactionOutput.new(
@@ -103,6 +121,19 @@ export const initializationTransaction = (
       ),
     );
   }
+  outputs.add(
+    CML.TransactionOutput.new(
+      CML.Address.from_bech32(protocolParamsAddress),
+      value(
+        authority.protocolScriptHashes.protocolParamsMint,
+        fromText("MIDGARD_PROTOCOL_PARAMS"),
+      ),
+      CML.DatumOption.new_datum(
+        CML.PlutusData.from_cbor_hex(protocolParamsDatum),
+      ),
+      undefined,
+    ),
+  );
   const body = CML.TransactionBody.new(
     CML.TransactionInputList.new(),
     outputs,
@@ -119,10 +150,16 @@ export const initializationTransaction = (
     CML.AssetName.from_hex(SDK.CORRECTION_LOCK_ASSET_NAME),
     1n,
   );
+  mint.set(
+    CML.ScriptHash.from_hex(authority.protocolScriptHashes.protocolParamsMint),
+    CML.AssetName.from_hex(fromText("MIDGARD_PROTOCOL_PARAMS")),
+    1n,
+  );
   body.set_mint(mint);
   const policies = [
     authority.protocolScriptHashes.stateQueueMint,
     authority.protocolScriptHashes.hubOracleMint,
+    authority.protocolScriptHashes.protocolParamsMint,
   ].sort();
   const stateQueuePolicyIndex = policies.indexOf(
     authority.protocolScriptHashes.stateQueueMint,

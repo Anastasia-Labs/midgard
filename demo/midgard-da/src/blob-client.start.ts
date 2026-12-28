@@ -99,6 +99,7 @@ export const startDaBlobClient = async (
 
   const books = new DaCutQueue();
   const collecting = new Map<string, Collecting>();
+  const knownBlockTimes = new Map<string, number>();
   const attempts = new Map<string, AbortController>();
   let restored: { proposal: Buffer; blobIds: Buffer[] }[] = [];
   let recoveryRounds = 0;
@@ -109,13 +110,9 @@ export const startDaBlobClient = async (
   /** Runs `work` after every earlier one: the book and the files change
    * in one order. */
   const exclusive = <T>(work: () => Promise<T>): Promise<T> => {
-    if (stopped) {
-      return Promise.reject(stoppedError());
-    }
+    if (stopped) return Promise.reject(stoppedError());
     const run = queue.then(() => {
-      if (stopped) {
-        throw stoppedError();
-      }
+      if (stopped) throw stoppedError();
       return work();
     });
     queue = run.catch(() => undefined);
@@ -155,16 +152,12 @@ export const startDaBlobClient = async (
   });
 
   const onMessage = (event: CustomEvent<Message>) => {
-    if (event.detail.topic !== attestationsTopic) {
-      return;
-    }
+    if (event.detail.topic !== attestationsTopic) return;
     let attestation;
     try {
       attestation = decodeDaBlockAttestation(event.detail.data);
     } catch (error) {
-      if (error instanceof DaWireError) {
-        return;
-      }
+      if (error instanceof DaWireError) return;
       throw error;
     }
     collecting
@@ -219,8 +212,9 @@ export const startDaBlobClient = async (
     headerHash: Buffer,
     context: CommitteeCommitL1Context,
   ) => {
+    const key = hex(headerHash);
     const stored = await sealedBlocks.get(headerHash);
-    const book = books.take(hex(headerHash));
+    const book = books.take(key);
     let manifest: Buffer;
     let blobs: Buffer[];
     let blobIds: Buffer[];
@@ -263,7 +257,13 @@ export const startDaBlobClient = async (
       blobs,
       geometry: init.responseGeometry,
     });
-    await sealedBlocks.put(headerHash, manifest, block.blockTimeMs);
+    if (
+      stored === undefined ||
+      knownBlockTimes.get(key) !== block.blockTimeMs
+    ) {
+      await sealedBlocks.put(headerHash, manifest, block.blockTimeMs);
+      knownBlockTimes.set(key, block.blockTimeMs);
+    }
     for (const id of blobIds) {
       if (!staged.has(hex(id))) continue;
       await blobStore.move(id);
@@ -276,7 +276,7 @@ export const startDaBlobClient = async (
       committeeVkeysHex: context.committeeVkeysHex,
       threshold: context.daThreshold,
     });
-    collecting.set(hex(headerHash), { proposal, blobIds, collector });
+    collecting.set(key, { proposal, blobIds, collector });
     return { proposal, blobIds, fresh, commitment, collector };
   };
 
@@ -397,10 +397,14 @@ export const startDaBlobClient = async (
   await reconcilePending(await blobStore.listPending());
   await blobStore.removePendingStrays();
   restored = (await sealedBlocks.unlanded()).map(
-    ({ manifest, blockTimeMs }) => ({
-      proposal: encodeDaBlockProposal(manifest, BigInt(blockTimeMs)),
-      blobIds: manifestBlobIds(manifest),
-    }),
+    ({ manifest, blockTimeMs }) => {
+      const decoded = decodeDaBlockManifest(manifest);
+      knownBlockTimes.set(hex(computeHash28(decoded.header)), blockTimeMs);
+      return {
+        proposal: encodeDaBlockProposal(manifest, BigInt(blockTimeMs)),
+        blobIds: decoded.blobs.map((ref) => Buffer.from(ref.blobId)),
+      };
+    },
   );
 
   const stopServing = await Promise.all([
@@ -479,14 +483,10 @@ export const startDaBlobClient = async (
       };
     },
     stop: async () => {
-      if (stopped) {
-        return;
-      }
+      if (stopped) return;
       stopped = true;
       listening.abort();
-      for (const attempt of attempts.values()) {
-        attempt.abort(stoppedError());
-      }
+      for (const attempt of attempts.values()) attempt.abort(stoppedError());
       net.stop();
       await connections.stop();
       await Promise.all(stopServing.map((stopOne) => stopOne()));

@@ -104,12 +104,12 @@ describe("authenticated state-queue replay checkpoint V1", () => {
     expect(parseStateQueueAuthenticatedReplayCheckpoint(fraud)).toEqual(fraud);
   });
 
-  it("binds up to twenty distinct and consecutive child outputs to the mint", () => {
+  it("binds distinct and consecutive child outputs to the mint without an artificial 20-block cap", () => {
     const children = [header2, h28("4"), h28("3"), h28("5")];
     const batch = Array.from({ length: 21 }, (_, i) =>
       Buffer.alloc(28, i + 32).toString("hex"),
     );
-    for (const n of [2, 20]) {
+    for (const n of [2, 20, 21]) {
       const checkpoint = appendFixture(batch.slice(0, n));
       expect(checkpoint?.checkpointKind).toBe("append");
       expect(parseStateQueueAuthenticatedReplayCheckpoint(checkpoint)).toEqual(
@@ -117,7 +117,6 @@ describe("authenticated state-queue replay checkpoint V1", () => {
       );
     }
     expect(appendFixture([])).toBeNull();
-    expect(appendFixture(batch)).toBeNull();
     expect(appendFixture([header2, h28("3"), header2])).toBeNull();
     expect(appendFixture(children, [0, 1, 3, 2, 4])).toBeNull();
     expect(appendFixture(children, [0, 1, 2, 3, 5])).toBeNull();

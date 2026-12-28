@@ -1,3 +1,4 @@
+import { ledgerEd25519SignatureReady } from "@al-ft/midgard-core";
 import { SqlClient } from "@effect/sql";
 import { type Command } from "commander";
 import { Effect } from "effect";
@@ -150,6 +151,7 @@ export const registerStressWalletTerminalDrainCommand = (
               | Services.NodeConfig
               | Services.ContractDeploymentIdentity
             >(async (runShared) => {
+              await ledgerEd25519SignatureReady();
               const readEndpoint =
                 options.readEndpoint ??
                 process.env.MIDGARD_READ_URL ??
