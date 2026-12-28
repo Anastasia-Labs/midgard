@@ -34,8 +34,7 @@ module Midgard.FaultProof.ValidationTrace.Case (
   outcomeConvicted,
   outcomeDefenderWon,
   outcomeNoValidClaim,
-  treasuryAddressData,
-  ptreasuryAddress,
+  ptreasuryAddressFromCred,
 
   -- * Token names (@validation_case_v1@)
   pcaseNftName,
@@ -69,7 +68,7 @@ module Midgard.FaultProof.ValidationTrace.Case (
 ) where
 
 import Data.ByteString (ByteString)
-import Midgard.Env (Env (..), protocolTreasuryScriptHash)
+import Midgard.Env (Env (..))
 import Midgard.FaultProof.ValidationTrace.Core (
   maxDisputeDurationMilliseconds,
   pcharge,
@@ -145,14 +144,9 @@ outcomeConvicted = 0
 outcomeDefenderWon = 1
 outcomeNoValidClaim = 2
 
--- | @validation_case_v1.treasury_address@ as Plutus @Data@.
-treasuryAddressData :: Env -> Data
-treasuryAddressData env =
-  Constr 0 [Constr 1 [B (protocolTreasuryScriptHash env)], Constr 1 []]
-
--- | @validation_case_v1.treasury_address@.
-ptreasuryAddress :: Env -> Term s PData
-ptreasuryAddress = pconstant . treasuryAddressData
+-- | Unstaked address with the authenticated payment credential.
+ptreasuryAddressFromCred :: Term s PData -> Term s PData
+ptreasuryAddressFromCred cred = pconstrOf 0 [cred, pconstant (Constr 1 [])]
 
 pfromVerificationKey :: Term s PData -> Term s PData
 pfromVerificationKey vkhD =
@@ -397,13 +391,13 @@ plostDefenseReceipt = phoistAcyclic $ plam $ \caseData caseIdD defenderVkhD outc
     )
 
 -- | @validation_case_v1.thread_leftover_address@.
-pthreadLeftoverAddress :: Env -> Term s (PData :--> PData :--> PData :--> PData)
-pthreadLeftoverAddress env = plam $ \caseData defenderVkhD outcomeD ->
+pthreadLeftoverAddress :: Term s PData -> Term s (PData :--> PData :--> PData :--> PData)
+pthreadLeftoverAddress treasury = plam $ \caseData defenderVkhD outcomeD ->
   pcaseInt
     (pconstrTag outcomeD)
     [ pfromVerificationKey defenderVkhD
     , pfromVerificationKey (pat 6 (pconstrFields caseData))
-    , ptreasuryAddress env
+    , treasury
     ]
 
 -- | @validation_case_v1.case_can_close@.
@@ -438,13 +432,13 @@ pcaseOutcome caseData =
     _ -> perror
 
 -- | @validation_case_v1.challenger_bond_address@.
-pchallengerBondAddress :: Env -> Term s (PData :--> PData)
-pchallengerBondAddress env = plam $ \caseData ->
+pchallengerBondAddress :: Term s PData -> Term s (PData :--> PData)
+pchallengerBondAddress treasury = plam $ \caseData ->
   pats [6, 9, 11, 12] (pconstrFields caseData) $ \case
     [bountyD, openThreadsD, defenderWonD, neitherD] ->
       pif
         (pconstrTag defenderWonD #== 1 #|| 0 #< pasInt # openThreadsD #|| pconstrTag neitherD #== 1)
-        (ptreasuryAddress env)
+        treasury
         (pfromVerificationKey bountyD)
     _ -> perror
 

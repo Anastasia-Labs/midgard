@@ -1,5 +1,7 @@
 import { requireAllowListed } from "@al-ft/midgard-core/deployment-profile";
+import { readProtocolParams } from "@al-ft/midgard-sdk/core";
 import * as SDK from "@al-ft/midgard-sdk/state-queue";
+import type { LucidEvolution } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 
 import { type OperatorLifecycleTxHashes } from "./register-active-operator.fetch-hub-oracle-ref-input.js";
@@ -38,14 +40,36 @@ export class OperatorRegistrationRefusal extends SDK.StateQueueError {}
  * registered-operators validator would refuse its registration. A refused
  * node registers nothing and keeps following the chain.
  */
-export const requireListedOperator = (operatorKeyHash: string) =>
-  Effect.try({
-    try: () => requireAllowListed("operators", operatorKeyHash),
-    catch: (cause) =>
-      new OperatorRegistrationRefusal({
-        message: cause instanceof Error ? cause.message : String(cause),
-        cause,
-      }),
+export const requireListedOperator = (
+  lucid: LucidEvolution,
+  policyId: string,
+  operatorKeyHash: string,
+) =>
+  Effect.gen(function* () {
+    const params = yield* Effect.tryPromise({
+      try: () => readProtocolParams(lucid, policyId),
+      catch: (cause) =>
+        new SDK.StateQueueError({
+          message: "Failed to read protocol parameters for registration",
+          cause,
+        }),
+    });
+    yield* Effect.try({
+      try: () =>
+        requireAllowListed(
+          "operators",
+          operatorKeyHash,
+          params.operatorAllowList,
+        ),
+      catch: (cause) =>
+        new OperatorRegistrationRefusal({
+          message: cause instanceof Error ? cause.message : String(cause),
+          cause,
+        }),
+    });
+    return {
+      protocolParamsRefInput: params.utxo,
+    };
   });
 
 /** ISO-8601 UTC followed by the raw POSIX milliseconds, for refusal messages. */

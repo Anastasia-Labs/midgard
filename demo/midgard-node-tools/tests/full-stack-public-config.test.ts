@@ -381,17 +381,6 @@ describe("preprod-public inputs refused before any build or spend", () => {
       ],
     ),
     [
-      // Every input above is present and valid in the fixture, so this last
-      // check is reached only when all of them passed.
-      "an operator wallet outside the compiled allow-list",
-      ({ secrets, writeSecrets }) =>
-        writeSecrets({
-          ...secrets,
-          L1_OPERATOR_SEED_PHRASE: entropyToMnemonic("30".repeat(16)),
-        }),
-      "operator wallet must match the compiled public allow-list",
-    ],
-    [
       "a preprod-testing environment in this preprod-public build",
       ({ config, env }) => {
         delete config.public;
@@ -406,6 +395,16 @@ describe("preprod-public inputs refused before any build or spend", () => {
     await writeFile(value.config.envFile, value.envText());
     await value.writeConfig();
     await expect(loadStackConfig(value.path)).rejects.toThrow(message);
+  });
+  it("loads an operator wallet absent at genesis", async () => {
+    const value = await publicFixture();
+    await value.writeSecrets({
+      ...value.secrets,
+      L1_OPERATOR_SEED_PHRASE: entropyToMnemonic("30".repeat(16)),
+    });
+    await writeFile(value.config.envFile, value.envText());
+    await value.writeConfig();
+    await expect(loadStackConfig(value.path)).resolves.toBeDefined();
   });
   it("accepts a complete public input without its registry digest, with or without a signed release", async () => {
     const value = await publicFixture();

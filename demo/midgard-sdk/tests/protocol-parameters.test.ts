@@ -5,8 +5,9 @@ import {
 import {
   decodeProtocolParams,
   MidgardProtocolParams,
+  protocolTreasuryAddressFromCredential,
 } from "@al-ft/midgard-sdk/core";
-import { Constr, Data } from "@lucid-evolution/lucid";
+import { Constr, Data, getAddressDetails } from "@lucid-evolution/lucid";
 import { describe, expect, it } from "vitest";
 
 describe("protocol parameters", () => {
@@ -43,8 +44,21 @@ it("reads the slot mapping at field 5, before treasury and operator permissions"
   expect(decodeProtocolParams(datum(250n))).toEqual({
     minFeeA: 11n,
     minFeeB: 17n,
+    protocolTreasuryCredential: { ScriptCredential: [key] },
+    operatorAllowList: [key],
     l1SlotConfig: { zeroTime: 5300, zeroSlot: 9, slotLength: 250 },
   });
   for (const length of [0n, -1n, 2n ** 64n])
     expect(() => decodeProtocolParams(datum(length))).toThrow();
+});
+
+it("builds an unstaked verification-key treasury", () => {
+  const hash = "12".repeat(28);
+  const address = protocolTreasuryAddressFromCredential("Preprod", {
+    PublicKeyCredential: [hash],
+  });
+  expect(getAddressDetails(address)).toMatchObject({
+    type: "Enterprise",
+    paymentCredential: { type: "Key", hash },
+  });
 });

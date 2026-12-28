@@ -16703,6 +16703,12 @@
           "schema": {
             "$ref": "#/definitions/Int"
           }
+        },
+        {
+          "title": "protocol_params_policy_id",
+          "schema": {
+            "$ref": "#/definitions/cardano~1assets~1PolicyId"
+          }
         }
       ]
     },
@@ -16737,6 +16743,12 @@
           "title": "dispute_bond_lovelace",
           "schema": {
             "$ref": "#/definitions/Int"
+          }
+        },
+        {
+          "title": "protocol_params_policy_id",
+          "schema": {
+            "$ref": "#/definitions/cardano~1assets~1PolicyId"
           }
         }
       ]
@@ -16778,6 +16790,12 @@
           "title": "dispute_bond_lovelace",
           "schema": {
             "$ref": "#/definitions/Int"
+          }
+        },
+        {
+          "title": "protocol_params_policy_id",
+          "schema": {
+            "$ref": "#/definitions/cardano~1assets~1PolicyId"
           }
         }
       ]
@@ -31110,6 +31128,12 @@
           "schema": {
             "$ref": "#/definitions/cardano~1assets~1PolicyId"
           }
+        },
+        {
+          "title": "protocol_params_policy_id",
+          "schema": {
+            "$ref": "#/definitions/cardano~1assets~1PolicyId"
+          }
         }
       ]
     },
@@ -31142,6 +31166,12 @@
         },
         {
           "title": "lost_defense_receipt_policy_id",
+          "schema": {
+            "$ref": "#/definitions/cardano~1assets~1PolicyId"
+          }
+        },
+        {
+          "title": "protocol_params_policy_id",
           "schema": {
             "$ref": "#/definitions/cardano~1assets~1PolicyId"
           }
@@ -31214,6 +31244,12 @@
           "schema": {
             "$ref": "#/definitions/cardano~1assets~1PolicyId"
           }
+        },
+        {
+          "title": "protocol_params_policy_id",
+          "schema": {
+            "$ref": "#/definitions/cardano~1assets~1PolicyId"
+          }
         }
       ]
     },
@@ -31234,6 +31270,12 @@
         },
         {
           "title": "hub_oracle_script_hash",
+          "schema": {
+            "$ref": "#/definitions/cardano~1assets~1PolicyId"
+          }
+        },
+        {
+          "title": "protocol_params_policy_id",
           "schema": {
             "$ref": "#/definitions/cardano~1assets~1PolicyId"
           }
@@ -31294,6 +31336,12 @@
           "schema": {
             "$ref": "#/definitions/cardano~1assets~1PolicyId"
           }
+        },
+        {
+          "title": "protocol_params_policy_id",
+          "schema": {
+            "$ref": "#/definitions/cardano~1assets~1PolicyId"
+          }
         }
       ]
     },
@@ -31314,6 +31362,12 @@
         },
         {
           "title": "lost_defense_receipt_policy_id",
+          "schema": {
+            "$ref": "#/definitions/cardano~1assets~1PolicyId"
+          }
+        },
+        {
+          "title": "protocol_params_policy_id",
           "schema": {
             "$ref": "#/definitions/cardano~1assets~1PolicyId"
           }

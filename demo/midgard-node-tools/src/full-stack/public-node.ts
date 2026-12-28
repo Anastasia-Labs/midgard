@@ -17,7 +17,6 @@ import {
   PUBLIC_NODE_SECRET_NAMES,
   PUBLIC_RELEASE_INPUT_LIMITS,
   publicHostname,
-  type PublicHttpProfile,
   readMountedHttpFile,
 } from "mg-sequencer/commands/listen-public-http";
 import { resolveValidationWorkerPoolSize } from "mg-sequencer/services/config.validation";
@@ -352,8 +351,8 @@ export async function checkPublicInputs(
       );
     taken.push(port);
   }
-  // Last: the operator and merge wallets must be on the compiled allow-list.
-  assertAllowListedOperatorWallets("public.nodeConfigFile", env);
+  // Last: the operator and merge wallets must use payment keys.
+  assertOperatorWallets("public.nodeConfigFile", env);
 }
 
 const OPTIONAL_PUBLIC_NODE_SECRET_NAMES = [
@@ -432,8 +431,8 @@ export function assertPublicNodeLimits(env: Record<string, string>) {
     );
 }
 
-/** The node's operator and merge wallets must be on the compiled allow-list. */
-export function assertAllowListedOperatorWallets(
+/** The node's operator and merge wallets must use payment keys. */
+export function assertOperatorWallets(
   label: string,
   env: Record<string, string>,
 ) {
@@ -441,7 +440,6 @@ export function assertAllowListedOperatorWallets(
     assertPublicOperatorWallets(
       [env.L1_OPERATOR_SEED_PHRASE!, env.L1_OPERATOR_SEED_PHRASE_FOR_MERGE_TX!],
       SELECTED_DEPLOYMENT_PROFILE.network,
-      SELECTED_DEPLOYMENT_PROFILE as unknown as PublicHttpProfile,
     ),
   );
 }

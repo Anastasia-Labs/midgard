@@ -308,6 +308,7 @@ export const buildRegisteredOperatorsValidator = (
   blueprint: FaultProofBlueprint,
   network: Network,
   contracts: {
+    readonly protocolParams: { readonly policyId: string };
     readonly hubOracle: { readonly policyId: string };
     readonly retiredOperators: { readonly policyId: string };
   },
@@ -316,7 +317,11 @@ export const buildRegisteredOperatorsValidator = (
     blueprint,
     network,
     REGISTERED_OPERATORS_SCRIPT_TITLES,
-    [contracts.retiredOperators.policyId, contracts.hubOracle.policyId],
+    [
+      contracts.retiredOperators.policyId,
+      contracts.hubOracle.policyId,
+      contracts.protocolParams.policyId,
+    ],
     (policyId) => [policyId],
   );
 
@@ -342,6 +347,7 @@ export const buildActiveOperatorsValidator = (
   blueprint: FaultProofBlueprint,
   network: Network,
   contracts: LostDefenseReceiptPolicySource & {
+    readonly protocolParams: { readonly policyId: string };
     readonly hubOracle: { readonly policyId: string };
     readonly registeredOperators: { readonly policyId: string };
     readonly retiredOperators: { readonly policyId: string };
@@ -356,6 +362,7 @@ export const buildActiveOperatorsValidator = (
       contracts.registeredOperators.policyId,
       contracts.retiredOperators.policyId,
       lostDefenseReceiptPolicyId(contracts),
+      contracts.protocolParams.policyId,
     ],
     (policyId) => [policyId, contracts.hubOracle.policyId],
   );
@@ -364,6 +371,7 @@ export const buildRetiredOperatorsValidator = (
   blueprint: FaultProofBlueprint,
   network: Network,
   contracts: LostDefenseReceiptPolicySource & {
+    readonly protocolParams: { readonly policyId: string };
     readonly hubOracle: { readonly policyId: string };
   },
 ): AuthenticatedValidator =>
@@ -371,7 +379,11 @@ export const buildRetiredOperatorsValidator = (
     blueprint,
     network,
     RETIRED_OPERATORS_SCRIPT_TITLES,
-    [contracts.hubOracle.policyId, lostDefenseReceiptPolicyId(contracts)],
+    [
+      contracts.hubOracle.policyId,
+      lostDefenseReceiptPolicyId(contracts),
+      contracts.protocolParams.policyId,
+    ],
     (policyId) => [policyId],
   );
 

@@ -54,7 +54,7 @@ export type EdgeStatelessPreCheck = Readonly<{
 export type EdgeStatelessPreCheckConfig = Readonly<{
   expectedNetworkId: bigint;
   protocolParams: () => Promise<
-    import("@al-ft/midgard-sdk/core").ProtocolParams
+    import("@al-ft/midgard-sdk/core").ProtocolFeesAndSlotConfig
   >;
   maxSubmitTxCborBytes: number;
   nowMs?: () => number;

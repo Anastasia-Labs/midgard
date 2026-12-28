@@ -48,7 +48,7 @@ const preprodPublicTests = [
   "./tests/full-stack-attached-public.test.ts",
 ];
 // Load a preprod-public stack configuration, which needs only the compiled
-// profile, with the fixture's wallets on its operator allow-list.
+// profile.
 const preprodPublicStackTests = ["./tests/full-stack-public-config.test.ts"];
 // The same for the preprod-rehearsal profile, which takes the public route,
 // and for loading operator-2's node attached to such a stack.
@@ -56,38 +56,6 @@ const preprodRehearsalStackTests = [
   "./tests/full-stack-rehearsal-config.test.ts",
   "./tests/full-stack-attached-public-config.test.ts",
 ];
-
-/**
- * Adds the stack configuration fixture's operator and merge wallets (seeds
- * from entropy 0 and 1, full-stack-config.fixtures.ts), and operator-2's
- * (entropy 0x20 and 0x21, full-stack-attached.fixtures.ts), to one production
- * profile's operator allow-list, before the generated module freezes its
- * profiles, so a fixture can pass every public input check.
- */
-const fixtureOperatorsPlugin = (profile: string) => ({
-  name: "midgard-fixture-public-operators",
-  transform(code: string, id: string) {
-    if (!id.endsWith("/demo/midgard-core/src/generated-deployment-profiles.ts"))
-      return null;
-    const anchor = "for (const profile of Object.values(DEPLOYMENT_PROFILES))";
-    if (!code.includes(anchor))
-      throw new Error("Missing the generated profile freeze");
-    return {
-      code: code.replace(
-        anchor,
-        `DEPLOYMENT_PROFILES[${JSON.stringify(profile)}].allow_lists.operators.push(${JSON.stringify(
-          [
-            "0fdc780023d8be7c9ff3a6bdc0d8d3b263bd0cc12448c40948efbf42",
-            "fa6407a107929f517bbd7ac465b7654809bc5b0f55c4bc7dac09b5e0",
-            "17e301a987e2e53dc954333ae0c133384326f7bc82513ec59a302352",
-            "6225b6e1bf1958c4cc462302322a9555a90c70f192e2084d121bb8bd",
-          ],
-        ).slice(1, -1)});\n${anchor}`,
-      ),
-      map: null,
-    };
-  },
-});
 
 export default defineConfig({
   plugins: [rawSqlLoaderPlugin()],
@@ -132,13 +100,10 @@ export default defineConfig({
           },
         },
       },
-      // Not bundled: its plugins rewrite a midgard-core module.
+      // Not bundled: its plugin rewrites a midgard-core module.
       {
         extends: true,
-        plugins: [
-          preprodPublicPlugin(),
-          fixtureOperatorsPlugin("preprod-public"),
-        ],
+        plugins: [preprodPublicPlugin()],
         test: {
           name: "preprod-public-stack",
           include: preprodPublicStackTests,
@@ -146,13 +111,10 @@ export default defineConfig({
           env: { MIDGARD_DEPLOYMENT_PROFILE: "preprod-public" },
         },
       },
-      // Not bundled: its plugins rewrite a midgard-core module.
+      // Not bundled: its plugin rewrites a midgard-core module.
       {
         extends: true,
-        plugins: [
-          preprodRehearsalPlugin(),
-          fixtureOperatorsPlugin("preprod-rehearsal"),
-        ],
+        plugins: [preprodRehearsalPlugin()],
         test: {
           name: "preprod-rehearsal-stack",
           include: preprodRehearsalStackTests,

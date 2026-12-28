@@ -42,7 +42,7 @@ export type EvaluateServiceOptions = Readonly<{
   ledgerStore?: HistoricalLedgerStore;
   expectedNetworkId: bigint;
   protocolParams: () => Promise<
-    import("@al-ft/midgard-sdk/core").ProtocolParams
+    import("@al-ft/midgard-sdk/core").ProtocolFeesAndSlotConfig
   >;
   maxConcurrency?: number;
   evaluateCekVerdict?: NonNullable<PhaseBConfig["evaluateCekVerdict"]>;

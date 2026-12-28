@@ -47,13 +47,12 @@ export const DisputeBondSpendRedeemer = asDataType<DisputeBondSpendRedeemer>(
 
 /**
  * The protocol treasury's script hash, blake2b_224(0x00 || CBOR) of the
- * profile's `protocol_treasury_native_script`. The on-chain env derives the
- * same hash from the same script.
+ * profile's native script at initialization.
  */
 export const protocolTreasuryScriptHash = (script: Native): string =>
   validatorToScriptHash(scriptFromNative(script));
 
-/** Where a forfeited bond goes: the treasury script, with no stake credential. */
+/** The profile's initial treasury address, before any governance updates. */
 export const protocolTreasuryAddress = (
   network: Network,
   script: Native,

@@ -1,12 +1,12 @@
 module Validators.OperatorDirectory.RetiredOperators (tests) where
 
 import Data.ByteString qualified as BS
-import Data.Char (digitToInt)
 import PlutusLedgerApi.V3
 import PlutusTx.Builtins qualified as Builtins
 import Test.Tasty (TestTree, testGroup)
 import Testing.Differential (Case (..), Expect (..), Ledger, differentialPort)
 import Testing.Tx
+import Validators.ProtocolParams (policyParam, withParams)
 import Validators.OperatorDirectory.RegisteredOperators (
   activeCs,
   activeHash,
@@ -64,7 +64,7 @@ receiptCs = CurrencySymbol receiptHash
 
 spendParams, mintParams :: [Data]
 spendParams = [bData retHash]
-mintParams = [bData hubHash, bData receiptHash]
+mintParams = [bData hubHash, bData receiptHash, policyParam]
 
 rootRef, nodeRef, walletRef, laterRef, receiptRef :: TxOutRef
 walletRef = refAt 0x20 0
@@ -467,14 +467,6 @@ neitherClaimValid = Constr 2 []
 receiptIn :: TokenName -> Data -> TxInInfo
 receiptIn name datum = TxInInfo receiptRef (TxOut (scriptAddress otherHash) (value 2_000_000 [(receiptCs, name, 1)]) (inline datum) Nothing)
 
-treasuryHash :: BuiltinByteString
-treasuryHash = Builtins.blake2b_224 (Builtins.toBuiltin (BS.cons 0 (fromHex cbor)))
-  where
-    cbor =
-      "830302838200581c706c616365686f6c6465723a747265730000000000000000000000018200581c706c616365686f6c6465723a747265730000000000000000000000028200581c706c616365686f6c6465723a74726573000000000000000000000003"
-    fromHex (a : b : rest) = BS.cons (fromIntegral (digitToInt a * 16 + digitToInt b)) (fromHex rest)
-    fromHex _ = BS.empty
-
 -- | A 27-byte operator key.
 op27 :: BuiltinByteString
 op27 = bytes 27 0xa1
@@ -505,6 +497,16 @@ lostWith f = withLost (slashOf opA lostDefense) (f lostBase)
 lostReceipt :: TokenName -> Data -> Tx
 lostReceipt name datum = lostWith (\t -> t {inputs = receiptIn name datum : drop 1 t.inputs})
 
+treasury :: Address
+treasury = scriptAddress (hash28 0x88)
+
+neitherTx :: Address -> Tx
+neitherTx payee = lostWith $ \t ->
+  t
+    { inputs = receiptIn (receiptName opA) (receiptDatum opA neitherClaimValid) : drop 1 t.inputs
+    , outputs = [retRootOut Nothing, TxOut payee (adaValue 400_000_000) NoOutputDatum Nothing]
+    }
+
 slashCases :: [Case]
 slashCases =
   [ mintCase "SlashOperator for a bad state, the full bond" Accept slashTx
@@ -512,17 +514,10 @@ slashCases =
   , mintCase "SlashOperator for a bad state, the tranche with an excess" Accept (slashHolding 850_000_000 450_000_000)
   , mintCase "SlashOperator for a bad state, more than the bond" Accept (slashHolding 1_000_000_000 500_000_000)
   , mintCase "SlashOperator for a lost defense, the bounty to the claimant" Accept lostTx
-  , mintCase
-      "SlashOperator for a lost defense, neither claim valid, the bounty to the treasury"
-      Accept
-      ( lostWith
-          ( \t ->
-              t
-                { inputs = receiptIn (receiptName opA) (receiptDatum opA neitherClaimValid) : drop 1 t.inputs
-                , outputs = [retRootOut Nothing, walletOut, TxOut (scriptAddress treasuryHash) (adaValue 400_000_000) NoOutputDatum Nothing]
-                }
-          )
-      )
+  , mintCase "SlashOperator neither claim valid pays script" Accept (withParams treasury Nothing (neitherTx treasury))
+  , mintCase "SlashOperator neither claim valid pays key" Accept (withParams wallet Nothing (neitherTx wallet))
+  , mintCase "SlashOperator neither claim valid refuses old treasury" Reject (withParams wallet Nothing (neitherTx treasury))
+  , mintCase "SlashOperator neither claim valid needs parameters" Reject (neitherTx treasury)
   , mintCase
       "SlashOperator for a lost defense with no hub oracle at the index"
       Reject
@@ -605,7 +600,7 @@ slashCases =
   , mintCase
       "SlashOperator: neither claim valid, the bounty to the claimant"
       Reject
-      (lostReceipt (receiptName opA) (receiptDatum opA neitherClaimValid))
+      (withParams treasury Nothing (lostReceipt (receiptName opA) (receiptDatum opA neitherClaimValid)))
   , mintCase "SlashOperator: the receipt index is -1" Reject (withLost (slashOf opA (const (Constr 1 [I (-1)]))) lostBase)
   , mintCase
       "SlashOperator with an extra field"

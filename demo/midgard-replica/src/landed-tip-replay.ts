@@ -62,7 +62,7 @@ export type ReplicaCanonicalChainState = Readonly<{
 
 /** Keyless L1 + DA source consumed by `createEagerLandedTipDriver`. */
 export type ReplicaChainSource = Readonly<{
-  readonly protocolFees: () => Promise<SDK.ProtocolParams>;
+  readonly protocolFees: () => Promise<SDK.ProtocolFeesAndSlotConfig>;
   /** Monotonic L1 rewind generation counter for atomic fencing. */
   epoch(): number;
   /** Reads the canonical confirmed root and queued headers at L1 tip, or `undefined` before init. */

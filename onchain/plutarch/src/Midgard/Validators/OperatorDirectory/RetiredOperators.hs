@@ -29,17 +29,17 @@ import Plutarch.Prelude hiding ((#&&), (#||))
 {- | @retired_operators.mint@. Every purpose but minting fails.
 
 Parameters, in blueprint order: @hub_oracle_script_hash@,
-@lost_defense_receipt_policy_id@.
+@lost_defense_receipt_policy_id@, @protocol_params_policy_id@.
 -}
-retiredOperatorsMint :: Env -> Term s (PData :--> PData :--> PData :--> PUnit)
-retiredOperatorsMint env = plam $ \hubD receiptD ctx ->
+retiredOperatorsMint :: Env -> Term s (PData :--> PData :--> PData :--> PData :--> PUnit)
+retiredOperatorsMint env = plam $ \hubD receiptD protocolParamsD ctx ->
   pscriptContext ctx $ \tx redeemer purpose purposeFields ->
     pcaseInt
       purpose
       [ plet (pasByteStr # pat 0 purposeFields) $ \ownPolicy ->
           pconstr redeemer $ \arm fields ->
             -- One removal, shared by the two removing arms.
-            plet (plam $ premoving env (pasByteStr # hubD) (pasByteStr # receiptD) ownPolicy tx fields) $ \removing ->
+            plet (plam $ premoving env (pasByteStr # hubD) (pasByteStr # receiptD) (pasByteStr # protocolParamsD) ownPolicy tx fields) $ \removing ->
               pcaseInt
                 arm
                 [ pinitArm (pasByteStr # hubD) ownPolicy retiredRoot tx fields
@@ -129,11 +129,12 @@ premoving ::
   Term s PByteString ->
   Term s PByteString ->
   Term s PByteString ->
+  Term s PByteString ->
   Term s (PBuiltinList PData) ->
   Term s (PBuiltinList PData) ->
   Term s PInteger ->
   Term s PUnit
-premoving env hub receiptPolicy ownPolicy tx fields removing =
+premoving env hub receiptPolicy protocolParams ownPolicy tx fields removing =
   pats [0, 1, 2, 3, 4, 7, 8, 9] tx $ \case
     [inputsD, refsD, outputsD, feeD, mintD, rangeD, signatoriesD, redeemersD] ->
       -- From field 0 of the redeemer, or field 1 of the slashing arguments
@@ -164,7 +165,7 @@ premoving env hub receiptPolicy ownPolicy tx fields removing =
                               , -- SlashOperator: 5, then the rest.
                                 plet (pasByteStr # pat 0 (pconstrFields (pat 0 fields))) $ \slashed ->
                                   removedKey #== slashed
-                                    #&& pslashed env hub receiptPolicy refsD (pasInt # feeD) (pasMap # redeemersD) inputs outputs mint slashed removedLovelace first (pat 0 afterAnchorOut)
+                                    #&& pslashed env hub receiptPolicy protocolParams refsD (pasInt # feeD) (pasMap # redeemersD) inputs outputs mint slashed removedLovelace first (pat 0 afterAnchorOut)
                               ]
                         )
     _ -> perror
@@ -175,6 +176,7 @@ queue's fraud removal or a burned lost-defense receipt names the operator.
 -}
 pslashed ::
   Env ->
+  Term s PByteString ->
   Term s PByteString ->
   Term s PByteString ->
   Term s PData ->
@@ -188,7 +190,7 @@ pslashed ::
   Term s PData ->
   Term s PData ->
   Term s PBool
-pslashed env hub receiptPolicy refsD fee redeemers inputs outputs mint slashed removedLovelace hubIndexD reason =
+pslashed env hub receiptPolicy protocolParams refsD fee redeemers inputs outputs mint slashed removedLovelace hubIndexD reason =
   -- 1. Read on both reasons, as the Aiken build reads it: the hub datum is an
   -- argument of `further_validations`, which is evaluated though the retired
   -- directory's ignores it.
@@ -203,6 +205,6 @@ pslashed env hub receiptPolicy refsD fee redeemers inputs outputs mint slashed r
               pcaseInt
                 reasonTag
                 [ pbadState 1 (pasByteStr # pat 4 hubFields) redeemers index slashed
-                , plostDefense env receiptPolicy inputs outputs mint index slashed
+                , plostDefense env receiptPolicy protocolParams (pasList # refsD) inputs outputs mint index slashed
                 ]
         )

@@ -71,6 +71,12 @@ export const forceRegisterOperator = async ({
     contracts,
     operatorKeyHash,
     registeredOperatorScriptRefs: scriptRefs.registeredOperators,
+    protocolParamsRefInput: (
+      await SDK.readProtocolParams(
+        operatorLucid,
+        contracts.protocolParams.policyId,
+      )
+    ).utxo,
     hubOracleRefInput: snapshot.hubOracle.utxo,
     activeNotMemberWitness,
     retiredNotMemberWitness,

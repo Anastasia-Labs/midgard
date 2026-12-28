@@ -1,8 +1,8 @@
+import { SELECTED_DEPLOYMENT_PROFILE } from "@al-ft/midgard-core/deployment-profile";
 import {
-  type AllowList,
-  SELECTED_DEPLOYMENT_PROFILE,
-} from "@al-ft/midgard-core/deployment-profile";
-import { FRAUD_PROOF_CATALOGUE_CATEGORY_IDS } from "@al-ft/midgard-sdk/core";
+  FRAUD_PROOF_CATALOGUE_CATEGORY_IDS,
+  readProtocolParams,
+} from "@al-ft/midgard-sdk/core";
 import {
   generateSeedPhrase,
   Lucid,
@@ -14,7 +14,10 @@ import {
   registerAndActivateOperatorProgram,
   registerOperatorProgram,
 } from "mg-sequencer/transactions/register-active-operator.activate-registered-operator-program";
-import { OperatorRegistrationRefusal } from "mg-sequencer/transactions/register-active-operator.to-lifecycle-result";
+import {
+  OperatorRegistrationRefusal,
+  requireListedOperator,
+} from "mg-sequencer/transactions/register-active-operator.to-lifecycle-result";
 import { describe, expect, it } from "vitest";
 
 import { buildResolvedInit } from "../src/submit-init.submit-resolved-init.js";
@@ -35,6 +38,7 @@ import {
 import { publishFaultProofWitnessReferenceScripts } from "./support/emulator/reference-scripts.publish-fault-proof-witness-reference-scripts.js";
 import { onboardEmulatorOperator } from "./support/emulator/setup-tx.onboard-emulator-operator.js";
 import { submitSetupTx } from "./support/emulator/setup-tx.submit-setup-tx.js";
+import { updateProtocolParams } from "./support/emulator/update-protocol-params.js";
 import { buildProvedFixtureDeploymentContext } from "./support/submit-init/deployment.js";
 import { buildProvedDoubleSpendFixture } from "./support/submit-init/double-spend.js";
 import {
@@ -110,12 +114,12 @@ describe("preprod-emulator-curated operator allow-list and catalogue", () => {
     // validator.
     const outsiderSeed = generateSeedPhrase();
     const outsiderLucid = await fundedWallet(context, outsiderSeed);
-    const onboardOutsider = (operatorAllowList?: AllowList) =>
+    const onboardOutsider = (skipOffchainAllowListCheck?: boolean) =>
       onboardEmulatorOperator({
         lucid: outsiderLucid,
         contracts,
         operatorKeyHash: curatedKeyHash(outsiderSeed),
-        operatorAllowList,
+        skipOffchainAllowListCheck,
         // Reached only once the registration has landed.
         awaitActivation: () => {
           throw new Error("the unlisted operator's registration landed");
@@ -126,7 +130,7 @@ describe("preprod-emulator-curated operator allow-list and catalogue", () => {
       /not on the deployment's operators allow-list/u,
     );
     // The node's register and register-and-activate commands refuse the key
-    // before any L1 read; the node keeps following the chain.
+    // using the live list while the node keeps following the chain.
     for (const program of [
       registerOperatorProgram,
       registerAndActivateOperatorProgram,
@@ -138,7 +142,12 @@ describe("preprod-emulator-curated operator allow-list and catalogue", () => {
         OperatorRegistrationRefusal,
       );
     }
-    await expectOnchainRefusal(() => onboardOutsider(null));
+    await expectOnchainRefusal(() => onboardOutsider(true));
+    const { operatorAllowList } = await readProtocolParams(
+      funderLucid,
+      contracts.protocolParams.policyId,
+    );
+    expect(operatorAllowList).toEqual([operatorKeyHash]);
 
     const doubleSpend = catalogue.categories.doubleSpend;
     const initContracts = (firstStep: {
@@ -189,6 +198,32 @@ describe("preprod-emulator-curated operator allow-list and catalogue", () => {
         awaitConfirmation: true,
       }),
     );
+
+    // Governance update: once added to the live on-chain allow-list, both the
+    // sequencer's admission check and full on-chain registration + activation
+    // succeed for the previously unlisted operator.
+    const outsider = curatedKeyHash(outsiderSeed);
+    await updateProtocolParams(funderLucid, contracts, {
+      operator_allow_list: [operatorKeyHash, outsider].sort(),
+    });
+    const admitted = await Effect.runPromise(
+      requireListedOperator(
+        outsiderLucid,
+        contracts.protocolParams.policyId,
+        outsider,
+      ),
+    );
+    expect(admitted.protocolParamsRefInput).toBeDefined();
+    const onboarded = await onboardEmulatorOperator({
+      lucid: outsiderLucid,
+      contracts,
+      operatorKeyHash: outsider,
+      awaitActivation: (activationTime) => {
+        const deltaMs = Number(activationTime) - emulator.now();
+        if (deltaMs > 0) emulator.awaitSlot(Math.ceil(deltaMs / 1000) + 1);
+      },
+    });
+    expect(onboarded.activeNodeUnit).toContain(outsider);
   }, 600_000);
 
   it("initialises a thread for a key no profile names, and its double-spend proof convicts", async () => {

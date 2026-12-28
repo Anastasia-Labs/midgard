@@ -743,6 +743,7 @@ describe("fault-proof contract builder", () => {
       spendingScriptHash(expectedCaseConfig),
       contracts.computationThread.policyId,
       10_000_000_000n,
+      "ac".repeat(28),
     ];
     const expectedCaseSpend = applyExpectedScriptParams(
       compiledScript(

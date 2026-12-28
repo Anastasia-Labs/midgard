@@ -14,6 +14,7 @@ import {
   nativeLedgerAuthoritySource,
   readNativeLedgerGenesis,
 } from "@al-ft/midgard-l1-follower/native-reward-account";
+import { readProtocolParams } from "@al-ft/midgard-sdk/core";
 import {
   type OutRef,
   paymentCredentialOf,
@@ -311,13 +312,6 @@ export const assembleStackJourneyContext = async (
     blueprintPath,
     handshakeMagic: genesis.networkMagic,
   });
-  assertStackJourneyOperators(
-    manifest.deploymentProfile.allow_lists.operators,
-    {
-      honest: layout.honestOperatorKeyHash,
-      drill: layout.wallets.operator.keyHash,
-    },
-  );
   const slotConfig = await stackSlotConfig(
     network.network,
     layout.node.nodeConfigPath,
@@ -369,6 +363,14 @@ export const assembleStackJourneyContext = async (
     provider,
     lucidNetwork,
     createScalusEvaluator(),
+  );
+  assertStackJourneyOperators(
+    (await readProtocolParams(operatorLucid, contracts.protocolParams.policyId))
+      .operatorAllowList,
+    {
+      honest: layout.honestOperatorKeyHash,
+      drill: layout.wallets.operator.keyHash,
+    },
   );
   operatorLucid.selectWallet.fromSeed(accounts.operator.seedPhrase);
   publisherLucid.selectWallet.fromSeed(accounts.funding.seedPhrase);

@@ -6,15 +6,13 @@ import { loadDaLibp2pIdentity } from "@al-ft/midgard-core/da-libp2p-identity";
 import { PUBLIC_NODE_SECRET_NAMES } from "mg-sequencer/commands/listen-public-http";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 
-import { parseAttachedStackConfig } from "../src/full-stack/attached-config.js";
-import { parseStackConfig } from "../src/full-stack/config.js";
+import { loadAttachedStackConfig } from "../src/full-stack/attached-config.js";
 import { trustNodeTls } from "../src/full-stack/node-tls.js";
 import { publicNodeServices } from "../src/full-stack/public-runtime.js";
 import {
   attachedFixture,
   removeAttachedFixtures,
   runAttached,
-  SHARED_RELEASE,
 } from "./full-stack-attached.fixtures.js";
 import { RecordingProcesses } from "./full-stack-fixtures.js";
 import {
@@ -46,23 +44,10 @@ afterAll(async () => {
 });
 afterEach(removeAttachedFixtures);
 
-/**
- * Operator-2's recorded workflow beside a deployed public stack. This build's
- * allow-list holds only the real operators' keys, so the run starts from the
- * configuration and environment loading leaves (its own node secrets and the
- * stack's release settings; full-stack-attached-public-config.test.ts).
- */
+/** Operator-2's recorded workflow beside a deployed public stack. */
 async function attachedPublicRun() {
   const fixture = await attachedFixture({ public: { manifest: genuine } });
-  const read = async (path: string) =>
-    JSON.parse(await readFile(path, "utf8")) as unknown;
-  const config = parseAttachedStackConfig(
-    await read(fixture.path),
-    parseStackConfig(await read(fixture.primary.path)),
-  );
-  const env = { ...fixture.env };
-  for (const name of SHARED_RELEASE) env[name] = fixture.primary.env[name]!;
-  return runAttached(fixture, { config, env, intentDigest: "ab".repeat(32) });
+  return runAttached(fixture, await loadAttachedStackConfig(fixture.path));
 }
 
 /** Every file under a directory, with a digest of its bytes. */

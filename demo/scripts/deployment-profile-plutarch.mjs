@@ -40,17 +40,18 @@ export const limitConstants = {
   max_dispute_move_fee_lovelace: "maxDisputeMoveFeeLovelace",
   fraud_proof_output_lovelace: "fraudProofOutputLovelace",
 };
-// The stage-0 operator allow-list: null (every key admitted) or the
-// verification key hashes the deployment admits, fixed for its life.
-// Fault provers and DA challengers are permissionless.
+// Initial operator allow-list schema key (`null` = permissionless, or a
+// sorted list of verification key hashes) used to seed MidgardProtocolParams
+// at genesis; live admission is governed on-chain rather than compiled into
+// Midgard.Env.Profiles. Fault provers and DA challengers are permissionless.
 export const allowListConstants = {
   operators: "operatorAllowList",
 };
 
-// The protocol treasury is a native script in the cardano-cli
-// JSON form. The generator renders its CBOR, and Midgard.Env derives the
-// script hash, blake2b_224(0x00 || CBOR), at compile time: the hash is never
-// passed.
+// The initial protocol treasury is a native script in cardano-cli JSON form.
+// Off-chain code derives its script hash, blake2b_224(0x00 || CBOR), to seed
+// MidgardProtocolParams at genesis; live treasury credentials are governed
+// on-chain.
 const cborHead = (major, length) => {
   if (!Number.isSafeInteger(length) || length < 0)
     throw new Error(`Native script value ${length} is not a natural number`);
@@ -126,21 +127,6 @@ const PLUTARCH_PROFILE_BINDINGS = [
   ["local-devnet-dispute-testing", "localDevnetDisputeTestingConfig"],
 ];
 
-const renderAllowList = (keys) => {
-  if (keys === null) return "Nothing";
-  if (keys.length === 1) return `Just [fromHex "${keys[0]}"]`;
-  return (
-    `Just\n` +
-    keys
-      .map(
-        (entry, index) =>
-          `        ${index === 0 ? "[" : ","} fromHex "${entry}"`,
-      )
-      .join("\n") +
-    `\n        ]`
-  );
-};
-
 /** Render one `ProfileConfig` Haskell binding for `Midgard.Env.Profiles`. */
 export const renderProfileConfig = (bindingName, profile) => {
   const lines = [
@@ -171,8 +157,6 @@ export const renderProfileConfig = (bindingName, profile) => {
     `    , coinsPerUtxoByte = ${profile.limits.coins_per_utxo_byte}`,
     `    , eventWaitDuration = ${profile.timing.event_wait_ms}`,
     `    , maxEventValidityRangeLength = ${profile.timing.max_event_validity_range_ms}`,
-    `    , operatorAllowList = ${renderAllowList(profile.allow_lists.operators)}`,
-    `    , protocolTreasuryNativeScriptCbor = fromHex "${encodeNativeScript(profile.protocol_treasury_native_script)}"`,
     `    , expectedNetworkId = ${profile.network === "Mainnet" ? 1 : 0}`,
     `    }`,
   ];
@@ -208,10 +192,6 @@ export const renderPlutarchProfiles = (profiles) => {
     `  profileConfigs,`,
     `) where`,
     ``,
-    `import Data.ByteString (ByteString)`,
-    `import Data.ByteString qualified as BS`,
-    `import Data.Char (digitToInt)`,
-    ``,
     `data ProfileConfig = ProfileConfig`,
     `  { maxValidityRangeLength :: Integer`,
     `  , daBondWithdrawDelayMs :: Integer`,
@@ -237,8 +217,6 @@ export const renderPlutarchProfiles = (profiles) => {
     `  , coinsPerUtxoByte :: Integer`,
     `  , eventWaitDuration :: Integer`,
     `  , maxEventValidityRangeLength :: Integer`,
-    `  , operatorAllowList :: Maybe [ByteString]`,
-    `  , protocolTreasuryNativeScriptCbor :: ByteString`,
     `  , expectedNetworkId :: Integer`,
     `  }`,
     ``,
@@ -263,10 +241,6 @@ export const renderPlutarchProfiles = (profiles) => {
     `  , ("local-devnet-testing", localDevnetTestingConfig)`,
     `  , ("local-devnet-dispute-testing", localDevnetDisputeTestingConfig)`,
     `  ]`,
-    ``,
-    `fromHex :: String -> ByteString`,
-    `fromHex (a : b : rest) = BS.cons (fromIntegral (digitToInt a * 16 + digitToInt b)) (fromHex rest)`,
-    `fromHex _ = BS.empty`,
     ``,
   ].join("\n");
 };

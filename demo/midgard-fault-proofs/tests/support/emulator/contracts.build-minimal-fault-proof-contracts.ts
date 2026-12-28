@@ -13,7 +13,12 @@ import {
   type MintingValidator as SdkMintingValidator,
   parseFaultProofBlueprint,
 } from "@al-ft/midgard-sdk/core";
-import { buildProtocolParamsValidators } from "@al-ft/midgard-sdk/deployment";
+import {
+  buildActiveOperatorsValidator,
+  buildProtocolParamsValidators,
+  buildRegisteredOperatorsValidator,
+  buildRetiredOperatorsValidator,
+} from "@al-ft/midgard-sdk/deployment";
 import {
   buildCanonicalDecodabilityFaultProofContracts,
   buildCommittedFieldShapeFaultProofContracts,
@@ -108,7 +113,6 @@ import {
   getCompiledScript,
   network,
 } from "./blueprints.js";
-import { buildOperatorDirectoryValidators } from "./contracts.operator-directory.js";
 import {
   makeAlwaysSucceedsContracts,
   makeAuthenticatedValidator,
@@ -348,15 +352,33 @@ export const buildMinimalFaultProofContracts = async (
     computationThreadPolicyId: doubleSpendContracts.computationThread.policyId,
     disputeBondLovelace,
     caseConfigInitializationNonce: nonceUtxo,
+    protocolParamsPolicyId: withHubOracle.protocolParams.policyId,
   });
   const lostDefenseReceiptPolicyId = caseContracts.award.policyId;
 
+  const directory = {
+    hubOracle: hubOracleAuth,
+    protocolParams: withHubOracle.protocolParams,
+    fraudProofContracts: { validationTraceDispute: caseContracts },
+  };
+  const retiredOperators = buildRetiredOperatorsValidator(
+    parsedBlueprint,
+    network,
+    directory,
+  );
+  const registeredOperators = buildRegisteredOperatorsValidator(
+    parsedBlueprint,
+    network,
+    { ...directory, retiredOperators },
+  );
   const withActiveOperators = {
     ...withCatalogue,
-    ...buildOperatorDirectoryValidators({
-      realBlueprint,
-      hubOraclePolicyId: hubOracle.policyId,
-      lostDefenseReceiptPolicyId,
+    retiredOperators,
+    registeredOperators,
+    activeOperators: buildActiveOperatorsValidator(parsedBlueprint, network, {
+      ...directory,
+      registeredOperators,
+      retiredOperators,
     }),
   };
 

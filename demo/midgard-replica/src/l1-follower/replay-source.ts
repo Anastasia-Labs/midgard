@@ -108,7 +108,7 @@ export type ReplicaBlockMaterial = BlockReplayMaterial &
   Readonly<{ commitTxHash?: string }>;
 
 export type WatcherFollowerReplaySource = Readonly<{
-  readonly protocolFees: () => Promise<SDK.ProtocolParams>;
+  readonly protocolFees: () => Promise<SDK.ProtocolFeesAndSlotConfig>;
   epoch(): number;
   /** The header as its authenticated admission carries it, or `undefined`
    * once the follower holds no node row of it. */

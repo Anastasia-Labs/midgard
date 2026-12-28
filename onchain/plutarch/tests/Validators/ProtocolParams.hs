@@ -1,4 +1,4 @@
-module Validators.ProtocolParams (tests) where
+module Validators.ProtocolParams (tests, policyParam, withParams) where
 
 import Data.ByteString qualified as BS
 import Data.Word (Word8)
@@ -148,6 +148,16 @@ paramsOut = paramsOutAt ppAddress 2_000_000
 
 paramsIn :: Data -> TxInInfo
 paramsIn d = TxInInfo ppRef (paramsOut d)
+
+policyParam :: Data
+policyParam = B (fromBuiltin ppHash)
+
+-- Keep the reference last so existing redeemer indices stay unchanged.
+withParams :: Address -> Maybe [BuiltinByteString] -> Tx -> Tx
+withParams (Address cred _) operators tx =
+  let allow = maybe noneD (someD . List . fmap (B . fromBuiltin)) operators
+      datum = datumWith updaterHash (multisigConfig [1, 2, 3] 2) 1 2_000 noneD (toData cred) allow
+   in tx {referenceInputs = tx.referenceInputs <> [TxInInfo (refAt 0xfe 0) (paramsOut datum)]}
 
 ppParams :: [Data]
 ppParams = [toData initRef]

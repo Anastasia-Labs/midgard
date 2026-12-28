@@ -88,7 +88,7 @@ export type ReplayedBlock = {
 
 /** Where one operation reads blocks and their L1 material. */
 export type ReplayedLedgerSource = {
-  readonly protocolFees: () => Promise<SDK.ProtocolParams>;
+  readonly protocolFees: () => Promise<SDK.ProtocolFeesAndSlotConfig>;
   /**
    * The header of the block `headerHash`, from its state-queue node on L1,
    * or `undefined` when the source does not know the block. It must hash to

@@ -336,8 +336,9 @@ the stack's `.env`, and its own `.env` may only repeat them; its node runs from
 the stack's node image behind a TLS ingress of its own that serves the stack's
 TLS certificate and no L2 reads, and mounts the stack's signed release and trust roots
 read-only. Every host port, the ingress's API port included, listens on
-loopback only. `--check` refuses an operator or merge wallet not on the compiled
-profile's allow-list, a validation worker pool below 2 or disabled HTTP rate
+loopback only. `--check` refuses an operator or merge wallet without a payment
+key (live operator admission is governed on-chain in `MidgardProtocolParams`), a
+validation worker pool below 2 or disabled HTTP rate
 limits, and a node directory, run directory or node configuration that would
 lie in the stack's release directory (or hold it). A run refuses to start its
 node before the stack has signed its public release.

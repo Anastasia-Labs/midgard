@@ -92,6 +92,7 @@ export const buildValidationTraceDisputeChain = ({
           hubOraclePolicyId,
           computationThreadPolicyId: computationThread.policyId,
           disputeBondLovelace,
+          protocolParamsPolicyId,
           caseConfigInitializationNonce,
         }),
     );

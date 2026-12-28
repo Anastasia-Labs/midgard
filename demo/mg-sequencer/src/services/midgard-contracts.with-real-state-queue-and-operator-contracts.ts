@@ -173,18 +173,21 @@ export const withRealStateQueueAndOperatorContracts = (
       network,
       {
         hubOracle: realHubOracle,
+        protocolParams: protocol.protocolParams,
         fraudProofContracts: realFaultProofChains,
       },
     );
     const realRegisteredOperators =
       yield* buildRealRegisteredOperatorsValidator(network, {
         hubOracle: realHubOracle,
+        protocolParams: protocol.protocolParams,
         retiredOperators: realRetiredOperators,
       });
     const realActiveOperators = yield* buildRealActiveOperatorsValidator(
       network,
       {
         hubOracle: realHubOracle,
+        protocolParams: protocol.protocolParams,
         registeredOperators: realRegisteredOperators,
         retiredOperators: realRetiredOperators,
         fraudProofContracts: realFaultProofChains,

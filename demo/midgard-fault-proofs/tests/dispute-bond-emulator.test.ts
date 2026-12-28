@@ -11,6 +11,7 @@ import { describe, expect, it } from "vitest";
 
 import { isPlainFundingOutput } from "../src/funding/plain-funding-output.js";
 import { expectOnchainRefusal } from "./support/emulator/expect-onchain-refusal.js";
+import { updateProtocolParams } from "./support/emulator/update-protocol-params.js";
 import {
   buildCloseCase,
   closeTimedOutThread,
@@ -40,6 +41,7 @@ import {
 import {
   buildMove,
   createdAt,
+  newKey,
   tagOf,
 } from "./support/validation-game-scene.js";
 
@@ -111,6 +113,20 @@ describe("validation case bond on the emulator", () => {
     await submitSigned(world, await buildCloseCase(world, opened));
     const forfeit = await paidWithTag(world, treasuryAddress(), opened.bond);
     expect(forfeit.map(lovelaceOf)).toEqual([bondLovelace]);
+  });
+
+  it("forfeits an open case to a rotated key treasury and refuses the old script", async () => {
+    const { world, opened } = await defenderWonCase();
+    const treasury = newKey();
+    await updateProtocolParams(world.lucid, world, {
+      protocol_treasury_credential: { PublicKeyCredential: [treasury.hash] },
+    });
+    await expectOnchainRefusal(() =>
+      buildCloseCase(world, opened, { bondTo: treasuryAddress() }),
+    );
+    await submitSigned(world, await buildCloseCase(world, opened));
+    const paid = await paidWithTag(world, treasury.address, opened.bond);
+    expect(paid.map(lovelaceOf)).toEqual([bondLovelace]);
   });
 
   it("refuses a bond spent without a case close", async () => {

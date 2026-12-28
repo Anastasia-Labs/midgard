@@ -266,9 +266,7 @@ export const authenticatePublicHttpRelease = (env: NodeJS.ProcessEnv): void => {
   }
 };
 
-export type PublicHttpProfile = Omit<DeploymentProfile, "allow_lists"> & {
-  readonly allow_lists: { readonly operators: readonly string[] | null };
-};
+export type PublicHttpProfile = DeploymentProfile;
 
 /** The secrets a public node reads only from its private mounted configuration. */
 export const PUBLIC_NODE_SECRET_NAMES = [
@@ -316,22 +314,17 @@ export const assertPublicCredentials = (
     return fail("database credentials must be nondefault and strong");
 };
 
-/** The operator and merge wallets must be key wallets on the profile's allow-list. */
+/** The operator and merge wallets must be key wallets. Admission is checked at registration. */
 export const assertPublicOperatorWallets = (
   seedPhrases: readonly string[],
   network: NodeConfigDep["NETWORK"],
-  profile: PublicHttpProfile,
 ): void => {
   for (const seedPhrase of seedPhrases) {
     const credential = getAddressDetails(
       seedPhraseAddress(seedPhrase, network),
     ).paymentCredential;
-    if (
-      credential?.type !== "Key" ||
-      (profile.allow_lists.operators !== null &&
-        !profile.allow_lists.operators.some((hash) => hash === credential.hash))
-    )
-      return fail("operator wallet must match the compiled public allow-list");
+    if (credential?.type !== "Key")
+      return fail("operator wallet must use a payment key");
   }
 };
 
@@ -454,7 +447,6 @@ export const publicHttpTransport = (
       config.L1_OPERATOR_SEED_PHRASE_FOR_MERGE_TX,
     ],
     config.NETWORK,
-    profile,
   );
   if (
     config.VALIDATION_WORKER_POOL_SIZE < 2 ||

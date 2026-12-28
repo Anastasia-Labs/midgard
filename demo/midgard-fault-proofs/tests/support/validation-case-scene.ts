@@ -27,6 +27,10 @@ import {
   VALIDATION_CASE_CONFIG_ASSET_NAME,
   validationCaseConfigAddress,
 } from "@al-ft/midgard-sdk/da";
+import {
+  appendProtocolParamsInitialization,
+  buildProtocolParamsValidators,
+} from "@al-ft/midgard-sdk/deployment";
 import { buildValidationCaseContracts } from "@al-ft/midgard-sdk/fraud-proof";
 import {
   Data,
@@ -98,27 +102,28 @@ const walletScript = (walletKey: string, depth: number): DeployedScript => {
   };
 };
 
-export type CaseWorld = GameScene & {
-  /** The case validator: its hash is K, the case and thread policy. */
-  readonly caseValidator: DeployedScript;
-  readonly award: DeployedScript;
-  readonly bond: DeployedScript;
-  /** The thread expiry: its script, hash and registered reward address. */
-  readonly threadExpiry: {
-    readonly script: Script;
-    readonly hash: string;
-    readonly reward: string;
+export type CaseWorld = GameScene &
+  ReturnType<typeof buildProtocolParamsValidators> & {
+    /** The case validator: its hash is K, the case and thread policy. */
+    readonly caseValidator: DeployedScript;
+    readonly award: DeployedScript;
+    readonly bond: DeployedScript;
+    /** The thread expiry: its script, hash and registered reward address. */
+    readonly threadExpiry: {
+      readonly script: Script;
+      readonly hash: string;
+      readonly reward: string;
+    };
+    /** The reference inputs holding the configuration and the hub NFTs. */
+    readonly config: UTxO;
+    readonly hub: UTxO;
+    readonly computationThreadPolicy: DeployedScript;
+    readonly activeOperatorsPolicy: DeployedScript;
+    readonly nodeHolder: DeployedScript;
+    readonly source: DeployedScript;
+    readonly fraudProofPolicy: DeployedScript;
+    readonly fraudProofAddress: string;
   };
-  /** The reference inputs holding the configuration and the hub NFTs. */
-  readonly config: UTxO;
-  readonly hub: UTxO;
-  readonly computationThreadPolicy: DeployedScript;
-  readonly activeOperatorsPolicy: DeployedScript;
-  readonly nodeHolder: DeployedScript;
-  readonly source: DeployedScript;
-  readonly fraudProofPolicy: DeployedScript;
-  readonly fraudProofAddress: string;
-};
 
 /** Signs with the wallet and any extra keys, and submits. */
 export const submitSigned = async (
@@ -209,8 +214,11 @@ export const setUpCaseWorld = async (): Promise<CaseWorld> => {
     ),
     0,
   );
+  const blueprint = parseFaultProofBlueprint(readBlueprint(realBlueprintPath));
+  const protocol = buildProtocolParamsValidators(blueprint, network, nonce);
   const contracts = buildValidationCaseContracts({
-    blueprint: parseFaultProofBlueprint(readBlueprint(realBlueprintPath)),
+    blueprint,
+    protocolParamsPolicyId: protocol.protocolParams.policyId,
     network,
     hubOraclePolicyId: hubPolicy.hash,
     computationThreadPolicyId: computationThreadPolicy.hash,
@@ -319,7 +327,24 @@ export const setUpCaseWorld = async (): Promise<CaseWorld> => {
       referenceScript: caseConfigReference,
     },
   );
-  await submitBuilder({ lucid }, configTx);
+  await submitBuilder(
+    { lucid },
+    appendProtocolParamsInitialization(
+      configTx.attach.MintingPolicy(protocol.protocolParams.mintingScript),
+      protocol,
+      {
+        owners: [walletKey],
+        threshold: 1n,
+        minFeeA: 0n,
+        minFeeB: 0n,
+        l1SlotConfig: {
+          zeroTime: emulator.now(),
+          zeroSlot: emulator.slot,
+          slotLength: 1000,
+        },
+      },
+    ),
+  );
   const [config] = await lucid.utxosAtWithUnit(
     validationCaseConfigAddress(network, contracts.caseConfig),
     contracts.caseConfig.policyId + VALIDATION_CASE_CONFIG_ASSET_NAME,
@@ -329,6 +354,7 @@ export const setUpCaseWorld = async (): Promise<CaseWorld> => {
     lucid,
     emulator,
     wallet,
+    ...protocol,
     proverSigningKey: prover.signingKey,
     proverKey: prover.hash,
     proverAddress: prover.address,

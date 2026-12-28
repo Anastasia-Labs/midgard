@@ -12,7 +12,7 @@ import Data.List (elemIndex)
 import Data.Maybe (fromMaybe)
 import Data.Text (Text)
 import Kernels.ValidationTraceCaseModel
-import Midgard.Env (preprodTesting, protocolTreasuryScriptHash)
+import Midgard.Env (preprodTesting)
 import Midgard.Env qualified as Env
 import Midgard.FaultProof.ValidationTrace.Case (
   configAssetName,
@@ -39,6 +39,7 @@ import PlutusTx.AssocMap qualified as AssocMap
 import Test.Tasty (TestTree, testGroup)
 import Testing.Differential (Case (..), Expect (..), Ledger, differentialPort)
 import Testing.Tx
+import Validators.ProtocolParams (policyParam, withParams)
 import Validators.FaultProofs.SubjectFixture (protocolPolicy, protocolRef)
 import Validators.FaultProofs.StepCases (inline, none, purposeCases, refAt, some)
 
@@ -70,7 +71,7 @@ keyAddr :: ByteString -> Address
 keyAddr h = Address (PubKeyCredential (pkh h)) Nothing
 
 treasuryAddr :: Address
-treasuryAddr = scrAddr (protocolTreasuryScriptHash preprodTesting)
+treasuryAddr = scrAddr goldenTreasuryScriptHash
 
 -- Fixed distinct 28-byte hashes (ordered intentionally)
 casePolicyH, threadPolicyH, hubPolicyH, configPolicyH, fpPolicyH, fpAddrH :: ByteString
@@ -782,7 +783,7 @@ awardCases =
 
 caseV1Cases :: ([Case], [Case], [Case])
 caseV1Cases =
-  let params = [B hubPolicyH, B configPolicyH, B threadPolicyH, I bondLovelace]
+  let params = [B hubPolicyH, B configPolicyH, B threadPolicyH, I bondLovelace, policyParam]
       caseRef = refAt 0x20 0
       openerRef = refAt 0x20 1
       bondRef = refAt 0x20 2
@@ -885,7 +886,11 @@ caseV1Cases =
       (tcDefTx, tcDefRed) = mkThreadCloseTx timeoutV1H winnerDefenderWins False
       (tcDef3Tx, tcDef3Red) = mkThreadCloseTx timeoutV1H winnerDefenderWins True
       (tcChTx, tcChRed) = mkThreadCloseTx awardV1H winnerChallengerWins False
-      (tcNeitherTx, tcNeitherRed) = mkThreadCloseTx timeoutV1H winnerNeitherClaimValid False
+      (tcNeitherBase, tcNeitherRed) = mkThreadCloseTx timeoutV1H winnerNeitherClaimValid False
+      tcNeitherTx = withParams treasuryAddr Nothing tcNeitherBase
+      newTreasury = keyAddr defender2H
+      rotate tx = withParams newTreasury Nothing tx {referenceInputs = [configRef]}
+      payNew tx = (rotate tx) {outputs = [if o.txOutAddress == treasuryAddr then o {txOutAddress = newTreasury} else o | o <- tx.outputs]}
       (tcBadHolderTx, tcBadHolderRed) = mkThreadCloseTx gameV1H winnerDefenderWins False
       -- Spend: CaseClose (Convicted, DefenderWon, NoValidClaim)
       bondIn = TxInInfo bondRef (TxOut (scrAddr bondV1H) (value bondLovelace [(cs casePolicyH, tn bMarker, 1)]) (inline (bondDatumD hdrHash proverH cid)) Nothing)
@@ -942,7 +947,7 @@ caseV1Cases =
       -- DefenderWon: closes immediately even before deadline, burns all 3 tokens, bond -> treasury
       cDefWon = cOpen {csDefenderWon = True}
       defWonTx =
-        emptyTx
+        withParams treasuryAddr Nothing emptyTx
           { inputs = [caseIn6M cDefWon, bondIn]
           , referenceInputs = [configRef]
           , outputs =
@@ -977,12 +982,18 @@ caseV1Cases =
         , spendCase params "ThreadClose DefenderWins (3-input zero fee allowance)" Accept caseRef tcDef3Tx tcDef3Red
         , spendCase params "ThreadClose ChallengerWins (mints receipt to award_v1)" Accept caseRef tcChTx tcChRed
         , spendCase params "ThreadClose NeitherClaimValid (receipt + leftover to treasury)" Accept caseRef tcNeitherTx tcNeitherRed
+        , spendCase params "ThreadClose pays key treasury" Accept caseRef (payNew tcNeitherTx) tcNeitherRed
+        , spendCase params "ThreadClose refuses old treasury" Reject caseRef (rotate tcNeitherTx) tcNeitherRed
+        , spendCase params "ThreadClose needs parameters for treasury" Reject caseRef tcNeitherBase tcNeitherRed
         , spendCase params "ThreadClose from unauthorized holder (game_v1) refused" Reject caseRef tcBadHolderTx tcBadHolderRed
         , spendCase params "ThreadClose underpaid leftover refused" Reject caseRef tcDefTx {outputs = [head tcDefTx.outputs, TxOut (keyAddr defenderH) (adaValue (threadFloorLovelace - 200_000 - 1)) (inline (toData thRef)) Nothing]} tcDefRed
         , spendCase params "ThreadClose ChallengerWins missing receipt mint refused" Reject caseRef tcChTx {mint = [(cs casePolicyH, tn caseThreadName, -1)]} tcChRed
         , spendCase params "ShapeOnly: ThreadClose with trailing field" (ShapeOnly "D1: only the 4 ThreadClose fields are read") caseRef tcDefTx (appendField tcDefRed)
         , spendCase params "CaseClose Convicted (locks NFT+marker, mints fraud proof, refunds bond)" Accept caseRef convictTx6M convictRed
         , spendCase params "CaseClose DefenderWon (burns all 3 tokens, bond to treasury)" Accept caseRef defWonTx defWonRed
+        , spendCase params "CaseClose pays key treasury" Accept caseRef (payNew defWonTx) defWonRed
+        , spendCase params "CaseClose refuses old treasury" Reject caseRef (rotate defWonTx) defWonRed
+        , spendCase params "CaseClose needs parameters for forfeiture" Reject caseRef defWonTx {referenceInputs = [configRef]} defWonRed
         , spendCase params "CaseClose NoValidClaim (burns all 3 tokens, bond to treasury)" Accept caseRef neitherCloseTx defWonRed
         , spendCase params "CaseClose with open_threads > 0 refused" Reject caseRef convictTx6M {inputs = [caseIn6M cDefended, bondIn]} convictRed
         , spendCase params "CaseClose before defense deadline refused" Reject caseRef convictTx6M {validRange = fromLower (defenseDeadlineModel cOpen)} convictRed
@@ -1013,7 +1024,7 @@ tests ledger =
       pDispute = [B sourceV1H, B threadPolicyH, B hubPolicyH]
       pSource = [B casePolicyH, B bondV1H, I bondLovelace, B threadPolicyH, B protocolPolicy]
       pAward = [B casePolicyH, B hubPolicyH, B expiryV1H]
-      pCase = [B hubPolicyH, B configPolicyH, B threadPolicyH, I bondLovelace]
+      pCase = [B hubPolicyH, B configPolicyH, B threadPolicyH, I bondLovelace, policyParam]
       t :: Text -> Text
       t x = "fraud_proofs/validation_trace/" <> x
    in testGroup
