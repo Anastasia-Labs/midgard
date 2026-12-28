@@ -155,7 +155,7 @@ const stepFeeFaultProbe = async (): Promise<
 export const probes: readonly FaultProbe[] = [
   {
     kind: "countFault",
-    invariant: "header_total_event_count",
+    invariant: "deposits_root_count",
     run: countFaultProbe,
   },
   {

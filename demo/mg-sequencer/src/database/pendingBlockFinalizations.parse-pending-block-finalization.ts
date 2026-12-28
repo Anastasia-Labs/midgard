@@ -147,8 +147,6 @@ export const pendingBlockFinalizationMetadataFromRow = (
     forcedTransactionCount: row[Columns.EXPECTED_FORCED_TRANSACTION_COUNT],
     l2TransactionCount: row[Columns.EXPECTED_L2_TRANSACTION_COUNT],
     depositCount: row[Columns.EXPECTED_DEPOSIT_COUNT],
-    totalEventCount: row[Columns.EXPECTED_TOTAL_EVENT_COUNT],
-    transitionStepCount: row[Columns.EXPECTED_TRANSITION_STEP_COUNT],
   },
 });
 

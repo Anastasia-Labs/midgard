@@ -329,9 +329,9 @@ hubRefIn d = TxInInfo hubRef (TxOut (scriptAddr hubH) (value 2_000_000 [(hubCs, 
 header :: Data
 header =
   Constr 0 $
-    replicate 9 (B (bs 32 0x0e))
-      <> fmap I [1, 0, 1, 0, 1, 2, 0, 9_000, 10_000, 7, 0, 44, 155_381, 0]
-      <> [B (bs 28 0x0a), B (bs 28 0x0c), I 1]
+    replicate 8 (B (bs 32 0x0e))
+      <> fmap I [1, 0, 1, 0, 9_000, 10_000, 0]
+      <> [B (bs 28 0x0a), B (bs 28 0x0c)]
 
 nodeDatum :: Data -> Integer -> ByteString -> Data -> Data -> Data -> Data
 nodeDatum h blockTime da challenge fraud link = Constr 0 [Constr 1 [Constr 0 [h, I blockTime, B da, challenge, fraud]], link]

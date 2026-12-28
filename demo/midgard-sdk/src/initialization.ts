@@ -6,6 +6,7 @@ import {
   LucidEvolution,
   scriptHashToCredential,
   toUnit,
+  type TxBuilder,
   UTxO,
 } from "@lucid-evolution/lucid";
 import { Effect } from "effect";

@@ -181,7 +181,6 @@ export const validationTraceDefenseTick = (port: ValidationTraceDefensePort) =>
     const survey = yield* surveyValidationTraceDefense({
       chain: validationTraceDefenseChain(port.dispute),
       ourVkh: port.ourVkh,
-      l1SlotConfig: port.l1SlotConfig,
       cache: port.cache,
       ledgers: port.ledgers,
       stateQueuePolicyId: port.stateQueuePolicyId,

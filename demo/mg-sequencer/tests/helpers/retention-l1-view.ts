@@ -20,21 +20,15 @@ const header = (utxosRoot: string): SDK.Header => ({
   depositsRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
   transitionTraceRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
   eventToStepRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
-  validationTracesRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
   withdrawalCount: 0n,
   forcedTransactionCount: 0n,
   l2TransactionCount: 0n,
   depositCount: 0n,
-  totalEventCount: 0n,
-  transitionStepCount: 0n,
-  validationTraceCount: 0n,
   startTime: 1_000n,
   endTime: 2_000n,
-  blockSlot: 0n,
   totalFees: 0n,
   prevHeaderHash: "88".repeat(28),
   operatorVkey: "99".repeat(28),
-  protocolVersion: 1n,
 });
 
 const linkedUtxo = (

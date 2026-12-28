@@ -1,4 +1,3 @@
-import { MIDGARD_PROTOCOL_VERSION } from "@al-ft/midgard-core";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import {
   CML,
@@ -45,21 +44,15 @@ export const header: SDK.Header = {
   depositsRoot: "55".repeat(32),
   transitionTraceRoot: "55".repeat(32),
   eventToStepRoot: "55".repeat(32),
-  validationTracesRoot: "55".repeat(32),
   withdrawalCount: 0n,
   forcedTransactionCount: 0n,
   l2TransactionCount: 0n,
   depositCount: 0n,
-  totalEventCount: 0n,
-  transitionStepCount: 0n,
-  validationTraceCount: 0n,
   startTime: 0n,
   endTime: 1n,
-  blockSlot: 1n,
   totalFees: 0n,
   prevHeaderHash: "66".repeat(28),
   operatorVkey: "77".repeat(28),
-  protocolVersion: BigInt(MIDGARD_PROTOCOL_VERSION),
 };
 
 export const outRef = (txHash: string, outputIndex: number) =>

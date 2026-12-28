@@ -5,6 +5,10 @@ import {
   encodeMidgardNativeTxCompact,
 } from "@al-ft/midgard-core";
 import { EXPECTED_NETWORK_ID } from "@al-ft/midgard-core/deployment-profile";
+import {
+  blockSlotFromTime,
+  NAMED_NETWORK_L1_SLOT_CONFIGS,
+} from "@al-ft/midgard-core/l1-slot-config";
 import { prepareCanonicalDecodability } from "@al-ft/midgard-fault-proofs/canonical-decodability";
 import { prepareCommittedFieldShapeFromCanonicalTx } from "@al-ft/midgard-fault-proofs/committed-field-shape";
 import { canonicalBlockEvidenceFromVerifiedPayload } from "@al-ft/midgard-fault-proofs/evidence";
@@ -176,7 +180,10 @@ export const prepareJourneyTransactionProof = async (input: {
     case "invalidRange":
       return prepareInvalidRangeFromTransactions({
         ...common,
-        blockSlot: block.header.blockSlot,
+        blockSlot: blockSlotFromTime(
+          NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod,
+          block.header.endTime,
+        ),
       });
     case "invalidSignature":
       return prepareInvalidSignatureFromTransactions(common);

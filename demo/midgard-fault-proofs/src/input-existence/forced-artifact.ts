@@ -1,4 +1,5 @@
 import { computeHash28 } from "@al-ft/midgard-core";
+import { headerEventCount } from "@al-ft/midgard-sdk/core";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import { Data } from "@lucid-evolution/lucid";
 
@@ -69,7 +70,7 @@ export const inputExistenceForcedArtifacts = (kind: InputExistenceKind) => {
     const headerHash = computeHash28(SDK.encodeHeaderCbor(header)).toString(
       "hex",
     );
-    if (headerHash !== hex("headerHash") || header.protocolVersion !== 1n)
+    if (headerHash !== hex("headerHash"))
       throw new Error(`${category}: header changed`);
     const material = forcedSourceMaterial(forcedSource, hex("transaction"));
     const eventMembership = Data.from(
@@ -121,7 +122,7 @@ export const inputExistenceForcedArtifacts = (kind: InputExistenceKind) => {
       eventMembership,
       SDK.ROOT_DOMAINS.eventToStep,
       header.eventToStepRoot,
-      header.totalEventCount,
+      headerEventCount(header),
       Data.to(eventMembership.key, SDK.EventKey),
       Data.to(eventMembership.value, SDK.EventToStepValue),
     );
@@ -129,7 +130,7 @@ export const inputExistenceForcedArtifacts = (kind: InputExistenceKind) => {
       transitionMembership,
       SDK.ROOT_DOMAINS.transitionTrace,
       header.transitionTraceRoot,
-      header.transitionStepCount,
+      headerEventCount(header),
       Data.to(transitionMembership.key),
       Data.to(transitionMembership.value, SDK.TransitionStep),
     );
@@ -148,7 +149,7 @@ export const inputExistenceForcedArtifacts = (kind: InputExistenceKind) => {
       transition.step_index !== transitionMembership.key ||
       transition.step_index !== eventMembership.value.step_index ||
       transition.step_index < 0n ||
-      transition.step_index >= header.transitionStepCount
+      transition.step_index >= headerEventCount(header)
     )
       throw new Error(`${category}: event/transition coordinate changed`);
     let ledgerMembership: PreparedInputExistenceWrongfulRejection["ledgerMembership"] =

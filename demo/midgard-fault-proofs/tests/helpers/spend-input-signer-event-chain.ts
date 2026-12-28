@@ -198,12 +198,8 @@ export const spendSignerEventChain = async (
           operatorVkey: header.operatorVkey,
           startTime: header.startTime,
           endTime: header.startTime + 1_000n,
-          blockSlot: header.blockSlot,
         }),
     forcedTransactionCount: BigInt(forced.length),
-    totalEventCount: BigInt(trace.length),
-    transitionStepCount: BigInt(trace.length),
-    validationTraceCount: 0n,
     utxosRoot: await oracleLedgerRoot([...entries.values()]),
     forcedTransactionsRoot: await countedEntriesRoot(
       SDK.ROOT_DOMAINS.forcedTransactionsV1,
@@ -217,7 +213,6 @@ export const spendSignerEventChain = async (
       SDK.ROOT_DOMAINS.eventToStep,
       events,
     ),
-    validationTracesRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
   };
   const headerHash = computeHash28(SDK.encodeHeaderCbor(committed)).toString(
     "hex",

@@ -1,4 +1,3 @@
-import type { L1SlotConfig } from "@al-ft/midgard-core/l1-slot-config";
 import { EMPTY_MERKLE_TREE_ROOT } from "@al-ft/midgard-sdk/core";
 import {
   adaptiveScriptConcurrency,
@@ -129,12 +128,10 @@ type VerdictOutcome =
 export const detectPlutusExecutionFailures = async ({
   evidence,
   context,
-  l1SlotConfig,
   holds = createValidationTraceReplayHolds(),
 }: {
   readonly evidence: CanonicalBlockEvidence;
   readonly context: CompleteCanonicalReplayContext | undefined;
-  readonly l1SlotConfig: L1SlotConfig;
   readonly holds?: ValidationTraceReplayHolds;
 }): Promise<readonly CanonicalViolationDetection[]> => {
   const predecessor = completeCanonicalReplayPredecessorStoreLedger({
@@ -252,7 +249,6 @@ export const detectPlutusExecutionFailures = async ({
                   protocolFees: replayFees(evidence),
                   event: entry.event,
                   ledger: entry.ledger,
-                  l1SlotConfig,
                   verdict: { verdict: "rejected" },
                 });
                 const verdict = await replayPlutusVerdict(input, {

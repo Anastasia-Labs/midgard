@@ -3,13 +3,7 @@ import type { MessagePort } from "node:worker_threads";
 import type { SoftFeedRejection } from "@al-ft/midgard-core/soft-feed";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import type * as SDKStateQueue from "@al-ft/midgard-sdk/state-queue";
-import {
-  CML,
-  coreToUtxo,
-  type SlotConfig,
-  UTxO,
-  utxoToCore,
-} from "@lucid-evolution/lucid";
+import { CML, coreToUtxo, UTxO, utxoToCore } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 
 import type { CommitSubmitRefusalCode } from "../../fibers/block-commitment.worker-readiness.js";
@@ -39,7 +33,6 @@ export type WorkerInput = {
      * Immutable, node-selected time mapping used by canonical V1 forced
      * validation. Plain data keeps candidate construction provider-free.
      */
-    forcedValidationSlotConfig: SlotConfig;
     /** Most blocks this commit may build, including any extra header. The consensus
      * cap when absent. */
     maxCommitBlocks?: number;

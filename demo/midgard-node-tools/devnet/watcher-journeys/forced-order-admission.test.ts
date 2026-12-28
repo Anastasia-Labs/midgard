@@ -188,7 +188,6 @@ const fixtureInput = () => ({
   ledgerOwnerSeedPhrase: account.seedPhrase,
   operatorVkey: "82".repeat(28),
   endTime: predecessor.header.endTime + 40_000n,
-  blockSlot: predecessor.header.blockSlot + 40n,
   orderKey,
 });
 

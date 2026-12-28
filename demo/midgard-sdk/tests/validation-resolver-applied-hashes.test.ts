@@ -2,7 +2,6 @@ import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { NAMED_NETWORK_L1_SLOT_CONFIGS } from "@al-ft/midgard-core/l1-slot-config";
 import { validatorToScriptHash } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 import { describe, expect, it } from "vitest";
@@ -81,7 +80,6 @@ describe("validation resolver production-builder parameter application", () => {
     const contracts = await Effect.runPromise(
       buildFaultProofContracts({
         protocolParamsPolicyId: "ac".repeat(28),
-        l1SlotConfig: NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod,
         disputeBondLovelace: 10_000_000_000n,
         eventHistoryBounds: {
           inlineLimitBytes: 512n,

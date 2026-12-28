@@ -191,7 +191,7 @@ describe("deposit flow emulator", { concurrent: false }, () => {
       });
       expect(BigInt(view.deposits.length)).toEqual(latestHeader.depositCount);
       expect(BigInt(view.transition_trace.length)).toEqual(
-        latestHeader.transitionStepCount,
+        SDK.headerEventCount(latestHeader),
       );
       const schedulerAfterCommit = await fetchSchedulerDatum(fixture);
       const depositEntriesAfterCommit = await runNodeDatabaseEffect(

@@ -28,7 +28,6 @@ export type JourneyFaultBuildInput = {
   ledgerOwnerSeedPhrase: string;
   operatorVkey: string;
   endTime: bigint;
-  blockSlot: bigint;
 };
 
 export type JourneyPreparedFault = {

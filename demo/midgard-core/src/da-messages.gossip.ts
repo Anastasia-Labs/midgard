@@ -239,6 +239,33 @@ export const decodeDaBlockManifest = (bytes: Uint8Array): DaBlockManifest => {
   return manifest;
 };
 
+/** Only the proposal carries the signing deadline. The retained manifest can
+ * be served by hash across inclusions with different commit times. */
+export const encodeDaBlockProposal = (
+  manifest: Uint8Array,
+  blockTimeMs: bigint,
+): Buffer => {
+  const proposal = encodeCborArrayRaw([
+    encodeCborUnsigned(blockTimeMs),
+    manifest,
+  ]);
+  checkGossipSize(proposal, "proposal");
+  return proposal;
+};
+
+export const decodeDaBlockProposal = (bytes: Uint8Array) =>
+  readDaWire(() => {
+    checkGossipSize(bytes, "proposal");
+    const offset = readTuple(bytes, 0, 2, "proposal");
+    const time = readCborUnsigned(bytes, offset, "block_time");
+    const manifestBytes = bytes.subarray(time.nextOffset);
+    return {
+      ...decodeDaBlockManifest(manifestBytes),
+      blockTimeMs: time.value,
+      manifestBytes,
+    };
+  });
+
 export const encodeDaBlockAttestation = (
   attestation: DaBlockAttestation,
 ): Buffer => {

@@ -81,8 +81,6 @@ export const setupWithdrawalMistagScenario = async ({
     ...makeHeader(operatorVkey, startTime),
     withdrawalsRoot: material.source.root,
     withdrawalCount: material.source.count,
-    totalEventCount: material.source.count,
-    transitionStepCount: material.trace.count,
     eventToStepRoot: material.event.root,
     transitionTraceRoot: material.trace.root,
   };

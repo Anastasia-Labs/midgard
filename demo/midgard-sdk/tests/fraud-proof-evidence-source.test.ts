@@ -42,21 +42,15 @@ const header: Header = {
   depositsRoot: EMPTY_ROOT,
   transitionTraceRoot: EMPTY_ROOT,
   eventToStepRoot: EMPTY_ROOT,
-  validationTracesRoot: EMPTY_ROOT,
   withdrawalCount: 0n,
   forcedTransactionCount: 0n,
   l2TransactionCount: 2n,
   depositCount: 0n,
-  totalEventCount: 2n,
-  transitionStepCount: 0n,
-  validationTraceCount: 2n,
   startTime: 1n,
   endTime: 2n,
-  blockSlot: 0n,
   totalFees: 0n,
   prevHeaderHash: h(0x90, 28),
   operatorVkey: h(0x91, 28),
-  protocolVersion: 1n,
 };
 
 const observation = async (

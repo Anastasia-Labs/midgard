@@ -515,6 +515,7 @@ describe("transition trace installed retained-history workflow", () => {
         ]);
         const stateQueueMutationLeaseCoordinator =
           createEmulatorLeaseCoordinator("transition-lease");
+        const { leases } = stateQueueMutationLeaseCoordinator;
         const baseConfig = {
           manifest: {},
           blueprintJson,

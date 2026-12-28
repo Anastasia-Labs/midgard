@@ -5,6 +5,7 @@ import {
   encodeDaBlobOffer,
   encodeDaBlockAttestation,
   encodeDaBlockManifest,
+  encodeDaBlockProposal,
 } from "@al-ft/midgard-core/da-messages";
 import { TopicValidatorResult } from "@libp2p/gossipsub";
 import { describe, expect, it } from "vitest";
@@ -36,13 +37,16 @@ const offer = (byteLength: number): Buffer =>
     blobs: [{ blobId: blob.id, byteLength }],
   });
 const manifest = (header: Buffer): Buffer =>
-  encodeDaBlockManifest({
-    deploymentFingerprint: fingerprint,
-    header,
-    blobs: refs,
-  } satisfies DaBlockManifest);
+  encodeDaBlockProposal(
+    encodeDaBlockManifest({
+      deploymentFingerprint: fingerprint,
+      header,
+      blobs: refs,
+    } satisfies DaBlockManifest),
+    BigInt(header[0]!),
+  );
 // The window refuses a header that starts with 0xff.
-const inManifestWindow = (header: Uint8Array) => header[0] !== 0xff;
+const inManifestWindow = (time: bigint) => time !== 0xffn;
 const attestationBy = (signerIndex: number): DaBlockAttestation => ({
   headerHash: Buffer.alloc(28, 7),
   signerIndex,

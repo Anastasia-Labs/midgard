@@ -139,8 +139,8 @@ export const commitConfig = Config.all({
   ),
   COMMIT_MAX_TRANSITION_STEP_COUNT: cappedPositiveSafeIntegerConfig(
     "COMMIT_MAX_TRANSITION_STEP_COUNT",
-    MIDGARD_CONSENSUS_LIMITS.maxTransitionStepCount,
-    MIDGARD_CONSENSUS_LIMITS.maxTransitionStepCount,
+    MIDGARD_CONSENSUS_LIMITS.maxTotalEventCount,
+    MIDGARD_CONSENSUS_LIMITS.maxTotalEventCount,
   ),
 }).pipe(
   Config.mapAttempt(

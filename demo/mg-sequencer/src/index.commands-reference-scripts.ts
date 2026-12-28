@@ -15,7 +15,6 @@ import {
 import { formatJson } from "./commands/command-utils.js";
 import * as ContractDeploymentInfo from "./commands/contract-deployment-info.js";
 import * as DeploymentRunStateCommand from "./commands/deployment-run-state.js";
-import { canonicalSlotConfigForLucid } from "./lucid-time.js";
 import * as Services from "./services/index.js";
 import {
   ensureNodeRuntimeReferenceScriptsProgram,
@@ -100,17 +99,6 @@ export const registerReferenceScriptCommands = (program: Command): void => {
             manifestOutputPath,
             existingManifest,
           };
-          // The scripts take the slot mapping Lucid reads through the L1
-          // access, a named network's only when it equals its static one.
-          const l1SlotConfig = yield* Effect.try({
-            try: () =>
-              Services.derivedDeploymentL1SlotConfig(
-                nodeConfig.NETWORK,
-                canonicalSlotConfigForLucid(lucidService.api),
-              ),
-            catch: (cause) =>
-              cause instanceof Error ? cause : new Error(String(cause)),
-          });
           const contractsFor = (authPolicy: ReferenceScriptAuthPolicy) =>
             Services.withRealStateQueueAndOperatorContracts(
               nodeConfig.NETWORK,
@@ -121,7 +109,6 @@ export const registerReferenceScriptCommands = (program: Command): void => {
               Services.derivedRealContractDeploymentParametersFromEnvironment({
                 daScheme,
                 referenceScriptAuth: authPolicy,
-                l1SlotConfig,
               }),
             );
           const { contracts } =

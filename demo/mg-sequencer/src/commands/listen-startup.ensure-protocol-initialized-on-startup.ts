@@ -94,8 +94,7 @@ const asProtocolStartupStep =
  */
 export const ensureProtocolInitializedOnStartup = Effect.gen(function* () {
   const nodeConfig = yield* NodeConfig;
-  // Phase-B and the validation trace build script contexts from the Lucid
-  // slot mapping; the deployed txInfo validator builds them from its own.
+  // Lucid needs the L1 network clock to set transaction validity bounds.
   const identity = yield* ContractDeploymentIdentity;
   const lucid = yield* Lucid;
   yield* Effect.try(() =>

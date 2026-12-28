@@ -53,6 +53,7 @@ import Midgard.Lib.NativeTx.Codec (pbyteAt)
 import Midgard.Lib.ScriptDecode.Exec (pB, pI)
 import Midgard.Lib.ScriptProof (pencodeMidgardTxInput)
 import Midgard.Lib.TransitionTrace (
+  peventCount,
   eventToStepRootDomain,
   pverifyIndexedTraceProof,
   pverifyRootMembershipWithBytesOf,
@@ -118,8 +119,8 @@ withdrawalMistagStep01 = plam $ \step02Hash threadPolicy hubOracle ctx ->
                           plet (pnodeKey 4 blockName) $ \headerHash ->
                             pguard (headerHash #== pchallengedHeaderHash move.thread.name) $
                               plet (pconstrFields (pat 0 (pconstrFields nodePayload))) $ \header ->
-                                pats [2, 6, 7, 9, 13, 14] header $ \case
-                                  [wRootD, traceRootD, eventRootD, wCountD, totalEventCountD, stepCountD] ->
+                                pats [2, 6, 7, 8, 9, 10, 11] header $ \case
+                                  [wRootD, traceRootD, eventRootD, wCountD, fc, l2, dep] ->
                                     plet (pat 0 (pconstrFields payload)) $ \committedWithdrawal ->
                                       pats [4, 5] (pconstrFields committedWithdrawal) $ \case
                                         [wKeyD, wValD] ->
@@ -144,9 +145,8 @@ withdrawalMistagStep01 = plam $ \step02Hash threadPolicy hubOracle ctx ->
                                                       , pB (pblake2b_256 # wInfoBytes)
                                                       , pboolData claimedValid
                                                       , eventRootD
-                                                      , totalEventCountD
+                                                      , pI (peventCount wCountD fc l2 dep)
                                                       , traceRootD
-                                                      , stepCountD
                                                       ]
                                         _ -> perror
                                   _ -> perror
@@ -168,8 +168,8 @@ withdrawalMistagStep02 = plam $ \step03Hash threadPolicy ctx ->
         plet (presolve # pat 0 args # (pasList # move.field txReferenceInputs)) $ \payload ->
           pats [0, 1, 2] (pconstrFields payload) $ \case
             [wInfoD, eventToStepD, transitionStepD] ->
-              pats [0, 1, 2, 3, 4, 5, 6, 7] (pconstrFields state) $ \case
-                [hdrHashD, wIdD, wInfoHashD, claimedValidD, eventRootD, totalEventCountD, traceRootD, stepCountD] ->
+              pats [0, 1, 2, 3, 4, 5, 6] (pconstrFields state) $ \case
+                [hdrHashD, wIdD, wInfoHashD, claimedValidD, eventRootD, eventCountD, traceRootD] ->
                   pguard (pblake2b_256 # (pserialiseData # wInfoD) #== pasByteStr # wInfoHashD) $
                     plet (pconstrOf 0 [wIdD]) $ \eventKey ->
                       pats [4, 5] (pconstrFields eventToStepD) $ \case
@@ -181,22 +181,23 @@ withdrawalMistagStep02 = plam $ \step03Hash threadPolicy ctx ->
                                   pats [1, 2, 3, 4] (pconstrFields tValD) $ \case
                                     [tStepIdxD, tEventKeyD, tPhaseD, preUtxosRootD] ->
                                       plet (pasInt # stepIdxD) $ \stepIdx ->
-                                        pverifyRootMembershipWithBytesOf
-                                          eventToStepRootDomain
-                                          # eventToStepD
-                                          # (pasByteStr # eventRootD)
-                                          # (pasInt # totalEventCountD)
-                                          # (pserialiseData # eKeyD)
-                                          # (pserialiseData # eValD)
-                                          #&& pverifyIndexedTraceProof # transitionStepD # (pasByteStr # traceRootD) # (pasInt # stepCountD)
-                                          #&& eKeyD #== eventKey
-                                          #&& pconstr ePhaseD (\t _ -> t #== 0)
-                                          #&& pasInt # tKeyD #== stepIdx
-                                          #&& pasInt # tStepIdxD #== stepIdx
-                                          #&& tEventKeyD #== eventKey
-                                          #&& pconstr tPhaseD (\t _ -> t #== 0)
-                                          #&& move.nextHash #== pasByteStr # step03Hash
-                                          #&& move.nextState #== pconstrOf 0 [hdrHashD, wIdD, wInfoHashD, claimedValidD, preUtxosRootD]
+                                        plet (pasInt # eventCountD) $ \eventCount ->
+                                          pverifyRootMembershipWithBytesOf
+                                            eventToStepRootDomain
+                                            # eventToStepD
+                                            # (pasByteStr # eventRootD)
+                                            # eventCount
+                                            # (pserialiseData # eKeyD)
+                                            # (pserialiseData # eValD)
+                                            #&& pverifyIndexedTraceProof # transitionStepD # (pasByteStr # traceRootD) # eventCount
+                                            #&& eKeyD #== eventKey
+                                            #&& pconstr ePhaseD (\t _ -> t #== 0)
+                                            #&& pasInt # tKeyD #== stepIdx
+                                            #&& pasInt # tStepIdxD #== stepIdx
+                                            #&& tEventKeyD #== eventKey
+                                            #&& pconstr tPhaseD (\t _ -> t #== 0)
+                                            #&& move.nextHash #== pasByteStr # step03Hash
+                                            #&& move.nextState #== pconstrOf 0 [hdrHashD, wIdD, wInfoHashD, claimedValidD, preUtxosRootD]
                                     _ -> perror
                                 _ -> perror
                             _ -> perror

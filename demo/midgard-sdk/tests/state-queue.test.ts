@@ -79,13 +79,9 @@ describe("state-queue header validation boundary", () => {
       ...EMPTY_HEADER_TRANSITION_COMMITMENTS,
       transitionTraceRoot: h32(0x44),
       eventToStepRoot: h32(0x55),
-      validationTracesRoot: EMPTY_MERKLE_TREE_ROOT,
       withdrawalCount: 1n,
       l2TransactionCount: 1n,
       depositCount: 1n,
-      totalEventCount: 3n,
-      transitionStepCount: 3n,
-      validationTraceCount: 0n,
     };
     const updateProgram = (roots: typeof sourceRoots = sourceRoots) =>
       updateLatestBlocksDatumAndGetTheNewHeaderProgram(
@@ -98,7 +94,6 @@ describe("state-queue header validation boundary", () => {
         commitments,
         11n,
         {
-          blockSlot: 0n,
           totalFees: 0n,
         },
       );

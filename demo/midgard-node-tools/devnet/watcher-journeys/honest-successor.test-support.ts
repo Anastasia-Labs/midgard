@@ -52,7 +52,7 @@ export const headerOn = async (
     ...createSyntheticStateQueueHeader(),
     prevHeaderHash: parent,
     operatorVkey: operator,
-    blockSlot,
+    endTime: blockSlot * 1000n + 999n,
   };
   return {
     header,

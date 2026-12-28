@@ -64,7 +64,7 @@ export const prepareReadStmts = (
   selectTrackedBlocksAsc: db.prepare(
     // Replay resumes at the most recent final block. Its ancestors no
     // longer have rollback data and do not belong in the tracked chain.
-    `SELECT header_hash, parent_hash, utxos_root, head_level FROM landed_blocks
+    `SELECT header_hash, parent_hash, utxos_root, head_level, block_time_ms FROM landed_blocks
      WHERE seq >= COALESCE((SELECT seq FROM landed_blocks WHERE head_level = 'final'
                              ORDER BY seq DESC LIMIT 1), 0)
      ORDER BY seq ASC`,

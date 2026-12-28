@@ -18,6 +18,7 @@ import {
   LinkedListNodeView,
   STATE_QUEUE_NODE_ASSET_NAME_PREFIX,
 } from "./linked-list.js";
+import { protocolParamsUnit } from "./protocol-parameters.js";
 import { StateQueueError } from "./state-queue.build-state-queue-removal-tx.js";
 import {
   type EmulatorStateQueueCommitBlockHeaderParams,
@@ -140,6 +141,15 @@ export const incompleteEmulatorCommitBlockHeaderTxProgram = (
       );
     }
     const referenceInputs = dedupeAndSortUtxos([
+      yield* Effect.tryPromise({
+        try: () =>
+          lucid.utxoByUnit(protocolParamsUnit(params.protocolParamsPolicyId)),
+        catch: (cause) =>
+          new StateQueueError({
+            message: "Failed to fetch protocol parameters",
+            cause,
+          }),
+      }),
       ...(params.additionalRefInputs ?? []),
       params.schedulerRefInput,
       params.correctionLockRefInput.utxo,

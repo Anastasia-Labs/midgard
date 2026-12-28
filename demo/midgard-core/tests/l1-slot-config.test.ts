@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 
 import { verifyDeploymentManifestL1SlotConfig } from "../src/deployment-manifest-identity.js";
 import {
+  blockSlotFromTime,
   formatL1SlotConfig,
   L1SlotConfigFormatError,
   l1SlotConfigMismatch,
@@ -136,4 +137,13 @@ describe("verifyDeploymentManifestL1SlotConfig", () => {
       }),
     ).toThrow(L1SlotConfigFormatError);
   });
+});
+
+it("derives the containing L1 slot on both sides of a nonzero anchor", () => {
+  const cfg = { zeroTime: 5100, zeroSlot: 3, slotLength: 250 };
+  expect(
+    [4849n, 4850n, 5099n, 5100n, 5349n, 5350n].map((time) =>
+      blockSlotFromTime(cfg, time),
+    ),
+  ).toEqual([1n, 2n, 2n, 3n, 3n, 4n]);
 });

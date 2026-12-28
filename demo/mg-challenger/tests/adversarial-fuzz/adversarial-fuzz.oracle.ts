@@ -1,6 +1,7 @@
 import * as CoreCodec from "@al-ft/midgard-core/codec";
 import { findLedgerSignatureVerifierUnavailable } from "@al-ft/midgard-core/ed25519-ledger-signature";
 import type { L1SlotConfig } from "@al-ft/midgard-core/l1-slot-config";
+import { blockSlotFromTime } from "@al-ft/midgard-core/l1-slot-config";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKDa from "@al-ft/midgard-sdk/da";
 import * as SDKFraudProof from "@al-ft/midgard-sdk/fraud-proof";
@@ -193,7 +194,7 @@ const replayTxVerdict = async (
         expectedNetworkId: rc.expectedNetworkId,
         minFeeA: rc.minFeeA,
         minFeeB: rc.minFeeB,
-        blockSlot: rc.header.blockSlot,
+        blockSlot: blockSlotFromTime(rc.l1SlotConfig, rc.header.endTime),
         l1SlotConfig: rc.l1SlotConfig,
         sourceKind,
       }),
@@ -406,7 +407,7 @@ export const verifyBlockWithIndependentOracle = async (
     dueD,
     ledger,
   };
-  const totalSteps = Number(header.totalEventCount);
+  const totalSteps = Number(SDK.headerEventCount(header));
   const seenEventKeys = new Set<string>();
   let lastPhaseRank = -1;
   let runningFees = 0n;

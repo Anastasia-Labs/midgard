@@ -48,6 +48,7 @@ export const blockOver = (
 ): Omit<AccountedBlock, "state"> => {
   const headerHash = numbered(2, nextBlock++, 28);
   return {
+    blockTimeMs: 999n,
     headerHash,
     header: headerHash,
     blockSlot,

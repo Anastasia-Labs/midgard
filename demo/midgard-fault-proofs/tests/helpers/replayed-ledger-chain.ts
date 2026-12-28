@@ -3,7 +3,6 @@
  * and opens its own `utxos_root`, so each has a distinct ledger. The chain
  * starts above a ledger that holds every seed (`base`), as the ledger after a
  * block no fixture header names. */
-import { NAMED_NETWORK_L1_SLOT_CONFIGS } from "@al-ft/midgard-core/l1-slot-config";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKDa from "@al-ft/midgard-sdk/da";
 import {
@@ -134,7 +133,11 @@ export const replayedLedgerChainSource = (
 ): ReplayedLedgerSource => {
   const byHash = new Map(blocks.map((block) => [block.headerHash, block]));
   return {
-    protocolFees: async () => ({ minFeeA: 0n, minFeeB: 0n }),
+    protocolFees: async () => ({
+      minFeeA: 0n,
+      minFeeB: 0n,
+      l1SlotConfig: { zeroTime: 0, zeroSlot: 0, slotLength: 1000 },
+    }),
     headerAt: async (headerHash) => byHash.get(headerHash)?.header,
     payloadAt: async (headerHash) => {
       options.asked?.push(headerHash);
@@ -152,6 +155,5 @@ export const replayedLedgerChainSource = (
       replayUserEvent: () => Effect.die("the block has no user event"),
       verifyForcedSource: () => Effect.die("the block has no forced order"),
     }),
-    l1SlotConfig: NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod,
   };
 };

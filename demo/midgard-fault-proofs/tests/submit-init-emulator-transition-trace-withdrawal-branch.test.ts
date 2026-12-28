@@ -36,7 +36,6 @@ import { FAMILY_HISTORY_HEADER_LEAD_MS } from "./support/emulator/family-history
 import {
   makeHeader,
   transitionTraceDaEntry,
-  withCommitSlot,
 } from "./support/emulator/header-fixtures.js";
 import { submitTurns } from "./support/submit-steps.js";
 
@@ -157,7 +156,7 @@ const commitWithdrawalStep = async (
         value: Buffer.from(value, "hex"),
       })),
     );
-  const header = withCommitSlot(harness.contracts.l1SlotConfig, {
+  const header = {
     ...makeHeader(await funderPaymentKeyHash(harness.funderLucid), startTime),
     withdrawalsRoot: (await counted(SDK.ROOT_DOMAINS.withdrawals, withdrawals))
       .root,
@@ -167,9 +166,7 @@ const commitWithdrawalStep = async (
     eventToStepRoot: (await counted(SDK.ROOT_DOMAINS.eventToStep, eventToStep))
       .root,
     withdrawalCount: 1n,
-    totalEventCount: 1n,
-    transitionStepCount: 1n,
-  });
+  };
   const { lifecycle } = await setupWithdrawalChallenge({
     ...harnessed,
     header,

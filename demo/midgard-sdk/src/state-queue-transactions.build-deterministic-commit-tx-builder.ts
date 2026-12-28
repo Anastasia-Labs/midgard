@@ -199,6 +199,7 @@ export type CommitBlockHeaderParams = {
       readonly yields: Pick<StateQueueValidator["yields"], "commit">;
     };
     readonly daVerifier: WithdrawalValidator;
+    readonly protocolParams: Pick<AuthenticatedValidator, "policyId">;
   };
   readonly latestBlock: StateQueueUTxO;
   /** Ordered by predecessor, from the first new block through the new tail. */

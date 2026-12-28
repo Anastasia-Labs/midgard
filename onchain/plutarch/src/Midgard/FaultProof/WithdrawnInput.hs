@@ -62,7 +62,7 @@ forwardWithdrawnStep01 :: Term s PData -> NativeTxMove s -> Term s PBool
 forwardWithdrawnStep01 next m =
   pvalid m.view
     #&& m.move.nextHash #== pasByteStr # next
-    #&& pats [2, 9] m.header
+    #&& pats [2, 8] m.header
       ( \case
           [withdrawalsRoot, withdrawalCount] ->
             m.move.nextState #== pconstrOf 0 [pforgetData (pdata m.txId), withdrawalsRoot, withdrawalCount]

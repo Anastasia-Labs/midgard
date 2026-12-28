@@ -112,8 +112,6 @@ const record = ({
   [PendingBlockFinalizationsDB.Columns.EXPECTED_FORCED_TRANSACTION_COUNT]: 0n,
   [PendingBlockFinalizationsDB.Columns.EXPECTED_L2_TRANSACTION_COUNT]: 0n,
   [PendingBlockFinalizationsDB.Columns.EXPECTED_DEPOSIT_COUNT]: 0n,
-  [PendingBlockFinalizationsDB.Columns.EXPECTED_TOTAL_EVENT_COUNT]: 0n,
-  [PendingBlockFinalizationsDB.Columns.EXPECTED_TRANSITION_STEP_COUNT]: 0n,
   [PendingBlockFinalizationsDB.Columns.LEDGER_DELTA]: encodeLedgerDelta({
     spent,
     produced,

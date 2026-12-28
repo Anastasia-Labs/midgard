@@ -70,8 +70,6 @@ export type PendingBlockFinalizationMetadata = {
     readonly forcedTransactionCount: bigint;
     readonly l2TransactionCount: bigint;
     readonly depositCount: bigint;
-    readonly totalEventCount: bigint;
-    readonly transitionStepCount: bigint;
   };
 };
 

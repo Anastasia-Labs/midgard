@@ -173,7 +173,7 @@ step01Params thread = [B nextHash, B forcedStepHash, B (symbolBytes thread), B h
 
 step01Cases :: [Case]
 step01Cases =
-  let hdrAcc = headerDataFor txPhasRoot 1 emptyRoot 0 10
+  let hdrAcc = headerDataFor txPhasRoot 1 emptyRoot 0
       nameAcc = threadNameFor cat4 hdrAcc
       outTx = step02StateD txNet1.tfTxId 1 faultTx none
       outOut = step02StateD txNet0.tfTxId 0 (faultOut 0) none
@@ -238,7 +238,7 @@ forcedStepCases :: [Case]
 forcedStepCases =
   let mkForcedCase tf mReason handoff dest outSt =
         let (fRoot, fMem) = forcedMembership forcedKey (forcedLeaf tf mReason)
-            hdr = headerDataFor emptyRoot 0 fRoot 1 10
+            hdr = headerDataFor emptyRoot 0 fRoot 1
             name = threadNameFor cat4 hdr
             tx =
               emptyTx
@@ -305,7 +305,7 @@ forcedScanParams thread = [B nextHash, B (symbolBytes thread), B fpPolicy]
 
 forcedScanCases :: [Case]
 forcedScanCases =
-  let name = threadNameFor cat4 (headerDataFor emptyRoot 0 (bytes 32 0x70) 1 10)
+  let name = threadNameFor cat4 (headerDataFor emptyRoot 0 (bytes 32 0x70) 1)
       mkLoopTx inSt outSt refs =
         emptyTx
           { inputs = [threadIn name (stepDatum (some inSt))]
@@ -418,7 +418,7 @@ step02Params r = [B (symbolBytes r.proofPolicy), toData r.proofAddress, B (symbo
 
 step02Cases :: [Case]
 step02Cases =
-  let name = threadNameFor cat4 (headerDataFor txPhasRoot 1 emptyRoot 0 10)
+  let name = threadNameFor cat4 (headerDataFor txPhasRoot 1 emptyRoot 0)
       mkRed opOpt gramOpt i o m = Constr 1 [Constr 0 [I i, I o, I m, opOpt, gramOpt]]
       run label expect st refs opOpt gramOpt =
         let tx = finalizeBaseTx name (some st) refs

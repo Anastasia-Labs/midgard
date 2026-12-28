@@ -1,4 +1,3 @@
-import { NAMED_NETWORK_L1_SLOT_CONFIGS } from "@al-ft/midgard-core/l1-slot-config";
 import {
   createLedgerStore,
   createMemoryLedgerStorage,
@@ -77,7 +76,6 @@ const followed = async () => {
         return read;
       },
     },
-    l1SlotConfig: NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod,
     availabilityAuthority: () => ({
       deploymentIdentity: D.hubOracleMint,
       responseGeometry: SDK.availabilityResponseGeometry({

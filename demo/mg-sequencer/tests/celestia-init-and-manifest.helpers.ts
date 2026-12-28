@@ -277,19 +277,11 @@ export const buildCelestiaCommitFixtureArgs = async (params: {
     transitionTraceRoot: "d5".repeat(32),
     eventToStepRoot: "d5".repeat(32),
     depositCount: 1n,
-    totalEventCount: 1n,
-    transitionStepCount: 1n,
     startTime: rootDatum.data.endTime,
     endTime: BigInt(validTo) - 1n,
-    blockSlot:
-      BigInt(PREPROD_SLOTS.zeroSlot) +
-      (BigInt(validTo) - BigInt(PREPROD_SLOTS.zeroTime)) /
-        BigInt(PREPROD_SLOTS.slotLength) -
-      1n,
     totalFees: 0n,
     prevHeaderHash: rootDatum.data.headerHash,
     operatorVkey: operatorKeyHash,
-    protocolVersion: 1n,
   };
   const newHeaderHash = SDKStateQueue.stateQueueHeaderHash(newHeader);
   const refUtxos = await refLucid.wallet().getUtxos();

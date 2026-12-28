@@ -156,21 +156,15 @@ export const createSyntheticStateQueueHeader = (): SDK.Header => ({
   depositsRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
   transitionTraceRoot: h32("04"),
   eventToStepRoot: h32("05"),
-  validationTracesRoot: h32("08"),
   withdrawalCount: 0n,
   forcedTransactionCount: 0n,
   l2TransactionCount: 1n,
   depositCount: 0n,
-  totalEventCount: 1n,
-  transitionStepCount: 1n,
-  validationTraceCount: 1n,
   startTime: 1n,
   endTime: 2n,
-  blockSlot: 0n,
   totalFees: 0n,
   prevHeaderHash: h28("06"),
   operatorVkey: h28("07"),
-  protocolVersion: 1n,
 });
 
 export const commitTransaction = (

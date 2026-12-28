@@ -110,7 +110,6 @@ describe("midgard contracts registry", () => {
         "Preprod",
         { ...oneShotOutRef },
         {
-          l1SlotConfig: NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod,
           referenceScriptAuth: placeholderContracts.referenceScriptAuth,
           availabilityChallengeParameters: TEST_AVAILABILITY_PARAMETERS,
           eventHistoryProtectionDurationMs: 2_000n,
@@ -212,7 +211,6 @@ describe("midgard contracts registry", () => {
             outputIndex: -1,
           },
           {
-            l1SlotConfig: NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod,
             referenceScriptAuth: placeholderContracts.referenceScriptAuth,
             availabilityChallengeParameters: TEST_AVAILABILITY_PARAMETERS,
             eventHistoryProtectionDurationMs: 2_000n,
@@ -302,7 +300,6 @@ describe("midgard contracts registry", () => {
         await expect(
           Effect.runPromise(
             withRealStateQueueAndOperatorContracts("Preprod", oneShotOutRef, {
-              l1SlotConfig: NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod,
               referenceScriptAuth: contracts.referenceScriptAuth,
               availabilityChallengeParameters: TEST_AVAILABILITY_PARAMETERS,
               eventHistoryProtectionDurationMs: 2_000n,

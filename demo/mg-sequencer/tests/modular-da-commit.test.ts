@@ -19,21 +19,15 @@ const makeRealDaPayloadEnvelope = async () => {
     depositsRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
     transitionTraceRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
     eventToStepRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
-    validationTracesRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
     withdrawalCount: 0n,
     forcedTransactionCount: 0n,
     l2TransactionCount: 0n,
     depositCount: 0n,
-    totalEventCount: 0n,
-    transitionStepCount: 0n,
-    validationTraceCount: 0n,
     startTime: 1_700_000_000_000n,
     endTime: 1_700_000_010_000n,
-    blockSlot: 100n,
     totalFees: 0n,
     prevHeaderHash: SDK.GENESIS_HEADER_HASH,
     operatorVkey: "ab".repeat(28),
-    protocolVersion: 1n,
   };
   const headerHash = SDKQueue.stateQueueHeaderHash(header);
   return { headerHash, envelope: await encodeDaBlockBytes([]) };
@@ -119,12 +113,14 @@ describe("modular DA backend (celestia-v1) in mg-sequencer", () => {
       // Reject a truncated blob before touching Celestia.
       await expect(
         resolved.publish({
+          blockTimeMs: 999,
           headerHash,
           payloadEnvelopeCbor: envelope.subarray(1),
         }),
       ).rejects.toMatchObject({ code: "envelope_invalid" });
 
       const proof = await resolved.publish({
+        blockTimeMs: 999,
         headerHash,
         payloadEnvelopeCbor: envelope,
       });

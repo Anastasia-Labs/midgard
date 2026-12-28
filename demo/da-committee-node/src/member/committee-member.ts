@@ -2,7 +2,7 @@ import { DA_PEER_REMEMBERED_BLOB_IDS } from "@al-ft/midgard-core/da-blob";
 import type { DaCommitmentV1 } from "@al-ft/midgard-core/da-commitment";
 import {
   type DaBlobRef,
-  type DaBlockManifest,
+  type decodeDaBlockProposal,
 } from "@al-ft/midgard-core/da-messages";
 import type { DaBlobStore } from "@al-ft/midgard-da/blob-store";
 import { requestScratchRoot } from "@al-ft/midgard-mpf-native";
@@ -22,7 +22,6 @@ import { heldBlockManifest } from "../store/held-block-manifest.js";
 import { type AccountingRefusal, BlobAccounting } from "./accounting.js";
 import { builtCheckWorkerEntry, CheckPool } from "./check-pool.js";
 import {
-  blockSlotOf,
   type CommitteeMemberOptions,
   type DaParamsVerdict,
   hex,
@@ -122,7 +121,7 @@ export class CommitteeMember {
       this.#network = await startMemberNetwork({
         ...options.network,
         deploymentFingerprint: options.deploymentFingerprint,
-        inManifestWindow: options.inManifestWindow,
+        inManifestWindow: (time) => options.manifestSlot(time) !== undefined,
         heldBlobIds: () => [...this.#announced.values()],
         readBlob: (blobId) => this.readBlob(blobId),
         readManifest: (headerHash) => this.readManifest(headerHash),
@@ -140,8 +139,8 @@ export class CommitteeMember {
             ),
           );
         },
-        onManifest: (manifest, bytes, producer) => {
-          this.#onManifest(manifest, bytes, producer);
+        onManifest: (manifest, producer) => {
+          this.#onManifest(manifest, producer);
         },
         onAttestation: (attestation) => {
           this.#lastAttestations.set(
@@ -233,8 +232,7 @@ export class CommitteeMember {
   }
 
   #onManifest(
-    manifest: DaBlockManifest,
-    bytes: Uint8Array,
+    manifest: ReturnType<typeof decodeDaBlockProposal>,
     producer: string,
   ): void {
     const headerHash = Buffer.from(
@@ -243,7 +241,7 @@ export class CommitteeMember {
     if (this.#accounting.block(headerHash) !== undefined) {
       return;
     }
-    const blockSlot = blockSlotOf(manifest.header);
+    const blockSlot = this.#options.manifestSlot(manifest.blockTimeMs);
     if (blockSlot === undefined) {
       return;
     }
@@ -252,7 +250,8 @@ export class CommitteeMember {
       header: manifest.header,
       blockSlot,
       blobs: manifest.blobs,
-      manifest: bytes,
+      manifest: manifest.manifestBytes,
+      blockTimeMs: manifest.blockTimeMs,
     });
     if (block !== undefined) {
       this.#inTurn(() => this.#open(block));
@@ -397,6 +396,7 @@ export class CommitteeMember {
                 signer,
                 signerIndex,
                 availabilityCommitment: made.commitment,
+                blockTimeMs: block.blockTimeMs,
               }),
               "hex",
             ).subarray(1),

@@ -386,8 +386,6 @@ describe("transition trace builder", () => {
         ).toEqual([0n, 1n, 2n, 3n]);
         expect(result.transitionTraceRoot).not.toBe(SDK.EMPTY_MERKLE_TREE_ROOT);
         expect(result.eventToStepRoot).not.toBe(SDK.EMPTY_MERKLE_TREE_ROOT);
-        expect(result.totalEventCount).toBe(4);
-        expect(result.transitionStepCount).toBe(4);
 
         const [withdrawalStep, forcedStep, l2Step, depositStep] =
           result.transitionTraceMembers.map((member) => member.value);

@@ -1,8 +1,11 @@
 import {
   forcedLeafMembershipV1,
   type ForcedTransactionSourceMembershipProof,
+  HUB_ORACLE_ASSET_NAME,
+  readProtocolSlotConfig,
   requireInputIndex,
   requireOwnSpendPurpose,
+  requireReferenceInputIndex,
   requireUniqueOutputIndex,
 } from "@al-ft/midgard-sdk/core";
 import {
@@ -14,6 +17,7 @@ import {
   type BuildTxWithRedeemer,
   Data,
   type LucidEvolution,
+  toUnit,
   type UTxO,
 } from "@lucid-evolution/lucid";
 
@@ -24,7 +28,11 @@ import {
 } from "../linear-fault-family.js";
 import { buildLinearFaultFinalize } from "../linear-fault-finalize.js";
 import { buildLinearFaultContinue } from "../linear-fault-submit.js";
-import type { ResolvedProverSigner } from "../runtime.js";
+import {
+  fetchUtxoByOutRef,
+  parseOutRef,
+  type ResolvedProverSigner,
+} from "../runtime.js";
 import { requireInitialStepDatum } from "../step-support.js";
 import { computationThreadOutputPredicate } from "../tx-layout.js";
 import type { FaultProofWitnessReferenceScripts } from "../witness-reference-scripts.js";
@@ -41,6 +49,7 @@ export const buildInvalidRangeStep01Forced = async ({
   signer,
   threadOutRef,
   evidence,
+  stateQueueBlockOutRef,
   forcedSource,
   referenceScriptUtxo,
 }: {
@@ -50,6 +59,7 @@ export const buildInvalidRangeStep01Forced = async ({
   signer: ResolvedProverSigner;
   threadOutRef: string;
   evidence: InvalidRangeEvidence;
+  stateQueueBlockOutRef: string;
   forcedSource: Readonly<Record<string, unknown>>;
   referenceScriptUtxo: UTxO;
 }) => {
@@ -71,6 +81,17 @@ export const buildInvalidRangeStep01Forced = async ({
     family: "invalid-range",
     stepIndex: 0,
   });
+  const [hub, node, params] = await Promise.all([
+    lucid.utxoByUnit(
+      toUnit(contracts.hubOraclePolicyId, HUB_ORACLE_ASSET_NAME),
+    ),
+    fetchUtxoByOutRef({
+      lucid,
+      outRef: parseOutRef(stateQueueBlockOutRef, "--state-queue-block-out-ref"),
+      label: "state-queue block UTxO",
+    }),
+    readProtocolSlotConfig(lucid, contracts.protocolParamsPolicyId),
+  ]);
   const datum = Data.to(
     {
       fraud_prover: signer.paymentKeyHash,
@@ -101,7 +122,16 @@ export const buildInvalidRangeStep01Forced = async ({
           {
             source: {
               ForcedSource: {
-                ...forcedSource,
+                hub_ref_input_index: requireReferenceInputIndex(
+                  ctx,
+                  hub,
+                  "invalid range hub",
+                ),
+                state_queue_node_ref_input_index: requireReferenceInputIndex(
+                  ctx,
+                  node,
+                  "invalid range block",
+                ),
                 membership: forcedLeafMembershipV1(
                   forcedSource.membership as ForcedTransactionSourceMembershipProof,
                 ),
@@ -127,6 +157,7 @@ export const buildInvalidRangeStep01Forced = async ({
     stepReference,
     stepScript: contracts.steps[0].spendingScript,
     stepRole: "invalid-range step-01 forced",
+    extraReferenceInputs: [hub, node, params.utxo],
     nextAddress: contracts.steps[1].spendingScriptAddress,
     nextDatum: datum,
     redeemer,

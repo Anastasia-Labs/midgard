@@ -162,7 +162,6 @@ export const payloadOf = async (produced: Produced, baseRoot: string) => {
         depositsRoot: empty,
         transitionTraceRoot: empty,
         eventToStepRoot: empty,
-        validationTracesRoot: empty,
       },
       countsFromLengths({ withdrawals: withdrawals.length }),
     ),

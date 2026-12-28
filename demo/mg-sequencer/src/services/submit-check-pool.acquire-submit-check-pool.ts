@@ -1,9 +1,8 @@
 import { EXPECTED_NETWORK_ID } from "@al-ft/midgard-core/deployment-profile";
-import { readProtocolFees } from "@al-ft/midgard-sdk/core";
+import { readProtocolParams } from "@al-ft/midgard-sdk/core";
 import { Effect, Runtime, type Scope } from "effect";
 
 import { submissionCheckConfig } from "../commands/http/submission-check.js";
-import { canonicalSlotConfigForLucid } from "../lucid-time.js";
 import { NodeConfig } from "./config.js";
 import { Lucid } from "./lucid.js";
 import { MidgardContracts } from "./midgard-contracts.make-midgard-contract-runtime.js";
@@ -27,7 +26,6 @@ export const acquireSubmitCheckPool: Effect.Effect<
   const config = yield* NodeConfig;
   const { api } = yield* Lucid;
   const contracts = yield* MidgardContracts;
-  const slotConfig = canonicalSlotConfigForLucid(api);
   const runFork = Runtime.runFork(yield* Effect.runtime<never>());
   const pool = yield* Effect.acquireRelease(
     Effect.sync(() =>
@@ -36,10 +34,11 @@ export const acquireSubmitCheckPool: Effect.Effect<
         maxQueued: config.SUBMIT_INGRESS_WORKER_QUEUE,
         maxQueuedBytes: config.SUBMIT_INGRESS_MAX_IN_FLIGHT_BYTES,
         config: async () => {
-          const { minFeeA, minFeeB } = await readProtocolFees(
-            api,
-            contracts.protocolParams.policyId,
-          );
+          const {
+            minFeeA,
+            minFeeB,
+            l1SlotConfig: slotConfig,
+          } = await readProtocolParams(api, contracts.protocolParams.policyId);
           return submissionCheckConfig(config, {
             expectedNetworkId: EXPECTED_NETWORK_ID,
             minFeeA,

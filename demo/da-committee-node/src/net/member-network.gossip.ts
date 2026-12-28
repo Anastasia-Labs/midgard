@@ -6,10 +6,9 @@ import {
 import {
   type DaBlobOffer,
   type DaBlockAttestation,
-  type DaBlockManifest,
   decodeDaBlobOffer,
   decodeDaBlockAttestation,
-  decodeDaBlockManifest,
+  decodeDaBlockProposal,
   encodeDaBlockAttestation,
 } from "@al-ft/midgard-core/da-messages";
 import {
@@ -23,12 +22,11 @@ import type { DaPeerRegistry } from "../da/libp2p/DaPeerRegistry.js";
 /** What the member does with the gossip it accepts. `producer` is the peer
  * id of the producer that published the message. */
 export type MemberGossipOptions = {
-  /** Whether the manifest window holds a manifest's header. */
-  readonly inManifestWindow: (header: Uint8Array) => boolean;
+  /** Whether the manifest window holds a proposed commit time. */
+  readonly inManifestWindow: (blockTimeMs: bigint) => boolean;
   readonly onOffer: (offer: DaBlobOffer, producer: string) => void;
   readonly onManifest: (
-    manifest: DaBlockManifest,
-    bytes: Uint8Array,
+    manifest: ReturnType<typeof decodeDaBlockProposal>,
     producer: string,
   ) => void;
   readonly onAttestation: (attestation: DaBlockAttestation) => void;
@@ -86,10 +84,10 @@ export const acceptMemberGossip = (
   );
   pubsub.topicValidators.set(manifests, (_relay, message) => {
     const manifest = fromProducer(message)
-      ? decoded(decodeDaBlockManifest, message.data)
+      ? decoded(decodeDaBlockProposal, message.data)
       : undefined;
     return verdict(
-      manifest !== undefined && options.inManifestWindow(manifest.header),
+      manifest !== undefined && options.inManifestWindow(manifest.blockTimeMs),
     );
   });
   pubsub.topicValidators.set(attestations, (_relay, message) => {
@@ -112,11 +110,7 @@ export const acceptMemberGossip = (
     if (message.topic === offers) {
       options.onOffer(decodeDaBlobOffer(message.data), origin);
     } else if (message.topic === manifests) {
-      options.onManifest(
-        decodeDaBlockManifest(message.data),
-        message.data,
-        origin,
-      );
+      options.onManifest(decodeDaBlockProposal(message.data), origin);
     } else if (message.topic === attestations) {
       options.onAttestation(decodeDaBlockAttestation(message.data));
     }

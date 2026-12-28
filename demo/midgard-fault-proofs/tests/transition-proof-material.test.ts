@@ -136,8 +136,6 @@ beforeAll(async () => {
     ...base.header,
     depositCount: 1n,
     withdrawalCount: 1n,
-    totalEventCount: 2n,
-    transitionStepCount: 2n,
     depositsRoot: deposits.root,
     withdrawalsRoot: withdrawals.root,
     eventToStepRoot: await commitment(

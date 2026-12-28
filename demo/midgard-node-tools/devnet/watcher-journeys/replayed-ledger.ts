@@ -134,7 +134,6 @@ export const openJourneyReplayedLedger = async (input: {
     );
     keeper = createWatcherReplayedLedger({
       follower: source,
-      l1SlotConfig: slotConfig,
       store: createLedgerStore(storage),
       verifiedHead: storage.verifiedHead,
       availabilityAuthority:

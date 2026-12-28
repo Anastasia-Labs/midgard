@@ -101,7 +101,7 @@ test("agrees with the real Plutarch blueprint and the real SDK runtime schema", 
   );
 
   // Assert the comparison was not vacuous: both extractions must have produced
-  // the full 23-field constructor 0, so a projection that degraded to an empty
+  // the full 17-field constructor 0, so a projection that degraded to an empty
   // field list could not pass the loop above by having nothing to compare.
   const blueprintProjection = extractHeaderV1Blueprint(realBlueprint);
   const sdkProjection = extractHeaderV1SdkSchema(realSdk.HeaderSchema);

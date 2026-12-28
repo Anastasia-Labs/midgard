@@ -18,8 +18,6 @@ import {
 import {
   buildTestContracts,
   buildTransactionsRoot,
-  commitBlockSlot,
-  emulatorL1SlotConfig,
   TWO_TRANSACTION_HEADER_COMMITMENTS,
 } from "./state-queue.build-test-contracts.js";
 import {
@@ -31,7 +29,6 @@ import {
 import { submitSetupTx } from "./state-queue.submit-setup-tx.js";
 
 export const makeHeader = (
-  lucid: Awaited<ReturnType<typeof Lucid>>,
   operator: string,
   transactionsRoot: string,
   prevHeaderHash: string,
@@ -47,11 +44,9 @@ export const makeHeader = (
   depositsRoot: EMPTY_MERKLE_TREE_ROOT,
   startTime,
   endTime,
-  blockSlot: commitBlockSlot(lucid, endTime),
   totalFees: 0n,
   prevHeaderHash,
   operatorVkey: operator,
-  protocolVersion: 1n,
 });
 
 export const openHarness = async () => {
@@ -78,7 +73,6 @@ export const openHarness = async () => {
   const contracts = await buildTestContracts(
     readBlueprint(realBlueprintPath),
     readBlueprint(alwaysSucceedsBlueprintPath),
-    emulatorL1SlotConfig(lucidOp),
     operator,
   );
   emulator.awaitSlot(1);
@@ -87,7 +81,6 @@ export const openHarness = async () => {
   const genesisTime = initValidTo - 1n;
   const transactionsRoot = await buildTransactionsRoot();
   const h1 = makeHeader(
-    lucidOp,
     operator,
     transactionsRoot,
     GENESIS_HEADER_HASH,

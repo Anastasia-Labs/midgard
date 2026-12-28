@@ -12,10 +12,7 @@ import {
   type ValidationTraceClaimMaterial,
 } from "../src/validation-trace-dispute/claim-material.js";
 import { plutusExecutionBlockFixture } from "./helpers/plutus-execution-block-fixture.js";
-import {
-  eventAndLedger,
-  l1SlotConfig,
-} from "./support/validation-trace-claim-material.js";
+import { eventAndLedger } from "./support/validation-trace-claim-material.js";
 
 const runs = vi.hoisted(() => ({ replays: 0, evaluations: 0 }));
 
@@ -62,7 +59,6 @@ describe("validation-trace claim material: replays per claim", () => {
       evidence: fixture.evidence,
       event,
       ledger,
-      l1SlotConfig,
     });
     opened = { ...runs };
   }, 600_000);

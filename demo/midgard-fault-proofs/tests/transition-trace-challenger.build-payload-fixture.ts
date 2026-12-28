@@ -141,12 +141,6 @@ export const buildPayloadFixture = async ({
     forcedTransactionCount: BigInt(forcedTransactions.length),
     l2TransactionCount: BigInt(transactions.length),
     depositCount: BigInt(deposits.length),
-    totalEventCount:
-      BigInt(withdrawals.length) +
-      BigInt(forcedTransactions.length) +
-      BigInt(transactions.length) +
-      BigInt(deposits.length),
-    transitionStepCount: BigInt(transitionTraceEntries.length),
   };
   recordFixtureLedger(utxoRoot.root, utxos);
   const header: SDK.Header = {
@@ -160,15 +154,11 @@ export const buildPayloadFixture = async ({
     eventToStepRoot: roots.eventToStep.root,
     ...counts,
     // The header pins the validation-trace pair to the empty tree.
-    validationTracesRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
-    validationTraceCount: 0n,
     startTime: 10n,
     endTime: 20n,
-    blockSlot: 0n,
     totalFees: totalFees ?? steps.at(-1)?.post_fees_collected ?? 0n,
     prevHeaderHash,
     operatorVkey: h28(91),
-    protocolVersion: 1n,
   };
   const headerHash = await Effect.runPromise(SDK.hashBlockHeader(header));
   const forcedTx = new Map(forcedTransactionPreimages);

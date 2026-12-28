@@ -43,7 +43,7 @@ export const buildEmptyBlockMerge = async (
     utxoRoot: header.utxosRoot,
     startTime: confirmed.startTime,
     endTime: header.endTime,
-    protocolVersion: header.protocolVersion,
+    protocolVersion: 1n,
     eventBlocksCount: confirmed.eventBlocksCount,
     mmrRoot: confirmed.mmrRoot,
   };

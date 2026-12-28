@@ -8,6 +8,7 @@ import {
 import { Effect } from "effect";
 import { describe, expect, it } from "vitest";
 
+import { headerEventCount } from "../src/index.js";
 import {
   EMPTY_HEADER_TRANSITION_COMMITMENTS,
   EMPTY_MERKLE_TREE_ROOT,
@@ -20,8 +21,6 @@ import {
 import {
   buildTestContracts,
   buildTransactionsRoot,
-  commitBlockSlot,
-  emulatorL1SlotConfig,
 } from "./state-queue.build-test-contracts.js";
 import {
   alwaysSucceedsBlueprintPath,
@@ -54,7 +53,6 @@ describe("state-queue V1 L2 transaction counts (Plutus V3 emulator)", () => {
     const contracts = await buildTestContracts(
       realBlueprint,
       alwaysBlueprint,
-      emulatorL1SlotConfig(lucid),
       operator,
     );
 
@@ -73,18 +71,12 @@ describe("state-queue V1 L2 transaction counts (Plutus V3 emulator)", () => {
       depositsRoot: EMPTY_MERKLE_TREE_ROOT,
       transitionTraceRoot: h32(0x55),
       eventToStepRoot: h32(0x66),
-      validationTracesRoot: EMPTY_MERKLE_TREE_ROOT,
       l2TransactionCount: 150_000n,
-      totalEventCount: 150_000n,
-      transitionStepCount: 150_000n,
-      validationTraceCount: 0n,
       startTime: genesisTime,
       endTime: genesisTime + 1_000n,
-      blockSlot: commitBlockSlot(lucid, genesisTime + 1_000n),
       totalFees: 0n,
       prevHeaderHash: GENESIS_HEADER_HASH,
       operatorVkey: operator,
-      protocolVersion: 1n,
     };
     const targetL2HeaderHash = await Effect.runPromise(
       hashBlockHeader(targetL2Header),
@@ -124,8 +116,7 @@ describe("state-queue V1 L2 transaction counts (Plutus V3 emulator)", () => {
       getHeaderFromStateQueueDatum(firstCommit.block.datum),
     );
     expect(committedFirstHeader.l2TransactionCount).toBe(150_000n);
-    expect(committedFirstHeader.totalEventCount).toBe(150_000n);
-    expect(committedFirstHeader.transitionStepCount).toBe(150_000n);
+    expect(headerEventCount(committedFirstHeader)).toBe(150_000n);
 
     // The sequencer capacity target is not an on-chain limit.
     const nextEndTime = targetL2Header.endTime + 1_000n;
@@ -135,10 +126,7 @@ describe("state-queue V1 L2 transaction counts (Plutus V3 emulator)", () => {
       prevHeaderHash: targetL2HeaderHash,
       startTime: targetL2Header.endTime,
       endTime: nextEndTime,
-      blockSlot: commitBlockSlot(lucid, nextEndTime),
       l2TransactionCount: 150_001n,
-      totalEventCount: 150_001n,
-      transitionStepCount: 150_001n,
     };
     await expect(
       buildCompletedCommitHeaderTx({
@@ -165,8 +153,6 @@ describe("state-queue V1 L2 transaction counts (Plutus V3 emulator)", () => {
       forcedTransactionCount: 10_000n,
       l2TransactionCount: 150_000n,
       depositCount: 10_000n,
-      totalEventCount: 180_000n,
-      transitionStepCount: 180_000n,
     };
     const secondCommit = await submitCommitHeaderTx({
       emulator,
@@ -183,7 +169,6 @@ describe("state-queue V1 L2 transaction counts (Plutus V3 emulator)", () => {
       getHeaderFromStateQueueDatum(secondCommit.block.datum),
     );
     expect(committedSecondHeader.l2TransactionCount).toBe(150_000n);
-    expect(committedSecondHeader.totalEventCount).toBe(180_000n);
-    expect(committedSecondHeader.transitionStepCount).toBe(180_000n);
+    expect(headerEventCount(committedSecondHeader)).toBe(180_000n);
   });
 });

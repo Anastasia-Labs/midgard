@@ -62,8 +62,6 @@ export {
   TransitionTraceStructuredProofCommitmentDatumSchema,
 } from "./transition-trace.structured-carriage-schema.js";
 export {
-  CountFaultWitness,
-  CountFaultWitnessSchema,
   InvalidOneStepTransitionWitness,
   OmittedDueL1EventWitness,
   OmittedDueL1EventWitnessSchema,

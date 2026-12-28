@@ -19,7 +19,6 @@ import { MempoolLedgerCache } from "../src/services/mempool-ledger-cache.mempool
 import { captureCommitWorkerFailure } from "../src/workers/commit-block-header.run-commit-block-header-worker-program.js";
 import type { WorkerOutput } from "../src/workers/utils/commit-block-header.js";
 import {
-  canonicalSlotConfigForLucid,
   commitWorkerProgram,
   ContractDeploymentIdentity,
   getStateQueueDatumEndTime,
@@ -70,9 +69,6 @@ it("fails the parent operation lease after accepted response loss while a later 
                   data: {
                     availableConfirmedBlock,
                     currentBlockStartTimeMs,
-                    forcedValidationSlotConfig: canonicalSlotConfigForLucid(
-                      lucidService.api,
-                    ),
                     ledgerStoreLeaseOwner: `commit:${randomUUID()}`,
                     stateQueueLeaseToken,
                   },

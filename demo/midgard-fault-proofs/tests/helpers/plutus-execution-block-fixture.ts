@@ -105,10 +105,7 @@ export const plutusExecutionSeedDeposit = (
 /** Header fields an emulator commit fixes: the operator, the covered
  * interval, its commit slot and the chain link. */
 export type PlutusExecutionHeaderFields = Partial<
-  Pick<
-    SDK.Header,
-    "operatorVkey" | "startTime" | "endTime" | "blockSlot" | "prevHeaderHash"
-  >
+  Pick<SDK.Header, "operatorVkey" | "startTime" | "endTime" | "prevHeaderHash">
 >;
 
 /** How `plutusExecutionBlockFixture` builds the block; the script spend's
@@ -282,8 +279,6 @@ export const plutusExecutionBlockFixture = async (
     ...base.header,
     ...headerFields,
     forcedTransactionCount: BigInt(forcedTransactions.length),
-    totalEventCount: 1n,
-    transitionStepCount: 1n,
     utxosRoot,
     forcedTransactionsRoot: await countedEntriesRoot(
       SDK.ROOT_DOMAINS.forcedTransactionsV1,

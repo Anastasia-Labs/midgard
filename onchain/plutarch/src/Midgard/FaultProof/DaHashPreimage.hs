@@ -41,7 +41,6 @@ import Midgard.Lib.Data (
   pconstr,
   pconstrFields,
   pconstrOf,
-  pdropList,
   pfieldsN,
   pguard,
   pinvert,
@@ -59,6 +58,7 @@ import Midgard.Lib.NativeTx.Codec (pbyteAt)
 import Midgard.Lib.NativeTx.FieldAccess (maxTransactionAggregateFieldBytes, prawCarriageBytes)
 import Midgard.Lib.ScriptDecode.Exec (pB, pI)
 import Midgard.Lib.ScriptLanguageViews (emptyScriptIntegrityHash)
+import Midgard.Lib.Mpf.Chunked (pheaderCountedCommitment)
 import Midgard.Lib.TransitionTrace (
   depositsRootDomain,
   eventToStepRootDomain,
@@ -103,15 +103,10 @@ pauthHeaderForRootDomain = phoistAcyclic $ plam $ \hub refs hubIdx nodeIdx name 
     pinput (pindexFrom0 nodeIdx refs) $ \_ node ->
       pnodeInfo stateQueue (pconstant "MBLC") 4 node $ \_ _ blockName payload _ _ ->
         pnodeKey 4 blockName #== pnodeKey 4 name
-          #&& plet
-            (pcaseInt rootDomain [6, 6, 6, 6, 7, 5])
-            ( \gap ->
-                pnonEmpty (pdropList # (rootDomain + 2) # pconstrFields (pat 0 (pconstrFields payload))) $ \rootD afterRoot ->
-                  plet (pasInt # pat 0 (pdropList # gap # afterRoot)) $ \count ->
-                    0 #< count
-                      #&& pinvert (phasRoot #== pconstant emptyMerkleTreeRoot)
-                      #&& pasByteStr # rootD #== pcommitCountedRootHash # rootDomain # phasRoot # count
-            )
+          #&& pheaderCountedCommitment (pat 0 (pconstrFields payload)) rootDomain (\root count ->
+                0 #< count
+                  #&& pinvert (phasRoot #== pconstant emptyMerkleTreeRoot)
+                  #&& root #== pcommitCountedRootHash # rootDomain # phasRoot # count)
 
 pverifyDomainMembership ::
   Env ->

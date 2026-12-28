@@ -131,7 +131,7 @@ step01Params thread = [B nextHash, B step03Hash, B (symbolBytes thread), B hubHa
 
 step01Cases :: [Case]
 step01Cases =
-  let hdrAcc = headerDataFor txPhasRoot 1 emptyRoot 0 10
+  let hdrAcc = headerDataFor txPhasRoot 1 emptyRoot 0
       accSt = Constr 0 [B txDupSpend.tfTxId]
       (txDir, inclDir) = acceptedBlockTx cat4 hdrAcc txDupSpend txPhasRoot none accSt
       (txChk, inclChk) = acceptedChunkedBlockTx cat4 hdrAcc txDupSpend txPhasRoot none accSt
@@ -141,10 +141,10 @@ step01Cases =
       (fRootV, fMemV) = forcedMembership forcedKey (forcedLeaf txUnique Nothing)
       (fRootVDup, fMemVDup) = forcedMembership forcedKey (forcedLeaf txDupSpend Nothing)
       (fRootW, fMemW) = forcedMembership forcedKey (forcedLeaf txUnique (Just wrongReason))
-      hdrFR = headerDataFor emptyRoot 0 fRootR 1 10
-      hdrFV = headerDataFor emptyRoot 0 fRootV 1 10
-      hdrFVDup = headerDataFor emptyRoot 0 fRootVDup 1 10
-      hdrFW = headerDataFor emptyRoot 0 fRootW 1 10
+      hdrFR = headerDataFor emptyRoot 0 fRootR 1
+      hdrFV = headerDataFor emptyRoot 0 fRootV 1
+      hdrFVDup = headerDataFor emptyRoot 0 fRootVDup 1
+      hdrFW = headerDataFor emptyRoot 0 fRootW 1
       subjFR = forcedSubject txUnique.tfTxId forcedKeyBytes (Just rDup)
       outFR = Constr 0 [boundD subjFR 0 0 0 1]
       mkForcedTxTo target hdr fMem outSt =
@@ -180,7 +180,7 @@ step01Cases =
 
 step02Cases :: [Case]
 step02Cases =
-  let name = threadNameFor cat4 (headerDataFor txPhasRoot 1 emptyRoot 0 10)
+  let name = threadNameFor cat4 (headerDataFor txPhasRoot 1 emptyRoot 0)
       stFor tf = Constr 0 [B tf.tfTxId]
       stForcedFor tf = Constr 0 [B tf.tfTxId, I 1]
       redDupSpendWith compact tf i1 i2 inI outI mintI =
@@ -230,7 +230,7 @@ step03Cases =
   let subj = forcedSubject txUnique.tfTxId forcedKeyBytes (Just (dupReason 0 0 0 1))
       inSt = Constr 0 [boundD subj 0 0 0 1]
       outSt = scanStateD subj txUnique.tfTxId forcedKeyBytes 0 0 0 1 2 2 0 0 "" terminalHash
-      name = threadNameFor cat4 (headerDataFor emptyRoot 0 (bytes 32 0x70) 1 10)
+      name = threadNameFor cat4 (headerDataFor emptyRoot 0 (bytes 32 0x70) 1)
       tx =
         emptyTx
           { inputs = [threadIn name (stepDatum (some inSt))]
@@ -254,7 +254,7 @@ step03Cases =
 
 step04Cases :: [Case]
 step04Cases =
-  let name = threadNameFor cat4 (headerDataFor emptyRoot 0 (bytes 32 0x70) 1 10)
+  let name = threadNameFor cat4 (headerDataFor emptyRoot 0 (bytes 32 0x70) 1)
       subjValid = forcedSubject txUnique.tfTxId forcedKeyBytes (Just (dupReason 0 0 1 0))
       subjOob = forcedSubject txUnique.tfTxId forcedKeyBytes (Just (dupReason 0 0 1 9))
       subjSame = forcedSubject txUnique.tfTxId forcedKeyBytes (Just (dupReason 0 1 0 1))

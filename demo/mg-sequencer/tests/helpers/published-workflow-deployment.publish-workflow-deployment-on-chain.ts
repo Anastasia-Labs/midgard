@@ -181,7 +181,6 @@ export const publishWorkflowDeploymentOnChain = async ({
     nonce,
     authPolicy,
     eventHistoryProtectionDurationMs,
-    l1SlotConfig,
   );
   const catalogue = await Effect.runPromise(
     buildFraudProofCatalogueDeploymentInfo(

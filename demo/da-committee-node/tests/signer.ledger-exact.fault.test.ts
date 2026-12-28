@@ -43,10 +43,12 @@ describe("DA attestation witness verification faults", () => {
     const signer = await loadDaSigner("hex:" + "00".repeat(31) + "01");
     const witness = {
       publicKeyHex: signer.publicKeyHex,
+      blockTimeMs: 999n,
       availabilityCommitment: commitment,
       witnessHex: signDaAttestation({
         signer,
         signerIndex: 0,
+        blockTimeMs: 999n,
         availabilityCommitment: commitment,
       }),
     };

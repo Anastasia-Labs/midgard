@@ -165,7 +165,6 @@ it.each(RAW_HISTORY_ROWS)(
       operatorVkey: await funderPaymentKeyHash(h.funderLucid),
       startTime: BigInt(now),
       endTime: BigInt(now + 1000),
-      blockSlot: 0n,
       prevHeaderHash: SDK.GENESIS_HEADER_HASH,
       prevUtxosRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
       priorLedger: [],

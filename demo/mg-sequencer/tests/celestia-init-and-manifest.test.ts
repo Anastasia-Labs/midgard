@@ -43,7 +43,6 @@ import {
   initPreprodEmulator,
   makeBlockPayloadEnvelope,
   OP_SEED,
-  PREPROD_SLOTS,
   TEST_CELESTIA_AUTHORITY_KEY_HASH,
   TEST_DISPUTE_BOND_LOVELACE,
   TEST_NAMESPACE,
@@ -63,7 +62,6 @@ describe("celestia-v1 emulator lifecycle: atomic init, manifest, operator activa
       { txHash: nonceUtxo.txHash, outputIndex: nonceUtxo.outputIndex },
       referenceScriptAuth,
       2_000n,
-      PREPROD_SLOTS,
       TEST_DISPUTE_BOND_LOVELACE,
       TEST_CELESTIA_AUTHORITY_KEY_HASH,
     );
@@ -331,6 +329,7 @@ describe("celestia-v1 emulator lifecycle: atomic init, manifest, operator activa
           activeNodeUnit,
         });
       const proof = await celestia.publish({
+        blockTimeMs: 999,
         headerHash: newHeaderHash,
         payloadEnvelopeCbor: await makeBlockPayloadEnvelope(newHeader),
       });

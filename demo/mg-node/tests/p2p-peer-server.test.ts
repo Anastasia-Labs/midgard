@@ -82,11 +82,14 @@ describe("mg-node libp2p peer server (#1004)", () => {
     const runtime = await startMgNodeRuntime({
       dataDir: join(dir, "node"),
       source: chain.source(),
-      l1SlotConfig: NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod,
       protocolInfo: {
         hubOraclePolicyId: HUB_ORACLE_POLICY_ID,
         network: "Preprod",
-        protocolFees: async () => ({ minFeeA: 0n, minFeeB: 0n }),
+        protocolParams: async () => ({
+          l1SlotConfig: NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod,
+          minFeeA: 0n,
+          minFeeB: 0n,
+        }),
         maxSubmitTxCborBytes: MIDGARD_CONSENSUS_LIMITS.maxTxCanonicalCborBytes,
       },
       p2p: {

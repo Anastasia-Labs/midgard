@@ -31,6 +31,7 @@ const PAST = HORIZON + 1n;
 
 const header = (suffix: string, endTime = END): HeaderType => ({
   ...headerFixture(suffix),
+  operatorVkey: suffix.repeat(28),
   endTime,
 });
 
@@ -64,7 +65,6 @@ describe("fault decision bridge past the challengeability horizon", () => {
     const catchUp: HeaderType = {
       ...header("01", coverageEnd),
       startTime: coverageEnd - 1000n,
-      blockSlot,
       l2TransactionCount: 0n,
       depositCount: 1n,
     };

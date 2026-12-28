@@ -10,7 +10,10 @@ import {
   encodeDaBlob,
   encodeDaEntryList,
 } from "@al-ft/midgard-core/da-blob";
-import { encodeDaBlockManifest } from "@al-ft/midgard-core/da-messages";
+import {
+  decodeDaBlockProposal,
+  encodeDaBlockManifest,
+} from "@al-ft/midgard-core/da-messages";
 import { describe, expect, it } from "vitest";
 
 import { DaBlobStore } from "../src/blob-store.js";
@@ -48,8 +51,8 @@ describe("the DA client's blob files", () => {
   it("recovers a failed cut without deleting files a backfill is writing", async () => {
     const sealed = memorySealedBlocks();
     const put = sealed.store.put;
-    sealed.store.put = async (key, manifest) => {
-      await put(key, manifest);
+    sealed.store.put = async (key, manifest, time) => {
+      await put(key, manifest, time);
       throw new Error("commit interrupted");
     };
     const net = await readyRig({ sealed });
@@ -230,8 +233,8 @@ describe("the DA client's blob files", () => {
     const cancelled = new AbortController();
     const sealed = memorySealedBlocks();
     const put = sealed.store.put;
-    sealed.store.put = async (key, manifest) => {
-      await put(key, manifest);
+    sealed.store.put = async (key, manifest, time) => {
+      await put(key, manifest, time);
       cancelled.abort();
     };
     const net = await readyRig({ sealed });
@@ -470,11 +473,14 @@ describe("the DA client's blob files", () => {
     }
     expect(await net.blobStore.read(daBlobId(d!))).toBeUndefined();
     expect(
-      net.publishedOn(TOPICS.manifests).map(({ data }) => hex(data)),
+      net
+        .publishedOn(TOPICS.manifests)
+        .map(({ data }) => hex(decodeDaBlockProposal(data).manifestBytes)),
     ).toEqual([unlanded.manifest, alsoUnlanded.manifest].map(hex));
 
     const proof = await net.client.seal({
       header: unlanded.header,
+      blockTimeMs: 999,
       transactions: [transaction(1_000)],
       entries: [],
     });
@@ -484,7 +490,10 @@ describe("the DA client's blob files", () => {
     expect(net.offered()).toEqual([]);
     expect(net.sealed.puts).toEqual([]);
     expect(
-      net.publishedOn(TOPICS.manifests)[2]!.data.equals(unlanded.manifest),
+      Buffer.from(
+        decodeDaBlockProposal(net.publishedOn(TOPICS.manifests)[2]!.data)
+          .manifestBytes,
+      ).equals(unlanded.manifest),
     ).toBe(true);
   });
 });

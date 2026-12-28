@@ -126,6 +126,7 @@ export const classifyWatcherReplayedHeader = async ({
           ? input.observation
           : {
               ...input.observation,
+              blockTime: BigInt(replayTarget.blockTimeMs),
               protocolFees: await replayTarget.source.protocolFees(),
             },
       authenticatedObservationDigest: input.authenticatedObservationDigest,

@@ -1,4 +1,3 @@
-import { NAMED_NETWORK_L1_SLOT_CONFIGS } from "@al-ft/midgard-core/l1-slot-config";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKDa from "@al-ft/midgard-sdk/da";
 import { daBlockEnvelope } from "@al-ft/midgard-sdk/test-support/da-block-bytes";
@@ -73,7 +72,11 @@ const scene = async (claimedRoot: (predecessorRoot: string) => string) => {
     [headerHash, header],
   ]);
   const ledgerAt = ledger.ledgerAt({
-    protocolFees: async () => ({ minFeeA: 0n, minFeeB: 0n }),
+    protocolFees: async () => ({
+      minFeeA: 0n,
+      minFeeB: 0n,
+      l1SlotConfig: { zeroTime: 0, zeroSlot: 0, slotLength: 1000 },
+    }),
     headerAt: async (hash) => headers.get(hash),
     payloadAt: async (hash) =>
       hash === headerHash
@@ -84,7 +87,6 @@ const scene = async (claimedRoot: (predecessorRoot: string) => string) => {
       replayUserEvent: () => Effect.die("fixture has no user event"),
       verifyForcedSource: () => Effect.die("fixture has no forced order"),
     }),
-    l1SlotConfig: NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod,
   });
   return { fixture, predecessor, classifyInput, refusals, ledgerAt };
 };

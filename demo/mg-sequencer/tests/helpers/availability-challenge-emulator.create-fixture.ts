@@ -45,6 +45,7 @@ import {
   parseAvailabilityEvaluationFailure,
   sameOutRef,
 } from "./availability-challenge-emulator.measure-availability-transaction.js";
+import { protocolDatum } from "./protocol-fees.js";
 import { loadRealMidgardContractsForTest } from "./real-midgard-contracts.js";
 
 let registeredScriptNames: Readonly<Record<string, string>> = {};
@@ -160,7 +161,6 @@ export const createFixture = async (
     hubOneShot,
     authPolicy,
     undefined,
-    l1SlotConfig,
     parameters,
   );
   const scriptNames = availabilityScriptNames(contracts);
@@ -198,11 +198,9 @@ export const createFixture = async (
     ...SDK.EMPTY_HEADER_TRANSITION_COMMITMENTS,
     startTime: BigInt(now - 1_000),
     endTime: BigInt(now + headerEndTimeLeadMs),
-    blockSlot: 0n,
     totalFees: 0n,
     prevHeaderHash: SDK.GENESIS_HEADER_HASH,
     operatorVkey: responderKey,
-    protocolVersion: 1n,
   };
   await Effect.runPromise(
     SDK.validateHeaderTransitionCommitmentsProgram(header),
@@ -246,7 +244,6 @@ export const createFixture = async (
       header: {
         ...stateQueueNode.header,
         prevHeaderHash: previousHash,
-        blockSlot: BigInt(i + 1),
       },
     };
     const hash = await Effect.runPromise(SDK.hashBlockHeader(node.header));
@@ -366,6 +363,14 @@ export const createFixture = async (
           ]),
       ...(emptyQueue
         ? [
+            genesis(
+              contracts.protocolParams.spendingScriptAddress,
+              {
+                lovelace: 3_000_000n,
+                [SDK.protocolParamsUnit(contracts.protocolParams.policyId)]: 1n,
+              },
+              protocolDatum({ minFeeA: 0n, minFeeB: 0n }, l1SlotConfig),
+            ),
             // The scheduler names the responder as the active operator.
             genesis(
               contracts.scheduler.spendingScriptAddress,
@@ -406,9 +411,7 @@ export const createFixture = async (
     ],
     AVAILABILITY_EMULATOR_PARAMETERS,
   );
-  // The contracts are a Preprod deployment, so the commit yield names a
-  // block's slot under Preprod's mapping. Starting the emulator on a whole
-  // second puts its slot boundaries on Preprod's.
+  // Align the emulator with the protocol datum’s Preprod slot boundaries.
   emulator.time = Math.ceil(emulator.time / 1_000) * 1_000;
   // Created at emulator genesis, so zeroTime is genesis time and zeroSlot 0:
   // never create another Lucid mid-test (its zeroTime would be "now").
@@ -769,7 +772,6 @@ export const createFixture = async (
     emulator,
     lucid,
     contracts,
-    l1SlotConfig,
     parameters,
     timing: AVAILABILITY_TIMING,
     scriptNames,

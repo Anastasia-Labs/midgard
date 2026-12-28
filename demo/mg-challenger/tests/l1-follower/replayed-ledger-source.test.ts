@@ -1,4 +1,3 @@
-import { NAMED_NETWORK_L1_SLOT_CONFIGS } from "@al-ft/midgard-core/l1-slot-config";
 import {
   SIM_ORIGIN,
   SimChain,
@@ -114,7 +113,6 @@ it("reads the historical confirmed state at depth k+1 while a newer merge is rev
     replaySource: replay,
     releaseDepth: RELEASE_DEPTH,
     securityParameter: K,
-    l1SlotConfig: NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod,
   });
   const chain = new SimChain(simUniverse(), SIM_ORIGIN);
   const forward = async (...txs: SimTx[]) =>
@@ -133,7 +131,7 @@ it("reads the historical confirmed state at depth k+1 while a newer merge is rev
       utxoRoot: first.header.utxosRoot,
       startTime: first.header.startTime,
       endTime: first.header.endTime,
-      protocolVersion: first.header.protocolVersion,
+      protocolVersion: 1n,
     };
     const datum = Data.to(
       {

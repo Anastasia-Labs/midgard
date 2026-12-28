@@ -67,7 +67,6 @@ const prepareBlock = (block: BlockCommitCoreInput, first: boolean) =>
       eventToStepRoot,
       transitionTraceMembers,
       eventToStepMembers,
-      transitionStepCount,
       totalFees,
       processedMempoolTxs,
       afterDaFrameAccepted,
@@ -149,7 +148,6 @@ const prepareBlock = (block: BlockCommitCoreInput, first: boolean) =>
         ),
         l2TransactionCount: BigInt(currentBlockMempoolTxsCount),
         depositCount: BigInt(includedDepositEventIds.length),
-        transitionStepCount: BigInt(transitionStepCount),
       },
     );
     const daContent = {
@@ -165,8 +163,6 @@ const prepareBlock = (block: BlockCommitCoreInput, first: boolean) =>
       forcedTransactionCount: transitionCommitments.forcedTransactionCount,
       l2TransactionCount: transitionCommitments.l2TransactionCount,
       depositCount: transitionCommitments.depositCount,
-      totalEventCount: transitionCommitments.totalEventCount,
-      transitionStepCount: transitionCommitments.transitionStepCount,
     };
 
     const content = measuredDa?.entries ?? (yield* commitDaEntries(daContent));

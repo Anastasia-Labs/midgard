@@ -19,7 +19,7 @@ const PREFIX = SDK.STATE_QUEUE_NODE_ASSET_NAME_PREFIX;
 
 const hex32 = (n: number): string => n.toString(16).padStart(64, "0");
 
-const header = (nonce: number, protocolVersion = 1n): SDK.Header => ({
+const header = (nonce: number): SDK.Header => ({
   prevUtxosRoot: hex32(nonce),
   utxosRoot: hex32(nonce),
   withdrawalsRoot: hex32(nonce),
@@ -28,21 +28,15 @@ const header = (nonce: number, protocolVersion = 1n): SDK.Header => ({
   depositsRoot: hex32(nonce),
   transitionTraceRoot: hex32(nonce),
   eventToStepRoot: hex32(nonce),
-  validationTracesRoot: hex32(nonce),
   withdrawalCount: 0n,
   forcedTransactionCount: 0n,
   l2TransactionCount: 0n,
   depositCount: 0n,
-  totalEventCount: 0n,
-  transitionStepCount: 0n,
-  validationTraceCount: 0n,
   startTime: 1_000n,
   endTime: 2_000n + BigInt(nonce),
-  blockSlot: BigInt(nonce),
   totalFees: 0n,
   prevHeaderHash: "00".repeat(28),
   operatorVkey: "ab".repeat(28),
-  protocolVersion,
 });
 
 const datum = (value: SDK.LinkedListDatum): Uint8Array =>
@@ -198,13 +192,12 @@ describe("decodeStateQueueOutput: what is not a valid queue element", () => {
     });
   });
 
-  it("is malformed_datum without an inline datum, with a non-list datum or a non-V1 node", () => {
-    const block = header(2, 2n);
+  it("is malformed_datum without an inline datum, with a non-list datum or a malformed node", () => {
     const hash = "99".repeat(28);
     for (const [name, inline] of [
       [ROOT_ASSET, null],
       [ROOT_ASSET, Buffer.from(Data.to(42n), "hex")],
-      [PREFIX + hash, nodeDatum(block, "11".repeat(32), null, null)],
+      [PREFIX + hash, Buffer.from(Data.to(42n), "hex")],
     ] as const)
       expect(decode(value([[POLICY, name, 1n]], inline))).toMatchObject({
         kind: "invalid",

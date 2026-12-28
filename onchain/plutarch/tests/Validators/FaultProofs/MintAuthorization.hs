@@ -214,24 +214,16 @@ claimHeaderAndProofs badTxId priorRoot =
           , B emptyRoot
           , B stepCounted
           , B evCounted
-          , B emptyRoot
           , I 0
           , I 0
-          , I 1
-          , I 0
-          , I 1
           , I 1
           , I 0
           , I 1_000
           , I 2_000
-          , I 1_500
-          , I 0
-          , I 0
-          , I 0
           , I 0
           , B (hash28 0x00)
           , B (hash28 0x01)
-          , I 1
+
           ]
       evMemb = Constr 0 [Constr eventToStepRootDomain [], B evCounted, B evPhas, I 1, evKey, evVal, List []]
       stepMemb = Constr 0 [Constr transitionTraceRootDomain [], B stepCounted, B stepPhas, I 1, I 0, stepVal, List []]
@@ -369,7 +361,7 @@ step01Tests ledger =
     specAcc = baseBody {bStart = 10, bEnd = 20, bValidityCode = 0}
     tfAcc = mkTxFixture specAcc
     phasAcc = singleLeafRoot tfAcc.tfTxId tfAcc.tfNormalSource
-    hdrAcc = headerDataFor phasAcc 1 emptyRoot 0 1_500
+    hdrAcc = headerDataFor phasAcc 1 emptyRoot 0
     nameAcc = threadNameFor cat4 hdrAcc
     outAcc = step02StateD tfAcc.tfTxId tfAcc.tfWitnessSetHash 10 20
     (txAcc, incAcc) = acceptedBlockTx cat4 hdrAcc tfAcc phasAcc none outAcc
@@ -381,7 +373,7 @@ step01Tests ledger =
     -- Honestly rejected tx (validity_code = 1)
     tfRej = mkTxFixture (specAcc {bValidityCode = 1})
     phasRej = singleLeafRoot tfRej.tfTxId tfRej.tfNormalSource
-    hdrRej = headerDataFor phasRej 1 emptyRoot 0 1_500
+    hdrRej = headerDataFor phasRej 1 emptyRoot 0
     outRej = step02StateD tfRej.tfTxId tfRej.tfWitnessSetHash 10 20
     (txRej, incRej) = acceptedBlockTx cat4 hdrRej tfRej phasRej none outRej
     redRej = Constr 1 [Constr 0 [incRej]]
@@ -559,7 +551,7 @@ step03Tests ledger =
     field7Items = [witnessItem validVkey validSig]
 
     tf = mkTxFixture baseBody {bStart = 10, bEnd = 20, bScriptWits = field6Items, bAddrWits = field7Items}
-    name = threadNameFor cat4 (headerDataFor emptyRoot 0 emptyRoot 0 1_500)
+    name = threadNameFor cat4 (headerDataFor emptyRoot 0 emptyRoot 0)
 
     -- Arm 0: WitnessAbsence
     stAbs = step03StateD accusedPolicy directionScriptAbsent tf.tfTxId tf.tfWitnessSetHash 10 20 priorRoot
@@ -776,7 +768,7 @@ step04Tests ledger =
     spendOp = outpointKeyM (bytes 32 0x31) 0
     refOp = outpointKeyM (bytes 32 0x32) 1
     tf = mkTxFixture baseBody {bInputs = [spendOp], bRefInputs = [refOp]}
-    name = threadNameFor cat4 (headerDataFor emptyRoot 0 emptyRoot 0 1_500)
+    name = threadNameFor cat4 (headerDataFor emptyRoot 0 emptyRoot 0)
 
     descNone = descriptorCborM 0 (-1) "" ""
     descForeign = descriptorCborM 0 0 foreignPolicy ("\x82\x00" <> cborBytesM sigNativePayload)
@@ -856,7 +848,7 @@ evaluateTests ledger =
     ]
   where
     params = [B terminalHash, B (symbolBytes threadCs)]
-    name = threadNameFor cat4 (headerDataFor emptyRoot 0 emptyRoot 0 1_500)
+    name = threadNameFor cat4 (headerDataFor emptyRoot 0 emptyRoot 0)
 
     -- Nested `any([any([])])` = 82 02 81 82 02 80 -> Token, Token, Frame -> result = 0
     nestedAny = "\x82\x02\x81\x82\x02\x80"
@@ -940,7 +932,7 @@ witnessScanTests ledger =
     params = [B nextHash, B (symbolBytes threadCs)]
     priorRoot = bytes 32 0xaa
     badTxId = bytes 32 0x77
-    name = threadNameFor cat4 (headerDataFor emptyRoot 0 emptyRoot 0 1_500)
+    name = threadNameFor cat4 (headerDataFor emptyRoot 0 emptyRoot 0)
 
     -- 2 non-matching witnesses (PlutusV3 + Native) across 2 chunks
     natItem = "\x82\x00" <> cborBytesM sigNativePayload

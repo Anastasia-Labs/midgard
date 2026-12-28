@@ -7,7 +7,6 @@
  * committed `da_commitment` is skipped for the next source within the same
  * fetch, and only a bound copy's replay is the block's.
  */
-import { NAMED_NETWORK_L1_SLOT_CONFIGS } from "@al-ft/midgard-core/l1-slot-config";
 import {
   CelestiaDaBackend,
   HttpCelestiaRpcAdapter,
@@ -163,7 +162,11 @@ const setup = async (
       },
     });
     return ledger.ledgerAt({
-      protocolFees: async () => ({ minFeeA: 0n, minFeeB: 0n }),
+      protocolFees: async () => ({
+        minFeeA: 0n,
+        minFeeB: 0n,
+        l1SlotConfig: { zeroTime: 0, zeroSlot: 0, slotLength: 1000 },
+      }),
       headerAt: async (hash) => headers.get(hash),
       payloadAt: retained.payloadAt,
       materialFor: async ({ header }) => ({
@@ -171,7 +174,6 @@ const setup = async (
         replayUserEvent: () => Effect.die("the block has no user event"),
         verifyForcedSource: () => Effect.die("the block has no forced order"),
       }),
-      l1SlotConfig: NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod,
     })(headerHash);
   };
   return { node, read, sources, requests, refusals };
@@ -305,6 +307,7 @@ describe("a retained payload against its node's availability commitment", () => 
         rpc: new HttpCelestiaRpcAdapter({ url: mock.url }),
       });
       const proof = await celestia.publish({
+        blockTimeMs: 999,
         headerHash: b.headerHash,
         payloadEnvelopeCbor: b.honest,
       });
@@ -325,7 +328,11 @@ describe("a retained payload against its node's availability commitment", () => 
         },
       });
       const replayed = await ledger.ledgerAt({
-        protocolFees: async () => ({ minFeeA: 0n, minFeeB: 0n }),
+        protocolFees: async () => ({
+          minFeeA: 0n,
+          minFeeB: 0n,
+          l1SlotConfig: { zeroTime: 0, zeroSlot: 0, slotLength: 1000 },
+        }),
         headerAt: async (hash) =>
           hash === b.headerHash ? b.header : undefined,
         payloadAt: retained.payloadAt,
@@ -334,7 +341,6 @@ describe("a retained payload against its node's availability commitment", () => 
           replayUserEvent: () => Effect.die("the block has no user event"),
           verifyForcedSource: () => Effect.die("the block has no forced order"),
         }),
-        l1SlotConfig: NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod,
       })(b.headerHash);
       expect(await rootOf(Promise.resolve(replayed))).toBe(b.header.utxosRoot);
       expect(refusals).toEqual([]);

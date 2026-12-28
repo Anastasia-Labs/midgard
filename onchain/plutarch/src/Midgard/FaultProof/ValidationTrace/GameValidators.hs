@@ -37,7 +37,7 @@ module Midgard.FaultProof.ValidationTrace.GameValidators (
   vtSourceV1,
 ) where
 
-import Midgard.Lib.ProtocolParams (pfindProtocolParamsFees)
+import Midgard.Lib.ProtocolParams (pblockSlotFromTime, pfindProtocolParamsFeesAndSlotConfig)
 import Midgard.Env (Env (..))
 import Midgard.FaultProof.Thread (Mover (..), Thread (..), pcancels, pthreadInput)
 import Midgard.FaultProof.ValidationTrace.Case (
@@ -485,7 +485,7 @@ vtSourceV1 env = plam $ \caseV1HashD bondValHashD bondLovelaceD threadPolicyD pr
                                         pguard (sTag #== 0) $
                                           pthreadInput threadPolicy ownRef (pasList # inputsD) (pasInt # inIdxD) $ \_ openerAda threadName ->
                                             pfieldsN 6 (pconstrFields (pat 0 sFs)) $ \case
-                                              [hdrHashD, hdrD, claimD, chRootD, stepCountD, blockEndD] -> \_ ->
+                                              [hdrHashD, hdrD, claimD, chRootD, stepCountD, blockTimeD] -> \_ ->
                                                 plet (pclaimEventKey claimD) $ \eventKeyD ->
                                                   plet (pat 3 (pconstrFields claimD)) $ \sourceD ->
                                                     pauthenticatedSourceWitnessSet hdrD eventKeyD sourceD perror $ \ws ->
@@ -508,13 +508,14 @@ vtSourceV1 env = plam $ \caseV1HashD bondValHashD bondLovelaceD threadPolicyD pr
                                                                             # pat 4 (pconstrFields (pat 5 (pconstrFields (pat 1 (pconstrFields claimD)))))
                                                                         )
                                                                       $ \preUtxosRoot ->
-                                                                        plet
-                                                                          ( pfindProtocolParamsFees (pasByteStr # protocolPolicyD) (pasList # refsD) $ \a b ->
-                                                                              phashMachineState # (pderiveInitialState # pconstant (I env.expectedNetworkId) # a # b # hdrD # eventKeyD # sourceD # preUtxosRoot)
-                                                                          )
-                                                                          $ \initialHash ->
-                                                                          pclosedBounds env.disputeMaxValidityRangeMilliseconds validRangeD $ \_ sourceTimeUpper ->
-                                                                            pguard (pcaseCanOpen env # sourceTimeUpper # (pasInt # blockEndD)) $
+                                                                        plet (pasInt # blockTimeD) $ \blockTime ->
+                                                                          plet
+                                                                            ( pfindProtocolParamsFeesAndSlotConfig (pasByteStr # protocolPolicyD) (pasList # refsD) $ \a b slotCfgD ->
+                                                                                phashMachineState # (pderiveInitialState # pconstant (I env.expectedNetworkId) # a # b # hdrD # (pblockSlotFromTime # slotCfgD # blockTime) # eventKeyD # sourceD # preUtxosRoot)
+                                                                            )
+                                                                            $ \initialHash ->
+                                                                            pclosedBounds env.disputeMaxValidityRangeMilliseconds validRangeD $ \_ sourceTimeUpper ->
+                                                                              pguard (pcaseCanOpen env # sourceTimeUpper # blockTime) $
                                                                               plet (pcaseNftName # (pasByteStr # hdrHashD) # eventKeyD # ownRef) $ \caseId ->
                                                                                 plet (pasByteStr # caseV1HashD) $ \caseV1Hash ->
                                                                                   plet (pasList # outputsD) $ \outputs ->

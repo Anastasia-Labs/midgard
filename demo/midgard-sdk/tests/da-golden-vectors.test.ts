@@ -169,9 +169,9 @@ describe("da-commitment-v1 goldens through the SDK codecs", () => {
 
     it("attestationMessageHex: daAvailabilityAttestationMessage", () => {
       expect(
-        Buffer.from(daAvailabilityAttestationMessage(commitment)).toString(
-          "hex",
-        ),
+        Buffer.from(
+          daAvailabilityAttestationMessage(commitment, 999n),
+        ).toString("hex"),
       ).toBe(vector.attestationMessageHex);
     });
 

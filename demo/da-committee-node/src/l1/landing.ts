@@ -44,7 +44,12 @@ export type LandingStep =
 export type QueueRowState =
   | Readonly<{ kind: "none" }>
   | Readonly<{ kind: "spent" }>
-  | Readonly<{ kind: "unspent"; daCommitment: Buffer; final: boolean }>;
+  | Readonly<{
+      kind: "unspent";
+      createdSlot: number;
+      daCommitment: Buffer;
+      final: boolean;
+    }>;
 
 type QueueRow = Readonly<{
   createdSlot: number;
@@ -220,6 +225,7 @@ export class LandingComparison {
     const boundary = unspent.pruned_through_slot;
     return {
       kind: "unspent",
+      createdSlot: integer(unspent.created_slot),
       daCommitment: Buffer.from(text(unspent.da_commitment), "hex"),
       final:
         boundary !== null &&

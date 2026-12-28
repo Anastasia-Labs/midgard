@@ -25,7 +25,6 @@
 import { MessageChannel, Worker } from "node:worker_threads";
 
 import { formatUnknownError } from "@al-ft/midgard-core/error-format";
-import type { L1SlotConfig } from "@al-ft/midgard-core/l1-slot-config";
 import {
   type Ledger,
   ledgerReads,
@@ -39,7 +38,7 @@ import {
   postgresDialect,
   protocolParamsDatumIn,
 } from "@al-ft/midgard-l1-follower";
-import { decodeProtocolFees } from "@al-ft/midgard-sdk/core";
+import { decodeProtocolParams } from "@al-ft/midgard-sdk/core";
 import { STATE_QUEUE_NODE_ASSET_NAME_PREFIX } from "@al-ft/midgard-sdk/core";
 import type * as SDK from "@al-ft/midgard-sdk/da";
 import { Effect, Option } from "effect";
@@ -114,7 +113,8 @@ const landedHeader = (
       ? null
       : {
           header: node.header,
-          protocolFees: decodeProtocolFees(
+          blockTime: node.block_time,
+          protocolFees: decodeProtocolParams(
             await protocolParamsDatumIn(
               tx,
               postgresDialect,
@@ -232,7 +232,6 @@ export const validationTraceDefenseOutcome = (
     protocolParamsPolicyId: string;
     caseDatum: SDK.Case;
     point: DefenseObservationPoint;
-    l1SlotConfig: L1SlotConfig;
     /** The worker the build runs in; the node's own by default. */
     worker?: DefenseMaterialWorker | undefined;
   }>,
@@ -282,7 +281,6 @@ export const validationTraceDefenseOutcome = (
         parentUtxosRoot: target.parentUtxosRoot,
         eventKey: caseDatum.event_key,
         stepCount: Number(caseDatum.step_count),
-        l1SlotConfig: input.l1SlotConfig,
       },
       parent.right.ledger,
       input.worker,

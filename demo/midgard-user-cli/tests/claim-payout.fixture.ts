@@ -228,21 +228,15 @@ export const setupClaimScene = async (options?: {
       depositsRoot,
       transitionTraceRoot: EMPTY_MERKLE_TREE_ROOT,
       eventToStepRoot: EMPTY_MERKLE_TREE_ROOT,
-      validationTracesRoot: EMPTY_MERKLE_TREE_ROOT,
       withdrawalCount: BigInt(withdrawalEntries.length),
       forcedTransactionCount: 0n,
       l2TransactionCount: 0n,
       depositCount: BigInt(depositEntries.length),
-      totalEventCount: BigInt(depositEntries.length + withdrawalEntries.length),
-      transitionStepCount: 0n,
-      validationTraceCount: 0n,
       startTime: input.endTimeMs - 1_000n,
       endTime: input.endTimeMs,
-      blockSlot: 0n,
       totalFees: 0n,
       prevHeaderHash: "00".repeat(28),
       operatorVkey: "11".repeat(28),
-      protocolVersion: 1n,
     };
     const headerHash = await Effect.runPromise(hashBlockHeader(header));
 
@@ -264,7 +258,7 @@ export const setupClaimScene = async (options?: {
       utxoRoot: header.utxosRoot,
       startTime: header.startTime,
       endTime: header.endTime,
-      protocolVersion: header.protocolVersion,
+      protocolVersion: 1n,
       eventBlocksCount: BigInt(mmrLeaves.length),
       mmrRoot,
     };

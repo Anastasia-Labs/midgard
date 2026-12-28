@@ -4,11 +4,11 @@
   "name": "Header",
   "constructor": {
     "tag": 0,
-    "arity": 23
+    "arity": 17
   },
   "kind": "Plutus V3 constructor ABI",
-  "wireRepresentation": "constructor tag 0 with 23 ordered fields in the canonical HeaderV1 Data encoding",
-  "versionPolicy": "protocol_version is the final field and is exactly 1 for the V1 protocol",
+  "wireRepresentation": "constructor tag 0 with 17 ordered fields in the canonical HeaderV1 Data encoding",
+  "versionPolicy": "HeaderV1 is identified by its schema.",
   "exactFields": [
     "prev_utxos_root",
     "utxos_root",
@@ -18,41 +18,37 @@
     "deposits_root",
     "transition_trace_root",
     "event_to_step_root",
-    "validation_traces_root",
     "withdrawal_count",
     "forced_transaction_count",
     "l2_transaction_count",
     "deposit_count",
-    "total_event_count",
-    "transition_step_count",
-    "validation_trace_count",
     "start_time",
     "end_time",
-    "block_slot",
     "total_fees",
     "prev_header_hash",
-    "operator_vkey",
-    "protocol_version"
+    "operator_vkey"
   ],
-  "constructorTags": [0],
-  "constructorArity": 23,
-  "arrayArityNotApplicable": "HeaderV1 is a constructor; its 23 fields are ordered constructor fields, not an array payload.",
+  "constructorTags": [
+    0
+  ],
+  "constructorArity": 17,
+  "arrayArityNotApplicable": "HeaderV1 contains 17 ordered constructor fields.",
   "blueprintDefinition": "midgard/ledger_state/HeaderV1",
   "groups": [
     {
       "name": "roots",
       "start": 0,
-      "count": 9
+      "count": 8
     },
     {
       "name": "counts",
-      "start": 9,
-      "count": 7
+      "start": 8,
+      "count": 4
     },
     {
       "name": "metadata",
-      "start": 16,
-      "count": 7
+      "start": 12,
+      "count": 5
     }
   ],
   "fields": [
@@ -122,14 +118,6 @@
     },
     {
       "index": 8,
-      "name": "validation_traces_root",
-      "sdkName": "validationTracesRoot",
-      "group": "roots",
-      "type": "bytes32",
-      "aikenRef": "midgard/ledger_state/ValidationTracesRoot"
-    },
-    {
-      "index": 9,
       "name": "withdrawal_count",
       "sdkName": "withdrawalCount",
       "group": "counts",
@@ -137,7 +125,7 @@
       "aikenRef": "Int"
     },
     {
-      "index": 10,
+      "index": 9,
       "name": "forced_transaction_count",
       "sdkName": "forcedTransactionCount",
       "group": "counts",
@@ -145,7 +133,7 @@
       "aikenRef": "Int"
     },
     {
-      "index": 11,
+      "index": 10,
       "name": "l2_transaction_count",
       "sdkName": "l2TransactionCount",
       "group": "counts",
@@ -153,7 +141,7 @@
       "aikenRef": "Int"
     },
     {
-      "index": 12,
+      "index": 11,
       "name": "deposit_count",
       "sdkName": "depositCount",
       "group": "counts",
@@ -161,31 +149,7 @@
       "aikenRef": "Int"
     },
     {
-      "index": 13,
-      "name": "total_event_count",
-      "sdkName": "totalEventCount",
-      "group": "counts",
-      "type": "integer",
-      "aikenRef": "Int"
-    },
-    {
-      "index": 14,
-      "name": "transition_step_count",
-      "sdkName": "transitionStepCount",
-      "group": "counts",
-      "type": "integer",
-      "aikenRef": "Int"
-    },
-    {
-      "index": 15,
-      "name": "validation_trace_count",
-      "sdkName": "validationTraceCount",
-      "group": "counts",
-      "type": "integer",
-      "aikenRef": "Int"
-    },
-    {
-      "index": 16,
+      "index": 12,
       "name": "start_time",
       "sdkName": "startTime",
       "group": "metadata",
@@ -193,7 +157,7 @@
       "aikenRef": "midgard/common/types/PosixTime"
     },
     {
-      "index": 17,
+      "index": 13,
       "name": "end_time",
       "sdkName": "endTime",
       "group": "metadata",
@@ -201,15 +165,7 @@
       "aikenRef": "midgard/common/types/PosixTime"
     },
     {
-      "index": 18,
-      "name": "block_slot",
-      "sdkName": "blockSlot",
-      "group": "metadata",
-      "type": "integer",
-      "aikenRef": "Int"
-    },
-    {
-      "index": 19,
+      "index": 14,
       "name": "total_fees",
       "sdkName": "totalFees",
       "group": "metadata",
@@ -217,7 +173,7 @@
       "aikenRef": "Int"
     },
     {
-      "index": 20,
+      "index": 15,
       "name": "prev_header_hash",
       "sdkName": "prevHeaderHash",
       "group": "metadata",
@@ -225,20 +181,12 @@
       "aikenRef": "midgard/ledger_state/HeaderHash"
     },
     {
-      "index": 21,
+      "index": 16,
       "name": "operator_vkey",
       "sdkName": "operatorVkey",
       "group": "metadata",
       "type": "bytes28",
       "aikenRef": "aiken/crypto/VerificationKeyHash"
-    },
-    {
-      "index": 22,
-      "name": "protocol_version",
-      "sdkName": "protocolVersion",
-      "group": "metadata",
-      "type": "integer",
-      "aikenRef": "Int"
     }
   ],
   "boundary": "State-queue HeaderV1 datum, header hash, DA payload header, and counted root checks",
@@ -247,17 +195,27 @@
   "encoders": [
     {
       "path": "demo/midgard-sdk/src/ledger-state.ts",
-      "symbols": ["HeaderSchema", "encodeHeaderCbor", "hashBlockHeader"]
+      "symbols": [
+        "HeaderSchema",
+        "encodeHeaderCbor",
+        "hashBlockHeader"
+      ]
     },
     {
       "path": "onchain/plutarch/src/Midgard/Validators/StateQueueYields/Commit.hs",
-      "symbols": ["PHeaderV1Fields", "pheaderV1IsValid"]
+      "symbols": [
+        "pheader",
+        "pheaderIsValid"
+      ]
     }
   ],
   "parsers": [
     {
       "path": "demo/midgard-sdk/src/ledger-state.ts",
-      "symbols": ["HeaderSchema", "decodeHeaderCbor"]
+      "symbols": [
+        "HeaderSchema",
+        "decodeHeaderCbor"
+      ]
     }
   ]
 }

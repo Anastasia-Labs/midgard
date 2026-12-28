@@ -30,8 +30,6 @@ import {
 import {
   buildTestContracts,
   buildTransactionsRoot,
-  commitBlockSlot,
-  emulatorL1SlotConfig,
   TWO_TRANSACTION_HEADER_COMMITMENTS,
 } from "./state-queue.build-test-contracts.js";
 import { makeCommittee } from "./state-queue.committee.js";
@@ -75,7 +73,6 @@ const setupQueue = async (useCommittee = false) => {
   const contracts = await buildTestContracts(
     readBlueprint(realBlueprintPath),
     always,
-    emulatorL1SlotConfig(lucid),
     committee?.committeeVerifier ?? operator,
   );
   // Lucid omits validity_start when it maps to slot zero.
@@ -182,11 +179,9 @@ describe("state-queue commit binds the commit time (R1-R3)", () => {
           depositsRoot: EMPTY_MERKLE_TREE_ROOT,
           startTime: index === 0 ? genesisTime : endTime,
           endTime,
-          blockSlot: commitBlockSlot(lucid, endTime),
           totalFees: fees ? BigInt(index + 1) * 100_000n : 0n,
           prevHeaderHash: hashes.at(-1) ?? GENESIS_HEADER_HASH,
           operatorVkey: operator,
-          protocolVersion: 1n,
         };
         const headerHash = await Effect.runPromise(hashBlockHeader(header));
         hashes.push(headerHash);
@@ -195,7 +190,10 @@ describe("state-queue commit binds the commit time (R1-R3)", () => {
           header,
           daCommitProof:
             committee && entry
-              ? committee.proof(entry, await committee.signatures(entry))
+              ? committee.proof(
+                  entry,
+                  await committee.signatures(entry, endTime),
+                )
               : makeCelestiaDaCommitProof({
                   verifierScriptHash: contracts.daVerifier.withdrawalScriptHash,
                   headerHash,
@@ -211,6 +209,7 @@ describe("state-queue commit binds the commit time (R1-R3)", () => {
         validFrom: Number(genesisTime + 1n),
         validTo: Number(endTime + 1n),
         contracts: {
+          protocolParams: contracts.hubOracle,
           daVerifier: contracts.daVerifier,
           stateQueue: {
             ...contracts.stateQueue,
@@ -327,15 +326,11 @@ describe("state-queue commit binds the commit time (R1-R3)", () => {
       transitionTraceRoot: h32(0x55),
       eventToStepRoot: h32(0x66),
       depositCount: 1n,
-      totalEventCount: 1n,
-      transitionStepCount: 1n,
       startTime: genesisTime,
       endTime: genesisTime + 1_000n,
-      blockSlot: commitBlockSlot(lucid, blockTime),
       totalFees: 0n,
       prevHeaderHash: GENESIS_HEADER_HASH,
       operatorVkey: operator,
-      protocolVersion: 1n,
     };
     const attempt = (
       header: HeaderType,
@@ -357,10 +352,7 @@ describe("state-queue commit binds the commit time (R1-R3)", () => {
     // earlier (backdated) or later. Each mutant keeps R2 and R3 true.
     for (const shiftedBlockTime of [blockTime - 1_000n, blockTime + 1_000n])
       await expect(
-        attempt(
-          { ...catchUp, blockSlot: commitBlockSlot(lucid, shiftedBlockTime) },
-          { blockTime: shiftedBlockTime },
-        ),
+        attempt(catchUp, { blockTime: shiftedBlockTime }),
       ).rejects.toThrow(COMMIT_REFUSED);
     // R1: the covered interval ends no later than block_time.
     await expect(
@@ -375,12 +367,6 @@ describe("state-queue commit binds the commit time (R1-R3)", () => {
       depositCount: 0n,
     };
     await expect(attempt(l2EndingEarly)).rejects.toThrow(COMMIT_REFUSED);
-    // R3: block_slot is exactly the slot whose last millisecond is block_time.
-    for (const blockSlot of [catchUp.blockSlot - 1n, catchUp.blockSlot + 1n])
-      await expect(attempt({ ...catchUp, blockSlot })).rejects.toThrow(
-        COMMIT_REFUSED,
-      );
-
     // A committed block carries at least one event: the catch-up header with
     // its deposit removed is otherwise valid and on time, and is refused.
     await expect(
@@ -390,8 +376,6 @@ describe("state-queue commit binds the commit time (R1-R3)", () => {
         transitionTraceRoot: EMPTY_MERKLE_TREE_ROOT,
         eventToStepRoot: EMPTY_MERKLE_TREE_ROOT,
         depositCount: 0n,
-        totalEventCount: 0n,
-        transitionStepCount: 0n,
       }),
     ).rejects.toThrow(COMMIT_REFUSED);
 
@@ -407,7 +391,6 @@ describe("state-queue commit binds the commit time (R1-R3)", () => {
       ...l2EndingEarly,
       startTime: catchUp.endTime,
       endTime: nextValidTo - 1n,
-      blockSlot: commitBlockSlot(lucid, nextValidTo - 1n),
       prevHeaderHash: await Effect.runPromise(hashBlockHeader(catchUp)),
     };
     const l2Commit = await submitCommitHeaderTx({

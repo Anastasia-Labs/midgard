@@ -295,17 +295,15 @@ entAddr :: ByteString
 entAddr = "\x60" <> hash28 0x44
 
 -- | Build HeaderV1 with custom prev_utxos_root, transition_trace_root, event_to_step_root, counts.
-headerWithRoots :: ByteString -> ByteString -> Integer -> ByteString -> Integer -> ByteString -> ByteString -> Integer -> Integer -> Data
-headerWithRoots prevUtxos txPhas txCnt forPhas forCnt traceRoot eventRoot evCnt trCnt =
-  case headerDataFor txPhas txCnt forPhas forCnt 100 of
+headerWithRoots :: ByteString -> ByteString -> Integer -> ByteString -> Integer -> ByteString -> ByteString -> Data
+headerWithRoots prevUtxos txPhas txCnt forPhas forCnt traceRoot eventRoot =
+  case headerDataFor txPhas txCnt forPhas forCnt of
     Constr 0 fs ->
       let upd i v xs = take i xs <> [v] <> drop (i + 1) xs
           fs' =
             upd 0 (B prevUtxos)
               . upd 6 (B traceRoot)
               . upd 7 (B eventRoot)
-              . upd 13 (I evCnt)
-              . upd 14 (I trCnt)
               $ fs
        in Constr 0 fs'
     other -> other
@@ -341,8 +339,8 @@ step01Tests ledger =
 
     txPhasAcc = singleLeafRoot tfAcc.tfTxId tfAcc.tfNormalSource
     txPhasRej = singleLeafRoot tfRej.tfTxId tfRej.tfNormalSource
-    hdrAcc = headerWithRoots prevRoot txPhasAcc 1 emptyRoot 0 emptyRoot emptyRoot 1 1
-    hdrRej = headerWithRoots prevRoot txPhasRej 1 emptyRoot 0 emptyRoot emptyRoot 1 1
+    hdrAcc = headerWithRoots prevRoot txPhasAcc 1 emptyRoot 0 emptyRoot emptyRoot
+    hdrRej = headerWithRoots prevRoot txPhasRej 1 emptyRoot 0 emptyRoot emptyRoot
 
     mkStep2St tf asset dir = Constr 0 [B tf.tfTxId, asset, dir, I tf.tfSpec.bFee, B prevRoot, I 0, I 0]
 
@@ -602,11 +600,11 @@ unionAcceptedSourceTests ledger =
     txPhasRej = singleLeafRoot tfRej.tfTxId tfRej.tfNormalSource
     trRoot = bytes 32 0xc1
     evRoot = bytes 32 0xc2
-    hdr = headerWithRoots emptyRoot txPhas 1 emptyRoot 0 trRoot evRoot 2 2
-    hdrRej = headerWithRoots emptyRoot txPhasRej 1 emptyRoot 0 trRoot evRoot 2 2
+    hdr = headerWithRoots emptyRoot txPhas 1 emptyRoot 0 trRoot evRoot
+    hdrRej = headerWithRoots emptyRoot txPhasRej 1 emptyRoot 0 trRoot evRoot
 
     claimOk = claimAccD tokAD dirInflatedD
-    outSt = Constr 0 [B tf.tfTxId, claimOk, I 300_000, Constr 2 [B tf.tfTxId], B evRoot, I 2, B trRoot, I 2]
+    outSt = Constr 0 [B tf.tfTxId, claimOk, I 300_000, Constr 2 [B tf.tfTxId], B evRoot, I 1, B trRoot]
     (txOk, inclOk) = acceptedBlockTx cat4 hdr tf txPhas (some claimOk) outSt
     redOk = Constr 1 [inclOk]
 
@@ -673,14 +671,14 @@ unionForcedSourceTests ledger =
 
     trRoot = bytes 32 0xd1
     evRoot = bytes 32 0xd2
-    hdrVnp = headerWithRoots emptyRoot emptyRoot 0 fRootVnp 1 trRoot evRoot 1 1
-    hdrOther = headerWithRoots emptyRoot emptyRoot 0 fRootOther 1 trRoot evRoot 1 1
-    hdrValid = headerWithRoots emptyRoot emptyRoot 0 fRootValid 1 trRoot evRoot 1 1
+    hdrVnp = headerWithRoots emptyRoot emptyRoot 0 fRootVnp 1 trRoot evRoot
+    hdrOther = headerWithRoots emptyRoot emptyRoot 0 fRootOther 1 trRoot evRoot
+    hdrValid = headerWithRoots emptyRoot emptyRoot 0 fRootValid 1 trRoot evRoot
     tNameVnp = threadNameFor cat4 hdrVnp
     tNameOther = threadNameFor cat4 hdrOther
     tNameValid = threadNameFor cat4 hdrValid
 
-    outSt = Constr 0 [B tf.tfTxId, claimForcedD, I 330_000, Constr 1 [orderKey], B evRoot, I 1, B trRoot, I 1]
+    outSt = Constr 0 [B tf.tfTxId, claimForcedD, I 330_000, Constr 1 [orderKey], B evRoot, I 1, B trRoot]
     txOk = stepTx tNameVnp [] claimForcedD eventHash outSt
     redOk = Constr 1 [Constr 0 [I 0, I 0, hdrVnp, memVnp]]
 
@@ -692,13 +690,13 @@ unionForcedSourceTests ledger =
 
     -- P0-1: ForcedAcceptedImbalance (tag 2) + ForcedTxValid (Direction A)
     cForAccAda = claimForcedAccD adaAssetD dirInflatedD
-    outStForAcc = Constr 0 [B tf.tfTxId, cForAccAda, I 330_000, Constr 1 [orderKey], B evRoot, I 1, B trRoot, I 1]
+    outStForAcc = Constr 0 [B tf.tfTxId, cForAccAda, I 330_000, Constr 1 [orderKey], B evRoot, I 1, B trRoot]
     txForAccOk = stepTx tNameValid [] cForAccAda eventHash outStForAcc
     redForAccOk = Constr 1 [Constr 0 [I 0, I 0, hdrValid, memValid]]
     txForAccOnRejected = stepTx tNameVnp [] cForAccAda eventHash outStForAcc
     txForConsOnValid = stepTx tNameValid [] claimForcedD eventHash outSt
     cForAccBadPol = claimForcedAccD (tokenAssetD (bytes 27 0xaa) nmA) dirInflatedD
-    outStForAccBadPol = Constr 0 [B tf.tfTxId, cForAccBadPol, I 330_000, Constr 1 [orderKey], B evRoot, I 1, B trRoot, I 1]
+    outStForAccBadPol = Constr 0 [B tf.tfTxId, cForAccBadPol, I 330_000, Constr 1 [orderKey], B evRoot, I 1, B trRoot]
     txForAccBadPol = stepTx tNameValid [] cForAccBadPol eventHash outStForAccBadPol
 
     cases =
@@ -739,20 +737,20 @@ unionEventTests ledger =
     trRoot = bytes 32 0x99
     memL2 = Constr 0 [Constr 5 [], B evRoot, B evPhas, I 1, ekL2, valL2, List []]
 
-    stIn = Constr 0 [B tid, claimForcedD, I 200_000, ekL2, B evRoot, I 1, B trRoot, I 1]
+    stIn = Constr 0 [B tid, claimForcedD, I 200_000, ekL2, B evRoot, I 1, B trRoot]
     stOut = Constr 0 [B tid, claimForcedD, I 200_000, ekL2, B trRoot, I 1, I 0]
 
     valBadPhase = Constr 0 [I 0, Constr 1 []] -- ForcedTransaction for L2 key
     evPhasBP = singleLeafRoot (serialise ekL2) (serialise valBadPhase)
     evRootBP = countedRoot 5 evPhasBP 1
     memBP = Constr 0 [Constr 5 [], B evRootBP, B evPhasBP, I 1, ekL2, valBadPhase, List []]
-    stInBP = Constr 0 [B tid, claimForcedD, I 200_000, ekL2, B evRootBP, I 1, B trRoot, I 1]
+    stInBP = Constr 0 [B tid, claimForcedD, I 200_000, ekL2, B evRootBP, I 1, B trRoot]
 
     valOob = Constr 0 [I 1, Constr 2 []] -- step_index 1 >= trace_count 1
     evPhasOob = singleLeafRoot (serialise ekL2) (serialise valOob)
     evRootOob = countedRoot 5 evPhasOob 1
     memOob = Constr 0 [Constr 5 [], B evRootOob, B evPhasOob, I 1, ekL2, valOob, List []]
-    stInOob = Constr 0 [B tid, claimForcedD, I 200_000, ekL2, B evRootOob, I 1, B trRoot, I 1]
+    stInOob = Constr 0 [B tid, claimForcedD, I 200_000, ekL2, B evRootOob, I 1, B trRoot]
     stOutOob = Constr 0 [B tid, claimForcedD, I 200_000, ekL2, B trRoot, I 1, I 1]
 
     txOk = stepTx tName [] stIn preStateHash stOut
@@ -1427,7 +1425,7 @@ forcedAcceptedImbalanceChainTests =
           -- ForcedTxValid leaf & header
           leaf = forcedLeaf tf Nothing
           (fPhas, fMem) = forcedMembership orderKey leaf
-          hdr = headerWithRoots preUtxosRoot emptyRoot 0 fPhas 1 trRoot evRoot 1 1
+          hdr = headerWithRoots preUtxosRoot emptyRoot 0 fPhas 1 trRoot evRoot
           tName = threadNameFor cat4 hdr
           claim = claimForcedAccD adaAssetD dir
 
@@ -1446,7 +1444,7 @@ forcedAcceptedImbalanceChainTests =
         red1
 
       -- Step 2: union_forced_source (ForcedAcceptedImbalance + ForcedTxValid) -> union_event
-      let st2 = Constr 0 [B tf.tfTxId, claim, I fee, evKey, B evRoot, I 1, B trRoot, I 1]
+      let st2 = Constr 0 [B tf.tfTxId, claim, I fee, evKey, B evRoot, I 1, B trRoot]
           tx2 = stepTx tName [] claim eventHash st2
           red2 = Constr 1 [Constr 0 [I 0, I 0, hdr, fMem]]
       assertAccept

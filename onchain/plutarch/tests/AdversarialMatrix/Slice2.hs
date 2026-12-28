@@ -241,7 +241,7 @@ mkAccepted64StepRuns ::
 mkAccepted64StepRuns spTitle spParams cat4 seed tf inState mkOutState wrapInclusion =
   let neighs = mkBranch64Neighbors seed
       txPhasRoot = mkBranch64Root tf.tfTxId tf.tfNormalSource neighs
-      hdr = headerDataFor txPhasRoot 64 emptyRoot 0 1_500
+      hdr = headerDataFor txPhasRoot 64 emptyRoot 0
       name = threadNameFor cat4 hdr
       outSt = mkOutState hdr
       (mpfRefs, mkIdxs) = mpfChunkRefIns 0x70 neighs
@@ -273,7 +273,7 @@ mkAccepted64StepRuns spTitle spParams cat4 seed tf inState mkOutState wrapInclus
          in wrapInclusion incl
    in mkChunkedStepRuns spTitle spParams baseTx claim mkRed
 
--- | 23-field @HeaderV1@ with custom forced, event-to-step, and transition-trace roots.
+-- | 17-field @HeaderV1@ with custom forced, event-to-step, and transition-trace roots.
 mkTraceHeader64 :: ByteString -> Integer -> ByteString -> ByteString -> Data
 mkTraceHeader64 forcedCounted forcedCnt evPhas stepPhas =
   Constr
@@ -286,21 +286,15 @@ mkTraceHeader64 forcedCounted forcedCnt evPhas stepPhas =
     , B emptyRoot
     , B (countedRoot transitionTraceRootDomain stepPhas 100)
     , B (countedRoot eventToStepRootDomain evPhas 100)
-    , B emptyRoot
     , I 0
     , I forcedCnt
-    , I 0
-    , I 0
-    , I 100
-    , I 100
+    , I (100 - forcedCnt)
     , I 0
     , I 1_000
     , I 2_000
-    , I 1_500
     , I 0
     , B (hash28 0x00)
     , B (hash28 0x01)
-    , I 1
     ]
 
 -- | Canonical @LedgerOutputCommitmentV1@ CBOR for a pubkey address output,
@@ -639,7 +633,7 @@ family15NativeScriptInvalid =
 
       -- step_01 Dir A ForcedTxValid (64-depth Branch MPF inline)
       (fRootVA, fMemVA) = forcedMembership64 151 fKey (forcedLeaf txScript32k Nothing)
-      hdrFVA = headerDataFor emptyRoot 0 fRootVA 64 1_500
+      hdrFVA = headerDataFor emptyRoot 0 fRootVA 64
       nameFVA = threadNameFor cat4 hdrFVA
       subjFVA = forcedSubject txScript32k.tfTxId fKeyBytes Nothing
       txS1FVABase =
@@ -658,7 +652,7 @@ family15NativeScriptInvalid =
       -- step_01 Dir B ForcedTxInvalid (64-depth Branch MPF inline)
       r13 = Constr witnessNativeScriptFalseTag [I 0]
       (fRootB, fMemB) = forcedMembership64 152 fKey (forcedLeaf txScript32k (Just r13))
-      hdrFB = headerDataFor emptyRoot 0 fRootB 64 1_500
+      hdrFB = headerDataFor emptyRoot 0 fRootB 64
       nameFB = threadNameFor cat4 hdrFB
       subjFB = forcedSubject txScript32k.tfTxId fKeyBytes (Just r13)
       txS1BBase =
@@ -675,7 +669,7 @@ family15NativeScriptInvalid =
           (\_ -> Constr 1 [Constr 0 [forcedSourceArg 0 0 hdrFB fMemB]])
 
       -- step_02 Dir A: 32,746 B script witness via Tier-3 FieldPreimageCertificate
-      name = threadNameFor cat4 (headerDataFor emptyRoot 0 emptyRoot 0 1_500)
+      name = threadNameFor cat4 (headerDataFor emptyRoot 0 emptyRoot 0)
       accSubj = acceptedSubject txScript32k.tfTxId
       (comm32kA, _, _) = boundedItemCommitmentM 6 0 script32kSigsA
       (comm32kB, _, _) = boundedItemCommitmentM 6 0 script32kSigsB
@@ -1040,7 +1034,7 @@ family17MissingSignature =
 
       -- step_01 Arm 3 ForcedAcceptedContinue (ForcedTxValid Dir A, 64-depth Branch MPF inline)
       (fRootV, fMemV) = forcedMembership64 171 fKey (forcedLeaf txSigners1092 Nothing)
-      hdrFV = headerDataFor emptyRoot 0 fRootV 64 1_500
+      hdrFV = headerDataFor emptyRoot 0 fRootV 64
       nameFV = threadNameFor cat4 hdrFV
       txS1FVBase =
         emptyTx
@@ -1106,7 +1100,7 @@ family17MissingSignature =
       -- Dir B forced_step (64-depth Branch MPF inline) + forced_signer (1,092 signers Tier-3) + forced_witness (318 witnesses Tier-3 + valid Ed25519 + mints)
       rReq = Constr requiredSignerUnsignedReasonTag [I 1091]
       (fRootB, fMemB) = forcedMembership64 172 fKey (forcedLeaf txSigners1092 (Just rReq))
-      hdrFB = headerDataFor emptyRoot 0 fRootB 64 1_500
+      hdrFB = headerDataFor emptyRoot 0 fRootB 64
       nameFB = threadNameFor cat4 hdrFB
       txFSBase =
         emptyTx
@@ -1183,7 +1177,7 @@ family18InvalidSignature =
 
       rSig = Constr 7 [I 317]
       (fRootB, fMemB) = forcedMembership64 181 fKey (forcedLeaf txWits318ValidAt317 (Just rSig))
-      hdrFB = headerDataFor emptyRoot 0 fRootB 64 1_500
+      hdrFB = headerDataFor emptyRoot 0 fRootB 64
       nameFB = threadNameFor cat4 hdrFB
       subjB = forcedSubject txWits318ValidAt317.tfTxId fKeyBytes (Just rSig)
       txS1BBase =
@@ -1467,7 +1461,7 @@ family21ProtectedOutputSignerMissing =
 
       -- step_01 Forced Dir B (64-depth Branch MPF inline)
       (fRootB, fMemB) = forcedMembership64 211 fKey (forcedLeaf txOut2x16k (Just r29))
-      hdrFB = headerDataFor emptyRoot 0 fRootB 64 1_500
+      hdrFB = headerDataFor emptyRoot 0 fRootB 64
       nameFB = threadNameFor cat4 hdrFB
       txS1BBase =
         emptyTx
@@ -1554,7 +1548,7 @@ family22InputSetUniqueness =
 
       -- step_01 ForcedTxValid Dir A (64-depth Branch MPF inline -> step_02 [txId, 1])
       (fRootV, fMemV) = forcedMembership64 221 fKey (forcedLeaf tx819Overlap Nothing)
-      hdrFV = headerDataFor emptyRoot 0 fRootV 64 1_500
+      hdrFV = headerDataFor emptyRoot 0 fRootV 64
       nameFV = threadNameFor cat4 hdrFV
       txS1FVBase =
         emptyTx

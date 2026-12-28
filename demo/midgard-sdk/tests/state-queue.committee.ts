@@ -1,5 +1,6 @@
 import { generateKeyPairSync, sign } from "node:crypto";
 
+import type { L1SlotConfig } from "@al-ft/midgard-core/l1-slot-config";
 import { Data, type LucidEvolution, toUnit } from "@lucid-evolution/lucid";
 import { blake2b } from "@noble/hashes/blake2.js";
 import { Effect } from "effect";
@@ -22,6 +23,7 @@ import {
   parseFaultProofBlueprint,
   scriptRewardAddress,
 } from "../src/index.js";
+import { MidgardProtocolParams } from "../src/protocol-parameters.js";
 import {
   alwaysAuthenticated,
   alwaysSucceedsBlueprintPath,
@@ -166,6 +168,7 @@ export const makeCommittee = (hubOracle: { policyId: string }) => {
 
       const signatures = (
         entry: ReturnType<typeof commitment>,
+        blockTime: bigint,
         indices = [0, 2],
       ) =>
         Effect.runPromise(
@@ -174,7 +177,7 @@ export const makeCommittee = (hubOracle: { policyId: string }) => {
               signerIndex,
               signatureHex: sign(
                 null,
-                daAvailabilityAttestationMessage(entry),
+                daAvailabilityAttestationMessage(entry, blockTime),
                 signers[signerIndex]!.privateKey,
               ).toString("hex"),
             })),
@@ -204,3 +207,24 @@ export const makeCommittee = (hubOracle: { policyId: string }) => {
     },
   };
 };
+
+export const setupProtocolParams = (policyId: string, cfg: L1SlotConfig) =>
+  Data.to(
+    {
+      updater_script_hash: policyId,
+      updater_data: 0n,
+      min_fee_a: 44n,
+      min_fee_b: 155381n,
+      pending_fee_update: null,
+      l1_slot_config: {
+        zero_time: BigInt(cfg.zeroTime),
+        zero_slot: BigInt(cfg.zeroSlot),
+        slot_length: BigInt(cfg.slotLength),
+      },
+      protocol_treasury_credential: {
+        ScriptCredential: [policyId],
+      },
+      operator_allow_list: null,
+    },
+    MidgardProtocolParams,
+  );

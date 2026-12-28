@@ -48,14 +48,12 @@ module Midgard.FaultProof.Inclusion (
 import Data.ByteString (ByteString)
 import Data.ByteString qualified as BS
 import Midgard.Env (Env (..))
-import Midgard.FaultProof.NativeTx (NativeTxMove (..), pcountedRoot, pexcludesNonMembership, transactionsV1RootDomain)
+import Midgard.FaultProof.NativeTx (NativeTxMove (..), pblockHeader, pexcludesNonMembership)
 import Midgard.FaultProof.Step (Move (..), classicStep)
 import Midgard.FaultProof.Thread (Thread (..))
 import Midgard.Lib.Cbor.Deserialise (dataBound, pdecode)
-import Midgard.Lib.Context (pindexFrom0, pinput, prewardingRedeemer, txRedeemers, txReferenceInputs)
+import Midgard.Lib.Context (prewardingRedeemer, txRedeemers, txReferenceInputs)
 import Midgard.Lib.Data (pat, pats, pcaseInt, pconstr, pconstrFields, pfieldsN, pguard, pinvert, pnoMore, pnonEmpty, (#&&))
-import Midgard.Lib.Hub (phubStateQueue)
-import Midgard.Lib.LinkedList (pnodeInfo, pnodeKey)
 import Midgard.Lib.Mpf (Collapse (Never), emptyMerkleTreeRoot, pcombine, psuffix, pwalk)
 import Midgard.Lib.NativeTx.Codec (pbytesAre)
 import Midgard.Lib.NativeTx.Compact (TxCompactView)
@@ -330,31 +328,6 @@ data CommittedLeafMove s = CommittedLeafMove
   , committedLeafValue :: Term s PByteString
   }
 
-{- | @common.authenticated_block_header@: authenticates the hub oracle and
-state-queue block node against the thread token's 28-byte header hash, and
-verifies that @transactions_phas_root@ hashes to @header.transactions_root@
-under @TransactionsV1RootDomain@ and @header.l2_transaction_count@.
--}
-pblockHeader ::
-  Term s PByteString ->
-  Term s (PBuiltinList PData) ->
-  Term s PInteger ->
-  Term s PInteger ->
-  Term s PByteString ->
-  Term s PByteString ->
-  (Term s (PBuiltinList PData) -> Term s r) ->
-  Term s r
-pblockHeader hub refs hubIndex nodeIndex name root k =
-  plet (phubStateQueue hub refs hubIndex) $ \stateQueue ->
-    pinput (pindexFrom0 nodeIndex refs) $ \_ node ->
-      pnodeInfo stateQueue (pconstant "MBLC") 4 node $ \_ _ blockName payload _ _ ->
-        pguard (pnodeKey 4 blockName #== pnodeKey 4 name) $
-          plet (pconstrFields (pat 0 (pconstrFields payload))) $ \header ->
-            pats [4, 11] header $ \case
-              [committedRoot, count] ->
-                pguard (pcountedRoot transactionsV1RootDomain # root # (pasInt # count) #== pasByteStr # committedRoot) (k header)
-              _ -> perror
-
 {- | Canonical @L2TransactionSourceV1@ source check using landed K011
 'pverifyNativeTxProofSourceV1'.
 -}
@@ -382,12 +355,12 @@ pverifyNativeTxInStateQueueNode ::
   Term s PInteger ->
   Term s (PBuiltinList PData) ->
   (Term s PByteString -> Term s PByteString -> Term s PByteString -> Term s PBool) ->
-  (Term s (PBuiltinList PData) -> TxCompactView s -> Term s r) ->
+  (Term s (PBuiltinList PData) -> Term s PData -> TxCompactView s -> Term s r) ->
   Term s r
 pverifyNativeTxInStateQueueNode txId source root threadName hub hubIndex nodeIndex refs membershipCheck k =
   pverifiedSource txId source $ \view ->
-    pblockHeader hub refs hubIndex nodeIndex threadName root $ \header ->
-      pguard (membershipCheck root txId source) (k header view)
+    pblockHeader hub refs hubIndex nodeIndex threadName root $ \header blockTimeD ->
+      pguard (membershipCheck root txId source) (k header blockTimeD view)
 
 {- | A step whose @Continue@ payload is @NativeTxInclusionArgs@ directly
 (without @NativeTxInclusionCarriage@), verifying via @plutarch_phas_raw@.
@@ -432,7 +405,7 @@ pdirectNativeTxContinue env hub args continue family =
                 (pasInt # nodeIndex)
                 (pasList # move.field txReferenceInputs)
                 (\r k v -> pphasMembershipRaw env r k v proof (pasMap # move.field txRedeemers))
-                (\header view -> family NativeTxMove {move, header, txId, source, view})
+                (\header blockTimeD view -> family NativeTxMove {move, header, blockTimeD, txId, source, view})
     _ -> perror
 
 {- | A step whose @Continue@ payload is @NativeTxInclusionArgs@ and whose
@@ -475,7 +448,7 @@ pcommittedLeafContinue env hub args continue family =
                 (pasInt # nodeIndex)
                 move.thread.name
                 root
-                $ \header ->
+                $ \header _ ->
                   pphasMembershipRaw env root committedTxId committedLeafValue proof (pasMap # move.field txRedeemers)
                     #&& family CommittedLeafMove {move, header, committedTxId, committedLeafValue}
     _ -> perror

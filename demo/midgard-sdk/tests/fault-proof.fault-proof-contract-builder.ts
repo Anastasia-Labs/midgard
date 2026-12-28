@@ -2,7 +2,6 @@ import "./fault-proof.double-spend-fault-proof-contract-builder.js";
 
 import { readFileSync } from "node:fs";
 
-import { NAMED_NETWORK_L1_SLOT_CONFIGS } from "@al-ft/midgard-core/l1-slot-config";
 import { asDataType } from "@al-ft/midgard-core/lucid-data";
 import { MIDGARD_VALIDATION_DISPUTE_MAX_DURATION_MS } from "@al-ft/midgard-core/validation-dispute";
 import { Constr, Data, validatorToAddress } from "@lucid-evolution/lucid";
@@ -70,7 +69,6 @@ describe("fault-proof contract builder", () => {
     const contracts = await Effect.runPromise(
       buildFaultProofContracts({
         protocolParamsPolicyId: "ac".repeat(28),
-        l1SlotConfig: NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod,
         disputeBondLovelace: 10_000_000_000n,
         eventHistoryBounds: {
           inlineLimitBytes: 512n,
@@ -258,6 +256,7 @@ describe("fault-proof contract builder", () => {
 
     const contracts = await Effect.runPromise(
       buildInvalidRangeFaultProofContracts({
+        protocolParamsPolicyId: "ac".repeat(28),
         blueprint,
         network: "Preprod",
         hubOraclePolicyId: h28b,
@@ -291,6 +290,7 @@ describe("fault-proof contract builder", () => {
         spendingScriptHash(expectedStep02Cbor),
         contracts.computationThread.policyId,
         h28b,
+        "ac".repeat(28),
       ],
     );
 
@@ -722,7 +722,6 @@ describe("fault-proof contract builder", () => {
     const contracts = await Effect.runPromise(
       buildValidationTraceDisputeFaultProofContracts({
         protocolParamsPolicyId: "ac".repeat(28),
-        l1SlotConfig: NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod,
         disputeBondLovelace: 10_000_000_000n,
         blueprint,
         network: "Preprod",

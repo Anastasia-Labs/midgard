@@ -70,6 +70,7 @@ const stageForcedRejection = async (interval: {
     harness.faultProofReferenceScripts.fraudProofInvalidRangeStep02!.utxo,
   ] as const;
   const contracts: InvalidRangeContracts = {
+    protocolParamsPolicyId: harness.contracts.protocolParams.policyId,
     steps: chain.steps as unknown as InvalidRangeContracts["steps"],
     computationThread: harness.contracts.computationThread,
     fraudProof: harness.contracts.fraudProof,
@@ -161,7 +162,7 @@ const stageForcedRejection = async (interval: {
       sourceKey: key,
       rejectionReason: "ValidityIntervalExcludesBlockSlot",
     }),
-    blockSlot: header.blockSlot,
+    blockSlot: committedSlot,
     txBody: forcedTxFromCoreCompact(invalid.compact).body,
   });
   const admitArtifact = () =>
@@ -171,7 +172,7 @@ const stageForcedRejection = async (interval: {
       headerHash: setup.headerHash,
       detectionId: `invalid-range:forced:0:${transactionId}:ValidityIntervalExcludesBlockSlot`,
       position: 0,
-      blockSlot: header.blockSlot.toString(),
+      blockSlot: committedSlot.toString(),
       violationReason: "ValidityIntervalExcludesBlockSlot",
       nativeTxId: transactionId,
       nativeTxCompactCbor: leaf.submitted_source.compact_cbor,
@@ -220,6 +221,7 @@ const stageForcedRejection = async (interval: {
   const bind = async (threadOutRef: string) => {
     const c = await captureEmulatorSubmission(harness.emulator, () =>
       buildAndSubmit(buildInvalidRangeStep01Forced, {
+        stateQueueBlockOutRef: setup.fraudulentBlockOutRef,
         lucid: harness.proverLucid,
         contracts,
         categoryId: category.categoryId,

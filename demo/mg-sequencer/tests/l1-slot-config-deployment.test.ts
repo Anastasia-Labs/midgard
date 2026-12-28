@@ -8,12 +8,7 @@ import {
   derivedDeploymentL1SlotConfig,
 } from "../src/services/midgard-contracts.load-reference-script-auth-validator.js";
 
-// A deployment's cek-context validator is applied with one L1 slot mapping,
-// and every process building script contexts off chain must use the same
-// one. A derived (manifest-less) bundle takes the mapping its L1 access reads
-// off the ledger, which on a named network must be its static one; a
-// process whose Lucid reads a different mapping is refused.
-
+// Lucid’s network clock must match the L1 access used at deployment.
 const DEVNET = { zeroTime: 1_789_056_000_000, zeroSlot: 0, slotLength: 1000 };
 
 const lucidWith = (slotConfig: SlotConfig | undefined): LucidEvolution =>

@@ -1,4 +1,3 @@
-import { NAMED_NETWORK_L1_SLOT_CONFIGS } from "@al-ft/midgard-core/l1-slot-config";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import {
   type DaBlock,
@@ -185,7 +184,6 @@ const classify = async ({
           hubOraclePolicyId: DEPLOYMENT,
           replayer: createCatalogueCompleteCanonicalReplay({
             history: { deposit: history, withdrawal: history },
-            l1SlotConfig: NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod,
             lucid: {
               utxosByOutRef: refuse,
               utxosAtWithUnit: refuse,
@@ -355,8 +353,6 @@ describe("pre-union transition trace structural route", replayBudget, () => {
     // count still equals it, but no counted root embeds the new counts.
     const block = await recommit(fixture.block, () => ({}), {
       depositCount: header.depositCount + 1n,
-      totalEventCount: header.totalEventCount + 1n,
-      transitionStepCount: header.transitionStepCount + 1n,
     });
     const { decision, requested, classifier } = await classify({
       fixture,

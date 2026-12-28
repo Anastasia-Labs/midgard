@@ -255,7 +255,6 @@ const runWorker = async (
         txRoot: "44".repeat(32),
         transitionTraceRoot: "55".repeat(32),
         eventToStepRoot: "66".repeat(32),
-        transitionStepCount: txs.length,
         ledgerDelta: { spent: [], produced: [] },
         rejectedMempoolTxHashes: [],
         includedDepositEventIds: [],

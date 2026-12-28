@@ -40,11 +40,6 @@ const workerInput = {
   data: {
     availableConfirmedBlock: "",
     currentBlockStartTimeMs: Date.parse("2026-01-01T00:00:00.000Z"),
-    forcedValidationSlotConfig: {
-      zeroTime: Date.parse("2026-01-01T00:06:50.999Z"),
-      zeroSlot: 100,
-      slotLength: 1_000,
-    },
     ledgerStoreLeaseOwner: "commit:12345678-1234-4123-8123-123456789abc",
     baseSnapshotId: "test",
     stateQueueHasUnmergedTail: false,
@@ -88,7 +83,6 @@ export const baseCommitArgs = {
   eventToStepRoot: "55".repeat(32),
   transitionTraceMembers: [],
   eventToStepMembers: [],
-  transitionStepCount: 0,
   ledgerDelta: { spent: [], produced: [] },
   selectedBaseUtxosRoot: "33".repeat(32),
   nativeMpfReplay: undefined,

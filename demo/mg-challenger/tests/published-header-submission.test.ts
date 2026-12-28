@@ -166,6 +166,7 @@ const fixture = async () => {
     contracts: {
       stateQueue: { ...contract, yields: { commit: {} } },
       activeOperators: contract,
+      protocolParams: contract,
       registeredOperators: contract,
       scheduler: contract,
       hubOracle: contract,

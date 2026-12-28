@@ -60,7 +60,6 @@ export const claimMaterialOf = async (
     evidence: block.evidence,
     event,
     ledger,
-    l1SlotConfig,
   });
 };
 
@@ -75,7 +74,6 @@ export const rejectedReplayInputOf = async (
     protocolFees: block.evidence.observation.protocolFees!,
     event,
     ledger,
-    l1SlotConfig,
     verdict: { verdict: "rejected" },
   });
 };

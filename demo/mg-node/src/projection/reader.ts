@@ -19,7 +19,7 @@ import {
   sqliteDialect,
 } from "@al-ft/midgard-l1-follower";
 import type { ReplicaHeadLevel } from "@al-ft/midgard-replica";
-import { decodeProtocolFees } from "@al-ft/midgard-sdk/core";
+import { decodeProtocolParams } from "@al-ft/midgard-sdk/core";
 import type { Network } from "@lucid-evolution/lucid";
 
 import {
@@ -210,9 +210,9 @@ export const openReadOnlyFollowerEventsReader = (
   }>,
 ): Readonly<{
   l1Events: L1EventsReader;
-  protocolFees: (
+  protocolParams: (
     policyId: string,
-  ) => Promise<ReturnType<typeof decodeProtocolFees>>;
+  ) => Promise<ReturnType<typeof decodeProtocolParams>>;
   close: () => void;
 }> => {
   const db = new DatabaseSync(input.followerPath);
@@ -296,12 +296,12 @@ export const openReadOnlyFollowerEventsReader = (
     },
   };
   return Object.freeze({
-    protocolFees: (policyId) =>
+    protocolParams: (policyId) =>
       readOnlyStore
         .transaction("read", (tx) =>
           protocolParamsDatumIn(tx, sqliteDialect, policyId),
         )
-        .then(decodeProtocolFees),
+        .then(decodeProtocolParams),
     l1Events: createFollowerL1EventsReader({
       store: readOnlyStore,
       network: input.network,

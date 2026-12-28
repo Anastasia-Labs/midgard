@@ -1,5 +1,4 @@
 import { deploymentFamilyStepNames } from "@al-ft/midgard-core/deployment-manifest-identity";
-import { NAMED_NETWORK_L1_SLOT_CONFIGS } from "@al-ft/midgard-core/l1-slot-config";
 import {
   FAULT_PROOF_SHARED_TITLES,
   type FaultProofBlueprint,
@@ -50,7 +49,6 @@ const buildAllFaultProofContracts = (blueprint: FaultProofBlueprint) =>
   Effect.runPromise(
     buildFaultProofContracts({
       protocolParamsPolicyId: "ac".repeat(28),
-      l1SlotConfig: NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod,
       disputeBondLovelace: 10_000_000_000n,
       caseConfigInitializationNonce,
       eventHistoryBounds: {

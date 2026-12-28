@@ -22,7 +22,6 @@ export const validateTransitionTraceSourceEvents = ({
   readonly expectedTotalEventCount?: number;
 }): Effect.Effect<
   {
-    readonly totalEventCount: number;
     readonly eventKeyCbors: readonly Buffer[];
   },
   MpfError
@@ -63,19 +62,6 @@ export const validateTransitionTraceSourceEvents = ({
       forcedTransactionCount +
       l2TransactionCount +
       depositCount;
-    if (
-      totalEventCount > MIDGARD_CONSENSUS_LIMITS.maxTotalEventCount ||
-      totalEventCount > MIDGARD_CONSENSUS_LIMITS.maxTransitionStepCount
-    ) {
-      return yield* Effect.fail(
-        MpfError.rootBuild(
-          "transition trace",
-          new Error(
-            `Transition source count ${totalEventCount.toString()} exceeds the launch event/step bound`,
-          ),
-        ),
-      );
-    }
     const ledgerOperationCount = sourceEvents.reduce(
       (total, sourceEvent) => total + sourceEvent.ledgerOps.length,
       0,
@@ -132,5 +118,5 @@ export const validateTransitionTraceSourceEvents = ({
       catch: (cause) => MpfError.rootBuild("transition trace", cause),
     });
     yield* assertCanonicalTransitionPhaseOrder(sourceEvents);
-    return { totalEventCount, eventKeyCbors };
+    return { eventKeyCbors };
   });

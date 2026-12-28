@@ -2,7 +2,6 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { NAMED_NETWORK_L1_SLOT_CONFIGS } from "@al-ft/midgard-core/l1-slot-config";
 import { describe, expect, it } from "vitest";
 
 import { startMgNodeRuntime } from "../src/runtime.js";
@@ -15,7 +14,6 @@ describe("mg-node with the soft feed off", () => {
     const runtime = await startMgNodeRuntime({
       dataDir,
       source: new MutableTestChainSource().source(),
-      l1SlotConfig: NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod,
       protocolInfo: PROTOCOL_INFO,
       http: { port: 0 },
       softFeed: { enabled: false },

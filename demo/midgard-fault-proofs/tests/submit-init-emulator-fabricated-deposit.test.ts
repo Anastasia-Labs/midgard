@@ -73,7 +73,6 @@ import {
   publishRemovalReferenceScripts,
   submitFabricatedFamilyInit,
   submitSetupTx,
-  withCommitSlot,
 } from "./support/submit-init-emulator-shared.js";
 import { buildAndSubmit } from "./support/submit-steps.js";
 
@@ -241,25 +240,18 @@ const setupChallengedBlockOnEmulator = async (
       funderLucid,
       emulator.now() + FAMILY_HISTORY_HEADER_LEAD_MS,
     ) - 1;
-  // `header_v1_is_valid` (state-queue `CommitBlockHeader`) enforces the
-  // transition-commitment identities: `total_event_count` must equal the sum
-  // of the per-kind counts, `transition_step_count` must equal it, and the
-  // transition-trace/event-to-step roots must be non-empty 32-byte roots
-  // whenever that count is non-zero. Reusing the deposits counted root keeps
-  // the header committable without touching validation traces (no forced or
-  // L2 transactions in this block).
+  // A nonempty block needs nonempty trace and event-to-step roots.
+  // Reuse the counted source root for this fabricated-event fixture.
   const unstamped = {
     ...makeHeader(funderKeyHash, headerStartTime),
     depositsRoot: counted.root,
     depositCount: counted.count,
-    totalEventCount: counted.count,
-    transitionStepCount: counted.count,
     transitionTraceRoot: counted.root,
     eventToStepRoot: counted.root,
   };
   // With no L2 transactions the commit may land after the covered end.
   const blockTime = unstamped.endTime + commitLagMs;
-  const header = withCommitSlot(contracts.l1SlotConfig, unstamped, blockTime);
+  const header = unstamped;
   const authenticEvent = {
     ...Data.from(DATUM_AUTHENTIC_DEPOSIT_EVENT, SDK.DepositDatum).event,
     id: eventId,

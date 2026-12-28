@@ -26,8 +26,6 @@ import {
 import {
   buildTestContracts,
   buildTransactionsRoot,
-  commitBlockSlot,
-  emulatorL1SlotConfig,
   TWO_TRANSACTION_HEADER_COMMITMENTS,
 } from "./state-queue.build-test-contracts.js";
 import {
@@ -61,7 +59,6 @@ describe("state-queue emulator builders", () => {
     const contracts = await buildTestContracts(
       realBlueprint,
       alwaysBlueprint,
-      emulatorL1SlotConfig(lucid),
       operator,
     );
     // Lucid omits validity_start when it maps to slot zero. Advance one
@@ -81,11 +78,9 @@ describe("state-queue emulator builders", () => {
       depositsRoot: EMPTY_MERKLE_TREE_ROOT,
       startTime: genesisTime,
       endTime: genesisTime + 1_000n,
-      blockSlot: commitBlockSlot(lucid, genesisTime + 1_000n),
       totalFees: 0n,
       prevHeaderHash: GENESIS_HEADER_HASH,
       operatorVkey: operator,
-      protocolVersion: 1n,
     };
     const headerHash = await Effect.runPromise(hashBlockHeader(header));
     const nonceUtxo = (await lucid.wallet().getUtxos())[0];
@@ -227,7 +222,6 @@ describe("state-queue emulator builders", () => {
     const contracts = await buildTestContracts(
       realBlueprint,
       alwaysBlueprint,
-      emulatorL1SlotConfig(lucid),
       operator,
     );
     // Lucid omits validity_start when it maps to slot zero. Advance one
@@ -246,11 +240,9 @@ describe("state-queue emulator builders", () => {
       depositsRoot: EMPTY_MERKLE_TREE_ROOT,
       startTime: genesisTime,
       endTime: genesisTime + 1_000n,
-      blockSlot: commitBlockSlot(lucid, genesisTime + 1_000n),
       totalFees: 0n,
       prevHeaderHash: GENESIS_HEADER_HASH,
       operatorVkey: operator,
-      protocolVersion: 1n,
     };
     const firstHeaderHash = await Effect.runPromise(
       hashBlockHeader(firstHeader),
@@ -289,7 +281,6 @@ describe("state-queue emulator builders", () => {
       prevUtxosRoot: firstHeader.utxosRoot,
       startTime: firstHeader.endTime,
       endTime: firstHeader.endTime + 1_000n,
-      blockSlot: commitBlockSlot(lucid, firstHeader.endTime + 1_000n),
       prevHeaderHash: firstHeaderHash,
     };
     const secondHeaderHash = await Effect.runPromise(

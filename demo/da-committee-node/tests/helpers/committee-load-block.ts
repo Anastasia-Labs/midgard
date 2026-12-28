@@ -78,21 +78,15 @@ export const prepareMixedBlocks = async (
         depositsRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
         withdrawalsRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
         forcedTransactionsRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
-        validationTracesRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
         l2TransactionCount: BigInt(size),
-        transitionStepCount: BigInt(size),
-        totalEventCount: BigInt(size),
-        validationTraceCount: 0n,
         withdrawalCount: 0n,
         forcedTransactionCount: 0n,
         depositCount: 0n,
         startTime: blockSlot * 1000n - 1n,
         endTime: blockSlot * 1000n + 999n,
-        blockSlot,
         totalFees,
         prevHeaderHash,
         operatorVkey: "01".repeat(28),
-        protocolVersion: 1n,
       };
       await Effect.runPromise(
         SDK.validateHeaderTransitionCommitmentsProgram(fields),
@@ -105,6 +99,7 @@ export const prepareMixedBlocks = async (
       const encoder = new Serializer();
       encoder.writeHeader();
       encoder.writeValue({
+        blockTimeMs: Number(fields.endTime),
         header: Buffer.from(header),
         transactions: transactions.map(({ id, bytes }) => ({
           id: Buffer.from(id),

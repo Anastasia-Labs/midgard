@@ -138,8 +138,6 @@ export const ownJournal = async (
     l2TransactionCount: 1n,
     withdrawalCount: BigInt(withdrawals.length),
     depositCount: BigInt(deposits.length),
-    totalEventCount: BigInt(events),
-    transitionStepCount: BigInt(events),
   };
   const header = {
     ...(LucidData.from(

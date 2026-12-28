@@ -59,7 +59,7 @@ export async function stageJourney(
   task: FaultPreparation,
 ): Promise<StagedJourney> {
   const decodeRetained = async (block: JourneyBlock) => {
-    const { minFeeA, minFeeB } = await SDK.readProtocolFees(
+    const { minFeeA, minFeeB } = await SDK.readProtocolParams(
       deployment.operatorLucid,
       contracts.protocolParams.policyId,
     );
@@ -321,7 +321,6 @@ export async function stageJourney(
             ledgerOwnerSeedPhrase: daPath.ledgerOwnerSeedPhrase,
             operatorVkey: maliciousKey,
             endTime,
-            blockSlot: BigInt(maliciousLucid.unixTimeToSlot(Number(endTime))),
           }),
         };
         await writeJourneyArtifact(historyPath, history);
@@ -356,9 +355,6 @@ export async function stageJourney(
                 ledgerOwnerSeedPhrase: daPath.ledgerOwnerSeedPhrase,
                 operatorVkey: maliciousKey,
                 endTime,
-                blockSlot: BigInt(
-                  maliciousLucid.unixTimeToSlot(Number(endTime)),
-                ),
               });
               delete history.signedCommit;
               await writeJourneyArtifact(historyPath, history);
@@ -390,9 +386,6 @@ export async function stageJourney(
                 ledgerOwnerSeedPhrase: daPath.ledgerOwnerSeedPhrase,
                 operatorVkey: maliciousKey,
                 endTime,
-                blockSlot: BigInt(
-                  maliciousLucid.unixTimeToSlot(Number(endTime)),
-                ),
               });
               delete history.signedCommit;
               await writeJourneyArtifact(historyPath, history);
@@ -454,7 +447,6 @@ export async function stageJourney(
       ledgerOwnerSeedPhrase: daPath.ledgerOwnerSeedPhrase,
       operatorVkey: maliciousKey,
       endTime: faultEndTime,
-      blockSlot: BigInt(maliciousLucid.unixTimeToSlot(Number(faultEndTime))),
     });
   });
   // An unsigned draft may refer to a forced order that preparation just
@@ -604,7 +596,6 @@ export async function stageJourney(
           ledgerOwnerSeedPhrase: daPath.ledgerOwnerSeedPhrase,
           operatorVkey: successorActor.operatorVkey,
           endTime,
-          blockSlot: BigInt(successorLucid.unixTimeToSlot(Number(endTime))),
         };
         return prepared.buildSuccessor !== undefined
           ? prepared.buildSuccessor(successorInput)

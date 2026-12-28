@@ -34,7 +34,6 @@ export const transitionTraceTimingRetainedFixture = async (input: {
       operatorVkey: input.operatorVkey,
       startTime: BigInt(input.now),
       endTime: BigInt(input.now + 60_000),
-      blockSlot: 9n,
       prevHeaderHash: SDK.GENESIS_HEADER_HASH,
       prevUtxosRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
       priorLedger: [],
@@ -51,7 +50,6 @@ export const transitionTraceTimingRetainedFixture = async (input: {
     endTime: BigInt(
       input.now + 60_000 + Math.max(60_000, SDK.EVENT_WAIT_DURATION_MS),
     ),
-    blockSlot: 10n,
     prevHeaderHash: predecessor.headerHash,
     prevUtxosRoot: predecessor.header.utxosRoot,
     priorLedger: fixtureLedgerAfter(predecessor.header),
@@ -120,8 +118,6 @@ export const transitionTraceTimingRetainedFixture = async (input: {
   const header = {
     ...current.header,
     withdrawalCount: 1n,
-    totalEventCount: 1n,
-    transitionStepCount: 1n,
     withdrawalsRoot: await root(SDK.ROOT_DOMAINS.withdrawals, withdrawals),
     eventToStepRoot: await root(SDK.ROOT_DOMAINS.eventToStep, eventToStep),
     transitionTraceRoot: await root(

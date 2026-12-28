@@ -1,6 +1,7 @@
 import { statSync } from "node:fs";
 
 import { MIDGARD_RETENTION_WINDOW } from "@al-ft/midgard-core";
+import type { L1SlotConfig } from "@al-ft/midgard-core/l1-slot-config";
 import { DaBlobStore } from "@al-ft/midgard-da/blob-store";
 import {
   armExitDeadline,
@@ -67,7 +68,7 @@ export type RuntimeL1 = Readonly<{
   store: Pick<FactStore, "transaction" | "rewindsSince" | "isTrackedLive">;
   /** The follower's named reasons; empty when its source is healthy. */
   readiness: () => readonly CommitteeL1Readiness[];
-  slotTime: () => Promise<Readonly<{ slotLength: number }>>;
+  slotTime: () => Promise<L1SlotConfig>;
   daParams: DaAttestationChainReader;
   readBondPool: () => Promise<DaBondPoolCheck>;
   /** The availability responder over the held blocks; undefined when this
@@ -181,8 +182,7 @@ const manifestWindowOf = (
           reading = false;
         });
     },
-    inManifestWindow: (header: Uint8Array): boolean =>
-      window?.inManifestWindow(header) ?? false,
+    manifestSlot: (time: bigint) => window?.manifestSlot(time),
   };
 };
 
@@ -312,7 +312,7 @@ export const startCommitteeRuntime = async <S extends RuntimeStore>(
       signerIndex: parts.signerIndex,
       commitment: parts.commitment,
       builder,
-      inManifestWindow: window.inManifestWindow,
+      manifestSlot: window.manifestSlot,
       daParamsVerdict: () => daParams.current(),
       onFailure: (error) => onFault("member", error),
       alsoNamed: (blobId) => late.backfill?.isNamed(blobId) ?? false,

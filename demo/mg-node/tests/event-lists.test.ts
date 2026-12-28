@@ -111,7 +111,6 @@ beforeEach(async () => {
   runtime = await startMgNodeRuntime({
     dataDir: directory,
     source: chain.source(),
-    l1SlotConfig: chain.source().l1SlotConfig,
     l1Events: createFollowerL1EventsReader({
       store: events,
       network: "Preprod",
@@ -121,7 +120,7 @@ beforeEach(async () => {
     protocolInfo: {
       hubOraclePolicyId: HUB_ORACLE_POLICY_ID,
       network: "Preprod",
-      protocolFees: async () => ({ minFeeA: 0n, minFeeB: 0n }),
+      protocolParams: chain.source().protocolFees,
       maxSubmitTxCborBytes: 16_384,
     },
     http: { host: "127.0.0.1", port: 0 },

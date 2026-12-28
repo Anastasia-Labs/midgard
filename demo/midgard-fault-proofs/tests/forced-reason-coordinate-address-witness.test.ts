@@ -195,7 +195,6 @@ const setupScenario = async (witnessIndex: bigint) => {
   };
   const requestedHeader = {
     ...base.header,
-    blockSlot: 10n,
     forcedTransactionsRoot: root.root,
     forcedTransactionCount: 1n,
   };

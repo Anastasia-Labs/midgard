@@ -48,7 +48,6 @@ export type SubmitDepositOnlyCommitInput = CommitSubmissionHooks & {
   readonly eventToStepRoot: string;
   readonly transitionTraceMembers: readonly RetainedTransitionTraceMember[];
   readonly eventToStepMembers: readonly RetainedEventToStepMember[];
-  readonly transitionStepCount: number;
   readonly totalFees: bigint;
   readonly ledgerDelta: LedgerDelta;
   readonly selectedBaseUtxosRoot: string;
@@ -77,7 +76,6 @@ export type CommitContinuation = Pick<
   | "eventToStepRoot"
   | "transitionTraceMembers"
   | "eventToStepMembers"
-  | "transitionStepCount"
   | "totalFees"
   | "ledgerDelta"
   | "selectedBaseUtxosRoot"

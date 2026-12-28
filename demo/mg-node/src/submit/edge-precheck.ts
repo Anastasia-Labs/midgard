@@ -53,9 +53,10 @@ export type EdgeStatelessPreCheck = Readonly<{
 
 export type EdgeStatelessPreCheckConfig = Readonly<{
   expectedNetworkId: bigint;
-  protocolFees: () => Promise<import("@al-ft/midgard-sdk/core").ProtocolFees>;
+  protocolParams: () => Promise<
+    import("@al-ft/midgard-sdk/core").ProtocolParams
+  >;
   maxSubmitTxCborBytes: number;
-  l1SlotConfig: L1SlotConfig;
   nowMs?: () => number;
 }>;
 
@@ -250,10 +251,10 @@ export const createDefaultEdgeStatelessPreCheck = (
 
   return wrapBatchStatelessPreCheck(async (txs) => {
     if (txs.length === 0) return [];
-    const fees = await config.protocolFees();
+    const fees = await config.protocolParams();
     const currentMs = nowMs();
     const pastSlot = wallSlotAt(
-      config.l1SlotConfig,
+      fees.l1SlotConfig,
       currentMs - EDGE_PRECHECK_EXPIRY_CLOCK_MARGIN_MS,
     );
     if (hasNativeBatchValidator()) {

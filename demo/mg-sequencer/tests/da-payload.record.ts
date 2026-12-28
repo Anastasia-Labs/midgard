@@ -7,7 +7,6 @@ export type TestRoots = {
   readonly depositsRoot: string;
   readonly transitionTraceRoot: string;
   readonly eventToStepRoot: string;
-  readonly validationTracesRoot: string;
 };
 
 type TestCounts = {
@@ -15,9 +14,6 @@ type TestCounts = {
   readonly forcedTransactionCount: bigint;
   readonly l2TransactionCount: bigint;
   readonly depositCount: bigint;
-  readonly totalEventCount: bigint;
-  readonly transitionStepCount: bigint;
-  readonly validationTraceCount: bigint;
 };
 
 export const countsFromLengths = ({
@@ -31,17 +27,11 @@ export const countsFromLengths = ({
   readonly transactions?: number;
   readonly deposits?: number;
 }): TestCounts => {
-  const total = BigInt(
-    withdrawals + forcedTransactions + transactions + deposits,
-  );
   return {
     withdrawalCount: BigInt(withdrawals),
     forcedTransactionCount: BigInt(forcedTransactions),
     l2TransactionCount: BigInt(transactions),
     depositCount: BigInt(deposits),
-    totalEventCount: total,
-    transitionStepCount: total,
-    validationTraceCount: 0n,
   };
 };
 
@@ -57,19 +47,13 @@ export const headerFor = (
   depositsRoot: roots.depositsRoot,
   transitionTraceRoot: roots.transitionTraceRoot,
   eventToStepRoot: roots.eventToStepRoot,
-  validationTracesRoot: roots.validationTracesRoot,
   withdrawalCount: counts.withdrawalCount,
   forcedTransactionCount: counts.forcedTransactionCount,
   l2TransactionCount: counts.l2TransactionCount,
   depositCount: counts.depositCount,
-  totalEventCount: counts.totalEventCount,
-  transitionStepCount: counts.transitionStepCount,
-  validationTraceCount: counts.validationTraceCount,
   startTime: 1n,
   endTime: 2n,
-  blockSlot: 0n,
   totalFees: 0n,
   prevHeaderHash: "11".repeat(28),
   operatorVkey: "22".repeat(28),
-  protocolVersion: 1n,
 });

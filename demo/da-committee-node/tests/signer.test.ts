@@ -53,14 +53,16 @@ describe("DA signer", () => {
     const witness = signDaAttestation({
       signer,
       signerIndex: validation.signerIndex,
+      blockTimeMs: 999n,
       availabilityCommitment: commitment,
     });
     expect(witness).toBe(
-      "00577a709e42cd9b826188027531a3d6f238e1d840869dc71dbf84d6fd35ecedbd70883e6a731886216633dd85e8364e4c4044cb38af76f9b41ab5718f92517000",
+      "00fac33a325ce181fa6e12141650c6595d6f43cb7c3ce262e997a841af0d537fceab0a0995cf8bfe5e8f0c96512f3f30b4809ad5f6b776ea0bfeff00f46955570f",
     );
     expect(
       verifyDaSignatureWitness({
         publicKeyHex: signer.publicKeyHex,
+        blockTimeMs: 999n,
         availabilityCommitment: commitment,
         witnessHex: witness,
       }),
@@ -95,6 +97,7 @@ describe("DA signer", () => {
     const witness = signDaAttestation({
       signer,
       signerIndex: 0,
+      blockTimeMs: 999n,
       availabilityCommitment: commitment,
     });
 
@@ -103,7 +106,7 @@ describe("DA signer", () => {
     );
     expect(witness.slice(2)).toBe(
       cardanoPrivateKey
-        .sign(Buffer.from(daAvailabilityAttestationMessage(commitment)))
+        .sign(Buffer.from(daAvailabilityAttestationMessage(commitment, 999n)))
         .to_hex(),
     );
   });

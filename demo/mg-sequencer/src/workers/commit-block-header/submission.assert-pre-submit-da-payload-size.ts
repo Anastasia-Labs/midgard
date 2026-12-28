@@ -203,7 +203,11 @@ export const publishCommitDaPayload = (input: {
     const { seal } = input;
     if (seal !== undefined) {
       const proof = yield* Effect.tryPromise({
-        try: (signal) => seal({ header, ...input.content }, signal),
+        try: (signal) =>
+          seal(
+            { header, blockTimeMs: input.blockTimeMs, ...input.content },
+            signal,
+          ),
         catch: failed,
       });
       return {
@@ -229,6 +233,7 @@ export const publishCommitDaPayload = (input: {
           const daCommitProof = await publisher.publish(
             {
               headerHash: input.headerHash,
+              blockTimeMs: input.blockTimeMs,
               payloadEnvelopeCbor: bytes,
             },
             { signal },

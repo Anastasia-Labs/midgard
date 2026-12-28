@@ -8,6 +8,7 @@ import {
   decodeDaBlockAttestation,
   encodeDaBlobOffer,
   encodeDaBlockManifest,
+  encodeDaBlockProposal,
 } from "@al-ft/midgard-core/da-messages";
 import { DA_TRANSPORT_LIMITS } from "@al-ft/midgard-core/da-transport";
 import {
@@ -17,6 +18,7 @@ import {
   serveDaBlobById,
   serveDaBlobHave,
 } from "@al-ft/midgard-da/blob-net";
+import { decodeHeaderCbor } from "@al-ft/midgard-sdk/core";
 import { noise } from "@chainsafe/libp2p-noise";
 import { yamux } from "@chainsafe/libp2p-yamux";
 import { type GossipSub, gossipsub } from "@libp2p/gossipsub";
@@ -71,6 +73,7 @@ export type TestProducer = {
     header: Uint8Array,
     blobs: readonly Uint8Array[],
     refs?: readonly DaBlobRef[],
+    blockTimeMs?: bigint,
   ): Promise<Buffer>;
   stop(): Promise<void>;
 };
@@ -181,13 +184,21 @@ export const startTestProducer = async (peer: Peer): Promise<TestProducer> => {
           .announce(blobs.map((blob) => daBlobId(blob)));
       }
     },
-    manifest: async (header, blobs, refs = refsOf(blobs)) => {
+    manifest: async (
+      header,
+      blobs,
+      refs = refsOf(blobs),
+      blockTimeMs = decodeHeaderCbor(header).endTime,
+    ) => {
       const bytes = encodeDaBlockManifest({
         deploymentFingerprint: Buffer.from(FINGERPRINT, "hex"),
         header,
         blobs: refs,
       });
-      await publish(DaBlobGossipTopic.blockManifests, bytes);
+      await publish(
+        DaBlobGossipTopic.blockManifests,
+        encodeDaBlockProposal(bytes, blockTimeMs),
+      );
       return bytes;
     },
     stop: async () => {

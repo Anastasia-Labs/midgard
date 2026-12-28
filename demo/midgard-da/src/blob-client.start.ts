@@ -14,6 +14,7 @@ import {
   decodeDaBlockAttestation,
   decodeDaBlockManifest,
   encodeDaBlockManifest,
+  encodeDaBlockProposal,
 } from "@al-ft/midgard-core/da-messages";
 import type { Message } from "@libp2p/gossipsub";
 
@@ -47,7 +48,7 @@ import type { CommitteeCommitL1Context } from "./ports.js";
 
 /** A block waiting for its threshold. */
 type Collecting = {
-  readonly manifest: Buffer;
+  readonly proposal: Buffer;
   readonly blobIds: readonly Buffer[];
   readonly collector: DaAttestationCollector;
 };
@@ -99,7 +100,7 @@ export const startDaBlobClient = async (
   const books = new DaCutQueue();
   const collecting = new Map<string, Collecting>();
   const attempts = new Map<string, AbortController>();
-  let restored: { manifest: Buffer; blobIds: Buffer[] }[] = [];
+  let restored: { proposal: Buffer; blobIds: Buffer[] }[] = [];
   let recoveryRounds = 0;
   let uploadedBlobBytes = 0;
   let stopped = false;
@@ -137,15 +138,11 @@ export const startDaBlobClient = async (
   /** A first-hop peer has become ready: publish to it what a recovery
    * round would. Restored manifests go out once, at the first. */
   const onReady = (peer: string) => {
-    for (const block of restored) {
-      void net.publishManifest(block.manifest);
+    for (const block of [...restored, ...collecting.values()]) {
+      void net.publishManifest(block.proposal);
       net.announceTo([peer], block.blobIds);
     }
     restored = [];
-    for (const block of collecting.values()) {
-      void net.publishManifest(block.manifest);
-      net.announceTo([peer], block.blobIds);
-    }
     // A cut in progress has retired one book but has yet to register its
     // collecting block. Wait for the handoff before counting free slots.
     void queue.then(offerWaiting);
@@ -266,19 +263,22 @@ export const startDaBlobClient = async (
       blobs,
       geometry: init.responseGeometry,
     });
-    if (stored === undefined) await sealedBlocks.put(headerHash, manifest);
+    if (stored === undefined)
+      await sealedBlocks.put(headerHash, manifest, block.blockTimeMs);
     for (const id of blobIds) {
       if (!staged.has(hex(id))) continue;
       await blobStore.move(id);
       staged.delete(hex(id));
     }
+    const proposal = encodeDaBlockProposal(manifest, BigInt(block.blockTimeMs));
     const collector = collectDaAttestations({
+      blockTimeMs: BigInt(block.blockTimeMs),
       commitment,
       committeeVkeysHex: context.committeeVkeysHex,
       threshold: context.daThreshold,
     });
-    collecting.set(hex(headerHash), { manifest, blobIds, collector });
-    return { manifest, blobIds, fresh, commitment, collector };
+    collecting.set(hex(headerHash), { proposal, blobIds, collector });
+    return { proposal, blobIds, fresh, commitment, collector };
   };
 
   const seal = async (
@@ -330,11 +330,11 @@ export const startDaBlobClient = async (
       if (sealed.fresh.length > 0) {
         await net.offerAndAnnounce(sealed.fresh);
       }
-      await net.publishManifest(sealed.manifest);
+      await net.publishManifest(sealed.proposal);
       const recover = () => {
         cancelRecovery = timer(() => {
           recoveryRounds += 1;
-          void net.publishManifest(sealed.manifest);
+          void net.publishManifest(sealed.proposal);
           net.announceTo(net.peers, sealed.blobIds);
           recover();
         }, DA_RECOVERY_REPUBLISH_MS);
@@ -397,10 +397,12 @@ export const startDaBlobClient = async (
   };
   await reconcilePending(await blobStore.listPending());
   await blobStore.removePendingStrays();
-  restored = (await sealedBlocks.unlanded()).map((manifest) => ({
-    manifest: Buffer.from(manifest),
-    blobIds: manifestBlobIds(manifest),
-  }));
+  restored = (await sealedBlocks.unlanded()).map(
+    ({ manifest, blockTimeMs }) => ({
+      proposal: encodeDaBlockProposal(manifest, BigInt(blockTimeMs)),
+      blobIds: manifestBlobIds(manifest),
+    }),
+  );
 
   const stopServing = await Promise.all([
     serveDaBlobById(

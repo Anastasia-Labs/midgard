@@ -11,9 +11,7 @@
  */
 import { decodeDaBlockManifest } from "@al-ft/midgard-core/da-messages";
 import type { DaSealedBlockStore } from "@al-ft/midgard-da/blob-client";
-import * as SDK from "@al-ft/midgard-sdk/core";
 import { SqlClient } from "@effect/sql";
-import { Data as LucidData } from "@lucid-evolution/lucid";
 import { type Context, Effect } from "effect";
 
 import type { Database } from "../services/database.js";
@@ -101,12 +99,18 @@ export const put = (
  * unlanded: never landed, or taken off the chain by a rollback. */
 export const unlanded = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
-  const rows = yield* sql<{ manifest: Buffer }>`SELECT held.manifest
+  const rows = yield* sql<{
+    manifest: Buffer;
+    block_time: Date;
+  }>`SELECT held.manifest, held.block_time
     FROM node_block_manifests held
     WHERE held.origin = ${Origin.Own}
       AND ${ownBlockStatusSql(sql, "held")} = ${OwnBlockStatus.Unlanded}
     ORDER BY held.header_hash`;
-  return rows.map((row) => row.manifest);
+  return rows.map((row) => ({
+    manifest: row.manifest,
+    blockTimeMs: row.block_time.getTime(),
+  }));
 }).pipe(
   sqlErrorToDatabaseError(tableName, "Failed to read the unlanded manifests"),
 );
@@ -134,23 +138,13 @@ export const named = (blobIds: readonly Uint8Array[]) =>
  */
 export const sealedBlockStore = (
   services: Context.Context<Database>,
-  slotToUnixTime: (slot: number) => number,
 ): DaSealedBlockStore => {
   const run = <A>(effect: Effect.Effect<A, DatabaseError, Database>) =>
     Effect.runPromise(Effect.provide(effect, services));
   return {
     get: (headerHash) => run(get(headerHash)),
-    put: async (headerHash, manifest) => {
-      // The queue datum's block_time is the last millisecond of block_slot,
-      // even for an event-only block whose endTime precedes it.
-      const { header } = decodeDaBlockManifest(manifest);
-      const { blockSlot } = LucidData.from(
-        Buffer.from(header).toString("hex"),
-        SDK.Header,
-      );
-      const blockTime = new Date(slotToUnixTime(Number(blockSlot) + 1) - 1);
-      await run(put(headerHash, manifest, blockTime, Origin.Own));
-    },
+    put: (headerHash, manifest, blockTimeMs) =>
+      run(put(headerHash, manifest, new Date(blockTimeMs), Origin.Own)),
     unlanded: () => run(unlanded),
     named: (blobIds) => run(named(blobIds)),
   };

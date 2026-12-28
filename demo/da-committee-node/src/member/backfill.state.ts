@@ -42,7 +42,6 @@ export type Attempt = {
   readonly peer: string;
   readonly digest: string;
   readonly header: Buffer;
-  readonly blockSlot: bigint;
   readonly blobs: readonly DaBlobRef[];
   /** Each blob's length, by id in hex. */
   readonly lengths: ReadonlyMap<string, number>;
@@ -64,6 +63,7 @@ export type ManifestHistory = {
 };
 
 export type Fetch = ManifestHistory & {
+  readonly createdSlot: number;
   readonly headerHash: Buffer;
   /** Lowercase hex, as the wanted list keys it. */
   readonly key: string;

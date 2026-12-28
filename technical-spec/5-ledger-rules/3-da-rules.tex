@@ -14,7 +14,7 @@ A member must withhold its signature unless all admission checks pass.
 
 \begin{enumerate}
     \item The manifest is canonical. Its origin is an admitted producer on the
-      deployment's signed gossip topic. The header's block slot is above the
+      deployment's signed gossip topic. The proposed commit slot is above the
       follower's prune boundary and at most 960 seconds ahead of its L1 tip.
     \item The header has its canonical encoding. The member derives
       \code{header\_hash} by hashing those bytes with Blake2b-224.
@@ -71,11 +71,7 @@ submissions contribute zero.
 The state queue binds the verifier's header hash and \code{da\_commitment}
 to the new queue node. The committee verifier checks the proof described in
 \cref{h:data-availability-commitment}. At commit, \code{header\_v1\_is\_valid}
-requires protocol version~1, the V1 bounds on the four source counts,
-\code{total\_event\_count} equal to their sum and
-\code{transition\_step\_count} equal to that total. It also requires the
-empty Merkle root for \code{validation\_traces\_root} and zero for
-\code{validation\_trace\_count}.
+requires four non-negative source counts with a positive sum below $2^{64}$.
 
 The retained entries let a challenger open each counted root. Transition-trace
 fault proofs cover disagreement between the header's counts and the committed

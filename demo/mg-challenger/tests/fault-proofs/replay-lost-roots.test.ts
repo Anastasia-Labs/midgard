@@ -4,7 +4,6 @@
  * store no longer holds raises it and is logged once; a window root never
  * held does not; it clears once the root is held again or leaves the window.
  */
-import { NAMED_NETWORK_L1_SLOT_CONFIGS } from "@al-ft/midgard-core/l1-slot-config";
 import {
   createLedgerStore,
   createMemoryLedgerStorage,
@@ -43,7 +42,11 @@ describe("the replayed ledger's lost-root alert", { timeout: 120_000 }, () => {
     };
     const follower: WatcherFollowerReplaySource = {
       epoch: () => 0,
-      protocolFees: async () => ({ minFeeA: 0n, minFeeB: 0n }),
+      protocolFees: async () => ({
+        minFeeA: 0n,
+        minFeeB: 0n,
+        l1SlotConfig: { zeroTime: 0, zeroSlot: 0, slotLength: 1000 },
+      }),
       headerAt: async (headerHash) =>
         chain.blocks.find((block) => block.headerHash === headerHash)?.header,
       ledgerWindow: async () => window,
@@ -87,7 +90,6 @@ describe("the replayed ledger's lost-root alert", { timeout: 120_000 }, () => {
     const keeper = createWatcherReplayedLedger({
       verifiedHead: memoryVerifiedHead(),
       follower,
-      l1SlotConfig: NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod,
       availabilityAuthority: testAvailabilityAuthority,
       store,
       lostRoots: createWatcherReplayLostRoots({

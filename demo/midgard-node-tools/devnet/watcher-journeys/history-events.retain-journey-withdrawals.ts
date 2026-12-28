@@ -32,7 +32,6 @@ export type HistoryEventBlockInput = {
   predecessor: HistoryPredecessor;
   operatorVkey: string;
   endTime: bigint;
-  blockSlot: bigint;
 };
 
 /** An event resolved by the shared authenticated history reader. */
@@ -159,7 +158,6 @@ export const buildJourneyFabricatedDeposit = async (
     operatorVkey: input.operatorVkey,
     startTime: input.predecessor.header.endTime,
     endTime: input.endTime,
-    blockSlot: input.blockSlot,
     prevHeaderHash: input.predecessor.headerHash,
     prevUtxosRoot: input.predecessor.header.utxosRoot,
     priorLedger: journeyLedgerPairs(input.predecessor.ledgerEntries),
@@ -290,8 +288,6 @@ export const retainJourneyWithdrawals = async (
   ]);
   const eventCounts = {
     withdrawalCount: BigInt(claims.length),
-    totalEventCount: BigInt(claims.length),
-    transitionStepCount: BigInt(claims.length),
   };
   // The header keeps the base header's pinned validation-trace pair; only the
   // body declares its validation-trace members.
@@ -299,7 +295,6 @@ export const retainJourneyWithdrawals = async (
     ...base.header,
     ...eventCounts,
     operatorVkey: input.operatorVkey,
-    blockSlot: input.blockSlot,
     withdrawalsRoot: withdrawalRoot.root,
     eventToStepRoot: mappingRoot.root,
     transitionTraceRoot: transitionRoot.root,

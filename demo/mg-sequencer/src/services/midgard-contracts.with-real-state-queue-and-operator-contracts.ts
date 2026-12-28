@@ -160,7 +160,6 @@ export const withRealStateQueueAndOperatorContracts = (
       realComputationThread,
       realFraudProof,
       deploymentParameters.eventHistoryBounds,
-      deploymentParameters.l1SlotConfig,
       disputeBondLovelace,
       // The case configuration token is minted beside the hub NFT, in the
       // init transaction that spends this nonce.
@@ -259,9 +258,9 @@ export const withRealStateQueueAndOperatorContracts = (
         scheduler: realScheduler,
         fraudProof: realFraudProof,
         daVerifier: realDaVerifier,
+        protocolParams: protocol.protocolParams,
       },
       deploymentParameters.referenceScriptAuth.policyId,
-      deploymentParameters.l1SlotConfig,
       committeeContracts?.availabilityChallenge.policyId ?? null,
       realFeeAccountsMintPolicy.policyId,
     );

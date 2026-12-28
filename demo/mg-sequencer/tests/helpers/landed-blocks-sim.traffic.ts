@@ -154,7 +154,6 @@ export const linkedHeader = (
   prevUtxosRoot: parent.utxosRoot,
   utxosRoot: universe.root(h, committedBit),
   depositCount: hasDeposit(h) ? 1n : 0n,
-  totalEventCount: hasDeposit(h) ? 1n : 0n,
   startTime: parent.endTime,
   endTime: parent.endTime + 1_000n,
 });

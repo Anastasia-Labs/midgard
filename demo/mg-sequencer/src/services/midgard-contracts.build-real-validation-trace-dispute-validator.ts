@@ -1,4 +1,3 @@
-import type { L1SlotConfig } from "@al-ft/midgard-core/l1-slot-config";
 import type { OutRefLike } from "@al-ft/midgard-core/out-ref";
 import type * as SDKCore from "@al-ft/midgard-sdk/core";
 import type * as SDKDa from "@al-ft/midgard-sdk/da";
@@ -59,7 +58,6 @@ export const buildRealFaultProofContracts = (
   computationThread: SDKCore.MintingValidator,
   fraudProof: SDKCore.AuthenticatedValidator,
   eventHistoryBounds: SDKUsers.EventHistoryPayloadBounds,
-  l1SlotConfig: L1SlotConfig,
   disputeBondLovelace: bigint,
   caseConfigInitializationNonce: OutRefLike,
 ): Effect.Effect<
@@ -71,7 +69,6 @@ export const buildRealFaultProofContracts = (
     const blueprint = yield* loadRealBlueprint();
     const derived = yield* SDKFraudProof.buildFaultProofContracts({
       eventHistoryBounds,
-      l1SlotConfig,
       disputeBondLovelace,
       caseConfigInitializationNonce,
       blueprint,

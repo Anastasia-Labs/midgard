@@ -224,7 +224,6 @@ it.each([false, true])(
         predecessor: f.predecessor,
         operatorVkey: "56".repeat(28),
         endTime: 200n,
-        blockSlot: 0n,
         deposit: { order: f.order, policyId: f.policyId },
         honest,
       });
@@ -274,7 +273,6 @@ it("refuses an out-of-window event and preserves captured original Value through
       predecessor: f.predecessor,
       operatorVkey: "56".repeat(28),
       endTime: 120n,
-      blockSlot: 0n,
       deposit: { order: f.order, policyId: f.policyId },
       honest: true,
     }),
@@ -314,7 +312,6 @@ it.each([false, true])(
       predecessor: f.predecessor,
       operatorVkey: "56".repeat(28),
       endTime: 200n,
-      blockSlot: 0n,
       deposit: input,
       honest: true,
     });
@@ -409,7 +406,6 @@ it.each([false, true])(
       predecessor: f.predecessor,
       operatorVkey: "56".repeat(28),
       endTime: 200n,
-      blockSlot: 0n,
     };
     const honest = await buildJourneyWithdrawalEvent({
       l1SlotConfig: NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod,

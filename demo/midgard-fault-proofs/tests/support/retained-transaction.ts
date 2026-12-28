@@ -6,7 +6,10 @@ import {
   encodeMidgardSpendInputItem,
   submittedForcedTransactionFromNative,
 } from "@al-ft/midgard-core";
-import { NAMED_NETWORK_L1_SLOT_CONFIGS } from "@al-ft/midgard-core/l1-slot-config";
+import {
+  blockSlotFromTime,
+  NAMED_NETWORK_L1_SLOT_CONFIGS,
+} from "@al-ft/midgard-core/l1-slot-config";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import { replayValidationMachineEvent } from "@al-ft/midgard-validation/tests/validation-machine-event-replay.trace";
 import { Data } from "@lucid-evolution/lucid";
@@ -30,7 +33,6 @@ export const retainedTransactionFixture = async (input: {
   ledgerEntries: readonly { outRef: Buffer; output: Buffer }[];
   operatorVkey: string;
   endTime: bigint;
-  blockSlot: bigint;
   minFeeA?: bigint;
   minFeeB?: bigint;
   source?: {
@@ -78,7 +80,10 @@ export const retainedTransactionFixture = async (input: {
       expectedNetworkId: 0n,
       minFeeA: input.minFeeA ?? input.predecessor.protocolFees?.minFeeA ?? 0n,
       minFeeB: input.minFeeB ?? input.predecessor.protocolFees?.minFeeB ?? 0n,
-      blockSlot: input.blockSlot,
+      blockSlot: blockSlotFromTime(
+        NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod,
+        input.endTime,
+      ),
     }),
   );
   const postLedger = new Map(
@@ -120,7 +125,6 @@ export const retainedTransactionFixture = async (input: {
     prevHeaderHash: input.predecessor.headerHash,
     blockStartTimeMs: Number(prior.endTime),
     blockEndTimeMs: Number(input.endTime),
-    blockSlot: input.blockSlot,
     operatorVkey: input.operatorVkey,
     minFeeA: input.minFeeA ?? input.predecessor.protocolFees?.minFeeA ?? 0n,
     minFeeB: input.minFeeB ?? input.predecessor.protocolFees?.minFeeB ?? 0n,

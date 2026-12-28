@@ -1,7 +1,7 @@
 import {
   forcedLeafMembershipV1,
   type ForcedTransactionSourceMembershipProof,
-  readProtocolFees,
+  readProtocolParams,
   requireInputIndex,
   requireOwnSpendPurpose,
   requireUniqueOutputIndex,
@@ -85,7 +85,10 @@ export const buildMinFeeStep01Forced = async ({
     expectedScriptHash: contracts.steps[0].spendingScriptHash,
     stepIndex: 0,
   });
-  const fees = await readProtocolFees(lucid, contracts.protocolParamsPolicyId);
+  const fees = await readProtocolParams(
+    lucid,
+    contracts.protocolParamsPolicyId,
+  );
   const datum = Data.to(
     {
       fraud_prover: signer.paymentKeyHash,

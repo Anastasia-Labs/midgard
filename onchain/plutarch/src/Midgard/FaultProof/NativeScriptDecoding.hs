@@ -250,34 +250,34 @@ nativeScriptDecodingStep02 env = plam $ \step03OpenHashD threadPolicy ctx ->
                       [ -- 0: 1-hop inline fast path (BoundAccepted or PendingForced)
                         pfieldsN 6 args $ \case
                           [hdrD, evMembD, stepMembD, forcedMembOptD, chosenKindD, chosenCurD] -> \_ ->
-                            plet
-                              ( pconstr bound $ \bTag bFs ->
-                                  pcaseInt
-                                    bTag
-                                    [ -- 0: BoundAccepted { subject }
-                                      plet (pat 0 bFs) $ \subject ->
-                                        pguard
-                                          ( phash28 hdrD #== pnodeKey 4 move.thread.name
-                                              #&& psubjectIsCanonical # subject
-                                              #&& pisNone # forcedMembOptD
-                                          )
-                                          $ pats [2, 3] (pconstrFields subject)
-                                          $ \case
-                                            [srcKindD, txIdD] ->
-                                              pguard (pasInt # srcKindD #== pconstant sourceKindAccepted) $
-                                                peventPreStateV1 hdrD (pconstrOf 2 [txIdD]) evMembD stepMembD $ \preSt ->
-                                                  buildScanState # subject # preSt.preRoot # pconstant (Constr 0 []) # chosenKindD # chosenCurD
-                                            _ -> perror
-                                    , -- 1: PendingForced
-                                      pexpectSome forcedMembOptD $ \forced ->
-                                        plet (pat 1 (pconstrFields forced)) $ \forcedKeyD ->
-                                          peventPreStateV1 hdrD (pconstrOf 1 [forcedKeyD]) evMembD stepMembD $ \preSt ->
-                                            pmatch (openForced # hdrD # forced) $ \(PPair subject mismatchD) ->
-                                              buildScanState # subject # preSt.preRoot # mismatchD # chosenKindD # chosenCurD
-                                    ]
-                              )
-                              $ \expectedState ->
-                                move.nextHash #== pasByteStr # step03OpenHashD #&& move.nextState #== expectedState
+                            plet (plam $ \evKey -> peventPreStateV1 hdrD evKey evMembD stepMembD (.preRoot)) $ \preRootOf ->
+                              plet
+                                ( pconstr bound $ \bTag bFs ->
+                                    pcaseInt
+                                      bTag
+                                      [ -- 0: BoundAccepted { subject }
+                                        plet (pat 0 bFs) $ \subject ->
+                                          pguard
+                                            ( phash28 hdrD #== pnodeKey 4 move.thread.name
+                                                #&& psubjectIsCanonical # subject
+                                                #&& pisNone # forcedMembOptD
+                                            )
+                                            $ pats [2, 3] (pconstrFields subject)
+                                            $ \case
+                                              [srcKindD, txIdD] ->
+                                                pguard (pasInt # srcKindD #== pconstant sourceKindAccepted) $
+                                                  buildScanState # subject # (preRootOf # pconstrOf 2 [txIdD]) # pconstant (Constr 0 []) # chosenKindD # chosenCurD
+                                              _ -> perror
+                                      , -- 1: PendingForced
+                                        pexpectSome forcedMembOptD $ \forced ->
+                                          plet (pat 1 (pconstrFields forced)) $ \forcedKeyD ->
+                                            plet (preRootOf # pconstrOf 1 [forcedKeyD]) $ \preRoot ->
+                                              pmatch (openForced # hdrD # forced) $ \(PPair subject mismatchD) ->
+                                                buildScanState # subject # preRoot # mismatchD # chosenKindD # chosenCurD
+                                      ]
+                                )
+                                $ \expectedState ->
+                                  move.nextHash #== pasByteStr # step03OpenHashD #&& move.nextState #== expectedState
                           _ -> \_ -> perror
                       , -- 1: OpenForced { input_index, output_index, header, forced_membership }
                         pconstr bound $ \bTag _ ->

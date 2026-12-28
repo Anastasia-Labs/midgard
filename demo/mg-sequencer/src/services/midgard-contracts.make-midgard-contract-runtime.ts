@@ -56,12 +56,10 @@ const DERIVED_L1_SLOT_MAPPING_STEP = "derived_l1_slot_mapping";
 export const derivedRealContractDeploymentParametersFromEnvironment = ({
   daScheme,
   referenceScriptAuth,
-  l1SlotConfig,
   celestiaAuthorityKeyHash,
 }: {
   readonly daScheme: DeploymentManifestDaScheme;
   readonly referenceScriptAuth: SDK.MintingValidator;
-  readonly l1SlotConfig: L1SlotConfig;
   readonly celestiaAuthorityKeyHash?: string;
 }): RealContractDeploymentParameters => {
   const base = {
@@ -69,7 +67,6 @@ export const derivedRealContractDeploymentParametersFromEnvironment = ({
     eventHistoryBounds: eventHistoryBoundsFromExplicitEnvironment(),
     eventHistoryProtectionDurationMs:
       eventHistoryProtectionDurationFromExplicitEnvironment(),
-    l1SlotConfig,
   };
   if (daScheme === "celestia-v1") {
     const authority = (celestiaAuthorityKeyHash ?? "").trim().toLowerCase();
@@ -253,7 +250,6 @@ const makeMidgardContractRuntime = Effect.gen(function* () {
     derivedRealContractDeploymentParametersFromEnvironment({
       daScheme,
       referenceScriptAuth,
-      l1SlotConfig,
       celestiaAuthorityKeyHash: nodeConfig.MIDGARD_CELESTIA_AUTHORITY_KEY_HASH,
     }),
   );

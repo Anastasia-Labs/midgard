@@ -90,9 +90,6 @@ export const withdrawalFixture = async (
     forcedTransactionCount: 0n,
     l2TransactionCount: 0n,
     depositCount: 0n,
-    totalEventCount: 1n,
-    transitionStepCount: 1n,
-    validationTraceCount: 0n,
   };
   const empty = SDK.EMPTY_MERKLE_TREE_ROOT;
   const header: SDK.Header = {
@@ -104,15 +101,12 @@ export const withdrawalFixture = async (
     depositsRoot: empty,
     transitionTraceRoot: empty,
     eventToStepRoot: empty,
-    validationTracesRoot: empty,
     ...counts,
     startTime: 1n,
     endTime: 2n,
-    blockSlot: 0n,
     totalFees: 0n,
     prevHeaderHash: "11".repeat(28),
     operatorVkey: "22".repeat(28),
-    protocolVersion: 1n,
   };
   const foreign = await rebind({
     header,

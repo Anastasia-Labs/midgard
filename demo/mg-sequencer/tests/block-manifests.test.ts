@@ -55,7 +55,6 @@ const manifestOf = (label: string, blobIds: readonly Buffer[]) =>
             transactionsRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
             forcedTransactionsRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
             transitionTraceRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
-            validationTracesRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
             eventToStepRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
           },
           countsFromLengths({}),
@@ -69,7 +68,7 @@ const manifestOf = (label: string, blobIds: readonly Buffer[]) =>
 
 /** The store the client is given, over the test database. */
 const sealedBlocks = Effect.map(Effect.context<Database>(), (services) =>
-  BlockManifestsDB.sealedBlockStore(services, (slot) => slot * 1000),
+  BlockManifestsDB.sealedBlockStore(services),
 );
 
 const awaited = <A>(promise: () => Promise<A>) =>
@@ -84,7 +83,7 @@ const seal = (label: string, blobIds: readonly Buffer[]) =>
       header: headerHash(label),
       manifest: manifestOf(label, blobIds),
     };
-    yield* awaited(() => store.put(block.header, block.manifest));
+    yield* awaited(() => store.put(block.header, block.manifest, 999));
     return block;
   });
 
@@ -110,10 +109,10 @@ describe("the sealed-block store on Postgres", () => {
       Effect.gen(function* () {
         const store = yield* sealedBlocks;
         const block = yield* seal("twice", [blobId("a")]);
-        yield* awaited(() => store.put(block.header, block.manifest));
+        yield* awaited(() => store.put(block.header, block.manifest, 999));
         const other = manifestOf("other", [blobId("b")]);
         const refused = yield* Effect.flip(
-          awaited(() => store.put(block.header, other)),
+          awaited(() => store.put(block.header, other, 999)),
         );
         expect(String(refused)).toContain(
           "Refusing a different manifest for a stored block",
@@ -213,7 +212,9 @@ describe("the sealed-block store on Postgres", () => {
           );
         yield* retainFold(hex(folded!.header), parentOf("folded"));
         const unlanded = awaited(() => store.unlanded()).pipe(
-          Effect.map((manifests) => manifests.map(hex).sort()),
+          Effect.map((manifests) =>
+            manifests.map(({ manifest }) => hex(manifest)).sort(),
+          ),
         );
         const manifestsOf = (...blocks: { manifest: Buffer }[]) =>
           blocks.map((block) => hex(block.manifest)).sort();

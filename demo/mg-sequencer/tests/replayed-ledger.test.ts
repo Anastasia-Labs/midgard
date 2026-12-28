@@ -1,4 +1,3 @@
-import { NAMED_NETWORK_L1_SLOT_CONFIGS } from "@al-ft/midgard-core/l1-slot-config";
 import {
   ledgerAfter,
   LedgerRootMismatchError,
@@ -54,7 +53,11 @@ const source = (
   payloads: readonly ForeignBlock[],
   asked: string[] = [],
 ): ReplayedLedgerSource => ({
-  protocolFees: async () => ({ minFeeA: 0n, minFeeB: 0n }),
+  protocolFees: async () => ({
+    minFeeA: 0n,
+    minFeeB: 0n,
+    l1SlotConfig: { zeroTime: 0, zeroSlot: 0, slotLength: 1000 },
+  }),
   headerAt: async (headerHash) =>
     payloads.find((payload) => payload.headerHash === headerHash)?.header,
   payloadAt: async (headerHash) => {
@@ -67,7 +70,6 @@ const source = (
     replayUserEvent: () => Effect.die("fixture has no user event"),
     verifyForcedSource: () => Effect.die("fixture has no forced order"),
   }),
-  l1SlotConfig: NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod,
 });
 
 const held = (store: LedgerStore, root: string) =>
@@ -145,7 +147,11 @@ describe("the watcher's replayed ledger", { timeout: 60_000 }, () => {
     const none: string[] = [];
     const headerOnly: ReplayedLedgerSource = {
       ...source([], none),
-      protocolFees: async () => ({ minFeeA: 0n, minFeeB: 0n }),
+      protocolFees: async () => ({
+        minFeeA: 0n,
+        minFeeB: 0n,
+        l1SlotConfig: { zeroTime: 0, zeroSlot: 0, slotLength: 1000 },
+      }),
       headerAt: live.headerAt,
     };
     expect(

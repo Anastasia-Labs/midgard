@@ -199,6 +199,7 @@ export const block = (seed: number): DaBlobClientBlock => {
   const transactions = [transaction(seed), transaction(seed + 1)];
   return {
     header: bytes(180, seed),
+    blockTimeMs: 999,
     transactions,
     entries: [
       ...transactions.map((tx) => ({

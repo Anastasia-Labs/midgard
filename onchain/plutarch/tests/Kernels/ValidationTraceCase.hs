@@ -189,8 +189,6 @@ mkNormalClaim txId compact ws lengths =
             , hdrTraceRoot = tsRoot
             , hdrEtsRoot = etsRoot
             , hdrL2Count = 1
-            , hdrTotalEventCount = 1
-            , hdrTransitionStepCount = 1
             }
       tsm = rootMembershipD transitionTraceRootDomain tsRoot tsPhas 1 (I 0) stepVal []
       ets = rootMembershipD eventToStepRootDomain etsRoot etsPhas 1 ek etsVal []
@@ -220,8 +218,7 @@ mkForcedClaim2 =
             , hdrTraceRoot = tsRoot
             , hdrEtsRoot = etsRoot
             , hdrForcedCount = 1
-            , hdrTotalEventCount = 2
-            , hdrTransitionStepCount = 2
+            , hdrL2Count = 1
             }
       tsm = rootMembershipD transitionTraceRootDomain tsRoot tsPhas 2 (I 1) step1 [tsP1]
       ets = rootMembershipD eventToStepRootDomain etsRoot etsPhas 2 ek1 ets1 [etsP1]
@@ -257,12 +254,12 @@ claimProbes ledger =
     , probe
         ledger
         "validation_trace_claim_v1.derive_validation_context_cbor.mint"
-        (plam $ \a -> bsOut (pderiveValidationContextCbor # pat 1 a # pat 2 a # pat 3 a # pat 0 a))
+        (plam $ \a -> bsOut (pderiveValidationContextCbor # pat 1 a # pat 2 a # pat 3 a # pat 0 a # int 4 a))
         deriveContextCases
     , probe
         ledger
         "validation_trace_claim_v1.derive_initial_state.mint"
-        (plam $ \a -> pderiveInitialState # pat 4 a # pat 5 a # pat 6 a # pat 0 a # pat 1 a # pat 2 a # str 3 a)
+        (plam $ \a -> pderiveInitialState # pat 4 a # pat 5 a # pat 6 a # pat 0 a # int 7 a # pat 1 a # pat 2 a # str 3 a)
         deriveInitialStateCases
     , probe
         ledger
@@ -334,7 +331,7 @@ claimEventKeyCases =
       ]
 
 contextArgs :: HeaderSpec -> [Data]
-contextArgs h = [I h.hdrExpectedNetworkId, I h.hdrMinFeeA, I h.hdrMinFeeB]
+contextArgs h = [I h.hdrExpectedNetworkId, I h.hdrMinFeeA, I h.hdrMinFeeB, I h.hdrBlockSlot]
 
 deriveContextCases :: [ProbeCase]
 deriveContextCases =
@@ -342,7 +339,7 @@ deriveContextCases =
   , ProbeCase "cost: header_b golden" (headerD headerSpecB : contextArgs headerSpecB) (Returns (B goldenContextHeaderB))
   , ProbeCase
       "zero scalars"
-      [headerD headerSpecA {hdrEndTime = 0, hdrBlockSlot = 0}, I 0, I 0, I 0]
+      [headerD headerSpecA {hdrEndTime = 0, hdrBlockSlot = 0}, I 0, I 0, I 0, I 0]
       (Returns (B (deriveValidationContextCborModel headerSpecA {hdrEndTime = 0, hdrBlockSlot = 0, hdrExpectedNetworkId = 0, hdrMinFeeA = 0, hdrMinFeeB = 0})))
   ]
 
@@ -372,7 +369,7 @@ claimStructureCases =
       (hdrF2, witF2, _) = mkForcedClaim2
       ekN = eventKeyL2 minimalSpendTxId
       -- Helper to rebuild a claim with mutated fields and valid counted roots
-      customClaim ver protoVer tsmKey stepSchema stepIdx stepEk stepPhase etsStepIdx etsPhase =
+      customClaim ver tsmKey stepSchema stepIdx stepEk stepPhase etsStepIdx etsPhase =
         let stepVal = transitionStepD stepSchema stepIdx stepEk stepPhase goldenMinimalSpendA_PreRoot (h32 0xaa)
             etsVal = eventToStepValD etsStepIdx etsPhase
             tsPhas = mpfRoot1 (serialiseDataBS (I tsmKey)) (serialiseDataBS stepVal)
@@ -384,9 +381,7 @@ claimStructureCases =
                 headerSpecA
                   { hdrTraceRoot = tsRoot
                   , hdrEtsRoot = etsRoot
-                  , hdrTotalEventCount = 1
-                  , hdrTransitionStepCount = 1
-                  , hdrProtocolVersion = protoVer
+                  , hdrL2Count = 1
                   }
             tsm = rootMembershipD transitionTraceRootDomain tsRoot tsPhas 1 (I tsmKey) stepVal []
             ets = rootMembershipD eventToStepRootDomain etsRoot etsPhas 1 ekN etsVal []
@@ -394,17 +389,16 @@ claimStructureCases =
          in [hdr, claimWitnessD ver tsm ets src]
    in [ ProbeCase "cost: valid normal claim (1-element MPF)" [hdrN, witN] (Returns (boolD True))
       , ProbeCase "cost: valid forced claim (2-element MPF)" [hdrF2, witF2] (Returns (boolD True))
-      , ProbeCase "wrong claim version = 0" (customClaim 0 1 0 1 0 ekN 2 0 2) (Returns (boolD False))
-      , ProbeCase "wrong claim version = 2" (customClaim 2 1 0 1 0 ekN 2 0 2) (Returns (boolD False))
-      , ProbeCase "wrong header protocol_version = 0" (customClaim 1 0 0 1 0 ekN 2 0 2) (Returns (boolD False))
-      , ProbeCase "transition_step key /= step_index" (customClaim 1 1 0 1 1 ekN 2 0 2) (Returns (boolD False))
-      , ProbeCase "transition_step key < 0" (customClaim 1 1 (-1) 1 (-1) ekN 2 (-1) 2) (Returns (boolD False))
-      , ProbeCase "transition_step key >= count" (customClaim 1 1 1 1 1 ekN 2 1 2) (Returns (boolD False))
-      , ProbeCase "transition_step schema_version /= 1" (customClaim 1 1 0 2 0 ekN 2 0 2) (Returns (boolD False))
-      , ProbeCase "tsm.key /= event_to_step.step_index" (customClaim 1 1 0 1 0 ekN 2 1 2) (Returns (boolD False))
-      , ProbeCase "transition_step.event_key /= event_key" (customClaim 1 1 0 1 0 (eventKeyL2 multiRedeemerTxId) 2 0 2) (Returns (boolD False))
-      , ProbeCase "transition_step.phase /= phase_for_event_key" (customClaim 1 1 0 1 0 ekN 1 0 1) (Returns (boolD False))
-      , ProbeCase "transition_step.phase /= event_to_step.phase" (customClaim 1 1 0 1 0 ekN 2 0 3) (Returns (boolD False))
+      , ProbeCase "wrong claim version = 0" (customClaim 0 0 1 0 ekN 2 0 2) (Returns (boolD False))
+      , ProbeCase "wrong claim version = 2" (customClaim 2 0 1 0 ekN 2 0 2) (Returns (boolD False))
+      , ProbeCase "transition_step key /= step_index" (customClaim 1 0 1 1 ekN 2 0 2) (Returns (boolD False))
+      , ProbeCase "transition_step key < 0" (customClaim 1 (-1) 1 (-1) ekN 2 (-1) 2) (Returns (boolD False))
+      , ProbeCase "transition_step key >= count" (customClaim 1 1 1 1 ekN 2 1 2) (Returns (boolD False))
+      , ProbeCase "transition_step schema_version /= 1" (customClaim 1 0 2 0 ekN 2 0 2) (Returns (boolD False))
+      , ProbeCase "tsm.key /= event_to_step.step_index" (customClaim 1 0 1 0 ekN 2 1 2) (Returns (boolD False))
+      , ProbeCase "transition_step.event_key /= event_key" (customClaim 1 0 1 0 (eventKeyL2 multiRedeemerTxId) 2 0 2) (Returns (boolD False))
+      , ProbeCase "transition_step.phase /= phase_for_event_key" (customClaim 1 0 1 0 ekN 1 0 1) (Returns (boolD False))
+      , ProbeCase "transition_step.phase /= event_to_step.phase" (customClaim 1 0 1 0 ekN 2 0 3) (Returns (boolD False))
       , ProbeCase "mismatched transition_trace_root" [headerD headerSpecA, witN] (Returns (boolD False))
       , ProbeCase "mismatched event_to_step_root" [hdrN, witF2] (Returns (boolD False))
       ]

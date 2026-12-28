@@ -20,7 +20,6 @@ import {
   type WatcherFaultDetectorAlert,
   watcherFaultDetectorIsolation,
 } from "./fault-detector-isolation.js";
-import { watcherManifestL1SlotConfig } from "./fault-proof-application.bind-watcher-deployment-authority.js";
 import { WATCHER_INSTALLED_WORKFLOW_CATEGORIES } from "./fault-proof-application.production-dependencies.js";
 
 /**
@@ -81,10 +80,6 @@ export const createWatcherCatalogueReplayer = async (input: {
     throw new Error("Event replay history differs from the applied deployment");
   const replayer = createCatalogueCompleteCanonicalReplay({
     lucid: input.lucid,
-    l1SlotConfig: watcherManifestL1SlotConfig(
-      JSON.parse(input.manifestJson),
-      input.lucid,
-    ),
     ...(input.onReplayStuck === undefined
       ? {}
       : { onReplayStuck: input.onReplayStuck }),

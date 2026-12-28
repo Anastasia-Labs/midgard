@@ -24,6 +24,7 @@ import {
   MIDGARD_POSIX_TIME_NONE,
   type MidgardNativeTxCanonical,
 } from "@al-ft/midgard-core/codec";
+import { NAMED_NETWORK_L1_SLOT_CONFIGS } from "@al-ft/midgard-core/l1-slot-config";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKDa from "@al-ft/midgard-sdk/da";
 import * as SDKFraudProof from "@al-ft/midgard-sdk/fraud-proof";
@@ -44,7 +45,6 @@ import {
   keyValuePhasRootWithCount,
 } from "../../src/transition-trace/phas.js";
 import { encodeData } from "../../src/transition-trace/reconstruct.transition-trace-reconstruction.js";
-import { fixtureBlockSlot } from "../support/emulator/header-fixtures.js";
 import { recordFixtureLedger } from "../support/fixture-ledger.js";
 
 export { h28, h32 };
@@ -319,13 +319,6 @@ export const buildCanonicalBlockFixture = async ({
     forcedTransactionCount: BigInt(forcedTransactions.length),
     l2TransactionCount: BigInt(transactions.length),
     depositCount: BigInt(deposits.length),
-    totalEventCount: BigInt(
-      transactions.length +
-        withdrawals.length +
-        forcedTransactions.length +
-        deposits.length,
-    ),
-    transitionStepCount: BigInt(transitionSteps.length),
   };
 
   recordFixtureLedger(utxosRoot.root, utxos);
@@ -341,15 +334,11 @@ export const buildCanonicalBlockFixture = async ({
     eventToStepRoot: eventToStepRoot.root,
     ...counts,
     // The header pins the validation-trace pair to the empty tree.
-    validationTracesRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
-    validationTraceCount: 0n,
     startTime,
     endTime,
-    blockSlot: fixtureBlockSlot(endTime),
     totalFees: totalFees ?? transitionSteps.at(-1)?.post_fees_collected ?? 0n,
     prevHeaderHash,
     operatorVkey: h28(91),
-    protocolVersion: 1n,
   };
   const headerHash = await Effect.runPromise(SDK.hashBlockHeader(header));
   const block: DaBlock = {
@@ -422,6 +411,14 @@ export const authenticatedHeaderObservation = <
   confirmationDepth: 30,
   headerHash: fixture.headerHash,
   header: fixture.header,
-  protocolFees: fixture.protocolFees ?? { minFeeA: 0n, minFeeB: 0n },
+  blockTime: fixture.header.endTime,
+  protocolFees: {
+    l1SlotConfig:
+      fixture.header.endTime <
+      BigInt(NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod.zeroTime)
+        ? { zeroTime: 0, zeroSlot: 0, slotLength: 1000 }
+        : NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod,
+    ...(fixture.protocolFees ?? { minFeeA: 0n, minFeeB: 0n }),
+  },
   ...overrides,
 });

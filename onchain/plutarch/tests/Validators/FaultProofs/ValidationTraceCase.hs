@@ -277,10 +277,8 @@ mkClaimFixture =
           { hdrExpectedNetworkId = 0
           , hdrTxsRoot = txCounted
           , hdrL2Count = 1
-          , hdrTotalEventCount = 1
           , hdrTraceRoot = tsCounted
           , hdrEtsRoot = etsCounted
-          , hdrTransitionStepCount = 1
           }
       hdrD = headerD hdrSpec
       hdrHash = BS.take 28 (blake2b256 (serialiseDataBS hdrD))

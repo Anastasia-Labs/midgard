@@ -57,7 +57,28 @@ export * from "../linked-list.js";
 export * from "../mmr.js";
 export * from "../native-tx-field-access.js";
 export * from "../phas-membership.js";
-export * from "../protocol-parameters.js";
+export {
+  decodeProtocolParams,
+  EVENT_WAIT_DURATION_MS,
+  getProtocolParameters,
+  MATURITY_DURATION_MS,
+  MAX_EVENT_VALIDITY_RANGE_LENGTH_MS,
+  MAX_INACTIVITY_STRIKES,
+  MAX_VALIDITY_RANGE_LENGTH_MS,
+  MidgardProtocolParams,
+  MidgardProtocolParamsSchema,
+  NEW_SHIFT_INACTIVITY_GRACE_PERIOD_MS,
+  type ProtocolFees,
+  type ProtocolParameters,
+  type ProtocolParams,
+  protocolParamsFromUtxo,
+  protocolParamsUnit,
+  readProtocolParams,
+  readProtocolSlotConfig,
+  REGISTRATION_DURATION_MS,
+  SHIFT_DURATION_MS,
+  USER_EVENTS_NEGLIGENCE_TIMEOUT_MS,
+} from "../protocol-parameters.js";
 export * from "../registered-operators.js";
 export * from "../rejection-reason.js";
 export * from "../reserve.js";

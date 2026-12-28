@@ -7048,6 +7048,12 @@
           "schema": {
             "$ref": "#/definitions/aiken~1crypto~1ScriptHash"
           }
+        },
+        {
+          "title": "protocol_params_policy_id",
+          "schema": {
+            "$ref": "#/definitions/cardano~1assets~1PolicyId"
+          }
         }
       ]
     },
@@ -7082,6 +7088,12 @@
           "title": "hub_oracle",
           "schema": {
             "$ref": "#/definitions/aiken~1crypto~1ScriptHash"
+          }
+        },
+        {
+          "title": "protocol_params_policy_id",
+          "schema": {
+            "$ref": "#/definitions/cardano~1assets~1PolicyId"
           }
         }
       ]
@@ -18430,9 +18442,9 @@
           }
         },
         {
-          "title": "l1_slot_config",
+          "title": "protocol_params_policy_id",
           "schema": {
-            "$ref": "#/definitions/midgard~1script_context_v1~1L1SlotConfigV1"
+            "$ref": "#/definitions/cardano~1assets~1PolicyId"
           }
         }
       ]
@@ -18465,9 +18477,9 @@
           }
         },
         {
-          "title": "l1_slot_config",
+          "title": "protocol_params_policy_id",
           "schema": {
-            "$ref": "#/definitions/midgard~1script_context_v1~1L1SlotConfigV1"
+            "$ref": "#/definitions/cardano~1assets~1PolicyId"
           }
         }
       ]
@@ -31994,9 +32006,9 @@
           }
         },
         {
-          "title": "l1_slot_config",
+          "title": "protocol_params_policy_id",
           "schema": {
-            "$ref": "#/definitions/midgard~1script_context_v1~1L1SlotConfigV1"
+            "$ref": "#/definitions/cardano~1assets~1PolicyId"
           }
         }
       ]
@@ -32047,9 +32059,9 @@
           }
         },
         {
-          "title": "l1_slot_config",
+          "title": "protocol_params_policy_id",
           "schema": {
-            "$ref": "#/definitions/midgard~1script_context_v1~1L1SlotConfigV1"
+            "$ref": "#/definitions/cardano~1assets~1PolicyId"
           }
         }
       ]
@@ -62297,8 +62309,12 @@
               "$ref": "#/definitions/Int"
             },
             {
-              "title": "header",
-              "$ref": "#/definitions/midgard~1ledger_state~1HeaderV1"
+              "title": "hub_ref_input_index",
+              "$ref": "#/definitions/Int"
+            },
+            {
+              "title": "state_queue_node_ref_input_index",
+              "$ref": "#/definitions/Int"
             },
             {
               "title": "membership",
@@ -75894,56 +75910,6 @@
         }
       ]
     },
-    "midgard/fraud_proofs/transition_trace/proof/CountFaultWitness": {
-      "title": "CountFaultWitness",
-      "anyOf": [
-        {
-          "title": "HeaderTotalCountMismatch",
-          "dataType": "constructor",
-          "index": 0,
-          "fields": []
-        },
-        {
-          "title": "HeaderTransitionStepCountMismatch",
-          "dataType": "constructor",
-          "index": 1,
-          "fields": []
-        },
-        {
-          "title": "SourceRootCountMismatch",
-          "dataType": "constructor",
-          "index": 2,
-          "fields": [
-            {
-              "title": "proof",
-              "$ref": "#/definitions/midgard~1transition_trace~1RootCountProof"
-            }
-          ]
-        },
-        {
-          "title": "EventToStepRootCountMismatch",
-          "dataType": "constructor",
-          "index": 3,
-          "fields": [
-            {
-              "title": "proof",
-              "$ref": "#/definitions/midgard~1transition_trace~1RootCountProof"
-            }
-          ]
-        },
-        {
-          "title": "TransitionTraceRootCountMismatch",
-          "dataType": "constructor",
-          "index": 4,
-          "fields": [
-            {
-              "title": "proof",
-              "$ref": "#/definitions/midgard~1transition_trace~1RootCountProof"
-            }
-          ]
-        }
-      ]
-    },
     "midgard/fraud_proofs/transition_trace/proof/InvalidOneStepTransitionWitness": {
       "title": "InvalidOneStepTransitionWitness",
       "anyOf": [
@@ -76602,8 +76568,8 @@
           "index": 8,
           "fields": [
             {
-              "title": "witness",
-              "$ref": "#/definitions/midgard~1fraud_proofs~1transition_trace~1proof~1CountFaultWitness"
+              "title": "proof",
+              "$ref": "#/definitions/midgard~1transition_trace~1RootCountProof"
             }
           ]
         },
@@ -78166,10 +78132,6 @@
             {
               "title": "trace_root",
               "$ref": "#/definitions/ByteArray"
-            },
-            {
-              "title": "trace_count",
-              "$ref": "#/definitions/Int"
             }
           ]
         }
@@ -78286,16 +78248,12 @@
               "$ref": "#/definitions/midgard~1ledger_state~1EventToStepRoot"
             },
             {
-              "title": "total_event_count",
+              "title": "event_count",
               "$ref": "#/definitions/Int"
             },
             {
               "title": "transition_trace_root",
               "$ref": "#/definitions/midgard~1ledger_state~1TransitionTraceRoot"
-            },
-            {
-              "title": "transition_step_count",
-              "$ref": "#/definitions/Int"
             }
           ]
         }
@@ -80323,10 +80281,6 @@
               "$ref": "#/definitions/midgard~1ledger_state~1EventToStepRoot"
             },
             {
-              "title": "validation_traces_root",
-              "$ref": "#/definitions/midgard~1ledger_state~1ValidationTracesRoot"
-            },
-            {
               "title": "withdrawal_count",
               "$ref": "#/definitions/Int"
             },
@@ -80343,28 +80297,12 @@
               "$ref": "#/definitions/Int"
             },
             {
-              "title": "total_event_count",
-              "$ref": "#/definitions/Int"
-            },
-            {
-              "title": "transition_step_count",
-              "$ref": "#/definitions/Int"
-            },
-            {
-              "title": "validation_trace_count",
-              "$ref": "#/definitions/Int"
-            },
-            {
               "title": "start_time",
               "$ref": "#/definitions/midgard~1common~1types~1PosixTime"
             },
             {
               "title": "end_time",
               "$ref": "#/definitions/midgard~1common~1types~1PosixTime"
-            },
-            {
-              "title": "block_slot",
-              "$ref": "#/definitions/Int"
             },
             {
               "title": "total_fees",
@@ -80377,10 +80315,6 @@
             {
               "title": "operator_vkey",
               "$ref": "#/definitions/aiken~1crypto~1VerificationKeyHash"
-            },
-            {
-              "title": "protocol_version",
-              "$ref": "#/definitions/Int"
             }
           ]
         }
@@ -80595,10 +80529,6 @@
           ]
         }
       ]
-    },
-    "midgard/ledger_state/ValidationTracesRoot": {
-      "title": "ValidationTracesRoot",
-      "dataType": "bytes"
     },
     "midgard/ledger_state/WithdrawalBody": {
       "title": "WithdrawalBody",
@@ -82772,7 +82702,7 @@
     },
     "midgard/script_context_v1/L1SlotConfigV1": {
       "title": "L1SlotConfigV1",
-      "description": "The deployment's L1 slot-to-time mapping, fixed at deploy time as a\n parameter of the validator that builds the transaction info. The fields are\n those of Lucid's `SlotConfig`: the Shelley-era anchor slot `zero_slot`, its\n POSIX time `zero_time` in milliseconds, and the slot length in milliseconds.",
+      "description": "Live L1 slot mapping. The anchor time and positive slot length are in milliseconds.",
       "anyOf": [
         {
           "title": "L1SlotConfigV1",
@@ -83786,12 +83716,6 @@
           "title": "EventToStepRootDomain",
           "dataType": "constructor",
           "index": 5,
-          "fields": []
-        },
-        {
-          "title": "ValidationTracesRootDomain",
-          "dataType": "constructor",
-          "index": 6,
           "fields": []
         }
       ]
@@ -86304,6 +86228,10 @@
             {
               "title": "pending_fee_update",
               "$ref": "#/definitions/Option<midgard~1protocol_params~1ScheduledFeeUpdate>"
+            },
+            {
+              "title": "l1_slot_config",
+              "$ref": "#/definitions/midgard~1script_context_v1~1L1SlotConfigV1"
             },
             {
               "title": "protocol_treasury_credential",

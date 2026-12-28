@@ -198,8 +198,6 @@ describe("applied timed history final", () => {
                     withdrawalsRoot: source.root,
                     withdrawalCount: source.count,
                   }),
-              totalEventCount: source.count,
-              transitionStepCount: source.count,
               transitionTraceRoot: source.root,
               eventToStepRoot: source.root,
             };

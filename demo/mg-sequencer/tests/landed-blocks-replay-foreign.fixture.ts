@@ -170,7 +170,6 @@ export const forcedAndL2Block = async () => {
   };
   const counts = {
     ...countsFromLengths({ forcedTransactions: 1, transactions: 1 }),
-    validationTraceCount: 2n,
   };
   return rebind({
     ...l2.block,
@@ -245,7 +244,6 @@ const emptyHeader = () =>
         "depositsRoot",
         "transitionTraceRoot",
         "eventToStepRoot",
-        "validationTracesRoot",
       ].map((key) => [key, SDK.EMPTY_MERKLE_TREE_ROOT]),
     ) as Parameters<typeof headerFor>[0],
     countsFromLengths({}),

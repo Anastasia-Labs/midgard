@@ -17,7 +17,6 @@ import {
 } from "@al-ft/midgard-core/consensus-profile";
 import { EXPECTED_NETWORK_ID } from "@al-ft/midgard-core/deployment-profile";
 import { SELECTED_DEPLOYMENT_PROFILE } from "@al-ft/midgard-core/deployment-profile";
-import type { L1SlotConfig } from "@al-ft/midgard-core/l1-slot-config";
 import type { PhaseBConfig } from "@al-ft/midgard-validation/types";
 import type { Network } from "@lucid-evolution/lucid";
 
@@ -68,7 +67,9 @@ const MAX_SUBMIT_BODY_BYTES =
 export type MgNodeProtocolInfoConfig = Readonly<{
   hubOraclePolicyId: string;
   network: Network;
-  protocolFees: () => Promise<import("@al-ft/midgard-sdk/core").ProtocolFees>;
+  protocolParams: () => Promise<
+    import("@al-ft/midgard-sdk/core").ProtocolParams
+  >;
   maxSubmitTxCborBytes: number;
 }>;
 
@@ -77,7 +78,6 @@ export type MgNodeHttpServerOptions = Readonly<{
   softOverlay?: MgNodeSoftOverlay;
   ledgerStore?: HistoricalLedgerStore;
   l1Events?: L1EventsReader;
-  l1SlotConfig: L1SlotConfig;
   protocolInfo: MgNodeProtocolInfoConfig;
   submitRouter: MultiOperatorSubmitRouter;
   /** Optional reverse-proxy IP/CIDR allowlist for X-Forwarded-For / X-Real-IP / X-Midgard-Client-IP. */
@@ -188,13 +188,12 @@ const sendRaw = (
 
 const encodeProtocolInfoJson = (
   cfg: MgNodeProtocolInfoConfig &
-    import("@al-ft/midgard-sdk/core").ProtocolFees,
-  l1SlotConfig: L1SlotConfig,
+    import("@al-ft/midgard-sdk/core").ProtocolParams,
 ) => ({
   apiVersion: MIDGARD_PROTOCOL_INFO_API_VERSION,
   network: cfg.network,
   midgardNativeTxVersion: Number(MIDGARD_NATIVE_TX_VERSION) as 1,
-  currentSlot: wallSlotAt(l1SlotConfig, Date.now()).toString(10),
+  currentSlot: wallSlotAt(cfg.l1SlotConfig, Date.now()).toString(10),
   consensusProfile: MIDGARD_CONSENSUS_PROFILE,
   hubOraclePolicyId: cfg.hubOraclePolicyId,
   supportedScriptLanguages: MIDGARD_SUPPORTED_SCRIPT_LANGUAGES,
@@ -237,16 +236,15 @@ export const createMgNodeHttpServer = (
       : (options.edgePreCheck ??
         createDefaultEdgeStatelessPreCheck({
           expectedNetworkId: EXPECTED_NETWORK_ID,
-          protocolFees: protocolInfo.protocolFees,
+          protocolParams: protocolInfo.protocolParams,
           maxSubmitTxCborBytes: protocolInfo.maxSubmitTxCborBytes,
-          l1SlotConfig: options.l1SlotConfig,
         }));
   const evaluator = createLocalTxEvaluator({
     projection,
     softOverlay,
     ledgerStore,
     expectedNetworkId: EXPECTED_NETWORK_ID,
-    l1SlotConfig: options.l1SlotConfig,
+    protocolParams: protocolInfo.protocolParams,
     maxConcurrency: options.maxEvaluateConcurrency,
     evaluateCekVerdict: options.evaluateCekVerdict,
   });
@@ -352,10 +350,10 @@ export const createMgNodeHttpServer = (
       sendJson(
         res,
         200,
-        encodeProtocolInfoJson(
-          { ...protocolInfo, ...(await protocolInfo.protocolFees()) },
-          options.l1SlotConfig,
-        ),
+        encodeProtocolInfoJson({
+          ...protocolInfo,
+          ...(await protocolInfo.protocolParams()),
+        }),
       );
       return;
     }

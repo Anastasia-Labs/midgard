@@ -59,7 +59,10 @@ const startOne = async () => {
 const oneBlobBlock = async (blockSlot: bigint): Promise<TestBlock> => {
   const { payload } = await makePayloadFixture(1);
   const { header, blobs } = await blockOverPayload(payload, ONE_BLOB);
-  return blockOf(encodeHeader({ ...header, blockSlot }), blobs);
+  return blockOf(
+    encodeHeader({ ...header, endTime: blockSlot * 1000n + 999n }),
+    blobs,
+  );
 };
 
 /** Waits until the member opened `block`, checking the blobs it found on

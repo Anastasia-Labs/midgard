@@ -24,7 +24,6 @@ it("retains one forced submission across both operator claims while replay indep
     ledgerEntries: [],
     operatorVkey: predecessor.header.operatorVkey,
     endTime: 60_020n,
-    blockSlot: 60n,
   };
   const orderKey = { transactionId: "52".repeat(32), outputIndex: 0n };
   const verdicts: SDK.OperatorVerdict[] = [

@@ -139,7 +139,7 @@ step01Tests ledger =
 
       tf = mkTxFixture baseBody {bScriptWits = [sigNativeItem]}
       txPhasRoot = singleLeafRoot tf.tfTxId tf.tfNormalSource
-      accHeader = headerDataFor txPhasRoot 1 (blake "") 0 1_500
+      accHeader = headerDataFor txPhasRoot 1 (blake "") 0
       accName = threadNameFor cat4 accHeader
       accOut0 = wsBoundData (acceptedSubject tf.tfTxId) tf.tfWitnessSetHash 0 resultPending
       (accTx, accIncl) = acceptedBlockTx cat4 accHeader tf txPhasRoot none accOut0
@@ -151,7 +151,7 @@ step01Tests ledger =
       mkForcedCase label expect reason idx accCls =
         let leaf = forcedLeaf tf (Just reason)
             (fPhas, memb) = forcedMembership keyD leaf
-            fHeader = headerDataFor (blake "") 0 fPhas 1 1_500
+            fHeader = headerDataFor (blake "") 0 fPhas 1
             outSt = wsBoundData (forcedSubject tf.tfTxId srcKey (Just reason)) tf.tfWitnessSetHash idx accCls
             (tx, src) = forcedContinueTx cat4 fHeader memb none outSt
          in spend ps label expect tx (Constr 1 [Constr 0 [src, I idx]])
@@ -196,7 +196,7 @@ step02Tests ledger =
 
       wits = [sigNativeItem, malformedHeaderItem, emptyNativeItem, plutusV3Item, allNestedNativeItem]
       tf = mkTxFixture baseBody {bScriptWits = wits}
-      hdr = headerDataFor (blake "") 0 (blake "") 0 1_500
+      hdr = headerDataFor (blake "") 0 (blake "") 0
       name = threadNameFor cat4 hdr
       f6 = tf.tfFields !! 6
       openingN = witnessOpening tf.tfCompactNormal tf.tfWitnessSetData (inlineC f6)
@@ -296,7 +296,7 @@ step03Tests ledger =
       ps = psFor threadCs
 
       tf = mkTxFixture baseBody {bScriptWits = [sigNativeItem]}
-      hdr = headerDataFor (blake "") 0 (blake "") 0 1_500
+      hdr = headerDataFor (blake "") 0 (blake "") 0
       name = threadNameFor cat4 hdr
       accSubj = acceptedSubject tf.tfTxId
 
@@ -390,7 +390,7 @@ step04Tests ledger =
       ps = psFor roles.threadPolicy
 
       tf = mkTxFixture baseBody {bScriptWits = [malformedHeaderItem]}
-      hdr = headerDataFor (blake "") 0 (blake "") 0 1_500
+      hdr = headerDataFor (blake "") 0 (blake "") 0
       name = threadNameFor cat4 hdr
       accSubj = acceptedSubject tf.tfTxId
       comm = boundedItemCommM 6 0 malformedHeaderItem

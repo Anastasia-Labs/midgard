@@ -66,7 +66,7 @@ export type ContractDeploymentIdentityValue = {
   /** Exact parser-admitted manifest; absent for derived/dev contract bundles. */
   readonly manifest?: DeploymentManifest;
   /**
-   * The slot mapping a derived bundle was built with, read through the
+   * The initial mapping for a derived deployment, read through the
    * process's L1 access; a manifest's is `manifest.l1SlotConfig`.
    */
   readonly l1SlotConfig?: L1SlotConfig;
@@ -135,12 +135,8 @@ export const eventHistoryProtectionDurationFromExplicitEnvironment =
   };
 
 /**
- * The slot mapping a fresh (manifest-less) deployment's validation-trace
- * validators take: the one the process's L1 access reads off the ledger
- * (`ledger`). A Custom network takes it as read, its genesis anchor; a
- * named network's must equal Lucid's static one, or this refuses
- * (`l1_slot_config_mismatch: ...`): scripts derived with another mapping
- * would build contexts the network's other deployments do not.
+ * Initial mapping for a fresh deployment. On a named network the ledger
+ * clock must agree with the slot boundaries Lucid uses for validity bounds.
  */
 export const derivedDeploymentL1SlotConfig = (
   network: string,
@@ -166,7 +162,7 @@ export const derivedDeploymentL1SlotConfig = (
 };
 
 /**
- * The slot mapping the selected contracts were built with: the manifest's,
+ * The initial L1 clock from the manifest,
  * or for a derived bundle the one its runtime read through the L1 access
  * (`derivedDeploymentL1SlotConfig`).
  */
@@ -183,10 +179,7 @@ export const deploymentL1SlotConfig = (
 };
 
 /**
- * Refuses (`l1_slot_config_mismatch: ...`) a Lucid instance whose slot
- * mapping, read from the L1 ledger, differs from the deployment's: the
- * script contexts this process would build off chain would not be the ones
- * the deployed validator builds.
+ * Checks the network clock Lucid uses for L1 transaction validity bounds.
  */
 export const assertLucidL1SlotConfigMatchesDeployment = (
   deployment: L1SlotConfig,

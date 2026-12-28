@@ -12,7 +12,6 @@
 import type { MessagePort } from "node:worker_threads";
 
 import { formatUnknownError } from "@al-ft/midgard-core/error-format";
-import type { L1SlotConfig } from "@al-ft/midgard-core/l1-slot-config";
 import { canonicalBlockEvidenceFromVerifiedPayload } from "@al-ft/midgard-fault-proofs/evidence";
 import {
   buildPortableValidationTraceDefenseMaterial,
@@ -34,7 +33,8 @@ export type DefenseMaterialJob = Readonly<{
   /** The header of the block's landed queue node, which hashes to
    * `headerHash`. */
   header: SDKCore.Header;
-  protocolFees: SDKCore.ProtocolFees;
+  protocolFees: SDKCore.ProtocolParams;
+  blockTime: bigint;
   parentHeaderHash: string;
   parentUtxosRoot: string;
   /**
@@ -44,7 +44,6 @@ export type DefenseMaterialJob = Readonly<{
   ledgerPort: MessagePort;
   eventKey: SDKCore.EventKey;
   stepCount: number;
-  l1SlotConfig: L1SlotConfig;
 }>;
 
 /** A build's outcome; `unavailable` is a transient lack, retried. */
@@ -79,6 +78,7 @@ export const buildPortableDefenseOutcome = async (
         confirmationDepth: 1,
         headerHash: job.headerHash,
         header: job.header,
+        blockTime: job.blockTime,
         protocolFees: job.protocolFees,
       },
       payloadEnvelopeCbor,
@@ -93,7 +93,6 @@ export const buildPortableDefenseOutcome = async (
       predecessor: workerLedger(reads, job.parentUtxosRoot, reads.outputs),
       eventKey: job.eventKey,
       stepCount: job.stepCount,
-      l1SlotConfig: job.l1SlotConfig,
     });
     switch (material.kind) {
       case "defend":

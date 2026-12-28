@@ -19,6 +19,7 @@ import PlutusLedgerApi.V3
 import PlutusTx.Builtins qualified as Builtins
 import Test.Tasty (TestTree, testGroup)
 import Testing.Differential (Case (..), Expect (..), Ledger, differential, differentialPort)
+import Validators.FaultProofs.SubjectFixture (protocolPolicy, protocolRefWithSlots)
 import Testing.Tx
 
 tests :: Ledger -> TestTree
@@ -84,16 +85,15 @@ validatorParams =
   , B aoHash
   , B schedHash
   , B dvHash
-  , -- L1SlotConfigV1: one-second slots, slot s ends at 1_000 * (s + 1).
-    Constr 0 [I 1, I 0, I 1_000]
+  , B protocolPolicy
   ]
 
 -- | Both bounds finite and inclusive, as Aiken's `interval.between`.
 interval :: POSIXTime -> POSIXTime -> POSIXTimeRange
 interval lo hi = Interval (LowerBound (Finite lo) True) (UpperBound (Finite hi) True)
 
-slotEndingAt :: Integer -> Integer
-slotEndingAt t = t `div` 1_000 - 1
+paramsRef :: TxInInfo
+paramsRef = protocolRefWithSlots 1 2 (Constr 0 [I 1, I 0, I 1_000])
 
 -- Values ----------------------------------------------------------------------
 
@@ -125,21 +125,15 @@ data H = H
   , depositsRoot :: ByteString
   , traceRoot :: ByteString
   , eventToStepRoot :: ByteString
-  , validationTracesRoot :: ByteString
   , withdrawalCount :: Integer
   , forcedCount :: Integer
   , l2Count :: Integer
   , depositCount :: Integer
-  , totalEventCount :: Integer
-  , stepCount :: Integer
-  , validationTraceCount :: Integer
   , startTime :: Integer
   , endTime :: Integer
-  , blockSlot :: Integer
   , totalFees :: Integer
   , prevHeaderHash :: ByteString
   , operatorVkey :: ByteString
-  , protocolVersion :: Integer
   }
 
 headerData :: H -> Data
@@ -155,7 +149,6 @@ headerData h =
       , h.depositsRoot
       , h.traceRoot
       , h.eventToStepRoot
-      , h.validationTracesRoot
       ]
       <> fmap
         I
@@ -163,15 +156,11 @@ headerData h =
         , h.forcedCount
         , h.l2Count
         , h.depositCount
-        , h.totalEventCount
-        , h.stepCount
-        , h.validationTraceCount
         , h.startTime
         , h.endTime
-        , h.blockSlot
         , h.totalFees
         ]
-      <> [B h.prevHeaderHash, B h.operatorVkey, I h.protocolVersion]
+      <> [B h.prevHeaderHash, B h.operatorVkey]
 
 hashData :: Data -> ByteString
 hashData = Builtins.fromBuiltin . Builtins.blake2b_224 . Builtins.serialiseData . dataToBuiltinData
@@ -191,21 +180,15 @@ blockHeader op prevHash prevUtxos utxos start end =
     , depositsRoot = oneRoot
     , traceRoot = oneRoot
     , eventToStepRoot = oneRoot
-    , validationTracesRoot = emptyRoot
     , withdrawalCount = 0
     , forcedCount = 0
     , l2Count = 0
     , depositCount = 1
-    , totalEventCount = 1
-    , stepCount = 1
-    , validationTraceCount = 0
     , startTime = start
     , endTime = end
-    , blockSlot = slotEndingAt end
     , totalFees = 0
     , prevHeaderHash = prevHash
     , operatorVkey = op
-    , protocolVersion = 1
     }
 
 -- | The new block on the confirmed state, committed at 2_000.
@@ -243,7 +226,7 @@ children n = take n (iterate continuation rootHeader)
 
 -- | Event-only block on the confirmed state ending at 1_500, committed at 3_000.
 catchUpHeader :: H
-catchUpHeader = (blockHeader operator confirmedHeaderHash confirmedUtxo newUtxo 1_000 1_500) {blockSlot = slotEndingAt 3_000}
+catchUpHeader = (blockHeader operator confirmedHeaderHash confirmedUtxo newUtxo 1_000 1_500)
 
 -- Data ------------------------------------------------------------------------
 
@@ -366,7 +349,7 @@ commitTxBlocks (Anchor name d) blocks upper =
         [] -> none
    in emptyTx
         { inputs = [TxInInfo anchorRef (elementOut name (element d none))]
-        , referenceInputs = [yieldRef, schedulerRef, lockRef, activeRef]
+        , referenceInputs = [yieldRef, schedulerRef, lockRef, activeRef, paramsRef]
         , outputs = elementOut name (element d firstLink) : nodes
         , mint = [(cs sqHash, tn (blockName key), 1) | key <- keys]
         , withdrawals = [(dvCred, 0), (yieldCred, 0)]
@@ -519,7 +502,7 @@ forcedOnly :: H -> H
 forcedOnly h = h {depositsRoot = emptyRoot, depositCount = 0, forcedRoot = oneRoot, forcedCount = 1, totalFees = 250_000}
 
 l2Count' :: Integer -> H
-l2Count' n = (l2Header 0) {l2Count = n, totalEventCount = n, stepCount = n}
+l2Count' n = (l2Header 0) {l2Count = n}
 
 maxCounts :: H -> H
 maxCounts h =
@@ -529,8 +512,6 @@ maxCounts h =
     , forcedRoot = oneRoot
     , forcedCount = 10_000
     , depositCount = 10_000
-    , totalEventCount = 30_000
-    , stepCount = 30_000
     }
 
 {- | Four blocks with the anchor between wallet inputs, other reference
@@ -793,7 +774,6 @@ blockCases =
   , -- Kept: written by this transaction (see the validator).
     commitCase "new block node with an extra field" Reject (editNode (\d -> case d of Constr 0 fs -> Constr 0 (fs <> [I 0]); other -> other))
   , commitCase "new block time of the wrong kind" Reject (editNode (setField 1 (B "2000")))
-  , commitCase "old 26-field header" Reject (editHeader (\d -> case d of Constr 0 fs -> Constr 0 (take 19 fs <> [I 0, I 44, I 155_381] <> drop 19 fs); other -> other))
   , commitCase "new header with an extra field" Reject (editHeader (\d -> case d of Constr 0 fs -> Constr 0 (fs <> [I 0]); other -> other))
   , commitCase "new header of constructor 1" Reject (editHeader (\d -> case d of Constr 0 fs -> Constr 1 fs; other -> other))
   , commitCase "new header ledger root of the wrong kind" Reject (editHeader (setField 1 (I 0)))
@@ -831,38 +811,32 @@ setField i x = \case
 
 headerCases :: [Case]
 headerCases =
-  [ commitCase "protocol version 2 (root anchor)" Reject (rootWith (\h -> h {protocolVersion = 2}))
-  , commitCase "protocol version 2 (node anchor)" Reject (nodeWith (\h -> h {protocolVersion = 2}))
-  , commitCase "total fees negative" Reject (commitTx rootAnchor [l2Header (-1)] 2_000)
+  [ commitCase "total fees negative" Reject (commitTx rootAnchor [l2Header (-1)] 2_000)
   , commitCase "fees on a deposit-only block" Reject (rootWith (\h -> h {totalFees = 1}))
   , commitCase "fees on a withdrawal-only block" Reject (rootWith (\h -> h {depositsRoot = emptyRoot, depositCount = 0, withdrawalsRoot = oneRoot, withdrawalCount = 1, totalFees = 1}))
   , commitCase "withdrawal root with no withdrawal" Reject (rootWith (\h -> h {withdrawalsRoot = oneRoot}))
-  , commitCase "a withdrawal with the empty root" Reject (rootWith (\h -> h {withdrawalCount = 1, totalEventCount = 2, stepCount = 2}))
+  , commitCase "a withdrawal with the empty root" Reject (rootWith (\h -> h {withdrawalCount = 1}))
   , commitCase "transactions root of 31 bytes" Reject (commitTx rootAnchor [(l2Header 0) {transactionsRoot = bytes 31 0xd5}] 2_000)
-  , commitCase "forced count with the empty root" Reject (rootWith (\h -> h {forcedCount = 1, totalEventCount = 2, stepCount = 2}))
+  , commitCase "forced count with the empty root" Reject (rootWith (\h -> h {forcedCount = 1}))
   , commitCase "withdrawal count above 10,000 accepted (uint64 bounded)" Accept (rootWith (maxCounts' (\h -> h {withdrawalCount = 10_001})))
   , commitCase "forced count above 10,000 accepted (uint64 bounded)" Accept (rootWith (maxCounts' (\h -> h {forcedCount = 10_001})))
   , commitCase "deposit count above 10,000 accepted (uint64 bounded)" Accept (rootWith (maxCounts' (\h -> h {depositCount = 10_001})))
   , commitCase "L2 count above 150,000 accepted (uint64 bounded)" Accept (commitTx rootAnchor [l2Count' 150_001] 2_000)
   , commitCase "L2 count at uint64 bound rejected" Reject (commitTx rootAnchor [l2Count' wordBound] 2_000)
-  , commitCase "sum of event counts at uint64 bound rejected" Reject (rootWith (maxCounts' (\h -> h {withdrawalCount = wordBound - 1, forcedCount = 1, depositCount = 0})))
-  , commitCase "total event count disagrees (root anchor)" Reject (rootWith (\h -> h {totalEventCount = 2, stepCount = 2}))
-  , commitCase "total event count disagrees (node anchor)" Reject (nodeWith (\h -> h {totalEventCount = 2, stepCount = 2}))
-  , commitCase "step count disagrees" Reject (rootWith (\h -> h {stepCount = 2}))
+  , commitCase "sum of event counts just under uint64 bound" Accept (rootWith (maxCounts' (\h -> h {withdrawalCount = wordBound - 3, forcedCount = 1, depositCount = 1})))
+  , commitCase "sum of event counts at uint64 bound rejected" Reject (rootWith (maxCounts' (\h -> h {withdrawalCount = wordBound - 2, forcedCount = 1, depositCount = 1})))
   , commitCase "transition-trace root empty" Reject (rootWith (\h -> h {traceRoot = emptyRoot}))
   , commitCase "event-to-step root of 31 bytes" Reject (rootWith (\h -> h {eventToStepRoot = bytes 31 0xd5}))
-  , commitCase "validation-traces root not empty" Reject (rootWith (\h -> h {validationTracesRoot = oneRoot}))
-  , commitCase "validation-trace count 1" Reject (rootWith (\h -> h {validationTraceCount = 1}))
   , commitCase
       "no event"
       Reject
-      (rootWith (\h -> h {depositsRoot = emptyRoot, traceRoot = emptyRoot, eventToStepRoot = emptyRoot, depositCount = 0, totalEventCount = 0, stepCount = 0}))
+      (rootWith (\h -> h {depositsRoot = emptyRoot, traceRoot = emptyRoot, eventToStepRoot = emptyRoot, depositCount = 0}))
   , commitCase "ledger root of 33 bytes" Reject (rootWith (\h -> h {utxosRoot = newUtxo <> "\0"}))
   , commitCase "ledger root of 31 bytes" Reject (rootWith (\h -> h {utxosRoot = BS.drop 1 newUtxo}))
   , commitCase "total fees at the bound" Reject (commitTx rootAnchor [l2Header wordBound] 2_000)
   ]
   where
-    maxCounts' f h = let m = f (maxCounts h) in m {totalEventCount = m.withdrawalCount + m.forcedCount + m.l2Count + m.depositCount, stepCount = m.withdrawalCount + m.forcedCount + m.l2Count + m.depositCount}
+    maxCounts' f = f . maxCounts
 
 mainnetCases :: [Case]
 mainnetCases =
@@ -872,13 +846,16 @@ mainnetCases =
 timeCases :: [Case]
 timeCases =
   [ commitCase "block covers no time" Reject (rootWith (\h -> h {endTime = 1_000}))
-  , commitCase "block ends after its commit time" Reject (rootWith (\h -> h {endTime = 2_500, blockSlot = slotEndingAt 2_000}))
+  , commitCase "block ends after its commit time" Reject (rootWith (\h -> h {endTime = 2_500}))
   , commitCase
       "L2 block ends before its commit time"
       Reject
       (commitTx rootAnchor [catchUpHeader {depositsRoot = emptyRoot, depositCount = 0, transactionsRoot = oneRoot, l2Count = 1}] 3_000)
-  , commitCase "block slot disagrees with the commit time" Reject (commitTx rootAnchor [catchUpHeader {blockSlot = slotEndingAt 3_000 + 1}] 3_000)
-  , commitCase "header recommitted at a later time" Reject (commitTx rootAnchor [rootHeader] 3_000)
+  , commitCase "missing protocol reference" Reject honestRoot {referenceInputs = take 4 honestRoot.referenceInputs}
+  , commitCase "block time before slot zero" Reject (withRef 4 (protocolRefWithSlots 1 2 (Constr 0 [I 2_001, I 0, I 1_000])) honestRoot)
+  , commitCase "slot before anchor, nonnegative" Accept (withRef 4 (protocolRefWithSlots 1 2 (Constr 0 [I 2_001, I 1, I 1_000])) honestRoot)
+  , commitCase "not the last millisecond" Reject (withRef 4 (protocolRefWithSlots 1 2 (Constr 0 [I 0, I 0, I 1_000])) honestRoot)
+  , commitCase "event-only header committed later" Accept (commitTx rootAnchor [rootHeader] 3_000)
   , commitCase "block time is not the commit time" Reject (commitTxBlocks rootAnchor [block 1_999 rootHeader] 2_000)
   , commitCase
       "header operator is not the redeemer's"
@@ -896,10 +873,6 @@ continuationCases =
       "a continuation after a catch-up block"
       Reject
       (let a = rootHeader {endTime = 1_500} in commitTx rootAnchor [a, continuation a] 2_000)
-  , commitCase
-      "a continuation at another slot"
-      Reject
-      (commitTx rootAnchor [rootHeader, (continuation rootHeader) {blockSlot = rootHeader.blockSlot + 1}] 2_000)
   , commitCase
       "a continuation by another operator"
       Reject

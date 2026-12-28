@@ -4,7 +4,6 @@
  * other members' and the replayer's own alike; one at or after a held event
  * leaves the block waiting on the hold. Evaluator failures are injected at
  * the validation package, per transaction. */
-import { NAMED_NETWORK_L1_SLOT_CONFIGS } from "@al-ft/midgard-core/l1-slot-config";
 import { ScriptEvaluationIndeterminateError } from "@al-ft/midgard-validation/phase-b";
 import { RejectCodes } from "@al-ft/midgard-validation/types";
 import { ValidationTraceStopped } from "@al-ft/midgard-validation/validation-machine";
@@ -61,8 +60,6 @@ vi.mock("@al-ft/midgard-validation", async (importOriginal) => {
   };
 });
 
-const l1SlotConfig = NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod;
-
 type Block = Awaited<ReturnType<typeof plutusExecutionEventsBlockFixture>>;
 
 const blockOf = async (spends: readonly EventSpend[]) =>
@@ -114,7 +111,7 @@ const unionOf = (...others: readonly CompleteCanonicalReplay[]) => {
   return {
     clock,
     union: createCompleteCanonicalReplayUnion([
-      createValidationTraceDisputeCompleteCanonicalReplay(l1SlotConfig, {
+      createValidationTraceDisputeCompleteCanonicalReplay({
         now: () => clock.now,
       }),
       ...others,

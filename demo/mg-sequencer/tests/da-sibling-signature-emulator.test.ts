@@ -70,7 +70,10 @@ const siblingOf = async (f: AvailabilityFixture) => {
     header,
     headerHash,
     commitment,
-    message: SDKDa.daAvailabilityAttestationMessage(commitment),
+    message: SDKDa.daAvailabilityAttestationMessage(
+      commitment,
+      f.target.stateQueueNode.block_time,
+    ),
   };
 };
 
@@ -82,7 +85,10 @@ const signedSiblings = async (f: AvailabilityFixture) => {
   expect(sibling.headerHash).not.toBe(f.target.headerHash);
 
   const member = f.committeeKeys[MEMBER]!;
-  const messageA = SDKDa.daAvailabilityAttestationMessage(f.commitment);
+  const messageA = SDKDa.daAvailabilityAttestationMessage(
+    f.commitment,
+    f.target.stateQueueNode.block_time,
+  );
   const memberOnA = signatureHex(member, messageA);
   const memberOnB = signatureHex(member, sibling.message);
   // Two valid signatures by one member over sibling headers.

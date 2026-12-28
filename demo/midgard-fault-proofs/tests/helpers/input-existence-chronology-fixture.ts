@@ -32,7 +32,6 @@ import {
   admitCompleteCanonicalReplayPredecessor,
   completeCanonicalReplayPredecessorStoreLedger,
 } from "../../src/workflow/complete-replay.admit-complete-canonical-replay-predecessor.js";
-import { fixtureBlockSlot } from "../support/emulator/header-fixtures.js";
 import { oracleLedgerRoot } from "../support/ledger-root-oracle.js";
 import { singleLedgerAt } from "../support/predecessor-ledger.js";
 import {
@@ -370,16 +369,12 @@ export const inputExistenceChronologyFixture = async (
           operatorVkey: executionHeader.operatorVkey,
           startTime: executionHeader.startTime,
           endTime: executionHeader.startTime + 30_000n,
-          blockSlot: fixtureBlockSlot(executionHeader.startTime + 30_000n),
         }),
     depositCount: BigInt(deposits.length),
     withdrawalCount: BigInt(withdrawals.length),
     forcedTransactionCount: BigInt(forced.length),
-    totalEventCount: BigInt(trace.length),
-    transitionStepCount: BigInt(trace.length),
     // The header pins the validation-trace pair to the empty tree; the body
     // keeps the built members and their count.
-    validationTraceCount: 0n,
     utxosRoot: await oracleLedgerRoot([...entries.values()]),
     depositsRoot: await countedEntriesRoot(SDK.ROOT_DOMAINS.deposits, deposits),
     withdrawalsRoot: await countedEntriesRoot(
@@ -398,7 +393,6 @@ export const inputExistenceChronologyFixture = async (
       SDK.ROOT_DOMAINS.eventToStep,
       events,
     ),
-    validationTracesRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
   };
   const headerHash = computeHash28(SDK.encodeHeaderCbor(header)).toString(
     "hex",

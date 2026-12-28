@@ -3,7 +3,6 @@
  * validation-trace fault the watcher's own claim preparer opens a case on,
  * and the same mint under a passing policy is healthy. */
 import { encodeMidgardTxOutput } from "@al-ft/midgard-core";
-import { NAMED_NETWORK_L1_SLOT_CONFIGS } from "@al-ft/midgard-core/l1-slot-config";
 import {
   buildCanonicalBlockFixture,
   outRefCbor,
@@ -63,7 +62,6 @@ describe("validation-trace journey fault", () => {
       ledgerOwnerSeedPhrase: account.seedPhrase,
       operatorVkey: "82".repeat(28),
       endTime: predecessor.header.endTime + 40_000n,
-      blockSlot: predecessor.header.blockSlot + 40n,
     };
   });
 
@@ -82,10 +80,8 @@ describe("validation-trace journey fault", () => {
   });
 
   it("prepares the exact claim the watcher opens the case on, bound to the staged block", async () => {
-    const l1SlotConfig = NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod;
     const block = await buildJourneyValidationTraceFault(input);
-    const replayer =
-      createValidationTraceDisputeCompleteCanonicalReplay(l1SlotConfig);
+    const replayer = createValidationTraceDisputeCompleteCanonicalReplay();
     const { decision, evidence } = await verifyJourneyFixture({
       category: "validationTraceDispute",
       replayer,
@@ -112,7 +108,6 @@ describe("validation-trace journey fault", () => {
       evidence,
       context,
       classification,
-      l1SlotConfig,
       onMaterial: (material) => {
         stepCount = material.stepCount;
       },

@@ -3,7 +3,6 @@ import * as SDKOperators from "@al-ft/midgard-sdk/operators";
 import { Effect } from "effect";
 
 import { requireUtxoWithUnit } from "../emulator/emulator-context.js";
-import { withCommitSlot } from "../emulator/header-fixtures.js";
 import { setupUnits } from "../emulator/setup-tx.setup-units.js";
 import {
   submitHeaderCommitTx,
@@ -22,7 +21,7 @@ export const commitInitializedProvedFixtureHeader = async ({
   readonly contracts: Parameters<typeof submitHeaderCommitTx>[0]["contracts"];
   readonly header: SDK.Header;
 }): Promise<Awaited<ReturnType<typeof submitSetupTx>>> => {
-  const header = withCommitSlot(contracts.l1SlotConfig, requestedHeader);
+  const header = requestedHeader;
   await Effect.runPromise(
     SDK.validateHeaderTransitionCommitmentsProgram(header),
   );

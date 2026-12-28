@@ -6,7 +6,6 @@
  * failure within its bounds still refuses the block. The evaluator failure
  * is injected at the pinned UPLC evaluator.
  */
-import { NAMED_NETWORK_L1_SLOT_CONFIGS } from "@al-ft/midgard-core/l1-slot-config";
 import * as SDKDa from "@al-ft/midgard-sdk/da";
 import { Effect } from "effect";
 import {
@@ -84,7 +83,11 @@ const scene = async (scenario: "passing" | "failing") => {
     onRefusal: (refusal) => refusals.push(refusal),
   });
   const source: ReplayedLedgerSource = {
-    protocolFees: async () => ({ minFeeA: 0n, minFeeB: 0n }),
+    protocolFees: async () => ({
+      minFeeA: 0n,
+      minFeeB: 0n,
+      l1SlotConfig: { zeroTime: 0, zeroSlot: 0, slotLength: 1000 },
+    }),
     headerAt: async (hash) => (hash === headerHash ? header : undefined),
     payloadAt: async (hash) =>
       hash === headerHash
@@ -95,7 +98,6 @@ const scene = async (scenario: "passing" | "failing") => {
       replayUserEvent: () => Effect.die("the block has no user event"),
       verifyForcedSource: () => Effect.die("the block has no forced order"),
     }),
-    l1SlotConfig: NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod,
   };
   return {
     ledger,

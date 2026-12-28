@@ -185,7 +185,6 @@ const openPredecessor = async () => {
       ledgerOwnerSeedPhrase: account.seedPhrase,
       operatorVkey: "82".repeat(28),
       endTime: predecessor.header.endTime + 40_000n,
-      blockSlot: predecessor.header.blockSlot + 40n,
     },
   };
 };
@@ -364,7 +363,6 @@ const buildFaultBlock = async (
     predecessor: input.predecessor,
     operatorVkey: input.operatorVkey,
     endTime: input.endTime,
-    blockSlot: input.blockSlot,
   };
   switch (category) {
     case "validationTraceDispute":
@@ -380,7 +378,6 @@ const buildFaultBlock = async (
         operatorVkey: input.operatorVkey,
         startTime: input.predecessor.header.endTime,
         endTime: input.endTime,
-        blockSlot: input.blockSlot,
         prevHeaderHash: input.predecessor.headerHash,
         prevUtxosRoot: input.predecessor.header.utxosRoot,
         priorLedger: journeyLedgerPairs(input.predecessor.ledgerEntries),

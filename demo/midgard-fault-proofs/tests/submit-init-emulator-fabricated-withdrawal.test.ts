@@ -73,7 +73,6 @@ import {
   publishRemovalReferenceScripts,
   submitFabricatedFamilyInit,
   submitSetupTx,
-  withCommitSlot,
 } from "./support/submit-init-emulator-shared.js";
 import { buildAndSubmit } from "./support/submit-steps.js";
 
@@ -259,22 +258,15 @@ const setupChallengedBlockOnEmulator = async (
       funderLucid,
       emulator.now() + FAMILY_HISTORY_HEADER_LEAD_MS,
     ) - 1;
-  // `header_v1_is_valid` (state-queue `CommitBlockHeader`) enforces the
-  // transition-commitment identities: `total_event_count` must equal the sum
-  // of the per-kind counts, `transition_step_count` must equal it, and the
-  // transition-trace/event-to-step roots must be non-empty 32-byte roots
-  // whenever that count is non-zero. Reusing the withdrawals counted root
-  // keeps the header committable without touching validation traces (no
-  // forced or L2 transactions in this block).
-  const header = withCommitSlot(contracts.l1SlotConfig, {
+  // A nonempty block needs nonempty trace and event-to-step roots.
+  // Reuse the counted source root for this fabricated-event fixture.
+  const header = {
     ...makeHeader(funderKeyHash, headerStartTime),
     withdrawalsRoot: counted.root,
     withdrawalCount: counted.count,
-    totalEventCount: counted.count,
-    transitionStepCount: counted.count,
     transitionTraceRoot: counted.root,
     eventToStepRoot: counted.root,
-  });
+  };
   const authenticDatum = Data.from(
     DATUM_AUTHENTIC_WITHDRAWAL_EVENT,
     SDK.WithdrawalOrderDatum,

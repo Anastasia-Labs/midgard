@@ -108,7 +108,7 @@ export const DA_SEQUENCER_BACKPRESSURE_BLOBS = 128;
 
 // A member's L1 work.
 
-/** How far a manifest header's `block_slot` may be after the member's L1
+/** How far a proposal's `block_time` may be after the member's L1
  * tip: twice the longest commit validity range. */
 export const DA_MANIFEST_WINDOW_MS = 960_000;
 /** Headers on the backfill wanted list; the landing comparison stops while

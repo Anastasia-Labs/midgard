@@ -248,7 +248,6 @@ describe("a validation-trace replay over its event pre-state", () => {
       protocolFees: block.evidence.observation.protocolFees!,
       event,
       ledger,
-      l1SlotConfig,
       verdict: { verdict: "rejected" },
     });
     const trace = await committed(input);
@@ -273,7 +272,6 @@ describe("a validation-trace replay over its event pre-state", () => {
       protocolFees: block.evidence.observation.protocolFees!,
       event,
       ledger,
-      l1SlotConfig,
       verdict: { verdict: "rejected" },
     });
     expect(
@@ -310,7 +308,6 @@ describe("a validation-trace replay over its event pre-state", () => {
         protocolFees: block.evidence.observation.protocolFees!,
         event,
         ledger: preState,
-        l1SlotConfig,
         verdict: { verdict: "rejected" },
       });
     await expectLocalFault(

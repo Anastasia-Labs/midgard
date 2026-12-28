@@ -155,12 +155,19 @@ const sealStackBlock = async (
             throw new Error("The journey block is already sealed");
           },
           named: async () => [],
-          unlanded: async () => [sealed],
+          unlanded: async () => [
+            { manifest: sealed, blockTimeMs: Number(block.header.endTime) },
+          ],
         },
       });
       try {
         return daBlobClientCommitProof(
-          await client.seal({ header, transactions: [], entries: [] }),
+          await client.seal({
+            header,
+            blockTimeMs: Number(block.header.endTime),
+            transactions: [],
+            entries: [],
+          }),
           deployment.contracts.daVerifier.withdrawalScriptHash,
         );
       } finally {

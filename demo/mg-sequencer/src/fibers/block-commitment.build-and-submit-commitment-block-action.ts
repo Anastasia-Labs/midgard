@@ -2,7 +2,6 @@ import { MAX_COMMIT_BLOCKS } from "@al-ft/midgard-sdk/core";
 import { Duration, Effect, Metric, Ref, Runtime } from "effect";
 
 import { MpfEngineStateDB, WithdrawalsDB } from "../database/index.js";
-import { canonicalSlotConfigForLucid } from "../lucid-time.js";
 import {
   FollowerWrite,
   runAtFollowerView,
@@ -14,7 +13,6 @@ import {
   landedStateQueueSnapshot,
   refreshStateQueueGlobalsFromSnapshot,
 } from "../services/landed-state-queue.js";
-import { Lucid } from "../services/lucid.js";
 import { MidgardContracts } from "../services/midgard-contracts.make-midgard-contract-runtime.js";
 import { invalidateCommitViews } from "../workers/commit-worker-message.js";
 import {
@@ -54,7 +52,6 @@ export const buildAndSubmitCommitmentBlockAction = (
     const workerStartedAt = Date.now();
     const globals = yield* Globals;
     const nodeConfig = yield* NodeConfig;
-    const lucid = yield* Lucid;
     const contracts = yield* MidgardContracts;
     // The worker below prepares and signs under this lease, so an unsigned
     // journal still present now was left by an attempt that stopped first.
@@ -126,7 +123,6 @@ export const buildAndSubmitCommitmentBlockAction = (
         data: {
           availableConfirmedBlock: snapshot.tailCommitBase.utxo,
           currentBlockStartTimeMs: snapshot.tailCommitBase.blockEndTimeMs,
-          forcedValidationSlotConfig: canonicalSlotConfigForLucid(lucid.api),
           ledgerStoreLeaseOwner,
           maxCommitBlocks,
           stateQueueLeaseToken,

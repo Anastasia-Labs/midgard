@@ -151,7 +151,7 @@ describe("the public listener's held blocks", () => {
           headerHash: block.headerHash,
           header: block.headerBytes,
           commitment: block.commitment,
-          blockSlot: block.header.blockSlot,
+          blockSlot: block.header.endTime / 1000n,
           blobs: blobs.map((blob) => ({
             blobId: blob.id,
             byteLength: blob.bytes.length,
@@ -170,7 +170,10 @@ describe("the public listener's held blocks", () => {
     order: (blobs: Buffer[]) => Buffer[] = (blobs) => blobs,
   ): Promise<LandingBlock> => {
     const { header, blobs } = await blockOverPayload(payload, entriesPerBlob);
-    return landingBlockOf({ ...header, blockSlot }, order(blobs));
+    return landingBlockOf(
+      { ...header, endTime: blockSlot * 1000n + 999n },
+      order(blobs),
+    );
   };
 
   beforeAll(async () => {

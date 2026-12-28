@@ -1,8 +1,10 @@
+import { blockSlotFromTime } from "@al-ft/midgard-core/l1-slot-config";
 import {
-  getHeaderFromStateQueueDatum,
   getLinkedListNodeViewFromUTxO,
+  getStateQueueNodeFromStateQueueDatum,
   HUB_ORACLE_ASSET_NAME,
   type NativeTxInclusionCarriage,
+  readProtocolSlotConfig,
   requireInputIndex,
   requireOwnSpendPurpose,
   requireReferenceInputIndex,
@@ -41,6 +43,7 @@ import {
   outRefLabel,
   parseOutRef,
   phasMembershipRewardAddress,
+  requireDeploymentScriptHash,
   requireSingletonUtxo,
   type ResolvedProverSigner,
   resolveFraudulentHeaderHash,
@@ -159,15 +162,23 @@ export const buildInvalidRangeStep01 = async ({
   const stateQueueNodeView = await Effect.runPromise(
     getLinkedListNodeViewFromUTxO(stateQueueBlockUtxo),
   );
-  const header = await Effect.runPromise(
-    getHeaderFromStateQueueDatum(stateQueueNodeView),
+  const { block_time } = await Effect.runPromise(
+    getStateQueueNodeFromStateQueueDatum(stateQueueNodeView),
   );
+  const { utxo, l1SlotConfig } = await readProtocolSlotConfig(
+    lucid,
+    requireDeploymentScriptHash(
+      resolvedDeployment.deploymentInfo,
+      "protocolParamsMint",
+    ),
+  );
+  const blockSlot = blockSlotFromTime(l1SlotConfig, block_time);
   requireNativeTxMatchesCompactCbor(txInclusion);
   const normalizedValidityRange = normalizeNativeTxValidityRange(
     txInclusion.nativeTx.body,
   );
   const violationReason = invalidRangeViolationReason({
-    blockSlot: header.blockSlot,
+    blockSlot,
     normalizedRange: normalizedValidityRange,
   });
   if (violationReason === null) {
@@ -214,6 +225,7 @@ export const buildInvalidRangeStep01 = async ({
         label: "invalid-range step 01 PHAS membership",
       });
   const referenceInputs = [
+    utxo,
     hubOracleUtxo,
     stateQueueBlockUtxo,
     ...chunks.map((chunk) => chunk.utxo),
@@ -225,7 +237,7 @@ export const buildInvalidRangeStep01 = async ({
       fraud_prover: signer.paymentKeyHash,
       data: {
         subject: acceptedVerdictSubject(txInclusion.nativeTxId),
-        block_slot: header.blockSlot,
+        block_slot: blockSlot,
         bad_tx_normalized_validity_range: normalizedValidityRange,
       },
     },
@@ -381,7 +393,7 @@ export const buildInvalidRangeStep01 = async ({
     firstStepAddress: contracts.invalidRange.steps[0].spendingScriptAddress,
     secondStepAddress: contracts.invalidRange.steps[1].spendingScriptAddress,
     nativeTxId: txInclusion.nativeTxId,
-    blockSlot: header.blockSlot,
+    blockSlot,
     normalizedValidityRange,
     violationReason,
     inputIndex: Number(resolvedLayout.inputIndex),

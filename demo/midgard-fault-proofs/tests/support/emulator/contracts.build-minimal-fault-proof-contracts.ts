@@ -248,12 +248,7 @@ export const buildMinimalFaultProofContracts = async (
      */
     readonly alwaysStateQueue?: boolean;
     readonly referenceScriptAuthPolicyId?: string;
-    /**
-     * The state-queue commit yield's slot mapping. Every emulator deployment
-     * keeps the Preprod default and starts its emulator on a whole second, so
-     * the emulator's slot boundaries fall on this mapping's and a committed
-     * header's `block_slot` names its commit slot.
-     */
+    /** Initial slot mapping for the protocol parameters datum. */
     readonly l1SlotConfig?: L1SlotConfig;
   } = {},
 ): Promise<
@@ -386,7 +381,6 @@ export const buildMinimalFaultProofContracts = async (
         maxPayloadBytes: bigint;
         maxPayloadNodes: bigint;
       };
-      readonly l1SlotConfig: typeof NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod;
       readonly disputeBondLovelace: bigint;
       readonly caseConfigInitializationNonce: UTxO;
     }) => Effect.Effect<T, E>,
@@ -397,7 +391,6 @@ export const buildMinimalFaultProofContracts = async (
     const familyContracts = await Effect.runPromise(
       build({
         eventHistoryBounds,
-        l1SlotConfig: NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod,
         disputeBondLovelace,
         caseConfigInitializationNonce: nonceUtxo,
         protocolParamsPolicyId: withHubOracle.protocolParams.policyId,
@@ -672,7 +665,7 @@ export const buildMinimalFaultProofContracts = async (
       availabilityChallengePolicyId,
       referenceScriptAuthPolicyId:
         referenceScriptAuthPolicyId ?? base.referenceScriptAuth.policyId,
-      l1SlotConfig,
+      protocolParamsPolicyId: withHubOracle.protocolParams.policyId,
     }),
   );
   const stateQueue = alwaysStateQueue

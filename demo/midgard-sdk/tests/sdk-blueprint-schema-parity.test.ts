@@ -276,23 +276,23 @@ describe("SDK/blueprint canonical V1 schema parity", () => {
   );
 
   it("reports two same-typed Int fields swapped in a TypeScript schema", () => {
-    // withdrawal_count (9) and deposit_count (12) are both `Int`, so only
+    // withdrawal_count (8) and deposit_count (11) are both `Int`, so only
     // their titles tell the two encodings apart.
     expect(
       refines(
-        withFieldsSwapped(SDK.HeaderSchema, 9, 12),
+        withFieldsSwapped(SDK.HeaderSchema, 8, 11),
         blueprintAbi.ref("midgard/ledger_state/HeaderV1"),
       ),
     ).toEqual([
       {
         path: "$.HeaderV1.withdrawal_count",
         message:
-          'field 9 is "withdrawal_count" in the blueprint, "depositCount" in TypeScript',
+          'field 8 is "withdrawal_count" in the blueprint, "depositCount" in TypeScript',
       },
       {
         path: "$.HeaderV1.deposit_count",
         message:
-          'field 12 is "deposit_count" in the blueprint, "withdrawalCount" in TypeScript',
+          'field 11 is "deposit_count" in the blueprint, "withdrawalCount" in TypeScript',
       },
     ]);
   });

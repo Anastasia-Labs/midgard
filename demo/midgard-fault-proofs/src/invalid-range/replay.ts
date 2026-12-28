@@ -1,7 +1,10 @@
 import { decodeMidgardForcedTxCompact } from "@al-ft/midgard-core";
 import * as SDK from "@al-ft/midgard-sdk/fraud-proof";
 
-import type { CanonicalBlockEvidence } from "../evidence/canonical-block-evidence.js";
+import {
+  type CanonicalBlockEvidence,
+  replayBlockSlot,
+} from "../evidence/canonical-block-evidence.js";
 import { forcedTxFromCoreCompact } from "../step-support.js";
 import { forcedTransactionSubject } from "../workflow/detection-subject.js";
 import {
@@ -29,7 +32,7 @@ export const detectInvalidRangeForcedReplay = (block: CanonicalBlockEvidence) =>
           sourceKey: transaction.key,
           rejectionReason: reason,
         }),
-        blockSlot: block.header.blockSlot,
+        blockSlot: replayBlockSlot(block),
         txBody: forcedTxFromCoreCompact(compact).body,
       });
       return invalidRangeEvidenceCloses(evidence)

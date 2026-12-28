@@ -149,7 +149,6 @@ const loadRetainedDeposit = async () => {
     operatorVkey: staged.current.header.operatorVkey,
     startTime: staged.predecessor.header.endTime,
     endTime: staged.current.header.endTime,
-    blockSlot: staged.current.header.blockSlot,
     prevHeaderHash: staged.predecessor.headerHash,
     prevUtxosRoot: staged.predecessor.header.utxosRoot,
     priorLedger: journeyLedgerPairs(
@@ -184,7 +183,6 @@ it
       ledgerOwnerSeedPhrase: accounts.operator.seedPhrase,
       operatorVkey: predecessor.header.operatorVkey,
       endTime: predecessor.header.endTime + 40000n,
-      blockSlot: predecessor.header.blockSlot + 40n,
       orderKey: { transactionId: "a1".repeat(32), outputIndex: 0n },
     });
     expect(block.control.replay.trace.verdict).toBe("accepted");
@@ -210,7 +208,6 @@ it
       ledgerOwnerSeedPhrase: accounts.operator.seedPhrase,
       operatorVkey: predecessor.header.operatorVkey,
       endTime: block.header.endTime,
-      blockSlot: block.header.blockSlot,
       orderKey: forcedOrigin.orderKey,
     });
     const healthy = await classifyFullCatalogueTransactionFixture({
@@ -387,7 +384,6 @@ it.each([
       ledgerOwnerSeedPhrase: account.seedPhrase,
       operatorVkey: "82".repeat(28),
       endTime: predecessor.header.endTime + 40_000n,
-      blockSlot: predecessor.header.blockSlot + 40n,
       orderKey,
     };
     const block = await buildJourneyScriptForcedFault(input);

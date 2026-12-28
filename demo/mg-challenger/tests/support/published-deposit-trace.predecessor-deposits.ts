@@ -117,7 +117,6 @@ export const publishedPredecessorLedger = async (
     operatorVkey: header.operatorVkey,
     startTime: header.startTime,
     endTime: header.endTime,
-    blockSlot: header.blockSlot,
     prevHeaderHash: header.prevHeaderHash,
     prevUtxosRoot: header.prevUtxosRoot,
     priorLedger,
@@ -147,7 +146,6 @@ export const buildPublishedDepositBlock = async (input: {
   event: SDK.DepositUTxO;
   operatorVkey: string;
   endTime: bigint;
-  blockSlot: bigint;
   honest: boolean;
 }) =>
   depositEventsRetainedBlock({
@@ -163,7 +161,6 @@ export const buildPublishedDepositBlock = async (input: {
     ),
     startTime: input.predecessor.header.endTime,
     endTime: input.endTime,
-    blockSlot: input.blockSlot,
     events: [
       {
         event: input.event.event,

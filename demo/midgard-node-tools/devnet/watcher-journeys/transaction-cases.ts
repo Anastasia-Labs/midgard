@@ -96,7 +96,6 @@ export type JourneyTransactionInput = {
   ledgerOwnerSeedPhrase: string;
   operatorVkey: string;
   endTime: bigint;
-  blockSlot: bigint;
 };
 
 /**
@@ -209,7 +208,6 @@ const buildJourneyTransaction = async (
     ledgerEntries: input.predecessor.ledgerEntries,
     operatorVkey: input.operatorVkey,
     endTime: input.endTime,
-    blockSlot: input.blockSlot,
   });
   if (!input.faulty && block.replay.trace.verdict !== "accepted")
     throw new Error("Journey recovery transaction failed honest validation");

@@ -20,7 +20,6 @@ import {
   plutusExecutionBlockFixture,
   type PlutusExecutionScenario,
 } from "./helpers/plutus-execution-block-fixture.js";
-import { l1SlotConfig } from "./support/validation-trace-claim-material.js";
 
 const defenseMaterial = async (
   scenario: PlutusExecutionScenario,
@@ -32,7 +31,6 @@ const defenseMaterial = async (
     predecessor: completeCanonicalReplayPredecessorStoreLedger(block),
     eventKey: block.eventKey,
     stepCount,
-    l1SlotConfig,
   });
 };
 

@@ -389,8 +389,6 @@ export const buildJourneyWithdrawnTransaction = async (
   ]);
   const eventCounts = {
     withdrawalCount: 1n,
-    totalEventCount: 2n,
-    transitionStepCount: 2n,
   };
   // The header keeps the base header's pinned validation-trace pair; only the
   // body declares its validation-trace members.

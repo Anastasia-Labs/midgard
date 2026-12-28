@@ -77,7 +77,7 @@ feeParams policy = step1Params policy <> [B protocolPolicy]
 step01Cases :: [Case]
 step01Cases =
   let withFees b tx = tx {referenceInputs = tx.referenceInputs <> [protocolRef minFeeA b]}
-      hdrAcc = headerDataFor txPhasRoot 1 emptyRoot 0 10
+      hdrAcc = headerDataFor txPhasRoot 1 emptyRoot 0
       accSt = state2 (acceptedSubject txFee.tfTxId) txFee txFee.tfTxId minFeeA (exactFeeB + 1)
       (txDirect, inclDirect) = acceptedBlockTx cat4 hdrAcc txFee txPhasRoot none accSt
       (txChunk, inclChunk) = acceptedChunkedBlockTx cat4 hdrAcc txFee txPhasRoot none accSt
@@ -87,12 +87,12 @@ step01Cases =
       (fRootP12, fMemP12) = forcedMembership forcedKey (forcedLeaf txFee (Just phase12Reason))
       (fRootP0, fMemP0) = forcedMembership forcedKey (forcedLeaf txFee (Just phase0Reason))
       (fRootBodyNet, fMemBodyNet) = forcedMembership forcedKey (forcedLeaf txFeeNet1 (Just wrongReason))
-      hdrFV = headerDataFor emptyRoot 0 fRootV 1 10
-      hdrFR = headerDataFor emptyRoot 0 fRootR 1 10
-      hdrFWR = headerDataFor emptyRoot 0 fRootWR 1 10
-      hdrFP12 = headerDataFor emptyRoot 0 fRootP12 1 10
-      hdrFP0 = headerDataFor emptyRoot 0 fRootP0 1 10
-      hdrFBodyNet = headerDataFor emptyRoot 0 fRootBodyNet 1 10
+      hdrFV = headerDataFor emptyRoot 0 fRootV 1
+      hdrFR = headerDataFor emptyRoot 0 fRootR 1
+      hdrFWR = headerDataFor emptyRoot 0 fRootWR 1
+      hdrFP12 = headerDataFor emptyRoot 0 fRootP12 1
+      hdrFP0 = headerDataFor emptyRoot 0 fRootP0 1
+      hdrFBodyNet = headerDataFor emptyRoot 0 fRootBodyNet 1
       (txFV, srcFV) = forcedContinueTx cat4 hdrFV fMemV none (state2 (forcedSubject txFee.tfTxId forcedKeyBytes Nothing) txFee txFee.tfTxId minFeeA (exactFeeB + 1))
       (txFR, srcFR) = forcedContinueTx cat4 hdrFR fMemR none (state2 (forcedSubject txFee.tfTxId forcedKeyBytes (Just feeReason)) txFee txFee.tfTxId minFeeA exactFeeB)
       (txFWR, srcFWR) = forcedContinueTx cat4 hdrFWR fMemWR none (state2 (forcedSubject txFee.tfTxId forcedKeyBytes (Just wrongReason)) txFee txFee.tfTxId minFeeA (exactFeeB + 1))

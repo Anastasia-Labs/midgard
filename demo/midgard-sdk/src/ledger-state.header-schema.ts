@@ -27,21 +27,15 @@ export const HeaderSchema = Data.Object({
   depositsRoot: MerkleRootSchema,
   transitionTraceRoot: MerkleRootSchema,
   eventToStepRoot: MerkleRootSchema,
-  validationTracesRoot: MerkleRootSchema,
   withdrawalCount: Data.Integer(),
   forcedTransactionCount: Data.Integer(),
   l2TransactionCount: Data.Integer(),
   depositCount: Data.Integer(),
-  totalEventCount: Data.Integer(),
-  transitionStepCount: Data.Integer(),
-  validationTraceCount: Data.Integer(),
   startTime: POSIXTimeSchema,
   endTime: POSIXTimeSchema,
-  blockSlot: Data.Integer(),
   totalFees: Data.Integer(),
   prevHeaderHash: HeaderHashSchema,
   operatorVkey: PubKeyHashSchema,
-  protocolVersion: Data.Integer(),
 });
 
 export type Header = Data.Static<typeof HeaderSchema>;
@@ -52,14 +46,10 @@ export const HeaderTransitionCommitmentsSchema = Data.Object({
   forcedTransactionsRoot: MerkleRootSchema,
   transitionTraceRoot: MerkleRootSchema,
   eventToStepRoot: MerkleRootSchema,
-  validationTracesRoot: MerkleRootSchema,
   withdrawalCount: Data.Integer(),
   forcedTransactionCount: Data.Integer(),
   l2TransactionCount: Data.Integer(),
   depositCount: Data.Integer(),
-  totalEventCount: Data.Integer(),
-  transitionStepCount: Data.Integer(),
-  validationTraceCount: Data.Integer(),
 });
 
 export type HeaderTransitionCommitments = Data.Static<
@@ -74,14 +64,10 @@ export const EMPTY_HEADER_TRANSITION_COMMITMENTS: HeaderTransitionCommitments =
     forcedTransactionsRoot: EMPTY_MERKLE_TREE_ROOT,
     transitionTraceRoot: EMPTY_MERKLE_TREE_ROOT,
     eventToStepRoot: EMPTY_MERKLE_TREE_ROOT,
-    validationTracesRoot: EMPTY_MERKLE_TREE_ROOT,
     withdrawalCount: 0n,
     forcedTransactionCount: 0n,
     l2TransactionCount: 0n,
     depositCount: 0n,
-    totalEventCount: 0n,
-    transitionStepCount: 0n,
-    validationTraceCount: 0n,
   };
 
 export type HeaderTransitionCommitmentSourceRoots = Pick<
@@ -106,12 +92,15 @@ export type MakeHeaderTransitionCommitmentsInput =
     Partial<
       Pick<
         HeaderTransitionCommitments,
-        "transitionTraceRoot" | "eventToStepRoot" | "transitionStepCount"
+        "transitionTraceRoot" | "eventToStepRoot"
       >
-    > & {
-      readonly validationTracesRoot: MerkleRoot;
-      readonly validationTraceCount: bigint;
-    };
+    >;
+
+export const headerEventCount = (h: HeaderTransitionCommitmentCounts): bigint =>
+  h.withdrawalCount +
+  h.forcedTransactionCount +
+  h.l2TransactionCount +
+  h.depositCount;
 
 export type ValidateHeaderTransitionCommitmentsInput =
   HeaderTransitionCommitments &

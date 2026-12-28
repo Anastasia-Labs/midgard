@@ -204,8 +204,6 @@ data HeaderRoots = HeaderRoots
   , hrForcedCount :: Integer
   , hrTraceRoot :: ByteString
   , hrEventRoot :: ByteString
-  , hrTotalEvents :: Integer
-  , hrStepCount :: Integer
   }
 
 defaultHeaderRoots :: HeaderRoots
@@ -216,8 +214,6 @@ defaultHeaderRoots =
     , hrForcedCount = 0
     , hrTraceRoot = emptyMerkleTreeRoot
     , hrEventRoot = emptyMerkleTreeRoot
-    , hrTotalEvents = 0
-    , hrStepCount = 0
     }
 
 headerD :: HeaderRoots -> Data
@@ -232,21 +228,15 @@ headerD hr =
     , B emptyMerkleTreeRoot
     , B hr.hrTraceRoot
     , B hr.hrEventRoot
-    , B emptyMerkleTreeRoot
     , I 0
     , I hr.hrForcedCount
     , I 0
     , I 0
-    , I hr.hrTotalEvents
-    , I hr.hrStepCount
-    , I 0
     , I 1_000
     , I 2_000
-    , I 10
     , I 0
     , B (bs 28 0x00)
     , B (bs 28 0x26)
-    , I 1
     ]
 
 threadNameFor :: Data -> ByteString
@@ -302,8 +292,7 @@ mkPreStateBundle evKey phaseTag stepIdx evStepIdx stepSchemaVer totalCnt =
           defaultHeaderRoots
             { hrTraceRoot = stRoot
             , hrEventRoot = evRoot
-            , hrTotalEvents = totalCnt
-            , hrStepCount = totalCnt
+            , hrForcedCount = totalCnt
             }
       evMem = Constr 0 [domainD 5, B evRoot, B evPhas, I totalCnt, evKey, evVal, List []]
       stMem = Constr 0 [domainD 4, B stRoot, B stPhas, I totalCnt, I stepIdx, stepVal, List []]
@@ -505,7 +494,7 @@ eventStepIndexCases :: [TxCase]
 eventStepIndexCases =
   [ TxCase "cost: L2 direct carried event door (step 0 of 1)" (phasTx b0.pbEventPhas b0.pbEventKey b0.pbEventVal) [b0.pbHeader, acceptedSubject, carriedMemDirect b0.pbEventPhas b0.pbEventKey b0.pbEventVal] (Returns (I 0))
   , TxCase "cost: Forced published-chunk event door (step 4 of 5)" (chunkTx bF.pbEventPhas bF.pbEventKey bF.pbEventVal [0, 1]) [bF.pbHeader, forcedRejectedSubject, carriedMemChunk bF.pbEventPhas bF.pbEventKey bF.pbEventVal [0, 1]] (Returns (I 4))
-  , TxCase "step_index == transition_step_count fails" (phasTx bPast.pbEventPhas bPast.pbEventKey bPast.pbEventVal) [bPast.pbHeader, acceptedSubject, carriedMemDirect bPast.pbEventPhas bPast.pbEventKey bPast.pbEventVal] Fails
+  , TxCase "step_index equal to event count fails" (phasTx bPast.pbEventPhas bPast.pbEventKey bPast.pbEventVal) [bPast.pbHeader, acceptedSubject, carriedMemDirect bPast.pbEventPhas bPast.pbEventKey bPast.pbEventVal] Fails
   , TxCase "negative step_index -1 fails" (phasTx bNeg.pbEventPhas bNeg.pbEventKey bNeg.pbEventVal) [bNeg.pbHeader, acceptedSubject, carriedMemDirect bNeg.pbEventPhas bNeg.pbEventKey bNeg.pbEventVal] Fails
   , TxCase "wrong header event_to_step_root fails" (phasTx b0.pbEventPhas b0.pbEventKey b0.pbEventVal) [hdrBadRoot, acceptedSubject, carriedMemDirect b0.pbEventPhas b0.pbEventKey b0.pbEventVal] Fails
   , TxCase "wrong phase fails" (phasTx bBadPh.pbEventPhas bBadPh.pbEventKey bBadPh.pbEventVal) [bBadPh.pbHeader, acceptedSubject, carriedMemDirect bBadPh.pbEventPhas bBadPh.pbEventKey bBadPh.pbEventVal] Fails
@@ -518,7 +507,7 @@ eventStepIndexCases =
     bPast = mkPreStateBundle (Constr 2 [B txIdFixture]) 2 1 1 1 1
     bNeg = mkPreStateBundle (Constr 2 [B txIdFixture]) 2 (-1) (-1) 1 1
     bBadPh = mkPreStateBundle (Constr 2 [B txIdFixture]) 1 0 0 1 1
-    hdrBadRoot = headerD defaultHeaderRoots {hrEventRoot = commitModel 5 (bs 32 0xaa) 1, hrTotalEvents = 1, hrStepCount = 1}
+    hdrBadRoot = headerD defaultHeaderRoots {hrEventRoot = commitModel 5 (bs 32 0xaa) 1, hrForcedCount = 1}
 
 selectedPreStateCases :: [TxCase]
 selectedPreStateCases =

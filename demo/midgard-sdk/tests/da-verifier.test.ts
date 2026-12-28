@@ -94,25 +94,28 @@ describe("da_verifier real Plutus V3 UPLC emulator evaluation", () => {
     } = await seed(lucid, true);
     const first = commitment("22".repeat(28));
     const second = commitment("33".repeat(28));
+    const upper = emulator.now() + 60_000;
+    const blockTime = BigInt(upper - 1);
     const withdraw = (
       proofs: readonly DaCommitProof[],
       pool = backedPoolUtxo,
     ) =>
       lucid
         .newTx()
+        .validTo(upper)
         .readFrom([daParamsUtxo, pool])
         .withdraw(verifierRewardAddress, 0n, daVerifierWithdrawal(proofs))
         .attach.Script(committeeVerifier.withdrawalScript)
         .complete({ localUPLCEval: true });
 
-    const quorum = await signatures(first);
+    const quorum = await signatures(first, blockTime);
     const validProof = proof(first, quorum);
     expect(validProof.daCommitment.toString("hex")).toBe(
       daAvailabilityCommitmentHash(first),
     );
     const validWithdrawTx = await withdraw([
       validProof,
-      proof(second, await signatures(second)),
+      proof(second, await signatures(second, blockTime)),
     ]);
     await lucid.awaitTx(
       await (await validWithdrawTx.sign.withWallet().complete()).submit(),
@@ -120,7 +123,7 @@ describe("da_verifier real Plutus V3 UPLC emulator evaluation", () => {
 
     const refused = /failed script execution Withdraw/iu;
     await expect(
-      withdraw([proof(first, await signatures(first, [0]))]),
+      withdraw([proof(first, await signatures(first, blockTime, [0]))]),
     ).rejects.toThrow(refused);
     await expect(
       withdraw(

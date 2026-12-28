@@ -8,7 +8,6 @@
  * verified head starts from a DA peer's ledger of the confirmed head.
  */
 import { DaRequestResponseProtocol } from "@al-ft/midgard-core/da-transport";
-import { NAMED_NETWORK_L1_SLOT_CONFIGS } from "@al-ft/midgard-core/l1-slot-config";
 import {
   createLedgerStore,
   createMemoryLedgerStorage,
@@ -90,7 +89,11 @@ const followerAt = (
   window: readonly ReplayedLedgerChainBlock[] = [],
 ): WatcherFollowerReplaySource => ({
   epoch: () => 0,
-  protocolFees: async () => ({ minFeeA: 0n, minFeeB: 0n }),
+  protocolFees: async () => ({
+    minFeeA: 0n,
+    minFeeB: 0n,
+    l1SlotConfig: { zeroTime: 0, zeroSlot: 0, slotLength: 1000 },
+  }),
   headerAt: async (headerHash) =>
     blocks.find((block) => block.headerHash === headerHash)?.header,
   ledgerWindow: async () => ({
@@ -162,7 +165,6 @@ describe(
       });
       const keeper = createWatcherReplayedLedger({
         follower: followerAt([liar], liar, durable),
-        l1SlotConfig: NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod,
         availabilityAuthority,
         store,
         verifiedHead,
@@ -197,7 +199,6 @@ describe(
       const unverified: ReplayedLedgerUnverified[] = [];
       const keeper = createWatcherReplayedLedger({
         follower: followerAt(chain.blocks, b1, durable),
-        l1SlotConfig: NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod,
         availabilityAuthority,
         store,
         verifiedHead,
@@ -228,7 +229,6 @@ describe(
       const logged: string[] = [];
       const keeper = createWatcherReplayedLedger({
         follower: followerAt(chain.blocks, tip, [], window),
-        l1SlotConfig: NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod,
         availabilityAuthority,
         store,
         verifiedHead,
@@ -279,7 +279,6 @@ describe(
         const unverified: ReplayedLedgerUnverified[] = [];
         const keeper = createWatcherReplayedLedger({
           follower: followerAt(chain.blocks, tip, durable),
-          l1SlotConfig: NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod,
           availabilityAuthority,
           store,
           verifiedHead,

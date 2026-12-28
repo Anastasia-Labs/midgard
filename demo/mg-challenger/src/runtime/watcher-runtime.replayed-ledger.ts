@@ -113,7 +113,6 @@ export const createWatcherRuntimeReplayHost = (
         watcherReplayAvailabilityAuthority(deploymentIdentity);
       const keeper = createWatcherReplayedLedger({
         follower: source,
-        l1SlotConfig,
         store: replicaStore.store,
         verifiedHead: replicaStore.storage.verifiedHead,
         ...(daReader === undefined ? {} : { daReader }),

@@ -410,7 +410,7 @@ export const captureValidationTraceVerifySource = async ({
     computationThreadPolicyId:
       deployment.init.contracts.computationThread.policyId,
     protocolParams: (
-      await SDK.readProtocolFees(lucid, deployment.protocolParamsPolicyId)
+      await SDK.readProtocolParams(lucid, deployment.protocolParamsPolicyId)
     ).utxo,
     sourceReferenceScript: references.source,
     caseReferenceScript: references.case,

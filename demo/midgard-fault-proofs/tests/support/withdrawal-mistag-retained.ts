@@ -20,7 +20,6 @@ import {
   buildCanonicalBlockFixture,
 } from "../helpers/canonical-block-evidence-fixture.js";
 import { withPlaceholderWithdrawalBlock } from "../helpers/canonical-block-evidence-fixture.with-placeholder-withdrawal.js";
-import { fixtureBlockSlot } from "./emulator/header-fixtures.js";
 import { oracleLedgerRoot } from "./ledger-root-oracle.js";
 import { ledgerAtAfter } from "./predecessor-ledger.js";
 import {
@@ -69,7 +68,6 @@ export const retainedBlock = async ({
     ...predecessorBase.header,
     operatorVkey,
     prevHeaderHash: SDK.GENESIS_HEADER_HASH,
-    blockSlot: fixtureBlockSlot(BigInt(now + 1000), 9n),
   };
   const predecessorHash = computeHash28(
     SDK.encodeHeaderCbor(predecessorHeader),
@@ -98,10 +96,7 @@ export const retainedBlock = async ({
   const header = {
     ...base.header,
     withdrawalCount: source.count,
-    totalEventCount: source.count,
-    transitionStepCount: trace.count,
     operatorVkey,
-    blockSlot: fixtureBlockSlot(base.header.endTime, 10n),
     withdrawalsRoot: source.root,
     eventToStepRoot: event.root,
     transitionTraceRoot: trace.root,

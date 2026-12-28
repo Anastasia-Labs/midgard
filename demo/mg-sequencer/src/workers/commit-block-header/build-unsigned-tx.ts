@@ -318,7 +318,6 @@ export const buildUnsignedCommitTx = <DaE = never, DaR = never>(
           transitionCommitments,
           BigInt(blockEndTimeMs),
           {
-            blockSlot: BigInt(lucid.api.unixTimeToSlot(blockTimeMs)),
             totalFees,
           },
         );

@@ -108,7 +108,7 @@ export type ReplicaBlockMaterial = BlockReplayMaterial &
   Readonly<{ commitTxHash?: string }>;
 
 export type WatcherFollowerReplaySource = Readonly<{
-  readonly protocolFees: () => Promise<SDK.ProtocolFees>;
+  readonly protocolFees: () => Promise<SDK.ProtocolParams>;
   epoch(): number;
   /** The header as its authenticated admission carries it, or `undefined`
    * once the follower holds no node row of it. */
@@ -175,7 +175,7 @@ export const createWatcherFollowerReplaySource = (
     const row = (
       await input.store.transaction("read", (tx) =>
         tx.query(
-          `SELECT * FROM ${WATCHER_QUEUE_OUTPUTS_TABLE} WHERE kind = 'node' AND header_hash = ? ORDER BY from_slot LIMIT 1`,
+          `SELECT * FROM ${WATCHER_QUEUE_OUTPUTS_TABLE} WHERE kind = 'node' AND header_hash = ? ORDER BY (to_slot IS NULL) DESC, from_slot DESC LIMIT 1`,
           [Buffer.from(hash, "hex")],
         ),
       )
@@ -238,7 +238,7 @@ export const createWatcherFollowerReplaySource = (
             input.observationAuthority.protocolScriptHashes.protocolParamsMint,
           ),
         )
-        .then(SDK.decodeProtocolFees),
+        .then(SDK.decodeProtocolParams),
     headerAt: (headerHash) => watcherAdmittedHeader(input.store, headerHash),
     ledgerWindow,
     confirmed: async (observation) => {
@@ -410,7 +410,7 @@ export const createWatcherFollowerReplaySource = (
       const row = (
         await input.store.transaction("read", (tx) =>
           tx.query(
-            `SELECT state_queue_node_cbor FROM ${WATCHER_QUEUE_OUTPUTS_TABLE} WHERE kind = 'node' AND header_hash = ? ORDER BY from_slot DESC LIMIT 1`,
+            `SELECT state_queue_node_cbor FROM ${WATCHER_QUEUE_OUTPUTS_TABLE} WHERE kind = 'node' AND header_hash = ? ORDER BY (to_slot IS NULL) DESC, from_slot DESC LIMIT 1`,
             [Buffer.from(headerHash, "hex")],
           ),
         )

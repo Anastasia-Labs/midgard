@@ -1,5 +1,6 @@
 import { Trie } from "@aiken-lang/merkle-patricia-forestry";
 import * as CoreCodec from "@al-ft/midgard-core/codec";
+import { blockSlotFromTime } from "@al-ft/midgard-core/l1-slot-config";
 import {
   type L1SlotConfig,
   l1SlotToPosixTimeMs,
@@ -285,8 +286,8 @@ export const verifyViewCountsRootsAndLeaves = async (
     BigInt(view.transactions.length) !== header.l2TransactionCount ||
     BigInt(view.transaction_preimages.length) !== header.l2TransactionCount ||
     BigInt(view.deposits.length) !== header.depositCount ||
-    BigInt(view.transition_trace.length) !== header.transitionStepCount ||
-    BigInt(view.event_to_step.length) !== header.totalEventCount
+    BigInt(view.transition_trace.length) !== SDK.headerEventCount(header) ||
+    BigInt(view.event_to_step.length) !== SDK.headerEventCount(header)
   ) {
     return oracleFail("da_count_parity_mismatch", "da");
   }
@@ -421,7 +422,6 @@ export const verifyHeaderStage = async (input: {
 }): Promise<OracleBlockVerdict | null> => {
   const { header, headerHash } = input.candidate;
   const checks: readonly (readonly [boolean, string])[] = [
-    [header.protocolVersion !== 1n, "header_protocol_version_invalid"],
     [
       header.prevHeaderHash !== input.predecessorHeaderHash,
       "header_prev_hash_mismatch",
@@ -434,8 +434,7 @@ export const verifyHeaderStage = async (input: {
       header.startTime !== input.predecessorHeader.endTime,
       "header_start_time_mismatch",
     ],
-    [header.totalEventCount <= 0n, "header_empty_block"],
-    [header.blockSlot < 0n, "header_negative_block_slot"],
+    [SDK.headerEventCount(header) <= 0n, "header_empty_block"],
   ];
   const bad = checks.find(([failed]) => failed);
   if (bad !== undefined) return oracleFail(bad[1], "header");
@@ -448,15 +447,17 @@ export const verifyHeaderStage = async (input: {
     return oracleFail(`header_hash_failed:${errorMsg(error)}`, "header");
   }
   const slotEnd =
-    l1SlotToPosixTimeMs(input.l1SlotConfig, header.blockSlot) +
+    l1SlotToPosixTimeMs(
+      input.l1SlotConfig,
+      blockSlotFromTime(input.l1SlotConfig, header.endTime),
+    ) +
     BigInt(input.l1SlotConfig.slotLength) -
     1n;
   const slotAligned =
     header.startTime === header.endTime
-      ? header.blockSlot === input.predecessorHeader.blockSlot &&
-        header.endTime === slotEnd &&
+      ? header.endTime === slotEnd &&
         header.l2TransactionCount > 0n &&
-        header.totalEventCount === header.l2TransactionCount
+        SDK.headerEventCount(header) === header.l2TransactionCount
       : header.startTime < header.endTime &&
         header.endTime <= slotEnd &&
         (header.l2TransactionCount === 0n || header.endTime === slotEnd);

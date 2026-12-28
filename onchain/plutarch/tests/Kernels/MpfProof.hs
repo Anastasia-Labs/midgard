@@ -782,23 +782,17 @@ distinctHeaderD =
     , B (commitModel 1 (bs 32 0x11) 11) -- 3: forced_transactions_root (dom 1)
     , B (commitModel 2 (bs 32 0x12) 12) -- 4: transactions_root (dom 2)
     , B (commitModel 3 (bs 32 0x13) 13) -- 5: deposits_root (dom 3)
-    , B (commitModel 4 (bs 32 0x14) 14) -- 6: transition_trace_root (dom 4 -> field 14!)
-    , B (commitModel 5 (bs 32 0x15) 15) -- 7: event_to_step_root (dom 5 -> field 13!)
-    , B (commitModel 6 (bs 32 0x16) 16) -- 8: validation_traces_root (dom 6)
-    , I 10 -- 9: withdrawal_count
-    , I 11 -- 10: forced_transaction_count
-    , I 12 -- 11: l2_transaction_count
-    , I 13 -- 12: deposit_count
-    , I 15 -- 13: total_event_count (dom 5!)
-    , I 14 -- 14: transition_step_count (dom 4!)
-    , I 16 -- 15: validation_trace_count
+    , B (commitModel 4 (bs 32 0x14) 46) -- 6: transition_trace_root (dom 4)
+    , B (commitModel 5 (bs 32 0x15) 46) -- 7: event_to_step_root (dom 5)
+    , I 10 -- 8: withdrawal_count
+    , I 11 -- 9: forced_transaction_count
+    , I 12 -- 10: l2_transaction_count
+    , I 13 -- 11: deposit_count
     , I 1_000
     , I 2_000
-    , I 10
     , I 0
     , B (bs 28 0x00)
     , B (bs 28 0x26)
-    , I 1
     ]
 
 emptyHeaderD :: Data
@@ -813,21 +807,15 @@ emptyHeaderD =
     , B emptyMerkleTreeRoot
     , B emptyMerkleTreeRoot
     , B emptyMerkleTreeRoot
-    , B emptyMerkleTreeRoot
-    , I 0
-    , I 0
-    , I 0
     , I 0
     , I 0
     , I 0
     , I 0
     , I 1_000
     , I 2_000
-    , I 10
     , I 0
     , B (bs 28 0x00)
     , B (bs 28 0x26)
-    , I 1
     ]
 
 ownerFix, hdrHashFix, targetKeyFix, absNbKeyFix, targetValHashFix, absNbValHashFix, chunkHolderHash :: ByteString
@@ -884,20 +872,20 @@ headerCountedCommitmentCases =
   , ProbeCase "domain 1 ForcedTransactionsV1" [distinctHeaderD, domainD 1] (Returns (List [B (commitModel 1 (bs 32 0x11) 11), I 11]))
   , ProbeCase "domain 2 TransactionsV1" [distinctHeaderD, domainD 2] (Returns (List [B (commitModel 2 (bs 32 0x12) 12), I 12]))
   , ProbeCase "domain 3 Deposits" [distinctHeaderD, domainD 3] (Returns (List [B (commitModel 3 (bs 32 0x13) 13), I 13]))
-  , ProbeCase "cost: domain 4 TransitionTrace (swapped field 14)" [distinctHeaderD, domainD 4] (Returns (List [B (commitModel 4 (bs 32 0x14) 14), I 14]))
-  , ProbeCase "cost: domain 5 EventToStep (swapped field 13)" [distinctHeaderD, domainD 5] (Returns (List [B (commitModel 5 (bs 32 0x15) 15), I 15]))
-  , ProbeCase "domain 6 ValidationTraces" [distinctHeaderD, domainD 6] (Returns (List [B (commitModel 6 (bs 32 0x16) 16), I 16]))
+  , ProbeCase "cost: domain 4 TransitionTrace" [distinctHeaderD, domainD 4] (Returns (List [B (commitModel 4 (bs 32 0x14) 46), I 46]))
+  , ProbeCase "cost: domain 5 EventToStep" [distinctHeaderD, domainD 5] (Returns (List [B (commitModel 5 (bs 32 0x15) 46), I 46]))
+  , ProbeCase "unknown domain" [distinctHeaderD, domainD 6] Fails
   ]
 
 challengeMatchesHeaderCases :: [ProbeCase]
 challengeMatchesHeaderCases =
-  [ ProbeCase "cost: matching domain 4 TransitionTrace" [ch 4 (bs 32 0x14) 14, distinctHeaderD, B hdrHashFix, domainD 4] (Returns (boolD True))
-  , ProbeCase "cost: matching domain 5 EventToStep" [ch 5 (bs 32 0x15) 15, distinctHeaderD, B hdrHashFix, domainD 5] (Returns (boolD True))
+  [ ProbeCase "cost: matching domain 4 TransitionTrace" [ch 4 (bs 32 0x14) 46, distinctHeaderD, B hdrHashFix, domainD 4] (Returns (boolD True))
+  , ProbeCase "cost: matching domain 5 EventToStep" [ch 5 (bs 32 0x15) 46, distinctHeaderD, B hdrHashFix, domainD 5] (Returns (boolD True))
   , ProbeCase "matching empty domain 2 count 0" [ch 2 emptyMerkleTreeRoot 0, emptyHeaderD, B hdrHashFix, domainD 2] (Returns (boolD True))
-  , ProbeCase "wrong header_hash returns False" [ch 4 (bs 32 0x14) 14, distinctHeaderD, B (bs 28 0x99), domainD 4] (Returns (boolD False))
-  , ProbeCase "challenge domain mismatch returns False" [ch 5 (bs 32 0x14) 14, distinctHeaderD, B hdrHashFix, domainD 4] (Returns (boolD False))
-  , ProbeCase "wrong expected_root returns False" [ch 4 (bs 32 0x99) 14, distinctHeaderD, B hdrHashFix, domainD 4] (Returns (boolD False))
-  , ProbeCase "wrong expected_leaf_count returns False" [ch 4 (bs 32 0x14) 15, distinctHeaderD, B hdrHashFix, domainD 4] (Returns (boolD False))
+  , ProbeCase "wrong header_hash returns False" [ch 4 (bs 32 0x14) 46, distinctHeaderD, B (bs 28 0x99), domainD 4] (Returns (boolD False))
+  , ProbeCase "challenge domain mismatch returns False" [ch 5 (bs 32 0x14) 46, distinctHeaderD, B hdrHashFix, domainD 4] (Returns (boolD False))
+  , ProbeCase "wrong expected_root returns False" [ch 4 (bs 32 0x99) 46, distinctHeaderD, B hdrHashFix, domainD 4] (Returns (boolD False))
+  , ProbeCase "wrong expected_leaf_count returns False" [ch 4 (bs 32 0x14) 45, distinctHeaderD, B hdrHashFix, domainD 4] (Returns (boolD False))
   ]
   where
     ch dom phasR cnt = challengeD ownerFix hdrHashFix dom targetKeyFix targetValHashFix phasR cnt 0

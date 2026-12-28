@@ -71,7 +71,12 @@ export const transaction = (byteLength: number): DaBlobClientTransaction => ({
 export const block = (
   transactions: readonly DaBlobClientTransaction[],
   entries: readonly DaEntry[] = [],
-): DaBlobClientBlock => ({ header: randomBytes(64), transactions, entries });
+): DaBlobClientBlock => ({
+  blockTimeMs: 999,
+  header: randomBytes(64),
+  transactions,
+  entries,
+});
 
 export const headerHashOf = (sealed: DaBlobClientBlock): Buffer =>
   computeHash28(sealed.header);
@@ -95,7 +100,9 @@ export const memorySealedBlocks = () => {
     },
     unlanded: () =>
       Promise.resolve(
-        [...rows].filter(([key]) => !landed.has(key)).map(([, row]) => row),
+        [...rows]
+          .filter(([key]) => !landed.has(key))
+          .map(([, manifest]) => ({ manifest, blockTimeMs: 999 })),
       ),
     named: (blobIds) => {
       const names = new Set(
@@ -360,6 +367,7 @@ export const daClientRig = () => {
           Buffer.from(proof.packedWitnesses.subarray(at * 65, at * 65 + 65)),
       );
       const checked = await verifyAndPackCommitteeWitnesses({
+        blockTimeMs: 999n,
         commitment,
         committeeVkeysHex: context.committeeVkeysHex,
         witnesses,

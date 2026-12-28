@@ -37,7 +37,6 @@ module Midgard.FaultProof.ValidationTrace.Claim (
 ) where
 
 import Data.ByteString (ByteString)
-import Midgard.FaultProof.Common (protocolVersionV1)
 import Midgard.FaultProof.ValidationTrace.Core (
   machineVersion,
   noRejectionCodeHash,
@@ -70,6 +69,7 @@ import Midgard.Lib.NativeTx.Compact.Source (
  )
 import Midgard.Lib.NativeTx.FieldAccess.Doors (emptyFieldCommitment)
 import Midgard.Lib.TransitionTrace (
+  peventCount,
   eventToStepRootDomain,
   forcedTransactionsV1RootDomain,
   pverifyIndexedTraceProof,
@@ -173,13 +173,12 @@ pclaimEventKey :: Term s PData -> Term s PData
 pclaimEventKey claim = pat 4 (pconstrFields (pat 2 (pconstrFields claim)))
 
 {- | @validation_claim_v1.derive_validation_context_cbor@.
-The header provides end time and slot. The deployment fixes the network and
-source verification reads the current fee coefficients.
+The header provides end time. Source verification derives the slot from
+the authenticated block time and reads the live fee coefficients.
 -}
-pderiveValidationContextCbor :: Term s (PData :--> PData :--> PData :--> PData :--> PByteString)
-pderiveValidationContextCbor = phoistAcyclic $ plam $ \netIdD minFeeAD minFeeBD header ->
-  pats [17, 18] (pconstrFields header) $ \case
-    [endTimeD, blockSlotD] ->
+pderiveValidationContextCbor :: Term s (PData :--> PData :--> PData :--> PData :--> PInteger :--> PByteString)
+pderiveValidationContextCbor = phoistAcyclic $ plam $ \netIdD minFeeAD minFeeBD header blockSlot ->
+  plet (pat 13 (pconstrFields header)) $ \endTimeD ->
       pserialiseData
         # ( plistData
               # ( pconsBuiltin
@@ -194,7 +193,7 @@ pderiveValidationContextCbor = phoistAcyclic $ plam $ \netIdD minFeeAD minFeeBD 
                                             # minFeeAD
                                             # ( pconsBuiltin
                                                   # minFeeBD
-                                                  # (pconsBuiltin # blockSlotD # pcon PNil)
+                                                  # (pconsBuiltin # pforgetData (pdata blockSlot) # pcon PNil)
                                               )
                                         )
                                   )
@@ -202,16 +201,15 @@ pderiveValidationContextCbor = phoistAcyclic $ plam $ \netIdD minFeeAD minFeeBD 
                       )
                 )
           )
-    _ -> perror
 
 {- | @validation_claim_v1.derive_initial_state@.
 Encodes the three definite-length source byte strings once and reuses them for
 both the proof commitment and the first field-scan witness (whose five constant
 integers @(0, 0, 0, -1, 0)@ are the 5-byte literal @firstFieldScanIntsCbor@).
 -}
-pderiveInitialState :: Term s (PData :--> PData :--> PData :--> PData :--> PData :--> PData :--> PByteString :--> PData)
-pderiveInitialState = phoistAcyclic $ plam $ \netIdD minFeeAD minFeeBD header eventKey source preUtxosRoot ->
-  plet (pderiveValidationContextCbor # netIdD # minFeeAD # minFeeBD # header) $ \contextCbor ->
+pderiveInitialState :: Term s (PData :--> PData :--> PData :--> PData :--> PInteger :--> PData :--> PData :--> PByteString :--> PData)
+pderiveInitialState = phoistAcyclic $ plam $ \netIdD minFeeAD minFeeBD header blockSlot eventKey source preUtxosRoot ->
+  plet (pderiveValidationContextCbor # netIdD # minFeeAD # minFeeBD # header # blockSlot) $ \contextCbor ->
     pconstr source $ \srcTag srcFs ->
       pnonEmpty (pconstrFields (pat 5 (pconstrFields (pat 0 srcFs)))) $ \txIdD afterTxId ->
         pfieldsN 3 (pconstrFields (pat 0 afterTxId)) $ \case
@@ -285,11 +283,11 @@ pcommittedClaimStructureIsValid = phoistAcyclic $ plam $ \header witness ->
   pfieldsN 3 (pconstrFields witness) $ \case
     [versionD, tsmD, etsD] -> \_ ->
       pasInt # versionD #== pconstant claimVersion
-        #&& pats [6, 7, 13, 14, 22] (pconstrFields header)
+        #&& pats [6, 7, 8, 9, 10, 11] (pconstrFields header)
           ( \case
-              [traceRootD, etsRootD, totalEventCountD, stepCountD, protoVerD] ->
-                pasInt # protoVerD #== pconstant protocolVersionV1
-                  #&& pverifyIndexedTraceProof # tsmD # (pasByteStr # traceRootD) # (pasInt # stepCountD)
+              [traceRootD, etsRootD, wd, fc, l2, dep] ->
+                plet (peventCount wd fc l2 dep) $ \events ->
+                  pverifyIndexedTraceProof # tsmD # (pasByteStr # traceRootD) # events
                   #&& pats
                     [4, 5]
                     (pconstrFields etsD)
@@ -298,7 +296,7 @@ pcommittedClaimStructureIsValid = phoistAcyclic $ plam $ \header witness ->
                           pverifyRootMembershipWithBytesOf eventToStepRootDomain
                             # etsD
                             # (pasByteStr # etsRootD)
-                            # (pasInt # totalEventCountD)
+                            # events
                             # (pserialiseData # eventKeyD)
                             # (pserialiseData # etsValD)
                             #&& pats
@@ -366,7 +364,7 @@ pauthenticatedSourceWitnessSet header eventKey source onNone onSome =
                           (pasByteStr # witnessSetD)
                           (pasByteStr # lengthsD)
                           $ \_ witnessSet ->
-                            pats [3, 10] (pconstrFields header) $ \case
+                            pats [3, 9] (pconstrFields header) $ \case
                               [forcedRootD, forcedCountD] ->
                                 pif
                                   ( pverifyRootMembershipWithBytesOf forcedTransactionsV1RootDomain
@@ -389,7 +387,7 @@ pauthenticatedSourceWitnessSet header eventKey source onNone onSome =
                             (pasByteStr # witnessSetD)
                             (pasByteStr # lengthsD)
                             $ \view witnessSet ->
-                              pats [4, 11] (pconstrFields header) $ \case
+                              pats [4, 10] (pconstrFields header) $ \case
                                 [txsRootD, txsCountD] ->
                                   plet (pasByteStr # memKeyD) $ \memKey ->
                                     plet (pasByteStr # valTxIdD) $ \valTxId ->

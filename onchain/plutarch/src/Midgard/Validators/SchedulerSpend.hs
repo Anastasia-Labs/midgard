@@ -571,8 +571,8 @@ plastEnd stateQueuePolicy output =
     output
     -- ConfirmedState { .., end_time (4), .. }
     (\_ _ confirmed link _ -> pguard (pisNoLink link) (pasInt # pat 4 (pconstrFields confirmed)))
-    -- StateQueueNode { header (0), .. }, HeaderV1 { .., end_time (17), .. }
-    (\_ _ _ node link _ -> pguard (pisNoLink link) (pasInt # pat 17 (pconstrFields (pat 0 (pconstrFields node)))))
+    -- StateQueueNode { header (0), .. }, HeaderV1 { .., end_time (13), .. }
+    (\_ _ _ node link _ -> pguard (pisNoLink link) (pasInt # pat 13 (pconstrFields (pat 0 (pconstrFields node)))))
 
 {- | @order_facts.referenced(...).inclusion_time@: the reference input at the
 index is a current Order node of the event-history list with this policy and

@@ -83,8 +83,6 @@ it.each([
           ? {
               withdrawalsRoot: (i + 1).toString(16).padStart(64, "0"),
               withdrawalCount: 1n,
-              totalEventCount: 3n,
-              transitionStepCount: 3n,
             }
           : {}),
       };
@@ -100,7 +98,6 @@ it.each([
         })
       ).block;
       next = makeHeader(
-        h.lucidOp,
         h.operator,
         h.transactionsRoot,
         hash,

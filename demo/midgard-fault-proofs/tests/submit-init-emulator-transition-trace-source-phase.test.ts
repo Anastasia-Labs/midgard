@@ -35,8 +35,6 @@ const landBlock = async (l2Phase: SDK.TransitionPhase) => {
     operatorVkey: await funderPaymentKeyHash(harness.funderLucid),
     startTime: BigInt(await alignedHeaderStart(harness)),
   });
-  expect(block.header.validationTracesRoot).toBe(SDK.EMPTY_MERKLE_TREE_ROOT);
-  expect(block.header.validationTraceCount).toBe(0n);
   expect(
     block.header.forcedTransactionCount + block.header.l2TransactionCount,
   ).toBe(2n);

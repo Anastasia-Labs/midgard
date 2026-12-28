@@ -23,7 +23,7 @@ import {
   funderPaymentKeyHash,
 } from "./emulator/emulator-context.js";
 import { makeFaultProofEmulatorHarness } from "./emulator/harness.js";
-import { makeHeader, withCommitSlot } from "./emulator/header-fixtures.js";
+import { makeHeader } from "./emulator/header-fixtures.js";
 import { l2TransactionSourceCbor as l2TransactionSourceCborV1 } from "./emulator/native-tx.js";
 import { publishPlainReferenceScriptUtxo } from "./emulator/reference-scripts.publish-operator-lifecycle-reference-scripts.js";
 import { submitSetupTx } from "./emulator/setup-tx.submit-setup-tx.js";
@@ -188,13 +188,11 @@ export const setupWithdrawnReferenceInputScenario = async ({
       harness.funderLucid,
       harness.emulator.now() + 120_000,
     ) - 1;
-  const header = withCommitSlot(harness.contracts.l1SlotConfig, {
+  const header = {
     ...makeHeader(funderKeyHash, startTime, countedTransactions.root, 1n),
     withdrawalsRoot: countedWithdrawals.root,
     withdrawalCount: 1n,
-    totalEventCount: 2n,
-    transitionStepCount: 2n,
-  });
+  };
   const headerHash = await Effect.runPromise(SDK.hashBlockHeader(header));
   const blockTxs = [
     { nodeTxId: txId, txCbor: fullCbor.toString("hex") },
@@ -283,8 +281,6 @@ export const setupWithdrawnReferenceInputUncheckedScenario = async ({
     ...makeHeader(funderKeyHash, startTime, countedTransactions.root, 1n),
     withdrawalsRoot: countedWithdrawals.root,
     withdrawalCount: 1n,
-    totalEventCount: 2n,
-    transitionStepCount: 2n,
   };
   const setup = await submitSetupTx({
     lucid: harness.funderLucid,

@@ -116,7 +116,6 @@ const evidenceWithWithdrawnInput = async (
     withdrawalsRoot: withdrawalsRoot.root,
     eventToStepRoot: eventToStepRoot.root,
     withdrawalCount: 1n,
-    totalEventCount: 2n,
   };
   const headerHash = await Effect.runPromise(SDK.hashBlockHeader(header));
   const payloadEnvelopeCbor = await daBlockEnvelope({

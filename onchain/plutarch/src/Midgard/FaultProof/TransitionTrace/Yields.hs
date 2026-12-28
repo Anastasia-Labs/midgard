@@ -878,7 +878,7 @@ transitionTraceDepositYieldsProjection env = plam $ \dispatcherD hubOracleD retA
                                                             pats [7, 17] (phubFields (pasByteStr # hubOracleD) refs (pasInt # hubIdxD)) $ \case
                                                               [depPolD, depAddrD] ->
                                                                 pclosedBounds env.maxValidityRangeLength rangeD $ \lower upper ->
-                                                                  pguard (pcapturedAfterCoverage # (pasInt # pat 17 (pconstrFields headerD)) # lower # upper) $
+                                                                  pguard (pcapturedAfterCoverage # (pasInt # pat 13 (pconstrFields headerD)) # lower # upper) $
                                                                     pcaptureOpenWith
                                                                       tx
                                                                       (pasByteStr # depPolD)

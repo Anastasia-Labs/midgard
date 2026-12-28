@@ -17,6 +17,7 @@
  * block's steps.
  */
 import type * as SDK from "@al-ft/midgard-sdk/core";
+import { headerEventCount } from "@al-ft/midgard-sdk/core";
 
 import { ReplayLocalFault } from "./block-replay.faults.js";
 import { normalEventLedgers } from "./event-ledger.native.js";
@@ -107,7 +108,7 @@ const walkLedgers = ({
   readonly open: () => Ledger;
   readonly evict: () => void;
 }): LedgerWalk => {
-  const stepCount = reconstruction.header.transitionStepCount;
+  const stepCount = headerEventCount(reconstruction.header);
   let pass: LedgerPass | undefined;
 
   /** Applies the step after the last ledger, or records why it fails. */

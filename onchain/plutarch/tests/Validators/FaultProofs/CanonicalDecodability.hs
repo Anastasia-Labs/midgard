@@ -171,9 +171,9 @@ header :: [Data]
 header =
   replicate 4 r31
     <> [B (blake ("MidgardRootCountV1" <> serialise (Constr 2 []) <> phasRoot <> serialise (I 3)))]
-    <> replicate 4 r31
-    <> fmap I [1, 0, 3, 0, 1, 2, 0, t0 - 1000, t0, 7, 0, 44, 155_381, 0]
-    <> [B (hash28 0x0a), B (hash28 0x0c), I 1]
+    <> replicate 3 r31
+    <> fmap I [1, 0, 3, 0, t0 - 1000, t0, 0]
+    <> [B (hash28 0x0a), B (hash28 0x0c)]
   where
     r31 = B (bytes 32 0x31)
 

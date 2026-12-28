@@ -37,7 +37,6 @@ import {
   falseClaimMaterial,
   honestPresentation,
   initAndOpen,
-  l1SlotConfig,
   openFalseClaim,
   type Scene,
   setUpScene,
@@ -100,7 +99,6 @@ const survey = async (
     surveyValidationTraceDefense({
       chain: validationTraceDefenseChain(scene.chain),
       ourVkh: scene.operator.vkey,
-      l1SlotConfig,
       cache,
       ledgers: withLedgers,
       stateQueuePolicyId,
@@ -121,7 +119,6 @@ const directPassingMaterial = async () => {
     predecessor: completeCanonicalReplayPredecessorStoreLedger(scene.passing),
     eventKey: scene.passing.eventKey,
     stepCount: falseClaim.stepCount,
-    l1SlotConfig,
   });
   if (direct.kind !== "defend") throw new Error("expected defense material");
   return direct;
@@ -268,7 +265,6 @@ describe("the validation-trace defense survey", () => {
       predecessor: completeCanonicalReplayPredecessorStoreLedger(scene.passing),
       eventKey: answered.datum.event_key,
       stepCount: falseClaim.stepCount,
-      l1SlotConfig,
     });
     if (answered.outcome?.kind !== "defend" || direct.kind !== "defend")
       throw new Error("expected defense material from both");

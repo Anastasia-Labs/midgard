@@ -161,7 +161,7 @@ describe("the committee runtime", () => {
       await node.advance(12);
       const pruned = await node.prune();
       expect(pruned.prunedThroughSlot).toBeGreaterThanOrEqual(
-        Number(block.header.blockSlot),
+        Number(block.header.endTime / 1000n),
       );
       await node.status();
 

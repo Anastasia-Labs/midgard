@@ -1,6 +1,5 @@
 import { readFileSync } from "node:fs";
 
-import { NAMED_NETWORK_L1_SLOT_CONFIGS } from "@al-ft/midgard-core/l1-slot-config";
 import { getAddressDetails } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 import { describe, expect, it } from "vitest";
@@ -29,7 +28,7 @@ const input = {
   availabilityChallengePolicyId: "99".repeat(28) as string | null,
   referenceScriptAuthPolicyId: "aa".repeat(28),
   feeAccountsPolicyId: "bb".repeat(28),
-  l1SlotConfig: NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod,
+  protocolParamsPolicyId: "ac".repeat(28),
 };
 
 describe("queue deployment recipes", () => {

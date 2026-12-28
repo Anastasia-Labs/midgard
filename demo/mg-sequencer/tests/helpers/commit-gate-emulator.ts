@@ -69,23 +69,17 @@ export const preparePendingBlock = async (
     forcedTransactionCount: 0n,
     l2TransactionCount: 0n,
     depositCount: 0n,
-    totalEventCount: 0n,
-    transitionStepCount: 0n,
   };
   const time = new Date(1_000_000);
   const header: SDK.Header = {
-    validationTracesRoot: EMPTY_ROOT,
-    validationTraceCount: 0n,
     ...expectedRoots,
     ...counts,
     prevUtxosRoot: EMPTY_ROOT,
     startTime: BigInt(time.getTime()),
     endTime: BigInt(time.getTime() + 60_000),
-    blockSlot: 0n,
     totalFees: 0n,
     prevHeaderHash: "41".repeat(28),
     operatorVkey: "42".repeat(28),
-    protocolVersion: 1n,
   };
   const headerHash = Buffer.from(
     await Effect.runPromise(SDK.hashBlockHeader(header)),

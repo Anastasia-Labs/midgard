@@ -97,8 +97,6 @@ export const buildJourneyRepeatedDeposit = async (
   ]);
   const eventCounts = {
     depositCount: BigInt(deposits.length),
-    totalEventCount: BigInt(deposits.length),
-    transitionStepCount: BigInt(deposits.length),
   };
   // The header keeps the base header's pinned validation-trace pair; only the
   // body declares its validation-trace members.
@@ -106,7 +104,6 @@ export const buildJourneyRepeatedDeposit = async (
     ...base.header,
     ...eventCounts,
     operatorVkey: input.operatorVkey,
-    blockSlot: input.blockSlot,
     depositsRoot: depositRoot.root,
     eventToStepRoot: eventRoot.root,
     transitionTraceRoot: traceRoot.root,

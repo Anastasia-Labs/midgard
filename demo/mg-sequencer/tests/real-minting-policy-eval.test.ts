@@ -1,6 +1,5 @@
 import { PLUTUS_V3_CANONICAL_COST_MODEL_VIEW } from "@al-ft/midgard-core";
 import { readCborBytes } from "@al-ft/midgard-core/codec/cbor";
-import { NAMED_NETWORK_L1_SLOT_CONFIGS } from "@al-ft/midgard-core/l1-slot-config";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import type { MidgardUplcEvalProgram } from "@al-ft/midgard-validation/plutus-script-evaluator";
 import { Constr, Data, fromHex } from "@lucid-evolution/lucid";
@@ -140,7 +139,6 @@ const loadRealContracts = () =>
         "Preprod",
         oneShotOutRef,
         {
-          l1SlotConfig: NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod,
           referenceScriptAuth: placeholderContracts.referenceScriptAuth,
           availabilityChallengeParameters: TEST_AVAILABILITY_PARAMETERS,
           eventHistoryProtectionDurationMs: 2_000n,

@@ -74,8 +74,8 @@ export const watcherAdmittedHeader = async (
 
 /**
  * Reads the blocks inside the ledger window, and the root after the queue's
- * newest block (`undefined` when the queue holds none). A block's roots and
- * `block_time` never change between its rows, so each is decoded once.
+ * newest block (`undefined` when the queue holds none). Cache by mint and header. A later mint of the same
+ * header can have a different block time.
  */
 export const createWatcherLedgerWindowReader = (
   input: Readonly<{
@@ -93,18 +93,23 @@ export const createWatcherLedgerWindowReader = (
       const tipMs = await tipTimeIn(tx, input.slotConfig);
       if (tipMs === undefined) return { blocks: [], newestRoot: undefined };
       const rows = await tx.query(
-        `SELECT header_hash FROM ${WATCHER_QUEUE_OUTPUTS_TABLE} WHERE kind = 'node' AND header_hash IS NOT NULL AND to_slot IS NULL UNION SELECT header_hash FROM ${WATCHER_QUEUE_OUTPUTS_TABLE} WHERE kind = 'node' AND header_hash IS NOT NULL AND to_slot >= ?`,
+        `SELECT header_hash, anchor_tx_hash FROM ${WATCHER_QUEUE_OUTPUTS_TABLE} WHERE kind = 'node' AND header_hash IS NOT NULL AND to_slot IS NULL UNION SELECT header_hash, anchor_tx_hash FROM ${WATCHER_QUEUE_OUTPUTS_TABLE} WHERE kind = 'node' AND header_hash IS NOT NULL AND to_slot >= ?`,
         [slotAtOrBefore(input.slotConfig, tipMs - input.ledgerRetentionMs)],
       );
+      const mintKey = (row: Record<string, unknown>) =>
+        hex(row.header_hash) + hex(row.anchor_tx_hash);
       const next = new Map<string, WindowBlock>();
       for (const row of rows) {
-        const headerHash = hex(row.header_hash);
-        let block = decoded.get(headerHash);
+        const key = mintKey(row);
+        let block = decoded.get(key);
         if (block === undefined) {
           const first = (
             await tx.query(
-              `SELECT state_queue_node_cbor FROM ${WATCHER_QUEUE_OUTPUTS_TABLE} WHERE kind = 'node' AND header_hash = ? LIMIT 1`,
-              [Buffer.from(row.header_hash as Uint8Array)],
+              `SELECT state_queue_node_cbor FROM ${WATCHER_QUEUE_OUTPUTS_TABLE} WHERE kind = 'node' AND header_hash = ? AND anchor_tx_hash = ? LIMIT 1`,
+              [
+                Buffer.from(row.header_hash as Uint8Array),
+                Buffer.from(row.anchor_tx_hash as Uint8Array),
+              ],
             )
           )[0]!;
           const node = Data.from(
@@ -117,12 +122,12 @@ export const createWatcherLedgerWindowReader = (
             blockTimeMs: Number(node.block_time),
           };
         }
-        next.set(headerHash, block);
+        next.set(key, block);
       }
       decoded = next;
       const tail = (
         await tx.query(
-          `SELECT header_hash FROM ${WATCHER_QUEUE_OUTPUTS_TABLE} WHERE kind = 'node' AND to_slot IS NULL AND next_header_hash IS NULL AND header_hash IS NOT NULL LIMIT 1`,
+          `SELECT header_hash, anchor_tx_hash FROM ${WATCHER_QUEUE_OUTPUTS_TABLE} WHERE kind = 'node' AND to_slot IS NULL AND next_header_hash IS NULL AND header_hash IS NOT NULL LIMIT 1`,
         )
       )[0];
       return {
@@ -130,9 +135,7 @@ export const createWatcherLedgerWindowReader = (
           (block) => tipMs < block.blockTimeMs + input.ledgerRetentionMs,
         ),
         newestRoot:
-          tail === undefined
-            ? undefined
-            : next.get(hex(tail.header_hash))?.utxosRoot,
+          tail === undefined ? undefined : next.get(mintKey(tail))?.utxosRoot,
       };
     });
 };

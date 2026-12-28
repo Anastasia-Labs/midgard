@@ -170,12 +170,15 @@ describe("mg-node GET /withdrawal-status, GET /deposit-status MPF proofs, and ti
     const runtime = await startMgNodeRuntime({
       dataDir: join(dir, "node"),
       source: chain.source(),
-      l1SlotConfig: NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod,
       l1Events,
       protocolInfo: {
         hubOraclePolicyId: HUB_ORACLE_POLICY_ID,
         network: "Preprod",
-        protocolFees: async () => ({ minFeeA: 0n, minFeeB: 0n }),
+        protocolParams: async () => ({
+          l1SlotConfig: NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod,
+          minFeeA: 0n,
+          minFeeB: 0n,
+        }),
         maxSubmitTxCborBytes: MIDGARD_CONSENSUS_LIMITS.maxTxCanonicalCborBytes,
       },
       http: { host: "127.0.0.1", port: 0 },

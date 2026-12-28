@@ -1,4 +1,5 @@
 import { EXPECTED_NETWORK_ID } from "@al-ft/midgard-core/deployment-profile";
+import { blockSlotFromTime } from "@al-ft/midgard-core/l1-slot-config";
 /**
  * One block's replay for the replayed ledger (`replayed-ledger.ts`): its
  * authenticated header, and the replay of its DA contents over its parent's
@@ -54,14 +55,17 @@ export const replayBlock = async (input: {
   const { block, source } = input;
   const { headerHash, header } = block;
   const material = await source.materialFor(block);
+  const params = await source.protocolFees();
   const exit = await Effect.runPromiseExit(
     replayBlockEvents({
       header,
       parent: input.parent,
       expectedNetworkId: EXPECTED_NETWORK_ID,
-      ...(await source.protocolFees()),
-      blockSlot: header.blockSlot,
-      l1SlotConfig: source.l1SlotConfig,
+      ...params,
+      blockSlot: blockSlotFromTime(
+        params.l1SlotConfig,
+        BigInt(material.blockTimeMs),
+      ),
       view: block.view,
       ...material,
     }),

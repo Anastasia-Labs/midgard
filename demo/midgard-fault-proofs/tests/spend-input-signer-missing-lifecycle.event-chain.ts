@@ -194,7 +194,7 @@ export const preStateSubstitutions = async ({
       substituted: {
         header: {
           ...source.preState.header,
-          validationTracesRoot: "ff".repeat(32),
+          totalFees: source.preState.header.totalFees + 1n,
         },
       },
       check:

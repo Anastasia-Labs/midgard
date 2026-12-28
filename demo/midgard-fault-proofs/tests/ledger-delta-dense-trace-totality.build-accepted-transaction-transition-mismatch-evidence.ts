@@ -43,7 +43,7 @@ export const countFaultProbe = async (): Promise<
   const reconstruction = await reconstruct(await buildPayloadFixture({}));
   return detectTransitionTraceFaults({
     ...reconstruction,
-    header: { ...reconstruction.header, totalEventCount: 1n },
+    header: { ...reconstruction.header, depositCount: 1n },
   });
 };
 

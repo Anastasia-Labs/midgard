@@ -38,6 +38,7 @@ export interface AccountedBlock {
   readonly headerHash: Buffer;
   readonly header: Uint8Array;
   readonly blockSlot: bigint;
+  readonly blockTimeMs: bigint;
   /** The blobs in manifest order. */
   readonly blobs: readonly DaBlobRef[];
   /** The manifest as it was received. */

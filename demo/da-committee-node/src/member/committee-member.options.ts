@@ -1,7 +1,5 @@
 import type { DaBlobStore } from "@al-ft/midgard-da/blob-store";
 import type { NativeChildRpc } from "@al-ft/midgard-mpf-native";
-import * as SDK from "@al-ft/midgard-sdk/core";
-import { Data as LucidData } from "@lucid-evolution/lucid";
 
 import type {
   MemberBlobOptions,
@@ -38,7 +36,7 @@ export interface CommitteeMemberOptions {
    * failure handler; the caller closes it. */
   readonly builder: NativeChildRpc;
   /** Whether the manifest window holds a header. */
-  readonly inManifestWindow: (header: Uint8Array) => boolean;
+  readonly manifestSlot: (blockTimeMs: bigint) => bigint | undefined;
   readonly daParamsVerdict: () => DaParamsVerdict;
   /** Called once, after the member stopped on a fault of its own. */
   readonly onFailure: (error: Error) => void;
@@ -51,13 +49,3 @@ export interface CommitteeMemberOptions {
 
 export const hex = (bytes: Uint8Array): string =>
   Buffer.from(bytes).toString("hex");
-
-/** The header's `block_slot`, or `undefined` for bytes that are no
- * header. */
-export const blockSlotOf = (header: Uint8Array): bigint | undefined => {
-  try {
-    return LucidData.from(hex(header), SDK.Header).blockSlot;
-  } catch {
-    return undefined;
-  }
-};

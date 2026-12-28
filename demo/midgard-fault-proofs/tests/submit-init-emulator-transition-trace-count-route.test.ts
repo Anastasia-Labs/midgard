@@ -126,8 +126,6 @@ const buildCountBlock = async ({
     transitionTraceRoot: traceRoot.root,
     eventToStepRoot: mappingRoot.root,
     withdrawalCount: count,
-    totalEventCount: count,
-    transitionStepCount: count,
   };
   const reconstruction = await reconstruct({
     header,
@@ -212,16 +210,12 @@ const expectRefusedAtFinalZero = async (
 
 describe("transition-trace root-count route lifecycle", () => {
   it.each([
-    ["withdrawals", "withdrawals_root_count", "SourceRootCountMismatch"],
-    [
-      "transitionTrace",
-      "transition_trace_root_count",
-      "TransitionTraceRootCountMismatch",
-    ],
-    ["eventToStep", "event_to_step_root_count", "EventToStepRootCountMismatch"],
+    ["withdrawals", "withdrawals_root_count"],
+    ["transitionTrace", "transition_trace_root_count"],
+    ["eventToStep", "event_to_step_root_count"],
   ] as const)(
     "proves a %s root embedding fewer members than the header count",
-    async (short, invariant, arm) => {
+    async (short, invariant) => {
       const landed = await landCountBlock({ count: 2n, short });
       const counts = (
         await detectTransitionTraceFaults(landed.block.reconstruction)
@@ -234,9 +228,9 @@ describe("transition-trace root-count route lifecycle", () => {
         throw new Error("count detection is not buildable");
       if (!("CountFault" in detection.fault))
         throw new Error("count detection is not a CountFault");
-      const witness = detection.fault.CountFault.witness;
-      if (typeof witness === "string" || !(arm in witness))
-        throw new Error(`count detection is not ${arm}`);
+      expect(detection.fault.CountFault.proof.domain).toBe(
+        SDK.ROOT_DOMAINS[short],
+      );
       expect(transitionTraceFinalIndex(detection.proof)).toBe(0);
 
       const proofResult = await submitChallengeProof(landed, detection.proof);
@@ -250,7 +244,7 @@ describe("transition-trace root-count route lifecycle", () => {
     300_000,
   );
 
-  // Each negative isolates one conjunct of the SourceRootCountMismatch arm
+  // Each negative isolates one conjunct of the count proof
   // against an honest header: a forged count differs from the header but no
   // longer opens the root; the honest count opens it but equals the header.
   it.each([
@@ -269,12 +263,8 @@ describe("transition-trace root-count route lifecycle", () => {
       const proof = buildTransitionFaultProof({
         reconstruction,
         fault: SDKFraudProof.countFault({
-          SourceRootCountMismatch: {
-            proof: {
-              ...rootCountProof(reconstruction.rootData.withdrawals),
-              count: proofCount,
-            },
-          },
+          ...rootCountProof(reconstruction.rootData.withdrawals),
+          count: proofCount,
         }),
       });
       await expectRefusedAtFinalZero(landed, proof);

@@ -10,7 +10,6 @@ import {
   type MidgardValidationTraceProof,
 } from "@al-ft/midgard-core";
 import { deriveMidgardTxFieldPreimages } from "@al-ft/midgard-core/consensus-validation";
-import type { L1SlotConfig } from "@al-ft/midgard-core/l1-slot-config";
 import type * as SDK from "@al-ft/midgard-sdk/core";
 import type * as SDKDa from "@al-ft/midgard-sdk/da";
 import {
@@ -243,19 +242,16 @@ export const buildValidationTraceClaimMaterial = async ({
   evidence,
   event,
   ledger,
-  l1SlotConfig,
 }: {
   readonly evidence: CanonicalBlockEvidence;
   readonly event: CommittedL2Event;
   readonly ledger: Ledger;
-  readonly l1SlotConfig: L1SlotConfig;
 }): Promise<ValidationTraceClaimMaterial> => {
   const input = await plutusReplayInput({
     header: evidence.header,
     protocolFees: replayFees(evidence),
     event,
     ledger,
-    l1SlotConfig,
     verdict: { verdict: "rejected" },
   });
   const opened = await Effect.runPromise(

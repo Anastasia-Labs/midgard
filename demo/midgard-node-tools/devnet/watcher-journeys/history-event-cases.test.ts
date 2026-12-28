@@ -74,7 +74,6 @@ const daProvenance = {
  * output can fall due inside the window under classification.
  */
 let stage: LocalHistoryEventStage;
-let blockSlot = 10n;
 
 afterEach(() => {
   stage?.close();
@@ -126,7 +125,6 @@ const openFamilyWindow = async (deposits: number) => {
     operatorVkey: stage.operatorVkey,
     startTime: opened - 60_000n,
     endTime: opened,
-    blockSlot: blockSlot++,
     prevHeaderHash: SDK.GENESIS_HEADER_HASH,
     prevUtxosRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
     priorLedger: [],
@@ -138,7 +136,6 @@ const openFamilyWindow = async (deposits: number) => {
     operatorVkey: stage.operatorVkey,
     startTime: opened,
     endTime: latestInclusion(staged),
-    blockSlot: blockSlot++,
     prevHeaderHash: genesis.headerHash,
     prevUtxosRoot: genesis.header.utxosRoot,
     priorLedger: [],
@@ -226,7 +223,6 @@ it("ordinary history admission and withdrawn-input honest control stay healthy",
     predecessor,
     operatorVkey: stage.operatorVkey,
     endTime: latestInclusion([withdrawal]),
-    blockSlot: blockSlot++,
     category: "withdrawnInput",
     withdrawal,
     ledgerOwnerSeedPhrase: stage.ownerSeedPhrase,
@@ -271,14 +267,12 @@ it.each([
     });
     const withdrawal = await stage.publishWithdrawal(body, 0);
     const endTime = latestInclusion([withdrawal]);
-    const slot = blockSlot++;
     for (const honest of [false, true]) {
       const block = await buildJourneyWithdrawnTransaction({
         l1SlotConfig: NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod,
         predecessor,
         operatorVkey: stage.operatorVkey,
         endTime,
-        blockSlot: slot,
         category,
         withdrawal,
         ledgerOwnerSeedPhrase: stage.ownerSeedPhrase,
@@ -319,14 +313,12 @@ it("doubleWithdraw proves two real published withdrawals of one L2 output and it
     await stage.publishWithdrawal(body, 1),
   ];
   const endTime = latestInclusion(withdrawals);
-  const slot = blockSlot++;
   for (const honest of [false, true]) {
     const block = await buildJourneyWithdrawalEvent({
       l1SlotConfig: NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod,
       predecessor,
       operatorVkey: stage.operatorVkey,
       endTime,
-      blockSlot: slot,
       category: "doubleWithdraw",
       withdrawals,
       honest,
@@ -379,14 +371,12 @@ it("fabricatedDeposit proves a committed deposit leaf that is not its real publi
   const { predecessor, history } = await openFamilyWindow(1);
   const deposit = await stage.publishDeposit();
   const endTime = latestInclusion([deposit]);
-  const slot = blockSlot++;
   for (const honest of [false, true]) {
     const block = await buildJourneyFabricatedDeposit({
       l1SlotConfig: NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod,
       predecessor,
       operatorVkey: stage.operatorVkey,
       endTime,
-      blockSlot: slot,
       deposit,
       honest,
     });
@@ -423,14 +413,12 @@ it("fabricatedWithdrawal proves a committed withdrawal body that is not its real
   });
   const withdrawal = await stage.publishWithdrawal(body, 0);
   const endTime = latestInclusion([withdrawal]);
-  const slot = blockSlot++;
   for (const honest of [false, true]) {
     const block = await buildJourneyWithdrawalEvent({
       l1SlotConfig: NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod,
       predecessor,
       operatorVkey: stage.operatorVkey,
       endTime,
-      blockSlot: slot,
       category: "fabricatedWithdrawal",
       withdrawals: [withdrawal],
       honest,
@@ -469,14 +457,12 @@ it("withdrawalMistag proves a wrong verdict on a real published withdrawal and i
   });
   const withdrawal = await stage.publishWithdrawal(body, 0);
   const endTime = latestInclusion([withdrawal]);
-  const slot = blockSlot++;
   for (const honest of [false, true]) {
     const block = await buildJourneyWithdrawalEvent({
       l1SlotConfig: NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod,
       predecessor,
       operatorVkey: stage.operatorVkey,
       endTime,
-      blockSlot: slot,
       category: "withdrawalMistag",
       withdrawals: [withdrawal],
       honest,
@@ -510,7 +496,6 @@ it.each(["Deposit", "Withdrawal"] as const)(
   async (kind) => {
     stage = await openSynchronizedStage();
     const lucid = stage.deployment.operatorLucid;
-    const slotOf = (time: bigint) => BigInt(lucid.unixTimeToSlot(Number(time)));
     const closeMinute = (time: bigint) =>
       ((time + 999n) / 1000n) * 1000n + 59_999n;
     const deposits = [await stage.publishDeposit()];
@@ -522,7 +507,6 @@ it.each(["Deposit", "Withdrawal"] as const)(
       operatorVkey: stage.operatorVkey,
       startTime: confirmed.endTime,
       endTime: depositEnd,
-      blockSlot: slotOf(depositEnd),
       prevHeaderHash: confirmed.headerHash,
       prevUtxosRoot: confirmed.utxoRoot,
       priorLedger: [],
@@ -554,7 +538,6 @@ it.each(["Deposit", "Withdrawal"] as const)(
         predecessor: deposited,
         operatorVkey: stage.operatorVkey,
         endTime: withdrawalEnd,
-        blockSlot: slotOf(withdrawalEnd),
         category: "fabricatedWithdrawal",
         withdrawals: [retired],
         honest: true,
@@ -608,7 +591,6 @@ it.each(["Deposit", "Withdrawal"] as const)(
       predecessor: source,
       operatorVkey: stage.operatorVkey,
       endTime: closeMinute(fresh.inclusionTime),
-      blockSlot: slotOf(closeMinute(fresh.inclusionTime)),
       honest: true,
     };
     const honest =
@@ -751,7 +733,6 @@ it.each(["Deposit", "Withdrawal"] as const)(
       predecessor: honest,
       operatorVkey: stage.operatorVkey,
       endTime,
-      blockSlot: slotOf(endTime),
       settled: source,
     };
     const malicious =

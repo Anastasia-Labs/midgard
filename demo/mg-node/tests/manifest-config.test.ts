@@ -235,11 +235,10 @@ describe("mg-node ?head=final fail-closed guard and persisted restart hydration"
     const runtime1 = await startMgNodeRuntime({
       dataDir,
       source: chain.source(),
-      l1SlotConfig: NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod,
       protocolInfo: {
         hubOraclePolicyId: HUB_ORACLE_POLICY_ID,
         network: "Preprod",
-        protocolFees: async () => ({ minFeeA: 0n, minFeeB: 0n }),
+        protocolParams: chain.source().protocolFees,
         maxSubmitTxCborBytes: MIDGARD_CONSENSUS_LIMITS.maxTxCanonicalCborBytes,
       },
       http: { host: "127.0.0.1", port: 0 },
@@ -297,11 +296,10 @@ describe("mg-node ?head=final fail-closed guard and persisted restart hydration"
     const runtime2 = await startMgNodeRuntime({
       dataDir,
       source: chain.source(),
-      l1SlotConfig: NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod,
       protocolInfo: {
         hubOraclePolicyId: HUB_ORACLE_POLICY_ID,
         network: "Preprod",
-        protocolFees: async () => ({ minFeeA: 0n, minFeeB: 0n }),
+        protocolParams: chain.source().protocolFees,
         maxSubmitTxCborBytes: MIDGARD_CONSENSUS_LIMITS.maxTxCanonicalCborBytes,
       },
       http: { host: "127.0.0.1", port: 0 },

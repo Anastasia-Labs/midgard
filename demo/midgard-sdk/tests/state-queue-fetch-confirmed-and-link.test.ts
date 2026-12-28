@@ -18,21 +18,15 @@ const sampleHeader = (nonce: number): SDK.Header => ({
   depositsRoot: hex32(0),
   transitionTraceRoot: hex32(0),
   eventToStepRoot: hex32(0),
-  validationTracesRoot: hex32(0),
   withdrawalCount: 0n,
   forcedTransactionCount: 0n,
   l2TransactionCount: 0n,
   depositCount: 0n,
-  totalEventCount: 0n,
-  transitionStepCount: 0n,
-  validationTraceCount: 0n,
   startTime: 1_000n,
   endTime: 2_000n,
-  blockSlot: BigInt(nonce),
   totalFees: 0n,
   prevHeaderHash: "00".repeat(28),
   operatorVkey: "ab".repeat(28),
-  protocolVersion: 1n,
 });
 
 const rootUtxo = (txHash: string, link: string | null): UTxO => ({

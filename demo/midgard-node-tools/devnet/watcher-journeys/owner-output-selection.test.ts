@@ -68,7 +68,6 @@ const timed = (
   ledgerOwnerSeedPhrase: account.seedPhrase,
   operatorVkey: "82".repeat(28),
   endTime: predecessor.header.endTime + 40_000n,
-  blockSlot: predecessor.header.blockSlot + 40n,
 });
 const orderKey = { transactionId: "a1".repeat(32), outputIndex: 0n };
 

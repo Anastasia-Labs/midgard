@@ -70,7 +70,7 @@ export const landingHeader = (
   nonce: number,
   payload = `payload of ${nonce.toString()}`,
 ): LandingHeader => {
-  const header = simHeader(nonce, "00".repeat(28), 1_600_000_000_000 + nonce);
+  const header = simHeader(nonce, "00".repeat(28), (nonce + 1) * 1000 - 1);
   const headerHash = SDKStateQueue.stateQueueHeaderHash(header);
   const blob = Buffer.from(payload);
   const built = buildDaCommitmentV1({
@@ -196,7 +196,7 @@ export const openLandingChain = async (options: LandingChainOptions = {}) => {
         headerHash: Buffer.from(header.headerHash, "hex"),
         header: SDK.encodeHeaderCbor(header.header),
         commitment,
-        blockSlot: header.header.blockSlot,
+        blockSlot: header.header.endTime / 1000n,
         blobs: [{ blobId, byteLength: header.blob.length }],
       },
       proof,

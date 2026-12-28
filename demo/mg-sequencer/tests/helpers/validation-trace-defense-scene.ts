@@ -28,7 +28,6 @@
 import { isPlainFundingOutput } from "@al-ft/midgard-fault-proofs/funding/plain-funding-output";
 import {
   type ExpiryReferences,
-  l1SlotConfig,
   landWith,
   publishExpiryReferences,
   type Scene,
@@ -212,7 +211,6 @@ export const openDefenseScene = async (
     ourVkh: scene.operator.vkey,
     baseAddress: scene.funder.address,
     pocketAddress,
-    l1SlotConfig,
     references: Effect.succeed(references),
     lease: { ttlMs: 600_000, renewIntervalMs: 60_000 },
     tickMs: 1_000,

@@ -57,7 +57,10 @@ export const deploymentManifest = (contracts: Record<string, unknown>) => ({
     },
   },
   l1SlotConfig: NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod,
-  contracts,
+  contracts: {
+    protocolParamsMint: { scriptHash: "ac".repeat(28) },
+    ...contracts,
+  },
 });
 
 export const readBlueprint = (): FaultProofBlueprint =>

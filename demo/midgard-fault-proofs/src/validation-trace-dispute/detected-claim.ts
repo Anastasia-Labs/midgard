@@ -2,7 +2,6 @@
  * the same DA replay the detector ran: the detection's single subject event,
  * its pre-state ledger over the admitted predecessor from the block's one
  * walk the detector advanced, and its honest trace. */
-import type { L1SlotConfig } from "@al-ft/midgard-core/l1-slot-config";
 
 import { ledgerBeforeStep } from "../event-ledger.ledger.js";
 import { EventLedgerReplayRefusal } from "../event-ledger.steps.js";
@@ -32,12 +31,10 @@ export const detectedValidationTraceClaim = async ({
   evidence,
   context,
   detection,
-  l1SlotConfig,
 }: {
   readonly evidence: CanonicalBlockEvidence;
   readonly context: CompleteCanonicalReplayContext | undefined;
   readonly detection: CanonicalViolationDetection;
-  readonly l1SlotConfig: L1SlotConfig;
 }): Promise<DetectedValidationTraceClaim> => {
   if (
     detection.violationId !== VALIDATION_TRACE_VIOLATION_ID ||
@@ -85,7 +82,6 @@ export const detectedValidationTraceClaim = async ({
       evidence,
       event,
       ledger,
-      l1SlotConfig,
     }),
   };
 };
@@ -100,13 +96,11 @@ export const prepareValidationTraceArtifact = async ({
   evidence,
   context,
   classification,
-  l1SlotConfig,
   onMaterial,
 }: {
   readonly evidence: CanonicalBlockEvidence;
   readonly context: CompleteCanonicalReplayContext | undefined;
   readonly classification: FaultClassification;
-  readonly l1SlotConfig: L1SlotConfig;
   /** Receives the claim material the artifact was built from. */
   readonly onMaterial?: (material: ValidationTraceClaimMaterial) => void;
 }): Promise<WorkflowJsonObject> => {
@@ -116,7 +110,6 @@ export const prepareValidationTraceArtifact = async ({
     evidence,
     context,
     detection: classification.selected,
-    l1SlotConfig,
   });
   onMaterial?.(material);
   return encodeValidationTraceDisputeArtifact({

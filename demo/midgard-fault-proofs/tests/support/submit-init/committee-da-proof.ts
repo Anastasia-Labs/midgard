@@ -57,7 +57,7 @@ export const makeCanonicalCommitteeDaCommitProofFactory = (input: {
         packLocalCommitteeSignatures,
       }),
     ));
-  return async (headerHash: string) => {
+  return async (headerHash: string, blockTime: bigint) => {
     const [
       { signers, packLocalCommitteeSignatures },
       daParamsUtxo,
@@ -87,7 +87,7 @@ export const makeCanonicalCommitteeDaCommitProofFactory = (input: {
     const signaturesHex = packLocalCommitteeSignatures(
       signers,
       daParamsDatum.committee,
-      SDKDa.daAvailabilityAttestationMessage(availabilityCommitment),
+      SDKDa.daAvailabilityAttestationMessage(availabilityCommitment, blockTime),
     );
     return {
       daCommitProof: SDKDa.makeCommitteeDaCommitProof({

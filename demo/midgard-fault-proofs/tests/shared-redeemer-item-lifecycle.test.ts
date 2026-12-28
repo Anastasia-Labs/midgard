@@ -5,7 +5,6 @@ import {
   MidgardRedeemerItemProofModes,
   nextMidgardRedeemerItemProofSpan,
 } from "@al-ft/midgard-core";
-import { NAMED_NETWORK_L1_SLOT_CONFIGS } from "@al-ft/midgard-core/l1-slot-config";
 import {
   buildCekRedeemerItemStages,
   deriveValidationTraceDeploymentId,
@@ -222,7 +221,6 @@ it("builds registered ScriptSources and CEK carriers with one identical shared e
   const contracts = await Effect.runPromise(
     buildValidationTraceDisputeFaultProofContracts({
       protocolParamsPolicyId: "ac".repeat(28),
-      l1SlotConfig: NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod,
       disputeBondLovelace: 10_000_000_000n,
       blueprint,
       network,

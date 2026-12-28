@@ -440,14 +440,11 @@ data HeaderSpec = HeaderSpec
   , hdrEtsRoot :: ByteString
   , hdrForcedCount :: Integer
   , hdrL2Count :: Integer
-  , hdrTotalEventCount :: Integer
-  , hdrTransitionStepCount :: Integer
   , hdrEndTime :: Integer
   , hdrBlockSlot :: Integer
   , hdrExpectedNetworkId :: Integer
   , hdrMinFeeA :: Integer
   , hdrMinFeeB :: Integer
-  , hdrProtocolVersion :: Integer
   }
 
 defaultHeaderSpec :: HeaderSpec
@@ -459,14 +456,11 @@ defaultHeaderSpec =
     , hdrEtsRoot = emptyMerkleTreeRoot
     , hdrForcedCount = 0
     , hdrL2Count = 0
-    , hdrTotalEventCount = 0
-    , hdrTransitionStepCount = 0
     , hdrEndTime = 1_700_000_020_000
     , hdrBlockSlot = 86_400
     , hdrExpectedNetworkId = 1
     , hdrMinFeeA = 44
     , hdrMinFeeB = 155_381
-    , hdrProtocolVersion = 1
     }
 
 headerD :: HeaderSpec -> Data
@@ -481,21 +475,15 @@ headerD h =
     , B emptyMerkleTreeRoot -- 5: deposits_root
     , B h.hdrTraceRoot -- 6: transition_trace_root
     , B h.hdrEtsRoot -- 7: event_to_step_root
-    , B emptyMerkleTreeRoot -- 8: validation_traces_root
-    , I 0 -- 9: withdrawal_count
-    , I h.hdrForcedCount -- 10: forced_transaction_count
-    , I h.hdrL2Count -- 11: l2_transaction_count
-    , I 0 -- 12: deposit_count
-    , I h.hdrTotalEventCount -- 13: total_event_count
-    , I h.hdrTransitionStepCount -- 14: transition_step_count
-    , I 0 -- 15: validation_trace_count
-    , I 0 -- 16: start_time
-    , I h.hdrEndTime -- 17: end_time
-    , I h.hdrBlockSlot -- 18: block_slot
-    , I 0 -- 19: total_fees
-    , B (h28 0) -- 20: prev_header_hash
-    , B (h28 0) -- 21: operator_vkey
-    , I h.hdrProtocolVersion -- 22: protocol_version
+    , I 0 -- 8: withdrawal_count
+    , I h.hdrForcedCount -- 9: forced_transaction_count
+    , I h.hdrL2Count -- 10: l2_transaction_count
+    , I 0 -- 11: deposit_count
+    , I 0 -- 12: start_time
+    , I h.hdrEndTime -- 13: end_time
+    , I 0 -- 14: total_fees
+    , B (h28 0) -- 15: prev_header_hash
+    , B (h28 0) -- 16: operator_vkey
     ]
 
 headerSpecA :: HeaderSpec

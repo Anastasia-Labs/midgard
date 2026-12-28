@@ -148,8 +148,6 @@ export const parsePendingBlockFinalizationMetadata = (
       "forcedTransactionCount",
       "l2TransactionCount",
       "depositCount",
-      "totalEventCount",
-      "transitionStepCount",
     ],
     "PendingBlockFinalizationV1 metadata.expectedCounts",
   );
@@ -180,27 +178,7 @@ export const parsePendingBlockFinalizationMetadata = (
       expectedCounts.depositCount,
       "PendingBlockFinalizationV1 metadata.expectedCounts.depositCount",
     ),
-    totalEventCount: exactNonNegativeBigInt(
-      expectedCounts.totalEventCount,
-      "PendingBlockFinalizationV1 metadata.expectedCounts.totalEventCount",
-    ),
-    transitionStepCount: exactNonNegativeBigInt(
-      expectedCounts.transitionStepCount,
-      "PendingBlockFinalizationV1 metadata.expectedCounts.transitionStepCount",
-    ),
   };
-  if (
-    counts.totalEventCount !==
-      counts.withdrawalCount +
-        counts.forcedTransactionCount +
-        counts.l2TransactionCount +
-        counts.depositCount ||
-    counts.transitionStepCount !== counts.totalEventCount
-  ) {
-    throw new Error(
-      "PendingBlockFinalizationV1 metadata expected counts are inconsistent",
-    );
-  }
   return {
     hubOraclePolicyId,
     consensusProfileId: MIDGARD_CONSENSUS_PROFILE_ID,

@@ -12,7 +12,7 @@ module Midgard.FaultProof.InvalidRange (
 import Midgard.Env (Env)
 import Midgard.FaultProof.FirstFault (pleafAdmitsPhase, pleafAdmitsPhaseExclusive, pnetworkOrderContext)
 import Midgard.FaultProof.Step (finalizer)
-import Midgard.FaultProof.SubjectStep (SubjectSource (..), psubjectStep01)
+import Midgard.FaultProof.SubjectStep (SubjectSource (..), psubjectStep01WithBlockTime)
 import Midgard.FaultProof.Substrate.Proof (
   directionWrongfulAcceptance,
   directionWrongfulRejection,
@@ -34,6 +34,7 @@ import Midgard.Lib.Data (
   (#/=),
   (#||),
  )
+import Midgard.Lib.ProtocolParams (pblockSlotFromTime, pfindProtocolParamsSlotConfig)
 import Midgard.Lib.NativeTx.Compact (NativeTxBodyCompact (..), TxCompactView (..))
 import Plutarch.Prelude hiding ((#&&), (#||))
 import PlutusLedgerApi.V3 (Data (Constr))
@@ -83,21 +84,21 @@ pbindInvalidRangeSubject = phoistAcyclic $ plam $ \subject bodyNetMismatch ->
     subject
 
 {- | @invalid_range/step_01@. Parameters, in blueprint order:
-@step_02_validator_script_hash@, @computation_thread_token_policy_id@, @hub_oracle@.
+@step_02_validator_script_hash@, @computation_thread_token_policy_id@, @hub_oracle@, @protocol_params_policy_id@.
 -}
-invalidRangeStep01 :: Env -> Term s (PData :--> PData :--> PData :--> PData :--> PUnit)
-invalidRangeStep01 env = plam $ \step02Hash threadPolicy hub ctx ->
+invalidRangeStep01 :: Env -> Term s (PData :--> PData :--> PData :--> PData :--> PData :--> PUnit)
+invalidRangeStep01 env = plam $ \step02Hash threadPolicy hub paramsD ctx ->
   plet
-    ( plam $ \subject bodyNetMismatch blockSlotD lower exclUpper ->
+    ( plam $ \subject bodyNetMismatch refs timeD lower exclUpper ->
         pconstrOf
           0
           [ pbindInvalidRangeSubject # subject # bodyNetMismatch
-          , blockSlotD
+          , pforgetData (pdata (pblockSlotFromTime # pfindProtocolParamsSlotConfig (pasByteStr # paramsD) refs # (pasInt # timeD)))
           , pnormalizeRangeData # lower # exclUpper
           ]
     )
     $ \mkState ->
-      psubjectStep01
+      psubjectStep01WithBlockTime
         env
         True
         step02Hash
@@ -107,7 +108,8 @@ invalidRangeStep01 env = plam $ \step02Hash threadPolicy hub ctx ->
             mkState
               # src.ssSubject
               # pnetworkOrderContext env src.ssView.body
-              # pat 18 src.ssHeaderFields
+              # src.ssReferenceInputs
+              # src.ssBlockTimeD
               # src.ssView.body.validityIntervalStart
               # src.ssView.body.validityIntervalEnd
         )

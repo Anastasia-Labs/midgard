@@ -4,7 +4,6 @@ import { join } from "node:path";
 
 import { ledgerEd25519SignatureReady } from "@al-ft/midgard-core";
 import { DaLedgerSnapshotUnserved } from "@al-ft/midgard-core/da-transport";
-import { NAMED_NETWORK_L1_SLOT_CONFIGS } from "@al-ft/midgard-core/l1-slot-config";
 import { RETENTION_MS_PER_DAY } from "@al-ft/midgard-core/retention-window";
 import { EMPTY_LEDGER_ROOT } from "@al-ft/midgard-fault-proofs/ledger-store";
 import * as SDK from "@al-ft/midgard-sdk/core";
@@ -32,6 +31,7 @@ import {
   retainedPreprodPayloads,
   sortedHexMap,
   testChainSource,
+  testProtocolParams,
 } from "./support/replica-test-chain.js";
 import {
   ALICE_ADDR_BYTES,
@@ -455,7 +455,7 @@ describe("createEagerLandedTipDriver + openReplicaLedgerStore", () => {
     const bootstrapSource: ReplicaChainSource = {
       epoch: () => 0,
       readCanonicalState: async () => canonical,
-      protocolFees: async () => ({ minFeeA: 0n, minFeeB: 0n }),
+      protocolFees: testProtocolParams,
       headerAt: async () => undefined,
       payloadAt: async (hash) => {
         requested.push(hash);
@@ -465,7 +465,6 @@ describe("createEagerLandedTipDriver + openReplicaLedgerStore", () => {
         expect(headerHash).toBe(b3.headerHash);
         return b3.material;
       },
-      l1SlotConfig: NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod,
       snapshotPeers: () => [unservedPeer, corruptPeer, honestPeer],
     };
 

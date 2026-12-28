@@ -8,7 +8,7 @@ import {
   encodeMidgardForcedTxCanonical,
   materializeMidgardForcedTxFromCanonical,
 } from "@al-ft/midgard-core/codec/forced";
-import { NAMED_NETWORK_L1_SLOT_CONFIGS } from "@al-ft/midgard-core/l1-slot-config";
+import { blockSlotFromTime } from "@al-ft/midgard-core/l1-slot-config";
 import {
   encodeEventToStepValueCbor,
   encodeTransitionIntegerCbor,
@@ -34,6 +34,8 @@ import { CML, Data } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 
 import type { ReplicaQueuedBlock } from "../../src/landed-tip-replay.js";
+
+export const testSlotConfig = { zeroTime: 0, zeroSlot: 0, slotLength: 1000 };
 
 export const ALICE_KEY = CML.PrivateKey.from_normal_bytes(
   Buffer.alloc(32, 0x42),
@@ -178,7 +180,7 @@ export const buildTestBlock = async (
       txIds.push(txIdHex);
       const replay = await Effect.runPromise(
         replayValidationVerdictEvent({
-          l1SlotConfig: NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod,
+          l1SlotConfig: testSlotConfig,
           canonicalTransactionCbor: cbor,
           ledgerWitnessEntries: [...ledger].map(([key, value]) => ({
             outRef: Buffer.from(key, "hex"),
@@ -188,7 +190,7 @@ export const buildTestBlock = async (
           expectedNetworkId: 0n,
           minFeeA: 0n,
           minFeeB: 0n,
-          blockSlot: 0n,
+          blockSlot: blockSlotFromTime(testSlotConfig, input.endTime),
           sourceKind,
         }),
       );
@@ -270,21 +272,15 @@ export const buildTestBlock = async (
     depositsRoot: ZERO_ROOT,
     transitionTraceRoot: ZERO_ROOT,
     eventToStepRoot: ZERO_ROOT,
-    validationTracesRoot: ZERO_ROOT,
     withdrawalCount: 0n,
     forcedTransactionCount: BigInt(body.forcedTransactions.length),
     l2TransactionCount: BigInt(body.transactions.length),
     depositCount: BigInt(body.deposits.length),
-    totalEventCount: BigInt(input.actions.length),
-    transitionStepCount: BigInt(body.transitionTrace.length),
-    validationTraceCount: BigInt(txIds.length),
     startTime: input.endTime - 1_000n,
     endTime: input.endTime,
-    blockSlot: 0n,
     totalFees: runningFees,
     prevHeaderHash: input.prevHeaderHash,
     operatorVkey: OPERATOR_VKEY,
-    protocolVersion: 1n,
   };
   const headerHash = await Effect.runPromise(SDK.hashBlockHeader(header));
   const material: BlockReplayMaterial = {

@@ -250,7 +250,5 @@ export const expectIncrementalTraceMatchesSnapshot = ({
     expect(actual.forcedTransactionCount).toBe(forcedTransactionCount);
     expect(actual.l2TransactionCount).toBe(l2TransactionCount);
     expect(actual.depositCount).toBe(depositCount);
-    expect(actual.totalEventCount).toBe(sourceEvents.length);
-    expect(actual.transitionStepCount).toBe(sourceEvents.length);
     return actual;
   });

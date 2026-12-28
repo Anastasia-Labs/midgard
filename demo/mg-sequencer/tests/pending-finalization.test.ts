@@ -48,8 +48,6 @@ const metadata =
       forcedTransactionCount: 0n,
       l2TransactionCount: 0n,
       depositCount: 0n,
-      totalEventCount: 0n,
-      transitionStepCount: 0n,
     },
   });
 
@@ -81,7 +79,7 @@ describe("pending journal metadata", () => {
       { ...valid, baseRoots: { ...valid.baseRoots, utxoRoot: ROOT } },
       {
         ...valid,
-        expectedCounts: { ...valid.expectedCounts, depositCount: 1n },
+        expectedCounts: { ...valid.expectedCounts, depositCount: -1n },
       },
     ])
       expect(() => parsePendingBlockFinalizationMetadata(invalid)).toThrow();

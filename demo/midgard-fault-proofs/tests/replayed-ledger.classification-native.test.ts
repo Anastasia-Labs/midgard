@@ -2,6 +2,10 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import {
+  blockSlotFromTime,
+  NAMED_NETWORK_L1_SLOT_CONFIGS,
+} from "@al-ft/midgard-core/l1-slot-config";
 import { FRAUD_PROOF_CATALOGUE_CATEGORY_ORDER } from "@al-ft/midgard-sdk/core";
 import { Effect } from "effect";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -32,7 +36,6 @@ import {
   setup,
   transport,
 } from "./support/catalogue-retained-classification.setup.js";
-import { fixtureBlockSlot } from "./support/emulator/header-fixtures.js";
 import { entriesOf } from "./support/fixture-ledger.js";
 import { oracleLedgerRoot } from "./support/ledger-root-oracle.js";
 import {
@@ -42,7 +45,10 @@ import {
   mixedReplayBlock,
 } from "./support/mixed-replay-block.js";
 
-const blockSlot = fixtureBlockSlot(BigInt(blockTimeMs));
+const blockSlot = blockSlotFromTime(
+  NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod,
+  BigInt(blockTimeMs),
+);
 
 const normalBlock = async (
   scenario:
@@ -149,7 +155,7 @@ const scene = async (
     : await normalBlock(scenario);
   const { fixture, prior, expected, material } = spec;
   const { block, predecessor } = fixture;
-  const { classifyInput, classifierInput } = await setup(
+  const { classifyInput } = await setup(
     fixture,
     "historyOrders" in fixture ? "forced" : "normal",
   );
@@ -179,14 +185,17 @@ const scene = async (
     async () => undefined,
   );
   const source: ReplayedLedgerSource = {
-    protocolFees: async () => ({ minFeeA: 0n, minFeeB: 0n }),
+    protocolFees: async () => ({
+      minFeeA: 0n,
+      minFeeB: 0n,
+      l1SlotConfig: NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod,
+    }),
     headerAt: async (hash) =>
       [block, predecessor].find((item) => item.headerHash === hash)?.header,
     payloadAt,
     materialFor: vi.fn<ReplayedLedgerSource["materialFor"]>(
       async () => material,
     ),
-    l1SlotConfig: classifierInput.l1SlotConfig,
   };
   const head = {
     headerHash: block.headerHash,

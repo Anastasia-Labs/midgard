@@ -14,6 +14,10 @@ import {
   loadDaLibp2pIdentity,
 } from "@al-ft/midgard-core/da-libp2p-identity";
 import { DA_PUBLIC_RETAINED_DA_PROTOCOLS } from "@al-ft/midgard-core/da-transport";
+import {
+  blockSlotFromTime,
+  NAMED_NETWORK_L1_SLOT_CONFIGS,
+} from "@al-ft/midgard-core/l1-slot-config";
 import { DaBlobStore } from "@al-ft/midgard-da/blob-store";
 import { encodeHeaderCbor } from "@al-ft/midgard-sdk/core";
 import { PublicRetainedDaListener } from "da-committee-node/da/libp2p";
@@ -146,7 +150,10 @@ export const startJourneyRetainedDa = async ({
           {
             headerHash: Buffer.from(block.headerHash, "hex"),
             header: encodeHeaderCbor(block.header),
-            blockSlot: block.header.blockSlot,
+            blockSlot: blockSlotFromTime(
+              NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod,
+              block.header.endTime,
+            ),
             blobs: refs,
             commitment: commitment.cbor,
           },

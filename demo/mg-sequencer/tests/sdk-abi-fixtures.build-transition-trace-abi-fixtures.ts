@@ -317,42 +317,30 @@ export const buildTransitionTraceAbiFixtures = (): Record<
           source_membership: forcedSourceMembership,
         },
       }),
-    "transition-fault.count-header-total": SDKFraudProof.countFault(
-      "HeaderTotalCountMismatch",
+    "transition-fault.count-source-root": SDKFraudProof.countFault(
+      rootCountProof(
+        SDK.ROOT_DOMAINS.withdrawals,
+        headerFixture.withdrawalsRoot,
+        "68".repeat(32),
+        1n,
+      ),
     ),
-    "transition-fault.count-header-transition-step": SDKFraudProof.countFault(
-      "HeaderTransitionStepCountMismatch",
+    "transition-fault.count-event-to-step-root": SDKFraudProof.countFault(
+      rootCountProof(
+        SDK.ROOT_DOMAINS.eventToStep,
+        headerFixture.eventToStepRoot,
+        "67".repeat(32),
+        1n,
+      ),
     ),
-    "transition-fault.count-source-root": SDKFraudProof.countFault({
-      SourceRootCountMismatch: {
-        proof: rootCountProof(
-          SDK.ROOT_DOMAINS.withdrawals,
-          headerFixture.withdrawalsRoot,
-          "68".repeat(32),
-          1n,
-        ),
-      },
-    }),
-    "transition-fault.count-event-to-step-root": SDKFraudProof.countFault({
-      EventToStepRootCountMismatch: {
-        proof: rootCountProof(
-          SDK.ROOT_DOMAINS.eventToStep,
-          headerFixture.eventToStepRoot,
-          "67".repeat(32),
-          1n,
-        ),
-      },
-    }),
-    "transition-fault.count-transition-trace-root": SDKFraudProof.countFault({
-      TransitionTraceRootCountMismatch: {
-        proof: rootCountProof(
-          SDK.ROOT_DOMAINS.transitionTrace,
-          headerFixture.transitionTraceRoot,
-          "66".repeat(32),
-          2n,
-        ),
-      },
-    }),
+    "transition-fault.count-transition-trace-root": SDKFraudProof.countFault(
+      rootCountProof(
+        SDK.ROOT_DOMAINS.transitionTrace,
+        headerFixture.transitionTraceRoot,
+        "66".repeat(32),
+        2n,
+      ),
+    ),
     "transition-fault.step-fee-non-fee-delta": SDKFraudProof.stepFeeFault({
       NonFeeStepFeeDelta: {
         trace_proof: traceProof,

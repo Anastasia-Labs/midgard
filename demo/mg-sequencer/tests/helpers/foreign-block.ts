@@ -54,21 +54,6 @@ export const rebind = async (block: DaBlock): Promise<ForeignBlock> => {
     header: {
       ...block.header,
       ...roots,
-      validationTracesRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
-      validationTraceCount: 0n,
-    },
-  });
-};
-
-/** `foreign` under a header that commits its built validation-trace pair. */
-export const withBuiltValidationTracePair = async (foreign: ForeignBlock) => {
-  const validationTracesRoot = "aa".repeat(32);
-  return rehash({
-    ...foreign.block,
-    header: {
-      ...foreign.header,
-      validationTracesRoot,
-      validationTraceCount: 1n,
     },
   });
 };

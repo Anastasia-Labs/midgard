@@ -11,6 +11,7 @@ import {
   decodeMidgardForcedTxFullFromCanonicalCbor,
   encodeMidgardSpendInputItem,
 } from "@al-ft/midgard-core";
+import { headerEventCount } from "@al-ft/midgard-sdk/core";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import { Data } from "@lucid-evolution/lucid";
 
@@ -122,7 +123,7 @@ export const referenceLedgerBefore = async ({
     throw new Error(
       "event ledger: subject is not a withdrawal or transaction event",
     );
-  if (stepIndex < 0n || stepIndex >= block.header.transitionStepCount)
+  if (stepIndex < 0n || stepIndex >= headerEventCount(block.header))
     refuse("step_out_of_range", stepIndex);
   let ledger = await referenceLedger(
     await listed(

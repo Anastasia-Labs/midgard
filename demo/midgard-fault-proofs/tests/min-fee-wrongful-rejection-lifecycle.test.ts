@@ -40,7 +40,7 @@ describe("minFee wrongful rejection registered lifecycle", () => {
             ...source,
             header: {
               ...source.header,
-              blockSlot: source.header.blockSlot + 1n,
+              endTime: source.header.endTime + 1n,
             },
           },
           {

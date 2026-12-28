@@ -213,9 +213,6 @@ export const buildFieldPreimageLengthForcedFixture = async ({
     forcedTransactionCount: 1n,
     l2TransactionCount: 0n,
     depositCount: 0n,
-    totalEventCount: 1n,
-    transitionStepCount: 1n,
-    validationTraceCount: 1n,
   };
   const header: Header = {
     ...makeHeader(operatorVkey, now),
@@ -225,8 +222,6 @@ export const buildFieldPreimageLengthForcedFixture = async ({
     eventToStepRoot: eventRoot.root,
     ...counts,
     // The header pins the validation-trace pair; the body keeps its traces.
-    validationTracesRoot: EMPTY_MERKLE_TREE_ROOT,
-    validationTraceCount: 0n,
   };
   const headerHash = await Effect.runPromise(hashBlockHeader(header));
   const membership: RootMembershipProof<OutputReference, ForcedInclusionTxV1> =

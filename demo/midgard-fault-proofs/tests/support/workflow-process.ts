@@ -124,6 +124,7 @@ export const createEmulatorLeaseCoordinator = (prefix: string) => {
   });
   const leases = new Map<string, ReturnType<typeof makeLease>>();
   return {
+    leases,
     acquire: async () => {
       const lease = makeLease(`${prefix}-${leases.size}`);
       leases.set(lease.token, lease);

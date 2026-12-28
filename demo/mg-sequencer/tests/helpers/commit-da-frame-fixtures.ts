@@ -67,21 +67,15 @@ export const header: SDK.Header = {
   depositsRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
   transitionTraceRoot: "cc".repeat(32),
   eventToStepRoot: "dd".repeat(32),
-  validationTracesRoot: "ee".repeat(32),
   withdrawalCount: 0n,
   forcedTransactionCount: 0n,
   l2TransactionCount: 0n,
   depositCount: 0n,
-  totalEventCount: 0n,
-  transitionStepCount: 0n,
-  validationTraceCount: 0n,
   startTime: 1_780_000_000_000n,
   endTime: 1_780_000_060_000n,
-  blockSlot: 120_000_000n,
   totalFees: 0n,
   prevHeaderHash: "11".repeat(28),
   operatorVkey: "22".repeat(28),
-  protocolVersion: 1n,
 };
 
 export const mkCandidate = (seed: number): EntryWithTimeStamp => ({

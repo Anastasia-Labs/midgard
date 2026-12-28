@@ -112,7 +112,6 @@ type JourneyScriptFixtureInput = {
   ledgerOwnerSeedPhrase: string;
   operatorVkey: string;
   endTime: bigint;
-  blockSlot: bigint;
   /** Must be returned by the staged L1 forced-order action in live journeys. */
   orderKey: SDK.OutputReference;
 };
@@ -127,7 +126,6 @@ export const buildJourneyScriptForcedFault = async (
     ledgerEntries: input.predecessor.ledgerEntries,
     operatorVkey: input.operatorVkey,
     endTime: input.endTime,
-    blockSlot: input.blockSlot,
   };
   const control = await retainedTransactionFixture(replayInput);
   if (control.replay.trace.verdict !== "accepted")
@@ -160,7 +158,6 @@ export const buildJourneyScriptForcedSuccessor = async (
     ledgerEntries: input.predecessor.ledgerEntries,
     operatorVkey: input.operatorVkey,
     endTime: input.endTime,
-    blockSlot: input.blockSlot,
     source: {
       kind: "forced",
       orderKey: input.orderKey,

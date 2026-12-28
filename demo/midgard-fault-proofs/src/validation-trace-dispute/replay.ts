@@ -1,8 +1,8 @@
 import { EXPECTED_NETWORK_ID } from "@al-ft/midgard-core/deployment-profile";
+import { blockSlotFromTime } from "@al-ft/midgard-core/l1-slot-config";
 /** Honest re-execution of one committed normal transaction from DA replay, for
  * the validation-trace dispute (category 00000006). The challenger commits its
  * own trace, so nothing here reads a trace from the DA payload. */
-import type { L1SlotConfig } from "@al-ft/midgard-core/l1-slot-config";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import {
   applyValidationLedgerMutations,
@@ -146,14 +146,12 @@ export const plutusReplayInput = async ({
   protocolFees,
   event,
   ledger,
-  l1SlotConfig,
   verdict,
 }: {
   readonly header: SDK.Header;
-  readonly protocolFees: SDK.ProtocolFees;
+  readonly protocolFees: SDK.ProtocolParams;
   readonly event: CommittedL2Event;
   readonly ledger: Ledger;
-  readonly l1SlotConfig: L1SlotConfig;
   readonly verdict: PlutusReplayVerdict;
 }): Promise<ValidationMachineReplayInput> => ({
   eventKeyCbor: Buffer.from(Data.to(event.eventKey, SDK.EventKey), "hex"),
@@ -182,8 +180,9 @@ export const plutusReplayInput = async ({
   expectedNetworkId: EXPECTED_NETWORK_ID,
   minFeeA: protocolFees.minFeeA,
   minFeeB: protocolFees.minFeeB,
-  blockSlot: header.blockSlot,
-  l1SlotConfig,
+  // An accepted L2 transaction pins the commit time to the header end.
+  blockSlot: blockSlotFromTime(protocolFees.l1SlotConfig, header.endTime),
+  l1SlotConfig: protocolFees.l1SlotConfig,
 });
 
 /** The verdict replay of a replay input's event: no trace is built. */
@@ -269,19 +268,16 @@ export const replayPlutusExecution = async ({
   evidence,
   event,
   ledger,
-  l1SlotConfig,
 }: {
   readonly evidence: CanonicalBlockEvidence;
   readonly event: CommittedL2Event;
   readonly ledger: Ledger;
-  readonly l1SlotConfig: L1SlotConfig;
 }): Promise<PlutusExecutionReplay> => {
   const input = await plutusReplayInput({
     header: evidence.header,
     protocolFees: replayFees(evidence),
     event,
     ledger,
-    l1SlotConfig,
     verdict: { verdict: "rejected" },
   });
   const verdict = await replayPlutusVerdict(input);

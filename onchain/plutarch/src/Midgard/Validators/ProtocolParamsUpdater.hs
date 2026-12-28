@@ -18,7 +18,7 @@ Redeemer (@ProtocolParamsUpdaterRedeemer@):
 * @UpdateParameters@ (@Constr 0 []@): authorized by @threshold@-of-@owners@
   from @updater_data = MultisigConfig { owners, threshold }@. Enforces NFT
   custody at @output.address == input.address@, Ada + NFT only, no reference
-  script, full canonical 7-field @MidgardProtocolParams@ datum, valid
+  script, full canonical 8-field @MidgardProtocolParams@ datum, valid
   @MultisigConfig@ when staying on this updater, and timelocked fee rules.
   Upgrading @updater_script_hash@ to a new 28-byte script hash (e.g., future
   on-chain governance) requires no co-withdrawal and permits arbitrary
@@ -54,6 +54,7 @@ import Midgard.Lib.Data (
   pcheck,
   pconstr,
   pconstrFields,
+  pdropStatic,
   pfieldsN,
   pguard,
   pisEmpty,
@@ -69,6 +70,7 @@ import Midgard.Lib.ProtocolParams (
   psortedKeys28Len,
  )
 import Plutarch.Prelude hiding ((#&&), (#||))
+import PlutusLedgerApi.V3 (Data (Constr))
 
 {- | @protocol_params_updater.multisig.withdraw@.
 
@@ -123,8 +125,8 @@ pwithdraw paramsPolicy delay ownHash tx redeemer =
                       arm
                       [ -- 0: UpdateParameters
                         pguard (pcheckMultisigQuorum # inUpdaterData # (pasList # signatoriesD)) $
-                          pfieldsN 5 afterUpdaterData $ \case
-                            [inFeeAD, inFeeBD, inPendingD, _, _] -> \_ ->
+                          pfieldsN 3 afterUpdaterData $ \case
+                            [inFeeAD, inFeeBD, inPendingD] -> \_ ->
                               continuing
                                 #$ plam
                                 $ \_ outInline ->
@@ -147,43 +149,41 @@ pwithdraw paramsPolicy delay ownHash tx redeemer =
                                     )
                             _ -> const perror
                       , -- 1: ActivatePendingFeeUpdate (permissionless once matured)
-                        pfieldsN 5 afterUpdaterData $ \case
-                          [_, _, inPendingD, inTreasuryD, inAllowListD] -> \_ ->
-                            pconstr inPendingD $ \optTag optFields ->
-                              pcaseInt
-                                optTag
-                                [ pfieldsN 3 (pconstrFields (pat 0 optFields)) $ \case
-                                    [paD, pbD, actD] -> \_ ->
-                                      pguard (pasInt # actD #<= plowerBound rangeD) $
-                                        continuing
-                                          #$ plam
-                                          $ \outAda outInline ->
-                                            -- L3: the Ada entry is first.
-                                            pnonEmpty (pasMap # inValue) $ \inAda _ ->
-                                              padaOf inAda #<= padaOf outAda
-                                                #&& pconstr
-                                                  outInline
-                                                  ( \outTag outFields ->
-                                                      outTag #== 0
-                                                        #&& pfieldsN
-                                                          7
-                                                          outFields
-                                                          ( \case
-                                                              [oUpdaterD, oUpdaterData, oFeeAD, oFeeBD, oPendingD, oTreasuryD, oAllowListD] -> \more ->
-                                                                pisEmpty more
-                                                                  #&& pasByteStr # oUpdaterD #== ownHash
-                                                                  #&& oUpdaterData #== inUpdaterData
-                                                                  #&& pasInt # oFeeAD #== pasInt # paD
-                                                                  #&& pasInt # oFeeBD #== pasInt # pbD
-                                                                  #&& pconstr oPendingD (\pTag pFs -> pTag #== 1 #&& pisEmpty pFs)
-                                                                  #&& oTreasuryD #== inTreasuryD
-                                                                  #&& oAllowListD #== inAllowListD
-                                                              _ -> const (pconstant False)
-                                                          )
+                        -- S7: inDatum is a validated 8-field MidgardProtocolParams;
+                        -- afterPending is [l1_slot_config, protocol_treasury_credential, operator_allow_list].
+                        pnonEmpty (pdropStatic 2 afterUpdaterData) $ \inPendingD afterPending ->
+                          pconstr inPendingD $ \optTag optFields ->
+                            pcaseInt
+                              optTag
+                              [ pfieldsN 3 (pconstrFields (pat 0 optFields)) $ \case
+                                  [paD, pbD, actD] -> \_ ->
+                                    pguard (pasInt # actD #<= plowerBound rangeD) $
+                                      continuing
+                                        #$ plam
+                                        $ \outAda outInline ->
+                                          -- L3: the Ada entry is first.
+                                          pnonEmpty (pasMap # inValue) $ \inAda _ ->
+                                            padaOf inAda #<= padaOf outAda
+                                              #&& outInline
+                                                #== pforgetData
+                                                  ( pconstrBuiltin
+                                                      # 0
+                                                      # ( pconsBuiltin
+                                                            # inUpdaterD
+                                                            # ( pconsBuiltin
+                                                                  # inUpdaterData
+                                                                  # ( pconsBuiltin
+                                                                        # paD
+                                                                        # ( pconsBuiltin
+                                                                              # pbD
+                                                                              # (pconsBuiltin # pconstant (Constr 1 []) # afterPending)
+                                                                          )
+                                                                    )
+                                                              )
+                                                        )
                                                   )
-                                    _ -> const perror
-                                ]
-                          _ -> const perror
+                                  _ -> const perror
+                              ]
                       , -- 2: FullUpgrade (multisig-authorized migration to a new spending validator)
                         pcheck (pcheckMultisigQuorum # inUpdaterData # (pasList # signatoriesD))
                       ]

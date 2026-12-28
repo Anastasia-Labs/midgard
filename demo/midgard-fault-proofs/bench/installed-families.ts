@@ -2,7 +2,6 @@
  * replay builds it, without the transition-trace family, which needs raw L1
  * events admitted for the header. The benchmark blocks hold only normal
  * transactions: no fabricated-event authority is asked for chain history. */
-import { NAMED_NETWORK_L1_SLOT_CONFIGS } from "@al-ft/midgard-core/l1-slot-config";
 import { FRAUD_PROOF_CATALOGUE_CATEGORY_ORDER } from "@al-ft/midgard-sdk/core";
 import {
   credentialToAddress,
@@ -44,9 +43,7 @@ export const installedFamiliesWithoutTransitionTrace = () => {
   const owner = "b1".repeat(28);
   const replays = [
     ...Object.values(completeReplay),
-    completeReplay.createValidationTraceDisputeCompleteCanonicalReplay(
-      NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod,
-    ),
+    completeReplay.createValidationTraceDisputeCompleteCanonicalReplay(),
     completeReplay.createFabricatedDepositCompleteCanonicalReplay({
       authority: createFabricatedDepositEvidenceAuthority(authority),
       owner,

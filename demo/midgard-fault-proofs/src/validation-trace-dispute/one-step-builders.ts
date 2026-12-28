@@ -375,6 +375,19 @@ export const validationTraceHop = ({
   }
 };
 
+export const validationTraceHopReferences = async (
+  lucid: LucidEvolution,
+  protocolParamsPolicyId: string,
+  holder: ValidationTraceOneStepHolder,
+  hop: ValidationTraceHop,
+) =>
+  holder === "contextTxInfo"
+    ? [
+        ...(hop.reads?.references ?? []),
+        (await SDK.readProtocolSlotConfig(lucid, protocolParamsPolicyId)).utxo,
+      ]
+    : (hop.reads?.references ?? []);
+
 /**
  * The hop `hop` of `thread`, carrying its token `unit` (reading the holder's
  * script from `reference`) to `address`, which keeps the thread's tokens and
@@ -383,6 +396,7 @@ export const validationTraceHop = ({
  * when the holder needs it.
  */
 export const buildValidationTraceHop = ({
+  references,
   lucid,
   thread,
   unit,
@@ -394,6 +408,7 @@ export const buildValidationTraceHop = ({
   validFrom,
   validTo,
 }: {
+  readonly references?: readonly UTxO[];
   readonly lucid: LucidEvolution;
   readonly thread: UTxO;
   readonly unit: string;
@@ -418,7 +433,7 @@ export const buildValidationTraceHop = ({
         ctx,
       ),
     )
-    .readFrom([reference, ...(hop.reads?.references ?? [])]);
+    .readFrom([reference, ...(references ?? hop.reads?.references ?? [])]);
   const network = lucid.config().network;
   if (network === undefined)
     throw new Error("validation-trace hop has no network");

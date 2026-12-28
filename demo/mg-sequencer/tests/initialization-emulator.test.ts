@@ -301,7 +301,7 @@ describe("initialization emulator", () => {
     );
 
     expect(txHash).toHaveLength(64);
-    const fees = await SDK.readProtocolFees(
+    const fees = await SDK.readProtocolParams(
       lucid,
       contracts.protocolParams.policyId,
     );

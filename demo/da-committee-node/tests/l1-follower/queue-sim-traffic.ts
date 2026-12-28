@@ -73,21 +73,15 @@ export const simHeader = (
     depositsRoot: root,
     transitionTraceRoot: root,
     eventToStepRoot: root,
-    validationTracesRoot: root,
     withdrawalCount: 0n,
     forcedTransactionCount: 0n,
     l2TransactionCount: 0n,
     depositCount: 0n,
-    totalEventCount: 0n,
-    transitionStepCount: 0n,
-    validationTraceCount: 0n,
     startTime: BigInt(endTimeMs - 1_000),
     endTime: BigInt(endTimeMs),
-    blockSlot: BigInt(nonce),
     totalFees: 0n,
     prevHeaderHash,
     operatorVkey: "ab".repeat(28),
-    protocolVersion: 1n,
   };
 };
 

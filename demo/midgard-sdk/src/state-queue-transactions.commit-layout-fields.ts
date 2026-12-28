@@ -66,11 +66,12 @@ export const commitContinuationFitsBlockTime = ({
   previousHeader.endTime === blockTime &&
   header.startTime === blockTime &&
   header.endTime === blockTime &&
-  header.blockSlot === previousHeader.blockSlot &&
   header.operatorVkey === previousHeader.operatorVkey &&
   header.prevUtxosRoot === previousHeader.utxosRoot &&
   header.l2TransactionCount > 0n &&
-  header.l2TransactionCount === header.totalEventCount;
+  header.withdrawalCount === 0n &&
+  header.forcedTransactionCount === 0n &&
+  header.depositCount === 0n;
 
 export type StateQueueCommitWitnessContext = {
   readonly operatorKeyHash: string;

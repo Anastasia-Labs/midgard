@@ -40,7 +40,7 @@ import {
   type EventProjectionConfig,
   eventsAt,
 } from "@al-ft/midgard-l1-follower/events";
-import { readProtocolFees } from "@al-ft/midgard-sdk/core";
+import { readProtocolParams } from "@al-ft/midgard-sdk/core";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKUsers from "@al-ft/midgard-sdk/users";
 import { Data as LucidData } from "@lucid-evolution/lucid";
@@ -394,8 +394,8 @@ export const foreignBlockReplayer = (deps: {
         absent,
       );
       const { protocolParams } = yield* MidgardContracts;
-      const { minFeeA, minFeeB } = yield* Effect.tryPromise(() =>
-        readProtocolFees(lucid.api, protocolParams.policyId),
+      const { minFeeA, minFeeB, l1SlotConfig } = yield* Effect.tryPromise(() =>
+        readProtocolParams(lucid.api, protocolParams.policyId),
       );
       const imported = yield* verifyAndImportBlock({
         ...material,
@@ -411,12 +411,9 @@ export const foreignBlockReplayer = (deps: {
         // Validity is judged at the block's time: its node's block_time.
         blockTimeMs: Number(input.blockTime),
         blockSlot: BigInt(
-          unixTimeToSlotForConfig(
-            Number(input.blockTime),
-            canonicalSlotConfigForLucid(lucid.api),
-          ),
+          unixTimeToSlotForConfig(Number(input.blockTime), l1SlotConfig),
         ),
-        l1SlotConfig: canonicalSlotConfigForLucid(lucid.api),
+        l1SlotConfig,
       });
       const forcedRows = yield* forcedEntries(
         block.forced_transactions.map(([key]) => key),

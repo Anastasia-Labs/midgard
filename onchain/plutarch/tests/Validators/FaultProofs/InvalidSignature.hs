@@ -50,7 +50,7 @@ step2Params r = [B (symbolBytes r.threadPolicy), B (symbolBytes r.proofPolicy), 
 
 step01Cases :: [Case]
 step01Cases =
-  let hdrAcc = headerDataFor txPhasRoot 1 emptyRoot 0 10
+  let hdrAcc = headerDataFor txPhasRoot 1 emptyRoot 0
       accSt = state2 (acceptedSubject txMixed.tfTxId) txMixed.tfWitnessSetHash
       (txDirect, inclDirect) = acceptedBlockTx cat4 hdrAcc txMixed txPhasRoot none accSt
       (txChunk, inclChunk) = acceptedChunkedBlockTx cat4 hdrAcc txMixed txPhasRoot none accSt
@@ -58,8 +58,8 @@ step01Cases =
       (txInvCode, inclInvCode) = acceptedBlockTx cat4 hdrAcc txBadCode txPhasRoot none (state2 (acceptedSubject txBadCode.tfTxId) txBadCode.tfWitnessSetHash)
       (fRootV, fMemV) = forcedMembership forcedKey (forcedLeaf txAllBad Nothing)
       (fRootR, fMemR) = forcedMembership forcedKey (forcedLeaf txAllValid (Just (sigInvalidReason 0)))
-      hdrFV = headerDataFor emptyRoot 0 fRootV 1 10
-      hdrFR = headerDataFor emptyRoot 0 fRootR 1 10
+      hdrFV = headerDataFor emptyRoot 0 fRootV 1
+      hdrFR = headerDataFor emptyRoot 0 fRootR 1
       (txFV, srcFV) = forcedContinueTx cat4 hdrFV fMemV none (state2 (forcedSubject txAllBad.tfTxId forcedKeyBytes Nothing) txAllBad.tfWitnessSetHash)
       (txFR, srcFR) = forcedContinueTx cat4 hdrFR fMemR none (state2 (forcedSubject txAllValid.tfTxId forcedKeyBytes (Just (sigInvalidReason 0))) txAllValid.tfWitnessSetHash)
       (txFPriorSome, srcFPriorSome) = forcedContinueTx cat4 hdrFV fMemV (some (I 1)) (state2 (forcedSubject txAllBad.tfTxId forcedKeyBytes Nothing) txAllBad.tfWitnessSetHash)

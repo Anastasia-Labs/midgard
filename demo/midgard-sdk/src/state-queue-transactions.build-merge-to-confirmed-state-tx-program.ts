@@ -148,7 +148,9 @@ export const buildMergeToConfirmedStateTxProgram = ({
     }
     const { data: confirmedStateData } =
       yield* getConfirmedStateFromStateQueueDatum(confirmedUTxO.datum);
-    if (confirmedStateNextHeaderProtocolVersion(confirmedStateData) === null) {
+    const protocolVersion =
+      confirmedStateNextHeaderProtocolVersion(confirmedStateData);
+    if (protocolVersion === null) {
       return yield* Effect.fail(
         new StateQueueError({
           message: "Failed to build merge transaction",
@@ -220,7 +222,7 @@ export const buildMergeToConfirmedStateTxProgram = ({
       utxoRoot: blockHeader.utxosRoot,
       startTime: confirmedStateData.startTime,
       endTime: blockHeader.endTime,
-      protocolVersion: blockHeader.protocolVersion,
+      protocolVersion,
       eventBlocksCount:
         confirmedStateData.eventBlocksCount + BigInt(events.length),
       mmrRoot: nextMmrRoot,

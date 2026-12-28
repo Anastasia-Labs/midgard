@@ -1,4 +1,3 @@
-import type { L1SlotConfig } from "@al-ft/midgard-core/l1-slot-config";
 import { normalizeOutRef } from "@al-ft/midgard-core/out-ref";
 import type * as SDKCore from "@al-ft/midgard-sdk/core";
 import * as SDKDa from "@al-ft/midgard-sdk/da";
@@ -25,8 +24,6 @@ type RealContractDeploymentBaseParameters = {
   readonly referenceScriptAuth: SDKCore.MintingValidator;
   readonly eventHistoryBounds: SDK.EventHistoryPayloadBounds;
   readonly eventHistoryProtectionDurationMs: bigint;
-  /** The deployment's L1 slot mapping, a validation-trace validator parameter. */
-  readonly l1SlotConfig: L1SlotConfig;
 };
 
 export type RealContractDeploymentParameters =

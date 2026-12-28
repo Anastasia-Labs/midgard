@@ -110,8 +110,6 @@ export const setupBlock = async ({
     ...makeHeader(operatorVkey, start),
     withdrawalsRoot: counted.root,
     withdrawalCount: counted.count,
-    totalEventCount: counted.count,
-    transitionStepCount: counted.count,
     transitionTraceRoot: counted.root,
     eventToStepRoot: counted.root,
   };

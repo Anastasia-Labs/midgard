@@ -7,6 +7,7 @@ import { Globals } from "../services/globals.globals.js";
 import { NodeConfig } from "../services/index.js";
 import { Lucid } from "../services/lucid.js";
 import { MempoolLedgerCache } from "../services/mempool-ledger-cache.mempool-ledger-cache-service.js";
+import type { MidgardContracts } from "../services/midgard-contracts.make-midgard-contract-runtime.js";
 import {
   PENDING_POOL_STOP_DRAIN_MS,
   PendingPool,
@@ -20,7 +21,8 @@ type DrainEnv =
   | Globals
   | Lucid
   | MempoolLedgerCache
-  | PendingPool;
+  | PendingPool
+  | MidgardContracts;
 
 /**
  * How long a loop whose batch emptied the queue lets admissions gather

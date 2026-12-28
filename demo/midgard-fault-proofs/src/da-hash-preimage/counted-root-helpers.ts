@@ -1,4 +1,5 @@
 import { MIDGARD_BLAKE2B_256_BLOCK_BYTES } from "@al-ft/midgard-core";
+import { headerEventCount } from "@al-ft/midgard-sdk/core";
 import {
   type Header,
   type MembershipCarriage,
@@ -85,13 +86,13 @@ export const headerCommitmentForDomain = (
       return {
         domain: ROOT_DOMAINS.transitionTrace,
         root: header.transitionTraceRoot,
-        count: header.transitionStepCount,
+        count: headerEventCount(header),
       };
     case 4:
       return {
         domain: ROOT_DOMAINS.eventToStep,
         root: header.eventToStepRoot,
-        count: header.totalEventCount,
+        count: headerEventCount(header),
       };
   }
 };

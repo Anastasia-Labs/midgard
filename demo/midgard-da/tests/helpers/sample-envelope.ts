@@ -31,15 +31,11 @@ export const makeSampleEnvelope = async (
       ? "cc".repeat(32)
       : SDKCore.EMPTY_MERKLE_TREE_ROOT,
     depositCount: withDeposit ? 1n : 0n,
-    totalEventCount: withDeposit ? 1n : 0n,
-    transitionStepCount: withDeposit ? 1n : 0n,
     startTime,
     endTime: startTime + 5_000n,
-    blockSlot: BigInt(100 + nonce),
     totalFees: 0n,
     prevHeaderHash: SDKCore.GENESIS_HEADER_HASH,
     operatorVkey: "33".repeat(28),
-    protocolVersion: 1n,
   };
   const headerHash = SDKQueue.stateQueueHeaderHash(header);
   const envelopeCbor = await encodeDaBlockBytes(

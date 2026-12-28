@@ -96,6 +96,7 @@ describe("DA adapter edge cases and retryability", () => {
       (1n << 55n) + 123n,
     );
     const proof = await mem.publish({
+      blockTimeMs: 999,
       headerHash,
       payloadEnvelopeCbor: envelopeCbor,
     });
@@ -110,6 +111,7 @@ describe("DA adapter edge cases and retryability", () => {
     const mem = new InMemoryDaBackend({ scheme: "celestia-v1" });
     const { headerHash: h5, envelopeCbor: e5 } = await makeSampleEnvelope(5);
     const proof5 = await mem.publish({
+      blockTimeMs: 999,
       headerHash: h5,
       payloadEnvelopeCbor: e5,
     });

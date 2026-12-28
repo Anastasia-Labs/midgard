@@ -67,8 +67,6 @@ const program = Effect.gen(function* () {
         forcedTransactionCount: 0n,
         l2TransactionCount: 0n,
         depositCount: 1n,
-        totalEventCount: 1n,
-        transitionStepCount: 1n,
       },
     },
     blockEndTime: new Date("2026-04-13T18:01:00.000Z"),

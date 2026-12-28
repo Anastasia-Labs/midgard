@@ -24,6 +24,7 @@ import {
   defaultDeploymentRunStatePath,
   loadDeploymentRunState,
 } from "../e2e/run-state.parse-deployment-run-state.js";
+import { canonicalSlotConfigForLucid } from "../lucid-time.js";
 import { NodeConfig } from "../services/config.js";
 import { type IntentJournal, openPlan } from "../services/intent-journal.js";
 import { Lucid } from "../services/lucid.js";
@@ -342,6 +343,7 @@ export const buildAtomicProtocolInitTxProgram = (
     return yield* SDKDeployment.incompleteInitializationTxProgram(lucid, {
       midgardValidators: contracts,
       protocolParams: {
+        l1SlotConfig: canonicalSlotConfigForLucid(lucid),
         owners: daParams?.owners ?? [
           paymentCredentialOf(nonceUtxo.address).hash,
         ],

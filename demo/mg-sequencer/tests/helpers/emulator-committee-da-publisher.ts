@@ -79,7 +79,10 @@ export const createEmulatorCommitteeDaPublisher = ({
       payload: input.payloadEnvelopeCbor,
       responseGeometry: geometry,
     });
-    const message = SDKDa.daAvailabilityAttestationMessage(commitment);
+    const message = SDKDa.daAvailabilityAttestationMessage(
+      commitment,
+      BigInt(input.blockTimeMs),
+    );
     const packedWitnesses = Buffer.concat(
       members.flatMap((member, index) => [
         Buffer.of(index),

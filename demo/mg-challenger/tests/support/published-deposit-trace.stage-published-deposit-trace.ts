@@ -183,7 +183,6 @@ export const stagePublishedDepositTrace = async (
       priorDeposits: preparedPriorDeposits,
       operatorVkey,
       endTime,
-      blockSlot: BigInt(lucid.unixTimeToSlot(Number(endTime))),
       event: order,
       honest,
     });
@@ -201,7 +200,6 @@ export const stagePublishedDepositTrace = async (
       operatorVkey,
       startTime: base.endTime,
       endTime: base.endTime + 1n,
-      blockSlot: BigInt(lucid.currentSlot()),
       prevHeaderHash: base.headerHash,
       prevUtxosRoot: base.utxoRoot,
       priorLedger: base.ledger,
@@ -291,7 +289,6 @@ export const stagePublishedDepositTrace = async (
       operatorVkey,
       startTime: base.endTime,
       endTime: emptyEnd,
-      blockSlot: BigInt(lucid.unixTimeToSlot(Number(emptyEnd))),
       prevHeaderHash: base.headerHash,
       prevUtxosRoot: base.utxoRoot,
       priorLedger: base.ledger,
@@ -678,7 +675,6 @@ export const stagePublishedDepositTrace = async (
           priorDeposits: checkpoint.priorDeposits,
           operatorVkey,
           endTime,
-          blockSlot: BigInt(lucid.unixTimeToSlot(Number(endTime))),
           event: actualDeposit,
           honest: true,
         });

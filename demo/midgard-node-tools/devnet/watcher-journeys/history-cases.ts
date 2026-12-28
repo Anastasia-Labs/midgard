@@ -54,7 +54,6 @@ type HistoryTransactionInput = {
   ledgerOwnerSeedPhrase: string;
   operatorVkey: string;
   endTime: bigint;
-  blockSlot: bigint;
   honest?: boolean;
 };
 
@@ -163,10 +162,8 @@ export const retainHistoryTransactions = async (
   const header: SDK.Header = {
     ...base.header,
     operatorVkey: input.operatorVkey,
-    blockSlot: input.blockSlot,
     totalFees: runningFees,
     transitionTraceRoot: transition.root,
-    transitionStepCount: BigInt(transitions.length),
   };
   const headerHash = await Effect.runPromise(SDK.hashBlockHeader(header));
   const sorted = (entries: DaBlockEntry[]) =>

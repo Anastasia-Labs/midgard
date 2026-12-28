@@ -100,6 +100,7 @@ import Midgard.Lib.Data (
   pconstr,
   pconstrFields,
   pconstrOf,
+  pdropStatic,
   pfieldsN,
   pguard,
   pinvert,
@@ -122,6 +123,7 @@ import Midgard.Lib.Mpf (
   psuffix,
   pwalk,
  )
+import Midgard.Lib.Mpf.Chunked (pheaderCountedCommitment)
 import Midgard.Lib.Mpf.Proof qualified as MpfProof
 import Midgard.Lib.NativeTx.Codec (pbyteAt)
 import Midgard.Lib.NativeTx.Compact (NativeTxBodyCompact (..), TxCompactView (..), pverifyTxCompactCborV1)
@@ -131,13 +133,14 @@ import Midgard.Lib.TransitionTrace (
   depositsRootDomain,
   eventToStepRootDomain,
   forcedTransactionsV1RootDomain,
+  pcountedRootIsConsistent,
   pdomainTag,
   pmpfHas,
+  psum4,
   pverifyAdjacentTraceProof,
   pverifyIndexedTraceProof,
   pverifyRootMembershipWithBytesOf,
   transactionsV1RootDomain,
-  transitionTraceRootDomain,
   withdrawalsRootDomain,
  )
 import Plutarch.Builtin.ByteString (pbyteStringToInteger, pmostSignificantFirst)
@@ -225,29 +228,6 @@ pverifyRootNonMembershipPrefixed = phoistAcyclic $ plam $ \witness expectedDomai
           )
     _ -> perror
 
--- | Counted root count proof taking precomputed domain prefix bytes.
-pverifyRootCountProofPrefixed ::
-  Term s (PData :--> PInteger :--> PByteString :--> PByteString :--> PInteger :--> PBool)
-pverifyRootCountProofPrefixed = phoistAcyclic $ plam $ \proof expectedDomain prefix expectedRoot expectedCount ->
-  pats [0, 1, 2, 3] (pconstrFields proof) $ \case
-    [domainData, rootData, phasRootData, countData] ->
-      pdomainTag domainData #== expectedDomain
-        #&& pasByteStr # rootData #== expectedRoot
-        #&& pasInt # countData #== expectedCount
-        #&& plet (pasByteStr # phasRootData)
-          ( \phasRoot ->
-              pif
-                (expectedCount #== 0)
-                (phasRoot #== pemptyRoot #&& expectedRoot #== pemptyRoot)
-                ( 0 #< expectedCount
-                    #&& pinvert (phasRoot #== pemptyRoot)
-                    #&& pinvert (expectedRoot #== pemptyRoot)
-                    #&& expectedRoot #== pblake2b_256 # (prefix <> phasRoot <> (pserialiseData # pforgetData (pdata expectedCount)))
-                )
-          )
-    _ -> perror
-
--- | @validate_transition_header_envelope(challenged_header_hash, header, asset_name)@.
 pvalidateTransitionHeaderEnvelope ::
   Term s (PByteString :--> PData :--> PByteString :--> PBool)
 pvalidateTransitionHeaderEnvelope = phoistAcyclic $ plam $ \headerHash headerData assetName ->
@@ -259,38 +239,13 @@ pvalidateTransitionHeaderEnvelope = phoistAcyclic $ plam $ \headerHash headerDat
 -- | @phase_for_step_index(header, step_index)@ returning the @TransitionPhase@ tag (0..3).
 pphaseForStepIndex :: Term s (PData :--> PInteger :--> PInteger)
 pphaseForStepIndex = phoistAcyclic $ plam $ \headerD stepIdx ->
-  pats [9, 10, 11, 12, 13, 14] (pconstrFields headerD) $ \case
-    [wdD, fD, l2D, depD, totD, stepCntD] ->
+  pats [8, 9, 10, 11] (pconstrFields headerD) $ \case
+    [wdD, fD, l2D, depD] ->
       plet (pasInt # wdD) $ \wd ->
-        plet (pasInt # fD) $ \fc ->
-          plet (pasInt # l2D) $ \l2 ->
-            plet (pasInt # depD) $ \dep ->
-              plet (pasInt # totD) $ \tot ->
-                pguard
-                  ( 0 #<= wd
-                      #&& 0 #<= fc
-                      #&& 0 #<= l2
-                      #&& 0 #<= dep
-                      #&& 0 #<= tot
-                      #&& 0 #<= pasInt # stepCntD
-                      #&& 0 #<= stepIdx
-                      #&& stepIdx #< tot
-                  )
-                  $ plet (wd + fc)
-                  $ \forcedEnd ->
-                    plet (forcedEnd + l2) $ \l2End ->
-                      pif
-                        (stepIdx #< wd)
-                        0
-                        ( pif
-                            (stepIdx #< forcedEnd)
-                            1
-                            ( pif
-                                (stepIdx #< l2End)
-                                2
-                                (pguard (stepIdx #< l2End + dep) 3)
-                            )
-                        )
+        plet (wd + pasInt # fD) $ \forcedEnd ->
+          plet (forcedEnd + pasInt # l2D) $ \l2End ->
+            pguard (0 #<= stepIdx #&& stepIdx #< l2End + pasInt # depD) $
+              pif (stepIdx #< wd) 0 (pif (stepIdx #< forcedEnd) 1 (pif (stepIdx #< l2End) 2 3))
     _ -> perror
 
 -- | @event_key_phase(event_key)@: constructor tag of @EventKey@ equals @TransitionPhase@ tag (0..3).
@@ -303,55 +258,58 @@ pphaseTag phaseD = pconstr phaseD $ \tag _ -> tag
 
 pverifyEventToStepMembership :: Term s (PData :--> PData :--> PBool)
 pverifyEventToStepMembership = phoistAcyclic $ plam $ \headerD membershipD ->
-  pats [7, 13] (pconstrFields headerD) $ \case
-    [rootD, countD] ->
-      pats [4, 5] (pconstrFields membershipD) $ \case
-        [keyD, valD] ->
-          pverifyRootMembershipWithBytesOf eventToStepRootDomain
-            # membershipD
-            # (pasByteStr # rootD)
-            # (pasInt # countD)
-            # (pserialiseData # keyD)
-            # (pserialiseData # valD)
-        _ -> perror
-    _ -> perror
+  pnonEmpty (pdropStatic 7 (pconstrFields headerD)) $ \rootD after7 ->
+    pats [4, 5] (pconstrFields membershipD) $ \case
+      [keyD, valD] ->
+        pverifyRootMembershipWithBytesOf eventToStepRootDomain
+          # membershipD
+          # (pasByteStr # rootD)
+          # (psum4 # after7)
+          # (pserialiseData # keyD)
+          # (pserialiseData # valD)
+      _ -> perror
 
 pverifyEventToStepNonMembership :: Term s (PData :--> PData :--> PBool)
 pverifyEventToStepNonMembership = phoistAcyclic $ plam $ \headerD nonMemD ->
-  pats [7, 13] (pconstrFields headerD) $ \case
-    [rootD, countD] ->
-      pverifyRootNonMembershipPrefixed
-        # nonMemD
-        # pconstant eventToStepRootDomain
-        # pconstant (countedRootPrefix eventToStepRootDomain)
-        # (pasByteStr # rootD)
-        # (pasInt # countD)
-        # (pserialiseData # pat 4 (pconstrFields nonMemD))
-    _ -> perror
+  pnonEmpty (pdropStatic 7 (pconstrFields headerD)) $ \rootD after7 ->
+    pverifyRootNonMembershipPrefixed
+      # nonMemD
+      # pconstant eventToStepRootDomain
+      # pconstant (countedRootPrefix eventToStepRootDomain)
+      # (pasByteStr # rootD)
+      # (psum4 # after7)
+      # (pserialiseData # pat 4 (pconstrFields nonMemD))
 
 pverifyTraceBindingToEventToStep :: Term s (PData :--> PData :--> PData :--> PBool)
 pverifyTraceBindingToEventToStep = phoistAcyclic $ plam $ \headerD traceProofD eventToStepD ->
-  pats [6, 14] (pconstrFields headerD) $ \case
-    [traceRootD, stepCntD] ->
-      pverifyIndexedTraceProof # traceProofD # (pasByteStr # traceRootD) # (pasInt # stepCntD)
-        #&& pverifyEventToStepMembership # headerD # eventToStepD
-        #&& pats
-          [1, 2, 3]
-          (pconstrFields (pat 5 (pconstrFields traceProofD)))
-          ( \case
-              [tStepIdxD, tEventKeyD, tPhaseD] ->
-                pats [4, 5] (pconstrFields eventToStepD) $ \case
-                  [eKeyD, eValD] ->
-                    pats [0, 1] (pconstrFields eValD) $ \case
-                      [eStepIdxD, ePhaseD] ->
-                        eKeyD #== tEventKeyD
-                          #&& pasInt # eStepIdxD #== pasInt # tStepIdxD
-                          #&& pphaseTag ePhaseD #== pphaseTag tPhaseD
-                      _ -> perror
-                  _ -> perror
-              _ -> perror
-          )
-    _ -> perror
+  pnonEmpty (pdropStatic 6 (pconstrFields headerD)) $ \traceRootD after6 ->
+    pnonEmpty after6 $ \eventRootD after7 ->
+      plet (psum4 # after7) $ \events ->
+        pverifyIndexedTraceProof # traceProofD # (pasByteStr # traceRootD) # events
+          #&& pats [4, 5] (pconstrFields eventToStepD)
+            ( \case
+                [eKeyD, eValD] ->
+                  pverifyRootMembershipWithBytesOf eventToStepRootDomain
+                    # eventToStepD
+                    # (pasByteStr # eventRootD)
+                    # events
+                    # (pserialiseData # eKeyD)
+                    # (pserialiseData # eValD)
+                    #&& pats
+                      [1, 2, 3]
+                      (pconstrFields (pat 5 (pconstrFields traceProofD)))
+                      ( \case
+                          [tStepIdxD, tEventKeyD, tPhaseD] ->
+                            pats [0, 1] (pconstrFields eValD) $ \case
+                              [eStepIdxD, ePhaseD] ->
+                                eKeyD #== tEventKeyD
+                                  #&& pasInt # eStepIdxD #== pasInt # tStepIdxD
+                                  #&& pphaseTag ePhaseD #== pphaseTag tPhaseD
+                              _ -> perror
+                          _ -> perror
+                      )
+                _ -> perror
+            )
 
 -- Ledger trie mutations & keys ------------------------------------------------
 
@@ -422,19 +380,19 @@ pverifySourceKeyOpening = phoistAcyclic $ plam $ \headerD skD ->
             pcaseInt
               tag
               [ -- 0: WithdrawalKeyOpening
-                pats [2, 9] (pconstrFields headerD) $ \case
+                pats [2, 8] (pconstrFields headerD) $ \case
                   [rD, cD] -> check # pconstant (countedRootPrefix withdrawalsRootDomain) # rD # cD # (pserialiseData # idD)
                   _ -> perror
               , -- 1: ForcedKeyOpening
-                pats [3, 10] (pconstrFields headerD) $ \case
+                pats [3, 9] (pconstrFields headerD) $ \case
                   [rD, cD] -> check # pconstant (countedRootPrefix forcedTransactionsV1RootDomain) # rD # cD # (pserialiseData # idD)
                   _ -> perror
               , -- 2: L2KeyOpening
-                pats [4, 11] (pconstrFields headerD) $ \case
+                pats [4, 10] (pconstrFields headerD) $ \case
                   [rD, cD] -> check # pconstant (countedRootPrefix transactionsV1RootDomain) # rD # cD # (pasByteStr # idD)
                   _ -> perror
               , -- 3: DepositKeyOpening
-                pats [5, 12] (pconstrFields headerD) $ \case
+                pats [5, 11] (pconstrFields headerD) $ \case
                   [rD, cD] -> check # pconstant (countedRootPrefix depositsRootDomain) # rD # cD # (pserialiseData # idD)
                   _ -> perror
               ]
@@ -458,19 +416,19 @@ pverifySourceNonMembership = phoistAcyclic $ plam $ \headerD snmD ->
             pcaseInt
               tag
               [ -- 0: WithdrawalSourceNonMembership
-                pats [2, 9] (pconstrFields headerD) $ \case
+                pats [2, 8] (pconstrFields headerD) $ \case
                   [rD, cD] -> check # pconstant withdrawalsRootDomain # pconstant (countedRootPrefix withdrawalsRootDomain) # rD # cD # (pserialiseData # keyD)
                   _ -> perror
               , -- 1: ForcedTransactionSourceNonMembership
-                pats [3, 10] (pconstrFields headerD) $ \case
+                pats [3, 9] (pconstrFields headerD) $ \case
                   [rD, cD] -> check # pconstant forcedTransactionsV1RootDomain # pconstant (countedRootPrefix forcedTransactionsV1RootDomain) # rD # cD # (pserialiseData # keyD)
                   _ -> perror
               , -- 2: L2TransactionSourceNonMembership
-                pats [4, 11] (pconstrFields headerD) $ \case
+                pats [4, 10] (pconstrFields headerD) $ \case
                   [rD, cD] -> check # pconstant transactionsV1RootDomain # pconstant (countedRootPrefix transactionsV1RootDomain) # rD # cD # (pasByteStr # keyD)
                   _ -> perror
               , -- 3: DepositSourceNonMembership
-                pats [5, 12] (pconstrFields headerD) $ \case
+                pats [5, 11] (pconstrFields headerD) $ \case
                   [rD, cD] -> check # pconstant depositsRootDomain # pconstant (countedRootPrefix depositsRootDomain) # rD # cD # (pserialiseData # keyD)
                   _ -> perror
               ]
@@ -496,39 +454,41 @@ pvalidateControlFaultProof proofD assetName =
                 -- TraceBoundaryFault { side, trace_proof }
                 ( pfieldsN 2 fFs $ \case
                     [sideD, tpD] -> \_ ->
-                      pats [0, 1, 6, 14, 19] (pconstrFields headerD) $ \case
-                        [prevUtxosD, utxosD, traceRootD, stepCntD, totalFeesD] ->
-                          plet (pasInt # stepCntD) $ \stepCnt ->
-                            pguard (0 #< stepCnt #&& pverifyIndexedTraceProof # tpD # (pasByteStr # traceRootD) # stepCnt) $
-                              pats [4, 5] (pconstrFields tpD) $ \case
-                                [keyD, valD] ->
-                                  pconstr sideD $ \sTag _ ->
-                                    pcaseInt
-                                      sTag
-                                      [ -- 0: TraceStart
-                                        pats [4, 6] (pconstrFields valD) $ \case
-                                          [preRootD, preFeeD] ->
-                                            pasInt # keyD #== 0
-                                              #&& (pinvert (pasByteStr # preRootD #== pasByteStr # prevUtxosD) #|| pasInt # preFeeD #/= 0)
-                                          _ -> perror
-                                      , -- 1: TraceEnd
-                                        pats [5, 7] (pconstrFields valD) $ \case
-                                          [postRootD, postFeeD] ->
-                                            pasInt # keyD #== stepCnt - 1
-                                              #&& (pinvert (pasByteStr # postRootD #== pasByteStr # utxosD) #|| pasInt # postFeeD #/= pasInt # totalFeesD)
-                                          _ -> perror
-                                      ]
-                                _ -> perror
-                        _ -> perror
+                      pfieldsN 2 (pconstrFields headerD) $ \case
+                        [prevUtxosD, utxosD] -> \after1 ->
+                          pnonEmpty (pdropStatic 4 after1) $ \traceRootD after6 ->
+                            pnonEmpty after6 $ \_ after7 ->
+                              plet (psum4 # after7) $ \stepCnt ->
+                                pguard (0 #< stepCnt #&& pverifyIndexedTraceProof # tpD # (pasByteStr # traceRootD) # stepCnt) $
+                                  pats [4, 5] (pconstrFields tpD) $ \case
+                                    [keyD, valD] ->
+                                      pconstr sideD $ \sTag _ ->
+                                        pcaseInt
+                                          sTag
+                                          [ -- 0: TraceStart
+                                            pats [4, 6] (pconstrFields valD) $ \case
+                                              [preRootD, preFeeD] ->
+                                                pasInt # keyD #== 0
+                                                  #&& (pinvert (pasByteStr # preRootD #== pasByteStr # prevUtxosD) #|| pasInt # preFeeD #/= 0)
+                                              _ -> perror
+                                          , -- 1: TraceEnd
+                                            pats [5, 7] (pconstrFields valD) $ \case
+                                              [postRootD, postFeeD] ->
+                                                pasInt # keyD #== stepCnt - 1
+                                                  #&& (pinvert (pasByteStr # postRootD #== pasByteStr # utxosD) #|| pasInt # postFeeD #/= pasInt # pat 6 after7)
+                                              _ -> perror
+                                          ]
+                                    _ -> perror
+                        _ -> const perror
                     _ -> \_ -> perror
                 )
                 $ pif
                   (fTag #== 1)
                   -- TraceLinkFault { adjacent }
                   ( plet (pat 0 fFs) $ \adjD ->
-                      pats [6, 14] (pconstrFields headerD) $ \case
-                        [traceRootD, stepCntD] ->
-                          pverifyAdjacentTraceProof # adjD # (pasByteStr # traceRootD) # (pasInt # stepCntD)
+                      pnonEmpty (pdropStatic 6 (pconstrFields headerD)) $ \traceRootD after6 ->
+                        pnonEmpty after6 $ \_ after7 ->
+                          pverifyAdjacentTraceProof # adjD # (pasByteStr # traceRootD) # (psum4 # after7)
                             #&& pfieldsN
                               2
                               (pconstrFields adjD)
@@ -544,16 +504,15 @@ pvalidateControlFaultProof proofD assetName =
                                       _ -> perror
                                   _ -> \_ -> perror
                               )
-                        _ -> perror
                   )
                 $ pif
                   (fTag #== 2)
                   -- EventToStepMismatch { trace_proof, event_to_step }
                   ( pfieldsN 2 fFs $ \case
                       [tpD, e2sD] -> \_ ->
-                        pats [6, 14] (pconstrFields headerD) $ \case
-                          [traceRootD, stepCntD] ->
-                            pguard (pverifyIndexedTraceProof # tpD # (pasByteStr # traceRootD) # (pasInt # stepCntD)) $
+                        pnonEmpty (pdropStatic 6 (pconstrFields headerD)) $ \traceRootD after6 ->
+                          pnonEmpty after6 $ \_ after7 ->
+                            pguard (pverifyIndexedTraceProof # tpD # (pasByteStr # traceRootD) # (psum4 # after7)) $
                               pats [1, 2, 3] (pconstrFields (pat 5 (pconstrFields tpD))) $ \case
                                 [tStepIdxD, tEventKeyD, tPhaseD] ->
                                   pconstr e2sD $ \eTag eFs ->
@@ -582,82 +541,23 @@ pvalidateControlFaultProof proofD assetName =
                                             #&& pat 4 (pconstrFields nmD) #== tEventKeyD
                                       ]
                                 _ -> perror
-                          _ -> perror
                       _ -> \_ -> perror
                   )
                 $ pif
                   (fTag #== 8)
-                  -- CountFault { witness }
-                  ( pconstr (pat 0 fFs) $ \wTag wFs ->
-                      pcaseInt
-                        wTag
-                        [ -- 0: HeaderTotalCountMismatch
-                          pats [9, 10, 11, 12, 13] (pconstrFields headerD) $ \case
-                            [wdD, fcD, l2D, depD, totD] ->
-                              pasInt # totD #/= (pasInt # wdD + pasInt # fcD + pasInt # l2D + pasInt # depD)
-                            _ -> perror
-                        , -- 1: HeaderTransitionStepCountMismatch
-                          pats [13, 14] (pconstrFields headerD) $ \case
-                            [totD, stepD] -> pasInt # stepD #/= pasInt # totD
-                            _ -> perror
-                        , -- 2: SourceRootCountMismatch { proof }
-                          plet (pat 0 wFs) $ \rcpD ->
-                            pats [0, 3] (pconstrFields rcpD) $ \case
-                              [domD, cntD] ->
-                                plet (pdomainTag domD) $ \dom ->
-                                  plet (pasInt # cntD) $ \pCnt ->
-                                    plet
-                                      ( plam $ \prefix rD cD ->
-                                          pverifyRootCountProofPrefixed # rcpD # dom # prefix # (pasByteStr # rD) # pCnt #&& pCnt #/= pasInt # cD
-                                      )
-                                      $ \checkCnt ->
-                                        pif
-                                          (0 #<= dom #&& dom #<= 3)
-                                          ( pcaseInt
-                                              dom
-                                              [ pats [2, 9] (pconstrFields headerD) $ \case
-                                                  [rD, cD] -> checkCnt # pconstant (countedRootPrefix withdrawalsRootDomain) # rD # cD
-                                                  _ -> perror
-                                              , pats [3, 10] (pconstrFields headerD) $ \case
-                                                  [rD, cD] -> checkCnt # pconstant (countedRootPrefix forcedTransactionsV1RootDomain) # rD # cD
-                                                  _ -> perror
-                                              , pats [4, 11] (pconstrFields headerD) $ \case
-                                                  [rD, cD] -> checkCnt # pconstant (countedRootPrefix transactionsV1RootDomain) # rD # cD
-                                                  _ -> perror
-                                              , pats [5, 12] (pconstrFields headerD) $ \case
-                                                  [rD, cD] -> checkCnt # pconstant (countedRootPrefix depositsRootDomain) # rD # cD
-                                                  _ -> perror
-                                              ]
-                                          )
-                                          (pconstant False)
-                              _ -> perror
-                        , -- 3: EventToStepRootCountMismatch { proof }
-                          plet (pat 0 wFs) $ \rcpD ->
-                            plet (pasInt # pat 3 (pconstrFields rcpD)) $ \pCnt ->
-                              pats [7, 13] (pconstrFields headerD) $ \case
-                                [rD, cD] ->
-                                  pverifyRootCountProofPrefixed
-                                    # rcpD
-                                    # pconstant eventToStepRootDomain
-                                    # pconstant (countedRootPrefix eventToStepRootDomain)
-                                    # (pasByteStr # rD)
-                                    # pCnt
-                                    #&& pCnt #/= pasInt # cD
-                                _ -> perror
-                        , -- 4: TransitionTraceRootCountMismatch { proof }
-                          plet (pat 0 wFs) $ \rcpD ->
-                            plet (pasInt # pat 3 (pconstrFields rcpD)) $ \pCnt ->
-                              pats [6, 14] (pconstrFields headerD) $ \case
-                                [rD, cD] ->
-                                  pverifyRootCountProofPrefixed
-                                    # rcpD
-                                    # pconstant transitionTraceRootDomain
-                                    # pconstant (countedRootPrefix transitionTraceRootDomain)
-                                    # (pasByteStr # rD)
-                                    # pCnt
-                                    #&& pCnt #/= pasInt # cD
-                                _ -> perror
-                        ]
+                  -- CountFault { proof }
+                  ( pats [0, 1, 2, 3] (pconstrFields (pat 0 fFs)) $ \case
+                      [domainD, rootD, phasD, countD] ->
+                        plet (pdomainTag domainD) $ \dom ->
+                          pheaderCountedCommitment headerD dom $ \root expected ->
+                            plet (pasInt # countD) $ \actual ->
+                              actual #/= expected
+                                #&& pasByteStr # rootD #== root
+                                #&& plet (pasByteStr # phasD) (\phas ->
+                                      plengthBS # phas #== 32
+                                        #&& pcountedRootIsConsistent # dom # root # phas # actual
+                                    )
+                      _ -> perror
                   )
                 $ pconstant False
           )
@@ -696,10 +596,10 @@ pvalidateSourceFaultProof proofD assetName =
                         , -- 2: SourcePhaseMismatch { trace_proof, source_membership }
                           pfieldsN 2 wFs $ \case
                             [tpD, smD] -> \_ ->
-                              pats [6, 14] (pconstrFields headerD) $ \case
-                                [traceRootD, stepCntD] ->
+                              pnonEmpty (pdropStatic 6 (pconstrFields headerD)) $ \traceRootD after6 ->
+                                pnonEmpty after6 $ \_ after7 ->
                                   plet (peventKeyFromSourceKeyOpening smD) $ \evKey ->
-                                    pverifyIndexedTraceProof # tpD # (pasByteStr # traceRootD) # (pasInt # stepCntD)
+                                    pverifyIndexedTraceProof # tpD # (pasByteStr # traceRootD) # (psum4 # after7)
                                       #&& pverifySourceKeyOpening # headerD # smD
                                       #&& pats
                                         [2, 3]
@@ -709,7 +609,6 @@ pvalidateSourceFaultProof proofD assetName =
                                               tEvKeyD #== evKey #&& pphaseTag tPhaseD #/= peventKeyPhase evKey
                                             _ -> perror
                                         )
-                                _ -> perror
                             _ -> \_ -> perror
                         ]
                   )
@@ -720,7 +619,7 @@ pvalidateWithdrawalOneStepBinding :: Term s (PData :--> PData :--> PData :--> PD
 pvalidateWithdrawalOneStepBinding = phoistAcyclic $ plam $ \headerD tpD e2sD smD ->
   pverifyTraceBindingToEventToStep # headerD # tpD # e2sD
     #&& pats
-      [2, 9]
+      [2, 8]
       (pconstrFields headerD)
       ( \case
           [wdRootD, wdCntD] ->
@@ -825,7 +724,7 @@ pvalidateForcedFaultProof proofD assetName =
                                   pguard (pconstr (pat 2 (pconstrFields smValD)) (\vTag _ -> vTag #== 1)) $
                                     pverifyTraceBindingToEventToStep # headerD # tpD # e2sD
                                       #&& pats
-                                        [3, 10]
+                                        [3, 9]
                                         (pconstrFields headerD)
                                         ( \case
                                             [fRootD, fCntD] ->
@@ -861,9 +760,9 @@ pvalidateForcedFaultProof proofD assetName =
                         wTag
                         [ -- 0: NonFeeStepFeeDelta { trace_proof }
                           plet (pat 0 wFs) $ \tpD ->
-                            pats [6, 14] (pconstrFields headerD) $ \case
-                              [traceRootD, stepCntD] ->
-                                pverifyIndexedTraceProof # tpD # (pasByteStr # traceRootD) # (pasInt # stepCntD)
+                            pnonEmpty (pdropStatic 6 (pconstrFields headerD)) $ \traceRootD after6 ->
+                              pnonEmpty after6 $ \_ after7 ->
+                                pverifyIndexedTraceProof # tpD # (pasByteStr # traceRootD) # (psum4 # after7)
                                   #&& pats
                                     [3, 6, 7]
                                     (pconstrFields (pat 5 (pconstrFields tpD)))
@@ -873,7 +772,6 @@ pvalidateForcedFaultProof proofD assetName =
                                             (ph #== 0 #|| ph #== 3) #&& pasInt # postFeeD #/= pasInt # preFeeD
                                         _ -> perror
                                     )
-                              _ -> perror
                         , -- 1: AcceptedL2TxFeeFault { trace_proof, source_membership }
                           pfieldsN 2 wFs $ \case
                             [tpD, smD] -> \_ ->
@@ -886,26 +784,26 @@ pvalidateForcedFaultProof proofD assetName =
                                           [smKeyD, leafD] ->
                                             pats [0, 1] (pconstrFields leafD) $ \case
                                               [leafTxIdD, srcD] ->
-                                                pats [4, 6, 11, 14] (pconstrFields headerD) $ \case
-                                                  [txsRootD, traceRootD, l2CntD, stepCntD] ->
-                                                    pguard
-                                                      ( pverifyIndexedTraceProof # tpD # (pasByteStr # traceRootD) # (pasInt # stepCntD)
-                                                          #&& pverifyRootMembershipWithBytesOf transactionsV1RootDomain
-                                                            # smD
-                                                            # (pasByteStr # txsRootD)
-                                                            # (pasInt # l2CntD)
-                                                            # (pasByteStr # smKeyD)
-                                                            # (pserialiseData # leafD)
-                                                          #&& pasByteStr # smKeyD #== txId
-                                                          #&& pasByteStr # leafTxIdD #== txId
-                                                          #&& pphaseTag tPhaseD #== 2
-                                                      )
-                                                      $ pverifyTxCompactCborV1 0 (pasByteStr # leafTxIdD) (pasByteStr # pat 0 (pconstrFields srcD))
-                                                      $ \view ->
-                                                        pmatch view.validityCode $ \case
-                                                          PJust code -> pguard (code #== 0) (pasInt # postFeeD #/= pasInt # preFeeD + view.body.fee)
-                                                          PNothing -> perror
-                                                  _ -> perror
+                                                pnonEmpty (pdropStatic 4 (pconstrFields headerD)) $ \txsRootD after4 ->
+                                                  pnonEmpty (pdropStatic 1 after4) $ \traceRootD after6 ->
+                                                    pnonEmpty after6 $ \_ after7 ->
+                                                      pguard
+                                                        ( pverifyIndexedTraceProof # tpD # (pasByteStr # traceRootD) # (psum4 # after7)
+                                                            #&& pverifyRootMembershipWithBytesOf transactionsV1RootDomain
+                                                              # smD
+                                                              # (pasByteStr # txsRootD)
+                                                              # (pasInt # pat 2 after7)
+                                                              # (pasByteStr # smKeyD)
+                                                              # (pserialiseData # leafD)
+                                                            #&& pasByteStr # smKeyD #== txId
+                                                            #&& pasByteStr # leafTxIdD #== txId
+                                                            #&& pphaseTag tPhaseD #== 2
+                                                        )
+                                                        $ pverifyTxCompactCborV1 0 (pasByteStr # leafTxIdD) (pasByteStr # pat 0 (pconstrFields srcD))
+                                                        $ \view ->
+                                                          pmatch view.validityCode $ \case
+                                                            PJust code -> pguard (code #== 0) (pasInt # postFeeD #/= pasInt # preFeeD + view.body.fee)
+                                                            PNothing -> perror
                                               _ -> perror
                                           _ -> perror
                                 _ -> perror
@@ -923,23 +821,23 @@ pvalidateForcedFaultProof proofD assetName =
                                             pats [0, 1, 2] (pconstrFields leafD) $ \case
                                               [leafTxIdD, subSrcD, verdictD] ->
                                                 pguard (pconstr verdictD (\vTag _ -> vTag #== 0)) $
-                                                  pats [3, 6, 10, 14] (pconstrFields headerD) $ \case
-                                                    [fRootD, traceRootD, fCntD, stepCntD] ->
-                                                      pguard
-                                                        ( pverifyIndexedTraceProof # tpD # (pasByteStr # traceRootD) # (pasInt # stepCntD)
-                                                            #&& pverifyRootMembershipWithBytesOf forcedTransactionsV1RootDomain
-                                                              # smD
-                                                              # (pasByteStr # fRootD)
-                                                              # (pasInt # fCntD)
-                                                              # (pserialiseData # smKeyD)
-                                                              # (pserialiseData # leafD)
-                                                            #&& smKeyD #== txOrderIdD
-                                                            #&& pphaseTag tPhaseD #== 1
-                                                        )
-                                                        $ pverifyTxCompactCborV1 1 (pasByteStr # leafTxIdD) (pasByteStr # pat 0 (pconstrFields subSrcD))
-                                                        $ \view ->
-                                                          pasInt # postFeeD #/= pasInt # preFeeD + view.body.fee
-                                                    _ -> perror
+                                                  pnonEmpty (pdropStatic 3 (pconstrFields headerD)) $ \fRootD after3 ->
+                                                    pnonEmpty (pdropStatic 2 after3) $ \traceRootD after6 ->
+                                                      pnonEmpty after6 $ \_ after7 ->
+                                                        pguard
+                                                          ( pverifyIndexedTraceProof # tpD # (pasByteStr # traceRootD) # (psum4 # after7)
+                                                              #&& pverifyRootMembershipWithBytesOf forcedTransactionsV1RootDomain
+                                                                # smD
+                                                                # (pasByteStr # fRootD)
+                                                                # (pasInt # pat 1 after7)
+                                                                # (pserialiseData # smKeyD)
+                                                                # (pserialiseData # leafD)
+                                                              #&& smKeyD #== txOrderIdD
+                                                              #&& pphaseTag tPhaseD #== 1
+                                                          )
+                                                          $ pverifyTxCompactCborV1 1 (pasByteStr # leafTxIdD) (pasByteStr # pat 0 (pconstrFields subSrcD))
+                                                          $ \view ->
+                                                            pasInt # postFeeD #/= pasInt # preFeeD + view.body.fee
                                               _ -> perror
                                           _ -> perror
                                 _ -> perror
@@ -965,10 +863,10 @@ pvalidateDuplicateFaultProof proofD assetName =
                   fFs
                   ( \case
                       [leftD, rightD] -> \_ ->
-                        pats [6, 14] (pconstrFields headerD) $ \case
-                          [traceRootD, stepCntD] ->
+                        pnonEmpty (pdropStatic 6 (pconstrFields headerD)) $ \traceRootD after6 ->
+                          pnonEmpty after6 $ \_ after7 ->
                             plet (pasByteStr # traceRootD) $ \traceRoot ->
-                              plet (pasInt # stepCntD) $ \stepCnt ->
+                              plet (psum4 # after7) $ \stepCnt ->
                                 pverifyIndexedTraceProof # leftD # traceRoot # stepCnt
                                   #&& pverifyIndexedTraceProof # rightD # traceRoot # stepCnt
                                   #&& pats
@@ -983,7 +881,6 @@ pvalidateDuplicateFaultProof proofD assetName =
                                             _ -> perror
                                         _ -> perror
                                     )
-                          _ -> perror
                       _ -> \_ -> perror
                   )
           )
@@ -996,7 +893,7 @@ pvalidateDepositOneStepBinding :: Term s (PData :--> PData :--> PData :--> PData
 pvalidateDepositOneStepBinding = phoistAcyclic $ plam $ \headerD tpD e2sD smD ->
   pverifyTraceBindingToEventToStep # headerD # tpD # e2sD
     #&& pats
-      [5, 12]
+      [5, 11]
       (pconstrFields headerD)
       ( \case
           [depRootD, depCntD] ->
@@ -1030,7 +927,7 @@ pvalidateL2OneStepBinding = phoistAcyclic $ plam $ \headerD tpD e2sD smD ->
           plet (pasByteStr # pat 0 ekFs) $ \txId ->
             pverifyTraceBindingToEventToStep # headerD # tpD # e2sD
               #&& pats
-                [4, 11]
+                [4, 10]
                 (pconstrFields headerD)
                 ( \case
                     [txsRootD, l2CntD] ->
@@ -1060,7 +957,7 @@ pvalidateForcedValidOneStepBinding = phoistAcyclic $ plam $ \headerD tpD e2sD sm
           plet (pat 0 ekFs) $ \txOrderIdD ->
             pverifyTraceBindingToEventToStep # headerD # tpD # e2sD
               #&& pats
-                [3, 10]
+                [3, 9]
                 (pconstrFields headerD)
                 ( \case
                     [fRootD, fCntD] ->
@@ -1166,7 +1063,7 @@ pvalidateForcedL1EventFault headerD faultTag eventAssetName validityD sourceD tx
   pats [0, 1] (pgetTxOrderDatumFields refs txOrderPolicy eventAssetName eventRefIdx) $ \case
     [evD, inclTimeD] ->
       plet (pasInt # inclTimeD) $ \inclTime ->
-        pats [3, 10, 16, 17] (pconstrFields headerD) $ \case
+        pats [3, 9, 12, 13] (pconstrFields headerD) $ \case
           [fRootD, fCntD, startTimeD, endTimeD] ->
             plet (pasInt # startTimeD) $ \startTime ->
               plet (pasInt # endTimeD) $ \endTime ->
@@ -1861,7 +1758,7 @@ ptimedEventFault ::
 ptimedEventFault env tx rangeD fTag wTag depPolD wdPolD depAddrD wdAddrD depRetAddrD wdRetAddrD refD inlineLimit maxPayloadBytes headerD sourceD =
   pguard ((fTag #== 5 #|| fTag #== 7) #&& (wTag #== 0 #|| wTag #== 1)) $
     plet (wTag #== 0) $ \isDep ->
-      pats [2, 5, 9, 12, 16, 17] (pconstrFields headerD) $ \case
+      pats [2, 5, 8, 11, 12, 13] (pconstrFields headerD) $ \case
         [wdRootD, depRootD, wdCntD, depCntD, startD, endD] ->
           plet (pat 4 (pconstrFields sourceD)) $ \srcKeyD ->
             pclosedBounds env.maxValidityRangeLength rangeD $ \lower upper ->

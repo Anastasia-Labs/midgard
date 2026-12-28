@@ -1,6 +1,5 @@
 import { deploymentDaRetentionDays } from "@al-ft/midgard-core/da-transport";
 import { DEPLOYMENT_PROFILES } from "@al-ft/midgard-core/deployment-profile";
-import { NAMED_NETWORK_L1_SLOT_CONFIGS } from "@al-ft/midgard-core/l1-slot-config";
 import {
   daRetentionPruneDecision,
   type RetentionQueueReference,
@@ -13,7 +12,7 @@ import type {
   ReplicaRollbackEvent,
   ReplicaSnapshotBootstrapEvent,
 } from "../../src/landed-tip-replay.js";
-import type { BuiltTestBlock } from "./test-block-builder.js";
+import { type BuiltTestBlock, testSlotConfig } from "./test-block-builder.js";
 
 /** DA still served after a public Preprod sweep, with final merge history. */
 export const retainedPreprodPayloads = (
@@ -98,9 +97,14 @@ export const testChainSource = (
 ): ReplicaChainSource => ({
   epoch,
   readCanonicalState: async () => getState(),
-  protocolFees: async () => ({ minFeeA: 0n, minFeeB: 0n }),
+  protocolFees: testProtocolParams,
   headerAt: async (hash) => blocks.get(hash)?.header,
   payloadAt: async (hash) => blocks.get(hash)?.payloadEnvelopeCbor,
   materialFor: async ({ headerHash }) => blocks.get(headerHash)!.material,
-  l1SlotConfig: NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod,
+});
+
+export const testProtocolParams = async () => ({
+  l1SlotConfig: testSlotConfig,
+  minFeeA: 0n,
+  minFeeB: 0n,
 });

@@ -1,5 +1,7 @@
 import { setImmediate } from "node:timers/promises";
 
+import { headerEventCount } from "@al-ft/midgard-sdk/core";
+
 import { openStep, stepEffects } from "./event-ledger.steps.js";
 import {
   type Ledger,
@@ -37,7 +39,7 @@ export const normalEventLedgers = async (
     count === 0 ||
     count !== current.transactions.length ||
     count !== current.sourceEvents.length ||
-    BigInt(count) !== current.header.transitionStepCount
+    BigInt(count) !== headerEventCount(current.header)
   )
     return;
   await predecessor.beforeAccess();

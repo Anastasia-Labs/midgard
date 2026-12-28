@@ -354,8 +354,6 @@ describe("transition_trace Wave-1 StructuredCarriage (L1-event, yield & NoOp fee
           await counted(SDK.ROOT_DOMAINS.eventToStep, eventToStep)
         ).root,
         withdrawalCount: 1n,
-        totalEventCount: 1n,
-        transitionStepCount: 1n,
         totalFees: postFees,
       };
       return await reconstruct({

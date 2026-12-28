@@ -372,7 +372,7 @@ describe("fieldItemWidthIllegal registered-chain lifecycle", () => {
       );
       coverage.scenario("reason_or_subject_coordinate_mutation");
       await door("forced_leaf_header", evidence, {
-        header: { ...forced.header, validationTracesRoot: "ff".repeat(32) },
+        header: { ...forced.header, eventToStepRoot: "ff".repeat(32) },
       });
       await door("forced_leaf_membership", evidence, {
         membership: { ...membership, phas_root: "ee".repeat(32) },

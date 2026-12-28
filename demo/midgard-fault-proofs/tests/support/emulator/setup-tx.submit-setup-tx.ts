@@ -14,7 +14,6 @@ import { Effect } from "effect";
 
 import { network } from "./blueprints.js";
 import { requireUtxoWithUnit } from "./emulator-context.js";
-import { withCommitSlot } from "./header-fixtures.js";
 import {
   type MinAdaYieldReferenceScripts,
   publishMinAdaYieldReferenceScripts,
@@ -77,11 +76,7 @@ export const submitSetupTx = async ({
   readonly registeredOperatorsRoot: UTxO;
   readonly minAdaYieldReferenceScripts?: MinAdaYieldReferenceScripts;
 }> => {
-  const header = withCommitSlot(
-    contracts.l1SlotConfig,
-    requestedHeader,
-    blockTime,
-  );
+  const header = requestedHeader;
   const headerHash = await Effect.runPromise(hashBlockHeader(header));
   const units = setupUnits(contracts, header, headerHash);
 
@@ -220,7 +215,7 @@ export const submitSecondHeaderTx = async ({
   readonly blockOutRef: string;
   readonly headerHash: string;
 }> => {
-  const header = withCommitSlot(contracts.l1SlotConfig, requestedHeader);
+  const header = requestedHeader;
   const headerHash = await Effect.runPromise(hashBlockHeader(header));
   const units = setupUnits(contracts, header, headerHash);
   const correctionLockUtxo = await requireUtxoWithUnit(

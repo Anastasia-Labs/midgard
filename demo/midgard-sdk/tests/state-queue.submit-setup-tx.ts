@@ -38,6 +38,8 @@ import {
   STATE_QUEUE_ROOT_ASSET_NAME,
   StateQueueRedeemer,
 } from "../src/index.js";
+import { protocolParamsUnit } from "../src/protocol-parameters.js";
+import { setupProtocolParams } from "./state-queue.committee.js";
 import {
   network,
   type StateQueueTestContracts,
@@ -77,6 +79,9 @@ export const submitSetupTx = async ({
   readonly mergeYield: UTxO;
   readonly fraudRemovalYield: UTxO;
 }> => {
+  const paramsAssets = {
+    [protocolParamsUnit(contracts.hubOracle.policyId)]: 1n,
+  };
   const hubOracleAssets = {
     [toUnit(contracts.hubOracle.policyId, HUB_ORACLE_ASSET_NAME)]: 1n,
   };
@@ -209,7 +214,21 @@ export const submitSetupTx = async ({
     .validFrom(Number(initValidFrom))
     .validTo(Number(initValidTo))
     .collectFrom([nonceUtxo])
-    .mintAssets({ ...hubOracleAssets, ...correctionLockAssets }, Data.void())
+    .mintAssets(
+      { ...hubOracleAssets, ...correctionLockAssets, ...paramsAssets },
+      Data.void(),
+    )
+    .pay.ToContract(
+      contracts.hubOracle.spendingScriptAddress,
+      {
+        kind: "inline",
+        value: setupProtocolParams(
+          contracts.hubOracle.policyId,
+          lucid.config().slotConfig!,
+        ),
+      },
+      paramsAssets,
+    )
     .pay.ToAddressWithData(
       credentialToAddress(
         network,

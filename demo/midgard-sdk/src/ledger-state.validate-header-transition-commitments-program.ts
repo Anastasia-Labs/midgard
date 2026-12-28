@@ -1,7 +1,4 @@
-import {
-  MIDGARD_CONSENSUS_LIMITS,
-  MIDGARD_PROTOCOL_VERSION,
-} from "@al-ft/midgard-core/consensus-profile";
+import { MIDGARD_CONSENSUS_LIMITS } from "@al-ft/midgard-core/consensus-profile";
 import { asDataType } from "@al-ft/midgard-core/lucid-data";
 import { Data } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
@@ -11,6 +8,7 @@ import { DaAvailabilityChallengeStatusSchema } from "./da-availability-state.js"
 import { EMPTY_MERKLE_TREE_ROOT } from "./ledger-constants.js";
 import {
   Header,
+  headerEventCount,
   HeaderSchema,
   HeaderTransitionCommitments,
   HeaderTransitionCommitmentsError,
@@ -31,15 +29,12 @@ export const validateHeaderTransitionCommitmentsProgram = (
       forcedTransactionsRoot: input.forcedTransactionsRoot,
       transitionTraceRoot: input.transitionTraceRoot,
       eventToStepRoot: input.eventToStepRoot,
-      validationTracesRoot: input.validationTracesRoot,
       withdrawalCount: input.withdrawalCount,
       forcedTransactionCount: input.forcedTransactionCount,
       l2TransactionCount: input.l2TransactionCount,
       depositCount: input.depositCount,
-      totalEventCount: input.totalEventCount,
-      transitionStepCount: input.transitionStepCount,
-      validationTraceCount: input.validationTraceCount,
     };
+    const events = headerEventCount(commitments);
     const countEntries = [
       [
         "withdrawalCount",
@@ -60,16 +55,6 @@ export const validateHeaderTransitionCommitmentsProgram = (
         "depositCount",
         commitments.depositCount,
         MIDGARD_CONSENSUS_LIMITS.maxDepositCount,
-      ],
-      [
-        "totalEventCount",
-        commitments.totalEventCount,
-        MIDGARD_CONSENSUS_LIMITS.maxTotalEventCount,
-      ],
-      [
-        "transitionStepCount",
-        commitments.transitionStepCount,
-        MIDGARD_CONSENSUS_LIMITS.maxTransitionStepCount,
       ],
     ] as const;
     for (const [field, count, maximum] of countEntries) {
@@ -111,35 +96,13 @@ export const validateHeaderTransitionCommitmentsProgram = (
       commitments.depositCount,
     );
 
-    const expectedTotal =
-      commitments.withdrawalCount +
-      commitments.forcedTransactionCount +
-      commitments.l2TransactionCount +
-      commitments.depositCount;
-    if (commitments.totalEventCount !== expectedTotal) {
-      return yield* Effect.fail(
-        headerTransitionCommitmentsError(
-          "Header transition total_event_count does not match source event counts",
-          `expected=${expectedTotal.toString()},actual=${commitments.totalEventCount.toString()}`,
-        ),
-      );
-    }
-    if (commitments.transitionStepCount !== commitments.totalEventCount) {
-      return yield* Effect.fail(
-        headerTransitionCommitmentsError(
-          "Header transition_step_count must equal total_event_count",
-          `transition_step_count=${commitments.transitionStepCount.toString()},total_event_count=${commitments.totalEventCount.toString()}`,
-        ),
-      );
-    }
-
-    const hasTransitionEvents = commitments.totalEventCount > 0n;
+    const hasTransitionEvents = events > 0n;
     if (hasTransitionEvents) {
       if (commitments.transitionTraceRoot === EMPTY_MERKLE_TREE_ROOT) {
         return yield* Effect.fail(
           headerTransitionCommitmentsError(
             "Refusing non-empty transition counts with an empty transition_trace_root",
-            `total_event_count=${commitments.totalEventCount.toString()}`,
+            `total_event_count=${events.toString()}`,
           ),
         );
       }
@@ -147,7 +110,7 @@ export const validateHeaderTransitionCommitmentsProgram = (
         return yield* Effect.fail(
           headerTransitionCommitmentsError(
             "Refusing non-empty transition counts with an empty event_to_step_root",
-            `total_event_count=${commitments.totalEventCount.toString()}`,
+            `total_event_count=${events.toString()}`,
           ),
         );
       }
@@ -163,19 +126,6 @@ export const validateHeaderTransitionCommitmentsProgram = (
       );
     }
 
-    // A block commits each transaction's leaf verdict and no validation-trace
-    // descriptor, so the validation-trace pair is pinned to the empty tree.
-    if (
-      commitments.validationTracesRoot !== EMPTY_MERKLE_TREE_ROOT ||
-      commitments.validationTraceCount !== 0n
-    ) {
-      return yield* Effect.fail(
-        headerTransitionCommitmentsError(
-          "Header validation-trace pair must be the empty tree with count zero",
-          `validation_traces_root=${commitments.validationTracesRoot},validation_trace_count=${commitments.validationTraceCount.toString()}`,
-        ),
-      );
-    }
     return commitments;
   });
 
@@ -185,35 +135,17 @@ export const makeHeaderTransitionCommitmentsProgram = (
   HeaderTransitionCommitments,
   HeaderTransitionCommitmentsError
 > =>
-  Effect.gen(function* () {
-    const totalEventCount =
-      input.withdrawalCount +
-      input.forcedTransactionCount +
-      input.l2TransactionCount +
-      input.depositCount;
-    return yield* validateHeaderTransitionCommitmentsProgram({
-      withdrawalsRoot: input.withdrawalsRoot,
-      forcedTransactionsRoot: input.forcedTransactionsRoot,
-      transactionsRoot: input.transactionsRoot,
-      depositsRoot: input.depositsRoot,
-      transitionTraceRoot: input.transitionTraceRoot ?? EMPTY_MERKLE_TREE_ROOT,
-      eventToStepRoot: input.eventToStepRoot ?? EMPTY_MERKLE_TREE_ROOT,
-      validationTracesRoot: input.validationTracesRoot,
-      withdrawalCount: input.withdrawalCount,
-      forcedTransactionCount: input.forcedTransactionCount,
-      l2TransactionCount: input.l2TransactionCount,
-      depositCount: input.depositCount,
-      totalEventCount,
-      transitionStepCount: input.transitionStepCount ?? totalEventCount,
-      validationTraceCount: input.validationTraceCount,
-    });
+  validateHeaderTransitionCommitmentsProgram({
+    ...input,
+    transitionTraceRoot: input.transitionTraceRoot ?? EMPTY_MERKLE_TREE_ROOT,
+    eventToStepRoot: input.eventToStepRoot ?? EMPTY_MERKLE_TREE_ROOT,
   });
 
 /**
  * A committed block's state-queue datum. `header.startTime`/`header.endTime`
  * are the event window the block covers; `block_time` is when it was
  * committed: the commit transaction's inclusive validity upper bound (POSIX
- * ms), which `header.blockSlot` names as a slot. A catch-up block covers a
+ * ms). A catch-up block covers a
  * window that ends before its commit time; every clock (maturity, DA
  * deadlines, fraud-record maturity) reads `block_time`.
  */
@@ -243,11 +175,6 @@ const assertCanonicalCbor = (
 };
 
 export const encodeHeaderCbor = (header: Header): Buffer => {
-  if (header.protocolVersion !== BigInt(MIDGARD_PROTOCOL_VERSION)) {
-    throw new Error(
-      `HeaderV1 protocol version must equal ${MIDGARD_PROTOCOL_VERSION.toString()}`,
-    );
-  }
   return Buffer.from(Data.to(header, Header), "hex");
 };
 
@@ -255,20 +182,10 @@ export const decodeHeaderCbor = (bytes: Uint8Array): Header => {
   const header = Data.from(Buffer.from(bytes).toString("hex"), Header);
   const canonicalHex = Data.to(header, Header);
   assertCanonicalCbor(bytes, canonicalHex, "HeaderV1");
-  if (header.protocolVersion !== BigInt(MIDGARD_PROTOCOL_VERSION)) {
-    throw new Error(
-      `HeaderV1 protocol version must equal ${MIDGARD_PROTOCOL_VERSION.toString()}`,
-    );
-  }
   return header;
 };
 
 export const encodeStateQueueNodeCbor = (node: StateQueueNode): Buffer => {
-  if (node.header.protocolVersion !== BigInt(MIDGARD_PROTOCOL_VERSION)) {
-    throw new Error(
-      `StateQueueNodeV1 header protocol version must equal ${MIDGARD_PROTOCOL_VERSION.toString()}`,
-    );
-  }
   return Buffer.from(Data.to(node, StateQueueNode), "hex");
 };
 
@@ -276,11 +193,6 @@ export const decodeStateQueueNodeCbor = (bytes: Uint8Array): StateQueueNode => {
   const node = Data.from(Buffer.from(bytes).toString("hex"), StateQueueNode);
   const canonicalHex = Data.to(node, StateQueueNode);
   assertCanonicalCbor(bytes, canonicalHex, "StateQueueNodeV1");
-  if (node.header.protocolVersion !== BigInt(MIDGARD_PROTOCOL_VERSION)) {
-    throw new Error(
-      `StateQueueNodeV1 header protocol version must equal ${MIDGARD_PROTOCOL_VERSION.toString()}`,
-    );
-  }
   return node;
 };
 
@@ -288,15 +200,7 @@ export const getHeaderFromStateQueueDatum = (nodeDatum: {
   readonly data: Parameters<typeof Data.castFrom>[0];
 }): Effect.Effect<Header, DataCoercionError> =>
   Effect.try({
-    try: () => {
-      const header = Data.castFrom(nodeDatum.data, StateQueueNode).header;
-      if (header.protocolVersion !== BigInt(MIDGARD_PROTOCOL_VERSION)) {
-        throw new Error(
-          `Expected proof protocol version ${MIDGARD_PROTOCOL_VERSION.toString()}, got ${header.protocolVersion.toString()}`,
-        );
-      }
-      return header;
-    },
+    try: () => Data.castFrom(nodeDatum.data, StateQueueNode).header,
     catch: (cause) =>
       new DataCoercionError({
         message: "Failed coercing block's datum data to `StateQueueNodeV1`",
@@ -308,15 +212,7 @@ export const getStateQueueNodeFromStateQueueDatum = (nodeDatum: {
   readonly data: Parameters<typeof Data.castFrom>[0];
 }): Effect.Effect<StateQueueNode, DataCoercionError> =>
   Effect.try({
-    try: () => {
-      const node = Data.castFrom(nodeDatum.data, StateQueueNode);
-      if (node.header.protocolVersion !== BigInt(MIDGARD_PROTOCOL_VERSION)) {
-        throw new Error(
-          `Expected protocol version ${MIDGARD_PROTOCOL_VERSION.toString()}, got ${node.header.protocolVersion.toString()}`,
-        );
-      }
-      return node;
-    },
+    try: () => Data.castFrom(nodeDatum.data, StateQueueNode),
     catch: (cause) =>
       new DataCoercionError({
         message: "Failed coercing block's datum data to `StateQueueNodeV1`",

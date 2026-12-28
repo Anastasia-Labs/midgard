@@ -218,6 +218,7 @@ export const submitInitialMintTx = async ({
       { [units.fraudProofCatalogue]: 1n },
     );
   builder = appendProtocolParamsInitialization(builder, contracts, {
+    l1SlotConfig: contracts.l1SlotConfig,
     ...fees,
     owners: [header.operatorVkey],
     threshold: 1n,

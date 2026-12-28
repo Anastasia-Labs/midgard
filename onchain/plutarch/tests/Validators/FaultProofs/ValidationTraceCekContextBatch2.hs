@@ -57,7 +57,8 @@ import PlutusLedgerApi.V3 (
   Datum (..),
   OutputDatum (..),
   PubKeyHash (..),
-  ScriptContext,
+  ScriptContext (..),
+  TxInfo (..),
   ScriptHash (..),
   ScriptPurpose (..),
   TokenName (..),
@@ -74,6 +75,7 @@ import Testing.Differential (
   Ledger,
   differentialPort,
  )
+import Validators.FaultProofs.SubjectFixture (protocolPolicy, protocolRefWithSlots)
 import Testing.Tx (
   Tx (..),
   emptyTx,
@@ -107,7 +109,7 @@ std2Params = [B nextScriptH, B threadPolicy]
 returnParams = [List (B <$> returnHashes), B threadPolicy]
 stageParams = [List (B <$> stageHashes), B threadPolicy]
 obsAuthParams = [B nextScriptH, B threadPolicy, B certPolicyId]
-txInfoParams = [B nextScriptH, B threadPolicy, slotCfgD]
+txInfoParams = [B nextScriptH, B threadPolicy, B protocolPolicy]
 
 slotCfgTuple :: (Integer, Integer, Integer)
 slotCfgTuple = (1_700_000_000_000, 0, 1_000)
@@ -246,7 +248,11 @@ d2Defect =
     "D2: threads of one name spent together are all satisfied by one continued output (lib/midgard/fraud-proofs/common.ak:979; PORT-STATE, Aiken defects)"
 
 mkCase :: [Data] -> String -> ScriptContext -> Expect -> Case
-mkCase ps lbl sc ex = Case {name = lbl, params = ps, scriptContext = sc, expect = ex}
+mkCase ps lbl sc ex = Case {name = lbl, params = ps, scriptContext = context, expect = ex}
+  where
+    context
+      | ps == txInfoParams = sc {scriptContextTxInfo = sc.scriptContextTxInfo {txInfoReferenceInputs = [protocolRefWithSlots 1 2 slotCfgD]}}
+      | otherwise = sc
 
 elseCases :: [Data] -> [Case]
 elseCases ps =

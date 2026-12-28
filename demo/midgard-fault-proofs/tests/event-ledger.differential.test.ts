@@ -1,3 +1,4 @@
+import { headerEventCount } from "@al-ft/midgard-sdk/core";
 /**
  * The ledger store walk (`ledgerBeforeStep`, `ledgerBeforeTraceStep`)
  * against a from-scratch replay of the same block (`referenceLedgerBefore`),
@@ -100,7 +101,7 @@ const compareWithReference = async ({
   const { reconstruction } = block;
   for (
     let step = 0n;
-    step <= reconstruction.header.transitionStepCount;
+    step <= headerEventCount(reconstruction.header);
     step += 1n
   )
     expect(

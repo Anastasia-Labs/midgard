@@ -110,7 +110,6 @@ it("replays a catch-up forced verdict at its authenticated commit clock instead 
       ...payload.header,
       prevUtxosRoot: root,
       utxosRoot: root,
-      blockSlot: 8n,
     },
     forcedTransactions: [
       {

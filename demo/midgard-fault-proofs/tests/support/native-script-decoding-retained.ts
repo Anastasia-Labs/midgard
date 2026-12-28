@@ -36,7 +36,6 @@ import {
   buildCanonicalBlockFixture,
 } from "../helpers/canonical-block-evidence-fixture.js";
 import { withPlaceholderWithdrawalBlock } from "../helpers/canonical-block-evidence-fixture.with-placeholder-withdrawal.js";
-import { fixtureBlockSlot } from "./emulator/header-fixtures.js";
 import { recordFixtureLedger } from "./fixture-ledger.js";
 import { makeReferenceNativeTx as makeNativeTx } from "./no-reference-input-native.js";
 import { payloadLedgerAt } from "./predecessor-ledger.js";
@@ -163,7 +162,6 @@ export const nativeDecodingFixture = async ({
     operatorVkey,
     startTime: BigInt(now),
     endTime: BigInt(now) + 1000n,
-    blockSlot: fixtureBlockSlot(BigInt(now) + 1000n, 9n),
     utxosRoot: ledger.root,
   };
   const predecessorHash = computeHash28(
@@ -309,11 +307,8 @@ export const nativeDecodingFixture = async ({
   const count = BigInt(forcedTransactions.length);
   const header = {
     ...base.header,
-    blockSlot: fixtureBlockSlot(BigInt(now) + 61_000n, 10n),
     endTime: BigInt(now) + 61_000n,
     forcedTransactionCount: count,
-    totalEventCount: count,
-    transitionStepCount: count,
     prevHeaderHash: predecessorFixture.headerHash,
     prevUtxosRoot: predecessorFixture.header.utxosRoot,
     utxosRoot: finalRoot,
@@ -321,8 +316,6 @@ export const nativeDecodingFixture = async ({
     transitionTraceRoot: traceRoot.root,
     eventToStepRoot: eventRoot.root,
     // The header pins the validation-trace pair to the empty tree.
-    validationTracesRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
-    validationTraceCount: 0n,
   };
   const headerHash = computeHash28(SDK.encodeHeaderCbor(header)).toString(
     "hex",

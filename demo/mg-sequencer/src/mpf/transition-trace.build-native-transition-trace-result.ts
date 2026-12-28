@@ -43,15 +43,14 @@ export const buildNativeTransitionTraceResult = ({
 }): Effect.Effect<TransitionTraceBuildResult, MpfError> =>
   Effect.gen(function* () {
     const validationStartedAt = performance.now();
-    const { totalEventCount, eventKeyCbors } =
-      yield* validateTransitionTraceSourceEvents({
-        sourceEvents,
-        withdrawalCount,
-        forcedTransactionCount,
-        l2TransactionCount,
-        depositCount,
-        expectedTotalEventCount,
-      });
+    const { eventKeyCbors } = yield* validateTransitionTraceSourceEvents({
+      sourceEvents,
+      withdrawalCount,
+      forcedTransactionCount,
+      l2TransactionCount,
+      depositCount,
+      expectedTotalEventCount,
+    });
     const validationMs = performance.now() - validationStartedAt;
     const eventLogEncodeStartedAt = performance.now();
     const baseRoot = nativeMpf.parent?.root ?? nativeMpf.handle.baseRoot;
@@ -174,8 +173,6 @@ export const buildNativeTransitionTraceResult = ({
       forcedTransactionCount,
       l2TransactionCount,
       depositCount,
-      totalEventCount,
-      transitionStepCount: transitionTraceMembers.length,
       totalFees: runningFees,
       nativePhaseMs: {
         validation: validationMs,

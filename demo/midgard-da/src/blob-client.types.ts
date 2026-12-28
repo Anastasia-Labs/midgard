@@ -20,9 +20,13 @@ export type DaSealedBlockStore = {
   get(headerHash: Uint8Array): Promise<Uint8Array | undefined>;
   /** Stores the manifest of a header hash, durable once it resolves. The
    * client stores one manifest per header hash, once. */
-  put(headerHash: Uint8Array, manifest: Uint8Array): Promise<void>;
+  put(
+    headerHash: Uint8Array,
+    manifest: Uint8Array,
+    blockTimeMs: number,
+  ): Promise<void>;
   /** The manifests of sealed blocks that have not landed. */
-  unlanded(): Promise<readonly Uint8Array[]>;
+  unlanded(): Promise<readonly { manifest: Uint8Array; blockTimeMs: number }[]>;
   /** Those of `blobIds` that some stored manifest names, found by id. */
   named(blobIds: readonly Uint8Array[]): Promise<readonly Uint8Array[]>;
 };
@@ -50,6 +54,7 @@ export type DaBlobClientInit = {
 /** A block at seal: its header, its transactions with their bytes, and the
  * entries the commit step made. */
 export type DaBlobClientBlock = {
+  readonly blockTimeMs: number;
   readonly header: Uint8Array;
   readonly transactions: readonly DaBlobClientTransaction[];
   readonly entries: readonly DaEntry[];

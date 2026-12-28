@@ -1,7 +1,6 @@
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 
-import type { L1SlotConfig } from "@al-ft/midgard-core/l1-slot-config";
 import { softFeedGossipTopic } from "@al-ft/midgard-core/soft-feed";
 import { closeBlockReplayWorkerPool } from "@al-ft/midgard-fault-proofs/block-replay";
 import {
@@ -44,7 +43,6 @@ export type MgNodeRuntimeOptions = Readonly<{
   /** Directory for `ledger.sqlite` and `projection.sqlite`, or `:memory:` for in-memory tests. */
   dataDir: string;
   source: ReplicaChainSource;
-  l1SlotConfig: L1SlotConfig;
   protocolInfo: MgNodeProtocolInfoConfig;
   l1Events?: L1EventsReader;
   /** Why the L1 state `source` reads may be stale; empty while it is current. */
@@ -199,7 +197,6 @@ export const startMgNodeRuntime = async (
         softOverlay,
         ledgerStore: ledger.store,
         l1Events: options.l1Events,
-        l1SlotConfig: options.l1SlotConfig,
         protocolInfo: options.protocolInfo,
         submitRouter: activeSubmitRouter,
         trustedProxyPeers: options.http.trustedProxyPeers,

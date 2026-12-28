@@ -198,7 +198,7 @@ export const memberNetworks = () => {
   const startMember = async (
     peer: Peer,
     registry: DaPeerRegistry,
-    inManifestWindow: (header: Uint8Array) => boolean = () => true,
+    inManifestWindow: (blockTimeMs: bigint) => boolean = () => true,
   ): Promise<TestMember> => {
     const clock = handClock();
     const blobs = new Map<string, Buffer>();
@@ -232,7 +232,7 @@ export const memberNetworks = () => {
         wantAll(offer.blobs);
         notify();
       },
-      onManifest: (manifest, _bytes, from) => {
+      onManifest: (manifest, from) => {
         seen.manifests.push({ manifest, from });
         wantAll(manifest.blobs);
         notify();
@@ -270,7 +270,7 @@ export const memberNetworks = () => {
   const startCommittee = async (
     members: readonly Peer[],
     registry: DaPeerRegistry,
-    inManifestWindow?: (header: Uint8Array) => boolean,
+    inManifestWindow?: (blockTimeMs: bigint) => boolean,
   ): Promise<TestMember[]> => {
     const started: TestMember[] = [];
     for (const peer of [...members].reverse()) {

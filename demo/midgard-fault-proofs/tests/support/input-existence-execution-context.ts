@@ -65,7 +65,6 @@ export const inputExistenceExecutionContext = async ({
           operatorVkey,
           startTime: startTime - 30_000n,
           endTime: startTime,
-          blockSlot: 0n,
           prevHeaderHash: SDK.GENESIS_HEADER_HASH,
           prevUtxosRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
           priorLedger: [],

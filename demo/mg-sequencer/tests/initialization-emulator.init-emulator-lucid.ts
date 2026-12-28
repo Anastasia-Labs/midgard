@@ -1,3 +1,4 @@
+import { NAMED_NETWORK_L1_SLOT_CONFIGS } from "@al-ft/midgard-core/l1-slot-config";
 import type * as SDK from "@al-ft/midgard-sdk/core";
 import type * as SDKDa from "@al-ft/midgard-sdk/da";
 import type * as SDKDeployment from "@al-ft/midgard-sdk/deployment";
@@ -49,7 +50,8 @@ export const EMULATOR_REQUIRED_BOND_LOVELACE = 900_000_000n;
 
 export const TEST_PROTOCOL_PARAMS = (
   da: SDKDa.DaParamsDatum,
-): SDK.InitialProtocolParams => ({
+): SDKDeployment.InitialProtocolParams => ({
+  l1SlotConfig: NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod,
   minFeeA: 44n,
   minFeeB: 155_381n,
   owners: da.owners,

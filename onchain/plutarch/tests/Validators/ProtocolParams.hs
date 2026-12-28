@@ -113,9 +113,17 @@ datumWith updHash updData feeA feeB pending treasury allowList =
     , I feeA
     , I feeB
     , pending
+    , slotConfig 0 0 1_000
     , treasury
     , allowList
     ]
+
+slotConfig :: Integer -> Integer -> Integer -> Data
+slotConfig time slot len = Constr 0 [I time, I slot, I len]
+
+withSlots :: Data -> Data -> Data
+withSlots cfg (Constr 0 fs) = Constr 0 (take 5 fs <> [cfg] <> drop 6 fs)
+withSlots _ _ = error "expected protocol parameters"
 
 defaultDatum :: Data
 defaultDatum =
@@ -189,6 +197,18 @@ mintingDatum label verdict d = mintCase label verdict mintTx {outputs = [paramsO
 mintCases :: [Case]
 mintCases =
   [ mintCase "mints singleton protocol params NFT with valid datum" Accept mintTx
+  , mintingDatum "maximum slot fields" Accept $
+      withSlots (slotConfig (word64Bound - 1) (word64Bound - 1) (word64Bound - 1)) defaultDatum
+  , mintingDatum "negative zero_time" Reject (withSlots (slotConfig (-1) 0 1) defaultDatum)
+  , mintingDatum "zero_time overflow" Reject (withSlots (slotConfig word64Bound 0 1) defaultDatum)
+  , mintingDatum "negative zero_slot" Reject (withSlots (slotConfig 0 (-1) 1) defaultDatum)
+  , mintingDatum "zero_slot overflow" Reject (withSlots (slotConfig 0 word64Bound 1) defaultDatum)
+  , mintingDatum "negative slot_length" Reject (withSlots (slotConfig 0 0 (-1)) defaultDatum)
+  , mintingDatum "zero slot_length" Reject (withSlots (slotConfig 0 0 0) defaultDatum)
+  , mintingDatum "slot_length overflow" Reject (withSlots (slotConfig 0 0 word64Bound) defaultDatum)
+  , mintingDatum "wrong slot constructor" Reject (withSlots (Constr 1 [I 0, I 0, I 1]) defaultDatum)
+  , mintingDatum "missing slot field" Reject (withSlots (Constr 0 [I 0, I 0]) defaultDatum)
+  , mintingDatum "extra slot field" Reject (withSlots (Constr 0 [I 0, I 0, I 1, I 0]) defaultDatum)
   , mintCase
       "mints staked, second output, extra policy minted, permissionless allowlist, key treasury, pending fee"
       Accept
@@ -271,13 +291,13 @@ mintCases =
       case defaultDatum of
         Constr _ fs -> Constr 1 fs
         other -> other
-  , mintingDatum "datum with extra eighth field" Reject $
+  , mintingDatum "datum with extra ninth field" Reject $
       case defaultDatum of
         Constr 0 fs -> Constr 0 (fs <> [I 0])
         other -> other
-  , mintingDatum "datum with only six fields" Reject $
+  , mintingDatum "datum with only seven fields" Reject $
       case defaultDatum of
-        Constr 0 fs -> Constr 0 (take 6 fs)
+        Constr 0 fs -> Constr 0 (take 7 fs)
         other -> other
   , mintingDatum
       "updater_script_hash of 27 bytes"
@@ -715,6 +735,17 @@ updaterCases =
       Reject
       (updaterTx defaultDatum pendingDatum updateRedeemer)
         { validRange = always }
+  , updaterCase "UpdateParameters: multisig changes slot mapping" Accept
+      (updaterTx defaultDatum (withSlots (slotConfig 10_000 5 500) defaultDatum) updateRedeemer)
+  , updaterCase "UpdateParameters: refuses invalid slot length" Reject
+      (updaterTx defaultDatum (withSlots (slotConfig 10_000 5 0) defaultDatum) updateRedeemer)
+  , updaterCase "UpdateParameters: slot change requires quorum" Reject
+      (updaterTx defaultDatum (withSlots (slotConfig 10_000 5 500) defaultDatum) updateRedeemer) {signatories = [ownerHash 1]}
+  , updaterCase "ActivatePendingFeeUpdate: rejects slot mapping change" Reject
+      (updaterTx pendingDatum (withSlots (slotConfig 10_000 5 500) promotedDatum) activateRedeemer)
+        { signatories = []
+        , validRange = Interval (LowerBound (Finite 10_000_000) True) (UpperBound PosInf True)
+        }
   , -- ActivatePendingFeeUpdate (permissionless crank)
     updaterCase
       "ActivatePendingFeeUpdate: permissionless crank succeeds with zero signers at exact activates_at"

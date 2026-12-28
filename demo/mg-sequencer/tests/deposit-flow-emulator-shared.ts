@@ -79,7 +79,6 @@ import { promoteCommitWorkerNativeResult } from "../src/fibers/block-commitment.
 import { mergeAction } from "../src/fibers/merge.merge-action.js";
 import type { MergeActionResult } from "../src/fibers/merge.registered-merge-due-work-skip.js";
 import { listSlotAwareDueWork } from "../src/fibers/slot-aware-due-work.js";
-import { canonicalSlotConfigForLucid } from "../src/lucid-time.js";
 import {
   commitTxDeltaCacheHitCounter,
   commitTxDeltaFallbackDecodedCounter,
@@ -657,7 +656,6 @@ export const runCommitWorker = async (
         serializeStateQueueUTxO(latestBlock),
       ),
       currentBlockStartTimeMs,
-      forcedValidationSlotConfig: canonicalSlotConfigForLucid(lucidService.api),
       ledgerStoreLeaseOwner: `commit:${randomUUID()}`,
     },
   } satisfies CommitWorkerInput;
@@ -1337,7 +1335,6 @@ export {
   absorbConfirmedDepositToReserveProgram,
   assetsToValue,
   buildTransferTx,
-  canonicalSlotConfigForLucid,
   CML,
   COMMIT_MINIMUM_FUTURE_BUFFER_MS,
   commitExplicitBlockHeaderProgram,

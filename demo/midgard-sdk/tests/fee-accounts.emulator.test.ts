@@ -35,8 +35,6 @@ import {
 import {
   buildTestContracts,
   buildTransactionsRoot,
-  commitBlockSlot,
-  emulatorL1SlotConfig,
   TWO_TRANSACTION_HEADER_COMMITMENTS,
 } from "./state-queue.build-test-contracts.js";
 import {
@@ -67,7 +65,6 @@ describe("fee_accounts Plutus V3 emulator lifecycle", () => {
     const contracts = await buildTestContracts(
       realBlueprint,
       alwaysBlueprint,
-      emulatorL1SlotConfig(lucid),
       operator,
     );
 
@@ -177,11 +174,9 @@ describe("fee_accounts Plutus V3 emulator lifecycle", () => {
       depositsRoot: EMPTY_MERKLE_TREE_ROOT,
       startTime: genesisTime,
       endTime: header1EndTime,
-      blockSlot: commitBlockSlot(lucid, header1EndTime),
       totalFees: 15_000_000n,
       prevHeaderHash: GENESIS_HEADER_HASH,
       operatorVkey: operator,
-      protocolVersion: 1n,
     };
     const header1Hash = await Effect.runPromise(hashBlockHeader(header1));
     const root0 = await fetchRoot();
@@ -204,12 +199,9 @@ describe("fee_accounts Plutus V3 emulator lifecycle", () => {
       ...header1,
       startTime: header2StartTime,
       endTime: header2EndTime,
-      blockSlot: commitBlockSlot(lucid, header2EndTime),
       totalFees: 12_000_000n,
       withdrawalsRoot: "12".repeat(32),
       withdrawalCount: 1n,
-      totalEventCount: 3n,
-      transitionStepCount: 3n,
       prevHeaderHash: header1Hash,
     };
     const commit2 = await submitCommitHeaderTx({
@@ -230,7 +222,6 @@ describe("fee_accounts Plutus V3 emulator lifecycle", () => {
       prevHeaderHash: await Effect.runPromise(hashBlockHeader(header2)),
       startTime: header2EndTime,
       endTime: header3EndTime,
-      blockSlot: commitBlockSlot(lucid, header3EndTime),
       totalFees: 8_000_000n,
       withdrawalsRoot: "34".repeat(32),
     };

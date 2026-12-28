@@ -1,5 +1,5 @@
 import type { FraudProofCatalogueCategoryName } from "@al-ft/midgard-sdk/core";
-import { readProtocolFees } from "@al-ft/midgard-sdk/core";
+import { readProtocolParams } from "@al-ft/midgard-sdk/core";
 import type {
   AuthenticatedStateQueueHeaderObservation,
   EvidenceProvenance,
@@ -129,7 +129,7 @@ export const observeFraudProofWorkflowHeader = async <
  * locally after the snapshot and complete unit histories are admitted.
  */
 type ProtocolParamsSource = {
-  readonly lucid: Parameters<typeof readProtocolFees>[0];
+  readonly lucid: Parameters<typeof readProtocolParams>[0];
   readonly policyId: string;
 };
 export const createFraudProofFamilyRawL1ObservationPort = <
@@ -149,16 +149,16 @@ export const createFraudProofFamilyRawL1ObservationPort = <
     readonly category: Category;
   };
 }): FraudProofFamilyL1ObservationPort<Category> => {
-  const withFees = async (
+  const withParams = async (
     observation: Promise<AuthenticatedStateQueueHeaderObservation>,
   ) => {
     const header = await observation;
     if (!protocolParams) return header;
-    const { minFeeA, minFeeB } = await readProtocolFees(
+    const { minFeeA, minFeeB, l1SlotConfig } = await readProtocolParams(
       protocolParams.lucid,
       protocolParams.policyId,
     );
-    return { ...header, protocolFees: { minFeeA, minFeeB } };
+    return { ...header, protocolFees: { minFeeA, minFeeB, l1SlotConfig } };
   };
   const request = fraudProofRawL1SnapshotRequestForFamily({
     definition,
@@ -225,14 +225,14 @@ export const createFraudProofFamilyRawL1ObservationPort = <
       );
     },
     observeHeader: async ({ headerHash }) =>
-      withFees(
+      withParams(
         deriveAuthenticatedStateQueueHeaderObservationFromRawL1({
           snapshot: await ledger(headerHash),
           definition,
         }),
       ),
     observeRetainedHeader: async ({ headerHash }) =>
-      withFees(
+      withParams(
         deriveRetainedStateQueueHeaderObservationFromRawL1({
           snapshot: await ledger(headerHash),
           definition,

@@ -1,14 +1,8 @@
-/**
- * The production foreign replayer judges a block's transactions at its block
- * time (its state-queue node's `block_time`), whose slot the header carries,
- * not at its end: a block committed after its end imports at its block time,
- * and at its end its header's slot disagrees.
- */
+/** Catch-up replay uses the authenticated queue time. */
 import type { FactStore } from "@al-ft/midgard-l1-follower";
 import { afterEach, beforeEach, expect, it } from "vitest";
 
 import { db } from "./helpers/forced-orders-node-store.js";
-import { rebind } from "./helpers/foreign-block.js";
 import {
   clock,
   emptyBlock,
@@ -34,22 +28,11 @@ afterEach(async () => {
 it("judges a block committed after its end at its block time's slot", async () => {
   const { store } = await followChain();
   opened.push(store);
-  const empty = await emptyBlock();
-  // A catch-up block: it covers (1, 2] and was committed at 5,999 ms, whose
-  // slot (5) its header carries.
-  const block = await rebind({
-    ...empty.block,
-    header: { ...empty.header, blockSlot: 5n },
-  });
+  const block = await emptyBlock();
   await retain(await retainedRow(block));
   const replayAt = async (blockTime: bigint) =>
     inNode(
       replayerFor(store)({ ...(await inputFor(store, block)), blockTime }),
     );
   expect(await replayAt(5_999n)).toMatchObject({ kind: "replayed" });
-  // Judged at its end's slot (0) instead, the header's slot disagrees.
-  expect(await replayAt(block.header.endTime)).toMatchObject({
-    kind: "invalid",
-    detail: expect.stringContaining("validation context differs"),
-  });
 });

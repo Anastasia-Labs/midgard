@@ -90,13 +90,12 @@ describe("fault-proof emulator integration", () => {
         funderLucid,
         emulator.now() + 120_000,
       ) - 1;
+    const blockSlot = commitSlotForBlockTime(
+      contracts.l1SlotConfig,
+      BigInt(headerStartTime + 1_000),
+    );
     const invalidRangeInclusion =
-      await buildInvalidRangeTransactionInclusionFixture({
-        blockSlot: commitSlotForBlockTime(
-          contracts.l1SlotConfig,
-          BigInt(headerStartTime + 1_000),
-        ),
-      });
+      await buildInvalidRangeTransactionInclusionFixture({ blockSlot });
     expect(invalidRangeInclusion.violationReason).toBe(
       "starts-after-block-slot",
     );
@@ -118,7 +117,6 @@ describe("fault-proof emulator integration", () => {
       catalogue,
       header: requestedFraudulentHeader,
     });
-    const fraudulentHeader = setup.header;
     const { headerHash } = setup;
     await expectStateQueueHeaderOrder({
       lucid: funderLucid,
@@ -196,7 +194,7 @@ describe("fault-proof emulator integration", () => {
     expect(step01Result.nativeTxId).toBe(
       invalidRangeInclusion.badTx.nativeTxId,
     );
-    expect(step01Result.blockSlot).toBe(fraudulentHeader.blockSlot);
+    expect(step01Result.blockSlot).toBe(blockSlot);
     expect(step01Result.normalizedValidityRange).toEqual(
       invalidRangeInclusion.normalizedValidityRange,
     );
@@ -221,13 +219,14 @@ describe("fault-proof emulator integration", () => {
       fraud_prover: proverPaymentKeyHash,
       data: {
         subject: acceptedVerdictSubject(invalidRangeInclusion.badTx.nativeTxId),
-        block_slot: fraudulentHeader.blockSlot,
+        block_slot: blockSlot,
         bad_tx_normalized_validity_range:
           invalidRangeInclusion.normalizedValidityRange,
       },
     });
 
     const invalidRangeContracts: InvalidRangeContracts = {
+      protocolParamsPolicyId: contracts.protocolParams.policyId,
       steps: contracts.fraudProofContracts.invalidRange
         .steps as unknown as InvalidRangeContracts["steps"],
       computationThread: contracts.computationThread,
@@ -248,7 +247,7 @@ describe("fault-proof emulator integration", () => {
             subject: acceptedVerdictSubject(
               invalidRangeInclusion.badTx.nativeTxId,
             ),
-            blockSlot: fraudulentHeader.blockSlot,
+            blockSlot,
             normalizedRange: invalidRangeInclusion.normalizedValidityRange,
           },
           referenceScriptUtxo:

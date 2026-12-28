@@ -1,7 +1,7 @@
 {- | Shared constants, UTxO locators, and datum validators for the upgradable
 @midgard_protocol_params@ UTxO and its rewarding updater validators.
 
-Datum layout (@MidgardProtocolParams@, constructor 0, exact 7 fields):
+Datum layout (@MidgardProtocolParams@, constructor 0, exact 8 fields):
 
 0. @updater_script_hash@: 28-byte script hash of the active rewarding validator
    (index 0 for O(1) access in @protocol_params.spend@).
@@ -13,9 +13,10 @@ Datum layout (@MidgardProtocolParams@, constructor 0, exact 7 fields):
 4. @pending_fee_update@: @Option<ScheduledFeeUpdate>@ where
    @ScheduledFeeUpdate = Constr 0 [min_fee_a, min_fee_b, activates_at]@
    (each field in @[0, 2^64)@).
-5. @protocol_treasury_credential@: @Credential@ (@VerificationKey@ or @Script@
+5. @l1_slot_config@: @L1SlotConfigV1 { zero_time, zero_slot, slot_length }@.
+6. @protocol_treasury_credential@: @Credential@ (@VerificationKey@ or @Script@
    wrapping a 28-byte hash).
-6. @operator_allow_list@: @Option<List<PubKeyHash>>@ (last field; @None@ means
+7. @operator_allow_list@: @Option<List<PubKeyHash>>@ (last field; @None@ means
    permissionless, @Some(keys)@ is a strictly ascending unique list of 28-byte
    key hashes, possibly empty to pause new registrations).
 -}
@@ -25,12 +26,16 @@ module Midgard.Lib.ProtocolParams (
   pfindInputWithProtocolParamsNft,
   pfindProtocolParamsDatum,
   pfindProtocolParamsFees,
+  pfindProtocolParamsSlotConfig,
+  pfindProtocolParamsFeesAndSlotConfig,
+  pblockSlotFromTime,
   psortedKeys28Len,
   pcheckProtocolParamsDatum,
 ) where
 
 import Midgard.Lib.Context (pinlineDatum, pinput, poutput, pquantityIn)
 import Midgard.Lib.Data (
+  pat,
   pats,
   pconstrFields,
   pcaseInt,
@@ -124,6 +129,42 @@ pfindProtocolParamsFees policy refs k =
     [a, b] -> k a b
     _ -> perror
 
+pfindProtocolParamsSlotConfig :: Term s PByteString -> Term s (PBuiltinList PData) -> Term s PData
+pfindProtocolParamsSlotConfig policy refs =
+  pat 5 (pconstrFields (pfindProtocolParamsDatum # policy # refs))
+
+pfindProtocolParamsFeesAndSlotConfig ::
+  Term s PByteString ->
+  Term s (PBuiltinList PData) ->
+  (Term s PData -> Term s PData -> Term s PData -> Term s a) ->
+  Term s a
+pfindProtocolParamsFeesAndSlotConfig policy refs k =
+  pats [2, 3, 5] (pconstrFields (pfindProtocolParamsDatum # policy # refs)) $ \case
+    [a, b, cfg] -> k a b cfg
+    _ -> perror
+
+-- | Floor division also covers slots before the configured origin.
+pblockSlotFromTime :: Term s (PData :--> PInteger :--> PInteger)
+pblockSlotFromTime = phoistAcyclic $ plam $ \cfg blockTime ->
+  pats [0, 1, 2] (pconstrFields cfg) $ \case
+    [timeD, slotD, lengthD] ->
+      pasInt # slotD + pdiv # (blockTime - pasInt # timeD) # (pasInt # lengthD)
+    _ -> perror
+
+pvalidSlotConfig :: Term s (PData :--> PBool)
+pvalidSlotConfig = phoistAcyclic $ plam $ \cfg ->
+  pconstr cfg $ \tag fields ->
+    pguard (tag #== 0) $
+      pfieldsN 3 fields $ \case
+        [timeD, slotD, lengthD] -> \more ->
+          plet (pasInt # lengthD) $ \len ->
+            pisEmpty more
+              #&& pinWord64 # (pasInt # timeD)
+              #&& pinWord64 # (pasInt # slotD)
+              #&& 0 #< len
+              #&& len #< word64Bound
+        _ -> const perror
+
 {- | Strictly ascending unique list of 28-byte key hashes, returning its length
 (@0@ for empty). Fails on non-28-byte, unsorted, or duplicate keys.
 -}
@@ -192,9 +233,9 @@ pvalidAllowList = phoistAcyclic $ plam $ \opt ->
       ]
 
 {- | Validates an inline @MidgardProtocolParams@ datum in full (constructor 0,
-exact 7 fields, every field validated except opaque @updater_data@) and hands
+exact 8 fields, every field validated except opaque @updater_data@) and hands
 @(updater_script_hash, updater_data, min_fee_a, min_fee_b, pending_fee_update)@
-to @k@ so callers never unpack the 7 fields twice.
+to @k@ so callers never unpack the 8 fields twice.
 -}
 pcheckProtocolParamsDatum ::
   Term s PData ->
@@ -203,8 +244,8 @@ pcheckProtocolParamsDatum ::
 pcheckProtocolParamsDatum datum k =
   pconstr datum $ \tag fields ->
     pguard (tag #== 0) $
-      pfieldsN 7 fields $ \case
-        [updaterHashD, updaterDataD, feeAD, feeBD, pendingD, treasuryD, allowListD] -> \more ->
+      pfieldsN 8 fields $ \case
+        [updaterHashD, updaterDataD, feeAD, feeBD, pendingD, slotConfigD, treasuryD, allowListD] -> \more ->
           pnoMore more $
             plet (pasByteStr # updaterHashD) $ \updaterHash ->
               plet (pasInt # feeAD) $ \feeA ->
@@ -213,6 +254,7 @@ pcheckProtocolParamsDatum datum k =
                     #&& pinWord64 # feeA
                     #&& pinWord64 # feeB
                     #&& pvalidPendingFee # pendingD
+                    #&& pvalidSlotConfig # slotConfigD
                     #&& pvalidCredential28 # treasuryD
                     #&& pvalidAllowList # allowListD
                     #&& k updaterHash updaterDataD feeA feeB pendingD

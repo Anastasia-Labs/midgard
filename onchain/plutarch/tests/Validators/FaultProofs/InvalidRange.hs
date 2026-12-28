@@ -11,6 +11,7 @@ import Data.Word (Word8)
 import PlutusLedgerApi.V3
 import Test.Tasty (TestTree, testGroup)
 import Testing.Differential (Case (..), Expect (..), Ledger, differentialPort)
+import Testing.Tx (Tx (..))
 import Validators.FaultProofs.StepCases (Closing (..), Roles (..), bytes, cancelCases, continueCases, finalizeCases, none, purposeCases, roles, some)
 import Validators.FaultProofs.SubjectFixture
 
@@ -61,13 +62,19 @@ forcedKey = Constr 0 [B (bytes 32 0x72), I 11]
 forcedKeyBytes :: ByteString
 forcedKeyBytes = serialise forcedKey
 
+rangeParams :: CurrencySymbol -> [Data]
+rangeParams policy = step1Params policy <> [B protocolPolicy]
+
+withSlotConfig :: Tx -> Tx
+withSlotConfig tx = tx {referenceInputs = tx.referenceInputs <> [protocolRefWithSlots 1 2 (Constr 0 [I 1_699_999_999_001, I 42, I 1_000])]}
+
 step01Cases :: [Case]
 step01Cases =
-  let hdrAcc = headerDataFor txPhasRoot 1 emptyRoot 0 42
+  let hdrAcc = headerDataFor txPhasRoot 1 emptyRoot 0
       contRed s = Constr 1 [Constr 0 [s]]
       accCase label tf range =
         let (tx, incl) = acceptedBlockTx cat4 hdrAcc tf txPhasRoot none (state2 (acceptedSubject tf.tfTxId) 42 range)
-         in spend (step1Params threadCs) label Accept tx (contRed (acceptedSourceArg incl))
+         in spend (rangeParams threadCs) label Accept (withSlotConfig tx) (contRed (acceptedSourceArg incl))
       (txDirect, _) = acceptedBlockTx cat4 hdrAcc txClosed txPhasRoot none (state2 (acceptedSubject txClosed.tfTxId) 42 (closedR 10 10))
       (txChunk, inclChunk) = acceptedChunkedBlockTx cat4 hdrAcc txClosed txPhasRoot none (state2 (acceptedSubject txClosed.tfTxId) 42 (closedR 10 10))
       (txPriorSome, inclPriorSome) = acceptedBlockTx cat4 hdrAcc txClosed txPhasRoot (some (I 0)) (state2 (acceptedSubject txClosed.tfTxId) 42 (closedR 10 10))
@@ -76,34 +83,36 @@ step01Cases =
       (fRootR, fMemR) = forcedMembership forcedKey (forcedLeaf txClosed (Just excludesReason))
       (fRootBodyNet, fMemBodyNet) = forcedMembership forcedKey (forcedLeaf txNet1Closed (Just netMismatchReason))
       (fRootOutNet, fMemOutNet) = forcedMembership forcedKey (forcedLeaf txClosed (Just netMismatchReason))
-      hdrFV = headerDataFor emptyRoot 0 fRootV 1 42
-      hdrFR = headerDataFor emptyRoot 0 fRootR 1 42
-      hdrFBodyNet = headerDataFor emptyRoot 0 fRootBodyNet 1 42
-      hdrFOutNet = headerDataFor emptyRoot 0 fRootOutNet 1 42
-      (txFV, srcFV) = forcedContinueTx cat4 hdrFV fMemV none (state2 (forcedSubject txInverted.tfTxId forcedKeyBytes Nothing) 42 invalidR)
-      (txFR, srcFR) = forcedContinueTx cat4 hdrFR fMemR none (state2 (forcedSubject txClosed.tfTxId forcedKeyBytes (Just excludesReason)) 42 (closedR 10 10))
-      (txFBodyNet, srcFBodyNet) = forcedContinueTx cat4 hdrFBodyNet fMemBodyNet none (state2 (forcedSubject txNet1Closed.tfTxId forcedKeyBytes (Just netMismatchReason)) 42 (closedR 10 10))
-      (txFOutNet, srcFOutNet) = forcedContinueTx cat4 hdrFOutNet fMemOutNet none (state2 (forcedSubject txClosed.tfTxId forcedKeyBytes (Just netMismatchReason)) 42 (closedR 10 10))
-      (txFPriorSome, srcFPriorSome) = forcedContinueTx cat4 hdrFV fMemV (some (I 0)) (state2 (forcedSubject txInverted.tfTxId forcedKeyBytes Nothing) 42 invalidR)
+      hdrFV = headerDataFor emptyRoot 0 fRootV 1
+      hdrFR = headerDataFor emptyRoot 0 fRootR 1
+      hdrFBodyNet = headerDataFor emptyRoot 0 fRootBodyNet 1
+      hdrFOutNet = headerDataFor emptyRoot 0 fRootOutNet 1
+      (txFV, srcFV) = timedForcedContinueTx cat4 hdrFV fMemV none (state2 (forcedSubject txInverted.tfTxId forcedKeyBytes Nothing) 42 invalidR)
+      (txFR, srcFR) = timedForcedContinueTx cat4 hdrFR fMemR none (state2 (forcedSubject txClosed.tfTxId forcedKeyBytes (Just excludesReason)) 42 (closedR 10 10))
+      (txFBodyNet, srcFBodyNet) = timedForcedContinueTx cat4 hdrFBodyNet fMemBodyNet none (state2 (forcedSubject txNet1Closed.tfTxId forcedKeyBytes (Just netMismatchReason)) 42 (closedR 10 10))
+      (txFOutNet, srcFOutNet) = timedForcedContinueTx cat4 hdrFOutNet fMemOutNet none (state2 (forcedSubject txClosed.tfTxId forcedKeyBytes (Just netMismatchReason)) 42 (closedR 10 10))
+      (txFPriorSome, srcFPriorSome) = timedForcedContinueTx cat4 hdrFV fMemV (some (I 0)) (state2 (forcedSubject txInverted.tfTxId forcedKeyBytes Nothing) 42 invalidR)
       nameAcc = threadNameFor cat4 hdrAcc
       continueSkeleton =
-        continueCases "continue" (step1Params threadCs) threadCs nameAcc txDirect (acceptedContinueRed txClosed txPhasRoot contRed)
+        continueCases "continue" (rangeParams threadCs) threadCs nameAcc (withSlotConfig txDirect) (acceptedContinueRed txClosed txPhasRoot contRed)
    in [ accCase "AcceptedSource: Always (-1,-1)" txAlways alwaysR
       , accCase "AcceptedSource: FromNegInf (-1,10 -> upper 9)" txFromNeg (fromNegInfR 9)
       , accCase "AcceptedSource: ToPosInf (10,-1)" txToPos (toPosInfR 10)
       , accCase "AcceptedSource: ClosedRange (10,11 -> [10,10])" txClosed (closedR 10 10)
       , accCase "AcceptedSource: InvalidRange empty (10,10)" txEmpty invalidR
       , accCase "AcceptedSource: InvalidRange inverted (9,5)" txInverted invalidR
-      , spend (step1Params threadCs) "AcceptedSource: published-chunk" Accept txChunk (contRed (acceptedSourceArg inclChunk))
-      , spend (step1Params threadCs) "AcceptedSource: prior Some state rejected" Reject txPriorSome (contRed (acceptedSourceArg inclPriorSome))
-      , spend (step1Params threadCs) "AcceptedSource: validity_code 1 rejected" Reject txInvCode (contRed (acceptedSourceArg inclInvCode))
-      , spend (step1Params threadCs) "ForcedSource: valid leaf inverted range" Accept txFV (contRed srcFV)
-      , spend (step1Params threadCs) "ForcedSource: rejected leaf closed range" Accept txFR (contRed srcFR)
-      , spend (step1Params threadCs) "ForcedSource: Phase 2 body NetworkIdMismatch rejected" Reject txFBodyNet (contRed srcFBodyNet)
-      , spend (step1Params threadCs) "ForcedSource: Phase 8 output NetworkIdMismatch accepted" Accept txFOutNet (contRed srcFOutNet)
-      , spend (step1Params threadCs) "ForcedSource: prior Some state rejected" Reject txFPriorSome (contRed srcFPriorSome)
+      , spend (rangeParams threadCs) "missing parameters" Reject txChunk (contRed (acceptedSourceArg inclChunk))
+      , spend (rangeParams threadCs) "wrong forced block" Reject (withSlotConfig txFV {referenceInputs = [hubRefIn, blockRefIn hdrFR]}) (contRed srcFV)
+      , spend (rangeParams threadCs) "AcceptedSource: published-chunk" Accept (withSlotConfig txChunk) (contRed (acceptedSourceArg inclChunk))
+      , spend (rangeParams threadCs) "AcceptedSource: prior Some state rejected" Reject (withSlotConfig txPriorSome) (contRed (acceptedSourceArg inclPriorSome))
+      , spend (rangeParams threadCs) "AcceptedSource: validity_code 1 rejected" Reject (withSlotConfig txInvCode) (contRed (acceptedSourceArg inclInvCode))
+      , spend (rangeParams threadCs) "ForcedSource: valid leaf inverted range" Accept (withSlotConfig txFV) (contRed srcFV)
+      , spend (rangeParams threadCs) "ForcedSource: rejected leaf closed range" Accept (withSlotConfig txFR) (contRed srcFR)
+      , spend (rangeParams threadCs) "ForcedSource: Phase 2 body NetworkIdMismatch rejected" Reject (withSlotConfig txFBodyNet) (contRed srcFBodyNet)
+      , spend (rangeParams threadCs) "ForcedSource: Phase 8 output NetworkIdMismatch accepted" Accept (withSlotConfig txFOutNet) (contRed srcFOutNet)
+      , spend (rangeParams threadCs) "ForcedSource: prior Some state rejected" Reject (withSlotConfig txFPriorSome) (contRed srcFPriorSome)
       ]
-        <> cancelCases step1Params nameAcc none
+        <> cancelCases rangeParams nameAcc none
         <> continueSkeleton
 
 blueprintOrder3 :: Roles -> [Data]
@@ -175,7 +184,7 @@ tests ledger =
   testGroup
     "invalid_range"
     [ differentialPort ledger "fraud_proofs/invalid_range/step_01.main.spend" step01Cases
-    , differentialPort ledger "fraud_proofs/invalid_range/step_01.main.else" (purposeCases (step1Params threadCs))
+    , differentialPort ledger "fraud_proofs/invalid_range/step_01.main.else" (purposeCases (rangeParams threadCs))
     , differentialPort ledger "fraud_proofs/invalid_range/step_02.main.spend" step02Cases
     , differentialPort ledger "fraud_proofs/invalid_range/step_02.main.else" (purposeCases (step02Closing.parameters roles))
     ]

@@ -240,8 +240,6 @@ export const makeForcedOrderSettlementScenario = async (
     ),
     forcedTransactionsRoot: root.root,
     forcedTransactionCount: BigInt(wallets.length),
-    totalEventCount: BigInt(wallets.length),
-    transitionStepCount: BigInt(wallets.length),
     transitionTraceRoot: "aa".repeat(32),
     eventToStepRoot: "bb".repeat(32),
   };

@@ -22,7 +22,7 @@ import { commitment } from "./helpers/availability-challenge.js";
  * (onchain/aiken/validators/da-verifier.ak).
  */
 const SEED = Buffer.from(`${"00".repeat(31)}01`, "hex");
-const message = Buffer.from(daAvailabilityAttestationMessage(commitment));
+const message = Buffer.from(daAvailabilityAttestationMessage(commitment, 999n));
 const publicKeyHex = signerPublicKey(SEED).toString("hex");
 const witnessHex = (signature: Buffer): string =>
   `00${signature.toString("hex")}`;
@@ -35,10 +35,12 @@ describe("DA attestation witness verification", () => {
     expect(
       verifyDaSignatureWitness({
         publicKeyHex,
+        blockTimeMs: 999n,
         availabilityCommitment: commitment,
         witnessHex: signDaAttestation({
           signer,
           signerIndex: 0,
+          blockTimeMs: 999n,
           availabilityCommitment: commitment,
         }),
       }),
@@ -55,6 +57,7 @@ describe("DA attestation witness verification", () => {
     expect(
       verifyDaSignatureWitness({
         publicKeyHex,
+        blockTimeMs: 999n,
         availabilityCommitment: commitment,
         witnessHex: witnessHex(signature),
       }),
@@ -70,6 +73,7 @@ describe("DA attestation witness verification", () => {
       (vector) =>
         verifyDaSignatureWitness({
           publicKeyHex: vector.vkey.toString("hex"),
+          blockTimeMs: 999n,
           availabilityCommitment: commitment,
           witnessHex: witnessHex(vector.signature),
         }) !== ledgerEd25519Verdict(vector),

@@ -38,6 +38,7 @@ import {
   buildValidationTraceHop,
   validationTraceHop,
   type ValidationTraceHopHolder,
+  validationTraceHopReferences,
 } from "../../src/validation-trace-dispute/one-step-builders.js";
 import { validationTraceOneStepHolder } from "../../src/validation-trace-dispute/one-step-holders.js";
 import type { ValidationTraceOneStepPlan } from "../../src/validation-trace-dispute/one-step-plan.js";
@@ -310,13 +311,20 @@ export const hopFrom =
       holder,
     ).reference!;
     const hop = validationTraceHop({ plan, holder, utxo, prover });
+    const references = await validationTraceHopReferences(
+      lucid,
+      deployment.protocolParamsPolicyId,
+      holder,
+      hop,
+    );
     const window = validationTraceMoveWindow(lucid);
     return await completeValidationTraceMove({
       lucid,
       stage: "resolve",
-      referenced: [reference],
+      referenced: [reference, ...references],
       build: (fee) =>
         buildValidationTraceHop({
+          references,
           lucid,
           thread: utxo,
           unit,

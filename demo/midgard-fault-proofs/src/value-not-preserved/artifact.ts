@@ -8,6 +8,7 @@ import {
   deriveMidgardNativeTxProofSource,
 } from "@al-ft/midgard-core";
 import { decodeMidgardForcedTxFullFromCanonicalCbor } from "@al-ft/midgard-core/codec/forced";
+import { headerEventCount } from "@al-ft/midgard-sdk/core";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import { buildCanonicalMidgardLedgerEntryOutputMaterial } from "@al-ft/midgard-validation/ledger-output-descriptor";
 import { Data } from "@lucid-evolution/lucid";
@@ -264,7 +265,7 @@ export const admitValueConservationArtifact = async (
     eventMembership,
     SDK.ROOT_DOMAINS.eventToStep,
     header.eventToStepRoot,
-    header.totalEventCount,
+    headerEventCount(header),
     Buffer.from(Data.to(eventMembership.key, SDK.EventKey), "hex"),
     Buffer.from(Data.to(eventMembership.value, SDK.EventToStepValue), "hex"),
   );
@@ -272,7 +273,7 @@ export const admitValueConservationArtifact = async (
     traceMembership,
     SDK.ROOT_DOMAINS.transitionTrace,
     header.transitionTraceRoot,
-    header.transitionStepCount,
+    headerEventCount(header),
     Buffer.from(Data.to(traceMembership.key), "hex"),
     Buffer.from(Data.to(traceMembership.value, SDK.TransitionStep), "hex"),
   );
@@ -288,7 +289,7 @@ export const admitValueConservationArtifact = async (
     Data.to(traceMembership.value.event_key, SDK.EventKey) !==
       Data.to(eventMembership.key, SDK.EventKey) ||
     traceMembership.key < 0n ||
-    traceMembership.key >= header.transitionStepCount
+    traceMembership.key >= headerEventCount(header)
   )
     throw new Error("value conservation: event coordinate differs");
   const fields = {

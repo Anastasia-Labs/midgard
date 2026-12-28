@@ -595,16 +595,17 @@ describe("ledger-delta dense trace totality v1", () => {
       extraDetections.some(
         (detection) =>
           detection.kind === "countFault" &&
-          detection.invariant === "header_transition_step_count",
+          detection.invariant === "transition_trace_root_count",
       ),
     ).toBe(true);
+    // A surplus step lies outside the derived boundary. The last real step still ends at r3.
     expect(
       extraDetections.some(
         (detection) =>
           detection.kind === "traceBoundary" &&
           detection.invariant === "trace_end_utxos_root",
       ),
-    ).toBe(true);
+    ).toBe(false);
 
     // Missing: the middle operation is dropped, but the survivor keeps its
     // original positional index — leaving a hole a dense trace cannot have.

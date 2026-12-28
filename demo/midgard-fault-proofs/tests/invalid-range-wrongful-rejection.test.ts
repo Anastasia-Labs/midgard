@@ -98,7 +98,14 @@ describe("invalidRange wrongful rejection V1", () => {
       headerHash: "33".repeat(32),
       payloadEnvelopeSha256: "44".repeat(32),
       payloadSha256: "55".repeat(32),
-      header: { blockSlot: 10n },
+      observation: {
+        blockTime: 10999n,
+        protocolFees: {
+          minFeeA: 0n,
+          minFeeB: 0n,
+          l1SlotConfig: { zeroTime: 0, zeroSlot: 0, slotLength: 1000 },
+        },
+      },
       transactions: [],
       reconstruction: {
         forcedTransactions: [

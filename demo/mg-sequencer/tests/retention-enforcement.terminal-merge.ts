@@ -58,11 +58,9 @@ const publishedFixture = (endTime: Date, sequence = 1) => {
     withdrawalsRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
     startTime: BigInt(endTime.getTime() - 1000),
     endTime: BigInt(endTime.getTime()),
-    blockSlot: BigInt(sequence),
     totalFees: 0n,
-    prevHeaderHash: "11".repeat(28),
+    prevHeaderHash: h32(sequence.toString(16)).slice(0, 56),
     operatorVkey: "22".repeat(28),
-    protocolVersion: 1n,
   };
   const headerHash = Buffer.from(
     Effect.runSync(SDK.hashBlockHeader(header)),

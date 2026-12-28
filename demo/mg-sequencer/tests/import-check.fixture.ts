@@ -167,7 +167,6 @@ const ROOT_KEYS = [
   "depositsRoot",
   "transitionTraceRoot",
   "eventToStepRoot",
-  "validationTracesRoot",
 ] as const;
 
 const ledgerRoot = async (ledger: ReadonlyMap<string, Buffer>) =>

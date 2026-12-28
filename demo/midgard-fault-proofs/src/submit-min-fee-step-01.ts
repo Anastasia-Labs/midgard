@@ -1,7 +1,7 @@
 /** Bind the disputed transaction and live fee schedule into step-02 state. */
 import {
   HUB_ORACLE_ASSET_NAME,
-  readProtocolFees,
+  readProtocolParams,
   requireInputIndex,
   requireOwnSpendPurpose,
   requireReferenceInputIndex,
@@ -107,7 +107,7 @@ export const buildMinFeeStep01 = async ({
   requireInitialStepDatum({ threadUtxo, signer });
   requireNativeTxMatchesCompactCbor(txInclusion);
   const [fees, hubOracleUtxo, stateQueueBlockUtxo] = await Promise.all([
-    readProtocolFees(lucid, contracts.protocolParamsPolicyId),
+    readProtocolParams(lucid, contracts.protocolParamsPolicyId),
     requireSingletonUtxo({
       lucid,
       address: credentialToAddress(

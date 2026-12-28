@@ -4,6 +4,7 @@ import {
   encodeMidgardNativeTxProofFieldLengths,
 } from "@al-ft/midgard-core/codec";
 import { DaRequestResponseProtocol } from "@al-ft/midgard-core/da-transport";
+import { headerEventCount } from "@al-ft/midgard-sdk/core";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKFraudProof from "@al-ft/midgard-sdk/fraud-proof";
 import { daBlockEnvelope } from "@al-ft/midgard-sdk/test-support/da-block-bytes";
@@ -26,6 +27,7 @@ import {
   buildOutOfWindowSourceEventFault,
   buildTransitionFaultProof,
 } from "../src/transition-trace/witnesses.build-out-of-window-source-event-fault.js";
+import { rootCountProof } from "../src/transition-trace/witnesses.build-source-membership-proof.js";
 import { buildIndexedTraceProof } from "../src/transition-trace/witnesses.build-source-membership-proof.js";
 import {
   buildEventToStepMismatchFault,
@@ -175,9 +177,8 @@ describe("transition-trace challenger tooling", () => {
       depositsRoot: fixture.header.depositsRoot,
       transitionTraceRoot: fixture.header.transitionTraceRoot,
       eventToStepRoot: fixture.header.eventToStepRoot,
-      validationTracesRoot: fixture.header.validationTracesRoot,
     });
-    expect(result.counts.totalEventCount).toBe(1n);
+    expect(headerEventCount(result.counts)).toBe(1n);
 
     const badHeader = {
       ...fixture.header,
@@ -395,7 +396,9 @@ describe("transition-trace challenger tooling", () => {
       reconstruction,
       evidence: outOfWindowEvidence,
     });
-    const count = SDKFraudProof.countFault("HeaderTotalCountMismatch");
+    const count = SDKFraudProof.countFault(
+      rootCountProof(reconstruction.rootData.withdrawals),
+    );
 
     for (const fault of [
       boundary,
@@ -1180,44 +1183,14 @@ describe("transition-trace challenger tooling", () => {
     });
   });
 
-  it("detects header and committed-root count faults", async () => {
+  it("detects source and derived root count faults", async () => {
     const reconstruction = await reconstruct(await buildPayloadFixture({}));
-
-    const totalMismatch = await detectTransitionTraceFaults({
-      ...reconstruction,
-      header: {
-        ...reconstruction.header,
-        totalEventCount: 1n,
-      },
-    });
-    expectBuildableDetection(totalMismatch, {
-      kind: "countFault",
-      invariant: "header_total_event_count",
-    });
-
-    const stepCountMismatch = await detectTransitionTraceFaults({
-      ...reconstruction,
-      header: {
-        ...reconstruction.header,
-        transitionStepCount: 1n,
-      },
-    });
-    expectBuildableDetection(stepCountMismatch, {
-      kind: "countFault",
-      invariant: "header_transition_step_count",
-    });
-    expectBuildableDetection(stepCountMismatch, {
-      kind: "countFault",
-      invariant: "transition_trace_root_count",
-    });
 
     const committedRootMismatch = await detectTransitionTraceFaults({
       ...reconstruction,
       header: {
         ...reconstruction.header,
         depositCount: 1n,
-        totalEventCount: 1n,
-        transitionStepCount: 1n,
       },
     });
     expectBuildableDetection(committedRootMismatch, {

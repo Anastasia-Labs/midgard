@@ -10,6 +10,7 @@ import {
   type MidgardValidationTraceDescriptor,
   verifyMidgardValidationTraceProof,
 } from "@al-ft/midgard-core";
+import { blockSlotFromTime } from "@al-ft/midgard-core/l1-slot-config";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import { Data } from "@lucid-evolution/lucid";
 import { describe, expect, it } from "vitest";
@@ -71,14 +72,16 @@ describe("validation-trace dispute claim material", () => {
   it("starts from the initial state derived from the header, source and pre-state root", async () => {
     const { fixture, material } = await claimMaterial();
     const header = fixture.evidence.header;
+    const { minFeeA, minFeeB, l1SlotConfig } =
+      fixture.evidence.observation.protocolFees!;
     const step = material.claimWitness.transition_step_membership.value;
     expect(
       deriveMidgardValidationInitialStateV1({
         endTimeMs: header.endTime,
-        blockSlot: header.blockSlot,
+        blockSlot: blockSlotFromTime(l1SlotConfig, header.endTime),
         expectedNetworkId: 0n,
-        minFeeA: fixture.evidence.observation.protocolFees!.minFeeA,
-        minFeeB: fixture.evidence.observation.protocolFees!.minFeeB,
+        minFeeA,
+        minFeeB,
         eventKeyCbor: Buffer.from(
           Data.to(fixture.eventKey, SDK.EventKey),
           "hex",

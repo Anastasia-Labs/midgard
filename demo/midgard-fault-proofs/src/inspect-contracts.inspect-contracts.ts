@@ -22,7 +22,6 @@ import {
   optionalDeploymentScriptHash,
   parseContractDeploymentCaseConfigInitializationNonce,
   parseContractDeploymentDisputeBondLovelace,
-  parseContractDeploymentL1SlotConfig,
   parseContractDeploymentReferenceScriptAuthPolicyId,
   requireDeploymentScriptHash,
 } from "./inspect-contracts.inspect-fraud-proof-catalogue-category-readiness.js";
@@ -137,7 +136,6 @@ export const inspectContracts = ({
           deploymentInfo,
           "V1 fraud-proof min-ada step-02",
         ),
-      l1SlotConfig: parseContractDeploymentL1SlotConfig(deploymentInfo),
       disputeBondLovelace:
         parseContractDeploymentDisputeBondLovelace(deploymentInfo),
       caseConfigInitializationNonce:

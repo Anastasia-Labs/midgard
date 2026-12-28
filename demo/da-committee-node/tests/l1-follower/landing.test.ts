@@ -250,6 +250,7 @@ describe("the landing comparison", () => {
     const landing = new LandingComparison(member.reads);
     const unspent = (final: boolean) => ({
       kind: "unspent",
+      createdSlot: created.slot,
       daCommitment: Buffer.from(live.daCommitment, "hex"),
       final,
     });

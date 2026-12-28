@@ -54,8 +54,6 @@ export const journalRow = (anchor: CommitAnchor | null) =>
         expected_forced_transaction_count: 0n,
         expected_l2_transaction_count: 0n,
         expected_deposit_count: 0n,
-        expected_total_event_count: 0n,
-        expected_transition_step_count: 0n,
         consensus_profile_id: "midgard-consensus-v1",
         ledger_delta: encodeLedgerDelta({ spent: [], produced: [] }),
         commit_anchor_hash: anchor?.hash ?? null,

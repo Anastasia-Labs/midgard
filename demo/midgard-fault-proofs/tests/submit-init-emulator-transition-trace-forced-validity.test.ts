@@ -42,6 +42,7 @@ import {
   funderPaymentKeyHash,
 } from "./support/emulator/emulator-context.js";
 import {
+  commitSlotForBlockTime,
   makeHeader,
   transitionTraceOutRef,
 } from "./support/emulator/header-fixtures.js";
@@ -59,8 +60,10 @@ describe("transition-trace forced order validity interval", () => {
         operator,
         await alignedHeaderStart(harness),
       );
-      // makeHeader stamps the slot the header's commit lands in.
-      const blockSlot = baseHeader.blockSlot;
+      const blockSlot = commitSlotForBlockTime(
+        harness.contracts.l1SlotConfig,
+        baseHeader.endTime,
+      );
       const id = transitionTraceOutRef("92");
       const submitted = makeNativeTx({
         spendInputCbors: [],
@@ -105,8 +108,6 @@ describe("transition-trace forced order validity interval", () => {
               ...baseHeader,
               forcedTransactionsRoot: root.root,
               forcedTransactionCount: 1n,
-              totalEventCount: 1n,
-              transitionStepCount: 1n,
               transitionTraceRoot: "ab".repeat(32),
               eventToStepRoot: "bc".repeat(32),
             };

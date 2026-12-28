@@ -80,10 +80,12 @@ describe("CelestiaDaBackend multi-endpoint readRpcs failover and env config", ()
       rpc: new HttpCelestiaRpcAdapter({ url: url2 }),
     });
     const proof = await pub1.publish({
+      blockTimeMs: 999,
       headerHash,
       payloadEnvelopeCbor: envelope,
     });
     const proof2 = await pub2.publish({
+      blockTimeMs: 999,
       headerHash,
       payloadEnvelopeCbor: envelope,
     });
@@ -116,7 +118,11 @@ describe("CelestiaDaBackend multi-endpoint readRpcs failover and env config", ()
       readRpcs: [rpc1, rpc2],
     });
     await expect(
-      reader.publish({ headerHash, payloadEnvelopeCbor: envelope }),
+      reader.publish({
+        blockTimeMs: 999,
+        headerHash,
+        payloadEnvelopeCbor: envelope,
+      }),
     ).rejects.toMatchObject({ code: "config", retryable: false });
 
     // 1. Corruption on primary -> fails over to secondary and promotes it as sticky preferred
@@ -383,7 +389,11 @@ describe("CelestiaDaBackend multi-endpoint readRpcs failover and env config", ()
         ...BASE_BACKEND,
         rpc: new HttpCelestiaRpcAdapter({ url, authToken }),
       });
-      await seeder.publish({ headerHash, payloadEnvelopeCbor: envelope });
+      await seeder.publish({
+        blockTimeMs: 999,
+        headerHash,
+        payloadEnvelopeCbor: envelope,
+      });
     }
 
     // 1. Separate tokenless read URL must NEVER receive write-only-jwt on preflight or fetch
@@ -410,6 +420,7 @@ describe("CelestiaDaBackend multi-endpoint readRpcs failover and env config", ()
 
     expect((await publisher.preflight()).ok).toBe(true);
     const proof = await publisher.publish({
+      blockTimeMs: 999,
       headerHash,
       payloadEnvelopeCbor: envelope,
     });

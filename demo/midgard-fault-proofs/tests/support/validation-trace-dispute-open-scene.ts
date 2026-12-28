@@ -55,12 +55,10 @@ import {
   type FaultProofEmulatorHarness,
   makeFaultProofEmulatorHarness,
 } from "./emulator/harness.js";
-import { fixtureBlockSlot } from "./emulator/header-fixtures.js";
 import { publishPlainReferenceScriptUtxo } from "./emulator/reference-scripts.publish-operator-lifecycle-reference-scripts.js";
 import { submitSetupTx } from "./emulator/setup-tx.submit-setup-tx.js";
 import { submitSuccessorBlockTx } from "./submit-init/successor.js";
 import { depositEventsRetainedBlock } from "./transition-trace-retained.deposit-events-retained-block.js";
-import { l1SlotConfig } from "./validation-trace-claim-material.js";
 
 export { initAndOpen } from "./validation-trace-dispute-open-scene.init-and-open.js";
 
@@ -229,7 +227,6 @@ export const setUpScene = async (
     operatorVkey,
     startTime: now,
     endTime: now + 1_000n,
-    blockSlot: 0n,
     prevHeaderHash: SDK.GENESIS_HEADER_HASH,
     prevUtxosRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
     priorLedger: [],
@@ -307,7 +304,6 @@ export const setUpScene = async (
         operatorVkey,
         startTime: previous.endTime,
         endTime,
-        blockSlot: fixtureBlockSlot(endTime),
         prevHeaderHash: previous.headerHash,
       },
     });
@@ -355,7 +351,7 @@ export const setUpScene = async (
     hubOracle: setup.hubOracle,
     caseConfig,
     protocolParams: (
-      await SDK.readProtocolFees(
+      await SDK.readProtocolParams(
         h.proverLucid,
         h.contracts.protocolParams.policyId,
       )
@@ -377,8 +373,7 @@ export const setUpScene = async (
   };
 };
 
-const replayer =
-  createValidationTraceDisputeCompleteCanonicalReplay(l1SlotConfig);
+const replayer = createValidationTraceDisputeCompleteCanonicalReplay();
 
 /** The validation-trace detections of the complete DA replay of `block`. */
 export const detectOn = async (block: Block) => {
@@ -403,7 +398,6 @@ export const failingMaterial = async (
       evidence: scene.failing.evidence,
       context: scene.failing.context,
       detection: detections[0]!,
-      l1SlotConfig,
     })
   ).material;
 };

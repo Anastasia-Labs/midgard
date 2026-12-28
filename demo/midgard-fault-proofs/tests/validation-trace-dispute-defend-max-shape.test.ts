@@ -9,7 +9,6 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { buildValidationTraceDefenseMaterial } from "../src/validation-trace-dispute/defense-material.js";
 import { completeCanonicalReplayPredecessorStoreLedger } from "../src/workflow/complete-replay.admit-complete-canonical-replay-predecessor.js";
 import { sparseTrace } from "./support/validation-game-deep-traces.js";
-import { l1SlotConfig } from "./support/validation-trace-claim-material.js";
 import {
   type Defender,
   defendersProofFor,
@@ -104,7 +103,6 @@ describe("validation-trace dispute Defend at the deepest case", () => {
       predecessor: completeCanonicalReplayPredecessorStoreLedger(scene.passing),
       eventKey: scene.passing.eventKey,
       stepCount: MAX_STEP_COUNT,
-      l1SlotConfig,
     });
     if (material.kind !== "defend") throw new Error(material.kind);
     await defendDeepest({

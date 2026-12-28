@@ -75,7 +75,6 @@ export const setup = async (
         retentionAddress: retentionAddresses.withdrawal,
       },
     },
-    l1SlotConfig: NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod,
     lucid,
     network: "Preprod",
     hubOraclePolicyId: transitionBinding.resolvedContracts.hubOraclePolicyId,

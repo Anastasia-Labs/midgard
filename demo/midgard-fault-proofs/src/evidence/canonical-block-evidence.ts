@@ -1,3 +1,4 @@
+import { blockSlotFromTime } from "@al-ft/midgard-core/l1-slot-config";
 /**
  * Builders consume an authenticated L1 state-queue header and the exact blobs
  * retrieved from public DA. Reconstruction checks the counted roots against
@@ -227,4 +228,11 @@ export const replayFees = ({ observation }: CanonicalBlockEvidence) => {
   if (observation.protocolFees === undefined)
     throw new Error("Replay requires the live protocol parameters");
   return observation.protocolFees;
+};
+
+export const replayBlockSlot = (evidence: CanonicalBlockEvidence) => {
+  const { blockTime } = evidence.observation;
+  if (blockTime === undefined)
+    throw new Error("Replay requires authenticated state-queue block time");
+  return blockSlotFromTime(replayFees(evidence).l1SlotConfig, blockTime);
 };

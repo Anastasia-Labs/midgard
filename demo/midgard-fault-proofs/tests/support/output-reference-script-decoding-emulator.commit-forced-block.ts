@@ -37,7 +37,6 @@ import {
   makeHeader,
   transitionTraceDaEntry,
   transitionTraceOutRef,
-  withCommitSlot,
 } from "./emulator/header-fixtures.js";
 import { publishPlainReferenceScriptUtxo } from "./emulator/reference-scripts.js";
 import { submitSetupTx } from "./emulator/setup-tx.submit-setup-tx.js";
@@ -167,12 +166,9 @@ export const commitForcedBlock = async (
     forcedTransactionCount: count,
     l2TransactionCount: 0n,
     depositCount: 0n,
-    totalEventCount: count,
-    transitionStepCount: count,
-    validationTraceCount: count,
   };
   recordFixtureLedger(finalRoot.root, [finalUtxo]);
-  const header = withCommitSlot(harness.contracts.l1SlotConfig, {
+  const header = {
     ...makeHeader(funderCredential.hash, now),
     utxosRoot: finalRoot.root,
     forcedTransactionsRoot: forcedRoot.root,
@@ -180,9 +176,7 @@ export const commitForcedBlock = async (
     eventToStepRoot: eventRoot.root,
     ...counts,
     // The header pins the validation-trace pair to the empty tree.
-    validationTracesRoot: EMPTY_MERKLE_TREE_ROOT,
-    validationTraceCount: 0n,
-  });
+  };
   const headerHash = await Effect.runPromise(hashBlockHeader(header));
   const block: DaBlock = {
     header,

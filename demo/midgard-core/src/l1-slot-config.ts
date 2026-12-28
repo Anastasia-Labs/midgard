@@ -1,10 +1,5 @@
 /**
- * The deployment's L1 slot-to-time mapping. A committed Midgard body carries
- * its validity interval in L1 slots; a Plutus script sees it as Cardano does,
- * in POSIX milliseconds. The mapping is fixed at deploy time: it is a
- * parameter of the validator that builds the transaction info on chain and is
- * recorded in the deployment manifest, and every role that builds script
- * contexts off chain must run with the same one.
+ * The live protocol parameters map L1 slots to POSIX milliseconds.
  *
  * The fields are those of Lucid's `SlotConfig`: the Shelley-era anchor slot
  * `zeroSlot`, its POSIX time `zeroTime` in milliseconds, and the slot length in
@@ -115,11 +110,21 @@ export const l1SlotToPosixTimeMs = (
   BigInt(config.zeroTime) +
   (slot - BigInt(config.zeroSlot)) * BigInt(config.slotLength);
 
+/** Plutus divideInteger rounds down, including before the anchor. */
+export const blockSlotFromTime = (
+  config: L1SlotConfig,
+  blockTime: bigint,
+): bigint => {
+  const delta = blockTime - BigInt(config.zeroTime);
+  const length = BigInt(config.slotLength);
+  return (
+    BigInt(config.zeroSlot) + delta / length - (delta % length < 0n ? 1n : 0n)
+  );
+};
+
 /**
- * Why a role's runtime slot mapping cannot serve a deployment, or `null` when
- * it matches the deployment's (its manifest's, or the one its scripts were
- * derived with). Roles stay unready on a mismatch: the contexts they would
- * build would differ from the ones the deployed validator builds.
+ * Compares the runtime network clock with the deployment manifest.
+ * Validation reads the active slot mapping from the protocol parameters.
  */
 export const l1SlotConfigMismatch = (
   deployment: L1SlotConfig,

@@ -12,7 +12,6 @@
  *   ledger at the target's parent; a deterministic outcome is kept in
  *   `cache` by case, and an unavailable one is retried at the next survey.
  */
-import type { L1SlotConfig } from "@al-ft/midgard-core/l1-slot-config";
 import {
   recordedValidationTraceDefenders,
   validationTraceThreadTokenName,
@@ -138,7 +137,6 @@ export const surveyValidationTraceDefense = (
   input: Readonly<{
     chain: ValidationTraceDefenseChain;
     ourVkh: string;
-    l1SlotConfig: L1SlotConfig;
     cache: DefenseMaterialCache;
     /** The ledgers the node's store retains, which material is built on. */
     ledgers: DefenseLedgers;
@@ -214,7 +212,6 @@ export const surveyValidationTraceDefense = (
           protocolParamsPolicyId: input.protocolParamsPolicyId,
           caseDatum: found.datum,
           point: facts.point,
-          l1SlotConfig: input.l1SlotConfig,
           worker: input.materialWorker,
         });
         if (outcome.kind !== "unavailable")

@@ -1,4 +1,3 @@
-import { type L1SlotConfig } from "@al-ft/midgard-core/l1-slot-config";
 import { parseFaultProofBlueprint } from "@al-ft/midgard-sdk/core";
 import {
   buildCanonicalDecodabilityFaultProofContracts,
@@ -67,16 +66,6 @@ type CaseConfigInitializationNonce = {
   readonly outputIndex: number;
 };
 
-const requireL1SlotConfig = (
-  l1SlotConfig: L1SlotConfig | undefined,
-): L1SlotConfig => {
-  if (l1SlotConfig === undefined)
-    throw new Error(
-      "The validation-trace dispute chain requires the deployment's l1SlotConfig.",
-    );
-  return l1SlotConfig;
-};
-
 const requireDisputeBondLovelace = (
   disputeBondLovelace: bigint | undefined,
 ): bigint => {
@@ -107,7 +96,6 @@ export const buildOneCategoryFaultProofContracts = async ({
   referenceScriptAuthPolicyId,
   categoryName,
   deploymentInfo,
-  l1SlotConfig,
   disputeBondLovelace,
   caseConfigInitializationNonce,
 }: {
@@ -118,8 +106,6 @@ export const buildOneCategoryFaultProofContracts = async ({
   readonly referenceScriptAuthPolicyId: string;
   readonly deploymentInfo: ContractDeploymentInfo;
   readonly categoryName: SupportedFaultProofCategoryName;
-  /** Required to derive the validation-trace dispute chain. */
-  readonly l1SlotConfig?: L1SlotConfig;
   /** Required to derive the validation-trace dispute chain. */
   readonly disputeBondLovelace?: bigint;
   /** Required to derive the validation-trace dispute chain. */
@@ -147,7 +133,13 @@ export const buildOneCategoryFaultProofContracts = async ({
       );
     case "invalidRange":
       return await Effect.runPromise(
-        buildInvalidRangeFaultProofContracts(params),
+        buildInvalidRangeFaultProofContracts({
+          ...params,
+          protocolParamsPolicyId: requireDeploymentScriptHash(
+            deploymentInfo,
+            "protocolParamsMint",
+          ),
+        }),
       );
     case "transitionTrace":
       return await Effect.runPromise(
@@ -169,7 +161,6 @@ export const buildOneCategoryFaultProofContracts = async ({
             "protocolParamsMint",
           ),
           ...params,
-          l1SlotConfig: requireL1SlotConfig(l1SlotConfig),
           disputeBondLovelace: requireDisputeBondLovelace(disputeBondLovelace),
           caseConfigInitializationNonce: requireCaseConfigInitializationNonce(
             caseConfigInitializationNonce,

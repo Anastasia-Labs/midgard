@@ -28,7 +28,6 @@ import {
 } from "@al-ft/midgard-fault-proofs/ledger-store";
 import {
   filler,
-  l1SlotConfig,
   plutusExecutionBlockFixture,
 } from "@al-ft/midgard-fault-proofs/test-support/validation-trace-defender-scene";
 import { buildPortableValidationTraceDefenseMaterial } from "@al-ft/midgard-fault-proofs/validation-trace-dispute/defender";
@@ -68,13 +67,13 @@ const servedBuild = async (
       point: { slot: 1, hash: "00".repeat(32) },
       headerHash: block.evidence.headerHash,
       header: block.evidence.header,
+      blockTime: block.evidence.observation.blockTime!,
       protocolFees: block.evidence.observation.protocolFees!,
       parentHeaderHash: block.evidence.header.prevHeaderHash,
       parentUtxosRoot: block.evidence.header.prevUtxosRoot,
       ledgerPort: channel.port2,
       eventKey: block.eventKey,
       stepCount,
-      l1SlotConfig,
     });
   } finally {
     channel.port1.close();
@@ -92,7 +91,6 @@ const reference = async (block: Block, stepCount: number) =>
     ),
     eventKey: block.eventKey,
     stepCount,
-    l1SlotConfig,
   });
 
 /** `source` with its reads counted: trie nodes asked for, output keys,

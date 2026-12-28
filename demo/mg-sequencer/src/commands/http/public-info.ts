@@ -1,4 +1,4 @@
-import { readProtocolFees } from "@al-ft/midgard-sdk/core";
+import { readProtocolParams } from "@al-ft/midgard-sdk/core";
 import { HttpServerResponse } from "@effect/platform";
 import { Effect } from "effect";
 
@@ -21,7 +21,7 @@ export const getProtocolInfoHandler = Effect.gen(function* () {
   const deploymentIdentity = yield* ContractDeploymentIdentity;
   const contracts = yield* MidgardContracts;
   const { minFeeA, minFeeB } = yield* Effect.tryPromise(() =>
-    readProtocolFees(lucid.api, contracts.protocolParams.policyId),
+    readProtocolParams(lucid.api, contracts.protocolParams.policyId),
   );
   const response = yield* Effect.try({
     try: () =>

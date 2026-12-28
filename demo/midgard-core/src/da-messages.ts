@@ -20,7 +20,9 @@ export {
   decodeDaBlobOffer,
   decodeDaBlockAttestation,
   decodeDaBlockManifest,
+  decodeDaBlockProposal,
   encodeDaBlobOffer,
   encodeDaBlockAttestation,
   encodeDaBlockManifest,
+  encodeDaBlockProposal,
 } from "./da-messages.gossip.js";

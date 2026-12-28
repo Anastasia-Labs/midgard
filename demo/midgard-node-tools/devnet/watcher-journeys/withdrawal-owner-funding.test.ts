@@ -145,7 +145,6 @@ const runFamilies = async (
       predecessor: tail,
       operatorVkey: "82".repeat(28),
       endTime: tail.header.endTime + 40_000n,
-      blockSlot: tail.header.blockSlot + 40n,
       transactions: [split],
     });
     expect(block.replays.map((replay) => replay.trace.verdict)).toEqual([

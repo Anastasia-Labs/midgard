@@ -1,5 +1,9 @@
 import { MIDGARD_CONSENSUS_PROFILE } from "@al-ft/midgard-core/consensus-profile";
 import { SELECTED_DEPLOYMENT_PROFILE } from "@al-ft/midgard-core/deployment-profile";
+import {
+  type L1SlotConfig,
+  parseL1SlotConfig,
+} from "@al-ft/midgard-core/l1-slot-config";
 import { asDataType } from "@al-ft/midgard-core/lucid-data";
 import {
   Constr,
@@ -88,6 +92,11 @@ export const MidgardProtocolParamsSchema = Data.Object({
       activates_at: Data.Integer(),
     }),
   ),
+  l1_slot_config: Data.Object({
+    zero_time: Data.Integer(),
+    zero_slot: Data.Integer(),
+    slot_length: Data.Integer(),
+  }),
   protocol_treasury_credential: CredentialSchema,
   operator_allow_list: Data.Nullable(Data.Array(PubKeyHashSchema)),
 });
@@ -101,28 +110,48 @@ export const MidgardProtocolParams = asDataType<MidgardProtocolParams>(
 export const protocolParamsUnit = (policyId: string) =>
   toUnit(policyId, fromText("MIDGARD_PROTOCOL_PARAMS"));
 
-export const protocolFeesFromUtxo = (
-  utxo: UTxO,
-  policyId: string,
-): ProtocolFees => {
+export const protocolParamsFromUtxo = (utxo: UTxO, policyId: string) => {
   if (utxo.assets[protocolParamsUnit(policyId)] !== 1n || !utxo.datum)
     throw new Error("Missing protocol params NFT or inline datum");
-  return decodeProtocolFees(utxo.datum);
+  return decodeProtocolParams(utxo.datum);
 };
-export const decodeProtocolFees = (datum: string): ProtocolFees => {
-  const { min_fee_a, min_fee_b } = Data.from(datum, MidgardProtocolParams);
-  return { minFeeA: min_fee_a, minFeeB: min_fee_b };
+export const decodeProtocolParams = (datum: string) => {
+  const {
+    min_fee_a,
+    min_fee_b,
+    l1_slot_config: cfg,
+  } = Data.from(datum, MidgardProtocolParams);
+  return {
+    minFeeA: min_fee_a,
+    minFeeB: min_fee_b,
+    l1SlotConfig: parseL1SlotConfig({
+      zeroTime: Number(cfg.zero_time),
+      zeroSlot: Number(cfg.zero_slot),
+      slotLength: Number(cfg.slot_length),
+    }),
+  };
 };
 
-export const readProtocolFees = async (
+export type ProtocolParams = ReturnType<typeof decodeProtocolParams>;
+
+export const readProtocolParams = async (
   lucid: Pick<LucidEvolution, "utxoByUnit">,
   policyId: string,
 ) => {
   const utxo = await lucid.utxoByUnit(protocolParamsUnit(policyId));
-  return { utxo, ...protocolFeesFromUtxo(utxo, policyId) };
+  return { utxo, ...protocolParamsFromUtxo(utxo, policyId) };
+};
+
+export const readProtocolSlotConfig = async (
+  lucid: Pick<LucidEvolution, "utxoByUnit">,
+  policyId: string,
+) => {
+  const { utxo, l1SlotConfig } = await readProtocolParams(lucid, policyId);
+  return { utxo, l1SlotConfig };
 };
 
 export type InitialProtocolParams = ProtocolFees & {
+  l1SlotConfig: L1SlotConfig;
   owners: readonly string[];
   threshold: bigint;
 };
@@ -133,8 +162,15 @@ export const appendProtocolParamsInitialization = (
     MidgardValidators,
     "protocolParams" | "protocolParamsUpdater"
   >,
-  { owners, threshold, minFeeA, minFeeB }: InitialProtocolParams,
+  {
+    owners,
+    threshold,
+    minFeeA,
+    minFeeB,
+    l1SlotConfig: initialSlotConfig,
+  }: InitialProtocolParams,
 ) => {
+  const l1SlotConfig = parseL1SlotConfig(initialSlotConfig);
   const keys = [...owners].map((key) => key.toLowerCase()).sort();
   if (
     threshold < 1n ||
@@ -152,6 +188,11 @@ export const appendProtocolParamsInitialization = (
       min_fee_a: minFeeA,
       min_fee_b: minFeeB,
       pending_fee_update: null,
+      l1_slot_config: {
+        zero_time: BigInt(l1SlotConfig.zeroTime),
+        zero_slot: BigInt(l1SlotConfig.zeroSlot),
+        slot_length: BigInt(l1SlotConfig.slotLength),
+      },
       protocol_treasury_credential: {
         ScriptCredential: [
           protocolTreasuryScriptHash(

@@ -14,7 +14,9 @@ import Midgard.Lib.Context (
   ptokens,
   txReferenceInputs,
   txSignatories,
+  txValidRange,
  )
+import Midgard.Lib.Interval (pbound)
 import Midgard.Lib.DaParams (pdaParams)
 import Midgard.Lib.Data (pat, pcaseInt, pcaseList, pconstr, pconstrFields, pguard, pnoMore, pnonEmpty)
 import Plutarch.Builtin.Crypto (pblake2b_256, pverifyEd25519Signature)
@@ -75,13 +77,13 @@ True, or the script fails.
 
 The commitment is serialised once for both hashes.
 -}
-pattest :: Term s (PByteString :--> PInteger :--> PData :--> PByteString :--> PByteString :--> PBool)
-pattest = phoistAcyclic $ plam $ \committee need commitment expected witnesses ->
+pattest :: Term s (PByteString :--> PByteString :--> PInteger :--> PData :--> PByteString :--> PByteString :--> PBool)
+pattest = phoistAcyclic $ plam $ \timeBytes committee need commitment expected witnesses ->
   plet (pserialiseData # commitment) $ \bytes ->
     pguard (pblake2b_256 # bytes #== expected) $
       plet (plengthBS # witnesses) $ \size ->
         pguard (need #<= size) $
-          plet (pblake2b_256 # (pconstant "MidgardDaAvailabilityAttestationV1" <> bytes)) $ \message ->
+          plet (pblake2b_256 # (pconstant "MidgardDaAvailabilityAttestationV1" <> bytes <> timeBytes)) $ \message ->
             -- A witness is one signer index byte and a 64-byte signature. An
             -- index past the committee slices a key shorter than 32 bytes, and
             -- a trailing partial witness a signature shorter than 64 bytes;
@@ -132,27 +134,33 @@ daVerifierCommittee = plam $ \daParamsPolicyD hubPolicyD poolPolicyD parameters 
                                 pnonEmpty afterGeometryP $ \bondP afterBondP ->
                                   pnonEmpty (pconstrFields geometryP) $ \chunkP g1 ->
                                     pnonEmpty g1 $ \trancheP g2 ->
-                                      pcommittee
-                                        (pasByteStr # daParamsPolicyD)
-                                        (pasByteStr # hubPolicyD)
-                                        (pasByteStr # poolPolicyD)
-                                        (pasInt # chunkP)
-                                        (pasInt # trancheP)
-                                        (pasInt # pat 0 g2)
-                                        (pasInt # bondP)
-                                        (pasInt # pat 8 afterBondP)
-                                        refs
-                                        firstHeaderD
-                                        firstCommitmentHashD
-                                        commitmentD
-                                        (pasInt # paramsIndexD)
-                                        (pasInt # poolIndexD)
-                                        witnessesD
-                                        rest
+                                      -- Commit already checks both bounds. A signature must expire
+                                      -- at this upper bound even for an event-only catch-up slice.
+                                      pbound (pat 1 (pconstrFields (pat txValidRange txFields))) $ \_ fields inclusive ->
+                                        plet (pserialiseData # (pforgetData (pdata (pasInt # pat 0 fields - pif inclusive 0 1)))) $ \timeBytes ->
+                                          pcommittee
+                                            timeBytes
+                                            (pasByteStr # daParamsPolicyD)
+                                            (pasByteStr # hubPolicyD)
+                                            (pasByteStr # poolPolicyD)
+                                            (pasInt # chunkP)
+                                            (pasInt # trancheP)
+                                            (pasInt # pat 0 g2)
+                                            (pasInt # bondP)
+                                            (pasInt # pat 8 afterBondP)
+                                            refs
+                                            firstHeaderD
+                                            firstCommitmentHashD
+                                            commitmentD
+                                            (pasInt # paramsIndexD)
+                                            (pasInt # poolIndexD)
+                                            witnessesD
+                                            rest
                 ]
       ]
 
 pcommittee ::
+  Term s PByteString ->
   Term s PByteString ->
   Term s PByteString ->
   Term s PByteString ->
@@ -171,6 +179,7 @@ pcommittee ::
   Term s (PBuiltinList PData) ->
   Term s PUnit
 pcommittee
+  timeBytes
   daParamsPolicy
   hubPolicy
   poolPolicy
@@ -191,9 +200,9 @@ pcommittee
     pnonEmpty (pdaParams # daParamsPolicy # refs # paramsIndex) $ \committeeD afterCommittee ->
       plet (pasByteStr # committeeD) $ \committee ->
         plet (pasInt # pat 1 afterCommittee * 65) $ \need ->
-                                pguard (ppoolBonded poolPolicy bond floorLovelace (pindexFrom0 poolIndex refs)) $
-                                  pbase committee need $ \versionD depD geometryD chunk tranche ->
-                                    pcontinuations committee need versionD depD geometryD chunk tranche # rest
+          pguard (ppoolBonded poolPolicy bond floorLovelace (pindexFrom0 poolIndex refs)) $
+            pbase committee need $ \versionD depD geometryD chunk tranche ->
+              pcontinuations timeBytes committee need versionD depD geometryD chunk tranche # rest
   where
     -- The first proof: a full CommitmentV1.
     pbase committee need k =
@@ -240,6 +249,7 @@ pcommittee
                                                   $ pguard (pdescriptorsCanonical # chunk # tranche # payload # (pasList # descriptorsD))
                                                   $ pguard
                                                     ( pattest
+                                                        # timeBytes
                                                         # committee
                                                         # need
                                                         # commitmentD
@@ -255,6 +265,7 @@ checked again.
 -}
 pcontinuations ::
   Term s PByteString ->
+  Term s PByteString ->
   Term s PInteger ->
   Term s PData ->
   Term s PData ->
@@ -262,7 +273,7 @@ pcontinuations ::
   Term s PInteger ->
   Term s PInteger ->
   Term s (PBuiltinList PData :--> PUnit)
-pcontinuations committee need versionD depD geometryD chunk tranche =
+pcontinuations timeBytes committee need versionD depD geometryD chunk tranche =
   pfix $ \self -> plam $ \entries ->
     pcaseList entries (pconstant ()) $ \entry more ->
       pentry entry $ \headerD commitmentHashD proofD ->
@@ -281,6 +292,7 @@ pcontinuations committee need versionD depD geometryD chunk tranche =
                           $ pguard (pdescriptorsCanonical # chunk # tranche # payload # (pasList # descriptorsD))
                           $ pguard
                             ( pattest
+                                # timeBytes
                                 # committee
                                 # need
                                 # pforgetData

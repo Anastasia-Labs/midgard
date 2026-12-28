@@ -39,15 +39,14 @@ export const buildTransitionTraceResult = ({
   readonly expectedTotalEventCount?: number;
 }): Effect.Effect<TransitionTraceBuildResult, MpfError> =>
   Effect.gen(function* () {
-    const { totalEventCount, eventKeyCbors } =
-      yield* validateTransitionTraceSourceEvents({
-        sourceEvents,
-        withdrawalCount,
-        forcedTransactionCount,
-        l2TransactionCount,
-        depositCount,
-        expectedTotalEventCount,
-      });
+    const { eventKeyCbors } = yield* validateTransitionTraceSourceEvents({
+      sourceEvents,
+      withdrawalCount,
+      forcedTransactionCount,
+      l2TransactionCount,
+      depositCount,
+      expectedTotalEventCount,
+    });
 
     const transitionTraceMembers: RetainedTransitionTraceMember[] = [];
     let runningUtxosRoot = yield* ledgerMpf.rootHex();
@@ -125,8 +124,6 @@ export const buildTransitionTraceResult = ({
       forcedTransactionCount,
       l2TransactionCount,
       depositCount,
-      totalEventCount,
-      transitionStepCount: transitionTraceMembers.length,
       totalFees: runningFees,
     };
   });

@@ -65,6 +65,7 @@ export {
 export {
   EMPTY_HEADER_TRANSITION_COMMITMENTS,
   Header,
+  headerEventCount,
   HeaderHash,
   HeaderHashSchema,
   HeaderSchema,

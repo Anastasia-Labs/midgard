@@ -2,6 +2,7 @@
  * transactions with one drawn fault, committed withdrawals for the
  * input-existence chronologies, and the requests a walk is asked. */
 import { encodeMidgardSpendInputItem } from "@al-ft/midgard-core";
+import { headerEventCount } from "@al-ft/midgard-sdk/core";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKFraudProof from "@al-ft/midgard-sdk/fraud-proof";
 import { makeOutput } from "@al-ft/midgard-validation/tests/validation-fixtures";
@@ -254,7 +255,7 @@ export const requests = (
   block: CanonicalBlockEvidence,
   draw: Draw,
 ): Request[] => {
-  const steps = block.header.transitionStepCount;
+  const steps = headerEventCount(block.header);
   const keys: SDK.EventKey[] = [];
   for (const { value } of block.reconstruction.transitionTrace)
     if (!("DepositEventKey" in value.event_key)) keys.push(value.event_key);

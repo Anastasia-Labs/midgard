@@ -172,8 +172,10 @@ export const preparePendingSubmission = (
             input.mempoolTxs.length === 0 ||
             BigInt(input.mempoolTxs.length) !==
               metadata.expectedCounts.l2TransactionCount ||
-            metadata.expectedCounts.totalEventCount !==
-              metadata.expectedCounts.l2TransactionCount ||
+            metadata.expectedCounts.withdrawalCount +
+              metadata.expectedCounts.forcedTransactionCount +
+              metadata.expectedCounts.depositCount !==
+              0n ||
             input.withdrawalEntries.length +
               input.forcedTransactionEntries.length +
               input.depositEntries.length !==
@@ -377,10 +379,6 @@ export const preparePendingSubmission = (
               metadata.expectedCounts.l2TransactionCount,
             [Columns.EXPECTED_DEPOSIT_COUNT]:
               metadata.expectedCounts.depositCount,
-            [Columns.EXPECTED_TOTAL_EVENT_COUNT]:
-              metadata.expectedCounts.totalEventCount,
-            [Columns.EXPECTED_TRANSITION_STEP_COUNT]:
-              metadata.expectedCounts.transitionStepCount,
             [Columns.LEDGER_DELTA]: ledgerDelta,
             [Columns.MPF_OWNER_SCHEMA]: nativeMpfReplay?.schema ?? null,
             [Columns.MPF_OWNER_BINARY_SHA256]:

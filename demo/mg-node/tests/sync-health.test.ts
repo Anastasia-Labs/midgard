@@ -2,7 +2,6 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { NAMED_NETWORK_L1_SLOT_CONFIGS } from "@al-ft/midgard-core/l1-slot-config";
 import type { ReplicaConfirmedAnchor } from "@al-ft/midgard-replica";
 import {
   buildTestBlock,
@@ -81,7 +80,6 @@ it("keeps serving the last valid state, marked disputed, while a refused block i
     startMgNodeRuntime({
       dataDir: directory,
       source: chain.source(),
-      l1SlotConfig: NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod,
       protocolInfo: SOFT_FEED_PROTOCOL_INFO,
       http: { port: 0 },
       followerReasons: () => followerReasons,

@@ -327,12 +327,11 @@ export const startMgNodeWorkerRuntime = async (
       softOverlay,
       ledgerStore: historicalLedgerStore,
       l1Events: followerEvents.l1Events,
-      l1SlotConfig: cfg.l1SlotConfig,
       protocolInfo: {
         hubOraclePolicyId: cfg.deployment.hubOracleMint,
         network: cfg.network,
-        protocolFees: () =>
-          followerEvents!.protocolFees(
+        protocolParams: () =>
+          followerEvents!.protocolParams(
             cfg.observationAuthority.protocolScriptHashes.protocolParamsMint,
           ),
         maxSubmitTxCborBytes:

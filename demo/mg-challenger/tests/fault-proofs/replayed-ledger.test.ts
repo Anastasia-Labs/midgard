@@ -1,4 +1,3 @@
-import { NAMED_NETWORK_L1_SLOT_CONFIGS } from "@al-ft/midgard-core/l1-slot-config";
 import { ReplayLocalFault } from "@al-ft/midgard-fault-proofs/block-replay";
 import {
   createLedgerStore,
@@ -93,7 +92,11 @@ const followerOver = (
   blocks: readonly ReplayedLedgerChainBlock[] = [],
 ): WatcherFollowerReplaySource => ({
   epoch: () => 0,
-  protocolFees: async () => ({ minFeeA: 0n, minFeeB: 0n }),
+  protocolFees: async () => ({
+    minFeeA: 0n,
+    minFeeB: 0n,
+    l1SlotConfig: { zeroTime: 0, zeroSlot: 0, slotLength: 1000 },
+  }),
   headerAt: async (headerHash) =>
     blocks.find((block) => block.headerHash === headerHash)?.header,
   ledgerWindow: async () => ({ blocks: [], newestRoot: undefined }),
@@ -156,7 +159,6 @@ const setup = () => {
     createWatcherReplayedLedger({
       verifiedHead: memoryVerifiedHead(),
       follower,
-      l1SlotConfig: NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod,
       availabilityAuthority,
       store,
     });
@@ -205,7 +207,6 @@ describe("the production replay keeper", { timeout: 120_000 }, () => {
         }),
         checkpointDurable: (end) => durable.push(end),
       },
-      l1SlotConfig: NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod,
       availabilityAuthority,
       store,
     });
@@ -237,7 +238,6 @@ describe("the production replay keeper", { timeout: 120_000 }, () => {
           );
         },
       },
-      l1SlotConfig: NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod,
       availabilityAuthority,
       store: h.store,
     });
@@ -266,7 +266,6 @@ describe("the production replay keeper", { timeout: 120_000 }, () => {
           return h.follower.confirmed(current);
         },
       },
-      l1SlotConfig: NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod,
       availabilityAuthority,
       store: h.store,
     });
@@ -310,7 +309,6 @@ describe(
             return base.materialFor(block);
           },
         },
-        l1SlotConfig: NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod,
         availabilityAuthority,
         store,
       });
@@ -349,7 +347,6 @@ describe(
             return base.materialFor(block);
           },
         },
-        l1SlotConfig: NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod,
         availabilityAuthority,
         store,
       });
@@ -419,7 +416,6 @@ describe(
             return node;
           },
         },
-        l1SlotConfig: NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod,
         availabilityAuthority,
         store,
       });

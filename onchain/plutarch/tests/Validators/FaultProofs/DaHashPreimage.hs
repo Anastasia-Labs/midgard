@@ -201,9 +201,9 @@ header1 :: ByteString -> [Data]
 header1 root =
   replicate 4 r31
     <> [B (countedTxRoot root 1)]
-    <> replicate 4 r31
-    <> fmap I [0, 0, 1, 0, 1, 1, 0, t0 - 1000, t0, 7, 0, 44, 155_381, 0]
-    <> [B (hash28 0x0a), B (hash28 0x0c), I 1]
+    <> replicate 3 r31
+    <> fmap I [0, 0, 1, 0, t0 - 1000, t0, 0]
+    <> [B (hash28 0x0a), B (hash28 0x0c)]
   where
     r31 = B (bytes 32 0x31)
     t0 = 1_700_000_000_000 :: Integer
@@ -819,7 +819,7 @@ phase6Tests =
       let r31 = B (bytes 32 0x31)
           t0 = 1_700_000_000_000 :: Integer
           rootField d = if d == rootDom then B (countedRootFor rootDom root 1) else r31
-          countFor d = if d == rootDom then 1 else 0
+          countFor d = if d == rootDom || (rootDom >= 4 && d == 0) then 1 else 0
        in [ r31
           , r31
           , rootField 0 -- 2 withdrawals_root
@@ -828,21 +828,15 @@ phase6Tests =
           , rootField 3 -- 5 deposits_root
           , rootField 4 -- 6 transition_trace_root
           , rootField 5 -- 7 event_to_step_root
-          , r31 -- 8 validation_traces_root
-          , I (countFor 0) -- 9 withdrawal_count
-          , I (countFor 1) -- 10 forced_transaction_count
-          , I (countFor 2) -- 11 l2_transaction_count
-          , I (countFor 3) -- 12 deposit_count
-          , I (countFor 5) -- 13 total_event_count
-          , I (countFor 4) -- 14 transition_step_count
-          , I 0 -- 15 validation_trace_count
+          , I (countFor 0) -- 8 withdrawal_count
+          , I (countFor 1) -- 9 forced_transaction_count
+          , I (countFor 2) -- 10 l2_transaction_count
+          , I (countFor 3) -- 11 deposit_count
           , I (t0 - 1000)
           , I t0
-          , I 7
           , I 0
           , B (hash28 0x0a)
           , B (hash28 0x0c)
-          , I 1
           ]
     arm3Sub0Tx domTag rootDom key leaf =
       let valHash = blake leaf

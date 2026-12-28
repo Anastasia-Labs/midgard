@@ -1,3 +1,4 @@
+import { headerEventCount } from "@al-ft/midgard-sdk/core";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKDa from "@al-ft/midgard-sdk/da";
 import * as SDKFraudProof from "@al-ft/midgard-sdk/fraud-proof";
@@ -51,7 +52,7 @@ export const withPlaceholderWithdrawalBlock = async <
   fixture: Fixture,
 ): Promise<Fixture> => {
   if (
-    fixture.header.totalEventCount !== 0n ||
+    headerEventCount(fixture.header) !== 0n ||
     (fixture.block.transitionTrace ?? []).length !== 0
   )
     throw new Error("a placeholder withdrawal goes on a block with no events");
@@ -91,8 +92,6 @@ export const withPlaceholderWithdrawalBlock = async <
   const header: SDK.Header = {
     ...fixture.header,
     withdrawalCount: 1n,
-    totalEventCount: 1n,
-    transitionStepCount: 1n,
     withdrawalsRoot: await countedEntriesRoot(
       SDK.ROOT_DOMAINS.withdrawals,
       withdrawals,

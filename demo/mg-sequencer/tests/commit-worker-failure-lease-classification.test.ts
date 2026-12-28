@@ -1,4 +1,3 @@
-import * as SDK from "@al-ft/midgard-sdk/core";
 import { Effect, Option } from "effect";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -113,14 +112,10 @@ vi.mock("../src/workers/commit-block-header/transition-commitments.js", () => ({
     Effect.succeed({
       transitionTraceRoot: "44".repeat(32),
       eventToStepRoot: "55".repeat(32),
-      validationTracesRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
       withdrawalCount: 0n,
       forcedTransactionCount: 0n,
       l2TransactionCount: 0n,
       depositCount: 0n,
-      totalEventCount: 0n,
-      transitionStepCount: 0n,
-      validationTraceCount: 0n,
     }),
   ),
 }));

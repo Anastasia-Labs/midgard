@@ -17,7 +17,7 @@ in those parameters can invalidate a certificate until a fresh quorum signs.
 
 The commitment binds the deployment identity, header hash, byte length,
 response geometry and tranche descriptors. The member signs
-`daAvailabilityAttestationMessage(commitment)`. Each witness is the signer
+`daAvailabilityAttestationMessage(commitment, blockTimeMs)`. Each witness is the signer
 index byte followed by the 64-byte Ed25519 signature. The producer collects
 distinct matching witnesses in signer order. The pooled DA bond backs the
 committee. A challenge that times out can slash the pool.

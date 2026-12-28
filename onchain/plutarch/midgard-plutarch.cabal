@@ -635,4 +635,6 @@ test-suite midgard-tests
     , mtl
     , serialise
     , tasty
+    , crypton
+    , memory
     , tasty-hunit

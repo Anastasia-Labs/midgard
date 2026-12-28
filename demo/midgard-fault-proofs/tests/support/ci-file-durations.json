@@ -505,7 +505,6 @@
     "tests/transition-trace-output-step-mirror.test.ts": 0.9,
     "tests/transition-trace-phase-band.test.ts": 1,
     "tests/transition-trace-submit-routing.test.ts": 0.9,
-    "tests/transition-trace-validation-trace-pin.test.ts": 1,
     "tests/transition-workflow-artifact.test.ts": 0.7,
     "tests/transition-workflow-checkpoint.test.ts": 0.7,
     "tests/unused-redeemer-installed-lifecycle.test.ts": 5.8,

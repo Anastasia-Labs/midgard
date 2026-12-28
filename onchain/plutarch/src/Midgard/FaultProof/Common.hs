@@ -23,7 +23,6 @@ module Midgard.FaultProof.Common (
   pexcludesNonMembership,
 
   -- * @ledger_state@
-  protocolVersionV1,
   transitionStepSchemaVersionV1,
   ptransitionStepIsValid,
 
@@ -56,9 +55,8 @@ pverifyHash28 d hash = phash28 d #== hash
 
 -- ledger_state ----------------------------------------------------------------
 
--- | @protocol_version_v1@ and @transition_step_schema_version_v1@.
-protocolVersionV1, transitionStepSchemaVersionV1 :: Integer
-protocolVersionV1 = 1
+-- | @transition_step_schema_version_v1@.
+transitionStepSchemaVersionV1 :: Integer
 transitionStepSchemaVersionV1 = 1
 
 {- | @transition_step_v1_is_valid@: the step's @schema_version@, its first

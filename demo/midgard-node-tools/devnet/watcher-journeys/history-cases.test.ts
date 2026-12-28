@@ -97,7 +97,6 @@ it
       operatorVkey: staged.current.header.operatorVkey,
       startTime: staged.predecessor.header.endTime,
       endTime: staged.current.header.endTime,
-      blockSlot: staged.current.header.blockSlot,
       prevHeaderHash: staged.predecessor.headerHash,
       prevUtxosRoot: staged.predecessor.header.utxosRoot,
       priorLedger: journeyLedgerPairs(
@@ -124,7 +123,6 @@ it
         ledgerOwnerSeedPhrase: accounts.operator.seedPhrase,
         operatorVkey: staged.current.header.operatorVkey,
         endTime: predecessor.header.endTime + 40_000n,
-        blockSlot: predecessor.header.blockSlot + 40n,
       });
       expect(block.header.prevUtxosRoot).toBe(predecessor.header.utxosRoot);
       if (honest)
@@ -227,7 +225,6 @@ describe("history transaction fixtures on a predecessor with a Preprod stack's f
           ledgerOwnerSeedPhrase: account.seedPhrase,
           operatorVkey: "82".repeat(28),
           endTime: predecessor.header.endTime + 40_000n,
-          blockSlot: predecessor.header.blockSlot + 40n,
         });
         expect(block.replays.map((replay) => replay.trace.verdict)).toEqual(
           block.transactions.map((_, index) =>

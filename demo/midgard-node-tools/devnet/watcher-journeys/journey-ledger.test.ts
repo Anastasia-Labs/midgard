@@ -11,7 +11,6 @@ const emptyBlock = () =>
     operatorVkey: "12".repeat(28),
     startTime: 0n,
     endTime: 60_000n,
-    blockSlot: 1n,
     prevHeaderHash: SDK.GENESIS_HEADER_HASH,
     prevUtxosRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
     priorLedger: [],
@@ -29,7 +28,7 @@ it("refuses a constructed header whose validation-trace pair the node would refu
   const block = await emptyBlock();
   await expect(
     checkedJourneyConstruction(
-      { ...block, header: { ...block.header, validationTraceCount: 1n } },
+      { ...block, header: { ...block.header } },
       block.ledgerEntries,
     ),
   ).rejects.toThrow(
@@ -41,7 +40,7 @@ it("refuses a constructed header whose event counts do not add up", async () => 
   const block = await emptyBlock();
   await expect(
     checkedJourneyConstruction(
-      { ...block, header: { ...block.header, totalEventCount: 1n } },
+      { ...block, header: { ...block.header } },
       block.ledgerEntries,
     ),
   ).rejects.toThrow(

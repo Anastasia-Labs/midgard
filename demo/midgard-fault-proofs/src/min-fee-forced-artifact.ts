@@ -79,7 +79,6 @@ export const admitMinFeeForcedArtifact = async (
   const { membership, header } = source;
   if (
     proofThreadDirectionOfForcedLeaf(source.membership.value) !== 1n ||
-    header.protocolVersion !== 1n ||
     membership.domain !== SDK.ROOT_DOMAINS.forcedTransactionsV1 ||
     membership.root !== header.forcedTransactionsRoot ||
     membership.count !== header.forcedTransactionCount ||

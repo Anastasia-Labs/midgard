@@ -49,7 +49,6 @@ import {
   fixtureLeaseCoordinator,
   FixtureRetainedDaSource,
 } from "./script-decode-installed-host.js";
-import { l1SlotConfig } from "./validation-trace-claim-material.js";
 import { installedSceneSignedDeployment } from "./validation-trace-dispute-installed-manifest.js";
 import {
   type InstalledScene,
@@ -187,7 +186,7 @@ export const installValidationTraceApplication = async ({
   ];
   const classifier = await createHeaderClassifier({
     hubOraclePolicyId,
-    replayer: createValidationTraceDisputeCompleteCanonicalReplay(l1SlotConfig),
+    replayer: createValidationTraceDisputeCompleteCanonicalReplay(),
     releaseFinalityAuthority,
   });
   const classify = async (block: Block) => {
