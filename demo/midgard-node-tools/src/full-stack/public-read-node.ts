@@ -64,8 +64,6 @@ export async function publicReadNode(
       ...["--node-config", "/cardano-config/config.json"],
       ...["--transport-binary", CONTAINER.transport],
       ...["--l1-origin", env.L1_ORIGIN!],
-      // The sequencer's fee and size limit, which the read node reports to wallets.
-      ...["--min-fee-a", env.MIN_FEE_A!, "--min-fee-b", env.MIN_FEE_B!],
       ...(env.MAX_SUBMIT_TX_CBOR_BYTES === undefined
         ? []
         : ["--max-submit-tx-cbor-bytes", env.MAX_SUBMIT_TX_CBOR_BYTES]),

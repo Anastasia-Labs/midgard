@@ -136,8 +136,8 @@ export type PlutusReplayVerdict =
  * The replay input for `event` over its event pre-state ledger, expecting
  * `verdict`: the entries the transaction resolves, read from `ledger`, and
  * input resolution proven against it. The claim derives the trace context
- * from the header, so the context's time element is `header.end_time`;
- * validity is decided by `header.block_slot`. A rejected event leaves the
+ * from the block's authenticated `block_time` and live `l1_slot_config`, so
+ * validity is decided by the derived block slot. A rejected event leaves the
  * ledger unchanged; an accepted one makes its mutation. A ledger no longer
  * readable is this process's own fault (`ReplayLocalFault`).
  */

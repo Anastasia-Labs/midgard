@@ -25,8 +25,9 @@ otherCs = CurrencySymbol otherHash
 paramsName :: TokenName
 paramsName = TokenName "MIDGARD_PROTOCOL_PARAMS"
 
-word64Bound :: Integer
+word64Bound, safeIntBound :: Integer
 word64Bound = 18_446_744_073_709_551_616
+safeIntBound = 9_007_199_254_740_992
 
 refAt :: Word8 -> Integer -> TxOutRef
 refAt w = TxOutRef (TxId (bytes 32 w))
@@ -160,10 +161,9 @@ updaterParamsWith delay = [B (fromBuiltin ppHash), I delay]
 updaterParams :: [Data]
 updaterParams = updaterParamsWith updaterDelay
 
-updateRedeemer, activateRedeemer, fullUpgradeRedeemer :: Data
+updateRedeemer, fullUpgradeRedeemer :: Data
 updateRedeemer = Constr 0 []
-activateRedeemer = Constr 1 []
-fullUpgradeRedeemer = Constr 2 []
+fullUpgradeRedeemer = Constr 1 []
 
 tests :: Ledger -> TestTree
 tests ledger =
@@ -198,14 +198,14 @@ mintCases :: [Case]
 mintCases =
   [ mintCase "mints singleton protocol params NFT with valid datum" Accept mintTx
   , mintingDatum "maximum slot fields" Accept $
-      withSlots (slotConfig (word64Bound - 1) (word64Bound - 1) (word64Bound - 1)) defaultDatum
+      withSlots (slotConfig (safeIntBound - 1) (safeIntBound - 1) (safeIntBound - 1)) defaultDatum
   , mintingDatum "negative zero_time" Reject (withSlots (slotConfig (-1) 0 1) defaultDatum)
-  , mintingDatum "zero_time overflow" Reject (withSlots (slotConfig word64Bound 0 1) defaultDatum)
+  , mintingDatum "zero_time overflow" Reject (withSlots (slotConfig safeIntBound 0 1) defaultDatum)
   , mintingDatum "negative zero_slot" Reject (withSlots (slotConfig 0 (-1) 1) defaultDatum)
-  , mintingDatum "zero_slot overflow" Reject (withSlots (slotConfig 0 word64Bound 1) defaultDatum)
+  , mintingDatum "zero_slot overflow" Reject (withSlots (slotConfig 0 safeIntBound 1) defaultDatum)
   , mintingDatum "negative slot_length" Reject (withSlots (slotConfig 0 0 (-1)) defaultDatum)
   , mintingDatum "zero slot_length" Reject (withSlots (slotConfig 0 0 0) defaultDatum)
-  , mintingDatum "slot_length overflow" Reject (withSlots (slotConfig 0 0 word64Bound) defaultDatum)
+  , mintingDatum "slot_length overflow" Reject (withSlots (slotConfig 0 0 safeIntBound) defaultDatum)
   , mintingDatum "wrong slot constructor" Reject (withSlots (Constr 1 [I 0, I 0, I 1]) defaultDatum)
   , mintingDatum "missing slot field" Reject (withSlots (Constr 0 [I 0, I 0]) defaultDatum)
   , mintingDatum "extra slot field" Reject (withSlots (Constr 0 [I 0, I 0, I 1, I 0]) defaultDatum)
@@ -741,145 +741,9 @@ updaterCases =
       (updaterTx defaultDatum (withSlots (slotConfig 10_000 5 0) defaultDatum) updateRedeemer)
   , updaterCase "UpdateParameters: slot change requires quorum" Reject
       (updaterTx defaultDatum (withSlots (slotConfig 10_000 5 500) defaultDatum) updateRedeemer) {signatories = [ownerHash 1]}
-  , updaterCase "ActivatePendingFeeUpdate: rejects slot mapping change" Reject
-      (updaterTx pendingDatum (withSlots (slotConfig 10_000 5 500) promotedDatum) activateRedeemer)
+  , updaterCase "UpdateParameters: promoting matured pending fee requires multisig quorum (no permissionless crank)" Reject
+      (updaterTx pendingDatum promotedDatum updateRedeemer)
         { signatories = []
-        , validRange = Interval (LowerBound (Finite 10_000_000) True) (UpperBound PosInf True)
-        }
-  , -- ActivatePendingFeeUpdate (permissionless crank)
-    updaterCase
-      "ActivatePendingFeeUpdate: permissionless crank succeeds with zero signers at exact activates_at"
-      Accept
-      (updaterTx pendingDatum promotedDatum activateRedeemer)
-        { signatories = []
-        , validRange = Interval (LowerBound (Finite 10_000_000) True) (UpperBound PosInf True)
-        }
-  , updaterCase
-      "ActivatePendingFeeUpdate: allows topping up lovelace on staked address"
-      Accept
-      (updaterTx pendingDatum promotedDatum activateRedeemer)
-        { inputs = [TxInInfo ppRef (paramsOutAt stakedPpAddress 2_000_000 pendingDatum), walletIn walletRef]
-        , outputs = [paramsOutAt stakedPpAddress 2_500_000 promotedDatum]
-        , signatories = []
-        , validRange = Interval (LowerBound (Finite 10_000_000) True) (UpperBound (Finite 10_001_000) True)
-        }
-  , updaterCase
-      "ActivatePendingFeeUpdate: rejects when pending_fee_update is None"
-      Reject
-      (updaterTx defaultDatum defaultDatum activateRedeemer)
-        { signatories = []
-        , validRange = Interval (LowerBound (Finite 10_000_000) True) (UpperBound PosInf True)
-        }
-  , updaterCase
-      "ActivatePendingFeeUpdate: rejects 1 ms before activates_at"
-      Reject
-      (updaterTx pendingDatum promotedDatum activateRedeemer)
-        { signatories = []
-        , validRange = Interval (LowerBound (Finite 9_999_999) True) (UpperBound PosInf True)
-        }
-  , updaterCase
-      "ActivatePendingFeeUpdate: rejects NegInf lower bound"
-      Reject
-      (updaterTx pendingDatum promotedDatum activateRedeemer)
-        { signatories = []
-        , validRange = always
-        }
-  , updaterCase
-      "ActivatePendingFeeUpdate: rejects draining even 1 lovelace"
-      Reject
-      (updaterTx pendingDatum promotedDatum activateRedeemer)
-        { outputs = [paramsOutAt ppAddress 1_999_999 promotedDatum]
-        , signatories = []
-        , validRange = Interval (LowerBound (Finite 10_000_000) True) (UpperBound PosInf True)
-        }
-  , updaterCase
-      "ActivatePendingFeeUpdate: rejects mutating updater_script_hash"
-      Reject
-      ( updaterTx
-          pendingDatum
-          (datumWith newUpdaterHash (multisigConfig [1, 2, 3] 2) 2 5_000 noneD (scriptCredD treasuryScriptHash) (allowListSome [1, 2]))
-          activateRedeemer
-      )
-        { signatories = []
-        , validRange = Interval (LowerBound (Finite 10_000_000) True) (UpperBound PosInf True)
-        }
-  , updaterCase
-      "ActivatePendingFeeUpdate: rejects mutating updater_data"
-      Reject
-      ( updaterTx
-          pendingDatum
-          (datumWith updaterHash (multisigConfig [1] 1) 2 5_000 noneD (scriptCredD treasuryScriptHash) (allowListSome [1, 2]))
-          activateRedeemer
-      )
-        { signatories = []
-        , validRange = Interval (LowerBound (Finite 10_000_000) True) (UpperBound PosInf True)
-        }
-  , updaterCase
-      "ActivatePendingFeeUpdate: rejects mutating protocol_treasury_credential"
-      Reject
-      ( updaterTx
-          pendingDatum
-          (datumWith updaterHash (multisigConfig [1, 2, 3] 2) 2 5_000 noneD (keyCredD treasuryKeyHash) (allowListSome [1, 2]))
-          activateRedeemer
-      )
-        { signatories = []
-        , validRange = Interval (LowerBound (Finite 10_000_000) True) (UpperBound PosInf True)
-        }
-  , updaterCase
-      "ActivatePendingFeeUpdate: rejects mutating operator_allow_list"
-      Reject
-      ( updaterTx
-          pendingDatum
-          (datumWith updaterHash (multisigConfig [1, 2, 3] 2) 2 5_000 noneD (scriptCredD treasuryScriptHash) noneD)
-          activateRedeemer
-      )
-        { signatories = []
-        , validRange = Interval (LowerBound (Finite 10_000_000) True) (UpperBound PosInf True)
-        }
-  , updaterCase
-      "ActivatePendingFeeUpdate: rejects failing to clear pending_fee_update"
-      Reject
-      ( updaterTx
-          pendingDatum
-          (datumWith updaterHash (multisigConfig [1, 2, 3] 2) 2 5_000 (someD (scheduledFee 2 5_000 10_000_000)) (scriptCredD treasuryScriptHash) (allowListSome [1, 2]))
-          activateRedeemer
-      )
-        { signatories = []
-        , validRange = Interval (LowerBound (Finite 10_000_000) True) (UpperBound PosInf True)
-        }
-  , updaterCase
-      "ActivatePendingFeeUpdate: rejects wrong promoted fee"
-      Reject
-      ( updaterTx
-          pendingDatum
-          (datumWith updaterHash (multisigConfig [1, 2, 3] 2) 2 5_001 noneD (scriptCredD treasuryScriptHash) (allowListSome [1, 2]))
-          activateRedeemer
-      )
-        { signatories = []
-        , validRange = Interval (LowerBound (Finite 10_000_000) True) (UpperBound PosInf True)
-        }
-  , updaterCase
-      "ActivatePendingFeeUpdate: rejects extra native token on output"
-      Reject
-      (updaterTx pendingDatum promotedDatum activateRedeemer)
-        { outputs = [TxOut ppAddress (value 2_000_000 [(ppCs, paramsName, 1), (otherCs, TokenName "x", 1)]) (inline promotedDatum) Nothing]
-        , signatories = []
-        , validRange = Interval (LowerBound (Finite 10_000_000) True) (UpperBound PosInf True)
-        }
-  , updaterCase
-      "ActivatePendingFeeUpdate: rejects changing output address"
-      Reject
-      (updaterTx pendingDatum promotedDatum activateRedeemer)
-        { outputs = [paramsOutAt newSpendAddress 2_000_000 promotedDatum]
-        , signatories = []
-        , validRange = Interval (LowerBound (Finite 10_000_000) True) (UpperBound PosInf True)
-        }
-  , updaterCase
-      "ActivatePendingFeeUpdate: rejects attaching reference script"
-      Reject
-      (updaterTx pendingDatum promotedDatum activateRedeemer)
-        { outputs = [(paramsOut promotedDatum) {txOutReferenceScript = Just (ScriptHash otherHash)}]
-        , signatories = []
         , validRange = Interval (LowerBound (Finite 10_000_000) True) (UpperBound PosInf True)
         }
   , -- FullUpgrade (multisig escape hatch to migrate NFT to new spending validator)
@@ -901,9 +765,9 @@ updaterCases =
       (updaterTx (datumWith newUpdaterHash (multisigConfig [1, 2, 3] 2) 1 2_000 noneD (scriptCredD treasuryScriptHash) noneD) defaultDatum fullUpgradeRedeemer)
         { outputs = [paramsOutAt newSpendAddress 2_000_000 (Constr 5 [B "v2-params"])] }
   , updaterCase
-      "FullUpgrade: rejects unknown redeemer arm (Constr 3)"
+      "FullUpgrade: rejects unknown redeemer arm (Constr 2)"
       Reject
-      (updaterTx defaultDatum defaultDatum (Constr 3 []))
+      (updaterTx defaultDatum defaultDatum (Constr 2 []))
   ]
 
 updaterPurposeCases :: [Case]

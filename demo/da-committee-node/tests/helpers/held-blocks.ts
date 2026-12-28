@@ -125,11 +125,12 @@ export const writePending = async (
 
 /** A signing proof that returns a different signature on each call and
  * counts its calls. `release`, when given, is awaited before it returns. */
-export const countingSigner = (release?: Promise<void>) => {
+export const countingSigner = (release?: Promise<void>, blockTimeMs = 0n) => {
   const signer = {
     calls: 0,
     proof: {
       kind: "sign",
+      blockTimeMs,
       sign: async () => {
         signer.calls += 1;
         const signature = randomBytes(64);

@@ -154,10 +154,7 @@ export const reconstructQueueDelta = async ({
 
   // The continued tail can follow the new nodes in the transaction. Walk
   // its links so the authenticated delta always has one canonical order.
-  if (
-    consumedLive.length === 1 &&
-    outputs.length <= SDK.MAX_COMMIT_BLOCKS + 1
-  ) {
+  if (consumedLive.length === 1 && outputs.length >= 2) {
     const tail = consumedLive[0]!;
     const remaining = new Map(
       outputs.map((output) => [output.node.headerHash, toDeltaNode(output)]),

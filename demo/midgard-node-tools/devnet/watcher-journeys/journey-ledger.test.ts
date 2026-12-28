@@ -23,27 +23,3 @@ it("admits a constructed header the node would commit", async () => {
     checkedJourneyConstruction(block, block.ledgerEntries),
   ).resolves.toMatchObject({ headerHash: block.headerHash });
 });
-
-it("refuses a constructed header whose validation-trace pair the node would refuse", async () => {
-  const block = await emptyBlock();
-  await expect(
-    checkedJourneyConstruction(
-      { ...block, header: { ...block.header } },
-      block.ledgerEntries,
-    ),
-  ).rejects.toThrow(
-    "Header validation-trace pair must be the empty tree with count zero",
-  );
-});
-
-it("refuses a constructed header whose event counts do not add up", async () => {
-  const block = await emptyBlock();
-  await expect(
-    checkedJourneyConstruction(
-      { ...block, header: { ...block.header } },
-      block.ledgerEntries,
-    ),
-  ).rejects.toThrow(
-    "Header transition total_event_count does not match source event counts",
-  );
-});

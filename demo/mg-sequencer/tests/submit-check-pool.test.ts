@@ -430,4 +430,34 @@ describe("submit check pool", () => {
       closedOutcome,
     ]);
   });
+
+  it("settles bodies awaiting an async config read immediately when closed", async () => {
+    let resolveConfig!: (value: SubmissionCheckConfig) => void;
+    let configStarted!: () => void;
+    const started = new Promise<void>((resolve) => {
+      configStarted = resolve;
+    });
+    const pool = startPool({
+      size: 1,
+      entry: cannedWorker,
+      config: () => {
+        configStarted();
+        return new Promise<SubmissionCheckConfig>((resolve) => {
+          resolveConfig = resolve;
+        });
+      },
+    });
+    await waitForReadyWorkers(pool, 1);
+    const pending = check(pool, Buffer.from([7]));
+    await started;
+    await pool.close();
+    expect(await pending).toEqual({
+      kind: "unavailable",
+      detail: "submit check pool closed",
+    });
+    expect(pool.stats().held).toBe(0);
+    // Late resolution after close must be ignored without error.
+    resolveConfig(config);
+    await Promise.resolve();
+  });
 });

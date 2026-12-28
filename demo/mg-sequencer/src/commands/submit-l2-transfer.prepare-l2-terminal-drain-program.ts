@@ -1,10 +1,11 @@
-import { MidgardNodeProvider } from "@al-ft/lucid-midgard";
 import { outRefLabel } from "@al-ft/midgard-core/out-ref";
+import type * as SDK from "@al-ft/midgard-sdk/core";
 import { getAddressDetails, walletFromSeed } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 
 import { NodeConfig as NodeConfigService } from "../services/config.make-config.js";
 import {
+  fetchNodeProtocolFees,
   networkIdFromName,
   type ResolvedWalletSeedPhrase,
   walletNetworkFromId,
@@ -31,6 +32,7 @@ export const prepareL2TerminalDrainProgram = ({
   networkId,
   feeCap,
   maxFeeIterations,
+  protocolFees,
   resolvedWalletSeedPhrase,
   assertWalletAddress,
 }: {
@@ -40,6 +42,7 @@ export const prepareL2TerminalDrainProgram = ({
   readonly networkId: bigint;
   readonly feeCap?: bigint;
   readonly maxFeeIterations?: number;
+  readonly protocolFees?: SDK.ProtocolFees;
   readonly resolvedWalletSeedPhrase: ResolvedWalletSeedPhrase;
   readonly assertWalletAddress?: (walletAddress: string) => void;
 }): Effect.Effect<PreparedL2TerminalDrain, Error, NodeConfigService> =>
@@ -81,10 +84,9 @@ export const prepareL2TerminalDrainProgram = ({
       );
     const built = yield* Effect.tryPromise({
       try: async () => {
-        const provider = await MidgardNodeProvider.create({
-          endpoint: nodeEndpoint,
-        });
-        const { minFeeA, minFeeB } = await provider.getProtocolParameters();
+        const { minFeeA, minFeeB } =
+          protocolFees ??
+          (await fetchNodeProtocolFees(nodeEndpoint, requestTimeoutMs));
         return buildTerminalDrainTx({
           senderAddress,
           destinationAddress,

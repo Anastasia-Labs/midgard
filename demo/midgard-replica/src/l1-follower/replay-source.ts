@@ -370,6 +370,20 @@ export const createWatcherFollowerReplaySource = (
                 throughHeader: header,
               }),
             );
+        const protocolFees = await input.store
+          .transaction("read", (tx) =>
+            protocolParamsDatumIn(
+              tx,
+              input.store.dialect,
+              input.observationAuthority.protocolScriptHashes
+                .protocolParamsMint,
+              {
+                slot: Number(header.observedSlot),
+                hash: Buffer.from(header.observedBlockHash, "hex"),
+              },
+            ),
+          )
+          .then(SDK.decodeProtocolParams);
         await fence.refresh();
         const activeFence = fence;
         const material = watcherReplayMaterial({
@@ -389,7 +403,11 @@ export const createWatcherFollowerReplaySource = (
             return read;
           },
         });
-        return { ...material, commitTxHash: header.observedTransactionHash };
+        return {
+          ...material,
+          protocolFees,
+          commitTxHash: header.observedTransactionHash,
+        };
       } catch (cause) {
         if (before !== generation || (fence !== undefined && !fence.current()))
           throw new FraudProofL1CheckpointChangedError(

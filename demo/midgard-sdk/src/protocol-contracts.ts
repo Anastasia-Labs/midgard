@@ -30,7 +30,7 @@ import {
   MPF_CHUNKED_VERIFY_WITHDRAW_TITLE,
   PEXCLUDES_EXCLUSION_WITHDRAW_TITLE,
 } from "./fraud-proof/native.js";
-import { MATURITY_DURATION_MS } from "./protocol-parameters.js";
+import { MIN_FEE_UPDATE_DELAY_MS } from "./protocol-parameters.js";
 import { requireEventHistoryContracts } from "./user-events/history-deployment.js";
 
 export const DA_PARAMS_GOVERNOR_SCRIPT_TITLES = {
@@ -179,7 +179,7 @@ export const buildProtocolParamsValidators = (
     applyBlueprintParams(
       blueprint,
       deployedTitle("protocolParamsUpdaterWithdraw"),
-      [protocolParams.policyId, MATURITY_DURATION_MS],
+      [protocolParams.policyId, MIN_FEE_UPDATE_DELAY_MS],
     ),
   );
   return { protocolParams, protocolParamsUpdater };

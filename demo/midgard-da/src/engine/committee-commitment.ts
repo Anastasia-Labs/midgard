@@ -102,7 +102,7 @@ export const committeeCommitmentHash = (
   committeeCommitmentHashFromCbor(encodeCommitteeCommitmentCbor(commitment));
 
 /** Domain-tagged blake2b-256 message signed by Ed25519 committee members from canonical CBOR. */
-const committeeAttestationMessageFromCbor = (
+export const committeeAttestationMessageFromCbor = (
   commitmentCbor: Buffer,
   blockTimeMs: bigint,
 ): Buffer =>

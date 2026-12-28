@@ -19,23 +19,18 @@ Redeemer (@ProtocolParamsUpdaterRedeemer@):
   from @updater_data = MultisigConfig { owners, threshold }@. Enforces NFT
   custody at @output.address == input.address@, Ada + NFT only, no reference
   script, full canonical 8-field @MidgardProtocolParams@ datum, valid
-  @MultisigConfig@ when staying on this updater, and timelocked fee rules.
-  Upgrading @updater_script_hash@ to a new 28-byte script hash (e.g., future
-  on-chain governance) requires no co-withdrawal and permits arbitrary
-  @updater_data@ for the target validator.
-* @ActivatePendingFeeUpdate@ (@Constr 1 []@): permissionless crank once
-  @activates_at <= lower_bound@. Promotes the scheduled @(min_fee_a, min_fee_b)@,
-  clears @pending_fee_update@ to @None@, keeps every other datum field
-  unchanged, and preserves the address, NFT-only assets, no reference script,
-  and at least the input's lovelace.
-* @FullUpgrade@ (@Constr 2 []@): authorized by the same multisig quorum;
+  @MultisigConfig@ when staying on this updater, and timelocked fee rules
+  (scheduling with @upper + delay <= activates_at@, and multisig activation
+  once @activates_at <= lower@). Upgrading @updater_script_hash@ to a new
+  28-byte script hash (e.g., future on-chain governance) requires no
+  co-withdrawal and permits arbitrary @updater_data@ for the target validator.
+* @FullUpgrade@ (@Constr 1 []@): authorized by the same multisig quorum;
   permits migrating the @"MIDGARD_PROTOCOL_PARAMS"@ NFT to a new spending
   validator without pinning the continuing output's address or datum.
 -}
 module Midgard.Validators.ProtocolParamsUpdater (protocolParamsMultisigUpdater) where
 
 import Midgard.Lib.Context (
-  padaOf,
   pinlineDatum,
   pisOnlyAsset,
   pnoReferenceScript,
@@ -54,7 +49,6 @@ import Midgard.Lib.Data (
   pcheck,
   pconstr,
   pconstrFields,
-  pdropStatic,
   pfieldsN,
   pguard,
   pisEmpty,
@@ -70,7 +64,6 @@ import Midgard.Lib.ProtocolParams (
   psortedKeys28Len,
  )
 import Plutarch.Prelude hiding ((#&&), (#||))
-import PlutusLedgerApi.V3 (Data (Constr))
 
 {- | @protocol_params_updater.multisig.withdraw@.
 
@@ -103,90 +96,46 @@ pwithdraw ::
 pwithdraw paramsPolicy delay ownHash tx redeemer =
   pats [txInputs, txOutputs, txValidRange, txSignatories] tx $ \case
     [inputsD, outputsD, rangeD, signatoriesD] ->
-      poutput (pfindInputWithProtocolParamsNft # paramsPolicy # (pasList # inputsD)) $ \inAddress inValue inDatum _ ->
+      poutput (pfindInputWithProtocolParamsNft # paramsPolicy # (pasList # inputsD)) $ \inAddress _ inDatum _ ->
         pnonEmpty (pconstrFields (pinlineDatum inDatum)) $ \inUpdaterD afterUpdater ->
           pguard (pasByteStr # inUpdaterD #== ownHash) $
             pnonEmpty afterUpdater $ \inUpdaterData afterUpdaterData ->
-              plet
-                ( plam $ \checkOut ->
-                    poutput (ponlyOutputWithProtocolParamsNft # paramsPolicy # (pasList # outputsD)) $ \outAddress outValue outDatum outRefScript ->
-                      -- L3: the Ada entry is first.
-                      pnonEmpty (pasMap # outValue) $ \outAda outAssets ->
-                        pcheck
-                          ( outAddress #== inAddress
-                              #&& pnoReferenceScript outRefScript
-                              #&& pisOnlyAsset # paramsPolicy # protocolParamsName # outAssets
-                              #&& checkOut # outAda # pinlineDatum outDatum
-                          )
-                )
-                $ \continuing ->
-                  pconstr redeemer $ \arm _ ->
-                    pcaseInt
-                      arm
-                      [ -- 0: UpdateParameters
-                        pguard (pcheckMultisigQuorum # inUpdaterData # (pasList # signatoriesD)) $
-                          pfieldsN 3 afterUpdaterData $ \case
-                            [inFeeAD, inFeeBD, inPendingD] -> \_ ->
-                              continuing
-                                #$ plam
-                                $ \_ outInline ->
-                                  pcheckProtocolParamsDatum
-                                    outInline
-                                    ( \outUpdaterHash outUpdaterData outFeeA outFeeB outPendingD ->
-                                        pif
-                                          (outUpdaterHash #== ownHash)
-                                          (pvalidMultisigConfig # outUpdaterData)
-                                          (pconstant True)
-                                          #&& pfeeTransitionValid
-                                            # delay
-                                            # rangeD
-                                            # (pasInt # inFeeAD)
-                                            # (pasInt # inFeeBD)
-                                            # inPendingD
-                                            # outFeeA
-                                            # outFeeB
-                                            # outPendingD
-                                    )
-                            _ -> const perror
-                      , -- 1: ActivatePendingFeeUpdate (permissionless once matured)
-                        -- S7: inDatum is a validated 8-field MidgardProtocolParams;
-                        -- afterPending is [l1_slot_config, protocol_treasury_credential, operator_allow_list].
-                        pnonEmpty (pdropStatic 2 afterUpdaterData) $ \inPendingD afterPending ->
-                          pconstr inPendingD $ \optTag optFields ->
-                            pcaseInt
-                              optTag
-                              [ pfieldsN 3 (pconstrFields (pat 0 optFields)) $ \case
-                                  [paD, pbD, actD] -> \_ ->
-                                    pguard (pasInt # actD #<= plowerBound rangeD) $
-                                      continuing
-                                        #$ plam
-                                        $ \outAda outInline ->
-                                          -- L3: the Ada entry is first.
-                                          pnonEmpty (pasMap # inValue) $ \inAda _ ->
-                                            padaOf inAda #<= padaOf outAda
-                                              #&& outInline
-                                                #== pforgetData
-                                                  ( pconstrBuiltin
-                                                      # 0
-                                                      # ( pconsBuiltin
-                                                            # inUpdaterD
-                                                            # ( pconsBuiltin
-                                                                  # inUpdaterData
-                                                                  # ( pconsBuiltin
-                                                                        # paD
-                                                                        # ( pconsBuiltin
-                                                                              # pbD
-                                                                              # (pconsBuiltin # pconstant (Constr 1 []) # afterPending)
-                                                                          )
-                                                                    )
-                                                              )
-                                                        )
-                                                  )
-                                  _ -> const perror
-                              ]
-                      , -- 2: FullUpgrade (multisig-authorized migration to a new spending validator)
-                        pcheck (pcheckMultisigQuorum # inUpdaterData # (pasList # signatoriesD))
-                      ]
+              pguard (pcheckMultisigQuorum # inUpdaterData # (pasList # signatoriesD)) $
+                pconstr redeemer $ \arm _ ->
+                  pcaseInt
+                    arm
+                    [ -- 0: UpdateParameters
+                      pfieldsN 3 afterUpdaterData $ \case
+                        [inFeeAD, inFeeBD, inPendingD] -> \_ ->
+                          poutput (ponlyOutputWithProtocolParamsNft # paramsPolicy # (pasList # outputsD)) $ \outAddress outValue outDatum outRefScript ->
+                            -- L3: the Ada entry is first.
+                            pnonEmpty (pasMap # outValue) $ \_ outAssets ->
+                              pcheck
+                                ( outAddress #== inAddress
+                                    #&& pnoReferenceScript outRefScript
+                                    #&& pisOnlyAsset # paramsPolicy # protocolParamsName # outAssets
+                                    #&& pcheckProtocolParamsDatum
+                                      (pinlineDatum outDatum)
+                                      ( \outUpdaterHash outUpdaterData outFeeA outFeeB outPendingD ->
+                                          pif
+                                            (outUpdaterHash #== ownHash)
+                                            (pvalidMultisigConfig # outUpdaterData)
+                                            (pconstant True)
+                                            #&& pfeeTransitionValid
+                                              # delay
+                                              # rangeD
+                                              # (pasInt # inFeeAD)
+                                              # (pasInt # inFeeBD)
+                                              # inPendingD
+                                              # outFeeA
+                                              # outFeeB
+                                              # outPendingD
+                                      )
+                                )
+                        _ -> const perror
+                    , -- 1: FullUpgrade (multisig-authorized migration to a new spending validator)
+                      pconstant ()
+                    ]
     _ -> perror
 
 {- | Destructures @MultisigConfig { owners, threshold }@ (constructor 0,

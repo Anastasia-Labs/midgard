@@ -113,7 +113,6 @@ export const admitMinFeeForcedArtifact = async (
         minFeeB: BigInt(artifact.minFeeB),
       },
     },
-    header,
     reconstruction: {
       forcedTransactions: [
         {
@@ -126,7 +125,7 @@ export const admitMinFeeForcedArtifact = async (
         },
       ],
     },
-  } as unknown as CanonicalBlockEvidence)[0];
+  })[0];
   if (detection === undefined)
     throw new Error("minFee: artifact has no contradiction");
   const detectionId =

@@ -123,7 +123,6 @@ export const reconstructOwnedDaPayload = async (
     transitionTrace: transitionTraceRootData,
     eventToStep: eventToStepRootData,
   };
-  // The header pins the validation-trace pair to the empty tree.
   const roots: PayloadRootSet = {
     withdrawalsRoot: rootData.withdrawals.root,
     forcedTransactionsRoot: rootData.forcedTransactions.root,

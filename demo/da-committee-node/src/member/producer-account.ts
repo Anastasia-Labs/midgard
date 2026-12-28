@@ -51,6 +51,8 @@ export type Block = AccountedBlock & {
   readonly producer: ProducerAccount;
   /** The place of its manifest among those accepted, lower first. */
   readonly order: number;
+  blockSlot: bigint;
+  blockTimeMs: bigint;
   state: BlockState;
 };
 

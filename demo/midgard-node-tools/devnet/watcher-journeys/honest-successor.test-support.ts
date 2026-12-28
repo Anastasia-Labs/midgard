@@ -1,6 +1,8 @@
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 
+import { MIDGARD_SUPPORTED_SCRIPT_LANGUAGES } from "@al-ft/midgard-core/codec";
+import { MIDGARD_CONSENSUS_PROFILE } from "@al-ft/midgard-core/consensus-profile";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import { Data } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
@@ -38,6 +40,34 @@ export const serve = async (
 export const policyId = "c3".repeat(28);
 export const honestOperator = "a1".repeat(28);
 export const operator2 = "b2".repeat(28);
+
+export const testProtocolInfoBody = (
+  fees: Readonly<{ minFeeA: bigint; minFeeB: bigint }> = {
+    minFeeA: 44n,
+    minFeeB: 155_381n,
+  },
+) => ({
+  apiVersion: 1,
+  network: "Preprod",
+  midgardNativeTxVersion: 1,
+  currentSlot: "100",
+  consensusProfile: MIDGARD_CONSENSUS_PROFILE,
+  hubOraclePolicyId: "ab".repeat(28),
+  supportedScriptLanguages: MIDGARD_SUPPORTED_SCRIPT_LANGUAGES,
+  protocolFeeParameters: {
+    minFeeA: fees.minFeeA.toString(),
+    minFeeB: fees.minFeeB.toString(),
+  },
+  timing: { blockMaturityMs: 600_000, eventWaitMs: 60_000 },
+  submissionLimits: {
+    maxSubmitTxCborBytes:
+      MIDGARD_CONSENSUS_PROFILE.limits.maxTxCanonicalCborBytes,
+  },
+  validation: {
+    strictnessProfile: "phase1_midgard",
+    localValidationIsAuthoritative: false,
+  },
+});
 
 const headerHashOf = (header: SDK.Header) =>
   Effect.runPromise(SDK.hashBlockHeader(header));

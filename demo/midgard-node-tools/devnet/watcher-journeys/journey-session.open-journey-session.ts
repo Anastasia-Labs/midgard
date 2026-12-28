@@ -114,6 +114,7 @@ export const openJourneySession = async (runDirectory: string) => {
       hubOraclePolicyId: deploymentManifestHubOraclePolicyId(
         deployment.manifest,
       ),
+      l1SlotConfig: context.customNetwork.slotConfig,
     });
     onClose(retainedDa.close);
     const { prover: proverKey, availability: availabilityKey } =

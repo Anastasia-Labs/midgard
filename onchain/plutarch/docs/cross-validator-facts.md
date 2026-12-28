@@ -249,9 +249,9 @@ initial `protocol_params_updater.multisig` rewarding validator (prior to any
 only, no reference script, and an inline `MidgardProtocolParams` datum
 (constructor 0, exact 8 fields) whose `updater_script_hash` is 28 bytes,
 `min_fee_a`/`min_fee_b` and any `ScheduledFeeUpdate` fields lie in `[0, 2^64)`,
-field 5 is `L1SlotConfigV1` (constructor 0, three uint64 fields `zero_time`,
-`zero_slot`, and positive `slot_length`), field 6 is a valid 28-byte
-`protocol_treasury_credential`, and the last field
+field 5 is `L1SlotConfigV1` (constructor 0, three JS-safe integers in
+`[0, 2^53)`: `zero_time`, `zero_slot`, and positive `slot_length`), field 6 is
+a valid 28-byte `protocol_treasury_credential`, and the last field
 `operator_allow_list` is `None` or a strictly ascending unique list of 28-byte
 key hashes.
 
@@ -265,14 +265,14 @@ key hashes.
 - Spend delegation. `protocol_params.spend` requires the spent input to hold
   the NFT (quantity 1) and delegates via `pwithdrawalOf` to field 0
   (`updater_script_hash`) of its inline datum (L8, L15, L17).
-- Updates. `protocol_params_updater.multisig.withdraw` requires the spent NFT
-  input's `updater_script_hash == ownHash` and validates output custody and
-  canonical datum shape on `UpdateParameters` and `ActivatePendingFeeUpdate`
-  (preserving `inAda <= outAda` and the entire slot configuration on the
-  permissionless crank). The owners may update the mapping by quorum. Any future
-  upgraded rewarding validator or `FullUpgrade` spending validator is
-  authorized by the active governance quorum and maintains reader
-  compatibility for the positional prefix fields.
+- Updates. `protocol_params_updater.multisig.withdraw` requires multisig quorum
+  and `updater_script_hash == ownHash` on both arms (`UpdateParameters` and
+  `FullUpgrade`; there is no permissionless activation crank). `UpdateParameters`
+  validates output custody, canonical datum shape, and timelocked fee rules
+  (`min_fee_update_delay_ms = maturity + shift buffer`). Any future upgraded
+  rewarding validator or `FullUpgrade` spending validator is authorized by the
+  active governance quorum and maintains reader compatibility for the positional
+  prefix fields.
 
 **Dropped on this fact.**
 
@@ -280,13 +280,13 @@ key hashes.
 | ------ | ------------- | ----- |
 | `pfindProtocolParamsDatum` and its fee, slot and combined projections | Readers authenticate the NFT in reference inputs once, then take fees at positions 2 and 3 and the slot configuration at 5 as needed. They can omit output address, value shape, reference script and full datum checks. | `min_fee/step_01`, `state_queue_yields.commit`, `invalid_range/step_01`, `validation_trace/source_v1`, `validation_trace/cek_context_tx_info` |
 
-**Upgrade boundary.** Commit and adjudication both use the live mapping.
-The queue node authenticates the commit time, which can be later than the
-header end for a catch-up block. Governance must preserve the mapping for all
-times used by outstanding blocks and disputes. Before an incompatible
-change, stop new commits and drain the queue and outstanding disputes.
-The multisig enforces authorization and field bounds only. It cannot establish
-that historical slot semantics are unchanged.
+**Upgrade boundary.** Commit and adjudication both read the live
+`MidgardProtocolParams` UTxO. Fee updates are multisig-only and timelocked by
+challenge maturity plus a shift buffer so outstanding blocks can merge before
+governance activates the new schedule; incompatible `l1_slot_config` changes
+likewise require governance to coordinate draining outstanding blocks and
+disputes before activating. The multisig enforces authorization, timelock, and
+field bounds only.
 
 ## Trusted parameters
 

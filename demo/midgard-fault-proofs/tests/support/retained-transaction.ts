@@ -8,6 +8,7 @@ import {
 } from "@al-ft/midgard-core";
 import {
   blockSlotFromTime,
+  type L1SlotConfig,
   NAMED_NETWORK_L1_SLOT_CONFIGS,
 } from "@al-ft/midgard-core/l1-slot-config";
 import * as SDK from "@al-ft/midgard-sdk/core";
@@ -33,6 +34,7 @@ export const retainedTransactionFixture = async (input: {
   ledgerEntries: readonly { outRef: Buffer; output: Buffer }[];
   operatorVkey: string;
   endTime: bigint;
+  l1SlotConfig?: L1SlotConfig;
   minFeeA?: bigint;
   minFeeB?: bigint;
   source?: {
@@ -64,9 +66,11 @@ export const retainedTransactionFixture = async (input: {
           submittedForcedTransactionFromNative(nativeTx),
         );
   const prior = input.predecessor.header;
+  const l1SlotConfig =
+    input.l1SlotConfig ?? NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod;
   const replay = await Effect.runPromise(
     replayValidationMachineEvent({
-      l1SlotConfig: NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod,
+      l1SlotConfig,
       eventKeyCbor: Buffer.from(Data.to(eventKey, SDK.EventKey), "hex"),
       canonicalTransactionCbor,
       ...(input.source === undefined
@@ -80,10 +84,7 @@ export const retainedTransactionFixture = async (input: {
       expectedNetworkId: 0n,
       minFeeA: input.minFeeA ?? input.predecessor.protocolFees?.minFeeA ?? 0n,
       minFeeB: input.minFeeB ?? input.predecessor.protocolFees?.minFeeB ?? 0n,
-      blockSlot: blockSlotFromTime(
-        NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod,
-        input.endTime,
-      ),
+      blockSlot: blockSlotFromTime(l1SlotConfig, input.endTime),
     }),
   );
   const postLedger = new Map(

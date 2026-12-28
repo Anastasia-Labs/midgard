@@ -31,7 +31,6 @@
     "tests/da-hash-preimage.test.ts": 1.5,
     "tests/data-summary-walk-cbor-head.test.ts": 0.8,
     "tests/deployment-manifest-binding.test.ts": 1.4,
-    "tests/deposit-events-retained-block-slot.test.ts": 0.8,
     "tests/deposit-projection-transaction-checks.test.ts": 1.1,
     "tests/detection-event-order.test.ts": 1.4,
     "tests/direct-purpose-artifact-versions.test.ts": 0.9,

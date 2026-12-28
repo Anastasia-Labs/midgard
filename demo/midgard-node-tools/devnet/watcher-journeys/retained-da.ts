@@ -16,7 +16,7 @@ import {
 import { DA_PUBLIC_RETAINED_DA_PROTOCOLS } from "@al-ft/midgard-core/da-transport";
 import {
   blockSlotFromTime,
-  NAMED_NETWORK_L1_SLOT_CONFIGS,
+  type L1SlotConfig,
 } from "@al-ft/midgard-core/l1-slot-config";
 import { DaBlobStore } from "@al-ft/midgard-da/blob-store";
 import { encodeHeaderCbor } from "@al-ft/midgard-sdk/core";
@@ -32,11 +32,13 @@ export const startJourneyRetainedDa = async ({
   runEnv,
   hubOraclePolicyId,
   geometry,
+  l1SlotConfig,
 }: {
   geometry: DaCommitmentV1Geometry;
   runDirectory: string;
   runEnv: Readonly<Record<string, string>>;
   hubOraclePolicyId: string;
+  l1SlotConfig: L1SlotConfig;
 }) => {
   const database = runEnv.MIDGARD_ISOLATED_CHAIN_POSTGRES_DATABASE!;
   const username = runEnv.MIDGARD_ISOLATED_CHAIN_POSTGRES_USER!;
@@ -150,10 +152,7 @@ export const startJourneyRetainedDa = async ({
           {
             headerHash: Buffer.from(block.headerHash, "hex"),
             header: encodeHeaderCbor(block.header),
-            blockSlot: blockSlotFromTime(
-              NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod,
-              block.header.endTime,
-            ),
+            blockSlot: blockSlotFromTime(l1SlotConfig, block.header.endTime),
             blobs: refs,
             commitment: commitment.cbor,
           },

@@ -7,6 +7,7 @@ import {
 import { readFile } from "node:fs/promises";
 
 import { verifyLedgerEd25519Signature } from "@al-ft/midgard-core";
+import { committeeAttestationMessageFromCbor } from "@al-ft/midgard-da";
 import {
   daAvailabilityAttestationMessage,
   type DaAvailabilityCommitment,
@@ -106,6 +107,36 @@ export const validateDaCommittee = ({
     committeeSignersHash: daParams.committeeSignersHash,
     threshold: daParams.threshold,
   };
+};
+
+export const signDaAttestationFromCbor = ({
+  signer,
+  signerIndex,
+  commitmentCbor,
+  blockTimeMs,
+}: {
+  readonly signer: DaSigner;
+  readonly signerIndex: number;
+  readonly commitmentCbor: Uint8Array;
+  readonly blockTimeMs: bigint;
+}): string => {
+  if (
+    !Number.isSafeInteger(signerIndex) ||
+    signerIndex < 0 ||
+    signerIndex > 255
+  ) {
+    throw new Error("signer index must fit in one byte");
+  }
+  const signature = signer.sign(
+    committeeAttestationMessageFromCbor(
+      Buffer.from(commitmentCbor),
+      blockTimeMs,
+    ),
+  );
+  if (signature.length !== 64) {
+    throw new Error("Ed25519 signature was not 64 bytes");
+  }
+  return Buffer.concat([Buffer.from([signerIndex]), signature]).toString("hex");
 };
 
 export const signDaAttestation = ({

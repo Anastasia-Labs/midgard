@@ -6,7 +6,6 @@ import {
 } from "@al-ft/midgard-core/l1-slot-config";
 import { asDataType } from "@al-ft/midgard-core/lucid-data";
 import {
-  Constr,
   Data,
   fromText,
   type LucidEvolution,
@@ -34,6 +33,7 @@ export const REGISTRATION_DURATION_MS = BigInt(
 export const MATURITY_DURATION_MS = BigInt(
   MIDGARD_CONSENSUS_PROFILE.limits.blockMaturityMs,
 );
+export const MIN_FEE_UPDATE_DELAY_MS = MATURITY_DURATION_MS + SHIFT_DURATION_MS;
 export const USER_EVENTS_NEGLIGENCE_TIMEOUT_MS = BigInt(
   SELECTED_DEPLOYMENT_PROFILE.timing.user_events_negligence_timeout_ms,
 );
@@ -80,18 +80,41 @@ export const getProtocolParameters = (network: Network): ProtocolParameters => {
 
 export type ProtocolFees = Readonly<{ minFeeA: bigint; minFeeB: bigint }>;
 
+export const ScheduledFeeUpdateSchema = Data.Object({
+  min_fee_a: Data.Integer(),
+  min_fee_b: Data.Integer(),
+  activates_at: Data.Integer(),
+});
+export type ScheduledFeeUpdate = Data.Static<typeof ScheduledFeeUpdateSchema>;
+export const ScheduledFeeUpdate = asDataType<ScheduledFeeUpdate>(
+  ScheduledFeeUpdateSchema,
+);
+
+export const MultisigConfigSchema = Data.Object({
+  owners: Data.Array(PubKeyHashSchema),
+  threshold: Data.Integer(),
+});
+export type MultisigConfig = Data.Static<typeof MultisigConfigSchema>;
+export const MultisigConfig = asDataType<MultisigConfig>(MultisigConfigSchema);
+
+export const ProtocolParamsUpdaterRedeemerSchema = Data.Enum([
+  Data.Literal("UpdateParameters"),
+  Data.Literal("FullUpgrade"),
+]);
+export type ProtocolParamsUpdaterRedeemer = Data.Static<
+  typeof ProtocolParamsUpdaterRedeemerSchema
+>;
+export const ProtocolParamsUpdaterRedeemer =
+  asDataType<ProtocolParamsUpdaterRedeemer>(
+    ProtocolParamsUpdaterRedeemerSchema,
+  );
+
 export const MidgardProtocolParamsSchema = Data.Object({
   updater_script_hash: ScriptHashSchema,
   updater_data: Data.Any(),
   min_fee_a: Data.Integer(),
   min_fee_b: Data.Integer(),
-  pending_fee_update: Data.Nullable(
-    Data.Object({
-      min_fee_a: Data.Integer(),
-      min_fee_b: Data.Integer(),
-      activates_at: Data.Integer(),
-    }),
-  ),
+  pending_fee_update: Data.Nullable(ScheduledFeeUpdateSchema),
   l1_slot_config: Data.Object({
     zero_time: Data.Integer(),
     zero_slot: Data.Integer(),
@@ -184,7 +207,7 @@ export const appendProtocolParamsInitialization = (
   const datum = Data.to(
     {
       updater_script_hash: contracts.protocolParamsUpdater.withdrawalScriptHash,
-      updater_data: new Constr(0, [keys, threshold]),
+      updater_data: Data.castTo({ owners: keys, threshold }, MultisigConfig),
       min_fee_a: minFeeA,
       min_fee_b: minFeeB,
       pending_fee_update: null,
@@ -211,4 +234,40 @@ export const appendProtocolParamsInitialization = (
       { kind: "inline", value: datum },
       assets,
     );
+};
+
+export const appendProtocolParamsUpdate = (
+  tx: TxBuilder,
+  contracts: Pick<
+    MidgardValidators,
+    "protocolParams" | "protocolParamsUpdater"
+  >,
+  utxo: UTxO,
+  rewardAddress: string,
+  changes: Partial<MidgardProtocolParams>,
+  signers: readonly string[],
+) => {
+  if (!utxo.datum) throw new Error("Missing protocol params inline datum");
+  const current = Data.from(utxo.datum, MidgardProtocolParams);
+  let builder = tx
+    .collectFrom([utxo], Data.void())
+    .attach.SpendingValidator(contracts.protocolParams.spendingScript)
+    .withdraw(
+      rewardAddress,
+      0n,
+      Data.to("UpdateParameters", ProtocolParamsUpdaterRedeemer),
+    )
+    .attach.WithdrawalValidator(
+      contracts.protocolParamsUpdater.withdrawalScript,
+    )
+    .pay.ToContract(
+      utxo.address,
+      {
+        kind: "inline",
+        value: Data.to({ ...current, ...changes }, MidgardProtocolParams),
+      },
+      utxo.assets,
+    );
+  for (const signer of signers) builder = builder.addSignerKey(signer);
+  return builder;
 };

@@ -65,6 +65,26 @@ export class BlobAccounting {
     return this.#blocks.get(keyOf(headerHash));
   }
 
+  /** Updates the commit clock of a matching in-flight manifest before signing. */
+  updateBlockTime(
+    headerHash: Uint8Array,
+    manifestBytes: Uint8Array,
+    blockTimeMs: bigint,
+    blockSlot: bigint,
+  ): void {
+    const existing = this.#blocks.get(keyOf(headerHash));
+    if (
+      existing === undefined ||
+      (existing.state !== "opening" &&
+        existing.state !== "collecting" &&
+        existing.state !== "waiting") ||
+      !Buffer.from(existing.manifest).equals(manifestBytes)
+    )
+      return;
+    existing.blockTimeMs = blockTimeMs;
+    existing.blockSlot = blockSlot;
+  }
+
   /** An accepted offer. A blob held, already offered or charged to another
    * producer is left as it is. */
   offer(producerId: string, refs: readonly DaBlobRef[]): void {

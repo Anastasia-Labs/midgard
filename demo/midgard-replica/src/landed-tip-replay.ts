@@ -271,7 +271,8 @@ export const replayCanonicalBlock = async (
   }
   const parentLedger = await store.at(parentRoot);
   let blockMutations: readonly BlockReplayLedgerChange[] = [];
-  const params = await source.protocolFees();
+  const { protocolFees, ...replayMaterial } = material;
+  const params = protocolFees ?? (await source.protocolFees());
   const exit = await Effect.runPromiseExit(
     replayBlockEvents({
       header: block.header,
@@ -280,10 +281,10 @@ export const replayCanonicalBlock = async (
       ...params,
       blockSlot: blockSlotFromTime(
         params.l1SlotConfig,
-        BigInt(material.blockTimeMs),
+        BigInt(replayMaterial.blockTimeMs),
       ),
       view,
-      ...material,
+      ...replayMaterial,
       ...(verifyScripts === "optimistic"
         ? { committedVerdicts: noopOptimisticVerdicts }
         : {}),

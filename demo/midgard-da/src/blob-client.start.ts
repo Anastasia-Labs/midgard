@@ -263,8 +263,7 @@ export const startDaBlobClient = async (
       blobs,
       geometry: init.responseGeometry,
     });
-    if (stored === undefined)
-      await sealedBlocks.put(headerHash, manifest, block.blockTimeMs);
+    await sealedBlocks.put(headerHash, manifest, block.blockTimeMs);
     for (const id of blobIds) {
       if (!staged.has(hex(id))) continue;
       await blobStore.move(id);

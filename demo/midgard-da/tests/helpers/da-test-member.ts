@@ -122,7 +122,10 @@ export const startDaTestMember = async (input: {
   const requesting = new Set<string>();
   const manifests = new Map<string, ReturnType<typeof decodeDaBlockProposal>>();
   const signing = new Set<string>();
-  const signed = new Map<string, Buffer>();
+  const signed = new Map<
+    string,
+    { readonly blockTimeMs: bigint; readonly attestation: Buffer }
+  >();
   const senders = new Map<string, DaBlobHaveSender>();
   const fetchedBytes = new Map<string, number>();
   const announcedBy = new Map<string, string[]>();
@@ -174,7 +177,7 @@ export const startDaTestMember = async (input: {
         input.signingKey,
       ),
     });
-    signed.set(key, attestation);
+    signed.set(key, { blockTimeMs: manifest.blockTimeMs, attestation });
     void publish(topics.attestations, attestation);
     changed();
   };
@@ -280,11 +283,14 @@ export const startDaTestMember = async (input: {
     const manifest = decodeDaBlockProposal(event.detail.data);
     const key = hex(computeHash28(manifest.header));
     manifests.set(key, manifest);
-    const attestation = signed.get(key);
-    if (attestation === undefined) {
+    const cached = signed.get(key);
+    if (cached === undefined || cached.blockTimeMs !== manifest.blockTimeMs) {
+      if (cached !== undefined) {
+        signing.delete(key);
+      }
       signWhatIsHeld();
     } else {
-      void publish(topics.attestations, attestation);
+      void publish(topics.attestations, cached.attestation);
     }
     changed();
   });

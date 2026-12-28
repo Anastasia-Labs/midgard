@@ -1,6 +1,6 @@
 import type * as SDK from "@al-ft/midgard-sdk/core";
 
-/** The linear L2 fee schedule a header commits. */
+/** The linear L2 fee schedule read from protocol parameters. */
 type JourneyFeeSchedule = SDK.ProtocolFees;
 
 /** Fee rounds before the priced transaction stops growing. */

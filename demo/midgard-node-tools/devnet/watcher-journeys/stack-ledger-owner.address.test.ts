@@ -18,7 +18,11 @@ import { afterAll, describe, expect, it } from "vitest";
 
 import type { JourneyLedger } from "../../src/full-stack/journey.js";
 import { ownedHistoryLedgerEntries } from "./history-cases.js";
-import { headerOn, honestOperator } from "./honest-successor.test-support.js";
+import {
+  headerOn,
+  honestOperator,
+  testProtocolInfoBody,
+} from "./honest-successor.test-support.js";
 import {
   type ReplayedPredecessor,
   successorTransfer,
@@ -115,6 +119,8 @@ describe("the ledger owner's funding deposit on an attached stack", () => {
       ledgerOwner: owner,
       network: "Preprod",
       transferLovelace: 5_000_000n,
+      fetchImpl: (() =>
+        Promise.resolve(Response.json(testProtocolInfoBody()))) as typeof fetch,
     }).build(predecessor);
     expect(intent.predecessorHeaderHash).toBe(predecessor.headerHash);
   });

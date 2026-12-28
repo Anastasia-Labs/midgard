@@ -174,6 +174,8 @@ const openPredecessor = async () => {
         { key: outRefCbor(0x81, 0n), value: ownedOutput(100_000_000n) },
         { key: outRefCbor(0x81, 1n), value: ownedOutput(50_000_000n) },
       ],
+      minFeeA: 44n,
+      minFeeB: 155_381n,
     }),
   );
   return {

@@ -60,9 +60,17 @@ protocolParamsName = pconstant "MIDGARD_PROTOCOL_PARAMS"
 word64Bound :: Term s PInteger
 word64Bound = pconstant 18_446_744_073_709_551_616
 
+-- | Exclusive JS safe-integer upper bound, @2^53@ (@Number.MAX_SAFE_INTEGER + 1@).
+safeIntBound :: Term s PInteger
+safeIntBound = pconstant 9_007_199_254_740_992
+
 -- | Whether an integer lies in @[0, 2^64)@.
 pinWord64 :: Term s (PInteger :--> PBool)
 pinWord64 = phoistAcyclic $ plam $ \x -> 0 #<= x #&& x #< word64Bound
+
+-- | Whether an integer lies in @[0, 2^53)@ (exact JS safe-integer range).
+pinSafeInt :: Term s (PInteger :--> PBool)
+pinSafeInt = phoistAcyclic $ plam $ \x -> 0 #<= x #&& x #< safeIntBound
 
 {- | The unique output holding the @MIDGARD_PROTOCOL_PARAMS@ NFT in quantity 1.
 An output holding any other nonzero quantity of it, a second output holding
@@ -159,10 +167,10 @@ pvalidSlotConfig = phoistAcyclic $ plam $ \cfg ->
         [timeD, slotD, lengthD] -> \more ->
           plet (pasInt # lengthD) $ \len ->
             pisEmpty more
-              #&& pinWord64 # (pasInt # timeD)
-              #&& pinWord64 # (pasInt # slotD)
+              #&& pinSafeInt # (pasInt # timeD)
+              #&& pinSafeInt # (pasInt # slotD)
               #&& 0 #< len
-              #&& len #< word64Bound
+              #&& len #< safeIntBound
         _ -> const perror
 
 {- | Strictly ascending unique list of 28-byte key hashes, returning its length

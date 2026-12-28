@@ -18,6 +18,7 @@ import {
   type SubmitCheckBatchTicket,
   type SubmitCheckOutcome,
   type SubmitCheckPool,
+  type SubmitCheckPoolOptions,
   type SubmitCheckTicket,
 } from "./submit-check-pool.submit-check-outcome.js";
 import { BUNDLED_WORKER_EXEC_ARGV } from "./validation-pool.bundled-worker-exec-argv.js";
@@ -26,22 +27,10 @@ export type {
   SubmitCheckBatchTicket,
   SubmitCheckOutcome,
   SubmitCheckPool,
+  SubmitCheckPoolOptions,
   SubmitCheckPoolStats,
   SubmitCheckTicket,
 } from "./submit-check-pool.submit-check-outcome.js";
-
-export type SubmitCheckPoolOptions = {
-  readonly size: number;
-  readonly maxQueued: number;
-  readonly maxQueuedBytes: number;
-  readonly config:
-    | SubmissionCheckConfig
-    | (() => Promise<SubmissionCheckConfig>);
-  readonly entry?: URL;
-  readonly batchTimeoutMs?: number;
-  readonly startTimeoutMs?: number;
-  readonly onWorkerStopped?: (workerIndex: number, detail: string) => void;
-};
 
 const FLUSH_AT_ONCE_BODIES = 32;
 const FLUSH_DELAY_MS = 1;
@@ -104,6 +93,7 @@ export const createSubmitCheckPool = ({
     failures: 0,
   }));
   let pending: Posted[] = [];
+  const readingConfig = new Set<readonly Posted[]>();
   let flushTimer: NodeJS.Timeout | null = null;
   let flushQueued = false;
   let nextBatch = 0;
@@ -279,28 +269,38 @@ export const createSubmitCheckPool = ({
     const items = pending;
     pending = [];
     if (items.length === 0) return;
-    let config: SubmissionCheckConfig;
-    try {
-      config =
-        typeof readConfig === "function" ? await readConfig() : readConfig;
-    } catch {
-      for (const item of items)
-        item.settle({
-          kind: "unavailable",
-          detail: "protocol parameters unavailable",
-        });
+    if (closed) {
+      for (const item of items) item.settle(CLOSED_OUTCOME);
       return;
     }
+    let config: SubmissionCheckConfig;
+    if (typeof readConfig === "function") {
+      readingConfig.add(items);
+      try {
+        config = await readConfig();
+      } catch {
+        readingConfig.delete(items);
+        if (!closed)
+          for (const item of items)
+            item.settle({
+              kind: "unavailable",
+              detail: "protocol parameters unavailable",
+            });
+        return;
+      }
+      readingConfig.delete(items);
+      if (closed) return;
+    } else config = readConfig;
     const live = slots.filter((slot) => slot.worker !== null && slot.ready);
-    const unavail: SubmitCheckOutcome = {
-      kind: "unavailable",
-      detail: "no submit check worker is running",
-    };
     if (live.length === 0) {
       if (slots.some((slot) => slot.worker !== null)) {
         pending = [...items, ...pending];
         return;
       }
+      const unavail: SubmitCheckOutcome = {
+        kind: "unavailable",
+        detail: "no submit check worker is running",
+      };
       for (const item of items) item.settle(unavail);
       return;
     }
@@ -482,6 +482,9 @@ export const createSubmitCheckPool = ({
       const items = pending;
       pending = [];
       for (const item of items) item.settle(CLOSED_OUTCOME);
+      for (const batch of readingConfig)
+        for (const item of batch) item.settle(CLOSED_OUTCOME);
+      readingConfig.clear();
       const workers = slots.flatMap((slot) =>
         slot.worker === null ? [] : [slot.worker],
       );

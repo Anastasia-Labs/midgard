@@ -46,6 +46,11 @@ type SdkExport = keyof typeof SDK;
 const MIRRORS = {
   ProofStepSchema: "aiken/merkle_patricia_forestry/ProofStep",
   NeighborSchema: "aiken/merkle_patricia_forestry/Neighbor",
+  MidgardProtocolParamsSchema: "midgard/protocol_params/MidgardProtocolParams",
+  MultisigConfigSchema: "midgard/protocol_params/MultisigConfig",
+  ScheduledFeeUpdateSchema: "midgard/protocol_params/ScheduledFeeUpdate",
+  ProtocolParamsUpdaterRedeemerSchema:
+    "midgard/protocol_params/ProtocolParamsUpdaterRedeemer",
   HeaderSchema: "midgard/ledger_state/HeaderV1",
   TransitionStepSchema: "midgard/ledger_state/TransitionStep",
   EventKeySchema: "midgard/ledger_state/EventKey",

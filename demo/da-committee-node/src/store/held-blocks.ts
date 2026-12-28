@@ -17,6 +17,10 @@ export interface HeldBlock {
   readonly commitment: Buffer;
   /** The member's own signature; `null` for a block held by backfill. */
   readonly signature: Buffer | null;
+  /** The `block_time_ms` covered by `signature`, or `null` for backfill. */
+  readonly signedBlockTimeMs: bigint | null;
+  /** Whether the header has landed on L1. */
+  readonly landed: boolean;
   /** The block's blobs in manifest order. */
   readonly blobs: readonly DaBlobRef[];
 }
@@ -37,20 +41,29 @@ export interface BlockToHold {
  * signature.
  */
 export type HoldProof =
-  | { readonly kind: "sign"; readonly sign: () => Promise<Uint8Array> }
+  | {
+      readonly kind: "sign";
+      readonly blockTimeMs: bigint;
+      readonly sign: () => Promise<Uint8Array>;
+    }
   | { readonly kind: "landed" };
 
 export type HoldResult =
-  /** The row was written now. `signature` is `null` for backfill. */
+  /** The row was written now (or re-signed for a newer `blockTimeMs`). `signature` is `null` for backfill. */
   | { readonly kind: "held"; readonly signature: Buffer | null }
-  /** A row with this commitment already stood; its signature, never a new one. */
+  /** A row with this commitment already stood (for the same `blockTimeMs` or already landed); its signature, never a new one. */
   | { readonly kind: "already_held"; readonly signature: Buffer | null }
   /** A row with another commitment stands. Nothing was signed or written. */
   | { readonly kind: "other_commitment" }
   /** The header can no longer land. Nothing was signed or written. */
   | { readonly kind: "cannot_land" };
 
-type StoredBlock = Pick<HeldBlock, "commitment" | "signature">;
+type StoredBlockRow = {
+  readonly commitment: Buffer;
+  readonly signature: Buffer | null;
+  readonly signed_block_time_ms: string | null;
+  readonly landed: boolean;
+};
 
 /**
  * The blocks the member holds: one `committee_blocks` row each, its blob
@@ -80,8 +93,8 @@ export class HeldBlocks {
   async lookup(headerHash: Uint8Array): Promise<HeldBlock | undefined> {
     const {
       rows: [row],
-    } = await this.#pool.query<StoredBlock & HeldManifestRow>(
-      `SELECT b.header, b.commitment, b.signature, refs.* ${HELD_BLOCK_BY_HEADER}`,
+    } = await this.#pool.query<StoredBlockRow & HeldManifestRow>(
+      `SELECT b.header, b.commitment, b.signature, b.signed_block_time_ms, b.landed, refs.* ${HELD_BLOCK_BY_HEADER}`,
       [headerHash],
     );
     return row === undefined
@@ -90,6 +103,11 @@ export class HeldBlocks {
           ...manifestOf(row),
           commitment: row.commitment,
           signature: row.signature,
+          signedBlockTimeMs:
+            row.signed_block_time_ms === null
+              ? null
+              : BigInt(row.signed_block_time_ms),
+          landed: row.landed,
         };
   }
 
@@ -113,6 +131,53 @@ export class HeldBlocks {
       }
     }
     return result;
+  }
+
+  /**
+   * Re-signs an already-held unlanded block for an updated `blockTimeMs` under
+   * the block write lock, without rewriting its blobs. Returns `already_held`
+   * when already signed for `blockTimeMs` or already landed.
+   */
+  async resign(
+    input: Readonly<{
+      headerHash: Uint8Array;
+      commitment: Uint8Array;
+      blockSlot: bigint;
+      blockTimeMs: bigint;
+    }>,
+    sign: () => Promise<Uint8Array>,
+  ): Promise<HoldResult> {
+    return this.#transaction(async (client) => {
+      if (await cannotLand(client, input.blockSlot)) {
+        return { kind: "cannot_land" };
+      }
+      const { rows } = await client.query<StoredBlockRow>(
+        "SELECT commitment, signature, signed_block_time_ms, landed FROM committee_blocks WHERE header_hash = $1",
+        [input.headerHash],
+      );
+      const stored = rows[0];
+      if (stored === undefined || !stored.commitment.equals(input.commitment)) {
+        return { kind: "other_commitment" };
+      }
+      if (
+        stored.landed ||
+        stored.signature === null ||
+        stored.signed_block_time_ms === null ||
+        BigInt(stored.signed_block_time_ms) === input.blockTimeMs
+      ) {
+        return { kind: "already_held", signature: stored.signature };
+      }
+      const signature = Buffer.from(await sign());
+      await client.query(
+        `UPDATE committee_blocks
+            SET signature = $2,
+                signed_block_time_ms = $3,
+                block_slot = GREATEST(block_slot, $4)
+          WHERE header_hash = $1`,
+        [input.headerHash, signature, input.blockTimeMs, input.blockSlot],
+      );
+      return { kind: "held", signature };
+    });
   }
 
   /**
@@ -207,27 +272,48 @@ export class HeldBlocks {
     if (proof.kind === "sign" && (await cannotLand(client, block.blockSlot))) {
       return { kind: "cannot_land" };
     }
-    const { rows } = await client.query<StoredBlock>(
-      "SELECT commitment, signature FROM committee_blocks WHERE header_hash = $1",
+    const { rows } = await client.query<StoredBlockRow>(
+      "SELECT commitment, signature, signed_block_time_ms, landed FROM committee_blocks WHERE header_hash = $1",
       [block.headerHash],
     );
     const stored = rows[0];
     if (stored !== undefined) {
-      return stored.commitment.equals(block.commitment)
-        ? { kind: "already_held", signature: stored.signature }
-        : { kind: "other_commitment" };
+      if (!stored.commitment.equals(block.commitment)) {
+        return { kind: "other_commitment" };
+      }
+      if (
+        proof.kind === "sign" &&
+        !stored.landed &&
+        stored.signature !== null &&
+        stored.signed_block_time_ms !== null &&
+        BigInt(stored.signed_block_time_ms) !== proof.blockTimeMs
+      ) {
+        const signature = Buffer.from(await proof.sign());
+        await client.query(
+          `UPDATE committee_blocks
+              SET signature = $2,
+                  signed_block_time_ms = $3,
+                  block_slot = GREATEST(block_slot, $4)
+            WHERE header_hash = $1`,
+          [block.headerHash, signature, proof.blockTimeMs, block.blockSlot],
+        );
+        return { kind: "held", signature };
+      }
+      return { kind: "already_held", signature: stored.signature };
     }
     const signature =
       proof.kind === "sign" ? Buffer.from(await proof.sign()) : null;
+    const signedBlockTimeMs = proof.kind === "sign" ? proof.blockTimeMs : null;
     await client.query(
       `INSERT INTO committee_blocks
-         (header_hash, header, commitment, signature, block_slot, landed)
-       VALUES ($1, $2, $3, $4, $5, $6)`,
+         (header_hash, header, commitment, signature, signed_block_time_ms, block_slot, landed)
+       VALUES ($1, $2, $3, $4, $5, $6, $7)`,
       [
         block.headerHash,
         block.header,
         block.commitment,
         signature,
+        signedBlockTimeMs,
         block.blockSlot,
         proof.kind === "landed",
       ],

@@ -77,7 +77,14 @@ export const put = (
           ON CONFLICT (header_hash) DO NOTHING RETURNING header_hash`;
         if (inserted.length === 0) {
           const stored = yield* get(header);
-          if (stored?.equals(bytes) === true) return;
+          if (stored?.equals(bytes) === true) {
+            if (origin === Origin.Own) {
+              yield* sql`UPDATE node_block_manifests
+                SET block_time = ${blockTime}
+                WHERE header_hash = ${header} AND origin = ${Origin.Own}`;
+            }
+            return;
+          }
           return yield* new DatabaseError({
             table: tableName,
             message: "Refusing a different manifest for a stored block",

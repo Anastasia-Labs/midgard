@@ -118,6 +118,8 @@ const heldTxAdmissionStatus: Partial<
   committed: "accepted",
 };
 
+export { parseProtocolInfo };
+
 export class MidgardNodeProvider implements MidgardProvider {
   readonly endpoint: string;
   private readonly transport: MidgardNodeTransport;

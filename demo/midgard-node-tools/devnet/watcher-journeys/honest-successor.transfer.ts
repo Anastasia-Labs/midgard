@@ -2,7 +2,6 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { setTimeout as pause } from "node:timers/promises";
 
-import { MidgardNodeProvider } from "@al-ft/lucid-midgard";
 import {
   computeMidgardNativeTxId,
   decodeMidgardNativeTxFullFromCanonicalCbor,
@@ -11,6 +10,7 @@ import {
 } from "@al-ft/midgard-core/codec";
 import { EXPECTED_NETWORK_ID } from "@al-ft/midgard-core/deployment-profile";
 import { type Network, walletFromSeed } from "@lucid-evolution/lucid";
+import { fetchNodeProtocolFees } from "mg-sequencer/commands/command-utils";
 import { buildTransferTxWithMinFee } from "mg-sequencer/commands/submit-l2-transfer";
 import type { ResolvedTxStatus } from "mg-sequencer/commands/tx-status";
 
@@ -119,11 +119,11 @@ export const successorTransfer = (input: SuccessorTransferInput) => {
     },
     /** Builds the transfer on our node's ledger and saves it. */
     build: async (predecessor: JourneyBlock): Promise<TransferIntent> => {
-      const provider = await MidgardNodeProvider.create({
-        endpoint: input.readEndpoint ?? input.nodeEndpoint,
-        fetch: input.fetchImpl,
-      });
-      const { minFeeA, minFeeB } = await provider.getProtocolParameters();
+      const { minFeeA, minFeeB } = await fetchNodeProtocolFees(
+        input.readEndpoint ?? input.nodeEndpoint,
+        10_000,
+        fetchImpl,
+      );
       const built = await buildTransferTxWithMinFee({
         senderAddress: input.ledgerOwner.address,
         destinationAddress: input.ledgerOwner.address,

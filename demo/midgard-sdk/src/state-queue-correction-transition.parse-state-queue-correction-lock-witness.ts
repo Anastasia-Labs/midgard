@@ -1,6 +1,5 @@
 import { CML, Data } from "@lucid-evolution/lucid";
 
-import { MAX_COMMIT_BLOCKS } from "./da-commit-proof.js";
 import {
   StateQueueRedeemer,
   type StateQueueRedeemer as StateQueueRedeemerType,
@@ -177,10 +176,7 @@ export const parseStateQueueTransitionDelta = (
     return null;
   }
   const consumedNodes = parseDeltaNodeList(record.consumedNodes, 257);
-  const producedNodes = parseDeltaNodeList(
-    record.producedNodes,
-    MAX_COMMIT_BLOCKS + 1,
-  );
+  const producedNodes = parseDeltaNodeList(record.producedNodes, 257);
   if (consumedNodes === null || producedNodes === null) return null;
   if (
     record.nextLength !==

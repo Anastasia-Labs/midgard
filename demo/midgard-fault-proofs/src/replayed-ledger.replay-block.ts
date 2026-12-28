@@ -54,8 +54,8 @@ export const replayBlock = async (input: {
 }): Promise<Ledger | undefined> => {
   const { block, source } = input;
   const { headerHash, header } = block;
-  const material = await source.materialFor(block);
-  const params = await source.protocolFees();
+  const { protocolFees, ...replayMaterial } = await source.materialFor(block);
+  const params = protocolFees ?? (await source.protocolFees());
   const exit = await Effect.runPromiseExit(
     replayBlockEvents({
       header,
@@ -64,10 +64,10 @@ export const replayBlock = async (input: {
       ...params,
       blockSlot: blockSlotFromTime(
         params.l1SlotConfig,
-        BigInt(material.blockTimeMs),
+        BigInt(replayMaterial.blockTimeMs),
       ),
       view: block.view,
-      ...material,
+      ...replayMaterial,
     }),
   );
   if (Exit.isSuccess(exit)) return exit.value;

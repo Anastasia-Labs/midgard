@@ -1,5 +1,4 @@
 import { DA_PEER_REMEMBERED_BLOB_IDS } from "@al-ft/midgard-core/da-blob";
-import type { DaCommitmentV1 } from "@al-ft/midgard-core/da-commitment";
 import {
   type DaBlobRef,
   type decodeDaBlockProposal,
@@ -8,46 +7,36 @@ import type { DaBlobStore } from "@al-ft/midgard-da/blob-store";
 import { requestScratchRoot } from "@al-ft/midgard-mpf-native";
 import { blake2b } from "@noble/hashes/blake2.js";
 
-import {
-  type BlockCheckReasonCode,
-  BlockCheckRefusal,
-  checkBlock,
-} from "../da/block-check.js";
+import { BlockCheckRefusal, checkBlock } from "../da/block-check.js";
 import {
   type MemberNetwork,
   startMemberNetwork,
 } from "../net/member-network.js";
 import { signDaAttestation } from "../signer.js";
 import { heldBlockManifest } from "../store/held-block-manifest.js";
-import { type AccountingRefusal, BlobAccounting } from "./accounting.js";
+import { BlobAccounting } from "./accounting.js";
 import { builtCheckWorkerEntry, CheckPool } from "./check-pool.js";
 import {
+  asError,
+  type Commitment,
   type CommitteeMemberOptions,
   type DaParamsVerdict,
   hex,
   type MemberNetworkSettings,
+  type MemberRejections,
+  resolveHeldBlockSignature,
 } from "./committee-member.options.js";
 import type { AccountedBlock } from "./producer-account.js";
 
-export type { CommitteeMemberOptions, DaParamsVerdict, MemberNetworkSettings };
+export type {
+  CommitteeMemberOptions,
+  DaParamsVerdict,
+  MemberNetworkSettings,
+  MemberRejections,
+};
 
 /** A header hash is the blake2b-224 of the header's bytes. */
 const HEADER_HASH_BYTES = 28;
-
-/** The blocks the member refused since it started, at the per-header check
- * or in its accounting, and the reason of the last. */
-export type MemberRejections = {
-  readonly count: number;
-  readonly lastReason: BlockCheckReasonCode | AccountingRefusal | undefined;
-};
-
-type Commitment = {
-  readonly commitment: DaCommitmentV1;
-  readonly cbor: Buffer;
-};
-
-const asError = (error: unknown): Error =>
-  error instanceof Error ? error : new Error(String(error));
 
 /**
  * A committee member from a blob arriving to its attestation. It owns the
@@ -238,11 +227,17 @@ export class CommitteeMember {
     const headerHash = Buffer.from(
       blake2b(manifest.header, { dkLen: HEADER_HASH_BYTES }),
     );
-    if (this.#accounting.block(headerHash) !== undefined) {
-      return;
-    }
     const blockSlot = this.#options.manifestSlot(manifest.blockTimeMs);
     if (blockSlot === undefined) {
+      return;
+    }
+    if (this.#accounting.block(headerHash) !== undefined) {
+      this.#accounting.updateBlockTime(
+        headerHash,
+        manifest.manifestBytes,
+        manifest.blockTimeMs,
+        blockSlot,
+      );
       return;
     }
     const block = this.#accounting.open(producer, {
@@ -258,9 +253,10 @@ export class CommitteeMember {
     }
   }
 
-  /** A held block's stored signature is published again; otherwise the
-   * block collects, starting from the blob files the member has, and the
-   * step ends with their checks. */
+  /** A held block's stored signature is published again (or re-signed if an
+   * unlanded block is retried with a new `blockTimeMs`); otherwise the block
+   * collects, starting from the blob files the member has, and the step ends
+   * with their checks. */
   async #open(block: AccountedBlock): Promise<void> {
     const { held, blobs } = this.#options;
     const row = await held.lookup(block.headerHash);
@@ -269,8 +265,14 @@ export class CommitteeMember {
     }
     if (row !== undefined) {
       this.#accounting.drop(block);
-      if (row.signature !== null) {
-        await this.#publish(block.headerHash, row.signature);
+      const resolved = await resolveHeldBlockSignature(
+        this.#options,
+        block,
+        row,
+      );
+      if (resolved.resigned) this.#signedBlocks += 1;
+      if (this.#stopping === undefined && resolved.signature !== null) {
+        await this.#publish(block.headerHash, resolved.signature);
       }
       return;
     }
@@ -388,6 +390,7 @@ export class CommitteeMember {
       },
       {
         kind: "sign",
+        blockTimeMs: block.blockTimeMs,
         sign: () =>
           Promise.resolve(
             // The witness is the signer index byte, then the signature.

@@ -180,10 +180,9 @@ These header fields are interpreted as follows:
     \item The \code{operator\_vkey} field is the 28-byte \code{VerificationKeyHash} of the cryptographic verification key used for signatures of the operator who committed the block header to the L1 state queue.
 \end{itemize}
 
-For canonical V1, \code{protocol\_version} must equal (1), and every
-\code{TransitionStep.schema\_version} must equal (1). Version comparison is
-exact: an unknown higher or lower version is invalid rather than being treated
-as backward compatible.
+For canonical V1, every \code{TransitionStep.schema\_version} must equal (1).
+Version comparison is exact: an unknown higher or lower version is invalid
+rather than being treated as backward compatible.
 
 The canonical V1 count bounds are (10{,}000) members for each of withdrawals,
 forced transactions, normal L2 transactions, and deposits, with at most

@@ -73,7 +73,10 @@ export {
 export type BlockReplayMaterial = Pick<
   BlockReplayContext,
   "replayUserEvent" | "verifyForcedSource" | "blockTimeMs"
->;
+> & {
+  /** Commit-time protocol parameters for this block, when known by the source. */
+  readonly protocolFees?: SDK.ProtocolParams;
+};
 
 /** One block a replay reads: its L1 header and its retained DA contents. */
 export type ReplayedBlock = {

@@ -1,4 +1,3 @@
-import { MidgardNodeProvider } from "@al-ft/lucid-midgard";
 import { encodeMidgardProofSubmission } from "@al-ft/midgard-core/cek-proof";
 import { outRefLabel } from "@al-ft/midgard-core/out-ref";
 import { getAddressDetails, walletFromSeed } from "@lucid-evolution/lucid";
@@ -7,6 +6,7 @@ import { Effect } from "effect";
 import { NodeConfig as NodeConfigService } from "../services/config.make-config.js";
 import { sleep } from "../sleep.js";
 import {
+  fetchNodeProtocolFees,
   networkIdFromName,
   type ResolvedWalletSeedPhrase,
   walletNetworkFromId,
@@ -238,10 +238,10 @@ export const buildL2TransferForSenderProgram = ({
 
     const built = yield* Effect.tryPromise({
       try: async () => {
-        const provider = await MidgardNodeProvider.create({
-          endpoint: config.readEndpoint ?? config.nodeEndpoint,
-        });
-        const { minFeeA, minFeeB } = await provider.getProtocolParameters();
+        const { minFeeA, minFeeB } = await fetchNodeProtocolFees(
+          config.readEndpoint ?? config.nodeEndpoint,
+          config.utxoRequestTimeoutMs,
+        );
         return buildTransferTxWithMinFee({
           senderAddress,
           destinationAddress: config.l2Address,

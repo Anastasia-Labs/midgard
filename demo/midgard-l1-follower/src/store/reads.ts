@@ -444,13 +444,35 @@ export const protocolParamsDatumIn = async (
   tx: SqlTx,
   dialect: Dialect,
   policyId: string,
+  at?: Point,
 ) => {
-  const result = await liveUtxosIn(tx, dialect, {
+  const filter: UtxoFilter = {
     by: "unit",
     policyId: Buffer.from(policyId, "hex"),
     assetName: Buffer.from("MIDGARD_PROTOCOL_PARAMS"),
-  });
-  const datum = result.kind === "ok" ? result.utxos[0]?.output.datum : null;
-  if (!datum) throw new Error("Follower has no live protocol parameters");
-  return datum.toString("hex");
+  };
+  const result = await liveUtxosIn(tx, dialect, filter, at);
+  if (result.kind === "ok") {
+    const datum =
+      result.utxos.length === 1 ? result.utxos[0]?.output.datum : null;
+    if (!datum) throw new Error("Follower has no live protocol parameters");
+    return datum.toString("hex");
+  }
+  if (at !== undefined && result.kind === "point_beyond_retention") {
+    // The protocol-params NFT is a singleton: if the currently live UTxO was
+    // created (or seeded) at or before `at.slot`, parameters have not changed
+    // since `at.slot` and that UTxO was live there too.
+    const live = await liveUtxosIn(tx, dialect, filter);
+    const utxo =
+      live.kind === "ok" && live.utxos.length === 1 ? live.utxos[0] : undefined;
+    const originSlot = utxo?.created?.slot ?? utxo?.seedSlot ?? null;
+    if (utxo?.output.datum && originSlot !== null && originSlot <= at.slot) {
+      return utxo.output.datum.toString("hex");
+    }
+  }
+  throw new Error(
+    at === undefined
+      ? "Follower has no live protocol parameters"
+      : `Follower has no protocol parameters at slot ${at.slot}: ${result.kind}`,
+  );
 };

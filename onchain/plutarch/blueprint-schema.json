@@ -86276,15 +86276,9 @@
           "fields": []
         },
         {
-          "title": "ActivatePendingFeeUpdate",
-          "dataType": "constructor",
-          "index": 1,
-          "fields": []
-        },
-        {
           "title": "FullUpgrade",
           "dataType": "constructor",
-          "index": 2,
+          "index": 1,
           "fields": []
         }
       ]

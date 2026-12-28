@@ -1,14 +1,38 @@
+import type { DaCommitmentV1 } from "@al-ft/midgard-core/da-commitment";
+import type { DaBlobRef } from "@al-ft/midgard-core/da-messages";
 import type { DaBlobStore } from "@al-ft/midgard-da/blob-store";
 import type { NativeChildRpc } from "@al-ft/midgard-mpf-native";
 
+import type { BlockCheckReasonCode } from "../da/block-check.js";
 import type {
   MemberBlobOptions,
   MemberGossipOptions,
   MemberNetworkOptions,
 } from "../net/member-network.js";
-import type { DaSigner } from "../signer.js";
-import type { HeldBlocks } from "../store/held-blocks.js";
+import { type DaSigner, signDaAttestationFromCbor } from "../signer.js";
+import type {
+  HeldBlock,
+  HeldBlocks,
+  HoldResult,
+} from "../store/held-blocks.js";
+import type { AccountingRefusal } from "./accounting.js";
 import type { DaAvailabilityCommitmentAuthority } from "./commitment-authority.js";
+import type { AccountedBlock } from "./producer-account.js";
+
+/** The blocks the member refused since it started, at the per-header check
+ * or in its accounting, and the reason of the last. */
+export type MemberRejections = {
+  readonly count: number;
+  readonly lastReason: BlockCheckReasonCode | AccountingRefusal | undefined;
+};
+
+export type Commitment = {
+  readonly commitment: DaCommitmentV1;
+  readonly cbor: Buffer;
+};
+
+export const asError = (error: unknown): Error =>
+  error instanceof Error ? error : new Error(String(error));
 
 /** Whether the DA parameters on L1 are the ones the member signs under. */
 export type DaParamsVerdict =
@@ -49,3 +73,59 @@ export interface CommitteeMemberOptions {
 
 export const hex = (bytes: Uint8Array): string =>
   Buffer.from(bytes).toString("hex");
+
+const sameBlobs = (a: readonly DaBlobRef[], b: readonly DaBlobRef[]): boolean =>
+  a.length === b.length &&
+  a.every(
+    (blob, index) =>
+      blob.byteLength === b[index]!.byteLength &&
+      Buffer.compare(blob.blobId, b[index]!.blobId) === 0,
+  );
+
+/** Resolves the signature to publish for an already-held block, re-signing
+ * unlanded blocks when retried with a newer `blockTimeMs`. */
+export const resolveHeldBlockSignature = async (
+  options: Pick<
+    CommitteeMemberOptions,
+    "held" | "signer" | "signerIndex" | "daParamsVerdict"
+  >,
+  block: AccountedBlock,
+  row: HeldBlock,
+): Promise<{
+  readonly resigned: boolean;
+  readonly signature: Buffer | null;
+}> => {
+  if (row.signature === null || !sameBlobs(row.blobs, block.blobs))
+    return { resigned: false, signature: null };
+  if (row.signedBlockTimeMs === block.blockTimeMs)
+    return { resigned: false, signature: row.signature };
+  if (row.landed || options.daParamsVerdict().kind !== "match")
+    return { resigned: false, signature: null };
+  const result: HoldResult = await options.held.resign(
+    {
+      headerHash: block.headerHash,
+      commitment: row.commitment,
+      blockSlot: block.blockSlot,
+      blockTimeMs: block.blockTimeMs,
+    },
+    () =>
+      Promise.resolve(
+        Buffer.from(
+          signDaAttestationFromCbor({
+            signer: options.signer,
+            signerIndex: options.signerIndex,
+            commitmentCbor: row.commitment,
+            blockTimeMs: block.blockTimeMs,
+          }),
+          "hex",
+        ).subarray(1),
+      ),
+  );
+  return {
+    resigned: result.kind === "held",
+    signature:
+      result.kind === "held" || result.kind === "already_held"
+        ? result.signature
+        : null,
+  };
+};

@@ -58,6 +58,7 @@ export * from "../mmr.js";
 export * from "../native-tx-field-access.js";
 export * from "../phas-membership.js";
 export {
+  appendProtocolParamsUpdate,
   decodeProtocolParams,
   EVENT_WAIT_DURATION_MS,
   getProtocolParameters,
@@ -67,15 +68,22 @@ export {
   MAX_VALIDITY_RANGE_LENGTH_MS,
   MidgardProtocolParams,
   MidgardProtocolParamsSchema,
+  MIN_FEE_UPDATE_DELAY_MS,
+  MultisigConfig,
+  MultisigConfigSchema,
   NEW_SHIFT_INACTIVITY_GRACE_PERIOD_MS,
   type ProtocolFees,
   type ProtocolParameters,
   type ProtocolParams,
   protocolParamsFromUtxo,
   protocolParamsUnit,
+  ProtocolParamsUpdaterRedeemer,
+  ProtocolParamsUpdaterRedeemerSchema,
   readProtocolParams,
   readProtocolSlotConfig,
   REGISTRATION_DURATION_MS,
+  ScheduledFeeUpdate,
+  ScheduledFeeUpdateSchema,
   SHIFT_DURATION_MS,
   USER_EVENTS_NEGLIGENCE_TIMEOUT_MS,
 } from "../protocol-parameters.js";

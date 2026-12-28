@@ -219,12 +219,12 @@ describe("public node containers", () => {
       );
       expect(JSON.stringify(reader)).not.toContain(transport);
       expect(reader.command).toContain("--archive");
+      expect(reader.command).not.toContain("--min-fee-a");
+      expect(reader.command).not.toContain("--min-fee-b");
       for (const [flag, value] of [
         ["--manifest", "/run/public/release/deployment-manifest.json"],
         ["--http-socket", "/run/midgard-read/read.sock"],
         ["--metrics-listen", "0.0.0.0:9465"],
-        ["--min-fee-a", processes.env.MIN_FEE_A],
-        ["--min-fee-b", processes.env.MIN_FEE_B],
         ["--max-submit-tx-cbor-bytes", processes.env.MAX_SUBMIT_TX_CBOR_BYTES],
       ] as const)
         expect(reader.command![reader.command!.indexOf(flag) + 1]).toBe(value);
